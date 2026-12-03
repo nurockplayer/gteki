@@ -32,13 +32,13 @@ import { bodyBlock, hitNormal, pushOut, slideAlong, type BodyBlock, type CastFn 
 import { CameraCut } from "./cameraCut.ts";
 import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
-import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
+import { DEFAULT_GUIDE_TIER, guideEscalatorHeight, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, pacedDuration, type GuideTierId, type PaceSpan } from "./guidePace.ts";
 import { advanceGuide, seekGuideState } from "./guideStops.ts";
 import { POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
-import { CAT_RAISE_AIM, CAT_SCALE, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
+import { CAT_RAISE_AIM, CAT_SCALE, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, applyEscalatorCombPose, escalatorCombEase, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
 import { OverviewLook } from "./overviewLook.ts";
 import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, pointsBounds, routablePoints, screenBox, type ViewRect } from "./overviewFraming.ts";
 import { DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem, type LabelClass } from "./labelDeclutter.ts";
@@ -246,6 +246,8 @@ export class Explorer {
   private descentDrop = 0;
   /** Last measured free-walk descent angle, retained across its short landings. */
   private walkStairAngle = 0;
+  private escalatorCameraBase: THREE.Vector3 | null = null;
+  private escalatorCameraLift = 0;
   private escalatorProgress = 0;
   private escalatorWeight = 0;
   private escalatorAxis = new THREE.Vector3(0, 0, -1);
@@ -1889,7 +1891,9 @@ export class Explorer {
       if (!url) return null;
       const response = await fetch(url);
       if (!response.ok) return null;
-      return decodeRecipe(await response.arrayBuffer());
+      const body = response.headers.get("Content-Type") === "application/gzip"
+        ? new Response(response.body!.pipeThrough(new DecompressionStream("gzip"))) : response;
+      return decodeRecipe(await body.arrayBuffer());
     } catch {
       return null;
     }
@@ -3473,6 +3477,7 @@ export class Explorer {
       return sign && pointIndex >= 0 ? [{ s: cum[pointIndex]!, anchor: Object.assign(sign.getWorldPosition(new THREE.Vector3()), { halfWidthX: sign.userData.signHalfWidthX as number, halfWidthZ: sign.userData.signHalfWidthZ as number, halfHeight: sign.userData.signHalfHeight as number }) }] : [];
     });
     const first = samplePolyline(pts, this.guide.cum, fromS);
+    if (this.station?.key === "shinjuku" && guideOnEscalator(fromS, paceSpans)) first.y = guideEscalatorHeight(first, pts, this.guide.steps);
     this.pos.set(first.x, first.y, first.z);
     this.teleported = true;
     if (first.tx || first.tz) this.yaw = Math.atan2(-first.tx, -first.tz);
@@ -3503,6 +3508,7 @@ export class Explorer {
       if (this.arrivalState === "active") this.arrivalState = "ended";
     }
     const p = samplePolyline(g.pts, g.cum, g.s);
+    if (this.station?.key === "shinjuku" && guideOnEscalator(g.s, g.spans)) p.y = guideEscalatorHeight(p, g.pts, g.steps);
     this.pos.set(p.x, p.y, p.z);
     this.stationScene?.carryWalker?.(this.pos, 0, true);
     this.teleported = true;
@@ -3848,7 +3854,7 @@ export class Explorer {
     }
 
     if (this.mode !== "overview") {
-      this.placeCamera(dt, this.teleported);
+      this.placeGuideCamera(dt, this.teleported);
       // A teleport re-probes at once and snaps the backdrop to its target (no daylight carried underground).
       const snap = this.teleported;
       const zoneSnap = this.zoneSnap;
@@ -4213,6 +4219,7 @@ export class Explorer {
     const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt, this.tier, g.spans), total);
     if (stopped !== null) g.paused = g.holding = true;
     const p = samplePolyline(g.pts, g.cum, g.s);
+    if (this.station?.key === "shinjuku" && guideOnEscalator(g.s, g.spans)) p.y = guideEscalatorHeight(p, g.pts, g.steps);
     this.pos.set(p.x, p.y, p.z);
     this.stationScene?.carryWalker?.(this.pos, dt, true);
     // During the hold the look follows the framed board instead of the route; the rest of the frame steers as usual.
@@ -4345,6 +4352,65 @@ export class Explorer {
     anchor.halfWidthZ = dx / distance * radius;
     anchor.halfHeight = (box.max.y - box.min.y) / 2 + padding;
     return anchor;
+  }
+
+  private placeGuideCamera(dt: number, snap: boolean): void {
+    const guide = this.station?.key === "shinjuku" && this.mode === "guide" && this.catAvatar && !this.firstPerson
+      && this.qaCamera.yaw === undefined && this.qaCamera.pitch === undefined && this.qaCamera.distance === undefined
+      && this.openingState !== "active" && !this.openingRelease ? this.guide : null;
+    if (this.escalatorCameraBase) this.camera.position.copy(this.escalatorCameraBase);
+    if (!guide) {
+      this.escalatorCameraBase = null;
+      this.escalatorCameraLift = 0;
+      this.placeCamera(dt, snap);
+      return;
+    }
+    const feetY = this.pos.y;
+    // Main’s camera follows the route grade. The avatar follows the flattened treads.
+    if (guideOnEscalator(guide.s, guide.spans)) this.pos.y = samplePolyline(guide.pts, guide.cum, guide.s).y;
+    try {
+      this.placeCamera(dt, snap);
+    } finally {
+      this.pos.y = feetY;
+    }
+
+    const crossing = guide.spans.filter(({ mode }) => mode === "escalator").flatMap((ride, _, rides) => [
+      ...(!rides.some(other => other.toS === ride.fromS) ? [ride.fromS] : []),
+      ...(!rides.some(other => other.fromS === ride.toS) ? [ride.toS] : []),
+    ]).find(edge => Math.abs(guide.s - edge) < 1.8);
+    if (crossing === undefined) {
+      this.escalatorCameraBase = null;
+      this.escalatorCameraLift = 0;
+      return;
+    }
+
+    const position = this.camera.position;
+    this.escalatorCameraBase = (this.escalatorCameraBase ?? new THREE.Vector3()).copy(position);
+    const offset = guide.s - crossing;
+    const seconds = Math.abs(offset) < 0.5
+      ? Math.sign(offset) * pacedDuration(Math.max(guide.s, crossing), this.tier, guide.spans, Math.min(guide.s, crossing))
+      : Infinity;
+    const ease = escalatorCombEase(seconds);
+    // Probe the sightline at the shortened boom. Clearance translates the camera while
+    // keeping main’s aim, and is kept out of the next frame’s baseline damping.
+    let lift = 0;
+    const sightline = this.pos.clone().add(new THREE.Vector3(0, 0.12, 0));
+    const eye = position.clone().lerp(this.pos, ease.shorten).setY(position.y);
+    const direction = new THREE.Vector3();
+    if (this.cameraTargets.length) {
+      for (const raise of [0, 0.1, 0.2, 0.3]) {
+        eye.y = position.y + raise;
+        direction.subVectors(sightline, eye);
+        this.ray.near = 0;
+        this.ray.far = direction.length();
+        this.ray.set(eye, direction.normalize());
+        lift = raise;
+        if (!castCamera(this.ray, this.cameraTargets, this.cameraSides, true).length) break;
+      }
+    }
+    this.escalatorCameraLift = easeRaise(this.escalatorCameraLift, lift, dt, snap || this.reducedMotion);
+    const clearance = 1 - THREE.MathUtils.smoothstep(Math.abs(offset), 1.25, 1.8);
+    applyEscalatorCombPose(this.camera, this.pos, ease, this.escalatorCameraLift * clearance);
   }
 
   private sweepCatCamera(position: THREE.Vector3): number {

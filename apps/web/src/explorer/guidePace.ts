@@ -1,3 +1,4 @@
+import { escalatorHeight } from "@gteki/scene-api";
 import type { Instruction, PolylinePoint, RouteStep } from "@gteki/navigation";
 import type { EdgeMode } from "@gteki/schema";
 import { instructionPoints } from "@gteki/navigation";
@@ -155,9 +156,9 @@ export function pacedDistance(s: number, dt: number, tier: GuideTierId, spans: r
  * Seconds the guide takes to cover `totalM` at `tier` (stops at waits excluded). Speed is constant between span edges,
  * so this sums each stretch at the speed pacedDistance would use there: the two agree exactly.
  */
-export function pacedDuration(totalM: number, tier: GuideTierId, spans: readonly PaceSpan[]): number {
-  const edges = new Set<number>([0, totalM]);
-  for (const sp of spans) for (const e of [sp.fromS, sp.toS]) if (e > 0 && e < totalM) edges.add(e);
+export function pacedDuration(totalM: number, tier: GuideTierId, spans: readonly PaceSpan[], fromS = 0): number {
+  const edges = new Set<number>([fromS, totalM]);
+  for (const sp of spans) for (const e of [sp.fromS, sp.toS]) if (e > fromS && e < totalM) edges.add(e);
   const at = [...edges].sort((a, b) => a - b);
   let seconds = 0;
   for (let i = 1; i < at.length; i++) seconds += (at[i]! - at[i - 1]!) / guideSpeedAt(at[i - 1]!, tier, spans);
@@ -174,4 +175,14 @@ export function paceReadout(totalM: number, tier: GuideTierId, spans: readonly P
   const pace = effectivePace(totalM, tier, spans).toFixed(1);
   const top = guideTierSpeed(tier).toFixed(1);
   return { pace, top, approx: pace !== top };
+}
+
+/** Ride elevation over the whole route step, including any intermediate polyline samples. Speed stays in route distance. */
+export function guideEscalatorHeight(p: { x: number; z: number; segment: number }, points: readonly { x: number; y: number; z: number }[], steps: readonly number[]): number {
+  const step = steps[p.segment + 1]!;
+  const a = points[Math.max(0, steps.indexOf(step) - 1)]!, b = points[steps.lastIndexOf(step)]!;
+  const lo = a.y <= b.y ? a : b, hi = a.y <= b.y ? b : a;
+  const length = Math.hypot(hi.x - lo.x, hi.z - lo.z);
+  const along = ((p.x - lo.x) * (hi.x - lo.x) + (p.z - lo.z) * (hi.z - lo.z)) / length;
+  return lo.y + escalatorHeight(along, length, hi.y - lo.y);
 }
