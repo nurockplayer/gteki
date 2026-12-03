@@ -118,6 +118,8 @@ export interface StationScene {
     (avatar: THREE.Object3D, position: THREE.Vector3, seconds: number) => number;
   /** Move a free walker with a station-owned moving platform. True while the ride takes over walking input. */
   carryWalker?(position: THREE.Vector3, dtSeconds: number, guided?: boolean): boolean;
+  /** Prevent the cat from entering an occupied space while a commuter yields. */
+  blocksCatMove?(from: THREE.Vector3, to: { x: number; y: number; z: number }): boolean;
   spawnPoints?: SpawnPoint[];
   /** Fog/background/lighting preferences; the explorer applies sane defaults otherwise. */
   environment?: {
@@ -154,8 +156,8 @@ export interface StationScene {
     escalator: { gain: number; nearestDistance: number | null; runs: number } | null;
     train: { phase: number | null; gain: number; cutoffHz: number; sourcePosition: { x: number; y: number; z: number }; listenerDistance: number | null } | null;
   };
-  /** Per-frame hook, before the camera is stepped; `camera` (optional) holds the previous frame's pose, e.g. for distance culling. */
-  update?(dtSeconds: number, elapsedSeconds: number, camera?: THREE.Camera): void;
+  /** Per-frame hook before movement; the optional camera and preview cat feet hold their current renderer-space poses. */
+  update?(dtSeconds: number, elapsedSeconds: number, camera?: THREE.Camera, catFeet?: THREE.Vector3): void;
   /**
    * Render hook the host calls from its scene's onBeforeRender, before Three.js uploads instance matrices.
    * Present only for stations that pack a dynamic batch per view (Shinjuku's low-tier escalator steps).

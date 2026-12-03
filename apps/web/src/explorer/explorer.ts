@@ -3837,7 +3837,7 @@ export class Explorer {
     }
     if (this.phase === "ready" && this.mode !== "overview") this.stationScene?.approach?.(this.pos);
     // The camera still holds last frame's pose here (fine for distance culling; see the scene hook contract).
-    this.stationScene?.update?.(dt, t, this.camera);
+    this.stationScene?.update?.(dt, t, this.camera, this.previewNext && this.catAvatar && this.mode !== "overview" ? this.pos : undefined);
     // Overview looks down on the underground model: Shinjuku's street surface layer (shown from any camera at
     // or above street level) would cover it with buildings and haze. The layer re-checks its own visibility on
     // every render pass, so veto it through its suppressed flag rather than setting visible once.
@@ -4198,6 +4198,8 @@ export class Explorer {
     }
     const ground = this.groundAt(target.x, this.pos.y + DEFAULT_GROUND.stepUp + 0.05, target.z, DEFAULT_GROUND.stepUp + DEFAULT_GROUND.stepDown + 0.1);
     if (!acceptGround(this.pos.y, ground)) return;
+    target.y = ground!;
+    if (this.catAvatar && this.stationScene?.blocksCatMove?.(this.pos, target)) return;
     this.pos.set(target.x, THREE.MathUtils.damp(this.pos.y, ground!, 18, dt), target.z);
   }
 
@@ -4229,7 +4231,10 @@ export class Explorer {
     // Arrive at a stop, never beyond it, and wait there until resumed.
     const verbPlaying = this.catPose && this.catPose.kind !== "idle";
     const riding = this.catRidingEscalator();
-    const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt, this.tier, g.spans), total);
+    const distance = g.paused || verbPlaying ? 0 : pacedDistance(g.s, dt, this.tier, g.spans);
+    const blocked = this.catAvatar && this.stationScene?.blocksCatMove?.(this.pos,
+      samplePolyline(g.pts, g.cum, Math.min(total, g.stops[0]?.s ?? total, g.s + distance)));
+    const stopped = g.paused || verbPlaying || blocked ? null : advanceGuide(g, distance, total);
     if (this.previewNext && this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
       const boarding = this.catRidingEscalator();
       if (boarding !== riding) playEscalatorAccent(this.audio.context, this.audio.master, boarding);

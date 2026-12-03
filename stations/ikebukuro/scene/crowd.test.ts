@@ -1,3 +1,8 @@
+import { readFile } from "node:fs/promises";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { buildCommuterCrowd } from "../../../packages/scene-api/src/commuterCrowd.ts";
+import { centralLanes } from "./central-crowd.ts";
+import { variants } from "../../../tools/blender/character/commuter-variants.provenance.json";
 // The ambient crowd keeps its route logic and draw budget while being drawn as articulated commuters.
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
@@ -19,6 +24,139 @@ const make = (count: number, es = edges, band?: "morning" | "midday" | "evening"
 const meshes = (c: ReturnType<typeof make>) => c.group.children as THREE.InstancedMesh[];
 const named = (c: ReturnType<typeof make>, n: string) => meshes(c).find((m) => m.name === `crowd_${n}` || (n === "torso" && m.name === "crowd_low"))!;
 const tris = (m: THREE.InstancedMesh) => m.geometry.index!.count / 3;
+
+it("keeps Central B1 commuters separated and out of the camera-to-cat corridor for a minute", async () => {
+  const loader = new GLTFLoader();
+  const models = await Promise.all(variants.map(async ({ low }) => {
+    const file = await readFile(new URL(`../../../${low.file}`, import.meta.url));
+    return (await loader.parseAsync(Uint8Array.from(file).buffer, "")).scene;
+  }));
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
+  const crowd = buildCommuterCrowd(THREE, centralLanes(THREE, graph.edges, toRenderer, crowdLanes.lanes), models, "low", new THREE.Texture(), shadow);
+  const eye = toRenderer(-23.76, 69.47, 28.36), cat = toRenderer(-25, 70, 27.91);
+  const view = { eye, cat, sign: null, visible: (point: THREE.Vector3) => point.distanceTo(eye) < 42 };
+  const segment = cat.clone().sub(eye).setY(0), delta = new THREE.Vector3(), start = cat.clone();
+  const catDirection = new THREE.Vector3(-.92, 0, -.39);
+  const nextCat = cat.clone();
+  let separation = Infinity, camera = Infinity, catDistance = Infinity, slide = 0, idleSamples = 0;
+  const centers = crowd.people.map(person => person.position.clone());
+  const previous = crowd.people.map(person => person.feet.map(() => new THREE.Vector3()));
+  const wasPlanted = crowd.people.map(person => person.feet.map(() => false));
+  const stopped = crowd.people.map(() => 0);
+  for (let frame = 0; frame < 3600; frame++) {
+    const travel = Math.min(2.84, frame * .88 / 60);
+    nextCat.copy(start).addScaledVector(catDirection, travel);
+    nextCat.sub(cat).clampLength(0, .88 / 60).add(cat);
+    if (!crowd.blocksCatMove(cat, nextCat)) cat.copy(nextCat);
+    eye.copy(cat).sub(segment).setY(28.36);
+    crowd.update(1 / 60, frame / 60, view);
+    crowd.people.forEach((person, i) => {
+      for (let j = 0; j < i; j++) separation = Math.min(separation, person.position.distanceTo(crowd.people[j]!.position));
+      catDistance = Math.min(catDistance, Math.hypot(person.position.x - cat.x, person.position.z - cat.z));
+      delta.copy(person.position).sub(eye).setY(0);
+      const t = THREE.MathUtils.clamp(delta.dot(segment) / segment.lengthSq(), 0, 1);
+      camera = Math.min(camera, delta.addScaledVector(segment, -t).length());
+      // A commuter may re-enter at the opposite end only when both ends are out of view.
+      const continues = frame === 0 || person.position.distanceTo(centers[i]!) < 1;
+      if (!continues) {
+        expect(view.visible(centers[i]!)).toBe(false);
+        expect(view.visible(person.position)).toBe(false);
+      }
+      stopped[i] = person.position.distanceTo(centers[i]!) <= .001 ? stopped[i]! + 1 : 0;
+      if (stopped[i]! > 14) {
+        idleSamples++;
+        expect(person.feet.every(foot => foot.planted && Math.abs(foot.point.y - person.position.y) < .01)).toBe(true);
+        expect(person.feet[0]!.point.distanceTo(person.feet[1]!.point)).toBeLessThan(.24);
+      }
+      centers[i]!.copy(person.position);
+      person.feet.forEach(({ point, planted }, j) => {
+        if (continues && planted && wasPlanted[i]![j]) slide = Math.max(slide, point.distanceTo(previous[i]![j]!));
+        previous[i]![j]!.copy(point);
+        wasPlanted[i]![j] = planted;
+      });
+    });
+  }
+  console.info(`Central B1 at 60 Hz for 60 s: separation ${separation.toFixed(4)} m, camera ${camera.toFixed(4)} m, cat ${catDistance.toFixed(4)} m, planted-foot slide ${slide.toFixed(6)} m/frame, standing samples ${idleSamples}`);
+  expect(separation).toBeGreaterThanOrEqual(.65);
+  expect(camera).toBeGreaterThanOrEqual(.76);
+  expect(catDistance).toBeGreaterThanOrEqual(.76);
+  expect(idleSamples).toBeGreaterThan(0);
+  crowd.dispose();
+
+  const hall = Array.from({ length: 61 }, (_, i) => ({ center: new THREE.Vector3(i / 5, 0, 0), left: .84, right: .84 }));
+  const encounter = buildCommuterCrowd(THREE, [{ points: hall, count: { low: 1, high: 1 }, starts: [30] }], models, "low",
+    new THREE.Texture(), new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()));
+  const [walker] = encounter.people;
+  const initial = walker!.off;
+  let onset = 0, sidestep = 0, nearest = Infinity;
+  for (let frame = 0; frame < 300; frame++) {
+    cat.set(2 + frame * .88 / 60, 0, initial);
+    eye.copy(cat).add(new THREE.Vector3(-1.35, .45, 0));
+    encounter.update(1 / 60, frame / 60, view);
+    const distance = walker!.position.distanceTo(cat);
+    const offset = Math.abs(walker!.off - initial);
+    if (onset === 0 && offset > .03) onset = distance;
+    sidestep = Math.max(sidestep, offset);
+    nearest = Math.min(nearest, distance);
+  }
+  console.info(`Head-on: started at ${onset.toFixed(3)} m, sidestep ${sidestep.toFixed(3)} m, clearance ${nearest.toFixed(3)} m`);
+  expect(onset).toBeGreaterThanOrEqual(1.8);
+  expect(onset).toBeLessThanOrEqual(2.25);
+  expect(sidestep).toBeGreaterThanOrEqual(.6);
+  expect(nearest).toBeGreaterThanOrEqual(.76);
+  expect(walker!.position.x).toBeLessThan(cat.x - .76);
+  expect(encounter.blocksCatMove(cat, walker!.position)).toBe(true);
+  encounter.dispose();
+
+  const [spine] = centralLanes(THREE, graph.edges, toRenderer, crowdLanes.lanes);
+  const nearestX = (x: number) => spine!.points.reduce((best, point, index, points) =>
+    Math.abs(point.center.x - x) < Math.abs(points[best]!.center.x - x) ? index : best, 0);
+  const stationary = buildCommuterCrowd(THREE, [{
+    ...spine!, count: { low: 1, high: 1 }, starts: [nearestX(-17.7)],
+  }], models, "low", new THREE.Texture(), new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()));
+  const passer = stationary.people[0]!;
+  passer.preferred = 0;
+  passer.position.copy(spine!.points[nearestX(-17.7)]!.center);
+  passer.off = 0;
+  cat.copy(spine!.points[nearestX(-21.5)]!.center);
+  eye.copy(cat).add(new THREE.Vector3(-2.55, .92, -1.22));
+  const banner = toRenderer(-17.583, 70.371, 30.072);
+  let yieldedAt = -1, clearedAt = -1, still = 0, longestStop = 0;
+  let minimumClearance = Infinity;
+  for (let frame = 0; frame < 480; frame++) {
+    const previousX = passer.position.x, previousZ = passer.position.z;
+    stationary.update(1 / 60, frame / 60, { ...view, sign: banner });
+    if (yieldedAt < 0 && passer.yieldOffset !== null) yieldedAt = frame;
+    if (yieldedAt < 0) continue;
+    still = Math.hypot(passer.position.x - previousX, passer.position.z - previousZ) < .001 ? still + 1 : 0;
+    longestStop = Math.max(longestStop, still);
+    minimumClearance = Math.min(minimumClearance, passer.position.distanceTo(cat));
+    if (passer.position.x <= cat.x - 1.3) {
+      clearedAt = frame;
+      break;
+    }
+  }
+  stationary.dispose();
+  console.info(`Stationary head-on: yield frame ${yieldedAt}, pass frame ${clearedAt}, longest stop ${longestStop} frames, clearance ${minimumClearance.toFixed(3)} m, final offset ${passer.off.toFixed(3)} m`);
+  expect(yieldedAt).toBeGreaterThanOrEqual(0);
+  expect(clearedAt).toBeGreaterThan(yieldedAt);
+  expect(clearedAt - yieldedAt).toBeLessThanOrEqual(4 * 60);
+  expect(longestStop).toBeLessThanOrEqual(60);
+  expect(minimumClearance).toBeGreaterThanOrEqual(.76);
+});
+
+it.each(["low", "high"] as const)("assigns distinct outfit and hair combinations to the Central B1 %s roster", async tier => {
+  const loader = new GLTFLoader();
+  const models = await Promise.all(variants.map(async variant => {
+    const file = await readFile(new URL(`../../../${variant[tier].file}`, import.meta.url));
+    return (await loader.parseAsync(Uint8Array.from(file).buffer, "")).scene;
+  }));
+  const crowd = buildCommuterCrowd(THREE, centralLanes(THREE, graph.edges, toRenderer, crowdLanes.lanes), models, tier,
+    new THREE.Texture(), new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()));
+  const looks = crowd.people.map(({ variant, coat }) => `${variant}:${coat}`);
+  expect(new Set(looks).size).toBe(looks.length);
+  crowd.dispose();
+});
 
 describe("ikebukuro crowd", () => {
   it("walks past the cat and stopped responder without entering the space between them", () => {
