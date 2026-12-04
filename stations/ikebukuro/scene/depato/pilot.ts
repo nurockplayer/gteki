@@ -4,7 +4,7 @@ import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources 
 import footprintData from "../../data/depato-footprint.json";
 import floorData from "../../data/depato-floors.json";
 import rolloutData from "../../data/depato-rollout.json";
-import { depatoBundle, depatoLayout, readDepatoFloors, type PlanPoint } from "./layout.ts";
+import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./layout.ts";
 import { buildDepatoInterior } from "./interior.ts";
 import { removeLandmarkContext } from "../landmarks.ts";
 import { buildTobuInterior } from "./tobu-interior.ts";
@@ -29,10 +29,42 @@ const tobuApproach = [
   [-108, -155, 33.14], [-120, -150, 33.09], [-125, -122, 32.98],
   [-126, -81, 32.8], [-125, -49, 32.68],
 ];
+// Keep the accepted 1F stagger and 2.8 m side aisles. Numbers identify listings on this floor.
+const seibuRetailRows = [
+  { z: 113.5, start: 23.85, bays: [[9], [10, 3.9, 2.1], [4, 4.9], [8]] },
+  { z: 120, start: 19.95, bays: [[0], [1], [null], [3, 4.9], [2], [7, 4.9]] },
+  { z: 126.75, start: 31.65, bays: [[5], [6], [12, 4.9]] },
+  { z: 133.25, start: 23.85, bays: [[11], [13]] },
+] as const;
+
 const plan = () => depatoLayout({
   store: { ...store, floors: store.floors.filter((f,i,all) => ["B2", "B1", "1F"].includes(f.level) && all.findIndex(other => other.level === f.level) === i) },
   footprint, elevations: { "1F": 32.2 },
   poiId: "shop-ikb-seibu-honten", sourceId: "sogo-seibu-ikebukuro-floorguide-2026-10",
+  floorTreatments: {
+    B1: {
+      display: "showcases", finish: "food-hall", directory: "framed",
+      features: [
+        { point: [24.6055, 131], listing: 57, goods: ["#633b2b", "#875238", "#a36c4d"] },
+        { point: [29.2055, 131], listing: 62, goods: ["#b96d27", "#d69643", "#ebb760"] },
+        { point: [24.6055, 138], listing: 66, goods: ["#567148", "#769454", "#a5b474"] },
+        { point: [29.2055, 138], listing: 72, goods: ["#974964", "#c16a87", "#de99ad"] },
+      ],
+      wallMarker: [26.9055, 167.03],
+    },
+    "1F": {
+      display: "categories", finish: "retail-tile", replaceStock: true,
+      features: seibuRetailRows.flatMap(({ z, start, bays }) => {
+        let x: number = start;
+        return bays.flatMap(([listing, spacing = 3.9, stagger = 0]) => {
+          const point: PlanPoint = [x, z + stagger];
+          const facing = x < 25.8 ? 1 : -1;
+          x += spacing;
+          return listing === null ? [] : [{ point, listing, facing }];
+        });
+      }),
+    },
+  },
   entrances: [{ level: "B1", point: [15,70], outsideNode: "sp_e" }, { level: "1F", point: [49.365,122.5], outsideNode: "depato-seibu-street" }],
 });
 
@@ -54,6 +86,10 @@ const lumineWaypoints = [
   [-211, 32.02, 55], [-216, 31.74, 69], [-222, 31.61, 82],
 ] as const;
 const lumineApproachIds = lumineWaypoints.map((_, i) => `depato-lumine-approach-${i}`);
+const lumineTreatment = {
+  palette: { accent: "#285a83", band: "#adcbe4", floor: "taupe" },
+  display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+} as const;
 const luminePlan = () => depatoLayout({
   store: { ...lumineStore, floors: lumineStore.floors.filter(f => f.level === "B1" || f.level === "1F") },
   footprint: [
@@ -65,16 +101,138 @@ const luminePlan = () => depatoLayout({
   elevations: { "1F": lumineY },
   circulation: { aisleX: -190, from: 96, to: 108 },
   entrances: [{ level: "1F", point: lumineDoor, outsideNode: lumineStreet, inward: lumineInward }],
+  floorTreatments: {
+    B1: {
+      ...lumineTreatment,
+      // Facing runs on either side of the public escalator and its bypass.
+      features: [
+        { point: [-207, 88], listing: 0, facing: 1, goods: ["#abb5c0", "#ead9c4", "#776f90"] },
+        { point: [-207, 92.4], listing: 1, facing: 1, goods: ["#bc998d", "#dde2cd", "#585f72"] },
+        { point: [-207, 96.8], listing: 2, facing: 1, goods: ["#615c6b", "#ddcfbc", "#a58b71"] },
+        { point: [-207, 101.2], listing: 3, facing: 1, goods: ["#c184a0", "#eadae4", "#a996c5"] },
+        { point: [-200, 88], listing: 4, facing: -1, goods: ["#9f825b", "#dbd6c0", "#747d5c"] },
+        { point: [-200, 92.4], listing: 5, facing: -1, goods: ["#dce7e6", "#e8e4db", "#aaa5ac"] },
+        { point: [-200, 96.8], listing: 6, facing: -1, goods: ["#cdbc9e", "#ded6c4", "#71543e"] },
+        { point: [-200, 101.2], listing: 7, facing: -1, goods: ["#8fa18c", "#c58970", "#d6b47c"] },
+        { point: [-200, 105.6], listing: 8, facing: -1, goods: ["#d8c2a2", "#9c6d48", "#e5ddcb"] },
+        { point: [-181, 88], listing: 9, facing: 1 },
+        { point: [-181, 92.4], listing: 10, facing: 1, goods: ["#aad1dc", "#e9d0b8", "#e0adbb"] },
+        { point: [-181, 96.8], listing: 11, facing: 1, goods: ["#a16b46", "#744933", "#b78543"] },
+        { point: [-181, 101.2], listing: 12, facing: 1, goods: ["#bb9b82", "#f0e1ce", "#8b695e"] },
+        { point: [-174, 88], listing: 13, facing: -1, goods: ["#c7ac66", "#b8bdc1", "#9c805d"] },
+        { point: [-174, 92.4], listing: 14, facing: -1, goods: ["#6f7c60", "#ba8e75", "#c3a6bd"] },
+        { point: [-174, 96.8], listing: 15, facing: -1, goods: ["#d49ca9", "#5e5062", "#c7a066"] },
+        { point: [-174, 101.2], listing: 16, facing: -1, goods: ["#dab879", "#c8a8c2", "#94b0a2"] },
+        { point: [-181, 105.6], listing: 17, facing: -1, goods: ["#d2a36e", "#c48099", "#ddd1a9"] },
+      ],
+      tables: [[-203.4, 107], [-177.5, 109.5]],
+      racks: [[-204.8, 110.3], [-176, 104.8]],
+    },
+    "1F": {
+      ...lumineTreatment,
+      // Two facing runs leave the west-door crosswalk and the stair approach open.
+      features: [
+        { point: [-197.8, 87], listing: 0, facing: -1, goods: ["#c89655", "#ddae68", "#e9c786"] }, // gelato pique cafe creperie
+        { point: [-205, 87], listing: 1, facing: 1, goods: ["#f4ece1", "#704735", "#b37b51"] }, // TULLY’S COFFEE
+        { point: [-197.8, 96.7], listing: 2, facing: -1, goods: ["#e2b07f", "#ead6b0", "#bd6d76"] }, // HARBS
+        { point: [-205, 96.7], listing: 3, facing: 1 }, // IL BISONTE
+        { point: [-197.8, 101.1], listing: 4, facing: -1, goods: ["#c8ae97", "#ebe0cf", "#a78475"] }, // Mila Owen
+        { point: [-205, 101.1], listing: 5, facing: 1, goods: ["#284054", "#4d6574", "#b0b6bd"] }, // TOMORROWLAND
+        { point: [-197.8, 105.5], listing: 6, facing: -1, goods: ["#dde4b4", "#956b3f", "#8b4c49"] }, // BEAMS
+        { point: [-205, 105.5], listing: 7, facing: 1, goods: ["#e8c779", "#c1c5ca", "#c99079"] }, // ete
+      ],
+      seating: [[-203.35, 85.55], [-203.35, 88.15], [-199.45, 85.55], [-199.45, 88.15]],
+      tables: [[-199.4, 109.6], [-204, 109.6], [-176, 98.5]],
+      racks: [[-197.5, 111.7], [-205.5, 111.7], [-179, 94.5], [-179, 103]],
+    },
+  },
 });
 
-// Instance placement only: the accepted kit materials, lights and proportions are shared.
+// Store palettes and arrival displays are illustrative.
+const pparcoTreatment = {
+  palette: { accent: "#513567", band: "#c4afd7", floor: "warm-grey" },
+  display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+} as const;
+const pparcoBasementRacks: PlanPoint[] = [
+  [79.5, -205.4], [80.8, -215.2], [82.1, -219.1], [85.9, -217.2], [91.9, -207.6], [92, -217.8],
+];
+
 const rolloutPlans = () => rolloutData.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
   const footprint = row.footprint as PlanPoint[];
   const tobu = row.id === tobuId;
+  const parco = row.id === "ikebukuro-parco";
   const layout = depatoLayout({ ...row, footprint,
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
     ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
+    ...(parco ? { palette: { accent: "#34363d", band: "#fcfcfc", floor: "concrete" } satisfies DepatoInput["palette"], floorTreatments: {
+      B2: {
+        display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+        // The two sweets cases share a frontage opposite the escalator landing.
+        features: [
+          { point: [82.5, -120.2], listing: 0 }, // ちいかわらんど
+          { point: [82.5, -116.2], listing: 2, goods: ["#ab2938", "#d84349", "#e86862"] }, // POMME d 'AMOUR TOKYO
+          { point: [82.5, -112.2], listing: 6, goods: ["#dd8a9c", "#d9a66e", "#e3bdca"] }, // Sylvanian Morino Kitchen
+          { point: [82.5, -108.2], listing: 1 }, // CAPCOM STORE IKEBUKURO
+          { point: [96, -118], listing: 3 }, // JUMP SHOP
+          { point: [96, -113.8], listing: 4 }, // ULTRAMAN STORE
+          { point: [96, -109.6], listing: 5 }, // AINZ＆TULPE
+        ],
+      },
+      B1: {
+        display: "categories", finish: "retail-tile", directory: "framed",
+        // First sight from the station door. The two wider bays leave the public passage between them.
+        features: [
+          { point: [77.2, -108.1], listing: 1, facing: -1 }, // SNIDEL
+          { point: [83.6, -116.4], listing: 8, facing: -1 }, // Samantha Vega
+        ],
+      },
+      "1F": {
+        display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+        // Face the street arrival, with the route to the stair clear between the two runs.
+        features: [
+          { point: [99.3, -116.8], listing: 0, facing: 1 }, // CASETiFY STUDiO
+          { point: [98.5, -121.2], listing: 1, facing: 1 }, // POTR
+          { point: [94.5, -118.2], listing: 2, facing: 1 }, // Ground Y
+          { point: [93.9, -122.6], listing: 3, facing: 1 }, // Aíam
+          { point: [96.2, -109.5], listing: 4, facing: 1 }, // JTB
+        ],
+      },
+    } satisfies NonNullable<DepatoInput["floorTreatments"]> } : {}),
+    ...(row.id === "ikebukuro-pparco" ? { floorTreatments: {
+      B2: {
+        ...pparcoTreatment,
+        features: [
+          { point: [81.4, -210.4], listing: 0, facing: 1, goods: ["#bd6452", "#e6c576", "#668da0"] }, // まんだらけ那由多
+        ],
+        racks: pparcoBasementRacks,
+        tables: [[81.9, -205.9], [83.4, -208], [87, -206], [83, -214.7], [92.9, -220.7]],
+      },
+      B1: {
+        ...pparcoTreatment,
+        features: [{ point: [81.4, -210.4], listing: 0, facing: 1 }], // 2nd STREET
+        racks: pparcoBasementRacks,
+        tables: [[81.9, -205.9], [84, -202.8], [87, -206], [83, -214.7], [92.9, -220.7]],
+      },
+      "1F": {
+        ...pparcoTreatment,
+        // Opposing runs frame the cross-aisle while leaving the street-to-stair guide clear.
+        features: [
+          { point: [81, -200.95], listing: 0, facing: 1, goods: ["#eef0ed", "#8d9eae", "#414953"] }, // New Balance
+          { point: [90.6, -204.5], listing: 1, facing: -1, goods: ["#a75830", "#753c29", "#472e27"] }, // RED WING SHOE STORE
+          { point: [80.8, -205], listing: 2, facing: 1, goods: ["#bd3d78", "#645aab", "#d9a6cc"] }, // Candy Stripper
+          { point: [81.4, -209.6], listing: 3, facing: 1, goods: ["#e3a0c2", "#e9d7a9", "#8655a0"] }, // atmos pink
+          { point: [90.4, -209.1], listing: 4, facing: -1, goods: ["#eac369", "#d7d8d2", "#a8853a"] }, // AVALANCHE GOLD&JEWELRY
+        ],
+        // Keep the first display by the entrance and flank the west bypass and rear aisle.
+        tables: [[86.2, -201.2], [81.8, -218.4], [93.7, -219.8], [86.2, -230.8],
+          [95, -233.7], [91.1, -240.8], [96.8, -245.7], [96.3, -252.6], [85.7, -220.6], [88.9, -235.7]],
+        racks: [[82.1, -215], [82.75, -221.5], [85.85, -217.4], [85.9, -223.6],
+          [86.4, -228.5], [87.8, -233.7], [92.9, -233.1], [89.3, -237.7], [94.8, -237.7],
+          [91.7, -243.1], [95.8, -242.8], [93.75, -247.4], [97.8, -249.1], [97.5, -255.7]],
+        figures: [[82.5, -217], [85.85, -225.55], [88.55, -232], [95.5, -240.3]],
+      },
+    } satisfies NonNullable<DepatoInput["floorTreatments"]> } : {}),
     store: { ...store, floors: store.floors.filter((f,i,all) =>
       (tobu || ["B2","B1","1F"].includes(f.level)) && all.findIndex(other => other.level === f.level) === i) } });
   // Keep accepted counter positions when a station entrance tie is skipped.
@@ -91,7 +249,7 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   }
   // n_h__n_c spans (66,-113)–(71.5,-116.5). Reserve its bounds plus
   // 0.5m walker clearance and the shared counter's 0.55m/2m half extents.
-  if (row.id === "ikebukuro-parco") layout.counters = layout.counters.filter(([x,z]) =>
+  if (parco) layout.counters = layout.counters.filter(([x,z]) =>
     x < 64.95 || x > 72.55 || z < -119 || z > -110.5);
   return layout;
 });
@@ -219,13 +377,8 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     return volume(Math.min(e.point[0],p[0])- (front?2.1:0.2),Math.max(e.point[0],p[0])+(front?2.1:3),
       Math.min(e.point[1],p[2])-(front?0.2:2.1),Math.max(e.point[1],p[2])+(front?3:2.1),y+0.01,y+4.1);
   });
-  // Esola and P’PARCO have separate entrance cuts in the context and landmark assets.
-  const stationRollout = layouts.slice(1,-1).filter(p => p.input.store.id !== esola.id && p.input.store.id !== pparco.id);
-  const rolloutRooms = stationRollout.flatMap(p => {
-    const points=p.input.footprint.map(([x,z])=>new THREE.Vector2(x,z));
-    // A street-only tie opens the street shell and leaves the station concourses intact.
-    const firstCutFloor = p.input.entrances.some(e => e.level !== "1F") ? p.floors[0]!.level : "1F";
-    const minY = p.height(firstCutFloor) - 0.1, maxY = p.height("1F") + 4.1;
+  const footprintCuts = (footprint: PlanPoint[], minY: number, maxY: number) => {
+    const points=footprint.map(([x,z])=>new THREE.Vector2(x,z));
     return THREE.ShapeUtils.triangulateShape(points,[]).map(indices=>{
       const tri=indices.map(i=>points[i]!);
       const cut=volume(Math.min(...tri.map(v=>v.x))-0.01,Math.max(...tri.map(v=>v.x))+0.01,
@@ -237,6 +390,13 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       })];
       return cut;
     });
+  };
+  // Esola and P’PARCO have separate entrance cuts in the context and landmark assets.
+  const stationRollout = layouts.slice(1,-1).filter(p => p.input.store.id !== esola.id && p.input.store.id !== pparco.id);
+  const rolloutRooms = stationRollout.flatMap(p => {
+    // A street-only tie opens the street shell and leaves the station concourses intact.
+    const firstCutFloor = p.input.entrances.some(e => e.level !== "1F") ? p.floors[0]!.level : "1F";
+    return footprintCuts(p.input.footprint, p.height(firstCutFloor) - 0.1, p.height("1F") + 4.1);
   });
   const rolloutDoors=stationRollout.flatMap(p=>p.input.entrances.map(e=>{
     const outside=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!,a=ctx.enuToRenderer({...outside.position,z:outside.position.z!}),y=p.height(e.level);
@@ -314,6 +474,13 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     const loaded = await ctx.loadGlb(uri);
     if (uri.includes("ikebukuro_landmarks_next.glb")) {
       loaded.scene.updateMatrixWorld(true);
+      // The landmark base sits 13 mm above the kit floor. Open only its horizontal faces inside 1F.
+      const floorY = layout.height("1F");
+      const seibuFloorCuts = footprintCuts(layout.input.footprint, floorY + 0.005, floorY + 0.03);
+      for (const cut of seibuFloorCuts) cut.accepts = normal => Math.abs(normal.y) > 0.5;
+      // The street opening also crosses the landmark facade that replaced the context mesh.
+      const seibuFacadeDoors = streetDoors.map(cut => ({ ...cut, accepts: (normal: import("three").Vector3) => Math.abs(normal.y) < 0.5 }));
+      cutRegions(loaded.scene.getObjectByName("seibu")!, [...seibuFloorCuts, ...seibuFacadeDoors], resources);
       // The landmark bake partitions this shared wall by triangle, so the opening spans both meshes.
       cutRegions([loaded.scene.getObjectByName("lumine")!, loaded.scene.getObjectByName("tobu")!], [doorway], resources);
       cutRegions(loaded.scene.getObjectByName("esola")!, [esolaDoor], resources);
