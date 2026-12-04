@@ -2,7 +2,6 @@ import type * as T from "three";
 import type { InteractableSpec, SceneContext } from "@gteki/scene-api";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildEscalator } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
-import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { buildCrowd, type Lane } from "../crowd.ts";
 import { depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
@@ -73,17 +72,8 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     const ceilingHoles=outgoing?[well(outgoing)]:[];
     if(roof)ceilingHoles.push(roof);
     const floorG=shape(plate.footprint,y,incoming?[well(incoming)]:[]);
-    const ceilingMesh=new THREE.Mesh(shape(plate.footprint,y+clear,ceilingHoles,true));
+    const ceilingG=shape(plate.footprint,y+clear,ceilingHoles,true);
     const wallG=walls(plate.footprint,floor.level,y,wallHeight);
-    if(tobu && floor.level==="B1"){
-      // The x18 station stairs cross Tobu's illustrative B1 ceiling.
-      const left=-111, right=-90, front=-159.5, back=-148;
-      const resources:PortalCutResources={geometries:[],materials:[],portalMeshes:new Map(),originals:new Map(),clippedMeshes:[],instances:[]};
-      cutRegions(ceilingMesh,[{key:{},bounds:new THREE.Box3(new THREE.Vector3(left,y,front),new THREE.Vector3(right,y+clear+1,back)),clip:null,
-        planes:[p=>p.x-left,p=>right-p.x,p=>p.z-front,p=>back-p.z],accepts:()=>true}],resources,new Set(),false);
-      if(resources.geometries.length) resources.originals.get(ceilingMesh)!.geometry.dispose();
-    }
-    const ceilingG=ceilingMesh.geometry;
     physical(floorG.clone(),walkable); physical(ceilingG.clone(),colliders); physical(wallG.clone(),colliders);
     if(incoming){
       const {x,from,to,width}=incoming;
@@ -328,7 +318,8 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       // Place the Tobu sign in the diagonal walk off the up escalator, below the HUD.
       const seibuB2=plan.input.store.id==="seibu-ikebukuro" && l.floor.level==="B2";
       for(const bank of directoryBanks){
-        if(tobu && l.index>=3)board(bank.x+3.3,l.y+2.45,bank.to+7.2,label,0,3.4,0.45);
+        if(tobu && l.floor.level==="B1")board(bank.x,l.y+l.clear-0.48,bounds.back-0.5,label,Math.PI,3.4,0.45,false);
+        else if(tobu && l.index>=3)board(bank.x+3.3,l.y+2.45,bank.to+7.2,label,0,3.4,0.45);
         else board(bank.x,l.y+l.clear-(seibuB2?0.83:0.48),bank.to+(seibuB2?6:5),label,0,3.4,0.45);
         accents.push(cube(bank.x,l.y+l.clear-0.24,bank.to+(seibuB2?6:5),3.4,0.08,0.075));
       }
