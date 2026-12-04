@@ -203,6 +203,8 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
       }
     }
   }, [1 / 2.4, 1 / 2.4]);
+  // Desktop grades the whole frame, while the low tier displays this unlit material directly.
+  paving.color.setHex(ctx.quality === "low" ? 0xeaecef : 0xb5b5b5);
   paving.map!.anisotropy = 16;
   const floor = plate(footprint, 0, paving, rim);
   floor.name = "fountain-plaza-B1-floor";
@@ -347,7 +349,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     / (audienceEdge.length - 1);
   const audienceBack = meanFront - 8;
   const audienceTile = paving.clone();
-  audienceTile.color.setHex(0xf8f6f1);
+  audienceTile.color.setHex(0xf8f6f1).multiply(paving.color);
   materials.push(audienceTile);
   plate([...audienceEdge, [6.5, audienceBack], [-6.5, audienceBack]], 0.008, audienceTile);
 
