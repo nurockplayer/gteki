@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { GraphFile } from "@gteki/schema";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import graph from "./graph.json";
-import { crowdEdges } from "./explorer-crowd.ts";
+import { crowdEdges, EXIT_1_OPENING_WALK } from "./explorer-crowd.ts";
 
 const graphFile = graph as GraphFile;
 const nodeById = new Map(graphFile.nodes.map((n) => [n.id, n]));
@@ -49,6 +49,64 @@ describe("shinjuku explorer crowd edges", () => {
 
 describe("shinjuku explorer crowd", () => {
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);
+
+  it("keeps the Exit 1 corridor clear and returns the held walker as soon as it leaves", () => {
+    const inCorridor = (matrix: THREE.Matrix4) => {
+      const x = matrix.elements[12]!, z = matrix.elements[14]!;
+      return z >= -212 && z <= -199 && Math.abs(x + 59.5) < 1;
+    };
+    const sample = (preview: boolean, hold = false) => {
+      const crowd = buildCrowd(THREE, edges, toRenderer, 80, new THREE.Texture(), lanes, "evening", [],
+        undefined, [], preview, 7, undefined, preview ? EXIT_1_OPENING_WALK : undefined);
+      try {
+        const people = crowd.group.getObjectByName("crowd_low") as THREE.InstancedMesh;
+        const walker = new THREE.Matrix4();
+        const camera = new THREE.PerspectiveCamera(76, 412 / 839, 0.05, 100);
+        camera.position.set(-60.14, 1.61, -214.42);
+        camera.lookAt(-59.9, 0.3, -211.96);
+        const cat = new THREE.Vector3(-59.9, 0.3, -211.96);
+        if (preview) crowd.setCameraFocus(null, 0, 0, null, { camera, floorY: 0 }, cat);
+        for (let frame = 0; frame < 45; frame++) crowd.update(1 / 60, frame / 60, camera.position);
+        if (preview) {
+          if (hold) crowd.holdOpeningWalk();
+          crowd.setCameraFocus(null, 0, 0, null, null, cat);
+        }
+        let corridorFrames = 0;
+        let firstVisible: number | null = null;
+        let firstOutside: number | null = null;
+        for (let frame = 0; frame <= 720; frame++) {
+          if (frame > 0) crowd.update(1 / 60, (45 + frame) / 60, camera.position);
+          people.getMatrixAt(2, walker);
+          if (walker.determinant() !== 0) {
+            firstVisible ??= frame;
+            if (!inCorridor(walker)) firstOutside ??= frame;
+          }
+          if (frame <= 360) {
+            for (let id = 0; id < people.count; id++) {
+              people.getMatrixAt(id, walker);
+              if (walker.determinant() !== 0 && inCorridor(walker)) {
+                corridorFrames++;
+                break;
+              }
+            }
+          }
+          if (frame >= 360 && firstOutside !== null) break;
+        }
+        return { corridorFrames, firstVisible, firstOutside };
+      } finally {
+        crowd.dispose();
+      }
+    };
+
+    expect(sample(false).corridorFrames).toBeGreaterThan(0);
+    const reference = sample(true);
+    expect(reference.firstOutside).not.toBeNull();
+    expect(sample(true, true)).toEqual({
+      corridorFrames: 0,
+      firstVisible: reference.firstOutside,
+      firstOutside: reference.firstOutside,
+    });
+  });
 
   it.each([56, 150])("keeps %i commuters finite, moving and in constant draws over 2,000 frames", (count) => {
     const crowd = buildCrowd(THREE, edges, toRenderer, count, new THREE.Texture(), lanes);
