@@ -265,9 +265,19 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     return volume(Math.min(e.point[0],p[0])- (front?2.1:0.2),Math.max(e.point[0],p[0])+(front?2.1:3),
       Math.min(e.point[1],p[2])-(front?0.2:2.1),Math.max(e.point[1],p[2])+(front?3:2.1),y+0.01,y+4.1);
   });
-  const footprintCuts = (footprint: PlanPoint[], minY: number, maxY: number) => {
+  // The PARCO footprint overlaps the Northeast B1 station storefronts and passage.
+  // Keep the station shell from the passage wall beneath the exit sign through the bays.
+  const passageOrigin = new THREE.Vector3(74.796, 28.45, -108.898);
+  const along = (p: import("three").Vector3) => 0.919 * (p.x - passageOrigin.x) + 0.395 * (p.z - passageOrigin.z);
+  const depth = (p: import("three").Vector3) => 0.395 * (p.x - passageOrigin.x) - 0.919 * (p.z - passageOrigin.z);
+  const passage = [
+    (p: import("three").Vector3) => along(p) + 5.1, (p: import("three").Vector3) => 9.8 - along(p),
+    (p: import("three").Vector3) => depth(p) + 0.35, (p: import("three").Vector3) => 6.25 - depth(p),
+    (p: import("three").Vector3) => p.y - 28.35, (p: import("three").Vector3) => 32.1 - p.y,
+  ];
+  const footprintCuts = (footprint: PlanPoint[], minY: number, maxY: number, storeId: string) => {
     const points=footprint.map(([x,z])=>new THREE.Vector2(x,z));
-    return THREE.ShapeUtils.triangulateShape(points,[]).map(indices=>{
+    return THREE.ShapeUtils.triangulateShape(points,[]).flatMap(indices=>{
       const tri=indices.map(i=>points[i]!);
       const cut=volume(Math.min(...tri.map(v=>v.x))-0.01,Math.max(...tri.map(v=>v.x))+0.01,
         Math.min(...tri.map(v=>v.y))-0.01,Math.max(...tri.map(v=>v.y))+0.01,minY,maxY);
@@ -276,7 +286,9 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       cut.planes=[v=>v.y-minY,v=>maxY-v.y,...tri.map((a,i)=>{
         const b=tri[(i+1)%3]!;return (v:import("three").Vector3)=>sign*cross(a,b,v.x,v.z);
       })];
-      return cut;
+      if (storeId !== "ikebukuro-parco" || cut.bounds.max.x < 69.9 || cut.bounds.min.x > 86.4 ||
+        cut.bounds.max.z < -116.7 || cut.bounds.min.z > -104.6) return [cut];
+      return passage.map((plane, i) => ({ ...cut, key: {}, planes: [...cut.planes, ...passage.slice(0, i), (v: import("three").Vector3) => -plane(v)] }));
     });
   };
   // Esola and P’PARCO have separate entrance cuts in the context and landmark assets.
@@ -284,7 +296,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   const rolloutRooms = stationRollout.flatMap(p => {
     // A street-only tie opens the street shell and leaves the station concourses intact.
     const firstCutFloor = p.input.entrances.some(e => e.level !== "1F") ? p.floors[0]!.level : "1F";
-    return footprintCuts(p.input.footprint, p.height(firstCutFloor) - 0.1, p.height("1F") + 4.1);
+    return footprintCuts(p.input.footprint, p.height(firstCutFloor) - 0.1, p.height("1F") + 4.1, p.input.store.id);
   });
   const rolloutDoors=stationRollout.flatMap(p=>p.input.entrances.map(e=>{
     const outside=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!,a=ctx.enuToRenderer({...outside.position,z:outside.position.z!}),y=p.height(e.level);
@@ -364,7 +376,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       loaded.scene.updateMatrixWorld(true);
       // The landmark base sits 13 mm above the kit floor. Open only its horizontal faces inside 1F.
       const floorY = layout.height("1F");
-      const seibuFloorCuts = footprintCuts(layout.input.footprint, floorY + 0.005, floorY + 0.03);
+      const seibuFloorCuts = footprintCuts(layout.input.footprint, floorY + 0.005, floorY + 0.03, layout.input.store.id);
       for (const cut of seibuFloorCuts) cut.accepts = normal => Math.abs(normal.y) > 0.5;
       // The street opening also crosses the landmark facade that replaced the context mesh.
       const seibuFacadeDoors = streetDoors.map(cut => ({ ...cut, accepts: (normal: import("three").Vector3) => Math.abs(normal.y) < 0.5 }));
