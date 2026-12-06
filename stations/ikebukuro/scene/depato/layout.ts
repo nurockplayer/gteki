@@ -72,6 +72,16 @@ export interface DepatoInput {
     seating?: PlanPoint[];
     wallMarker?: PlanPoint;
   }>;
+  mainAisleShowcases?: {
+    level: string;
+    width: number;
+    bays: { point: PlanPoint; tenant: string }[];
+    wallMarker: PlanPoint;
+  };
+  retailBays?: {
+    level: string;
+    bays: { point: PlanPoint; tenant: string; facing: -1 | 1; kind: "fragrance" | "boutique" }[];
+  };
   paidListings?: Record<string, number>; // trailing listings whose fare-side floor is outside this preview
   roof?: { level: string; edgeX: number; label: { ja: string; en: string } };
   lift?: PlanPoint;
@@ -155,6 +165,21 @@ export function depatoFrontages(
   const plate = plan.plate(level), bank = plan.bank(level);
   const paid = plan.input.paidListings?.[level] ?? 0;
   const treatment = plan.input.floorTreatments?.[level];
+  const showcase = plan.input.mainAisleShowcases?.level === level ? plan.input.mainAisleShowcases : undefined;
+  const retail = plan.input.retailBays;
+  if (retail?.level === level) {
+    const counters: Counter[] = retail.bays.map(({ point: [x, z], facing, kind, tenant }) => {
+      const listing = tenants.findIndex(name => name.ja === tenant);
+      if (listing < 0) throw new Error(`Missing ${level} retail tenant: ${tenant}`);
+      return { x, z, facing, listing, kind };
+    });
+    const gap = tenants.length - new Set(counters.map(bay => bay.listing)).size;
+    return { width: 4, counters, capacity: {
+      level, floorId: `depato-${plan.input.store.id}-${level}-floor`, listings: tenants.length,
+      bays: counters.length, gap, reason: gap ? "authored public concourse and circulation clearances" : "",
+      incomplete: floor.tenant_coverage === "partial",
+    } };
+  }
   const palette = treatment?.palette ?? plan.input.palette;
   const showcases = treatment?.display === "showcases";
   const usesCase = (display: Display) => showcases || Boolean(palette && display === "food");
@@ -167,6 +192,11 @@ export function depatoFrontages(
     const dressed = usesCase(display) || Boolean(palette && (category === "カフェ" || authoredDisplay === "dining"));
     return { x, z, facing, listing, kind, display, goods, dressed, showcaseWidth: 4 };
   }) ?? [];
+  for (const { point: [x, z], tenant } of showcase?.bays ?? []) {
+    const listing = tenants.findIndex(name => name.ja === tenant);
+    if (listing < 0) throw new Error(`Missing ${level} showcase tenant: ${tenant}`);
+    featured.push({ x, z, facing: Math.sign(bank.x - x), listing, showcaseWidth: showcase!.width, dressed: true });
+  }
   if (treatment?.replaceStock) {
     const gap = tenants.length - new Set(featured.map(bay => bay.listing)).size;
     return { width: 4, counters: featured, capacity: {
@@ -188,7 +218,7 @@ export function depatoFrontages(
 
   let width = 4;
   let counters: Counter[] = defaults.filter(allows).map(([x, z]) => ({ x, z, facing: x < bank.x ? 1 : -1 }));
-  if (!showcases && (listings.length > counters.length || listings.length > 80)) {
+  if (!showcases && !showcase && (listings.length > counters.length || listings.length > 80)) {
     width = 1.5;
     const prefix = `depato-${plan.input.store.id}-${level}-`;
     const nodes = new Map(bundle.nodes.filter(n => n.id.startsWith(prefix)).map(n => [n.id, n.position]));
