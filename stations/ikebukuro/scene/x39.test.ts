@@ -1,7 +1,16 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
+import { buildGreybox } from "../../../apps/web/src/explorer/greybox.ts";
+import { greyboxSceneProbes } from "../../../apps/web/src/explorer/greyboxScene.ts";
+import { buildLiveScene } from "../../../apps/web/src/explorer/liveScene.ts";
+import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
+import { cutPortals, disposePortalCuts, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
+import { castAll, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
+import { floorProbe } from "../../../apps/web/src/explorer/routeGaps.ts";
+import { wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
 import { loadBundle } from "../../../packages/godot/src/load-bundle.ts";
 import { loadScene } from "../../../packages/godot/src/route-clip-audit.ts";
+import { createRouter, DEFAULT_PROFILE } from "../../../packages/navigation/src/index.ts";
 
 it("keeps the x39 lower turn visible beside the upper landing", async () => {
   const bundle = await loadBundle("stations/ikebukuro");
@@ -22,15 +31,36 @@ it("keeps the x39 lower turn visible beside the upper landing", async () => {
   }
 }, 30_000);
 
-it("keeps the surveyed x39 tread as the walking surface beside the lower landing", async () => {
+it.each(["high", "low"] as const)("walks the surveyed x39 tread and outer landing at %s quality", async tier => {
   const bundle = await loadBundle("stations/ikebukuro");
-  const scene = await loadScene("ikebukuro", bundle);
+  const scene = await loadScene("ikebukuro", bundle, tier, false);
+  const portal: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
+  const { root, walkable, colliders = [], cameraBlockers = [] } = scene;
+  const walls = (scene.walls ?? []).map(wallToRenderer);
+  const originalTargets = explorerTargets(walkable, colliders, cameraBlockers);
+  prepareRayTrees(originalTargets.camera);
+  const hasFloor = floorProbe(new THREE.Raycaster(), originalTargets.ground, true);
+  const router = createRouter(bundle);
+  const traversable = (edge: (typeof bundle.edges)[number]) => edge.attributes?.deferredScene !== true && router.isTraversable(edge, DEFAULT_PROFILE);
+  const greybox = buildGreybox(bundle, traversable, hasFloor, greyboxSceneProbes(originalTargets.collider, walls), tier);
+  const openings = [...greybox.openings, ...(scene.openings ?? [])];
+  cutPortals(root, openings, portal, new Set(originalTargets.ground));
+  const live = buildLiveScene({
+    root, bundle, traversable, hasFloor, greybox, openings, originalTargets, walkable, colliders, cameraBlockers,
+    walls, tier, recipe: null, portalInstances: portal.instances, envMap: scene.generatedMeshEnvMap,
+  });
   try {
-    // Centre of the exposed part of the 29.673 m tread beside the landing extension.
-    const ray = new THREE.Raycaster(new THREE.Vector3(172.856, 30, 180.597), new THREE.Vector3(0, -1, 0));
-    const [hit] = ray.intersectObjects(scene.walkable);
-    expect(hit?.point.y).toBeCloseTo(29.673, 2);
+    root.updateMatrixWorld(true);
+    greybox.root.updateMatrixWorld(true);
+    live.connectors.root.updateMatrixWorld(true);
+    const ground = explorerTargets(live.walkable, live.colliders, live.cameraBlockers).ground;
+    for (const [x, z, height] of [[172.856, 180.597, 29.673], [172.780, 180.700, 29.673], [173.850, 181.800, 29.840]] as const) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, height + 0.32, z), new THREE.Vector3(0, -1, 0), 0, 0.7);
+      expect.soft(castAll(ray, ground)[0]?.point.y, `ground at ${x}, ${z}`).toBeCloseTo(height, 2);
+    }
   } finally {
+    live.stairwellCut.dispose();
+    disposePortalCuts(portal);
     scene.dispose?.();
   }
 }, 30_000);
