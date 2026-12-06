@@ -457,6 +457,30 @@ describe("representative gate arrays: the piece, the sites and the label", () =>
     }
   });
 
+  it("keeps the access fence clear of the JR South Gate array and its aisles", () => {
+    const gate = gatePlacements(GATE, piece, graph).find((p) => p.node === "g_jr_s")!;
+    const { bounds_m: bounds }: { bounds_m: { min: [number, number, number]; max: [number, number, number] } } =
+      JSON.parse(fs.readFileSync(path.join(REPO, "assets/library/manifest.json"), "utf8"))
+        .assets.find((asset: { id: string }) => asset.id === GATE);
+    const gateVolume = new THREE.Box3(new THREE.Vector3(...bounds.min), new THREE.Vector3(...bounds.max));
+    const centre = toRenderer(gate.x, gate.y, gate.z + gate.lift);
+    const forward = toRenderer(gate.dir[0], gate.dir[1], 0);
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0));
+    const collider = buildFenceCollider(THREE, fences.fences, toRenderer);
+    const vertices = collider.geometry.getAttribute("position");
+    const local = (i: number) => {
+      const delta = new THREE.Vector3().fromBufferAttribute(vertices, i).sub(centre);
+      return new THREE.Vector3(delta.dot(right) + gate.aisleCentreX, delta.y, -delta.dot(forward) - gate.depth / 2);
+    };
+    const overlaps = [];
+    for (let i = 0; i < vertices.count; i += 3) {
+      if (gateVolume.intersectsTriangle(new THREE.Triangle(local(i), local(i + 1), local(i + 2)))) overlaps.push(i / 3);
+    }
+    collider.geometry.dispose();
+    collider.material.dispose();
+    expect(overlaps).toEqual([]);
+  });
+
   it("refuses to place a gate array whose manifest entry lacks the label, or carries a different one", () => {
     const bad: KitPiece[] = [
       { ...piece, representative: undefined },
