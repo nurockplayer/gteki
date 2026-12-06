@@ -953,11 +953,13 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
   it("clears cabinets and the near plane, frames the cat, and preserves the ordinary camera", async () => {
     const { gateCameraReplay } = await import("./test-fixtures/gateCameraReplay.ts");
     const replay = await gateCameraReplay();
+    const shipped = replay.runShippedWalkingControl();
     const metrics = [];
     const checks = [];
     const exits = (frames: ReturnType<typeof replay.run>) => frames.filter((f) => f.probes.some((p) => Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1)).length;
     for (const [heading, walking] of [[167, true], [167, false], [257, false], [347, true], [347, false]] as const) {
-      const before = replay.run(heading, walking, true), after = replay.run(heading, walking);
+      const before = heading === 167 && walking ? shipped.frames : replay.run(heading, walking, true);
+      const after = replay.run(heading, walking);
       metrics.push({ heading, walking, beforeIntrusions: before.filter((f) => f.inside).length,
         afterIntrusions: after.filter((f) => f.inside).length, beforeFrameExits: exits(before), afterFrameExits: exits(after),
         beforeLowY: Math.min(...before.map((f) => f.probes[0]!.y)), afterLowY: Math.min(...after.map((f) => f.probes[0]!.y)),
@@ -976,6 +978,8 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
     const hits = castCamera(exitRay, replay.targets, new Set(replay.targets));
     expect(hits.some(({ object }) => object.userData.gteki_role === "access_fences_collider"),
       "the shipped South Gate exit panel blocks an ordinary camera cast").toBe(true);
+    expect(shipped.obliqueFenceHits, "the walking control casts obliquely through the shipped South Gate fence").toBeGreaterThan(0);
+    expect(shipped.missedFenceHits, "the camera casts detect every oblique South Gate fence intersection").toBe(0);
     expect(metrics[0]!.beforeIntrusions).toBe(0);
     expect(metrics[0]!.beforeFrameExits).toBe(2);
     const historical = replay.runHistoricalControl();

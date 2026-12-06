@@ -23,9 +23,8 @@ const EDGE_REPLAY_STATIONS: Array[String] = ["ikebukuro"]
 const CONTROL_EDGE := "w_n__x18"
 ## Verified-edge samples the walker body test (web bodyBlock: radius 0.3, 12 radial rays) is known to refuse.
 ## Exact set: the test fails on any new blocked sample and when one of these stops being blocked.
-## gate-line end: g_jr_s sits 0.13 m from the access fence it routes to; same 0.6 m end allowance as build_access.py
-## END_ALLOW and scene/route_clearance.test.ts (sample 38 is 0.25 m from g_jr_s; blocked by access fence #68, 0.31 m away).
-const KNOWN_BODY_BLOCKED: Array[String] = ["sp_m__g_jr_s:38"]
+## PR #2033 browser body-cast replay: sp_m__g_jr_s:38 hit the previous fence and clears the shipped panels.
+const KNOWN_BODY_BLOCKED: Array[String] = []
 ## #227 fixed by #245: the strict g_jr_c2 -> x35 replay no longer stalls (-1 = never blocked).
 const KNOWN_ROUTE_STALL := {"ikebukuro": -1}
 

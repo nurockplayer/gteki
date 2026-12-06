@@ -47,13 +47,13 @@ export async function gateCameraReplay() {
   const methods = explorer.body.body.filter((node) => node.type === "ClassMethod" && node.key.type === "Identifier" && names.includes(node.key.name))
     .map((node) => source.slice(node.start!, node.end!)).join("\n");
   const code = stripTypeScriptTypes(`class CpuExplorer { ${methods} }`);
-  const dependencies = { THREE, ...follow, ...walker, ...body, WALKER_BODY, LOOK_PITCH, insideGreyboxOpening, castAll, castCamera, portalWallNormal,
+  const dependencies = { THREE, ...follow, ...walker, ...body, WALKER_BODY, LOOK_PITCH, insideGreyboxOpening, castAll, portalWallNormal,
     R: (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y), EYE: WALKER_BODY.eyeM, RADIUS: WALKER_BODY.radiusM,
     WALK: WALKER_SPEED.walkMps, RUN: WALKER_SPEED.runMps,
     STAIR_POSE: { lift: 0.218, desktop: { distance: 2.25, lens: 55 }, phone: { distance: 2.4, lens: 65 } } };
-  function run(heading: number, walking: boolean, before = false, away = false, replayWorld = world) {
+  function run(heading: number, walking: boolean, before = false, away = false, replayWorld = world, cameraCast = castCamera) {
     const cameraTargets = [...replayWorld.ground, ...replayWorld.collider];
-    const deps = { ...dependencies, solveRaisedBoom: before ? beforeSolver : follow.solveRaisedBoom };
+    const deps = { ...dependencies, castCamera: cameraCast, solveRaisedBoom: before ? beforeSolver : follow.solveRaisedBoom };
     const Cpu = new Function(...Object.keys(deps), `${code}; return CpuExplorer;`)(...Object.values(deps));
     const e = new Cpu();
     Object.assign(e, {
@@ -88,5 +88,26 @@ export async function gateCameraReplay() {
     }
     return frames;
   }
-  return { run, runHistoricalControl: () => run(167, true, true, false, historicalWorld), built, targets, kit };
+  function runShippedWalkingControl() {
+    const fences = targets.filter((o) => o.userData.gteki_role === "access_fences_collider");
+    let obliqueFenceHits = 0;
+    let missedFenceHits = 0;
+    const frames = run(167, true, true, false, world, (ray, cameraTargets, cameraSides) => {
+      const hits = castCamera(ray, cameraTargets, cameraSides);
+      const { x, z } = ray.ray.direction;
+      if (Math.abs(x) > 1e-6 && Math.abs(z) > 1e-6) {
+        // Use Three's mesh intersections as an independent reference for the replay's actual boom and shoulder rays.
+        for (const expected of ray.intersectObjects(fences, false)) {
+          if (expected.point.distanceTo(centre) > 3) continue;
+          obliqueFenceHits++;
+          if (!hits.some((hit) => hit.object === expected.object && Math.abs(hit.distance - expected.distance) < 1e-5)) {
+            missedFenceHits++;
+          }
+        }
+      }
+      return hits;
+    });
+    return { frames, obliqueFenceHits, missedFenceHits };
+  }
+  return { run, runShippedWalkingControl, runHistoricalControl: () => run(167, true, true, false, historicalWorld), built, targets, kit };
 }
