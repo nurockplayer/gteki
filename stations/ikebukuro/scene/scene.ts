@@ -564,14 +564,8 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   panel(bearingNorth, bearingSouth, underside(eastSouth), underside(eastNorth), slab);
   const x39LandingGuards = ([[b, eastSouth, a, eastNorth], [a, eastNorth, b, eastSouth]] as const)
     .map(([start, end, acrossStart, acrossEnd]) => {
-      const curb = (p: THREE_NS.Vector3) => p.clone().setY(p.y + 0.05);
       const inside = (p: THREE_NS.Vector3, across: THREE_NS.Vector3) => p.clone().addScaledVector(across.clone().sub(p).normalize(), 0.10);
       const innerStart = inside(start, acrossStart), innerEnd = inside(end, acrossEnd);
-      panel(start, end, curb(end), curb(start), wall);
-      panel(innerStart, innerEnd, curb(innerEnd), curb(innerStart), wall);
-      panel(curb(start), curb(end), curb(innerEnd), curb(innerStart), slab);
-      panel(start, innerStart, curb(innerStart), curb(start), wall);
-      panel(end, innerEnd, curb(innerEnd), curb(end), wall);
       return { a: { x: innerStart.x, y: -innerStart.z }, b: { x: innerEnd.x, y: -innerEnd.z }, zMin: start.y, zMax: start.y + 0.9,
         source: "procedural", role: "barriers" };
     });
@@ -602,10 +596,10 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   mesh.name = "ikebukuro-exit-stair-enclosures";
   mesh.add(x35Daylight);
-  // Glazed landing guards leave the lower turn in view. The opaque handrails
-  // follow the surveyed treads on each flight.
+  // Seat the glazed landing guards flush with the slab so the lower turn stays
+  // in view. The opaque handrails follow the surveyed treads on each flight.
   const glassGeometry = new THREE.BufferGeometry().setFromPoints(x39LandingGuards.flatMap(({ a, b, zMin, zMax }) => {
-    const lowA = x39(a.x, a.y, zMin + 0.05), lowB = x39(b.x, b.y, zMin + 0.05);
+    const lowA = x39(a.x, a.y, zMin), lowB = x39(b.x, b.y, zMin);
     const highA = x39(a.x, a.y, zMax), highB = x39(b.x, b.y, zMax);
     return [lowA, lowB, highB, lowA, highB, highA];
   }));
