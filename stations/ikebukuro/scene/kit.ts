@@ -156,27 +156,21 @@ export function gateSites(graph: KitGraph, ids: readonly string[]): GateSite[] {
 /**
  * Pure. The representative gate arrays of one piece: empty unless the piece carries GATE_ARRAY_LABEL exactly (the array
  * cannot be shown without it) and names its anchor. Every placement carries the label. Anchoring: the piece's local -Z
- * (its aisles) runs along `dir`, with the first aisle centred on the verified edge.
+ * (its aisles) runs along `dir`, and the centre of its first aisle, at mid-depth, stands on the node, so the verified
+ * edge runs down an aisle and its last metres never cross a cabinet.
  */
 export function gatePlacements(id: string, piece: KitPiece, graph: KitGraph): GatePlacement[] {
   const l = piece.representative;
   if (piece.use !== GATE_ARRAY_USE || !l || l.ja !== GATE_ARRAY_LABEL.ja || l.en !== GATE_ARRAY_LABEL.en) return [];
   if (typeof piece.aisle_centre_x_m !== "number" || typeof piece.depth_m !== "number" || !piece.nodes?.length) return [];
-  return gateSites(graph, piece.nodes).map((s) => {
-    // The South Gate endpoint is beside the angled access fence. Keep the entire array
-    // on the mapped side, with half a metre between its nearest corner and the rail face.
-    const setback = s.node === "g_jr_s" ? 2.8 : 0;
-    return {
-      ...s,
-      x: s.x - setback * s.dir[0],
-      y: s.y - setback * s.dir[1],
-      piece: id,
-      aisleCentreX: piece.aisle_centre_x_m!,
-      depth: piece.depth_m!,
-      lift: piece.lift_m ?? 0,
-      label: { ja: GATE_ARRAY_LABEL.ja, en: GATE_ARRAY_LABEL.en },
-    };
-  });
+  return gateSites(graph, piece.nodes).map((s) => ({
+    ...s,
+    piece: id,
+    aisleCentreX: piece.aisle_centre_x_m!,
+    depth: piece.depth_m!,
+    lift: piece.lift_m ?? 0,
+    label: { ja: GATE_ARRAY_LABEL.ja, en: GATE_ARRAY_LABEL.en },
+  }));
 }
 
 /** The folder under gteki/ a tier reads its GLBs from (desktop: full library; phone: mobile library). */
