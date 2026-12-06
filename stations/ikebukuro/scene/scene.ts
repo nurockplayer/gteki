@@ -41,7 +41,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import graph from "../gteki/graph.json";
 import litMeta from "../gteki/assets/ikebukuro_b1_lit.meta.json";
 
-import type { AcousticZone, SceneContext, SpawnPoint, StationScene } from "@gteki/scene-api";
+import type { AcousticZone, SceneContext, SpawnPoint, StationScene, WallSegment } from "@gteki/scene-api";
 import { WALKER_BODY, buildWallProps, wallPropDrawRanges } from "@gteki/scene-api";
 import { cutRegions, disposePortalCuts, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
 import wallPropPlacements from "./wall-props.ts";
@@ -627,6 +627,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     section.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
     mesh.add(section);
   };
+  const x39Walls: WallSegment[] = [...x39LandingGuards];
   for (const { foot, end, steps } of flights) {
     for (const inset of [0.04, 0.96]) {
       const bottom = foot[0].clone().lerp(foot[1], inset);
@@ -639,6 +640,17 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
       rail(railStart, railEnd);
       rail(firstPost, railStart.clone().lerp(railEnd, 0.02));
       rail(lastPost, railEnd.clone().lerp(railStart, 0.02));
+      // Use the rail's footprint and each tread's own height for walker collision.
+      for (let step = 0; step < steps; step++) {
+        const from = bottom.clone().lerp(top, step / steps);
+        const to = bottom.clone().lerp(top, (step + 1) / steps);
+        x39Walls.push({
+          a: { x: from.x, y: -from.z }, b: { x: to.x, y: -to.z },
+          zMin: bottom.y + risePerStep * step,
+          zMax: THREE.MathUtils.lerp(railStart.y, railEnd.y, (step + 1) / steps),
+          source: "procedural", role: "barriers",
+        });
+      }
     }
   }
   // Match the opaque, two-sided shell in the desktop depth pass. Alpha zero marks the
@@ -647,7 +659,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     side: THREE.DoubleSide, blending: THREE.NoBlending, transparent: true, opacity: 0,
   });
   normal.allowOverride = false;
-  return { mesh, blocker, normal, threshold, glass, railGeometry, railMaterial, x35Daylight, x39LandingGuards };
+  return { mesh, blocker, normal, threshold, glass, railGeometry, railMaterial, x35Daylight, x39Walls };
 }
 
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
@@ -666,7 +678,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.userData.modelledStairCollisionEdges = ["s39_f__x39"];
   root.userData.modelledStairwellSlabEdges = ["s39_f__x39"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
-  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, glass, railGeometry, railMaterial, x35Daylight, x39LandingGuards } =
+  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, glass, railGeometry, railMaterial, x35Daylight, x39Walls } =
     exitStairEnclosures(THREE, toRenderer, low);
   root.userData.gteki_gtao_depth_twins = [{ mesh: stairEnclosures, twin: stairEnclosureNormal, original: stairEnclosures.material }];
 
@@ -983,7 +995,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     interactables,
     walkable: [...walkTiles, threshold],
     colliders: colliderTiles,
-    walls: x39LandingGuards,
+    walls: x39Walls,
     cameraBlockers: [...contextBlockers.meshes, stairEnclosureBlocker],
     cameraGateAisles: builtKit.cameraGateAisles,
     spawnPoints,

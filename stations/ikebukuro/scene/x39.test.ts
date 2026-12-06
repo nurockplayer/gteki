@@ -7,10 +7,11 @@ import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { cutPortals, disposePortalCuts, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
 import { castAll, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
 import { floorProbe } from "../../../apps/web/src/explorer/routeGaps.ts";
-import { wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
+import { acceptGround, DEFAULT_GROUND, resolveWalls, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
 import { loadBundle } from "../../../packages/godot/src/load-bundle.ts";
 import { loadScene } from "../../../packages/godot/src/route-clip-audit.ts";
 import { createRouter, DEFAULT_PROFILE } from "../../../packages/navigation/src/index.ts";
+import { WALKER_BODY, WALKER_SPEED } from "@gteki/scene-api";
 
 it("keeps the x39 lower turn visible beside the upper landing", async () => {
   const bundle = await loadBundle("stations/ikebukuro");
@@ -31,7 +32,7 @@ it("keeps the x39 lower turn visible beside the upper landing", async () => {
   }
 }, 30_000);
 
-it.each(["high", "low"] as const)("walks the surveyed x39 tread and outer landing at %s quality", async tier => {
+it.each(["high", "low"] as const)("walks the surveyed x39 surfaces and stops at the flight rail at %s quality", async tier => {
   const bundle = await loadBundle("stations/ikebukuro");
   const scene = await loadScene("ikebukuro", bundle, tier, false);
   const portal: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
@@ -58,6 +59,21 @@ it.each(["high", "low"] as const)("walks the surveyed x39 tread and outer landin
       const ray = new THREE.Raycaster(new THREE.Vector3(x, height + 0.32, z), new THREE.Vector3(0, -1, 0), 0, 0.7);
       expect.soft(castAll(ray, ground)[0]?.point.y, `ground at ${x}, ${z}`).toBeCloseTo(height, 2);
     }
+    const start = new THREE.Vector3(171.715, 30.540, 181.119);
+    const across = new THREE.Vector3(172.267, start.y, 180.384);
+    const position = start.clone();
+    const dt = 1 / 30;
+    const frames = Math.ceil(start.distanceTo(across) / (WALKER_SPEED.walkMps * dt));
+    const step = across.clone().sub(start).divideScalar(frames);
+    const down = new THREE.Vector3(0, -1, 0);
+    for (let i = 0; i < frames; i++) {
+      const { x, z } = resolveWalls(position.x + step.x, position.z + step.z, WALKER_BODY.radiusM, position.y, WALKER_BODY.bodyTopM, live.walls);
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, position.y + DEFAULT_GROUND.stepUp + 0.05, z), down, 0, DEFAULT_GROUND.stepUp + DEFAULT_GROUND.stepDown + 0.1);
+      const height = castAll(ray, ground)[0]?.point.y ?? null;
+      if (acceptGround(position.y, height)) position.set(x, THREE.MathUtils.damp(position.y, height!, 18, dt), z);
+    }
+    expect.soft(position.y, "sideways walk stays on the middle flight").toBeCloseTo(start.y, 2);
+    expect(position.distanceTo(across), "walker stops before crossing the rail").toBeGreaterThan(WALKER_BODY.radiusM);
   } finally {
     live.stairwellCut.dispose();
     disposePortalCuts(portal);
