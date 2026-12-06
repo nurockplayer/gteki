@@ -22,6 +22,19 @@ it("keeps the x39 lower turn visible beside the upper landing", async () => {
   }
 }, 30_000);
 
+it("keeps the surveyed x39 tread as the walking surface beside the lower landing", async () => {
+  const bundle = await loadBundle("stations/ikebukuro");
+  const scene = await loadScene("ikebukuro", bundle);
+  try {
+    // Centre of the exposed part of the 29.673 m tread beside the landing extension.
+    const ray = new THREE.Raycaster(new THREE.Vector3(172.856, 30, 180.597), new THREE.Vector3(0, -1, 0));
+    const [hit] = ray.intersectObjects(scene.walkable);
+    expect(hit?.point.y).toBeCloseTo(29.673, 2);
+  } finally {
+    scene.dispose?.();
+  }
+}, 30_000);
+
 it("closes the x39 enclosure and slab edge in the golden view", async () => {
   const bundle = await loadBundle("stations/ikebukuro");
   const scene = await loadScene("ikebukuro", bundle);

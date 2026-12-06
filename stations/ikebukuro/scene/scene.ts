@@ -514,26 +514,55 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   };
   stairSlab(x35(-0.035, -0.94, 31.265), x35(-0.035, 0.96, 31.265),
     x35(4.28, -0.94, 29.25), x35(4.28, 0.96, 29.25));
-  const topLeft = x39(172.46, -178.32, 32.645), topRight = x39(173.02, -179.78, 32.645);
-  const footLeft = x39(170.79, -178.48, 31.57), footRight = x39(171.36, -179.94, 31.57);
-  stairSlab(topLeft, topRight, footLeft, footRight);
-  stairSlab(x39(171.302, -179.986, 31.07), x39(170.414, -181.159, 31.07),
-    x39(172.545, -180.926, 30.01), x39(171.657, -182.1, 30.01));
+  // Front and back edges of the surveyed treads (stair068, stair060 and stair055).
+  const topLeft = x39(172.431, -178.354, 32.646), topRight = x39(172.993, -179.753, 32.646);
+  const flights = [
+    { foot: [x39(170.802, -178.512, 31.565), x39(171.364, -179.912, 31.565)], end: [topLeft, topRight], steps: 8 },
+    { foot: [x39(171.657, -182.1, 30.187), x39(172.545, -180.926, 30.187)],
+      end: [x39(170.414, -181.159, 31.07), x39(171.302, -179.986, 31.07)], steps: 6 },
+    { foot: [x39(173.047, -180.264, 29.487), x39(174.253, -181.183, 29.487)],
+      end: [x39(172.576, -180.882, 29.86), x39(173.782, -181.801, 29.86)], steps: 3 },
+  ] as const;
+  for (const { foot, end, steps } of flights) {
+    const below = (p: THREE_NS.Vector3) => p.clone().setY(p.y - 0.32);
+    const side = (inset: number) => ({
+      start: foot[0].clone().lerp(foot[1], inset),
+      finish: end[0].clone().lerp(end[1], inset),
+    });
+    const left = side(0.01), right = side(0.99);
+    panel(below(left.start), below(right.start), below(right.finish), below(left.finish), slab);
+    // Each stringer meets the underside of its own tread. A sloping upper
+    // edge would project above the nose of every step.
+    for (const { start, finish } of [left, right]) {
+      for (let step = 0; step < steps; step++) {
+        const from = start.clone().lerp(finish, step / steps);
+        const to = start.clone().lerp(finish, (step + 1) / steps);
+        const treadY = start.y + (finish.y - start.y) * step / (steps - 1) - 0.005;
+        panel(from.clone().setY(treadY), to.clone().setY(treadY), below(to), below(from), slab);
+      }
+    }
+  }
 
   // Join the surveyed x39 tread to the street approach, leaving the lower turn open to the south.
   const a = topLeft.clone().setY(32.79), b = topRight.clone().setY(32.79);
   panel(a, b, topRight, topLeft, slab);
   // Taper the street landing so its north side leaves a view down into the lower turn.
-  const eastNorth = x39(176.35, -181.75, 32.79), eastSouth = x39(176.35, -182.55, 32.79);
-  panel(a, eastNorth, eastNorth.clone().setY(32.47), a.clone().setY(32.47), slab);
-  panel(b, eastSouth, eastSouth.clone().setY(32.47), b.clone().setY(32.47), wall);
+  const eastNorth = x39(176.35, -181.691, 32.79), eastSouth = x39(176.35, -182.55, 32.79);
+  // Tie both sides into the east return above the lower passage headroom.
+  const underside = (p: THREE_NS.Vector3) => p.clone().setY(31.84);
+  panel(a, eastNorth, underside(eastNorth), underside(a), wall);
+  panel(b, eastSouth, underside(eastSouth), underside(b), wall);
+  panel(underside(a), underside(b), underside(eastSouth), underside(eastNorth), slab);
+  panel(topLeft, topRight, underside(b), underside(a), slab);
   const thresholdStart = positions.length;
   panel(a, eastNorth, eastSouth, b, slab);
-  // Continue the lower landing under the stair stringer to the south wall.
-  panel(x39(168.1, -178.31, 29.84), x39(172.9, -178.31, 29.84),
-    x39(172.9, -182.55, 29.84), x39(168.1, -182.55, 29.84), slab);
-  panel(x39(172.9, -181.15, 29.84), x39(173.9, -181.15, 29.84),
-    x39(173.9, -182.55, 29.84), x39(172.9, -182.55, 29.84), slab);
+  // Continue the lower landing below the surveyed floor. Its notch follows
+  // the side of stair055 and turns along the back of the top tread.
+  const apron = [[172.9, -178.31], [172.9, -180.457], [172.576, -180.882], [173.9, -181.891], [173.9, -182.55]] as const;
+  for (let i = 1; i < apron.length; i++) {
+    const [x0, y0] = apron[i - 1]!, [x1, y1] = apron[i]!;
+    panel(x39(168.1, y0, 29.84), x39(x0, y0, 29.84), x39(x1, y1, 29.84), x39(168.1, y1, 29.84), slab);
+  }
   // Continue the x35 upper tread back to the canopy mouth across the street landing.
   panel(x35(-3.4, -4.15, 31.265), x35(-0.035, -4.15, 31.265),
     x35(-0.035, 1.7, 31.265), x35(-3.4, 1.7, 31.265), slab);
@@ -575,12 +604,19 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     return { a: { x: start.x, y: -start.z }, b: { x: end.x, y: -end.z }, zMin: start.y, zMax: raised(start).y,
       source: "procedural", role: "barriers" };
   });
-  for (const inset of [0.06, 0.94]) {
-    const top = topLeft.clone().lerp(topRight, inset);
-    const foot = footLeft.clone().lerp(footRight, inset);
-    rail(raised(top), raised(foot));
-    rail(top, raised(top));
-    rail(foot, raised(foot));
+  for (const { foot, end, steps } of flights) {
+    for (const inset of [0.04, 0.96]) {
+      const bottom = foot[0].clone().lerp(foot[1], inset);
+      const top = end[0].clone().lerp(end[1], inset);
+      const firstPost = bottom.clone().lerp(top, 0.02).setY(bottom.y);
+      const lastPost = top.clone().lerp(bottom, 0.02).setY(top.y);
+      const risePerStep = (top.y - bottom.y) / (steps - 1);
+      const railStart = bottom.clone().setY(bottom.y + 0.82);
+      const railEnd = top.clone().setY(top.y + 0.82 + risePerStep);
+      rail(railStart, railEnd);
+      rail(firstPost, railStart.clone().lerp(railEnd, 0.02));
+      rail(lastPost, railEnd.clone().lerp(railStart, 0.02));
+    }
   }
   // Match the opaque, two-sided shell in the desktop depth pass. Alpha zero marks the
   // enclosure as matte in the floor-reflection pass while keeping its normals and depth.
