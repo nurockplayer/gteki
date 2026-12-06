@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { buildCrowd, type Lane } from "../crowd.ts";
-import { depatoFrontages, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
+import { depatoDirectories, depatoFrontages, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
@@ -165,9 +165,19 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     }
     if(down)for(const side of [-1,1])physical(cube(plan.aisleX+side*2.13,y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from),colliders);
     const plazaBounds = plazaHole ? new THREE.Box2().setFromPoints(plaza!.cutout.map(([x,z])=>new THREE.Vector2(x,z))).expandByScalar(2) : null;
-    const allows = (point:PlanPoint) => (!deck || point[0]+0.6<deck.edgeX) &&
+    const entry = plan.input.entrances.find(e => e.level === floor.level && e.inward);
+    const anchors = directoryStops.map((z, i) => plan.input.lift
+      ? { x: directoryX, z, yaw: Math.PI / 2 }
+      : { x: plan.aisleX - 3, z, yaw: i === 0 ? 0 : Math.PI });
+    if (floor.level === "1F" && signature === "attractions" && entry?.inward) {
+      const [x, z] = entry.point, [nx, nz] = entry.inward;
+      anchors.splice(0, anchors.length, { x: x + nx * 5 + nz * 1.05, z: z + nz * 5 - nx * 1.05, yaw: Math.atan2(-nx, -nz) });
+    }
+    const { directories, clearsDirectory } = depatoDirectories(ctx, plan, floor.level, anchors.map(({ x, z, yaw }) =>
+      ({ x: x - Math.sin(yaw) * 0.055, z: z - Math.cos(yaw) * 0.055, yaw })), down ? plan.stair : undefined);
+    const allows = (point: PlanPoint, width: number) => (!deck || point[0]+0.6<deck.edgeX) &&
       (!plazaBounds || !plazaBounds.containsPoint(new THREE.Vector2(...point))) &&
-      (floor.level!=="B1" || !plaza?.clearsCounter(point));
+      (floor.level!=="B1" || !plaza?.clearsCounter(point)) && clearsDirectory(point, signs ? 1.5 : width);
     const { width, counters, capacity } = depatoFrontages(plan, floor, ctx.bundle,
       odakyuOrKeio&&rooftop?[]:plan.counters, allows);
     const counterWidth=signs?1.5:width;
@@ -193,12 +203,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     for(const lift of plan.input.lifts??[]){
       if(floor.level===lift.from || floor.level===lift.to)physical(cube(lift.x,y+1.1,lift.z+0.85,1.8,2.2,0.1),colliders);
     }
-    if(plan.input.lift)for(const z of directoryStops)physical(directoryStand(y,z),colliders);
-    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,tables,racks,figures,seating};
+    const directoryFrames = directories.map(({ x, z, yaw }) => cube(x,y+0.98,z,1.56,1.96,0.085,yaw));
+    for (const frame of directoryFrames) physical(frame, colliders);
+    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,directories,directoryFrames,tables,racks,figures,seating};
   });
-  function directoryStand(y:number,z:number) {
-    return cube(directoryX-0.17,y+0.925,z,0.32,1.85,4);
-  }
   const flights=levels.slice(1).flatMap((upper,i)=>{
     if(!upper.down)return [];
     const lower=levels[i]!, {x,from,to}=plan.stair;
@@ -644,30 +652,18 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const directory=(x:number,z:number,yaw:number)=>{
         const width=1.56,height=Math.max(0.78,Math.min(1.73,width*directoryHeight/directoryWidth));
         quad(directorySlot,x,l.y+1.35,z,yaw,framedDirectory?width-0.11:width,height);
-        const backX=x-Math.sin(yaw)*0.055, backZ=z-Math.cos(yaw)*0.055;
         if(framedDirectory){
-          const body=new THREE.BoxGeometry(width,1.96,0.085).toNonIndexed();
-          const uv=body.getAttribute("uv"), normal=body.getAttribute("normal");
-          for(let i=0;i<uv.count;i++){
-            const panel=Math.abs(normal.getZ(i))===1;
-            uv.setXY(i,(bodyX+1+(panel?uv.getX(i)*(bodyWidth-2):0))/atlasPx,
-              1-(1+(panel?(1-uv.getY(i))*(bodyHeight-2):0))/atlasPx);
+          const backing={...directorySlot,x:bodyX,width:bodyWidth,height:bodyHeight};
+          for(const side of [1,-1]){
+            const offset=0.055-side*0.043;
+            quad(backing,x-Math.sin(yaw)*offset,l.y+0.98,z-Math.cos(yaw)*offset,
+              side===1?yaw:yaw+Math.PI,width,1.96);
           }
-          body.rotateY(yaw);body.translate(backX,l.y+0.98,backZ);
-          directorySlot.page.pieces.push(body);
           if(pparco)quad(directorySlot,x-Math.sin(yaw)*0.1,l.y+1.35,z-Math.cos(yaw)*0.1,yaw+Math.PI,width-0.11,height);
-        }else frames.push(cube(backX,l.y+0.98,backZ,width,1.96,0.085,yaw));
-      };
-      const entry=plan.input.entrances.find(e=>e.level===l.floor.level&&e.inward);
-      if(firstSight==="attractions"&&entry?.inward){
-        const [x,z]=entry.point,[nx,nz]=entry.inward;
-        directory(x+nx*5+nz*1.05,z+nz*5-nx*1.05,Math.atan2(-nx,-nz));
-      }else{
-        for(const [i,z] of directoryStops.entries()){
-          if(plan.input.lift)directory(directoryX,z,Math.PI/2);
-          else directory(plan.aisleX-3,z,i===0?0:Math.PI);
         }
-      }
+      };
+      for (const { x, z, yaw } of l.directories) directory(x, z, yaw);
+      frames.push(...l.directoryFrames.map(frame => frame.clone()));
       pages.push(directorySlot.page);
       // Keep Seibu's B2 arrival sign below the HUD in the follow-camera view.
       const seibuB2=plan.input.store.id==="seibu-ikebukuro" && l.floor.level==="B2";
