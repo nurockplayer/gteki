@@ -178,6 +178,61 @@ export type AtlasCache = Map<string, Promise<THREE_NS.Texture | null>>;
 
 const trianglesOf = (g: THREE_NS.BufferGeometry) => (g.index ? g.index.count : g.getAttribute("position").count) / 3;
 
+function fitX35Dressing(THREE: ThreeNS, scene: THREE_NS.Object3D, anchor: string) {
+  scene.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const geometry = object.geometry;
+    const positions = geometry.getAttribute("position");
+    if (anchor === "esc01_l2") {
+      // Keep the 986 mm tread and both combs on their surveyed line. Reduce the
+      // overhang of the divider-side trim beyond the inner tread edge only.
+      const innerTreadEdge = -0.493;
+      const trimScale = 0.48;
+      const normals = geometry.getAttribute("normal");
+      const normal = new THREE.Vector3();
+      for (let i = 0; i < positions.count; i++) {
+        const x = positions.getX(i);
+        if (x >= innerTreadEdge) continue;
+        positions.setX(i, innerTreadEdge + (x - innerTreadEdge) * trimScale);
+        normal.fromBufferAttribute(normals, i);
+        normal.x /= trimScale;
+        normal.normalize();
+        normals.setXYZ(i, normal.x, normal.y, normal.z);
+      }
+    } else if (object.name === "VIS_handrails") {
+      // Only the divider-side rail moves. Its tube centre goes from 0.9475 to 0.80 m.
+      for (let i = 0; i < positions.count; i++) {
+        const x = positions.getX(i);
+        if (x > 0) positions.setX(i, x - 0.1475);
+      }
+    } else if (object.name === "VIS_rail_supports") {
+      // Keep the opposite posts. The divider side takes wall-mounted returns.
+      geometry.setIndex(Array.from(geometry.index!.array).filter(i => positions.getX(i) < 0));
+      const supports = [geometry];
+      const wallX = 0.924; // surveyed divider face in the stair kit's local frame
+      for (const z of [-0.65, -1.85, -3.05, -3.85]) {
+        const rise = (0.33 - z) * (0.168 / 0.33);
+        for (const height of [0.65, 0.85]) {
+          const railY = rise + height;
+          const reach = wallX - 0.80;
+          const arm = new THREE.CylinderGeometry(0.010, 0.010, reach, 6)
+            .rotateZ(Math.PI / 2).translate(wallX - reach / 2, railY - 0.06, z);
+          const returnUp = new THREE.CylinderGeometry(0.010, 0.010, 0.06, 6)
+            .translate(0.80, railY - 0.03, z);
+          for (const bracket of [arm, returnUp]) {
+            bracket.setAttribute("uv1", bracket.getAttribute("uv").clone());
+            supports.push(bracket);
+          }
+        }
+      }
+      object.geometry = mergeGeometries(supports);
+      for (const support of supports) support.dispose();
+    }
+    object.geometry.computeBoundingBox();
+    object.geometry.computeBoundingSphere();
+  });
+}
+
 /** Loads the instanced catalog parts this tier draws (batches A and B). Never throws: an id that cannot be used
  *  drops its own placements only. Nosing parts are excluded here: batch C merges them (loadNosingKit).
  *  `atlasCache` shares one texture per kind across the calls of one lazyKitCatalog; without it the kit owns and
@@ -202,6 +257,8 @@ export async function loadKitCatalog(
     try {
       const gltf = await host.loadGlb(uri);
       gltfs.push(gltf);
+      const anchor = wanted.find(w => w.id === id)!.placement.anchor;
+      if (anchor === "esc01_l2" || anchor === "stair051") fitX35Dressing(THREE, gltf.scene, anchor);
       const parts = visibleParts(THREE, gltf);
       if (!parts.length) throw new Error(`${uri} has no visible mesh`);
       assets.set(id, parts);
