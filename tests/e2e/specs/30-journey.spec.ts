@@ -280,28 +280,58 @@ test("guided walk @phone", async ({ page }, info) => {
   expect.soft(j4.audioRunning).toBe(true);
   await expect.poll(() => hooks.mode(page)).toBe("guide");
   await expect(page.locator(".cold-open")).toBeHidden();
+  const median = (values: number[]) => {
+    const sorted = [...values].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2);
+    return sorted.length ? (sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2) : null;
+  };
+  const rendererCounters: { view: string; s: number; frames: number; drawCalls: number | null; triangles: number | null; elapsedMs: number }[] = [];
+  const addRendererCounters = (view: string, s: number, frames: { calls: number; triangles: number }[], elapsedMs: number) => {
+    rendererCounters.push({ view, s, frames: frames.length, drawCalls: median(frames.map(f => f.calls)), triangles: median(frames.map(f => f.triangles)), elapsedMs });
+  };
   const frameTimes = async (at: "start" | "end") => page.evaluate(async (at) => {
     const e = (window as any).__gteki.scanProbe().explorer;
-    const deltas: number[] = []; let first = 0, previous = 0;
-    await new Promise<void>(resolve => {
-      const frame = (t: number) => {
-        if (!first) first = t;
-        if (previous) deltas.push(t - previous);
-        previous = t;
-        e.render(0);
-        if (t - first >= 3000) resolve(); else requestAnimationFrame(frame);
-      };
-      requestAnimationFrame(frame);
-    });
+    const info = e.renderer.info, autoReset = info.autoReset;
+    const counters: { calls: number; triangles: number }[] = [];
+    const requiredFrames = at === "start" ? 5 : 0;
+    const deltas: number[] = []; let first = 0, previous = 0, timingEnded = 0;
+    if (at === "start") e.step(0, e.timer.getElapsed());
+    try {
+      await new Promise<void>(resolve => {
+        const frame = (t: number) => {
+          if (!first) first = t;
+          if (previous && !timingEnded) deltas.push(t - previous);
+          previous = t;
+          const collect = counters.length < requiredFrames;
+          if (collect) {
+            info.autoReset = false;
+            info.reset();
+          }
+          e.render(0);
+          if (collect) {
+            counters.push({ calls: info.render.calls, triangles: info.render.triangles });
+            info.autoReset = autoReset;
+          }
+          // Preserve the J12 timing window even if a slow runner needs more frames for counters.
+          if (t - first >= 3000) timingEnded ||= performance.now();
+          if (timingEnded && counters.length === requiredFrames) resolve(); else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      });
+    } finally {
+      info.autoReset = autoReset;
+    }
+    const elapsedMs = Math.round(performance.now() - timingEnded);
     // The last render is only submitted when the measurement resolves. Wait for GPU
     // completion and DOM frames before Playwright checks button stability (#1452).
     e.renderer.getContext().finish();
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     deltas.sort((a, b) => a - b);
     const mid = Math.floor(deltas.length / 2);
-    return { at, frames: deltas.length, medianMs: deltas.length ? (deltas.length % 2 ? deltas[mid]! : (deltas[mid - 1]! + deltas[mid]!) / 2) : null, p95Ms: deltas.length ? deltas[Math.ceil(deltas.length * 0.95) - 1]! : null };
+    return { timing: { at, frames: deltas.length, medianMs: deltas.length ? (deltas.length % 2 ? deltas[mid]! : (deltas[mid - 1]! + deltas[mid]!) / 2) : null, p95Ms: deltas.length ? deltas[Math.ceil(deltas.length * 0.95) - 1]! : null }, counters, s: e.guide.s as number, elapsedMs };
   }, at);
-  const j12 = [await frameTimes("start")];
+  const startFrames = await frameTimes("start");
+  addRendererCounters("Oedo exit 1 top", startFrames.s, startFrames.counters, startFrames.elapsedMs);
+  const j12 = [startFrames.timing];
   const tier = await hooks.quality(page), renderer = await page.evaluate(() => (window as any).__qa?.gl ?? null);
   const cdp = await page.context().newCDPSession(page);
   const samples: any[] = [], stepS = Number(process.env.JOURNEY_STEP_S ?? 4);
@@ -321,6 +351,35 @@ test("guided walk @phone", async ({ page }, info) => {
     return { ...sample, ...(failsJ5(sample) && { sceneQuery: await sceneDiagnostic(page, m, sample) }) };
   };
   const extraJ5: Awaited<ReturnType<typeof probeJ5>>[] = [];
+  const recordRenderer = async (view: string) => {
+    const started = Date.now();
+    const { s, frames } = await page.evaluate(async () => {
+      const e = (window as any).__gteki.scanProbe().explorer;
+      const info = e.renderer.info, autoReset = info.autoReset;
+      const frames: { calls: number; triangles: number }[] = [];
+      // Accumulate all passes when the displayed frame uses postprocessing.
+      info.autoReset = false;
+      try {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        for (let i = 0; i < 5; i++) {
+          info.reset();
+          e.render(1 / 60);
+          frames.push({ calls: info.render.calls, triangles: info.render.triangles });
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        }
+      } finally {
+        info.autoReset = autoReset;
+      }
+      return { s: e.guide.s as number, frames };
+    });
+    addRendererCounters(view, s, frames, Date.now() - started);
+  };
+  const firstEscalatorStep = steps.findIndex(step => step.mode === "escalator");
+  const escalatorMidS = await page.evaluate(step => {
+    const { cum, steps } = (window as any).__gteki.scanProbe().explorer.guide;
+    return (cum[steps.indexOf(step, 1) - 1] + cum[steps.lastIndexOf(step)]) / 2;
+  }, firstEscalatorStep);
+  let sampledEscalator = false;
   const sample = async (arrival: boolean, simMs: number) => {
     let phaseStart = Date.now();
     await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.render(1 / 60));
@@ -374,10 +433,6 @@ test("guided walk @phone", async ({ page }, info) => {
     console.log(`[journey] ${info.project.name} sample=${index} simT=${simT} simMs=${simMs} shotMs=${shotMs} sceneMs=${sceneMs} probeMs=${probeMs} imageMs=${imageMs}`);
   };
   try {
-    await page.evaluate(() => {
-      const e = (window as any).__gteki.scanProbe().explorer;
-      e.step(0, e.timer.getElapsed());
-    });
     extraJ5.push(await probeJ5(0));
     while (simT < 260 && !arrived) {
       const step = reelMode === "next" && simT < 20 ? 2 : stepS;
@@ -387,17 +442,24 @@ test("guided walk @phone", async ({ page }, info) => {
       // Use the same fixed ticks as simulate(), rendering a small probe between reel captures.
       while (tick < ticks) {
         const start = Date.now();
-        tick = await page.evaluate(({ tick, ticks, origin, lastJ5S, j5SampleAfterM }) => {
+        const advance = await page.evaluate(({ tick, ticks, origin, lastJ5S, j5SampleAfterM, rendererSampleS }) => {
           const e = (window as any).__gteki.scanProbe().explorer;
           while (tick < ticks) {
             e.step(1 / 60, origin + tick / 60);
             tick++;
-            if (e.guide.s - lastJ5S >= j5SampleAfterM) break;
+            const j5Due = e.guide.s - lastJ5S >= j5SampleAfterM;
+            const escalatorDue = rendererSampleS !== null && e.guide.s >= rendererSampleS;
+            if (j5Due || escalatorDue) return { tick, j5Due, escalatorDue };
           }
-          return tick;
-        }, { tick, ticks, origin, lastJ5S, j5SampleAfterM });
+          return { tick, j5Due: false, escalatorDue: false };
+        }, { tick, ticks, origin, lastJ5S, j5SampleAfterM, rendererSampleS: sampledEscalator ? null : escalatorMidS });
+        tick = advance.tick;
         simMs += Date.now() - start;
-        if (tick < ticks) extraJ5.push(await probeJ5(simT + tick / 60));
+        if (advance.escalatorDue) {
+          await recordRenderer("First escalator midpoint");
+          sampledEscalator = true;
+        }
+        if (advance.j5Due && tick < ticks) extraJ5.push(await probeJ5(simT + tick / 60));
       }
       simT += step;
       await sample(false, simMs);
@@ -405,7 +467,9 @@ test("guided walk @phone", async ({ page }, info) => {
       arrived = (await hooks.guideControls(page) as any).arrived;
     }
     if (arrived) {
-      const start = Date.now(); await hooks.simulate(page, 2); const simMs = Date.now() - start; simT += 2; await sample(true, simMs);
+      const start = Date.now(); await hooks.simulate(page, 2); const simMs = Date.now() - start; simT += 2;
+      await recordRenderer("B7 platform");
+      await sample(true, simMs);
       const more = page.locator(".arrival-controls .guide-more"), menu = page.locator(".arrival-menu");
       const card = page.locator(".hud .hud-line");
       const closedCard = (await card.boundingBox())!, closedMore = (await more.boundingBox())!;
@@ -539,7 +603,7 @@ test("guided walk @phone", async ({ page }, info) => {
         expect(await page.evaluate(() => (window as any).__gteki.arrivalFrame().shot)).toBe(true);
       }
     }
-    j12.push(await frameTimes("end"));
+    j12.push((await frameTimes("end")).timing);
     // Finish the arrival controls before resuming continuous SwiftShader rendering.
     if (arrived) {
       await page.locator(".arrival-controls .guide-more").click();
@@ -589,10 +653,6 @@ test("guided walk @phone", async ({ page }, info) => {
     if (!samples.some(s => s.index >= k.from && s.index <= k.to && (k.row === "J9" ? s.arrival : !s.arrival) && (k.metric === "catVisible" ? s[k.metric] < r.limit : s[k.metric] > r.limit))) console.log(`${k.row} ${k.metric} ${k.from}-${k.to}: now passes, remove the entry`);
   }
   const escalators = samples.filter(s => !s.arrival && s.mode === "escalator");
-  const median = (values: number[]) => {
-    const sorted = [...values].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2);
-    return sorted.length ? (sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2) : null;
-  };
   const locks = escalators.map(s => s.camera.lock as number), axes = escalators.map(s => s.axisDeg as number);
   const rides = samples.filter(s => s.camera.lock >= 0.99 && s.ride && s.ride.leftM >= 6);
   const cats = rides.filter(s => s.ride.cat);
@@ -635,7 +695,7 @@ test("guided walk @phone", async ({ page }, info) => {
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: process.env.GTEKI_ROOT, encoding: "utf8" }).trim();
   const coldOpen = JSON.parse(fs.readFileSync(path.join(out, "cold-open.json"), "utf8"));
   const hasSceneFailure = samples.some(s => s.sceneQuery) || extraJ5.some(s => s.sceneQuery);
-  const journey = { sha, project: info.project.name, reelMode, timeBand, tier, renderer, coldOpen, samples, summary, j4, j5Coverage, j7, j11, j12, j14: j14(), unknown, ...(!hasSceneFailure && { sceneQueryExample: { index: 0, forced: true, sceneQuery: sceneQueryExample } }) };
+  const journey = { sha, project: info.project.name, reelMode, timeBand, tier, renderer, rendererCounters, coldOpen, samples, summary, j4, j5Coverage, j7, j11, j12, j14: j14(), unknown, ...(!hasSceneFailure && { sceneQueryExample: { index: 0, forced: true, sceneQuery: sceneQueryExample } }) };
   fs.writeFileSync(path.join(out, "journey.json"), JSON.stringify(journey, null, 2));
   const lines = [`## Journey ${info.project.name}${reelMode === "next" ? " (?next=1)" : ""}`, ...Object.entries(summary).map(([row, s]: [string, any]) => `- ${row}: ${s.status}; worst ${s.worst.map((v: any) => `${v.index === undefined ? `${v.s.toFixed(2)} m` : `#${v.index}`} ${v.metric}=${v.value.toFixed(3)}`).join(", ")}; failing reel frames: ${s.failingSampleIndexes.join(", ") || "none"}`)];
   lines.push(`- J5 coverage: ${j5Coverage.sampleCount} samples, max path gap ${j5Coverage.maxGapM.toFixed(3)} m`);
@@ -650,7 +710,9 @@ test("guided walk @phone", async ({ page }, info) => {
     const values = samples.map(s => s[key] as number).sort((a, b) => a - b), mid = Math.floor(values.length / 2);
     return `${key}=${values.length % 2 ? values[mid] : (values[mid - 1]! + values[mid]!) / 2}`;
   });
-  lines.push(`- Phase medians (ms): ${medians.join(", ")}`);
+  lines.push("", "### Renderer counters (median of 5 displayed frames)", "", "| View | Guide distance (m) | Draw calls | Triangles |", "| --- | ---: | ---: | ---: |");
+  for (const { view, s, drawCalls, triangles } of rendererCounters) lines.push(`| ${view} | ${s.toFixed(2)} | ${drawCalls} | ${triangles} |`);
+  lines.push("", `- Renderer sampling elapsed: ${rendererCounters.reduce((ms, view) => ms + view.elapsedMs, 0)} ms`, `- Phase medians (ms): ${medians.join(", ")}`);
   fs.writeFileSync(path.join(out, "summary.md"), lines.join("\n"));
   const sheetsStart = Date.now();
   for (let start = 0; start < samples.length; start += 12) {
