@@ -1362,6 +1362,13 @@ HeroCatProfile	interface	stations/shared/cat-roster.ts
 getStationCameoCats	function	stations/shared/cat-roster.ts
 persistSelectedCatId	function	stations/shared/cat-roster.ts
 resolveSelectedCatId	function	stations/shared/cat-roster.ts
+FILM_GRADE_PRESETS	const	stations/shared/film-grade.ts
+FilmGradeMood	type	stations/shared/film-grade.ts
+FilmGradeProfile	interface	stations/shared/film-grade.ts
+applyFogToScene	function	stations/shared/film-grade.ts
+blendFilmGradeProfiles	function	stations/shared/film-grade.ts
+computeBloomParams	function	stations/shared/film-grade.ts
+resolveZoneFilmGrade	function	stations/shared/film-grade.ts
 REFLECTION_PROBE_PALETTES	const	stations/shared/reflection-probes.ts
 ReflectionProbePalette	interface	stations/shared/reflection-probes.ts
 ReflectionProbeZone	interface	stations/shared/reflection-probes.ts
