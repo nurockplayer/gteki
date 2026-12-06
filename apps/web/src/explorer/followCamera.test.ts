@@ -9,7 +9,7 @@ import { navmeshPaths, previewBundle } from "../../../../stations/shinjuku/gteki
 import { buildCrowd } from "../../../../stations/ikebukuro/scene/crowd.ts";
 import { Explorer } from "./explorer.ts";
 import { guidePaceSpans } from "./guidePace.ts";
-import { castAll } from "./raycast.ts";
+import { castAll, castCamera } from "./raycast.ts";
 import { angleDelta, cumulativeLengths } from "./walker.ts";
 import { CAT_SCALE } from "./followCamera.ts";
 import { GUIDE_YAW, steerYaw, FOLLOW_CAT_NEXT, ESCALATOR_SHOT, escalatorPose, followLens, stepEscalatorLock, guideSignInView, CAT_RAISE_AIM, DESCENT, FOLLOW, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, clampDistance, descentAimDrop, fadeHold, constrainedPitch, easeRaise, followBoom, followDistance, followPose, patchCameraHold, raisedBack, solveRaisedBoom, stepAvatarFade, stepSlope, targetFov, viewDirection } from "./followCamera.ts";
@@ -971,8 +971,13 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
       if (heading === 347) expect(after).toEqual(before);
     }
     expect(replay.run(167, false, false, true)).toEqual(replay.run(167, false, true, true));
-    const fence = replay.targets.find((o) => o.userData.gteki_role === "access_fences_collider");
-    expect(fence, "authored fence remains in the camera targets").toBeDefined();
+    // Cast at camera height through the exit panel directly behind the South Gate aisle.
+    const exitRay = new THREE.Raycaster(new THREE.Vector3(-69.45, 28.5, 28.4), new THREE.Vector3(0, 0, 1), 0, 1);
+    const hits = castCamera(exitRay, replay.targets, new Set(replay.targets));
+    expect(hits.some(({ object }) => object.userData.gteki_role === "access_fences_collider"),
+      "the shipped South Gate exit panel blocks an ordinary camera cast").toBe(true);
+    expect(metrics[0]!.beforeIntrusions).toBe(0);
+    expect(metrics[0]!.beforeFrameExits).toBe(2);
     const historical = replay.runHistoricalControl();
     expect(historical.filter((f) => f.inside)).toHaveLength(56);
     expect(exits(historical)).toBe(5);
