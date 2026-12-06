@@ -184,18 +184,22 @@ function fitX35Dressing(THREE: ThreeNS, scene: THREE_NS.Object3D, anchor: string
     const geometry = object.geometry;
     const positions = geometry.getAttribute("position");
     if (anchor === "esc01_l2") {
-      // Keep the 986 mm tread and both combs on their surveyed line. Reduce the
-      // overhang of the divider-side trim beyond the inner tread edge only.
+      // Keep the 986 mm tread and both combs on their surveyed line. Preserve
+      // the black belt's projection past the surveyed shell and taper only the
+      // wider newel lip into the clearance left beside the divider.
       const innerTreadEdge = -0.493;
-      const trimScale = 0.48;
+      const beltEdge = -0.689;
+      const trimScale = 0.73;
+      const lipScale = 0.025;
       const normals = geometry.getAttribute("normal");
       const normal = new THREE.Vector3();
       for (let i = 0; i < positions.count; i++) {
         const x = positions.getX(i);
         if (x >= innerTreadEdge) continue;
-        positions.setX(i, innerTreadEdge + (x - innerTreadEdge) * trimScale);
+        positions.setX(i, innerTreadEdge + (Math.max(x, beltEdge) - innerTreadEdge) * trimScale
+          + Math.min(0, x - beltEdge) * lipScale);
         normal.fromBufferAttribute(normals, i);
-        normal.x /= trimScale;
+        normal.x /= x < beltEdge ? lipScale : trimScale;
         normal.normalize();
         normals.setXYZ(i, normal.x, normal.y, normal.z);
       }
