@@ -1355,6 +1355,13 @@ AudioGainPolicy	interface	stations/shared/acoustic-zones.ts
 clampAudioGains	function	stations/shared/acoustic-zones.ts
 computeEmitterGain	function	stations/shared/acoustic-zones.ts
 resolveAcousticMix	function	stations/shared/acoustic-zones.ts
+CatCameoSpot	interface	stations/shared/cat-roster.ts
+HERO_CAT_ROSTER	const	stations/shared/cat-roster.ts
+HeroCatId	type	stations/shared/cat-roster.ts
+HeroCatProfile	interface	stations/shared/cat-roster.ts
+getStationCameoCats	function	stations/shared/cat-roster.ts
+persistSelectedCatId	function	stations/shared/cat-roster.ts
+resolveSelectedCatId	function	stations/shared/cat-roster.ts
 StationLookEmitter	interface	stations/shared/station-look-v2.ts
 StationLookSegment	interface	stations/shared/station-look-v2.ts
 buildStationLookFields	function	stations/shared/station-look-v2.ts
