@@ -505,7 +505,7 @@ export function coalesceWallPanels(walls: WallSeg[]): WallSeg[] {
 /** Union coplanar cladding in render space; the same conservative collision bands remain.
  * Prefer source partitions, then pitched shaft finishes, then flat landing sleeves.
  */
-export function cladWallGeometry(walls: WallSeg[]): THREE.BufferGeometry | null {
+export function cladWallGeometry(walls: WallSeg[], level?: Pick<Layout["levels"][number], "floorId" | "z">): THREE.BufferGeometry | null {
   type Plane = { u: XY; offset: number; polygons: polygonClipping.Polygon[] };
   const planes = new Map<string, Plane>(), geometries: THREE.BufferGeometry[] = [];
   const priority = (w: WallSeg) => !w.finish ? 0 : w.surfaceBase && Math.abs(w.surfaceBase.a - w.surfaceBase.b) > 1e-5 ? 1 : 2;
@@ -520,6 +520,10 @@ export function cladWallGeometry(walls: WallSeg[]): THREE.BufferGeometry | null 
     planes.set(key, plane);
     const s0 = w.a.x * plane.u.x + w.a.y * plane.u.y, s1 = w.b.x * plane.u.x + w.b.y * plane.u.y;
     const p = w.profile ?? { bottomA: w.zMin, bottomB: w.zMin, topA: w.zMax, topB: w.zMax };
+    // The two pillar sides at the short B1 stair opening carry the concourse stripe.
+    const atPillar = (minY: number, maxY: number) => [w.a, w.b].every(({ x, y }) => x > -17 && x < -11 && y > minY && y < maxY);
+    const pillarDatum = level?.floorId === "toei-nwd-m1" && w.finish === "shaft" &&
+      (atPillar(178.35, 179.45) || atPillar(185.1, 186.1)) ? level.z : undefined;
     const polygon: polygonClipping.Polygon = [[[s0, p.bottomA], [s1, p.bottomB], [s1, p.topB], [s0, p.topA], [s0, p.bottomA]]];
     const visible = plane.polygons.length ? polygonClipping.difference(polygon, ...plane.polygons) : [polygon];
     plane.polygons.push(polygon);
@@ -529,7 +533,7 @@ export function cladWallGeometry(walls: WallSeg[]): THREE.BufferGeometry | null 
       for (let i = 0; i < position.count; i++) {
         const s = position.getX(i), z = position.getY(i), t = (s - s0) / (s1 - s0);
         // Finish datums follow the walking surface, independently of structural bottoms and cuts.
-        const datum = w.surfaceBase ? w.surfaceBase.a + (w.surfaceBase.b - w.surfaceBase.a) * t : w.zMin;
+        const datum = pillarDatum ?? (w.surfaceBase ? w.surfaceBase.a + (w.surfaceBase.b - w.surfaceBase.a) * t : w.zMin);
         position.setXYZ(i, plane.u.x * s - plane.u.y * plane.offset, z, -(plane.u.y * s + plane.u.x * plane.offset));
         uv.setXY(i, s / 2.4, (z - datum) / 3.2);
       }
@@ -892,7 +896,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         cladding[sliver] = { ...strip, zMin: Math.min(bottomA, bottomB), profile: { ...strip.profile!, bottomA, bottomB } };
       }
     }
-    const wg = cladWallGeometry([...cladding, ...layout.cornerFills.filter((w) => w.level === lv.label)]);
+    const wg = cladWallGeometry([...cladding, ...layout.cornerFills.filter((w) => w.level === lv.label)], lv);
     if (wg) {
       const m = new THREE.Mesh(track(wg), mat.wall);
       m.receiveShadow = true;
