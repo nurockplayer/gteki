@@ -520,10 +520,11 @@ export function cladWallGeometry(walls: WallSeg[], level?: Pick<Layout["levels"]
     planes.set(key, plane);
     const s0 = w.a.x * plane.u.x + w.a.y * plane.u.y, s1 = w.b.x * plane.u.x + w.b.y * plane.u.y;
     const p = w.profile ?? { bottomA: w.zMin, bottomB: w.zMin, topA: w.zMax, topB: w.zMax };
-    // The two pillar sides at the short B1 stair opening carry the concourse stripe.
-    const atPillar = (minY: number, maxY: number) => [w.a, w.b].every(({ x, y }) => x > -17 && x < -11 && y > minY && y < maxY);
+    // The two pillar sides and the landing wall that joins them share the B1 stripe datum.
+    const atPillar = ({ x, y }: XY) => x > -17 && x < -11 &&
+      ((y > 178.35 && y < 179.45) || (y > 185.1 && y < 186.1));
     const pillarDatum = level?.floorId === "toei-nwd-m1" && w.finish === "shaft" &&
-      (atPillar(178.35, 179.45) || atPillar(185.1, 186.1)) ? level.z : undefined;
+      atPillar(w.a) && atPillar(w.b) ? level.z : undefined;
     const polygon: polygonClipping.Polygon = [[[s0, p.bottomA], [s1, p.bottomB], [s1, p.topB], [s0, p.topA], [s0, p.bottomA]]];
     const visible = plane.polygons.length ? polygonClipping.difference(polygon, ...plane.polygons) : [polygon];
     plane.polygons.push(polygon);
