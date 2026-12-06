@@ -38,6 +38,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - godot: Godot HQ client fed by exported GLB + sidecar snapshots; routes/searches by calling the TS CLIs. `src/*.test.ts` runs in root vitest, the GDScript suites in `packages/godot/tests/` run in no CI · `packages/godot/` · [[pkg-godot]]
 
 ### Stations (`stations/`)
+- Shared acoustic zones (2026-12-06 JST) · reverb profiles, spatial crossfades and emitter gain in `stations/shared/acoustic-zones.ts`.
 - Department-store interiors: reusable footprint/floor/entrance generator, near-store instanced kit and Ikebukuro B1/1F next preview · `stations/ikebukuro/scene/depato/` · [[depato-interior]] (2026-11-22 JST)
 - Shinjuku: E27-derived station data (`stations/shinjuku/gteki/`), scene build (`stations/shinjuku/scene/`), importers (`stations/shinjuku/tools/`), fare/replay tests (`stations/shinjuku/test/`) · data generation and raw-data runs: [[data-stations]]; vertical kit and shared stair profile: [[shinjuku-kit]]; prepared-layout bake and explorer integration: [[web-explorer]]; other scene areas: no note yet (station lead)
 - Shinjuku rail preview (`?next=1`, 2026-11-26 JST): graph registry and approach-loaded lane scene modules in `stations/shinjuku/scene/rail-registry.ts` · [[web-explorer]]
@@ -46,6 +47,10 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Shinjuku V2 look (2026-11-29 JST): default presentation from Exit 1 to the Oedo platform in `stations/shinjuku/scene/exit-look.ts`, with `?look=legacy` as the opt-out · [[shinjuku-kit]]
 - StationLookV2 (2026-12-03 JST): station-coordinate fixture fill and wall contact fields, crease sampling and satin sheen in `stations/shared/station-look-v2.ts` · [[shinjuku-kit]]. Ikebukuro Central B1 derives its preview fill and contact from the lit GLB, fitted signs and column footprints in `stations/ikebukuro/scene/central-look.ts`.
 - Shared film grade (2026-12-05 JST): per-zone ACES exposure, fog transitions and tier-aware bloom presets in `stations/shared/film-grade.ts`.
+- Shared WebGPU readiness (2026-12-05 JST) · Material audit, opt-in backend detection and PBR normalization in `stations/shared/webgpu-compat.ts`.
+- Shared reflection probes (2026-12-05 JST): procedural zone palettes, offline PMREM baking and a next-preview material helper · `stations/shared/reflection-probes.ts`
+- Shared station wear kit (2026-12-05 JST) · PBR wall, column and steel wear with instanced conduits, vents, poster frames and stair nosings · `stations/shared/station-wear-kit.ts`.
+- Shared hero cat roster (2026-12-06 JST) · localized profiles, URL and storage selection, and station cameo assignments in `stations/shared/cat-roster.ts`.
 - Shinjuku department-store exteriors (2026-11-22 JST): `stations/shinjuku/scene/department-stores.ts`, `stations/shinjuku/data/department-stores.json`, `stations/shinjuku/tools/import-department-stores.ts`; nearest-exit evidence in `tests/e2e/specs/31-shinjuku-department-stores.spec.ts` · [[web-explorer]]. Entrance mappings remain with the data lead.
 - Ikebukuro: data (`stations/ikebukuro/gteki/`), scene (`stations/ikebukuro/scene/`), pipeline (`stations/ikebukuro/pipeline/`), lane docs (`stations/ikebukuro/docs/`), entry point `stations/ikebukuro/README.md` · data generation and receipts: [[data-stations]]; scene: no note yet (station lead)
 - Ikebukuro rail preview (2026-11-26 JST): next-only rail data and approach-loaded scene lanes · `stations/ikebukuro/scene/rail.ts` · [[ikebukuro-rail]]
