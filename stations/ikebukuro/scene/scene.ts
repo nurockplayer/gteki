@@ -4,6 +4,7 @@
 import type * as THREE_NS from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { markPostFxEmitter } from "@gteki/scene-api";
+import { streamHeroZones, type HeroZone } from "@gteki/scene-api/hero-zones";
 import { ENV_INTENSITY, createMaterials } from "./materials.ts";
 import { type FinishManifest, loadFinishPacks } from "./finishes.ts";
 import { buildFloorIndex, noseDistances, wallFloorAttribute } from "./geomattrs.ts";
@@ -419,6 +420,52 @@ export function tileCollision(THREE: ThreeNS, world: { walkable: THREE_NS.Object
   return { walkable: raycastTiles(THREE, world.walkable, true), colliders: raycastTiles(THREE, world.colliders) };
 }
 
+/** Split the two Central B1 caps out of the display draw after the collision tiles are built. */
+function centralMouths(THREE: ThreeNS, beyond: THREE_NS.Mesh, material: THREE_NS.Material) {
+  // Surveyed left and right jambs in renderer XZ, with their sill and lintel heights.
+  const profiles = [
+    { left: [97.674, -19.130], right: [95.679, -14.466], bottom: 27.790, top: 29.775, west: false },
+    { left: [-61.564, -84.592], right: [-58.820, -90.975], bottom: 28.669, top: 29.875, west: true },
+  ].map(p => {
+    const dx = p.right[0]! - p.left[0]!, dz = p.right[1]! - p.left[1]!;
+    const span = Math.hypot(dx, dz);
+    return { ...p, span, rx: dx / span, rz: dz / span };
+  });
+  const geometry = beyond.geometry;
+  const position = geometry.attributes.position!;
+  const ordinary: number[] = [], points: number[] = [], heights: number[] = [], mouth: number[] = [];
+  for (let i = 0; i < position.count; i += 3) {
+    const vertices = [i, i + 1, i + 2];
+    const profile = profiles.find(({ left, bottom, top, span, rx, rz }) => vertices.every(j => {
+      const x = position.getX(j) - left[0]!, z = position.getZ(j) - left[1]!;
+      const across = x * rx + z * rz;
+      return Math.abs(x * rz - z * rx) < .01 && across >= -.01 && across <= span + .01 &&
+        position.getY(j) >= bottom - .01 && position.getY(j) <= top + .01;
+    }));
+    if (!profile) {
+      ordinary.push(...vertices);
+      continue;
+    }
+    const { left, span, rx, rz, bottom, top, west } = profile;
+    for (const j of vertices) {
+      const x = position.getX(j), y = position.getY(j), z = position.getZ(j);
+      points.push(x, y, z);
+      heights.push(bottom, top);
+      const across = (x - left[0]!) * rx + (z - left[1]!) * rz - span / 2;
+      mouth.push(across, west ? -span / 2 : span / 2, rx, rz);
+    }
+  }
+  geometry.setIndex(ordinary);
+  const caps = new THREE.BufferGeometry();
+  caps.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+  caps.setAttribute("band", new THREE.Float32BufferAttribute(heights, 2));
+  caps.setAttribute("mouth", new THREE.Float32BufferAttribute(mouth, 4));
+  caps.computeVertexNormals();
+  const mesh = new THREE.Mesh(caps, material);
+  mesh.userData = { ...beyond.userData };
+  return mesh;
+}
+
 /** Clear the surveyed side faces, ceiling fragments and daylight cap inside the x39 enclosure. */
 function cutX39Shell(THREE: ThreeNS, root: THREE_NS.Object3D, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3) {
   const bounds = new THREE.Box3().setFromPoints([toRenderer(168.1, -178.31, 29.85), toRenderer(176.35, -182.55, 35.05)]);
@@ -790,11 +837,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(signs.group);
   root.add(signKit.build(THREE, env, toRenderer, signs.layouts).group);
   let centralLook: ReturnType<typeof import("./central-look.ts").buildCentralLook> | undefined;
+  let centralB1: HeroZone | undefined;
   if (ctx.previewNext && baked) {
     const { applyCentralLook, buildCentralLook } = await import("./central-look.ts");
     centralLook = buildCentralLook(THREE, meshesByRole, floors, signs.layouts, (columnsFile as unknown as ColumnsFile).columns);
     mats.setCentralWallFinish();
-    applyCentralLook(mats.byRole, centralLook);
+    centralB1 = applyCentralLook(ctx, root, mats.byRole, centralLook);
   }
 
   // Ticket gates are the graph's `ticket_gate` nodes: commuters queue briefly at them (#627).
@@ -841,7 +889,16 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
 
   // Batch collision by role/source/side; the explorer prepares each batch's triangle BVH at load.
   const { walkable: walkTiles, colliders: colliderTiles } = tileCollision(THREE, { walkable, colliders });
-  const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env);
+  if (ctx.previewNext) {
+    const beyond = extra.find(mesh => mesh.userData.gteki_role === "portal_beyond")!;
+    const mouths = centralMouths(THREE, beyond, mats.byRole.central_mouth!);
+    extra.push(mouths);
+    root.add(mouths);
+  }
+  const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env, centralLook?.ceilingLift);
+  const setCentralEastApproach = ctx.previewNext ? mats.centralEastApproach() : undefined;
+  let centralEastActive = false;
+  const viewDirection = new THREE.Vector3();
   const rayTiles = [...walkTiles, ...colliderTiles];
   // The stand point is 1.6 m toward the passage. Probe the authored floor and nearby
   // collision; if necessary, slide along the window in 0.1 m increments.
@@ -906,7 +963,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       anchor: { x: vx, y: vy, z: vz }, radiusM: 0.9,
       steps: [{ id: "look", seconds: 1.2 }, { id: "sit", seconds: 1.5 }, { id: "react", seconds: 2.0 }], once: false },
   ];
-  return {
+  const scene: StationScene = {
     root,
     interactables,
     walkable: [...walkTiles, threshold],
@@ -925,6 +982,17 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     update: (dt, elapsed, camera) => {
+      if (setCentralEastApproach && camera) {
+        const { x, z } = camera.position;
+        camera.getWorldDirection(viewDirection);
+        // Keep the original material programs outside the eastbound approach's shader blend.
+        const active = .920 * x + .392 * z < -29 && Math.abs(-.392 * x + .920 * z + 52) < 13 &&
+          .920 * viewDirection.x + .392 * viewDirection.z > .3;
+        if (active !== centralEastActive) {
+          setCentralEastApproach(active);
+          centralEastActive = active;
+        }
+      }
       // Attach the visual panels after the baked stairwell cuts have opened the surveyed shell.
       if (!stairEnclosures.parent) root.add(stairEnclosures);
       catalogKit.start();
@@ -1002,4 +1070,5 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       for (const m of new Set(rayTiles.map((t) => t.material))) m.dispose();
     },
   };
+  return centralB1 ? streamHeroZones(ctx, scene, [centralB1]) : scene;
 }

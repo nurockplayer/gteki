@@ -27,6 +27,7 @@ const deg = Math.PI / 180;
 
 async function install(
   ctx: SceneContext, root: Three.Group, roles: ReadonlyMap<string, Three.Mesh[]>, walkable: Three.Object3D[], env: Three.Texture,
+  ceilingLift: ((x: number, y: number, z: number) => number) | undefined,
 ) {
   const { THREE, quality } = ctx;
   const loader = new GLTFLoader();
@@ -107,6 +108,8 @@ async function install(
     groundRay.far = 1.03;
     return groundRay.intersectObjects(walkable, false)[0]?.point.y ?? z;
   };
+  const ceilingRay = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 1, 0), 0, .29);
+  const ceilings = roles.get("ceiling")!;
   const kit = new THREE.Group();
   kit.name = "ikebukuro-central-kit";
   const exitPositions = ["x13f", "x36f"].map(id => {
@@ -130,14 +133,18 @@ async function install(
       const c = columnsFile.columns.find(c => c.id === id)!;
       const round = c.shape === "round";
       const source = round ? roundColumn : sourceColumn;
-      place(round ? "column-round" : "column", pose(at(c.centre[0]!, c.centre[1]!, c.base_z), yaw(c.rotation_deg * deg),
-        (c.width + .04) / (source.width + .04), c.height / source.height,
+      const base = at(c.centre[0]!, c.centre[1]!, c.base_z);
+      ceilingRay.ray.origin.copy(base).y += c.height;
+      const extension = ceilingLift ? ceilingRay.intersectObjects(ceilings, false)[0]?.distance ?? 0 : 0;
+      place(round ? "column-round" : "column", pose(base, yaw(c.rotation_deg * deg),
+        (c.width + .04) / (source.width + .04), (c.height + extension) / source.height,
         (c.depth + .04) / (source.depth + .04)));
     }
     const beam = -20 * deg;
     for (const [i, j, top] of zone.fixtures as [number, number, number][]) {
       const point = at(i * 2.4 * Math.cos(beam) - j * 3 * Math.sin(beam),
         i * 2.4 * Math.sin(beam) + j * 3 * Math.cos(beam), top);
+      point.y += ceilingLift?.(point.x, -point.z, top) ?? 0;
       const mount = pose(point, yaw(beam));
       place("cove", mount.clone().multiply(translate(0, -sourceColumn.height, 0)));
       cut(mount, new THREE.Vector3(-.72, -.09, -.273), new THREE.Vector3(.72, .035, .273), ["ceiling", "light_fixtures"]);
