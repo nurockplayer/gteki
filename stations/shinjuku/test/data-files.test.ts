@@ -194,6 +194,7 @@ it("gives Isetan Main 1F listings separate reachable signed frontages", () => {
       return reachable.has(cell(standX + facing * (clearance + step), z).join(","));
     });
     expect(signedFrontages).toHaveLength(listings.length);
+    expect(listings).toHaveLength(347);
   } finally {
     scene.dispose();
   }
