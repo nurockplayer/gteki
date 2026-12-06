@@ -564,7 +564,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   panel(bearingNorth, bearingSouth, underside(eastSouth), underside(eastNorth), slab);
   const x39LandingGuards = ([[b, eastSouth, a, eastNorth], [a, eastNorth, b, eastSouth]] as const)
     .map(([start, end, acrossStart, acrossEnd]) => {
-      const curb = (p: THREE_NS.Vector3) => p.clone().setY(p.y + 0.12);
+      const curb = (p: THREE_NS.Vector3) => p.clone().setY(p.y + 0.05);
       const inside = (p: THREE_NS.Vector3, across: THREE_NS.Vector3) => p.clone().addScaledVector(across.clone().sub(p).normalize(), 0.10);
       const innerStart = inside(start, acrossStart), innerEnd = inside(end, acrossEnd);
       panel(start, end, curb(end), curb(start), wall);
@@ -602,6 +602,18 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   mesh.name = "ikebukuro-exit-stair-enclosures";
   mesh.add(x35Daylight);
+  // Glazed landing guards leave the lower turn in view. The opaque handrails
+  // follow the surveyed treads on each flight.
+  const glassGeometry = new THREE.BufferGeometry().setFromPoints(x39LandingGuards.flatMap(({ a, b, zMin, zMax }) => {
+    const lowA = x39(a.x, a.y, zMin + 0.05), lowB = x39(b.x, b.y, zMin + 0.05);
+    const highA = x39(a.x, a.y, zMax), highB = x39(b.x, b.y, zMax);
+    return [lowA, lowB, highB, lowA, highB, highA];
+  }));
+  const glass = new THREE.Mesh(glassGeometry, new THREE.MeshBasicMaterial({
+    color: 0x91b4b8, side: THREE.DoubleSide, transparent: true, opacity: 0.20, depthWrite: false,
+  }));
+  glass.material.allowOverride = false;
+  mesh.add(glass);
   // The visual shell joins the root after the stairwell cut. Its matching camera target
   // stays outside that cut, so the follow boom cannot cross a panel.
   const blocker = mesh.clone(false);
@@ -621,16 +633,6 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     section.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
     mesh.add(section);
   };
-  // Open landing guards preserve the view down to the turn. The horizontal
-  // handrails belong to the flights, where they follow the tread nosings.
-  for (const { a, b, zMin, zMax } of x39LandingGuards) {
-    const start = x39(a.x, a.y, zMin), end = x39(b.x, b.y, zMin);
-    const count = Math.ceil(start.distanceTo(end) / 0.18);
-    for (let i = 0; i < count; i++) {
-      const foot = start.clone().lerp(end, (i + 0.5) / count);
-      rail(foot, foot.clone().setY(zMax));
-    }
-  }
   for (const { foot, end, steps } of flights) {
     for (const inset of [0.04, 0.96]) {
       const bottom = foot[0].clone().lerp(foot[1], inset);
@@ -651,7 +653,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     side: THREE.DoubleSide, blending: THREE.NoBlending, transparent: true, opacity: 0,
   });
   normal.allowOverride = false;
-  return { mesh, blocker, normal, threshold, railGeometry, railMaterial, x35Daylight, x39LandingGuards };
+  return { mesh, blocker, normal, threshold, glass, railGeometry, railMaterial, x35Daylight, x39LandingGuards };
 }
 
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
@@ -670,7 +672,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.userData.modelledStairCollisionEdges = ["s39_f__x39"];
   root.userData.modelledStairwellSlabEdges = ["s39_f__x39"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
-  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39LandingGuards } =
+  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, glass, railGeometry, railMaterial, x35Daylight, x39LandingGuards } =
     exitStairEnclosures(THREE, toRenderer, low);
   root.userData.gteki_gtao_depth_twins = [{ mesh: stairEnclosures, twin: stairEnclosureNormal, original: stairEnclosures.material }];
 
@@ -1027,6 +1029,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       stairEnclosures.geometry.dispose();
       stairEnclosures.material.dispose();
       stairEnclosureNormal.dispose();
+      glass.geometry.dispose();
+      glass.material.dispose();
       railGeometry.dispose();
       railMaterial.dispose();
       x35Daylight.geometry.dispose();
