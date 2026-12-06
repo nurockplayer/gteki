@@ -1362,6 +1362,15 @@ HeroCatProfile	interface	stations/shared/cat-roster.ts
 getStationCameoCats	function	stations/shared/cat-roster.ts
 persistSelectedCatId	function	stations/shared/cat-roster.ts
 resolveSelectedCatId	function	stations/shared/cat-roster.ts
+REFLECTION_PROBE_PALETTES	const	stations/shared/reflection-probes.ts
+ReflectionProbePalette	interface	stations/shared/reflection-probes.ts
+ReflectionProbeZone	interface	stations/shared/reflection-probes.ts
+ZoneProbeAtlas	interface	stations/shared/reflection-probes.ts
+applyZoneEnvResponse	function	stations/shared/reflection-probes.ts
+bakeZoneEnvMap	function	stations/shared/reflection-probes.ts
+buildZoneProbeScene	function	stations/shared/reflection-probes.ts
+createZoneEnvMap	function	stations/shared/reflection-probes.ts
+resolveNearestProbe	function	stations/shared/reflection-probes.ts
 StationLookEmitter	interface	stations/shared/station-look-v2.ts
 StationLookSegment	interface	stations/shared/station-look-v2.ts
 buildStationLookFields	function	stations/shared/station-look-v2.ts
