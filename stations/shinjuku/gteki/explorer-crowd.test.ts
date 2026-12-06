@@ -51,6 +51,8 @@ describe("shinjuku explorer crowd", () => {
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);
 
   it("keeps the Exit 1 corridor clear and returns the held walker as soon as it leaves", () => {
+    // accepted at 6d01cc9e2 by AD: return at the corridor boundary, measured 6.40 s
+    const RETURN_DEADLINE_FRAMES = 6.5 * 60;
     const inCorridor = (matrix: THREE.Matrix4) => {
       const x = matrix.elements[12]!, z = matrix.elements[14]!;
       return z >= -212 && z <= -199 && Math.abs(x + 59.5) < 1;
@@ -101,11 +103,14 @@ describe("shinjuku explorer crowd", () => {
     expect(sample(false).corridorFrames).toBeGreaterThan(0);
     const reference = sample(true);
     expect(reference.firstOutside).not.toBeNull();
-    expect(sample(true, true)).toEqual({
+    const held = sample(true, true);
+    expect(held).toEqual({
       corridorFrames: 0,
       firstVisible: reference.firstOutside,
       firstOutside: reference.firstOutside,
     });
+    expect(held.firstVisible).toBeLessThanOrEqual(RETURN_DEADLINE_FRAMES);
+    expect(reference.firstOutside).toBeLessThanOrEqual(RETURN_DEADLINE_FRAMES);
   });
 
   it.each([56, 150])("keeps %i commuters finite, moving and in constant draws over 2,000 frames", (count) => {
