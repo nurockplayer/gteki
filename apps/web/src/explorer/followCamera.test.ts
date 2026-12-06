@@ -955,9 +955,9 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
     const replay = await gateCameraReplay();
     const metrics = [];
     const checks = [];
+    const exits = (frames: ReturnType<typeof replay.run>) => frames.filter((f) => f.probes.some((p) => Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1)).length;
     for (const [heading, walking] of [[167, true], [167, false], [257, false], [347, true], [347, false]] as const) {
       const before = replay.run(heading, walking, true), after = replay.run(heading, walking);
-      const exits = (frames: typeof after) => frames.filter((f) => f.probes.some((p) => Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1)).length;
       metrics.push({ heading, walking, beforeIntrusions: before.filter((f) => f.inside).length,
         afterIntrusions: after.filter((f) => f.inside).length, beforeFrameExits: exits(before), afterFrameExits: exits(after),
         beforeLowY: Math.min(...before.map((f) => f.probes[0]!.y)), afterLowY: Math.min(...after.map((f) => f.probes[0]!.y)),
@@ -973,8 +973,9 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
     expect(replay.run(167, false, false, true)).toEqual(replay.run(167, false, true, true));
     const fence = replay.targets.find((o) => o.userData.gteki_role === "access_fences_collider");
     expect(fence, "authored fence remains in the camera targets").toBeDefined();
-    expect(metrics[0]!.beforeIntrusions).toBe(56);
-    expect(metrics[0]!.beforeFrameExits).toBe(5);
+    const historical = replay.runHistoricalControl();
+    expect(historical.filter((f) => f.inside)).toHaveLength(56);
+    expect(exits(historical)).toBe(5);
     // Cabinet geometry must trigger avoidance even when ordinary casts keep the full boom.
     const aisle = replay.built.cameraGateAisles.find((g) => g.node === "g_jr_s")!;
     const localToWorld = aisle.worldToLocal.clone().invert();

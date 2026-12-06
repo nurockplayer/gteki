@@ -22,7 +22,11 @@ export async function gateCameraReplay() {
   const node = graph.nodes.find((n: { id: string }) => n.id === "g_jr_s");
   const centre = new THREE.Vector3(node.position.x, node.position.z, -node.position.y);
   const world = nearby(await buildWorld(), centre, 16);
-  const targets = [...world.ground, ...world.collider], sides = new Set(targets);
+  const targets = [...world.ground, ...world.collider];
+  // The #1378 negative control replayed the walker against this original South Gate fence.
+  const historicalWorld = nearby(await buildWorld([
+    { a: [-59.868, -35.571], b: [-72.132, -28.929], z0: 27.53, z1: 29.78 },
+  ]), centre, 16);
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(glbPrimitivePlugin)
     .register(() => ({ name: "CPU_OMIT_TEXTURES", loadTexture: () => Promise.resolve(new THREE.Texture()) }));
   const kit = await loadKit(THREE, {
@@ -47,15 +51,16 @@ export async function gateCameraReplay() {
     R: (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y), EYE: WALKER_BODY.eyeM, RADIUS: WALKER_BODY.radiusM,
     WALK: WALKER_SPEED.walkMps, RUN: WALKER_SPEED.runMps,
     STAIR_POSE: { lift: 0.218, desktop: { distance: 2.25, lens: 55 }, phone: { distance: 2.4, lens: 65 } } };
-  function run(heading: number, walking: boolean, before = false, away = false) {
+  function run(heading: number, walking: boolean, before = false, away = false, replayWorld = world) {
+    const cameraTargets = [...replayWorld.ground, ...replayWorld.collider];
     const deps = { ...dependencies, solveRaisedBoom: before ? beforeSolver : follow.solveRaisedBoom };
     const Cpu = new Function(...Object.keys(deps), `${code}; return CpuExplorer;`)(...Object.values(deps));
     const e = new Cpu();
     Object.assign(e, {
       camera: new THREE.PerspectiveCamera(60, 1024 / 640, .05, 1000), pos: centre.clone(), ray: new THREE.Raycaster(),
       stationScene: { cameraGateAisles: before ? [] : built.cameraGateAisles },
-      cameraTargets: targets, cameraSides: sides, blockerTargets: new Set(), groundTargets: world.ground, colliderTargets: world.collider,
-      walkable: world.ground, colliders: world.collider, walls: [], greyboxOpenings: [], sceneColliderTargets: new Set(), portalExemptions: 0,
+      cameraTargets, cameraSides: new Set(cameraTargets), blockerTargets: new Set(), groundTargets: replayWorld.ground, colliderTargets: replayWorld.collider,
+      walkable: replayWorld.ground, colliders: replayWorld.collider, walls: [], greyboxOpenings: [], sceneColliderTargets: new Set(), portalExemptions: 0,
       catAvatar: true, previewNext: false, firstPerson: false, mode: "walk", guide: null, qaCamera: {}, qaCameraSnap: false,
       openingState: "waiting", openingRelease: null, arrivalState: "waiting", arrivalElapsed: 0, arrivalRearm: false, arrivalStart: {},
       slope: { speed: 0, velocity: 0, on: false, level: 0 }, slopeY: centre.y, descentDrop: 0, escalatorProgress: 0, escalatorWeight: 0,
@@ -83,5 +88,5 @@ export async function gateCameraReplay() {
     }
     return frames;
   }
-  return { run, built, targets, kit };
+  return { run, runHistoricalControl: () => run(167, true, true, false, historicalWorld), built, targets, kit };
 }
