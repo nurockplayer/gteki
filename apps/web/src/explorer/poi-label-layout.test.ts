@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { expect, it } from "vitest";
 import { Explorer, type ExplorerMode } from "./explorer.ts";
+import { CameraCut } from "./cameraCut.ts";
 import { LABEL_CLASS } from "./labelDeclutter.ts";
 import { OcclusionSweep, type LabelOcclusion } from "./labelVisibility.ts";
 import type { ScreenRect } from "./identityBoards.ts";
@@ -27,7 +28,7 @@ type Pose = {
 // The guide poses are 15 m before sign 1ecbdf77 on Exit 1 → Ōedo Line platform.
 const poses = captured as unknown as Record<keyof typeof captured, Pose>;
 
-function renderPose(pose: Pose, measureTries = 0) {
+function renderPose(pose: Pose, measureTries = 0, sign?: { id: string; corners: THREE.Vector3[] }) {
   const { w, h, focusY, identityRegions, mode } = pose;
   const { position, rotation, fov, near, far } = pose.camera;
   const camera = new THREE.PerspectiveCamera(fov, w / h, near, far);
@@ -35,6 +36,16 @@ function renderPose(pose: Pose, measureTries = 0) {
   camera.quaternion.fromArray(rotation);
   camera.updateMatrixWorld();
   const scene = new THREE.Scene();
+  const minimapSigns = [];
+  if (sign) {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+    mesh.name = `sign-faces:${sign.id}`;
+    scene.add(mesh);
+    const { corners } = sign;
+    const centre = new THREE.Vector3().addVectors(corners[0]!, corners[3]!).multiplyScalar(0.5);
+    const face = { centre, normal: new THREE.Vector3(0, 0, 1), cameraPos: camera.position, viewZ: [0, 0, 0, 0], near, maxDistance: 15 };
+    minimapSigns.push({ mesh, corners, face });
+  }
   const css = new CSS2DRenderer();
   css.setSize(w, h);
   const poiLabels = pose.labels.map(([poiId, text, position, groundY, width, height, klass, routable, occluded, selected, identityHidden, identityOffsetY]) => {
@@ -56,7 +67,7 @@ function renderPose(pose: Pose, measureTries = 0) {
   });
   scene.updateMatrixWorld();
   const explorer = Object.assign(Object.create(Explorer.prototype) as { updateLabels(dt: number): void }, {
-    subjectLabelTime: 0, occluders: [],
+    subjectLabelTime: 0, occluders: [], cameraCut: new CameraCut(), minimapSigns,
     stationScene: pose.commuter && {
       forEachCommuterUpperBody(visit: (vertices: THREE.Vector3[], world: THREE.Matrix4, instance: number) => void) {
         for (const { min, max, matrix } of pose.commuter!) {
@@ -94,6 +105,23 @@ it("keeps every visible label inside the desktop and phone viewports at sign 1ec
   const overflow = [poses["1ecbdf77-desktop"], poses["1ecbdf77-phone"]].map((pose) => Math.max(...renderPose(pose)
     .map(({ rect: { left, top, right, bottom } }) => Math.max(0, -left, -top, right - pose.w, bottom - pose.h))));
   expect(overflow).toEqual([0, 0]);
+});
+
+it("keeps the Shinjuku B1 north stairs label clear of overhead sign 1ecbdf77 at 6 m", () => {
+  const pose: Pose = {
+    mode: "guide", w: 800, h: 450, focusY: -2.4, identityRegions: [],
+    camera: { position: [0, 0, 0], rotation: [0, 0, 0, 1], fov: 50, near: 0.1, far: 100 },
+    labels: [
+      ["poi:exit:5", "Exit (B1, north, next to stairs)", [0, 0, -4], -2.4, 195, 25, "exit", true, "none", false, false, 0],
+      ["nearby", "Nearby exit", [-1.5, 0, -4], -2.4, 95, 25, "exit", true, "none", false, false, 0],
+    ],
+  };
+  // Camera-relative reproduction of the patrol frame. The chip's anchor misses the sign's left edge.
+  const sign = { id: "1ecbdf77", corners: [
+    new THREE.Vector3(0.2, -0.25, -6), new THREE.Vector3(2, -0.25, -6),
+    new THREE.Vector3(0.2, 0.25, -6), new THREE.Vector3(2, 0.25, -6),
+  ] };
+  expect(renderPose(pose, 0, sign).map(({ poiId }) => poiId)).toEqual(["nearby"]);
 });
 
 it("keeps all visible labels from intersecting at ike-x35", () => {
