@@ -571,6 +571,8 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     });
   const thresholdStart = positions.length;
   panel(a, eastNorth, eastSouth, b, new THREE.Color(0x858780));
+  // Close the survey seam between the two coplanar triangles at the lower flight's landing.
+  triangle(x39(172.332, -177.769, 29.2), x39(172.334, -177.770, 29.2), x39(174.219, -177.463, 29.2), slab);
   // Continue the lower landing below the surveyed floor. Its notch follows
   // stair055 on both sides and stops at the back of the top tread.
   const apron = [[172.9, -178.31], [172.9, -180.457], [172.576, -180.882], [173.782, -181.801]] as const;

@@ -7,11 +7,12 @@ import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { cutPortals, disposePortalCuts, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
 import { castAll, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
 import { floorProbe } from "../../../apps/web/src/explorer/routeGaps.ts";
-import { acceptGround, DEFAULT_GROUND, resolveWalls, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
+import { acceptGround, cumulativeLengths, DEFAULT_GROUND, resolveWalls, samplePolyline, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
 import { loadBundle } from "../../../packages/godot/src/load-bundle.ts";
 import { loadScene } from "../../../packages/godot/src/route-clip-audit.ts";
-import { createRouter, DEFAULT_PROFILE } from "../../../packages/navigation/src/index.ts";
+import { createRouter, DEFAULT_PROFILE, routePolyline } from "../../../packages/navigation/src/index.ts";
 import { WALKER_BODY, WALKER_SPEED } from "@gteki/scene-api";
+import { navmeshPaths } from "../gteki/scene.ts";
 
 it("keeps the x39 lower turn visible beside the upper landing", async () => {
   const bundle = await loadBundle("stations/ikebukuro");
@@ -32,7 +33,7 @@ it("keeps the x39 lower turn visible beside the upper landing", async () => {
   }
 }, 30_000);
 
-it.each(["high", "low"] as const)("walks the surveyed x39 surfaces and stops at the flight rail at %s quality", async tier => {
+it.each(["high", "low"] as const)("walks and guides over surveyed x39 surfaces with station-owned guards at %s quality", async tier => {
   const bundle = await loadBundle("stations/ikebukuro");
   const scene = await loadScene("ikebukuro", bundle, tier, false);
   const portal: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
@@ -59,6 +60,22 @@ it.each(["high", "low"] as const)("walks the surveyed x39 surfaces and stops at 
       const ray = new THREE.Raycaster(new THREE.Vector3(x, height + 0.32, z), new THREE.Vector3(0, -1, 0), 0, 0.7);
       expect.soft(castAll(ray, ground)[0]?.point.y, `ground at ${x}, ${z}`).toBeCloseTo(height, 2);
     }
+    // Probe both edges from the supported centre of each surveyed switchback flight.
+    const stationGround = explorerTargets(walkable, [], []).ground;
+    for (const [x, z, y, dx, dz] of [
+      [171.979, 179.125, 32.183, 0.224, 0.557],
+      [171.417, 180.996, 30.717, 0.362, -0.478],
+      [173.415, 181.033, 29.673, 0.477, 0.363],
+    ] as const) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, y + 0.2, z), new THREE.Vector3(0, -1, 0), 0, 0.4);
+      expect.soft(castAll(ray, stationGround)[0]?.point.y, `station support at ${x}, ${z}`).toBeCloseTo(y, 2);
+      for (const side of [-1, 1]) {
+        const target = { x: x + side * dx, z: z + side * dz };
+        const blocked = resolveWalls(target.x, target.z, WALKER_BODY.radiusM, y, WALKER_BODY.bodyTopM, walls);
+        const pushInward = side * ((target.x - blocked.x) * dx + (target.z - blocked.z) * dz);
+        expect.soft(pushInward, `station guard at ${x}, ${z}, side ${side}`).toBeGreaterThan(0.04);
+      }
+    }
     const start = new THREE.Vector3(171.715, 30.540, 181.119);
     const across = new THREE.Vector3(172.267, start.y, 180.384);
     const position = start.clone();
@@ -73,7 +90,31 @@ it.each(["high", "low"] as const)("walks the surveyed x39 surfaces and stops at 
       if (acceptGround(position.y, height)) position.set(x, THREE.MathUtils.damp(position.y, height!, 18, dt), z);
     }
     expect.soft(position.y, "sideways walk stays on the middle flight").toBeCloseTo(start.y, 2);
-    expect(position.distanceTo(across), "walker stops before crossing the rail").toBeGreaterThan(WALKER_BODY.radiusM);
+    expect.soft(position.distanceTo(across), "walker stops before crossing the rail").toBeGreaterThan(WALKER_BODY.radiusM);
+
+    const route = router.route("s40_j", "x39", DEFAULT_PROFILE);
+    if (!route.ok) throw new Error("No guide route from the B1 concourse to x39");
+    const stairStep = route.steps.findIndex(step => step.edgeId === "s39_f__x39");
+    expect(stairStep).toBeGreaterThan(0);
+    const nav = (await navmeshPaths())!;
+    const line = routePolyline(bundle, route, undefined, nav.edges, nav.joins);
+    expect(line.some(point => point.sceneGap)).toBe(false);
+    const points = line.map(p => ({ x: p.x, y: p.z, z: -p.y }));
+    const lengths = cumulativeLengths(points);
+    let worst = { error: -1, x: 0, z: 0, feet: 0, surface: 0 };
+    const ray = new THREE.Raycaster();
+    ray.far = 1.5;
+    for (let s = 0; s < lengths.at(-1)!; s += 0.01) {
+      const foot = samplePolyline(points, lengths, s);
+      if (line[foot.segment + 1]?.stepIndex !== stairStep) continue;
+      ray.set(new THREE.Vector3(foot.x, foot.y + 0.75, foot.z), down);
+      const surface = castAll(ray, ground)[0]?.point.y ?? NaN;
+      const error = Math.abs(foot.y - surface);
+      if (!Number.isFinite(error) || error > worst.error) worst = { error, x: foot.x, z: foot.z, feet: foot.y, surface };
+      if (!Number.isFinite(error)) break;
+    }
+    console.log(`x39 guide ${tier}: ${JSON.stringify(worst)}`);
+    expect(worst.error, "maximum guided foot-to-surface error (including stair nosings)").toBeLessThan(0.20);
   } finally {
     live.stairwellCut.dispose();
     disposePortalCuts(portal);
