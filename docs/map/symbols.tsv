@@ -1369,6 +1369,14 @@ applyFogToScene	function	stations/shared/film-grade.ts
 blendFilmGradeProfiles	function	stations/shared/film-grade.ts
 computeBloomParams	function	stations/shared/film-grade.ts
 resolveZoneFilmGrade	function	stations/shared/film-grade.ts
+Ktx2AssetEntry	interface	stations/shared/ktx2-budget.ts
+StreamingPlan	interface	stations/shared/ktx2-budget.ts
+TextureFallbackPolicy	type	stations/shared/ktx2-budget.ts
+VRAM_TIER_BUDGETS	const	stations/shared/ktx2-budget.ts
+VramTierBudget	interface	stations/shared/ktx2-budget.ts
+auditTextureBudget	function	stations/shared/ktx2-budget.ts
+estimateGpuTextureBytes	function	stations/shared/ktx2-budget.ts
+planZoneTextureStreaming	function	stations/shared/ktx2-budget.ts
 REFLECTION_PROBE_PALETTES	const	stations/shared/reflection-probes.ts
 ReflectionProbePalette	interface	stations/shared/reflection-probes.ts
 ReflectionProbeZone	interface	stations/shared/reflection-probes.ts

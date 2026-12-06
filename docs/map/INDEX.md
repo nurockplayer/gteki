@@ -46,6 +46,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Hero-zone lightmaps (2026-12-03 JST): approach-loaded preview GLBs and UV1 lightmaps · [streaming contract](../assets/hero-zone-streaming.md) · [[pkg-scene-api]]
 - Shinjuku V2 look (2026-11-29 JST): default presentation from Exit 1 to the Oedo platform in `stations/shinjuku/scene/exit-look.ts`, with `?look=legacy` as the opt-out · [[shinjuku-kit]]
 - StationLookV2 (2026-12-03 JST): station-coordinate fixture fill and wall contact fields, crease sampling and satin sheen in `stations/shared/station-look-v2.ts` · [[shinjuku-kit]]. Ikebukuro Central B1 derives its preview fill and contact from the lit GLB, fitted signs and column footprints in `stations/ikebukuro/scene/central-look.ts`.
+- Shared texture streaming (2026-12-06 JST) · desktop and phone VRAM budgets, prioritized KTX2 and image fallbacks, and asset audits in `stations/shared/ktx2-budget.ts`.
 - Shared film grade (2026-12-05 JST): per-zone ACES exposure, fog transitions and tier-aware bloom presets in `stations/shared/film-grade.ts`.
 - Shared WebGPU readiness (2026-12-05 JST) · Material audit, opt-in backend detection and PBR normalization in `stations/shared/webgpu-compat.ts`.
 - Shared reflection probes (2026-12-05 JST): procedural zone palettes, offline PMREM baking and a next-preview material helper · `stations/shared/reflection-probes.ts`
