@@ -564,15 +564,15 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   panel(bearingNorth, bearingSouth, underside(eastSouth), underside(eastNorth), slab);
   const x39LandingGuards = ([[b, eastSouth, a, eastNorth], [a, eastNorth, b, eastSouth]] as const)
     .map(([start, end, acrossStart, acrossEnd]) => {
-      const top = (p: THREE_NS.Vector3) => p.clone().setY(p.y + 0.9);
+      const curb = (p: THREE_NS.Vector3) => p.clone().setY(p.y + 0.12);
       const inside = (p: THREE_NS.Vector3, across: THREE_NS.Vector3) => p.clone().addScaledVector(across.clone().sub(p).normalize(), 0.10);
       const innerStart = inside(start, acrossStart), innerEnd = inside(end, acrossEnd);
-      panel(start, end, top(end), top(start), wall);
-      panel(innerStart, innerEnd, top(innerEnd), top(innerStart), wall);
-      panel(top(start), top(end), top(innerEnd), top(innerStart), slab);
-      panel(start, innerStart, top(innerStart), top(start), wall);
-      panel(end, innerEnd, top(innerEnd), top(end), wall);
-      return { a: { x: innerStart.x, y: -innerStart.z }, b: { x: innerEnd.x, y: -innerEnd.z }, zMin: start.y, zMax: top(start).y,
+      panel(start, end, curb(end), curb(start), wall);
+      panel(innerStart, innerEnd, curb(innerEnd), curb(innerStart), wall);
+      panel(curb(start), curb(end), curb(innerEnd), curb(innerStart), slab);
+      panel(start, innerStart, curb(innerStart), curb(start), wall);
+      panel(end, innerEnd, curb(innerEnd), curb(end), wall);
+      return { a: { x: innerStart.x, y: -innerStart.z }, b: { x: innerEnd.x, y: -innerEnd.z }, zMin: start.y, zMax: start.y + 0.9,
         source: "procedural", role: "barriers" };
     });
   const thresholdStart = positions.length;
@@ -621,6 +621,16 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     section.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
     mesh.add(section);
   };
+  // Open landing guards preserve the view down to the turn. The horizontal
+  // handrails belong to the flights, where they follow the tread nosings.
+  for (const { a, b, zMin, zMax } of x39LandingGuards) {
+    const start = x39(a.x, a.y, zMin), end = x39(b.x, b.y, zMin);
+    const count = Math.ceil(start.distanceTo(end) / 0.18);
+    for (let i = 0; i < count; i++) {
+      const foot = start.clone().lerp(end, (i + 0.5) / count);
+      rail(foot, foot.clone().setY(zMax));
+    }
+  }
   for (const { foot, end, steps } of flights) {
     for (const inset of [0.04, 0.96]) {
       const bottom = foot[0].clone().lerp(foot[1], inset);
