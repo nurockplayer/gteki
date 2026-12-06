@@ -80,7 +80,7 @@
         "ja": "代表性擺設，通道數與方向未驗證",
         "en": "representative placement; aisle count and orientation unverified"
       },
-      "note": "REPRESENTATIVE, NOT A SURVEY. The data fixes only each gate node and its verified edge. The smallest neutral array (2 aisles, 1.86 m x 1.9 m, bidirectional, not the one-way piece) is placed once per node: local -Z (the aisles) along the verified edge's last segment as it arrives, the first aisle's centre (local x = -0.41) at mid-depth (0.95 m) on the node, so the edge runs down an aisle and does not cross a cabinet. Aisle count, direction, width and side are guesses. Visual only: no collider, not in walkable, not in the walk graph."
+      "note": "REPRESENTATIVE, NOT A SURVEY. The data fixes only each gate node and its verified edge. The smallest neutral array (2 aisles, 1.86 m x 1.9 m, bidirectional, not the one-way piece) is placed once per node with its first aisle centred on the verified approach. The central arrays are centred at their nodes. The South Gate array sits 2.8 m back along its approach to clear the access fence. Aisle count, direction, width and side are guesses. Visual only: no collider, not in walkable, not in the walk graph."
     }
   }
 }
