@@ -23,4 +23,22 @@ it("keeps the magenta stripe level on the B1 stair-opening pillar faces", () => 
       geometry.dispose();
     }
   }
+
+  for (const [cornerX, cornerY] of [[-12.902, 178.381], [-11.123, 185.151]] as const) {
+    const atCorner = (x: number, y: number) => Math.hypot(x - cornerX, y - cornerY) < 1e-5;
+    const adjoining = walls.filter((wall) => wall.finish === "shaft" &&
+      [wall.a, wall.b].some(({ x, y }) => atCorner(x, y)));
+    expect(adjoining).toHaveLength(2);
+    for (const wall of adjoining) {
+      const geometry = cladWallGeometry([wall], level)!;
+      const position = geometry.getAttribute("position"), uv = geometry.getAttribute("uv");
+      const datums = [];
+      for (let i = 0; i < position.count; i++) {
+        if (atCorner(position.getX(i), -position.getZ(i))) datums.push(position.getY(i) - 3.2 * uv.getY(i));
+      }
+      geometry.dispose();
+      expect(datums).toHaveLength(2);
+      for (const datum of datums) expect(datum).toBeCloseTo(level.z, 5);
+    }
+  }
 }, 30_000);
