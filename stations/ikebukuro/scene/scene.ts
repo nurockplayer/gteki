@@ -4,6 +4,7 @@
 import type * as THREE_NS from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { markPostFxEmitter } from "@gteki/scene-api";
+import { streamHeroZones, type HeroZone } from "@gteki/scene-api/hero-zones";
 import { ENV_INTENSITY, createMaterials } from "./materials.ts";
 import { type FinishManifest, loadFinishPacks } from "./finishes.ts";
 import { buildFloorIndex, noseDistances, wallFloorAttribute } from "./geomattrs.ts";
@@ -487,7 +488,16 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   // The north side follows the upper stair edge and meets the surveyed ceiling
   // of the lower flight at 31.84 m, leaving the passage below it clear.
   panel(x39(168.1, -178.31, 31.84), x39(176.35, -178.31, 31.84), x39(176.35, -178.31), x39(168.1, -178.31), wall);
-  panel(x39(176.35, -178.31, 29.3), x39(176.35, -182.55, 29.3), x39(176.35, -182.55, 32.79), x39(176.35, -178.31, 32.79), wall);
+  // Continue that wall to the floor on either side of the lower passage.
+  const returnBase = 29.29;
+  for (const [west, east] of [[168.1, 172.5], [174.7, 176.35]] as const) {
+    panel(x39(west, -178.31, returnBase), x39(east, -178.31, returnBase),
+      x39(east, -178.31, 31.84), x39(west, -178.31, 31.84), wall);
+  }
+  panel(x39(176.35, -178.31, returnBase), x39(176.35, -182.55, returnBase), x39(176.35, -182.55, 32.79), x39(176.35, -178.31, 32.79), wall);
+  // Join the east return to the surveyed floor, overlapping just below its 29.30 m surface.
+  panel(x39(174.7, -178.31, returnBase), x39(176.35, -178.31, returnBase),
+    x39(176.35, -179.25, returnBase), x39(174.7, -179.25, returnBase), slab);
   for (const y of [-178.4, -181.25]) {
     panel(x39(169.2, y, 35.025), x39(173.6, y, 35.025), x39(173.6, y + 0.09, 35.025), x39(169.2, y + 0.09, 35.025), lamp);
   }
@@ -513,7 +523,9 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   // Join the surveyed x39 tread to the street approach, leaving the lower turn open to the south.
   const a = topLeft.clone().setY(32.79), b = topRight.clone().setY(32.79);
   panel(a, b, topRight, topLeft, slab);
-  const eastNorth = x39(176.35, -178.31, 32.79), eastSouth = x39(176.35, -182.55, 32.79);
+  // Taper the street landing so its north side leaves a view down into the lower turn.
+  const eastNorth = x39(176.35, -181.75, 32.79), eastSouth = x39(176.35, -182.55, 32.79);
+  panel(a, eastNorth, eastNorth.clone().setY(32.47), a.clone().setY(32.47), slab);
   panel(b, eastSouth, eastSouth.clone().setY(32.47), b.clone().setY(32.47), wall);
   const thresholdStart = positions.length;
   panel(a, eastNorth, eastSouth, b, slab);
@@ -557,8 +569,12 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     mesh.add(section);
   };
   const raised = (p: THREE_NS.Vector3) => p.clone().add(new THREE.Vector3(0, 0.9, 0));
-  rail(raised(b), raised(eastSouth));
-  for (const point of [b, b.clone().lerp(eastSouth, 0.5), eastSouth]) rail(point, raised(point));
+  const x39LandingGuards = ([[b, eastSouth], [a, eastNorth]] as const).map(([start, end]) => {
+    rail(raised(start), raised(end));
+    for (const point of [start, start.clone().lerp(end, 0.5), end]) rail(point, raised(point));
+    return { a: { x: start.x, y: -start.z }, b: { x: end.x, y: -end.z }, zMin: start.y, zMax: raised(start).y,
+      source: "procedural", role: "barriers" };
+  });
   for (const inset of [0.06, 0.94]) {
     const top = topLeft.clone().lerp(topRight, inset);
     const foot = footLeft.clone().lerp(footRight, inset);
@@ -572,9 +588,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     side: THREE.DoubleSide, blending: THREE.NoBlending, transparent: true, opacity: 0,
   });
   normal.allowOverride = false;
-  const x39LandingGuard = { a: { x: b.x, y: -b.z }, b: { x: eastSouth.x, y: -eastSouth.z }, zMin: b.y, zMax: raised(b).y,
-    source: "procedural", role: "barriers" };
-  return { mesh, blocker, normal, threshold, railGeometry, railMaterial, x35Daylight, x39LandingGuard };
+  return { mesh, blocker, normal, threshold, railGeometry, railMaterial, x35Daylight, x39LandingGuards };
 }
 
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
@@ -592,7 +606,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39"];
   root.userData.modelledStairwellSlabEdges = ["s39_f__x39"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
-  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39LandingGuard } =
+  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39LandingGuards } =
     exitStairEnclosures(THREE, toRenderer, low);
   root.userData.gteki_gtao_depth_twins = [{ mesh: stairEnclosures, twin: stairEnclosureNormal, original: stairEnclosures.material }];
 
@@ -783,15 +797,16 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Low quality paints signs at LOW_TEXEL_SCALE (~168 px/m) instead of 300: under a third of the texture memory, still legible at phone size.
   const signSpecs = (signage as { signs: SignSpec[] }).signs;
   const signs = buildSigns(THREE, centralKit ? signSpecs.filter(s => !centralKit.signs.has(s.id)) : signSpecs, toRenderer, ctx.renderer.capabilities.getMaxAnisotropy(), low ? LOW_TEXEL_SCALE : 1, ctx.renderer.capabilities.maxTextureSize,
-    signKit.facePlaneM === undefined ? undefined : { facePlaneM: signKit.facePlaneM }, (identity as { boards: IdentityBoard[] }).boards);
+    signKit.facePlaneM === undefined ? undefined : { facePlaneM: signKit.facePlaneM }, (identity as { boards: IdentityBoard[] }).boards, meshesByRole.get("ceiling")!);
   root.add(signs.group);
   root.add(signKit.build(THREE, env, toRenderer, signs.layouts).group);
   let centralLook: ReturnType<typeof import("./central-look.ts").buildCentralLook> | undefined;
+  let centralB1: HeroZone | undefined;
   if (ctx.previewNext && baked) {
     const { applyCentralLook, buildCentralLook } = await import("./central-look.ts");
     centralLook = buildCentralLook(THREE, meshesByRole, floors, signs.layouts, (columnsFile as unknown as ColumnsFile).columns);
     mats.setCentralWallFinish();
-    applyCentralLook(mats.byRole, centralLook);
+    centralB1 = applyCentralLook(ctx, root, mats.byRole, centralLook);
   }
 
   // Ticket gates are the graph's `ticket_gate` nodes: commuters queue briefly at them (#627).
@@ -838,7 +853,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
 
   // Batch collision by role/source/side; the explorer prepares each batch's triangle BVH at load.
   const { walkable: walkTiles, colliders: colliderTiles } = tileCollision(THREE, { walkable, colliders });
-  const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles);
+  const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env);
   const rayTiles = [...walkTiles, ...colliderTiles];
   // The stand point is 1.6 m toward the passage. Probe the authored floor and nearby
   // collision; if necessary, slide along the window in 0.1 m increments.
@@ -903,12 +918,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       anchor: { x: vx, y: vy, z: vz }, radiusM: 0.9,
       steps: [{ id: "look", seconds: 1.2 }, { id: "sit", seconds: 1.5 }, { id: "react", seconds: 2.0 }], once: false },
   ];
-  return {
+  const scene: StationScene = {
     root,
     interactables,
     walkable: [...walkTiles, threshold],
     colliders: colliderTiles,
-    walls: [x39LandingGuard],
+    walls: x39LandingGuards,
     cameraBlockers: [...contextBlockers.meshes, stairEnclosureBlocker],
     cameraGateAisles: builtKit.cameraGateAisles,
     spawnPoints,
@@ -999,4 +1014,5 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       for (const m of new Set(rayTiles.map((t) => t.material))) m.dispose();
     },
   };
+  return centralB1 ? streamHeroZones(ctx, scene, [centralB1]) : scene;
 }
