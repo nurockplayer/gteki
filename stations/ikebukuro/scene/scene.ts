@@ -523,23 +523,22 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     { foot: [x39(173.047, -180.264, 29.487), x39(174.253, -181.183, 29.487)],
       end: [x39(172.576, -180.882, 29.86), x39(173.782, -181.801, 29.86)], steps: 3 },
   ] as const;
-  for (const { foot, end, steps } of flights) {
+  for (const { foot, end } of flights) {
     const below = (p: THREE_NS.Vector3) => p.clone().setY(p.y - 0.32);
-    const side = (inset: number) => ({
-      start: foot[0].clone().lerp(foot[1], inset),
-      finish: end[0].clone().lerp(end[1], inset),
-    });
-    const left = side(0.01), right = side(0.99);
-    panel(below(left.start), below(right.start), below(right.finish), below(left.finish), slab);
-    // Each stringer meets the underside of its own tread. A sloping upper
-    // edge would project above the nose of every step.
-    for (const { start, finish } of [left, right]) {
-      for (let step = 0; step < steps; step++) {
-        const from = start.clone().lerp(finish, step / steps);
-        const to = start.clone().lerp(finish, (step + 1) / steps);
-        const treadY = start.y + (finish.y - start.y) * step / (steps - 1) - 0.005;
-        panel(from.clone().setY(treadY), to.clone().setY(treadY), below(to), below(from), slab);
-      }
+    const [footLeft, footRight] = foot, [endLeft, endRight] = end;
+    panel(below(footLeft), below(footRight), below(endRight), below(endLeft), slab);
+    // A narrow curb closes the side of the surveyed stair all the way up.
+    // Its cap and outer face sit outside the tread footprint.
+    for (const [start, finish, acrossStart, acrossEnd] of [
+      [footLeft, endLeft, footRight, endRight], [footRight, endRight, footLeft, endLeft],
+    ] as const) {
+      const innerStart = start.clone().setY(start.y + 0.06);
+      const innerEnd = finish.clone().setY(finish.y + 0.06);
+      const outerStart = start.clone().lerp(acrossStart, -0.025).setY(innerStart.y);
+      const outerEnd = finish.clone().lerp(acrossEnd, -0.025).setY(innerEnd.y);
+      panel(innerStart, innerEnd, outerEnd, outerStart, wall);
+      panel(innerStart, below(start), below(finish), innerEnd, wall);
+      panel(outerStart, outerEnd, below(outerEnd).setY(finish.y - 0.32), below(outerStart).setY(start.y - 0.32), wall);
     }
   }
 
@@ -555,7 +554,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   panel(underside(a), underside(b), underside(eastSouth), underside(eastNorth), slab);
   panel(topLeft, topRight, underside(b), underside(a), slab);
   const thresholdStart = positions.length;
-  panel(a, eastNorth, eastSouth, b, slab);
+  panel(a, eastNorth, eastSouth, b, new THREE.Color(0x959792));
   // Continue the lower landing below the surveyed floor. Its notch follows
   // the side of stair055 and turns along the back of the top tread.
   const apron = [[172.9, -178.31], [172.9, -180.457], [172.576, -180.882], [173.9, -181.891], [173.9, -182.55]] as const;
