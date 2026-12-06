@@ -4,6 +4,7 @@
 import type * as THREE_NS from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { markPostFxEmitter } from "@gteki/scene-api";
+import { streamHeroZones, type HeroZone } from "@gteki/scene-api/hero-zones";
 import { ENV_INTENSITY, createMaterials } from "./materials.ts";
 import { type FinishManifest, loadFinishPacks } from "./finishes.ts";
 import { buildFloorIndex, noseDistances, wallFloorAttribute } from "./geomattrs.ts";
@@ -790,11 +791,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(signs.group);
   root.add(signKit.build(THREE, env, toRenderer, signs.layouts).group);
   let centralLook: ReturnType<typeof import("./central-look.ts").buildCentralLook> | undefined;
+  let centralB1: HeroZone | undefined;
   if (ctx.previewNext && baked) {
     const { applyCentralLook, buildCentralLook } = await import("./central-look.ts");
     centralLook = buildCentralLook(THREE, meshesByRole, floors, signs.layouts, (columnsFile as unknown as ColumnsFile).columns);
     mats.setCentralWallFinish();
-    applyCentralLook(mats.byRole, centralLook);
+    centralB1 = applyCentralLook(ctx, root, mats.byRole, centralLook);
   }
 
   // Ticket gates are the graph's `ticket_gate` nodes: commuters queue briefly at them (#627).
@@ -841,7 +843,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
 
   // Batch collision by role/source/side; the explorer prepares each batch's triangle BVH at load.
   const { walkable: walkTiles, colliders: colliderTiles } = tileCollision(THREE, { walkable, colliders });
-  const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env);
+  const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env, centralLook?.ceilingLift);
   const rayTiles = [...walkTiles, ...colliderTiles];
   // The stand point is 1.6 m toward the passage. Probe the authored floor and nearby
   // collision; if necessary, slide along the window in 0.1 m increments.
@@ -906,7 +908,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       anchor: { x: vx, y: vy, z: vz }, radiusM: 0.9,
       steps: [{ id: "look", seconds: 1.2 }, { id: "sit", seconds: 1.5 }, { id: "react", seconds: 2.0 }], once: false },
   ];
-  return {
+  const scene: StationScene = {
     root,
     interactables,
     walkable: [...walkTiles, threshold],
@@ -1002,4 +1004,5 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       for (const m of new Set(rayTiles.map((t) => t.material))) m.dispose();
     },
   };
+  return centralB1 ? streamHeroZones(ctx, scene, [centralB1]) : scene;
 }
