@@ -107,12 +107,12 @@ it("keeps every visible label inside the desktop and phone viewports at sign 1ec
   expect(overflow).toEqual([0, 0]);
 });
 
-it("keeps the Shinjuku B1 north stairs label clear of overhead sign 1ecbdf77 at 6 m", () => {
+it.each([false, true])("keeps the Shinjuku B1 north stairs label clear of sign 1ecbdf77 at 6 m (selected: %s)", (selected) => {
   const pose: Pose = {
     mode: "guide", w: 800, h: 450, focusY: -2.4, identityRegions: [],
     camera: { position: [0, 0, 0], rotation: [0, 0, 0, 1], fov: 50, near: 0.1, far: 100 },
     labels: [
-      ["poi:exit:5", "Exit (B1, north, next to stairs)", [0, 0, -4], -2.4, 195, 25, "exit", true, "none", false, false, 0],
+      ["poi:exit:5", "Exit (B1, north, next to stairs)", [0, 0, -4], -2.4, 195, 25, selected ? "endpoint" : "exit", true, "none", selected, false, 0],
       ["nearby", "Nearby exit", [-1.5, 0, -4], -2.4, 95, 25, "exit", true, "none", false, false, 0],
     ],
   };
@@ -121,7 +121,18 @@ it("keeps the Shinjuku B1 north stairs label clear of overhead sign 1ecbdf77 at 
     new THREE.Vector3(0.2, -0.25, -6), new THREE.Vector3(2, -0.25, -6),
     new THREE.Vector3(0.2, 0.25, -6), new THREE.Vector3(2, 0.25, -6),
   ] };
-  expect(renderPose(pose, 0, sign).map(({ poiId }) => poiId)).toEqual(["nearby"]);
+  const visible = renderPose(pose, 0, sign);
+  expect(visible.map(({ poiId }) => poiId)).toEqual(selected ? ["poi:exit:5", "nearby"] : ["nearby"]);
+  if (selected) {
+    const { fov, near, far } = pose.camera;
+    const camera = new THREE.PerspectiveCamera(fov, pose.w / pose.h, near, far);
+    const bottomLeft = sign.corners[0]!.clone().project(camera);
+    const topRight = sign.corners[3]!.clone().project(camera);
+    const { rect } = visible[0]!;
+    const overlaps = rect.left < (1 + topRight.x) * pose.w / 2 && rect.right > (1 + bottomLeft.x) * pose.w / 2 &&
+      rect.top < (1 - bottomLeft.y) * pose.h / 2 && rect.bottom > (1 - topRight.y) * pose.h / 2;
+    expect(overlaps).toBe(false);
+  }
 });
 
 it("keeps all visible labels from intersecting at ike-x35", () => {

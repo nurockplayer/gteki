@@ -3220,7 +3220,11 @@ export class Explorer {
         rect.x0 = Math.min(rect.x0, x); rect.x1 = Math.max(rect.x1, x);
         rect.y0 = Math.min(rect.y0, y); rect.y1 = Math.max(rect.y1, y);
       }
-      if (!items.some(({ x, y, w, h }) => intersectsRect(rect, { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 }))) continue;
+      if (!items.some(({ x, y, w, h, klass }) => {
+        // A selected endpoint can move up or down anywhere along its column.
+        const endpoint = klass === LABEL_CLASS.endpoint;
+        return intersectsRect(rect, { x0: x - w / 2, x1: x + w / 2, y0: endpoint ? 0 : y - h / 2, y1: endpoint ? height : y + h / 2 });
+      })) continue;
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       const cut = materials.every(material => this.cameraCut.cuts(material));
       const centre = points.reduce((sum, point) => sum.add(point), new THREE.Vector3()).divideScalar(points.length);
@@ -3342,7 +3346,21 @@ export class Explorer {
       }
       return (hold.get(id) ?? 0) <= this.subjectLabelTime;
     }) : items;
-    blocked.push(...this.labelSignRects(available, vw, vh));
+    const signRects = this.labelSignRects(available, vw, vh);
+    if (signRects.length) {
+      const endpoints = available.filter((item) => item.klass === LABEL_CLASS.endpoint);
+      const rect = ({ x, y, w, h }: DeclutterItem): ScreenRect => ({ x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 });
+      const obstacles = [...blocked, ...signRects, ...this.identityRegions];
+      for (const endpoint of endpoints) {
+        const box = rect(endpoint);
+        if (!signRects.some((region) => intersectsRect(box, region))) continue;
+        const regions = [...obstacles, ...endpoints.filter((other) => other !== endpoint).map(rect)].sort((a, b) => a.y0 - b.y0);
+        const { offsetY } = protectIdentityChip(box, true, regions, vh);
+        const moved = rect({ ...endpoint, y: endpoint.y + offsetY });
+        if (!regions.some((region) => intersectsRect(moved, region))) endpoint.y += offsetY;
+      }
+      blocked.push(...signRects);
+    }
     const keep = declutter(available, { blocked });
     for (const { id, x, y } of items) {
       const { label, anchorX, anchorY } = byId.get(id)!;
