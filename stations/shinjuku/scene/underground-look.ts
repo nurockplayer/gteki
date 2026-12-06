@@ -241,6 +241,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
     const previewShell = preview && landingTrim === "shell";
     const pilot = previewShell || (surface !== "pedestrian" && surface !== "fitting") ? s2 : undefined;
     const platform = previewShell || surface === "wall" || surface === "floor" || surface === "ceiling" ? s3 : undefined;
+    const platformPiers = preview && surface === "wall" && platform;
     const reflectFloor = (reflections || preview) && surface === "floor";
     const reflectConcourse = !preview && reflectFloor && concourseHeight;
     material.customProgramCacheKey = () => `shinjuku-interior-${surface}-${landingTrim ?? ""}-${!!pilot}-${!!platform}-${reflectFloor}-${!!reflectConcourse}-${key}${preview ? `-preview-${reflections}` : ""}`;
@@ -275,6 +276,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
         vInteriorJoint = uv;
       `);
       s.fragmentShader = `precision highp sampler3D;
+        ${platformPiers ? "#define GTEKI_B7_PLATFORM_PIERS" : ""}
         uniform sampler3D trofferField, jointField;
         uniform vec3 fieldBase, fieldScale;
         ${pilot ? `
@@ -310,20 +312,24 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
             (1. - smoothstep(.08, .42, aa));
         }
         ${pilot || platform ? `
-          vec3 enamelPanels(float panel, float height, vec3 enamel) {
+          vec3 enamelPanels(float panel, float height, vec3 enamel, vec2 foot, vec3 footColor) {
             float joint = jointLine(panel, .006);
             float bevel = jointLine(panel - .013, .003);
             float variation = .986 + .028 * fract(floor(panel) * .381);
             float aa = max(fwidth(height), .005);
             enamel *= variation * mix(.94, 1., smoothstep(1.05-aa, 1.05+aa, height));
-            float board = 1. - smoothstep(.225-aa, .225+aa, height);
-            float shadowLine = 1. - smoothstep(.012, .012+aa, abs(height - .231));
-            return mix(enamel, vec3(.32, .30, .27), board) * (1. - .26 * joint - .23 * shadowLine + .044 * bevel);
+            float board = 1. - smoothstep(foot.x-aa, foot.x+aa, height);
+            float shadowLine = 1. - smoothstep(.012, .012+aa, abs(height - foot.y));
+            return mix(enamel, footColor, board) * (1. - .26 * joint - .23 * shadowLine + .044 * bevel);
+          }
+          vec3 enamelPanels(float panel, float height, vec3 enamel) {
+            return enamelPanels(panel, height, enamel, vec2(.225, .231), vec3(.32, .30, .27));
           }
         ` : ""}
         ${wallCreaseGLSL(spacing, edgeReach)}
         ${s.fragmentShader}`.replace("#include <opaque_fragment>", `
         ${surface === "wall" ? "float stripeCoverage = 0.;" : ""}
+        ${platformPiers ? "bool platformPier = false;" : ""}
         ${preview ? `
           bool inShaft = false, onPlatform = false;
           ${pilot ? `
@@ -401,13 +407,39 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
                 stripeCoverage = stripe * (1. - light.b);
                 float wash = .375 + .435 * smoothstep(.015, .66, deckHeight / platformHeight.y);
                 vec2 point = vInteriorPoint.xz;
-                bool column = point.x > -24.2 && point.x < -22.35 && point.y > -118.1 && point.y < -115.45;
+                ${platformPiers ? `
+                  // The two platform-facing pier ends, measured along and across the escalator bank.
+                  vec2 axis = vec2(.277, .961), across = vec2(axis.y, -axis.x);
+                  vec2 west = point - vec2(-22.771, -116.693);
+                  vec2 east = point - vec2(-18.438, -117.986);
+                  vec2 w = vec2(dot(west, axis), dot(west, across));
+                  vec2 e = vec2(dot(east, axis), dot(east, across));
+                  platformPier = (w.x > (w.y < -.27 ? -.49 : -.025) && w.x < 1.16 && w.y > -.34 && w.y < .41)
+                    || (e.x > (e.y > .84 ? -.53 : -.025) && e.x < 1.14 && e.y > -.025 && e.y < .94);
+                ` : ""}
+                bool column = point.x > -24.2 && point.x < -22.35 && point.y > -118.1 && point.y < -115.45
+                  ${platformPiers ? "&& !platformPier" : ""};
                 float panel = vInteriorJoint.x * (column ? 4. : 2.);
-                finish = enamelPanels(panel, deckHeight, vec3(.86, .77, .65)) * wash * (1. + .25 * light.r);
+                vec3 enamel = vec3(.86, .77, .65);
+                finish = ${platformPiers ? `(platformPier
+                  ? enamelPanels(panel, deckHeight, enamel, vec2(.15, .156), vec3(.24, .25, .25))
+                  : enamelPanels(panel, deckHeight, enamel))` : "enamelPanels(panel, deckHeight, enamel)"} * wash * (1. + .25 * light.r);
                 if (column) {
-                  float joint = jointLine((deckHeight - .225) / .60, .005);
                   float contact = 1. - smoothstep(0., .09, deckHeight);
-                  finish *= 1. - .16 * joint - .16 * contact;
+                  ${preview ? `
+                    vec2 tile = vec2(vInteriorJoint.x * 8., (deckHeight - .225) / .45);
+                    float grout = max(jointLine(tile.x, .012), jointLine(tile.y, .012));
+                    float bevel = max(jointLine(tile.x - .026, .008), jointLine(tile.y - .026, .008));
+                    float variation = fract(dot(mod(floor(tile), vec2(17., 19.)), vec2(.237, .381)));
+                    vec3 stone = vec3(.64, .65, .63) * (.90 + .18 * variation);
+                    float plinth = 1. - smoothstep(.225 - aa, .225 + aa, deckHeight);
+                    float faceLight = .92 + .08 * dot(N.xz, vec2(.8, .6));
+                    finish = mix(stone, vec3(.27, .285, .28), plinth) * wash * faceLight * (1. + .25 * light.r)
+                      * (1. - .31 * grout + .13 * bevel - .16 * contact);
+                  ` : `
+                    float joint = jointLine((deckHeight - .225) / .60, .005);
+                    finish *= 1. - .16 * joint - .16 * contact;
+                  `}
                 }
               ` : ""}
               ${surface === "floor" ? `
@@ -421,12 +453,8 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
               outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
               ${preview && surface === "floor" ? `
-                float trofferPool = smoothstep(.46, .51, light.r);
-                outgoingLight += diffuseColor.rgb * (-.05 + .86 * light.r + .88 * trofferPool) * vec3(.96, 1., 1.05);
-                vec2 landingOffset = vInteriorPoint.xz - vec2(-19.59, -116.48);
-                vec2 landingAxes = vec2(dot(landingOffset, vec2(.277, .961)), dot(landingOffset, vec2(.961, -.277)));
-                float landingWash = 1. - smoothstep(.1, 1., length(landingAxes / vec2(2.4, 1.05)));
-                outgoingLight += landingWash * vec3(.30, .23, .15) * (1. - seam);
+                // The deck atlas already supplies soft troffer fill. Keep satin and the reflected strip separate from it.
+                outgoingLight += sheen * ivory * (1. - seam);
               ` : ""}
               ${reflectFloor ? `
                 if (abs(deckHeight) < .02 && flatFloor) {
