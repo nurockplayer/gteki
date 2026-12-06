@@ -132,6 +132,7 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
 
   return {
     root,
+    fruitSellerFeet: fruit.root.position,
     forEachCommuterUpperBody(visit: VisitUpperBody) {
       commuter.visitUpperBody(visit, -2);
       visit(matCorners, mat.matrixWorld, -2);
