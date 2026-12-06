@@ -239,6 +239,7 @@ func test_station(dir: String, id: String, route_path: String) -> void:
 		var graph_path := stations_dir.path_join(id).path_join("gteki/graph.json")
 		var real := replay_edges(walker, graph_path, id)
 		check(int(real.edges) > 0, "%s: verified edges were replayed" % id)
+		check(real.south_gate_move_checked, "%s: sp_m__g_jr_s:38 was replayed by the walker body test" % id)
 		check(real.ray_blocked.is_empty(), "%s: no verified edge is blocked by the 5-height ray rule (%d blocked)" % [id, real.ray_blocked.size()])
 		var seen := {}
 		for b in real.body_blocked:
@@ -499,6 +500,7 @@ func replay_edges(walker: Walker, graph_path: String, id: String) -> Dictionary:
 	var ray_blocked: Array = []
 	var body_blocked: Array = []
 	var no_ground: Array = []
+	var south_gate_move_checked := false
 	for edge in graph.get("edges", []):
 		if edge.get("verification") != "verified":
 			continue
@@ -533,10 +535,13 @@ func replay_edges(walker: Walker, graph_path: String, id: String) -> Dictionary:
 				if not walker.cast(here + Vector3(0.0, h, 0.0), dir, span, Scene.COLLIDER_LAYER).is_empty():
 					ray_blocked.append({"edge": edge.id, "index": i, "height": h})
 			var block: Variant = walker.body_block(here, next)
+			if edge.id == "sp_m__g_jr_s" and i == 38:
+				south_gate_move_checked = true
 			if block != null:
 				var probe := walker.cast(here + Vector3(0.0, 0.5, 0.0), (next - here).normalized(), span + Walker.RADIUS, Scene.COLLIDER_LAYER)
 				body_blocked.append({"edge": edge.id, "index": i, "at": [snappedf(here.x, 0.01), snappedf(here.y, 0.01), snappedf(here.z, 0.01)], "normal": [snappedf(block.x, 0.01), snappedf(block.y, 0.01), snappedf(block.z, 0.01)], "ahead_hit": not probe.is_empty()})
-	return {"edges": edges, "samples": samples, "ray_blocked": ray_blocked, "body_blocked": body_blocked, "no_ground": no_ground}
+	return {"edges": edges, "samples": samples, "ray_blocked": ray_blocked, "body_blocked": body_blocked, "no_ground": no_ground,
+		"south_gate_move_checked": south_gate_move_checked}
 
 
 ## Negative control (godot_colliders.gd --control makes the asset's doors/windows/portals collide again, the old
