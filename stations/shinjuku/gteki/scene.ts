@@ -27,7 +27,7 @@ import { loadShopKit, type LoadedShopKit, type Opening, type Shop } from "../../
 import type { KitManifest } from "../../ikebukuro/scene/kit.ts";
 import { createTrainSound } from "./train-sound.ts";
 import { createEscalatorSound } from "./escalator-sound.ts";
-import { crowdEdges } from "./explorer-crowd.ts";
+import { crowdEdges, EXIT_1_OPENING_WALK } from "./explorer-crowd.ts";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import { createAmbience } from "../../ikebukuro/scene/ambience.ts";
 import { createStreetAmbience } from "../../ikebukuro/scene/street-ambience.ts";
@@ -130,6 +130,7 @@ function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, 
         episode = buildEpisode(T, crowd.commuterParts, envMap, feet, yaw, hallY);
         scene.root.add(episode.root);
         crowd.setStagedCommuter(feet);
+        crowd.setStagedCommuter(episode.fruitSellerFeet);
       });
     },
     swatTarget(position: THREE.Vector3) { return episode?.swatTarget(position) ?? null; },
@@ -287,6 +288,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
   let disposed = false;
   let retryRecordings: (() => void) | undefined;
   let zone: AcousticZone = "passage";
+  let zoneChangedSinceLoadStarted = false;
   const startAudio: NonNullable<StationScene["startAudio"]> = (audio) => {
     if (acoustics) return;
     acoustics = createZoneAcoustics(audio.context, audio.destination);
@@ -316,10 +318,13 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       if (previewNext) escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded?.escalator });
     };
     if (!previewNext) return initialize();
+    zoneChangedSinceLoadStarted = false;
     const loadRecordings = (retryOnFailure: boolean) => {
       void stationRecordings(audio.context).then(initialize, (error: unknown) => {
         console.error("J11 station audio failed", error);
-        if (retryOnFailure && !disposed) retryRecordings = () => loadRecordings(false);
+        if (!retryOnFailure || disposed) return;
+        if (zoneChangedSinceLoadStarted) loadRecordings(false);
+        else retryRecordings = () => loadRecordings(false);
       });
     };
     loadRecordings(true);
@@ -356,6 +361,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       acoustics?.dispose();
     },
     setAcousticZone: (next: AcousticZone) => {
+      zoneChangedSinceLoadStarted ||= zone !== next;
       zone = next;
       acoustics?.setZone(next);
       streetAmbience?.setZone(next);
@@ -678,7 +684,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       addOverheadRoofQueries(T, m, built.root);
     }
   }
-  // Hanging wayfinding boxes and fence sign panels are signage (role "sign"): the explorer dithers them
+  // Hanging wayfinding boxes and fence sign panels are signage (role "sign"): the explorer fades them
   // where they come between the camera and the walker instead of stopping the camera in front of a dark
   // board (A/B/C explorer walk: blockers framed 0.16–0.25 near-black close-ups). The drawn street paving
   // and kerbs are camera-only blockers: nothing may look through the pavement from below.
@@ -740,7 +746,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
       timeBand, [], crowdInterior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext,
       crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined,
-      source => { forEachCommuterUpperBody = source; })
+      source => { forEachCommuterUpperBody = source; },
+      ctx.previewNext ? EXIT_1_OPENING_WALK : undefined)
     : null;
   if (crowd) {
     if (crowdInterior) {
@@ -834,6 +841,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     ...(crowd ? {
       reactToCat: crowd.reactToCat,
       forEachCommuterUpperBody,
+      holdOpeningWalk: crowd.holdOpeningWalk,
       setCameraNearFade: crowdNearCull(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),

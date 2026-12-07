@@ -718,6 +718,10 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   const visibleSoffits = [...layout.soffits.filter((s) => !/^shaft-(roof|invert|collar):/.test(s.spaceId)), ...layout.shaftFinishes];
   const root = new THREE.Group();
   root.name = "shinjuku-e27";
+  // The generic well finish lands inside the wider B1 flight beside sign 2d2bc35b.
+  const b1SignFlight = "e:c2c4ebb36e374e1da3dde94d3a5257d6";
+  root.userData.modelledStairwellSlabEdges = [b1SignFlight];
+  root.userData.modelledStairwellRailEdges = [b1SignFlight];
   root.userData.modelledStairEdges = layout.runs.filter((r) => r.mode === "stairs").map((r) => r.edgeId);
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
@@ -875,7 +879,20 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // walls (u continuous along each segment)
     for (const w of lv.walls.filter((w) => w.finish === "fascia")) fasciaGeos.push(enclosureWallGeometry(w));
     // public-facing "room" walls use the station cladding as well; plain material only for very short jogs
-    const wg = cladWallGeometry([...lv.walls.filter((w) => w.kind !== "trackside" && w.finish !== "fascia"), ...layout.cornerFills.filter((w) => w.level === lv.label)]);
+    const cladding = lv.walls.filter((w) => w.kind !== "trackside" && w.finish !== "fascia");
+    if (lv.label === "B3") {
+      // Match the cut panels on both sides of the 50 mm sleeve strip.
+      // Its upper band closes the seam; the lower part would hang in the opening.
+      const sliver = cladding.findIndex((w) => w.finish === "shaft" &&
+        w.a.x === -48.679 && w.a.y === 164.024 && w.b.x === -48.632 && w.b.y === 164.041);
+      if (sliver >= 0) {
+        const strip = cladding[sliver]!;
+        const bottomA = cladding[sliver - 1]!.profile!.bottomB;
+        const bottomB = cladding[sliver + 1]!.profile!.bottomA;
+        cladding[sliver] = { ...strip, zMin: Math.min(bottomA, bottomB), profile: { ...strip.profile!, bottomA, bottomB } };
+      }
+    }
+    const wg = cladWallGeometry([...cladding, ...layout.cornerFills.filter((w) => w.level === lv.label)]);
     if (wg) {
       const m = new THREE.Mesh(track(wg), mat.wall);
       m.receiveShadow = true;
@@ -1187,9 +1204,15 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const zAt = (p: XY) => r.a.z + (r.b.z - r.a.z) * ((p.x - r.a.x) * d.x + (p.y - r.a.y) * d.y) / l2;
       const za = zAt(w.a), zb = zAt(w.b);
       const panel = runPanel(w, r);
-      if (r.mode === "stairs") {
+      const skirtTop = 0.22;
+      const exit1InnerSkirt = r.edgeId === "e:e1fa653048b94a5695777d1063b34417" &&
+        d.x * (w.a.y - r.a.y) - d.y * (w.a.x - r.a.x) < 0;
+      if (r.mode === "stairs" && r.edgeId !== b1SignFlight) {
         panel.profile!.bottomA = za + 0.15;
         panel.profile!.bottomB = zb + 0.15;
+      } else if (exit1InnerSkirt) {
+        panel.profile!.bottomA = za + skirtTop;
+        panel.profile!.bottomB = zb + skirtTop;
       }
       // The escalator's procedural balustrade panel, handrail and top rail are one placeholder group, hidden per run
       // when the kit piece that replaces them is placed; stairs keep their side walls and pipes.
@@ -1199,18 +1222,28 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const a = v3({ ...w.a, z: za + 0.96 }), b = v3({ ...w.b, z: zb + 0.96 });
       if (r.mode === "stairs") {
         handGeos.push(cylAlong(a, b, 0.026));
-        // Keep the dark stringer 5 mm inside the side-wall plane to avoid depth fighting.
+        // At B1 the extended wall closes the gap. The stringer fits between the wall
+        // and the tread sides (5 mm inboard), with its top below the stair pitch line.
+        const b1Panel = r.edgeId === b1SignFlight;
+        const inset = b1Panel ? 0.004 : 0.005;
+        const top = b1Panel ? -0.01 : 0.15;
         const length = Math.sqrt(l2), nx = -d.y / length, ny = d.x / length;
         const side = Math.sign((w.a.x - r.a.x) * nx + (w.a.y - r.a.y) * ny);
-        const inward = (p: XY) => ({ x: p.x - nx * side * 0.005, y: p.y - ny * side * 0.005 });
-        nosingGeos.push(enclosureWallGeometry({ ...w, a: inward(w.a), b: inward(w.b), profile: { bottomA: za - 0.12, bottomB: zb - 0.12, topA: za + 0.15, topB: zb + 0.15 } }));
+        const inward = (p: XY) => ({ x: p.x - nx * side * inset, y: p.y - ny * side * inset });
+        nosingGeos.push(enclosureWallGeometry({ ...w, a: inward(w.a), b: inward(w.b), profile: { bottomA: za - 0.12, bottomB: zb - 0.12, topA: za + top, topB: zb + top } }));
         const mid = a.clone().add(b).multiplyScalar(0.5);
         handGeos.push(cylAlong(mid.clone().add(new THREE.Vector3(0, -0.16, 0)), mid, 0.015, 6));
       } else {
         const rubber = boxAlong(a, b, 0.09, 0.07);
         rubberGeos.push(ledger ? ledger.tag("escalator-balustrade", r.edgeId, rubber) : rubber);
         // The steel skirt stays on dressed runs: the kit piece is built with skirts: false.
-        steelGeos.push(enclosureWallGeometry({ ...w, profile: { bottomA: za - 0.12, bottomB: zb - 0.12, topA: za + 0.22, topB: zb + 0.22 } }));
+        const skirt = enclosureWallGeometry({ ...w, profile: { bottomA: za - 0.12, bottomB: zb - 0.12, topA: za + skirtTop, topB: zb + skirtTop } });
+        if (exit1InnerSkirt) {
+          // Keep the skirt's steel clear of the fitted kit shoe as well.
+          const inset = 0.005 / Math.sqrt(l2);
+          skirt.translate(-d.y * inset, 0, -d.x * inset);
+        }
+        steelGeos.push(skirt);
         const rail = boxAlong(v3({ ...w.a, z: za + 0.88 }), v3({ ...w.b, z: zb + 0.88 }), 0.025, 0.025);
         steelGeos.push(ledger ? ledger.tag("escalator-balustrade", r.edgeId, rail) : rail);
       }

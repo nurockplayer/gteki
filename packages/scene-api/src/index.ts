@@ -103,6 +103,8 @@ export interface StationScene {
   startAudio?(audio: NonNullable<SceneContext["audio"]>): void;
   root: THREE.Object3D;
   interactables?: InteractableSpec[];
+  /** Whether a renderer-space position is inside a mounted illustrative interior. */
+  insideIllustrativeInterior?(position: THREE.Vector3): boolean;
   /** Surfaces the walker can stand on (raycast from above). Empty = no free walking. */
   walkable: THREE.Object3D[];
   /** Meshes blocking horizontal movement. */
@@ -183,6 +185,7 @@ export interface StationScene {
   reactToCat?(verb: "meow" | "rub", cat: THREE.Vector3): THREE.Vector3 | null;
   /** Hides crowd bodies between the rendered camera and this renderer-space focus; null disables it. Avatar centre only gates cold-open crowd returns. */
   setCameraFocus?(p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null): void;
+  holdOpeningWalk?(): void;
   /**
    * Resolves once presentation content the scene loads in the background (after the first frame) is in place.
    * Renderers need not wait for it; hosts that export a snapshot instead of rendering await it first. Never rejects.

@@ -232,7 +232,11 @@ async function main() {
   const bridgeFloorGeometry=new THREE.BufferGeometry(); bridgeFloorGeometry.setAttribute("position",new THREE.Float32BufferAttribute(provenance.bridgeFloorTriangles ?? [],3));
   const bridgeFloor=new THREE.Mesh(bridgeFloorGeometry,new THREE.MeshBasicMaterial({side:THREE.DoubleSide})); bridgeFloor.userData.greybox=true; bridgeFloor.updateMatrixWorld(true);
   const probe={...originalProbe,ground:[...originalProbe.ground,...(bridgeGaps && bridgeFloorGeometry.getAttribute("position").count ? [bridgeFloor] : [])]};
-  const modelledStairs = station === "shinjuku" ? new Set<string>(scene.root.userData.modelledStairEdges ?? []) : new Set<string>();
+  const stationOwnedStairs = new Set<string>(scene.root.userData.modelledStairCollisionEdges);
+  const modelledStairs = new Set<string>([
+    ...(station === "shinjuku" ? scene.root.userData.modelledStairEdges ?? [] : []),
+    ...stationOwnedStairs,
+  ]);
   // Match Explorer.groundAt's actual walkable targets, excluding the bake-only greybox floor mesh.
   const walkerProbe = { ...probe, ground: grey?.targets.ground ?? sceneProbe(scene).ground };
   const nodes = new Map(bundle.nodes.map(n => [n.id, n])), floors = new Map(bundle.floors.map(f => [f.id, f]));
@@ -631,7 +635,26 @@ async function main() {
       const canonical=assembleSnapPath([entry.points],()=>null,canonicalSnap).points;
       if(!canonical) { navPathsRejected.push(`${edge.id}:${reversed ? "reverse":"forward"}`); continue; }
       const dense = floorSnapPath(canonical, floorAt, walkerGround || (station === "shinjuku" && edge.mode === "walk"));
-      const points = dense.map(p => [round2(p.x), round2(p.y), round2(p.z)]);
+      const stationOwned = stationOwnedStairs.has(edge.id);
+      if (stationOwned) {
+        for (let i = dense.length - 1; i > 0; i--) {
+          const a = dense[i - 1]!, b = dense[i]!;
+          if (Math.abs(a.z - b.z) <= 0.2) continue;
+          // Centre the guide's continuous rise on the tall riser between the two tread samples.
+          const z = (a.z + b.z) / 2;
+          const at = (t: number) => ({ ...a, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z });
+          let from = 0, to = 1;
+          for (let j = 0; j < 8; j++) {
+            const mid = (from + to) / 2;
+            if ((floorAt(at(mid)) < z) === (a.z < z)) from = mid;
+            else to = mid;
+          }
+          dense.splice(i, 0, at((from + to) / 2));
+        }
+      }
+      // Keep the two sides of a surveyed riser distinct; rounding both onto its edge can put a vertex on the wrong tread.
+      const points = dense.map((p, i) => stationOwned && i > 0 && i < dense.length - 1
+        ? [p.x, p.y, round2(p.z)] : [round2(p.x), round2(p.y), round2(p.z)]);
       const committed = dense.map((p,i) => ({ ...p, x:points[i]![0]!, y:points[i]![1]!, z:points[i]![2]! }));
       const samples = resampleAudit(committed) as PolylinePoint[], details: SampleDetail[] = [];
       auditPolyline(probe, samples, { alreadySampled:true, detail:details, cache:auditCache });
