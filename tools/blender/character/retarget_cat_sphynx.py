@@ -286,12 +286,15 @@ def toe_off_orientation(orientation, sole, hip_axis, depth):
     if sole_depth(orientation) >= depth:
         return orientation
     # Use the smaller of the two rotations that give the joint clearance.
-    for degrees in range(5, 46, 5):
+    deepest = orientation
+    for degrees in range(5, 66, 5):
         for sign in (1, -1):
             trial = Quaternion(hip_axis, sign * math.radians(degrees)) @ orientation
             if sole_depth(trial) >= depth:
                 return trial
-    return orientation
+            if sole_depth(trial) > sole_depth(deepest):
+                deepest = trial
+    return deepest
 
 
 def fit_hind_leg(relative, chain, positions, oriented, rotations, goal, sole, reach_ratio, hip_axis, swing_lift):
@@ -346,11 +349,19 @@ def fit_hind_leg(relative, chain, positions, oriented, rotations, goal, sole, re
     rotations[paw] = basis.inverted() @ paw_orientation
 
 
-def balance_hip_skin(arm, body, baked, relative):
+def balance_hip_skin(arm, baseline, baked, relative):
     """Hold the bind haunch volume with a thigh roll that leaves the knee and paw in place."""
     import bpy
     from mathutils import Quaternion
 
+    objects, actions = set(bpy.data.objects), set(bpy.data.actions)
+    bpy.ops.import_scene.gltf(filepath=str(baseline))
+    imported = set(bpy.data.objects) - objects
+    body = next(obj for obj in imported if obj.type == "MESH" and obj.find_armature())
+    matrix_world = body.matrix_world.copy()
+    body.parent = None
+    body.matrix_world = matrix_world
+    next(modifier for modifier in body.modifiers if modifier.type == "ARMATURE").object = arm
     indices = [region(body, (chain[0],)) for chain in HIND_CHAINS]
     bind_hips = [arm.data.bones[chain[0]].head_local for chain in HIND_CHAINS]
     bind_shoulders = [arm.data.bones[name].head_local for name in FORE_ROOTS]
@@ -382,17 +393,22 @@ def balance_hip_skin(arm, body, baked, relative):
                     return max((to_armature @ vertices[i].co - centre).dot(lateral) * sign for i in group)
 
                 radius = width_at(0)
-                goal = max(neutral - .0014, min(neutral + .0014, radius))
+                goal = max(neutral - .0011, min(neutral + .0011, radius))
                 if goal == radius:
                     continue
-                angle = min((step * .035 for step in range(-9, 10)),
+                angle = min((step * .03 for step in range(-15, 16)),
                             key=lambda trial: abs(width_at(trial) - goal) + .0002 * abs(trial))
                 width_at(angle)
                 for name in (hip, knee):
                     frame[name] = frame[name][0], arm.pose.bones[name].rotation_quaternion.copy()
 
+    for obj in imported:
+        bpy.data.objects.remove(obj, do_unlink=True)
+    for action in set(bpy.data.actions) - actions:
+        bpy.data.actions.remove(action)
 
-def retarget(path, arm, body, contact_vertices, reach_ratio):
+
+def retarget(path, arm, baseline, contact_vertices, reach_ratio):
     from mathutils import Vector
 
     bones = list(arm.data.bones)
@@ -436,7 +452,9 @@ def retarget(path, arm, body, contact_vertices, reach_ratio):
                     cycle = len(frames) - 1
                     stride = goals[(i + 1) % cycle][chain].y - goals[(i - 1) % cycle][chain].y
                     rest_z = arm.data.bones[chain[-1]].head_local.z
-                    lift = rest_z + .017 if stride > 0 else 0
+                    lift = rest_z + .015 if stride > 0 else 0
+                    if lift:
+                        foot.z = max(foot.z, min(.022 * centre.z, stride * .15))
                     fit_hind_leg(relative, chain, positions, oriented, rotations, foot, soles[chain], reach_ratio,
                                  hip_axis, lift)
                 for chain, share in fore_reaches.items():
@@ -453,7 +471,7 @@ def retarget(path, arm, body, contact_vertices, reach_ratio):
             baked[clip].append({name: (locations.get(name, Vector()), rotation)
                                 for name, rotation in rotations.items()})
         print(f"INFO Sphynx {clip}: {len(frames) - 1} frames, max proximal fit {max_slide * 1000:.1f} mm")
-    balance_hip_skin(arm, body, baked, relative)
+    balance_hip_skin(arm, baseline, baked, relative)
     return baked, references
 
 

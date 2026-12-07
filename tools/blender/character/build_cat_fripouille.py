@@ -1877,8 +1877,9 @@ def glb_accessor(doc, binary, index, widths):
 
 
 def planted_speeds(arm, actions, durations=None):
-    """Mean paw speed over the same low stretches used by the runtime foot-plant spec."""
+    """Typical backward speed of the planted paws, excluding forward toe brushes."""
     import bpy
+    from statistics import median
     scene = bpy.context.scene
     paws = [paw_group(leg) for leg in LEGS]
     rest = {name: (arm.matrix_world @ arm.data.bones[name].head_local).z for name in paws}
@@ -1887,28 +1888,19 @@ def planted_speeds(arm, actions, durations=None):
         durations = {name: CLIPS[name]["frames"] / FPS for name in ("walk", "trot", "run")}
     for clip, duration in durations.items():
         arm.animation_data.action = actions[clip]
-        speeds = {name: [] for name in paws}
-        starts = {name: None for name in paws}
+        speeds = []
         previous = {}
-        # Two cycles capture stretches crossing the loop boundary, at the test's 60 Hz.
-        for sample in range(math.ceil(duration * FPS * 4) + 1):
+        for sample in range(math.ceil(duration * FPS * 2) + 1):
             frame = (sample / 2) % (duration * FPS)
             scene.frame_set(int(frame), subframe=frame % 1)
             for name in paws:
                 point = arm.matrix_world @ arm.pose.bones[name].head
-                start = starts[name]
-                planted = point.z < rest[name] + 0.01
-                if planted:
-                    if start is None:
-                        starts[name] = (sample, point.copy())
-                elif start is not None:
-                    if sample - start[0] >= 3:
-                        end = previous[name]
-                        speeds[name].append(math.hypot(end.x - start[1].x, end.y - start[1].y)
-                                            / ((sample - 1 - start[0]) / (FPS * 2)))
-                    starts[name] = None
+                if name in previous and max(previous[name].z, point.z) < rest[name] + .01:
+                    backward = previous[name].y - point.y
+                    if backward > 0:
+                        speeds.append(backward * FPS * 2)
                 previous[name] = point.copy()
-        result[clip] = sum(sum(values) / len(values) for values in speeds.values()) / len(paws)
+        result[clip] = median(speeds)
     return result
 
 
@@ -3583,7 +3575,7 @@ def main():
 
     sit = sit_setup(arm, OFF_EPS)
     soles = {paw_group(leg): CONTACT_VERTICES[leg["key"]] for leg in LEGS}
-    retargeted, references = sphynx.retarget(args.sphynx, arm, body, soles, REACH_LIMIT - .001)
+    retargeted, references = sphynx.retarget(args.sphynx, arm, baseline, soles, REACH_LIMIT - .001)
     for clip, frames in retargeted.items():
         CLIPS[clip] = dict(frames=len(frames) - 1, sample=1)
     with args.sphynx.open("rb") as file:
