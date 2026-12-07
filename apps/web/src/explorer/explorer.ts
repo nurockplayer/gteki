@@ -636,7 +636,7 @@ export class Explorer {
   /** Follow-camera diagnostics for the QA hook. Angles are radians, distances metres. */
   cameraInfo(): { lock: number; fov: number; far: number; slopeOn: boolean; boomWanted: number; boomActual: number; raise: number; pitch: number; yaw: number; avatarFade: number; reflections: boolean; mode: ExplorerMode } {
     return {
-      lock: this.previewNext ? this.escalatorWeight : 0, fov: this.camera.fov, far: this.camera.far, slopeOn: this.slope.on,
+      lock: this.escalatorWeight, fov: this.camera.fov, far: this.camera.far, slopeOn: this.slope.on,
       boomWanted: this.camDistance, boomActual: this.boomActual, raise: this.boomRaise,
       pitch: this.pitch, yaw: this.yaw, avatarFade: this.cameraFade,
       reflections: this.composer?.settings.reflections ?? false, mode: this.mode,

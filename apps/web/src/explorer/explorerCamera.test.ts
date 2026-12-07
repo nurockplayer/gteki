@@ -731,6 +731,28 @@ describe("Explorer guide stair lens", () => {
     } else expect(state.setFov.mock.lastCall?.[0]).toBe(50);
   });
 
+  it("reports the applied lock on Shinjuku's default first escalator ride", () => {
+    const state = Object.assign(cameraStand(), { station: { key: "shinjuku" }, previewNext: false, catAvatar: true, mode: "guide", lastAvatarPos: new THREE.Vector3(), teleported: false, bodyYaw: 0, pitch: 0, camDistance: FOLLOW_CAT_NEXT.distance });
+    state.setFov = vi.fn((target: number, snap: boolean, dt: number) => {
+      (Explorer.prototype as unknown as { setFov(target: number, snap: boolean, dt: number): void }).setFov.call(state, target, snap, dt);
+    });
+    const route = [
+      { x: 0, y: 0, z: 0, zKnown: true, stepIndex: -1, floorId: "b1" },
+      { x: 0, y: Math.sqrt(75), z: -5, zKnown: true, stepIndex: 0, floorId: "b1" },
+      { x: 0, y: 20, z: -5, zKnown: true, stepIndex: 1, floorId: "b1" },
+    ];
+    const spans = guidePaceSpans(route, [{ mode: "escalator" }, { mode: "walk" }], []);
+    qa(state).startGuide(route, 0, [], spans, ["n:e4365ef27b14448eb770343c8a024f80", "n:ea71c5f746934d0a934c43782d861da5"]);
+    state.guide!.s = 0.01;
+    const axis = new THREE.Vector3(0, -0.5, -Math.sqrt(0.75));
+    for (let i = 0; i < 120; i++) {
+      state.guide!.s += 0.9 / 60;
+      state.pos.addScaledVector(axis, 0.9 / 60);
+      place(state);
+    }
+    expect(qa(state).cameraInfo().lock).toBe(1);
+  });
+
   it("keeps the animated cat at walking scale after a portrait escalator ride", async () => {
     const asset = Uint8Array.from(readFileSync(new URL("../../public/avatars/cat.glb", import.meta.url)));
     // The Node runner needs the real mesh and animation, with no browser image decoding.
