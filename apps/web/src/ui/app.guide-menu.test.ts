@@ -34,6 +34,27 @@ it("shows the turn drawn on the B1 floor six metres before sign 2d2bc35b", () =>
   expect(app.guideHudInstruction().kind).toBe(cross < 0 ? "turn_right" : "turn_left");
 });
 
+it("keeps the straight-through junction hint before the next right turn on the Exit 1 to Exit 3 guide", () => {
+  const { bundle } = loadShinjukuBundle();
+  const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
+  const destination = bundle.pois.find(p => p.id === "poi:exit:3")!;
+  const route = routeBetween(createRouter(bundle), { kind: "poi", poi: origin }, destination, DEFAULT_PROFILE);
+  if (!route.ok) throw new Error(route.message);
+  const polyline = routePolyline(bundle, route, undefined, navmesh.edges, navmesh.joins);
+  const instructions = describeRoute(bundle, route, "en", destination, origin);
+  const guideS = 178.7;
+  const stepIndex = polyline[samplePolyline(polyline, cumulativeLengths(polyline), guideS).segment + 1]!.stepIndex;
+  const activeInstruction = instructions.findIndex(ins => ins.stepIndexes.includes(stepIndex));
+  const current = instructions[activeInstruction]!;
+  expect(current.junctions).toContainEqual(expect.objectContaining({ action: "straight", stepIndex: stepIndex + 1 }));
+  expect(instructions[activeInstruction + 1]?.kind).toBe("turn_right");
+  const app = Object.assign(Object.create(App.prototype), {
+    s: { instructions, activeInstruction }, guideS, guideStarts: instructionStartsM(polyline, instructions),
+  }) as { guideHudInstruction(): Instruction };
+
+  expect(app.guideHudInstruction()).toBe(current);
+});
+
 it("hides the destination world label during a truncated guide", () => {
   const label = { occluded: "none", distance: 200, onFocusFloor: true, selected: true, overview: false } as const;
   const truncated = { ...label, modeledEnd: true };

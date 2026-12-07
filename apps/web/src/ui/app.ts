@@ -1871,10 +1871,10 @@ export class App {
     const index = this.s.activeInstruction;
     const current = this.s.instructions[index];
     const next = this.s.instructions[index + 1];
-    // After taking the first of two close turns, cue the next bend shown by the route ribbon.
+    // Keep junction directions on the active card. For simple turns, preview the next bend.
     const opposite = current?.kind === "turn_left" && next?.kind === "turn_right" ||
       current?.kind === "turn_right" && next?.kind === "turn_left";
-    if (opposite && this.guideS >= this.guideStarts[index]! + 1 && this.guideStarts[index + 1]! - this.guideS <= 6 + 1e-6) return next;
+    if (opposite && !current.junctions?.length && this.guideS >= this.guideStarts[index]! + 1 && this.guideStarts[index + 1]! - this.guideS <= 6 + 1e-6) return next;
     return current;
   }
 
