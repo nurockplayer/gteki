@@ -450,7 +450,7 @@ def retarget(path, arm, baseline, contact_vertices, reach_ratio):
                     cycle = len(frames) - 1
                     stride = goals[(i + 1) % cycle][chain].y - goals[(i - 1) % cycle][chain].y
                     rest_z = arm.data.bones[chain[-1]].head_local.z
-                    lift = rest_z + .015 if clip == "run" and stride > 0 else 0
+                    lift = rest_z + .015 if clip in ("trot", "run") and stride > 0 else 0
                     if lift:
                         foot.z = max(foot.z, min(.022 * centre.z, stride * .15))
                     fit_hind_leg(relative, chain, positions, oriented, rotations, foot, soles[chain], reach_ratio,
