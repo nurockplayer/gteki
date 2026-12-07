@@ -1872,8 +1872,13 @@ export class App {
     const current = this.s.instructions[index];
     const next = this.s.instructions[index + 1];
     if (current?.guideCues && (current.guideCues.length > 1 || current.junctions?.length)) {
+      // The turn this instruction opens with stays the cue for its first metre (as pastTurn below), so it is never skipped.
+      const turnCue = current.guideCues[0]!.stepIndex === current.stepIndexes[0] ? current.guideCues[0] : undefined;
+      if (turnCue && this.guideS < this.guideStarts[index]! + 1) return { ...current, cue: turnCue.text };
       const upcoming = current.guideCues.find(cue => cue.stepIndex > this.guideStepIndex);
-      const cue = upcoming?.text ?? next?.guideCues?.[0]?.text ?? (this.s.lang === "ja" ? "そのまま進む" : "Continue");
+      // The next instruction's turn becomes the cue only within 10 m of it; before that, keep walking.
+      const nextCue = this.guideStarts[index + 1]! - this.guideS <= 10 ? next?.guideCues?.[0]?.text : undefined;
+      const cue = upcoming?.text ?? nextCue ?? (this.s.lang === "ja" ? "そのまま進む" : "Continue");
       return { ...current, cue };
     }
     const pastTurn = this.guideS >= this.guideStarts[index]! + 1;

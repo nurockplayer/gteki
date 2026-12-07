@@ -37,7 +37,9 @@ it("shows the turn drawn on the B1 floor six metres before sign 2d2bc35b", () =>
 it.each([
   { guideS: 43, expected: "Turn right" },
   { guideS: 178.7, expected: "Continue straight through the junction" },
-  { guideS: 248.8, expected: "Turn left" },
+  { guideS: 249.5, expected: "Turn left" },
+  { guideS: 24.8, expected: "Turn left" },
+  { guideS: 212, expected: "Continue" },
 ])("shows $expected at $guideS m on the Exit 1 to Exit 3 guide", async ({ guideS, expected }) => {
   const { bundle } = loadShinjukuBundle();
   const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
