@@ -25,7 +25,8 @@ it("enables renderer local clipping when the Ikebukuro scene loads", async () =>
   const cameraCut = new CameraCut();
   const noop = () => {};
   // Run the real station loader on the headlessly built scene without starting the browser UI or render loop.
-  const explorer = Object.assign(Object.create(Explorer.prototype) as Explorer, {
+  const explorer = Object.create(Explorer.prototype) as Explorer;
+  Object.assign(explorer, {
     renderer, street, portalCutResources, cameraCut,
     loadGeneration: 0, quality: "low", mode: "walk",
     scene: new THREE.Scene(), world: new THREE.Group(), overlays: new THREE.Group(),
