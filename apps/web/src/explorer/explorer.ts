@@ -2646,8 +2646,18 @@ export class Explorer {
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
     if (pts.length < 2) return;
     const routeGround = this.stationScene ? this.sceneGroundTargets : this.groundTargets;
-    // The overview and walking ribbons sample the same steep stretches, except
-    // where the walking ribbon is split at a gap or skips a moving tread.
+    const nextGuideLift = 0.15;
+    const treadMeshes = this.previewNext && this.stationScene
+      ? this.cameraTargets.filter(target => target.visible && target.userData.goldenRole === "stairs_ramps")
+      : [];
+    const treadHeight = treadMeshes.length ? (p: THREE.Vector3) => {
+      this.ray.set(p.clone().add(new THREE.Vector3(0, 0.6, 0)), new THREE.Vector3(0, -1, 0));
+      this.ray.far = 1.2;
+      const tread = castAll(this.ray, treadMeshes).find(h => h.face && h.face.normal.y > 0.5
+        && (h.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.visible);
+      // Place the preview band just above the render tread, including its later ribbon lift.
+      return tread && tread.point.y + 0.005 - nextGuideLift;
+    } : undefined;
     const heights = new Map<string, number | undefined>();
     const groundHeight = (p: THREE.Vector3) => {
       const key = `${p.x},${p.y},${p.z}`;
@@ -2662,6 +2672,7 @@ export class Explorer {
       return hit?.point.y;
     };
     const profile = (points: readonly THREE.Vector3[], fromS?: number): THREE.Vector3[] => {
+    const walkTreadHeight = fromS === undefined ? undefined : treadHeight;
     const ribbonPoints = [points[0]!];
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1]!, b = points[i]!;
@@ -2672,7 +2683,7 @@ export class Explorer {
         movingTreads = escalators.some(span => midpoint >= span.fromS && midpoint < span.toS);
         fromS += length;
       }
-      const segment = movingTreads ? [a, b] : routeSegmentProfile(a, b, groundHeight);
+      const segment = movingTreads ? [a, b] : routeSegmentProfile(a, b, groundHeight, walkTreadHeight);
       ribbonPoints.pop();
       ribbonPoints.push(...segment);
     }
@@ -2706,7 +2717,7 @@ export class Explorer {
       // Follow stationary treads, leave moving treads on the guide's path, and reserve gaps for the dashed band.
       routeNearFade(walkMat, 0.25, 1.1, this.routeStairCat);
       for (const run of routeRunsOutsideSpans(pts, gapSpans, 0, profile)) {
-        const line = new THREE.Mesh(ribbonGeometry(run, nextGuideWidth, 0.15), walkMat);
+        const line = new THREE.Mesh(ribbonGeometry(run, nextGuideWidth, nextGuideLift), walkMat);
         line.renderOrder = 5;
         ribbon.add(line);
       }
