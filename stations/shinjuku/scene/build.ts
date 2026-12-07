@@ -1343,8 +1343,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       post.translate(position.x, position.y + .575, position.z);
       steel.push(post);
     };
-    // At the B3 bank the source access outlines turn through the newels.
-    // Fit the visible fence returns into the dividers between the escalators.
+    // Fit the source access outlines around the B3 newels. Farther uphill the
+    // escalators rise above the B3 guards, so retain the source boundaries.
     const b3EscalatorFeet = layout.runs.filter(r => [
       "e:e1fa653048b94a5695777d1063b34417",
       "e:2692fe08625f4a3f92d69a1380a58ccd",
@@ -1358,10 +1358,11 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       for (const { foot, ux, uy, clearance } of b3EscalatorFeet) {
         const dx = p.x - foot.x, dy = p.y - foot.y;
         const uphill = dx * ux + dy * uy, side = dy * ux - dx * uy;
-        if (uphill < 0 || uphill > 6 || Math.abs(side) < .35) continue;
+        if (uphill < 0 || uphill > 2.5 || Math.abs(side) < .35) continue;
         const offset = Math.sign(side) * Math.max(0, clearance - Math.abs(side));
-        // The wider newel bases end before the narrow inset returns start.
-        const setback = uphill < .22 && Math.abs(side) < .86 ? .25 : 0;
+        // Turn the inner part of each return uphill along the divider instead
+        // of collapsing its transverse span onto a single point.
+        const setback = uphill < .22 && Math.abs(side) < .86 ? .25 + (side > 0 ? Math.max(0, .84 - side) : 0) : 0;
         if (offset || setback) return { x: p.x - uy * offset + ux * setback, y: p.y + ux * offset + uy * setback };
       }
       return p;

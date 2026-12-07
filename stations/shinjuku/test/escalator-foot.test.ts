@@ -54,8 +54,12 @@ it("keeps the B3 guard collision, signs and posts with the fitted panels", async
     const across = new THREE.Vector3(uphill.z, 0, -uphill.x);
     const approach = new THREE.Vector3(-48.21, -23.74, -165.23)
       .addScaledVector(uphill, 0.3).addScaledVector(across, 0.25);
-    const resolved = resolveWalls(approach.x, approach.z, WALKER_BODY.radiusM, approach.y, WALKER_BODY.bodyTopM, scene.walls!.map(wallToRenderer));
+    const walls = scene.walls!.map(wallToRenderer);
+    const resolved = resolveWalls(approach.x, approach.z, WALKER_BODY.radiusM, approach.y, WALKER_BODY.bodyTopM, walls);
     expect.soft(Math.hypot(resolved.x - approach.x, resolved.z - approach.z), "open approach beside the divider").toBeLessThan(0.005);
+    const boundary = new THREE.Vector3(-44.832, -23.740, -166.843);
+    const stopped = resolveWalls(boundary.x, boundary.z, WALKER_BODY.radiusM, boundary.y, WALKER_BODY.bodyTopM, walls);
+    expect.soft(Math.hypot(stopped.x - boundary.x, stopped.z - boundary.z), "B3 access boundary blocks the walker").toBeGreaterThan(0.15);
 
     const panels = scene.root.getObjectByName("static-glass-finishes")!;
     const signs = scene.root.getObjectByName("Restricted area") as THREE.Mesh;
@@ -78,6 +82,27 @@ it("keeps the B3 guard collision, signs and posts with the fitted panels", async
       const acrossPost = new THREE.Raycaster(new THREE.Vector3(x - 0.04, -23.19, -north), new THREE.Vector3(1, 0, 0), 0, 0.08);
       expect.soft(acrossPost.intersectObject(steel).length, `guard post near ${x}, ${north}`).toBeGreaterThan(0);
     }
+  } finally {
+    scene.dispose();
+  }
+}, 60_000);
+
+it("keeps the middle B3 guard return at its modeled width", async () => {
+  const { bundle } = loadShinjukuBundle();
+  const scene = await withCanvasStub(() => assembleScene({ THREE, bundle, quality: "high" } as never));
+  try {
+    const panels = scene.root.getObjectByName("static-glass-finishes") as THREE.Mesh;
+    const index = panels.geometry.index!;
+    const positions = panels.geometry.getAttribute("position");
+    const corner = new THREE.Vector3(-47.623, -23.59, -164.591);
+    const spans: number[] = [];
+    for (let i = 0; i < index.count; i += 3) {
+      const a = new THREE.Vector3().fromBufferAttribute(positions, index.getX(i));
+      if (a.distanceTo(corner) > 0.001) continue;
+      const b = new THREE.Vector3().fromBufferAttribute(positions, index.getX(i + 1));
+      if (a.y === b.y) spans.push(a.distanceTo(b));
+    }
+    expect(spans.some(span => span > 0.10 && span < 0.15), "middle guard return retains its 13 cm span").toBe(true);
   } finally {
     scene.dispose();
   }
