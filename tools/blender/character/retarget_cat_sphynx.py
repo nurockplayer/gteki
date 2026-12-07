@@ -34,6 +34,12 @@ FORE_ROOTS = [chain[0] for chain in LEGS if chain[0].startswith("fore")]
 TAIL = tuple(f"tail_{i:02}" for i in range(1, 7))
 
 
+def region(mesh, names):
+    groups = {mesh.vertex_groups[name].index for name in names if name in mesh.vertex_groups}
+    return [vertex.index for vertex in mesh.data.vertices
+            if sum(weight.weight for weight in vertex.groups if weight.group in groups) > .5]
+
+
 def rear_frame(hips, shoulders):
     from mathutils import Vector
 
@@ -53,6 +59,8 @@ def source_samples(path, arm):
     bpy.ops.import_scene.gltf(filepath=str(path))
     imported = set(bpy.data.objects) - before
     source = next(obj for obj in imported if obj.type == "ARMATURE")
+    skin = [obj for obj in imported if obj.type == "MESH" and obj.find_armature() == source]
+    toe_regions = {chain: [(obj, region(obj, (LEGS[chain],))) for obj in skin] for chain in HIND_CHAINS}
     animation = source.animation_data
     actions = {track.name: track.strips[0].action for track in animation.nla_tracks}
     for track in animation.nla_tracks:
@@ -95,7 +103,7 @@ def source_samples(path, arm):
                 rotations[bone] = undo_align @ undo_rest @ pose @ align
             feet = {chain: offsets[chain] + scale * (turn @ source.pose.bones[toe].head)
                     for chain, toe in LEGS.items()}
-            directions, stance_widths = {}, {}
+            directions, stance_widths, toe_heights, fore_reaches = {}, {}, {}, {}
             if clip != "idle":
                 def point(name):
                     return turn @ source.pose.bones[JOINTS[name]].head
@@ -109,8 +117,26 @@ def source_samples(path, arm):
                 centre, lateral, width = rear_frame([point(chain[0]) for chain in HIND_CHAINS],
                                                     [point(name) for name in FORE_ROOTS])
                 stance_widths = {chain: (point(chain[-1]) - centre).dot(lateral) / width for chain in HIND_CHAINS}
+                depsgraph = bpy.context.evaluated_depsgraph_get()
+                to_armature = source.matrix_world.inverted()
+                for chain, regions in toe_regions.items():
+                    toe_heights[chain] = min((to_armature @ mesh.matrix_world @ mesh.data.vertices[i].co).z
+                                             for obj, indices in regions
+                                             for mesh in [obj.evaluated_get(depsgraph)] for i in indices)
+                forward = sum((point(name) for name in FORE_ROOTS), centre * -2)
+                forward.z = 0
+                forward.normalize()
+                for chain in (chain for chain in LEGS if chain[0] in FORE_ROOTS):
+                    length = sum((point(a) - point(b)).length for a, b in zip(chain, chain[1:]))
+                    fore_reaches[chain] = (point(chain[-1]) - point(chain[0])).dot(forward) / length
             travel = scale * (turn @ (pelvis.head - pelvis.bone.head_local))
-            frames.append((rotations, travel, feet, directions, stance_widths))
+            frames.append((rotations, travel, feet, directions, stance_widths, toe_heights, fore_reaches,
+                           centre.z if clip != "idle" else 0))
+        if clip != "idle":
+            floor = min(z for *_, heights, reaches, hip in frames for z in heights.values())
+            for *_, heights, reaches, hip in frames:
+                for chain, z in heights.items():
+                    heights[chain] = (z - floor) / (hip - floor)
         samples[clip] = frames
 
     for obj in imported:
@@ -125,7 +151,7 @@ def fit_contacts(arm, frames, raw, idle):
     goals = [{chain: pose[chain[-1]].copy() for chain in LEGS} for pose in raw]
     strokes = []
     for chain in LEGS:
-        points = [feet[chain] for _, _, feet, _, _ in frames[:-1]]
+        points = [feet[chain] for _, _, feet, *_ in frames[:-1]]
         floor = min(point.z for point in points)
         rest_z = arm.data.bones[chain[-1]].head_local.z
         n = len(points)
@@ -234,6 +260,43 @@ def fit_leg(relative, chain, positions, oriented, rotations, goal, sole, reach_r
     return space.inverted() @ (grounded - centres[-1])
 
 
+def fit_hind_leg(relative, chain, positions, oriented, rotations, goal, sole, reach_ratio):
+    """Fit toe height and width with rotations around a fixed hip socket."""
+    hip, knee, hock, paw = chain
+    joints = (hip, knee, hock)
+    points = [positions[name].copy() for name in chain]
+    lengths = [(b - a).length for a, b in zip(points, points[1:])]
+    paw_orientation = oriented[paw]
+    goal.z -= min((paw_orientation @ vertex).z for vertex in sole)
+
+    # When the target segment lengths limit reach, preserve width and height first.
+    # Keep the solve just inside full extension so the leg retains a bend.
+    limit = reach_ratio * sum(lengths)
+    delta = goal - points[0]
+    reach = math.sqrt(max(0, limit**2 - delta.x**2 - delta.z**2))
+    goal.y = points[0].y + max(-reach, min(reach, delta.y))
+
+    for _ in range(35):
+        points[-1] = goal.copy()
+        for i in (2, 1, 0):
+            points[i] = points[i + 1] + lengths[i] * (points[i] - points[i + 1]).normalized()
+        points[0] = positions[hip]
+        for i in range(3):
+            points[i + 1] = points[i] + lengths[i] * (points[i + 1] - points[i]).normalized()
+        if (points[-1] - goal).length < .0001:
+            break
+
+    basis = oriented[hip] @ rotations[hip].inverted()
+    for i, name in enumerate(joints):
+        child = chain[i + 1]
+        old_axis = oriented[name] @ relative[child][0]
+        new_axis = points[i + 1] - points[i]
+        rotation = old_axis.rotation_difference(new_axis) @ oriented[name]
+        rotations[name] = basis.inverted() @ rotation
+        basis = rotation @ relative[child][1]
+    rotations[paw] = basis.inverted() @ paw_orientation
+
+
 def retarget(path, arm, contact_vertices, reach_ratio):
     from mathutils import Vector
 
@@ -253,21 +316,34 @@ def retarget(path, arm, contact_vertices, reach_ratio):
     baked, references = {}, {}
     for clip, frames in samples.items():
         raw = [skeleton_pose(bones, relative, rotations, travel, directions)
-               for rotations, travel, _, directions, _ in frames]
+               for rotations, travel, _, directions, *_ in frames]
         goals = fit_contacts(arm, frames, [positions for positions, _ in raw], clip == "idle")
         pelvis_space = relative["root"][1] @ relative["spine_01"][1]
         max_slide = 0.0
         baked[clip], references[clip] = [], []
-        for (rotations, travel, _, _, stance_widths), (positions, oriented), feet in zip(frames, raw, goals):
+        for (rotations, travel, _, _, stance_widths, toe_heights, fore_reaches, _), (positions, oriented), feet in zip(frames, raw, goals):
             references[clip].append(rotations.copy())
             locations = {"spine_01": pelvis_space.inverted() @ travel}
             if stance_widths:
                 centre, lateral, width = rear_frame([positions[chain[0]] for chain in HIND_CHAINS],
                                                     [positions[name] for name in FORE_ROOTS])
+                forward = sum((positions[name] for name in FORE_ROOTS), centre * -2)
+                forward.z = 0
+                forward.normalize()
                 for chain, share in stance_widths.items():
                     foot = feet[chain]
                     foot += (share * width - (foot - centre).dot(lateral)) * lateral
+                    foot.z = toe_heights[chain] * centre.z
+                    fit_hind_leg(relative, chain, positions, oriented, rotations, foot, soles[chain], reach_ratio)
+                for chain, share in fore_reaches.items():
+                    foot = feet[chain]
+                    length = sum(relative[name][0].length for name in chain[1:])
+                    reach = (foot - positions[chain[0]]).dot(forward)
+                    # Keep the contact stroke and restore the missing forward extension.
+                    foot += max(0, .88 * share * length - reach) * forward
             for chain, foot in feet.items():
+                if chain in stance_widths:
+                    continue
                 shift = fit_leg(relative, chain, positions, oriented, rotations, foot, soles[chain], reach_ratio)
                 locations[chain[0]] = shift
                 max_slide = max(max_slide, shift.length)
