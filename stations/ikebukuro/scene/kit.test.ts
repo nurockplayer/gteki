@@ -196,7 +196,7 @@ function fakeKit(parts = 1) {
 }
 
 it("assigns East Exit B1 preview wear only to col_272 and col_275", async () => {
-  const { columns } = columnsJson as ColumnsFile;
+  const { columns } = columnsJson as unknown as ColumnsFile;
   const loaded = await loadColumnKit(THREE, {
     previewNext: true,
     assetUrl: (uri) => uri,
