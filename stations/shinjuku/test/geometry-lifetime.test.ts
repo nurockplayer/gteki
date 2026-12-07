@@ -61,7 +61,8 @@ describe("station geometry lifetime", () => {
     // #1169 (2026-11-14 JST): align the shaft stripe UV datum; positions and counts are unchanged.
     // #1238/#1243 (2026-11-16 JST): inset stair render surfaces and reparent preview roofs.
     // #1391 (2026-11-17 JST): owned-roof linear lights; all other meshes unchanged.
-    expect(result.geometryHash).toBe("47bd809c6a2cfb52cf267b978bca8629689ac6390960aa9b6d31c86af13e939e");
+    // #2029 (2026-12-07 JST): the B1 stair side panel and its stringers change geometry, with the same buffer sizes.
+    expect(result.geometryHash).toBe("9f927e1a4f265e2e0eb53393793545e58ef7784c3ece9f5f031eb6864d774095");
   }, 60_000);
 
   // #968: no closure defined inside assembleScene is reachable from the returned scene, so its scope (the

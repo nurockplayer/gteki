@@ -1222,14 +1222,15 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const a = v3({ ...w.a, z: za + 0.96 }), b = v3({ ...w.b, z: zb + 0.96 });
       if (r.mode === "stairs") {
         handGeos.push(cylAlong(a, b, 0.026));
-        // The B1 panel meets the treads directly to close the dark triangles along the side.
-        if (r.edgeId !== b1SignFlight) {
-          // Keep the dark stringer 5 mm inside the side-wall plane to avoid depth fighting.
-          const length = Math.sqrt(l2), nx = -d.y / length, ny = d.x / length;
-          const side = Math.sign((w.a.x - r.a.x) * nx + (w.a.y - r.a.y) * ny);
-          const inward = (p: XY) => ({ x: p.x - nx * side * 0.005, y: p.y - ny * side * 0.005 });
-          nosingGeos.push(enclosureWallGeometry({ ...w, a: inward(w.a), b: inward(w.b), profile: { bottomA: za - 0.12, bottomB: zb - 0.12, topA: za + 0.15, topB: zb + 0.15 } }));
-        }
+        // At B1 the extended wall closes the gap. The stringer fits between the wall
+        // and the tread sides (5 mm inboard), with its top below the stair pitch line.
+        const b1Panel = r.edgeId === b1SignFlight;
+        const inset = b1Panel ? 0.004 : 0.005;
+        const top = b1Panel ? -0.01 : 0.15;
+        const length = Math.sqrt(l2), nx = -d.y / length, ny = d.x / length;
+        const side = Math.sign((w.a.x - r.a.x) * nx + (w.a.y - r.a.y) * ny);
+        const inward = (p: XY) => ({ x: p.x - nx * side * inset, y: p.y - ny * side * inset });
+        nosingGeos.push(enclosureWallGeometry({ ...w, a: inward(w.a), b: inward(w.b), profile: { bottomA: za - 0.12, bottomB: zb - 0.12, topA: za + top, topB: zb + top } }));
         const mid = a.clone().add(b).multiplyScalar(0.5);
         handGeos.push(cylAlong(mid.clone().add(new THREE.Vector3(0, -0.16, 0)), mid, 0.015, 6));
       } else {
