@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import * as THREE from "three";
+import { WALKER_BODY } from "@gteki/scene-api";
+import { resolveWalls, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import { assembleScene } from "../gteki/scene.ts";
 import { withCanvasStub } from "./helpers/scene-digest.ts";
@@ -38,6 +40,44 @@ it("keeps the 453ea111 approach clear of the detached sleeve and overlapping ski
     const hits = acrossSkirt.intersectObjects(finishes, false);
     expect(hits.map(hit => (hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name),
       "only the skirt occupies the lower guard band").toEqual(["mat.steel"]);
+  } finally {
+    scene.dispose();
+  }
+}, 60_000);
+
+it("keeps the B3 guard collision, signs and posts with the fitted panels", async () => {
+  const { bundle } = loadShinjukuBundle();
+  const scene = await withCanvasStub(() => assembleScene({ THREE, bundle, quality: "low" } as never));
+  try {
+    scene.root.updateMatrixWorld(true);
+    const uphill = new THREE.Vector3(28.4, 0, -10.24).normalize();
+    const across = new THREE.Vector3(uphill.z, 0, -uphill.x);
+    const approach = new THREE.Vector3(-48.21, -23.74, -165.23)
+      .addScaledVector(uphill, 0.3).addScaledVector(across, 0.25);
+    const resolved = resolveWalls(approach.x, approach.z, WALKER_BODY.radiusM, approach.y, WALKER_BODY.bodyTopM, scene.walls!.map(wallToRenderer));
+    expect.soft(Math.hypot(resolved.x - approach.x, resolved.z - approach.z), "open approach beside the divider").toBeLessThan(0.005);
+
+    const panels = scene.root.getObjectByName("static-glass-finishes")!;
+    const signs = scene.root.getObjectByName("Restricted area") as THREE.Mesh;
+    const positions = signs.geometry.getAttribute("position");
+    const normals = signs.geometry.getAttribute("normal");
+    const gaps: Array<number | null> = [];
+    for (let i = 0; i < positions.count; i += 8) {
+      const center = new THREE.Vector3().fromBufferAttribute(positions, i)
+        .lerp(new THREE.Vector3().fromBufferAttribute(positions, i + 3), 0.5);
+      if (Math.abs(center.y + 22.92) > 0.05 || center.x < -49.2 || center.x > -42.2 || center.z < -167 || center.z > -163) continue;
+      const towardGuard = new THREE.Vector3().fromBufferAttribute(normals, i).negate();
+      const [hit] = new THREE.Raycaster(center, towardGuard, 0, 0.06).intersectObject(panels);
+      gaps.push(hit?.distance ?? null);
+    }
+    expect.soft(gaps, "all five restricted signs at the bank sit on their panels").toHaveLength(5);
+    expect.soft(gaps.filter(gap => gap === null || Math.abs(gap - 0.035) > 0.005), "detached sign gaps").toEqual([]);
+
+    const steel = scene.root.getObjectByName("static-steel-finishes")!;
+    for (const [x, north] of [[-47.623, 164.591], [-47.035, 163.075]] as const) {
+      const acrossPost = new THREE.Raycaster(new THREE.Vector3(x - 0.04, -23.19, -north), new THREE.Vector3(1, 0, 0), 0, 0.08);
+      expect.soft(acrossPost.intersectObject(steel).length, `guard post near ${x}, ${north}`).toBeGreaterThan(0);
+    }
   } finally {
     scene.dispose();
   }

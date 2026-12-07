@@ -1332,14 +1332,15 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       return geometry;
     };
     const postCells = new Map<string, THREE.Vector3[]>(), spacing = .45;
-    const addPost = (p: THREE.Vector3) => {
+    const addPost = (p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3, t: number) => {
       const x = Math.floor(p.x / spacing), y = Math.floor(p.z / spacing), z = Math.round(p.y * 100);
       for (let i = x - 1; i <= x + 1; i++) for (let j = y - 1; j <= y + 1; j++)
         if ((postCells.get(`${z},${i},${j}`) ?? []).some(q => q.distanceToSquared(p) < spacing * spacing)) return;
       const key = `${z},${x},${y}`, cell = postCells.get(key) ?? [];
       cell.push(p); postCells.set(key, cell);
       const post = new THREE.BoxGeometry(.044, 1.15, .044);
-      post.translate(p.x, p.y + .575, p.z);
+      const position = a.clone().lerp(b, t);
+      post.translate(position.x, position.y + .575, position.z);
       steel.push(post);
     };
     // At the B3 bank the source access outlines turn through the newels.
@@ -1365,18 +1366,28 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       }
       return p;
     };
+    const fittedFences = new Map<string, { a: XY; b: XY }>();
     for (const f of protection.fences) {
       const z = f.zMin + 0.05;
       const a2 = f.level === "B3" ? fitFenceEnd(f.a) : f.a;
       const b2 = f.level === "B3" ? fitFenceEnd(f.b) : f.b;
-      const a = v3({ ...a2, z }), b = v3({ ...b2, z });
-      const baseWidth = a2 === f.a && b2 === f.b ? .12 : .045;
+      const fitted = a2 !== f.a || b2 !== f.b;
+      const fence = fitted ? { ...f, a: a2, b: b2 } : f;
+      if (fitted) fittedFences.set(f.id, fence);
+      const a = v3({ ...fence.a, z }), b = v3({ ...fence.b, z });
+      const baseWidth = fitted ? .045 : .12;
       base.push(rail(a.clone().add(new THREE.Vector3(0, .08, 0)), b.clone().add(new THREE.Vector3(0, .08, 0)), baseWidth, .16));
-      panels.push(wallQuad(a2, b2, z + .15, z + 1.11));
+      panels.push(wallQuad(fence.a, fence.b, z + .15, z + 1.11));
       steel.push(rail(a.clone().add(new THREE.Vector3(0, 1.13, 0)), b.clone().add(new THREE.Vector3(0, 1.13, 0)), .045, .045));
-      const count = Math.max(1, Math.ceil(a.distanceTo(b) / 1.4));
-      for (let i = 0; i <= count; i++) addPost(a.clone().lerp(b, i / count));
-      propWalls.push(f);
+      // Preserve the source post spacing and shared corner posts as the panels move.
+      const sourceA = fitted ? v3({ ...f.a, z }) : a;
+      const sourceB = fitted ? v3({ ...f.b, z }) : b;
+      const count = Math.max(1, Math.ceil(sourceA.distanceTo(sourceB) / 1.4));
+      for (let i = 0; i <= count; i++) {
+        const t = i / count;
+        addPost(sourceA.clone().lerp(sourceB, t), a, b, t);
+      }
+      propWalls.push(fence);
     }
     postCells.clear();
     for (const [geos, material] of [[steel, mat.steel], [base, mat.darkSteel], [panels, mat.glass]] as const) {
@@ -1394,13 +1405,14 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const material = track(new THREE.MeshBasicMaterial({ map: tex.texture, side: THREE.FrontSide, transparent: true }));
       const signGeos: THREE.BufferGeometry[] = [];
       for (const { fence, z } of selected) {
-        const width = Math.min(1.25, stableHypot(fence.b.x - fence.a.x, fence.b.y - fence.a.y) - .05);
+        const { a, b } = fittedFences.get(fence.id) ?? fence;
+        const width = Math.min(1.25, stableHypot(b.x - a.x, b.y - a.y) - .05);
         const geo = new THREE.PlaneGeometry(width, width / tex.aspect);
         geo.translate(0, 0, .035);
         const mesh = new THREE.Mesh(geo, material);
-        const mid = { x: (fence.a.x + fence.b.x) / 2, y: (fence.a.y + fence.b.y) / 2 };
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         mesh.position.copy(v3({ ...mid, z: z + .82 }));
-        mesh.lookAt(v3({ x: mid.x + fence.b.y - fence.a.y, y: mid.y - fence.b.x + fence.a.x, z: z + .82 }));
+        mesh.lookAt(v3({ x: mid.x + b.y - a.y, y: mid.y - b.x + a.x, z: z + .82 }));
         mesh.updateMatrix();
         geo.applyMatrix4(mesh.matrix);
         signGeos.push(geo);
