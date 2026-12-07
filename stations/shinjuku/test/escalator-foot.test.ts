@@ -42,3 +42,33 @@ it("keeps the 453ea111 approach clear of the detached sleeve and overlapping ski
     scene.dispose();
   }
 }, 60_000);
+
+it("keeps the B3 guard frames outside the three escalator balustrades", async () => {
+  const { bundle } = loadShinjukuBundle();
+  const scene = await withCanvasStub(() => assembleScene({ THREE, bundle, quality: "low" } as never));
+  try {
+    scene.root.updateMatrixWorld(true);
+    const fences: THREE.Mesh[] = [];
+    scene.root.traverse(object => {
+      if (object instanceof THREE.Mesh && object.name === "static-glass-finishes") fences.push(object);
+    });
+    const feet = [
+      { x: -48.21, y: 165.23, dx: 28.4, dy: 10.24 },
+      { x: -47.62, y: 163.74, dx: 28.33, dy: 10.28 },
+      { x: -47, y: 162.21, dx: 28.19, dy: 10.45 },
+    ];
+    for (const { x, y, dx, dy } of feet) {
+      const uphill = new THREE.Vector3(dx, 0, -dy).normalize();
+      const across = new THREE.Vector3(-uphill.z, 0, uphill.x).negate();
+      const foot = new THREE.Vector3(x, -23.74, -y);
+      const atBalustrade = foot.clone().addScaledVector(across, 0.705);
+      atBalustrade.y += 0.65;
+      const intoBalustrade = new THREE.Raycaster(atBalustrade, uphill, 0, 0.4);
+      const outOfBalustrade = new THREE.Raycaster(atBalustrade.clone().addScaledVector(uphill, 0.4), uphill.clone().negate(), 0, 0.4);
+      const hits = [...intoBalustrade.intersectObjects(fences), ...outOfBalustrade.intersectObjects(fences)];
+      expect.soft(hits.map(hit => hit.point.toArray()), `guard frame crossing the balustrade at ${x}, ${y}`).toEqual([]);
+    }
+  } finally {
+    scene.dispose();
+  }
+}, 60_000);

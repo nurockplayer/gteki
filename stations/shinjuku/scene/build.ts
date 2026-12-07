@@ -1342,10 +1342,37 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       post.translate(p.x, p.y + .575, p.z);
       steel.push(post);
     };
+    // At the B3 bank the source access outlines turn through the newels.
+    // Fit the visible fence returns into the dividers between the escalators.
+    const b3EscalatorFeet = layout.runs.filter(r => [
+      "e:e1fa653048b94a5695777d1063b34417",
+      "e:2692fe08625f4a3f92d69a1380a58ccd",
+      "e:fd3365c80feb4bcab0437f74db5ad68d",
+    ].includes(r.edgeId)).map(r => {
+      const [foot, top] = r.a.z < r.b.z ? [r.a, r.b] : [r.b, r.a];
+      const dx = top.x - foot.x, dy = top.y - foot.y, length = stableHypot(dx, dy);
+      return { foot, ux: dx / length, uy: dy / length, clearance: r.width / 2 + .175 };
+    });
+    const fitFenceEnd = (p: XY) => {
+      for (const { foot, ux, uy, clearance } of b3EscalatorFeet) {
+        const dx = p.x - foot.x, dy = p.y - foot.y;
+        const uphill = dx * ux + dy * uy, side = dy * ux - dx * uy;
+        if (uphill < 0 || uphill > 6 || Math.abs(side) < .35) continue;
+        const offset = Math.sign(side) * Math.max(0, clearance - Math.abs(side));
+        // The wider newel bases end before the narrow inset returns start.
+        const setback = uphill < .22 && Math.abs(side) < .86 ? .25 : 0;
+        if (offset || setback) return { x: p.x - uy * offset + ux * setback, y: p.y + ux * offset + uy * setback };
+      }
+      return p;
+    };
     for (const f of protection.fences) {
-      const z = f.zMin + 0.05, a = v3({ ...f.a, z }), b = v3({ ...f.b, z });
-      base.push(rail(a.clone().add(new THREE.Vector3(0, .08, 0)), b.clone().add(new THREE.Vector3(0, .08, 0)), .12, .16));
-      panels.push(wallQuad(f.a, f.b, z + .15, z + 1.11));
+      const z = f.zMin + 0.05;
+      const a2 = f.level === "B3" ? fitFenceEnd(f.a) : f.a;
+      const b2 = f.level === "B3" ? fitFenceEnd(f.b) : f.b;
+      const a = v3({ ...a2, z }), b = v3({ ...b2, z });
+      const baseWidth = a2 === f.a && b2 === f.b ? .12 : .045;
+      base.push(rail(a.clone().add(new THREE.Vector3(0, .08, 0)), b.clone().add(new THREE.Vector3(0, .08, 0)), baseWidth, .16));
+      panels.push(wallQuad(a2, b2, z + .15, z + 1.11));
       steel.push(rail(a.clone().add(new THREE.Vector3(0, 1.13, 0)), b.clone().add(new THREE.Vector3(0, 1.13, 0)), .045, .045));
       const count = Math.max(1, Math.ceil(a.distanceTo(b) / 1.4));
       for (let i = 0; i <= count; i++) addPost(a.clone().lerp(b, i / count));
