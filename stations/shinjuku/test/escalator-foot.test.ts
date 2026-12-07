@@ -13,10 +13,16 @@ function middleGuardSpans(geometry: THREE.BufferGeometry): number[] {
   const index = geometry.index!;
   const positions = geometry.getAttribute("position");
   const corner = new THREE.Vector3(-47.623, -23.59, -164.591);
+  const returnNormal = new THREE.Vector3(0.04515, 0, 0.12795).normalize();
+  // The adjoining pane shares the corner and turns only slightly from the return.
+  const minNormalAlignment = Math.cos(0.002);
+  const normal = new THREE.Vector3();
   const spans: number[] = [];
   for (let i = 0; i < index.count; i += 3) {
     const vertices = [0, 1, 2].map(offset =>
       new THREE.Vector3().fromBufferAttribute(positions, index.getX(i + offset)));
+    THREE.Triangle.getNormal(vertices[0]!, vertices[1]!, vertices[2]!, normal);
+    if (Math.abs(normal.dot(returnNormal)) < minNormalAlignment) continue;
     for (let a = 0; a < vertices.length; a++) {
       const start = vertices[a]!;
       if (start.distanceTo(corner) > 0.001) continue;
@@ -145,6 +151,21 @@ it("measures the middle B3 guard return width independently of triangle index or
     scene.dispose();
   }
 }, 60_000);
+
+it("excludes the adjoining panel when its last section is wider than the middle B3 guard return", () => {
+  const corner = new THREE.Vector3(-47.623, -23.59, -164.591);
+  // The two faces meet at a shallow angle, as in the B3 glass mesh.
+  const returnEnd = corner.clone().add(new THREE.Vector3(0.12795, 0, -0.04515).setLength(0.08));
+  const adjoiningEnd = corner.clone().add(new THREE.Vector3(0.35250, 0, -0.12711).setLength(0.13));
+  const top = new THREE.Vector3(0, 0.96, 0);
+  const geometry = new THREE.BufferGeometry().setFromPoints([
+    corner, returnEnd, returnEnd.clone().add(top), corner.clone().add(top),
+    adjoiningEnd, adjoiningEnd.clone().add(top),
+  ]);
+  geometry.setIndex([0, 1, 2, 0, 2, 3, 4, 0, 3, 4, 3, 5]);
+  expect(middleGuardSpans(geometry)).toEqual([expect.closeTo(0.08, 4)]);
+  geometry.dispose();
+});
 
 it("keeps the B3 guard frames outside the three escalator balustrades", async () => {
   const { bundle } = loadShinjukuBundle();
