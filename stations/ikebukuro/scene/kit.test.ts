@@ -9,6 +9,7 @@ import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import accessFences from "./access_fences.json";
+import columnsJson from "./columns.json";
 import kitManifest from "./kit/kit.json";
 import graphJson from "../gteki/graph.json";
 import { type AccessFences, buildAccessFences, buildFenceCollider } from "./fences.ts";
@@ -16,6 +17,7 @@ import {
   FENCE_RAIL_USE, GATE_ARRAY_LABEL, GATE_ARRAY_USE, KIT_TILE_M, MAX_STRETCH, MIN_RAIL_M, RAIL_FACE_OFFSET, type KitGraph, type KitManifest, type KitPiece,
   gatePlacements, gateSites, loadKit, mergeByMaterial, pieceUri, railPlacements, tierDir, tileGroups, tileSize, visibleParts,
 } from "./kit.ts";
+import { loadColumnKit, type ColumnsFile } from "./kit_columns.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STATION = path.resolve(HERE, "..");
@@ -192,6 +194,37 @@ function fakeKit(parts = 1) {
   root.children[root.children.length - 1]!.name = "SOCKET_start";
   return { scene, scenes: [scene] } as unknown as GLTF;
 }
+
+it("assigns East Exit B1 preview wear only to col_272 and col_275", async () => {
+  const { columns } = columnsJson as ColumnsFile;
+  const loaded = await loadColumnKit(THREE, {
+    previewNext: true,
+    assetUrl: (uri) => uri,
+    async loadGlb() {
+      // A visible part at the asset origin lets the instance matrix identify the column.
+      const scene = new THREE.Group();
+      const part = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      part.name = "VIS_column";
+      scene.add(part);
+      return { scene } as GLTF;
+    },
+  }, kit, columns, false);
+  const { group } = loaded.build(THREE, new THREE.Texture(), toRenderer);
+  const idsByOrigin = new Map(columns.map((column) => [
+    toRenderer(...column.centre, column.base_z).toArray().map(Math.fround).join(","),
+    column.id,
+  ]));
+  const worn = (group.children as THREE.InstancedMesh[]).flatMap((mesh) => {
+    const wear = mesh.geometry.getAttribute("eastBayWear");
+    if (!wear) return [];
+    return Array.from({ length: mesh.count }, (_, i) => i).filter((i) => wear.getX(i) > 0).map((i) => {
+      const origin = mesh.instanceMatrix.array.slice(i * 16 + 12, i * 16 + 15).join(",");
+      return idsByOrigin.get(origin) ?? origin;
+    });
+  });
+  loaded.dispose();
+  expect(worn.sort()).toEqual(["col_272", "col_275"]);
+});
 
 describe("loadKit", () => {
   const host = (files: string[], gltf: (uri: string) => Promise<GLTF> = async () => fakeKit()) => ({
