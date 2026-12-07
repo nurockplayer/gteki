@@ -27334,6 +27334,17 @@
  ],
  "assets": [
   {
+   "id": "central-b1-cycles-look",
+   "uri": "assets/hero-zones/central-b1/gteki_ikebukuro_central_b1.glb",
+   "format": "glb",
+   "floorIds": ["b1"],
+   "sourceIds": ["plateau-ubld-13116", "gteki-kit-0-1-0"],
+   "role": "visual",
+   "modified": true,
+   "files": ["assets/hero-zones/central-b1/central-b1-lightmap.jpg"],
+   "derivation": "Original Cycles and OIDN lighting derived from the existing Ikebukuro B1 shell and K2 fixture and column placements. UV1 floor projection, streamed on Central B1 approach in the next preview."
+  },
+  {
    "id": "ksj-n02-context",
    "uri": "context/ksj_n02_2025_r700.glb",
    "format": "glb",
@@ -27782,6 +27793,15 @@
      ],
      "modified": true,
      "derivation": "GTEki-authored (merchant scene lead, #209): which surveyed openings get a shopfront and its plain-text sign. kind=placeholder: original illustrative shops (示意店面), no POI, connector or route. kind=real: ルミネ池袋 at the JR South Gate, position printed-relative (「JR池袋駅南改札、正面右手よりすぐ」), not surveyed (director ruling R1, field check FC-MER-01). Visual only, drawn by scene/kit_shops.ts, no colliders"
+   },
+   {
+     "id": "central-kit-placements",
+     "path": "scene/central-kit-placements.json",
+     "sourceIds": [
+       "plateau-ubld-13116"
+     ],
+     "modified": true,
+     "derivation": "GTEki-authored Central B1 preview placements fitted to the PLATEAU column, opening and ceiling survey and the existing B1 graph. Visual only. 出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成"
    },
    {
      "id": "identity",

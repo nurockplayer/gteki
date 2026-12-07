@@ -43,7 +43,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 # (so not under stations/*/gteki/kit/**), and it sits under stations/shinjuku/gteki/assets/, which no other
 # annotation covers — without this it would resolve to the Apache-2.0 default, which is wrong for kit art.
 [[annotations]]
-path = ["stations/shinjuku/gteki/assets/kit/**", "stations/shinjuku/gteki/assets/look/**"]
+path = ["stations/shinjuku/gteki/assets/kit/**", "stations/shinjuku/gteki/assets/look/**", "stations/shinjuku/gteki/assets/hero-zones/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
@@ -179,6 +179,13 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
 SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
+
+# Central B1 Cycles lightmap and projection for the PLATEAU-derived shell and GTEki kit.
+[[annotations]]
+path = "stations/ikebukuro/gteki/assets/hero-zones/central-b1/**"
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy AND CC-BY-4.0"
 
 # Inventories quote PLATEAU codelist labels (rights UNKNOWN, committed as labels inside the
 # inventories; #129 will trim or reclassify) and MLIT walk-network code labels.

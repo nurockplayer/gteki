@@ -1,12 +1,12 @@
 import { goldenPixels, goldenPixelDiff } from "./goldenPixels";
 import { SceneQuery } from "./sceneQuery.ts";
 import * as THREE from "three";
+import type { RenderItem } from "three/src/renderers/webgl/WebGLRenderLists.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { LightProbeGenerator } from "three/examples/jsm/lights/LightProbeGenerator.js";
 import { ASSET_SCHEME, fencedUrlResolver, stationDir } from "./assetFence.ts";
 import { fetchGlb } from "./fetchGlb.ts";
 import { enuToRenderer } from "@gteki/geo";
@@ -203,6 +203,7 @@ interface PoiLabel {
   /** Floor height under the label (renderer Y). */
   groundY: number;
   selected: boolean;
+  modeledEnd: boolean;
   occluded: LabelOcclusion;
   state: LabelState;
   /** Dropped by the screen-space layout after applying `state`. */
@@ -239,8 +240,6 @@ export class Explorer {
   private readonly orbit: OrbitControls;
   private composer: PostFx | null = null;
   private composerPreset: PostFxSettings | undefined;
-  private fountainPlaza?: THREE.Object3D;
-  private readonly plazaCamera = new THREE.Vector3();
   private readonly overviewLook = new OverviewLook();
   /** Vertical-speed detection plus explicit guide stair/escalator spans; widens the follow lens (see targetFov). */
   private slope: SlopeState = NO_SLOPE;
@@ -376,11 +375,8 @@ export class Explorer {
   private hemi: THREE.HemisphereLight | null = null;
   /** PMREM of RoomEnvironment, built lazily on first use: `scene.environment` on the high tier, the avatar's envMap in scene lighting. */
   private coreEnvMap: THREE.Texture | null = null;
-  /** Low tier: SH probe baked from the same RoomEnvironment. It replaces `scene.environment` (diffuse only) and is hidden until baked. */
+  /** Low tier: precomputed diffuse lighting from the same RoomEnvironment. */
   private readonly envProbe = new THREE.LightProbe();
-  private probeBake: "idle" | "baking" | "ready" | "failed" = "idle";
-  /** What the latest lighting plan wants, read when the async bake resolves so a station switch in between wins. */
-  private probeWanted = false;
   private lighting: "default" | "scene" = "default";
   private sun: THREE.DirectionalLight | null = null;
   /** Zone lighting (#861): the loaded station's anchors, and the values eased from ZONE_LOOK. */
@@ -427,6 +423,7 @@ export class Explorer {
   private catStillSeconds = 0;
   private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; swat?: ReturnType<NonNullable<StationScene["startSwat"]>>; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
   private readonly catScreen = new THREE.Vector3();
+  private walkStartShot = false;
   /** The synth for the cat's meow; plays through the master bus, so mute applies. */
   setCatMeowSound(play: ((context: AudioContext, destination: AudioNode) => void) | null): void { this.catMeowSound = play; }
   /** Ground left over from the last paw step, under PAW_STEP_M. */
@@ -508,7 +505,7 @@ export class Explorer {
   /** Screen-space layout runs when the view, label states or sizes change. */
   private declutterDirty = true;
   private declutterView?: THREE.Matrix4;
-  private declutterVerbDock?: DOMRect;
+  private declutterControl?: DOMRect;
   private subjectLabelTime = 0;
   private subjectLabelHold?: Map<string, number>;
   private readonly viewSize = { w: 1, h: 1 };
@@ -639,7 +636,7 @@ export class Explorer {
   /** Follow-camera diagnostics for the QA hook. Angles are radians, distances metres. */
   cameraInfo(): { lock: number; fov: number; far: number; slopeOn: boolean; boomWanted: number; boomActual: number; raise: number; pitch: number; yaw: number; avatarFade: number; reflections: boolean; mode: ExplorerMode } {
     return {
-      lock: this.previewNext ? this.escalatorWeight : 0, fov: this.camera.fov, far: this.camera.far, slopeOn: this.slope.on,
+      lock: this.escalatorWeight, fov: this.camera.fov, far: this.camera.far, slopeOn: this.slope.on,
       boomWanted: this.camDistance, boomActual: this.boomActual, raise: this.boomRaise,
       pitch: this.pitch, yaw: this.yaw, avatarFade: this.cameraFade,
       reflections: this.composer?.settings.reflections ?? false, mode: this.mode,
@@ -659,8 +656,12 @@ export class Explorer {
   }
 
   private applyAvatarFade(dt: number, snap: boolean): void {
-    const fadeDistance = this.previewNext && this.catAvatar && !this.firstPerson ? this.boomActual + 0.50 : this.boomActual;
-    this.cameraFade = this.qaAvatarFade ?? stepAvatarFade(this.cameraFade, avatarFade(fadeDistance), dt, snap || this.fadeStale || this.reducedMotion);
+    let fade = this.qaAvatarFade;
+    if (fade == null && this.previewNext && this.catAvatar && !this.firstPerson) {
+      const clearance = this.catWorldBox().distanceToPoint(this.camera.position);
+      fade = THREE.MathUtils.lerp(FOLLOW.fadeMin, 1, Math.min(1, clearance / this.camera.near));
+    }
+    this.cameraFade = fade ?? stepAvatarFade(this.cameraFade, avatarFade(this.boomActual), dt, snap || this.fadeStale || this.reducedMotion);
     this.fadeStale = false;
     this.avatarRig?.setFade(this.cameraFade);
     this.composer?.setAvatarFade(this.avatarRig?.root ?? null, this.cameraFade);
@@ -922,9 +923,12 @@ export class Explorer {
   }
 
   /** Hold the landmark composition until the guide or visitor takes over. */
-  setOpeningShot(origin: string | null): void {
+  setOpeningShot(origin: string | null, startWalk = false): void {
     if (origin === null) {
       if (this.openingState !== "active") return;
+      if (startWalk && this.previewNext && this.catAvatar && this.openingOrigin === "poi:exit:1") {
+        this.stationScene?.holdOpeningWalk?.();
+      }
       if (!(this.previewNext && this.catAvatar)) this.openingRelease = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone(), fov: this.camera.fov };
       this.openingElapsed = 0;
       this.openingState = openingShotState(this.openingState, true, this.openingOrigin, true, false);
@@ -1283,10 +1287,9 @@ export class Explorer {
     const envMap = plan.environmentVia === "envMap" || plan.avatarEnvMap ? this.coreEnv() : null;
     this.scene.environment = plan.environmentVia === "envMap" ? envMap : null;
     this.scene.environmentIntensity = plan.environmentIntensity;
-    this.probeWanted = plan.environmentVia === "probe";
     this.envProbe.intensity = plan.environmentIntensity;
-    this.envProbe.visible = this.probeWanted && this.probeBake === "ready";
-    if (this.probeWanted && this.probeBake === "idle") this.bakeEnvProbe();
+    this.envProbe.visible = plan.environmentVia === "probe";
+    if (this.envProbe.visible) this.envProbe.sh.fromArray(ROOM_ENV_SH);
     this.avatarRig?.setEnvMap(plan.avatarEnvMap ? envMap : null);
   }
 
@@ -1457,36 +1460,6 @@ export class Explorer {
     return this.coreEnvMap;
   }
 
-  /**
-   * Low tier: bakes `envProbe` once from RoomEnvironment (one tiny cube render, then an async readback; ~ms). Tries a
-   * HalfFloat target first because the room's light boxes exceed 1.0 and a byte target would clip them, then Float, then bytes;
-   * a readback that throws or comes back black is skipped. Until it resolves the station is lit without the environment;
-   * on resolve the probe shows only if the current plan still wants it. A failed bake leaves the probe off for good.
-   */
-  private bakeEnvProbe(): void {
-    this.probeBake = "baking";
-    void (async () => {
-      const room = new RoomEnvironment();
-      try {
-        for (const type of [THREE.HalfFloatType, THREE.FloatType, THREE.UnsignedByteType]) {
-          if (this.disposed) return;
-          const target = new THREE.WebGLCubeRenderTarget(PROBE_FACE_PX, { type });
-          try {
-            new THREE.CubeCamera(0.1, 100, target).update(this.renderer, room);
-            const baked = await LightProbeGenerator.fromCubeRenderTarget(this.renderer, target);
-            const dc = baked.sh.coefficients[0]?.toArray().reduce((a, v) => a + v, 0) ?? 0;
-            if (this.disposed || !(dc > 0) || !Number.isFinite(dc)) continue;
-            this.envProbe.sh.copy(baked.sh);
-            this.probeBake = "ready";
-            this.envProbe.visible = this.probeWanted;
-            return;
-          } catch { /* unreadable on this GPU: try the next type */ } finally { target.dispose(); }
-        }
-        this.probeBake = "failed";
-      } finally { room.dispose(); }
-    })();
-  }
-
   private disposeComposer(): void {
     this.composer?.dispose();
     this.composer = null;
@@ -1528,9 +1501,6 @@ export class Explorer {
   /** Stations share the composer when they use the same post-processing. */
   private setupComposer(): void {
     if (this.quality !== "high") return;
-    this.fountainPlaza = this.previewNext && this.station?.key === "ikebukuro"
-      ? this.stationScene?.root.getObjectByName("sunshine-fountain-plaza")
-      : undefined;
     const preset = this.previewNext ? POSTFX_NEXT : this.look && this.stationScene ? POSTFX_SHINJUKU_V2 : undefined;
     if (this.composer && this.composerPreset === preset) return;
     this.composer?.dispose();
@@ -1546,7 +1516,7 @@ export class Explorer {
   }
 
   private buildAvatar(options: ExplorerOptions): void {
-    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, catGait: options.catGait, catLight: this.requestedLook && this.catAvatar ? this.catLight : undefined, onCatFallback: () => this.fallBackToHumanAvatar() });
+    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, previewNext: this.previewNext, catGait: options.catGait, catLight: this.requestedLook && this.catAvatar ? this.catLight : undefined, onCatFallback: () => this.fallBackToHumanAvatar() });
     this.avatar.add(this.avatarRig.root);
     this.buildAvatarMarker();
     this.avatar.visible = false;
@@ -1649,6 +1619,12 @@ export class Explorer {
     const manager = new THREE.LoadingManager();
     manager.setURLModifier(fencedUrlResolver(station.assetUrls, refused));
     const fenceError = (err: unknown) => refused.length ? new Error(`blocked asset request outside station folder: ${refused.join(", ")}`) : err;
+    const resolveAssetUrl = async (uri: string) => {
+      const url = station.assetUrls.get(uri) ?? await station.lazyAssetUrls?.get(uri)?.();
+      if (!url) throw new Error(`asset not found in station folder: ${uri}`);
+      station.assetUrls.set(uri, url);
+      return url;
+    };
     const audioBus = this.audio && !this.stationAudioDeferred ? this.newStationAudioBus() : null;
     const ctx: SceneContext = {
       THREE,
@@ -1669,9 +1645,8 @@ export class Explorer {
       },
       enuToRenderer: (p) => enuToRenderer(p),
       assetUrl: (uri) => station.assetUrls.get(uri) ?? null,
-      loadGlb: (uri) => {
-        const url = station.assetUrls.get(uri);
-        if (!url) return Promise.reject(new Error(`asset not found in station folder: ${uri}`));
+      loadGlb: async (uri) => {
+        const url = await resolveAssetUrl(uri);
         const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setResourcePath(`${ASSET_SCHEME}${stationDir(uri)}/`).register(glbPrimitivePlugin);
         const gltf = fetchGlb(loader, url).catch((err: unknown) => { throw fenceError(err); });
         if (!this.qaSceneTarget) return gltf;
@@ -1683,8 +1658,7 @@ export class Explorer {
         });
       },
       loadTexture: async (uri, opts = {}) => {
-        const url = station.assetUrls.get(uri);
-        if (!url) throw new Error(`asset not found in station folder: ${uri}`);
+        const url = await resolveAssetUrl(uri);
         const tex = await new THREE.TextureLoader(manager).loadAsync(url);
         tex.colorSpace = opts.colorSpace === "linear" ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
         tex.flipY = opts.flipY ?? true;
@@ -2104,6 +2078,7 @@ export class Explorer {
    */
   setCreditLine(el: HTMLElement | null): void {
     this.creditEl = el;
+    this.declutterDirty = true;
     this.watchOccluders();
     this.refitOverview();
   }
@@ -2647,6 +2622,25 @@ export class Explorer {
 
   // ---- Routes & POIs -------------------------------------------------------------
 
+  private routeOpaqueLayer(item: RenderItem): number {
+    if (item.material.userData.routeFloorOverlay) return 1;
+    const player = this.avatarRig?.root;
+    for (let object: THREE.Object3D | null = item.object; object; object = object.parent) {
+      const role = object.userData.gteki_role;
+      if (object === player || role === "ambient_crowd" || role === "character") return 2;
+    }
+    return 0;
+  }
+
+  private sortRouteOpaque(a: RenderItem, b: RenderItem): number {
+    type MaterialWithId = THREE.Material & { readonly id: number };
+    // Keep Three's opaque ordering within each layer.
+    return this.routeOpaqueLayer(a) - this.routeOpaqueLayer(b)
+      || a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder
+      || (a.material as MaterialWithId).id - (b.material as MaterialWithId).id
+      || a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id;
+  }
+
   showRoute(polyline: PolylinePoint[], escalators: readonly { fromS: number; toS: number }[] = []): void {
     this.clearRoute();
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
@@ -2696,10 +2690,16 @@ export class Explorer {
     this.routeTexture.repeat.set(1 / ROUTE_CHEVRON_PITCH_OVERVIEW, 1);
     const nextGuideColor = 0xcfc5b2;
     const nextGuideWidth = 0.075;
+    // Blend in the opaque list, after station geometry and before characters. The bands never write depth.
+    const bandBlending: THREE.MeshBasicMaterialParameters = this.previewNext ? {
+      transparent: false, blending: THREE.CustomBlending,
+      blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      userData: { routeFloorOverlay: true },
+    } : { transparent: true };
     // Walk and guide draw a narrow, faint band that fades out under the camera; the overview keeps today's wide, opaque ribbon.
     const walkMat = this.trackOverlay(new THREE.MeshBasicMaterial({
       ...(this.previewNext ? { color: nextGuideColor } : { map: this.routeTexture }),
-      opacity: 0.45, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      ...bandBlending, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     }), this.previewNext ? undefined : CHEVRON);
     const ribbon = new THREE.Group();
     if (this.previewNext) {
@@ -2749,8 +2749,8 @@ export class Explorer {
     if (gaps.length > 0) {
       this.noModelTexture ??= dashTexture();
       this.noModelTexture.repeat.set(1 / 1.6, 1);
-      // Preview store floors are modelled: their slabs must occlude approximate guide segments above.
-      const gapMat = this.trackOverlay(new THREE.MeshBasicMaterial({ map: this.noModelTexture, color: this.previewNext ? nextGuideColor : 0xffb547, transparent: true, opacity: this.previewNext ? 0.5 : 0.95, depthTest: polyline.some(p => p.floorId.startsWith("depato-")), depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      // Depth-test the preview band so it cannot paint over the cat or modelled store floors.
+      const gapMat = this.trackOverlay(new THREE.MeshBasicMaterial({ map: this.noModelTexture, color: this.previewNext ? nextGuideColor : 0xffb547, ...bandBlending, opacity: this.previewNext ? 0.5 : 0.95, depthTest: this.previewNext || polyline.some(p => p.floorId.startsWith("depato-")), depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
       if (this.previewNext) routeNearFade(gapMat, 0.25, 1.1, this.routeStairCat);
       for (const run of gaps) {
         const band = new THREE.Mesh(ribbonGeometry(run.map((p) => R(p.x, p.y, p.z)), this.previewNext ? nextGuideWidth : 0.5, 0.15), gapMat);
@@ -2762,6 +2762,7 @@ export class Explorer {
     const start = this.beacon(pts[0]!, 0x7dffa0, 2.2);
     start.userData.routeStart = true;
     this.routeGroup.add(start, this.beacon(pts[pts.length - 1]!, 0xffc857, 5));
+    if (this.previewNext) this.renderer.setOpaqueSort(this.sortRouteOpaque.bind(this));
     this.setRouteMarkersVisible(this.routeMarkersVisible);
     this.routeGroup.userData = { symbolicHeights: symbolic, noModelRuns: gaps.length, greybox: routeUsesGreybox(polyline, this.greyboxSegments) };
     this.updateGreyboxLegend();
@@ -2870,6 +2871,7 @@ export class Explorer {
   /** Removing the route also ends any guidance along it: a recomputed or failed route never keeps the old guide. */
   clearRoute(): void {
     this.stopGuide();
+    if (this.previewNext) this.renderer.setOpaqueSort(null);
     for (const child of [...this.routeGroup.children]) {
       this.routeGroup.remove(child);
       child.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); const m = (o as THREE.Mesh).material; if (m && !Array.isArray(m)) m.dispose(); });
@@ -2884,7 +2886,8 @@ export class Explorer {
   }
 
   private updateGreyboxLegend(): void {
-    const visible = Boolean(this.routeGroup.userData.greybox) || (this.mode === "overview" && this.greyboxSegments.length > 0) || (this.mode === "walk" && nearGreybox(this.pos, this.greyboxSegments, 15));
+    const insideIllustrativeInterior = this.previewNext && this.mode !== "overview" && this.stationScene?.insideIllustrativeInterior?.(this.pos);
+    const visible = Boolean(insideIllustrativeInterior || this.routeGroup.userData.greybox) || (this.mode === "overview" && this.greyboxSegments.length > 0) || (this.mode === "walk" && nearGreybox(this.pos, this.greyboxSegments, 15));
     if (visible !== this.greyboxLegendVisible) {
       this.greyboxLegendVisible = visible;
       this.events.onGreyboxLegend?.(visible);
@@ -2918,7 +2921,8 @@ export class Explorer {
       obj.position.copy(display ? R(display.x, display.y, display.z ?? at.y) : at);
       obj.position.y += LABEL_LIFT;
       this.poiGroup.add(obj);
-      this.poiLabels.push({ poiId: poi.id, connectorNodeIds: poi.connectorNodeIds, obj, groundY: at.y, selected: isSelected, occluded: wasOccluded.get(poi.id) ?? "none", state: "shown", decluttered: false, reshownUntil: null, klass: labelClass(isSelected, poi.category), routable: Boolean(node), size: null, measureTries: 0, identityHidden: false, identityOffsetY: 0 });
+      const modeledEnd = poi.notes?.some(note => note.at === "modeled_end") ?? false;
+      this.poiLabels.push({ poiId: poi.id, connectorNodeIds: poi.connectorNodeIds, obj, groundY: at.y, selected: isSelected, modeledEnd, occluded: wasOccluded.get(poi.id) ?? "none", state: "shown", decluttered: false, reshownUntil: null, klass: labelClass(isSelected, poi.category), routable: Boolean(node), size: null, measureTries: 0, identityHidden: false, identityOffsetY: 0 });
     }
     this.poiGroup.updateMatrixWorld(true);
     this.identityLabelsDirty = true;
@@ -3052,8 +3056,9 @@ export class Explorer {
       const arrivalDestination = (this.previewNext || this.arrivalState === "active") && this.mode === "guide" && this.arrivalBeaconTime !== null && l.poiId === this.arrivalDestination;
       const focused = onFocusFloor(l.groundY, focusY);
       const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
+      const modeledEnd = this.previewNext && this.mode === "guide" && l.selected && l.modeledEnd;
       const state = l.identityHidden || arrivalDestination ? "hidden" : holdFade ? "faded"
-        : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview" });
+        : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd });
       if (state === l.state) continue;
       l.state = state;
       l.obj.element.classList.toggle("occluded", state === "faded");
@@ -3232,19 +3237,23 @@ export class Explorer {
     const view = this.camera.matrixWorld;
     const { w: vw, h: vh } = this.viewSize;
     const bar = this.catVerbBar;
-    const dock = this.mode === "guide" && vw < vh && bar && !bar.hidden && this.catVerbPhone.matches
-      ? bar.getBoundingClientRect() : undefined;
+    const hint = this.mode === "walk" && this.catVerbPhone?.matches
+      ? this.host.parentElement?.querySelector<HTMLElement>(".hint") : undefined;
+    const control = this.mode === "guide" && vw < vh && bar && !bar.hidden && this.catVerbPhone.matches
+      ? bar.getBoundingClientRect()
+      : hint && !hint.hidden && getComputedStyle(hint).visibility === "visible" ? hint.getBoundingClientRect() : undefined;
     const b1 = this.mode === "guide" && vw < vh && this.station?.key === "shinjuku" && matchMedia("(max-width: 720px), (pointer: coarse)").matches
       ? this.station.bundle.floors.find((floor) => floor.id === "toei-nwd-m1") : undefined;
     const protectCat = b1 !== undefined && onFocusFloor(b1.renderElevationM, this.pos.y);
-    const hold = (this.mode !== "overview" && this.stationScene?.forEachCommuterUpperBody) || protectCat
+    const protectWalkStart = this.mode === "guide" && this.walkStartShot;
+    const hold = (this.mode !== "overview" && this.stationScene?.forEachCommuterUpperBody) || protectCat || protectWalkStart
       ? (this.subjectLabelHold ??= new Map()) : undefined;
     this.subjectLabelHold = hold;
     if (hold) this.subjectLabelTime += dt;
-    const lastDock = this.declutterVerbDock;
-    if (dock?.x !== lastDock?.x || dock?.y !== lastDock?.y || dock?.width !== lastDock?.width || dock?.height !== lastDock?.height) {
+    const lastControl = this.declutterControl;
+    if (control?.x !== lastControl?.x || control?.y !== lastControl?.y || control?.width !== lastControl?.width || control?.height !== lastControl?.height) {
       this.declutterDirty = true;
-      this.declutterVerbDock = dock;
+      this.declutterControl = control;
     }
     // A paused camera can still have people walking through its frame.
     if (!hold && !this.declutterDirty && this.declutterView?.equals(view)) return;
@@ -3262,12 +3271,14 @@ export class Explorer {
     // Keep chips off the top bar (#1072), credit footer and disclaimer badge (#838).
     const overview = this.mode === "overview";
     let blocked: ScreenRect[] = [];
-    if (overview || dock) {
+    if (overview || control || this.creditEl) {
       const host = this.host.getBoundingClientRect();
-      const rects = dock ? [dock] : [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.creditEl, this.legendEl]
+      const rects = control ? [control] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
-        .map((el) => el.getBoundingClientRect());
+        .map((el) => el.getBoundingClientRect()) : [];
       blocked = rects.map((q) => ({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top }));
+      const credit = this.creditInset(host);
+      if (credit > 0) blocked.push({ x0: 0, y0: vh - credit, x1: vw, y1: vh });
     }
     const p = new THREE.Vector3();
     const nextLabelNode = this.mode === "guide" ? this.guide?.nextLabelNode : undefined;
@@ -3290,7 +3301,13 @@ export class Explorer {
       items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, holdVisible: this.mode === "guide" && Boolean(l.reshownUntil), measured: l.size !== null });
       byId.set(l.poiId, { label: l, anchorX, anchorY });
     }
-    const subjects = hold && items.length ? this.poiSubjects(protectCat).map(({ box }) => box).sort((a, b) => a.y0 - b.y0) : [];
+    const subjects = hold && items.length ? this.poiSubjects(protectCat).map(({ box }) => box) : [];
+    const walkStartCat = protectWalkStart && items.length ? this.catScreenBox() : null;
+    if (walkStartCat) {
+      const { left, right, top, bottom } = walkStartCat;
+      subjects.push({ x0: left, x1: right, y0: top, y1: bottom });
+    }
+    subjects.sort((a, b) => a.y0 - b.y0);
     for (const item of items) {
       if (!subjects.length) break;
       const { x, y, w, h } = item;
@@ -3750,12 +3767,8 @@ export class Explorer {
       const ribbon = this.routeGroup.getObjectByName("route-ribbon");
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
-    if (this.composer) {
-      const plaza = this.fountainPlaza;
-      const bounds = plaza?.userData.plazaBounds as THREE.Box3 | undefined;
-      const inPlaza = plaza !== undefined && bounds?.containsPoint(plaza.worldToLocal(this.camera.getWorldPosition(this.plazaCamera)));
-      this.composer.render(dt, inPlaza);
-    } else this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render(dt);
+    else this.renderer.render(this.scene, this.camera);
     this.updateLabels(dt);
     this.labels.render(this.scene, this.camera);
   }
@@ -4400,20 +4413,28 @@ export class Explorer {
   }
 
   private placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number, arrival: number, lens: number,
-    stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number): void {
+    stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number, walkStart: number): void {
     const portrait = this.camera.aspect < 1;
     const arrivalPose = portrait ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop;
     const ride = this.escalatorWeight;
     const rideYaw = Math.atan2(-this.escalatorAxis.x, -this.escalatorAxis.z);
     yaw += angleDelta(yaw, rideYaw) * ride;
-    const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1);
-    // The wide portrait release needs extra clearance above the last tread.
-    const landing = portrait ? THREE.MathUtils.smoothstep(1 - ride, 0, 0.035)
-      * (1 - THREE.MathUtils.smoothstep(1 - ride, 0.035, 0.38)) : 0;
-    const landingLift = this.catRidingEscalator() ? 0 : 0.10 * landing;
+    const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1) * (1 - walkStart);
+    const release = 1 - ride;
+    const landingStart = portrait ? THREE.MathUtils.smoothstep(release, 0, 0.035) : 0;
+    const landing = landingStart * (1 - THREE.MathUtils.smoothstep(release, 0.035, 0.38));
+    // After a descent, the trailing lens is still over the moving treads as the cat crosses the landing.
+    const liftFade = this.escalatorAxis.y < 0
+      ? THREE.MathUtils.smoothstep(release, 0.75, 1)
+      : THREE.MathUtils.smoothstep(release, 0.035, 0.38);
+    const landingLift = this.catRidingEscalator() ? 0 : 0.10 * landingStart * (1 - liftFade);
     const followHeight = THREE.MathUtils.lerp(CAT_SCALE.levelHeight, CAT_SCALE.downhillHeight, downhill) + 0.06 * ride + landingLift;
-    const height = THREE.MathUtils.lerp(Math.max(followHeight, CAT_SCALE.levelHeight + (stairRise ?? 0)), arrivalPose.height, arrival);
-    const boom = distance * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
+    const stairHeight = Math.max(followHeight, CAT_SCALE.levelHeight + (stairRise ?? 0));
+    // Rise over the Exit 1 landing after the Walk handoff, then settle once the lens has crossed it.
+    const startS = walkStart > 0 ? this.guide!.s : 0;
+    const startLift = 0.30 * THREE.MathUtils.smoothstep(startS, 0, 0.65) * (1 - THREE.MathUtils.smoothstep(startS, 1.6, 2.6));
+    const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(stairHeight, CAT_SCALE.downhillHeight, walkStart) + startLift, arrivalPose.height, arrival);
+    const boom = THREE.MathUtils.lerp(distance, 1.5, walkStart) * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
     const shoulder = THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival);
     const position = this.camera.position;
     const atHeading = (heading: number) => this.pos.clone().add(new THREE.Vector3(
@@ -4487,7 +4508,7 @@ export class Explorer {
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
     const portraitWalk = portrait ? (1 - downhill) * (1 - arrival) : 0;
-    const followFov = lens + 12 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
+    const followFov = THREE.MathUtils.lerp(lens, 78, walkStart) + 12 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
     const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, ride);
     // Catch up with the walking pose as the wide shaft lens releases.
@@ -4557,6 +4578,7 @@ export class Explorer {
   }
 
   private placeCamera(dt: number, snap = false): void {
+    this.walkStartShot = false;
     const catScale = this.previewNext && this.catAvatar;
     if (this.openingState === "active") {
       this.stairsLens = false;
@@ -4685,8 +4707,15 @@ export class Explorer {
           stairAnchor = new THREE.Vector3(behind.x, behind.y + CAT_SCALE.levelHeight, behind.z);
         }
       }
+      // The Exit 1 route starts on the stairs. Its trail sample clamps to the cat's
+      // position at the mouth, so open the low follow shot before settling onto the stair centerline.
+      const firstNode = guide && guide.routeNodes?.[0];
+      const walkStart = guide && guide.s < 5 && closeWeight > 0 && firstNode &&
+        this.station?.bundle.pois.some((poi) => poi.id === "poi:exit:1" && poi.connectorNodeIds.includes(firstNode))
+        ? 1 - THREE.MathUtils.smoothstep(guide.s, 3, 5) : 0;
+      this.walkStartShot = walkStart > 0;
       this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight),
-        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight));
+        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight) * (1 - walkStart), walkStart);
       return;
     }
     // Over-the-shoulder framing; the pivot itself is pulled in if a wall is closer than the shoulder offset.
@@ -5008,8 +5037,18 @@ export class Explorer {
   }
 }
 
-/** Face size of the cube the environment probe is baked from: 9 SH coefficients need little more. */
-const PROBE_FACE_PX = 32;
+/** RGB spherical harmonics from the 32 px RoomEnvironment cube bake on f91f676e9. */
+const ROOM_ENV_SH = [
+  3.6138672115170984, 3.6138672115170984, 3.6138672115170984,
+  1.5634312758490883, 1.5634312758490883, 1.5634312758490883,
+  1.5949966870247405, 1.5949966870247405, 1.5949966870247405,
+  0.21931045755839434, 0.21931045755839434, 0.21931045755839434,
+  0.1493511067179885, 0.1493511067179885, 0.1493511067179885,
+  1.0336671005062514, 1.0336671005062514, 1.0336671005062514,
+  1.3879969513067907, 1.3879969513067907, 1.3879969513067907,
+  -0.28213200847740433, -0.28213200847740433, -0.28213200847740433,
+  -0.4645456276355529, -0.4645456276355529, -0.4645456276355529,
+];
 
 const AUDIO_UNLOCK_EVENTS = ["pointerdown", "keydown", "touchend"] as const;
 

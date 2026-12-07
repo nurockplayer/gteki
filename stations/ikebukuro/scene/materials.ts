@@ -338,13 +338,14 @@ interface CladSpec {
 const f4 = (n: number) => n.toFixed(4);
 const v3 = (c: [number, number, number]) => `vec3(${f4(c[0])}, ${f4(c[1])}, ${f4(c[2])})`;
 
-function cladGlsl(c: CladSpec): string {
+function cladGlsl(c: CladSpec, centralWall: boolean, eastWear: boolean): string {
+  const bandUse = centralWall ? "(useF - central)" : "useF";
   const band = c.band
     ? /* glsl */ `
-  float bd = smoothstep(${f4(c.band[0])} - fw.y, ${f4(c.band[0])} + fw.y, hh) * (1.0 - smoothstep(${f4(c.band[1])} - fw.y, ${f4(c.band[1])} + fw.y, hh)) * useF;
+  float bd = smoothstep(${f4(c.band[0])} - fw.y, ${f4(c.band[0])} + fw.y, hh) * (1.0 - smoothstep(${f4(c.band[1])} - fw.y, ${f4(c.band[1])} + fw.y, hh)) * ${bandUse};
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${v3(c.band[2])}, bd);
-  vec2 b0 = gtSeam(hh - ${f4(c.band[0])}, 100.0, ${f4(c.seamW * 0.7)}, ${f4(c.seamD * 0.7)}, fw.y) * useF;
-  vec2 b1 = gtSeam(hh - ${f4(c.band[1])}, 100.0, ${f4(c.seamW * 0.7)}, ${f4(c.seamD * 0.7)}, fw.y) * useF;
+  vec2 b0 = gtSeam(hh - ${f4(c.band[0])}, 100.0, ${f4(c.seamW * 0.7)}, ${f4(c.seamD * 0.7)}, fw.y) * ${bandUse};
+  vec2 b1 = gtSeam(hh - ${f4(c.band[1])}, 100.0, ${f4(c.seamW * 0.7)}, ${f4(c.seamD * 0.7)}, fw.y) * ${bandUse};
   sV += vec2(0.0, b0.y + b1.y);
   seam = clamp(seam + (b0.x + b1.x) * 0.6, 0.0, 1.0);`
     : "";
@@ -358,8 +359,10 @@ function cladGlsl(c: CladSpec): string {
   roughnessFactor = mix(roughnessFactor, 0.28 + 0.14 * brush, kickM);
   gtEnvBoost = mix(1.0, ${f4(c.steelEnv)} * (0.6 + 0.8 * brush), kickM);`
     : /* glsl */ `
-  diffuseColor.rgb = mix(diffuseColor.rgb, ${v3(c.skirt)} * (0.9 + 0.2 * gtNoise(pc * vec2(1.5, 30.0))), kickM);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${centralWall ? `mix(${v3(c.skirt)}, vec3(.075, .061, .046), central)` : v3(c.skirt)} * (0.9 + 0.2 * gtNoise(pc * vec2(1.5, 30.0))), kickM);
   roughnessFactor = mix(roughnessFactor, 0.5, kickM);`;
+  const seamWidth = centralWall ? "seamW" : f4(c.seamW);
+  const seamDark = centralWall ? `mix(${f4(c.seamDark)}, .58, central)` : f4(c.seamDark);
   return /* glsl */ `
 float gtEnvBoost = ${f4(c.panelEnv)};
 {
@@ -367,12 +370,14 @@ float gtEnvBoost = ${f4(c.panelEnv)};
   float useF = vFloorOk * vVert;
   vec2 fw = fwidth(pc);
   float fwm = max(fw.x, fw.y);
-  float hh = pc.y - useF * ${f4(c.kick)};
+  ${centralWall ? `float central = gtCentralBlend() * useF;
+  float hh = pc.y - useF * mix(${f4(c.kick)}, .30, central);
+  float seamW = mix(${f4(c.seamW)}, .005, central);` : `float hh = pc.y - useF * ${f4(c.kick)};`}
   float kickM = useF * (1.0 - smoothstep(-fw.y, fw.y, hh));
   float aaD = 1.0 - smoothstep(0.02, 0.07, fwm);
 
-  vec2 sU = mix(gtSeam(pc.x, ${f4(c.pw)}, ${f4(c.seamW)}, ${f4(c.seamD)}, fw.x), gtSeam(pc.x, ${f4(c.pw * 2)}, ${f4(c.seamW)}, ${f4(c.seamD)}, fw.x), kickM);
-  vec2 sV = gtSeam(hh, ${f4(c.ph)}, ${f4(c.seamW)}, ${f4(c.seamD)}, fw.y) * step(-0.02, hh);
+  vec2 sU = mix(gtSeam(pc.x, ${f4(c.pw)}, ${seamWidth}, ${f4(c.seamD)}, fw.x), gtSeam(pc.x, ${f4(c.pw * 2)}, ${seamWidth}, ${f4(c.seamD)}, fw.x), kickM);
+  vec2 sV = gtSeam(hh, ${f4(c.ph)}, ${seamWidth}, ${f4(c.seamD)}, fw.y) * step(-0.02, hh);
   float seam = clamp(sU.x + sV.x, 0.0, 1.0);
 
   vec2 id = vec2(floor(pc.x / ${f4(c.pw)}), floor(max(hh, 0.0) / ${f4(c.ph)}));
@@ -389,8 +394,18 @@ float gtEnvBoost = ${f4(c.panelEnv)};
   vec2 pf = fract(vec2(pc.x / ${f4(c.pw)}, max(hh, 0.0) / ${f4(c.ph)})) - 0.5;
   vec2 bow = vec2((t1 - 0.5) * 0.03 - pf.x * (t2 - 0.5) * 0.05, (t2 - 0.5) * 0.03 - pf.y * (t1 - 0.5) * 0.05) * (1.0 - kickM);
   ${band}
-  diffuseColor.rgb *= 1.0 - ${f4(c.seamDark)} * seam;
+  ${centralWall ? "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.28, 1.13, .86), central);\n  " : ""}diffuseColor.rgb *= 1.0 - ${seamDark} * seam;
   ${kick}
+  ${eastWear ? `
+  // The wall runs bounding the East Exit bay, at the B1 walking level.
+  if (vWP.x > 87.5 && vWP.x < 105.5 && vWP.z > -34.0 && vWP.z < -16.0
+      && abs(vWP.y - pc.y - 27.79) < 0.20) {
+    float bay = smoothstep(87.5, 89.0, vWP.x) * (1.0 - smoothstep(104.0, 105.5, vWP.x)) * useF;
+    float grime = (1.0 - smoothstep(0.08, 0.30, pc.y)) * bay * (1.0 - kickM);
+    float lowGrout = seam * bay * (1.0 - kickM) * (1.0 - smoothstep(0.95, 1.30, pc.y));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.56, 0.49, 0.41), grime) * (1.0 - 0.46 * lowGrout);
+    roughnessFactor = mix(roughnessFactor, 0.76, grime);
+  }` : ""}
 
   vec3 gU = gtGrad(normal, -vViewPosition, pc.x);
   vec3 gV = gtGrad(normal, -vViewPosition, pc.y);
@@ -441,7 +456,7 @@ float gtEnvBoost = 1.0;
 
 type Kind = "floor" | "wall" | "column" | "ceiling" | "stairs";
 
-function patchLit(m: THREE_NS.MeshStandardMaterial, kind: Kind, relief: number, clad?: CladSpec, evenCeilingFill = false) {
+function patchLit(m: THREE_NS.MeshStandardMaterial, kind: Kind, relief: number, clad?: CladSpec, evenCeilingFill = false, centralWall = false, eastWear = false) {
   const isClad = kind === "wall" || kind === "column";
   const gain = LIGHTMAP_BALANCE[kind === "column" ? "barriers" : kind] ?? 1;
   const isStair = kind === "stairs";
@@ -456,7 +471,7 @@ vVert = 1.0 - step(0.5, abs(normal.y));
 vPanelUv = vec2(uv.x, mix(uv.y, gtW.y - aFloorY, gtOk * vVert));` : ""}
 ${isStair ? "vNose = aNose;\nvVert = 1.0 - step(0.5, abs(normal.y));" : ""}`;
   const fHead = GLSL_COMMON + (isClad ? "varying vec2 vPanelUv;\nvarying float vFloorOk;\nvarying float vVert;\n" : "") + (isStair ? "varying float vNose;\nvarying float vVert;\n" : "");
-  const fBody = isClad && clad ? cladGlsl(clad) : isStair ? stairGlsl : kind === "floor" ? floorGlsl : "float gtEnvBoost = 1.0;\n";
+  const fBody = isClad && clad ? cladGlsl(clad, centralWall, eastWear) : isStair ? stairGlsl : kind === "floor" ? floorGlsl : "float gtEnvBoost = 1.0;\n";
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", `#include <common>\n${vHead}`)
@@ -466,7 +481,7 @@ ${isStair ? "vNose = aNose;\nvVert = 1.0 - step(0.5, abs(normal.y));" : ""}`;
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${fBody}`)
       .replace("#include <lights_fragment_end>", glslReliefEnd(relief, gain, evenCeilingFill));
   };
-  m.customProgramCacheKey = () => `gteki-ikebukuro-${kind}-3${evenCeilingFill ? "-even-fill" : ""}`;
+  m.customProgramCacheKey = () => `gteki-ikebukuro-${kind}-3${evenCeilingFill ? "-even-fill" : ""}${eastWear ? "-east-wear" : ""}`;
 }
 
 const WALL_CLAD: CladSpec = {
@@ -626,6 +641,7 @@ function beyondMaterial(THREE: ThreeNS) {
 
 export interface StationMaterials {
   byRole: Record<string, THREE_NS.Material> & { light_fixtures: THREE_NS.MeshBasicMaterial };
+  setCentralWallFinish(): void;
   setLightmap(tex: THREE_NS.Texture | null, intensity: number): void;
   dispose(): void;
 }
@@ -651,7 +667,7 @@ function fromPack(pack: FinishPack, roughness: number, color?: number): THREE_NS
  */
 export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPacks = {}, previewNext = false): StationMaterials {
   const size = mobile ? 512 : 1024;
-  const evenCeilingFill = previewNext && !mobile;
+  const evenCeilingFill = previewNext;
   const half = size / 2;
   const tex: THREE_NS.Texture[] = [];
   const keep = <T extends THREE_NS.Texture>(t: T) => (tex.push(t), t);
@@ -693,7 +709,7 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
     : { map: shopMap, emissiveMap: shopMap };
   const shopRough = (r: number): THREE_NS.MeshStandardMaterialParameters => (packs.shopfront?.roughnessMap ? {} : { roughness: r });
   patchLit(floor, "floor", 0.9);
-  patchLit(wall, "wall", 0.9, WALL_CLAD);
+  patchLit(wall, "wall", 0.9, WALL_CLAD, false, false, previewNext);
   patchLit(ceiling, "ceiling", 0.6, undefined, evenCeilingFill);
   patchLit(stairs, "stairs", 0.8);
   patchLit(barriers, "column", 0.9, COLUMN_CLAD);
@@ -719,6 +735,9 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
 
   return {
     byRole,
+    setCentralWallFinish() {
+      patchLit(wall, "wall", 0.9, WALL_CLAD, false, true, previewNext);
+    },
     setLightmap(t, intensity) {
       for (const m of lit) {
         m.lightMap = t;
