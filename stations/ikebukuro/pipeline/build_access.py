@@ -40,6 +40,13 @@ ROUTE_CLEAR = 0.35  # m: no fence this close (in plan, overlapping in height) to
 MIN_MARK = 0.5      # m: shorter open stretches get no label panel
 END_ALLOW = 0.6     # m around a dead-end node (gate, exit) where a fence may close in: the walker still arrives
 
+# The slice5 outline detours around the JR South Gate so the fence clears the cabinet array.
+SOUTH_GATE_THRESHOLD = {
+    "from": (-60.0, -35.5),
+    "to": (-72.0, -29.0),
+    "via": [(-67.34515, -31.52138), (-68.02642, -28.56921), (-70.87164, -29.2258), (-70.77, -29.66625)],
+}
+
 
 def main():
     src = json.load(open(SRC))
@@ -48,9 +55,23 @@ def main():
     inside = lambda x, y: any(_in_poly(x, y, p) for p in polys)  # noqa: E731
 
     fences, marks = [], []
+    threshold_written = False
     for poly in polys:
         ring = [(p["x"], p["y"]) for p in poly]
         for (ax, ay), (bx, by) in zip(ring, ring[1:] + ring[:1]):
+            if (ax, ay) == SOUTH_GATE_THRESHOLD["from"] and (bx, by) == SOUTH_GATE_THRESHOLD["to"]:
+                threshold = [(ax, ay), *SOUTH_GATE_THRESHOLD["via"], (bx, by)]
+                for a, b in zip(threshold, threshold[1:]):
+                    length = math.dist(a, b)
+                    dx, dy = ((b[i] - a[i]) * OVERLAP / length for i in range(2))
+                    fences.append({
+                        "a": [round(a[0] - dx, 5), round(a[1] - dy, 5)],
+                        "b": [round(b[0] + dx, 5), round(b[1] + dy, 5)],
+                        "z0": 27.53, "z1": 29.78,
+                    })
+                    marks.append({"a": a, "b": b, "z": 27.58})
+                threshold_written = True
+                continue
             L = math.dist((ax, ay), (bx, by))
             if L < 1e-6:
                 continue
@@ -81,16 +102,19 @@ def main():
                     marks.extend(open_stretches(ax, ay, ux, uy, run))
                 run = []
 
+    if not threshold_written:
+        sys.exit("JR South Gate threshold no longer matches the slice5 outline; access_fences.json not written")
     problems = route_clearance(fences, json.load(open(os.path.join(ROOT, "gteki", "graph.json")))["edges"])
     if problems:
         print("\n".join(problems))
         print(f"FAIL: {len(problems)} problem(s); access_fences.json not written")
         sys.exit(1)
     write_json(os.path.join(ROOT, "scene", "access_fences.json"), {
-        "generatedFrom": "pipeline/build_access.py: outline of the routable coverage areas over PLATEAU floor",
+        "generatedFrom": "pipeline/build_access.py: outline of the routable coverage areas over PLATEAU floor; authored JR South Gate threshold",
         "label": {"ja": "通行可否 未確認", "en": "Access unverified"},
         "fences": fences,
         "marks": marks,
+        "southGateThreshold": SOUTH_GATE_THRESHOLD,
     }, indent=1)
     print(f"{len(fences)} fence piece(s), {sum(math.dist(f['a'], f['b']) for f in fences):.0f} m; "
           f"{len(marks)} label stretch(es), {sum(math.dist(m['a'], m['b']) for m in marks):.0f} m")

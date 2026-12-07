@@ -561,6 +561,7 @@ export function buildCrowd(
   catReactions = false,
   walkSeed = 7,
   setCommuterUpperBodySource?: (source: NonNullable<StationScene["forEachCommuterUpperBody"]>) => void,
+  openingWalk?: { id: string; forward: boolean; inCorridor(position: { x: number; z: number }): boolean },
 ) {
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
   const ambientCount = Math.max(1, Math.round(maxCount * preset.density));
@@ -646,6 +647,8 @@ export function buildCrowd(
     a.phase = a.bobPhase = rand() * 6.28;
     setDest(a);
   }
+  const openingWalker = openingWalk && agents.find(a =>
+    paths[a.path]!.id === openingWalk.id && a.forward === openingWalk.forward);
   for (const person of dressing) {
     agents.push({ path: 0, forward: true, s: 0, speed: person.speed, offset: 0, phase: 0, bobPhase: 0, hiddenUntil: -1, dest: null, hold: 0, through: false, waiting: 0 });
   }
@@ -1014,6 +1017,7 @@ export function buildCrowd(
   let cameraFocus: THREE_NS.Vector3 | null = null;
   let avatarPosition: THREE_NS.Vector3 | null = null;
   let openingZone: { camera: THREE_NS.Camera; floorY: number } | null = null;
+  let openingWalkHeld = false;
   const openingFades = new Float32Array(count).fill(1);
   const focusFades = new Float32Array(count).fill(1);
   const renderFades = new Float32Array(count).fill(1);
@@ -1718,6 +1722,10 @@ export function buildCrowd(
         if (!avatarPosition || focusBody.distanceToSquared(avatarPosition) < 9) excluded = true;
         else openingHeld[i] = 0;
       }
+      if (openingWalk && a === openingWalker && openingWalkHeld) {
+        openingWalkHeld = openingWalk.inCorridor(pos);
+        if (openingWalkHeld) excluded = true;
+      }
       // The opening hold keeps its half-second return. A moving focus line fades over 0.2 s
       // in either direction so a single update across a commuter cannot erase their body.
       // Staged people remain opaque and leave the view outright if they get too close or cross the cat.
@@ -1824,6 +1832,7 @@ export function buildCrowd(
   return {
     group,
     update,
+    holdOpeningWalk() { openingWalkHeld = true; },
     commuterParts: { geo, THIGH_X, THIGH_DY, L_THIGH, L_SHIN, ANKLE_H, CHEST_DY, SHOULDER_X, SHOULDER_DY,
       L_UPPER_ARM, L_FOREARM, HEAD_PIVOT_DY, HEAD_SCALE },
     setStagedCommuter(feet: THREE_NS.Vector3) {

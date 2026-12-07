@@ -12,7 +12,7 @@ import tenants from "../../gteki/tenants.json";
 import { ikebukuroDepatoLayouts, previewBundle } from "./pilot.ts";
 import { buildTobuInterior } from "./tobu-interior.ts";
 
-it("keeps Tobu B1 preview geometry off every public B1 graph node", () => {
+it("keeps Tobu crowds visible and B1 preview geometry off public graph nodes", () => {
   const station = parseStationFiles(manifest, graph, pois, tenants);
   if (!station.ok) throw new Error("Ikebukuro station files failed validation");
   const plan = ikebukuroDepatoLayouts().find(p => p.input.store.id === "tobu-ikebukuro")!;
@@ -29,8 +29,23 @@ it("keeps Tobu B1 preview geometry off every public B1 graph node", () => {
     }),
   });
   try {
+    const camera = new THREE.PerspectiveCamera();
+    for (const { level } of plan.floors) {
+      const bank = plan.bank(level);
+      interior.setAvatar({ x: bank.x, y: plan.height(level), z: bank.from - 2 });
+      interior.update(camera);
+      const shoppers: THREE.InstancedMesh[] = [];
+      let compact = false;
+      interior.root.traverseVisible(object => {
+        if (!(object instanceof THREE.InstancedMesh)) return;
+        if (object.parent?.name === "ikebukuro_crowd") shoppers.push(object);
+        if (object.geometry instanceof THREE.CircleGeometry) compact = true;
+      });
+      expect(compact, level).toBe(true);
+      expect(shoppers.some(mesh => mesh.count > 0), level).toBe(true);
+    }
     interior.setAvatar({ x: plan.stair.x, y: plan.height("B1"), z: plan.stair.to + 2 });
-    interior.update(new THREE.PerspectiveCamera());
+    interior.update(camera);
     const floor = interior.root.getObjectByName("retail-floor-B1") as THREE.Mesh;
     const shell = interior.root.getObjectByName("retail-shell-B1") as THREE.Mesh;
     const top = plan.height("1F") - 0.01;
@@ -48,6 +63,23 @@ it("keeps Tobu B1 preview geometry off every public B1 graph node", () => {
         .map(([kind]) => `${node.id}: ${kind}`);
     });
     expect(overlaps).toEqual([]);
+
+    // Vertical rays miss upright signs. Check tenant signs and store board batches.
+    const boardBounds = new THREE.Box3();
+    interior.root.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const storeBoard = object.name.startsWith("retail-board-B1-");
+      const canvasSign = object.material.map instanceof THREE.CanvasTexture;
+      if (!storeBoard && !canvasSign) return;
+      const bounds = new THREE.Box3().setFromBufferAttribute(object.geometry.getAttribute("position"));
+      if (storeBoard || (bounds.min.y > plan.height("B1") && bounds.max.y < top)) boardBounds.union(bounds);
+    });
+    const hall = plan.plate("B1").bounds;
+    expect(boardBounds.isEmpty()).toBe(false);
+    expect(boardBounds.min.x).toBeGreaterThanOrEqual(hall.left);
+    expect(boardBounds.max.x).toBeLessThanOrEqual(hall.right);
+    expect(boardBounds.min.z).toBeGreaterThanOrEqual(hall.front);
+    expect(boardBounds.max.z).toBeLessThanOrEqual(hall.back);
   } finally {
     interior.dispose();
     vi.unstubAllGlobals();

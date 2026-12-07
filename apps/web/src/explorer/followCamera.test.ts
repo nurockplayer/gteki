@@ -9,7 +9,7 @@ import { navmeshPaths, previewBundle } from "../../../../stations/shinjuku/gteki
 import { buildCrowd } from "../../../../stations/ikebukuro/scene/crowd.ts";
 import { Explorer } from "./explorer.ts";
 import { guidePaceSpans } from "./guidePace.ts";
-import { castAll } from "./raycast.ts";
+import { castAll, castCamera } from "./raycast.ts";
 import { angleDelta, cumulativeLengths } from "./walker.ts";
 import { CAT_SCALE } from "./followCamera.ts";
 import { GUIDE_YAW, steerYaw, FOLLOW_CAT_NEXT, ESCALATOR_SHOT, escalatorPose, followLens, stepEscalatorLock, guideSignInView, CAT_RAISE_AIM, DESCENT, FOLLOW, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, clampDistance, descentAimDrop, fadeHold, constrainedPitch, easeRaise, followBoom, followDistance, followPose, patchCameraHold, raisedBack, solveRaisedBoom, stepAvatarFade, stepSlope, targetFov, viewDirection } from "./followCamera.ts";
@@ -953,11 +953,13 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
   it("clears cabinets and the near plane, frames the cat, and preserves the ordinary camera", async () => {
     const { gateCameraReplay } = await import("./test-fixtures/gateCameraReplay.ts");
     const replay = await gateCameraReplay();
+    const shipped = replay.runShippedWalkingControl();
     const metrics = [];
     const checks = [];
+    const exits = (frames: ReturnType<typeof replay.run>) => frames.filter((f) => f.probes.some((p) => Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1)).length;
     for (const [heading, walking] of [[167, true], [167, false], [257, false], [347, true], [347, false]] as const) {
-      const before = replay.run(heading, walking, true), after = replay.run(heading, walking);
-      const exits = (frames: typeof after) => frames.filter((f) => f.probes.some((p) => Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1)).length;
+      const before = heading === 167 && walking ? shipped.frames : replay.run(heading, walking, true);
+      const after = replay.run(heading, walking);
       metrics.push({ heading, walking, beforeIntrusions: before.filter((f) => f.inside).length,
         afterIntrusions: after.filter((f) => f.inside).length, beforeFrameExits: exits(before), afterFrameExits: exits(after),
         beforeLowY: Math.min(...before.map((f) => f.probes[0]!.y)), afterLowY: Math.min(...after.map((f) => f.probes[0]!.y)),
@@ -971,10 +973,18 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
       if (heading === 347) expect(after).toEqual(before);
     }
     expect(replay.run(167, false, false, true)).toEqual(replay.run(167, false, true, true));
-    const fence = replay.targets.find((o) => o.userData.gteki_role === "access_fences_collider");
-    expect(fence, "authored fence remains in the camera targets").toBeDefined();
-    expect(metrics[0]!.beforeIntrusions).toBe(56);
-    expect(metrics[0]!.beforeFrameExits).toBe(5);
+    // Cast at camera height through the exit panel directly behind the South Gate aisle.
+    const exitRay = new THREE.Raycaster(new THREE.Vector3(-69.45, 28.5, 28.4), new THREE.Vector3(0, 0, 1), 0, 1);
+    const hits = castCamera(exitRay, replay.targets, new Set(replay.targets));
+    expect(hits.some(({ object }) => object.userData.gteki_role === "access_fences_collider"),
+      "the shipped South Gate exit panel blocks an ordinary camera cast").toBe(true);
+    expect(shipped.obliqueFenceHits, "the walking control casts obliquely through the shipped South Gate fence").toBeGreaterThan(0);
+    expect(shipped.missedFenceHits, "the camera casts detect every oblique South Gate fence intersection").toBe(0);
+    expect(metrics[0]!.beforeIntrusions).toBe(0);
+    expect(metrics[0]!.beforeFrameExits).toBe(2);
+    const historical = replay.runHistoricalControl();
+    expect(historical.filter((f) => f.inside)).toHaveLength(56);
+    expect(exits(historical)).toBe(5);
     // Cabinet geometry must trigger avoidance even when ordinary casts keep the full boom.
     const aisle = replay.built.cameraGateAisles.find((g) => g.node === "g_jr_s")!;
     const localToWorld = aisle.worldToLocal.clone().invert();
