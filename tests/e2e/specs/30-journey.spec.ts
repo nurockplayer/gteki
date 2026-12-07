@@ -365,12 +365,12 @@ test("guided walk @phone", async ({ page }, info) => {
     }
     const identity = arrival ? await page.evaluate(() => (window as any).__gteki.identity().find((item: any) => item.id === "identity:platform:poi:platform:oedo") ?? null) : undefined;
     const arrivalFrame = arrival && reelMode === "next" ? await page.evaluate(() => (window as any).__gteki.arrivalFrame()) : undefined;
-    const ride = reelMode === "next" ? await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.rideFrame()) : undefined;
+    const ride = await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.rideFrame());
     const quality = { voidRatio: probe.voidRatio, nearBlack: image.nearBlack, nearClip: m.nearClip };
     const failed = failsJ5(quality) || m.catVisible < config.thresholds.catVisibleMin;
     const diagnostic = failed || index === 0 ? await sceneDiagnostic(page, m, quality) : undefined;
     if (index === 0) sceneQueryExample = diagnostic;
-    samples.push({ ...(reelMode === "next" ? { ride } : {}), ...(arrival ? { identity, arrivalFrame } : {}), ...(boxes ? { boxes } : {}), ...(failed && { sceneQuery: diagnostic }), index, simT, simMs, shotMs, sceneMs, probeMs, imageMs, s: guide.s, floorId: from.floorId, mode: step.mode, avatar: await hooks.avatar(page), camera: await page.evaluate(() => (window as any).__gteki.camera()), audio: await page.evaluate(() => (window as any).__gteki.audio()), arrival, ...quality, flatRatio: flat.value, ...cov, catVisible: m.catVisible, catOccluder: m.catOccluder, catOccluderMeshes: m.catOccluderMeshes, nearClipMeshes: m.nearClipMeshes, axisDeg });
+    samples.push({ ride, ...(arrival ? { identity, arrivalFrame } : {}), ...(boxes ? { boxes } : {}), ...(failed && { sceneQuery: diagnostic }), index, simT, simMs, shotMs, sceneMs, probeMs, imageMs, s: guide.s, floorId: from.floorId, mode: step.mode, avatar: await hooks.avatar(page), camera: await page.evaluate(() => (window as any).__gteki.camera()), audio: await page.evaluate(() => (window as any).__gteki.audio()), arrival, ...quality, flatRatio: flat.value, ...cov, catVisible: m.catVisible, catOccluder: m.catOccluder, catOccluderMeshes: m.catOccluderMeshes, nearClipMeshes: m.nearClipMeshes, axisDeg });
     console.log(`[journey] ${info.project.name} sample=${index} simT=${simT} simMs=${simMs} shotMs=${shotMs} sceneMs=${sceneMs} probeMs=${probeMs} imageMs=${imageMs}`);
   };
   try {
