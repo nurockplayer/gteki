@@ -3,7 +3,10 @@ import * as THREE from "three";
 import { WALKER_BODY } from "@gteki/scene-api";
 import { resolveWalls, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
+import plan from "../data/plan.json" with { type: "json" };
 import { assembleScene } from "../gteki/scene.ts";
+import { prepareLayout } from "../scene/build-cache.ts";
+import type { Plan } from "../scene/layout.ts";
 import { withCanvasStub } from "./helpers/scene-digest.ts";
 
 it("keeps the 453ea111 approach clear of the detached sleeve and overlapping skirt faces", async () => {
@@ -133,6 +136,35 @@ it("keeps the B3 guard frames outside the three escalator balustrades", async ()
       const hits = [...intoBalustrade.intersectObjects(fences), ...outOfBalustrade.intersectObjects(fences)];
       expect.soft(hits.map(hit => hit.point.toArray()), `guard frame crossing the balustrade at ${x}, ${y}`).toEqual([]);
     }
+
+    // Intersect complete guard spans with the retained skirt planes, then
+    // check the local height at each crossing on the incline.
+    const { layout } = prepareLayout(bundle, plan as unknown as Plan);
+    const guards = scene.walls!.filter(w => w.source === "fence" && Math.abs(w.zMin + 23.79) < 0.06);
+    const crossings: Array<{ x: number; z: number }> = [];
+    for (const run of layout.runs.filter(r => r.mode === "escalator" &&
+      feet.some(foot => Math.hypot(foot.x - r.a.x, foot.y - r.a.y) < 0.03 ||
+        Math.hypot(foot.x - r.b.x, foot.y - r.b.y) < 0.03))) {
+      const axis = new THREE.Vector2(run.b.x - run.a.x, run.b.y - run.a.y);
+      for (const skirt of layout.runWalls.filter(w => w.runEdgeId === run.edgeId)) {
+        const along = new THREE.Vector2(skirt.b.x - skirt.a.x, skirt.b.y - skirt.a.y);
+        for (const guard of guards) {
+          const span = new THREE.Vector2(guard.b.x - guard.a.x, guard.b.y - guard.a.y);
+          const start = new THREE.Vector2(guard.a.x - skirt.a.x, guard.a.y - skirt.a.y);
+          const denominator = along.cross(span);
+          if (Math.abs(denominator) < 1e-8) continue;
+          const skirtT = start.cross(span) / denominator;
+          const guardT = start.cross(along) / denominator;
+          if (skirtT < 0 || skirtT > 1 || guardT < 0 || guardT > 1) continue;
+          const x = skirt.a.x + along.x * skirtT;
+          const north = skirt.a.y + along.y * skirtT;
+          const rise = new THREE.Vector2(x - run.a.x, north - run.a.y).dot(axis) / axis.lengthSq();
+          const step = THREE.MathUtils.lerp(run.a.z, run.b.z, rise);
+          if (step + 0.22 > guard.zMin + 0.05 && step - 0.12 < guard.zMax) crossings.push({ x, z: -north });
+        }
+      }
+    }
+    expect(crossings, "B3 guard spans crossing the steel skirts at overlapping heights").toEqual([]);
   } finally {
     scene.dispose();
   }
