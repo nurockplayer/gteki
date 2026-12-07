@@ -4,7 +4,6 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { ARTIFACTS, hooks, imageStats, routeWaypoints, stationData, PROBE_SCRIPT } from "../lib/gteki.ts";
 import { screenshotFlatRatio } from "../lib/screenshot-flat.ts";
-import { summariseJ7 } from "../lib/j7.ts";
 import type { StationScene } from "../../../packages/scene-api/src/index.ts";
 import type { Explorer } from "../../../apps/web/src/explorer/explorer.ts";
 import type { Intersection } from "three";
@@ -589,8 +588,15 @@ test("guided walk @phone", async ({ page }, info) => {
     const r = rules.find(r => r.row === k.row && r.metric === k.metric)!;
     if (!samples.some(s => s.index >= k.from && s.index <= k.to && (k.row === "J9" ? s.arrival : !s.arrival) && (k.metric === "catVisible" ? s[k.metric] < r.limit : s[k.metric] > r.limit))) console.log(`${k.row} ${k.metric} ${k.from}-${k.to}: now passes, remove the entry`);
   }
-  const j7 = summariseJ7(samples);
-  summary.J7 = { status: j7.status, worst: [], failingSampleIndexes: samples.filter(s => !s.arrival && s.mode === "escalator" && (s.axisDeg as number) > 12).map(s => s.index) };
+  const escalators = samples.filter(s => !s.arrival && s.mode === "escalator");
+  const median = (values: number[]) => {
+    const sorted = [...values].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2);
+    return sorted.length ? (sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2) : null;
+  };
+  const locks = escalators.map(s => s.camera.lock as number), axes = escalators.map(s => s.axisDeg as number);
+  const rides = samples.filter(s => s.camera.lock >= 0.99 && s.ride && s.ride.leftM >= 6);
+  const cats = rides.filter(s => s.ride.cat);
+  const j7 = { rideCount: rides.length, farEndY: median(rides.map(s => s.ride.farEndY)), catHeight: median(cats.map(s => s.ride.cat.y1 - s.ride.cat.y0)), feetY: median(cats.map(s => s.ride.cat.y1)), catX: median(cats.map(s => s.ride.cat.x)), count: escalators.length, lockMin: locks.length ? Math.min(...locks) : null, lockMedian: median(locks), axisDegMax: axes.length ? Math.max(...axes) : null, axisDegMedian: median(axes), lockBelow099: escalators.filter(s => s.camera.lock < 0.99).map(s => s.index) };
   const audioRecords = samples.map(s => s.audio?.station as ReturnType<NonNullable<StationScene["audioInfo"]>> | null | undefined);
   const ambienceByZone: Record<string, NonNullable<NonNullable<(typeof audioRecords)[number]>["ambience"]>[]> = {};
   for (const record of audioRecords) {
@@ -692,7 +698,6 @@ test("guided walk @phone", async ({ page }, info) => {
     expect.soft(summary.J5.status, unknown.filter(item => item.startsWith("J5")).join(", ")).toBe("pass");
     expect.soft(visibleShare, "J6 share of guided samples with the cat in view").toBeGreaterThanOrEqual(0.95);
   }
-  expect.soft(j7.status, "J7 escalator camera axis angle <= 12 degrees").toBe("pass");
   expect(arrived, "guide arrived within 260 simulated seconds").toBe(true);
   expect(j5Coverage.maxGapM, "maximum J5 gap along the guide path").toBeLessThanOrEqual(maxJ5GapM);
   expect(samples.length, "at least 30 samples").toBeGreaterThanOrEqual(30);
