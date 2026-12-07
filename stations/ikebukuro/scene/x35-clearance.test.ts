@@ -38,14 +38,21 @@ it("keeps the x35 escalator dressing out of the surveyed stair divider", async (
 
   const dressing = new THREE.Box3();
   const matrix = new THREE.Matrix4();
+  let handrailTop = -Infinity;
+  let balustradeTop = -Infinity;
   for (const object of group.children as THREE.InstancedMesh[]) {
+    const material = object.material as THREE.Material;
     object.getMatrixAt(0, matrix);
     matrix.premultiply(frame);
     const vertices = object.geometry.getAttribute("position");
     for (let i = 0; i < vertices.count; i++) {
       dressing.expandByPoint(point.fromBufferAttribute(vertices, i).applyMatrix4(matrix));
+      if (vertices.getX(i) >= 0) continue; // Only the divider-side belt and glass.
+      if (material.name === "gteki_rubber_black") handrailTop = Math.max(handrailTop, point.y);
+      if (material.name === "gteki_glass_clear") balustradeTop = Math.max(balustradeTop, point.y);
     }
   }
   const overlap = dressing.isEmpty() || divider.isEmpty() || dressing.intersectsBox(divider);
   expect(overlap, `x35 dressing max X ${dressing.max.x}, divider min X ${divider.min.x}`).toBe(false);
+  expect(handrailTop, "x35 divider-side handrail must crest above the balustrade").toBeGreaterThan(balustradeTop);
 });
