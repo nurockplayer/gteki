@@ -23,6 +23,7 @@ function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THREE.Text
   const material = (color: number) => new T.MeshStandardMaterial({ color, envMap, envMapIntensity: 0.7, roughness: 0.88, vertexColors: true });
   const coat = material(jacket), legs = material(trousers), skin = material(0xc69374), hair = material(0x282425), shoes = material(0x393833);
   const root = new T.Group();
+  root.userData.gteki_role = "character";
   const pivot = (parent: THREE.Group, name: string, x: number, y: number, z = 0) => {
     const joint = new T.Group();
     joint.name = name;
@@ -131,6 +132,7 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
 
   return {
     root,
+    fruitSellerFeet: fruit.root.position,
     forEachCommuterUpperBody(visit: VisitUpperBody) {
       commuter.visitUpperBody(visit, -2);
       visit(matCorners, mat.matrixWorld, -2);
