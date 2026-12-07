@@ -64,12 +64,11 @@ it("keeps Tobu crowds visible and B1 preview geometry off public graph nodes", (
     });
     expect(overlaps).toEqual([]);
 
-    // Vertical rays miss the upright sign planes, so check the board atlas mesh's footprint.
+    // Vertical rays miss the upright sign planes, so check all B1 board batches.
     const boardBounds = new THREE.Box3();
     interior.root.traverse(object => {
-      if (!(object instanceof THREE.Mesh) || !(object.material.map instanceof THREE.CanvasTexture)) return;
-      const bounds = new THREE.Box3().setFromBufferAttribute(object.geometry.getAttribute("position"));
-      if (bounds.min.y > plan.height("B1") && bounds.max.y < top) boardBounds.union(bounds);
+      if (!(object instanceof THREE.Mesh) || !object.name.startsWith("retail-board-B1-")) return;
+      boardBounds.union(new THREE.Box3().setFromBufferAttribute(object.geometry.getAttribute("position")));
     });
     const hall = plan.plate("B1").bounds;
     expect(boardBounds.isEmpty()).toBe(false);
