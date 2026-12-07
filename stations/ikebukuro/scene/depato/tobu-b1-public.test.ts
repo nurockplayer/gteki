@@ -64,11 +64,15 @@ it("keeps Tobu crowds visible and B1 preview geometry off public graph nodes", (
     });
     expect(overlaps).toEqual([]);
 
-    // Vertical rays miss the upright sign planes, so check all B1 board batches.
+    // Vertical rays miss upright signs. Check tenant signs and store board batches.
     const boardBounds = new THREE.Box3();
     interior.root.traverse(object => {
-      if (!(object instanceof THREE.Mesh) || !object.name.startsWith("retail-board-B1-")) return;
-      boardBounds.union(new THREE.Box3().setFromBufferAttribute(object.geometry.getAttribute("position")));
+      if (!(object instanceof THREE.Mesh)) return;
+      const storeBoard = object.name.startsWith("retail-board-B1-");
+      const canvasSign = object.material.map instanceof THREE.CanvasTexture;
+      if (!storeBoard && !canvasSign) return;
+      const bounds = new THREE.Box3().setFromBufferAttribute(object.geometry.getAttribute("position"));
+      if (storeBoard || (bounds.min.y > plan.height("B1") && bounds.max.y < top)) boardBounds.union(bounds);
     });
     const hall = plan.plate("B1").bounds;
     expect(boardBounds.isEmpty()).toBe(false);
