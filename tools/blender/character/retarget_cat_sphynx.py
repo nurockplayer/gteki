@@ -29,6 +29,20 @@ for side in ("L", "R"):
         JOINTS.update({bone: f"{joint}.{side}" for bone, joint in zip(chain, source)})
         LEGS[chain] = f"{prefix[0]}_digit3_02.{side}"
 
+HIND_CHAINS = [chain for chain in LEGS if chain[0].startswith("hind")]
+FORE_ROOTS = [chain[0] for chain in LEGS if chain[0].startswith("fore")]
+TAIL = tuple(f"tail_{i:02}" for i in range(1, 7))
+
+
+def rear_frame(hips, shoulders):
+    from mathutils import Vector
+
+    centre = (hips[0] + hips[1]) / 2
+    forward = (shoulders[0] + shoulders[1]) / 2 - centre
+    lateral = Vector((-forward.y, forward.x, 0)).normalized()
+    width = (hips[0] - hips[1]).dot(lateral)
+    return centre, lateral if width > 0 else -lateral, abs(width)
+
 
 def source_samples(path, arm):
     """Read the action curves in Blender at the scene's 30 fps bake rate."""
@@ -81,7 +95,22 @@ def source_samples(path, arm):
                 rotations[bone] = undo_align @ undo_rest @ pose @ align
             feet = {chain: offsets[chain] + scale * (turn @ source.pose.bones[toe].head)
                     for chain, toe in LEGS.items()}
-            frames.append((rotations, scale * (turn @ (pelvis.head - pelvis.bone.head_local)), feet))
+            directions, stance_widths = {}, {}
+            if clip != "idle":
+                def point(name):
+                    return turn @ source.pose.bones[JOINTS[name]].head
+
+                # Bind-space deltas alone preserve Fripouille's inward hind chain and drooping tail.
+                # Transfer the posed segment directions while keeping the target's lengths and twist.
+                for chain in (*HIND_CHAINS, TAIL):
+                    for joint, child in zip(chain, chain[1:]):
+                        directions[joint] = child, point(child) - point(joint)
+                directions[TAIL[-1]] = None, point(TAIL[-1]) - (turn @ source.pose.bones["tail_08"].head)
+                centre, lateral, width = rear_frame([point(chain[0]) for chain in HIND_CHAINS],
+                                                    [point(name) for name in FORE_ROOTS])
+                stance_widths = {chain: (point(chain[-1]) - centre).dot(lateral) / width for chain in HIND_CHAINS}
+            travel = scale * (turn @ (pelvis.head - pelvis.bone.head_local))
+            frames.append((rotations, travel, feet, directions, stance_widths))
         samples[clip] = frames
 
     for obj in imported:
@@ -96,7 +125,7 @@ def fit_contacts(arm, frames, raw, idle):
     goals = [{chain: pose[chain[-1]].copy() for chain in LEGS} for pose in raw]
     strokes = []
     for chain in LEGS:
-        points = [feet[chain] for _, _, feet in frames[:-1]]
+        points = [feet[chain] for _, _, feet, _, _ in frames[:-1]]
         floor = min(point.z for point in points)
         rest_z = arm.data.bones[chain[-1]].head_local.z
         n = len(points)
@@ -139,7 +168,7 @@ def fit_contacts(arm, frames, raw, idle):
     return goals
 
 
-def skeleton_pose(bones, relative, rotations, travel):
+def skeleton_pose(bones, relative, rotations, travel, directions):
     """Evaluate the target FK in armature coordinates, retaining its bind lengths."""
     positions, oriented = {}, {}
     for bone in bones:
@@ -148,9 +177,16 @@ def skeleton_pose(bones, relative, rotations, travel):
         if bone.parent:
             parent = bone.parent.name
             positions[name] = positions[parent] + oriented[parent] @ offset
-            oriented[name] = oriented[parent] @ rest @ rotations[name]
+            basis = oriented[parent] @ rest
         else:
-            positions[name], oriented[name] = offset.copy(), rest @ rotations[name]
+            positions[name], basis = offset.copy(), rest
+        oriented[name] = basis @ rotations[name]
+        if name in directions:
+            child, direction = directions[name]
+            offset = relative[child][0] if child else bone.matrix_local.inverted() @ bone.tail_local
+            swing = (oriented[name] @ offset).rotation_difference(direction)
+            oriented[name] = swing @ oriented[name]
+            rotations[name] = basis.inverted() @ oriented[name]
         if name == "spine_01":
             positions[name] += travel
     return positions, oriented
@@ -216,14 +252,21 @@ def retarget(path, arm, contact_vertices, reach_ratio):
     samples = source_samples(path, arm)
     baked, references = {}, {}
     for clip, frames in samples.items():
-        raw = [skeleton_pose(bones, relative, rotations, travel) for rotations, travel, _ in frames]
+        raw = [skeleton_pose(bones, relative, rotations, travel, directions)
+               for rotations, travel, _, directions, _ in frames]
         goals = fit_contacts(arm, frames, [positions for positions, _ in raw], clip == "idle")
         pelvis_space = relative["root"][1] @ relative["spine_01"][1]
         max_slide = 0.0
         baked[clip], references[clip] = [], []
-        for (rotations, travel, _), (positions, oriented), feet in zip(frames, raw, goals):
+        for (rotations, travel, _, _, stance_widths), (positions, oriented), feet in zip(frames, raw, goals):
             references[clip].append(rotations.copy())
             locations = {"spine_01": pelvis_space.inverted() @ travel}
+            if stance_widths:
+                centre, lateral, width = rear_frame([positions[chain[0]] for chain in HIND_CHAINS],
+                                                    [positions[name] for name in FORE_ROOTS])
+                for chain, share in stance_widths.items():
+                    foot = feet[chain]
+                    foot += (share * width - (foot - centre).dot(lateral)) * lateral
             for chain, foot in feet.items():
                 shift = fit_leg(relative, chain, positions, oriented, rotations, foot, soles[chain], reach_ratio)
                 locations[chain[0]] = shift
