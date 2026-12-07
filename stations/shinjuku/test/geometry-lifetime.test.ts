@@ -49,7 +49,7 @@ describe("station geometry lifetime", () => {
     expect(result.live).toBe(128); // #221: +3 render-only room floors (B1, B3, B6); vertical pass: +2 (risers, truss); #744: -24 coverage-portal quads, -6 level-B6 batches
     // #645 step 2c: lift-door clearances split two restricted boundaries (+5,184 B); the shaft-geometry
     // cut of the join:/return: pieces inside a stop square then removes 44,592 B.
-    expect(result.bytes).toBe(17306186); // #1975 (2026-12-05 JST): close the B3 seam with a two-sided upper panel (+280 B).
+    expect(result.bytes).toBe(17311646); // #1975 (2026-12-05 JST): close the B3 seam with a two-sided upper panel (+280 B).
     // #49 retains two clipped render-only shell batches: +217,498 B and +5,055 triangles
     // after #316 stopped letting surfaces below the runs suppress the shell.
     // #789 updates the expected buffers for the repaired display heights; the
@@ -62,7 +62,8 @@ describe("station geometry lifetime", () => {
     // #1238/#1243 (2026-11-16 JST): inset stair render surfaces and reparent preview roofs.
     // #1391 (2026-11-17 JST): owned-roof linear lights; all other meshes unchanged.
     // #2029 (2026-12-07 JST): the B1 stair side panel and its stringers change geometry, with the same buffer sizes.
-    expect(result.geometryHash).toBe("9f927e1a4f265e2e0eb53393793545e58ef7784c3ece9f5f031eb6864d774095");
+    // #2030 (2026-12-07 JST): fit the B3 guard frames and their signs around the escalator newels.
+    expect(result.geometryHash).toBe("f09dffe5422d2789e57a3795425b90d19dbe977e27b83c8d832a645f51bfa2ae");
   }, 60_000);
 
   // #968: no closure defined inside assembleScene is reachable from the returned scene, so its scope (the

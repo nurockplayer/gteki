@@ -80,22 +80,23 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // #1975 (2026-12-05 JST): trim the B3 sleeve to the adjoining panels and separate the skirt from the glass.
 // #2029 (2026-12-07 JST): B1 side panel and stringers change geometry, stairwell finish tags change root metadata,
 // and the nosing camera target changes the lists digest. Counts, bytes, appearance and textures stay the same.
+// #2030 (2026-12-07 JST): fit the B3 guard frames and signs, and move the corresponding walls and collider.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "5c907d3f496e04e02d11eaefd9f7f6f2e1125895f41e831fecf504e93b061e9a",
+    "geometryDigest": "c90fe25f0484d51fc2396ef5f2bc1e71abc9d9347538c963e51b4c2b29436c34",
     "appearanceDigest": "11be0466e83497f0111b5fa6228344fafc01a7d1a85ec920a4c03dd2778af599",
     "nodesDigest": "2ae9461058d6bf47e24a23e797b95f07dd964166388bdbca3cf206c03fa679dc",
     "texturesDigest": "8a422143d029be504bfd8474558739d87aa5388c9aa650bca5564c073b39fc8d",
     "meshes": 108,
-    "bytes": 17307314
+    "bytes": 17312774
   },
   "lists": {
-    "listsDigest": "84418634fa4eab8551e8d6d171930b4e0677cefadb4f3125fd6b60c4ca2387d2",
+    "listsDigest": "e82a9d1326aaaa8637949dcff41fdd64e703e4370b91521585e834f4bc600442",
     "counts": {
       "walkable": 442,
       "colliders": 2,
       "cameraBlockers": 13,
-      "walls": 14860
+      "walls": 14863
     }
   }
 };

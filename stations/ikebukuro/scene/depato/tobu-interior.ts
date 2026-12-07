@@ -327,9 +327,12 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       // Place the Tobu sign in the diagonal walk off the up escalator, below the HUD.
       const seibuB2=plan.input.store.id==="seibu-ikebukuro" && l.floor.level==="B2";
       for(const bank of l.directoryBanks){
-        if(tobu && l.index>=3)board(bank.x+3.3,l.y+2.45,bank.to+7.2,label,0,3.4,0.45);
-        else board(bank.x,l.y+l.clear-(seibuB2?0.83:0.48),bank.to+(seibuB2?6:5),label,0,3.4,0.45);
-        accents.push(cube(bank.x,l.y+l.clear-0.24,bank.to+(seibuB2?6:5),3.4,0.08,0.075));
+        const tobuB1=tobu && l.floor.level==="B1";
+        const signZ=tobuB1?bounds.back-0.5:bank.to+(seibuB2?6:5);
+        if(tobuB1)board(bank.x,l.y+l.clear-0.48,signZ,label,Math.PI,3.4,0.45,false);
+        else if(tobu && l.index>=3)board(bank.x+3.3,l.y+2.45,bank.to+7.2,label,0,3.4,0.45);
+        else board(bank.x,l.y+l.clear-(seibuB2?0.83:0.48),signZ,label,0,3.4,0.45);
+        accents.push(cube(bank.x,l.y+l.clear-0.24,signZ,3.4,0.08,0.075));
       }
       if(l.incoming){
         const {x,from,to}=l.incoming;
@@ -351,7 +354,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
         board((left+right)/2,l.y+2.2,front,roofRow,0,3.4,0.5);
       }
       if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic("#e5d9c4")));}
-      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(style[0])));}
+      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());const mesh=new THREE.Mesh(g,basic(style[0]));mesh.name=`retail-board-${l.floor.level}-trim`;group.add(mesh);}
       if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glow));}
       // Station whole-body people use short, narrow counter-side paths, away from circulation.
       const lanes:Record<string,Lane>={};
@@ -363,9 +366,9 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       const crowd=buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),ctx.quality==="low"?4:Math.min(8,paths.length),envMap!,lanes);
       crowds.push(crowd);if(crowd)group.add(crowd.group);
       if(detail.length){const g=mergeGeometries(detail);retain(g);detail.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,counterMat));}
-      if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,bronze));}
+      if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());const mesh=new THREE.Mesh(g,bronze);mesh.name=`retail-board-${l.floor.level}-frame`;group.add(mesh);}
       if(glassPieces.length){const g=mergeGeometries(glassPieces);retain(g);glassPieces.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glassMat));}
-      if(signs.length){const g=mergeGeometries(signs);retain(g);signs.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,boardMaterial));}
+      if(signs.length){const g=mergeGeometries(signs);retain(g);signs.forEach(g=>g.dispose());const mesh=new THREE.Mesh(g,boardMaterial);mesh.name=`retail-board-${l.floor.level}-atlas`;group.add(mesh);}
     }
     for(const lower of levels.slice(0,-1)){
       const pair=flights.filter(f=>f.lower===lower.index);
