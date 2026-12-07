@@ -3583,7 +3583,7 @@ def main():
 
     sit = sit_setup(arm, OFF_EPS)
     soles = {paw_group(leg): CONTACT_VERTICES[leg["key"]] for leg in LEGS}
-    retargeted, references = sphynx.retarget(args.sphynx, arm, soles, REACH_LIMIT - .001)
+    retargeted, references = sphynx.retarget(args.sphynx, arm, body, soles, REACH_LIMIT - .001)
     for clip, frames in retargeted.items():
         CLIPS[clip] = dict(frames=len(frames) - 1, sample=1)
     with args.sphynx.open("rb") as file:
