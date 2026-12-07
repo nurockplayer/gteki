@@ -1868,7 +1868,14 @@ export class App {
     const end = this.s.instructions.at(-1);
     // Guide distance and route length are summed in different coordinate frames.
     if (end?.modeledEnd && this.guideS >= this.guidePace.totalM - 10 - 1e-6) return end;
-    return this.s.instructions[this.s.activeInstruction];
+    const index = this.s.activeInstruction;
+    const current = this.s.instructions[index];
+    const next = this.s.instructions[index + 1];
+    // After taking the first of two close turns, cue the next bend shown by the route ribbon.
+    const opposite = current?.kind === "turn_left" && next?.kind === "turn_right" ||
+      current?.kind === "turn_right" && next?.kind === "turn_left";
+    if (opposite && this.guideS >= this.guideStarts[index]! + 1 && this.guideStarts[index + 1]! - this.guideS <= 6 + 1e-6) return next;
+    return current;
   }
 
   /** Announce the displayed instruction once per change; forgotten outside the guide. */

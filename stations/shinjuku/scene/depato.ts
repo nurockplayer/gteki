@@ -314,9 +314,11 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
   for (const [building, regions] of facadeCuts) cutRegions(building, regions, resources);
   scene.root.add(...pavement);
   // The NEWoMan well already has guards. A generated cross-rail closes the stacked mezzanine flights.
-  scene.root.userData.modelledStairwellRailEdges = ctx.bundle.edges
-    .filter(e => e.mode === "escalator" && e.id.startsWith("depato-newoman-shinjuku-"))
-    .map(e => e.id);
+  const railEdges = ctx.bundle.edges.filter(e => e.mode === "escalator" && e.id.startsWith("depato-newoman-shinjuku-"));
+  scene.root.userData.modelledStairwellRailEdges = [
+    ...(scene.root.userData.modelledStairwellRailEdges ?? []),
+    ...railEdges.map(e => e.id),
+  ];
 
   const interiors = new Map<number, ReturnType<typeof buildDepatoInterior>>();
   const pending = new Set(layouts.keys());
