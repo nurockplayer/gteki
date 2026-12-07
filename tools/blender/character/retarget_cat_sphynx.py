@@ -256,20 +256,19 @@ def fit_leg(relative, chain, positions, oriented, rotations, goal, sole, reach_r
     end = centres[-1]
     paw_orientation = bases[-1] @ rotations[chain[-1]]
     if fore_reach:
-        forward, minimum, maximum, swing_floor = fore_reach
-    if fore_reach and goal.z > swing_floor:
+        forward, minimum, swing_floor = fore_reach
         span = end - start
         reach = span.dot(forward)
-        radius = math.hypot(reach, span.z)
-        desired = min(radius, max(minimum, min(maximum, reach)))
-        # Extend the airborne stroke about the fitted shoulder, leaving stance untouched.
-        pitch = math.asin(desired / radius) - math.atan2(reach, -span.z)
-        swing = Quaternion(forward.cross(Vector((0, 0, 1))), pitch)
-        rotations[root] = space.inverted() @ swing @ space @ rotations[root]
-        rotations[chain[-1]] = (swing @ bases[-1]).inverted() @ paw_orientation
-        correction = swing @ span - span
-        goal = goal + correction
-        end += correction
+        if goal.z > swing_floor and 0 < reach < minimum:
+            radius = math.hypot(reach, span.z)
+            # Extend only the forward half of swing, where pitching raises the paw.
+            pitch = math.asin(min(1, minimum / radius)) - math.atan2(reach, -span.z)
+            swing = Quaternion(forward.cross(Vector((0, 0, 1))), pitch)
+            rotations[root] = space.inverted() @ swing @ space @ rotations[root]
+            rotations[chain[-1]] = (swing @ bases[-1]).inverted() @ paw_orientation
+            correction = swing @ span - span
+            goal = goal + correction
+            end += correction
     sole_height = -min((paw_orientation @ point).z for point in sole)
     grounded = goal.copy()
     grounded.z = max(goal.z, sole_height)
@@ -429,7 +428,6 @@ def retarget(path, arm, baseline, contact_vertices, reach_ratio):
         raw = [skeleton_pose(bones, relative, rotations, travel, directions)
                for rotations, travel, _, directions, *_ in frames]
         goals = fit_contacts(arm, frames, [positions for positions, _ in raw], clip == "idle")
-        peak_fore_reach = max((share for frame in frames for share in frame[6].values()), default=0)
         pelvis_space = relative["root"][1] @ relative["spine_01"][1]
         max_slide = 0.0
         baked[clip], references[clip] = [], []
@@ -452,7 +450,7 @@ def retarget(path, arm, baseline, contact_vertices, reach_ratio):
                     cycle = len(frames) - 1
                     stride = goals[(i + 1) % cycle][chain].y - goals[(i - 1) % cycle][chain].y
                     rest_z = arm.data.bones[chain[-1]].head_local.z
-                    lift = rest_z + .015 if stride > 0 else 0
+                    lift = rest_z + .015 if clip == "run" and stride > 0 else 0
                     if lift:
                         foot.z = max(foot.z, min(.022 * centre.z, stride * .15))
                     fit_hind_leg(relative, chain, positions, oriented, rotations, foot, soles[chain], reach_ratio,
@@ -460,7 +458,7 @@ def retarget(path, arm, baseline, contact_vertices, reach_ratio):
                 for chain, share in fore_reaches.items():
                     length = sum(relative[name][0].length for name in chain[1:])
                     rest_z = arm.data.bones[chain[-1]].head_local.z
-                    reach_goals[chain] = (forward, .90 * share * length, .91 * peak_fore_reach * length, rest_z + .014)
+                    reach_goals[chain] = (forward, .90 * share * length, rest_z + .014)
             for chain, foot in feet.items():
                 if chain in stance_widths:
                     continue
