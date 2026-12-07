@@ -96,6 +96,11 @@ precedence = "override"
 SPDX-FileCopyrightText = ["guillaume bolis", "Sphynx Cat by https://animalanimator.com", "modifications GTEki contributors"]
 SPDX-License-Identifier = "CC-BY-4.0"
 
+[[annotations]]
+path = "tools/blender/character/cat_gait_reference.json"
+SPDX-FileCopyrightText = ["Sphynx Cat by https://animalanimator.com", "reference measurements by GTEki contributors"]
+SPDX-License-Identifier = "CC-BY-4.0"
+
 # --- 3. AI-generated 2D images: CC0-1.0 ----------------------------------------------------
 # Generated 2026-10-20 with OpenAI image generation through Codex; prompts, hashes and the
 # "AI-generated" label are in assets/library/source/posters/provenance.json. Fictional only:
