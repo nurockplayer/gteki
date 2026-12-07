@@ -119,10 +119,10 @@ describe("rail placements are derived from the existing fence label stretches", 
   const placed = railPlacements(marks, pitch);
   const railedMarks = new Set(placed.map((p) => p.mark));
 
-  it("pins the counts: 80 stretches, 62 get rails (259 modules), 18 shorter than 1.8 m keep the board", () => {
-    expect(marks.length).toBe(80);
-    expect(railedMarks.size).toBe(62);
-    expect(placed.length).toBe(259);
+  it("pins the counts: 84 stretches, 64 get rails (261 modules), 20 shorter than 1.8 m keep the board", () => {
+    expect(marks.length).toBe(84);
+    expect(railedMarks.size).toBe(64);
+    expect(placed.length).toBe(261);
     const len = (m: (typeof marks)[number]) => Math.hypot(m.b[0]! - m.a[0]!, m.b[1]! - m.a[1]!);
     marks.forEach((m, i) => expect(railedMarks.has(i), `mark ${i}`).toBe(len(m) >= MIN_RAIL_M));
   });
@@ -205,8 +205,8 @@ describe("loadKit", () => {
       const h = host([`kit/high/${RAIL}.glb`, `kit/low/${RAIL}.glb`]);
       const loaded = await loadKit(THREE, h, kit, fences.marks, low);
       expect(h.loadGlb.mock.calls.map((c) => c[0])).toEqual(low ? [] : [`kit/high/${RAIL}.glb`]);
-      expect(loaded.placements.length).toBe(low ? 0 : 259);
-      expect(loaded.railed.size).toBe(low ? 0 : 62);
+      expect(loaded.placements.length).toBe(low ? 0 : 261);
+      expect(loaded.railed.size).toBe(low ? 0 : 64);
     }
   });
 
@@ -233,8 +233,8 @@ describe("loadKit", () => {
     const meshes = group.children as THREE.InstancedMesh[];
     expect(meshes.every((m) => m.isInstancedMesh && m.userData.gteki_role === "kit_fence_rail")).toBe(true);
     expect(meshes.length).toBe(60 * 2); // 60 tiles x 2 visible meshes; COL_ and SOCKET_ are not drawn
-    expect(meshes.reduce((n, m) => n + m.count, 0)).toBe(259 * 2);
-    expect(stats).toMatchObject({ modules: 259, tiles: 60, drawCallsAllTiles: 120, trianglesAllTiles: 259 * 2 * 12 });
+    expect(meshes.reduce((n, m) => n + m.count, 0)).toBe(261 * 2);
+    expect(stats).toMatchObject({ modules: 261, tiles: 60, drawCallsAllTiles: 120, trianglesAllTiles: 261 * 2 * 12 });
     expect(stats.trianglesWorstTile).toBeLessThanOrEqual(stats.trianglesAllTiles);
     // Visual only: nothing here is a walker collider or a floor.
     expect(group.userData.gteki_role).toBe("kit");
@@ -337,8 +337,8 @@ describe("the access fences: labels move onto the rails, the collider does not c
       // vertex 2 is the top end: the same 0.6 m panel as a free-standing board, low on the rail
       expect(pa[lo + 7]! - pb[lo + 7]!).toBeCloseTo(0, 4);
     });
-    expect(moved).toBe(62);
-    expect(kept).toBe(18);
+    expect(moved).toBe(64);
+    expect(kept).toBe(20);
     // the two faces of a railed stretch are pushed to opposite sides
     const i = [...railed][0]!;
     const off = (face: number) => [pb[i * 36 + face * 18]! - pa[i * 36 + face * 18]!, pb[i * 36 + face * 18 + 2]! - pa[i * 36 + face * 18 + 2]!];
@@ -457,6 +457,30 @@ describe("representative gate arrays: the piece, the sites and the label", () =>
     }
   });
 
+  it("keeps the access fence clear of the JR South Gate array and its aisles", () => {
+    const gate = gatePlacements(GATE, piece, graph).find((p) => p.node === "g_jr_s")!;
+    const { bounds_m: bounds }: { bounds_m: { min: [number, number, number]; max: [number, number, number] } } =
+      JSON.parse(fs.readFileSync(path.join(REPO, "assets/library/manifest.json"), "utf8"))
+        .assets.find((asset: { id: string }) => asset.id === GATE);
+    const gateVolume = new THREE.Box3(new THREE.Vector3(...bounds.min), new THREE.Vector3(...bounds.max));
+    const centre = toRenderer(gate.x, gate.y, gate.z + gate.lift);
+    const forward = toRenderer(gate.dir[0], gate.dir[1], 0);
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0));
+    const collider = buildFenceCollider(THREE, fences.fences, toRenderer);
+    const vertices = collider.geometry.getAttribute("position");
+    const local = (i: number) => {
+      const delta = new THREE.Vector3().fromBufferAttribute(vertices, i).sub(centre);
+      return new THREE.Vector3(delta.dot(right) + gate.aisleCentreX, delta.y, -delta.dot(forward) - gate.depth / 2);
+    };
+    const overlaps = [];
+    for (let i = 0; i < vertices.count; i += 3) {
+      if (gateVolume.intersectsTriangle(new THREE.Triangle(local(i), local(i + 1), local(i + 2)))) overlaps.push(i / 3);
+    }
+    collider.geometry.dispose();
+    collider.material.dispose();
+    expect(overlaps).toEqual([]);
+  });
+
   it("refuses to place a gate array whose manifest entry lacks the label, or carries a different one", () => {
     const bad: KitPiece[] = [
       { ...piece, representative: undefined },
@@ -525,7 +549,7 @@ describe("representative gate arrays: what loadKit builds", () => {
       // phones load the gate array only (rails are desktop only)
       expect(h.loadGlb.mock.calls.map((c) => c[0]).sort()).toEqual(low ? [`kit/low/${GATE}.glb`] : [`kit/high/${GATE}.glb`, `kit/high/${RAIL}.glb`].sort());
       expect(loaded.gates.map((g) => g.node)).toEqual(GATE_NODES);
-      expect(loaded.placements.length).toBe(low ? 0 : 259); // the rails are unchanged on desktop
+      expect(loaded.placements.length).toBe(low ? 0 : 261); // the rails are unchanged on desktop
     }
     const h = host();
     const noGraph = await loadKit(THREE, h, kit, fences.marks, false);
@@ -636,7 +660,7 @@ describe("representative gate arrays: what loadKit builds", () => {
     for (const h of cases) {
       const loaded = await loadKit(THREE, h, kit, fences.marks, false, graph);
       expect(loaded.gates).toEqual([]);
-      expect(loaded.placements.length).toBe(259);
+      expect(loaded.placements.length).toBe(261);
       expect(gateGroup(loaded.build(THREE, env, toRenderer).group)).toBeUndefined();
     }
     expect(warn).toHaveBeenCalledTimes(3);
@@ -731,7 +755,7 @@ describe("camera-only JR gate metadata (#1378)", () => {
         expect(metadata.cabinets[0]!.getCenter(new THREE.Vector3()).distanceTo(new THREE.Vector3(-.82, .46, -.95))).toBeLessThan(1e-12);
       }
     });
-    expect(fences.marks).toHaveLength(80);
+    expect(fences.marks).toHaveLength(84);
     loaded.dispose();
   });
 });

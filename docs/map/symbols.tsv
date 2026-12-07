@@ -1063,7 +1063,7 @@ committed	const	stations/ikebukuro/pipeline/access_seal.ts
 glbRoles	function	stations/ikebukuro/pipeline/access_seal.ts
 heightsAt	function	stations/ikebukuro/pipeline/access_seal.ts
 inPoly	function	stations/ikebukuro/pipeline/access_seal.ts
-routable	const	stations/ikebukuro/pipeline/access_seal.ts
+routable	function	stations/ikebukuro/pipeline/access_seal.ts
 Audit	interface	stations/ikebukuro/pipeline/audit_assets.ts
 INLINE_LIMIT_BYTES	const	stations/ikebukuro/pipeline/audit_assets.ts
 STATION_DIR	const	stations/ikebukuro/pipeline/audit_assets.ts
