@@ -27,7 +27,7 @@ import { loadShopKit, type LoadedShopKit, type Opening, type Shop } from "../../
 import type { KitManifest } from "../../ikebukuro/scene/kit.ts";
 import { createTrainSound } from "./train-sound.ts";
 import { createEscalatorSound } from "./escalator-sound.ts";
-import { crowdEdges } from "./explorer-crowd.ts";
+import { crowdEdges, EXIT_1_OPENING_WALK } from "./explorer-crowd.ts";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import { createAmbience } from "../../ikebukuro/scene/ambience.ts";
 import { createStreetAmbience } from "../../ikebukuro/scene/street-ambience.ts";
@@ -746,7 +746,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
       timeBand, [], crowdInterior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext,
       crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined,
-      source => { forEachCommuterUpperBody = source; })
+      source => { forEachCommuterUpperBody = source; },
+      ctx.previewNext ? EXIT_1_OPENING_WALK : undefined)
     : null;
   if (crowd) {
     if (crowdInterior) {
@@ -840,6 +841,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     ...(crowd ? {
       reactToCat: crowd.reactToCat,
       forEachCommuterUpperBody,
+      holdOpeningWalk: crowd.holdOpeningWalk,
       setCameraNearFade: crowdNearCull(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),
