@@ -34,7 +34,11 @@ it("shows the turn drawn on the B1 floor six metres before sign 2d2bc35b", () =>
   expect(app.guideHudInstruction().kind).toBe(cross < 0 ? "turn_right" : "turn_left");
 });
 
-it("shows the straight-through junction cue in both guide card sizes on the Exit 1 to Exit 3 route", async () => {
+it.each([
+  { guideS: 43, expected: "Turn right" },
+  { guideS: 178.7, expected: "Continue straight through the junction" },
+  { guideS: 248.8, expected: "Turn left" },
+])("shows $expected at $guideS m on the Exit 1 to Exit 3 guide", async ({ guideS, expected }) => {
   const { bundle } = loadShinjukuBundle();
   const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
   const destination = bundle.pois.find(p => p.id === "poi:exit:3")!;
@@ -42,12 +46,9 @@ it("shows the straight-through junction cue in both guide card sizes on the Exit
   if (!route.ok) throw new Error(route.message);
   const polyline = routePolyline(bundle, route, undefined, navmesh.edges, navmesh.joins);
   const instructions = describeRoute(bundle, route, "en", destination, origin);
-  const guideS = 178.7;
   const stepIndex = polyline[samplePolyline(polyline, cumulativeLengths(polyline), guideS).segment + 1]!.stepIndex;
   const activeInstruction = instructions.findIndex(ins => ins.stepIndexes.includes(stepIndex));
   const current = instructions[activeInstruction]!;
-  expect(current.junctions).toContainEqual(expect.objectContaining({ action: "straight", stepIndex: stepIndex + 1 }));
-  expect(instructions[activeInstruction + 1]?.kind).toBe("turn_right");
   const root = document.createElement("div");
   const app = new App(root) as unknown as {
     explorer: Explorer;
@@ -66,16 +67,15 @@ it("shows the straight-through junction cue in both guide card sizes on the Exit
   document.body.append(root);
   try {
     app.renderHud();
-    expect(root.querySelector(".guide-card-line")?.textContent).toBe("Turn left");
     app.onGuideProgress({ s: guideS, stepIndex, done: false });
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 
     const card = root.querySelector<HTMLButtonElement>("button.guide-card")!;
     const cue = () => card.querySelector(".guide-card-line")?.textContent;
+    expect(cue()).toBe(expected);
     card.click();
-    expect(cue()).toMatch(/^continue straight/i);
-    card.click();
-    expect(cue()).toMatch(/^continue straight/i);
+    expect(cue()?.startsWith(expected)).toBe(true);
+    expect(cue()).toContain(current.text);
   } finally {
     root.remove();
   }
