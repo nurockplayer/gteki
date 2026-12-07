@@ -718,6 +718,10 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   const visibleSoffits = [...layout.soffits.filter((s) => !/^shaft-(roof|invert|collar):/.test(s.spaceId)), ...layout.shaftFinishes];
   const root = new THREE.Group();
   root.name = "shinjuku-e27";
+  // The generic well finish lands inside the wider B1 flight beside sign 2d2bc35b.
+  const b1SignFlight = "e:c2c4ebb36e374e1da3dde94d3a5257d6";
+  root.userData.modelledStairwellSlabEdges = [b1SignFlight];
+  root.userData.modelledStairwellRailEdges = [b1SignFlight];
   root.userData.modelledStairEdges = layout.runs.filter((r) => r.mode === "stairs").map((r) => r.edgeId);
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
@@ -1203,7 +1207,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const skirtTop = 0.22;
       const exit1InnerSkirt = r.edgeId === "e:e1fa653048b94a5695777d1063b34417" &&
         d.x * (w.a.y - r.a.y) - d.y * (w.a.x - r.a.x) < 0;
-      if (r.mode === "stairs") {
+      if (r.mode === "stairs" && r.edgeId !== b1SignFlight) {
         panel.profile!.bottomA = za + 0.15;
         panel.profile!.bottomB = zb + 0.15;
       } else if (exit1InnerSkirt) {
@@ -1218,11 +1222,14 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const a = v3({ ...w.a, z: za + 0.96 }), b = v3({ ...w.b, z: zb + 0.96 });
       if (r.mode === "stairs") {
         handGeos.push(cylAlong(a, b, 0.026));
-        // Keep the dark stringer 5 mm inside the side-wall plane to avoid depth fighting.
-        const length = Math.sqrt(l2), nx = -d.y / length, ny = d.x / length;
-        const side = Math.sign((w.a.x - r.a.x) * nx + (w.a.y - r.a.y) * ny);
-        const inward = (p: XY) => ({ x: p.x - nx * side * 0.005, y: p.y - ny * side * 0.005 });
-        nosingGeos.push(enclosureWallGeometry({ ...w, a: inward(w.a), b: inward(w.b), profile: { bottomA: za - 0.12, bottomB: zb - 0.12, topA: za + 0.15, topB: zb + 0.15 } }));
+        // The B1 panel meets the treads directly to close the dark triangles along the side.
+        if (r.edgeId !== b1SignFlight) {
+          // Keep the dark stringer 5 mm inside the side-wall plane to avoid depth fighting.
+          const length = Math.sqrt(l2), nx = -d.y / length, ny = d.x / length;
+          const side = Math.sign((w.a.x - r.a.x) * nx + (w.a.y - r.a.y) * ny);
+          const inward = (p: XY) => ({ x: p.x - nx * side * 0.005, y: p.y - ny * side * 0.005 });
+          nosingGeos.push(enclosureWallGeometry({ ...w, a: inward(w.a), b: inward(w.b), profile: { bottomA: za - 0.12, bottomB: zb - 0.12, topA: za + 0.15, topB: zb + 0.15 } }));
+        }
         const mid = a.clone().add(b).multiplyScalar(0.5);
         handGeos.push(cylAlong(mid.clone().add(new THREE.Vector3(0, -0.16, 0)), mid, 0.015, 6));
       } else {

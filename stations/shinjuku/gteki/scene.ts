@@ -494,11 +494,6 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       return shaft;
     } } } : {}),
   });
-  // The B1 stair by sign 2d2bc35b already has full-width stair sides and guards.
-  // The narrower generic well finish landed inside the flight.
-  const b1SignFlight = "e:c2c4ebb36e374e1da3dde94d3a5257d6";
-  built.root.userData.modelledStairwellSlabEdges = [b1SignFlight];
-  built.root.userData.modelledStairwellRailEdges = [b1SignFlight];
   if (sceneQuery) for (const [floorId, group] of built.levelGroups) group.userData.floorId = floorId;
   if (!options.exitLook) installLightPreset(built.root, parseLightPreset(typeof location === "undefined" ? "" : location.search));
   const { layout } = built;
