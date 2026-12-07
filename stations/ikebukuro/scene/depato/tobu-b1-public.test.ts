@@ -63,6 +63,23 @@ it("keeps Tobu crowds visible and B1 preview geometry off public graph nodes", (
         .map(([kind]) => `${node.id}: ${kind}`);
     });
     expect(overlaps).toEqual([]);
+
+    // Vertical rays miss upright signs. Check tenant signs and store board batches.
+    const boardBounds = new THREE.Box3();
+    interior.root.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const storeBoard = object.name.startsWith("retail-board-B1-");
+      const canvasSign = object.material.map instanceof THREE.CanvasTexture;
+      if (!storeBoard && !canvasSign) return;
+      const bounds = new THREE.Box3().setFromBufferAttribute(object.geometry.getAttribute("position"));
+      if (storeBoard || (bounds.min.y > plan.height("B1") && bounds.max.y < top)) boardBounds.union(bounds);
+    });
+    const hall = plan.plate("B1").bounds;
+    expect(boardBounds.isEmpty()).toBe(false);
+    expect(boardBounds.min.x).toBeGreaterThanOrEqual(hall.left);
+    expect(boardBounds.max.x).toBeLessThanOrEqual(hall.right);
+    expect(boardBounds.min.z).toBeGreaterThanOrEqual(hall.front);
+    expect(boardBounds.max.z).toBeLessThanOrEqual(hall.back);
   } finally {
     interior.dispose();
     vi.unstubAllGlobals();
