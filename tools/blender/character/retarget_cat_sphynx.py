@@ -218,7 +218,7 @@ def skeleton_pose(bones, relative, rotations, travel, directions):
     return positions, oriented
 
 
-def fit_leg(relative, chain, positions, oriented, rotations, goal, sole, reach_ratio):
+def fit_leg(relative, chain, positions, oriented, rotations, goal, sole, reach_ratio, fore_reach=None):
     """Fit contact with small rotation offsets and a shoulder or hip translation."""
     import numpy as np
     from mathutils import Quaternion, Vector
@@ -253,15 +253,30 @@ def fit_leg(relative, chain, positions, oriented, rotations, goal, sole, reach_r
                 candidate = Quaternion(base.inverted() @ Vector(change), min(angle, angle_limit)) @ rotations[name]
                 deviation = 2 * math.acos(min(1.0, abs(original.dot(candidate))))
                 rotations[name] = original.slerp(candidate, angle_limit / deviation) if deviation > angle_limit else candidate
+    end = centres[-1]
     paw_orientation = bases[-1] @ rotations[chain[-1]]
+    if fore_reach:
+        forward, minimum, maximum = fore_reach
+        span = end - start
+        reach = span.dot(forward)
+        radius = math.hypot(reach, span.z)
+        desired = min(radius, max(minimum, min(maximum, reach)))
+        # Pitch the fitted leg at the shoulder and keep its planted endpoint and sole.
+        pitch = math.asin(desired / radius) - math.atan2(reach, -span.z)
+        swing = Quaternion(forward.cross(Vector((0, 0, 1))), pitch)
+        rotations[root] = space.inverted() @ swing @ space @ rotations[root]
+        rotations[chain[-1]] = (swing @ bases[-1]).inverted() @ paw_orientation
+        end = start + swing @ span
     sole_height = -min((paw_orientation @ point).z for point in sole)
     grounded = goal.copy()
     grounded.z = max(goal.z, sole_height)
-    return space.inverted() @ (grounded - centres[-1])
+    return space.inverted() @ (grounded - end)
 
 
-def fit_hind_leg(relative, chain, positions, oriented, rotations, goal, sole, reach_ratio):
+def fit_hind_leg(relative, chain, positions, oriented, rotations, goal, sole, reach_ratio, hip_axis):
     """Fit toe height and width with rotations around a fixed hip socket."""
+    from mathutils import Quaternion
+
     hip, knee, hock, paw = chain
     joints = (hip, knee, hock)
     points = [positions[name].copy() for name in chain]
@@ -276,22 +291,33 @@ def fit_hind_leg(relative, chain, positions, oriented, rotations, goal, sole, re
     reach = math.sqrt(max(0, limit**2 - delta.x**2 - delta.z**2))
     goal.y = points[0].y + max(-reach, min(reach, delta.y))
 
+    hip_basis = oriented[hip] @ rotations[hip].inverted()
+    bind_axis = hip_basis @ relative[knee][0]
+    bind_pitch = bind_axis - hip_axis * bind_axis.dot(hip_axis)
+
     for _ in range(35):
         points[-1] = goal.copy()
         for i in (2, 1, 0):
             points[i] = points[i + 1] + lengths[i] * (points[i] - points[i + 1]).normalized()
         points[0] = positions[hip]
-        for i in range(3):
+        # Bend the thigh in the pelvis plane. Leave abduction and roll at bind,
+        # and let the distal joints take the lateral correction.
+        knee_direction = points[1] - points[0]
+        knee_pitch = knee_direction - hip_axis * knee_direction.dot(hip_axis)
+        angle = math.atan2(hip_axis.dot(bind_pitch.cross(knee_pitch)), bind_pitch.dot(knee_pitch))
+        hip_rotation = Quaternion(hip_axis, angle)
+        points[1] = points[0] + hip_rotation @ bind_axis
+        for i in (1, 2):
             points[i + 1] = points[i] + lengths[i] * (points[i + 1] - points[i]).normalized()
         if (points[-1] - goal).length < .0001:
             break
 
-    basis = oriented[hip] @ rotations[hip].inverted()
+    basis = hip_basis
     for i, name in enumerate(joints):
         child = chain[i + 1]
         old_axis = oriented[name] @ relative[child][0]
         new_axis = points[i + 1] - points[i]
-        rotation = old_axis.rotation_difference(new_axis) @ oriented[name]
+        rotation = hip_rotation @ hip_basis if i == 0 else old_axis.rotation_difference(new_axis) @ oriented[name]
         rotations[name] = basis.inverted() @ rotation
         basis = rotation @ relative[child][1]
     rotations[paw] = basis.inverted() @ paw_orientation
@@ -318,33 +344,39 @@ def retarget(path, arm, contact_vertices, reach_ratio):
         raw = [skeleton_pose(bones, relative, rotations, travel, directions)
                for rotations, travel, _, directions, *_ in frames]
         goals = fit_contacts(arm, frames, [positions for positions, _ in raw], clip == "idle")
+        peak_fore_reach = max((share for frame in frames for share in frame[6].values()), default=0)
         pelvis_space = relative["root"][1] @ relative["spine_01"][1]
         max_slide = 0.0
         baked[clip], references[clip] = [], []
         for (rotations, travel, _, _, stance_widths, toe_heights, fore_reaches, _), (positions, oriented), feet in zip(frames, raw, goals):
             references[clip].append(rotations.copy())
             locations = {"spine_01": pelvis_space.inverted() @ travel}
+            reach_goals = {}
             if stance_widths:
                 centre, lateral, width = rear_frame([positions[chain[0]] for chain in HIND_CHAINS],
                                                     [positions[name] for name in FORE_ROOTS])
                 forward = sum((positions[name] for name in FORE_ROOTS), centre * -2)
                 forward.z = 0
                 forward.normalize()
+                hip_axis = (positions[HIND_CHAINS[0][0]] - positions[HIND_CHAINS[1][0]]).normalized()
                 for chain, share in stance_widths.items():
                     foot = feet[chain]
                     foot += (share * width - (foot - centre).dot(lateral)) * lateral
                     foot.z = toe_heights[chain] * centre.z
-                    fit_hind_leg(relative, chain, positions, oriented, rotations, foot, soles[chain], reach_ratio)
+                    fit_hind_leg(relative, chain, positions, oriented, rotations, foot, soles[chain], reach_ratio,
+                                 hip_axis)
                 for chain, share in fore_reaches.items():
                     foot = feet[chain]
                     length = sum(relative[name][0].length for name in chain[1:])
                     reach = (foot - positions[chain[0]]).dot(forward)
                     # Keep the contact stroke and restore the missing forward extension.
                     foot += max(0, .88 * share * length - reach) * forward
+                    reach_goals[chain] = (forward, .88 * share * length, .88 * peak_fore_reach * length)
             for chain, foot in feet.items():
                 if chain in stance_widths:
                     continue
-                shift = fit_leg(relative, chain, positions, oriented, rotations, foot, soles[chain], reach_ratio)
+                shift = fit_leg(relative, chain, positions, oriented, rotations, foot, soles[chain], reach_ratio,
+                                reach_goals.get(chain))
                 locations[chain[0]] = shift
                 max_slide = max(max_slide, shift.length)
             baked[clip].append({name: (locations.get(name, Vector()), rotation)
