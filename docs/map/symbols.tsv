@@ -1355,6 +1355,13 @@ AudioGainPolicy	interface	stations/shared/acoustic-zones.ts
 clampAudioGains	function	stations/shared/acoustic-zones.ts
 computeEmitterGain	function	stations/shared/acoustic-zones.ts
 resolveAcousticMix	function	stations/shared/acoustic-zones.ts
+CAT_CAMERA_PRESETS	const	stations/shared/cat-camera-rig.ts
+CatCameraInput	interface	stations/shared/cat-camera-rig.ts
+CatCameraPreset	interface	stations/shared/cat-camera-rig.ts
+CatCameraState	interface	stations/shared/cat-camera-rig.ts
+clampCameraAgainstObstacle	function	stations/shared/cat-camera-rig.ts
+createCatCameraState	function	stations/shared/cat-camera-rig.ts
+stepCatCameraRig	function	stations/shared/cat-camera-rig.ts
 CatCameoSpot	interface	stations/shared/cat-roster.ts
 HERO_CAT_ROSTER	const	stations/shared/cat-roster.ts
 HeroCatId	type	stations/shared/cat-roster.ts
