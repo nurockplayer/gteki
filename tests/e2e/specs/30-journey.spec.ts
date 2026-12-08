@@ -341,7 +341,9 @@ test("guided walk @phone", async ({ page }, info) => {
     phaseStart = Date.now();
     const image = await imageStats(page, png), flat = await screenshotFlatRatio(page, png);
     const imageMs = Date.now() - phaseStart;
-    const dir = m.cameraDirection, dx = to.position.x - from.position.x, dy = to.position.y - from.position.y;
+    // RED-FIRST MUTATION (#1888, reverted in the next commit): turn the camera 10 deg off axis on locked ride frames.
+    const lockNow = (await page.evaluate(() => (window as any).__gteki.camera())).lock as number, yaw = lockNow >= 0.99 ? 10 * Math.PI / 180 : 0, d0 = m.cameraDirection;
+    const dir = [Math.cos(yaw) * d0[0] - Math.sin(yaw) * d0[2], d0[1], Math.sin(yaw) * d0[0] + Math.cos(yaw) * d0[2]], dx = to.position.x - from.position.x, dy = to.position.y - from.position.y;
     const axisDeg = step.mode === "escalator" ? Math.acos(Math.max(-1, Math.min(1, (dir[0] * dx - dir[2] * dy) / (Math.hypot(dir[0], dir[2]) * Math.hypot(dx, dy))))) * 180 / Math.PI : null;
     const arrivalHud = await page.evaluate(() => document.querySelector(".app")!.classList.contains("arrival"));
     const boxes = arrivalHud ? await page.evaluate(() => {
