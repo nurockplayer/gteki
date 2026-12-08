@@ -479,7 +479,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   passages.push(new THREE.Box3(new THREE.Vector3(69.9, 28.35, -116.7), new THREE.Vector3(86.4, 32.1, -104.6)));
   // The cutter includes its boundary faces. Keep those faces outside each protected box too.
   passages.forEach(box => box.expandByScalar(0.001));
-  const rolloutCuts = [...rolloutRooms, ...rolloutDoors].flatMap(cut => sparePassages(cut, passages));
+  const rolloutCuts = [...rolloutRooms.flatMap(cut => sparePassages(cut, passages)), ...rolloutDoors];
   // The separate phase-one landmark replaces the context triangles for P'PARCO.
   // Cut its storefront only, with the same opening width as the kit doorway.
   const [door] = pparco.entrances;
