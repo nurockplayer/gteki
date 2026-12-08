@@ -19,6 +19,7 @@ import { surfaceEntrances, surfaceRoofs, withSurfaceMemo } from "../scene/surfac
 import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
 import { b1HeroZone } from "../scene/b1-lightmap.ts";
+import { buildZoneProbeScene, REFLECTION_PROBE_PALETTES } from "../../shared/reflection-probes.ts";
 import { stairProfile } from "../scene/stairProfile.ts";
 import { stableHypot } from "../scene/stable-hypot.ts";
 import plan from "../data/plan.json" with { type: "json" };
@@ -168,6 +169,95 @@ function sceneLifecycle(stepBuilt: (dt: number, t: number) => void, disposeBuilt
       for (const o of owned) o.dispose();
       envTarget?.dispose(); // render target owns the texture plus its framebuffer/depth
     },
+  };
+}
+
+function captureUndergroundProbes(T: typeof THREE, pmrem: THREE.PMREMGenerator, low: boolean, concourseY: number, platformY: number) {
+  const capture = (palette: "concourse-cool" | "platform-deep") => {
+    const room = buildZoneProbeScene(REFLECTION_PROBE_PALETTES[palette]);
+    try {
+      return pmrem.fromScene(room.scene, 0, 0.1, 20, { size: low ? 32 : 64 });
+    } finally {
+      room.dispose();
+    }
+  };
+  const concourse = capture("concourse-cool");
+  const platform = capture("platform-deep");
+  const uniforms = {
+    shinjukuConcourseMap: { value: concourse.texture },
+    shinjukuPlatformMap: { value: platform.texture },
+    shinjukuProbeAtlas: { value: new T.Vector3(1 / concourse.width, 1 / concourse.height, Math.log2(concourse.height / 4)) },
+    shinjukuProbeHeights: { value: new T.Vector2(concourseY, (concourseY + platformY) / 2) },
+    shinjukuProbeIntensity: { value: 0.22 },
+  };
+  // Reuse Three's CubeUV filter with the smaller probe atlas dimensions. The built-in
+  // sampler and its compile-time dimensions still serve the original room environment.
+  const probeSampler = T.ShaderChunk.cube_uv_reflection_fragment
+    .replace(/^[ \t]*#define cubeUV_\w+ .+$/gm, "")
+    .replace(/\b(getFace|getUV|bilinearCubeUV|roughnessToMip|textureCubeUV)\b/g, "shinjuku_$1")
+    .replaceAll("CUBEUV_TEXEL_WIDTH", "shinjukuProbeAtlas.x")
+    .replaceAll("CUBEUV_TEXEL_HEIGHT", "shinjukuProbeAtlas.y")
+    .replaceAll("CUBEUV_MAX_MIP", "shinjukuProbeAtlas.z");
+  const finishes = new Set([
+    "mat.floor", "mat.floorPaid", "mat.floorPlatform", "mat.steel", "mat.darkSteel",
+    "mat.escStep", "mat.escTruss", "mat.psd", "mat.psdLeaf", "mat.rail",
+  ]);
+  const patched = new WeakSet<THREE.MeshStandardMaterial>();
+  return {
+    apply(root: THREE.Object3D) {
+      root.traverse(object => {
+        if (!(object instanceof T.Mesh)) return;
+        for (const material of [object.material].flat()) {
+          if (!(material instanceof T.MeshStandardMaterial) || patched.has(material)) continue;
+          if (!finishes.has(material.name) &&
+              !(material.metalness >= 0.2 && /^gteki_(escalator|platform)_/.test(material.name))) continue;
+          patched.add(material);
+          const compile = material.onBeforeCompile;
+          const key = material.customProgramCacheKey();
+          material.customProgramCacheKey = () => `${key}-shinjuku-zone-probes`;
+          material.onBeforeCompile = (shader, renderer) => {
+            compile.call(material, shader, renderer);
+            Object.assign(shader.uniforms, uniforms);
+            shader.vertexShader = `varying float vShinjukuProbeY;\n${shader.vertexShader}`
+              .replace("#include <worldpos_vertex>", `
+                #include <worldpos_vertex>
+                vShinjukuProbeY = worldPosition.y;
+              `);
+            shader.fragmentShader = `
+              varying float vShinjukuProbeY;
+              uniform sampler2D shinjukuConcourseMap;
+              uniform sampler2D shinjukuPlatformMap;
+              uniform vec3 shinjukuProbeAtlas;
+              uniform vec2 shinjukuProbeHeights;
+              uniform float shinjukuProbeIntensity;
+              ${shader.fragmentShader}
+            `.replace("#include <cube_uv_reflection_fragment>", `
+                #include <cube_uv_reflection_fragment>
+                ${probeSampler}
+              `)
+              .replace("#include <lights_fragment_end>", `
+                #ifdef ENVMAP_TYPE_CUBE_UV
+                  float underground = 1.0 - smoothstep(shinjukuProbeHeights.x + 2.8, shinjukuProbeHeights.x + 4.0, vShinjukuProbeY);
+                  if (underground > 0.0) {
+                    float deep = 1.0 - smoothstep(shinjukuProbeHeights.y - 2.0, shinjukuProbeHeights.y + 2.0, vShinjukuProbeY);
+                    float gloss = min(material.roughness, 0.72);
+                    vec3 ray = reflect(-geometryViewDir, geometryNormal);
+                    ray = normalize(mix(ray, geometryNormal, pow4(gloss)));
+                    ray = transformDirectionByInverseViewMatrix(ray, viewMatrix);
+                    vec3 shinjukuProbeRadiance = vec3(0.0);
+                    if (deep < 1.0) shinjukuProbeRadiance += (1.0 - deep) * shinjuku_textureCubeUV(shinjukuConcourseMap, ray, gloss).rgb;
+                    if (deep > 0.0) shinjukuProbeRadiance += deep * shinjuku_textureCubeUV(shinjukuPlatformMap, ray, gloss).rgb;
+                    radiance += shinjukuProbeRadiance * (underground * shinjukuProbeIntensity);
+                  }
+                #endif
+                #include <lights_fragment_end>
+              `);
+          };
+          material.needsUpdate = true;
+        }
+      });
+    },
+    dispose() { concourse.dispose(); platform.dispose(); },
   };
 }
 
@@ -475,6 +565,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     return kit.apply(c);
   } };
   let envTarget: THREE.WebGLRenderTarget | null = null;
+  let zoneProbes: ReturnType<typeof captureUndergroundProbes> | undefined;
   const applyEnvironment = (root: THREE.Object3D, tex: THREE.Texture) => {
     root.traverse((o) => {
       for (const m of [(o as THREE.Mesh).material].flat()) {
@@ -491,6 +582,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     ...(previewLook ? { previewLook: { ...previewLook, async shaft() {
       const shaft = await previewLook.shaft();
       if (envTarget) applyEnvironment(shaft.root, envTarget.texture);
+      zoneProbes?.apply(shaft.root);
       return shaft;
     } } } : {}),
   });
@@ -729,10 +821,16 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     const pmrem = new T.PMREMGenerator(ctx.renderer);
     const room = new RoomEnvironment();
     envTarget = pmrem.fromScene(room, 0.04);
+    if (ctx.previewNext) {
+      const concourseY = layout.levels.find(level => level.floorId === "toei-nwd-m1")!.z;
+      const platformY = layout.levels.find(level => level.floorId === "toei-nwd-m6")!.z;
+      zoneProbes = captureUndergroundProbes(T, pmrem, low, concourseY, platformY);
+    }
     pmrem.dispose();
     room.dispose(); // the capture scene's geometry/materials are throwaway
     markScene("pmrem-end");
     applyEnvironment(built.root, envTarget.texture);
+    zoneProbes?.apply(built.root);
   }
   const nodes = new Map(ctx.bundle.nodes.map((n) => [n.id, n]));
   // Commuters (#938): the shared instanced crowd over Shinjuku's verified walk ways. Not the standalone
@@ -845,7 +943,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       setCameraNearFade: crowdNearCull(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),
-    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), ...(b1 ? [b1] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
+    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), ...(b1 ? [b1] : []), ...(zoneProbes ? [zoneProbes] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
   };
   markScene("assemble-end");
   if (ctx.previewNext && crowd && envTarget) {
