@@ -1,7 +1,19 @@
 import * as THREE from "three";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
+import { stubRenderer } from "../../../packages/godot/src/headless-dom.ts";
+import { buildGreybox } from "../../../apps/web/src/explorer/greybox.ts";
+import { greyboxSceneProbes } from "../../../apps/web/src/explorer/greyboxScene.ts";
+import { buildLiveScene } from "../../../apps/web/src/explorer/liveScene.ts";
+import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
+import { cutPortals, disposePortalCuts, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
+import { castAll, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
+import { floorProbe } from "../../../apps/web/src/explorer/routeGaps.ts";
+import { acceptGround, cumulativeLengths, DEFAULT_GROUND, resolveWalls, samplePolyline, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
 import { loadBundle } from "../../../packages/godot/src/load-bundle.ts";
 import { loadScene } from "../../../packages/godot/src/route-clip-audit.ts";
+import { createRouter, DEFAULT_PROFILE, routePolyline } from "../../../packages/navigation/src/index.ts";
+import { WALKER_BODY, WALKER_SPEED } from "@gteki/scene-api";
+import { navmeshPaths } from "../gteki/scene.ts";
 
 it("keeps the x39 lower turn visible beside the upper landing", async () => {
   const bundle = await loadBundle("stations/ikebukuro");
@@ -17,6 +29,142 @@ it("keeps the x39 lower turn visible beside the upper landing", async () => {
     });
     const [hit] = ray.intersectObjects(meshes, false);
     expect(hit?.point.y, hit?.object.name).toBeCloseTo(lowerTurn.y, 2);
+
+    // Feed the street camera to the scene's render hook so it attaches the overlay.
+    const world = new THREE.Scene();
+    world.fog = new THREE.Fog(0, 25, 180);
+    world.add(scene.root);
+    const streetCamera = new THREE.PerspectiveCamera();
+    streetCamera.position.copy(camera);
+    streetCamera.updateMatrixWorld();
+    const floor = meshes.find(mesh => mesh.userData.gteki_source === "plateau"
+      && (mesh.userData.gteki_role ?? mesh.name) === "floor");
+    assert(floor instanceof THREE.Mesh && floor.material instanceof THREE.Material, "Expected the station floor render probe");
+    floor.onBeforeRender(stubRenderer(), world, streetCamera, floor.geometry, floor.material, null as never);
+    scene.update?.(0, 0);
+
+    const railway = scene.root.getObjectByName("ctx_rail_all");
+    assert(railway instanceof THREE.Mesh && railway.material instanceof THREE.Material, "Expected the built railway overlay");
+    // CPU raycasts ignore clipping. For intersection clipping, every plane must clip this point.
+    const { clippingPlanes, clipIntersection } = railway.material;
+    const clipsLowerTurn = clipIntersection && clippingPlanes != null && clippingPlanes.length > 0
+      && clippingPlanes.every(plane => plane.distanceToPoint(lowerTurn) < 0);
+    expect(clipsLowerTurn, "Railway overlay must clip the x39 lower turn").toBe(true);
+  } finally {
+    scene.dispose?.();
+  }
+}, 30_000);
+
+it.each(["high", "low"] as const)("walks and guides over surveyed x39 surfaces with station-owned guards at %s quality", async tier => {
+  const bundle = await loadBundle("stations/ikebukuro");
+  const scene = await loadScene("ikebukuro", bundle, tier, false);
+  const portal: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
+  const { root, walkable, colliders = [], cameraBlockers = [] } = scene;
+  const walls = (scene.walls ?? []).map(wallToRenderer);
+  const originalTargets = explorerTargets(walkable, colliders, cameraBlockers);
+  prepareRayTrees(originalTargets.camera);
+  const hasFloor = floorProbe(new THREE.Raycaster(), originalTargets.ground, true);
+  const router = createRouter(bundle);
+  const traversable = (edge: (typeof bundle.edges)[number]) => edge.attributes?.deferredScene !== true && router.isTraversable(edge, DEFAULT_PROFILE);
+  const greybox = buildGreybox(bundle, traversable, hasFloor, greyboxSceneProbes(originalTargets.collider, walls), tier);
+  const openings = [...greybox.openings, ...(scene.openings ?? [])];
+  cutPortals(root, openings, portal, new Set(originalTargets.ground));
+  const live = buildLiveScene({
+    root, bundle, traversable, hasFloor, greybox, openings, originalTargets, walkable, colliders, cameraBlockers,
+    walls, tier, recipe: null, portalInstances: portal.instances, envMap: scene.generatedMeshEnvMap,
+  });
+  try {
+    root.updateMatrixWorld(true);
+    greybox.root.updateMatrixWorld(true);
+    live.connectors.root.updateMatrixWorld(true);
+    const ground = explorerTargets(live.walkable, live.colliders, live.cameraBlockers).ground;
+    for (const [x, z, height] of [[172.856, 180.597, 29.673], [172.780, 180.700, 29.673], [173.850, 181.800, 29.840]] as const) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, height + 0.32, z), new THREE.Vector3(0, -1, 0), 0, 0.7);
+      expect.soft(castAll(ray, ground)[0]?.point.y, `ground at ${x}, ${z}`).toBeCloseTo(height, 2);
+    }
+    // Probe both edges from the supported centre of each surveyed switchback flight.
+    const stationGround = explorerTargets(walkable, [], []).ground;
+    for (const [x, z, y, dx, dz] of [
+      [171.979, 179.125, 32.183, 0.224, 0.557],
+      [171.417, 180.996, 30.717, 0.362, -0.478],
+      [173.415, 181.033, 29.673, 0.477, 0.363],
+    ] as const) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, y + 0.2, z), new THREE.Vector3(0, -1, 0), 0, 0.4);
+      expect.soft(castAll(ray, stationGround)[0]?.point.y, `station support at ${x}, ${z}`).toBeCloseTo(y, 2);
+      for (const side of [-1, 1]) {
+        const target = { x: x + side * dx, z: z + side * dz };
+        const blocked = resolveWalls(target.x, target.z, WALKER_BODY.radiusM, y, WALKER_BODY.bodyTopM, walls);
+        const pushInward = side * ((target.x - blocked.x) * dx + (target.z - blocked.z) * dz);
+        expect.soft(pushInward, `station guard at ${x}, ${z}, side ${side}`).toBeGreaterThan(0.04);
+      }
+    }
+    const start = new THREE.Vector3(171.715, 30.540, 181.119);
+    const across = new THREE.Vector3(172.267, start.y, 180.384);
+    const position = start.clone();
+    const dt = 1 / 30;
+    const frames = Math.ceil(start.distanceTo(across) / (WALKER_SPEED.walkMps * dt));
+    const step = across.clone().sub(start).divideScalar(frames);
+    const down = new THREE.Vector3(0, -1, 0);
+    for (let i = 0; i < frames; i++) {
+      const { x, z } = resolveWalls(position.x + step.x, position.z + step.z, WALKER_BODY.radiusM, position.y, WALKER_BODY.bodyTopM, live.walls);
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, position.y + DEFAULT_GROUND.stepUp + 0.05, z), down, 0, DEFAULT_GROUND.stepUp + DEFAULT_GROUND.stepDown + 0.1);
+      const height = castAll(ray, ground)[0]?.point.y ?? null;
+      if (acceptGround(position.y, height)) position.set(x, THREE.MathUtils.damp(position.y, height!, 18, dt), z);
+    }
+    expect.soft(position.y, "sideways walk stays on the middle flight").toBeCloseTo(start.y, 2);
+    expect.soft(position.distanceTo(across), "walker stops before crossing the rail").toBeGreaterThan(WALKER_BODY.radiusM);
+
+    const route = router.route("s40_j", "x39", DEFAULT_PROFILE);
+    if (!route.ok) throw new Error("No guide route from the B1 concourse to x39");
+    const stairStep = route.steps.findIndex(step => step.edgeId === "s39_f__x39");
+    expect(stairStep).toBeGreaterThan(0);
+    const nav = (await navmeshPaths())!;
+    const line = routePolyline(bundle, route, undefined, nav.edges, nav.joins);
+    expect(line.some(point => point.sceneGap)).toBe(false);
+    const points = line.map(p => ({ x: p.x, y: p.z, z: -p.y }));
+    const lengths = cumulativeLengths(points);
+    let worst = { error: -1, x: 0, z: 0, feet: 0, surface: 0 };
+    const ray = new THREE.Raycaster();
+    ray.far = 1.5;
+    for (let s = 0; s < lengths.at(-1)!; s += 0.01) {
+      const foot = samplePolyline(points, lengths, s);
+      if (line[foot.segment + 1]?.stepIndex !== stairStep) continue;
+      ray.set(new THREE.Vector3(foot.x, foot.y + 0.75, foot.z), down);
+      const surface = castAll(ray, ground)[0]?.point.y ?? NaN;
+      const error = Math.abs(foot.y - surface);
+      if (!Number.isFinite(error) || error > worst.error) worst = { error, x: foot.x, z: foot.z, feet: foot.y, surface };
+      if (!Number.isFinite(error)) break;
+    }
+    console.log(`x39 guide ${tier}: ${JSON.stringify(worst)}`);
+    expect(worst.error, "maximum guided foot-to-surface error (including stair nosings)").toBeLessThan(0.20);
+  } finally {
+    live.stairwellCut.dispose();
+    disposePortalCuts(portal);
+    scene.dispose?.();
+  }
+}, 30_000);
+
+it("closes the x39 enclosure and slab edge in the golden view", async () => {
+  const bundle = await loadBundle("stations/ikebukuro");
+  const scene = await loadScene("ikebukuro", bundle);
+  try {
+    const enclosure = scene.root.getObjectByName("ikebukuro-exit-stair-enclosures")!;
+    const desktop = new THREE.Vector3(176.5203, 34.8748, 181.585);
+    // The two missing desktop bottom rays cross the north wall below its upper panel.
+    const eastWall = [[175.425, 29.633, 178.31], [176.114, 30.905, 178.31]];
+    const westWall = [172.387, 30.706, 178.31];
+    // The sliver beside the upper slab looks through its exposed 0.32 m edge.
+    const slabEdge = [174.405, 32.63, 180.035];
+    // Between bottom probes, a ray passes below the east return beyond the surveyed floor.
+    const floorEdge = [175.308, 29.29, 178.442];
+    const points = [...eastWall, westWall, slabEdge, floorEdge].map(point => new THREE.Vector3(...point as [number, number, number]));
+    const covered = points.map(point => {
+      const distance = desktop.distanceTo(point);
+      const ray = new THREE.Raycaster(desktop, point.clone().sub(desktop).normalize(), 0, distance + 0.01);
+      const [hit] = ray.intersectObject(enclosure, false);
+      return !!hit && hit.point.distanceTo(point) < 0.01;
+    });
+    expect(covered, "east return, east return, west return, upper slab fascia, floor edge").toEqual([true, true, true, true, true]);
   } finally {
     scene.dispose?.();
   }
