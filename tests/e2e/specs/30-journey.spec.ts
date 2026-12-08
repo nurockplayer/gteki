@@ -598,6 +598,9 @@ test("guided walk @phone", async ({ page }, info) => {
   const cats = rides.filter(s => s.ride.cat);
   const rideIdx = new Set(rides.map(s => s.index));
   const j7 = { rideCount: rides.filter(s => !rideIdx.has(s.index - 1)).length, rideFrames: rides.length, farEndY: median(rides.map(s => s.ride.farEndY)), catHeight: median(cats.map(s => s.ride.cat.y1 - s.ride.cat.y0)), feetY: median(cats.map(s => s.ride.cat.y1)), catX: median(cats.map(s => s.ride.cat.x)), count: escalators.length, lockMin: locks.length ? Math.min(...locks) : null, lockMedian: median(locks), axisDegMax: axes.length ? Math.max(...axes) : null, axisDegMedian: median(axes), lockBelow099: escalators.filter(s => s.camera.lock < 0.99).map(s => s.index) };
+  // J7 check (#1888): a locked escalator ride keeps the camera on the escalator axis. Main 4fa33d2 measured <= 0.95 deg on locked frames.
+  const j7MaxAxisDeg = 5;
+  const j7OffAxis = escalators.filter(s => s.camera.lock >= 0.99 && s.axisDeg > j7MaxAxisDeg).map(s => `#${s.index} ${s.axisDeg.toFixed(1)} deg`);
   const audioRecords = samples.map(s => s.audio?.station as ReturnType<NonNullable<StationScene["audioInfo"]>> | null | undefined);
   const ambienceByZone: Record<string, NonNullable<NonNullable<(typeof audioRecords)[number]>["ambience"]>[]> = {};
   for (const record of audioRecords) {
@@ -640,6 +643,7 @@ test("guided walk @phone", async ({ page }, info) => {
   fs.writeFileSync(path.join(out, "journey.json"), JSON.stringify(journey, null, 2));
   const lines = [`## Journey ${info.project.name}${reelMode === "next" ? " (?next=1)" : ""}`, ...Object.entries(summary).map(([row, s]: [string, any]) => `- ${row}: ${s.status}; worst ${s.worst.map((v: any) => `${v.index === undefined ? `${v.s.toFixed(2)} m` : `#${v.index}`} ${v.metric}=${v.value.toFixed(3)}`).join(", ")}; failing reel frames: ${s.failingSampleIndexes.join(", ") || "none"}`)];
   lines.push(`- J5 coverage: ${j5Coverage.sampleCount} samples, max path gap ${j5Coverage.maxGapM.toFixed(3)} m`);
+  lines.push(`- J7: ${j7.rideCount >= 1 && !j7OffAxis.length ? "pass" : "fail"}; rides ${j7.rideCount}; locked frames off axis > ${j7MaxAxisDeg} deg: ${j7OffAxis.join(", ") || "none"}`);
   lines.push(`- J7 (report): escalator samples ${j7.count}; lock min ${j7.lockMin ?? "none"} median ${j7.lockMedian ?? "none"}; axisDeg max ${j7.axisDegMax ?? "none"} median ${j7.axisDegMedian ?? "none"}; lock < 0.99 at: ${j7.lockBelow099.join(", ") || "none"}; rides ${j7.rideCount} (${j7.rideFrames} frames); farEndY ${j7.farEndY ?? "none"}; catHeight ${j7.catHeight ?? "none"}; feetY ${j7.feetY ?? "none"}; catX ${j7.catX ?? "none"}`);
   lines.push(`- J4 (report): ${JSON.stringify(j4)}`, `- J11: ${j11.check.status}; depth ${depth.status}; escalator ${escalator.status}; train ${train.status}; ${JSON.stringify(j11)}`, `- J12 (report): ${JSON.stringify(j12)}`, `- J14 (report): ${JSON.stringify(j14())}`);
   const noLegend = samples.filter(s => !s.legend).map(s => s.index);
@@ -699,6 +703,8 @@ test("guided walk @phone", async ({ page }, info) => {
     expect.soft(summary.J5.status, unknown.filter(item => item.startsWith("J5")).join(", ")).toBe("pass");
     expect.soft(visibleShare, "J6 share of guided samples with the cat in view").toBeGreaterThanOrEqual(0.95);
   }
+  expect.soft(j7.rideCount, "J7 at least one locked escalator ride").toBeGreaterThanOrEqual(1);
+  expect.soft(j7OffAxis, `J7 locked ride frames within ${j7MaxAxisDeg} deg of the escalator axis`).toEqual([]);
   expect(arrived, "guide arrived within 260 simulated seconds").toBe(true);
   expect(j5Coverage.maxGapM, "maximum J5 gap along the guide path").toBeLessThanOrEqual(maxJ5GapM);
   expect(samples.length, "at least 30 samples").toBeGreaterThanOrEqual(30);
