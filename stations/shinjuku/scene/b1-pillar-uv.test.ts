@@ -24,7 +24,7 @@ it("keeps the magenta stripe level on the B1 stair-opening pillar faces", () => 
     }
   }
 
-  for (const [cornerX, cornerY] of [[-12.902, 178.381], [-11.123, 185.151]] as const) {
+  for (const [cornerX, cornerY] of [[-12.902, 178.381], [-11.123, 185.151], [-16.821, 179.411], [-15.043, 186.181]] as const) {
     const atCorner = (x: number, y: number) => Math.hypot(x - cornerX, y - cornerY) < 1e-5;
     const adjoining = walls.filter((wall) => wall.finish === "shaft" &&
       [wall.a, wall.b].some(({ x, y }) => atCorner(x, y)));

@@ -520,11 +520,14 @@ export function cladWallGeometry(walls: WallSeg[], level?: Pick<Layout["levels"]
     planes.set(key, plane);
     const s0 = w.a.x * plane.u.x + w.a.y * plane.u.y, s1 = w.b.x * plane.u.x + w.b.y * plane.u.y;
     const p = w.profile ?? { bottomA: w.zMin, bottomB: w.zMin, topA: w.zMax, topB: w.zMax };
-    // The two pillar sides and the landing wall that joins them share the B1 stripe datum.
+    // The pillar bevels and the cladding along both sides of the opening share the B1 stripe datum.
     const atPillar = ({ x, y }: XY) => x > -17 && x < -11 &&
-      ((y > 178.35 && y < 179.45) || (y > 185.1 && y < 186.1));
+      ((y > 178.35 && y < 179.45) || (y > 185.1 && y < 186.19));
+    // Front panels are the visible pieces of the line between the two outer bevel corners.
+    const onPillarFront = ({ x, y }: XY) => y >= 179.411 && y <= 186.181 &&
+      Math.abs((x + 16.821) * 6.77 - (y - 179.411) * 1.778) < 1e-6;
     const pillarDatum = level?.floorId === "toei-nwd-m1" && w.finish === "shaft" &&
-      atPillar(w.a) && atPillar(w.b) ? level.z : undefined;
+      ((atPillar(w.a) && atPillar(w.b)) || (onPillarFront(w.a) && onPillarFront(w.b))) ? level.z : undefined;
     const polygon: polygonClipping.Polygon = [[[s0, p.bottomA], [s1, p.bottomB], [s1, p.topB], [s0, p.topA], [s0, p.bottomA]]];
     const visible = plane.polygons.length ? polygonClipping.difference(polygon, ...plane.polygons) : [polygon];
     plane.polygons.push(polygon);
