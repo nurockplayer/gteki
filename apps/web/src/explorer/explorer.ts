@@ -1,6 +1,7 @@
 import { goldenPixels, goldenPixelDiff } from "./goldenPixels";
 import { SceneQuery } from "./sceneQuery.ts";
 import * as THREE from "three";
+import type { RenderItem } from "three/src/renderers/webgl/WebGLRenderLists.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -202,6 +203,7 @@ interface PoiLabel {
   /** Floor height under the label (renderer Y). */
   groundY: number;
   selected: boolean;
+  modeledEnd: boolean;
   occluded: LabelOcclusion;
   state: LabelState;
   /** Dropped by the screen-space layout after applying `state`. */
@@ -421,6 +423,7 @@ export class Explorer {
   private catStillSeconds = 0;
   private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; swat?: ReturnType<NonNullable<StationScene["startSwat"]>>; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
   private readonly catScreen = new THREE.Vector3();
+  private walkStartShot = false;
   /** The synth for the cat's meow; plays through the master bus, so mute applies. */
   setCatMeowSound(play: ((context: AudioContext, destination: AudioNode) => void) | null): void { this.catMeowSound = play; }
   /** Ground left over from the last paw step, under PAW_STEP_M. */
@@ -452,7 +455,7 @@ export class Explorer {
   private firstPerson = false;
   private mode: ExplorerMode = "overview";
   private moving = false;
-  private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; routeNodes?: readonly string[]; nextLabelNode?: string } | null = null;
+  private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; routeNodes?: readonly string[]; nextLabelNode?: string; modeledEndDestination: string | null } | null = null;
   /** Every stop of the running guide (`guide.stops` is consumed as they are reached; a seek restores the ones still ahead). */
   private openingState: "waiting" | "active" | "ended" = "waiting";
   private openingOrigin: string | null = null;
@@ -502,7 +505,7 @@ export class Explorer {
   /** Screen-space layout runs when the view, label states or sizes change. */
   private declutterDirty = true;
   private declutterView?: THREE.Matrix4;
-  private declutterVerbDock?: DOMRect;
+  private declutterControl?: DOMRect;
   private subjectLabelTime = 0;
   private subjectLabelHold?: Map<string, number>;
   private readonly viewSize = { w: 1, h: 1 };
@@ -633,7 +636,7 @@ export class Explorer {
   /** Follow-camera diagnostics for the QA hook. Angles are radians, distances metres. */
   cameraInfo(): { lock: number; fov: number; far: number; slopeOn: boolean; boomWanted: number; boomActual: number; raise: number; pitch: number; yaw: number; avatarFade: number; reflections: boolean; mode: ExplorerMode } {
     return {
-      lock: this.previewNext ? this.escalatorWeight : 0, fov: this.camera.fov, far: this.camera.far, slopeOn: this.slope.on,
+      lock: this.escalatorWeight, fov: this.camera.fov, far: this.camera.far, slopeOn: this.slope.on,
       boomWanted: this.camDistance, boomActual: this.boomActual, raise: this.boomRaise,
       pitch: this.pitch, yaw: this.yaw, avatarFade: this.cameraFade,
       reflections: this.composer?.settings.reflections ?? false, mode: this.mode,
@@ -653,8 +656,12 @@ export class Explorer {
   }
 
   private applyAvatarFade(dt: number, snap: boolean): void {
-    const fadeDistance = this.previewNext && this.catAvatar && !this.firstPerson ? this.boomActual + 0.50 : this.boomActual;
-    this.cameraFade = this.qaAvatarFade ?? stepAvatarFade(this.cameraFade, avatarFade(fadeDistance), dt, snap || this.fadeStale || this.reducedMotion);
+    let fade = this.qaAvatarFade;
+    if (fade == null && this.previewNext && this.catAvatar && !this.firstPerson) {
+      const clearance = this.catWorldBox().distanceToPoint(this.camera.position);
+      fade = THREE.MathUtils.lerp(FOLLOW.fadeMin, 1, Math.min(1, clearance / this.camera.near));
+    }
+    this.cameraFade = fade ?? stepAvatarFade(this.cameraFade, avatarFade(this.boomActual), dt, snap || this.fadeStale || this.reducedMotion);
     this.fadeStale = false;
     this.avatarRig?.setFade(this.cameraFade);
     this.composer?.setAvatarFade(this.avatarRig?.root ?? null, this.cameraFade);
@@ -916,9 +923,12 @@ export class Explorer {
   }
 
   /** Hold the landmark composition until the guide or visitor takes over. */
-  setOpeningShot(origin: string | null): void {
+  setOpeningShot(origin: string | null, startWalk = false): void {
     if (origin === null) {
       if (this.openingState !== "active") return;
+      if (startWalk && this.previewNext && this.catAvatar && this.openingOrigin === "poi:exit:1") {
+        this.stationScene?.holdOpeningWalk?.();
+      }
       if (!(this.previewNext && this.catAvatar)) this.openingRelease = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone(), fov: this.camera.fov };
       this.openingElapsed = 0;
       this.openingState = openingShotState(this.openingState, true, this.openingOrigin, true, false);
@@ -1506,7 +1516,7 @@ export class Explorer {
   }
 
   private buildAvatar(options: ExplorerOptions): void {
-    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, catGait: options.catGait, catLight: this.requestedLook && this.catAvatar ? this.catLight : undefined, onCatFallback: () => this.fallBackToHumanAvatar() });
+    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, previewNext: this.previewNext, catGait: options.catGait, catLight: this.requestedLook && this.catAvatar ? this.catLight : undefined, onCatFallback: () => this.fallBackToHumanAvatar() });
     this.avatar.add(this.avatarRig.root);
     this.buildAvatarMarker();
     this.avatar.visible = false;
@@ -2612,13 +2622,42 @@ export class Explorer {
 
   // ---- Routes & POIs -------------------------------------------------------------
 
+  private routeOpaqueLayer(item: RenderItem): number {
+    if (item.material.userData.routeFloorOverlay) return 1;
+    const player = this.avatarRig?.root;
+    for (let object: THREE.Object3D | null = item.object; object; object = object.parent) {
+      const role = object.userData.gteki_role;
+      if (object === player || role === "ambient_crowd" || role === "character") return 2;
+    }
+    return 0;
+  }
+
+  private sortRouteOpaque(a: RenderItem, b: RenderItem): number {
+    type MaterialWithId = THREE.Material & { readonly id: number };
+    // Keep Three's opaque ordering within each layer.
+    return this.routeOpaqueLayer(a) - this.routeOpaqueLayer(b)
+      || a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder
+      || (a.material as MaterialWithId).id - (b.material as MaterialWithId).id
+      || a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id;
+  }
+
   showRoute(polyline: PolylinePoint[], escalators: readonly { fromS: number; toS: number }[] = []): void {
     this.clearRoute();
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
     if (pts.length < 2) return;
     const routeGround = this.stationScene ? this.sceneGroundTargets : this.groundTargets;
-    // The overview and walking ribbons sample the same steep stretches, except
-    // where the walking ribbon is split at a gap or skips a moving tread.
+    const nextGuideLift = 0.15;
+    const treadMeshes = this.previewNext && this.stationScene
+      ? this.cameraTargets.filter(target => target.visible && target.userData.goldenRole === "stairs_ramps")
+      : [];
+    const treadHeight = treadMeshes.length ? (p: THREE.Vector3) => {
+      this.ray.set(p.clone().add(new THREE.Vector3(0, 0.6, 0)), new THREE.Vector3(0, -1, 0));
+      this.ray.far = 1.2;
+      const tread = castAll(this.ray, treadMeshes).find(h => h.face && h.face.normal.y > 0.5
+        && (h.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.visible);
+      // Place the preview band just above the render tread, including its later ribbon lift.
+      return tread && tread.point.y + 0.005 - nextGuideLift;
+    } : undefined;
     const heights = new Map<string, number | undefined>();
     const groundHeight = (p: THREE.Vector3) => {
       const key = `${p.x},${p.y},${p.z}`;
@@ -2633,6 +2672,7 @@ export class Explorer {
       return hit?.point.y;
     };
     const profile = (points: readonly THREE.Vector3[], fromS?: number): THREE.Vector3[] => {
+    const walkTreadHeight = fromS === undefined ? undefined : treadHeight;
     const ribbonPoints = [points[0]!];
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1]!, b = points[i]!;
@@ -2643,7 +2683,7 @@ export class Explorer {
         movingTreads = escalators.some(span => midpoint >= span.fromS && midpoint < span.toS);
         fromS += length;
       }
-      const segment = movingTreads ? [a, b] : routeSegmentProfile(a, b, groundHeight);
+      const segment = movingTreads ? [a, b] : routeSegmentProfile(a, b, groundHeight, walkTreadHeight);
       ribbonPoints.pop();
       ribbonPoints.push(...segment);
     }
@@ -2659,19 +2699,25 @@ export class Explorer {
     const gaps = routeGround.length === 0 ? [] : unmodelledRuns(floorChecked, floorProbe(this.ray, routeGround), span => gapSpans.push(span));
     this.routeTexture = chevronTexture();
     this.routeTexture.repeat.set(1 / ROUTE_CHEVRON_PITCH_OVERVIEW, 1);
-    const nextGuideColor = 0xcfc5b2;
-    const nextGuideWidth = 0.075;
-    // Walk and guide draw a narrow, faint band that fades out under the camera; the overview keeps today's wide, opaque ribbon.
+    const nextGuideColor = 0x328e9a;
+    const nextGuideWidth = 0.12;
+    // Blend in the opaque list, after station geometry and before characters. The bands never write depth.
+    const bandBlending: THREE.MeshBasicMaterialParameters = this.previewNext ? {
+      transparent: false, blending: THREE.CustomBlending,
+      blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      userData: { routeFloorOverlay: true },
+    } : { transparent: true };
+    // The walking band fades out near the camera and needs enough contrast against pale floors.
     const walkMat = this.trackOverlay(new THREE.MeshBasicMaterial({
-      ...(this.previewNext ? { color: nextGuideColor } : { map: this.routeTexture }),
-      opacity: 0.45, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      ...(this.previewNext ? { color: nextGuideColor, opacity: 0.65 } : { map: this.routeTexture, opacity: 0.45 }),
+      ...bandBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     }), this.previewNext ? undefined : CHEVRON);
     const ribbon = new THREE.Group();
     if (this.previewNext) {
       // Follow stationary treads, leave moving treads on the guide's path, and reserve gaps for the dashed band.
       routeNearFade(walkMat, 0.25, 1.1, this.routeStairCat);
       for (const run of routeRunsOutsideSpans(pts, gapSpans, 0, profile)) {
-        const line = new THREE.Mesh(ribbonGeometry(run, nextGuideWidth, 0.15), walkMat);
+        const line = new THREE.Mesh(ribbonGeometry(run, nextGuideWidth, nextGuideLift), walkMat);
         line.renderOrder = 5;
         ribbon.add(line);
       }
@@ -2714,8 +2760,8 @@ export class Explorer {
     if (gaps.length > 0) {
       this.noModelTexture ??= dashTexture();
       this.noModelTexture.repeat.set(1 / 1.6, 1);
-      // Preview store floors are modelled: their slabs must occlude approximate guide segments above.
-      const gapMat = this.trackOverlay(new THREE.MeshBasicMaterial({ map: this.noModelTexture, color: this.previewNext ? nextGuideColor : 0xffb547, transparent: true, opacity: this.previewNext ? 0.5 : 0.95, depthTest: polyline.some(p => p.floorId.startsWith("depato-")), depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      // Depth-test the preview band so it cannot paint over the cat or modelled store floors.
+      const gapMat = this.trackOverlay(new THREE.MeshBasicMaterial({ map: this.noModelTexture, color: this.previewNext ? nextGuideColor : 0xffb547, ...bandBlending, opacity: this.previewNext ? 0.5 : 0.95, depthTest: this.previewNext || polyline.some(p => p.floorId.startsWith("depato-")), depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
       if (this.previewNext) routeNearFade(gapMat, 0.25, 1.1, this.routeStairCat);
       for (const run of gaps) {
         const band = new THREE.Mesh(ribbonGeometry(run.map((p) => R(p.x, p.y, p.z)), this.previewNext ? nextGuideWidth : 0.5, 0.15), gapMat);
@@ -2727,6 +2773,7 @@ export class Explorer {
     const start = this.beacon(pts[0]!, 0x7dffa0, 2.2);
     start.userData.routeStart = true;
     this.routeGroup.add(start, this.beacon(pts[pts.length - 1]!, 0xffc857, 5));
+    if (this.previewNext) this.renderer.setOpaqueSort(this.sortRouteOpaque.bind(this));
     this.setRouteMarkersVisible(this.routeMarkersVisible);
     this.routeGroup.userData = { symbolicHeights: symbolic, noModelRuns: gaps.length, greybox: routeUsesGreybox(polyline, this.greyboxSegments) };
     this.updateGreyboxLegend();
@@ -2835,6 +2882,7 @@ export class Explorer {
   /** Removing the route also ends any guidance along it: a recomputed or failed route never keeps the old guide. */
   clearRoute(): void {
     this.stopGuide();
+    if (this.previewNext) this.renderer.setOpaqueSort(null);
     for (const child of [...this.routeGroup.children]) {
       this.routeGroup.remove(child);
       child.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); const m = (o as THREE.Mesh).material; if (m && !Array.isArray(m)) m.dispose(); });
@@ -2884,7 +2932,8 @@ export class Explorer {
       obj.position.copy(display ? R(display.x, display.y, display.z ?? at.y) : at);
       obj.position.y += LABEL_LIFT;
       this.poiGroup.add(obj);
-      this.poiLabels.push({ poiId: poi.id, connectorNodeIds: poi.connectorNodeIds, obj, groundY: at.y, selected: isSelected, occluded: wasOccluded.get(poi.id) ?? "none", state: "shown", decluttered: false, reshownUntil: null, klass: labelClass(isSelected, poi.category), routable: Boolean(node), size: null, measureTries: 0, identityHidden: false, identityOffsetY: 0 });
+      const modeledEnd = poi.notes?.some(note => note.at === "modeled_end") ?? false;
+      this.poiLabels.push({ poiId: poi.id, connectorNodeIds: poi.connectorNodeIds, obj, groundY: at.y, selected: isSelected, modeledEnd, occluded: wasOccluded.get(poi.id) ?? "none", state: "shown", decluttered: false, reshownUntil: null, klass: labelClass(isSelected, poi.category), routable: Boolean(node), size: null, measureTries: 0, identityHidden: false, identityOffsetY: 0 });
     }
     this.poiGroup.updateMatrixWorld(true);
     this.identityLabelsDirty = true;
@@ -3018,8 +3067,9 @@ export class Explorer {
       const arrivalDestination = (this.previewNext || this.arrivalState === "active") && this.mode === "guide" && this.arrivalBeaconTime !== null && l.poiId === this.arrivalDestination;
       const focused = onFocusFloor(l.groundY, focusY);
       const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
+      const modeledEnd = this.previewNext && this.mode === "guide" && l.poiId === this.guide?.modeledEndDestination;
       const state = l.identityHidden || arrivalDestination ? "hidden" : holdFade ? "faded"
-        : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview" });
+        : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd });
       if (state === l.state) continue;
       l.state = state;
       l.obj.element.classList.toggle("occluded", state === "faded");
@@ -3198,19 +3248,23 @@ export class Explorer {
     const view = this.camera.matrixWorld;
     const { w: vw, h: vh } = this.viewSize;
     const bar = this.catVerbBar;
-    const dock = this.mode === "guide" && vw < vh && bar && !bar.hidden && this.catVerbPhone.matches
-      ? bar.getBoundingClientRect() : undefined;
+    const hint = this.mode === "walk" && this.catVerbPhone?.matches
+      ? this.host.parentElement?.querySelector<HTMLElement>(".hint") : undefined;
+    const control = this.mode === "guide" && vw < vh && bar && !bar.hidden && this.catVerbPhone.matches
+      ? bar.getBoundingClientRect()
+      : hint && !hint.hidden && getComputedStyle(hint).visibility === "visible" ? hint.getBoundingClientRect() : undefined;
     const b1 = this.mode === "guide" && vw < vh && this.station?.key === "shinjuku" && matchMedia("(max-width: 720px), (pointer: coarse)").matches
       ? this.station.bundle.floors.find((floor) => floor.id === "toei-nwd-m1") : undefined;
     const protectCat = b1 !== undefined && onFocusFloor(b1.renderElevationM, this.pos.y);
-    const hold = (this.mode !== "overview" && this.stationScene?.forEachCommuterUpperBody) || protectCat
+    const protectWalkStart = this.mode === "guide" && this.walkStartShot;
+    const hold = (this.mode !== "overview" && this.stationScene?.forEachCommuterUpperBody) || protectCat || protectWalkStart
       ? (this.subjectLabelHold ??= new Map()) : undefined;
     this.subjectLabelHold = hold;
     if (hold) this.subjectLabelTime += dt;
-    const lastDock = this.declutterVerbDock;
-    if (dock?.x !== lastDock?.x || dock?.y !== lastDock?.y || dock?.width !== lastDock?.width || dock?.height !== lastDock?.height) {
+    const lastControl = this.declutterControl;
+    if (control?.x !== lastControl?.x || control?.y !== lastControl?.y || control?.width !== lastControl?.width || control?.height !== lastControl?.height) {
       this.declutterDirty = true;
-      this.declutterVerbDock = dock;
+      this.declutterControl = control;
     }
     // A paused camera can still have people walking through its frame.
     if (!hold && !this.declutterDirty && this.declutterView?.equals(view)) return;
@@ -3228,9 +3282,9 @@ export class Explorer {
     // Keep chips off the top bar (#1072), credit footer and disclaimer badge (#838).
     const overview = this.mode === "overview";
     let blocked: ScreenRect[] = [];
-    if (overview || dock || this.creditEl) {
+    if (overview || control || this.creditEl) {
       const host = this.host.getBoundingClientRect();
-      const rects = dock ? [dock] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
+      const rects = control ? [control] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
         .map((el) => el.getBoundingClientRect()) : [];
       blocked = rects.map((q) => ({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top }));
@@ -3258,7 +3312,13 @@ export class Explorer {
       items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, holdVisible: this.mode === "guide" && Boolean(l.reshownUntil), measured: l.size !== null });
       byId.set(l.poiId, { label: l, anchorX, anchorY });
     }
-    const subjects = hold && items.length ? this.poiSubjects(protectCat).map(({ box }) => box).sort((a, b) => a.y0 - b.y0) : [];
+    const subjects = hold && items.length ? this.poiSubjects(protectCat).map(({ box }) => box) : [];
+    const walkStartCat = protectWalkStart && items.length ? this.catScreenBox() : null;
+    if (walkStartCat) {
+      const { left, right, top, bottom } = walkStartCat;
+      subjects.push({ x0: left, x1: right, y0: top, y1: bottom });
+    }
+    subjects.sort((a, b) => a.y0 - b.y0);
     for (const item of items) {
       if (!subjects.length) break;
       const { x, y, w, h } = item;
@@ -3436,14 +3496,14 @@ export class Explorer {
    * for opening hours): it never moves past one before being resumed, including several at one spot.
    * `paceSpans` cap speed and carry connector modes for the stair lens (see guidePace.ts).
    */
-  startGuide(polyline: PolylinePoint[], fromS = 0, stopAtPoints: readonly number[] = [], paceSpans: readonly PaceSpan[] = [], routeNodes: readonly string[] = [], destination: string | null = null): void {
+  startGuide(polyline: PolylinePoint[], fromS = 0, stopAtPoints: readonly number[] = [], paceSpans: readonly PaceSpan[] = [], routeNodes: readonly string[] = [], destination: string | null = null, modeledEndDestination: string | null = null): void {
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
     if (pts.length < 2) return;
     this.ensureAudio();
     this.setOpeningShot(null);
     const cum = cumulativeLengths(pts);
     const stops = stopAtPoints.map((point, index) => ({ s: cum[point] ?? 0, index })).filter((x) => x.s >= fromS).sort((a, b) => a.s - b.s || a.index - b.index);
-    this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, routeNodes };
+    this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, routeNodes, modeledEndDestination };
     // J5: only the first Shinjuku ride gets the authored axis shot in default mode.
     this.firstEscalatorStep = this.station?.key === "shinjuku" ? routeNodes.findIndex((id, i) =>
       id === "n:e4365ef27b14448eb770343c8a024f80" && routeNodes[i + 1] === "n:ea71c5f746934d0a934c43782d861da5") : -1;
@@ -4364,13 +4424,13 @@ export class Explorer {
   }
 
   private placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number, arrival: number, lens: number,
-    stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number): void {
+    stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number, walkStart: number): void {
     const portrait = this.camera.aspect < 1;
     const arrivalPose = portrait ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop;
     const ride = this.escalatorWeight;
     const rideYaw = Math.atan2(-this.escalatorAxis.x, -this.escalatorAxis.z);
     yaw += angleDelta(yaw, rideYaw) * ride;
-    const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1);
+    const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1) * (1 - walkStart);
     const release = 1 - ride;
     const landingStart = portrait ? THREE.MathUtils.smoothstep(release, 0, 0.035) : 0;
     const landing = landingStart * (1 - THREE.MathUtils.smoothstep(release, 0.035, 0.38));
@@ -4380,8 +4440,12 @@ export class Explorer {
       : THREE.MathUtils.smoothstep(release, 0.035, 0.38);
     const landingLift = this.catRidingEscalator() ? 0 : 0.10 * landingStart * (1 - liftFade);
     const followHeight = THREE.MathUtils.lerp(CAT_SCALE.levelHeight, CAT_SCALE.downhillHeight, downhill) + 0.06 * ride + landingLift;
-    const height = THREE.MathUtils.lerp(Math.max(followHeight, CAT_SCALE.levelHeight + (stairRise ?? 0)), arrivalPose.height, arrival);
-    const boom = distance * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
+    const stairHeight = Math.max(followHeight, CAT_SCALE.levelHeight + (stairRise ?? 0));
+    // Rise over the Exit 1 landing after the Walk handoff, then settle once the lens has crossed it.
+    const startS = walkStart > 0 ? this.guide!.s : 0;
+    const startLift = 0.30 * THREE.MathUtils.smoothstep(startS, 0, 0.65) * (1 - THREE.MathUtils.smoothstep(startS, 1.6, 2.6));
+    const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(stairHeight, CAT_SCALE.downhillHeight, walkStart) + startLift, arrivalPose.height, arrival);
+    const boom = THREE.MathUtils.lerp(distance, 1.5, walkStart) * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
     const shoulder = THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival);
     const position = this.camera.position;
     const atHeading = (heading: number) => this.pos.clone().add(new THREE.Vector3(
@@ -4455,7 +4519,7 @@ export class Explorer {
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
     const portraitWalk = portrait ? (1 - downhill) * (1 - arrival) : 0;
-    const followFov = lens + 12 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
+    const followFov = THREE.MathUtils.lerp(lens, 78, walkStart) + 12 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
     const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, ride);
     // Catch up with the walking pose as the wide shaft lens releases.
@@ -4525,6 +4589,7 @@ export class Explorer {
   }
 
   private placeCamera(dt: number, snap = false): void {
+    this.walkStartShot = false;
     const catScale = this.previewNext && this.catAvatar;
     if (this.openingState === "active") {
       this.stairsLens = false;
@@ -4653,8 +4718,15 @@ export class Explorer {
           stairAnchor = new THREE.Vector3(behind.x, behind.y + CAT_SCALE.levelHeight, behind.z);
         }
       }
+      // The Exit 1 route starts on the stairs. Its trail sample clamps to the cat's
+      // position at the mouth, so open the low follow shot before settling onto the stair centerline.
+      const firstNode = guide && guide.routeNodes?.[0];
+      const walkStart = guide && guide.s < 5 && closeWeight > 0 && firstNode &&
+        this.station?.bundle.pois.some((poi) => poi.id === "poi:exit:1" && poi.connectorNodeIds.includes(firstNode))
+        ? 1 - THREE.MathUtils.smoothstep(guide.s, 3, 5) : 0;
+      this.walkStartShot = walkStart > 0;
       this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight),
-        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight));
+        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight) * (1 - walkStart), walkStart);
       return;
     }
     // Over-the-shoulder framing; the pivot itself is pulled in if a wall is closer than the shoulder offset.

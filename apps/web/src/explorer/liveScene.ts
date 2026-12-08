@@ -106,7 +106,11 @@ export function buildLiveScene(options: LiveSceneOptions): LiveScene {
   const targetsMs = elapsed();
   // The cuts replace ground geometry. Refresh its ray trees before connector floor probes use it.
   prepareRayTrees(originalTargets.ground);
-  const connectors = buildConnectors(bundle, traversable, { hasFloor, nearMesh: sceneMeshProbe([root]), envMap: options.envMap ?? null, visuallyModelled: root.userData.modelledStairEdges ? new Set<string>(root.userData.modelledStairEdges) : undefined }, tier);
+  const connectors = buildConnectors(bundle, traversable, {
+    hasFloor, nearMesh: sceneMeshProbe([root]), envMap: options.envMap ?? null,
+    visuallyModelled: new Set<string>(root.userData.modelledStairEdges),
+    physicallyModelled: new Set<string>(root.userData.modelledStairCollisionEdges),
+  }, tier);
   const connectorsMs = elapsed();
   liveWalkable.push(...connectors.walkable);
   liveColliders.push(...connectors.colliders);

@@ -22,7 +22,11 @@ export async function gateCameraReplay() {
   const node = graph.nodes.find((n: { id: string }) => n.id === "g_jr_s");
   const centre = new THREE.Vector3(node.position.x, node.position.z, -node.position.y);
   const world = nearby(await buildWorld(), centre, 16);
-  const targets = [...world.ground, ...world.collider], sides = new Set(targets);
+  const targets = [...world.ground, ...world.collider];
+  // The #1378 negative control replayed the walker against this original South Gate fence.
+  const historicalWorld = nearby(await buildWorld([
+    { a: [-59.868, -35.571], b: [-72.132, -28.929], z0: 27.53, z1: 29.78 },
+  ]), centre, 16);
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(glbPrimitivePlugin)
     .register(() => ({ name: "CPU_OMIT_TEXTURES", loadTexture: () => Promise.resolve(new THREE.Texture()) }));
   const kit = await loadKit(THREE, {
@@ -43,19 +47,20 @@ export async function gateCameraReplay() {
   const methods = explorer.body.body.filter((node) => node.type === "ClassMethod" && node.key.type === "Identifier" && names.includes(node.key.name))
     .map((node) => source.slice(node.start!, node.end!)).join("\n");
   const code = stripTypeScriptTypes(`class CpuExplorer { ${methods} }`);
-  const dependencies = { THREE, ...follow, ...walker, ...body, WALKER_BODY, LOOK_PITCH, insideGreyboxOpening, castAll, castCamera, portalWallNormal,
+  const dependencies = { THREE, ...follow, ...walker, ...body, WALKER_BODY, LOOK_PITCH, insideGreyboxOpening, castAll, portalWallNormal,
     R: (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y), EYE: WALKER_BODY.eyeM, RADIUS: WALKER_BODY.radiusM,
     WALK: WALKER_SPEED.walkMps, RUN: WALKER_SPEED.runMps,
     STAIR_POSE: { lift: 0.218, desktop: { distance: 2.25, lens: 55 }, phone: { distance: 2.4, lens: 65 } } };
-  function run(heading: number, walking: boolean, before = false, away = false) {
-    const deps = { ...dependencies, solveRaisedBoom: before ? beforeSolver : follow.solveRaisedBoom };
+  function run(heading: number, walking: boolean, before = false, away = false, replayWorld = world, cameraCast = castCamera) {
+    const cameraTargets = [...replayWorld.ground, ...replayWorld.collider];
+    const deps = { ...dependencies, castCamera: cameraCast, solveRaisedBoom: before ? beforeSolver : follow.solveRaisedBoom };
     const Cpu = new Function(...Object.keys(deps), `${code}; return CpuExplorer;`)(...Object.values(deps));
     const e = new Cpu();
     Object.assign(e, {
       camera: new THREE.PerspectiveCamera(60, 1024 / 640, .05, 1000), pos: centre.clone(), ray: new THREE.Raycaster(),
       stationScene: { cameraGateAisles: before ? [] : built.cameraGateAisles },
-      cameraTargets: targets, cameraSides: sides, blockerTargets: new Set(), groundTargets: world.ground, colliderTargets: world.collider,
-      walkable: world.ground, colliders: world.collider, walls: [], greyboxOpenings: [], sceneColliderTargets: new Set(), portalExemptions: 0,
+      cameraTargets, cameraSides: new Set(cameraTargets), blockerTargets: new Set(), groundTargets: replayWorld.ground, colliderTargets: replayWorld.collider,
+      walkable: replayWorld.ground, colliders: replayWorld.collider, walls: [], greyboxOpenings: [], sceneColliderTargets: new Set(), portalExemptions: 0,
       catAvatar: true, previewNext: false, firstPerson: false, mode: "walk", guide: null, qaCamera: {}, qaCameraSnap: false,
       openingState: "waiting", openingRelease: null, arrivalState: "waiting", arrivalElapsed: 0, arrivalRearm: false, arrivalStart: {},
       slope: { speed: 0, velocity: 0, on: false, level: 0 }, slopeY: centre.y, descentDrop: 0, escalatorProgress: 0, escalatorWeight: 0,
@@ -83,5 +88,26 @@ export async function gateCameraReplay() {
     }
     return frames;
   }
-  return { run, built, targets, kit };
+  function runShippedWalkingControl() {
+    const fences = targets.filter((o) => o.userData.gteki_role === "access_fences_collider");
+    let obliqueFenceHits = 0;
+    let missedFenceHits = 0;
+    const frames = run(167, true, true, false, world, (ray, cameraTargets, cameraSides) => {
+      const hits = castCamera(ray, cameraTargets, cameraSides);
+      const { x, z } = ray.ray.direction;
+      if (Math.abs(x) > 1e-6 && Math.abs(z) > 1e-6) {
+        // Use Three's mesh intersections as an independent reference for the replay's actual boom and shoulder rays.
+        for (const expected of ray.intersectObjects(fences, false)) {
+          if (expected.point.distanceTo(centre) > 3) continue;
+          obliqueFenceHits++;
+          if (!hits.some((hit) => hit.object === expected.object && Math.abs(hit.distance - expected.distance) < 1e-5)) {
+            missedFenceHits++;
+          }
+        }
+      }
+      return hits;
+    });
+    return { frames, obliqueFenceHits, missedFenceHits };
+  }
+  return { run, runShippedWalkingControl, runHistoricalControl: () => run(167, true, true, false, historicalWorld), built, targets, kit };
 }

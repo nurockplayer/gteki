@@ -4,9 +4,9 @@
 // https://sunshinecity.jp/information/floor_map/1f.html
 // Authored walk centreline and doorway offsets, aligned to the pinned PLATEAU roads/buildings
 // (53394577). Grades are simplified to join the modeled exit and the existing street backing.
-import type { BuildScene, InteractableSpec, SceneContext, StationScene } from "@gteki/scene-api";
+import { markPostFxEmitter, type BuildScene, type InteractableSpec, type SceneContext, type StationScene } from "@gteki/scene-api";
 import type { Edge, Node, Poi, StationBundle } from "@gteki/schema";
-import type { BufferGeometry, Mesh, MeshBasicMaterial, Object3D, Vector3 } from "three";
+import type { BufferGeometry, Camera, Mesh, MeshBasicMaterial, Object3D, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
 import floorData from "../data/depato-floors.json";
@@ -14,12 +14,10 @@ import { createContextMaterial } from "./context.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
 import { LANDMARK_FACADE, LANDMARK_SIGN } from "./landmark-style.ts";
+import { buildObservatoryArcade, observatoryArcadeBundle, observatoryArcadePlan, observatoryLanding, sunshineGrade as grade, sunshinePoint as point } from "./sunshine-observatory-arcade.ts";
 import { buildFountainPlaza, fountainPlazaBundle, fountainPlazaShell } from "./sunshine-fountain-plaza.ts";
 
 type Point = readonly [number, number];
-const grade = 31.6;
-// Local plan axes: u along the west frontage, v into the site, in metres.
-const point = (u: number, v: number): Point => [592 - 0.55 * u + 0.835 * v, -19 + 0.835 * u + 0.55 * v];
 const stores = [
   {
     id: "sunshine-city-60", ja: "サンシャイン60", en: "Sunshine 60",
@@ -78,7 +76,7 @@ const interiorSites: {
       ["B1", "58F", -4, "スカイレストラン", "Sky restaurant lift", skyRestaurants],
       ["B1", "59F", 0, "スカイレストラン", "Sky restaurant lift", skyRestaurants],
       ["58F", "59F", 4, "スカイレストラン", "Sky restaurant lift", skyRestaurants],
-      ["B1", "60F", 4, "展望台", "Observatory lift", observatory],
+      ["B1", "60F", observatoryLanding.x - 598, "展望台", "Observatory lift", observatory],
     ],
   },
   {
@@ -110,7 +108,7 @@ export function sunshineLayouts() {
       footprint: site.footprint.map(([u, v]) => [...point(u, v)] as PlanPoint),
       poiId: site.id, sourceId: "sunshine-city-en-access-2026-11", elevations: { "1F": grade, ...elevations },
       flights, lifts: lifts.map(([fromLevel, to, dx, ja, en, source]) =>
-        ({ from: fromLevel, to, x: aisleX + dx, z: from + 18, label: { ja, en }, source })),
+        ({ from: fromLevel, to, x: aisleX + dx, z: to === "60F" ? observatoryLanding.z : from + 18, label: { ja, en }, source })),
       ...(roof && { roof: { level: "10F", edgeX: aisleX + 6, label: { ja: `RF ${roof.label.ja}`, en: `RF ${roof.label.en}` } } }),
       circulation: { aisleX, from, to: from + 12 },
       retailBounds: { left: aisleX - 11, right: aisleX + 11, front: from - 12, back: from + 28 },
@@ -190,7 +188,7 @@ export function sunshineBundle(bundle: StationBundle): StationBundle {
   const pois = bundle.pois.map(p => p.id !== "landmark-sunshine-city" ? p : {
     ...p, displayPosition: entrancePlaza.position, connectorNodeIds: [plaza], aliases: [], evidence, notes: [],
   });
-  return sunshineLayouts().reduce((current, plan) => {
+  const interiors = sunshineLayouts().reduce((current, plan) => {
     const interior = depatoBundle(current, plan);
     const store = plan.input.store;
     const floors: Poi[] = floorData.stores.find(row => row.id === store.id)!.floors.map(floor => {
@@ -208,6 +206,7 @@ export function sunshineBundle(bundle: StationBundle): StationBundle {
     const withFloors = { ...interior, pois: [...current.pois, ...floors] };
     return store.id === alpa.id ? fountainPlazaBundle(withFloors, point) : withFloors;
   }, { ...bundle, nodes: [...bundle.nodes, ...nodes], edges: [...bundle.edges, ...edges], pois: [...pois, ...stops] });
+  return observatoryArcadeBundle(interiors, observatoryArcadePlan());
 }
 
 function streetSurface(ctx: SceneContext) {
@@ -358,6 +357,8 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   group.updateWorldMatrix(true, true);
   const layouts = sunshineLayouts();
   const alpa = layouts[1]!;
+  const tower = layouts[0]!;
+  const arcadePlan = observatoryArcadePlan();
   const plazaShell = alpa.plaza!;
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
   const cutout = plazaShell.cutout;
@@ -397,34 +398,41 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     if (plan === alpa) cuts.push(atriumCut(grade - 0.35));
     cutRegions([facades[i]!, overlays[i]!], cuts, resources);
   });
-  await document.fonts.load('600 32px "GTEki Sign JP"', "噴水広場" + layouts.flatMap(plan => plan.floors.flatMap(floor => [plan.input.store.name.ja, floor.label.ja, ...floor.tenants.map(tenant => tenant.ja)])).join(""));
-  const interiors = layouts.map(plan => buildDepatoInterior(ctx, plan, scene.generatedMeshEnvMap, plan.plaza));
+  await document.fonts.load('600 32px "GTEki Sign JP"', "噴水広場展望台" + layouts.flatMap(plan => plan.floors.flatMap(floor => [plan.input.store.name.ja, floor.label.ja, ...floor.tenants.map(tenant => tenant.ja)])).join(""));
+  const interiors = layouts.map(plan => buildDepatoInterior(ctx, plan, scene.generatedMeshEnvMap,
+    plan === alpa ? plazaShell : undefined, undefined, plan === alpa ? arcadePlan.alpaOpening : plan === tower ? arcadePlan.towerOpening : undefined));
+  const arcade = buildObservatoryArcade(ctx, arcadePlan, tower.height("B1"));
+  const lobby = buildSunshineLobby(ctx, tower.height("B1"));
   const fountain = buildFountainPlaza(ctx, point, alpa);
   detailStores.push(...interiors);
   const lifts: InteractableSpec[] = layouts.flatMap(plan =>
     plan.input.lifts!.flatMap((lift, i) => ([[lift.from, lift.to], [lift.to, lift.from]] as const).map(([from, to]) => {
       const roof = plan.input.roof;
       const level = roof && to === roof.level && lift.x > roof.edgeX ? "RF" : to;
+      const walkZ = plan === tower && from === "B1" && to === "60F" ? observatoryLanding.walkZ : lift.z;
       return {
         id: `depato-${plan.input.store.id}-${from}-lift-${i}`, kind: "elevator",
-        layer: "fictional", simulated: true, anchor: { x: lift.x, y: plan.height(from), z: lift.z },
+        layer: "fictional", simulated: true, anchor: { x: lift.x, y: plan.height(from), z: walkZ },
         radiusM: 1.25, steps: [], lift: { level, arrival: { x: lift.x, y: plan.height(to), z: lift.z - 2.6 } },
       };
     })));
-  scene.root.add(fountain.root, ...interiors.flatMap(interior => [interior.root, interior.connectorRoot]));
+  scene.root.add(fountain.root, arcade.root, lobby.root, ...interiors.flatMap(interior => [interior.root, interior.connectorRoot]));
   return {
     ...scene,
     interactables: [...(scene.interactables ?? []), ...lifts],
-    walkable: [...scene.walkable, street, ...fountain.walkable, ...interiors.flatMap(interior => interior.walkable)],
-    colliders: [...(scene.colliders ?? []), ...facades, ...fountain.colliders, ...interiors.flatMap(interior => interior.colliders)],
-    cameraBlockers: [...(scene.cameraBlockers ?? []), ...fountain.cameraBlockers, ...interiors.flatMap(interior => interior.cameraBlockers)],
+    walkable: [...scene.walkable, street, ...fountain.walkable, ...arcade.walkable, ...interiors.flatMap(interior => interior.walkable)],
+    colliders: [...(scene.colliders ?? []), ...facades, ...fountain.colliders, ...arcade.colliders, lobby.collider, ...interiors.flatMap(interior => interior.colliders)],
+    cameraBlockers: [...(scene.cameraBlockers ?? []), ...fountain.cameraBlockers, ...arcade.cameraBlockers, lobby.collider, ...interiors.flatMap(interior => interior.cameraBlockers)],
     update(dt, elapsed, camera) {
       scene.update?.(dt, elapsed, camera);
       fountain.update(dt, elapsed);
+      if (camera) lobby.update(camera);
     },
     dispose() {
       disposePortalCuts(resources);
       fountain.dispose();
+      arcade.dispose();
+      lobby.dispose();
       interiors.forEach(interior => interior.dispose());
       street.geometry.dispose();
       street.material.dispose();
@@ -439,6 +447,205 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       }
       group.removeFromParent();
       scene.dispose();
+    },
+  };
+}
+
+function buildSunshineLobby(ctx: SceneContext, base: number) {
+  const { THREE } = ctx;
+  // The room branches off the bare B1 plate beyond the lift approach.
+  const x0 = 610.2, z0 = 24.9, width = 12, depth = 9.6, ceiling = 3.45;
+  const root = new THREE.Group();
+  root.name = "sunshine-60-b1-lobby";
+  root.visible = false;
+  const finish: BufferGeometry[] = [], solid: BufferGeometry[] = [], lamps: BufferGeometry[] = [];
+  const colors = (g: BufferGeometry, tint: number) => {
+    const color = new THREE.Color(tint);
+    const values = new Float32Array(g.getAttribute("position").count * 3);
+    for (let i = 0; i < values.length; i += 3) color.toArray(values, i);
+    g.setAttribute("color", new THREE.BufferAttribute(values, 3));
+    return g;
+  };
+  const box = (x: number, y: number, z: number, w: number, h: number, d: number) =>
+    new THREE.BoxGeometry(w, h, d).translate(x0 + x, base + y, z0 + z);
+  const trim = (x: number, y: number, z: number, w: number, h: number, d: number, tint: number) =>
+    finish.push(colors(box(x, y, z, w, h, d), tint));
+  const body = (x: number, y: number, z: number, w: number, h: number, d: number, tint: number) => {
+    const g = box(x, y, z, w, h, d);
+    solid.push(g.clone());
+    finish.push(colors(g, tint));
+  };
+  const panelRun = (from: number, to: number, edge: number, alongX: boolean) => {
+    const strip = (center: number, y: number, span: number, h: number, thickness: number, tint: number, structural = false) => {
+      const add = structural ? body : trim;
+      if (alongX) add(center, y, edge, span, h, thickness, tint);
+      else add(edge, y, center, thickness, h, span, tint);
+    };
+    const center = (from + to) / 2, span = to - from;
+    strip(center, ceiling / 2, span, ceiling, 0.12, 0xece1ce, true);
+    strip(center, 0.18, span, 0.36, 0.17, 0x887160);
+    strip(center, 0.375, span, 0.03, 0.18, 0xc1a383);
+    const panels = Math.ceil(span / 1.4);
+    for (let i = 0; i < panels; i++) {
+      strip(from + (i + 0.5) * span / panels, 1.74, span / panels - 0.018, 2.7, 0.15,
+        [0xf0e5d4, 0xeaddc9, 0xf2e9da][i % 3]!);
+    }
+  };
+  panelRun(0, width, 0, true);
+  panelRun(0, width, depth, true);
+  panelRun(0, depth, width, false);
+  // The west opening leaves the existing lift-side bypass clear.
+  panelRun(3.8, depth, 0, false);
+  body(0, 3.16, 1.9, 0.18, 0.58, 3.8, 0xddc8a9);
+  trim(0, 1.46, 0.08, 0.26, 2.92, 0.16, 0xb4987a);
+  trim(0, 1.46, 3.73, 0.26, 2.92, 0.16, 0xb4987a);
+  body(width / 2, ceiling + 0.035, depth / 2, width, 0.07, depth, 0xf3ebde);
+
+  // Reception faces the passage. The deep toe kick and warm battens frame the fascia.
+  body(9.45, 0.49, 2.62, 0.9, 0.84, 2.68, 0xbe9b78);
+  trim(9.45, 0.075, 2.62, 0.81, 0.15, 2.55, 0x756759);
+  trim(9.45, 0.96, 2.62, 1.03, 0.10, 2.84, 0xf2e8da);
+  for (let i = 0; i < 23; i++) trim(8.985, 0.44, 1.40 + i * 0.11, 0.035, 0.69, 0.055, 0xcbaa86);
+  trim(9.5, 1.16, 2.08, 0.11, 0.30, 0.43, 0x536061);
+  trim(9.5, 1.028, 2.08, 0.24, 0.035, 0.46, 0x776f61);
+
+  for (const x of [3.05, 6.08]) {
+    body(x, 0.25, 8.55, 2.10, 0.19, 0.62, 0xc3a27e);
+    trim(x, 0.415, 8.55, 2.02, 0.14, 0.57, 0x9d9c7d);
+    for (const dx of [-0.78, 0.78]) trim(x + dx, 0.09, 8.55, 0.11, 0.18, 0.46, 0x756759);
+  }
+  body(10.95, 0.31, 8.53, 0.70, 0.62, 0.70, 0xcbbb9f);
+  trim(10.95, 0.616, 8.53, 0.59, 0.02, 0.59, 0x7c6955);
+  for (let i = 0; i < 7; i++) {
+    const angle = i * Math.PI * 2 / 7;
+    const leaf = new THREE.SphereGeometry(1, 6, 4)
+      .scale(0.11, 0.31, 0.052).rotateZ(0.66).rotateY(angle)
+      .translate(x0 + 10.95 - Math.cos(angle) * 0.14, base + 0.86 + (i % 3) * 0.1, z0 + 8.53 + Math.sin(angle) * 0.14);
+    finish.push(colors(leaf, [0x6e8264, 0x849770, 0x5b735d][i % 3]!));
+  }
+  trim(11.91, 1.82, 6.27, 0.10, 1.25, 3.08, 0x9c8166);
+
+  const lampPitch = 2.4;
+  for (let x = lampPitch / 2; x < width; x += lampPitch) {
+    for (let z = lampPitch / 2; z < depth; z += lampPitch) {
+      const disc = (radius: number, y: number) => new THREE.CircleGeometry(radius, 12)
+        .rotateX(Math.PI / 2).translate(x0 + x, base + y, z0 + z);
+      finish.push(colors(disc(0.18, ceiling - 0.006), 0xbfa98a));
+      lamps.push(disc(0.135, ceiling - 0.011));
+    }
+  }
+
+  const batch = (geometries: BufferGeometry[], material: MeshBasicMaterial) => {
+    const mesh = new THREE.Mesh(mergeGeometries(geometries)!, material);
+    geometries.forEach(g => g.dispose());
+    root.add(mesh);
+    return mesh;
+  };
+  const material = (props: ConstructorParameters<typeof THREE.MeshBasicMaterial>[0] = {}) =>
+    new THREE.MeshBasicMaterial({ fog: false, toneMapped: false, ...props });
+  batch(finish, material({ vertexColors: true }));
+  const glow = material({ color: 0xfff2d5 });
+  if (ctx.quality === "high") markPostFxEmitter(glow);
+  batch(lamps, glow);
+  const collider = batch(solid, material({ side: THREE.DoubleSide }));
+  collider.visible = false;
+
+  const stone = document.createElement("canvas");
+  stone.width = stone.height = 256;
+  const tile = stone.getContext("2d")!;
+  tile.fillStyle = "#a99d8e";
+  tile.fillRect(0, 0, 256, 256);
+  for (const [i, tint] of ["#cbc2b5", "#d2c9bc", "#cec5b8", "#c9c0b3"].entries()) {
+    const x = (i % 2) * 128, y = Math.floor(i / 2) * 128;
+    const gradient = tile.createLinearGradient(x, y, x + 128, y + 128);
+    gradient.addColorStop(0, tint);
+    gradient.addColorStop(1, "#d8cfc2");
+    tile.fillStyle = gradient;
+    tile.fillRect(x + 2, y + 2, 126, 126);
+  }
+  const floorMap = new THREE.CanvasTexture(stone);
+  floorMap.colorSpace = THREE.SRGBColorSpace;
+  floorMap.wrapS = floorMap.wrapT = THREE.RepeatWrapping;
+  floorMap.repeat.set(width / lampPitch, depth / lampPitch);
+  const floorMaterial = material({ map: floorMap });
+  // A wide satin highlight follows the lamp grid with no reflection pass.
+  floorMaterial.onBeforeCompile = shader => {
+    const varying = `varying vec3 lobbyView;
+`;
+    shader.vertexShader = varying + shader.vertexShader.replace("#include <project_vertex>", `
+      #include <project_vertex>
+      lobbyView = cameraPosition - (modelMatrix * vec4(transformed, 1.0)).xyz;
+    `);
+    shader.fragmentShader = varying + shader.fragmentShader.replace("#include <map_fragment>", `
+      #include <map_fragment>
+      vec2 offset = fract(vMapUv) - 0.5;
+      float pool = exp(-8.0 * dot(offset, offset));
+      float grazing = 1.0 - max(normalize(lobbyView).y, 0.0);
+      diffuseColor.rgb *= 0.95 + 0.045 * pool;
+      diffuseColor.rgb += vec3(1.0, 0.96, 0.9) * pool * (0.012 + 0.022 * grazing * grazing);
+    `);
+  };
+  batch([new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2)
+    .translate(x0 + width / 2, base + 0.008, z0 + depth / 2)], floorMaterial);
+
+  const board = document.createElement("canvas");
+  board.width = 1024;
+  board.height = 512;
+  const ink = board.getContext("2d")!;
+  ink.fillStyle = "#434942";
+  ink.fillRect(0, 0, 1024, 396);
+  ink.fillStyle = "#f3ebde";
+  ink.font = "600 51px sans-serif";
+  ink.fillText("オフィス案内", 43, 79);
+  ink.font = "600 30px sans-serif";
+  ink.fillText("OFFICE DIRECTORY", 445, 76);
+  ink.fillStyle = "#cdb694";
+  ink.fillRect(43, 111, 938, 3);
+  const observatoryFloor = floorStores.find(store => store.id === stores[0].id)!.floors.find(floor => floor.level === "60F")!;
+  ink.fillStyle = "#e1cba4";
+  ink.font = "600 39px sans-serif";
+  ink.fillText(observatoryFloor.level, 45, 179);
+  ink.fillStyle = "#f3ebde";
+  ink.font = "500 42px sans-serif";
+  ink.fillText(`${observatoryFloor.label.ja}  /  ${observatoryFloor.label.en}`, 211, 179);
+  for (let i = 0; i < 3; i++) {
+    const y = 179 + i * 82;
+    ink.fillStyle = "#637065";
+    if (i > 0) ink.fillRect(45, y - 17, 370, 10);
+    ink.fillRect(43, y + 22, 938, 2);
+  }
+  ink.fillStyle = "#514b43";
+  ink.fillRect(0, 400, 1024, 112);
+  ink.fillStyle = "#f3ebde";
+  ink.textAlign = "center";
+  ink.font = "600 62px sans-serif";
+  ink.fillText("受付  /  INFORMATION", 512, 477);
+  const signs = new THREE.CanvasTexture(board);
+  signs.colorSpace = THREE.SRGBColorSpace;
+  const sign = (x: number, y: number, z: number, w: number, h: number, top: number, bottom: number) => {
+    const g = new THREE.PlaneGeometry(w, h).rotateY(-Math.PI / 2).translate(x0 + x, base + y, z0 + z);
+    const uv = g.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (bottom - uv.getY(i) * (bottom - top)) / board.height);
+    return g;
+  };
+  batch([sign(11.858, 1.82, 6.27, 2.96, 1.14, 2, 394), sign(8.96, 0.68, 2.62, 1.67, 0.18, 402, 510)], material({ map: signs }));
+
+  const eye = new THREE.Vector3();
+  return {
+    root, collider,
+    update(camera: Camera) {
+      camera.getWorldPosition(eye);
+      root.visible = eye.y >= base && eye.y < base + 3.8 &&
+        eye.x > 605.2 && eye.x < x0 + width + 2 && eye.z > 22.85 && eye.z < z0 + depth + 2;
+    },
+    dispose() {
+      root.removeFromParent();
+      for (const mesh of root.children as Mesh<BufferGeometry, MeshBasicMaterial>[]) {
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+      floorMap.dispose();
+      signs.dispose();
     },
   };
 }

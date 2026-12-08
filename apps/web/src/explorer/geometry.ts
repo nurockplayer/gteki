@@ -45,13 +45,15 @@ export function routeNearFade(material: THREE.Material, near = ROUTE_FADE_NEAR_M
  * Flat ribbon along a renderer-space polyline (constant width in XZ, following Y), with
  * `u` = arc length (metres) × `uScale` for scrolling textures and `v` across the strip.
  */
-export function steppedProfile(samples: readonly THREE.Vector3[]): THREE.Vector3[] {
+export function steppedProfile(samples: readonly THREE.Vector3[], hugTreads = false): THREE.Vector3[] {
   if (samples.length < 2 || !samples.some((p, i) => i > 0 && Math.abs(p.y - samples[i - 1]!.y) > 0.05)) return [...samples];
   const out = [samples[0]!.clone()];
   for (let i = 1; i < samples.length; i++) {
     const prev = samples[i - 1]!, p = samples[i]!;
     if (Math.abs(p.y - prev.y) > 0.05) {
-      const edge = p.y > prev.y ? prev : p;
+      const [lower, higher] = p.y > prev.y ? [prev, p] : [p, prev];
+      // A floor marking can end inside the riser, but must not hang over the lower tread.
+      const edge = hugTreads ? higher : lower;
       out.push(new THREE.Vector3(edge.x, prev.y, edge.z), new THREE.Vector3(edge.x, p.y, edge.z));
     }
   }
@@ -60,17 +62,25 @@ export function steppedProfile(samples: readonly THREE.Vector3[]): THREE.Vector3
 }
 
 /** Sample steep segments against nearby ground; vertical segments retain their endpoints. */
-export function routeSegmentProfile(a: THREE.Vector3, b: THREE.Vector3, groundHeight: (p: THREE.Vector3) => number | undefined): THREE.Vector3[] {
+export function routeSegmentProfile(a: THREE.Vector3, b: THREE.Vector3, groundHeight: (p: THREE.Vector3) => number | undefined, treadHeight?: (p: THREE.Vector3) => number | undefined): THREE.Vector3[] {
   const horizontal = Math.hypot(b.x - a.x, b.z - a.z);
-  if (horizontal === 0 || Math.abs(b.y - a.y) <= horizontal * Math.tan(Math.PI / 12)) return [a, b];
+  const steep = Math.abs(b.y - a.y) > horizontal * Math.tan(Math.PI / 12);
+  if (horizontal === 0 || (!steep && !treadHeight)) return [a, b];
   const count = Math.ceil(horizontal / 0.05);
+  let draped = false;
   const samples = Array.from({ length: count + 1 }, (_, j) => {
     const p = a.clone().lerp(b, j / count);
-    const height = groundHeight(p);
-    if (height !== undefined && Math.abs(height - p.y) <= 0.6) p.y = height;
+    const tread = treadHeight?.(p);
+    if (tread !== undefined) {
+      p.y = tread;
+      draped = true;
+    } else if (steep) {
+      const height = groundHeight(p);
+      if (height !== undefined && Math.abs(height - p.y) <= 0.6) p.y = height;
+    }
     return p;
   });
-  return steppedProfile(samples);
+  return steep || draped ? steppedProfile(samples, draped) : [a, b];
 }
 
 /** Split a polyline outside arc-length spans, with half a metre of padding by default. */

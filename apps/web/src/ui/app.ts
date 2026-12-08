@@ -370,7 +370,7 @@ export class App {
     cold.append(title, guide, search);
     cold.hidden = true;
     this.root.classList.toggle("cold-opening", this.coldOpen);
-    guide.addEventListener("click", () => { this.dismissColdOpen(); this.startGuide(); });
+    guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
     search.addEventListener("click", () => { this.dismissColdOpen(); this.panelFold.open(true); });
     this.ui.panelEntry.addEventListener("click", () => this.dismissColdOpen());
     this.root.append(cold);
@@ -667,8 +667,8 @@ export class App {
     }
   }
 
-  private dismissColdOpen(): void {
-    this.explorer.setOpeningShot(null);
+  private dismissColdOpen(startWalk = false): void {
+    this.explorer.setOpeningShot(null, startWalk);
     this.removeBootCard();
     if (!this.coldOpen) return;
     this.coldOpen = false;
@@ -1868,7 +1868,14 @@ export class App {
     const end = this.s.instructions.at(-1);
     // Guide distance and route length are summed in different coordinate frames.
     if (end?.modeledEnd && this.guideS >= this.guidePace.totalM - 10 - 1e-6) return end;
-    return this.s.instructions[this.s.activeInstruction];
+    const index = this.s.activeInstruction;
+    const current = this.s.instructions[index];
+    const next = this.s.instructions[index + 1];
+    // Keep junction directions on the active card. For simple turns, preview the next bend.
+    const opposite = current?.kind === "turn_left" && next?.kind === "turn_right" ||
+      current?.kind === "turn_right" && next?.kind === "turn_left";
+    if (opposite && !current.junctions?.length && this.guideS >= this.guideStarts[index]! + 1 && this.guideStarts[index + 1]! - this.guideS <= 6 + 1e-6) return next;
+    return current;
   }
 
   /** Announce the displayed instruction once per change; forgotten outside the guide. */
@@ -1971,8 +1978,10 @@ export class App {
     this.explorer.setArrivalBeacon(false);
     this.guideMoreOpen = false;
     this.guidePace = { totalM: polylineLengthM(this.s.polyline), spans };
-    const destination = this.s.instructions.at(-1)?.modeledEnd ? null : this.s.destination?.id ?? null;
-    this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [], destination);
+    const destination = this.s.destination?.id ?? null;
+    const modeledEnd = this.s.instructions.at(-1)?.modeledEnd;
+    this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [],
+      modeledEnd ? null : destination, modeledEnd ? destination : null);
   }
 
   /** Per guide run: where each instruction starts (m), the first one the guide shows, and how far the guide has got. */
