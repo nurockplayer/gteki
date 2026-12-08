@@ -680,7 +680,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // display stairs, suspended connector lights and short rail sections.
   root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39"];
   root.userData.modelledStairCollisionEdges = ["s39_f__x39"];
-  root.userData.modelledStairwellSlabEdges = ["s39_f__x39"];
+  root.userData.modelledStairwellSlabEdges = ["e_low__x35", "s39_f__x39"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
   const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, glass, railGeometry, railMaterial, x35Daylight, x39Walls } =
     exitStairEnclosures(THREE, toRenderer, low);
