@@ -2699,18 +2699,18 @@ export class Explorer {
     const gaps = routeGround.length === 0 ? [] : unmodelledRuns(floorChecked, floorProbe(this.ray, routeGround), span => gapSpans.push(span));
     this.routeTexture = chevronTexture();
     this.routeTexture.repeat.set(1 / ROUTE_CHEVRON_PITCH_OVERVIEW, 1);
-    const nextGuideColor = 0xcfc5b2;
-    const nextGuideWidth = 0.075;
+    const nextGuideColor = 0x328e9a;
+    const nextGuideWidth = 0.12;
     // Blend in the opaque list, after station geometry and before characters. The bands never write depth.
     const bandBlending: THREE.MeshBasicMaterialParameters = this.previewNext ? {
       transparent: false, blending: THREE.CustomBlending,
       blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       userData: { routeFloorOverlay: true },
     } : { transparent: true };
-    // Walk and guide draw a narrow, faint band that fades out under the camera; the overview keeps today's wide, opaque ribbon.
+    // The walking band fades out near the camera and needs enough contrast against pale floors.
     const walkMat = this.trackOverlay(new THREE.MeshBasicMaterial({
-      ...(this.previewNext ? { color: nextGuideColor } : { map: this.routeTexture }),
-      ...bandBlending, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      ...(this.previewNext ? { color: nextGuideColor, opacity: 0.65 } : { map: this.routeTexture, opacity: 0.45 }),
+      ...bandBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     }), this.previewNext ? undefined : CHEVRON);
     const ribbon = new THREE.Group();
     if (this.previewNext) {
