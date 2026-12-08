@@ -460,7 +460,8 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     const outside=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!,a=ctx.enuToRenderer({...outside.position,z:outside.position.z!}),y=p.height(e.level);
     const cut=volume(Math.min(a[0],e.point[0])-2.1,Math.max(a[0],e.point[0])+2.1,
       Math.min(a[2],e.point[1])-2.1,Math.max(a[2],e.point[1])+2.1,y-0.1,y+4.1);
-    if(outside.inOut === "outside") cut.accepts = normal => Math.abs(normal.y) < 0.5;
+    // Open the wall without cutting the walkable approach to the threshold.
+    cut.accepts = normal => Math.abs(normal.y) < 0.5;
     return cut;
   }));
   // Use the original public graph so shop paths added by the preview cannot shield its shell.

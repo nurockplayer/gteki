@@ -14,7 +14,7 @@ import manifest from "../../gteki/station.json";
 import tenants from "../../gteki/tenants.json";
 import { buildPilotScene, ikebukuroDepatoLayouts, previewBundle } from "./pilot.ts";
 
-it("keeps rollout room cuts out of public passages and all rollout cuts out of Northeast B1 storefronts", async () => {
+it("protects public passages from room cuts, door cuts through the floor, and all cuts at Northeast B1 storefronts", async () => {
   const station = parseStationFiles(manifest, graph, pois, tenants);
   if (!station.ok) throw new Error("Ikebukuro station files failed validation");
   const ctx = { THREE, bundle: previewBundle(station.bundle), enuToRenderer, quality: "low" } as SceneContext;
@@ -30,6 +30,9 @@ it("keeps rollout room cuts out of public passages and all rollout cuts out of N
       .filter(({ input }) => !["esola-ikebukuro", "ikebukuro-pparco"].includes(input.store.id))
       .flatMap(({ input }) => input.entrances).length;
     const rooms = rollout.slice(0, -doorCount);
+    const floorUp = new THREE.Vector3(0, 1, 0);
+    const floorDown = new THREE.Vector3(0, -1, 0);
+    const floorCuttingDoors = rollout.slice(-doorCount).filter(cut => cut.accepts(floorUp) || cut.accepts(floorDown));
     const isCut = (point: THREE.Vector3) => rollout.some(region =>
       region.bounds.containsPoint(point) && region.planes.every(plane => plane(point) >= 0));
     expect(isCut(new THREE.Vector3(89, 28.45, -119)), "PARCO B1 store interior").toBe(true);
@@ -43,7 +46,11 @@ it("keeps rollout room cuts out of public passages and all rollout cuts out of N
         const box = new THREE.Box3().setFromPoints([path[i]!, end]);
         box.min.sub(new THREE.Vector3(2, 0.1, 2));
         box.max.add(new THREE.Vector3(2, 3.65, 2));
-        return overlaps(rooms, box) ? [`${edge.id} segment ${i + 1}`] : [];
+        const conflicts = overlaps(rooms, box) ? [`${edge.id} segment ${i + 1}`] : [];
+        const floor = box.clone();
+        floor.max.y = Math.max(path[i]!.y, end.y) + 0.1;
+        if (overlaps(floorCuttingDoors, floor)) conflicts.push(`${edge.id} segment ${i + 1} floor`);
+        return conflicts;
       });
     });
     const northeast = new THREE.Box3(
@@ -57,7 +64,7 @@ it("keeps rollout room cuts out of public passages and all rollout cuts out of N
   }
 });
 
-it("opens the PARCO B1 threshold to both walker rays from n_h", async () => {
+it("keeps the approach to n_h walkable and opens the PARCO B1 threshold to both walker rays", async () => {
   const station = parseStationFiles(manifest, graph, pois, tenants);
   if (!station.ok) throw new Error("Ikebukuro station files failed validation");
   const ctx = { THREE, bundle: previewBundle(station.bundle), enuToRenderer, quality: "low" } as SceneContext;
@@ -68,6 +75,7 @@ it("opens the PARCO B1 threshold to both walker rays from n_h", async () => {
   }));
   const { scene } = await loader.parseAsync(new Uint8Array(bytes).buffer, "");
   const wall = scene.getObjectByName("wall") as THREE.Mesh;
+  const floor = scene.getObjectByName("floor") as THREE.Mesh;
   wall.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const entrance = ikebukuroDepatoLayouts().find(plan => plan.input.store.id === "ikebukuro-parco")!
     .input.entrances.find(door => door.level === "B1")!;
@@ -84,7 +92,7 @@ it("opens the PARCO B1 threshold to both walker rays from n_h", async () => {
     throw shellCut;
   });
   try {
-    const base = () => ({ root: scene, walkable: [], colliders: [wall], dispose() {} });
+    const base = () => ({ root: scene, walkable: [floor], colliders: [wall], dispose() {} });
     await expect(buildPilotScene(ctx, base, [])).rejects.toBe(shellCut);
     const wallHits = [0.45, 1.25].map(height => {
       const origin = start.clone().add(new THREE.Vector3(0, height, 0));
@@ -92,6 +100,19 @@ it("opens the PARCO B1 threshold to both walker rays from n_h", async () => {
       return { height, distance: ray.intersectObject(wall)[0]?.distance };
     });
     expect(wallHits.filter(hit => hit.distance !== undefined)).toEqual([]);
+
+    const approach = station.bundle.edges.find(edge => edge.id === "c_n__n_h")!.geometry!;
+    const previous = approach.at(-2)!;
+    const back = new THREE.Vector3(...enuToRenderer({ ...previous, z: previous.z! })).sub(start).setY(0).normalize();
+    const approachProbes = [
+      new THREE.Vector3(65.60, 29.5, -112.08),
+      ...[2, 1, 0.5, 0].map(distance => start.clone().addScaledVector(back, distance).setY(29.5)),
+    ];
+    for (const origin of approachProbes) {
+      const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0), 0, 1.5);
+      const hit = ray.intersectObject(floor)[0];
+      expect(hit?.point.y ?? NaN, `ground at ${origin.x}, ${origin.z}`).toBeCloseTo(28.45, 1);
+    }
   } finally {
     cut.mockRestore();
   }
