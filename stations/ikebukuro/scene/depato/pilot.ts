@@ -18,6 +18,8 @@ const store = floorStores.find(s => s.id === "seibu-ikebukuro")!;
 const esola = rolloutData.stores.find(row => row.id === "esola-ikebukuro")!;
 const esolaApproach = esola.streetApproach!;
 const tobuId = "tobu-ikebukuro";
+// Keep the B1 hall around the internal escalators, east of the west passage
+// and between the Exit 18 stair approach and the central concourse.
 const tobuB1Plate: PlanPoint[] = [[-105.5, -147.5], [-65, -147.5], [-65, -124], [-105.5, -124]];
 const upperBank = { transfer: "8F", x: -70, from: -142, to: -130 };
 const towerPlate: PlanPoint[] = [[-78, -145], [-51, -145], [-52, -118], [-78, -118]];
@@ -178,6 +180,10 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   const parco = row.id === "ikebukuro-parco";
   const layout = depatoLayout({ ...row, footprint,
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
+    ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => {
+      if (level === "B1") return tobuB1Plate;
+      return Number.parseInt(level) >= 9 ? towerPlate : footprint;
+    } } : {}),
     ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => level === "B1" ? tobuB1Plate : Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
     ...(parco ? { palette: { accent: "#34363d", band: "#fcfcfc", floor: "concrete" } satisfies DepatoInput["palette"], floorTreatments: {
       B2: {
