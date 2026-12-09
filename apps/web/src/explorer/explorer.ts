@@ -2641,6 +2641,10 @@ export class Explorer {
       || a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id;
   }
 
+  private get routeRibbonRestingOpacity(): number {
+    return this.previewNext ? 0.65 : 0.45;
+  }
+
   showRoute(polyline: PolylinePoint[], escalators: readonly { fromS: number; toS: number }[] = []): void {
     this.clearRoute();
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
@@ -2709,7 +2713,8 @@ export class Explorer {
     } : { transparent: true };
     // The walking band fades out near the camera and needs enough contrast against pale floors.
     const walkMat = this.trackOverlay(new THREE.MeshBasicMaterial({
-      ...(this.previewNext ? { color: nextGuideColor, opacity: 0.65 } : { map: this.routeTexture, opacity: 0.45 }),
+      ...(this.previewNext ? { color: nextGuideColor } : { map: this.routeTexture }),
+      opacity: this.routeRibbonRestingOpacity,
       ...bandBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     }), this.previewNext ? undefined : CHEVRON);
     const ribbon = new THREE.Group();
@@ -2856,12 +2861,13 @@ export class Explorer {
     const materials = new Set<THREE.Material>();
     ribbon?.traverse((node) => { const mat = (node as THREE.Mesh).material; if (mat && !Array.isArray(mat)) materials.add(mat); });
     const start = performance.now();
+    const to = quiet ? 0 : this.routeRibbonRestingOpacity;
     for (const material of materials) {
       const from = material.opacity;
       const tick = (now: number): void => {
         if (this.routeQuiet !== quiet) return;
         const t = Math.min(1, (now - start) / 300);
-        material.opacity = from + ((quiet ? 0 : 0.45) - from) * t;
+        material.opacity = from + (to - from) * t;
         if (t < 1) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
