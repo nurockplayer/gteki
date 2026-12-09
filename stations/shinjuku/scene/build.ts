@@ -506,7 +506,7 @@ export function coalesceWallPanels(walls: WallSeg[]): WallSeg[] {
 /** Union coplanar cladding in render space; the same conservative collision bands remain.
  * Prefer source partitions, then pitched shaft finishes, then flat landing sleeves.
  */
-export function cladWallGeometry(walls: WallSeg[]): THREE.BufferGeometry | null {
+export function cladWallGeometry(walls: WallSeg[], level?: Pick<Layout["levels"][number], "floorId" | "z">): THREE.BufferGeometry | null {
   type Plane = { u: XY; offset: number; polygons: polygonClipping.Polygon[] };
   const planes = new Map<string, Plane>(), geometries: THREE.BufferGeometry[] = [];
   const priority = (w: WallSeg) => !w.finish ? 0 : w.surfaceBase && Math.abs(w.surfaceBase.a - w.surfaceBase.b) > 1e-5 ? 1 : 2;
@@ -521,6 +521,16 @@ export function cladWallGeometry(walls: WallSeg[]): THREE.BufferGeometry | null 
     planes.set(key, plane);
     const s0 = w.a.x * plane.u.x + w.a.y * plane.u.y, s1 = w.b.x * plane.u.x + w.b.y * plane.u.y;
     const p = w.profile ?? { bottomA: w.zMin, bottomB: w.zMin, topA: w.zMax, topB: w.zMax };
+    // The pillar bevels and the cladding along both sides of the opening share the B1 stripe datum.
+    const atPillar = ({ x, y }: XY) => x > -17 && x < -11 &&
+      ((y > 178.35 && y < 179.45) || (y > 185.1 && y < 186.19));
+    // Front panels are the visible pieces of the line between the two outer bevel corners.
+    const onPillarFront = ({ x, y }: XY) => y >= 179.411 && y <= 186.181 &&
+      Math.abs((x + 16.821) * 6.77 - (y - 179.411) * 1.778) < 1e-6;
+    // This landing return peeks out from behind the pillar in the paid concourse.
+    const isLandingReturn = w.a.x === -10.964 && w.a.y === 183.248;
+    const pillarDatum = level?.floorId === "toei-nwd-m1" && w.finish === "shaft" &&
+      ((atPillar(w.a) && atPillar(w.b)) || (onPillarFront(w.a) && onPillarFront(w.b)) || isLandingReturn) ? level.z : undefined;
     const polygon: polygonClipping.Polygon = [[[s0, p.bottomA], [s1, p.bottomB], [s1, p.topB], [s0, p.topA], [s0, p.bottomA]]];
     const visible = plane.polygons.length ? polygonClipping.difference(polygon, ...plane.polygons) : [polygon];
     plane.polygons.push(polygon);
@@ -530,7 +540,7 @@ export function cladWallGeometry(walls: WallSeg[]): THREE.BufferGeometry | null 
       for (let i = 0; i < position.count; i++) {
         const s = position.getX(i), z = position.getY(i), t = (s - s0) / (s1 - s0);
         // Finish datums follow the walking surface, independently of structural bottoms and cuts.
-        const datum = w.surfaceBase ? w.surfaceBase.a + (w.surfaceBase.b - w.surfaceBase.a) * t : w.zMin;
+        const datum = pillarDatum ?? (w.surfaceBase ? w.surfaceBase.a + (w.surfaceBase.b - w.surfaceBase.a) * t : w.zMin);
         position.setXYZ(i, plane.u.x * s - plane.u.y * plane.offset, z, -(plane.u.y * s + plane.u.x * plane.offset));
         uv.setXY(i, s / 2.4, (z - datum) / 3.2);
       }
@@ -893,7 +903,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         cladding[sliver] = { ...strip, zMin: Math.min(bottomA, bottomB), profile: { ...strip.profile!, bottomA, bottomB } };
       }
     }
-    const wg = cladWallGeometry([...cladding, ...layout.cornerFills.filter((w) => w.level === lv.label)]);
+    const wg = cladWallGeometry([...cladding, ...layout.cornerFills.filter((w) => w.level === lv.label)], v2 || opts.previewNext ? lv : undefined);
     if (wg) {
       const m = new THREE.Mesh(track(wg), mat.wall);
       m.receiveShadow = true;
