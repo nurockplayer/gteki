@@ -159,7 +159,7 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   const owner = buildCommuter(T, parts, envMap, 0x38756c, 0x40394c, true);
   owner.root.name = "episode-fruit-owner";
   // Keep the shoes and bag clear of the B1 guide strip and the overhead sign sightline.
-  owner.root.position.set(-39.90, floorY, -195.72);
+  owner.root.position.set(-38.40, floorY, -196.27);
   owner.root.rotation.y = -1.66;
   owner.chest.rotation.y = 0.26;
   owner.head.rotation.set(0.10, 0.68, 0, "YXZ");
