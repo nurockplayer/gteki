@@ -204,9 +204,20 @@ function crowdVector(T: typeof THREE, enuToRenderer: (point: { x: number; y: num
   return (x: number, y: number, z: number) => new T.Vector3(...enuToRenderer({ x, y, z }));
 }
 
-function exitDressing(escalators: BuiltStation["escalators"]): NonNullable<Parameters<typeof buildCrowd>[9]> {
-  // The four waiting marks are on the platform side of the tactile strip, beyond the guide endpoint.
-  const waiting = [[-14.1, -108.5], [-16.8, -111.0], [-18.93, -109.71], [-19.5, -110.1]];
+function exitDressing(escalators: BuiltStation["escalators"], previewNext: boolean | undefined): NonNullable<Parameters<typeof buildCrowd>[9]> {
+  // Space the waiting passengers across each arrival shot, inside the platform's tactile strips.
+  const marks = previewNext
+    ? [[-15.7, -109.1], [-17.5, -110], [-19.25, -108.6], [-21, -110.4], [-22.2, -112.7]]
+    : [[-14.1, -108.5], [-16.8, -111.0], [-18.93, -109.71], [-19.5, -110.1]];
+  const waiting = marks.map(([x, z]) => ({
+    speed: 0,
+    sample(_time: number, position: THREE.Vector3, direction: THREE.Vector3) {
+      position.set(x!, -42.87, z!);
+      direction.set(1, 0, -0.15);
+      return true;
+    },
+  }));
+  if (previewNext) return waiting;
   const { run, speed } = escalators.find(({ run }) => run.edgeId === "e:2768d162a2d648cf9df2fc76ca89257f")!;
   const lo = run.a.z < run.b.z ? run.a : run.b;
   const hi = lo === run.a ? run.b : run.a;
@@ -216,14 +227,7 @@ function exitDressing(escalators: BuiltStation["escalators"]): NonNullable<Param
   const belt = 0.4 * Math.ceil(length / 0.4);
   const initial = 0.4 * Math.round((18 - 115 * speed) / 0.4);
   return [
-    ...waiting.map(([x, z]) => ({
-      speed: 0,
-      sample(_time: number, position: THREE.Vector3, direction: THREE.Vector3) {
-        position.set(x!, -42.87, z!);
-        direction.set(1, 0, -0.15);
-        return true;
-      },
-    })),
+    ...waiting,
     {
       speed: 0,
       sample(time, position, direction) {
@@ -756,7 +760,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   let forEachCommuterUpperBody: StationScene["forEachCommuterUpperBody"];
   const crowd = envTarget
     ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
-      timeBand, [], crowdInterior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext,
+      timeBand, [], crowdInterior && contactShadow(.43, .48),
+      options.exitLook || ctx.previewNext ? exitDressing(built.escalators, ctx.previewNext) : undefined, ctx.previewNext,
       crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined,
       source => { forEachCommuterUpperBody = source; },
       ctx.previewNext ? EXIT_1_OPENING_WALK : undefined)
