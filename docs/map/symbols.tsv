@@ -1548,6 +1548,7 @@ buildDepartmentStores	function	stations/shinjuku/scene/department-stores.ts
 attachDepatoPreview	function	stations/shinjuku/scene/depato.ts
 depatoPreviewBundle	function	stations/shinjuku/scene/depato.ts
 layouts	const	stations/shinjuku/scene/depato.ts
+buildB1Wayfinding	function	stations/shinjuku/scene/exit-look.ts
 loadArrivalDoors	function	stations/shinjuku/scene/exit-look.ts
 loadExitLook	function	stations/shinjuku/scene/exit-look.ts
 loadExitOpening	function	stations/shinjuku/scene/exit-look.ts
