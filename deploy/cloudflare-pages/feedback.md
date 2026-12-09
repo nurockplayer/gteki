@@ -6,7 +6,7 @@ include language, station, device/viewport/touch, guide/free and camera mode,
 normalized `next` (boolean), cat ENU pose/heading, inferred floor (null between
 floors), simulation time in seconds, build SHA and a canvas-only JPEG (long side
 at most 960 px, ≤200,000 bytes). The URL includes only `station`, `from`, `to`,
-`lang`, and `next=1`; fragments and other query parameters are removed on both
+`lang`, and `next` (accepted values `0` and `1`). Fragments and other query parameters are removed on both
 client and server. `?lang=zh` selects Traditional Chinese feedback strings.
 
 The Function rejects Content-Length over 300,000 bytes before reading, cancels

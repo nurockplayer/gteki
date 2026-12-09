@@ -77,7 +77,7 @@ export interface ExplorerOptions {
   /** Cat protagonist (#854 stage 1): proportions and follow-camera framing change; the human stays default. */
   avatarKind?: AvatarKind;
   catGait?: CatGaitChoice;
-  /** Preview channel (`?next=1`): turns on v1.0 journey changes that are not the default yet (docs/release/journey.md). */
+  /** Use the J10 look instead of the previous look. */
   previewNext?: boolean;
   look?: StationLook;
   maxPixelRatio?: number;
@@ -353,8 +353,9 @@ export class Explorer {
   private readonly avatarMarkerGroup = new THREE.Group();
   private readonly catFocusAnchor = Object.assign(new THREE.Vector3(), { halfWidthX: 0, halfWidthZ: 0, halfHeight: 0 });
   private avatarRig: AvatarSelection | null = null;
-  /** `?next=1` preview channel: journey changes that are not the default yet branch on this (docs/release/journey.md). */
+  /** Active look, including the changes promoted from the preview. */
   readonly previewNext: boolean;
+  readonly explicitNext: boolean;
   readonly requestedLook: StationLook | undefined;
   private readonly catLight = { rim: { value: new THREE.Color(0) }, fur: { value: 1 } };
   private levelGrade: SVGFEColorMatrixElement | null = null;
@@ -560,6 +561,7 @@ export class Explorer {
   constructor(private readonly host: HTMLElement, private readonly events: ExplorerEvents = {}, options: ExplorerOptions = {}) {
     this.quality = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700 ? "low" : "high";
     this.previewNext = options.previewNext === true;
+    this.explicitNext = this.previewNext && new URLSearchParams(location.search).get("next") === "1";
     this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
     if (this.catAvatar) { const framing = this.previewNext ? CAT_SCALE : FOLLOW_CAT; this.camDistance = framing.distance; this.pitch = framing.pitch; }
@@ -1603,7 +1605,7 @@ export class Explorer {
     this.clearStation(leaving);
     void this.avatarRig?.loadGlb();
     this.station = station;
-    this.stationAudioDeferred = this.previewNext && station.key === "shinjuku";
+    this.stationAudioDeferred = this.explicitNext && station.key === "shinjuku";
     if (this.requestedLook && this.catAvatar) this.buildAvatarMarker();
     this.catLight.rim.value.set(0);
     this.catLight.fur.value = 1;
@@ -4270,7 +4272,7 @@ export class Explorer {
     // Linger within paw reach so the player can choose Swat while the guide keeps moving.
     const swatPace = this.stationScene?.swatTarget?.(this.pos) && this.catVerbsActive() ? 0.012 : 1;
     const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt * swatPace, this.tier, g.spans), total);
-    if (this.previewNext && this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
+    if (this.explicitNext && this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
       const boarding = this.catRidingEscalator();
       if (boarding !== riding) playEscalatorAccent(this.audio.context, this.audio.master, boarding);
     }
@@ -4980,7 +4982,7 @@ export class Explorer {
       const master = context.createGain();
       master.gain.value = this.muted ? 0 : 1;
       let output: AudioNode = master;
-      if (this.previewNext) {
+      if (this.explicitNext) {
         const ceiling = context.createWaveShaper();
         // Limit at 4× the mix rate, with margin for the reconstruction filter.
         ceiling.oversample = "4x";
