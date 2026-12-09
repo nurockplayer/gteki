@@ -4538,7 +4538,7 @@ export class Explorer {
     const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
     const side = Math.atan(tanHalfFov * this.camera.aspect * 0.16);
     const followHeading = catYaw + THREE.MathUtils.clamp(angleDelta(catYaw, yaw), -side, side) * (1 - stairWeight);
-    const shaftHeading = yaw + THREE.MathUtils.degToRad(7.5) * (1 - longRide);
+    const shaftHeading = yaw + THREE.MathUtils.degToRad(7.5);
     const heading = followHeading + angleDelta(followHeading, shaftHeading) * ride + angleDelta(followHeading, yaw) * arrival;
     // The hind paws can be closer to the lens than the cat's floor position, especially on treads.
     const heelOffset = THREE.MathUtils.lerp(0.30, 0.24, ride);
