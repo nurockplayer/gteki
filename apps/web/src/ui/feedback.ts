@@ -38,7 +38,7 @@ export function buildFeedbackPayload(message: string, language: FeedbackLang, ex
   return {
     message, url: feedbackUrl(location.href), language, station,
     device: { userAgent: navigator.userAgent, viewport: { width: innerWidth, height: innerHeight, pixelRatio: devicePixelRatio }, touch: { maxTouchPoints: navigator.maxTouchPoints, coarsePointer: matchMedia("(pointer: coarse)").matches } },
-    mode: { play: camera === "guide" ? "guide" : "free", camera, perspective, next: new URLSearchParams(location.search).get("next") === "1" },
+    mode: { play: camera === "guide" ? "guide" : "free", camera, perspective, next: explorer.previewNext },
     pose, floorId: pose && bundle ? currentFloorId(bundle, pose.up, pose.east, pose.north) : null,
     simT, buildSha: __BUILD_SHA__, screenshot,
   };

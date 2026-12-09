@@ -505,7 +505,7 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
         return _html.replace('document.documentElement.dataset.coldOpen = "1";', `
 document.documentElement.dataset.coldOpen = "1";
   const low = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
-  const preview = params.get("next") === "1";
+  const preview = params.get("next") !== "0";
   const v2 = !preview && params.get("look") !== "legacy";
   const recipeTier = low ? "low" : "high";
   const recipePrefix = "stairwell-recipe-" + (v2 ? "v2-" : "") + recipeTier + "-";

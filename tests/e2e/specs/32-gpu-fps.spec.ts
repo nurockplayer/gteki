@@ -133,7 +133,7 @@ for (const next of [false, true]) test(`Ikebukuro concourse walk, next=${Number(
   const phone = info.project.name === "phone";
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: phone ? 4 : 1 });
-  await page.goto(next ? "/?station=ikebukuro&next=1" : "/?station=ikebukuro");
+  await page.goto(`/?station=ikebukuro&next=${Number(next)}`);
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000 });
   const environment = await page.evaluate(() => {
     const g = (window as any).__gteki, e = g.scanProbe().explorer, gl = e.renderer.getContext();

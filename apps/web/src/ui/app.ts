@@ -210,7 +210,7 @@ export class App {
         const poi = this.s.loaded?.bundle.pois.find((p) => p.id === id);
         if (poi) this.setDestination(poi);
       },
-    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext: params.get("next") === "1", look });
+    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext: params.get("next") !== "0", look });
     this.explorer.coldOpenStreet = this.coldOpen;
     // A hidden or back-forward-cached page gives its WebGL memory back; a restored one reloads (#1392).
     addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
@@ -461,12 +461,13 @@ export class App {
       [t.landmarkPicker.shinjuku, "station=shinjuku"],
       [t.landmarkPicker.central, "station=ikebukuro&jump=central"],
     ];
-    if (new URLSearchParams(location.search).get("next") === "1") {
+    const legacy = new URLSearchParams(location.search).get("next") === "0";
+    if (!legacy) {
       places.push([t.landmarkPicker.sunshine, "station=ikebukuro&next=1&jump=sunshine"]);
     }
     for (const [label, query] of places) {
       const link = el("a", undefined, label);
-      link.href = `?${query}&lang=${this.s.lang}`;
+      link.href = `?${query}${legacy ? "&next=0" : ""}&lang=${this.s.lang}`;
       picker.append(link);
     }
     this.ui.langBtn.textContent = t.language;
@@ -2209,7 +2210,7 @@ export class App {
         if (rights.length) li.append(el("span", "muted", ` · ${rights.join(" / ")}`));
         src.append(li);
       }
-      if (this.explorer.previewNext && this.s.entry?.key === "shinjuku") {
+      if (this.explorer.explicitNext && this.s.entry?.key === "shinjuku") {
         void import("../audio/youtube-cc/SOURCES.md?raw").then(({ default: stationAudioSources }) => {
           for (const line of stationAudioSources.split("\n").filter((line) => line.startsWith("- `"))) {
             src.append(el("li", undefined, line.slice(line.indexOf(': "') + 2)));

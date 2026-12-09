@@ -10,7 +10,10 @@ import type { Intersection } from "three";
 
 type SceneQuery = ReturnType<Explorer["sceneQuery"]>;
 
-const reelMode = process.env.JOURNEY_MODE === "next" ? "next" : "default";
+const requestedMode = process.env.JOURNEY_MODE;
+const reelMode = requestedMode === "next" || requestedMode === "next0" ? requestedMode : "default";
+const lookQuery = reelMode === "next" ? "&next=1" : reelMode === "next0" ? "&next=0" : "";
+const legacyLook = reelMode === "next0";
 const maxJ5GapM = 2.5;
 // Leave room for one more 60 Hz tick at the fastest guide tier (6.8 m/s).
 const j5SampleAfterM = maxJ5GapM - 0.12;
@@ -18,7 +21,7 @@ const j5SampleAfterM = maxJ5GapM - 0.12;
 test.use({ trace: "off", video: "off", screenshot: "off" });
 const config = JSON.parse(fs.readFileSync(new URL("../journey.json", import.meta.url), "utf8")) as {
   thresholds: Record<string, number>;
-  known: { mode?: "default" | "next"; project: string; metric: string; from: number; to: number; row: string; note: string; maxValues?: number[] }[];
+  known: { mode: "next0"; project: string; metric: string; from: number; to: number; row: string; note: string; maxValues?: number[] }[];
 };
 const outDir = (project: string) => path.join(ARTIFACTS, "journey", project);
 
@@ -66,7 +69,7 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   }
   frame = undefined;
   const start = Date.now();
-  await page.goto(reelMode === "next" ? "/?next=1&qaTimeBand=morning" : "/?qaTimeBand=morning", { waitUntil: "commit" });
+  await page.goto(`/?qaTimeBand=morning${lookQuery}`, { waitUntil: "commit" });
   const committed = Date.now();
   frameDeadline = committed + 1000;
   await page.waitForTimeout(Math.max(0, frameDeadline - Date.now()));
@@ -137,7 +140,7 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   const authored = phone ? { heading: 174, pitch: -15, height: 1.55, distance: 2.46, fov: 76 } : { heading: 174, pitch: -14, height: 1.61, distance: 2.27, fov: 64 };
   expect(opening.shot).toBe(true);
   expect(Math.abs(opening.camera.heading - authored.heading)).toBeLessThanOrEqual(1);
-  if (reelMode === "next") {
+  if (!legacyLook) {
     expect(opening.camera.height).toBeGreaterThanOrEqual(0.3);
     expect(opening.camera.height).toBeLessThanOrEqual(0.6);
     expect(opening.camera.pitch).toBeLessThan(0);
@@ -156,11 +159,11 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   expect(opening.cat.y1).toBeLessThanOrEqual(phone ? 0.76 : 0.93);
   if (phone) {
     expect(openingMetrics!.catVisible).toBeGreaterThanOrEqual(0.8);
-    if (reelMode === "default") {
+    if (legacyLook) {
       expect(opening.horizonY).toBeGreaterThanOrEqual(0.31);
       expect(opening.horizonY).toBeLessThanOrEqual(0.35);
     }
-  } else if (reelMode === "default") {
+  } else if (legacyLook) {
     expect(opening.cat.x).toBeGreaterThanOrEqual(0.45);
     expect(opening.cat.x).toBeLessThanOrEqual(0.50);
     expect(opening.cat.y1 - opening.cat.y0).toBeGreaterThanOrEqual(0.14);
@@ -260,7 +263,7 @@ test("guided walk @phone", async ({ page }, info) => {
   page.on("response", response => { if (response.status() >= 400 && failedRequests.size < 20) failedRequests.add(`${response.status()} ${response.url()}`); });
   const out = outDir(info.project.name); fs.mkdirSync(out, { recursive: true });
   await page.addInitScript(PROBE_SCRIPT);
-  await page.goto(reelMode === "next" ? "/?next=1&qaTimeBand=morning&qaSceneQuery=1" : "/?qaTimeBand=morning&qaSceneQuery=1");
+  await page.goto(`/?qaTimeBand=morning&qaSceneQuery=1${lookQuery}`);
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready" && (window as any).__gteki.route()?.ok, null, { timeout: 120_000, polling: 250 });
   const timeBand = new URL(page.url()).searchParams.get("qaTimeBand");
   expect(timeBand).toBe("morning");
@@ -366,7 +369,7 @@ test("guided walk @phone", async ({ page }, info) => {
       }
     }
     const identity = arrival ? await page.evaluate(() => (window as any).__gteki.identity().find((item: any) => item.id === "identity:platform:poi:platform:oedo") ?? null) : undefined;
-    const arrivalFrame = arrival && reelMode === "next" ? await page.evaluate(() => (window as any).__gteki.arrivalFrame()) : undefined;
+    const arrivalFrame = arrival && !legacyLook ? await page.evaluate(() => (window as any).__gteki.arrivalFrame()) : undefined;
     const ride = await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.rideFrame());
     const quality = { voidRatio: probe.voidRatio, nearBlack: image.nearBlack, nearClip: m.nearClip };
     const failed = failsJ5(quality) || m.catVisible < config.thresholds.catVisibleMin;
@@ -382,7 +385,7 @@ test("guided walk @phone", async ({ page }, info) => {
     });
     extraJ5.push(await probeJ5(0));
     while (simT < 260 && !arrived) {
-      const step = reelMode === "next" && simT < 20 ? 2 : stepS;
+      const step = !legacyLook && simT < 20 ? 2 : stepS;
       const ticks = Math.round(step * 60);
       const origin = await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.timer.getElapsed() as number);
       let tick = 0, simMs = 0;
@@ -432,7 +435,7 @@ test("guided walk @phone", async ({ page }, info) => {
       await page.evaluate(() => (window as any).__gteki.goldenFrame());
       const png = Buffer.from((await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false })).data, "base64");
       fs.writeFileSync(path.join(out, "arrival-menu.png"), png);
-      if (reelMode === "next") {
+      if (!legacyLook) {
         const arrivalMenu = await menu.locator("button").evaluateAll(buttons => {
           const rgba = (value: string) => value.match(/[\d.]+/g)!.map(Number);
           const luminance = (rgb: number[]) => rgb.reduce((sum, channel, i) => {
@@ -531,7 +534,7 @@ test("guided walk @phone", async ({ page }, info) => {
           }
         }
       }
-      if (reelMode === "next") {
+      if (!legacyLook) {
         await more.click();
         await menu.locator(".guide-prev").click();
         expect(await page.evaluate(() => (window as any).__gteki.arrivalFrame().shot)).toBe(false);
@@ -575,18 +578,18 @@ test("guided walk @phone", async ({ page }, info) => {
     const rowSamples = row === "J5" ? j5Samples : samples.filter(s => row === "J9" ? s.arrival : !s.arrival);
     const checks = rules.filter(r => r.row === row).flatMap(r => rowSamples.map(s => {
       const value = s[r.metric] as number, failed = r.metric === "catVisible" ? value < r.limit : value > r.limit;
-      const known = s.index !== undefined && config.known.some(k => (k.mode ?? "default") === reelMode && k.project === info.project.name && k.metric === r.metric && k.row === row && s.index >= k.from && s.index <= k.to && (!k.maxValues || value <= k.maxValues[s.index - k.from]! + overlayTolerancePct));
+      const known = s.index !== undefined && config.known.some(k => k.mode === reelMode && k.project === info.project.name && k.metric === r.metric && k.row === row && s.index >= k.from && s.index <= k.to && (!k.maxValues || value <= k.maxValues[s.index - k.from]! + overlayTolerancePct));
       return { index: s.index, s: s.s, metric: r.metric, value, failed, known, severity: r.metric === "catVisible" ? r.limit - value : value - r.limit };
     }));
     const failed = checks.filter(c => c.failed); const worst = [...checks].sort((a, b) => b.severity - a.severity).slice(0, 3);
     unknown.push(...failed.filter(c => !c.known).map(c => `${row} ${c.metric} ${c.index === undefined ? `at ${c.s.toFixed(2)} m` : `#${c.index}`}=${c.value.toFixed(3)}`));
     const failingReel = failed.filter(c => c.index !== undefined);
-    const status = row === "J6" && reelMode === "next" ? (visibleShare >= 0.95 ? "pass" : "fail")
+    const status = row === "J6" && !legacyLook ? (visibleShare >= 0.95 ? "pass" : "fail")
       : failed.some(c => !c.known) ? "fail" : failed.length ? "known" : "pass";
     summary[row] = { status, worst, failingSampleIndexes: [...new Set(failingReel.map(c => c.index))] };
     for (const c of failingReel) samples[c.index].failed ??= [], samples[c.index].failed.push(`${row} ${c.metric}=${c.value.toFixed(3)}`);
   }
-  for (const k of config.known.filter(k => (k.mode ?? "default") === reelMode && k.project === info.project.name)) {
+  for (const k of config.known.filter(k => k.mode === reelMode && k.project === info.project.name)) {
     const r = rules.find(r => r.row === k.row && r.metric === k.metric)!;
     if (!samples.some(s => s.index >= k.from && s.index <= k.to && (k.row === "J9" ? s.arrival : !s.arrival) && (k.metric === "catVisible" ? s[k.metric] < r.limit : s[k.metric] > r.limit))) console.log(`${k.row} ${k.metric} ${k.from}-${k.to}: now passes, remove the entry`);
   }
@@ -601,8 +604,8 @@ test("guided walk @phone", async ({ page }, info) => {
   const rideIdx = new Set(rides.map(s => s.index));
   const j7 = { rideCount: rides.filter(s => !rideIdx.has(s.index - 1)).length, rideFrames: rides.length, farEndY: median(rides.map(s => s.ride.farEndY)), catHeight: median(cats.map(s => s.ride.cat.y1 - s.ride.cat.y0)), feetY: median(cats.map(s => s.ride.cat.y1)), catX: median(cats.map(s => s.ride.cat.x)), count: escalators.length, lockMin: locks.length ? Math.min(...locks) : null, lockMedian: median(locks), axisDegMax: axes.length ? Math.max(...axes) : null, axisDegMedian: median(axes), lockBelow099: escalators.filter(s => s.camera.lock < 0.99).map(s => s.index) };
   // J7 check (#1888): a locked escalator ride keeps the camera on its intended aim. Default aims along the escalator axis (main 4fa33d2 <= 0.95 deg);
-  // ?next=1 aims +7.5 deg (signed renderer yaw) off the axis by design (shaftHeading in explorer.ts, AD-accepted framing in #1727).
-  const j7MaxAxisDeg = 5, j7AimDeg = reelMode === "next" ? 7.5 : 0;
+  // The promoted look aims +7.5 deg (signed renderer yaw) off the axis by design (shaftHeading in explorer.ts, AD-accepted framing in #1727).
+  const j7MaxAxisDeg = 5, j7AimDeg = !legacyLook ? 7.5 : 0;
   const j7OffAxis = escalators.filter(s => s.camera.lock >= 0.99 && Math.abs(s.aimDeg - j7AimDeg) > j7MaxAxisDeg).map(s => `#${s.index} ${s.aimDeg.toFixed(1)} deg`);
   const audioRecords = samples.map(s => s.audio?.station as ReturnType<NonNullable<StationScene["audioInfo"]>> | null | undefined);
   const ambienceByZone: Record<string, NonNullable<NonNullable<(typeof audioRecords)[number]>["ambience"]>[]> = {};
@@ -644,7 +647,7 @@ test("guided walk @phone", async ({ page }, info) => {
   const hasSceneFailure = samples.some(s => s.sceneQuery) || extraJ5.some(s => s.sceneQuery);
   const journey = { sha, project: info.project.name, reelMode, timeBand, tier, renderer, coldOpen, samples, summary, j4, j5Coverage, j7, j11, j12, j14: j14(), unknown, ...(!hasSceneFailure && { sceneQueryExample: { index: 0, forced: true, sceneQuery: sceneQueryExample } }) };
   fs.writeFileSync(path.join(out, "journey.json"), JSON.stringify(journey, null, 2));
-  const lines = [`## Journey ${info.project.name}${reelMode === "next" ? " (?next=1)" : ""}`, ...Object.entries(summary).map(([row, s]: [string, any]) => `- ${row}: ${s.status}; worst ${s.worst.map((v: any) => `${v.index === undefined ? `${v.s.toFixed(2)} m` : `#${v.index}`} ${v.metric}=${v.value.toFixed(3)}`).join(", ")}; failing reel frames: ${s.failingSampleIndexes.join(", ") || "none"}`)];
+  const lines = [`## Journey ${info.project.name}${lookQuery ? ` (?${lookQuery.slice(1)})` : ""}`, ...Object.entries(summary).map(([row, s]: [string, any]) => `- ${row}: ${s.status}; worst ${s.worst.map((v: any) => `${v.index === undefined ? `${v.s.toFixed(2)} m` : `#${v.index}`} ${v.metric}=${v.value.toFixed(3)}`).join(", ")}; failing reel frames: ${s.failingSampleIndexes.join(", ") || "none"}`)];
   lines.push(`- J5 coverage: ${j5Coverage.sampleCount} samples, max path gap ${j5Coverage.maxGapM.toFixed(3)} m`);
   lines.push(`- J7: ${j7.rideCount >= 1 && !j7OffAxis.length ? "pass" : "fail"}; rides ${j7.rideCount}; locked frames > ${j7MaxAxisDeg} deg from the ${j7AimDeg} deg aim: ${j7OffAxis.join(", ") || "none"}`);
   lines.push(`- J7 (report): escalator samples ${j7.count}; lock min ${j7.lockMin ?? "none"} median ${j7.lockMedian ?? "none"}; axisDeg max ${j7.axisDegMax ?? "none"} median ${j7.axisDegMedian ?? "none"}; lock < 0.99 at: ${j7.lockBelow099.join(", ") || "none"}; rides ${j7.rideCount} (${j7.rideFrames} frames); farEndY ${j7.farEndY ?? "none"}; catHeight ${j7.catHeight ?? "none"}; feetY ${j7.feetY ?? "none"}; catX ${j7.catX ?? "none"}`);
@@ -673,7 +676,7 @@ test("guided walk @phone", async ({ page }, info) => {
     fs.writeFileSync(path.join(out, `sheet-${String(start / 12 + 1).padStart(2, "0")}.jpg`), Buffer.from(jpg!, "base64"));
   }
   fs.appendFileSync(path.join(out, "summary.md"), `; sheetsMs=${Date.now() - sheetsStart}; wallMs=${Date.now() - wallStart}\n`);
-  if (reelMode === "next" && arrived) {
+  if (!legacyLook && arrived) {
     const sample = samples.find((s) => s.arrival)!;
     const frame = sample.arrivalFrame;
     expect.soft(sample.destinationPoiLabelVisible, "destination POI label hidden behind arrival card").toBe(false);
@@ -702,7 +705,7 @@ test("guided walk @phone", async ({ page }, info) => {
     expect.soft(sample.nearBlack).toBeLessThanOrEqual(config.thresholds.nearBlack);
     expect.soft(sample.nearClip).toBeLessThanOrEqual(config.thresholds.nearClip);
   }
-  if (reelMode === "next") {
+  if (!legacyLook) {
     expect.soft(summary.J5.status, unknown.filter(item => item.startsWith("J5")).join(", ")).toBe("pass");
     expect.soft(visibleShare, "J6 share of guided samples with the cat in view").toBeGreaterThanOrEqual(0.95);
   }
