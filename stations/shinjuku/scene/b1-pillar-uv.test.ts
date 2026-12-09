@@ -41,4 +41,13 @@ it("keeps the magenta stripe level on the B1 stair-opening pillar faces", () => 
       for (const datum of datums) expect(datum).toBeCloseTo(level.z, 5);
     }
   }
+
+  // The paid-concourse camera sees the tip of this landing return behind the pillar.
+  const landingReturn = walls.find((wall) => wall.finish === "shaft" && wall.a.x === -10.964 && wall.a.y === 183.248 &&
+    Math.hypot(wall.b.x + 11.58047, wall.b.y - 183.41009) < 1e-5)!;
+  const geometry = cladWallGeometry([landingReturn], level)!;
+  const position = geometry.getAttribute("position"), uv = geometry.getAttribute("uv");
+  const datum = position.getY(0) - 3.2 * uv.getY(0);
+  geometry.dispose();
+  expect(datum).toBeCloseTo(level.z, 5);
 }, 30_000);

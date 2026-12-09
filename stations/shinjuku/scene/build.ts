@@ -526,8 +526,10 @@ export function cladWallGeometry(walls: WallSeg[], level?: Pick<Layout["levels"]
     // Front panels are the visible pieces of the line between the two outer bevel corners.
     const onPillarFront = ({ x, y }: XY) => y >= 179.411 && y <= 186.181 &&
       Math.abs((x + 16.821) * 6.77 - (y - 179.411) * 1.778) < 1e-6;
+    // This landing return peeks out from behind the pillar in the paid concourse.
+    const isLandingReturn = w.a.x === -10.964 && w.a.y === 183.248;
     const pillarDatum = level?.floorId === "toei-nwd-m1" && w.finish === "shaft" &&
-      ((atPillar(w.a) && atPillar(w.b)) || (onPillarFront(w.a) && onPillarFront(w.b))) ? level.z : undefined;
+      ((atPillar(w.a) && atPillar(w.b)) || (onPillarFront(w.a) && onPillarFront(w.b)) || isLandingReturn) ? level.z : undefined;
     const polygon: polygonClipping.Polygon = [[[s0, p.bottomA], [s1, p.bottomB], [s1, p.topB], [s0, p.topA], [s0, p.bottomA]]];
     const visible = plane.polygons.length ? polygonClipping.difference(polygon, ...plane.polygons) : [polygon];
     plane.polygons.push(polygon);
