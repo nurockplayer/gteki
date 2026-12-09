@@ -74,6 +74,10 @@ describe("shinjuku explorer crowd", () => {
       });
       expect(innerEdge).toBeGreaterThan(0.15);
       expect(innerEdge).toBeLessThan(1.2);
+      const guideReachesBasket = Array.from({ length: 201 }, (_, i) =>
+        episode.swatTarget(start.clone().addScaledVector(along, i * 0.025)),
+      ).some(Boolean);
+      expect(guideReachesBasket).toBe(true);
     } finally {
       episode.dispose();
       crowd.dispose();
