@@ -153,6 +153,8 @@ export interface Instruction {
   toFloorId: string;
   /** Choice points this walk passes through without a turn, in walking order; absent when none. */
   junctions?: JunctionHint[];
+  /** Turns and junction choices in route order, positioned at the step that leaves each manoeuvre. */
+  guideCues?: { stepIndex: number; text: string }[];
   /**
    * Turns taken on short walking legs (under ~5 m) folded into the start of this instruction, in walking
    * order, before its own turn; each is still named once, at the junction where it happens. Absent when none.
@@ -265,8 +267,10 @@ const TEXT = {
       if (floor === null) return dir ? `${again}${via}で${dir}` : continued ? `引き続き${via}を進む` : `${via}を利用`;
       return `${again}${via}で${dir ? `${dir}・` : ""}${floor}へ`;
     },
-    junction: (atM: number, action: JunctionHint["action"], name: string | null) =>
-      `約${atM}m先${name === null ? "" : `、${name}`}の分岐は${{ straight: "そのまま直進", keep_left: "左寄りに進む", keep_right: "右寄りに進む" }[action]}`,
+    junction: (atM: number | null, action: JunctionHint["action"], name: string | null) => {
+      const where = atM === null ? name : `約${atM}m先${name === null ? "" : `、${name}`}`;
+      return `${where === null ? "" : `${where}の`}分岐は${{ straight: "そのまま直進", keep_left: "左寄りに進む", keep_right: "右寄りに進む" }[action]}`;
+    },
     /**
      * Main text, then junction hints, then the turns of short legs folded into its end. After a hint the
      * trailing turns get their own distance (`m`, the main text's), so they cannot read as part of the hint.
@@ -310,10 +314,12 @@ const TEXT = {
     moving_walkway: (m: number, afterTurn: boolean) => `${afterTurn ? "Take the moving walkway" : "Moving walkway"} ~${m} m`,
     vertical: (kind: string, sense: string | null, floor: string | null, continued: boolean) =>
       `${continued ? `Continue ${sense ?? "on"} the ${kind}` : `Take the ${kind}${sense ? ` ${sense}` : ""}`}${floor === null ? "" : ` to ${floor}`}`,
-    junction: (atM: number, action: JunctionHint["action"], name: string | null) =>
-      `After ~${atM} m, ${action === "straight"
-        ? name === null ? "continue straight through the junction" : `continue straight past ${name}`
-        : `keep ${action === "keep_left" ? "left" : "right"} at ${name ?? "the junction"}`}`,
+    junction: (atM: number | null, action: JunctionHint["action"], name: string | null) => {
+      const cue = action === "straight"
+        ? name === null ? "Continue straight through the junction" : `Continue straight past ${name}`
+        : `Keep ${action === "keep_left" ? "left" : "right"} at ${name ?? "the junction"}`;
+      return atM === null ? cue : `After ~${atM} m, ${lowerFirst(cue)}`;
+    },
     compose: (text: string, hints: string[], trail: readonly Turn[], m: number) => {
       if (hints.length === 0) return trail.length === 0 ? text : `${text}, then ${lowerFirst(TEXT.en.turns(trail))}`;
       return `${[text, ...hints, ...(trail.length === 0 ? [] : [`After ~${m} m, ${lowerFirst(TEXT.en.turns(trail))}`])].join(". ")}.`;
@@ -596,6 +602,8 @@ function foldShortLegs(drafts: Draft[]): Draft[] {
     into.toFloorId = legs[legs.length - 1]!.toFloorId;
     const trail = turnsOf(legs);
     if (trail.length > 0) into.trailTurns = [...(into.trailTurns ?? []), ...trail];
+    const cues = legs.flatMap(d => d.guideCues ?? []);
+    if (cues.length) into.guideCues = [...(into.guideCues ?? []), ...cues];
   };
   for (const d of drafts) {
     d.ownM = d.distanceM;
@@ -630,6 +638,8 @@ function foldShortLegs(drafts: Draft[]): Draft[] {
       d.stepIndexes = [...pending.flatMap((p) => p.stepIndexes), ...d.stepIndexes];
       d.distanceM += lengthOf(pending);
       if (turns.length > 0) d.leadTurns = turns;
+      const cues = pending.flatMap(p => p.guideCues ?? []);
+      if (cues.length) d.guideCues = [...cues, ...(d.guideCues ?? [])];
       pending = [];
     }
     out.push(d);
@@ -891,6 +901,12 @@ export function describeRoute(bundle: StationBundle, route: RouteResult, lang: "
     out.push({ kind: "arrive", stepIndexes: [], distanceM: 0, vertical: null, toFloorId: goal.floorId, text, label: null });
   }
 
+  for (const ins of out) {
+    const turn = WALK_TURN[ins.kind] ?? ins.turn;
+    const cues = (ins.junctions ?? []).map(j => ({ stepIndex: j.stepIndex, text: t.junction(null, j.action, j.name) }));
+    if (turn) cues.unshift({ stepIndex: ins.stepIndexes[0]!, text: t.turns([turn]) });
+    if (cues.length) ins.guideCues = cues;
+  }
   return foldShortLegs(out).map(({ label, ownM, ownSteps, ...ins }, k, all) => {
     if (ins.kind === "start" || ins.kind === "arrive" || ins.kind === "wait") return ins;
     const m = Math.max(1, Math.round(ownM ?? ins.distanceM));

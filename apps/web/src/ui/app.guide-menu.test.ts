@@ -37,7 +37,13 @@ it("shows the turn drawn on the B1 floor six metres before sign 2d2bc35b", () =>
   expect(app.guideHudInstruction().kind).toBe(cross < 0 ? "turn_right" : "turn_left");
 });
 
-it("keeps the straight-through junction hint before the next right turn on the Exit 1 to Exit 3 guide", () => {
+it.each([
+  { guideS: 43, expected: "Turn right" },
+  { guideS: 178.7, expected: "Continue straight through the junction" },
+  { guideS: 249.5, expected: "Turn left" },
+  { guideS: 24.8, expected: "Turn left" },
+  { guideS: 212, expected: "Continue" },
+])("shows $expected at $guideS m on the Exit 1 to Exit 3 guide", async ({ guideS, expected }) => {
   const { bundle } = loadShinjukuBundle();
   const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
   const destination = bundle.pois.find(p => p.id === "poi:exit:3")!;
@@ -45,17 +51,39 @@ it("keeps the straight-through junction hint before the next right turn on the E
   if (!route.ok) throw new Error(route.message);
   const polyline = routePolyline(bundle, route, undefined, navmesh.edges, navmesh.joins);
   const instructions = describeRoute(bundle, route, "en", destination, origin);
-  const guideS = 178.7;
   const stepIndex = polyline[samplePolyline(polyline, cumulativeLengths(polyline), guideS).segment + 1]!.stepIndex;
   const activeInstruction = instructions.findIndex(ins => ins.stepIndexes.includes(stepIndex));
   const current = instructions[activeInstruction]!;
-  expect(current.junctions).toContainEqual(expect.objectContaining({ action: "straight", stepIndex: stepIndex + 1 }));
-  expect(instructions[activeInstruction + 1]?.kind).toBe("turn_right");
-  const app = Object.assign(Object.create(App.prototype), {
-    s: { instructions, activeInstruction }, guideS, guideStarts: instructionStartsM(polyline, instructions),
-  }) as { guideHudInstruction(): Instruction };
+  const root = document.createElement("div");
+  const app = new App(root) as unknown as {
+    explorer: Explorer;
+    ui: { hud: HTMLElement };
+    s: { instructions: Instruction[]; activeInstruction: number; lang: "en"; polyline: typeof polyline };
+    guideS: number;
+    guideStarts: number[];
+    renderHud(): void;
+    onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
+  };
+  app.explorer = Object.assign(Object.create(Explorer.prototype), { mode: "guide", guide: { paused: false }, tier: "run" });
+  Object.assign(app.s, { instructions, activeInstruction, lang: "en", polyline });
+  app.guideStarts = instructionStartsM(polyline, instructions);
+  app.guideS = app.guideStarts[activeInstruction]!;
+  root.append(app.ui.hud);
+  document.body.append(root);
+  try {
+    app.renderHud();
+    app.onGuideProgress({ s: guideS, stepIndex, done: false });
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 
-  expect(app.guideHudInstruction()).toBe(current);
+    const card = root.querySelector<HTMLButtonElement>("button.guide-card")!;
+    const cue = () => card.querySelector(".guide-card-line")?.textContent;
+    expect(cue()).toBe(expected);
+    card.click();
+    expect(cue()?.startsWith(expected)).toBe(true);
+    expect(cue()).toContain(current.text);
+  } finally {
+    root.remove();
+  }
 });
 
 it("hides the destination world label during a truncated guide", () => {

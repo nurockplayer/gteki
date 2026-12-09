@@ -1859,36 +1859,47 @@ export class App {
     this.trackInstruction();
   }
 
-  private spokenInstruction: Instruction | null = null;
+  private spokenInstruction: (Instruction & { cue?: string }) | null = null;
   private guideMoreOpen = false;
   private escalatorSpans: PaceSpan[] = [];
   private escalatorSpan: PaceSpan | undefined;
 
-  private guideHudInstruction(): Instruction | undefined {
+  private guideHudInstruction(): (Instruction & { cue?: string }) | undefined {
     const end = this.s.instructions.at(-1);
     // Guide distance and route length are summed in different coordinate frames.
     if (end?.modeledEnd && this.guideS >= this.guidePace.totalM - 10 - 1e-6) return end;
     const index = this.s.activeInstruction;
     const current = this.s.instructions[index];
     const next = this.s.instructions[index + 1];
-    // Keep junction directions on the active card. For simple turns, preview the next bend.
+    if (current?.guideCues && (current.guideCues.length > 1 || current.junctions?.length)) {
+      // The turn this instruction opens with stays the cue for its first metre (as pastTurn below), so it is never skipped.
+      const turnCue = current.guideCues[0]!.stepIndex === current.stepIndexes[0] ? current.guideCues[0] : undefined;
+      if (turnCue && this.guideS < this.guideStarts[index]! + 1) return { ...current, cue: turnCue.text };
+      const upcoming = current.guideCues.find(cue => cue.stepIndex > this.guideStepIndex);
+      // The next instruction's turn becomes the cue only within 10 m of it; before that, keep walking.
+      const nextCue = this.guideStarts[index + 1]! - this.guideS <= 10 ? next?.guideCues?.[0]?.text : undefined;
+      const cue = upcoming?.text ?? nextCue ?? (this.s.lang === "ja" ? "そのまま進む" : "Continue");
+      return { ...current, cue };
+    }
+    const pastTurn = this.guideS >= this.guideStarts[index]! + 1;
+    // Preserve the lookahead between standalone turns.
     const opposite = current?.kind === "turn_left" && next?.kind === "turn_right" ||
       current?.kind === "turn_right" && next?.kind === "turn_left";
-    if (opposite && !current.junctions?.length && this.guideS >= this.guideStarts[index]! + 1 && this.guideStarts[index + 1]! - this.guideS <= 6 + 1e-6) return next;
+    if (opposite && pastTurn && this.guideStarts[index + 1]! - this.guideS <= 6 + 1e-6) return next;
     return current;
   }
 
   /** Announce the displayed instruction once per change; forgotten outside the guide. */
   private announceInstruction(): void {
     const ins = this.explorer.currentMode === "guide" ? this.guideHudInstruction() ?? null : null;
-    if (ins === this.spokenInstruction) return;
+    if (ins?.stepIndexes === this.spokenInstruction?.stepIndexes && (ins?.cue ?? ins?.text) === (this.spokenInstruction?.cue ?? this.spokenInstruction?.text)) return;
     this.spokenInstruction = ins;
     if (!ins) return;
-    this.ui.live.announce(ins.text);
+    this.ui.live.announce(ins.cue ?? ins.text);
   }
 
   /** The guide's current step or arrival card. */
-  private guideBox(ins: Instruction): HTMLElement {
+  private guideBox(ins: Instruction & { cue?: string }): HTMLElement {
     const box = el("div", "hud-line");
     const exit = this.provisionalExit(this.s.destination);
     if (exit) box.append(el("p", "guide-provisional-note", this.provisionalNote()));
@@ -1909,6 +1920,7 @@ export class App {
     }
     const card: ReturnType<typeof guideCardText> = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
+      : ins.cue ? { line: ins.cue, detail: ins.text }
       : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name: this.destinationLabel(), t: this.t, lang: this.s.lang, next: true, keepDistance: this.explorer.previewNext });
     const instruction = el("div", "hud-instruction");
     const line = el("span", "guide-card-line", card.line);
@@ -1935,7 +1947,8 @@ export class App {
       button.addEventListener("click", () => {
         const open = button.getAttribute("aria-expanded") !== "true";
         button.setAttribute("aria-expanded", String(open));
-        label.replaceChildren(...(open ? [card.detail ?? card.line] : compactLabel));
+        if (open && ins.cue && card.detail) label.replaceChildren(el("strong", "", card.line), document.createElement("br"), card.detail);
+        else label.replaceChildren(...(open ? [card.detail ?? card.line] : compactLabel));
       });
       instruction.replaceWith(button);
     });
@@ -1972,6 +1985,7 @@ export class App {
     this.guideStarts = instructionStartsM(this.s.polyline, this.s.instructions);
     this.guideFirst = this.s.instructions[0]?.kind === "start" && this.s.instructions.length > 1 ? 1 : 0;
     this.guideS = 0;
+    this.guideStepIndex = -1;
     this.insClock.reset();
     this.jumpPin = null;
     this.arrived = false;
@@ -1988,6 +2002,7 @@ export class App {
   private guideStarts: number[] = [];
   private guideFirst = 0;
   private guideS = 0;
+  private guideStepIndex = -1;
   /** Guide time (not counting pauses or arrival) spent in the active instruction, for Previous's restart rule. */
   private readonly insClock = new StepClock();
   /** After a jump: the distance the guide landed at; the active instruction stays as chosen until the guide moves off it. */
@@ -2005,6 +2020,7 @@ export class App {
     this.s.activeInstruction = j.index;
     this.explorer.seekGuide(j.s, firstStopFor(this.guideWaits, j.index));
     this.guideS = j.s;
+    this.guideStepIndex = (this.s.instructions[j.index]?.stepIndexes[0] ?? 0) - 1;
     this.insClock.reset();
     this.jumpPin = j.s;
     const last = this.s.instructions.length - 1;
@@ -2063,6 +2079,7 @@ export class App {
     this.insClock.tick(performance.now(), !this.explorer.guidePaused && !this.arrived && !p.done);
     const previousCue = this.guideHudInstruction();
     this.guideS = p.s;
+    this.guideStepIndex = p.stepIndex;
     {
       const span = this.escalatorSpans.find((s) => s.fromS <= p.s && p.s < s.toS);
       const changed = span !== this.escalatorSpan;
@@ -2091,8 +2108,9 @@ export class App {
       this.explorer.setArrivalBeacon(this.arrived);
       this.updateGuideHud();
       this.ui.sheet.querySelectorAll(".ins").forEach((n, i) => n.classList.toggle("active", i === next));
-    } else if (previousCue !== this.guideHudInstruction()) {
-      this.updateGuideHud();
+    } else {
+      const cue = this.guideHudInstruction();
+      if (previousCue?.text !== cue?.text || previousCue?.cue !== cue?.cue) this.updateGuideHud();
     }
   }
 
