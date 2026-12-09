@@ -26,7 +26,7 @@ import type { TimeBand } from "../../ikebukuro/scene/time-band.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { stairProfile } from "./stairProfile.ts";
 import { undergroundLook, type UndergroundEmitter } from "./underground-look.ts";
-import type { loadArrivalDoors, loadExitLook, loadShaftLook } from "./exit-look.ts";
+import type { buildB1Wayfinding, loadArrivalDoors, loadExitLook, loadShaftLook } from "./exit-look.ts";
 export { OEDO_MAGENTA };
 
 const v3 = (p: XYZ) => new THREE.Vector3(p.x, p.z, -p.y);
@@ -77,6 +77,7 @@ export interface BuildOptions {
     opening: NonNullable<Parameters<typeof buildSurface>[2]["exitLook"]>;
     doors: Awaited<ReturnType<typeof loadArrivalDoors>>;
     shaft: () => ReturnType<typeof loadShaftLook>;
+    b1Wayfinding: typeof buildB1Wayfinding;
   };
   quality: "low" | "high";
   previewNext?: boolean;
@@ -2050,6 +2051,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   for (const lv of layout.levels.filter((l) => Math.abs(l.z) < 0.1)) for (const child of levelGroups.get(lv.floorId)?.children ?? []) if (child instanceof THREE.Mesh && (child.name === "walkable" || child.material === mat.ceiling)) child.visible = false; // cut street ground and original canopies replace generic top-level caps
   track(surface);
   disposeRetiredGeometries(root, disposables);
+  if (opts.previewLook) levelGroups.get("toei-nwd-m1")!.add(track(opts.previewLook.b1Wayfinding()).root);
 
   let shaftRequested = false;
   let disposed = false;

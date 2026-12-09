@@ -434,12 +434,12 @@ export const buildScene: BuildScene = (ctx) => {
   const rail = ctx.previewNext ? import("../scene/rail-registry.ts") : null;
   const look = ctx.previewNext ? undefined : ctx.look;
   const exit = look ? import("../scene/exit-look.ts").then((module) => module.loadExitLook(ctx, look)) : null;
-  const hero = ctx.previewNext ? import("../scene/exit-look.ts").then(async ({ loadExitOpening, loadArrivalDoors, loadShaftLook }) => {
+  const hero = ctx.previewNext ? import("../scene/exit-look.ts").then(async ({ buildB1Wayfinding, loadExitOpening, loadArrivalDoors, loadShaftLook }) => {
     const [opening, doors] = await Promise.all([
       loadExitOpening(ctx, currentTimeBand(search, new Date()) === "evening" ? "night" : "day"),
       loadArrivalDoors(ctx),
     ]);
-    return { opening, doors, shaft: () => loadShaftLook(ctx) };
+    return { opening, doors, shaft: () => loadShaftLook(ctx), b1Wayfinding: buildB1Wayfinding };
   }) : null;
   return Promise.all([markedSwap, shops, layoutBake, rail, exit, hero]).then(async ([kit, shopKit, layoutBakeText, registry, exitLook, previewLook]) => {
     markScene("assemble-start");

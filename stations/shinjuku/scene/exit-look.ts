@@ -116,6 +116,40 @@ function interiorGraphics() {
   return texture;
 }
 
+export function buildB1Wayfinding() {
+  const atlas = interiorGraphics();
+  const face = new THREE.MeshBasicMaterial({ map: atlas, toneMapped: false });
+  const caseMaterial = new THREE.MeshBasicMaterial({ color: "#3c4247", toneMapped: false });
+  const steel = new THREE.MeshBasicMaterial({ color: "#aab0ae", toneMapped: false });
+  const root = new THREE.Group();
+  root.name = "B1-Ōedo-wayfinding";
+  // Same hall axis and first sign mount as the authored B1 interior.
+  root.position.set(-43.12, -7.8, -194.92);
+  root.rotation.y = Math.atan2(-0.938, 0.347);
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.57, 0.095), caseMaterial);
+  housing.position.set(-0.42, 2.59, -6.35);
+  root.add(housing);
+  for (const side of [1, -1]) {
+    const geometry = new THREE.PlaneGeometry(2.52, 0.51);
+    const uv = geometry.getAttribute("uv");
+    const slot = side === 1 ? 1 : 2;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (slot * 256 + 4 + 248 * uv.getX(i)) / 1024, (4 + 248 * (1 - uv.getY(i))) / 768);
+    }
+    const panel = new THREE.Mesh(geometry, face);
+    panel.position.set(-0.42, 2.59, -6.35 + side * 0.049);
+    panel.rotation.y = side === 1 ? 0 : Math.PI;
+    const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.225, 0.022), steel);
+    hanger.position.set(-0.42 + side * 0.9072, 2.9875, -6.35);
+    root.add(panel, hanger);
+  }
+  return { root, dispose() {
+    for (const object of root.children as THREE.Mesh[]) object.geometry.dispose();
+    for (const material of [face, caseMaterial, steel]) material.dispose();
+    atlas.dispose();
+  } };
+}
+
 async function loadKit(ctx: SceneContext, kit: "exit1" | "escalator" | "platform", bake: "anime" | "dusk") {
   const model = ctx.previewNext && kit === "exit1" ? "exit1_preview" : kit;
   const [{ scene: root }, lightMap] = await Promise.all([
