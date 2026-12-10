@@ -9,6 +9,7 @@
       "id": "ikebukuro-overview",
       "station": "ikebukuro",
       "kind": "overview",
+      "zoom": 3.5,
       "expect": "Ikebukuro station structure fills the middle of the overview.",
       "thresholds": {
         "stationShare": 0.01,
@@ -31,6 +32,7 @@
       "kind": "node",
       "node": "g_jr_s",
       "headingDeg": 347,
+      "pitch": -0.05,
       "expect": "Ikebukuro passage and station features at g_jr_s are visible."
     },
     {
@@ -39,7 +41,7 @@
       "kind": "node",
       "node": "c_g2",
       "headingDeg": 0,
-      "pitch": 0.16,
+      "pitch": 0.11,
       "expect": "Ikebukuro passage and station features at c_g2 are visible; the JR Central 2 Gate sign panel clears the top bar."
     },
     {
@@ -69,6 +71,7 @@
       "position": { "x": 174.9, "y": -180.95, "z": 32.79 },
       "headingDeg": 298,
       "pitch": -0.68,
+      "shot": { "eye": [175.4, 34.3, 181.45], "target": [172.4, 31.6, 179.9] },
       "expect": "The upper stair, handrails and lower switchback landing at x39 are visible.",
       "stairFeatures": [
         { "name": "x39 lower landing", "surface": "floor", "points": [[172.35, -180.85, 29.86], [172.6, -181.05, 29.86], [172.85, -181.25, 29.86]] },
@@ -91,13 +94,15 @@
       "station": "ikebukuro",
       "kind": "node",
       "node": "sw_h",
-      "headingDeg": 115,
+      "headingDeg": 147,
+      "pitch": -0.1,
       "expect": "Ikebukuro passage and station features at sw_h are visible."
     },
     {
       "id": "shinjuku-overview",
       "station": "shinjuku",
       "kind": "overview",
+      "zoom": 5,
       "expect": "Shinjuku station structure fills the middle of the overview.",
       "thresholds": {
         "stationShare": 0.01,
@@ -187,6 +192,7 @@
       "kind": "node",
       "node": "n:3d7ad1029dd5418698dcd0f919dec05f",
       "headingDeg": 180,
+      "shot": { "eye": [-19.16, -41.9855, -120.2542], "target": [-19.16, -42.1276, -118.2593] },
       "expect": "The passage and overhead sign e31954cb are visible.",
       "features": [
         {
