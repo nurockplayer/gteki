@@ -706,7 +706,7 @@ test("guided walk @phone", async ({ page }, info) => {
     expect.soft(summary.J5.status, unknown.filter(item => item.startsWith("J5")).join(", ")).toBe("pass");
     expect.soft(visibleShare, "J6 share of guided samples with the cat in view").toBeGreaterThanOrEqual(0.95);
   }
-  expect.soft(j7.rideCount, "J7 at least one locked escalator ride").toBeGreaterThanOrEqual(1);
+  expect.soft(j7.rideCount, "J7 both locked escalator rides (B1→B4) on the default route").toBeGreaterThanOrEqual(2);
   expect.soft(j7OffAxis, `J7 locked ride frames within ${j7MaxAxisDeg} deg of the ${j7AimDeg} deg aim off the escalator axis`).toEqual([]);
   expect(arrived, "guide arrived within 260 simulated seconds").toBe(true);
   expect(j5Coverage.maxGapM, "maximum J5 gap along the guide path").toBeLessThanOrEqual(maxJ5GapM);
