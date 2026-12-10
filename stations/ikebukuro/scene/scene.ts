@@ -14,6 +14,7 @@ import { type KitGraph, type KitManifest, loadKit } from "./kit.ts";
 import { type CatalogPlacement, lazyKitCatalog } from "./kit_catalog_loader.ts";
 import { type ColumnsFile, loadColumnKit } from "./kit_columns.ts";
 import { type Opening, type Shop, loadShopKit } from "./kit_shops.ts";
+import { openingShops } from "./opening-shops.ts";
 import { loadSignKit } from "./kit_signs.ts";
 import { buildCrowd, type Lane } from "./crowd.ts";
 import { currentTimeBand } from "./time-band.ts";
@@ -705,9 +706,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const columnKit = await loadColumnKit(THREE, ctx, kitManifest as KitManifest,
     centralKit ? columns.filter(c => !centralKit.columns.has(c.id)) : columns, low);
   // Curated shopfronts (#209): visual only, in the surveyed PLATEAU openings; they never enter the walker's world.
+  const shops = (shopPlacements as unknown as { shops: Shop[] }).shops;
+  const openings = (shopOpenings as unknown as { openings: Opening[] }).openings;
+  const retail = ctx.previewNext ? openingShops(shops, openings) : { shops, openings };
   const shopKit = await loadShopKit(THREE, ctx, kitManifest as KitManifest,
-    [...(shopPlacements as unknown as { shops: Shop[] }).shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
-    [...(shopOpenings as unknown as { openings: Opening[] }).openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], low);
+    [...retail.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
+    [...retail.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], low);
   // Phones keep the sign frames but not their rods: with rods all 119 frames are ~40k triangles, without ~19k.
   const signKit = await loadSignKit(THREE, ctx, kitManifest as KitManifest, low, { omitPhoneRods: true });
   const fences = buildAccessFences(THREE, accessFences as AccessFences, toRenderer, kit.railed);
