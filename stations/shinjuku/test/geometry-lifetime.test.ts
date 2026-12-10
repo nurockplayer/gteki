@@ -63,7 +63,7 @@ describe("station geometry lifetime", () => {
     // #1391 (2026-11-17 JST): owned-roof linear lights; all other meshes unchanged.
     // #2029 (2026-12-07 JST): the B1 stair side panel and its stringers change geometry, with the same buffer sizes.
     // #2030 (2026-12-07 JST): fit the B3 guard frames and their signs around the escalator newels.
-    expect(result.geometryHash).toBe("f09dffe5422d2789e57a3795425b90d19dbe977e27b83c8d832a645f51bfa2ae");
+    expect(result.geometryHash).toBe("654e133c89e8db0676faf146dff84d914b42dafc84f3d474422ac24db1f6698b");
   }, 60_000);
 
   // #968: no closure defined inside assembleScene is reachable from the returned scene, so its scope (the

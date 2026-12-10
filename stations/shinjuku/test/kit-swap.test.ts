@@ -83,9 +83,9 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // #2030 (2026-12-07 JST): fit the B3 guard frames and signs, and move the corresponding walls and collider.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "c90fe25f0484d51fc2396ef5f2bc1e71abc9d9347538c963e51b4c2b29436c34",
+    "geometryDigest": "59f1da1515d62a95e99ee00e0663eca62a31a774579a08325e7518e2d2e96c47",
     "appearanceDigest": "11be0466e83497f0111b5fa6228344fafc01a7d1a85ec920a4c03dd2778af599",
-    "nodesDigest": "2ae9461058d6bf47e24a23e797b95f07dd964166388bdbca3cf206c03fa679dc",
+    "nodesDigest": "68f199c8b3026f173bf300534bf98cb75606b25907beefd45dabed96197dd72b",
     "texturesDigest": "8a422143d029be504bfd8474558739d87aa5388c9aa650bca5564c073b39fc8d",
     "meshes": 108,
     "bytes": 17312774

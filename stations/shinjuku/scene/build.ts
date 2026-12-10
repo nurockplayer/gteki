@@ -2642,9 +2642,9 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
 
   const out: THREE.Object3D[] = [];
   const caseGeos: THREE.BufferGeometry[] = [], rodGeos: THREE.BufferGeometry[] = [];
-  const mounts: { center: XYZ; axis: XY; caseTop: number; ceilingZ: number; upperFloorZ: number }[] = [];
+  const mounts: { center: XYZ; axis: XY; rodOffset: number; caseTop: number; ceilingZ: number; upperFloorZ: number }[] = [];
   const placed: XYZ[] = [];
-  type FaceDraft = { floorId: string; center: XYZ; facing: XY; lines: Parameters<typeof signTexture>[0]; group: THREE.Group };
+  type FaceDraft = { floorId: string; center: XYZ; facing: XY; width: number; lines: Parameters<typeof signTexture>[0]; group: THREE.Group };
   const faceDrafts: FaceDraft[] = [];
   const candidates = bundle.nodes.filter((n) => (adj.get(n.id)?.length ?? 0) >= 3 && n.inOut === "inside" && n.kind !== "elevator");
   // prefer nodes with more connections
@@ -2702,24 +2702,34 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
       });
     const group = new THREE.Group();
     group.name = `sign:${n.id}`;
-    const center = { x: n.position.x, y: n.position.y, z: lv.ceilingZ - 0.55 };
+    // #1876: hang this board in front of the B3 shaft header. Turn and size it to
+    // fit the opening while keeping the board clear of the escalator flight.
+    const shaftApproach = n.id === "n:453ea111f1524cef8f3ac139bbf2e26b";
+    const center = shaftApproach ? { x: -48.13, y: 165.26, z: -21.15 } : { x: n.position.x, y: n.position.y, z: lv.ceilingZ - 0.55 };
+    const mountAngle = Math.atan2(axis.y, axis.x) - (shaftApproach ? Math.PI / 12 : 0);
+    const mountAxis = shaftApproach ? { x: Math.cos(mountAngle), y: Math.sin(mountAngle) } : axis;
+    const scale = shaftApproach ? 0.95 : 1;
+    const width = 1.9 * scale;
     group.position.set(center.x, center.z, -center.y);
-    for (const facing of [axis, { x: -axis.x, y: -axis.y }]) {
-      faceDrafts.push({ floorId: lv.floorId, center: { x: center.x + facing.x * 0.04, y: center.y + facing.y * 0.04, z: center.z }, facing, lines: makeFace({ x: -facing.x, y: -facing.y }), group });
+    for (const side of [1, -1]) {
+      const facing = { x: side * mountAxis.x, y: side * mountAxis.y };
+      faceDrafts.push({ floorId: lv.floorId, center: { x: center.x + facing.x * 0.04, y: center.y + facing.y * 0.04, z: center.z }, facing, width, lines: makeFace({ x: -side * axis.x, y: -side * axis.y }), group });
     }
-    const caseHeight = (1.9 / 8) * valid.length + 0.06;
-    const box = new THREE.BoxGeometry(1.96, caseHeight, 0.07);
-    box.rotateY(Math.atan2(axis.y, axis.x) + Math.PI / 2).translate(center.x, center.z, -center.y);
+    const halfHeight = (width / 8) * valid.length / 2;
+    const caseHeight = halfHeight * 2 + 0.06 * scale;
+    const box = new THREE.BoxGeometry(1.96 * scale, caseHeight, 0.07);
+    box.rotateY(mountAngle + Math.PI / 2).translate(center.x, center.z, -center.y);
     caseGeos.push(box);
     const upperFloorZ = layout.levels[layout.levels.indexOf(lv) - 1]?.z ?? Infinity;
-    mounts.push({ center, axis, caseTop: center.z + caseHeight / 2, ceilingZ: lv.ceilingZ, upperFloorZ });
-    for (const s of [-0.7, 0.7]) {
+    const rodOffset = 0.7 * scale;
+    mounts.push({ center, axis: mountAxis, rodOffset, caseTop: center.z + caseHeight / 2, ceilingZ: lv.ceilingZ, upperFloorZ });
+    for (const s of [-rodOffset, rodOffset]) {
       const rod = new THREE.CylinderGeometry(0.012, 0.012, 0.55, 6);
-      const off = { x: -axis.y * s, y: axis.x * s };
+      const off = { x: -mountAxis.y * s, y: mountAxis.x * s };
       rod.translate(center.x + off.x, center.z + 0.45, -(center.y + off.y));
       rodGeos.push(rod);
     }
-    group.userData = { gteki_role: "sign", faces: [], signHalfWidthX: -axis.y * 0.95, signHalfWidthZ: -axis.x * 0.95, signHalfHeight: (1.9 / 8) * valid.length / 2, nodeId: n.id, generated: "GTEki wayfinding from verified graph (not operator signage)" };
+    group.userData = { gteki_role: "sign", faces: [], signHalfWidthX: -mountAxis.y * width / 2, signHalfWidthZ: -mountAxis.x * width / 2, signHalfHeight: halfHeight, nodeId: n.id, generated: "GTEki wayfinding from verified graph (not operator signage)" };
     root.add(group);
     out.push(group);
     placed.push({ x: n.position.x, y: n.position.y, z });
@@ -2776,7 +2786,7 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
 
         const rect = { u0: x / pageW, u1: (x + sw) / pageW, v0: 1 - (y + sh) / pageH, v1: 1 - y / pageH };
         rects.push(rect);
-        const geometry = new THREE.PlaneGeometry(1.9, 1.9 / source.aspect);
+        const geometry = new THREE.PlaneGeometry(face.width, face.width / source.aspect);
         const uv = geometry.getAttribute("uv");
         for (let i = 0; i < uv.count; i++) {
           const u = uv.getX(i), v = uv.getY(i);
@@ -2844,8 +2854,8 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
       return ray.intersectObjects(supports, false).find((hit) => hit.face!.normal.y < 0)?.point.y;
     };
     const geometry: THREE.BufferGeometry[] = [];
-    for (const { center, axis, caseTop, ceilingZ, upperFloorZ } of mounts) {
-      for (const side of [-0.7, 0.7]) {
+    for (const { center, axis, rodOffset, caseTop, ceilingZ, upperFloorZ } of mounts) {
+      for (const side of [-rodOffset, rodOffset]) {
         const bottom = v3({ x: center.x - axis.y * side, y: center.y + axis.x * side, z: caseTop });
         let top = ceilingAt(bottom, upperFloorZ);
         if (top === undefined) {
