@@ -30,6 +30,8 @@ import { greyboxPathSegments, greyboxSceneProbes, insideGreyboxOpening, nearGrey
 import { darkSampleDistances, routeGroundCounts, sceneMeshNear } from "./routeGroundQa.ts";
 import { bodyBlock, hitNormal, pushOut, slideAlong, type BodyBlock, type CastFn } from "./bodyCollision.ts";
 import { CameraCut } from "./cameraCut.ts";
+import { placeStrayCamera, stepStrayCamera } from "./catCameraWiring.ts";
+import type { CatCameraState } from "../../../../stations/shared/cat-camera-rig.ts";
 import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
 import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
@@ -77,6 +79,7 @@ export interface ExplorerOptions {
   /** Cat protagonist (#854 stage 1): proportions and follow-camera framing change; the human stays default. */
   avatarKind?: AvatarKind;
   catGait?: CatGaitChoice;
+  strayCamera?: boolean;
   /** Preview channel (`?next=1`): turns on v1.0 journey changes that are not the default yet (docs/release/journey.md). */
   previewNext?: boolean;
   look?: StationLook;
@@ -258,6 +261,8 @@ export class Explorer {
   private streetY: number | null = null;
   /** Set by each discrete placement (walkFrom, startGuide, seekGuide); consumed by the next frame outside overview. */
   private teleported = false;
+  private readonly strayCameraRequested: boolean;
+  private strayCamera: CatCameraState | null = null;
   /** prefers-reduced-motion: the follow camera and orbit damping cut instead of gliding, and decorative route motion stops. */
   private reducedMotion = false;
   private readonly streetProbe = { at: new THREE.Vector3(Infinity, 0, 0), wait: 0, outdoors: false, level: true };
@@ -455,7 +460,7 @@ export class Explorer {
   private firstPerson = false;
   private mode: ExplorerMode = "overview";
   private moving = false;
-  private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; routeNodes?: readonly string[]; nextLabelNode?: string } | null = null;
+  private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; routeNodes?: readonly string[]; nextLabelNode?: string; modeledEndDestination: string | null } | null = null;
   /** Every stop of the running guide (`guide.stops` is consumed as they are reached; a seek restores the ones still ahead). */
   private openingState: "waiting" | "active" | "ended" = "waiting";
   private openingOrigin: string | null = null;
@@ -562,6 +567,7 @@ export class Explorer {
     this.previewNext = options.previewNext === true;
     this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
+    this.strayCameraRequested = options.strayCamera === true;
     if (this.catAvatar) { const framing = this.previewNext ? CAT_SCALE : FOLLOW_CAT; this.camDistance = framing.distance; this.pitch = framing.pitch; }
     // Mesh callbacks run after Three uploads instance matrices: the station packs its shared low-tier step
     // batch from this scene hook instead (StationScene.beforeRender; the standalone app installs it too).
@@ -2218,6 +2224,7 @@ export class Explorer {
     this.guideIdentityHoldS = 0;
     if (this.mode === "overview") this.fadeStale = true;
     this.mode = mode;
+    if (mode === "overview" && this.strayCameraRequested) this.strayCamera = null;
     this.catPose = null;
     this.catStillSeconds = 0;
     this.moving = false;
@@ -2252,6 +2259,10 @@ export class Explorer {
 
   get firstPersonOn(): boolean {
     return this.firstPerson;
+  }
+
+  get strayCameraEnabled(): boolean {
+    return this.strayCameraRequested && this.catAvatar;
   }
 
   toggleFirstPerson(): boolean {
@@ -2641,13 +2652,27 @@ export class Explorer {
       || a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id;
   }
 
+  private get routeRibbonRestingOpacity(): number {
+    return this.previewNext ? 0.65 : 0.45;
+  }
+
   showRoute(polyline: PolylinePoint[], escalators: readonly { fromS: number; toS: number }[] = []): void {
     this.clearRoute();
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
     if (pts.length < 2) return;
     const routeGround = this.stationScene ? this.sceneGroundTargets : this.groundTargets;
-    // The overview and walking ribbons sample the same steep stretches, except
-    // where the walking ribbon is split at a gap or skips a moving tread.
+    const nextGuideLift = 0.15;
+    const treadMeshes = this.previewNext && this.stationScene
+      ? this.cameraTargets.filter(target => target.visible && target.userData.goldenRole === "stairs_ramps")
+      : [];
+    const treadHeight = treadMeshes.length ? (p: THREE.Vector3) => {
+      this.ray.set(p.clone().add(new THREE.Vector3(0, 0.6, 0)), new THREE.Vector3(0, -1, 0));
+      this.ray.far = 1.2;
+      const tread = castAll(this.ray, treadMeshes).find(h => h.face && h.face.normal.y > 0.5
+        && (h.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.visible);
+      // Place the preview band just above the render tread, including its later ribbon lift.
+      return tread && tread.point.y + 0.005 - nextGuideLift;
+    } : undefined;
     const heights = new Map<string, number | undefined>();
     const groundHeight = (p: THREE.Vector3) => {
       const key = `${p.x},${p.y},${p.z}`;
@@ -2662,6 +2687,7 @@ export class Explorer {
       return hit?.point.y;
     };
     const profile = (points: readonly THREE.Vector3[], fromS?: number): THREE.Vector3[] => {
+    const walkTreadHeight = fromS === undefined ? undefined : treadHeight;
     const ribbonPoints = [points[0]!];
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1]!, b = points[i]!;
@@ -2672,7 +2698,7 @@ export class Explorer {
         movingTreads = escalators.some(span => midpoint >= span.fromS && midpoint < span.toS);
         fromS += length;
       }
-      const segment = movingTreads ? [a, b] : routeSegmentProfile(a, b, groundHeight);
+      const segment = movingTreads ? [a, b] : routeSegmentProfile(a, b, groundHeight, walkTreadHeight);
       ribbonPoints.pop();
       ribbonPoints.push(...segment);
     }
@@ -2688,25 +2714,26 @@ export class Explorer {
     const gaps = routeGround.length === 0 ? [] : unmodelledRuns(floorChecked, floorProbe(this.ray, routeGround), span => gapSpans.push(span));
     this.routeTexture = chevronTexture();
     this.routeTexture.repeat.set(1 / ROUTE_CHEVRON_PITCH_OVERVIEW, 1);
-    const nextGuideColor = 0xcfc5b2;
-    const nextGuideWidth = 0.075;
+    const nextGuideColor = 0x328e9a;
+    const nextGuideWidth = 0.12;
     // Blend in the opaque list, after station geometry and before characters. The bands never write depth.
     const bandBlending: THREE.MeshBasicMaterialParameters = this.previewNext ? {
       transparent: false, blending: THREE.CustomBlending,
       blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       userData: { routeFloorOverlay: true },
     } : { transparent: true };
-    // Walk and guide draw a narrow, faint band that fades out under the camera; the overview keeps today's wide, opaque ribbon.
+    // The walking band fades out near the camera and needs enough contrast against pale floors.
     const walkMat = this.trackOverlay(new THREE.MeshBasicMaterial({
       ...(this.previewNext ? { color: nextGuideColor } : { map: this.routeTexture }),
-      ...bandBlending, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      opacity: this.routeRibbonRestingOpacity,
+      ...bandBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     }), this.previewNext ? undefined : CHEVRON);
     const ribbon = new THREE.Group();
     if (this.previewNext) {
       // Follow stationary treads, leave moving treads on the guide's path, and reserve gaps for the dashed band.
       routeNearFade(walkMat, 0.25, 1.1, this.routeStairCat);
       for (const run of routeRunsOutsideSpans(pts, gapSpans, 0, profile)) {
-        const line = new THREE.Mesh(ribbonGeometry(run, nextGuideWidth, 0.15), walkMat);
+        const line = new THREE.Mesh(ribbonGeometry(run, nextGuideWidth, nextGuideLift), walkMat);
         line.renderOrder = 5;
         ribbon.add(line);
       }
@@ -2845,12 +2872,13 @@ export class Explorer {
     const materials = new Set<THREE.Material>();
     ribbon?.traverse((node) => { const mat = (node as THREE.Mesh).material; if (mat && !Array.isArray(mat)) materials.add(mat); });
     const start = performance.now();
+    const to = quiet ? 0 : this.routeRibbonRestingOpacity;
     for (const material of materials) {
       const from = material.opacity;
       const tick = (now: number): void => {
         if (this.routeQuiet !== quiet) return;
         const t = Math.min(1, (now - start) / 300);
-        material.opacity = from + ((quiet ? 0 : 0.45) - from) * t;
+        material.opacity = from + (to - from) * t;
         if (t < 1) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
@@ -3056,7 +3084,7 @@ export class Explorer {
       const arrivalDestination = (this.previewNext || this.arrivalState === "active") && this.mode === "guide" && this.arrivalBeaconTime !== null && l.poiId === this.arrivalDestination;
       const focused = onFocusFloor(l.groundY, focusY);
       const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
-      const modeledEnd = this.previewNext && this.mode === "guide" && l.selected && l.modeledEnd;
+      const modeledEnd = this.previewNext && this.mode === "guide" && l.poiId === this.guide?.modeledEndDestination;
       const state = l.identityHidden || arrivalDestination ? "hidden" : holdFade ? "faded"
         : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd });
       if (state === l.state) continue;
@@ -3485,14 +3513,14 @@ export class Explorer {
    * for opening hours): it never moves past one before being resumed, including several at one spot.
    * `paceSpans` cap speed and carry connector modes for the stair lens (see guidePace.ts).
    */
-  startGuide(polyline: PolylinePoint[], fromS = 0, stopAtPoints: readonly number[] = [], paceSpans: readonly PaceSpan[] = [], routeNodes: readonly string[] = [], destination: string | null = null): void {
+  startGuide(polyline: PolylinePoint[], fromS = 0, stopAtPoints: readonly number[] = [], paceSpans: readonly PaceSpan[] = [], routeNodes: readonly string[] = [], destination: string | null = null, modeledEndDestination: string | null = null): void {
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
     if (pts.length < 2) return;
     this.ensureAudio();
     this.setOpeningShot(null);
     const cum = cumulativeLengths(pts);
     const stops = stopAtPoints.map((point, index) => ({ s: cum[point] ?? 0, index })).filter((x) => x.s >= fromS).sort((a, b) => a.s - b.s || a.index - b.index);
-    this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, routeNodes };
+    this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, routeNodes, modeledEndDestination };
     // J5: only the first Shinjuku ride gets the authored axis shot in default mode.
     this.firstEscalatorStep = this.station?.key === "shinjuku" ? routeNodes.findIndex((id, i) =>
       id === "n:e4365ef27b14448eb770343c8a024f80" && routeNodes[i + 1] === "n:ea71c5f746934d0a934c43782d861da5") : -1;
@@ -4413,7 +4441,7 @@ export class Explorer {
   }
 
   private placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number, arrival: number, lens: number,
-    stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number, walkStart: number): void {
+    stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number, walkStart: number, longRide: number): void {
     const portrait = this.camera.aspect < 1;
     const arrivalPose = portrait ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop;
     const ride = this.escalatorWeight;
@@ -4433,9 +4461,12 @@ export class Explorer {
     // Rise over the Exit 1 landing after the Walk handoff, then settle once the lens has crossed it.
     const startS = walkStart > 0 ? this.guide!.s : 0;
     const startLift = 0.30 * THREE.MathUtils.smoothstep(startS, 0, 0.65) * (1 - THREE.MathUtils.smoothstep(startS, 1.6, 2.6));
-    const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(stairHeight, CAT_SCALE.downhillHeight, walkStart) + startLift, arrivalPose.height, arrival);
-    const boom = THREE.MathUtils.lerp(distance, 1.5, walkStart) * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
-    const shoulder = THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival);
+    const approachHeight = THREE.MathUtils.lerp(stairHeight, CAT_SCALE.downhillHeight, walkStart) + startLift;
+    const followBoom = THREE.MathUtils.lerp(distance, 1.5, walkStart) * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
+    // Match the higher, longer default camera on the B1–B7 descent.
+    const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight, arrivalPose.height, arrival), 1.5, longRide);
+    const boom = THREE.MathUtils.lerp(followBoom, 2.1, longRide);
+    const shoulder = THREE.MathUtils.lerp(THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival), FOLLOW_CAT.shoulder, longRide);
     const position = this.camera.position;
     const atHeading = (heading: number) => this.pos.clone().add(new THREE.Vector3(
       Math.sin(heading) * boom + Math.cos(heading) * shoulder, height,
@@ -4510,7 +4541,7 @@ export class Explorer {
     const portraitWalk = portrait ? (1 - downhill) * (1 - arrival) : 0;
     const followFov = THREE.MathUtils.lerp(lens, 78, walkStart) + 12 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
-    const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, ride);
+    const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : THREE.MathUtils.lerp(106, 60, longRide), ride);
     // Catch up with the walking pose as the wide shaft lens releases.
     const walkingRelease = this.camera.fov > rideFov ? portraitWalk * (1 - ride) * (1 - verbWeight) : 0;
     // The boom still clears the last treads at step-off. Widen briefly until it can pull back.
@@ -4531,7 +4562,7 @@ export class Explorer {
     const feet = Math.atan2(toCat.y, Math.max(0, Math.hypot(toCat.x, toCat.z) - heelOffset));
     const trailElevation = Math.max(-Math.PI / 4, Math.min(pitch, feet + Math.atan(tanHalfFov * (portrait ? 0.62 : 0.65))));
     const followElevation = THREE.MathUtils.lerp(trailElevation, Math.atan2(toCat.y + 0.17, Math.hypot(toCat.x, toCat.z)), stairWeight);
-    const shaftElevation = THREE.MathUtils.lerp(followElevation, THREE.MathUtils.degToRad(-19), ride);
+    const shaftElevation = THREE.MathUtils.lerp(followElevation, THREE.MathUtils.degToRad(THREE.MathUtils.lerp(-19, -12, longRide)), ride);
     // Leave room under the cat for the pinned phone controls during the guide.
     const dockClearance = portrait && this.mode === "guide" && this.catVerbsActive() ? Math.PI / 120 : 0;
     const stairElevation = Math.atan2(toCat.y + 0.20, Math.hypot(toCat.x, toCat.z)) + 0.14;
@@ -4581,6 +4612,7 @@ export class Explorer {
     this.walkStartShot = false;
     const catScale = this.previewNext && this.catAvatar;
     if (this.openingState === "active") {
+      if (this.strayCameraRequested) this.strayCamera = null;
       this.stairsLens = false;
       const shots = catScale && this.openingOrigin === "poi:exit:1" ? CAT_SCALE.opening : OPENING_SHOTS[this.openingOrigin!]!;
       const shot = this.camera.aspect < 1 ? shots.phone : shots.desktop;
@@ -4650,6 +4682,29 @@ export class Explorer {
       this.arrivalState = "waiting";
       this.arrivalRearm = false;
     }
+    if (this.strayCameraEnabled) {
+      const resume = this.strayCamera === null;
+      this.strayCamera = stepStrayCamera(this.strayCamera, {
+        mode: this.mode,
+        thirdPersonFollow: !this.firstPerson && !pinned && !shot,
+        escalatorLocked: lockOn || this.escalatorWeight > 0 || this.catRidingEscalator(),
+        catPos: this.pos,
+        yaw: this.yaw,
+        speed: snap ? 0 : avatarMotion(this.lastAvatarPos, this.pos, dt, this.bodyYaw, this.yaw).speed,
+        reducedMotion: this.reducedMotion,
+        snap,
+      }, dt);
+      if (this.strayCamera) {
+        const pivot = this.followHead();
+        const target = placeStrayCamera(this.camera, this.strayCamera, pivot, this.ray, this.cameraTargets, this.cameraSides);
+        this.qaSceneTarget?.copy(target);
+        this.setCameraFocus(target);
+        this.openingRelease = null;
+        this.boomActual = this.camera.position.distanceTo(pivot);
+        this.applyAvatarFade(dt, snap || resume);
+        return;
+      }
+    }
     const t = shot ? this.arrivalElapsed / 1.2 : 0;
     const weight = t * t * (3 - 2 * t);
     const catScaleArrival = catScale && shot ? (this.camera.aspect < 1 ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop) : undefined;
@@ -4713,9 +4768,19 @@ export class Explorer {
       const walkStart = guide && guide.s < 5 && closeWeight > 0 && firstNode &&
         this.station?.bundle.pois.some((poi) => poi.id === "poi:exit:1" && poi.connectorNodeIds.includes(firstNode))
         ? 1 - THREE.MathUtils.smoothstep(guide.s, 3, 5) : 0;
+      let longRide = 0;
+      if (guide && span && lockOn && this.camera.aspect >= 1) {
+        const step = guide.steps[samplePolyline(guide.pts, guide.cum, span.fromS + 0.01).segment + 1]!;
+        if (guide.routeNodes?.[step] === "n:9c7256cd531a4154abd7353ace7797be" &&
+            guide.routeNodes[step + 1] === "n:aa29caed939f47449d2b76b11043109b") {
+          const from = guide.cum[guide.steps.indexOf(step) - 1]!;
+          const to = guide.cum[guide.steps.lastIndexOf(step)]!;
+          longRide = THREE.MathUtils.smoothstep(Math.min(guide.s - from, to - guide.s), 0, ESCALATOR_SHOT.leadM);
+        }
+      }
       this.walkStartShot = walkStart > 0;
       this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight),
-        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight) * (1 - walkStart), walkStart);
+        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight) * (1 - walkStart), walkStart, longRide);
       return;
     }
     // Over-the-shoulder framing; the pivot itself is pulled in if a wall is closer than the shoulder offset.

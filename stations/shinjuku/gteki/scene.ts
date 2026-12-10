@@ -171,6 +171,18 @@ function sceneLifecycle(stepBuilt: (dt: number, t: number) => void, disposeBuilt
   };
 }
 
+function styleGeneratedShell(T: typeof THREE, mountWayfindingSigns: BuiltStation["mountWayfindingSigns"], interior: BuiltStation["interior"], root: THREE.Object3D) {
+  // The explorer has finished its portal and stairwell cuts at this point.
+  mountWayfindingSigns();
+  if (!interior) return;
+  const materials = new Set<THREE.MeshLambertMaterial>();
+  root.traverse((o) => {
+    if (o instanceof T.Mesh && o.name === "greybox-shell" && o.material instanceof T.MeshLambertMaterial)
+      materials.add(o.material);
+  });
+  for (const material of materials) interior.shade(material, "fitting", "shell");
+}
+
 /** Wall props' own draw step (#946): the reaction range is drawn only while an interaction marker is visible. */
 function wallPropStepper(markers: THREE.Object3D[], mesh: THREE.Mesh, draws: { idle: number; full: number }) {
   let full = false;
@@ -192,9 +204,20 @@ function crowdVector(T: typeof THREE, enuToRenderer: (point: { x: number; y: num
   return (x: number, y: number, z: number) => new T.Vector3(...enuToRenderer({ x, y, z }));
 }
 
-function exitDressing(escalators: BuiltStation["escalators"]): NonNullable<Parameters<typeof buildCrowd>[9]> {
-  // The four waiting marks are on the platform side of the tactile strip, beyond the guide endpoint.
-  const waiting = [[-14.1, -108.5], [-16.8, -111.0], [-18.93, -109.71], [-19.5, -110.1]];
+function exitDressing(escalators: BuiltStation["escalators"], previewNext: boolean | undefined): NonNullable<Parameters<typeof buildCrowd>[9]> {
+  // Space the waiting passengers across each arrival shot, inside the platform's tactile strips.
+  const marks = previewNext
+    ? [[-15.7, -109.1], [-17.5, -110], [-19.25, -108.6], [-21, -110.4], [-22.2, -112.7]]
+    : [[-14.1, -108.5], [-16.8, -111.0], [-18.93, -109.71], [-19.5, -110.1]];
+  const waiting = marks.map(([x, z]) => ({
+    speed: 0,
+    sample(_time: number, position: THREE.Vector3, direction: THREE.Vector3) {
+      position.set(x!, -42.87, z!);
+      direction.set(1, 0, -0.15);
+      return true;
+    },
+  }));
+  if (previewNext) return waiting;
   const { run, speed } = escalators.find(({ run }) => run.edgeId === "e:2768d162a2d648cf9df2fc76ca89257f")!;
   const lo = run.a.z < run.b.z ? run.a : run.b;
   const hi = lo === run.a ? run.b : run.a;
@@ -204,14 +227,7 @@ function exitDressing(escalators: BuiltStation["escalators"]): NonNullable<Param
   const belt = 0.4 * Math.ceil(length / 0.4);
   const initial = 0.4 * Math.round((18 - 115 * speed) / 0.4);
   return [
-    ...waiting.map(([x, z]) => ({
-      speed: 0,
-      sample(_time: number, position: THREE.Vector3, direction: THREE.Vector3) {
-        position.set(x!, -42.87, z!);
-        direction.set(1, 0, -0.15);
-        return true;
-      },
-    })),
+    ...waiting,
     {
       speed: 0,
       sample(time, position, direction) {
@@ -418,12 +434,12 @@ export const buildScene: BuildScene = (ctx) => {
   const rail = ctx.previewNext ? import("../scene/rail-registry.ts") : null;
   const look = ctx.previewNext ? undefined : ctx.look;
   const exit = look ? import("../scene/exit-look.ts").then((module) => module.loadExitLook(ctx, look)) : null;
-  const hero = ctx.previewNext ? import("../scene/exit-look.ts").then(async ({ loadExitOpening, loadArrivalDoors, loadShaftLook }) => {
+  const hero = ctx.previewNext ? import("../scene/exit-look.ts").then(async ({ buildB1Wayfinding, loadExitOpening, loadArrivalDoors, loadShaftLook }) => {
     const [opening, doors] = await Promise.all([
       loadExitOpening(ctx, currentTimeBand(search, new Date()) === "evening" ? "night" : "day"),
       loadArrivalDoors(ctx),
     ]);
-    return { opening, doors, shaft: () => loadShaftLook(ctx) };
+    return { opening, doors, shaft: () => loadShaftLook(ctx), b1Wayfinding: buildB1Wayfinding };
   }) : null;
   return Promise.all([markedSwap, shops, layoutBake, rail, exit, hero]).then(async ([kit, shopKit, layoutBakeText, registry, exitLook, previewLook]) => {
     markScene("assemble-start");
@@ -744,7 +760,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   let forEachCommuterUpperBody: StationScene["forEachCommuterUpperBody"];
   const crowd = envTarget
     ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
-      timeBand, [], crowdInterior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext,
+      timeBand, [], crowdInterior && contactShadow(.43, .48),
+      options.exitLook || ctx.previewNext ? exitDressing(built.escalators, ctx.previewNext) : undefined, ctx.previewNext,
       crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined,
       source => { forEachCommuterUpperBody = source; },
       ctx.previewNext ? EXIT_1_OPENING_WALK : undefined)
@@ -822,16 +839,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     spawnPoints,
     environment: { background: 0x0d0e10, exposure: 0.92, lighting: "scene" },
     ...(ctx.previewNext && envTarget ? { generatedMeshEnvMap: envTarget.texture } : {}),
-    ...(interior ? {
-      styleGeneratedShell(root: THREE.Object3D) {
-        const materials = new Set<THREE.MeshLambertMaterial>();
-        root.traverse((o) => {
-          if (o instanceof T.Mesh && o.name === "greybox-shell" && o.material instanceof T.MeshLambertMaterial)
-            materials.add(o.material);
-        });
-        for (const material of materials) interior.shade(material, "fitting", "shell");
-      },
-    } : {}),
+    styleGeneratedShell: styleGeneratedShell.bind(null, T, built.mountWayfindingSigns, interior),
     startAudio: audio.startAudio,
     setAcousticZone: audio.setAcousticZone,
     audioInfo: audio.audioInfo,

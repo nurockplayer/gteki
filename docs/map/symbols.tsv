@@ -83,6 +83,9 @@ pushOut	function	apps/web/src/explorer/bodyCollision.ts
 slideAlong	function	apps/web/src/explorer/bodyCollision.ts
 CameraCut	class	apps/web/src/explorer/cameraCut.ts
 injectCut	function	apps/web/src/explorer/cameraCut.ts
+catCameraEnabled	function	apps/web/src/explorer/catCameraWiring.ts
+placeStrayCamera	function	apps/web/src/explorer/catCameraWiring.ts
+stepStrayCamera	function	apps/web/src/explorer/catCameraWiring.ts
 CAT_VERB_SECONDS	const	apps/web/src/explorer/catMeow.ts
 CatPose	type	apps/web/src/explorer/catMeow.ts
 MEOW_SECONDS	const	apps/web/src/explorer/catMeow.ts
@@ -1355,6 +1358,13 @@ AudioGainPolicy	interface	stations/shared/acoustic-zones.ts
 clampAudioGains	function	stations/shared/acoustic-zones.ts
 computeEmitterGain	function	stations/shared/acoustic-zones.ts
 resolveAcousticMix	function	stations/shared/acoustic-zones.ts
+CAT_CAMERA_PRESETS	const	stations/shared/cat-camera-rig.ts
+CatCameraInput	interface	stations/shared/cat-camera-rig.ts
+CatCameraPreset	interface	stations/shared/cat-camera-rig.ts
+CatCameraState	interface	stations/shared/cat-camera-rig.ts
+clampCameraAgainstObstacle	function	stations/shared/cat-camera-rig.ts
+createCatCameraState	function	stations/shared/cat-camera-rig.ts
+stepCatCameraRig	function	stations/shared/cat-camera-rig.ts
 CatCameoSpot	interface	stations/shared/cat-roster.ts
 HERO_CAT_ROSTER	const	stations/shared/cat-roster.ts
 HeroCatId	type	stations/shared/cat-roster.ts
@@ -1541,6 +1551,7 @@ buildDepartmentStores	function	stations/shinjuku/scene/department-stores.ts
 attachDepatoPreview	function	stations/shinjuku/scene/depato.ts
 depatoPreviewBundle	function	stations/shinjuku/scene/depato.ts
 layouts	const	stations/shinjuku/scene/depato.ts
+buildB1Wayfinding	function	stations/shinjuku/scene/exit-look.ts
 loadArrivalDoors	function	stations/shinjuku/scene/exit-look.ts
 loadExitLook	function	stations/shinjuku/scene/exit-look.ts
 loadExitOpening	function	stations/shinjuku/scene/exit-look.ts

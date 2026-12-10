@@ -26,7 +26,7 @@ import type { TimeBand } from "../../ikebukuro/scene/time-band.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { stairProfile } from "./stairProfile.ts";
 import { undergroundLook, type UndergroundEmitter } from "./underground-look.ts";
-import type { loadArrivalDoors, loadExitLook, loadShaftLook } from "./exit-look.ts";
+import type { buildB1Wayfinding, loadArrivalDoors, loadExitLook, loadShaftLook } from "./exit-look.ts";
 export { OEDO_MAGENTA };
 
 const v3 = (p: XYZ) => new THREE.Vector3(p.x, p.z, -p.y);
@@ -67,6 +67,7 @@ export interface BuiltStation {
   kitSwap?: KitSwapReport;
   interior?: ReturnType<NonNullable<BuildOptions["exitLook"]>["underground"]>;
   approach?(position: THREE.Vector3): void;
+  mountWayfindingSigns(): void;
   dispose(): void;
 }
 
@@ -76,6 +77,7 @@ export interface BuildOptions {
     opening: NonNullable<Parameters<typeof buildSurface>[2]["exitLook"]>;
     doors: Awaited<ReturnType<typeof loadArrivalDoors>>;
     shaft: () => ReturnType<typeof loadShaftLook>;
+    b1Wayfinding: typeof buildB1Wayfinding;
   };
   quality: "low" | "high";
   previewNext?: boolean;
@@ -505,7 +507,7 @@ export function coalesceWallPanels(walls: WallSeg[]): WallSeg[] {
 /** Union coplanar cladding in render space; the same conservative collision bands remain.
  * Prefer source partitions, then pitched shaft finishes, then flat landing sleeves.
  */
-export function cladWallGeometry(walls: WallSeg[]): THREE.BufferGeometry | null {
+export function cladWallGeometry(walls: WallSeg[], level?: Pick<Layout["levels"][number], "floorId" | "z">): THREE.BufferGeometry | null {
   type Plane = { u: XY; offset: number; polygons: polygonClipping.Polygon[] };
   const planes = new Map<string, Plane>(), geometries: THREE.BufferGeometry[] = [];
   const priority = (w: WallSeg) => !w.finish ? 0 : w.surfaceBase && Math.abs(w.surfaceBase.a - w.surfaceBase.b) > 1e-5 ? 1 : 2;
@@ -520,6 +522,16 @@ export function cladWallGeometry(walls: WallSeg[]): THREE.BufferGeometry | null 
     planes.set(key, plane);
     const s0 = w.a.x * plane.u.x + w.a.y * plane.u.y, s1 = w.b.x * plane.u.x + w.b.y * plane.u.y;
     const p = w.profile ?? { bottomA: w.zMin, bottomB: w.zMin, topA: w.zMax, topB: w.zMax };
+    // The pillar bevels and the cladding along both sides of the opening share the B1 stripe datum.
+    const atPillar = ({ x, y }: XY) => x > -17 && x < -11 &&
+      ((y > 178.35 && y < 179.45) || (y > 185.1 && y < 186.19));
+    // Front panels are the visible pieces of the line between the two outer bevel corners.
+    const onPillarFront = ({ x, y }: XY) => y >= 179.411 && y <= 186.181 &&
+      Math.abs((x + 16.821) * 6.77 - (y - 179.411) * 1.778) < 1e-6;
+    // This landing return peeks out from behind the pillar in the paid concourse.
+    const isLandingReturn = w.a.x === -10.964 && w.a.y === 183.248;
+    const pillarDatum = level?.floorId === "toei-nwd-m1" && w.finish === "shaft" &&
+      ((atPillar(w.a) && atPillar(w.b)) || (onPillarFront(w.a) && onPillarFront(w.b)) || isLandingReturn) ? level.z : undefined;
     const polygon: polygonClipping.Polygon = [[[s0, p.bottomA], [s1, p.bottomB], [s1, p.topB], [s0, p.topA], [s0, p.bottomA]]];
     const visible = plane.polygons.length ? polygonClipping.difference(polygon, ...plane.polygons) : [polygon];
     plane.polygons.push(polygon);
@@ -529,7 +541,7 @@ export function cladWallGeometry(walls: WallSeg[]): THREE.BufferGeometry | null 
       for (let i = 0; i < position.count; i++) {
         const s = position.getX(i), z = position.getY(i), t = (s - s0) / (s1 - s0);
         // Finish datums follow the walking surface, independently of structural bottoms and cuts.
-        const datum = w.surfaceBase ? w.surfaceBase.a + (w.surfaceBase.b - w.surfaceBase.a) * t : w.zMin;
+        const datum = pillarDatum ?? (w.surfaceBase ? w.surfaceBase.a + (w.surfaceBase.b - w.surfaceBase.a) * t : w.zMin);
         position.setXYZ(i, plane.u.x * s - plane.u.y * plane.offset, z, -(plane.u.y * s + plane.u.x * plane.offset));
         uv.setXY(i, s / 2.4, (z - datum) / 3.2);
       }
@@ -892,7 +904,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         cladding[sliver] = { ...strip, zMin: Math.min(bottomA, bottomB), profile: { ...strip.profile!, bottomA, bottomB } };
       }
     }
-    const wg = cladWallGeometry([...cladding, ...layout.cornerFills.filter((w) => w.level === lv.label)]);
+    const wg = cladWallGeometry([...cladding, ...layout.cornerFills.filter((w) => w.level === lv.label)], v2 || opts.previewNext ? lv : undefined);
     if (wg) {
       const m = new THREE.Mesh(track(wg), mat.wall);
       m.receiveShadow = true;
@@ -1524,7 +1536,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   world.addWalls(propWalls);
 
   // ---- wayfinding signs from the verified graph and original station identity
-  const { signs, identityBoards } = buildSigns(bundle, layout, world, root, track, opts.quality, postFxPreview);
+  const { signs, identityBoards, mountWayfindingSigns } = buildSigns(bundle, layout, world, root, track, opts.quality, postFxPreview);
   let interior: BuiltStation["interior"];
   if (emitters) {
     for (const sign of signs) {
@@ -2039,6 +2051,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   for (const lv of layout.levels.filter((l) => Math.abs(l.z) < 0.1)) for (const child of levelGroups.get(lv.floorId)?.children ?? []) if (child instanceof THREE.Mesh && (child.name === "walkable" || child.material === mat.ceiling)) child.visible = false; // cut street ground and original canopies replace generic top-level caps
   track(surface);
   disposeRetiredGeometries(root, disposables);
+  if (opts.previewLook) levelGroups.get("toei-nwd-m1")!.add(track(opts.previewLook.b1Wayfinding()).root);
 
   let shaftRequested = false;
   let disposed = false;
@@ -2050,6 +2063,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     escalators,
     signs,
     identityBoards,
+    mountWayfindingSigns,
     levelGroups,
     update(dt, t) { update(dt, t); surface.update(dt, t); },
     ...(prepareSteps ? { beforeRender: prepareSteps, afterRender: restoreLevels } : {}),
@@ -2613,7 +2627,7 @@ function raySeg(o: XY, d: XY, a: XY, b: XY): number | null {
 }
 
 // ---------------------------------------------------------------- signs
-function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, root: THREE.Group, track: <T extends { dispose(): void }>(x: T) => T, quality: BuildOptions["quality"], postFxPreview: boolean): Pick<BuiltStation, "signs" | "identityBoards"> {
+function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, root: THREE.Group, track: <T extends { dispose(): void }>(x: T) => T, quality: BuildOptions["quality"], postFxPreview: boolean): Pick<BuiltStation, "signs" | "identityBoards" | "mountWayfindingSigns"> {
   const router = createRouter(bundle);
   const nodeById = new Map(bundle.nodes.map((n) => [n.id, n]));
   const adj = new Map<string, string[]>();
@@ -2628,8 +2642,9 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
 
   const out: THREE.Object3D[] = [];
   const caseGeos: THREE.BufferGeometry[] = [], rodGeos: THREE.BufferGeometry[] = [];
+  const mounts: { center: XYZ; axis: XY; rodOffset: number; caseTop: number; ceilingZ: number; upperFloorZ: number }[] = [];
   const placed: XYZ[] = [];
-  type FaceDraft = { floorId: string; center: XYZ; facing: XY; lines: Parameters<typeof signTexture>[0]; group: THREE.Group };
+  type FaceDraft = { floorId: string; center: XYZ; facing: XY; width: number; lines: Parameters<typeof signTexture>[0]; group: THREE.Group };
   const faceDrafts: FaceDraft[] = [];
   const candidates = bundle.nodes.filter((n) => (adj.get(n.id)?.length ?? 0) >= 3 && n.inOut === "inside" && n.kind !== "elevator");
   // prefer nodes with more connections
@@ -2687,21 +2702,34 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
       });
     const group = new THREE.Group();
     group.name = `sign:${n.id}`;
-    const center = { x: n.position.x, y: n.position.y, z: lv.ceilingZ - 0.55 };
+    // #1876: hang this board in front of the B3 shaft header. Turn and size it to
+    // fit the opening while keeping the board clear of the escalator flight.
+    const shaftApproach = n.id === "n:453ea111f1524cef8f3ac139bbf2e26b";
+    const center = shaftApproach ? { x: -48.13, y: 165.26, z: -21.15 } : { x: n.position.x, y: n.position.y, z: lv.ceilingZ - 0.55 };
+    const mountAngle = Math.atan2(axis.y, axis.x) - (shaftApproach ? Math.PI / 12 : 0);
+    const mountAxis = shaftApproach ? { x: Math.cos(mountAngle), y: Math.sin(mountAngle) } : axis;
+    const scale = shaftApproach ? 0.95 : 1;
+    const width = 1.9 * scale;
     group.position.set(center.x, center.z, -center.y);
-    for (const facing of [axis, { x: -axis.x, y: -axis.y }]) {
-      faceDrafts.push({ floorId: lv.floorId, center: { x: center.x + facing.x * 0.04, y: center.y + facing.y * 0.04, z: center.z }, facing, lines: makeFace({ x: -facing.x, y: -facing.y }), group });
+    for (const side of [1, -1]) {
+      const facing = { x: side * mountAxis.x, y: side * mountAxis.y };
+      faceDrafts.push({ floorId: lv.floorId, center: { x: center.x + facing.x * 0.04, y: center.y + facing.y * 0.04, z: center.z }, facing, width, lines: makeFace({ x: -side * axis.x, y: -side * axis.y }), group });
     }
-    const box = new THREE.BoxGeometry(1.96, (1.9 / 8) * valid.length + 0.06, 0.07);
-    box.rotateY(Math.atan2(axis.y, axis.x) + Math.PI / 2).translate(center.x, center.z, -center.y);
+    const halfHeight = (width / 8) * valid.length / 2;
+    const caseHeight = halfHeight * 2 + 0.06 * scale;
+    const box = new THREE.BoxGeometry(1.96 * scale, caseHeight, 0.07);
+    box.rotateY(mountAngle + Math.PI / 2).translate(center.x, center.z, -center.y);
     caseGeos.push(box);
-    for (const s of [-0.7, 0.7]) {
+    const upperFloorZ = layout.levels[layout.levels.indexOf(lv) - 1]?.z ?? Infinity;
+    const rodOffset = 0.7 * scale;
+    mounts.push({ center, axis: mountAxis, rodOffset, caseTop: center.z + caseHeight / 2, ceilingZ: lv.ceilingZ, upperFloorZ });
+    for (const s of [-rodOffset, rodOffset]) {
       const rod = new THREE.CylinderGeometry(0.012, 0.012, 0.55, 6);
-      const off = { x: -axis.y * s, y: axis.x * s };
+      const off = { x: -mountAxis.y * s, y: mountAxis.x * s };
       rod.translate(center.x + off.x, center.z + 0.45, -(center.y + off.y));
       rodGeos.push(rod);
     }
-    group.userData = { gteki_role: "sign", faces: [], signHalfWidthX: -axis.y * 0.95, signHalfWidthZ: -axis.x * 0.95, signHalfHeight: (1.9 / 8) * valid.length / 2, nodeId: n.id, generated: "GTEki wayfinding from verified graph (not operator signage)" };
+    group.userData = { gteki_role: "sign", faces: [], signHalfWidthX: -mountAxis.y * width / 2, signHalfWidthZ: -mountAxis.x * width / 2, signHalfHeight: halfHeight, nodeId: n.id, generated: "GTEki wayfinding from verified graph (not operator signage)" };
     root.add(group);
     out.push(group);
     placed.push({ x: n.position.x, y: n.position.y, z });
@@ -2758,7 +2786,7 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
 
         const rect = { u0: x / pageW, u1: (x + sw) / pageW, v0: 1 - (y + sh) / pageH, v1: 1 - y / pageH };
         rects.push(rect);
-        const geometry = new THREE.PlaneGeometry(1.9, 1.9 / source.aspect);
+        const geometry = new THREE.PlaneGeometry(face.width, face.width / source.aspect);
         const uv = geometry.getAttribute("uv");
         for (let i = 0; i < uv.count; i++) {
           const u = uv.getX(i), v = uv.getY(i);
@@ -2799,11 +2827,50 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
     root.add(mesh);
   }
   const identityBoards = buildIdentityBoards(bundle, layout, world, root, track, quality);
-  for (const [geos, color, metalness] of [[caseGeos, "#2b2d30", 0.4], [rodGeos, "#888888", 0.8]] as const) {
-    const geo = merged(geos);
-    if (geo) { const m = new THREE.Mesh(track(geo), track(new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness }))); if (geos === caseGeos) m.name = "sign-cases"; root.add(m); }
+  const cases = merged(caseGeos);
+  if (cases) {
+    const mesh = new THREE.Mesh(track(cases), track(new THREE.MeshStandardMaterial({ color: "#2b2d30", roughness: 0.4, metalness: 0.4 })));
+    mesh.name = "sign-cases";
+    root.add(mesh);
   }
+  const rodMaterial = track(new THREE.MeshStandardMaterial({ color: "#888888", roughness: 0.4, metalness: 0.8 }));
+  const rods = merged(rodGeos);
+  if (rods) root.add(new THREE.Mesh(track(rods), rodMaterial));
+
+  const mountWayfindingSigns = () => {
+    const batch = root.children.find((o) => o instanceof THREE.Mesh && o.material === rodMaterial);
+    if (!batch) return;
+    const supports: THREE.Mesh[] = [];
+    root.updateMatrixWorld(true);
+    root.traverseVisible((o) => {
+      if (o instanceof THREE.Mesh && !Array.isArray(o.material) && o.material.visible &&
+          ["mat.ceiling", "mat.escTruss", "mat.stair"].includes(o.material.name)) supports.push(o);
+    });
+    const ray = new THREE.Raycaster();
+    ray.ray.direction.set(0, 1, 0);
+    const ceilingAt = (bottom: THREE.Vector3, upperFloorZ: number) => {
+      ray.ray.origin.copy(bottom);
+      ray.far = upperFloorZ - bottom.y;
+      return ray.intersectObjects(supports, false).find((hit) => hit.face!.normal.y < 0)?.point.y;
+    };
+    const geometry: THREE.BufferGeometry[] = [];
+    for (const { center, axis, rodOffset, caseTop, ceilingZ, upperFloorZ } of mounts) {
+      for (const side of [-rodOffset, rodOffset]) {
+        const bottom = v3({ x: center.x - axis.y * side, y: center.y + axis.x * side, z: caseTop });
+        let top = ceilingAt(bottom, upperFloorZ);
+        if (top === undefined) {
+          // Move inward at an opening before falling back to the level's authored ceiling datum.
+          bottom.x += axis.y * side / 2;
+          bottom.z += axis.x * side / 2;
+          top = ceilingAt(bottom, upperFloorZ) ?? ceilingZ;
+        }
+        geometry.push(cylAlong(bottom, bottom.clone().setY(top), 0.012, 6));
+      }
+    }
+    batch.removeFromParent();
+    root.add(new THREE.Mesh(track(merged(geometry)!), rodMaterial));
+  };
   // keep centroid helper referenced for tree-shaking clarity
   void centroid;
-  return { signs: out, identityBoards };
+  return { signs: out, identityBoards, mountWayfindingSigns };
 }

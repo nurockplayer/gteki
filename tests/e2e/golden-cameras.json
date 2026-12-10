@@ -39,7 +39,8 @@
       "kind": "node",
       "node": "c_g2",
       "headingDeg": 0,
-      "expect": "Ikebukuro passage and station features at c_g2 are visible."
+      "pitch": 0.16,
+      "expect": "Ikebukuro passage and station features at c_g2 are visible; the JR Central 2 Gate sign panel clears the top bar."
     },
     {
       "id": "ike-w_c",
@@ -146,9 +147,11 @@
       "id": "sj-sign-453ea111",
       "station": "shinjuku",
       "kind": "node",
-      "node": "n:180ce956ffb7470b9cc42ec7e75255d4",
-      "headingDeg": 334,
-      "expect": "The passage and overhead sign 453ea111 are visible.",
+      "node": "n:ea71c5f746934d0a934c43782d861da5",
+      "headingDeg": 249,
+      "pitch": 0.44,
+      "position": { "x": -47.45, "y": 165.5, "z": -23.31 },
+      "expect": "The relocated overhead sign 453ea111 is visible on the approach to the B3 shaft header.",
       "features": [
         {
           "name": "sign 453ea111",

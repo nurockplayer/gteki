@@ -342,6 +342,8 @@ test("guided walk @phone", async ({ page }, info) => {
     const image = await imageStats(page, png), flat = await screenshotFlatRatio(page, png);
     const imageMs = Date.now() - phaseStart;
     const dir = m.cameraDirection, dx = to.position.x - from.position.x, dy = to.position.y - from.position.y;
+    // Signed renderer yaw of the camera relative to the route edge (yaw = atan2(-x, -z); the edge is (dx, -dy) in x/z).
+    const aimDeg = step.mode === "escalator" ? ((Math.atan2(-dir[0], -dir[2]) - Math.atan2(-dx, dy)) * 180 / Math.PI + 540) % 360 - 180 : null;
     const axisDeg = step.mode === "escalator" ? Math.acos(Math.max(-1, Math.min(1, (dir[0] * dx - dir[2] * dy) / (Math.hypot(dir[0], dir[2]) * Math.hypot(dx, dy))))) * 180 / Math.PI : null;
     const arrivalHud = await page.evaluate(() => document.querySelector(".app")!.classList.contains("arrival"));
     const boxes = arrivalHud ? await page.evaluate(() => {
@@ -370,7 +372,7 @@ test("guided walk @phone", async ({ page }, info) => {
     const failed = failsJ5(quality) || m.catVisible < config.thresholds.catVisibleMin;
     const diagnostic = failed || index === 0 ? await sceneDiagnostic(page, m, quality) : undefined;
     if (index === 0) sceneQueryExample = diagnostic;
-    samples.push({ ride, ...(arrival ? { identity, arrivalFrame } : {}), ...(boxes ? { boxes } : {}), ...(failed && { sceneQuery: diagnostic }), index, simT, simMs, shotMs, sceneMs, probeMs, imageMs, s: guide.s, floorId: from.floorId, mode: step.mode, avatar: await hooks.avatar(page), camera: await page.evaluate(() => (window as any).__gteki.camera()), audio: await page.evaluate(() => (window as any).__gteki.audio()), arrival, ...quality, flatRatio: flat.value, ...cov, catVisible: m.catVisible, catOccluder: m.catOccluder, catOccluderMeshes: m.catOccluderMeshes, nearClipMeshes: m.nearClipMeshes, axisDeg });
+    samples.push({ ride, ...(arrival ? { identity, arrivalFrame } : {}), ...(boxes ? { boxes } : {}), ...(failed && { sceneQuery: diagnostic }), index, simT, simMs, shotMs, sceneMs, probeMs, imageMs, s: guide.s, floorId: from.floorId, mode: step.mode, avatar: await hooks.avatar(page), camera: await page.evaluate(() => (window as any).__gteki.camera()), audio: await page.evaluate(() => (window as any).__gteki.audio()), arrival, ...quality, flatRatio: flat.value, ...cov, catVisible: m.catVisible, catOccluder: m.catOccluder, catOccluderMeshes: m.catOccluderMeshes, nearClipMeshes: m.nearClipMeshes, axisDeg, aimDeg });
     console.log(`[journey] ${info.project.name} sample=${index} simT=${simT} simMs=${simMs} shotMs=${shotMs} sceneMs=${sceneMs} probeMs=${probeMs} imageMs=${imageMs}`);
   };
   try {
@@ -598,6 +600,10 @@ test("guided walk @phone", async ({ page }, info) => {
   const cats = rides.filter(s => s.ride.cat);
   const rideIdx = new Set(rides.map(s => s.index));
   const j7 = { rideCount: rides.filter(s => !rideIdx.has(s.index - 1)).length, rideFrames: rides.length, farEndY: median(rides.map(s => s.ride.farEndY)), catHeight: median(cats.map(s => s.ride.cat.y1 - s.ride.cat.y0)), feetY: median(cats.map(s => s.ride.cat.y1)), catX: median(cats.map(s => s.ride.cat.x)), count: escalators.length, lockMin: locks.length ? Math.min(...locks) : null, lockMedian: median(locks), axisDegMax: axes.length ? Math.max(...axes) : null, axisDegMedian: median(axes), lockBelow099: escalators.filter(s => s.camera.lock < 0.99).map(s => s.index) };
+  // J7 check (#1888): a locked escalator ride keeps the camera on its intended aim. Default aims along the escalator axis (main 4fa33d2 <= 0.95 deg);
+  // ?next=1 aims +7.5 deg (signed renderer yaw) off the axis by design (shaftHeading in explorer.ts, AD-accepted framing in #1727).
+  const j7MaxAxisDeg = 5, j7AimDeg = reelMode === "next" ? 7.5 : 0;
+  const j7OffAxis = escalators.filter(s => s.camera.lock >= 0.99 && Math.abs(s.aimDeg - j7AimDeg) > j7MaxAxisDeg).map(s => `#${s.index} ${s.aimDeg.toFixed(1)} deg`);
   const audioRecords = samples.map(s => s.audio?.station as ReturnType<NonNullable<StationScene["audioInfo"]>> | null | undefined);
   const ambienceByZone: Record<string, NonNullable<NonNullable<(typeof audioRecords)[number]>["ambience"]>[]> = {};
   for (const record of audioRecords) {
@@ -640,6 +646,7 @@ test("guided walk @phone", async ({ page }, info) => {
   fs.writeFileSync(path.join(out, "journey.json"), JSON.stringify(journey, null, 2));
   const lines = [`## Journey ${info.project.name}${reelMode === "next" ? " (?next=1)" : ""}`, ...Object.entries(summary).map(([row, s]: [string, any]) => `- ${row}: ${s.status}; worst ${s.worst.map((v: any) => `${v.index === undefined ? `${v.s.toFixed(2)} m` : `#${v.index}`} ${v.metric}=${v.value.toFixed(3)}`).join(", ")}; failing reel frames: ${s.failingSampleIndexes.join(", ") || "none"}`)];
   lines.push(`- J5 coverage: ${j5Coverage.sampleCount} samples, max path gap ${j5Coverage.maxGapM.toFixed(3)} m`);
+  lines.push(`- J7: ${j7.rideCount >= 1 && !j7OffAxis.length ? "pass" : "fail"}; rides ${j7.rideCount}; locked frames > ${j7MaxAxisDeg} deg from the ${j7AimDeg} deg aim: ${j7OffAxis.join(", ") || "none"}`);
   lines.push(`- J7 (report): escalator samples ${j7.count}; lock min ${j7.lockMin ?? "none"} median ${j7.lockMedian ?? "none"}; axisDeg max ${j7.axisDegMax ?? "none"} median ${j7.axisDegMedian ?? "none"}; lock < 0.99 at: ${j7.lockBelow099.join(", ") || "none"}; rides ${j7.rideCount} (${j7.rideFrames} frames); farEndY ${j7.farEndY ?? "none"}; catHeight ${j7.catHeight ?? "none"}; feetY ${j7.feetY ?? "none"}; catX ${j7.catX ?? "none"}`);
   lines.push(`- J4 (report): ${JSON.stringify(j4)}`, `- J11: ${j11.check.status}; depth ${depth.status}; escalator ${escalator.status}; train ${train.status}; ${JSON.stringify(j11)}`, `- J12 (report): ${JSON.stringify(j12)}`, `- J14 (report): ${JSON.stringify(j14())}`);
   const noLegend = samples.filter(s => !s.legend).map(s => s.index);
@@ -699,6 +706,8 @@ test("guided walk @phone", async ({ page }, info) => {
     expect.soft(summary.J5.status, unknown.filter(item => item.startsWith("J5")).join(", ")).toBe("pass");
     expect.soft(visibleShare, "J6 share of guided samples with the cat in view").toBeGreaterThanOrEqual(0.95);
   }
+  expect.soft(j7.rideCount, "J7 at least one locked escalator ride").toBeGreaterThanOrEqual(1);
+  expect.soft(j7OffAxis, `J7 locked ride frames within ${j7MaxAxisDeg} deg of the ${j7AimDeg} deg aim off the escalator axis`).toEqual([]);
   expect(arrived, "guide arrived within 260 simulated seconds").toBe(true);
   expect(j5Coverage.maxGapM, "maximum J5 gap along the guide path").toBeLessThanOrEqual(maxJ5GapM);
   expect(samples.length, "at least 30 samples").toBeGreaterThanOrEqual(30);
