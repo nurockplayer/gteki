@@ -244,6 +244,20 @@ describe("frameBounds inside the free area", () => {
 });
 
 describe("frameBounds on the points the hook measures", () => {
+  it("fits the same Shinjuku station slice with the next-look routes loaded", async () => {
+    const { loadShinjukuBundle } = await import("../../../../stations/shinjuku/data/bundle.ts");
+    const { previewBundle } = await import("../../../../stations/shinjuku/gteki/scene.ts");
+    const { bundle: base } = loadShinjukuBundle();
+    const next = await previewBundle(base);
+    const oldRouter = createRouter(base);
+    const nextRouter = createRouter(next);
+    const oldPoints = routablePoints(base, (edge) => oldRouter.isTraversable(edge, DEFAULT_PROFILE));
+    const nextPoints = routablePoints(next, (edge) => nextRouter.isTraversable(edge, DEFAULT_PROFILE), base);
+    const view = { fovDeg: 48, aspect: 960 / 600 };
+    expect(frameBounds(pointsBounds(nextPoints)!, { ...view, points: nextPoints }))
+      .toEqual(frameBounds(pointsBounds(oldPoints)!, { ...view, points: oldPoints }));
+  });
+
   /**
    * Ikebukuro's real routable network: the points `Explorer` frames and `overviewFrame().bbox` measures.
    * Its AABB's 8 corners project well outside the network (a diagonal band), so sizing on the corners (the
