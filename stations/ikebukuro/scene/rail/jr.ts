@@ -81,6 +81,18 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       openings.push({ ...cutBox(min, max), rejectsMesh: (mesh: Object3D) => mesh.userData.gteki_role === "ceiling" });
     }
   }
+
+  // Beyond the surveyed South Gate shell, enclose the paid passage up to its east turn.
+  const southHall = bundle.nodes.find(node => node.id === "jr-south-paid-hall")!.position;
+  const west = southHall.x - 1.3, east = southHall.x + 1.3;
+  const entrance = -28, end = southHall.y + 1.3;
+  const ceiling = 30.19, thickness = 0.12;
+  const wallHeight = ceiling - southHall.z!;
+  box(west - thickness, east + thickness, entrance, end + thickness, ceiling + thickness, thickness, canopy, "wall");
+  box(west - thickness, west, entrance, end + thickness, ceiling, wallHeight, canopy, "wall");
+  box(east, east + thickness, entrance, southHall.y - 1.3, ceiling, wallHeight, canopy, "wall");
+  box(west, east + thickness, end, end + thickness, ceiling, wallHeight, canopy, "wall");
+
   for (const { low, high, width, material } of flights) {
     const start = point(low), end = point(high);
     const count = Math.ceil((end.y - start.y) / 0.18);

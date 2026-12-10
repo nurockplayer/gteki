@@ -32,6 +32,10 @@ it("keeps the surveyed B1 ceiling over the JR South and Central 2 gate openings"
       new THREE.Raycaster(new THREE.Vector3(x, floor + 1, -y), new THREE.Vector3(0, 1, 0))
         .intersectObject(ceiling).length > 0;
     expect([aboveGate(-69.5, -29, 27.58), aboveGate(-14, 80, 27.91)]).toEqual([true, true]);
+
+    chunk.root.updateMatrixWorld(true);
+    const intoPaidCeiling = new THREE.Raycaster(new THREE.Vector3(-69.5, 28.58, 24), new THREE.Vector3(0, 1, 0), 0, 2);
+    expect(intoPaidCeiling.intersectObject(chunk.root).length).toBeGreaterThan(0);
   } finally {
     chunk.dispose();
   }
