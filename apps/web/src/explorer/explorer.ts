@@ -30,6 +30,8 @@ import { greyboxPathSegments, greyboxSceneProbes, insideGreyboxOpening, nearGrey
 import { darkSampleDistances, routeGroundCounts, sceneMeshNear } from "./routeGroundQa.ts";
 import { bodyBlock, hitNormal, pushOut, slideAlong, type BodyBlock, type CastFn } from "./bodyCollision.ts";
 import { CameraCut } from "./cameraCut.ts";
+import { placeStrayCamera, stepStrayCamera } from "./catCameraWiring.ts";
+import type { CatCameraState } from "../../../../stations/shared/cat-camera-rig.ts";
 import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
 import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
@@ -77,6 +79,7 @@ export interface ExplorerOptions {
   /** Cat protagonist (#854 stage 1): proportions and follow-camera framing change; the human stays default. */
   avatarKind?: AvatarKind;
   catGait?: CatGaitChoice;
+  strayCamera?: boolean;
   /** Preview channel (`?next=1`): turns on v1.0 journey changes that are not the default yet (docs/release/journey.md). */
   previewNext?: boolean;
   look?: StationLook;
@@ -258,6 +261,8 @@ export class Explorer {
   private streetY: number | null = null;
   /** Set by each discrete placement (walkFrom, startGuide, seekGuide); consumed by the next frame outside overview. */
   private teleported = false;
+  private readonly strayCameraRequested: boolean;
+  private strayCamera: CatCameraState | null = null;
   /** prefers-reduced-motion: the follow camera and orbit damping cut instead of gliding, and decorative route motion stops. */
   private reducedMotion = false;
   private readonly streetProbe = { at: new THREE.Vector3(Infinity, 0, 0), wait: 0, outdoors: false, level: true };
@@ -562,6 +567,7 @@ export class Explorer {
     this.previewNext = options.previewNext === true;
     this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
+    this.strayCameraRequested = options.strayCamera === true;
     if (this.catAvatar) { const framing = this.previewNext ? CAT_SCALE : FOLLOW_CAT; this.camDistance = framing.distance; this.pitch = framing.pitch; }
     // Mesh callbacks run after Three uploads instance matrices: the station packs its shared low-tier step
     // batch from this scene hook instead (StationScene.beforeRender; the standalone app installs it too).
@@ -2218,6 +2224,7 @@ export class Explorer {
     this.guideIdentityHoldS = 0;
     if (this.mode === "overview") this.fadeStale = true;
     this.mode = mode;
+    if (mode === "overview" && this.strayCameraRequested) this.strayCamera = null;
     this.catPose = null;
     this.catStillSeconds = 0;
     this.moving = false;
@@ -2252,6 +2259,10 @@ export class Explorer {
 
   get firstPersonOn(): boolean {
     return this.firstPerson;
+  }
+
+  get strayCameraEnabled(): boolean {
+    return this.strayCameraRequested && this.catAvatar;
   }
 
   toggleFirstPerson(): boolean {
@@ -4601,6 +4612,7 @@ export class Explorer {
     this.walkStartShot = false;
     const catScale = this.previewNext && this.catAvatar;
     if (this.openingState === "active") {
+      if (this.strayCameraRequested) this.strayCamera = null;
       this.stairsLens = false;
       const shots = catScale && this.openingOrigin === "poi:exit:1" ? CAT_SCALE.opening : OPENING_SHOTS[this.openingOrigin!]!;
       const shot = this.camera.aspect < 1 ? shots.phone : shots.desktop;
@@ -4669,6 +4681,29 @@ export class Explorer {
     if (this.arrivalState === "ended" && this.arrivalElapsed === 0 && this.arrivalRearm) {
       this.arrivalState = "waiting";
       this.arrivalRearm = false;
+    }
+    if (this.strayCameraEnabled) {
+      const resume = this.strayCamera === null;
+      this.strayCamera = stepStrayCamera(this.strayCamera, {
+        mode: this.mode,
+        thirdPersonFollow: !this.firstPerson && !pinned && !shot,
+        escalatorLocked: lockOn || this.escalatorWeight > 0 || this.catRidingEscalator(),
+        catPos: this.pos,
+        yaw: this.yaw,
+        speed: snap ? 0 : avatarMotion(this.lastAvatarPos, this.pos, dt, this.bodyYaw, this.yaw).speed,
+        reducedMotion: this.reducedMotion,
+        snap,
+      }, dt);
+      if (this.strayCamera) {
+        const pivot = this.followHead();
+        const target = placeStrayCamera(this.camera, this.strayCamera, pivot, this.ray, this.cameraTargets, this.cameraSides);
+        this.qaSceneTarget?.copy(target);
+        this.setCameraFocus(target);
+        this.openingRelease = null;
+        this.boomActual = this.camera.position.distanceTo(pivot);
+        this.applyAvatarFade(dt, snap || resume);
+        return;
+      }
     }
     const t = shot ? this.arrivalElapsed / 1.2 : 0;
     const weight = t * t * (3 - 2 * t);
