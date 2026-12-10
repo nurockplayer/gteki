@@ -83,6 +83,9 @@ pushOut	function	apps/web/src/explorer/bodyCollision.ts
 slideAlong	function	apps/web/src/explorer/bodyCollision.ts
 CameraCut	class	apps/web/src/explorer/cameraCut.ts
 injectCut	function	apps/web/src/explorer/cameraCut.ts
+catCameraEnabled	function	apps/web/src/explorer/catCameraWiring.ts
+placeStrayCamera	function	apps/web/src/explorer/catCameraWiring.ts
+stepStrayCamera	function	apps/web/src/explorer/catCameraWiring.ts
 CAT_VERB_SECONDS	const	apps/web/src/explorer/catMeow.ts
 CatPose	type	apps/web/src/explorer/catMeow.ts
 MEOW_SECONDS	const	apps/web/src/explorer/catMeow.ts

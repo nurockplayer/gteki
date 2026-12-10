@@ -35,8 +35,8 @@ it("preserves Shinjuku's fixture fill and wall contact fields", () => {
     for (const name of ["fieldBase", "fieldScale"]) {
       hash.update(JSON.stringify((shader.uniforms[name]!.value as THREE.Vector3).toArray()));
     }
-    // Shinjuku main before extraction, caacd48fe000b37aa400a319dfed3eebd93ed635.
-    expect(hash.digest("hex")).toBe("ce7d1ab25e8c91183e7036cb422a6e23c43abfed5fd8f2c41ca27a5fa824d6b3");
+    // #1876 (2026-12-10 JST): includes the relocated B3 sign.
+    expect(hash.digest("hex")).toBe("7dcb6d33b279eb702623e9bfb87278b6c0e1d7b668b127ef0a64ff82001b90a0");
   } finally {
     station.dispose();
   }

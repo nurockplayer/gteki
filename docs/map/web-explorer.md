@@ -28,6 +28,7 @@ const hit = await page.evaluate(() => {
 - The journey records `sceneQuery` at J5/J6 failures, including intermediate J5 samples. `nearClipHits` and `catHits` are actual sampler hits. `centerHit` and `groundHit` show nearby geometry for cases such as voids or an offscreen cat.
 
 ## Main files and functions
+- `apps/web/src/explorer/catCameraWiring.ts` opts normal third-person cat follow into the low-angle Stray rig with `?catCam=stray`. The rig snaps after teleports and camera overrides. The default Shinjuku opening uses Stray follow at spawn when opted in. Updated 2026-12-10 JST.
 - `apps/web/src/explorer/station-look.ts` selects the default Shinjuku V2 exterior when the page opens. Auto selects day from 06:00 through 17:59 JST and night otherwise. `qaTimeBand` pins the exterior for QA, `?look=day` and `?look=night` force it (`anime` and `dusk` are aliases), and `?look=legacy` opts out. Both exteriors share the same underground finish. The `?next=1` rail preview uses the earlier scenery with the V2 exit canopy and platform-door finishes. Updated 2026-12-01 JST.
 - `apps/web/src/explorer/postfx.ts` reads emitter coverage from the HDR scene alpha for selective bloom and floor sheen. The shared high-tier `?next=1` preset uses this mask. Stations opt in their opaque emitter materials through `markPostFxEmitter` in `packages/scene-api/src/index.ts`. Updated 2026-12-03 JST.
 - `apps/web/src/explorer/sceneQuery.ts` — screen and world ray picks, camera-sphere queries and shared near-clip sampling.

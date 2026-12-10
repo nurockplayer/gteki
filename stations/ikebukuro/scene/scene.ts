@@ -483,6 +483,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   skyGeometry.computeVertexNormals();
   const x35Daylight = new THREE.Mesh(skyGeometry, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.86, 0.92, 1.0) }));
   x35Daylight.name = "ikebukuro-x35-daylight";
+  x35Daylight.userData.gteki_role = "stairs_ramps";
 
   // x39: enclose the upper switchback up to the open street mouth at the east end.
   const x39 = (x: number, y: number, height = 35.05) => toRenderer(x, y, height);
@@ -597,6 +598,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   mesh.name = "ikebukuro-exit-stair-enclosures";
+  mesh.userData.gteki_role = "stairs_ramps";
   mesh.add(x35Daylight);
   // Seat the glazed landing guards flush with the slab so the lower turn stays
   // in view. The opaque handrails follow the surveyed treads on each flight.
@@ -609,9 +611,9 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     color: 0x91b4b8, side: THREE.DoubleSide, transparent: true, opacity: 0.20, depthWrite: false,
   }));
   glass.material.allowOverride = false;
+  glass.userData.gteki_role = "stairs_ramps";
   mesh.add(glass);
-  // The visual shell joins the root after the stairwell cut. Its matching camera target
-  // stays outside that cut, so the follow boom cannot cross a panel.
+  // Keep a separate camera target so the follow boom cannot cross a panel.
   const blocker = mesh.clone(false);
   blocker.userData.gteki_role = "camera_blocker";
   blocker.userData.gteki_source = "procedural";
@@ -678,7 +680,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // display stairs, suspended connector lights and short rail sections.
   root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39"];
   root.userData.modelledStairCollisionEdges = ["s39_f__x39"];
-  root.userData.modelledStairwellSlabEdges = ["s39_f__x39"];
+  root.userData.modelledStairwellSlabEdges = ["e_low__x35", "s39_f__x39"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
   const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, glass, railGeometry, railMaterial, x35Daylight, x39Walls } =
     exitStairEnclosures(THREE, toRenderer, low);
@@ -992,6 +994,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       anchor: { x: vx, y: vy, z: vz }, radiusM: 0.9,
       steps: [{ id: "look", seconds: 1.2 }, { id: "sit", seconds: 1.5 }, { id: "react", seconds: 2.0 }], once: false },
   ];
+  // The explorer indexes label occluders before the first station update.
+  // Authored stair meshes are exempt from the host's stairwell cut.
+  root.add(stairEnclosures);
   const scene: StationScene = {
     root,
     interactables,
@@ -1007,12 +1012,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     ...(lightmap ? { generatedMeshEnvMap: env } : {}),
     startAudio,
     setAcousticZone: (next: AcousticZone) => { zone = next; acoustics?.setZone(next); streetAmbience?.setZone(next); },
-    settled: async () => { root.add(stairEnclosures); await catalogKit.settled(); await contextReady; },
+    settled: async () => { await catalogKit.settled(); await contextReady; },
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     update: (dt, elapsed, camera) => {
-      // Attach the visual panels after the baked stairwell cuts have opened the surveyed shell.
-      if (!stairEnclosures.parent) root.add(stairEnclosures);
       catalogKit.start();
       if (camera) catalogKit.update(camera);
       crowd.update(dt, elapsed);
