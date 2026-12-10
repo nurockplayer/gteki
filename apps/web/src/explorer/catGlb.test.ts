@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { Box3, Texture, Vector3, type SkinnedMesh } from "three";
+import { Box3, Texture, Vector3, type BufferAttribute, type SkinnedMesh } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 import { loadGlbAvatar } from "./avatarGlb.ts";
 import { avatarGlbUrl, CAT_AVATAR_GLB_URL, CAT_AVATAR_HEIGHT_M } from "./avatarSelection.ts";
@@ -139,7 +140,7 @@ describe("cat-ginger.glb (#1830)", () => {
   const url = new URL("../../public/avatars/cat-ginger.glb", import.meta.url);
 
   it("keeps the fitted rig, corneas, budgets and normalized animation contract", async () => {
-    const { json, bin, bytes } = readGlbJson(url);
+    const { json, bytes } = readGlbJson(url);
     expect(bytes).toBeLessThanOrEqual(1_850_000);
     const skinned = json.nodes!.filter((node) => node.skin !== undefined);
     const primitives = skinned.flatMap((node) => json.meshes![node.mesh!]!.primitives);
@@ -158,21 +159,25 @@ describe("cat-ginger.glb (#1830)", () => {
       ...["L", "R"].flatMap((side) =>
         ["scapula", "upperarm", "forearm", "hand", "thigh", "shin", "foot", "hind_paw"].map((name) => `${name}.${side}`)),
     ].sort());
+
+    // Use the runtime decoder for geometry and clips. The browser exercises WebP decoding.
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+      .register(() => ({ name: "EXT_texture_webp", loadTexture: async () => new Texture() }));
+    const data = Uint8Array.from(readFileSync(url));
+    const asset = await loader.parseAsync(data.buffer, "");
+
     const corneas = skinned.filter((node) => node.name?.startsWith("Amber cornea "));
     expect(corneas).toHaveLength(2);
     for (const cornea of corneas) {
       const attributes = json.meshes![cornea.mesh!]!.primitives[0]!.attributes!;
-      const joints = readAccessor(json, bin, attributes.JOINTS_0!);
-      const weights = readAccessor(json, bin, attributes.WEIGHTS_0!);
+      const joints: BufferAttribute = await asset.parser.getDependency("accessor", attributes.JOINTS_0!);
+      const weights: BufferAttribute = await asset.parser.getDependency("accessor", attributes.WEIGHTS_0!);
       const head = json.skins![cornea.skin!]!.joints.findIndex((index) => json.nodes![index]!.name === "head");
-      expect(weights.every((row, vertex) => row.reduce((sum, weight, slot) =>
-        joints[vertex]![slot] === head ? sum + weight : sum, 0) >= 0.999)).toBe(true);
+      expect(Array.from({ length: weights.count }, (_, vertex) => [0, 1, 2, 3].reduce((sum, slot) =>
+        joints.getComponent(vertex, slot) === head ? sum + weights.getComponent(vertex, slot) : sum, 0))
+        .every((weight) => weight >= 0.999)).toBe(true);
     }
 
-    // Decode the actual geometry, skin and clips. JPEG decoding is exercised in the browser.
-    const loader = new GLTFLoader().register(() => ({ name: "node-textures", loadTexture: async () => new Texture() }));
-    const data = Uint8Array.from(readFileSync(url));
-    const asset = await loader.parseAsync(data.buffer, "");
     asset.scene.updateMatrixWorld(true);
     const head = asset.scene.getObjectByName("head")!.getWorldPosition(new Vector3());
     const hips = asset.scene.getObjectByName("hips")!.getWorldPosition(new Vector3());

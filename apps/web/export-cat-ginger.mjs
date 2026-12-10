@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
+// Requires native gltfpack 1.3 on PATH (with WebP support).
 // From the repo root: node apps/web/export-cat-ginger.mjs /path/to/cat_A_ginger_v8b.glb
-import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { AnimationMixer, Box3, Texture, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
@@ -29,7 +34,7 @@ function glb(bin) {
   return Buffer.concat([header, paddedJson, binHeader, bin]);
 }
 
-// Only the measurement pass substitutes blank textures. The output keeps the original JPEG bytes.
+// Substitute blank textures while measuring strides. gltfpack encodes the real textures below.
 const loader = new GLTFLoader().register(() => ({ name: "node-textures", loadTexture: async () => new Texture() }));
 const { scene, animations } = await loader.parseAsync(Uint8Array.from(glb(binary)).buffer, "");
 scene.updateMatrixWorld(true);
@@ -94,5 +99,18 @@ for (const { target, sampler } of lick.channels) {
 }
 gltf.animations.push(sit);
 gltf.buffers[0].byteLength = binary.length + time.length;
-writeFileSync(new URL("./public/avatars/cat-ginger.glb", import.meta.url), glb(Buffer.concat([binary, time])));
+const scratch = mkdtempSync(join(tmpdir(), "gteki-cat-ginger-"));
+try {
+  const fitted = join(scratch, "fitted.glb");
+  const output = fileURLToPath(new URL("./public/avatars/cat-ginger.glb", import.meta.url));
+  writeFileSync(fitted, glb(Buffer.concat([binary, time])));
+  execFileSync("gltfpack", [
+    "-i", fitted, "-o", output, "-cc",
+    "-kn", "-km", "-ke", "-ac", "-af", "0", // Keep rig names, materials, extras and clip samples.
+    "-vpf", "-vp", "12", // Quantize without inserting transforms into the fitted rig.
+    "-tw", "-tl", "color", "384", "-tl", "normal,attrib", "256", "-tj", "1",
+  ], { stdio: "inherit" });
+} finally {
+  rmSync(scratch, { recursive: true });
+}
 console.log("Ginger stance speeds (m/s)", calib);
