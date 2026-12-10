@@ -11,13 +11,13 @@
         ? lang : navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en";
       if (params.get("open") !== "search" && !params.has("from") && !params.has("to") && (params.get("station") ?? "shinjuku") === "shinjuku") {
         document.documentElement.dataset.coldOpen = "1";
-        const next = params.get("next") === "1";
+        const next = params.get("next") !== "0";
         const look = params.get("look");
         const band = params.get("qaTimeBand");
         const hour = Number(new Intl.DateTimeFormat("en-GB", {
           timeZone: "Asia/Tokyo", hour: "2-digit", hourCycle: "h23",
         }).format(new Date()));
-        // Match the default station look and the preview's Exit 1 light band.
+        // Match each station look's Exit 1 light band.
         const night = next ? band === "evening" || (!["morning", "midday"].includes(band) && (hour < 7 || hour >= 21))
           : ["night", "dusk"].includes(look) || (!["day", "anime"].includes(look) &&
             (["night", "dusk", "evening"].includes(band) || (!["morning", "midday", "day", "afternoon"].includes(band) && (hour < 6 || hour >= 18))));

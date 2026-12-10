@@ -11,7 +11,8 @@ const goldenQuery = "&qaCrowd=off&qaTimeBand=morning&qaEscalatorPhase=0";
 
 type Feature = { name: string; match: { namePrefix?: string; contains?: string; role?: string; withinM?: number }; minPixels: number };
 type StairFeature = { name: string; points: [east: number, north: number, height: number][]; surface: "floor" | "stairs_ramps" | "handrail" | "ikebukuro-exit-stair-enclosures" };
-type Camera = { features?: Feature[]; stairFeatures?: StairFeature[]; position?: { x: number; y: number; z: number }; id: string; station: StationKey; kind: string; knownIssue?: number; node?: string; headingDeg?: number; pitch?: number; expect: string; thresholds?: Partial<Record<Metric, number>>; known?: Partial<Record<Metric, string>> };
+type Shot = { eye: [number, number, number]; target: [number, number, number] };
+type Camera = { features?: Feature[]; stairFeatures?: StairFeature[]; position?: { x: number; y: number; z: number }; zoom?: number; shot?: Shot; id: string; station: StationKey; kind: string; knownIssue?: number; node?: string; headingDeg?: number; pitch?: number; expect: string; thresholds?: Partial<Record<Metric, number>>; known?: Partial<Record<Metric, string>> };
 const config = JSON.parse(fs.readFileSync(new URL("../golden-cameras.json", import.meta.url), "utf8")) as {
   thresholds: Record<"voidRatio" | "flatRatio" | "nearBlack", number>;
   cameras: Camera[];
@@ -127,7 +128,25 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
       }
       phases.place = Date.now() - phaseStart;
       phaseStart = Date.now();
-      diagnostics.frame = await page.evaluate(() => (window as any).__gteki.goldenFrame());
+      diagnostics.frame = await page.evaluate(({ zoom, shot }) => {
+        const qa = (window as any).__gteki;
+        const frame = qa.goldenFrame();
+        if (zoom || shot) {
+          const { explorer } = qa.scanProbe();
+          const { camera } = explorer;
+          if (zoom) {
+            camera.zoom = zoom;
+            camera.updateProjectionMatrix();
+          }
+          if (shot) {
+            camera.position.fromArray(shot.eye);
+            camera.lookAt(...shot.target);
+            camera.updateMatrixWorld();
+          }
+          explorer.render(0);
+        }
+        return frame;
+      }, { zoom: camera.zoom, shot: camera.shot });
       phases.frame = Date.now() - phaseStart;
       phaseStart = Date.now();
       diagnostics.screenshotBefore = await page.evaluate(() => (window as any).__gteki.goldenRenderState());
@@ -182,11 +201,16 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
     } finally {
       if (held && !page.isClosed()) {
         phaseStart = Date.now();
-        await page.evaluate(() => {
+        await page.evaluate((zoom) => {
           const qa = (window as any).__gteki;
+          if (zoom) {
+            const { camera } = qa.scanProbe().explorer;
+            camera.zoom = 1;
+            camera.updateProjectionMatrix();
+          }
           qa.setCamera(null);
           qa.holdFrames(false);
-        });
+        }, camera.zoom);
         phases.release = Date.now() - phaseStart;
       }
     }

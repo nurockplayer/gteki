@@ -27,6 +27,7 @@ type Harness = {
     coverage: HTMLDialogElement; hud: HTMLElement;
   };
   stationReady: boolean;
+  layout: () => void;
   renderEndpointNote: (box: HTMLElement, poi: Poi | null) => void;
   renderResults: (which: "from" | "to") => void;
   renderSheet: () => void;
@@ -60,7 +61,7 @@ function app(lang: Lang = "ja") {
   for (const name of ["releaseMascot", "mascotSay"] as const) vi.spyOn(a, name).mockImplementation(() => {});
   return a;
 }
-afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren(); });
 
 describe("coverage dialog source deduplication", () => {
   it.each([
@@ -143,7 +144,9 @@ describe("search-only POI notes outside a route", () => {
 
   it("clears a previous station's endpoint notes as soon as another station starts loading, even if it fails", async () => {
     const a = app();
-    a.explorer = { currentMode: "overview", sceneError: null, cancelPendingLoad: vi.fn(), loadStation: vi.fn(async () => true) };
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    a.layout();
+    a.explorer = { currentMode: "overview", sceneError: null, cancelPendingLoad: vi.fn(), setStationLook: vi.fn(), loadStation: vi.fn(async () => true) };
     for (const name of ["renderCredit", "renderSpawnChips", "renderHud", "updateUrl"] as const)
       vi.spyOn(a as unknown as Record<string, () => void>, name).mockImplementation(() => {});
     a.renderEndpointNote(a.ui.fromNote, poi("p1", false));

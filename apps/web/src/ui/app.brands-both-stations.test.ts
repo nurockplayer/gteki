@@ -60,7 +60,7 @@ function mounted(key: keyof typeof bundles) {
   a.s.router = createRouter(bundles[key]);
   a.stationReady = true;
   a.explorer = {
-    getPose: () => ({ mode: "overview" }), cancelPendingLoad: vi.fn(), loadStation: vi.fn(async () => true),
+    getPose: () => ({ mode: "overview" }), cancelPendingLoad: vi.fn(), setStationLook: vi.fn(), loadStation: vi.fn(async () => true),
     connectorRoutePaths: () => new Map(), refitOverview: vi.fn(), clearRoute: vi.fn(), showPois: vi.fn(), currentMode: "overview",
   };
   for (const name of ["renderIdentity", "renderCredit", "renderBanner", "renderSpawnChips", "renderProfile", "syncPanelMascot", "releaseMascot", "mascotSay"])

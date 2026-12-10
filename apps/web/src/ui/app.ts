@@ -9,7 +9,7 @@ import { pixelRatioCap } from "../explorer/pixelRatio.ts";
 import { castAll } from "../explorer/raycast.ts";
 import { prepareRayTrees } from "../explorer/meshBvh.ts";
 import { avatarGlbUrl, avatarKind, catGait } from "../explorer/avatarSelection.ts";
-import { resolveStationLook } from "../explorer/station-look.ts";
+import { resolveStationLook, usesNextLook } from "../explorer/station-look.ts";
 import { guideStops } from "../explorer/guideStops.ts";
 import { firstStopFor, guideKeyActionGuarded, instructionStartsM, jumpTarget, StepClock } from "../explorer/guideSteps.ts";
 import { DEFAULT_GUIDE_TIER, guidePaceSpans, guideTierSpeed, isGuideTier, nextGuideTier, paceReadout, polylineLengthM, type GuideTierId, type PaceSpan } from "../explorer/guidePace.ts";
@@ -192,9 +192,10 @@ export class App {
   async start(): Promise<void> {
     const params = new URLSearchParams(location.search);
     this.coldOpen = params.get("open") !== "search" && !params.has("from") && !params.has("to") && (params.get("station") ?? "shinjuku") === "shinjuku";
+    const wanted = params.get("station") ?? (this.coldOpen ? "shinjuku" : null);
     if (this.coldOpen) this.panelFold.fold();
     this.layout();
-    const look = resolveStationLook(params);
+    const look = resolveStationLook(params, undefined, wanted);
     this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, {
       onMode: (mode) => this.onMode(mode),
       onWalkStart: () => {
@@ -209,7 +210,7 @@ export class App {
         const poi = this.s.loaded?.bundle.pois.find((p) => p.id === id);
         if (poi) this.setDestination(poi);
       },
-    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), maxPixelRatio: pixelRatioCap(params), previewNext: params.get("next") === "1", look });
+    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), maxPixelRatio: pixelRatioCap(params), previewNext: usesNextLook(params, wanted), look });
     this.explorer.coldOpenStreet = this.coldOpen;
     // A hidden or back-forward-cached page gives its WebGL memory back; a restored one reloads (#1392).
     addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
@@ -248,7 +249,6 @@ export class App {
       matchMedia("(max-width: 600px)").addEventListener("change", () => this.renderStationSelect());
       matchMedia("(max-width: 720px)").addEventListener("change", () => this.positionSearchFilters());
     }
-    const wanted = params.get("station") ?? (this.coldOpen ? "shinjuku" : null);
     const entry = this.s.entries.find((e) => e.key === wanted) ?? this.s.entries.find((e) => !e.synthetic) ?? this.s.entries[0]!;
     const from = params.get("from");
     const to = params.get("to");
@@ -453,21 +453,7 @@ export class App {
       cold.querySelector<HTMLElement>(".cold-open-search")!.textContent = t.coldOpen.search;
     }
     document.documentElement.lang = this.s.lang;
-    const picker = this.root.querySelector<HTMLElement>(".landmark-picker")!;
-    picker.setAttribute("aria-label", t.landmarkPicker.title);
-    picker.replaceChildren(el("strong", undefined, t.landmarkPicker.title));
-    const places = [
-      [t.landmarkPicker.shinjuku, "station=shinjuku"],
-      [t.landmarkPicker.central, "station=ikebukuro&jump=central"],
-    ];
-    if (new URLSearchParams(location.search).get("next") === "1") {
-      places.push([t.landmarkPicker.sunshine, "station=ikebukuro&next=1&jump=sunshine"]);
-    }
-    for (const [label, query] of places) {
-      const link = el("a", undefined, label);
-      link.href = `?${query}&lang=${this.s.lang}`;
-      picker.append(link);
-    }
+    this.renderLandmarkPicker();
     this.ui.langBtn.textContent = t.language;
     this.ui.feedbackBtn.textContent = feedbackStrings(this.feedbackLanguage()).title;
     this.ui.langBtn.dataset.short = this.s.lang === "ja" ? "EN" : "日本語";
@@ -486,6 +472,27 @@ export class App {
     this.ui.toInput.placeholder = t.toPlaceholder;
     this.root.querySelectorAll<HTMLElement>("[data-label]").forEach((n) => { n.textContent = t[n.dataset.label as "from" | "to"]; });
     this.ui.hint.textContent = matchMedia("(pointer: coarse)").matches ? t.touchHint : t.controlsHint;
+  }
+
+  private renderLandmarkPicker(): void {
+    const t = this.t.landmarkPicker;
+    const picker = this.root.querySelector<HTMLElement>(".landmark-picker")!;
+    picker.setAttribute("aria-label", t.title);
+    picker.replaceChildren(el("strong", undefined, t.title));
+    const params = new URLSearchParams(location.search);
+    const legacy = params.get("next") === "0";
+    const places = [
+      [t.shinjuku, `station=shinjuku${legacy ? "&next=0" : ""}`],
+      [t.central, "station=ikebukuro&jump=central"],
+    ];
+    if (usesNextLook(params, this.s.entry?.key)) {
+      places.push([t.sunshine, "station=ikebukuro&next=1&jump=sunshine"]);
+    }
+    for (const [label, query] of places) {
+      const link = el("a", undefined, label);
+      link.href = `?${query}&lang=${this.s.lang}`;
+      picker.append(link);
+    }
   }
 
   private field(which: "from" | "to", input: HTMLInputElement, results: HTMLDivElement, note: HTMLParagraphElement): HTMLDivElement {
@@ -563,6 +570,11 @@ export class App {
     this.explorer.cancelPendingLoad(entry.key);
     if (!this.coldOpen) this.explorer.coldOpenStreetEnding = false;
     this.s.entry = entry;
+    const params = new URLSearchParams(location.search);
+    const previewNext = usesNextLook(params, entry.key);
+    this.explorer.setStationLook(previewNext, resolveStationLook(params, undefined, entry.key));
+    this.root.classList.toggle("next", previewNext);
+    this.renderLandmarkPicker();
     this.positionSearchFilters();
     this.ui.stationSelect.value = entry.key;
     // Drop the previous station's services now, not after the await: nothing may search or route
@@ -2208,7 +2220,7 @@ export class App {
         if (rights.length) li.append(el("span", "muted", ` · ${rights.join(" / ")}`));
         src.append(li);
       }
-      if (this.explorer.previewNext && this.s.entry?.key === "shinjuku") {
+      if (this.explorer.explicitNext && this.s.entry?.key === "shinjuku") {
         void import("../audio/youtube-cc/SOURCES.md?raw").then(({ default: stationAudioSources }) => {
           for (const line of stationAudioSources.split("\n").filter((line) => line.startsWith("- `"))) {
             src.append(el("li", undefined, line.slice(line.indexOf(': "') + 2)));

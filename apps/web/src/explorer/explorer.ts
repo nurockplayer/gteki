@@ -77,7 +77,7 @@ export interface ExplorerOptions {
   /** Cat protagonist (#854 stage 1): proportions and follow-camera framing change; the human stays default. */
   avatarKind?: AvatarKind;
   catGait?: CatGaitChoice;
-  /** Preview channel (`?next=1`): turns on v1.0 journey changes that are not the default yet (docs/release/journey.md). */
+  /** Use the J10 look instead of the previous look. */
   previewNext?: boolean;
   look?: StationLook;
   maxPixelRatio?: number;
@@ -353,9 +353,10 @@ export class Explorer {
   private readonly avatarMarkerGroup = new THREE.Group();
   private readonly catFocusAnchor = Object.assign(new THREE.Vector3(), { halfWidthX: 0, halfWidthZ: 0, halfHeight: 0 });
   private avatarRig: AvatarSelection | null = null;
-  /** `?next=1` preview channel: journey changes that are not the default yet branch on this (docs/release/journey.md). */
-  readonly previewNext: boolean;
-  readonly requestedLook: StationLook | undefined;
+  /** Active look, including the changes promoted from the preview. */
+  previewNext: boolean;
+  readonly explicitNext: boolean;
+  requestedLook: StationLook | undefined;
   private readonly catLight = { rim: { value: new THREE.Color(0) }, fur: { value: 1 } };
   private levelGrade: SVGFEColorMatrixElement | null = null;
   private gradeY = NaN;
@@ -417,7 +418,7 @@ export class Explorer {
   private stationAudioDeferred = false;
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
-  private readonly catVerbBar: HTMLElement | null;
+  private catVerbBar: HTMLElement | null;
   private swatButton?: HTMLButtonElement;
   private readonly catVerbPhone = matchMedia(CAT_VERB_PHONE);
   private catStillSeconds = 0;
@@ -557,9 +558,10 @@ export class Explorer {
   sceneError: string | null = null;
   private disposed = false;
 
-  constructor(private readonly host: HTMLElement, private readonly events: ExplorerEvents = {}, options: ExplorerOptions = {}) {
+  constructor(private readonly host: HTMLElement, private readonly events: ExplorerEvents = {}, private readonly options: ExplorerOptions = {}) {
     this.quality = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700 ? "low" : "high";
     this.previewNext = options.previewNext === true;
+    this.explicitNext = new URLSearchParams(location.search).get("next") === "1";
     this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
     if (this.catAvatar) { const framing = this.previewNext ? CAT_SCALE : FOLLOW_CAT; this.camDistance = framing.distance; this.pitch = framing.pitch; }
@@ -599,7 +601,8 @@ export class Explorer {
     this.orbit.addEventListener("start", () => { this.framed = null; this.framedPts = null; });
 
     this.catVerbBar = this.previewNext && this.catAvatar ? this.buildCatVerbBar() : null;
-    this.input = new Input(this.renderer.domElement, host, this.catVerbBar ? (event) => {
+    this.input = new Input(this.renderer.domElement, host, (event) => {
+      if (!this.catVerbBar) return;
       this.catStillSeconds = 0;
       if (this.catPose?.kind === "idle") this.catPose = null;
       if (event instanceof KeyboardEvent && event.type === "keydown" && !event.repeat &&
@@ -610,7 +613,7 @@ export class Explorer {
         if (event.code === "KeyR") this.catVerb("rub");
         if (event.code === "KeyF") this.swat();
       }
-    } : undefined);
+    });
     this.envProbe.visible = false;
     this.scene.add(this.world, this.overlays, this.avatar, this.street.group, this.envProbe);
     this.overlays.add(this.routeGroup, this.poiGroup);
@@ -1589,6 +1592,22 @@ export class Explorer {
     this.phase = "idle";
   }
 
+  setStationLook(previewNext: boolean, look: StationLook | undefined): void {
+    if (this.previewNext === previewNext && this.requestedLook === look) return;
+    this.previewNext = previewNext;
+    this.requestedLook = look;
+    this.catAvatar = this.options.avatarKind === "cat";
+    if (this.catAvatar) {
+      const framing = previewNext ? CAT_SCALE : FOLLOW_CAT;
+      this.camDistance = framing.distance;
+      this.pitch = framing.pitch;
+    }
+    this.catVerbBar?.remove();
+    this.catVerbBar = previewNext && this.catAvatar ? this.buildCatVerbBar() : null;
+    this.avatarRig?.dispose();
+    this.buildAvatar(this.options);
+  }
+
   /** Resolves false when a later loadStation call superseded this one (its scene is disposed, nothing shown). */
   async loadStation(station: LoadedStation, router: Router): Promise<boolean> {
     const generation = ++this.loadGeneration;
@@ -1603,7 +1622,7 @@ export class Explorer {
     this.clearStation(leaving);
     void this.avatarRig?.loadGlb();
     this.station = station;
-    this.stationAudioDeferred = this.previewNext && station.key === "shinjuku";
+    this.stationAudioDeferred = this.explicitNext && station.key === "shinjuku";
     if (this.requestedLook && this.catAvatar) this.buildAvatarMarker();
     this.catLight.rim.value.set(0);
     this.catLight.fur.value = 1;
@@ -1774,7 +1793,8 @@ export class Explorer {
       const live = buildLiveScene({
         root: this.stationScene.root, bundle, traversable, hasFloor, greybox: this.greybox, openings: this.greyboxOpenings,
         originalTargets, walkable: this.walkable, colliders: this.colliders, cameraBlockers: this.cameraBlockers, walls: this.walls,
-        tier: this.quality, recipe, replayCompatibleMeshes: station.key === "shinjuku" && this.previewNext,
+        // Browser-built Shinjuku finishes can differ from the headless bake. Cut those meshes live.
+        tier: this.quality, recipe, replayCompatibleMeshes: station.key === "shinjuku",
         portalInstances: this.portalCutResources.instances,
         envMap: this.stationScene.generatedMeshEnvMap ?? null,
       });
@@ -1871,7 +1891,7 @@ export class Explorer {
   /** The station's baked stairwell recipe for this tier, or null: no recipe, a failed fetch or a malformed file all mean the live cut. */
   private async loadStairwellRecipe(station: LoadedStation, tier: "high" | "low"): Promise<CutRecipe | null> {
     try {
-      const url = await station.scene?.stairwellRecipeUrl?.(tier, this.look);
+      const url = await station.scene?.stairwellRecipeUrl?.(tier, this.look, this.previewNext);
       if (!url) return null;
       const response = await fetch(url);
       if (!response.ok) return null;
@@ -4270,7 +4290,7 @@ export class Explorer {
     // Linger within paw reach so the player can choose Swat while the guide keeps moving.
     const swatPace = this.stationScene?.swatTarget?.(this.pos) && this.catVerbsActive() ? 0.012 : 1;
     const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt * swatPace, this.tier, g.spans), total);
-    if (this.previewNext && this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
+    if (this.explicitNext && this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
       const boarding = this.catRidingEscalator();
       if (boarding !== riding) playEscalatorAccent(this.audio.context, this.audio.master, boarding);
     }
@@ -4980,7 +5000,7 @@ export class Explorer {
       const master = context.createGain();
       master.gain.value = this.muted ? 0 : 1;
       let output: AudioNode = master;
-      if (this.previewNext) {
+      if (this.explicitNext) {
         const ceiling = context.createWaveShaper();
         // Limit at 4× the mix rate, with margin for the reconstruction filter.
         ceiling.oversample = "4x";
