@@ -2703,9 +2703,9 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
     const group = new THREE.Group();
     group.name = `sign:${n.id}`;
     // #1876: hang this board in front of the B3 shaft header. Turn and size it to
-    // fit the opening while keeping the junction's original wayfinding arrows.
+    // fit the opening while keeping the board clear of the escalator flight.
     const shaftApproach = n.id === "n:453ea111f1524cef8f3ac139bbf2e26b";
-    const center = shaftApproach ? { x: -48.2, y: 165.26, z: -21.15 } : { x: n.position.x, y: n.position.y, z: lv.ceilingZ - 0.55 };
+    const center = shaftApproach ? { x: -48.13, y: 165.26, z: -21.15 } : { x: n.position.x, y: n.position.y, z: lv.ceilingZ - 0.55 };
     const mountAngle = Math.atan2(axis.y, axis.x) - (shaftApproach ? Math.PI / 12 : 0);
     const mountAxis = shaftApproach ? { x: Math.cos(mountAngle), y: Math.sin(mountAngle) } : axis;
     const scale = shaftApproach ? 0.95 : 1;
