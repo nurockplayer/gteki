@@ -16,7 +16,8 @@ import { format } from "node:util";
 import * as THREE from "three";
 import { createRouter, DEFAULT_PROFILE } from "@gteki/navigation";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
-import type { StationLook, StationScene } from "@gteki/scene-api";
+import type { StationLook, StationScene, StationSceneModule } from "@gteki/scene-api";
+import { createViteServer } from "vitest/node";
 import { buildGreybox } from "../../../apps/web/src/explorer/greybox.ts";
 import { greyboxSceneProbes } from "../../../apps/web/src/explorer/greyboxScene.ts";
 import { floorProbe } from "../../../apps/web/src/explorer/routeGaps.ts";
@@ -128,13 +129,13 @@ function compareOutcomes(live: Outcome, replay: Outcome): number {
 
 interface BakeResult { bytes: Uint8Array; report: Record<string, unknown> }
 
-async function bakeTier(station: string, bundle: StationBundle, tier: Tier, look?: StationLook): Promise<BakeResult> {
+async function bakeTier(station: string, bundle: StationBundle, tier: Tier, look?: StationLook, preview?: Parameters<typeof loadScene>[5]): Promise<BakeResult> {
   const log = console.log, info = console.info;
   let scene: StationScene;
   try {
     console.log = console.info = (...values: unknown[]) => { process.stderr.write(`${format(...values)}\n`); };
     // Explorer cuts immediately after buildScene, before lazy catalog dressing starts on the first update.
-    scene = await loadScene(station, bundle, tier, false, look);
+    scene = await loadScene(station, bundle, tier, false, look, preview);
   } finally { console.log = log; console.info = info; }
   try {
     // Mirrors Explorer.loadStation: targets, greybox, portal cut, then the stairwell cut.
@@ -150,7 +151,8 @@ async function bakeTier(station: string, bundle: StationBundle, tier: Tier, look
       return value;
     };
     const router = createRouter(bundle, { allowUnverified: false });
-    const traversable = (edge: StationBundle["edges"][number]) => router.isTraversable(edge, DEFAULT_PROFILE);
+    const traversable = (edge: StationBundle["edges"][number]) =>
+      edge.attributes?.deferredScene !== true && router.isTraversable(edge, DEFAULT_PROFILE);
     const greybox = buildGreybox(bundle, traversable, hasFloor, greyboxSceneProbes(targets.collider, (scene.walls ?? []).map(wallToRenderer)), tier);
     const portalResources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
     cutPortals(scene.root, greybox.openings, portalResources, new Set(targets.ground));
@@ -203,24 +205,41 @@ async function main(): Promise<void> {
   }
   if (!stations.length) throw new Error("pass at least one --station");
   const root = process.cwd();
+  // The rail registry uses Vite globs for its lane data and builders.
+  const vite = stations.includes("shinjuku") ? await createViteServer({
+    configFile: false, server: { middlewareMode: true, watch: null, ws: false },
+    optimizeDeps: { noDiscovery: true },
+  }) : null;
   let stale = 0;
-  for (const station of stations) {
-    if (!(PUBLIC_STATIONS as readonly string[]).includes(station)) throw new Error(`${station}: not a public station`);
-    const bundle = readBundle(path.join(root, "stations", station, "gteki"));
-    // Day and night share V2 geometry. Bake each tier once for that look and once for the legacy scene.
-    const looks = station === "shinjuku" ? [undefined, "day"] as const : [undefined];
-    for (const look of looks) for (const tier of ["high", "low"] as const) {
-      const { bytes, report } = await bakeTier(station, bundle, tier, look);
-      const name = `stairwell-cut.${look ? "v2." : ""}${tier}.b64.txt`;
-      const file = outDir ? path.join(outDir, station, name) : path.join(root, "stations", station, "scene", name);
-      const text = Buffer.from(bytes).toString("base64");
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      if (check) {
-        const committed = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
-        if (committed !== text) { stale++; process.stderr.write(`${file}: stale, run pnpm bake:stairwells\n`); }
-      } else fs.writeFileSync(file, text);
-      console.log(JSON.stringify({ ...report, file: path.relative(root, file), check }));
+  try {
+    for (const station of stations) {
+      if (!(PUBLIC_STATIONS as readonly string[]).includes(station)) throw new Error(`${station}: not a public station`);
+      const bundle = readBundle(path.join(root, "stations", station, "gteki"));
+      const variants: { prefix: string; bundle: StationBundle; look?: StationLook; preview?: Parameters<typeof loadScene>[5] }[] = [
+        { prefix: "", bundle },
+      ];
+      if (station === "shinjuku") {
+        const module = await vite!.ssrLoadModule("/stations/shinjuku/gteki/scene.ts") as
+          StationSceneModule & { previewBundle(bundle: StationBundle): Promise<StationBundle> };
+        // Day and night share V2 geometry. J10 uses an augmented routing bundle.
+        variants.push({ prefix: "v2.", bundle, look: "day" },
+          { prefix: "next.", bundle: await module.previewBundle(bundle), preview: { baseBundle: bundle, module } });
+      }
+      for (const variant of variants) for (const tier of ["high", "low"] as const) {
+        const { bytes, report } = await bakeTier(station, variant.bundle, tier, variant.look, variant.preview);
+        const name = `stairwell-cut.${variant.prefix}${tier}.b64.txt`;
+        const file = outDir ? path.join(outDir, station, name) : path.join(root, "stations", station, "scene", name);
+        const text = Buffer.from(bytes).toString("base64");
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        if (check) {
+          const committed = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+          if (committed !== text) { stale++; process.stderr.write(`${file}: stale, run pnpm bake:stairwells\n`); }
+        } else fs.writeFileSync(file, text);
+        console.log(JSON.stringify({ ...report, file: path.relative(root, file), check }));
+      }
     }
+  } finally {
+    await vite?.close();
   }
   if (stale) process.exit(1);
 }
