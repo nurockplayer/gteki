@@ -144,7 +144,7 @@ test("compact guide and arrival @phone", async ({ page }, info) => {
   await page.evaluate((s) => (window as any).__gteki.seekGuide(s), spans[0].toS + 0.01);
   await hooks.simulate(page, 0.1);
   await expect(page.locator(".app.next")).not.toHaveClass(/\bescalator\b/);
-  await expect.poll(() => page.evaluate(() => (window as any).__gteki.quietHud().opacity)).toBe(0.45);
+  await expect.poll(() => page.evaluate(() => (window as any).__gteki.quietHud().opacity)).toBe(0.65);
   let escalator = true;
   for (let i = 0; i < 100; i++) {
     const line = await page.locator(".guide-card-line").first().allTextContents();
