@@ -14,8 +14,9 @@ it("defaults to the Tokyo 06:00–17:59 day window", () => {
   expect(resolve("look=auto", "2026-11-29T08:59:00Z")).toBe("day");
 });
 
-it("uses the rail preview camera and scenery with or without next=1", () => {
+it("defaults to the rail preview look only for Shinjuku", () => {
   expect(resolveStationLook(new URLSearchParams(), new Date(beforeDawn))).toBeUndefined();
+  expect(resolveStationLook(new URLSearchParams("station=ikebukuro&look=day"), new Date(beforeDawn))).toBe("day");
   expect(resolveStationLook(new URLSearchParams("next=1&look=day"), new Date(dawn))).toBeUndefined();
 });
 

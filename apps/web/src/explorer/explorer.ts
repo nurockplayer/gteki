@@ -359,9 +359,9 @@ export class Explorer {
   private readonly catFocusAnchor = Object.assign(new THREE.Vector3(), { halfWidthX: 0, halfWidthZ: 0, halfHeight: 0 });
   private avatarRig: AvatarSelection | null = null;
   /** Active look, including the changes promoted from the preview. */
-  readonly previewNext: boolean;
+  previewNext: boolean;
   readonly explicitNext: boolean;
-  readonly requestedLook: StationLook | undefined;
+  requestedLook: StationLook | undefined;
   private readonly catLight = { rim: { value: new THREE.Color(0) }, fur: { value: 1 } };
   private levelGrade: SVGFEColorMatrixElement | null = null;
   private gradeY = NaN;
@@ -423,7 +423,7 @@ export class Explorer {
   private stationAudioDeferred = false;
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
-  private readonly catVerbBar: HTMLElement | null;
+  private catVerbBar: HTMLElement | null;
   private swatButton?: HTMLButtonElement;
   private readonly catVerbPhone = matchMedia(CAT_VERB_PHONE);
   private catStillSeconds = 0;
@@ -563,10 +563,10 @@ export class Explorer {
   sceneError: string | null = null;
   private disposed = false;
 
-  constructor(private readonly host: HTMLElement, private readonly events: ExplorerEvents = {}, options: ExplorerOptions = {}) {
+  constructor(private readonly host: HTMLElement, private readonly events: ExplorerEvents = {}, private readonly options: ExplorerOptions = {}) {
     this.quality = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700 ? "low" : "high";
     this.previewNext = options.previewNext === true;
-    this.explicitNext = this.previewNext && new URLSearchParams(location.search).get("next") === "1";
+    this.explicitNext = new URLSearchParams(location.search).get("next") === "1";
     this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
     this.strayCameraRequested = options.strayCamera === true;
@@ -607,7 +607,8 @@ export class Explorer {
     this.orbit.addEventListener("start", () => { this.framed = null; this.framedPts = null; });
 
     this.catVerbBar = this.previewNext && this.catAvatar ? this.buildCatVerbBar() : null;
-    this.input = new Input(this.renderer.domElement, host, this.catVerbBar ? (event) => {
+    this.input = new Input(this.renderer.domElement, host, (event) => {
+      if (!this.catVerbBar) return;
       this.catStillSeconds = 0;
       if (this.catPose?.kind === "idle") this.catPose = null;
       if (event instanceof KeyboardEvent && event.type === "keydown" && !event.repeat &&
@@ -618,7 +619,7 @@ export class Explorer {
         if (event.code === "KeyR") this.catVerb("rub");
         if (event.code === "KeyF") this.swat();
       }
-    } : undefined);
+    });
     this.envProbe.visible = false;
     this.scene.add(this.world, this.overlays, this.avatar, this.street.group, this.envProbe);
     this.overlays.add(this.routeGroup, this.poiGroup);
@@ -1595,6 +1596,22 @@ export class Explorer {
     this.clearStation(leaving);
     this.station = null;
     this.phase = "idle";
+  }
+
+  setStationLook(previewNext: boolean, look: StationLook | undefined): void {
+    if (this.previewNext === previewNext && this.requestedLook === look) return;
+    this.previewNext = previewNext;
+    this.requestedLook = look;
+    this.catAvatar = this.options.avatarKind === "cat";
+    if (this.catAvatar) {
+      const framing = previewNext ? CAT_SCALE : FOLLOW_CAT;
+      this.camDistance = framing.distance;
+      this.pitch = framing.pitch;
+    }
+    this.catVerbBar?.remove();
+    this.catVerbBar = previewNext && this.catAvatar ? this.buildCatVerbBar() : null;
+    this.avatarRig?.dispose();
+    this.buildAvatar(this.options);
   }
 
   /** Resolves false when a later loadStation call superseded this one (its scene is disposed, nothing shown). */
