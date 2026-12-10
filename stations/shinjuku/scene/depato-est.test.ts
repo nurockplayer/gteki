@@ -54,8 +54,15 @@ it("builds all sourced Lumine Est 1F frontages within the standing phone budget"
     expect(names).toEqual(sourced);
     expect(frontage.counters.filter(bay => bay.dressed).map(bay => floor.tenants[bay.listing!]!.ja).sort())
       .toEqual([...sourced.slice(0, 3), "Pacific BAKE HOUSE"].sort());
-    expect(triangles).toBeLessThanOrEqual(60_000);
-    expect(draws).toBeLessThanOrEqual(30);
+    expect(triangles).toBeLessThanOrEqual(32_000);
+    expect(draws).toBeLessThanOrEqual(26);
+
+    const floorMesh = root.getObjectByName("retail-floor-1F") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    const { data } = (floorMesh.material.map as THREE.DataTexture).image;
+    const darkest = data.reduce((min: number, value: number, index: number) =>
+      index % 4 === 3 ? min : Math.min(min, value), 255);
+    // The darkest texel can reach full grout (0.68) under ambient fill alone (0.82).
+    expect(darkest).toBeGreaterThanOrEqual(Math.floor(255 * 0.82 * 0.68));
 
     const pieces: { position: THREE.Vector3; size: THREE.Vector3; color: THREE.Color }[] = [];
     const matrix = new THREE.Matrix4(), rotation = new THREE.Quaternion();

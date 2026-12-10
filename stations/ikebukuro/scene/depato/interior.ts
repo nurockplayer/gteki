@@ -398,7 +398,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const groutDistance=(coordinate:number,tile:number)=>Math.abs(coordinate-Math.round(coordinate/tile)*tile);
         // Bake sub-texel grout coverage to avoid broken lines.
         const joint=l.aisleEnd?0.028:0.018;
-        const jointCoverage=(distance:number,texel:number)=>Math.min(joint/texel,Math.max(0,(joint/2+texel/2-distance)/texel));
+        const jointCoverage=(distance:number,texel:number)=>Math.min(1,joint/texel,Math.max(0,(joint/2+texel/2-distance)/texel));
         for(let x=0;x<width;x++){
           const worldX=left+(x+0.5)*span/width, across=worldX-aisleLeft;
           const stone=palette?[255,255,255]:retailHall?[235,225,209]:across>=0&&across<4?[211,185,151]:[181,179,174];
