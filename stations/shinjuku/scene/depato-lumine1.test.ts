@@ -21,10 +21,14 @@ it("opens the Lumine 1 door onto seven dressed 1F fronts within the phone budget
   const bundle = depatoPreviewBundle(shipping);
   const resources: { dispose(): void }[] = [];
   const colliders: THREE.Object3D[] = [];
-  const ctx = {
+  const ctx: SceneContext = {
     THREE, bundle, enuToRenderer, quality: "low", previewNext: true,
+    assetUrl: uri => uri,
+    loadGlb: async () => { throw new Error("Lumine 1 test does not load GLBs"); },
+    loadTexture: async () => new THREE.Texture(),
+    renderer: {} as THREE.WebGLRenderer,
     mountChunk: chunk => colliders.push(...chunk.colliders!),
-  } satisfies Pick<SceneContext, "THREE" | "bundle" | "enuToRenderer" | "quality" | "previewNext" | "mountChunk">;
+  };
   vi.stubGlobal("document", {
     fonts: { load: async () => [] },
     createElement() {
@@ -39,7 +43,7 @@ it("opens the Lumine 1 door onto seven dressed 1F fronts within the phone budget
     },
   });
   const exterior = buildDepartmentStores(resource => { resources.push(resource); return resource; });
-  const scene = attachDepatoPreview(ctx as SceneContext, {
+  const scene = attachDepatoPreview(ctx, {
     root: exterior, walkable: [], dispose: () => resources.forEach(resource => resource.dispose()),
   });
   try {
