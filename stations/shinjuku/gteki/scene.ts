@@ -402,7 +402,8 @@ export function releaseShinjukuCaches() {
 export const releaseCaches = releaseShinjukuCaches;
 
 /** Baked stairwell cut recipe for a tier (#650), as a data URL. Dynamic imports keep the bundled recipe text out of headless loads and load one tier only. */
-export const stairwellRecipeUrl = async (tier: "high" | "low", look?: Parameters<BuildScene>[0]["look"]): Promise<string> => {
+export const stairwellRecipeUrl = async (tier: "high" | "low", look?: Parameters<BuildScene>[0]["look"], previewNext = false): Promise<string> => {
+  if (previewNext) return (tier === "high" ? await import("../scene/stairwell-recipe-next-high.ts") : await import("../scene/stairwell-recipe-next-low.ts")).default;
   if (look) return (tier === "high" ? await import("../scene/stairwell-recipe-v2-high.ts") : await import("../scene/stairwell-recipe-v2-low.ts")).default;
   return (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
 };

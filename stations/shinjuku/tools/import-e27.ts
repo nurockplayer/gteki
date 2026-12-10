@@ -1679,6 +1679,13 @@ const dataFiles: DataFile[] = [
     modified: true,
     derivation: "packages/godot/src/stairwell-bake.ts: stairwell cut recipe for the Shinjuku V2 day and night scene geometry.",
   })),
+  ...(["high", "low"] as const).map((tier) => ({
+    id: `stairwell-cut-next-${tier}`,
+    path: `scene/stairwell-cut.next.${tier}.b64.txt`,
+    sourceIds: [...stairwellSources, LOOK_SOURCE_ID].sort(),
+    modified: true,
+    derivation: "packages/godot/src/stairwell-bake.ts: stairwell cut recipe for the Shinjuku J10 scene and routing bundle.",
+  })),
 ];
 
 // ---------------------------------------------------------------- assets (Lane E kit, Issue #94 batch 2)

@@ -1793,7 +1793,8 @@ export class Explorer {
       const live = buildLiveScene({
         root: this.stationScene.root, bundle, traversable, hasFloor, greybox: this.greybox, openings: this.greyboxOpenings,
         originalTargets, walkable: this.walkable, colliders: this.colliders, cameraBlockers: this.cameraBlockers, walls: this.walls,
-        tier: this.quality, recipe, replayCompatibleMeshes: station.key === "shinjuku" && this.previewNext,
+        // Browser-built Shinjuku finishes can differ from the headless bake. Cut those meshes live.
+        tier: this.quality, recipe, replayCompatibleMeshes: station.key === "shinjuku",
         portalInstances: this.portalCutResources.instances,
         envMap: this.stationScene.generatedMeshEnvMap ?? null,
       });
@@ -1890,7 +1891,7 @@ export class Explorer {
   /** The station's baked stairwell recipe for this tier, or null: no recipe, a failed fetch or a malformed file all mean the live cut. */
   private async loadStairwellRecipe(station: LoadedStation, tier: "high" | "low"): Promise<CutRecipe | null> {
     try {
-      const url = await station.scene?.stairwellRecipeUrl?.(tier, this.look);
+      const url = await station.scene?.stairwellRecipeUrl?.(tier, this.look, this.previewNext);
       if (!url) return null;
       const response = await fetch(url);
       if (!response.ok) return null;
