@@ -58,7 +58,8 @@ it("builds all sourced Lumine Est 1F frontages within the standing phone budget"
     expect(draws).toBeLessThanOrEqual(26);
 
     const floorMesh = root.getObjectByName("retail-floor-1F") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-    const { data } = (floorMesh.material.map as THREE.DataTexture).image;
+    const texture = floorMesh.material.map as THREE.DataTexture;
+    const data = texture.image.data as Uint8Array;
     const darkest = data.reduce((min: number, value: number, index: number) =>
       index % 4 === 3 ? min : Math.min(min, value), 255);
     // The darkest texel can reach full grout (0.68) under ambient fill alone (0.82).
