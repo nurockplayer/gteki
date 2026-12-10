@@ -13,6 +13,114 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("preserves the seven Fripouille gait checks in the shipped skin", async () => {
+  const cat = fs.readFileSync(new URL("../../public/avatars/cat.glb", import.meta.url));
+  // Only the skeleton and vertex positions are evaluated in this Node test.
+  const loader = new GLTFLoader().register(() => ({
+    name: "testGeometryOnly",
+    loadTexture: async () => new THREE.Texture(),
+  }));
+  const { scene, animations } = await loader.parseAsync(Uint8Array.from(cat).buffer, "");
+  scene.updateMatrixWorld(true);
+  const mesh = scene.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh;
+  const { bones } = mesh.skeleton;
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+  const sides = ["L", "R"] as const;
+  const point = (name: string) => bones.find((bone) => bone.name === name)!.getWorldPosition(new THREE.Vector3());
+  const region = (name: string) => {
+    const joint = bones.findIndex((bone) => bone.name === name);
+    return Array.from({ length: position!.count }, (_, index) => index).filter((index) =>
+      [0, 1, 2, 3].some((slot) => skinIndex!.getComponent(index, slot) === joint
+        && skinWeight!.getComponent(index, slot) > 0.5));
+  };
+  const paws = sides.map((side) => region(`hindpaw_${side}`));
+  const thighs = sides.map((side) => region(`hindleg_hip_${side}`));
+  const tipBase = point("tail_06");
+  const backward = tipBase.clone().sub(point("tail_05"));
+  const tipIndex = region("tail_06").reduce((best, candidate) => {
+    const distance = (index: number) => new THREE.Vector3().fromBufferAttribute(position!, index)
+      .applyMatrix4(mesh.matrixWorld).sub(tipBase).dot(backward);
+    return distance(candidate) > distance(best) ? candidate : best;
+  });
+  const vertex = (index: number) => mesh.getVertexPosition(index, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
+  const up = new THREE.Vector3(0, 1, 0);
+  const reference = JSON.parse(fs.readFileSync(new URL(
+    "../../../../tools/blender/character/cat_gait_reference.json", import.meta.url,
+  ), "utf8")) as Record<string, {
+    contacts: number[];
+    frames: { gap: number; backbone: number; tail: [number, number, number]; reach_share: number[]; toe_height: number[] }[];
+  }>;
+  const range = (values: number[]) => Math.max(...values) - Math.min(...values);
+  const mixer = new THREE.AnimationMixer(scene);
+  for (const clip of ["walk", "trot", "run"]) {
+    const animation = animations.find(({ name }) => name === clip)!;
+    const source = reference[clip]!;
+    expect(Math.round(animation.duration * 60)).toBe(source.frames.length);
+    mixer.stopAllAction().clipAction(animation).play();
+    const poses = source.frames.map((_, frame) => {
+      mixer.setTime(frame / 60);
+      scene.updateMatrixWorld(true);
+      const hips = sides.map((side) => point(`hindleg_hip_${side}`));
+      const shoulders = sides.map((side) => point(`foreleg_shoulder_${side}`));
+      const centre = hips[0]!.clone().lerp(hips[1]!, 0.5);
+      const backbone = shoulders[0]!.clone().lerp(shoulders[1]!, 0.5).sub(centre);
+      const forward = backbone.clone().setY(0).normalize();
+      const lateral = up.clone().cross(forward);
+      const width = hips[0]!.clone().sub(hips[1]!).dot(lateral);
+      if (width < 0) lateral.negate();
+      const margins = sides.map((side, i) => point(`hindpaw_${side}`).sub(centre).dot(lateral) * (i === 0 ? 1 : -1));
+      const reach = sides.map((side, i) => point(`forepaw_${side}`).sub(shoulders[i]!).dot(forward));
+      const reachShare = sides.map((side, i) => {
+        const upper = point(`foreleg_upper_${side}`);
+        const lower = point(`foreleg_lower_${side}`);
+        const length = shoulders[i]!.distanceTo(upper) + upper.distanceTo(lower) + lower.distanceTo(point(`forepaw_${side}`));
+        return reach[i]! / length;
+      });
+      const tip = vertex(tipIndex);
+      const tail = tip.clone().sub(point("tail_01"));
+      const toe = paws.map((indices) => Math.min(...indices.map((index) => vertex(index).y)) / centre.y);
+      const outline = thighs.map((indices, i) => Math.max(...indices.map((index) =>
+        vertex(index).sub(centre).dot(lateral) * (i === 0 ? 1 : -1))));
+      const thighAngle = sides.map((side, i) => {
+        const thigh = point(`hindleg_upper_${side}`).sub(hips[i]!);
+        return Math.atan2(thigh.dot(forward), -thigh.y);
+      });
+      return {
+        gap: (margins[0]! + margins[1]!) / Math.abs(width), margin: Math.min(...margins), width: Math.abs(width),
+        reach, reachShare, backbone: backbone.length(), toe, outline, thighAngle,
+        tail: new THREE.Vector3(tail.dot(lateral), tail.dot(forward), tail.y),
+        tailClearance: tip.y - (clip === "walk" ? 0 : Math.max(...sides.map((side) => point(`hindleg_lower_${side}`).y))),
+      };
+    });
+    expect.soft(Math.max(...source.contacts.map((i) => Math.abs(poses[i]!.gap / source.frames[i]!.gap - 1))),
+      `${clip} hind gap`).toBeLessThanOrEqual(0.20);
+    expect.soft(Math.min(...poses.map((pose) => pose.margin)), `${clip} hind clearance`).toBeGreaterThan(0);
+    if (clip === "run") {
+      const [left, right] = sides.map((_, side) => Math.max(...poses.map((pose) => pose.reach[side]!)));
+      expect.soft(Math.abs(left! - right!) / Math.max(left!, right!), "run fore reach symmetry").toBeLessThanOrEqual(0.10);
+      expect.soft(range(poses.map((pose) => pose.backbone)), "run spine flex")
+        .toBeGreaterThanOrEqual(0.80 * range(source.frames.map((frame) => frame.backbone)));
+    }
+    expect.soft(Math.max(...poses.map((pose, i) => pose.tail.angleTo(new THREE.Vector3(...source.frames[i]!.tail)))),
+      `${clip} tail direction`).toBeLessThan(Math.PI / 2);
+    expect.soft(Math.min(...poses.map((pose) => pose.tailClearance)), `${clip} tail clearance`).toBeGreaterThan(0);
+    expect.soft(Math.max(...poses.flatMap((pose, i) => pose.toe.map((height, side) =>
+      Math.abs(height - source.frames[i]!.toe_height[side]!)))), `${clip} toe height`).toBeLessThanOrEqual(0.05);
+    expect.soft(Math.max(...poses.flatMap((pose, i) => pose.toe.filter((_, side) =>
+      source.frames[i]!.toe_height[side]! <= 0.03))), `${clip} planted toe`).toBeLessThanOrEqual(0.03);
+    expect.soft(Math.max(...poses.flatMap((pose) => sides.map((_, side) => {
+      const angle = pose.thighAngle[side]!;
+      const other = poses.reduce((best, next) =>
+        Math.abs(next.thighAngle[1 - side]! - angle) < Math.abs(best.thighAngle[1 - side]! - angle) ? next : best);
+      return Math.abs(pose.outline[side]! - other.outline[1 - side]!) / pose.width;
+    }))), `${clip} mirrored hip`).toBeLessThanOrEqual(0.05);
+    for (const [side, name] of sides.entries()) {
+      expect.soft(Math.max(...poses.map((pose) => pose.reachShare[side]!)), `${clip} ${name} normalized fore reach`)
+        .toBeGreaterThanOrEqual(0.80 * Math.max(...source.frames.map((pose) => pose.reach_share[side]!)));
+    }
+  }
+}, 30_000);
+
 describe("loadGlbAvatar", () => {
   it.each([false, true])("decodes the original cat bytes with the existing loader and resource fence (HTTP gzip: %s)", async (httpGzip) => {
     const cat = fs.readFileSync(new URL("../../public/avatars/cat.glb", import.meta.url));
