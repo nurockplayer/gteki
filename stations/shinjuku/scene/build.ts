@@ -807,6 +807,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     trainDoor: track(new THREE.MeshStandardMaterial({ color: "#b8bdc1", roughness: 0.25, metalness: 0.8 })),
   };
   for (const [key, m] of Object.entries(mat)) m.name = `mat.${key}`;
+  const escalatorSteel = opts.previewNext ? track(mat.steel.clone()) : mat.steel;
+  if (opts.previewNext) escalatorSteel.name = "mat.escSteel";
   for (const m of [mat.floor, mat.floorPaid, mat.floorPlatform, mat.wall, mat.ceiling]) guardBumpNormals(m);
   for (const m of [mat.floor, mat.floorPaid, mat.floorPlatform]) {
     m.map!.repeat.set(1, 1);
@@ -1282,7 +1284,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     add(handGeos, mat.steel);
     const rubberMesh = add(rubberGeos, mat.rubber);
     if (rubberMesh) ledger?.bind("escalator-balustrade", rubberMesh, rubberGeos);
-    const steelMesh = add(steelGeos, mat.steel);
+    const steelMesh = add(steelGeos, escalatorSteel);
     if (steelMesh) ledger?.bind("escalator-balustrade", steelMesh, steelGeos);
     add(greenGeos, mat.gateOk);
     add(redGeos, mat.flap);
@@ -1559,6 +1561,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       if (finish.arrivalLight) root.add(finish.arrivalLight, finish.arrivalLight.target);
     }
     finish.shade(mat.steel, "fitting", "guard");
+    if (opts.previewNext) finish.shade(escalatorSteel, "fitting", "guard");
     finish.shade(mat.glass, "fitting", "guard");
     for (const m of [mat.darkSteel, mat.rubber, mat.gateBody, mat.gateTop, mat.gateIc,
       mat.lightHousing, mat.tunnel, mat.trackBed]) finish.shade(m, "fitting");
