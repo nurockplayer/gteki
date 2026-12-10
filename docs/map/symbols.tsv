@@ -1150,6 +1150,7 @@ buildTobuInterior	function	stations/ikebukuro/scene/depato/tobu-interior.ts
 AccessFences	interface	stations/ikebukuro/scene/fences.ts
 buildAccessFences	function	stations/ikebukuro/scene/fences.ts
 buildFenceCollider	function	stations/ikebukuro/scene/fences.ts
+wireIkebukuroFilmGrade	function	stations/ikebukuro/scene/film-grade-wiring.ts
 FINISH_ROLES	const	stations/ikebukuro/scene/finishes.ts
 FinishManifest	interface	stations/ikebukuro/scene/finishes.ts
 FinishMaps	interface	stations/ikebukuro/scene/finishes.ts
