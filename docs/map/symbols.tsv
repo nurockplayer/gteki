@@ -141,6 +141,7 @@ FollowPose	interface	apps/web/src/explorer/followCamera.ts
 GUIDE_YAW	const	apps/web/src/explorer/followCamera.ts
 NO_SLOPE	const	apps/web/src/explorer/followCamera.ts
 OPENING_SHOTS	const	apps/web/src/explorer/followCamera.ts
+PreviewOpeningPose	interface	apps/web/src/explorer/followCamera.ts
 SLOPE	const	apps/web/src/explorer/followCamera.ts
 SQUEEZE	const	apps/web/src/explorer/followCamera.ts
 SlopeState	interface	apps/web/src/explorer/followCamera.ts
@@ -153,6 +154,7 @@ boomSqueezed	function	apps/web/src/explorer/followCamera.ts
 cameraGateConstraint	function	apps/web/src/explorer/followCamera.ts
 catShoulder	function	apps/web/src/explorer/followCamera.ts
 clampDistance	function	apps/web/src/explorer/followCamera.ts
+configureOpeningShot	function	apps/web/src/explorer/followCamera.ts
 constrainedPitch	function	apps/web/src/explorer/followCamera.ts
 descentAimDrop	function	apps/web/src/explorer/followCamera.ts
 easeRaise	function	apps/web/src/explorer/followCamera.ts
@@ -1043,6 +1045,7 @@ scriptRuns	function	packages/search/src/search.ts
 searchKey	function	packages/search/src/search.ts
 buildScene	const	stations/ikebukuro/gteki/scene.ts
 navmeshPaths	const	stations/ikebukuro/gteki/scene.ts
+nextOpeningPoses	const	stations/ikebukuro/gteki/scene.ts
 previewBundle	const	stations/ikebukuro/gteki/scene.ts
 stairwellRecipeUrl	const	stations/ikebukuro/gteki/scene.ts
 @gteki/station-ikebukuro:audit:assets	script	stations/ikebukuro/package.json

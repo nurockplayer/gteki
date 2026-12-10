@@ -1,8 +1,21 @@
 // gteki.scene/0.1 hook discovered by the shared explorer; implementation lives in ../scene/.
 import { buildScene as baseScene } from "../scene/scene.ts";
 import type { BuildScene } from "@gteki/scene-api";
+import type { PreviewOpeningPose } from "../../../apps/web/src/explorer/followCamera.ts";
 import type { buildDepatoInterior } from "../scene/depato/interior.ts";
 export { generatedSignageFromGraph } from "../scene/scene.ts";
+
+// ISP South Hall frontage, viewed along the public B1 passage.
+export const nextOpeningPoses = {
+  c_g2: {
+    position: { x: 86, y: 109.2, z: 28.45 },
+    framing: {
+      desktop: { heading: 231, distance: 1.65, height: 1.15, pitch: 1, fov: 62, shoulder: 0.06 },
+      phone: { heading: 231, distance: 1.65, height: 1.15, pitch: 1, fov: 99, shoulder: 0.06 },
+    },
+  },
+} satisfies Record<string, PreviewOpeningPose>;
+
 export const previewBundle = async (bundle: import("@gteki/schema").StationBundle) => {
   const pilot = await import("../scene/depato/pilot.ts");
   const sunshine = await import("../scene/sunshine.ts");
