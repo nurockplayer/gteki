@@ -17,7 +17,7 @@ test("Shinjuku department stores: nearest-exit frames @phone", async ({ page }, 
   const phone = info.project.name.startsWith("phone");
   await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1440, height: 900 });
   await page.addInitScript(() => localStorage.setItem("gteki.firstRunDone", "1"));
-  await page.goto(`/?station=shinjuku&qaCrowd=off&qaTimeBand=morning&qaEscalatorPhase=0${next ? "" : "&next=0"}`);
+  await page.goto(`/?station=shinjuku&qaCrowd=off&qaTimeBand=morning&qaEscalatorPhase=0${next ? "&next=1" : ""}`);
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
   await expect(page.locator(".boot-card")).toBeHidden({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
