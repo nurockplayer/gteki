@@ -192,7 +192,8 @@ export class App {
 
   async start(): Promise<void> {
     const params = new URLSearchParams(location.search);
-    this.coldOpen = params.get("open") !== "search" && !params.has("from") && !params.has("to") && (params.get("station") ?? "shinjuku") === "shinjuku";
+    const freshOpening = params.get("open") !== "search" && !params.has("from") && !params.has("to");
+    this.coldOpen = freshOpening && (params.get("station") ?? "shinjuku") === "shinjuku";
     if (this.coldOpen) this.panelFold.fold();
     this.layout();
     const look = resolveStationLook(params);
@@ -256,7 +257,7 @@ export class App {
     const jump = params.get("jump");
     const arrival = wanted === "ikebukuro" && from === null && to === null &&
       (jump === "central" || (jump === "sunshine" && this.explorer.previewNext)) ? jump : undefined;
-    await this.openStation(entry, from, to, false, arrival);
+    await this.openStation(entry, from, to, false, arrival, freshOpening && !arrival);
   }
 
   // ---- Layout ----------------------------------------------------------------------
@@ -553,7 +554,7 @@ export class App {
   /** True only once the selected station's data and scene are both current; endpoint controls wait for it. */
   private stationReady = false;
 
-  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine"): Promise<void> {
+  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine", freshOpening = false): Promise<void> {
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
     if (!this.coldOpen) this.panelFold.open();
     this.ui.railBtn.hidden = true;
@@ -631,15 +632,26 @@ export class App {
     if (pair) {
       this.setOrigin({ kind: "poi", poi: pair.from });
       this.setDestination(pair.to, null, true);
+    }
+    const opening = freshOpening && this.explorer.previewNext ? this.s.loaded.scene?.openingPose : undefined;
+    if (pair || opening) {
       const first = this.s.polyline[0];
-      if (first) {
-        const walking = this.explorer.walkFrom(first, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline));
-        if (walking && !this.explorer.strayCameraEnabled) this.explorer.setOpeningShot(pair.from.id);
-        performance.mark("boot-walk");
-        this.warmExitDescentOnBoot = walking && pair.from.id === "poi:exit:1";
-        this.bootWalkAt = performance.now();
+      if (opening || first) {
+        const walking = opening
+          ? this.explorer.walkFrom(opening.position, opening.desktop.heading)
+          : this.explorer.walkFrom(first!, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline));
+        if (walking && !this.explorer.strayCameraEnabled) this.explorer.setOpeningShot(opening ?? pair!.from.id);
+        if (pair) {
+          performance.mark("boot-walk");
+          this.warmExitDescentOnBoot = walking && !opening && pair.from.id === "poi:exit:1";
+          this.bootWalkAt = performance.now();
+        }
+        this.panelFold.fold();
       } else { this.dismissColdOpen(); this.panelFold.open(); }
-      if (first) this.panelFold.fold();
+      if (!pair) {
+        this.refreshAll();
+        this.updateUrl();
+      }
     } else {
       if (this.coldOpen) { this.dismissColdOpen(); this.panelFold.open(); }
       if (jump) {

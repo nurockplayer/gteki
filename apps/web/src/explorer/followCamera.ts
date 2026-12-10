@@ -1,4 +1,4 @@
-import type { CameraGateAisle } from "@gteki/scene-api";
+import type { CameraGateAisle, OpeningPose } from "@gteki/scene-api";
 import * as THREE from "three";
 import { angleDelta } from "./walker.ts";
 
@@ -89,15 +89,15 @@ export const ARRIVAL_SHOTS: Record<string, { desktop: { heading: number; distanc
 };
 
 /** Authored landmark opening framing; shoulder places the cat just left of centre. */
-export const OPENING_SHOTS: Record<string, { desktop: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number }; phone: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number } }> = {
+export const OPENING_SHOTS: Record<string, Pick<OpeningPose, "desktop" | "phone">> = {
   "poi:exit:1": { desktop: { heading: 174, distance: 2.27, height: 1.61, pitch: -14, fov: 64, shoulder: 0.16 }, phone: { heading: 174, distance: 2.46, height: 1.55, pitch: -15, fov: 76, shoulder: 0.28 } },
   c_g2: { desktop: { heading: 0, distance: 1.54, height: 0.72, pitch: -6, fov: 60, shoulder: 0.08 }, phone: { heading: 0, distance: 1.54, height: 0.72, pitch: -6, fov: 64, shoulder: 0 } },
 };
 
 /** Hold immediately in next mode, then release once on guide start or visitor input. */
-export function openingShotState(state: "waiting" | "active" | "ended", next: boolean, origin: string | null, release: boolean, input: boolean): "waiting" | "active" | "ended" {
+export function openingShotState(state: "waiting" | "active" | "ended", next: boolean, origin: string | OpeningPose | null, release: boolean, input: boolean): "waiting" | "active" | "ended" {
   if (state === "active" && (release || input)) return "ended";
-  if (state === "waiting" && next && origin && OPENING_SHOTS[origin] && !release && !input) return "active";
+  if (state === "waiting" && next && (typeof origin === "string" ? OPENING_SHOTS[origin] : origin) && !release && !input) return "active";
   return state;
 }
 

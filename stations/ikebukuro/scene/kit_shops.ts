@@ -46,6 +46,7 @@ export interface Shop {
   front: Front;
   sign: { ja: string; en: string };
   accent: string;
+  accentFascia?: boolean;
   display: string;
   position_basis?: string;
   sourceIds?: string[];
@@ -349,7 +350,8 @@ function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: 
       g.fillStyle = "#3a3a3a"; g.fillRect(slot.x, slot.y + slot.h * 0.94, slot.w, slot.h * 0.06);
       return;
     }
-    g.fillStyle = "#fbfaf7";
+    const accentFascia = i < bladeStart && shops.find((shop) => shop.id === sign.shop)!.accentFascia;
+    g.fillStyle = accentFascia ? sign.accent : "#fbfaf7";
     g.fillRect(slot.x, slot.y, slot.w, slot.h);
     g.fillStyle = sign.accent;
     g.fillRect(slot.x, slot.y + slot.h * 0.88, slot.w, slot.h * 0.12);
@@ -363,7 +365,7 @@ function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: 
     }
     g.textAlign = "left";
     g.textBaseline = "middle";
-    const jaSize = slot.h * 0.62, enSize = slot.h * 0.22;
+    const jaSize = slot.h * 0.62, enSize = slot.h * (accentFascia ? 0.34 : 0.22);
     g.font = `700 ${jaSize}px ${FONT}`;
     const jaWidth = g.measureText(sign.ja).width;
     g.font = `500 ${enSize}px ${FONT}`;
@@ -372,11 +374,11 @@ function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: 
     const scale = Math.min(1, slot.w * 0.88 / (jaWidth + gap + enWidth));
     const x = slot.x + (slot.w - (jaWidth + gap + enWidth) * scale) / 2;
     const textY = slot.y + slot.h * 0.44;
-    g.fillStyle = signTextColour(sign.accent);
+    g.fillStyle = accentFascia ? "#fffaf3" : signTextColour(sign.accent);
     g.font = `700 ${jaSize * scale}px ${FONT}`;
     g.fillText(sign.ja, x, textY);
     if (sign.en) {
-      g.fillStyle = "#5b6168";
+      g.fillStyle = accentFascia ? "#fffaf3" : "#5b6168";
       g.font = `500 ${enSize * scale}px ${FONT}`;
       g.fillText(sign.en, x + (jaWidth + gap) * scale, textY);
     }

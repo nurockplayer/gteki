@@ -13,7 +13,7 @@ import { enuToRenderer } from "@gteki/geo";
 import type { Router, PolylinePoint, RouteStep } from "@gteki/navigation";
 import { DEFAULT_PROFILE, nodeDisplayZ } from "@gteki/navigation";
 import type { Poi, StationBundle } from "@gteki/schema";
-import type { NavmeshPaths, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
+import type { NavmeshPaths, OpeningPose, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
 import { WALKER_BODY, WALKER_SPEED, glbPrimitivePlugin, seeThroughMeshes } from "@gteki/scene-api";
 import type { LoadedStation } from "../registry.ts";
 import { loadSignFont } from "../signFont.ts";
@@ -463,7 +463,7 @@ export class Explorer {
   private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; routeNodes?: readonly string[]; nextLabelNode?: string; modeledEndDestination: string | null } | null = null;
   /** Every stop of the running guide (`guide.stops` is consumed as they are reached; a seek restores the ones still ahead). */
   private openingState: "waiting" | "active" | "ended" = "waiting";
-  private openingOrigin: string | null = null;
+  private openingOrigin: string | OpeningPose | null = null;
   private openingFrameFence: WebGLSync | null = null;
   private cameraOpeningHold = false;
   private openingElapsed = 0;
@@ -929,7 +929,7 @@ export class Explorer {
   }
 
   /** Hold the landmark composition until the guide or visitor takes over. */
-  setOpeningShot(origin: string | null, startWalk = false): void {
+  setOpeningShot(origin: string | OpeningPose | null, startWalk = false): void {
     if (origin === null) {
       if (this.openingState !== "active") return;
       if (startWalk && this.previewNext && this.catAvatar && this.openingOrigin === "poi:exit:1") {
@@ -940,9 +940,10 @@ export class Explorer {
       this.openingState = openingShotState(this.openingState, true, this.openingOrigin, true, false);
       this.setCameraFocus(this.cameraFocus, this.cameraSignFocus);
     } else {
-      if (!OPENING_SHOTS[origin]) return;
+      const state = openingShotState("waiting", true, origin, false, false);
+      if (state !== "active") return;
       this.openingOrigin = origin;
-      this.openingState = openingShotState("waiting", true, origin, false, false);
+      this.openingState = state;
       this.openingRelease = null;
       this.placeCamera(0, true);
     }
@@ -4614,7 +4615,9 @@ export class Explorer {
     if (this.openingState === "active") {
       if (this.strayCameraRequested) this.strayCamera = null;
       this.stairsLens = false;
-      const shots = catScale && this.openingOrigin === "poi:exit:1" ? CAT_SCALE.opening : OPENING_SHOTS[this.openingOrigin!]!;
+      const origin = this.openingOrigin!;
+      const shots = typeof origin !== "string" ? origin
+        : catScale && origin === "poi:exit:1" ? CAT_SCALE.opening : OPENING_SHOTS[origin]!;
       const shot = this.camera.aspect < 1 ? shots.phone : shots.desktop;
       const yaw = -THREE.MathUtils.degToRad(shot.heading);
       const pitch = THREE.MathUtils.degToRad(shot.pitch);

@@ -2,7 +2,7 @@
  * @gteki/scene-api hook for the shared explorer (apps/web). Reuses the Shinjuku lane's
  * renderer-neutral layout + Three.js builder. The separate rail registry adds preview-only routes.
  */
-import { WALKER_BODY, buildWallProps, wallPropDrawRanges, type AcousticZone, type BuildScene, type NavmeshPaths, type SpawnPoint, type StationScene, type WallSegment } from "@gteki/scene-api";
+import { WALKER_BODY, buildWallProps, wallPropDrawRanges, type AcousticZone, type BuildScene, type NavmeshPaths, type OpeningPose, type SpawnPoint, type StationScene, type WallSegment } from "@gteki/scene-api";
 import { streamHeroZones } from "@gteki/scene-api/hero-zones";
 import type * as THREE from "three";
 import { fencedUrlResolver } from "../../../apps/web/src/explorer/assetFence.ts";
@@ -34,8 +34,7 @@ import { createStreetAmbience } from "../../ikebukuro/scene/street-ambience.ts";
 import { createZoneAcoustics, ZONE_ACOUSTICS } from "../../ikebukuro/scene/zone-acoustics.ts";
 import { createStationSound, type V3 } from "../../ikebukuro/scene/station-sound.ts";
 import shopKitManifest from "../scene/shop_kit.json" with { type: "json" };
-import shopBays from "../scene/shop_bays.json" with { type: "json" };
-import shopPlacements from "../scene/shop_placements.json" with { type: "json" };
+import { shinjukuShopfronts } from "../scene/opening-shops.ts";
 import wallPropPlacements from "../scene/wall-props.ts";
 
 const markScene = (name: string) => { if (typeof performance !== "undefined") performance.mark(`gteki:scene:${name}`); };
@@ -419,15 +418,22 @@ export async function previewBundle(bundle: Parameters<BuildScene>[0]["bundle"])
  * keeps every placeholder. `?kit=1` (or `kit=mobile|full`) opts every hooked role in for QA; `?kit=0` turns the
  * swap off entirely, which is still the same synchronous build as before the kit.
  */
+export const openingPose: OpeningPose = {
+  position: { x: -45, y: 209.8, z: -7.8 },
+  desktop: { heading: 280, distance: 2.6, height: 1.45, pitch: -4, fov: 61, shoulder: 0.18 },
+  phone: { heading: 280, distance: 2.8, height: 1.45, pitch: -4, fov: 74, shoulder: 0.25 },
+};
+
 export const buildScene: BuildScene = (ctx) => {
   markScene("start");
   const layoutBake = fetchLayoutBake();
   const search = typeof location === "undefined" ? undefined : location.search;
   const request = kitSwapRequested(search);
   const swap = request.enabled ? prepareKitSwap(ctx, { lineColour: OEDO_MAGENTA, ...(request.tier ? { tier: request.tier } : {}), ...(request.roles ? { roles: request.roles } : {}) }) : Promise.resolve(null);
+  const storefronts = shinjukuShopfronts(ctx.previewNext);
   const shops = loadShopKit(ctx.THREE, ctx, shopKitManifest as KitManifest,
-    [...shopPlacements.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
-    [...shopBays.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], ctx.quality === "low")
+    [...storefronts.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
+    [...storefronts.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], ctx.quality === "low")
     .catch((error: unknown) => { console.warn("[shinjuku] shop kit failed", error); return null; })
     .finally(() => markScene("shops"));
   const markedSwap = swap.finally(() => markScene("kit"));
