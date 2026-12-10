@@ -674,7 +674,15 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Kit finish packs (scene/finishes.json, empty today): a role without one keeps its procedural texture.
   const finishes = await loadFinishPacks(THREE, ctx, finishManifest as FinishManifest, low);
   const mats = createMaterials(THREE, low, finishes.packs, ctx.previewNext);
-  if (ctx.previewNext && !low) markPostFxEmitter(mats.byRole.light_fixtures);
+  if (ctx.previewNext) {
+    // The retail overlay meets the surveyed concourse at the same B1 level.
+    // Give the surveyed floor depth priority where the two surfaces overlap.
+    const floor = mats.byRole.floor!;
+    floor.polygonOffset = true;
+    floor.polygonOffsetFactor = -1;
+    floor.polygonOffsetUnits = -1;
+    if (!low) markPostFxEmitter(mats.byRole.light_fixtures);
+  }
   const root = new THREE.Group();
   root.name = "ikebukuro";
   // These flights have surveyed stair meshes. Keep the generated support, but omit the overlapping
@@ -875,7 +883,18 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const catalogKit = lazyKitCatalog(THREE, ctx, (kitPlacements as unknown as { placements: CatalogPlacement[] }).placements, low, root, env, toRenderer);
 
   // Low quality paints signs at LOW_TEXEL_SCALE (~168 px/m) instead of 300: under a third of the texture memory, still legible at phone size.
-  const signSpecs = (signage as { signs: SignSpec[] }).signs;
+  const signSpecs = [...(signage as { signs: SignSpec[] }).signs];
+  if (ctx.previewNext) {
+    // From the ISP stalls, turn right onto the public passage towards Central 2.
+    const junction = signSpecs.find(sign => sign.id === "sign-n_c-n_c__n_e")!;
+    const gate = junction.back![0]!.gates.find(entry => entry.id === "jr-central-gate-2")!;
+    signSpecs.push({
+      id: "isp-central-2-repeater", kind: "repeat",
+      position: { x: 80.9, y: 107.3, z: 30.96 },
+      facing: { x: 0.923, y: 0.385 }, scale: 0.8, maxWidthM: 1.65,
+      exits: [], gates: [gate], arrow: "right",
+    });
+  }
   const signs = buildSigns(THREE, centralKit ? signSpecs.filter(s => !centralKit.signs.has(s.id)) : signSpecs, toRenderer, ctx.renderer.capabilities.getMaxAnisotropy(), low ? LOW_TEXEL_SCALE : 1, ctx.renderer.capabilities.maxTextureSize,
     signKit.facePlaneM === undefined ? undefined : { facePlaneM: signKit.facePlaneM }, (identity as { boards: IdentityBoard[] }).boards, meshesByRole.get("ceiling")!);
   root.add(signs.group);

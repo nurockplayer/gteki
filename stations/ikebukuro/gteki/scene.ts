@@ -8,10 +8,10 @@ export { generatedSignageFromGraph } from "../scene/scene.ts";
 // ISP South Hall frontage, viewed along the public B1 passage.
 export const nextOpeningPoses = {
   c_g2: {
-    position: { x: 86, y: 109.2, z: 28.45 },
+    position: { x: 83.7, y: 107.4, z: 28.45 },
     framing: {
-      desktop: { heading: 231, distance: 1.65, height: 1.15, pitch: 1, fov: 62, shoulder: 0.06 },
-      phone: { heading: 231, distance: 1.65, height: 1.15, pitch: 1, fov: 99, shoulder: 0.06 },
+      desktop: { heading: 243, distance: 1.7, height: 1.18, pitch: -8, fov: 72, shoulder: 0.06 },
+      phone: { heading: 243, distance: 1.4, height: 1.03, pitch: -4, fov: 97, shoulder: 0.06 },
     },
   },
 } satisfies Record<string, PreviewOpeningPose>;
