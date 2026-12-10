@@ -77,7 +77,8 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       if (Math.min(a.y, b.y) > 30) continue;
       const min = a.clone().min(b).add(new THREE.Vector3(-1.3, 0.03, -1.3));
       const max = a.clone().max(b).add(new THREE.Vector3(1.3, 2.65, 1.3));
-      openings.push(cutBox(min, max));
+      // Walk and gate links open partitions below the surveyed ceiling.
+      openings.push({ ...cutBox(min, max), rejectsMesh: (mesh: Object3D) => mesh.userData.gteki_role === "ceiling" });
     }
   }
   for (const { low, high, width, material } of flights) {
