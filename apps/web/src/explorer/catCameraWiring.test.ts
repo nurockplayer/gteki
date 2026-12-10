@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { catCameraEnabled, stepStrayCamera } from "./catCameraWiring.ts";
+import { catCameraEnabled, placeStrayCamera, stepStrayCamera } from "./catCameraWiring.ts";
 
 const idle = {
   mode: "walk",
@@ -57,12 +58,37 @@ describe("Stray camera wiring", () => {
     expect(teleported.position).toEqual({ x: 20, y: 6.52, z: 11.55 });
   });
 
-  it("disables stride bob under reduced motion", () => {
+  it("keeps all four near-plane corners clear of a wall beside the camera ray", () => {
+    const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2, 4), new THREE.MeshBasicMaterial());
+    wall.position.set(0.11, 2.52, 1);
+    wall.updateMatrixWorld();
+    const bounds = new THREE.Box3().setFromObject(wall);
+    const state = stepStrayCamera(null, idle, 1 / 60)!;
+
+    placeStrayCamera(camera, state, new THREE.Vector3(0, 2.52, 0), new THREE.Raycaster(), [wall], new Set());
+    camera.updateMatrixWorld();
+    const corners = [-1, 1].flatMap(x => [-1, 1].map(y => new THREE.Vector3(x, y, -1).unproject(camera)));
+    expect(corners.map(corner => bounds.containsPoint(corner))).toEqual([false, false, false, false]);
+  });
+
+  it("responds to pitch and wheel distance independently in third-person free walk", () => {
+    const start = stepStrayCamera(null, idle, 1 / 60)!;
+    const pitchedFrame = { ...idle, walkPitchOffset: 0.2 };
+    const zoomedFrame = { ...idle, walkDistanceOffset: 0.5 };
+    const pitched = stepStrayCamera(start, pitchedFrame, 1 / 60)!;
+    const zoomed = stepStrayCamera(start, zoomedFrame, 1 / 60)!;
+
+    expect([pitched.lookAt.y > start.lookAt.y, zoomed.position.z > start.position.z]).toEqual([true, true]);
+  });
+
+  it("cuts directly to the target pose and disables stride bob under reduced motion", () => {
     const start = stepStrayCamera(null, idle, 1 / 60);
     const running = { ...idle, speed: 3 };
     const bobbing = stepStrayCamera(start, running, 1 / 60)!;
     expect(bobbing.bobOffset).not.toBe(0);
-    const reduced = stepStrayCamera(bobbing, { ...running, reducedMotion: true }, 1 / 60)!;
-    expect(reduced.bobOffset).toBe(0);
+    const frame = { ...running, catPos: { x: 2, y: 3, z: 4 }, yaw: 0.5, reducedMotion: true };
+    const reduced = stepStrayCamera(bobbing, frame, 1 / 60);
+    expect(reduced).toEqual(stepStrayCamera(null, frame, 1 / 60));
   });
 });
