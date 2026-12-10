@@ -10,9 +10,10 @@ vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, 
 import { App } from "./app.ts";
 
 type Harness = {
-  explorer: { currentMode: string; sceneError: null; cancelPendingLoad: () => void; setRouteQuiet: () => void; setArrivalBeacon: () => void; loadStation: (s: LoadedStation) => Promise<boolean>; getPose: () => null };
+  explorer: { currentMode: string; sceneError: null; cancelPendingLoad: () => void; setStationLook: () => void; setRouteQuiet: () => void; setArrivalBeacon: () => void; loadStation: (s: LoadedStation) => Promise<boolean>; getPose: () => null };
   identityView: StationIdentityView;
   ui: { sheet: HTMLElement };
+  layout: () => void;
   openStation: (e: StationEntry) => Promise<void>;
   onMode: (mode: "overview" | "walk" | "guide") => void;
   renderIdentity: (mode?: string) => void;
@@ -44,13 +45,14 @@ function app() {
   const instance = new App(root);
   apps.push(instance);
   const a = instance as unknown as Harness;
-  a.explorer = { currentMode: "overview", sceneError: null, cancelPendingLoad: vi.fn(), setRouteQuiet: vi.fn(), setArrivalBeacon: vi.fn(), loadStation: vi.fn(async () => true), getPose: () => null };
+  a.explorer = { currentMode: "overview", sceneError: null, cancelPendingLoad: vi.fn(), setStationLook: vi.fn(), setRouteQuiet: vi.fn(), setArrivalBeacon: vi.fn(), loadStation: vi.fn(async () => true), getPose: () => null };
   for (const name of ["renderCredit", "renderSpawnChips", "renderHud", "updateUrl"] as const) vi.spyOn(a, name).mockImplementation(() => {});
   vi.spyOn(a, "refreshAll").mockImplementation(() => a.renderIdentity());
-  root.append(a.identityView.card, a.identityView.overview, a.ui.sheet);
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  a.layout();
   return { a, root };
 }
-afterEach(() => { disposeApps(); vi.restoreAllMocks(); document.body.replaceChildren(); vi.useRealTimers(); });
+afterEach(() => { disposeApps(); vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren(); vi.useRealTimers(); });
 
 describe("App station identity lifecycle", () => {
   it("clears every app's minimap interval during cleanup", async () => {

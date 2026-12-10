@@ -98,7 +98,7 @@ describe("pinned sign font", () => {
       filename: "index.html", bundle,
     });
     const run = new Function("params", "document", "matchMedia", "screen", script);
-    for (const [query, file] of [["", fontFile], ["next=1", previewFontFile]]) {
+    for (const [query, file] of [["", previewFontFile], ["next=0", fontFile], ["next=1", previewFontFile]]) {
       const preloads = [];
       run(new URLSearchParams(query), {
         documentElement: { dataset: {} }, createElement: () => ({}), head: { append: (link) => preloads.push(link) },
