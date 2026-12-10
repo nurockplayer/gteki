@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
-import { createRouter } from "@gteki/navigation";
+import { createRouter, DEFAULT_PROFILE, routeBetween } from "@gteki/navigation";
 import type { LoadedStation, StationEntry } from "../registry.ts";
 import type { Lang } from "../i18n.ts";
 import ikbStation from "../../../../stations/ikebukuro/gteki/station.json" with { type: "json" };
@@ -28,8 +28,8 @@ type Harness = {
   combo: { to: { count: number } };
   stationReady: boolean;
   layout(): void;
-  openStation(entry: StationEntry, fromId: null, toId: string): Promise<void>;
-  explorer: unknown;
+  openStation(entry: StationEntry, fromId: null, toId?: string): Promise<void>;
+  explorer: { previewNext?: boolean; setStationLook: ReturnType<typeof vi.fn> } & Record<string, unknown>;
 };
 
 function bundleOf(manifest: unknown, graph: unknown, pois: unknown, tenants: unknown): StationBundle {
@@ -85,6 +85,31 @@ describe("public brand search across stations", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     document.body.replaceChildren();
+  });
+
+  it("does not route the default Shinjuku load through the representative JR West Gate links", async () => {
+    const { previewBundle } = await import("../../../../stations/shinjuku/gteki/scene.ts");
+    const { a, entries } = mounted("shinjuku");
+    const entry = entries.find((candidate) => candidate.key === "shinjuku")!;
+    const base = bundles.shinjuku;
+    const url = location.href;
+    history.replaceState(null, "", location.pathname);
+    try {
+      a.explorer.setStationLook.mockImplementation((next: boolean) => { a.explorer.previewNext = next; });
+      vi.mocked(entry.load).mockImplementation(async (next) => ({
+        key: entry.key, bundle: next ? await previewBundle(base) : base, baseBundle: base,
+        scene: null, sceneImportError: null, issues: [], assetUrls: new Map(),
+      }));
+      await a.openStation(entry, null);
+      const { bundle } = a.s.loaded;
+      const westGate = bundle.pois.find((poi) => poi.id === "poi:jreast-gate:10")!;
+      const platform14 = bundle.pois.find((poi) => poi.id === "poi:jreast-platform:14")!;
+      const route = routeBetween(a.s.router, { kind: "poi", poi: westGate }, platform14, DEFAULT_PROFILE);
+      const previewSteps = route.ok ? route.steps.map((step) => step.edgeId).filter((id) => id.includes("rail:jr-yamanote:")) : [];
+      expect(previewSteps).toEqual([]);
+    } finally {
+      history.replaceState(null, "", url);
+    }
   });
 
   it.each(["ikebukuro", "shinjuku"] as const)("%s lists its own stores first for three shared brands", async (key) => {

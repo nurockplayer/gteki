@@ -612,7 +612,9 @@ export class App {
       this.setBootStage("data");
       this.identityView.showCard(loaded.bundle.station.identity, entry.label, this.s.lang);
       this.s.loaded = loaded;
-      this.s.router = createRouter(loaded.bundle, { allowUnverified: PRIVATE_BUILD });
+      // Keep representative rail geometry in the scene bundle and out of route adjacency.
+      const edges = loaded.bundle.edges.filter((edge) => edge.attributes?.previewOnly !== true);
+      this.s.router = createRouter({ ...loaded.bundle, edges }, { allowUnverified: PRIVATE_BUILD });
       this.s.search = createSearchIndex(loaded.bundle);
       const ready = await this.explorer.loadStation(loaded, this.s.router);
       if (!current()) { this.removeBootCard(); return; }
