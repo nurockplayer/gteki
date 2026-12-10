@@ -254,8 +254,11 @@ export class App {
     const from = params.get("from");
     const to = params.get("to");
     const jump = params.get("jump");
-    const arrival = wanted === "ikebukuro" && from === null && to === null &&
-      (jump === "central" || (jump === "sunshine" && this.explorer.previewNext)) ? jump : undefined;
+    const arrival = wanted === "ikebukuro" && from === null && to === null
+      ? jump === "central" ? jump
+        : this.explorer.previewNext && jump === "sunshine" ? jump
+        : this.explorer.previewNext && jump === null && params.get("open") !== "search" ? "arcade" : undefined
+      : undefined;
     await this.openStation(entry, from, to, false, arrival);
   }
 
@@ -553,7 +556,7 @@ export class App {
   /** True only once the selected station's data and scene are both current; endpoint controls wait for it. */
   private stationReady = false;
 
-  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine"): Promise<void> {
+  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine" | "arcade"): Promise<void> {
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
     if (!this.coldOpen) this.panelFold.open();
     this.ui.railBtn.hidden = true;
@@ -642,7 +645,15 @@ export class App {
       if (first) this.panelFold.fold();
     } else {
       if (this.coldOpen) { this.dismissColdOpen(); this.panelFold.open(); }
-      if (jump) {
+      if (jump === "arcade") {
+        const heading = OPENING_SHOTS["ikebukuro-arcade"]!.desktop.heading;
+        if (!this.explorer.walkFrom({ x: 23.5, y: 63.5, z: 27.91 }, heading)) {
+          this.showLoadError(new Error("Cannot start free walk at the Ikebukuro opening arcade"));
+          return;
+        }
+        this.explorer.setOpeningShot("ikebukuro-arcade");
+        this.panelFold.fold();
+      } else if (jump) {
         const bundle = this.s.loaded.bundle;
         const nodeId = jump === "sunshine" ? "sunshine-city-west-plaza" : "c_g2";
         const position = bundle.nodes.find((node) => node.id === nodeId)!.position;
