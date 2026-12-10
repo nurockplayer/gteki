@@ -1303,6 +1303,7 @@ createN02Material	function	stations/ikebukuro/scene/n02_overlay.ts
 dressN02Overlay	function	stations/ikebukuro/scene/n02_overlay.ts
 loadN02Overlay	function	stations/ikebukuro/scene/n02_overlay.ts
 openingShops	function	stations/ikebukuro/scene/opening-shops.ts
+paintOpeningDressing	function	stations/ikebukuro/scene/opening-shops.ts
 buildRailScene	function	stations/ikebukuro/scene/rail.ts
 railBundle	function	stations/ikebukuro/scene/rail.ts
 buildJr	function	stations/ikebukuro/scene/rail/jr.ts
