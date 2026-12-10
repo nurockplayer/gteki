@@ -98,7 +98,6 @@
       "id": "shinjuku-overview",
       "station": "shinjuku",
       "kind": "overview",
-      "zoom": 5,
       "expect": "Shinjuku station structure fills the middle of the overview.",
       "thresholds": {
         "stationShare": 0.01,
