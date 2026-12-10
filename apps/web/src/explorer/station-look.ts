@@ -1,8 +1,13 @@
 import type { StationLook } from "@gteki/scene-api";
 import { tokyoHour } from "../../../../stations/ikebukuro/scene/time-band.ts";
 
-export function resolveStationLook(params: URLSearchParams, now = new Date()): StationLook | undefined {
-  if (params.get("next") !== "0") return;
+export function usesNextLook(params: URLSearchParams, station: string | null = params.get("station") ?? "shinjuku"): boolean {
+  const next = params.get("next");
+  return next === "1" || (station === "shinjuku" && next !== "0");
+}
+
+export function resolveStationLook(params: URLSearchParams, now = new Date(), station?: string | null): StationLook | undefined {
+  if (usesNextLook(params, station)) return;
   const look = params.get("look");
   if (look === "day" || look === "anime") return "day";
   if (look === "night" || look === "dusk") return "night";

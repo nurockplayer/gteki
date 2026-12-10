@@ -1,4 +1,5 @@
 import { feedbackUrl } from "../../apps/web/src/ui/feedbackUrl.ts";
+import { usesNextLook } from "../../apps/web/src/explorer/station-look.ts";
 
 interface FeedbackKV {
   put(key: string, value: string, options?: { expirationTtl: number }): Promise<void>;
@@ -59,7 +60,7 @@ export async function onRequestPost({ request, env }: { request: Request; env: {
   const createdAt = new Date().toISOString();
   const { turnstileToken, ...report } = payload;
   try {
-    await env.FEEDBACK.put(`report:${createdAt}:${id}`, JSON.stringify({ ...report, url, mode: { ...payload.mode, next: new URL(url).searchParams.get("next") !== "0" }, id, createdAt, status: "new" }), { expirationTtl: 90 * 86400 });
+    await env.FEEDBACK.put(`report:${createdAt}:${id}`, JSON.stringify({ ...report, url, mode: { ...payload.mode, next: usesNextLook(new URL(url).searchParams) }, id, createdAt, status: "new" }), { expirationTtl: 90 * 86400 });
   } catch { return new Response("Report could not be stored; please retry", { status: 503 }); }
   return Response.json({ id }, { status: 201, headers: { "Cache-Control": "no-store" } });
 }
