@@ -76,6 +76,7 @@ import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, st
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 import { approxArea, mountApproxArea } from "./searchPosition.ts";
+import { ShopCuriosityHud } from "./shopCuriosityHud.ts";
 
 /** The open store floor directory (2026-12-15 JST); its modules load on the click that opens it. */
 type AtlasSession = {
@@ -442,6 +443,13 @@ export class App {
     addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
     addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
     this.root.classList.toggle("next", this.explorer.previewNext);
+    if (this.explorer.previewNext && avatarKind(params) === "cat") {
+      const curiosity = this.shopCuriosity = new ShopCuriosityHud(this.root, (poi) => this.setDestination(poi));
+      window.setInterval(() => {
+        const walking = this.stationReady && !this.coldOpen && !this.railRide && this.explorer.currentMode === "walk";
+        curiosity.update(walking ? this.explorer.getPose() : null, this.s.lang, performance.now());
+      }, 125);
+    }
     // The overview is framed into the part of the view the search panel leaves free (below it on a phone,
     // to its right on a desktop); the panel's own size changes refit it (see Explorer.setPanel).
     this.explorer.setPanel(this.ui.panel);
@@ -1065,6 +1073,7 @@ export class App {
   private readonly toRally = el("a", "jy-crossing");
   /** Kept in the top bar, in every mode, for as long as a link-only trial station is open. */
   private readonly trialNote = el("p", "trial-note");
+  private shopCuriosity?: ShopCuriosityHud;
 
   private updateCrossingLink(): void {
     const key = this.s.entry?.key;
@@ -1121,6 +1130,7 @@ export class App {
     // against the old bundle while the new one loads.
     this.stationReady = false;
     this.ui.centralBack.hidden = true;
+    this.shopCuriosity?.setStation(null);
     this.s.loaded = null;
     this.ui.minimap.setStation(null, this.s.lang);
     this.s.router = null;
@@ -1194,6 +1204,9 @@ export class App {
     if (!this.explorer.sceneError) {
       this.crossing = stationCrossing(entry.key, this.s.loaded.baseBundle ?? this.s.loaded.bundle);
       this.updateCrossingLink();
+    }
+    if (this.shopCuriosity && (entry.key === "shinjuku" || entry.key === "ikebukuro") && !this.explorer.sceneError) {
+      this.shopCuriosity.setStation(this.s.loaded.bundle);
     }
     this.ui.railBtn.hidden = !hasRailRides(entry.key) || !this.s.entries.some(e => e.key !== entry.key && hasRailRides(e.key));
     // A station opened straight into the overview changes no mode, so nothing else has put the ride button in the HUD yet.
