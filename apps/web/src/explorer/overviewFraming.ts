@@ -56,7 +56,13 @@ export function routableBounds(
 }
 
 /** The routable network's points (renderer frame): every point of every traversable edge, with display heights. */
-export function routablePoints(bundle: StationBundle, isTraversable: (edge: Edge) => boolean): THREE.Vector3[] {
+export function routablePoints(
+  activeBundle: StationBundle,
+  isTraversable: (edge: Edge) => boolean,
+  baseBundle?: StationBundle,
+): THREE.Vector3[] {
+  // Shinjuku's next-look rail and department-store approaches extend far beyond its station structure.
+  const bundle = baseBundle && activeBundle.station.id === "shinjuku" ? baseBundle : activeBundle;
   const nodes = new Map(bundle.nodes.map((n) => [n.id, n]));
   const floors = new Map(bundle.floors.map((f) => [f.id, f]));
   const out: THREE.Vector3[] = [];
