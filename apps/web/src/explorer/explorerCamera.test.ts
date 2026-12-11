@@ -649,6 +649,56 @@ describe("default cat stair framing", () => {
   });
 });
 
+describe("Explorer free-walk stair descent", () => {
+  const walkStand = () => Object.assign(cameraStand(), {
+    previewNext: true, catAvatar: true, camDistance: CAT_SCALE.distance, pitch: CAT_SCALE.pitch, yaw: 0.7,
+  });
+
+  it("keeps the walking shoulder angle and lifts smoothly as downhill speed builds", () => {
+    const state = walkStand();
+    place(state, true);
+    const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+    const level = state.camera.position.clone().sub(state.pos);
+    let height = level.y;
+    for (let frame = 0; frame < 15; frame++) {
+      state.pos.y -= 0.01;
+      place(state);
+      const offset = state.camera.position.clone().sub(state.pos);
+      expect(offset.dot(forward)).toBeLessThan(0);
+      expect(Math.atan2(offset.x, offset.z)).toBeCloseTo(Math.atan2(level.x, level.z), 6);
+      expect(offset.y - height).toBeGreaterThanOrEqual(-1e-9);
+      expect(offset.y - height).toBeLessThan(0.15);
+      expect(state.camera.getWorldDirection(new THREE.Vector3()).dot(forward)).toBeGreaterThan(0);
+      height = offset.y;
+    }
+    expect(height).toBeGreaterThan(CAT_SCALE.downhillHeight);
+    expect(state.camera.getWorldDirection(new THREE.Vector3()).y).toBeLessThan(0);
+  });
+
+  it("raises the trailing lens past a tread and sweeps it below a low ceiling", () => {
+    const state = walkStand();
+    state.yaw = 0;
+    place(state, true);
+    state.slope = { ...NO_SLOPE, velocity: -0.5 };
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(4, 0.64, 1), new THREE.MeshBasicMaterial());
+    tread.position.set(0, 0.32, 1.3);
+    tread.updateMatrixWorld(true);
+    setTargets(state, [tread]);
+    place(state);
+    expect(state.camera.position.z).toBeCloseTo(CAT_SCALE.distance, 6);
+    expect(state.camera.position.y).toBeGreaterThan(0.64);
+
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(4, 0.2, 4), new THREE.MeshBasicMaterial());
+    ceiling.position.y = 1;
+    ceiling.updateMatrixWorld(true);
+    setTargets(state, [tread, ceiling]);
+    place(state);
+    expect(state.camera.position.y).toBeLessThan(0.9);
+    expect(state.camera.position.z).toBeGreaterThan(0);
+    expect(state.camera.position.z).toBeLessThan(CAT_SCALE.distance);
+  });
+});
+
 describe("Explorer guide stair lens", () => {
   it("uses cat-scale framing on a level preview guide", () => {
     const state = Object.assign(cameraStand(), { previewNext: true, catAvatar: true, mode: "guide", camDistance: CAT_SCALE.distance, pitch: CAT_SCALE.pitch });
