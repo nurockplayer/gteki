@@ -15,6 +15,7 @@ groupLicenses	function	apps/web/src/creditLine.ts
 CAT_MODEL_CREDIT	const	apps/web/src/credits.ts
 DataFileCredit	interface	apps/web/src/credits.ts
 FactsOnlyCredit	interface	apps/web/src/credits.ts
+GINGER_CAT_MODEL_CREDIT	const	apps/web/src/credits.ts
 MODEL_CREDITS	const	apps/web/src/credits.ts
 ModelCredit	interface	apps/web/src/credits.ts
 OverrideCredit	interface	apps/web/src/credits.ts
@@ -63,6 +64,7 @@ CAT_AVATAR_HEIGHT_M	const	apps/web/src/explorer/avatarSelection.ts
 CatGait	type	apps/web/src/explorer/avatarSelection.ts
 CatGaitChoice	type	apps/web/src/explorer/avatarSelection.ts
 DEFAULT_AVATAR_GLB_URL	const	apps/web/src/explorer/avatarSelection.ts
+GINGER_CAT_GLB_URL	const	apps/web/src/explorer/avatarSelection.ts
 SOFT_AVATAR_GLB_URL	const	apps/web/src/explorer/avatarSelection.ts
 avatarGlbUrl	function	apps/web/src/explorer/avatarSelection.ts
 avatarKind	function	apps/web/src/explorer/avatarSelection.ts
@@ -1156,6 +1158,7 @@ buildTobuInterior	function	stations/ikebukuro/scene/depato/tobu-interior.ts
 AccessFences	interface	stations/ikebukuro/scene/fences.ts
 buildAccessFences	function	stations/ikebukuro/scene/fences.ts
 buildFenceCollider	function	stations/ikebukuro/scene/fences.ts
+wireIkebukuroFilmGrade	function	stations/ikebukuro/scene/film-grade-wiring.ts
 FINISH_ROLES	const	stations/ikebukuro/scene/finishes.ts
 FinishManifest	interface	stations/ikebukuro/scene/finishes.ts
 FinishMaps	interface	stations/ikebukuro/scene/finishes.ts

@@ -25,6 +25,12 @@ export interface CatCalibration { walk: number; trot: number; run: number }
 /** #854: each tail bone's share of the meow's lift; the tail points +Z, so a negative rotation lifts it. */
 const TAIL_WEIGHTS: Record<string, number> = { tail_01: 0.35, tail_02: 0.25, tail_03: 0.15, tail_04: 0.15 };
 
+// GLTFLoader strips the dots from the fitted rig's left/right suffixes.
+const GINGER_JOINTS: Record<string, string> = {
+  neck: "neck_02", foreleg_upper_L: "upperarmL", foreleg_lower_L: "forearmL", forepaw_L: "handL",
+  hindpaw_L: "hind_pawL", hindpaw_R: "hind_pawR",
+};
+
 export interface GlbAvatarOptions {
   quality: "low" | "high";
   loader?: AvatarGlbLoader;
@@ -173,22 +179,24 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         () => catPose === "sit" ? "sit" : catPose && catPose !== "idle" ? "idle" : hold,
         () => turnLead, opts.catGait !== undefined ? catVariants(gltf.scene) : undefined, opts.catGait)
       : clipCrossfade(mixer, gltf.animations);
+    const gingerSkin = opts.cat ? gltf.scene.getObjectByName("Cat_A_Ginger001") as THREE.SkinnedMesh | undefined : undefined;
+    const catBone = (name: string) => gltf.scene.getObjectByName((gingerSkin && GINGER_JOINTS[name]) || name);
     // One overlay bone list for both the camera-pitch lift and the meow; any bone may be missing.
     const bones = opts.cat ? ["spine_02", "spine_03", "neck", "head", "ear_L", "ear_R", "foreleg_upper_L", "foreleg_lower_L",
       "tail_01", "tail_02", "tail_03", "tail_04", "hindpaw_L", "hindpaw_R"].map((name) => ({
-      name, bone: gltf.scene.getObjectByName(name), saved: new THREE.Quaternion(),
+      name, bone: catBone(name), saved: new THREE.Quaternion(),
     })) : [];
     const head = opts.cat ? gltf.scene.getObjectByName("head") : undefined;
-    const skin = opts.cat ? gltf.scene.getObjectByName("VIS_cat") as THREE.SkinnedMesh | undefined : undefined;
-    const upper = opts.cat ? gltf.scene.getObjectByName("foreleg_upper_L") : undefined;
-    const lower = opts.cat ? gltf.scene.getObjectByName("foreleg_lower_L") : undefined;
-    const paw = opts.cat ? gltf.scene.getObjectByName("forepaw_L") : undefined;
-    const hindLeft = opts.cat ? gltf.scene.getObjectByName("hindpaw_L") : undefined;
-    const hindRight = opts.cat ? gltf.scene.getObjectByName("hindpaw_R") : undefined;
+    const skin = gingerSkin ?? (opts.cat ? gltf.scene.getObjectByName("VIS_cat") as THREE.SkinnedMesh | undefined : undefined);
+    const upper = opts.cat ? catBone("foreleg_upper_L") : undefined;
+    const lower = opts.cat ? catBone("foreleg_lower_L") : undefined;
+    const paw = opts.cat ? catBone("forepaw_L") : undefined;
+    const hindLeft = opts.cat ? catBone("hindpaw_L") : undefined;
+    const hindRight = opts.cat ? catBone("hindpaw_R") : undefined;
     const standingOffset = normalized.position.clone();
     const hindPivot = new THREE.Vector3();
     const otherHind = new THREE.Vector3();
-    const muzzle = head && skin ? catMuzzle(head, skin) : undefined;
+    const muzzle = head && skin ? catMuzzle(head, skin, Boolean(gingerSkin)) : undefined;
     if (muzzle) {
       geometries.add(muzzle.aperture.geometry);
       materials.add(muzzle.aperture.material);
@@ -332,20 +340,25 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
 }
 
 /** The shipped skin has a closed muzzle and no jaw joint. Flex its lower lip around a dark mouth interior. */
-function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh) {
+function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh, ginger: boolean) {
+  // The ginger body still uses its original +Z mesh coordinates under the baked half-turn.
+  const [lipLow, lipHigh, closedY, openY, lipZ, width, height, depth] = ginger
+    ? [0.502, 0.518, 0.508, 0.483, 0.450, 0.046, 0.036, 0.019]
+    : [0.249, 0.259, 0.252, 0.226, -0.286, 0.029, 0.031, 0.014];
   const positions = skin.geometry.getAttribute("position");
   const jaw = new Float32Array(positions.count * 3);
   for (let i = 0; i < positions.count; i++) {
-    const belowLip = 1 - THREE.MathUtils.smoothstep(positions.getY(i), 0.249, 0.259);
-    const muzzle = 1 - THREE.MathUtils.smoothstep(positions.getZ(i), -0.286, -0.235);
+    const belowLip = 1 - THREE.MathUtils.smoothstep(positions.getY(i), lipLow, lipHigh);
+    const muzzle = ginger ? THREE.MathUtils.smoothstep(positions.getZ(i), 0.398, lipZ)
+      : 1 - THREE.MathUtils.smoothstep(positions.getZ(i), lipZ, -0.235);
     jaw[i * 3 + 1] = -0.057 * belowLip * muzzle;
   }
   skin.geometry.morphAttributes.position = [new THREE.BufferAttribute(jaw, 3)];
   skin.geometry.morphTargetsRelative = true;
   skin.updateMorphTargets();
   const aperture = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0x27151a }));
-  const closed = head.worldToLocal(skin.localToWorld(new THREE.Vector3(0, 0.252, -0.286)));
-  const open = head.worldToLocal(skin.localToWorld(new THREE.Vector3(0, 0.226, -0.286)));
+  const closed = head.worldToLocal(skin.localToWorld(new THREE.Vector3(0, closedY, lipZ)));
+  const open = head.worldToLocal(skin.localToWorld(new THREE.Vector3(0, openY, lipZ)));
   aperture.quaternion.copy(head.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(skin.getWorldQuaternion(new THREE.Quaternion())));
   aperture.position.copy(closed);
   aperture.visible = false;
@@ -355,7 +368,7 @@ function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh) {
     skin.morphTargetInfluences![0] = weight;
     aperture.visible = weight > 0;
     aperture.position.lerpVectors(closed, open, weight);
-    aperture.scale.set(0.029, 0.031 * weight, 0.014);
+    aperture.scale.set(width, height * weight, depth);
   } };
 }
 
