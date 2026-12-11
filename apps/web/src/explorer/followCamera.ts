@@ -91,6 +91,7 @@ export const ARRIVAL_SHOTS: Record<string, { desktop: { heading: number; distanc
 /** Authored landmark opening framing; shoulder places the cat just left of centre. */
 export const OPENING_SHOTS: Record<string, { desktop: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number }; phone: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number } }> = {
   "poi:exit:1": { desktop: { heading: 174, distance: 2.27, height: 1.61, pitch: -14, fov: 64, shoulder: 0.16 }, phone: { heading: 174, distance: 2.46, height: 1.55, pitch: -15, fov: 76, shoulder: 0.28 } },
+  "ikebukuro-arcade": { desktop: { heading: 354, distance: 1.8, height: 1.45, pitch: -4, fov: 60, shoulder: 0.08 }, phone: { heading: 357, distance: 1.8, height: 1.45, pitch: -4, fov: 94, shoulder: 0 } },
   c_g2: { desktop: { heading: 0, distance: 1.54, height: 0.72, pitch: -6, fov: 60, shoulder: 0.08 }, phone: { heading: 0, distance: 1.54, height: 0.72, pitch: -6, fov: 64, shoulder: 0 } },
 };
 

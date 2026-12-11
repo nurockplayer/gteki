@@ -2215,7 +2215,7 @@ export class Explorer {
 
   setMode(mode: ExplorerMode): void {
     if (this.mode === mode) return;
-    if (mode === "overview" && this.openingOrigin === "c_g2") this.setOpeningShot(null);
+    if (mode === "overview" && (this.openingOrigin === "c_g2" || this.openingOrigin === "ikebukuro-arcade")) this.setOpeningShot(null);
     const previous = this.mode;
     this.arrivalState = "ended";
     this.arrivalRearm = false;

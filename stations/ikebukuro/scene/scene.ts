@@ -36,6 +36,7 @@ import kitPlacements from "./kit_placements.json";
 import columnsFile from "./columns.json";
 import shopPlacements from "./shop_placements.json";
 import shopOpenings from "./shop_openings.json";
+import { withOpeningArcade } from "./opening-shops.ts";
 import interactionData from "./interactables.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import graph from "../gteki/graph.json";
@@ -704,10 +705,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const columns = (columnsFile as unknown as ColumnsFile).columns;
   const columnKit = await loadColumnKit(THREE, ctx, kitManifest as KitManifest,
     centralKit ? columns.filter(c => !centralKit.columns.has(c.id)) : columns, low);
-  // Curated shopfronts (#209): visual only, in the surveyed PLATEAU openings; they never enter the walker's world.
-  const shopKit = await loadShopKit(THREE, ctx, kitManifest as KitManifest,
+  // Keep the opening arcade visual-only, like the existing curated shopfronts.
+  const shopInputs = withOpeningArcade(ctx.previewNext === true,
     [...(shopPlacements as unknown as { shops: Shop[] }).shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
-    [...(shopOpenings as unknown as { openings: Opening[] }).openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], low);
+    [...(shopOpenings as unknown as { openings: Opening[] }).openings, ...(ctx.privateShops?.openings ?? [])] as Opening[]);
+  const shopKit = await loadShopKit(THREE, ctx, kitManifest as KitManifest, shopInputs.shops, shopInputs.openings, low);
   // Phones keep the sign frames but not their rods: with rods all 119 frames are ~40k triangles, without ~19k.
   const signKit = await loadSignKit(THREE, ctx, kitManifest as KitManifest, low, { omitPhoneRods: true });
   const fences = buildAccessFences(THREE, accessFences as AccessFences, toRenderer, kit.railed);

@@ -349,9 +349,10 @@ function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: 
       g.fillStyle = "#3a3a3a"; g.fillRect(slot.x, slot.y + slot.h * 0.94, slot.w, slot.h * 0.06);
       return;
     }
-    g.fillStyle = "#fbfaf7";
+    const arcade = sign.shop.startsWith("ikb-opening-");
+    g.fillStyle = arcade ? sign.accent : "#fbfaf7";
     g.fillRect(slot.x, slot.y, slot.w, slot.h);
-    g.fillStyle = sign.accent;
+    g.fillStyle = arcade ? "#ffe6b9" : sign.accent;
     g.fillRect(slot.x, slot.y + slot.h * 0.88, slot.w, slot.h * 0.12);
     if (i >= bladeStart) {
       g.textAlign = "center"; g.textBaseline = "middle";
@@ -372,11 +373,11 @@ function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: 
     const scale = Math.min(1, slot.w * 0.88 / (jaWidth + gap + enWidth));
     const x = slot.x + (slot.w - (jaWidth + gap + enWidth) * scale) / 2;
     const textY = slot.y + slot.h * 0.44;
-    g.fillStyle = signTextColour(sign.accent);
+    g.fillStyle = arcade ? "#fff8e9" : signTextColour(sign.accent);
     g.font = `700 ${jaSize * scale}px ${FONT}`;
     g.fillText(sign.ja, x, textY);
     if (sign.en) {
-      g.fillStyle = "#5b6168";
+      g.fillStyle = arcade ? "#fff8e9" : "#5b6168";
       g.font = `500 ${enSize * scale}px ${FONT}`;
       g.fillText(sign.en, x + (jaWidth + gap) * scale, textY);
     }
