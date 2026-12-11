@@ -356,11 +356,15 @@ export function buildFrontageDisplay(
       box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, "#ffda9d");
       box(-0.48, 0.815, 0, 0.05, 0.21, caseSpan - 0.06, "#fff2c2");
       box(0.066, 0.699, 0, 0.014, 0.032, caseSpan - 0.06, "#fff5d4");
-      const items = phone ? 4 : 14;
+      const arrivalStock = style === styles["seibu-ikebukuro"] && floor.level === "B1" && caseTones;
+      if (arrivalStock) box(0, 0.05, 0, 1.05, 0.10, caseSpan, "#65432b");
+      const items = arrivalStock ? 9 : phone ? 4 : 14;
+      const pitch = arrivalStock ? caseSpan / items : caseSpan / (items + 1);
       for (const [dx, shelfY] of [[0.29, 0.57], [-0.16, 0.71]] as const) {
         for (let j = 0; j < items; j++) {
-          const h = 0.09 + (j % 3) * 0.015;
-          box(dx, shelfY + h / 2, (j - (items - 1) / 2) * caseSpan / (items + 1), 0.16, h, 0.17, tones[j % tones.length]!);
+          const h = (arrivalStock ? 0.16 : 0.09) + (j % 3) * 0.015;
+          box(dx, shelfY + h / 2, (j - (items - 1) / 2) * pitch,
+            arrivalStock ? 0.28 : 0.16, h, arrivalStock ? pitch * 0.91 : 0.17, tones[j % tones.length]!);
         }
       }
       return;

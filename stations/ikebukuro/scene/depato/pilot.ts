@@ -73,10 +73,16 @@ const plan = () => depatoLayout({
   floorTreatments: {
     B1: {
       display: "showcases", finish: "food-hall", directory: "framed",
-      // Paired food counter rows flank the B1 South Entrance, beyond the turn to the escalators.
-      features: ([1, -1] as const).flatMap((facing, side) => [76, 79.84, 83.68, 87.52].map((z, i) => ({
-        point: [15 - facing * 2.3, z] satisfies PlanPoint,
-        listing: i * 2 + side, facing,
+      // Leave an open landing and a visible gap between the two-sided rows' cases.
+      features: ([1, -1] as const).flatMap((facing, side) => [77, 82.2, 87.4, 92.6].map((z, i) => ({
+        point: [15 - facing * 3.6, z] satisfies PlanPoint,
+        listing: i * 2 + side, facing, width: 3.2,
+        goods: ([
+          ["#884221", "#b56314", "#cf8a32"],
+          ["#59311f", "#9e4923", "#b96a2a"],
+          ["#624120", "#9b521a", "#355728"],
+          ["#792e24", "#a74c24", "#bd862c"],
+        ] as const)[i * 2 + side],
       }))),
       wallMarker: [26.9055, 167.03],
     },
