@@ -188,7 +188,12 @@ function indoorBake(m: THREE.MeshStandardMaterial, lightMap: THREE.Texture, inte
   };
 }
 
-export async function loadExitOpening(ctx: SceneContext, look: StationLook, deferLightMap = false) {
+export async function loadExitOpening(ctx: SceneContext, look: StationLook, deferLightMap = false): Promise<{
+  look: StationLook;
+  root: THREE.Group;
+  prepareLightMap?(): void;
+  dispose(): void;
+}> {
   const night = look === "night";
   const bake = night ? "dusk" : "anime";
   const { root, lightMap } = deferLightMap
