@@ -120,8 +120,13 @@ function attachEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crow
   scene.root.add(commuter.root);
   crowd.setStagedCommuter(feet);
   let disposed = false;
+  let episodeAudio = ctx.audio;
   let episode: ReturnType<typeof import("./shinjuku-episode.ts").default> | undefined;
   return {
+    startAudio(audio: NonNullable<Parameters<BuildScene>[0]["audio"]>) {
+      scene.startAudio?.(audio);
+      episodeAudio = audio;
+    },
     forEachCommuterUpperBody(visit: Parameters<NonNullable<StationScene["forEachCommuterUpperBody"]>>[0]) {
       scene.forEachCommuterUpperBody?.(visit);
       commuter.forEachCommuterUpperBody(visit);
@@ -145,7 +150,7 @@ function attachEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crow
     },
     update(dt: number, t: number, camera?: THREE.Camera) {
       scene.update?.(dt, t, camera);
-      episode?.update(dt);
+      episode?.update(dt, episodeAudio);
     },
     dispose() {
       disposed = true;
