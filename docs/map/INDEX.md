@@ -53,6 +53,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Shared reflection probes (2026-12-05 JST): procedural zone palettes, offline PMREM baking and a next-preview material helper · `stations/shared/reflection-probes.ts`
 - Shared station wear kit (2026-12-05 JST) · PBR wall, column and steel wear with instanced conduits, vents, poster frames and stair nosings · `stations/shared/station-wear-kit.ts`.
 - Shared hero cat roster (2026-12-06 JST) · localized profiles, URL and storage selection, and station cameo assignments in `stations/shared/cat-roster.ts`.
+- Tokyo Eki-Stamp discovery (2026-12-11 JST) · station-local spots, shop reactions and stamp progress in `stations/shared/cat-explore-game.ts` · [[web-ui]].
 - Shinjuku department-store exteriors (2026-11-22 JST): `stations/shinjuku/scene/department-stores.ts`, `stations/shinjuku/data/department-stores.json`, `stations/shinjuku/tools/import-department-stores.ts`; nearest-exit evidence in `tests/e2e/specs/31-shinjuku-department-stores.spec.ts` · [[web-explorer]]. Entrance mappings remain with the data lead.
 - Ikebukuro: data (`stations/ikebukuro/gteki/`), scene (`stations/ikebukuro/scene/`), pipeline (`stations/ikebukuro/pipeline/`), lane docs (`stations/ikebukuro/docs/`), entry point `stations/ikebukuro/README.md` · data generation and receipts: [[data-stations]]; scene: no note yet (station lead)
 - Ikebukuro rail preview (2026-11-26 JST): next-only rail data and approach-loaded scene lanes · `stations/ikebukuro/scene/rail.ts` · [[ikebukuro-rail]]

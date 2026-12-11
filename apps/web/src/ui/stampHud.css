@@ -1,0 +1,84 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: GTEki contributors
+ */
+.stamp-hud { flex: none; }
+.stamp-hud :is(.stamp-pill, .stamp-passport, .stamp-toast) {
+  color: var(--text);
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--shadow);
+}
+.stamp-hud .stamp-pill {
+  min-height: 40px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.stamp-hud .stamp-pill:is(:hover, [aria-expanded="true"]) { border-color: var(--accent); }
+.app[data-mode="guide"] .stamp-hud { margin-left: auto; }
+.app[data-mode="guide"] .stamp-pill { min-height: 28px; }
+.stamp-passport {
+  position: fixed;
+  top: max(68px, calc(var(--topbar-bottom, 50px) + 10px));
+  right: 16px;
+  box-sizing: border-box;
+  width: min(300px, calc(100% - 32px));
+  max-height: min(65dvh, 420px);
+  overflow: auto;
+  padding: 14px;
+  border-radius: 16px;
+}
+.stamp-passport h2 { color: var(--accent); margin: 0 0 10px; font-size: 15px; }
+.stamp-passport ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.stamp-passport li {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.stamp-passport li[data-collected="true"] { color: var(--text); background: rgba(94, 240, 255, .09); }
+.stamp-passport li span { text-align: center; font-size: 15px; }
+.stamp-toast {
+  position: fixed;
+  top: calc(max(112px, var(--topbar-bottom, 50px) + 58px));
+  left: 16px;
+  box-sizing: border-box;
+  max-width: min(220px, calc(100% - 168px));
+  padding: 9px 12px;
+  border-radius: 12px;
+  pointer-events: none;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.stamp-toast strong { display: block; margin-bottom: 2px; color: var(--accent); }
+.stamp-toast:not([hidden]) { animation: stamp-arrive 160ms ease-out; }
+@keyframes stamp-arrive {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+@media (max-width: 720px) {
+  .topbar > .stamp-hud {
+    position: absolute;
+    inset: calc(100% + 4px) 24px auto 0;
+    display: grid;
+    justify-items: center;
+    pointer-events: none;
+  }
+  .stamp-hud :is(.stamp-pill, .stamp-passport) { pointer-events: auto; }
+  .stamp-hud .stamp-pill { min-height: 44px; }
+  .app:has(.stamp-hud) .panel {
+    top: max(calc(58px + env(safe-area-inset-top)), calc(var(--topbar-bottom, 58px) + 52px));
+  }
+  .stamp-passport { top: calc(var(--topbar-bottom, 58px) + 52px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp-hud .stamp-pill { transition: none; }
+  .stamp-toast:not([hidden]) { animation: none; }
+}

@@ -694,6 +694,8 @@ railStationName	function	apps/web/src/ui/railTravel.ts
 shortStationLabel	function	apps/web/src/ui/shortStationLabel.ts
 SpawnOrigin	type	apps/web/src/ui/spawnHeading.ts
 spawnHeading	function	apps/web/src/ui/spawnHeading.ts
+StampHud	interface	apps/web/src/ui/stampHud.ts
+createStampHud	function	apps/web/src/ui/stampHud.ts
 printedFloor	function	apps/web/src/ui/tenantDisplay.ts
 tenantAsOfNote	function	apps/web/src/ui/tenantDisplay.ts
 tenantCheckedDate	function	apps/web/src/ui/tenantDisplay.ts
@@ -1375,6 +1377,17 @@ CatCameraState	interface	stations/shared/cat-camera-rig.ts
 clampCameraAgainstObstacle	function	stations/shared/cat-camera-rig.ts
 createCatCameraState	function	stations/shared/cat-camera-rig.ts
 stepCatCameraRig	function	stations/shared/cat-camera-rig.ts
+DISCOVERY_SPOTS	const	stations/shared/cat-explore-game.ts
+DiscoverySpot	interface	stations/shared/cat-explore-game.ts
+ExplorePosition	interface	stations/shared/cat-explore-game.ts
+ExploreState	interface	stations/shared/cat-explore-game.ts
+ExploreStation	type	stations/shared/cat-explore-game.ts
+createExploreState	function	stations/shared/cat-explore-game.ts
+getExploreSummary	function	stations/shared/cat-explore-game.ts
+loadExploreProgress	function	stations/shared/cat-explore-game.ts
+saveExploreProgress	function	stations/shared/cat-explore-game.ts
+serializeExploreProgress	function	stations/shared/cat-explore-game.ts
+stepExploreDiscovery	function	stations/shared/cat-explore-game.ts
 CatCameoSpot	interface	stations/shared/cat-roster.ts
 HERO_CAT_ROSTER	const	stations/shared/cat-roster.ts
 HeroCatId	type	stations/shared/cat-roster.ts

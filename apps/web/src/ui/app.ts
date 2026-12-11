@@ -49,6 +49,7 @@ import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
 import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
+import type { StampHud } from "./stampHud.ts";
 
 /** IANA time zone of the supported stations; routes are timed in it and waits name it. */
 const STATION_TIME_ZONE = "Asia/Tokyo";
@@ -177,6 +178,7 @@ export class App {
   /** When the last IME composition ended anywhere on the page; the guide keys ignore its confirming keys. */
   private compositionEndMs = -Infinity;
   private readonly interactionPrompt = new InteractionPrompt(() => this.t, () => this.explorer.interact(), (text) => this.ui.live.announce(text));
+  private stampHud: StampHud | null = null;
 
   constructor(private readonly root: HTMLElement) {
     this.panelFold = new PanelFold(root, this.ui.panel, this.ui.panelEntry, () => Boolean(this.explorer?.sceneError));
@@ -184,6 +186,7 @@ export class App {
 
   dispose(): void {
     this.ui.minimap.dispose();
+    this.stampHud?.dispose();
   }
 
   private get t() {
@@ -284,6 +287,7 @@ export class App {
       this.s.lang = this.s.lang === "ja" ? "en" : "ja";
       this.renderStationSelect();
       this.ui.minimap.setLang(this.s.lang);
+      this.stampHud?.setLanguage(this.s.lang);
       this.layoutText();
       this.interactionPrompt.refresh();
       this.refreshAll();
@@ -573,6 +577,7 @@ export class App {
   private stationReady = false;
 
   private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine", freshOpening = false): Promise<void> {
+    if (this.stampHud) { this.stampHud.dispose(); this.stampHud = null; }
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
     if (!this.coldOpen) this.panelFold.open();
     this.ui.railBtn.hidden = true;
@@ -622,10 +627,15 @@ export class App {
       this.s.router = createRouter(loaded.bundle, { allowUnverified: PRIVATE_BUILD });
       this.s.search = createSearchIndex(loaded.bundle);
       const ready = await this.explorer.loadStation(loaded, this.s.router);
+      const stamps = ready && this.explorer.previewNext ? await import("./stampHud.ts") : null;
       if (!current()) { this.removeBootCard(); return; }
       this.identityView.hideCard();
       if (!ready) { if (this.coldOpen) { this.dismissColdOpen(); this.panelFold.open(); } return; }
       this.ui.minimap.setStation(loaded.bundle, this.s.lang);
+      if (stamps) this.stampHud = stamps.createStampHud({
+        root: this.ui.topbar, previewNext: true, station: entry.key, lang: this.s.lang, storage: safeStorage(),
+        getPlayerPos: () => this.explorer.currentMode === "overview" ? null : this.explorer.avatarEnu,
+      });
       this.toast(this.explorer.sceneError ? `${this.t.sceneFallback}: ${this.explorer.sceneError}` : "", this.explorer.sceneError ? 6000 : 0);
       // Beneath the search fields (the toast fades): the 3D scene failed and the line map is shown instead.
       if (this.explorer.sceneError) this.mascotSay({ kind: "scene_fallback" }, this.ui.panel);
