@@ -22,19 +22,19 @@ describe("Stray camera wiring", () => {
     }
   });
 
-  it("snaps to a low idle pose and eases the boom and lens out at running speed", () => {
+  it("snaps to a waist-level idle pose and eases the boom and lens out at running speed", () => {
     const start = stepStrayCamera(null, idle, 1 / 60)!;
-    expect(start.position.y - idle.catPos.y).toBeCloseTo(0.52);
-    expect(start.position.z).toBeCloseTo(1.55);
+    expect(start.position.y - idle.catPos.y).toBeCloseTo(0.95);
+    expect(start.position.z).toBeCloseTo(1.9);
     expect(start.lookAt.z).toBeLessThan(idle.catPos.z);
     expect(start.fovDeg).toBe(50);
 
     const running = { ...idle, speed: 3 };
     const first = stepStrayCamera(start, running, 1 / 60)!;
-    expect(first.position.z).toBeGreaterThan(1.55);
+    expect(first.position.z).toBeGreaterThan(1.9);
     expect(first.fovDeg).toBeLessThan(56);
     const settled = stepStrayCamera(first, running, 1)!;
-    expect(settled.position.z).toBeCloseTo(1.85);
+    expect(settled.position.z).toBeCloseTo(2.15);
     expect(settled.fovDeg).toBeCloseTo(56);
   });
 
@@ -48,25 +48,25 @@ describe("Stray camera wiring", () => {
     expect(bypassed).toBeNull();
     const catPos = { x: 20, y: 6, z: 10 };
     const resumed = stepStrayCamera(bypassed, { ...idle, catPos }, 1 / 60)!;
-    expect(resumed.position).toEqual({ x: 20, y: 6.52, z: 11.55 });
+    expect(resumed.position).toEqual({ x: 20, y: 6.95, z: 11.9 });
   });
 
   it("snaps an active rig after a teleport", () => {
     const start = stepStrayCamera(null, idle, 1 / 60);
     const catPos = { x: 20, y: 6, z: 10 };
     const teleported = stepStrayCamera(start, { ...idle, catPos, snap: true }, 1 / 60)!;
-    expect(teleported.position).toEqual({ x: 20, y: 6.52, z: 11.55 });
+    expect(teleported.position).toEqual({ x: 20, y: 6.95, z: 11.9 });
   });
 
   it("keeps all four near-plane corners clear of a wall beside the camera ray", () => {
     const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
     const wall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2, 4), new THREE.MeshBasicMaterial());
-    wall.position.set(0.11, 2.52, 1);
+    wall.position.set(0.11, 2.95, 1);
     wall.updateMatrixWorld();
     const bounds = new THREE.Box3().setFromObject(wall);
     const state = stepStrayCamera(null, idle, 1 / 60)!;
 
-    placeStrayCamera(camera, state, new THREE.Vector3(0, 2.52, 0), new THREE.Raycaster(), [wall], new Set());
+    placeStrayCamera(camera, state, new THREE.Vector3(0, 2.95, 0), new THREE.Raycaster(), [wall], new Set());
     camera.updateMatrixWorld();
     const corners = [-1, 1].flatMap(x => [-1, 1].map(y => new THREE.Vector3(x, y, -1).unproject(camera)));
     expect(corners.map(corner => bounds.containsPoint(corner))).toEqual([false, false, false, false]);

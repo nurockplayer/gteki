@@ -65,6 +65,7 @@ it.each([
     const box = new THREE.Box3(new THREE.Vector3().fromArray(local), new THREE.Vector3().fromArray(local, 3))
       .translate(explorer["pos"]);
     const time = `at ${frame / 60} s`;
+    expect.soft(camera.position.y - cameraDriver.pos.y, time).toBeLessThan(2.5);
     expect.soft(box.distanceToPoint(camera.position), time).toBeGreaterThan(.08);
     camera.updateMatrixWorld();
     const corners = boxCorners(box).map((p) => p.project(camera));
