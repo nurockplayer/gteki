@@ -112,7 +112,7 @@ function crowdNearCull(crowd: Crowd): NonNullable<StationScene["setCameraNearFad
   return (_startM, endM) => crowd.setCameraNearFade(endM, endM);
 }
 
-function attachEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, envMap: THREE.Texture, hallY: number, runs: readonly Run[]) {
+function attachEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, envMap: THREE.Texture, hallY: number, runs: readonly Run[], nodeZ: ReadonlyMap<string, number>) {
   const { THREE: T } = ctx;
   // B1 route-side floor, facing back toward the cat and clear of the shopfronts.
   const feet = new T.Vector3(-55.96, openingPose.position.z, -210.32);
@@ -135,8 +135,8 @@ function attachEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crow
     startPlayablePresentation() {
       void import("./shinjuku-episode.ts").then(({ default: buildEpisode }) => {
         if (disposed) return;
-        episode = buildEpisode(T, crowd.commuterParts, envMap, hallY, commuter, runs, crowd.setStagedCommuter);
-        scene.root.add(episode.root, episode.rider!);
+        episode = buildEpisode(T, crowd.commuterParts, envMap, hallY, commuter, runs, crowd.setStagedCommuter, { bundle: ctx.bundle, nodeZ });
+        scene.root.add(episode.root, episode.rider!, episode.gloveDetour!.root);
         crowd.setStagedCommuter(episode.root.position);
       });
     },
@@ -145,6 +145,8 @@ function attachEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crow
       episode?.approach(position);
     },
     rideCue(position: THREE.Vector3, riding: boolean) { return episode?.rideCue(position, riding); },
+    guideDetour() { return episode?.gloveDetour; },
+    startSniff(position: THREE.Vector3) { return episode?.gloveDetour?.startSniff(position) ?? null; },
     swatTarget(position: THREE.Vector3) { return episode?.swatTarget(position) ?? null; },
     startSwat(position: THREE.Vector3, audio?: Parameters<NonNullable<StationScene["startAudio"]>>[0]) {
       return episode!.startSwat(position, audio);
@@ -880,7 +882,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   markScene("assemble-end");
   if (ctx.previewNext && crowd && envTarget) {
     const hallY = layout.nodeZ.get("n:1ecbdf77f58f423fa3142d1b71e078bf")!;
-    scene = { ...scene, ...attachEpisode(ctx, scene, crowd, envTarget.texture, hallY, built.escalators.map(({ run }) => run)) };
+    scene = { ...scene, ...attachEpisode(ctx, scene, crowd, envTarget.texture, hallY, built.escalators.map(({ run }) => run), layout.nodeZ) };
   }
   return b1 ? streamHeroZones(ctx, scene, [b1]) : scene;
 };

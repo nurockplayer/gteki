@@ -277,6 +277,7 @@ instructionIndexAt	function	apps/web/src/explorer/guideSteps.ts
 instructionStartsM	function	apps/web/src/explorer/guideSteps.ts
 jumpTarget	function	apps/web/src/explorer/guideSteps.ts
 advanceGuide	function	apps/web/src/explorer/guideStops.ts
+guideDetourJoin	function	apps/web/src/explorer/guideStops.ts
 guideStops	function	apps/web/src/explorer/guideStops.ts
 seekGuideState	function	apps/web/src/explorer/guideStops.ts
 IDENTITY_NUDGE_MAX_PX	const	apps/web/src/explorer/identityBoards.ts

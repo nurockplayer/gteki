@@ -35,7 +35,7 @@ import type { CatCameraState } from "../../../../stations/shared/cat-camera-rig.
 import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
 import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
-import { advanceGuide, seekGuideState } from "./guideStops.ts";
+import { advanceGuide, guideDetourJoin, seekGuideState } from "./guideStops.ts";
 import { POSTFX_NEXT, POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings, type PostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
@@ -460,7 +460,7 @@ export class Explorer {
   private firstPerson = false;
   private mode: ExplorerMode = "overview";
   private moving = false;
-  private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; routeNodes?: readonly string[]; nextLabelNode?: string; modeledEndDestination: string | null } | null = null;
+  private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; routeNodes?: readonly string[]; nextLabelNode?: string; modeledEndDestination: string | null; detour?: { point: THREE.Vector3; s: number; phase: "leaving" | "away" | "joining" | "joined" } } | null = null;
   /** Every stop of the running guide (`guide.stops` is consumed as they are reached; a seek restores the ones still ahead). */
   private openingState: "waiting" | "active" | "ended" = "waiting";
   private openingOrigin: string | OpeningPose | null = null;
@@ -4062,8 +4062,9 @@ export class Explorer {
   private catVerb(verb: "meow" | "sit" | "rub"): void {
     if (!this.catVerbsActive()) return;
     this.catStillSeconds = 0;
-    const toward = verb === "sit" ? undefined : this.stationScene?.reactToCat?.(verb, this.pos) ?? undefined;
-    const kind = verb === "rub" && !toward ? "sniff" : verb;
+    const prop = verb === "rub" ? this.stationScene?.startSniff?.(this.pos) : null;
+    const toward = prop ?? (verb === "sit" ? undefined : this.stationScene?.reactToCat?.(verb, this.pos) ?? undefined);
+    const kind = verb === "rub" && (prop || !toward) ? "sniff" : verb;
     const pose: NonNullable<Explorer["catPose"]> = { kind, seconds: 0, toward };
     this.catPose = pose;
     if (kind === "rub" && toward) {
@@ -4121,6 +4122,11 @@ export class Explorer {
     const pawWeight = pose?.swat?.(this.avatar, this.pos, pose.seconds);
     this.avatarRig?.setCatPose?.(pose?.kind ?? null, pose?.seconds ?? 0, pose?.rub?.side,
       pose?.kind === "swat" ? pose.toward : undefined, pawWeight);
+    if (pose?.kind === "sniff" && pose.toward) {
+      const heading = Math.atan2(pose.toward.x - this.pos.x, pose.toward.z - this.pos.z);
+      const turn = THREE.MathUtils.smoothstep(pose.seconds, 0, 0.24);
+      this.avatar.rotation.y = this.bodyYaw + angleDelta(this.bodyYaw, heading) * turn;
+    }
     if (pose?.rub) {
       const { seconds, rub: { yaw, side, shin, inPlace } } = pose;
       const { target, blend, heading: arcHeading } = this.catRubFrame(yaw, side, shin, seconds);
@@ -4258,8 +4264,28 @@ export class Explorer {
   private stepGuide(dt: number): void {
     const g = this.guide;
     if (!g) return;
-    const look = this.input.consumeLook();
     const mv = this.input.move();
+    const walking = mv.x !== 0 || mv.y !== 0;
+    const detour = g.detour;
+    if (detour && detour.phase !== "joined") {
+      if (detour.phase !== "joining") {
+        this.stepWalk(dt);
+        const gap = this.pos.distanceTo(detour.point);
+        if (gap > 1.45) detour.phase = "away";
+        if (gap > 0.7 || (walking && detour.phase === "leaving")) return;
+        detour.phase = "joining";
+      }
+      const gap = this.pos.distanceTo(detour.point);
+      this.pos.lerp(detour.point, gap > 0 ? Math.min(1, dt * WALK / gap) : 1);
+      if (gap <= dt * WALK) {
+        g.s = detour.s;
+        detour.phase = "joined";
+        this.moving = false;
+      }
+      return;
+    }
+    if (!walking && detour) delete g.detour;
+    const look = this.input.consumeLook();
     const input = Boolean(look.dx || look.dy || look.zoom || mv.x || mv.y);
     const wasArrival = this.arrivalState === "active";
     this.arrivalState = arrivalShotState(this.arrivalState, this.previewNext, this.arrivalDestination, false, input);
@@ -4273,7 +4299,19 @@ export class Explorer {
     }
     this.pitch = THREE.MathUtils.clamp(this.pitch - look.dy * 0.0032, LOOK_PITCH.min, LOOK_PITCH.max);
     if (input) this.guideIdentityHoldS = 0;
-    if (mv.x !== 0 || mv.y !== 0) {
+    if (walking && !g.detour) {
+      const branch = this.catAvatar ? this.stationScene?.guideDetour?.() : undefined;
+      if (branch && g.routeNodes?.includes(branch.junctionId) && this.pos.distanceToSquared(branch.entrance) <= 1.45 ** 2) {
+        const direction = new THREE.Vector3(
+          Math.cos(this.yaw) * mv.x - Math.sin(this.yaw) * mv.y, 0,
+          -Math.sin(this.yaw) * mv.x - Math.cos(this.yaw) * mv.y,
+        ).normalize();
+        if (branch.end.clone().sub(branch.entrance).normalize().dot(direction) > 0.65) {
+          const join = guideDetourJoin(g.pts, g.cum, branch.entrance)!;
+          g.detour = { ...join, phase: "leaving" };
+          return;
+        }
+      }
       // Taking the controls hands over to free walking at the current spot.
       this.guide = null;
       this.setMode("walk");
@@ -4513,7 +4551,16 @@ export class Explorer {
     if (verb && verbWeight > 0) {
       const cat = verb.rub ? this.avatar.position : this.pos;
       const person = verb.toward;
-      if (person) {
+      if (person && verb.kind === "sniff") {
+        const approach = person.clone().sub(cat);
+        const angle = Math.atan2(approach.x, approach.z) - 1.16;
+        const lifting = THREE.MathUtils.smoothstep(verb.seconds, 1.25, 2);
+        const range = (portrait ? 1.6 : 1.35) + 0.7 * lifting;
+        verbTarget = cat.clone().lerp(person, 0.64);
+        verbTarget.y += 0.18 + 0.48 * lifting;
+        desired.lerp(verbTarget.clone().setY(cat.y + 0.37)
+          .add(new THREE.Vector3(Math.sin(angle) * range, 0, Math.cos(angle) * range)), verbWeight);
+      } else if (person) {
         const between = person.clone().sub(this.pos).setY(0);
         const gap = between.length();
         const bearing = Math.atan2(-between.z, between.x);
@@ -4584,7 +4631,7 @@ export class Explorer {
     ), FOLLOW.aim);
     if (verbTarget) {
       const direction = verbTarget.sub(position);
-      if (verb?.toward) {
+      if (verb?.toward && verb.kind !== "sniff") {
         const cat = this.catWorldBox().getCenter(new THREE.Vector3()).sub(position);
         const catOffset = phoneMeow ? 0.10 : portrait && verb.rub ? 0.29 : 0.20;
         let azimuth = Math.atan2(-cat.x, -cat.z) - Math.atan(catOffset * tanHalfFov * this.camera.aspect);
