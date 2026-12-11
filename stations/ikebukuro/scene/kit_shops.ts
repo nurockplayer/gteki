@@ -369,7 +369,10 @@ interface ShopStrip {
   /** Y rotation of the frontage in renderer space, where the shop faces local +Z. */
   yawDeg: number;
   fasciaHeight?: number;
-  counters: readonly { width: number; ja: string; en: string; accent: string; display: keyof typeof STRIP_BACKDROPS; keeper?: 0 | 1 }[];
+  counters: readonly {
+    width: number; ja: string; en: string; accent: string; display: keyof typeof STRIP_BACKDROPS; keeper?: 0 | 1;
+    secondSign?: { ja: string; en: string; accent: string };
+  }[];
 }
 
 /** Two shallow display bays per counter, with one atlas and one frustum-culled batch per stretch. */
@@ -434,7 +437,7 @@ export function buildShopStrip(
     g.fillStyle = backdrop;
     g.fillRect(x, 0, cell, cell * 0.72);
     const fascia = { x, y: cell + 4, w: cell, h: cell * 0.25 - 8 };
-    paintColouredFascia(g, fascia, counter);
+    if (!counter.secondSign) paintColouredFascia(g, fascia, counter);
     const display = { x: x + 2, y: 2, w: cell - 4, h: cell * 0.72 - 4 };
     const label = (text: string, variant: number, cx: number, y: number, z: number, width: number, height: number, menu = false) => {
       const slot = { x: x + variant * cell / 2 + 2, y: cell * (menu ? 1.265 : 0.75), w: cell / 2 - 4, h: cell * (menu ? 0.12 : 0.2) };
@@ -446,19 +449,26 @@ export function buildShopStrip(
       add(new THREE.PlaneGeometry(width, height), cx, y, z, slot);
     };
     const bay = counter.width / 2;
-    for (const variant of [0, 1]) {
+    for (const variant of [0, 1] as const) {
       const centre = left + bay * (variant + 0.5);
       const width = bay - 0.11;
+      const baySign = variant === 1 && counter.secondSign ? counter.secondSign : counter;
+      const accent = baySign.accent;
       const staffed = counter.keeper === variant;
-      if (staffed) keepers.push({ position: new THREE.Vector3(centre, 0, 0.365).applyMatrix4(matrix), yaw, accent: counter.accent });
+      if (staffed) keepers.push({ position: new THREE.Vector3(centre, 0, 0.365).applyMatrix4(matrix), yaw, accent });
       if (street) {
         box(centre, 1.71, 0.08, bay - 0.024, 3.42, 0.2, "#a19487");
         add(new THREE.PlaneGeometry(bay - 0.12, 2.39), centre, 1.25, backZ, display);
         for (const side of [-1, 1]) {
-          box(centre + side * (bay / 2 - 0.08), 1.71, 0.34, 0.12, 3.42, 0.68, counter.accent);
+          box(centre + side * (bay / 2 - 0.08), 1.71, 0.34, 0.12, 3.42, 0.68, accent);
         }
-        box(centre, 2.91, 0.34, bay, 1.02, 0.68, counter.accent);
+        box(centre, 2.91, 0.34, bay - 0.024, 1.02, 0.68, accent);
         box(centre, 2.38, 0.49, width, 0.04, 0.22, "#fff1c5");
+        if (counter.secondSign) {
+          const slot = { ...fascia, x: fascia.x + variant * cell / 2 + 2, w: cell / 2 - 4 };
+          paintColouredFascia(g, slot, baySign);
+          add(new THREE.PlaneGeometry(bay - 0.024, strip.fasciaHeight ?? 0.98), centre, 2.93, 0.691, slot);
+        }
       } else {
         box(centre, 1.1, 0.08, bay - 0.024, 2.2, 0.2, "#c9b8a3");
         add(new THREE.PlaneGeometry(bay - 0.095, 1.12), centre, 1.14, backZ, display);
@@ -489,21 +499,27 @@ export function buildShopStrip(
           }
           label("入口  ▶", variant, centre, 2.18, 0.59, 1.1, 0.26);
         } else {
-          cabinet(0.65, 0.32, "#514361");
-          for (const [j, colour] of ["#8d586d", "#466578", "#675982"].entries()) {
+          cabinet(0.58, 0.32, accent);
+          for (const [j, colour] of ["#b94e57", "#357a89", "#b47838"].entries()) {
             const machineX = centre + (j - 1) * 0.78;
-            box(machineX, 1.27, 0.43, 0.69, 1.22, 0.47, colour);
-            box(machineX, 1.44, 0.67, 0.54, 0.62, 0.02, "#303241");
-            for (const [dx, lamp] of [[-0.15, "#f2a595"], [0, "#f3da8d"], [0.15, "#8ad1c4"]] as const) {
-              box(machineX + dx, 1.42 + dx, 0.685, 0.099, 0.115, 0.015, lamp);
+            box(machineX, 1.21, 0.43, 0.69, 1.22, 0.47, colour);
+            box(machineX, 1.41, 0.67, 0.54, 0.61, 0.02, "#fff2ce");
+            for (const [dx, y, shell] of [[-0.13, 1.29, "#f58c75"], [0.12, 1.32, "#e6bc54"], [0, 1.51, "#8bcfc2"]] as const) {
+              oval(machineX + dx, y, 0.686, 0.21, 0.21, 0.068, shell);
             }
-            box(machineX, 1.06, 0.67, 0.62, 0.10, 0.17, "#cba0a1");
+            box(machineX, 0.96, 0.68, 0.22, 0.14, 0.05, "#493831");
           }
-          label("プライズ", variant, centre, 2.12, 0.54, 1.28, 0.31);
+          label("カプセルトイ", variant, centre, 2.12, 0.54, width - 0.18, 0.37);
         }
       } else if (counter.display === "cornerMarket") {
         cabinet(0.85, 0.39, variant ? "#536654" : "#975b37");
-        label(variant ? "コンビニ · DAILY GOODS" : "持ち帰り · TAKEAWAY", variant, centre, 2.07, 0.61, width - 0.24, 0.40);
+        label(variant ? "コンビニ" : "持ち帰り", variant, centre, 2.02, 0.61, width - 0.24, 0.45);
+        if (variant === 0) {
+          for (let stripe = 0; stripe < 9; stripe++) {
+            box(centre + (stripe - 4) * width / 9, 2.40, 0.69, width / 9, 0.13, 0.55,
+              stripe % 2 === 0 ? accent : "#f4dba9");
+          }
+        }
         for (const [row, y] of (variant ? [0.92, 1.24, 1.56] : [0.94, 1.19]).entries()) {
           const z = variant ? 0.60 : 0.71;
           const shelf = staffed ? width - 1.08 : width - 0.17;
@@ -946,7 +962,7 @@ export function buildShopStrip(
       }
     }
     const fasciaHeight = strip.fasciaHeight ?? 0.43;
-    add(new THREE.PlaneGeometry(counter.width - 0.024, fasciaHeight),
+    if (!counter.secondSign) add(new THREE.PlaneGeometry(counter.width - 0.024, fasciaHeight),
       left + bay, street ? 2.93 : 1.96 - (fasciaHeight - 0.43) / 2, street ? 0.691 : 0.184, fascia);
     left += counter.width;
   });

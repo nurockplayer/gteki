@@ -363,17 +363,21 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const tower = layouts[0]!;
   const low = ctx.quality === "low";
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
-  // The same street-facing PLATEAU edge runs from (259.65, 7.92) to (274.00, 2.78)
-  // in both context tiers. The retail uses are illustrative, based on the 60-dori commercial block.
-  const streetShops = buildShopStrip(THREE, {
-    start: [259.94, -7.85, grade],
-    yawDeg: 19.7,
-    fasciaHeight: 0.91,
-    counters: [
-      { width: 6.6, ja: "夕映えゲーム館", en: "EVENING ARCADE", accent: "#4d3b65", display: "arcade" },
-      { width: 8.0, ja: "こもれびマート", en: "KOMOREBI MART", accent: "#31574b", display: "cornerMarket", keeper: 0 },
-    ],
-  }, toRenderer, low);
+  // Fit both ground-floor PLATEAU faces shared by the desktop and phone meshes.
+  const streetShops = [
+    buildShopStrip(THREE, {
+      start: [254.68, -7.67, grade],
+      yawDeg: -3.3,
+      counters: [{ width: 4.9, display: "arcade", ja: "夕映えゲーム館", en: "ARCADE", accent: "#514074",
+        secondSign: { ja: "まわる小箱", en: "CAPSULE TOYS", accent: "#28576c" } }],
+    }, toRenderer, low),
+    buildShopStrip(THREE, {
+      start: [267.52, -22.60, grade],
+      yawDeg: 200.2,
+      counters: [{ width: 10.8, display: "cornerMarket", ja: "こもれびスタンド", en: "TAKEAWAY", accent: "#994526", keeper: 0,
+        secondSign: { ja: "こもれびマート", en: "CONVENIENCE", accent: "#265f47" } }],
+    }, toRenderer, low),
+  ];
   const [alpaX, alpaZ] = point(-5, 85.5);
   const alpaY = alpa.height("B1");
   // Use the inside of the return wall before Ōdōri turns toward the atrium.
@@ -385,8 +389,8 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       { width: 3.3, ja: "月のしずく", en: "MOON DROP · JEWELRY", accent: "#674f65", display: "jewelry" },
     ],
   }, toRenderer, low);
-  const keepers = buildShopkeepers(THREE, [streetShops.keepers, alpaShops.keepers]);
-  group.add(streetShops.mesh, keepers.meshes[0]!);
+  const keepers = buildShopkeepers(THREE, [streetShops.flatMap(strip => strip.keepers), alpaShops.keepers]);
+  group.add(...streetShops.map(strip => strip.mesh), keepers.meshes[0]!);
   const alpaFrontage = new THREE.Group();
   alpaFrontage.name = "alpa-b1-approach-frontage";
   alpaFrontage.visible = false;
@@ -471,7 +475,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       fountain.dispose();
       arcade.dispose();
       lobby.dispose();
-      streetShops.dispose();
+      for (const strip of streetShops) strip.dispose();
       alpaShops.dispose();
       keepers.dispose();
       interiors.forEach(interior => interior.dispose());
