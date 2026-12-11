@@ -426,8 +426,9 @@ export class Explorer {
   private stationAudioDeferred = false;
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
-  private readonly catActions: ReturnType<typeof mountCatActionsHud>;
+  private catActions: ReturnType<typeof mountCatActionsHud> = null;
   private readonly catVerbBar: HTMLElement | null;
+  private rubButton?: HTMLButtonElement;
   private swatButton?: HTMLButtonElement;
   private readonly catVerbPhone = matchMedia(CAT_VERB_PHONE);
   private catStillSeconds = 0;
@@ -609,15 +610,8 @@ export class Explorer {
     // Any user orbit, pan or zoom ends automatic refitting on resize.
     this.orbit.addEventListener("start", () => { this.framed = null; this.framedPts = null; });
 
-    this.catActions = this.previewNext && this.catAvatar ? mountCatActionsHud(host, location.search, {
-      onMeow: () => this.playMeow(),
-      onSit: (seated) => {
-        if (seated) this.catPose = null;
-        this.catStillSeconds = 0;
-      },
-    }) : null;
-    this.catVerbBar = this.catActions?.element ?? null;
-    if (this.catVerbBar) this.addStationCatVerbs(this.catVerbBar);
+    this.catVerbBar = this.previewNext && this.catAvatar && new URLSearchParams(location.search).get("next") === "1"
+      ? this.buildCatVerbBar() : null;
     this.input = new Input(this.renderer.domElement, host, this.catVerbBar ? (event) => {
       this.catStillSeconds = 0;
       if (this.catPose?.kind === "idle") this.catPose = null;
@@ -4038,7 +4032,15 @@ export class Explorer {
     return this.catAvatar && this.mode === "guide" && this.guide !== null && guideOnEscalator(this.guide.s, this.guide.spans);
   }
 
-  private addStationCatVerbs(bar: HTMLElement): void {
+  private buildCatVerbBar(): HTMLElement {
+    this.catActions = mountCatActionsHud(this.host, "?next=1", {
+      onMeow: () => this.playMeow(),
+      onSit: (seated) => {
+        if (seated) this.catPose = null;
+        this.catStillSeconds = 0;
+      },
+    })!;
+    const bar = this.catActions.element;
     for (const [verb, key, en, ja, shortEn, shortJa] of [
       ["rub", "R", "Rub / sniff", "すり寄る・嗅ぐ", "Rub", "こする"],
       ["swat", "F", "Swat", "猫パンチ", "Swat", "パンチ"],
@@ -4060,10 +4062,12 @@ export class Explorer {
         button.append(label, compactLabel);
       }
       if (verb === "swat") this.swatButton = button;
+      else this.rubButton = button;
       button.hidden = true;
       button.addEventListener("click", () => verb === "swat" ? this.swat() : this.catVerb(verb));
       bar.append(button);
     }
+    return bar;
   }
 
   private catVerbsActive(): boolean {
@@ -4115,10 +4119,10 @@ export class Explorer {
     const bar = this.catVerbBar!;
     const active = this.catAvatar && this.phase === "ready" && this.mode !== "overview" &&
       this.openingState !== "active" && !this.catRidingEscalator();
-    this.catActions!.setActive(active, active && this.mode === "walk");
+    this.catActions?.setActive(active, active && this.mode === "walk");
     const verbs = this.catVerbsActive();
-    bar.querySelector<HTMLButtonElement>('[data-verb="rub"]')!.hidden = !verbs;
-    this.swatButton!.hidden = !verbs || !this.stationScene?.swatTarget?.(this.pos);
+    if (this.rubButton) this.rubButton.hidden = !verbs;
+    if (this.swatButton) this.swatButton.hidden = !verbs || !this.stationScene?.swatTarget?.(this.pos);
     bar.classList.toggle("cat-verbs-shot", verbs && this.catPose !== null && this.catPose.kind !== "idle" && this.catPose.kind !== "swat");
     if (!verbs) {
       this.catStillSeconds = 0;
@@ -4127,7 +4131,7 @@ export class Explorer {
       return;
     }
     const motion = this.input.move();
-    if (speed > 0.05 || motion.x || motion.y || this.catActions!.seated) this.catStillSeconds = 0;
+    if (speed > 0.05 || motion.x || motion.y || this.catActions?.seated) this.catStillSeconds = 0;
     else this.catStillSeconds += dt;
     if (this.catPose?.kind === "idle" && this.catStillSeconds < 5) this.catPose = null;
     if (this.catPose && this.catPose.kind !== "idle" && this.catPose.seconds >= CAT_VERB_SECONDS) this.catPose = null;
