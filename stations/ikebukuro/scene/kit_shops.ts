@@ -811,7 +811,6 @@ export interface LoadedShopKit {
   placements: readonly ShopPlacement[];
   signs: readonly ShopSign[];
   build(THREE: ThreeNS, env: THREE_NS.Texture, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3): { group: THREE_NS.Group; stats: ShopStats };
-  keepers(toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3): ShopkeeperPlacement[];
   dispose(): void;
 }
 
@@ -865,23 +864,12 @@ export async function loadShopKit(
   const signs = shopSigns(shops, openings, loaded);
   const blades = shopBladeSigns(shops, openings, loaded).filter((sign) => !windowCells.has(sign.shop));
   const openingStalls = new Map(shops.flatMap((shop) => shop.openingStall === undefined ? [] : [[shop.id, shop.openingStall] as const]));
-  const staffedStalls = new Map(host.previewNext
-    ? shops.filter(shop => shop.openingStall === 2 || shop.openingStall === 5).map(shop => [shop.id, shop.accent] as const)
-    : []);
   const boards = shopABoards(shops, openings, loaded).filter((board) => !openingStalls.has(board.shop));
   const directories = shopDirectoryBoards(shops, openings, loaded);
   const owned: { dispose(): void }[] = [];
   return {
     placements,
     signs,
-    keepers(toRenderer) {
-      const up = new THREE.Vector3(0, 1, 0);
-      return placements.filter(p => staffedStalls.has(p.shop)).map(p => {
-        const yaw = p.yawDeg * DEG;
-        const position = new THREE.Vector3(-0.08, 0, 0.173).applyAxisAngle(up, yaw).add(toRenderer(p.x, p.y, p.z));
-        return { position, yaw, accent: staffedStalls.get(p.shop)! };
-      });
-    },
     build(THREE, env, toRenderer) {
       const group = new THREE.Group();
       group.name = "ikebukuro_kit_shops";
@@ -920,7 +908,6 @@ export async function loadShopKit(
           for (const part of assets.get(id)!.parts) {
             if (part.material.name === "gteki_reveal_dark") continue;
             for (const w of mine) {
-              if (staffedStalls.has(w.p.shop)) continue;
               q.setFromAxisAngle(up, w.yaw);
               s.set(w.p.sx, w.p.sy, w.p.sz);
               parts.push({ geometry: part.geometry, material: litOf(part.material), matrix: new THREE.Matrix4().compose(w.centre, q, s).multiply(part.matrix) });
@@ -1069,7 +1056,7 @@ export async function loadShopKit(
         let openingBoards = 0;
         for (const p of placements) {
           const key = `${p.shop}:${p.polygon}`, k = counts.get(key) ?? 0; counts.set(key, k + 1);
-          const { display, accent } = shops.find((s) => s.id === p.shop)!;
+          const display = shops.find((s) => s.id === p.shop)!.display;
           const openingCell = windowCells.get(p.shop);
           const stall = openingStalls.get(p.shop);
           const index = stall === undefined ? openingCell ?? Math.max(0, displays.indexOf(display)) * 2 + k % 2 : stallStart + stall;
@@ -1124,11 +1111,9 @@ export async function loadShopKit(
 
           if (stall === undefined) continue;
           const origin = toRenderer(p.x, p.y, p.z);
-          const bayMatrix = new THREE.Matrix4().compose(origin, q, new THREE.Vector3(1, 1, 1));
-          const staffed = staffedStalls.has(p.shop);
-          const propMatrix = bayMatrix.clone().multiply(new THREE.Matrix4().makeTranslation(0.14, staffed ? 0.90 : 0.01, staffed ? 0.42 : 0.39));
-          if (staffed) propMatrix.scale(new THREE.Vector3().setScalar(0.55));
-          const solid = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, color: string, transform = propMatrix) => {
+          const propMatrix = new THREE.Matrix4().compose(origin, q, new THREE.Vector3(1, 1, 1));
+          propMatrix.multiply(new THREE.Matrix4().makeTranslation(0.14, 0.01, 0.39));
+          const solid = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, color: string) => {
             geometry.translate(x, y, z);
             mapCell(geometry, stallStart + 9);
             const tint = new THREE.Color(color), colours: number[] = [];
@@ -1138,17 +1123,8 @@ export async function loadShopKit(
               colours.push(tint.r * shade, tint.g * shade, tint.b * shade);
             }
             geometry.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
-            parts.push({ geometry, material, matrix: transform });
+            parts.push({ geometry, material, matrix: propMatrix });
           };
-          if (staffed) {
-            const width = pieces[p.piece]!.bay_m * p.sx - 0.025;
-            solid(new THREE.BoxGeometry(width, 0.875, 0.14), 0, 0.4375, 0.423, accent, bayMatrix);
-            solid(new THREE.BoxGeometry(width, 0.035, 0.17), 0, 0.8825, 0.423, "#b98c67", bayMatrix);
-            for (const side of [-1, 1]) {
-              solid(new THREE.BoxGeometry(0.028, 1.91, 0.45), side * (width / 2 - 0.014), 0.955, 0.225, "#795c4d", bayMatrix);
-            }
-            solid(new THREE.BoxGeometry(width, 0.046, 0.45), 0, 1.91, 0.225, "#795c4d", bayMatrix);
-          }
           if (stall === 1 || stall === 4) {
             const [width, height, lean] = stall === 1 ? [0.31, 0.68, 0.18] : [0.40, 0.51, 0.25];
             for (const angle of [-lean, lean]) {

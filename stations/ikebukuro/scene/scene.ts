@@ -114,7 +114,7 @@ const previewShopStrips = [
     start: [111.74, 109.77, 26.24],
     yawDeg: -22.2,
     counters: [
-      { width: 1.63, ja: "福つむぎ宝くじ", en: "FUKUTSUMUGI LOTTERY", accent: "#933f47", display: "lottery", keeper: 0 },
+      { width: 1.63, ja: "福つむぎ宝くじ", en: "FUKUTSUMUGI LOTTERY", accent: "#933f47", display: "lottery", keeper: 1 },
     ],
   },
   {
@@ -957,7 +957,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(shopKit.build(THREE, env, toRenderer).group);
   const shopStrips = ctx.previewNext ? previewShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
   for (const strip of shopStrips) root.add(strip.mesh);
-  const shopkeepers = ctx.previewNext ? buildShopkeepers(THREE, [shopKit.keepers(toRenderer), ...shopStrips.map(strip => strip.keepers)]) : null;
+  const shopkeepers = ctx.previewNext ? buildShopkeepers(THREE, shopStrips.map(strip => strip.keepers)) : null;
   for (const mesh of shopkeepers?.meshes ?? []) root.add(mesh);
   // Surveyed stair/escalator dressing is visual only. Load after the attached scene's first frame, one GLB at a time.
   const catalogKit = lazyKitCatalog(THREE, ctx, (kitPlacements as unknown as { placements: CatalogPlacement[] }).placements, low, root, env, toRenderer);
