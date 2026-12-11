@@ -338,7 +338,7 @@ const STRIP_BACKDROPS = {
   coffee: ["#9c886c", "#ffebba"],
   cookies: ["#ab8a6e", "#ffe5bd"],
   repair: ["#8d9287", "#fff0ce"],
-  shoeKeys: ["#959281", "#ffe9bd"],
+  keysSeals: ["#959281", "#ffe9bd"],
   idPhoto: ["#9d8795", "#fff0d7"],
   flowers: ["#8a9a76", "#fff0c7"],
   cosmetics: ["#b68b9d", "#fff0dc"],
@@ -683,7 +683,21 @@ export function buildShopStrip(
             }
           }
         }
-      } else if (counter.display === "shoeKeys" && variant === 1) {
+      } else if (counter.display === "keysSeals" && variant === 0) {
+        cabinet(0.87, 0.35, "#58666b");
+        label("印鑑", variant, centre, 1.48, backZ + 0.012, 0.51, 0.18, true);
+        box(centre, 1.13, backZ + 0.092, 0.76, 0.043, 0.18, "#6e4a3c");
+        for (const [i, colour] of ["#b14e3a", "#eed6a7", "#4a3935", "#c28f58"].entries()) {
+          const x = centre + (i - 1.5) * 0.163;
+          add(new THREE.CylinderGeometry(0.04, 0.04, 0.177, 12), x, 1.243, backZ + 0.115, swatch(colour));
+          add(new THREE.CylinderGeometry(0.041, 0.041, 0.019, 12), x, 1.328, backZ + 0.115, swatch("#9c3d30"));
+        }
+        box(centre - 0.17, 0.892, front(0.25), 0.25, 0.037, 0.16, "#423437");
+        box(centre - 0.17, 0.913, front(0.258), 0.193, 0.015, 0.114, "#b4493e");
+        box(centre + 0.14, 0.878, front(0.256), 0.255, 0.012, 0.165, "#fff1d6");
+        add(new THREE.TorusGeometry(0.041, 0.007, 4, 16).rotateX(-Math.PI / 2),
+          centre + 0.15, 0.891, front(0.25), swatch("#b4493e"));
+      } else if (counter.display === "keysSeals") {
         cabinet(0.87, 0.35, "#58666b");
         label("合鍵", variant, centre, 1.48, backZ + 0.012, 0.51, 0.18, true);
         box(centre, 1.20, backZ + 0.035, 0.78, 0.32, 0.054, "#7c644f");

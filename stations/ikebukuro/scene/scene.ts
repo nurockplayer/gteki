@@ -141,11 +141,109 @@ const previewShopStrips = [
     start: [101.00, 36.43, 27.79],
     yawDeg: -25.3,
     counters: [
-      { width: 2.26, ja: "つぎはぎ 靴と鍵", en: "TSUGIHAGI SHOE & KEY", accent: "#335b5a", display: "shoeKeys", keeper: 0 },
+      { width: 2.26, ja: "灯刻 鍵と印鑑", en: "TOKOKU KEYS & SEALS", accent: "#335b5a", display: "keysSeals", keeper: 0 },
       { width: 2.27, ja: "灯窓 写真", en: "TOMADO ID PHOTO", accent: "#654b69", display: "idPhoto" },
     ],
   },
 ] as const;
+
+/** Visual fixtures on the column faces and divider wall at the Exit 34/35 turn. */
+function buildExit35Dressing(THREE: ThreeNS, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 336;
+  const art = canvas.getContext("2d")!;
+  const rect = (colour: string, x: number, y: number, w: number, h: number) => {
+    art.fillStyle = colour;
+    art.fillRect(x, y, w, h);
+  };
+  const title = (label: string, x: number, y: number, size: number, colour: string) => {
+    art.textAlign = "center";
+    art.font = `bold ${size}px sans-serif`;
+    art.fillStyle = colour;
+    art.fillText(label, x, y, 218);
+  };
+  for (const [slot, [paper, ink, heading, english]] of [
+    ["#284b55", "#eae3ba", "まちの灯り展", "CITY LIGHTS"],
+    ["#d8ac72", "#613d3d", "紙とことば", "PAPER & WORDS"],
+  ].entries()) {
+    const x = slot * 256;
+    rect(paper, x, 0, 256, 320);
+    title(heading, x + 128, 56, 32, ink);
+    title(english, x + 128, 83, 17, ink);
+    art.fillStyle = ink;
+    art.beginPath();
+    art.arc(x + 151, 151, 42, 0, Math.PI * 2);
+    art.fill();
+    for (const [i, height] of [49, 86, 61, 36, 57].entries()) {
+      rect(ink, x + 36 + i * 38, 240 - height, 24, height);
+    }
+    rect(ink, x + 33, 246, 190, 3);
+    title(slot === 0 ? "光と影の風景" : "ことばの小さな展示", x + 128, 284, 17, ink);
+  }
+
+  rect("#ecece4", 512, 0, 256, 320);
+  rect("#244b61", 512, 0, 256, 88);
+  title("B1 フロア案内", 640, 40, 28, "#ffffff");
+  title("FLOOR GUIDE", 640, 69, 17, "#ffffff");
+  rect("#a5b7b4", 552, 146, 176, 28);
+  rect("#a5b7b4", 624, 161, 32, 99);
+  rect("#e4bd57", 541, 111, 51, 33);
+  rect("#e4bd57", 688, 111, 51, 33);
+  title("34", 566, 136, 22, "#292e32");
+  title("35", 713, 136, 22, "#292e32");
+  rect("#aa4741", 630, 215, 20, 20);
+  title("現在地  •  You are here", 640, 290, 18, "#244b61");
+
+  rect("#414e50", 768, 0, 256, 320);
+  rect("#d5e2de", 773, 5, 246, 47);
+  title("コインロッカー", 896, 26, 20, "#294449");
+  title("COIN LOCKERS", 896, 44, 14, "#294449");
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+      const x = 774 + col * 61, y = 58 + row * 85;
+      rect(row === 0 ? "#aec4bc" : "#90aaa5", x, y, 57, 80);
+      rect("#d9e2dc", x + 3, y + 3, 51, 2);
+      rect("#435353", x + 42, y + 33, 9, 26);
+      rect("#d4d9cb", x + 44, y + 37, 5, 3);
+      rect("#e3e5dd", x + 6, y + 7, 21, 13);
+      title(String(101 + row * 4 + col), x + 16, y + 17, 9, "#304548");
+    }
+  }
+  rect("#5c6667", 0, 320, 16, 16);
+  rect("#677f7b", 16, 320, 16, 16);
+
+  const parts: THREE_NS.BufferGeometry[] = [];
+  const mount = (slot: number, x: number, y: number, z: number, yaw: number, width: number, height: number, depth: number) => {
+    const angle = yaw * Math.PI / 180;
+    const origin = toRenderer(x, y, z);
+    const add = (geometry: THREE_NS.BufferGeometry, offset: number, left: number, top: number, w: number, h: number) => {
+      const uv = geometry.getAttribute("uv");
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, (left + w * uv.getX(i)) / canvas.width, 1 - (top + h * (1 - uv.getY(i))) / canvas.height);
+      }
+      geometry.translate(0, 0, offset).rotateY(angle).translate(origin.x, origin.y, origin.z);
+      const unindexed = geometry.index ? geometry.toNonIndexed() : geometry;
+      if (unindexed !== geometry) geometry.dispose();
+      parts.push(unindexed);
+    };
+    add(new THREE.BoxGeometry(width, height, depth), depth / 2, slot === 3 ? 24 : 8, 328, 0, 0);
+    add(new THREE.PlaneGeometry(width - 0.05, height - 0.05), depth + 0.002, slot * 256 + 1, 1, 254, 318);
+  };
+  mount(0, 127.425, 35.931, 28.04, -77.67, 0.73, 0.91, 0.027); // col_008, west
+  mount(1, 128.112, 35.541, 28.04, 12.33, 0.67, 0.84, 0.027); // col_008, passage
+  mount(2, 130.721, 36.650, 28.06, -77.67, 0.76, 0.95, 0.033); // col_009, west
+  mount(3, 137.19, 33.87, 27.74, -134.7, 1.42, 1.72, 0.36); // divider wall, north face
+
+  const geometry = mergeGeometries(parts)!;
+  for (const part of parts) part.dispose();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "ikebukuro_exit35_station_fixtures";
+  return { mesh, dispose: () => { geometry.dispose(); material.dispose(); texture.dispose(); } };
+}
 
 /** Spawn suggestions: graph node + heading along the passage (compass degrees). */
 const SPAWNS: { nodeId: string; headingDeg: number; label: string }[] = [
@@ -966,6 +1064,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(shopKit.build(THREE, env, toRenderer).group);
   const shopStrips = ctx.previewNext ? previewShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
   for (const strip of shopStrips) root.add(strip.mesh);
+  const exit35Dressing = ctx.previewNext ? buildExit35Dressing(THREE, toRenderer) : null;
+  if (exit35Dressing) root.add(exit35Dressing.mesh);
   const shopkeepers = ctx.previewNext ? buildShopkeepers(THREE, shopStrips.map(strip => strip.keepers)) : null;
   for (const mesh of shopkeepers?.meshes ?? []) root.add(mesh);
   // Surveyed stair/escalator dressing is visual only. Load after the attached scene's first frame, one GLB at a time.
@@ -1190,6 +1290,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       columnKit.dispose();
       shopKit.dispose();
       for (const strip of shopStrips) strip.dispose();
+      exit35Dressing?.dispose();
       shopkeepers?.dispose();
       catalogKit.dispose();
       signKit.dispose();
