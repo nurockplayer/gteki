@@ -1031,6 +1031,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // background (it is only ever seen at street level, so the station is walkable before it arrives) and fails soft:
   // no file, no layer.
   const streetY = streetRenderY(ctx.bundle.floors);
+  const sunshineStreet = ctx.bundle.nodes.find(n => n.id === "sunshine-green-street-turn")?.position;
+  const sunshineWestPlaza = ctx.bundle.nodes.find(n => n.id === "sunshine-city-west-plaza")?.position;
   const streetFloors = new Set(ctx.bundle.floors.filter((f) => f.ordinal === 0 && !f.intermediate).map((f) => f.id));
   const contextBlockers = createContextBlockers(
     THREE,
@@ -1330,7 +1332,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         // Preview cuts can leave the old floor probe undrawn. Use the supplied camera independently
         // of that probe; desktop normal/depth passes also have no fog, so read the host scene here.
         let host: THREE_NS.Object3D=root;while(host.parent)host=host.parent;
-        setContext(ctx.previewNext && camera ? contextVisibleAt(camera.position.y, streetY, (host as THREE_NS.Scene).fog != null)
+        // The local 60-dori grade is below the highest 1F in the station bundle.
+        const grade = camera && sunshineStreet && sunshineWestPlaza &&
+          camera.position.x >= sunshineStreet.x && camera.position.x <= sunshineWestPlaza.x
+          ? sunshineStreet.z! : streetY;
+        setContext(ctx.previewNext && camera ? contextVisibleAt(camera.position.y, grade, (host as THREE_NS.Scene).fog != null)
           : seen !== null && contextVisibleAt(seen.y, streetY, seen.fogged));
       }
       const full = propMarkers.some((o) => o.visible);

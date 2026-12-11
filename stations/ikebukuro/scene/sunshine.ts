@@ -11,9 +11,11 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
 import floorData from "../data/depato-floors.json";
 import { createContextMaterial } from "./context.ts";
+import { buildShopkeepers } from "./crowd.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
 import { wireIkebukuroFilmGrade } from "./film-grade-wiring.ts";
+import { buildShopStrip } from "./kit_shops.ts";
 import { LANDMARK_FACADE, LANDMARK_SIGN } from "./landmark-style.ts";
 import { buildObservatoryArcade, observatoryArcadeBundle, observatoryArcadePlan, observatoryLanding, sunshineGrade as grade, sunshinePoint as point } from "./sunshine-observatory-arcade.ts";
 import { buildFountainPlaza, fountainPlazaBundle, fountainPlazaShell } from "./sunshine-fountain-plaza.ts";
@@ -359,6 +361,37 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const layouts = sunshineLayouts();
   const alpa = layouts[1]!;
   const tower = layouts[0]!;
+  const low = ctx.quality === "low";
+  const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
+  // The same street-facing PLATEAU edge runs from (259.65, 7.92) to (274.00, 2.78)
+  // in both context tiers. The retail uses are illustrative, based on the 60-dori commercial block.
+  const streetShops = buildShopStrip(THREE, {
+    start: [259.94, -7.85, grade],
+    yawDeg: 19.7,
+    fasciaHeight: 0.91,
+    counters: [
+      { width: 6.6, ja: "夕映えゲーム館", en: "EVENING ARCADE", accent: "#4d3b65", display: "arcade" },
+      { width: 8.0, ja: "こもれびマート", en: "KOMOREBI MART", accent: "#31574b", display: "cornerMarket", keeper: 0 },
+    ],
+  }, toRenderer, low);
+  const [alpaX, alpaZ] = point(-5, 85.5);
+  const alpaY = alpa.height("B1");
+  // Use the inside of the return wall before Ōdōri turns toward the atrium.
+  const alpaShops = buildShopStrip(THREE, {
+    start: [alpaX + 0.05, -alpaZ + 0.08, alpaY],
+    yawDeg: 146.6,
+    counters: [
+      { width: 3.5, ja: "織りと帆", en: "ORI TO HO · BAGS", accent: "#675449", display: "bags", keeper: 1 },
+      { width: 3.3, ja: "月のしずく", en: "MOON DROP · JEWELRY", accent: "#674f65", display: "jewelry" },
+    ],
+  }, toRenderer, low);
+  const keepers = buildShopkeepers(THREE, [streetShops.keepers, alpaShops.keepers]);
+  group.add(streetShops.mesh, keepers.meshes[0]!);
+  const alpaFrontage = new THREE.Group();
+  alpaFrontage.name = "alpa-b1-approach-frontage";
+  alpaFrontage.visible = false;
+  alpaFrontage.add(alpaShops.mesh, keepers.meshes[1]!);
+  scene.root.add(alpaFrontage);
   const arcadePlan = observatoryArcadePlan();
   const plazaShell = alpa.plaza!;
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
@@ -427,13 +460,20 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     update(dt, elapsed, camera) {
       scene.update?.(dt, elapsed, camera);
       fountain.update(dt, elapsed);
-      if (camera) lobby.update(camera);
+      if (camera) {
+        lobby.update(camera);
+        const { x, y } = camera.position;
+        alpaFrontage.visible = x > alpa.stair.x && y >= alpaY && y < grade - 1;
+      }
     },
     dispose() {
       disposePortalCuts(resources);
       fountain.dispose();
       arcade.dispose();
       lobby.dispose();
+      streetShops.dispose();
+      alpaShops.dispose();
+      keepers.dispose();
       interiors.forEach(interior => interior.dispose());
       street.geometry.dispose();
       street.material.dispose();
