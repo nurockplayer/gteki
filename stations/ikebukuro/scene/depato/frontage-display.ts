@@ -48,7 +48,7 @@ export function buildFrontageDisplay(
   THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
   bays: ReturnType<typeof depatoFrontages>["counters"], phone = false, palette?: DepatoLayout["input"]["palette"],
   parcoMain = false, tables: PlanPoint[] = [], racks: PlanPoint[] = [], figures: PlanPoint[] = [], lumine = false, seating: PlanPoint[] = [],
-  menuPanels = false,
+  menuPanels = false, aisleEnd?: PlanPoint,
 ) {
   const [legacyAccent, legacyCounter, legacyTrim, signature] = style;
   const trim = palette?.accent ?? legacyTrim;
@@ -159,6 +159,7 @@ export function buildFrontageDisplay(
           box(0.18, 0.749 + h, dz, 0.083, 0.038, 0.081, "#49413b");
         }
       } else {
+        const aisleFacing = aisleEnd && facing === -1;
         const signY = fasciaHeight(clear, true);
         box(-1.49, 1.17, 0, 0.16, 2.34, span - 0.22, wall ?? "#eed7ad");
         for (const side of [-1, 1]) {
@@ -176,7 +177,9 @@ export function buildFrontageDisplay(
           box(-0.63, signY, -span / 2 + 0.06, 1.62, fasciaDepth, 0.12, band, panelBrightness);
         }
         if (kind === "boutique" && palette) {
-          apparel(box, lumine ? -0.18 : -0.58, span, lumine ? 0 : apparelVariant(tenant!.ja), caseTones);
+          const variant = apparelVariant(tenant!.ja);
+          apparel(box, aisleFacing ? 0.12 : lumine ? -0.18 : -0.58, span,
+            lumine || aisleFacing ? 0 : aisleEnd ? variant % 2 : variant, caseTones);
         } else if (kind === "boutique") {
           box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
           for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
@@ -186,6 +189,10 @@ export function buildFrontageDisplay(
           }
           box(-1.04, 0.84, 1.28, 0.75, 0.065, 0.97, brass);
           for (const dz of [1.08, 1.52]) bag(-0.92, 0.99, dz, "#654738", brass);
+        } else if (aisleFacing) {
+          box(0.12, 0.41, 0, 0.78, 0.82, 2.65, ivory);
+          box(0.12, 0.84, 0, 0.83, 0.04, 2.72, brass);
+          for (const [j, tone] of caseTones!.entries()) bag(0.18, 0.98, (j - 1) * 0.76, tone, brass);
         } else if (caseTones && /^Shoes(?:／|$)/u.test(tenantCategory)) {
           const boots = tenant?.en === "RED WING SHOE STORE";
           const staggered = tenant?.en === "atmos pink";
@@ -445,6 +452,19 @@ export function buildFrontageDisplay(
       box(0.16, 1.02, span * 0.17, 0.27, 0.14, 0.27, "#d5a977");
     }
   });
+  if (aisleEnd) {
+    const box = placeBox(...aisleEnd);
+    box(0, clear / 2, 0, 4.5, clear, 0.16, wall!);
+    box(0, clear - 0.24, 0.12, 4.5, 0.30, 0.17, palette!.band);
+    for (const shelf of [0.77, 1.31, 1.85]) {
+      box(0, shelf, 0.34, 4.08, 0.045, 0.48, trim);
+      for (const [j, tone] of goodsFamilies[2]!.entries()) {
+        const x = (j - 1) * 1.16;
+        box(x, shelf + 0.075, 0.36, 0.65, 0.105, 0.34, tone);
+        box(x, shelf + 0.16, 0.34, 0.56, 0.075, 0.29, tone, 0.84);
+      }
+    }
+  }
   for (const [i, [x, z]] of racks.entries()) {
     const box = placeBox(x, z);
     apparel(box, 0, 3, 0, lumine ? ["#a5adb3", "#b9a796", "#c3b9b0"] : goodsFamilies[i % goodsFamilies.length]!);

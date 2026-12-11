@@ -646,7 +646,7 @@ test("guided walk @phone", async ({ page }, info) => {
   fs.writeFileSync(path.join(out, "journey.json"), JSON.stringify(journey, null, 2));
   const lines = [`## Journey ${info.project.name}${reelMode === "next" ? " (?next=1)" : ""}`, ...Object.entries(summary).map(([row, s]: [string, any]) => `- ${row}: ${s.status}; worst ${s.worst.map((v: any) => `${v.index === undefined ? `${v.s.toFixed(2)} m` : `#${v.index}`} ${v.metric}=${v.value.toFixed(3)}`).join(", ")}; failing reel frames: ${s.failingSampleIndexes.join(", ") || "none"}`)];
   lines.push(`- J5 coverage: ${j5Coverage.sampleCount} samples, max path gap ${j5Coverage.maxGapM.toFixed(3)} m`);
-  lines.push(`- J7: ${j7.rideCount >= 1 && !j7OffAxis.length ? "pass" : "fail"}; rides ${j7.rideCount}; locked frames > ${j7MaxAxisDeg} deg from the ${j7AimDeg} deg aim: ${j7OffAxis.join(", ") || "none"}`);
+  lines.push(`- J7: ${j7.rideCount >= 2 && !j7OffAxis.length ? "pass" : "fail"}; rides ${j7.rideCount}; locked frames > ${j7MaxAxisDeg} deg from the ${j7AimDeg} deg aim: ${j7OffAxis.join(", ") || "none"}`);
   lines.push(`- J7 (report): escalator samples ${j7.count}; lock min ${j7.lockMin ?? "none"} median ${j7.lockMedian ?? "none"}; axisDeg max ${j7.axisDegMax ?? "none"} median ${j7.axisDegMedian ?? "none"}; lock < 0.99 at: ${j7.lockBelow099.join(", ") || "none"}; rides ${j7.rideCount} (${j7.rideFrames} frames); farEndY ${j7.farEndY ?? "none"}; catHeight ${j7.catHeight ?? "none"}; feetY ${j7.feetY ?? "none"}; catX ${j7.catX ?? "none"}`);
   lines.push(`- J4 (report): ${JSON.stringify(j4)}`, `- J11: ${j11.check.status}; depth ${depth.status}; escalator ${escalator.status}; train ${train.status}; ${JSON.stringify(j11)}`, `- J12 (report): ${JSON.stringify(j12)}`, `- J14 (report): ${JSON.stringify(j14())}`);
   const noLegend = samples.filter(s => !s.legend).map(s => s.index);
@@ -706,7 +706,7 @@ test("guided walk @phone", async ({ page }, info) => {
     expect.soft(summary.J5.status, unknown.filter(item => item.startsWith("J5")).join(", ")).toBe("pass");
     expect.soft(visibleShare, "J6 share of guided samples with the cat in view").toBeGreaterThanOrEqual(0.95);
   }
-  expect.soft(j7.rideCount, "J7 at least one locked escalator ride").toBeGreaterThanOrEqual(1);
+  expect.soft(j7.rideCount, "J7 both locked escalator rides (B1→B4) on the default route").toBeGreaterThanOrEqual(2);
   expect.soft(j7OffAxis, `J7 locked ride frames within ${j7MaxAxisDeg} deg of the ${j7AimDeg} deg aim off the escalator axis`).toEqual([]);
   expect(arrived, "guide arrived within 260 simulated seconds").toBe(true);
   expect(j5Coverage.maxGapM, "maximum J5 gap along the guide path").toBeLessThanOrEqual(maxJ5GapM);
