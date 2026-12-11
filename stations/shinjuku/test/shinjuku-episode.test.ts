@@ -94,12 +94,14 @@ it("B4 recognition", () => {
   const position = (id: string) => new THREE.Vector3(nodes.get(id)!.position.x, nodeZ(id), -nodes.get(id)!.position.y);
   const turn = position(turnId);
   const { edges, lanes } = crowdEdges(bundle, nodeZ);
-  const crowd = buildCrowd(THREE, edges, (x, y, z) => new THREE.Vector3(x, z, -y), 1, envMap, lanes);
+  const turnEdges = edges.filter(edge => edge.geometry.some(point =>
+    Math.abs(point.z! - turn.y) < 0.7 && Math.hypot(point.x - turn.x, -point.y - turn.z) < 5));
+  const crowd = buildCrowd(THREE, turnEdges, (x, y, z) => new THREE.Vector3(x, z, -y), 12, envMap, lanes);
   const opening = new THREE.Vector3(-55.96, -8, -210.32);
   const commuter = buildOpeningCommuter(THREE, crowd.commuterParts, envMap, opening, 0.95);
   const { mat, root } = commuter;
   const stitches = mat.children.filter(child => child.name === "mat-stitch");
-  const episode = buildEpisode(THREE, crowd.commuterParts, envMap, -8, commuter);
+  const episode = buildEpisode(THREE, crowd.commuterParts, envMap, -8, commuter, undefined, crowd.setStagedCommuter);
   try {
     episode.approach(position(route.nodeIds[turnIndex - 1]!));
     expect(root.position).toEqual(opening);
@@ -111,6 +113,27 @@ it("B4 recognition", () => {
     expect(root.position).toEqual(pause);
     expect(root.getObjectByName("episode-navy-mat")).toBe(mat);
     expect(mat.children.filter(child => child.name === "mat-stitch")).toEqual(stitches);
+
+    // The follow-camera sightline on the incoming leg must stay clear through both pats.
+    const cameraFeet = new THREE.Vector3(-52.7, turn.y, -162.45);
+    const sightline = new THREE.Line3(pause, cameraFeet);
+    const crowdMesh = crowd.group.getObjectByName("crowd_low") as THREE.InstancedMesh;
+    const matrix = new THREE.Matrix4();
+    const feet = new THREE.Vector3(), nearest = new THREE.Vector3();
+    let closest = Infinity;
+    for (let seconds = 0.05; seconds <= 1.5; seconds += 0.05) {
+      crowd.update(0.05, seconds);
+      if (seconds > 0.5) episode.update(0.05);
+      for (let i = 0; i < crowdMesh.count; i++) {
+        crowdMesh.getMatrixAt(i, matrix);
+        if (!matrix.elements[5]) continue;
+        feet.setFromMatrixPosition(matrix);
+        if (Math.abs(feet.y - turn.y) >= 0.7) continue;
+        closest = Math.min(closest, sightline.closestPointToPoint(feet, true, nearest).distanceTo(feet));
+      }
+    }
+    expect(closest).toBeGreaterThanOrEqual(0.70);
+    expect(root.position).toEqual(pause);
 
     episode.update(1.5);
     expect(root.position.distanceTo(position(route.nodeIds[turnIndex + 1]!)))
@@ -151,6 +174,12 @@ it("B7 arrival without verbs", () => {
     expect(cloth.min.y).toBeCloseTo(arrival.y, 1);
     expect(cloth.max.y - cloth.min.y).toBeLessThan(0.04);
     expect(cloth.getCenter(new THREE.Vector3()).distanceTo(arrival)).toBeLessThan(1.2);
+    const stopOnMat = mat.worldToLocal(arrival.clone());
+    const footprint = (mat.children[0] as THREE.Mesh).geometry.boundingBox!;
+    expect(footprint.min.x).toBeLessThanOrEqual(stopOnMat.x);
+    expect(footprint.max.x).toBeGreaterThanOrEqual(stopOnMat.x);
+    expect(footprint.min.y).toBeLessThanOrEqual(stopOnMat.y);
+    expect(footprint.max.y).toBeGreaterThanOrEqual(stopOnMat.y);
     expect(commuter.root.getObjectByName("episode-navy-mat")).toBe(mat);
     expect(mat.children.filter(child => child.name === "mat-stitch")).toHaveLength(3);
     expect(hand.getWorldPosition(new THREE.Vector3()).y - cloth.max.y).toBeGreaterThan(0.15);
