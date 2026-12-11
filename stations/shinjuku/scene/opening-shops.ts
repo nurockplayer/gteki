@@ -11,18 +11,18 @@ const dx = (wallEnd.x - wallStart.x) / wallLength;
 const dy = (wallEnd.y - wallStart.y) / wallLength;
 const floorZ = -7.8;
 
-// West-side tenants inspire the fascias. Keep Ace North first, then Keio and Ace South.
+// Keio Mall B1 shops in modeled north-to-south order. See the opening-row merchant receipt for the source ordinals.
 const fascias = [
-  ["onigiri", "ぼたんむすび", "BOTAN MUSUBI", "#654188", "deli", 1.8, 2.18],
-  ["goods", "カプセル横丁", "CAPSULE ALLEY", "#3a6d55", "homeware", 1.65, 2.04],
-  ["mart", "まちあいマート", "PORCH MART", "#24685f", "homeware", 2.15, 2.2],
-  ["gifts", "都ひな鳥", "MIYAKO CHICK", "#9a3439", "sweets", 1.7, 2.1],
-  ["fashion", "フロレッタ", "FLORETTA", "#803b72", "fashion", 2.05, 2.2],
-  ["cosmetics", "アクアセーヌ", "AQUA SEINE", "#326444", "pharmacy", 1.75, 2.1],
-  ["sweets", "赤坂柿の丘", "KAKI HILL", "#963d5b", "sweets", 1.8, 2.1],
-  ["bakery", "ポルカの窯", "POLKA OVEN", "#8c4620", "bakery", 2.1, 2.2],
-  ["coffee", "鍵豆珈琲", "KEYBEAN", "#2d6270", "cafe", 2, 2.04],
-  ["soba", "箱庭そば茶屋", "HAKONIWA SOBA", "#a03629", "deli", 1.8, 2.18],
+  ["cafe", "カフェルノアーレ", "CAFE RENOIRE", "#654188", "cafe", 1.8, 2.18],
+  ["tsukemen", "つけめんテズ", "TSUKEMEN TEZU", "#3a6d55", "deli", 1.65, 2.04],
+  ["sushi", "立食い寿司みさと", "STANDING SUSHI MISATO", "#24685f", "deli", 2.15, 2.2],
+  ["ramen", "どうとんぼり神倉", "DOTONBORI KAMIKURA", "#9a3439", "deli", 1.7, 2.1],
+  ["fashion", "ロペピクニッコ", "ROPE PICNICCO", "#803b72", "fashion", 2.05, 2.2],
+  ["pharmacy", "サンドラッコ", "SUNDRACCO", "#326444", "pharmacy", 1.75, 2.1],
+  ["curry", "カレーハウス11イマセ", "CURRY HOUSE 11 IMASE", "#963d5b", "deli", 1.8, 2.1],
+  ["congee", "かゆさんてん", "KAYU SANTEN", "#8c4620", "deli", 2.1, 2.2],
+  ["resale", "大黒堂", "DAIKOKUDO", "#2d6270", "homeware", 2, 2.04],
+  ["jewelry", "ジュエリーツツメ", "JEWELRY TSUTSUME", "#a03629", "homeware", 1.8, 2.18],
 ] as const;
 
 let bayStart = 0.75;
@@ -55,7 +55,7 @@ const arcadeShops: Shop[] = fascias.map(([, ja, en, accent, display], index) => 
   accentFascia: true,
   openingWindow: true,
   // AD 2026-12-11 (#2081 c7615935951): the opening phone frame put this board over the cat's head; shift it ~0.8 m.
-  ...(index === fascias.findIndex(([slug]) => slug === "sweets") ? { aBoardAlongM: arcadeBays[index]!.width * 0.3 - 0.8 } : {}),
+  ...(index === fascias.findIndex(([slug]) => slug === "curry") ? { aBoardAlongM: arcadeBays[index]!.width * 0.3 - 0.8 } : {}),
 }));
 
 export function shinjukuShopfronts(previewNext: boolean | undefined) {
