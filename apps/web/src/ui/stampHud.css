@@ -2,6 +2,7 @@
  * SPDX-FileCopyrightText: GTEki contributors
  */
 .stamp-hud { flex: none; }
+.app.cold-opening .stamp-hud { display: none; }
 .stamp-hud :is(.stamp-pill, .stamp-passport, .stamp-toast) {
   color: var(--text);
   background: var(--glass-strong);
@@ -77,6 +78,9 @@
     top: max(calc(58px + env(safe-area-inset-top)), calc(var(--topbar-bottom, 58px) + 52px));
   }
   .stamp-passport { top: calc(var(--topbar-bottom, 58px) + 52px); }
+}
+@media (max-width: 600px) {
+  .app[data-mode="guide"] .stamp-hud { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .stamp-hud .stamp-pill { transition: none; }
