@@ -338,6 +338,7 @@ const STRIP_BACKDROPS = {
   coffee: ["#9c886c", "#ffebba"],
   cookies: ["#ab8a6e", "#ffe5bd"],
   repair: ["#8d9287", "#fff0ce"],
+  shoeKeys: ["#8d9287", "#fff0ce"],
   keysSeals: ["#959281", "#ffe9bd"],
   idPhoto: ["#9d8795", "#fff0d7"],
   flowers: ["#8a9a76", "#fff0c7"],
@@ -359,6 +360,9 @@ const STRIP_BACKDROPS = {
   coldDrinks: ["#8b9d91", "#fff2d3"],
   sandwiches: ["#a7946e", "#fff1c1"],
   stationery: ["#968d9c", "#fff0d8"],
+  convenience: ["#a7946e", "#fff1c1"],
+  apparel: ["#a49080", "#fff0d7"],
+  pets: ["#9b9376", "#fff0ce"],
 } as const;
 
 interface ShopStrip {
@@ -448,6 +452,7 @@ export function buildShopStrip(
       const centre = left + bay * (variant + 0.5);
       const width = bay - 0.11;
       const staffed = counter.keeper === variant;
+      const goods = counter.display === "convenience" ? (variant ? "coldDrinks" : "sandwiches") : counter.display;
       if (staffed) keepers.push({ position: new THREE.Vector3(centre, 0, 0.365).applyMatrix4(matrix), yaw, accent: counter.accent });
       box(centre, 1.1, 0.08, bay - 0.024, 2.2, 0.2, "#c9b8a3");
       add(new THREE.PlaneGeometry(bay - 0.095, 1.12), centre, 1.14, backZ, display);
@@ -828,7 +833,7 @@ export function buildShopStrip(
           oval(x, 0.962, z, 2 * radius, variant ? 0.119 : 0.153, 2 * radius, variant ? "#e5cd90" : "#fff2d0");
           oval(x, 1.023, z + 0.024, 0.031, 0.021, 0.034, variant ? "#64864a" : "#c98760");
         }
-      } else if (counter.display === "coldDrinks") {
+      } else if (goods === "coldDrinks") {
         cabinet(0.75, 0.35, "#426e65");
         label(variant ? "炭酸飲料" : "ジュース", variant, centre, 1.49, backZ + 0.012, 0.48, 0.18, true);
         for (const [y, z] of [[0.774, front(0.25)], [1.12, backZ + 0.17]] as const) {
@@ -842,7 +847,7 @@ export function buildShopStrip(
             box(x, y + 0.067, z + 0.043, 0.048, 0.04, 0.006, "#f3e7c5");
           }
         }
-      } else if (counter.display === "sandwiches") {
+      } else if (goods === "sandwiches") {
         cabinet(0.85, 0.35, "#886140");
         label(variant ? "ロールサンド" : "たまごサンド", variant, centre, 1.46, backZ + 0.012, 0.52, 0.18, true);
         box(centre, 0.87, front(0.26), width, 0.04, 0.22, "#d6ac7a");
@@ -875,6 +880,31 @@ export function buildShopStrip(
             box(x - 0.054, 0.927, front(0.348), 0.019, 0.045, 0.012, colour);
           }
         }
+      } else if (counter.display === "apparel") {
+        cabinet(0.75, 0.35, "#655650");
+        label(variant ? "ブラウス" : "カーディガン", variant, centre, 1.52, backZ + 0.012, 0.45, 0.16, true);
+        box(centre, 1.41, backZ + 0.08, width - 0.08, 0.026, 0.027, "#8f7860");
+        for (const [i, colour] of ["#ac736c", "#dee2c5", "#67778a"].entries()) {
+          const x = centre + (i - 1) * Math.min(0.26, width / 3);
+          const z = backZ + 0.13;
+          box(x, 1.365, z, 0.12, 0.023, 0.027, "#b69669");
+          box(x, 1.20, z, 0.129, variant ? 0.29 : 0.26, 0.04, colour);
+          for (const side of [-1, 1]) box(x + side * 0.086, 1.255, z, 0.048, variant ? 0.14 : 0.206, 0.04, colour);
+        }
+      } else if (counter.display === "pets") {
+        cabinet(0.86, 0.35, "#6a684e");
+        label(variant ? "ペット用おやつ" : "犬と猫の食器", variant, centre, 1.49, backZ + 0.012, 0.50, 0.17, true);
+        const z = front(0.26);
+        for (const [i, colour] of ["#bc8b60", "#5c8493", "#9c6476"].entries()) {
+          const x = centre + (i - 1) * 0.23;
+          if (variant) {
+            box(x, 0.992, z, 0.147, 0.262, 0.087, colour);
+            box(x, 0.991, z + 0.045, 0.101, 0.112, 0.004, "#f4e5cc");
+          } else {
+            add(new THREE.CylinderGeometry(0.091, 0.071, 0.046, 12), x, 0.883, z, swatch(colour));
+            add(new THREE.TorusGeometry(0.077, 0.011, 4, 12).rotateX(-Math.PI / 2), x, 0.909, z, swatch("#f2d8b6"));
+          }
+        }
       } else if (counter.display === "keysSeals" && variant === 0) {
         cabinet(0.87, 0.35, "#58666b");
         label("印鑑", variant, centre - 0.17, 1.48, backZ + 0.012, 0.43, 0.18, true);
@@ -889,7 +919,7 @@ export function buildShopStrip(
         box(centre + 0.14, 0.878, front(0.256), 0.255, 0.012, 0.165, "#fff1d6");
         add(new THREE.TorusGeometry(0.041, 0.007, 4, 16).rotateX(-Math.PI / 2),
           centre + 0.15, 0.891, front(0.25), swatch("#b4493e"));
-      } else if (counter.display === "keysSeals") {
+      } else if (counter.display === "keysSeals" || (counter.display === "shoeKeys" && variant === 1)) {
         cabinet(0.87, 0.35, "#58666b");
         label("合鍵", variant, centre, 1.48, backZ + 0.012, 0.51, 0.18, true);
         box(centre, 1.20, backZ + 0.035, 0.78, 0.32, 0.054, "#7c644f");

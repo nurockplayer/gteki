@@ -433,10 +433,10 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
 function buildStreetFrontage(ctx: SceneContext) {
   const { THREE } = ctx;
   const finishes = {
-    arcade: { accent: "#514074", ja: "夕映えゲーム館", en: "ARCADE" },
-    capsules: { accent: "#28576c", ja: "まわる小箱", en: "CAPSULE TOYS" },
-    takeaway: { accent: "#994526", ja: "こもれびスタンド", en: "TAKEAWAY" },
-    market: { accent: "#265f47", ja: "こもれびマート", en: "CONVENIENCE" },
+    burger: { accent: "#514074", ja: "ゼッテリヤ", en: "ZETTERIYA" },
+    shoes: { accent: "#28576c", ja: "エービーシー・マート堂", en: "ABC MART-DO" },
+    characters: { accent: "#994526", ja: "サンリヨ", en: "SANRIYO" },
+    bakery: { accent: "#265f47", ja: "マーメイトカフェ", en: "MERMAITE CAFE" },
     lobby: { accent: "#404650" },
     shutter: { accent: "#535650" },
     service: { accent: "#424e48" },
@@ -446,9 +446,9 @@ function buildStreetFrontage(ctx: SceneContext) {
   const faces: readonly [Point, Point, readonly Finish[]][] = [
     [[250.712, -4.820], [250.443, 4.761], ["service", "shutter"]],
     [[250.443, 4.761], [254.567, 7.626], ["lobby"]],
-    [[254.567, 7.626], [259.648, 7.920], ["arcade", "capsules"]],
+    [[254.567, 7.626], [259.648, 7.920], ["burger", "shoes"]],
     [[259.648, 7.920], [274.003, 2.781], ["lobby", "shutter", "service"]],
-    [[267.617, 22.611], [254.642, 27.378], ["takeaway", "market"]],
+    [[267.617, 22.611], [254.642, 27.378], ["characters", "bakery"]],
     [[254.642, 27.378], [251.209, 33.552], ["lobby", "shutter"]],
     [[251.209, 33.552], [250.901, 35.273], ["service"]],
   ];
@@ -486,7 +486,7 @@ function buildStreetFrontage(ctx: SceneContext) {
   slots.forEach(([finish, sign], i) => {
     ink.setTransform(cell / 320, 0, 0, cell / 320, (i % 4) * cell, Math.floor(i / 4) * cell);
     // Fascia and mullions share the existing facade's horizontal band.
-    const featured = finish === "arcade" || finish === "capsules";
+    const featured = finish === "burger" || finish === "shoes";
     const band = featured ? 65 : 51;
     rect(0, 0, 320, 320, "#70695f");
     rect(0, 0, 320, band, sign.accent);
@@ -502,16 +502,26 @@ function buildStreetFrontage(ctx: SceneContext) {
       ink.font = `800 ${featured ? 27 : 17}px "GTEki Sign JP", sans-serif`;
       ink.fillText(sign.en, 160, featured ? 51 : 39, featured ? 300 : 272);
     }
-    if (finish === "arcade" || finish === "lobby") {
+    if (finish === "burger" || finish === "lobby") {
       glaze(17, featured ? 81 : 71, 286, featured ? 35 : 45, true);
       litEntry(17, 126, 139, 183, finish === "lobby");
       litEntry(164, 126, 139, 183, finish === "lobby");
       for (const x of [140, 172]) rect(x, 216, 8, 27, "#dac4a1");
-      if (finish === "arcade") {
-        rect(118, 92, 84, 19, "#514074");
+      if (finish === "burger") {
+        rect(100, 90, 120, 24, sign.accent);
         ink.fillStyle = "#fff4dc";
         ink.font = '700 14px "GTEki Sign JP", sans-serif';
-        ink.fillText("入口  ▶", 160, 102);
+        ink.fillText("バーガーセット", 160, 102);
+        for (const x of [68, 236]) {
+          rect(x - 24, 145, 48, 62, "#f2e0b5");
+          ink.fillStyle = "#bd7b38";
+          ink.beginPath();
+          ink.ellipse(x, 171, 17, 9, 0, Math.PI, 2 * Math.PI);
+          ink.fill();
+          rect(x - 17, 173, 34, 4, "#6b9258");
+          rect(x - 16, 178, 32, 6, "#734336");
+          rect(x - 17, 185, 34, 5, "#d48c41");
+        }
       }
     } else if (finish === "shutter" || finish === "service") {
       glaze(11, 72, 298, 37, false);
@@ -523,31 +533,41 @@ function buildStreetFrontage(ctx: SceneContext) {
         rect(29, 124, 262, 190, "#555b5a");
         rect(212, 214, 26, 4, "#bfad8e");
       }
-    } else if (finish === "capsules") {
+    } else if (finish === "shoes") {
       litEntry(15, 82, 290, 211, false);
-      for (const [i, colour] of ["#b94e57", "#357a89", "#b47838"].entries()) {
-        const x = 28 + i * 90;
-        rect(x, 142, 82, 137, colour);
-        rect(x + 6, 149, 70, 75, "#f5e7c8");
-        for (const [dx, dy, shell] of [[19, 195, "#f58c75"], [53, 199, "#e6bc54"], [36, 174, "#8bcfc2"]] as const) {
+      for (const y of [149, 209, 269]) {
+        rect(29, y, 262, 5, "#a88967");
+        for (const [i, colour] of ["#a74e57", "#3f778a", "#a76d41"].entries()) {
+          const x = 68 + i * 91;
+          ink.fillStyle = colour;
           ink.beginPath();
-          ink.arc(x + dx, dy, 14, 0, Math.PI * 2);
-          ink.fillStyle = shell;
+          ink.moveTo(x - 28, y - 6);
+          ink.lineTo(x - 25, y - 29);
+          ink.lineTo(x - 8, y - 27);
+          ink.quadraticCurveTo(x + 3, y - 14, x + 22, y - 15);
+          ink.quadraticCurveTo(x + 31, y - 15, x + 30, y - 6);
           ink.fill();
+          rect(x - 30, y - 6, 61, 5, "#f1e8ce");
         }
-        rect(x + 25, 250, 32, 14, "#463a36");
       }
-    } else if (finish === "takeaway") {
+    } else if (finish === "characters") {
       glaze(13, 72, 222, 163, true);
       litEntry(249, 72, 58, 237, false);
       for (let i = 0; i < 9; i++) rect(13 + i * 24.67, 84, 24.67, 14, i % 2 ? "#f4dba9" : sign.accent);
       rect(34, 111, 113, 27, "#e8d9b4");
       ink.fillStyle = "#493733";
       ink.font = '700 20px "GTEki Sign JP", sans-serif';
-      ink.fillText("持ち帰り", 90, 125);
-      for (let i = 0; i < 6; i++) {
-        rect(36 + i * 29, 210, 23, 12, i % 2 ? "#d09551" : "#bf7739");
-        rect(34 + i * 29, 221, 27, 3, "#f5e3b7");
+      ink.fillText("ぬいぐるみ", 90, 125);
+      for (const [i, colour] of ["#b87f91", "#6b8a9c", "#ac8d65", "#7f8f66"].entries()) {
+        const x = 42 + i * 52;
+        ink.fillStyle = colour;
+        ink.beginPath();
+        ink.ellipse(x, 211, 16, 15, 0, 0, Math.PI * 2);
+        ink.ellipse(x - 8, 196, 5, 11, -0.25, 0, Math.PI * 2);
+        ink.ellipse(x + 8, 196, 5, 11, 0.25, 0, Math.PI * 2);
+        ink.fill();
+        rect(x - 6, 209, 3, 3, "#312731");
+        rect(x + 4, 209, 3, 3, "#312731");
       }
       rect(8, 233, 232, 8, "#bc9a72");
       rect(13, 241, 222, 67, "#735142");
@@ -556,10 +576,13 @@ function buildStreetFrontage(ctx: SceneContext) {
       rect(59, 214, 10, 4, "#dfcaa6");
       glaze(94, 72, 214, 222, true);
       for (const y of [148, 198, 250]) {
-        for (const [i, colour] of ["#ab6653", "#cca454", "#7f9876", "#586c89", "#ba8462", "#d3c17f"].entries()) {
-          const x = 104 + i * 32;
-          rect(x, y - 20, 24, 20, colour);
-          rect(x + 3, y - 12, 18, 7, "#f7e7c5");
+        for (const [i, colour] of ["#bf7841", "#cca454", "#be8147", "#b47342", "#ba8462", "#d3a45a"].entries()) {
+          const x = 116 + i * 32;
+          ink.fillStyle = colour;
+          ink.beginPath();
+          ink.ellipse(x, y - 7, 12, 8, -0.12, 0, Math.PI * 2);
+          ink.fill();
+          rect(x - 4, y - 12, 8, 2, "#f7e7c5");
         }
         rect(94, y, 214, 5, "#ded1ab");
       }
@@ -723,13 +746,13 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const streetDressing = buildStreetDressing(ctx, scene.generatedMeshEnvMap);
   const [alpaX, alpaZ] = point(-5, 85.5);
   const alpaY = alpa.height("B1");
-  // Use the inside of the return wall before Ōdōri turns toward the atrium.
+  // West entrance to plaza, right wall. The frontage starts at the plaza end (R2, R1).
   const alpaShops = buildShopStrip(THREE, {
     start: [alpaX + 0.05, -alpaZ + 0.08, alpaY],
     yawDeg: 146.6,
     counters: [
-      { width: 3.5, ja: "織りと帆", en: "ORI TO HO · BAGS", accent: "#675449", display: "bags", keeper: 1 },
-      { width: 3.3, ja: "月のしずく", en: "MOON DROP · JEWELRY", accent: "#674f65", display: "jewelry" },
+      { width: 3.5, ja: "ロジタ屋", en: "ROJITA-YA", accent: "#675449", display: "apparel", keeper: 1 },
+      { width: 3.3, ja: "ピーツー屋", en: "P2-YA PET SUPPLIES", accent: "#674f65", display: "pets" },
     ],
   }, toRenderer, low);
   const streetKeeper = { position: toRenderer(264.75, -23.98, grade), yaw: 200.2 * Math.PI / 180, accent: "#994526" };

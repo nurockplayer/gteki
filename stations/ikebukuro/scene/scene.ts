@@ -68,10 +68,10 @@ const previewShopStrips = [
     start: [-8.27, 75.106, 27.91],
     yawDeg: -23.3,
     counters: [
-      { width: 1.45, ja: "麦庭", en: "MUGI LOAF", accent: "#865127", display: "bakery", keeper: 1 },
-      { width: 1.55, ja: "夕弁", en: "YUBE BENTO", accent: "#265c65", display: "takeaway" },
-      { width: 1.45, ja: "蜜星", en: "HOSHI TARTS", accent: "#8a3559", display: "sweets" },
-      { width: 1.36, ja: "珈琲 梢", en: "KOZUE COFFEE", accent: "#455a3e", display: "coffee", keeper: 0 },
+      { width: 1.45, ja: "ニューデース・キオスク", en: "NEWDEYS KIOSK", accent: "#865127", display: "convenience", keeper: 1 },
+      { width: 1.55, ja: "オリンジン弁当", en: "ORINJIN BENTO", accent: "#265c65", display: "takeaway" },
+      { width: 1.45, ja: "モロゾヴ", en: "MOROZOVU", accent: "#8a3559", display: "sweets" },
+      { width: 1.36, ja: "ドドール珈琲", en: "DODOUR COFFEE", accent: "#455a3e", display: "coffee", keeper: 0 },
     ],
   },
   {
@@ -79,7 +79,7 @@ const previewShopStrips = [
     start: [1.28, 70.82, 27.91],
     yawDeg: -23.28,
     counters: [
-      { width: 2.03, ja: "花あかり", en: "HANAAKARI FLOWERS", accent: "#3c6452", display: "flowers" },
+      { width: 2.03, ja: "青山フラワーマーケッ堂", en: "AOYAMA FLOWER MARKET-DO", accent: "#3c6452", display: "flowers" },
     ],
   },
   {
@@ -87,8 +87,8 @@ const previewShopStrips = [
     start: [3.48, 70.53, 27.91],
     yawDeg: -23.28,
     counters: [
-      { width: 2.38, ja: "澄乃コスメ", en: "SUMINO BEAUTY", accent: "#84506e", display: "cosmetics" },
-      { width: 2.31, ja: "紙小路書房", en: "KAMI-KOJI BOOKS", accent: "#435e79", display: "books", keeper: 0 },
+      { width: 2.38, ja: "コスメキッチン堂", en: "COSME KITCHEN-DO", accent: "#84506e", display: "cosmetics" },
+      { width: 2.31, ja: "くまさわ書店", en: "KUMASAWA BOOKS", accent: "#435e79", display: "books", keeper: 0 },
     ],
   },
   {
@@ -96,7 +96,7 @@ const previewShopStrips = [
     start: [-7.61, 77.18, 27.91],
     yawDeg: -113.28,
     counters: [
-      { width: 2.02, ja: "小径弁当", en: "KOMICHI BENTO", accent: "#4e6958", display: "takeaway", keeper: 1 },
+      { width: 2.02, ja: "ほっともっと亭", en: "HOTTO MOTTO-TEI", accent: "#4e6958", display: "takeaway", keeper: 1 },
     ],
   },
   {
@@ -104,9 +104,9 @@ const previewShopStrips = [
     start: [-64.16, 91.85, 27.91],
     yawDeg: -113.28,
     counters: [
-      { width: 1.87, ja: "靴なおし糸", en: "ITO SHOE REPAIR", accent: "#35586a", display: "repair" },
-      { width: 1.95, ja: "木の実クッキー", en: "KONOMI COOKIES", accent: "#80513e", display: "cookies", keeper: 0 },
-      { width: 2.04, ja: "こむぎ灯", en: "KOMUGI BAKERY", accent: "#8c672e", display: "bakery" },
+      { width: 1.87, ja: "リアット屋", en: "RIATTO-YA REPAIR", accent: "#35586a", display: "repair" },
+      { width: 1.95, ja: "ステラおばさんのクッキー屋", en: "AUNT STELLA COOKIE-YA", accent: "#80513e", display: "cookies", keeper: 0 },
+      { width: 2.04, ja: "リトルマーメイト", en: "LITTLE MERMATE", accent: "#8c672e", display: "bakery" },
     ],
   },
   {
@@ -114,7 +114,7 @@ const previewShopStrips = [
     start: [111.74, 109.77, 26.24],
     yawDeg: -22.2,
     counters: [
-      { width: 1.63, ja: "福つむぎ宝くじ", en: "FUKUTSUMUGI LOTTERY", accent: "#933f47", display: "lottery", keeper: 1 },
+      { width: 1.63, ja: "宝くじチャンスセンタ堂", en: "CHANCE CENTER-DO", accent: "#933f47", display: "lottery", keeper: 1 },
     ],
   },
   {
@@ -122,18 +122,18 @@ const previewShopStrips = [
     start: [114.47, 108.65, 26.24],
     yawDeg: -22.2,
     counters: [
-      { width: 2.15, ja: "日和の器", en: "HIYORI HOME", accent: "#597151", display: "homeware" },
-      { width: 2.21, ja: "あしの葉 靴下", en: "ASHINOHA SOCKS", accent: "#73536f", display: "legwear", keeper: 0 },
-      { width: 2.46, ja: "結び小町", en: "MUSUBI HAIR CLIPS", accent: "#555075", display: "hairwear" },
+      { width: 2.15, ja: "ナチュラルキッチン堂", en: "NATURAL KITCHEN-DO", accent: "#597151", display: "homeware" },
+      { width: 2.21, ja: "靴下軒", en: "KUTSUSHITA-KEN", accent: "#73536f", display: "legwear", keeper: 0 },
+      { width: 2.46, ja: "パリスキズ", en: "PARIS KIZ ACCESSORIES", accent: "#555075", display: "hairwear" },
     ],
   },
   {
-    // Resume the frontage beyond the existing opening.
+    // North Hall right wall. Array order runs away from the No. 1 crossing (R2, R1).
     start: [124.26, 104.65, 26.24],
     yawDeg: -22.2,
     counters: [
-      { width: 2.36, ja: "青縁めがね", en: "AOFUCHI OPTICAL", accent: "#365c68", display: "eyewear" },
-      { width: 2.54, ja: "月雫ジュエリー", en: "TSUKISHIZUKU JEWELS", accent: "#743d53", display: "jewelry", keeper: 0 },
+      { width: 2.36, ja: "スリーコイン堂", en: "3COIN-DO", accent: "#365c68", display: "homeware" },
+      { width: 2.54, ja: "チュチュアンネ", en: "TUTUANNE", accent: "#743d53", display: "legwear", keeper: 0 },
     ],
   },
   {
@@ -141,8 +141,8 @@ const previewShopStrips = [
     start: [101.00, 36.43, 27.79],
     yawDeg: -25.3,
     counters: [
-      { width: 2.26, ja: "灯刻 鍵と印鑑", en: "TOKOKU KEYS & SEALS", accent: "#335b5a", display: "keysSeals", keeper: 0 },
-      { width: 2.27, ja: "灯窓 写真", en: "TOMADO ID PHOTO", accent: "#654b69", display: "idPhoto" },
+      { width: 2.26, ja: "ミスターミニッド", en: "MISTER MINID", accent: "#335b5a", display: "shoeKeys", keeper: 0 },
+      { width: 2.27, ja: "キレイ写真屋", en: "KIREI PHOTO-YA", accent: "#654b69", display: "idPhoto" },
     ],
   },
 ] as const;
@@ -153,7 +153,7 @@ const westShopStrips = [
     start: [-77.18, 97.54, 27.91],
     yawDeg: -113.28,
     counters: [
-      { width: 2.42, ja: "茶房 つゆ葉", en: "TSUYUHA TEA", accent: "#51683e", display: "tea", keeper: 1 },
+      { width: 2.42, ja: "ルピシ屋", en: "LUPICI-YA TEA", accent: "#51683e", display: "tea", keeper: 1 },
     ],
   },
   {
@@ -161,8 +161,8 @@ const westShopStrips = [
     start: [-95.696, 103.675, 27.91],
     yawDeg: 66.72,
     counters: [
-      { width: 1.55, ja: "むすび灯", en: "MUSUBIBI ONIGIRI", accent: "#943f36", display: "onigiri" },
-      { width: 1.39, ja: "ポケット架", en: "POCKET PHONE GEAR", accent: "#405879", display: "phone" },
+      { width: 1.55, ja: "ニューデース", en: "NEWDEYS", accent: "#943f36", display: "convenience" },
+      { width: 1.39, ja: "ダイソ堂", en: "DAISO-DO PHONE GEAR", accent: "#405879", display: "phone" },
     ],
   },
   {
@@ -171,9 +171,9 @@ const westShopStrips = [
     yawDeg: 67.9,
     fascia: [1.73, 2.40],
     counters: [
-      { width: 1.51, ja: "木洩れ薬舗", en: "KOMORE DRUGSTORE", accent: "#2c8572", display: "drugstore" },
-      { width: 1.44, ja: "旅のしるし", en: "TABISHIRUSHI GIFTS", accent: "#b2603a", display: "souvenirs" },
-      { width: 1.63, ja: "帆布舎", en: "HANPUSHA BAGS", accent: "#89612e", display: "bags", keeper: 0 },
+      { width: 1.51, ja: "アインズ＆トルポ", en: "AINZ & TULPO", accent: "#2c8572", display: "cosmetics" },
+      { width: 1.44, ja: "プロローク", en: "PROLOUGUE", accent: "#b2603a", display: "apparel" },
+      { width: 1.63, ja: "ジュエリー ツヅミ", en: "JEWELRY TSUZUMI", accent: "#89612e", display: "jewelry", keeper: 0 },
     ],
   },
 ] as const;
@@ -184,8 +184,8 @@ const southShopStrips = [
     start: [54.20, -62.95, 29.05],
     yawDeg: -94.7,
     counters: [
-      { width: 1.67, ja: "蒸籠小路", en: "SEIRO STEAMED BUNS", accent: "#a34e32", display: "steamedBuns", keeper: 0 },
-      { width: 1.62, ja: "涼の雫", en: "SUZU COLD DRINKS", accent: "#33766d", display: "coldDrinks" },
+      { width: 1.67, ja: "トモニ屋", en: "TOMONI-YA", accent: "#a34e32", display: "convenience", keeper: 0 },
+      { width: 1.62, ja: "ニューデース・キオスク", en: "NEWDEYS KIOSK", accent: "#33766d", display: "convenience" },
     ],
   },
   {
@@ -195,8 +195,8 @@ const southShopStrips = [
     fascia: [1.635, 2.175],
     endMenu: true,
     counters: [
-      { width: 1.72, ja: "朝つづみ", en: "ASATSU SANDWICHES", accent: "#a65032", display: "sandwiches", keeper: 1 },
-      { width: 1.66, ja: "筆音 文具", en: "FUDEOTO STATIONERY", accent: "#525996", display: "stationery" },
+      { width: 1.72, ja: "ローゾン・メトロス", en: "LAWZON METRO'S", accent: "#a65032", display: "convenience", keeper: 1 },
+      { width: 1.66, ja: "フルーリスト・ボンマルシュ", en: "FLEURISTE BON MARCHE-YA", accent: "#525996", display: "flowers" },
     ],
   },
 ] as const;
