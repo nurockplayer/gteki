@@ -340,6 +340,12 @@ const STRIP_BACKDROPS = {
   flowers: ["#8a9a76", "#fff0c7"],
   cosmetics: ["#b68b9d", "#fff0dc"],
   books: ["#a18c78", "#ffebc9"],
+  lottery: ["#ab766d", "#ffe8c0"],
+  homeware: ["#9b9376", "#fff0ce"],
+  legwear: ["#978598", "#ffebd7"],
+  hairwear: ["#a49080", "#fff0d7"],
+  eyewear: ["#829494", "#fff0cf"],
+  jewelry: ["#9f7e6c", "#ffebba"],
 } as const;
 
 interface ShopStrip {
@@ -565,6 +571,104 @@ export function buildShopStrip(
             add(new THREE.BoxGeometry(0.184, h + 0.012, 0.019).rotateX(-0.29), x, y + 0.009, z + 0.031, swatch(colour));
             add(new THREE.PlaneGeometry(0.114, 0.035).rotateX(-0.29),
               x, y + 0.056, z + 0.031, swatch("#faeacb"));
+          }
+        }
+      } else if (counter.display === "lottery") {
+        cabinet(0.94, 0.35, "#813c3c");
+        box(centre, 0.955, front(0.26), width, 0.038, 0.23, "#c58e72");
+        label(variant ? "スクラッチ" : "宝くじ", variant, centre, 1.42, backZ + 0.026, width - 0.13, 0.28);
+        for (const dx of (variant ? [-0.20, 0, 0.20] : [-0.13, 0.13])) {
+          const w = variant ? 0.16 : 0.22;
+          add(new THREE.BoxGeometry(w, 0.14, 0.034).rotateX(-0.40), centre + dx, 1.025, front(0.29),
+            swatch(variant ? "#b88459" : "#eee0b8"));
+          for (const dy of [-0.03, 0.02]) {
+            add(new THREE.PlaneGeometry(w - 0.07, 0.016).rotateX(-0.40),
+              centre + dx, 1.026 + dy, front(0.309) - 0.42 * dy, swatch(variant ? "#f1d597" : "#9a4d55"));
+          }
+        }
+      } else if (counter.display === "homeware") {
+        cabinet(0.73, 0.35, "#74775c");
+        box(centre, 0.75, front(0.263), width, 0.045, 0.235, "#c39769");
+        box(centre, 1.10, backZ + 0.15, width, 0.038, 0.28, "#b18c63");
+        for (const [y, z] of [[0.78, front(0.27)], [1.123, backZ + 0.19]]) {
+          if (variant === 0) {
+            for (const [dx, colour] of [[-0.18, "#477f7c"], [0.16, "#d78557"]] as const) {
+              add(new THREE.CylinderGeometry(0.097, 0.066, 0.14, 12, 1, true),
+                centre + dx, y + 0.07, z, swatch(colour));
+              add(new THREE.TorusGeometry(0.091, 0.009, 4, 12).rotateX(Math.PI / 2),
+                centre + dx, y + 0.14, z, swatch("#f1dcab"));
+            }
+          } else {
+            box(centre, y + 0.061, z, 0.42, 0.123, 0.17, "#ae8056");
+            for (const dy of [0.025, 0.062, 0.10]) box(centre, y + dy, z, 0.426, 0.018, 0.178, "#d7af75");
+            box(centre, y + 0.133, z, 0.435, 0.027, 0.18, "#ebc388");
+          }
+        }
+      } else if (counter.display === "legwear") {
+        cabinet(0.75, 0.35, "#65566f");
+        box(centre, 0.771, front(0.263), width, 0.044, 0.235, "#a8899e");
+        box(centre, 1.52, backZ + 0.08, width - 0.09, 0.021, 0.026, "#9a7566");
+        for (const [i, colour] of (variant ? ["#405469", "#875666"] : ["#bd6466", "#65938f", "#c38d45"]).entries()) {
+          const x = centre + (i - (variant ? 0.5 : 1)) * 0.18;
+          const length = variant ? 0.37 : 0.20;
+          const z = backZ + 0.09;
+          box(x, 1.48, z, 0.035, 0.07, 0.02, "#e1cda9");
+          box(x, 1.45 - length / 2, z, 0.076, length, 0.03, colour);
+          box(x + 0.025, 1.445 - length, z, 0.127, 0.05, 0.03, colour);
+          box(x, 1.42, z + 0.009, 0.078, 0.029, 0.018, "#f2d8a9");
+          box(x, 0.82, front(0.27), 0.13, 0.053, 0.13, colour);
+          box(x, 0.826, front(0.27), 0.033, 0.058, 0.137, "#f5e3c5");
+        }
+      } else if (counter.display === "hairwear") {
+        cabinet(0.84, 0.35, "#6b6d83");
+        box(centre, 0.858, front(0.259), width, 0.04, 0.23, "#bd9c8b");
+        box(centre, 1.28, backZ + 0.036, width - 0.09, 0.48, 0.04, "#e2cbb4");
+        for (const [i, colour] of (variant ? ["#718e99", "#b66760"] : ["#6f415e", "#ab7466", "#586986"]).entries()) {
+          const x = centre + (i - (variant ? 0.5 : 1)) * (variant ? 0.28 : 0.19);
+          for (const [y, z] of [[1.29, backZ + 0.08], [0.94, front(0.29)]]) {
+            if (variant === 0) {
+              add(new THREE.BoxGeometry(0.16, 0.046, 0.048).rotateZ(0.3), x, y, z, swatch(colour));
+              for (const dx of [-0.045, 0, 0.045]) oval(x + dx, y + dx * 0.3, z + 0.027, 0.029, 0.029, 0.018, "#f5d39c");
+            } else {
+              for (const side of [-1, 1]) oval(x + side * 0.052, y, z, 0.11, 0.11, 0.048, colour);
+              box(x, y, z + 0.013, 0.046, 0.073, 0.043, colour);
+            }
+          }
+        }
+      } else if (counter.display === "eyewear") {
+        cabinet(0.77, 0.35, "#4e6668");
+        box(centre, 0.795, front(0.265), width, 0.044, 0.229, "#bcbca8");
+        for (const [y, z] of [[0.82, front(0.30)], [1.09, backZ + 0.21], [1.35, backZ + 0.19]]) {
+          box(centre, y, z - 0.05, width - 0.07, 0.029, 0.16, "#d9ceb0");
+          for (const dx of [-0.22, 0, 0.22]) {
+            for (const side of [-1, 1]) {
+              add(new THREE.TorusGeometry(0.043, 0.007, 4, 12).scale(1, 0.72, 1),
+                centre + dx + side * 0.05, y + 0.053, z, swatch(variant ? "#684633" : "#384c58"));
+              if (variant) add(new THREE.CircleGeometry(0.039, 12).scale(1, 0.72, 1),
+                centre + dx + side * 0.05, y + 0.053, z - 0.004, swatch("#514852"));
+            }
+            box(centre + dx, y + 0.06, z, 0.025, 0.012, 0.013, "#ac8956");
+          }
+        }
+      } else if (counter.display === "jewelry") {
+        cabinet(0.88, 0.35, "#5b474f");
+        box(centre, 0.90, front(0.265), width, 0.044, 0.23, "#c1a68d");
+        if (variant === 0) {
+          for (const dx of [-0.19, 0.19]) {
+            add(new THREE.CylinderGeometry(0.074, 0.15, 0.32, 12).scale(1, 1, 0.43),
+              centre + dx, 1.083, front(0.257), swatch("#493e45"));
+            add(new THREE.TorusGeometry(0.099, 0.008, 4, 16, Math.PI).rotateZ(Math.PI).scale(1, 1.18, 1),
+              centre + dx, 1.169, front(0.317), swatch("#e5bd6c"));
+            oval(centre + dx, 1.051, front(0.323), 0.044, 0.055, 0.02, "#f2db9e");
+          }
+        } else {
+          box(centre, 1.10, backZ + 0.20, width - 0.07, 0.039, 0.30, "#ae9076");
+          for (const [y, z] of [[0.93, front(0.28)], [1.123, backZ + 0.25]]) {
+            for (const dx of [-0.21, 0, 0.21]) {
+              box(centre + dx, y + 0.028, z, 0.146, 0.058, 0.136, "#633c54");
+              add(new THREE.TorusGeometry(0.035, 0.007, 4, 12), centre + dx, y + 0.079, z + 0.025, swatch("#eacf83"));
+              oval(centre + dx, y + 0.115, z + 0.025, 0.033, 0.027, 0.024, "#f9e5bf");
+            }
           }
         }
       } else {
