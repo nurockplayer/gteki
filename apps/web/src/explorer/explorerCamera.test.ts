@@ -12,6 +12,7 @@ import type { IdentityBoard } from "./identityBoards.ts";
 import { castAll, explorerTargets } from "./raycast.ts";
 import { loadGlbAvatar } from "./avatarGlb.ts";
 import { CAT_AVATAR_HEIGHT_M } from "./avatarSelection.ts";
+import { CAT_VERB_SECONDS } from "./catMeow.ts";
 
 /** Exercise the real camera wiring with CPU raycasts; no renderer or browser is constructed. */
 function cameraStand() {
@@ -674,6 +675,36 @@ describe("Explorer free-walk stair descent", () => {
     }
     expect(height).toBeGreaterThan(CAT_SCALE.downhillHeight);
     expect(state.camera.getWorldDirection(new THREE.Vector3()).y).toBeLessThan(0);
+  });
+
+  it("blends descent camera height into and out of Meow", () => {
+    const state = Object.assign(walkStand(), {
+      bodyYaw: 0.7, phase: "ready", station: { key: "shinjuku" },
+      catPose: null as { seconds: number } | null,
+    });
+    place(state, true);
+    state.slope = { ...NO_SLOPE, velocity: -0.6 };
+    const descendFrame = () => {
+      state.pos.y -= 0.01;
+      place(state);
+      return state.camera.position.y - state.pos.y;
+    };
+    const descentHeight = descendFrame();
+
+    (state as unknown as { catVerb(verb: "meow"): void }).catVerb("meow");
+    const pose = state.catPose!;
+    let previousHeight = descentHeight;
+    for (let frame = 1; frame < CAT_VERB_SECONDS * 60; frame++) {
+      pose.seconds = frame / 60;
+      const height = descendFrame();
+      expect(Math.abs(height - previousHeight), `Meow frame ${frame}`).toBeLessThan(0.12);
+      if (frame === 30) expect(height).toBeLessThan(descentHeight - 0.4);
+      previousHeight = height;
+    }
+    state.catPose = null;
+    const recoveredHeight = descendFrame();
+    expect(Math.abs(recoveredHeight - previousHeight)).toBeLessThan(0.12);
+    expect(recoveredHeight).toBeCloseTo(descentHeight, 6);
   });
 
   it("raises the trailing lens past a tread and sweeps it below a low ceiling", () => {

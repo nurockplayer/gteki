@@ -4471,10 +4471,11 @@ export class Explorer {
     const swatSeconds = this.catPose?.kind === "swat" ? this.catPose.seconds : 0;
     const swatWeight = THREE.MathUtils.smoothstep(swatSeconds, 0.78, 1.55)
       * (1 - THREE.MathUtils.smoothstep(swatSeconds, 2.9, CAT_VERB_SECONDS));
-    const freeWalk = this.mode === "walk" && stairRise === null && closeWeight === 0 && ride === 0
-      && arrival === 0 && verbWeight === 0 && swatWeight === 0;
+    const baseFreeWalk = this.mode === "walk" && stairRise === null && closeWeight === 0 && ride === 0 && arrival === 0;
+    const actionWeight = Math.min(1, Math.max(verbWeight, swatWeight));
+    const freeWalkWeight = baseFreeWalk ? 1 - actionWeight : 0;
     const stairWeight = downhill * (1 - ride);
-    const walkDescent = freeWalk ? stairWeight : 0;
+    const walkDescent = freeWalkWeight * stairWeight;
     const boom = THREE.MathUtils.lerp(followBoom, 2.1, longRide);
     // Lift over the rising treads behind the cat. The camera sweep caps the boom under ceilings.
     const stairLift = 0.45 * boom * walkDescent;
@@ -4487,8 +4488,8 @@ export class Explorer {
       Math.cos(heading) * boom - Math.sin(heading) * shoulder,
     ));
     const desired = atHeading(yaw);
-    // Keep the existing shot framing outside ordinary manual walking.
-    const swing = !freeWalk && stairRise === null ? stairWeight * Math.PI * 0.55 * (1 - closeWeight) : 0;
+    // Ease into the side framing as the action takes over from manual walking.
+    const swing = stairRise === null ? stairWeight * Math.PI * 0.55 * (1 - closeWeight) * (1 - freeWalkWeight) : 0;
     if (swing > 0) {
       desired.copy(atHeading(yaw + swing));
       const clear = this.sweepCatCamera(desired);
