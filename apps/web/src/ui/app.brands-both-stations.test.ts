@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { parseStationFiles, type StationBundle } from "@gteki/schema";
+import { parseStationFiles, type Poi, type StationBundle } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import { createRouter, DEFAULT_PROFILE, routeBetween } from "@gteki/navigation";
 import type { LoadedStation, StationEntry } from "../registry.ts";
@@ -21,7 +21,7 @@ import { App } from "./app.ts";
 type Harness = {
   s: {
     lang: Lang; entries: StationEntry[]; entry: StationEntry; loaded: LoadedStation;
-    search: ReturnType<typeof createSearchIndex>; router: ReturnType<typeof createRouter>;
+    search: ReturnType<typeof createSearchIndex>; router: ReturnType<typeof createRouter>; route: ReturnType<typeof routeBetween> | null;
     filter: "shop" | "toilet" | null; destination: { id: string } | null; destinationTenant: { id: string } | null;
   };
   ui: { fromInput: HTMLInputElement; fromResults: HTMLElement; toInput: HTMLInputElement; toResults: HTMLElement };
@@ -29,6 +29,8 @@ type Harness = {
   stationReady: boolean;
   layout(): void;
   openStation(entry: StationEntry, fromId: null, toId?: string): Promise<void>;
+  originFromAvatar(): void;
+  setDestination(poi: Poi): void;
   explorer: { previewNext?: boolean; setStationLook: ReturnType<typeof vi.fn> } & Record<string, unknown>;
 };
 
@@ -87,26 +89,48 @@ describe("public brand search across stations", () => {
     document.body.replaceChildren();
   });
 
-  it("does not route the default Shinjuku load through the representative JR West Gate links", async () => {
+  async function openDefaultShinjuku() {
     const { previewBundle } = await import("../../../../stations/shinjuku/gteki/scene.ts");
     const { a, entries } = mounted("shinjuku");
     const entry = entries.find((candidate) => candidate.key === "shinjuku")!;
     const base = bundles.shinjuku;
-    const url = location.href;
     history.replaceState(null, "", location.pathname);
+    a.explorer.setStationLook.mockImplementation((next: boolean) => { a.explorer.previewNext = next; });
+    vi.mocked(entry.load).mockImplementation(async (next) => ({
+      key: entry.key, bundle: next ? await previewBundle(base) : base, baseBundle: base,
+      scene: null, sceneImportError: null, issues: [], assetUrls: new Map(),
+    }));
+    await a.openStation(entry, null);
+    return a;
+  }
+
+  it("does not route the default Shinjuku load through the representative JR West Gate links", async () => {
+    const url = location.href;
     try {
-      a.explorer.setStationLook.mockImplementation((next: boolean) => { a.explorer.previewNext = next; });
-      vi.mocked(entry.load).mockImplementation(async (next) => ({
-        key: entry.key, bundle: next ? await previewBundle(base) : base, baseBundle: base,
-        scene: null, sceneImportError: null, issues: [], assetUrls: new Map(),
-      }));
-      await a.openStation(entry, null);
+      const a = await openDefaultShinjuku();
       const { bundle } = a.s.loaded;
       const westGate = bundle.pois.find((poi) => poi.id === "poi:jreast-gate:10")!;
       const platform14 = bundle.pois.find((poi) => poi.id === "poi:jreast-platform:14")!;
       const route = routeBetween(a.s.router, { kind: "poi", poi: westGate }, platform14, DEFAULT_PROFILE);
       const previewSteps = route.ok ? route.steps.map((step) => step.edgeId).filter((id) => id.includes("rail:jr-yamanote:")) : [];
       expect(previewSteps).toEqual([]);
+    } finally {
+      history.replaceState(null, "", url);
+    }
+  });
+
+  it("routes from the avatar on the public side of JR West Gate to Exit 1", async () => {
+    const url = location.href;
+    try {
+      const a = await openDefaultShinjuku();
+      a.explorer.currentMode = "walk";
+      a.explorer.avatarEnu = { x: -47.57, y: 225.5, z: -7.8 };
+      a.explorer.navmeshRoutePaths = () => null;
+      a.explorer.showRoute = vi.fn();
+      const exit = a.s.loaded.bundle.pois.find((poi) => poi.id === "poi:exit:1")!;
+      a.originFromAvatar();
+      a.setDestination(exit);
+      expect(a.s.route).toMatchObject({ ok: true });
     } finally {
       history.replaceState(null, "", url);
     }

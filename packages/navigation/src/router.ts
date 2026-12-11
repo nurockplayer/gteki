@@ -254,6 +254,7 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
   const sourceValidUntil = new Map(bundle.sources.map((source) => [source.id, source.validUntil ?? null]));
   const adjacency = new Map<string, Traversal[]>();
   for (const nodeId of nodes.keys()) adjacency.set(nodeId, []);
+  const routingNodeIds = new Set<string>();
   /**
    * Relative rounding bound on any route's elapsed time: a path's duration sums at most one term per edge
    * and per polyline segment in the bundle, each a few roundings off (subtract, hypot, divide), and the
@@ -265,6 +266,10 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
     const toNode = nodes.get(edge.to);
     const measurement = fromNode && toNode ? measureEdge(edge, fromNode.position, toNode.position) : null;
     if (!measurement) continue;
+    if (isRoutingEdge(edge)) {
+      routingNodeIds.add(edge.from);
+      routingNodeIds.add(edge.to);
+    }
     adjacency.get(edge.from)!.push({ edge, toNodeId: edge.to, reversed: false, measurement });
     if (edge.direction === "both") {
       adjacency.get(edge.to)!.push({ edge, toNodeId: edge.from, reversed: true, measurement });
@@ -282,14 +287,17 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
   const accessOf = (edge: Edge): Pick<Edge, "paid" | "crossesFareBoundary" | "wheelchair" | "steps"> =>
     edge.accessEvidence ? edge : { paid: null, crossesFareBoundary: null, wheelchair: null, steps: null };
 
+  function isRoutingEdge(edge: Edge): boolean {
+    return !edge.closed && (
+      edge.verification === "verified" ||
+      (edge.verification === "synthetic" && bundle.station.synthetic === true) ||
+      (allowUnverified && (edge.verification === "unverified" || edge.verification === "geometry_only"))
+    );
+  }
+
   /** Everything about an edge but the clock: verification, closures, profile filters, unknown hours. */
   function allowed(edge: Edge, profile: RouteProfile, avoided: Set<string>, closed: Set<string>): boolean {
-    if (
-      edge.verification !== "verified" &&
-      !(edge.verification === "synthetic" && bundle.station.synthetic === true) &&
-      !(allowUnverified && (edge.verification === "unverified" || edge.verification === "geometry_only"))
-    ) return false;
-    if (edge.closed || closed.has(edge.id) || avoided.has(edge.mode)) return false;
+    if (!isRoutingEdge(edge) || closed.has(edge.id) || avoided.has(edge.mode)) return false;
     const access = accessOf(edge);
     if (profile.stepFree && (NOT_STEP_FREE_MODES.has(edge.mode) || access.wheelchair !== true || access.steps === true)) return false;
     if (profile.fare === "unpaid_only" && (access.paid !== false || access.crossesFareBoundary !== false)) return false;
@@ -568,6 +576,7 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
   }
 
   return {
+    routingNodeIds,
     isTraversable(edge, profile) {
       const fromNode = nodes.get(edge.from);
       const toNode = nodes.get(edge.to);
@@ -577,11 +586,12 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
     },
     route(fromNodeIds, toNodeIds, profile = DEFAULT_PROFILE, endpointEvidence = []) {
       const requestedStarts = typeof fromNodeIds === "string" ? [fromNodeIds] : fromNodeIds;
-      const starts = [...new Set(requestedStarts.filter((id) => nodes.has(id)))];
-      if (starts.length === 0) return { ok: false, reason: "unknown_start", message: `Unknown start node: ${requestedStarts.join(", ")}` };
+      if (!requestedStarts.some((id) => nodes.has(id))) return { ok: false, reason: "unknown_start", message: `Unknown start node: ${requestedStarts.join(", ")}` };
       const requestedGoals = typeof toNodeIds === "string" ? [toNodeIds] : toNodeIds;
-      const goals = new Set(requestedGoals.filter((id) => nodes.has(id)));
-      if (goals.size === 0) return { ok: false, reason: "unknown_goal", message: "No known goal nodes were supplied." };
+      if (!requestedGoals.some((id) => nodes.has(id))) return { ok: false, reason: "unknown_goal", message: "No known goal nodes were supplied." };
+      const starts = [...new Set(requestedStarts.filter((id) => routingNodeIds.has(id)))];
+      const goals = new Set(requestedGoals.filter((id) => routingNodeIds.has(id)));
+      if (starts.length === 0 || goals.size === 0) return { ok: false, reason: "no_path", message: "No traversable path connects the start to a goal." };
       // Already standing at the destination beats any walk from another start.
       if (starts.some((id) => goals.has(id))) return { ok: false, reason: "start_equals_goal", message: "The start is already a goal node." };
 

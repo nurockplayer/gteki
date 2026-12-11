@@ -131,6 +131,8 @@ export interface Router {
   route(fromNodeIds: string | string[], toNodeIds: string | string[], profile?: RouteProfile, endpointEvidence?: readonly EvidenceRef[]): RouteResult | RouteFailure;
   /** True when this edge may be used under the profile (exposed for UI/debug overlays). */
   isTraversable(edge: Edge, profile: RouteProfile): boolean;
+  /** Nodes incident to a routing edge before applying traveller preferences or hours. */
+  readonly routingNodeIds: ReadonlySet<string>;
 }
 
 /**

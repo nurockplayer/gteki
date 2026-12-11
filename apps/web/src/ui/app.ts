@@ -1279,14 +1279,16 @@ export class App {
     this.explorer.frameAll();
   }
 
-  /** Nearest graph node to the avatar (on the avatar's level band). Virtual, never GPS. */
+  /** Nearest routing node to the avatar (on the avatar's level band). Virtual, never GPS. */
   private originFromAvatar(): void {
     // The avatar belongs to the scene: until the new station's scene is up it still stands in the old one.
     const b = this.stationReady ? this.s.loaded?.bundle : undefined;
-    if (!b) return;
+    const router = this.s.router;
+    if (!b || !router) return;
     const a = this.explorer.avatarEnu;
     let best: { id: string; d: number } | null = null;
     for (const n of b.nodes) {
+      if (!router.routingNodeIds.has(n.id)) continue;
       const z = n.position.z ?? n.renderZ ?? b.floors.find((f) => f.id === n.floorId)?.renderElevationM ?? 0;
       if (Math.abs(z - a.z) > 2.5) continue;
       const d = Math.hypot(n.position.x - a.x, n.position.y - a.y);
