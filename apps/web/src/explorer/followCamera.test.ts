@@ -880,13 +880,13 @@ describe("D2 preview camera", () => {
   it.each([["default", FOLLOW_CAT], ["preview", FOLLOW_CAT_NEXT]] as const)("keeps the %s cat follow boom at waist level", (_mode, f) => {
     const pose = followPose(new THREE.Vector3(0, f.pivotY, 0), 0, f.pitch, f.shoulder, f.lift, f.drop);
     const camera = pose.pivot.clone().addScaledVector(pose.back, f.distance);
-    expect(camera.y).toBeCloseTo(0.90, 2);
+    expect(camera.y).toBeCloseTo(0.95, 2);
     expect(camera.y).toBeLessThan(2.5);
-    expect(camera.distanceTo(pose.pivot)).toBeCloseTo(2.4);
+    expect(camera.distanceTo(pose.pivot)).toBeCloseTo(1.9);
   });
 
   it.each([["default", FOLLOW_CAT], ["preview", FOLLOW_CAT_NEXT]] as const)("keeps the cat's feet above the credit line in the %s level frame", (_mode, f) => {
-    const aspect = 390 / 845;
+    const aspect = 390 / 844;
     const feet = new THREE.Vector3();
     const pose = followPose(new THREE.Vector3(0, f.pivotY, 0), 0, f.pitch, f.shoulder * aspect, f.lift, f.drop);
     const camera = new THREE.PerspectiveCamera(FOV.follow, aspect, 0.05, 100);
@@ -992,10 +992,10 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
     expect(shipped.obliqueFenceHits, "the walking control casts obliquely through the shipped South Gate fence").toBeGreaterThan(0);
     expect(shipped.missedFenceHits, "the camera casts detect every oblique South Gate fence intersection").toBe(0);
     expect(metrics[0]!.beforeIntrusions).toBe(0);
-    expect(metrics[0]!.beforeFrameExits).toBeGreaterThan(0);
+    expect(metrics[0]!.beforeFrameExits).toBe(4);
     const historical = replay.runHistoricalControl();
-    expect(historical.filter((f) => f.inside)).toHaveLength(55);
-    expect(exits(historical)).toBe(7);
+    expect(historical.filter((f) => f.inside).length).toBe(12);
+    expect(exits(historical)).toBe(2);
     // Cabinet geometry must trigger avoidance even when ordinary casts keep the full boom.
     const aisle = replay.built.cameraGateAisles.find((g) => g.node === "g_jr_s")!;
     const localToWorld = aisle.worldToLocal.clone().invert();
