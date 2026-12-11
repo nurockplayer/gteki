@@ -1616,7 +1616,7 @@ export class Explorer {
     this.stationCaches.remember(station.key, station.scene);
     const bundle = station.bundle;
     this.graph = buildGraphView(bundle, router, station.privateRegions);
-    this.routablePts = routablePoints(bundle, (e) => router.isTraversable(e, DEFAULT_PROFILE));
+    this.routablePts = routablePoints(bundle, (e) => router.isTraversable(e, DEFAULT_PROFILE), station.baseBundle);
     this.routableBox = toBox3(pointsBounds(this.routablePts));
     lap("graph");
     // One loading manager per station: every request (GLB, its external buffers/images, textures)
