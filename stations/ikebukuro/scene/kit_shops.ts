@@ -355,6 +355,10 @@ const STRIP_BACKDROPS = {
   drugstore: ["#899b8b", "#fff5d8"],
   souvenirs: ["#ae856f", "#ffebc5"],
   bags: ["#a18d7d", "#ffeac0"],
+  steamedBuns: ["#b18766", "#fff0cc"],
+  coldDrinks: ["#8b9d91", "#fff2d3"],
+  sandwiches: ["#a7946e", "#fff1c1"],
+  stationery: ["#968d9c", "#fff0d8"],
 } as const;
 
 interface ShopStrip {
@@ -362,6 +366,7 @@ interface ShopStrip {
   start: readonly [number, number, number];
   /** Y rotation of the frontage in renderer space, where the shop faces local +Z. */
   yawDeg: number;
+  fasciaHeight?: number;
   counters: readonly { width: number; ja: string; en: string; accent: string; display: keyof typeof STRIP_BACKDROPS; keeper?: 0 | 1 }[];
 }
 
@@ -772,6 +777,65 @@ export function buildShopStrip(
             box(x, 0.945, z, 0.157, 0.01, 0.034, "#d9ba88");
           }
         }
+      } else if (counter.display === "steamedBuns") {
+        cabinet(0.84, 0.365, "#995d45");
+        label(variant ? "野菜まん" : "肉まん", variant, centre, 1.47, backZ + 0.012, 0.49, 0.18, true);
+        box(centre, 0.86, front(0.26), width, 0.04, 0.23, "#c79b65");
+        for (const dx of (variant ? [-0.20, 0.02, 0.21] : [-0.14, 0.14])) {
+          const x = centre + dx;
+          const z = front(0.26);
+          const radius = variant ? 0.084 : 0.117;
+          add(new THREE.CylinderGeometry(radius + 0.014, radius + 0.014, 0.035, 12), x, 0.896, z, swatch("#a46d43"));
+          oval(x, 0.962, z, 2 * radius, variant ? 0.119 : 0.153, 2 * radius, variant ? "#e5cd90" : "#fff2d0");
+          oval(x, 1.023, z + 0.024, 0.031, 0.021, 0.034, variant ? "#64864a" : "#c98760");
+        }
+      } else if (counter.display === "coldDrinks") {
+        cabinet(0.75, 0.35, "#426e65");
+        label(variant ? "炭酸飲料" : "ジュース", variant, centre, 1.49, backZ + 0.012, 0.48, 0.18, true);
+        for (const [y, z] of [[0.774, front(0.25)], [1.12, backZ + 0.17]]) {
+          box(centre, y, z, width, 0.04, 0.22, "#bcd1c7");
+          for (const [i, colour] of ["#c78552", "#659c80", "#a76478", "#568fa2"].entries()) {
+            const x = centre + (i - 1.5) * 0.138;
+            const h = variant ? 0.11 : 0.18;
+            add(new THREE.CylinderGeometry(0.044, 0.044, h, 10), x, y + 0.02 + h / 2, z, swatch(colour));
+            add(new THREE.CylinderGeometry(variant ? 0.041 : 0.022, variant ? 0.041 : 0.028, 0.025, 10),
+              x, y + 0.03 + h, z, swatch(variant ? "#d9e3db" : "#f7e6bd"));
+            box(x, y + 0.067, z + 0.043, 0.048, 0.04, 0.006, "#f3e7c5");
+          }
+        }
+      } else if (counter.display === "sandwiches") {
+        cabinet(0.85, 0.35, "#886140");
+        label(variant ? "ロールサンド" : "たまごサンド", variant, centre, 1.46, backZ + 0.012, 0.52, 0.18, true);
+        box(centre, 0.87, front(0.26), width, 0.04, 0.22, "#d6ac7a");
+        for (const dx of [-0.20, 0, 0.20]) {
+          const x = centre + dx;
+          const z = front(0.266);
+          if (variant) {
+            oval(x, 0.96, z, 0.16, 0.123, 0.19, "#dba154");
+            box(x, 0.955, z + 0.07, 0.136, 0.032, 0.042, "#779049");
+            box(x, 0.972, z + 0.096, 0.113, 0.03, 0.012, "#ca7451");
+          } else {
+            for (const [dz, depth, colour] of [[-0.04, 0.04, "#fff1c8"], [0, 0.044, "#efb94d"], [0.04, 0.04, "#fff1c8"]] as const) {
+              add(new THREE.CylinderGeometry(0.11, 0.11, depth, 3).rotateX(Math.PI / 2),
+                x, 0.947, z + dz, swatch(colour));
+            }
+          }
+        }
+      } else if (counter.display === "stationery") {
+        cabinet(0.84, 0.35, "#5f5975");
+        label(variant ? "ペン・えんぴつ" : "メモと手帳", variant, centre, 1.46, backZ + 0.012, 0.49, 0.18, true);
+        box(centre, 0.86, front(0.26), width, 0.04, 0.23, "#b8a58f");
+        for (const [i, colour] of ["#be7967", "#6a9290", "#bf9b56"].entries()) {
+          const x = centre + (i - 1) * 0.21;
+          if (variant) {
+            box(x, 0.94, front(0.26), 0.125, 0.121, 0.133, "#d6c1a4");
+            for (const dx of [-0.041, 0, 0.041]) box(x + dx, 1.056, front(0.268), 0.021, 0.159 + dx, 0.023, colour);
+          } else {
+            box(x, 0.908, front(0.26), 0.16, 0.059, 0.162, "#fff0d2");
+            box(x, 0.941, front(0.26), 0.166, 0.013, 0.168, colour);
+            box(x - 0.054, 0.927, front(0.348), 0.019, 0.045, 0.012, colour);
+          }
+        }
       } else if (counter.display === "keysSeals" && variant === 0) {
         cabinet(0.87, 0.35, "#58666b");
         label("印鑑", variant, centre - 0.17, 1.48, backZ + 0.012, 0.43, 0.18, true);
@@ -826,7 +890,8 @@ export function buildShopStrip(
         }
       }
     }
-    add(new THREE.PlaneGeometry(counter.width - 0.024, 0.43), left + bay, 1.96, 0.184, fascia);
+    const fasciaHeight = strip.fasciaHeight ?? 0.43;
+    add(new THREE.PlaneGeometry(counter.width - 0.024, fasciaHeight), left + bay, 1.96 - (fasciaHeight - 0.43) / 2, 0.184, fascia);
     left += counter.width;
   });
   // Blend the glass over the opaque goods and fixtures within the single draw.

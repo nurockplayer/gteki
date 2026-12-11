@@ -177,6 +177,28 @@ const westShopStrips = [
   },
 ] as const;
 
+const southShopStrips = [
+  {
+    // Public wall return beside the Exit 38 stairs, before the turn down toward Exit 41.
+    start: [54.20, -62.95, 29.05],
+    yawDeg: -94.7,
+    counters: [
+      { width: 1.67, ja: "蒸籠小路", en: "SEIRO STEAMED BUNS", accent: "#a34e32", display: "steamedBuns", keeper: 0 },
+      { width: 1.62, ja: "涼の雫", en: "SUZU COLD DRINKS", accent: "#33766d", display: "coldDrinks" },
+    ],
+  },
+  {
+    // Public side of the fence west of JR South Gate, along the approach to Exit 4.
+    start: [-84.00, -45.43, 27.58],
+    yawDeg: 178.1,
+    fasciaHeight: 0.54,
+    counters: [
+      { width: 1.72, ja: "朝つづみ", en: "ASATSU SANDWICHES", accent: "#a65032", display: "sandwiches", keeper: 1 },
+      { width: 1.66, ja: "筆音 文具", en: "FUDEOTO STATIONERY", accent: "#525996", display: "stationery" },
+    ],
+  },
+] as const;
+
 /** Visual fixtures on the public passage walls and columns. */
 function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3) {
   const canvas = document.createElement("canvas");
@@ -278,9 +300,13 @@ function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number,
   mount(0, -124.98, 121.77, 29.26, -22.1, 0.80, 1.01, 0.03);
   mount(1, -126.07, 122.21, 29.26, -22.1, 0.80, 1.01, 0.03);
   const westHall = batch("ikebukuro_west_hall_posters");
-  return { exit35, westHall, dispose: () => {
+  mount(0, 49.49, -61.07, 30.46, -94.7, 0.76, 0.95, 0.03); // Exit 38 stair return, passage face
+  mount(1, -82.22, -41.06, 29.02, 90, 0.57, 0.72, 0.03); // col_057, east face
+  const southPassage = batch("ikebukuro_south_passage_posters");
+  return { exit35, westHall, southPassage, dispose: () => {
     exit35.geometry.dispose();
     westHall.geometry.dispose();
+    southPassage.geometry.dispose();
     material.dispose();
     texture.dispose();
   } };
@@ -1119,6 +1145,15 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     westDressing.add(passageDressing.westHall, ...westStrips.map(strip => strip.mesh), ...westKeepers.meshes);
     root.add(westDressing);
   }
+  const southStrips = ctx.previewNext ? southShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
+  const southKeepers = ctx.previewNext ? buildShopkeepers(THREE, southStrips.map(strip => strip.keepers)) : null;
+  const southDressing = new THREE.Group();
+  const southApproach = toRenderer(-107, -22, 0);
+  southDressing.visible = false;
+  if (passageDressing && southKeepers) {
+    southDressing.add(passageDressing.southPassage, ...southStrips.map(strip => strip.mesh), ...southKeepers.meshes);
+    root.add(southDressing);
+  }
   // Surveyed stair/escalator dressing is visual only. Load after the attached scene's first frame, one GLB at a time.
   const catalogKit = lazyKitCatalog(THREE, ctx, (kitPlacements as unknown as { placements: CatalogPlacement[] }).placements, low, root, env, toRenderer);
 
@@ -1281,7 +1316,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     update: (dt, elapsed, camera) => {
       catalogKit.start();
       if (camera) catalogKit.update(camera);
-      if (camera) westDressing.visible = camera.position.x < westApproachX;
+      if (camera) {
+        westDressing.visible = camera.position.x < westApproachX;
+        // Keep the South Passage fixtures out of the opening and the West Exit (South) golden view.
+        southDressing.visible = camera.position.z > southApproach.z && camera.position.x > southApproach.x;
+      }
       crowd.update(dt, elapsed);
       ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness });
       streetAmbience?.update();
@@ -1344,6 +1383,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       for (const strip of shopStrips) strip.dispose();
       for (const strip of westStrips) strip.dispose();
       westKeepers?.dispose();
+      for (const strip of southStrips) strip.dispose();
+      southKeepers?.dispose();
       passageDressing?.dispose();
       shopkeepers?.dispose();
       catalogKit.dispose();
