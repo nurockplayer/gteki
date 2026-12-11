@@ -2,7 +2,7 @@
 
 ## Relative slot order
 
-The `*-slot-order.tsv` files use the [same columns and direction convention as Ikebukuro](../../../ikebukuro/data/depato-tenants/SOURCES.md#relative-slot-order).
+The `*-slot-order.tsv` files in [depato-slot-order](../depato-slot-order/) use the [same columns and direction convention as Ikebukuro](../../../ikebukuro/data/depato-tenants/SOURCES.md#relative-slot-order).
 
 | Store floor | Ordered | GAPs | Guide checked 2026-12-11 JST |
 | --- | ---: | --- | --- |

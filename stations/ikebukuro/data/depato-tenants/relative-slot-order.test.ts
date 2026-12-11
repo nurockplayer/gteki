@@ -14,14 +14,14 @@ const floors = [
 
 test("relative slot order covers each floor's directory and uses unique ordinals per run", () => {
   for (const [station, store, floor, building] of floors) {
-    const directory = new URL(`../../../${station}/data/depato-tenants/`, import.meta.url);
+    const directory = new URL(`../../../${station}/data/`, import.meta.url);
     const rows = (filename: string) => readFileSync(new URL(filename, directory), "utf8")
       .trimEnd().split("\n").slice(1).map(line => line.split("\t"));
-    const names = rows(`${store}.tsv`)
+    const names = rows(`depato-tenants/${store}.tsv`)
       .filter(([level, , , , , source]) => level === floor &&
         (building === undefined || new URL(source!).searchParams.get("ft") === building))
       .map(([, name]) => name);
-    const slots = rows(`${store}-${floor}-slot-order.tsv`);
+    const slots = rows(`depato-slot-order/${store}-${floor}-slot-order.tsv`);
     expect(slots.map(([name]) => name).sort(), store).toEqual(names.sort());
 
     const ordinals = slots.filter(([, run]) => run !== "GAP")

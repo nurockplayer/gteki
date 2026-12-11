@@ -2,7 +2,7 @@
 
 ## Relative slot order
 
-Each `*-slot-order.tsv` covers one floor, with one row per directory listing in its original directory order. The columns are `name_ja` (unchanged directory name), `run` (a local label for a row along an aisle), `ordinal` (one-based order along that run away from the station-side entrance), `side` (`left` or `right` from that direction of travel), `gap_reason` (blank for ordered rows), `source_url` (official floor guide), and `retrieved_jst` (date of the guide check). `GAP` in `run` leaves `ordinal` and `side` empty and retains illustrative placement. Opposite-side runs have independent ordinals.
+Each `*-slot-order.tsv` in [depato-slot-order](../depato-slot-order/) covers one floor, with one row per directory listing in its original directory order. The columns are `name_ja` (unchanged directory name), `run` (a local label for a row along an aisle), `ordinal` (one-based order along that run away from the station-side entrance), `side` (`left` or `right` from that direction of travel), `gap_reason` (blank for ordered rows), `source_url` (official floor guide), and `retrieved_jst` (date of the guide check). `GAP` in `run` leaves `ordinal` and `side` empty and retains illustrative placement. Opposite-side runs have independent ordinals.
 
 | Store floor | Ordered | GAPs | Guide checked 2026-12-11 JST |
 | --- | ---: | --- | --- |
