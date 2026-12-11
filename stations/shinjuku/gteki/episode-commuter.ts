@@ -56,7 +56,7 @@ export function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THR
     part(ankle, geo.shoe, shoes);
 
     const shoulder = pivot(chest, "shoulder", side * SHOULDER_X, SHOULDER_DY);
-    shoulder.rotation.x = holdingMat ? -0.83 : (side < 0 ? -0.48 : -0.06);
+    shoulder.rotation.x = holdingMat ? -0.99 : (side < 0 ? -0.48 : -0.06);
     part(shoulder, geo.upperArm, coat);
     const elbow = pivot(shoulder, "elbow", 0, -L_UPPER_ARM);
     elbow.rotation.x = holdingMat ? -0.08 : (side < 0 ? -0.07 : -0.19);
