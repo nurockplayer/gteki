@@ -1,11 +1,71 @@
 import type * as THREE from "three";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { buildCommuter, propCorners } from "./episode-commuter.ts";
+import { buildCommuter, propCorners, type buildOpeningCommuter } from "./episode-commuter.ts";
 
 type VisitUpperBody = Parameters<NonNullable<StationScene["forEachCommuterUpperBody"]>>[0];
+type CommuterParts = Parameters<typeof buildCommuter>[1];
 
-export default function buildEpisode(T: typeof THREE, parts: Parameters<typeof buildCommuter>[1], envMap: THREE.Texture, floorY: number) {
+function platformPayoff(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOpeningCommuter>) {
+  // Oedo platform guide endpoint, with the commuter on the core side of the aisle.
+  const arrival = new T.Vector3(-20.23, -42.87, -114.87);
+  const cloth = (mat.children[0] as THREE.Mesh<THREE.PlaneGeometry>).geometry;
+  const vertices = cloth.attributes.position!;
+  const folded = vertices.clone();
+  const columns = cloth.parameters.widthSegments + 1;
+  const stitches = mat.children.slice(1).map(thread => ({ thread, folded: thread.position.clone() }));
+  const floorPosition = new T.Vector3(0, 0.012, 0.68);
+  const floorRotation = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0));
+  const releasePosition = new T.Vector3(), releaseRotation = new T.Quaternion();
+  const { smoothstep, lerp } = T.MathUtils;
+  const openingChest = rig.chest.rotation.x;
+  const arms = rig.limbs.map(limb => ({ limb, shoulder: limb.shoulder.rotation.x, elbow: limb.elbow.rotation.x, wrist: limb.hand.rotation.x }));
+  let elapsed: number | undefined;
+
+  return {
+    approach(position: THREE.Vector3) {
+      if (elapsed !== undefined || position.distanceToSquared(arrival) > 1.2 ** 2) return;
+      elapsed = 0;
+      rig.root.position.set(arrival.x + 0.75, arrival.y, arrival.z + 1.18);
+      rig.root.rotation.y = -2.2;
+    },
+    update(dt: number) {
+      if (elapsed === undefined || elapsed >= 1.8) return;
+      elapsed = Math.min(elapsed + dt, 1.8);
+      const lower = smoothstep(elapsed, 0, 0.65);
+      const withdraw = smoothstep(elapsed, 1.12, 1.8);
+      rig.chest.rotation.x = lerp(lerp(openingChest, 1.38, lower), 0.60, withdraw);
+      for (const { limb, shoulder, elbow, wrist } of arms) {
+        limb.shoulder.rotation.x = lerp(lerp(shoulder, -1.52, lower), -0.78, withdraw);
+        limb.elbow.rotation.x = lerp(lerp(elbow, -0.12, lower), -0.24, withdraw);
+        limb.hand.rotation.x = lerp(wrist, 0.18, lower);
+      }
+      if (elapsed < 0.65) return;
+      if (mat.parent !== rig.root) {
+        rig.root.attach(mat);
+        releasePosition.copy(mat.position);
+        releaseRotation.copy(mat.quaternion);
+      }
+      const unfold = smoothstep(elapsed, 0.65, 1.12);
+      mat.position.lerpVectors(releasePosition, floorPosition, unfold);
+      mat.quaternion.slerpQuaternions(releaseRotation, floorRotation, unfold);
+      for (let i = 0; i < vertices.count; i++) {
+        const row = Math.floor(i / columns) / cloth.parameters.heightSegments;
+        vertices.setXYZ(i, folded.getX(i), lerp(folded.getY(i), 0.33 - 0.66 * row, unfold), lerp(folded.getZ(i), 0, unfold));
+      }
+      for (const { thread, folded } of stitches) {
+        thread.position.set(folded.x, lerp(folded.y, -0.245, unfold), lerp(folded.z, 0.007, unfold));
+      }
+      vertices.needsUpdate = true;
+      cloth.computeVertexNormals();
+      cloth.computeBoundingBox();
+      cloth.computeBoundingSphere();
+    },
+  };
+}
+
+export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, floorY: number, commuter: ReturnType<typeof buildOpeningCommuter>) {
+  const payoff = platformPayoff(T, commuter);
   const owner = buildCommuter(T, parts, envMap, 0x38756c, 0x40394c);
   owner.root.name = "episode-fruit-owner";
   // Keep the shoes and bag clear of the B1 guide strip and the overhead sign sightline.
@@ -84,6 +144,7 @@ export default function buildEpisode(T: typeof THREE, parts: Parameters<typeof b
   let audio: SceneContext["audio"];
   return {
     root: owner.root,
+    approach: payoff.approach,
     visitUpperBody(visit: VisitUpperBody, instance: number) {
       owner.visitUpperBody(visit, instance);
       visit(bagCorners, bag.matrixWorld, instance);
@@ -107,6 +168,7 @@ export default function buildEpisode(T: typeof THREE, parts: Parameters<typeof b
       };
     },
     update(dt: number) {
+      payoff.update(dt);
       if (elapsed === undefined || elapsed >= 3.5) return;
       const previous = elapsed;
       elapsed = Math.min(3.5, elapsed + dt);

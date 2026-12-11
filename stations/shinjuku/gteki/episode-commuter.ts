@@ -72,7 +72,7 @@ export function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THR
     const hand = pivot(elbow, "hand", 0, -L_FOREARM);
     if (holdingMat) hand.rotation.x = -0.25 - chest.rotation.x - shoulder.rotation.x - elbow.rotation.x;
     part(hand, geo.hand, skin);
-    return { hand, ankle };
+    return { hand, ankle, shoulder, elbow };
   });
   const vertices = (geometry: THREE.BufferGeometry) => {
     const position = geometry.getAttribute("position");
@@ -132,6 +132,8 @@ export function buildOpeningCommuter(T: typeof THREE, parts: CommuterParts, envM
   commuter.root.rotation.y = yaw;
   return {
     root: commuter.root,
+    rig: commuter,
+    mat,
     forEachCommuterUpperBody(visit: VisitUpperBody) {
       commuter.visitUpperBody(visit, -2);
       visit(matCorners, mat.matrixWorld, -2);

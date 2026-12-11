@@ -130,10 +130,14 @@ function attachEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crow
     startPlayablePresentation() {
       void import("./shinjuku-episode.ts").then(({ default: buildEpisode }) => {
         if (disposed) return;
-        episode = buildEpisode(T, crowd.commuterParts, envMap, hallY);
+        episode = buildEpisode(T, crowd.commuterParts, envMap, hallY, commuter);
         scene.root.add(episode.root);
         crowd.setStagedCommuter(episode.root.position);
       });
+    },
+    approach(position: THREE.Vector3) {
+      scene.approach?.(position);
+      episode?.approach(position);
     },
     swatTarget(position: THREE.Vector3) { return episode?.swatTarget(position) ?? null; },
     startSwat(position: THREE.Vector3, audio?: Parameters<NonNullable<StationScene["startAudio"]>>[0]) {
