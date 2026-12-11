@@ -3309,6 +3309,16 @@ export class Explorer {
       if (credit > 0) blocked.push({ x0: 0, y0: vh - credit, x1: vw, y1: vh });
     }
     const p = new THREE.Vector3();
+    const fasciaRegions: ScreenRect[] = [];
+    if (this.previewNext && this.stationScene?.shopFascias) {
+      const eye = new THREE.Vector3().setFromMatrixPosition(view);
+      const inverse = new THREE.Matrix4();
+      for (const face of this.stationScene.shopFascias) {
+        if (p.copy(eye).applyMatrix4(inverse.copy(face.matrixWorld).invert()).z <= face.box.max.z) continue;
+        const rect = identityRegionRect(face.box, face, this.camera, vw, vh);
+        if (rect) fasciaRegions.push(rect);
+      }
+    }
     const nextLabelNode = this.mode === "guide" ? this.guide?.nextLabelNode : undefined;
     for (const l of labels) {
       l.decluttered = false;
@@ -3320,7 +3330,7 @@ export class Explorer {
       // The chip is drawn nudged off identity boards, so declutter must use where it actually lands.
       const anchorX = (p.x * 0.5 + 0.5) * vw, anchorY = (-p.y * 0.5 + 0.5) * vh;
       const y = anchorY + l.identityOffsetY;
-      const placement = placeOverviewChip({ x: anchorX, y, ...size }, { allowPartial: !overview || l.klass === LABEL_CLASS.endpoint, selected: l.selected, vw, vh, identityRegions: this.identityRegions, anchorY });
+      const placement = placeOverviewChip({ x: anchorX, y, ...size }, { allowPartial: !overview || l.klass === LABEL_CLASS.endpoint, selected: l.selected, vw, vh, identityRegions: this.identityRegions, anchorY, fasciaRegions, blocked });
       if (placement.hidden) { l.decluttered = true; continue; }
       const { dx, dy } = placement;
       // Let CSS2D attach unmeasured chips without painting the estimated boxes.
@@ -3329,6 +3339,7 @@ export class Explorer {
       items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, holdVisible: this.mode === "guide" && Boolean(l.reshownUntil), measured: l.size !== null });
       byId.set(l.poiId, { label: l, anchorX, anchorY });
     }
+    blocked.push(...fasciaRegions);
     const subjects = hold && items.length ? this.poiSubjects(protectCat).map(({ box }) => box) : [];
     const walkStartCat = protectWalkStart && items.length ? this.catScreenBox() : null;
     if (walkStartCat) {

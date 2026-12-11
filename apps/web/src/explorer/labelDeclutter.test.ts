@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { Box3, Object3D, PerspectiveCamera, Vector3 } from "three";
+import { identityRegionRect, intersectsRect } from "./identityBoards.ts";
 import { DECLUTTER_HOLD_PX, DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, containmentShift, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem } from "./labelDeclutter.ts";
 
 const item = (id: string, x: number, y: number, over: Partial<DeclutterItem> = {}): DeclutterItem => ({
@@ -207,6 +209,20 @@ describe("containmentShift", () => {
 
 
 describe("placeOverviewChip", () => {
+  it("moves a chip anchored in front of a shop fascia clear of its projected rectangle", () => {
+    const vw = 390, vh = 844;
+    const camera = new PerspectiveCamera(55, vw / vh, 0.1, 100);
+    const fascia = identityRegionRect(new Box3(new Vector3(-1, -0.2, -8), new Vector3(1, 0.2, -8)), new Object3D(), camera, vw, vh)!;
+    const anchor = new Vector3(0, 0, -7).project(camera);
+    const chip = { x: (anchor.x + 1) * vw / 2, y: (1 - anchor.y) * vh / 2, w: 80, h: 24 };
+    const options = { allowPartial: true, selected: false, vw, vh, identityRegions: [], fasciaRegions: [fascia] };
+    const placed = placeOverviewChip(chip, options);
+    expect(placed.hidden).toBe(false);
+    if (placed.hidden) throw new Error("The chip has room to move above or below the fascia");
+    const x = chip.x + placed.dx, y = chip.y + placed.dy;
+    expect(intersectsRect({ x0: x - chip.w / 2, x1: x + chip.w / 2, y0: y - chip.h / 2, y1: y + chip.h / 2 }, fascia)).toBe(false);
+  });
+
   it("rechecks identity regions after containment moves a chip", () => {
     const chip = { x: 195, y: 100, w: 40, h: 20 };
     const opts = { allowPartial: false, selected: false, vw: 200, vh: 200 };

@@ -102,6 +102,8 @@ export interface StationScene {
   /** Construct station sound when the host first enables audio; idempotent. */
   startAudio?(audio: NonNullable<SceneContext["audio"]>): void;
   root: THREE.Object3D;
+  /** Front-facing shop name panels in renderer space. Local +Z is the visible side. */
+  shopFascias?: readonly { box: THREE.Box3; matrixWorld: THREE.Matrix4 }[];
   interactables?: InteractableSpec[];
   /** Whether a renderer-space position is inside a mounted illustrative interior. */
   insideIllustrativeInterior?(position: THREE.Vector3): boolean;
