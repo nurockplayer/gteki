@@ -63,14 +63,11 @@ export const FOLLOW = {
   bodyRaiseSpeed: (150 * Math.PI) / 180,
 } as const;
 
-/**
- * Waist-level cat follow framing. The 2.4 m boom leaves room for the cat's feet
- * when the camera tilts up toward station signs.
- */
-export const FOLLOW_CAT = { pivotY: 0.5, shoulder: 0.2, distance: 2.4, lift: 0.078, drop: -0.181, pitch: -0.09 } as const;
+/** Waist-level cat follow framing with room for the cat's feet. */
+export const FOLLOW_CAT = { pivotY: 0.5, shoulder: 0.2, distance: 1.9, lift: 0.102, drop: -0.433, pitch: -0.14 } as const;
 
 /** D2 preview framing, in metres above/behind the cat's feet. */
-export const FOLLOW_CAT_NEXT = { pivotY: 0.5, shoulder: 0.2, distance: 2.4, lift: 0.078, drop: -0.181, pitch: -0.09 } as const;
+export const FOLLOW_CAT_NEXT = { pivotY: 0.5, shoulder: 0.2, distance: 1.9, lift: 0.102, drop: -0.433, pitch: -0.14 } as const;
 export const CAT_SCALE = {
   distance: 1.9, pitch: -0.05, levelHeight: 0.95, downhillHeight: 1.18,
   opening: {
@@ -119,9 +116,13 @@ export function arrivalShotState(state: "waiting" | "active" | "ended", enabled:
   return state;
 }
 
-/** Preview lens; the legacy lens keeps its slope/squeeze behaviour. */
-export function followLens(mode: "overview" | "walk" | "guide", firstPerson: boolean, wide: boolean, next: boolean, aspect: number): number {
-  return next && mode !== "overview" && !firstPerson ? (aspect >= 1 ? 55 : 65) : targetFov(mode, firstPerson, wide);
+/** The wider desktop lens preserves Ikebukuro sign coverage with the shorter cat boom. */
+export function followLens(mode: "overview" | "walk" | "guide", firstPerson: boolean, wide: boolean, next: boolean, aspect: number, ikebukuroCat = false): number {
+  if (mode !== "overview" && !firstPerson) {
+    if (next) return aspect >= 1 ? 55 : 65;
+    if (ikebukuroCat && !wide && aspect >= 1) return 55;
+  }
+  return targetFov(mode, firstPerson, wide);
 }
 
 /** Linear progress gives a 0.9 second transition; composition uses its smoothstep weight. */

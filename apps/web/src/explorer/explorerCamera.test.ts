@@ -539,12 +539,12 @@ describe("default cat stair framing", () => {
     for (let i = 0; i < 120; i++) place(state);
     const pose = followPose(new THREE.Vector3(0, FOLLOW_CAT.pivotY, 0), 0, FOLLOW_CAT.pitch, 0.2 * Math.min(1, aspect), 0.218, 0);
     expect(state.camera.position.distanceTo(pose.pivot.clone().addScaledVector(pose.back, aspect >= 1 ? 2.25 : 2.4))).toBeLessThan(0.001);
-    expect(state.camDistance).toBe(2.4);
+    expect(state.camDistance).toBe(1.9);
     expect(state.setFov.mock.lastCall?.[0]).toBe(aspect >= 1 ? 55 : 65);
   });
 
-  it("uses waist-level walk framing and skips default body-clearance casts", () => {
-    const state = Object.assign(cameraStand(), { catAvatar: true, camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch });
+  it.each([["shinjuku", 50], ["ikebukuro", 55]])("uses waist-level walk framing and skips default body-clearance casts in %s", (key, fov) => {
+    const state = Object.assign(cameraStand(), { station: { key }, catAvatar: true, camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2));
     floor.position.y = -0.01;
     floor.updateMatrixWorld(true);
@@ -554,10 +554,10 @@ describe("default cat stair framing", () => {
     // Includes the final boom collision cast, with no default body-clearance casts.
     expect(casts).toHaveBeenCalledTimes(4);
     expect(state.camera.position.x).toBeCloseTo(0.2, 10);
-    expect(state.camera.position.y).toBeCloseTo(0.90, 2);
-    expect(state.camera.position.z).toBeCloseTo(2.37, 2);
-    expect(state.camera.getWorldDirection(new THREE.Vector3()).y).toBeLessThan(0);
-    expect(state.setFov.mock.lastCall?.[0]).toBe(50);
+    expect(state.camera.position.y).toBeCloseTo(0.95, 2);
+    expect(state.camera.position.z).toBeCloseTo(1.846, 3);
+    expect(state.camera.getWorldDirection(new THREE.Vector3()).y).toBeCloseTo(-0.105, 3);
+    expect(state.setFov.mock.lastCall?.[0]).toBe(fov);
   });
 
   it.each([1.6, 0.7].flatMap(aspect => [0.2, 0.5, Math.tan(Math.PI / 6)].map(grade => ({ aspect, grade }))))(
@@ -873,7 +873,7 @@ describe("Explorer guide stair lens", () => {
           bottom = Math.min(bottom, vertex.y);
         }
       });
-      expect((top - bottom) / 2, `at ${i / 60} s`).toBeGreaterThanOrEqual(0.12);
+      expect((top - bottom) / 2, `at ${i / 60} s`).toBeGreaterThanOrEqual(0.14);
       expect((top - bottom) / 2, `at ${i / 60} s`).toBeLessThanOrEqual(0.20);
     }
     rig.dispose();
