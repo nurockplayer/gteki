@@ -19,6 +19,7 @@ import { markPostFxEmitter, type SceneContext } from "@gteki/scene-api";
 import { KIT_ENV_INTENSITY, type KitManifest, mergeByMaterial, pieceUri, visibleParts } from "./kit.ts";
 import { paintOpeningDressing } from "./opening-shops.ts";
 import { FONT } from "./signs.ts";
+import type { ShopkeeperPlacement } from "./crowd.ts";
 type ThreeNS = typeof THREE_NS;
 
 export type Front = "glazing" | "door_glazing" | "open" | "shutter_half";
@@ -353,7 +354,7 @@ interface ShopStrip {
   start: readonly [number, number, number];
   /** Y rotation of the frontage in renderer space, where the shop faces local +Z. */
   yawDeg: number;
-  counters: readonly { width: number; ja: string; en: string; accent: string; display: keyof typeof STRIP_BACKDROPS }[];
+  counters: readonly { width: number; ja: string; en: string; accent: string; display: keyof typeof STRIP_BACKDROPS; keeper?: 0 | 1 }[];
 }
 
 /** Two shallow display bays per counter, with one atlas and one frustum-culled batch per stretch. */
@@ -373,7 +374,9 @@ export function buildShopStrip(
   const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true });
   const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
   const glassParts: typeof parts = [];
-  const matrix = new THREE.Matrix4().makeRotationY(strip.yawDeg * DEG).setPosition(toRenderer(...strip.start));
+  const keepers: ShopkeeperPlacement[] = [];
+  const yaw = strip.yawDeg * DEG;
+  const matrix = new THREE.Matrix4().makeRotationY(yaw).setPosition(toRenderer(...strip.start));
   const add = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, slot: SignSlot, batch = parts) => {
     geometry.translate(x, y, z);
     const uv = geometry.getAttribute("uv");
@@ -430,6 +433,8 @@ export function buildShopStrip(
     for (const variant of [0, 1]) {
       const centre = left + bay * (variant + 0.5);
       const width = bay - 0.11;
+      const staffed = counter.keeper === variant;
+      if (staffed) keepers.push({ position: new THREE.Vector3(centre, 0, 0.365).applyMatrix4(matrix), yaw, accent: counter.accent });
       box(centre, 1.1, 0.08, bay - 0.024, 2.2, 0.2, "#c9b8a3");
       add(new THREE.PlaneGeometry(bay - 0.095, 1.12), centre, 1.14, backZ, display);
       for (const side of [-1, 1]) {
@@ -438,12 +443,13 @@ export function buildShopStrip(
       box(centre, 1.67, backZ + 0.064, width, 0.042, 0.13, shadow);
       box(centre, 1.642, backZ + 0.095, width - 0.08, 0.018, 0.065, "#fff0c8");
 
-      // The cabinet spans from the rear wall to the serving edge. Inset the floor-level kick.
+      // Leave standing room between the backdrop and the cabinet in staffed bays.
       const cabinet = (top: number, faceZ: number, colour: string) => {
         const kick = 0.085;
-        const depth = front(faceZ) - backZ;
-        box(centre, kick / 2, backZ + (depth - 0.045) / 2, width - 0.034, kick, depth - 0.045, "#867060");
-        box(centre, (top + kick) / 2, backZ + depth / 2, width, top - kick, depth, colour);
+        const rear = staffed ? 0.61 : backZ;
+        const depth = front(faceZ) - rear;
+        box(centre, kick / 2, rear + (depth - 0.045) / 2, width - 0.034, kick, depth - 0.045, "#867060");
+        box(centre, (top + kick) / 2, rear + depth / 2, width, top - kick, depth, colour);
       };
 
       if (counter.display === "bakery") {
@@ -561,8 +567,12 @@ export function buildShopStrip(
       } else if (counter.display === "books") {
         cabinet(0.73, 0.35, "#6b635e");
         box(centre, 0.766, front(0.273), width, 0.073, 0.207, "#a97551");
-        box(centre, 1.067, backZ + 0.20, width, 0.055, 0.32, "#c39468");
-        for (const [shelf, z] of [[0.806, front(0.28)], [1.101, backZ + 0.26]] as const) {
+        const shelves: [number, number][] = [[0.806, front(0.28)]];
+        if (!staffed) {
+          box(centre, 1.067, backZ + 0.20, width, 0.055, 0.32, "#c39468");
+          shelves.push([1.101, backZ + 0.26]);
+        }
+        for (const [shelf, z] of shelves) {
           for (const [i, colour] of (variant === 0 ? ["#416782", "#b9694c", "#668854"] : ["#9b5c70", "#74608f", "#b18853"]).entries()) {
             const x = centre + (i - 1) * 0.244;
             const h = 0.244 + i * 0.025;
@@ -693,7 +703,7 @@ export function buildShopStrip(
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "kit_shop_strip";
   mesh.userData.gteki_role = "kit_shop";
-  return { mesh, dispose: () => { geometry.dispose(); material.dispose(); texture.dispose(); } };
+  return { mesh, keepers, dispose: () => { geometry.dispose(); material.dispose(); texture.dispose(); } };
 }
 
 /** Paint one shelf-packed atlas page: every sign's accent panel and its fitted text. Never squeezes type. */
@@ -800,7 +810,7 @@ export interface LoadedShopKit {
   /** Bays that will be drawn (empty when no piece loaded). */
   placements: readonly ShopPlacement[];
   signs: readonly ShopSign[];
-  build(THREE: ThreeNS, env: THREE_NS.Texture, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3): { group: THREE_NS.Group; stats: ShopStats };
+  build(THREE: ThreeNS, env: THREE_NS.Texture, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3): { group: THREE_NS.Group; stats: ShopStats; keepers: ShopkeeperPlacement[] };
   dispose(): void;
 }
 
@@ -862,6 +872,7 @@ export async function loadShopKit(
     signs,
     build(THREE, env, toRenderer) {
       const group = new THREE.Group();
+      const keepers: ShopkeeperPlacement[] = [];
       group.name = "ikebukuro_kit_shops";
       group.userData = { gteki_role: "kit_shop" };
       const stats: ShopStats = {
@@ -1046,7 +1057,7 @@ export async function loadShopKit(
         let openingBoards = 0;
         for (const p of placements) {
           const key = `${p.shop}:${p.polygon}`, k = counts.get(key) ?? 0; counts.set(key, k + 1);
-          const display = shops.find((s) => s.id === p.shop)!.display;
+          const { display, accent } = shops.find((s) => s.id === p.shop)!;
           const openingCell = windowCells.get(p.shop);
           const stall = openingStalls.get(p.shop);
           const index = stall === undefined ? openingCell ?? Math.max(0, displays.indexOf(display)) * 2 + k % 2 : stallStart + stall;
@@ -1101,9 +1112,11 @@ export async function loadShopKit(
 
           if (stall === undefined) continue;
           const origin = toRenderer(p.x, p.y, p.z);
-          const propMatrix = new THREE.Matrix4().compose(origin, q, new THREE.Vector3(1, 1, 1));
-          propMatrix.multiply(new THREE.Matrix4().makeTranslation(0.14, 0.01, 0.39));
-          const solid = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, color: string) => {
+          const bayMatrix = new THREE.Matrix4().compose(origin, q, new THREE.Vector3(1, 1, 1));
+          const staffed = host.previewNext && (stall === 2 || stall === 5);
+          const propMatrix = bayMatrix.clone().multiply(new THREE.Matrix4().makeTranslation(0.14, staffed ? 0.90 : 0.01, staffed ? 0.42 : 0.39));
+          if (staffed) propMatrix.scale(new THREE.Vector3().setScalar(0.55));
+          const solid = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, color: string, transform = propMatrix) => {
             geometry.translate(x, y, z);
             mapCell(geometry, stallStart + 9);
             const tint = new THREE.Color(color), colours: number[] = [];
@@ -1113,8 +1126,14 @@ export async function loadShopKit(
               colours.push(tint.r * shade, tint.g * shade, tint.b * shade);
             }
             geometry.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
-            parts.push({ geometry, material, matrix: propMatrix });
+            parts.push({ geometry, material, matrix: transform });
           };
+          if (staffed) {
+            const width = pieces[p.piece]!.bay_m * p.sx - 0.025;
+            keepers.push({ position: new THREE.Vector3(-0.08, 0, 0.173).applyMatrix4(bayMatrix), yaw: p.yawDeg * DEG, accent });
+            solid(new THREE.BoxGeometry(width, 0.875, 0.14), 0, 0.4375, 0.423, accent, bayMatrix);
+            solid(new THREE.BoxGeometry(width, 0.035, 0.17), 0, 0.8825, 0.423, "#b98c67", bayMatrix);
+          }
           if (stall === 1 || stall === 4) {
             const [width, height, lean] = stall === 1 ? [0.31, 0.68, 0.18] : [0.40, 0.51, 0.25];
             for (const angle of [-lean, lean]) {
@@ -1346,7 +1365,7 @@ export async function loadShopKit(
         stats.trianglesAllTiles += triOf(displayLamp.geometry);
         stats.trianglesWorstTile = stats.trianglesAllTiles;
       }
-      return { group, stats };
+      return { group, stats, keepers };
     },
     dispose() {
       for (const o of owned) o.dispose();

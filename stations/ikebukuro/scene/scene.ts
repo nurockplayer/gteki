@@ -16,7 +16,7 @@ import { type ColumnsFile, loadColumnKit } from "./kit_columns.ts";
 import { type Opening, type Shop, buildShopStrip, loadShopKit } from "./kit_shops.ts";
 import { openingShops } from "./opening-shops.ts";
 import { loadSignKit } from "./kit_signs.ts";
-import { buildCrowd, type Lane } from "./crowd.ts";
+import { buildCrowd, buildShopkeepers, type Lane } from "./crowd.ts";
 import { currentTimeBand } from "./time-band.ts";
 import { createAmbience } from "./ambience.ts";
 import { createStreetAmbience } from "./street-ambience.ts";
@@ -68,10 +68,10 @@ const previewShopStrips = [
     start: [-8.27, 75.106, 27.91],
     yawDeg: -23.3,
     counters: [
-      { width: 1.45, ja: "麦庭", en: "MUGI LOAF", accent: "#865127", display: "bakery" },
+      { width: 1.45, ja: "麦庭", en: "MUGI LOAF", accent: "#865127", display: "bakery", keeper: 1 },
       { width: 1.55, ja: "夕弁", en: "YUBE BENTO", accent: "#265c65", display: "takeaway" },
       { width: 1.45, ja: "蜜星", en: "HOSHI TARTS", accent: "#8a3559", display: "sweets" },
-      { width: 1.36, ja: "珈琲 梢", en: "KOZUE COFFEE", accent: "#455a3e", display: "coffee" },
+      { width: 1.36, ja: "珈琲 梢", en: "KOZUE COFFEE", accent: "#455a3e", display: "coffee", keeper: 0 },
     ],
   },
   {
@@ -88,7 +88,7 @@ const previewShopStrips = [
     yawDeg: -23.28,
     counters: [
       { width: 2.38, ja: "澄乃コスメ", en: "SUMINO BEAUTY", accent: "#84506e", display: "cosmetics" },
-      { width: 2.31, ja: "紙小路書房", en: "KAMI-KOJI BOOKS", accent: "#435e79", display: "books" },
+      { width: 2.31, ja: "紙小路書房", en: "KAMI-KOJI BOOKS", accent: "#435e79", display: "books", keeper: 0 },
     ],
   },
   {
@@ -96,7 +96,7 @@ const previewShopStrips = [
     start: [-7.61, 77.18, 27.91],
     yawDeg: -113.28,
     counters: [
-      { width: 2.02, ja: "小径弁当", en: "KOMICHI BENTO", accent: "#4e6958", display: "takeaway" },
+      { width: 2.02, ja: "小径弁当", en: "KOMICHI BENTO", accent: "#4e6958", display: "takeaway", keeper: 1 },
     ],
   },
   {
@@ -105,7 +105,7 @@ const previewShopStrips = [
     yawDeg: -113.28,
     counters: [
       { width: 1.87, ja: "靴なおし糸", en: "ITO SHOE REPAIR", accent: "#35586a", display: "repair" },
-      { width: 1.95, ja: "木の実クッキー", en: "KONOMI COOKIES", accent: "#80513e", display: "cookies" },
+      { width: 1.95, ja: "木の実クッキー", en: "KONOMI COOKIES", accent: "#80513e", display: "cookies", keeper: 0 },
       { width: 2.04, ja: "こむぎ灯", en: "KOMUGI BAKERY", accent: "#8c672e", display: "bakery" },
     ],
   },
@@ -114,7 +114,7 @@ const previewShopStrips = [
     start: [111.74, 109.77, 26.24],
     yawDeg: -22.2,
     counters: [
-      { width: 1.63, ja: "福つむぎ宝くじ", en: "FUKUTSUMUGI LOTTERY", accent: "#933f47", display: "lottery" },
+      { width: 1.63, ja: "福つむぎ宝くじ", en: "FUKUTSUMUGI LOTTERY", accent: "#933f47", display: "lottery", keeper: 0 },
     ],
   },
   {
@@ -123,7 +123,7 @@ const previewShopStrips = [
     yawDeg: -22.2,
     counters: [
       { width: 2.15, ja: "日和の器", en: "HIYORI HOME", accent: "#597151", display: "homeware" },
-      { width: 2.21, ja: "あしの葉 靴下", en: "ASHINOHA SOCKS", accent: "#73536f", display: "legwear" },
+      { width: 2.21, ja: "あしの葉 靴下", en: "ASHINOHA SOCKS", accent: "#73536f", display: "legwear", keeper: 0 },
       { width: 2.46, ja: "結び小町", en: "MUSUBI HAIR CLIPS", accent: "#555075", display: "hairwear" },
     ],
   },
@@ -133,7 +133,7 @@ const previewShopStrips = [
     yawDeg: -22.2,
     counters: [
       { width: 2.36, ja: "青縁めがね", en: "AOFUCHI OPTICAL", accent: "#365c68", display: "eyewear" },
-      { width: 2.54, ja: "月雫ジュエリー", en: "TSUKISHIZUKU JEWELS", accent: "#743d53", display: "jewelry" },
+      { width: 2.54, ja: "月雫ジュエリー", en: "TSUKISHIZUKU JEWELS", accent: "#743d53", display: "jewelry", keeper: 0 },
     ],
   },
 ] as const;
@@ -954,9 +954,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const builtKit = kit.build(THREE, env, toRenderer);
   root.add(builtKit.group);
   root.add(columnKit.build(THREE, env, toRenderer).group);
-  root.add(shopKit.build(THREE, env, toRenderer).group);
+  const builtShops = shopKit.build(THREE, env, toRenderer);
+  root.add(builtShops.group);
   const shopStrips = ctx.previewNext ? previewShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
   for (const strip of shopStrips) root.add(strip.mesh);
+  const shopkeepers = ctx.previewNext ? buildShopkeepers(THREE, [builtShops.keepers, ...shopStrips.map(strip => strip.keepers)]) : null;
+  for (const mesh of shopkeepers?.meshes ?? []) root.add(mesh);
   // Surveyed stair/escalator dressing is visual only. Load after the attached scene's first frame, one GLB at a time.
   const catalogKit = lazyKitCatalog(THREE, ctx, (kitPlacements as unknown as { placements: CatalogPlacement[] }).placements, low, root, env, toRenderer);
 
@@ -1179,6 +1182,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       columnKit.dispose();
       shopKit.dispose();
       for (const strip of shopStrips) strip.dispose();
+      shopkeepers?.dispose();
       catalogKit.dispose();
       signKit.dispose();
       signs.dispose();
