@@ -337,6 +337,9 @@ const STRIP_BACKDROPS = {
   coffee: ["#9c886c", "#ffebba"],
   cookies: ["#ab8a6e", "#ffe5bd"],
   repair: ["#8d9287", "#fff0ce"],
+  flowers: ["#8a9a76", "#fff0c7"],
+  cosmetics: ["#b68b9d", "#fff0dc"],
+  books: ["#a18c78", "#ffebc9"],
 } as const;
 
 interface ShopStrip {
@@ -509,6 +512,59 @@ export function buildShopStrip(
           for (const y of [0.974, 1.027, 1.08]) {
             box(centre + dx, y, front(0.289), 0.18, 0.051, 0.15, variant === 0 ? "#daa759" : "#bd7355");
             box(centre + dx, y + 0.004, front(0.365), 0.038, 0.053, 0.006, "#fff1ca");
+          }
+        }
+      } else if (counter.display === "flowers") {
+        cabinet(0.59, 0.35, "#536758");
+        box(centre, 0.61, front(0.275), width, 0.04, 0.20, "#94775b");
+        box(centre, 0.88, backZ + 0.17, width, 0.05, 0.30, "#aa8e6e");
+        for (const [dx, y, z, colour] of [
+          [-0.17, 0.63, front(0.28), variant === 0 ? "#e78592" : "#ffe594"],
+          [0.17, 0.905, backZ + 0.20, variant === 0 ? "#fff3cc" : "#b894d9"],
+        ] as const) {
+          const x = centre + dx;
+          add(new THREE.CylinderGeometry(0.135, 0.10, 0.22, 10), x, y + 0.11, z, swatch("#65827b"));
+          for (const [stemX, height] of [[-0.078, 0.45], [0, 0.55], [0.080, 0.48]]) {
+            box(x + stemX, y + height / 2 + 0.06, z, 0.014, height - 0.12, 0.014, "#4c6c39");
+            oval(x + stemX + 0.021, y + height - 0.12, z, 0.084, 0.076, 0.046, "#6e943f");
+            for (let petal = 0; petal < 5; petal++) {
+              const a = petal * 2 * Math.PI / 5;
+              oval(x + stemX + Math.cos(a) * 0.035, y + height + Math.sin(a) * 0.035,
+                z + 0.013, 0.055, 0.052, 0.055, colour);
+            }
+            oval(x + stemX, y + height, z + 0.041, 0.041, 0.039, 0.029, "#bc8042");
+          }
+        }
+      } else if (counter.display === "cosmetics") {
+        cabinet(0.79, 0.35, "#b68e9c");
+        box(centre, 0.811, front(0.264), width, 0.045, 0.234, "#f2dccf");
+        box(centre, 1.006, backZ + 0.33, width - 0.09, 0.052, 0.22, "#ebc6bd");
+        add(new THREE.CircleGeometry(0.207, 24), centre, 1.418, backZ + 0.038, swatch("#a5866d"));
+        add(new THREE.CircleGeometry(0.187, 24), centre, 1.418, backZ + 0.041, swatch("#ceecea"));
+        add(new THREE.PlaneGeometry(0.026, 0.31).rotateZ(-0.38),
+          centre + 0.013, 1.422, backZ + 0.043, swatch("#edf7ee"));
+        for (const [dx, colour] of [[-0.23, "#ce838f"], [0, "#e1b062"], [0.23, "#9f83af"]] as const) {
+          box(centre + dx, 1.113, backZ + 0.34, 0.105, 0.157, 0.085, colour);
+          box(centre + dx, 1.124, backZ + 0.383, 0.063, 0.058, 0.006, "#fff2dd");
+          box(centre + dx, 1.211, backZ + 0.34, 0.056, 0.043, 0.052, "#b29a76");
+          add(new THREE.CylinderGeometry(0.032, 0.033, 0.09, 8),
+            centre + dx, 0.879, front(0.293), swatch("#6b4053"));
+          add(new THREE.CylinderGeometry(0.024, 0.025, 0.045, 8),
+            centre + dx, 0.944, front(0.293), swatch(colour));
+        }
+      } else if (counter.display === "books") {
+        cabinet(0.73, 0.35, "#6b635e");
+        box(centre, 0.766, front(0.273), width, 0.073, 0.207, "#a97551");
+        box(centre, 1.067, backZ + 0.20, width, 0.055, 0.32, "#c39468");
+        for (const [shelf, z] of [[0.806, front(0.28)], [1.101, backZ + 0.26]]) {
+          for (const [i, colour] of (variant === 0 ? ["#416782", "#b9694c", "#668854"] : ["#9b5c70", "#74608f", "#b18853"]).entries()) {
+            const x = centre + (i - 1) * 0.244;
+            const h = 0.244 + i * 0.025;
+            const y = shelf + h / 2;
+            add(new THREE.BoxGeometry(0.172, h, 0.063).rotateX(-0.29), x, y, z, swatch("#f4dfb8"));
+            add(new THREE.BoxGeometry(0.184, h + 0.012, 0.019).rotateX(-0.29), x, y + 0.009, z + 0.031, swatch(colour));
+            add(new THREE.PlaneGeometry(0.114, 0.035).rotateX(-0.29),
+              x, y + 0.056, z + 0.031, swatch("#faeacb"));
           }
         }
       } else {

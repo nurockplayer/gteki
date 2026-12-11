@@ -79,7 +79,7 @@ const centralShopStrips = [
     start: [1.28, 70.82, 27.91],
     yawDeg: -23.28,
     counters: [
-      { width: 2.03, ja: "穂波パン", en: "HONAMI BREAD", accent: "#896128", display: "bakery" },
+      { width: 2.03, ja: "花あかり", en: "HANAAKARI FLOWERS", accent: "#3c6452", display: "flowers" },
     ],
   },
   {
@@ -87,8 +87,8 @@ const centralShopStrips = [
     start: [3.48, 70.53, 27.91],
     yawDeg: -23.28,
     counters: [
-      { width: 2.38, ja: "風鈴弁当", en: "FURIN BENTO", accent: "#3e6663", display: "takeaway" },
-      { width: 2.31, ja: "花月菓子", en: "KAGETSU CAKES", accent: "#8a4960", display: "sweets" },
+      { width: 2.38, ja: "澄乃コスメ", en: "SUMINO BEAUTY", accent: "#84506e", display: "cosmetics" },
+      { width: 2.31, ja: "紙小路書房", en: "KAMI-KOJI BOOKS", accent: "#435e79", display: "books" },
     ],
   },
   {
