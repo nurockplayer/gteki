@@ -4,6 +4,40 @@ import { installBootFrameProbe, PROBE_SCRIPT, hooks, overlayGrid, settleFrames, 
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
 
+test("greybox legend clears the arrival verb buttons @phone", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Phone arrival layout");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setContent(`
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <main class="app next has-credit arrival" data-mode="guide">
+      <div class="greybox-legend">Approximate, not surveyed</div>
+      <div class="cat-verbs">
+        <button><span class="cat-verb-short">Meow</span></button>
+        <button><span class="cat-verb-short">Groom</span></button>
+        <button><span class="cat-verb-short">Rub</span></button>
+      </div>
+    </main>`);
+  await page.addStyleTag({ content: fs.readFileSync(new URL("../../../apps/web/src/styles.css", import.meta.url), "utf8") });
+  await expect(page.locator(".greybox-legend")).toBeVisible();
+  const buttons = await page.locator(".cat-verbs button").evaluateAll((verbs) => {
+    const chip = document.querySelector(".greybox-legend")!.getBoundingClientRect();
+    return verbs.map((button) => {
+      const rect = button.getBoundingClientRect();
+      return {
+        verb: button.textContent,
+        overlaps: rect.left < chip.right && chip.left < rect.right &&
+          rect.top < chip.bottom && chip.top < rect.bottom,
+        tappable: document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === button,
+      };
+    });
+  });
+  expect(buttons).toEqual([
+    { verb: "Meow", overlaps: false, tappable: true },
+    { verb: "Groom", overlaps: false, tappable: true },
+    { verb: "Rub", overlaps: false, tappable: true },
+  ]);
+});
+
 test("greybox legend clears the guide HUD @phone", async ({ page }, info) => {
   test.skip(info.project.name === "desktop-chromium", "Exercises touch layouts, including landscape");
   await page.setContent(`
