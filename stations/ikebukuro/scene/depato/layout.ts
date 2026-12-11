@@ -266,7 +266,7 @@ export function depatoFrontages(
 
   let width = 4;
   let counters: Counter[] = defaults.filter(point => allows(point, width)).map(([x, z]) => ({ x, z, facing: x < bank.x ? 1 : -1 }));
-  if (!showcases && !showcase && (listings.length > counters.length || listings.length > 80)) {
+  if (!showcases && !showcase && (treatment?.display === "islands" || listings.length > counters.length || listings.length > 80)) {
     width = 1.5;
     const prefix = `depato-${plan.input.store.id}-${level}-`;
     const nodes = new Map(bundle.nodes.filter(n => n.id.startsWith(prefix)).map(n => [n.id, n.position]));

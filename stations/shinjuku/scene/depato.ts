@@ -98,6 +98,19 @@ const keioTreatments: DepatoInput["floorTreatments"] = {
     display: "islands", finish: "retail-tile", features: [],
   },
 };
+const odakyuTreatments: DepatoInput["floorTreatments"] = {
+  "1F": {
+    palette: { accent: "#70548d", band: "#e8e1ef", floor: "warm-grey" },
+    display: "islands", finish: "retail-tile",
+    // Food and dining entries share the east side, clear of the door and stair approach.
+    features: [
+      { point: [-34.95, -604], facing: -1, listing: 27, display: "food" }, // サブウェイ
+      { point: [-34.95, -608.6], facing: -1, listing: 37, display: "dining" }, // 天兼
+      { point: [-34.95, -613.2], facing: -1, listing: 38, display: "dining" }, // 時屋
+      { point: [-34.95, -617.8], facing: -1, listing: 39, display: "dining" }, // 喫茶ピース
+    ],
+  },
+};
 export const layouts = rollout.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
   const roof = isetanRoofs.get(row.id);
@@ -162,6 +175,7 @@ export const layouts = rollout.stores.map(row => {
     ...(row.id === "lumine-1-shinjuku" ? { floorTreatments: lumine1Treatments } : {}),
     ...(row.id === "lumine-est-shinjuku" ? { floorTreatments: estTreatment } : {}),
     ...(row.id === "keio-shinjuku" ? { floorTreatments: keioTreatments } : {}),
+    ...(row.id === "odakyu-shinjuku" ? { floorTreatments: odakyuTreatments } : {}),
     ...(fullStore ? { lift: [row.circulation.aisleX - 8, (row.circulation.from + row.circulation.to) / 2] as PlanPoint } : {}),
     entrances: [{ ...row.entrance, point: row.entrance.point as PlanPoint, inward: row.entrance.inward as PlanPoint }],
   });

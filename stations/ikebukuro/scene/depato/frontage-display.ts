@@ -138,7 +138,7 @@ export function buildFrontageDisplay(
       box(0, signY, 0, 0.96, 0.23, span, palette!.band);
       const beauty = /化粧品|香水/u.test(tenantCategory);
       const shoes = /靴/u.test(tenantCategory);
-      const watches = tenantCategory === "時計";
+      const watches = tenantCategory === "時計" || tenantCategory === "時計・宝飾";
       const tones = goodsFamilies[listing! % goodsFamilies.length]!;
       for (const [j, tone] of tones.entries()) {
         const dz = (j - 1) * span * 0.3;
