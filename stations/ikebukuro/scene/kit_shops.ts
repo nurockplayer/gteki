@@ -17,6 +17,7 @@ import type * as THREE_NS from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { markPostFxEmitter, type SceneContext } from "@gteki/scene-api";
 import { KIT_ENV_INTENSITY, type KitManifest, mergeByMaterial, pieceUri, visibleParts } from "./kit.ts";
+import { paintOpeningDressing } from "./opening-shops.ts";
 import { FONT } from "./signs.ts";
 type ThreeNS = typeof THREE_NS;
 
@@ -47,6 +48,7 @@ export interface Shop {
   sign: { ja: string; en: string };
   accent: string;
   display: string;
+  openingStall?: number;
   position_basis?: string;
   sourceIds?: string[];
   field_check?: string;
@@ -349,6 +351,20 @@ function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: 
       g.fillStyle = "#3a3a3a"; g.fillRect(slot.x, slot.y + slot.h * 0.94, slot.w, slot.h * 0.06);
       return;
     }
+    if (i < bladeStart && shops.find((shop) => shop.id === sign.shop)?.openingStall !== undefined) {
+      g.fillStyle = sign.accent;
+      g.fillRect(slot.x, slot.y, slot.w, slot.h);
+      g.fillStyle = "#fff8df";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      for (const [name, height, size] of [[sign.ja, 0.36, 0.53], [sign.en, 0.76, 0.25]] as const) {
+        const px = slot.h * size;
+        g.font = `700 ${px}px ${FONT}`;
+        g.font = `700 ${px * Math.min(1, slot.w * 0.92 / g.measureText(name).width)}px ${FONT}`;
+        g.fillText(name, slot.x + slot.w / 2, slot.y + slot.h * height);
+      }
+      return;
+    }
     g.fillStyle = "#fbfaf7";
     g.fillRect(slot.x, slot.y, slot.w, slot.h);
     g.fillStyle = sign.accent;
@@ -460,7 +476,8 @@ export async function loadShopKit(
   const loaded = Object.fromEntries(Object.entries(pieces).filter(([id]) => assets.has(id)));
   const signs = shopSigns(shops, openings, loaded);
   const blades = shopBladeSigns(shops, openings, loaded);
-  const boards = shopABoards(shops, openings, loaded);
+  const openingStalls = new Map(shops.flatMap((shop) => shop.openingStall === undefined ? [] : [[shop.id, shop.openingStall] as const]));
+  const boards = shopABoards(shops, openings, loaded).filter((board) => !openingStalls.has(board.shop));
   const directories = shopDirectoryBoards(shops, openings, loaded);
   const owned: { dispose(): void }[] = [];
   return {
@@ -526,14 +543,17 @@ export async function loadShopKit(
       if (placements.length) {
         const displays = ["cafe", "bakery", "sweets", "deli", "pharmacy", "books", "fashion", "homeware", "department", "none"];
         const boardDisplays = ["cafe", "bakery", "deli", "sweets"];
-        const cell = low ? 128 : 512, cols = 4, rows = 6;
+        const opening = openingStalls.size > 0, openingCell = 24;
+        const cell = low ? 128 : opening ? 384 : 512, cols = opening ? 6 : 4, rows = 6;
         const canvas = document.createElement("canvas"); canvas.width = cols * cell; canvas.height = rows * cell;
         const g = canvas.getContext("2d", { willReadFrequently: true })!;
         const rect = (x: number, y: number, w: number, h: number, colour: string) => { g.fillStyle = colour; g.fillRect(x, y, w, h); };
         const poly = (points: number[], colour: string) => { g.fillStyle = colour; g.beginPath(); g.moveTo(points[0]!, points[1]!); for (let i = 2; i < points.length; i += 2) g.lineTo(points[i]!, points[i + 1]!); g.closePath(); g.fill(); };
-        for (let index = 0; index < 24; index++) {
+        for (let index = 0; index < (opening ? openingCell + 10 : openingCell); index++) {
           g.save(); g.translate((index % cols) * cell, Math.floor(index / cols) * cell); g.scale(cell / 512, cell / 512);
-          if (index >= 20) {
+          if (index >= openingCell) {
+            paintOpeningDressing(g, index - openingCell);
+          } else if (index >= 20) {
             rect(0, 0, 512, 512, "#6b4d32"); rect(25, 25, 462, 462, "#1e3029");
             g.strokeStyle = "#e9e1c6"; g.lineWidth = 9; g.beginPath();
             if (index === 20) { g.arc(250, 220, 65, 0, Math.PI); g.moveTo(190, 220); g.lineTo(310, 220); }
@@ -577,17 +597,20 @@ export async function loadShopKit(
           g.restore();
         }
         const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-        const material = new THREE.MeshBasicMaterial({ map: texture, vertexColors: litBays, toneMapped: false, side: THREE.DoubleSide }); owned.push(texture, material);
+        const vertexColors = litBays || opening;
+        const material = new THREE.MeshBasicMaterial({ map: texture, vertexColors, toneMapped: false, side: THREE.DoubleSide }); owned.push(texture, material);
         const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
         const mapCell = (geo: THREE_NS.BufferGeometry, index: number) => {
           const uv = geo.getAttribute("uv") as THREE_NS.BufferAttribute;
           for (let k = 0; k < uv.count; k++) uv.setXY(k, ((index % cols) + uv.getX(k)) / cols, 1 - (Math.floor(index / cols) + 1 - uv.getY(k)) / rows);
         };
         const counts = new Map<string, number>();
+        let openingBoards = 0;
         for (const p of placements) {
           const key = `${p.shop}:${p.polygon}`, k = counts.get(key) ?? 0; counts.set(key, k + 1);
           const display = shops.find((s) => s.id === p.shop)!.display;
-          const index = Math.max(0, displays.indexOf(display)) * 2 + k % 2;
+          const stall = openingStalls.get(p.shop);
+          const index = stall === undefined ? Math.max(0, displays.indexOf(display)) * 2 + k % 2 : openingCell + stall;
           const rect = INTERIOR_RECTS[pieces[p.piece]!.use];
           if (!rect) continue;
           const [left, right, bottom, top] = rect;
@@ -627,6 +650,69 @@ export async function loadShopKit(
           }
           mapCell(geo, index);
           parts.push({ geometry: geo, material, matrix });
+
+          if (stall === undefined) continue;
+          const origin = toRenderer(p.x, p.y, p.z);
+          const propMatrix = new THREE.Matrix4().compose(origin, q, new THREE.Vector3(1, 1, 1));
+          propMatrix.multiply(new THREE.Matrix4().makeTranslation(0.14, 0.01, 0.39));
+          const solid = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, color: string) => {
+            geometry.translate(x, y, z);
+            mapCell(geometry, openingCell + 9);
+            const tint = new THREE.Color(color), colours: number[] = [];
+            const normals = geometry.getAttribute("normal");
+            for (let i = 0; i < normals.count; i++) {
+              const shade = 0.74 + 0.18 * normals.getY(i) + 0.08 * normals.getZ(i);
+              colours.push(tint.r * shade, tint.g * shade, tint.b * shade);
+            }
+            geometry.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+            parts.push({ geometry, material, matrix: propMatrix });
+          };
+          if (stall === 1 || stall === 4) {
+            const [width, height, lean] = stall === 1 ? [0.31, 0.68, 0.18] : [0.40, 0.51, 0.25];
+            for (const angle of [-lean, lean]) {
+              const face = new THREE.PlaneGeometry(width, height);
+              face.rotateX(angle);
+              face.translate(0, height / 2 * Math.cos(angle), -height / 2 * Math.sin(angle));
+              mapCell(face, openingCell + (stall === 1 ? 6 : 7));
+              parts.push({ geometry: face, material, matrix: propMatrix });
+            }
+            openingBoards++;
+          } else if (stall === 2) {
+            solid(new THREE.CylinderGeometry(0.15, 0.105, 0.29, 10), 0, 0.145, 0, "#a67b60");
+            for (const [x, y, z] of [[0.08, 0.42, 0.04], [-0.06, 0.49, 0], [0, 0.41, -0.07]] as const) {
+              const leaves = new THREE.SphereGeometry(1, 8, 6).scale(0.09, 0.20, 0.09);
+              solid(leaves.rotateZ(x * -5), x, y, z, y > 0.45 ? "#39664a" : "#608459");
+            }
+          } else if (stall === 3) {
+            for (const x of [-0.18, 0.18]) solid(new THREE.BoxGeometry(0.045, 0.43, 0.23), x, 0.215, 0, "#493c34");
+            for (const y of [0.18, 0.40]) {
+              solid(new THREE.BoxGeometry(0.41, 0.04, 0.27), 0, y, 0, "#966444");
+              for (const x of [-0.11, 0.11]) solid(new THREE.BoxGeometry(0.16, 0.07, 0.17), x, y + 0.05, 0, "#d6bb8e");
+            }
+          } else if (stall === 5) {
+            solid(new THREE.CylinderGeometry(0.22, 0.15, 0.19, 12), 0, 0.095, 0, "#bc8560");
+            solid(new THREE.TorusGeometry(0.20, 0.02, 5, 16).rotateX(Math.PI / 2), 0, 0.19, 0, "#d3a576");
+            for (const [i, x] of [-0.13, -0.045, 0.05, 0.14].entries()) {
+              const color = i % 2 ? "#b34e46" : "#e29c47";
+              solid(new THREE.SphereGeometry(0.06, 8, 6), x, 0.215, i % 2 ? 0.04 : -0.03, color);
+              solid(new THREE.SphereGeometry(0.06, 8, 6), x, 0.215, i % 2 ? -0.06 : 0.07, color);
+            }
+          } else {
+            solid(new THREE.BoxGeometry(0.40, 0.19, 0.24), 0, 0.095, 0, "#ab8656");
+            solid(new THREE.BoxGeometry(0.41, 0.035, 0.25), 0, 0.17, 0, "#725235");
+            for (const x of [-0.11, 0, 0.11]) {
+              solid(new THREE.CylinderGeometry(0.047, 0.038, 0.12, 8), x, 0.24, 0, "#b99870");
+              solid(new THREE.CylinderGeometry(0.05, 0.05, 0.015, 8), x, 0.30, 0, "#f0dab3");
+            }
+          }
+        }
+        if (opening) {
+          // The concourse-facing return beside the west end of the opening row faces +X.
+          const poster = new THREE.PlaneGeometry(2.28, 1.70);
+          poster.rotateY(Math.PI / 2);
+          mapCell(poster, openingCell + 8);
+          const centre = toRenderer(78.79, 108.71, 29.61);
+          parts.push({ geometry: poster, material, matrix: new THREE.Matrix4().makeTranslation(centre.x, centre.y, centre.z) });
         }
         for (const board of boards) for (const angle of [-12, 12]) {
           const geo = new THREE.PlaneGeometry(0.5, 0.9); mapCell(geo, 20 + boardDisplays.indexOf(board.display));
@@ -637,7 +723,7 @@ export async function loadShopKit(
         const merged = mergeByMaterial(THREE, parts);
         if (merged.length) {
           const geo = merged[0]!.geometry;
-          if (litBays) {
+          if (vertexColors) {
             const colours = parts.flatMap(({ geometry }) => {
               const colour = geometry.getAttribute("color");
               return colour ? Array.from(colour.array) : new Array<number>(geometry.getAttribute("position").count * 3).fill(1);
@@ -646,7 +732,7 @@ export async function loadShopKit(
           }
           const mesh = new THREE.Mesh(geo, material);
           owned.push(geo); mesh.name = "kit_shop_interiors"; mesh.userData = { gteki_role: "kit_shop" }; group.add(mesh);
-          stats.interiorDrawCalls = 1; stats.interiorTriangles = triOf(geo); stats.aBoards = boards.length;
+          stats.interiorDrawCalls = 1; stats.interiorTriangles = triOf(geo); stats.aBoards = boards.length + openingBoards;
         }
         for (const part of parts) part.geometry.dispose();
         const spillCanvas = document.createElement("canvas"); spillCanvas.width = 2; spillCanvas.height = 64;

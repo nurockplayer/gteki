@@ -56,6 +56,43 @@ it("builds all sourced Lumine Est 1F frontages within the standing phone budget"
       .toEqual([...sourced.slice(0, 3), "Pacific BAKE HOUSE"].sort());
     expect(triangles).toBeLessThanOrEqual(32_000);
     expect(draws).toBeLessThanOrEqual(26);
+
+    const floorMesh = root.getObjectByName("retail-floor-1F") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    const texture = floorMesh.material.map as THREE.DataTexture;
+    const data = texture.image.data as Uint8Array;
+    const darkest = data.reduce((min: number, value: number, index: number) =>
+      index % 4 === 3 ? min : Math.min(min, value), 255);
+    // The darkest texel can reach full grout (0.68) under ambient fill alone (0.82).
+    expect(darkest).toBeGreaterThanOrEqual(Math.floor(255 * 0.82 * 0.68));
+
+    const pieces: { position: THREE.Vector3; size: THREE.Vector3; color: THREE.Color }[] = [];
+    const matrix = new THREE.Matrix4(), rotation = new THREE.Quaternion();
+    root.traverseVisible(object => {
+      if (!(object instanceof THREE.InstancedMesh) || object.instanceColor === null) return;
+      for (let i = 0; i < object.count; i++) {
+        const position = new THREE.Vector3(), size = new THREE.Vector3(), color = new THREE.Color();
+        object.getMatrixAt(i, matrix);
+        matrix.decompose(position, rotation, size);
+        object.getColorAt(i, color);
+        pieces.push({ position, size, color });
+      }
+    });
+    for (const bay of frontage.counters.filter(bay => bay.facing === -1)) {
+      const name = floor.tenants[bay.listing!]!.ja;
+      const atEdge = pieces.filter(({ position }) => position.x <= bay.x + 0.3 && position.x >= bay.x - 0.8 &&
+        Math.abs(position.z - bay.z) < 1.65);
+      expect.soft(atEdge.some(({ position, size }) => position.y < plan.height("1F") + 1.85 &&
+        size.y < 0.12 && size.z > 1.5), `${name} counter or rail`).toBe(true);
+      const tones = bay.goods!.map(tone => new THREE.Color(tone));
+      expect.soft(atEdge.filter(({ color }) => tones.some(tone =>
+        Math.abs(color.r - tone.r) + Math.abs(color.g - tone.g) + Math.abs(color.b - tone.b) < 0.001)).length,
+      `${name} goods at the aisle edge`).toBeGreaterThanOrEqual(3);
+    }
+    const mannequin = root.getObjectByName("retail-mannequin-1F");
+    expect.soft(mannequin?.children.some(child => child instanceof THREE.Mesh)).toBe(true);
+    const aisleX = (facingPairs[0]!.left + facingPairs[0]!.right) / 2;
+    expect.soft(pieces.some(({ position, size }) => Math.abs(position.x - aisleX) < 0.5 &&
+      Math.abs(position.z - plan.bounds.front) <= 2 && size.x >= 4 && size.y >= 2), "closing frontage").toBe(true);
   } finally {
     dispose();
   }
