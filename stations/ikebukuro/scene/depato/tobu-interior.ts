@@ -89,12 +89,13 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     const directoryRowHeight = Math.min(1, 2 / plan.floors.length);
     const directoryTop = 2.3 + 0.475 * directoryRowHeight + 0.0375;
     for (const { x, z } of directories) physical(cube(x,y+directoryTop/2,z,1.56,directoryTop,0.085),colliders);
+    const palette = plan.input.floorTreatments?.[floor.level]?.palette;
     const { width:counterWidth, counters, capacity } = depatoFrontages(plan,floor,ctx.bundle,plate.counters,
       (point, width) => {
         const [x, z] = point;
         return (!roof || x > -104 || z < -105 || z > -79) && clearsDirectory(point, width);
       });
-    for(const {x,z} of counters) physical(cube(x,y+0.475,z,1.1,0.95,counterWidth),colliders);
+    for(const {x,z,facing} of counters) physical(cube(x-(palette?facing*0.5:0),y+0.475,z,palette?2.1:1.1,0.95,counterWidth),colliders);
     if(lift && (floor.level===lift.entrance || lift.destinations.includes(floor.level))){
       const destinations=floor.level===lift.entrance?lift.destinations:[lift.entrance];
       destinations.forEach((level,i)=>{
@@ -104,7 +105,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       });
       physical(cube(lift.x,y+1.1,lift.z,2+(destinations.length-1)*1.12,2.2,0.12),colliders);
     }
-    return {floor,index,y,food,clear,floorG,ceilingG,wallG,plate,bank,incoming,outgoing,roof,counters,counterWidth,capacity,directories,directoryBanks,directoryRowHeight};
+    return {floor,index,y,food,clear,floorG,ceilingG,wallG,plate,bank,incoming,outgoing,roof,counters,counterWidth,capacity,directories,directoryBanks,directoryRowHeight,palette};
   });
   const flights=levels.slice(1).flatMap((upper,i)=>{
     const lower=levels[i]!, {x,from,to}=lower.bank;
@@ -243,7 +244,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       }
       instance(group,compactFoodCounters?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,8),glow,discs);
       if(counters.length){
-        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,counterWidth,counters);
+        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,counterWidth,counters,Boolean(l.palette)&&compactFoodCounters,l.palette);
         retain(display.geometry);materials.push(display.material);group.add(display);
       }
       const accents:T.BufferGeometry[]=[], detail:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], signs:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
@@ -284,7 +285,9 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
           g.rotateY(yaw+(face<0?Math.PI:0));g.translate(x+Math.sin(yaw)*face*0.002,y,z+Math.cos(yaw)*face*0.002);signs.push(g);
         }
       };
-      for(const sign of buildTenantSigns(THREE,l.floor.level,l.y+fasciaHeight(l.clear),counterWidth,counters,l.floor.tenants)){
+      const fascia=l.y+fasciaHeight(l.clear);
+      const showcaseFascia=l.palette?l.y+fasciaHeight(l.clear,true):fascia;
+      for(const sign of buildTenantSigns(THREE,l.floor.level,fascia,counterWidth,counters,l.floor.tenants,showcaseFascia)){
         retain(sign.geometry);materials.push(sign.material);
         if(sign.material.map)textures.push(sign.material.map);
         group.add(sign);
