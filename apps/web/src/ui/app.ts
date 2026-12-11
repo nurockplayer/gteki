@@ -378,7 +378,7 @@ export class App {
     guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
     overview.addEventListener("click", () => {
       this.dismissColdOpen();
-      this.explorer.setMode("overview");
+      this.explorer.frameAll();
       this.panelFold.open();
     });
     search.addEventListener("click", () => { this.dismissColdOpen(); this.panelFold.open(true); });

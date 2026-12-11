@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseStationFiles } from "@gteki/schema";
 import { createRouter, DEFAULT_PROFILE, routeBetween } from "@gteki/navigation";
 import ikebukuroManifest from "../../../../stations/ikebukuro/gteki/station.json" with { type: "json" };
@@ -9,7 +10,13 @@ import shinjukuGraph from "../../../../stations/shinjuku/gteki/graph.json" with 
 import shinjukuPois from "../../../../stations/shinjuku/gteki/pois.json" with { type: "json" };
 import { strings } from "../i18n.ts";
 import { stationClock } from "../stationClock.ts";
+import { App } from "./app.ts";
 import { coldOpenPair, demoPair, FIRST_RUN_KEY, markFirstRunDone, shouldShowFirstRun } from "./firstRun.ts";
+
+vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
+vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false }));
+
+afterEach(() => vi.unstubAllGlobals());
 
 const tokyo = stationClock(new Date(), "Asia/Tokyo");
 const appDefaultProfile = {
@@ -62,6 +69,31 @@ it.each([
   expect(coldOpen.overview).toBe(overview);
   expect(coldOpen.guide).toMatch(/\S/);
   expect(coldOpen.search).toMatch(/\S/);
+});
+
+it("frames the whole station when the cold-open full-map button is clicked", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("requestAnimationFrame", vi.fn());
+  const root = document.createElement("div");
+  const explorer = { frameAll: vi.fn(), setMode: vi.fn(), setOpeningShot: vi.fn() };
+  const app = new App(root) as unknown as {
+    coldOpen: boolean;
+    explorer: typeof explorer;
+    layout(): void;
+    panelFold: { fold(): void };
+  };
+  app.coldOpen = true;
+  app.explorer = explorer;
+  app.panelFold.fold();
+  app.layout();
+  const card = root.querySelector<HTMLElement>(".cold-open")!;
+  card.hidden = false;
+
+  card.querySelector<HTMLButtonElement>(".cold-open-overview")!.click();
+
+  expect(explorer.frameAll).toHaveBeenCalledOnce();
+  expect(card.hidden).toBe(true);
+  expect(root.dataset.panel).toBe("open");
 });
 
 it("selects the routable Shinjuku cold-open pair and rejects a missing endpoint", () => {
