@@ -450,7 +450,8 @@ export class App {
     }
     const cold = this.root.querySelector<HTMLElement>(".cold-open");
     if (cold) {
-      cold.querySelector<HTMLElement>(".cold-open-title")!.textContent = t.coldOpen.title;
+      cold.querySelector<HTMLElement>(".cold-open-title")!.textContent =
+        new URLSearchParams(location.search).get("next") === "1" ? t.coldOpen.nextTitle : t.coldOpen.title;
       cold.querySelector<HTMLElement>(".primary")!.textContent = t.coldOpen.guide;
       cold.querySelector<HTMLElement>(".cold-open-search")!.textContent = t.coldOpen.search;
     }
