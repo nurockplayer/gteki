@@ -71,29 +71,48 @@ it.each([
   expect(coldOpen.search).toMatch(/\S/);
 });
 
-it("frames the whole station when the cold-open full-map button is clicked", () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+it.each([
+  [721, "open", true],
+  [720, "folded", false],
+] as const)("frames the whole station from cold open at %i px", (width, panel, sheetOpen) => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 720px)" && width <= 720 }));
   vi.stubGlobal("requestAnimationFrame", vi.fn());
   const root = document.createElement("div");
-  const explorer = { frameAll: vi.fn(), setMode: vi.fn(), setOpeningShot: vi.fn() };
+  const explorer = {
+    currentMode: "overview",
+    frameAll: vi.fn((): void => app.onMode("overview")),
+    setOpeningShot: vi.fn(),
+    setArrivalBeacon: vi.fn(),
+    setRouteQuiet: vi.fn(),
+  };
   const app = new App(root) as unknown as {
     coldOpen: boolean;
     explorer: typeof explorer;
     layout(): void;
-    panelFold: { fold(): void };
+    onMode(mode: "overview"): void;
+    panelFold: { fold(): void; open(): void };
   };
   app.coldOpen = true;
   app.explorer = explorer;
   app.panelFold.fold();
+  const openPanel = vi.spyOn(app.panelFold, "open");
   app.layout();
   const card = root.querySelector<HTMLElement>(".cold-open")!;
   card.hidden = false;
+  const sheet = root.querySelector<HTMLElement>(".sheet")!;
+  sheet.classList.add("open");
 
   card.querySelector<HTMLButtonElement>(".cold-open-overview")!.click();
 
   expect(explorer.frameAll).toHaveBeenCalledOnce();
   expect(card.hidden).toBe(true);
-  expect(root.dataset.panel).toBe("open");
+  expect(root.dataset.panel).toBe(panel);
+  expect(sheet.classList.contains("open")).toBe(sheetOpen);
+  if (panel === "folded") {
+    expect(openPanel).not.toHaveBeenCalled();
+    root.querySelector<HTMLButtonElement>(".panel-entry")!.click();
+    expect(root.dataset.panel).toBe("open");
+  }
 });
 
 it("selects the routable Shinjuku cold-open pair and rejects a missing endpoint", () => {

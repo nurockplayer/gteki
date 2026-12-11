@@ -377,6 +377,14 @@ export class App {
     this.root.classList.toggle("cold-opening", this.coldOpen);
     guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
     overview.addEventListener("click", () => {
+      if (window.matchMedia?.("(max-width: 720px)")?.matches ?? window.innerWidth <= 720) {
+        this.panelFold.fold();
+        this.ui.sheet.classList.remove("open");
+        // Frame while cold open is active so the overview mode callback keeps the planner folded.
+        this.explorer.frameAll();
+        this.dismissColdOpen();
+        return;
+      }
       this.dismissColdOpen();
       this.explorer.frameAll();
       this.panelFold.open();
