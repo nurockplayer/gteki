@@ -324,6 +324,14 @@ export function depatoFrontages(
     const featuredListings = new Set(featured.map(bay => bay.listing));
     listings = listings.filter(listing => !featuredListings.has(listing));
   }
+  if (islands && plan.input.store.id === "odakyu-shinjuku") {
+    // Put travel and jewellery displays alongside the watches in the entrance-facing run.
+    for (const [front, display] of [["モンブラン", "ハートマン"], ["キングセイコー", "ミキモト"]]) {
+      const a = listings.findIndex(listing => tenants[listing]!.ja === front);
+      const b = listings.findIndex(listing => tenants[listing]!.ja === display);
+      [listings[a], listings[b]] = [listings[b]!, listings[a]!];
+    }
+  }
   const bays = counters.length + featured.length;
   const placed = Math.min(counters.length, listings.length);
   if (islands || (!showcases && placed && (width === 1.5 || floor.tenant_coverage === "complete"))) counters.length = placed;

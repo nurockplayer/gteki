@@ -69,9 +69,18 @@ it("opens the Odakyu door onto every sourced 1F front within the phone budget", 
     expect(ray.intersectObjects([facade, ...colliders]), "wall or fixture across the public entrance").toHaveLength(0);
 
     const root = scene.root.getObjectByName(`depato-interior:${id}`)!;
+    // Match the phone arrival used for the art-direction still.
+    const arrival = new THREE.PerspectiveCamera(82, 390 / 844, 0.05, 150);
+    arrival.position.set(-44.277, 0.97, -588.496);
+    arrival.lookAt(arrival.position.clone().add(new THREE.Vector3(0.944, -0.02, -0.33)));
+    arrival.updateMatrixWorld();
+    const screenBounds = (vertices: THREE.Vector3[]) => new THREE.Box2().setFromPoints(vertices.map(vertex => {
+      const projected = vertex.clone().project(arrival);
+      return new THREE.Vector2(projected.x, projected.y);
+    }));
     let triangles = 0, draws = 0;
-    const signs: { listing: number; center: THREE.Vector3 }[] = [];
-    const boxes: { position: THREE.Vector3; size: THREE.Vector3 }[] = [];
+    const signs: { listing: number; center: THREE.Vector3; normal: THREE.Vector3; bounds: THREE.Box2; side: THREE.Side }[] = [];
+    const boxes: { position: THREE.Vector3; size: THREE.Vector3; tilted: boolean }[] = [];
     root.traverseVisible(object => {
       if (!(object instanceof THREE.Mesh)) return;
       const geometry = object.geometry;
@@ -82,11 +91,13 @@ it("opens the Odakyu door onto every sourced 1F front within the phone budget", 
         const matrix = new THREE.Matrix4();
         for (let i = 0; i < object.count; i++) {
           object.getMatrixAt(i, matrix);
-          boxes.push({ position: new THREE.Vector3().setFromMatrixPosition(matrix), size: new THREE.Vector3().setFromMatrixScale(matrix) });
+          boxes.push({ position: new THREE.Vector3().setFromMatrixPosition(matrix), size: new THREE.Vector3().setFromMatrixScale(matrix),
+            tilted: Math.abs(matrix.elements[6]!) > 0.01 });
         }
       }
       if (object.name === "retail-tenant-signs-1F") {
-        const atlas = (object.material as THREE.MeshBasicMaterial).map!;
+        const material = object.material as THREE.MeshBasicMaterial;
+        const atlas = material.map!;
         const { width, height, text } = atlas.image as { width: number; height: number; text: PaintedText[] };
         const uv = geometry.getAttribute("uv");
         const position = geometry.getAttribute("position");
@@ -98,11 +109,35 @@ it("opens the Odakyu door onto every sourced 1F front within the phone budget", 
           const primary = Math.max(...painted.map(line => line.size));
           const lines = painted.filter(line => line.size === primary).map(line => line.value);
           expect([lines.join(" "), lines.join("")]).toContain(sourced[listing]!.ja);
-          const vertices = Array.from({ length: 6 }, (_, j) => new THREE.Vector3().fromBufferAttribute(position, i * 6 + j));
-          signs.push({ listing, center: new THREE.Box3().setFromPoints(vertices).getCenter(new THREE.Vector3()) });
+          const vertices = Array.from({ length: 6 }, (_, j) => new THREE.Vector3()
+            .fromBufferAttribute(position, i * 6 + j).applyMatrix4(object.matrixWorld));
+          const center = new THREE.Box3().setFromPoints(vertices).getCenter(new THREE.Vector3());
+          const normal = new THREE.Vector3().fromBufferAttribute(geometry.getAttribute("normal"), i * 6)
+            .transformDirection(object.matrixWorld);
+          signs.push({ listing, center, normal, bounds: screenBounds(vertices), side: material.side });
         }
       }
     });
+    const facingArrival = signs.filter(({ center, normal }) => {
+      const ndc = center.clone().project(arrival);
+      return Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) < 1 &&
+        normal.dot(arrival.position.clone().sub(center)) > 0;
+    });
+    const nearestX = Math.min(...facingArrival.map(({ center }) => center.x));
+    const nearest = facingArrival.filter(({ center }) => Math.abs(center.x - nearestX) < 0.01);
+    const displayTypes = new Set(nearest.map(({ center }) => {
+      const goods = boxes.filter(({ position, size }) => Math.abs(position.x - center.x) < 0.95 &&
+        Math.abs(position.z - center.z) < 0.67 && position.y > door.y + 0.93 && position.y < door.y + 1.45 && size.z < 0.35);
+      if (goods.some(({ size }) => size.y > 0.26 && size.x > 0.18)) return "luggage";
+      if (goods.some(({ tilted }) => tilted)) return "jewellery";
+      if (goods.some(({ size }) => size.x > 0.24 && size.y < 0.035 && size.z < 0.08)) return "watch";
+      return undefined;
+    }).filter(type => type !== undefined));
+    expect.soft([...displayTypes].sort(), nearest.map(({ listing }) => sourced[listing]!.ja).join(", "))
+      .toEqual(["jewellery", "luggage", "watch"]);
+    expect.soft(signs.every(({ side }) => side === THREE.FrontSide), "reversed text visible from behind a name plate").toBe(true);
+    expect.soft(nearest.some(({ bounds }, i) => nearest.slice(i + 1).some(plate => bounds.intersectsBox(plate.bounds))),
+      "nearest-row name plates overlap in the phone arrival view").toBe(false);
     expect(signs.map(sign => sign.listing).sort((a, b) => a - b)).toEqual([...sourced.keys()]);
     const usedCounters = new Set<typeof boxes[number]>();
     for (const { listing, center } of signs) {

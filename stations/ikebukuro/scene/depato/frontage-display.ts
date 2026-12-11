@@ -143,8 +143,9 @@ export function buildFrontageDisplay(
 
       if (islandDisplay === "watch" || islandDisplay === "jewellery") {
         box(0, 0.92, 0, 0.94, 0.08, span - 0.08, "#382f38");
+        const top = islandDisplay === "jewellery" ? 1.33 : 1.17;
         for (const side of [-1, 1]) {
-          box(0, 1.17, side * (span / 2 - 0.052), 0.92, 0.024, 0.024, trim);
+          box(0, top, side * (span / 2 - 0.052), 0.92, 0.024, 0.024, trim);
         }
       } else {
         box(-0.20, 0.955, 0, 0.54, 0.15, span - 0.10, band, 0.86);
@@ -167,8 +168,8 @@ export function buildFrontageDisplay(
             box(0.08, 1.103, dz, 0.10, 0.04, 0.105, "#e7d7ae");
             break;
           case "jewellery":
-            box(-0.11, 1.035, dz, 0.22, 0.15, 0.22, "#704c65");
-            box(0.013, 1.065, dz, 0.03, 0.06, 0.14, "#e9c494", 1, 0.35);
+            box(-0.17, 1.085, dz, 0.26, 0.25, 0.24, "#704c65");
+            box(-0.025, 1.17, dz, 0.04, 0.12, 0.17, "#e9c494", 1, 0.35);
             box(0.225, 0.99, dz, 0.13, 0.06, 0.12, "#c3adbc");
             break;
           case "luggage": {
