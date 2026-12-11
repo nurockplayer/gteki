@@ -75,6 +75,24 @@ const newomanTreatments: DepatoInput["floorTreatments"] = {
     seating: [[257.4, -202.4], [257.8, -195.4], [257.8, -191.3], [257.8, -187.1], [255.3, -178.1]],
   },
 };
+const lumine1Treatments: DepatoInput["floorTreatments"] = {
+  "1F": {
+    palette: { accent: "#526879", band: "#d3dce0", floor: "warm-grey" },
+    display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+    // Shop 4 flanks the sourced west door. Leave the cross-aisle straight to the stair bypass.
+    features: [
+      { point: [-26.5, -263], listing: 0, facing: -1, goods: ["#916447", "#c29c72", "#754f3d"] }, // 猿田彦珈琲
+      { point: [-16, -264.8], listing: 1, facing: -1, display: "accessories", goods: ["#a69978", "#747a81", "#a88267"] }, // HIROB
+      { point: [-28, -248.5], listing: 2, facing: 1, goods: ["#566352", "#7f765b", "#55575a"] }, // Barbour
+      { point: [-27, -255.1], listing: 3, facing: -1, display: "beauty" }, // The PERFUME OIL FACTORY
+      { point: [-8.8, -249.3], listing: 4, facing: -1, display: "fashion", goods: ["#6c7b91", "#586779", "#81746b"] }, // TOMORROWLAND
+      { point: [-28, -242.6], listing: 5, facing: 1, display: "fashion", goods: ["#8b685a", "#626975", "#aa9a7c"] }, // UNITED ARROWS
+      { point: [-13, -258.5], listing: 6, facing: -1, display: "food", goods: ["#b48151", "#d6ad77", "#8c5d3e"] }, // TruffleBAKERY
+    ],
+    tables: [[-9.15, -249.3]],
+    seating: [[-26.5, -266.5]],
+  },
+};
 export const layouts = rollout.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
   const roof = isetanRoofs.get(row.id);
@@ -136,6 +154,7 @@ export const layouts = rollout.stores.map(row => {
     circulation: row.circulation,
     paidListings,
     ...(row.id === "newoman-shinjuku" ? { floorTreatments: newomanTreatments } : {}),
+    ...(row.id === "lumine-1-shinjuku" ? { floorTreatments: lumine1Treatments } : {}),
     ...(row.id === "lumine-est-shinjuku" ? { floorTreatments: estTreatment } : {}),
     ...(fullStore ? { lift: [row.circulation.aisleX - 8, (row.circulation.from + row.circulation.to) / 2] as PlanPoint } : {}),
     entrances: [{ ...row.entrance, point: row.entrance.point as PlanPoint, inward: row.entrance.inward as PlanPoint }],
