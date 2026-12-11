@@ -193,7 +193,7 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
     const chest = owner.getObjectByName("chest").rotation.y;
     const head = owner.getObjectByName("head").rotation.y;
     const error = chest + head - Math.atan2(toward.x, toward.z);
-    const paw = e.avatar.getObjectByName("forepaw_L").getWorldPosition(e.pos.clone());
+    const paw = (e.avatar.getObjectByName("forepaw_L") ?? e.avatar.getObjectByName("handL")).getWorldPosition(e.pos.clone());
     const bag = owner.getObjectByName("episode-bag");
     const front = bag.children.reduce((near: any, piece: any) => piece.position.z > near.position.z ? piece : near);
     front.geometry.computeBoundingBox();
