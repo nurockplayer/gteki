@@ -658,7 +658,7 @@ export class App {
         const walking = opening
           ? this.explorer.walkFrom(opening.position, opening.desktop.heading)
           : this.explorer.walkFrom(first!, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline));
-        if (walking && !this.explorer.strayCameraEnabled) this.explorer.setOpeningShot(opening ?? pair!.from.id);
+        if (walking) this.explorer.setOpeningShot(opening ?? pair!.from.id);
         if (pair) {
           performance.mark("boot-walk");
           this.warmExitDescentOnBoot = walking && !opening && pair.from.id === "poi:exit:1";
