@@ -1447,14 +1447,14 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         // Mount the B3 restriction notice on the adjacent shaft wall at the foot.
         const wallMount = opts.previewNext && fence.restrictedSpaceId === "871fbc4611664f84a5cc97239c7374ba";
         const { a, b } = wallMount
-          ? { a: { x: -48.77589, y: 166.06240 }, b: { x: -48.40095, y: 166.19759 } }
+          ? { a: { x: -49.2078, y: 165.492 }, b: { x: -49.34, y: 165.859 } }
           : fittedFences.get(fence.id) ?? fence;
-        const width = wallMount ? .36 : Math.min(1.25, stableHypot(b.x - a.x, b.y - a.y) - .05);
+        const width = wallMount ? .34 : Math.min(1.25, stableHypot(b.x - a.x, b.y - a.y) - .05);
         const geo = new THREE.PlaneGeometry(width, width / tex.aspect);
         geo.translate(0, 0, wallMount ? .008 : .035);
         const mesh = new THREE.Mesh(geo, material);
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        const height = z + (wallMount ? 1.25 : .82);
+        const height = z + (wallMount ? 1.42 : .82);
         mesh.position.copy(v3({ ...mid, z: height }));
         mesh.lookAt(v3({ x: mid.x + b.y - a.y, y: mid.y - b.x + a.x, z: height }));
         mesh.updateMatrix();
