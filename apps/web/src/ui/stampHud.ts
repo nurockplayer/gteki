@@ -61,7 +61,7 @@ export function createStampHud(opts: StampHudOptions): StampHud | null {
     pill.setAttribute("aria-expanded", String(open));
   }
   togglePassport(false);
-  pill.addEventListener("click", () => togglePassport(passport.hidden));
+  pill.addEventListener("click", () => togglePassport(Boolean(passport.hidden)));
   wrap.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || passport.hidden) return;
     event.stopPropagation();
