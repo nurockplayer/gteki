@@ -48,7 +48,9 @@ export interface Shop {
   sign: { ja: string; en: string };
   accent: string;
   accentFascia?: boolean;
+  stackedFascia?: boolean;
   openingWindow?: boolean;
+  goods?: { ja: string; en: string };
   /** A-board offset along its row from the row centre (m); default 0.3 × row width. */
   aBoardAlongM?: number;
   display: string;
@@ -355,7 +357,8 @@ function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: 
       g.fillStyle = "#3a3a3a"; g.fillRect(slot.x, slot.y + slot.h * 0.94, slot.w, slot.h * 0.06);
       return;
     }
-    if (i < bladeStart && shops.find((shop) => shop.id === sign.shop)?.openingStall !== undefined) {
+    const shop = shops.find((shop) => shop.id === sign.shop)!;
+    if (i < bladeStart && (shop.openingStall !== undefined || shop.stackedFascia)) {
       g.fillStyle = sign.accent;
       g.fillRect(slot.x, slot.y, slot.w, slot.h);
       g.fillStyle = "#fff8df";
@@ -369,7 +372,7 @@ function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: 
       }
       return;
     }
-    const accentFascia = i < bladeStart && shops.find((shop) => shop.id === sign.shop)!.accentFascia;
+    const accentFascia = i < bladeStart && shop.accentFascia;
     g.fillStyle = accentFascia ? sign.accent : "#fbfaf7";
     g.fillRect(slot.x, slot.y, slot.w, slot.h);
     g.fillStyle = sign.accent;
@@ -551,7 +554,10 @@ export async function loadShopKit(
         const displays = ["cafe", "bakery", "sweets", "deli", "pharmacy", "books", "fashion", "homeware", "department", "none"];
         const boardDisplays = ["cafe", "bakery", "deli", "sweets"];
         const posterStart = 24 + openingWindows.length;
-        const stallStart = openingWindows.length ? posterStart + boardDisplays.length : 24;
+        const goodsStart = posterStart + boardDisplays.length;
+        const goodsShops = openingWindows.flatMap(({ id, accent, goods }) => goods ? [{ id, accent, goods }] : []);
+        const goodsCells = new Map(goodsShops.map(({ id }, i) => [id, goodsStart + i]));
+        const stallStart = openingWindows.length ? goodsStart + goodsShops.length : 24;
         const opening = openingStalls.size > 0;
         const atlasCells = opening ? stallStart + 10 : stallStart;
         const cell = low ? 128 : opening || openingWindows.length ? 384 : 512;
@@ -566,10 +572,13 @@ export async function loadShopKit(
           if (index >= stallStart) {
             paintOpeningDressing(g, index - stallStart);
           } else if (index >= posterStart) {
-            const [title, subtitle, colour] = ([
-              ["珈琲", "FRESH COFFEE", "#254d54"], ["焼きたて", "FRESH BAKES", "#9b4e32"],
-              ["お弁当", "LUNCH MENU", "#5b435b"], ["お菓子", "SWEET GIFTS", "#8d5368"],
-            ] as const)[index - posterStart]!;
+            const custom = goodsShops[index - goodsStart];
+            const [title, subtitle, colour] = custom
+              ? [custom.goods.ja, custom.goods.en, custom.accent]
+              : ([
+                ["珈琲", "FRESH COFFEE", "#254d54"], ["焼きたて", "FRESH BAKES", "#9b4e32"],
+                ["お弁当", "LUNCH MENU", "#5b435b"], ["お菓子", "SWEET GIFTS", "#8d5368"],
+              ] as const)[index - posterStart]!;
             rect(0, 0, 512, 512, colour);
             rect(22, 22, 468, 468, "#f0d7a3");
             rect(34, 34, 444, 444, colour);
@@ -725,7 +734,7 @@ export async function loadShopKit(
           if (openingCell !== undefined && poster >= 0) {
             const paper = new THREE.PlaneGeometry(0.38, 0.47);
             paper.translate(k === 0 ? -0.68 : 0.68, 1.06, 0.153);
-            mapCell(paper, posterStart + poster);
+            mapCell(paper, goodsCells.get(p.shop) ?? posterStart + poster);
             parts.push({ geometry: paper, material, matrix });
           }
 
@@ -794,7 +803,7 @@ export async function loadShopKit(
         }
         for (const board of boards) for (const angle of [-12, 12]) {
           const geo = new THREE.PlaneGeometry(0.5, 0.9);
-          mapCell(geo, (windowCells.has(board.shop) ? posterStart : 20) + boardDisplays.indexOf(board.display));
+          mapCell(geo, goodsCells.get(board.shop) ?? (windowCells.has(board.shop) ? posterStart : 20) + boardDisplays.indexOf(board.display));
           const rotation = new THREE.Quaternion().setFromAxisAngle(up, board.yawDeg * DEG).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), angle * DEG));
           const normal = (board.yawDeg - 90) * DEG, offset = -Math.sin(angle * DEG) * 0.45;
           parts.push({ geometry: geo, material, matrix: new THREE.Matrix4().compose(toRenderer(board.x + Math.cos(normal) * offset,board.y + Math.sin(normal) * offset,board.z + 0.45 * Math.cos(12 * DEG)), rotation, new THREE.Vector3(1,1,1)) });
