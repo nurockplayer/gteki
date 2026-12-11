@@ -338,6 +338,8 @@ const STRIP_BACKDROPS = {
   coffee: ["#9c886c", "#ffebba"],
   cookies: ["#ab8a6e", "#ffe5bd"],
   repair: ["#8d9287", "#fff0ce"],
+  shoeKeys: ["#959281", "#ffe9bd"],
+  idPhoto: ["#9d8795", "#fff0d7"],
   flowers: ["#8a9a76", "#fff0c7"],
   cosmetics: ["#b68b9d", "#fff0dc"],
   books: ["#a18c78", "#ffebc9"],
@@ -679,6 +681,34 @@ export function buildShopStrip(
               add(new THREE.TorusGeometry(0.035, 0.007, 4, 12), centre + dx, y + 0.079, z + 0.025, swatch("#eacf83"));
               oval(centre + dx, y + 0.115, z + 0.025, 0.033, 0.027, 0.024, "#f9e5bf");
             }
+          }
+        }
+      } else if (counter.display === "shoeKeys" && variant === 1) {
+        cabinet(0.87, 0.35, "#58666b");
+        label("合鍵", variant, centre, 1.48, backZ + 0.012, 0.51, 0.18, true);
+        box(centre, 1.20, backZ + 0.035, 0.78, 0.32, 0.054, "#7c644f");
+        for (const dx of [-0.27, -0.09, 0.09, 0.27]) {
+          add(new THREE.TorusGeometry(0.039, 0.011, 4, 12), centre + dx, 1.255, backZ + 0.074, swatch("#e8ba64"));
+          box(centre + dx, 1.169, backZ + 0.074, 0.025, 0.109, 0.025, "#e8ba64");
+          box(centre + dx + 0.023, 1.132, backZ + 0.074, 0.058, 0.025, 0.025, "#e8ba64");
+        }
+        box(centre, 0.995, front(0.18), 0.39, 0.25, 0.30, "#566e66");
+        box(centre, 0.944, front(0.32), 0.26, 0.10, 0.11, "#393939");
+      } else if (counter.display === "idPhoto") {
+        cabinet(0.86, 0.35, "#645d73");
+        label(variant === 0 ? "証明写真" : "プリント", variant, centre, 1.49, backZ + 0.012, 0.50, 0.18, true);
+        if (variant === 0) {
+          box(centre, 1.184, backZ + 0.12, 0.49, 0.35, 0.19, "#555467");
+          add(new THREE.CircleGeometry(0.105, 16), centre, 1.19, backZ + 0.218, swatch("#aab8c6"));
+          add(new THREE.CircleGeometry(0.071, 16), centre, 1.19, backZ + 0.22, swatch("#343443"));
+          box(centre + 0.14, 1.296, backZ + 0.22, 0.11, 0.048, 0.014, "#fff4d8");
+        } else {
+          box(centre, 1.016, front(0.14), 0.52, 0.314, 0.29, "#c5beb5");
+          box(centre, 0.994, front(0.29), 0.35, 0.045, 0.014, "#514956");
+          for (const dx of [-0.26, 0, 0.26]) {
+            box(centre + dx, 1.23, backZ + 0.02, 0.19, 0.23, 0.025, "#f5ebdc");
+            box(centre + dx, 1.203, backZ + 0.039, 0.105, 0.063, 0.014, "#737a9a");
+            add(new THREE.CircleGeometry(0.038, 12), centre + dx, 1.261, backZ + 0.047, swatch("#c39272"));
           }
         }
       } else {

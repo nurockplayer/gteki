@@ -136,6 +136,15 @@ const previewShopStrips = [
       { width: 2.54, ja: "月雫ジュエリー", en: "TSUKISHIZUKU JEWELS", accent: "#743d53", display: "jewelry", keeper: 0 },
     ],
   },
+  {
+    // Station-side wall of East Hall, before the descent to the 34/35 turn.
+    start: [101.00, 36.43, 27.79],
+    yawDeg: -25.3,
+    counters: [
+      { width: 2.26, ja: "つぎはぎ 靴と鍵", en: "TSUGIHAGI SHOE & KEY", accent: "#335b5a", display: "shoeKeys", keeper: 0 },
+      { width: 2.27, ja: "灯窓 写真", en: "TOMADO ID PHOTO", accent: "#654b69", display: "idPhoto" },
+    ],
+  },
 ] as const;
 
 /** Spawn suggestions: graph node + heading along the passage (compass degrees). */
