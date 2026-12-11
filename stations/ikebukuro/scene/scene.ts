@@ -954,11 +954,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const builtKit = kit.build(THREE, env, toRenderer);
   root.add(builtKit.group);
   root.add(columnKit.build(THREE, env, toRenderer).group);
-  const builtShops = shopKit.build(THREE, env, toRenderer);
-  root.add(builtShops.group);
+  root.add(shopKit.build(THREE, env, toRenderer).group);
   const shopStrips = ctx.previewNext ? previewShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
   for (const strip of shopStrips) root.add(strip.mesh);
-  const shopkeepers = ctx.previewNext ? buildShopkeepers(THREE, [builtShops.keepers, ...shopStrips.map(strip => strip.keepers)]) : null;
+  const shopkeepers = ctx.previewNext ? buildShopkeepers(THREE, [shopKit.keepers(toRenderer), ...shopStrips.map(strip => strip.keepers)]) : null;
   for (const mesh of shopkeepers?.meshes ?? []) root.add(mesh);
   // Surveyed stair/escalator dressing is visual only. Load after the attached scene's first frame, one GLB at a time.
   const catalogKit = lazyKitCatalog(THREE, ctx, (kitPlacements as unknown as { placements: CatalogPlacement[] }).placements, low, root, env, toRenderer);

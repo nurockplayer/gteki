@@ -810,7 +810,8 @@ export interface LoadedShopKit {
   /** Bays that will be drawn (empty when no piece loaded). */
   placements: readonly ShopPlacement[];
   signs: readonly ShopSign[];
-  build(THREE: ThreeNS, env: THREE_NS.Texture, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3): { group: THREE_NS.Group; stats: ShopStats; keepers: ShopkeeperPlacement[] };
+  build(THREE: ThreeNS, env: THREE_NS.Texture, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3): { group: THREE_NS.Group; stats: ShopStats };
+  keepers(toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3): ShopkeeperPlacement[];
   dispose(): void;
 }
 
@@ -864,16 +865,25 @@ export async function loadShopKit(
   const signs = shopSigns(shops, openings, loaded);
   const blades = shopBladeSigns(shops, openings, loaded).filter((sign) => !windowCells.has(sign.shop));
   const openingStalls = new Map(shops.flatMap((shop) => shop.openingStall === undefined ? [] : [[shop.id, shop.openingStall] as const]));
-  const staffedStalls = new Set(host.previewNext ? shops.filter(shop => shop.openingStall === 2 || shop.openingStall === 5).map(shop => shop.id) : []);
+  const staffedStalls = new Map(host.previewNext
+    ? shops.filter(shop => shop.openingStall === 2 || shop.openingStall === 5).map(shop => [shop.id, shop.accent] as const)
+    : []);
   const boards = shopABoards(shops, openings, loaded).filter((board) => !openingStalls.has(board.shop));
   const directories = shopDirectoryBoards(shops, openings, loaded);
   const owned: { dispose(): void }[] = [];
   return {
     placements,
     signs,
+    keepers(toRenderer) {
+      const up = new THREE.Vector3(0, 1, 0);
+      return placements.filter(p => staffedStalls.has(p.shop)).map(p => {
+        const yaw = p.yawDeg * DEG;
+        const position = new THREE.Vector3(-0.08, 0, 0.173).applyAxisAngle(up, yaw).add(toRenderer(p.x, p.y, p.z));
+        return { position, yaw, accent: staffedStalls.get(p.shop)! };
+      });
+    },
     build(THREE, env, toRenderer) {
       const group = new THREE.Group();
-      const keepers: ShopkeeperPlacement[] = [];
       group.name = "ikebukuro_kit_shops";
       group.userData = { gteki_role: "kit_shop" };
       const stats: ShopStats = {
@@ -1132,7 +1142,6 @@ export async function loadShopKit(
           };
           if (staffed) {
             const width = pieces[p.piece]!.bay_m * p.sx - 0.025;
-            keepers.push({ position: new THREE.Vector3(-0.08, 0, 0.173).applyMatrix4(bayMatrix), yaw: p.yawDeg * DEG, accent });
             solid(new THREE.BoxGeometry(width, 0.875, 0.14), 0, 0.4375, 0.423, accent, bayMatrix);
             solid(new THREE.BoxGeometry(width, 0.035, 0.17), 0, 0.8825, 0.423, "#b98c67", bayMatrix);
             for (const side of [-1, 1]) {
@@ -1371,7 +1380,7 @@ export async function loadShopKit(
         stats.trianglesAllTiles += triOf(displayLamp.geometry);
         stats.trianglesWorstTile = stats.trianglesAllTiles;
       }
-      return { group, stats, keepers };
+      return { group, stats };
     },
     dispose() {
       for (const o of owned) o.dispose();
