@@ -552,7 +552,7 @@ export function buildShopkeepers(THREE: typeof THREE_NS, stretches: readonly (re
   apron.deleteAttribute("uv");
 
   const meshes: THREE_NS.Mesh[] = [];
-  let index = 0;
+  let index = 2; // Preserve the kit-row variants after removing the two opening figures.
   for (const stretch of stretches) {
     if (!stretch.length) continue;
     const parts: THREE_NS.BufferGeometry[] = [];
