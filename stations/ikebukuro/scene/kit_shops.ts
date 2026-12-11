@@ -312,6 +312,87 @@ interface SignSlot {
   h: number;
 }
 
+function paintColouredFascia(g: CanvasRenderingContext2D, slot: SignSlot, sign: { ja: string; en: string; accent: string }) {
+  g.fillStyle = sign.accent;
+  g.fillRect(slot.x, slot.y, slot.w, slot.h);
+  g.fillStyle = "#fff8df";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  for (const [name, height, size] of [[sign.ja, 0.36, 0.53], [sign.en, 0.76, 0.25]] as const) {
+    const px = slot.h * size;
+    g.font = `700 ${px}px ${FONT}`;
+    g.font = `700 ${px * Math.min(1, slot.w * 0.92 / g.measureText(name).width)}px ${FONT}`;
+    g.fillText(name, slot.x + slot.w / 2, slot.y + slot.h * height);
+  }
+}
+
+const STRIP_DISPLAY_CELLS = { bakery: 10, takeaway: 4, sweets: 5 };
+
+interface ShopStrip {
+  /** ENU position of the first bay's left edge, at floor height. */
+  start: readonly [number, number, number];
+  /** Y rotation of the frontage in renderer space, where the shop faces local +Z. */
+  yawDeg: number;
+  counters: readonly { width: number; ja: string; en: string; accent: string; display: keyof typeof STRIP_DISPLAY_CELLS }[];
+}
+
+/** Two shallow display bays per counter, with one atlas and one frustum-culled batch per stretch. */
+export function buildShopStrip(
+  THREE: ThreeNS,
+  strip: ShopStrip,
+  toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3,
+  low: boolean,
+) {
+  const cell = low ? 256 : 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = cell * strip.counters.length;
+  canvas.height = cell * 1.5;
+  const g = canvas.getContext("2d")!;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
+  const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
+  const matrix = new THREE.Matrix4().makeRotationY(strip.yawDeg * DEG).setPosition(toRenderer(...strip.start));
+  const add = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, slot: SignSlot) => {
+    geometry.translate(x, y, z);
+    const uv = geometry.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (slot.x + uv.getX(i) * slot.w) / canvas.width,
+        1 - (slot.y + (1 - uv.getY(i)) * slot.h) / canvas.height);
+    }
+    parts.push({ geometry, material, matrix });
+  };
+  g.fillStyle = "#51443b";
+  g.fillRect(0, cell * 1.3, canvas.width, cell * 0.2);
+  const frame = { x: cell / 2, y: cell * 1.4, w: 0, h: 0 };
+  let left = 0;
+  strip.counters.forEach((counter, i) => {
+    const x = cell * i;
+    g.save();
+    g.translate(x, 0);
+    g.scale(cell / 512, cell / 512);
+    paintOpeningDressing(g, STRIP_DISPLAY_CELLS[counter.display]);
+    g.restore();
+    const fascia = { x, y: cell + 4, w: cell, h: cell * 0.25 - 8 };
+    paintColouredFascia(g, fascia, counter);
+    const display = { x: x + 2, y: 2, w: cell - 4, h: cell - 4 };
+    const bay = counter.width / 2;
+    for (const offset of [0.5, 1.5]) {
+      const centre = left + bay * offset;
+      add(new THREE.BoxGeometry(bay - 0.024, 2.2, 0.2), centre, 1.1, 0.08, frame);
+      add(new THREE.PlaneGeometry(bay - 0.095, 1.12), centre, 1.14, 0.182, display);
+    }
+    add(new THREE.PlaneGeometry(counter.width - 0.024, 0.43), left + bay, 1.96, 0.184, fascia);
+    left += counter.width;
+  });
+  const geometry = mergeByMaterial(THREE, parts)[0]!.geometry;
+  for (const part of parts) part.geometry.dispose();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "kit_shop_strip";
+  mesh.userData.gteki_role = "kit_shop";
+  return { mesh, dispose: () => { geometry.dispose(); material.dispose(); texture.dispose(); } };
+}
+
 /** Paint one shelf-packed atlas page: every sign's accent panel and its fitted text. Never squeezes type. */
 function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: number, directoryStart: number, shops: readonly Shop[]): { canvas: HTMLCanvasElement; slots: SignSlot[] } {
   const dims = signs.map((s) => ({ w: Math.max(1, Math.round(s.width * pxPerM)), h: Math.max(1, Math.round(s.height * pxPerM)) }));
@@ -352,17 +433,7 @@ function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: 
       return;
     }
     if (i < bladeStart && shops.find((shop) => shop.id === sign.shop)?.openingStall !== undefined) {
-      g.fillStyle = sign.accent;
-      g.fillRect(slot.x, slot.y, slot.w, slot.h);
-      g.fillStyle = "#fff8df";
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      for (const [name, height, size] of [[sign.ja, 0.36, 0.53], [sign.en, 0.76, 0.25]] as const) {
-        const px = slot.h * size;
-        g.font = `700 ${px}px ${FONT}`;
-        g.font = `700 ${px * Math.min(1, slot.w * 0.92 / g.measureText(name).width)}px ${FONT}`;
-        g.fillText(name, slot.x + slot.w / 2, slot.y + slot.h * height);
-      }
+      paintColouredFascia(g, slot, sign);
       return;
     }
     g.fillStyle = "#fbfaf7";

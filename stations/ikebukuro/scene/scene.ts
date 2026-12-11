@@ -13,7 +13,7 @@ import { type AccessFences, buildAccessFences } from "./fences.ts";
 import { type KitGraph, type KitManifest, loadKit } from "./kit.ts";
 import { type CatalogPlacement, lazyKitCatalog } from "./kit_catalog_loader.ts";
 import { type ColumnsFile, loadColumnKit } from "./kit_columns.ts";
-import { type Opening, type Shop, loadShopKit } from "./kit_shops.ts";
+import { type Opening, type Shop, buildShopStrip, loadShopKit } from "./kit_shops.ts";
 import { openingShops } from "./opening-shops.ts";
 import { loadSignKit } from "./kit_signs.ts";
 import { buildCrowd, type Lane } from "./crowd.ts";
@@ -61,6 +61,17 @@ const LIGHTMAP = { high: "assets/ikebukuro_b1_lightmap.webp", low: "assets/ikebu
 
 /** Art-direction trim on top of the physically decoded bake (fixture emission is bright; ~0.12 matches a ~600 lx concourse look). */
 const LIGHTMAP_GAIN = 0.09;
+
+// The uninterrupted north wall immediately east of Central 2, before its recessed panel.
+const centralEastShops = {
+  start: [-8.27, 75.106, 27.91],
+  yawDeg: -23.3,
+  counters: [
+    { width: 1.45, ja: "麦庭", en: "MUGI LOAF", accent: "#865127", display: "bakery" },
+    { width: 1.55, ja: "夕弁", en: "YUBE BENTO", accent: "#265c65", display: "takeaway" },
+    { width: 1.45, ja: "蜜星", en: "HOSHI TARTS", accent: "#8a3559", display: "sweets" },
+  ],
+} as const;
 
 /** Spawn suggestions: graph node + heading along the passage (compass degrees). */
 const SPAWNS: { nodeId: string; headingDeg: number; label: string }[] = [
@@ -879,6 +890,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(builtKit.group);
   root.add(columnKit.build(THREE, env, toRenderer).group);
   root.add(shopKit.build(THREE, env, toRenderer).group);
+  const centralEastStrip = ctx.previewNext ? buildShopStrip(THREE, centralEastShops, toRenderer, low) : null;
+  if (centralEastStrip) root.add(centralEastStrip.mesh);
   // Surveyed stair/escalator dressing is visual only. Load after the attached scene's first frame, one GLB at a time.
   const catalogKit = lazyKitCatalog(THREE, ctx, (kitPlacements as unknown as { placements: CatalogPlacement[] }).placements, low, root, env, toRenderer);
 
@@ -1100,6 +1113,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       kit.dispose();
       columnKit.dispose();
       shopKit.dispose();
+      centralEastStrip?.dispose();
       catalogKit.dispose();
       signKit.dispose();
       signs.dispose();

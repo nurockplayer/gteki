@@ -1259,6 +1259,7 @@ ShopPieceSpec	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopPlacement	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopSign	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopStats	interface	stations/ikebukuro/scene/kit_shops.ts
+buildShopStrip	function	stations/ikebukuro/scene/kit_shops.ts
 loadShopKit	function	stations/ikebukuro/scene/kit_shops.ts
 relativeLuminance	function	stations/ikebukuro/scene/kit_shops.ts
 shopABoards	function	stations/ikebukuro/scene/kit_shops.ts
