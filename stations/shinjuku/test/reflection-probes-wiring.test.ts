@@ -40,14 +40,6 @@ function finish(root: THREE.Object3D, name: string) {
   return result!;
 }
 
-function surfaces(root: THREE.Object3D) {
-  return {
-    floor: finish(root.getObjectByName("level-B1")!, "mat.floor"),
-    deck: finish(root, "mat.escStep"),
-    trim: finish(root, "mat.escSteel"),
-  };
-}
-
 it("attaches bright B1 and escalator probes with matching finishes on phone and desktop and disposes them", () => {
   const finishes = (["high", "low"] as const).map((quality) => {
     const { scene, captures } = build("?next=1", quality);
@@ -58,22 +50,30 @@ it("attaches bright B1 and escalator probes with matching finishes on phone and 
     });
     try {
       expect(captures).toHaveLength(3);
-      const { floor, deck, trim } = surfaces(scene.root);
+      const floor = finish(scene.root.getObjectByName("level-B1")!, "mat.floor");
+      const treads = finish(scene.root, "mat.escStep");
+      const sharedSteel = finish(scene.root, "mat.steel");
+      const trim = finish(scene.root, "mat.escSteel");
+      const releaseTrim = vi.fn();
+      trim.addEventListener("dispose", releaseTrim);
+      released.push(releaseTrim);
+      expect(treads.envMap).toBe(captures[0]!.texture);
+      expect([treads.roughness, treads.metalness, treads.envMapIntensity]).toEqual([0.51, 0.3, 0.55]);
+      expect(sharedSteel.envMap).toBe(captures[0]!.texture);
+      expect([sharedSteel.roughness, sharedSteel.metalness, sharedSteel.envMapIntensity]).toEqual([0.58, 0.6, 0.55]);
       expect(floor.envMap).toBe(captures[1]!.texture);
       expect(floor.roughness).toBeGreaterThanOrEqual(0.26);
       expect(floor.roughness).toBeLessThanOrEqual(0.34);
       expect(floor.envMapIntensity).toBeGreaterThanOrEqual(1.15);
       expect(floor.envMapIntensity).toBeLessThanOrEqual(1.35);
-      for (const steel of [deck, trim]) {
-        expect(steel.envMap).toBe(captures[2]!.texture);
-        expect(steel.roughness).toBeGreaterThanOrEqual(0.20);
-        expect(steel.roughness).toBeLessThanOrEqual(0.26);
-        expect(steel.metalness).toBeGreaterThanOrEqual(0.82);
-        expect(steel.metalness).toBeLessThanOrEqual(0.88);
-        expect(steel.envMapIntensity).toBeGreaterThanOrEqual(1.35);
-        expect(steel.envMapIntensity).toBeLessThanOrEqual(1.50);
-      }
-      return [floor, deck, trim].map(({ color, roughness, metalness, envMapIntensity }) =>
+      expect(trim.envMap).toBe(captures[2]!.texture);
+      expect(trim.roughness).toBeGreaterThanOrEqual(0.20);
+      expect(trim.roughness).toBeLessThanOrEqual(0.26);
+      expect(trim.metalness).toBeGreaterThanOrEqual(0.82);
+      expect(trim.metalness).toBeLessThanOrEqual(0.88);
+      expect(trim.envMapIntensity).toBeGreaterThanOrEqual(1.35);
+      expect(trim.envMapIntensity).toBeLessThanOrEqual(1.50);
+      return [floor, treads, trim].map(({ color, roughness, metalness, envMapIntensity }) =>
         [color.getHex(), roughness, metalness, envMapIntensity]);
     } finally {
       scene.dispose();
@@ -95,6 +95,7 @@ it("keeps flag-off surfaces on the existing room environment and allocates no pr
       expect(material.envMapIntensity).toBe(0.55);
     }
     expect([floor.roughness, deck.roughness, steel.roughness]).toEqual([0.72, 0.51, 0.58]);
+    expect([floor.metalness, deck.metalness, steel.metalness]).toEqual([0, 0.3, 0.6]);
   } finally {
     scene.dispose();
   }
