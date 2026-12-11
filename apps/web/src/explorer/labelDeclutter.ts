@@ -1,4 +1,4 @@
-import { protectIdentityChip, type ScreenRect } from "./identityBoards.ts";
+import { intersectsRect, protectIdentityChip, type ScreenRect } from "./identityBoards.ts";
 
 /**
  * Screen-space declutter for POI labels, kept free of three.js and the DOM so it can be
@@ -47,7 +47,7 @@ export function containmentShift(start: number, size: number, viewport: number, 
 /** Place a chip inside the viewport and protect identity boards after moving it. */
 export function placeOverviewChip(
   chip: { x: number; y: number; w: number; h: number },
-  opts: { allowPartial: boolean; selected: boolean; vw: number; vh: number; identityRegions: readonly ScreenRect[]; anchorY?: number },
+  opts: { allowPartial: boolean; selected: boolean; vw: number; vh: number; identityRegions: readonly ScreenRect[]; anchorY?: number; shopBayRegions?: readonly ScreenRect[]; blocked?: readonly ScreenRect[] },
 ): { hidden: true } | { hidden: false; dx: number; dy: number } {
   const { x, y, w, h } = chip;
   if (w > opts.vw || h > opts.vh) return { hidden: true };
@@ -61,6 +61,24 @@ export function placeOverviewChip(
     const result = protectIdentityChip({ x0: rect.x0 + dx, x1: rect.x1 + dx, y0: rect.y0 + dy, y1: rect.y1 + dy }, opts.selected, opts.identityRegions, opts.vh);
     if (result.hidden) return { hidden: true };
     dy += result.offsetY;
+  }
+  const bays = opts.shopBayRegions;
+  if (bays?.length) {
+    const placed = { x0: rect.x0 + dx, x1: rect.x1 + dx, y0: rect.y0 + dy, y1: rect.y1 + dy };
+    if (bays.some((region) => intersectsRect(placed, region))) {
+      const obstacles = [...bays, ...opts.identityRegions, ...(opts.blocked ?? [])]
+        .filter((region) => placed.x0 < region.x1 && placed.x1 > region.x0);
+      let best = Infinity;
+      for (const region of obstacles) {
+        for (const top of [region.y0 - h - 2, region.y1 + 2]) {
+          const offset = top - placed.y0;
+          if (Math.abs(offset) >= Math.abs(best) || top < 0 || top + h > opts.vh) continue;
+          if (obstacles.every((other) => top + h <= other.y0 || top >= other.y1)) best = offset;
+        }
+      }
+      if (!Number.isFinite(best)) return { hidden: true };
+      dy += best;
+    }
   }
   return { hidden: false, dx, dy };
 }

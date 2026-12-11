@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as THREE from "three";
+import type { StationScene } from "@gteki/scene-api";
+import { buildShopStrip } from "../../../../stations/ikebukuro/scene/kit_shops.ts";
+import { identityRegionRect, intersectsRect } from "./identityBoards.ts";
 import { DECLUTTER_HOLD_PX, DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, containmentShift, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem } from "./labelDeclutter.ts";
 
 const item = (id: string, x: number, y: number, over: Partial<DeclutterItem> = {}): DeclutterItem => ({
@@ -207,6 +211,36 @@ describe("containmentShift", () => {
 
 
 describe("placeOverviewChip", () => {
+  it("moves chips anchored in front of the fascia and the lower shop bay clear of the whole bay", () => {
+    const vw = 390, vh = 844;
+    const camera = new THREE.PerspectiveCamera(55, vw / vh, 0.1, 100);
+    camera.position.y = 1;
+    camera.updateMatrixWorld();
+    const draw = () => {};
+    const raster = { createRadialGradient: () => ({ addColorStop: draw }), fillRect: draw, fillText: draw, measureText: () => ({ width: 64 }) };
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => raster }) });
+    try {
+      const strip = buildShopStrip(THREE, {
+        start: [-1, 0, -8], yawDeg: 0,
+        counters: [{ width: 2, ja: "パン", en: "Bakery", accent: "#654321", display: "bakery" }],
+      }, (x, y, z) => new THREE.Vector3(x, y, z), false);
+      const bay = identityRegionRect(new THREE.Box3().setFromObject(strip.mesh), strip.mesh, camera, vw, vh)!;
+      const bounds = strip.mesh.userData.shopBays as NonNullable<StationScene["shopBays"]>;
+      const shopBayRegions = bounds.map(face => identityRegionRect(face.box, face, camera, vw, vh)!);
+      for (const height of [0.9, 1.96]) {
+        const anchor = new THREE.Vector3(0, height, -7).project(camera);
+        const chip = { x: (anchor.x + 1) * vw / 2, y: (1 - anchor.y) * vh / 2, w: 80, h: 24 };
+        const placed = placeOverviewChip(chip, { allowPartial: true, selected: false, vw, vh, identityRegions: [], shopBayRegions });
+        if (placed.hidden) throw new Error("The chip has room to move above or below the bay");
+        const x = chip.x + placed.dx, y = chip.y + placed.dy;
+        expect(intersectsRect({ x0: x - chip.w / 2, x1: x + chip.w / 2, y0: y - chip.h / 2, y1: y + chip.h / 2 }, bay), `chip at ${height} m`).toBe(false);
+      }
+      strip.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("rechecks identity regions after containment moves a chip", () => {
     const chip = { x: 195, y: 100, w: 40, h: 20 };
     const opts = { allowPartial: false, selected: false, vw: 200, vh: 200 };

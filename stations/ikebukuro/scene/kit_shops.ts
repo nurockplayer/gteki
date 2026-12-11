@@ -15,7 +15,7 @@
 // brand artwork. All quads share one canvas atlas and one unlit material (lit from within): one draw call.
 import type * as THREE_NS from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { markPostFxEmitter, type SceneContext } from "@gteki/scene-api";
+import { markPostFxEmitter, type SceneContext, type StationScene } from "@gteki/scene-api";
 import { KIT_ENV_INTENSITY, type KitManifest, mergeByMaterial, pieceUri, visibleParts } from "./kit.ts";
 import { paintOpeningDressing } from "./opening-shops.ts";
 import { FONT } from "./signs.ts";
@@ -357,6 +357,7 @@ export function buildShopStrip(
   const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true });
   const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
   const glassParts: typeof parts = [];
+  const shopBays: NonNullable<StationScene["shopBays"]>[number][] = [];
   const matrix = new THREE.Matrix4().makeRotationY(strip.yawDeg * DEG).setPosition(toRenderer(...strip.start));
   const add = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, slot: SignSlot, batch = parts) => {
     geometry.translate(x, y, z);
@@ -390,6 +391,7 @@ export function buildShopStrip(
 
   let left = 0;
   strip.counters.forEach((counter, i) => {
+    const firstPart = parts.length, firstGlass = glassParts.length;
     const x = cell * i;
     const [shadow, light] = STRIP_BACKDROPS[counter.display];
     const backdrop = g.createRadialGradient(x + cell / 2, cell * 0.09, 0, x + cell / 2, cell * 0.09, cell * 0.67);
@@ -489,6 +491,13 @@ export function buildShopStrip(
       }
     }
     add(new THREE.PlaneGeometry(counter.width - 0.024, 0.43), left + bay, 1.96, 0.184, fascia);
+    const bounds = new THREE.Box3();
+    for (const { geometry } of [...parts.slice(firstPart), ...glassParts.slice(firstGlass)]) {
+      geometry.computeBoundingBox();
+      bounds.union(geometry.boundingBox!);
+    }
+    bounds.min.y = Math.min(0, bounds.min.y);
+    shopBays.push({ box: bounds, matrixWorld: matrix });
     left += counter.width;
   });
   // Blend the glass over the opaque goods and fixtures within the single draw.
@@ -498,6 +507,7 @@ export function buildShopStrip(
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "kit_shop_strip";
   mesh.userData.gteki_role = "kit_shop";
+  mesh.userData.shopBays = shopBays;
   return { mesh, dispose: () => { geometry.dispose(); material.dispose(); texture.dispose(); } };
 }
 
@@ -692,6 +702,19 @@ export async function loadShopKit(
 
       if (placements.length) {
         const world = placements.map((p) => ({ centre: toRenderer(p.x, p.y, p.z), yaw: p.yawDeg * DEG, p }));
+        if (host.previewNext) {
+          group.userData.shopBays = world.map(({ centre, yaw, p }) => {
+            const spec = pieces[p.piece]!;
+            const halfWidth = spec.bay_m * p.sx / 2;
+            return {
+              box: new THREE.Box3(
+                new THREE.Vector3(-halfWidth, 0, 0),
+                new THREE.Vector3(halfWidth, (spec.glass_top_m + FASCIA_BAND_M) * p.sy, SIGN_OFFSET_M - SHOP_BACK_OFFSET_M),
+              ),
+              matrixWorld: new THREE.Matrix4().makeRotationY(yaw).setPosition(centre),
+            };
+          }) satisfies NonNullable<StationScene["shopBays"]>;
+        }
         // Every bay part, baked into world space and merged per material: one draw per material for the whole station.
         // The bays total a few thousand triangles, so splitting them into tiles for culling only multiplied the draws.
         const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
