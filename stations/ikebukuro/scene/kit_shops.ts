@@ -48,6 +48,8 @@ export interface Shop {
   accent: string;
   accentFascia?: boolean;
   openingWindow?: boolean;
+  /** A-board offset along its row from the row centre (m); default 0.3 × row width. */
+  aBoardAlongM?: number;
   display: string;
   position_basis?: string;
   sourceIds?: string[];
@@ -253,9 +255,9 @@ export function shopABoards(shops: readonly Shop[], openings: readonly Opening[]
     if (!rows.length) continue;
     const row = rows.reduce((a, b) => b.width > a.width ? b : a);
     if (!shop.openingWindow && row.edge_distance_m < 2) continue;
-    const yaw = (row.normal_deg + 90) * DEG, normal = row.normal_deg * DEG;
-    out.push({ shop: shop.id, display: shop.display, x: row.centre[0] + Math.cos(yaw) * row.width * 0.3 + Math.cos(normal) * 0.6,
-      y: row.centre[1] + Math.sin(yaw) * row.width * 0.3 + Math.sin(normal) * 0.6, z: row.base_z, yawDeg: (row.normal_deg + 90) % 360 });
+    const yaw = (row.normal_deg + 90) * DEG, normal = row.normal_deg * DEG, along = shop.aBoardAlongM ?? row.width * 0.3;
+    out.push({ shop: shop.id, display: shop.display, x: row.centre[0] + Math.cos(yaw) * along + Math.cos(normal) * 0.6,
+      y: row.centre[1] + Math.sin(yaw) * along + Math.sin(normal) * 0.6, z: row.base_z, yawDeg: (row.normal_deg + 90) % 360 });
   }
   return out;
 }

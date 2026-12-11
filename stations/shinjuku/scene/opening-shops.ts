@@ -53,6 +53,8 @@ const arcadeShops: Shop[] = fascias.map(([, ja, en, accent, display], index) => 
   display,
   accentFascia: true,
   openingWindow: true,
+  // AD 2026-12-11 (#2081 c7615935951): the opening phone frame put this board over the cat's head; shift it ~0.8 m.
+  ...(index === fascias.findIndex(([slug]) => slug === "sweets") ? { aBoardAlongM: arcadeBays[index]!.width * 0.3 - 0.8 } : {}),
 }));
 
 export function shinjukuShopfronts(previewNext: boolean | undefined) {
