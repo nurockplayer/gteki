@@ -3521,7 +3521,7 @@ export class Explorer {
     const cum = cumulativeLengths(pts);
     const stops = stopAtPoints.map((point, index) => ({ s: cum[point] ?? 0, index })).filter((x) => x.s >= fromS).sort((a, b) => a.s - b.s || a.index - b.index);
     this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, routeNodes, modeledEndDestination };
-    // J5: only the first Shinjuku ride gets the authored axis shot in default mode.
+    // J5: the first Shinjuku ride has an authored boarding aim.
     this.firstEscalatorStep = this.station?.key === "shinjuku" ? routeNodes.findIndex((id, i) =>
       id === "n:e4365ef27b14448eb770343c8a024f80" && routeNodes[i + 1] === "n:ea71c5f746934d0a934c43782d861da5") : -1;
     this.guideAllStops = stops.slice();
@@ -4656,10 +4656,7 @@ export class Explorer {
     this.slopeY = this.pos.y;
     this.descentDrop = this.firstPerson ? 0 : easeRaise(this.descentDrop, descentAimDrop(this.slope), dt, snap || this.reducedMotion);
     const span = this.mode === "guide" && this.guide ? escalatorSpanAt(this.guide.s, this.guide.spans, ESCALATOR_SHOT.leadM) : undefined;
-    const firstRide = !!span && this.firstEscalatorStep >= 0 && this.guide!.steps[
-      samplePolyline(this.guide!.pts, this.guide!.cum, span.fromS + 0.01).segment + 1] === this.firstEscalatorStep;
-    const lockOn = (this.previewNext || firstRide) && this.catAvatar && !this.firstPerson && !!span
-      && this.qaCamera.yaw === undefined && this.qaCamera.pitch === undefined && this.qaCamera.distance === undefined;
+    const lockOn = (this.previewNext || this.station?.key === "shinjuku") && this.catAvatar && !this.firstPerson && !!span && !pinned;
     const lockSnap = snap || this.reducedMotion;
     if (lockOn) {
       const g = this.guide!;
@@ -4975,7 +4972,9 @@ export class Explorer {
     } else this.stairAimElevation = undefined;
     const catFocus = shot && this.catAvatar ? pose.target.clone() : null;
     if (shot) pose.target.lerp(this.camera.position.clone().addScaledVector(dir, FOLLOW.aim), weight);
-    const boardingDistance = lockOn && firstRide ? this.guide!.s - span!.fromS : Infinity;
+    const firstRide = lockOn && this.firstEscalatorStep >= 0 && this.guide!.steps[
+      samplePolyline(this.guide!.pts, this.guide!.cum, span!.fromS + 0.01).segment + 1] === this.firstEscalatorStep;
+    const boardingDistance = firstRide ? this.guide!.s - span!.fromS : Infinity;
     if (boardingDistance < 1.65) {
       // The boom turns into the shaft before the guide turns. Follow the cat with the aim
       // through that crossover, then ease back to the ride composition; keep the J5 boom.
