@@ -1333,7 +1333,12 @@ export class App {
     const profile = this.profile();
     const originExit = origin.kind === "poi" ? this.provisionalExit(origin.poi) : undefined;
     const destinationExit = this.provisionalExit(destination);
-    const routeOrigin = originExit ? { kind: "poi" as const, poi: { ...originExit, connectorNodeIds: originExit.connectorNodeIds } } : origin;
+    const shopRow = this.coldOpen && this.explorer.previewNext && origin.kind === "poi"
+      && origin.poi.id === "poi:exit:1" && destination.id === "poi:platform:oedo"
+      ? loaded.scene?.openingPose?.position : undefined;
+    // The shop row is already below Exit 1. Join its platform route at the B1 junction south of the stairwell.
+    const routeOrigin = shopRow ? { kind: "node" as const, nodeId: "n:e764ee9de7834a9aae179ce41bbf2e9a" }
+      : originExit ? { kind: "poi" as const, poi: { ...originExit, connectorNodeIds: originExit.connectorNodeIds } } : origin;
     const routeDestination = destinationExit ? { ...destination, connectorNodeIds: destinationExit.connectorNodeIds } : destination;
     const best: RouteResult | RouteFailure = routeBetween(router, routeOrigin, routeDestination, profile);
     this.s.route = best;
@@ -1348,13 +1353,20 @@ export class App {
       // Baked navmesh paths are public-graph data: the private build keeps its graph polylines (gteki-private#4).
       const nav = PRIVATE_BUILD ? null : this.explorer.navmeshRoutePaths();
       this.s.polyline = routePolyline(loaded.bundle, best, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins);
+      const first = this.s.polyline[0];
+      if (shopRow && first) {
+        const start = { ...first, ...shopRow, zKnown: false };
+        const aroundStairs = { ...start, y: 192.8, stepIndex: 0 };
+        const approach = this.explorer.previewWalkLeg(start, [aroundStairs, { ...first, stepIndex: 0 }]);
+        this.s.polyline = approach ? [start, ...approach, ...this.s.polyline.slice(1)] : [];
+      }
       if (!this.s.polyline.length) {
         this.s.route = { ok:false, reason:"no_path", message:"No continuous navmesh guide path" };
         this.ui.live.announce(routeLiveMessage(this.t, this.s.route));
         this.renderSheet();
         return;
       }
-      this.s.instructions = describeRoute(loaded.bundle, best, this.s.lang, destinationExit ?? destination, origin.kind === "poi" ? origin.poi : undefined);
+      this.s.instructions = describeRoute(loaded.bundle, best, this.s.lang, destinationExit ?? destination, !shopRow && origin.kind === "poi" ? origin.poi : undefined);
       if (destinationExit) {
         const arrival = this.s.instructions.at(-1)!;
         const separator = this.s.lang === "ja" ? "。" : ". ";
