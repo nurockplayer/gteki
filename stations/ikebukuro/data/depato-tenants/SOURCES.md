@@ -1,5 +1,18 @@
 # Ikebukuro department-store tenant sources
 
+## Relative slot order
+
+Each `*-slot-order.tsv` covers one floor, with one row per directory listing in its original directory order. The columns are `name_ja` (unchanged directory name), `run` (a local label for a row along an aisle), `ordinal` (one-based order along that run away from the station-side entrance), `side` (`left` or `right` from that direction of travel), `gap_reason` (blank for ordered rows), `source_url` (official floor guide), and `retrieved_jst` (date of the guide check). `GAP` in `run` leaves `ordinal` and `side` empty and retains illustrative placement. Opposite-side runs have independent ordinals.
+
+| Store floor | Ordered | GAPs | Guide checked 2026-12-11 JST |
+| --- | ---: | --- | --- |
+| Seibu Ikebukuro B1F | 102 of 107 | 5. Four frontages are ambiguous and 崎陽軒 shares the BENTO station block. | [Official floor guide](https://www.sogo-seibu.jp/ikebukuro/floor-guide?floor=B1) |
+| Tobu Ikebukuro 1F | 0 of 37 | 37. The map image request timed out. The directory identifies zones without individual aisle positions. | [Official floor map](https://www.tobu-dept.jp/ikebukuro/floormap/detail/1F) |
+| Esola Ikebukuro B1 | 7 of 7 | 0 | [Official floor guide](https://www.metropro-sc.jp/esola-ikebukuro/shop/floor.jsp?fid=b1), [station access](https://www.metropro-sc.jp/esola-ikebukuro/shop/page.jsp?id=2) |
+| Ikebukuro PARCO main B1F | 0 of 16 | 16. The main-building B1F guide returned HTTP 503. The shared directory's P’PARCO B1F listing is outside this floor. | [Official main-building floor guide](https://ikebukuro.parco.jp/floor/detail/?f=b1f&ft=type1) |
+
+Seibu uses the Club On Gate (South Exit) as the station-side entrance. The sweets runs start from the gate approach into the sweets area. East and west in their names refer to the right and left branches on the guide. Esola starts at the B1 entrance from the Yurakucho Line south passage.
+
 ## Tobu Ikebukuro (`tobu-ikebukuro`)
 
 Fetched 2026-11-27 JST with sequential curl requests using curl's default User-Agent. The mobile shop guide supplies the printed shop names, category tags and position text. The desktop floor map lists the same cards, checked by shop ID, printed name and position.
