@@ -230,10 +230,10 @@ function buildExit35Dressing(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     add(new THREE.BoxGeometry(width, height, depth), depth / 2, slot === 3 ? 24 : 8, 328, 0, 0);
     add(new THREE.PlaneGeometry(width - 0.05, height - 0.05), depth + 0.002, slot * 256 + 1, 1, 254, 318);
   };
-  mount(0, 127.425, 35.931, 28.04, -77.67, 0.73, 0.91, 0.027); // col_008, west
-  mount(1, 128.112, 35.541, 28.04, 12.33, 0.67, 0.84, 0.027); // col_008, passage
-  mount(2, 130.721, 36.650, 28.06, -77.67, 0.76, 0.95, 0.033); // col_009, west
-  mount(3, 137.19, 33.87, 27.74, -134.7, 1.42, 1.72, 0.36); // divider wall, north face
+  mount(0, 127.425, 35.931, 27.80, -77.67, 0.67, 0.83, 0.027); // col_008, west
+  mount(1, 127.926, 35.500, 27.92, 12.33, 0.67, 0.84, 0.027); // col_008, passage
+  mount(2, 130.742, 36.552, 28.06, -77.67, 0.76, 0.95, 0.033); // col_009, west
+  mount(3, 136.38, 34.69, 27.74, -45.3, 1.42, 1.72, 0.36); // divider wall, passage face
 
   const geometry = mergeGeometries(parts)!;
   for (const part of parts) part.dispose();

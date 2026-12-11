@@ -685,7 +685,7 @@ export function buildShopStrip(
         }
       } else if (counter.display === "keysSeals" && variant === 0) {
         cabinet(0.87, 0.35, "#58666b");
-        label("印鑑", variant, centre, 1.48, backZ + 0.012, 0.51, 0.18, true);
+        label("印鑑", variant, centre - 0.17, 1.48, backZ + 0.012, 0.43, 0.18, true);
         box(centre, 1.13, backZ + 0.092, 0.76, 0.043, 0.18, "#6e4a3c");
         for (const [i, colour] of ["#b14e3a", "#eed6a7", "#4a3935", "#c28f58"].entries()) {
           const x = centre + (i - 1.5) * 0.163;
