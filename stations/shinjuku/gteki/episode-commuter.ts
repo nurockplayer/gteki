@@ -33,35 +33,44 @@ export function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THR
   };
   const part = (joint: THREE.Group, geometry: THREE.BufferGeometry, mat: THREE.Material) => joint.add(new T.Mesh(geometry, mat));
 
-  const thighPitch = holdingMat ? -0.85 : -0.32, shinPitch = -thighPitch;
-  const hips = pivot(root, "hips", 0, ANKLE_H - THIGH_DY + L_THIGH * Math.cos(thighPitch) + L_SHIN * Math.cos(shinPitch));
+  const rearThighPitch = 0.32;
+  const hipY = holdingMat
+    ? 0.058 - THIGH_DY + L_THIGH * Math.cos(rearThighPitch)
+    : ANKLE_H - THIGH_DY + (L_THIGH + L_SHIN) * Math.cos(0.32);
+  const hips = pivot(root, "hips", 0, hipY);
   const chest = pivot(hips, "chest", 0, CHEST_DY);
   chest.rotation.order = "YXZ";
-  chest.rotation.x = holdingMat ? 0.78 : 0;
+  chest.rotation.x = holdingMat ? 0.58 : 0;
   part(chest, geo.torso, coat);
   const head = pivot(chest, "head", 0, HEAD_PIVOT_DY);
-  head.rotation.x = holdingMat ? -0.30 : 0.15;
+  head.rotation.set(holdingMat ? 0.04 : 0.15, holdingMat ? -0.18 : 0, 0);
   head.scale.setScalar(HEAD_SCALE);
   part(head, geo.head, skin);
   part(head, geo.hair0, hair);
   const limbs = ([-1, 1] as const).map(side => {
+    // Support the pose on the rear knee and toes and the forward flat sole.
+    const rear = holdingMat && side < 0;
+    const thighPitch = holdingMat ? (rear ? rearThighPitch : -1.584) : -0.32;
+    const shinPitch = holdingMat ? (rear ? 1.87 : 0) : 0.32;
     const hip = pivot(hips, "thigh", side * THIGH_X, THIGH_DY);
-    hip.rotation.x = thighPitch;
+    hip.rotation.set(thighPitch, rear ? 0.55 : 0, 0, "YXZ");
     part(hip, geo.thigh, legs);
     const knee = pivot(hip, "knee", 0, -L_THIGH);
     knee.rotation.x = shinPitch - thighPitch;
     part(knee, geo.shin, legs);
     const ankle = pivot(knee, "shoe", 0, -L_SHIN);
-    ankle.rotation.x = -shinPitch;
+    ankle.rotation.x = (rear ? 0.88 : 0) - shinPitch;
     part(ankle, geo.shoe, shoes);
 
     const shoulder = pivot(chest, "shoulder", side * SHOULDER_X, SHOULDER_DY);
-    shoulder.rotation.x = holdingMat ? -0.99 : (side < 0 ? -0.48 : -0.06);
+    shoulder.rotation.x = holdingMat ? (rear ? -1.04 : -0.97) : (side < 0 ? -0.48 : -0.06);
+    shoulder.rotation.z = holdingMat ? side * 0.12 : 0;
     part(shoulder, geo.upperArm, coat);
     const elbow = pivot(shoulder, "elbow", 0, -L_UPPER_ARM);
-    elbow.rotation.x = holdingMat ? -0.08 : (side < 0 ? -0.07 : -0.19);
+    elbow.rotation.x = holdingMat ? (rear ? -0.62 : -0.71) : (side < 0 ? -0.07 : -0.19);
     part(elbow, geo.foreArm, coat);
     const hand = pivot(elbow, "hand", 0, -L_FOREARM);
+    if (holdingMat) hand.rotation.x = -0.25 - chest.rotation.x - shoulder.rotation.x - elbow.rotation.x;
     part(hand, geo.hand, skin);
     return { hand, ankle };
   });
