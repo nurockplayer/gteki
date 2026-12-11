@@ -4479,7 +4479,7 @@ export class Explorer {
     const walkDescent = freeWalkWeight * stairWeight;
     const boom = THREE.MathUtils.lerp(followBoom, 2.1, longRide);
     // Lift over the rising treads behind the cat. The camera sweep caps the boom under ceilings.
-    const stairLift = 0.45 * boom * walkDescent;
+    const stairLift = 0.30 * boom * walkDescent;
     // Match the higher, longer default camera on the B1–B7 descent.
     const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight, arrivalPose.height, arrival), 1.5, longRide) + stairLift;
     const shoulder = THREE.MathUtils.lerp(THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival), FOLLOW_CAT.shoulder, longRide);
