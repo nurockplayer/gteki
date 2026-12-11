@@ -635,6 +635,7 @@ export function buildCrowd(
   contact?: THREE_NS.Mesh<THREE_NS.PlaneGeometry, THREE_NS.MeshBasicMaterial>,
   dressing: readonly {
     speed: number;
+    coat?: number;
     sample(time: number, position: THREE_NS.Vector3, direction: THREE_NS.Vector3): boolean;
   }[] = [],
   catReactions = false,
@@ -763,8 +764,10 @@ export function buildCrowd(
     }
     const male = vr() < 0.52;
     const o = Math.min(0.999, Math.max(0, vr() - preset.suitBias));
+    const streetCoat = dressing[i - ambientCount]?.coat;
     // 0 suit, 1 casual jacket, 2 hoodie / knit, 3 trench, 4 skirt outfit
-    const outfit = male ? (o < 0.36 ? 0 : o < 0.68 ? 1 : o < 0.85 ? 2 : 3) : o < 0.1 ? 0 : o < 0.28 ? 1 : o < 0.42 ? 2 : o < 0.64 ? 3 : 4;
+    const outfit = streetCoat !== undefined ? (o < 0.4 ? 1 : o < 0.75 ? 2 : male ? 3 : 4)
+      : male ? (o < 0.36 ? 0 : o < 0.68 ? 1 : o < 0.85 ? 2 : 3) : o < 0.1 ? 0 : o < 0.28 ? 1 : o < 0.42 ? 2 : o < 0.64 ? 3 : 4;
     let coat: number, shirtHex = 0, open = false, tail = 0, leg: number;
     if (outfit === 0) {
       coat = pick(SUIT); open = vr() < 0.88; shirtHex = pick(SHIRT);
@@ -779,7 +782,7 @@ export function buildCrowd(
       coat = pick(vr() < 0.5 ? SUIT : vr() < 0.5 ? KNIT : CASUAL); open = vr() < 0.55; shirtHex = pick(SHIRT);
       tail = 1; leg = vr() < 0.55 ? 0x26272c : vr() < 0.5 ? 0x4a4a52 : pick(SKIN);
     }
-    coat = jitter(coat, 0.06);
+    coat = jitter(streetCoat ?? coat, 0.06);
     const skin = pick(SKIN);
     const hairHex = jitter(pick(HAIR), 0.1);
     const hairR = vr();

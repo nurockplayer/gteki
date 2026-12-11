@@ -249,8 +249,7 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   root.visible = false;
   // The straight ground-floor faces on either side of the block share this axis.
   const yaw = Math.atan(0.36), cos = Math.cos(yaw), sin = Math.sin(yaw);
-  const roadY = grade, pavingY = grade;
-  const near = -44, far = 27, kerb = 4.8, crossing = -13.5;
+  const near = -44, far = 27, drain = 4.8;
   const block = new THREE.Group();
   block.position.set(260, grade, 16.6);
   block.rotation.y = yaw;
@@ -272,30 +271,33 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   paving.colorSpace = THREE.SRGBColorSpace;
   paving.wrapS = paving.wrapT = THREE.RepeatWrapping;
   paving.anisotropy = Math.min(4, ctx.renderer.capabilities.getMaxAnisotropy());
-  const pavingMaterial = new THREE.MeshBasicMaterial({ map: paving, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-  const roadParts: BufferGeometry[] = [], pavingParts: BufferGeometry[] = [];
-  const add = (part: BufferGeometry, colour: number, x: number, y: number, z: number) => {
+  const pavingMaterial = new THREE.MeshBasicMaterial({ map: paving, vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const furnitureParts: BufferGeometry[] = [], pavingParts: BufferGeometry[] = [];
+  const tint = (part: BufferGeometry, colour: number) => {
     const c = new THREE.Color(colour);
     const colors = new Float32Array(part.getAttribute("position").count * 3);
     for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i);
     part.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    part.translate(x, y - grade, z);
+    return part;
+  };
+  const add = (part: BufferGeometry, colour: number, x: number, y: number, z: number) => {
+    tint(part, colour).translate(x, y, z);
     const unindexed = part.index ? part.toNonIndexed() : part;
     if (unindexed !== part) part.dispose();
-    roadParts.push(unindexed);
+    furnitureParts.push(unindexed);
   };
   const flat = (length: number, width: number) => new THREE.PlaneGeometry(length, width).rotateX(-Math.PI / 2);
-  const paint = (x: number, z: number, length: number, width: number, colour: number) =>
-    add(flat(length, width), colour, x, roadY + 0.001, z);
+  const pave = (part: BufferGeometry, colour: number, repeatX: number, repeatZ: number) => {
+    const p = part.getAttribute("position"), uv = part.getAttribute("uv");
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / repeatX, p.getZ(i) / repeatZ);
+    pavingParts.push(tint(part, colour));
+  };
   const box = (x: number, y: number, z: number, l: number, h: number, w: number, c: number) =>
     add(new THREE.BoxGeometry(l, h, w), c, x, y, z);
   const post = (x: number, y: number, z: number, r: number, h: number, c: number) =>
     add(new THREE.CylinderGeometry(r, r, h, 8), c, x, y, z);
-  add(flat(far - near, kerb * 2), 0x656667, (near + far) / 2, roadY, 0);
-  for (let x = near + 4; x < far - 2; x += 6) {
-    if (Math.abs(x - crossing) > 5) paint(x, 0, 2.6, 0.10, 0xd6d3c5);
-  }
-  for (let z = -3.92; z <= 4; z += 0.98) paint(crossing, z, 3.4, 0.48, 0xebe5d8);
+  const middle = (near + far) / 2;
+  pave(flat(far - near, drain * 2).translate(middle, 0, 0), 0xdcd9d4, 2, 1.45);
 
   // The outer paving follows the two shop returns at the near end of the block.
   const edges: readonly Point[][] = [
@@ -304,58 +306,109 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   ];
   for (const [i, edge] of edges.entries()) {
     const side = i === 0 ? -1 : 1;
-    const z = side * kerb;
+    const z = side * drain;
     for (let j = 1; j < edge.length; j++) {
       const [x0, outer0] = edge[j - 1]!;
       const [x1, outer1] = edge[j]!;
       const slab = flat(x1 - x0, 1);
-      const p = slab.getAttribute("position"), uv = slab.getAttribute("uv");
+      const p = slab.getAttribute("position");
       for (let v = 0; v < p.count; v++) {
         const x = p.getX(v) + (x0 + x1) / 2;
         const outer = p.getX(v) < 0 ? outer0 : outer1;
         const cross = p.getZ(v) * side > 0 ? outer : z;
-        p.setXYZ(v, x, pavingY - grade, cross);
-        uv.setXY(v, x / 1.6, cross / 1.6);
+        p.setXYZ(v, x, 0, cross);
       }
-      pavingParts.push(slab);
+      pave(slab, 0xffffff, 1.6, 1.6);
     }
-    for (let x = near + 0.5; x < far; x++) {
-      const atCrossing = Math.abs(x - crossing) < 2;
-      box(x, atCrossing ? roadY - 0.028 : pavingY + 0.015, z, 0.985, 0.07, 0.18, atCrossing ? 0xaaa298 : 0xc5bcb1);
-    }
-    const tactile = flat(3.4, 0.36);
-    add(tactile, 0xc5a455, crossing, pavingY + 0.002, z + side * 0.48);
-    for (const x of [-17, -10]) {
-      post(x, pavingY + 0.34, z + side * 0.39, 0.065, 0.68, 0x4d5957);
-      post(x, pavingY + 0.61, z + side * 0.39, 0.068, 0.052, 0xd6c7a2);
-    }
+    add(flat(far - near, 0.19), 0x827b70, middle, 0.005, z);
+    for (let x = near + 0.2; x < far; x += 0.40) add(flat(0.038, 0.14), 0x514d47, x, 0.009, z);
     const lamp = side < 0 ? 5 : -22;
-    post(lamp, pavingY + 1.93, z + side * 0.47, 0.068, 3.86, 0x535d5b);
-    box(lamp, pavingY + 3.81, z + side * 0.07, 0.09, 0.08, 0.89, 0x535d5b);
-    box(lamp, pavingY + 3.76, z - side * 0.41, 0.32, 0.12, 0.28, 0xcac7ba);
+    post(lamp, 1.93, z + side * 0.47, 0.068, 3.86, 0x535d5b);
+    box(lamp, 3.81, z + side * 0.07, 0.09, 0.08, 0.89, 0x535d5b);
+    box(lamp, 3.76, z - side * 0.41, 0.32, 0.12, 0.28, 0xcac7ba);
   }
-  box(10, pavingY + 0.22, 5.43, 1.65, 0.44, 0.66, 0x6e7270);
-  for (const x of [9.48, 10, 10.52]) {
-    add(new THREE.IcosahedronGeometry(0.35, 1).scale(1, 0.70, 0.80), 0x658161, x, pavingY + 0.48, 5.43);
+  for (const x of [near + 1.3, far - 1.3]) {
+    for (const z of [-4.3, -2.9, -1.45, 0.65, 2.45, 4.25]) {
+      post(x, 0.39, z, 0.095, 0.78, 0x4d5957);
+      post(x, 0.69, z, 0.098, 0.07, 0xd6c7a2);
+    }
   }
-  const roadMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-  const road = mergeGeometries(roadParts)!;
-  const sidewalks = mergeGeometries(pavingParts)!;
-  block.add(new THREE.Mesh(road, roadMaterial), new THREE.Mesh(sidewalks, pavingMaterial));
-  for (const part of [...roadParts, ...pavingParts]) part.dispose();
+  const tube = (from: [number, number, number], to: [number, number, number], radius: number, colour: number) => {
+    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
+    const axis = b.clone().sub(a);
+    const part = new THREE.CylinderGeometry(radius, radius, axis.length(), 8);
+    part.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize()));
+    const center = a.lerp(b, 0.5);
+    add(part, colour, center.x, center.y, center.z);
+  };
+  // The rack, cycle and shop furniture sit outside the through walking line.
+  for (const z of [-7.80, -7.17]) {
+    const rack = 0x737f7d;
+    post(-17.9, 0.32, z, 0.036, 0.64, rack);
+    post(-16.95, 0.32, z, 0.036, 0.64, rack);
+    tube([-17.9, 0.64, z], [-16.95, 0.64, z], 0.036, rack);
+  }
+  const bikeZ = -6.93, bikeMetal = 0x354440, bikePaint = 0x438472;
+  for (const x of [-18, -16.88]) {
+    add(new THREE.TorusGeometry(0.317, 0.025, 6, 24), 0x363738, x, 0.342, bikeZ);
+    add(new THREE.TorusGeometry(0.292, 0.011, 6, 24), 0xadafab, x, 0.342, bikeZ);
+    for (const a of [0, Math.PI / 3, 2 * Math.PI / 3]) {
+      const dx = 0.278 * Math.cos(a), dy = 0.278 * Math.sin(a);
+      tube([x - dx, 0.342 - dy, bikeZ], [x + dx, 0.342 + dy, bikeZ], 0.006, 0x969894);
+    }
+  }
+  const rear: [number, number, number] = [-16.88, 0.342, bikeZ];
+  const crank: [number, number, number] = [-17.23, 0.36, bikeZ];
+  const saddle: [number, number, number] = [-17.12, 0.86, bikeZ];
+  const stem: [number, number, number] = [-17.84, 0.81, bikeZ];
+  for (const [a, b] of [[rear, crank], [rear, saddle], [crank, saddle], [crank, stem], [saddle, stem]] as const) {
+    tube(a, b, 0.026, bikePaint);
+  }
+  tube(stem, [-18, 0.342, bikeZ], 0.026, bikeMetal);
+  tube(stem, [-17.81, 0.98, bikeZ], 0.022, bikeMetal);
+  tube([-17.81, 0.98, bikeZ - 0.20], [-17.81, 0.98, bikeZ + 0.20], 0.02, bikeMetal);
+  box(saddle[0], 0.90, bikeZ, 0.23, 0.056, 0.15, 0x343333);
 
-  const pedestrians = [-1, 1].flatMap(side => [0, 1, 2].map(i => {
-    const start = -22 + i * 7, length = 22 + i * 2, speed = 1.12 + i * 0.10;
-    const offset = side * (6.1 + i * 0.77);
-    return { speed, sample(elapsed: number, position: Vector3, direction: Vector3) {
-      const t = (elapsed * speed + i * 5 + (side > 0 ? length : 0)) % (2 * length);
+  for (const z of [-7.30, -6.72]) {
+    tube([-14.94, 0.04, z], [-14.68, 0.94, z], 0.032, 0x70513d);
+    tube([-14.43, 0.04, z], [-14.68, 0.94, z], 0.032, 0x70513d);
+  }
+  add(new THREE.BoxGeometry(0.065, 0.69, 0.66).rotateZ(-0.28), 0x765541, -14.78, 0.57, -7.01);
+  add(new THREE.BoxGeometry(0.012, 0.57, 0.54).rotateZ(-0.28), 0x315950, -14.817, 0.581, -7.01);
+  for (const [y, width] of [[0.75, 0.31], [0.64, 0.39], [0.53, 0.33], [0.45, 0.27]] as const) {
+    add(new THREE.BoxGeometry(0.006, 0.018, width).rotateZ(-0.28), 0xe9d8ae, -14.828 + (y - 0.58) * 0.28, y, -7.01);
+  }
+  box(-11.55, 0.24, -7.05, 1.65, 0.48, 0.76, 0x6e7270);
+  box(-11.55, 0.49, -7.05, 1.72, 0.075, 0.82, 0x89857a);
+  for (const [x, h, colour] of [[-12.06, 0.69, 0x61774b], [-11.55, 0.78, 0x789358], [-11.04, 0.67, 0x536e52]] as const) {
+    add(new THREE.IcosahedronGeometry(0.37, 1).scale(1, 0.85, 0.89), colour, x, h, -7.05);
+  }
+  const furnitureMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const furniture = mergeGeometries(furnitureParts)!;
+  const slabs = mergeGeometries(pavingParts)!;
+  block.add(new THREE.Mesh(furniture, furnitureMaterial), new THREE.Mesh(slabs, pavingMaterial));
+  for (const part of [...furnitureParts, ...pavingParts]) part.dispose();
+
+  const coats = [0xb46149, 0x508887, 0xd1a54f, 0x557da7, 0xad7892, 0x668456,
+    0x6d839e, 0xca8c57, 0x8f719a, 0x599994, 0xcdab83, 0xa4565b];
+  const lanes = [-5.65, -3.45, -1.3, 1.4, 3.5, 5.65];
+  const pedestrians = coats.map((coat, i) => {
+    const lane = i % lanes.length;
+    const offset = lanes[lane]!;
+    const nearHalf = i < lanes.length;
+    const start = nearHalf ? -28 - lane * 0.58 : -3 + lane * 0.64;
+    const length = nearHalf ? 22 : 24 - lane * 0.64;
+    const speed = 1.05 + (i % 4) * 0.11;
+    const phase = lane * 2.9 + (i % 2 === 0 ? 3 : length);
+    return { coat, speed, sample(elapsed: number, position: Vector3, direction: Vector3) {
+      const t = (elapsed * speed + phase) % (2 * length);
       const forward = t < length ? 1 : -1;
       const x = start + (forward === 1 ? t : 2 * length - t);
-      position.set(260 + x * cos + offset * sin, pavingY, 16.6 - x * sin + offset * cos);
+      position.set(260 + x * cos + offset * sin, grade, 16.6 - x * sin + offset * cos);
       direction.set(forward * cos, 0, -forward * sin);
       return true;
     } };
-  }));
+  });
   const crowd = buildCrowd(THREE, [], (x, y, z) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z })),
     0, env ?? null, {}, "midday", [], contactShadow(0.38, 0.36), pedestrians);
   root.add(crowd.group);
@@ -368,9 +421,9 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
     },
     dispose() {
       crowd.dispose();
-      road.dispose();
-      sidewalks.dispose();
-      roadMaterial.dispose();
+      furniture.dispose();
+      slabs.dispose();
+      furnitureMaterial.dispose();
       pavingMaterial.dispose();
       paving.dispose();
     },
