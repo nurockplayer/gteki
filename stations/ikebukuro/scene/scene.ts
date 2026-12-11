@@ -169,10 +169,11 @@ const westShopStrips = [
     // Public face of the long wall at the West Hall turn toward Exit 13.
     start: [-121.16, 122.38, 27.91],
     yawDeg: 67.9,
+    fascia: [1.73, 2.40],
     counters: [
-      { width: 1.51, ja: "木洩れ薬舗", en: "KOMORE DRUGSTORE", accent: "#396c62", display: "drugstore" },
-      { width: 1.44, ja: "旅のしるし", en: "TABISHIRUSHI GIFTS", accent: "#985641", display: "souvenirs" },
-      { width: 1.63, ja: "帆布舎", en: "HANPUSHA BAGS", accent: "#705649", display: "bags", keeper: 0 },
+      { width: 1.51, ja: "木洩れ薬舗", en: "KOMORE DRUGSTORE", accent: "#2c8572", display: "drugstore" },
+      { width: 1.44, ja: "旅のしるし", en: "TABISHIRUSHI GIFTS", accent: "#b2603a", display: "souvenirs" },
+      { width: 1.63, ja: "帆布舎", en: "HANPUSHA BAGS", accent: "#89612e", display: "bags", keeper: 0 },
     ],
   },
 ] as const;
@@ -191,7 +192,8 @@ const southShopStrips = [
     // Public side of the fence west of JR South Gate, along the approach to Exit 4.
     start: [-84.00, -45.43, 27.58],
     yawDeg: 178.1,
-    fasciaHeight: 0.54,
+    fascia: [1.635, 2.175],
+    endMenu: true,
     counters: [
       { width: 1.72, ja: "朝つづみ", en: "ASATSU SANDWICHES", accent: "#a65032", display: "sandwiches", keeper: 1 },
       { width: 1.66, ja: "筆音 文具", en: "FUDEOTO STATIONERY", accent: "#525996", display: "stationery" },
@@ -202,7 +204,7 @@ const southShopStrips = [
 /** Visual fixtures on the public passage walls and columns. */
 function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3) {
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
+  canvas.width = 2048;
   canvas.height = 336;
   const art = canvas.getContext("2d")!;
   const rect = (colour: string, x: number, y: number, w: number, h: number) => {
@@ -234,34 +236,80 @@ function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number,
     title(slot === 0 ? "光と影の風景" : "ことばの小さな展示", x + 128, 284, 17, ink);
   }
 
-  rect("#ecece4", 512, 0, 256, 320);
-  rect("#244b61", 512, 0, 256, 88);
-  title("B1 フロア案内", 640, 40, 28, "#ffffff");
-  title("FLOOR GUIDE", 640, 69, 17, "#ffffff");
-  rect("#a5b7b4", 552, 146, 176, 28);
-  rect("#a5b7b4", 624, 161, 32, 99);
-  rect("#e4bd57", 541, 111, 51, 33);
-  rect("#e4bd57", 688, 111, 51, 33);
-  title("34", 566, 136, 22, "#292e32");
-  title("35", 713, 136, 22, "#292e32");
-  rect("#aa4741", 630, 215, 20, 20);
-  title("現在地  •  You are here", 640, 290, 18, "#244b61");
+  art.save();
+  art.translate(512, 0);
+  rect("#74354d", 0, 0, 256, 320);
+  title("レコード市", 128, 51, 36, "#ffe8bb");
+  title("RECORD FAIR", 128, 80, 20, "#ffe8bb");
+  for (const [radius, colour] of [[77, "#322737"], [66, "#4b3d50"], [58, "#322737"], [23, "#f0b16e"], [4, "#322737"]] as const) {
+    art.fillStyle = colour;
+    art.beginPath();
+    art.arc(128, 178, radius, 0, Math.PI * 2);
+    art.fill();
+  }
+  title("SATURDAY  11:00–17:00", 128, 287, 17, "#ffe8bb");
+  art.translate(256, 0);
+  rect("#e5ebd4", 0, 0, 256, 320);
+  rect("#4d7251", 20, 20, 216, 190);
+  for (const [x, y, turn] of [[83, 125, -0.55], [135, 86, 0.32], [166, 145, 0.66]] as const) {
+    art.strokeStyle = "#e7d59c";
+    art.beginPath();
+    art.moveTo(125, 192);
+    art.lineTo(x, y);
+    art.stroke();
+    art.fillStyle = "#e7d59c";
+    art.beginPath();
+    art.ellipse(x, y - 8, 13, 31, turn, 0, Math.PI * 2);
+    art.fill();
+  }
+  title("草花の会", 128, 251, 34, "#355540");
+  title("BOTANICAL WORKSHOP", 128, 282, 16, "#355540");
+  art.translate(256, 0);
+  rect("#253b68", 0, 0, 256, 320);
+  rect("#f2b488", 24, 22, 208, 143);
+  for (const [y, colour] of [[70, "#b67087"], [101, "#745a83"], [132, "#374f78"]] as const) {
+    art.fillStyle = colour;
+    art.beginPath();
+    art.moveTo(24, y);
+    art.bezierCurveTo(100, y + 55, 145, y - 42, 232, y + 12);
+    art.lineTo(232, 165);
+    art.lineTo(24, 165);
+    art.fill();
+  }
+  title("川辺の映画", 128, 223, 36, "#fff3d4");
+  title("RIVERSIDE CINEMA", 128, 254, 19, "#fff3d4");
+  title("SUNDAY  18:00", 128, 289, 16, "#fff3d4");
+  art.translate(256, 0);
+  rect("#ecece4", 0, 0, 256, 320);
+  rect("#244b61", 0, 0, 256, 88);
+  title("B1 フロア案内", 128, 40, 28, "#ffffff");
+  title("FLOOR GUIDE", 128, 69, 17, "#ffffff");
+  rect("#a5b7b4", 40, 146, 176, 28);
+  rect("#a5b7b4", 112, 161, 32, 99);
+  rect("#e4bd57", 29, 111, 51, 33);
+  rect("#e4bd57", 176, 111, 51, 33);
+  title("34", 54, 136, 22, "#292e32");
+  title("35", 201, 136, 22, "#292e32");
+  rect("#aa4741", 118, 215, 20, 20);
+  title("現在地  •  You are here", 128, 290, 18, "#244b61");
 
-  rect("#414e50", 768, 0, 256, 320);
-  rect("#d5e2de", 773, 5, 246, 47);
-  title("コインロッカー", 896, 26, 20, "#294449");
-  title("COIN LOCKERS", 896, 44, 14, "#294449");
+  art.translate(256, 0);
+  rect("#414e50", 0, 0, 512, 320);
+  rect("#d5e2de", 5, 5, 502, 47);
+  title("コインロッカー", 256, 26, 20, "#294449");
+  title("COIN LOCKERS", 256, 44, 14, "#294449");
   for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 4; col++) {
-      const x = 774 + col * 61, y = 58 + row * 85;
-      rect(row === 0 ? "#aec4bc" : "#90aaa5", x, y, 57, 80);
-      rect("#d9e2dc", x + 3, y + 3, 51, 2);
+    for (let col = 0; col < 8; col++) {
+      const x = 6 + col * 63, y = 58 + row * 85;
+      rect(row === 0 ? "#aec4bc" : "#90aaa5", x, y, 59, 80);
+      rect("#d9e2dc", x + 3, y + 3, 53, 2);
       rect("#435353", x + 42, y + 33, 9, 26);
       rect("#d4d9cb", x + 44, y + 37, 5, 3);
       rect("#e3e5dd", x + 6, y + 7, 21, 13);
-      title(String(101 + row * 4 + col), x + 16, y + 17, 9, "#304548");
+      title(String(101 + row * 8 + col), x + 16, y + 17, 9, "#304548");
     }
   }
+  art.restore();
   rect("#5c6667", 0, 320, 16, 16);
   rect("#677f7b", 16, 320, 16, 16);
 
@@ -279,13 +327,13 @@ function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number,
       if (unindexed !== geometry) geometry.dispose();
       parts.push(unindexed);
     };
-    add(new THREE.BoxGeometry(width, height, depth), depth / 2, slot === 3 ? 24 : 8, 328, 0, 0);
-    add(new THREE.PlaneGeometry(width - 0.05, height - 0.05), depth + 0.002, slot * 256 + 1, 1, 254, 318);
+    add(new THREE.BoxGeometry(width, height, depth), depth / 2, slot === 6 ? 24 : 8, 328, 0, 0);
+    add(new THREE.PlaneGeometry(width - 0.05, height - 0.05), depth + 0.002, slot * 256 + 1, 1, slot === 6 ? 510 : 254, 318);
   };
   mount(0, 127.425, 35.931, 27.80, -77.67, 0.67, 0.83, 0.027); // col_008, west
   mount(1, 127.926, 35.500, 27.92, 12.33, 0.67, 0.84, 0.027); // col_008, passage
-  mount(2, 130.742, 36.552, 28.06, -77.67, 0.76, 0.95, 0.033); // col_009, west
-  mount(3, 136.38, 34.69, 27.74, -45.3, 1.42, 1.72, 0.36); // divider wall, passage face
+  mount(5, 130.742, 36.552, 28.06, -77.67, 0.76, 0.95, 0.033); // col_009, west
+  mount(6, 136.38, 34.69, 27.74, -45.3, 2.74, 1.72, 0.36); // divider wall, passage face
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -297,11 +345,11 @@ function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number,
     return mesh;
   };
   const exit35 = batch("ikebukuro_exit35_station_fixtures");
-  mount(0, -124.98, 121.77, 29.26, -22.1, 0.80, 1.01, 0.03);
-  mount(1, -126.07, 122.21, 29.26, -22.1, 0.80, 1.01, 0.03);
+  mount(2, -124.98, 121.77, 29.26, -22.1, 0.88, 1.10, 0.03);
+  mount(3, -126.07, 122.21, 29.26, -22.1, 0.70, 0.89, 0.03);
   const westHall = batch("ikebukuro_west_hall_posters");
-  mount(0, 48.79, -62.83, 30.46, -4.7, 0.76, 0.95, 0.03); // Exit 38 stair return, passage face
-  mount(1, -82.22, -41.06, 29.02, 90, 0.57, 0.72, 0.03); // col_057, east face
+  mount(4, 48.79, -62.83, 30.46, -4.7, 0.76, 0.95, 0.03); // Exit 38 stair return, passage face
+  mount(0, -82.22, -41.06, 29.02, 90, 0.50, 0.64, 0.03); // col_057, east face
   const southPassage = batch("ikebukuro_south_passage_posters");
   return { exit35, westHall, southPassage, dispose: () => {
     exit35.geometry.dispose();

@@ -282,33 +282,41 @@ function buildStreetFrontage(ctx: SceneContext) {
     rect(x, y, w, h, tint);
     rect(x, y, w, 5, "#343337");
   };
+  const litEntry = (x: number, y: number, w: number, h: number, cool: boolean) => {
+    const backdrop = ink.createLinearGradient(x, y, x, y + h);
+    backdrop.addColorStop(0, cool ? "#aec9cc" : "#d6bb97");
+    backdrop.addColorStop(0.45, cool ? "#c9e0de" : "#ffe2ae");
+    backdrop.addColorStop(1, cool ? "#617d83" : "#8c6755");
+    rect(x - 4, y - 5, w + 8, h + 10, "#343638");
+    rect(x, y, w, h, backdrop);
+    rect(x + w * 0.14, y + h * 0.12, w * 0.72, 5, cool ? "#edfbf3" : "#fff3c5");
+    rect(x + w * 0.13, y + h * 0.25, w * 0.74, h * 0.54, cool ? "#9ab5b6" : "#c19470");
+    rect(x + w * 0.18, y + h * 0.27, w * 0.64, h * 0.45, cool ? "#bdcfcb" : "#efd0a1");
+    rect(x, y + h * 0.84, w, 3, cool ? "#829ca1" : "#b79474");
+  };
   slots.forEach(([finish, sign], i) => {
     ink.setTransform(cell / 320, 0, 0, cell / 320, (i % 4) * cell, Math.floor(i / 4) * cell);
     // Fascia and mullions share the existing facade's horizontal band.
+    const featured = finish === "arcade" || finish === "capsules";
+    const band = featured ? 65 : 51;
     rect(0, 0, 320, 320, "#70695f");
-    rect(0, 0, 320, 51, sign.accent);
-    rect(0, 51, 320, 4, "#c3b6a2");
-    rect(0, 55, 320, 7, "#363637");
+    rect(0, 0, 320, band, sign.accent);
+    rect(0, band, 320, 4, "#c3b6a2");
+    rect(0, band + 4, 320, 7, "#363637");
     rect(0, 309, 320, 11, "#57534d");
     if ("ja" in sign) {
       ink.textAlign = "center";
       ink.textBaseline = "middle";
       ink.fillStyle = "#fff4dc";
-      // Compensate for the narrower wall bays so their lettering retains its width.
-      const scale = finish === "arcade" || finish === "capsules" ? 1.55 : 1;
-      ink.save();
-      ink.translate(160, 0);
-      ink.scale(scale, 1);
-      ink.font = '700 27px "GTEki Sign JP", sans-serif';
-      ink.fillText(sign.ja, 0, 17, 274 / scale);
-      ink.font = '800 17px "GTEki Sign JP", sans-serif';
-      ink.fillText(sign.en, 0, 39, 272 / scale);
-      ink.restore();
+      ink.font = `700 ${featured ? 40 : 27}px "GTEki Sign JP", sans-serif`;
+      ink.fillText(sign.ja, 160, featured ? 21 : 17, featured ? 300 : 274);
+      ink.font = `800 ${featured ? 27 : 17}px "GTEki Sign JP", sans-serif`;
+      ink.fillText(sign.en, 160, featured ? 51 : 39, featured ? 300 : 272);
     }
     if (finish === "arcade" || finish === "lobby") {
-      glaze(17, 71, 286, 45, false);
-      glaze(17, 126, 139, 190, finish === "arcade");
-      glaze(164, 126, 139, 190, finish === "arcade");
+      glaze(17, featured ? 81 : 71, 286, featured ? 35 : 45, true);
+      litEntry(17, 126, 139, 183, finish === "lobby");
+      litEntry(164, 126, 139, 183, finish === "lobby");
       for (const x of [140, 172]) rect(x, 216, 8, 27, "#dac4a1");
       if (finish === "arcade") {
         rect(118, 92, 84, 19, "#514074");
@@ -327,7 +335,7 @@ function buildStreetFrontage(ctx: SceneContext) {
         rect(212, 214, 26, 4, "#bfad8e");
       }
     } else if (finish === "capsules") {
-      glaze(15, 72, 290, 221, true);
+      litEntry(15, 82, 290, 211, false);
       for (const [i, colour] of ["#b94e57", "#357a89", "#b47838"].entries()) {
         const x = 28 + i * 90;
         rect(x, 142, 82, 137, colour);
@@ -342,7 +350,7 @@ function buildStreetFrontage(ctx: SceneContext) {
       }
     } else if (finish === "takeaway") {
       glaze(13, 72, 222, 163, true);
-      glaze(249, 72, 58, 245, false);
+      litEntry(249, 72, 58, 237, false);
       for (let i = 0; i < 9; i++) rect(13 + i * 24.67, 84, 24.67, 14, i % 2 ? "#f4dba9" : sign.accent);
       rect(34, 111, 113, 27, "#e8d9b4");
       ink.fillStyle = "#493733";
@@ -355,7 +363,7 @@ function buildStreetFrontage(ctx: SceneContext) {
       rect(8, 233, 232, 8, "#bc9a72");
       rect(13, 241, 222, 67, "#735142");
     } else {
-      glaze(12, 72, 72, 245, true);
+      litEntry(12, 72, 72, 237, true);
       rect(59, 214, 10, 4, "#dfcaa6");
       glaze(94, 72, 214, 222, true);
       for (const y of [148, 198, 250]) {
