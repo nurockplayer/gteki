@@ -255,6 +255,7 @@ function buildStreetFrontage(ctx: SceneContext) {
   type Finish = keyof typeof finishes;
   // Ground-floor edges in renderer x/z, identical in the two PLATEAU tiers.
   const faces: readonly [Point, Point, readonly Finish[]][] = [
+    [[250.712, -4.820], [250.443, 4.761], ["service", "shutter"]],
     [[250.443, 4.761], [254.567, 7.626], ["lobby"]],
     [[254.567, 7.626], [259.648, 7.920], ["arcade", "capsules"]],
     [[259.648, 7.920], [274.003, 2.781], ["lobby", "shutter", "service"]],
@@ -293,10 +294,16 @@ function buildStreetFrontage(ctx: SceneContext) {
       ink.textAlign = "center";
       ink.textBaseline = "middle";
       ink.fillStyle = "#fff4dc";
+      // Compensate for the narrower wall bays so their lettering retains its width.
+      const scale = finish === "arcade" || finish === "capsules" ? 1.55 : 1;
+      ink.save();
+      ink.translate(160, 0);
+      ink.scale(scale, 1);
       ink.font = '700 27px "GTEki Sign JP", sans-serif';
-      ink.fillText(sign.ja, 160, 17, 274);
+      ink.fillText(sign.ja, 0, 17, 274 / scale);
       ink.font = '800 17px "GTEki Sign JP", sans-serif';
-      ink.fillText(sign.en, 160, 39, 272);
+      ink.fillText(sign.en, 0, 39, 272 / scale);
+      ink.restore();
     }
     if (finish === "arcade" || finish === "lobby") {
       glaze(17, 71, 286, 45, false);
