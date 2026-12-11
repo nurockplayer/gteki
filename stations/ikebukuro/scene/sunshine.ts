@@ -13,6 +13,7 @@ import floorData from "../data/depato-floors.json";
 import { createContextMaterial } from "./context.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
+import { wireIkebukuroFilmGrade } from "./film-grade-wiring.ts";
 import { LANDMARK_FACADE, LANDMARK_SIGN } from "./landmark-style.ts";
 import { buildObservatoryArcade, observatoryArcadeBundle, observatoryArcadePlan, observatoryLanding, sunshineGrade as grade, sunshinePoint as point } from "./sunshine-observatory-arcade.ts";
 import { buildFountainPlaza, fountainPlazaBundle, fountainPlazaShell } from "./sunshine-fountain-plaza.ts";
@@ -417,7 +418,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       };
     })));
   scene.root.add(fountain.root, arcade.root, lobby.root, ...interiors.flatMap(interior => [interior.root, interior.connectorRoot]));
-  return {
+  return wireIkebukuroFilmGrade({
     ...scene,
     interactables: [...(scene.interactables ?? []), ...lifts],
     walkable: [...scene.walkable, street, ...fountain.walkable, ...arcade.walkable, ...interiors.flatMap(interior => interior.walkable)],
@@ -448,7 +449,8 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       group.removeFromParent();
       scene.dispose();
     },
-  };
+  }, ctx.previewNext, position => fountain.occupies(position) ? "plaza"
+    : detailStores.some(store => store.occupies(position)) ? "retail" : "concourse");
 }
 
 function buildSunshineLobby(ctx: SceneContext, base: number) {
