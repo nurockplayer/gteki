@@ -326,14 +326,18 @@ function paintColouredFascia(g: CanvasRenderingContext2D, slot: SignSlot, sign: 
   }
 }
 
-const STRIP_DISPLAY_CELLS = { bakery: 10, takeaway: 4, sweets: 5 };
+const STRIP_BACKDROPS = {
+  bakery: ["#665047", "#bc956b"],
+  takeaway: ["#344952", "#87a8ae"],
+  sweets: ["#63444e", "#bc8587"],
+} as const;
 
 interface ShopStrip {
   /** ENU position of the first bay's left edge, at floor height. */
   start: readonly [number, number, number];
   /** Y rotation of the frontage in renderer space, where the shop faces local +Z. */
   yawDeg: number;
-  counters: readonly { width: number; ja: string; en: string; accent: string; display: keyof typeof STRIP_DISPLAY_CELLS }[];
+  counters: readonly { width: number; ja: string; en: string; accent: string; display: keyof typeof STRIP_BACKDROPS }[];
 }
 
 /** Two shallow display bays per counter, with one atlas and one frustum-culled batch per stretch. */
@@ -350,7 +354,7 @@ export function buildShopStrip(
   const g = canvas.getContext("2d")!;
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
+  const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, alphaHash: true });
   const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
   const matrix = new THREE.Matrix4().makeRotationY(strip.yawDeg * DEG).setPosition(toRenderer(...strip.start));
   const add = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, slot: SignSlot) => {
@@ -362,25 +366,107 @@ export function buildShopStrip(
     }
     parts.push({ geometry, material, matrix });
   };
-  g.fillStyle = "#51443b";
-  g.fillRect(0, cell * 1.3, canvas.width, cell * 0.2);
-  const frame = { x: cell / 2, y: cell * 1.4, w: 0, h: 0 };
+  const swatches = new Map<string, SignSlot>();
+  const swatch = (colour: string) => {
+    const existing = swatches.get(colour);
+    if (existing) return existing;
+    const x = swatches.size * 8, y = Math.round(cell * 1.4);
+    g.fillStyle = colour;
+    g.fillRect(x, y, 8, 8);
+    const slot = { x: x + 4, y: y + 4, w: 0, h: 0 };
+    swatches.set(colour, slot);
+    return slot;
+  };
+  const box = (x: number, y: number, z: number, w: number, h: number, d: number, colour: string) =>
+    add(new THREE.BoxGeometry(w, h, d), x, y, z, swatch(colour));
+  const oval = (x: number, y: number, z: number, w: number, h: number, d: number, colour: string) =>
+    add(new THREE.SphereGeometry(1, 12, 6).scale(w / 2, h / 2, d / 2), x, y, z, swatch(colour));
+  // Sample translucent glass from the same atlas so the case and goods stay in the strip batch.
+  const glass = swatch("rgba(203, 240, 242, 0.15)");
+
   let left = 0;
   strip.counters.forEach((counter, i) => {
     const x = cell * i;
-    g.save();
-    g.translate(x, 0);
-    g.scale(cell / 512, cell / 512);
-    paintOpeningDressing(g, STRIP_DISPLAY_CELLS[counter.display]);
-    g.restore();
+    const [shadow, light] = STRIP_BACKDROPS[counter.display];
+    const backdrop = g.createLinearGradient(x, 0, x, cell * 0.7);
+    backdrop.addColorStop(0, shadow);
+    backdrop.addColorStop(0.55, light);
+    backdrop.addColorStop(1, shadow);
+    g.fillStyle = backdrop;
+    g.fillRect(x, 0, cell, cell * 0.72);
     const fascia = { x, y: cell + 4, w: cell, h: cell * 0.25 - 8 };
     paintColouredFascia(g, fascia, counter);
-    const display = { x: x + 2, y: 2, w: cell - 4, h: cell - 4 };
+    const display = { x: x + 2, y: 2, w: cell - 4, h: cell * 0.72 - 4 };
+    const label = (text: string, variant: number, cx: number, y: number, z: number, width: number, height: number) => {
+      const slot = { x: x + variant * cell / 2 + 2, y: cell * 0.75, w: cell / 2 - 4, h: cell * 0.2 };
+      g.fillStyle = "#fff2d6";
+      g.fillRect(slot.x, slot.y, slot.w, slot.h);
+      g.fillStyle = "#483832";
+      g.font = `700 ${cell * 0.105}px ${FONT}`;
+      g.fillText(text, slot.x + slot.w / 2, slot.y + slot.h / 2, slot.w * 0.88);
+      add(new THREE.PlaneGeometry(width, height), cx, y, z, slot);
+    };
     const bay = counter.width / 2;
-    for (const offset of [0.5, 1.5]) {
-      const centre = left + bay * offset;
-      add(new THREE.BoxGeometry(bay - 0.024, 2.2, 0.2), centre, 1.1, 0.08, frame);
+    for (const variant of [0, 1]) {
+      const centre = left + bay * (variant + 0.5);
+      const width = bay - 0.11;
+      box(centre, 1.1, 0.08, bay - 0.024, 2.2, 0.2, "#51443b");
       add(new THREE.PlaneGeometry(bay - 0.095, 1.12), centre, 1.14, 0.182, display);
+
+      if (counter.display === "bakery") {
+        box(centre, 0.75, 0.25, width, 0.34, 0.13, "#80563b");
+        for (const height of variant === 0 ? [0.94, 1.33] : [0.94]) {
+          box(centre, height, 0.28, width, 0.05, 0.20, "#ba8351");
+          for (const side of [-1, 1]) box(centre + side * (width / 2 - 0.018), height + 0.04, 0.28, 0.036, 0.07, 0.20, "#a66d43");
+          box(centre, height + 0.033, 0.377, width, 0.032, 0.018, "#dfa46b");
+          const rolls = height > 1 || variant === 1;
+          for (const offset of rolls ? [-0.17, 0, 0.17] : [-0.14, 0.14]) {
+            const breadX = centre + offset;
+            oval(breadX, height + 0.112, 0.30, rolls ? 0.135 : 0.245, 0.14, 0.145, rolls ? "#df9a42" : "#b96c2b");
+            for (const score of rolls ? [0] : [-0.055, 0, 0.055]) {
+              add(new THREE.SphereGeometry(1, 8, 4).scale(0.011, 0.034, 0.014).rotateZ(-0.5),
+                breadX + score, height + 0.154, 0.356, swatch("#ffe1a1"));
+            }
+          }
+        }
+        if (variant === 1) label("焼きたて", 0, centre, 1.43, 0.19, 0.42, 0.18);
+      } else if (counter.display === "takeaway") {
+        box(centre, 0.68, 0.273, width, 0.31, 0.19, "#46636c");
+        box(centre, 0.85, 0.278, width, 0.035, 0.204, "#b2d7dc");
+        for (const [stack, offset] of (variant === 0 ? [-0.19, 0, 0.19] : [-0.18, 0.04]).entries()) {
+          for (let level = 0; level < 3 - stack % 2; level++) {
+            const y = 0.897 + level * 0.060;
+            box(centre + offset, y, 0.283, 0.157, 0.049, 0.148, "#634238");
+            box(centre + offset, y + 0.022, 0.283, 0.167, 0.016, 0.153, "#e5c79a");
+            box(centre + offset, y + 0.025, 0.348, 0.065, 0.033, 0.028, variant ? "#a6c7a0" : "#edaa88");
+          }
+        }
+        for (const side of [-1, 1]) box(centre + side * (width / 2 - 0.014), 1.003, 0.278, 0.028, 0.30, 0.2, "#9dc6ca");
+        add(new THREE.PlaneGeometry(width, 0.29), centre, 1.01, 0.38, glass);
+        box(centre, 1.156, 0.278, width, 0.025, 0.204, "#d7f5f4");
+        label(variant === 0 ? "¥680" : "¥820", variant, centre + 0.13, 1.155, 0.383, 0.18, 0.09);
+      } else {
+        box(centre, 0.78, 0.276, width, 0.40, 0.19, "#724b53");
+        box(centre, 0.995, 0.277, width + 0.018, 0.04, 0.20, "#efd5bb");
+        const radius = variant === 0 ? 0.237 : 0.188;
+        const domeX = centre + (variant === 0 ? 0 : 0.035);
+        oval(domeX, 1.032, 0.286, radius * 2.08, 0.032, 0.22, "#c6e4df");
+        const cake = (y: number, h: number, rx: number, colour: string) =>
+          add(new THREE.CylinderGeometry(rx, rx, h, 12).scale(1, 1, 0.53), domeX, y, 0.286, swatch(colour));
+        cake(1.086, 0.075, radius * 0.69, variant ? "#c48342" : "#a75e4a");
+        cake(1.144, variant ? 0.041 : 0.066, radius * 0.69, variant ? "#f4c67b" : "#ffe5cb");
+        for (const dx of [-0.065, 0.024, 0.081]) {
+          oval(domeX + dx, 1.185 + (variant === 0 ? 0.017 : 0), 0.32, 0.05, 0.062, 0.05, variant ? "#ba3750" : "#d35970");
+        }
+        const domeHeight = variant === 0 ? 0.35 : 0.265;
+        const dome = new THREE.SphereGeometry(1, 16, 8, 0, 2 * Math.PI, 0, Math.PI / 2);
+        add(dome.scale(radius, domeHeight, 0.115), domeX, 1.044, 0.285, glass);
+        const rim = new THREE.TorusGeometry(1, 0.031, 4, 16).rotateX(-Math.PI / 2);
+        add(rim.scale(radius, 0.28, 0.115), domeX, 1.047, 0.285, swatch("#def5ef"));
+        const arch = new THREE.TorusGeometry(1, 0.025, 4, 12, Math.PI);
+        add(arch.scale(radius, domeHeight, 0.26), domeX, 1.044, 0.285, swatch("#def5ef"));
+        oval(domeX, 1.061 + domeHeight, 0.285, 0.062, 0.047, 0.051, "#def5ef");
+      }
     }
     add(new THREE.PlaneGeometry(counter.width - 0.024, 0.43), left + bay, 1.96, 0.184, fascia);
     left += counter.width;
