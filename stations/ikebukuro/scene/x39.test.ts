@@ -165,6 +165,13 @@ it("closes the x39 enclosure and slab edge in the golden view", async () => {
       return !!hit && hit.point.distanceTo(point) < 0.01;
     });
     expect(covered, "east return, east return, west return, upper slab fascia, floor edge").toEqual([true, true, true, true, true]);
+
+    // The landing guard crosses this line to the surveyed upper flight in the golden frame.
+    const upperTread = new THREE.Vector3(171.228, 31.719, 179.008);
+    const stairView = new THREE.Raycaster(desktop, upperTread.clone().sub(desktop).normalize(), 0, desktop.distanceTo(upperTread));
+    const panels = stairView.intersectObject(enclosure).filter(hit => hit.object instanceof THREE.Mesh
+      && hit.object.material instanceof THREE.Material && hit.object.material.transparent);
+    expect(panels.map(hit => hit.point.toArray()), "translucent panels over the upper flight").toEqual([]);
   } finally {
     scene.dispose?.();
   }
