@@ -1036,7 +1036,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     startAudio,
     setAcousticZone: (next: AcousticZone) => { zone = next; acoustics?.setZone(next); streetAmbience?.setZone(next); },
     settled: async () => { await catalogKit.settled(); await contextReady; },
-    setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM),
+    setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM, ctx.previewNext),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     update: (dt, elapsed, camera) => {
       catalogKit.start();
