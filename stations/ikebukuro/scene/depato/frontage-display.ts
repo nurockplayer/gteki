@@ -118,7 +118,7 @@ export function buildFrontageDisplay(
       }
     }
   };
-  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind, display, goods: caseTones }, i) => {
+  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind, display, islandDisplay, goods: caseTones }, i) => {
     const span = (showcaseWidth ?? width) - 0.16;
     const fasciaSpan = Math.min(palette ? 3.35 : 1.8, span);
     const fasciaDepth = palette ? 0.52 : 0.31;
@@ -132,26 +132,62 @@ export function buildFrontageDisplay(
     const tenantCategory = tenant?.category ?? "";
     if (kind === "island") {
       const signY = fasciaHeight(clear, true, true);
-      box(0, 0.43, 0, 1.04, 0.86, span, counter);
-      box(0, 0.885, 0, 1.08, 0.05, span, "#e4d8c7");
-      box(-0.39, (0.91 + signY) / 2, 0, 0.055, signY - 0.91, 0.055, trim);
-      box(0, signY, 0, 0.96, 0.23, span, palette!.band);
-      const beauty = /化粧品|香水/u.test(tenantCategory);
-      const shoes = /靴/u.test(tenantCategory);
-      const watches = tenantCategory === "時計";
+      const band = palette!.band;
+      box(0, 0.385, 0, 1.04, 0.77, span, accent);
+      box(0, 0.045, 0, 1.06, 0.09, span, "#41363d");
+      box(0, 0.825, 0, 1.08, 0.11, span, band);
+      for (const side of [-1, 1]) {
+        box(0.34, (0.88 + signY - 0.16) / 2, side * (span / 2 - 0.095), 0.055, signY - 0.16 - 0.88, 0.055, trim);
+      }
+      box(0.34, signY, 0, 0.16, 0.32, span - 0.06, band);
+
+      if (islandDisplay === "watch" || islandDisplay === "jewellery") {
+        box(0, 0.92, 0, 0.94, 0.08, span - 0.08, "#382f38");
+        for (const side of [-1, 1]) {
+          box(0, 1.17, side * (span / 2 - 0.052), 0.92, 0.024, 0.024, trim);
+        }
+      } else {
+        box(-0.20, 0.955, 0, 0.54, 0.15, span - 0.10, band, 0.86);
+      }
+
       const tones = goodsFamilies[listing! % goodsFamilies.length]!;
       for (const [j, tone] of tones.entries()) {
-        const dz = (j - 1) * span * 0.3;
-        if (beauty) {
-          const h = 0.14 + j * 0.04;
-          box(0.13, 0.91 + h / 2, dz, 0.14, h, 0.15, tone);
-          box(0.13, 0.93 + h, dz, 0.08, 0.04, 0.08, trim);
-        } else if (watches) {
-          box(0.13, 0.955, dz, 0.31, 0.09, 0.10, tone);
-          box(0.13, 1.008, dz, 0.11, 0.025, 0.12, "#ddd6c8");
-        } else {
-          box(0.13, 0.955, dz, shoes ? 0.43 : 0.27, 0.09, 0.22, tone);
-          if (shoes) box(0.01, 1.02, dz, 0.18, 0.12, 0.20, tone);
+        const dz = (j - 1) * span * 0.30;
+        switch (islandDisplay) {
+          case "beauty": {
+            const h = 0.16 + j * 0.035;
+            box(-0.18, 1.03 + h / 2, dz, 0.16, h, 0.17, tone);
+            box(-0.18, 1.05 + h, dz, 0.085, 0.04, 0.09, "#59444c");
+            box(0.23, 0.95, dz, 0.22, 0.14, 0.23, tone, 1.18);
+            break;
+          }
+          case "watch":
+            box(0.05, 1.015, dz, 0.33, 0.11, 0.15, "#60515b");
+            box(0.06, 1.08, dz, 0.25, 0.025, 0.061, "#b5997b");
+            box(0.08, 1.103, dz, 0.10, 0.04, 0.105, "#e7d7ae");
+            break;
+          case "jewellery":
+            box(-0.11, 1.035, dz, 0.22, 0.15, 0.22, "#704c65");
+            box(0.013, 1.065, dz, 0.03, 0.06, 0.14, "#e9c494", 1, 0.35);
+            box(0.225, 0.99, dz, 0.13, 0.06, 0.12, "#c3adbc");
+            break;
+          case "luggage": {
+            const rear = j === 1;
+            const dx = rear ? -0.19 : 0.22, base = rear ? 1.03 : 0.88;
+            const h = 0.24 + j * 0.055;
+            box(dx, base + h / 2, dz, 0.23, h, 0.26, tone);
+            box(dx + 0.12, base + h / 2, dz, 0.02, h * 0.79, 0.045, "#443941");
+            box(dx, base + h + 0.025, dz, 0.06, 0.05, 0.13, "#443941");
+            break;
+          }
+          case "shoes":
+            box(0.13, 0.935, dz, 0.42, 0.11, 0.21, tone);
+            box(0.01, 1.01, dz, 0.18, 0.13, 0.20, tone);
+            box(-0.23, 1.095, dz + 0.04, 0.27, 0.13, 0.16, tone, 0.78);
+            break;
+          default:
+            bag(0.23, 1.0, dz, tone, "#56434b");
+            break;
         }
       }
       return;

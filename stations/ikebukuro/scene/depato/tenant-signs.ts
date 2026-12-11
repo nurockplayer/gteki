@@ -12,6 +12,7 @@ export function buildTenantSigns(
 ) {
   const atlasPx = 1024, pxPerMetre = 168;
   const retail = uniform || bays.some(bay => bay.kind !== undefined);
+  const islands = bays.some(bay => bay.kind === "island");
   const rasterScale = retail ? 2 : 1;
   const pages: { canvas: HTMLCanvasElement | null; pieces: T.BufferGeometry[]; ends: T.BufferGeometry[]; listings: number[] }[] = [];
   let x = 0, y = 0, row = 0;
@@ -30,14 +31,16 @@ export function buildTenantSigns(
   for (const { bay, end } of faces) {
     if (bay.listing === undefined) continue;
     const fragrance = bay.kind === "fragrance";
+    const island = bay.kind === "island";
     const font = (px: number) => `${bay.kind && !uniform ? 500 : 600} ${px * rasterScale}px "GTEki Sign JP"`;
     const showcase = bay.dressed || bay.kind !== undefined;
-    const signY = fragrance || bay.kind === "island" ? fragranceFasciaY : showcase ? showcaseFasciaY : fasciaY;
+    const signY = fragrance || island ? fragranceFasciaY : showcase ? showcaseFasciaY : fasciaY;
     const span = (bay.showcaseWidth ?? bayWidth) - 0.16;
     const name = tenants[bay.listing]!;
     const arrivalFascia = lumine && name.en === "IL BISONTE";
     const endSpan = fragrance ? 0.79 : bay.kind ? 1.5 : 0.92;
-    const maxWidth = Math.floor((end || arrivalFascia ? endSpan : showcase ? span : Math.min(uniform ? 3.35 : 1.8, span)) * pxPerMetre);
+    const textSpan = island ? span - 0.14 : showcase ? span : Math.min(uniform ? 3.35 : 1.8, span);
+    const maxWidth = Math.floor((end || arrivalFascia ? endSpan : textSpan) * pxPerMetre);
     const padding = uniform || showcase ? 4 : 16;
     let page = pages.at(-1) ?? newPage();
     let paint = page.canvas?.getContext("2d");
@@ -51,7 +54,7 @@ export function buildTenantSigns(
     let primary = uniform ? 40 : end ? (wrapEnd ? 22 : endPrimary) : bay.kind ? 32 : showcase ? 46 : 28;
     const secondary = uniform || end || bay.kind || name.en === name.ja ? "" : name.en;
     let names = [name.ja];
-    if (wrapEnd || ((uniform || !showcase && !secondary) && measure(name.ja, primary) > maxWidth - padding)) {
+    if (wrapEnd || ((island || uniform || !showcase && !secondary) && measure(name.ja, primary) > maxWidth - padding)) {
       let best = measure(name.ja, primary);
       const breaks = spaceOnly ? / +/gu : end ? /(?<=・)\s*|\s+/gu : /\s+|(?=[(（【「［])|(?<=[)）】」］])/gu;
       for (const { index } of name.ja.matchAll(breaks)) {
@@ -71,7 +74,12 @@ export function buildTenantSigns(
         if (Math.max(...pair.map(text => measure(text, primary))) < best) names = pair;
       }
     }
-    const lines = names.map(text => ({ text, px: primary, step: uniform ? 40 : wrapEnd ? 22 : bay.kind ? 36 : showcase ? 44 : 32 }));
+    // Both one- and two-line names fit inside the physical 0.32 m island fascia.
+    if (island) {
+      const widest = Math.max(...names.map(text => measure(text, primary)));
+      primary = Math.min(names.length > 1 ? 23 : 38, Math.floor(primary * (maxWidth - padding) / widest));
+    }
+    const lines = names.map(text => ({ text, px: primary, step: island ? primary : uniform ? 40 : wrapEnd ? 22 : bay.kind ? 36 : showcase ? 44 : 32 }));
     if (secondary && !showcase) lines.push({ text: secondary, px: primary * 0.55, step: 18 });
     const inlineEnglish = showcase && secondary ? secondary : "";
     const englishWidth = inlineEnglish ? Math.min(maxWidth * 0.3, Math.ceil(measure(inlineEnglish, 14)) + 12) : 0;
@@ -132,7 +140,7 @@ export function buildTenantSigns(
         geometry.translate(bay.x - 0.95, signY, bay.z - span / 2 - 0.55);
       } else {
         geometry.rotateY(bay.facing * Math.PI / 2);
-        const dx = openDisplay ? 0.044 : fragrance ? -0.388 : bay.kind ? 0.484 : 0.475;
+        const dx = island ? 0.424 : openDisplay ? 0.044 : fragrance ? -0.388 : bay.kind ? 0.484 : 0.475;
         geometry.translate(bay.x + bay.facing * dx, signY, bay.z);
       }
       page.pieces.push(geometry);
@@ -146,7 +154,7 @@ export function buildTenantSigns(
     if (texture) texture.colorSpace = THREE.SRGBColorSpace;
     // Blend the supersampled glyph edges over the physical panels while keeping a single pass.
     const material = new THREE.MeshBasicMaterial({
-      color: "#ffffff", map: texture, side: THREE.DoubleSide, fog: false,
+      color: "#ffffff", map: texture, side: islands ? THREE.FrontSide : THREE.DoubleSide, fog: false,
       transparent: retail, depthWrite: !retail, forceSinglePass: retail,
     });
     const makeMesh = (faces: T.BufferGeometry[], name: string) => {

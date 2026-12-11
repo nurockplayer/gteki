@@ -68,8 +68,14 @@ it("opens the Keio door onto every sourced 1F front within the phone budget", as
     expect(ray.intersectObjects([facade, ...colliders]), "wall or fixture across the public entrance").toHaveLength(0);
 
     const root = scene.root.getObjectByName(`depato-interior:${id}`)!;
+    // The AD phone still looks diagonally down the first counter aisle from the door.
+    const arrival = new THREE.PerspectiveCamera(82, 390 / 844, 0.05, 150);
+    arrival.position.set(-36.22, 0.97, -295.485);
+    arrival.lookAt(arrival.position.clone().add(new THREE.Vector3(0.829, -0.109, 0.549)));
+    arrival.updateMatrixWorld();
     let triangles = 0, draws = 0;
     const signs: { listing: number; center: THREE.Vector3 }[] = [];
+    const plates: { center: THREE.Vector3; normal: THREE.Vector3; bounds: THREE.Box2; side: THREE.Side }[] = [];
     const boxes: { position: THREE.Vector3; size: THREE.Vector3 }[] = [];
     root.traverseVisible(object => {
       if (!(object instanceof THREE.Mesh)) return;
@@ -85,7 +91,8 @@ it("opens the Keio door onto every sourced 1F front within the phone budget", as
         }
       }
       if (object.name === "retail-tenant-signs-1F") {
-        const atlas = (object.material as THREE.MeshBasicMaterial).map!;
+        const material = object.material as THREE.MeshBasicMaterial;
+        const atlas = material.map!;
         const { width, height, text } = atlas.image as { width: number; height: number; text: PaintedText[] };
         const uv = geometry.getAttribute("uv");
         const position = geometry.getAttribute("position");
@@ -98,10 +105,32 @@ it("opens the Keio door onto every sourced 1F front within the phone budget", as
           const lines = painted.filter(line => line.size === primary).map(line => line.value);
           expect([lines.join(" "), lines.join("")]).toContain(sourced[listing]!.ja);
           const vertices = Array.from({ length: 6 }, (_, j) => new THREE.Vector3().fromBufferAttribute(position, i * 6 + j));
-          signs.push({ listing, center: new THREE.Box3().setFromPoints(vertices).getCenter(new THREE.Vector3()) });
+          const center = new THREE.Box3().setFromPoints(vertices).getCenter(new THREE.Vector3());
+          signs.push({ listing, center });
+          const world = center.clone().applyMatrix4(object.matrixWorld);
+          const ndc = world.clone().project(arrival);
+          if (Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) < 1) {
+            const normal = new THREE.Vector3().fromBufferAttribute(geometry.getAttribute("normal"), i * 6)
+              .transformDirection(object.matrixWorld);
+            const bounds = new THREE.Box2().setFromPoints(vertices.map(vertex => {
+              const point = vertex.applyMatrix4(object.matrixWorld).project(arrival);
+              return new THREE.Vector2(point.x, point.y);
+            }));
+            plates.push({ center: world, normal, bounds, side: material.side });
+          }
         }
       }
     });
+    const bodies = boxes.filter(({ size }) => size.x > 0.75 && size.z > 1 && size.y > 0.5 && size.y < 0.9);
+    expect.soft(plates.every(({ center, normal, side }) => side === THREE.FrontSide && bodies.some(({ position }) =>
+      Math.abs(center.z - position.z) < 0.01 && Math.abs(center.x - position.x) < 0.55 &&
+      normal.dot(center.clone().sub(position)) > 0)), "only the aisle-facing side of each name plate carries text").toBe(true);
+    const facingArrival = plates.filter(({ center, normal }) => normal.dot(arrival.position.clone().sub(center)) > 0);
+    const nearestX = Math.min(...facingArrival.map(({ center }) => center.x));
+    const nearestRow = facingArrival.filter(({ center }) => Math.abs(center.x - nearestX) < 0.01);
+    expect(nearestRow.length).toBeGreaterThan(1);
+    expect(nearestRow.some(({ bounds }, i) => nearestRow.slice(i + 1).some(plate => bounds.intersectsBox(plate.bounds))),
+      "nearest-row name plates overlap in the phone arrival view").toBe(false);
     expect(signs.map(sign => sign.listing).sort((a, b) => a - b)).toEqual([...sourced.keys()]);
     for (const { listing, center } of signs) {
       const name = sourced[listing]!.ja;
