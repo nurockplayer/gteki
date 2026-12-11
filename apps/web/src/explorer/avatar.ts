@@ -16,6 +16,8 @@ export interface AvatarRig {
   setHold?(pose: "sit" | null): void;
   /** Camera pitch in radians (positive = looking up); only the cat reacts. */
   setLookPitch?(pitch: number): void;
+  /** Head and ear yaw for a passing rider, in radians. */
+  setRideLook?(yaw: number): void;
   /** Start the meow overlay; false when it's already playing or this rig has none. */
   meow?(): boolean;
   setCatPose?(pose: import("./catMeow.ts").CatPose | null, seconds: number, rubSide?: number, pawTarget?: THREE.Vector3, pawWeight?: number): void;

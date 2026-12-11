@@ -3885,6 +3885,7 @@ export class Explorer {
       const ring = g.userData.pulse as THREE.Mesh | undefined;
       if (ring) ring.scale.setScalar(this.reducedMotion || (this.arrivalBeaconTime !== null && !g.userData.routeStart) ? 1 : 1 + 0.25 * Math.sin(t * 3));
     }
+    const rideLook = this.stationScene?.rideCue?.(this.pos, this.phase === "ready" && this.catRidingEscalator());
     if (this.phase === "ready" && this.mode !== "overview") this.stationScene?.approach?.(this.pos);
     // The camera still holds last frame's pose here (fine for distance culling; see the scene hook contract).
     this.stationScene?.update?.(dt, t, this.camera);
@@ -3944,6 +3945,7 @@ export class Explorer {
     this.avatar.position.copy(this.pos);
     this.avatar.rotation.set(0, this.bodyYaw, 0);
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
+    this.avatarRig?.setRideLook?.(rideLook ?? 0);
     this.avatarRig?.update(dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed);
     const bar = this.catVerbBar;
     if (bar && !bar.hidden && !this.catVerbPhone.matches && this.mode === "walk") {

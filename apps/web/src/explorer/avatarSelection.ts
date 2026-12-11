@@ -87,6 +87,7 @@ export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string
     update(dt, speed) { if (!disposed) current.update(dt, speed); },
     setHold(pose) { hold = pose; current.setHold?.(pose); },
     setLookPitch(pitch) { lookPitch = pitch; current.setLookPitch?.(pitch); },
+    setRideLook(yaw) { current.setRideLook?.(yaw); },
     meow() { return current.meow?.() ?? false; },
     setCatPose(pose, seconds, rubSide, pawTarget, pawWeight) {
       current.setCatPose?.(pose, seconds, rubSide, pawTarget, pawWeight);

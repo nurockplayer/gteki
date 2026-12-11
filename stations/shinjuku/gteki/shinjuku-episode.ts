@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { buildCommuter, propCorners, type buildOpeningCommuter } from "./episode-commuter.ts";
+import type { Run, XYZ } from "../scene/layout.ts";
 
 type VisitUpperBody = Parameters<NonNullable<StationScene["forEachCommuterUpperBody"]>>[0];
 type CommuterParts = Parameters<typeof buildCommuter>[1];
@@ -155,9 +156,91 @@ function platformPayoff(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOp
   };
 }
 
-export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, floorY: number, commuter: ReturnType<typeof buildOpeningCommuter>) {
+function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, { rig }: ReturnType<typeof buildOpeningCommuter>, runs: readonly Run[]) {
+  const point = ({ x, y, z }: XYZ) => new T.Vector3(x, z, -y);
+  const flights = ([
+    ["e:e1fa653048b94a5695777d1063b34417", "e:2692fe08625f4a3f92d69a1380a58ccd", 0.57],
+    ["e:ac906cd95e89401b9b11858e02f20895", "e:2768d162a2d648cf9df2fc76ca89257f", 0.45],
+  ] as const).map(([downId, upId, pass]) => {
+    const down = runs.find(run => run.edgeId === downId)!;
+    const up = runs.find(run => run.edgeId === upId)!;
+    const top = point(down.a), foot = point(up.a);
+    const downAxis = point(down.b).sub(top), upAxis = point(up.b).sub(foot);
+    const length = downAxis.length(), upLength = upAxis.length();
+    return { top, foot, downAxis, upAxis, length, upLength, passAt: length * pass,
+      upOffset: upLength * (1 - pass) - length * pass,
+      yaw: Math.atan2(-downAxis.x, -downAxis.z),
+      side: Math.sign(downAxis.x * (foot.z - top.z) - downAxis.z * (foot.x - top.x)) };
+  });
+  const rider = buildCommuter(T, parts, envMap, 0x38756c, 0x40394c);
+  rider.root.name = "episode-shaft-rider";
+  rider.root.visible = false;
+  const stand = (actor: typeof rig, bend: number) => {
+    const { ANKLE_H, THIGH_DY, L_THIGH, L_SHIN } = parts;
+    actor.chest.parent!.position.y = ANKLE_H - THIGH_DY + (L_THIGH + L_SHIN) * Math.cos(bend);
+    for (const { ankle } of actor.limbs) {
+      const knee = ankle.parent!, thigh = knee.parent!;
+      thigh.rotation.set(-bend, 0, 0);
+      knee.rotation.x = bend * 2;
+      ankle.rotation.x = -bend;
+    }
+  };
+  stand(rider, 0.08);
+  const hips = rig.chest.parent!;
+  const joints = [rig.chest, rig.head, ...rig.limbs.flatMap(({ ankle, shoulder, elbow, hand }) =>
+    [ankle.parent!.parent!, ankle.parent!, ankle, shoulder, elbow, hand])];
+  let savedPose: { hipHeight: number; rotations: THREE.Quaternion[] } | undefined;
+  const displacement = new T.Vector3();
+  const smooth = T.MathUtils.smoothstep;
+  return {
+    rider: rider.root,
+    approach(position: THREE.Vector3, riding: boolean) {
+      rider.root.visible = false;
+      if (riding) for (const flight of flights) {
+        const { top, foot, downAxis, upAxis, length, upLength, passAt, upOffset, yaw, side } = flight;
+        const along = displacement.copy(position).sub(top).dot(downAxis) / length;
+        if (along < -0.3 || along > length + 0.3 || displacement.addScaledVector(downAxis, -along / length).lengthSq() > 1) continue;
+        if (!savedPose) {
+          savedPose = { hipHeight: hips.position.y, rotations: joints.map(joint => joint.quaternion.clone()) };
+          stand(rig, 0.46);
+          rig.chest.rotation.set(0.36, 0, 0);
+          rig.head.rotation.set(0.26, 0, 0);
+          for (const { shoulder, elbow, hand } of rig.limbs) {
+            shoulder.rotation.x = -0.25;
+            elbow.rotation.x = -0.30;
+            hand.rotation.x = 0.19;
+          }
+        }
+        rig.root.position.copy(top).addScaledVector(downAxis, Math.min(1, (along + 1.55) / length));
+        rig.root.rotation.y = yaw - side * 0.20;
+
+        // Both belts run at the guide's ride speed. Offset the ascending rider to meet the cat at the beat.
+        const upS = upOffset + along;
+        rider.root.visible = upS > 0.5 && upS < upLength - 0.5;
+        rider.root.position.copy(foot).addScaledVector(upAxis, upS / upLength);
+        rider.root.position.y -= 0.03;
+        rider.root.rotation.y = Math.atan2(upAxis.x, upAxis.z);
+        return -side * 1.05 * (1 - smooth(Math.abs(along - passAt), 0.16, 0.88));
+      }
+      if (savedPose) {
+        const { hipHeight, rotations } = savedPose;
+        hips.position.y = hipHeight;
+        joints.forEach((joint, i) => joint.quaternion.copy(rotations[i]!));
+        savedPose = undefined;
+      }
+      return 0;
+    },
+    dispose() {
+      rider.root.removeFromParent();
+      rider.dispose();
+    },
+  };
+}
+
+export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, floorY: number, commuter: ReturnType<typeof buildOpeningCommuter>, runs?: readonly Run[]) {
   const recognition = b4Recognition(T, commuter);
   const payoff = platformPayoff(T, commuter);
+  const shaft = runs && shaftCues(T, parts, envMap, commuter, runs);
   const owner = buildCommuter(T, parts, envMap, 0x38756c, 0x40394c);
   owner.root.name = "episode-fruit-owner";
   // Keep the shoes and bag clear of the B1 guide strip and the overhead sign sightline.
@@ -236,6 +319,8 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
   let audio: SceneContext["audio"];
   return {
     root: owner.root,
+    rider: shaft?.rider,
+    rideCue(position: THREE.Vector3, riding: boolean) { return shaft?.approach(position, riding); },
     approach(position: THREE.Vector3) {
       if (payoff.approach(position)) recognition.finish();
       else recognition.approach(position);
@@ -291,6 +376,7 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
       bag.position.copy(owner.root.worldToLocal(hand.getWorldPosition(gripPosition))).y -= drop;
     },
     dispose() {
+      shaft?.dispose();
       owner.root.removeFromParent();
       owner.dispose();
       for (const geometry of bagParts) geometry.dispose();
