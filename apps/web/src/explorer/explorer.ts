@@ -3917,7 +3917,7 @@ export class Explorer {
     }
 
     if (this.mode !== "overview") {
-      this.placeCamera(dt, this.teleported);
+      this.placeCamera(dt, this.teleported, rideLook);
       // A teleport re-probes at once and snaps the backdrop to its target (no daylight carried underground).
       const snap = this.teleported;
       const zoneSnap = this.zoneSnap;
@@ -4444,10 +4444,12 @@ export class Explorer {
   }
 
   private placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number, arrival: number, lens: number,
-    stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number, walkStart: number, longRide: number): void {
+    stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number, walkStart: number, longRide: number, rideLook: number): void {
     const portrait = this.camera.aspect < 1;
     const arrivalPose = portrait ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop;
     const ride = this.escalatorWeight;
+    const passWeight = Math.min(1, Math.abs(rideLook)) * ride;
+    const riderSide = Math.sign(rideLook);
     const rideYaw = Math.atan2(-this.escalatorAxis.x, -this.escalatorAxis.z);
     yaw += angleDelta(yaw, rideYaw) * ride;
     const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1) * (1 - walkStart);
@@ -4467,9 +4469,13 @@ export class Explorer {
     const approachHeight = THREE.MathUtils.lerp(stairHeight, CAT_SCALE.downhillHeight, walkStart) + startLift;
     const followBoom = THREE.MathUtils.lerp(distance, 1.5, walkStart) * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
     // Match the higher, longer default camera on the B1–B7 descent.
-    const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight, arrivalPose.height, arrival), 1.5, longRide);
-    const boom = THREE.MathUtils.lerp(followBoom, 2.1, longRide);
-    const shoulder = THREE.MathUtils.lerp(THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival), FOLLOW_CAT.shoulder, longRide);
+    const baseHeight = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight, arrivalPose.height, arrival), 1.5, longRide);
+    const baseBoom = THREE.MathUtils.lerp(followBoom, 2.1, longRide);
+    const baseShoulder = THREE.MathUtils.lerp(THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival), FOLLOW_CAT.shoulder, longRide);
+    // Keep the cat, the adjoining rider and the mat in one frame around the pass.
+    const height = THREE.MathUtils.lerp(baseHeight, 1.85, passWeight);
+    const boom = THREE.MathUtils.lerp(baseBoom, 2.65, passWeight);
+    const shoulder = THREE.MathUtils.lerp(baseShoulder, riderSide * 0.10, passWeight);
     const position = this.camera.position;
     const atHeading = (heading: number) => this.pos.clone().add(new THREE.Vector3(
       Math.sin(heading) * boom + Math.cos(heading) * shoulder, height,
@@ -4551,14 +4557,15 @@ export class Explorer {
     const verbFov = verb?.toward ? (portrait && verb.rub ? 57 : 59) : (portrait ? 59 : 48);
     const stairFov = THREE.MathUtils.lerp(rideFov, portrait ? 55 : 62, closeWeight);
     const actionFov = THREE.MathUtils.lerp(stairFov + 21 * landing, verbFov, verbWeight);
-    this.setFov(THREE.MathUtils.lerp(actionFov, Math.max(actionFov, 96), swatWeight), snap,
+    const passFov = THREE.MathUtils.lerp(actionFov, portrait ? 98 : 76, passWeight);
+    this.setFov(THREE.MathUtils.lerp(passFov, Math.max(passFov, 96), swatWeight), snap,
       dt * (1 + walkingRelease + 12 * landing * (1 - verbWeight)));
     const toCat = this.pos.clone().sub(position);
     const catYaw = Math.atan2(-toCat.x, -toCat.z);
     const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
     const side = Math.atan(tanHalfFov * this.camera.aspect * 0.16);
     const followHeading = catYaw + THREE.MathUtils.clamp(angleDelta(catYaw, yaw), -side, side) * (1 - stairWeight);
-    const shaftHeading = yaw + THREE.MathUtils.degToRad(7.5);
+    const shaftHeading = yaw + THREE.MathUtils.degToRad(THREE.MathUtils.lerp(7.5, riderSide * 18, passWeight));
     const heading = followHeading + angleDelta(followHeading, shaftHeading) * ride + angleDelta(followHeading, yaw) * arrival;
     // The hind paws can be closer to the lens than the cat's floor position, especially on treads.
     const heelOffset = THREE.MathUtils.lerp(0.30, 0.24, ride);
@@ -4611,7 +4618,7 @@ export class Explorer {
     this.applyAvatarFade(dt, snap);
   }
 
-  private placeCamera(dt: number, snap = false): void {
+  private placeCamera(dt: number, snap = false, rideLook = 0): void {
     this.walkStartShot = false;
     const catScale = this.previewNext && this.catAvatar;
     if (this.openingState === "active") {
@@ -4785,7 +4792,7 @@ export class Explorer {
       }
       this.walkStartShot = walkStart > 0;
       this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight),
-        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight) * (1 - walkStart), walkStart, longRide);
+        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight) * (1 - walkStart), walkStart, longRide, pinned ? 0 : rideLook);
       return;
     }
     // Over-the-shoulder framing; the pivot itself is pulled in if a wall is closer than the shoulder offset.
