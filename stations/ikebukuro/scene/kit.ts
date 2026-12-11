@@ -293,7 +293,7 @@ export interface LoadedKit {
   dispose(): void;
 }
 
-type Host = Pick<SceneContext, "assetUrl" | "loadGlb">;
+type Host = Pick<SceneContext, "assetUrl" | "loadGlb" | "previewNext">;
 
 /** Loads the pieces the manifest names for this tier. Never throws: a piece that cannot be used is skipped. */
 export async function loadKit(
@@ -396,7 +396,10 @@ export async function loadKit(
           const yaw = Math.atan2(-d.z, d.x); // rotation about +Y that takes local +X onto d
           return { centre, yaw, sx: p.sx };
         });
-        const groups = tileGroups(world.map((w) => ({ x: w.centre.x, z: w.centre.z })), tileSize(low));
+        // The preview sightline takes in most of the rail tiles, each drawn again in the normal pass.
+        const groups = host.previewNext
+          ? new Map([["all", world.map((_, i) => i)]])
+          : tileGroups(world.map((w) => ({ x: w.centre.x, z: w.centre.z })), tileSize(low));
         let worst = 0;
         for (const [key, idx] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
           stats.tiles++;

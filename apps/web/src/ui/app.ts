@@ -4,11 +4,11 @@ import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Explorer } from "../explorer/explorer.ts";
-import { OPENING_SHOTS } from "../explorer/followCamera.ts";
+import { configureOpeningShot, OPENING_SHOTS, type PreviewOpeningPose } from "../explorer/followCamera.ts";
 import { pixelRatioCap } from "../explorer/pixelRatio.ts";
 import { castAll } from "../explorer/raycast.ts";
 import { prepareRayTrees } from "../explorer/meshBvh.ts";
-import { avatarGlbUrl, avatarKind, catGait } from "../explorer/avatarSelection.ts";
+import { avatarGlbUrl, avatarKind, catGait, GINGER_CAT_GLB_URL } from "../explorer/avatarSelection.ts";
 import { catCameraEnabled } from "../explorer/catCameraWiring.ts";
 import { resolveStationLook } from "../explorer/station-look.ts";
 import { guideStops } from "../explorer/guideStops.ts";
@@ -25,7 +25,7 @@ import { categoriesIn } from "./categoryFilter.ts";
 import { barrierFreeResults } from "./barrierFree.ts";
 import { arrivalPrecision, merchantCardEl, merchantCardModel } from "./merchantCard.ts";
 import { stationClock } from "../stationClock.ts";
-import { assetDerivationPresentation, dataFileCredits, dataFileRowText, factsOnlyCredit, MODEL_CREDITS, overrideCredits, sourceCredit } from "../credits.ts";
+import { assetDerivationPresentation, dataFileCredits, dataFileRowText, factsOnlyCredit, GINGER_CAT_MODEL_CREDIT, MODEL_CREDITS, overrideCredits, sourceCredit } from "../credits.ts";
 import { creditEntries, creditLineFor, entryRightsLabels, groupLicenses } from "../creditLine.ts";
 import { applyAria, COMBO_CLOSED, comboboxKeys, inputAria, isImeKeydown, listboxRole, normalizeCombo, optionAria, type ComboState } from "./combobox.ts";
 import { nodeLabel, poiLabel } from "./labels.ts";
@@ -658,6 +658,9 @@ export class App {
         const bundle = this.s.loaded.bundle;
         const nodeId = jump === "sunshine" ? "sunshine-city-west-plaza" : "c_g2";
         const position = bundle.nodes.find((node) => node.id === nodeId)!.position;
+        const previewSource = this.s.loaded.scene as { nextOpeningPoses?: Record<string, PreviewOpeningPose> } | null;
+        const previewPose = this.explorer.previewNext ? previewSource?.nextOpeningPoses?.[nodeId] : undefined;
+        if (jump === "central") configureOpeningShot(nodeId, previewPose);
         const heading = jump === "sunshine"
           ? spawnHeading(null, null, [
             position,
@@ -666,7 +669,7 @@ export class App {
           : OPENING_SHOTS[nodeId]!.desktop.heading;
         // Leave room above the gates for the overhead Central 2 sign.
         const walking = jump === "central"
-          ? this.explorer.walkFrom({ x: position.x, y: position.y - 1.3, z: position.z! }, heading)
+          ? this.explorer.walkFrom(previewPose?.position ?? { x: position.x, y: position.y - 1.3, z: position.z! }, heading)
           : this.explorer.walkFromNode(bundle, nodeId, heading);
         if (!walking) {
           this.showLoadError(new Error(`Cannot start free walk at ${nodeId}`));
@@ -2252,7 +2255,10 @@ export class App {
         a.rel = "noopener noreferrer";
         return a;
       };
-      for (const m of MODEL_CREDITS) {
+      const params = new URLSearchParams(location.search);
+      const modelCredits = avatarKind(params) === "cat" && avatarGlbUrl(params, location.href) === GINGER_CAT_GLB_URL
+        ? [...MODEL_CREDITS, GINGER_CAT_MODEL_CREDIT] : MODEL_CREDITS;
+      for (const m of modelCredits) {
         const li = el("li", undefined, m.attribution);
         li.append(el("span", "muted", " · "), modelLink(m.source.label, m.source.href), el("span", "muted", " / "));
         li.append(modelLink(m.author.label, m.author.href), el("span", "muted", " / "), modelLink(m.license.label, m.license.href));

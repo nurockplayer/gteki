@@ -94,6 +94,17 @@ export const OPENING_SHOTS: Record<string, Pick<OpeningPose, "desktop" | "phone"
   c_g2: { desktop: { heading: 0, distance: 1.54, height: 0.72, pitch: -6, fov: 60, shoulder: 0.08 }, phone: { heading: 0, distance: 1.54, height: 0.72, pitch: -6, fov: 64, shoulder: 0 } },
 };
 
+const defaultOpeningShots = { ...OPENING_SHOTS };
+
+export interface PreviewOpeningPose {
+  position: { x: number; y: number; z: number };
+  framing: (typeof OPENING_SHOTS)[string];
+}
+
+export function configureOpeningShot(origin: string, preview?: PreviewOpeningPose): void {
+  OPENING_SHOTS[origin] = preview?.framing ?? defaultOpeningShots[origin]!;
+}
+
 /** Hold immediately in next mode, then release once on guide start or visitor input. */
 export function openingShotState(state: "waiting" | "active" | "ended", next: boolean, origin: string | OpeningPose | null, release: boolean, input: boolean): "waiting" | "active" | "ended" {
   if (state === "active" && (release || input)) return "ended";
