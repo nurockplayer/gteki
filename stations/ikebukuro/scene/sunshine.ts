@@ -241,6 +241,158 @@ function streetSurface(ctx: SceneContext) {
   return street;
 }
 
+function buildStreetFrontage(ctx: SceneContext) {
+  const { THREE } = ctx;
+  const finishes = {
+    arcade: { accent: "#514074", ja: "夕映えゲーム館", en: "ARCADE" },
+    capsules: { accent: "#28576c", ja: "まわる小箱", en: "CAPSULE TOYS" },
+    takeaway: { accent: "#994526", ja: "こもれびスタンド", en: "TAKEAWAY" },
+    market: { accent: "#265f47", ja: "こもれびマート", en: "CONVENIENCE" },
+    lobby: { accent: "#404650" },
+    shutter: { accent: "#535650" },
+    service: { accent: "#424e48" },
+  } as const;
+  type Finish = keyof typeof finishes;
+  // Ground-floor edges in renderer x/z, identical in the two PLATEAU tiers.
+  const faces: readonly [Point, Point, readonly Finish[]][] = [
+    [[250.443, 4.761], [254.567, 7.626], ["lobby"]],
+    [[254.567, 7.626], [259.648, 7.920], ["arcade", "capsules"]],
+    [[259.648, 7.920], [274.003, 2.781], ["lobby", "shutter", "service"]],
+    [[267.617, 22.611], [254.642, 27.378], ["takeaway", "market"]],
+    [[254.642, 27.378], [251.209, 33.552], ["lobby", "shutter"]],
+    [[251.209, 33.552], [250.901, 35.273], ["service"]],
+  ];
+  const cell = ctx.quality === "low" ? 256 : 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = cell * 4;
+  canvas.height = cell * 2;
+  const ink = canvas.getContext("2d")!;
+  const slots = Object.entries(finishes);
+  const rect = (x: number, y: number, w: number, h: number, fill: string | CanvasGradient) => {
+    ink.fillStyle = fill;
+    ink.fillRect(x, y, w, h);
+  };
+  const glaze = (x: number, y: number, w: number, h: number, warm: boolean) => {
+    const tint = ink.createLinearGradient(x, y, x + w * 0.45, y + h);
+    tint.addColorStop(0, warm ? "#5c5345" : "#303e48");
+    tint.addColorStop(0.22, warm ? "#e5cc9d" : "#667b81");
+    tint.addColorStop(1, warm ? "#8b7860" : "#303a45");
+    rect(x - 4, y - 5, w + 8, h + 10, "#262a2b");
+    rect(x, y, w, h, tint);
+    rect(x, y, w, 5, "#343337");
+  };
+  slots.forEach(([finish, sign], i) => {
+    ink.setTransform(cell / 320, 0, 0, cell / 320, (i % 4) * cell, Math.floor(i / 4) * cell);
+    // Fascia and mullions share the existing facade's horizontal band.
+    rect(0, 0, 320, 320, "#70695f");
+    rect(0, 0, 320, 51, sign.accent);
+    rect(0, 51, 320, 4, "#c3b6a2");
+    rect(0, 55, 320, 7, "#363637");
+    rect(0, 309, 320, 11, "#57534d");
+    if ("ja" in sign) {
+      ink.textAlign = "center";
+      ink.textBaseline = "middle";
+      ink.fillStyle = "#fff4dc";
+      ink.font = '700 27px "GTEki Sign JP", sans-serif';
+      ink.fillText(sign.ja, 160, 17, 274);
+      ink.font = '800 17px "GTEki Sign JP", sans-serif';
+      ink.fillText(sign.en, 160, 39, 272);
+    }
+    if (finish === "arcade" || finish === "lobby") {
+      glaze(17, 71, 286, 45, false);
+      glaze(17, 126, 139, 190, finish === "arcade");
+      glaze(164, 126, 139, 190, finish === "arcade");
+      for (const x of [140, 172]) rect(x, 216, 8, 27, "#dac4a1");
+      if (finish === "arcade") {
+        rect(118, 92, 84, 19, "#514074");
+        ink.fillStyle = "#fff4dc";
+        ink.font = '700 14px "GTEki Sign JP", sans-serif';
+        ink.fillText("入口  ▶", 160, 102);
+      }
+    } else if (finish === "shutter" || finish === "service") {
+      glaze(11, 72, 298, 37, false);
+      rect(11, 115, 298, 195, "#44494a");
+      if (finish === "shutter") {
+        for (let y = 124; y < 309; y += 8) rect(17, y, 286, 2, "#6d726f");
+        rect(143, 284, 34, 3, "#b4aa92");
+      } else {
+        rect(29, 124, 262, 190, "#555b5a");
+        rect(212, 214, 26, 4, "#bfad8e");
+      }
+    } else if (finish === "capsules") {
+      glaze(15, 72, 290, 221, true);
+      for (const [i, colour] of ["#b94e57", "#357a89", "#b47838"].entries()) {
+        const x = 28 + i * 90;
+        rect(x, 142, 82, 137, colour);
+        rect(x + 6, 149, 70, 75, "#f5e7c8");
+        for (const [dx, dy, shell] of [[19, 195, "#f58c75"], [53, 199, "#e6bc54"], [36, 174, "#8bcfc2"]] as const) {
+          ink.beginPath();
+          ink.arc(x + dx, dy, 14, 0, Math.PI * 2);
+          ink.fillStyle = shell;
+          ink.fill();
+        }
+        rect(x + 25, 250, 32, 14, "#463a36");
+      }
+    } else if (finish === "takeaway") {
+      glaze(13, 72, 222, 163, true);
+      glaze(249, 72, 58, 245, false);
+      for (let i = 0; i < 9; i++) rect(13 + i * 24.67, 84, 24.67, 14, i % 2 ? "#f4dba9" : sign.accent);
+      rect(34, 111, 113, 27, "#e8d9b4");
+      ink.fillStyle = "#493733";
+      ink.font = '700 20px "GTEki Sign JP", sans-serif';
+      ink.fillText("持ち帰り", 90, 125);
+      for (let i = 0; i < 6; i++) {
+        rect(36 + i * 29, 210, 23, 12, i % 2 ? "#d09551" : "#bf7739");
+        rect(34 + i * 29, 221, 27, 3, "#f5e3b7");
+      }
+      rect(8, 233, 232, 8, "#bc9a72");
+      rect(13, 241, 222, 67, "#735142");
+    } else {
+      glaze(12, 72, 72, 245, true);
+      rect(59, 214, 10, 4, "#dfcaa6");
+      glaze(94, 72, 214, 222, true);
+      for (const y of [148, 198, 250]) {
+        for (const [i, colour] of ["#ab6653", "#cca454", "#7f9876", "#586c89", "#ba8462", "#d3c17f"].entries()) {
+          const x = 104 + i * 32;
+          rect(x, y - 20, 24, 20, colour);
+          rect(x + 3, y - 12, 18, 7, "#f7e7c5");
+        }
+        rect(94, y, 214, 5, "#ded1ab");
+      }
+      rect(194, 70, 5, 226, "#3d5249");
+    }
+  });
+
+  // The context band runs from 32.5 + 2.8 m to 32.5 + 3.4 m.
+  const top = 35.9;
+  const panels = faces.flatMap(([a, b, bays]) => {
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const yaw = Math.atan2(-dz, dx);
+    return bays.map((finish, index) => {
+      const i = slots.findIndex(([key]) => key === finish);
+      const t = (index + 0.5) / bays.length;
+      // Offset the face by 8 mm to resolve depth against the backing wall.
+      const panel = new THREE.PlaneGeometry(Math.hypot(dx, dz) / bays.length, top - grade)
+        .rotateY(yaw).translate(a[0] + dx * t + Math.sin(yaw) * 0.008, (grade + top) / 2,
+          a[1] + dz * t + Math.cos(yaw) * 0.008);
+      const uv = panel.getAttribute("uv");
+      for (let v = 0; v < uv.count; v++) {
+        uv.setXY(v, ((i % 4) * cell + 0.5 + uv.getX(v) * (cell - 1)) / canvas.width,
+          1 - (Math.floor(i / 4) * cell + 0.5 + (1 - uv.getY(v)) * (cell - 1)) / canvas.height);
+      }
+      return panel;
+    });
+  });
+  const geometry = mergeGeometries(panels)!;
+  for (const panel of panels) panel.dispose();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "sunshine-60-dori-frontage";
+  return { mesh, dispose() { geometry.dispose(); material.dispose(); texture.dispose(); } };
+}
+
 export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, detailStores: ReturnType<typeof buildDepatoInterior>[]): Promise<StationScene> {
   const { THREE } = ctx;
   let landmarks!: Object3D;
@@ -363,21 +515,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const tower = layouts[0]!;
   const low = ctx.quality === "low";
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
-  // Fit both ground-floor PLATEAU faces shared by the desktop and phone meshes.
-  const streetShops = [
-    buildShopStrip(THREE, {
-      start: [254.68, -7.67, grade],
-      yawDeg: -3.3,
-      counters: [{ width: 4.9, display: "arcade", ja: "夕映えゲーム館", en: "ARCADE", accent: "#514074",
-        secondSign: { ja: "まわる小箱", en: "CAPSULE TOYS", accent: "#28576c" } }],
-    }, toRenderer, low),
-    buildShopStrip(THREE, {
-      start: [267.52, -22.60, grade],
-      yawDeg: 200.2,
-      counters: [{ width: 10.8, display: "cornerMarket", ja: "こもれびスタンド", en: "TAKEAWAY", accent: "#994526", keeper: 0,
-        secondSign: { ja: "こもれびマート", en: "CONVENIENCE", accent: "#265f47" } }],
-    }, toRenderer, low),
-  ];
+  const streetShops = buildStreetFrontage(ctx);
   const [alpaX, alpaZ] = point(-5, 85.5);
   const alpaY = alpa.height("B1");
   // Use the inside of the return wall before Ōdōri turns toward the atrium.
@@ -389,8 +527,9 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       { width: 3.3, ja: "月のしずく", en: "MOON DROP · JEWELRY", accent: "#674f65", display: "jewelry" },
     ],
   }, toRenderer, low);
-  const keepers = buildShopkeepers(THREE, [streetShops.flatMap(strip => strip.keepers), alpaShops.keepers]);
-  group.add(...streetShops.map(strip => strip.mesh), keepers.meshes[0]!);
+  const streetKeeper = { position: toRenderer(264.75, -23.98, grade), yaw: 200.2 * Math.PI / 180, accent: "#994526" };
+  const keepers = buildShopkeepers(THREE, [[streetKeeper], alpaShops.keepers]);
+  group.add(streetShops.mesh, keepers.meshes[0]!);
   const alpaFrontage = new THREE.Group();
   alpaFrontage.name = "alpa-b1-approach-frontage";
   alpaFrontage.visible = false;
@@ -475,7 +614,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       fountain.dispose();
       arcade.dispose();
       lobby.dispose();
-      for (const strip of streetShops) strip.dispose();
+      streetShops.dispose();
       alpaShops.dispose();
       keepers.dispose();
       interiors.forEach(interior => interior.dispose());
