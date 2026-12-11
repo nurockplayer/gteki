@@ -72,6 +72,7 @@ import { createGateNotice, jrGateText } from "../explorer/gateNotice.ts";
 import { nextRequested } from "../next.ts";
 import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
+import { mountPhotoMode, photoModeEnabled } from "./photoMode.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 import { approxArea, mountApproxArea } from "./searchPosition.ts";
 
@@ -530,6 +531,15 @@ export class App {
       if (inspectedView) this.panelFold.fold();
       const { mountSceneInspector } = await import("../explorer/sceneInspector.ts");
       mountSceneInspector(this.explorer.inspectorHost(), this.root, () => this.s.entry?.key ?? "");
+    }
+    if (photoModeEnabled(params)) {
+      const { renderer } = this.explorer;
+      mountPhotoMode(this.root, () => {
+        if (this.explorer.phase !== "ready" || renderer.getContext().isContextLost()) return null;
+        // Render and copy in one task because WebGL clears the presented drawing buffer.
+        this.explorer.simulate(0);
+        return renderer.domElement;
+      }, () => ({ key: this.s.entry?.key ?? "", lang: this.s.lang }));
     }
   }
 
