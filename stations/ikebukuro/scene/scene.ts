@@ -145,6 +145,9 @@ const previewShopStrips = [
       { width: 2.27, ja: "灯窓 写真", en: "TOMADO ID PHOTO", accent: "#654b69", display: "idPhoto" },
     ],
   },
+] as const;
+
+const westShopStrips = [
   {
     // Public-facing return of the surveyed window block, beyond the earlier west row.
     start: [-77.18, 97.54, 27.91],
@@ -275,9 +278,9 @@ function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number,
   mount(0, -124.98, 121.77, 29.26, -22.1, 0.80, 1.01, 0.03);
   mount(1, -126.07, 122.21, 29.26, -22.1, 0.80, 1.01, 0.03);
   const westHall = batch("ikebukuro_west_hall_posters");
-  const meshes = [exit35, westHall];
-  return { meshes, dispose: () => {
-    for (const mesh of meshes) mesh.geometry.dispose();
+  return { exit35, westHall, dispose: () => {
+    exit35.geometry.dispose();
+    westHall.geometry.dispose();
     material.dispose();
     texture.dispose();
   } };
@@ -1103,9 +1106,19 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const shopStrips = ctx.previewNext ? previewShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
   for (const strip of shopStrips) root.add(strip.mesh);
   const passageDressing = ctx.previewNext ? buildPassageDressing(THREE, toRenderer) : null;
-  for (const mesh of passageDressing?.meshes ?? []) root.add(mesh);
+  if (passageDressing) root.add(passageDressing.exit35);
   const shopkeepers = ctx.previewNext ? buildShopkeepers(THREE, shopStrips.map(strip => strip.keepers)) : null;
   for (const mesh of shopkeepers?.meshes ?? []) root.add(mesh);
+  const westStrips = ctx.previewNext ? westShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
+  const westKeepers = ctx.previewNext ? buildShopkeepers(THREE, westStrips.map(strip => strip.keepers)) : null;
+  const westDressing = new THREE.Group();
+  // The opening camera's frustum reaches past the Central walls. Submit the west frontage only on approach.
+  const westApproachX = toRenderer(-48, 0, 0).x;
+  westDressing.visible = false;
+  if (passageDressing && westKeepers) {
+    westDressing.add(passageDressing.westHall, ...westStrips.map(strip => strip.mesh), ...westKeepers.meshes);
+    root.add(westDressing);
+  }
   // Surveyed stair/escalator dressing is visual only. Load after the attached scene's first frame, one GLB at a time.
   const catalogKit = lazyKitCatalog(THREE, ctx, (kitPlacements as unknown as { placements: CatalogPlacement[] }).placements, low, root, env, toRenderer);
 
@@ -1268,6 +1281,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     update: (dt, elapsed, camera) => {
       catalogKit.start();
       if (camera) catalogKit.update(camera);
+      if (camera) westDressing.visible = camera.position.x < westApproachX;
       crowd.update(dt, elapsed);
       ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness });
       streetAmbience?.update();
@@ -1328,6 +1342,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       columnKit.dispose();
       shopKit.dispose();
       for (const strip of shopStrips) strip.dispose();
+      for (const strip of westStrips) strip.dispose();
+      westKeepers?.dispose();
       passageDressing?.dispose();
       shopkeepers?.dispose();
       catalogKit.dispose();
