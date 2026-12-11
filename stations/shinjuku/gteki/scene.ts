@@ -177,29 +177,22 @@ function captureOpeningProbe(T: typeof THREE, pmrem: THREE.PMREMGenerator, surfa
   const room = buildZoneProbeScene({
     ...REFLECTION_PROBE_PALETTES["concourse-cool"],
     ceiling: 0x8b8d90, floor: 0x67635d, wall: 0x777b80,
-    fixture: 0xfff5e9, radiance: steel ? 6 : 9, fixtureSize: [0.55, 8.5],
+    fixture: 0xfff5e9, radiance: steel ? 6 : 9, fixtureSize: [steel ? 0.24 : 0.55, 8.5],
   });
   // Upper-wall strips stay in the reflection at the shallow angles of the opening camera.
   const glow = new T.PlaneGeometry(1, 1);
-  const warm = new T.MeshBasicMaterial({ color: new T.Color(0xffc58b).multiplyScalar(steel ? 3.5 : 5), toneMapped: false });
-  const magenta = new T.MeshBasicMaterial({ color: new T.Color(OEDO_MAGENTA).multiplyScalar(steel ? 3.2 : 1.35), toneMapped: false });
+  const warm = new T.MeshBasicMaterial({ color: new T.Color(steel ? 0xfff5e9 : 0xffc58b).multiplyScalar(5), toneMapped: false });
+  const bandGlow = new T.MeshBasicMaterial({ color: new T.Color(steel ? 0xfff5e9 : OEDO_MAGENTA).multiplyScalar(steel ? 5 : 1.35), toneMapped: false });
   for (const side of [-1, 1]) {
     const sign = new T.Mesh(glow, warm);
     sign.position.set(0, 1.15, side * 4.98);
     sign.rotation.y = side === 1 ? Math.PI : 0;
-    sign.scale.set(6.2, 0.36, 1);
-    const band = new T.Mesh(glow, magenta);
+    sign.scale.set(6.2, steel ? 0.24 : 0.36, 1);
+    const band = new T.Mesh(glow, bandGlow);
     band.position.set(side * 3.98, 0.85, 0);
     band.rotation.y = -side * Math.PI / 2;
-    band.scale.set(8.4, 0.30, 1);
+    band.scale.set(8.4, steel ? 0.24 : 0.30, 1);
     room.scene.add(sign, band);
-    if (steel) {
-      const fascia = new T.Mesh(glow, magenta);
-      fascia.position.set(side * 2.8, 1.98, 0);
-      fascia.rotation.x = Math.PI / 2;
-      fascia.scale.set(0.44, 8.4, 1);
-      room.scene.add(fascia);
-    }
   }
   try {
     // Both quality tiers sample the same HDR range and texel density.
@@ -208,7 +201,7 @@ function captureOpeningProbe(T: typeof THREE, pmrem: THREE.PMREMGenerator, surfa
     room.dispose();
     glow.dispose();
     warm.dispose();
-    magenta.dispose();
+    bandGlow.dispose();
   }
 }
 
@@ -229,12 +222,12 @@ function applyEscalatorProbe(T: typeof THREE, root: THREE.Object3D, texture: THR
     if (!(object instanceof T.Mesh)) return;
     for (const material of [object.material].flat()) {
       if (!(material instanceof T.MeshStandardMaterial) || material.envMap === texture) continue;
-      if (!/^(mat\.esc(Step|Steel)|gteki_escalator_(skirt|frame))$/.test(material.name)) continue;
+      if (!/^(mat\.escSteel|gteki_escalator_(skirt|frame))$/.test(material.name)) continue;
       material.envMap = texture;
       material.envMapIntensity = 1.42;
       material.metalness = 0.85;
       material.roughness = 0.23;
-      if (material.name === "mat.escSteel" || material.name === "gteki_escalator_skirt") retainProbeHighlights(material);
+      retainProbeHighlights(material);
       material.needsUpdate = true;
     }
   });
@@ -563,7 +556,23 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   const sceneQuery = typeof location !== "undefined" && new URLSearchParams(location.search).get("qaSceneQuery") === "1";
   // The kit may remove nosing triangles. Retain that procedural placeholder for camera queries.
   let nosingProxy: THREE.Mesh | undefined;
-  const cameraKit: KitSwap | undefined = kit && { apply: (c) => {
+  const isolateEscalatorSteel = ctx.previewNext && !!ctx.renderer;
+  const sceneKit: KitSwap | undefined = kit || isolateEscalatorSteel ? { apply: (c) => {
+    if (isolateEscalatorSteel) {
+      // Before the static steel merge, the unnamed skirt and rail batch follows the escalator rubber batch.
+      const rubber = c.root.children.findIndex((mesh) => mesh instanceof T.Mesh &&
+        mesh.material instanceof T.MeshStandardMaterial && mesh.material.name === "mat.rubber");
+      const trim = c.root.children[rubber + 1];
+      if (rubber >= 0 && trim instanceof T.Mesh && trim.material instanceof T.MeshStandardMaterial && trim.material.name === "mat.steel") {
+        const shared = trim.material;
+        const steel = c.track(shared.clone());
+        steel.name = "mat.escSteel";
+        steel.onBeforeCompile = shared.onBeforeCompile;
+        steel.customProgramCacheKey = shared.customProgramCacheKey;
+        trim.material = steel;
+      }
+    }
+    if (!kit) return null;
     const nosing = c.root.children.find((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.Material).name === "mat.nosing") as THREE.Mesh | undefined;
     if (nosing) {
       const material = new T.MeshBasicMaterial({ visible: false, side: (nosing.material as THREE.Material).side });
@@ -575,7 +584,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       nosingProxy.userData = { ...nosing.userData, tightCulling: true };
     }
     return kit.apply(c);
-  } };
+  } } : undefined;
   let envTarget: THREE.WebGLRenderTarget | null = null;
   let concourseProbe: THREE.WebGLRenderTarget | undefined;
   let escalatorProbe: THREE.WebGLRenderTarget | undefined;
@@ -591,7 +600,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     });
   };
   const previewLook = options.previewLook;
-  const built = buildStation(sceneBundle, plan as unknown as Plan, { ...options, quality: ctx.quality, previewNext: ctx.previewNext, reuseLayout: true, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}),
+  const built = buildStation(sceneBundle, plan as unknown as Plan, { ...options, quality: ctx.quality, previewNext: ctx.previewNext, reuseLayout: true, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(sceneKit ? { kit: sceneKit } : {}),
     ...(previewLook ? { previewLook: { ...previewLook, async shaft() {
       const shaft = await previewLook.shaft();
       if (envTarget) applyEnvironment(shaft.root, envTarget.texture);
