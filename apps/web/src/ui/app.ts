@@ -170,6 +170,7 @@ export class App {
     route: null, noPath: null, filter: null, openNow: false, polyline: [], instructions: [], activeInstruction: 0,
   };
   private explorer!: Explorer;
+  private disposeCatCameos?: () => void;
   private readonly editingSearch = { from: false, to: false };
   private panelFold!: PanelFold;
   private readonly identityView = new StationIdentityView();
@@ -248,6 +249,7 @@ export class App {
   }
 
   dispose(): void {
+    this.disposeCatCameos?.();
     this.ui.minimap.dispose();
   }
 
@@ -346,6 +348,14 @@ export class App {
     const arrival = wanted === "ikebukuro" && from === null && to === null &&
       (jump === "central" || (jump === "sunshine" && this.explorer.previewNext)) ? jump : undefined;
     await this.openStation(entry, from, to, false, arrival, freshOpening && !arrival);
+    if (this.explorer.previewNext) {
+      const { mountCatCameoHud } = await import("./catCameoHud.ts");
+      this.disposeCatCameos = mountCatCameoHud(this.root, this.explorer, params, () => ({
+        station: this.stationReady && !this.explorer.sceneError ? this.s.loaded?.key ?? "" : "",
+        lang: this.s.lang,
+        blocked: this.railRide !== null || this.ui.coverage.open,
+      }));
+    }
   }
 
   // ---- Layout ----------------------------------------------------------------------
