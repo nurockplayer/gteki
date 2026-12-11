@@ -15,6 +15,7 @@ groupLicenses	function	apps/web/src/creditLine.ts
 CAT_MODEL_CREDIT	const	apps/web/src/credits.ts
 DataFileCredit	interface	apps/web/src/credits.ts
 FactsOnlyCredit	interface	apps/web/src/credits.ts
+GINGER_CAT_MODEL_CREDIT	const	apps/web/src/credits.ts
 MODEL_CREDITS	const	apps/web/src/credits.ts
 ModelCredit	interface	apps/web/src/credits.ts
 OverrideCredit	interface	apps/web/src/credits.ts
@@ -63,6 +64,7 @@ CAT_AVATAR_HEIGHT_M	const	apps/web/src/explorer/avatarSelection.ts
 CatGait	type	apps/web/src/explorer/avatarSelection.ts
 CatGaitChoice	type	apps/web/src/explorer/avatarSelection.ts
 DEFAULT_AVATAR_GLB_URL	const	apps/web/src/explorer/avatarSelection.ts
+GINGER_CAT_GLB_URL	const	apps/web/src/explorer/avatarSelection.ts
 SOFT_AVATAR_GLB_URL	const	apps/web/src/explorer/avatarSelection.ts
 avatarGlbUrl	function	apps/web/src/explorer/avatarSelection.ts
 avatarKind	function	apps/web/src/explorer/avatarSelection.ts
@@ -83,6 +85,9 @@ pushOut	function	apps/web/src/explorer/bodyCollision.ts
 slideAlong	function	apps/web/src/explorer/bodyCollision.ts
 CameraCut	class	apps/web/src/explorer/cameraCut.ts
 injectCut	function	apps/web/src/explorer/cameraCut.ts
+catCameraEnabled	function	apps/web/src/explorer/catCameraWiring.ts
+placeStrayCamera	function	apps/web/src/explorer/catCameraWiring.ts
+stepStrayCamera	function	apps/web/src/explorer/catCameraWiring.ts
 CAT_VERB_SECONDS	const	apps/web/src/explorer/catMeow.ts
 CatPose	type	apps/web/src/explorer/catMeow.ts
 MEOW_SECONDS	const	apps/web/src/explorer/catMeow.ts
