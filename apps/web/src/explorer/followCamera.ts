@@ -64,15 +64,15 @@ export const FOLLOW = {
 } as const;
 
 /**
- * Cat camera sits ~0.7 m high with a near-level look, so the station fills the frame and the cat is small
- * and low. Overhead signs are visible by looking up; numbers chosen from runtime shots on #854.
+ * Waist-level cat follow framing, about 1 m above the cat's feet with a 1.9 m boom
+ * and a gentle downward aim that leaves room for the station ahead.
  */
-export const FOLLOW_CAT = { pivotY: 0.42, shoulder: 0.2, distance: 2.4, lift: 0.12, drop: 0, pitch: 0 } as const;
+export const FOLLOW_CAT = { pivotY: 0.58, shoulder: 0.2, distance: 1.9, lift: 0.2, drop: 0, pitch: -0.04 } as const;
 
 /** D2 preview framing, in metres above/behind the cat's feet. */
-export const FOLLOW_CAT_NEXT = { pivotY: 0.42, shoulder: 0.2, distance: 2.25, lift: 0.218, drop: 0, pitch: 0 } as const;
+export const FOLLOW_CAT_NEXT = { pivotY: 0.58, shoulder: 0.2, distance: 1.9, lift: 0.2, drop: 0, pitch: -0.04 } as const;
 export const CAT_SCALE = {
-  distance: 1.16, pitch: 0.04, levelHeight: 0.33, downhillHeight: 0.59,
+  distance: 1.9, pitch: -0.05, levelHeight: 0.95, downhillHeight: 1.18,
   opening: {
     desktop: { heading: 174, distance: 1.30, height: 0.59, pitch: -12, fov: 65, shoulder: 0.20 },
     phone: { heading: 174, distance: 1.24, height: 0.59, pitch: -10, fov: 86, shoulder: 0.12 },
