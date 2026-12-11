@@ -13,6 +13,8 @@ interface StrayCameraFrame extends CatCameraInput {
   mode: ExplorerMode;
   thirdPersonFollow: boolean;
   escalatorLocked: boolean;
+  walkPitchOffset?: number;
+  walkDistanceOffset?: number;
 }
 
 export function catCameraEnabled(params: URLSearchParams): boolean {
@@ -21,8 +23,15 @@ export function catCameraEnabled(params: URLSearchParams): boolean {
 
 export function stepStrayCamera(previous: CatCameraState | null, frame: StrayCameraFrame, dt: number): CatCameraState | null {
   if (frame.mode === "overview" || !frame.thirdPersonFollow || frame.escalatorLocked) return null;
-  const preset = CAT_CAMERA_PRESETS.stray;
-  return previous && !frame.snap
+  const base = CAT_CAMERA_PRESETS.stray;
+  const distance = frame.walkDistanceOffset ?? 0;
+  const preset = {
+    ...base,
+    pitch: base.pitch + (frame.walkPitchOffset ?? 0),
+    idleDistance: base.idleDistance + distance,
+    runDistance: base.runDistance + distance,
+  };
+  return previous && !frame.snap && !frame.reducedMotion
     ? stepCatCameraRig(previous, frame, dt, preset)
     : createCatCameraState({ ...frame, snap: true }, preset);
 }
@@ -49,6 +58,23 @@ export function placeStrayCamera(
   if (camera.fov !== fovDeg) {
     camera.fov = fovDeg;
     camera.updateProjectionMatrix();
+  }
+  if (targets.length) {
+    // A wall alongside the boom can miss the centre ray and still intersect the near plane.
+    const corner = new THREE.Vector3();
+    for (const x of [-1, 1]) {
+      for (const y of [-1, 1]) {
+        corner.set(x, y, -1).applyMatrix4(camera.projectionMatrixInverse).applyQuaternion(camera.quaternion);
+        ray.far = corner.length();
+        ray.set(camera.position, corner.normalize());
+        const hit = castCamera(ray, targets, sides)[0];
+        if (hit) {
+          const retreat = hit.distance - ray.far - 0.001;
+          camera.position.addScaledVector(corner, retreat);
+          target.addScaledVector(corner, retreat);
+        }
+      }
+    }
   }
   return target;
 }
