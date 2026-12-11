@@ -744,8 +744,13 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   });
   root.add(goods);
 
+  const localPosition = new THREE.Vector3();
   return {
     root, walkable, colliders, cameraBlockers, update,
+    occupies(position: T.Vector3) {
+      const { x, y, z } = root.worldToLocal(localPosition.copy(position));
+      return y >= -0.5 && y < layout.height("1F") - base && x >= left && x <= right && z >= front && z <= back;
+    },
     dispose() {
       root.removeFromParent();
       root.traverse(o => { if ((o as T.Mesh).isMesh) (o as T.Mesh).geometry.dispose(); });
