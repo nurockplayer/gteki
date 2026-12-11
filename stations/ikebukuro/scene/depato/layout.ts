@@ -67,7 +67,7 @@ export interface DepatoInput {
     finish: "food-hall" | "retail-tile";
     directory?: "framed";
     replaceStock?: boolean;
-    features: { point: PlanPoint; listing: number; facing?: number; width?: number; goods?: GoodsTones; display?: Display }[];
+    features: { point: PlanPoint; listing: number; facing?: number; width?: number; fasciaDrop?: number; goods?: GoodsTones; display?: Display }[];
     tables?: PlanPoint[];
     racks?: PlanPoint[];
     figures?: PlanPoint[];
@@ -145,7 +145,7 @@ type Display = "food" | "dining" | "fashion" | "accessories" | "beauty" | "neutr
 type RetailBayKind = "fragrance" | "boutique" | "accessories";
 type Counter = {
   x: number; z: number; facing: number; listing?: number; showcaseWidth?: number;
-  dressed?: boolean; kind?: RetailBayKind; display?: Display; goods?: GoodsTones;
+  dressed?: boolean; kind?: RetailBayKind; display?: Display; goods?: GoodsTones; fasciaDrop?: number;
 };
 
 function listingDisplay(category = ""): Display {
@@ -231,14 +231,14 @@ export function depatoFrontages(
   const palette = treatment?.palette ?? plan.input.palette;
   const showcases = treatment?.display === "showcases";
   const usesCase = (display: Display) => showcases || Boolean(palette && display === "food");
-  const featured: Counter[] = treatment?.features.map(({ point: [x, z], listing, facing = Math.sign(bank.x - x), width = 4, goods, display: authoredDisplay }) => {
+  const featured: Counter[] = treatment?.features.map(({ point: [x, z], listing, facing = Math.sign(bank.x - x), width = 4, fasciaDrop, goods, display: authoredDisplay }) => {
     const category = tenants[listing]!.category ?? "";
     const display = authoredDisplay ?? (plan.input.store.id === "lumine-ikebukuro" && (category === "フラワー" || category === "時計") ? "accessories" :
       plan.input.store.id === "lumine-ikebukuro" && (category === "コスメショップ" || category === "フレグランス") ? "beauty" : listingDisplay(category));
     const kind = showcases ? undefined : display === "beauty" ? "fragrance" : display === "fashion" ? "boutique" :
       display === "accessories" ? "accessories" : undefined;
     const dressed = usesCase(display) || Boolean(palette && (category === "カフェ" || authoredDisplay === "dining"));
-    return { x, z, facing, listing, kind, display, goods, dressed, showcaseWidth: width };
+    return { x, z, facing, listing, kind, display, goods, fasciaDrop, dressed, showcaseWidth: width };
   }) ?? [];
   for (const { point: [x, z], tenant } of showcase?.bays ?? []) {
     const listing = tenants.findIndex(name => name.ja === tenant);

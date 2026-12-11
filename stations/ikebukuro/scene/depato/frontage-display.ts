@@ -118,7 +118,7 @@ export function buildFrontageDisplay(
       }
     }
   };
-  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind, display, goods: caseTones }, i) => {
+  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind, display, fasciaDrop, goods: caseTones }, i) => {
     const span = (showcaseWidth ?? width) - 0.16;
     const fasciaSpan = Math.min(palette ? 3.35 : 1.8, span);
     const fasciaDepth = palette ? 0.52 : 0.31;
@@ -263,10 +263,13 @@ export function buildFrontageDisplay(
       return;
     }
     if (dressed) {
-      const caseSpan = span, signY = fasciaHeight(clear, true);
+      const caseSpan = span, signY = fasciaHeight(clear, true) - (fasciaDrop ?? 0);
       const tones = caseTones ?? goodsFamilies[(listing ?? i) % goodsFamilies.length]!;
       const base = phone ? 0.57 : 0.55;
-      box(0, base / 2, 0, 1.04, base, caseSpan, wall ?? "#f4e6cf");
+      const arrivalStock = fasciaDrop !== undefined;
+      const plinth = arrivalStock ? 0.10 : 0;
+      if (plinth) box(0, plinth / 2, 0, 1.04, plinth, caseSpan, "#65432b");
+      box(0, (base + plinth) / 2, 0, 1.04, base - plinth, caseSpan, wall ?? "#f4e6cf");
       if (palette) {
         const canopyDepth = lumine ? 0.28 : fasciaDepth;
         box(0, 0.034, 0, 1.05, 0.068, caseSpan, trim);
@@ -356,9 +359,7 @@ export function buildFrontageDisplay(
       box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, "#ffda9d");
       box(-0.48, 0.815, 0, 0.05, 0.21, caseSpan - 0.06, "#fff2c2");
       box(0.066, 0.699, 0, 0.014, 0.032, caseSpan - 0.06, "#fff5d4");
-      const arrivalStock = style === styles["seibu-ikebukuro"] && floor.level === "B1" && caseTones;
-      if (arrivalStock) box(0, 0.05, 0, 1.05, 0.10, caseSpan, "#65432b");
-      const items = arrivalStock ? 9 : phone ? 4 : 14;
+      const items = arrivalStock ? 7 : phone ? 4 : 14;
       const pitch = arrivalStock ? caseSpan / items : caseSpan / (items + 1);
       for (const [dx, shelfY] of [[0.29, 0.57], [-0.16, 0.71]] as const) {
         for (let j = 0; j < items; j++) {

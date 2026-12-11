@@ -93,9 +93,9 @@ it("opens onto dressed Seibu B1F rows from the South Passage within the phone-lo
     const dressed = counters.filter(bay => bay.dressed);
     console.info(`Seibu B1F phone-low arrival: ${triangles} triangles / ${draws} draws / ${dressed.length} of ${sourced.length} dressed fronts`);
     for (const side of [-1, 1]) {
-      const row = dressed.filter(bay => Math.sign(bay.x - avatar.x) === side && bay.facing === -side && Math.abs(bay.x - avatar.x) < 4);
-      expect(row.some(bay => bay.z > avatar.z && bay.z <= avatar.z + 5), `counter starts at the entrance on side ${side}`).toBe(true);
-      expect(row.filter(bay => bay.z > avatar.z && bay.z <= avatar.z + 17).length, `counter row on side ${side}`).toBeGreaterThanOrEqual(3);
+      const row = dressed.filter(bay => Math.sign(bay.x - avatar.x) === side && bay.facing === -side && Math.abs(bay.x - avatar.x) < 4.5);
+      expect(row.some(bay => bay.z > avatar.z && bay.z <= avatar.z + 10), `counter starts at the entrance on side ${side}`).toBe(true);
+      expect(row.filter(bay => bay.z > avatar.z && bay.z <= avatar.z + 19).length, `counter row on side ${side}`).toBeGreaterThanOrEqual(3);
     }
     expect(dressed.map(bay => floor.tenants[bay.listing!]!.ja).sort()).toEqual(sourced.map(tenant => tenant.ja).sort());
     expect(signs.map(sign => sign.text[0]).sort()).toEqual(sourced.map(tenant => tenant.ja).sort());

@@ -540,7 +540,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         signFace(marker,x,l.y+2.2,z,Math.PI);
       }
       if(!phone && l.counters.some(bay=>bay.dressed)){
-        const panels=l.counters.filter(bay=>bay.dressed).flatMap(({x,z,facing,showcaseWidth=l.counterWidth})=>[
+        const panels=l.counters.filter(bay=>bay.dressed && bay.fasciaDrop===undefined).flatMap(({x,z,facing,showcaseWidth=l.counterWidth})=>[
           cube(x+facing*0.52,l.y+0.745,z,0.014,0.35,showcaseWidth-0.16),
           ...[-1,1].map(side=>cube(x,l.y+0.745,z+side*(showcaseWidth-0.18)/2,1.04,0.35,0.014)),
         ]);

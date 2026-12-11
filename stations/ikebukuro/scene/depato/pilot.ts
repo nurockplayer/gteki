@@ -74,9 +74,10 @@ const plan = () => depatoLayout({
     B1: {
       display: "showcases", finish: "food-hall", directory: "framed",
       // Leave an open landing and a visible gap between the two-sided rows' cases.
-      features: ([1, -1] as const).flatMap((facing, side) => [77, 82.2, 87.4, 92.6].map((z, i) => ({
-        point: [15 - facing * 3.6, z] satisfies PlanPoint,
-        listing: i * 2 + side, facing, width: 3.2,
+      features: ([1, -1] as const).flatMap((facing, side) => [81.8, 85.9, 90, 94.5].map((z, i) => ({
+        point: [15 - facing * 4.25, z] satisfies PlanPoint,
+        listing: i * 2 + side, facing, width: i < 2 ? 2.12 : 3.2,
+        fasciaDrop: i < 2 ? 0.30 : undefined,
         goods: ([
           ["#884221", "#b56314", "#cf8a32"],
           ["#59311f", "#9e4923", "#b96a2a"],
