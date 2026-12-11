@@ -64,13 +64,13 @@ export const FOLLOW = {
 } as const;
 
 /**
- * Waist-level cat follow framing, about 1 m above the cat's feet with a 1.9 m boom
- * and a gentle downward aim that leaves room for the station ahead.
+ * Waist-level cat follow framing. The 2.4 m boom leaves room for the cat's feet
+ * when the camera tilts up toward station signs.
  */
-export const FOLLOW_CAT = { pivotY: 0.58, shoulder: 0.2, distance: 1.9, lift: 0.2, drop: 0, pitch: -0.04 } as const;
+export const FOLLOW_CAT = { pivotY: 0.5, shoulder: 0.2, distance: 2.4, lift: 0.078, drop: -0.181, pitch: -0.09 } as const;
 
 /** D2 preview framing, in metres above/behind the cat's feet. */
-export const FOLLOW_CAT_NEXT = { pivotY: 0.58, shoulder: 0.2, distance: 1.9, lift: 0.2, drop: 0, pitch: -0.04 } as const;
+export const FOLLOW_CAT_NEXT = { pivotY: 0.5, shoulder: 0.2, distance: 2.4, lift: 0.078, drop: -0.181, pitch: -0.09 } as const;
 export const CAT_SCALE = {
   distance: 1.9, pitch: -0.05, levelHeight: 0.95, downhillHeight: 1.18,
   opening: {

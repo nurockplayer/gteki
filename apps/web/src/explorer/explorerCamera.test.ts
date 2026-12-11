@@ -539,7 +539,7 @@ describe("default cat stair framing", () => {
     for (let i = 0; i < 120; i++) place(state);
     const pose = followPose(new THREE.Vector3(0, FOLLOW_CAT.pivotY, 0), 0, FOLLOW_CAT.pitch, 0.2 * Math.min(1, aspect), 0.218, 0);
     expect(state.camera.position.distanceTo(pose.pivot.clone().addScaledVector(pose.back, aspect >= 1 ? 2.25 : 2.4))).toBeLessThan(0.001);
-    expect(state.camDistance).toBe(1.9);
+    expect(state.camDistance).toBe(2.4);
     expect(state.setFov.mock.lastCall?.[0]).toBe(aspect >= 1 ? 55 : 65);
   });
 
@@ -554,8 +554,8 @@ describe("default cat stair framing", () => {
     // Includes the final boom collision cast, with no default body-clearance casts.
     expect(casts).toHaveBeenCalledTimes(4);
     expect(state.camera.position.x).toBeCloseTo(0.2, 10);
-    expect(state.camera.position.y).toBeCloseTo(1.02, 2);
-    expect(state.camera.position.z).toBeCloseTo(1.85, 2);
+    expect(state.camera.position.y).toBeCloseTo(0.90, 2);
+    expect(state.camera.position.z).toBeCloseTo(2.37, 2);
     expect(state.camera.getWorldDirection(new THREE.Vector3()).y).toBeLessThan(0);
     expect(state.setFov.mock.lastCall?.[0]).toBe(50);
   });
@@ -607,7 +607,7 @@ describe("default cat stair framing", () => {
       place(state);
       expect(THREE.MathUtils.radToDeg(before.angleTo(state.camera.quaternion))).toBeLessThanOrEqual(3);
     }
-    const pose = followPose(new THREE.Vector3(0, FOLLOW_CAT.pivotY, 0), 0, FOLLOW_CAT.pitch, 0.2 * Math.min(1, aspect), FOLLOW_CAT.lift, 0);
+    const pose = followPose(new THREE.Vector3(0, FOLLOW_CAT.pivotY, 0), 0, FOLLOW_CAT.pitch, 0.2 * Math.min(1, aspect), FOLLOW_CAT.lift, FOLLOW_CAT.drop);
     const expected = new THREE.PerspectiveCamera();
     expected.position.copy(pose.pivot).addScaledVector(pose.back, FOLLOW_CAT.distance);
     expected.lookAt(pose.target);
