@@ -559,17 +559,17 @@ export async function loadShopKit(
         const rows = opening ? Math.max(6, Math.ceil(atlasCells / cols)) : Math.ceil(atlasCells / cols);
         const canvas = document.createElement("canvas"); canvas.width = cols * cell; canvas.height = rows * cell;
         const g = canvas.getContext("2d", { willReadFrequently: true })!;
-        const rect = (x: number, y: number, w: number, h: number, colour: string) => { g.fillStyle = colour; g.fillRect(x, y, w, h); };
+        const rect = (x: number, y: number, w: number, h: number, colour: string | CanvasGradient) => { g.fillStyle = colour; g.fillRect(x, y, w, h); };
         const poly = (points: number[], colour: string) => { g.fillStyle = colour; g.beginPath(); g.moveTo(points[0]!, points[1]!); for (let i = 2; i < points.length; i += 2) g.lineTo(points[i]!, points[i + 1]!); g.closePath(); g.fill(); };
         for (let index = 0; index < atlasCells; index++) {
           g.save(); g.translate((index % cols) * cell, Math.floor(index / cols) * cell); g.scale(cell / 512, cell / 512);
           if (index >= stallStart) {
             paintOpeningDressing(g, index - stallStart);
           } else if (index >= posterStart) {
-            const [title, subtitle, colour] = [
+            const [title, subtitle, colour] = ([
               ["珈琲", "FRESH COFFEE", "#254d54"], ["焼きたて", "FRESH BAKES", "#9b4e32"],
               ["お弁当", "LUNCH MENU", "#5b435b"], ["お菓子", "SWEET GIFTS", "#8d5368"],
-            ][index - posterStart]!;
+            ] as const)[index - posterStart]!;
             rect(0, 0, 512, 512, colour);
             rect(22, 22, 468, 468, "#f0d7a3");
             rect(34, 34, 444, 444, colour);
