@@ -594,6 +594,11 @@ isAccessibleToilet	function	apps/web/src/ui/barrierFree.ts
 BootStage	type	apps/web/src/ui/bootCard.ts
 FrameReadiness	class	apps/web/src/ui/bootCard.ts
 bootProgress	function	apps/web/src/ui/bootCard.ts
+catProfilesForLang	function	apps/web/src/ui/catSwitcherHud.ts
+catSwitcherEnabled	function	apps/web/src/ui/catSwitcherHud.ts
+createCatSwitcherHud	function	apps/web/src/ui/catSwitcherHud.ts
+formatCatSwitchToast	function	apps/web/src/ui/catSwitcherHud.ts
+withCatQueryParam	function	apps/web/src/ui/catSwitcherHud.ts
 CATEGORY_ORDER	const	apps/web/src/ui/categoryFilter.ts
 categoriesIn	function	apps/web/src/ui/categoryFilter.ts
 AriaAttrs	type	apps/web/src/ui/combobox.ts
