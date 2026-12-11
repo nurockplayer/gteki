@@ -635,7 +635,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   for (const { a, b, zMin, zMax } of x39LandingGuards) {
     const start = x39(a.x, a.y, zMax), end = x39(b.x, b.y, zMax);
     rail(start, end);
-    for (const t of [0, 1 / 3, 2 / 3, 1]) {
+    for (const t of [0, 0.25, 0.75, 1]) {
       const top = start.clone().lerp(end, t);
       rail(top.clone().setY(zMin - 0.04), top);
     }
