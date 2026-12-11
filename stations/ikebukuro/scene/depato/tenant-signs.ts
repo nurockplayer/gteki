@@ -10,7 +10,9 @@ export function buildTenantSigns(
   tenants: { ja: string; en: string }[], showcaseFasciaY = fasciaY, fragranceFasciaY = showcaseFasciaY,
   uniform = false, lumine = false, spaceOnly = false,
 ) {
-  const atlasPx = 1024, pxPerMetre = 168;
+  // A dense showcase hall needs both aisle and end labels. Keep them in fewer draws with a larger page.
+  const atlasPx = bays.length > 100 && bays.every(bay => bay.dressed) ? 2048 : 1024;
+  const pxPerMetre = 168;
   const retail = uniform || bays.some(bay => bay.kind !== undefined);
   const rasterScale = retail ? 2 : 1;
   const pages: { canvas: HTMLCanvasElement | null; pieces: T.BufferGeometry[]; ends: T.BufferGeometry[]; listings: number[] }[] = [];

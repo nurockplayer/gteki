@@ -300,8 +300,10 @@ export function depatoFrontages(
     }
     counters = rows.sort((a,b) => a.distance - b.distance).flatMap(row => row.counters);
   } else {
-    counters.sort((a,b) => Math.hypot(a.x-(enter?.point[0] ?? bank.x),a.z-entranceZ) -
-      Math.hypot(b.x-(enter?.point[0] ?? bank.x),b.z-entranceZ));
+    // Fill the flanks of the showcase aisle before stocking the side rows.
+    const spine = ({ x }: Counter) => showcase && Math.abs(x - bank.x) < 2.4 ? 1 : 0;
+    const distance = ({ x, z }: Counter) => Math.hypot(x - (enter?.point[0] ?? bank.x), z - entranceZ);
+    counters.sort((a, b) => spine(b) - spine(a) || distance(a) - distance(b));
   }
   if (featured.length) {
     counters = counters.filter(({ x, z }) => !featured.some(bay => {
@@ -314,7 +316,7 @@ export function depatoFrontages(
   }
   const bays = counters.length + featured.length;
   const placed = Math.min(counters.length, listings.length);
-  if (!showcases && placed && (width === 1.5 || floor.tenant_coverage === "complete")) counters.length = placed;
+  if (placed && (floor.tenant_coverage === "complete" || (!showcases && width === 1.5))) counters.length = placed;
   counters = [...featured, ...counters.map((counter, i) => {
     const listing = listings[i];
     const display = treatment?.display === "categories" || palette ? listingDisplay(tenants[listing!]?.category) : undefined;
