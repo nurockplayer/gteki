@@ -14,7 +14,7 @@ function platformPayoff(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOp
   const folded = vertices.clone();
   const columns = cloth.parameters.widthSegments + 1;
   const stitches = mat.children.slice(1).map(thread => ({ thread, folded: thread.position.clone() }));
-  const floorPosition = new T.Vector3(0, 0.012, 0.68);
+  const floorPosition = new T.Vector3(0, 0.012, 1.04);
   const floorRotation = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0));
   const releasePosition = new T.Vector3(), releaseRotation = new T.Quaternion();
   const { smoothstep, lerp } = T.MathUtils;
@@ -26,7 +26,7 @@ function platformPayoff(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOp
     approach(position: THREE.Vector3) {
       if (elapsed !== undefined || position.distanceToSquared(arrival) > 1.2 ** 2) return;
       elapsed = 0;
-      rig.root.position.set(arrival.x + 0.75, arrival.y, arrival.z + 1.18);
+      rig.root.position.set(arrival.x + 1.04, arrival.y, arrival.z + 1.39);
       rig.root.rotation.y = -2.2;
     },
     update(dt: number) {
@@ -36,8 +36,8 @@ function platformPayoff(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOp
       const withdraw = smoothstep(elapsed, 1.12, 1.8);
       rig.chest.rotation.x = lerp(lerp(openingChest, 1.38, lower), 0.60, withdraw);
       for (const { limb, shoulder, elbow, wrist } of arms) {
-        limb.shoulder.rotation.x = lerp(lerp(shoulder, -1.52, lower), -0.78, withdraw);
-        limb.elbow.rotation.x = lerp(lerp(elbow, -0.12, lower), -0.24, withdraw);
+        limb.shoulder.rotation.x = lerp(lerp(shoulder, -1.79, lower), -0.78, withdraw);
+        limb.elbow.rotation.x = lerp(elbow, -0.24, lower);
         limb.hand.rotation.x = lerp(wrist, 0.18, lower);
       }
       if (elapsed < 0.65) return;
