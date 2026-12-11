@@ -344,12 +344,12 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   // The rack, cycle and shop furniture sit outside the through walking line.
   for (const z of [-7.80, -7.17]) {
     const rack = 0x737f7d;
-    post(-17.9, 0.32, z, 0.036, 0.64, rack);
-    post(-16.95, 0.32, z, 0.036, 0.64, rack);
-    tube([-17.9, 0.64, z], [-16.95, 0.64, z], 0.036, rack);
+    post(-14.9, 0.32, z, 0.036, 0.64, rack);
+    post(-13.95, 0.32, z, 0.036, 0.64, rack);
+    tube([-14.9, 0.64, z], [-13.95, 0.64, z], 0.036, rack);
   }
   const bikeZ = -6.93, bikeMetal = 0x354440, bikePaint = 0x438472;
-  for (const x of [-18, -16.88]) {
+  for (const x of [-15, -13.88]) {
     add(new THREE.TorusGeometry(0.317, 0.025, 6, 24), 0x363738, x, 0.342, bikeZ);
     add(new THREE.TorusGeometry(0.292, 0.011, 6, 24), 0xadafab, x, 0.342, bikeZ);
     for (const a of [0, Math.PI / 3, 2 * Math.PI / 3]) {
@@ -357,30 +357,30 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
       tube([x - dx, 0.342 - dy, bikeZ], [x + dx, 0.342 + dy, bikeZ], 0.006, 0x969894);
     }
   }
-  const rear: [number, number, number] = [-16.88, 0.342, bikeZ];
-  const crank: [number, number, number] = [-17.23, 0.36, bikeZ];
-  const saddle: [number, number, number] = [-17.12, 0.86, bikeZ];
-  const stem: [number, number, number] = [-17.84, 0.81, bikeZ];
+  const rear: [number, number, number] = [-13.88, 0.342, bikeZ];
+  const crank: [number, number, number] = [-14.23, 0.36, bikeZ];
+  const saddle: [number, number, number] = [-14.12, 0.86, bikeZ];
+  const stem: [number, number, number] = [-14.84, 0.81, bikeZ];
   for (const [a, b] of [[rear, crank], [rear, saddle], [crank, saddle], [crank, stem], [saddle, stem]] as const) {
     tube(a, b, 0.026, bikePaint);
   }
-  tube(stem, [-18, 0.342, bikeZ], 0.026, bikeMetal);
-  tube(stem, [-17.81, 0.98, bikeZ], 0.022, bikeMetal);
-  tube([-17.81, 0.98, bikeZ - 0.20], [-17.81, 0.98, bikeZ + 0.20], 0.02, bikeMetal);
+  tube(stem, [-15, 0.342, bikeZ], 0.026, bikeMetal);
+  tube(stem, [-14.81, 0.98, bikeZ], 0.022, bikeMetal);
+  tube([-14.81, 0.98, bikeZ - 0.20], [-14.81, 0.98, bikeZ + 0.20], 0.02, bikeMetal);
   box(saddle[0], 0.90, bikeZ, 0.23, 0.056, 0.15, 0x343333);
 
   for (const z of [-7.30, -6.72]) {
-    tube([-14.94, 0.04, z], [-14.68, 0.94, z], 0.032, 0x70513d);
-    tube([-14.43, 0.04, z], [-14.68, 0.94, z], 0.032, 0x70513d);
+    tube([-11.94, 0.04, z], [-11.68, 0.94, z], 0.032, 0x70513d);
+    tube([-11.43, 0.04, z], [-11.68, 0.94, z], 0.032, 0x70513d);
   }
-  add(new THREE.BoxGeometry(0.065, 0.69, 0.66).rotateZ(-0.28), 0x765541, -14.78, 0.57, -7.01);
-  add(new THREE.BoxGeometry(0.012, 0.57, 0.54).rotateZ(-0.28), 0x315950, -14.817, 0.581, -7.01);
+  add(new THREE.BoxGeometry(0.065, 0.69, 0.66).rotateZ(-0.28), 0x765541, -11.78, 0.57, -7.01);
+  add(new THREE.BoxGeometry(0.012, 0.57, 0.54).rotateZ(-0.28), 0x315950, -11.817, 0.581, -7.01);
   for (const [y, width] of [[0.75, 0.31], [0.64, 0.39], [0.53, 0.33], [0.45, 0.27]] as const) {
-    add(new THREE.BoxGeometry(0.006, 0.018, width).rotateZ(-0.28), 0xe9d8ae, -14.828 + (y - 0.58) * 0.28, y, -7.01);
+    add(new THREE.BoxGeometry(0.006, 0.018, width).rotateZ(-0.28), 0xe9d8ae, -11.828 + (y - 0.58) * 0.28, y, -7.01);
   }
-  box(-11.55, 0.24, -7.05, 1.65, 0.48, 0.76, 0x6e7270);
-  box(-11.55, 0.49, -7.05, 1.72, 0.075, 0.82, 0x89857a);
-  for (const [x, h, colour] of [[-12.06, 0.69, 0x61774b], [-11.55, 0.78, 0x789358], [-11.04, 0.67, 0x536e52]] as const) {
+  box(-8.55, 0.24, -7.05, 1.65, 0.48, 0.76, 0x6e7270);
+  box(-8.55, 0.49, -7.05, 1.72, 0.075, 0.82, 0x89857a);
+  for (const [x, h, colour] of [[-9.06, 0.69, 0x61774b], [-8.55, 0.78, 0x789358], [-8.04, 0.67, 0x536e52]] as const) {
     add(new THREE.IcosahedronGeometry(0.37, 1).scale(1, 0.85, 0.89), colour, x, h, -7.05);
   }
   const furnitureMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
