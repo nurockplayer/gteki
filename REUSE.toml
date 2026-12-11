@@ -86,6 +86,12 @@ precedence = "override"
 SPDX-FileCopyrightText = "guillaume bolis; modifications GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
+[[annotations]]
+path = "apps/web/public/avatars/cat-ginger.glb"
+precedence = "override"
+SPDX-FileCopyrightText = ["Project owner (AI-generated with Tencent Hunyuan 3D Global)", "Sphynx Cat gaits by Animal Animator", "Export modifications by GTEki contributors"]
+SPDX-License-Identifier = "LicenseRef-cat-ginger-v8b-hunyuan AND CC-BY-4.0"
+
 # --- 3. AI-generated 2D images: CC0-1.0 ----------------------------------------------------
 # Generated 2026-10-20 with OpenAI image generation through Codex; prompts, hashes and the
 # "AI-generated" label are in assets/library/source/posters/provenance.json. Fictional only:
