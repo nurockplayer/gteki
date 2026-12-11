@@ -1617,7 +1617,7 @@ export class Explorer {
     this.stationCaches.remember(station.key, station.scene);
     const bundle = station.bundle;
     this.graph = buildGraphView(bundle, router, station.privateRegions);
-    this.routablePts = routablePoints(bundle, (e) => router.isTraversable(e, DEFAULT_PROFILE));
+    this.routablePts = routablePoints(bundle, (e) => router.isTraversable(e, DEFAULT_PROFILE), station.baseBundle);
     this.routableBox = toBox3(pointsBounds(this.routablePts));
     lap("graph");
     // One loading manager per station: every request (GLB, its external buffers/images, textures)
@@ -4687,12 +4687,15 @@ export class Explorer {
     }
     if (this.strayCameraEnabled) {
       const resume = this.strayCamera === null;
+      const framing = this.previewNext ? CAT_SCALE : FOLLOW_CAT;
       this.strayCamera = stepStrayCamera(this.strayCamera, {
         mode: this.mode,
         thirdPersonFollow: !this.firstPerson && !pinned && !shot,
         escalatorLocked: lockOn || this.escalatorWeight > 0 || this.catRidingEscalator(),
         catPos: this.pos,
         yaw: this.yaw,
+        walkPitchOffset: this.mode === "walk" ? this.pitch - framing.pitch : undefined,
+        walkDistanceOffset: this.mode === "walk" ? this.camDistance - framing.distance : undefined,
         speed: snap ? 0 : avatarMotion(this.lastAvatarPos, this.pos, dt, this.bodyYaw, this.yaw).speed,
         reducedMotion: this.reducedMotion,
         snap,
