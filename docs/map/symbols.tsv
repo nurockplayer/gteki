@@ -594,6 +594,7 @@ isAccessibleToilet	function	apps/web/src/ui/barrierFree.ts
 BootStage	type	apps/web/src/ui/bootCard.ts
 FrameReadiness	class	apps/web/src/ui/bootCard.ts
 bootProgress	function	apps/web/src/ui/bootCard.ts
+mountCatCameoHud	function	apps/web/src/ui/catCameoHud.ts
 CATEGORY_ORDER	const	apps/web/src/ui/categoryFilter.ts
 categoriesIn	function	apps/web/src/ui/categoryFilter.ts
 AriaAttrs	type	apps/web/src/ui/combobox.ts
@@ -1368,6 +1369,8 @@ AudioGainPolicy	interface	stations/shared/acoustic-zones.ts
 clampAudioGains	function	stations/shared/acoustic-zones.ts
 computeEmitterGain	function	stations/shared/acoustic-zones.ts
 resolveAcousticMix	function	stations/shared/acoustic-zones.ts
+CatCameoController	class	stations/shared/cat-cameo-runtime.ts
+StationCatCameo	interface	stations/shared/cat-cameo-runtime.ts
 CAT_CAMERA_PRESETS	const	stations/shared/cat-camera-rig.ts
 CatCameraInput	interface	stations/shared/cat-camera-rig.ts
 CatCameraPreset	interface	stations/shared/cat-camera-rig.ts
