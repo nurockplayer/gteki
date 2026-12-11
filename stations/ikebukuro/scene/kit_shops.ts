@@ -354,17 +354,18 @@ export function buildShopStrip(
   const g = canvas.getContext("2d")!;
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, alphaHash: true });
+  const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true });
   const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
+  const glassParts: typeof parts = [];
   const matrix = new THREE.Matrix4().makeRotationY(strip.yawDeg * DEG).setPosition(toRenderer(...strip.start));
-  const add = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, slot: SignSlot) => {
+  const add = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, slot: SignSlot, batch = parts) => {
     geometry.translate(x, y, z);
     const uv = geometry.getAttribute("uv");
     for (let i = 0; i < uv.count; i++) {
       uv.setXY(i, (slot.x + uv.getX(i) * slot.w) / canvas.width,
         1 - (slot.y + (1 - uv.getY(i)) * slot.h) / canvas.height);
     }
-    parts.push({ geometry, material, matrix });
+    batch.push({ geometry, material, matrix });
   };
   const swatches = new Map<string, SignSlot>();
   const swatch = (colour: string) => {
@@ -442,7 +443,7 @@ export function buildShopStrip(
           }
         }
         for (const side of [-1, 1]) box(centre + side * (width / 2 - 0.014), 1.003, 0.278, 0.028, 0.30, 0.2, "#9dc6ca");
-        add(new THREE.PlaneGeometry(width, 0.29), centre, 1.01, 0.38, glass);
+        add(new THREE.PlaneGeometry(width, 0.29), centre, 1.01, 0.38, glass, glassParts);
         box(centre, 1.156, 0.278, width, 0.025, 0.204, "#d7f5f4");
         label(variant === 0 ? "¥680" : "¥820", variant, centre + 0.13, 1.155, 0.383, 0.18, 0.09);
       } else {
@@ -460,7 +461,7 @@ export function buildShopStrip(
         }
         const domeHeight = variant === 0 ? 0.35 : 0.265;
         const dome = new THREE.SphereGeometry(1, 16, 8, 0, 2 * Math.PI, 0, Math.PI / 2);
-        add(dome.scale(radius, domeHeight, 0.115), domeX, 1.044, 0.285, glass);
+        add(dome.scale(radius, domeHeight, 0.115), domeX, 1.044, 0.285, glass, glassParts);
         const rim = new THREE.TorusGeometry(1, 0.031, 4, 16).rotateX(-Math.PI / 2);
         add(rim.scale(radius, 0.28, 0.115), domeX, 1.047, 0.285, swatch("#def5ef"));
         const arch = new THREE.TorusGeometry(1, 0.025, 4, 12, Math.PI);
@@ -471,6 +472,8 @@ export function buildShopStrip(
     add(new THREE.PlaneGeometry(counter.width - 0.024, 0.43), left + bay, 1.96, 0.184, fascia);
     left += counter.width;
   });
+  // Blend the glass over the opaque goods and fixtures within the single draw.
+  parts.push(...glassParts);
   const geometry = mergeByMaterial(THREE, parts)[0]!.geometry;
   for (const part of parts) part.geometry.dispose();
   const mesh = new THREE.Mesh(geometry, material);
