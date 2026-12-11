@@ -773,3 +773,26 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .app.arrival[data-mode="guide"] .greybox-legend { bottom: var(--guide-corner-bottom); }
   .app.arrival.arrival-bottom[data-mode="guide"] .greybox-legend { left: max(16px, env(safe-area-inset-left)); right: auto; }
 }
+
+/* Shopfront thought bubble */
+.shop-curiosity {
+  position: absolute; z-index: 5; left: 50%; top: calc(var(--topbar-bottom, 58px) + 16px);
+  width: max-content; max-width: min(368px, calc(100% - 32px)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 12px;
+  border: 1px solid var(--line); border-radius: 22px; background: var(--glass-strong); box-shadow: var(--shadow);
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .18s, visibility 0s .18s;
+}
+.shop-curiosity.visible { opacity: 1; visibility: visible; transition-delay: 0s; }
+.shop-curiosity-copy { display: grid; min-width: 0; font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
+.shop-curiosity-copy strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shop-curiosity[lang="en"] .shop-curiosity-copy [lang="en"] { grid-row: 2; }
+.shop-curiosity button { flex: none; min-width: 44px; min-height: 44px; padding: 4px 8px; touch-action: manipulation; }
+.shop-curiosity.visible button { pointer-events: auto; }
+.cold-opening .shop-curiosity { display: none; }
+@media (max-width: 720px) {
+  .shop-curiosity { top: calc(50% + env(safe-area-inset-top)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-curiosity, .shop-curiosity button { transition: none; }
+  .shop-curiosity button:active { transform: none; }
+}
