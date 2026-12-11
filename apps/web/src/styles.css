@@ -774,3 +774,33 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .app.arrival[data-mode="guide"] .greybox-legend { bottom: var(--guide-corner-bottom); }
   .app.arrival.arrival-bottom[data-mode="guide"] .greybox-legend { left: max(16px, env(safe-area-inset-left)); right: auto; }
 }
+
+/* ---- photo mode ---- */
+.photo-mode > :not(.viewport, .photo-bar, .photo-preview),
+.photo-mode .gteki-labels, .cold-opening .photo-trigger,
+.app:has(.boot-card:not([hidden])) .photo-trigger { display: none !important; }
+
+.photo-trigger {
+  position: absolute; z-index: 6; top: 54%; right: max(16px, env(safe-area-inset-right));
+  translate: 0 -50%; width: 44px; height: 44px; padding: 0; border-radius: 50%;
+  background: var(--glass-strong); box-shadow: var(--shadow);
+}
+.photo-bar {
+  display: none; position: absolute; z-index: 6; left: 50%; transform: translateX(-50%);
+  bottom: max(16px, env(safe-area-inset-bottom)); gap: 6px; padding: 6px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--glass-strong); box-shadow: var(--shadow);
+}
+.photo-mode .photo-bar { display: flex; }
+.photo-bar button { min-height: 44px; border-radius: 999px; white-space: nowrap; }
+.photo-status { position: absolute; bottom: calc(100% + 8px); inset-inline: 0; padding: 6px; border-radius: 10px; background: var(--glass-strong); text-align: center; font-size: 13px; }
+.photo-status:empty { display: none; }
+
+.photo-preview {
+  width: min(660px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 14px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--glass-strong); color: var(--text);
+}
+.photo-preview::backdrop { background: rgba(3, 8, 16, 0.75); }
+.photo-preview img { display: block; width: 100%; height: min(68dvh, 520px); object-fit: contain; }
+.photo-preview-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.photo-preview-actions button, .photo-preview-actions a { min-height: 44px; }
+.photo-preview-actions a { display: inline-grid; place-items: center; padding: 8px 12px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; text-decoration: none; }

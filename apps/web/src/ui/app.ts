@@ -48,6 +48,7 @@ import { escalatorEtaSuffix } from "./escalatorEta.ts";
 import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
 import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
+import { mountPhotoMode, photoModeEnabled } from "./photoMode.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 
 /** IANA time zone of the supported stations; routes are timed in it and waits name it. */
@@ -211,7 +212,7 @@ export class App {
         const poi = this.s.loaded?.bundle.pois.find((p) => p.id === id);
         if (poi) this.setDestination(poi);
       },
-    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext: params.get("next") === "1", look });
+    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext: photoModeEnabled(params), look });
     this.explorer.coldOpenStreet = this.coldOpen;
     // A hidden or back-forward-cached page gives its WebGL memory back; a restored one reloads (#1392).
     addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
@@ -258,6 +259,15 @@ export class App {
     const arrival = wanted === "ikebukuro" && from === null && to === null &&
       (jump === "central" || (jump === "sunshine" && this.explorer.previewNext)) ? jump : undefined;
     await this.openStation(entry, from, to, false, arrival, freshOpening && !arrival);
+    if (this.explorer.previewNext) {
+      const { renderer } = this.explorer;
+      mountPhotoMode(this.root, () => {
+        if (this.explorer.phase !== "ready" || renderer.getContext().isContextLost()) return null;
+        // Render and copy in one task because WebGL clears the presented drawing buffer.
+        this.explorer.simulate(0);
+        return renderer.domElement;
+      }, () => ({ key: this.s.entry?.key ?? "", lang: this.s.lang }));
+    }
   }
 
   // ---- Layout ----------------------------------------------------------------------
