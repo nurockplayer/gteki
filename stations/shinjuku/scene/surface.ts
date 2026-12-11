@@ -86,6 +86,7 @@ interface SurfaceOptions {
 
 export function buildSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOptions) {
   const { root, resources, visibility } = assembleSurface(surface, layout, opts);
+  const prepareExitLightMap = opts.exitLook?.prepareLightMap;
   const dome = root.getObjectByName("surface-sky")!;
   dome.onBeforeRender = (_renderer, _scene, camera) => { dome.position.copy(camera.position); dome.updateMatrixWorld(); };
   let disposed = false, viewer: XYZ | null = null;
@@ -93,9 +94,9 @@ export function buildSurface(surface: SurfaceData, layout: Layout, opts: Surface
   // underground model, which the street would cover); every re-evaluation, including the per-render
   // setViewer from the viewer probe, honours it.
   const update = (_dt: number, _t: number) => {
-    const enabled = root.userData.suppressed !== true && viewer !== null;
-    root.visible = enabled && surfaceVisibleIn(visibility, viewer);
-    if (enabled && (root.visible || viewer.z > -5)) opts.exitLook?.prepareLightMap();
+    if (root.userData.suppressed === true || viewer === null) { root.visible = false; return; }
+    root.visible = surfaceVisibleIn(visibility, viewer);
+    if (viewer.z > -5) prepareExitLightMap?.();
   };
   return { root, update, setViewer(p: XYZ) { viewer = { ...p }; update(0, 0); }, dispose() { if (disposed) return; disposed = true; for (const r of resources) r.dispose(); resources.clear(); root.clear(); } };
 }
