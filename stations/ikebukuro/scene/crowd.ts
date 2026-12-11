@@ -1562,7 +1562,7 @@ export function buildCrowd(
         }
       }
       a.s += (a.forward ? 1 : -1) * move;
-      const crossedEnd = a.s > p.length || a.s < 0;
+      const crossedEnd = !person && (a.s > p.length || a.s < 0);
       if (crossedEnd && singleFile) {
         previous.x = Infinity;
         admitWalker(i, a);
