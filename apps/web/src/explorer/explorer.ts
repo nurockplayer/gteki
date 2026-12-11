@@ -2657,7 +2657,7 @@ export class Explorer {
     return this.previewNext ? 0.65 : 0.45;
   }
 
-  showRoute(polyline: PolylinePoint[], escalators: readonly { fromS: number; toS: number }[] = []): void {
+  showRoute(polyline: PolylinePoint[], escalators: readonly { fromS: number; toS: number }[] = [], approximateApproach = false): void {
     this.clearRoute();
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
     if (pts.length < 2) return;
@@ -2792,7 +2792,7 @@ export class Explorer {
     this.routeGroup.add(start, this.beacon(pts[pts.length - 1]!, 0xffc857, 5));
     if (this.previewNext) this.renderer.setOpaqueSort(this.sortRouteOpaque.bind(this));
     this.setRouteMarkersVisible(this.routeMarkersVisible);
-    this.routeGroup.userData = { symbolicHeights: symbolic, noModelRuns: gaps.length, greybox: routeUsesGreybox(polyline, this.greyboxSegments) };
+    this.routeGroup.userData = { symbolicHeights: symbolic, noModelRuns: gaps.length, greybox: approximateApproach || routeUsesGreybox(polyline, this.greyboxSegments) };
     this.updateGreyboxLegend();
   }
 

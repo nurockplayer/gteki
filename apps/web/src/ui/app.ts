@@ -1377,7 +1377,7 @@ export class App {
       }
       this.s.activeInstruction = 0;
       this.escalatorSpans = guidePaceSpans(this.s.polyline, best.steps, []).filter((span) => span.mode === "escalator");
-      this.explorer.showRoute(this.s.polyline, this.escalatorSpans);
+      this.explorer.showRoute(this.s.polyline, this.escalatorSpans, Boolean(shopRow));
       this.ui.minimap.setRoute({ points: this.s.polyline, steps: best.steps }, destination);
       if (this.explorer.currentMode === "overview") this.explorer.focusPoints(this.s.polyline);
       if (loaded.key === "ikebukuro" && this.explorer.previewNext && destination.id === "shop-ikb-seibu-honten" && best.nodeIds.at(-1) === "sp_e") {

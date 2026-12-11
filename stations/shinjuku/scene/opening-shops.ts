@@ -1,11 +1,12 @@
 import shopBays from "./shop_bays.json" with { type: "json" };
 import shopPlacements from "./shop_placements.json" with { type: "json" };
 import type { Opening, Shop } from "../../ikebukuro/scene/kit_shops.ts";
+import { stableHypot } from "./stable-hypot.ts";
 
 // West B1 perimeter from the CAD layout. The row stops short of the Exit 1 stair return.
 const wallStart = { x: -59.63, y: 222.52 };
 const wallEnd = { x: -57.21, y: 202.47 };
-const wallLength = Math.hypot(wallEnd.x - wallStart.x, wallEnd.y - wallStart.y);
+const wallLength = stableHypot(wallEnd.x - wallStart.x, wallEnd.y - wallStart.y);
 const dx = (wallEnd.x - wallStart.x) / wallLength;
 const dy = (wallEnd.y - wallStart.y) / wallLength;
 const floorZ = -7.8;

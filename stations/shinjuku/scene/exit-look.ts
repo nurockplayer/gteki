@@ -188,9 +188,16 @@ function indoorBake(m: THREE.MeshStandardMaterial, lightMap: THREE.Texture, inte
   };
 }
 
-export async function loadExitOpening(ctx: SceneContext, look: StationLook) {
+export async function loadExitOpening(ctx: SceneContext, look: StationLook, deferLightMap = false) {
   const night = look === "night";
-  const { root, lightMap } = await loadKit(ctx, "exit1", night ? "dusk" : "anime");
+  const bake = night ? "dusk" : "anime";
+  const { root, lightMap } = deferLightMap
+    ? { root: (await ctx.loadGlb("assets/look/gteki_shinjuku_exit1_preview.glb")).scene, lightMap: new THREE.Texture() }
+    : await loadKit(ctx, "exit1", bake);
+  lightMap.channel = 1;
+  lightMap.flipY = false;
+  lightMap.colorSpace = THREE.SRGBColorSpace;
+  lightMap.anisotropy = 4;
   const resources = new Set<{ dispose(): void }>([lightMap]);
   root.name = "exit1-baked-look";
   root.userData.gteki_street_surface = true;
@@ -315,7 +322,19 @@ export async function loadExitOpening(ctx: SceneContext, look: StationLook) {
   sign.position.set(0, 2.23, 2.793);
   sign.rotation.y = Math.PI;
   root.add(sign);
-  return { look, root, dispose() { for (const resource of resources) resource.dispose(); } };
+  let lightMapRequested = !deferLightMap;
+  let disposed = false;
+  return { look, root, prepareLightMap() {
+    if (lightMapRequested) return;
+    lightMapRequested = true;
+    void ctx.loadTexture(`assets/look/exit1-${bake}.webp`, { flipY: false }).then((loaded) => {
+      if (!disposed) {
+        lightMap.image = loaded.image;
+        lightMap.needsUpdate = true;
+      }
+      loaded.dispose();
+    }).catch((error: unknown) => console.warn("[shinjuku] Exit 1 lightmap load failed", error));
+  }, dispose() { disposed = true; for (const resource of resources) resource.dispose(); } };
 }
 
 export async function loadArrivalDoors(ctx: SceneContext) {

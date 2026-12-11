@@ -441,8 +441,10 @@ export const buildScene: BuildScene = (ctx) => {
   const look = ctx.previewNext ? undefined : ctx.look;
   const exit = look ? import("../scene/exit-look.ts").then((module) => module.loadExitLook(ctx, look)) : null;
   const hero = ctx.previewNext ? import("../scene/exit-look.ts").then(async ({ buildB1Wayfinding, loadExitOpening, loadArrivalDoors, loadShaftLook }) => {
+    const params = new URLSearchParams(search);
+    const startsAtShopRow = search !== undefined && params.get("open") !== "search" && !params.has("from") && !params.has("to");
     const [opening, doors] = await Promise.all([
-      loadExitOpening(ctx, currentTimeBand(search, new Date()) === "evening" ? "night" : "day"),
+      loadExitOpening(ctx, currentTimeBand(search, new Date()) === "evening" ? "night" : "day", startsAtShopRow),
       loadArrivalDoors(ctx),
     ]);
     return { opening, doors, shaft: () => loadShaftLook(ctx), b1Wayfinding: buildB1Wayfinding };
