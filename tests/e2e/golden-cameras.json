@@ -187,6 +187,7 @@
       "kind": "node",
       "node": "n:3d7ad1029dd5418698dcd0f919dec05f",
       "headingDeg": 180,
+      "shot": { "eye": [-19.16, -41.9855, -120.2542], "target": [-19.16, -42.1276, -118.2593] },
       "expect": "The passage and overhead sign e31954cb are visible.",
       "features": [
         {

@@ -112,7 +112,7 @@ function crowdNearCull(crowd: Crowd): NonNullable<StationScene["setCameraNearFad
   return (_startM, endM) => crowd.setCameraNearFade(endM, endM);
 }
 
-function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, envMap: THREE.Texture, hallY: number) {
+function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, envMap: THREE.Texture, hallY: number, explicitNext: boolean) {
   const { THREE: T } = ctx;
   // Right shoulder of the Exit 1 landing, facing back up the approaching flight.
   const feet = new T.Vector3(-58.35, -3.23, -204.75);
@@ -133,10 +133,12 @@ function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, 
         crowd.setStagedCommuter(episode.fruitSellerFeet);
       });
     },
-    swatTarget(position: THREE.Vector3) { return episode?.swatTarget(position) ?? null; },
-    startSwat(position: THREE.Vector3, audio?: Parameters<NonNullable<StationScene["startAudio"]>>[0]) {
-      return episode!.startSwat(position, audio);
-    },
+    ...(explicitNext ? {
+      swatTarget(position: THREE.Vector3) { return episode?.swatTarget(position) ?? null; },
+      startSwat(position: THREE.Vector3, audio?: Parameters<NonNullable<StationScene["startAudio"]>>[0]) {
+        return episode!.startSwat(position, audio);
+      },
+    } : {}),
     update(dt: number, t: number, camera?: THREE.Camera) {
       scene.update?.(dt, t, camera);
       episode?.update(dt);
@@ -294,7 +296,7 @@ async function stationRecordings(context: AudioContext) {
   };
 }
 
-function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext }: Parameters<BuildScene>[0], crowd: Crowd | null, trainAudio: BuiltStation["trainAudio"], escalatorRuns: { a: V3; b: V3 }[]) {
+function stationAudio({ bundle, enuToRenderer, audio: initialAudio }: Parameters<BuildScene>[0], crowd: Crowd | null, trainAudio: BuiltStation["trainAudio"], escalatorRuns: { a: V3; b: V3 }[], explicitNext: boolean) {
   let acoustics: ReturnType<typeof createZoneAcoustics> | null = null;
   let ambience: ReturnType<typeof createAmbience> | null = null;
   let streetAmbience: ReturnType<typeof createStreetAmbience> | null = null;
@@ -331,9 +333,9 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
         },
       });
       trainSound = createTrainSound({ context: audio.context, destination: acoustics!.input, isMuted: audio.isMuted, chimeAt: stationSound.chimeAt, recorded: recorded?.train });
-      if (previewNext) escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded?.escalator });
+      if (explicitNext) escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded?.escalator });
     };
-    if (!previewNext) return initialize();
+    if (!explicitNext) return initialize();
     zoneChangedSinceLoadStarted = false;
     const loadRecordings = (retryOnFailure: boolean) => {
       void stationRecordings(audio.context).then(initialize, (error: unknown) => {
@@ -400,7 +402,8 @@ export function releaseShinjukuCaches() {
 export const releaseCaches = releaseShinjukuCaches;
 
 /** Baked stairwell cut recipe for a tier (#650), as a data URL. Dynamic imports keep the bundled recipe text out of headless loads and load one tier only. */
-export const stairwellRecipeUrl = async (tier: "high" | "low", look?: Parameters<BuildScene>[0]["look"]): Promise<string> => {
+export const stairwellRecipeUrl = async (tier: "high" | "low", look?: Parameters<BuildScene>[0]["look"], previewNext = false): Promise<string> => {
+  if (previewNext) return (tier === "high" ? await import("../scene/stairwell-recipe-next-high.ts") : await import("../scene/stairwell-recipe-next-low.ts")).default;
   if (look) return (tier === "high" ? await import("../scene/stairwell-recipe-v2-high.ts") : await import("../scene/stairwell-recipe-v2-low.ts")).default;
   return (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
 };
@@ -475,6 +478,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   const timeBand = typeof location === "undefined" ? undefined : currentTimeBand(location.search, new Date());
   const crowdSeed = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("qaCrowdSeed");
   const sceneQuery = typeof location !== "undefined" && new URLSearchParams(location.search).get("qaSceneQuery") === "1";
+  const explicitNext = ctx.previewNext === true && (typeof location === "undefined" || new URLSearchParams(location.search).get("next") === "1");
   // The kit may remove nosing triangles. Retain that procedural placeholder for camera queries.
   let nosingProxy: THREE.Mesh | undefined;
   const cameraKit: KitSwap | undefined = kit && { apply: (c) => {
@@ -794,10 +798,10 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   }
   markScene("shops-placement");
 
-  const audio = stationAudio(ctx, crowd, built.trainAudio, ctx.previewNext ? built.escalators.map(({ run }) => ({
+  const audio = stationAudio(ctx, crowd, built.trainAudio, explicitNext ? built.escalators.map(({ run }) => ({
     a: { x: run.a.x, y: run.a.z, z: -run.a.y },
     b: { x: run.b.x, y: run.b.z, z: -run.b.y },
-  })) : []);
+  })) : [], explicitNext);
 
   const spawnPoints: SpawnPoint[] = (ctx.bundle.spawnNodeIds ?? []).flatMap((id) => {
     const n = nodes.get(id);
@@ -858,7 +862,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   markScene("assemble-end");
   if (ctx.previewNext && crowd && envTarget) {
     const hallY = layout.nodeZ.get("n:1ecbdf77f58f423fa3142d1b71e078bf")!;
-    scene = { ...scene, ...attachExitEpisode(ctx, scene, crowd, envTarget.texture, hallY) };
+    scene = { ...scene, ...attachExitEpisode(ctx, scene, crowd, envTarget.texture, hallY, explicitNext) };
   }
   return b1 ? streamHeroZones(ctx, scene, [b1]) : scene;
 };

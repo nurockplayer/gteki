@@ -61,7 +61,7 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
         geometry: [p, q], geometryZ: "symbolic", paid: isPaid, crossesFareBoundary: mode === "gate",
         wheelchair: step ? false : null, steps: step, hours: null, closed: false,
         verification: "verified", geometryEvidence: evidence(source), accessEvidence: evidence(source),
-        attributes: { deferredScene: deferred },
+        attributes: { deferredScene: deferred, previewOnly: lane.status === "representative" },
       });
     };
     for (const level of lane.levels) {

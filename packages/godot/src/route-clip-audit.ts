@@ -44,7 +44,7 @@ export interface SampleDetail { i: number; floor: "ok" | "off" | "none"; wallBef
 
 const repoRoot = process.cwd();
 
-export async function loadScene(station: string, bundle: StationBundle, quality: "high" | "low" = "low", settle = true, look?: SceneContext["look"]): Promise<StationScene> {
+export async function loadScene(station: string, bundle: StationBundle, quality: "high" | "low" = "low", settle = true, look?: SceneContext["look"], preview?: { baseBundle: StationBundle; module: StationSceneModule }): Promise<StationScene> {
   const gtekiDir = path.join(repoRoot, "stations", station, "gteki");
   const usage = newShimUsage();
   installHeadlessDom(usage);
@@ -59,10 +59,10 @@ export async function loadScene(station: string, bundle: StationBundle, quality:
       return new Promise<GLTF>((ok, fail) => loader.parse(ab, "", ok, fail));
     },
     loadTexture: async () => new THREE.Texture(),
-    quality, look,
+    quality, look, ...(preview ? { baseBundle: preview.baseBundle, previewNext: true } : {}),
     renderer: stubRenderer(),
   };
-  const module = (await import(pathToFileURL(path.join(gtekiDir, "scene.ts")).href)) as StationSceneModule;
+  const module = preview?.module ?? (await import(pathToFileURL(path.join(gtekiDir, "scene.ts")).href)) as StationSceneModule;
   const scene = await module.buildScene(ctx);
   if (settle) {
     await settleScene(scene, station, 120_000);
