@@ -1879,6 +1879,16 @@ export class App {
     return current;
   }
 
+  private guideCompactStraightCue(ins: Instruction | undefined): string | undefined {
+    if ((ins?.kind === "turn_left" || ins?.kind === "turn_right") &&
+      ins === this.s.instructions[this.s.activeInstruction] &&
+      ins.junctions?.[0]?.action === "straight" &&
+      this.guideS >= this.guideStarts[this.s.activeInstruction]! + 1) {
+      return this.s.lang === "ja" ? "そのまま直進" : "Continue straight";
+    }
+    return undefined;
+  }
+
   /** Announce the displayed instruction once per change; forgotten outside the guide. */
   private announceInstruction(): void {
     const ins = this.explorer.currentMode === "guide" ? this.guideHudInstruction() ?? null : null;
@@ -1912,7 +1922,7 @@ export class App {
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
       : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name: this.destinationLabel(), t: this.t, lang: this.s.lang, next: true, keepDistance: this.explorer.previewNext });
     const instruction = el("div", "hud-instruction");
-    const line = el("span", "guide-card-line", card.line);
+    const line = el("span", "guide-card-line", this.guideCompactStraightCue(ins) ?? card.line);
     instruction.append(line);
     box.append(instruction);
     requestAnimationFrame(() => {
@@ -1922,13 +1932,19 @@ export class App {
       const button = el("button", "hud-instruction guide-card");
       button.setAttribute("aria-expanded", "false");
       const label = el("span", "guide-card-line");
-      const distanceIndex = card.distance === undefined ? -1 : card.line.indexOf(card.distance);
-      const compactLabel = card.distance === undefined ? [card.line] : [
-        el("span", "guide-card-action", card.line.slice(0, distanceIndex)),
-        el("span", "guide-card-distance", card.distance),
-        el("span", "guide-card-action", card.line.slice(distanceIndex + card.distance.length)),
-      ];
-      label.append(...compactLabel);
+      const compactLabel = () => {
+        const straight = this.guideCompactStraightCue(ins);
+        if (straight) return [straight];
+        const distance = card.distance;
+        if (distance === undefined) return [card.line];
+        const distanceIndex = card.line.indexOf(distance);
+        return [
+          el("span", "guide-card-action", card.line.slice(0, distanceIndex)),
+          el("span", "guide-card-distance", distance),
+          el("span", "guide-card-action", card.line.slice(distanceIndex + distance.length)),
+        ];
+      };
+      label.append(...compactLabel());
       const icon = el("span", "guide-card-icon", "ⓘ");
       icon.setAttribute("role", "img");
       icon.setAttribute("aria-label", this.t.dataNotes);
@@ -1936,7 +1952,7 @@ export class App {
       button.addEventListener("click", () => {
         const open = button.getAttribute("aria-expanded") !== "true";
         button.setAttribute("aria-expanded", String(open));
-        label.replaceChildren(...(open ? [card.detail ?? card.line] : compactLabel));
+        label.replaceChildren(...(open ? [card.detail ?? card.line] : compactLabel()));
       });
       instruction.replaceWith(button);
     });
@@ -2063,6 +2079,7 @@ export class App {
     // Guide time stops while paused and at arrival (the guide stays in guide mode there; Previous must not read that as time spent).
     this.insClock.tick(performance.now(), !this.explorer.guidePaused && !this.arrived && !p.done);
     const previousCue = this.guideHudInstruction();
+    const previousStraightCue = this.guideCompactStraightCue(previousCue);
     this.guideS = p.s;
     {
       const span = this.escalatorSpans.find((s) => s.fromS <= p.s && p.s < s.toS);
@@ -2092,7 +2109,9 @@ export class App {
       this.explorer.setArrivalBeacon(this.arrived);
       this.updateGuideHud();
       this.ui.sheet.querySelectorAll(".ins").forEach((n, i) => n.classList.toggle("active", i === next));
-    } else if (previousCue !== this.guideHudInstruction()) {
+    } else if (previousCue !== this.guideHudInstruction() ||
+      (previousStraightCue !== this.guideCompactStraightCue(previousCue) &&
+        !this.ui.hud.querySelector('.guide-card[aria-expanded="true"]'))) {
       this.updateGuideHud();
     }
   }
