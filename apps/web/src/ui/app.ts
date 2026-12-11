@@ -367,11 +367,18 @@ export class App {
     const cold = el("div", "cold-open");
     const title = el("div", "cold-open-title");
     const guide = el("button", "primary");
+    const overview = el("button", "cold-open-overview");
+    overview.type = "button";
     const search = el("button", "cold-open-search");
-    cold.append(title, guide, search);
+    cold.append(title, guide, overview, search);
     cold.hidden = true;
     this.root.classList.toggle("cold-opening", this.coldOpen);
     guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
+    overview.addEventListener("click", () => {
+      this.dismissColdOpen();
+      this.explorer.setMode("overview");
+      this.panelFold.open();
+    });
     search.addEventListener("click", () => { this.dismissColdOpen(); this.panelFold.open(true); });
     this.ui.panelEntry.addEventListener("click", () => this.dismissColdOpen());
     this.root.append(cold);
@@ -451,6 +458,7 @@ export class App {
     if (cold) {
       cold.querySelector<HTMLElement>(".cold-open-title")!.textContent = t.coldOpen.title;
       cold.querySelector<HTMLElement>(".primary")!.textContent = t.coldOpen.guide;
+      cold.querySelector<HTMLElement>(".cold-open-overview")!.textContent = t.coldOpen.overview;
       cold.querySelector<HTMLElement>(".cold-open-search")!.textContent = t.coldOpen.search;
     }
     document.documentElement.lang = this.s.lang;

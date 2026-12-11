@@ -7,6 +7,7 @@ import ikebukuroPois from "../../../../stations/ikebukuro/gteki/pois.json" with 
 import shinjukuManifest from "../../../../stations/shinjuku/gteki/station.json" with { type: "json" };
 import shinjukuGraph from "../../../../stations/shinjuku/gteki/graph.json" with { type: "json" };
 import shinjukuPois from "../../../../stations/shinjuku/gteki/pois.json" with { type: "json" };
+import { strings } from "../i18n.ts";
 import { stationClock } from "../stationClock.ts";
 import { coldOpenPair, demoPair, FIRST_RUN_KEY, markFirstRunDone, shouldShowFirstRun } from "./firstRun.ts";
 
@@ -51,6 +52,16 @@ describe("first visit guide card state", () => {
     const route = routeBetween(createRouter(parsed.bundle), { kind: "poi", poi: pair.from }, pair.to, appDefaultProfile);
     expect(route).toMatchObject({ ok: true });
   });
+});
+
+it.each([
+  ["ja", "駅全体マップを見る"],
+  ["en", "View full 3D map"],
+] as const)("offers all three cold-open choices in %s", (lang, overview) => {
+  const coldOpen = strings(lang).coldOpen;
+  expect(coldOpen.overview).toBe(overview);
+  expect(coldOpen.guide).toMatch(/\S/);
+  expect(coldOpen.search).toMatch(/\S/);
 });
 
 it("selects the routable Shinjuku cold-open pair and rejects a missing endpoint", () => {
