@@ -12,6 +12,7 @@ describe("hero cat switcher", () => {
 
   it("enables the switcher only with next=1", () => {
     expect(catSwitcherEnabled(new URLSearchParams("next=1"))).toBe(true);
+    expect(catSwitcherEnabled(undefined)).toBe(false);
     for (const search of ["", "cat=silver", "next=0", "next=true", "next=11"]) {
       expect(catSwitcherEnabled(new URLSearchParams(search))).toBe(false);
     }

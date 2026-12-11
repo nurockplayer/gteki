@@ -280,7 +280,7 @@ export class App {
       const entry = this.s.entries.find((e) => e.key === this.ui.stationSelect.value);
       if (entry) { this.dismissColdOpen(); void this.openStation(entry); }
     });
-    const catSwitcher = catSwitcherEnabled(params) ? createCatSwitcherHud(params, this.s.lang, (profile) => {
+    const catSwitcher = params && catSwitcherEnabled(params) ? createCatSwitcherHud(params, this.s.lang, (profile) => {
       const search = withCatQueryParam(location.search, profile.queryAlias);
       history.replaceState(history.state, "", `${location.pathname}${search}${location.hash}`);
       this.toast(formatCatSwitchToast(profile, this.s.lang), 2500);

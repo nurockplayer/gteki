@@ -3,8 +3,8 @@
 import { HERO_CAT_ROSTER, persistSelectedCatId, resolveSelectedCatId, type HeroCatProfile } from "../../../../stations/shared/cat-roster.ts";
 import type { Lang } from "../i18n.ts";
 
-export function catSwitcherEnabled(params: URLSearchParams): boolean {
-  return params.get("next") === "1";
+export function catSwitcherEnabled(params?: URLSearchParams): boolean {
+  return params?.get("next") === "1";
 }
 
 export function withCatQueryParam(search: string, alias: HeroCatProfile["queryAlias"]): string {
