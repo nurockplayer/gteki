@@ -145,10 +145,37 @@ const previewShopStrips = [
       { width: 2.27, ja: "灯窓 写真", en: "TOMADO ID PHOTO", accent: "#654b69", display: "idPhoto" },
     ],
   },
+  {
+    // Public-facing return of the surveyed window block, beyond the earlier west row.
+    start: [-77.18, 97.54, 27.91],
+    yawDeg: -113.28,
+    counters: [
+      { width: 2.42, ja: "茶房 つゆ葉", en: "TSUYUHA TEA", accent: "#51683e", display: "tea", keeper: 1 },
+    ],
+  },
+  {
+    // Public side of the wall at the west bend, after the fenced gate frontage.
+    start: [-95.696, 103.675, 27.91],
+    yawDeg: 66.72,
+    counters: [
+      { width: 1.55, ja: "むすび灯", en: "MUSUBIBI ONIGIRI", accent: "#943f36", display: "onigiri" },
+      { width: 1.39, ja: "ポケット架", en: "POCKET PHONE GEAR", accent: "#405879", display: "phone" },
+    ],
+  },
+  {
+    // Public face of the long wall at the West Hall turn toward Exit 13.
+    start: [-121.16, 122.38, 27.91],
+    yawDeg: 67.9,
+    counters: [
+      { width: 1.51, ja: "木洩れ薬舗", en: "KOMORE DRUGSTORE", accent: "#396c62", display: "drugstore" },
+      { width: 1.44, ja: "旅のしるし", en: "TABISHIRUSHI GIFTS", accent: "#985641", display: "souvenirs" },
+      { width: 1.63, ja: "帆布舎", en: "HANPUSHA BAGS", accent: "#705649", display: "bags", keeper: 0 },
+    ],
+  },
 ] as const;
 
-/** Visual fixtures on the column faces and divider wall at the Exit 34/35 turn. */
-function buildExit35Dressing(THREE: ThreeNS, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3) {
+/** Visual fixtures on the public passage walls and columns. */
+function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 336;
@@ -235,14 +262,25 @@ function buildExit35Dressing(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   mount(2, 130.742, 36.552, 28.06, -77.67, 0.76, 0.95, 0.033); // col_009, west
   mount(3, 136.38, 34.69, 27.74, -45.3, 1.42, 1.72, 0.36); // divider wall, passage face
 
-  const geometry = mergeGeometries(parts)!;
-  for (const part of parts) part.dispose();
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = "ikebukuro_exit35_station_fixtures";
-  return { mesh, dispose: () => { geometry.dispose(); material.dispose(); texture.dispose(); } };
+  const batch = (name: string) => {
+    const mesh = new THREE.Mesh(mergeGeometries(parts)!, material);
+    mesh.name = name;
+    for (const part of parts.splice(0)) part.dispose();
+    return mesh;
+  };
+  const exit35 = batch("ikebukuro_exit35_station_fixtures");
+  mount(0, -124.98, 121.77, 29.26, -22.1, 0.80, 1.01, 0.03);
+  mount(1, -126.07, 122.21, 29.26, -22.1, 0.80, 1.01, 0.03);
+  const westHall = batch("ikebukuro_west_hall_posters");
+  const meshes = [exit35, westHall];
+  return { meshes, dispose: () => {
+    for (const mesh of meshes) mesh.geometry.dispose();
+    material.dispose();
+    texture.dispose();
+  } };
 }
 
 /** Spawn suggestions: graph node + heading along the passage (compass degrees). */
@@ -1064,8 +1102,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(shopKit.build(THREE, env, toRenderer).group);
   const shopStrips = ctx.previewNext ? previewShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
   for (const strip of shopStrips) root.add(strip.mesh);
-  const exit35Dressing = ctx.previewNext ? buildExit35Dressing(THREE, toRenderer) : null;
-  if (exit35Dressing) root.add(exit35Dressing.mesh);
+  const passageDressing = ctx.previewNext ? buildPassageDressing(THREE, toRenderer) : null;
+  for (const mesh of passageDressing?.meshes ?? []) root.add(mesh);
   const shopkeepers = ctx.previewNext ? buildShopkeepers(THREE, shopStrips.map(strip => strip.keepers)) : null;
   for (const mesh of shopkeepers?.meshes ?? []) root.add(mesh);
   // Surveyed stair/escalator dressing is visual only. Load after the attached scene's first frame, one GLB at a time.
@@ -1290,7 +1328,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       columnKit.dispose();
       shopKit.dispose();
       for (const strip of shopStrips) strip.dispose();
-      exit35Dressing?.dispose();
+      passageDressing?.dispose();
       shopkeepers?.dispose();
       catalogKit.dispose();
       signKit.dispose();
