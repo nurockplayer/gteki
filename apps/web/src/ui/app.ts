@@ -279,6 +279,7 @@ export class App {
     route: null, noPath: null, filter: null, openNow: false, polyline: [], instructions: [], activeInstruction: 0,
   };
   private explorer!: Explorer;
+  private disposeCatCameos?: () => void;
   private readonly editingSearch = { from: false, to: false };
   private panelFold!: PanelFold;
   private readonly identityView = new StationIdentityView();
@@ -370,6 +371,7 @@ export class App {
 
   dispose(): void {
     this.closeLevels({ focus: false, reframe: false });
+    this.disposeCatCameos?.();
     this.ui.minimap.dispose();
   }
 
@@ -510,6 +512,14 @@ export class App {
       if (inspectedView) this.panelFold.fold();
       const { mountSceneInspector } = await import("../explorer/sceneInspector.ts");
       mountSceneInspector(this.explorer.inspectorHost(), this.root, () => this.s.entry?.key ?? "");
+    }
+    if (this.explorer.previewNext) {
+      const { mountCatCameoHud } = await import("./catCameoHud.ts");
+      this.disposeCatCameos = mountCatCameoHud(this.root, this.explorer, params, () => ({
+        station: this.stationReady && !this.explorer.sceneError ? this.s.loaded?.key ?? "" : "",
+        lang: this.s.lang,
+        blocked: this.railRide !== null || this.ui.coverage.open,
+      }));
     }
   }
 
