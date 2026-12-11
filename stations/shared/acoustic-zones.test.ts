@@ -6,6 +6,7 @@ import {
   clampAudioGains,
   computeEmitterGain,
   resolveAcousticMix,
+  resolveStationAcousticProfile,
   type AcousticZone,
 } from "./acoustic-zones.js";
 
@@ -23,6 +24,14 @@ const zones = [concourse, retail, platform];
 const start = pos(-2);
 
 describe("acoustic profiles", () => {
+  it("maps explorer zone hints to the shared presets", () => {
+    expect(resolveStationAcousticProfile("concourse")).toBe(ACOUSTIC_PROFILES["concourse-tiled"]);
+    expect(resolveStationAcousticProfile("retail")).toBe(ACOUSTIC_PROFILES["depato-retail"]);
+    expect(resolveStationAcousticProfile("escalator")).toBe(ACOUSTIC_PROFILES["escalator-shaft"]);
+    expect(resolveStationAcousticProfile("platform")).toBe(ACOUSTIC_PROFILES["platform-vault"]);
+    expect(resolveStationAcousticProfile("outdoor")).toBe(ACOUSTIC_PROFILES["exit-street-portal"]);
+  });
+
   it("models the decay and characteristic bed for each space", () => {
     const expected = {
       "concourse-tiled": [1.4, "crowd-murmur"],

@@ -26,6 +26,19 @@ export const ACOUSTIC_PROFILES = {
 } as const;
 
 export type AcousticZoneKind = keyof typeof ACOUSTIC_PROFILES;
+const STATION_ZONE_PROFILES = {
+  concourse: "concourse-tiled",
+  passage: "concourse-tiled",
+  retail: "depato-retail",
+  escalator: "escalator-shaft",
+  platform: "platform-vault",
+  outdoor: "exit-street-portal",
+} as const;
+
+export function resolveStationAcousticProfile(zoneHint: keyof typeof STATION_ZONE_PROFILES) {
+  return ACOUSTIC_PROFILES[STATION_ZONE_PROFILES[zoneHint]];
+}
+
 type Position = Readonly<{ x: number; y: number; z: number }>;
 
 /** A box in station-space metres with a unique ID. */

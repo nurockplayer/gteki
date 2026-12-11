@@ -449,6 +449,7 @@ stairwellWells	function	apps/web/src/explorer/stairwellCut.ts
 wellRails	function	apps/web/src/explorer/stairwellCut.ts
 wellsSha256	function	apps/web/src/explorer/stairwellCut.ts
 resolveStationLook	function	apps/web/src/explorer/station-look.ts
+createStationAcoustics	function	apps/web/src/explorer/stationAcoustics.ts
 StationCaches	class	apps/web/src/explorer/stationCaches.ts
 shouldRelease	function	apps/web/src/explorer/stationCaches.ts
 STREET	const	apps/web/src/explorer/streetBackdrop.ts
@@ -590,6 +591,7 @@ isAccessibleToilet	function	apps/web/src/ui/barrierFree.ts
 BootStage	type	apps/web/src/ui/bootCard.ts
 FrameReadiness	class	apps/web/src/ui/bootCard.ts
 bootProgress	function	apps/web/src/ui/bootCard.ts
+mountCatActionsHud	function	apps/web/src/ui/catActionsHud.ts
 CATEGORY_ORDER	const	apps/web/src/ui/categoryFilter.ts
 categoriesIn	function	apps/web/src/ui/categoryFilter.ts
 AriaAttrs	type	apps/web/src/ui/combobox.ts
@@ -1358,6 +1360,7 @@ AudioGainPolicy	interface	stations/shared/acoustic-zones.ts
 clampAudioGains	function	stations/shared/acoustic-zones.ts
 computeEmitterGain	function	stations/shared/acoustic-zones.ts
 resolveAcousticMix	function	stations/shared/acoustic-zones.ts
+resolveStationAcousticProfile	function	stations/shared/acoustic-zones.ts
 CAT_CAMERA_PRESETS	const	stations/shared/cat-camera-rig.ts
 CatCameraInput	interface	stations/shared/cat-camera-rig.ts
 CatCameraPreset	interface	stations/shared/cat-camera-rig.ts

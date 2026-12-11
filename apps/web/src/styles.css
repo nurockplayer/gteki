@@ -773,3 +773,25 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .app.arrival[data-mode="guide"] .greybox-legend { bottom: var(--guide-corner-bottom); }
   .app.arrival.arrival-bottom[data-mode="guide"] .greybox-legend { left: max(16px, env(safe-area-inset-left)); right: auto; }
 }
+
+.cat-actions [hidden] { display: none; }
+.cat-actions button[data-verb] { border-radius: 999px; }
+.cat-actions :is([data-verb="meow"], [data-verb="loaf"], [data-verb="zoomies"]) > .cat-verb-short { display: inline; }
+.cat-actions button[aria-pressed="true"] { color: #fff3cf; border-color: var(--gate); }
+.cat-actions [data-verb="zoomies"][aria-pressed="true"] { box-shadow: 0 0 12px rgba(255, 200, 87, .35); }
+.cat-meow-bubble {
+  position: absolute; z-index: 5; pointer-events: none; white-space: nowrap;
+  transform: translate(-50%, -100%); padding: 4px 10px; border-radius: 999px;
+  background: #fff3cf; color: #24182a; font-weight: 700;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cat-meow-bubble { animation: cat-meow-float 1.6s ease-out both; }
+}
+@keyframes cat-meow-float {
+  0% { opacity: 0; transform: translate(-50%, -80%); }
+  14%, 75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, calc(-100% - 12px)); }
+}
+@media (max-width: 720px), (pointer: coarse) and (max-height: 720px) {
+  .app .cat-verbs.cat-actions button { width: auto; min-width: 44px; padding-inline: 5px; }
+}
