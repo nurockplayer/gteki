@@ -120,39 +120,61 @@ function platformPayoff(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOp
   const columns = cloth.parameters.widthSegments + 1;
   const stitches = mat.children.slice(1).map(thread => ({ thread, folded: thread.position.clone() }));
   const floorPosition = new T.Vector3();
-  const floorRotation = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, Math.PI));
+  const kneelYaw = -2.15;
+  // Keep the mat's accepted world heading when the commuter turns beside it.
+  const floorRotation = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -2.74 - kneelYaw)
+    .multiply(new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, Math.PI)));
   const releasePosition = new T.Vector3(), releaseRotation = new T.Quaternion();
   const { smoothstep, lerp } = T.MathUtils;
-  const openingChest = rig.chest.rotation.x, openingHead = rig.head.rotation.x;
+  const hips = rig.chest.parent!;
+  const openingHip = hips.position.y;
+  const openingChest = rig.chest.rotation.clone(), openingHead = rig.head.rotation.clone();
   const arms = rig.limbs.map(limb => ({
     limb, shoulder: limb.shoulder.rotation.x, roll: limb.shoulder.rotation.z, elbow: limb.elbow.rotation.x, wrist: limb.hand.rotation.x,
   }));
-  // Left fingertips keep the stitched corner down while the right arm bends back toward the knee.
-  const laidArms = [{ shoulder: -1.98, roll: -0.19, elbow: -0.18 }, { shoulder: -1.32, roll: -0.09, elbow: -1.98 }];
+  const legs = rig.limbs.map(({ ankle }) => {
+    const knee = ankle.parent!, thigh = knee.parent!;
+    return { ankle, knee, thigh, footPitch: ankle.rotation.x, kneePitch: knee.rotation.x, thighPose: thigh.rotation.clone() };
+  });
+  // Keep the opening's rear knee and forward sole grounded, sinking into the kneel to reach the cloth.
+  const laidLegs = [{ pitch: 1.106, yaw: -0.697, shin: 1.87, foot: 0.88 }, { pitch: -1.528, yaw: -0.465, shin: 1.158, foot: 0 }];
+  const laidArms = [
+    { shoulder: -0.48, roll: -0.11, elbow: -1.32, wrist: 0.80 },
+    { shoulder: -0.619, roll: -0.384, elbow: -0.043, wrist: 0.18 },
+  ];
   let elapsed: number | undefined;
 
   return {
     approach(position: THREE.Vector3) {
       if (elapsed !== undefined || position.distanceToSquared(arrival) > 1.2 ** 2) return;
       elapsed = 0;
-      rig.root.position.set(arrival.x + 0.30, arrival.y, arrival.z + 0.70);
-      rig.root.rotation.y = -2.74;
+      rig.root.position.set(arrival.x + 0.502, arrival.y, arrival.z + 0.392);
+      rig.root.rotation.y = kneelYaw;
       floorPosition.copy(rig.root.worldToLocal(arrival.clone().add(new T.Vector3(0, 0.012, 0))));
       return true;
     },
     update(dt: number) {
       if (elapsed === undefined || elapsed >= 1.8) return;
       elapsed = Math.min(elapsed + dt, 1.8);
-      const lower = smoothstep(elapsed, 0, 0.65);
-      const settle = smoothstep(elapsed, 0.65, 1.8);
-      rig.chest.rotation.x = lerp(lerp(openingChest, 1.38, lower), 1.78, settle);
-      rig.head.rotation.x = lerp(openingHead, -0.88, lower);
+      const settle = smoothstep(elapsed, 0, 1.8);
+      hips.position.y = lerp(openingHip, 0.293, settle);
+      rig.chest.rotation.x = lerp(openingChest.x, 0.516, settle);
+      rig.chest.rotation.z = lerp(openingChest.z, 0.049, settle);
+      rig.head.rotation.x = lerp(openingHead.x, -0.356, settle);
+      rig.head.rotation.y = lerp(openingHead.y, -0.084, settle);
+      for (const [i, { ankle, knee, thigh, footPitch, kneePitch, thighPose }] of legs.entries()) {
+        const laid = laidLegs[i]!;
+        thigh.rotation.x = lerp(thighPose.x, laid.pitch, settle);
+        thigh.rotation.y = lerp(thighPose.y, laid.yaw, settle);
+        knee.rotation.x = lerp(kneePitch, laid.shin - laid.pitch, settle);
+        ankle.rotation.x = lerp(footPitch, laid.foot - laid.shin, settle);
+      }
       for (const [i, { limb, shoulder, roll, elbow, wrist }] of arms.entries()) {
         const laid = laidArms[i]!;
-        limb.shoulder.rotation.x = lerp(lerp(shoulder, -1.79, lower), laid.shoulder, settle);
+        limb.shoulder.rotation.x = lerp(shoulder, laid.shoulder, settle);
         limb.shoulder.rotation.z = lerp(roll, laid.roll, settle);
-        limb.elbow.rotation.x = lerp(lerp(elbow, -0.24, lower), laid.elbow, settle);
-        limb.hand.rotation.x = lerp(wrist, 0.18, lower);
+        limb.elbow.rotation.x = lerp(elbow, laid.elbow, settle);
+        limb.hand.rotation.x = lerp(wrist, laid.wrist, settle);
       }
       if (elapsed < 0.65) return;
       if (mat.parent !== rig.root) {
