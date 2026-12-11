@@ -330,9 +330,9 @@ function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number,
     add(new THREE.BoxGeometry(width, height, depth), depth / 2, slot === 6 ? 24 : 8, 328, 0, 0);
     add(new THREE.PlaneGeometry(width - 0.05, height - 0.05), depth + 0.002, slot * 256 + 1, 1, slot === 6 ? 510 : 254, 318);
   };
-  mount(0, 127.425, 35.931, 27.80, -77.67, 0.67, 0.83, 0.027); // col_008, west
-  mount(1, 127.926, 35.500, 27.92, 12.33, 0.67, 0.84, 0.027); // col_008, passage
-  mount(5, 130.742, 36.552, 28.06, -77.67, 0.76, 0.95, 0.033); // col_009, west
+  mount(0, 127.425, 35.931, 27.80, -77.67, 0.50, 0.64, 0.027); // col_008, west
+  mount(1, 127.926, 35.500, 27.92, 12.33, 0.50, 0.64, 0.027); // col_008, passage
+  mount(5, 130.742, 36.552, 28.06, -77.67, 0.50, 0.64, 0.033); // col_009, west
   mount(6, 136.38, 34.69, 27.74, -45.3, 2.74, 1.72, 0.36); // divider wall, passage face
 
   const texture = new THREE.CanvasTexture(canvas);

@@ -8,10 +8,11 @@ import { markPostFxEmitter, type BuildScene, type InteractableSpec, type SceneCo
 import type { Edge, Node, Poi, StationBundle } from "@gteki/schema";
 import type { BufferGeometry, Camera, Mesh, MeshBasicMaterial, Object3D, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
 import floorData from "../data/depato-floors.json";
-import { createContextMaterial } from "./context.ts";
-import { buildShopkeepers } from "./crowd.ts";
+import { contextVisibleAt, createContextMaterial } from "./context.ts";
+import { buildCrowd, buildShopkeepers } from "./crowd.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
 import { wireIkebukuroFilmGrade } from "./film-grade-wiring.ts";
@@ -239,6 +240,141 @@ function streetSurface(ctx: SceneContext) {
   const street = new THREE.Mesh(geometry, material);
   street.name = "sunshine-city-walkable-street";
   return street;
+}
+
+function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMeshEnvMap"]) {
+  const { THREE } = ctx;
+  const root = new THREE.Group();
+  root.name = "sunshine-60-dori-street-dressing";
+  root.visible = false;
+  // The straight ground-floor faces on either side of the block share this axis.
+  const yaw = Math.atan(0.36), cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const roadY = grade + 0.016, pavingY = grade + 0.074;
+  const near = -44, far = 27, kerb = 4.8, crossing = -13.5;
+  const block = new THREE.Group();
+  block.position.set(260, grade, 16.6);
+  block.rotation.y = yaw;
+  root.add(block);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ink = canvas.getContext("2d")!;
+  ink.fillStyle = "#8b8279";
+  ink.fillRect(0, 0, 128, 128);
+  const stone = ["#baa999", "#bcafa1", "#ac9e94", "#b4a8a2", "#bcaea0", "#b6a599"];
+  for (let row = 0; row < 4; row++) {
+    for (let col = -1; col < 4; col++) {
+      ink.fillStyle = stone[(row * 3 + col + 1) % stone.length]!;
+      ink.fillRect(col * 32 + (row % 2) * 16 + 1, row * 32 + 1, 30, 30);
+    }
+  }
+  const paving = new THREE.CanvasTexture(canvas);
+  paving.colorSpace = THREE.SRGBColorSpace;
+  paving.wrapS = paving.wrapT = THREE.RepeatWrapping;
+  paving.anisotropy = Math.min(4, ctx.renderer.capabilities.getMaxAnisotropy());
+  const pavingMaterial = new THREE.MeshBasicMaterial({ map: paving, toneMapped: false });
+  const roadParts: BufferGeometry[] = [], pavingParts: BufferGeometry[] = [];
+  const add = (part: BufferGeometry, colour: number, x: number, y: number, z: number) => {
+    const c = new THREE.Color(colour);
+    const colors = new Float32Array(part.getAttribute("position").count * 3);
+    for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i);
+    part.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    part.translate(x, y - grade, z);
+    const unindexed = part.index ? part.toNonIndexed() : part;
+    if (unindexed !== part) part.dispose();
+    roadParts.push(unindexed);
+  };
+  const flat = (length: number, width: number) => new THREE.PlaneGeometry(length, width).rotateX(-Math.PI / 2);
+  const paint = (x: number, z: number, length: number, width: number, colour: number) =>
+    add(flat(length, width), colour, x, roadY + 0.004, z);
+  const box = (x: number, y: number, z: number, l: number, h: number, w: number, c: number) =>
+    add(new THREE.BoxGeometry(l, h, w), c, x, y, z);
+  const post = (x: number, y: number, z: number, r: number, h: number, c: number) =>
+    add(new THREE.CylinderGeometry(r, r, h, 8), c, x, y, z);
+  add(flat(far - near, kerb * 2), 0x656667, (near + far) / 2, roadY, 0);
+  for (let x = near + 4; x < far - 2; x += 6) {
+    if (Math.abs(x - crossing) > 5) paint(x, 0, 2.6, 0.10, 0xd6d3c5);
+  }
+  for (let z = -3.92; z <= 4; z += 0.98) paint(crossing, z, 3.4, 0.48, 0xebe5d8);
+
+  // The outer paving follows the two shop returns at the near end of the block.
+  const edges: readonly Point[][] = [
+    [[near, -8.7], [-15, -8.7], [-5, -14.38], [-2.07, -10.28], [2.61, -8.30], [far, -8.30]],
+    [[near, 8.7], [-20, 8.7], [-14.01, 12.98], [-8.69, 8.34], [far, 8.31]],
+  ];
+  for (const [i, edge] of edges.entries()) {
+    const side = i === 0 ? -1 : 1;
+    const z = side * kerb;
+    for (let j = 1; j < edge.length; j++) {
+      const [x0, outer0] = edge[j - 1]!;
+      const [x1, outer1] = edge[j]!;
+      const slab = flat(x1 - x0, 1);
+      const p = slab.getAttribute("position"), uv = slab.getAttribute("uv");
+      for (let v = 0; v < p.count; v++) {
+        const x = p.getX(v) + (x0 + x1) / 2;
+        const outer = p.getX(v) < 0 ? outer0 : outer1;
+        const cross = p.getZ(v) * side > 0 ? outer : z;
+        p.setXYZ(v, x, pavingY - grade, cross);
+        uv.setXY(v, x / 1.6, cross / 1.6);
+      }
+      pavingParts.push(slab);
+    }
+    for (let x = near + 0.5; x < far; x++) {
+      const atCrossing = Math.abs(x - crossing) < 2;
+      box(x, atCrossing ? roadY + 0.017 : pavingY - 0.015, z, 0.985, 0.07, 0.18, atCrossing ? 0xaaa298 : 0xc5bcb1);
+    }
+    const tactile = flat(3.4, 0.36);
+    add(tactile, 0xc5a455, crossing, pavingY + 0.002, z + side * 0.48);
+    for (const x of [-17, -10]) {
+      post(x, pavingY + 0.34, z + side * 0.39, 0.065, 0.68, 0x4d5957);
+      post(x, pavingY + 0.61, z + side * 0.39, 0.068, 0.052, 0xd6c7a2);
+    }
+    const lamp = side < 0 ? 5 : -22;
+    post(lamp, pavingY + 1.93, z + side * 0.47, 0.068, 3.86, 0x535d5b);
+    box(lamp, pavingY + 3.81, z + side * 0.07, 0.09, 0.08, 0.89, 0x535d5b);
+    box(lamp, pavingY + 3.76, z - side * 0.41, 0.32, 0.12, 0.28, 0xcac7ba);
+  }
+  box(10, pavingY + 0.22, 5.43, 1.65, 0.44, 0.66, 0x6e7270);
+  for (const x of [9.48, 10, 10.52]) {
+    add(new THREE.IcosahedronGeometry(0.35, 1).scale(1, 0.70, 0.80), 0x658161, x, pavingY + 0.48, 5.43);
+  }
+  const roadMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  const road = mergeGeometries(roadParts)!;
+  const sidewalks = mergeGeometries(pavingParts)!;
+  block.add(new THREE.Mesh(road, roadMaterial), new THREE.Mesh(sidewalks, pavingMaterial));
+  for (const part of [...roadParts, ...pavingParts]) part.dispose();
+
+  const pedestrians = [-1, 1].flatMap(side => [0, 1, 2].map(i => {
+    const start = -22 + i * 7, length = 22 + i * 2, speed = 1.12 + i * 0.10;
+    const offset = side * (6.1 + i * 0.77);
+    return { speed, sample(elapsed: number, position: Vector3, direction: Vector3) {
+      const t = (elapsed * speed + i * 5 + (side > 0 ? length : 0)) % (2 * length);
+      const forward = t < length ? 1 : -1;
+      const x = start + (forward === 1 ? t : 2 * length - t);
+      position.set(260 + x * cos + offset * sin, pavingY, 16.6 - x * sin + offset * cos);
+      direction.set(forward * cos, 0, -forward * sin);
+      return true;
+    } };
+  }));
+  const crowd = buildCrowd(THREE, [], (x, y, z) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z })),
+    0, env ?? null, {}, "midday", [], contactShadow(0.38, 0.36), pedestrians);
+  root.add(crowd.group);
+  return {
+    root,
+    update(dt: number, elapsed: number, camera: Camera) {
+      const { x, y } = camera.position;
+      root.visible = x > 185 && x < 325 && contextVisibleAt(y, grade);
+      if (root.visible) crowd.update(dt, elapsed, camera.position);
+    },
+    dispose() {
+      crowd.dispose();
+      road.dispose();
+      sidewalks.dispose();
+      roadMaterial.dispose();
+      pavingMaterial.dispose();
+      paving.dispose();
+    },
+  };
 }
 
 function buildStreetFrontage(ctx: SceneContext) {
@@ -531,6 +667,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const low = ctx.quality === "low";
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
   const streetShops = buildStreetFrontage(ctx);
+  const streetDressing = buildStreetDressing(ctx, scene.generatedMeshEnvMap);
   const [alpaX, alpaZ] = point(-5, 85.5);
   const alpaY = alpa.height("B1");
   // Use the inside of the return wall before Ōdōri turns toward the atrium.
@@ -544,7 +681,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   }, toRenderer, low);
   const streetKeeper = { position: toRenderer(264.75, -23.98, grade), yaw: 200.2 * Math.PI / 180, accent: "#994526" };
   const keepers = buildShopkeepers(THREE, [[streetKeeper], alpaShops.keepers]);
-  group.add(streetShops.mesh, keepers.meshes[0]!);
+  group.add(streetShops.mesh, keepers.meshes[0]!, streetDressing.root);
   const alpaFrontage = new THREE.Group();
   alpaFrontage.name = "alpa-b1-approach-frontage";
   alpaFrontage.visible = false;
@@ -619,6 +756,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       scene.update?.(dt, elapsed, camera);
       fountain.update(dt, elapsed);
       if (camera) {
+        streetDressing.update(dt, elapsed, camera);
         lobby.update(camera);
         const { x, y } = camera.position;
         alpaFrontage.visible = x > alpa.stair.x && y >= alpaY && y < grade - 1;
@@ -630,6 +768,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       arcade.dispose();
       lobby.dispose();
       streetShops.dispose();
+      streetDressing.dispose();
       alpaShops.dispose();
       keepers.dispose();
       interiors.forEach(interior => interior.dispose());

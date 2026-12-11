@@ -628,7 +628,7 @@ export function buildCrowd(
   edges: Edge[],
   toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3,
   maxCount: number,
-  envMap: THREE_NS.Texture,
+  envMap: THREE_NS.Texture | null,
   lanes: Record<string, Lane> = {},
   band?: TimeBand,
   gates: readonly string[] = [],
@@ -643,7 +643,7 @@ export function buildCrowd(
   openingWalk?: { id: string; forward: boolean; inCorridor(position: { x: number; z: number }): boolean },
 ) {
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
-  const ambientCount = Math.max(1, Math.round(maxCount * preset.density));
+  const ambientCount = maxCount === 0 ? 0 : Math.max(1, Math.round(maxCount * preset.density));
   const count = ambientCount + dressing.length;
   const paths: (Path & { id: string })[] = [];
   for (const e of edges) {
