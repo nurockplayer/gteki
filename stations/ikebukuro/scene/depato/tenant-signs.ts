@@ -24,7 +24,7 @@ export function buildTenantSigns(
     return page;
   };
   const openFashion = (bay: typeof bays[number]) => uniform && !bay.kind && bay.display === "fashion";
-  const faces = bays.flatMap(bay => lumine || (!bay.dressed && !bay.kind && !openFashion(bay))
+  const faces = bays.flatMap(bay => lumine || bay.kind === "island" || (!bay.dressed && !bay.kind && !openFashion(bay))
     ? [{ bay, end: false }]
     : [{ bay, end: false }, { bay, end: true }]);
   for (const { bay, end } of faces) {
@@ -32,7 +32,7 @@ export function buildTenantSigns(
     const fragrance = bay.kind === "fragrance";
     const font = (px: number) => `${bay.kind && !uniform ? 500 : 600} ${px * rasterScale}px "GTEki Sign JP"`;
     const showcase = bay.dressed || bay.kind !== undefined;
-    const signY = fragrance ? fragranceFasciaY : showcase ? showcaseFasciaY : fasciaY;
+    const signY = fragrance || bay.kind === "island" ? fragranceFasciaY : showcase ? showcaseFasciaY : fasciaY;
     const span = (bay.showcaseWidth ?? bayWidth) - 0.16;
     const name = tenants[bay.listing]!;
     const arrivalFascia = lumine && name.en === "IL BISONTE";

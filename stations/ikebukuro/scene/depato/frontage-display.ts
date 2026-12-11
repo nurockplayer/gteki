@@ -130,6 +130,32 @@ export function buildFrontageDisplay(
     };
     const tenant = listing === undefined ? undefined : floor.tenants[listing];
     const tenantCategory = tenant?.category ?? "";
+    if (kind === "island") {
+      const signY = fasciaHeight(clear, true, true);
+      box(0, 0.43, 0, 1.04, 0.86, span, counter);
+      box(0, 0.885, 0, 1.08, 0.05, span, "#e4d8c7");
+      box(-0.39, (0.91 + signY) / 2, 0, 0.055, signY - 0.91, 0.055, trim);
+      box(0, signY, 0, 0.96, 0.23, span, palette!.band);
+      const beauty = /化粧品|香水/u.test(tenantCategory);
+      const shoes = /靴/u.test(tenantCategory);
+      const watches = tenantCategory === "時計";
+      const tones = goodsFamilies[listing! % goodsFamilies.length]!;
+      for (const [j, tone] of tones.entries()) {
+        const dz = (j - 1) * span * 0.3;
+        if (beauty) {
+          const h = 0.14 + j * 0.04;
+          box(0.13, 0.91 + h / 2, dz, 0.14, h, 0.15, tone);
+          box(0.13, 0.93 + h, dz, 0.08, 0.04, 0.08, trim);
+        } else if (watches) {
+          box(0.13, 0.955, dz, 0.31, 0.09, 0.10, tone);
+          box(0.13, 1.008, dz, 0.11, 0.025, 0.12, "#ddd6c8");
+        } else {
+          box(0.13, 0.955, dz, shoes ? 0.43 : 0.27, 0.09, 0.22, tone);
+          if (shoes) box(0.01, 1.02, dz, 0.18, 0.12, 0.20, tone);
+        }
+      }
+      return;
+    }
     if (kind) {
       const ivory = wall ?? "#e5d7bd", brass = palette?.accent ?? "#a98c68";
       const lit = wall ?? "#fffaf0", band = palette?.band ?? lit, panelBrightness = palette ? 1 : 1.1;

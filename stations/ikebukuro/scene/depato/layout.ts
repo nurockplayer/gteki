@@ -63,7 +63,7 @@ export interface DepatoInput {
   palette?: { accent: string; band: string; floor: keyof typeof retailShell.floors };
   floorTreatments?: Record<string, {
     palette?: DepatoInput["palette"];
-    display: "showcases" | "categories";
+    display: "showcases" | "categories" | "islands";
     finish: "food-hall" | "retail-tile";
     directory?: "framed";
     replaceStock?: boolean;
@@ -142,7 +142,7 @@ export type DepatoLayout = ReturnType<typeof depatoLayout>;
 
 type GoodsTones = readonly [string, string, string];
 type Display = "food" | "dining" | "fashion" | "accessories" | "beauty" | "neutral";
-type RetailBayKind = "fragrance" | "boutique" | "accessories";
+type RetailBayKind = "fragrance" | "boutique" | "accessories" | "island";
 type Counter = {
   x: number; z: number; facing: number; listing?: number; showcaseWidth?: number;
   dressed?: boolean; kind?: RetailBayKind; display?: Display; goods?: GoodsTones;
@@ -317,6 +317,7 @@ export function depatoFrontages(
   if (!showcases && placed && (width === 1.5 || floor.tenant_coverage === "complete")) counters.length = placed;
   counters = [...featured, ...counters.map((counter, i) => {
     const listing = listings[i];
+    if (treatment?.display === "islands") return { ...counter, listing, kind: "island" as const };
     const display = treatment?.display === "categories" || palette ? listingDisplay(tenants[listing!]?.category) : undefined;
     return { ...counter, listing, dressed: usesCase(display ?? "neutral"), display };
   })];
