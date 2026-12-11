@@ -85,7 +85,10 @@ const plan = () => depatoLayout({
       features: [],
     },
   },
-  entrances: [{ level: "B1", point: [15,70], outsideNode: "sp_e" }, { level: "1F", point: [49.365,122.5], outsideNode: "depato-seibu-street" }],
+  entrances: [
+    { level: "B1", point: [15,70], outsideNode: "sp_e", inward: [0,1] },
+    { level: "1F", point: [49.365,122.5], outsideNode: "depato-seibu-street", inward: [-1,0] },
+  ],
 });
 
 // 2026-11-25 JST. The official 1F guide shows street access. Fit the door to the
