@@ -52,7 +52,8 @@ export function buildFrontageDisplay(
 ) {
   const [legacyAccent, legacyCounter, legacyTrim, signature] = style;
   const trim = palette?.accent ?? legacyTrim;
-  const wall = palette && retailShell.wall;
+  const parcoB1 = parcoMain && floor.level === "B1";
+  const wall = palette && (parcoB1 ? "#bca990" : retailShell.wall);
   const accent = palette?.accent ?? legacyAccent, counter = wall ?? legacyCounter;
   const illustrated = floor.level === "1F" ? signature : undefined;
   const boxes: { x: number; y: number; z: number; w: number; h: number; d: number; color: string; brightness: number; tilt: number; yaw?: number }[] = [];
@@ -132,7 +133,7 @@ export function buildFrontageDisplay(
     const tenantCategory = tenant?.category ?? "";
     if (kind) {
       const ivory = wall ?? "#e5d7bd", brass = palette?.accent ?? "#a98c68";
-      const lit = wall ?? "#fffaf0", band = palette?.band ?? lit, panelBrightness = palette ? 1 : 1.1;
+      const lit = parcoB1 ? "#ffe5b8" : wall ?? "#fffaf0", band = palette?.band ?? lit, panelBrightness = palette ? 1 : 1.1;
       if (kind === "fragrance") {
         box(0, 0.045, 0, 0.84, 0.09, span - 0.14, palette?.accent ?? "#82715d");
         box(0, 0.395, 0, 1, 0.61, span, ivory);
@@ -371,7 +372,7 @@ export function buildFrontageDisplay(
     const fashion = display === undefined ? !food && !dining && illustrated !== "cosmetics" &&
       (illustrated === "arcade" || /apparel|fashion|boutique|服|ファッション|アパレル|婦人雑貨/i.test(category)) : display === "fashion";
     if (palette && fashion) {
-      if (parcoMain && floor.level === "B1") box(-0.5, 0.99, 0, 0.09, 1.98, fasciaSpan, retailShell.wall);
+      if (parcoB1) box(-0.5, 0.99, 0, 0.09, 1.98, fasciaSpan, counter);
       apparel(box, 0, span, apparelVariant(tenant!.ja), caseTones);
       box(0, fasciaY, 0, 0.08, fasciaDepth, fasciaSpan, palette.band);
       box(0, fasciaY, fasciaSpan / 2 - 0.035, 0.94, fasciaDepth, 0.07, palette.band);
