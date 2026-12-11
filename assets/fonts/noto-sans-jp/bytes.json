@@ -8,10 +8,10 @@
     "sha256": "1e2453edcb878fa5f229feb15f8a3d764361fa274148814b7bb2b12b2f291b40"
   },
   "default": {
-    "bytes": 768656,
-    "gzipBytes": 768329,
-    "brotliBytes": 768661,
-    "sha256": "294195c12bda3bda0439d217ed17bbb8b77505fecb4e9bb8e325d9be96b2f596"
+    "bytes": 769224,
+    "gzipBytes": 768782,
+    "brotliBytes": 769229,
+    "sha256": "3135d0332de20e99b35bd4c300435c4fc7c68ec2c8890a5bae40002c5780c2cd"
   },
   "mobileStatic700": {
     "bytes": 468108,
