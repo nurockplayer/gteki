@@ -334,6 +334,9 @@ const STRIP_BACKDROPS = {
   bakery: ["#ae8963", "#ffdfa5"],
   takeaway: ["#a49a81", "#fff0c9"],
   sweets: ["#b6857d", "#ffdfbc"],
+  coffee: ["#9c886c", "#ffebba"],
+  cookies: ["#ab8a6e", "#ffe5bd"],
+  repair: ["#8d9287", "#fff0ce"],
 } as const;
 
 interface ShopStrip {
@@ -418,7 +421,7 @@ export function buildShopStrip(
     for (const variant of [0, 1]) {
       const centre = left + bay * (variant + 0.5);
       const width = bay - 0.11;
-      box(centre, 1.1, 0.08, bay - 0.024, 2.2, 0.2, "#51443b");
+      box(centre, 1.1, 0.08, bay - 0.024, 2.2, 0.2, "#c9b8a3");
       add(new THREE.PlaneGeometry(bay - 0.095, 1.12), centre, 1.14, backZ, display);
       for (const side of [-1, 1]) {
         box(centre + side * (bay / 2 - 0.04), 1.14, backZ + 0.07, 0.028, 1.12, 0.14, shadow);
@@ -468,7 +471,7 @@ export function buildShopStrip(
         add(new THREE.PlaneGeometry(width, 0.29), centre, 1.01, front(0.38), glass, glassParts);
         box(centre, 1.156, front(0.278), width, 0.025, 0.204, "#d7f5f4");
         label(variant === 0 ? "¥680" : "¥820", variant, centre + 0.13, 1.155, front(0.383), 0.18, 0.09);
-      } else {
+      } else if (counter.display === "sweets") {
         cabinet(0.98, 0.371, "#724b53");
         label(variant === 0 ? "苺のケーキ" : "季節のタルト", variant, centre, 1.48, backZ + 0.012, 0.45, 0.17, true);
         box(centre, 0.995, front(0.277), width + 0.018, 0.04, 0.20, "#efd5bb");
@@ -490,6 +493,34 @@ export function buildShopStrip(
         const arch = new THREE.TorusGeometry(1, 0.025, 4, 12, Math.PI);
         add(arch.scale(radius, domeHeight, 0.26), domeX, 1.044, front(0.285), swatch("#def5ef"));
         oval(domeX, 1.061 + domeHeight, front(0.285), 0.062, 0.047, 0.051, "#def5ef");
+      } else if (counter.display === "coffee") {
+        cabinet(0.92, 0.35, "#526247");
+        label(variant === 0 ? "珈琲" : "カフェラテ", variant, centre, 1.46, backZ + 0.012, 0.43, 0.17, true);
+        box(centre, 0.94, front(0.269), width, 0.04, 0.21, "#ad825a");
+        for (const dx of [-0.15, 0.05]) {
+          add(new THREE.CylinderGeometry(0.052, 0.036, 0.13, 10), centre + dx, 1.025, front(0.293), swatch("#fff6dd"));
+          add(new THREE.CylinderGeometry(0.055, 0.054, 0.024, 10), centre + dx, 1.093, front(0.293), swatch("#543a2c"));
+        }
+      } else if (counter.display === "cookies") {
+        cabinet(0.91, 0.35, "#825c43");
+        label(variant === 0 ? "焼きクッキー" : "詰め合わせ", variant, centre, 1.46, backZ + 0.012, 0.52, 0.18, true);
+        box(centre, 0.93, front(0.269), width, 0.04, 0.21, "#e1bd88");
+        for (const dx of [-0.24, 0, 0.24]) {
+          for (const y of [0.974, 1.027, 1.08]) {
+            box(centre + dx, y, front(0.289), 0.18, 0.051, 0.15, variant === 0 ? "#daa759" : "#bd7355");
+            box(centre + dx, y + 0.004, front(0.365), 0.038, 0.053, 0.006, "#fff1ca");
+          }
+        }
+      } else {
+        cabinet(0.87, 0.35, "#58666b");
+        label(variant === 0 ? "かかと修理" : "靴みがき", variant, centre, 1.46, backZ + 0.012, 0.48, 0.18, true);
+        box(centre, 0.89, front(0.269), width, 0.04, 0.21, "#b28a64");
+        for (const dx of [-0.18, 0.16]) {
+          const leather = variant === 0 ? "#4a352b" : "#383638";
+          box(centre + dx, 0.92, front(0.274), 0.25, 0.029, 0.103, "#3b312f");
+          oval(centre + dx + 0.025, 0.953, front(0.274), 0.21, 0.062, 0.099, leather);
+          box(centre + dx - 0.062, 0.969, front(0.274), 0.106, 0.073, 0.093, leather);
+        }
       }
     }
     add(new THREE.PlaneGeometry(counter.width - 0.024, 0.43), left + bay, 1.96, 0.184, fascia);
