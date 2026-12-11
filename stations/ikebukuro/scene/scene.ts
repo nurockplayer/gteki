@@ -163,10 +163,10 @@ function buildExit35Dressing(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     art.fillStyle = colour;
     art.fillText(label, x, y, 218);
   };
-  for (const [slot, [paper, ink, heading, english]] of [
+  for (const [slot, [paper, ink, heading, english]] of ([
     ["#284b55", "#eae3ba", "まちの灯り展", "CITY LIGHTS"],
     ["#d8ac72", "#613d3d", "紙とことば", "PAPER & WORDS"],
-  ].entries()) {
+  ] as const).entries()) {
     const x = slot * 256;
     rect(paper, x, 0, 256, 320);
     title(heading, x + 128, 56, 32, ink);
