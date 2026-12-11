@@ -300,7 +300,7 @@ function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number,
   mount(0, -124.98, 121.77, 29.26, -22.1, 0.80, 1.01, 0.03);
   mount(1, -126.07, 122.21, 29.26, -22.1, 0.80, 1.01, 0.03);
   const westHall = batch("ikebukuro_west_hall_posters");
-  mount(0, 49.49, -61.07, 30.46, -94.7, 0.76, 0.95, 0.03); // Exit 38 stair return, passage face
+  mount(0, 48.79, -62.83, 30.46, -4.7, 0.76, 0.95, 0.03); // Exit 38 stair return, passage face
   mount(1, -82.22, -41.06, 29.02, 90, 0.57, 0.72, 0.03); // col_057, east face
   const southPassage = batch("ikebukuro_south_passage_posters");
   return { exit35, westHall, southPassage, dispose: () => {
