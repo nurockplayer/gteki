@@ -58,7 +58,7 @@ it("keeps the straight-through junction hint before the next right turn on the E
   expect(app.guideHudInstruction()).toBe(current);
 });
 
-it("shows the straight-through cue on the compact Exit 1 to Exit 3 guide at 178.7 m", () => {
+function compactExit1ToExit3LineAt(guideS: number): string | null | undefined {
   const { bundle } = loadShinjukuBundle();
   const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
   const destination = bundle.pois.find(p => p.id === "poi:exit:3")!;
@@ -66,7 +66,6 @@ it("shows the straight-through cue on the compact Exit 1 to Exit 3 guide at 178.
   if (!route.ok) throw new Error(route.message);
   const polyline = routePolyline(bundle, route, undefined, navmesh.edges, navmesh.joins);
   const instructions = describeRoute(bundle, route, "en", destination, origin);
-  const guideS = 178.7;
   const stepIndex = polyline[samplePolyline(polyline, cumulativeLengths(polyline), guideS).segment + 1]!.stepIndex;
   const activeInstruction = instructions.findIndex(ins => ins.stepIndexes.includes(stepIndex));
   const guideStarts = instructionStartsM(polyline, instructions);
@@ -88,8 +87,17 @@ it("shows the straight-through cue on the compact Exit 1 to Exit 3 guide at 178.
   app.guideS = guideStarts[activeInstruction]!;
   app.renderHud();
   app.onGuideProgress({ s: guideS, stepIndex, done: false });
+  return app.ui.hud.querySelector(".guide-card-line")?.textContent;
+}
 
-  expect(app.ui.hud.querySelector(".guide-card-line")?.textContent).toMatch(/^Continue straight/);
+it("shows the straight-through cue on the compact Exit 1 to Exit 3 guide at 178.7 m", () => {
+  expect(compactExit1ToExit3LineAt(178.7)).toMatch(/^Continue straight/);
+});
+
+it("keeps the compact left-turn cue before the last turn of a combined Exit 1 to Exit 3 instruction (250 m)", () => {
+  // Instruction "Turn right, then left" starts at 247.8 m; the left is at 252.3 m and the straight-through junction at 254.6 m.
+  expect(compactExit1ToExit3LineAt(250)).toMatch(/^Turn right/);
+  expect(compactExit1ToExit3LineAt(253.8)).toMatch(/^Continue straight/);
 });
 
 it("hides the destination world label during a truncated guide", () => {

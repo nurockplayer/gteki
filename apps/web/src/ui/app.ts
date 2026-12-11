@@ -13,6 +13,7 @@ import { catCameraEnabled } from "../explorer/catCameraWiring.ts";
 import { resolveStationLook } from "../explorer/station-look.ts";
 import { guideStops } from "../explorer/guideStops.ts";
 import { firstStopFor, guideKeyActionGuarded, instructionStartsM, jumpTarget, StepClock } from "../explorer/guideSteps.ts";
+import { cumulativeLengths } from "../explorer/walker.ts";
 import { DEFAULT_GUIDE_TIER, guidePaceSpans, guideTierSpeed, isGuideTier, nextGuideTier, paceReadout, polylineLengthM, type GuideTierId, type PaceSpan } from "../explorer/guidePace.ts";
 import { coverageText, initialLang, pick, strings, type Lang } from "../i18n.ts";
 import { HOURS_STALE_DAYS, hoursStale, printedHours } from "../hours.ts";
@@ -1880,13 +1881,15 @@ export class App {
   }
 
   private guideCompactStraightCue(ins: Instruction | undefined): string | undefined {
-    if ((ins?.kind === "turn_left" || ins?.kind === "turn_right") &&
-      ins === this.s.instructions[this.s.activeInstruction] &&
-      ins.junctions?.[0]?.action === "straight" &&
-      this.guideS >= this.guideStarts[this.s.activeInstruction]! + 1) {
-      return this.s.lang === "ja" ? "そのまま直進" : "Continue straight";
-    }
-    return undefined;
+    const junction = ins?.junctions?.[0];
+    if (!(ins?.kind === "turn_left" || ins?.kind === "turn_right") ||
+      ins !== this.s.instructions[this.s.activeInstruction] || junction?.action !== "straight") return undefined;
+    // atM counts from after the instruction's last turn (leadTurns included), so switch 1 m past that point.
+    // The junction is the last point before the step that leaves it.
+    const k = this.s.polyline.findIndex((p) => p.stepIndex === junction.stepIndex);
+    if (k < 1) return undefined;
+    const junctionS = cumulativeLengths(this.s.polyline.slice(0, k)).at(-1)!;
+    return this.guideS >= junctionS - junction.atM + 1 ? (this.s.lang === "ja" ? "そのまま直進" : "Continue straight") : undefined;
   }
 
   /** Announce the displayed instruction once per change; forgotten outside the guide. */
