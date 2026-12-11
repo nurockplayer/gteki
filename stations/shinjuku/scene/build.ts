@@ -1344,14 +1344,14 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       return geometry;
     };
     const postCells = new Map<string, THREE.Vector3[]>(), spacing = .45;
-    const addPost = (p: THREE.Vector3, position: THREE.Vector3) => {
+    const addPost = (p: THREE.Vector3, position: THREE.Vector3, height: number) => {
       const x = Math.floor(p.x / spacing), y = Math.floor(p.z / spacing), z = Math.round(p.y * 100);
       for (let i = x - 1; i <= x + 1; i++) for (let j = y - 1; j <= y + 1; j++)
         if ((postCells.get(`${z},${i},${j}`) ?? []).some(q => q.distanceToSquared(p) < spacing * spacing)) return;
       const key = `${z},${x},${y}`, cell = postCells.get(key) ?? [];
       cell.push(p); postCells.set(key, cell);
-      const post = new THREE.BoxGeometry(.044, 1.15, .044);
-      post.translate(position.x, position.y + .575, position.z);
+      const post = new THREE.BoxGeometry(.044, height, .044);
+      post.translate(position.x, position.y + height / 2, position.z);
       steel.push(post);
     };
     // Fit the source access outlines around the B3 newels. Farther uphill the
@@ -1407,11 +1407,14 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         fittedFences.set(f.id, spans.find(span => span.to >= .5)!);
       }
       const baseWidth = fit ? .045 : .12;
+      // The short B3 divider return sits below the left newel in the preview.
+      const trim = opts.previewNext && f.restrictedSpaceId === "2cd0b1da9d6e4012b6fac47bc1120eff" ? .35 : 0;
       for (const span of spans) {
         const a = v3({ ...span.a, z }), b = v3({ ...span.b, z });
         base.push(rail(a.clone().add(new THREE.Vector3(0, .08, 0)), b.clone().add(new THREE.Vector3(0, .08, 0)), baseWidth, .16));
-        panels.push(wallQuad(span.a, span.b, z + .15, z + 1.11));
-        steel.push(rail(a.clone().add(new THREE.Vector3(0, 1.13, 0)), b.clone().add(new THREE.Vector3(0, 1.13, 0)), .045, .045));
+        panels.push(wallQuad(span.a, span.b, z + .15, z + 1.11 - trim));
+        const top = new THREE.Vector3(0, 1.13 - trim, 0);
+        steel.push(rail(a.clone().add(top), b.clone().add(top), .045, .045));
         propWalls.push(fit ? { ...f, a: span.a, b: span.b } : f);
       }
       // Preserve the source post spacing and shared corner posts as the panels move.
@@ -1422,7 +1425,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         const t = i / count;
         const span = spans.find(span => span.to >= t)!;
         const position = v3({ ...span.a, z }).lerp(v3({ ...span.b, z }), (t - span.from) / (span.to - span.from));
-        addPost(sourceA.clone().lerp(sourceB, t), position);
+        addPost(sourceA.clone().lerp(sourceB, t), position, 1.15 - trim);
       }
     }
     postCells.clear();
@@ -1441,17 +1444,23 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const material = track(new THREE.MeshBasicMaterial({ map: tex.texture, side: THREE.FrontSide, transparent: true }));
       const signGeos: THREE.BufferGeometry[] = [];
       for (const { fence, z } of selected) {
-        const { a, b } = fittedFences.get(fence.id) ?? fence;
-        const width = Math.min(1.25, stableHypot(b.x - a.x, b.y - a.y) - .05);
+        // Mount the B3 restriction notice on the adjacent shaft wall at the foot.
+        const wallMount = opts.previewNext && fence.restrictedSpaceId === "871fbc4611664f84a5cc97239c7374ba";
+        const { a, b } = wallMount
+          ? { a: { x: -48.77589, y: 166.06240 }, b: { x: -48.40095, y: 166.19759 } }
+          : fittedFences.get(fence.id) ?? fence;
+        const width = wallMount ? .36 : Math.min(1.25, stableHypot(b.x - a.x, b.y - a.y) - .05);
         const geo = new THREE.PlaneGeometry(width, width / tex.aspect);
-        geo.translate(0, 0, .035);
+        geo.translate(0, 0, wallMount ? .008 : .035);
         const mesh = new THREE.Mesh(geo, material);
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        mesh.position.copy(v3({ ...mid, z: z + .82 }));
-        mesh.lookAt(v3({ x: mid.x + b.y - a.y, y: mid.y - b.x + a.x, z: z + .82 }));
+        const height = z + (wallMount ? 1.25 : .82);
+        mesh.position.copy(v3({ ...mid, z: height }));
+        mesh.lookAt(v3({ x: mid.x + b.y - a.y, y: mid.y - b.x + a.x, z: height }));
         mesh.updateMatrix();
         geo.applyMatrix4(mesh.matrix);
         signGeos.push(geo);
+        if (wallMount) continue;
         const back = new THREE.PlaneGeometry(width, width / tex.aspect);
         back.rotateY(Math.PI);
         back.translate(0, 0, -.035);
