@@ -128,7 +128,7 @@ export interface StationScene {
   /** Start optional presentation downloads after the host renders its first controllable walk frame. */
   startPlayablePresentation?(): void;
   /** An optional walk off a running guide at a route junction, in renderer coordinates. */
-  guideDetour?(): { entrance: THREE.Vector3; end: THREE.Vector3; junctionId: string } | undefined;
+  guideDetour?(): { entrance: THREE.Vector3; end: THREE.Vector3; junctionId: string; ownerPosition?: THREE.Vector3 } | undefined;
   /** Begin sniffing a reachable prop and return its renderer-space focus. */
   startSniff?(position: THREE.Vector3): THREE.Vector3 | null;
   /** The reachable prop's world position; null outside its interaction window. */

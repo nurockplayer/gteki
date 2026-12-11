@@ -28,6 +28,7 @@ const TAIL_WEIGHTS: Record<string, number> = { tail_01: 0.35, tail_02: 0.25, tai
 // GLTFLoader strips the dots from the fitted rig's left/right suffixes.
 const GINGER_JOINTS: Record<string, string> = {
   neck: "neck_02", foreleg_upper_L: "upperarmL", foreleg_lower_L: "forearmL", forepaw_L: "handL",
+  foreleg_upper_R: "upperarmR", foreleg_lower_R: "forearmR", forepaw_R: "handR",
   hindpaw_L: "hind_pawL", hindpaw_R: "hind_pawR",
 };
 
@@ -183,6 +184,7 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
     const catBone = (name: string) => gltf.scene.getObjectByName((gingerSkin && GINGER_JOINTS[name]) || name);
     // One overlay bone list for both the camera-pitch lift and the meow; any bone may be missing.
     const bones = opts.cat ? ["spine_02", "spine_03", "neck", "head", "ear_L", "ear_R", "foreleg_upper_L", "foreleg_lower_L",
+      "foreleg_upper_R", "foreleg_lower_R", "forepaw_L", "forepaw_R",
       "tail_01", "tail_02", "tail_03", "tail_04", "hindpaw_L", "hindpaw_R"].map((name) => ({
       name, bone: catBone(name), saved: new THREE.Quaternion(),
     })) : [];
@@ -193,6 +195,10 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
     const paw = opts.cat ? catBone("forepaw_L") : undefined;
     const hindLeft = opts.cat ? catBone("hindpaw_L") : undefined;
     const hindRight = opts.cat ? catBone("hindpaw_R") : undefined;
+    const forelegs = opts.cat ? ["L", "R"].flatMap((side) => {
+      const thigh = catBone(`foreleg_upper_${side}`), shin = catBone(`foreleg_lower_${side}`), foot = catBone(`forepaw_${side}`);
+      return thigh && shin && foot ? [{ thigh, shin, foot, contact: new THREE.Vector3(), sole: new THREE.Quaternion() }] : [];
+    }) : [];
     const standingOffset = normalized.position.clone();
     const hindPivot = new THREE.Vector3();
     const otherHind = new THREE.Vector3();
@@ -268,7 +274,8 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         const smooth = THREE.MathUtils.smoothstep;
         const meow = catPose === "meow" ? smooth(t, 0.14, 0.44) * (1 - smooth(t, 2.12, 2.45)) : 0;
         const groom = catPose === "sit" ? smooth(t, 1.80, 2.08) * (1 - smooth(t, 2.66, 2.95)) : 0;
-        const sniff = catPose === "sniff" ? smooth(t, 0, 0.28) * (1 - smooth(t, 1.6, 2.25)) : 0;
+        const groundSniff = catPose === "groundSniff";
+        const sniff = catPose === "sniff" || groundSniff ? smooth(t, 0, 0.28) * (1 - smooth(t, 1.6, 2.25)) : 0;
         const dip = (-0.72 + 0.08 * Math.sin(t * 28)) * sniff - 0.5 * groom;
         const glance = idle ? 0.65 * Math.sin(t * 2.6) * Math.min(1, t / 0.25) : 0.27 * groom;
         const rub = catPose === "rub" ? smooth(t, 0.12, 0.42) * (1 - smooth(t, 2.24, 2.65)) : 0;
@@ -280,14 +287,24 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         for (const { bone, saved } of bones) if (bone) saved.copy(bone.quaternion);
         overlaid = true;
         const rear = catPose === "swat" ? 0.87 * pawWeight : 0;
-        if (rear && hindLeft && hindRight) {
-          // Pitch about the line between the hind paws, leaving their soles level.
+        const bow = groundSniff ? -0.31 * sniff : 0;
+        const bodyPitch = rear + bow;
+        if (bodyPitch && hindLeft && hindRight) {
+          // Pitch around the hind paws. Keep the forepaws on the floor through the sniff.
+          if (bow) for (const { foot, contact, sole } of forelegs) {
+            foot.getWorldPosition(contact);
+            foot.getWorldQuaternion(sole);
+          }
           hindLeft.getWorldPosition(hindPivot).lerp(hindRight.getWorldPosition(otherHind), 0.5);
           root.worldToLocal(hindPivot).sub(standingOffset);
-          normalized.rotation.x = rear;
-          normalized.position.add(hindPivot).sub(hindPivot.applyAxisAngle(lateral, rear));
-          rotateAbout(hindLeft, lateral, -rear);
-          rotateAbout(hindRight, lateral, -rear);
+          normalized.rotation.x = bodyPitch;
+          normalized.position.add(hindPivot).sub(hindPivot.applyAxisAngle(lateral, bodyPitch));
+          rotateAbout(hindLeft, lateral, -bodyPitch);
+          rotateAbout(hindRight, lateral, -bodyPitch);
+          if (bow) for (const { thigh, shin, foot, contact, sole } of forelegs) {
+            groomPaw(thigh, shin, foot, contact, 1);
+            foot.quaternion.copy(shin.getWorldQuaternion(world).invert().multiply(sole));
+          }
         }
         for (const { name, bone } of bones) {
           if (!bone) continue;

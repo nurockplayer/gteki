@@ -426,7 +426,7 @@ export class Explorer {
   private swatButton?: HTMLButtonElement;
   private readonly catVerbPhone = matchMedia(CAT_VERB_PHONE);
   private catStillSeconds = 0;
-  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; swat?: ReturnType<NonNullable<StationScene["startSwat"]>>; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
+  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; sniffOwner?: THREE.Vector3; swat?: ReturnType<NonNullable<StationScene["startSwat"]>>; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
   private readonly catScreen = new THREE.Vector3();
   private walkStartShot = false;
   /** The synth for the cat's meow; plays through the master bus, so mute applies. */
@@ -3095,7 +3095,7 @@ export class Explorer {
     }
     this.updateDeclutter(dt);
     for (const l of labels) {
-      const shown = l.state !== "hidden" && !l.decluttered;
+      const shown = !this.catPose?.sniffOwner && l.state !== "hidden" && !l.decluttered;
       if (shown && l.size && !l.reshownUntil && (l.reshownUntil === null || !l.obj.visible)) {
         l.reshownUntil = l.reshownUntil === null || this.mode !== "guide" ? 0 : now + 500;
       } else if (!shown && l.reshownUntil) {
@@ -4065,7 +4065,8 @@ export class Explorer {
     const prop = verb === "rub" ? this.stationScene?.startSniff?.(this.pos) : null;
     const toward = prop ?? (verb === "sit" ? undefined : this.stationScene?.reactToCat?.(verb, this.pos) ?? undefined);
     const kind = verb === "rub" && (prop || !toward) ? "sniff" : verb;
-    const pose: NonNullable<Explorer["catPose"]> = { kind, seconds: 0, toward };
+    const sniffOwner = prop ? this.stationScene?.guideDetour?.()?.ownerPosition : undefined;
+    const pose: NonNullable<Explorer["catPose"]> = { kind, seconds: 0, toward, sniffOwner };
     this.catPose = pose;
     if (kind === "rub" && toward) {
       const dx = toward.x - this.pos.x, dz = toward.z - this.pos.z;
@@ -4120,12 +4121,19 @@ export class Explorer {
     const pose = this.catPose;
     if (pose) pose.seconds += dt;
     const pawWeight = pose?.swat?.(this.avatar, this.pos, pose.seconds);
-    this.avatarRig?.setCatPose?.(pose?.kind ?? null, pose?.seconds ?? 0, pose?.rub?.side,
+    const poseSeconds = pose ? pose.seconds * (pose.sniffOwner ? 1.7 : 1) : 0;
+    this.avatarRig?.setCatPose?.(pose?.sniffOwner ? "groundSniff" : pose?.kind ?? null, poseSeconds, pose?.rub?.side,
       pose?.kind === "swat" ? pose.toward : undefined, pawWeight);
     if (pose?.kind === "sniff" && pose.toward) {
-      const heading = Math.atan2(pose.toward.x - this.pos.x, pose.toward.z - this.pos.z);
+      const heading = Math.atan2(this.pos.x - pose.toward.x, this.pos.z - pose.toward.z);
       const turn = THREE.MathUtils.smoothstep(pose.seconds, 0, 0.24);
       this.avatar.rotation.y = this.bodyYaw + angleDelta(this.bodyYaw, heading) * turn;
+      if (pose.sniffOwner) {
+        const watch = THREE.MathUtils.smoothstep(pose.seconds, 1.05, 1.65);
+        const ownerYaw = Math.atan2(this.pos.x - pose.sniffOwner.x, this.pos.z - pose.sniffOwner.z);
+        this.avatar.rotation.y += angleDelta(heading, ownerYaw) * watch;
+        this.avatarRig?.setLookPitch?.(0.48 * watch);
+      }
     }
     if (pose?.rub) {
       const { seconds, rub: { yaw, side, shin, inPlace } } = pose;
@@ -4555,7 +4563,7 @@ export class Explorer {
         const approach = person.clone().sub(cat);
         const angle = Math.atan2(approach.x, approach.z) - 1.16;
         const lifting = THREE.MathUtils.smoothstep(verb.seconds, 1.25, 2);
-        const range = (portrait ? 1.6 : 1.35) + 0.7 * lifting;
+        const range = (portrait ? (verb.sniffOwner ? 1.83 : 1.6) : 1.35) + 0.7 * lifting;
         verbTarget = cat.clone().lerp(person, 0.64);
         verbTarget.y += 0.18 + 0.48 * lifting;
         desired.lerp(verbTarget.clone().setY(cat.y + 0.37)

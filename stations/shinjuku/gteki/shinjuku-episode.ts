@@ -294,42 +294,45 @@ function b1Glove(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, b
   const root = new T.Group();
   root.name = "episode-glove-detour";
 
-  // Dress the shared hand mesh as a dropped mitten. Its cuff and thumb use the same mesh.
   const glove = new T.Group();
   glove.name = "episode-glove";
-  const wool = new T.MeshStandardMaterial({ color: 0xc34426, roughness: 1, envMap, envMapIntensity: 0.65 });
-  const cuff = new T.MeshStandardMaterial({ color: 0xf1b26d, roughness: 1 });
-  const mitten = new T.Mesh(parts.geo.hand, wool);
-  mitten.scale.set(1.1, 1.25, 1.45);
-  const thumb = new T.Mesh(parts.geo.hand, wool);
-  thumb.scale.set(0.65, 0.51, 0.63);
-  thumb.position.set(0, -0.045, 0.028);
-  thumb.rotation.x = -0.65;
-  const wrist = new T.Mesh(parts.geo.hand, cuff);
-  wrist.scale.set(1.17, 0.27, 1.5);
-  wrist.position.y = 0.018;
-  glove.add(mitten, thumb, wrist);
-  glove.position.copy(end).addScaledVector(along, -0.22).addScaledVector(side, 0.18);
-  glove.position.y += 0.056;
-  glove.rotation.set(0, Math.atan2(along.x, along.z), Math.PI / 2, "YXZ");
+  const wool = new T.MeshStandardMaterial({ color: 0xb51427, roughness: 1 });
+  const cuff = new T.MeshStandardMaterial({ color: 0xffe8bf, emissive: 0xffe8bf, emissiveIntensity: 0.11, roughness: 1 });
+  const piece = (width: number, height: number, length: number, x: number, z: number, yaw = 0, material = wool) => {
+    const mesh = new T.Mesh(new RoundedBoxGeometry(width, height, length, 1, 0.014), material);
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = yaw;
+    glove.add(mesh);
+  };
+  piece(0.155, 0.027, 0.123, 0, 0);
+  piece(0.045, 0.024, 0.101, -0.083, 0.007, -0.78); // Thumb
+  piece(0.038, 0.024, 0.107, -0.060, 0.094, -0.19);
+  piece(0.038, 0.024, 0.122, -0.012, 0.103, -0.04);
+  piece(0.036, 0.024, 0.108, 0.034, 0.097, 0.13);
+  piece(0.034, 0.024, 0.085, 0.075, 0.081, 0.31);
+  piece(0.137, 0.032, 0.060, 0, -0.076, 0, cuff);
+  glove.position.copy(end).addScaledVector(along, -0.25).addScaledVector(side, -0.44);
+  glove.position.y += 0.020;
+  glove.rotation.y = Math.atan2(along.x, along.z) + 2.5;
   root.add(glove);
   const target = glove.position.clone();
 
   const owner = buildCommuter(T, parts, envMap, 0x7c594a, 0x394653);
   owner.root.name = "episode-glove-owner";
   owner.root.visible = false;
-  owner.root.rotation.y = Math.atan2(-side.x, -side.z);
+  const facing = along.clone().addScaledVector(side, 1.28).normalize();
+  owner.root.rotation.y = Math.atan2(facing.x, facing.z);
   root.add(owner.root);
   const hips = owner.chest.parent!;
   const standY = hips.position.y;
-  const arm = owner.limbs[1]!;
+  const arm = owner.limbs[0]!;
   const grip = new T.Vector3(0, -0.075, 0);
   const smooth = T.MathUtils.smoothstep;
   let elapsed = -1;
   const pose = (bend: number, stride: number, lift = 0) => {
     hips.position.y = standY - 0.57 * bend;
-    owner.chest.rotation.x = 0.94 * bend;
-    owner.head.rotation.x = 0.15 + 0.44 * bend;
+    owner.chest.rotation.x = 0.72 * bend;
+    owner.head.rotation.x = 0.15 - 0.57 * bend;
     arm.shoulder.rotation.x = -0.06 - 0.86 * bend - 0.45 * lift;
     arm.elbow.rotation.x = -0.19 + 0.13 * bend - 0.65 * lift;
     for (const [i, { ankle, shoulder }] of owner.limbs.entries()) {
@@ -339,13 +342,13 @@ function b1Glove(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, b
       const shin = 0.32 + 0.86 * bend + Math.max(0, -swing) * 0.32;
       knee.rotation.x = shin - thigh.rotation.x;
       ankle.rotation.x = -shin;
-      if (!i) shoulder.rotation.x = -0.48 + 0.28 * swing;
+      if (i) shoulder.rotation.x = -0.48 + 0.28 * swing;
     }
   };
   pose(1, 0);
   const wristOffset = arm.hand.localToWorld(grip.clone());
-  const pickup = target.clone().sub(wristOffset).setY(end.y);
-  const approach = pickup.clone().addScaledVector(side, 1.15);
+  const pickup = glove.localToWorld(new T.Vector3(0, 0, -0.076)).sub(wristOffset).setY(end.y);
+  const approach = pickup.clone().addScaledVector(facing, -1.15);
   owner.root.position.copy(approach);
   pose(0, 0);
 
@@ -354,6 +357,7 @@ function b1Glove(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, b
     entrance,
     end,
     junctionId: branch.from,
+    ownerPosition: owner.root.position,
     startSniff(cat: THREE.Vector3) {
       if (elapsed >= 0 || cat.distanceToSquared(target) > 0.65 ** 2) return null;
       elapsed = 0;
@@ -365,14 +369,15 @@ function b1Glove(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, b
       owner.root.visible = elapsed >= 0.4;
       const walk = smooth(elapsed, 0.4, 1.28);
       owner.root.position.lerpVectors(approach, pickup, walk);
-      const bend = smooth(elapsed, 1.18, 1.82) * (1 - smooth(elapsed, 1.94, 2.79));
+      const bend = smooth(elapsed, 1.18, 1.82) * (1 - smooth(elapsed, 2.17, 2.79));
       const stride = Math.sin(walk * 4 * Math.PI) * (1 - bend);
-      pose(bend, stride, smooth(elapsed, 1.94, 2.9));
+      pose(bend, stride, 0.48 * smooth(elapsed, 1.82, 2.10) + 0.52 * smooth(elapsed, 2.17, 2.9));
       if (elapsed >= 1.82 && glove.parent === root) arm.hand.attach(glove);
     },
     dispose() {
       root.removeFromParent();
       owner.dispose();
+      for (const mesh of glove.children as THREE.Mesh[]) mesh.geometry.dispose();
       wool.dispose();
       cuff.dispose();
     },
