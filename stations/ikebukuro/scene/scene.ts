@@ -889,8 +889,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const builtKit = kit.build(THREE, env, toRenderer);
   root.add(builtKit.group);
   root.add(columnKit.build(THREE, env, toRenderer).group);
-  const builtShops = shopKit.build(THREE, env, toRenderer);
-  root.add(builtShops.group);
+  root.add(shopKit.build(THREE, env, toRenderer).group);
   const centralEastStrip = ctx.previewNext ? buildShopStrip(THREE, centralEastShops, toRenderer, low) : null;
   if (centralEastStrip) root.add(centralEastStrip.mesh);
   // Surveyed stair/escalator dressing is visual only. Load after the attached scene's first frame, one GLB at a time.
@@ -1036,7 +1035,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(stairEnclosures);
   const scene: StationScene = {
     root,
-    ...(ctx.previewNext && { shopFascias: [...builtShops.shopFascias, ...centralEastStrip!.shopFascias] }),
+    ...(ctx.previewNext && {
+      shopBays: root.children.flatMap(child => (child.userData.shopBays as StationScene["shopBays"]) ?? []),
+    }),
     interactables,
     walkable: [...walkTiles, threshold],
     colliders: colliderTiles,

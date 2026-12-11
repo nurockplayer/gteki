@@ -357,7 +357,7 @@ export function buildShopStrip(
   const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true });
   const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
   const glassParts: typeof parts = [];
-  const shopFascias: NonNullable<StationScene["shopFascias"]>[number][] = [];
+  const shopBays: NonNullable<StationScene["shopBays"]>[number][] = [];
   const matrix = new THREE.Matrix4().makeRotationY(strip.yawDeg * DEG).setPosition(toRenderer(...strip.start));
   const add = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, slot: SignSlot, batch = parts) => {
     geometry.translate(x, y, z);
@@ -391,6 +391,7 @@ export function buildShopStrip(
 
   let left = 0;
   strip.counters.forEach((counter, i) => {
+    const firstPart = parts.length, firstGlass = glassParts.length;
     const x = cell * i;
     const [shadow, light] = STRIP_BACKDROPS[counter.display];
     const backdrop = g.createRadialGradient(x + cell / 2, cell * 0.09, 0, x + cell / 2, cell * 0.09, cell * 0.67);
@@ -489,10 +490,14 @@ export function buildShopStrip(
         oval(domeX, 1.061 + domeHeight, front(0.285), 0.062, 0.047, 0.051, "#def5ef");
       }
     }
-    const face = new THREE.PlaneGeometry(counter.width - 0.024, 0.43);
-    add(face, left + bay, 1.96, 0.184, fascia);
-    face.computeBoundingBox();
-    shopFascias.push({ box: face.boundingBox!, matrixWorld: matrix });
+    add(new THREE.PlaneGeometry(counter.width - 0.024, 0.43), left + bay, 1.96, 0.184, fascia);
+    const bounds = new THREE.Box3();
+    for (const { geometry } of [...parts.slice(firstPart), ...glassParts.slice(firstGlass)]) {
+      geometry.computeBoundingBox();
+      bounds.union(geometry.boundingBox!);
+    }
+    bounds.min.y = Math.min(0, bounds.min.y);
+    shopBays.push({ box: bounds, matrixWorld: matrix });
     left += counter.width;
   });
   // Blend the glass over the opaque goods and fixtures within the single draw.
@@ -502,7 +507,8 @@ export function buildShopStrip(
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "kit_shop_strip";
   mesh.userData.gteki_role = "kit_shop";
-  return { mesh, shopFascias, dispose: () => { geometry.dispose(); material.dispose(); texture.dispose(); } };
+  mesh.userData.shopBays = shopBays;
+  return { mesh, dispose: () => { geometry.dispose(); material.dispose(); texture.dispose(); } };
 }
 
 /** Paint one shelf-packed atlas page: every sign's accent panel and its fitted text. Never squeezes type. */
@@ -608,7 +614,7 @@ export interface LoadedShopKit {
   /** Bays that will be drawn (empty when no piece loaded). */
   placements: readonly ShopPlacement[];
   signs: readonly ShopSign[];
-  build(THREE: ThreeNS, env: THREE_NS.Texture, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3): { group: THREE_NS.Group; stats: ShopStats; shopFascias: NonNullable<StationScene["shopFascias"]> };
+  build(THREE: ThreeNS, env: THREE_NS.Texture, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3): { group: THREE_NS.Group; stats: ShopStats };
   dispose(): void;
 }
 
@@ -668,7 +674,6 @@ export async function loadShopKit(
     signs,
     build(THREE, env, toRenderer) {
       const group = new THREE.Group();
-      const shopFascias: NonNullable<StationScene["shopFascias"]>[number][] = [];
       group.name = "ikebukuro_kit_shops";
       group.userData = { gteki_role: "kit_shop" };
       const stats: ShopStats = {
@@ -697,6 +702,19 @@ export async function loadShopKit(
 
       if (placements.length) {
         const world = placements.map((p) => ({ centre: toRenderer(p.x, p.y, p.z), yaw: p.yawDeg * DEG, p }));
+        if (host.previewNext) {
+          group.userData.shopBays = world.map(({ centre, yaw, p }) => {
+            const spec = pieces[p.piece]!;
+            const halfWidth = spec.bay_m * p.sx / 2;
+            return {
+              box: new THREE.Box3(
+                new THREE.Vector3(-halfWidth, 0, 0),
+                new THREE.Vector3(halfWidth, (spec.glass_top_m + FASCIA_BAND_M) * p.sy, SIGN_OFFSET_M - SHOP_BACK_OFFSET_M),
+              ),
+              matrixWorld: new THREE.Matrix4().makeRotationY(yaw).setPosition(centre),
+            };
+          }) satisfies NonNullable<StationScene["shopBays"]>;
+        }
         // Every bay part, baked into world space and merged per material: one draw per material for the whole station.
         // The bays total a few thousand triangles, so splitting them into tiles for culling only multiplied the draws.
         const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
@@ -986,10 +1004,6 @@ export async function loadShopKit(
           return (i >= signs.length ? [0, 180] : [0]).map((turn, j) => {
             q.setFromAxisAngle(up, (sign.yawDeg + turn) * DEG);
             const matrix = new THREE.Matrix4().compose(centre, q, new THREE.Vector3(1, 1, 1));
-            if (host.previewNext && i < signs.length) {
-              geo.computeBoundingBox();
-              shopFascias.push({ box: geo.boundingBox!, matrixWorld: matrix });
-            }
             return { geometry: j ? geo.clone() : geo, material, matrix };
           });
         });
@@ -1084,7 +1098,7 @@ export async function loadShopKit(
         stats.trianglesAllTiles += triOf(displayLamp.geometry);
         stats.trianglesWorstTile = stats.trianglesAllTiles;
       }
-      return { group, stats, shopFascias };
+      return { group, stats };
     },
     dispose() {
       for (const o of owned) o.dispose();
