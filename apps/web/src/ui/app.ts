@@ -56,6 +56,7 @@ import { shortStationLabel } from "./shortStationLabel.ts";
 import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, LANDING_STATIONS, type LandingStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
+import { mountPhotoMode, photoModeEnabled } from "./photoMode.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 
 /** The open store floor directory (2026-12-15 JST); its modules load on the click that opens it. */
@@ -257,7 +258,7 @@ export class App {
 
   async start(): Promise<void> {
     const params = new URLSearchParams(location.search);
-    const previewNext = params.get("next") === "1";
+    const previewNext = photoModeEnabled(params);
     const freshOpening = params.get("open") !== "search" && !params.has("from") && !params.has("to");
     this.coldStation = landingFor(params);
     this.coldOpen = this.coldStation !== null;
@@ -346,6 +347,15 @@ export class App {
     const arrival = wanted === "ikebukuro" && from === null && to === null &&
       (jump === "central" || (jump === "sunshine" && this.explorer.previewNext)) ? jump : undefined;
     await this.openStation(entry, from, to, false, arrival, freshOpening && !arrival);
+    if (this.explorer.previewNext) {
+      const { renderer } = this.explorer;
+      mountPhotoMode(this.root, () => {
+        if (this.explorer.phase !== "ready" || renderer.getContext().isContextLost()) return null;
+        // Render and copy in one task because WebGL clears the presented drawing buffer.
+        this.explorer.simulate(0);
+        return renderer.domElement;
+      }, () => ({ key: this.s.entry?.key ?? "", lang: this.s.lang }));
+    }
   }
 
   // ---- Layout ----------------------------------------------------------------------
