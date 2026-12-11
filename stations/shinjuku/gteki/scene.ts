@@ -419,9 +419,9 @@ export async function previewBundle(bundle: Parameters<BuildScene>[0]["bundle"])
  * swap off entirely, which is still the same synchronous build as before the kit.
  */
 export const openingPose: OpeningPose = {
-  position: { x: -45, y: 209.8, z: -7.8 },
-  desktop: { heading: 280, distance: 2.6, height: 1.45, pitch: -4, fov: 61, shoulder: 0.18 },
-  phone: { heading: 280, distance: 2.8, height: 1.45, pitch: -4, fov: 74, shoulder: 0.25 },
+  position: { x: -55.1, y: 208.8, z: -7.8 },
+  desktop: { heading: 298, distance: 2, height: 0.78, pitch: -3, fov: 61, shoulder: 0.18 },
+  phone: { heading: 307, distance: 2.05, height: 0.65, pitch: -8, fov: 60, shoulder: 0.22 },
 };
 
 export const buildScene: BuildScene = (ctx) => {

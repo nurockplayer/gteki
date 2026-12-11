@@ -65,6 +65,14 @@ describe("Shinjuku B1 opening shops", () => {
     }
   });
 
+  it("varies the preview bay dimensions and dresses the fictional window displays", () => {
+    const { openings, shops } = shinjukuShopfronts(true);
+    const bays = openings.slice(legacyBays.openings.length);
+    expect(new Set(bays.map((bay) => bay.width)).size).toBeGreaterThanOrEqual(3);
+    expect(new Set(bays.map((bay) => bay.height)).size).toBeGreaterThanOrEqual(3);
+    expect(shops.slice(legacyPlacements.shops.length).every((shop) => shop.openingWindow)).toBe(true);
+  });
+
   it("fits the B1 perimeter and clears other bays, walk edges and tactile paving", () => {
     const { openings } = shinjukuShopfronts(true);
     const isB1 = new Set(bundle.nodes.filter((node) => node.floorId === b1.floorId).map((node) => node.id));

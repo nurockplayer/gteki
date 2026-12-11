@@ -9,31 +9,32 @@ const wallLength = Math.hypot(wallEnd.x - wallStart.x, wallEnd.y - wallStart.y);
 const dx = (wallEnd.x - wallStart.x) / wallLength;
 const dy = (wallEnd.y - wallStart.y) / wallLength;
 const floorZ = -7.8;
-const width = 1.88;
 
 // West-side tenants inspire the fascias. Keep Ace North first, then Keio and Ace South.
 const fascias = [
-  ["onigiri", "ぼたんむすび", "BOTAN MUSUBI", "#654188", "deli"],
-  ["goods", "カプセル横丁", "CAPSULE ALLEY", "#3a6d55", "homeware"],
-  ["mart", "まちあいマート", "PORCH MART", "#24685f", "homeware"],
-  ["gifts", "都ひな鳥", "MIYAKO CHICK", "#9a3439", "homeware"],
-  ["fashion", "フロレッタ", "FLORETTA", "#803b72", "fashion"],
-  ["cosmetics", "アクアセーヌ", "AQUA SEINE", "#326444", "pharmacy"],
-  ["sweets", "赤坂柿の丘", "KAKI HILL", "#963d5b", "sweets"],
-  ["bakery", "ポルカの窯", "POLKA OVEN", "#8c4620", "bakery"],
-  ["coffee", "鍵豆珈琲", "KEYBEAN", "#2d6270", "cafe"],
-  ["soba", "箱庭そば茶屋", "HAKONIWA SOBA", "#a03629", "deli"],
+  ["onigiri", "ぼたんむすび", "BOTAN MUSUBI", "#654188", "deli", 1.8, 2.18],
+  ["goods", "カプセル横丁", "CAPSULE ALLEY", "#3a6d55", "homeware", 1.65, 2.04],
+  ["mart", "まちあいマート", "PORCH MART", "#24685f", "homeware", 2.15, 2.2],
+  ["gifts", "都ひな鳥", "MIYAKO CHICK", "#9a3439", "sweets", 1.7, 2.1],
+  ["fashion", "フロレッタ", "FLORETTA", "#803b72", "fashion", 2.05, 2.2],
+  ["cosmetics", "アクアセーヌ", "AQUA SEINE", "#326444", "pharmacy", 1.75, 2.1],
+  ["sweets", "赤坂柿の丘", "KAKI HILL", "#963d5b", "sweets", 1.8, 2.1],
+  ["bakery", "ポルカの窯", "POLKA OVEN", "#8c4620", "bakery", 2.1, 2.2],
+  ["coffee", "鍵豆珈琲", "KEYBEAN", "#2d6270", "cafe", 2, 2.04],
+  ["soba", "箱庭そば茶屋", "HAKONIWA SOBA", "#a03629", "deli", 1.8, 2.18],
 ] as const;
 
-const arcadeBays: Opening[] = fascias.map(([slug], index) => {
-  const along = 0.75 + width / 2 + index * (width + 0.04);
+let bayStart = 0.75;
+const arcadeBays: Opening[] = fascias.map(([slug, , , , , width, height]) => {
+  const along = bayStart + width / 2;
+  bayStart += width + 0.04;
   const id = `sjk-b1-${slug}`;
   return {
     type: "Door",
     opening_id: id,
     polygon_ids: [id],
     base_z: floorZ,
-    height: 2.2,
+    height,
     width,
     centre: [wallStart.x + along * dx, wallStart.y + along * dy, floorZ],
     normal_deg: Math.atan2(dx, -dy) * 180 / Math.PI,
@@ -51,6 +52,7 @@ const arcadeShops: Shop[] = fascias.map(([, ja, en, accent, display], index) => 
   accent,
   display,
   accentFascia: true,
+  openingWindow: true,
 }));
 
 export function shinjukuShopfronts(previewNext: boolean | undefined) {
