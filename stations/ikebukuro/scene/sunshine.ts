@@ -249,7 +249,7 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   root.visible = false;
   // The straight ground-floor faces on either side of the block share this axis.
   const yaw = Math.atan(0.36), cos = Math.cos(yaw), sin = Math.sin(yaw);
-  const roadY = grade + 0.016, pavingY = grade + 0.074;
+  const roadY = grade, pavingY = grade;
   const near = -44, far = 27, kerb = 4.8, crossing = -13.5;
   const block = new THREE.Group();
   block.position.set(260, grade, 16.6);
@@ -272,7 +272,7 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   paving.colorSpace = THREE.SRGBColorSpace;
   paving.wrapS = paving.wrapT = THREE.RepeatWrapping;
   paving.anisotropy = Math.min(4, ctx.renderer.capabilities.getMaxAnisotropy());
-  const pavingMaterial = new THREE.MeshBasicMaterial({ map: paving, toneMapped: false });
+  const pavingMaterial = new THREE.MeshBasicMaterial({ map: paving, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const roadParts: BufferGeometry[] = [], pavingParts: BufferGeometry[] = [];
   const add = (part: BufferGeometry, colour: number, x: number, y: number, z: number) => {
     const c = new THREE.Color(colour);
@@ -286,7 +286,7 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   };
   const flat = (length: number, width: number) => new THREE.PlaneGeometry(length, width).rotateX(-Math.PI / 2);
   const paint = (x: number, z: number, length: number, width: number, colour: number) =>
-    add(flat(length, width), colour, x, roadY + 0.004, z);
+    add(flat(length, width), colour, x, roadY + 0.001, z);
   const box = (x: number, y: number, z: number, l: number, h: number, w: number, c: number) =>
     add(new THREE.BoxGeometry(l, h, w), c, x, y, z);
   const post = (x: number, y: number, z: number, r: number, h: number, c: number) =>
@@ -321,7 +321,7 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
     }
     for (let x = near + 0.5; x < far; x++) {
       const atCrossing = Math.abs(x - crossing) < 2;
-      box(x, atCrossing ? roadY + 0.017 : pavingY - 0.015, z, 0.985, 0.07, 0.18, atCrossing ? 0xaaa298 : 0xc5bcb1);
+      box(x, atCrossing ? roadY - 0.028 : pavingY + 0.015, z, 0.985, 0.07, 0.18, atCrossing ? 0xaaa298 : 0xc5bcb1);
     }
     const tactile = flat(3.4, 0.36);
     add(tactile, 0xc5a455, crossing, pavingY + 0.002, z + side * 0.48);
@@ -338,7 +338,7 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   for (const x of [9.48, 10, 10.52]) {
     add(new THREE.IcosahedronGeometry(0.35, 1).scale(1, 0.70, 0.80), 0x658161, x, pavingY + 0.48, 5.43);
   }
-  const roadMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  const roadMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const road = mergeGeometries(roadParts)!;
   const sidewalks = mergeGeometries(pavingParts)!;
   block.add(new THREE.Mesh(road, roadMaterial), new THREE.Mesh(sidewalks, pavingMaterial));
