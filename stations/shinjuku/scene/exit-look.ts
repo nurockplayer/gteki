@@ -338,7 +338,10 @@ export async function loadExitOpening(ctx: SceneContext, look: StationLook, defe
         lightMap.needsUpdate = true;
       }
       loaded.dispose();
-    }).catch((error: unknown) => console.warn("[shinjuku] Exit 1 lightmap load failed", error));
+    }).catch((error: unknown) => {
+      lightMapRequested = false;
+      console.warn("[shinjuku] Exit 1 lightmap load failed", error);
+    });
   }, dispose() { disposed = true; for (const resource of resources) resource.dispose(); } };
 }
 
