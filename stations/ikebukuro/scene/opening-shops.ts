@@ -91,7 +91,7 @@ export function paintOpeningDressing(g: CanvasRenderingContext2D, cell: number) 
     rect(301, 364, 148, 62, "#4a3037");
     for (const x of [326, 375, 423]) ellipse(x, 395, 17, 20, x === 375 ? "#eddab0" : "#b86e34");
     label("SHOUN DELI", 375, 453, 17, "#3c2930");
-  } else if (cell >= 6) {
+  } else if (cell === 6 || cell === 7) {
     const deli = cell === 7;
     const ink = deli ? "#503052" : "#f6dead";
     rect(0, 0, 512, 512, deli ? "#593d52" : "#764124");
@@ -104,7 +104,7 @@ export function paintOpeningDressing(g: CanvasRenderingContext2D, cell: number) 
   } else {
     const wall = g.createLinearGradient(0, 23, 500, 480);
     wall.addColorStop(0, "#553329");
-    wall.addColorStop(0.46, ["#b89b63", "#ce9865", "#a9a180", "#c2844e", "#ba8f70", "#d9b28c"][cell]!);
+    wall.addColorStop(0.46, cell === 10 ? "#c99359" : ["#b89b63", "#ce9865", "#a9a180", "#c2844e", "#ba8f70", "#d9b28c"][cell]!);
     wall.addColorStop(1, "#664238");
     rect(0, 0, 512, 512, wall);
     rect(20, 25, 472, 64, "#684536");
@@ -117,7 +117,10 @@ export function paintOpeningDressing(g: CanvasRenderingContext2D, cell: number) 
       for (const [i, x] of [83, 167, 257, 345, 430].entries()) {
         const accent = ["#af5842", "#94a271", "#dca253"][((i + y) % 3)]!;
         ellipse(x, y - 8, 39, 10, "#4c332c");
-        if (cell === 5) {
+        if (cell === 10) {
+          ellipse(x, y - 25, 34, 17, "#d68b3f", -0.15);
+          for (const dx of [-13, 0, 13]) ellipse(x + dx, y - 31, 3, 8, "#ffe0a5", 0.48);
+        } else if (cell === 5) {
           ellipse(x, y - 12, 37, 9, "#eee5cf");
           rect(x - 28, y - 40, 56, 24, "#b46933");
           rect(x - 28, y - 35, 56, 7, "#f6d489");

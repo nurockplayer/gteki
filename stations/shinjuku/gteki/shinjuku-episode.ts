@@ -201,7 +201,7 @@ function platformPayoff(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOp
   };
 }
 
-function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, { rig }: ReturnType<typeof buildOpeningCommuter>, runs: readonly Run[]) {
+function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, { rig, mat }: ReturnType<typeof buildOpeningCommuter>, runs: readonly Run[]) {
   const point = ({ x, y, z }: XYZ) => new T.Vector3(x, z, -y);
   const flights = ([
     ["e:e1fa653048b94a5695777d1063b34417", "e:2692fe08625f4a3f92d69a1380a58ccd", 0.57, [0.15, 0.36, 0.73, 0.88]],
@@ -232,9 +232,10 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
   };
   stand(rider, 0.08);
   const hips = rig.chest.parent!;
+  const matHand = rig.limbs[1]!.hand;
   const joints = [rig.chest, rig.head, ...rig.limbs.flatMap(({ ankle, shoulder, elbow, hand }) =>
     [ankle.parent!.parent!, ankle.parent!, ankle, shoulder, elbow, hand])];
-  let savedPose: { hipHeight: number; rotations: THREE.Quaternion[] } | undefined;
+  let savedPose: { hipHeight: number; rotations: THREE.Quaternion[]; matPosition: THREE.Vector3; matRotation: THREE.Quaternion } | undefined;
   let exitYaw = rig.root.rotation.y;
   const displacement = new T.Vector3();
   const smooth = T.MathUtils.smoothstep;
@@ -245,15 +246,24 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
   let boarded = false, boardingTime: number | undefined;
   let flutter = 0, wasFluttering = false, flutterTime = 0;
   const holdMat = () => {
-    savedPose = { hipHeight: hips.position.y, rotations: joints.map(joint => joint.quaternion.clone()) };
-    stand(rig, 0.46);
-    rig.chest.rotation.set(0.36, 0, 0);
-    rig.head.rotation.set(0.26, 0, 0);
+    savedPose = { hipHeight: hips.position.y, rotations: joints.map(joint => joint.quaternion.clone()),
+      matPosition: mat.position.clone(), matRotation: mat.quaternion.clone() };
+    stand(rig, 0.28);
+    rig.chest.rotation.set(0.16, 0, 0);
+    rig.head.rotation.set(0.12, 0, 0);
     for (const { shoulder, elbow, hand } of rig.limbs) {
-      shoulder.rotation.x = -0.25;
+      shoulder.rotation.x = -0.85;
       elbow.rotation.x = -0.30;
       hand.rotation.x = 0.19;
     }
+    // Hang the stitched face between the hands and tilt it up toward the cat.
+    rig.root.add(mat);
+    rig.root.worldToLocal(matHand.getWorldPosition(mat.position));
+    mat.position.x = 0;
+    mat.position.y -= 0.04;
+    mat.position.z += 0.064;
+    mat.rotation.set(-0.40, 0, 0);
+    matHand.attach(mat);
   };
   return {
     rider: rider.root,
@@ -266,7 +276,9 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
         if (along < -0.3 || along > length + 0.3 || displacement.addScaledVector(downAxis, -along / length).lengthSq() > 1) continue;
         boardingTime = undefined;
         if (!savedPose) holdMat();
-        rig.root.position.copy(top).addScaledVector(downAxis, Math.min(1, (along + 1.55) / length));
+        rig.root.position.copy(top).addScaledVector(downAxis, Math.min(1, (along + 3.6) / length));
+        rig.root.position.x -= Math.cos(yaw) * side * 0.26;
+        rig.root.position.z += Math.sin(yaw) * side * 0.26;
         const passDistance = Math.abs(along - passAt);
         const turn = 1 - smooth(passDistance, 0.36, 1.3);
         exitYaw = yaw - side * 0.20;
@@ -298,11 +310,13 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
         boardingTime = undefined;
       }
       if (savedPose) {
-        const { hipHeight, rotations } = savedPose;
+        const { hipHeight, rotations, matPosition, matRotation } = savedPose;
         // The landing pose keeps the mat clear of the camera as the cat walks past.
         rig.root.rotation.y = exitYaw;
         hips.position.y = hipHeight;
         joints.forEach((joint, i) => joint.quaternion.copy(rotations[i]!));
+        mat.position.copy(matPosition);
+        mat.quaternion.copy(matRotation);
         savedPose = undefined;
       }
       return 0;
