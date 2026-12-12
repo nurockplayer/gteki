@@ -4,6 +4,7 @@ import { createRouter, describeRoute, routePolyline } from "@gteki/navigation";
 import { ESCALATOR_MPS } from "@gteki/scene-api";
 import { DEFAULT_GUIDE_TIER, guideOnEscalator, guidePaceSpans, pacedDistance } from "../../../apps/web/src/explorer/guidePace.ts";
 import { guideDetourJoin } from "../../../apps/web/src/explorer/guideStops.ts";
+import { SceneQuery } from "../../../apps/web/src/explorer/sceneQuery.ts";
 import { cumulativeLengths, samplePolyline } from "../../../apps/web/src/explorer/walker.ts";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
@@ -188,6 +189,20 @@ it("shaft cues", () => {
       expect({ appearances, passes, reacting }, `${down.edgeId} alongside ${up.edgeId}`)
         .toEqual({ appearances: 1, passes: 1, reacting: true });
       episode.rideCue?.(bottom, false);
+      if (down === runs[0]) {
+        // Phone next journey at 117.75 m, after the first shaft and before the B4 pause.
+        const approach = new THREE.Vector3(-49.691, -23.74, -164.232);
+        episode.rideCue?.(approach, false);
+        episode.approach(approach);
+        episode.update(1 / 60);
+        const scene = new THREE.Scene();
+        scene.add(commuter.root);
+        const camera = new THREE.PerspectiveCamera(77, 412 / 839, 0.1, 2000);
+        camera.position.set(-48.760, -23.410, -164.929);
+        camera.lookAt(-52.911, -23.341, -162.141);
+        const query = new SceneQuery(scene, camera, new THREE.Group(), () => ({ left: 0, top: 0, width: 412, height: 839 }));
+        expect(query.nearClip().ratio, "J5 nearClip at 117.75 m").toBeLessThanOrEqual(0.1);
+      }
     }
   } finally {
     episode.dispose();

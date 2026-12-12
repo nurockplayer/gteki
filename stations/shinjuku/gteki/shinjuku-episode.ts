@@ -235,6 +235,7 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
   const joints = [rig.chest, rig.head, ...rig.limbs.flatMap(({ ankle, shoulder, elbow, hand }) =>
     [ankle.parent!.parent!, ankle.parent!, ankle, shoulder, elbow, hand])];
   let savedPose: { hipHeight: number; rotations: THREE.Quaternion[] } | undefined;
+  let exitYaw = rig.root.rotation.y;
   const displacement = new T.Vector3();
   const smooth = T.MathUtils.smoothstep;
   const boardingApproach = new T.Vector3(-18, -7.8, -181.15);
@@ -268,6 +269,7 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
         rig.root.position.copy(top).addScaledVector(downAxis, Math.min(1, (along + 1.55) / length));
         const passDistance = Math.abs(along - passAt);
         const turn = 1 - smooth(passDistance, 0.36, 1.3);
+        exitYaw = yaw - side * 0.20;
         rig.root.rotation.y = yaw + side * (Math.PI * (1 - turn) - 0.20 * turn);
         // Lift the cloth out from the silhouette while the commuter faces down the shaft.
         for (const at of flutterAt) {
@@ -288,6 +290,7 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
         holdMat();
         rig.root.position.copy(boardingFeet);
         rig.root.rotation.y = Math.atan2(position.x - boardingFeet.x, position.z - boardingFeet.z);
+        exitYaw = rig.root.rotation.y;
       }
       if (boardingTime !== undefined) {
         flutter = smooth(boardingTime, 0, 0.28) * (1 - smooth(boardingTime, 0.60, 1.2));
@@ -296,6 +299,8 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
       }
       if (savedPose) {
         const { hipHeight, rotations } = savedPose;
+        // The landing pose keeps the mat clear of the camera as the cat walks past.
+        rig.root.rotation.y = exitYaw;
         hips.position.y = hipHeight;
         joints.forEach((joint, i) => joint.quaternion.copy(rotations[i]!));
         savedPose = undefined;
