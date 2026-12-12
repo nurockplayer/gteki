@@ -1609,7 +1609,7 @@ export function buildCrowd(
           }
           if (otherIndex >= 0) {
             // If a diagonal step is blocked, gain clearance sideways before taking it.
-            if (visibleBlockage && pathGate[a.path]! < 0) {
+            if (visibleBlockage) {
               const away = side.dot(previous) > side.dot(walkerPositions[otherIndex]!) ? 1 : -1;
               for (const direction of [away, -away]) {
                 a.offset = offset + direction * dt * 7.5;
