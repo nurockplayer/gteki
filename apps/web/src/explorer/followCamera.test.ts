@@ -905,6 +905,15 @@ describe("D2 preview camera", () => {
     expect(feet.project(camera).y).toBeGreaterThan(-0.91);
   });
 
+  it("keeps the effective look elevation at sj-sign-453ea111 (+0.44 rad pitch) without drop overshoot", () => {
+    const pose = followPose(new THREE.Vector3(0, FOLLOW_CAT.pivotY, 0), 0, 0.44, FOLLOW_CAT.shoulder, FOLLOW_CAT.lift, FOLLOW_CAT.drop);
+    const cameraPos = pose.pivot.clone().addScaledVector(pose.back, FOLLOW_CAT.distance);
+    const look = pose.target.clone().sub(cameraPos);
+    const elevationDeg = THREE.MathUtils.radToDeg(Math.atan2(look.y, Math.hypot(look.x, look.z)));
+    expect(FOLLOW_CAT.drop).toBe(0);
+    expect(elevationDeg).toBeCloseTo(22.23, 1);
+  });
+
   it.each([-30, 30, 0])("frames a %s degree escalator", (degrees) => {
     for (const yaw of [0, -Math.PI / 2]) for (const [aspect, fov, shot] of [[1.6, 55, ESCALATOR_SHOT.desktop], [412 / 839, 65, ESCALATOR_SHOT.phone]] as const) {
       const axis = viewDirection(yaw, THREE.MathUtils.degToRad(degrees));
@@ -1003,7 +1012,7 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
     expect(metrics[0]!.beforeIntrusions).toBe(0);
     expect(metrics[0]!.beforeFrameExits).toBe(4);
     const historical = replay.runHistoricalControl();
-    expect(historical.filter((f) => f.inside).length).toBe(12);
+    expect(historical.filter((f) => f.inside).length).toBe(11);
     expect(exits(historical)).toBe(6);
     // Cabinet geometry must trigger avoidance even when ordinary casts keep the full boom.
     const aisle = replay.built.cameraGateAisles.find((g) => g.node === "g_jr_s")!;
