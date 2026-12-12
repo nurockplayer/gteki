@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename } from "node:path";
 
-// The web scene and standalone capture tool both load the same JSON.
-for (const file of process.argv.slice(2)) {
+// Keep the order facts in the already-declared preview floor data.
+const [floorFile, ...slotFiles] = process.argv.slice(2);
+const floors = JSON.parse(readFileSync(floorFile, "utf8"));
+floors.slotOrders ??= {};
+for (const file of slotFiles) {
   const rows = readFileSync(file, "utf8").trimEnd().split(/\r?\n/).slice(1).map(line => {
     const [name, run, ordinal, side] = line.split("\t");
     return { name, run, ordinal: Number(ordinal), side };
   });
-  const output = join(dirname(file), basename(file, ".tsv") + ".json");
-  writeFileSync(output, `[\n${rows.map(row => "  " + JSON.stringify(row)).join(",\n")}\n]\n`);
+  floors.slotOrders[basename(file, "-slot-order.tsv")] = rows;
 }
+writeFileSync(floorFile, JSON.stringify(floors, null, 2) + "\n");

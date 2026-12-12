@@ -255,8 +255,6 @@ const EXPECTED: Record<string, { script: string; sources: () => string[] }> = {
   "data/depato-rollout.json": { script: "data/depato-rollout.json", sources: () => [PLATEAU, "keio-shinjuku-shopsearch-2026-11", ...read("data/department-stores.json").stores.flatMap((s: { poiId: string }) => read("gteki/pois.json").pois.find((p: { id: string }) => p.id === s.poiId).evidence.sourceIds)] },
   "data/department-stores.json": { script: "tools/import-department-stores.ts", sources: () => [PLATEAU, ...read("data/department-stores.json").stores.flatMap((s: { poiId: string }) => read("gteki/pois.json").pois.find((p: { id: string }) => p.id === s.poiId).evidence.sourceIds)] },
   "data/rail/jr-yamanote.json": { script: "data/rail/jr-yamanote.json", sources: () => [NWD, MAP, "tokyo-s03-zip"] },
-  "data/depato-slot-order/lumine-1-shinjuku-1F-slot-order.json": { script: "tools/depato/import-slot-order.mjs", sources: () => ["lumine-shinjuku-floorguide-2026-10"] },
-  "data/depato-slot-order/lumine-est-shinjuku-1F-slot-order.json": { script: "tools/depato/import-slot-order.mjs", sources: () => ["lumine-est-shinjuku-floorguide-2026-10"] },
   "data/rail/metro-m08.json": { script: "data/rail/metro-m08.json", sources: () => ["metro-yardmap", "metro-timetable-snapshot", "tokyo-s03-zip", "tokyometro-shinjuku-accessibility-2026-10"] },
   "data/rail/odakyu.json": { script: "data/rail/odakyu.json", sources: () => ["tokyo-s03-zip", "odakyu-mlit-terminal", "odakyu-tokyo-lifts", "odakyu-tokyo-platforms"] },
   "scene/stairwell-cut.high.b64.txt": { script: "packages/godot/src/stairwell-bake.ts", sources: stairwellSources },

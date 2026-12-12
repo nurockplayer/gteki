@@ -8,8 +8,6 @@ import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type De
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import floorData from "../data/depato-floors.json";
 import rollout from "../data/depato-rollout.json";
-import lumine1Order from "../data/depato-slot-order/lumine-1-shinjuku-1F-slot-order.json";
-import lumineEstOrder from "../data/depato-slot-order/lumine-est-shinjuku-1F-slot-order.json";
 import { stableHypot } from "./stable-hypot.ts";
 
 // PLATEAU roof parapets in renderer metres. The preview decks clear the parapet caps.
@@ -44,7 +42,7 @@ const estTreatment: DepatoInput["floorTreatments"] = {
 const arrivalSlotOrders: Record<string, NonNullable<DepatoInput["slotOrders"]>> = {
   "lumine-est-shinjuku": {
     "1F": {
-      rows: lumineEstOrder,
+      rows: floorData.slotOrders["lumine-est-shinjuku-1F"],
       runs: {
         "south-landing-northbound-left": { side: "left", bays: [11, 10, 4, 2, 1, 0, 3] },
         "south-landing-northbound-right": { side: "right", bays: [5, 9, 6, 7, 8] },
@@ -53,7 +51,7 @@ const arrivalSlotOrders: Record<string, NonNullable<DepatoInput["slotOrders"]>> 
   },
   "lumine-1-shinjuku": {
     "1F": {
-      rows: lumine1Order,
+      rows: floorData.slotOrders["lumine-1-shinjuku-1F"],
       runs: {
         "keio-new-line-lobby-right": { side: "right", bays: [1] },
         "keio-new-line-aisle-right": { side: "right", bays: [2, 5] },

@@ -1,9 +1,0 @@
-[
-  {"name":"猿田彦珈琲","run":"keio-new-line-lobby-right","ordinal":1,"side":"right"},
-  {"name":"HIROB","run":"keio-new-line-aisle-right","ordinal":1,"side":"right"},
-  {"name":"Barbour","run":"keio-new-line-aisle-right","ordinal":2,"side":"right"},
-  {"name":"The PERFUME OIL FACTORY","run":"GAP","ordinal":0,"side":""},
-  {"name":"TOMORROWLAND（メンズ）","run":"keio-new-line-aisle-left","ordinal":1,"side":"left"},
-  {"name":"UNITED ARROWS（メンズ）","run":"main-entry-left","ordinal":1,"side":"left"},
-  {"name":"TruffleBAKERY","run":"keio-line-passage-right","ordinal":1,"side":"right"}
-]
