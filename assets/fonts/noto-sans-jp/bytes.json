@@ -1,37 +1,37 @@
 {
-  "glyphCount": 2889,
+  "glyphCount": 2890,
   "sourceBytes": 9590732,
   "full": {
-    "bytes": 815436,
-    "gzipBytes": 814886,
-    "brotliBytes": 815441,
-    "sha256": "cebafa3890c2482f322e614d9415b14ed65f37556b1f9799c752bce16a189f23"
+    "bytes": 815856,
+    "gzipBytes": 815125,
+    "brotliBytes": 815861,
+    "sha256": "ca6fcf03847d3c5563aa1a5a048ee073ae624e5462dd5621e9e431f04d40158a"
   },
   "default": {
-    "bytes": 770184,
-    "gzipBytes": 769731,
-    "brotliBytes": 770189,
-    "sha256": "1afedd680acdcb0255d1bbb3afc9f03cb77a0025e44987aa671bf593b7d50159"
+    "bytes": 770200,
+    "gzipBytes": 769772,
+    "brotliBytes": 770205,
+    "sha256": "a3449fc8af143be03b2d1431535478d6c4b9fa0775edb0c7a7bd4500444c4ba1"
   },
   "mobileStatic700": {
-    "bytes": 468360,
-    "gzipBytes": 468511,
-    "brotliBytes": 468365,
-    "sha256": "8e77bf301e8c25e452cf493f30f45e7cdff1d03dcb347748f0a82282dba19ed7"
+    "bytes": 468956,
+    "gzipBytes": 469119,
+    "brotliBytes": 468961,
+    "sha256": "8b52e5936f13b63c1551186426ae16eb471acbffe9f49889cf306e4c850d56dd"
   },
   "mobileStatic600": {
-    "bytes": 463404,
-    "gzipBytes": 463564,
-    "brotliBytes": 463409,
-    "sha256": "e31f5fe72da86bfc06aad4bc88c2dd4db286a778945a45ebde8076ca83511edf"
+    "bytes": 463264,
+    "gzipBytes": 463420,
+    "brotliBytes": 463269,
+    "sha256": "948179272689ae99f6639a19bec06c6783064ac174157d616205f5e1ae117c65"
   },
   "mobileStatic800": {
-    "bytes": 468948,
-    "gzipBytes": 469111,
-    "brotliBytes": 468953,
-    "sha256": "7ec480f419a5b9db2263880f8b10264e654763a34226ea5d2cefdfd37ffdd776"
+    "bytes": 468524,
+    "gzipBytes": 468687,
+    "brotliBytes": 468529,
+    "sha256": "74e1a1f1bac9247fa4272923be008ca92859c4567b5298f69ccd9d2a04f92a27"
   },
-  "mobilePairBytes": 932352,
+  "mobilePairBytes": 931788,
   "unsupportedCodePoints": [
     "U+0450",
     "U+55B1"
