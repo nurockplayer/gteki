@@ -16,7 +16,7 @@ import { type ColumnsFile, loadColumnKit } from "./kit_columns.ts";
 import { type Opening, type Shop, buildShopStrip, loadShopKit } from "./kit_shops.ts";
 import { openingShops } from "./opening-shops.ts";
 import { loadSignKit } from "./kit_signs.ts";
-import { buildCrowd, type Lane } from "./crowd.ts";
+import { buildCrowd, buildShopkeepers, type Lane } from "./crowd.ts";
 import { currentTimeBand } from "./time-band.ts";
 import { createAmbience } from "./ambience.ts";
 import { createStreetAmbience } from "./street-ambience.ts";
@@ -62,16 +62,255 @@ const LIGHTMAP = { high: "assets/ikebukuro_b1_lightmap.webp", low: "assets/ikebu
 /** Art-direction trim on top of the physically decoded bake (fixture emission is bright; ~0.12 matches a ~600 lx concourse look). */
 const LIGHTMAP_GAIN = 0.09;
 
-// The uninterrupted north wall immediately east of Central 2, before its recessed panel.
-const centralEastShops = {
-  start: [-8.27, 75.106, 27.91],
-  yawDeg: -23.3,
-  counters: [
-    { width: 1.45, ja: "麦庭", en: "MUGI LOAF", accent: "#865127", display: "bakery" },
-    { width: 1.55, ja: "夕弁", en: "YUBE BENTO", accent: "#265c65", display: "takeaway" },
-    { width: 1.45, ja: "蜜星", en: "HOSHI TARTS", accent: "#8a3559", display: "sweets" },
-  ],
-} as const;
+const previewShopStrips = [
+  {
+    // North wall immediately east of Central 2, up to the recessed opening.
+    start: [-8.27, 75.106, 27.91],
+    yawDeg: -23.3,
+    counters: [
+      { width: 1.45, ja: "麦庭", en: "MUGI LOAF", accent: "#865127", display: "bakery", keeper: 1 },
+      { width: 1.55, ja: "夕弁", en: "YUBE BENTO", accent: "#265c65", display: "takeaway" },
+      { width: 1.45, ja: "蜜星", en: "HOSHI TARTS", accent: "#8a3559", display: "sweets" },
+      { width: 1.36, ja: "珈琲 梢", en: "KOZUE COFFEE", accent: "#455a3e", display: "coffee", keeper: 0 },
+    ],
+  },
+  {
+    // The short wall between the recessed opening and the next wall return.
+    start: [1.28, 70.82, 27.91],
+    yawDeg: -23.28,
+    counters: [
+      { width: 2.03, ja: "花あかり", en: "HANAAKARI FLOWERS", accent: "#3c6452", display: "flowers" },
+    ],
+  },
+  {
+    // Continue along the same side of Central Passage on the adjoining wall.
+    start: [3.48, 70.53, 27.91],
+    yawDeg: -23.28,
+    counters: [
+      { width: 2.38, ja: "澄乃コスメ", en: "SUMINO BEAUTY", accent: "#84506e", display: "cosmetics" },
+      { width: 2.31, ja: "紙小路書房", en: "KAMI-KOJI BOOKS", accent: "#435e79", display: "books", keeper: 0 },
+    ],
+  },
+  {
+    // Wrap the west end of the original row, short of the North Passage fence.
+    start: [-7.61, 77.18, 27.91],
+    yawDeg: -113.28,
+    counters: [
+      { width: 2.02, ja: "小径弁当", en: "KOMICHI BENTO", accent: "#4e6958", display: "takeaway", keeper: 1 },
+    ],
+  },
+  {
+    // Public wall on the Marunouchi/Tobu approach before the window and gate cluster.
+    start: [-64.16, 91.85, 27.91],
+    yawDeg: -113.28,
+    counters: [
+      { width: 1.87, ja: "靴なおし糸", en: "ITO SHOE REPAIR", accent: "#35586a", display: "repair" },
+      { width: 1.95, ja: "木の実クッキー", en: "KONOMI COOKIES", accent: "#80513e", display: "cookies", keeper: 0 },
+      { width: 2.04, ja: "こむぎ灯", en: "KOMUGI BAKERY", accent: "#8c672e", display: "bakery" },
+    ],
+  },
+  {
+    // First solid wall at the foot of the n_e descent, before the narrow recess.
+    start: [111.74, 109.77, 26.24],
+    yawDeg: -22.2,
+    counters: [
+      { width: 1.63, ja: "福つむぎ宝くじ", en: "FUKUTSUMUGI LOTTERY", accent: "#933f47", display: "lottery", keeper: 1 },
+    ],
+  },
+  {
+    // Continue past the recess on the same wall, up to the North Hall opening.
+    start: [114.47, 108.65, 26.24],
+    yawDeg: -22.2,
+    counters: [
+      { width: 2.15, ja: "日和の器", en: "HIYORI HOME", accent: "#597151", display: "homeware" },
+      { width: 2.21, ja: "あしの葉 靴下", en: "ASHINOHA SOCKS", accent: "#73536f", display: "legwear", keeper: 0 },
+      { width: 2.46, ja: "結び小町", en: "MUSUBI HAIR CLIPS", accent: "#555075", display: "hairwear" },
+    ],
+  },
+  {
+    // Resume the frontage beyond the existing opening.
+    start: [124.26, 104.65, 26.24],
+    yawDeg: -22.2,
+    counters: [
+      { width: 2.36, ja: "青縁めがね", en: "AOFUCHI OPTICAL", accent: "#365c68", display: "eyewear" },
+      { width: 2.54, ja: "月雫ジュエリー", en: "TSUKISHIZUKU JEWELS", accent: "#743d53", display: "jewelry", keeper: 0 },
+    ],
+  },
+  {
+    // Station-side wall of East Hall, before the descent to the 34/35 turn.
+    start: [101.00, 36.43, 27.79],
+    yawDeg: -25.3,
+    counters: [
+      { width: 2.26, ja: "灯刻 鍵と印鑑", en: "TOKOKU KEYS & SEALS", accent: "#335b5a", display: "keysSeals", keeper: 0 },
+      { width: 2.27, ja: "灯窓 写真", en: "TOMADO ID PHOTO", accent: "#654b69", display: "idPhoto" },
+    ],
+  },
+] as const;
+
+const westShopStrips = [
+  {
+    // Public-facing return of the surveyed window block, beyond the earlier west row.
+    start: [-77.18, 97.54, 27.91],
+    yawDeg: -113.28,
+    counters: [
+      { width: 2.42, ja: "茶房 つゆ葉", en: "TSUYUHA TEA", accent: "#51683e", display: "tea", keeper: 1 },
+    ],
+  },
+  {
+    // Public side of the wall at the west bend, after the fenced gate frontage.
+    start: [-95.696, 103.675, 27.91],
+    yawDeg: 66.72,
+    counters: [
+      { width: 1.55, ja: "むすび灯", en: "MUSUBIBI ONIGIRI", accent: "#943f36", display: "onigiri" },
+      { width: 1.39, ja: "ポケット架", en: "POCKET PHONE GEAR", accent: "#405879", display: "phone" },
+    ],
+  },
+  {
+    // Public face of the long wall at the West Hall turn toward Exit 13.
+    start: [-121.16, 122.38, 27.91],
+    yawDeg: 67.9,
+    counters: [
+      { width: 1.51, ja: "木洩れ薬舗", en: "KOMORE DRUGSTORE", accent: "#396c62", display: "drugstore" },
+      { width: 1.44, ja: "旅のしるし", en: "TABISHIRUSHI GIFTS", accent: "#985641", display: "souvenirs" },
+      { width: 1.63, ja: "帆布舎", en: "HANPUSHA BAGS", accent: "#705649", display: "bags", keeper: 0 },
+    ],
+  },
+] as const;
+
+const southShopStrips = [
+  {
+    // Public wall return beside the Exit 38 stairs, before the turn down toward Exit 41.
+    start: [54.20, -62.95, 29.05],
+    yawDeg: -94.7,
+    counters: [
+      { width: 1.67, ja: "蒸籠小路", en: "SEIRO STEAMED BUNS", accent: "#a34e32", display: "steamedBuns", keeper: 0 },
+      { width: 1.62, ja: "涼の雫", en: "SUZU COLD DRINKS", accent: "#33766d", display: "coldDrinks" },
+    ],
+  },
+  {
+    // Public side of the fence west of JR South Gate, along the approach to Exit 4.
+    start: [-84.00, -45.43, 27.58],
+    yawDeg: 178.1,
+    fasciaHeight: 0.54,
+    counters: [
+      { width: 1.72, ja: "朝つづみ", en: "ASATSU SANDWICHES", accent: "#a65032", display: "sandwiches", keeper: 1 },
+      { width: 1.66, ja: "筆音 文具", en: "FUDEOTO STATIONERY", accent: "#525996", display: "stationery" },
+    ],
+  },
+] as const;
+
+/** Visual fixtures on the public passage walls and columns. */
+function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 336;
+  const art = canvas.getContext("2d")!;
+  const rect = (colour: string, x: number, y: number, w: number, h: number) => {
+    art.fillStyle = colour;
+    art.fillRect(x, y, w, h);
+  };
+  const title = (label: string, x: number, y: number, size: number, colour: string) => {
+    art.textAlign = "center";
+    art.font = `bold ${size}px sans-serif`;
+    art.fillStyle = colour;
+    art.fillText(label, x, y, 218);
+  };
+  for (const [slot, [paper, ink, heading, english]] of ([
+    ["#284b55", "#eae3ba", "まちの灯り展", "CITY LIGHTS"],
+    ["#d8ac72", "#613d3d", "紙とことば", "PAPER & WORDS"],
+  ] as const).entries()) {
+    const x = slot * 256;
+    rect(paper, x, 0, 256, 320);
+    title(heading, x + 128, 56, 32, ink);
+    title(english, x + 128, 83, 17, ink);
+    art.fillStyle = ink;
+    art.beginPath();
+    art.arc(x + 151, 151, 42, 0, Math.PI * 2);
+    art.fill();
+    for (const [i, height] of [49, 86, 61, 36, 57].entries()) {
+      rect(ink, x + 36 + i * 38, 240 - height, 24, height);
+    }
+    rect(ink, x + 33, 246, 190, 3);
+    title(slot === 0 ? "光と影の風景" : "ことばの小さな展示", x + 128, 284, 17, ink);
+  }
+
+  rect("#ecece4", 512, 0, 256, 320);
+  rect("#244b61", 512, 0, 256, 88);
+  title("B1 フロア案内", 640, 40, 28, "#ffffff");
+  title("FLOOR GUIDE", 640, 69, 17, "#ffffff");
+  rect("#a5b7b4", 552, 146, 176, 28);
+  rect("#a5b7b4", 624, 161, 32, 99);
+  rect("#e4bd57", 541, 111, 51, 33);
+  rect("#e4bd57", 688, 111, 51, 33);
+  title("34", 566, 136, 22, "#292e32");
+  title("35", 713, 136, 22, "#292e32");
+  rect("#aa4741", 630, 215, 20, 20);
+  title("現在地  •  You are here", 640, 290, 18, "#244b61");
+
+  rect("#414e50", 768, 0, 256, 320);
+  rect("#d5e2de", 773, 5, 246, 47);
+  title("コインロッカー", 896, 26, 20, "#294449");
+  title("COIN LOCKERS", 896, 44, 14, "#294449");
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+      const x = 774 + col * 61, y = 58 + row * 85;
+      rect(row === 0 ? "#aec4bc" : "#90aaa5", x, y, 57, 80);
+      rect("#d9e2dc", x + 3, y + 3, 51, 2);
+      rect("#435353", x + 42, y + 33, 9, 26);
+      rect("#d4d9cb", x + 44, y + 37, 5, 3);
+      rect("#e3e5dd", x + 6, y + 7, 21, 13);
+      title(String(101 + row * 4 + col), x + 16, y + 17, 9, "#304548");
+    }
+  }
+  rect("#5c6667", 0, 320, 16, 16);
+  rect("#677f7b", 16, 320, 16, 16);
+
+  const parts: THREE_NS.BufferGeometry[] = [];
+  const mount = (slot: number, x: number, y: number, z: number, yaw: number, width: number, height: number, depth: number) => {
+    const angle = yaw * Math.PI / 180;
+    const origin = toRenderer(x, y, z);
+    const add = (geometry: THREE_NS.BufferGeometry, offset: number, left: number, top: number, w: number, h: number) => {
+      const uv = geometry.getAttribute("uv");
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, (left + w * uv.getX(i)) / canvas.width, 1 - (top + h * (1 - uv.getY(i))) / canvas.height);
+      }
+      geometry.translate(0, 0, offset).rotateY(angle).translate(origin.x, origin.y, origin.z);
+      const unindexed = geometry.index ? geometry.toNonIndexed() : geometry;
+      if (unindexed !== geometry) geometry.dispose();
+      parts.push(unindexed);
+    };
+    add(new THREE.BoxGeometry(width, height, depth), depth / 2, slot === 3 ? 24 : 8, 328, 0, 0);
+    add(new THREE.PlaneGeometry(width - 0.05, height - 0.05), depth + 0.002, slot * 256 + 1, 1, 254, 318);
+  };
+  mount(0, 127.425, 35.931, 27.80, -77.67, 0.67, 0.83, 0.027); // col_008, west
+  mount(1, 127.926, 35.500, 27.92, 12.33, 0.67, 0.84, 0.027); // col_008, passage
+  mount(2, 130.742, 36.552, 28.06, -77.67, 0.76, 0.95, 0.033); // col_009, west
+  mount(3, 136.38, 34.69, 27.74, -45.3, 1.42, 1.72, 0.36); // divider wall, passage face
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
+  const batch = (name: string) => {
+    const mesh = new THREE.Mesh(mergeGeometries(parts)!, material);
+    mesh.name = name;
+    for (const part of parts.splice(0)) part.dispose();
+    return mesh;
+  };
+  const exit35 = batch("ikebukuro_exit35_station_fixtures");
+  mount(0, -124.98, 121.77, 29.26, -22.1, 0.80, 1.01, 0.03);
+  mount(1, -126.07, 122.21, 29.26, -22.1, 0.80, 1.01, 0.03);
+  const westHall = batch("ikebukuro_west_hall_posters");
+  mount(0, 48.79, -62.83, 30.46, -4.7, 0.76, 0.95, 0.03); // Exit 38 stair return, passage face
+  mount(1, -82.22, -41.06, 29.02, 90, 0.57, 0.72, 0.03); // col_057, east face
+  const southPassage = batch("ikebukuro_south_passage_posters");
+  return { exit35, westHall, southPassage, dispose: () => {
+    exit35.geometry.dispose();
+    westHall.geometry.dispose();
+    southPassage.geometry.dispose();
+    material.dispose();
+    texture.dispose();
+  } };
+}
 
 /** Spawn suggestions: graph node + heading along the passage (compass degrees). */
 const SPAWNS: { nodeId: string; headingDeg: number; label: string }[] = [
@@ -792,6 +1031,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // background (it is only ever seen at street level, so the station is walkable before it arrives) and fails soft:
   // no file, no layer.
   const streetY = streetRenderY(ctx.bundle.floors);
+  const sunshineStreet = ctx.bundle.nodes.find(n => n.id === "sunshine-green-street-turn")?.position;
+  const sunshineWestPlaza = ctx.bundle.nodes.find(n => n.id === "sunshine-city-west-plaza")?.position;
   const streetFloors = new Set(ctx.bundle.floors.filter((f) => f.ordinal === 0 && !f.intermediate).map((f) => f.id));
   const contextBlockers = createContextBlockers(
     THREE,
@@ -890,8 +1131,31 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(builtKit.group);
   root.add(columnKit.build(THREE, env, toRenderer).group);
   root.add(shopKit.build(THREE, env, toRenderer).group);
-  const centralEastStrip = ctx.previewNext ? buildShopStrip(THREE, centralEastShops, toRenderer, low) : null;
-  if (centralEastStrip) root.add(centralEastStrip.mesh);
+  const shopStrips = ctx.previewNext ? previewShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
+  for (const strip of shopStrips) root.add(strip.mesh);
+  const passageDressing = ctx.previewNext ? buildPassageDressing(THREE, toRenderer) : null;
+  if (passageDressing) root.add(passageDressing.exit35);
+  const shopkeepers = ctx.previewNext ? buildShopkeepers(THREE, shopStrips.map(strip => strip.keepers)) : null;
+  for (const mesh of shopkeepers?.meshes ?? []) root.add(mesh);
+  const westStrips = ctx.previewNext ? westShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
+  const westKeepers = ctx.previewNext ? buildShopkeepers(THREE, westStrips.map(strip => strip.keepers)) : null;
+  const westDressing = new THREE.Group();
+  // The opening camera's frustum reaches past the Central walls. Submit the west frontage only on approach.
+  const westApproachX = toRenderer(-48, 0, 0).x;
+  westDressing.visible = false;
+  if (passageDressing && westKeepers) {
+    westDressing.add(passageDressing.westHall, ...westStrips.map(strip => strip.mesh), ...westKeepers.meshes);
+    root.add(westDressing);
+  }
+  const southStrips = ctx.previewNext ? southShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
+  const southKeepers = ctx.previewNext ? buildShopkeepers(THREE, southStrips.map(strip => strip.keepers)) : null;
+  const southDressing = new THREE.Group();
+  const southApproach = toRenderer(-107, -22, 0);
+  southDressing.visible = false;
+  if (passageDressing && southKeepers) {
+    southDressing.add(passageDressing.southPassage, ...southStrips.map(strip => strip.mesh), ...southKeepers.meshes);
+    root.add(southDressing);
+  }
   // Surveyed stair/escalator dressing is visual only. Load after the attached scene's first frame, one GLB at a time.
   const catalogKit = lazyKitCatalog(THREE, ctx, (kitPlacements as unknown as { placements: CatalogPlacement[] }).placements, low, root, env, toRenderer);
 
@@ -1054,6 +1318,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     update: (dt, elapsed, camera) => {
       catalogKit.start();
       if (camera) catalogKit.update(camera);
+      if (camera) {
+        westDressing.visible = camera.position.x < westApproachX;
+        // Keep the South Passage fixtures out of the opening and the West Exit (South) golden view.
+        southDressing.visible = camera.position.z > southApproach.z && camera.position.x > southApproach.x;
+      }
       crowd.update(dt, elapsed);
       ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness });
       streetAmbience?.update();
@@ -1063,7 +1332,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         // Preview cuts can leave the old floor probe undrawn. Use the supplied camera independently
         // of that probe; desktop normal/depth passes also have no fog, so read the host scene here.
         let host: THREE_NS.Object3D=root;while(host.parent)host=host.parent;
-        setContext(ctx.previewNext && camera ? contextVisibleAt(camera.position.y, streetY, (host as THREE_NS.Scene).fog != null)
+        // The local 60-dori grade is below the highest 1F in the station bundle.
+        const grade = camera && sunshineStreet && sunshineWestPlaza &&
+          camera.position.x >= sunshineStreet.x && camera.position.x <= sunshineWestPlaza.x
+          ? sunshineStreet.z! : streetY;
+        setContext(ctx.previewNext && camera ? contextVisibleAt(camera.position.y, grade, (host as THREE_NS.Scene).fog != null)
           : seen !== null && contextVisibleAt(seen.y, streetY, seen.fogged));
       }
       const full = propMarkers.some((o) => o.visible);
@@ -1113,7 +1386,13 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       kit.dispose();
       columnKit.dispose();
       shopKit.dispose();
-      centralEastStrip?.dispose();
+      for (const strip of shopStrips) strip.dispose();
+      for (const strip of westStrips) strip.dispose();
+      westKeepers?.dispose();
+      for (const strip of southStrips) strip.dispose();
+      southKeepers?.dispose();
+      passageDressing?.dispose();
+      shopkeepers?.dispose();
       catalogKit.dispose();
       signKit.dispose();
       signs.dispose();
