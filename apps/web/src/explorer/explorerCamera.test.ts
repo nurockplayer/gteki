@@ -555,8 +555,8 @@ describe("default cat stair framing", () => {
     expect(casts).toHaveBeenCalledTimes(4);
     expect(state.camera.position.x).toBeCloseTo(0.2, 10);
     expect(state.camera.position.y).toBeCloseTo(0.95, 2);
-    expect(state.camera.position.z).toBeCloseTo(1.846, 3);
-    expect(state.camera.getWorldDirection(new THREE.Vector3()).y).toBeCloseTo(-0.102, 3);
+    expect(state.camera.position.z).toBeCloseTo(1.860, 3);
+    expect(state.camera.getWorldDirection(new THREE.Vector3()).y).toBeCloseTo(-0.106, 3);
     expect(state.setFov.mock.lastCall?.[0]).toBe(fov);
   });
 

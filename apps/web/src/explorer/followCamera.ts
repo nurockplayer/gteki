@@ -64,10 +64,10 @@ export const FOLLOW = {
 } as const;
 
 /** Waist-level cat follow framing with room for the cat's feet. */
-export const FOLLOW_CAT = { pivotY: 0.5, shoulder: 0.2, distance: 1.9, lift: 0.194, drop: 0, pitch: -0.05 } as const;
+export const FOLLOW_CAT = { pivotY: 0.56, shoulder: 0.2, distance: 1.9, lift: 0.138, drop: 0, pitch: -0.069 } as const;
 
 /** D2 preview framing, in metres above/behind the cat's feet. */
-export const FOLLOW_CAT_NEXT = { pivotY: 0.5, shoulder: 0.2, distance: 1.9, lift: 0.194, drop: 0, pitch: -0.05 } as const;
+export const FOLLOW_CAT_NEXT = { pivotY: 0.56, shoulder: 0.2, distance: 1.9, lift: 0.138, drop: 0, pitch: -0.069 } as const;
 export const CAT_SCALE = {
   distance: 1.9, pitch: -0.05, levelHeight: 0.95, downhillHeight: 1.18,
   opening: {
@@ -253,6 +253,66 @@ export function descentAimDrop(s: SlopeState): number {
   if (!s.on || s.velocity >= 0) return 0;
   const t = Math.min(1, -s.velocity / DESCENT.fullSpeed);
   return DESCENT.maxDrop * t * t * (3 - 2 * t);
+}
+
+/**
+ * Stair-aware downward aim at descending stair heads and flights. Tilts the look target downward
+ * without changing the 1.90 m / 0.95 m waist-level boom, so the flight ahead and the cat's body
+ * both stay visible on narrow portrait screens while deliberate upward sign looks remain untouched.
+ */
+export const STAIR_HEAD_DESCENT = {
+  /** Forward walkable-ground probe distances (m) from the cat along the camera heading. */
+  probes: [0.9, 1.8, 2.7] as const,
+  /** Descending ground slope (rad) where stair-aware pitch begins (~10 deg) and peaks (~19 deg). */
+  minSlope: 0.18,
+  fullSlope: 0.34,
+  /** Per-probe drop above this (m) is a sheer edge (platform/cliff), not a staircase. */
+  maxStepDrop: 1.15,
+  /** Per-probe rise above this (m) breaks a monotonic descent. */
+  maxStepRise: 0.12,
+  /** Extra downward aim tilt (rad, ~16 deg) at full stair slope. */
+  maxAimDownRad: 0.28,
+  /** Fade out when deliberately looking up (e.g. signs) or already pitched steeply down. */
+  upFadeStart: 0.04,
+  upFadeEnd: 0.16,
+  downFadeStart: -0.35,
+  downFadeEnd: -0.5,
+} as const;
+
+function smooth01(x: number, edge0: number, edge1: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Pure stair-ahead aim drop from forward ground drops (pos.y - groundY) at STAIR_HEAD_DESCENT.probes. */
+export function stairDescentAim(drops: readonly (number | null)[], pitch: number, aimDist = FOLLOW.aim): { weight: number; drop: number } {
+  let prevDrop = 0;
+  let valid = 0;
+  let maxDrop = 0;
+  let maxDist = 0;
+  const count = Math.min(drops.length, STAIR_HEAD_DESCENT.probes.length);
+  for (let i = 0; i < count; i++) {
+    const d = drops[i];
+    if (d == null || !Number.isFinite(d)) break;
+    const step = d - prevDrop;
+    if (step > STAIR_HEAD_DESCENT.maxStepDrop || step < -STAIR_HEAD_DESCENT.maxStepRise) break;
+    prevDrop = d;
+    valid++;
+    if (d > maxDrop) {
+      maxDrop = d;
+      maxDist = STAIR_HEAD_DESCENT.probes[i]!;
+    }
+  }
+  if (valid < 2 || maxDrop <= 0 || maxDist <= 0) return { weight: 0, drop: 0 };
+  const slope = Math.atan2(maxDrop, maxDist);
+  const slopeW = smooth01(slope, STAIR_HEAD_DESCENT.minSlope, STAIR_HEAD_DESCENT.fullSlope);
+  if (slopeW <= 0) return { weight: 0, drop: 0 };
+  const upFade = 1 - smooth01(pitch, STAIR_HEAD_DESCENT.upFadeStart, STAIR_HEAD_DESCENT.upFadeEnd);
+  const downFade = smooth01(pitch, STAIR_HEAD_DESCENT.downFadeEnd, STAIR_HEAD_DESCENT.downFadeStart);
+  const weight = slopeW * upFade * downFade;
+  if (weight <= 0) return { weight: 0, drop: 0 };
+  const extraRad = weight * STAIR_HEAD_DESCENT.maxAimDownRad;
+  return { weight, drop: aimDist * (Math.sin(pitch) - Math.sin(pitch - extraRad)) };
 }
 
 /** One framerate-independent step of `current` toward `target` (exponential, time constant `FOV.settle`); lands exactly within 0.01 degrees. */
