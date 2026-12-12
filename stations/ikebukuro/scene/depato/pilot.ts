@@ -201,6 +201,7 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
       },
       B1: {
         display: "categories", finish: "retail-tile", directory: "framed",
+        palette: { accent: "#34363d", band: "#f1e5d3", floor: "warm-grey" },
         // First sight from the station door. The two wider bays leave the public passage between them.
         features: [
           { point: [77.2, -108.1], listing: 1, facing: -1 }, // SNIDEL
