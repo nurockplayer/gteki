@@ -589,8 +589,6 @@ loadSignFont	function	apps/web/src/signFont.ts
 StationClock	interface	apps/web/src/stationClock.ts
 stationClock	function	apps/web/src/stationClock.ts
 App	class	apps/web/src/ui/app.ts
-App	class	apps/web/src/ui/app.ts
-App	class	apps/web/src/ui/app.ts
 barrierFreeResults	function	apps/web/src/ui/barrierFree.ts
 isAccessibleToilet	function	apps/web/src/ui/barrierFree.ts
 BootStage	type	apps/web/src/ui/bootCard.ts
