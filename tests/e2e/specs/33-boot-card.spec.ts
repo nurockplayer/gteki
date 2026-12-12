@@ -19,7 +19,7 @@ test("home covers the entire game and blocks input until the cat loads @phone", 
     await route.continue();
   });
   const cat = page.waitForRequest("**/avatars/cat-ginger.glb*", { timeout: 120_000 });
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/#stamps=13", { waitUntil: "domcontentloaded" });
   await cat;
   try {
     const curtain = page.locator("#curtain");
@@ -42,6 +42,14 @@ test("home covers the entire game and blocks input until the cat loads @phone", 
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
   expect(await page.locator(".station-select").inputValue()).toBe("ikebukuro");
   expect(await page.evaluate(() => (window as any).__gteki.mode())).toBe("walk");
+  // Explorer URL normalization and a language change must retain the temporary stamp book.
+  expect(new URL(page.url()).hash).toBe("#stamps=13");
+  await page.locator("button.lang").click({ timeout: 60_000 });
+  await page.locator(".top-more > summary").click({ timeout: 60_000 });
+  await expect(page.locator(".landmark-picker a").first()).toHaveAttribute("href", /#stamps=13$/);
+  await page.locator(".top-more a.jy-play").click({ timeout: 60_000 });
+  await expect(page.locator("#count")).toHaveText("1 / 2", { timeout: 120_000 });
+  await expect(page.locator("#s13")).toHaveClass(/collected/);
 });
 
 test("Walk becomes clickable only after the loading poster is hidden @phone", async ({ page }) => {

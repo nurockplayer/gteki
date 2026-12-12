@@ -85,6 +85,11 @@ function safeStorage(): Storage | null {
   try { return localStorage; } catch { return null; }
 }
 
+// Carry the stamp book through explorer URL rewrites when browser storage is unavailable.
+function rallyFragment(): string {
+  return /^#stamps=(?:(?:13|17)(?:,(?:13|17))?)?$/.test(location.hash) ? location.hash : "";
+}
+
 function readGuideTier(): GuideTierId {
   try {
     const v = localStorage.getItem(GUIDE_TIER_KEY);
@@ -493,7 +498,7 @@ export class App {
     }
     for (const [label, query] of places) {
       const link = el("a", undefined, label);
-      link.href = `?${query}&lang=${this.s.lang}`;
+      link.href = `?${query}&lang=${this.s.lang}${rallyFragment()}`;
       picker.append(link);
     }
     this.ui.langBtn.textContent = t.language;
@@ -563,8 +568,7 @@ export class App {
     const play = this.ui.stationSelect.value === "ikebukuro" ? "ikebukuro" : "shinjuku";
     const lang = new URLSearchParams(location.search).get("returnLang") === "zh" ? "zh" : this.s.lang;
     for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.jy-play, a.logo")) {
-      a.href = "./?" + new URLSearchParams({ play, lang });
-      if (/^#stamps=(?:(?:13|17)(?:,(?:13|17))?)?$/.test(location.hash)) a.hash = location.hash;
+      a.href = "./?" + new URLSearchParams({ play, lang }) + rallyFragment();
     }
   }
 
@@ -1336,10 +1340,9 @@ export class App {
     const p = new URLSearchParams(location.search);
     if (p.get("station") !== this.s.entry?.key || this.s.origin || this.s.destination) p.delete("jump");
     if (this.s.entry) p.set("station", this.s.entry.key);
-    if (this.coldOpen) { p.delete("from"); p.delete("to"); history.replaceState(null, "", `${location.pathname}?${p.toString()}`); return; }
-    if (this.s.origin?.kind === "poi") p.set("from", this.s.origin.poi.id); else p.delete("from");
-    if (this.s.destination) p.set("to", this.s.destination.id); else p.delete("to");
-    history.replaceState(null, "", `${location.pathname}?${p.toString()}`);
+    if (!this.coldOpen && this.s.origin?.kind === "poi") p.set("from", this.s.origin.poi.id); else p.delete("from");
+    if (!this.coldOpen && this.s.destination) p.set("to", this.s.destination.id); else p.delete("to");
+    history.replaceState(null, "", `${location.pathname}?${p.toString()}${rallyFragment()}`);
   }
 
   // ---- Routing ---------------------------------------------------------------------
