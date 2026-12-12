@@ -2,6 +2,7 @@ import type * as Three from "three";
 import type { SceneContext } from "@gteki/scene-api";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
+import { prepareRayTrees, raycastObject } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { lightboxFaces, pieceUrl, washMaterial } from "../../../apps/web/src/kit-sheet/pieces.ts";
 import { mergeByMaterial, visibleParts } from "./kit.ts";
 import columnsFile from "./columns.json";
@@ -102,10 +103,16 @@ async function install(
 
   root.updateMatrixWorld(true);
   const groundRay = new THREE.Raycaster();
+  // Thousands of tactile corners probe the walk tiles: test them through the explorer's triangle trees,
+  // which return three's own hits (#2165).
+  prepareRayTrees(walkable);
+  const groundHits: Three.Intersection[] = [];
   const ground = (x: number, y: number, z: number) => {
     groundRay.set(at(x, y, z + .52), new THREE.Vector3(0, -1, 0));
     groundRay.far = 1.03;
-    return groundRay.intersectObjects(walkable, false)[0]?.point.y ?? z;
+    groundHits.length = 0;
+    for (const mesh of walkable) if (mesh.layers.test(groundRay.layers)) raycastObject(mesh, groundRay, groundHits);
+    return groundHits.sort((a, b) => a.distance - b.distance)[0]?.point.y ?? z;
   };
   const kit = new THREE.Group();
   kit.name = "ikebukuro-central-kit";
