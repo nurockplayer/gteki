@@ -1,18 +1,65 @@
 // @vitest-environment jsdom
-import { createRouter, DEFAULT_PROFILE, describeRoute, routeBetween, routePolyline, type Instruction } from "@gteki/navigation";
+import { createRouter, DEFAULT_PROFILE, describeRoute, routeBetween, routePolyline, type Instruction, type PolylinePoint } from "@gteki/navigation";
+import * as THREE from "three";
 import { Group, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import type { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { expect, it, vi } from "vitest";
 import { loadShinjukuBundle } from "../../../../stations/shinjuku/data/bundle.ts";
 import navmesh from "../../../../stations/shinjuku/navmesh-paths.json" with { type: "json" };
 import { depatoPreviewBundle } from "../../../../stations/shinjuku/scene/depato.ts";
+import { openingPose } from "../../../../stations/shinjuku/gteki/scene.ts";
+import plan from "../../../../stations/shinjuku/data/plan.json";
+import { slabGeometry } from "../../../../stations/shinjuku/scene/build.ts";
+import { buildLayout, railingWalls, type Plan } from "../../../../stations/shinjuku/scene/layout.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { instructionStartsM } from "../explorer/guideSteps.ts";
 import { labelState, OcclusionSweep } from "../explorer/labelVisibility.ts";
-import { cumulativeLengths, samplePolyline } from "../explorer/walker.ts";
+import { cumulativeLengths, samplePolyline, wallToRenderer } from "../explorer/walker.ts";
 import { App } from "./app.ts";
 
 vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false }));
+
+it("starts the next-mode cold-open guide at the B1 shop-row spawn", () => {
+  const { bundle: baseBundle } = loadShinjukuBundle();
+  const bundle = depatoPreviewBundle(baseBundle);
+  const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
+  const destination = bundle.pois.find(p => p.id === "poi:platform:oedo")!;
+  const layout = buildLayout(baseBundle, plan as Plan);
+  const level = layout.levels.find(l => l.floorId === "toei-nwd-m1")!;
+  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const ground = [...level.slabs, ...layout.pads, ...layout.linkStrips].filter(p => p.z === level.z)
+    .map(p => new THREE.Mesh(slabGeometry(p.rings, p.z, 1), material));
+  const explorer = Object.assign(Object.create(Explorer.prototype), {
+    previewNext: true, navmeshPaths: navmesh, walkable: ground, groundTargets: ground,
+    colliders: [], walls: [...level.walls, ...layout.runWalls, ...railingWalls(layout)].map(wallToRenderer),
+    ray: new THREE.Raycaster(),
+    mode: "walk", clearRoute() {}, showRoute() {},
+  });
+  const app = new App(document.createElement("div")) as unknown as {
+    coldOpen: boolean;
+    explorer: Explorer;
+    s: { polyline: PolylinePoint[] };
+    computeRoute(): void;
+    renderSheet(): void;
+  };
+  app.coldOpen = true;
+  app.explorer = explorer;
+  app.renderSheet = () => {};
+  Object.assign(app.s, {
+    loaded: { key: "shinjuku", bundle, scene: { openingPose } }, router: createRouter(bundle),
+    origin: { kind: "poi", poi: origin }, destination,
+  });
+  try {
+    app.computeRoute();
+    const { position } = openingPose;
+    const first = app.s.polyline[0]!;
+    expect(first).toBeDefined();
+    expect(Math.hypot(first.x - position.x, first.y - position.y, first.z - position.z)).toBeLessThan(0.01);
+  } finally {
+    for (const mesh of ground) mesh.geometry.dispose();
+    material.dispose();
+  }
+});
 
 it("shows the turn drawn on the B1 floor six metres before sign 2d2bc35b", () => {
   const { bundle } = loadShinjukuBundle();
