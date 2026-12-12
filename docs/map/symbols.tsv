@@ -683,6 +683,13 @@ isUnlocatedShop	function	apps/web/src/ui/noRouteText.ts
 noRouteText	function	apps/web/src/ui/noRouteText.ts
 poiNoteText	function	apps/web/src/ui/noRouteText.ts
 PanelFold	class	apps/web/src/ui/panelFold.ts
+composePolaroidDataUrl	function	apps/web/src/ui/photoMode.ts
+computePolaroidLayout	function	apps/web/src/ui/photoMode.ts
+formatPostcardCaption	function	apps/web/src/ui/photoMode.ts
+mountPhotoMode	function	apps/web/src/ui/photoMode.ts
+photoModeEnabled	function	apps/web/src/ui/photoMode.ts
+postcardFilename	function	apps/web/src/ui/photoMode.ts
+shouldHandlePhotoShortcut	function	apps/web/src/ui/photoMode.ts
 WalkKeyEventLike	interface	apps/web/src/ui/railKeyGuard.ts
 shouldHandleGuideKey	function	apps/web/src/ui/railKeyGuard.ts
 swallowBackgroundWalkKey	function	apps/web/src/ui/railKeyGuard.ts
