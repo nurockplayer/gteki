@@ -92,7 +92,10 @@ it("launches the first walk, shows progress, awards the ticket on arrival and pi
   expect(get<HTMLProgressElement>(".hud-line progress").value).toBe(1);
   expect(get(".walk-reward")).toBeNull();
   app.onGuideProgress({ s: 300, stepIndex: -1, done: true });
-  expect(get(".hud-instruction").textContent).toContain("Shinjuku Station (Toei Oedo Line) platform");
+  const line = get(".guide-card-line").textContent!;
+  expect(line.length, line).toBeLessThanOrEqual(36);
+  expect(line).not.toContain("…");
+  expect(line).toBe("Arrived · Oedo Line platform");
   expect(get(".walk-reward").textContent).toContain("1/4");
   get(".walk-reward").click();
   expect(get("[data-walk='S1']").textContent).toContain("✓");

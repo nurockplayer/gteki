@@ -8,6 +8,7 @@ export interface StationWalk {
   title: Record<Lang, string>;
   route: Record<Lang, string>;
   memory: Record<Lang, string>;
+  compactArrivalName?: Partial<Record<Lang, string>>;
 }
 
 export const STATION_WALKS: StationWalk[] = [
@@ -16,6 +17,7 @@ export const STATION_WALKS: StationWalk[] = [
     title: { ja: "地底の電車を追って", en: "Down to the rumble" },
     route: { ja: "北側の地上出口 → 大江戸線ホーム", en: "North street exit → Oedo platform" },
     memory: { ja: "ホームに着いたら、ひげまで震えた。", en: "Even my whiskers felt the train." },
+    compactArrivalName: { en: "Oedo Line platform" },
   },
   {
     id: "S2", station: "shinjuku", from: "poi:exit:5", to: "poi:exit:6",
