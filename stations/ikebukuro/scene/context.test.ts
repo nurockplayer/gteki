@@ -6,12 +6,13 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { glbPrimitivePlugin, roleOf, sceneFromGlbRoles } from "@gteki/scene-api";
+import type { StationBundle } from "@gteki/schema";
 import { enuToRenderer } from "../../../packages/geo/src/index.ts";
 import { castCamera, explorerTargets, keepBelowBlockers } from "../../../apps/web/src/explorer/raycast.ts";
 import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { buildFenceCollider } from "./fences.ts";
 import accessFences from "./access_fences.json";
-import { BLOCKER_REACH_M, CONTEXT_GATE, CONTEXT_GLB, contextVisibleAt, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
+import { BLOCKER_REACH_M, CONTEXT_GATE, CONTEXT_GLB, contextVisibleAt, createContextBlockers, createContextMaterial, cutContextStairOpenings, dressContext, streetRenderY, trackCamera } from "./context.ts";
 import { assembleCollision } from "./scene.ts";
 
 const GTEKI = new URL("../gteki/", import.meta.url).pathname;
@@ -116,6 +117,24 @@ describe("the context is not part of the collision world", () => {
     gltf.scene.updateMatrixWorld(true);
     return gltf;
   };
+
+  it("leaves the real x35 stair threshold open in both context tiers", async () => {
+    const read = (name: string) => JSON.parse(fs.readFileSync(GTEKI + name, "utf8"));
+    const bundle = { ...read("station.json"), ...read("graph.json") } as StationBundle;
+    const exit = bundle.nodes.find(node => node.id === "x35")!;
+    const [x, y, z] = enuToRenderer({ ...exit.position, z: exit.position.z! });
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 33 - y);
+    for (const uri of Object.values(CONTEXT_GLB)) {
+      const { scene } = await load(uri);
+      dressContext(scene, createContextMaterial(THREE));
+      await cutContextStairOpenings(THREE, scene, bundle);
+      // The authored landing continues past the graph threshold toward the canopy mouth.
+      for (const [px, pz] of [[x, z], [154.44, -18.16]] as const) {
+        ray.ray.origin.set(px, 33, pz);
+        expect.soft(ray.intersectObject(scene).map(hit => hit.object.name), `${uri} at ${px}, ${pz}`).toEqual([]);
+      }
+    }
+  }, 60_000);
 
   for (const quality of ["low", "high"] as const) {
     it(`${quality}: the explorer classifies no mesh as walkable, collider or camera blocker, and assembleCollision sees none`, async () => {
