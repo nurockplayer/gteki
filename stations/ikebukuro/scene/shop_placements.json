@@ -105,20 +105,6 @@
    }
   },
   {
-   "id": "ph-ikb-b1e-01",
-   "kind": "placeholder",
-   "openings": [
-    "poly-2f81b8cb-cd0e-47b6-8087-daffad08db7e"
-   ],
-   "front": "glazing",
-   "sign": {
-    "ja": "カフェ",
-    "en": "Café"
-   },
-   "accent": "#8a5a3c",
-   "display": "cafe"
-  },
-  {
    "id": "ph-ikb-b1e-03",
    "kind": "placeholder",
    "openings": [

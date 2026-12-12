@@ -178,8 +178,8 @@ describe("committed shop data", () => {
     expect(directory.sourceIds).toEqual(["sogo-seibu-ikebukuro-floorguide-2026-10"]);
   });
 
-  it("lists 11 shops whose every opening id is a surveyed opening row", () => {
-    expect(shops).toHaveLength(11);
+  it("lists 10 shops whose every opening id is a surveyed opening row", () => {
+    expect(shops).toHaveLength(10);
     for (const shop of shops)
       for (const polygon of shop.openings) expect(byPolygon.get(polygon), `${shop.id} ${polygon}`).toBeTruthy();
   });
@@ -304,10 +304,10 @@ describe("visual only", () => {
       const loaded = await loadShopKit(THREE, host(all(low ? "low" : "high"), async (uri) => realShop(uri)), kit, shops, openings, low);
       const { group, stats } = loaded.build(THREE, env, toRenderer);
       console.log(`[shop stats] ${low ? "low" : "desktop"}: ${JSON.stringify(stats)}`);
-      expect(stats).toMatchObject({ shops: 11, modules: 24, tiles: 1,
-        drawCallsAllTiles: low ? 1 : 20, trianglesAllTiles: low ? 7544 : 8144,
-        trianglesWorstTile: low ? 7544 : 8144, signs: 10, signDrawCalls: low ? 0 : 1, signTriangles: 64,
-        interiorDrawCalls: low ? 0 : 1, interiorTriangles: 64, spillDrawCalls: 1, bladeSigns: 9, aBoards: 4, directoryBoards: 2 });
+      expect(stats).toMatchObject({ shops: 10, modules: 22, tiles: 1,
+        drawCallsAllTiles: low ? 1 : 20, trianglesAllTiles: low ? 7066 : 7668,
+        trianglesWorstTile: low ? 7066 : 7668, signs: 9, signDrawCalls: low ? 0 : 1, signTriangles: 58,
+        interiorDrawCalls: low ? 0 : 1, interiorTriangles: 56, spillDrawCalls: 1, bladeSigns: 8, aBoards: 3, directoryBoards: 2 });
       expect(group.children).toHaveLength(low ? 2 : 23);
       expect(((group.getObjectByName("kit_shop_spill") as THREE.Mesh).material as THREE.Material).forceSinglePass).toBe(low);
       if (low) {
