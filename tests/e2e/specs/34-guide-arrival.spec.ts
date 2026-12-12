@@ -5,7 +5,7 @@ test.use({ trace: "off", video: "off", screenshot: "off", userAgent: undefined }
 
 test("natural guided arrival stays at the platform @phone", async ({ page }, info) => {
   test.setTimeout(1_800_000);
-  await page.goto(process.env.JOURNEY_MODE === "next" ? "/?next=1" : "/");
+  await page.goto(process.env.JOURNEY_MODE === "next" ? "/?next=1" : "/?station=shinjuku");
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready" && (window as any).__gteki.route()?.ok, null, { timeout: 120_000 });
   const goalId = await page.evaluate(() => (window as any).__gteki.route().nodeIds.at(-1));
   const { graph, pois } = stationData("shinjuku");

@@ -269,7 +269,9 @@ export class App {
     const viewport = el("div", "viewport");
     const top = this.ui.topbar;
     const brand = el("div", "brand");
-    brand.append(el("span", "logo", "GTEki"), el("span", "tagline", this.t.tagline));
+    const home = el("a", "logo", "GTEki");
+    home.href = "./";
+    brand.append(home, el("span", "tagline", this.t.tagline));
     if (PRIVATE_BUILD) {
       const badge = el("span", "private-badge", "PRIVATE");
       badge.title = "非公開ビルド（OD-35）";
@@ -297,10 +299,7 @@ export class App {
     topMore.append(el("summary", "top-more-button", "…"));
     const menuItems = el("div", "top-more-items");
     const play = el("a", "jy-play");
-    play.href = "./play.html";
-    play.addEventListener("click", () => {
-      play.href = "./play.html?station=" + this.ui.stationSelect.value;
-    });
+    play.href = "./";
     menuItems.append(el("nav", "landmark-picker"), play, this.ui.feedbackBtn);
     topMore.append(menuItems);
     this.ui.feedbackBtn.addEventListener("click", () => {
@@ -470,6 +469,7 @@ export class App {
       boot.querySelector<HTMLElement>(".boot-status")!.textContent = t.loading;
       boot.querySelector<HTMLElement>(".boot-track")!.setAttribute("aria-label", t.loading);
     }
+    this.setGameLinks();
     for (const link of this.root.querySelectorAll(".jy-play")) {
       link.textContent = this.s.lang === "ja" ? "山手線　駅スタンプの旅 →" : "Yamanote · Stamp Rally →";
     }
@@ -559,6 +559,14 @@ export class App {
 
   // ---- Station ---------------------------------------------------------------------
 
+  private setGameLinks() {
+    const play = this.ui.stationSelect.value === "ikebukuro" ? "ikebukuro" : "shinjuku";
+    const lang = new URLSearchParams(location.search).get("returnLang") === "zh" ? "zh" : this.s.lang;
+    for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.jy-play, a.logo")) {
+      a.href = "./?" + new URLSearchParams({play,lang});
+    }
+  }
+
   private renderStationSelect(): void {
     const selected = this.ui.stationSelect.value;
     const isPhone = typeof matchMedia === "function" && matchMedia("(max-width: 600px)").matches;
@@ -593,6 +601,7 @@ export class App {
     this.s.entry = entry;
     this.positionSearchFilters();
     this.ui.stationSelect.value = entry.key;
+    this.setGameLinks();
     // Drop the previous station's services now, not after the await: nothing may search or route
     // against the old bundle while the new one loads.
     this.stationReady = false;

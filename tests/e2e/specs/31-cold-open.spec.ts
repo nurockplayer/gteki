@@ -82,8 +82,23 @@ function recordJ14(info: TestInfo, record: Record<string, unknown>) {
   console.log(`J14 (report): ${info.project.name} ${JSON.stringify(j14)}`);
 }
 
+test("home starts the Yamanote rally and offers both stations @phone", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#curtain")).toHaveClass(/ready/, { timeout: 120_000 });
+  await expect(page.locator("#world canvas")).toBeVisible();
+  await expect(page.locator("#ja")).toHaveText("池袋");
+  await expect(page.locator("#explore")).toHaveAttribute("href", /station=ikebukuro.*jump=central/);
+  await page.locator("#menu").click({ timeout: 60_000 });
+  await expect(page.locator("#shinjuku")).toHaveAttribute("href", /play=shinjuku/);
+  await expect(page.locator("#connect")).toHaveAttribute("href", /open=search/);
+  await page.locator("#stroll").click();
+  await expect(page.locator("#takeover")).toBeVisible();
+  await page.keyboard.press("w");
+  await expect(page.locator("#takeover")).toBeHidden();
+});
+
 test("release hygiene (J14) @phone", async ({ page }, info) => {
-  await ready(page, "/", info);
+  await ready(page, "/?station=shinjuku", info);
   const primary = page.locator(".cold-open .primary");
   await expect(primary).toBeVisible();
   await page.locator(".credit-btn").click({ timeout: 60_000 });
@@ -316,7 +331,7 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
   expect(Math.abs(reaction.shoulderTurn - before.shoulderTurn)).toBeGreaterThan(0.15);
 });
 
-for (const url of ["/", "/?next=1", "/?open=world"])
+for (const url of ["/?station=shinjuku", "/?next=1", "/?open=world"])
 test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info) => {
   await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
   await page.addInitScript(() => {
@@ -352,14 +367,14 @@ test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info)
   await expect.poll(() => page.evaluate(() => (window as any).__gteki.mode())).toBe("guide");
   await expect.poll(() => page.evaluate(() => (window as any).__gteki.audio().state)).toBe("running");
   await expect(page.locator(".cold-open")).toBeHidden();
-  if (url === "/") {
+  if (url === "/?station=shinjuku") {
     expect(await page.evaluate(() => Boolean((window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner")))).toBe(false);
     await expect(page.locator('[data-verb="swat"]')).toBeHidden();
   }
 });
 
 
-for (const url of ["/", "/?next=1"])
+for (const url of ["/?station=shinjuku", "/?next=1"])
 test(`${url}: search opens the destination field @phone`, async ({ page }, info) => {
   await page.addInitScript(() => {
     const attach = setInterval(() => {

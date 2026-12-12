@@ -479,6 +479,101 @@ i {
   animation: disappear 4s forwards;
 }
 @keyframes disappear {
-  0%, 67% { opacity: 1; }
-  100% { opacity: 0; }
+  0%,
+  67% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+#explore {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--accent);
+  color: #122215;
+  font-weight: 800;
+  font-size: 14px;
+  padding: 0 15px;
+  height: 44px;
+  border-radius: 22px;
+  box-shadow: 0 3px 16px #0004;
+  white-space: nowrap;
+}
+#explore::after {
+  content: "↗";
+}
+#map {
+  max-height: min(92dvh, 780px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.languages {
+  display: flex;
+  gap: 16px;
+  font-size: 13px;
+  justify-content: center;
+  padding: 20px 0 6px;
+}
+.languages [aria-current] {
+  color: var(--accent);
+}
+.destinations {
+  margin-top: 10px;
+}
+#curtain[role="alert"] {
+  padding: 24px;
+  text-align: center;
+  overflow: auto;
+}
+#curtain[role="alert"] a {
+  color: var(--accent);
+}
+@media (max-width: 510px) {
+  #explore {
+    font-size: 12px;
+    height: 37px;
+    padding: 0 10px;
+    gap: 3px;
+  }
+  #map {
+    padding: 24px 20px;
+  }
+  #hint {
+    font-size: 12px;
+  }
+  #action {
+    padding: 11px 10px;
+  }
+  .mission {
+    padding: 11px 10px;
+  }
+}
+@media (max-width: 375px) {
+  #explore::after {
+    content: none;
+  }
+  nav button {
+    width: 34px;
+    height: 34px;
+  }
+  #en {
+    display: none;
+  }
+  .identity {
+    gap: 5px;
+  }
+  .code {
+    width: 37px;
+    height: 37px;
+  }
+  h1 {
+    font-size: 18px;
+  }
+  #hint {
+    white-space: normal;
+  }
 }

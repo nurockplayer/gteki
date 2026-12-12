@@ -28,12 +28,12 @@ test("Walk becomes clickable only after the loading poster is hidden @phone", as
     });
     observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
   });
-  await page.goto("/");
+  await page.goto("/?station=shinjuku");
   const reveal = await page.waitForFunction(() => (window as any).__walkAtReveal, null, { timeout: 120_000 });
   expect(await reveal.jsonValue()).toEqual({ posterHidden: true, buttonClickable: true });
 });
 
-for (const url of ["/", "/?next=1"])
+for (const url of ["/?station=shinjuku", "/?next=1"])
 test(`${url}: loading card blocks early taps and lifts to the route @phone`, async ({ page }, info) => {
   await installBootFrameProbe(page);
   await page.goto(url);

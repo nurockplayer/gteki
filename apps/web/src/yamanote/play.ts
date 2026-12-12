@@ -1,4 +1,6 @@
 import "./play.css";
+import stage from "./stage.html?raw";
+import { initialLang, strings } from "../i18n.ts";
 import { createFilm, platformSun } from "./grade.ts";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -15,7 +17,15 @@ import { fetchGlb } from "../explorer/fetchGlb.ts";
 import { variants } from "../../../../tools/blender/character/commuter-variants.provenance.json";
 
 const el = (id: string) => document.getElementById(id)!;
-const day = new URLSearchParams(location.search).get("station") === "ikebukuro";
+document.body.innerHTML = stage;
+const params = new URLSearchParams(location.search);
+const locale = (params.get("lang") ?? navigator.language).toLowerCase();
+const language = locale.startsWith("zh") ? "zh" : initialLang();
+const t = (zh: string, ja: string, en: string) => (language === "zh" ? zh : language === "ja" ? ja : en);
+document.documentElement.lang = language === "zh" ? "zh-Hant" : language;
+const day =
+  (params.get("play") ?? params.get("station") ?? (location.pathname.endsWith("/play.html") ? "shinjuku" : "ikebukuro")) ===
+  "ikebukuro";
 const station = day ? "ikebukuro" : "shinjuku";
 const face = day ? ikebukuro.platforms.find((p) => p.number === 6)! : shinjuku.platforms[0]!;
 // The Ikebukuro lane describes each half of a two-face island separately.
@@ -27,10 +37,76 @@ const number = day ? "13" : "17";
 el("code").textContent = number;
 el("ja").textContent = day ? "池袋" : "新宿";
 el("en").textContent = day ? "Ikebukuro" : "Shinjuku";
-el("track").textContent = spec.number + " 番線　山手線";
+el("track").textContent = language === "en" ? "Yamanote · Track " + spec.number : spec.number + " 番線　山手線";
+const label = (id: string, text: string) => {
+  el(id).setAttribute("aria-label", text);
+  el(id).title = text;
+};
+const link = (id: string) => el(id) as HTMLAnchorElement;
+const playUrl = (key: string) => "./?" + new URLSearchParams({ play: key, lang: language });
+const exploreUrl = (query: Record<string, string>) =>
+  "./?" +
+  new URLSearchParams({
+    station,
+    next: "1",
+    lang: language === "zh" ? "ja" : language,
+    ...(language === "zh" ? { returnLang: "zh" } : {}),
+    ...query,
+  });
+for (const key of ["shinjuku", "ikebukuro"]) link(key).href = playUrl(key);
+for (const a of document.querySelectorAll<HTMLAnchorElement>(".languages a")) {
+  a.href = "./?" + new URLSearchParams({ play: station, lang: a.lang.split("-")[0]! });
+  if (a.lang === document.documentElement.lang) a.setAttribute("aria-current", "true");
+}
+label("world", t("山手線 3D 月台", "山手線ホーム", "Yamanote platform"));
+label("camera", t("切換視角", "視点を変更", "Change view") + " · C");
+label("sound", t("切換聲音", "音声切替", "Toggle sound") + " · M");
+label("menu", t("車站選單", "駅メニュー", "Station menu"));
+label("close", t("關閉選單", "閉じる", "Close"));
+el("title").textContent = t("山手線集章之旅", "山手線スタンプの旅", "Yamanote stamp rally");
+document.title = "GTEki — " + el("title").textContent;
+el("disclaimer").textContent = t("遊戲場景，非實測", "ゲーム内のイメージです", "Illustrative game scene");
+el("night").textContent = t("雨夜", "雨上がり", "Rainy night");
+el("dusk").textContent = t("夕照", "夕暮れ", "Sunset");
+el("mission-text").textContent = t(
+  "找到兩站的紅色集章台，收集紀念章。",
+  "両駅の赤いスタンプ台で、記念スタンプを集めよう。",
+  "Collect both stamps at the red desks on the platforms.",
+);
+el("keys").textContent = t(
+  "WASD 移動　拖曳環視　C 視角　E 互動",
+  "WASD 移動　ドラッグで見回す　C 視点　E 操作",
+  "WASD Move　Drag to look　C View　E Interact",
+);
+el("controls").textContent = t(
+  "搖桿或 WASD 移動，拖曳環視。按 C 切換視角，E 互動，空白鍵讓貓叫。",
+  "スティックか WASD で移動。ドラッグで見回す。C で視点変更、E で操作、スペースで鳴く。",
+  "Move with the stick or WASD. Drag to look. C changes view, E interacts and Space meows.",
+);
+el("notes").textContent = t(
+  "場景、時刻及轉場為遊戲演出。站內導覽提供日文與英文。",
+  "風景、時刻、駅間の移動はゲーム内の演出です。",
+  "Scenery, train times and station transitions are fictional.",
+);
+el("stroll").textContent = t("第一人稱漫遊　▷　20 秒", "ホームを散歩　▷　20 秒", "First-person walk　▷　20 s");
+el("again").textContent = t("再玩一次集章", "スタンプを集め直す", "Restart stamp rally");
+el("takeover").textContent = t(
+  "輕觸畫面或按任一鍵接手",
+  "タップかキー入力で自由に歩く",
+  "Tap or press a key to take control",
+);
+link("explore").textContent = t("探索車站", "駅構内へ", "Explore");
+link("explore").href = exploreUrl(day ? { jump: "central" } : { open: "world" });
+link("cross").textContent = day
+  ? t("新宿地下街 · 大江戶線", "新宿地下街 · 大江戸線", "Shinjuku · Oedo Line")
+  : t("池袋 · 中央改札", "池袋 · 中央改札", "Ikebukuro · Central Gate");
+link("cross").href = exploreUrl(day ? { station: "shinjuku", open: "world" } : { station: "ikebukuro", jump: "central" });
+link("connect").textContent = t("搜尋車站、商店及出口", "駅・お店・出口を検索", "Find stations, shops and exits");
+link("connect").href = exploreUrl({ open: "search" });
+link("route").textContent = t("本站改札至月台　↗", "改札からホームへ　↗", "Gate to platform　↗");
 const from = day ? "jr-central-gate-1" : shinjuku.gates[0]!.poiId!;
 const to = day ? face.id : shinjuku.platforms[0]!.poiId;
-(el("route") as HTMLAnchorElement).href = "./?" + new URLSearchParams({ station, from, to, next: "1", open: "search" });
+link("route").href = exploreUrl({ from, to, open: "search" });
 
 let messageTimer = 0;
 function toast(text: string) {
@@ -88,6 +164,48 @@ function soundscape() {
       if (ctx?.state === "running") {
         filter.frequency.value = 253 + speed * 860;
         rumble.gain.value = 0.035 + 0.17 * speed;
+      }
+    },
+  };
+}
+
+// The commuter GLBs store their rigid limbs as siblings, with local origins
+// at the joints. Reparent once, retaining the rest pose and shared geometry.
+function platformWalker(source: T.Group, index: number) {
+  const walker = source.clone();
+  walker.rotation.set(0, index % 2 ? Math.PI : 0, 0);
+  walker.position.set(-h - (index % 2 ? 6.5 : 5.37), -0.014, 0);
+  const part = (name: string) => walker.getObjectByName("VIS_" + name)!;
+  const limbs = ["l", "r"].map((side) => {
+    const thigh = part("thigh_" + side),
+      calf = part("shin_" + side),
+      shoe = part("foot_" + side);
+    const arm = part("upper_arm_" + side),
+      elbow = part("forearm_" + side);
+    thigh.attach(calf);
+    calf.attach(shoe);
+    arm.attach(elbow);
+    elbow.rotation.x = 0.23;
+    return { thigh, calf, shoe, arm };
+  });
+  const speed = 1.16 + (index % 2) * 0.14;
+  const direction = index % 2 ? 1 : -1;
+  let distance = [50, 39, 15, 79][index]!;
+  return {
+    walker,
+    step(dt: number) {
+      distance = (distance + dt * speed) % 100;
+      const phase = (distance * Math.PI) / 0.64;
+      walker.position.z = direction * (distance - 50);
+      walker.position.y = -0.014 - 0.04 * Math.cos(phase) ** 2;
+      for (const [i, { thigh, calf, shoe, arm }] of limbs.entries()) {
+        const angle = phase + i * Math.PI;
+        const stride = Math.cos(angle),
+          lift = Math.max(0, -Math.sin(angle));
+        thigh.rotation.x = 0.36 * stride + 0.23 * lift;
+        calf.rotation.x = -0.58 * lift - 0.04;
+        shoe.rotation.x = -thigh.rotation.x - calf.rotation.x - 0.24 * lift;
+        arm.rotation.x = -0.25 * stride;
       }
     },
   };
@@ -166,6 +284,9 @@ async function play() {
       return model;
     }),
   );
+  const heads = commuters.map((model) => model.getObjectByName("VIS_head")!);
+  const walkers = commuters.slice(0, low ? 2 : 4).map(platformWalker);
+  for (const { walker } of walkers) scene.add(walker);
   const shadowPass = day ? platformSun(renderer, scene, platform.root, low) : null;
   if (day) {
     for (const subject of [body, ...commuters])
@@ -188,7 +309,20 @@ async function play() {
     previous = performance.now(),
     near = false,
     opened = false;
-  const stamps = new Set((localStorage.getItem("gteki.jy.stamps") ?? "").split(",").filter((n) => n === "13" || n === "17"));
+  let saved = "";
+  try {
+    saved = localStorage.getItem("gteki.jy.stamps") ?? "";
+  } catch {
+    /* Storage can be disabled. */
+  }
+  const stamps = new Set(saved.split(",").filter((n) => n === "13" || n === "17"));
+  function saveStamps() {
+    try {
+      localStorage.setItem("gteki.jy.stamps", [...stamps].join(","));
+    } catch {
+      toast(t("此瀏覽器無法儲存進度", "このブラウザでは保存できません", "Progress cannot be saved in this browser"));
+    }
+  }
   const goal = new T.Vector3();
   const updateStamps = () => {
     for (const n of stamps) el("s" + n).classList.add("collected");
@@ -200,17 +334,17 @@ async function play() {
   updateStamps();
   el("again").onclick = () => {
     stamps.clear();
-    localStorage.setItem("gteki.jy.stamps", "");
+    saveStamps();
     for (const badge of document.querySelectorAll(".collected")) badge.classList.remove("collected");
     updateStamps();
     map.close();
-    toast("新的集章之旅開始了");
+    toast(t("新的集章之旅開始了", "スタンプの旅をもう一度", "New stamp rally started"));
   };
   function changeView() {
     first = !first;
     body.visible = !first;
     pitch = first ? -0.05 : 0.036;
-    toast(first ? "第一人稱" : "貓咪視角");
+    toast(first ? t("第一人稱", "一人称", "First person") : t("貓咪視角", "猫の視点", "Cat view"));
   }
   // Walk to the visible corners of the platform furniture before taking the
   // final straight approach. This also works after a detour behind a kiosk.
@@ -257,7 +391,7 @@ async function play() {
     }
     path.length = 0;
     if (costs[1] === Infinity) {
-      toast("請移動到通道後再試");
+      toast(t("請移動到通道後再試", "通路に移動してください", "Move onto the path and try again"));
       return;
     }
     for (let i = 1; i !== 0; i = parent[i]!) path.push(points[i]!);
@@ -273,20 +407,24 @@ async function play() {
     auto = false;
     if (!stamps.has(number)) {
       stamps.add(number);
-      localStorage.setItem("gteki.jy.stamps", [...stamps].join(","));
+      saveStamps();
       updateStamps();
       near = false;
       audio.melody([523, 659, 784, 1046]);
-      toast(stamps.size === 2 ? "兩站集章完成！　山手線巡遊達成" : (day ? "池袋" : "新宿") + " 紀念章入手！");
+      toast(
+        stamps.size === 2
+          ? t("兩站集章完成！", "両駅のスタンプを集めました！", "Both stamps collected!")
+          : t("紀念章入手！", "スタンプを押しました！", "Stamp collected!"),
+      );
       cat.meow?.();
     } else if (opened) {
       transfer = true;
       audio.melody([880, 659, 784]);
       el("curtain").querySelector("div")!.textContent = day ? "新宿" : "池袋";
-      el("curtain").querySelector("span")!.textContent = "切換站景　/　STATION SELECT";
+      el("curtain").querySelector("span")!.textContent = t("前往下一站", "次の駅へ", "Next station");
       el("curtain").classList.remove("ready");
-      window.setTimeout(() => location.assign("./play.html?station=" + (day ? "shinjuku" : "ikebukuro")), 1000);
-    } else toast("列車停穩開門後即可切換站景");
+      window.setTimeout(() => location.assign(playUrl(day ? "shinjuku" : "ikebukuro")), 1000);
+    } else toast(t("車門開啟後即可換站", "ドアが開くまでお待ちください", "Wait for the doors to open"));
   }
   // Both walks stay in the playable corridor. The camera and player share
   // the same position so taking control never teleports the player.
@@ -509,7 +647,15 @@ async function play() {
     if (opened !== state.open) audio.melody(state.open ? [659, 784, 988] : [784, 660]);
     opened = state.open;
     audio.update(state.speed);
-    for (const [i, passenger] of commuters.entries()) passenger.rotation.z = 0.012 * Math.sin(seconds * 1.13 + i * 3);
+    for (const [i, passenger] of commuters.entries()) {
+      const sway = seconds * 1.13 + i * 3;
+      passenger.rotation.z = 0.012 * Math.sin(sway);
+      const head = heads[i]!;
+      const glance = state.open ? 0.06 : 0.34 * Math.sin(sway * 0.46);
+      head.rotation.y = T.MathUtils.damp(head.rotation.y, glance, 3, dt);
+      head.rotation.x = -0.065 + 0.07 * Math.sin(sway * 0.61);
+    }
+    for (const walker of walkers) walker.step(dt);
     if (strolling) {
       walkTime = Math.min(20, walkTime + dt);
       const progress = walkTime / 20;
@@ -527,11 +673,21 @@ async function play() {
     const hint = ride
       ? near
         ? opened
-          ? "車門已開啟"
-          : `等候開門　${Math.ceil(state.remaining)} s`
-        : "前往月台乘車處"
-      : "尋找紅色集章台";
-    const title = near ? (ride ? (opened ? (day ? "去新宿" : "去池袋") : "候車中") : "蓋章") : auto ? "停止帶路" : "帶路";
+          ? t("車門已開啟", "ドアが開きました", "Doors open")
+          : t("等候開門", "ドアが開くまで", "Doors in") + " " + Math.ceil(state.remaining) + " s"
+        : t("前往月台乘車處", "乗車位置へ", "Head to the train")
+      : t("尋找紅色集章台", "赤いスタンプ台へ", "Find the red desk");
+    const title = near
+      ? ride
+        ? opened
+          ? day
+            ? t("去新宿", "新宿へ", "Shinjuku")
+            : t("去池袋", "池袋へ", "Ikebukuro")
+          : t("候車中", "待機中", "Wait")
+        : t("蓋章", "押す", "Stamp")
+      : auto
+        ? t("停止帶路", "中止", "Stop")
+        : t("帶路", "案内", "Guide");
     if (last !== hint + title) {
       el("hint").textContent = hint;
       el("action").textContent = title;
@@ -546,6 +702,16 @@ async function play() {
   el("curtain").classList.add("ready");
 }
 void play().catch((err) => {
-  el("curtain").textContent = "場景載入失敗　" + String(err);
+  const msg = strings(initialLang()).startupError;
+  const curtain = el("curtain");
+  curtain.setAttribute("role", "alert");
+  const heading = document.createElement("h1"),
+    hint = document.createElement("p"),
+    detail = document.createElement("small");
+  heading.textContent = msg.title;
+  hint.textContent = msg.hint;
+  detail.className = "startup-error-detail";
+  detail.textContent = String(err);
+  curtain.replaceChildren(heading, hint, detail, link("connect"));
   console.error(err);
 });
