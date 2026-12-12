@@ -64,10 +64,10 @@ export const FOLLOW = {
 } as const;
 
 /** Waist-level cat follow framing with room for the cat's feet. */
-export const FOLLOW_CAT = { pivotY: 0.5, shoulder: 0.2, distance: 1.9, lift: 0.102, drop: -0.433, pitch: -0.14 } as const;
+export const FOLLOW_CAT = { pivotY: 0.5, shoulder: 0.2, distance: 1.9, lift: 0.194, drop: 0, pitch: -0.05 } as const;
 
 /** D2 preview framing, in metres above/behind the cat's feet. */
-export const FOLLOW_CAT_NEXT = { pivotY: 0.5, shoulder: 0.2, distance: 1.9, lift: 0.102, drop: -0.433, pitch: -0.14 } as const;
+export const FOLLOW_CAT_NEXT = { pivotY: 0.5, shoulder: 0.2, distance: 1.9, lift: 0.194, drop: 0, pitch: -0.05 } as const;
 export const CAT_SCALE = {
   distance: 1.9, pitch: -0.05, levelHeight: 0.95, downhillHeight: 1.18,
   opening: {
