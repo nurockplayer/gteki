@@ -146,6 +146,7 @@ OPENING_SHOTS	const	apps/web/src/explorer/followCamera.ts
 PreviewOpeningPose	interface	apps/web/src/explorer/followCamera.ts
 SLOPE	const	apps/web/src/explorer/followCamera.ts
 SQUEEZE	const	apps/web/src/explorer/followCamera.ts
+STAIR_HEAD_DESCENT	const	apps/web/src/explorer/followCamera.ts
 SlopeState	interface	apps/web/src/explorer/followCamera.ts
 aimAtRaisedCat	function	apps/web/src/explorer/followCamera.ts
 approachBoom	function	apps/web/src/explorer/followCamera.ts
@@ -171,6 +172,7 @@ openingShotState	function	apps/web/src/explorer/followCamera.ts
 patchCameraHold	function	apps/web/src/explorer/followCamera.ts
 raisedBack	function	apps/web/src/explorer/followCamera.ts
 solveRaisedBoom	function	apps/web/src/explorer/followCamera.ts
+stairDescentAim	function	apps/web/src/explorer/followCamera.ts
 steerYaw	function	apps/web/src/explorer/followCamera.ts
 stepAvatarFade	function	apps/web/src/explorer/followCamera.ts
 stepEscalatorLock	function	apps/web/src/explorer/followCamera.ts
