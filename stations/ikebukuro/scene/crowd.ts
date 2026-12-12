@@ -529,6 +529,85 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
   return { torso, shirt, skirt, head, hair0, hair1, hair2, upperArm, foreArm, hand, thigh, shin, shoe, solePts, backpack, shoulderBag };
 }
 
+export interface ShopkeeperPlacement {
+  position: THREE_NS.Vector3;
+  yaw: number;
+  accent: string;
+}
+
+/** Bake stationary poses from the commuter parts into one vertex-coloured mesh per shop stretch. */
+export function buildShopkeepers(THREE: typeof THREE_NS, stretches: readonly (readonly ShopkeeperPlacement[])[]) {
+  const { solePts: _solePts, ...geo } = makeGeometry(THREE, true);
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  const shirts = [0xf4dbc2, 0xb3cbcd, 0xd9ad9e, 0xd9c68e, 0xadc4a3, 0xd4bed6];
+  const hair = [geo.hair0, geo.hair2, geo.hair1];
+  const apron = new THREE.PlaneGeometry(0.25, 0.38, 6, 2).translate(0, 1.12, 0);
+  const bib = apron.getAttribute("position");
+  for (let v = 0; v < bib.count; v++) {
+    const taper = 1 - 0.28 * (bib.getY(v) - 0.93) / 0.38;
+    const x = bib.getX(v) * taper;
+    bib.setXYZ(v, x, bib.getY(v), 0.147 - 2.3 * x * x - 0.078 * (bib.getY(v) - 0.93));
+  }
+  apron.setAttribute("color", new THREE.BufferAttribute(new Float32Array(bib.count * 3).fill(1), 3));
+  apron.deleteAttribute("uv");
+
+  const meshes: THREE_NS.Mesh[] = [];
+  let index = 2; // Preserve the kit-row variants after removing the two opening figures.
+  for (const stretch of stretches) {
+    if (!stretch.length) continue;
+    const parts: THREE_NS.BufferGeometry[] = [];
+    for (const { position, yaw, accent } of stretch) {
+      const i = index++;
+      const height = 0.96 + 0.02 * (i % 4);
+      const tint = new THREE.Color();
+      const add = (source: THREE_NS.BufferGeometry, colour: THREE_NS.ColorRepresentation, pose: THREE_NS.Matrix4) => {
+        const part = source.clone().applyMatrix4(pose).scale(1, height, 1).rotateY(yaw).translate(position.x, position.y, position.z);
+        const colors = part.getAttribute("color");
+        const normals = part.getAttribute("normal");
+        tint.set(colour);
+        for (let v = 0; v < colors.count; v++) {
+          const shade = 0.85 + 0.15 * normals.getY(v);
+          colors.setXYZ(v, colors.getX(v) * tint.r * shade, colors.getY(v) * tint.g * shade, colors.getZ(v) * tint.b * shade);
+        }
+        parts.push(part);
+      };
+      const shirt = shirts[i % shirts.length]!;
+      const skin = SKIN[i % SKIN.length]!;
+      const head = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(i % 2 ? 0.08 : -0.04, (i % 3 - 1) * 0.17, 0))
+        .setPosition(0, CHEST_Y + HEAD_PIVOT_DY, 0);
+      add(geo.torso, shirt, new THREE.Matrix4().makeTranslation(0, CHEST_Y, 0));
+      add(apron, accent, new THREE.Matrix4());
+      add(geo.head, skin, head);
+      add(hair[i % hair.length]!, HAIR[i % HAIR.length]!, head);
+      for (const side of [-1, 1]) {
+        const forward = (i % 2 === 0 ? side === 1 : side === -1);
+        const shoulder = new THREE.Matrix4().makeRotationX(forward ? -0.16 : 0.07)
+          .setPosition(side * SHOULDER_X, CHEST_Y + SHOULDER_DY, 0);
+        const elbow = shoulder.clone().multiply(new THREE.Matrix4().makeRotationX(forward ? -0.40 : -0.18).setPosition(0, -L_UPPER_ARM, 0));
+        const wrist = elbow.clone().multiply(new THREE.Matrix4().makeTranslation(0, -L_FOREARM, 0));
+        add(geo.upperArm, shirt, shoulder);
+        add(geo.foreArm, shirt, elbow);
+        add(geo.hand, skin, wrist);
+        const hip = HIPS_Y + THIGH_DY;
+        const legX = side * THIGH_X;
+        add(geo.thigh, PANTS[i % PANTS.length]!, new THREE.Matrix4().makeTranslation(legX, hip, 0));
+        add(geo.shin, PANTS[i % PANTS.length]!, new THREE.Matrix4().makeTranslation(legX, hip - L_THIGH, 0));
+        add(geo.shoe, SHOE[i % SHOE.length]!, new THREE.Matrix4().makeTranslation(legX, ANKLE_H, 0));
+      }
+    }
+    const mesh = new THREE.Mesh(mergeGeometries(parts)!, material);
+    mesh.name = "kit_shopkeepers";
+    meshes.push(mesh);
+    for (const part of parts) part.dispose();
+  }
+  for (const part of Object.values(geo)) part.dispose();
+  apron.dispose();
+  return { meshes, dispose: () => {
+    for (const mesh of meshes) mesh.geometry.dispose();
+    material.dispose();
+  } };
+}
+
 interface Look {
   sh: number; sw: number; stride: number; stoop: number; headPitch: number; glance: number; glanceRate: number;
   hair: 0 | 1 | 2; open: boolean; tail: number; carry: "backpack" | "shoulderBag" | null; bagSide: 1 | -1;
@@ -549,7 +628,7 @@ export function buildCrowd(
   edges: Edge[],
   toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3,
   maxCount: number,
-  envMap: THREE_NS.Texture,
+  envMap: THREE_NS.Texture | null,
   lanes: Record<string, Lane> = {},
   band?: TimeBand,
   gates: readonly string[] = [],
@@ -564,7 +643,7 @@ export function buildCrowd(
   openingWalk?: { id: string; forward: boolean; inCorridor(position: { x: number; z: number }): boolean },
 ) {
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
-  const ambientCount = Math.max(1, Math.round(maxCount * preset.density));
+  const ambientCount = maxCount === 0 ? 0 : Math.max(1, Math.round(maxCount * preset.density));
   const count = ambientCount + dressing.length;
   const paths: (Path & { id: string })[] = [];
   for (const e of edges) {
@@ -1483,7 +1562,7 @@ export function buildCrowd(
         }
       }
       a.s += (a.forward ? 1 : -1) * move;
-      const crossedEnd = a.s > p.length || a.s < 0;
+      const crossedEnd = !person && (a.s > p.length || a.s < 0);
       if (crossedEnd && singleFile) {
         previous.x = Infinity;
         admitWalker(i, a);
