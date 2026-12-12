@@ -19,6 +19,7 @@ import { surfaceEntrances, surfaceRoofs, withSurfaceMemo } from "../scene/surfac
 import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
 import { b1HeroZone } from "../scene/b1-lightmap.ts";
+import { buildZoneProbeScene, REFLECTION_PROBE_PALETTES } from "../../shared/reflection-probes.ts";
 import { stairProfile } from "../scene/stairProfile.ts";
 import { stableHypot } from "../scene/stable-hypot.ts";
 import plan from "../data/plan.json" with { type: "json" };
@@ -169,6 +170,84 @@ function sceneLifecycle(stepBuilt: (dt: number, t: number) => void, disposeBuilt
       envTarget?.dispose(); // render target owns the texture plus its framebuffer/depth
     },
   };
+}
+
+function captureOpeningProbe(T: typeof THREE, pmrem: THREE.PMREMGenerator, surface: "concourse" | "escalator") {
+  const steel = surface === "escalator";
+  const room = buildZoneProbeScene({
+    ...REFLECTION_PROBE_PALETTES["concourse-cool"],
+    ceiling: 0x8b8d90, floor: 0x67635d, wall: 0x777b80,
+    fixture: 0xfff5e9, radiance: steel ? 6 : 9, fixtureSize: [steel ? 0.24 : 0.55, 8.5],
+  });
+  // Upper-wall strips stay in the reflection at the shallow angles of the opening camera.
+  const glow = new T.PlaneGeometry(1, 1);
+  const warm = new T.MeshBasicMaterial({ color: new T.Color(steel ? 0xfff5e9 : 0xffc58b).multiplyScalar(5), toneMapped: false });
+  const bandGlow = new T.MeshBasicMaterial({ color: new T.Color(steel ? 0xfff5e9 : OEDO_MAGENTA).multiplyScalar(steel ? 5 : 1.35), toneMapped: false });
+  for (const side of [-1, 1]) {
+    const sign = new T.Mesh(glow, warm);
+    sign.position.set(0, 1.15, side * 4.98);
+    sign.rotation.y = side === 1 ? Math.PI : 0;
+    sign.scale.set(6.2, steel ? 0.24 : 0.36, 1);
+    const band = new T.Mesh(glow, bandGlow);
+    band.position.set(side * 3.98, 0.85, 0);
+    band.rotation.y = -side * Math.PI / 2;
+    band.scale.set(8.4, steel ? 0.24 : 0.30, 1);
+    room.scene.add(sign, band);
+  }
+  try {
+    // Both quality tiers sample the same HDR range and texel density.
+    return pmrem.fromScene(room.scene, 0, 0.1, 20, { size: 64 });
+  } finally {
+    room.dispose();
+    glow.dispose();
+    warm.dispose();
+    bandGlow.dispose();
+  }
+}
+
+function retainProbeHighlights(material: THREE.MeshStandardMaterial) {
+  const compile = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => `${key}-opening-probe`;
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer);
+    // The authored floor and trim shaders replace most of the standard lighting.
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
+      "outgoingLight += reflectedLight.indirectSpecular * .75;\n#include <opaque_fragment>");
+  };
+}
+
+function applyEscalatorProbe(T: typeof THREE, root: THREE.Object3D, texture: THREE.Texture) {
+  root.traverse((object) => {
+    if (!(object instanceof T.Mesh)) return;
+    for (const material of [object.material].flat()) {
+      if (!(material instanceof T.MeshStandardMaterial) || material.envMap === texture) continue;
+      if (!/^(mat\.escSteel|gteki_escalator_(skirt|frame))$/.test(material.name)) continue;
+      material.envMap = texture;
+      material.envMapIntensity = 1.42;
+      material.metalness = 0.85;
+      material.roughness = 0.23;
+      retainProbeHighlights(material);
+      material.needsUpdate = true;
+    }
+  });
+}
+
+function applyConcourseProbe(T: typeof THREE, level: THREE.Group, texture: THREE.Texture) {
+  const floors = new Set<THREE.MeshStandardMaterial>();
+  level.traverse((object) => {
+    if (object instanceof T.Mesh && object.material instanceof T.MeshStandardMaterial &&
+        (object.material.name === "mat.floor" || object.material.name === "mat.floorPaid")) floors.add(object.material);
+  });
+  for (const floor of floors) {
+    floor.envMap = texture;
+    floor.envMapIntensity = 1.25;
+    floor.roughness = 0.30;
+    floor.roughnessMap = null;
+    floor.bumpScale = 0.004;
+    retainProbeHighlights(floor);
+    floor.needsUpdate = true;
+  }
 }
 
 function styleGeneratedShell(T: typeof THREE, mountWayfindingSigns: BuiltStation["mountWayfindingSigns"], interior: BuiltStation["interior"], root: THREE.Object3D) {
@@ -477,7 +556,23 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   const sceneQuery = typeof location !== "undefined" && new URLSearchParams(location.search).get("qaSceneQuery") === "1";
   // The kit may remove nosing triangles. Retain that procedural placeholder for camera queries.
   let nosingProxy: THREE.Mesh | undefined;
-  const cameraKit: KitSwap | undefined = kit && { apply: (c) => {
+  const isolateEscalatorSteel = ctx.previewNext && !!ctx.renderer;
+  const sceneKit: KitSwap | undefined = kit || isolateEscalatorSteel ? { apply: (c) => {
+    if (isolateEscalatorSteel) {
+      // Before the static steel merge, the unnamed skirt and rail batch follows the escalator rubber batch.
+      const rubber = c.root.children.findIndex((mesh) => mesh instanceof T.Mesh &&
+        mesh.material instanceof T.MeshStandardMaterial && mesh.material.name === "mat.rubber");
+      const trim = c.root.children[rubber + 1];
+      if (rubber >= 0 && trim instanceof T.Mesh && trim.material instanceof T.MeshStandardMaterial && trim.material.name === "mat.steel") {
+        const shared = trim.material;
+        const steel = c.track(shared.clone());
+        steel.name = "mat.escSteel";
+        steel.onBeforeCompile = shared.onBeforeCompile;
+        steel.customProgramCacheKey = shared.customProgramCacheKey;
+        trim.material = steel;
+      }
+    }
+    if (!kit) return null;
     const nosing = c.root.children.find((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.Material).name === "mat.nosing") as THREE.Mesh | undefined;
     if (nosing) {
       const material = new T.MeshBasicMaterial({ visible: false, side: (nosing.material as THREE.Material).side });
@@ -489,8 +584,10 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       nosingProxy.userData = { ...nosing.userData, tightCulling: true };
     }
     return kit.apply(c);
-  } };
+  } } : undefined;
   let envTarget: THREE.WebGLRenderTarget | null = null;
+  let concourseProbe: THREE.WebGLRenderTarget | undefined;
+  let escalatorProbe: THREE.WebGLRenderTarget | undefined;
   const applyEnvironment = (root: THREE.Object3D, tex: THREE.Texture) => {
     root.traverse((o) => {
       for (const m of [(o as THREE.Mesh).material].flat()) {
@@ -503,10 +600,11 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     });
   };
   const previewLook = options.previewLook;
-  const built = buildStation(sceneBundle, plan as unknown as Plan, { ...options, quality: ctx.quality, previewNext: ctx.previewNext, reuseLayout: true, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}),
+  const built = buildStation(sceneBundle, plan as unknown as Plan, { ...options, quality: ctx.quality, previewNext: ctx.previewNext, reuseLayout: true, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(sceneKit ? { kit: sceneKit } : {}),
     ...(previewLook ? { previewLook: { ...previewLook, async shaft() {
       const shaft = await previewLook.shaft();
       if (envTarget) applyEnvironment(shaft.root, envTarget.texture);
+      if (escalatorProbe) applyEscalatorProbe(T, shaft.root, escalatorProbe.texture);
       return shaft;
     } } } : {}),
   });
@@ -745,6 +843,11 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     const pmrem = new T.PMREMGenerator(ctx.renderer);
     const room = new RoomEnvironment();
     envTarget = pmrem.fromScene(room, 0.04);
+    if (ctx.previewNext) {
+      concourseProbe = captureOpeningProbe(T, pmrem, "concourse");
+      escalatorProbe = captureOpeningProbe(T, pmrem, "escalator");
+      applyEscalatorProbe(T, built.root, escalatorProbe.texture);
+    }
     pmrem.dispose();
     room.dispose(); // the capture scene's geometry/materials are throwaway
     markScene("pmrem-end");
@@ -827,7 +930,9 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       built.levelGroups.get(floor)!.add(mesh);
     }
   }
-  const b1 = ctx.previewNext ? b1HeroZone(ctx, built.levelGroups.get("toei-nwd-m1")!) : null;
+  const b1Level = built.levelGroups.get("toei-nwd-m1")!;
+  const b1 = ctx.previewNext ? b1HeroZone(ctx, b1Level) : null;
+  if (concourseProbe) applyConcourseProbe(T, b1Level, concourseProbe.texture);
   let scene: StationScene = {
     root: built.root,
     interactables,
@@ -853,7 +958,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       setCameraNearFade: crowdNearCull(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),
-    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), ...(b1 ? [b1] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
+    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), ...(b1 ? [b1] : []), ...(concourseProbe ? [concourseProbe] : []), ...(escalatorProbe ? [escalatorProbe] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
   };
   markScene("assemble-end");
   if (ctx.previewNext && crowd && envTarget) {
