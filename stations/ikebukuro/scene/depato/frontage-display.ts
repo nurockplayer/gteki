@@ -3,7 +3,7 @@
 import type * as T from "three";
 import { retailShell, type depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
 
-type Style = readonly [accent: string, counter: string, trim: string, signature?: "cosmetics" | "arcade" | "concourse" | "attractions" | "observatory", landmarks?: readonly string[]];
+type Style = readonly [accent: string, counter: string, trim: string, signature?: "cosmetics" | "arcade" | "concourse" | "attractions" | "observatory" | "accessories", landmarks?: readonly string[]];
 const styles: Record<string, Style> = {
   "isetan-shinjuku-main": ["#1F5D4A", "#fff4db", "#463026", "cosmetics", ["ジバンシイ", "ボナベンチュラ", "アルビオン"]],
   "isetan-shinjuku-mens": ["#B08D57", "#464344", "#292628"],
@@ -15,7 +15,7 @@ const styles: Record<string, Style> = {
   "lumine-est-shinjuku": ["#F0705A", "#fffaf3", "#563935", "arcade", ["LILY BROWN"]],
   "newoman-shinjuku": ["#C9A227", "#fff5de", "#826044"],
   "seibu-ikebukuro": ["#1E4FA3", "#e6ddcd", "#443c36"],
-  "tobu-ikebukuro": ["#7A2E3A", "#e6ddcd", "#513039"],
+  "tobu-ikebukuro": ["#7A2E3A", "#e6ddcd", "#513039", "accessories"],
   "sunshine-city-alpa": ["#F2B400", "#fff0cd", "#694b36", "concourse"],
   "sunshine-city-world-import-mart": ["#1AA5C8", "#e0e7e9", "#435261", "attractions"],
   "sunshine-city-60": ["#2D3A8C", "#5b5551", "#362e30", "observatory"],
@@ -179,7 +179,7 @@ export function buildFrontageDisplay(
         if (kind === "boutique" && palette) {
           const variant = apparelVariant(tenant!.ja);
           apparel(box, aisleFacing ? 0.12 : lumine ? -0.18 : -0.58, span,
-            lumine || aisleFacing ? 0 : aisleEnd ? variant % 2 : variant, caseTones);
+            lumine || aisleFacing || illustrated === "accessories" ? 0 : aisleEnd ? variant % 2 : variant, caseTones);
         } else if (kind === "boutique") {
           box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
           for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
@@ -208,7 +208,7 @@ export function buildFrontageDisplay(
               }
             }
           }
-        } else if (caseTones && /^(Jewelry|ジュエリー・アクセサリー|時計)$/u.test(tenantCategory)) {
+        } else if (illustrated === "accessories" || (caseTones && /^(Jewelry|ジュエリー・アクセサリー|時計)$/u.test(tenantCategory))) {
           const caseSpan = span - 0.5;
           box(-0.44, 0.27, 0, 1.18, 0.54, caseSpan, ivory);
           box(-0.44, 0.54, 0, 1.18, 0.025, caseSpan, "#b7b2ad");
@@ -218,7 +218,8 @@ export function buildFrontageDisplay(
             box(-0.44, 0.94, dz, 1.18, 0.026, 0.036, "#b7b2ad");
             box(0.15, 0.745, dz, 0.036, 0.39, 0.036, "#b7b2ad");
           }
-          for (const [j, tone] of caseTones.entries()) {
+          const tones = caseTones ?? goodsFamilies[i % goodsFamilies.length]!;
+          for (const [j, tone] of tones.entries()) {
             const dz = (j - 1) * 0.97;
             if (tenantCategory === "時計") {
               box(-0.44, 0.585, dz, 0.57, 0.07, 0.74, "#454049");
