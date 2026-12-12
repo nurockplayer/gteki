@@ -524,7 +524,7 @@ export function buildShopStrip(
         ] as const) {
           const x = centre + dx;
           add(new THREE.CylinderGeometry(0.135, 0.10, 0.22, 10), x, y + 0.11, z, swatch("#65827b"));
-          for (const [stemX, height] of [[-0.078, 0.45], [0, 0.55], [0.080, 0.48]]) {
+          for (const [stemX, height] of [[-0.078, 0.45], [0, 0.55], [0.080, 0.48]] as const) {
             box(x + stemX, y + height / 2 + 0.06, z, 0.014, height - 0.12, 0.014, "#4c6c39");
             oval(x + stemX + 0.021, y + height - 0.12, z, 0.084, 0.076, 0.046, "#6e943f");
             for (let petal = 0; petal < 5; petal++) {
@@ -556,7 +556,7 @@ export function buildShopStrip(
         cabinet(0.73, 0.35, "#6b635e");
         box(centre, 0.766, front(0.273), width, 0.073, 0.207, "#a97551");
         box(centre, 1.067, backZ + 0.20, width, 0.055, 0.32, "#c39468");
-        for (const [shelf, z] of [[0.806, front(0.28)], [1.101, backZ + 0.26]]) {
+        for (const [shelf, z] of [[0.806, front(0.28)], [1.101, backZ + 0.26]] as const) {
           for (const [i, colour] of (variant === 0 ? ["#416782", "#b9694c", "#668854"] : ["#9b5c70", "#74608f", "#b18853"]).entries()) {
             const x = centre + (i - 1) * 0.244;
             const h = 0.244 + i * 0.025;
