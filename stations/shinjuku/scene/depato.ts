@@ -8,6 +8,8 @@ import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type De
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import floorData from "../data/depato-floors.json";
 import rollout from "../data/depato-rollout.json";
+import lumine1Order from "../data/depato-slot-order/lumine-1-shinjuku-1F-slot-order.json";
+import lumineEstOrder from "../data/depato-slot-order/lumine-est-shinjuku-1F-slot-order.json";
 import { stableHypot } from "./stable-hypot.ts";
 
 // PLATEAU roof parapets in renderer metres. The preview decks clear the parapet caps.
@@ -24,7 +26,7 @@ const estTreatment: DepatoInput["floorTreatments"] = {
       { point: [158.4, -489.5], listing: 0, facing: 1, goods: ["#b9895c", "#e4cc9b", "#8d5942"] },
       { point: [158.4, -485], listing: 1, facing: 1, goods: ["#b76f73", "#c4ad70", "#a5a387"] },
       { point: [158.4, -480.5], listing: 2, facing: 1, goods: ["#694438", "#99765a", "#bf9b71"] },
-      { point: [163.6, -494], listing: 3, facing: -1, goods: ["#777e91", "#c2a081", "#696451"] },
+      { point: [158.4, -494], listing: 3, facing: 1, goods: ["#777e91", "#c2a081", "#696451"] },
       { point: [158.4, -476], listing: 4, facing: 1, goods: ["#6f6b63", "#cebea6", "#9c7868"] },
       { point: [163.6, -467.6], listing: 5, facing: -1, goods: ["#a57f59", "#d1b38b", "#7a6455"] },
       { point: [163.6, -480.5], listing: 6, facing: -1, goods: ["#536580", "#9299a1", "#d6b699"] },
@@ -35,6 +37,31 @@ const estTreatment: DepatoInput["floorTreatments"] = {
       { point: [158.4, -463.2], listing: 11, facing: 1, goods: ["#a56a48", "#cead75", "#5d6657"] },
     ],
     seating: [[165, -468.4], [165, -466.3]],
+  },
+};
+// Bay indices follow Est's authored features and Lumine 1's generated arrival
+// counters. In each run the indices are in travel order from its entry.
+const arrivalSlotOrders: Record<string, NonNullable<DepatoInput["slotOrders"]>> = {
+  "lumine-est-shinjuku": {
+    "1F": {
+      rows: lumineEstOrder,
+      runs: {
+        "south-landing-northbound-left": { side: "left", bays: [11, 10, 4, 2, 1, 0, 3] },
+        "south-landing-northbound-right": { side: "right", bays: [5, 9, 6, 7, 8] },
+      },
+    },
+  },
+  "lumine-1-shinjuku": {
+    "1F": {
+      rows: lumine1Order,
+      runs: {
+        "keio-new-line-lobby-right": { side: "right", bays: [1] },
+        "keio-new-line-aisle-right": { side: "right", bays: [2, 5] },
+        "keio-new-line-aisle-left": { side: "left", bays: [4] },
+        "main-entry-left": { side: "left", bays: [0] },
+        "keio-line-passage-right": { side: "right", bays: [6] },
+      },
+    },
   },
 };
 const entrancePublishers = new Map([
@@ -134,6 +161,7 @@ export const layouts = rollout.stores.map(row => {
     elevations,
     circulation: row.circulation,
     paidListings,
+    slotOrders: arrivalSlotOrders[row.id],
     ...(row.id === "newoman-shinjuku" ? { floorTreatments: newomanTreatments } : {}),
     ...(row.id === "lumine-est-shinjuku" ? { floorTreatments: estTreatment } : {}),
     ...(fullStore ? { lift: [row.circulation.aisleX - 8, (row.circulation.from + row.circulation.to) / 2] as PlanPoint } : {}),

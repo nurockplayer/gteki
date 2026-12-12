@@ -1,0 +1,14 @@
+[
+  {"name":"東京ミルクチーズ工場","run":"south-landing-northbound-left","ordinal":7,"side":"left"},
+  {"name":"PAPABUBBLE","run":"south-landing-northbound-right","ordinal":5,"side":"right"},
+  {"name":"GODIVA","run":"south-landing-northbound-left","ordinal":6,"side":"left"},
+  {"name":"Ray BEAMS","run":"south-landing-northbound-left","ordinal":5,"side":"left"},
+  {"name":"STYLEMIXER","run":"south-landing-northbound-left","ordinal":4,"side":"left"},
+  {"name":"Pacific BAKE HOUSE","run":"south-landing-northbound-right","ordinal":4,"side":"right"},
+  {"name":"MARITHÉ + FRANÇOIS GIRBAUD","run":"south-landing-northbound-left","ordinal":3,"side":"left"},
+  {"name":"F.","run":"south-landing-northbound-right","ordinal":3,"side":"right"},
+  {"name":"MARTE","run":"south-landing-northbound-right","ordinal":2,"side":"right"},
+  {"name":"LILY BROWN","run":"south-landing-northbound-left","ordinal":2,"side":"left"},
+  {"name":"New Era®","run":"south-landing-northbound-right","ordinal":1,"side":"right"},
+  {"name":"Onitsuka Tiger","run":"south-landing-northbound-left","ordinal":1,"side":"left"}
+]
