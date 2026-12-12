@@ -49,6 +49,7 @@ import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
 import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
+import { catSwitcherEnabled, createCatSwitcherHud, formatCatSwitchToast, withCatQueryParam } from "./catSwitcherHud.ts";
 
 /** IANA time zone of the supported stations; routes are timed in it and waits name it. */
 const STATION_TIME_ZONE = "Asia/Tokyo";
@@ -194,7 +195,7 @@ export class App {
     const params = new URLSearchParams(location.search);
     this.coldOpen = params.get("open") !== "search" && !params.has("from") && !params.has("to") && (params.get("station") ?? "shinjuku") === "shinjuku";
     if (this.coldOpen) this.panelFold.fold();
-    this.layout();
+    this.layout(params);
     const look = resolveStationLook(params);
     this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, {
       onMode: (mode) => this.onMode(mode),
@@ -261,7 +262,7 @@ export class App {
 
   // ---- Layout ----------------------------------------------------------------------
 
-  private layout(): void {
+  private layout(params: URLSearchParams): void {
     this.root.innerHTML = "";
     this.root.className = "app";
     this.root.dataset.mode = "overview";
@@ -279,10 +280,16 @@ export class App {
       const entry = this.s.entries.find((e) => e.key === this.ui.stationSelect.value);
       if (entry) { this.dismissColdOpen(); void this.openStation(entry); }
     });
+    const catSwitcher = params && catSwitcherEnabled(params) ? createCatSwitcherHud(params, this.s.lang, (profile) => {
+      const search = withCatQueryParam(location.search, profile.queryAlias);
+      history.replaceState(history.state, "", `${location.pathname}${search}${location.hash}`);
+      this.toast(formatCatSwitchToast(profile, this.s.lang), 2500);
+    }) : null;
     this.ui.langBtn.addEventListener("click", () => {
       this.s.lang = this.s.lang === "ja" ? "en" : "ja";
       this.renderStationSelect();
       this.ui.minimap.setLang(this.s.lang);
+      catSwitcher?.setLang(this.s.lang);
       this.layoutText();
       this.interactionPrompt.refresh();
       this.refreshAll();
@@ -303,9 +310,14 @@ export class App {
       openFeedback(language, (message) => buildFeedbackPayload(message, language, this.explorer, this.s.loaded?.bundle ?? null, this.s.entry?.key ?? null));
     });
     actions.append(this.ui.coverageBtn, this.ui.langBtn, topMore);
+    if (catSwitcher) actions.insertBefore(catSwitcher.el, topMore);
     const syncTop = () => {
       if (this.explorer.currentMode === "guide") menuItems.append(this.ui.langBtn);
       else actions.insertBefore(this.ui.langBtn, topMore);
+      if (catSwitcher) {
+        const parent = this.explorer.currentMode === "guide" ? menuItems : actions;
+        if (catSwitcher.el.parentElement !== parent) parent.insertBefore(catSwitcher.el, parent === actions ? topMore : null);
+      }
     };
     this.root.addEventListener("transitionend", syncTop);
     this.syncTopMenu = syncTop;
