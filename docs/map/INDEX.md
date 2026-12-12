@@ -22,7 +22,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 
 ### App (`apps/web`)
 
-- Yamanote stamp rally (2026-12-13 JST) · game home in `apps/web/index.html`, alternate entry in `apps/web/play.html` and `apps/web/src/yamanote/`, shared meshes and train cycle in `stations/shared/yamanote/` · [[web-explorer]]
+- Yamanote stamp rally, JR gates and B1 shopping arcades (2026-12-13 JST) · game home in `apps/web/index.html`, alternate entry in `apps/web/play.html` and `apps/web/src/yamanote/`, shared meshes and train cycle in `stations/shared/yamanote/` · [[web-explorer]]
 - Station audio: shared gate taps, chime and speech in `stations/ikebukuro/scene/station-sound.ts`; Shinjuku's train-cycle rumble and cues in `stations/shinjuku/gteki/train-sound.ts` and preview escalator motor/clatter in `stations/shinjuku/gteki/escalator-sound.ts`, routed through zone acoustics. Shinjuku `?next=1` uses the six picked recordings in `apps/web/src/audio/youtube-cc/`, with 250 ms loop crossfades and attribution in the existing credits dialog. Updated 2026-11-21 JST.
 - Explorer: the 3D station view. Scene load (including precompressed GLBs), walk/camera, route rendering, POI labels, minimap hookup, model-derived connector guards · `apps/web/src/explorer/` · [[web-explorer]]
 - UI shell: app frame, search combobox, minimap, identity/merchant cards, rail travel, live region · `apps/web/src/ui/` · [[web-ui]]
