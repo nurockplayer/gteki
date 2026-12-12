@@ -8,12 +8,15 @@ import { markPostFxEmitter, type BuildScene, type InteractableSpec, type SceneCo
 import type { Edge, Node, Poi, StationBundle } from "@gteki/schema";
 import type { BufferGeometry, Camera, Mesh, MeshBasicMaterial, Object3D, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
 import floorData from "../data/depato-floors.json";
-import { createContextMaterial } from "./context.ts";
+import { contextVisibleAt, createContextMaterial } from "./context.ts";
+import { buildCrowd, buildShopkeepers } from "./crowd.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
 import { wireIkebukuroFilmGrade } from "./film-grade-wiring.ts";
+import { buildShopStrip } from "./kit_shops.ts";
 import { LANDMARK_FACADE, LANDMARK_SIGN } from "./landmark-style.ts";
 import { buildObservatoryArcade, observatoryArcadeBundle, observatoryArcadePlan, observatoryLanding, sunshineGrade as grade, sunshinePoint as point } from "./sunshine-observatory-arcade.ts";
 import { buildFountainPlaza, fountainPlazaBundle, fountainPlazaShell } from "./sunshine-fountain-plaza.ts";
@@ -239,6 +242,361 @@ function streetSurface(ctx: SceneContext) {
   return street;
 }
 
+function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMeshEnvMap"]) {
+  const { THREE } = ctx;
+  const root = new THREE.Group();
+  root.name = "sunshine-60-dori-street-dressing";
+  root.visible = false;
+  // The straight ground-floor faces on either side of the block share this axis.
+  const yaw = Math.atan(0.36), cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const near = -44, far = 27, drain = 4.8;
+  const block = new THREE.Group();
+  block.position.set(260, grade, 16.6);
+  block.rotation.y = yaw;
+  root.add(block);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ink = canvas.getContext("2d")!;
+  ink.fillStyle = "#8b8279";
+  ink.fillRect(0, 0, 128, 128);
+  const stone = ["#baa999", "#bcafa1", "#ac9e94", "#b4a8a2", "#bcaea0", "#b6a599"];
+  for (let row = 0; row < 4; row++) {
+    for (let col = -1; col < 4; col++) {
+      ink.fillStyle = stone[(row * 3 + col + 1) % stone.length]!;
+      ink.fillRect(col * 32 + (row % 2) * 16 + 1, row * 32 + 1, 30, 30);
+    }
+  }
+  const paving = new THREE.CanvasTexture(canvas);
+  paving.colorSpace = THREE.SRGBColorSpace;
+  paving.wrapS = paving.wrapT = THREE.RepeatWrapping;
+  paving.anisotropy = Math.min(4, ctx.renderer.capabilities.getMaxAnisotropy());
+  const pavingMaterial = new THREE.MeshBasicMaterial({ map: paving, vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const furnitureParts: BufferGeometry[] = [], pavingParts: BufferGeometry[] = [];
+  const tint = (part: BufferGeometry, colour: number) => {
+    const c = new THREE.Color(colour);
+    const colors = new Float32Array(part.getAttribute("position").count * 3);
+    for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i);
+    part.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return part;
+  };
+  const add = (part: BufferGeometry, colour: number, x: number, y: number, z: number) => {
+    tint(part, colour).translate(x, y, z);
+    const unindexed = part.index ? part.toNonIndexed() : part;
+    if (unindexed !== part) part.dispose();
+    furnitureParts.push(unindexed);
+  };
+  const flat = (length: number, width: number) => new THREE.PlaneGeometry(length, width).rotateX(-Math.PI / 2);
+  const pave = (part: BufferGeometry, colour: number, repeatX: number, repeatZ: number) => {
+    const p = part.getAttribute("position"), uv = part.getAttribute("uv");
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / repeatX, p.getZ(i) / repeatZ);
+    pavingParts.push(tint(part, colour));
+  };
+  const box = (x: number, y: number, z: number, l: number, h: number, w: number, c: number) =>
+    add(new THREE.BoxGeometry(l, h, w), c, x, y, z);
+  const post = (x: number, y: number, z: number, r: number, h: number, c: number) =>
+    add(new THREE.CylinderGeometry(r, r, h, 8), c, x, y, z);
+  const middle = (near + far) / 2;
+  pave(flat(far - near, drain * 2).translate(middle, 0, 0), 0xdcd9d4, 2, 1.45);
+
+  // The outer paving follows the two shop returns at the near end of the block.
+  const edges: readonly Point[][] = [
+    [[near, -8.7], [-15, -8.7], [-5, -14.38], [-2.07, -10.28], [2.61, -8.30], [far, -8.30]],
+    [[near, 8.7], [-20, 8.7], [-14.01, 12.98], [-8.69, 8.34], [far, 8.31]],
+  ];
+  for (const [i, edge] of edges.entries()) {
+    const side = i === 0 ? -1 : 1;
+    const z = side * drain;
+    for (let j = 1; j < edge.length; j++) {
+      const [x0, outer0] = edge[j - 1]!;
+      const [x1, outer1] = edge[j]!;
+      const slab = flat(x1 - x0, 1);
+      const p = slab.getAttribute("position");
+      for (let v = 0; v < p.count; v++) {
+        const x = p.getX(v) + (x0 + x1) / 2;
+        const outer = p.getX(v) < 0 ? outer0 : outer1;
+        const cross = p.getZ(v) * side > 0 ? outer : z;
+        p.setXYZ(v, x, 0, cross);
+      }
+      pave(slab, 0xffffff, 1.6, 1.6);
+    }
+    add(flat(far - near, 0.19), 0x827b70, middle, 0.005, z);
+    for (let x = near + 0.2; x < far; x += 0.40) add(flat(0.038, 0.14), 0x514d47, x, 0.009, z);
+    const lamp = side < 0 ? 5 : -22;
+    post(lamp, 1.93, z + side * 0.47, 0.068, 3.86, 0x535d5b);
+    box(lamp, 3.81, z + side * 0.07, 0.09, 0.08, 0.89, 0x535d5b);
+    box(lamp, 3.76, z - side * 0.41, 0.32, 0.12, 0.28, 0xcac7ba);
+  }
+  for (const x of [near + 1.3, far - 1.3]) {
+    for (const z of [-4.3, -2.9, -1.45, 0.65, 2.45, 4.25]) {
+      post(x, 0.39, z, 0.095, 0.78, 0x4d5957);
+      post(x, 0.69, z, 0.098, 0.07, 0xd6c7a2);
+    }
+  }
+  const tube = (from: [number, number, number], to: [number, number, number], radius: number, colour: number) => {
+    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
+    const axis = b.clone().sub(a);
+    const part = new THREE.CylinderGeometry(radius, radius, axis.length(), 8);
+    part.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize()));
+    const center = a.lerp(b, 0.5);
+    add(part, colour, center.x, center.y, center.z);
+  };
+  // The rack, cycle and shop furniture sit outside the through walking line.
+  for (const z of [-7.80, -7.17]) {
+    const rack = 0x737f7d;
+    post(-14.9, 0.32, z, 0.036, 0.64, rack);
+    post(-13.95, 0.32, z, 0.036, 0.64, rack);
+    tube([-14.9, 0.64, z], [-13.95, 0.64, z], 0.036, rack);
+  }
+  const bikeZ = -6.93, bikeMetal = 0x354440, bikePaint = 0x438472;
+  for (const x of [-15, -13.88]) {
+    add(new THREE.TorusGeometry(0.317, 0.025, 6, 24), 0x363738, x, 0.342, bikeZ);
+    add(new THREE.TorusGeometry(0.292, 0.011, 6, 24), 0xadafab, x, 0.342, bikeZ);
+    for (const a of [0, Math.PI / 3, 2 * Math.PI / 3]) {
+      const dx = 0.278 * Math.cos(a), dy = 0.278 * Math.sin(a);
+      tube([x - dx, 0.342 - dy, bikeZ], [x + dx, 0.342 + dy, bikeZ], 0.006, 0x969894);
+    }
+  }
+  const rear: [number, number, number] = [-13.88, 0.342, bikeZ];
+  const crank: [number, number, number] = [-14.23, 0.36, bikeZ];
+  const saddle: [number, number, number] = [-14.12, 0.86, bikeZ];
+  const stem: [number, number, number] = [-14.84, 0.81, bikeZ];
+  for (const [a, b] of [[rear, crank], [rear, saddle], [crank, saddle], [crank, stem], [saddle, stem]] as const) {
+    tube(a, b, 0.026, bikePaint);
+  }
+  tube(stem, [-15, 0.342, bikeZ], 0.026, bikeMetal);
+  tube(stem, [-14.81, 0.98, bikeZ], 0.022, bikeMetal);
+  tube([-14.81, 0.98, bikeZ - 0.20], [-14.81, 0.98, bikeZ + 0.20], 0.02, bikeMetal);
+  box(saddle[0], 0.90, bikeZ, 0.23, 0.056, 0.15, 0x343333);
+
+  for (const z of [-7.30, -6.72]) {
+    tube([-11.94, 0.04, z], [-11.68, 0.94, z], 0.032, 0x70513d);
+    tube([-11.43, 0.04, z], [-11.68, 0.94, z], 0.032, 0x70513d);
+  }
+  add(new THREE.BoxGeometry(0.065, 0.69, 0.66).rotateZ(-0.28), 0x765541, -11.78, 0.57, -7.01);
+  add(new THREE.BoxGeometry(0.012, 0.57, 0.54).rotateZ(-0.28), 0x315950, -11.817, 0.581, -7.01);
+  for (const [y, width] of [[0.75, 0.31], [0.64, 0.39], [0.53, 0.33], [0.45, 0.27]] as const) {
+    add(new THREE.BoxGeometry(0.006, 0.018, width).rotateZ(-0.28), 0xe9d8ae, -11.828 + (y - 0.58) * 0.28, y, -7.01);
+  }
+  box(-8.55, 0.24, -7.05, 1.65, 0.48, 0.76, 0x6e7270);
+  box(-8.55, 0.49, -7.05, 1.72, 0.075, 0.82, 0x89857a);
+  for (const [x, h, colour] of [[-9.06, 0.69, 0x61774b], [-8.55, 0.78, 0x789358], [-8.04, 0.67, 0x536e52]] as const) {
+    add(new THREE.IcosahedronGeometry(0.37, 1).scale(1, 0.85, 0.89), colour, x, h, -7.05);
+  }
+  const furnitureMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const furniture = mergeGeometries(furnitureParts)!;
+  const slabs = mergeGeometries(pavingParts)!;
+  block.add(new THREE.Mesh(furniture, furnitureMaterial), new THREE.Mesh(slabs, pavingMaterial));
+  for (const part of [...furnitureParts, ...pavingParts]) part.dispose();
+
+  const coats = [0xb46149, 0x508887, 0xd1a54f, 0x557da7, 0xad7892, 0x668456,
+    0x6d839e, 0xca8c57, 0x8f719a, 0x599994, 0xcdab83, 0xa4565b];
+  const lanes = [-5.65, -3.45, -1.3, 1.4, 3.5, 5.65];
+  const pedestrians = coats.map((coat, i) => {
+    const lane = i % lanes.length;
+    const offset = lanes[lane]!;
+    const nearHalf = i < lanes.length;
+    const start = nearHalf ? -28 - lane * 0.58 : -3 + lane * 0.64;
+    const length = nearHalf ? 22 : 24 - lane * 0.64;
+    const speed = 1.05 + (i % 4) * 0.11;
+    const phase = lane * 2.9 + (i % 2 === 0 ? 3 : length);
+    return { coat, speed, sample(elapsed: number, position: Vector3, direction: Vector3) {
+      const t = (elapsed * speed + phase) % (2 * length);
+      const forward = t < length ? 1 : -1;
+      const x = start + (forward === 1 ? t : 2 * length - t);
+      position.set(260 + x * cos + offset * sin, grade, 16.6 - x * sin + offset * cos);
+      direction.set(forward * cos, 0, -forward * sin);
+      return true;
+    } };
+  });
+  const crowd = buildCrowd(THREE, [], (x, y, z) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z })),
+    0, env ?? null, {}, "midday", [], contactShadow(0.38, 0.36), pedestrians);
+  root.add(crowd.group);
+  return {
+    root,
+    update(dt: number, elapsed: number, camera: Camera) {
+      const { x, y } = camera.position;
+      root.visible = x > 185 && x < 325 && contextVisibleAt(y, grade);
+      if (root.visible) crowd.update(dt, elapsed, camera.position);
+    },
+    dispose() {
+      crowd.dispose();
+      furniture.dispose();
+      slabs.dispose();
+      furnitureMaterial.dispose();
+      pavingMaterial.dispose();
+      paving.dispose();
+    },
+  };
+}
+
+function buildStreetFrontage(ctx: SceneContext) {
+  const { THREE } = ctx;
+  const finishes = {
+    arcade: { accent: "#514074", ja: "夕映えゲーム館", en: "ARCADE" },
+    capsules: { accent: "#28576c", ja: "まわる小箱", en: "CAPSULE TOYS" },
+    takeaway: { accent: "#994526", ja: "こもれびスタンド", en: "TAKEAWAY" },
+    market: { accent: "#265f47", ja: "こもれびマート", en: "CONVENIENCE" },
+    lobby: { accent: "#404650" },
+    shutter: { accent: "#535650" },
+    service: { accent: "#424e48" },
+  } as const;
+  type Finish = keyof typeof finishes;
+  // Ground-floor edges in renderer x/z, identical in the two PLATEAU tiers.
+  const faces: readonly [Point, Point, readonly Finish[]][] = [
+    [[250.712, -4.820], [250.443, 4.761], ["service", "shutter"]],
+    [[250.443, 4.761], [254.567, 7.626], ["lobby"]],
+    [[254.567, 7.626], [259.648, 7.920], ["arcade", "capsules"]],
+    [[259.648, 7.920], [274.003, 2.781], ["lobby", "shutter", "service"]],
+    [[267.617, 22.611], [254.642, 27.378], ["takeaway", "market"]],
+    [[254.642, 27.378], [251.209, 33.552], ["lobby", "shutter"]],
+    [[251.209, 33.552], [250.901, 35.273], ["service"]],
+  ];
+  const cell = ctx.quality === "low" ? 256 : 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = cell * 4;
+  canvas.height = cell * 2;
+  const ink = canvas.getContext("2d")!;
+  const slots = Object.entries(finishes);
+  const rect = (x: number, y: number, w: number, h: number, fill: string | CanvasGradient) => {
+    ink.fillStyle = fill;
+    ink.fillRect(x, y, w, h);
+  };
+  const glaze = (x: number, y: number, w: number, h: number, warm: boolean) => {
+    const tint = ink.createLinearGradient(x, y, x + w * 0.45, y + h);
+    tint.addColorStop(0, warm ? "#5c5345" : "#303e48");
+    tint.addColorStop(0.22, warm ? "#e5cc9d" : "#667b81");
+    tint.addColorStop(1, warm ? "#8b7860" : "#303a45");
+    rect(x - 4, y - 5, w + 8, h + 10, "#262a2b");
+    rect(x, y, w, h, tint);
+    rect(x, y, w, 5, "#343337");
+  };
+  const litEntry = (x: number, y: number, w: number, h: number, cool: boolean) => {
+    const backdrop = ink.createLinearGradient(x, y, x, y + h);
+    backdrop.addColorStop(0, cool ? "#aec9cc" : "#d6bb97");
+    backdrop.addColorStop(0.45, cool ? "#c9e0de" : "#ffe2ae");
+    backdrop.addColorStop(1, cool ? "#617d83" : "#8c6755");
+    rect(x - 4, y - 5, w + 8, h + 10, "#343638");
+    rect(x, y, w, h, backdrop);
+    rect(x + w * 0.14, y + h * 0.12, w * 0.72, 5, cool ? "#edfbf3" : "#fff3c5");
+    rect(x + w * 0.13, y + h * 0.25, w * 0.74, h * 0.54, cool ? "#9ab5b6" : "#c19470");
+    rect(x + w * 0.18, y + h * 0.27, w * 0.64, h * 0.45, cool ? "#bdcfcb" : "#efd0a1");
+    rect(x, y + h * 0.84, w, 3, cool ? "#829ca1" : "#b79474");
+  };
+  slots.forEach(([finish, sign], i) => {
+    ink.setTransform(cell / 320, 0, 0, cell / 320, (i % 4) * cell, Math.floor(i / 4) * cell);
+    // Fascia and mullions share the existing facade's horizontal band.
+    const featured = finish === "arcade" || finish === "capsules";
+    const band = featured ? 65 : 51;
+    rect(0, 0, 320, 320, "#70695f");
+    rect(0, 0, 320, band, sign.accent);
+    rect(0, band, 320, 4, "#c3b6a2");
+    rect(0, band + 4, 320, 7, "#363637");
+    rect(0, 309, 320, 11, "#57534d");
+    if ("ja" in sign) {
+      ink.textAlign = "center";
+      ink.textBaseline = "middle";
+      ink.fillStyle = "#fff4dc";
+      ink.font = `700 ${featured ? 40 : 27}px "GTEki Sign JP", sans-serif`;
+      ink.fillText(sign.ja, 160, featured ? 21 : 17, featured ? 300 : 274);
+      ink.font = `800 ${featured ? 27 : 17}px "GTEki Sign JP", sans-serif`;
+      ink.fillText(sign.en, 160, featured ? 51 : 39, featured ? 300 : 272);
+    }
+    if (finish === "arcade" || finish === "lobby") {
+      glaze(17, featured ? 81 : 71, 286, featured ? 35 : 45, true);
+      litEntry(17, 126, 139, 183, finish === "lobby");
+      litEntry(164, 126, 139, 183, finish === "lobby");
+      for (const x of [140, 172]) rect(x, 216, 8, 27, "#dac4a1");
+      if (finish === "arcade") {
+        rect(118, 92, 84, 19, "#514074");
+        ink.fillStyle = "#fff4dc";
+        ink.font = '700 14px "GTEki Sign JP", sans-serif';
+        ink.fillText("入口  ▶", 160, 102);
+      }
+    } else if (finish === "shutter" || finish === "service") {
+      glaze(11, 72, 298, 37, false);
+      rect(11, 115, 298, 195, "#44494a");
+      if (finish === "shutter") {
+        for (let y = 124; y < 309; y += 8) rect(17, y, 286, 2, "#6d726f");
+        rect(143, 284, 34, 3, "#b4aa92");
+      } else {
+        rect(29, 124, 262, 190, "#555b5a");
+        rect(212, 214, 26, 4, "#bfad8e");
+      }
+    } else if (finish === "capsules") {
+      litEntry(15, 82, 290, 211, false);
+      for (const [i, colour] of ["#b94e57", "#357a89", "#b47838"].entries()) {
+        const x = 28 + i * 90;
+        rect(x, 142, 82, 137, colour);
+        rect(x + 6, 149, 70, 75, "#f5e7c8");
+        for (const [dx, dy, shell] of [[19, 195, "#f58c75"], [53, 199, "#e6bc54"], [36, 174, "#8bcfc2"]] as const) {
+          ink.beginPath();
+          ink.arc(x + dx, dy, 14, 0, Math.PI * 2);
+          ink.fillStyle = shell;
+          ink.fill();
+        }
+        rect(x + 25, 250, 32, 14, "#463a36");
+      }
+    } else if (finish === "takeaway") {
+      glaze(13, 72, 222, 163, true);
+      litEntry(249, 72, 58, 237, false);
+      for (let i = 0; i < 9; i++) rect(13 + i * 24.67, 84, 24.67, 14, i % 2 ? "#f4dba9" : sign.accent);
+      rect(34, 111, 113, 27, "#e8d9b4");
+      ink.fillStyle = "#493733";
+      ink.font = '700 20px "GTEki Sign JP", sans-serif';
+      ink.fillText("持ち帰り", 90, 125);
+      for (let i = 0; i < 6; i++) {
+        rect(36 + i * 29, 210, 23, 12, i % 2 ? "#d09551" : "#bf7739");
+        rect(34 + i * 29, 221, 27, 3, "#f5e3b7");
+      }
+      rect(8, 233, 232, 8, "#bc9a72");
+      rect(13, 241, 222, 67, "#735142");
+    } else {
+      litEntry(12, 72, 72, 237, true);
+      rect(59, 214, 10, 4, "#dfcaa6");
+      glaze(94, 72, 214, 222, true);
+      for (const y of [148, 198, 250]) {
+        for (const [i, colour] of ["#ab6653", "#cca454", "#7f9876", "#586c89", "#ba8462", "#d3c17f"].entries()) {
+          const x = 104 + i * 32;
+          rect(x, y - 20, 24, 20, colour);
+          rect(x + 3, y - 12, 18, 7, "#f7e7c5");
+        }
+        rect(94, y, 214, 5, "#ded1ab");
+      }
+      rect(194, 70, 5, 226, "#3d5249");
+    }
+  });
+
+  // The context band runs from 32.5 + 2.8 m to 32.5 + 3.4 m.
+  const top = 35.9;
+  const panels = faces.flatMap(([a, b, bays]) => {
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const yaw = Math.atan2(-dz, dx);
+    return bays.map((finish, index) => {
+      const i = slots.findIndex(([key]) => key === finish);
+      const t = (index + 0.5) / bays.length;
+      // Offset the face by 8 mm to resolve depth against the backing wall.
+      const panel = new THREE.PlaneGeometry(Math.hypot(dx, dz) / bays.length, top - grade)
+        .rotateY(yaw).translate(a[0] + dx * t + Math.sin(yaw) * 0.008, (grade + top) / 2,
+          a[1] + dz * t + Math.cos(yaw) * 0.008);
+      const uv = panel.getAttribute("uv");
+      for (let v = 0; v < uv.count; v++) {
+        uv.setXY(v, ((i % 4) * cell + 0.5 + uv.getX(v) * (cell - 1)) / canvas.width,
+          1 - (Math.floor(i / 4) * cell + 0.5 + (1 - uv.getY(v)) * (cell - 1)) / canvas.height);
+      }
+      return panel;
+    });
+  });
+  const geometry = mergeGeometries(panels)!;
+  for (const panel of panels) panel.dispose();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "sunshine-60-dori-frontage";
+  return { mesh, dispose() { geometry.dispose(); material.dispose(); texture.dispose(); } };
+}
+
 export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, detailStores: ReturnType<typeof buildDepatoInterior>[]): Promise<StationScene> {
   const { THREE } = ctx;
   let landmarks!: Object3D;
@@ -359,6 +717,29 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const layouts = sunshineLayouts();
   const alpa = layouts[1]!;
   const tower = layouts[0]!;
+  const low = ctx.quality === "low";
+  const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
+  const streetShops = buildStreetFrontage(ctx);
+  const streetDressing = buildStreetDressing(ctx, scene.generatedMeshEnvMap);
+  const [alpaX, alpaZ] = point(-5, 85.5);
+  const alpaY = alpa.height("B1");
+  // Use the inside of the return wall before Ōdōri turns toward the atrium.
+  const alpaShops = buildShopStrip(THREE, {
+    start: [alpaX + 0.05, -alpaZ + 0.08, alpaY],
+    yawDeg: 146.6,
+    counters: [
+      { width: 3.5, ja: "織りと帆", en: "ORI TO HO · BAGS", accent: "#675449", display: "bags", keeper: 1 },
+      { width: 3.3, ja: "月のしずく", en: "MOON DROP · JEWELRY", accent: "#674f65", display: "jewelry" },
+    ],
+  }, toRenderer, low);
+  const streetKeeper = { position: toRenderer(264.75, -23.98, grade), yaw: 200.2 * Math.PI / 180, accent: "#994526" };
+  const keepers = buildShopkeepers(THREE, [[streetKeeper], alpaShops.keepers]);
+  group.add(streetShops.mesh, keepers.meshes[0]!, streetDressing.root);
+  const alpaFrontage = new THREE.Group();
+  alpaFrontage.name = "alpa-b1-approach-frontage";
+  alpaFrontage.visible = false;
+  alpaFrontage.add(alpaShops.mesh, keepers.meshes[1]!);
+  scene.root.add(alpaFrontage);
   const arcadePlan = observatoryArcadePlan();
   const plazaShell = alpa.plaza!;
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
@@ -427,13 +808,22 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     update(dt, elapsed, camera) {
       scene.update?.(dt, elapsed, camera);
       fountain.update(dt, elapsed);
-      if (camera) lobby.update(camera);
+      if (camera) {
+        streetDressing.update(dt, elapsed, camera);
+        lobby.update(camera);
+        const { x, y } = camera.position;
+        alpaFrontage.visible = x > alpa.stair.x && y >= alpaY && y < grade - 1;
+      }
     },
     dispose() {
       disposePortalCuts(resources);
       fountain.dispose();
       arcade.dispose();
       lobby.dispose();
+      streetShops.dispose();
+      streetDressing.dispose();
+      alpaShops.dispose();
+      keepers.dispose();
       interiors.forEach(interior => interior.dispose());
       street.geometry.dispose();
       street.material.dispose();
