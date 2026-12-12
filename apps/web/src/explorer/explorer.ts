@@ -5074,8 +5074,8 @@ export class Explorer {
       this.gateAimHeld = gateHeld || (!snap && !this.reducedMotion && this.gateAimHeld && this.boomRaise > 0);
       // Retain the local aim through release after all positions have left the gate footprint.
       const aimRaise = this.gateAimHeld ? Math.max(this.boomRaise, Math.asin(this.camera.position.clone().sub(pose.pivot).normalize().y) - Math.asin(pose.back.y)) : this.boomRaise;
-      // Keep the feet correction complete while a local gate raise is releasing.
-      aimAtRaisedCat(pose.target, this.camera.position, this.pos, this.gateAimHeld ? Math.max(aimRaise, CAT_RAISE_AIM.end) : aimRaise, this.camera.fov, this.camera.aspect);
+      // Keep the feet correction complete while a local gate raise is releasing, without overriding deliberate sign look-ups.
+      aimAtRaisedCat(pose.target, this.camera.position, this.pos, this.gateAimHeld ? Math.max(aimRaise, CAT_RAISE_AIM.end) : aimRaise, this.camera.fov, this.camera.aspect, undefined, pitch);
       if (stairRaise > 0) {
         // On guide stairs, the higher pivot clears treads with less extra raise but still needs the framing correction.
         const aimRaise = Math.max(this.boomRaise + stairRaise, CAT_RAISE_AIM.end * stairsWeight);
