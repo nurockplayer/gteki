@@ -1604,6 +1604,18 @@ const dataFiles: DataFile[] = [
     derivation: "data/depato-floors.json: Official store floor labels and tenant names for the preview, compiled 2026-11-25 JST.",
   },
   {
+    id: "lumine-1-1f-slot-order", path: "data/depato-slot-order/lumine-1-shinjuku-1F-slot-order.json",
+    sourceIds: ["lumine-shinjuku-floorguide-2026-10"],
+    modified: true,
+    derivation: "tools/depato/import-slot-order.mjs: Lumine 1 1F directory names and relative run order, read 2026-12-11 JST.",
+  },
+  {
+    id: "lumine-est-1f-slot-order", path: "data/depato-slot-order/lumine-est-shinjuku-1F-slot-order.json",
+    sourceIds: ["lumine-est-shinjuku-floorguide-2026-10"],
+    modified: true,
+    derivation: "tools/depato/import-slot-order.mjs: Lumine Est 1F directory names and relative run order, read 2026-12-11 JST.",
+  },
+  {
     id: "depato-rollout", path: "data/depato-rollout.json",
     sourceIds: depatoSources,
     modified: true,
