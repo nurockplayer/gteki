@@ -507,14 +507,15 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   panel(x39(168.1, -178.31, 31.84), x39(176.35, -178.31, 31.84), x39(176.35, -178.31), x39(168.1, -178.31), wall);
   // Continue that wall to the floor on either side of the lower passage.
   const returnBase = 29.29;
-  for (const [west, east] of [[168.1, 172.5], [174.7, 176.35]] as const) {
+  const eastJamb = 174.35;
+  for (const [west, east] of [[168.1, 172.5], [eastJamb, 176.35]] as const) {
     panel(x39(west, -178.31, returnBase), x39(east, -178.31, returnBase),
       x39(east, -178.31, 31.84), x39(west, -178.31, 31.84), wall);
   }
   panel(x39(176.35, -178.31, returnBase), x39(176.35, -182.55, returnBase), x39(176.35, -182.55, 32.79), x39(176.35, -178.31, 32.79), wall);
   // Join the east return to the surveyed floor, overlapping just below its 29.30 m surface.
-  panel(x39(174.7, -178.31, returnBase), x39(176.35, -178.31, returnBase),
-    x39(176.35, -179.25, returnBase), x39(174.7, -179.25, returnBase), slab);
+  panel(x39(eastJamb, -178.31, returnBase), x39(176.35, -178.31, returnBase),
+    x39(176.35, -179.25, returnBase), x39(eastJamb, -179.25, returnBase), slab);
   for (const y of [-178.4, -181.25]) {
     panel(x39(169.2, y, 35.025), x39(173.6, y, 35.025), x39(173.6, y + 0.09, 35.025), x39(169.2, y + 0.09, 35.025), lamp);
   }
@@ -612,19 +613,6 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   mesh.name = "ikebukuro-exit-stair-enclosures";
   mesh.userData.gteki_role = "stairs_ramps";
   mesh.add(x35Daylight);
-  // Seat the glazed landing guards flush with the slab so the lower turn stays
-  // in view. The opaque handrails follow the surveyed treads on each flight.
-  const glassGeometry = new THREE.BufferGeometry().setFromPoints(x39LandingGuards.flatMap(({ a, b, zMin, zMax }) => {
-    const lowA = x39(a.x, a.y, zMin), lowB = x39(b.x, b.y, zMin);
-    const highA = x39(a.x, a.y, zMax), highB = x39(b.x, b.y, zMax);
-    return [lowA, lowB, highB, lowA, highB, highA];
-  }));
-  const glass = new THREE.Mesh(glassGeometry, new THREE.MeshBasicMaterial({
-    color: 0x91b4b8, side: THREE.DoubleSide, transparent: true, opacity: 0.20, depthWrite: false,
-  }));
-  glass.material.allowOverride = false;
-  glass.userData.gteki_role = "stairs_ramps";
-  mesh.add(glass);
   // Keep a separate camera target so the follow boom cannot cross a panel.
   const blocker = mesh.clone(false);
   blocker.userData.gteki_role = "camera_blocker";
@@ -643,13 +631,22 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     section.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
     mesh.add(section);
   };
+  // Use open rails on the level landing so the guard does not veil the stairs below.
+  for (const { a, b, zMin, zMax } of x39LandingGuards) {
+    const start = x39(a.x, a.y, zMax), end = x39(b.x, b.y, zMax);
+    rail(start, end);
+    for (const t of [0, 0.25, 0.75, 1]) {
+      const top = start.clone().lerp(end, t);
+      rail(top.clone().setY(zMin - 0.04), top);
+    }
+  }
   const x39Walls: WallSegment[] = [...x39LandingGuards];
   for (const { foot, end, steps } of flights) {
     for (const inset of [0.04, 0.96]) {
       const bottom = foot[0].clone().lerp(foot[1], inset);
       const top = end[0].clone().lerp(end[1], inset);
-      const firstPost = bottom.clone().lerp(top, 0.02).setY(bottom.y);
-      const lastPost = top.clone().lerp(bottom, 0.02).setY(top.y);
+      const firstPost = bottom.clone().lerp(top, 0.02).setY(bottom.y - 0.04);
+      const lastPost = top.clone().lerp(bottom, 0.02).setY(top.y - 0.04);
       const risePerStep = (top.y - bottom.y) / (steps - 1);
       const railStart = bottom.clone().setY(bottom.y + 0.82);
       const railEnd = top.clone().setY(top.y + 0.82 + risePerStep);
@@ -675,7 +672,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     side: THREE.DoubleSide, blending: THREE.NoBlending, transparent: true, opacity: 0,
   });
   normal.allowOverride = false;
-  return { mesh, blocker, normal, threshold, glass, railGeometry, railMaterial, x35Daylight, x39Walls };
+  return { mesh, blocker, normal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls };
 }
 
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
@@ -702,7 +699,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.userData.modelledStairCollisionEdges = ["s39_f__x39"];
   root.userData.modelledStairwellSlabEdges = ["e_low__x35", "s39_f__x39"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
-  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, glass, railGeometry, railMaterial, x35Daylight, x39Walls } =
+  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls } =
     exitStairEnclosures(THREE, toRenderer, low);
   root.userData.gteki_gtao_depth_twins = [{ mesh: stairEnclosures, twin: stairEnclosureNormal, original: stairEnclosures.material }];
 
@@ -1076,8 +1073,6 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       stairEnclosures.geometry.dispose();
       stairEnclosures.material.dispose();
       stairEnclosureNormal.dispose();
-      glass.geometry.dispose();
-      glass.material.dispose();
       railGeometry.dispose();
       railMaterial.dispose();
       x35Daylight.geometry.dispose();
