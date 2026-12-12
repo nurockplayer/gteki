@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { expect, it } from "vitest";
 import { createRouter, describeRoute, routePolyline } from "@gteki/navigation";
 import { ESCALATOR_MPS } from "@gteki/scene-api";
-import { DEFAULT_GUIDE_TIER, guideOnEscalator, guidePaceSpans, pacedDistance } from "../../../apps/web/src/explorer/guidePace.ts";
+import { DEFAULT_GUIDE_TIER, guideOnEscalator, guidePaceSpans, openingLeadSpans, pacedDistance } from "../../../apps/web/src/explorer/guidePace.ts";
 import { guideDetourJoin } from "../../../apps/web/src/explorer/guideStops.ts";
 import { SceneQuery } from "../../../apps/web/src/explorer/sceneQuery.ts";
 import { cumulativeLengths, samplePolyline } from "../../../apps/web/src/explorer/walker.ts";
@@ -22,10 +22,11 @@ it("default walk cue cadence", () => {
     { fare: "ticketed", stepFree: false });
   if (!route.ok) throw new Error(route.message);
   const path = routePolyline(bundle, route, undefined, navPaths.edges, navPaths.joins);
-  // The B1 cold-open approach bends around the stairwell before joining the baked route.
+  // The B1 cold open noses the navy mat, then bends around the stairwell before joining the baked route.
   const start = { ...path[0]!, x: -55.1, y: 208.8, z: -7.8, zKnown: false };
-  const polyline = [start, { ...start, y: 192.8, stepIndex: 0 }, { ...path[0]!, stepIndex: 0 }, ...path.slice(1)];
-  const spans = guidePaceSpans(polyline, route.steps, describeRoute(bundle, route, "en", platform));
+  const polyline = [start, { ...start, x: -55.42, y: 209.62, stepIndex: -1 }, { ...start, y: 192.8, stepIndex: 0 },
+    { ...path[0]!, stepIndex: 0 }, ...path.slice(1)];
+  const spans = [...guidePaceSpans(polyline, route.steps, describeRoute(bundle, route, "en", platform)), ...openingLeadSpans(polyline)];
   const points = polyline.map(({ x, y, z }) => new THREE.Vector3(x, z, -y));
   const lengths = cumulativeLengths(points);
   const { nodeZ, runs } = buildLayout(bundle, plan as unknown as Plan);
@@ -34,19 +35,43 @@ it("default walk cue cadence", () => {
   const crowd = buildCrowd(THREE, edges, (x, y, z) => new THREE.Vector3(x, z, -y), 1, envMap, lanes);
   const commuter = buildOpeningCommuter(THREE, crowd.commuterParts, envMap, new THREE.Vector3(-55.96, -7.8, -210.32), 0.95);
   const episode = buildEpisode(THREE, crowd.commuterParts, envMap, -8, commuter, runs, undefined, { bundle, nodeZ });
-  const cues = [{ cue: "B1 opening", time: 0 }];
+  const cues: { cue: string; time: number }[] = [];
+  const hand = commuter.mat.parent;
   const record = (cue: string, time: number) => {
     if (!cues.some(beat => beat.cue === cue)) cues.push({ cue, time });
   };
+  // B1→B4 flight: the cat watches the stitched corner when its eye has a clear line to it past the commuter and cloth.
+  const stitches = commuter.mat.children.filter(child => child.name === "mat-stitch");
+  const occluders: THREE.Object3D[] = [];
+  commuter.root.traverse(child => { if ((child as THREE.Mesh).isMesh && !stitches.includes(child)) occluders.push(child); });
+  const sight = new THREE.Raycaster();
+  const eye = new THREE.Vector3(), stitch = new THREE.Vector3();
+  const stitchesInSight = () => {
+    commuter.root.updateMatrixWorld(true);
+    return stitches.filter(thread => {
+      const distance = eye.distanceTo(thread.getWorldPosition(stitch));
+      sight.set(eye, stitch.sub(eye).normalize());
+      sight.far = distance - 0.01;
+      return sight.intersectObjects(occluders, false).length === 0;
+    }).length >= 2;
+  };
+  const flight: { kind: "mat" | "rider"; time: number }[] = [];
+  let board: number | undefined, land: number | undefined, sightFrom: number | undefined, swingUntil = -1;
+  let passing = false, watching = false;
   try {
     const position = new THREE.Vector3();
     const dt = 1 / 60;
     let clothMoving = false;
     let flutter = 0;
     for (let s = 0, frame = 0; s < lengths.at(-1)!; frame++) {
-      const { x, y, z } = samplePolyline(points, lengths, s);
+      const { x, y, z, tx, tz } = samplePolyline(points, lengths, s);
       position.set(x, y, z);
       const time = frame * dt;
+      // Opening: the commuter has tucked the mat and walks ahead inside the follow camera's view of the route.
+      const toCommuter = commuter.root.position.clone().sub(position).setY(0);
+      const heading = new THREE.Vector3(tx, 0, tz).normalize();
+      if (y > -9 && commuter.mat.parent !== hand && toCommuter.length() > 1.5 && toCommuter.length() < 8
+        && toCommuter.normalize().dot(heading) > Math.cos(0.6)) record(s < 22 ? "B1 opening" : "B1 lead past the stairwell", time);
       const riding = guideOnEscalator(s, spans);
       const look = episode.rideCue(position, riding);
       episode.approach(position);
@@ -58,11 +83,38 @@ it("default walk cue cadence", () => {
       if (raised && !clothMoving) record(riding ? `Shaft cloth ${++flutter}` : "B1 boarding cloth", time);
       clothMoving = raised;
       if (Math.abs(look ?? 0) > 1) record(y > -24 ? "First rider" : "Second rider", time);
+      if (riding && cues.every(beat => beat.cue !== "B4 pause")) {
+        board ??= time;
+        land = time;
+        if (raised) swingUntil = time + 0.5;
+        if (Math.abs(look ?? 0) > 1 && !passing) flight.push({ kind: "rider", time });
+        passing = Math.abs(look ?? 0) > 1;
+        eye.set(x, y + 0.28, z);
+        // A glimpse during the bag swing is not a beat: the corner must stay in sight for 2 s.
+        if (stitchesInSight() && time > swingUntil) {
+          sightFrom ??= time;
+          if (time - sightFrom >= 2 && !watching) {
+            watching = true;
+            flight.push({ kind: "mat", time: sightFrom });
+            record(`Flight 1 mat ${flight.filter(beat => beat.kind === "mat").length}`, sightFrom);
+          }
+        } else {
+          sightFrom = undefined;
+          watching = false;
+        }
+      }
       if (commuter.root.position.x === -55.84 + 0.28 && commuter.root.position.y === -23.74) record("B4 pause", time);
       if (commuter.root.position.x === -20.23 + 0.502 && commuter.root.position.y === -42.87) record("B7 mat", time);
       s += pacedDistance(s, dt * (swat ? 0.012 : 1), DEFAULT_GUIDE_TIER, spans);
     }
     expect(cues.map(beat => beat.cue)).toContain("B7 mat");
+    cues.sort((a, b) => a.time - b.time);
+    const watched = [board!, ...flight.map(beat => beat.time).sort((a, b) => a - b), land!];
+    const flightGaps = watched.slice(1).map((time, i) => time - watched[i]!);
+    expect(Math.max(...flightGaps), `B1→B4 ${land! - board!}s ride ${JSON.stringify(flight)}`).toBeLessThanOrEqual(15);
+    expect(flight.filter(beat => beat.kind === "mat").length, JSON.stringify(flight)).toBeGreaterThanOrEqual(2);
+    expect(cues[0], "the commuter leads with the navy mat within the first 10 s").toMatchObject({ cue: "B1 opening" });
+    expect(cues[0]!.time).toBeLessThanOrEqual(10);
     const gaps = cues.slice(1).map((beat, i) => beat.time - cues[i]!.time);
     expect(Math.max(...gaps), JSON.stringify(cues)).toBeLessThanOrEqual(15);
   } finally {

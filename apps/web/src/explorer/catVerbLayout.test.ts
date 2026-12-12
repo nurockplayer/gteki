@@ -99,3 +99,51 @@ it("clears an open interaction prompt above Ride train on a phone", () => {
     app.remove();
   }
 });
+
+it("keeps Swat beside the verb row on the side away from the screen edge it is anchored to", () => {
+  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../styles.css"), "utf8");
+  const stylesheet = document.createElement("style");
+  document.head.append(stylesheet);
+  // jsdom has no media evaluation: apply the rules each journey viewport matches (desktop 960 × 600, phones 412 and 393 wide).
+  const viewport = (width: number, height: number, coarse: boolean) => {
+    stylesheet.textContent = css;
+    stylesheet.textContent += Array.from(stylesheet.sheet!.cssRules)
+      .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText.split(/,\s*/).some(query => {
+        if (/prefers-|hover|orientation: landscape/.test(query) || (/pointer: fine/.test(query) && coarse) || (/pointer: coarse/.test(query) && !coarse)) return false;
+        if (/orientation: portrait/.test(query) && width > height) return false;
+        return Array.from(query.matchAll(/\((min|max)-(width|height): (\d+)px\)/g)).every(([, bound, axis, pixels]) => {
+          const size = axis === "width" ? width : height;
+          return bound === "min" ? size >= Number(pixels) : size <= Number(pixels);
+        });
+      }))
+      .flatMap(rule => Array.from(rule.cssRules, child => child.cssText)).join("\n");
+  };
+  const app = document.createElement("div");
+  app.className = "app";
+  const bar = document.createElement("div");
+  bar.className = "cat-verbs";
+  const swat = document.createElement("button");
+  swat.dataset.verb = "swat";
+  bar.append(swat);
+  app.append(bar);
+  document.body.append(app);
+  try {
+    for (const [width, height, coarse] of [[960, 600, false], [412, 839, true], [393, 852, true]] as const) {
+      viewport(width, height, coarse);
+      for (const mode of ["guide", "walk"]) {
+        for (const left of [false, true]) {
+          app.dataset.mode = mode;
+          bar.classList.toggle("cat-verbs-left", left);
+          const row = getComputedStyle(bar), button = getComputedStyle(swat);
+          // A row pinned to one edge leaves no room for Swat hung outside it on that side.
+          const pinnedLeft = row.left !== "auto" && row.left !== "";
+          const outside = (value: string) => /^calc\(100% \+/.test(value);
+          expect(outside(pinnedLeft ? button.right : button.left), `${width}×${height} ${mode}${left ? " left" : ""}`).toBe(false);
+        }
+      }
+    }
+  } finally {
+    stylesheet.remove();
+    app.remove();
+  }
+});

@@ -112,6 +112,130 @@ function playClothTap({ context, destination }: NonNullable<SceneContext["audio"
   tap.start();
 }
 
+function openingLead(T: typeof THREE, parts: CommuterParts, { rig, mat }: ReturnType<typeof buildOpeningCommuter>) {
+  const { root, chest, head, limbs } = rig;
+  const hips = chest.parent!;
+  const y = root.position.y;
+  // The guided spur ends with the cat's nose at the stitched corner. The commuter then walks around the cat's west side
+  // and leads along the guide's B1 polyline to the B1–B4 boarding spot (station metres).
+  const path = ([[-55.96, 210.32], [-56.55, 209.0], [-55.9, 205.8], [-55.1, 204.6], [-55.1, 192.8], [-57.65, 189.56],
+    [-43.12, 194.92], [-33.3, 198.54], [-30.0, 189.48], [-28.87, 186.59], [-26.83, 184.93], [-25.06, 179.99],
+    [-21.74, 181.07], [-17.61, 182.42], [-18.95, 176.55]] as const).map(([x, ny]) => new T.Vector3(x, y, -ny));
+  const join = 3;
+  const cum = path.map((_, i) => i ? path[i]!.distanceTo(path[i - 1]!) : 0);
+  for (let i = 1; i < cum.length; i++) cum[i]! += cum[i - 1]!;
+  const corner = mat.getWorldPosition(new T.Vector3());
+  const legs = limbs.map(({ ankle }) => ({ ankle, knee: ankle.parent!, thigh: ankle.parent!.parent! }));
+  const joints = [chest, head, ...limbs.flatMap(({ shoulder, elbow, hand }) => [shoulder, elbow, hand]),
+    ...legs.flatMap(({ ankle, knee, thigh }) => [thigh, knee, ankle])];
+  const rest = {
+    hipY: hips.position.y, yaw: root.rotation.y, position: root.position.clone(), rotations: joints.map(joint => joint.quaternion.clone()),
+    matParent: mat.parent!, matPosition: mat.position.clone(), matRotation: mat.quaternion.clone(), matScale: mat.scale.clone(),
+  };
+  // Standing with the mat tucked under the right arm, stitched face out and back toward the follower.
+  const euler = (x: number, y = 0, z = 0) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, "YXZ"));
+  const stood = [euler(0.06), euler(0.08), euler(-0.05), euler(-0.15), euler(0), euler(-0.2, 0, 0.3), euler(-1.0), euler(0.1),
+    ...legs.flatMap(() => [euler(0), euler(0), euler(0)])];
+  const standHip = parts.ANKLE_H - parts.THIGH_DY + (parts.L_THIGH + parts.L_SHIN) * Math.cos(0.08);
+  const tuckPosition = new T.Vector3(parts.SHOULDER_X + 0.07, parts.SHOULDER_DY - 0.34, -0.04);
+  const tuckRotation = euler(0, Math.PI / 2 + 0.5, 0);
+  const tuckScale = new T.Vector3(rest.matScale.x * 0.75, rest.matScale.y * 0.8, rest.matScale.z);
+  const fromPosition = new T.Vector3(), fromRotation = new T.Quaternion(), fromScale = new T.Vector3();
+  const { shoulder: patArm } = limbs[0]!;
+  const cat = new T.Vector3(), point = new T.Vector3(), line = new T.Line3();
+  const { smoothstep: smooth, clamp, lerp } = T.MathUtils;
+  let elapsed: number | undefined, released = false, cameFromAway = false, s = 0, speed = 0, stride = 0;
+  const along = (at: number) => {
+    let i = 1;
+    while (i < cum.length - 1 && cum[i]! < at) i++;
+    return point.lerpVectors(path[i - 1]!, path[i]!, clamp((at - cum[i - 1]!) / (cum[i]! - cum[i - 1]! || 1), 0, 1));
+  };
+  const catAlong = () => {
+    let best = Infinity, at = cum[join]!;
+    for (let i = join + 1; i < path.length; i++) {
+      line.set(path[i - 1]!, path[i]!);
+      const t = line.closestPointToPointParameter(cat, true);
+      const gap = line.at(t, point).distanceToSquared(cat);
+      if (gap < best) { best = gap; at = cum[i - 1]! + t * (cum[i]! - cum[i - 1]!); }
+    }
+    return at;
+  };
+  return {
+    approach(position: THREE.Vector3) {
+      cat.copy(position);
+      // Start as the cat walks in to the corner from its spawn; leave B1 and the shaft beats own the rig.
+      if (position.y < y - 1) this.release();
+      const near = Math.abs(position.y - y) < 0.5 && Math.hypot(position.x - corner.x, position.z - corner.z) < 1.2;
+      if (elapsed === undefined && !released && near && cameFromAway) elapsed = 0;
+      cameFromAway = !near;
+    },
+    update(dt: number, audio?: SceneContext["audio"]) {
+      if (elapsed === undefined || released) return;
+      const previous = elapsed;
+      elapsed += dt;
+      // Two pats on the folded corner while the cat noses in.
+      let pat = 0;
+      for (const contact of [0.28, 0.91]) {
+        pat += smooth(elapsed, contact - 0.15, contact) * (1 - smooth(elapsed, contact, contact + 0.12));
+        if (audio && previous < contact && elapsed >= contact) playClothTap(audio);
+      }
+      if (elapsed < 3.6) {
+        patArm.quaternion.copy(rest.rotations[2]!).multiply(euler(-0.22 * pat, 0, 0.28 * pat));
+        return;
+      }
+      // Once the cat has its nose to the corner: fold it up, tuck the mat under the arm and stand.
+      if (mat.parent !== chest) {
+        chest.attach(mat);
+        fromPosition.copy(mat.position);
+        fromRotation.copy(mat.quaternion);
+        fromScale.copy(mat.scale);
+      }
+      const tuck = smooth(elapsed, 3.6, 4.4), stand = smooth(elapsed, 3.8, 4.6);
+      mat.position.lerpVectors(fromPosition, tuckPosition, tuck);
+      mat.quaternion.slerpQuaternions(fromRotation, tuckRotation, tuck);
+      mat.scale.lerpVectors(fromScale, tuckScale, tuck);
+      hips.position.y = lerp(rest.hipY, standHip, stand);
+      joints.forEach((joint, i) => joint.quaternion.slerpQuaternions(rest.rotations[i]!, stood[i]!, stand));
+      if (elapsed < 4.3) return;
+
+      // Lead: walk the first metres, then keep three to four metres ahead and wait when the cat stops.
+      const lead = s - catAlong();
+      const wanted = s < cum[join]! ? 1.7 : lead >= 9 || s >= cum.at(-1)! ? 0 : clamp(1.8 + 2.5 * (4 - lead), 1.2, 3.8);
+      speed += (wanted - speed) * Math.min(1, dt * 3);
+      s = Math.min(cum.at(-1)!, s + speed * dt);
+      root.position.copy(along(s));
+      const ahead = along(Math.min(cum.at(-1)!, s + 0.5)).clone().sub(root.position);
+      const facing = speed > 0.3 && ahead.lengthSq() > 1e-4 ? Math.atan2(ahead.x, ahead.z) : Math.atan2(cat.x - root.position.x, cat.z - root.position.z);
+      const turn = Math.atan2(Math.sin(facing - root.rotation.y), Math.cos(facing - root.rotation.y));
+      root.rotation.y += turn * Math.min(1, dt * 5);
+      stride += speed * dt * Math.PI / 0.75;
+      const swing = Math.sin(stride), step = Math.min(1, speed / 1.2);
+      for (const [i, { ankle, knee, thigh }] of legs.entries()) {
+        const leg = i ? swing : -swing;
+        const thighPitch = 0.34 * step * leg, shinPitch = 0.45 * step * Math.max(0, -leg);
+        thigh.rotation.set(-thighPitch, 0, 0);
+        knee.rotation.x = shinPitch + thighPitch;
+        ankle.rotation.x = -shinPitch;
+      }
+      patArm.rotation.x = -0.05 + 0.3 * step * swing;
+    },
+    /** Hand the rig back in its opening pose before the shaft and platform beats take over. */
+    release() {
+      if (released) return;
+      released = true;
+      if (elapsed === undefined) return;
+      hips.position.y = rest.hipY;
+      root.rotation.y = rest.yaw;
+      root.position.copy(rest.position);
+      joints.forEach((joint, i) => joint.quaternion.copy(rest.rotations[i]!));
+      rest.matParent.add(mat);
+      mat.position.copy(rest.matPosition);
+      mat.quaternion.copy(rest.matRotation);
+      mat.scale.copy(rest.matScale);
+    },
+  };
+}
+
 function platformPayoff(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOpeningCommuter>) {
   // Oedo platform guide endpoint. Open the mat under the cat's stop.
   const arrival = new T.Vector3(-20.23, -42.87, -114.87);
@@ -201,18 +325,20 @@ function platformPayoff(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOp
   };
 }
 
-function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, { rig, mat }: ReturnType<typeof buildOpeningCommuter>, runs: readonly Run[]) {
+function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, { rig, mat }: ReturnType<typeof buildOpeningCommuter>, runs: readonly Run[], releaseLead: () => void) {
   const point = ({ x, y, z }: XYZ) => new T.Vector3(x, z, -y);
   const flights = ([
-    ["e:e1fa653048b94a5695777d1063b34417", "e:2692fe08625f4a3f92d69a1380a58ccd", 0.57, [0.15, 0.36, 0.73, 0.88]],
-    ["e:ac906cd95e89401b9b11858e02f20895", "e:2768d162a2d648cf9df2fc76ca89257f", 0.45, [0.03, 0.16, 0.32, 0.60, 0.75, 0.90]],
-  ] as const).map(([downId, upId, pass, flutter]) => {
+    // B1→B4, about every 12 s: offer the corner at eye level, shake the mat out, the rider passes, offer again, shake again.
+    ["e:e1fa653048b94a5695777d1063b34417", "e:2692fe08625f4a3f92d69a1380a58ccd", 0.57, [], [0.19, 0.76], [0.38, 0.93]],
+    ["e:ac906cd95e89401b9b11858e02f20895", "e:2768d162a2d648cf9df2fc76ca89257f", 0.45, [0.03, 0.16, 0.32, 0.60, 0.75, 0.90], [], []],
+  ] as const).map(([downId, upId, pass, flutter, offer, shake]) => {
     const down = runs.find(run => run.edgeId === downId)!;
     const up = runs.find(run => run.edgeId === upId)!;
     const top = point(down.a), foot = point(up.a);
     const downAxis = point(down.b).sub(top), upAxis = point(up.b).sub(foot);
     const length = downAxis.length(), upLength = upAxis.length();
     return { top, foot, downAxis, upAxis, length, upLength, passAt: length * pass, flutterAt: flutter.map(at => at * length),
+      offerAt: offer.map(at => at * length), shakeAt: shake.map(at => at * length),
       upOffset: upLength * (1 - pass) - length * pass,
       yaw: Math.atan2(-downAxis.x, -downAxis.z),
       side: Math.sign(downAxis.x * (foot.z - top.z) - downAxis.z * (foot.x - top.x)) };
@@ -245,7 +371,11 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
   const restRoll = clothArm.shoulder.rotation.z;
   let boarded = false, boardingTime: number | undefined;
   let flutter = 0, wasFluttering = false, flutterTime = 0;
+  let offer = 0, shake = 0, wasShaking = false;
+  const matRest = { scale: mat.scale.clone(), rotation: new T.Quaternion() };
+  const shakeTwist = new T.Quaternion(), shakeAxis = new T.Vector3(1, 0, 0);
   const holdMat = () => {
+    releaseLead();
     savedPose = { hipHeight: hips.position.y, rotations: joints.map(joint => joint.quaternion.clone()),
       matPosition: mat.position.clone(), matRotation: mat.quaternion.clone() };
     stand(rig, 0.28);
@@ -264,14 +394,15 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
     mat.position.z += 0.064;
     mat.rotation.set(-0.40, 0, 0);
     matHand.attach(mat);
+    matRest.rotation.copy(mat.quaternion);
   };
   return {
     rider: rider.root,
     approach(position: THREE.Vector3, riding: boolean) {
       rider.root.visible = false;
-      flutter = 0;
+      flutter = offer = shake = 0;
       if (riding) for (const flight of flights) {
-        const { top, foot, downAxis, upAxis, length, upLength, passAt, flutterAt, upOffset, yaw, side } = flight;
+        const { top, foot, downAxis, upAxis, length, upLength, passAt, flutterAt, offerAt, shakeAt, upOffset, yaw, side } = flight;
         const along = displacement.copy(position).sub(top).dot(downAxis) / length;
         if (along < -0.3 || along > length + 0.3 || displacement.addScaledVector(downAxis, -along / length).lengthSq() > 1) continue;
         boardingTime = undefined;
@@ -280,7 +411,10 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
         rig.root.position.x -= Math.cos(yaw) * side * 0.26;
         rig.root.position.z += Math.sin(yaw) * side * 0.26;
         const passDistance = Math.abs(along - passAt);
-        const turn = 1 - smooth(passDistance, 0.36, 1.3);
+        // Each held beat lasts about four seconds on the belt so the cat has time to watch it.
+        for (const at of offerAt) offer = Math.max(offer, 1 - smooth(Math.abs(along - at), 0.6, 1.1));
+        for (const at of shakeAt) shake = Math.max(shake, 1 - smooth(Math.abs(along - at), 0.6, 1.1));
+        const turn = Math.max(1 - smooth(passDistance, 0.36, 1.3), offer, 0.7 * shake);
         exitYaw = yaw - side * 0.20;
         rig.root.rotation.y = yaw + side * (Math.PI * (1 - turn) - 0.20 * turn);
         // Lift the cloth out from the silhouette while the commuter faces down the shaft.
@@ -294,7 +428,8 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
         rider.root.position.copy(foot).addScaledVector(upAxis, upS / upLength);
         rider.root.position.y -= 0.03;
         rider.root.rotation.y = Math.atan2(upAxis.x, upAxis.z);
-        return -side * 1.05 * (1 - smooth(passDistance, 0.16, 0.88));
+        // The cat's head follows the rider, or leans a little after the offered and shaken cloth.
+        return -side * 1.05 * (1 - smooth(passDistance, 0.16, 0.88)) + side * (0.14 * offer + 0.3 * shake);
       }
       if (!boarded && position.distanceToSquared(boardingApproach) < 1.4 ** 2) {
         boarded = true;
@@ -324,13 +459,24 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
     update(dt: number, audio?: SceneContext["audio"]) {
       if (boardingTime !== undefined) boardingTime += dt;
       if (savedPose) {
+        // Offer: lean toward the cat and lift both hands so the stitches come up to its eye line, keeping the cloth's tilt.
+        rig.chest.rotation.x = 0.16 + 0.22 * offer;
+        rig.head.rotation.x = 0.12 + 0.3 * offer;
+        for (const { shoulder, hand } of rig.limbs) {
+          shoulder.rotation.x = -0.85 - 1.1 * offer;
+          hand.rotation.x = 0.19 + 0.88 * offer;
+        }
         clothArm.shoulder.rotation.z = restRoll + 0.96 * flutter;
-        clothArm.hand.rotation.x = 0.19 + 0.42 * flutter * Math.sin(flutterTime * 18);
+        clothArm.hand.rotation.x += 0.42 * flutter * Math.sin(flutterTime * 18);
+        // Shake: the folded mat drops open to full length and snaps twice before it is folded again.
+        mat.scale.set(matRest.scale.x, matRest.scale.y * (1 + 0.55 * shake), matRest.scale.z);
+        mat.quaternion.copy(matRest.rotation).multiply(shakeTwist.setFromAxisAngle(shakeAxis, 0.22 * shake * Math.sin(flutterTime * 7)));
       }
-      const fluttering = flutter > 0.45;
-      if (fluttering && !wasFluttering && audio) playClothTap(audio);
+      const fluttering = flutter > 0.45, shaking = shake > 0.45;
+      if (audio && ((fluttering && !wasFluttering) || (shaking && !wasShaking))) playClothTap(audio);
       wasFluttering = fluttering;
-      flutterTime = flutter > 0 ? flutterTime + dt : 0;
+      wasShaking = shaking;
+      flutterTime = flutter > 0 || shake > 0 ? flutterTime + dt : 0;
     },
     dispose() {
       rider.root.removeFromParent();
@@ -442,9 +588,10 @@ function b1Glove(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, b
 }
 
 export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, floorY: number, commuter: ReturnType<typeof buildOpeningCommuter>, runs?: readonly Run[], stageCommuter?: StageCommuter, station?: { bundle: StationBundle; nodeZ: ReadonlyMap<string, number> }) {
+  const lead = openingLead(T, parts, commuter);
   const recognition = b4Recognition(T, commuter, stageCommuter);
   const payoff = platformPayoff(T, commuter);
-  const shaft = runs && shaftCues(T, parts, envMap, commuter, runs);
+  const shaft = runs && shaftCues(T, parts, envMap, commuter, runs, lead.release);
   const gloveDetour = station && b1Glove(T, parts, envMap, station.bundle, station.nodeZ);
   const owner = buildCommuter(T, parts, envMap, 0x38756c, 0x40394c);
   owner.root.name = "episode-fruit-owner";
@@ -455,6 +602,7 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
   owner.head.rotation.set(0.10, 0.68, 0, "YXZ");
   const { hand } = owner.limbs[0]!;
   const { ankle } = owner.limbs[1]!;
+  const shoeRest = ankle.rotation.x;
   const bag = new T.Group();
   bag.name = "episode-bag";
   const bagMat = new T.MeshStandardMaterial({ color: 0xc8a679, roughness: 1, envMap, envMapIntensity: 0.65 });
@@ -528,6 +676,7 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
     gloveDetour,
     rideCue(position: THREE.Vector3, riding: boolean) { return shaft?.approach(position, riding); },
     approach(position: THREE.Vector3) {
+      lead.approach(position);
       if (payoff.approach(position)) recognition.finish();
       else recognition.approach(position);
     },
@@ -554,6 +703,7 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
       };
     },
     update(dt: number, stationAudio?: SceneContext["audio"]) {
+      lead.update(dt, stationAudio);
       shaft?.update(dt, stationAudio);
       recognition.update(dt, stationAudio);
       payoff.update(dt);
@@ -575,7 +725,8 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
       }
       if (previous < 0.88 && elapsed >= 0.88 && audio) playTileThump(audio);
       const foot = smooth(elapsed, 1.43, 1.67) * (1 - smooth(elapsed, 1.74, 1.86));
-      ankle.rotation.x = -0.10 * foot;
+      // Lift the toe from the standing pose so the shoe never snaps when the chain starts.
+      ankle.rotation.x = shoeRest - 0.10 * foot;
       const look = smooth(elapsed, 1.76, 2.90);
       owner.chest.rotation.y = T.MathUtils.lerp(0.26, turn * 0.33, look);
       owner.chest.rotation.x = 0.24 * look;
