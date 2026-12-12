@@ -132,6 +132,8 @@ const LABEL_LIFT = 2.4;
 
 /** Per-frame occlusion budget: at most this many label rays, and stop once this time (ms) is spent. */
 const LABEL_RAYS = { low: { count: 6, ms: 0.6 }, high: { count: 16, ms: 1.5 } } as const;
+const LABEL_MOVING_RAYS = { low: 4, high: 8 } as const;
+const LABEL_MOVING_RECHECK_MS = 80;
 /**
  * Labels are re-checked this often (ms) even with a still camera, so moving parts (doors, escalator
  * steps) and render-state changes (hidden, faded or relayered meshes) are followed.
@@ -316,7 +318,7 @@ export class Explorer {
   private readonly world = new THREE.Group();
   private readonly overlays = new THREE.Group();
   private readonly routeGroup = new THREE.Group();
-  private readonly poiGroup = new THREE.Group();
+  private readonly poiGroup = new THREE.Scene();
   private walkable: THREE.Object3D[] = [];
   /** Meshes actually ray-tested for ground, walls and the follow camera (see explorerTargets). */
   private groundTargets: THREE.Object3D[] = [];
@@ -423,6 +425,7 @@ export class Explorer {
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
   private readonly catVerbBar: HTMLElement | null;
+  private catVerbCoverageAt = -Infinity;
   private swatButton?: HTMLButtonElement;
   private readonly catVerbPhone = matchMedia(CAT_VERB_PHONE);
   private catStillSeconds = 0;
@@ -491,6 +494,7 @@ export class Explorer {
   /** The walker's and follow camera's ray targets (castTargets), fixed at load like them. */
   private proxies = new Set<THREE.Object3D>();
   private labelSweepDoneAt = -Infinity;
+  private labelSweepDirty = false;
   /** Scratch for a label's world position each frame. */
   private readonly labelAt = new THREE.Vector3();
   /** The station's sign meshes (see-through role, not solid): a label they alone block hides instead of fading. */
@@ -618,8 +622,12 @@ export class Explorer {
       }
     } : undefined);
     this.envProbe.visible = false;
+    this.scene.matrixAutoUpdate = false;
+    this.world.matrixAutoUpdate = false;
+    // The labels are in fixed world coordinates and showPois updates their matrices at attach time.
+    this.poiGroup.matrixWorldAutoUpdate = false;
     this.scene.add(this.world, this.overlays, this.avatar, this.street.group, this.envProbe);
-    this.overlays.add(this.routeGroup, this.poiGroup);
+    this.overlays.add(this.routeGroup);
     this.avatar.add(this.avatarMarkerGroup);
     this.buildAvatar(options);
     this.defaultEnvironment();
@@ -3041,14 +3049,15 @@ export class Explorer {
 
   /**
    * Fade labels behind floors/walls and, while walking or guided, hide labels on other floors. Rays
-   * are budgeted per frame (count and time): a sweep runs when the camera moves, and otherwise once
-   * every LABEL_RECHECK_MS.
+   * are budgeted per frame (count and time). In walk and guide, finish the current sweep before
+   * refreshing the moving view and spend rays only on chips that could be on screen.
    */
   private updateLabels(dt: number): void {
     const labels = this.poiLabels;
     if (labels.length === 0) return;
     const cam = this.camera;
-    const camMoved = cam.position.distanceToSquared(this.labelCamPos) > 1e-4 || cam.quaternion.angleTo(this.labelCamQuat) > 1e-3 || cam.fov !== this.labelCamFov || cam.aspect !== this.labelCamAspect || this.labelMode !== this.mode;
+    const modeChanged = this.labelMode !== this.mode;
+    const camMoved = cam.position.distanceToSquared(this.labelCamPos) > 1e-4 || cam.quaternion.angleTo(this.labelCamQuat) > 1e-3 || cam.fov !== this.labelCamFov || cam.aspect !== this.labelCamAspect || modeChanged;
     if (camMoved) {
       this.labelCamPos.copy(cam.position);
       this.labelCamQuat.copy(cam.quaternion);
@@ -3056,25 +3065,43 @@ export class Explorer {
       this.labelCamFov = cam.fov;
       this.labelCamAspect = cam.aspect;
       this.declutterDirty = true;
+      this.labelSweepDirty = true;
     }
     const now = performance.now();
-    // The periodic re-check waits LABEL_RECHECK_MS after the previous sweep completed.
-    const recheck = camMoved || (!this.labelSweep.pending && now - this.labelSweepDoneAt >= LABEL_RECHECK_MS);
-    if (recheck) this.labelSweep.invalidate(labels.length);
-    if (recheck || this.identityLabelsDirty) this.updateIdentityLabels();
-    if (this.labelSweep.pending) {
-      this.refreshOccluders();
+    const overview = this.mode === "overview";
+    const focusY = overview ? null : this.pos.y;
+    const interval = this.labelSweepDirty ? LABEL_MOVING_RECHECK_MS : LABEL_RECHECK_MS;
+    const recheck = modeChanged || (overview && camMoved) || (!this.labelSweep.pending && now - this.labelSweepDoneAt >= interval);
+    if (recheck) {
+      this.labelSweep.invalidate(labels.length);
+      this.labelSweepDirty = false;
+    }
+    const sweeping = this.labelSweep.pending;
+    if (sweeping) this.refreshOccluders();
+    if (camMoved || recheck || this.identityLabelsDirty) this.updateIdentityLabels(sweeping);
+    if (sweeping) {
       const budget = LABEL_RAYS[this.quality];
+      const rayLimit = overview ? budget.count : LABEL_MOVING_RAYS[this.quality];
       const deadline = now + budget.ms;
+      const { w: vw, h: vh } = this.viewSize;
       cam.updateMatrixWorld();
-      for (let k = 0; k < budget.count && this.labelSweep.pending; k++) {
+      let rays = 0;
+      while (rays < rayLimit && this.labelSweep.pending) {
         const l = labels[this.labelSweep.take(labels.length)]!;
-        l.occluded = l.selected ? "none" : this.labelOccluded(l);
+        if (l.selected) { l.occluded = "none"; continue; }
+        if (!overview) {
+          if (!onFocusFloor(l.groundY, focusY)) continue;
+          const p = this.labelAt.setFromMatrixPosition(l.obj.matrixWorld).project(cam);
+          const { w, h } = l.size ?? estimateLabelBox(l.obj.element.textContent ?? "");
+          const y = (1 - p.y) * vh / 2 + l.identityOffsetY;
+          if (Math.abs(p.z) > 1 || Math.abs(p.x) > 1 + w / vw || y + h / 2 <= 0 || y - h / 2 >= vh) continue;
+        }
+        l.occluded = this.labelOccluded(l);
+        rays++;
         if (performance.now() > deadline) break;
       }
       if (!this.labelSweep.pending) this.labelSweepDoneAt = performance.now();
     }
-    const focusY = this.mode === "overview" ? null : this.pos.y;
     for (const l of labels) {
       if (l.reshownUntil && l.reshownUntil <= now) {
         l.reshownUntil = 0;
@@ -3105,14 +3132,14 @@ export class Explorer {
   }
 
   /** CSS2D's transform stays renderer-owned; the separate CSS translate is the chip's pixel offset. */
-  private updateIdentityLabels(): void {
+  private updateIdentityLabels(occludersFresh = false): void {
     this.identityLabelsDirty = false;
     const { w, h } = this.viewSize;
     this.camera.updateMatrixWorld();
     const regions: ScreenRect[] = [];
     if (this.identityBoards.length) {
       // Visibility rays read occluder bounds: bring them current even when no POI sweep is pending.
-      this.refreshOccluders();
+      if (!occludersFresh) this.refreshOccluders();
       for (const board of this.identityBoards) {
         if (!inScene(board.object, this.scene) || !objectVisible(board.object)) continue;
         board.object.updateWorldMatrix(true, false);
@@ -3616,6 +3643,7 @@ export class Explorer {
   // ---- Loop ----------------------------------------------------------------------
 
   private resize(): void {
+    this.catVerbCoverageAt = -Infinity;
     const w = this.host.clientWidth || 1;
     const h = this.host.clientHeight || 1;
     this.renderer.setSize(w, h, false);
@@ -3798,7 +3826,7 @@ export class Explorer {
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     this.updateLabels(dt);
-    this.labels.render(this.scene, this.camera);
+    this.labels.render(this.poiGroup, this.camera);
   }
 
   private updateMinimapYield(t: number): void {
@@ -3946,11 +3974,15 @@ export class Explorer {
     this.avatarRig?.update(dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed);
     const bar = this.catVerbBar;
     if (bar && !bar.hidden && !this.catVerbPhone.matches && this.mode === "walk") {
-      const cat = this.catScreenBox();
-      const controls = bar.getBoundingClientRect();
-      const overlaps = !!cat && cat.left < controls.right && cat.right > controls.left && cat.top < controls.bottom && cat.bottom > controls.top;
-      bar.classList.toggle("cat-verbs-covered", overlaps);
-    }
+      const now = performance.now();
+      if (now >= this.catVerbCoverageAt) {
+        this.catVerbCoverageAt = now + 100;
+        const cat = this.catScreenBox();
+        const controls = bar.getBoundingClientRect();
+        const overlaps = !!cat && cat.left < controls.right && cat.right > controls.left && cat.top < controls.bottom && cat.bottom > controls.top;
+        bar.classList.toggle("cat-verbs-covered", overlaps);
+      }
+    } else this.catVerbCoverageAt = -Infinity;
     if (this.catAvatar && this.avatarRig) {
       // Escalator steps are level, so a rider stays level however fast it climbs.
       this.catBodyPitch = stepCatBodyPitch(this.catBodyPitch, this.slope.velocity, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed, dt);
@@ -4134,7 +4166,11 @@ export class Explorer {
     this.catScreen.y += 0.2;
     this.catScreen.project(this.camera);
     if ((!pose || pose.kind === "idle") && Math.abs(this.catScreen.x) > 0.15 && !this.catVerbPhone.matches && this.mode === "walk") {
-      bar.classList.toggle("cat-verbs-left", this.catScreen.x > 0);
+      const left = this.catScreen.x > 0;
+      if (left !== bar.classList.contains("cat-verbs-left")) {
+        bar.classList.toggle("cat-verbs-left", left);
+        this.catVerbCoverageAt = -Infinity;
+      }
     }
   }
 

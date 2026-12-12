@@ -48,6 +48,51 @@ function labelAt(board: THREE.Object3D, selected: boolean) {
   return { selected, obj, groundY: 0, occluded: "none", size: null, measureTries: 0, identityHidden: false, identityOffsetY: 0, state: "shown", decluttered: false };
 }
 
+it("bounds walking POI rays and hides and restores a label within 250 ms across a wall", () => {
+  const { e, board, root } = runtime();
+  root.remove(board);
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(2, 4), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  wall.position.z = -25;
+  root.add(wall);
+  e.scene.updateMatrixWorld(true);
+  e.mode = "walk";
+  e.identityBoards = [];
+  e.camera.aspect = 1;
+  e.camera.updateProjectionMatrix();
+  e.poiLabels = Array.from({ length: 12 }, (_, i) => {
+    const anchor = new THREE.Object3D();
+    anchor.position.set((i - 6) * 0.03, 0, -50);
+    return { ...labelAt(anchor, false), poiId: String(i), routable: true, klass: i === 11 ? 2 : 4 };
+  });
+  e.skyTargets = [wall];
+  e.buildOccluders(root);
+  const target = e.poiLabels.at(-1);
+  const rays = vi.spyOn(e, "labelOccluded");
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const waitForState = (state: string) => {
+    const start = now;
+    while (now - start <= 250) {
+      rays.mockClear();
+      e.updateLabels(0.016);
+      expect(rays.mock.calls.length).toBeLessThanOrEqual(4);
+      if (target.state === state && target.obj.visible === (state === "shown")) return;
+      now += 16;
+    }
+    expect({ state: target.state, visible: target.obj.visible }).toEqual({ state, visible: state === "shown" });
+  };
+  try {
+    e.camera.position.x = 8;
+    waitForState("shown");
+    e.camera.position.x = 0;
+    waitForState("hidden");
+    e.camera.position.x = 8;
+    waitForState("shown");
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 describe("initial identity placement", () => {
   it("applies once per open, never on later walkFrom, overview re-entry or seek", () => {
     const { e } = runtime();
