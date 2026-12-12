@@ -134,6 +134,48 @@ function coach(b: Kit, offset: number) {
           b.box(s * 0.87, 1.935, zz, 0.042, 0.038, 0.165, 0xeff4dc);
         }
       }
+      // The far track has no boarding face. Its doors remain locked shut.
+      if (s > 0) {
+        for (const sign of [-1, 1]) {
+          const leaf = center + sign * 0.352;
+          b.box(1.43, 1.21, leaf, 0.072, 2.16, 0.693, 0xb5bfbd, "alloy");
+          b.box(1.384, 1.58, leaf, 0.025, 1.075, 0.506, 0x252e33);
+          b.box(1.367, 1.58, leaf, 0.014, 0.986, 0.435, 0x324753, "alloy");
+          b.box(1.378, 1.21, leaf - sign * 0.327, 0.047, 2.15, 0.032, 0x1a252e);
+          b.box(1.35, 1.326, leaf, 0.023, 0.118, 0.226, 0xe7b45d);
+          b.box(1.34, 1.326, leaf, 0.029, 0.017, 0.17, 0x574328);
+          b.rod(1.12, 1.33, center + sign * 0.783, 0.027, 2.35, 0xc0c6d0);
+          b.box(1.13, 0.787, center + sign * 0.794, 0.558, 1.25, 0.054, 0xb9c9c6);
+        }
+        b.box(1.336, 2.4, center, 0.096, 0.38, 1.54, 0x374348);
+        b.face(
+          1.281,
+          2.4,
+          center,
+          1.45,
+          0.312,
+          -Math.PI / 2,
+          "nextStop",
+          (g) => {
+            g.fillStyle = "#f2f4e9";
+            g.fillRect(0, 0, 1000, 215);
+            g.fillStyle = "#7fc135";
+            g.fillRect(0, 0, 127, 215);
+            ink(g, "JY", 62, 76, 59, "#192d32", "center");
+            ink(g, b.day ? "13" : "17", 62, 148, 73, "#192d32", "center");
+            ink(g, b.day ? "池 袋" : "新 宿", 331, 85, 90, "#223032", "center");
+            ink(g, b.day ? "Ikebukuro" : "Shinjuku", 328, 165, 38, "#223032", "center");
+            g.fillStyle = "#13242c";
+            g.fillRect(536, 0, 464, 215);
+            ink(g, "こちら側のドアは", 772, 70, 45, "#f2f9f8", "center");
+            ink(g, "開きません", 772, 145, 61, "#ffcc6a", "center");
+          },
+          512,
+        );
+        b.box(0, 0.151, center, 2.78, 0.009, 1.418, 0xc0b695);
+        b.box(-1.333, 0.158, center, 0.179, 0.012, 1.417, 0xf4bd45);
+        for (const dz of [-0.487, 0.487]) b.box(0, 2.605, center + dz, 1.064, 0.073, 0.159, 0x62717a, "alloy");
+      }
       b.box(x, 2.33, center, 0.144, 0.059, 1.46, 0x42515b, "alloy");
       b.box(s * 1.164, 1.397, center + 0.91, 0.043, 2.38, 0.04, 0x9da8ac, "alloy");
       b.box(x + s * 0.066, 2.355, center, 0.04, 0.065, 0.194, 0xff6e37, "lit");
@@ -156,8 +198,6 @@ function slidingLeaves(spec: Platform, side: number, cars: number) {
     b.box(-1.556, 1.2, z - side * 0.328, 0.022, 2.15, 0.028, black);
     b.box(-1.586, 1.34, z, 0.008, 0.114, 0.19, 0xf6d688);
     b.box(-1.558, 0.21, z, 0.028, 0.033, 0.675, 0x343d43);
-    b.box(1.505, 1.21, z, 0.065, 2.17, 0.69, lime, "alloy");
-    b.box(1.54, 1.63, z, 0.018, 1.08, 0.53, 0x2d424f, "alloy");
   }
   return b.build();
 }
@@ -201,12 +241,71 @@ export function train(spec: Platform) {
       barrier.box(x - 0.13, 0.53, center + side * 1.558, 0.019, 0.029, 0.74, 0x4e5963);
       barrier.box(x - 0.13, 0.458, center + side * 1.558, 0.019, 0.021, 0.74, 0x4e5963);
       barrier.box(x - 0.13, 0.387, center + side * 1.558, 0.019, 0.021, 0.74, 0x4e5963);
-      barrier.box(x - 0.132, 1.116, center + side * 1.149, 0.024, 0.103, 0.26, 0xe49833);
+      const middle = center + side * 1.58;
+      for (const dz of [-0.57, 0.57]) {
+        barrier.box(x - 0.109, 0.59, middle + dz, 0.012, 0.746, 0.009, 0x5f6d71);
+        for (const y of [0.315, 0.769, 1.17]) barrier.box(x - 0.123, y, middle + dz, 0.021, 0.023, 0.023, 0x536874, "alloy");
+      }
+      barrier.box(x - 0.117, 0.756, middle, 0.023, 0.128, 0.042, 0x293643);
+      barrier.box(x - 0.133, 0.756, middle, 0.014, 0.081, 0.024, 0xaab7b7, "alloy");
+      barrier.face(
+        x - 0.144,
+        1.115,
+        middle,
+        0.886,
+        0.12,
+        -Math.PI / 2,
+        "safety",
+        (g) => {
+          g.fillStyle = "#eae9de";
+          g.fillRect(0, 0, 1000, 136);
+          g.fillStyle = "#d35621";
+          g.fillRect(0, 0, 291, 136);
+          ink(g, "⚠ 注意", 141, 66, 69, "white", "center");
+          ink(g, "ドアにご注意ください", 627, 44, 56, "#1a2831", "center");
+          ink(g, "Please stand clear of the doors", 622, 102, 34, "#29333c", "center");
+        },
+        384,
+      );
+      if (i >= 0 && side === 1) {
+        const label = barrier.face(
+          x - 1.367,
+          0.009,
+          center,
+          0.988,
+          0.253,
+          -Math.PI / 2,
+          "queue" + i,
+          (g) => {
+            g.fillStyle = "#305b47";
+            g.fillRect(0, 0, 1000, 256);
+            g.fillStyle = "#c6e378";
+            g.fillRect(0, 0, 1000, 28);
+            ink(
+              g,
+              "山手線　" + (1 + Math.floor(i / 4)) + "号車　" + ((i % 4) + 1) + "番ドア",
+              500,
+              140,
+              83,
+              "#f2efe4",
+              "center",
+            );
+          },
+          384,
+        );
+        label.rotation.order = "YXZ";
+        label.rotation.y = -Math.PI / 2;
+        label.rotation.x = -Math.PI / 2;
+        for (const sign of [-1, 1]) {
+          barrier.box(x - 1.843, 0.008, center + sign * 0.644, 1.52, 0.009, 0.057, 0x669d62);
+          barrier.box(x - 2.57, 0.008, center + sign * 0.743, 0.059, 0.009, 0.219, 0x669d62);
+        }
+      }
       for (const off of [-0.65, 0.65]) {
         const p = center + side * 1.58 + off;
         barrier.box(x, 0.697, p, 0.249, 1.39, 0.083, 0x455058, "alloy");
       }
-      barrier.box(x, 0.61, center + side * 1.58, 0.212, 1.22, 1.627, 0xb6c5ca, "alloy");
+      barrier.box(x, 0.61, center + side * 1.58, 0.212, 1.22, 1.608, 0xb6c5ca, "alloy");
       barrier.box(x, 1.238, center + side * 1.58, 0.252, 0.084, 1.59, 0x455560, "alloy");
       barrier.box(x, 0.968, center + side * 1.58, 0.228, 0.102, 1.57, lime);
       barrier.box(x, 0.115, center + side * 1.58, 0.232, 0.229, 1.57, 0x3c4856, "alloy");
@@ -217,7 +316,9 @@ export function train(spec: Platform) {
   const gates = barrier.build();
   gates.add(...parts);
   function update(time: number) {
-    const s = time % 38;
+    // Let the outbound train clear the far end before the next one enters.
+    const cycle = time % 44;
+    const s = cycle < 38 ? cycle : cycle - 44;
     const ease = (t: number) => T.MathUtils.smoothstep(t, 0, 1);
     const opening = ease((s - 6.6) / 1.32) * (1 - ease((s - 23.8) / 1.25));
     root.position.z = boardingZ + 2.5 - 32 * Math.pow(Math.max(0, 1 - s / 6), 2) + 0.66 * Math.pow(Math.max(0, s - 26), 2);
@@ -226,8 +327,8 @@ export function train(spec: Platform) {
     right.position.z = parts[1]!.position.z = opening * 0.68;
     return {
       open: opening > 0.94,
-      remaining: s < 7.75 ? 7.75 - s : 45.75 - s,
-      speed: s < 6 ? (6 - s) / 6 : s > 26 ? Math.min(1, (s - 26) / 7) : 0,
+      remaining: s < 7.75 ? 7.75 - s : 51.75 - s,
+      speed: s < 6 ? Math.min(1, (6 - s) / 6) : s > 26 ? Math.min(1, (s - 26) / 7) : 0,
     };
   }
   update(0);

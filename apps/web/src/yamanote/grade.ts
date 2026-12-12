@@ -68,3 +68,38 @@ export function createFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCamer
     quad.render(renderer);
   };
 }
+
+// Render just the island into an orthographic depth texture. Relative motion
+// of doors, the train and pedestrians changes the light on the deck in real time.
+export function platformSun(renderer: T.WebGLRenderer, scene: T.Scene, island: T.Object3D, low: boolean) {
+  const light = new T.OrthographicCamera(-29, 29, 12, -10, 1, 132);
+  light.position.set(40, 14.4, -56.8);
+  light.lookAt(0, 0, 0);
+  light.updateMatrixWorld();
+  light.layers.set(2);
+  const width = low ? 1536 : 4096,
+    height = low ? 640 : 1536;
+  const depth = new T.DepthTexture(width, height, T.UnsignedIntType);
+  depth.minFilter = depth.magFilter = T.LinearFilter;
+  depth.compareFunction = T.LessEqualCompare;
+  const target = new T.WebGLRenderTarget(width, height, { depthTexture: depth });
+  const transform = new T.Matrix4().multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse);
+  const depthPass = new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide });
+  island.traverse((o) => {
+    if (!(o instanceof T.Mesh)) return;
+    const mat = o.material;
+    if (mat instanceof T.ShaderMaterial) {
+      mat.defines.PLATFORM_SUN = 1;
+      mat.uniforms.sunDepth = { value: depth };
+      mat.uniforms.sunMatrix = { value: transform };
+    }
+    if (o instanceof T.InstancedMesh && !mat.transparent) o.layers.enable(2);
+  });
+  return () => {
+    scene.overrideMaterial = depthPass;
+    renderer.setRenderTarget(target);
+    renderer.render(scene, light);
+    renderer.setRenderTarget(null);
+    scene.overrideMaterial = null;
+  };
+}

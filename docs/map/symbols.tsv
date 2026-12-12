@@ -702,6 +702,7 @@ tenantLabel	function	apps/web/src/ui/tenantDisplay.ts
 tenantResultTags	function	apps/web/src/ui/tenantDisplay.ts
 unverifiedSources	function	apps/web/src/ui/unverifiedSteps.ts
 createFilm	function	apps/web/src/yamanote/grade.ts
+platformSun	function	apps/web/src/yamanote/grade.ts
 gteki:bake:stairwells	script	package.json
 gteki:bake:stairwells:check	script	package.json
 gteki:build	script	package.json

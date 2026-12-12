@@ -340,6 +340,7 @@ i {
   margin-bottom: 0;
   color: #a0b3c1;
 }
+#stroll,
 #again {
   padding: 11px;
   margin-bottom: 10px;
@@ -457,4 +458,27 @@ i {
   .badges {
     display: none;
   }
+}
+
+#world.strolling > :not(canvas, #curtain, #takeover) {
+  display: none;
+}
+#world.strolling::before {
+  background: none;
+}
+#takeover {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom) + 18px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: white;
+  background: #0a121a9c;
+  font-size: 13px;
+  padding: 10px 17px;
+  animation: disappear 4s forwards;
+}
+@keyframes disappear {
+  0%, 67% { opacity: 1; }
+  100% { opacity: 0; }
 }

@@ -65,56 +65,125 @@ function roof(b: Kit, blocks: Block[], inMap: boolean, supports?: { x: number; z
   }
   const columns = supports?.zs ?? (day ? moduleZ.filter((z) => Math.abs(z) < end - 1) : [-15, -9, -3, 3, 9, 15]);
   for (const z of columns) {
-    const x = postX;
-    for (const side of [-1, 1]) {
-      b.box((side * span) / 2, 3.84 + (day ? 0.22 : 0), z, span + 0.05, 0.205, 0.117, paint, "alloy", side * slope);
-      b.box((side * span) / 2, 3.751 + (day ? 0.22 : 0), z, span + 0.05, 0.06, 0.23, cap, "alloy", side * slope);
-      b.box(x + 0.616 * side, 3.166, z, 1.91, 0.118, 0.17, paint, "alloy", side * 0.745);
-      b.box(x + side * 0.146, 1.895, z, 0.043, 3.79, 0.31, paint, "alloy");
-      b.box(x, 1.821, z + side * 0.172, 0.319, 3.64, 0.042, paint, "alloy");
-    }
-    b.box(x, 1.85, z, 0.22, 3.7, 0.16, paint);
-    b.box(x, 0.27, z, 0.42, 0.54, 0.48, 0x3c494e, "alloy");
-    for (const side of [-1, 1]) {
-      for (const y of [0.09, 0.429, 2.516, 2.611, 3.28]) {
-        b.box(x + side * 0.13, y, z + 0.203, 0.034, 0.034, 0.042, 0xc3c6bb, "alloy");
+    for (const x of day && !inMap ? [postX, 1.75] : [postX]) {
+      for (const side of [-1, 1]) {
+        if (x === postX)
+          b.box((side * span) / 2, 3.84 + (day ? 0.22 : 0), z, span + 0.05, 0.205, 0.117, paint, "alloy", side * slope);
+        if (x === postX)
+          b.box((side * span) / 2, 3.751 + (day ? 0.22 : 0), z, span + 0.05, 0.06, 0.23, cap, "alloy", side * slope);
+        b.box(x + 0.616 * side, 3.166, z, 1.91, 0.118, 0.17, paint, "alloy", side * 0.745);
+        b.box(x + side * 0.146, 1.895, z, 0.043, 3.79, 0.31, paint, "alloy");
+        b.box(x, 1.821, z + side * 0.172, 0.319, 3.64, 0.042, paint, "alloy");
       }
-      b.box(x, 2.62, z + side * 0.196, 0.34, 0.29, 0.021, 0x253d43, "alloy");
-      b.box(x, 2.62, z + side * 0.21, 0.28, 0.19, 0.019, 0xaab2a7);
-      for (let i = 0; i < 3; i++) b.box(x, 2.675 - i * 0.05, z + side * 0.224, 0.194, 0.013, 0.018, 0x23313a);
+      b.box(x, 1.85, z, 0.22, 3.7, 0.16, paint);
+      b.box(x, 0.27, z, 0.42, 0.54, 0.48, 0x3c494e, "alloy");
+      for (const side of [-1, 1]) {
+        for (const y of [0.09, 0.429, 2.516, 2.611, 3.28]) {
+          b.box(x + side * 0.13, y, z + 0.203, 0.034, 0.034, 0.042, 0xc3c6bb, "alloy");
+        }
+        b.box(x, 2.62, z + side * 0.196, 0.34, 0.29, 0.021, 0x253d43, "alloy");
+        b.box(x, 2.62, z + side * 0.21, 0.28, 0.19, 0.019, 0xaab2a7);
+        for (let i = 0; i < 3; i++) b.box(x, 2.675 - i * 0.05, z + side * 0.224, 0.194, 0.013, 0.018, 0x23313a);
+      }
+      b.box(x, 0.04, z, 0.595, 0.078, 0.649, 0x384048);
+      b.box(x, 1.515, z, 0.344, 1.632, 0.38, 0xe8e9dc);
+      b.box(x, 2.276, z, 0.354, 0.14, 0.397, day ? 0x007d69 : 0x80c23d);
+      b.rod(x - 0.243, 1.9, z, 0.038, 3.8, 0x788997);
+      for (const s of [-1, 1]) {
+        b.face(
+          x,
+          1.54,
+          z + s * 0.194,
+          0.296,
+          1.276,
+          s > 0 ? 0 : PI,
+          "column",
+          (g) => {
+            const [ja, , , num] = nameOf(b);
+            g.fillStyle = "#edece3";
+            g.fillRect(0, 0, 1000, 4311);
+            g.fillStyle = "#6db837";
+            g.fillRect(90, 120, 820, 830);
+            ink(g, "JY", 500, 361, 303, "#112c17", "center");
+            ink(g, num, 500, 746, 421, "#112c17", "center");
+            [...ja.replace(" ", "")].forEach((c, i) => ink(g, c, 503, 1762 + 1000 * i, 756, "#14212b", "center"));
+            ink(g, day ? "池 袋 駅" : "新 宿 駅", 500, 3821, 243, "#22503c", "center");
+          },
+          192,
+        );
+      }
+      for (const s of [-1, 1]) {
+        b.face(
+          x,
+          2.824,
+          z + s * 0.208,
+          0.342,
+          0.143,
+          s > 0 ? 0 : PI,
+          "stripe",
+          (g) => {
+            g.fillStyle = "#f1efe0";
+            g.fillRect(0, 0, 1000, 420);
+            g.fillStyle = "#b73935";
+            for (let i = -2; i < 6; i++) {
+              const u = i * 230;
+              g.beginPath();
+              g.moveTo(u, 420);
+              g.lineTo(u + 110, 420);
+              g.lineTo(u + 425, 0);
+              g.lineTo(u + 315, 0);
+              g.fill();
+            }
+          },
+          192,
+        );
+      }
+      blocks.push({ x, z, w: 0.56, d: 0.58 });
     }
-    b.box(x, 0.04, z, 0.595, 0.078, 0.649, 0x384048);
-    b.box(x, 1.515, z, 0.344, 1.632, 0.38, 0xe8e9dc);
-    b.box(x, 2.276, z, 0.354, 0.14, 0.397, day ? 0x007d69 : 0x80c23d);
-    b.rod(x - 0.243, 1.9, z, 0.038, 3.8, 0x788997);
-    for (const s of [-1, 1]) {
-      b.face(
-        x,
-        1.54,
-        z + s * 0.194,
-        0.296,
-        1.276,
-        s > 0 ? 0 : PI,
-        "column",
-        (g) => {
-          const [ja, , , num] = nameOf(b);
-          g.fillStyle = "#edece3";
-          g.fillRect(0, 0, 1000, 4311);
-          g.fillStyle = "#6db837";
-          g.fillRect(90, 120, 820, 830);
-          ink(g, "JY", 500, 361, 303, "#112c17", "center");
-          ink(g, num, 500, 746, 421, "#112c17", "center");
-          [...ja.replace(" ", "")].forEach((c, i) => ink(g, c, 503, 1762 + 1000 * i, 756, "#14212b", "center"));
-          ink(g, day ? "池 袋 駅" : "新 宿 駅", 500, 3821, 243, "#22503c", "center");
-        },
-        192,
-      );
-    }
-    blocks.push({ x, z, w: 0.56, d: 0.58 });
   }
   const middle = h - 2.04;
   for (const z of [-11.7, 6.3, ...(day ? [24.3, -29.7] : [])]) overhead(b, middle, z, 3.8, false);
   departures(b, middle, -0.4, 3.82);
+  const clockX = middle - 1.836;
+  b.box(clockX, 2.791, -0.4, 0.81, 0.84, 0.228, 0x222731, "alloy");
+  b.rod(clockX, 3.513, -0.4, 0.031, 0.66, steel);
+  for (const s of [-1, 1]) {
+    b.face(
+      clockX,
+      2.791,
+      -0.4 + s * 0.116,
+      0.772,
+      0.772,
+      s > 0 ? 0 : PI,
+      "clock",
+      (g) => {
+        g.fillStyle = "#182625";
+        g.fillRect(0, 0, 1000, 1000);
+        g.translate(500, 500);
+        g.beginPath();
+        g.arc(0, 0, 470, 0, PI * 2);
+        g.fillStyle = "#cef4d4";
+        g.fill();
+        g.fillStyle = "#1d332b";
+        for (let j = 0; j < 60; j++) {
+          g.fillRect(j % 5 ? -4 : -12, -450, j % 5 ? 8 : 24, j % 5 ? 34 : 73);
+          g.rotate(PI / 30);
+        }
+        ink(g, "GTEKI", 0, -175, 51, "#245842", "center");
+        g.save();
+        g.rotate(((day ? 5.38 : 9.38) * PI) / 6);
+        g.fillRect(-19, -238, 38, 293);
+        g.restore();
+        g.rotate((24 * PI) / 30);
+        g.fillRect(-11, -355, 22, 419);
+        g.fillStyle = "#a42d21";
+        g.beginPath();
+        g.arc(0, 0, 22, 0, PI * 2);
+        g.fill();
+      },
+      384,
+    );
+  }
   overhead(b, day ? 0.16 : -1.87, day ? 11.2 : 4.8, 3.86, true);
   if (day) {
     for (const z of [-19, 0, 16]) {
@@ -131,26 +200,99 @@ function furnishings(b: Kit, blocks: Block[], inMap: boolean) {
   for (const z of b.day ? [-21, -9, 9, 21] : [-12, 1]) {
     const x = railX - 0.1;
     if (!inMap) {
-      kiosk(b, x, z, 1);
-      blocks.push({ x, z, w: 0.94, d: 1.45 });
+      kiosk(b, x, z, z < 0);
+      blocks.push({ x, z, w: 1.1, d: 1.45 });
       b.box(x - 0.47, 1.28, z, 0.14, 2.56, 1.52, 0x27323d, "alloy");
       b.face(x - 0.544, 1.34, z, 1.43, 2.09, -PI / 2, "art" + Math.abs(z % 3), (g) => poster(g, Math.abs(z % 3)), 512);
     }
   }
+  if (!inMap) {
+    const x = b.day ? 1.74 : -1.08,
+      z = b.day ? 9.63 : 1;
+    if (b.day) {
+      kiosk(b, x, z, true);
+      kiosk(b, x, z - 1.456, false);
+      blocks.push({ x, z: z - 0.728, w: 1.08, d: 2.92 });
+    }
+    const binZ = z + 1.137;
+    b.box(x, 0.52, binZ, 0.592, 1.04, 0.731, 0x38474a, "alloy");
+    b.box(x, 0.118, binZ, 0.607, 0.236, 0.745, 0x162729);
+    b.box(x, 1.035, binZ, 0.638, 0.056, 0.756, 0x1e292b, "alloy");
+    b.face(
+      x + 0.304,
+      0.813,
+      binZ,
+      0.719,
+      0.408,
+      PI / 2,
+      "recycle",
+      (g) => {
+        g.fillStyle = "#243337";
+        g.fillRect(0, 0, 1000, 568);
+        for (const u of [252, 748]) {
+          g.fillStyle = "#bcbcb5";
+          g.beginPath();
+          g.arc(u, 211, 162, 0, PI * 2);
+          g.fill();
+          g.fillStyle = "#090c10";
+          g.beginPath();
+          g.arc(u, 211, 130, 0, PI * 2);
+          g.fill();
+          ink(g, u < 500 ? "びん・缶" : "ペットボトル", u, 459, 57, "#def5da", "center");
+        }
+      },
+      384,
+    );
+    b.face(
+      x,
+      0.57,
+      binZ + 0.369,
+      0.421,
+      0.38,
+      0,
+      "trash",
+      (g) => {
+        g.fillStyle = "#1e4f39";
+        g.fillRect(0, 0, 1000, 904);
+        ink(g, "♻", 500, 346, 564, "white", "center");
+        ink(g, "リサイクル", 500, 762, 117, "white", "center");
+      },
+      192,
+    );
+    blocks.push({ x, z: binZ, w: 0.66, d: 0.76 });
+  }
   // Leave the through stairways and escalators in the full Ikebukuro map clear.
   if (b.day && inMap) return hangingSigns(b);
   for (const z of b.day ? [-15.7, 3.2, 15.3, 26.5] : [-6.1, 6.2]) {
-    const x = railX - (b.day ? 1.16 : 0.79);
+    const x = b.day ? 1.907 : railX - 0.79;
+    const face = b.day ? 1 : -1;
     for (let j = 0; j < 4; j++) {
       const at = z + (j - 1.5) * 0.59;
-      const color = b.day ? [0xd08643, 0x2a7474, 0xb9cdd0, 0x286269][j]! : [0x41566b, 0x579394, 0x41566b, 0x517a83][j]!;
-      b.box(x, 0.473, at, 0.504, 0.095, 0.542, color);
-      b.box(x + 0.235, 0.704, at, 0.085, 0.474, 0.539, color, "paint", -0.16);
-      b.box(x, 0.438, at + 0.26, 0.453, 0.048, 0.041, trim, "alloy");
-      b.rod(x, 0.246, at, 0.04, 0.43, steel);
+      const color = b.day ? (j === 3 ? 0xd59043 : 0xd58433) : j % 2 ? 0x4a758d : 0x3e586c;
+      b.box(x, 0.452, at, 0.418, 0.052, 0.519, color, "alloy");
+      b.box(x + face * 0.214, 0.431, at, 0.104, 0.067, 0.516, color, "alloy", -face * 0.29);
+      for (let step = 0; step <= 6; step++) {
+        const r = (step * PI) / 12;
+        b.box(
+          x - face * (0.143 + 0.116 * Math.sin(r)),
+          0.567 - 0.116 * Math.cos(r),
+          at,
+          0.044,
+          0.048,
+          0.52,
+          color,
+          "alloy",
+          face * (r - PI / 2),
+        );
+      }
+      b.box(x - face * 0.289, 0.738, at, 0.062, 0.358, 0.521, color, "alloy", face * 0.177);
+      b.box(x - face * 0.318, 0.913, at, 0.073, 0.079, 0.511, color, "alloy", face * 0.177);
+      b.box(x, 0.372, at + 0.268, 0.457, 0.043, 0.044, trim, "alloy");
+      b.rod(x, 0.215, at, 0.041, 0.39, steel);
+      if (j === 0 || j === 3) b.box(x, 0.046, at, 0.479, 0.08, 0.18, 0x343639, "alloy");
     }
     b.box(x, 0.348, z, 0.18, 0.132, 2.33, steel, "alloy");
-    blocks.push({ x, z, w: 0.61, d: 2.35 });
+    blocks.push({ x, z, w: 0.72, d: 2.35 });
   }
   for (const s of [-1, 1]) {
     for (const z of [-end + 2.5, end - 2.5]) {
@@ -166,7 +308,7 @@ function furnishings(b: Kit, blocks: Block[], inMap: boolean) {
 
 function hangingSigns(b: Kit) {
   for (let i = 0; i < 2; i++) {
-    const x = b.day ? 1.9 : -0.82,
+    const x = b.day ? 2.32 : -0.82,
       z = i ? -14.7 : 9.45;
     nameplate(b, x, 2.754, z, 0, b.day ? 2.74 : 2.06);
     for (const side of [-1, 1]) b.rod(x + side * 0.735, 3.43, z, 0.018, 0.7, steel);

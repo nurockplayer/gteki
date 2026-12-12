@@ -1,5 +1,5 @@
 import "./play.css";
-import { createFilm } from "./grade.ts";
+import { createFilm, platformSun } from "./grade.ts";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import shinjuku from "../../../../stations/shinjuku/data/rail/jr-yamanote.json";
@@ -111,7 +111,7 @@ async function play() {
   window.addEventListener("resize", resize);
   const ambient = new T.HemisphereLight(day ? 0xfff4de : 0xe6f2ff, day ? 0xffc8a0 : 0xa6a1c5, day ? 1.63 : 1.37);
   const sun = new T.DirectionalLight(day ? 0xffcf95 : 0xffebcd, day ? 2.03 : 1.69);
-  sun.position.set(-8, 8, -6);
+  sun.position.set(day ? 10 : -8, day ? 3.6 : 8, day ? -14.2 : -6);
   const rim = new T.DirectionalLight(0x83d5ff, 0.78);
   rim.position.set(4, 3, 5);
   scene.add(ambient, sun, rim);
@@ -137,13 +137,6 @@ async function play() {
     foot.position.set(b.x, 0.004, b.z);
     foot.scale.set(b.w * 0.82 + 0.27, 1, b.d * 0.82 + 0.29);
     scene.add(foot);
-    if (day) {
-      const cast = contactShadow(1, 0.4);
-      cast.scale.set(2.64, 1, b.d * 0.81 + 0.26);
-      cast.position.set(b.x + 1.71, 0.004, b.z + 0.811);
-      cast.rotation.y = -0.44;
-      scene.add(cast);
-    }
   }
   const loader = new GLTFLoader();
   const commuters = await Promise.all(
@@ -173,6 +166,13 @@ async function play() {
       return model;
     }),
   );
+  const shadowPass = day ? platformSun(renderer, scene, platform.root, low) : null;
+  if (day) {
+    for (const subject of [body, ...commuters])
+      subject.traverse((o) => {
+        if (o instanceof T.Mesh && !o.material.transparent) o.layers.enable(2);
+      });
+  }
   const audio = soundscape();
   const keys = new Set<string>();
   const stick = new T.Vector2(),
@@ -288,6 +288,90 @@ async function play() {
       window.setTimeout(() => location.assign("./play.html?station=" + (day ? "shinjuku" : "ikebukuro")), 1000);
     } else toast("列車停穩開門後即可切換站景");
   }
+  // Both walks stay in the playable corridor. The camera and player share
+  // the same position so taking control never teleports the player.
+  const walk = new T.CatmullRomCurve3(
+    (day
+      ? [
+          [4.52, 15.2],
+          [4.16, 13.3],
+          [3.83, 11.36],
+          [3.56, 9.89],
+          [3.56, 8.84],
+          [3.92, 7.41],
+          [4.41, 5.51],
+          [4.96, 3.52],
+          [5.97, 2.6],
+        ]
+      : [
+          [1.38, 14.44],
+          [1.18, 12.42],
+          [1.03, 10.24],
+          [0.86, 7.87],
+          [0.62, 5.61],
+          [0.63, 3.4],
+          [0.64, 1.37],
+          [1.19, 1.13],
+          [2.41, 2.6],
+        ]
+    ).map(([x, z]) => new T.Vector3(x!, 0, z!)),
+    false,
+    "catmullrom",
+  );
+  const look = new T.CatmullRomCurve3(
+    (day
+      ? [
+          [-0.015, 0.016],
+          [-0.47, 0.063],
+          [-0.055, 0.016],
+          [1.24, -0.213],
+          [0.54, -0.105],
+          [-0.153, 0.02],
+          [-0.04, 0.154],
+          [-0.61, 0.029],
+          [-1.56, -0.095],
+        ]
+      : [
+          [0.006, -0.08],
+          [0.31, 0.032],
+          [0.038, 0.024],
+          [-0.25, -0.033],
+          [-0.49, -0.06],
+          [0.6, -0.208],
+          [1.19, -0.224],
+          [-0.19, 0.012],
+          [-1.55, -0.045],
+        ]
+    ).map(([a, b]) => new T.Vector3(a!, b!, 0)),
+    false,
+    "catmullrom",
+    0.38,
+  );
+  let strolling = false,
+    walkTime = 0;
+  const angles = new T.Vector3();
+  function stroll() {
+    map.close();
+    auto = false;
+    keys.clear();
+    first = true;
+    body.visible = false;
+    strolling = true;
+    walkTime = 0;
+    seconds = day ? 36.64 : 39.4;
+    el("world").classList.add("strolling");
+    el("takeover").hidden = false;
+  }
+  function takeOver() {
+    if (!strolling) return;
+    near = goal.distanceTo(body.position) < 1.11;
+    strolling = false;
+    el("world").classList.remove("strolling");
+    el("takeover").hidden = true;
+  }
+  el("stroll").onclick = stroll;
+  el("takeover").onclick = takeOver;
+  if (new URLSearchParams(location.search).get("tour") === "1") stroll();
   el("action").onclick = action;
   el("camera").onclick = changeView;
   el("sound").onclick = audio.toggle;
@@ -301,6 +385,7 @@ async function play() {
     if (map.open || e.metaKey || e.altKey || e.ctrlKey) return;
     if (e.code === "Space" && e.target instanceof HTMLButtonElement) e.preventDefault();
     if (e.repeat) return;
+    takeOver();
     if (e.code === "KeyC") changeView();
     if (e.code === "KeyM") audio.toggle();
     if (e.code === "KeyE") action();
@@ -319,6 +404,7 @@ async function play() {
   });
   const canvas = renderer.domElement;
   canvas.onpointerdown = (e) => {
+    takeOver();
     canvas.setPointerCapture(e.pointerId);
     held.id = e.pointerId;
     held.x = e.clientX;
@@ -424,7 +510,19 @@ async function play() {
     opened = state.open;
     audio.update(state.speed);
     for (const [i, passenger] of commuters.entries()) passenger.rotation.z = 0.012 * Math.sin(seconds * 1.13 + i * 3);
-    move(dt);
+    if (strolling) {
+      walkTime = Math.min(20, walkTime + dt);
+      const progress = walkTime / 20;
+      walk.getPoint(progress, body.position);
+      look.getPoint(progress, angles);
+      yaw = angles.x;
+      pitch = angles.y;
+      camera.position.copy(body.position);
+      camera.position.y = 1.58 + 0.012 * Math.sin(walkTime * 10.5);
+      camera.rotation.set(pitch, yaw, 0, "YXZ");
+      if (walkTime >= 20) takeOver();
+    }
+    if (!strolling) move(dt);
     const ride = stamps.has(number);
     const hint = ride
       ? near
@@ -439,6 +537,7 @@ async function play() {
       el("action").textContent = title;
       last = hint + title;
     }
+    shadowPass?.();
     if (film) film(scene);
     else renderer.render(scene, camera);
   }

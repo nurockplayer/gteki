@@ -181,58 +181,167 @@ export function poster(g: Ink, variant: number) {
   ink(g, "東京散歩", 64, 1290, 83, white);
   ink(g, "TOKYO    /    0" + (variant + 1), 66, 1387, 41, "#b3cddb");
 }
-export function kiosk(k: Kit, x: number, z: number, side: number) {
-  const inkBlue = k.day ? 0x11635d : 0xb93638,
-    a = (side * Math.PI) / 2;
-  k.box(x, 0.97, z, 0.77, 1.94, 1.42, inkBlue);
-  k.box(x, 0.11, z, 0.8, 0.22, 1.45, 0x1a2430, "alloy");
-  k.box(x + side * 0.4, 1.35, z, 0.035, 1.02, 1.31, 0xeafaff, "lit");
+export function kiosk(k: Kit, x: number, z: number, blue: boolean) {
+  const a = Math.PI / 2,
+    body = blue ? 0x187990 : 0x96252c;
+  const key = blue ? "soda" : "roast";
+  k.box(x, 0.97, z, 0.77, 1.94, 1.42, body, "alloy");
+  k.box(x, 0.11, z, 0.8, 0.22, 1.45, 0x202029, "alloy");
+  k.box(x + 0.394, 1.309, z, 0.036, 1.06, 1.379, 0xdadfe0);
+  k.box(x + 0.415, 1.305, z, 0.02, 1.01, 1.328, 0xb0c5cd, "lit");
   k.face(
-    x + side * 0.42,
-    1.35,
+    x + 0.409,
+    1.862,
     z,
-    1.26,
-    0.96,
+    1.39,
+    0.138,
     a,
-    "drinks",
+    key + "top",
     (g) => {
-      rect(g, 0, 0, 1000, 762, "#e8f9ff");
-      ink(g, "天然水     /     TOKYO  DRINKS", 45, 50, 51, "#155e92");
-      for (let row = 0; row < 3; row++) {
-        const y = 96 + row * 218;
-        for (let col = 0; col < 11; col++) {
-          const x = 32 + col * 87;
-          const c = ["#1c77b4", "#b1ce3e", "#e05b41", "#2a4132", "#ef9836", "#467bd3"][(col + row * 3) % 6]!;
-          rect(g, x + 12, y, 30, 17, c);
-          rect(g, x + 6, y + 12, 42, 31, "#bcc9cc");
-          rect(g, x, y + 36, 55, 100, c);
-          rect(g, x + 4, y + 49, 47, 37, "#fff9db");
-          ink(g, ["水", "茶", "桃", "珈", "温", "氷"][(col + row * 3) % 6]!, x + 27, y + 68, 26, c, "center");
-          rect(g, x + 6, y + 38, 6, 92, "#ffffff66");
-          rect(g, x, y + 140, 55, 5, "#758487");
-          rect(g, x, y + 182, 57, 16, row === 2 ? "#d44437" : "#226cba");
-        }
-        rect(g, 0, y + 151, 1000, 17, "#627279");
-      }
+      rect(g, 0, 0, 1000, 100, blue ? "#effdfd" : "#4a1a1d");
+      ink(g, blue ? "mizu +" : "BLACK ROAST", 30, 50, 83, blue ? "#069caf" : "#f7e0aa", "left", 521, 900);
+      ink(g, blue ? "駅で、ひといき。" : "深煎り珈琲", 706, 56, 38, blue ? "#364c65" : "#fffbe0", "center");
+      ink(g, "24h", 946, 55, 37, blue ? "#23829c" : "white", "center");
     },
     768,
   );
-  k.box(x + side * 0.417, 0.63, z - 0.35, 0.055, 0.32, 0.33, 0x1d3038);
-  k.box(x + side * 0.45, 0.69, z - 0.35, 0.02, 0.065, 0.2, 0x52deff, "lit");
-  k.box(x + side * 0.4, 0.32, z, 0.06, 0.2, 0.83, 0x15222d);
+  // Bottle shoulders, caps and buttons stand proud of the illuminated shelves.
+  const packs = [
+    "#d5eeff",
+    "#47a15b",
+    "#38517b",
+    "#e6a325",
+    "#e2dad1",
+    "#b22138",
+    "#22242d",
+    "#7fb63e",
+    "#e3b69c",
+    "#507cd1",
+  ];
+  const names = ["天然水", "緑茶", "GRAPE", "ゆず", "LATTE", "コーラ", "BLACK", "抹茶", "ミルク", "SODA"];
+  for (let row = 0; row < 3; row++) {
+    const y = 1.614 - row * 0.33;
+    const type = (i: number) => (i + row * 3 + (blue ? 0 : 5)) % 10;
+    for (let i = 0; i < 11; i++) {
+      const at = z + 0.579 - i * 0.1158,
+        n = type(i),
+        tall = n !== 4 && n !== 6;
+      k.box(
+        x + 0.47,
+        y - 0.029,
+        at,
+        0.086,
+        tall ? 0.191 : 0.158,
+        0.086,
+        parseInt(packs[n]!.slice(1), 16),
+        "paint",
+        0,
+        0,
+        true,
+      );
+      k.rod(x + 0.47, y + (tall ? 0.072 : 0.052), at, tall ? 0.035 : 0.043, 0.021, 0xe4eaed);
+      if (tall) k.rod(x + 0.47, y + 0.099, at, 0.022, 0.032, n % 3 ? 0xd8ebf3 : 0x216cb3);
+      k.box(x + 0.506, y - 0.191, at, 0.034, 0.032, 0.048, row == 2 ? 0xff7941 : 0x39c7ff, "lit");
+    }
+    k.box(x + 0.46, y - 0.159, z, 0.116, 0.069, 1.311, 0x263538, "alloy");
+    k.box(x + 0.46, y + 0.129, z, 0.126, 0.013, 1.316, 0xfff7e0, "lit");
+    k.face(
+      x + 0.516,
+      y - 0.031,
+      z,
+      1.272,
+      0.112,
+      a,
+      key + "wrap" + row,
+      (g) => {
+        g.clearRect(0, 0, 1000, 88);
+        for (let i = 0; i < 11; i++) {
+          const n = type(i),
+            u = ((i + 0.5) * 1000) / 11;
+          const text = n === 0 || n === 4 || n === 8 ? "#232735" : "#fcf8dc";
+          rect(g, u - 29, 0, 58, 89, packs[n]!);
+          rect(g, u - 27, 5, 4, 77, "#ffffff55");
+          rect(g, u + 19, 0, 9, 88, "#00000029");
+          ink(g, names[n]!, u, 36, 24, text, "center", 54, 900);
+          ink(g, blue ? "TOKYO" : "GTEKI", u, 62, 11, text, "center", 46);
+        }
+      },
+      1024,
+    );
+    k.face(
+      x + 0.521,
+      y - 0.145,
+      z,
+      1.27,
+      0.038,
+      a,
+      "price" + row,
+      (g) => {
+        rect(g, 0, 0, 1000, 30, row === 2 ? "#982c19" : "#005e90");
+        for (let i = 0; i < 11; i++) {
+          const u = ((i + 0.5) * 1000) / 11;
+          rect(g, u - 25, 1, 50, 27, "#fbf6dd");
+          ink(g, "¥" + (130 + ((i + row) % 4) * 10), u, 14, 20, dark, "center", 47);
+        }
+      },
+      1024,
+    );
+  }
+  for (const side of [-1, 1]) k.box(x + 0.445, 1.353, z + side * 0.686, 0.156, 1.156, 0.038, 0xe3e5e3, "alloy");
+  k.box(x + 0.403, 0.599, z - 0.348, 0.052, 0.351, 0.491, 0x1a242b, "alloy");
+  k.box(x + 0.441, 0.699, z - 0.384, 0.03, 0.071, 0.256, 0x4abfdb, "lit");
+  k.box(x + 0.449, 0.58, z - 0.471, 0.025, 0.029, 0.146, 0x080d1d);
+  k.box(x + 0.451, 0.56, z - 0.222, 0.033, 0.151, 0.131, 0x177b85);
   k.face(
-    x + side * 0.421,
-    0.616,
-    z + 0.28,
-    0.65,
-    0.2,
+    x + 0.465,
+    0.554,
+    z - 0.215,
+    0.12,
+    0.12,
     a,
-    "coffee",
+    "card",
     (g) => {
-      rect(g, 0, 0, 1000, 308, "#192d40");
-      ink(g, "珈琲  24H", 500, 155, 168, white, "center");
+      rect(g, 0, 0, 1000, 1000, "#137b80");
+      ink(g, "IC", 500, 496, 552, white, "center");
     },
-    256,
+    96,
   );
-  k.glow(x + side * 0.5, 1.43, z, 2.05, 1.8, 0x9ee9ff, 0.15);
+  k.box(x + 0.405, 0.285, z, 0.063, 0.228, 0.84, 0x19232a);
+  k.box(x + 0.443, 0.295, z, 0.01, 0.12, 0.748, 0x3a4853, "alloy");
+  k.face(
+    x + 0.399,
+    0.599,
+    z + 0.29,
+    0.654,
+    0.196,
+    a,
+    key + "brand",
+    (g) => {
+      rect(g, 0, 0, 1000, 300, blue ? "#166a85" : "#72121f");
+      ink(g, blue ? "水と、旅を。" : "珈琲 24H", 500, 153, 151, white, "center");
+    },
+    384,
+  );
+  k.face(
+    x,
+    1.169,
+    z + 0.713,
+    0.735,
+    1.386,
+    0,
+    key + "side",
+    (g) => {
+      rect(g, 0, 0, 1000, 1890, blue ? "#0c607f" : "#901825");
+      ink(g, blue ? "mizu +" : "ROAST", 500, 257, 204, white, "center");
+      rect(g, 248, 518, 504, 918, blue ? "#a6e1ef" : "#231821");
+      rect(g, 237, 502, 526, 53, "#dbd2b6");
+      rect(g, 245, 1400, 510, 44, "#dbd2b6");
+      rect(g, 282, 568, 48, 791, "#ffffff30");
+      ink(g, blue ? "天然水" : "BLACK", 500, 890, 106, blue ? "#155981" : "#f9e4b7", "center");
+      ink(g, "TOKYO", 500, 1030, 70, blue ? "#155981" : "#f9e4b7", "center");
+      ink(g, blue ? "東京の水" : "香り、ひろがる。", 500, 1700, 91, white, "center");
+    },
+    384,
+  );
+  k.glow(x + 0.55, 1.43, z, 2.05, 1.8, 0x9ee9ff, 0.11);
 }
