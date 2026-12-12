@@ -774,3 +774,43 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .app.arrival[data-mode="guide"] .greybox-legend { bottom: var(--guide-corner-bottom); }
   .app.arrival.arrival-bottom[data-mode="guide"] .greybox-legend { left: max(16px, env(safe-area-inset-left)); right: auto; }
 }
+
+.cat-cameo-hud {
+  position: absolute;
+  z-index: 5;
+  inset: 42% auto auto 50%;
+  width: max-content;
+  max-width: min(320px, calc(100% - 32px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.cat-cameo-greet, .cat-cameo-reply:not(:empty) {
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--glass-strong);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 13px;
+  text-align: center;
+}
+.cat-cameo-greet {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 12px;
+  pointer-events: auto;
+}
+.cat-cameo-reply:not(:empty) {
+  position: absolute;
+  inset: auto 0 calc(100% + 6px);
+  padding: 6px 10px;
+  animation: cat-cameo-heart 1.8s ease-out both;
+}
+.cat-cameo-hud:has(.cat-cameo-greet[hidden]) { width: min(280px, calc(100% - 32px)); }
+@keyframes cat-cameo-heart {
+  from { opacity: 0; transform: translateY(6px); }
+  12%, 86% { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cat-cameo-reply:not(:empty) { animation: none; }
+}
