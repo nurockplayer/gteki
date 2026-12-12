@@ -733,7 +733,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     [...retail.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], low);
   // Phones keep the sign frames but not their rods: with rods all 119 frames are ~40k triangles, without ~19k.
   const signKit = await loadSignKit(THREE, ctx, kitManifest as KitManifest, low, { omitPhoneRods: true });
-  const fences = buildAccessFences(THREE, accessFences as AccessFences, toRenderer, kit.railed);
+  const fences = buildAccessFences(THREE, accessFences as AccessFences, toRenderer, kit.railed, ctx.previewNext);
   const { walkable, colliders, extra, meshesByRole, bridges } = assembleCollision(THREE, gltf.scene, {
     materialFor: (role) => mats.byRole[role],
     toRenderer,
