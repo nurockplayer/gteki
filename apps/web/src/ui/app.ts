@@ -49,6 +49,7 @@ import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
 import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
+import { ShopCuriosityHud } from "./shopCuriosityHud.ts";
 
 /** IANA time zone of the supported stations; routes are timed in it and waits name it. */
 const STATION_TIME_ZONE = "Asia/Tokyo";
@@ -216,6 +217,13 @@ export class App {
     addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
     addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
     this.root.classList.toggle("next", this.explorer.previewNext);
+    if (this.explorer.previewNext && avatarKind(params) === "cat") {
+      const curiosity = this.shopCuriosity = new ShopCuriosityHud(this.root, (poi) => this.setDestination(poi));
+      window.setInterval(() => {
+        const walking = this.stationReady && !this.coldOpen && !this.railRide && this.explorer.currentMode === "walk";
+        curiosity.update(walking ? this.explorer.getPose() : null, this.s.lang, performance.now());
+      }, 125);
+    }
     // The overview is framed into the part of the view the search panel leaves free (below it on a phone,
     // to its right on a desktop); the panel's own size changes refit it (see Explorer.setPanel).
     this.explorer.setPanel(this.ui.panel);
@@ -570,6 +578,7 @@ export class App {
   private openGeneration = 0;
   /** True only once the selected station's data and scene are both current; endpoint controls wait for it. */
   private stationReady = false;
+  private shopCuriosity?: ShopCuriosityHud;
 
   private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine"): Promise<void> {
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
@@ -587,6 +596,7 @@ export class App {
     // Drop the previous station's services now, not after the await: nothing may search or route
     // against the old bundle while the new one loads.
     this.stationReady = false;
+    this.shopCuriosity?.setStation(null);
     this.s.loaded = null;
     this.ui.minimap.setStation(null, this.s.lang);
     this.s.router = null;
@@ -639,6 +649,9 @@ export class App {
       return;
     }
     this.stationReady = true;
+    if (this.shopCuriosity && (entry.key === "shinjuku" || entry.key === "ikebukuro") && !this.explorer.sceneError) {
+      this.shopCuriosity.setStation(this.s.loaded.bundle);
+    }
     this.ui.railBtn.hidden = railDemoLink(entry.key) === null;
     const pois = this.s.loaded.bundle.pois;
     const from = pois.find((p) => p.id === fromId);

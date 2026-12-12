@@ -691,6 +691,7 @@ RailDemoLink	interface	apps/web/src/ui/railTravel.ts
 RailStationKey	type	apps/web/src/ui/railTravel.ts
 railDemoLink	function	apps/web/src/ui/railTravel.ts
 railStationName	function	apps/web/src/ui/railTravel.ts
+ShopCuriosityHud	class	apps/web/src/ui/shopCuriosityHud.ts
 shortStationLabel	function	apps/web/src/ui/shortStationLabel.ts
 SpawnOrigin	type	apps/web/src/ui/spawnHeading.ts
 spawnHeading	function	apps/web/src/ui/spawnHeading.ts
@@ -1405,6 +1406,10 @@ bakeZoneEnvMap	function	stations/shared/reflection-probes.ts
 buildZoneProbeScene	function	stations/shared/reflection-probes.ts
 createZoneEnvMap	function	stations/shared/reflection-probes.ts
 resolveNearestProbe	function	stations/shared/reflection-probes.ts
+ShopCuriosityController	class	stations/shared/shop-curiosity.ts
+ShopCuriosityPoi	interface	stations/shared/shop-curiosity.ts
+classifyShop	function	stations/shared/shop-curiosity.ts
+shopThought	function	stations/shared/shop-curiosity.ts
 StationLookEmitter	interface	stations/shared/station-look-v2.ts
 StationLookSegment	interface	stations/shared/station-look-v2.ts
 buildStationLookFields	function	stations/shared/station-look-v2.ts
