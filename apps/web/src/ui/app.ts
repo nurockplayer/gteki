@@ -126,7 +126,7 @@ export class App {
   private readonly editingSearch = { from: false, to: false };
   private panelFold!: PanelFold;
   private readonly identityView = new StationIdentityView();
-  private readonly book = new WalkBook(safeStorage());
+  private book: WalkBook | null = null;
   private railRide: RailRideDemo | null = null;
   private readonly ui = {
     stationSelect: el("select", "station-select"),
@@ -195,10 +195,11 @@ export class App {
 
   async start(): Promise<void> {
     const params = new URLSearchParams(location.search);
+    const previewNext = params.get("next") === "1";
     const freshOpening = params.get("open") !== "search" && !params.has("from") && !params.has("to");
     this.coldOpen = freshOpening && (params.get("station") ?? "shinjuku") === "shinjuku";
     if (this.coldOpen) this.panelFold.fold();
-    this.layout();
+    this.layout(previewNext);
     const look = resolveStationLook(params);
     this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, {
       onMode: (mode) => this.onMode(mode),
@@ -214,7 +215,7 @@ export class App {
         const poi = this.s.loaded?.bundle.pois.find((p) => p.id === id);
         if (poi) this.setDestination(poi);
       },
-    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext: params.get("next") === "1", look });
+    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext, look });
     this.explorer.coldOpenStreet = this.coldOpen;
     // A hidden or back-forward-cached page gives its WebGL memory back; a restored one reloads (#1392).
     addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
@@ -265,7 +266,8 @@ export class App {
 
   // ---- Layout ----------------------------------------------------------------------
 
-  private layout(): void {
+  private layout(previewNext = false): void {
+    this.book = previewNext ? new WalkBook(safeStorage()) : null;
     this.root.innerHTML = "";
     this.root.className = "app";
     this.root.dataset.mode = "overview";
@@ -306,7 +308,9 @@ export class App {
       button.onclick = () => { topMore.open = false; this.openJournal(); };
       return button;
     };
-    menuItems.append(el("nav", "landmark-picker"), journalLink(), this.ui.feedbackBtn);
+    menuItems.append(el("nav", "landmark-picker"));
+    if (this.book) menuItems.append(journalLink());
+    menuItems.append(this.ui.feedbackBtn);
     topMore.append(menuItems);
     this.ui.feedbackBtn.addEventListener("click", () => {
       topMore.open = false;
@@ -383,9 +387,12 @@ export class App {
     const search = el("button", "cold-open-search");
     const coldActions = el("div", "cold-open-actions");
     coldActions.append(overview, search);
-    const heading = el("div", "walk-heading");
-    heading.append(title, journalLink());
-    cold.append(heading, guide, coldActions);
+    if (this.book) {
+      const heading = el("div", "walk-heading");
+      heading.append(title, journalLink());
+      cold.append(heading);
+    } else cold.append(title);
+    cold.append(guide, coldActions);
     cold.hidden = true;
     this.root.classList.toggle("cold-opening", this.coldOpen);
     guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
@@ -468,7 +475,8 @@ export class App {
 
   private layoutText(): void {
     const t = this.t;
-    this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, this.book); });
+    const book = this.book;
+    if (book) this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, book); });
     this.ui.greyboxLegend.textContent = t.greyboxLegend;
     this.root.querySelector<HTMLElement>(".tagline")!.textContent = t.tagline;
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
@@ -729,11 +737,12 @@ export class App {
 
   private openJournal(controls = false): void {
     const { loaded, lang, destination, route } = this.s;
-    if (!this.stationReady || !loaded) return;
+    const book = this.book;
+    if (!book || !this.stationReady || !loaded) return;
     const resume = this.explorer.currentMode === "guide" && !this.explorer.guidePaused && !this.arrived;
     if (resume) this.explorer.setGuidePaused(true);
     openWalkJournal(this.root, {
-      lang, book: this.book, station: loaded.key, bundle: loaded.bundle, destination, controls,
+      lang, book, station: loaded.key, bundle: loaded.bundle, destination, controls,
       onClose: () => { if (resume && route === this.s.route) this.explorer.setGuidePaused(false); },
       onWalk: walk => void this.startWalk(walk),
       onPlace: poi => { this.dismissColdOpen(); this.leaveGuide(); this.setDestination(poi); },
@@ -761,9 +770,10 @@ export class App {
 
   private recordArrival(): void {
     const { loaded, origin, destination, instructions } = this.s;
-    if (!loaded || !destination || this.endsOnConnector() || instructions.at(-1)?.modeledEnd || this.provisionalExit(destination)) return;
-    this.book.arrive(loaded.key, origin?.kind === "poi" ? origin.poi.id : undefined, destination.id);
-    this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, this.book); });
+    const book = this.book;
+    if (!book || !loaded || !destination || this.endsOnConnector() || instructions.at(-1)?.modeledEnd || this.provisionalExit(destination)) return;
+    book.arrive(loaded.key, origin?.kind === "poi" ? origin.poi.id : undefined, destination.id);
+    this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, book); });
   }
 
   /** Short playable JR Saikyo demo: a ride scene, not a surveyed station-to-platform path. */
@@ -1989,8 +1999,8 @@ export class App {
   private guideBox(ins: Instruction): HTMLElement {
     const box = el("div", "hud-line");
     const { loaded, origin, destination, activeInstruction, instructions, lang } = this.s;
-    const walk = loaded && origin?.kind === "poi" && destination && matchingWalk(loaded.key, origin.poi.id, destination.id);
-    if (walk) box.append(walkMilestone(walk, lang, this.book, activeInstruction, instructions.length - 1, this.arrived, () => this.openJournal()));
+    const walk = this.book && loaded && origin?.kind === "poi" && destination && matchingWalk(loaded.key, origin.poi.id, destination.id);
+    if (walk && this.book) box.append(walkMilestone(walk, lang, this.book, activeInstruction, instructions.length - 1, this.arrived, () => this.openJournal()));
     const exit = this.provisionalExit(this.s.destination);
     if (exit) box.append(el("p", "guide-provisional-note", this.provisionalNote()));
     if (this.escalatorSpan && !this.arrived) {
@@ -2129,7 +2139,7 @@ export class App {
     // non-input target. Track the end of composition document-wide so no guide shortcut fires from it.
     document.addEventListener("compositionend", () => { this.compositionEndMs = performance.now(); }, true);
     window.addEventListener("keydown", (e) => {
-      if ((e.key === "?" || e.key.toLowerCase() === "j") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey &&
+      if (this.book && (e.key === "?" || e.key.toLowerCase() === "j") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey &&
           !isImeKeydown(e, this.compositionEndMs, performance.now(), true) &&
           shouldHandleGuideKey("next", e.target as HTMLElement | null, !!document.querySelector("dialog[open]"), this.railRide !== null)) {
         e.preventDefault();

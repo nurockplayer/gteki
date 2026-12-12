@@ -14,6 +14,7 @@ const root = document.createElement("div");
 const get = <T extends HTMLElement = HTMLButtonElement>(selector: string) => root.querySelector<T>(selector)!;
 const apps: App[] = [];
 beforeEach(() => {
+  vi.spyOn(window, "addEventListener");
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
   vi.stubGlobal("requestAnimationFrame", () => 0);
   // jsdom has the open property but no native dialog methods.
@@ -21,12 +22,16 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event("close")); };
 });
 
-function mount(lang: "ja" | "en") {
+function mount(lang: "ja" | "en", search = "?next=1") {
+  history.replaceState(null, "", `/${search}`);
   document.body.append(root);
   const instance = new App(root);
   apps.push(instance);
   const app = instance as unknown as {
-    layout(): void; bindGuideKeys(): void; renderHud(): void; stationReady: boolean;
+    layout(previewNext?: boolean): void; bindGuideKeys(): void; renderHud(): void; stationReady: boolean;
+    setOrigin(origin: { kind: "poi"; poi: (typeof bundle.pois)[number] }): void;
+    setDestination(poi: (typeof bundle.pois)[number]): void;
+    startGuide(): void;
     onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
     s: { destination: { id: string }; instructions: { stepIndexes: number[] }[] };
     explorer: unknown;
@@ -35,6 +40,7 @@ function mount(lang: "ja" | "en") {
   Object.assign(app.s, { lang, entries: [entry, { key: "ikebukuro" }], entry, loaded: { key: entry.key, bundle }, router: createRouter(bundle) });
   app.stationReady = true;
   const explorer = {
+    previewNext: new URLSearchParams(location.search).get("next") === "1",
     currentMode: "overview", guideTier: "walk", guidePaused: false, setOpeningShot() {}, getPose: () => null,
     showPois() {}, clearRoute() {}, showRoute() {}, focusPoints() {}, refitOverview() {}, setArrivalBeacon() {},
     stopGuide() {}, frameAll() {}, setCreditLine() {}, setRouteQuiet() {},
@@ -43,11 +49,14 @@ function mount(lang: "ja" | "en") {
     setGuidePaused: (v: boolean) => { explorer.guidePaused = v; },
   };
   app.explorer = explorer;
-  app.layout();
+  app.layout(explorer.previewNext);
   return { app, explorer };
 }
 
 afterEach(() => {
+  for (const [type, listener] of vi.mocked(window.addEventListener).mock.calls) {
+    if (type === "keydown") window.removeEventListener(type, listener);
+  }
   for (const app of apps.splice(0)) app.dispose();
   root.remove();
   localStorage.clear();
@@ -93,6 +102,26 @@ it("launches the first walk, shows progress, awards the ticket on arrival and pi
   expect(get(".journal-pin").getAttribute("aria-pressed")).toBe("true");
   get(".journal-close").click();
   expect(explorer.guidePaused).toBe(false);
+});
+
+it("leaves the default URL's opening, shortcuts and guide free of the journal", () => {
+  const { app } = mount("en", "");
+  expect.soft(root.querySelectorAll(".journal-link")).toHaveLength(0);
+  app.bindGuideKeys();
+  for (const key of ["j", "?"]) {
+    const press = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(press);
+    expect.soft(press.defaultPrevented).toBe(false);
+    expect.soft(get("dialog[open]")).toBeNull();
+    root.querySelector<HTMLDialogElement>("dialog[open]")?.close();
+  }
+  app.setOrigin({ kind: "poi", poi: bundle.pois.find(p => p.id === "poi:exit:1")! });
+  app.setDestination(bundle.pois.find(p => p.id === "poi:platform:oedo")!);
+  app.startGuide();
+  expect.soft(get(".walk-progress")).toBeNull();
+  app.onGuideProgress({ s: 300, stepIndex: -1, done: true });
+  expect.soft(get(".walk-reward")).toBeNull();
+  expect(localStorage.getItem("gteki.walkBook.v1")).toBeNull();
 });
 
 it("opens localized controls with ? outside text fields and keeps guide shortcuts inside the dialog", () => {
