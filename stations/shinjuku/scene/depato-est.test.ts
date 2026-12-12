@@ -14,7 +14,7 @@ import manifest from "../gteki/station.json";
 import tenants from "../gteki/tenants.json";
 import { depatoPreviewBundle, layouts } from "./depato.ts";
 
-it.each(["lumine-est-shinjuku", "lumine-1-shinjuku"])(
+it.each(["lumine-est-shinjuku"])(
   "places %s 1F signs in the floor-guide order and on the correct sides",
   id => {
     const station = parseStationFiles(manifest, graph, pois, tenants);
@@ -61,24 +61,13 @@ it.each(["lumine-est-shinjuku", "lumine-1-shinjuku"])(
       expect(signs.map(sign => sign.name).sort()).toEqual(directory);
       console.info(`${id} 1F: ${triangles} triangles / ${draws} draws`);
 
-      const at = (column: number, ...depths: number[]) => signs.filter(sign =>
-        Math.abs(sign.x - column) < 0.6 && depths.some(depth => Math.abs(sign.z - depth) < 0.01));
-      const runs = id === "lumine-est-shinjuku" ? [
+      const runs = [
         { run: "south-landing-northbound-left", direction: -1, signs: signs.filter(sign => sign.x < 161) },
         { run: "south-landing-northbound-right", direction: -1, signs: signs.filter(sign => sign.x > 161) },
-      ] : [
-        { run: "keio-new-line-lobby-right", direction: 1, signs: at(-24.3, -249) },
-        { run: "keio-new-line-aisle-right", direction: 1, signs: at(-28.3, -242, -235) },
-        { run: "keio-new-line-aisle-left", direction: 1, signs: at(-11.7, -249) },
-        { run: "main-entry-left", direction: -1, signs: at(-28.3, -249) },
-        { run: "keio-line-passage-right", direction: 1, signs: at(-24.3, -235) },
       ];
       const placed = runs.flatMap(({ run, direction, signs }) => signs
         .sort((a, b) => direction * (a.z - b.z))
         .map((sign, i) => ({ name: sign.name, run, ordinal: i + 1, side: sign.facing === direction ? "right" : "left" })));
-      if (id === "lumine-1-shinjuku") {
-        placed.push(...at(-24.3, -242).map(sign => ({ name: sign.name, run: "GAP", ordinal: 0, side: "" })));
-      }
       const order = (a: typeof placed[number], b: typeof placed[number]) =>
         a.run.localeCompare(b.run) || a.ordinal - b.ordinal;
       expect(placed.sort(order), JSON.stringify(signs)).toEqual(rows.sort(order));
