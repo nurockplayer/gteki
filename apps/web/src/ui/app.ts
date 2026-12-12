@@ -1399,17 +1399,39 @@ export class App {
     const failureText = tieStatus && tieStatus !== "stepFreeTie" ? this.t.merchant[tieStatus]
       : this.s.noPath ? noPathView(this.t, this.s.noPath)?.text
       : !best.ok && best.reason === "unknown_goal" && isUnlocatedShop(destination) ? this.t.shopNoRoute : undefined;
-    this.ui.live.announce(routeLiveMessage(this.t, best, failureText));
     if (best.ok) {
       // Baked navmesh paths are public-graph data: the private build keeps its graph polylines (gteki-private#4).
       const nav = PRIVATE_BUILD ? null : this.explorer.navmeshRoutePaths();
       this.s.polyline = routePolyline(loaded.bundle, best, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins);
       const first = this.s.polyline[0];
+      let approachInstruction: Instruction | undefined;
       if (shopRow && first) {
+        // Give the preview approach its own instruction without renumbering the graph steps.
+        const stepIndex = best.steps.length;
         const start = { ...first, ...shopRow, zKnown: false };
-        const aroundStairs = { ...start, y: 192.8, stepIndex: 0 };
-        const approach = this.explorer.previewWalkLeg(start, [aroundStairs, { ...first, stepIndex: 0 }]);
+        const aroundStairs = { ...start, y: 192.8, stepIndex };
+        const approach = this.explorer.previewWalkLeg(start, [aroundStairs, { ...first, stepIndex }]);
         this.s.polyline = approach ? [start, ...approach, ...this.s.polyline.slice(1)] : [];
+        if (approach) {
+          const lengths = Array<number>(best.steps.length + 1).fill(0);
+          for (let i = 1; i < this.s.polyline.length; i++) {
+            const a = this.s.polyline[i - 1]!;
+            const b = this.s.polyline[i]!;
+            lengths[b.stepIndex] = lengths[b.stepIndex]! + Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+          }
+          const distanceM = lengths[stepIndex]!;
+          const estimatedSeconds = best.steps.reduce((seconds, step, i) => {
+            if (step.mode === "elevator") return seconds + ROUTE_PACE.elevatorSeconds;
+            const pace = step.mode === "stairs" ? ROUTE_PACE.stairsMps
+              : step.mode === "escalator" ? ROUTE_PACE.escalatorMps : ROUTE_PACE.walkMps;
+            return seconds + lengths[i]! / pace;
+          }, best.waitSeconds + distanceM / ROUTE_PACE.walkMps);
+          this.s.route = { ...best, totalLengthM: polylineLengthM(this.s.polyline), estimatedSeconds };
+          approachInstruction = {
+            kind: "walk", stepIndexes: [stepIndex], distanceM, vertical: null,
+            toFloorId: first.floorId, text: this.t.b1ApproachLeg(Math.round(distanceM)),
+          };
+        }
       }
       if (!this.s.polyline.length) {
         this.s.route = { ok:false, reason:"no_path", message:"No continuous navmesh guide path" };
@@ -1419,6 +1441,7 @@ export class App {
       }
       this.shopRowRoute = Boolean(shopRow);
       this.s.instructions = describeRoute(loaded.bundle, best, this.s.lang, destinationExit ?? destination, !shopRow && origin.kind === "poi" ? origin.poi : undefined);
+      if (approachInstruction) this.s.instructions.splice(1, 0, approachInstruction);
       if (destinationExit) {
         const arrival = this.s.instructions.at(-1)!;
         const separator = this.s.lang === "ja" ? "。" : ". ";
@@ -1433,6 +1456,7 @@ export class App {
         this.addSeibuPreview(loaded.bundle, best);
       }
     }
+    this.ui.live.announce(routeLiveMessage(this.t, this.s.route, failureText));
     this.renderSheet();
   }
 
