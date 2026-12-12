@@ -31,7 +31,8 @@ const station = day ? "ikebukuro" : "shinjuku";
 const face = day ? ikebukuro.platforms.find((p) => p.number === 6)! : shinjuku.platforms[0]!;
 // The Ikebukuro lane describes each half of a two-face island separately.
 const spec: Platform = { station, width: face.width_m * (day ? 2 : 1), length: face.length_m, number: face.number };
-const low = matchMedia("(max-width:720px), (pointer:coarse)").matches;
+// Match the explorer's small-screen budget, including short landscape displays.
+const low = matchMedia("(max-width:720px), (pointer:coarse)").matches || Math.min(screen.width, screen.height) < 700;
 const h = spec.width / 2,
   end = spec.length / 2;
 const number = day ? "13" : "17";
@@ -241,7 +242,9 @@ async function play() {
   const scene = new T.Scene();
   scene.background = new T.Color(day ? 0xffce95 : 0x192947);
   scene.fog = new T.FogExp2(day ? 0xffddb0 : 0x30455f, 0.014);
+  let redraw = true;
   const resize = () => {
+    redraw = true;
     camera.aspect = innerWidth / innerHeight;
     camera.fov = camera.aspect < 1 ? 74 : 61;
     camera.updateProjectionMatrix();
@@ -554,6 +557,7 @@ async function play() {
   el("sound").onclick = audio.toggle;
   el("menu").onclick = () => {
     map.showModal();
+    audio.update(0);
     keys.clear();
     auto = false;
   };
@@ -685,6 +689,10 @@ async function play() {
   function step(now: number) {
     const dt = T.MathUtils.clamp((now - previous) / 1000, 0.001, 0.064);
     previous = now;
+    // Keep a still frame behind the menu. Let the browser handle interaction
+    // without queuing more shadow and reflection passes while the game is paused.
+    if (map.open && !redraw) return;
+    redraw = false;
     seconds += dt;
     const state = platform.update(seconds);
     if (opened !== state.open) audio.melody(state.open ? [659, 784, 988] : [784, 660]);

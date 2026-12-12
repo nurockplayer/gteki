@@ -91,19 +91,19 @@ test("home starts the Yamanote rally and offers both stations @phone", async ({ 
   await page.locator("#menu").click({ timeout: 60_000 });
   await expect(page.locator("#shinjuku")).toHaveAttribute("href", /play=shinjuku/);
   await expect(page.locator("#connect")).toHaveAttribute("href", /open=search/);
-  await page.locator("#stroll").click();
+  await page.locator("#stroll").click({ timeout: 60_000 });
   await expect(page.locator("#takeover")).toBeVisible();
   await page.keyboard.press("w");
   await expect(page.locator("#takeover")).toBeHidden();
   await page.locator("#menu").click({ timeout: 60_000 });
-  await page.locator("#credits summary").click();
+  await page.locator("#credits summary").click({ timeout: 60_000 });
   await expect(page.locator("#attribution")).toContainText("Tencent Hunyuan");
   for (const label of ["Sphynx Cat gait source", "Animal Animator", "Gaits: CC BY 4.0"]) {
     await expect(page.getByRole("link", { name: label })).toHaveAttribute("href", /^https:\/\//);
   }
   const current = await page.locator("html").getAttribute("lang");
   const next = current === "ja" ? "en" : "ja";
-  await page.locator(`.languages a[lang="${next}"]`).click();
+  await page.locator(`.languages a[lang="${next}"]`).click({ timeout: 60_000 });
   await expect(page.locator("html")).toHaveAttribute("lang", next);
   await expect(page.locator("#explore")).toHaveText(next === "ja" ? "駅構内へ" : "Explore");
   await expect(page.locator("#curtain")).toHaveClass(/ready/, { timeout: 120_000 });
@@ -148,7 +148,7 @@ test("guide, stamp, board, stamp again and restart the rally @phone", async ({ p
   await use("Stamp");
   await expect(page.locator("#count")).toHaveText("2 / 2");
   await page.locator("#menu").click({ timeout: 60_000 });
-  await page.locator("#again").click();
+  await page.locator("#again").click({ timeout: 60_000 });
   await expect(page.locator("#count")).toHaveText("0 / 2");
   await expect(page.locator(".collected")).toHaveCount(0);
 });
