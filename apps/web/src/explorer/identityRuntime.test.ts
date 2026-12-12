@@ -93,6 +93,36 @@ it("bounds walking POI rays and hides and restores a label within 250 ms across 
   }
 });
 
+it("reuses commuter visibility rays between walking frames until they expire or the view cuts", () => {
+  const { e, root } = runtime();
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(2, 4), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  wall.position.set(20, 0, -10);
+  root.add(wall);
+  e.scene.updateMatrixWorld(true);
+  e.buildOccluders(root);
+  e.mode = "walk";
+  e.subjectLabelTime = 0;
+  e.camera.updateMatrixWorld();
+  const body = [new THREE.Vector3(-0.2, 0, 0), new THREE.Vector3(0.2, 0, 0), new THREE.Vector3(0, 0.5, 0), new THREE.Vector3(0, -0.5, 0)];
+  e.stationScene.forEachCommuterUpperBody = (visit: (v: THREE.Vector3[], m: THREE.Matrix4, i: number) => void) =>
+    visit(body, new THREE.Matrix4().makeTranslation(0, 0, -6), 3);
+  const rays = vi.spyOn(e, "labelOccluded");
+  const frame = () => {
+    rays.mockClear();
+    e.subjectLabelTime += 1 / 60;
+    const boxes = e.poiSubjects(false);
+    expect(boxes).toHaveLength(1);
+    return rays.mock.calls.length;
+  };
+  expect(frame()).toBeGreaterThan(0);
+  expect(frame()).toBe(0);
+  e.subjectLabelTime += 0.2;
+  expect(frame()).toBeGreaterThan(0);
+  e.camera.position.z += 1.5;
+  e.camera.updateMatrixWorld();
+  expect(frame()).toBeGreaterThan(0);
+});
+
 describe("initial identity placement", () => {
   it("applies once per open, never on later walkFrom, overview re-entry or seek", () => {
     const { e } = runtime();

@@ -135,6 +135,11 @@ const LABEL_RAYS = { low: { count: 6, ms: 0.6 }, high: { count: 16, ms: 1.5 } } 
 const LABEL_MOVING_RAYS = { low: 4, high: 8 } as const;
 const LABEL_MOVING_RECHECK_MS = 80;
 /**
+ * Commuter and cat visibility rays (poiSubjects) are reused for this long (s of play time; 1-2x, staggered by
+ * commuter) while boxes are re-projected every frame. A cut (camera jump) or mode change drops them (#2162).
+ */
+const SUBJECT_RAY_TTL_S = 0.1;
+/**
  * Labels are re-checked this often (ms) even with a still camera, so moving parts (doors, escalator
  * steps) and render-state changes (hidden, faded or relayered meshes) are followed.
  */
@@ -517,6 +522,8 @@ export class Explorer {
   private declutterControl?: DOMRect;
   private subjectLabelTime = 0;
   private subjectLabelHold?: Map<string, number>;
+  /** poiSubjects ray results per commuter part ("instance:part", cat "cat"), keyed by vertex index (-1 = centre), and the view they were cast from. */
+  private subjectRays?: { parts: Map<string, { at: number; clear: Map<number, boolean> }>; pos: THREE.Vector3; quat: THREE.Quaternion; mode: string };
   private readonly viewSize = { w: 1, h: 1 };
   /** The routable slice's bounds (renderer frame), or null when the bundle has no usable edge. */
   private routableBox: THREE.Box3 | null = null;
@@ -3192,21 +3199,37 @@ export class Explorer {
     const frustum = new THREE.Frustum().setFromProjectionMatrix(viewProjection);
     const sphere = new THREE.Sphere(new THREE.Vector3(), 0.85);
     const torso = new THREE.Box3();
-    const project = (p: THREE.Vector3) => {
+    // Commuter vertices keep no world copy: a ray that needs one rebuilds it from the posed source (worldOf).
+    const project = (p: THREE.Vector3, index: number, keep: boolean) => {
       point.copy(p).applyMatrix4(viewProjection);
-      if (Math.abs(point.z) <= 1) return { x: (1 + point.x) * w / 2, y: (1 - point.y) * h / 2, world: p.clone() };
+      if (Math.abs(point.z) <= 1) return { x: (1 + point.x) * w / 2, y: (1 - point.y) * h / 2, world: keep ? p.clone() : null, index };
     };
-    const clear = (p: THREE.Vector3) =>
-      this.labelOccluded({ obj: { getWorldPosition: target => target.copy(p) }, occluded: "none" }, { segmentOnly: true, visualOnly: true }) === "none";
+    // Visibility changes far slower than the frame rate: reuse each ray for SUBJECT_RAY_TTL_S unless the view cut.
+    const now = this.subjectLabelTime;
+    const last = this.subjectRays ??= { parts: new Map(), pos: new THREE.Vector3(Infinity, 0, 0), quat: new THREE.Quaternion(), mode: "" };
+    if (last.mode !== this.mode || camera.position.distanceToSquared(last.pos) > 1 || camera.quaternion.angleTo(last.quat) > 0.35) last.parts.clear();
+    last.pos.copy(camera.position);
+    last.quat.copy(camera.quaternion);
+    last.mode = this.mode;
+    const raysFor = (key: string, stagger: number) => {
+      let rays = last.parts.get(key);
+      if (!rays || now < rays.at || now - rays.at >= SUBJECT_RAY_TTL_S * (1 + (stagger & 3) / 4)) last.parts.set(key, rays = { at: now, clear: new Map() });
+      return rays.clear;
+    };
+    const clear = (at: () => THREE.Vector3, rays: Map<number, boolean>, index: number) => {
+      let result = rays.get(index);
+      if (result === undefined) {
+        const p = at();
+        result = this.labelOccluded({ obj: { getWorldPosition: target => target.copy(p) }, occluded: "none" }, { segmentOnly: true, visualOnly: true }) === "none";
+        rays.set(index, result);
+      }
+      return result;
+    };
     type Vertex = NonNullable<ReturnType<typeof project>>;
     // Most edges need one ray. If an edge is hidden, work inward to the first visible posed vertex.
-    const visibleBounds = (vertices: Vertex[]): ScreenRect | null => {
+    const visibleBounds = (vertices: Vertex[], rays: Map<number, boolean>, worldOf: (p: Vertex) => THREE.Vector3): ScreenRect | null => {
       if (!vertices.length) return null;
-      const checked = new Map<Vertex, boolean>();
-      const visible = (p: Vertex) => {
-        if (!checked.has(p)) checked.set(p, clear(p.world));
-        return checked.get(p);
-      };
+      const visible = (p: Vertex) => clear(() => worldOf(p), rays, p.index);
       const edge = (axis: "x" | "y", direction: number, limit: number) => {
         const first = vertices.reduce((a, b) => direction * a[axis] < direction * b[axis] ? a : b);
         const clamp = (n: number) => Math.max(0, Math.min(limit, n));
@@ -3221,8 +3244,8 @@ export class Explorer {
     };
     const subjects = new Map<number, ReturnType<Explorer["poiSubjects"]>[number]>();
     const view = { x0: 0, y0: 0, x1: w, y1: h };
-    const add = (kind: "cat" | "commuter", instance: number, vertices: Vertex[]) => {
-      const box = visibleBounds(vertices);
+    const add = (kind: "cat" | "commuter", instance: number, vertices: Vertex[], rays: Map<number, boolean>, worldOf: (p: Vertex) => THREE.Vector3) => {
+      const box = visibleBounds(vertices, rays, worldOf);
       if (!box || !intersectsRect(view, box)) return;
       const subject = subjects.get(instance);
       if (subject) {
@@ -3232,13 +3255,16 @@ export class Explorer {
         subject.box.y1 = Math.max(subject.box.y1, box.y1);
       } else subjects.set(instance, { kind, instance, box });
     };
+    const parts = new Map<number, number>();
     this.stationScene?.forEachCommuterUpperBody?.((vertices, matrix, instance) => {
+      const part = parts.get(instance) ?? 0;
+      parts.set(instance, part + 1);
       // Cull each posed body part before projecting its vertices.
       sphere.center.copy(vertices[0]!).applyMatrix4(matrix);
       if (!frustum.intersectsSphere(sphere)) return;
       const points: Vertex[] = [];
-      for (const vertex of vertices) {
-        const p = project(world.copy(vertex).applyMatrix4(matrix));
+      for (let i = 0; i < vertices.length; i++) {
+        const p = project(world.copy(vertices[i]!).applyMatrix4(matrix), i, false);
         if (p) points.push(p);
       }
       const inView = points.filter(p => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h);
@@ -3259,25 +3285,31 @@ export class Explorer {
         if (!intersectsRect(view, box)) return;
       }
       const samples = inView.length ? inView : points;
-      const centre = world.set(0, 0, 0);
-      for (const p of samples) centre.add(p.world);
-      centre.multiplyScalar(1 / samples.length);
+      // The crowd reuses `vertices` and `matrix` between visits, so world points are rebuilt only inside this one.
+      const worldOf = (p: Vertex) => p.world ??= vertices[p.index]!.clone().applyMatrix4(matrix);
+      const centre = () => {
+        const c = new THREE.Vector3();
+        for (const p of samples) c.add(worldOf(p));
+        return c.multiplyScalar(1 / samples.length);
+      };
       // Fully hidden people are common behind the hall walls. Check the centre and four edges first.
       const silhouette = [samples.reduce((a, b) => a.x < b.x ? a : b), samples.reduce((a, b) => a.x > b.x ? a : b),
         samples.reduce((a, b) => a.y < b.y ? a : b), samples.reduce((a, b) => a.y > b.y ? a : b)];
-      if (clear(centre) || silhouette.some(p => clear(p.world))) add("commuter", instance, points);
+      const rays = raysFor(`${instance}:${part}`, instance);
+      if (clear(centre, rays, -1) || silhouette.some(p => clear(() => worldOf(p), rays, p.index))) add("commuter", instance, points, rays, worldOf);
     });
     if (includeCat) {
       const cat: Vertex[] = [];
+      let index = 0;
       this.avatar.traverseVisible(object => {
         const mesh = object as THREE.Mesh;
         if (!mesh.isMesh || !mesh.layers.test(camera.layers)) return;
         for (let i = 0; i < mesh.geometry.attributes.position!.count; i++) {
-          const p = project(mesh.getVertexPosition(i, world).applyMatrix4(mesh.matrixWorld));
+          const p = project(mesh.getVertexPosition(i, world).applyMatrix4(mesh.matrixWorld), index++, true);
           if (p) cat.push(p);
         }
       });
-      add("cat", -1, cat);
+      add("cat", -1, cat, raysFor("cat", 0), p => p.world!);
     }
     return [...subjects.values()];
   }
