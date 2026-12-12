@@ -123,6 +123,8 @@ export interface StationScene {
   openings?: { center: THREE.Vector3; along: THREE.Vector3; across: THREE.Vector3; width: number; depth: number; height: number }[];
   /** Called with the walker position in renderer coordinates to load nearby extensions. */
   approach?(position: THREE.Vector3): void;
+  /** Updates a staged escalator cue and returns the cat's head turn in radians. */
+  rideCue?(position: THREE.Vector3, riding: boolean): number | undefined;
   /** Start optional presentation downloads after the host renders its first controllable walk frame. */
   startPlayablePresentation?(): void;
   /** The reachable prop's world position; null outside its interaction window. */

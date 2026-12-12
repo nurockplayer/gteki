@@ -1,11 +1,81 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
 import { createRouter } from "@gteki/navigation";
+import { ESCALATOR_MPS } from "@gteki/scene-api";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
+import plan from "../data/plan.json" with { type: "json" };
 import { buildOpeningCommuter } from "../gteki/episode-commuter.ts";
 import { crowdEdges } from "../gteki/explorer-crowd.ts";
 import buildEpisode from "../gteki/shinjuku-episode.ts";
+import { buildLayout, stairShaftGroups, type Plan, type XYZ } from "../scene/layout.ts";
+
+it("shaft cues", () => {
+  const { bundle } = loadShinjukuBundle();
+  const route = createRouter(bundle).route(
+    bundle.pois.find(poi => poi.id === "poi:exit:1")!.connectorNodeIds,
+    bundle.pois.find(poi => poi.id === "poi:platform:oedo")!.connectorNodeIds,
+    { fare: "ticketed", stepFree: false },
+  );
+  if (!route.ok) throw new Error(`Platform route failed: ${route.reason}`);
+  const layout = buildLayout(bundle, plan as unknown as Plan);
+  const shafts = stairShaftGroups(layout.runs);
+  const toRenderer = ({ x, y, z }: XYZ) => new THREE.Vector3(x, z, -y);
+  const runs = route.steps.filter(step => step.mode === "escalator")
+    .map(step => layout.runs.find(run => run.edgeId === step.edgeId)!)
+    .filter(run => run.a.z > run.b.z);
+  expect(runs.map(run => run.edgeId)).toHaveLength(2);
+
+  const envMap = new THREE.Texture();
+  const { edges, lanes } = crowdEdges(bundle, id => layout.nodeZ.get(id)!);
+  const crowd = buildCrowd(THREE, edges, (x, y, z) => new THREE.Vector3(x, z, -y), 1, envMap, lanes);
+  const commuter = buildOpeningCommuter(THREE, crowd.commuterParts, envMap, new THREE.Vector3(-55.96, -8, -210.32), 0.95);
+  const episode = buildEpisode(THREE, crowd.commuterParts, envMap, -8, commuter, layout.runs);
+  try {
+    for (const down of runs) {
+      const up = shafts.find(shaft => shaft.includes(down))!
+        .filter(run => run.travel === 1 && Math.abs(run.b.z - down.a.z) < 0.35 && Math.abs(run.a.z - down.b.z) < 0.35)
+        .sort((a, b) => toRenderer(a.b).distanceTo(toRenderer(down.a)) - toRenderer(b.b).distanceTo(toRenderer(down.a)))[0]!;
+      const top = toRenderer(down.a), bottom = toRenderer(down.b);
+      const upFoot = toRenderer(up.a), upAxis = toRenderer(up.b).sub(upFoot);
+      const rideSeconds = top.distanceTo(bottom) / ESCALATOR_MPS;
+      const cat = top.clone();
+      let appearances = 0, passes = 0, reacting = false;
+      let visible = false, difference = -Infinity;
+      for (let seconds = 0; seconds < rideSeconds; seconds += 0.1) {
+        cat.lerpVectors(top, bottom, seconds / rideSeconds);
+        const glance = episode.rideCue?.(cat, true);
+        const rider = episode.rider;
+        if (rider?.visible) {
+          if (!visible) appearances++;
+          const offset = rider.position.clone().sub(upFoot);
+          const along = offset.dot(upAxis) / upAxis.lengthSq();
+          expect(along).toBeGreaterThan(0);
+          expect(along).toBeLessThan(1);
+          expect(offset.addScaledVector(upAxis, -along).length()).toBeLessThan(0.18);
+          const height = rider.position.y - cat.y;
+          if (visible && difference < 0 && height >= 0) {
+            passes++;
+            reacting = Boolean(glance);
+            expect(commuter.root.position.clone().sub(cat).dot(bottom.clone().sub(top).normalize())).toBeGreaterThan(3.4);
+            expect(commuter.mat.parent).toBe(commuter.rig.limbs[1]!.hand);
+          }
+          difference = height;
+        }
+        visible = Boolean(rider?.visible);
+        episode.update(0.1);
+      }
+      expect({ appearances, passes, reacting }, `${down.edgeId} alongside ${up.edgeId}`)
+        .toEqual({ appearances: 1, passes: 1, reacting: true });
+      episode.rideCue?.(bottom, false);
+    }
+  } finally {
+    episode.dispose();
+    commuter.dispose();
+    crowd.dispose();
+    envMap.dispose();
+  }
+}, 15_000);
 
 it("B4 recognition", () => {
   const envMap = new THREE.Texture();
