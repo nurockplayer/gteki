@@ -382,7 +382,7 @@ export class App {
     const search = el("button", "cold-open-search");
     const coldActions = el("div", "cold-open-actions");
     coldActions.append(overview, search);
-    cold.append(title, guide, coldActions, play.cloneNode(true));
+    cold.append(title, guide, coldActions);
     cold.hidden = true;
     this.root.classList.toggle("cold-opening", this.coldOpen);
     guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
