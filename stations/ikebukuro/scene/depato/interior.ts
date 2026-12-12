@@ -380,7 +380,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const lumine=plan.input.store.id==="lumine-ikebukuro";
       const newoman=plan.input.store.id==="newoman-shinjuku" && l.floor.level==="1F";
       const palette=treatment?.palette??storePalette;
-      const floorColor=palette&&retailShell.floors[palette.floor], wallColor=palette&&retailShell.wall;
+      const parcoB1=parcoMain && l.floor.level==="B1";
+      const floorColor=palette&&retailShell.floors[palette.floor];
+      const wallColor=parcoB1?"#dfd1be":palette&&retailShell.wall;
       const retailHall=treatment?.finish==="retail-tile";
       const wallMarker=treatment?.wallMarker;
       const framedDirectory=treatment?.directory==="framed";
@@ -437,11 +439,14 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const shell=l.ceilingG?[l.ceilingG.clone(),l.wallG.clone()]:[l.wallG.clone()];
       shell.forEach((g,i)=>{
         const positions=g.getAttribute("position"), normals=g.getAttribute("normal"), colors:number[]=[];
+        // These unlit surfaces bake their finish into vertex colors. Give the soffit its own value.
+        const ceiling=i===0&&!l.rooftop;
+        const finish=ceiling&&parcoB1?"#f7eddf":wallColor;
         for(let v=0;v<positions.count;v++){
           // Keep the concourse-facing portal wall at its original station value.
           const stationSide=!newoman && (l.rooftop || i===1) && positions.getZ(v)<plan.bounds.front && normals.getZ(v)<-0.9;
           const warmEnd=wallMarker && positions.getZ(v)>wallMarker[1]-1;
-          const c=new THREE.Color(stationSide?"#9daaa7":wallColor??(i===0&&!l.rooftop?retailHall?"#fffcf4":"#fff2dc":retailHall?"#d5c8b8":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60"));colors.push(c.r,c.g,c.b);
+          const c=new THREE.Color(stationSide?"#9daaa7":finish??(ceiling?retailHall?"#fffcf4":"#fff2dc":retailHall?"#d5c8b8":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60"));colors.push(c.r,c.g,c.b);
         }
         g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
       });

@@ -57,7 +57,7 @@ it("shaft cues", () => {
           if (visible && difference < 0 && height >= 0) {
             passes++;
             reacting = Boolean(glance);
-            expect(commuter.root.position.clone().sub(cat).dot(bottom.clone().sub(top))).toBeGreaterThan(0);
+            expect(commuter.root.position.clone().sub(cat).dot(bottom.clone().sub(top).normalize())).toBeGreaterThan(3.4);
             expect(commuter.mat.parent).toBe(commuter.rig.limbs[1]!.hand);
           }
           difference = height;
