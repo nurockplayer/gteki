@@ -94,7 +94,18 @@ const plan = () => depatoLayout({
   floorTreatments: {
     B1: {
       display: "showcases", finish: "food-hall", directory: "framed",
-      features: [],
+      // Leave an open landing and a visible gap between the two-sided rows' cases.
+      features: ([1, -1] as const).flatMap((facing, side) => [81.8, 85.9, 90, 94.5].map((z, i) => ({
+        point: [15 - facing * 4.25, z] satisfies PlanPoint,
+        listing: i * 2 + side, facing, width: i < 2 ? 2.12 : 3.2,
+        fasciaDrop: i < 2 ? 0.30 : undefined,
+        goods: ([
+          ["#884221", "#b56314", "#cf8a32"],
+          ["#59311f", "#9e4923", "#b96a2a"],
+          ["#624120", "#9b521a", "#355728"],
+          ["#792e24", "#a74c24", "#bd862c"],
+        ] as const)[i * 2 + side],
+      }))),
       wallMarker: [26.9055, 167.03],
     },
     "1F": {
@@ -102,7 +113,10 @@ const plan = () => depatoLayout({
       features: [],
     },
   },
-  entrances: [{ level: "B1", point: [15,70], outsideNode: "sp_e" }, { level: "1F", point: [49.365,122.5], outsideNode: "depato-seibu-street" }],
+  entrances: [
+    { level: "B1", point: [15,70], outsideNode: "sp_e", inward: [0,1] },
+    { level: "1F", point: [49.365,122.5], outsideNode: "depato-seibu-street", inward: [-1,0] },
+  ],
 });
 
 // 2026-11-25 JST. The official 1F guide shows street access. Fit the door to the

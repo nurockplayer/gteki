@@ -500,7 +500,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       frames.push(...l.rails.map(g=>g.clone()));
       // Repeated shallow bays and a warm cove frame the main aisle without runtime lights.
-      const squareDoors=!plan.input.entrances.some(e=>e.inward);
+      const squareDoors=plan.input.store.id==="seibu-ikebukuro" || !plan.input.entrances.some(e=>e.inward);
       if(palette || squareDoors) {
       for(const axis of [0,1] as const){
         const cross=axis===0?1:0, lo=axis===0?plan.bounds.front:plan.bounds.left, hi=axis===0?plan.bounds.back:plan.bounds.right;
@@ -606,7 +606,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         signFace(marker,x,l.y+2.2,z,Math.PI);
       }
       if(!phone && l.counters.some(bay=>bay.dressed)){
-        const panels=l.counters.filter(bay=>bay.dressed).flatMap(({x,z,facing,showcaseWidth=l.counterWidth})=>[
+        const panels=l.counters.filter(bay=>bay.dressed && bay.fasciaDrop===undefined).flatMap(({x,z,facing,showcaseWidth=l.counterWidth})=>[
           cube(x+facing*0.52,l.y+0.745,z,0.014,0.35,showcaseWidth-0.16),
           ...[-1,1].map(side=>cube(x,l.y+0.745,z+side*(showcaseWidth-0.18)/2,1.04,0.35,0.014)),
         ]);
@@ -636,7 +636,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const leaves:T.BufferGeometry[]=[];
       const leaf=(x:number,z:number,yaw:number)=>leaves.push(new THREE.PlaneGeometry(1.3,2.6).toNonIndexed().rotateY(yaw).translate(x,l.y+1.3,z));
       for(const e of plan.input.entrances.filter(e=>e.level===l.floor.level)){
-        if(e.inward){
+        if(e.inward && !squareDoors){
           const [nx,nz]=e.inward,yaw=Math.atan2(nx,nz),tx=nz,tz=-nx;
           const [x,z]=e.point, facing=yaw+Math.PI;
           board(e.point[0],l.y+2.45,e.point[1],headerSlot,yaw,3.8,0.6);

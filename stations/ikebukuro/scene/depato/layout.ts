@@ -67,7 +67,7 @@ export interface DepatoInput {
     finish: "food-hall" | "retail-tile";
     directory?: "framed";
     replaceStock?: boolean;
-    features: { point: PlanPoint; listing: number; facing?: number; goods?: GoodsTones; display?: Display }[];
+    features: { point: PlanPoint; listing: number; facing?: number; width?: number; fasciaDrop?: number; goods?: GoodsTones; display?: Display }[];
     tables?: PlanPoint[];
     racks?: PlanPoint[];
     figures?: PlanPoint[];
@@ -145,7 +145,7 @@ type Display = "food" | "dining" | "fashion" | "accessories" | "beauty" | "neutr
 type RetailBayKind = "fragrance" | "boutique" | "accessories";
 type Counter = {
   x: number; z: number; facing: number; listing?: number; showcaseWidth?: number;
-  dressed?: boolean; kind?: RetailBayKind; display?: Display; goods?: GoodsTones;
+  dressed?: boolean; kind?: RetailBayKind; display?: Display; goods?: GoodsTones; fasciaDrop?: number;
 };
 
 function listingDisplay(category = ""): Display {
@@ -231,14 +231,14 @@ export function depatoFrontages(
   const palette = treatment?.palette ?? plan.input.palette;
   const showcases = treatment?.display === "showcases";
   const usesCase = (display: Display) => showcases || Boolean(palette && display === "food");
-  const featured: Counter[] = treatment?.features.map(({ point: [x, z], listing, facing = Math.sign(bank.x - x), goods, display: authoredDisplay }) => {
+  const featured: Counter[] = treatment?.features.map(({ point: [x, z], listing, facing = Math.sign(bank.x - x), width = 4, fasciaDrop, goods, display: authoredDisplay }) => {
     const category = tenants[listing]!.category ?? "";
     const display = authoredDisplay ?? (plan.input.store.id === "lumine-ikebukuro" && (category === "フラワー" || category === "時計") ? "accessories" :
       plan.input.store.id === "lumine-ikebukuro" && (category === "コスメショップ" || category === "フレグランス") ? "beauty" : listingDisplay(category));
     const kind = showcases ? undefined : display === "beauty" ? "fragrance" : display === "fashion" ? "boutique" :
       display === "accessories" ? "accessories" : undefined;
     const dressed = usesCase(display) || Boolean(palette && (category === "カフェ" || authoredDisplay === "dining"));
-    return { x, z, facing, listing, kind, display, goods, dressed, showcaseWidth: 4 };
+    return { x, z, facing, listing, kind, display, goods, fasciaDrop, dressed, showcaseWidth: width };
   }) ?? [];
   for (const { point: [x, z], tenant } of showcase?.bays ?? []) {
     const listing = tenants.findIndex(name => name.ja === tenant);
@@ -266,6 +266,10 @@ export function depatoFrontages(
 
   let width = 4;
   let counters: Counter[] = defaults.filter(point => allows(point, width)).map(([x, z]) => ({ x, z, facing: x < bank.x ? 1 : -1 }));
+  if (plan.input.store.id === "seibu-ikebukuro" && level === "B1") {
+    // Keep stock cases out of the South Entrance landing and the gaps between authored bays.
+    counters = counters.filter(({ x, z }) => Math.abs(x - enter!.point[0]) > 6 || z >= 97);
+  }
   if (!showcases && !showcase && (listings.length > counters.length || listings.length > 80)) {
     width = 1.5;
     const prefix = `depato-${plan.input.store.id}-${level}-`;
@@ -300,21 +304,23 @@ export function depatoFrontages(
     }
     counters = rows.sort((a,b) => a.distance - b.distance).flatMap(row => row.counters);
   } else {
-    counters.sort((a,b) => Math.hypot(a.x-(enter?.point[0] ?? bank.x),a.z-entranceZ) -
-      Math.hypot(b.x-(enter?.point[0] ?? bank.x),b.z-entranceZ));
+    // Fill the flanks of the showcase aisle before stocking the side rows.
+    const spine = ({ x }: Counter) => showcase && Math.abs(x - bank.x) < 2.4 ? 1 : 0;
+    const distance = ({ x, z }: Counter) => Math.hypot(x - (enter?.point[0] ?? bank.x), z - entranceZ);
+    counters.sort((a, b) => spine(b) - spine(a) || distance(a) - distance(b));
   }
   if (featured.length) {
     counters = counters.filter(({ x, z }) => !featured.some(bay => {
       const portal = bay.kind === "boutique" || bay.kind === "accessories";
       return Math.abs(x - bay.x + (portal ? bay.facing * 0.5 : 0)) < (portal ? 1.65 : 1.1) &&
-        Math.abs(z - bay.z) < (width + 4) / 2;
+        Math.abs(z - bay.z) < (width + (bay.showcaseWidth ?? 4)) / 2;
     }));
     const featuredListings = new Set(featured.map(bay => bay.listing));
     listings = listings.filter(listing => !featuredListings.has(listing));
   }
   const bays = counters.length + featured.length;
   const placed = Math.min(counters.length, listings.length);
-  if (!showcases && placed && (width === 1.5 || floor.tenant_coverage === "complete")) counters.length = placed;
+  if (placed && (floor.tenant_coverage === "complete" || (!showcases && width === 1.5))) counters.length = placed;
   counters = [...featured, ...counters.map((counter, i) => {
     const listing = listings[i];
     const display = treatment?.display === "categories" || palette ? listingDisplay(tenants[listing!]?.category) : undefined;
