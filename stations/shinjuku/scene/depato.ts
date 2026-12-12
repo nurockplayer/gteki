@@ -28,12 +28,13 @@ const estTreatment: DepatoInput["floorTreatments"] = {
       { point: [158.4, -476], listing: 4, facing: 1, goods: ["#6f6b63", "#cebea6", "#9c7868"] },
       { point: [163.6, -467.6], listing: 5, facing: -1, goods: ["#a57f59", "#d1b38b", "#7a6455"] },
       { point: [163.6, -480.5], listing: 6, facing: -1, goods: ["#536580", "#9299a1", "#d6b699"] },
-      { point: [163.6, -485], listing: 7, facing: -1, goods: ["#aa8567", "#c1ad83", "#77665b"] },
+      { point: [163.6, -485], listing: 7, facing: -1, display: "accessories", goods: ["#aa8567", "#c1ad83", "#77665b"] },
       { point: [163.6, -489.5], listing: 8, facing: -1, goods: ["#9c7059", "#647569", "#ba9b6f"] },
       { point: [163.6, -476], listing: 9, facing: -1, goods: ["#af7f96", "#dbc5bc", "#776180"] },
       { point: [158.4, -467.6], listing: 10, facing: 1, goods: ["#655c5a", "#6f7d90", "#987d65"] },
       { point: [158.4, -463.2], listing: 11, facing: 1, goods: ["#a56a48", "#cead75", "#5d6657"] },
     ],
+    figures: [[162.65, -475]],
     seating: [[165, -468.4], [165, -466.3]],
   },
 };
@@ -85,6 +86,24 @@ const newomanTreatments: DepatoInput["floorTreatments"] = {
       { point: [237.3, -184.8], facing: 1, listing: 11, goods: ["#967760", "#a78d76", "#6c7a80"] }, // SUPER a MARKET
     ],
     seating: [[257.4, -202.4], [257.8, -195.4], [257.8, -191.3], [257.8, -187.1], [255.3, -178.1]],
+  },
+};
+const lumine1Treatments: DepatoInput["floorTreatments"] = {
+  "1F": {
+    palette: { accent: "#526879", band: "#d3dce0", floor: "warm-grey" },
+    display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+    // Shop 4 flanks the sourced west door. Leave the cross-aisle straight to the stair bypass.
+    features: [
+      { point: [-26.5, -263], listing: 0, facing: -1, goods: ["#916447", "#c29c72", "#754f3d"] }, // 猿田彦珈琲
+      { point: [-16, -264.8], listing: 1, facing: -1, display: "accessories", goods: ["#a69978", "#747a81", "#a88267"] }, // HIROB
+      { point: [-28, -248.5], listing: 2, facing: 1, goods: ["#566352", "#7f765b", "#55575a"] }, // Barbour
+      { point: [-27, -255.1], listing: 3, facing: -1, display: "beauty" }, // The PERFUME OIL FACTORY
+      { point: [-8.8, -249.3], listing: 4, facing: -1, display: "fashion", goods: ["#6c7b91", "#586779", "#81746b"] }, // TOMORROWLAND
+      { point: [-28, -242.6], listing: 5, facing: 1, display: "fashion", goods: ["#8b685a", "#626975", "#aa9a7c"] }, // UNITED ARROWS
+      { point: [-13, -258.5], listing: 6, facing: -1, display: "food", goods: ["#b48151", "#d6ad77", "#8c5d3e"] }, // TruffleBAKERY
+    ],
+    tables: [[-9.15, -249.3]],
+    seating: [[-26.5, -266.5]],
   },
 };
 export const layouts = rollout.stores.map(row => {
@@ -149,6 +168,7 @@ export const layouts = rollout.stores.map(row => {
     paidListings,
     slotOrders: arrivalSlotOrders[row.id],
     ...(row.id === "newoman-shinjuku" ? { floorTreatments: newomanTreatments } : {}),
+    ...(row.id === "lumine-1-shinjuku" ? { floorTreatments: lumine1Treatments } : {}),
     ...(row.id === "lumine-est-shinjuku" ? { floorTreatments: estTreatment } : {}),
     ...(fullStore ? { lift: [row.circulation.aisleX - 8, (row.circulation.from + row.circulation.to) / 2] as PlanPoint } : {}),
     entrances: [{ ...row.entrance, point: row.entrance.point as PlanPoint, inward: row.entrance.inward as PlanPoint }],

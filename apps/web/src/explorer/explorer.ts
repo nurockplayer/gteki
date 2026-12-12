@@ -13,7 +13,7 @@ import { enuToRenderer } from "@gteki/geo";
 import type { Router, PolylinePoint, RouteStep } from "@gteki/navigation";
 import { DEFAULT_PROFILE, nodeDisplayZ } from "@gteki/navigation";
 import type { Poi, StationBundle } from "@gteki/schema";
-import type { NavmeshPaths, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
+import type { NavmeshPaths, OpeningPose, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
 import { WALKER_BODY, WALKER_SPEED, glbPrimitivePlugin, seeThroughMeshes } from "@gteki/scene-api";
 import type { LoadedStation } from "../registry.ts";
 import { loadSignFont } from "../signFont.ts";
@@ -463,7 +463,7 @@ export class Explorer {
   private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; routeNodes?: readonly string[]; nextLabelNode?: string; modeledEndDestination: string | null } | null = null;
   /** Every stop of the running guide (`guide.stops` is consumed as they are reached; a seek restores the ones still ahead). */
   private openingState: "waiting" | "active" | "ended" = "waiting";
-  private openingOrigin: string | null = null;
+  private openingOrigin: string | OpeningPose | null = null;
   private openingFrameFence: WebGLSync | null = null;
   private cameraOpeningHold = false;
   private openingElapsed = 0;
@@ -929,7 +929,7 @@ export class Explorer {
   }
 
   /** Hold the landmark composition until the guide or visitor takes over. */
-  setOpeningShot(origin: string | null, startWalk = false): void {
+  setOpeningShot(origin: string | OpeningPose | null, startWalk = false): void {
     if (origin === null) {
       if (this.openingState !== "active") return;
       if (startWalk && this.previewNext && this.catAvatar && this.openingOrigin === "poi:exit:1") {
@@ -940,9 +940,10 @@ export class Explorer {
       this.openingState = openingShotState(this.openingState, true, this.openingOrigin, true, false);
       this.setCameraFocus(this.cameraFocus, this.cameraSignFocus);
     } else {
-      if (!OPENING_SHOTS[origin]) return;
+      const state = openingShotState("waiting", true, origin, false, false);
+      if (state !== "active") return;
       this.openingOrigin = origin;
-      this.openingState = openingShotState("waiting", true, origin, false, false);
+      this.openingState = state;
       this.openingRelease = null;
       this.placeCamera(0, true);
     }
@@ -2656,7 +2657,7 @@ export class Explorer {
     return this.previewNext ? 0.65 : 0.45;
   }
 
-  showRoute(polyline: PolylinePoint[], escalators: readonly { fromS: number; toS: number }[] = []): void {
+  showRoute(polyline: PolylinePoint[], escalators: readonly { fromS: number; toS: number }[] = [], approximateApproach = false): void {
     this.clearRoute();
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
     if (pts.length < 2) return;
@@ -2791,7 +2792,7 @@ export class Explorer {
     this.routeGroup.add(start, this.beacon(pts[pts.length - 1]!, 0xffc857, 5));
     if (this.previewNext) this.renderer.setOpaqueSort(this.sortRouteOpaque.bind(this));
     this.setRouteMarkersVisible(this.routeMarkersVisible);
-    this.routeGroup.userData = { symbolicHeights: symbolic, noModelRuns: gaps.length, greybox: routeUsesGreybox(polyline, this.greyboxSegments) };
+    this.routeGroup.userData = { symbolicHeights: symbolic, noModelRuns: gaps.length, greybox: approximateApproach || routeUsesGreybox(polyline, this.greyboxSegments) };
     this.updateGreyboxLegend();
   }
 
@@ -3521,7 +3522,7 @@ export class Explorer {
     const cum = cumulativeLengths(pts);
     const stops = stopAtPoints.map((point, index) => ({ s: cum[point] ?? 0, index })).filter((x) => x.s >= fromS).sort((a, b) => a.s - b.s || a.index - b.index);
     this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, routeNodes, modeledEndDestination };
-    // J5: only the first Shinjuku ride gets the authored axis shot in default mode.
+    // J5: the first Shinjuku ride has an authored boarding aim.
     this.firstEscalatorStep = this.station?.key === "shinjuku" ? routeNodes.findIndex((id, i) =>
       id === "n:e4365ef27b14448eb770343c8a024f80" && routeNodes[i + 1] === "n:ea71c5f746934d0a934c43782d861da5") : -1;
     this.guideAllStops = stops.slice();
@@ -4463,21 +4464,35 @@ export class Explorer {
     const startLift = 0.30 * THREE.MathUtils.smoothstep(startS, 0, 0.65) * (1 - THREE.MathUtils.smoothstep(startS, 1.6, 2.6));
     const approachHeight = THREE.MathUtils.lerp(stairHeight, CAT_SCALE.downhillHeight, walkStart) + startLift;
     const followBoom = THREE.MathUtils.lerp(distance, 1.5, walkStart) * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
-    // Match the higher, longer default camera on the B1–B7 descent.
-    const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight, arrivalPose.height, arrival), 1.5, longRide);
+    const verb = this.catPose?.kind === "idle" || this.catPose?.kind === "swat" ? null : this.catPose;
+    const verbWeight = verb
+      ? THREE.MathUtils.smoothstep(verb.seconds, 0, 0.36) * (1 - THREE.MathUtils.smoothstep(verb.seconds, 2.45, CAT_VERB_SECONDS))
+      : 0;
+    // Open the follow lens after the paw strike so the owner's turn fits above the cat.
+    const swatSeconds = this.catPose?.kind === "swat" ? this.catPose.seconds : 0;
+    const swatWeight = THREE.MathUtils.smoothstep(swatSeconds, 0.78, 1.55)
+      * (1 - THREE.MathUtils.smoothstep(swatSeconds, 2.9, CAT_VERB_SECONDS));
+    const baseFreeWalk = this.mode === "walk" && stairRise === null && closeWeight === 0 && ride === 0 && arrival === 0;
+    const actionWeight = Math.min(1, Math.max(verbWeight, swatWeight));
+    const freeWalkWeight = baseFreeWalk ? 1 - actionWeight : 0;
+    const stairWeight = downhill * (1 - ride);
+    const walkDescent = freeWalkWeight * stairWeight;
     const boom = THREE.MathUtils.lerp(followBoom, 2.1, longRide);
+    // Lift over the rising treads behind the cat. The camera sweep caps the boom under ceilings.
+    const stairLift = 0.45 * boom * walkDescent;
+    // Match the higher, longer default camera on the B1–B7 descent.
+    const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight, arrivalPose.height, arrival), 1.5, longRide) + stairLift;
     const shoulder = THREE.MathUtils.lerp(THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival), FOLLOW_CAT.shoulder, longRide);
     const position = this.camera.position;
     const atHeading = (heading: number) => this.pos.clone().add(new THREE.Vector3(
       Math.sin(heading) * boom + Math.cos(heading) * shoulder, height,
       Math.cos(heading) * boom - Math.sin(heading) * shoulder,
     ));
-    // Guided stairs supply the rise behind the cat, so the trailing lens can clear the treads.
-    // Free walking uses the side view to clear treads without a route profile.
-    const stairWeight = downhill * (1 - ride);
-    const swing = stairRise === null ? stairWeight * Math.PI * 0.55 * (1 - closeWeight) : 0;
-    const desired = atHeading(yaw + swing);
+    const desired = atHeading(yaw);
+    // Ease into the side framing as the action takes over from manual walking.
+    const swing = stairRise === null ? stairWeight * Math.PI * 0.55 * (1 - closeWeight) * (1 - freeWalkWeight) : 0;
     if (swing > 0) {
+      desired.copy(atHeading(yaw + swing));
       const clear = this.sweepCatCamera(desired);
       if (clear < boom - 0.15) {
         const otherSide = atHeading(yaw - swing);
@@ -4489,14 +4504,6 @@ export class Explorer {
         if (this.sweepCatCamera(diagonal) > Math.max(clear, otherClear) + 0.15) desired.copy(diagonal);
       }
     }
-    const verb = this.catPose?.kind === "idle" || this.catPose?.kind === "swat" ? null : this.catPose;
-    const verbWeight = verb
-      ? THREE.MathUtils.smoothstep(verb.seconds, 0, 0.36) * (1 - THREE.MathUtils.smoothstep(verb.seconds, 2.45, CAT_VERB_SECONDS))
-      : 0;
-    // Open the follow lens after the paw strike so the owner's turn fits above the cat.
-    const swatSeconds = this.catPose?.kind === "swat" ? this.catPose.seconds : 0;
-    const swatWeight = THREE.MathUtils.smoothstep(swatSeconds, 0.78, 1.55)
-      * (1 - THREE.MathUtils.smoothstep(swatSeconds, 2.9, CAT_VERB_SECONDS));
     const phoneMeow = portrait && verb?.kind === "meow" && verb.toward;
     let verbTarget: THREE.Vector3 | undefined;
     if (verb && verbWeight > 0) {
@@ -4561,7 +4568,8 @@ export class Explorer {
     const heelOffset = THREE.MathUtils.lerp(0.30, 0.24, ride);
     const feet = Math.atan2(toCat.y, Math.max(0, Math.hypot(toCat.x, toCat.z) - heelOffset));
     const trailElevation = Math.max(-Math.PI / 4, Math.min(pitch, feet + Math.atan(tanHalfFov * (portrait ? 0.62 : 0.65))));
-    const followElevation = THREE.MathUtils.lerp(trailElevation, Math.atan2(toCat.y + 0.17, Math.hypot(toCat.x, toCat.z)), stairWeight);
+    const stairRange = Math.hypot(toCat.x, toCat.z) + 0.35 * walkDescent;
+    const followElevation = THREE.MathUtils.lerp(trailElevation, Math.atan2(toCat.y + 0.17, stairRange), stairWeight);
     const shaftElevation = THREE.MathUtils.lerp(followElevation, THREE.MathUtils.degToRad(THREE.MathUtils.lerp(-19, -12, longRide)), ride);
     // Leave room under the cat for the pinned phone controls during the guide.
     const dockClearance = portrait && this.mode === "guide" && this.catVerbsActive() ? Math.PI / 120 : 0;
@@ -4614,7 +4622,9 @@ export class Explorer {
     if (this.openingState === "active") {
       if (this.strayCameraRequested) this.strayCamera = null;
       this.stairsLens = false;
-      const shots = catScale && this.openingOrigin === "poi:exit:1" ? CAT_SCALE.opening : OPENING_SHOTS[this.openingOrigin!]!;
+      const origin = this.openingOrigin!;
+      const shots = typeof origin !== "string" ? origin
+        : catScale && origin === "poi:exit:1" ? CAT_SCALE.opening : OPENING_SHOTS[origin]!;
       const shot = this.camera.aspect < 1 ? shots.phone : shots.desktop;
       const yaw = -THREE.MathUtils.degToRad(shot.heading);
       const pitch = THREE.MathUtils.degToRad(shot.pitch);
@@ -4656,10 +4666,7 @@ export class Explorer {
     this.slopeY = this.pos.y;
     this.descentDrop = this.firstPerson ? 0 : easeRaise(this.descentDrop, descentAimDrop(this.slope), dt, snap || this.reducedMotion);
     const span = this.mode === "guide" && this.guide ? escalatorSpanAt(this.guide.s, this.guide.spans, ESCALATOR_SHOT.leadM) : undefined;
-    const firstRide = !!span && this.firstEscalatorStep >= 0 && this.guide!.steps[
-      samplePolyline(this.guide!.pts, this.guide!.cum, span.fromS + 0.01).segment + 1] === this.firstEscalatorStep;
-    const lockOn = (this.previewNext || firstRide) && this.catAvatar && !this.firstPerson && !!span
-      && this.qaCamera.yaw === undefined && this.qaCamera.pitch === undefined && this.qaCamera.distance === undefined;
+    const lockOn = (this.previewNext || this.station?.key === "shinjuku") && this.catAvatar && !this.firstPerson && !!span && !pinned;
     const lockSnap = snap || this.reducedMotion;
     if (lockOn) {
       const g = this.guide!;
@@ -4975,7 +4982,9 @@ export class Explorer {
     } else this.stairAimElevation = undefined;
     const catFocus = shot && this.catAvatar ? pose.target.clone() : null;
     if (shot) pose.target.lerp(this.camera.position.clone().addScaledVector(dir, FOLLOW.aim), weight);
-    const boardingDistance = lockOn && firstRide ? this.guide!.s - span!.fromS : Infinity;
+    const firstRide = lockOn && this.firstEscalatorStep >= 0 && this.guide!.steps[
+      samplePolyline(this.guide!.pts, this.guide!.cum, span!.fromS + 0.01).segment + 1] === this.firstEscalatorStep;
+    const boardingDistance = firstRide ? this.guide!.s - span!.fromS : Infinity;
     if (boardingDistance < 1.65) {
       // The boom turns into the shaft before the guide turns. Follow the cat with the aim
       // through that crossover, then ease back to the ride composition; keep the J5 boom.

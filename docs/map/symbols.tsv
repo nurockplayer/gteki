@@ -944,6 +944,7 @@ ESCALATOR_MPS	const	packages/scene-api/src/index.ts
 IdentityBoardTag	interface	packages/scene-api/src/index.ts
 InteractableSpec	interface	packages/scene-api/src/index.ts
 NavmeshPaths	interface	packages/scene-api/src/index.ts
+OpeningPose	interface	packages/scene-api/src/index.ts
 SCENE_API_VERSION	const	packages/scene-api/src/index.ts
 SceneContext	interface	packages/scene-api/src/index.ts
 SpawnPoint	interface	packages/scene-api/src/index.ts
@@ -1259,6 +1260,7 @@ ShopPieceSpec	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopPlacement	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopSign	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopStats	interface	stations/ikebukuro/scene/kit_shops.ts
+buildShopStrip	function	stations/ikebukuro/scene/kit_shops.ts
 loadShopKit	function	stations/ikebukuro/scene/kit_shops.ts
 relativeLuminance	function	stations/ikebukuro/scene/kit_shops.ts
 shopABoards	function	stations/ikebukuro/scene/kit_shops.ts
@@ -1501,6 +1503,7 @@ crowdEdges	function	stations/shinjuku/gteki/explorer-crowd.ts
 assembleScene	const	stations/shinjuku/gteki/scene.ts
 buildScene	const	stations/shinjuku/gteki/scene.ts
 navmeshPaths	const	stations/shinjuku/gteki/scene.ts
+openingPose	const	stations/shinjuku/gteki/scene.ts
 planBundle	function	stations/shinjuku/gteki/scene.ts
 previewBundle	function	stations/shinjuku/gteki/scene.ts
 releaseCaches	const	stations/shinjuku/gteki/scene.ts
@@ -1761,6 +1764,7 @@ widthFromClass	function	stations/shinjuku/scene/layout.ts
 installLightPreset	function	stations/shinjuku/scene/lightPreset.ts
 parseLightPreset	function	stations/shinjuku/scene/lightPreset.ts
 shaftGrade	function	stations/shinjuku/scene/lightPreset.ts
+shinjukuShopfronts	function	stations/shinjuku/scene/opening-shops.ts
 OEDO_MAGENTA	const	stations/shinjuku/scene/palette.ts
 attachRailScene	function	stations/shinjuku/scene/rail-registry.ts
 mergeRailBundle	function	stations/shinjuku/scene/rail-registry.ts
