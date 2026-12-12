@@ -194,12 +194,13 @@ export function targetFov(mode: "overview" | "walk" | "guide", firstPerson: bool
   return firstPerson || wide ? FOV.firstPerson : FOV.follow;
 }
 
-/** Boom squeeze for the lens: on below FOLLOW.comfortDistance, off again only above comfortDistance + SQUEEZE.release. */
-export const SQUEEZE = { release: 0.3 } as const;
+/** Boom squeeze for the lens: release hysteresis stays below the nominal follow distance. */
+export const SQUEEZE = { release: 0.3, releaseMargin: 0.05 } as const;
 
-export function boomSqueezed(wasSqueezed: boolean, distance: number): boolean {
+export function boomSqueezed(wasSqueezed: boolean, distance: number, nominalDistance: number = FOLLOW.defaultDistance): boolean {
+  const releaseAt = Math.min(FOLLOW.comfortDistance + SQUEEZE.release, Math.max(FOLLOW.comfortDistance, nominalDistance - SQUEEZE.releaseMargin));
   return wasSqueezed
-    ? distance <= FOLLOW.comfortDistance + SQUEEZE.release
+    ? distance <= releaseAt
     : distance < FOLLOW.comfortDistance;
 }
 

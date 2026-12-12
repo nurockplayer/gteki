@@ -456,6 +456,15 @@ describe("descent aim", () => {
 });
 
 describe("squeeze lens", () => {
+  it("releases the cat squeeze at its nominal 1.90 m boom", () => {
+    let squeezed = boomSqueezed(false, 1.5, FOLLOW_CAT.distance);
+    expect(squeezed).toBe(true);
+    expect(targetFov("walk", false, squeezed)).toBe(FOV.firstPerson);
+    squeezed = boomSqueezed(squeezed, FOLLOW_CAT.distance, FOLLOW_CAT.distance);
+    expect(squeezed).toBe(false);
+    expect(targetFov("walk", false, squeezed)).toBe(FOV.follow);
+  });
+
   it("uses hysteresis around the comfortable boom distance", () => {
     expect(boomSqueezed(false, FOLLOW.comfortDistance)).toBe(false);
     expect(boomSqueezed(false, 1.59)).toBe(true);
@@ -995,7 +1004,7 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
     expect(metrics[0]!.beforeFrameExits).toBe(4);
     const historical = replay.runHistoricalControl();
     expect(historical.filter((f) => f.inside).length).toBe(12);
-    expect(exits(historical)).toBe(2);
+    expect(exits(historical)).toBe(6);
     // Cabinet geometry must trigger avoidance even when ordinary casts keep the full boom.
     const aisle = replay.built.cameraGateAisles.find((g) => g.node === "g_jr_s")!;
     const localToWorld = aisle.worldToLocal.clone().invert();
