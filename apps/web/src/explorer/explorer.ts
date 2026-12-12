@@ -54,6 +54,8 @@ import { avatarMotion, CAT_TURN_RATE, stepCatBodyPitch } from "./avatarMotion.ts
 import { CAT_VERB_SECONDS, catTapHit, type CatPose } from "./catMeow.ts";
 import { advancePaws, pawSurface, playCatGesture, playCatMeow, playEscalatorAccent, playPawStep } from "./catSound.ts";
 import { takesWalkKey } from "./inputGuard.ts";
+import { mountCatActionsHud } from "../ui/catActionsHud.ts";
+import { createStationAcoustics } from "./stationAcoustics.ts";
 import { contactShadow, placePawShadows } from "./contactShadow.ts";
 import { followShadow, type FollowShadowInfo } from "./followShadow.ts";
 import { SHADOW_HALF_EXTENT_M, SHADOW_MAP_SIZE, SHADOW_NORMAL_BIAS, SHADOW_RADIUS, applyStationShadows, needsCasterRetune, setCasters, shadowFitRange, type ShadowCandidate } from "./shadows.ts";
@@ -418,11 +420,15 @@ export class Explorer {
    * disconnects its bus at once, so a superseded (even still-building) scene can never stay audible.
    */
   private stationAudio: GainNode | null = null;
+  private stationAcoustics: ReturnType<typeof createStationAcoustics> | null = null;
+  private onMovingTreads = false;
   /** Shinjuku preview recordings wait for the first ready frame or cold-open poster lift. */
   private stationAudioDeferred = false;
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
+  private catActions: ReturnType<typeof mountCatActionsHud> = null;
   private readonly catVerbBar: HTMLElement | null;
+  private rubButton?: HTMLButtonElement;
   private swatButton?: HTMLButtonElement;
   private readonly catVerbPhone = matchMedia(CAT_VERB_PHONE);
   private catStillSeconds = 0;
@@ -604,14 +610,14 @@ export class Explorer {
     // Any user orbit, pan or zoom ends automatic refitting on resize.
     this.orbit.addEventListener("start", () => { this.framed = null; this.framedPts = null; });
 
-    this.catVerbBar = this.previewNext && this.catAvatar ? this.buildCatVerbBar() : null;
+    this.catVerbBar = this.previewNext && this.catAvatar && new URLSearchParams(location.search).get("next") === "1"
+      ? this.buildCatVerbBar() : null;
     this.input = new Input(this.renderer.domElement, host, this.catVerbBar ? (event) => {
       this.catStillSeconds = 0;
       if (this.catPose?.kind === "idle") this.catPose = null;
       if (event instanceof KeyboardEvent && event.type === "keydown" && !event.repeat &&
           !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey &&
           (takesWalkKey(event.target as HTMLElement | null, event.code) || this.catVerbBar?.contains(event.target as Node))) {
-        if (event.code === "KeyM") this.catVerb("meow");
         if (event.code === "KeyG") this.catVerb("sit");
         if (event.code === "KeyR") this.catVerb("rub");
         if (event.code === "KeyF") this.swat();
@@ -1691,7 +1697,8 @@ export class Explorer {
       console.warn("[gteki] station scene failed; using L0 graph view", err);
       sceneError = err instanceof Error ? err.message : String(err);
       // A failed build returns no disposer, so silence anything it already connected.
-      if (audioBus) { audioBus.disconnect(); if (this.stationAudio === audioBus) this.stationAudio = null; }
+      if (audioBus === this.stationAudio) this.disconnectStationAudio();
+      else audioBus?.disconnect();
     }
     // A failed build still ends the scene step, so its time is not counted against later steps.
     lap("scene");
@@ -1913,6 +1920,8 @@ export class Explorer {
     this.interactionSnapshot = "";
     this.interactionVisuals = undefined;
     this.wallProps = undefined;
+    this.catActions?.setActive(false, false);
+    this.onMovingTreads = false;
     this.avatarRig?.setHold?.(null);
     this.publishInteraction(this.interactionController.state);
     // The first open reuses the avatar already loading from the constructor.
@@ -3924,6 +3933,7 @@ export class Explorer {
       if (snap) this.streetProbe.at.set(Infinity, 0, 0);
       this.updateStreetProbe(dt);
       this.classify(snap || zoneSnap);
+      if (this.stationAcoustics && !this.muted) this.updateStationAcoustics();
       if (!this.look) this.street.update(this.scene, this.camera, this.pos, backdropOutdoors(this.streetProbe.outdoors, this.zone), dt, this.streetProbe.level, snap);
       this.updateZone(dt, snap || zoneSnap);
     }
@@ -3942,7 +3952,15 @@ export class Explorer {
     this.stepPaws(dt, motion.speed);
     this.avatar.position.copy(this.pos);
     this.avatar.rotation.set(0, this.bodyYaw, 0);
-    if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
+    if (this.catActions) {
+      this.stepCatVerbs(dt, motion.speed);
+      this.catScreen.copy(this.avatar.position);
+      this.catScreen.y += CAT_AVATAR_HEIGHT_M + 0.08;
+      this.catScreen.project(this.camera);
+      const { x, y, z } = this.catScreen;
+      this.catActions.positionBubble((x + 1) * this.viewSize.w / 2, (1 - y) * this.viewSize.h / 2,
+        this.avatar.visible && Math.abs(x) < 1 && Math.abs(y) < 1 && Math.abs(z) < 1);
+    }
     this.avatarRig?.update(dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed);
     const bar = this.catVerbBar;
     if (bar && !bar.hidden && !this.catVerbPhone.matches && this.mode === "walk") {
@@ -4015,12 +4033,15 @@ export class Explorer {
   }
 
   private buildCatVerbBar(): HTMLElement {
-    const bar = document.createElement("div");
-    bar.className = "cat-verbs";
-    bar.hidden = true;
+    this.catActions = mountCatActionsHud(this.host, "?next=1", {
+      onMeow: () => this.playMeow(),
+      onSit: (seated) => {
+        if (seated) this.catPose = null;
+        this.catStillSeconds = 0;
+      },
+    })!;
+    const bar = this.catActions.element;
     for (const [verb, key, en, ja, shortEn, shortJa] of [
-      ["meow", "M", "Meow", "鳴く", "Meow", "鳴く"],
-      ["sit", "G", "Sit / groom", "座る・毛づくろい", "Groom", "座る"],
       ["rub", "R", "Rub / sniff", "すり寄る・嗅ぐ", "Rub", "こする"],
       ["swat", "F", "Swat", "猫パンチ", "Swat", "パンチ"],
     ] as const) {
@@ -4040,14 +4061,12 @@ export class Explorer {
         compactLabel.setAttribute("aria-hidden", "true");
         button.append(label, compactLabel);
       }
-      if (verb === "swat") {
-        this.swatButton = button;
-        button.hidden = true;
-      }
+      if (verb === "swat") this.swatButton = button;
+      else this.rubButton = button;
+      button.hidden = true;
       button.addEventListener("click", () => verb === "swat" ? this.swat() : this.catVerb(verb));
       bar.append(button);
     }
-    this.host.append(bar);
     return bar;
   }
 
@@ -4098,17 +4117,21 @@ export class Explorer {
 
   private stepCatVerbs(dt: number, speed: number): void {
     const bar = this.catVerbBar!;
-    bar.hidden = !this.catVerbsActive();
-    this.swatButton!.hidden = bar.hidden || !this.stationScene?.swatTarget?.(this.pos);
-    bar.classList.toggle("cat-verbs-shot", !bar.hidden && this.catPose !== null && this.catPose.kind !== "idle" && this.catPose.kind !== "swat");
-    if (bar.hidden) {
+    const active = this.catAvatar && this.phase === "ready" && this.mode !== "overview" &&
+      this.openingState !== "active" && !this.catRidingEscalator();
+    this.catActions?.setActive(active, active && this.mode === "walk");
+    const verbs = this.catVerbsActive();
+    if (this.rubButton) this.rubButton.hidden = !verbs;
+    if (this.swatButton) this.swatButton.hidden = !verbs || !this.stationScene?.swatTarget?.(this.pos);
+    bar.classList.toggle("cat-verbs-shot", verbs && this.catPose !== null && this.catPose.kind !== "idle" && this.catPose.kind !== "swat");
+    if (!verbs) {
       this.catStillSeconds = 0;
       this.catPose = null;
       this.avatarRig?.setCatPose?.(null, 0);
       return;
     }
     const motion = this.input.move();
-    if (speed > 0.05 || motion.x || motion.y) this.catStillSeconds = 0;
+    if (speed > 0.05 || motion.x || motion.y || this.catActions?.seated) this.catStillSeconds = 0;
     else this.catStillSeconds += dt;
     if (this.catPose?.kind === "idle" && this.catStillSeconds < 5) this.catPose = null;
     if (this.catPose && this.catPose.kind !== "idle" && this.catPose.seconds >= CAT_VERB_SECONDS) this.catPose = null;
@@ -4178,6 +4201,11 @@ export class Explorer {
 
   /** Start the cat's meow overlay, with its synth when the station audio work has supplied one. */
   private meow(): void {
+    if (this.catActions) this.catActions.meow();
+    else this.playMeow();
+  }
+
+  private playMeow(): void {
     const nextShinjuku = this.previewNext && this.station?.key === "shinjuku";
     if (nextShinjuku) {
       this.catVerb("meow");
@@ -4203,14 +4231,16 @@ export class Explorer {
       this.interactionSnapshot = snapshot;
       this.events.onInteraction?.(state);
     }
-    this.avatarRig?.setHold?.(state.phase === "active" && state.step !== "look" ? "sit" : null);
+    this.avatarRig?.setHold?.(this.catActions?.seated || (state.phase === "active" && state.step !== "look") ? "sit" : null);
     for (const [id, visual] of this.interactionVisuals ?? []) {
       visual.visible = state.phase === "active" && id === state.nearId && (state.step === "react" || state.step === "give");
     }
   }
 
   private stepWalk(dt: number): void {
-    if (this.stationScene?.carryWalker?.(this.pos, dt)) return;
+    const carried = this.stationScene?.carryWalker?.(this.pos, dt) === true;
+    if (this.previewNext) this.onMovingTreads = carried;
+    if (carried) { this.catActions?.walk(); return; }
     const look = this.input.consumeLook();
     const mv = this.input.move();
     if (this.openingState === "active" && (look.dx || look.dy || look.zoom || mv.x || mv.y)) {
@@ -4222,12 +4252,14 @@ export class Explorer {
     this.yaw -= look.dx * 0.0042;
     this.pitch = THREE.MathUtils.clamp(this.pitch - look.dy * 0.0032, LOOK_PITCH.min, LOOK_PITCH.max);
     this.camDistance = THREE.MathUtils.clamp(this.camDistance + look.zoom * 0.004, this.previewNext && this.catAvatar ? 0.8 : 1.8, 9);
-    const moving = (mv.x !== 0 || mv.y !== 0) && (!this.catPose || this.catPose.kind === "idle");
+    const walkIntent = mv.x !== 0 || mv.y !== 0;
+    if (walkIntent) this.catActions?.walk();
+    const moving = walkIntent && (!this.catPose || this.catPose.kind === "idle");
     if (moving && !this.moving) this.events?.onWalkStart?.();
     this.moving = moving;
     this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving, mode: this.mode }));
     if (!moving) return;
-    const speed = mv.run ? RUN : WALK;
+    const speed = mv.run || this.catActions?.zooming ? RUN : WALK;
     // Camera-relative: forward = -Z rotated by yaw.
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
@@ -4270,13 +4302,14 @@ export class Explorer {
     if (input) this.guideIdentityHoldS = 0;
     if (mv.x !== 0 || mv.y !== 0) {
       // Taking the controls hands over to free walking at the current spot.
+      this.catActions?.walk();
       this.guide = null;
       this.setMode("walk");
       return;
     }
     const total = g.cum[g.cum.length - 1]!;
     // Arrive at a stop, never beyond it, and wait there until resumed.
-    const verbPlaying = this.catPose && this.catPose.kind !== "idle";
+    const verbPlaying = this.catActions?.seated || (this.catPose && this.catPose.kind !== "idle");
     const riding = this.catRidingEscalator();
     // Linger within paw reach so the player can choose Swat while the guide keeps moving.
     const swatPace = this.stationScene?.swatTarget?.(this.pos) && this.catVerbsActive() ? 0.012 : 1;
@@ -5045,6 +5078,14 @@ export class Explorer {
     const destination = this.stationAudio ?? this.newStationAudioBus();
     this.stationScene.startAudio({ context: this.audio.context, destination, isMuted: () => this.muted });
     this.stationScene.setAcousticZone?.(this.zone);
+    if (this.stationAcoustics && !this.muted) this.updateStationAcoustics();
+  }
+
+  private updateStationAcoustics(): void {
+    const riding = this.mode === "guide" && this.guide && guideOnEscalator(this.guide.s, this.guide.spans);
+    const shaft = riding || (this.mode === "walk" && this.onMovingTreads);
+    this.stationAcoustics!.setZone(shaft ? "escalator" :
+      this.stationScene?.insideIllustrativeInterior?.(this.pos) ? "retail" : this.zone);
   }
 
   private removeAudioUnlock(): void {
@@ -5056,7 +5097,8 @@ export class Explorer {
   private newStationAudioBus(): GainNode {
     this.disconnectStationAudio();
     const bus = this.audio!.context.createGain();
-    bus.connect(this.audio!.master);
+    if (this.previewNext) this.stationAcoustics = createStationAcoustics(this.audio!.context, bus, this.audio!.master);
+    else bus.connect(this.audio!.master);
     this.stationAudio = bus;
     return bus;
   }
@@ -5064,6 +5106,8 @@ export class Explorer {
   private disconnectStationAudio(): void {
     this.stationAudio?.disconnect();
     this.stationAudio = null;
+    this.stationAcoustics?.dispose();
+    this.stationAcoustics = null;
   }
 
   get audioMuted(): boolean {
@@ -5093,7 +5137,7 @@ export class Explorer {
     this.releaseStationCaches(null);
     this.clearStation(true);
     this.input.dispose();
-    this.catVerbBar?.remove();
+    this.catActions?.dispose();
     this.disposeComposer();
     this.avatarRig?.dispose();
     this.street.dispose();
