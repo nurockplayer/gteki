@@ -14,7 +14,7 @@ import { OEDO_MAGENTA, STREET_UNDERSIDE, buildStation, slabGeometry, soffitGeome
 import { installLightPreset, parseLightPreset } from "../scene/lightPreset.ts";
 import { kitSwapRequested, prepareKitSwap, type KitSwap } from "../scene/kit/index.ts";
 import { currentTimeBand } from "../../ikebukuro/scene/time-band.ts";
-import { railingWalls, type Plan } from "../scene/layout.ts";
+import { railingWalls, RUN_WALL_OFFSET, type Layout, type Plan, type Run, type WallSeg, type XY } from "../scene/layout.ts";
 import { surfaceEntrances, surfaceRoofs, withSurfaceMemo } from "../scene/surface-layout.ts";
 import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
@@ -93,6 +93,51 @@ function rampCameraPivot(run: { a: V3; b: V3; width: number } | undefined) {
       Math.abs(p.y - walkZ(along)) > 0.02) return null;
     return Math.min(p.y, lo.z + (hi.z - lo.z) * Math.max(0, along) / L);
   };
+}
+
+// The Exit 1 landing sleeves have short transverse panels at the flight joins.
+// Open those panels for collision and carry the flight sidewalls across the flat landings.
+function openingStairCollision(layout: Layout) {
+  const flights = [
+    "e:b503c7d9461a4f239a60bbd4011022e9",
+    "e:cebac08a8d8b4de2a187fa543e1ccb5c",
+    "e:03bd24ff9bc0412b92016f57625f0ba5",
+  ].map(id => layout.runs.find(run => run.edgeId === id)!);
+  const sideOf = (run: Run, end: XY, side: number) => {
+    const dx = run.b.x - run.a.x, dy = run.b.y - run.a.y;
+    const offset = (run.width / 2 + RUN_WALL_OFFSET) * side / stableHypot(dx, dy);
+    return { x: end.x - dy * offset, y: end.y + dx * offset };
+  };
+  const joins = flights.slice(0, -1).map((upper, i) => ({ upper, lower: flights[i + 1]! }));
+  const crossesLandingMouth = (wall: WallSeg) => wall.finish === "shaft" && joins.some(({ upper, lower }) => {
+    const dx = lower.b.x - upper.a.x, dy = lower.b.y - upper.a.y;
+    const length = stableHypot(dx, dy);
+    const isMouthPoint = (p: XY, end: XY) => {
+      const x = p.x - end.x, y = p.y - end.y;
+      return Math.abs(x * dx + y * dy) < 0.01 * length && Math.abs(x * dy - y * dx) < 1.41 * length;
+    };
+    return wall.zMin <= upper.a.z + WALKER_BODY.bodyTopM && wall.zMax >= upper.a.z + WALKER_BODY.bodyBottomM &&
+      [upper.a, lower.b].some(end => isMouthPoint(wall.a, end) && isMouthPoint(wall.b, end));
+  });
+  const sides: WallSeg[] = joins.flatMap(({ upper, lower }) => [-1, 1].map(side => ({
+    a: sideOf(upper, upper.a, side), b: sideOf(lower, lower.b, side),
+    zMin: upper.a.z - 0.3, zMax: upper.a.z + 1.1, side: 1, kind: "wall",
+  })));
+
+  const { a, b, width } = flights[1]!;
+  const dx = b.x - a.x, dy = b.y - a.y, length = stableHypot(dx, dy);
+  const along = (p: XY) => ((p.x - a.x) * dx + (p.y - a.y) * dy) / length;
+  const withinFlight = (p: XY) => Math.abs((p.x - a.x) * dy - (p.y - a.y) * dx) <= (width / 2 + RUN_WALL_OFFSET) * length;
+  const fitWall = (wall: WallSeg) => {
+    if (crossesLandingMouth(wall)) return [];
+    // The B1 partition intersects the middle flight's west edge. Retain the collision below the stair invert.
+    if (wall.kind !== "wall" || wall.finish || wall.zMin !== flights[2]!.a.z) return [wall];
+    const s = along(wall.a), t = along(wall.b);
+    if (Math.min(s, t) < 0 || Math.max(s, t) > length || !withinFlight(wall.a) || !withinFlight(wall.b)) return [wall];
+    const invert = a.z + (b.z - a.z) * Math.min(s, t) / length - 0.3;
+    return [{ ...wall, zMax: Math.min(wall.zMax, invert) }];
+  };
+  return { fitWall, sides };
 }
 
 function viewerTracker(setViewer: ((pos: { x: number; y: number; z: number }) => void) | undefined) {
@@ -598,7 +643,9 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
 
   // Level walls only block bodies near their own level (bodyMax); approximate that for the
   // explorer's height-band walker by capping the wall band at bodyMax + 1.7 m body height.
-  const walls: WallSegment[] = [...layout.levels.flatMap((lv) => lv.walls), ...layout.runWalls, ...railingWalls(layout), ...built.propWalls].map((w) => {
+  const { fitWall, sides: landingSides } = openingStairCollision(layout);
+  const levelWalls = layout.levels.flatMap((lv) => lv.walls.flatMap(fitWall));
+  const walls: WallSegment[] = [...levelWalls, ...layout.runWalls, ...landingSides, ...railingWalls(layout), ...built.propWalls].map((w) => {
     const fence = "reason" in w && (w.reason === "fare" || w.reason === "access");
     const gate = "gtekiGate" in w && w.gtekiGate === true;
     const wall: WallSegment = {
