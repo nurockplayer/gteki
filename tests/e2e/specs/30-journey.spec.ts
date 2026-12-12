@@ -136,12 +136,10 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   const phone = info.project.name.startsWith("phone");
   const authored = phone ? { heading: 174, pitch: -15, height: 1.55, distance: 2.46, fov: 76 } : { heading: 174, pitch: -14, height: 1.61, distance: 2.27, fov: 64 };
   expect(opening.shot).toBe(true);
-  // ?next=1 opens on the B1 shop row (#2081, AD-accepted c7615935951): its own heading and cat-eye height.
-  const heading = reelMode === "next" ? (phone ? 307 : 298) : authored.heading;
-  expect(Math.abs(opening.camera.heading - heading)).toBeLessThanOrEqual(1);
+  expect(Math.abs(opening.camera.heading - authored.heading)).toBeLessThanOrEqual(1);
   if (reelMode === "next") {
     expect(opening.camera.height).toBeGreaterThanOrEqual(0.3);
-    expect(opening.camera.height).toBeLessThanOrEqual(0.8);
+    expect(opening.camera.height).toBeLessThanOrEqual(0.6);
     expect(opening.camera.pitch).toBeLessThan(0);
     if (phone) expect(opening.cat.y1 - opening.cat.y0).toBeGreaterThanOrEqual(0.2);
   } else {
