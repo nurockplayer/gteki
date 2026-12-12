@@ -104,6 +104,17 @@ it("launches the first walk, shows progress, awards the ticket on arrival and pi
   expect(explorer.guidePaused).toBe(false);
 });
 
+it("awards the same localized ticket shown in the journal", () => {
+  const { app } = mount("ja");
+  get(".cold-open .journal-link").click();
+  get("[data-walk='S1']").click();
+  app.onGuideProgress({ s: 300, stepIndex: -1, done: true });
+  expect(get(".walk-reward.walk-ticket .walk-stub")?.textContent).toBe("S1");
+  expect(get(".walk-reward .walk-info strong").textContent).toBe("地底の電車を追って");
+  get(".walk-reward").click();
+  expect(get(".walk-journal [data-walk='S1'] .walk-info").textContent).toBe(get(".walk-reward .walk-info").textContent);
+});
+
 it("leaves the default URL's opening, shortcuts and guide free of the journal", () => {
   const { app } = mount("en", "");
   expect.soft(root.querySelectorAll(".journal-link")).toHaveLength(0);

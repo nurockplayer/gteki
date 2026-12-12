@@ -16,10 +16,22 @@ export function journalLabel(lang: Lang, book: WalkBook) {
   return `${lang === "ja" ? "ねこさんぽ" : "Cat walks"} · ${book.completed.size}/${STATION_WALKS.length}`;
 }
 
+function walkTicket(walk: StationWalk, lang: Lang, done: boolean, action: string) {
+  const card = el("button", "walk-ticket");
+  card.dataset.station = walk.station;
+  const stub = el("span", "walk-stub", walk.id);
+  const info = el("span", "walk-info");
+  info.append(el("strong", "", walk.title[lang]), el("span", "", walk.route[lang]));
+  if (done) info.append(el("em", "", walk.memory[lang]));
+  card.append(stub, info, el("span", "walk-action", action));
+  return card;
+}
+
 /** Share the instruction card's footprint and update only when its cue changes. */
 export function walkMilestone(walk: StationWalk, lang: Lang, book: WalkBook, step: number, steps: number, arrived: boolean, open: () => void) {
   if (arrived) {
-    const reward = el("button", "walk-reward", `✓ ${walk.id} · ${journalLabel(lang, book)} ›`);
+    const reward = walkTicket(walk, lang, true, `✓ ${journalLabel(lang, book)} ›`);
+    reward.classList.add("walk-reward");
     reward.onclick = open;
     return reward;
   }
@@ -83,14 +95,8 @@ export function openWalkJournal(root: HTMLElement, options: JournalOptions) {
       group.append(label);
       for (const walk of routes) {
         const done = book.completed.has(walk.id);
-        const card = el("button", "walk-ticket");
+        const card = walkTicket(walk, lang, done, done ? (ja ? "✓ もう一度" : "✓ Replay") : (ja ? "出発 ›" : "Start ›"));
         card.dataset.walk = walk.id;
-        const stub = el("span", "walk-stub", walk.id);
-        const info = el("span", "walk-info");
-        info.append(el("strong", "", walk.title[lang]), el("span", "", walk.route[lang]));
-        if (done) info.append(el("em", "", walk.memory[lang]));
-        const action = el("span", "walk-action", done ? (ja ? "✓ もう一度" : "✓ Replay") : (ja ? "出発 ›" : "Start ›"));
-        card.append(stub, info, action);
         card.onclick = () => { dialog.close(); options.onWalk(walk); };
         group.append(card);
       }

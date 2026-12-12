@@ -18,16 +18,17 @@
 .journal-tabs button { padding: 4px 7px; font-weight: 700; }
 .journal-tabs [aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
 .journal-intro, .journal-keys dd { color: #c1d1e5; }
-.journal-station { --line-color: #78e3ed; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.journal-station[data-station=ikebukuro] { --line-color: #ffcc72; margin-block: 0; }
+.journal-station, .walk-ticket { --line-color: #78e3ed; }
+.journal-station { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.journal-station[data-station=ikebukuro], .walk-ticket[data-station=ikebukuro] { --line-color: #ffcc72; margin-block: 0; }
 .journal-station h3 { grid-column: 1 / -1; font-size: 17px; margin: 6px 0 0; color: var(--line-color); }
 .journal-station h3 span { font-size: 13px; font-variant-numeric: tabular-nums; }
 .journal-station + .journal-station { margin-top: 10px; }
-.walk-journal .walk-ticket {
+button.walk-ticket {
   display: grid; grid-template-columns: 44px minmax(0, 1fr); padding: 0; text-align: left;
   overflow: hidden; background: #f5f1e7; color: #112538; border: 0;
 }
-.walk-journal .walk-ticket:hover { background: #fff; }
+button.walk-ticket:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .walk-stub {
   grid-row: 1 / 3; display: grid; place-items: center; background: var(--line-color);
   font-weight: 900; font-size: 17px; border-right: 2px dashed #11253855;
@@ -44,13 +45,26 @@
 .journal-keys dt { color: var(--accent); font-weight: 700; }
 .journal-keys dd { margin: 0; }
 .hud-line:has(.walk-progress) { position: relative; }
-.walk-progress { position: absolute; left: 10%; bottom: 0; width: 80%; height: 3px; accent-color: var(--accent); pointer-events: none; }
-.hud-line .walk-reward { flex: 1 0 100%; background: #ffda8e; color: #202133; font-size: 13px; font-weight: 800; min-height: 44px; }
+.app[data-mode="guide"] .hud-line:has(.walk-progress) .hud-instruction { height: auto; padding-bottom: 14px; }
+.walk-progress {
+  position: absolute; left: 10px; bottom: 5px; width: calc(100% - 20px); height: 6px;
+  appearance: none; border: 0; border-radius: 3px; overflow: hidden; background: #53647a; pointer-events: none;
+}
+.walk-progress::-webkit-progress-bar { background: #53647a; }
+.walk-progress::-webkit-progress-value { background: var(--accent); }
+.walk-progress::-moz-progress-bar { background: var(--accent); }
+.app.arrival .hud:has(.walk-reward) { grid-template-columns: minmax(0, 1fr) auto; }
+.hud-line:has(.walk-reward) { display: grid; grid-template-columns: minmax(0, 1fr); }
+.walk-reward { order: 1; contain: inline-size; }
+.app.arrival[data-mode="guide"] .hud:has(.walk-reward) .arrival-controls { align-self: start; padding: 0; }
+.app.arrival[data-mode="guide"] .hud:has(.walk-reward) .arrival-controls .guide-more {
+  grid-column: 2; align-self: start; margin: 0; width: 44px; height: 44px; background: var(--glass-strong);
+}
 @media (max-width: 600px) {
   .walk-journal { padding: 12px; }
   .journal-tabs { font-size: 13px; }
   .journal-station { grid-template-columns: minmax(0, 1fr); }
-  .walk-journal .walk-ticket { grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; }
+  button.walk-ticket { grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; }
   .walk-stub { grid-row: auto; align-self: stretch; }
   .walk-info { padding: 9px; }
   .walk-action { padding: 7px; align-self: center; }
