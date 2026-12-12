@@ -705,6 +705,9 @@ tenantDestinationTitle	function	apps/web/src/ui/tenantDisplay.ts
 tenantLabel	function	apps/web/src/ui/tenantDisplay.ts
 tenantResultTags	function	apps/web/src/ui/tenantDisplay.ts
 unverifiedSources	function	apps/web/src/ui/unverifiedSteps.ts
+journalLabel	function	apps/web/src/ui/walkJournal.ts
+openWalkJournal	function	apps/web/src/ui/walkJournal.ts
+walkMilestone	function	apps/web/src/ui/walkJournal.ts
 gteki:bake:stairwells	script	package.json
 gteki:bake:stairwells:check	script	package.json
 gteki:build	script	package.json

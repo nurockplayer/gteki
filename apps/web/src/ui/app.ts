@@ -34,6 +34,8 @@ import { LiveRegion, freshnessReason, routeLiveMessage, searchLiveMessage, unkno
 import { MascotSlot, type MascotEvent } from "./mascot.ts";
 import { watchReducedMotion } from "./motion.ts";
 import { railDemoLink } from "./railTravel.ts";
+import { matchingWalk, type StationWalk, WalkBook } from "./stationWalks.ts";
+import { journalLabel, openWalkJournal, walkMilestone } from "./walkJournal.ts";
 import { spawnHeading } from "./spawnHeading.ts";
 import { StationIdentityView } from "./identityCard.ts";
 import { RailRideDemo } from "./railRideDemo.ts";
@@ -124,6 +126,7 @@ export class App {
   private readonly editingSearch = { from: false, to: false };
   private panelFold!: PanelFold;
   private readonly identityView = new StationIdentityView();
+  private readonly book = new WalkBook(safeStorage());
   private railRide: RailRideDemo | null = null;
   private readonly ui = {
     stationSelect: el("select", "station-select"),
@@ -296,7 +299,14 @@ export class App {
     const topMore = el("details", "top-more");
     topMore.append(el("summary", "top-more-button", "…"));
     const menuItems = el("div", "top-more-items");
-    menuItems.append(el("nav", "landmark-picker"), this.ui.feedbackBtn);
+    const journalLink = () => {
+      const button = el("button", "journal-link");
+      button.setAttribute("aria-haspopup", "dialog");
+      button.setAttribute("aria-keyshortcuts", "J");
+      button.onclick = () => { topMore.open = false; this.openJournal(); };
+      return button;
+    };
+    menuItems.append(el("nav", "landmark-picker"), journalLink(), this.ui.feedbackBtn);
     topMore.append(menuItems);
     this.ui.feedbackBtn.addEventListener("click", () => {
       topMore.open = false;
@@ -373,7 +383,9 @@ export class App {
     const search = el("button", "cold-open-search");
     const coldActions = el("div", "cold-open-actions");
     coldActions.append(overview, search);
-    cold.append(title, guide, coldActions);
+    const heading = el("div", "walk-heading");
+    heading.append(title, journalLink());
+    cold.append(heading, guide, coldActions);
     cold.hidden = true;
     this.root.classList.toggle("cold-opening", this.coldOpen);
     guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
@@ -456,6 +468,7 @@ export class App {
 
   private layoutText(): void {
     const t = this.t;
+    this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, this.book); });
     this.ui.greyboxLegend.textContent = t.greyboxLegend;
     this.root.querySelector<HTMLElement>(".tagline")!.textContent = t.tagline;
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
@@ -712,6 +725,45 @@ export class App {
     const card = this.root.querySelector<HTMLElement>(".cold-open");
     if (card) card.hidden = true;
     this.updateUrl();
+  }
+
+  private openJournal(controls = false): void {
+    const { loaded, lang, destination, route } = this.s;
+    if (!this.stationReady || !loaded) return;
+    const resume = this.explorer.currentMode === "guide" && !this.explorer.guidePaused && !this.arrived;
+    if (resume) this.explorer.setGuidePaused(true);
+    openWalkJournal(this.root, {
+      lang, book: this.book, station: loaded.key, bundle: loaded.bundle, destination, controls,
+      onClose: () => { if (resume && route === this.s.route) this.explorer.setGuidePaused(false); },
+      onWalk: walk => void this.startWalk(walk),
+      onPlace: poi => { this.dismissColdOpen(); this.leaveGuide(); this.setDestination(poi); },
+    });
+  }
+
+  private async startWalk(walk: StationWalk): Promise<void> {
+    const entry = this.s.entries.find(e => e.key === walk.station)!;
+    if (this.coldOpen && this.s.origin?.kind === "poi" && this.s.origin.poi.id === walk.from && this.s.destination?.id === walk.to) {
+      this.dismissColdOpen(true);
+    } else {
+      this.dismissColdOpen();
+      this.leaveGuide();
+      if (entry !== this.s.entry) {
+        await this.openStation(entry, walk.from, walk.to);
+        if (!this.stationReady || this.s.entry !== entry) return;
+      } else {
+        const pois = this.s.loaded!.bundle.pois;
+        this.s.origin = { kind: "poi", poi: pois.find(p => p.id === walk.from)! };
+        this.setDestination(pois.find(p => p.id === walk.to)!);
+      }
+    }
+    if (this.s.route?.ok) this.startGuide();
+  }
+
+  private recordArrival(): void {
+    const { loaded, origin, destination, instructions } = this.s;
+    if (!loaded || !destination || this.endsOnConnector() || instructions.at(-1)?.modeledEnd || this.provisionalExit(destination)) return;
+    this.book.arrive(loaded.key, origin?.kind === "poi" ? origin.poi.id : undefined, destination.id);
+    this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, this.book); });
   }
 
   /** Short playable JR Saikyo demo: a ride scene, not a surveyed station-to-platform path. */
@@ -1936,6 +1988,9 @@ export class App {
   /** The guide's current step or arrival card. */
   private guideBox(ins: Instruction): HTMLElement {
     const box = el("div", "hud-line");
+    const { loaded, origin, destination, activeInstruction, instructions, lang } = this.s;
+    const walk = loaded && origin?.kind === "poi" && destination && matchingWalk(loaded.key, origin.poi.id, destination.id);
+    if (walk) box.append(walkMilestone(walk, lang, this.book, activeInstruction, instructions.length - 1, this.arrived, () => this.openJournal()));
     const exit = this.provisionalExit(this.s.destination);
     if (exit) box.append(el("p", "guide-provisional-note", this.provisionalNote()));
     if (this.escalatorSpan && !this.arrived) {
@@ -1955,7 +2010,9 @@ export class App {
     }
     const card: ReturnType<typeof guideCardText> = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
-      : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name: this.destinationLabel(), t: this.t, lang: this.s.lang, next: true, keepDistance: this.explorer.previewNext });
+      : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(),
+        name: walk ? poiLabel(loaded!.bundle, destination!, lang, this.t) : this.destinationLabel(),
+        t: this.t, lang, next: true, keepDistance: this.explorer.previewNext });
     const instruction = el("div", "hud-instruction");
     const line = el("span", "guide-card-line", card.line);
     instruction.append(line);
@@ -2055,6 +2112,7 @@ export class App {
     this.jumpPin = j.s;
     const last = this.s.instructions.length - 1;
     this.arrived = j.index === last && this.s.instructions[last]?.kind === "arrive";
+    if (this.arrived) this.recordArrival();
     this.explorer.setArrivalBeacon(this.arrived);
     this.updateGuideHud();
     this.ui.sheet.querySelectorAll(".ins").forEach((n, i) => n.classList.toggle("active", i === j.index));
@@ -2071,6 +2129,13 @@ export class App {
     // non-input target. Track the end of composition document-wide so no guide shortcut fires from it.
     document.addEventListener("compositionend", () => { this.compositionEndMs = performance.now(); }, true);
     window.addEventListener("keydown", (e) => {
+      if ((e.key === "?" || e.key.toLowerCase() === "j") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey &&
+          !isImeKeydown(e, this.compositionEndMs, performance.now(), true) &&
+          shouldHandleGuideKey("next", e.target as HTMLElement | null, !!document.querySelector("dialog[open]"), this.railRide !== null)) {
+        e.preventDefault();
+        this.openJournal(e.key === "?");
+        return;
+      }
       if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && shouldHandleGuideKey("next", e.target as HTMLElement | null, this.ui.coverage.open, this.railRide !== null)) {
         e.preventDefault();
         this.panelFold.open(true);
@@ -2134,6 +2199,7 @@ export class App {
       this.s.activeInstruction = next;
       this.insClock.reset();
       this.arrived = p.done;
+      if (this.arrived) this.recordArrival();
       this.explorer.setArrivalBeacon(this.arrived);
       this.updateGuideHud();
       this.ui.sheet.querySelectorAll(".ins").forEach((n, i) => n.classList.toggle("active", i === next));
