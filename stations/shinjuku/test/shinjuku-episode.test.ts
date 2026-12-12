@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
-import { createRouter, routePolyline } from "@gteki/navigation";
+import { createRouter, describeRoute, routePolyline } from "@gteki/navigation";
 import { ESCALATOR_MPS } from "@gteki/scene-api";
+import { DEFAULT_GUIDE_TIER, guideOnEscalator, guidePaceSpans, pacedDistance } from "../../../apps/web/src/explorer/guidePace.ts";
 import { guideDetourJoin } from "../../../apps/web/src/explorer/guideStops.ts";
+import { SceneQuery } from "../../../apps/web/src/explorer/sceneQuery.ts";
 import { cumulativeLengths, samplePolyline } from "../../../apps/web/src/explorer/walker.ts";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
@@ -10,7 +12,66 @@ import plan from "../data/plan.json" with { type: "json" };
 import { buildOpeningCommuter } from "../gteki/episode-commuter.ts";
 import { crowdEdges } from "../gteki/explorer-crowd.ts";
 import buildEpisode from "../gteki/shinjuku-episode.ts";
+import navPaths from "../navmesh-paths.json" with { type: "json" };
 import { buildLayout, stairShaftGroups, type Plan, type XYZ } from "../scene/layout.ts";
+
+it("default walk cue cadence", () => {
+  const { bundle } = loadShinjukuBundle();
+  const platform = bundle.pois.find(poi => poi.id === "poi:platform:oedo")!;
+  const route = createRouter(bundle).route(["n:e764ee9de7834a9aae179ce41bbf2e9a"], platform.connectorNodeIds,
+    { fare: "ticketed", stepFree: false });
+  if (!route.ok) throw new Error(route.message);
+  const path = routePolyline(bundle, route, undefined, navPaths.edges, navPaths.joins);
+  // The B1 cold-open approach bends around the stairwell before joining the baked route.
+  const start = { ...path[0]!, x: -55.1, y: 208.8, z: -7.8, zKnown: false };
+  const polyline = [start, { ...start, y: 192.8, stepIndex: 0 }, { ...path[0]!, stepIndex: 0 }, ...path.slice(1)];
+  const spans = guidePaceSpans(polyline, route.steps, describeRoute(bundle, route, "en", platform));
+  const points = polyline.map(({ x, y, z }) => new THREE.Vector3(x, z, -y));
+  const lengths = cumulativeLengths(points);
+  const { nodeZ, runs } = buildLayout(bundle, plan as unknown as Plan);
+  const envMap = new THREE.Texture();
+  const { edges, lanes } = crowdEdges(bundle, id => nodeZ.get(id)!);
+  const crowd = buildCrowd(THREE, edges, (x, y, z) => new THREE.Vector3(x, z, -y), 1, envMap, lanes);
+  const commuter = buildOpeningCommuter(THREE, crowd.commuterParts, envMap, new THREE.Vector3(-55.96, -7.8, -210.32), 0.95);
+  const episode = buildEpisode(THREE, crowd.commuterParts, envMap, -8, commuter, runs, undefined, { bundle, nodeZ });
+  const cues = [{ cue: "B1 opening", time: 0 }];
+  const record = (cue: string, time: number) => {
+    if (!cues.some(beat => beat.cue === cue)) cues.push({ cue, time });
+  };
+  try {
+    const position = new THREE.Vector3();
+    const dt = 1 / 60;
+    let clothMoving = false;
+    let flutter = 0;
+    for (let s = 0, frame = 0; s < lengths.at(-1)!; frame++) {
+      const { x, y, z } = samplePolyline(points, lengths, s);
+      position.set(x, y, z);
+      const time = frame * dt;
+      const riding = guideOnEscalator(s, spans);
+      const look = episode.rideCue(position, riding);
+      episode.approach(position);
+      episode.update(dt);
+      const swat = episode.swatTarget(position);
+      if (swat) record("B1 tangerine", time);
+      if (position.distanceTo(episode.gloveDetour!.entrance) < 0.75) record("B1 glove", time);
+      const raised = commuter.rig.limbs[1]!.shoulder.rotation.z > 0.55;
+      if (raised && !clothMoving) record(riding ? `Shaft cloth ${++flutter}` : "B1 boarding cloth", time);
+      clothMoving = raised;
+      if (Math.abs(look ?? 0) > 1) record(y > -24 ? "First rider" : "Second rider", time);
+      if (commuter.root.position.x === -55.84 + 0.28 && commuter.root.position.y === -23.74) record("B4 pause", time);
+      if (commuter.root.position.x === -20.23 + 0.502 && commuter.root.position.y === -42.87) record("B7 mat", time);
+      s += pacedDistance(s, dt * (swat ? 0.012 : 1), DEFAULT_GUIDE_TIER, spans);
+    }
+    expect(cues.map(beat => beat.cue)).toContain("B7 mat");
+    const gaps = cues.slice(1).map((beat, i) => beat.time - cues[i]!.time);
+    expect(Math.max(...gaps), JSON.stringify(cues)).toBeLessThanOrEqual(15);
+  } finally {
+    episode.dispose();
+    commuter.dispose();
+    crowd.dispose();
+    envMap.dispose();
+  }
+}, 15_000);
 
 it("B1 glove retrieval", () => {
   const { bundle } = loadShinjukuBundle();
@@ -128,6 +189,20 @@ it("shaft cues", () => {
       expect({ appearances, passes, reacting }, `${down.edgeId} alongside ${up.edgeId}`)
         .toEqual({ appearances: 1, passes: 1, reacting: true });
       episode.rideCue?.(bottom, false);
+      if (down === runs[0]) {
+        // Phone next journey at 117.75 m, after the first shaft and before the B4 pause.
+        const approach = new THREE.Vector3(-49.691, -23.74, -164.232);
+        episode.rideCue?.(approach, false);
+        episode.approach(approach);
+        episode.update(1 / 60);
+        const scene = new THREE.Scene();
+        scene.add(commuter.root);
+        const camera = new THREE.PerspectiveCamera(77, 412 / 839, 0.1, 2000);
+        camera.position.set(-48.760, -23.410, -164.929);
+        camera.lookAt(-52.911, -23.341, -162.141);
+        const query = new SceneQuery(scene, camera, new THREE.Group(), () => ({ left: 0, top: 0, width: 412, height: 839 }));
+        expect(query.nearClip().ratio, "J5 nearClip at 117.75 m").toBeLessThanOrEqual(0.1);
+      }
     }
   } finally {
     episode.dispose();
