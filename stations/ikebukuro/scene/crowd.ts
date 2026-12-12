@@ -40,6 +40,7 @@ export const QUEUE_MAX = 6;
 /** A queueing walker settles onto a planted gait within this long (s). */
 const PLANT_EASE_S = 0.3;
 const WALKER_GAP_M = 0.51;
+const PASSING_GAP_M = 0.40;
 /** Give non-queue traffic 4 s to make 0.25 m of progress, starting recovery after one quarter of the budget. */
 const STALL_RECOVERY_S = 4.0;
 const ARRIVAL_GAP_M = 1.0;
@@ -1052,7 +1053,6 @@ export function buildCrowd(
   function blocker(i: number, gap = WALKER_GAP_M, from?: THREE_NS.Vector3, passingGapSq = gap * gap) {
     const gapSq = gap * gap;
     const { x, y, z } = pos;
-    const walker = agents[i]!;
     for (let j = 0; j < count; j++) {
       if (j === i) continue;
       const other = walkerPositions[j]!;
@@ -1063,10 +1063,8 @@ export function buildCrowd(
       const dy = y - other.y;
       const distance = dx * dx + dy * dy + dz * dz;
       if (distance < gapSq && (!from || distance <= other.distanceToSquared(from))) {
-        // A squeezed walker still follows its column and respects gate approaches and staged commuters.
-        const obstacle = agents[j]!;
-        if (distance < passingGapSq || j >= ambientCount || pathGate[obstacle.path]! >= 0 ||
-            (obstacle.path === walker.path && obstacle.forward === walker.forward)) return j;
+        // Gate approaches and staged commuters always keep their normal gap.
+        if (distance < passingGapSq || j >= ambientCount || pathGate[agents[j]!.path]! >= 0) return j;
       }
     }
     return -1;
@@ -1589,8 +1587,8 @@ export function buildCrowd(
         const squeeze = stallTime >= STALL_RECOVERY_S / 4;
         let sidestepping = false;
         if (otherIndex >= 0 && squeeze && move > 0 && p.lane && pathGate[a.path]! < 0 && pathGate[beforePath]! < 0) {
-          // Only the recovering walker can squeeze past opposing or crossing traffic.
-          const gap = WALKER_GAP_M * clamp(STALL_RECOVERY_S / 2 - stallTime, 0, 1);
+          // A blocked walker can use the space beside another walker, including on tight bends.
+          const gap = Math.max(PASSING_GAP_M, WALKER_GAP_M * clamp(STALL_RECOVERY_S / 2 - stallTime, 0, 1));
           const blocked = blocker(i, WALKER_GAP_M, previous, gap * gap);
           if (blocked < 0 && clearanceSq(pos, obstacle, stagedByPath.get(p)) >= REPLY_CLEARANCE_M ** 2) otherIndex = -1;
         }
@@ -1649,7 +1647,29 @@ export function buildCrowd(
           const shouldTurn = headOn ? otherInQueue || i > otherIndex || other.waiting > 0
             : other.path !== a.path && a.waiting >= 0.3 + (i % 7) * 0.1;
           const stalled = a.waiting >= 0.75 && (squeeze || !gateIndex.has(a.dest ?? ""));
-          if (gi < 0 && (shouldTurn || stalled) && step > 0) {
+          if (headOn && squeeze && pathGate[a.path]! < 0) {
+            // Give priority to the walker nearer the end it entered from. The
+            // opposing leader and its followers turn together so the rear can move first.
+            const entered = a.forward ? a.s : p.length - a.s;
+            const otherEntered = other.forward ? other.s : p.length - other.s;
+            const yielding = entered > otherEntered || (entered === otherEntered && i > otherIndex) ? a : other;
+            const forward = yielding.forward;
+            for (let j = 0; j < ambientCount; j++) {
+              const follower = agents[j]!;
+              if (follower.path !== a.path || follower.forward !== forward ||
+                  (forward ? follower.s > yielding.s : follower.s < yielding.s)) continue;
+              sample(p, follower.s);
+              follower.turnHeading ??= Math.atan2(forward ? dir.x : -dir.x, forward ? dir.z : -dir.z);
+              follower.forward = !forward;
+              follower.offset = 1.5 - follower.offset;
+              follower.waiting = 0;
+              follower.stalledAt = null;
+              setDest(follower);
+            }
+            if (yielding === a) stall = null;
+            sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
+            pos.copy(previous);
+          } else if (gi < 0 && (shouldTurn || stalled) && step > 0) {
             const previousHeading = Math.atan2(dir.x, dir.z);
             a.forward = !a.forward;
             a.offset = 1.5 - a.offset; // keep the same side of the path when turning around

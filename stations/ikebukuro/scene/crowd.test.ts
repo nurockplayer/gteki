@@ -23,13 +23,38 @@ const meshes = (c: ReturnType<typeof make>) => c.group.children as THREE.Instanc
 const named = (c: ReturnType<typeof make>, n: string) => meshes(c).find((m) => m.name === `crowd_${n}` || (n === "torso" && m.name === "crowd_low"))!;
 const tris = (m: THREE.InstancedMesh) => m.geometry.index!.count / 3;
 
+function trackSeparation(count: number) {
+  const positions = Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0));
+  let gapSq = Infinity;
+  let closest: number[] = [];
+  return {
+    positions,
+    sample(i: number, feet: THREE.Vector3, time: number) {
+      positions[i]!.copy(feet);
+      for (let j = 0; j < i; j++) {
+        const other = positions[j]!;
+        if ((feet.x - other.x) ** 2 >= gapSq) continue;
+        const distance = feet.distanceToSquared(other);
+        if (distance >= gapSq) continue;
+        gapSq = distance;
+        closest = [i, j, time, feet.x, feet.y, feet.z];
+      }
+    },
+    get gap() { return Math.sqrt(gapSq); },
+    get closest() { return closest.map((value) => value.toFixed(3)).join(", "); },
+  };
+}
+
 describe("visible crowds recover in narrow station passages", () => {
   const shinjuku = shinjukuGraph as GraphFile;
   const nodes = new Map(shinjuku.nodes.map((n) => [n.id, n]));
   const explorer = crowdEdges(shinjuku, (id) => nodes.get(id)!.position.z ?? nodes.get(id)!.renderZ ?? 0);
+  const ikebukuro = graph.edges as Parameters<typeof buildCrowd>[1];
+  const exit27 = ikebukuro.filter((edge) => edge.id === "e_27j__x27");
   const cases = [
-    ["Ikebukuro", (graph as { edges: Parameters<typeof buildCrowd>[1] }).edges, crowdLanes.lanes as Record<string, Lane>, 56, 7],
+    ["Ikebukuro", ikebukuro, crowdLanes.lanes as Record<string, Lane>, 56, 7],
     ["Shinjuku", explorer.edges, explorer.lanes, 80, 101],
+    ["Ikebukuro Exit 27", exit27, crowdLanes.lanes as Record<string, Lane>, 14, 78],
   ] as const;
 
   it.each(cases)("keeps the %s station crowd moving on its lanes for three minutes", (station, edges, lanes, count, seed) => {
@@ -78,17 +103,25 @@ describe("visible crowds recover in narrow station passages", () => {
     const anchors = Array.from({ length: count }, () => new THREE.Vector3());
     const anchorFrames = new Int32Array(count);
     const stationTrace: number[][][] = [], stair39 = new THREE.Vector3(173.51, 29.60, 181.04);
+    const separation = trackSeparation(count);
+    const exitReplay = station === "Ikebukuro Exit 27";
+    const headings = Array.from({ length: count }, () => new THREE.Vector3());
+    const singleLane = new Uint8Array(count);
+    let packed = false;
     let longest = 0, outside = 0, hidden = 0, updateMs = 0, stallAt: number[] = [];
     for (let frame = 0; frame <= 180 * 60; frame++) {
       const before = performance.now();
       if (frame) crowd.update(dt, frame * dt);
       updateMs += performance.now() - before;
-      const traceFrame = process.env.GTEKI_CROWD_TRACE && station === "Ikebukuro" && frame >= 480 && frame <= 1080 && frame % 15 === 0 ? [] as number[][] : null;
+      const traceFrame = process.env.GTEKI_CROWD_TRACE && frame % 15 === 0 &&
+        (station === "Ikebukuro" && frame >= 480 && frame <= 1080 || exitReplay && frame <= 600) ? [] as number[][] : null;
       for (let i = 0; i < count; i++) {
         mesh.getMatrixAt(i, m);
-        if (m.elements[5] === 0) { hidden++; continue; }
+        if (m.elements[5] === 0) { hidden++; separation.positions[i]!.x = Infinity; continue; }
         feet.setFromMatrixPosition(m);
-        if (traceFrame && (i === 50 || feet.distanceToSquared(stair39) < 16)) {
+        separation.sample(i, feet, frame * dt);
+        if (exitReplay && !frame) headings[i]!.set(m.elements[8]!, 0, m.elements[10]!).normalize();
+        if (traceFrame && (exitReplay || i === 50 || feet.distanceToSquared(stair39) < 16)) {
           traceFrame.push([i, Number(feet.x.toFixed(3)), Number(feet.z.toFixed(3))]);
         }
         let closest = Infinity, inQueue = false;
@@ -103,6 +136,7 @@ describe("visible crowds recover in narrow station passages", () => {
           centre.copy(seg.start).addScaledVector(seg.axis, d);
           const heading = m.elements[8]! * seg.axis.x + m.elements[10]! * seg.axis.z;
           inQueue = heading * seg.gateDirection > 0;
+          if (exitReplay && !frame) singleLane[i] = seg.lane!.left[bin] === 0 && seg.lane!.right[bin] === 0 ? 1 : 0;
         }
         if (closest === Infinity) { outside++; continue; }
         if (!frame || inQueue || centre.distanceToSquared(anchors[i]!) >= 0.25 ** 2) {
@@ -114,10 +148,22 @@ describe("visible crowds recover in narrow station passages", () => {
         }
       }
       if (traceFrame) stationTrace.push(traceFrame);
+      if (exitReplay && !frame) {
+        const positions = separation.positions;
+        const follows = (i: number, j: number) => i !== j && headings[i]!.dot(headings[j]!) > 0.9 &&
+          positions[i]!.distanceToSquared(positions[j]!) < 0.8 ** 2 &&
+          rel.subVectors(positions[i]!, positions[j]!).dot(headings[i]!) > 0;
+        packed = positions.some((a, i) => positions.some((b, j) =>
+          singleLane[i] && singleLane[j] && headings[i]!.dot(headings[j]!) < -0.9 && a.distanceToSquared(b) < 0.8 ** 2 &&
+          rel.subVectors(b, a).dot(headings[i]!) > 0 &&
+          positions.some((_, k) => follows(i, k)) && positions.some((_, k) => follows(j, k))));
+      }
     }
     crowd.dispose();
-    if (stationTrace.length) console.info(`CROWD_TRACE ${JSON.stringify({ station: "Ikebukuro stair 39", seed, trace: stationTrace, startS: 8 })}`);
-    console.info(`${station} station seed ${seed} ${new Date().toISOString()} UTC: update ${updateMs.toFixed(1)} ms, stall ${longest.toFixed(2)} s at ${stallAt.map((v) => v.toFixed(2))}, outside ${outside}, hidden ${hidden}`);
+    if (stationTrace.length) console.info(`CROWD_TRACE ${JSON.stringify({ station: exitReplay ? station : "Ikebukuro stair 39", seed, trace: stationTrace, startS: exitReplay ? 0 : 8 })}`);
+    console.info(`${station} station seed ${seed} ${new Date().toISOString()} UTC: update ${updateMs.toFixed(1)} ms, stall ${longest.toFixed(2)} s at ${stallAt.map((v) => v.toFixed(2))}, gap ${separation.gap.toFixed(3)} m at ${separation.closest}, outside ${outside}, hidden ${hidden}${exitReplay ? `, packed ${packed}` : ""}`);
+    expect(separation.gap).toBeGreaterThanOrEqual(0.40);
+    if (exitReplay) expect(packed).toBe(true);
     expect(longest).toBeLessThanOrEqual(4);
     expect(outside).toBe(0);
     expect(hidden).toBe(0);
@@ -146,6 +192,7 @@ describe("visible crowds recover in narrow station passages", () => {
     const trace: number[][][] = [];
     const anchors = new Float64Array(count), anchorFrames = new Int32Array(count);
     const positions = new Float64Array(count), headings = new Float64Array(count);
+    const separation = trackSeparation(count);
     let longest = 0, maxJump = 0, outside = 0, hidden = 0, packed = false, updateMs = 0;
     for (let frame = 0; frame <= 180 * 60; frame++) {
       const before = performance.now();
@@ -154,8 +201,9 @@ describe("visible crowds recover in narrow station passages", () => {
       const traceFrame = process.env.GTEKI_CROWD_TRACE && frame <= 10 * 60 && frame % 15 === 0 ? [] as number[][] : null;
       for (let i = 0; i < count; i++) {
         mesh.getMatrixAt(i, m);
-        if (m.elements[5] === 0) { hidden++; continue; }
+        if (m.elements[5] === 0) { hidden++; separation.positions[i]!.x = Infinity; continue; }
         feet.setFromMatrixPosition(m);
+        separation.sample(i, feet, frame * dt);
         traceFrame?.push([i, Number(feet.x.toFixed(3)), Number(feet.z.toFixed(3))]);
         feet.sub(start!);
         const s = feet.dot(axis), across = feet.dot(side);
@@ -180,7 +228,8 @@ describe("visible crowds recover in narrow station passages", () => {
     }
     crowd.dispose();
     if (trace.length) console.info(`CROWD_TRACE ${JSON.stringify({ station: "Shinjuku", seed, count, trace })}`);
-    console.info(`Shinjuku narrow seed ${seed} count ${count} ${new Date().toISOString()} UTC: update ${updateMs.toFixed(1)} ms, stall ${longest.toFixed(2)} s, packed ${packed}, jump ${maxJump.toFixed(3)} m, outside ${outside.toFixed(5)} m, hidden ${hidden}`);
+    console.info(`Shinjuku narrow seed ${seed} count ${count} ${new Date().toISOString()} UTC: update ${updateMs.toFixed(1)} ms, stall ${longest.toFixed(2)} s, gap ${separation.gap.toFixed(3)} m at ${separation.closest}, packed ${packed}, jump ${maxJump.toFixed(3)} m, outside ${outside.toFixed(5)} m, hidden ${hidden}`);
+    expect(separation.gap).toBeGreaterThanOrEqual(0.40);
     expect(longest).toBeLessThanOrEqual(4);
     expect(packed).toBe(true);
     expect(hidden).toBe(0);
