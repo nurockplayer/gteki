@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import type { StationBundle } from "@gteki/schema";
 import { WALKER_BODY } from "@gteki/scene-api";
@@ -91,6 +91,18 @@ describe("unmodelledRunsByEdge", () => {
 
 describe("buildGreybox", () => {
   const emptyScene = { colliderNear: () => false, wallHit: () => null };
+  it("reuses the world matrix of a static station shell across render frames", () => {
+    const { root, walkable } = buildGreybox(bundle, () => true, () => false, emptyScene, "high");
+    const scene = new THREE.Scene().add(root);
+    scene.matrixAutoUpdate = false;
+    scene.updateMatrixWorld(true);
+    const shell = walkable[0]!;
+    const recompute = vi.spyOn(shell.matrixWorld, "multiplyMatrices");
+    scene.updateMatrixWorld();
+    scene.updateMatrixWorld();
+    expect(recompute).not.toHaveBeenCalled();
+  });
+
   it("emits no wall piece without plan length where two stair cuts' bounds differ only by rounding", () => {
     // A flight whose both ends are on passages is cut from each end, in opposite directions: on a wall it crosses the
     // two cut grids can differ by rounding only, and the slivers between them made zero-length walls (found by a
