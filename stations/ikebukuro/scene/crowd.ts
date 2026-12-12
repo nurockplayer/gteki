@@ -1053,6 +1053,7 @@ export function buildCrowd(
   function blocker(i: number, gap = WALKER_GAP_M, from?: THREE_NS.Vector3, passingGapSq = gap * gap) {
     const gapSq = gap * gap;
     const { x, y, z } = pos;
+    const walker = agents[i]!;
     for (let j = 0; j < count; j++) {
       if (j === i) continue;
       const other = walkerPositions[j]!;
@@ -1063,8 +1064,9 @@ export function buildCrowd(
       const dy = y - other.y;
       const distance = dx * dx + dy * dy + dz * dz;
       if (distance < gapSq && (!from || distance <= other.distanceToSquared(from))) {
-        // Gate approaches and staged commuters always keep their normal gap.
-        if (distance < passingGapSq || j >= ambientCount || pathGate[agents[j]!.path]! >= 0) return j;
+        const obstacle = agents[j]!;
+        if (distance < passingGapSq || j >= ambientCount || pathGate[obstacle.path]! >= 0 ||
+            (obstacle.path === walker.path && obstacle.forward === walker.forward)) return j;
       }
     }
     return -1;
@@ -1587,7 +1589,7 @@ export function buildCrowd(
         const squeeze = stallTime >= STALL_RECOVERY_S / 4;
         let sidestepping = false;
         if (otherIndex >= 0 && squeeze && move > 0 && p.lane && pathGate[a.path]! < 0 && pathGate[beforePath]! < 0) {
-          // A blocked walker can use the space beside another walker, including on tight bends.
+          // Keep following distance while using the space beside opposing or crossing traffic.
           const gap = Math.max(PASSING_GAP_M, WALKER_GAP_M * clamp(STALL_RECOVERY_S / 2 - stallTime, 0, 1));
           const blocked = blocker(i, WALKER_GAP_M, previous, gap * gap);
           if (blocked < 0 && clearanceSq(pos, obstacle, stagedByPath.get(p)) >= REPLY_CLEARANCE_M ** 2) otherIndex = -1;
@@ -1675,7 +1677,11 @@ export function buildCrowd(
             a.offset = 1.5 - a.offset; // keep the same side of the path when turning around
             const back = a.s + (a.forward ? step : -step);
             shift = sampleWalker(p, a, back, obstacle, lastOffset, dt);
-            if (back >= 0 && back <= p.length && movementBlocker(i, a.path, previous) < 0 &&
+            // A retreat on a bend can briefly bring walkers closer before they move apart.
+            const blockedBack = squeeze && pathGate[a.path]! < 0
+              ? blocker(i, WALKER_GAP_M, previous, PASSING_GAP_M ** 2)
+              : movementBlocker(i, a.path, previous);
+            if (back >= 0 && back <= p.length && blockedBack < 0 &&
                 clearanceSq(pos, obstacle, stagedByPath.get(p)) >= REPLY_CLEARANCE_M ** 2) {
               a.s = back;
               move = step;
