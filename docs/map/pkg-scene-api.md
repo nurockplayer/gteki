@@ -14,7 +14,7 @@ The contract between a station's scene module (the station's gteki/scene.ts, exp
 - `packages/scene-api/src/index.ts:31` — `WALKER_SPEED` (walk and run, metres per second).
 - `packages/scene-api/src/index.ts:60-100` — `StationScene`.
 - `packages/scene-api/src/index.ts:102-129` — `SceneContext`: what the host passes to `buildScene`.
-- `packages/scene-api/src/index.ts:133-141` — `StationSceneModule`: `buildScene` and optional `releaseCaches`.
+- `packages/scene-api/src/index.ts` houses `StationSceneModule`, including `buildScene` and an optional `openingPose` for fresh `?next=1` entries. The pose gives a station ENU spawn and desktop and phone camera framing.
 - `packages/scene-api/src/index.ts:167-184` — `glbPrimitivePlugin()`: GLTF loader plugin for role-tagged primitives.
 - `packages/scene-api/src/index.ts:190-204` — `roleOf()`: role from an object's authored name or extras only.
 - `packages/scene-api/src/index.ts:232-261` — `sceneFromGlbRoles()`: splits a GLB root into walkable, colliders and camera blockers.
