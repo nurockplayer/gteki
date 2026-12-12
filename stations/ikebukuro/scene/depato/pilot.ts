@@ -4,6 +4,7 @@ import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources 
 import footprintData from "../../data/depato-footprint.json";
 import floorData from "../../data/depato-floors.json";
 import rolloutData from "../../data/depato-rollout.json";
+import stationGraph from "../../gteki/graph.json";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./layout.ts";
 import { buildDepatoInterior } from "./interior.ts";
 import { removeLandmarkContext } from "../landmarks.ts";
@@ -397,20 +398,57 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   }) };
 }
 
+function boxPlanes({ min, max }: import("three").Box3): CutRegion["planes"] {
+  return [p => p.x-min.x, p => max.x-p.x, p => p.z-min.z, p => max.z-p.z, p => p.y-min.y, p => max.y-p.y];
+}
+
+function sparePassages(cut: CutRegion, passages: import("three").Box3[]): CutRegion[] {
+  const axes = ["x", "y", "z"] as const;
+  let boxes = [cut.bounds];
+  for (const passage of passages) {
+    if (!cut.bounds.intersectsBox(passage)) continue;
+    boxes = boxes.flatMap(bounds => {
+      const overlap = bounds.clone().intersect(passage);
+      if (overlap.isEmpty() || axes.some(axis => overlap.min[axis] === overlap.max[axis])) return [bounds];
+      // Peel off the disjoint slabs around the intersection, leaving its centre protected.
+      const rest = bounds.clone(), slabs: typeof boxes = [];
+      for (const axis of axes) {
+        if (rest.min[axis] < overlap.min[axis]) {
+          const slab = rest.clone();
+          slab.max[axis] = rest.min[axis] = overlap.min[axis];
+          slabs.push(slab);
+        }
+        if (rest.max[axis] > overlap.max[axis]) {
+          const slab = rest.clone();
+          slab.min[axis] = rest.max[axis] = overlap.max[axis];
+          slabs.push(slab);
+        }
+      }
+      return slabs;
+    });
+  }
+  return boxes.map(bounds => bounds === cut.bounds ? cut : {
+    ...cut, key: {}, bounds, planes: [...cut.planes, ...boxPlanes(bounds)],
+  });
+}
+
 /** One station hook: wrap context loading, open the station shell and attach the reusable kit. */
 export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detailStores: ReturnType<typeof buildDepatoInterior>[]) {
   const THREE = ctx.THREE, layouts = ikebukuroDepatoLayouts();
   const layout = layouts[0]!;
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
-  const volume = (left: number, right: number, front: number, back: number, low: number, high: number): CutRegion => ({
-    key: {}, bounds: new THREE.Box3(new THREE.Vector3(left, low, front), new THREE.Vector3(right, high, back)), clip: null,
-    rejectsMesh: mesh => {
-      for (let o: import("three").Object3D | null = mesh; o; o = o.parent)
-        if (["sign", "barriers"].includes(o.userData.gteki_role ?? o.name)) return true;
-      return false;
-    },
-    planes: [p => p.x-left, p => right-p.x, p => p.z-front, p => back-p.z, p => p.y-low, p => high-p.y], accepts: () => true,
-  });
+  const volume = (left: number, right: number, front: number, back: number, low: number, high: number): CutRegion => {
+    const bounds = new THREE.Box3(new THREE.Vector3(left, low, front), new THREE.Vector3(right, high, back));
+    return {
+      key: {}, bounds, clip: null,
+      rejectsMesh: mesh => {
+        for (let o: import("three").Object3D | null = mesh; o; o = o.parent)
+          if (["sign", "barriers"].includes(o.userData.gteki_role ?? o.name)) return true;
+        return false;
+      },
+      planes: boxPlanes(bounds), accepts: () => true,
+    };
+  };
   const room = volume(0,54,69.9,180,27.6,36.1);
   const entrance = volume(13,17,60,72,27.6,30.8);
   const streetDoors=layout.input.entrances.filter(e=>ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!.inOut==="outside").map(e=>{
@@ -419,17 +457,9 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     return volume(Math.min(e.point[0],p[0])- (front?2.1:0.2),Math.max(e.point[0],p[0])+(front?2.1:3),
       Math.min(e.point[1],p[2])-(front?0.2:2.1),Math.max(e.point[1],p[2])+(front?3:2.1),y+0.01,y+4.1);
   });
-  const passageOrigin = new THREE.Vector3(74.796, 28.45, -108.898);
-  const along = (p: import("three").Vector3) => 0.919 * (p.x - passageOrigin.x) + 0.395 * (p.z - passageOrigin.z);
-  const depth = (p: import("three").Vector3) => 0.395 * (p.x - passageOrigin.x) - 0.919 * (p.z - passageOrigin.z);
-  const passage = [
-    (p: import("three").Vector3) => along(p) + 5.1, (p: import("three").Vector3) => 9.8 - along(p),
-    (p: import("three").Vector3) => depth(p) + 0.35, (p: import("three").Vector3) => 6.25 - depth(p),
-    (p: import("three").Vector3) => p.y - 28.35, (p: import("three").Vector3) => 32.1 - p.y,
-  ];
-  const footprintCuts = (footprint: PlanPoint[], minY: number, maxY: number, storeId: string) => {
+  const footprintCuts = (footprint: PlanPoint[], minY: number, maxY: number) => {
     const points=footprint.map(([x,z])=>new THREE.Vector2(x,z));
-    return THREE.ShapeUtils.triangulateShape(points,[]).flatMap(indices=>{
+    return THREE.ShapeUtils.triangulateShape(points,[]).map(indices=>{
       const tri=indices.map(i=>points[i]!);
       const cut=volume(Math.min(...tri.map(v=>v.x))-0.01,Math.max(...tri.map(v=>v.x))+0.01,
         Math.min(...tri.map(v=>v.y))-0.01,Math.max(...tri.map(v=>v.y))+0.01,minY,maxY);
@@ -438,9 +468,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       cut.planes=[v=>v.y-minY,v=>maxY-v.y,...tri.map((a,i)=>{
         const b=tri[(i+1)%3]!;return (v:import("three").Vector3)=>sign*cross(a,b,v.x,v.z);
       })];
-      if (storeId !== "ikebukuro-parco" || cut.bounds.max.x < 69.9 || cut.bounds.min.x > 86.4 ||
-        cut.bounds.max.z < -116.7 || cut.bounds.min.z > -104.6) return [cut];
-      return passage.map((plane, i) => ({ ...cut, key: {}, planes: [...cut.planes, ...passage.slice(0, i), (v: import("three").Vector3) => -plane(v)] }));
+      return cut;
     });
   };
   // Esola and P’PARCO have separate entrance cuts in the context and landmark assets.
@@ -448,15 +476,33 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   const rolloutRooms = stationRollout.flatMap(p => {
     // A street-only tie opens the street shell and leaves the station concourses intact.
     const firstCutFloor = p.input.entrances.some(e => e.level !== "1F") ? p.floors[0]!.level : "1F";
-    return footprintCuts(p.input.footprint, p.height(firstCutFloor) - 0.1, p.height("1F") + 4.1, p.input.store.id);
+    return footprintCuts(p.input.footprint, p.height(firstCutFloor) - 0.1, p.height("1F") + 4.1);
   });
   const rolloutDoors=stationRollout.flatMap(p=>p.input.entrances.map(e=>{
     const outside=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!,a=ctx.enuToRenderer({...outside.position,z:outside.position.z!}),y=p.height(e.level);
     const cut=volume(Math.min(a[0],e.point[0])-2.1,Math.max(a[0],e.point[0])+2.1,
       Math.min(a[2],e.point[1])-2.1,Math.max(a[2],e.point[1])+2.1,y-0.1,y+4.1);
-    if(outside.inOut === "outside") cut.accepts = normal => Math.abs(normal.y) < 0.5;
+    // Open the wall without cutting the walkable approach to the threshold.
+    cut.accepts = normal => Math.abs(normal.y) < 0.5;
     return cut;
   }));
+  // Use the original public graph so shop paths added by the preview cannot shield its shell.
+  const passages = stationGraph.edges.flatMap(edge => {
+    if (edge.paid !== false || edge.closed || (edge.mode !== "walk" && edge.mode !== "stairs")) return [];
+    const path = edge.geometry.map(point => new THREE.Vector3(...ctx.enuToRenderer(point)));
+    return path.slice(1).map((end, i) => {
+      const box = new THREE.Box3().setFromPoints([path[i]!, end]);
+      // The graph supplies centrelines. Allow 2 m on either side and room for floor and ceiling.
+      box.min.sub(new THREE.Vector3(2, 0.1, 2));
+      box.max.add(new THREE.Vector3(2, 3.65, 2));
+      return box;
+    });
+  });
+  // Northeast B1's storefront bays and wall extend beyond the route centreline envelope.
+  passages.push(new THREE.Box3(new THREE.Vector3(69.9, 28.35, -116.7), new THREE.Vector3(86.4, 32.1, -104.6)));
+  // The cutter includes its boundary faces. Keep those faces outside each protected box too.
+  passages.forEach(box => box.expandByScalar(0.001));
+  const rolloutCuts = [...rolloutRooms.flatMap(cut => sparePassages(cut, passages)), ...rolloutDoors];
   // The separate phase-one landmark replaces the context triangles for P'PARCO.
   // Cut its storefront only, with the same opening width as the kit doorway.
   const [door] = pparco.entrances;
@@ -528,7 +574,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       loaded.scene.updateMatrixWorld(true);
       // The landmark base sits 13 mm above the kit floor. Open only its horizontal faces inside 1F.
       const floorY = layout.height("1F");
-      const seibuFloorCuts = footprintCuts(layout.input.footprint, floorY + 0.005, floorY + 0.03, layout.input.store.id);
+      const seibuFloorCuts = footprintCuts(layout.input.footprint, floorY + 0.005, floorY + 0.03);
       for (const cut of seibuFloorCuts) cut.accepts = normal => Math.abs(normal.y) > 0.5;
       // The street opening also crosses the landmark facade that replaced the context mesh.
       const seibuFacadeDoors = streetDoors.map(cut => ({ ...cut, accepts: (normal: import("three").Vector3) => Math.abs(normal.y) < 0.5 }));
@@ -543,7 +589,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       removeLandmarkContext(THREE, loaded.scene, ctx.quality);
       loaded.scene.updateMatrixWorld(true);
       cutRegions(loaded.scene.getObjectByName("ctx_bldg_t00_00")!, [esolaVestibule, esolaDoor], resources);
-      cutRegions(loaded.scene, [room, ...streetDoors, ...rolloutRooms, ...rolloutDoors], resources);
+      cutRegions(loaded.scene, [room, ...streetDoors, ...rolloutCuts], resources);
       // Fill the missing visual pavement between Tobu's 32.41 m apron and the PLATEAU road.
       const tobuPavement = new THREE.BufferGeometry();
       tobuPavement.setAttribute("position", new THREE.Float32BufferAttribute([
@@ -564,7 +610,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   // The background catalog adds merged stair nosings; cut them after attachment too.
   await scene.settled?.();
   scene.root.updateMatrixWorld(true);
-  cutRegions([scene.root, ...scene.walkable, ...(scene.colliders ?? [])], [room, entrance, ...rolloutRooms, ...rolloutDoors, tobuLanding], resources);
+  cutRegions([scene.root, ...scene.walkable, ...(scene.colliders ?? [])], [room, entrance, ...rolloutCuts, tobuLanding], resources);
   // The PLATEAU streets are visual. Give the Lumine and Esola approaches continuous walking support.
   const [esolaInwardX, esolaInwardZ] = esola.entrances[0]!.inward as PlanPoint;
   const pavementMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
