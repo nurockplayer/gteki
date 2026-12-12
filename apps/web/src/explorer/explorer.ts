@@ -534,7 +534,7 @@ export class Explorer {
   /** The route sheet: a full-width bottom sheet on a phone, so the overview keeps clear of it there (#385). */
   private sheetEl: HTMLElement | null = null;
   private minimapEl: HTMLElement | null = null;
-  private minimapSigns: { mesh: THREE.Object3D; corners: THREE.Vector3[]; face: FaceEligibility }[] = [];
+  private minimapSigns?: { mesh: THREE.Mesh; corners: THREE.Vector3[]; face: FaceEligibility }[];
   private minimapSignRects: YieldRect[] = [];
   private minimapYieldState = { lastOverlap: -Infinity };
   private readonly minimapSignPoint = new THREE.Vector3();
@@ -544,7 +544,7 @@ export class Explorer {
   private readonly minimapScreenSamples = Array.from({ length: 9 }, () => ({ x: 0, y: 0 }));
   private readonly minimapSamples = Array.from({ length: 9 }, () => new THREE.Vector3());
   private readonly minimapSampleBlocked = (i: number): boolean => {
-    const sign = this.minimapSigns[this.minimapSampleSign]!;
+    const sign = this.minimapSigns![this.minimapSampleSign]!;
     const direction = this.minimapSignDirection.subVectors(this.minimapSamples[i]!, this.camera.position);
     const distance = direction.length();
     this.ray.set(this.camera.position, direction.divideScalar(distance));
@@ -1835,7 +1835,8 @@ export class Explorer {
       this.identityBoards = collectIdentityBoards(this.stationScene.root);
       this.stationScene.root.traverse((object) => {
         if (!object.name.startsWith("sign-faces:") && !object.name.startsWith("sign-faces-")) return;
-        const position = (object as THREE.Mesh).geometry.getAttribute("position");
+        const mesh = object as THREE.Mesh;
+        const position = mesh.geometry.getAttribute("position");
         for (let i = 0; i + 3 < position.count; i += 4) {
           const corners: THREE.Vector3[] = [];
           for (let j = 0; j < 4; j++) corners.push(new THREE.Vector3().fromBufferAttribute(position, i + j).applyMatrix4(object.matrixWorld));
@@ -1843,7 +1844,7 @@ export class Explorer {
           for (const corner of corners) centre.add(corner);
           centre.multiplyScalar(0.25);
           const normal = new THREE.Vector3().subVectors(corners[2]!, corners[0]!).cross(new THREE.Vector3().subVectors(corners[1]!, corners[0]!)).normalize();
-          this.minimapSigns.push({ mesh: object, corners, face: { centre, normal, cameraPos: this.camera.position, viewZ: [0, 0, 0, 0], near: this.camera.near, maxDistance: 15 } });
+          (this.minimapSigns ??= []).push({ mesh, corners, face: { centre, normal, cameraPos: this.camera.position, viewZ: [0, 0, 0, 0], near: this.camera.near, maxDistance: 15 } });
           this.minimapSignRects.push({ left: 0, right: 0, top: 0, bottom: 0, behind: false, distance: 0 });
         }
       });
@@ -1987,7 +1988,7 @@ export class Explorer {
     this.walls = [];
     this.seeThrough = [];
     this.signMeshes = new Set();
-    this.minimapSigns = [];
+    this.minimapSigns = undefined;
     this.minimapSignRects = [];
     this.minimapYieldState = { lastOverlap: -Infinity };
     if (this.minimapEl) delete this.minimapEl.dataset.yield;
@@ -3255,6 +3256,53 @@ export class Explorer {
     return [...subjects.values()];
   }
 
+  /** Reserve the projected sign face even when the label's anchor ray misses it. */
+  private labelSignRects(items: readonly DeclutterItem[], width: number, height: number): ScreenRect[] {
+    const rects: ScreenRect[] = [];
+    if (!items.length || !this.minimapSigns) return rects;
+    const camera = this.camera;
+    const near = -camera.near, far = -camera.far;
+    const direction = new THREE.Vector3(), projected = new THREE.Vector3();
+    for (const { mesh, corners, face } of this.minimapSigns) {
+      if (!meshDrawn(mesh, camera) || direction.subVectors(camera.position, face.centre).dot(face.normal) <= 0) continue;
+      const view = corners.map(point => point.clone().applyMatrix4(camera.matrixWorldInverse));
+      const points = view.filter(point => point.z >= far && point.z <= near);
+      // Clip the four edges in view space before projecting a face that straddles a depth plane.
+      for (let i = 0; i < 4; i++) for (const bit of [1, 2]) {
+        if (i & bit) continue;
+        const a = view[i]!, b = view[i | bit]!;
+        for (const z of [near, far]) {
+          if ((a.z < z) !== (b.z < z)) points.push(a.clone().lerp(b, (z - a.z) / (b.z - a.z)));
+        }
+      }
+      if (!points.length) continue;
+      const rect = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      for (const point of points) {
+        projected.copy(point).applyMatrix4(camera.projectionMatrix);
+        const x = (projected.x + 1) * width / 2, y = (1 - projected.y) * height / 2;
+        rect.x0 = Math.min(rect.x0, x); rect.x1 = Math.max(rect.x1, x);
+        rect.y0 = Math.min(rect.y0, y); rect.y1 = Math.max(rect.y1, y);
+      }
+      if (!items.some(({ x, y, w, h, klass }) => {
+        // A selected endpoint can move up or down anywhere along its column.
+        const endpoint = klass === LABEL_CLASS.endpoint;
+        return intersectsRect(rect, { x0: x - w / 2, x1: x + w / 2, y0: endpoint ? 0 : y - h / 2, y1: endpoint ? height : y + h / 2 });
+      })) continue;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const cut = materials.every(material => this.cameraCut.cuts(material));
+      const centre = points.reduce((sum, point) => sum.add(point), new THREE.Vector3()).divideScalar(points.length);
+      const { gtekiCutEnd, gtekiCutRadii } = this.cameraCut.uniforms;
+      // Faces hidden by the camera cut or station geometry reserve no space.
+      if ([centre, ...points].some(point => {
+        if (cut && insideCameraCut(point, gtekiCutEnd.value, gtekiCutRadii.value)) return false;
+        const world = point.clone().applyMatrix4(camera.matrixWorld);
+        return this.labelOccluded({ obj: { getWorldPosition: target => target.copy(world) }, occluded: "none" },
+          { ignore: [mesh], segmentOnly: true, visualOnly: true }) === "none";
+      })) rects.push(rect);
+    }
+    return rects;
+  }
+
   /**
    * Keep labels within the viewport and clear of higher-priority labels after floor and occlusion checks.
    * CSS2D moves the chips every frame with the camera, so their layout follows the same view matrix.
@@ -3364,6 +3412,21 @@ export class Explorer {
       }
       return (hold.get(id) ?? 0) <= this.subjectLabelTime;
     }) : items;
+    const signRects = this.labelSignRects(available, vw, vh);
+    if (signRects.length) {
+      const endpoints = available.filter((item) => item.klass === LABEL_CLASS.endpoint);
+      const rect = ({ x, y, w, h }: DeclutterItem): ScreenRect => ({ x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 });
+      const obstacles = [...blocked, ...signRects, ...this.identityRegions];
+      for (const endpoint of endpoints) {
+        const box = rect(endpoint);
+        if (!signRects.some((region) => intersectsRect(box, region))) continue;
+        const regions = [...obstacles, ...endpoints.filter((other) => other !== endpoint).map(rect)].sort((a, b) => a.y0 - b.y0);
+        const { offsetY } = protectIdentityChip(box, true, regions, vh);
+        const moved = rect({ ...endpoint, y: endpoint.y + offsetY });
+        if (!regions.some((region) => intersectsRect(moved, region))) endpoint.y += offsetY;
+      }
+      blocked.push(...signRects);
+    }
     const keep = declutter(available, { blocked });
     for (const { id, x, y } of items) {
       const { label, anchorX, anchorY } = byId.get(id)!;
@@ -3810,8 +3873,9 @@ export class Explorer {
     }
     const mapRect = map.getBoundingClientRect();
     const canvasRect = this.renderer.domElement.getBoundingClientRect();
-    for (let i = 0; i < this.minimapSigns.length; i++) {
-      const { mesh, corners, face } = this.minimapSigns[i]!;
+    const signs = this.minimapSigns ?? [];
+    for (let i = 0; i < signs.length; i++) {
+      const { mesh, corners, face } = signs[i]!;
       const rect = this.minimapSignRects[i]!;
       rect.behind = true;
       let visible = true;
@@ -3819,7 +3883,7 @@ export class Explorer {
         if (!object.visible) { visible = false; break; }
       }
       if (!visible) continue;
-      const material = (mesh as THREE.Mesh).material;
+      const material = mesh.material;
       let fullyCut = true;
       if (Array.isArray(material)) {
         for (const m of material) if (!this.cameraCut.cuts(m)) { fullyCut = false; break; }
