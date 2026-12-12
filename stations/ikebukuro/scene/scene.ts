@@ -679,6 +679,12 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
 }
 
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
+  let phaseStart = performance.now();
+  const measure = (phase: string) => {
+    const end = performance.now();
+    performance.measure(`ikebukuro:scene:${phase}`, { start: phaseStart, end });
+    phaseStart = end;
+  };
   const THREE = ctx.THREE;
   const low = ctx.quality === "low";
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
@@ -714,8 +720,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     gltf = await ctx.loadGlb(GLB_FALLBACK);
     baked = false;
   }
+  measure("baseAssets");
   gltf.scene.updateMatrixWorld(true);
   const x39Cut = cutX39Shell(THREE, gltf.scene, toRenderer);
+  measure("x39Cut");
   // Kit pieces (scene/kit/kit.json, tier by quality): visual-only instances on data the station already has.
   // They never enter `walkable` or `colliders`; a piece that fails to load leaves the procedural label board.
   // The three JR gate nodes get one REPRESENTATIVE array each (aisle count and orientation unverified; see kit.ts).
@@ -733,6 +741,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     [...retail.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], low);
   // Phones keep the sign frames but not their rods: with rods all 119 frames are ~40k triangles, without ~19k.
   const signKit = await loadSignKit(THREE, ctx, kitManifest as KitManifest, low, { omitPhoneRods: true });
+  measure("kitAssets");
   const fences = buildAccessFences(THREE, accessFences as AccessFences, toRenderer, kit.railed);
   const { walkable, colliders, extra, meshesByRole, bridges } = assembleCollision(THREE, gltf.scene, {
     materialFor: (role) => mats.byRole[role],
@@ -741,6 +750,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     fenceCollider: fences.collider,
   });
   const floors = attachSurfaceData(THREE, meshesByRole);
+  measure("collisionAndSurfaceData");
   root.add(gltf.scene, ...extra);
   const backingPositions = underfloorBacking.triangles.flatMap(({ enu }) => enu.flatMap(([x, y, z]) =>
     ctx.enuToRenderer({ x: x!, y: y!, z: z! })));
@@ -874,9 +884,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     }
   }
   root.add(new THREE.HemisphereLight(0xfff4e6, 0x5a544b, lightmap ? 0.06 : 1.35));
+  measure("lightmapAndShell");
 
   // Reflections for the glossy floor and stainless details.
   const envTarget = makeEnvironment(THREE, ctx.renderer);
+  measure("environment");
   const env = envTarget.texture;
   // Every baked material gets its own envMap so an explorer-level scene.environment never double-lights it.
   for (const role of ["floor", "barriers", "transport", "wall", "stairs_ramps", "ceiling", "floor_elements"]) {
@@ -965,7 +977,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
 
   // Batch collision by role/source/side; the explorer prepares each batch's triangle BVH at load.
   const { walkable: walkTiles, colliders: colliderTiles } = tileCollision(THREE, { walkable, colliders });
+  measure("dressingAndCollisionTiles");
   const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env);
+  measure("centralKit");
   const rayTiles = [...walkTiles, ...colliderTiles];
   // The stand point is 1.6 m toward the passage. Probe the authored floor and nearby
   // collision; if necessary, slide along the window in 0.1 m increments.
