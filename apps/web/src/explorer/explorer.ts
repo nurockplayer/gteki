@@ -4928,7 +4928,7 @@ export class Explorer {
       this.boomRaise = solved.raise;
     }
     this.squeezed = this.cameraTargets.length
-      ? (snap ? dist < FOLLOW.comfortDistance : boomSqueezed(this.squeezed, dist))
+      ? (snap ? dist < FOLLOW.comfortDistance : boomSqueezed(this.squeezed, dist, wantedDistance))
       : false;
     this.setFov(shot ? THREE.MathUtils.lerp(lens(), shot.fov, weight) : lens(), lensSnap, dt);
     // Use the last frame's actual boom, measured against its own pivot. Measuring the old
