@@ -10,6 +10,53 @@ import { buildTenantSigns } from "./tenant-signs.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
 
+function mannequinGeometry(THREE: typeof T) {
+  const pieces: T.BufferGeometry[] = [];
+  const porcelain = "#e5d8ce", jacket = "#a46776", trousers = "#4d3f48";
+  const add = (geometry: T.BufferGeometry, hex: string) => {
+    const normals = geometry.getAttribute("normal"), color = new THREE.Color(hex);
+    const colors: number[] = [];
+    for (let i = 0; i < normals.count; i++) {
+      const shade = 0.82 + 0.13 * normals.getY(i) + 0.09 * normals.getZ(i);
+      colors.push(color.r * shade, color.g * shade, color.b * shade);
+    }
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    pieces.push(geometry);
+  };
+  const oval = (x: number, y: number, z: number, w: number, h: number, d: number, color: string) =>
+    add(new THREE.SphereGeometry(1, 12, 8).scale(w, h, d).translate(x, y, z), color);
+  const limb = (from: readonly [number, number, number], to: readonly [number, number, number], radius: number, color: string) => {
+    const start = new THREE.Vector3(...from), end = new THREE.Vector3(...to);
+    const direction = end.clone().sub(start);
+    const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.clone().normalize());
+    const center = start.lerp(end, 0.5);
+    add(new THREE.CapsuleGeometry(radius, direction.length(), 4, 8)
+      .applyQuaternion(rotation).translate(center.x, center.y, center.z), color);
+  };
+  add(new THREE.CylinderGeometry(0.34, 0.36, 0.09, 24).translate(0, 0.045, 0), "#817372");
+  const bodice = [[0, 0.87], [0.18, 0.88], [0.19, 0.96], [0.145, 1.13], [0.205, 1.34], [0.19, 1.42], [0.075, 1.46], [0, 1.46]] as const;
+  add(new THREE.LatheGeometry(bodice.map(([r, y]) => new THREE.Vector2(r, y)), 16).scale(1, 1, 0.67), jacket);
+  oval(0, 1.47, 0, 0.059, 0.085, 0.054, porcelain);
+  oval(0.015, 1.62, 0.026, 0.103, 0.137, 0.095, porcelain);
+  oval(0.015, 1.605, 0.113, 0.027, 0.036, 0.021, porcelain);
+  limb([-0.175, 1.36, 0], [-0.252, 1.13, 0.07], 0.066, jacket);
+  limb([-0.252, 1.13, 0.07], [-0.18, 1.025, 0.143], 0.047, jacket);
+  oval(-0.146, 1.014, 0.15, 0.054, 0.035, 0.026, porcelain);
+  limb([0.174, 1.36, 0], [0.247, 1.11, -0.036], 0.065, jacket);
+  limb([0.247, 1.11, -0.036], [0.253, 0.906, 0.005], 0.046, jacket);
+  oval(0.253, 0.851, 0.012, 0.037, 0.061, 0.027, porcelain);
+  for (const side of [-1, 1]) {
+    const knee = [side * 0.106, 0.52, side * 0.075] as const;
+    const ankle = [side * 0.12, 0.18, side * 0.125] as const;
+    limb([side * 0.086, 0.883, 0], knee, 0.087, trousers);
+    limb(knee, ankle, 0.061, trousers);
+    oval(ankle[0], 0.134, ankle[2] + 0.047, 0.068, 0.047, 0.113, "#352f33");
+  }
+  const geometry = mergeGeometries(pieces);
+  pieces.forEach(piece => piece.dispose());
+  return geometry;
+}
+
 /** AD 2026-11-22 JST: one neutral retail kit, baked pools, no scene lights. */
 export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMap?: T.Texture, plaza?: {
   cutout: PlanPoint[];
@@ -36,6 +83,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const style=retailStyle(plan.input.store.id);
   const parcoMain=plan.input.store.id==="ikebukuro-parco";
   const pparco=plan.input.store.id==="ikebukuro-pparco";
+  const est=plan.input.store.id==="lumine-est-shinjuku";
   // Flank the cross-aisle beyond the directory.
   const parcoB1Tables:PlanPoint[]=[[82.15,-100.35],[86.1,-99.15]];
   const storePalette=plan.input.palette;
@@ -181,11 +229,14 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const { width, counters, capacity } = depatoFrontages(plan, floor, ctx.bundle,
       odakyuOrKeio&&rooftop?[]:plan.counters, allows);
     const counterWidth=signs?1.5:width;
+    const aisleEnd:PlanPoint|undefined=est&&floor.level==="1F"?[161,plan.bounds.front+0.85]:undefined;
+    if(aisleEnd)physical(cube(aisleEnd[0],y+clear/2,aisleEnd[1]+0.24,4.5,clear,0.65),colliders);
     for(const {x,z,facing,showcaseWidth,kind} of counters){
       const span=showcaseWidth??counterWidth;
       if(kind==="boutique" || kind==="accessories"){
         physical(cube(x-facing*1.49,y+1.17,z,0.16,2.34,span-0.16),colliders);
         for(const side of [-1,1])physical(cube(x-facing*0.5,y+1.17,z+side*(span/2-0.135),2.02,2.34,0.11),colliders);
+        if(aisleEnd&&facing===-1)physical(cube(x-0.12,y+0.45,z,0.72,0.9,2.65),colliders);
       }else physical(cube(x,y+(kind==="fragrance"?0.55:0.475),z,1.1,kind==="fragrance"?1.1:0.95,span),colliders);
     }
     const treatment=plan.input.floorTreatments?.[floor.level];
@@ -205,7 +256,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     }
     const directoryFrames = directories.map(({ x, z, yaw }) => cube(x,y+0.98,z,1.56,1.96,0.085,yaw));
     for (const frame of directoryFrames) physical(frame, colliders);
-    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,directories,directoryFrames,tables,racks,figures,seating};
+    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,directories,directoryFrames,tables,racks,figures,seating,aisleEnd};
   });
   const flights=levels.slice(1).flatMap((upper,i)=>{
     if(!upper.down)return [];
@@ -329,7 +380,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const lumine=plan.input.store.id==="lumine-ikebukuro";
       const newoman=plan.input.store.id==="newoman-shinjuku" && l.floor.level==="1F";
       const palette=treatment?.palette??storePalette;
-      const floorColor=palette&&retailShell.floors[palette.floor], wallColor=palette&&retailShell.wall;
+      const parcoB1=parcoMain && l.floor.level==="B1";
+      const floorColor=palette&&retailShell.floors[palette.floor];
+      const wallColor=parcoB1?"#dfd1be":palette&&retailShell.wall;
       const retailHall=treatment?.finish==="retail-tile";
       const wallMarker=treatment?.wallMarker;
       const framedDirectory=treatment?.directory==="framed";
@@ -345,8 +398,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const data=new Uint8Array(width*height*4);
         const aisleLeft=plan.aisleX-2;
         const groutDistance=(coordinate:number,tile:number)=>Math.abs(coordinate-Math.round(coordinate/tile)*tile);
-        // A 1.8 cm joint is narrower than one texel. Bake its coverage to avoid broken lines.
-        const jointCoverage=(distance:number,texel:number)=>Math.min(0.018/texel,Math.max(0,(0.009+texel/2-distance)/texel));
+        // Bake sub-texel grout coverage to avoid broken lines.
+        const joint=l.aisleEnd?0.028:0.018;
+        const jointCoverage=(distance:number,texel:number)=>Math.min(1,joint/texel,Math.max(0,(joint/2+texel/2-distance)/texel));
         for(let x=0;x<width;x++){
           const worldX=left+(x+0.5)*span/width, across=worldX-aisleLeft;
           const stone=palette?[255,255,255]:retailHall?[235,225,209]:across>=0&&across<4?[211,185,151]:[181,179,174];
@@ -355,11 +409,13 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           for(let z=0;z<height;z++){
             const worldZ=(z+0.5)*4.4/height, poolZ=groutDistance(worldZ,4.4)*64/4.4;
             const grout=retailHall
-              ? 1-(parcoMain?0.26:0.14)*Math.max(jointX,jointCoverage(groutDistance(worldZ+0.375,1.1),4.4/height))
+              ? 1-(l.aisleEnd?0.32:parcoMain?0.26:0.14)*Math.max(jointX,jointCoverage(groutDistance(worldZ+0.375,1.1),4.4/height))
               : groutDistance(across,1)<0.018 || groutDistance(worldZ,1.1)<0.018 ? 0.74 : 1;
             const softPools=lumine||luminePreview;
             const ambient=softPools?0.82:0.70;
-            const shade=(ambient+(softPools?0.18:0.30)*Math.exp(-(poolX**2+poolZ**2)/170))*grout;
+            // Tight highlights inside the baked downlight pools suggest satin tile.
+            const light=l.aisleEnd?0.12*Math.exp(-(poolX**2/12+poolZ**2/42)):0;
+            const shade=(ambient+(l.aisleEnd?0.06:softPools?0.18:0.30)*Math.exp(-(poolX**2+poolZ**2)/170)+light)*grout;
             const at=(z*width+x)*4;
             data[at]=stone[0]!*shade;data[at+1]=stone[1]!*shade;data[at+2]=stone[2]!*shade;data[at+3]=255;
           }
@@ -379,14 +435,18 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       // Preserve the floor contrast under the shared next grade.
       if(parcoMain||pparco||lumine)fm.color.multiplyScalar(0.7);
+      if(l.aisleEnd)fm.color.multiplyScalar(1.37);
       const shell=l.ceilingG?[l.ceilingG.clone(),l.wallG.clone()]:[l.wallG.clone()];
       shell.forEach((g,i)=>{
         const positions=g.getAttribute("position"), normals=g.getAttribute("normal"), colors:number[]=[];
+        // These unlit surfaces bake their finish into vertex colors. Give the soffit its own value.
+        const ceiling=i===0&&!l.rooftop;
+        const finish=ceiling&&parcoB1?"#f7eddf":wallColor;
         for(let v=0;v<positions.count;v++){
           // Keep the concourse-facing portal wall at its original station value.
           const stationSide=!newoman && (l.rooftop || i===1) && positions.getZ(v)<plan.bounds.front && normals.getZ(v)<-0.9;
           const warmEnd=wallMarker && positions.getZ(v)>wallMarker[1]-1;
-          const c=new THREE.Color(stationSide?"#9daaa7":wallColor??(i===0&&!l.rooftop?retailHall?"#fffcf4":"#fff2dc":retailHall?"#d5c8b8":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60"));colors.push(c.r,c.g,c.b);
+          const c=new THREE.Color(stationSide?"#9daaa7":finish??(ceiling?retailHall?"#fffcf4":"#fff2dc":retailHall?"#d5c8b8":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60"));colors.push(c.r,c.g,c.b);
         }
         g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
       });
@@ -416,8 +476,14 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       if(l.counters.length){
         const menuPanels = newoman || (plan.input.store.id === "esola-ikebukuro" && l.floor.level === "1F");
-        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.figures,lumine,l.seating,menuPanels);
+        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.aisleEnd?[]:l.figures,lumine,l.seating,menuPanels,l.aisleEnd);
         retain(display.geometry);materials.push(display.material);group.add(display);
+      }
+      if(l.aisleEnd)for(const [x,z] of l.figures){
+        const figure=new THREE.Group();figure.name=`retail-mannequin-${l.floor.level}`;
+        figure.position.set(x,l.y,z);figure.rotation.y=-Math.PI/3;
+        const finish=basic("#ffffff");finish.vertexColors=true;
+        figure.add(new THREE.Mesh(retain(mannequinGeometry(THREE)),finish));group.add(figure);
       }
       const accents:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
       for(const {x,z,facing,kind,showcaseWidth,listing,goods} of l.counters){
