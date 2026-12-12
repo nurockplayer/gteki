@@ -135,7 +135,7 @@ function attachEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crow
     startPlayablePresentation() {
       void import("./shinjuku-episode.ts").then(({ default: buildEpisode }) => {
         if (disposed) return;
-        episode = buildEpisode(T, crowd.commuterParts, envMap, hallY, commuter, runs);
+        episode = buildEpisode(T, crowd.commuterParts, envMap, hallY, commuter, runs, crowd.setStagedCommuter);
         scene.root.add(episode.root, episode.rider!);
         crowd.setStagedCommuter(episode.root.position);
       });

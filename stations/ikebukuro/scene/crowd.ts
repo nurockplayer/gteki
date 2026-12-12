@@ -1835,14 +1835,24 @@ export function buildCrowd(
     holdOpeningWalk() { openingWalkHeld = true; },
     commuterParts: { geo, THIGH_X, THIGH_DY, L_THIGH, L_SHIN, ANKLE_H, CHEST_DY, SHOULDER_X, SHOULDER_DY,
       L_UPPER_ARM, L_FOREARM, HEAD_PIVOT_DY, HEAD_SCALE },
-    setStagedCommuter(feet: THREE_NS.Vector3) {
+    setStagedCommuter(feet: THREE_NS.Vector3, cat = feet) {
+      const person = { feet, cat };
+      const occupied: Path[] = [];
       for (const path of paths) {
-        if (!path.pts.some((point, i) => i > 0 && replyDistanceSq(feet, path.pts[i - 1]!, point) < 3 ** 2)) continue;
-        const person = { feet, cat: feet };
+        if (!path.pts.some((point, i) => i > 0 && (replyDistanceSq(feet, path.pts[i - 1]!, point) < 3 ** 2
+          || (cat !== feet && replyDistanceSq(cat, path.pts[i - 1]!, point) < 3 ** 2)))) continue;
+        occupied.push(path);
         const staged = stagedByPath.get(path);
         if (staged) staged.push(person);
         else stagedByPath.set(path, [person]);
       }
+      return () => {
+        for (const path of occupied) {
+          const staged = stagedByPath.get(path)!;
+          staged.splice(staged.indexOf(person), 1);
+          if (staged.length === 0) stagedByPath.delete(path);
+        }
+      };
     },
     ...(catTargets ? { reactToCat: (verb: "meow" | "rub", cat: THREE_NS.Vector3): THREE_NS.Vector3 | null => {
       let best = verb === "rub" ? 0.8 ** 2 : 2 ** 2;

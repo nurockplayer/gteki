@@ -1,16 +1,22 @@
 import type * as THREE from "three";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import type { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import { buildCommuter, propCorners, type buildOpeningCommuter } from "./episode-commuter.ts";
 import type { Run, XYZ } from "../scene/layout.ts";
 
 type VisitUpperBody = Parameters<NonNullable<StationScene["forEachCommuterUpperBody"]>>[0];
 type CommuterParts = Parameters<typeof buildCommuter>[1];
+type StageCommuter = ReturnType<typeof buildCrowd>["setStagedCommuter"];
 
-function b4Recognition(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOpeningCommuter>) {
+function b4Recognition(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOpeningCommuter>, stageCommuter?: StageCommuter) {
   // Signed guide turn n:453ea111 on B4, then the concourse leg toward n:180ce956.
   const turn = new T.Vector3(-55.84, -23.74, -160.09);
   const pause = turn.clone().add(new T.Vector3(0.28, 0, 0.42));
+  // Reserve the sightline back along the incoming guide leg for both pats.
+  const cameraFeet = new T.Vector3(-52.7, turn.y, -162.45);
+  const pauseSeconds = 1.75;
+  const beatSeconds = pauseSeconds + 2.3;
   const onward = new T.Vector3(-53.79, turn.y, -155.80);
   const facing = 2.16;
   const onwardYaw = Math.atan2(onward.x - pause.x, onward.z - pause.z);
@@ -28,6 +34,7 @@ function b4Recognition(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOpe
   });
   const { smoothstep, lerp } = T.MathUtils;
   let elapsed: number | undefined;
+  let clearBeatZone: (() => void) | undefined;
 
   return {
     approach(position: THREE.Vector3) {
@@ -35,24 +42,29 @@ function b4Recognition(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOpe
       elapsed = 0;
       root.position.copy(pause);
       root.rotation.y = facing;
+      clearBeatZone = stageCommuter?.(pause, cameraFeet);
     },
     update(dt: number, audio?: SceneContext["audio"]) {
-      if (elapsed === undefined || elapsed >= 3.2) return;
+      if (elapsed === undefined || elapsed >= beatSeconds) return;
       const previous = elapsed;
-      elapsed = Math.min(elapsed + dt, 3.2);
+      elapsed = Math.min(elapsed + dt, beatSeconds);
       let pat = 0;
-      for (const contact of [0.24, 0.59]) {
+      for (const contact of [0.28, 0.91]) {
         pat += smoothstep(elapsed, contact - 0.15, contact) * (1 - smoothstep(elapsed, contact, contact + 0.12));
         if (audio && previous < contact && elapsed >= contact) playClothTap(audio);
       }
       shoulder.rotation.x = patPitch - 0.22 * pat;
       shoulder.rotation.z = patRoll + 0.28 * pat;
       mat.rotation.x = foldPitch - 0.09 * pat;
-      if (elapsed <= 0.90) return;
+      if (elapsed <= pauseSeconds) return;
+      if (previous <= pauseSeconds) {
+        clearBeatZone?.();
+        clearBeatZone = undefined;
+      }
 
-      const walk = elapsed - 0.90;
+      const walk = elapsed - pauseSeconds;
       const stand = smoothstep(walk, 0, 0.42);
-      const stride = stand * (1 - smoothstep(elapsed, 2.85, 3.2));
+      const stride = stand * (1 - smoothstep(walk, 1.95, 2.3));
       const progress = T.MathUtils.clamp((walk - 0.22) / 2.08, 0, 1);
       root.position.lerpVectors(pause, onward, progress);
       root.rotation.y = lerp(facing, onwardYaw, stand);
@@ -68,6 +80,8 @@ function b4Recognition(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOpe
       }
     },
     finish() {
+      clearBeatZone?.();
+      clearBeatZone = undefined;
       if (elapsed !== undefined) {
         hips.position.y = hipHeight;
         chest.rotation.x = chestPitch;
@@ -80,7 +94,7 @@ function b4Recognition(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOpe
           thigh.rotation.copy(thighPose);
         }
       }
-      elapsed = 3.2;
+      elapsed = beatSeconds;
     },
   };
 }
@@ -98,39 +112,69 @@ function playClothTap({ context, destination }: NonNullable<SceneContext["audio"
 }
 
 function platformPayoff(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOpeningCommuter>) {
-  // Oedo platform guide endpoint, with the commuter on the core side of the aisle.
+  // Oedo platform guide endpoint. Open the mat under the cat's stop.
   const arrival = new T.Vector3(-20.23, -42.87, -114.87);
   const cloth = (mat.children[0] as THREE.Mesh<THREE.PlaneGeometry>).geometry;
   const vertices = cloth.attributes.position!;
   const folded = vertices.clone();
   const columns = cloth.parameters.widthSegments + 1;
   const stitches = mat.children.slice(1).map(thread => ({ thread, folded: thread.position.clone() }));
-  const floorPosition = new T.Vector3(0, 0.012, 1.04);
-  const floorRotation = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0));
+  const floorPosition = new T.Vector3();
+  const kneelYaw = -2.15;
+  // Keep the mat's accepted world heading when the commuter turns beside it.
+  const floorRotation = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -2.74 - kneelYaw)
+    .multiply(new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, Math.PI)));
   const releasePosition = new T.Vector3(), releaseRotation = new T.Quaternion();
   const { smoothstep, lerp } = T.MathUtils;
-  const openingChest = rig.chest.rotation.x;
-  const arms = rig.limbs.map(limb => ({ limb, shoulder: limb.shoulder.rotation.x, elbow: limb.elbow.rotation.x, wrist: limb.hand.rotation.x }));
+  const hips = rig.chest.parent!;
+  const openingHip = hips.position.y;
+  const openingChest = rig.chest.rotation.clone(), openingHead = rig.head.rotation.clone();
+  const arms = rig.limbs.map(limb => ({
+    limb, shoulder: limb.shoulder.rotation.x, roll: limb.shoulder.rotation.z, elbow: limb.elbow.rotation.x, wrist: limb.hand.rotation.x,
+  }));
+  const legs = rig.limbs.map(({ ankle }) => {
+    const knee = ankle.parent!, thigh = knee.parent!;
+    return { ankle, knee, thigh, footPitch: ankle.rotation.x, kneePitch: knee.rotation.x, thighPose: thigh.rotation.clone() };
+  });
+  // Keep the opening's rear knee and forward sole grounded, sinking into the kneel to reach the cloth.
+  const laidLegs = [{ pitch: 1.106, yaw: -0.697, shin: 1.87, foot: 0.88 }, { pitch: -1.528, yaw: -0.465, shin: 1.158, foot: 0 }];
+  const laidArms = [
+    { shoulder: -0.48, roll: -0.11, elbow: -1.32, wrist: 0.80 },
+    { shoulder: -0.619, roll: -0.384, elbow: -0.043, wrist: 0.18 },
+  ];
   let elapsed: number | undefined;
 
   return {
     approach(position: THREE.Vector3) {
       if (elapsed !== undefined || position.distanceToSquared(arrival) > 1.2 ** 2) return;
       elapsed = 0;
-      rig.root.position.set(arrival.x + 1.04, arrival.y, arrival.z + 1.39);
-      rig.root.rotation.y = -2.2;
+      rig.root.position.set(arrival.x + 0.502, arrival.y, arrival.z + 0.392);
+      rig.root.rotation.y = kneelYaw;
+      floorPosition.copy(rig.root.worldToLocal(arrival.clone().add(new T.Vector3(0, 0.012, 0))));
       return true;
     },
     update(dt: number) {
       if (elapsed === undefined || elapsed >= 1.8) return;
       elapsed = Math.min(elapsed + dt, 1.8);
-      const lower = smoothstep(elapsed, 0, 0.65);
-      const withdraw = smoothstep(elapsed, 1.12, 1.8);
-      rig.chest.rotation.x = lerp(lerp(openingChest, 1.38, lower), 0.60, withdraw);
-      for (const { limb, shoulder, elbow, wrist } of arms) {
-        limb.shoulder.rotation.x = lerp(lerp(shoulder, -1.79, lower), -0.78, withdraw);
-        limb.elbow.rotation.x = lerp(elbow, -0.24, lower);
-        limb.hand.rotation.x = lerp(wrist, 0.18, lower);
+      const settle = smoothstep(elapsed, 0, 1.8);
+      hips.position.y = lerp(openingHip, 0.293, settle);
+      rig.chest.rotation.x = lerp(openingChest.x, 0.516, settle);
+      rig.chest.rotation.z = lerp(openingChest.z, 0.049, settle);
+      rig.head.rotation.x = lerp(openingHead.x, -0.356, settle);
+      rig.head.rotation.y = lerp(openingHead.y, -0.084, settle);
+      for (const [i, { ankle, knee, thigh, footPitch, kneePitch, thighPose }] of legs.entries()) {
+        const laid = laidLegs[i]!;
+        thigh.rotation.x = lerp(thighPose.x, laid.pitch, settle);
+        thigh.rotation.y = lerp(thighPose.y, laid.yaw, settle);
+        knee.rotation.x = lerp(kneePitch, laid.shin - laid.pitch, settle);
+        ankle.rotation.x = lerp(footPitch, laid.foot - laid.shin, settle);
+      }
+      for (const [i, { limb, shoulder, roll, elbow, wrist }] of arms.entries()) {
+        const laid = laidArms[i]!;
+        limb.shoulder.rotation.x = lerp(shoulder, laid.shoulder, settle);
+        limb.shoulder.rotation.z = lerp(roll, laid.roll, settle);
+        limb.elbow.rotation.x = lerp(elbow, laid.elbow, settle);
+        limb.hand.rotation.x = lerp(wrist, laid.wrist, settle);
       }
       if (elapsed < 0.65) return;
       if (mat.parent !== rig.root) {
@@ -251,8 +295,8 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
   };
 }
 
-export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, floorY: number, commuter: ReturnType<typeof buildOpeningCommuter>, runs?: readonly Run[]) {
-  const recognition = b4Recognition(T, commuter);
+export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, floorY: number, commuter: ReturnType<typeof buildOpeningCommuter>, runs?: readonly Run[], stageCommuter?: StageCommuter) {
+  const recognition = b4Recognition(T, commuter, stageCommuter);
   const payoff = platformPayoff(T, commuter);
   const shaft = runs && shaftCues(T, parts, envMap, commuter, runs);
   const owner = buildCommuter(T, parts, envMap, 0x38756c, 0x40394c);
