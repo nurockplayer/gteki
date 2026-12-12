@@ -11,6 +11,7 @@ updated: 2026-10-26 JST
 ## Main files and functions
 - `apps/web/src/ui/feedback.ts` — feedback dialog, Turnstile widget and payload builder; Send captures the explorer's canvas/pose/time, with localized strings from i18n. `apps/web/src/ui/feedbackUrl.ts` allowlists game URL parameters on client/server. `functions/api/feedback.ts` verifies Turnstile before storing reports in KV for 90 days; `tools/feedback/list.mjs` downloads new entries and screenshots for triage. Setup: `deploy/cloudflare-pages/feedback.md`.
 - `apps/web/src/ui/interactionPrompt.ts` — simulated interaction button, status and session-held item.
+- `apps/web/src/ui/stampHud.ts` — preview-only Tokyo Eki-Stamp counter, passport and shop reactions, driven by the live station pose (2026-12-11 JST).
 - `apps/web/src/ui/app.ts:83-1479` — class App, the whole shell.
 - `apps/web/src/ui/app.ts:131-161` — start(): builds the Explorer (click and guide callbacks), sets the panel, minimap and sheet elements, lists stations, opens the station named in the URL or the first real one.
 - `apps/web/src/ui/app.ts:165-215` — layout(): the DOM tree (viewport, panel, sheet, HUD, minimap, toast, credit footer).
