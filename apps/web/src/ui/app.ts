@@ -192,7 +192,8 @@ export class App {
 
   async start(): Promise<void> {
     const params = new URLSearchParams(location.search);
-    this.coldOpen = params.get("open") !== "search" && !params.has("from") && !params.has("to") && (params.get("station") ?? "shinjuku") === "shinjuku";
+    const freshOpening = params.get("open") !== "search" && !params.has("from") && !params.has("to");
+    this.coldOpen = freshOpening && (params.get("station") ?? "shinjuku") === "shinjuku";
     if (this.coldOpen) this.panelFold.fold();
     this.layout();
     const look = resolveStationLook(params);
@@ -256,7 +257,7 @@ export class App {
     const jump = params.get("jump");
     const arrival = wanted === "ikebukuro" && from === null && to === null &&
       (jump === "central" || (jump === "sunshine" && this.explorer.previewNext)) ? jump : undefined;
-    await this.openStation(entry, from, to, false, arrival);
+    await this.openStation(entry, from, to, false, arrival, freshOpening && !arrival);
   }
 
   // ---- Layout ----------------------------------------------------------------------
@@ -571,7 +572,7 @@ export class App {
   /** True only once the selected station's data and scene are both current; endpoint controls wait for it. */
   private stationReady = false;
 
-  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine"): Promise<void> {
+  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine", freshOpening = false): Promise<void> {
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
     if (!this.coldOpen) this.panelFold.open();
     this.ui.railBtn.hidden = true;
@@ -649,15 +650,26 @@ export class App {
     if (pair) {
       this.setOrigin({ kind: "poi", poi: pair.from });
       this.setDestination(pair.to, null, true);
+    }
+    const opening = freshOpening && this.explorer.previewNext ? this.s.loaded.scene?.openingPose : undefined;
+    if (pair || opening) {
       const first = this.s.polyline[0];
-      if (first) {
-        const walking = this.explorer.walkFrom(first, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline));
-        if (walking && !this.explorer.strayCameraEnabled) this.explorer.setOpeningShot(pair.from.id);
-        performance.mark("boot-walk");
-        this.warmExitDescentOnBoot = walking && pair.from.id === "poi:exit:1";
-        this.bootWalkAt = performance.now();
+      if (opening || first) {
+        const walking = opening
+          ? this.explorer.walkFrom(opening.position, opening.desktop.heading)
+          : this.explorer.walkFrom(first!, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline));
+        if (walking && !this.explorer.strayCameraEnabled) this.explorer.setOpeningShot(opening ?? pair!.from.id);
+        if (pair) {
+          performance.mark("boot-walk");
+          this.warmExitDescentOnBoot = walking && !opening && pair.from.id === "poi:exit:1";
+          this.bootWalkAt = performance.now();
+        }
+        this.panelFold.fold();
       } else { this.dismissColdOpen(); this.panelFold.open(); }
-      if (first) this.panelFold.fold();
+      if (!pair) {
+        this.refreshAll();
+        this.updateUrl();
+      }
     } else {
       if (this.coldOpen) { this.dismissColdOpen(); this.panelFold.open(); }
       if (jump) {
@@ -1342,7 +1354,12 @@ export class App {
     const profile = this.profile();
     const originExit = origin.kind === "poi" ? this.provisionalExit(origin.poi) : undefined;
     const destinationExit = this.provisionalExit(destination);
-    const routeOrigin = originExit ? { kind: "poi" as const, poi: { ...originExit, connectorNodeIds: originExit.connectorNodeIds } } : origin;
+    const shopRow = this.coldOpen && this.explorer.previewNext && origin.kind === "poi"
+      && origin.poi.id === "poi:exit:1" && destination.id === "poi:platform:oedo"
+      ? loaded.scene?.openingPose?.position : undefined;
+    // The shop row is already below Exit 1. Join its platform route at the B1 junction south of the stairwell.
+    const routeOrigin = shopRow ? { kind: "node" as const, nodeId: "n:e764ee9de7834a9aae179ce41bbf2e9a" }
+      : originExit ? { kind: "poi" as const, poi: { ...originExit, connectorNodeIds: originExit.connectorNodeIds } } : origin;
     const routeDestination = destinationExit ? { ...destination, connectorNodeIds: destinationExit.connectorNodeIds } : destination;
     const best: RouteResult | RouteFailure = routeBetween(router, routeOrigin, routeDestination, profile);
     this.s.route = best;
@@ -1357,13 +1374,20 @@ export class App {
       // Baked navmesh paths are public-graph data: the private build keeps its graph polylines (gteki-private#4).
       const nav = PRIVATE_BUILD ? null : this.explorer.navmeshRoutePaths();
       this.s.polyline = routePolyline(loaded.bundle, best, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins);
+      const first = this.s.polyline[0];
+      if (shopRow && first) {
+        const start = { ...first, ...shopRow, zKnown: false };
+        const aroundStairs = { ...start, y: 192.8, stepIndex: 0 };
+        const approach = this.explorer.previewWalkLeg(start, [aroundStairs, { ...first, stepIndex: 0 }]);
+        this.s.polyline = approach ? [start, ...approach, ...this.s.polyline.slice(1)] : [];
+      }
       if (!this.s.polyline.length) {
         this.s.route = { ok:false, reason:"no_path", message:"No continuous navmesh guide path" };
         this.ui.live.announce(routeLiveMessage(this.t, this.s.route));
         this.renderSheet();
         return;
       }
-      this.s.instructions = describeRoute(loaded.bundle, best, this.s.lang, destinationExit ?? destination, origin.kind === "poi" ? origin.poi : undefined);
+      this.s.instructions = describeRoute(loaded.bundle, best, this.s.lang, destinationExit ?? destination, !shopRow && origin.kind === "poi" ? origin.poi : undefined);
       if (destinationExit) {
         const arrival = this.s.instructions.at(-1)!;
         const separator = this.s.lang === "ja" ? "。" : ". ";
@@ -1371,7 +1395,7 @@ export class App {
       }
       this.s.activeInstruction = 0;
       this.escalatorSpans = guidePaceSpans(this.s.polyline, best.steps, []).filter((span) => span.mode === "escalator");
-      this.explorer.showRoute(this.s.polyline, this.escalatorSpans);
+      this.explorer.showRoute(this.s.polyline, this.escalatorSpans, Boolean(shopRow));
       this.ui.minimap.setRoute({ points: this.s.polyline, steps: best.steps }, destination);
       if (this.explorer.currentMode === "overview") this.explorer.focusPoints(this.s.polyline);
       if (loaded.key === "ikebukuro" && this.explorer.previewNext && destination.id === "shop-ikb-seibu-honten" && best.nodeIds.at(-1) === "sp_e") {
