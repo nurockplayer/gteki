@@ -206,6 +206,21 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
       return Number.parseInt(level) >= 9 ? towerPlate : footprint;
     } } : {}),
     ...(tobu ? { upperBank, tobuLift: lift, floorTreatments: tobuArrivalTreatment(store), floorFootprint: (level: string) => level === "B1" ? tobuB1Plate : Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
+    ...(row.id === esola.id ? { floorTreatments: {
+      "1F": {
+        palette: { accent: "#905138", band: "#edcfb9", floor: "warm-grey" },
+        display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+        // Face the west arrival and leave its cross-aisle to the escalator bypass open.
+        features: [
+          { point: [-157.5, -2.55], listing: 0, facing: -1, display: "beauty" }, // エステプロ・ラボ
+          { point: [-161, -9.55], listing: 1, facing: -1, display: "dining", goods: ["#f5e5c8", "#d9bc92", "#b98156"] }, // 豆乳専科
+          { point: [-159.4, 1.8], listing: 2, facing: -1, display: "fashion" }, // BEARDSLEY
+          { point: [-156.5, -13.55], listing: 3, facing: -1, display: "food", goods: ["#ae867f", "#8567a0", "#e5ae64"] }, // Meet Fresh鮮芋仙
+        ],
+        racks: [[-158.35, 1.8]],
+        seating: [[-163.1, -11.4], [-162, -13.1]],
+      },
+    } satisfies NonNullable<DepatoInput["floorTreatments"]> } : {}),
     ...(parco ? { palette: { accent: "#34363d", band: "#fcfcfc", floor: "concrete" } satisfies DepatoInput["palette"], floorTreatments: {
       B2: {
         display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
