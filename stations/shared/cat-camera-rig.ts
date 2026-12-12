@@ -20,14 +20,14 @@ export interface CatCameraPreset {
 
 export const CAT_CAMERA_PRESETS = {
   stray: {
-    height: 0.52,
-    idleDistance: 1.55,
-    runDistance: 1.85,
+    height: 0.95,
+    idleDistance: 1.9,
+    runDistance: 2.15,
     idleFovDeg: 50,
     runFovDeg: 56,
     runSpeed: 3,
     lookAhead: 2,
-    pitch: Math.PI / 40,
+    pitch: -Math.PI / 60,
     springRate: 12,
     strideLength: 0.55,
     bobAmplitude: 0.012,

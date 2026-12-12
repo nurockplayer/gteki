@@ -40,7 +40,7 @@ import { POSTFX_NEXT, POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings, type PostFxS
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
-import { CAT_RAISE_AIM, CAT_SCALE, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
+import { CAT_RAISE_AIM, CAT_SCALE, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, STAIR_HEAD_DESCENT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stairDescentAim, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
 import { OverviewLook } from "./overviewLook.ts";
 import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, pointsBounds, routablePoints, screenBox, type ViewRect } from "./overviewFraming.ts";
 import { DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem, type LabelClass } from "./labelDeclutter.ts";
@@ -248,6 +248,10 @@ export class Explorer {
   private slope: SlopeState = NO_SLOPE;
   /** Extra downward aim while descending; the boom and ordinary pose stay unchanged. */
   private descentDrop = 0;
+  /** Stair-head lookahead weight and aim drop for descending stairs in default cat follow. */
+  private stairHeadWeight = 0;
+  private stairHeadDrop = 0;
+  private stairHeadProbe?: { at: THREE.Vector3; yaw: number; drops: (number | null)[] };
   /** Last measured free-walk descent angle, retained across its short landings. */
   private walkStairAngle = 0;
   private escalatorProgress = 0;
@@ -4479,7 +4483,7 @@ export class Explorer {
     const walkDescent = freeWalkWeight * stairWeight;
     const boom = THREE.MathUtils.lerp(followBoom, 2.1, longRide);
     // Lift over the rising treads behind the cat. The camera sweep caps the boom under ceilings.
-    const stairLift = 0.45 * boom * walkDescent;
+    const stairLift = 0.30 * boom * walkDescent;
     // Match the higher, longer default camera on the B1–B7 descent.
     const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight, arrivalPose.height, arrival), 1.5, longRide) + stairLift;
     const shoulder = THREE.MathUtils.lerp(THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival), FOLLOW_CAT.shoulder, longRide);
@@ -4546,7 +4550,7 @@ export class Explorer {
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
     const portraitWalk = portrait ? (1 - downhill) * (1 - arrival) : 0;
-    const followFov = THREE.MathUtils.lerp(lens, 78, walkStart) + 12 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
+    const followFov = THREE.MathUtils.lerp(lens, 78, walkStart) + 6 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
     const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : THREE.MathUtils.lerp(106, 60, longRide), ride);
     // Catch up with the walking pose as the wide shaft lens releases.
@@ -4720,11 +4724,35 @@ export class Explorer {
     const catScaleArrival = catScale && shot ? (this.camera.aspect < 1 ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop) : undefined;
     const yaw = shot ? this.arrivalStart.yaw + angleDelta(this.arrivalStart.yaw, -THREE.MathUtils.degToRad(catScaleArrival?.heading ?? shot.heading)) * weight : this.yaw;
     const pitch = shot ? THREE.MathUtils.lerp(this.arrivalStart.pitch, THREE.MathUtils.degToRad(catScaleArrival?.pitch ?? shot.pitch), weight) : this.pitch;
+    if (this.catAvatar && !this.firstPerson && !this.previewNext && !shot && this.walkable?.length > 0 && this.escalatorWeight === 0) {
+      const probe = (this.stairHeadProbe ??= { at: new THREE.Vector3(Infinity, 0, 0), yaw: NaN, drops: [] });
+      if (snap || this.pos.distanceToSquared(probe.at) > 0.0225 || Math.abs(angleDelta(probe.yaw, yaw)) > 0.08) {
+        const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+        let prevY = this.pos.y;
+        const drops: (number | null)[] = [];
+        for (const d of STAIR_HEAD_DESCENT.probes) {
+          const g = this.groundAt(this.pos.x + fx * d, prevY + 0.35, this.pos.z + fz * d, STAIR_HEAD_DESCENT.maxStepDrop + 0.35);
+          if (g === null) { drops.push(null); break; }
+          drops.push(this.pos.y - g);
+          prevY = g;
+        }
+        probe.at.copy(this.pos);
+        probe.yaw = yaw;
+        probe.drops = drops;
+      }
+      const ahead = stairDescentAim(probe.drops, pitch);
+      this.stairHeadWeight = easeRaise(this.stairHeadWeight ?? 0, ahead.weight, dt, snap || this.reducedMotion);
+      this.stairHeadDrop = easeRaise(this.stairHeadDrop ?? 0, ahead.drop, dt, snap || this.reducedMotion);
+    } else {
+      this.stairHeadWeight = easeRaise(this.stairHeadWeight ?? 0, 0, dt, snap || this.reducedMotion || this.firstPerson);
+      this.stairHeadDrop = easeRaise(this.stairHeadDrop ?? 0, 0, dt, snap || this.reducedMotion || this.firstPerson);
+    }
     const stairPose = this.camera.aspect < 1 ? STAIR_POSE.phone : STAIR_POSE.desktop;
     const distance = (shot ? THREE.MathUtils.lerp(this.arrivalStart.distance, catScaleArrival?.distance ?? shot.distance, weight) : this.camDistance)
       * THREE.MathUtils.lerp(1, stairPose.distance / FOLLOW_CAT.distance, stairsWeight);
     const lens = () => {
-      const base = this.stairsLens ? stairPose.lens : followLens(this.mode, this.firstPerson, this.slope.on || this.squeezed, this.previewNext, this.camera.aspect);
+      const base = this.stairsLens ? stairPose.lens : followLens(this.mode, this.firstPerson, this.slope.on || this.squeezed || this.stairHeadWeight > 0.25, this.previewNext, this.camera.aspect,
+        this.catAvatar && this.station?.key === "ikebukuro");
       return this.previewNext ? base : THREE.MathUtils.lerp(base, followLens(this.mode, this.firstPerson, false, true, this.camera.aspect), this.escalatorWeight);
     };
     const eye = this.pos.clone().add(new THREE.Vector3(0, EYE, 0));
@@ -4811,7 +4839,8 @@ export class Explorer {
       : followPose(head, yaw, pitch, shoulder);
     const pivotGround = this.stationScene?.cameraPivotGroundAt?.(this.pos);
     if (pivotGround != null) pose.pivot.y += pivotGround - this.pos.y;
-    if (this.descentDrop > 0) pose.target.y -= this.descentDrop;
+    const extraDescentDrop = Math.max(this.descentDrop, this.stairHeadDrop);
+    if (extraDescentDrop > 0) pose.target.y -= extraDescentDrop;
     let back = pose.back;
     let wantedDistance = distance;
     if (this.escalatorWeight > 0) {
@@ -4927,7 +4956,7 @@ export class Explorer {
       this.boomRaise = solved.raise;
     }
     this.squeezed = this.cameraTargets.length
-      ? (snap ? dist < FOLLOW.comfortDistance : boomSqueezed(this.squeezed, dist))
+      ? (snap ? dist < FOLLOW.comfortDistance : boomSqueezed(this.squeezed, dist, wantedDistance))
       : false;
     this.setFov(shot ? THREE.MathUtils.lerp(lens(), shot.fov, weight) : lens(), lensSnap, dt);
     // Use the last frame's actual boom, measured against its own pivot. Measuring the old
@@ -4968,8 +4997,12 @@ export class Explorer {
       const aimRaise = this.gateAimHeld ? Math.max(this.boomRaise, Math.asin(this.camera.position.clone().sub(pose.pivot).normalize().y) - Math.asin(pose.back.y)) : this.boomRaise;
       // Keep the feet correction complete while a local gate raise is releasing.
       aimAtRaisedCat(pose.target, this.camera.position, this.pos, this.gateAimHeld ? Math.max(aimRaise, CAT_RAISE_AIM.end) : aimRaise, this.camera.fov, this.camera.aspect);
-      if (stairRaise > 0) aimAtRaisedCat(pose.target, this.camera.position, this.pos, this.boomRaise + stairRaise, this.camera.fov, this.camera.aspect,
-        this.camera.aspect >= 1 ? STAIR_POSE.desktop.feetNdc : undefined);
+      if (stairRaise > 0) {
+        // On guide stairs, the higher pivot clears treads with less extra raise but still needs the framing correction.
+        const aimRaise = Math.max(this.boomRaise + stairRaise, CAT_RAISE_AIM.end * stairsWeight);
+        aimAtRaisedCat(pose.target, this.camera.position, this.pos, aimRaise, this.camera.fov, this.camera.aspect,
+          this.camera.aspect >= 1 ? STAIR_POSE.desktop.feetNdc : undefined);
+      }
       const ahead = Math.hypot(pose.target.x - this.camera.position.x, pose.target.z - this.camera.position.z);
       const elevation = Math.atan2(pose.target.y - this.camera.position.y, ahead);
       const resetAim = snap || this.reducedMotion || pinned || this.mode !== "guide" || this.previewNext;

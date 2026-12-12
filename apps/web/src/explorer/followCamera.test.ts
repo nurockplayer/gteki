@@ -11,8 +11,8 @@ import { Explorer } from "./explorer.ts";
 import { guidePaceSpans } from "./guidePace.ts";
 import { castAll, castCamera } from "./raycast.ts";
 import { angleDelta, cumulativeLengths } from "./walker.ts";
-import { CAT_SCALE } from "./followCamera.ts";
-import { GUIDE_YAW, steerYaw, FOLLOW_CAT_NEXT, ESCALATOR_SHOT, escalatorPose, followLens, stepEscalatorLock, guideSignInView, CAT_RAISE_AIM, DESCENT, FOLLOW, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, clampDistance, descentAimDrop, fadeHold, constrainedPitch, easeRaise, followBoom, followDistance, followPose, patchCameraHold, raisedBack, solveRaisedBoom, stepAvatarFade, stepSlope, targetFov, viewDirection } from "./followCamera.ts";
+import { CAT_SCALE, FOLLOW_CAT } from "./followCamera.ts";
+import { GUIDE_YAW, steerYaw, FOLLOW_CAT_NEXT, ESCALATOR_SHOT, escalatorPose, followLens, stepEscalatorLock, guideSignInView, CAT_RAISE_AIM, DESCENT, FOLLOW, FOV, NO_SLOPE, SLOPE, STAIR_HEAD_DESCENT, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, clampDistance, descentAimDrop, fadeHold, constrainedPitch, easeRaise, followBoom, followDistance, followPose, patchCameraHold, raisedBack, solveRaisedBoom, stairDescentAim, stepAvatarFade, stepSlope, targetFov, viewDirection } from "./followCamera.ts";
 
 describe("guided yaw easing (#1331)", () => {
   const degrees = (radians: number) => radians * 180 / Math.PI;
@@ -456,6 +456,15 @@ describe("descent aim", () => {
 });
 
 describe("squeeze lens", () => {
+  it("releases the cat squeeze at its nominal 1.90 m boom", () => {
+    let squeezed = boomSqueezed(false, 1.5, FOLLOW_CAT.distance);
+    expect(squeezed).toBe(true);
+    expect(targetFov("walk", false, squeezed)).toBe(FOV.firstPerson);
+    squeezed = boomSqueezed(squeezed, FOLLOW_CAT.distance, FOLLOW_CAT.distance);
+    expect(squeezed).toBe(false);
+    expect(targetFov("walk", false, squeezed)).toBe(FOV.follow);
+  });
+
   it("uses hysteresis around the comfortable boom distance", () => {
     expect(boomSqueezed(false, FOLLOW.comfortDistance)).toBe(false);
     expect(boomSqueezed(false, 1.59)).toBe(true);
@@ -877,12 +886,51 @@ describe("D2 preview camera", () => {
     expect(followLens("overview", false, true, true, 1.6)).toBe(60);
   });
 
-  it("frames the level cat 0.90 m high and 2.20 m behind", () => {
-    const f = FOLLOW_CAT_NEXT;
+  it.each([["default", FOLLOW_CAT], ["preview", FOLLOW_CAT_NEXT]] as const)("keeps the %s cat follow boom at waist level", (_mode, f) => {
     const pose = followPose(new THREE.Vector3(0, f.pivotY, 0), 0, f.pitch, f.shoulder, f.lift, f.drop);
-    const camera = pose.pivot.addScaledVector(pose.back, f.distance);
-    expect(camera.y).toBeCloseTo(0.90, 2);
-    expect(camera.z).toBeCloseTo(2.20, 2);
+    const camera = pose.pivot.clone().addScaledVector(pose.back, f.distance);
+    expect(camera.y).toBeCloseTo(0.95, 2);
+    expect(camera.y).toBeLessThan(2.5);
+    expect(camera.distanceTo(pose.pivot)).toBeCloseTo(1.9);
+  });
+
+  it.each([["default", FOLLOW_CAT], ["preview", FOLLOW_CAT_NEXT]] as const)("keeps the cat's feet above the credit line in the %s level frame", (_mode, f) => {
+    const aspect = 390 / 844;
+    const feet = new THREE.Vector3();
+    const pose = followPose(new THREE.Vector3(0, f.pivotY, 0), 0, f.pitch, f.shoulder * aspect, f.lift, f.drop);
+    const camera = new THREE.PerspectiveCamera(FOV.follow, aspect, 0.05, 100);
+    camera.position.copy(pose.pivot).addScaledVector(pose.back, f.distance);
+    camera.lookAt(pose.target);
+    camera.updateMatrixWorld(true);
+    expect(feet.project(camera).y).toBeGreaterThan(-0.91);
+  });
+
+  it("keeps the effective look elevation at sj-sign-453ea111 (+0.44 rad pitch) without drop overshoot", () => {
+    const pose = followPose(new THREE.Vector3(0, FOLLOW_CAT.pivotY, 0), 0, 0.44, FOLLOW_CAT.shoulder, FOLLOW_CAT.lift, FOLLOW_CAT.drop);
+    const cameraPos = pose.pivot.clone().addScaledVector(pose.back, FOLLOW_CAT.distance);
+    const look = pose.target.clone().sub(cameraPos);
+    const elevationDeg = THREE.MathUtils.radToDeg(Math.atan2(look.y, Math.hypot(look.x, look.z)));
+    expect(FOLLOW_CAT.drop).toBe(0);
+    expect(elevationDeg).toBeCloseTo(23.13, 1);
+  });
+
+  it("tilts aim into a descending stair head while leaving level ground, cliffs, and deliberate sign/steep pitches untouched", () => {
+    expect(stairDescentAim([0, 0, 0], FOLLOW_CAT.pitch)).toEqual({ weight: 0, drop: 0 });
+    expect(stairDescentAim([0.1, 0.2, 0.3], FOLLOW_CAT.pitch)).toEqual({ weight: 0, drop: 0 });
+    expect(stairDescentAim([1.5, 1.5, 1.5], FOLLOW_CAT.pitch)).toEqual({ weight: 0, drop: 0 });
+    expect(stairDescentAim([0.4, 0.1, 0.8], FOLLOW_CAT.pitch)).toEqual({ weight: 0, drop: 0 });
+
+    const x35Drops = [0.41, 0.82, 1.22];
+    const atDefault = stairDescentAim(x35Drops, FOLLOW_CAT.pitch);
+    expect(atDefault.weight).toBe(1);
+    expect(atDefault.drop).toBeCloseTo(FOLLOW.aim * (Math.sin(FOLLOW_CAT.pitch) - Math.sin(FOLLOW_CAT.pitch - STAIR_HEAD_DESCENT.maxAimDownRad)), 6);
+
+    const atZero = stairDescentAim(x35Drops, 0);
+    expect(atZero.weight).toBe(1);
+    expect(atZero.drop).toBeCloseTo(FOLLOW.aim * Math.sin(STAIR_HEAD_DESCENT.maxAimDownRad), 6);
+
+    expect(stairDescentAim(x35Drops, 0.44)).toEqual({ weight: 0, drop: 0 });
+    expect(stairDescentAim(x35Drops, -0.68)).toEqual({ weight: 0, drop: 0 });
   });
 
   it.each([-30, 30, 0])("frames a %s degree escalator", (degrees) => {
@@ -981,10 +1029,10 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
     expect(shipped.obliqueFenceHits, "the walking control casts obliquely through the shipped South Gate fence").toBeGreaterThan(0);
     expect(shipped.missedFenceHits, "the camera casts detect every oblique South Gate fence intersection").toBe(0);
     expect(metrics[0]!.beforeIntrusions).toBe(0);
-    expect(metrics[0]!.beforeFrameExits).toBe(2);
+    expect(metrics[0]!.beforeFrameExits).toBe(3);
     const historical = replay.runHistoricalControl();
-    expect(historical.filter((f) => f.inside)).toHaveLength(56);
-    expect(exits(historical)).toBe(5);
+    expect(historical.filter((f) => f.inside).length).toBe(11);
+    expect(exits(historical)).toBe(4);
     // Cabinet geometry must trigger avoidance even when ordinary casts keep the full boom.
     const aisle = replay.built.cameraGateAisles.find((g) => g.node === "g_jr_s")!;
     const localToWorld = aisle.worldToLocal.clone().invert();

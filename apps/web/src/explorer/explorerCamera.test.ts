@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createRouter, routeBetween, routePolyline } from "@gteki/navigation";
 import { WALKER_BODY, WALKER_SPEED } from "@gteki/scene-api";
 import { clearWalkElevation, Explorer } from "./explorer.ts";
-import { CAT_SCALE, FOLLOW, FOLLOW_CAT_NEXT, NO_SLOPE, SLOPE, descentAimDrop, followPose, type CameraHold } from "./followCamera.ts";
+import { CAT_SCALE, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, NO_SLOPE, SLOPE, descentAimDrop, followPose, type CameraHold } from "./followCamera.ts";
 import { guidePaceSpans, type PaceSpan } from "./guidePace.ts";
 import { samplePolyline } from "./walker.ts";
 import type { IdentityBoard } from "./identityBoards.ts";
@@ -505,7 +505,7 @@ describe("Explorer descending framing", () => {
 
 describe("default cat stair framing", () => {
   it.each([1.6, 0.7])("keeps stair framing across a 1.5 m landing at aspect %s", (aspect) => {
-    const state = Object.assign(cameraStand(), { catAvatar: true, mode: "guide", camDistance: 2.4, pitch: 0 });
+    const state = Object.assign(cameraStand(), { catAvatar: true, mode: "guide", camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch });
     state.camera.aspect = aspect;
     // The first flight also contains a 1.2 m flat between descending segments.
     const pts = [new THREE.Vector3(), new THREE.Vector3(0, -0.5, -1), new THREE.Vector3(0, -0.5, -2.2),
@@ -531,20 +531,20 @@ describe("default cat stair framing", () => {
   });
 
   it.each([1.6, 0.7])("uses D2 framing on guide stairs at aspect %s", (aspect) => {
-    const state = Object.assign(cameraStand(), { catAvatar: true, mode: "guide", camDistance: 2.4, pitch: 0 });
+    const state = Object.assign(cameraStand(), { catAvatar: true, mode: "guide", camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch });
     state.camera.aspect = aspect;
     state.guide = { s: 1, spans: [{ fromS: 0, toS: 10, maxMps: 0.9, scales: true, mode: "stairs" }] };
     const axis = new THREE.Vector3(0, 4, -20).normalize();
     Object.assign(state.guide, { pts: [new THREE.Vector3(), axis.clone().multiplyScalar(20)], cum: [0, 20] });
     for (let i = 0; i < 120; i++) place(state);
-    const pose = followPose(new THREE.Vector3(0, 0.42, 0), 0, 0, 0.2 * Math.min(1, aspect), 0.218, 0);
+    const pose = followPose(new THREE.Vector3(0, FOLLOW_CAT.pivotY, 0), 0, FOLLOW_CAT.pitch, 0.2 * Math.min(1, aspect), 0.218, 0);
     expect(state.camera.position.distanceTo(pose.pivot.clone().addScaledVector(pose.back, aspect >= 1 ? 2.25 : 2.4))).toBeLessThan(0.001);
-    expect(state.camDistance).toBe(2.4);
+    expect(state.camDistance).toBe(1.9);
     expect(state.setFov.mock.lastCall?.[0]).toBe(aspect >= 1 ? 55 : 65);
   });
 
-  it("retains main's walk camera numbers and skips default body-clearance casts", () => {
-    const state = Object.assign(cameraStand(), { catAvatar: true, camDistance: 2.4, pitch: 0 });
+  it.each([["shinjuku", 50], ["ikebukuro", 55]])("uses waist-level walk framing and skips default body-clearance casts in %s", (key, fov) => {
+    const state = Object.assign(cameraStand(), { station: { key }, catAvatar: true, camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2));
     floor.position.y = -0.01;
     floor.updateMatrixWorld(true);
@@ -554,15 +554,15 @@ describe("default cat stair framing", () => {
     // Includes the final boom collision cast, with no default body-clearance casts.
     expect(casts).toHaveBeenCalledTimes(4);
     expect(state.camera.position.x).toBeCloseTo(0.2, 10);
-    expect(state.camera.position.y).toBeCloseTo(0.705948529, 8);
-    expect(state.camera.position.z).toBeCloseTo(2.382904412, 8);
-    expect(state.camera.getWorldDirection(new THREE.Vector3()).y).toBeCloseTo(-0.03870215274656784, 10);
-    expect(state.setFov.mock.lastCall?.[0]).toBe(50);
+    expect(state.camera.position.y).toBeCloseTo(0.95, 2);
+    expect(state.camera.position.z).toBeCloseTo(1.860, 3);
+    expect(state.camera.getWorldDirection(new THREE.Vector3()).y).toBeCloseTo(-0.106, 3);
+    expect(state.setFov.mock.lastCall?.[0]).toBe(fov);
   });
 
   it.each([1.6, 0.7].flatMap(aspect => [0.2, 0.5, Math.tan(Math.PI / 6)].map(grade => ({ aspect, grade }))))(
     "clears descending tread nosings by slope + 8 degrees at aspect=$aspect, grade=$grade", ({ aspect, grade }) => {
-      const state = Object.assign(cameraStand(), { catAvatar: true, mode: "guide", camDistance: 2.4, pitch: 0 });
+      const state = Object.assign(cameraStand(), { catAvatar: true, mode: "guide", camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch });
       state.camera.aspect = aspect;
       state.guide = { s: 1, spans: [{ fromS: 0, toS: 10, maxMps: 0.9, scales: true, mode: "stairs" }] };
       Object.assign(state.guide, { pts: [new THREE.Vector3(), new THREE.Vector3(0, -20 * grade, -20)], cum: [0, Math.hypot(20, 20 * grade)] });
@@ -571,7 +571,7 @@ describe("default cat stair framing", () => {
         const offset = state.camera.position.clone().sub(new THREE.Vector3(0, 0.25, 0));
         expect(Math.atan2(offset.y, Math.hypot(offset.x, offset.z))).toBeGreaterThanOrEqual(Math.atan(grade) + THREE.MathUtils.degToRad(8) - 1e-7);
       }
-      const pivot = new THREE.Vector3(0.2 * Math.min(1, aspect), 0.42, 0);
+      const pivot = new THREE.Vector3(0.2 * Math.min(1, aspect), FOLLOW_CAT.pivotY, 0);
       expect(state.camera.position.distanceTo(pivot)).toBeCloseTo(aspect >= 1 ? 2.25 : 2.4, 3);
       if (aspect >= 1 && grade >= 0.5) {
         state.camera.updateMatrixWorld(true);
@@ -582,7 +582,7 @@ describe("default cat stair framing", () => {
     });
 
   it.each([1.6, 0.7])("leaves a QA-pinned stair distance unscaled at aspect %s", (aspect) => {
-    const state = Object.assign(cameraStand(), { catAvatar: true, mode: "guide", camDistance: 2.4, pitch: 0 });
+    const state = Object.assign(cameraStand(), { catAvatar: true, mode: "guide", camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch });
     state.camera.aspect = aspect;
     state.guide = { s: 1, spans: [{ fromS: 0, toS: 10, maxMps: 0.9, scales: true, mode: "stairs" }] };
     Object.assign(state.guide, { pts: [new THREE.Vector3(), new THREE.Vector3(0, -4, -20)], cum: [0, Math.sqrt(416)] });
@@ -591,12 +591,12 @@ describe("default cat stair framing", () => {
     place(state);
     expect(state.boomActual).toBeCloseTo(3, 10);
     expect(state.stairsLens).toBe(false);
-    const pose = followPose(new THREE.Vector3(0, 0.42, 0), 0, 0, 0.2 * Math.min(1, aspect), 0.12, 0);
+    const pose = followPose(new THREE.Vector3(0, FOLLOW_CAT.pivotY, 0), 0, FOLLOW_CAT.pitch, 0.2 * Math.min(1, aspect), FOLLOW_CAT.lift, 0);
     expect(state.camera.position.distanceTo(pose.pivot.clone().addScaledVector(pose.back, 3))).toBeLessThan(1e-9);
   });
 
   it.each([1.6, 0.7])("releases descending stair aim without a one-frame snap at aspect %s", (aspect) => {
-    const state = Object.assign(cameraStand(), { catAvatar: true, mode: "guide", camDistance: 2.4, pitch: 0 });
+    const state = Object.assign(cameraStand(), { catAvatar: true, mode: "guide", camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch });
     state.camera.aspect = aspect;
     state.guide = { s: 1, spans: [{ fromS: 0, toS: 10, maxMps: 0.9, scales: true, mode: "stairs" }] };
     Object.assign(state.guide, { pts: [new THREE.Vector3(), new THREE.Vector3(0, -10, -20)], cum: [0, Math.sqrt(500)] });
@@ -607,25 +607,25 @@ describe("default cat stair framing", () => {
       place(state);
       expect(THREE.MathUtils.radToDeg(before.angleTo(state.camera.quaternion))).toBeLessThanOrEqual(3);
     }
-    const pose = followPose(new THREE.Vector3(0, 0.42, 0), 0, 0, 0.2 * Math.min(1, aspect), 0.12, 0);
+    const pose = followPose(new THREE.Vector3(0, FOLLOW_CAT.pivotY, 0), 0, FOLLOW_CAT.pitch, 0.2 * Math.min(1, aspect), FOLLOW_CAT.lift, FOLLOW_CAT.drop);
     const expected = new THREE.PerspectiveCamera();
-    expected.position.copy(pose.pivot).addScaledVector(pose.back, 2.4);
+    expected.position.copy(pose.pivot).addScaledVector(pose.back, FOLLOW_CAT.distance);
     expected.lookAt(pose.target);
     expect(state.camera.quaternion.angleTo(expected.quaternion)).toBeLessThan(1e-7);
   });
 
-  it.each(["flat", "free walk", "escalator"])("preserves %s framing", (mode) => {
-    const state = Object.assign(cameraStand(), { catAvatar: true, mode: mode === "free walk" ? "walk" : "guide", camDistance: 2.4, pitch: 0 });
+  it.each(["flat", "free walk", "escalator"])("uses waist-level %s framing", (mode) => {
+    const state = Object.assign(cameraStand(), { catAvatar: true, mode: mode === "free walk" ? "walk" : "guide", camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch });
     const spanMode = mode === "escalator" ? "escalator" : "walk";
     state.guide = { s: 1, spans: [{ fromS: 0, toS: 10, maxMps: 0.9, scales: true, mode: spanMode }] };
     for (let i = 0; i < 120; i++) place(state);
-    const pose = followPose(new THREE.Vector3(0, 0.42, 0), 0, 0, 0.2, 0.12, 0);
-    expect(state.camera.position.distanceTo(pose.pivot.clone().addScaledVector(pose.back, 2.4))).toBeLessThan(0.001);
+    const pose = followPose(new THREE.Vector3(0, FOLLOW_CAT.pivotY, 0), 0, FOLLOW_CAT.pitch, 0.2, FOLLOW_CAT.lift, 0);
+    expect(state.camera.position.distanceTo(pose.pivot.clone().addScaledVector(pose.back, FOLLOW_CAT.distance))).toBeLessThan(0.001);
     expect(state.setFov.mock.lastCall?.[0]).toBe(mode === "escalator" ? 60 : 50);
   });
 
   it.each([1.6, 0.7])("eases view direction and lens on stairs at aspect %s", (aspect) => {
-    const state = Object.assign(cameraStand(), { catAvatar: true, mode: "guide", camDistance: 2.4, pitch: 0 });
+    const state = Object.assign(cameraStand(), { catAvatar: true, mode: "guide", camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch });
     state.guide = { s: 13, spans: [{ fromS: 0, toS: 10, maxMps: 0.9, scales: true, mode: "stairs" }] };
     Object.assign(state.guide, { pts: [new THREE.Vector3(), new THREE.Vector3(0, 4, -20)], cum: [0, Math.sqrt(416)] });
     state.camera.aspect = aspect;
@@ -736,8 +736,8 @@ describe("Explorer guide stair lens", () => {
     const state = Object.assign(cameraStand(), { previewNext: true, catAvatar: true, mode: "guide", camDistance: CAT_SCALE.distance, pitch: CAT_SCALE.pitch });
     state.guide = { s: 1, spans: [{ fromS: 0, toS: 10, maxMps: 0.9, scales: true, mode: "walk" }] };
     place(state, true);
-    expect(state.camera.position.y - state.pos.y).toBeCloseTo(0.33, 3);
-    expect(state.camera.position.z - state.pos.z).toBeCloseTo(1.16, 3);
+    expect(state.camera.position.y - state.pos.y).toBeCloseTo(0.95, 3);
+    expect(state.camera.position.z - state.pos.z).toBeCloseTo(1.9, 3);
     expect(state.setFov.mock.lastCall?.[0]).toBe(55);
   });
 
@@ -792,7 +792,7 @@ describe("Explorer guide stair lens", () => {
       expect(state.setFov.mock.lastCall?.[0]).toBe(106);
       expect(state.camera.fov).toBeGreaterThan(105);
       const offset = state.camera.position.clone().sub(state.pos);
-      expect(offset.y).toBeCloseTo(0.65, 3);
+      expect(offset.y).toBeCloseTo(1.24, 3);
       expect(offset.z).toBeGreaterThan(0);
       expect(Math.hypot(offset.x, offset.z)).toBeLessThan(CAT_SCALE.distance);
       const forward = state.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
@@ -808,8 +808,8 @@ describe("Explorer guide stair lens", () => {
     expect((state as unknown as Explorer).cameraInfo().lock).toBe(0);
     if (previewNext) {
       expect(state.setFov.mock.lastCall?.[0]).toBeCloseTo(55, 1);
-      expect(state.camera.position.y - state.pos.y).toBeCloseTo(0.33, 2);
-      expect(state.camera.position.z - state.pos.z).toBeCloseTo(1.16, 2);
+      expect(state.camera.position.y - state.pos.y).toBeCloseTo(0.95, 2);
+      expect(state.camera.position.z - state.pos.z).toBeCloseTo(1.9, 2);
     } else expect(state.setFov.mock.lastCall?.[0]).toBe(50);
   });
 
