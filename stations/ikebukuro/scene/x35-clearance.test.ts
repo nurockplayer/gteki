@@ -1,0 +1,58 @@
+import { readFileSync } from "node:fs";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { expect, it } from "vitest";
+import { loadKitCatalog, type CatalogPlacement } from "./kit_catalog_loader.ts";
+import kitPlacements from "./kit_placements.json";
+
+const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);
+const loader = new GLTFLoader().register(() => ({
+  name: "headless-catalog-textures",
+  loadTexture: async () => new THREE.Texture(),
+}));
+const loadGlb = (uri: string) => {
+  const bytes = readFileSync(new URL(`../gteki/${uri}`, import.meta.url));
+  return loader.parseAsync(new Uint8Array(bytes).buffer, "");
+};
+
+it("keeps the x35 escalator dressing out of the surveyed stair divider", async () => {
+  const lane = (kitPlacements.placements as unknown as CatalogPlacement[]).find(p => p.anchor === "esc01_l2")!;
+  const kit = await loadKitCatalog(THREE, {
+    assetUrl: uri => uri.endsWith(".glb") ? uri : null,
+    loadGlb,
+    loadTexture: async () => new THREE.Texture(),
+  }, [lane], false);
+  const { group } = kit.build(THREE, new THREE.Texture(), toRenderer);
+  const station = await loadGlb("assets/ikebukuro_b1_lit.glb");
+  const barriers = station.scene.getObjectByName("barriers") as THREE.Mesh;
+  const position = barriers.geometry.getAttribute("position");
+  const point = new THREE.Vector3();
+  const frame = new THREE.Matrix4().makeRotationY(Math.atan2(0.792, 0.611))
+    .setPosition(154, 0, -18.5).invert();
+  const divider = new THREE.Box3();
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i).applyMatrix4(frame);
+    if (point.z >= -4.55 && point.z <= 0.13 && point.x > -1.03 && point.x < -0.90 &&
+        point.y > 29.95 && point.y < 32.40) divider.expandByPoint(point);
+  }
+
+  const dressing = new THREE.Box3();
+  const matrix = new THREE.Matrix4();
+  let handrailTop = -Infinity;
+  let balustradeTop = -Infinity;
+  for (const object of group.children as THREE.InstancedMesh[]) {
+    const material = object.material as THREE.Material;
+    object.getMatrixAt(0, matrix);
+    matrix.premultiply(frame);
+    const vertices = object.geometry.getAttribute("position");
+    for (let i = 0; i < vertices.count; i++) {
+      dressing.expandByPoint(point.fromBufferAttribute(vertices, i).applyMatrix4(matrix));
+      if (vertices.getX(i) >= 0) continue; // Only the divider-side belt and glass.
+      if (material.name === "gteki_rubber_black") handrailTop = Math.max(handrailTop, point.y);
+      if (material.name === "gteki_glass_clear") balustradeTop = Math.max(balustradeTop, point.y);
+    }
+  }
+  const overlap = dressing.isEmpty() || divider.isEmpty() || dressing.intersectsBox(divider);
+  expect(overlap, `x35 dressing max X ${dressing.max.x}, divider min X ${divider.min.x}`).toBe(false);
+  expect(handrailTop, "x35 divider-side handrail must crest above the balustrade").toBeGreaterThan(balustradeTop);
+});

@@ -77,22 +77,26 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // #1432 (2026-11-17 JST): nosing-line stair walk proxies change the lists digest; list counts unchanged.
 // #1522 row 5 (2026-11-27 JST): align underground envelope wall UVs with the walking-floor datum.
 // #1667: fit the Exit 1 shaft enclosure to the B1 partition.
+// #1975 (2026-12-05 JST): trim the B3 sleeve to the adjoining panels and separate the skirt from the glass.
+// #2029 (2026-12-07 JST): B1 side panel and stringers change geometry, stairwell finish tags change root metadata,
+// and the nosing camera target changes the lists digest. Counts, bytes, appearance and textures stay the same.
+// #2030 (2026-12-07 JST): fit the B3 guard frames and signs, and move the corresponding walls and collider.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "a2016a53381019e981ea3655fc25c94326f0ff78816c121e6ffcaacaf6032156",
+    "geometryDigest": "59f1da1515d62a95e99ee00e0663eca62a31a774579a08325e7518e2d2e96c47",
     "appearanceDigest": "11be0466e83497f0111b5fa6228344fafc01a7d1a85ec920a4c03dd2778af599",
-    "nodesDigest": "6f1a19c0cc21e05e5734ceef349d06829fa1eeb73673669a3a2c02f78a6e3a1b",
+    "nodesDigest": "68f199c8b3026f173bf300534bf98cb75606b25907beefd45dabed96197dd72b",
     "texturesDigest": "8a422143d029be504bfd8474558739d87aa5388c9aa650bca5564c073b39fc8d",
     "meshes": 108,
-    "bytes": 17307314
+    "bytes": 17312774
   },
   "lists": {
-    "listsDigest": "09b10ae57812d2520b5f1498c7bdf1bc60f826d65d4d5506db863b6df8bdd121",
+    "listsDigest": "e82a9d1326aaaa8637949dcff41fdd64e703e4370b91521585e834f4bc600442",
     "counts": {
       "walkable": 442,
       "colliders": 2,
       "cameraBlockers": 13,
-      "walls": 14860
+      "walls": 14863
     }
   }
 };

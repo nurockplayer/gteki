@@ -15,8 +15,9 @@
 // brand artwork. All quads share one canvas atlas and one unlit material (lit from within): one draw call.
 import type * as THREE_NS from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import type { SceneContext } from "@gteki/scene-api";
+import { markPostFxEmitter, type SceneContext } from "@gteki/scene-api";
 import { KIT_ENV_INTENSITY, type KitManifest, mergeByMaterial, pieceUri, visibleParts } from "./kit.ts";
+import { paintOpeningDressing } from "./opening-shops.ts";
 import { FONT } from "./signs.ts";
 type ThreeNS = typeof THREE_NS;
 
@@ -47,6 +48,7 @@ export interface Shop {
   sign: { ja: string; en: string };
   accent: string;
   display: string;
+  openingStall?: number;
   position_basis?: string;
   sourceIds?: string[];
   field_check?: string;
@@ -310,6 +312,195 @@ interface SignSlot {
   h: number;
 }
 
+function paintColouredFascia(g: CanvasRenderingContext2D, slot: SignSlot, sign: { ja: string; en: string; accent: string }) {
+  g.fillStyle = sign.accent;
+  g.fillRect(slot.x, slot.y, slot.w, slot.h);
+  g.fillStyle = "#fff8df";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  for (const [name, height, size] of [[sign.ja, 0.36, 0.53], [sign.en, 0.76, 0.25]] as const) {
+    const px = slot.h * size;
+    g.font = `700 ${px}px ${FONT}`;
+    g.font = `700 ${px * Math.min(1, slot.w * 0.92 / g.measureText(name).width)}px ${FONT}`;
+    g.fillText(name, slot.x + slot.w / 2, slot.y + slot.h * height);
+  }
+}
+
+const STRIP_BACKDROPS = {
+  bakery: ["#ae8963", "#ffdfa5"],
+  takeaway: ["#a49a81", "#fff0c9"],
+  sweets: ["#b6857d", "#ffdfbc"],
+} as const;
+
+interface ShopStrip {
+  /** ENU position of the first bay's left edge, at floor height. */
+  start: readonly [number, number, number];
+  /** Y rotation of the frontage in renderer space, where the shop faces local +Z. */
+  yawDeg: number;
+  counters: readonly { width: number; ja: string; en: string; accent: string; display: keyof typeof STRIP_BACKDROPS }[];
+}
+
+/** Two shallow display bays per counter, with one atlas and one frustum-culled batch per stretch. */
+export function buildShopStrip(
+  THREE: ThreeNS,
+  strip: ShopStrip,
+  toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3,
+  low: boolean,
+) {
+  const cell = low ? 256 : 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = cell * strip.counters.length;
+  canvas.height = cell * 1.5;
+  const g = canvas.getContext("2d")!;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true });
+  const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
+  const glassParts: typeof parts = [];
+  const matrix = new THREE.Matrix4().makeRotationY(strip.yawDeg * DEG).setPosition(toRenderer(...strip.start));
+  const add = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, slot: SignSlot, batch = parts) => {
+    geometry.translate(x, y, z);
+    const uv = geometry.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (slot.x + uv.getX(i) * slot.w) / canvas.width,
+        1 - (slot.y + (1 - uv.getY(i)) * slot.h) / canvas.height);
+    }
+    batch.push({ geometry, material, matrix });
+  };
+  const swatches = new Map<string, SignSlot>();
+  const swatch = (colour: string) => {
+    const existing = swatches.get(colour);
+    if (existing) return existing;
+    const x = swatches.size * 8, y = Math.round(cell * 1.4);
+    g.fillStyle = colour;
+    g.fillRect(x, y, 8, 8);
+    const slot = { x: x + 4, y: y + 4, w: 0, h: 0 };
+    swatches.set(colour, slot);
+    return slot;
+  };
+  const box = (x: number, y: number, z: number, w: number, h: number, d: number, colour: string) =>
+    add(new THREE.BoxGeometry(w, h, d), x, y, z, swatch(colour));
+  const oval = (x: number, y: number, z: number, w: number, h: number, d: number, colour: string) =>
+    add(new THREE.SphereGeometry(1, 12, 6).scale(w / 2, h / 2, d / 2), x, y, z, swatch(colour));
+  // Sample translucent glass from the same atlas so the case and goods stay in the strip batch.
+  const glass = swatch("rgba(203, 240, 242, 0.15)");
+  const backZ = 0.182;
+  const counterOffset = 0.49;
+  const front = (z: number) => z + counterOffset;
+
+  let left = 0;
+  strip.counters.forEach((counter, i) => {
+    const x = cell * i;
+    const [shadow, light] = STRIP_BACKDROPS[counter.display];
+    const backdrop = g.createRadialGradient(x + cell / 2, cell * 0.09, 0, x + cell / 2, cell * 0.09, cell * 0.67);
+    backdrop.addColorStop(0, light);
+    backdrop.addColorStop(0.55, light);
+    backdrop.addColorStop(1, shadow);
+    g.fillStyle = backdrop;
+    g.fillRect(x, 0, cell, cell * 0.72);
+    const fascia = { x, y: cell + 4, w: cell, h: cell * 0.25 - 8 };
+    paintColouredFascia(g, fascia, counter);
+    const display = { x: x + 2, y: 2, w: cell - 4, h: cell * 0.72 - 4 };
+    const label = (text: string, variant: number, cx: number, y: number, z: number, width: number, height: number, menu = false) => {
+      const slot = { x: x + variant * cell / 2 + 2, y: cell * (menu ? 1.265 : 0.75), w: cell / 2 - 4, h: cell * (menu ? 0.12 : 0.2) };
+      g.fillStyle = menu ? "#665045" : "#fff2d6";
+      g.fillRect(slot.x, slot.y, slot.w, slot.h);
+      g.fillStyle = menu ? "#fff0d0" : "#483832";
+      g.font = `700 ${cell * (menu ? 0.082 : 0.105)}px ${FONT}`;
+      g.fillText(text, slot.x + slot.w / 2, slot.y + slot.h / 2, slot.w * 0.88);
+      add(new THREE.PlaneGeometry(width, height), cx, y, z, slot);
+    };
+    const bay = counter.width / 2;
+    for (const variant of [0, 1]) {
+      const centre = left + bay * (variant + 0.5);
+      const width = bay - 0.11;
+      box(centre, 1.1, 0.08, bay - 0.024, 2.2, 0.2, "#51443b");
+      add(new THREE.PlaneGeometry(bay - 0.095, 1.12), centre, 1.14, backZ, display);
+      for (const side of [-1, 1]) {
+        box(centre + side * (bay / 2 - 0.04), 1.14, backZ + 0.07, 0.028, 1.12, 0.14, shadow);
+      }
+      box(centre, 1.67, backZ + 0.064, width, 0.042, 0.13, shadow);
+      box(centre, 1.642, backZ + 0.095, width - 0.08, 0.018, 0.065, "#fff0c8");
+
+      // The cabinet spans from the rear wall to the serving edge. Inset the floor-level kick.
+      const cabinet = (top: number, faceZ: number, colour: string) => {
+        const kick = 0.085;
+        const depth = front(faceZ) - backZ;
+        box(centre, kick / 2, backZ + (depth - 0.045) / 2, width - 0.034, kick, depth - 0.045, "#867060");
+        box(centre, (top + kick) / 2, backZ + depth / 2, width, top - kick, depth, colour);
+      };
+
+      if (counter.display === "bakery") {
+        cabinet(0.92, 0.315, "#80563b");
+        for (const height of variant === 0 ? [0.94, 1.33] : [0.94]) {
+          const offsetZ = height > 1 ? 0 : counterOffset;
+          box(centre, height, 0.28 + offsetZ, width, 0.05, 0.20, "#ba8351");
+          for (const side of [-1, 1]) box(centre + side * (width / 2 - 0.018), height + 0.04, 0.28 + offsetZ, 0.036, 0.07, 0.20, "#a66d43");
+          box(centre, height + 0.033, 0.377 + offsetZ, width, 0.032, 0.018, "#dfa46b");
+          const rolls = height > 1 || variant === 1;
+          for (const offset of rolls ? [-0.17, 0, 0.17] : [-0.14, 0.14]) {
+            const breadX = centre + offset;
+            oval(breadX, height + 0.112, 0.30 + offsetZ, rolls ? 0.135 : 0.245, 0.14, 0.145, rolls ? "#df9a42" : "#b96c2b");
+            for (const score of rolls ? [0] : [-0.055, 0, 0.055]) {
+              add(new THREE.SphereGeometry(1, 8, 4).scale(0.011, 0.034, 0.014).rotateZ(-0.5),
+                breadX + score, height + 0.154, 0.356 + offsetZ, swatch("#ffe1a1"));
+            }
+          }
+        }
+        if (variant === 1) label("焼きたて", 1, centre, 1.43, backZ + 0.012, 0.42, 0.18, true);
+      } else if (counter.display === "takeaway") {
+        cabinet(0.835, 0.368, "#46636c");
+        label(variant === 0 ? "日替わり弁当" : "焼き魚弁当", variant, centre, 1.46, backZ + 0.012, 0.47, 0.18, true);
+        box(centre, 0.85, front(0.278), width, 0.035, 0.204, "#b2d7dc");
+        for (const [stack, offset] of (variant === 0 ? [-0.19, 0, 0.19] : [-0.18, 0.04]).entries()) {
+          for (let level = 0; level < 3 - stack % 2; level++) {
+            const y = 0.897 + level * 0.060;
+            box(centre + offset, y, front(0.283), 0.157, 0.049, 0.148, "#634238");
+            box(centre + offset, y + 0.022, front(0.283), 0.167, 0.016, 0.153, "#e5c79a");
+            box(centre + offset, y + 0.025, front(0.348), 0.065, 0.033, 0.028, variant ? "#a6c7a0" : "#edaa88");
+          }
+        }
+        for (const side of [-1, 1]) box(centre + side * (width / 2 - 0.014), 1.003, front(0.278), 0.028, 0.30, 0.2, "#9dc6ca");
+        add(new THREE.PlaneGeometry(width, 0.29), centre, 1.01, front(0.38), glass, glassParts);
+        box(centre, 1.156, front(0.278), width, 0.025, 0.204, "#d7f5f4");
+        label(variant === 0 ? "¥680" : "¥820", variant, centre + 0.13, 1.155, front(0.383), 0.18, 0.09);
+      } else {
+        cabinet(0.98, 0.371, "#724b53");
+        label(variant === 0 ? "苺のケーキ" : "季節のタルト", variant, centre, 1.48, backZ + 0.012, 0.45, 0.17, true);
+        box(centre, 0.995, front(0.277), width + 0.018, 0.04, 0.20, "#efd5bb");
+        const radius = variant === 0 ? 0.237 : 0.188;
+        const domeX = centre + (variant === 0 ? 0 : 0.035);
+        oval(domeX, 1.032, front(0.286), radius * 2.08, 0.032, 0.22, "#c6e4df");
+        const cake = (y: number, h: number, rx: number, colour: string) =>
+          add(new THREE.CylinderGeometry(rx, rx, h, 12).scale(1, 1, 0.53), domeX, y, front(0.286), swatch(colour));
+        cake(1.086, 0.075, radius * 0.69, variant ? "#c48342" : "#a75e4a");
+        cake(1.144, variant ? 0.041 : 0.066, radius * 0.69, variant ? "#f4c67b" : "#ffe5cb");
+        for (const dx of [-0.065, 0.024, 0.081]) {
+          oval(domeX + dx, 1.185 + (variant === 0 ? 0.017 : 0), front(0.32), 0.05, 0.062, 0.05, variant ? "#ba3750" : "#d35970");
+        }
+        const domeHeight = variant === 0 ? 0.35 : 0.265;
+        const dome = new THREE.SphereGeometry(1, 16, 8, 0, 2 * Math.PI, 0, Math.PI / 2);
+        add(dome.scale(radius, domeHeight, 0.115), domeX, 1.044, front(0.285), glass, glassParts);
+        const rim = new THREE.TorusGeometry(1, 0.031, 4, 16).rotateX(-Math.PI / 2);
+        add(rim.scale(radius, 0.28, 0.115), domeX, 1.047, front(0.285), swatch("#def5ef"));
+        const arch = new THREE.TorusGeometry(1, 0.025, 4, 12, Math.PI);
+        add(arch.scale(radius, domeHeight, 0.26), domeX, 1.044, front(0.285), swatch("#def5ef"));
+        oval(domeX, 1.061 + domeHeight, front(0.285), 0.062, 0.047, 0.051, "#def5ef");
+      }
+    }
+    add(new THREE.PlaneGeometry(counter.width - 0.024, 0.43), left + bay, 1.96, 0.184, fascia);
+    left += counter.width;
+  });
+  // Blend the glass over the opaque goods and fixtures within the single draw.
+  parts.push(...glassParts);
+  const geometry = mergeByMaterial(THREE, parts)[0]!.geometry;
+  for (const part of parts) part.geometry.dispose();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "kit_shop_strip";
+  mesh.userData.gteki_role = "kit_shop";
+  return { mesh, dispose: () => { geometry.dispose(); material.dispose(); texture.dispose(); } };
+}
+
 /** Paint one shelf-packed atlas page: every sign's accent panel and its fitted text. Never squeezes type. */
 function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: number, directoryStart: number, shops: readonly Shop[]): { canvas: HTMLCanvasElement; slots: SignSlot[] } {
   const dims = signs.map((s) => ({ w: Math.max(1, Math.round(s.width * pxPerM)), h: Math.max(1, Math.round(s.height * pxPerM)) }));
@@ -347,6 +538,10 @@ function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: 
       line(directory.note.en, 0.905, slot.h * 0.019, 500);
       // Dark plinth band: the panel stands on the floor as a pylon.
       g.fillStyle = "#3a3a3a"; g.fillRect(slot.x, slot.y + slot.h * 0.94, slot.w, slot.h * 0.06);
+      return;
+    }
+    if (i < bladeStart && shops.find((shop) => shop.id === sign.shop)?.openingStall !== undefined) {
+      paintColouredFascia(g, slot, sign);
       return;
     }
     g.fillStyle = "#fbfaf7";
@@ -413,7 +608,7 @@ export interface LoadedShopKit {
   dispose(): void;
 }
 
-type Host = Pick<SceneContext, "assetUrl" | "loadGlb">;
+type Host = Pick<SceneContext, "assetUrl" | "loadGlb" | "previewNext">;
 
 /** Loads the shopfront pieces for this tier. Never throws: a piece that cannot be used drops its own rows only. */
 export async function loadShopKit(
@@ -451,12 +646,17 @@ export async function loadShopKit(
     }
   }
   const placements = wanted.filter((p) => assets.has(p.piece));
+  const bayLight = (shop: string) => host.previewNext
+    ? shop === "ph-ikb-b1e-08" ? "warm" : shop === "ph-ikb-b1e-09" ? "cool" : undefined
+    : undefined;
+  const litBays = placements.some((p) => bayLight(p.shop));
   // A sign belongs to a drawn shopfront: it is anchored only on rows whose piece loaded, so a shop whose pieces all
   // failed keeps the bare PLATEAU panels and no sign.
   const loaded = Object.fromEntries(Object.entries(pieces).filter(([id]) => assets.has(id)));
   const signs = shopSigns(shops, openings, loaded);
   const blades = shopBladeSigns(shops, openings, loaded);
-  const boards = shopABoards(shops, openings, loaded);
+  const openingStalls = new Map(shops.flatMap((shop) => shop.openingStall === undefined ? [] : [[shop.id, shop.openingStall] as const]));
+  const boards = shopABoards(shops, openings, loaded).filter((board) => !openingStalls.has(board.shop));
   const directories = shopDirectoryBoards(shops, openings, loaded);
   const owned: { dispose(): void }[] = [];
   return {
@@ -488,6 +688,7 @@ export async function loadShopKit(
       };
       const base = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
       const triOf = (g: THREE_NS.BufferGeometry) => (g.index ? g.index.count : g.getAttribute("position").count) / 3;
+      let displayLamp: THREE_NS.Mesh | undefined;
 
       if (placements.length) {
         const world = placements.map((p) => ({ centre: toRenderer(p.x, p.y, p.z), yaw: p.yawDeg * DEG, p }));
@@ -521,14 +722,17 @@ export async function loadShopKit(
       if (placements.length) {
         const displays = ["cafe", "bakery", "sweets", "deli", "pharmacy", "books", "fashion", "homeware", "department", "none"];
         const boardDisplays = ["cafe", "bakery", "deli", "sweets"];
-        const cell = low ? 128 : 512, cols = 4, rows = 6;
+        const opening = openingStalls.size > 0, openingCell = 24;
+        const cell = low ? 128 : opening ? 384 : 512, cols = opening ? 6 : 4, rows = 6;
         const canvas = document.createElement("canvas"); canvas.width = cols * cell; canvas.height = rows * cell;
         const g = canvas.getContext("2d", { willReadFrequently: true })!;
         const rect = (x: number, y: number, w: number, h: number, colour: string) => { g.fillStyle = colour; g.fillRect(x, y, w, h); };
         const poly = (points: number[], colour: string) => { g.fillStyle = colour; g.beginPath(); g.moveTo(points[0]!, points[1]!); for (let i = 2; i < points.length; i += 2) g.lineTo(points[i]!, points[i + 1]!); g.closePath(); g.fill(); };
-        for (let index = 0; index < 24; index++) {
+        for (let index = 0; index < (opening ? openingCell + 10 : openingCell); index++) {
           g.save(); g.translate((index % cols) * cell, Math.floor(index / cols) * cell); g.scale(cell / 512, cell / 512);
-          if (index >= 20) {
+          if (index >= openingCell) {
+            paintOpeningDressing(g, index - openingCell);
+          } else if (index >= 20) {
             rect(0, 0, 512, 512, "#6b4d32"); rect(25, 25, 462, 462, "#1e3029");
             g.strokeStyle = "#e9e1c6"; g.lineWidth = 9; g.beginPath();
             if (index === 20) { g.arc(250, 220, 65, 0, Math.PI); g.moveTo(190, 220); g.lineTo(310, 220); }
@@ -572,24 +776,122 @@ export async function loadShopKit(
           g.restore();
         }
         const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-        const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, side: THREE.DoubleSide }); owned.push(texture, material);
+        const vertexColors = litBays || opening;
+        const material = new THREE.MeshBasicMaterial({ map: texture, vertexColors, toneMapped: false, side: THREE.DoubleSide }); owned.push(texture, material);
         const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
         const mapCell = (geo: THREE_NS.BufferGeometry, index: number) => {
           const uv = geo.getAttribute("uv") as THREE_NS.BufferAttribute;
           for (let k = 0; k < uv.count; k++) uv.setXY(k, ((index % cols) + uv.getX(k)) / cols, 1 - (Math.floor(index / cols) + 1 - uv.getY(k)) / rows);
         };
         const counts = new Map<string, number>();
+        let openingBoards = 0;
         for (const p of placements) {
           const key = `${p.shop}:${p.polygon}`, k = counts.get(key) ?? 0; counts.set(key, k + 1);
           const display = shops.find((s) => s.id === p.shop)!.display;
-          const index = Math.max(0, displays.indexOf(display)) * 2 + k % 2;
+          const stall = openingStalls.get(p.shop);
+          const index = stall === undefined ? Math.max(0, displays.indexOf(display)) * 2 + k % 2 : openingCell + stall;
           const rect = INTERIOR_RECTS[pieces[p.piece]!.use];
           if (!rect) continue;
           const [left, right, bottom, top] = rect;
-          const geo = new THREE.PlaneGeometry(right - left, top - bottom);
-          geo.translate((left + right) / 2, (bottom + top) / 2, 0.025); mapCell(geo, index);
+          const light = bayLight(p.shop);
+          const geo = new THREE.PlaneGeometry(right - left, top - bottom, light ? 8 : 1, light ? 8 : 1);
+          geo.translate((left + right) / 2, (bottom + top) / 2, 0.025);
           q.setFromAxisAngle(up, p.yawDeg * DEG); s.set(p.sx, p.sy, p.sz);
-          parts.push({ geometry: geo, material, matrix: new THREE.Matrix4().compose(toRenderer(p.x,p.y,p.z),q,s) });
+          const matrix = new THREE.Matrix4().compose(toRenderer(p.x,p.y,p.z),q,s);
+          if (light) {
+            const uv = geo.getAttribute("uv"), position = geo.getAttribute("position");
+            const tint = light === "warm" ? new THREE.Color(1.08, 0.89, 0.69) : new THREE.Color(0.68, 0.81, 0.99);
+            const colours: number[] = [];
+            for (let i = 0; i < uv.count; i++) {
+              const u = uv.getX(i), v = uv.getY(i);
+              // Fold the edges toward the shop frame and shade the returns around the display.
+              const edge = Math.min(u, 1 - u, v, 1 - v);
+              const reveal = clamp(1 - edge * 8, 0, 1);
+              const fill = 0.36 + 0.64 * (1 - reveal) * (1 - 0.75 * Math.abs(v - 0.62));
+              position.setZ(i, 0.025 + 0.062 * reveal);
+              colours.push(tint.r * fill, tint.g * fill, tint.b * fill);
+              // Crop the painted strip from these cards so the lamp below is the visible source.
+              uv.setY(i, v * 0.88);
+            }
+            geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+            if (light === "warm" && k === 0) {
+              const face = new THREE.PlaneGeometry(0.47, 0.055);
+              face.rotateX(Math.PI / 10);
+              face.translate(-0.31, top - 0.14, 0.077);
+              face.applyMatrix4(matrix);
+              const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffe0b5").multiplyScalar(2.2), toneMapped: false });
+              markPostFxEmitter(lamp);
+              displayLamp = new THREE.Mesh(face, lamp);
+              displayLamp.name = "kit_shop_display_lamp";
+              displayLamp.userData = { gteki_role: "kit_shop" };
+              owned.push(face, lamp);
+            }
+          }
+          mapCell(geo, index);
+          parts.push({ geometry: geo, material, matrix });
+
+          if (stall === undefined) continue;
+          const origin = toRenderer(p.x, p.y, p.z);
+          const propMatrix = new THREE.Matrix4().compose(origin, q, new THREE.Vector3(1, 1, 1));
+          propMatrix.multiply(new THREE.Matrix4().makeTranslation(0.14, 0.01, 0.39));
+          const solid = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, color: string) => {
+            geometry.translate(x, y, z);
+            mapCell(geometry, openingCell + 9);
+            const tint = new THREE.Color(color), colours: number[] = [];
+            const normals = geometry.getAttribute("normal");
+            for (let i = 0; i < normals.count; i++) {
+              const shade = 0.74 + 0.18 * normals.getY(i) + 0.08 * normals.getZ(i);
+              colours.push(tint.r * shade, tint.g * shade, tint.b * shade);
+            }
+            geometry.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+            parts.push({ geometry, material, matrix: propMatrix });
+          };
+          if (stall === 1 || stall === 4) {
+            const [width, height, lean] = stall === 1 ? [0.31, 0.68, 0.18] : [0.40, 0.51, 0.25];
+            for (const angle of [-lean, lean]) {
+              const face = new THREE.PlaneGeometry(width, height);
+              face.rotateX(angle);
+              face.translate(0, height / 2 * Math.cos(angle), -height / 2 * Math.sin(angle));
+              mapCell(face, openingCell + (stall === 1 ? 6 : 7));
+              parts.push({ geometry: face, material, matrix: propMatrix });
+            }
+            openingBoards++;
+          } else if (stall === 2) {
+            solid(new THREE.CylinderGeometry(0.15, 0.105, 0.29, 10), 0, 0.145, 0, "#a67b60");
+            for (const [x, y, z] of [[0.08, 0.42, 0.04], [-0.06, 0.49, 0], [0, 0.41, -0.07]] as const) {
+              const leaves = new THREE.SphereGeometry(1, 8, 6).scale(0.09, 0.20, 0.09);
+              solid(leaves.rotateZ(x * -5), x, y, z, y > 0.45 ? "#39664a" : "#608459");
+            }
+          } else if (stall === 3) {
+            for (const x of [-0.18, 0.18]) solid(new THREE.BoxGeometry(0.045, 0.43, 0.23), x, 0.215, 0, "#493c34");
+            for (const y of [0.18, 0.40]) {
+              solid(new THREE.BoxGeometry(0.41, 0.04, 0.27), 0, y, 0, "#966444");
+              for (const x of [-0.11, 0.11]) solid(new THREE.BoxGeometry(0.16, 0.07, 0.17), x, y + 0.05, 0, "#d6bb8e");
+            }
+          } else if (stall === 5) {
+            solid(new THREE.CylinderGeometry(0.22, 0.15, 0.19, 12), 0, 0.095, 0, "#bc8560");
+            solid(new THREE.TorusGeometry(0.20, 0.02, 5, 16).rotateX(Math.PI / 2), 0, 0.19, 0, "#d3a576");
+            for (const [i, x] of [-0.13, -0.045, 0.05, 0.14].entries()) {
+              const color = i % 2 ? "#b34e46" : "#e29c47";
+              solid(new THREE.SphereGeometry(0.06, 8, 6), x, 0.215, i % 2 ? 0.04 : -0.03, color);
+              solid(new THREE.SphereGeometry(0.06, 8, 6), x, 0.215, i % 2 ? -0.06 : 0.07, color);
+            }
+          } else {
+            solid(new THREE.BoxGeometry(0.40, 0.19, 0.24), 0, 0.095, 0, "#ab8656");
+            solid(new THREE.BoxGeometry(0.41, 0.035, 0.25), 0, 0.17, 0, "#725235");
+            for (const x of [-0.11, 0, 0.11]) {
+              solid(new THREE.CylinderGeometry(0.047, 0.038, 0.12, 8), x, 0.24, 0, "#b99870");
+              solid(new THREE.CylinderGeometry(0.05, 0.05, 0.015, 8), x, 0.30, 0, "#f0dab3");
+            }
+          }
+        }
+        if (opening) {
+          // The concourse-facing return beside the west end of the opening row faces +X.
+          const poster = new THREE.PlaneGeometry(2.28, 1.70);
+          poster.rotateY(Math.PI / 2);
+          mapCell(poster, openingCell + 8);
+          const centre = toRenderer(78.79, 108.71, 29.61);
+          parts.push({ geometry: poster, material, matrix: new THREE.Matrix4().makeTranslation(centre.x, centre.y, centre.z) });
         }
         for (const board of boards) for (const angle of [-12, 12]) {
           const geo = new THREE.PlaneGeometry(0.5, 0.9); mapCell(geo, 20 + boardDisplays.indexOf(board.display));
@@ -597,24 +899,63 @@ export async function loadShopKit(
           const normal = (board.yawDeg - 90) * DEG, offset = -Math.sin(angle * DEG) * 0.45;
           parts.push({ geometry: geo, material, matrix: new THREE.Matrix4().compose(toRenderer(board.x + Math.cos(normal) * offset,board.y + Math.sin(normal) * offset,board.z + 0.45 * Math.cos(12 * DEG)), rotation, new THREE.Vector3(1,1,1)) });
         }
-        const merged = mergeByMaterial(THREE, parts); for (const part of parts) part.geometry.dispose();
-        if (merged.length) { const geo = merged[0]!.geometry; const mesh = new THREE.Mesh(geo, material); owned.push(geo); mesh.name = "kit_shop_interiors"; mesh.userData = { gteki_role: "kit_shop" }; group.add(mesh); stats.interiorDrawCalls = 1; stats.interiorTriangles = triOf(geo); stats.aBoards = boards.length; }
+        const merged = mergeByMaterial(THREE, parts);
+        if (merged.length) {
+          const geo = merged[0]!.geometry;
+          if (vertexColors) {
+            const colours = parts.flatMap(({ geometry }) => {
+              const colour = geometry.getAttribute("color");
+              return colour ? Array.from(colour.array) : new Array<number>(geometry.getAttribute("position").count * 3).fill(1);
+            });
+            geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+          }
+          const mesh = new THREE.Mesh(geo, material);
+          owned.push(geo); mesh.name = "kit_shop_interiors"; mesh.userData = { gteki_role: "kit_shop" }; group.add(mesh);
+          stats.interiorDrawCalls = 1; stats.interiorTriangles = triOf(geo); stats.aBoards = boards.length + openingBoards;
+        }
+        for (const part of parts) part.geometry.dispose();
         const spillCanvas = document.createElement("canvas"); spillCanvas.width = 2; spillCanvas.height = 64;
         const sg = spillCanvas.getContext("2d", { willReadFrequently: true })!; const gradient = sg.createLinearGradient(0,0,0,64); gradient.addColorStop(0,"rgba(255,255,255,0.35)"); gradient.addColorStop(1,"rgba(255,255,255,0)"); sg.fillStyle = gradient; sg.fillRect(0,0,2,64);
         const st = new THREE.CanvasTexture(spillCanvas); const sm = new THREE.MeshBasicMaterial({ map: st, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: low }); owned.push(st,sm);
+        const colourSize = litBays ? 4 : 3;
+        if (litBays) {
+          // Keep the existing additive pass. Negative vertex alpha identifies the pools that add RGB only,
+          // leaving the HDR alpha coverage for the opaque lamp rather than marking the floor as an emitter.
+          sm.blending = THREE.CustomBlending;
+          sm.blendSrc = THREE.OneFactor;
+          sm.blendDst = THREE.OneFactor;
+          sm.onBeforeCompile = (shader) => {
+            shader.fragmentShader = shader.fragmentShader.replace("#include <dithering_fragment>", `
+              #include <dithering_fragment>
+              gl_FragColor.rgb *= abs(gl_FragColor.a);
+              if (vColor.a < 0.0) gl_FragColor.a = 0.0;
+            `);
+          };
+        }
         const spillParts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
         for (const polygon of new Set(placements.map((p) => p.polygon))) {
           const row = rowOf(openings, polygon)!; const p = placements.find((p) => p.polygon === polygon)!; const display = shops.find((shop) => shop.id === p.shop)!.display;
-          const geo = new THREE.PlaneGeometry(row.width, 1.4); const colour = new THREE.Color(display === "pharmacy" || display === "department" ? "#e7f3ff" : "#ffe0af");
-          const colors = new Float32Array(geo.getAttribute("position").count * 3); for (let i=0; i<colors.length; i+=3) { colors[i]=colour.r; colors[i+1]=colour.g; colors[i+2]=colour.b; } geo.setAttribute("color", new THREE.BufferAttribute(colors,3));
-          const normal = row.normal_deg * DEG; const centre = toRenderer(row.centre[0]+Math.cos(normal)*0.7,row.centre[1]+Math.sin(normal)*0.7,row.base_z+0.01);
+          const light = bayLight(p.shop), depth = light === "warm" ? 0.95 : light === "cool" ? 0.74 : 1.4;
+          const geo = new THREE.PlaneGeometry(row.width * (light ? 0.88 : 1), depth, light ? 12 : 1, light ? 4 : 1);
+          const colour = new THREE.Color(light === "warm" ? "#ffd59b" : light === "cool" || display === "pharmacy" || display === "department" ? "#e7f3ff" : "#ffe0af");
+          const uv = geo.getAttribute("uv"), colours: number[] = [];
+          for (let i = 0; i < uv.count; i++) {
+            colours.push(colour.r, colour.g, colour.b);
+            if (litBays) {
+              const strength = light === "warm" ? 0.64 : 0.38;
+              const edge = Math.max(0, 1 - (2 * uv.getX(i) - 1) ** 2) ** 2;
+              colours.push(light ? -strength * edge * (0.65 + 0.35 * uv.getY(i)) : 1);
+            }
+          }
+          geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, colourSize));
+          const normal = row.normal_deg * DEG; const centre = toRenderer(row.centre[0]+Math.cos(normal)*depth/2,row.centre[1]+Math.sin(normal)*depth/2,row.base_z+0.01);
           const rotation = new THREE.Quaternion().setFromAxisAngle(up,p.yawDeg*DEG).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-Math.PI/2));
           spillParts.push({ geometry: geo, material: sm, matrix: new THREE.Matrix4().compose(centre,rotation,new THREE.Vector3(1,1,1)) });
         }
         const spill = mergeByMaterial(THREE,spillParts);
         if (spill.length) {
           const colors = new Float32Array(spillParts.flatMap((part) => Array.from((part.geometry.getAttribute("color") as THREE_NS.BufferAttribute).array)));
-          spill[0]!.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+          spill[0]!.geometry.setAttribute("color", new THREE.BufferAttribute(colors, colourSize));
         }
         for (const part of spillParts) part.geometry.dispose();
         if (spill.length) { const geo=spill[0]!.geometry; const mesh=new THREE.Mesh(geo,sm); owned.push(geo); mesh.name="kit_shop_spill"; mesh.userData={ gteki_role: "kit_shop" }; group.add(mesh); stats.spillDrawCalls=1; }
@@ -692,11 +1033,13 @@ export async function loadShopKit(
           const geometry = mesh.geometry.clone(), count = geometry.getAttribute("position").count;
           const source = mesh.material.map, slot = slots.get(source)!;
           const uv = geometry.getAttribute("uv") ?? new THREE.BufferAttribute(new Float32Array(count * 2), 2);
+          const colour = geometry.getAttribute("color");
           for (let i = 0; i < count; i++) {
             const u = source ? uv.getX(i) : 0.5;
             const v = source ? (source.flipY ? 1 - uv.getY(i) : uv.getY(i)) : 0.5;
             uv.setXY(i, (slot.x + 0.5 + u * (slot.w - 1)) / canvas.width, 1 - (slot.y + 0.5 + v * (slot.h - 1)) / canvas.height);
-            colours.push(mesh.material.color.r, mesh.material.color.g, mesh.material.color.b);
+            if (colour) colours.push(colour.getX(i), colour.getY(i), colour.getZ(i));
+            else colours.push(mesh.material.color.r, mesh.material.color.g, mesh.material.color.b);
           }
           geometry.setAttribute("uv", uv);
           // Preserve two-sided pieces/interiors while keeping the sign text's paired faces unmirrored.
@@ -725,6 +1068,12 @@ export async function loadShopKit(
         // Phone draw totals count the shared opaque batch once, with spill as the second draw.
         stats.drawCallsAllTiles = 1; stats.interiorDrawCalls = 0; stats.signDrawCalls = 0;
         stats.trianglesAllTiles = triOf(geometry); stats.trianglesWorstTile = stats.trianglesAllTiles;
+      }
+      if (displayLamp) {
+        group.add(displayLamp);
+        stats.drawCallsAllTiles++;
+        stats.trianglesAllTiles += triOf(displayLamp.geometry);
+        stats.trianglesWorstTile = stats.trianglesAllTiles;
       }
       return { group, stats };
     },

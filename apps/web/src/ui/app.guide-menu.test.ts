@@ -1,9 +1,109 @@
 // @vitest-environment jsdom
+import { createRouter, DEFAULT_PROFILE, describeRoute, routeBetween, routePolyline, type Instruction } from "@gteki/navigation";
+import { Group, PerspectiveCamera, Quaternion, Vector3 } from "three";
+import type { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { expect, it, vi } from "vitest";
+import { loadShinjukuBundle } from "../../../../stations/shinjuku/data/bundle.ts";
+import navmesh from "../../../../stations/shinjuku/navmesh-paths.json" with { type: "json" };
+import { depatoPreviewBundle } from "../../../../stations/shinjuku/scene/depato.ts";
 import { Explorer } from "../explorer/explorer.ts";
+import { instructionStartsM } from "../explorer/guideSteps.ts";
+import { labelState, OcclusionSweep } from "../explorer/labelVisibility.ts";
+import { cumulativeLengths, samplePolyline } from "../explorer/walker.ts";
 import { App } from "./app.ts";
 
 vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false }));
+
+it("shows the turn drawn on the B1 floor six metres before sign 2d2bc35b", () => {
+  const { bundle } = loadShinjukuBundle();
+  const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
+  const destination = bundle.pois.find(p => p.id === "poi:platform:oedo")!;
+  const route = routeBetween(createRouter(bundle), { kind: "poi", poi: origin }, destination, DEFAULT_PROFILE);
+  if (!route.ok) throw new Error(route.message);
+  const polyline = routePolyline(bundle, route, undefined, navmesh.edges, navmesh.joins);
+  const instructions = describeRoute(bundle, route, "en", destination, origin);
+  const sign = bundle.nodes.find(n => n.id === "n:2d2bc35b4043433da2914b2705ef69bb")!.position;
+  const atSign = polyline.findIndex(p => Math.hypot(p.x - sign.x, p.y - sign.y) < 0.01);
+  const cum = cumulativeLengths(polyline);
+  const guideS = cum[atSign]! - 6;
+  const stepIndex = polyline[samplePolyline(polyline, cum, guideS).segment + 1]!.stepIndex;
+  const activeInstruction = instructions.findIndex(ins => ins.stepIndexes.includes(stepIndex));
+  const a = polyline[atSign - 1]!, b = polyline[atSign]!, c = polyline[atSign + 1]!;
+  const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+  const app = Object.assign(Object.create(App.prototype), {
+    s: { instructions, activeInstruction }, guideS, guideStarts: instructionStartsM(polyline, instructions),
+  }) as { guideHudInstruction(): Instruction };
+
+  expect(app.guideHudInstruction().kind).toBe(cross < 0 ? "turn_right" : "turn_left");
+});
+
+it("keeps the straight-through junction hint before the next right turn on the Exit 1 to Exit 3 guide", () => {
+  const { bundle } = loadShinjukuBundle();
+  const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
+  const destination = bundle.pois.find(p => p.id === "poi:exit:3")!;
+  const route = routeBetween(createRouter(bundle), { kind: "poi", poi: origin }, destination, DEFAULT_PROFILE);
+  if (!route.ok) throw new Error(route.message);
+  const polyline = routePolyline(bundle, route, undefined, navmesh.edges, navmesh.joins);
+  const instructions = describeRoute(bundle, route, "en", destination, origin);
+  const guideS = 178.7;
+  const stepIndex = polyline[samplePolyline(polyline, cumulativeLengths(polyline), guideS).segment + 1]!.stepIndex;
+  const activeInstruction = instructions.findIndex(ins => ins.stepIndexes.includes(stepIndex));
+  const current = instructions[activeInstruction]!;
+  expect(current.junctions).toContainEqual(expect.objectContaining({ action: "straight", stepIndex: stepIndex + 1 }));
+  expect(instructions[activeInstruction + 1]?.kind).toBe("turn_right");
+  const app = Object.assign(Object.create(App.prototype), {
+    s: { instructions, activeInstruction }, guideS, guideStarts: instructionStartsM(polyline, instructions),
+  }) as { guideHudInstruction(): Instruction };
+
+  expect(app.guideHudInstruction()).toBe(current);
+});
+
+it("hides the destination world label during a truncated guide", () => {
+  const label = { occluded: "none", distance: 200, onFocusFloor: true, selected: true, overview: false } as const;
+  const truncated = { ...label, modeledEnd: true };
+  expect(labelState(truncated)).toBe("hidden");
+  expect(labelState(label)).toBe("shown");
+});
+
+it("hides only the destination world label on a truncated Isetan preview guide", () => {
+  const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
+  const origin = bundle.pois.find(p => p.id === "shop-sjk-isetan-mens")!;
+  const destination = bundle.pois.find(p => p.id === "shop-sjk-isetan-honkan")!;
+  const route = createRouter(bundle).route(origin.connectorNodeIds, destination.connectorNodeIds);
+  if (!route.ok) throw new Error(route.message);
+  const instructions = describeRoute(bundle, route, "ja", destination, origin);
+  const polyline = routePolyline(bundle, route);
+
+  const visibility = (previewNext: boolean) => {
+    const camera = new PerspectiveCamera(50, 16 / 9, 0.05, 1000);
+    camera.position.set(464, 200, -539);
+    camera.lookAt(464, 0, -540);
+    const poiGroup = new Group();
+    // Headless Explorer setup: use the real guide and label updates without WebGL.
+    const explorer = Object.assign(Object.create(Explorer.prototype), {
+      previewNext, camera, poiGroup, station: { key: "shinjuku" },
+      mode: "walk", pos: new Vector3(), lastAvatarPos: new Vector3(), identityPlaced: true,
+      routeGroup: new Group(), orbit: {}, avatar: new Group(), input: {}, events: {}, overviewLook: { set() {} },
+      arrivalBeaconTime: null, poiLabels: [], occluders: [], identityBoards: [], quality: "low",
+      labelAt: new Vector3(), labelCamPos: new Vector3(), labelCamQuat: new Quaternion(),
+      labelSweep: new OcclusionSweep(), viewSize: { w: 1280, h: 720 },
+    }) as Explorer;
+    const app = new App(document.createElement("div")) as unknown as {
+      explorer: Explorer;
+      s: { instructions: typeof instructions; polyline: typeof polyline; route: typeof route; destination: typeof destination };
+      startGuide(): void;
+    };
+    app.explorer = explorer;
+    Object.assign(app.s, { instructions, polyline, route, destination });
+    explorer.showPois({ ...bundle, pois: [origin, destination] }, p => p.id, [origin.id, destination.id]);
+    app.startGuide();
+    (explorer as unknown as { updateLabels(dt: number): void }).updateLabels(1 / 60);
+    return Object.fromEntries((poiGroup.children as CSS2DObject[]).map(obj => [obj.element.dataset.poi, obj.visible]));
+  };
+
+  expect(visibility(false)).toEqual({ [origin.id]: true, [destination.id]: true });
+  expect(visibility(true)).toEqual({ [origin.id]: true, [destination.id]: false });
+});
 
 it("keeps the phone guide paused when changing speed inside the menu", () => {
   const explorer = Object.assign(Object.create(Explorer.prototype), {

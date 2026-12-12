@@ -4,11 +4,12 @@ import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Explorer } from "../explorer/explorer.ts";
-import { OPENING_SHOTS } from "../explorer/followCamera.ts";
+import { configureOpeningShot, OPENING_SHOTS, type PreviewOpeningPose } from "../explorer/followCamera.ts";
 import { pixelRatioCap } from "../explorer/pixelRatio.ts";
 import { castAll } from "../explorer/raycast.ts";
 import { prepareRayTrees } from "../explorer/meshBvh.ts";
-import { avatarGlbUrl, avatarKind, catGait } from "../explorer/avatarSelection.ts";
+import { avatarGlbUrl, avatarKind, catGait, GINGER_CAT_GLB_URL } from "../explorer/avatarSelection.ts";
+import { catCameraEnabled } from "../explorer/catCameraWiring.ts";
 import { resolveStationLook } from "../explorer/station-look.ts";
 import { guideStops } from "../explorer/guideStops.ts";
 import { firstStopFor, guideKeyActionGuarded, instructionStartsM, jumpTarget, StepClock } from "../explorer/guideSteps.ts";
@@ -24,7 +25,7 @@ import { categoriesIn } from "./categoryFilter.ts";
 import { barrierFreeResults } from "./barrierFree.ts";
 import { arrivalPrecision, merchantCardEl, merchantCardModel } from "./merchantCard.ts";
 import { stationClock } from "../stationClock.ts";
-import { assetDerivationPresentation, dataFileCredits, dataFileRowText, factsOnlyCredit, MODEL_CREDITS, overrideCredits, sourceCredit } from "../credits.ts";
+import { assetDerivationPresentation, dataFileCredits, dataFileRowText, factsOnlyCredit, GINGER_CAT_MODEL_CREDIT, MODEL_CREDITS, overrideCredits, sourceCredit } from "../credits.ts";
 import { creditEntries, creditLineFor, entryRightsLabels, groupLicenses } from "../creditLine.ts";
 import { applyAria, COMBO_CLOSED, comboboxKeys, inputAria, isImeKeydown, listboxRole, normalizeCombo, optionAria, type ComboState } from "./combobox.ts";
 import { nodeLabel, poiLabel } from "./labels.ts";
@@ -209,7 +210,7 @@ export class App {
         const poi = this.s.loaded?.bundle.pois.find((p) => p.id === id);
         if (poi) this.setDestination(poi);
       },
-    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), maxPixelRatio: pixelRatioCap(params), previewNext: params.get("next") === "1", look });
+    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext: params.get("next") === "1", look });
     this.explorer.coldOpenStreet = this.coldOpen;
     // A hidden or back-forward-cached page gives its WebGL memory back; a restored one reloads (#1392).
     addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
@@ -366,11 +367,28 @@ export class App {
     const cold = el("div", "cold-open");
     const title = el("div", "cold-open-title");
     const guide = el("button", "primary");
+    const overview = el("button", "cold-open-overview");
+    overview.type = "button";
     const search = el("button", "cold-open-search");
-    cold.append(title, guide, search);
+    const coldActions = el("div", "cold-open-actions");
+    coldActions.append(overview, search);
+    cold.append(title, guide, coldActions);
     cold.hidden = true;
     this.root.classList.toggle("cold-opening", this.coldOpen);
-    guide.addEventListener("click", () => { this.dismissColdOpen(); this.startGuide(); });
+    guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
+    overview.addEventListener("click", () => {
+      if (window.matchMedia?.("(max-width: 720px)")?.matches ?? window.innerWidth <= 720) {
+        this.panelFold.fold();
+        this.ui.sheet.classList.remove("open");
+        // Frame while cold open is active so the overview mode callback keeps the planner folded.
+        this.explorer.frameAll();
+        this.dismissColdOpen();
+        return;
+      }
+      this.dismissColdOpen();
+      this.explorer.frameAll();
+      this.panelFold.open();
+    });
     search.addEventListener("click", () => { this.dismissColdOpen(); this.panelFold.open(true); });
     this.ui.panelEntry.addEventListener("click", () => this.dismissColdOpen());
     this.root.append(cold);
@@ -450,6 +468,7 @@ export class App {
     if (cold) {
       cold.querySelector<HTMLElement>(".cold-open-title")!.textContent = t.coldOpen.title;
       cold.querySelector<HTMLElement>(".primary")!.textContent = t.coldOpen.guide;
+      cold.querySelector<HTMLElement>(".cold-open-overview")!.textContent = t.coldOpen.overview;
       cold.querySelector<HTMLElement>(".cold-open-search")!.textContent = t.coldOpen.search;
     }
     document.documentElement.lang = this.s.lang;
@@ -633,7 +652,7 @@ export class App {
       const first = this.s.polyline[0];
       if (first) {
         const walking = this.explorer.walkFrom(first, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline));
-        if (walking) this.explorer.setOpeningShot(pair.from.id);
+        if (walking && !this.explorer.strayCameraEnabled) this.explorer.setOpeningShot(pair.from.id);
         performance.mark("boot-walk");
         this.warmExitDescentOnBoot = walking && pair.from.id === "poi:exit:1";
         this.bootWalkAt = performance.now();
@@ -645,6 +664,9 @@ export class App {
         const bundle = this.s.loaded.bundle;
         const nodeId = jump === "sunshine" ? "sunshine-city-west-plaza" : "c_g2";
         const position = bundle.nodes.find((node) => node.id === nodeId)!.position;
+        const previewSource = this.s.loaded.scene as { nextOpeningPoses?: Record<string, PreviewOpeningPose> } | null;
+        const previewPose = this.explorer.previewNext ? previewSource?.nextOpeningPoses?.[nodeId] : undefined;
+        if (jump === "central") configureOpeningShot(nodeId, previewPose);
         const heading = jump === "sunshine"
           ? spawnHeading(null, null, [
             position,
@@ -653,7 +675,7 @@ export class App {
           : OPENING_SHOTS[nodeId]!.desktop.heading;
         // Leave room above the gates for the overhead Central 2 sign.
         const walking = jump === "central"
-          ? this.explorer.walkFrom({ x: position.x, y: position.y - 1.3, z: position.z! }, heading)
+          ? this.explorer.walkFrom(previewPose?.position ?? { x: position.x, y: position.y - 1.3, z: position.z! }, heading)
           : this.explorer.walkFromNode(bundle, nodeId, heading);
         if (!walking) {
           this.showLoadError(new Error(`Cannot start free walk at ${nodeId}`));
@@ -667,8 +689,8 @@ export class App {
     }
   }
 
-  private dismissColdOpen(): void {
-    this.explorer.setOpeningShot(null);
+  private dismissColdOpen(startWalk = false): void {
+    this.explorer.setOpeningShot(null, startWalk);
     this.removeBootCard();
     if (!this.coldOpen) return;
     this.coldOpen = false;
@@ -1868,7 +1890,14 @@ export class App {
     const end = this.s.instructions.at(-1);
     // Guide distance and route length are summed in different coordinate frames.
     if (end?.modeledEnd && this.guideS >= this.guidePace.totalM - 10 - 1e-6) return end;
-    return this.s.instructions[this.s.activeInstruction];
+    const index = this.s.activeInstruction;
+    const current = this.s.instructions[index];
+    const next = this.s.instructions[index + 1];
+    // Keep junction directions on the active card. For simple turns, preview the next bend.
+    const opposite = current?.kind === "turn_left" && next?.kind === "turn_right" ||
+      current?.kind === "turn_right" && next?.kind === "turn_left";
+    if (opposite && !current.junctions?.length && this.guideS >= this.guideStarts[index]! + 1 && this.guideStarts[index + 1]! - this.guideS <= 6 + 1e-6) return next;
+    return current;
   }
 
   /** Announce the displayed instruction once per change; forgotten outside the guide. */
@@ -1971,8 +2000,10 @@ export class App {
     this.explorer.setArrivalBeacon(false);
     this.guideMoreOpen = false;
     this.guidePace = { totalM: polylineLengthM(this.s.polyline), spans };
-    const destination = this.s.instructions.at(-1)?.modeledEnd ? null : this.s.destination?.id ?? null;
-    this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [], destination);
+    const destination = this.s.destination?.id ?? null;
+    const modeledEnd = this.s.instructions.at(-1)?.modeledEnd;
+    this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [],
+      modeledEnd ? null : destination, modeledEnd ? destination : null);
   }
 
   /** Per guide run: where each instruction starts (m), the first one the guide shows, and how far the guide has got. */
@@ -2218,7 +2249,10 @@ export class App {
         a.rel = "noopener noreferrer";
         return a;
       };
-      for (const m of MODEL_CREDITS) {
+      const params = new URLSearchParams(location.search);
+      const modelCredits = avatarKind(params) === "cat" && avatarGlbUrl(params, location.href) === GINGER_CAT_GLB_URL
+        ? [...MODEL_CREDITS, GINGER_CAT_MODEL_CREDIT] : MODEL_CREDITS;
+      for (const m of modelCredits) {
         const li = el("li", undefined, m.attribution);
         li.append(el("span", "muted", " · "), modelLink(m.source.label, m.source.href), el("span", "muted", " / "));
         li.append(modelLink(m.author.label, m.author.href), el("span", "muted", " / "), modelLink(m.license.label, m.license.href));
