@@ -1,5 +1,18 @@
 # Shinjuku department-store tenant sources
 
+## Relative slot order
+
+The `*-slot-order.tsv` files in [depato-slot-order](../depato-slot-order/) use the [same columns and direction convention as Ikebukuro](../../../ikebukuro/data/depato-tenants/SOURCES.md#relative-slot-order).
+
+| Store floor | Ordered | GAPs | Guide checked 2026-12-11 JST |
+| --- | ---: | --- | --- |
+| Lumine Est Shinjuku 1F | 12 of 12 | 0 | [Official floor guide](https://www.lumine.ne.jp/est/floorguide/index_area-area01store01_floor-1f.html), [B1 station connection](https://www.lumine.ne.jp/est/floorguide/index_area-area01store01_floor-b1f.html) |
+| Lumine 1 Shinjuku 1F | 6 of 7 | 1. The guide leaves the narrow perfume kiosk's aisle frontage unclear. | [Official floor guide](https://www.lumine.ne.jp/shinjuku/floorguide/index_area-area01store01_floor-1f.html) |
+| Keio Shinjuku 1F | 11 of 100 | 89. Shared sales blocks lack individual order. The remaining gaps involve an unlabeled service counter, an ambiguous south-door frontage, and a listing with two mapped blocks. | [Official floor guide](https://www.keionet.com/info/shinjuku/floor/01.html) |
+| Odakyu Shinjuku 1F | 21 of 37 | 16. The guide leaves shared and ambiguous boutique frontages, and some directory listings are outside the main interior aisles. | [Official floor guide](https://www.odakyu-dept.co.jp/shinjuku/floorguide/01/index.html) |
+
+Lumine Est starts at the south landing near the route up from the JR Central East gate. Lumine 1 uses the marked Keio New Line approach for the central aisle, with separate runs for the main entrance and the Keio Line passage. Keio and Odakyu start at their signed main entrances (`正面入口`).
+
 ## Lumine and NEWoMan collection notes
 
 Counts come from the official floor-guide listing cards. The pages do not display a separate numeric total.

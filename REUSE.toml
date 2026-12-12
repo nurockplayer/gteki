@@ -538,6 +538,12 @@ SPDX-FileCopyrightText = "No licence granted: facts-only source (そごう・西
 SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
 
 [[annotations]]
+path = ["stations/ikebukuro/data/depato-slot-order/*-slot-order.tsv", "stations/shinjuku/data/depato-slot-order/*-slot-order.tsv", "stations/shinjuku/data/depato-floors.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "No licence granted: facts-only sources (operator floor guides); compiled by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
+
+[[annotations]]
 path = "stations/ikebukuro/data/depato-footprint.json"
 precedence = "override"
 SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
