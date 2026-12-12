@@ -35,6 +35,7 @@ import { createZoneAcoustics, ZONE_ACOUSTICS } from "../../ikebukuro/scene/zone-
 import { createStationSound, type V3 } from "../../ikebukuro/scene/station-sound.ts";
 import shopKitManifest from "../scene/shop_kit.json" with { type: "json" };
 import { shinjukuShopfronts } from "../scene/opening-shops.ts";
+import { buildOpeningCommuter } from "./episode-commuter.ts";
 import wallPropPlacements from "../scene/wall-props.ts";
 
 const markScene = (name: string) => { if (typeof performance !== "undefined") performance.mark(`gteki:scene:${name}`); };
@@ -111,25 +112,27 @@ function crowdNearCull(crowd: Crowd): NonNullable<StationScene["setCameraNearFad
   return (_startM, endM) => crowd.setCameraNearFade(endM, endM);
 }
 
-function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, envMap: THREE.Texture, hallY: number) {
+function attachEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, envMap: THREE.Texture, hallY: number) {
   const { THREE: T } = ctx;
-  // Right shoulder of the Exit 1 landing, facing back up the approaching flight.
-  const feet = new T.Vector3(-58.35, -3.23, -204.75);
-  const yaw = -2.90;
+  // B1 route-side floor, facing back toward the cat and clear of the shopfronts.
+  const feet = new T.Vector3(-55.96, openingPose.position.z, -210.32);
+  const commuter = buildOpeningCommuter(T, crowd.commuterParts, envMap, feet, 0.95);
+  scene.root.add(commuter.root);
+  crowd.setStagedCommuter(feet);
   let disposed = false;
   let episode: ReturnType<typeof import("./shinjuku-episode.ts").default> | undefined;
   return {
     forEachCommuterUpperBody(visit: Parameters<NonNullable<StationScene["forEachCommuterUpperBody"]>>[0]) {
       scene.forEachCommuterUpperBody?.(visit);
-      episode?.forEachCommuterUpperBody(visit);
+      commuter.forEachCommuterUpperBody(visit);
+      episode?.visitUpperBody(visit, -3);
     },
     startPlayablePresentation() {
       void import("./shinjuku-episode.ts").then(({ default: buildEpisode }) => {
         if (disposed) return;
-        episode = buildEpisode(T, crowd.commuterParts, envMap, feet, yaw, hallY);
+        episode = buildEpisode(T, crowd.commuterParts, envMap, hallY);
         scene.root.add(episode.root);
-        crowd.setStagedCommuter(feet);
-        crowd.setStagedCommuter(episode.fruitSellerFeet);
+        crowd.setStagedCommuter(episode.root.position);
       });
     },
     swatTarget(position: THREE.Vector3) { return episode?.swatTarget(position) ?? null; },
@@ -142,6 +145,7 @@ function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, 
     },
     dispose() {
       disposed = true;
+      commuter.dispose();
       episode?.dispose();
       scene.dispose();
     },
@@ -866,7 +870,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   markScene("assemble-end");
   if (ctx.previewNext && crowd && envTarget) {
     const hallY = layout.nodeZ.get("n:1ecbdf77f58f423fa3142d1b71e078bf")!;
-    scene = { ...scene, ...attachExitEpisode(ctx, scene, crowd, envTarget.texture, hallY) };
+    scene = { ...scene, ...attachEpisode(ctx, scene, crowd, envTarget.texture, hallY) };
   }
   return b1 ? streamHeroZones(ctx, scene, [b1]) : scene;
 };

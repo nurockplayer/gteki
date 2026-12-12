@@ -1497,6 +1497,9 @@ catArrivalRise	function	stations/shinjuku/app/src/spawn-view.ts
 followCameraEnvironment	function	stations/shinjuku/app/src/spawn-view.ts
 spawnView	function	stations/shinjuku/app/src/spawn-view.ts
 loadShinjukuBundle	function	stations/shinjuku/data/bundle.ts
+buildCommuter	function	stations/shinjuku/gteki/episode-commuter.ts
+buildOpeningCommuter	function	stations/shinjuku/gteki/episode-commuter.ts
+propCorners	function	stations/shinjuku/gteki/episode-commuter.ts
 createEscalatorSound	function	stations/shinjuku/gteki/escalator-sound.ts
 EXIT_1_OPENING_WALK	const	stations/shinjuku/gteki/explorer-crowd.ts
 crowdEdges	function	stations/shinjuku/gteki/explorer-crowd.ts
