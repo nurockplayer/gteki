@@ -63,7 +63,7 @@ export interface DepatoInput {
   palette?: { accent: string; band: string; floor: keyof typeof retailShell.floors };
   floorTreatments?: Record<string, {
     palette?: DepatoInput["palette"];
-    display: "showcases" | "categories";
+    display: "showcases" | "categories" | "islands";
     finish: "food-hall" | "retail-tile";
     directory?: "framed";
     replaceStock?: boolean;
@@ -142,11 +142,22 @@ export type DepatoLayout = ReturnType<typeof depatoLayout>;
 
 type GoodsTones = readonly [string, string, string];
 type Display = "food" | "dining" | "fashion" | "accessories" | "beauty" | "neutral";
-type RetailBayKind = "fragrance" | "boutique" | "accessories";
+type RetailBayKind = "fragrance" | "boutique" | "accessories" | "island";
+type IslandDisplay = "beauty" | "shoes" | "watch" | "jewellery" | "luggage" | "accessories";
 type Counter = {
   x: number; z: number; facing: number; listing?: number; showcaseWidth?: number;
   dressed?: boolean; kind?: RetailBayKind; display?: Display; goods?: GoodsTones;
+  islandDisplay?: IslandDisplay;
 };
+
+function islandDisplay({ ja, category = "", zone_text = "" }: DepatoFloor["tenants"][number]): IslandDisplay {
+  if (/化粧品|香水/u.test(category)) return "beauty";
+  if (/靴/u.test(category)) return "shoes";
+  if (/宝飾/u.test(zone_text) || /アクセサリー/u.test(zone_text) || /モーブッサン|ダミアーニ/u.test(ja)) return "jewellery";
+  if (/時計/u.test(category)) return "watch";
+  if (/旅行鞄|スーツケース/u.test(category) || /サムソナイト|ハートマン/u.test(ja)) return "luggage";
+  return "accessories";
+}
 
 function listingDisplay(category = ""): Display {
   const parts = category.toLowerCase().trim().split(/\s*[／/]\s*/u);
@@ -230,6 +241,7 @@ export function depatoFrontages(
   }
   const palette = treatment?.palette ?? plan.input.palette;
   const showcases = treatment?.display === "showcases";
+  const islands = treatment?.display === "islands";
   const usesCase = (display: Display) => showcases || Boolean(palette && display === "food");
   const featured: Counter[] = treatment?.features.map(({ point: [x, z], listing, facing = Math.sign(bank.x - x), goods, display: authoredDisplay }) => {
     const category = tenants[listing]!.category ?? "";
@@ -314,9 +326,10 @@ export function depatoFrontages(
   }
   const bays = counters.length + featured.length;
   const placed = Math.min(counters.length, listings.length);
-  if (!showcases && placed && (width === 1.5 || floor.tenant_coverage === "complete")) counters.length = placed;
+  if (islands || (!showcases && placed && (width === 1.5 || floor.tenant_coverage === "complete"))) counters.length = placed;
   counters = [...featured, ...counters.map((counter, i) => {
     const listing = listings[i];
+    if (islands) return { ...counter, listing, kind: "island" as const, islandDisplay: islandDisplay(tenants[listing!]!) };
     const display = treatment?.display === "categories" || palette ? listingDisplay(tenants[listing!]?.category) : undefined;
     return { ...counter, listing, dressed: usesCase(display ?? "neutral"), display };
   })];
