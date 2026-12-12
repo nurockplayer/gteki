@@ -4516,9 +4516,24 @@ export class Explorer {
     const startLift = 0.30 * THREE.MathUtils.smoothstep(startS, 0, 0.65) * (1 - THREE.MathUtils.smoothstep(startS, 1.6, 2.6));
     const approachHeight = THREE.MathUtils.lerp(stairHeight, CAT_SCALE.downhillHeight, walkStart) + startLift;
     const followBoom = THREE.MathUtils.lerp(distance, 1.5, walkStart) * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
-    // Match the higher, longer default camera on the B1–B7 descent.
-    const baseHeight = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight, arrivalPose.height, arrival), 1.5, longRide);
+    const verb = this.catPose?.kind === "idle" || this.catPose?.kind === "swat" ? null : this.catPose;
+    const verbWeight = verb
+      ? THREE.MathUtils.smoothstep(verb.seconds, 0, 0.36) * (1 - THREE.MathUtils.smoothstep(verb.seconds, 2.45, CAT_VERB_SECONDS))
+      : 0;
+    // Open the follow lens after the paw strike so the owner's turn fits above the cat.
+    const swatSeconds = this.catPose?.kind === "swat" ? this.catPose.seconds : 0;
+    const swatWeight = THREE.MathUtils.smoothstep(swatSeconds, 0.78, 1.55)
+      * (1 - THREE.MathUtils.smoothstep(swatSeconds, 2.9, CAT_VERB_SECONDS));
+    const baseFreeWalk = this.mode === "walk" && stairRise === null && closeWeight === 0 && ride === 0 && arrival === 0;
+    const actionWeight = Math.min(1, Math.max(verbWeight, swatWeight));
+    const freeWalkWeight = baseFreeWalk ? 1 - actionWeight : 0;
+    const stairWeight = downhill * (1 - ride);
+    const walkDescent = freeWalkWeight * stairWeight;
     const baseBoom = THREE.MathUtils.lerp(followBoom, 2.1, longRide);
+    // Lift over the rising treads behind the cat. The camera sweep caps the boom under ceilings.
+    const stairLift = 0.45 * baseBoom * walkDescent;
+    // Match the higher, longer default camera on the B1–B7 descent.
+    const baseHeight = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight, arrivalPose.height, arrival), 1.5, longRide) + stairLift;
     const baseShoulder = THREE.MathUtils.lerp(THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival), FOLLOW_CAT.shoulder, longRide);
     // Keep the cat, the adjoining rider and the mat in one frame around the pass.
     const height = THREE.MathUtils.lerp(baseHeight, 1.85, passWeight);
@@ -4529,12 +4544,11 @@ export class Explorer {
       Math.sin(heading) * boom + Math.cos(heading) * shoulder, height,
       Math.cos(heading) * boom - Math.sin(heading) * shoulder,
     ));
-    // Guided stairs supply the rise behind the cat, so the trailing lens can clear the treads.
-    // Free walking uses the side view to clear treads without a route profile.
-    const stairWeight = downhill * (1 - ride);
-    const swing = stairRise === null ? stairWeight * Math.PI * 0.55 * (1 - closeWeight) : 0;
-    const desired = atHeading(yaw + swing);
+    const desired = atHeading(yaw);
+    // Ease into the side framing as the action takes over from manual walking.
+    const swing = stairRise === null ? stairWeight * Math.PI * 0.55 * (1 - closeWeight) * (1 - freeWalkWeight) : 0;
     if (swing > 0) {
+      desired.copy(atHeading(yaw + swing));
       const clear = this.sweepCatCamera(desired);
       if (clear < boom - 0.15) {
         const otherSide = atHeading(yaw - swing);
@@ -4546,14 +4560,6 @@ export class Explorer {
         if (this.sweepCatCamera(diagonal) > Math.max(clear, otherClear) + 0.15) desired.copy(diagonal);
       }
     }
-    const verb = this.catPose?.kind === "idle" || this.catPose?.kind === "swat" ? null : this.catPose;
-    const verbWeight = verb
-      ? THREE.MathUtils.smoothstep(verb.seconds, 0, 0.36) * (1 - THREE.MathUtils.smoothstep(verb.seconds, 2.45, CAT_VERB_SECONDS))
-      : 0;
-    // Open the follow lens after the paw strike so the owner's turn fits above the cat.
-    const swatSeconds = this.catPose?.kind === "swat" ? this.catPose.seconds : 0;
-    const swatWeight = THREE.MathUtils.smoothstep(swatSeconds, 0.78, 1.55)
-      * (1 - THREE.MathUtils.smoothstep(swatSeconds, 2.9, CAT_VERB_SECONDS));
     const phoneMeow = portrait && verb?.kind === "meow" && verb.toward;
     let verbTarget: THREE.Vector3 | undefined;
     if (verb && verbWeight > 0) {
@@ -4628,7 +4634,8 @@ export class Explorer {
     const heelOffset = THREE.MathUtils.lerp(0.30, 0.24, ride);
     const feet = Math.atan2(toCat.y, Math.max(0, Math.hypot(toCat.x, toCat.z) - heelOffset));
     const trailElevation = Math.max(-Math.PI / 4, Math.min(pitch, feet + Math.atan(tanHalfFov * (portrait ? 0.62 : 0.65))));
-    const followElevation = THREE.MathUtils.lerp(trailElevation, Math.atan2(toCat.y + 0.17, Math.hypot(toCat.x, toCat.z)), stairWeight);
+    const stairRange = Math.hypot(toCat.x, toCat.z) + 0.35 * walkDescent;
+    const followElevation = THREE.MathUtils.lerp(trailElevation, Math.atan2(toCat.y + 0.17, stairRange), stairWeight);
     const shaftElevation = THREE.MathUtils.lerp(followElevation, THREE.MathUtils.degToRad(THREE.MathUtils.lerp(-19, -12, longRide)), ride);
     // Leave room under the cat for the pinned phone controls during the guide.
     const dockClearance = portrait && this.mode === "guide" && this.catVerbsActive() ? Math.PI / 120 : 0;
