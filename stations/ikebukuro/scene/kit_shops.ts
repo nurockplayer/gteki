@@ -47,6 +47,10 @@ export interface Shop {
   front: Front;
   sign: { ja: string; en: string };
   accent: string;
+  accentFascia?: boolean;
+  openingWindow?: boolean;
+  /** A-board offset along its row from the row centre (m); default 0.3 × row width. */
+  aBoardAlongM?: number;
   display: string;
   openingStall?: number;
   position_basis?: string;
@@ -252,10 +256,10 @@ export function shopABoards(shops: readonly Shop[], openings: readonly Opening[]
     const rows = shop.openings.map((p) => rowOf(openings, p)).filter((r): r is Opening => !!r && r.height >= MIN_SHOP_ROW_M && !!pieceFor(shopFrontUse(shop.front, r.type), pieces));
     if (!rows.length) continue;
     const row = rows.reduce((a, b) => b.width > a.width ? b : a);
-    if (row.edge_distance_m < 2) continue;
-    const yaw = (row.normal_deg + 90) * DEG, normal = row.normal_deg * DEG;
-    out.push({ shop: shop.id, display: shop.display, x: row.centre[0] + Math.cos(yaw) * row.width * 0.3 + Math.cos(normal) * 0.6,
-      y: row.centre[1] + Math.sin(yaw) * row.width * 0.3 + Math.sin(normal) * 0.6, z: row.base_z, yawDeg: (row.normal_deg + 90) % 360 });
+    if (!shop.openingWindow && row.edge_distance_m < 2) continue;
+    const yaw = (row.normal_deg + 90) * DEG, normal = row.normal_deg * DEG, along = shop.aBoardAlongM ?? row.width * 0.3;
+    out.push({ shop: shop.id, display: shop.display, x: row.centre[0] + Math.cos(yaw) * along + Math.cos(normal) * 0.6,
+      y: row.centre[1] + Math.sin(yaw) * along + Math.sin(normal) * 0.6, z: row.base_z, yawDeg: (row.normal_deg + 90) % 360 });
   }
   return out;
 }
@@ -544,7 +548,8 @@ function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: 
       paintColouredFascia(g, slot, sign);
       return;
     }
-    g.fillStyle = "#fbfaf7";
+    const accentFascia = i < bladeStart && shops.find((shop) => shop.id === sign.shop)!.accentFascia;
+    g.fillStyle = accentFascia ? sign.accent : "#fbfaf7";
     g.fillRect(slot.x, slot.y, slot.w, slot.h);
     g.fillStyle = sign.accent;
     g.fillRect(slot.x, slot.y + slot.h * 0.88, slot.w, slot.h * 0.12);
@@ -558,7 +563,7 @@ function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: 
     }
     g.textAlign = "left";
     g.textBaseline = "middle";
-    const jaSize = slot.h * 0.62, enSize = slot.h * 0.22;
+    const jaSize = slot.h * 0.62, enSize = slot.h * (accentFascia ? 0.34 : 0.22);
     g.font = `700 ${jaSize}px ${FONT}`;
     const jaWidth = g.measureText(sign.ja).width;
     g.font = `500 ${enSize}px ${FONT}`;
@@ -567,11 +572,11 @@ function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: 
     const scale = Math.min(1, slot.w * 0.88 / (jaWidth + gap + enWidth));
     const x = slot.x + (slot.w - (jaWidth + gap + enWidth) * scale) / 2;
     const textY = slot.y + slot.h * 0.44;
-    g.fillStyle = signTextColour(sign.accent);
+    g.fillStyle = accentFascia ? "#fffaf3" : signTextColour(sign.accent);
     g.font = `700 ${jaSize * scale}px ${FONT}`;
     g.fillText(sign.ja, x, textY);
     if (sign.en) {
-      g.fillStyle = "#5b6168";
+      g.fillStyle = accentFascia ? "#fffaf3" : "#5b6168";
       g.font = `500 ${enSize * scale}px ${FONT}`;
       g.fillText(sign.en, x + (jaWidth + gap) * scale, textY);
     }
@@ -646,15 +651,17 @@ export async function loadShopKit(
     }
   }
   const placements = wanted.filter((p) => assets.has(p.piece));
+  const openingWindows = shops.filter((shop) => shop.openingWindow);
+  const windowCells = new Map(openingWindows.map((shop, i) => [shop.id, 24 + i]));
   const bayLight = (shop: string) => host.previewNext
-    ? shop === "ph-ikb-b1e-08" ? "warm" : shop === "ph-ikb-b1e-09" ? "cool" : undefined
+    ? windowCells.has(shop) || shop === "ph-ikb-b1e-08" ? "warm" : shop === "ph-ikb-b1e-09" ? "cool" : undefined
     : undefined;
   const litBays = placements.some((p) => bayLight(p.shop));
   // A sign belongs to a drawn shopfront: it is anchored only on rows whose piece loaded, so a shop whose pieces all
   // failed keeps the bare PLATEAU panels and no sign.
   const loaded = Object.fromEntries(Object.entries(pieces).filter(([id]) => assets.has(id)));
   const signs = shopSigns(shops, openings, loaded);
-  const blades = shopBladeSigns(shops, openings, loaded);
+  const blades = shopBladeSigns(shops, openings, loaded).filter((sign) => !windowCells.has(sign.shop));
   const openingStalls = new Map(shops.flatMap((shop) => shop.openingStall === undefined ? [] : [[shop.id, shop.openingStall] as const]));
   const boards = shopABoards(shops, openings, loaded).filter((board) => !openingStalls.has(board.shop));
   const directories = shopDirectoryBoards(shops, openings, loaded);
@@ -722,16 +729,77 @@ export async function loadShopKit(
       if (placements.length) {
         const displays = ["cafe", "bakery", "sweets", "deli", "pharmacy", "books", "fashion", "homeware", "department", "none"];
         const boardDisplays = ["cafe", "bakery", "deli", "sweets"];
-        const opening = openingStalls.size > 0, openingCell = 24;
-        const cell = low ? 128 : opening ? 384 : 512, cols = opening ? 6 : 4, rows = 6;
+        const posterStart = 24 + openingWindows.length;
+        const stallStart = openingWindows.length ? posterStart + boardDisplays.length : 24;
+        const opening = openingStalls.size > 0;
+        const atlasCells = opening ? stallStart + 10 : stallStart;
+        const cell = low ? 128 : opening || openingWindows.length ? 384 : 512;
+        const cols = opening || openingWindows.length ? 6 : 4;
+        const rows = opening ? Math.max(6, Math.ceil(atlasCells / cols)) : Math.ceil(atlasCells / cols);
         const canvas = document.createElement("canvas"); canvas.width = cols * cell; canvas.height = rows * cell;
         const g = canvas.getContext("2d", { willReadFrequently: true })!;
-        const rect = (x: number, y: number, w: number, h: number, colour: string) => { g.fillStyle = colour; g.fillRect(x, y, w, h); };
+        const rect = (x: number, y: number, w: number, h: number, colour: string | CanvasGradient) => { g.fillStyle = colour; g.fillRect(x, y, w, h); };
         const poly = (points: number[], colour: string) => { g.fillStyle = colour; g.beginPath(); g.moveTo(points[0]!, points[1]!); for (let i = 2; i < points.length; i += 2) g.lineTo(points[i]!, points[i + 1]!); g.closePath(); g.fill(); };
-        for (let index = 0; index < (opening ? openingCell + 10 : openingCell); index++) {
+        for (let index = 0; index < atlasCells; index++) {
           g.save(); g.translate((index % cols) * cell, Math.floor(index / cols) * cell); g.scale(cell / 512, cell / 512);
-          if (index >= openingCell) {
-            paintOpeningDressing(g, index - openingCell);
+          if (index >= stallStart) {
+            paintOpeningDressing(g, index - stallStart);
+          } else if (index >= posterStart) {
+            const [title, subtitle, colour] = ([
+              ["珈琲", "FRESH COFFEE", "#254d54"], ["焼きたて", "FRESH BAKES", "#9b4e32"],
+              ["お弁当", "LUNCH MENU", "#5b435b"], ["お菓子", "SWEET GIFTS", "#8d5368"],
+            ] as const)[index - posterStart]!;
+            rect(0, 0, 512, 512, colour);
+            rect(22, 22, 468, 468, "#f0d7a3");
+            rect(34, 34, 444, 444, colour);
+            g.fillStyle = "#fff2ce";
+            g.textAlign = "center";
+            g.font = "bold 88px sans-serif";
+            g.fillText(title, 256, 160);
+            g.font = "bold 38px sans-serif";
+            g.fillText(subtitle, 256, 390);
+            for (const x of [157, 256, 355]) {
+              g.beginPath(); g.ellipse(x, 267, 41, 29, 0, 0, Math.PI * 2); g.fill();
+            }
+          } else if (index >= 24) {
+            const { accent, display } = openingWindows[index - 24]!;
+            const wall = g.createLinearGradient(0, 0, 0, 512);
+            wall.addColorStop(0, "#785240");
+            wall.addColorStop(0.4, "#ad7d58");
+            wall.addColorStop(1, "#594031");
+            rect(0, 0, 512, 512, wall);
+            rect(27, 24, 458, 36, "#714a34");
+            rect(48, 57, 416, 9, "#fff0c5");
+            if (display === "fashion") {
+              rect(38, 143, 436, 9, "#e5c898");
+              for (const [i, x] of [80, 168, 256, 344, 432].entries()) {
+                poly([x - 39, 193, x - 15, 167, x + 15, 167, x + 39, 193, x + 25, 224, x + 19, 207, x + 23, 336, x - 23, 336, x - 19, 207, x - 25, 224], i % 2 ? accent : "#dfb999");
+              }
+            } else {
+              for (const [row, y] of [170, 273, 376].entries()) {
+                rect(25, y - 75, 462, 82, "#694836");
+                rect(26, y - 73, 460, 5, "#f6d397");
+                rect(20, y, 472, 9, "#d5a577");
+                const food = boardDisplays.includes(display);
+                for (const [i, x] of [73, 164, 256, 348, 439].entries()) {
+                  const colour = ["#e8ba76", accent, "#f0dbb4"][(i + row) % 3]!;
+                  if (food && display !== "cafe") {
+                    rect(x - 30, y - 15, 60, 11, "#f1e0bc");
+                    g.fillStyle = colour;
+                    g.beginPath(); g.ellipse(x, y - 24, 24, row % 2 ? 10 : 17, 0, 0, Math.PI * 2); g.fill();
+                  } else {
+                    const height = 33 + (i % 3) * 8;
+                    rect(x - 21, y - height - 4, 42, height, colour);
+                    rect(x - 15, y - height + 4, 30, 13, "#f1deb5");
+                  }
+                }
+              }
+            }
+            rect(20, 414, 472, 98, "#81553f");
+            for (const x of [32, 192, 352]) {
+              rect(x, 425, 128, 62, "#986c4f");
+              rect(x + 56, 436, 16, 5, "#d2ab7e");
+            }
           } else if (index >= 20) {
             rect(0, 0, 512, 512, "#6b4d32"); rect(25, 25, 462, 462, "#1e3029");
             g.strokeStyle = "#e9e1c6"; g.lineWidth = 9; g.beginPath();
@@ -788,8 +856,9 @@ export async function loadShopKit(
         for (const p of placements) {
           const key = `${p.shop}:${p.polygon}`, k = counts.get(key) ?? 0; counts.set(key, k + 1);
           const display = shops.find((s) => s.id === p.shop)!.display;
+          const openingCell = windowCells.get(p.shop);
           const stall = openingStalls.get(p.shop);
-          const index = stall === undefined ? Math.max(0, displays.indexOf(display)) * 2 + k % 2 : openingCell + stall;
+          const index = stall === undefined ? openingCell ?? Math.max(0, displays.indexOf(display)) * 2 + k % 2 : stallStart + stall;
           const rect = INTERIOR_RECTS[pieces[p.piece]!.use];
           if (!rect) continue;
           const [left, right, bottom, top] = rect;
@@ -807,14 +876,16 @@ export async function loadShopKit(
               // Fold the edges toward the shop frame and shade the returns around the display.
               const edge = Math.min(u, 1 - u, v, 1 - v);
               const reveal = clamp(1 - edge * 8, 0, 1);
-              const fill = 0.36 + 0.64 * (1 - reveal) * (1 - 0.75 * Math.abs(v - 0.62));
+              const fill = openingCell === undefined
+                ? 0.36 + 0.64 * (1 - reveal) * (1 - 0.75 * Math.abs(v - 0.62))
+                : 1 - 0.24 * reveal;
               position.setZ(i, 0.025 + 0.062 * reveal);
               colours.push(tint.r * fill, tint.g * fill, tint.b * fill);
               // Crop the painted strip from these cards so the lamp below is the visible source.
-              uv.setY(i, v * 0.88);
+              if (openingCell === undefined) uv.setY(i, v * 0.88);
             }
             geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
-            if (light === "warm" && k === 0) {
+            if (light === "warm" && openingCell === undefined && k === 0) {
               const face = new THREE.PlaneGeometry(0.47, 0.055);
               face.rotateX(Math.PI / 10);
               face.translate(-0.31, top - 0.14, 0.077);
@@ -829,6 +900,13 @@ export async function loadShopKit(
           }
           mapCell(geo, index);
           parts.push({ geometry: geo, material, matrix });
+          const poster = boardDisplays.indexOf(display);
+          if (openingCell !== undefined && poster >= 0) {
+            const paper = new THREE.PlaneGeometry(0.38, 0.47);
+            paper.translate(k === 0 ? -0.68 : 0.68, 1.06, 0.153);
+            mapCell(paper, posterStart + poster);
+            parts.push({ geometry: paper, material, matrix });
+          }
 
           if (stall === undefined) continue;
           const origin = toRenderer(p.x, p.y, p.z);
@@ -836,7 +914,7 @@ export async function loadShopKit(
           propMatrix.multiply(new THREE.Matrix4().makeTranslation(0.14, 0.01, 0.39));
           const solid = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, color: string) => {
             geometry.translate(x, y, z);
-            mapCell(geometry, openingCell + 9);
+            mapCell(geometry, stallStart + 9);
             const tint = new THREE.Color(color), colours: number[] = [];
             const normals = geometry.getAttribute("normal");
             for (let i = 0; i < normals.count; i++) {
@@ -852,7 +930,7 @@ export async function loadShopKit(
               const face = new THREE.PlaneGeometry(width, height);
               face.rotateX(angle);
               face.translate(0, height / 2 * Math.cos(angle), -height / 2 * Math.sin(angle));
-              mapCell(face, openingCell + (stall === 1 ? 6 : 7));
+              mapCell(face, stallStart + (stall === 1 ? 6 : 7));
               parts.push({ geometry: face, material, matrix: propMatrix });
             }
             openingBoards++;
@@ -889,12 +967,13 @@ export async function loadShopKit(
           // The concourse-facing return beside the west end of the opening row faces +X.
           const poster = new THREE.PlaneGeometry(2.28, 1.70);
           poster.rotateY(Math.PI / 2);
-          mapCell(poster, openingCell + 8);
+          mapCell(poster, stallStart + 8);
           const centre = toRenderer(78.79, 108.71, 29.61);
           parts.push({ geometry: poster, material, matrix: new THREE.Matrix4().makeTranslation(centre.x, centre.y, centre.z) });
         }
         for (const board of boards) for (const angle of [-12, 12]) {
-          const geo = new THREE.PlaneGeometry(0.5, 0.9); mapCell(geo, 20 + boardDisplays.indexOf(board.display));
+          const geo = new THREE.PlaneGeometry(0.5, 0.9);
+          mapCell(geo, (windowCells.has(board.shop) ? posterStart : 20) + boardDisplays.indexOf(board.display));
           const rotation = new THREE.Quaternion().setFromAxisAngle(up, board.yawDeg * DEG).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), angle * DEG));
           const normal = (board.yawDeg - 90) * DEG, offset = -Math.sin(angle * DEG) * 0.45;
           parts.push({ geometry: geo, material, matrix: new THREE.Matrix4().compose(toRenderer(board.x + Math.cos(normal) * offset,board.y + Math.sin(normal) * offset,board.z + 0.45 * Math.cos(12 * DEG)), rotation, new THREE.Vector3(1,1,1)) });
@@ -935,7 +1014,8 @@ export async function loadShopKit(
         const spillParts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
         for (const polygon of new Set(placements.map((p) => p.polygon))) {
           const row = rowOf(openings, polygon)!; const p = placements.find((p) => p.polygon === polygon)!; const display = shops.find((shop) => shop.id === p.shop)!.display;
-          const light = bayLight(p.shop), depth = light === "warm" ? 0.95 : light === "cool" ? 0.74 : 1.4;
+          const light = bayLight(p.shop);
+          const depth = windowCells.has(p.shop) ? 1.65 : light === "warm" ? 0.95 : light === "cool" ? 0.74 : 1.4;
           const geo = new THREE.PlaneGeometry(row.width * (light ? 0.88 : 1), depth, light ? 12 : 1, light ? 4 : 1);
           const colour = new THREE.Color(light === "warm" ? "#ffd59b" : light === "cool" || display === "pharmacy" || display === "department" ? "#e7f3ff" : "#ffe0af");
           const uv = geo.getAttribute("uv"), colours: number[] = [];

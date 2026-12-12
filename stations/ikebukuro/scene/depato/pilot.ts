@@ -32,6 +32,27 @@ const tobuApproach = [
   [-108, -155, 33.14], [-120, -150, 33.09], [-125, -122, 32.98],
   [-126, -81, 32.8], [-125, -49, 32.68],
 ];
+const tobuArrivalTreatment = (store: DepatoInput["store"]) => {
+  const floor = store.floors.find(floor => floor.level === "1F")!;
+  // Paired rows flank the street doorway. Leave the cross-aisle at z=-20 and the
+  // turn north along x=-104 open for the existing route to the escalators.
+  const near = [-24, -28.4, -32.8, -37.2, -16, -11.6, -7.2, -2.8];
+  const middle = [...near, -41.6];
+  const positions = [
+    { x: -113, zs: near, facing: -1 }, { x: -109.75, zs: near, facing: 1 },
+    { x: -99.5, zs: middle, facing: -1 }, { x: -96.25, zs: middle, facing: 1 },
+    { x: -86.5, zs: [-15.6, -20, -24.4], facing: -1 },
+  ].flatMap(({ x, zs, facing }) => zs.map(z => ({ point: [x, z] as PlanPoint, facing })));
+  return {
+    "1F": {
+      palette: { accent: "#7a2e3a", band: "#e9d5c9", floor: "warm-grey" },
+      display: "categories", finish: "retail-tile", replaceStock: true,
+      features: floor.tenants.map(({ category }, listing) => ({
+        ...positions[listing]!, listing, display: /婦人服|紳士服/u.test(category ?? "") ? "fashion" : "accessories",
+      })),
+    },
+  } satisfies DepatoInput["floorTreatments"];
+};
 const seibuFirstFloor = store.floors.find(floor => floor.level === "1F")!;
 const seibuRetailBays = () => {
   const fragrance = ["バイレード", "ブルガリ", "ディプティック"];
@@ -184,7 +205,7 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
       if (level === "B1") return tobuB1Plate;
       return Number.parseInt(level) >= 9 ? towerPlate : footprint;
     } } : {}),
-    ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => level === "B1" ? tobuB1Plate : Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
+    ...(tobu ? { upperBank, tobuLift: lift, floorTreatments: tobuArrivalTreatment(store), floorFootprint: (level: string) => level === "B1" ? tobuB1Plate : Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
     ...(parco ? { palette: { accent: "#34363d", band: "#fcfcfc", floor: "concrete" } satisfies DepatoInput["palette"], floorTreatments: {
       B2: {
         display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
@@ -201,6 +222,7 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
       },
       B1: {
         display: "categories", finish: "retail-tile", directory: "framed",
+        palette: { accent: "#34363d", band: "#f1e5d3", floor: "warm-grey" },
         // First sight from the station door. The two wider bays leave the public passage between them.
         features: [
           { point: [77.2, -108.1], listing: 1, facing: -1 }, // SNIDEL

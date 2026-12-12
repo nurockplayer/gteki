@@ -380,7 +380,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const lumine=plan.input.store.id==="lumine-ikebukuro";
       const newoman=plan.input.store.id==="newoman-shinjuku" && l.floor.level==="1F";
       const palette=treatment?.palette??storePalette;
-      const floorColor=palette&&retailShell.floors[palette.floor], wallColor=palette&&retailShell.wall;
+      const parcoB1=parcoMain && l.floor.level==="B1";
+      const floorColor=palette&&retailShell.floors[palette.floor];
+      const wallColor=parcoB1?"#dfd1be":palette&&retailShell.wall;
       const retailHall=treatment?.finish==="retail-tile";
       const wallMarker=treatment?.wallMarker;
       const framedDirectory=treatment?.directory==="framed";
@@ -437,11 +439,14 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const shell=l.ceilingG?[l.ceilingG.clone(),l.wallG.clone()]:[l.wallG.clone()];
       shell.forEach((g,i)=>{
         const positions=g.getAttribute("position"), normals=g.getAttribute("normal"), colors:number[]=[];
+        // These unlit surfaces bake their finish into vertex colors. Give the soffit its own value.
+        const ceiling=i===0&&!l.rooftop;
+        const finish=ceiling&&parcoB1?"#f7eddf":wallColor;
         for(let v=0;v<positions.count;v++){
           // Keep the concourse-facing portal wall at its original station value.
           const stationSide=!newoman && (l.rooftop || i===1) && positions.getZ(v)<plan.bounds.front && normals.getZ(v)<-0.9;
           const warmEnd=wallMarker && positions.getZ(v)>wallMarker[1]-1;
-          const c=new THREE.Color(stationSide?"#9daaa7":wallColor??(i===0&&!l.rooftop?retailHall?"#fffcf4":"#fff2dc":retailHall?"#d5c8b8":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60"));colors.push(c.r,c.g,c.b);
+          const c=new THREE.Color(stationSide?"#9daaa7":finish??(ceiling?retailHall?"#fffcf4":"#fff2dc":retailHall?"#d5c8b8":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60"));colors.push(c.r,c.g,c.b);
         }
         g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
       });
@@ -480,7 +485,13 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         figure.add(new THREE.Mesh(retain(mannequinGeometry(THREE)),finish));group.add(figure);
       }
       const accents:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
-      for(const {x,z,facing,kind,showcaseWidth,listing,goods} of l.counters){
+      for(const {x,z,facing,kind,showcaseWidth,listing,goods,islandDisplay} of l.counters){
+        if(islandDisplay==="watch"||islandDisplay==="jewellery"){
+          const span=(showcaseWidth??l.counterWidth)-0.24;
+          glassPieces.push(cube(x,l.y+1.17,z,0.92,0.018,span));
+          glassPieces.push(cube(x+facing*0.45,l.y+1.055,z,0.018,0.23,span));
+          for(const side of [-1,1])glassPieces.push(cube(x,l.y+1.055,z+side*span/2,0.92,0.23,0.018));
+        }
         if(kind==="accessories" && goods && l.floor.tenants[listing!]!.category==="Jewelry"){
           const span=showcaseWidth!-0.66;
           glassPieces.push(cube(x-facing*0.44,l.y+0.94,z,1.16,0.018,span));
