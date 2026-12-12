@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { GraphFile } from "@gteki/schema";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import graph from "./graph.json";
+import { buildOpeningCommuter } from "./episode-commuter.ts";
 import { crowdEdges, EXIT_1_OPENING_WALK } from "./explorer-crowd.ts";
 import buildEpisode from "./shinjuku-episode.ts";
 
@@ -54,7 +55,8 @@ describe("shinjuku explorer crowd", () => {
   it("keeps the B1 fruit seller's shoes clear of the tactile strip", () => {
     const env = new THREE.Texture();
     const crowd = buildCrowd(THREE, edges, toRenderer, 1, env, lanes);
-    const episode = buildEpisode(THREE, crowd.commuterParts, env, new THREE.Vector3(), 0, -7.8);
+    const commuter = buildOpeningCommuter(THREE, crowd.commuterParts, env, new THREE.Vector3(), 0);
+    const episode = buildEpisode(THREE, crowd.commuterParts, env, -7.8, commuter);
     try {
       const [from, to] = edgeById.get("e:153ed6a940b24635b4b8fd02f2ececfd")!.geometry!;
       const start = toRenderer(from!.x, from!.y, -7.8);
@@ -80,6 +82,7 @@ describe("shinjuku explorer crowd", () => {
       expect(guideReachesBasket).toBe(true);
     } finally {
       episode.dispose();
+      commuter.dispose();
       crowd.dispose();
       env.dispose();
     }
