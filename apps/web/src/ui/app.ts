@@ -13,7 +13,7 @@ import { catCameraEnabled } from "../explorer/catCameraWiring.ts";
 import { resolveStationLook } from "../explorer/station-look.ts";
 import { guideStops } from "../explorer/guideStops.ts";
 import { firstStopFor, guideKeyActionGuarded, instructionStartsM, jumpTarget, StepClock } from "../explorer/guideSteps.ts";
-import { DEFAULT_GUIDE_TIER, guidePaceSpans, guideTierSpeed, isGuideTier, nextGuideTier, paceReadout, polylineLengthM, type GuideTierId, type PaceSpan } from "../explorer/guidePace.ts";
+import { DEFAULT_GUIDE_TIER, guidePaceSpans, guideTierSpeed, isGuideTier, nextGuideTier, openingLeadSpans, paceReadout, polylineLengthM, type GuideTierId, type PaceSpan } from "../explorer/guidePace.ts";
 import { coverageText, initialLang, pick, strings, type Lang } from "../i18n.ts";
 import { HOURS_STALE_DAYS, hoursStale, printedHours } from "../hours.ts";
 import { openNow } from "../openNow.ts";
@@ -52,6 +52,9 @@ import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 
 /** IANA time zone of the supported stations; routes are timed in it and waits name it. */
 const STATION_TIME_ZONE = "Asia/Tokyo";
+
+/** Shinjuku `?next=1` shop row: where the cat's nose meets the kneeling commuter's navy mat (station metres). */
+const OPENING_MAT_NOSE = { x: -55.42, y: 209.62 };
 
 /** Where a route starts: a POI (via its verified entrances) or a graph node (spawn / avatar). */
 type Origin = { kind: "poi"; poi: Poi } | { kind: "node"; nodeId: string; label: string };
@@ -173,6 +176,8 @@ export class App {
   private bootValue = 0;
   private bootWalkAt: number | null = null;
   private warmExitDescentOnBoot = false;
+  /** The `?next=1` shop-row guide opens on the navy-mat spur. */
+  private openingLead = false;
   private bootFrames = new FrameReadiness();
   /** When the last IME composition ended anywhere on the page; the guide keys ignore its confirming keys. */
   private compositionEndMs = -Infinity;
@@ -1378,10 +1383,13 @@ export class App {
       const first = this.s.polyline[0];
       if (shopRow && first) {
         const start = { ...first, ...shopRow, zKnown: false };
+        // A stepless spur first: the cat noses the commuter's navy mat, then turns to follow it (J18).
+        const mat = { ...start, x: OPENING_MAT_NOSE.x, y: OPENING_MAT_NOSE.y, stepIndex: -1 };
         const aroundStairs = { ...start, y: 192.8, stepIndex: 0 };
-        const approach = this.explorer.previewWalkLeg(start, [aroundStairs, { ...first, stepIndex: 0 }]);
+        const approach = this.explorer.previewWalkLeg(start, [mat, aroundStairs, { ...first, stepIndex: 0 }]);
         this.s.polyline = approach ? [start, ...approach, ...this.s.polyline.slice(1)] : [];
       }
+      this.openingLead = Boolean(shopRow && this.s.polyline.length);
       if (!this.s.polyline.length) {
         this.s.route = { ok:false, reason:"no_path", message:"No continuous navmesh guide path" };
         this.ui.live.announce(routeLiveMessage(this.t, this.s.route));
@@ -1389,6 +1397,8 @@ export class App {
         return;
       }
       this.s.instructions = describeRoute(loaded.bundle, best, this.s.lang, destinationExit ?? destination, !shopRow && origin.kind === "poi" ? origin.poi : undefined);
+      // The spur carries the start card, so the first play cue reads while the cat noses the mat.
+      if (this.openingLead && this.s.instructions[0]?.kind === "start") this.s.instructions[0] = { ...this.s.instructions[0], text: this.t.coldOpen.nextTitle };
       if (destinationExit) {
         const arrival = this.s.instructions.at(-1)!;
         const separator = this.s.lang === "ja" ? "。" : ". ";
@@ -2011,13 +2021,15 @@ export class App {
     const stops = guideStops(this.s.polyline, this.s.instructions);
     this.guideWaits = stops.map((x) => x.instruction);
     const spans = this.s.route?.ok ? guidePaceSpans(this.s.polyline, this.s.route.steps, this.s.instructions) : [];
+    if (this.openingLead) spans.push(...openingLeadSpans(this.s.polyline));
     // The guide opens on the first move; "Start" carries no direction and would only flash.
-    if (this.s.instructions[0]?.kind === "start" && this.s.instructions.length > 1) {
+    const skipStart = this.s.instructions[0]?.kind === "start" && this.s.instructions.length > 1 && !this.openingLead;
+    if (skipStart) {
       this.s.activeInstruction = 1;
       this.ui.sheet.querySelectorAll(".ins").forEach((n, i) => n.classList.toggle("active", i === 1));
     }
     this.guideStarts = instructionStartsM(this.s.polyline, this.s.instructions);
-    this.guideFirst = this.s.instructions[0]?.kind === "start" && this.s.instructions.length > 1 ? 1 : 0;
+    this.guideFirst = skipStart ? 1 : 0;
     this.guideS = 0;
     this.insClock.reset();
     this.jumpPin = null;

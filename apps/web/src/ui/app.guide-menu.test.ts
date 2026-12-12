@@ -12,6 +12,7 @@ import plan from "../../../../stations/shinjuku/data/plan.json";
 import { slabGeometry } from "../../../../stations/shinjuku/scene/build.ts";
 import { buildLayout, railingWalls, type Plan } from "../../../../stations/shinjuku/scene/layout.ts";
 import { Explorer } from "../explorer/explorer.ts";
+import { DEFAULT_GUIDE_TIER, pacedDistance, type PaceSpan } from "../explorer/guidePace.ts";
 import { instructionStartsM } from "../explorer/guideSteps.ts";
 import { labelState, OcclusionSweep } from "../explorer/labelVisibility.ts";
 import { cumulativeLengths, samplePolyline, wallToRenderer } from "../explorer/walker.ts";
@@ -33,14 +34,20 @@ it("starts the next-mode cold-open guide at the B1 shop-row spawn", () => {
     previewNext: true, navmeshPaths: navmesh, walkable: ground, groundTargets: ground,
     colliders: [], walls: [...level.walls, ...layout.runWalls, ...railingWalls(layout)].map(wallToRenderer),
     ray: new THREE.Raycaster(),
-    mode: "walk", clearRoute() {}, showRoute() {},
+    mode: "walk", clearRoute() {}, showRoute() {}, setArrivalBeacon() {},
+    startGuide(_polyline: PolylinePoint[], _from: number, _stops: number[], paceSpans: PaceSpan[]) { spans = paceSpans; },
   });
+  let spans: PaceSpan[] = [];
   const app = new App(document.createElement("div")) as unknown as {
     coldOpen: boolean;
     explorer: Explorer;
     s: { polyline: PolylinePoint[] };
     computeRoute(): void;
     renderSheet(): void;
+    startGuide(): void;
+    updateGuideHud(): void;
+    onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
+    guideHudInstruction(): Instruction | undefined;
   };
   app.coldOpen = true;
   app.explorer = explorer;
@@ -55,11 +62,27 @@ it("starts the next-mode cold-open guide at the B1 shop-row spawn", () => {
     const first = app.s.polyline[0]!;
     expect(first).toBeDefined();
     expect(Math.hypot(first.x - position.x, first.y - position.y, first.z - position.z)).toBeLessThan(0.01);
+
+    // J18: the first play cue holds the guide card while the cat noses the navy mat, before any route instruction.
+    app.updateGuideHud = () => {};
+    app.startGuide();
+    const points = app.s.polyline.map(({ x, y, z }) => new Vector3(x, z, -y));
+    const lengths = cumulativeLengths(points);
+    const cards: { text: string; time: number }[] = [];
+    for (let frame = 0, s = 0; frame < 60 * 12; frame++) {
+      const stepIndex = app.s.polyline[Math.min(app.s.polyline.length - 1, samplePolyline(points, lengths, s).segment + 1)]!.stepIndex;
+      app.onGuideProgress({ s, stepIndex, done: false });
+      const text = app.guideHudInstruction()!.text;
+      if (cards.at(-1)?.text !== text) cards.push({ text, time: frame / 60 });
+      s += pacedDistance(s, 1 / 60, DEFAULT_GUIDE_TIER, spans);
+    }
+    expect(cards[0], JSON.stringify(cards)).toEqual({ text: "Follow the navy mat", time: 0 });
+    expect(cards[1]!.time, JSON.stringify(cards)).toBeGreaterThanOrEqual(3);
   } finally {
     for (const mesh of ground) mesh.geometry.dispose();
     material.dispose();
   }
-});
+}, 15_000);
 
 it("shows the turn drawn on the B1 floor six metres before sign 2d2bc35b", () => {
   const { bundle } = loadShinjukuBundle();

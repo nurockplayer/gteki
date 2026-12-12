@@ -99,6 +99,22 @@ export function guidePaceSpans(polyline: readonly PolylinePoint[], steps: readon
   return spans;
 }
 
+/**
+ * `?next=1` cold open: the polyline opens on a stepless spur to the navy mat. The cat creeps along it while the commuter
+ * pats the mat, turns in place while they stand, then follows them at walking pace down the first leg.
+ */
+export function openingLeadSpans(polyline: readonly PolylinePoint[]): PaceSpan[] {
+  let spur = 0;
+  while (polyline[spur + 1]?.stepIndex === -1) spur++;
+  const s = cumulativeS(polyline)[spur]!;
+  if (!s) return [];
+  return [
+    { fromS: 0, toS: s, maxMps: 0.22, scales: false },
+    { fromS: s, toS: s + 0.6, maxMps: 0.2, scales: false },
+    { fromS: s + 0.6, toS: s + 17, maxMps: 2, scales: false },
+  ];
+}
+
 /** Stair lens hint from route semantics, including shallow connectors below the vertical-speed threshold. */
 export function guideOnStairs(s: number, spans: readonly PaceSpan[]): boolean {
   return spans.some((sp) => (sp.mode === "stairs" || sp.mode === "escalator") && s >= sp.fromS && s < sp.toS);

@@ -377,6 +377,65 @@ test("guided walk @phone", async ({ page }, info) => {
     samples.push({ ride, ...(arrival ? { identity, arrivalFrame } : {}), ...(boxes ? { boxes } : {}), ...(failed && { sceneQuery: diagnostic }), index, simT, simMs, shotMs, sceneMs, probeMs, imageMs, s: guide.s, floorId: from.floorId, mode: step.mode, avatar: await hooks.avatar(page), camera: await page.evaluate(() => (window as any).__gteki.camera()), audio: await page.evaluate(() => (window as any).__gteki.audio()), arrival, ...quality, flatRatio: flat.value, ...cov, catVisible: m.catVisible, catOccluder: m.catOccluder, catOccluderMeshes: m.catOccluderMeshes, nearClipMeshes: m.nearClipMeshes, axisDeg, aimDeg });
     console.log(`[journey] ${info.project.name} sample=${index} simT=${simT} simMs=${simMs} shotMs=${shotMs} sceneMs=${sceneMs} probeMs=${probeMs} imageMs=${imageMs}`);
   };
+  // J17 comic chain (docs/design/episode-shinjuku.md): at the B1 bag the reel presses the player's Swat button and
+  // records the reaction at 10 fps of simulated time. The episode runs its chain over 3.5 s (shinjuku-episode.ts):
+  // drop 0.52-0.88 s, roll to the shoe by 1.76 s, shoe press 1.43-1.86 s, slow look 1.76-2.90 s.
+  const swatFps = 10, swatSeconds = 3.5, swatDir = path.join(out, "swat");
+  const swatState = () => page.evaluate(() => {
+    const e = (window as any).__gteki.scanProbe().explorer;
+    const owner = e.scene.getObjectByName("episode-fruit-owner"), fruit = e.scene.getObjectByName("episode-tangerine");
+    const state = { pose: (e.catPose?.kind ?? null) as string | null, poseS: (e.catPose?.seconds ?? null) as number | null, guideS: e.guide?.s as number };
+    if (!owner || !fruit) return { ...state, chain: null };
+    const shoes: any[] = [];
+    owner.traverse((o: any) => { if (o.name === "shoe") shoes.push(o); });
+    // The second leg is the one the episode stops the fruit with (owner.limbs[1].ankle).
+    const p = fruit.getWorldPosition(fruit.position.clone()), toe = shoes[1].localToWorld(fruit.position.clone().set(0, 0, 0.18));
+    const floorY = owner.getWorldPosition(fruit.position.clone()).y as number;
+    return { ...state, chain: {
+      parent: (fruit.parent?.name ?? null) as string | null, x: p.x as number, y: p.y as number, z: p.z as number,
+      aboveFloorM: (p.y - floorY) as number, toeM: Math.hypot(p.x - toe.x, p.z - toe.z), shoePitch: shoes[1].rotation.x as number,
+      headPitch: owner.getObjectByName("head").rotation.x as number,
+    } };
+  });
+  type SwatFrame = Awaited<ReturnType<typeof swatState>> & { index: number; t: number };
+  // Assigned inside captureSwat: the cast keeps TypeScript from narrowing it to undefined at later reads.
+  let swat = undefined as { simT: number; s: number; pressed: boolean; error?: string; fps: number; frames: SwatFrame[] } | undefined;
+  // Returns the simulated ticks it stepped, so the walk's clock stays monotonic.
+  const captureSwat = async (base: number, at: number) => {
+    swat = { simT: at, s: await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.guide.s as number), pressed: false, fps: swatFps, frames: [] };
+    const button = page.locator('.cat-verbs button[data-verb="swat"]');
+    try {
+      if (info.project.use.hasTouch) await button.tap({ timeout: 15_000 });
+      else await button.click({ timeout: 15_000 });
+    } catch (error) { swat.error = (error as Error).message.split("\n")[0]; return 0; }
+    swat.pressed = await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.catPose?.kind === "swat");
+    if (!swat.pressed) return 0;
+    fs.mkdirSync(swatDir, { recursive: true });
+    const every = 60 / swatFps;
+    let k = 0;
+    for (let index = 0; ; index++) {
+      await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.render(1 / 60));
+      const png = Buffer.from((await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false })).data, "base64");
+      fs.writeFileSync(path.join(swatDir, `${String(index).padStart(3, "0")}.png`), png);
+      swat.frames.push({ index, t: k / 60, ...(await swatState()) });
+      if (k >= swatSeconds * 60) return k;
+      const target = k + every;
+      while (k < target) {
+        const run = await page.evaluate(({ k, target, base, lastJ5S, j5SampleAfterM }) => {
+          const e = (window as any).__gteki.scanProbe().explorer;
+          let j5 = false;
+          while (k < target) {
+            e.step(1 / 60, base + k / 60);
+            k++;
+            if (e.guide.s - lastJ5S >= j5SampleAfterM) { j5 = true; break; }
+          }
+          return { k, j5 };
+        }, { k, target, base, lastJ5S, j5SampleAfterM });
+        k = run.k;
+        if (run.j5) extraJ5.push(await probeJ5(at + k / 60));
+      }
+    }
+  };
   try {
     await page.evaluate(() => {
       const e = (window as any).__gteki.scanProbe().explorer;
@@ -387,23 +446,28 @@ test("guided walk @phone", async ({ page }, info) => {
       const step = reelMode === "next" && simT < 20 ? 2 : stepS;
       const ticks = Math.round(step * 60);
       const origin = await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.timer.getElapsed() as number);
-      let tick = 0, simMs = 0;
+      let tick = 0, simMs = 0, swatTicks = 0;
       // Use the same fixed ticks as simulate(), rendering a small probe between reel captures.
       while (tick < ticks) {
         const start = Date.now();
-        tick = await page.evaluate(({ tick, ticks, origin, lastJ5S, j5SampleAfterM }) => {
+        const run = await page.evaluate(({ tick, ticks, origin, lastJ5S, j5SampleAfterM, watchSwat }) => {
           const e = (window as any).__gteki.scanProbe().explorer;
+          const swatButton = watchSwat ? document.querySelector<HTMLButtonElement>('.cat-verbs button[data-verb="swat"]') : null;
+          let swatReady = false;
           while (tick < ticks) {
             e.step(1 / 60, origin + tick / 60);
             tick++;
             if (e.guide.s - lastJ5S >= j5SampleAfterM) break;
+            if (swatButton && !swatButton.hidden && !swatButton.parentElement!.hidden) { swatReady = true; break; }
           }
-          return tick;
-        }, { tick, ticks, origin, lastJ5S, j5SampleAfterM });
+          return { tick, swatReady };
+        }, { tick, ticks, origin: origin + swatTicks / 60, lastJ5S, j5SampleAfterM, watchSwat: reelMode === "next" && !swat });
+        tick = run.tick;
         simMs += Date.now() - start;
-        if (tick < ticks) extraJ5.push(await probeJ5(simT + tick / 60));
+        if (run.swatReady) swatTicks += await captureSwat(origin + (swatTicks + tick) / 60, simT + (swatTicks + tick) / 60);
+        else if (tick < ticks) extraJ5.push(await probeJ5(simT + (swatTicks + tick) / 60));
       }
-      simT += step;
+      simT += step + swatTicks / 60;
       await sample(false, simMs);
       lastJ5S = samples.at(-1)!.s;
       arrived = (await hooks.guideControls(page) as any).arrived;
@@ -644,7 +708,29 @@ test("guided walk @phone", async ({ page }, info) => {
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: process.env.GTEKI_ROOT, encoding: "utf8" }).trim();
   const coldOpen = JSON.parse(fs.readFileSync(path.join(out, "cold-open.json"), "utf8"));
   const hasSceneFailure = samples.some(s => s.sceneQuery) || extraJ5.some(s => s.sceneQuery);
-  const journey = { sha, project: info.project.name, reelMode, timeBand, tier, renderer, coldOpen, samples, summary, j4, j5Coverage, j7, j11, j12, j14: j14(), unknown, ...(!hasSceneFailure && { sceneQueryExample: { index: 0, forced: true, sceneQuery: sceneQueryExample } }) };
+  // J17 chain beats from the episode's own scene state (tangerine, owner's shoe and head) across the swat frames.
+  const swatChain = (() => {
+    const frames = (swat?.frames ?? []).filter(f => f.chain), first = frames[0]?.chain, last = frames.at(-1)?.chain;
+    if (!first || !last) return null;
+    const landed = frames.find(f => f.chain!.aboveFloorM <= 0.08);
+    const settled = frames.filter(f => f.t >= 2);
+    const shoe = frames.filter(f => f.t >= 0.5).map(f => f.chain!.shoePitch);
+    const checks = {
+      leftBag: last.parent !== "episode-bag",
+      landedAtS: landed?.t ?? null,
+      rollM: landed ? Math.hypot(last.x - landed.chain!.x, last.z - landed.chain!.z) : 0,
+      settledMoveM: Math.max(...settled.map(f => Math.hypot(f.chain!.x - last.x, f.chain!.y - last.y, f.chain!.z - last.z))),
+      toeM: last.toeM,
+      shoePulse: shoe.length ? Math.max(...shoe) - Math.min(...shoe) : 0,
+      lookFrom: first.headPitch, lookTo: last.headPitch,
+      lookFrames: frames.filter(f => f.chain!.headPitch > 0.15 && f.chain!.headPitch < 0.5).length,
+      resumedM: frames.at(-1)!.guideS - frames[0]!.guideS,
+    };
+    const pass = checks.leftBag && checks.landedAtS !== null && checks.landedAtS <= 1.2 && checks.rollM >= 0.05 && settled.length > 0 && checks.settledMoveM <= 0.002 &&
+      checks.toeM <= 0.15 && checks.shoePulse >= 0.05 && checks.lookFrom <= 0.2 && checks.lookTo >= 0.5 && checks.lookFrames >= 3 && checks.resumedM > 0;
+    return { status: pass ? "pass" : "fail", ...checks };
+  })();
+  const journey = { sha, project: info.project.name, reelMode, timeBand, tier, renderer, coldOpen, samples, summary, j4, j5Coverage, j7, j11, j12, j14: j14(), unknown, ...(!hasSceneFailure && { sceneQueryExample: { index: 0, forced: true, sceneQuery: sceneQueryExample } }), ...(reelMode === "next" && { swat: { ...swat, chain: swatChain } }) };
   fs.writeFileSync(path.join(out, "journey.json"), JSON.stringify(journey, null, 2));
   const lines = [`## Journey ${info.project.name}${reelMode === "next" ? " (?next=1)" : ""}`, ...Object.entries(summary).map(([row, s]: [string, any]) => `- ${row}: ${s.status}; worst ${s.worst.map((v: any) => `${v.index === undefined ? `${v.s.toFixed(2)} m` : `#${v.index}`} ${v.metric}=${v.value.toFixed(3)}`).join(", ")}; failing reel frames: ${s.failingSampleIndexes.join(", ") || "none"}`)];
   lines.push(`- J5 coverage: ${j5Coverage.sampleCount} samples, max path gap ${j5Coverage.maxGapM.toFixed(3)} m`);
@@ -653,6 +739,12 @@ test("guided walk @phone", async ({ page }, info) => {
   lines.push(`- J4 (report): ${JSON.stringify(j4)}`, `- J11: ${j11.check.status}; depth ${depth.status}; escalator ${escalator.status}; train ${train.status}; ${JSON.stringify(j11)}`, `- J12 (report): ${JSON.stringify(j12)}`, `- J14 (report): ${JSON.stringify(j14())}`);
   const noLegend = samples.filter(s => !s.legend).map(s => s.index);
   lines.push(`- J13 (report): badge on screen in ${samples.length - noLegend.length} / ${samples.length} samples; missing at: ${noLegend.join(", ") || "none"}`);
+  if (reelMode === "next") {
+    const sheets = Math.ceil((swat?.frames.length ?? 0) / 12);
+    lines.push(!swat ? "- J17 swat: fail; the Swat button never appeared on the guided walk"
+      : !swat.pressed ? `- J17 swat: fail; Swat pressed at simT ${swat.simT.toFixed(2)} s but no swat started${swat.error ? ` (${swat.error})` : ""}`
+      : `- J17 swat: ${swatChain?.status ?? "fail"}; Swat button pressed at simT ${swat.simT.toFixed(2)} s (guide s ${swat.s.toFixed(2)} m); reaction in swat/000-${String(swat.frames.length - 1).padStart(3, "0")}.png at ${swatFps} fps over ${swatSeconds} s simulated, sheets swat/sheet-01${sheets > 1 ? `..${String(sheets).padStart(2, "0")}` : ""}.jpg; ${swatChain ? `drop landed at ${swatChain.landedAtS ?? "never"} s, roll ${swatChain.rollM.toFixed(3)} m, still after 2 s within ${swatChain.settledMoveM.toFixed(4)} m, ${swatChain.toeM.toFixed(3)} m from the shoe toe, shoe press ${swatChain.shoePulse.toFixed(2)} rad, look head pitch ${swatChain.lookFrom.toFixed(2)}->${swatChain.lookTo.toFixed(2)} rad over ${swatChain.lookFrames} mid frames, guide resumed +${swatChain.resumedM.toFixed(2)} m` : "episode objects missing"}`);
+  }
   const unknownReport = unknown.join(", ") || "none";
   lines.push(`- Unknown regressions: ${unknownReport}`);
   console.log(`[journey] ${info.project.name} unknown regressions: ${unknownReport}`);
@@ -673,6 +765,21 @@ test("guided walk @phone", async ({ page }, info) => {
       return cv.toDataURL("image/jpeg", 0.8).split(",")[1];
     }, frames);
     fs.writeFileSync(path.join(out, `sheet-${String(start / 12 + 1).padStart(2, "0")}.jpg`), Buffer.from(jpg!, "base64"));
+  }
+  for (let start = 0; start < (swat?.frames.length ?? 0); start += 12) {
+    const frames = swat!.frames.slice(start, start + 12).map(f => ({
+      top: `swat #${f.index} t=${f.t.toFixed(2)}s ${f.pose ?? "-"}`,
+      bottom: f.chain ? `fruit ${f.chain.aboveFloorM.toFixed(2)} m up, toe ${f.chain.toeM.toFixed(2)} m, head ${f.chain.headPitch.toFixed(2)}` : "",
+      data: fs.readFileSync(path.join(swatDir, `${String(f.index).padStart(3, "0")}.png`)).toString("base64"),
+    }));
+    const jpg = await page.evaluate(async (frames) => {
+      const images = await Promise.all(frames.map(async f => { const img = new Image(); img.src = `data:image/png;base64,${f.data}`; await img.decode(); return img; }));
+      const w = Math.min(480, images[0]!.width), h = Math.round(images[0]!.height * w / images[0]!.width), cv = document.createElement("canvas"); cv.width = w * 4; cv.height = (h + 48) * 3;
+      const ctx = cv.getContext("2d")!; ctx.fillStyle = "#111"; ctx.fillRect(0, 0, cv.width, cv.height); ctx.fillStyle = "white"; ctx.font = "14px sans-serif";
+      frames.forEach((f, i) => { const x = i % 4 * w, y = Math.floor(i / 4) * (h + 48); ctx.drawImage(images[i]!, x, y, w, h); ctx.fillText(f.top, x + 4, y + h + 16, w - 8); ctx.fillText(f.bottom, x + 4, y + h + 34, w - 8); });
+      return cv.toDataURL("image/jpeg", 0.8).split(",")[1];
+    }, frames);
+    fs.writeFileSync(path.join(swatDir, `sheet-${String(start / 12 + 1).padStart(2, "0")}.jpg`), Buffer.from(jpg!, "base64"));
   }
   fs.appendFileSync(path.join(out, "summary.md"), `; sheetsMs=${Date.now() - sheetsStart}; wallMs=${Date.now() - wallStart}\n`);
   if (reelMode === "next" && arrived) {
@@ -707,6 +814,10 @@ test("guided walk @phone", async ({ page }, info) => {
   if (reelMode === "next") {
     expect.soft(summary.J5.status, unknown.filter(item => item.startsWith("J5")).join(", ")).toBe("pass");
     expect.soft(visibleShare, "J6 share of guided samples with the cat in view").toBeGreaterThanOrEqual(0.95);
+    expect.soft(swat, "J17 Swat button offered at the B1 tangerine bag on the guided walk").toBeDefined();
+    expect.soft(swat?.pressed, `J17 Swat button starts the swat${swat?.error ? `: ${swat.error}` : ""}`).toBe(true);
+    expect.soft(swat?.frames.length ?? 0, `J17 swat reaction frames at ${swatFps} fps`).toBeGreaterThanOrEqual(swatSeconds * swatFps);
+    expect.soft(swatChain, `J17 comic chain (tangerine drops, rolls, stops at the shoe, slow look): ${JSON.stringify(swatChain)}`).toMatchObject({ status: "pass" });
   }
   expect.soft(j7.rideCount, "J7 both locked escalator rides (B1→B4) on the default route").toBeGreaterThanOrEqual(2);
   expect.soft(j7OffAxis, `J7 locked ride frames within ${j7MaxAxisDeg} deg of the ${j7AimDeg} deg aim off the escalator axis`).toEqual([]);
