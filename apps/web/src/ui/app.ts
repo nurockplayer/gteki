@@ -296,7 +296,12 @@ export class App {
     const topMore = el("details", "top-more");
     topMore.append(el("summary", "top-more-button", "…"));
     const menuItems = el("div", "top-more-items");
-    menuItems.append(el("nav", "landmark-picker"), this.ui.feedbackBtn);
+    const play = el("a", "jy-play");
+    play.href = "./play.html";
+    play.addEventListener("click", () => {
+      play.href = "./play.html?station=" + this.ui.stationSelect.value;
+    });
+    menuItems.append(el("nav", "landmark-picker"), play, this.ui.feedbackBtn);
     topMore.append(menuItems);
     this.ui.feedbackBtn.addEventListener("click", () => {
       topMore.open = false;
@@ -373,7 +378,7 @@ export class App {
     const search = el("button", "cold-open-search");
     const coldActions = el("div", "cold-open-actions");
     coldActions.append(overview, search);
-    cold.append(title, guide, coldActions);
+    cold.append(title, guide, coldActions, play.cloneNode(true));
     cold.hidden = true;
     this.root.classList.toggle("cold-opening", this.coldOpen);
     guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
@@ -464,6 +469,9 @@ export class App {
       boot.querySelector<HTMLElement>(".boot-sub")!.textContent = t.boot.sub;
       boot.querySelector<HTMLElement>(".boot-status")!.textContent = t.loading;
       boot.querySelector<HTMLElement>(".boot-track")!.setAttribute("aria-label", t.loading);
+    }
+    for (const link of this.root.querySelectorAll(".jy-play")) {
+      link.textContent = this.s.lang === "ja" ? "山手線　駅スタンプの旅 →" : "Yamanote · Stamp Rally →";
     }
     const cold = this.root.querySelector<HTMLElement>(".cold-open");
     if (cold) {

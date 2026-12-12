@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#09141b" />
+    <title>GTEki — 山手線 · 東京集印之旅</title>
+  </head>
+  <body>
+    <main id="world" aria-label="山手線 3D 月台">
+      <header>
+        <div class="identity">
+          <div class="code">JY<strong id="code"></strong></div>
+          <div>
+            <h1 id="ja"></h1>
+            <span id="en"></span>
+          </div>
+          <span class="platform" id="track"></span>
+        </div>
+        <nav>
+          <button id="camera" aria-label="切換第一人稱或貓咪視角" title="視角 C">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 6h4l2-3h6l2 3h4v14H3z" />
+              <circle cx="12" cy="13" r="4" />
+            </svg>
+          </button>
+          <button id="sound" aria-label="切換聲音" title="聲音 M" aria-pressed="false">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 9v6h4l5 4V5L7 9zM16 8q4 4 0 8M19 5q7 7 0 14" />
+              <path id="slash" d="M3 3l18 18" />
+            </svg>
+          </button>
+          <button id="menu" aria-label="車站選單" title="選單">
+            <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+          </button>
+        </nav>
+      </header>
+      <div id="target"><span></span><b></b></div>
+      <div id="joy"><div></div></div>
+      <div class="mission">
+        <div class="badges">
+          <div id="s17">新宿</div>
+          <div id="s13">池袋</div>
+        </div>
+        <div>
+          <small>駅スタンプ &nbsp; <span id="count"></span></small><strong id="hint"></strong>
+        </div>
+        <button id="action"></button>
+      </div>
+      <div class="caption">GTEki &nbsp; / &nbsp; 山手線 &nbsp; · &nbsp; 遊戲場景，非實測</div>
+      <div id="keys">WASD 移動　拖曳環視　C 視角　E 互動</div>
+      <div id="toast" role="status"></div>
+      <dialog id="map">
+        <button id="close" aria-label="關閉選單">×</button>
+        <small>GTEKI　/　YAMANOTE LINE</small>
+        <h2>山手線集印之旅</h2>
+        <p>找到兩座月台的紅色集章台，收集兩枚紀念章。跟著指標散步，也可以自動帶路。</p>
+        <div class="links">
+          <a href="./play.html?station=shinjuku">JY 17　新宿 <i>雨夜</i></a>
+          <a href="./play.html?station=ikebukuro">JY 13　池袋 <i>夕照</i></a>
+        </div>
+        <p>拖曳環視，搖桿或 WASD 移動。按 C 切換視角，E 互動，空白鍵讓貓叫。</p>
+        <button id="again" hidden>再玩一次集章</button>
+        <a class="route" id="route">開啟本站 3D 路線規劃 ↗</a>
+        <p class="fine">月台尺寸採用專案示意資料。站景、列車時刻與轉場為遊戲演出，請依現場指示乘車。</p>
+      </dialog>
+      <section id="curtain">
+        <div>GTEki</div>
+        <span>山手線　/　YAMANOTE LINE</span>
+      </section>
+    </main>
+    <script type="module" src="./src/yamanote/play.ts"></script>
+  </body>
+</html>

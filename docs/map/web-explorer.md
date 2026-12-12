@@ -145,3 +145,9 @@ Shinjuku rail preview (2026-11-26 JST): `stations/shinjuku/scene/rail-registry.t
 Shinjuku episode preview (2026-12-01 JST): cold open starts the scene's optional playable presentation on the animation frame after the controls appear. Other entries start it after the explorer renders in a playable mode. Shinjuku imports `stations/shinjuku/gteki/shinjuku-episode.ts` there for `?next=1`. Its Exit 1 commuter shares crowd geometry and has independent joints and a hand-mounted mat. Ambient walkers use their existing bypass for the staged commuter, who has no ambient responder slot.
 
 Shinjuku department-store preview (2026-11-28 JST): `stations/shinjuku/scene/depato.ts` attaches storefront openings and street walk supports with the base shell. Interior floors and connectors use their own modeled collision and mount within 32 m of the entrance.
+
+## Yamanote stamp rally (2026-12-13 JST)
+
+Open `apps/web/play.html` with `station=shinjuku` or `station=ikebukuro` from the opening card or station menu. `apps/web/src/yamanote/play.ts` reads the existing JR lane data for Shinjuku 14 and Ikebukuro 6. WASD or the stick moves the cat, dragging turns, C changes perspective, E guides or interacts. The two stamps persist locally under `gteki.jy.stamps`. Boarding changes station scenes. It does not claim a surveyed connection or provide a timetable. The route button opens the existing gate-to-platform guide.
+
+`stations/shared/yamanote/platform.ts` builds the playable island, its furnishings and the train from `stations/shared/yamanote/train.ts`. The JR preview builders mount the same platform detail on their own walkable decks through `packages/scene-api/src/rail-registry.ts`. Only the game adds the skyline, stamp desk and reflective pass. Game scenery is illustrative and does not add POIs or change the routing graph.
