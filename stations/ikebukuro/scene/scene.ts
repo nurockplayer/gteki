@@ -62,16 +62,54 @@ const LIGHTMAP = { high: "assets/ikebukuro_b1_lightmap.webp", low: "assets/ikebu
 /** Art-direction trim on top of the physically decoded bake (fixture emission is bright; ~0.12 matches a ~600 lx concourse look). */
 const LIGHTMAP_GAIN = 0.09;
 
-// The uninterrupted north wall immediately east of Central 2, before its recessed panel.
-const centralEastShops = {
-  start: [-8.27, 75.106, 27.91],
-  yawDeg: -23.3,
-  counters: [
-    { width: 1.45, ja: "麦庭", en: "MUGI LOAF", accent: "#865127", display: "bakery" },
-    { width: 1.55, ja: "夕弁", en: "YUBE BENTO", accent: "#265c65", display: "takeaway" },
-    { width: 1.45, ja: "蜜星", en: "HOSHI TARTS", accent: "#8a3559", display: "sweets" },
-  ],
-} as const;
+const centralShopStrips = [
+  {
+    // North wall immediately east of Central 2, up to the recessed opening.
+    start: [-8.27, 75.106, 27.91],
+    yawDeg: -23.3,
+    counters: [
+      { width: 1.45, ja: "麦庭", en: "MUGI LOAF", accent: "#865127", display: "bakery" },
+      { width: 1.55, ja: "夕弁", en: "YUBE BENTO", accent: "#265c65", display: "takeaway" },
+      { width: 1.45, ja: "蜜星", en: "HOSHI TARTS", accent: "#8a3559", display: "sweets" },
+      { width: 1.36, ja: "珈琲 梢", en: "KOZUE COFFEE", accent: "#455a3e", display: "coffee" },
+    ],
+  },
+  {
+    // The short wall between the recessed opening and the next wall return.
+    start: [1.28, 70.82, 27.91],
+    yawDeg: -23.28,
+    counters: [
+      { width: 2.03, ja: "花あかり", en: "HANAAKARI FLOWERS", accent: "#3c6452", display: "flowers" },
+    ],
+  },
+  {
+    // Continue along the same side of Central Passage on the adjoining wall.
+    start: [3.48, 70.53, 27.91],
+    yawDeg: -23.28,
+    counters: [
+      { width: 2.38, ja: "澄乃コスメ", en: "SUMINO BEAUTY", accent: "#84506e", display: "cosmetics" },
+      { width: 2.31, ja: "紙小路書房", en: "KAMI-KOJI BOOKS", accent: "#435e79", display: "books" },
+    ],
+  },
+  {
+    // Wrap the west end of the original row, short of the North Passage fence.
+    start: [-7.61, 77.18, 27.91],
+    yawDeg: -113.28,
+    counters: [
+      { width: 2.02, ja: "小径弁当", en: "KOMICHI BENTO", accent: "#4e6958", display: "takeaway" },
+    ],
+  },
+  {
+    // Public wall on the Marunouchi/Tobu approach before the window and gate cluster.
+    start: [-64.16, 91.85, 27.91],
+    yawDeg: -113.28,
+    counters: [
+      { width: 1.87, ja: "靴なおし糸", en: "ITO SHOE REPAIR", accent: "#35586a", display: "repair" },
+      { width: 1.95, ja: "木の実クッキー", en: "KONOMI COOKIES", accent: "#80513e", display: "cookies" },
+      { width: 2.04, ja: "こむぎ灯", en: "KOMUGI BAKERY", accent: "#8c672e", display: "bakery" },
+    ],
+  },
+] as const;
 
 /** Spawn suggestions: graph node + heading along the passage (compass degrees). */
 const SPAWNS: { nodeId: string; headingDeg: number; label: string }[] = [
@@ -890,8 +928,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(builtKit.group);
   root.add(columnKit.build(THREE, env, toRenderer).group);
   root.add(shopKit.build(THREE, env, toRenderer).group);
-  const centralEastStrip = ctx.previewNext ? buildShopStrip(THREE, centralEastShops, toRenderer, low) : null;
-  if (centralEastStrip) root.add(centralEastStrip.mesh);
+  const shopStrips = ctx.previewNext ? centralShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
+  for (const strip of shopStrips) root.add(strip.mesh);
   // Surveyed stair/escalator dressing is visual only. Load after the attached scene's first frame, one GLB at a time.
   const catalogKit = lazyKitCatalog(THREE, ctx, (kitPlacements as unknown as { placements: CatalogPlacement[] }).placements, low, root, env, toRenderer);
 
@@ -1113,7 +1151,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       kit.dispose();
       columnKit.dispose();
       shopKit.dispose();
-      centralEastStrip?.dispose();
+      for (const strip of shopStrips) strip.dispose();
       catalogKit.dispose();
       signKit.dispose();
       signs.dispose();
