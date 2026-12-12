@@ -218,18 +218,18 @@ it("closes the x39 enclosure and slab edge in the golden view", async () => {
     // The two missing desktop bottom rays cross the north wall below its upper panel.
     const eastWall = [[175.425, 29.633, 178.31], [176.114, 30.905, 178.31]];
     const westWall = [172.387, 30.706, 178.31];
-    // The sliver beside the upper slab looks through its exposed 0.32 m edge.
-    const slabEdge = [174.405, 32.63, 180.035];
+    // The new landing's east face closes the exposed edge below the top tread.
+    const landingFascia = [173.712, 32.50, 179.0535];
     // Between bottom probes, a ray passes below the east return beyond the surveyed floor.
     const floorEdge = [175.308, 29.29, 178.442];
-    const points = [...eastWall, westWall, slabEdge, floorEdge].map(point => new THREE.Vector3(...point as [number, number, number]));
+    const points = [...eastWall, westWall, landingFascia, floorEdge].map(point => new THREE.Vector3(...point as [number, number, number]));
     const covered = points.map(point => {
       const distance = desktop.distanceTo(point);
       const ray = new THREE.Raycaster(desktop, point.clone().sub(desktop).normalize(), 0, distance + 0.01);
       const [hit] = ray.intersectObject(enclosure, false);
       return !!hit && hit.point.distanceTo(point) < 0.01;
     });
-    expect(covered, "east return, east return, west return, upper slab fascia, floor edge").toEqual([true, true, true, true, true]);
+    expect(covered, "east return, east return, west return, upper landing fascia, floor edge").toEqual([true, true, true, true, true]);
 
     // The landing guard crosses this line to the surveyed upper flight in the golden frame.
     const upperTread = new THREE.Vector3(171.228, 31.719, 179.008);
