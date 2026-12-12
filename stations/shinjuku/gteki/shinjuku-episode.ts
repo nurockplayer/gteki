@@ -6,6 +6,96 @@ import { buildCommuter, propCorners, type buildOpeningCommuter } from "./episode
 type VisitUpperBody = Parameters<NonNullable<StationScene["forEachCommuterUpperBody"]>>[0];
 type CommuterParts = Parameters<typeof buildCommuter>[1];
 
+function b4Recognition(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOpeningCommuter>) {
+  // Signed guide turn n:453ea111 on B4, then the concourse leg toward n:180ce956.
+  const turn = new T.Vector3(-55.84, -23.74, -160.09);
+  const pause = turn.clone().add(new T.Vector3(0.28, 0, 0.42));
+  const onward = new T.Vector3(-53.79, turn.y, -155.80);
+  const facing = 2.16;
+  const onwardYaw = Math.atan2(onward.x - pause.x, onward.z - pause.z);
+  const { root, chest, limbs } = rig;
+  const hips = chest.parent!;
+  const hipHeight = hips.position.y;
+  const chestPitch = chest.rotation.x;
+  const { shoulder } = limbs[0]!;
+  const patPitch = shoulder.rotation.x;
+  const patRoll = shoulder.rotation.z;
+  const foldPitch = mat.rotation.x;
+  const legs = limbs.map(({ ankle }) => {
+    const knee = ankle.parent!, thigh = knee.parent!;
+    return { ankle, knee, thigh, footPitch: ankle.rotation.x, kneePitch: knee.rotation.x, thighPose: thigh.rotation.clone() };
+  });
+  const { smoothstep, lerp } = T.MathUtils;
+  let elapsed: number | undefined;
+
+  return {
+    approach(position: THREE.Vector3) {
+      if (elapsed !== undefined || position.distanceToSquared(turn) > 2.85 ** 2) return;
+      elapsed = 0;
+      root.position.copy(pause);
+      root.rotation.y = facing;
+    },
+    update(dt: number, audio?: SceneContext["audio"]) {
+      if (elapsed === undefined || elapsed >= 3.2) return;
+      const previous = elapsed;
+      elapsed = Math.min(elapsed + dt, 3.2);
+      let pat = 0;
+      for (const contact of [0.24, 0.59]) {
+        pat += smoothstep(elapsed, contact - 0.15, contact) * (1 - smoothstep(elapsed, contact, contact + 0.12));
+        if (audio && previous < contact && elapsed >= contact) playClothTap(audio);
+      }
+      shoulder.rotation.x = patPitch - 0.22 * pat;
+      shoulder.rotation.z = patRoll + 0.28 * pat;
+      mat.rotation.x = foldPitch - 0.09 * pat;
+      if (elapsed <= 0.90) return;
+
+      const walk = elapsed - 0.90;
+      const stand = smoothstep(walk, 0, 0.42);
+      const stride = stand * (1 - smoothstep(elapsed, 2.85, 3.2));
+      const progress = T.MathUtils.clamp((walk - 0.22) / 2.08, 0, 1);
+      root.position.lerpVectors(pause, onward, progress);
+      root.rotation.y = lerp(facing, onwardYaw, stand);
+      hips.position.y = hipHeight + 0.25 * stand;
+      chest.rotation.x = lerp(chestPitch, 0.20, stand);
+      for (const [i, { ankle, knee, thigh, footPitch, kneePitch, thighPose }] of legs.entries()) {
+        const swing = Math.sin(walk * 10 + i * Math.PI);
+        const thighPitch = 0.32 * stride * swing;
+        const shinPitch = 0.43 * stride * Math.max(0, -swing);
+        thigh.rotation.set(lerp(thighPose.x, thighPitch, stand), thighPose.y * (1 - stand), 0);
+        knee.rotation.x = lerp(kneePitch, shinPitch - thighPitch, stand);
+        ankle.rotation.x = lerp(footPitch, -shinPitch, stand);
+      }
+    },
+    finish() {
+      if (elapsed !== undefined) {
+        hips.position.y = hipHeight;
+        chest.rotation.x = chestPitch;
+        shoulder.rotation.x = patPitch;
+        shoulder.rotation.z = patRoll;
+        mat.rotation.x = foldPitch;
+        for (const { ankle, knee, thigh, footPitch, kneePitch, thighPose } of legs) {
+          ankle.rotation.x = footPitch;
+          knee.rotation.x = kneePitch;
+          thigh.rotation.copy(thighPose);
+        }
+      }
+      elapsed = 3.2;
+    },
+  };
+}
+
+function playClothTap({ context, destination }: NonNullable<SceneContext["audio"]>) {
+  const buffer = context.createBuffer(1, Math.ceil(0.075 * context.sampleRate), context.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = 0.28 * (Math.random() * 2 - 1) * (1 - i / samples.length) ** 4;
+  const tap = context.createBufferSource(), muffler = context.createBiquadFilter();
+  tap.buffer = buffer;
+  muffler.type = "lowpass";
+  muffler.frequency.value = 820;
+  tap.connect(muffler).connect(destination);
+  tap.start();
+}
+
 function platformPayoff(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOpeningCommuter>) {
   // Oedo platform guide endpoint, with the commuter on the core side of the aisle.
   const arrival = new T.Vector3(-20.23, -42.87, -114.87);
@@ -28,6 +118,7 @@ function platformPayoff(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOp
       elapsed = 0;
       rig.root.position.set(arrival.x + 1.04, arrival.y, arrival.z + 1.39);
       rig.root.rotation.y = -2.2;
+      return true;
     },
     update(dt: number) {
       if (elapsed === undefined || elapsed >= 1.8) return;
@@ -65,6 +156,7 @@ function platformPayoff(T: typeof THREE, { rig, mat }: ReturnType<typeof buildOp
 }
 
 export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, floorY: number, commuter: ReturnType<typeof buildOpeningCommuter>) {
+  const recognition = b4Recognition(T, commuter);
   const payoff = platformPayoff(T, commuter);
   const owner = buildCommuter(T, parts, envMap, 0x38756c, 0x40394c);
   owner.root.name = "episode-fruit-owner";
@@ -144,7 +236,10 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
   let audio: SceneContext["audio"];
   return {
     root: owner.root,
-    approach: payoff.approach,
+    approach(position: THREE.Vector3) {
+      if (payoff.approach(position)) recognition.finish();
+      else recognition.approach(position);
+    },
     visitUpperBody(visit: VisitUpperBody, instance: number) {
       owner.visitUpperBody(visit, instance);
       visit(bagCorners, bag.matrixWorld, instance);
@@ -167,7 +262,8 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
         return smooth(seconds, 0.14, 0.40) * (1 - smooth(seconds, 0.70, 0.94));
       };
     },
-    update(dt: number) {
+    update(dt: number, stationAudio?: SceneContext["audio"]) {
+      recognition.update(dt, stationAudio);
       payoff.update(dt);
       if (elapsed === undefined || elapsed >= 3.5) return;
       const previous = elapsed;
