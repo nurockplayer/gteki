@@ -1885,7 +1885,10 @@ export function buildCrowd(
       }
       if (opening || released) update(0, clock);
     },
-    setCameraNearFade(startM: number, endM: number) { nearFade.value.set(startM, endM); },
+    setCameraNearFade(startM: number, endM: number, previewNext = false) {
+      // A collapsed fade band culls the whole commuter at its outer edge.
+      nearFade.value.set(previewNext ? endM : startM, endM);
+    },
     /** Pedestrians within 8 m of the last rendered camera (for ambience). */
     nearby: () => nearby,
     /** People currently standing in gate lines (for tests and QA). */
