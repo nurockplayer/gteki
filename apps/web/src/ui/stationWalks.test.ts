@@ -7,7 +7,7 @@ import { STATION_WALKS, WalkBook } from "./stationWalks.ts";
 
 for (const station of ["shinjuku", "ikebukuro"]) {
   it(`has two continuous ${station} walks to real guide destinations`, () => {
-    const read = (path: string) => JSON.parse(readFileSync(`stations/${station}/${path}.json`, "utf8"));
+    const read = (path: string) => JSON.parse(readFileSync(new URL(`../../../../stations/${station}/${path}.json`, import.meta.url), "utf8"));
     const data = parseStationFiles(read("gteki/station"), read("gteki/graph"), read("gteki/pois"), read("gteki/tenants"));
     if (!data.ok) throw new Error(JSON.stringify(data.issues));
     const { bundle } = data;

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /// <reference types="vitest/jsdom" />
 import { readFileSync } from "node:fs";
+import { URL as NodeURL } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadShinjukuBundle } from "../../../../stations/shinjuku/data/bundle.ts";
 import { createRouter } from "@gteki/navigation";
@@ -69,7 +70,7 @@ it.each([[390, 844, 366], [1280, 800, 680]])("fits %i × %i and keeps all four t
   Object.assign(jsdom.window, { innerWidth: width, innerHeight: height });
   mount("en");
   const style = document.createElement("style");
-  style.textContent = readFileSync("apps/web/src/ui/walkJournal.css", "utf8");
+  style.textContent = readFileSync(new NodeURL("./walkJournal.css", import.meta.url), "utf8");
   root.append(style);
   get(".top-more .journal-link").click();
   const dialog = getComputedStyle(get(".walk-journal"));
