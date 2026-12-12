@@ -45,7 +45,7 @@ button.walk-ticket:focus-visible { outline: 2px solid var(--accent); outline-off
 .journal-keys dt { color: var(--accent); font-weight: 700; }
 .journal-keys dd { margin: 0; }
 .hud-line:has(.walk-progress) { position: relative; }
-.app[data-mode="guide"] .hud-line:has(.walk-progress) .hud-instruction { height: auto; padding-bottom: 14px; }
+.app[data-mode="guide"]:not(.escalator) .hud-line:has(.walk-progress) .hud-instruction { height: auto; padding-bottom: 14px; }
 .walk-progress {
   position: absolute; left: 10px; bottom: 5px; width: calc(100% - 20px); height: 6px;
   appearance: none; border: 0; border-radius: 3px; overflow: hidden; background: #53647a; pointer-events: none;
@@ -55,7 +55,9 @@ button.walk-ticket:focus-visible { outline: 2px solid var(--accent); outline-off
 .walk-progress::-moz-progress-bar { background: var(--accent); }
 .app.arrival .hud:has(.walk-reward) { grid-template-columns: minmax(0, 1fr) auto; }
 .hud-line:has(.walk-reward) { display: grid; grid-template-columns: minmax(0, 1fr); }
+.app.escalator .walk-progress { display: none; }
 .walk-reward { order: 1; contain: inline-size; }
+.app.arrival-bottom .walk-reward { order: -1; }
 .app.arrival[data-mode="guide"] .hud:has(.walk-reward) .arrival-controls { align-self: start; padding: 0; }
 .app.arrival[data-mode="guide"] .hud:has(.walk-reward) .arrival-controls .guide-more {
   grid-column: 2; align-self: start; margin: 0; width: 44px; height: 44px; background: var(--glass-strong);

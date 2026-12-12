@@ -1919,7 +1919,7 @@ export class App {
       for (const [left, bottom] of [[false, false], [true, false], [false, true], [true, true]]) {
         this.root.classList.toggle("arrival-left", left);
         this.root.classList.toggle("arrival-bottom", bottom);
-        const r = card.getBoundingClientRect();
+        const r = (card.parentElement?.querySelector(".walk-reward") ? card.parentElement : card).getBoundingClientRect();
         if (r.right <= cat.left || r.left >= cat.right || r.bottom <= cat.top || r.top >= cat.bottom) { fits = true; break; }
       }
       if (!fits) {
