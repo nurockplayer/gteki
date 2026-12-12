@@ -94,8 +94,9 @@ describe("ikebukuro texture memory", () => {
         // Shipped scene measured before #276 on c2f6f0ee, including the settled catalog.
         // +#833 Seibu facade + floor board
         // +sharing the escalator atlas between the 5 ids: lighting drops by 4 copies of the 1024x1536 atlas (4 x 8 MiB)
-        expect(budget.byCategory.map((c) => Number(c.mib.toFixed(3)))).toEqual([177.962, 0, 0, 0, 156.333, 0, 13.667, 53.257]);
-        expect(Number(budget.totalMib.toFixed(3))).toBe(401.219);
+        // -#2167 fenced café removed: kit_shop_signs atlas 1072x2309 -> 1072x2066, other -1.325 MiB
+        expect(budget.byCategory.map((c) => Number(c.mib.toFixed(3)))).toEqual([177.962, 0, 0, 0, 156.333, 0, 13.667, 51.932]);
+        expect(Number(budget.totalMib.toFixed(3))).toBe(399.894);
       }
     }, 120_000);
   }
