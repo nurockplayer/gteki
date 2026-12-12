@@ -285,15 +285,26 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
     const upperY = roadLid ? Math.max(well.upperY, streetRenderY(bundle.floors)! + 0.05) : well.upperY;
     const rects = [...well.rects];
     if (x35) {
-      // Match the authored canopy landing in scene.ts, from its mouth to the stair threshold.
+      // Match the authored canopy landing in scene.ts, from its mouth to the stair threshold, and the shipped
+      // escalator mesh beside the stair (across -3.51..-0.91 m) from its top plate to the canopy's foot.
       const along = new THREE.Vector3(-0.792, 0, -0.611);
       const across = new THREE.Vector3(0.611, 0, -0.792);
-      const mouth = -3.4, threshold = 0.05, left = -4.15, right = 1.7;
-      const center = well.arrival.clone()
-        .addScaledVector(along, (mouth + threshold) / 2).addScaledVector(across, (left + right) / 2);
-      const halfLength = (threshold - mouth) * along.length() / 2;
-      const halfWidth = (right - left) * across.length() / 2;
-      rects.push({ center, along: along.normalize(), across: across.normalize(), halfLength, halfWidth, rise: 0 });
+      for (const [from, to, left, right] of [[-3.4, 0.05, -4.15, 1.7], [-0.4, 10.4, -3.52, -0.9]] as const) {
+        const center = well.arrival.clone()
+          .addScaledVector(along, (from + to) / 2).addScaledVector(across, (left + right) / 2);
+        const halfLength = (to - from) * along.length() / 2;
+        const halfWidth = (right - left) * across.length() / 2;
+        rects.push({ center, along: along.clone().normalize(), across: across.clone().normalize(), halfLength, halfWidth, rise: 0 });
+      }
+    }
+    if (well.edgeId === "s41_f__x41") {
+      // The shipped x41 tread mesh is 2.94 m wide, wider than the graph's 2.2 m flight: cut its corners
+      // (foot left, foot right, top left).
+      const foot = new THREE.Vector3(76.8, 0, 48.181);
+      const along = new THREE.Vector3(83.538, 0, 38.594).sub(foot), across = new THREE.Vector3(79.206, 0, 49.873).sub(foot);
+      const center = foot.clone().addScaledVector(along, 0.5).addScaledVector(across, 0.5);
+      rects.push({ center, along: along.clone().normalize(), across: across.clone().normalize(),
+        halfLength: along.length() / 2, halfWidth: across.length() / 2, rise: 0 });
     }
     return rects.map(rect => {
       const halfWidth = well.edgeId === "w_n__x18" ? 2.741 / 2 + 3 : rect.halfWidth + margin;

@@ -118,7 +118,7 @@ describe("the context is not part of the collision world", () => {
     return gltf;
   };
 
-  it("leaves the real x35 stair threshold open in both context tiers", async () => {
+  it("leaves the real x35 and x41 stair and escalator openings open in both context tiers", async () => {
     const read = (name: string) => JSON.parse(fs.readFileSync(GTEKI + name, "utf8"));
     const bundle = { ...read("station.json"), ...read("graph.json") } as StationBundle;
     const exit = bundle.nodes.find(node => node.id === "x35")!;
@@ -128,8 +128,9 @@ describe("the context is not part of the collision world", () => {
       const { scene } = await load(uri);
       dressContext(scene, createContextMaterial(THREE));
       await cutContextStairOpenings(THREE, scene, bundle);
-      // The authored landing continues past the graph threshold toward the canopy mouth.
-      for (const [px, pz] of [[x, z], [154.44, -18.16]] as const) {
+      // The authored landing continues past the graph threshold toward the canopy mouth. The x41 tread mesh is
+      // wider than the graph flight, and the x35 escalators run beside the stair inside the canopy.
+      for (const [px, pz] of [[x, z], [154.44, -18.16], [85.207, 40.681], [151.375, -16.735]] as const) {
         ray.ray.origin.set(px, 33, pz);
         expect.soft(ray.intersectObject(scene).map(hit => hit.object.name), `${uri} at ${px}, ${pz}`).toEqual([]);
       }
