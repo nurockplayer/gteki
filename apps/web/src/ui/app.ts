@@ -563,7 +563,8 @@ export class App {
     const play = this.ui.stationSelect.value === "ikebukuro" ? "ikebukuro" : "shinjuku";
     const lang = new URLSearchParams(location.search).get("returnLang") === "zh" ? "zh" : this.s.lang;
     for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.jy-play, a.logo")) {
-      a.href = "./?" + new URLSearchParams({play,lang});
+      a.href = "./?" + new URLSearchParams({ play, lang });
+      if (/^#stamps=(?:(?:13|17)(?:,(?:13|17))?)?$/.test(location.hash)) a.hash = location.hash;
     }
   }
 

@@ -1,5 +1,6 @@
 import "./play.css";
 import stage from "./stage.html?raw";
+import { GINGER_CAT_MODEL_CREDIT } from "../credits.ts";
 import { initialLang, strings } from "../i18n.ts";
 import { createFilm, platformSun } from "./grade.ts";
 import * as T from "three";
@@ -107,6 +108,27 @@ link("route").textContent = t("本站改札至月台　↗", "改札からホー
 const from = day ? "jr-central-gate-1" : shinjuku.gates[0]!.poiId!;
 const to = day ? face.id : shinjuku.platforms[0]!.poiId;
 link("route").href = exploreUrl({ from, to, open: "search" });
+
+const credit = GINGER_CAT_MODEL_CREDIT;
+el("credits").querySelector("summary")!.textContent = t(
+  "模型與動作來源",
+  "モデル・モーションの出典",
+  "Model and animation credits",
+);
+el("attribution").textContent = credit.attribution;
+el("motion").textContent =
+  language === "zh"
+    ? "將 Sphynx Cat 動作適配至橘貓骨架，調整朝向，並取理毛動作的起始姿勢作為坐姿。"
+    : credit.modification[language]!;
+for (const { label, href } of [credit.source, credit.author, credit.license]) {
+  if (!href) continue;
+  const anchor = document.createElement("a");
+  anchor.textContent = label;
+  anchor.href = href;
+  anchor.target = "_blank";
+  anchor.rel = "noopener noreferrer";
+  el("sources").append(anchor);
+}
 
 let messageTimer = 0;
 function toast(text: string) {
@@ -309,22 +331,38 @@ async function play() {
     previous = performance.now(),
     near = false,
     opened = false;
-  let saved = "";
-  try {
-    saved = localStorage.getItem("gteki.jy.stamps") ?? "";
-  } catch {
-    /* Storage can be disabled. */
+  // Carry a small, validated fragment between stations when storage is blocked.
+  // Session links never write over a visitor's permanent stamp book.
+  const carried = new URLSearchParams(location.hash.slice(1)).get("stamps");
+  let temporary = carried !== null;
+  let saved = carried ?? "";
+  if (!temporary) {
+    try {
+      saved = localStorage.getItem("gteki.jy.stamps") ?? "";
+    } catch {
+      temporary = true;
+    }
   }
   const stamps = new Set(saved.split(",").filter((n) => n === "13" || n === "17"));
   function saveStamps() {
+    if (temporary) return;
     try {
       localStorage.setItem("gteki.jy.stamps", [...stamps].join(","));
     } catch {
-      toast(t("此瀏覽器無法儲存進度", "このブラウザでは保存できません", "Progress cannot be saved in this browser"));
+      temporary = true;
     }
   }
   const goal = new T.Vector3();
   const updateStamps = () => {
+    if (temporary) {
+      el("temporary").hidden = false;
+      el("temporary").textContent = t("進度僅保留在此連結", "進行状況はこのリンクのみ", "Progress in this link only");
+      const hash = "#stamps=" + [...stamps].join(",");
+      history.replaceState(history.state, "", hash);
+      for (const a of document.querySelectorAll<HTMLAnchorElement>("#world a[href]")) {
+        if (a.origin === location.origin) a.hash = hash;
+      }
+    }
     for (const n of stamps) el("s" + n).classList.add("collected");
     el("count").textContent = stamps.size + " / 2";
     el("again").hidden = stamps.size !== 2;
@@ -423,7 +461,8 @@ async function play() {
       el("curtain").querySelector("div")!.textContent = day ? "新宿" : "池袋";
       el("curtain").querySelector("span")!.textContent = t("前往下一站", "次の駅へ", "Next station");
       el("curtain").classList.remove("ready");
-      window.setTimeout(() => location.assign(playUrl(day ? "shinjuku" : "ikebukuro")), 1000);
+      el("world").inert = true;
+      window.setTimeout(() => location.assign(link(day ? "shinjuku" : "ikebukuro").href), 1000);
     } else toast(t("車門開啟後即可換站", "ドアが開くまでお待ちください", "Wait for the doors to open"));
   }
   // Both walks stay in the playable corridor. The camera and player share
@@ -519,8 +558,12 @@ async function play() {
     auto = false;
   };
   el("close").onclick = () => map.close();
+  window.addEventListener("pageshow", (e) => {
+    // A restored document can have a closed curtain and a stale stamp count after boarding.
+    if (e.persisted) location.reload();
+  });
   window.addEventListener("keydown", (e) => {
-    if (map.open || e.metaKey || e.altKey || e.ctrlKey) return;
+    if (transfer || map.open || e.metaKey || e.altKey || e.ctrlKey) return;
     if (e.code === "Space" && e.target instanceof HTMLButtonElement) e.preventDefault();
     if (e.repeat) return;
     takeOver();
@@ -700,6 +743,7 @@ async function play() {
   step(previous);
   renderer.setAnimationLoop(step);
   el("curtain").classList.add("ready");
+  el("world").inert = false;
 }
 void play().catch((err) => {
   const msg = strings(initialLang()).startupError;

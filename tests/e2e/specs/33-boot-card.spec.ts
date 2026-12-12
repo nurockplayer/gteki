@@ -11,6 +11,39 @@ async function lifted(page: Page, info: TestInfo) {
 // Each case takes 2.2–4.1 min under CI software rendering, past the 240 s default (#1401).
 test.describe.configure({ timeout: 420_000 });
 
+test("home covers the entire game and blocks input until the cat loads @phone", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/avatars/cat-ginger.glb*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const cat = page.waitForRequest("**/avatars/cat-ginger.glb*", { timeout: 120_000 });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await cat;
+  try {
+    const curtain = page.locator("#curtain");
+    await expect(curtain).toBeVisible();
+    expect(await curtain.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+    await expect(page.locator("#world")).toHaveAttribute("inert", "");
+    const button = await page.locator("#explore").boundingBox();
+    const x = button!.x + button!.width / 2, y = button!.y + button!.height / 2;
+    expect(await page.evaluate(({x, y}) => !!document.elementFromPoint(x, y)?.closest("#curtain"), {x, y})).toBe(true);
+    await page.mouse.click(x, y);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    expect(new URL(page.url()).search).toBe("");
+  } finally {
+    release();
+  }
+  await expect(page.locator("#curtain")).toHaveClass(/ready/, { timeout: 120_000 });
+  await expect(page.locator("#world")).not.toHaveAttribute("inert", "");
+  await page.locator("#explore").click({ timeout: 60_000 });
+  await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
+  expect(await page.locator(".station-select").inputValue()).toBe("ikebukuro");
+  expect(await page.evaluate(() => (window as any).__gteki.mode())).toBe("walk");
+});
+
 test("Walk becomes clickable only after the loading poster is hidden @phone", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.addInitScript(() => {

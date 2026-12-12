@@ -351,6 +351,27 @@ i {
 .route {
   text-align: center;
 }
+#credits {
+  border-top: 1px solid #ffffff26;
+  margin-top: 14px;
+  padding-top: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#credits summary {
+  cursor: pointer;
+}
+#sources {
+  display: grid;
+  gap: 8px;
+}
+#sources a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+#temporary[hidden] {
+  display: none;
+}
 #curtain {
   position: absolute;
   inset: 0;
