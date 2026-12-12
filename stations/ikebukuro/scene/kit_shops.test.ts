@@ -11,6 +11,7 @@ import kitJson from "./kit/kit.json";
 import openingsJson from "./shop_openings.json";
 import placementsJson from "./shop_placements.json";
 import { type KitManifest, pieceUri } from "./kit.ts";
+import { openingShops } from "./opening-shops.ts";
 import {
   type Opening, type Shop, SHOP_USE, SIGN_HEIGHT_M, SIGN_MAX_WIDTH_M, SIGN_OFFSET_M, loadShopKit, relativeLuminance, shopPieces,
   shopPlacements, shopSigns, shopBladeSigns, shopABoards, shopDirectoryBoards, signTextColour,
@@ -143,6 +144,13 @@ describe("placement maths", () => {
 
 describe("committed shop data", () => {
   const byPolygon = new Map(openings.map((o) => [o.polygon_ids[0], o]));
+
+  it("signs the six ISP South Hall bays in order from the Metro entrance", () => {
+    const row = openingShops(shops, openings);
+    expect(row.shops.filter((shop) => shop.openingStall !== undefined).map((shop) => shop.sign.ja)).toEqual([
+      "パールレディ茶バル", "新宿さぽてん", "二代目 魚日出屋", "鶏むら亭", "昇竜園", "フロ・プレステージョ",
+    ]);
+  });
   const pois = new Set((JSON.parse(fs.readFileSync(path.join(GTEKI, "pois.json"), "utf8")) as { pois: { id: string }[] }).pois.map((p) => p.id));
 
   it("prints the 18 B1 names from the floor guide in source order", () => {

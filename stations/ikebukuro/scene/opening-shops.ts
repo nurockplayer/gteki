@@ -2,12 +2,12 @@ import type { Opening, Shop } from "./kit_shops.ts";
 
 // ISP South Hall stalls 2–7, in floor-guide order from the Metro entrance.
 const tenants = [
-  ["真珠茶房", "PEARL PARLOR", "#285b49", "cafe"],
-  ["新宿さぼてん堂", "SABOTENDO", "#923c29", "deli"],
-  ["魚ひなた", "UO HINATA", "#24546a", "deli"],
-  ["鳥むら灯", "TORIMURA GRILL", "#92551f", "deli"],
-  ["昇雲園", "SHOUN DELI", "#543861", "deli"],
-  ["フル・プレス", "FRUIT PRESS", "#842f4e", "sweets"],
+  ["パールレディ茶バル", "PEARL LADIE TEA BAR", "#285b49", "cafe"],
+  ["新宿さぽてん", "SHINJUKU SAPOTEN", "#923c29", "deli"],
+  ["二代目 魚日出屋", "NIDAIME UOHIDE-YA", "#24546a", "deli"],
+  ["鶏むら亭", "TORIMURA-TEI", "#92551f", "deli"],
+  ["昇竜園", "SHORYUEN DELI", "#543861", "deli"],
+  ["フロ・プレステージョ", "FLO PRESTEGIO", "#842f4e", "sweets"],
 ] as const;
 
 export function openingShops(shops: readonly Shop[], openings: readonly Opening[]) {
@@ -44,7 +44,12 @@ export function openingShops(shops: readonly Shop[], openings: readonly Opening[
     return { opening, tenant };
   });
   return {
-    shops: [...shops.filter((shop) => shop !== original), ...row.map(({ tenant }) => tenant)],
+    shops: [
+      ...shops.filter((shop) => shop !== original).map((shop) => shop.id === "ph-ikb-b1e-08" ? {
+        ...shop, sign: { ja: "元町ポンパドール", en: "MOTOMACHI PONPADOR" }, display: "bakery",
+      } : shop),
+      ...row.map(({ tenant }) => tenant),
+    ],
     openings: [...openings, ...row.map(({ opening }) => opening)],
   };
 }
@@ -81,7 +86,7 @@ export function paintOpeningDressing(g: CanvasRenderingContext2D, cell: number) 
     ellipse(140, 330, 85, 85, "#f9e5b1");
     ellipse(140, 328, 61, 57, "#bc662c");
     for (const [x, y] of [[115, 313], [163, 312], [141, 352]] as const) ellipse(x, y, 18, 19, "#a93e50", 0.3);
-    label("FRUIT PRESS", 140, 446, 17, "#fff4d9");
+    label("FLO PRESTEGIO", 140, 446, 17, "#fff4d9");
     rect(270, 108, 211, 164, "#275966");
     ellipse(420, 175, 32, 33, "#eec36f");
     ellipse(370, 199, 63, 15, "#a1d1c3", -0.24);
@@ -90,7 +95,7 @@ export function paintOpeningDressing(g: CanvasRenderingContext2D, cell: number) 
     label("BENTO", 375, 345, 37, "#3c2930");
     rect(301, 364, 148, 62, "#4a3037");
     for (const x of [326, 375, 423]) ellipse(x, 395, 17, 20, x === 375 ? "#eddab0" : "#b86e34");
-    label("SHOUN DELI", 375, 453, 17, "#3c2930");
+    label("SHORYUEN DELI", 375, 453, 17, "#3c2930");
   } else if (cell === 6 || cell === 7) {
     const deli = cell === 7;
     const ink = deli ? "#503052" : "#f6dead";
@@ -100,7 +105,7 @@ export function paintOpeningDressing(g: CanvasRenderingContext2D, cell: number) 
     label(deli ? "BENTO" : "CUTLETS", 256, 229, 73, ink);
     rect(135, 278, 242, 92, ink);
     for (const x of [178, 256, 334]) ellipse(x, 324, 28, 25, deli ? "#e9b66a" : "#80412a");
-    label(deli ? "SHOUN DELI" : "SABOTENDO", 256, 436, 40, ink);
+    label(deli ? "SHORYUEN DELI" : "SAPOTEN", 256, 436, 40, ink);
   } else {
     const wall = g.createLinearGradient(0, 23, 500, 480);
     wall.addColorStop(0, "#553329");
