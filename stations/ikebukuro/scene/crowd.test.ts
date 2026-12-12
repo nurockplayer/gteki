@@ -1,6 +1,9 @@
 // The ambient crowd keeps its route logic and draw budget while being drawn as articulated commuters.
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import type { GraphFile } from "@gteki/schema";
+import { crowdEdges, EXIT_1_OPENING_WALK } from "../../shinjuku/gteki/explorer-crowd.ts";
+import shinjukuGraph from "../../shinjuku/gteki/graph.json";
 import { GATE_HOLD_S, LOW_QUALITY_MAX_COUNT, QUEUE_GAP_M, QUEUE_STOP_M, buildCrowd, transformLowCrowdVertex, type Lane } from "./crowd.ts";
 import crowdLanes from "./crowd_lanes.json";
 import graph from "../gteki/graph.json";
@@ -19,6 +22,221 @@ const make = (count: number, es = edges, band?: "morning" | "midday" | "evening"
 const meshes = (c: ReturnType<typeof make>) => c.group.children as THREE.InstancedMesh[];
 const named = (c: ReturnType<typeof make>, n: string) => meshes(c).find((m) => m.name === `crowd_${n}` || (n === "torso" && m.name === "crowd_low"))!;
 const tris = (m: THREE.InstancedMesh) => m.geometry.index!.count / 3;
+
+function trackSeparation(count: number) {
+  const positions = Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0));
+  let gapSq = Infinity;
+  let closest: number[] = [];
+  return {
+    positions,
+    sample(i: number, feet: THREE.Vector3, time: number) {
+      positions[i]!.copy(feet);
+      for (let j = 0; j < i; j++) {
+        const other = positions[j]!;
+        if ((feet.x - other.x) ** 2 >= gapSq) continue;
+        const distance = feet.distanceToSquared(other);
+        if (distance >= gapSq) continue;
+        gapSq = distance;
+        closest = [i, j, time, feet.x, feet.y, feet.z];
+      }
+    },
+    get gap() { return Math.sqrt(gapSq); },
+    get closest() { return closest.map((value) => value.toFixed(3)).join(", "); },
+  };
+}
+
+describe("visible crowds recover in narrow station passages", () => {
+  const shinjuku = shinjukuGraph as GraphFile;
+  const nodes = new Map(shinjuku.nodes.map((n) => [n.id, n]));
+  const explorer = crowdEdges(shinjuku, (id) => nodes.get(id)!.position.z ?? nodes.get(id)!.renderZ ?? 0);
+  const ikebukuro = graph.edges as Parameters<typeof buildCrowd>[1];
+  const exit27 = ikebukuro.filter((edge) => edge.id === "e_27j__x27");
+  const cases = [
+    ["Ikebukuro", ikebukuro, crowdLanes.lanes as Record<string, Lane>, 56, 7],
+    ["Shinjuku", explorer.edges, explorer.lanes, 80, 101],
+    ["Ikebukuro Exit 27", exit27, crowdLanes.lanes as Record<string, Lane>, 14, 78],
+  ] as const;
+
+  it.each(cases)("keeps the %s station crowd moving on its lanes for three minutes", (station, edges, lanes, count, seed) => {
+    const gates = station === "Ikebukuro" ? graph.nodes.filter((node) => node.kind === "ticket_gate").map((node) => node.id) : [];
+    const dt = 1 / 60;
+    const crowd = buildCrowd(THREE, edges, toRenderer, count, new THREE.Texture(), lanes, undefined, gates, undefined, [], false, seed);
+    const mesh = named(crowd, "torso");
+    const camera = new THREE.OrthographicCamera(-260, 260, 260, -260, 0.1, 360);
+    camera.position.set(0, 300, -70);
+    camera.lookAt(0, 0, -69.9);
+    camera.updateMatrixWorld(true);
+    mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
+
+    // Query the actual rendered feet against the surveyed lane (or the adapter's lane for Shinjuku).
+    const cells = new Map<number, { start: THREE.Vector3; axis: THREE.Vector3; length: number;
+      side: THREE.Vector3; along: number; lane: Lane | undefined; gateDirection: number }[]>();
+    const key = (x: number, z: number) => x * 4096 + z;
+    const cell = (coord: number) => Math.floor(coord / 4);
+    for (const edge of edges) {
+      if (edge.verification !== "verified" || edge.geometry.some((p) => p.z === null)) continue;
+      let along = 0;
+      const path = edge.geometry.map(({ x, y, z }) => toRenderer(x, y, z!));
+      const lane = lanes[edge.id];
+      const padding = Math.max(0, ...(lane?.left ?? []), ...(lane?.right ?? [])) + 0.001;
+      const gateDirection = gates.includes(edge.to) ? 1 : gates.includes(edge.from) ? -1 : 0;
+      for (let j = 1; j < path.length; j++) {
+        const start = path[j - 1]!, end = path[j]!;
+        const axis = end.clone().sub(start);
+        const length = Math.hypot(axis.x, axis.z);
+        if (length === 0) continue;
+        axis.divideScalar(length);
+        const segment = { start, axis, length, side: new THREE.Vector3(-axis.z, 0, axis.x), along, lane, gateDirection };
+        for (let x = cell(Math.min(start.x, end.x) - padding); x <= cell(Math.max(start.x, end.x) + padding); x++) {
+          for (let z = cell(Math.min(start.z, end.z) - padding); z <= cell(Math.max(start.z, end.z) + padding); z++) {
+            const id = key(x, z);
+            const bucket = cells.get(id);
+            if (bucket) bucket.push(segment);
+            else cells.set(id, [segment]);
+          }
+        }
+        along += length;
+      }
+    }
+
+    const m = new THREE.Matrix4(), feet = new THREE.Vector3(), rel = new THREE.Vector3(), centre = new THREE.Vector3();
+    const anchors = Array.from({ length: count }, () => new THREE.Vector3());
+    const anchorFrames = new Int32Array(count);
+    const stationTrace: number[][][] = [], stair39 = new THREE.Vector3(173.51, 29.60, 181.04);
+    const separation = trackSeparation(count);
+    const exitReplay = station === "Ikebukuro Exit 27";
+    const headings = Array.from({ length: count }, () => new THREE.Vector3());
+    const singleLane = new Uint8Array(count);
+    let packed = false;
+    let longest = 0, outside = 0, hidden = 0, updateMs = 0, stallAt: number[] = [];
+    for (let frame = 0; frame <= 180 * 60; frame++) {
+      const before = performance.now();
+      if (frame) crowd.update(dt, frame * dt);
+      updateMs += performance.now() - before;
+      const traceFrame = process.env.GTEKI_CROWD_TRACE && frame % 15 === 0 &&
+        (station === "Ikebukuro" && frame >= 480 && frame <= 1080 || exitReplay && frame <= 600) ? [] as number[][] : null;
+      for (let i = 0; i < count; i++) {
+        mesh.getMatrixAt(i, m);
+        if (m.elements[5] === 0) { hidden++; separation.positions[i]!.x = Infinity; continue; }
+        feet.setFromMatrixPosition(m);
+        separation.sample(i, feet, frame * dt);
+        if (exitReplay && !frame) headings[i]!.set(m.elements[8]!, 0, m.elements[10]!).normalize();
+        if (traceFrame && (exitReplay || i === 50 || feet.distanceToSquared(stair39) < 16)) {
+          traceFrame.push([i, Number(feet.x.toFixed(3)), Number(feet.z.toFixed(3))]);
+        }
+        let closest = Infinity, inQueue = false;
+        for (const seg of cells.get(key(cell(feet.x), cell(feet.z))) ?? []) {
+          rel.copy(feet).sub(seg.start);
+          const d = rel.x * seg.axis.x + rel.z * seg.axis.z;
+          if (d < -0.001 || d > seg.length + 0.001 || Math.abs(rel.y - seg.axis.y * d) > 0.001) continue;
+          const bin = seg.lane ? Math.max(0, Math.min(seg.lane.left.length - 1, Math.floor((seg.along + d) / seg.lane.stepM))) : 0;
+          const across = rel.dot(seg.side);
+          if (across < -(seg.lane?.left[bin] ?? 0) - 0.001 || across > (seg.lane?.right[bin] ?? 0) + 0.001 || Math.abs(across) >= closest) continue;
+          closest = Math.abs(across);
+          centre.copy(seg.start).addScaledVector(seg.axis, d);
+          const heading = m.elements[8]! * seg.axis.x + m.elements[10]! * seg.axis.z;
+          inQueue = heading * seg.gateDirection > 0;
+          if (exitReplay && !frame) singleLane[i] = seg.lane!.left[bin] === 0 && seg.lane!.right[bin] === 0 ? 1 : 0;
+        }
+        if (closest === Infinity) { outside++; continue; }
+        if (!frame || inQueue || centre.distanceToSquared(anchors[i]!) >= 0.25 ** 2) {
+          anchors[i]!.copy(centre);
+          anchorFrames[i] = frame;
+        } else if ((frame - anchorFrames[i]!) * dt > longest) {
+          longest = (frame - anchorFrames[i]!) * dt;
+          stallAt = [i, frame * dt, feet.x, feet.y, feet.z];
+        }
+      }
+      if (traceFrame) stationTrace.push(traceFrame);
+      if (exitReplay && !frame) {
+        const positions = separation.positions;
+        const follows = (i: number, j: number) => i !== j && headings[i]!.dot(headings[j]!) > 0.9 &&
+          positions[i]!.distanceToSquared(positions[j]!) < 0.8 ** 2 &&
+          rel.subVectors(positions[i]!, positions[j]!).dot(headings[i]!) > 0;
+        packed = positions.some((a, i) => positions.some((b, j) =>
+          singleLane[i] && singleLane[j] && headings[i]!.dot(headings[j]!) < -0.9 && a.distanceToSquared(b) < 0.8 ** 2 &&
+          rel.subVectors(b, a).dot(headings[i]!) > 0 &&
+          positions.some((_, k) => follows(i, k)) && positions.some((_, k) => follows(j, k))));
+      }
+    }
+    crowd.dispose();
+    if (stationTrace.length) console.info(`CROWD_TRACE ${JSON.stringify({ station: exitReplay ? station : "Ikebukuro stair 39", seed, trace: stationTrace, startS: exitReplay ? 0 : 8 })}`);
+    console.info(`${station} station seed ${seed} ${new Date().toISOString()} UTC: update ${updateMs.toFixed(1)} ms, stall ${longest.toFixed(2)} s at ${stallAt.map((v) => v.toFixed(2))}, gap ${separation.gap.toFixed(3)} m at ${separation.closest}, outside ${outside}, hidden ${hidden}${exitReplay ? `, packed ${packed}` : ""}`);
+    expect(separation.gap).toBeGreaterThanOrEqual(0.40);
+    if (exitReplay) expect(packed).toBe(true);
+    expect(longest).toBeLessThanOrEqual(4);
+    expect(outside).toBe(0);
+    expect(hidden).toBe(0);
+  }, 60_000);
+
+  it("releases a head-on blockage with packed followers on Shinjuku's Exit 1 stairs within 4 s", () => {
+    const { id } = EXIT_1_OPENING_WALK;
+    const edge = explorer.edges.find((edge) => edge.id === id)!;
+    const lane = explorer.lanes[id]!;
+    const [start, end] = edge.geometry.map(({ x, y, z }) => toRenderer(x, y, z!));
+    const axis = end!.clone().sub(start!).normalize();
+    const side = new THREE.Vector3(-axis.z, 0, axis.x).normalize();
+    const horizontalScale = Math.hypot(axis.x, axis.z);
+    const count = 14, seed = 37, dt = 1 / 60;
+    // The real passage is kept in frame from end to end. No gate queues on this slice.
+    const crowd = buildCrowd(THREE, [edge], toRenderer, count, new THREE.Texture(), explorer.lanes, undefined, [], undefined, [], false, seed);
+    const mesh = named(crowd, "torso");
+    const camera = new THREE.OrthographicCamera(-12, 12, 12, -12, 0.1, 40);
+    const middle = start!.clone().lerp(end!, 0.5);
+    camera.position.copy(middle).add(new THREE.Vector3(0, 15, 0.1));
+    camera.lookAt(middle);
+    camera.updateMatrixWorld(true);
+    mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
+
+    const m = new THREE.Matrix4(), feet = new THREE.Vector3();
+    const trace: number[][][] = [];
+    const anchors = new Float64Array(count), anchorFrames = new Int32Array(count);
+    const positions = new Float64Array(count), headings = new Float64Array(count);
+    const separation = trackSeparation(count);
+    let longest = 0, maxJump = 0, outside = 0, hidden = 0, packed = false, updateMs = 0;
+    for (let frame = 0; frame <= 180 * 60; frame++) {
+      const before = performance.now();
+      if (frame) crowd.update(dt, frame * dt);
+      updateMs += performance.now() - before;
+      const traceFrame = process.env.GTEKI_CROWD_TRACE && frame <= 10 * 60 && frame % 15 === 0 ? [] as number[][] : null;
+      for (let i = 0; i < count; i++) {
+        mesh.getMatrixAt(i, m);
+        if (m.elements[5] === 0) { hidden++; separation.positions[i]!.x = Infinity; continue; }
+        feet.setFromMatrixPosition(m);
+        separation.sample(i, feet, frame * dt);
+        traceFrame?.push([i, Number(feet.x.toFixed(3)), Number(feet.z.toFixed(3))]);
+        feet.sub(start!);
+        const s = feet.dot(axis), across = feet.dot(side);
+        if (frame) maxJump = Math.max(maxJump, Math.abs(s - positions[i]!));
+        positions[i] = s;
+        headings[i] = Math.sign(m.elements[8]! * axis.x + m.elements[10]! * axis.z);
+        const bin = Math.max(0, Math.min(lane.left.length - 1, Math.floor(s * horizontalScale / lane.stepM)));
+        outside = Math.max(outside, -lane.left[bin]! - across, across - lane.right[bin]!, -s, s - start!.distanceTo(end!));
+        if (!frame || Math.abs(s - anchors[i]!) >= 0.25) {
+          anchors[i] = s;
+          anchorFrames[i] = frame;
+        } else longest = Math.max(longest, (frame - anchorFrames[i]!) * dt);
+      }
+      if (traceFrame) trace.push(traceFrame);
+      if (!packed && frame < 6 * 60) {
+        for (let i = 0; i < count; i++) {
+          const ahead = (j: number) => (positions[j]! - positions[i]!) * headings[i]!;
+          packed ||= positions.some((_, j) => headings[i] !== headings[j] && ahead(j) > 0 && ahead(j) < 0.8) &&
+            positions.some((_, j) => headings[i] === headings[j] && ahead(j) < 0 && ahead(j) > -0.8);
+        }
+      }
+    }
+    crowd.dispose();
+    if (trace.length) console.info(`CROWD_TRACE ${JSON.stringify({ station: "Shinjuku", seed, count, trace })}`);
+    console.info(`Shinjuku narrow seed ${seed} count ${count} ${new Date().toISOString()} UTC: update ${updateMs.toFixed(1)} ms, stall ${longest.toFixed(2)} s, gap ${separation.gap.toFixed(3)} m at ${separation.closest}, packed ${packed}, jump ${maxJump.toFixed(3)} m, outside ${outside.toFixed(5)} m, hidden ${hidden}`);
+    expect(separation.gap).toBeGreaterThanOrEqual(0.40);
+    expect(longest).toBeLessThanOrEqual(4);
+    expect(packed).toBe(true);
+    expect(hidden).toBe(0);
+    expect(maxJump).toBeLessThanOrEqual(1.65 * dt + 1e-4);
+    expect(outside).toBeLessThanOrEqual(1e-4);
+  }, 60_000);
+});
 
 describe("ikebukuro crowd", () => {
   it("keeps two walkers on a narrow edge at least half a metre apart", () => {

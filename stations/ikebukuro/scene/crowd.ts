@@ -21,6 +21,7 @@ export interface Lane { stepM: number; left: number[]; right: number[] }
 interface Agent {
   path: number; forward: boolean; s: number; speed: number; offset: number; phase: number; bobPhase: number; hiddenUntil: number;
   waiting: number;
+  stalledAt: { path: number; s: number; time: number } | null;
   /** Rendered heading while easing into a traffic turn. */
   turnHeading?: number;
   /** Node this commuter is walking to (a dead-end), or null when it has no onward route to one. */
@@ -39,6 +40,9 @@ export const QUEUE_MAX = 6;
 /** A queueing walker settles onto a planted gait within this long (s). */
 const PLANT_EASE_S = 0.3;
 const WALKER_GAP_M = 0.51;
+const PASSING_GAP_M = 0.40;
+/** Give non-queue traffic 4 s to make 0.25 m of progress, starting recovery after one quarter of the budget. */
+const STALL_RECOVERY_S = 4.0;
 const ARRIVAL_GAP_M = 1.0;
 const REPLY_CLEARANCE_M = 0.72;
 
@@ -636,7 +640,7 @@ export function buildCrowd(
       k = freePaths.splice(freePaths.length === 1 ? 0 : Math.floor(rand() * freePaths.length), 1)[0]!;
       r = fraction * paths[k]!.length;
     }
-    agents.push({ path: k, forward: rand() < 0.5, s: r, speed: 1.15 + rand() * 0.5, offset: (rand() * 2 - 1) * 0.9, phase: 0, bobPhase: 0, hiddenUntil: -1, dest: null, hold: 0, through: false, waiting: 0 });
+    agents.push({ path: k, forward: rand() < 0.5, s: r, speed: 1.15 + rand() * 0.5, offset: (rand() * 2 - 1) * 0.9, phase: 0, bobPhase: 0, hiddenUntil: -1, dest: null, hold: 0, through: false, waiting: 0, stalledAt: null });
     const a = agents[i]!;
     if (singleFile) {
       a.forward = agents[0]!.forward;
@@ -650,7 +654,7 @@ export function buildCrowd(
   const openingWalker = openingWalk && agents.find(a =>
     paths[a.path]!.id === openingWalk.id && a.forward === openingWalk.forward);
   for (const person of dressing) {
-    agents.push({ path: 0, forward: true, s: 0, speed: person.speed, offset: 0, phase: 0, bobPhase: 0, hiddenUntil: -1, dest: null, hold: 0, through: false, waiting: 0 });
+    agents.push({ path: 0, forward: true, s: 0, speed: person.speed, offset: 0, phase: 0, bobPhase: 0, hiddenUntil: -1, dest: null, hold: 0, through: false, waiting: 0, stalledAt: null });
   }
 
   const low = maxCount <= LOW_QUALITY_MAX_COUNT;
@@ -1002,7 +1006,6 @@ export function buildCrowd(
   const replyOffsets = catReactions ? new Float64Array(ambientCount) : null;
   const walkerPositions = Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0));
   const dressingDirections = dressing.map(() => new THREE.Vector3());
-  const beforeMove = { ...agents[0]! };
   const walkOrder = agents.map((_, i) => i);
   let initialized = false;
   const catReactionSeconds = 2.70;
@@ -1047,13 +1050,24 @@ export function buildCrowd(
   // The pad grows ~7° with distance: the view used is the last rendered one, a frame behind a fast turn.
   const inView = (p: THREE_NS.Vector3) =>
     frustum.intersectsSphere(body.set(body.center.set(p.x, p.y + 0.9, p.z), 1.2 + 0.12 * p.distanceTo(cam)));
-  function blocker(i: number, gap = WALKER_GAP_M, from?: THREE_NS.Vector3) {
+  function blocker(i: number, gap = WALKER_GAP_M, from?: THREE_NS.Vector3, passingGapSq = gap * gap) {
+    const gapSq = gap * gap;
+    const { x, y, z } = pos;
+    const walker = agents[i]!;
     for (let j = 0; j < count; j++) {
       if (j === i) continue;
       const other = walkerPositions[j]!;
-      if (Math.abs(pos.x - other.x) >= gap || Math.abs(pos.z - other.z) >= gap) continue;
-      const distance = other.distanceToSquared(pos);
-      if (distance < gap * gap && (!from || distance <= other.distanceToSquared(from))) return j;
+      const dx = x - other.x;
+      if (Math.abs(dx) >= gap) continue;
+      const dz = z - other.z;
+      if (Math.abs(dz) >= gap) continue;
+      const dy = y - other.y;
+      const distance = dx * dx + dy * dy + dz * dz;
+      if (distance < gapSq && (!from || distance <= other.distanceToSquared(from))) {
+        const obstacle = agents[j]!;
+        if (distance < passingGapSq || j >= ambientCount || pathGate[obstacle.path]! >= 0 ||
+            (obstacle.path === walker.path && obstacle.forward === walker.forward)) return j;
+      }
     }
     return -1;
   }
@@ -1432,7 +1446,7 @@ export function buildCrowd(
       const direction = agents[0]!.forward ? -1 : 1;
       walkOrder.sort((i, j) => direction * (agents[i]!.s - agents[j]!.s));
     }
-    collectGateLines();
+    if (gateLines.length) collectGateLines();
     queued = 0;
     for (const i of walkOrder) {
       const a = agents[i]!;
@@ -1452,8 +1466,8 @@ export function buildCrowd(
       if (!answer && !person && moves < MAX_MOVES_PER_FRAME && cam.x < 1e8) {
         sample(paths[a.path]!, a.s);
         const dx = pos.x - cam.x, dy = pos.y + 1.1 - cam.y, dz = pos.z - cam.z;
-        const d = Math.hypot(dx, dy, dz);
-        if ((d > FAR_M || a.waiting > 2 && lineOf[i]! < 0) && !inView(pos) && relocate(i, a)) {
+        if ((dx * dx + dy * dy + dz * dz > FAR_M * FAR_M || a.waiting > 2 && lineOf[i]! < 0) &&
+            !inView(pos) && relocate(i, a)) {
           moves++;
           relocated = true;
           previous.copy(pos);
@@ -1466,7 +1480,8 @@ export function buildCrowd(
       // person's feet keep their phase instead of skating.
       const step = person || paused ? 0 : a.speed * dt;
       const gi = lineOf[i]!;
-      Object.assign(beforeMove, a);
+      const beforePath = a.path, beforeForward = a.forward, beforeS = a.s, beforeOffset = a.offset;
+      const beforeDest = a.dest, beforeHold = a.hold, beforeThrough = a.through, beforeHidden = a.hiddenUntil;
       let move = step;
       if (gi >= 0) {
         const rem = a.forward ? p.length - a.s : a.s;
@@ -1562,7 +1577,24 @@ export function buildCrowd(
           if (distance > maxStep) pos.lerp(previous, 1 - maxStep / distance);
         }
         let otherIndex = movementBlocker(i, a.path, previous);
-        if (otherIndex >= 0 && move > 0 && a.path === beforeMove.path && a.forward === beforeMove.forward && p.lane) {
+        let stall = gi < 0 && !relocated ? a.stalledAt : null;
+        // Off-screen traffic already has relocation available. In view, walk out of the blockage.
+        const visibleBlockage = otherIndex >= 0 && gi < 0 && step > 0 && cam.x < 1e8 && inView(previous);
+        if (visibleBlockage) {
+          stall ??= { path: beforePath, s: beforeS, time: clock };
+        } else if (otherIndex >= 0) {
+          stall = null;
+        }
+        const stallTime = stall ? clock - stall.time : 0;
+        const squeeze = stallTime >= STALL_RECOVERY_S / 4;
+        let sidestepping = false;
+        if (otherIndex >= 0 && squeeze && move > 0 && p.lane && pathGate[a.path]! < 0 && pathGate[beforePath]! < 0) {
+          // Keep following distance while using the space beside opposing or crossing traffic.
+          const gap = Math.max(PASSING_GAP_M, WALKER_GAP_M * clamp(STALL_RECOVERY_S / 2 - stallTime, 0, 1));
+          const blocked = blocker(i, WALKER_GAP_M, previous, gap * gap);
+          if (blocked < 0 && clearanceSq(pos, obstacle, stagedByPath.get(p)) >= REPLY_CLEARANCE_M ** 2) otherIndex = -1;
+        }
+        if (otherIndex >= 0 && move > 0 && a.path === beforePath && a.forward === beforeForward && p.lane) {
           // Try a small step across the lane before stopping or yielding the passage.
           const offset = a.offset;
           const stagedHere = stagedByPath.get(p);
@@ -1575,10 +1607,36 @@ export function buildCrowd(
             otherIndex = -1;
             break;
           }
-          if (otherIndex >= 0) a.offset = offset;
+          if (otherIndex >= 0) {
+            // If a diagonal step is blocked, gain clearance sideways before taking it.
+            if (visibleBlockage) {
+              const away = side.dot(previous) > side.dot(walkerPositions[otherIndex]!) ? 1 : -1;
+              for (const direction of [away, -away]) {
+                a.offset = offset + direction * dt * 7.5;
+                const lateral = sampleWalker(p, a, beforeS, obstacle, lastOffset, dt);
+                const distance = previous.distanceTo(pos);
+                if (distance <= 1e-6 || movementBlocker(i, a.path, previous) >= 0 ||
+                    clearanceSq(pos, obstacle, stagedHere) < REPLY_CLEARANCE_M ** 2) continue;
+                a.s = beforeS;
+                shift = lateral;
+                move = distance;
+                otherIndex = -1;
+                sidestepping = true;
+                break;
+              }
+            }
+            if (otherIndex >= 0) a.offset = offset;
+          }
         }
         if (otherIndex >= 0) {
-          Object.assign(a, beforeMove);
+          a.path = beforePath;
+          a.forward = beforeForward;
+          a.s = beforeS;
+          a.offset = beforeOffset;
+          a.dest = beforeDest;
+          a.hold = beforeHold;
+          a.through = beforeThrough;
+          a.hiddenUntil = beforeHidden;
           p = paths[a.path]!;
           sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
           pos.copy(previous);
@@ -1590,14 +1648,40 @@ export function buildCrowd(
           const otherInQueue = lineOf[otherIndex]! >= 0;
           const shouldTurn = headOn ? otherInQueue || i > otherIndex || other.waiting > 0
             : other.path !== a.path && a.waiting >= 0.3 + (i % 7) * 0.1;
-          const stalled = a.waiting >= 0.75 && !gateIndex.has(a.dest ?? "");
-          if (gi < 0 && (shouldTurn || stalled) && step > 0) {
+          const stalled = a.waiting >= 0.75 && (squeeze || !gateIndex.has(a.dest ?? ""));
+          if (headOn && squeeze && pathGate[a.path]! < 0) {
+            // Give priority to the walker nearer the end it entered from. The
+            // opposing leader and its followers turn together so the rear can move first.
+            const entered = a.forward ? a.s : p.length - a.s;
+            const otherEntered = other.forward ? other.s : p.length - other.s;
+            const yielding = entered > otherEntered || (entered === otherEntered && i > otherIndex) ? a : other;
+            const forward = yielding.forward;
+            for (let j = 0; j < ambientCount; j++) {
+              const follower = agents[j]!;
+              if (follower.path !== a.path || follower.forward !== forward ||
+                  (forward ? follower.s > yielding.s : follower.s < yielding.s)) continue;
+              sample(p, follower.s);
+              follower.turnHeading ??= Math.atan2(forward ? dir.x : -dir.x, forward ? dir.z : -dir.z);
+              follower.forward = !forward;
+              follower.offset = 1.5 - follower.offset;
+              follower.waiting = 0;
+              follower.stalledAt = null;
+              setDest(follower);
+            }
+            if (yielding === a) stall = null;
+            sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
+            pos.copy(previous);
+          } else if (gi < 0 && (shouldTurn || stalled) && step > 0) {
             const previousHeading = Math.atan2(dir.x, dir.z);
             a.forward = !a.forward;
             a.offset = 1.5 - a.offset; // keep the same side of the path when turning around
             const back = a.s + (a.forward ? step : -step);
             shift = sampleWalker(p, a, back, obstacle, lastOffset, dt);
-            if (back >= 0 && back <= p.length && movementBlocker(i, a.path, previous) < 0 &&
+            // A retreat on a bend can briefly bring walkers closer before they move apart.
+            const blockedBack = squeeze && pathGate[a.path]! < 0
+              ? blocker(i, WALKER_GAP_M, previous, PASSING_GAP_M ** 2)
+              : movementBlocker(i, a.path, previous);
+            if (back >= 0 && back <= p.length && blockedBack < 0 &&
                 clearanceSq(pos, obstacle, stagedByPath.get(p)) >= REPLY_CLEARANCE_M ** 2) {
               a.s = back;
               move = step;
@@ -1607,19 +1691,21 @@ export function buildCrowd(
               setDest(a);
             } else {
               // Stay facing the route if there is no room to retreat. The other walker can yield.
-              a.forward = beforeMove.forward;
-              a.offset = beforeMove.offset;
+              a.forward = beforeForward;
+              a.offset = beforeOffset;
               dir.negate();
               pos.copy(previous);
             }
           }
         } else {
           if (replyOffsets) replyOffsets[i] = shift;
-          a.waiting = 0;
+          a.waiting = sidestepping ? a.waiting + dt : 0;
         }
+        if (stall && (a.path !== stall.path || Math.abs(a.s - stall.s) >= (squeeze ? 2 * WALKER_GAP_M : 0.25))) stall = null;
+        if (a.stalledAt !== stall) a.stalledAt = stall;
         a.phase += (move * TAU) / (L.stride * L.sw);
         a.bobPhase += (move * TAU) / 1.45;
-        if (gi >= 0 && a.path === beforeMove.path && a.forward === beforeMove.forward && lineLead[i]) {
+        if (gi >= 0 && a.path === beforePath && a.forward === beforeForward && lineLead[i]) {
           const rem = a.forward ? p.length - a.s : a.s;
           if (rem <= QUEUE_STOP_M + 1e-6) {
             a.hold += dt;
