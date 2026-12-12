@@ -4,7 +4,7 @@ import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Explorer } from "../explorer/explorer.ts";
-import { OPENING_SHOTS } from "../explorer/followCamera.ts";
+import { configureOpeningShot, OPENING_SHOTS, type PreviewOpeningPose } from "../explorer/followCamera.ts";
 import { pixelRatioCap } from "../explorer/pixelRatio.ts";
 import { castAll } from "../explorer/raycast.ts";
 import { prepareRayTrees } from "../explorer/meshBvh.ts";
@@ -367,11 +367,28 @@ export class App {
     const cold = el("div", "cold-open");
     const title = el("div", "cold-open-title");
     const guide = el("button", "primary");
+    const overview = el("button", "cold-open-overview");
+    overview.type = "button";
     const search = el("button", "cold-open-search");
-    cold.append(title, guide, search);
+    const coldActions = el("div", "cold-open-actions");
+    coldActions.append(overview, search);
+    cold.append(title, guide, coldActions);
     cold.hidden = true;
     this.root.classList.toggle("cold-opening", this.coldOpen);
     guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
+    overview.addEventListener("click", () => {
+      if (window.matchMedia?.("(max-width: 720px)")?.matches ?? window.innerWidth <= 720) {
+        this.panelFold.fold();
+        this.ui.sheet.classList.remove("open");
+        // Frame while cold open is active so the overview mode callback keeps the planner folded.
+        this.explorer.frameAll();
+        this.dismissColdOpen();
+        return;
+      }
+      this.dismissColdOpen();
+      this.explorer.frameAll();
+      this.panelFold.open();
+    });
     search.addEventListener("click", () => { this.dismissColdOpen(); this.panelFold.open(true); });
     this.ui.panelEntry.addEventListener("click", () => this.dismissColdOpen());
     this.root.append(cold);
@@ -451,6 +468,7 @@ export class App {
     if (cold) {
       cold.querySelector<HTMLElement>(".cold-open-title")!.textContent = t.coldOpen.title;
       cold.querySelector<HTMLElement>(".primary")!.textContent = t.coldOpen.guide;
+      cold.querySelector<HTMLElement>(".cold-open-overview")!.textContent = t.coldOpen.overview;
       cold.querySelector<HTMLElement>(".cold-open-search")!.textContent = t.coldOpen.search;
     }
     document.documentElement.lang = this.s.lang;
@@ -646,6 +664,9 @@ export class App {
         const bundle = this.s.loaded.bundle;
         const nodeId = jump === "sunshine" ? "sunshine-city-west-plaza" : "c_g2";
         const position = bundle.nodes.find((node) => node.id === nodeId)!.position;
+        const previewSource = this.s.loaded.scene as { nextOpeningPoses?: Record<string, PreviewOpeningPose> } | null;
+        const previewPose = this.explorer.previewNext ? previewSource?.nextOpeningPoses?.[nodeId] : undefined;
+        if (jump === "central") configureOpeningShot(nodeId, previewPose);
         const heading = jump === "sunshine"
           ? spawnHeading(null, null, [
             position,
@@ -654,7 +675,7 @@ export class App {
           : OPENING_SHOTS[nodeId]!.desktop.heading;
         // Leave room above the gates for the overhead Central 2 sign.
         const walking = jump === "central"
-          ? this.explorer.walkFrom({ x: position.x, y: position.y - 1.3, z: position.z! }, heading)
+          ? this.explorer.walkFrom(previewPose?.position ?? { x: position.x, y: position.y - 1.3, z: position.z! }, heading)
           : this.explorer.walkFromNode(bundle, nodeId, heading);
         if (!walking) {
           this.showLoadError(new Error(`Cannot start free walk at ${nodeId}`));
