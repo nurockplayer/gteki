@@ -43,7 +43,7 @@ const STRINGS = {
     station: "駅",
     searchEntry: "探す",
     boot: { title: "新宿", sub: "都営大江戸線" },
-    coldOpen: { title: "新宿 · 都営大江戸線", nextTitle: "紺色のマットを追いかけよう", guide: "ホームまで歩く", search: "行き先をさがす" },
+    coldOpen: { title: "新宿 · 都営大江戸線", nextTitle: "紺色のマットを追いかけよう", guide: "ホームまで歩く", overview: "駅全体マップを見る", search: "行き先をさがす" },
     landmarkPicker: {
       title: "行き先を選ぶ",
       shinjuku: "新宿・大江戸線1番出口",
@@ -322,7 +322,7 @@ const STRINGS = {
     station: "Station",
     searchEntry: "Search",
     boot: { title: "Shinjuku", sub: "Toei Oedo Line" },
-    coldOpen: { title: "Shinjuku · Toei Oedo Line", nextTitle: "Follow the navy mat", guide: "Walk to the platform", search: "Search a destination" },
+    coldOpen: { title: "Shinjuku · Toei Oedo Line", nextTitle: "Follow the navy mat", guide: "Walk to the platform", overview: "View full 3D map", search: "Search a destination" },
     landmarkPicker: {
       title: "Choose a place",
       shinjuku: "Shinjuku · Ōedo Line Exit 1",
