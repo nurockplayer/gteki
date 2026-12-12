@@ -236,6 +236,51 @@ describe("visible crowds recover in narrow station passages", () => {
     expect(maxJump).toBeLessThanOrEqual(1.65 * dt + 1e-4);
     expect(outside).toBeLessThanOrEqual(1e-4);
   }, 60_000);
+
+  it("keeps visible Exit 39 stair walkers moving while the desktop morning camera turns", () => {
+    // Desktop morning preset (150 walkers, seed 7, 60 Hz). Repeated head-on group turns reversed walker 127 back
+    // and forth here, holding it within 0.25 m of its spot for 6.1 s in view of the turned camera.
+    const gates = graph.nodes.filter((node) => node.kind === "ticket_gate").map((node) => node.id);
+    const dt = 1 / 60, count = 150;
+    const crowd = buildCrowd(THREE, ikebukuro, toRenderer, count, new THREE.Texture(), crowdLanes.lanes as Record<string, Lane>, "morning", gates);
+    const mesh = named(crowd, "torso");
+    const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 2000);
+    camera.position.set(174, 32, 179);
+    camera.lookAt(173.51, 29.6, 181.04);
+    const stair = ikebukuro.find((edge) => edge.id === "s39_f__x39")!.geometry.map(({ x, y, z }) => toRenderer(x, y, z!));
+    const closest = new THREE.Vector3();
+    const onStair = (p: THREE.Vector3) => stair.slice(1).some((end, j) => {
+      new THREE.Line3(stair[j]!, end).closestPointToPoint(p, true, closest);
+      return Math.hypot(closest.x - p.x, closest.z - p.z) < 1.5;
+    });
+    const m = new THREE.Matrix4(), feet = new THREE.Vector3(), body = new THREE.Vector3();
+    const frustum = new THREE.Frustum(), viewProj = new THREE.Matrix4();
+    const anchors = Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0));
+    const anchorFrames = new Int32Array(count);
+    let longest = 0, stallAt: number[] = [];
+    for (let frame = 0; frame <= 75 * 60; frame++) {
+      if (frame === 24 * 60) camera.lookAt(173.2, 27.2, 172);
+      camera.updateMatrixWorld(true);
+      frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
+      if (frame) crowd.update(dt, frame * dt);
+      for (let i = 0; i < count; i++) {
+        mesh.getMatrixAt(i, m);
+        feet.setFromMatrixPosition(m);
+        if (m.elements[5] === 0 || !onStair(feet) || !frustum.containsPoint(body.set(feet.x, feet.y + 0.9, feet.z)) ||
+            feet.distanceToSquared(anchors[i]!) >= 0.25 ** 2) {
+          anchors[i]!.copy(feet);
+          anchorFrames[i] = frame;
+        } else if ((frame - anchorFrames[i]!) * dt > longest) {
+          longest = (frame - anchorFrames[i]!) * dt;
+          stallAt = [i, frame * dt, feet.x, feet.y, feet.z];
+        }
+      }
+    }
+    crowd.dispose();
+    console.info(`Ikebukuro Exit 39 desktop morning seed 7 ${new Date().toISOString()} UTC: stall ${longest.toFixed(2)} s at ${stallAt.map((v) => v.toFixed(2))}`);
+    expect(longest).toBeLessThanOrEqual(4);
+  }, 60_000);
 });
 
 describe("ikebukuro crowd", () => {

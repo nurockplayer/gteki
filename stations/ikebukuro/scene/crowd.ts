@@ -22,6 +22,8 @@ interface Agent {
   path: number; forward: boolean; s: number; speed: number; offset: number; phase: number; bobPhase: number; hiddenUntil: number;
   waiting: number;
   stalledAt: { path: number; s: number; time: number } | null;
+  /** Path this walker was turned back on by a head-on group turn; it keeps priority there. */
+  retreat: number;
   /** Rendered heading while easing into a traffic turn. */
   turnHeading?: number;
   /** Node this commuter is walking to (a dead-end), or null when it has no onward route to one. */
@@ -640,7 +642,7 @@ export function buildCrowd(
       k = freePaths.splice(freePaths.length === 1 ? 0 : Math.floor(rand() * freePaths.length), 1)[0]!;
       r = fraction * paths[k]!.length;
     }
-    agents.push({ path: k, forward: rand() < 0.5, s: r, speed: 1.15 + rand() * 0.5, offset: (rand() * 2 - 1) * 0.9, phase: 0, bobPhase: 0, hiddenUntil: -1, dest: null, hold: 0, through: false, waiting: 0, stalledAt: null });
+    agents.push({ path: k, forward: rand() < 0.5, s: r, speed: 1.15 + rand() * 0.5, offset: (rand() * 2 - 1) * 0.9, phase: 0, bobPhase: 0, hiddenUntil: -1, dest: null, hold: 0, through: false, waiting: 0, stalledAt: null, retreat: -1 });
     const a = agents[i]!;
     if (singleFile) {
       a.forward = agents[0]!.forward;
@@ -654,7 +656,7 @@ export function buildCrowd(
   const openingWalker = openingWalk && agents.find(a =>
     paths[a.path]!.id === openingWalk.id && a.forward === openingWalk.forward);
   for (const person of dressing) {
-    agents.push({ path: 0, forward: true, s: 0, speed: person.speed, offset: 0, phase: 0, bobPhase: 0, hiddenUntil: -1, dest: null, hold: 0, through: false, waiting: 0, stalledAt: null });
+    agents.push({ path: 0, forward: true, s: 0, speed: person.speed, offset: 0, phase: 0, bobPhase: 0, hiddenUntil: -1, dest: null, hold: 0, through: false, waiting: 0, stalledAt: null, retreat: -1 });
   }
 
   const low = maxCount <= LOW_QUALITY_MAX_COUNT;
@@ -1654,7 +1656,12 @@ export function buildCrowd(
             // opposing leader and its followers turn together so the rear can move first.
             const entered = a.forward ? a.s : p.length - a.s;
             const otherEntered = other.forward ? other.s : p.length - other.s;
-            const yielding = entered > otherEntered || (entered === otherEntered && i > otherIndex) ? a : other;
+            let yielding = entered > otherEntered || (entered === otherEntered && i > otherIndex) ? a : other;
+            // Never turn a group that is already retreating from an earlier encounter back into it.
+            const retreats = (head: Agent) => agents.some((f, j) => j < ambientCount && f.retreat === a.path &&
+              f.path === a.path && f.forward === head.forward && (head.forward ? f.s <= head.s : f.s >= head.s));
+            const holding = yielding === a ? other : a;
+            if (retreats(yielding) && !retreats(holding)) yielding = holding;
             const forward = yielding.forward;
             for (let j = 0; j < ambientCount; j++) {
               const follower = agents[j]!;
@@ -1666,6 +1673,7 @@ export function buildCrowd(
               follower.offset = 1.5 - follower.offset;
               follower.waiting = 0;
               follower.stalledAt = null;
+              follower.retreat = a.path;
               setDest(follower);
             }
             if (yielding === a) stall = null;
