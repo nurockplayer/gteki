@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
-import { createRouter } from "@gteki/navigation";
+import { createRouter, routePolyline } from "@gteki/navigation";
 import { ESCALATOR_MPS } from "@gteki/scene-api";
+import { guideDetourJoin } from "../../../apps/web/src/explorer/guideStops.ts";
+import { cumulativeLengths, samplePolyline } from "../../../apps/web/src/explorer/walker.ts";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import plan from "../data/plan.json" with { type: "json" };
@@ -9,6 +11,64 @@ import { buildOpeningCommuter } from "../gteki/episode-commuter.ts";
 import { crowdEdges } from "../gteki/explorer-crowd.ts";
 import buildEpisode from "../gteki/shinjuku-episode.ts";
 import { buildLayout, stairShaftGroups, type Plan, type XYZ } from "../scene/layout.ts";
+
+it("B1 glove retrieval", () => {
+  const { bundle } = loadShinjukuBundle();
+  const router = createRouter(bundle);
+  const route = router.route(
+    bundle.pois.find(poi => poi.id === "poi:exit:1")!.connectorNodeIds,
+    bundle.pois.find(poi => poi.id === "poi:platform:oedo")!.connectorNodeIds,
+    { fare: "ticketed", stepFree: false },
+  );
+  if (!route.ok) throw new Error(`Platform route failed: ${route.reason}`);
+  const branch = bundle.edges.find(edge => edge.id === "e:b7887b29a2754c69b88938267d6a04c8")!;
+  expect(branch).toMatchObject({ paid: false, mode: "walk", direction: "both", lengthM: 3.4 });
+  expect(route.nodeIds).toContain(branch.from);
+  expect(route.nodeIds).not.toContain(branch.to);
+  const { nodeZ } = buildLayout(bundle, plan as unknown as Plan);
+  const at = (id: string) => {
+    const { position } = bundle.nodes.find(node => node.id === id)!;
+    return new THREE.Vector3(position.x, nodeZ.get(id)!, -position.y);
+  };
+  const envMap = new THREE.Texture();
+  const { edges, lanes } = crowdEdges(bundle, id => nodeZ.get(id)!);
+  const crowd = buildCrowd(THREE, edges, (x, y, z) => new THREE.Vector3(x, z, -y), 1, envMap, lanes);
+  const commuter = buildOpeningCommuter(THREE, crowd.commuterParts, envMap, new THREE.Vector3(-55.96, -8, -210.32), 0.95);
+  const episode = buildEpisode(THREE, crowd.commuterParts, envMap, -8, commuter, undefined, undefined, { bundle, nodeZ });
+  try {
+    const detour = episode.gloveDetour;
+    expect(detour?.root.getObjectByName("episode-glove"), "a glove is staged on the unpaid branch").toBeDefined();
+    const glove = detour!.root.getObjectByName("episode-glove")!;
+    const owner = detour!.root.getObjectByName("episode-glove-owner")!;
+    const branchLine = new THREE.Line3(at(branch.from), at(branch.to));
+    const target = glove.getWorldPosition(new THREE.Vector3());
+    const cat = branchLine.closestPointToPoint(target, true, new THREE.Vector3());
+    expect(cat.distanceTo(at(branch.to))).toBeLessThan(1);
+    expect(cat.distanceTo(target)).toBeLessThan(0.6);
+    expect(detour!.startSniff(at(branch.from))).toBeNull();
+    episode.update(3);
+    expect(owner.visible).toBe(false);
+    expect(detour!.startSniff(cat)).toEqual(target);
+    for (let frame = 0; frame < 120; frame++) episode.update(1 / 60);
+    expect(owner.visible).toBe(true);
+    expect(glove.parent!.name).toBe("hand");
+
+    const points = routePolyline(bundle, route).map(({ x, y, z }) => new THREE.Vector3(x, z, -y));
+    const lengths = cumulativeLengths(points);
+    const join = guideDetourJoin(points, lengths, at(branch.from))!;
+    expect(join.point.distanceTo(cat)).toBeGreaterThan(2);
+    expect(join.point.distanceTo(branchLine.start)).toBeLessThan(0.3);
+    const onward = samplePolyline(points, lengths, join.s + 1);
+    const towardGate = at(route.nodeIds[route.nodeIds.indexOf(branch.from) + 1]!);
+    expect(new THREE.Vector3(onward.x, onward.y, onward.z).distanceTo(towardGate))
+      .toBeLessThan(join.point.distanceTo(towardGate));
+  } finally {
+    episode.dispose();
+    commuter.dispose();
+    crowd.dispose();
+    envMap.dispose();
+  }
+});
 
 it("shaft cues", () => {
   const { bundle } = loadShinjukuBundle();

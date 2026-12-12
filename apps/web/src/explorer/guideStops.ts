@@ -1,5 +1,24 @@
 import type { Instruction, PolylinePoint } from "@gteki/navigation";
 import { instructionPoints } from "@gteki/navigation";
+import { Line3, Vector3 } from "three";
+
+/** Project the branch mouth onto the running guide, including its navmesh-snapped path. */
+export function guideDetourJoin(points: readonly Vector3[], lengths: readonly number[], entrance: Vector3) {
+  const line = new Line3(), point = new Vector3();
+  let distanceSq = Infinity;
+  let join: { point: Vector3; s: number } | undefined;
+  for (let i = 1; i < points.length; i++) {
+    line.set(points[i - 1]!, points[i]!);
+    if (lengths[i] === lengths[i - 1]) continue;
+    const t = line.closestPointToPointParameter(entrance, true);
+    line.at(t, point);
+    const gapSq = point.distanceToSquared(entrance);
+    if (gapSq >= distanceSq) continue;
+    distanceSq = gapSq;
+    join = { point: point.clone(), s: lengths[i - 1]! + (lengths[i]! - lengths[i - 1]!) * t };
+  }
+  return join;
+}
 
 /** Where the guide must stop for each wait instruction: its index and the polyline point it happens at. */
 export function guideStops(polyline: readonly PolylinePoint[], instructions: readonly Instruction[]): { instruction: number; point: number }[] {

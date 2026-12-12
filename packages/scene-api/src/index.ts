@@ -127,6 +127,10 @@ export interface StationScene {
   rideCue?(position: THREE.Vector3, riding: boolean): number | undefined;
   /** Start optional presentation downloads after the host renders its first controllable walk frame. */
   startPlayablePresentation?(): void;
+  /** An optional walk off a running guide at a route junction, in renderer coordinates. */
+  guideDetour?(): { entrance: THREE.Vector3; end: THREE.Vector3; junctionId: string; ownerPosition?: THREE.Vector3 } | undefined;
+  /** Begin sniffing a reachable prop and return its renderer-space focus. */
+  startSniff?(position: THREE.Vector3): THREE.Vector3 | null;
   /** The reachable prop's world position; null outside its interaction window. */
   swatTarget?(position: THREE.Vector3): THREE.Vector3 | null;
   /** Returns the avatar's per-frame motion and the weight of the paw reach. */

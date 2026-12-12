@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
+import type { StationBundle } from "@gteki/schema";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import { buildCommuter, propCorners, type buildOpeningCommuter } from "./episode-commuter.ts";
@@ -295,10 +296,113 @@ function shaftCues(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture,
   };
 }
 
-export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, floorY: number, commuter: ReturnType<typeof buildOpeningCommuter>, runs?: readonly Run[], stageCommuter?: StageCommuter) {
+function b1Glove(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, bundle: StationBundle, nodeZ: ReadonlyMap<string, number>) {
+  const branch = bundle.edges.find(edge => edge.id === "e:b7887b29a2754c69b88938267d6a04c8")!;
+  const position = (id: string) => {
+    const { x, y } = bundle.nodes.find(node => node.id === id)!.position;
+    return new T.Vector3(x, nodeZ.get(id)!, -y);
+  };
+  const entrance = position(branch.from), end = position(branch.to);
+  const along = end.clone().sub(entrance).setY(0).normalize();
+  const side = new T.Vector3(-along.z, 0, along.x);
+  const root = new T.Group();
+  root.name = "episode-glove-detour";
+
+  const glove = new T.Group();
+  glove.name = "episode-glove";
+  const wool = new T.MeshStandardMaterial({ color: 0xb51427, roughness: 1 });
+  const cuff = new T.MeshStandardMaterial({ color: 0xffe8bf, emissive: 0xffe8bf, emissiveIntensity: 0.11, roughness: 1 });
+  const piece = (width: number, height: number, length: number, x: number, z: number, yaw = 0, material = wool) => {
+    const mesh = new T.Mesh(new RoundedBoxGeometry(width, height, length, 1, 0.014), material);
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = yaw;
+    glove.add(mesh);
+  };
+  piece(0.155, 0.027, 0.123, 0, 0);
+  piece(0.045, 0.024, 0.101, -0.083, 0.007, -0.78); // Thumb
+  piece(0.038, 0.024, 0.107, -0.060, 0.094, -0.19);
+  piece(0.038, 0.024, 0.122, -0.012, 0.103, -0.04);
+  piece(0.036, 0.024, 0.108, 0.034, 0.097, 0.13);
+  piece(0.034, 0.024, 0.085, 0.075, 0.081, 0.31);
+  piece(0.137, 0.032, 0.060, 0, -0.076, 0, cuff);
+  glove.position.copy(end).addScaledVector(along, -0.25).addScaledVector(side, -0.44);
+  glove.position.y += 0.020;
+  glove.rotation.y = Math.atan2(along.x, along.z) + 2.5;
+  root.add(glove);
+  const target = glove.position.clone();
+
+  const owner = buildCommuter(T, parts, envMap, 0x7c594a, 0x394653);
+  owner.root.name = "episode-glove-owner";
+  owner.root.visible = false;
+  const facing = along.clone().addScaledVector(side, 1.28).normalize();
+  owner.root.rotation.y = Math.atan2(facing.x, facing.z);
+  root.add(owner.root);
+  const hips = owner.chest.parent!;
+  const standY = hips.position.y;
+  const arm = owner.limbs[0]!;
+  const grip = new T.Vector3(0, -0.075, 0);
+  const smooth = T.MathUtils.smoothstep;
+  let elapsed = -1;
+  const pose = (bend: number, stride: number, lift = 0) => {
+    hips.position.y = standY - 0.57 * bend;
+    owner.chest.rotation.x = 0.72 * bend;
+    owner.head.rotation.x = 0.15 - 0.57 * bend;
+    arm.shoulder.rotation.x = -0.06 - 0.86 * bend - 0.45 * lift;
+    arm.elbow.rotation.x = -0.19 + 0.13 * bend - 0.65 * lift;
+    for (const [i, { ankle, shoulder }] of owner.limbs.entries()) {
+      const knee = ankle.parent!, thigh = knee.parent!;
+      const swing = (i ? 1 : -1) * stride;
+      thigh.rotation.x = -0.32 - 0.98 * bend + swing * 0.36;
+      const shin = 0.32 + 0.86 * bend + Math.max(0, -swing) * 0.32;
+      knee.rotation.x = shin - thigh.rotation.x;
+      ankle.rotation.x = -shin;
+      if (i) shoulder.rotation.x = -0.48 + 0.28 * swing;
+    }
+  };
+  pose(1, 0);
+  const wristOffset = arm.hand.localToWorld(grip.clone());
+  const pickup = glove.localToWorld(new T.Vector3(0, 0, -0.076)).sub(wristOffset).setY(end.y);
+  const approach = pickup.clone().addScaledVector(facing, -1.15);
+  owner.root.position.copy(approach);
+  pose(0, 0);
+
+  return {
+    root,
+    entrance,
+    end,
+    junctionId: branch.from,
+    ownerPosition: owner.root.position,
+    startSniff(cat: THREE.Vector3) {
+      if (elapsed >= 0 || cat.distanceToSquared(target) > 0.65 ** 2) return null;
+      elapsed = 0;
+      return target.clone();
+    },
+    update(dt: number) {
+      if (elapsed < 0 || elapsed >= 2.9) return;
+      elapsed = Math.min(2.9, elapsed + dt);
+      owner.root.visible = elapsed >= 0.4;
+      const walk = smooth(elapsed, 0.4, 1.28);
+      owner.root.position.lerpVectors(approach, pickup, walk);
+      const bend = smooth(elapsed, 1.18, 1.82) * (1 - smooth(elapsed, 2.17, 2.79));
+      const stride = Math.sin(walk * 4 * Math.PI) * (1 - bend);
+      pose(bend, stride, 0.48 * smooth(elapsed, 1.82, 2.10) + 0.52 * smooth(elapsed, 2.17, 2.9));
+      if (elapsed >= 1.82 && glove.parent === root) arm.hand.attach(glove);
+    },
+    dispose() {
+      root.removeFromParent();
+      owner.dispose();
+      for (const mesh of glove.children as THREE.Mesh[]) mesh.geometry.dispose();
+      wool.dispose();
+      cuff.dispose();
+    },
+  };
+}
+
+export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, floorY: number, commuter: ReturnType<typeof buildOpeningCommuter>, runs?: readonly Run[], stageCommuter?: StageCommuter, station?: { bundle: StationBundle; nodeZ: ReadonlyMap<string, number> }) {
   const recognition = b4Recognition(T, commuter, stageCommuter);
   const payoff = platformPayoff(T, commuter);
   const shaft = runs && shaftCues(T, parts, envMap, commuter, runs);
+  const gloveDetour = station && b1Glove(T, parts, envMap, station.bundle, station.nodeZ);
   const owner = buildCommuter(T, parts, envMap, 0x38756c, 0x40394c);
   owner.root.name = "episode-fruit-owner";
   // Keep the shoes and bag clear of the B1 guide strip and the overhead sign sightline.
@@ -378,6 +482,7 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
   return {
     root: owner.root,
     rider: shaft?.rider,
+    gloveDetour,
     rideCue(position: THREE.Vector3, riding: boolean) { return shaft?.approach(position, riding); },
     approach(position: THREE.Vector3) {
       if (payoff.approach(position)) recognition.finish();
@@ -408,6 +513,7 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
     update(dt: number, stationAudio?: SceneContext["audio"]) {
       recognition.update(dt, stationAudio);
       payoff.update(dt);
+      gloveDetour?.update(dt);
       if (elapsed === undefined || elapsed >= 3.5) return;
       const previous = elapsed;
       elapsed = Math.min(3.5, elapsed + dt);
@@ -435,6 +541,7 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
     },
     dispose() {
       shaft?.dispose();
+      gloveDetour?.dispose();
       owner.root.removeFromParent();
       owner.dispose();
       for (const geometry of bagParts) geometry.dispose();
