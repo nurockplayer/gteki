@@ -475,7 +475,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         instance(group,downlight,glow,discs);
       }
       if(l.counters.length){
-        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.aisleEnd?[]:l.figures,lumine,l.seating,newoman,l.aisleEnd);
+        const menuPanels = newoman || (plan.input.store.id === "esola-ikebukuro" && l.floor.level === "1F");
+        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.aisleEnd?[]:l.figures,lumine,l.seating,menuPanels,l.aisleEnd);
         retain(display.geometry);materials.push(display.material);group.add(display);
       }
       if(l.aisleEnd)for(const [x,z] of l.figures){
@@ -485,7 +486,13 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         figure.add(new THREE.Mesh(retain(mannequinGeometry(THREE)),finish));group.add(figure);
       }
       const accents:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
-      for(const {x,z,facing,kind,showcaseWidth,listing,goods} of l.counters){
+      for(const {x,z,facing,kind,showcaseWidth,listing,goods,islandDisplay} of l.counters){
+        if(islandDisplay==="watch"||islandDisplay==="jewellery"){
+          const span=(showcaseWidth??l.counterWidth)-0.24;
+          glassPieces.push(cube(x,l.y+1.17,z,0.92,0.018,span));
+          glassPieces.push(cube(x+facing*0.45,l.y+1.055,z,0.018,0.23,span));
+          for(const side of [-1,1])glassPieces.push(cube(x,l.y+1.055,z+side*span/2,0.92,0.23,0.018));
+        }
         if(kind==="accessories" && goods && l.floor.tenants[listing!]!.category==="Jewelry"){
           const span=showcaseWidth!-0.66;
           glassPieces.push(cube(x-facing*0.44,l.y+0.94,z,1.16,0.018,span));

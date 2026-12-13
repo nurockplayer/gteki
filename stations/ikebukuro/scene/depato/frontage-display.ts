@@ -3,7 +3,7 @@
 import type * as T from "three";
 import { retailShell, type depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
 
-type Style = readonly [accent: string, counter: string, trim: string, signature?: "cosmetics" | "arcade" | "concourse" | "attractions" | "observatory", landmarks?: readonly string[]];
+type Style = readonly [accent: string, counter: string, trim: string, signature?: "cosmetics" | "arcade" | "concourse" | "attractions" | "observatory" | "accessories", landmarks?: readonly string[]];
 const styles: Record<string, Style> = {
   "isetan-shinjuku-main": ["#1F5D4A", "#fff4db", "#463026", "cosmetics", ["ジバンシイ", "ボナベンチュラ", "アルビオン"]],
   "isetan-shinjuku-mens": ["#B08D57", "#464344", "#292628"],
@@ -15,7 +15,7 @@ const styles: Record<string, Style> = {
   "lumine-est-shinjuku": ["#F0705A", "#fffaf3", "#563935", "arcade", ["LILY BROWN"]],
   "newoman-shinjuku": ["#C9A227", "#fff5de", "#826044"],
   "seibu-ikebukuro": ["#1E4FA3", "#e6ddcd", "#443c36"],
-  "tobu-ikebukuro": ["#7A2E3A", "#e6ddcd", "#513039"],
+  "tobu-ikebukuro": ["#7A2E3A", "#e6ddcd", "#513039", "accessories"],
   "sunshine-city-alpa": ["#F2B400", "#fff0cd", "#694b36", "concourse"],
   "sunshine-city-world-import-mart": ["#1AA5C8", "#e0e7e9", "#435261", "attractions"],
   "sunshine-city-60": ["#2D3A8C", "#5b5551", "#362e30", "observatory"],
@@ -119,7 +119,7 @@ export function buildFrontageDisplay(
       }
     }
   };
-  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind, display, goods: caseTones }, i) => {
+  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind, display, islandDisplay, goods: caseTones }, i) => {
     const span = (showcaseWidth ?? width) - 0.16;
     const fasciaSpan = Math.min(palette ? 3.35 : 1.8, span);
     const fasciaDepth = palette ? 0.52 : 0.31;
@@ -131,6 +131,68 @@ export function buildFrontageDisplay(
     };
     const tenant = listing === undefined ? undefined : floor.tenants[listing];
     const tenantCategory = tenant?.category ?? "";
+    if (kind === "island") {
+      const signY = fasciaHeight(clear, true, true);
+      const band = palette!.band;
+      box(0, 0.385, 0, 1.04, 0.77, span, accent);
+      box(0, 0.045, 0, 1.06, 0.09, span, "#41363d");
+      box(0, 0.825, 0, 1.08, 0.11, span, band);
+      for (const side of [-1, 1]) {
+        box(0.34, (0.88 + signY - 0.16) / 2, side * (span / 2 - 0.095), 0.055, signY - 0.16 - 0.88, 0.055, trim);
+      }
+      box(0.34, signY, 0, 0.16, 0.32, span - 0.06, band);
+
+      if (islandDisplay === "watch" || islandDisplay === "jewellery") {
+        box(0, 0.92, 0, 0.94, 0.08, span - 0.08, "#382f38");
+        for (const side of [-1, 1]) {
+          box(0, 1.17, side * (span / 2 - 0.052), 0.92, 0.024, 0.024, trim);
+        }
+      } else {
+        box(-0.20, 0.955, 0, 0.54, 0.15, span - 0.10, band, 0.86);
+      }
+
+      const tones = goodsFamilies[listing! % goodsFamilies.length]!;
+      for (const [j, tone] of tones.entries()) {
+        const dz = (j - 1) * span * 0.30;
+        switch (islandDisplay) {
+          case "beauty": {
+            const h = 0.16 + j * 0.035;
+            box(-0.18, 1.03 + h / 2, dz, 0.16, h, 0.17, tone);
+            box(-0.18, 1.05 + h, dz, 0.085, 0.04, 0.09, "#59444c");
+            box(0.23, 0.95, dz, 0.22, 0.14, 0.23, tone, 1.18);
+            break;
+          }
+          case "watch":
+            box(0.05, 1.015, dz, 0.33, 0.11, 0.15, "#60515b");
+            box(0.06, 1.08, dz, 0.25, 0.025, 0.061, "#b5997b");
+            box(0.08, 1.103, dz, 0.10, 0.04, 0.105, "#e7d7ae");
+            break;
+          case "jewellery":
+            box(-0.11, 1.035, dz, 0.22, 0.15, 0.22, "#704c65");
+            box(0.013, 1.065, dz, 0.03, 0.06, 0.14, "#e9c494", 1, 0.35);
+            box(0.225, 0.99, dz, 0.13, 0.06, 0.12, "#c3adbc");
+            break;
+          case "luggage": {
+            const rear = j === 1;
+            const dx = rear ? -0.19 : 0.22, base = rear ? 1.03 : 0.88;
+            const h = 0.24 + j * 0.055;
+            box(dx, base + h / 2, dz, 0.23, h, 0.26, tone);
+            box(dx + 0.12, base + h / 2, dz, 0.02, h * 0.79, 0.045, "#443941");
+            box(dx, base + h + 0.025, dz, 0.06, 0.05, 0.13, "#443941");
+            break;
+          }
+          case "shoes":
+            box(0.13, 0.935, dz, 0.42, 0.11, 0.21, tone);
+            box(0.01, 1.01, dz, 0.18, 0.13, 0.20, tone);
+            box(-0.23, 1.095, dz + 0.04, 0.27, 0.13, 0.16, tone, 0.78);
+            break;
+          default:
+            bag(0.23, 1.0, dz, tone, "#56434b");
+            break;
+        }
+      }
+      return;
+    }
     if (kind) {
       const ivory = wall ?? "#e5d7bd", brass = palette?.accent ?? "#a98c68";
       const lit = parcoB1 ? "#ffe5b8" : wall ?? "#fffaf0", band = palette?.band ?? lit, panelBrightness = palette ? 1 : 1.1;
@@ -179,7 +241,7 @@ export function buildFrontageDisplay(
         if (kind === "boutique" && palette) {
           const variant = apparelVariant(tenant!.ja);
           apparel(box, aisleFacing ? 0.12 : lumine ? -0.18 : -0.58, span,
-            lumine || aisleFacing ? 0 : aisleEnd ? variant % 2 : variant, caseTones);
+            lumine || aisleFacing || illustrated === "accessories" ? 0 : aisleEnd ? variant % 2 : variant, caseTones);
         } else if (kind === "boutique") {
           box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
           for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
@@ -208,7 +270,7 @@ export function buildFrontageDisplay(
               }
             }
           }
-        } else if (caseTones && /^(Jewelry|ジュエリー・アクセサリー|時計)$/u.test(tenantCategory)) {
+        } else if (illustrated === "accessories" || (caseTones && /^(Jewelry|ジュエリー・アクセサリー|時計)$/u.test(tenantCategory))) {
           const caseSpan = span - 0.5;
           box(-0.44, 0.27, 0, 1.18, 0.54, caseSpan, ivory);
           box(-0.44, 0.54, 0, 1.18, 0.025, caseSpan, "#b7b2ad");
@@ -218,7 +280,8 @@ export function buildFrontageDisplay(
             box(-0.44, 0.94, dz, 1.18, 0.026, 0.036, "#b7b2ad");
             box(0.15, 0.745, dz, 0.036, 0.39, 0.036, "#b7b2ad");
           }
-          for (const [j, tone] of caseTones.entries()) {
+          const tones = caseTones ?? goodsFamilies[i % goodsFamilies.length]!;
+          for (const [j, tone] of tones.entries()) {
             const dz = (j - 1) * 0.97;
             if (tenantCategory === "時計") {
               box(-0.44, 0.585, dz, 0.57, 0.07, 0.74, "#454049");

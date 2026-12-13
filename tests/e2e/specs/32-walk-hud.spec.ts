@@ -84,7 +84,7 @@ test("changing guide speed keeps the walk paused until the menu closes @phone", 
   await page.setViewportSize({ width: 390, height: 844 });
   await installBootFrameProbe(page);
   await page.addInitScript(PROBE_SCRIPT);
-  await page.goto("/");
+  await page.goto("/?station=shinjuku");
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
   await waitBootLift(page, info);
   await settleFrames(page, "cold open");
