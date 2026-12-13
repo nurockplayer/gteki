@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { URL as NodeURL } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { createRouter, DEFAULT_PROFILE, describeRoute, routeBetween, routePolyline, type Instruction, type PolylinePoint } from "@gteki/navigation";
 import * as THREE from "three";
 import { Group, PerspectiveCamera, Quaternion, Vector3 } from "three";
@@ -10,7 +13,8 @@ import { depatoPreviewBundle } from "../../../../stations/shinjuku/scene/depato.
 import { openingPose } from "../../../../stations/shinjuku/gteki/scene.ts";
 import plan from "../../../../stations/shinjuku/data/plan.json";
 import { slabGeometry } from "../../../../stations/shinjuku/scene/build.ts";
-import { buildLayout, railingWalls, type Plan } from "../../../../stations/shinjuku/scene/layout.ts";
+import { layoutInputKey, readLayoutBake } from "../../../../stations/shinjuku/scene/layout-bake.ts";
+import { railingWalls, type Plan } from "../../../../stations/shinjuku/scene/layout.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { instructionStartsM } from "../explorer/guideSteps.ts";
 import { labelState, OcclusionSweep } from "../explorer/labelVisibility.ts";
@@ -24,7 +28,11 @@ it("keeps the next-mode cold-open guide on the B1 shop-row route after changing 
   const bundle = depatoPreviewBundle(baseBundle);
   const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
   const destination = bundle.pois.find(p => p.id === "poi:platform:oedo")!;
-  const layout = buildLayout(baseBundle, plan as Plan);
+  // The guide needs real collision geometry, but it does not need to rebuild the station layout.
+  const bake = new NodeURL("../../../../stations/shinjuku/data/layout-baked.bin", import.meta.url);
+  const snapshot = readLayoutBake(gunzipSync(readFileSync(bake)).toString("utf8"), layoutInputKey(baseBundle, plan as Plan), true);
+  if (!snapshot) throw new Error("Shinjuku layout bake is stale; run bake:layout");
+  const { layout } = snapshot;
   const level = layout.levels.find(l => l.floorId === "toei-nwd-m1")!;
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const ground = [...level.slabs, ...layout.pads, ...layout.linkStrips].filter(p => p.z === level.z)
