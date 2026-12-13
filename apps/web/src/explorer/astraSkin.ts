@@ -13,7 +13,8 @@ export function astraSkinRequested(search: string): boolean {
   return new URLSearchParams(search).get("skin") !== "legacy";
 }
 
-const noise = /* glsl */ `
+/** Value noise shared by the Astra shaders. */
+export const astraNoiseGLSL = /* glsl */ `
 float hash(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * .1031);
   p3 += dot(p3, p3.yzx + 33.33);
@@ -25,6 +26,7 @@ float noise(vec2 p) {
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
 `;
+const noise = astraNoiseGLSL;
 
 const vertexShader = /* glsl */ `
   varying vec3 col, n, world;
