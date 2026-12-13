@@ -544,7 +544,7 @@ describe("default cat stair framing", () => {
   });
 
   it.each([["shinjuku", 50], ["ikebukuro", 55]])("uses waist-level walk framing and skips default body-clearance casts in %s", (key, fov) => {
-    const state = Object.assign(cameraStand(), { station: { key }, catAvatar: true, camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch });
+    const state = Object.assign(cameraStand(), { station: { key }, catAvatar: true, camDistance: 1.9, pitch: -0.069 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2));
     floor.position.y = -0.01;
     floor.updateMatrixWorld(true);
@@ -554,9 +554,9 @@ describe("default cat stair framing", () => {
     // Includes the final boom collision cast, with no default body-clearance casts.
     expect(casts).toHaveBeenCalledTimes(4);
     expect(state.camera.position.x).toBeCloseTo(0.2, 10);
-    expect(state.camera.position.y).toBeCloseTo(0.95, 2);
-    expect(state.camera.position.z).toBeCloseTo(1.860, 3);
-    expect(state.camera.getWorldDirection(new THREE.Vector3()).y).toBeCloseTo(-0.106, 3);
+    expect(state.camera.position.y).toBeCloseTo(0.945918113, 8);
+    expect(state.camera.position.z).toBeCloseTo(1.860394369, 8);
+    expect(state.camera.getWorldDirection(new THREE.Vector3()).y).toBeCloseTo(-0.10608480954658735, 10);
     expect(state.setFov.mock.lastCall?.[0]).toBe(fov);
   });
 
@@ -615,12 +615,12 @@ describe("default cat stair framing", () => {
   });
 
   it.each(["flat", "free walk", "escalator"])("uses waist-level %s framing", (mode) => {
-    const state = Object.assign(cameraStand(), { catAvatar: true, mode: mode === "free walk" ? "walk" : "guide", camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch });
+    const state = Object.assign(cameraStand(), { catAvatar: true, mode: mode === "free walk" ? "walk" : "guide", camDistance: 1.9, pitch: -0.069 });
     const spanMode = mode === "escalator" ? "escalator" : "walk";
     state.guide = { s: 1, spans: [{ fromS: 0, toS: 10, maxMps: 0.9, scales: true, mode: spanMode }] };
     for (let i = 0; i < 120; i++) place(state);
-    const pose = followPose(new THREE.Vector3(0, FOLLOW_CAT.pivotY, 0), 0, FOLLOW_CAT.pitch, 0.2, FOLLOW_CAT.lift, 0);
-    expect(state.camera.position.distanceTo(pose.pivot.clone().addScaledVector(pose.back, FOLLOW_CAT.distance))).toBeLessThan(0.001);
+    const pose = followPose(new THREE.Vector3(0, 0.56, 0), 0, -0.069, 0.2, 0.138, 0);
+    expect(state.camera.position.distanceTo(pose.pivot.clone().addScaledVector(pose.back, 1.9))).toBeLessThan(0.001);
     expect(state.setFov.mock.lastCall?.[0]).toBe(mode === "escalator" ? 60 : 50);
   });
 
