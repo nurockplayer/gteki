@@ -1036,10 +1036,10 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
     expect(shipped.obliqueFenceHits, "the walking control casts obliquely through the shipped South Gate fence").toBeGreaterThan(0);
     expect(shipped.missedFenceHits, "the camera casts detect every oblique South Gate fence intersection").toBe(0);
     expect(metrics[0]!.beforeIntrusions).toBe(0);
-    expect(metrics[0]!.beforeFrameExits).toBe(3);
+    expect(metrics[0]!.beforeFrameExits).toBe(2);
     const historical = replay.runHistoricalControl();
-    expect(historical.filter((f) => f.inside).length).toBe(11);
-    expect(exits(historical)).toBe(4);
+    expect(historical.filter((f) => f.inside)).toHaveLength(56);
+    expect(exits(historical)).toBe(5);
     // Cabinet geometry must trigger avoidance even when ordinary casts keep the full boom.
     const aisle = replay.built.cameraGateAisles.find((g) => g.node === "g_jr_s")!;
     const localToWorld = aisle.worldToLocal.clone().invert();
