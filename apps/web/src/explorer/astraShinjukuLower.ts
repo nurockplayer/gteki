@@ -2,7 +2,7 @@
 // Concourses B2–B5 take the B1 treatment per hall (timber soffit with cased luminaires on each hall's
 // own axis, ivory cladding on a dark skirt, honed-floor mirror on the eye's level, high tier only).
 // Stair and escalator shafts take the rally stair finishes (slate soffit, ivory walls, alloy nosings and
-// rails). The Oedo platform takes the rally Metro language (connections.ts metro(): cream walls with
+// rails). The Oedo platform takes the rally Metro language (metro.ts metro(): cream walls with
 // line-colour bands, grey ceiling with lit cross strips, alloy-and-glass platform doors) in the real
 // Oedo magenta. Station fittings shared by every level (treads, rails, gates, tactile) take the rally's
 // indoor finish. Look only: walk, collision, routes, signs and the B6/B7 identity boards are untouched.
@@ -29,7 +29,7 @@ const FITTINGS: Record<string, [RallyFinish, number]> = {
   "mat.escStep": ["alloy", 0x8d9597],
   "mat.rubber": ["paint", 0x16191b],
   "mat.glass": ["glass", 0x91abb8],
-  "mat.tactile": ["paint", 0xffd25a],
+  "mat.tactile": ["paint", 0xfff1c8],
   "mat.gateBody": ["alloy", 0xb6bfc5],
   "mat.gateTop": ["alloy", 0x29373d],
   "mat.gateIc": ["lit", 0x58e3ff],
@@ -68,7 +68,7 @@ function fittingFor(material: THREE.Material): [RallyFinish, number] | null {
 }
 
 /**
- * Dress Shinjuku below B1 (and the shared fittings) in the rally's look. Returns a disposer that restores
+ * Dress Shinjuku below B1 in the rally's look (fittings: dressShinjukuFittings). Returns a disposer that restores
  * every swapped material and fixture and removes what it added.
  */
 export function dressShinjukuLower(root: THREE.Object3D, camera: THREE.Camera, search: string, mirror: boolean): () => void {
@@ -165,34 +165,6 @@ export function dressShinjukuLower(root: THREE.Object3D, camera: THREE.Camera, s
     }
   }
 
-  // Fittings everywhere below the street (B1 included): treads, nosings, rails, gates, tactile, platform doors.
-  const finishes = new Map<THREE.Material, THREE.ShaderMaterial>();
-  let fittings = 0;
-  root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) || object instanceof THREE.SkinnedMesh || object.userData.astraSkin === false) return;
-    const original = object.material;
-    let changed = false;
-    const next = ([original].flat() as THREE.Material[]).map((m) => {
-      if (m instanceof THREE.ShaderMaterial) return m;
-      if (!finishes.has(m)) {
-        // Decorative vending machines and kiosks (scene-api wallProps): unlit vertex colours take the rally paint.
-        const fit = object.name.startsWith("wall-props:") && m instanceof THREE.MeshBasicMaterial ? ["paint", 0xffffff] as [RallyFinish, number] : fittingFor(m);
-        if (!fit) return m;
-        const source = m as THREE.MeshStandardMaterial;
-        const twin = rallyFinish(fit[0], fit[1], { map: m.name === "mat.tactile" || m.name === "mat.escStep" ? source.map : null,
-          vertexColors: source.vertexColors, name: `astra-${fit[0]}:${m.name}`, side: source.side });
-        finishes.set(m, twin);
-        owned.push(twin);
-      }
-      changed = true;
-      return finishes.get(m)!;
-    });
-    if (!changed) return;
-    swapped.push([object, original]);
-    object.material = Array.isArray(original) ? next : next[0]!;
-    fittings++;
-  });
-  stats.fittings = fittings;
   stats.hiddenStrips = hidden.length;
   root.userData.astraLower = stats;
 
@@ -209,5 +181,53 @@ export function dressShinjukuLower(root: THREE.Object3D, camera: THREE.Camera, s
       strips.instanceMatrix.needsUpdate = true;
     }
     delete root.userData.astraLower;
+  };
+}
+
+/**
+ * Fittings everywhere below the street (B1 included): treads, nosings, rails, gates, tactile, platform doors,
+ * escalator kits. Runs on every dresser pass, since escalator kits and approach lanes join the scene after
+ * load; meshes already converted hold ShaderMaterials and are skipped. Returns null when nothing changed.
+ */
+export function dressShinjukuFittings(root: THREE.Object3D): (() => void) | null {
+  const swapped: Array<[THREE.Mesh, THREE.Material | THREE.Material[]]> = [];
+  const owned: THREE.ShaderMaterial[] = [];
+  const finishes = new Map<THREE.Material, THREE.ShaderMaterial>();
+  let fittings = 0;
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh) || object instanceof THREE.SkinnedMesh || object.userData.astraSkin === false) return;
+    const original = object.material;
+    let changed = false;
+    const next = ([original].flat() as THREE.Material[]).map((m) => {
+      if (m instanceof THREE.ShaderMaterial) return m;
+      if (!finishes.has(m)) {
+        // Decorative vending machines and kiosks (scene-api wallProps): unlit vertex colours take the rally paint.
+        const source = m as THREE.MeshStandardMaterial;
+        // Escalator kit (kit/load.ts): one palette atlas for the whole unit, its LEDs in the emissive map. The
+        // global skin would read the atlas's emissive as a lamp and paint the unit flat white, so take it here.
+        const palette = /^gteki_palette(_blend)?$/.exec(m.name) && source.isMeshStandardMaterial ? /_blend$/.test(m.name) ? "glass" : "paint" : null;
+        const fit: [RallyFinish, number] | null = object.name.startsWith("wall-props:") && m instanceof THREE.MeshBasicMaterial ? ["paint", 0xffffff]
+          : palette ? [palette, source.color.getHex()] : fittingFor(m);
+        if (!fit) return m;
+        const twin = rallyFinish(fit[0], fit[1], { map: palette || m.name === "mat.tactile" || m.name === "mat.escStep" ? source.map : null,
+          emissive: palette && source.emissiveMap ? { map: source.emissiveMap, color: source.emissive.clone().multiplyScalar(source.emissiveIntensity) } : null,
+          vertexColors: source.vertexColors, name: `astra-${fit[0]}:${m.name}`, side: source.side });
+        finishes.set(m, twin);
+        owned.push(twin);
+      }
+      changed = true;
+      return finishes.get(m)!;
+    });
+    if (!changed) return;
+    swapped.push([object, original]);
+    object.material = Array.isArray(original) ? next : next[0]!;
+    fittings++;
+  });
+  if (!fittings) return null;
+  root.userData.astraFittings = (root.userData.astraFittings ?? 0) + fittings;
+  return () => {
+    for (const [mesh, material] of swapped.reverse()) mesh.material = material;
+    for (const material of owned) material.dispose();
+    root.userData.astraFittings -= fittings;
   };
 }

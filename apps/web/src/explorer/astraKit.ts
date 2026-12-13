@@ -235,7 +235,7 @@ export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "a
         float w = fwidth(across);
         float grain = noise(vec2(along*1.3, across*23.))*.2+noise(vec2(along*9., across*61.))*.08;
         #ifdef METRO
-          // Rally Metro ceiling (connections.ts metro()): grey slab, dark battens along the platform every
+          // Rally Metro ceiling (metro.ts metro()): grey slab, dark battens along the platform every
           // .84 m, steel-cased cross strips every 1.99 m with a cool diffuser.
           float d = abs(fract(across/.84)-.5)*.84;
           float batten = 1.-smoothstep(.033-w, .033+w, d);
@@ -568,9 +568,11 @@ export type RallyFinish = "paint" | "alloy" | "lit" | "glass";
  * instance colours and an optional map (tactile dots, step cleats).
  */
 export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentation, opts: { map?: THREE.Texture | null; vertexColors?: boolean; name?: string; side?: THREE.Side;
+  /** Emissive map on the map's UVs (kit LEDs), added on top of the finish; ignored without a map. */
+  emissive?: { map: THREE.Texture; color: THREE.Color } | null;
   /** World-height colour bands [bottom, top, colour] painted into the albedo (line colours on platform doors). */
   bands?: Array<[number, number, number]> } = {}) {
-  const glass = finish === "glass", textured = !!opts.map;
+  const glass = finish === "glass", textured = !!opts.map, glow = textured && !!opts.emissive;
   const bands = (opts.bands ?? []).map(([lo, hi, hex]) => {
     const c = new THREE.Color(hex);
     return `albedo = mix(albedo, vec3(${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)}), step(${lo.toFixed(3)}, world.y)*step(world.y, ${hi.toFixed(3)}));`;
@@ -578,7 +580,8 @@ export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentatio
   opts.map?.updateMatrix();
   return new THREE.ShaderMaterial({
     name: opts.name ?? `astra-${finish}`,
-    uniforms: { base: { value: new THREE.Color(color) }, ...(textured ? { map: { value: opts.map }, mapTransform: { value: opts.map!.matrix } } : {}) },
+    uniforms: { base: { value: new THREE.Color(color) }, ...(textured ? { map: { value: opts.map }, mapTransform: { value: opts.map!.matrix } } : {}),
+      ...(glow ? { emissiveMap: { value: opts.emissive!.map }, emissive: { value: opts.emissive!.color } } : {}) },
     vertexColors: !!opts.vertexColors,
     transparent: glass,
     depthWrite: !glass,
@@ -611,6 +614,7 @@ export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentatio
       varying vec2 vUv;
       uniform vec3 base;
       ${textured ? "uniform sampler2D map;" : ""}
+      ${glow ? "uniform sampler2D emissiveMap; uniform vec3 emissive;" : ""}
       ${astraNoiseGLSL}
       void main(){
         vec3 albedo = base*col${textured ? "*texture2D(map, vUv).rgb" : ""};
@@ -637,6 +641,7 @@ export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentatio
         ${finish === "alloy" ? "c = c*(.6+.34*bar+.16*hash(vec2(floor(p.y*720.),floor(p.z))))+white*(.06+.24*strip+.21*f+.11*bar);" : ""}
         ${finish === "lit" ? "c = albedo*2.02;" : ""}
         ${glass ? "c = white*(.27+.48*bar+.36*f)+.16*albedo;" : ""}
+        ${glow ? "c += emissive*texture2D(emissiveMap, vUv).rgb*1.6;" : ""}
         c = mix(c, white*.26, smoothstep(5.,48.,dist)*.33);
         gl_FragColor = vec4(c, ${glass ? ".21+f*.43" : "1."});
         #include <colorspace_fragment>
