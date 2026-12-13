@@ -238,7 +238,7 @@ function facadeMaterial(style: number, shared: Uniforms) {
         c = mix(c, avg, blur);
         // Street level: lit shop display, dark fascia and a colour band on most buildings; dark lobby otherwise.
         if (y < 4.2) {
-          float shop = step(.45, hash(vec2(id, 11.)));
+          float shop = step(.3, hash(vec2(id, 11.)));
           float m = fract(along/.593);
           float mull = smoothstep(.0,.06+fwidth(along/.593),abs(m-.5)*2.-.88);
           float display = step(.3,y)*(1.-step(2.72,y));
@@ -255,7 +255,9 @@ function facadeMaterial(style: number, shared: Uniforms) {
           vec3 window = y < 1.02 ? goods : ${lin(0xf6c883)}*glow*shelf;
           window = y > 2.5 ? nightLight(${lin(0x21313b)}, world, N) : window;
           vec3 shopC = display > .5 ? mix(window, nightLight(${lin(0x21313b)}, world, N), max(mull, pier)) : fascia > .5 ? mix(nightLight(${lin(0x21313b)}, world, N), sign*1.4, signBand*(1.-pier)) : nightLight(${lin(0x616769)}, world, N);
-          vec3 lobby = display > .5 ? mix(${lin(0x9a7a52)}*(.25+.25*hash(vec2(floor(along/2.4),id))), ${lin(0x21313b)}*.5, mull) : nightLight(${lin(0x4a5058)}, world, N);
+          // Office lobby: dark glass in 1.8 m bays with a dim warm interior.
+          float bayLine = 1.-smoothstep(.0,.03+fwidth(along/1.8),abs(fract(along/1.8)-.5)*2.-.94);
+          vec3 lobby = display > .5 ? mix(${lin(0x1c2a36)}+${lin(0x6e5a40)}*.35*smoothstep(.8,2.4,y)*hash(vec2(floor(along/1.8),id)), ${lin(0x10202d)}, 1.-bayLine) : nightLight(${lin(0x4a5058)}, world, N);
           c = mix(lobby, shopC, shop);
         }
         c = haze(c, dist, 25., 320., .78);
@@ -490,7 +492,7 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
   stores?.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
     const m = object.material as THREE.MeshStandardMaterial;
-    if (object.name.endsWith(":facade")) swap(object, own(streetFinish("paint", m.color, shared, { map: m.map, tint: false, uplight: 0.3, hazeFar: 420, name: "astra-street-depato" })));
+    if (object.name.endsWith(":facade")) swap(object, own(streetFinish("paint", m.color.clone().multiplyScalar(0.75), shared, { map: m.map, tint: false, uplight: 0.3, hazeFar: 420, name: "astra-street-depato" })));
     else if (object.name.endsWith(":street")) swap(object, own(streetFinish("lit", 0xc9a57c, shared, { map: m.map, tint: false, name: "astra-street-depato-display" })));
   });
 
