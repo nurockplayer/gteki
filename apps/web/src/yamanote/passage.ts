@@ -32,6 +32,25 @@ export const wing = {
   },
   limit: 114.8,
 };
+// X is measured from B1 centre, depth from the JR stair. Both sides of
+// the zebra crossing feed the same pair of lanes around a city block.
+export const town = {
+  west: -23.6,
+  east: -0.32,
+  crossing: -4.07,
+  curb: 123.4,
+  front: 128,
+  rear: 145,
+  side: -19.87,
+  square: -11.97,
+  fountain: 149.4,
+  end: 155.6,
+};
+export const streets = [
+  { x: town.crossing, z: -130.4, lookX: town.crossing, lookZ: -142 },
+  { x: -7.16, z: -147.3, lookX: town.square, lookZ: -town.fountain },
+  { x: town.side, z: -141, lookX: town.side, lookZ: -129 },
+];
 export const destinations = [
   { x: 0, z: -wing.shop + 0.2, lookX: 0, lookZ: -wing.shop - wing.shopHalf },
   { x: 0, z: -86.3, lookX: 0, lookZ: -wing.split },
@@ -56,6 +75,9 @@ export const circuit = [
 
 export function districtAt(x: number, depth: number) {
   if (depth >= hallLength) {
+    if (depth >= town.rear) return 13;
+    if (depth >= town.curb) return x < town.square ? 14 : 12;
+    if (depth > wing.limit) return 15;
     if (depth >= wing.end) return x < 0 ? 8 : 9;
     if (depth >= wing.split) return x < 0 ? 10 : 11;
     if (depth >= wing.crossing) return 7;
@@ -166,11 +188,42 @@ export function passage(spec: Platform, drop: number) {
     wall(s * (lane - 2.47), 0.54, split, end);
     for (const offset of [0.7, 2.1]) obstacle(lane + s * offset, bottom - readers, 0.42, 2.14);
   }
+  // The platform ends at the screen doors. Only the marked crossing
+  // reaches the far pavement. Infill prevents diagonal shortcuts into traffic.
+  function fill(left: number, right: number, from: number, to: number) {
+    wall((left + right) / 2, right - left, from, to);
+  }
+  fill(town.west, -courtHalf, 0, town.curb);
+  fill(-courtHalf, town.crossing - 1.94, limit, town.curb);
+  fill(town.crossing + 1.94, town.east, limit, town.curb);
+  fill(town.east, courtHalf, limit, town.end);
+  fill(town.crossing - 4.9, town.crossing - 4.5, town.curb, town.curb + 0.7);
+  fill(town.west, town.side - 2.96, town.front, town.rear);
+  fill(town.side + 2.96, town.crossing - 2.96, town.front, town.rear);
+  fill(town.crossing + 2.96, town.east, town.front, town.rear);
+  obstacle(town.square, bottom - town.fountain, 4.3, 4.3);
   const inside = (x: number, z: number, r = radius) => {
     const width = z >= lip ? half - 0.21 : z <= bottom ? courtHalf : throat;
-    return Math.abs(x) <= width - r && z <= -lip - 0.23 - r && z >= bottom - limit + r;
+    const left = z <= bottom ? town.west : -width;
+    return x >= left + r && x <= width - r && z <= -lip - 0.23 - r && z >= bottom - town.end + r;
   };
-  return { lip, drop, steps, flights, flight, rise, tread, landing, run, bottom, gates, zone, height, blocks, inside };
+  return {
+    lip,
+    drop,
+    steps,
+    flights,
+    flight,
+    rise,
+    tread,
+    landing,
+    run,
+    bottom,
+    gates,
+    zone,
+    height,
+    blocks,
+    inside,
+  };
 }
 export type Passage = ReturnType<typeof passage>;
 
@@ -194,8 +247,16 @@ export function route(start: T.Vector3, goal: T.Vector3, p: Passage, blocks: Blo
   const to = branch(goal, start);
   const path = stationPath(from?.hall ?? start, to?.hall ?? goal, p, blocks);
   if (!path.length) return [];
-  if (from) path.push(from.hall, from.landing);
-  if (to) path.unshift(goal.clone(), to.landing);
+  if (from) {
+    const approach = planarPath(start, from.landing, p, blocks);
+    if (!approach.length) return [];
+    path.push(from.hall, ...approach);
+  }
+  if (to) {
+    const exit = planarPath(to.landing, goal, p, blocks);
+    if (!exit.length) return [];
+    path.unshift(...exit, to.landing);
+  }
   return path;
 }
 
