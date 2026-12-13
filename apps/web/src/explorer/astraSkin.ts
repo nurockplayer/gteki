@@ -84,10 +84,10 @@ function fragmentShader(finish: AstraFinish, textured: boolean) {
       tile *= .83+.095*cos(p.y*1.570796)+.1*cos(p.x*1.81);
       vec3 floorCol = mix(stone, tile, indoor)*mix(vec3(1.),tint/max(max(tint.r,max(tint.g,tint.b)),.05),.18);
       float fres = pow(1.-abs(V.y),3.);
-      vec3 cove = mix(mix(vec3(.86,.94,1.),vec3(1.,.82,.51),day), vec3(1.,.9,.74), indoor);
+      vec3 cove = mix(mix(vec3(.86,.94,1.),vec3(1.,.82,.51),day), vec3(1.,.94,.84), indoor);
       vec2 ceiling = p+(world-cameraPosition).xz*vec2(1.,-1.)*3.1/max(.15,cameraPosition.y-world.y);
       float streak = exp(-abs(abs(mod(ceiling.x,3.6)-1.8)-.08)*2.8);
-      floorCol += indoor*cove*streak*(.07+.26*fres);
+      floorCol += indoor*cove*streak*(.045+.16*fres);
       floorCol += (1.-indoor)*pool*fres*.22*mix(vec3(.6,.7,.9),vec3(1.,.8,.6),day);
       return floorCol;
     }
@@ -127,8 +127,8 @@ function fragmentShader(finish: AstraFinish, textured: boolean) {
       float bayLight = .5+.5*cos(p.z*1.570796);
       float wash = pow(max(0.,cos(p.x*1.81)),12.);
       float roll = .78+.22*bayLight+.19*wash;
-      vec3 white = mix(mix(vec3(.83,.93,1.08),vec3(1.04,1.0,.91),day), vec3(1.04,1.0,.91), indoor);
-      vec3 bounced = mix(white,vec3(1.42,.91,.55),.22);
+      vec3 white = mix(mix(vec3(.83,.93,1.08),vec3(1.04,1.0,.91),day), vec3(1.,.985,.95), indoor);
+      vec3 bounced = mix(white,vec3(1.42,.91,.55),.12);
       float up = .76+.27*max(0.,N.y)+.11*abs(N.z);
       vec3 inside = albedo*(.28+roll*up)*bounced*(.93+wear);
       float wood = smoothstep(.047,.14,albedo.r-albedo.g)*(1.-smoothstep(.42,.65,albedo.r));
@@ -140,6 +140,9 @@ function fragmentShader(finish: AstraFinish, textured: boolean) {
       c = mix(c, inside, indoor);
       // Up-facing walking surfaces take the rally's paving; ceilings stay in shade.
       float ground = smoothstep(.82,.95,N.y);
+      // Saturated ground (tactile paving, painted lines) keeps its colour.
+      float hi = max(albedo.r,max(albedo.g,albedo.b));
+      ground *= 1.-smoothstep(.35,.6,(hi-min(albedo.r,min(albedo.g,albedo.b)))/max(hi,.001));
       c = mix(c, pavement(albedo, indoor, dist, V), ground);
       c *= 1.-.35*smoothstep(-.8,-.95,N.y)*(1.-indoor);
       float soffit = smoothstep(-.82,-.95,N.y)*indoor;
@@ -163,6 +166,8 @@ export function astraFinishFor(material: THREE.Material): AstraFinish | null {
   if (!(material instanceof THREE.MeshStandardMaterial) && !(material instanceof THREE.MeshLambertMaterial) &&
       !(material instanceof THREE.MeshPhongMaterial)) return null;
   if (material.toneMapped === false) return null;
+  // Materials with their own shader code (rider animation and cloth looks, lightmaps, sign glow) keep it.
+  if (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return null;
   const name = material.name.toLowerCase();
   const emissive = "emissive" in material && material.emissive instanceof THREE.Color &&
     material.emissive.getHSL({ h: 0, s: 0, l: 0 }).l * ((material as THREE.MeshStandardMaterial).emissiveIntensity ?? 1) > 0.25;
@@ -229,6 +234,33 @@ export function applyAstraSkin(root: THREE.Object3D, day: boolean): () => void {
     for (const { mesh, material } of swapped) mesh.material = material;
     for (const twin of twins.values()) twin?.dispose();
   };
+}
+
+const toned = new WeakSet<THREE.Material>();
+
+/**
+ * The film renders into a target, where three.js skips tone mapping, so lit materials the skin keeps
+ * (the cat, riders, late props) would clip to white. Give each a soft shoulder in its own shader.
+ */
+export function toneKeptMaterials(scene: THREE.Object3D): void {
+  scene.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    for (const m of [object.material].flat() as THREE.Material[]) {
+      if (toned.has(m) || m instanceof THREE.ShaderMaterial || m.toneMapped === false) continue;
+      if (!(m instanceof THREE.MeshStandardMaterial || m instanceof THREE.MeshLambertMaterial ||
+          m instanceof THREE.MeshPhongMaterial || m instanceof THREE.MeshToonMaterial)) continue;
+      toned.add(m);
+      const compile = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m);
+      m.onBeforeCompile = (shader, renderer) => {
+        compile(shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace("#include <tonemapping_fragment>",
+          "vec3 tx = max(gl_FragColor.rgb*.8, vec3(0.));\n" +
+          "gl_FragColor.rgb = clamp(tx*(2.51*tx+.03)/(tx*(2.43*tx+.59)+.14), 0., 1.);");
+      };
+      m.customProgramCacheKey = () => key() + "|astra-tone";
+      m.needsUpdate = true;
+    }
+  });
 }
 
 /** The rally's film pass (occlusion, bloom, vignette and tone curve) for the explorer camera. */

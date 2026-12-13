@@ -67,7 +67,7 @@ import { TriangleBvh, segmentHitsBox, type Cull } from "./triangleBvh.ts";
 import { cacheBvh, currentBvh, prepareRayTrees } from "./meshBvh.ts";
 import { occludedLineStyle, type OccludedLineStyle } from "./occludedLine.ts";
 import { BLOOM_HEADROOM, OVERLAY_INPUT_MIN, compensate, linearToSrgb, type Vec3 } from "./toneComp.ts";
-import { applyAstraSkin, astraSkinRequested, createAstraFilm } from "./astraSkin.ts";
+import { applyAstraSkin, astraSkinRequested, createAstraFilm, toneKeptMaterials } from "./astraSkin.ts";
 
 const CAT_VERB_PHONE = "(max-width: 720px), (pointer: coarse) and (max-height: 720px)";
 
@@ -3819,6 +3819,7 @@ export class Explorer {
     this.astraSkinAt = performance.now();
     if (!this.astraSkin || !this.stationScene) return;
     this.astraRestore.push(applyAstraSkin(this.stationScene.root, this.station?.key === "ikebukuro"));
+    toneKeptMaterials(this.scene);
   }
 
   private render(dt: number): void {
