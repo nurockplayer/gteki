@@ -82,8 +82,79 @@ function recordJ14(info: TestInfo, record: Record<string, unknown>) {
   console.log(`J14 (report): ${info.project.name} ${JSON.stringify(j14)}`);
 }
 
+test("home starts the Yamanote rally and offers both stations @phone", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#curtain")).toHaveClass(/ready/, { timeout: 120_000 });
+  await expect(page.locator("#world canvas")).toBeVisible();
+  await expect(page.locator("#ja")).toHaveText("池袋");
+  await expect(page.locator("#explore")).toHaveAttribute("href", /station=ikebukuro.*jump=central/);
+  await page.locator("#menu").click({ timeout: 60_000 });
+  await expect(page.locator("#shinjuku")).toHaveAttribute("href", /play=shinjuku/);
+  await expect(page.locator("#connect")).toHaveAttribute("href", /open=search/);
+  await page.locator("#stroll").click({ timeout: 60_000 });
+  await expect(page.locator("#takeover")).toBeVisible();
+  await page.keyboard.press("w");
+  await expect(page.locator("#takeover")).toBeHidden();
+  await page.locator("#menu").click({ timeout: 60_000 });
+  await page.locator("#credits summary").click({ timeout: 60_000 });
+  await expect(page.locator("#attribution")).toContainText("Tencent Hunyuan");
+  for (const label of ["Sphynx Cat gait source", "Animal Animator", "Gaits: CC BY 4.0"]) {
+    await expect(page.getByRole("link", { name: label })).toHaveAttribute("href", /^https:\/\//);
+  }
+  const current = await page.locator("html").getAttribute("lang");
+  const next = current === "ja" ? "en" : "ja";
+  await page.locator(`.languages a[lang="${next}"]`).click({ timeout: 60_000 });
+  await expect(page.locator("html")).toHaveAttribute("lang", next);
+  await expect(page.locator("#explore")).toHaveText(next === "ja" ? "駅構内へ" : "Explore");
+  await expect(page.locator("#curtain")).toHaveClass(/ready/, { timeout: 120_000 });
+  await page.locator("#menu").click({ timeout: 60_000 });
+  await page.locator("#route").click({ timeout: 60_000 });
+  await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
+  const route = await page.evaluate(() => {
+    const g = (window as any).__gteki;
+    return { ok: g.route()?.ok, ...g.routeEndpoints() };
+  });
+  expect(route).toMatchObject({ ok: true, from: "jr-central-gate-1", to: "jr-platform-6" });
+  await page.locator(".sheet .card.route button.primary").click({ timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => (window as any).__gteki.mode())).toBe("guide");
+});
+
+test("guide, stamp, board, stamp again and restart the rally @phone", async ({ page, isMobile }) => {
+  // Exercise both durable progress and browsers where storage writes are refused.
+  if (isMobile) await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "gteki.jy.stamps") throw new DOMException("Storage blocked", "QuotaExceededError");
+      write.call(this, key, value);
+    };
+  });
+  await page.setViewportSize({ width: 360, height: 540 });
+  await page.goto("/?lang=en");
+  const action = page.locator("#action");
+  const use = async (label: string) => {
+    await expect(action).toHaveText(label, { timeout: 120_000 });
+    await action.click({ timeout: 60_000 });
+  };
+  await use("Guide");
+  await use("Stamp");
+  await expect(page.locator("#count")).toHaveText("1 / 2");
+  if (isMobile) await expect(page.locator("#temporary")).toBeVisible();
+  else expect(await page.evaluate(() => localStorage.getItem("gteki.jy.stamps"))).toBe("13");
+  await use("Guide");
+  await use("Shinjuku");
+  await expect(page.locator("#ja")).toHaveText("新宿", { timeout: 120_000 });
+  await expect(page.locator("#count")).toHaveText("1 / 2", { timeout: 120_000 });
+  await use("Guide");
+  await use("Stamp");
+  await expect(page.locator("#count")).toHaveText("2 / 2");
+  await page.locator("#menu").click({ timeout: 60_000 });
+  await page.locator("#again").click({ timeout: 60_000 });
+  await expect(page.locator("#count")).toHaveText("0 / 2");
+  await expect(page.locator(".collected")).toHaveCount(0);
+});
+
 test("release hygiene (J14) @phone", async ({ page }, info) => {
-  await ready(page, "/", info);
+  await ready(page, "/?station=shinjuku", info);
   const primary = page.locator(".cold-open .primary");
   await expect(primary).toBeVisible();
   await page.locator(".credit-btn").click({ timeout: 60_000 });
@@ -316,7 +387,7 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
   expect(Math.abs(reaction.shoulderTurn - before.shoulderTurn)).toBeGreaterThan(0.15);
 });
 
-for (const url of ["/", "/?next=1", "/?open=world"])
+for (const url of ["/?station=shinjuku", "/?next=1", "/?open=world"])
 test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info) => {
   await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
   await page.addInitScript(() => {
@@ -352,14 +423,14 @@ test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info)
   await expect.poll(() => page.evaluate(() => (window as any).__gteki.mode())).toBe("guide");
   await expect.poll(() => page.evaluate(() => (window as any).__gteki.audio().state)).toBe("running");
   await expect(page.locator(".cold-open")).toBeHidden();
-  if (url === "/") {
+  if (url === "/?station=shinjuku") {
     expect(await page.evaluate(() => Boolean((window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner")))).toBe(false);
     await expect(page.locator('[data-verb="swat"]')).toBeHidden();
   }
 });
 
 
-for (const url of ["/", "/?next=1"])
+for (const url of ["/?station=shinjuku", "/?next=1"])
 test(`${url}: search opens the destination field @phone`, async ({ page }, info) => {
   await page.addInitScript(() => {
     const attach = setInterval(() => {
