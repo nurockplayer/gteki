@@ -279,6 +279,14 @@ function assembleSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOpti
     }
   }
 
+  // Plain data for the explorer's Astra street dresser (apps/web/src/explorer/astraShinjukuStreet.ts): where the
+  // kerbs, streetlights and tall roofs are, in station ENU metres. Look only; nothing here is walkable.
+  root.userData.streetPlan={
+    kerbs:surfaceKerbs(surface,layout,opts.bundle,opts.previewNext).map(({a,b})=>[a.x,a.y,b.x,b.y]),
+    lamps:lights.map(({p,u})=>[p.x,p.y,u.x,u.y]),
+    roofs:buildings.filter(b=>b.height>35).map(b=>{const ring=b.rings[0]!;return [ring.reduce((s,p)=>s+p[0]!,0)/ring.length,ring.reduce((s,p)=>s+p[1]!,0)/ring.length,b.height];}),
+    exit1:exit1?{x:exit1.center.x,y:exit1.center.y,ux:exit1.u.x,uy:exit1.u.y,halfWidth:exit1.halfWidth,halfLength:exit1.halfLength}:null,
+  };
   for(const [name,batch] of batches){
     const gs=batch.geometries;if(!gs.length)continue;const color=name.startsWith("facade-");
     for(const g of gs){

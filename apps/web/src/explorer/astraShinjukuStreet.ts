@@ -1,0 +1,556 @@
+// Astra parity (2026-12-14 JST, #2204): the Shinjuku Exit 1 street in the Yamanote rally's rainy-night look.
+// Ports the rally street (apps/web/src/yamanote/connections.ts street(), stations/shared/yamanote/kit.ts
+// pavement() and finishMaterial, city.ts stationSky) onto the real PLATEAU street layer built by
+// stations/shinjuku/scene/surface.ts: wet granite paving and asphalt with lamp pools and one blurred street
+// reflection (high tier only), curbs, guardrails and lamp heads with glows, night facades with lit windows and
+// shopfronts, the rally's night sky, the Exit 1 canopy and stair in rally finishes and the `?next=1` department
+// store exteriors. Look only: the street layout, Exit 1, walls, routes and POIs are untouched.
+import * as THREE from "three";
+import { Reflector } from "three/examples/jsm/objects/Reflector.js";
+import { Kit } from "../../../../stations/shared/yamanote/kit.ts";
+import { astraNoiseGLSL } from "./astraSkin.ts";
+import { eyeLevelMirror } from "./astraKit.ts";
+
+/** Lamp slots the street shaders read (nearest lamps to Exit 1 first). */
+const LAMPS = 24;
+/** Rally night palette (kit.ts finishMaterial, city.ts, connections.ts street()). */
+const HAZE = new THREE.Color(0.048, 0.084, 0.15);
+const STEEL = 0xb4bec3, DARK = 0x21313b, LAMP = 0xffebc4, GOLD = 0xe9ad36, CURB = 0x989591;
+/** Street furniture is placed this far around Exit 1 (metres). */
+const DRESS_RADIUS = 60;
+
+export type StreetFinish = "paint" | "alloy" | "glass" | "lit";
+
+interface StreetPlan {
+  kerbs: number[][];
+  lamps: number[][];
+  roofs: number[][];
+  exit1: { x: number; y: number; ux: number; uy: number; halfWidth: number; halfLength: number } | null;
+}
+
+/** A colour literal for GLSL, in the working (linear) space like the rally kit's instance colours. */
+const lin = (hex: number) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; };
+
+/** ENU station metres → renderer frame. */
+const world = (x: number, y: number, h = 0) => new THREE.Vector3(x, h, -y);
+
+/** Night light shared by every street shader: rally ambient and fill, plus warm pools under the street lamps. */
+const lightGLSL = /* glsl */ `
+  uniform vec4 lamps[${LAMPS}];
+  ${astraNoiseGLSL}
+  vec3 lampLight(vec3 p, vec3 N){
+    vec3 s = vec3(0.);
+    for (int i = 0; i < ${LAMPS}; i++){
+      vec4 l = lamps[i];
+      vec3 d = l.xyz-p;
+      float d2 = dot(d,d);
+      float facing = .3+.7*max(0.,dot(N,d)*inversesqrt(d2+.01));
+      vec2 h = d.xz;
+      s += l.w*facing*(1.15*exp(-dot(h,h)*.06)+.55/(1.+d2*.05));
+    }
+    return s*vec3(1.,.79,.55);
+  }
+  vec3 nightLight(vec3 albedo, vec3 p, vec3 N){
+    float shade = .45+.55*smoothstep(-.06,.45,p.y);
+    vec3 ambient = vec3(.25,.35,.58), fill = vec3(.75,.91,1.);
+    return albedo*(ambient*(.40+.25*N.y)+fill*.56*shade*(.29+.22*N.y+.14*abs(N.z))+lampLight(p,N));
+  }
+  vec3 haze(vec3 c, float dist, float near, float far, float amount){
+    return mix(c, vec3(${HAZE.r},${HAZE.g},${HAZE.b}), smoothstep(near,far,dist)*amount);
+  }`;
+
+const vertexShader = /* glsl */ `
+  varying vec3 col, n, world;
+  varying vec2 vUv;
+  void main(){
+    vec4 local = vec4(position,1.);
+    vec3 nrm = normal;
+    #ifdef USE_INSTANCING
+      local = instanceMatrix*local;
+      nrm = mat3(instanceMatrix)*nrm;
+    #endif
+    col = vec3(1.);
+    #ifdef USE_COLOR
+      col *= color.rgb;
+    #endif
+    #ifdef USE_INSTANCING_COLOR
+      col *= instanceColor;
+    #endif
+    vec4 wp = modelMatrix*local;
+    world = wp.xyz; vUv = uv;
+    n = normalize(mat3(modelMatrix)*nrm);
+    gl_Position = projectionMatrix*viewMatrix*wp;
+  }`;
+
+type Uniforms = { lamps: { value: THREE.Vector4[] } };
+
+/** The rally's outdoor finish (kit.ts finishMaterial, night) in world metres, lit by the street lamps. */
+export function streetFinish(finish: StreetFinish, color: THREE.ColorRepresentation, shared: Uniforms, opts: {
+  map?: THREE.Texture | null; vertexColors?: boolean; tint?: boolean; name?: string; side?: THREE.Side; uplight?: number; hazeFar?: number;
+  /** Glass coverage [face-on, extra at grazing]; the rally's is [.21, .43]. */
+  glassAlpha?: [number, number];
+} = {}) {
+  const glass = finish === "glass", textured = !!opts.map;
+  return new THREE.ShaderMaterial({
+    name: opts.name ?? `astra-street-${finish}`,
+    uniforms: { ...shared, base: { value: new THREE.Color(color) }, ...(textured ? { map: { value: opts.map } } : {}) },
+    vertexColors: !!opts.vertexColors,
+    transparent: glass,
+    depthWrite: !glass,
+    side: glass ? THREE.DoubleSide : opts.side ?? THREE.FrontSide,
+    vertexShader,
+    fragmentShader: /* glsl */ `
+      varying vec3 col, n, world;
+      varying vec2 vUv;
+      uniform vec3 base;
+      ${textured ? "uniform sampler2D map;" : ""}
+      ${lightGLSL}
+      void main(){
+        vec3 albedo = base${opts.tint === false ? "" : "*col"}${textured ? "*texture2D(map, vUv).rgb" : ""};
+        vec3 N = normalize(n);
+        if (!gl_FrontFacing) N = -N;
+        vec3 V = normalize(cameraPosition-world), R = reflect(-V,N), p = world;
+        float dist = distance(world,cameraPosition);
+        float f = pow(max(0.,1.-abs(dot(V,N))),3.);
+        vec3 c = nightLight(albedo, p, N);
+        vec2 st = vec2(p.x+p.z,p.y+.28*p.x);
+        float wear = noise(st*3.7)*.10+noise(st*33.)*.05+.05*hash(floor(st*290.));
+        c *= .88+wear;
+        c += vec3(.045,.084,.15)*f;
+        ${opts.uplight ? `c += albedo*vec3(1.,.72,.45)*${opts.uplight.toFixed(3)}*exp(-max(p.y,0.)*.16);` : ""}
+        float strip = exp(-abs(abs(R.y)-.58)*18.);
+        vec3 fill = vec3(.75,.91,1.);
+        ${finish === "alloy" ? `
+          float brushed = .92+.13*hash(vec2(floor(p.y*510.),floor((p.x+p.z)*.9)));
+          c = c*brushed*(.83+.21*cos(10.*R.y))+fill*(.014+.18*strip+.175*f);
+          c += vec3(.32,.51,.63)*pow(max(0.,cos(R.z*7.+p.z*.48)),8.)*.18;
+          c += lampLight(p, R)*.06;` : ""}
+        ${finish === "lit" ? "c = albedo*2.2;" : ""}
+        ${glass ? "c = mix(albedo, fill, .12+strip*.29+f*.44)+lampLight(p,N)*.08;" : ""}
+        c = haze(c, dist, 8., ${(opts.hazeFar ?? 150).toFixed(1)}, .86);
+        gl_FragColor = vec4(c, ${glass ? `${(opts.glassAlpha?.[0] ?? .21).toFixed(3)}+f*${(opts.glassAlpha?.[1] ?? .43).toFixed(3)}` : "1."});
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/** Paving (rally granite, 0.60 × 0.90 m) or road (rally asphalt), wet, with lamp pools; low tier fakes the sheen. */
+function groundMaterial(road: boolean, shared: Uniforms, sheen: boolean) {
+  return new THREE.ShaderMaterial({
+    name: road ? "astra-street-road" : "astra-street-paving",
+    uniforms: { ...shared },
+    vertexShader,
+    side: THREE.DoubleSide,
+    fragmentShader: /* glsl */ `
+      varying vec3 col, n, world;
+      varying vec2 vUv;
+      ${lightGLSL}
+      void main(){
+        vec2 p = vec2(world.x, -world.z);
+        float dist = distance(world,cameraPosition);
+        vec3 V = normalize(cameraPosition-world);
+        float fres = pow(1.-abs(V.y),3.);
+        float mottling = noise(p*3.)*.3+noise(p*19.)*.24+noise(p*84.)*.46;
+        vec2 wetStone = vec2(p.x*1.4,p.y*.83);
+        float pools = smoothstep(.55,.60,noise(wetStone*.63)+.20*noise(wetStone*4.)+.052*mottling);
+        vec3 lamp = lampLight(world, vec3(0.,1.,0.));
+        ${road ? `
+          float chips = mix(hash(floor(p*128.)),.5,smoothstep(.004,.022,length(fwidth(p))));
+          float dirt = noise(p*1.6)+.38*noise(p*13.);
+          vec3 base = ${lin(0x303946)}*(.62+.32*dirt+.43*chips-.29*smoothstep(.93,1.,chips));
+          base = base*(vec3(.25,.35,.58)*.42+vec3(.75,.91,1.)*.17+lamp*.9);
+          base *= 1.-.32*pools;` : `
+          vec2 grid = p/vec2(.60,.9);
+          vec2 d = abs(fract(grid+.5)-.5)/max(fwidth(grid),vec2(.0001));
+          float line = 1.-smoothstep(.23,1.15,min(d.x,d.y));
+          float grain = mix(hash(floor(p*390.)),.5,smoothstep(.002,.014,length(fwidth(p))));
+          vec3 base = vec3(.122,.147,.193)*(.49+.43*mottling+.18*grain+.18*hash(floor(grid))-.29*line);
+          base *= .9+lamp*1.15;
+          base += vec3(.006,.008,.014);
+          base *= 1.-.25*pools;`}
+        ${sheen ? "" : `base += lamp*fres*${road ? ".30" : ".22"}*(.6+.4*pools);`}
+        base = haze(base, dist, 10., 170., .86);
+        gl_FragColor = vec4(base, 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/**
+ * Night facades drawn from world metres (no texture): rally building bodies, deep window bands with lit warm or
+ * cool rooms, alloy floor ledges and, at street level, lit shop displays under a dark fascia with a colour band.
+ * Styles: 0 tall curtain wall, 1–4 punched windows. Vertex colours tell buildings apart.
+ */
+function facadeMaterial(style: number, shared: Uniforms) {
+  return new THREE.ShaderMaterial({
+    name: `astra-street-facade-${style}`,
+    uniforms: { ...shared },
+    vertexColors: true,
+    vertexShader,
+    side: THREE.DoubleSide,
+    fragmentShader: /* glsl */ `
+      varying vec3 col, n, world;
+      varying vec2 vUv;
+      ${lightGLSL}
+      vec3 pick3(float h, vec3 a, vec3 b, vec3 c){ return h < .34 ? a : h < .67 ? b : c; }
+      void main(){
+        vec3 N = normalize(n);
+        if (!gl_FrontFacing) N = -N;
+        vec3 V = normalize(cameraPosition-world), R = reflect(-V,N);
+        float dist = distance(world,cameraPosition);
+        float f = pow(max(0.,1.-abs(dot(V,N))),3.);
+        float id = hash(col.rg*vec2(137.,91.)+col.b*17.);
+        vec2 t = normalize(vec2(-N.z, N.x)+vec2(1e-4));
+        float along = dot(world.xz, t);
+        float y = world.y;
+        vec3 body = pick3(fract(id*7.31), ${lin(0x273449)}, ${lin(0x18223b)}, ${lin(0x303c54)});
+        ${style === 0 ? `body = ${lin(0x121a2a)};` : ""}
+        float storey = ${style === 0 ? "3.6" : "3.1+.5*hash(vec2(id,3.))"};
+        float bay = ${style === 0 ? "1.5" : "1.49+.35*hash(vec2(id,5.))"};
+        vec2 cell = vec2(along/bay, (y-4.2)/storey);
+        vec2 cid = floor(cell), fr = fract(cell);
+        vec2 aa = fwidth(cell);
+        float blur = smoothstep(.25,.7,max(aa.x,aa.y));
+        // Window opening inside each bay, recessed band per floor.
+        vec2 lo = ${style === 0 ? "vec2(.04,.10)" : "vec2(.09,.22)"}, hi = ${style === 0 ? "vec2(.96,.93)" : "vec2(.91,.82)"};
+        vec2 e = max(aa, vec2(.002));
+        float win = smoothstep(lo.x-e.x,lo.x+e.x,fr.x)*(1.-smoothstep(hi.x-e.x,hi.x+e.x,fr.x))
+          *smoothstep(lo.y-e.y,lo.y+e.y,fr.y)*(1.-smoothstep(hi.y-e.y,hi.y+e.y,fr.y));
+        float band = smoothstep(.12,.16,fr.y)*(1.-smoothstep(.88,.92,fr.y));
+        float ledge = 1.-smoothstep(.0,.05+e.y,fr.y);
+        float roomH = hash(cid+id*31.7);
+        float lit = step(${style === 0 ? ".62" : ".5"}, roomH)*step(0.,cell.y);
+        vec3 room = pick3(hash(cid.yx+id*7.), ${lin(0xffdeb3)}, ${lin(0xffda99)}, ${lin(0xbbe7ff)});
+        ${style === 0 ? `room = pick3(hash(cid.yx+id*7.), ${lin(0xd0f1fd)}, ${lin(0xa1bfe1)}, ${lin(0xffdeb3)});` : ""}
+        // Rooms: lit rooms glow (rally "lit" 2.2×, dimmer deep inside), dark panes keep a cool sky glint.
+        vec3 pane = lit > .5 ? room*(1.3+.9*hash(cid*3.1+id)) : ${lin(0x26334c)}*(.55+.4*hash(cid+9.))+vec3(.01,.02,.045)*(.4+2.*f);
+        vec3 shell = nightLight(mix(body, ${lin(0x10202d)}, band*.85), world, N);
+        shell += vec3(.75,.91,1.)*(.015+.08*f)*ledge;
+        vec3 c = mix(shell, pane, win*step(0.,cell.y));
+        // Far away: average the grid instead of shimmering.
+        vec3 avg = mix(shell, mix(${lin(0x26334c)}*.7, room*1.5, ${style === 0 ? ".38" : ".5"}), .55)*step(0.,cell.y)+shell*(1.-step(0.,cell.y));
+        c = mix(c, avg, blur);
+        // Street level: lit shop display, dark fascia and a colour band on most buildings; dark lobby otherwise.
+        if (y < 4.2) {
+          float shop = step(.45, hash(vec2(id, 11.)));
+          float m = fract(along/.593);
+          float mull = smoothstep(.0,.06+fwidth(along/.593),abs(m-.5)*2.-.88);
+          float display = step(.3,y)*(1.-step(2.72,y));
+          float fascia = step(2.72,y);
+          vec3 sign = pick3(fract(id*3.7), ${lin(0x9f3538)}, ${lin(0x14796d)}, ${lin(0xc6572a)});
+          float signBand = step(3.05,y)*(1.-step(3.85,y))*step(.18,fract(along/7.9))*(1.-step(.86,fract(along/7.9)));
+          vec3 shopC = display > .5 ? mix(${lin(0xf6c883)}*(.75+.35*hash(vec2(floor(along/7.9),id))), ${lin(0x21313b)}, max(mull, 1.-step(.08,fract(along/7.9))*step(fract(along/7.9),.78))) : fascia > .5 ? mix(nightLight(${lin(0x21313b)}, world, N), sign*1.6, signBand) : nightLight(${lin(0x616769)}, world, N);
+          vec3 lobby = display > .5 ? mix(${lin(0x9a7a52)}*(.8+.4*hash(vec2(floor(along/2.4),id))), ${lin(0x21313b)}, mull) : nightLight(${lin(0x4a5058)}, world, N);
+          c = mix(lobby, shopC, shop);
+        }
+        c = haze(c, dist, 25., 320., .78);
+        gl_FragColor = vec4(c, 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/** The rally's night sky (city.ts stationSky) on the street dome, drawn behind everything. */
+function skyMaterial() {
+  return new THREE.ShaderMaterial({
+    name: "astra-street-sky",
+    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+    vertexShader: "varying vec3 dir; void main(){ dir=position; vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position=p.xyww; }",
+    fragmentShader: /* glsl */ `
+      varying vec3 dir;
+      ${astraNoiseGLSL}
+      void main(){
+        vec3 v = normalize(dir); float sky = max(v.y,0.);
+        vec3 rgb = mix(vec3(.18,.24,.51), vec3(.006,.013,.055), smoothstep(0.,.55,sky));
+        rgb += vec3(.20,.11,.19)*pow(max(0.,1.-sky),7.);
+        // Low rain cloud catching the city glow.
+        vec2 q = v.xz/(sky+.25)*2.2;
+        float cloud = noise(q)+.5*noise(q*2.3)+.25*noise(q*5.1);
+        rgb += vec3(.07,.06,.10)*smoothstep(.9,1.5,cloud)*(1.-smoothstep(.05,.5,sky));
+        gl_FragColor = vec4(rgb,1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/**
+ * One blurred street reflection over the paving and road (kit.ts pavement(), high tier): a single extra render
+ * of the scene while the eye is at street level, blended as reflection + ground × alpha.
+ */
+function streetMirror(meshes: Array<[THREE.Mesh, number]>, planeY: number) {
+  const positions: number[] = [], roads: number[] = [];
+  const v = new THREE.Vector3();
+  for (const [mesh, road] of meshes) {
+    mesh.updateWorldMatrix(true, false);
+    const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+      positions.push(v.x, -v.z, v.y - planeY);
+      roads.push(road);
+    }
+    if (geo !== mesh.geometry) geo.dispose();
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("road", new THREE.Float32BufferAttribute(roads, 1));
+  const shader = {
+    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: new THREE.Matrix4() }, strength: { value: 1 } },
+    vertexShader: /* glsl */ `
+      uniform mat4 textureMatrix;
+      attribute float road;
+      varying vec4 vMirror;
+      varying vec3 world;
+      varying float vRoad;
+      void main(){
+        world = (modelMatrix*vec4(position,1.)).xyz;
+        vRoad = road;
+        vMirror = textureMatrix*vec4(position,1.);
+        gl_Position = projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tDiffuse;
+      uniform float strength;
+      varying vec4 vMirror;
+      varying vec3 world;
+      varying float vRoad;
+      ${astraNoiseGLSL}
+      void main(){
+        vec2 p = vec2(world.x, -world.z);
+        vec3 V = normalize(cameraPosition-world);
+        float fres = pow(1.-abs(V.y),3.);
+        float mottling = noise(p*3.)*.3+noise(p*19.)*.24+noise(p*84.)*.46;
+        float wet = smoothstep(.38,.75,noise(p*1.5)+noise(p*4.)*.26);
+        vec2 wetStone = vec2(p.x*1.4,p.y*.83);
+        float pools = smoothstep(.55,.60,noise(wetStone*.63)+.20*noise(wetStone*4.)+.052*mottling);
+        float grain = hash(floor(p*390.));
+        vec2 uv = vMirror.xy/vMirror.w;
+        vec2 warp = vec2(noise(p*62.),noise(p*37.))-.5;
+        uv += warp*mix(.03,.006,max(wet,pools))+vec2(0.,(grain-.5)*.004);
+        vec3 r = vec3(0.);
+        // Wet stone smears each light into a vertical streak; standing pools stay sharper.
+        float spread = mix(.0045+.007*(1.-wet), .0016, pools);
+        for (int i=-3;i<=3;i++) r += texture2D(tDiffuse, uv+vec2(0.,float(i)*spread)).rgb/7.;
+        float f = mix(.025+fres*.11+wet*.04+pools*.2, .035+fres*.14+wet*.05+pools*.22, vRoad)*strength;
+        vec3 hi = max(r-.5,0.)*.17*strength;
+        gl_FragColor = vec4(r*f+hi, 1.-f);
+      }`,
+  };
+  const mirror = new Reflector(geometry, { textureWidth: 768, textureHeight: 512, multisample: 0, shader });
+  const material = mirror.material as THREE.ShaderMaterial;
+  Object.assign(material, { side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+  mirror.name = "astra-street-mirror";
+  mirror.rotation.x = -Math.PI / 2;
+  mirror.position.y = planeY;
+  mirror.renderOrder = 1;
+  return mirror;
+}
+
+/** Soft additive glows (kit.ts glow()) as one instanced billboard draw. */
+function glows(spots: Array<{ at: THREE.Vector3; w: number; h: number; color: number; opacity: number }>) {
+  const geometry = new THREE.PlaneGeometry(1, 1);
+  const material = new THREE.ShaderMaterial({
+    name: "astra-street-glow",
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv; varying vec3 tint;
+      void main(){
+        vUv = uv; tint = instanceColor;
+        vec3 center = (modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
+        vec2 size = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
+        vec4 view = viewMatrix*vec4(center,1.);
+        view.xy += position.xy*size;
+        gl_Position = projectionMatrix*view;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv; varying vec3 tint;
+      void main(){
+        float r = length(vUv-.5)*2.;
+        float g = r < .23 ? mix(1., .4, r/.23) : .4*(1.-smoothstep(.23,1.,r));
+        gl_FragColor = vec4(tint*g, 1.);
+      }`,
+  });
+  const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
+  const m = new THREE.Matrix4(), c = new THREE.Color();
+  spots.forEach((s, i) => {
+    mesh.setMatrixAt(i, m.makeScale(s.w, s.h, 1).setPosition(s.at));
+    mesh.setColorAt(i, c.set(s.color).multiplyScalar(s.opacity));
+  });
+  mesh.name = "astra-street-glows";
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  return mesh;
+}
+
+/** Rally finish for an Exit 1 kit material (exit-look.ts loadExitOpening GLB names). */
+function exitFinish(name: string, color: THREE.Color): [StreetFinish, number] {
+  if (/glass/.test(name)) return ["glass", 0x6f8da0];
+  if (/_led$/.test(name)) return ["lit", 0xffe7be];
+  if (/nosing/.test(name)) return ["alloy", 0x202c33];
+  if (/trim/.test(name)) return ["alloy", 0xc0c8c8];
+  if (/steel/.test(name)) return ["alloy", 0x3a4248];
+  if (/landing|tread/.test(name)) return ["paint", 0xa5a298];
+  if (/enamel/.test(name)) return ["paint", 0xd9d4c6];
+  if (/porcelain/.test(name)) return ["paint", 0x425159];
+  return ["paint", color.getHex()];
+}
+
+/**
+ * Dress the Shinjuku street layer (surface.ts) in the rally's rainy-night street look. Returns a disposer that
+ * restores every swapped material and removes what it added, or null when there is no street layer yet.
+ */
+export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, search: string, mirror: boolean): (() => void) | null {
+  const surface = root.getObjectByName("surface-render-only");
+  if (!surface) return null;
+  const plan = surface.userData.streetPlan as StreetPlan | undefined;
+  const added: THREE.Object3D[] = [];
+  const swapped: Array<[THREE.Mesh, THREE.Material | THREE.Material[]]> = [];
+  const owned: Array<{ dispose(): void }> = [];
+  const swap = (mesh: THREE.Mesh, material: THREE.Material) => { swapped.push([mesh, mesh.material]); mesh.material = material; };
+  const own = <T extends { dispose(): void }>(r: T) => (owned.push(r), r);
+  const reflect = mirror && new URLSearchParams(search).get("floor") !== "sheen";
+
+  // Lamps: real streetlight spots nearest Exit 1 first, plus the Exit 1 canopy wash.
+  const exit = plan?.exit1 ? world(plan.exit1.x, plan.exit1.y) : null;
+  const lampHeads = (plan?.lamps ?? []).map(([x, y]) => world(x! + 0.32, y!, 5.95));
+  const near = (p: THREE.Vector3) => exit ? p.distanceTo(exit) : 0;
+  lampHeads.sort((a, b) => near(a) - near(b));
+  const slots = lampHeads.slice(0, LAMPS - 2).map((p) => new THREE.Vector4(p.x, p.y, p.z, 0.62));
+  if (exit && plan?.exit1) {
+    const e = plan.exit1;
+    for (const along of [-0.6, 0.6]) {
+      const p = world(e.x + e.ux * e.halfLength * along, e.y + e.uy * e.halfLength * along, 2.7);
+      slots.push(new THREE.Vector4(p.x, p.y, p.z, 0.36));
+    }
+  }
+  while (slots.length < LAMPS) slots.push(new THREE.Vector4(0, -1000, 0, 0));
+  const shared: Uniforms = { lamps: { value: slots } };
+
+  const finishes = new Map<string, THREE.ShaderMaterial>();
+  const finish = (kind: StreetFinish, color: number, opts: Parameters<typeof streetFinish>[3] = {}) => {
+    const key = `${kind}:${color}:${opts.tint ?? ""}:${opts.vertexColors ?? ""}:${opts.uplight ?? ""}:${opts.glassAlpha ?? ""}:${opts.side ?? ""}`;
+    let m = finishes.get(key);
+    if (!m) { m = own(streetFinish(kind, color, shared, opts)); finishes.set(key, m); }
+    return m;
+  };
+
+  const paving = own(groundMaterial(false, shared, reflect)), road = own(groundMaterial(true, shared, reflect));
+  const ground: Array<[THREE.Mesh, number]> = [];
+  for (const child of surface.children) {
+    if (!(child instanceof THREE.Mesh)) continue;
+    const name = child.name;
+    const facade = /^surface-facade-(\d)$/.exec(name)?.[1];
+    if (name === "surface-ground") { swap(child, paving); ground.push([child, 0]); }
+    else if (name === "surface-asphalt") { swap(child, road); ground.push([child, 1]); }
+    else if (name === "surface-paint") swap(child, finish("paint", 0xb9b7b2, { tint: false }));
+    else if (name === "surface-stone") swap(child, finish("paint", CURB, { tint: false }));
+    else if (name === "surface-steel") swap(child, finish("alloy", STEEL, { tint: false }));
+    else if (name === "surface-glass") swap(child, finish("glass", 0x536178, { tint: false }));
+    else if (name === "surface-roof") swap(child, finish("paint", 0x364756, { tint: false }));
+    else if (name === "surface-tactile") swap(child, finish("paint", 0xf7bd39, { tint: false }));
+    else if (facade !== undefined) swap(child, own(facadeMaterial(Number(facade), shared)));
+    else if (name === "surface-tree-crowns") swap(child, finish("paint", 0x2a5a4a, { vertexColors: false }));
+    else if (name === "surface-tree-trunks") swap(child, finish("paint", 0x453531, { tint: false }));
+    else if (name === "surface-streetlights") swap(child, finish("alloy", DARK, { tint: false }));
+    else if (name === "surface-sky") swap(child, own(skyMaterial()));
+  }
+
+  // Exit 1 canopy and stair (baked GLB) in rally finishes; the lettering and wall strips keep their own.
+  const kit = surface.getObjectByName("exit1-baked-look");
+  kit?.traverse((object) => {
+    if (!(object instanceof THREE.Mesh) || object instanceof THREE.SkinnedMesh) return;
+    const original = [object.material].flat() as THREE.MeshStandardMaterial[];
+    if (!original.every((m) => m instanceof THREE.MeshStandardMaterial)) return;
+    const next = original.map((m) => {
+      const [kind, color] = exitFinish(m.name, m.color);
+      return finish(kind, color, { tint: false, side: m.side, ...(kind === "glass" ? { glassAlpha: [0.07, 0.24] as [number, number] } : {}) });
+    });
+    swap(object, (Array.isArray(object.material) ? next : next[0]!) as THREE.Material);
+  });
+
+  // `?next=1` department stores: blind stone or glass masses with a warm street-level wash, lit shut shopfronts.
+  const stores = surface.getObjectByName("department-stores-next");
+  stores?.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const m = object.material as THREE.MeshStandardMaterial;
+    if (object.name.endsWith(":facade")) swap(object, own(streetFinish("paint", m.color, shared, { map: m.map, tint: false, uplight: 0.55, hazeFar: 420, name: "astra-street-depato" })));
+    else if (object.name.endsWith(":street")) swap(object, own(streetFinish("lit", 0xc9a57c, shared, { map: m.map, tint: false, name: "astra-street-depato-display" })));
+  });
+
+  // Street furniture in the rally kit: guardrails on the kerbs near Exit 1, lamp heads with glows, bollards.
+  if (plan && exit) {
+    const b = new Kit({ station: "shinjuku", width: 4000, length: 1, number: 0 });
+    for (const [ax, ay, bx, by] of plan.kerbs) {
+      const a = new THREE.Vector2(ax!, ay!), c = new THREE.Vector2(bx!, by!);
+      const length = a.distanceTo(c);
+      if (length < 2.2 || Math.hypot((ax! + bx!) / 2 - plan.exit1!.x, (ay! + by!) / 2 - plan.exit1!.y) > DRESS_RADIUS) continue;
+      const u = c.clone().sub(a).divideScalar(length);
+      // Kerb edges come from the asphalt rings (polygon-clipping: the road lies left of each edge), so the
+      // pavement is on the right; posts stand 0.35 m behind the kerb line.
+      const off = new THREE.Vector2(u.y, -u.x).multiplyScalar(0.35);
+      const angle = Math.atan2(c.y - a.y, c.x - a.x);
+      const posts = Math.max(1, Math.round((length - 0.6) / 2));
+      for (let i = 0; i <= posts; i++) {
+        const p = a.clone().addScaledVector(u, 0.3 + (length - 0.6) * i / posts).add(off);
+        b.rod(p.x, 0.4, -p.y, 0.03, 0.8, STEEL);
+      }
+      const mid = a.clone().addScaledVector(u, length / 2).add(off);
+      for (const y of [0.42, 0.78]) b.box(mid.x, y, -mid.y, length - 0.5, 0.05, 0.05, STEEL, "alloy", 0, angle);
+    }
+    // Lamp heads: lit diffuser under each real streetlight arm.
+    const spots: Parameters<typeof glows>[0] = [];
+    for (const [x, y] of plan.lamps) {
+      const head = world(x! + 0.32, y!, 5.93);
+      b.box(head.x, head.y, head.z, 0.7, 0.04, 0.2, LAMP, "lit");
+      if (exit.distanceTo(head) < DRESS_RADIUS * 1.6) spots.push({ at: head.clone().setY(5.75), w: 3.2, h: 2.2, color: LAMP, opacity: 0.45 });
+    }
+    // Exit 1: a dark bollard pair with gold bands at the street end of the canopy, and the canopy glow.
+    if (plan.exit1) {
+      const e = plan.exit1;
+      for (const s of [-1, 1]) {
+        const p = world(e.x + e.ux * (e.halfLength + 0.9) - e.uy * s * (e.halfWidth + 0.25), e.y + e.uy * (e.halfLength + 0.9) + e.ux * s * (e.halfWidth + 0.25));
+        b.rod(p.x, 0.44, p.z, 0.083, 0.87, DARK);
+        b.rod(p.x, 0.76, p.z, 0.091, 0.068, GOLD);
+      }
+      spots.push({ at: world(e.x, e.y, 2.85), w: 6, h: 3, color: 0xffe7be, opacity: 0.22 });
+    }
+    // Aviation lights on the tall roofs (city.ts).
+    for (const [x, y, h] of plan.roofs) {
+      const top = world(x!, y!, h! + 2.2);
+      b.box(top.x, top.y, top.z, 0.25, 0.22, 0.25, 0xff4735, "lit");
+      spots.push({ at: top, w: 3, h: 3, color: 0xff4b3e, opacity: 0.5 });
+    }
+    const furniture = b.build();
+    furniture.name = "astra-street-furniture";
+    surface.add(furniture);
+    added.push(furniture);
+    if (spots.length) {
+      const glow = glows(spots);
+      surface.add(glow);
+      added.push(glow);
+    }
+  }
+
+  if (reflect && ground.length) {
+    const overlay = eyeLevelMirror(streetMirror(ground, -0.009), camera, -3, 14);
+    surface.add(overlay);
+    added.push(overlay);
+  }
+
+  root.userData.astraStreet = { swapped: swapped.length, lamps: lampHeads.length, kerbs: plan?.kerbs.length ?? 0, mirror: reflect };
+  return () => {
+    for (const o of added) {
+      o.removeFromParent();
+      if (o instanceof Reflector) o.dispose();
+      o.traverse((x) => {
+        if (x instanceof THREE.InstancedMesh) x.dispose();
+        if (x instanceof THREE.Mesh) { x.geometry.dispose(); [x.material].flat().forEach((m) => m.dispose()); }
+      });
+    }
+    for (const [mesh, material] of swapped.reverse()) mesh.material = material;
+    for (const resource of owned) resource.dispose();
+    delete root.userData.astraStreet;
+  };
+}
