@@ -249,8 +249,8 @@ function facadeMaterial(style: number, shared: Uniforms) {
           // shelf lines, a dark transom and fascia with the shop's colour band; piers between 7.9 m units.
           float unit = fract(along/7.9);
           float pier = 1.-step(.06,unit)*step(unit,.94);
-          float glow = (.42+.3*hash(vec2(floor(along/7.9),id)))*(.75+.25*smoothstep(1.,2.5,y));
-          float shelf = 1.-.35*step(.88,fract((y-.3)/.42))*step(1.05,y);
+          float glow = (.85+.45*hash(vec2(floor(along/7.9),id)))*(.75+.25*smoothstep(1.,2.5,y));
+          float shelf = 1.-.22*step(.9,fract((y-.3)/.42))*step(1.05,y);
           vec3 goods = pick3(hash(vec2(floor(along/.593),id)), ${lin(0x302e2b)}, ${lin(0x6e3a33)}, ${lin(0x393e46)})*(1.+2.*glow);
           vec3 window = y < 1.02 ? goods : ${lin(0xf6c883)}*glow*shelf;
           window = y > 2.5 ? nightLight(${lin(0x21313b)}, world, N) : window;
@@ -511,6 +511,10 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
       if (before && before.dot(u) < Math.cos(THREE.MathUtils.degToRad(40))) corners.push(a.clone());
       ends.set(`${bx!.toFixed(2)},${by!.toFixed(2)}`, u);
       if (length < 2.2) continue;
+      // The pad rails already close the Exit 1 landing; a second row there would fence the opening shot.
+      const top = new THREE.Vector2(plan.exit1!.x + plan.exit1!.ux * plan.exit1!.halfLength, plan.exit1!.y + plan.exit1!.uy * plan.exit1!.halfLength);
+      const t = THREE.MathUtils.clamp(top.clone().sub(a).dot(u), 0, length);
+      if (a.clone().addScaledVector(u, t).distanceTo(top) < 6) continue;
       // Kerb edges come from the asphalt rings (polygon-clipping: the road lies left of each edge), so the
       // pavement is on the right; the row stands 0.4 m behind the kerb line.
       const off = new THREE.Vector2(u.y, -u.x).multiplyScalar(0.4);
