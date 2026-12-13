@@ -376,6 +376,7 @@ export class App {
 
   dispose(): void {
     this.closeLevels({ focus: false, reframe: false });
+    this.openGeneration++;
     this.ui.minimap.dispose();
     this.stampHud?.dispose();
   }
@@ -1099,6 +1100,7 @@ export class App {
     this.toast("");
     const names = this.identityView.showCard(entry.identity, entry.label, this.s.lang);
     this.ui.live.announce(`${names.ja} ${names.kana} ${names.en} · ${this.t.loading}`);
+    const stampsTask = this.explorer.previewNext ? import("./stampHud.ts").catch(() => null) : null;
     try {
       // Keep the Central 2 guide out of the Shinjuku opening. Load it alongside
       // Ikebukuro so its buttons are synchronous as soon as the station is ready.
@@ -1114,15 +1116,10 @@ export class App {
       this.s.router = createRouter(loaded.bundle, { allowUnverified: PRIVATE_BUILD });
       this.s.search = createSearchIndex(loaded.bundle);
       const ready = await this.explorer.loadStation(loaded, this.s.router);
-      const stamps = ready && this.explorer.previewNext ? await import("./stampHud.ts") : null;
       if (!current()) { this.removeBootCard(); return; }
       this.identityView.hideCard();
       if (!ready) { if (this.coldOpen) { this.dismissColdOpen(); this.panelFold.open(); } return; }
       this.ui.minimap.setStation(loaded.bundle, this.s.lang);
-      if (stamps) this.stampHud = stamps.createStampHud({
-        root: this.ui.topbar, previewNext: true, station: entry.key, lang: this.s.lang, storage: safeStorage(),
-        getPlayerPos: () => this.explorer.currentMode === "overview" ? null : this.explorer.avatarEnu,
-      });
       this.toast(this.explorer.sceneError ? `${this.t.sceneFallback}: ${this.explorer.sceneError}` : "", this.explorer.sceneError ? 6000 : 0);
       // Beneath the search fields (the toast fades): the 3D scene failed and the line map is shown instead.
       if (this.explorer.sceneError) this.mascotSay({ kind: "scene_fallback" }, this.ui.panel);
@@ -1223,6 +1220,15 @@ export class App {
       // An explicit ?from and ?to that resolved to a drawn route (never a sample, never a jump): on a phone the route,
       // the map and the Search / Stores / Levels chips show, the planner folded. A refused route keeps it open.
       if (from && to && !jump && !landing) this.foldForLevelRoute(false);
+    }
+    if (stampsTask) {
+      void stampsTask.then((stamps) => {
+        if (!stamps || !current()) return;
+        this.stampHud = stamps.createStampHud({
+          root: this.ui.topbar, previewNext: true, station: entry.key, lang: this.s.lang, storage: safeStorage(),
+          getPlayerPos: () => this.explorer.currentMode === "overview" ? null : this.explorer.avatarEnu,
+        });
+      });
     }
   }
 
