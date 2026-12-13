@@ -6,6 +6,7 @@ import { dressAstraB1 } from "./astraB1.ts";
 import { dressIkebukuroCentral, dressIkebukuroPiers } from "./astraIkebukuro.ts";
 import { dressShinjukuFittings, dressShinjukuLower } from "./astraShinjukuLower.ts";
 import { dressShinjukuRail } from "./astraShinjukuRail.ts";
+import { dressShinjukuStreet } from "./astraShinjukuStreet.ts";
 
 export type AstraStation = "shinjuku" | "ikebukuro";
 
@@ -66,6 +67,12 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
         .filter((f): f is () => void => !!f);
       return restores.length ? () => { for (const f of restores.reverse()) f(); } : null;
     },
+  },
+  {
+    // The street layer (Exit 1, kerbs, facades, sky, `?next=1` department stores) is built with the station.
+    id: "shinjuku-street",
+    stations: ["shinjuku"],
+    dress: ({ root, camera, search, highQuality }) => root.userData.astraStreet ? null : dressShinjukuStreet(root, camera, search, highQuality),
   },
 ];
 

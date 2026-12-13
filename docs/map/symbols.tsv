@@ -36,9 +36,19 @@ joinStationPath	function	apps/web/src/explorer/assetFence.ts
 stationDir	function	apps/web/src/explorer/assetFence.ts
 dressAstraB1	function	apps/web/src/explorer/astraB1.ts
 ASTRA_DRESSERS	const	apps/web/src/explorer/astraDressers.ts
+ASTRA_DRESSERS	const	apps/web/src/explorer/astraDressers.ts
+ASTRA_DRESSERS	const	apps/web/src/explorer/astraDressers.ts
+AstraDressContext	interface	apps/web/src/explorer/astraDressers.ts
+AstraDressContext	interface	apps/web/src/explorer/astraDressers.ts
 AstraDressContext	interface	apps/web/src/explorer/astraDressers.ts
 AstraDresser	interface	apps/web/src/explorer/astraDressers.ts
+AstraDresser	interface	apps/web/src/explorer/astraDressers.ts
+AstraDresser	interface	apps/web/src/explorer/astraDressers.ts
 AstraStation	type	apps/web/src/explorer/astraDressers.ts
+AstraStation	type	apps/web/src/explorer/astraDressers.ts
+AstraStation	type	apps/web/src/explorer/astraDressers.ts
+runAstraDressers	function	apps/web/src/explorer/astraDressers.ts
+runAstraDressers	function	apps/web/src/explorer/astraDressers.ts
 runAstraDressers	function	apps/web/src/explorer/astraDressers.ts
 CENTRAL_B1	const	apps/web/src/explorer/astraIkebukuro.ts
 HallRect	type	apps/web/src/explorer/astraIkebukuro.ts
@@ -75,6 +85,7 @@ stripsUnder	function	apps/web/src/explorer/astraKit.ts
 dressShinjukuFittings	function	apps/web/src/explorer/astraShinjukuLower.ts
 dressShinjukuLower	function	apps/web/src/explorer/astraShinjukuLower.ts
 dressShinjukuRail	function	apps/web/src/explorer/astraShinjukuRail.ts
+dressShinjukuStreet	function	apps/web/src/explorer/astraShinjukuStreet.ts
 ASTRA_INDOOR_BELOW_M	const	apps/web/src/explorer/astraSkin.ts
 AstraEnv	interface	apps/web/src/explorer/astraSkin.ts
 AstraFinish	type	apps/web/src/explorer/astraSkin.ts
