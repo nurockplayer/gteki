@@ -1,5 +1,5 @@
 import * as T from "three";
-import { gateAt, marketAt, shopRows, spacing } from "./passage.ts";
+import { gateAt, marketAt, shopRows, spacing, wingHeight, wing } from "./passage.ts";
 
 const { damp, smoothstep, euclideanModulo: wrap } = T.MathUtils;
 type Waypoint = [x: number, depth: number, stop?: boolean];
@@ -60,6 +60,36 @@ function path(points: Waypoint[]) {
   return { curve, length: curve.getLength(), visits };
 }
 
+// Two continuous counterflows pass the mural on either side of its pillars.
+// The straight sections line up with the flanking Metro gates and both flights.
+const link = path([
+  [7.37, 60],
+  [7.35, 63.4],
+  [7.49, 68],
+  [7.55, 74],
+  [7.22, 81],
+  [7.24, 88],
+  [7.24, 91.5],
+  [7.24, 96],
+  [7.24, 104],
+  [7.24, 107],
+  [5.51, 109.4],
+  [4.83, 111.2],
+  [6.12, 112.7],
+  [8.56, 112.4],
+  [9.98, 110],
+  [10.04, 106],
+  [10.04, 96],
+  [10.04, 91.5],
+  [9.91, 87],
+  [9.73, 82],
+  [9.85, 74],
+  [9.81, 68],
+  [9.99, 62.3],
+  [9.84, 59.7],
+  [8.48, 58.6],
+]);
+
 const main = path(through),
   shop = path(windows);
 
@@ -76,19 +106,20 @@ export function catBearing(person: T.Vector3, yaw: number, cat: T.Vector3, botto
 }
 
 export function footTraffic(day: boolean, low: boolean) {
-  const streams = [main, shop].flatMap((lane) =>
+  const streams = [main, shop, link].flatMap((lane) =>
     [-1, 1].map((side) => {
       const browsing = lane === shop;
-      const count = browsing ? (low ? 3 : 5) : low ? 8 : 14;
+      const connecting = lane === link;
+      const count = connecting ? (low ? 6 : 10) : browsing ? (low ? 3 : 5) : low ? 8 : 14;
       const { curve, length, visits } = lane;
       const people = Array.from({ length: count }, (_, i) => {
-        const id = i + (side > 0 ? 17 : 0) + (browsing ? 33 : 0);
+        const id = i + (side > 0 ? 17 : 0) + (browsing ? 33 : connecting ? 80 : 0);
         // Short pairs and longer gaps break up the procession. A faster
         // passenger brakes behind the next in line instead of overtaking them.
         const phase = (i + (i % 3 === 1 ? -0.65 : 0) + (day ? 0.12 : 0.39) + (side > 0 ? 0.51 : 0)) / count;
         const distance = phase * length;
         const start = curve.getPointAt(phase);
-        const stop = visits[id % visits.length]!;
+        const stop = connecting ? Infinity : visits[id % visits.length]!;
         return {
           id,
           position: start.clone().setX(start.x * side),
@@ -117,9 +148,10 @@ export function footTraffic(day: boolean, low: boolean) {
           // Move towards the open aisle, never into a gate, window or pier.
           const inner = Math.abs(p.x - person.offset) < (browsing ? 5.35 : -p.z > 40 ? 4.95 : 2.12);
           const shift = browsing ? (inner ? -0.3 : -0.55) : -p.z > 40 ? 0.5 : inner ? -0.58 : 0.2;
-          const room = smoothstep(atGate, 1.5, 3.4) * smoothstep(-p.z, 3.5, 5.5);
+          const room = connecting ? 0 : smoothstep(atGate, 1.5, 3.4) * smoothstep(-p.z, 3.5, 5.5);
           person.offset = damp(person.offset, side * shift * room * yieldToCat, 6, dt);
-          const hurry = doors && !browsing && -p.z < 24 && !inner ? 1.16 : 1;
+          const onStairs = connecting && -p.z > wing.start && -p.z < wing.end;
+          const hurry = onStairs ? 0.76 : doors && !browsing && -p.z < 24 && !inner ? 1.16 : 1;
           const limit =
             person.pace *
             hurry *
@@ -145,6 +177,7 @@ export function footTraffic(day: boolean, low: boolean) {
           // shoulders and bags outside the 4.09 m outer face of the piers.
           if (browsing) person.offset = side * Math.max(person.offset * side, 4.48 - p.x);
           p.x = p.x * side + person.offset;
+          if (connecting) p.y = wingHeight(p.x, -p.z);
           person.interest = damp(person.interest, person.wait > 0.28 ? 1 : 0, 4.5, dt);
           const face = (side * (browsing ? -1 : 1) * Math.PI) / 2;
           const delta = heading + person.interest * (face - heading) - person.yaw;

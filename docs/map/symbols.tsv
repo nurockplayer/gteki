@@ -704,6 +704,7 @@ unverifiedSources	function	apps/web/src/ui/unverifiedSteps.ts
 arcade	function	apps/web/src/yamanote/arcade.ts
 shopName	function	apps/web/src/yamanote/arcade.ts
 concourse	function	apps/web/src/yamanote/concourse.ts
+buildConnections	function	apps/web/src/yamanote/connections.ts
 buildCourt	function	apps/web/src/yamanote/court.ts
 arcadeCrowd	function	apps/web/src/yamanote/crowd.ts
 catBearing	function	apps/web/src/yamanote/footTraffic.ts
@@ -717,6 +718,7 @@ counters	const	apps/web/src/yamanote/passage.ts
 courtHalf	const	apps/web/src/yamanote/passage.ts
 courtPiers	const	apps/web/src/yamanote/passage.ts
 courtStart	const	apps/web/src/yamanote/passage.ts
+destinations	const	apps/web/src/yamanote/passage.ts
 districtAt	function	apps/web/src/yamanote/passage.ts
 gateAt	const	apps/web/src/yamanote/passage.ts
 hallHalf	const	apps/web/src/yamanote/passage.ts
@@ -735,6 +737,8 @@ shopRows	const	apps/web/src/yamanote/passage.ts
 spacing	const	apps/web/src/yamanote/passage.ts
 throat	const	apps/web/src/yamanote/passage.ts
 touches	function	apps/web/src/yamanote/passage.ts
+wing	const	apps/web/src/yamanote/passage.ts
+wingHeight	function	apps/web/src/yamanote/passage.ts
 gteki:bake:stairwells	script	package.json
 gteki:bake:stairwells:check	script	package.json
 gteki:build	script	package.json
@@ -1462,6 +1466,7 @@ auditSceneWebGPUReadiness	function	stations/shared/webgpu-compat.ts
 detectRendererBackend	function	stations/shared/webgpu-compat.ts
 normalizeMaterialForWebGPU	function	stations/shared/webgpu-compat.ts
 city	function	stations/shared/yamanote/city.ts
+stationSky	function	stations/shared/yamanote/city.ts
 departures	function	stations/shared/yamanote/graphics.ts
 ink	const	stations/shared/yamanote/graphics.ts
 kiosk	function	stations/shared/yamanote/graphics.ts

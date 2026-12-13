@@ -50,6 +50,24 @@ test("concourse round trip keeps the live station, cat and stamps @phone", async
     await expect(scene).toHaveAttribute("data-shop", "-1");
     await expect(page.locator("#hint")).toContainText("B1");
   }
+  // Cross the mural, visit both ends of the fork, then return from the
+  // opposite level. Use the actual chooser with touch on the phone tier.
+  for (const stop of isMobile ? [6, 8, 9] : [7, 9, 8]) {
+    const button = page.locator("#connections");
+    const choice = page.locator("#wayfinding button").nth([8, 9, 7, 6].indexOf(stop));
+    if (isMobile) {
+      await button.tap();
+      await choice.tap();
+    } else {
+      await button.click();
+      await choice.click();
+    }
+    await guiding(true);
+    await guiding(false);
+    await expect(scene).toHaveAttribute("data-district", String(stop));
+    await expect(scene).toHaveAttribute("data-level", stop === 8 ? "1F" : stop === 9 ? "B2" : "B1");
+    await expect(page.locator("#wayfinding")).toBeHidden();
+  }
   await passage.click();
   await zone("gates");
   await zone("stairs");

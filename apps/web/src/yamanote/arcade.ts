@@ -1,6 +1,6 @@
 import { Kit } from "../../../../stations/shared/yamanote/kit.ts";
 import { ink } from "../../../../stations/shared/yamanote/graphics.ts";
-import { hallHalf, hallLength, courtHalf, shopRows, shopIndex } from "./passage.ts";
+import { hallHalf, hallLength, courtHalf, wing, shopRows, shopIndex } from "./passage.ts";
 
 type Ctx = CanvasRenderingContext2D;
 function circle(g: Ctx, x: number, y: number, r: number, colour: string) {
@@ -363,11 +363,15 @@ export function arcade(b: Kit) {
   for (const side of [-1, 1]) {
     for (const [i, row] of shopRows.entries()) display(b, side, -row, shopIndex(b.day, side, i));
   }
-  b.box(0, 2.9, -hallLength - 0.07, courtHalf * 2, 5.8, 0.22, 0x303b42);
+  b.box(0, 4.45, -hallLength - 0.07, courtHalf * 2, 2.7, 0.22, 0x303b42);
+  b.box(0, 1.55, -hallLength - 0.07, wing.inner * 2, 3.1, 0.22, 0x303b42);
+  for (const side of [-1, 1]) {
+    b.box((side * (courtHalf + wing.outer)) / 2, 1.55, -hallLength, courtHalf - wing.outer, 3.1, 0.22, 0x303b42);
+  }
   b.face(0, 1.64, -hallLength + 0.075, 9.64, 2.8, 0, "mural", (g) => mural(g, b.day), 1536);
   for (const x of [-4.95, 4.95]) {
     b.box(x, 1.62, -hallLength + 0.196, 0.184, 3.15, 0.247, 0xb28857, "alloy");
-    for (let i = 0; i < 14; i++)
+    for (let i = 0; i < 6; i++)
       b.box(Math.sign(x) * (5.11 + i * 0.134), 1.59, -hallLength + 0.12, 0.083, 3.19, 0.146, 0x965f3a);
   }
   b.box(0, 3.025, -hallLength + 0.249, 9.77, 0.045, 0.124, 0xffde98, "lit");
