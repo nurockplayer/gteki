@@ -67,6 +67,7 @@ import { TriangleBvh, segmentHitsBox, type Cull } from "./triangleBvh.ts";
 import { cacheBvh, currentBvh, prepareRayTrees } from "./meshBvh.ts";
 import { occludedLineStyle, type OccludedLineStyle } from "./occludedLine.ts";
 import { BLOOM_HEADROOM, OVERLAY_INPUT_MIN, compensate, linearToSrgb, type Vec3 } from "./toneComp.ts";
+import { applyAstraSkin, astraSkinRequested, createAstraFilm } from "./astraSkin.ts";
 
 const CAT_VERB_PHONE = "(max-width: 720px), (pointer: coarse) and (max-height: 720px)";
 
@@ -242,6 +243,11 @@ export class Explorer {
   private readonly labels = new CSS2DRenderer();
   private readonly orbit: OrbitControls;
   private composer: PostFx | null = null;
+  /** `?skin=astra`: the Yamanote rally's shading and film on the station scenes (dark ship). */
+  private readonly astraSkin = astraSkinRequested(location.search);
+  private astraFilm: ((scene: THREE.Scene) => void) | null = null;
+  private astraRestore: Array<() => void> = [];
+  private astraSkinAt = 0;
   private composerPreset: PostFxSettings | undefined;
   private readonly overviewLook = new OverviewLook();
   /** Vertical-speed detection plus explicit guide stair/escalator spans; widens the follow lens (see targetFov). */
@@ -587,7 +593,8 @@ export class Explorer {
     // High-tier DPR 2 measured 33 ms on M2 Pro (#42); the 1.5 cap measured 16.7 ms median.
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, options.maxPixelRatio ?? 1.5));
     // Set before any material compiles. The high tier's OutputPass reads it; the low tier tone-maps in the material shaders.
-    this.renderer.toneMapping = THREE.AgXToneMapping;
+    // The Astra skin's film applies its own tone curve after an untone-mapped render.
+    this.renderer.toneMapping = this.astraSkin ? THREE.NoToneMapping : THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = resolveLighting().toneMappingExposure;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = this.quality === "high";
@@ -1507,6 +1514,12 @@ export class Explorer {
 
   /** Stations share the composer when they use the same post-processing. */
   private setupComposer(): void {
+    if (this.astraSkin) {
+      this.composer?.dispose();
+      this.composer = null;
+      this.astraFilm = createAstraFilm(this.renderer, this.camera, this.station?.key === "ikebukuro");
+      return;
+    }
     if (this.quality !== "high") return;
     const preset = this.previewNext ? POSTFX_NEXT : this.look && this.stationScene ? POSTFX_SHINJUKU_V2 : undefined;
     if (this.composer && this.composerPreset === preset) return;
@@ -1701,6 +1714,8 @@ export class Explorer {
       return false;
     }
     this.stationScene = built;
+    for (const restore of this.astraRestore.splice(0)) restore();
+    this.skinStation();
     if (this.audio) this.startStationAudio();
     if (this.catAvatar) {
       built?.setCameraNearFade?.(CAT_NPC_FADE.startM, CAT_NPC_FADE.endM);
@@ -3798,6 +3813,13 @@ export class Explorer {
     }
   }
 
+  /** Approach-loaded lanes and deferred kits join the scene later; skin new meshes as they arrive. */
+  private skinStation(): void {
+    this.astraSkinAt = performance.now();
+    if (!this.astraSkin || !this.stationScene) return;
+    this.astraRestore.push(applyAstraSkin(this.stationScene.root, this.station?.key === "ikebukuro"));
+  }
+
   private render(dt: number): void {
     if (this.openingState === "active") {
       for (const g of this.routeGroup.children) if (g.userData.routeMarker) g.visible = false;
@@ -3807,7 +3829,9 @@ export class Explorer {
       const ribbon = this.routeGroup.getObjectByName("route-ribbon");
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
+    if (this.astraSkin && performance.now() - this.astraSkinAt > 2000) this.skinStation();
     if (this.composer) this.composer.render(dt);
+    else if (this.astraFilm) this.astraFilm(this.scene);
     else this.renderer.render(this.scene, this.camera);
     this.updateLabels(dt);
     this.labels.render(this.scene, this.camera);
