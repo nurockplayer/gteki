@@ -598,23 +598,11 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     }
   }
 
-  // Join the surveyed x39 tread to the street approach, leaving the lower turn open to the south.
-  const a = topLeft.clone().setY(32.79), b = topRight.clone().setY(32.79);
-  panel(a, b, topRight, topLeft, slab);
-  // Taper the street landing so its north side leaves a view down into the lower turn.
-  const eastNorth = x39(176.35, -181.691, 32.79), eastSouth = x39(176.35, -182.55, 32.79);
-  // Tie both sides into the east return above the lower passage headroom.
-  const underside = (p: THREE_NS.Vector3) => p.clone().setY(31.84);
-  panel(a, eastNorth, underside(eastNorth), underside(a), wall);
-  panel(b, eastSouth, underside(eastSouth), underside(b), wall);
-  panel(underside(a), underside(b), underside(eastSouth), underside(eastNorth), slab);
-  panel(topLeft, topRight, underside(b), underside(a), wall);
-  // The level landing bears on the masonry return at the street end.
-  const bearingNorth = x39(176.05, -181.691, 31.84), bearingSouth = x39(176.05, -182.55, 31.84);
-  panel(bearingNorth, bearingSouth, bearingSouth.clone().setY(returnBase), bearingNorth.clone().setY(returnBase), wall);
-  panel(bearingNorth, underside(eastNorth), eastNorth.clone().setY(returnBase), bearingNorth.clone().setY(returnBase), wall);
-  panel(bearingNorth, bearingSouth, underside(eastSouth), underside(eastNorth), slab);
-  const x39LandingGuards = ([[b, eastSouth, a, eastNorth], [a, eastNorth, b, eastSouth]] as const)
+  // Continue the top tread straight into its level landing, keeping the lower turn open.
+  const landingLeft = topLeft.clone().add(new THREE.Vector3(1, 0, 0));
+  const landingRight = topRight.clone().add(new THREE.Vector3(1, 0, 0));
+  stairSlab(landingLeft, landingRight, topLeft, topRight);
+  const x39LandingGuards = ([[topRight, landingRight, topLeft, landingLeft], [topLeft, landingLeft, topRight, landingRight]] as const)
     .map(([start, end, acrossStart, acrossEnd]) => {
       const inside = (p: THREE_NS.Vector3, across: THREE_NS.Vector3) => p.clone().addScaledVector(across.clone().sub(p).normalize(), 0.10);
       const innerStart = inside(start, acrossStart), innerEnd = inside(end, acrossEnd);
@@ -622,7 +610,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
         source: "procedural", role: "barriers" };
     });
   const thresholdStart = positions.length;
-  panel(a, eastNorth, eastSouth, b, new THREE.Color(0x858780));
+  panel(topLeft, landingLeft, landingRight, topRight, slab);
   // Close the survey seam between the two coplanar triangles at the lower flight's landing.
   triangle(x39(172.332, -177.769, 29.2), x39(172.334, -177.770, 29.2), x39(174.219, -177.463, 29.2), slab);
   // Continue the lower landing below the surveyed floor. Its notch follows
