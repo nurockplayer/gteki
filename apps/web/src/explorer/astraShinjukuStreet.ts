@@ -18,8 +18,10 @@ const LAMPS = 24;
 const HAZE = new THREE.Color(0.048, 0.084, 0.15);
 const STEEL = 0xb4bec3, DARK = 0x21313b, LAMP = 0xffebc4, GOLD = 0xe9ad36, CURB = 0x989591;
 /** Fictional shop names and colours (the rally street's, connections.ts street()); no real brands. */
-const BOARDS = ["珈琲 夜汽車", "新宿電器", "夜明け食堂", "西口書房", "酒場 あかり", "手打そば", "星光ビル"];
-const VERTICAL = ["純喫茶", "本と音楽", "ホテル", "食堂", "駅前通り", "居酒屋", "画材"];
+const BOARDS = ["珈琲 夜汽車", "新宿電器", "夜明け食堂", "西口書房", "酒場 あかり", "手打そば", "らーめん 雨音", "古書 ほたる",
+  "喫茶 ランプ", "薬 みどり堂", "やきとり 灯", "眼鏡 はるか", "靴 まちかど", "花 しずく", "パン 朝凪", "定食 こだま"];
+const VERTICAL = ["純喫茶", "本と音楽", "カラオケ", "焼肉", "居酒屋", "麻雀", "ラーメン", "画材", "整体", "英会話", "食堂", "質"];
+const PLATES = ["2F 喫茶", "3F 雀荘", "4F 歯科", "5F 英会話", "2F 美容室", "3F 整体", "4F 事務所", "2F 古着", "3F 写真館"];
 const PALETTE = ["#9f3538", "#14796d", "#193957", "#c6572a", "#523774"];
 /** Street furniture is placed this far around Exit 1 (metres). */
 const DRESS_RADIUS = 60;
@@ -230,8 +232,11 @@ function facadeMaterial(style: number, shared: Uniforms) {
         ${style === 0 ? `room = pick3(hash(cid.yx+id*7.), ${lin(0xd0f1fd)}, ${lin(0xa1bfe1)}, ${lin(0xffdeb3)});` : ""}
         // Rooms: lit rooms glow (rally "lit" 2.2×, dimmer deep inside), dark panes keep a cool sky glint.
         vec3 pane = lit > .5 ? room*(1.05+.6*hash(cid*3.1+id)) : ${lin(0x26334c)}*(.55+.4*hash(cid+9.))+vec3(.01,.02,.045)*(.4+2.*f);
-        vec3 shell = nightLight(mix(body, ${lin(0x10202d)}, band*.85), world, N);
-        shell += vec3(.75,.91,1.)*(.015+.08*f)*ledge;
+        // Depth: window heads and one jamb in shadow, a heavier lit-edged slab every third storey.
+        pane *= 1.-.45*smoothstep(hi.y-.16, hi.y, fr.y)-.25*(1.-smoothstep(lo.x, lo.x+.1, fr.x));
+        float slab = step(mod(cid.y, 3.), .5)*(1.-smoothstep(.0,.16+e.y,fr.y));
+        vec3 shell = nightLight(mix(body, ${lin(0x10202d)}, band*.85), world, N)*(1.-.45*slab);
+        shell += vec3(.75,.91,1.)*(.015+.08*f)*ledge*(1.+2.*slab);
         vec3 c = mix(shell, pane, win*step(0.,cell.y));
         // Far away: average the grid instead of shimmering.
         vec3 avg = mix(shell, mix(${lin(0x26334c)}*.7, room*1.25, ${style === 0 ? ".3" : ".4"}), .55)*step(0.,cell.y)+shell*(1.-step(0.,cell.y));
@@ -261,6 +266,56 @@ function facadeMaterial(style: number, shared: Uniforms) {
           c = mix(lobby, shopC, shop);
         }
         c = haze(c, dist, 25., 320., .78);
+        gl_FragColor = vec4(c, 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/**
+ * `?next=1` department store mass at night (department-stores.ts facadeGeometry: uv = pier bays × 4.5 m floors):
+ * stone or glass body in the rally night light, a warm uplight from the street, and a window rhythm per bay
+ * and floor (stone: lit slot windows; glazed: lit floor plates behind mullions). The name bands stay as built.
+ */
+function depatoMaterial(color: THREE.Color, glazed: boolean, shared: Uniforms) {
+  const body = color.clone().multiplyScalar(glazed ? 0.35 : 0.42);
+  return new THREE.ShaderMaterial({
+    name: "astra-street-depato",
+    uniforms: { ...shared, body: { value: body } },
+    vertexShader,
+    side: THREE.DoubleSide,
+    fragmentShader: /* glsl */ `
+      uniform vec3 body;
+      varying vec3 col, n, world;
+      varying vec2 vUv;
+      ${lightGLSL}
+      void main(){
+        vec3 N = normalize(n);
+        if (!gl_FrontFacing) N = -N;
+        vec3 V = normalize(cameraPosition-world);
+        float f = pow(max(0.,1.-abs(dot(V,N))),3.);
+        float dist = distance(world,cameraPosition);
+        float y = world.y;
+        vec2 cell = vec2(vUv.x*${glazed ? "4." : "3."}, vUv.y);
+        vec2 cid = floor(cell), fr = fract(cell), e = max(fwidth(cell), vec2(.002));
+        float blur = smoothstep(.3,.8,max(e.x,e.y));
+        vec3 shell = nightLight(body, world, N);
+        // Warm uplight from the shopfronts and a cool sky edge on the floor joints.
+        shell += ${lin(0xffc887)}*.10*(1.-smoothstep(4.,26.,y))*(.6+.4*abs(N.y-1.));
+        shell *= 1.-.35*(1.-smoothstep(.0,.04+e.y,fr.y));
+        shell += vec3(.6,.75,1.)*.02*f;
+        float upper = step(4.5, y);
+        ${glazed ? `
+          float win = smoothstep(.04-e.x,.04+e.x,fr.x)*(1.-smoothstep(.96-e.x,.96+e.x,fr.x))*smoothstep(.12-e.y,.12+e.y,fr.y)*(1.-smoothstep(.9-e.y,.9+e.y,fr.y));
+          float lit = step(.35, hash(cid+vec2(3.1,7.)));
+          vec3 room = mix(${lin(0x26334c)}*.6+vec3(.01,.02,.04)*(1.+3.*f), ${lin(0xffe2b8)}*(.55+.4*hash(cid*1.7)), lit);` : `
+          float slot = smoothstep(.36-e.x,.36+e.x,fr.x)*(1.-smoothstep(.64-e.x,.64+e.x,fr.x))*smoothstep(.3-e.y,.3+e.y,fr.y)*(1.-smoothstep(.82-e.y,.82+e.y,fr.y));
+          float win = slot;
+          float lit = step(.45, hash(cid+vec2(3.1,7.)));
+          vec3 room = mix(${lin(0x1c2636)}, ${lin(0xffd9a0)}*(.6+.5*hash(cid*1.7)), lit);`}
+        vec3 c = mix(shell, room, win*upper);
+        c = mix(c, mix(shell, room, ${glazed ? ".6" : ".14"})*upper+shell*(1.-upper), blur);
+        c = haze(c, dist, 25., 420., .78);
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
       }`,
@@ -348,8 +403,8 @@ function streetMirror(meshes: Array<[THREE.Mesh, number]>, planeY: number) {
         // Wet stone smears each light into a vertical streak; standing pools stay sharper.
         float spread = mix(.0045+.007*(1.-wet), .0016, pools);
         for (int i=-3;i<=3;i++) r += texture2D(tDiffuse, uv+vec2(0.,float(i)*spread)).rgb/7.;
-        float f = mix(.02+fres*.08+wet*.03+pools*.18, .02+fres*.08+wet*.04+pools*.2, vRoad)*strength;
-        vec3 hi = max(r-.5,0.)*.12*strength;
+        float f = mix(.015+fres*.04+wet*.025+pools*.11, .01+fres*.03+wet*.02+pools*.09, vRoad)*strength;
+        vec3 hi = max(r-.5,0.)*.09*strength;
         gl_FragColor = vec4(r*f+hi, 1.-f);
       }`,
   };
@@ -398,6 +453,49 @@ function glows(spots: Array<{ at: THREE.Vector3; w: number; h: number; color: nu
   mesh.name = "astra-street-glows";
   mesh.frustumCulled = false;
   mesh.renderOrder = 2;
+  return mesh;
+}
+
+type SignSpec = { at: THREE.Vector3; right: THREE.Vector3; w: number; h: number; px: number; draw: (g: CanvasRenderingContext2D, pw: number, ph: number) => void };
+
+/** Every street sign face in one atlas and one draw (canvas lettering like kit.ts face(), unlit, toneMapped off). */
+function signs(list: SignSpec[]) {
+  const size = 2048, canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext("2d")!;
+  const positions: number[] = [], uvs: number[] = [], index: number[] = [];
+  const cells = list.map((s) => ({ s, ph: s.px, pw: Math.min(size, Math.round((s.px * s.w) / s.h)) })).sort((p, q) => q.ph - p.ph);
+  let x = 0, y = 0, row = 0;
+  for (const { s, pw, ph } of cells) {
+    if (x + pw > size) { x = 0; y += row + 2; row = 0; }
+    if (y + ph > size) break;
+    g.save();
+    g.translate(x, y);
+    g.beginPath();
+    g.rect(0, 0, pw, ph);
+    g.clip();
+    s.draw(g, pw, ph);
+    g.restore();
+    const u0 = (x + 0.5) / size, u1 = (x + pw - 0.5) / size, v0 = 1 - (y + ph - 0.5) / size, v1 = 1 - (y + 0.5) / size;
+    const base = positions.length / 3;
+    for (const [sx, sy, u, v] of [[-1, -1, u0, v0], [1, -1, u1, v0], [1, 1, u1, v1], [-1, 1, u0, v1]] as const) {
+      positions.push(s.at.x + s.right.x * sx * s.w / 2, s.at.y + sy * s.h / 2, s.at.z + s.right.z * sx * s.w / 2);
+      uvs.push(u, v);
+    }
+    index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    x += pw + 2;
+    row = Math.max(row, ph);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(index);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map, toneMapped: false, name: "astra-street-signs" }));
+  mesh.name = "astra-street-signs";
+  mesh.addEventListener("removed", () => map.dispose());
   return mesh;
 }
 
@@ -487,12 +585,12 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
     swap(object, (Array.isArray(object.material) ? next : next[0]!) as THREE.Material);
   });
 
-  // `?next=1` department stores: blind stone or glass masses with a warm street-level wash, lit shut shopfronts.
+  // `?next=1` department stores: night stone or glass masses with lit window rhythm, lit shut shopfronts.
   const stores = surface.getObjectByName("department-stores-next");
   stores?.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
     const m = object.material as THREE.MeshStandardMaterial;
-    if (object.name.endsWith(":facade")) swap(object, own(streetFinish("paint", m.color.clone().multiplyScalar(0.75), shared, { map: m.map, tint: false, uplight: 0.3, hazeFar: 420, name: "astra-street-depato" })));
+    if (object.name.endsWith(":facade")) swap(object, own(depatoMaterial(m.color, m.roughness < 0.5, shared)));
     else if (object.name.endsWith(":street")) swap(object, own(streetFinish("lit", 0xc9a57c, shared, { map: m.map, tint: false, name: "astra-street-depato-display" })));
   });
 
@@ -557,49 +655,120 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
       b.box(top.x, top.y, top.z, 0.25, 0.22, 0.25, 0xff4735, "lit");
       spots.push({ at: top, w: 3, h: 3, color: 0xff4b3e, opacity: 0.5 });
     }
-    // Shop signs on the street walls nearest Exit 1 (rally shopfronts; fictional names, no brands): a name board
-    // on the fascia, a striped awning over the display and a lit vertical sign on taller buildings.
+    // Shopfronts on the street walls nearest Exit 1 (rally street(): fictional names, no brands): each shop unit
+    // gets a name board, a striped awning and a lit cornice spilling warm light; taller buildings get projecting
+    // vertical signs and stacked floor plates, and every wall a parapet cap. All lettering is one atlas draw.
+    const lettering: SignSpec[] = [];
+    const up = new THREE.Vector3(0, 1, 0);
     const walls = [...plan.walls].map(([ax, ay, bx, by, nx, ny, h]) => {
       const mid = new THREE.Vector2((ax! + bx!) / 2, (ay! + by!) / 2);
       return { a: new THREE.Vector2(ax!, ay!), c: new THREE.Vector2(bx!, by!), n: new THREE.Vector2(nx!, ny!), h: h!, mid, d: mid.distanceTo(new THREE.Vector2(plan.exit1!.x, plan.exit1!.y)) };
-    }).sort((p, q) => p.d - q.d).slice(0, 14);
+    }).sort((p, q) => p.d - q.d).slice(0, 26);
+    let shopNo = 0, signNo = 0;
     walls.forEach((w, i) => {
       const length = w.a.distanceTo(w.c), u = w.c.clone().sub(w.a).divideScalar(length);
-      const width = Math.min(length - 1.2, 7.7);
-      if (width < 4) return;
-      // Kit faces look down their local +z; turn +z onto the outward normal (ENU n → world (n.x, -n.y)).
+      // Kit boxes: local +z onto the outward normal (ENU n → world (n.x, -n.y)); local x runs along the wall.
       const face = Math.atan2(w.n.x, -w.n.y);
-      const at = (along: number, out: number, y: number) => world(w.mid.x + u.x * along + w.n.x * out, w.mid.y + u.y * along + w.n.y * out, y);
-      const k = i % BOARDS.length;
-      const board = at(0, 0.5, 3.46);
-      b.box(board.x, board.y, board.z, width + 0.12, 1.2, 0.9, DARK, "paint", 0, face);
-      b.face(board.x + w.n.x * 0.46, 3.46, board.z - w.n.y * 0.46, width, 1.08, face, `board${k}-${Math.round(width)}`, (g) => {
-        g.fillStyle = PALETTE[k % PALETTE.length]!;
-        g.fillRect(0, 0, 1000, Math.round(1000 * 1.08 / width));
-        ink(g, BOARDS[k]!, 500, Math.round(500 * 1.08 / width), Math.round(780 * 1.08 / width), "white", "center", 900);
-      }, 512);
-      for (let a = -Math.floor(width / 0.808); a <= Math.floor(width / 0.808); a++) {
-        const p = at(a * 0.404, 1.25, 2.72);
-        b.box(p.x, p.y, p.z, 0.4, 0.06, 1.2, a % 2 ? 0xf1deba : 0x943533, "paint", 0, face, false, 0.29);
+      const out = new THREE.Vector3(w.n.x, 0, -w.n.y), along3 = new THREE.Vector3(u.x, 0, -u.y);
+      const at = (along: number, o: number, y: number) => world(w.mid.x + u.x * along + w.n.x * o, w.mid.y + u.y * along + w.n.y * o, y);
+      const units = THREE.MathUtils.clamp(Math.floor(length / 8.2), 1, 3);
+      for (let j = 0; j < units; j++) {
+        const c = (j - (units - 1) / 2) * (length / units);
+        const width = Math.min(length / units - 1.1, 7.7);
+        if (width < 3.2) continue;
+        const k = shopNo++ % BOARDS.length;
+        const board = at(c, 0.5, 3.46);
+        b.box(board.x, board.y, board.z, width + 0.12, 1.2, 0.9, DARK, "paint", 0, face);
+        lettering.push({ at: board.clone().addScaledVector(out, 0.46), right: up.clone().cross(out), w: width, h: 1.08, px: 64, draw: (g, pw, ph) => {
+          g.fillStyle = PALETTE[k % PALETTE.length]!;
+          g.fillRect(0, 0, pw, ph);
+          g.fillStyle = "#ffffff30";
+          g.fillRect(0, ph * 0.86, pw, ph * 0.14);
+          ink(g, BOARDS[k]!, pw / 2, ph * 0.47, ph * 0.66, "white", "center", pw * 0.9, 800);
+        } });
+        for (let a = -Math.floor(width / 0.808); a <= Math.floor(width / 0.808); a++) {
+          const p = at(c + a * 0.404, 1.25, 2.72);
+          b.box(p.x, p.y, p.z, 0.4, 0.06, 1.2, (a + k) % 2 ? 0xf1deba : [0x943533, 0x1d6b5f, 0x2a4a73][k % 3]!, "paint", 0, face, false, 0.29);
+        }
+        // Cornice over the unit with a lit strip under its lip, and the display's warm spill on the pavement.
+        const cornice = at(c, 0.36, 4.27);
+        b.box(cornice.x, cornice.y, cornice.z, width + 0.7, 0.24, 0.72, 0x2a3646, "paint", 0, face);
+        const strip = at(c, 0.62, 4.13);
+        b.box(strip.x, strip.y, strip.z, width + 0.4, 0.035, 0.08, LAMP, "lit", 0, face);
+        spots.push({ at: at(c, 1.3, 1.5), w: width * 1.15, h: 3.2, color: 0xffc887, opacity: 0.11 });
       }
-      if (w.h >= 12) {
-        const v = at(-width / 2 + 0.7, 0.42, 8.2);
-        b.box(v.x, v.y, v.z, 1.36, 7.6, 0.47, 0xf9dfc2, "lit", 0, face);
-        const n = VERTICAL[(i * 3) % VERTICAL.length]!;
-        b.face(v.x + w.n.x * 0.245, 8.2, v.z - w.n.y * 0.245, 1.3, 7.5, face, `neon${n}`, (g) => {
-          g.fillStyle = PALETTE[(i + 2) % PALETTE.length]!;
-          g.fillRect(0, 0, 1000, 5769);
-          const chars = Array.from(n);
-          for (const [j, ch] of chars.entries()) ink(g, ch, 500, 2884 + (j - (chars.length - 1) / 2) * 1130, 780, "#fff9de", "center");
-        }, 144);
-        spots.push({ at: at(-width / 2 + 0.7, 0.9, 7.2), w: 4.5, h: 11, color: i % 2 ? 0xffa162 : 0x84cfff, opacity: 0.14 });
+      // Projecting vertical signs (rally neon blades), lit on both faces.
+      if (w.h >= 8) {
+        const blades = length > 14 ? [-1, 1] : [(i % 2) * 2 - 1];
+        for (const s of blades) {
+          const n = VERTICAL[signNo % VERTICAL.length]!, colour = PALETTE[(signNo + 2) % PALETTE.length]!;
+          signNo++;
+          const height = Math.min(w.h - 5.4, [5.6, 7.6, 9.4][signNo % 3]!);
+          if (height < 3) continue;
+          const y = 4.9 + height / 2, centre = at(s * (length / 2 - 0.9), 0.78, y);
+          b.box(centre.x, centre.y, centre.z, 0.24, height + 0.2, 1.16, DARK, "paint", 0, face);
+          for (const side of [-1, 1]) {
+            const normal = along3.clone().multiplyScalar(side);
+            lettering.push({ at: centre.clone().addScaledVector(normal, 0.126), right: up.clone().cross(normal), w: 1.04, h: height, px: Math.round(46 * height), draw: (g, pw, ph) => {
+              g.fillStyle = colour;
+              g.fillRect(0, 0, pw, ph);
+              g.strokeStyle = "#fff4d6";
+              g.lineWidth = pw * 0.05;
+              g.strokeRect(pw * 0.06, pw * 0.06, pw * 0.88, ph - pw * 0.12);
+              const chars = Array.from(n), size = Math.min(pw * 0.7, (ph - pw * 0.3) / chars.length * 0.86);
+              for (const [m, ch] of chars.entries()) ink(g, ch, pw / 2, ph / 2 + (m - (chars.length - 1) / 2) * size * 1.12, size, "#fff9de", "center", pw * 0.86, 800);
+            } });
+          }
+          spots.push({ at: centre.clone().addScaledVector(out, 0.3), w: 3.4, h: height * 1.25, color: signNo % 2 ? 0xffa162 : 0x84cfff, opacity: 0.15 });
+        }
       }
+      // Floor plates stacked up the facade (tenants on upper floors).
+      for (let f = 0; f < 3 && 5.6 + f * 3.2 < w.h - 1 && length > 6; f++) {
+        if ((i + f) % 4 === 3) continue;
+        const text = PLATES[(i * 3 + f) % PLATES.length]!, p = at(-length / 2 + 2.6 + (f % 2) * 0.4, 0.09, 5.6 + f * 3.2);
+        b.box(p.x, p.y, p.z, 3.1, 0.95, 0.14, DARK, "paint", 0, face);
+        lettering.push({ at: p.clone().addScaledVector(out, 0.075), right: up.clone().cross(out), w: 3, h: 0.86, px: 56, draw: (g, pw, ph) => {
+          g.fillStyle = "#f4ead4";
+          g.fillRect(0, 0, pw, ph);
+          g.fillStyle = PALETTE[(i + f) % PALETTE.length]!;
+          g.fillRect(0, 0, ph * 1.1, ph);
+          const [floor, name] = text.split(" ");
+          ink(g, floor!, ph * 0.55, ph / 2, ph * 0.56, "white", "center", ph, 800);
+          ink(g, name!, ph * 1.1 + (pw - ph * 1.1) / 2, ph / 2, ph * 0.62, "#1b2530", "center", (pw - ph * 1.1) * 0.9, 800);
+        } });
+      }
+      // Parapet cap at the roof line.
+      const cap = at(0, 0.2, w.h + 0.12);
+      b.box(cap.x, cap.y, cap.z, length + 0.2, 0.34, 0.55, 0x2a3646, "paint", 0, face);
     });
-    // A signal mast with hoods and overhead cables at the kerb corner nearest Exit 1 (connections.ts taxi rank).
-    const corner = corners.sort((p, q) => p.distanceTo(new THREE.Vector2(plan.exit1!.x, plan.exit1!.y)) - q.distanceTo(new THREE.Vector2(plan.exit1!.x, plan.exit1!.y)))[0];
-    if (corner) {
+    // Overhead wires between neighbouring streetlight poles (rally street cables), sagging between them.
+    const poles = plan.lamps.map(([x, y]) => new THREE.Vector2(x!, y!)).filter((p) => p.distanceTo(new THREE.Vector2(plan.exit1!.x, plan.exit1!.y)) < DRESS_RADIUS * 1.3);
+    const strung = new Set<string>();
+    poles.forEach((p, i) => {
+      poles.map((q, j) => [q, j] as const).filter(([q]) => p.distanceTo(q) > 8 && p.distanceTo(q) < 32)
+        .sort(([q], [r]) => p.distanceTo(q) - p.distanceTo(r)).slice(0, 2).forEach(([q, j]) => {
+          const key = i < j ? `${i}-${j}` : `${j}-${i}`;
+          if (strung.has(key)) return;
+          strung.add(key);
+          const span = p.distanceTo(q), yaw = Math.atan2(q.y - p.y, q.x - p.x);
+          for (const h of [6.75, 7.15]) {
+            const sag = 0.25 + span * 0.012;
+            for (const half of [0, 1]) {
+              const m = p.clone().lerp(q, 0.25 + half * 0.5), slope = Math.atan2(sag, span / 2) * (half ? 1 : -1);
+              b.box(m.x, h - sag / 2, -m.y, span / 2 + 0.02, 0.026, 0.026, 0x151c22, "paint", slope, yaw);
+            }
+          }
+        });
+    });
+    // Signal masts with hoods at the three kerb corners nearest Exit 1 (connections.ts taxi rank).
+    const exit2 = new THREE.Vector2(plan.exit1!.x, plan.exit1!.y);
+    const masts: THREE.Vector2[] = [];
+    for (const c of corners.sort((p, q) => p.distanceTo(exit2) - q.distanceTo(exit2))) {
+      if (masts.length < 3 && masts.every((m) => m.distanceTo(c) > 10)) masts.push(c);
+    }
+    for (const corner of masts) {
       const base = world(corner.x, corner.y);
-      const toExit = new THREE.Vector2(plan.exit1!.x - corner.x, plan.exit1!.y - corner.y).normalize();
+      const toExit = new THREE.Vector2(exit2.x - corner.x, exit2.y - corner.y).normalize();
       const p = base.clone().add(new THREE.Vector3(toExit.x * 0.9, 0, -toExit.y * 0.9));
       b.rod(p.x, 3.76, p.z, 0.113, 7.52, DARK);
       const arm = Math.atan2(-toExit.y, -toExit.x);
@@ -620,6 +789,11 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
     furniture.name = "astra-street-furniture";
     surface.add(furniture);
     added.push(furniture);
+    if (lettering.length) {
+      const signMesh = signs(lettering);
+      surface.add(signMesh);
+      added.push(signMesh);
+    }
     if (spots.length) {
       const glow = glows(spots);
       surface.add(glow);
