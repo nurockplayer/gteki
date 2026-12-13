@@ -48,23 +48,21 @@ it("includes the B1 shop-row approach in the next-mode cold-open guide and keeps
     pos: new Vector3(), lastAvatarPos: new Vector3(), tier: "run",
   });
   const root = document.createElement("div");
+  const originalUrl = location.href;
+  const originalLang = document.documentElement.lang;
+  history.replaceState(null, "", "/?next=1&lang=ja");
   const app = new App(root) as unknown as {
     coldOpen: boolean;
     explorer: Explorer;
     s: { lang: string; polyline: PolylinePoint[]; instructions: Instruction[]; route: RouteResult };
     layout(): void;
     computeRoute(): void;
-    renderSheet(): void;
   };
   app.explorer = explorer;
-  app.renderSheet = () => {};
   Object.assign(app.s, {
     loaded: { key: "shinjuku", bundle, scene: { openingPose } }, router: createRouter(bundle),
     origin: { kind: "poi", poi: origin }, destination,
   });
-  const originalUrl = location.href;
-  const originalLang = document.documentElement.lang;
-  history.replaceState(null, "", "/?next=1&lang=ja");
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   try {
     app.layout();
@@ -81,6 +79,8 @@ it("includes the B1 shop-row approach in the next-mode cold-open guide and keeps
     const junctionRoute = routePolyline(bundle, route, undefined, navmesh.edges, navmesh.joins);
     const junctionIndex = polyline.length - junctionRoute.length;
     const approachM = lengths[junctionIndex]!;
+    const firstDirection = ".instructions .ins:nth-child(2) .ins-text";
+    expect(root.querySelector(firstDirection)?.textContent).toBe(`階段を回り込んで約${Math.round(approachM)}m 進む`);
     const seconds = route.steps.reduce((total, step, index) => {
       if (step.mode === "elevator") return total + ROUTE_PACE.elevatorSeconds;
       const pace = step.mode === "stairs" ? ROUTE_PACE.stairsMps
@@ -108,6 +108,9 @@ it("includes the B1 shop-row approach in the next-mode cold-open guide and keeps
     expect(explorer.currentMode).toBe("guide");
     expect(explorer.avatarEnu).toEqual(pose);
     expect(app.s.instructions.map(ins => ins.text)).not.toEqual(instructionText);
+    const translatedApproach = `Go around the stairwell for ~${Math.round(approachM)} m`;
+    expect.soft(root.querySelector(firstDirection)?.textContent).toBe(translatedApproach);
+    expect(root.querySelector(".hud-instruction .guide-card-line")?.textContent).toBe(translatedApproach);
   } finally {
     history.replaceState(null, "", originalUrl);
     document.documentElement.lang = originalLang;

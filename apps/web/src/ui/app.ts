@@ -174,7 +174,7 @@ export class App {
   private readonly directories = new Map<string, { bundle: StationBundle; search: SearchIndex } | null>();
   private panelExpanded = false;
   private coldOpen = false;
-  private shopRowRoute = false;
+  private shopRowApproach: Omit<Instruction, "text"> | undefined;
   private seibuGuide = false;
   private bootValue = 0;
   private bootWalkAt: number | null = null;
@@ -807,9 +807,9 @@ export class App {
     this.renderEndpointNote(this.ui.toNote, this.s.destination);
     if (b) this.explorer.showPois(b, (p) => poiLabel(b, p, this.s.lang, this.t), [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined].filter(Boolean) as string[]);
     const route = this.s.route;
-    if (languageChanged && this.shopRowRoute && b && route?.ok) {
+    if (languageChanged && this.shopRowApproach && b && route?.ok) {
       // The opening flag is gone once the guide starts. Keep the B1 path and translate its instructions in place.
-      this.s.instructions = describeRoute(b, route, this.s.lang, this.s.destination ?? undefined);
+      this.s.instructions = this.routeInstructions(b, route, this.s.destination ?? undefined);
       this.renderSheet();
     } else {
       this.computeRoute();
@@ -1374,7 +1374,7 @@ export class App {
     this.s.noPath = null;
     this.s.polyline = [];
     this.s.instructions = [];
-    this.shopRowRoute = false;
+    this.shopRowApproach = undefined;
     this.seibuGuide = false;
     this.explorer.clearRoute();
     this.ui.minimap.setRoute(null, null);
@@ -1391,7 +1391,7 @@ export class App {
     const routeOrigin = shopRow ? { kind: "node" as const, nodeId: "n:e764ee9de7834a9aae179ce41bbf2e9a" }
       : originExit ? { kind: "poi" as const, poi: { ...originExit, connectorNodeIds: originExit.connectorNodeIds } } : origin;
     const routeDestination = destinationExit ? { ...destination, connectorNodeIds: destinationExit.connectorNodeIds } : destination;
-    const best: RouteResult | RouteFailure = routeBetween(router, routeOrigin, routeDestination, profile);
+    let best: RouteResult | RouteFailure = routeBetween(router, routeOrigin, routeDestination, profile);
     this.s.route = best;
     // Only after a no_path: re-ask with the user's own options relaxed to say which one refused.
     if (!best.ok && best.reason === "no_path") this.s.noPath = explainNoPathBetween(router, loaded.bundle, routeOrigin, routeDestination, profile);
@@ -1404,7 +1404,6 @@ export class App {
       const nav = PRIVATE_BUILD ? null : this.explorer.navmeshRoutePaths();
       this.s.polyline = routePolyline(loaded.bundle, best, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins);
       const first = this.s.polyline[0];
-      let approachInstruction: Instruction | undefined;
       if (shopRow && first) {
         // Give the preview approach its own instruction without renumbering the graph steps.
         const stepIndex = best.steps.length;
@@ -1426,10 +1425,11 @@ export class App {
               : step.mode === "escalator" ? ROUTE_PACE.escalatorMps : ROUTE_PACE.walkMps;
             return seconds + lengths[i]! / pace;
           }, best.waitSeconds + distanceM / ROUTE_PACE.walkMps);
-          this.s.route = { ...best, totalLengthM: polylineLengthM(this.s.polyline), estimatedSeconds };
-          approachInstruction = {
+          best = { ...best, totalLengthM: polylineLengthM(this.s.polyline), estimatedSeconds };
+          this.s.route = best;
+          this.shopRowApproach = {
             kind: "walk", stepIndexes: [stepIndex], distanceM, vertical: null,
-            toFloorId: first.floorId, text: this.t.b1ApproachLeg(Math.round(distanceM)),
+            toFloorId: first.floorId,
           };
         }
       }
@@ -1439,9 +1439,7 @@ export class App {
         this.renderSheet();
         return;
       }
-      this.shopRowRoute = Boolean(shopRow);
-      this.s.instructions = describeRoute(loaded.bundle, best, this.s.lang, destinationExit ?? destination, !shopRow && origin.kind === "poi" ? origin.poi : undefined);
-      if (approachInstruction) this.s.instructions.splice(1, 0, approachInstruction);
+      this.s.instructions = this.routeInstructions(loaded.bundle, best, destinationExit ?? destination, !shopRow && origin.kind === "poi" ? origin.poi : undefined);
       if (destinationExit) {
         const arrival = this.s.instructions.at(-1)!;
         const separator = this.s.lang === "ja" ? "。" : ". ";
@@ -1458,6 +1456,13 @@ export class App {
     }
     this.ui.live.announce(routeLiveMessage(this.t, this.s.route, failureText));
     this.renderSheet();
+  }
+
+  private routeInstructions(bundle: StationBundle, route: RouteResult, destination?: Poi, origin?: Poi): Instruction[] {
+    const instructions = describeRoute(bundle, route, this.s.lang, destination, origin);
+    const approach = this.shopRowApproach;
+    if (approach) instructions.splice(1, 0, { ...approach, text: this.t.b1ApproachLeg(Math.round(approach.distanceM)) });
+    return instructions;
   }
 
   private addSeibuPreview(bundle: StationBundle, route: RouteResult): void {
