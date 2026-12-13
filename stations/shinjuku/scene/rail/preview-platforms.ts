@@ -173,9 +173,16 @@ export function buildPreviewPlatforms(ctx: SceneContext, lane: RailLane) {
       level.box((x0 + x1) / 2, ceiling + 0.15, (z0 + z1) / 2, x1 - x0, 0.3, z1 - z0, 0x404a58);
       for (let z = Math.ceil(z0 / 1.2) * 1.2; z < z1; z += 1.2) level.box((x0 + x1) / 2, ceiling - 0.04, z, x1 - x0, 0.08, 0.05, 0x2a333c, "alloy");
     }
-    // Cream walls with the line colour (rally metro(): cream 0xcad3d1, bands at 0.22 and 2.36 m), beyond the beds.
+    // Underground: cream walls with the line colour (rally metro(): cream 0xcad3d1, bands at 0.22 and 2.36 m) beyond
+    // the beds. At ground level the sides stay open like the rally's platform (walls there hid the city from JR 14):
+    // the soffit ends in a line-colour fascia.
     for (const x of [minS - 0.1, maxS + 0.1]) {
-      const z0 = -(far + 40), z1 = -near + 3.5, cz = (z0 + z1) / 2, len = z1 - z0;
+      const z0 = indoor ? -(far + 40) : slab[2]!, z1 = slab[3]!, cz = (z0 + z1) / 2, len = z1 - z0;
+      if (!indoor) {
+        level.box(x, ceiling - 0.05, cz, 0.12, 0.62, len, 0x485b70, "alloy");
+        level.box(x + Math.sign(x) * 0.065, ceiling - 0.12, cz, 0.012, 0.18, len, colour.hex);
+        continue;
+      }
       level.box(x, ceiling / 2 - 0.6, cz, 0.2, ceiling + 1.2, len, 0xcad3d1);
       for (const y of [0.22, 2.36]) level.box(x - Math.sign(x) * 0.11, y, cz, 0.02, 0.21, len, colour.hex);
     }

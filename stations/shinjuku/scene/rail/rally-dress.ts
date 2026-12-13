@@ -32,8 +32,14 @@ export function platformStone(spec: Platform, reflect: boolean, camera: T.Camera
   const stone = pavement(spec, reflect);
   if (stone instanceof Reflector) {
     const draw = stone.onBeforeRender;
+    let probe: T.Object3D | null | undefined;
     stone.onBeforeRender = function (renderer, scene, eye, geometry, material, group) {
-      if (eye === camera && Math.abs(eye.position.y - deckY()) < range) draw.call(this, renderer, scene, eye, geometry, material, group);
+      if (eye !== camera || Math.abs(eye.position.y - deckY()) >= range) return;
+      draw.call(this, renderer, scene, eye, geometry, material, group);
+      // The mirror's eye sits below the street, so the station's viewer probe just hid the street layer (city
+      // blocks) for the rest of this frame: report the real eye again.
+      probe ??= scene.getObjectByName("viewer probe (draws nothing)") ?? null;
+      probe?.onBeforeRender(renderer, scene, eye, geometry, material, group);
     };
   }
   stone.position.y = 0.004;
