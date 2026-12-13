@@ -705,6 +705,9 @@ arcade	function	apps/web/src/yamanote/arcade.ts
 shopName	function	apps/web/src/yamanote/arcade.ts
 concourse	function	apps/web/src/yamanote/concourse.ts
 buildCourt	function	apps/web/src/yamanote/court.ts
+arcadeCrowd	function	apps/web/src/yamanote/crowd.ts
+catBearing	function	apps/web/src/yamanote/footTraffic.ts
+footTraffic	function	apps/web/src/yamanote/footTraffic.ts
 createFilm	function	apps/web/src/yamanote/grade.ts
 platformSun	function	apps/web/src/yamanote/grade.ts
 foodStreet	function	apps/web/src/yamanote/market.ts

@@ -87,26 +87,68 @@ function stall(b: Kit, s: number, z: number, id: number) {
     1024,
   );
   box(0, 2.496, 2.995, 4.396, 0.026, 0.362, 0xffc779, "lit");
-  for (let i = -4; i <= 4; i++) {
-    const u = i * 0.343;
-    box(u, 2.224, 2.819, 0.327, 0.496, 0.029, paint);
-    box(u, 2.042, 2.843, 0.326, 0.016, 0.022, 0xe8b678);
-    box(u, 2.07, 2.843, 0.326, 0.008, 0.022, 0xe8b678);
-  }
-  panel(
+  // Printed cotton hangs from a brass rail. Alpha gaps split the hem,
+  // while a shallow pleat and air from the counter move the cloth below it.
+  box(0, 2.458, 2.925, 3.36, 0.027, 0.027, brass, "alloy");
+  const curtain = panel(
     0,
-    2.244,
-    2.842,
-    1.674,
-    0.269,
+    2.191,
+    2.924,
+    3.134,
+    0.559,
     "curtain" + id,
     (g) => {
-      g.fillStyle = color;
-      g.fillRect(0, 0, 1000, 162);
-      ink(g, id === 3 ? "こ　よ　み" : "営　業　中", 500, 83, 122, "#ffeace", "center");
+      const width = 1000 / 7;
+      const text = ["手打そば", "炭火串焼", "天ぷら", "甘味処"][id]!;
+      for (let i = 0; i < 7; i++) {
+        const x = i * width;
+        g.fillStyle = color;
+        g.fillRect(x + 1.8, 0, width - 3.6, 178);
+        g.fillStyle = "#ffd691";
+        for (const y of [12, 156, 163]) g.fillRect(x + 2, y, width - 4, y === 156 ? 3.7 : 1.5);
+        const stamp = i === 0 || i === 6;
+        if (stamp) {
+          g.strokeStyle = "#ffd893";
+          g.lineWidth = 3;
+          for (const r of [44, 51]) {
+            g.beginPath();
+            g.arc(x + width / 2, 85, r, 0, Math.PI * 2);
+            g.stroke();
+          }
+          ink(g, b.day ? "池" : "新", x + width / 2, 85, 53, "#ffdfa6", "center");
+        } else {
+          const letters = text.length === 4 ? text.slice(0, 2) + " " + text.slice(2) : " " + text + " ";
+          ink(g, letters[i - 1]!, x + width / 2, 87, 97, "#fff3d5", "center");
+        }
+        const fold = g.createLinearGradient(x, 0, x + width, 0);
+        for (let j = 0; j <= 12; j++) {
+          const val = Math.sin(j * 1.46 + 0.7 * i);
+          fold.addColorStop(
+            j / 12,
+            val < 0 ? "rgba(16,6,4," + -val * 0.31 + ")" : "rgba(255,198,129," + val * 0.19 + ")",
+          );
+        }
+        g.fillStyle = fold;
+        g.fillRect(x + 2, 0, width - 4, 178);
+      }
     },
-    384,
+    1024,
   );
+  curtain.geometry = new T.PlaneGeometry(1, 1, 84, 4);
+  const cloth = curtain.geometry.getAttribute("position");
+  const breeze = (time: number) => {
+    for (let i = 0; i <= 84; i++) {
+      const t = time * 1.77 + id * 3.3 + i * 0.134;
+      const bow = 0.022 + 0.043 * Math.sin(t) + 0.021 * Math.sin(1.59 * t + i * 0.08);
+      for (let j = 0; j <= 4; j++) {
+        const k = i + j * 85,
+          fall = j * 0.25;
+        cloth.setZ(k, 0.016 * Math.sin(i * 1.51) + bow * fall * fall);
+        cloth.setY(k, 0.5 - fall + (0.013 * Math.cos((i * Math.PI) / 6) + bow * bow * 1.68) * fall);
+      }
+    }
+    cloth.needsUpdate = true;
+  };
   for (const u of [-1.821, 1.821]) {
     const v = z - u * s,
       x = 2.877 * s;
@@ -121,7 +163,7 @@ function stall(b: Kit, s: number, z: number, id: number) {
   }
   panel(
     1.07,
-    1.566,
+    1.48,
     2.652,
     0.956,
     0.856,
@@ -163,12 +205,48 @@ function stall(b: Kit, s: number, z: number, id: number) {
         }
       }
     }
+    // A lacquered price stand with a paper insert in front of each tray.
+    box(u, 1.026, 3.196, 0.251, 0.129, 0.037, coal);
+    panel(
+      u,
+      1.026,
+      3.219,
+      0.232,
+      0.11,
+      "price" + id + j,
+      (g) => {
+        g.fillStyle = "#fff3d6";
+        g.fillRect(0, 0, 1000, 475);
+        ink(g, counters[id]![j + 2]!, 500, 130, 176, "#412c1f", "center", 924);
+        ink(g, "¥" + counters[id]![j + 6], 500, 344, 214, color, "center");
+      },
+      128,
+    );
   }
+  // Stack of tea cups, a chopstick holder and an order pad beside the till.
+  for (let j = 0; j < 5; j++) {
+    b.rod(s * 2.873, 1.011 + j * 0.027, z - s * 1.76, 0.078, 0.088, 0xf6e6c7);
+    b.rod(s * 2.873, 1.042 + j * 0.027, z - s * 1.76, 0.079, 0.011, paint);
+  }
+  box(1.42, 1.053, 2.976, 0.147, 0.185, 0.149, coal);
+  for (let j = 0; j < 12; j++)
+    box(
+      1.37 + (j % 4) * 0.031,
+      1.199 + 0.015 * Math.cos(j * 5),
+      2.934 + Math.floor(j / 4) * 0.034,
+      0.014,
+      0.168,
+      0.014,
+      0xe1b276,
+    );
+  box(0.82, 0.986, 3.046, 0.289, 0.033, 0.209, paint);
+  box(0.82, 1.006, 3.046, 0.261, 0.014, 0.186, 0xfff4d3);
   for (let j = 0; j < 3; j++) {
     const v = z - 0.25 * s;
     b.rod(s * (2.67 + j * 0.179), 1.058, v, 0.059, 0.194, j ? 0xb03922 : 0x453125);
     b.rod(s * (2.67 + j * 0.179), 1.171, v, 0.061, 0.037, coal);
   }
+  return breeze;
 }
 const brass = 0xc19b64;
 
@@ -246,9 +324,10 @@ function services(b: Kit, s: number) {
 }
 
 export function foodStreet(b: Kit, at: number) {
+  const curtains: ReturnType<typeof stall>[] = [];
   for (const s of [-1, 1]) {
     services(b, s);
-    for (const j of [0, 1]) stall(b, s, -at + (j ? -2.28 : 2.28), (s < 0 ? 0 : 2) + j);
+    for (const j of [0, 1]) curtains.push(stall(b, s, -at + (j ? -2.28 : 2.28), (s < 0 ? 0 : 2) + j));
     const z = -at + s * 4.53;
     b.box(0, 1.532, z, 6.12, 3.07, 0.137, coal);
     for (let i = -18; i <= 18; i++) b.box(i * 0.16, 1.5, z + s * 0.084, 0.102, 3.019, 0.085, cedar);
@@ -276,6 +355,7 @@ export function foodStreet(b: Kit, at: number) {
   let time = 0;
   return (dt: number) => {
     time += dt;
+    for (const breeze of curtains) breeze(time);
     for (const [i, w] of wisps.entries()) {
       const t = (time * 0.61 + i * 0.553) % 1;
       w.position.y = 1.144 + t * 0.696;
