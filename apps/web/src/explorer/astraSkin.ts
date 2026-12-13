@@ -214,7 +214,8 @@ function fragmentShader(finish: AstraFinish) {
       // Indoor light field: bay pools along the corridor, timber grain, contact darkening at the foot of walls.
       float bayLight = .5+.5*cos(p.z*1.570796);
       float wash = pow(max(0.,cos(p.x*1.81)),12.);
-      float roll = .78+.22*bayLight+.19*wash;
+      // Without the station's lamp field the bays sit lower: near-white walls otherwise clip and bloom in the film.
+      float roll = .64+.2*bayLight+.16*wash;
       float lampPool = 0.;
       #ifdef ASTRA_LAMPS
         // The station's own fixtures place the pools (StationLookV2 field), not the rally's fixed bays.
