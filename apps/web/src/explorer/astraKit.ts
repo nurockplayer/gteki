@@ -381,8 +381,11 @@ export function luminaireGrid(box: THREE.Box3, axis: THREE.Vector2, ceilingAt: (
  * The rally's indoor mirror: a blurred, fresnel-weighted reflection blended over the existing floor.
  * `strength` scales the reflection and the darkening it brings; `fade` fades both out at a hall edge.
  */
-export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-b1-mirror", opts: { strength?: number; fade?: PlanFade } = {}) {
-  const { fade } = opts;
+export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-b1-mirror",
+  opts: { strength?: number; fade?: PlanFade; neutral?: number; blur?: number } = {}) {
+  const { fade, neutral, blur } = opts;
+  // `blur` widens the smear (1 = default footprint); `neutral` (0–1) takes the reflection toward grey, so warm lamps leave no tint.
+  const tap = (step: string) => blur === undefined ? step : (Number(step) * blur).toFixed(4).replace(/^0/, "");
   const scaled = opts.strength !== undefined || !!fade;
   // The reflection's local strength: the eye-level uniform, times the options when given.
   const S = scaled ? "mirrorStrength" : "strength";
@@ -431,7 +434,8 @@ export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-
         // Honed stone, not a wet mirror: a wide vertical smear and a little sideways spread.
         vec3 r = vec3(0.);
         for (int i=-3;i<=3;i++) for (int j=-1;j<=1;j++)
-          r += texture2D(tDiffuse, uv+vec2(float(j)*.0035, float(i)*.0055)).rgb/21.;
+          r += texture2D(tDiffuse, uv+vec2(float(j)*${tap(".0035")}, float(i)*${tap(".0055")})).rgb/21.;${neutral === undefined ? "" : `
+        r = mix(r, vec3(dot(r, vec3(.2126,.7152,.0722))), ${neutral.toFixed(3)});`}
         float f = (.09+.3*fres)*(.8+.4*mottling)*${S};
         // Honed stone picks up lamps and pale walls. Under a dark board or batten the lowered stone got no
         // reflection back and printed a dark stain (the platform blotch under the departures board), so both

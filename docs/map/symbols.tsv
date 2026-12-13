@@ -41,7 +41,11 @@ AstraDresser	interface	apps/web/src/explorer/astraDressers.ts
 AstraStation	type	apps/web/src/explorer/astraDressers.ts
 runAstraDressers	function	apps/web/src/explorer/astraDressers.ts
 CENTRAL_B1	const	apps/web/src/explorer/astraIkebukuro.ts
+DRESSED_B1	const	apps/web/src/explorer/astraIkebukuro.ts
+EAST_B1	const	apps/web/src/explorer/astraIkebukuro.ts
 HallRect	type	apps/web/src/explorer/astraIkebukuro.ts
+ISP_HALL	const	apps/web/src/explorer/astraIkebukuro.ts
+NORTH_PASSAGE	const	apps/web/src/explorer/astraIkebukuro.ts
 clipTriangleXZ	function	apps/web/src/explorer/astraIkebukuro.ts
 dressIkebukuroCentral	function	apps/web/src/explorer/astraIkebukuro.ts
 dressIkebukuroPiers	function	apps/web/src/explorer/astraIkebukuro.ts
