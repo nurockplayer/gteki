@@ -34,10 +34,12 @@ BLOCKED_URL	const	apps/web/src/explorer/assetFence.ts
 fencedUrlResolver	function	apps/web/src/explorer/assetFence.ts
 joinStationPath	function	apps/web/src/explorer/assetFence.ts
 stationDir	function	apps/web/src/explorer/assetFence.ts
+dressAstraB1	function	apps/web/src/explorer/astraB1.ts
 ASTRA_INDOOR_BELOW_M	const	apps/web/src/explorer/astraSkin.ts
 AstraFinish	type	apps/web/src/explorer/astraSkin.ts
 applyAstraSkin	function	apps/web/src/explorer/astraSkin.ts
 astraFinishFor	function	apps/web/src/explorer/astraSkin.ts
+astraNoiseGLSL	const	apps/web/src/explorer/astraSkin.ts
 astraSkinRequested	function	apps/web/src/explorer/astraSkin.ts
 createAstraFilm	function	apps/web/src/explorer/astraSkin.ts
 toneKeptMaterials	function	apps/web/src/explorer/astraSkin.ts
