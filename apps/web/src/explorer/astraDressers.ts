@@ -4,6 +4,7 @@
 import type * as THREE from "three";
 import { dressAstraB1 } from "./astraB1.ts";
 import { dressShinjukuFittings, dressShinjukuLower } from "./astraShinjukuLower.ts";
+import { dressShinjukuProps } from "./astraShinjukuDress.ts";
 
 export type AstraStation = "shinjuku" | "ikebukuro";
 
@@ -48,6 +49,12 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     id: "shinjuku-fittings",
     stations: ["shinjuku"],
     dress: ({ root }) => dressShinjukuFittings(root),
+  },
+  {
+    // After the shells: benches, bins, vending, posters, clocks and boarding marks off the walk lines.
+    id: "shinjuku-props",
+    stations: ["shinjuku"],
+    dress: ({ root }) => dressShinjukuProps(root),
   },
 ];
 
