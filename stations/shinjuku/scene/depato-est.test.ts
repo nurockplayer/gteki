@@ -14,6 +14,71 @@ import manifest from "../gteki/station.json";
 import tenants from "../gteki/tenants.json";
 import { depatoPreviewBundle, layouts } from "./depato.ts";
 
+it.each(["lumine-est-shinjuku"])(
+  "places %s 1F signs in the floor-guide order and on the correct sides",
+  id => {
+    const station = parseStationFiles(manifest, graph, pois, tenants);
+    if (!station.ok) throw new Error("Shinjuku station files failed validation");
+    const bundle = depatoPreviewBundle(station.bundle);
+    const plan = layouts.find(layout => layout.input.store.id === id)!;
+    const floor = plan.floors.find(row => row.level === "1F")!;
+    const rows = readFileSync(new URL(`../data/depato-slot-order/${id}-1F-slot-order.tsv`, import.meta.url), "utf8")
+      .trimEnd().split(/\r?\n/).slice(1).map(row => {
+        const [name = "", run = "", ordinal = "", side = ""] = row.split("\t");
+        return { name, run, ordinal: Number(ordinal), side };
+      });
+    const directory = readFileSync(new URL(`../data/depato-tenants/${id}.tsv`, import.meta.url), "utf8")
+      .split(/\r?\n/).map(row => row.split("\t"))
+      .filter(([level]) => level === "1F").map(([, name]) => name!).sort();
+    expect(rows.map(row => row.name).sort(), `${id}: slot-order TSV names must match the 1F tenant directory`).toEqual(directory);
+    expect(floor.tenants.map(tenant => tenant.ja).sort(), `${id}: imported 1F directory names`).toEqual(directory);
+
+    const ctx = { THREE, bundle, enuToRenderer, quality: "low" } as SceneContext;
+    const { root, setAvatar, update, dispose } = buildDepatoInterior(ctx, plan);
+    try {
+      const [x, z] = plan.input.entrances[0]!.point;
+      setAvatar({ x, y: plan.height("1F"), z });
+      update(new THREE.PerspectiveCamera());
+      let triangles = 0, draws = 0;
+      const signs: { name: string; x: number; z: number; facing: number }[] = [];
+      root.traverseVisible(object => {
+        if (!(object instanceof THREE.Mesh)) return;
+        const positions = object.geometry.getAttribute("position");
+        triangles += (object.geometry.index?.count ?? positions.count) / 3 *
+          (object instanceof THREE.InstancedMesh ? object.count : 1);
+        draws++;
+        if (object.name !== "retail-tenant-signs-1F") return;
+        const normals = object.geometry.getAttribute("normal");
+        (object.userData.listings as number[]).forEach((listing, i) => {
+          let x = 0, z = 0;
+          for (let vertex = i * 6; vertex < (i + 1) * 6; vertex++) {
+            x += positions.getX(vertex) / 6;
+            z += positions.getZ(vertex) / 6;
+          }
+          signs.push({ name: floor.tenants[listing]!.ja, x, z, facing: Math.sign(normals.getX(i * 6)) });
+        });
+      });
+      expect(signs.map(sign => sign.name).sort()).toEqual(directory);
+      console.info(`${id} 1F: ${triangles} triangles / ${draws} draws`);
+
+      const runs = [
+        { run: "south-landing-northbound-left", direction: -1, signs: signs.filter(sign => sign.x < 161) },
+        { run: "south-landing-northbound-right", direction: -1, signs: signs.filter(sign => sign.x > 161) },
+      ];
+      const placed = runs.flatMap(({ run, direction, signs }) => signs
+        .sort((a, b) => direction * (a.z - b.z))
+        .map((sign, i) => ({ name: sign.name, run, ordinal: i + 1, side: sign.facing === direction ? "right" : "left" })));
+      const order = (a: typeof placed[number], b: typeof placed[number]) =>
+        a.run.localeCompare(b.run) || a.ordinal - b.ordinal;
+      expect(placed.sort(order), JSON.stringify(signs)).toEqual(rows.sort(order));
+      expect(triangles).toBeLessThanOrEqual(32_000);
+      expect(draws).toBeLessThanOrEqual(26);
+    } finally {
+      dispose();
+    }
+  },
+);
+
 it("builds all sourced Lumine Est 1F frontages within the standing phone budget", () => {
   const station = parseStationFiles(manifest, graph, pois, tenants);
   if (!station.ok) throw new Error("Shinjuku station files failed validation");
