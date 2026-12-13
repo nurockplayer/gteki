@@ -1,4 +1,4 @@
-// Astra skin (`?skin=astra`): renders the explorer's station scenes with the Yamanote rally's look.
+// Astra skin (default; `?skin=legacy` opts out): renders the explorer's station scenes with the Yamanote rally's look.
 // Ports the rally's finish shading (stations/shared/yamanote/kit.ts finishMaterial), its non-reflecting
 // pavement and its film grade (apps/web/src/yamanote/grade.ts) onto the existing station geometry, so the
 // real layout, routes, POIs and search stay as they are. Platform coordinates in the rally become world
@@ -8,8 +8,9 @@ import { createFilm } from "../yamanote/grade.ts";
 
 export type AstraFinish = "paint" | "alloy" | "lit" | "glass";
 
+/** On by default while the old station walks are aligned with the rally; `?skin=legacy` shows the previous look. */
 export function astraSkinRequested(search: string): boolean {
-  return new URLSearchParams(search).get("skin") === "astra";
+  return new URLSearchParams(search).get("skin") !== "legacy";
 }
 
 const noise = /* glsl */ `

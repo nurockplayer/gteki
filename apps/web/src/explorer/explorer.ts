@@ -243,7 +243,7 @@ export class Explorer {
   private readonly labels = new CSS2DRenderer();
   private readonly orbit: OrbitControls;
   private composer: PostFx | null = null;
-  /** `?skin=astra`: the Yamanote rally's shading and film on the station scenes (dark ship). */
+  /** The Yamanote rally's shading and film on the station scenes (`?skin=legacy` opts out). */
   private readonly astraSkin = astraSkinRequested(location.search);
   private astraFilm: ((scene: THREE.Scene) => void) | null = null;
   private astraRestore: Array<() => void> = [];
