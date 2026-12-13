@@ -102,6 +102,8 @@ export interface StationScene {
   /** Construct station sound when the host first enables audio; idempotent. */
   startAudio?(audio: NonNullable<SceneContext["audio"]>): void;
   root: THREE.Object3D;
+  /** Shop bays from floor to fascia in renderer space. Local +Z faces the passage. */
+  shopBays?: readonly { box: THREE.Box3; matrixWorld: THREE.Matrix4 }[];
   interactables?: InteractableSpec[];
   /** Whether a renderer-space position is inside a mounted illustrative interior. */
   insideIllustrativeInterior?(position: THREE.Vector3): boolean;
@@ -238,8 +240,27 @@ export interface SceneContext {
 
 export type BuildScene = (ctx: SceneContext) => StationScene | Promise<StationScene>;
 
+interface OpeningCameraFrame {
+  /** Compass heading in degrees clockwise from north. */
+  heading: number;
+  pitch: number;
+  distance: number;
+  height: number;
+  fov: number;
+  shoulder: number;
+}
+
+export interface OpeningPose {
+  /** Walker spawn in station ENU metres. */
+  position: Pick<SpawnPoint, "x" | "y" | "z">;
+  desktop: OpeningCameraFrame;
+  phone: OpeningCameraFrame;
+}
+
 export interface StationSceneModule {
   buildScene: BuildScene;
+  /** Optional framing for a fresh opening with `?next=1`. */
+  openingPose?: OpeningPose;
   /**
    * Called once when the explorer leaves this station for a different one (or the explorer is disposed);
    * never between reopens of the same station. Drop caches kept across opens (parsed geometry, baked

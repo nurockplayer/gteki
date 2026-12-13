@@ -13,7 +13,7 @@ import { enuToRenderer } from "@gteki/geo";
 import type { Router, PolylinePoint, RouteStep } from "@gteki/navigation";
 import { DEFAULT_PROFILE, nodeDisplayZ } from "@gteki/navigation";
 import type { Poi, StationBundle } from "@gteki/schema";
-import type { NavmeshPaths, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
+import type { NavmeshPaths, OpeningPose, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
 import { WALKER_BODY, WALKER_SPEED, glbPrimitivePlugin, seeThroughMeshes } from "@gteki/scene-api";
 import type { LoadedStation } from "../registry.ts";
 import { loadSignFont } from "../signFont.ts";
@@ -471,7 +471,7 @@ export class Explorer {
   private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; routeNodes?: readonly string[]; nextLabelNode?: string; modeledEndDestination: string | null } | null = null;
   /** Every stop of the running guide (`guide.stops` is consumed as they are reached; a seek restores the ones still ahead). */
   private openingState: "waiting" | "active" | "ended" = "waiting";
-  private openingOrigin: string | null = null;
+  private openingOrigin: string | OpeningPose | null = null;
   private openingFrameFence: WebGLSync | null = null;
   private cameraOpeningHold = false;
   private openingElapsed = 0;
@@ -944,7 +944,7 @@ export class Explorer {
   }
 
   /** Hold the landmark composition until the guide or visitor takes over. */
-  setOpeningShot(origin: string | null, startWalk = false): void {
+  setOpeningShot(origin: string | OpeningPose | null, startWalk = false): void {
     if (origin === null) {
       if (this.openingState !== "active") return;
       if (startWalk && this.previewNext && this.catAvatar && this.openingOrigin === "poi:exit:1") {
@@ -955,9 +955,10 @@ export class Explorer {
       this.openingState = openingShotState(this.openingState, true, this.openingOrigin, true, false);
       this.setCameraFocus(this.cameraFocus, this.cameraSignFocus);
     } else {
-      if (!OPENING_SHOTS[origin]) return;
+      const state = openingShotState("waiting", true, origin, false, false);
+      if (state !== "active") return;
       this.openingOrigin = origin;
-      this.openingState = openingShotState("waiting", true, origin, false, false);
+      this.openingState = state;
       this.openingRelease = null;
       this.placeCamera(0, true);
     }
@@ -2671,7 +2672,7 @@ export class Explorer {
     return this.previewNext ? 0.65 : 0.45;
   }
 
-  showRoute(polyline: PolylinePoint[], escalators: readonly { fromS: number; toS: number }[] = []): void {
+  showRoute(polyline: PolylinePoint[], escalators: readonly { fromS: number; toS: number }[] = [], approximateApproach = false): void {
     this.clearRoute();
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
     if (pts.length < 2) return;
@@ -2806,7 +2807,7 @@ export class Explorer {
     this.routeGroup.add(start, this.beacon(pts[pts.length - 1]!, 0xffc857, 5));
     if (this.previewNext) this.renderer.setOpaqueSort(this.sortRouteOpaque.bind(this));
     this.setRouteMarkersVisible(this.routeMarkersVisible);
-    this.routeGroup.userData = { symbolicHeights: symbolic, noModelRuns: gaps.length, greybox: routeUsesGreybox(polyline, this.greyboxSegments) };
+    this.routeGroup.userData = { symbolicHeights: symbolic, noModelRuns: gaps.length, greybox: approximateApproach || routeUsesGreybox(polyline, this.greyboxSegments) };
     this.updateGreyboxLegend();
   }
 
@@ -3368,6 +3369,16 @@ export class Explorer {
       if (credit > 0) blocked.push({ x0: 0, y0: vh - credit, x1: vw, y1: vh });
     }
     const p = new THREE.Vector3();
+    const shopBayRegions: ScreenRect[] = [];
+    if (this.previewNext && this.stationScene?.shopBays) {
+      const eye = new THREE.Vector3().setFromMatrixPosition(view);
+      const inverse = new THREE.Matrix4();
+      for (const face of this.stationScene.shopBays) {
+        if (p.copy(eye).applyMatrix4(inverse.copy(face.matrixWorld).invert()).z <= face.box.min.z) continue;
+        const rect = identityRegionRect(face.box, face, this.camera, vw, vh);
+        if (rect) shopBayRegions.push(rect);
+      }
+    }
     const nextLabelNode = this.mode === "guide" ? this.guide?.nextLabelNode : undefined;
     for (const l of labels) {
       l.decluttered = false;
@@ -3379,7 +3390,7 @@ export class Explorer {
       // The chip is drawn nudged off identity boards, so declutter must use where it actually lands.
       const anchorX = (p.x * 0.5 + 0.5) * vw, anchorY = (-p.y * 0.5 + 0.5) * vh;
       const y = anchorY + l.identityOffsetY;
-      const placement = placeOverviewChip({ x: anchorX, y, ...size }, { allowPartial: !overview || l.klass === LABEL_CLASS.endpoint, selected: l.selected, vw, vh, identityRegions: this.identityRegions, anchorY });
+      const placement = placeOverviewChip({ x: anchorX, y, ...size }, { allowPartial: !overview || l.klass === LABEL_CLASS.endpoint, selected: l.selected, vw, vh, identityRegions: this.identityRegions, anchorY, shopBayRegions, blocked });
       if (placement.hidden) { l.decluttered = true; continue; }
       const { dx, dy } = placement;
       // Let CSS2D attach unmeasured chips without painting the estimated boxes.
@@ -3388,6 +3399,7 @@ export class Explorer {
       items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, holdVisible: this.mode === "guide" && Boolean(l.reshownUntil), measured: l.size !== null });
       byId.set(l.poiId, { label: l, anchorX, anchorY });
     }
+    blocked.push(...shopBayRegions);
     const subjects = hold && items.length ? this.poiSubjects(protectCat).map(({ box }) => box) : [];
     const walkStartCat = protectWalkStart && items.length ? this.catScreenBox() : null;
     if (walkStartCat) {
@@ -4689,7 +4701,9 @@ export class Explorer {
     if (this.openingState === "active") {
       if (this.strayCameraRequested) this.strayCamera = null;
       this.stairsLens = false;
-      const shots = catScale && this.openingOrigin === "poi:exit:1" ? CAT_SCALE.opening : OPENING_SHOTS[this.openingOrigin!]!;
+      const origin = this.openingOrigin!;
+      const shots = typeof origin !== "string" ? origin
+        : catScale && origin === "poi:exit:1" ? CAT_SCALE.opening : OPENING_SHOTS[origin]!;
       const shot = this.camera.aspect < 1 ? shots.phone : shots.desktop;
       const yaw = -THREE.MathUtils.degToRad(shot.heading);
       const pitch = THREE.MathUtils.degToRad(shot.pitch);
