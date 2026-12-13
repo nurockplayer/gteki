@@ -3,6 +3,7 @@
 // Each area module owns its own file and adds one entry to ASTRA_DRESSERS, so explorer.ts never changes.
 import type * as THREE from "three";
 import { dressAstraB1 } from "./astraB1.ts";
+import { dressIkebukuroCentral, dressIkebukuroPiers } from "./astraIkebukuro.ts";
 import { dressShinjukuFittings, dressShinjukuLower } from "./astraShinjukuLower.ts";
 
 export type AstraStation = "shinjuku" | "ikebukuro";
@@ -48,6 +49,16 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     id: "shinjuku-fittings",
     stations: ["shinjuku"],
     dress: ({ root }) => dressShinjukuFittings(root),
+  },
+  {
+    // Central B1 (concourse and JR Central gates); kit columns join after load, so their skirts run every pass.
+    id: "ikebukuro-central-b1",
+    stations: ["ikebukuro"],
+    dress: ({ root, camera, search, highQuality }) => {
+      const restores = [root.userData.astraIkebukuro ? null : dressIkebukuroCentral(root, camera, search, highQuality), dressIkebukuroPiers(root)]
+        .filter((f): f is () => void => !!f);
+      return restores.length ? () => { for (const f of restores.reverse()) f(); } : null;
+    },
   },
 ];
 
