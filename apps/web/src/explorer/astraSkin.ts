@@ -80,14 +80,14 @@ function fragmentShader(finish: AstraFinish, textured: boolean) {
       vec2 px = (.5-abs(fract(gv)-.5))/max(fwidth(gv),vec2(.0001));
       float grout = 1.-smoothstep(.18,.84,min(px.x,px.y));
       float tone = .75+.16*grain+.15*mottling+.075*hash(floor(gv))-.155*grout;
-      vec3 tile = mix(vec3(.245,.276,.302),vec3(.334,.31,.277),day)*tone;
+      vec3 tile = vec3(.352,.33,.297)*tone;
       tile *= .83+.095*cos(p.y*1.570796)+.1*cos(p.x*1.81);
       vec3 floorCol = mix(stone, tile, indoor)*mix(vec3(1.),tint/max(max(tint.r,max(tint.g,tint.b)),.05),.18);
       float fres = pow(1.-abs(V.y),3.);
-      vec3 cove = mix(vec3(.86,.94,1.),vec3(1.,.82,.51),day);
+      vec3 cove = mix(mix(vec3(.86,.94,1.),vec3(1.,.82,.51),day), vec3(1.,.9,.74), indoor);
       vec2 ceiling = p+(world-cameraPosition).xz*vec2(1.,-1.)*3.1/max(.15,cameraPosition.y-world.y);
       float streak = exp(-abs(abs(mod(ceiling.x,3.6)-1.8)-.08)*2.8);
-      floorCol += indoor*cove*streak*(.034+.142*fres);
+      floorCol += indoor*cove*streak*(.07+.26*fres);
       floorCol += (1.-indoor)*pool*fres*.22*mix(vec3(.6,.7,.9),vec3(1.,.8,.6),day);
       return floorCol;
     }
@@ -100,6 +100,9 @@ function fragmentShader(finish: AstraFinish, textured: boolean) {
       vec3 V = normalize(cameraPosition-world);
       float dist = distance(world,cameraPosition);
       float indoor = 1.-smoothstep(${ASTRA_INDOOR_BELOW_M.toFixed(2)},${(ASTRA_INDOOR_BELOW_M + 0.6).toFixed(2)},world.y);
+      // The old stations are painted near-white; the rally's surfaces sit a stop lower so lamps and signs read.
+      float lum = dot(albedo, vec3(.299,.587,.114));
+      albedo *= mix(1., .78, smoothstep(.5,.95,lum)*indoor);
       vec3 p = world;
       vec3 R = reflect(-V,N);
       float f = pow(max(0.,1.-abs(dot(V,N))),3.);
@@ -124,7 +127,7 @@ function fragmentShader(finish: AstraFinish, textured: boolean) {
       float bayLight = .5+.5*cos(p.z*1.570796);
       float wash = pow(max(0.,cos(p.x*1.81)),12.);
       float roll = .78+.22*bayLight+.19*wash;
-      vec3 white = mix(vec3(.83,.93,1.08),vec3(1.04,1.0,.91),day);
+      vec3 white = mix(mix(vec3(.83,.93,1.08),vec3(1.04,1.0,.91),day), vec3(1.04,1.0,.91), indoor);
       vec3 bounced = mix(white,vec3(1.42,.91,.55),.22);
       float up = .76+.27*max(0.,N.y)+.11*abs(N.z);
       vec3 inside = albedo*(.28+roll*up)*bounced*(.93+wear);
@@ -139,6 +142,13 @@ function fragmentShader(finish: AstraFinish, textured: boolean) {
       float ground = smoothstep(.82,.95,N.y);
       c = mix(c, pavement(albedo, indoor, dist, V), ground);
       c *= 1.-.35*smoothstep(-.8,-.95,N.y)*(1.-indoor);
+      float soffit = smoothstep(-.82,-.95,N.y)*indoor;
+      float tubeD = abs(mod(p.x,3.6)-1.8);
+      float tube = (1.-smoothstep(.075,.075+1.5*fwidth(p.x),tubeD))*step(.06,fract(p.z/3.)+.0);
+      float louvre = smoothstep(.3,.55,abs(fract(p.x/.3)-.5)*2.);
+      vec3 ceilCol = vec3(.082,.08,.077)*(.78+.34*louvre)*(.9+wear) + vec3(1.95,1.88,1.72)*tube
+        + vec3(.16,.14,.11)*exp(-tubeD*2.6);
+      c = mix(c, ceilCol, soffit);
       ${finish === "lit" ? "c = albedo*(2.2-.7*day);" : ""}
       ${glass ? "c = mix(mix(albedo,fill,.12+strip*.29+f*.44), white*(.27+.36*f)+.16*albedo, indoor);" : ""}
       vec3 haze = mix(mix(vec3(.048,.084,.15),vec3(1.10,.77,.52),day), white*.26, indoor);

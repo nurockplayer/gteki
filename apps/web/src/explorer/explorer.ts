@@ -1517,7 +1517,8 @@ export class Explorer {
     if (this.astraSkin) {
       this.composer?.dispose();
       this.composer = null;
-      this.astraFilm = createAstraFilm(this.renderer, this.camera, this.station?.key === "ikebukuro");
+      // The walks are mostly underground and lamp-lit, so both stations take the rally's warm film.
+      this.astraFilm = createAstraFilm(this.renderer, this.camera, true);
       return;
     }
     if (this.quality !== "high") return;
@@ -1714,7 +1715,7 @@ export class Explorer {
       return false;
     }
     this.stationScene = built;
-    for (const restore of this.astraRestore.splice(0)) restore();
+    for (const restore of this.astraRestore?.splice(0) ?? []) restore();
     this.skinStation();
     if (this.audio) this.startStationAudio();
     if (this.catAvatar) {
