@@ -747,6 +747,13 @@ async function play() {
       .intersectObject(inside.hall)
       .find(({ object }) => object instanceof T.Mesh && object.visible && object.name !== "contact-shadow");
     if (!front) return;
+    // Only the first visible sign can take us to its own shop. Never
+    // widen the occlusion tolerance for unrelated pillars or people.
+    const entrance = front.object.userData.shopEntrance as { side: number; z: number } | undefined;
+    if (entrance && front.distance <= 21) {
+      guide(new T.Vector3(entrance.side * (hallHalf + 2), -drop, layout.bottom + entrance.z));
+      return;
+    }
     const { x, y, z } = front.point;
     const depth = layout.bottom - z;
     if (depth >= courtStart) {

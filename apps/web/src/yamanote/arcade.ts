@@ -180,7 +180,10 @@ function display(b: Kit, side: number, z: number, idx: number) {
   }
   box(0, 2.72, 0, 5.7, 0.57, 0.32, c);
   box(0, 2.417, -0.08, 5.62, 0.028, 0.19, 0xffdaa0, "lit");
-  sign(
+  // Both sides of the projecting lightbox and the fascia belong to
+  // this doorway, even where a ray would project into the next shop.
+  const entrance = { side, z };
+  const fascia = sign(
     0,
     2.735,
     -0.166,
@@ -199,12 +202,12 @@ function display(b: Kit, side: number, z: number, idx: number) {
     },
     1024,
   );
-  // A hanging perpendicular lightbox makes the shop legible down the arcade.
+  fascia.userData.shopEntrance = entrance;
   const bx = x - side * 0.54;
   b.box(bx, 2.365, z - 2.24, 0.91, 0.86, 0.148, c);
   b.box(bx, 2.88, z - 2.24, 0.042, 0.45, 0.057, 0x383836, "alloy");
-  for (const s of [-1, 1])
-    b.face(
+  for (const s of [-1, 1]) {
+    const blade = b.face(
       bx,
       2.365,
       z - 2.24 + s * 0.077,
@@ -223,6 +226,8 @@ function display(b: Kit, side: number, z: number, idx: number) {
       },
       256,
     );
+    blade.userData.shopEntrance = entrance;
+  }
   for (const u of [-1.92, 0, 1.92]) {
     box(u, 2.44, 1.97, 0.024, 0.25, 0.024, 0x302a27);
     box(u, 2.279, 1.97, 0.31, 0.183, 0.31, 0xc77c40, "alloy");

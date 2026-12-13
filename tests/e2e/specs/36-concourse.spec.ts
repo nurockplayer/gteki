@@ -23,16 +23,27 @@ test("concourse round trip keeps the live station, cat and stamps @phone", async
   await zone("arcade");
   await guiding(false);
   await expect(passage).toContainText("Platform");
-  if (isMobile) await page.touchscreen.tap(195, 417);
-  else await page.mouse.click(84, 257);
-  await expect(scene).toHaveAttribute("data-shop", /^[0-7]$/, { timeout: 90_000 });
+  if (isMobile) {
+    await page.touchscreen.tap(195, 417);
+  } else {
+    // Look along the arcade at eye height. The Travel Store lightbox
+    // projects from the wall, in front of the storefront picking plane.
+    await page.locator("#camera").click();
+    await page.evaluate(
+      () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+    );
+    await page.mouse.click(897, 182);
+  }
+  await expect(scene).toHaveAttribute("data-shop", isMobile ? "5" : "6", { timeout: 90_000 });
   await guiding(false);
   await expect(page.locator("#hint")).toContainText("B1");
-  await page.locator("#camera").click();
+  if (isMobile) await page.locator("#camera").click();
   const circuit = page.locator("#circuit");
   await expect(circuit).toContainText(isMobile ? "Star Clock" : "Owl Square");
   for (const stop of [0, 1, 2, 3, 4, 5, 0]) {
-    await circuit.click();
+    // The neighboring yakitori sign is visible from the soba counter.
+    if (!isMobile && stop === 2) await page.mouse.click(67, 105);
+    else await circuit.click();
     await guiding(true);
     await guiding(false);
     await expect(scene).toHaveAttribute("data-district", String(stop));
