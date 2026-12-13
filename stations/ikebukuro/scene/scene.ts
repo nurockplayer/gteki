@@ -1084,6 +1084,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(stairEnclosures);
   const scene: StationScene = {
     root,
+    ...(ctx.previewNext && {
+      shopBays: root.children.flatMap(child => (child.userData.shopBays as StationScene["shopBays"]) ?? []),
+    }),
     interactables,
     walkable: [...walkTiles, threshold],
     colliders: colliderTiles,
