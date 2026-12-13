@@ -16,26 +16,31 @@ export interface AccessFences {
 const TILE_W = 1.2; // m of fence per label repeat
 const PANEL_H = 0.6; // visible panel height (m), under the cat camera's 0.7 m eye line (#854); the collider is full height
 
-function paintLabel(label: { ja: string; en: string }): HTMLCanvasElement {
+function paintLabel(label: { ja: string; en: string }, hoarding: boolean): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = 512;
   c.height = 256;
   const g = c.getContext("2d", { willReadFrequently: true })!;
-  g.fillStyle = "rgba(24, 22, 18, 0.82)";
+  g.fillStyle = hoarding ? "#62676c" : "rgba(24, 22, 18, 0.82)";
   g.fillRect(0, 0, c.width, c.height);
-  // Hazard bands top and bottom: reads as a temporary barrier, not as a wall.
-  for (const y of [0, c.height - 34]) {
+  const bandHeight = hoarding ? 14 : 34;
+  if (hoarding) {
+    g.fillStyle = "#38352d";
+    g.fillRect(0, 0, c.width, bandHeight);
+  }
+  // A thin top band marks the preview hoarding as temporary.
+  for (const y of hoarding ? [0] : [0, c.height - bandHeight]) {
     g.save();
     g.beginPath();
-    g.rect(0, y, c.width, 34);
+    g.rect(0, y, c.width, bandHeight);
     g.clip();
     for (let x = -64; x < c.width + 64; x += 64) {
-      g.fillStyle = "#e8b400";
+      g.fillStyle = hoarding ? "#ba9d55" : "#e8b400";
       g.beginPath();
-      g.moveTo(x, y + 34);
+      g.moveTo(x, y + bandHeight);
       g.lineTo(x + 32, y);
       g.lineTo(x + 64, y);
-      g.lineTo(x + 32, y + 34);
+      g.lineTo(x + 32, y + bandHeight);
       g.fill();
     }
     g.restore();
@@ -45,7 +50,7 @@ function paintLabel(label: { ja: string; en: string }): HTMLCanvasElement {
   g.textBaseline = "middle";
   g.font = `700 58px ${FONT}`;
   g.fillText(label.ja, c.width / 2, 106);
-  g.font = `500 38px ${FONT}`;
+  g.font = hoarding ? `700 42px ${FONT}` : `500 38px ${FONT}`;
   g.fillText(label.en, c.width / 2, 166);
   return c;
 }
@@ -92,6 +97,7 @@ export function buildAccessFences(
   data: AccessFences,
   toRenderer: ToRenderer,
   railed: ReadonlySet<number> = new Set(),
+  hoarding = false,
 ) {
   const vis: number[] = [], uv: number[] = [];
   const quad = (out: number[], a: number[], b: number[], z0: number, z1: number, off = 0) => pushQuad(out, toRenderer, a, b, z0, z1, off);
@@ -104,7 +110,7 @@ export function buildAccessFences(
       uv.push(0, 0, u, 0, u, 1, 0, 0, u, 1, 0, 1);
     }
   });
-  const tex = new THREE.CanvasTexture(paintLabel(data.label));
+  const tex = new THREE.CanvasTexture(paintLabel(data.label, hoarding));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.anisotropy = 4;
