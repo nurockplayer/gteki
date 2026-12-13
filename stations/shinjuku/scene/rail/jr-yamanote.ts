@@ -1,7 +1,9 @@
-import { buildPlatform } from "../../../shared/yamanote/platform.ts";
+import { buildPlatform, trackbed } from "../../../shared/yamanote/platform.ts";
+import { Kit, release } from "../../../shared/yamanote/kit.ts";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { RailLane } from "@gteki/scene-api/rail-registry";
 import { stairProfile } from "../stairProfile.ts";
+import { endFence, fareFence, hide, keepRallyLook, platformStone, rallyPassage, rallyReaders, rallyStair, trackSign, type AstraRailHook } from "./rally-dress.ts";
 
 /** An authored, shortened platform and its west-gate approach. No operator plan was traced. */
 export default function buildYamanote(ctx: SceneContext, lane: RailLane): StationScene {
@@ -21,12 +23,14 @@ export default function buildYamanote(ctx: SceneContext, lane: RailLane): Statio
   const ballast = new T.MeshStandardMaterial({ color: 0x423d37 });
 
   const green = new T.MeshStandardMaterial({ color: 0x86b835 });
+  const old: import("three").Object3D[] = [];
   const box = (material: import("three").Material, cx: number, cy: number, cz: number, width: number, length: number, height: number, target?: StationScene["walkable"]) => {
     const mesh = new T.Mesh(unit, material);
     mesh.position.set(...ctx.enuToRenderer({ x: cx, y: cy, z: cz }));
     mesh.scale.set(width, height, length);
     root.add(mesh);
     target?.push(mesh);
+    old.push(mesh);
     return mesh;
   };
   const length = finish - start, middle = (start + finish) / 2;
@@ -43,6 +47,7 @@ export default function buildYamanote(ctx: SceneContext, lane: RailLane): Statio
   }
   root.add(stairs);
   walkable.push(stairs);
+  old.push(stairs);
 
   for (const side of [-1, 1]) {
     box(steel, x + side * 1.15, (publicGate[1] + sy) / 2, sz + 0.48, 0.45, 1.3, 0.96, colliders);
@@ -61,6 +66,43 @@ export default function buildYamanote(ctx: SceneContext, lane: RailLane): Statio
     box(steel, x + part.x, middle - part.z, z + .55, part.w, part.d, 1.1, colliders).visible = false;
   }
   root.add(detail.root);
+  root.userData.astraDress = (({ camera, highQuality }) => {
+    // The rally's track 14 (platform.ts buildPlatform, not in-map): asphalt deck, both trackbeds, end fences and
+    // the wet stone with its mirror on the high tier; the stair, gate vestibule and readers from the rally concourse.
+    const spec = { station: "shinjuku" as const, number: Number(platform.number), width: 2 * half, length };
+    const deck = new Kit(spec);
+    deck.box(0, -0.286, 0, spec.width, 0.56, length, 0x535560, "asphalt");
+    for (const s of [-1, 1]) trackbed(deck, s * (half + 1.77));
+    endFence(deck, -half, half, -(length / 2 - 0.08));
+    for (const s of [-1, 1]) endFence(deck, s < 0 ? -half : 1.75, s < 0 ? -1.75 : half, length / 2);
+    const deckRoot = keepRallyLook(deck.build());
+    const deckY = () => detail.root.getWorldPosition(new T.Vector3()).y;
+    const tile = detail.root.children.find((o) => o instanceof T.Mesh && !(o instanceof T.InstancedMesh) && o.geometry instanceof T.PlaneGeometry
+      && o.material instanceof T.ShaderMaterial && "edge" in o.material.uniforms);
+    const stone = highQuality ? keepRallyLook(platformStone(spec, true, camera, deckY)) : null;
+    if (stone) detail.root.add(stone);
+    detail.root.add(deckRoot);
+
+    const hall = new Kit(spec, true);
+    const vestibule = sy - (publicGate[1] - 0.25), gateZ = -(sy - (publicGate[1] + sy) / 2);
+    rallyPassage(hall, 3.5, -vestibule, 0.02, 0x2a5182, 3.0);
+    rallyStair(hall, { width: 3.5, steps, rise, tread, accent: 0x3b6794 });
+    rallyReaders(hall, [-1.15, 1.15], gateZ, 1.3);
+    for (const s of [-1, 1]) fareFence(hall, s < 0 ? -1.75 : 1.375, s < 0 ? -1.375 : 1.75, gateZ);
+    hall.box(0, 2.62, gateZ, 3.5, 0.5, 0.9, 0x343c3b, "alloy");
+    hall.box(0, 2.36, gateZ, 3.5, 0.025, 0.94, 0xe2f6f8, "lit");
+    trackSign(hall, 0, 2.62, gateZ - 0.47, true, { ja: "山手線", en: "Yamanote Line", chip: String(platform.number),
+      chipColor: "#80c544", chipInk: "#122018", key: "jr-track" }, 2.9);
+    const stairRoot = keepRallyLook(hall.build());
+    stairRoot.position.set(...ctx.enuToRenderer({ x: sx, y: sy, z: sz }));
+    stairRoot.rotation.y = Math.PI;
+    root.add(stairRoot);
+    const shown = hide([...old, ...(stone && tile ? [tile] : [])]);
+    return () => {
+      shown();
+      for (const o of [deckRoot, stairRoot, ...(stone ? [stone] : [])]) release(o);
+    };
+  }) satisfies AstraRailHook;
   return {
     root, walkable, colliders,
     update: (_dt, elapsed) => { detail.update(elapsed); },

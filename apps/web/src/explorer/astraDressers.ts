@@ -4,6 +4,7 @@
 import type * as THREE from "three";
 import { dressAstraB1 } from "./astraB1.ts";
 import { dressShinjukuFittings, dressShinjukuLower } from "./astraShinjukuLower.ts";
+import { dressShinjukuRail } from "./astraShinjukuRail.ts";
 
 export type AstraStation = "shinjuku" | "ikebukuro";
 
@@ -48,6 +49,12 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     id: "shinjuku-fittings",
     stations: ["shinjuku"],
     dress: ({ root }) => dressShinjukuFittings(root),
+  },
+  {
+    // Every pass: rail lanes (`?next=1`) load on approach; each lane dresses itself once through its own hook.
+    id: "shinjuku-rail",
+    stations: ["shinjuku"],
+    dress: ({ root, camera, highQuality }) => dressShinjukuRail(root, camera, highQuality),
   },
 ];
 
