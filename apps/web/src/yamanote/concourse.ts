@@ -397,6 +397,8 @@ export function concourse(spec: Platform, p: Passage, hdr: boolean, camera: T.Ca
   const court = buildCourt(spec);
   hall.root.add(court.root);
   const extension = buildConnections(spec, hdr, camera);
+  const { subway, signal } = extension;
+  const service = subway.service;
   readers(
     hall,
     counters.filter((x) => Math.abs(x) < 3).map((x) => wing.lane + x),
@@ -434,15 +436,23 @@ export function concourse(spec: Platform, p: Passage, hdr: boolean, camera: T.Ca
   let paid = true,
     metroPaid = false;
   function update(dt: number, pos: T.Vector3, travellers: T.Vector3[]) {
-    hall.root.visible = pos.z < p.lip + 4;
-    if (!hall.root.visible) return false;
-    court.root.visible = pos.z < p.bottom + 6;
+    const onLine = service.away || service.riding;
+    hall.root.visible = pos.z < p.lip + 4 && !onLine;
+    if (pos.z >= p.lip + 4) {
+      subway.root.removeFromParent();
+      return false;
+    }
+    court.root.visible = !onLine && pos.z < p.bottom + 6;
     if (court.root.visible) court.update(dt);
     const depth = p.bottom - pos.z;
     if (depth > 18) {
       if (!extension.root.parent) hall.root.add(extension.root);
       extension.update(dt, depth, pos.x);
     } else extension.root.removeFromParent();
+    if (depth > wing.crossing - 6 && subway.root.visible) {
+      if (!subway.root.parent) root.add(subway.root);
+    } else subway.root.removeFromParent();
+    if (onLine) return false;
     const crossed =
       (metroPaid && depth < wing.readers - 0.18) || (!metroPaid && depth > wing.readers + 0.18 && pos.x > 0);
     if (crossed) metroPaid = !metroPaid;
@@ -463,5 +473,5 @@ export function concourse(spec: Platform, p: Passage, hdr: boolean, camera: T.Ca
     }
     return crossed;
   }
-  return { root, hall: hall.root, court: court.root, update };
+  return { root, hall: hall.root, court: court.root, update, subway, signal };
 }

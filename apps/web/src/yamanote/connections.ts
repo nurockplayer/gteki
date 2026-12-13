@@ -3,7 +3,11 @@ import { stationSky } from "../../../../stations/shared/yamanote/city.ts";
 import * as T from "three";
 import { Kit, type Platform, pavement } from "../../../../stations/shared/yamanote/kit.ts";
 import { ink, poster } from "../../../../stations/shared/yamanote/graphics.ts";
-import { wing, hallLength, wingHeight } from "./passage.ts";
+import { wing, hallLength, wingHeight, town } from "./passage.ts";
+
+import { neighborhood } from "./neighborhood.ts";
+import { metro } from "./metro.ts";
+import { crosswalk } from "./service.ts";
 
 const steel = 0xb4bec3,
   dark = 0x21313b,
@@ -383,124 +387,6 @@ function stairs(b: Kit, s: number) {
   b.box(x, up * 2 * rise + 3.29, -end, 5, 0.4, 0.43, dark);
 }
 
-// The Metro is a scenic endpoint. Platform screens stay shut as trains pass.
-function metro(spec: Platform) {
-  const b = new Kit(spec, true),
-    train = new Kit(spec, true);
-  const color = stripe(b),
-    [ja, en, code] = line(b);
-  const name = b.day ? "池 袋" : "新 宿";
-  const cx = (outer + 0.32) / 2,
-    length = limit - end,
-    mid = -(end + limit) / 2;
-  const floor = pavement({ ...spec, width: outer - 0.32, length }, false, {
-    courtStart: 30,
-    monumentAt: 40,
-    marketAt: 50,
-  });
-  floor.position.set(cx, 0, mid);
-  b.root.add(floor);
-  b.box(cx, 3.49, mid - 2, outer + 0.7, 0.25, length + 4.4, 0xa4b2b3);
-  b.box(3.36, 1.67, -end + 0.12, 6.18, 3.4, 0.24, 0xe6e4d8);
-  b.box(11.17, 1.67, -end + 0.12, 0.66, 3.4, 0.24, 0xe6e4d8);
-  sign(b, lane, 2.74, -end - 0.51, 3, true);
-  for (const x of [0.19, outer + 0.13]) {
-    b.box(x, 1.71, mid - 2, 0.26, 3.45, length + 4, 0xcad3d1);
-    for (const h of [0.22, 2.36]) b.box(x, h, mid, 0.31, 0.21, length, color);
-    for (let i = 0; i < 8; i++) b.box(x, 1.66, -end - i * 1.29, 0.33, 3.39, 0.044, dark, "alloy");
-    for (const dz of [-2.61, 0, 2.61]) {
-      const n = dz < 0 ? 0 : dz === 0 ? 1 : 2,
-        s = Math.sign(cx - x);
-      b.box(x + s * 0.18, 1.33, mid + dz, 0.11, 1.68, 1.19, dark, "alloy");
-      b.face(x + s * 0.24, 1.33, mid + dz, 1.1, 1.606, (s * Math.PI) / 2, "ad" + n, (g) => poster(g, n), 320);
-    }
-  }
-  for (let i = 0; i < 13; i++) b.box(0.66 + i * 0.84, 3.33, mid, 0.065, 0.135, length, dark, "alloy");
-  for (let i = 0; i < 5; i++) {
-    const z = -end - i * 1.99 - 0.46;
-    b.box(cx, 3.25, z, outer, 0.17, 0.38, steel, "alloy");
-    b.box(cx, 3.155, z, outer - 0.36, 0.038, 0.227, 0xd5f4ff, "lit");
-  }
-  b.box(cx, 1.27, -119, 46, 6, 0.24, 0x485355);
-  b.box(cx, 1.25, -118.86, 46, 0.37, 0.06, color);
-  for (let k = -3; k <= 3; k++) {
-    b.box(cx + 4 * k, 1.46, -118.52, 0.36, 4.1, 0.66, dark);
-    b.box(cx + 4 * k, 2.86, -118.16, 2.93, 0.083, 0.08, lamp, "lit");
-  }
-  b.box(cx, -0.16, -116.9, 42, 0.25, 4.2, 0x1e2931);
-  b.box(cx, 0.014, -limit + 0.52, outer - 0.32, 0.028, 0.36, gold);
-  for (let i = 0; i < 72; i++) b.box(0.4 + i * 0.154, 0.036, -limit + 0.52, 0.046, 0.015, 0.23, 0xffcf67);
-  for (let i = 0; i < 4; i++) {
-    const x = cx + 2.74 * (i - 1.5);
-    b.box(x, 0.48, -limit - 0.13, 2.73, 0.93, 0.31, 0xced8d7, "alloy");
-    b.box(x, 0.62, -limit + 0.038, 2.74, 0.106, 0.024, color);
-    b.box(x, 1.14, -limit - 0.135, 2.68, 0.45, 0.05, 0x8bacb8, "glass");
-    b.box(x, 1.37, -limit - 0.11, 2.74, 0.09, 0.136, dark, "alloy");
-    b.box(x - 1.3, 0.69, -limit - 0.1, 0.17, 1.41, 0.37, steel, "alloy");
-    b.box(x - 1.3, 1.405, -limit - 0.034, 0.106, 0.029, 0.21, 0x7afe97, "lit");
-  }
-  // Hanging bilingual station board and a line-coloured route lozenge.
-  b.box(cx, 2.58, -113.73, 4.56, 0.855, 0.18, dark);
-  for (const offset of [-1.84, 1.84]) b.rod(cx + offset, 3.2, -113.73, 0.027, 0.54, steel);
-  b.face(
-    cx,
-    2.58,
-    -113.634,
-    4.46,
-    0.757,
-    0,
-    "station",
-    (g) => {
-      const accent = b.day ? "#b58b44" : "#c91359";
-      g.fillStyle = "#f4f4ed";
-      g.fillRect(0, 0, 1000, 171);
-      g.fillStyle = accent;
-      g.fillRect(0, 147, 1000, 24);
-      g.beginPath();
-      g.arc(96, 73, 60, 0, Math.PI * 2);
-      g.fill();
-      ink(g, code, 96, 74, 49, "white", "center");
-      ink(g, name, 380, 51, 69, "#14232d", "center");
-      ink(g, b.day ? "Ikebukuro" : "Shinjuku", 380, 113, 38, "#11222d", "center");
-      ink(g, ja, 782, 49, 49, "#11222d", "center");
-      ink(g, en, 782, 108, 34, "#253b41", "center");
-    },
-    1024,
-  );
-  for (let j = -6; j <= 6; j++) {
-    const x = j * 4.71;
-    train.box(x, 1.58, -118.44, 4.7, 3.17, 0.2, 0xdde4dc);
-    train.box(x, 2.44, -118.32, 4.7, 0.1, 0.05, 0xfff3de, "lit");
-    train.box(x, 0.48, -115.88, 4.7, 1.02, 0.12, steel, "alloy");
-    train.box(x, 2.59, -115.88, 4.7, 0.85, 0.12, steel, "alloy");
-    train.box(x, 0.82, -115.8, 4.69, 0.19, 0.042, color);
-    train.box(x, 2.34, -115.8, 4.69, 0.12, 0.042, color);
-    train.box(x, 1.57, -115.86, 4.69, 1.24, 0.043, 0xd1ebff, "glass");
-    train.box(x, 0.69, -117.84, 4.65, 0.75, 0.52, b.day ? 0x267b87 : 0xb75477);
-    for (const side of [-1, 1]) {
-      train.box(x + side * 1.89, 1.56, -115.86, 0.29, 1.29, 0.17, steel, "alloy");
-      train.box(x + side * 0.349, 1.26, -115.79, 0.697, 2.43, 0.16, dark, "alloy");
-      train.box(x + side * 0.343, 1.27, -115.69, 0.632, 2.38, 0.053, steel, "alloy");
-      train.box(x + side * 0.343, 1.62, -115.65, 0.49, 0.94, 0.04, 0x233840);
-      train.rod(x + side * 1.52, 1.32, -117, 0.027, 2.57, steel);
-      train.box(x + side * 1.35, 2.28, -116.42, 0.036, 0.46, 0.041, 0xefeedf);
-      train.box(x + side * 1.35, 2.05, -116.42, 0.187, 0.061, 0.064, gold);
-    }
-  }
-  const cars = train.build();
-  b.root.add(cars);
-  const root = b.build();
-  root.position.y = -rise * 2;
-  return {
-    root,
-    update(t: number) {
-      // Dwell, accelerate, clear the tunnel, then brake on the next approach.
-      const f = t % 24;
-      cars.position.x = cx + (f < 8 ? 0 : f < 16 ? 0.76 * (f - 8) ** 2 : -0.76 * (24 - f) ** 2);
-    },
-  };
-}
-
 // Taxi rank at street level. Local origin is at the head of the west stairs.
 function street(spec: Platform, hdr: boolean, eye: T.Camera) {
   const b = new Kit(spec);
@@ -509,8 +395,8 @@ function street(spec: Platform, hdr: boolean, eye: T.Camera) {
     depth = limit - end,
     rear = lane + cx;
   b.root.add(stationSky(b.day));
-  const sidewalk = pavement({ ...spec, width: 64, length: 26 }, hdr);
-  sidewalk.position.z = -13;
+  const sidewalk = pavement({ ...spec, width: 76, length: 54 }, hdr);
+  sidewalk.position.z = -27;
   const draw = sidewalk.onBeforeRender;
   sidewalk.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
     if (camera === eye) draw.call(this, renderer, scene, camera, geometry, material, group);
@@ -520,10 +406,10 @@ function street(spec: Platform, hdr: boolean, eye: T.Camera) {
   for (let j = 0; j < 11; j++) b.box(0, 0.006, -0.04 - j * 0.96, 38, 0.012, 0.018, 0x4c5054);
   for (let j = -12; j <= 12; j++) {
     b.box(j * 1.2, 0.006, -depth / 2, 0.025, 0.012, depth, 0x484c53);
-    b.box(j * 1.2, 0.062, -depth - 0.15, 1.18, 0.124, 0.31, 0x989591);
+    if (Math.abs(j * 1.2 - 1.78) > 2.42) b.box(j * 1.2, 0.062, -depth - 0.15, 1.18, 0.124, 0.31, 0x989591);
     b.box(j * 2, 0.015, -14.35, 1.08, 0.02, 0.13, 0xfdf0c6);
   }
-  for (let i = 0; i < 11; i++) b.box(-7, 0.011, -10.64 - i * 0.76, 3.88, 0.017, 0.43, 0xe1deda);
+  for (let i = 0; i < 11; i++) b.box(town.crossing - cx, 0.011, -10.64 - i * 0.76, 3.88, 0.017, 0.43, 0xe1deda);
   for (const side of [-1, 1]) {
     for (let i = 0; i <= 6; i++) b.rod(side * (w / 2 + 0.082), 0.49, (-depth * i) / 6, 0.059, 0.984, steel);
     for (const y of [0.29, 0.91]) {
@@ -531,13 +417,20 @@ function street(spec: Platform, hdr: boolean, eye: T.Camera) {
       b.box(side * (w / 2 + 0.082), y, -depth / 2, 0.066, 0.018, depth, lamp, "lit");
     }
   }
-  for (let j = -4; j <= 4; j++) {
-    const x = j * 1.43;
-    b.rod(x, 0.44, -depth - 0.036, 0.083, 0.87, dark);
-    b.rod(x, 0.76, -depth - 0.036, 0.091, 0.068, gold);
-    if (Math.abs(j) < 4) b.box(x, 0.45, -depth - 0.053, 1.47, 0.56, 0.025, 0x536178, "glass");
+  for (const [left, right] of [
+    [-w / 2, -0.16],
+    [3.72, w / 2],
+  ] as const) {
+    const mid = (left + right) / 2;
+    b.box(mid, 0.872, -depth - 0.03, right - left, 0.058, 0.056, steel, "alloy");
+    b.box(mid, 0.45, -depth - 0.053, right - left, 0.56, 0.025, 0x536178, "glass");
+    const n = Math.ceil((right - left) / 1.55);
+    for (let j = 0; j <= n; j++) {
+      const x = left + ((right - left) * j) / n;
+      b.rod(x, 0.44, -depth - 0.036, 0.069, 0.87, dark);
+      b.rod(x, 0.76, -depth - 0.036, 0.078, 0.068, gold);
+    }
   }
-  b.box(0, 0.872, -depth - 0.03, 11.65, 0.058, 0.056, steel, "alloy");
   // Entrance pavilion and back wall. The opening between the reveals matches the flight.
   for (const [left, right] of [
     [-19, -rear - 2.2],
@@ -564,7 +457,8 @@ function street(spec: Platform, hdr: boolean, eye: T.Camera) {
     const x = i * 7.9 + 1.78,
       k = (i + 7) % 5,
       rows = 3 + (((i + 18) * 13) % 7);
-    const z = i === 0 ? -49 : -22 - ((i + 11) % 3) * 1.14;
+    if (i === 0 || i === -2) continue;
+    const z = -24.1;
     const color = b.day ? [0x987764, 0x706b6a, 0xb3a998][k % 3]! : [0x273449, 0x18223b, 0x303c54][k % 3]!;
     b.box(x, rows * 1.55 + 1.9, z - 4.1, 7.88, rows * 3.1 + 4.4, 8.2, color);
     for (let j = 0; j < rows; j++) {
@@ -650,60 +544,26 @@ function street(spec: Platform, hdr: boolean, eye: T.Camera) {
     );
     b.glow(x - 3.26, 7, z + 1.31, 5, 14, k % 2 ? 0xffa162 : 0x84cfff, 0.16);
   }
-  // Sightline through the gap opposite the stairs to the next city block.
-  b.box(1.78, -0.15, -37, 40, 0.23, 24, 0x4a4e58, "asphalt");
-  for (const s of [-1, 1]) {
-    const x = 1.78 + s * 4.24;
-    b.box(x, 7.8, -32, 0.62, 16, 16, 0x1c303b);
-    for (let j = 0; j < 5; j++) {
-      const z = -24.6 - j * 3.18;
-      b.box(x, 5.4, z, 1.46, 5.19, 0.49, dark);
-      b.face(
-        x,
-        5.4,
-        z + 0.26,
-        1.35,
-        5,
-        0,
-        "lane" + j,
-        (g) => {
-          g.fillStyle = ["#cc4223", "#15384f", "#e3a247", "#4b2451", "#2d888f"][j]!;
-          g.fillRect(0, 0, 1000, 3705);
-          const txt = ["小料理", "珈琲", "居酒屋", "酒場", "食堂"][j]!;
-          for (const [i, c] of Array.from(txt).entries())
-            ink(g, c, 500, 1846 + 1100 * (i - (txt.length - 1) / 2), 762, "#fff3cc", "center");
-        },
-        144,
-      );
-      for (let i = 0; i < 4; i++) {
-        b.box(x - s * 0.86, 2.06, z - i * 0.77, 0.47, 0.76, 0.47, i % 2 ? 0xffb451 : 0xff5533, "lit", 0, 0, true);
-        b.box(x - s * 0.86, 2.44, z - i * 0.77, 0.31, 0.12, 0.31, dark);
-      }
-      b.box(x - s * 0.46, 8.72, z, 0.09, 0.13, 2.79, lamp, "lit");
-    }
-  }
+  const district = neighborhood(b, cx);
   // A mast, signal hoods and overhead cables give scale at the taxi rank.
   b.rod(-2.94, 3.76, -18.8, 0.113, 7.52, dark);
   b.box(-1.21, 5.22, -18.8, 3.56, 0.097, 0.125, dark, "alloy");
   b.box(0.17, 5.14, -18.8, 1.58, 0.62, 0.28, dark);
+  const bulbs = [-1, 1].map((i) => {
+    const bulb = new Kit(spec);
+    const tint = i === 1 ? 0xff4733 : 0x44ffaa;
+    bulb.box(0, 0, 0, 0.37, 0.063, 0.37, tint, "lit", 0, 0, true, Math.PI / 2);
+    bulb.glow(0, 0, 0.06, 1.7, 1.7, tint, 0.63);
+    const light = bulb.build();
+    light.position.set(0.17 + i * 0.465, 5.14, -18.608);
+    b.root.add(light);
+    return light;
+  });
   for (let i = -1; i <= 1; i++) {
-    b.box(
-      0.17 + i * 0.465,
-      5.14,
-      -18.627,
-      0.37,
-      0.063,
-      0.37,
-      i === 1 ? 0xff4733 : 0x283635,
-      i === 1 ? "lit" : "paint",
-      0,
-      0,
-      true,
-      Math.PI / 2,
-    );
+    b.box(0.17 + i * 0.465, 5.14, -18.627, 0.37, 0.063, 0.37, 0x283635, "paint", 0, 0, true, Math.PI / 2);
     b.box(0.17 + i * 0.465, 5.366, -18.52, 0.437, 0.057, 0.34, 0x22292f);
   }
-  b.glow(0.635, 5.14, -18.56, 1.78, 1.78, 0xff4b3e, 0.64);
+
   for (let i = 0; i < 3; i++) b.box(0, 6.88 + i * 0.26, -18.8, 48, 0.028, 0.028, dark, "paint", i * 0.019 - 0.014);
   b.box(-2.94, 3.78, -18.8, 2.8, 0.97, 0.2, 0x253443);
   b.face(
@@ -810,9 +670,12 @@ function street(spec: Platform, hdr: boolean, eye: T.Camera) {
   root.position.set(cx, 2 * rise, -end);
   return {
     root,
-    update(t: number) {
-      taxis[0]!.position.x = 29 - ((t * 5.1) % 58);
-      taxis[1]!.position.x = ((t * 6.5 + 13) % 62) - 31;
+    update(signal: ReturnType<typeof crosswalk>, time: number) {
+      bulbs[0]!.visible = signal.green;
+      bulbs[1]!.visible = !signal.green;
+      taxis[0]!.position.x = town.crossing - cx - signal.cab;
+      taxis[1]!.position.x = town.crossing - cx + signal.cab;
+      district(time);
     },
   };
 }
@@ -826,12 +689,15 @@ export function buildConnections(spec: Platform, hdr: boolean, camera: T.Camera)
   const store = new Kit(spec, true);
   shopfront(store);
   const shelves = store.build();
-  const plaza = street(spec, hdr, camera);
+  const signal = crosswalk();
+  let plaza: ReturnType<typeof street> | undefined;
   const subway = metro(spec);
   const root = b.build();
   let seconds = 0;
   return {
     root,
+    subway,
+    signal,
     update(dt: number, depth: number, x: number) {
       seconds += dt;
       // Keep distant animated objects out of both real and reflected passes.
@@ -841,13 +707,13 @@ export function buildConnections(spec: Platform, hdr: boolean, camera: T.Camera)
       const showStreet = depth > crossing - 6 && (depth < split || x < 0);
       const showMetro = depth > crossing - 6 && (depth < split || x > 0);
       if (showStreet) {
+        plaza ??= street(spec, hdr, camera);
+        signal.advance(dt, depth);
         if (!plaza.root.parent) root.add(plaza.root);
-        plaza.update(seconds);
-      } else plaza.root.removeFromParent();
-      if (showMetro) {
-        if (!subway.root.parent) root.add(subway.root);
-        subway.update(seconds);
-      } else subway.root.removeFromParent();
+        plaza.update(signal, seconds);
+      } else plaza?.root.removeFromParent();
+      if (showMetro) subway.update();
+      subway.root.visible = showMetro;
     },
   };
 }

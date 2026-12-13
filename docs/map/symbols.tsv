@@ -721,6 +721,8 @@ footTraffic	function	apps/web/src/yamanote/footTraffic.ts
 createFilm	function	apps/web/src/yamanote/grade.ts
 platformSun	function	apps/web/src/yamanote/grade.ts
 foodStreet	function	apps/web/src/yamanote/market.ts
+metro	function	apps/web/src/yamanote/metro.ts
+neighborhood	function	apps/web/src/yamanote/neighborhood.ts
 Passage	type	apps/web/src/yamanote/passage.ts
 circuit	const	apps/web/src/yamanote/passage.ts
 counters	const	apps/web/src/yamanote/passage.ts
@@ -744,10 +746,18 @@ shopAt	function	apps/web/src/yamanote/passage.ts
 shopIndex	function	apps/web/src/yamanote/passage.ts
 shopRows	const	apps/web/src/yamanote/passage.ts
 spacing	const	apps/web/src/yamanote/passage.ts
+streets	const	apps/web/src/yamanote/passage.ts
 throat	const	apps/web/src/yamanote/passage.ts
 touches	function	apps/web/src/yamanote/passage.ts
+town	const	apps/web/src/yamanote/passage.ts
 wing	const	apps/web/src/yamanote/passage.ts
 wingHeight	function	apps/web/src/yamanote/passage.ts
+MetroService	class	apps/web/src/yamanote/service.ts
+cabinDepth	const	apps/web/src/yamanote/service.ts
+crosswalk	function	apps/web/src/yamanote/service.ts
+metroStops	const	apps/web/src/yamanote/service.ts
+platformX	const	apps/web/src/yamanote/service.ts
+queueDepth	const	apps/web/src/yamanote/service.ts
 gteki:bake:stairwells	script	package.json
 gteki:bake:stairwells:check	script	package.json
 gteki:build	script	package.json
