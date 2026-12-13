@@ -403,7 +403,7 @@ function streetMirror(meshes: Array<[THREE.Mesh, number]>, planeY: number) {
         // Wet stone smears each light into a vertical streak; standing pools stay sharper.
         float spread = mix(.0045+.007*(1.-wet), .0016, pools);
         for (int i=-3;i<=3;i++) r += texture2D(tDiffuse, uv+vec2(0.,float(i)*spread)).rgb/7.;
-        float f = mix(.02+fres*.055+wet*.03+pools*.13, .015+fres*.045+wet*.03+pools*.12, vRoad)*strength;
+        float f = mix(.015+fres*.04+wet*.025+pools*.11, .01+fres*.03+wet*.02+pools*.09, vRoad)*strength;
         vec3 hi = max(r-.5,0.)*.09*strength;
         gl_FragColor = vec4(r*f+hi, 1.-f);
       }`,
