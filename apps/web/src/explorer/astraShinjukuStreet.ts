@@ -8,6 +8,7 @@
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { Kit } from "../../../../stations/shared/yamanote/kit.ts";
+import { ink } from "../../../../stations/shared/yamanote/graphics.ts";
 import { astraNoiseGLSL } from "./astraSkin.ts";
 import { eyeLevelMirror } from "./astraKit.ts";
 
@@ -16,6 +17,10 @@ const LAMPS = 24;
 /** Rally night palette (kit.ts finishMaterial, city.ts, connections.ts street()). */
 const HAZE = new THREE.Color(0.048, 0.084, 0.15);
 const STEEL = 0xb4bec3, DARK = 0x21313b, LAMP = 0xffebc4, GOLD = 0xe9ad36, CURB = 0x989591;
+/** Fictional shop names and colours (the rally street's, connections.ts street()); no real brands. */
+const BOARDS = ["珈琲 夜汽車", "新宿電器", "夜明け食堂", "西口書房", "酒場 あかり", "手打そば", "星光ビル"];
+const VERTICAL = ["純喫茶", "本と音楽", "ホテル", "食堂", "駅前通り", "居酒屋", "画材"];
+const PALETTE = ["#9f3538", "#14796d", "#193957", "#c6572a", "#523774"];
 /** Street furniture is placed this far around Exit 1 (metres). */
 const DRESS_RADIUS = 60;
 
@@ -26,6 +31,7 @@ interface StreetPlan {
   lamps: number[][];
   roofs: number[][];
   exit1: { x: number; y: number; ux: number; uy: number; halfWidth: number; halfLength: number } | null;
+  walls: number[][];
 }
 
 /** A colour literal for GLSL, in the working (linear) space like the rally kit's instance colours. */
@@ -219,16 +225,16 @@ function facadeMaterial(style: number, shared: Uniforms) {
         float band = smoothstep(.12,.16,fr.y)*(1.-smoothstep(.88,.92,fr.y));
         float ledge = 1.-smoothstep(.0,.05+e.y,fr.y);
         float roomH = hash(cid+id*31.7);
-        float lit = step(${style === 0 ? ".62" : ".5"}, roomH)*step(0.,cell.y);
+        float lit = step(${style === 0 ? ".7" : ".6"}, roomH)*step(0.,cell.y);
         vec3 room = pick3(hash(cid.yx+id*7.), ${lin(0xffdeb3)}, ${lin(0xffda99)}, ${lin(0xbbe7ff)});
         ${style === 0 ? `room = pick3(hash(cid.yx+id*7.), ${lin(0xd0f1fd)}, ${lin(0xa1bfe1)}, ${lin(0xffdeb3)});` : ""}
         // Rooms: lit rooms glow (rally "lit" 2.2×, dimmer deep inside), dark panes keep a cool sky glint.
-        vec3 pane = lit > .5 ? room*(1.3+.9*hash(cid*3.1+id)) : ${lin(0x26334c)}*(.55+.4*hash(cid+9.))+vec3(.01,.02,.045)*(.4+2.*f);
+        vec3 pane = lit > .5 ? room*(1.05+.6*hash(cid*3.1+id)) : ${lin(0x26334c)}*(.55+.4*hash(cid+9.))+vec3(.01,.02,.045)*(.4+2.*f);
         vec3 shell = nightLight(mix(body, ${lin(0x10202d)}, band*.85), world, N);
         shell += vec3(.75,.91,1.)*(.015+.08*f)*ledge;
         vec3 c = mix(shell, pane, win*step(0.,cell.y));
         // Far away: average the grid instead of shimmering.
-        vec3 avg = mix(shell, mix(${lin(0x26334c)}*.7, room*1.5, ${style === 0 ? ".38" : ".5"}), .55)*step(0.,cell.y)+shell*(1.-step(0.,cell.y));
+        vec3 avg = mix(shell, mix(${lin(0x26334c)}*.7, room*1.25, ${style === 0 ? ".3" : ".4"}), .55)*step(0.,cell.y)+shell*(1.-step(0.,cell.y));
         c = mix(c, avg, blur);
         // Street level: lit shop display, dark fascia and a colour band on most buildings; dark lobby otherwise.
         if (y < 4.2) {
@@ -239,8 +245,17 @@ function facadeMaterial(style: number, shared: Uniforms) {
           float fascia = step(2.72,y);
           vec3 sign = pick3(fract(id*3.7), ${lin(0x9f3538)}, ${lin(0x14796d)}, ${lin(0xc6572a)});
           float signBand = step(3.05,y)*(1.-step(3.85,y))*step(.18,fract(along/7.9))*(1.-step(.86,fract(along/7.9)));
-          vec3 shopC = display > .5 ? mix(${lin(0xf6c883)}*(.75+.35*hash(vec2(floor(along/7.9),id))), ${lin(0x21313b)}, max(mull, 1.-step(.08,fract(along/7.9))*step(fract(along/7.9),.78))) : fascia > .5 ? mix(nightLight(${lin(0x21313b)}, world, N), sign*1.6, signBand) : nightLight(${lin(0x616769)}, world, N);
-          vec3 lobby = display > .5 ? mix(${lin(0x9a7a52)}*(.8+.4*hash(vec2(floor(along/2.4),id))), ${lin(0x21313b)}, mull) : nightLight(${lin(0x4a5058)}, world, N);
+          // Rally shopfronts (connections.ts street()): a lit display behind dark mullions, goods on the sill,
+          // shelf lines, a dark transom and fascia with the shop's colour band; piers between 7.9 m units.
+          float unit = fract(along/7.9);
+          float pier = 1.-step(.06,unit)*step(unit,.94);
+          float glow = (.42+.3*hash(vec2(floor(along/7.9),id)))*(.75+.25*smoothstep(1.,2.5,y));
+          float shelf = 1.-.35*step(.88,fract((y-.3)/.42))*step(1.05,y);
+          vec3 goods = pick3(hash(vec2(floor(along/.593),id)), ${lin(0x302e2b)}, ${lin(0x6e3a33)}, ${lin(0x393e46)})*(1.+2.*glow);
+          vec3 window = y < 1.02 ? goods : ${lin(0xf6c883)}*glow*shelf;
+          window = y > 2.5 ? nightLight(${lin(0x21313b)}, world, N) : window;
+          vec3 shopC = display > .5 ? mix(window, nightLight(${lin(0x21313b)}, world, N), max(mull, pier)) : fascia > .5 ? mix(nightLight(${lin(0x21313b)}, world, N), sign*1.4, signBand*(1.-pier)) : nightLight(${lin(0x616769)}, world, N);
+          vec3 lobby = display > .5 ? mix(${lin(0x9a7a52)}*(.25+.25*hash(vec2(floor(along/2.4),id))), ${lin(0x21313b)}*.5, mull) : nightLight(${lin(0x4a5058)}, world, N);
           c = mix(lobby, shopC, shop);
         }
         c = haze(c, dist, 25., 320., .78);
@@ -261,8 +276,8 @@ function skyMaterial() {
       ${astraNoiseGLSL}
       void main(){
         vec3 v = normalize(dir); float sky = max(v.y,0.);
-        vec3 rgb = mix(vec3(.18,.24,.51), vec3(.006,.013,.055), smoothstep(0.,.55,sky));
-        rgb += vec3(.20,.11,.19)*pow(max(0.,1.-sky),7.);
+        vec3 rgb = mix(vec3(.11,.15,.34), vec3(.006,.013,.055), smoothstep(0.,.5,sky));
+        rgb += vec3(.13,.07,.12)*pow(max(0.,1.-sky),7.);
         // Low rain cloud catching the city glow.
         vec2 q = v.xz/(sky+.25)*2.2;
         float cloud = noise(q)+.5*noise(q*2.3)+.25*noise(q*5.1);
@@ -331,8 +346,8 @@ function streetMirror(meshes: Array<[THREE.Mesh, number]>, planeY: number) {
         // Wet stone smears each light into a vertical streak; standing pools stay sharper.
         float spread = mix(.0045+.007*(1.-wet), .0016, pools);
         for (int i=-3;i<=3;i++) r += texture2D(tDiffuse, uv+vec2(0.,float(i)*spread)).rgb/7.;
-        float f = mix(.025+fres*.11+wet*.04+pools*.2, .035+fres*.14+wet*.05+pools*.22, vRoad)*strength;
-        vec3 hi = max(r-.5,0.)*.17*strength;
+        float f = mix(.02+fres*.08+wet*.03+pools*.18, .02+fres*.08+wet*.04+pools*.2, vRoad)*strength;
+        vec3 hi = max(r-.5,0.)*.12*strength;
         gl_FragColor = vec4(r*f+hi, 1.-f);
       }`,
   };
@@ -475,29 +490,43 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
   stores?.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
     const m = object.material as THREE.MeshStandardMaterial;
-    if (object.name.endsWith(":facade")) swap(object, own(streetFinish("paint", m.color, shared, { map: m.map, tint: false, uplight: 0.55, hazeFar: 420, name: "astra-street-depato" })));
+    if (object.name.endsWith(":facade")) swap(object, own(streetFinish("paint", m.color, shared, { map: m.map, tint: false, uplight: 0.3, hazeFar: 420, name: "astra-street-depato" })));
     else if (object.name.endsWith(":street")) swap(object, own(streetFinish("lit", 0xc9a57c, shared, { map: m.map, tint: false, name: "astra-street-depato-display" })));
   });
 
   // Street furniture in the rally kit: guardrails on the kerbs near Exit 1, lamp heads with glows, bollards.
   if (plan && exit) {
     const b = new Kit({ station: "shinjuku", width: 4000, length: 1, number: 0 });
+    // Kerbside: the rally terrace edge (connections.ts street()): dark bollards with gold bands every 1.43 m,
+    // low glass between them and a steel top rail.
+    const corners: THREE.Vector2[] = [];
+    const ends = new Map<string, THREE.Vector2>();
     for (const [ax, ay, bx, by] of plan.kerbs) {
       const a = new THREE.Vector2(ax!, ay!), c = new THREE.Vector2(bx!, by!);
       const length = a.distanceTo(c);
-      if (length < 2.2 || Math.hypot((ax! + bx!) / 2 - plan.exit1!.x, (ay! + by!) / 2 - plan.exit1!.y) > DRESS_RADIUS) continue;
+      if (Math.hypot((ax! + bx!) / 2 - plan.exit1!.x, (ay! + by!) / 2 - plan.exit1!.y) > DRESS_RADIUS) continue;
       const u = c.clone().sub(a).divideScalar(length);
+      // A kerb corner: the previous edge ends here and turns by more than 40°.
+      const key = `${ax!.toFixed(2)},${ay!.toFixed(2)}`, before = ends.get(key);
+      if (before && before.dot(u) < Math.cos(THREE.MathUtils.degToRad(40))) corners.push(a.clone());
+      ends.set(`${bx!.toFixed(2)},${by!.toFixed(2)}`, u);
+      if (length < 2.2) continue;
       // Kerb edges come from the asphalt rings (polygon-clipping: the road lies left of each edge), so the
-      // pavement is on the right; posts stand 0.35 m behind the kerb line.
-      const off = new THREE.Vector2(u.y, -u.x).multiplyScalar(0.35);
+      // pavement is on the right; the row stands 0.4 m behind the kerb line.
+      const off = new THREE.Vector2(u.y, -u.x).multiplyScalar(0.4);
       const angle = Math.atan2(c.y - a.y, c.x - a.x);
-      const posts = Math.max(1, Math.round((length - 0.6) / 2));
+      const posts = Math.max(1, Math.round((length - 0.6) / 1.43)), step = (length - 0.6) / posts;
       for (let i = 0; i <= posts; i++) {
-        const p = a.clone().addScaledVector(u, 0.3 + (length - 0.6) * i / posts).add(off);
-        b.rod(p.x, 0.4, -p.y, 0.03, 0.8, STEEL);
+        const p = a.clone().addScaledVector(u, 0.3 + step * i).add(off);
+        b.rod(p.x, 0.44, -p.y, 0.083, 0.87, DARK);
+        b.rod(p.x, 0.76, -p.y, 0.091, 0.068, GOLD);
+        if (i < posts) {
+          const q = p.clone().addScaledVector(u, step / 2);
+          b.box(q.x, 0.45, -q.y, step - 0.2, 0.56, 0.025, 0x536178, "glass", 0, angle);
+        }
       }
       const mid = a.clone().addScaledVector(u, length / 2).add(off);
-      for (const y of [0.42, 0.78]) b.box(mid.x, y, -mid.y, length - 0.5, 0.05, 0.05, STEEL, "alloy", 0, angle);
+      b.box(mid.x, 0.872, -mid.y, length - 0.5, 0.058, 0.056, STEEL, "alloy", 0, angle);
     }
     // Lamp heads: lit diffuser under each real streetlight arm.
     const spots: Parameters<typeof glows>[0] = [];
@@ -522,6 +551,65 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
       b.box(top.x, top.y, top.z, 0.25, 0.22, 0.25, 0xff4735, "lit");
       spots.push({ at: top, w: 3, h: 3, color: 0xff4b3e, opacity: 0.5 });
     }
+    // Shop signs on the street walls nearest Exit 1 (rally shopfronts; fictional names, no brands): a name board
+    // on the fascia, a striped awning over the display and a lit vertical sign on taller buildings.
+    const walls = [...plan.walls].map(([ax, ay, bx, by, nx, ny, h]) => {
+      const mid = new THREE.Vector2((ax! + bx!) / 2, (ay! + by!) / 2);
+      return { a: new THREE.Vector2(ax!, ay!), c: new THREE.Vector2(bx!, by!), n: new THREE.Vector2(nx!, ny!), h: h!, mid, d: mid.distanceTo(new THREE.Vector2(plan.exit1!.x, plan.exit1!.y)) };
+    }).sort((p, q) => p.d - q.d).slice(0, 14);
+    walls.forEach((w, i) => {
+      const length = w.a.distanceTo(w.c), u = w.c.clone().sub(w.a).divideScalar(length);
+      const width = Math.min(length - 1.2, 7.7);
+      if (width < 4) return;
+      // Kit faces look down their local +z; turn +z onto the outward normal (ENU n → world (n.x, -n.y)).
+      const face = Math.atan2(w.n.x, -w.n.y);
+      const at = (along: number, out: number, y: number) => world(w.mid.x + u.x * along + w.n.x * out, w.mid.y + u.y * along + w.n.y * out, y);
+      const k = i % BOARDS.length;
+      const board = at(0, 0.5, 3.46);
+      b.box(board.x, board.y, board.z, width + 0.12, 1.2, 0.9, DARK, "paint", 0, face);
+      b.face(board.x + w.n.x * 0.46, 3.46, board.z - w.n.y * 0.46, width, 1.08, face, `board${k}-${Math.round(width)}`, (g) => {
+        g.fillStyle = PALETTE[k % PALETTE.length]!;
+        g.fillRect(0, 0, 1000, Math.round(1000 * 1.08 / width));
+        ink(g, BOARDS[k]!, 500, Math.round(500 * 1.08 / width), Math.round(780 * 1.08 / width), "white", "center", 900);
+      }, 512);
+      for (let a = -Math.floor(width / 0.808); a <= Math.floor(width / 0.808); a++) {
+        const p = at(a * 0.404, 1.25, 2.72);
+        b.box(p.x, p.y, p.z, 0.4, 0.06, 1.2, a % 2 ? 0xf1deba : 0x943533, "paint", 0, face, false, 0.29);
+      }
+      if (w.h >= 12) {
+        const v = at(-width / 2 + 0.7, 0.42, 8.2);
+        b.box(v.x, v.y, v.z, 1.36, 7.6, 0.47, 0xf9dfc2, "lit", 0, face);
+        const n = VERTICAL[(i * 3) % VERTICAL.length]!;
+        b.face(v.x + w.n.x * 0.245, 8.2, v.z - w.n.y * 0.245, 1.3, 7.5, face, `neon${n}`, (g) => {
+          g.fillStyle = PALETTE[(i + 2) % PALETTE.length]!;
+          g.fillRect(0, 0, 1000, 5769);
+          const chars = Array.from(n);
+          for (const [j, ch] of chars.entries()) ink(g, ch, 500, 2884 + (j - (chars.length - 1) / 2) * 1130, 780, "#fff9de", "center");
+        }, 144);
+        spots.push({ at: at(-width / 2 + 0.7, 0.9, 7.2), w: 4.5, h: 11, color: i % 2 ? 0xffa162 : 0x84cfff, opacity: 0.14 });
+      }
+    });
+    // A signal mast with hoods and overhead cables at the kerb corner nearest Exit 1 (connections.ts taxi rank).
+    const corner = corners.sort((p, q) => p.distanceTo(new THREE.Vector2(plan.exit1!.x, plan.exit1!.y)) - q.distanceTo(new THREE.Vector2(plan.exit1!.x, plan.exit1!.y)))[0];
+    if (corner) {
+      const base = world(corner.x, corner.y);
+      const toExit = new THREE.Vector2(plan.exit1!.x - corner.x, plan.exit1!.y - corner.y).normalize();
+      const p = base.clone().add(new THREE.Vector3(toExit.x * 0.9, 0, -toExit.y * 0.9));
+      b.rod(p.x, 3.76, p.z, 0.113, 7.52, DARK);
+      const arm = Math.atan2(-toExit.y, -toExit.x);
+      const reach = (d: number, y: number) => p.clone().add(new THREE.Vector3(-toExit.x * d, y, toExit.y * d));
+      const tip = reach(1.7, 5.22);
+      b.box(tip.x, tip.y, tip.z, 3.56, 0.097, 0.125, DARK, "alloy", 0, arm);
+      const hood = reach(3, 5.14);
+      b.box(hood.x, hood.y, hood.z, 1.58, 0.62, 0.28, DARK, "paint", 0, arm);
+      for (let j = -1; j <= 1; j++) {
+        const lamp = hood.clone().add(new THREE.Vector3(Math.cos(arm) * j * 0.465, 0, -Math.sin(arm) * j * 0.465));
+        b.box(lamp.x, lamp.y, lamp.z, 0.37, 0.37, 0.3, j === 1 ? 0xff4733 : 0x283635, j === 1 ? "lit" : "paint", 0, arm);
+        if (j === 1) spots.push({ at: lamp, w: 1.78, h: 1.78, color: 0xff4b3e, opacity: 0.64 });
+      }
+      const sign = reach(0, 3.78);
+      b.box(sign.x, sign.y, sign.z, 2.8, 0.97, 0.2, 0x253443, "paint", 0, arm + Math.PI / 2);
+    }
     const furniture = b.build();
     furniture.name = "astra-street-furniture";
     surface.add(furniture);
@@ -535,6 +623,15 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
 
   if (reflect && ground.length) {
     const overlay = eyeLevelMirror(streetMirror(ground, -0.009), camera, -3, 14);
+    // The station's viewer probe (stations/shinjuku/gteki/scene.ts) reports every camera that renders the root and
+    // the street layer hides itself when that camera is below ground; keep the mirrored camera out of it.
+    const probe = root.getObjectByName("viewer probe (draws nothing)");
+    const draw = overlay.onBeforeRender;
+    overlay.onBeforeRender = function (...args) {
+      const shown = probe?.visible;
+      if (probe) probe.visible = false;
+      try { draw.apply(this, args); } finally { if (probe) probe.visible = shown!; }
+    };
     surface.add(overlay);
     added.push(overlay);
   }
