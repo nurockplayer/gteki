@@ -44,7 +44,7 @@ float visibility(vec3 at, vec3 normal){return .55;}
 
 // Light field in platform coordinates. The upper bands catch the fluorescent strips,
 // and the brushed sheet metal picks up a different highlight at every viewing angle.
-function finishMaterial(finish: Finish, day: boolean, half: number) {
+function finishMaterial(finish: Finish, day: boolean, half: number, indoor: boolean) {
   const glass = finish === "glass",
     lit = finish === "lit";
   return new T.ShaderMaterial({
@@ -107,7 +107,33 @@ function finishMaterial(finish: Finish, day: boolean, half: number) {
         }
         ${lit ? "c=col*(2.2-.7*day);" : ""}
         ${glass ? "c=mix(col,fill,.12+strip*.29+f*.44);" : ""}
-        c=mix(c,mix(vec3(.048,.084,.15),vec3(1.10,.77,.52),day),smoothstep(6.,79.,dist)*.91);
+        ${
+          indoor
+            ? `
+          // Local light pools repeat with the ceiling bays. The glass picks up
+          // long cool glints while the displays wash the walls in amber.
+          float bayLight=.5+.5*cos(p.z*1.570796);
+          float shop=smoothstep(3.,6.9,abs(p.x))*smoothstep(9.,15.,-p.z);
+          float wash=pow(max(0.,cos(p.x*1.81)),12.);
+          float roll=.78+.22*bayLight+.19*wash;
+          vec3 white=mix(vec3(.83,.93,1.08),vec3(1.04,1.0,.91),day);
+          vec3 bounced=mix(white,vec3(1.42,.91,.55),.78*shop);
+          float up=.76+.27*max(0.,N.y)+.11*abs(N.z);
+          c=col*(.28+roll*up)*bounced*(.93+wear);
+          // Grain follows the long axis of stained timber, including fascia boards.
+          float wood=smoothstep(.047,.14,col.r-col.g)*(1.-smoothstep(.42,.65,col.r));
+          float timber=noise(vec2((p.x+p.z)*52.,p.y*2.4)+1.75*noise(st*1.45));
+          c*=1.+wood*(timber-.52)*.44;
+          c*=.62+.38*smoothstep(0.,.36,p.y);
+          c*=1.-.13*exp(-abs(p.y-3.09)*6.);
+          float bar=pow(abs(cos(R.x*9.+R.z*5.+p.z*.11)),24.);
+          ${finish === "alloy" ? "c=c*(.6+.34*bar+.16*hash(vec2(floor(p.y*720.),floor(p.z))))+white*(.06+.24*strip+.21*f+.11*bar);" : ""}
+          ${lit ? "c=col*2.02;" : ""}
+          ${glass ? "c=white*(.27+.48*bar+.36*f)+.16*col;" : ""}
+          c=mix(c,white*.26,smoothstep(5.,48.,dist)*.33);
+        `
+            : "c=mix(c,mix(vec3(.048,.084,.15),vec3(1.10,.77,.52),day),smoothstep(6.,79.,dist)*.91);"
+        }
         gl_FragColor=vec4(c,${glass ? ".21+f*.43" : "1."});
         #include <colorspace_fragment>
       }`,
@@ -121,7 +147,10 @@ export class Kit {
   private faceMaterials = new Map<string, T.MeshBasicMaterial>();
   private plane = new T.PlaneGeometry();
   private matrix = new T.Object3D();
-  constructor(readonly spec: Platform) {}
+  constructor(
+    readonly spec: Platform,
+    readonly indoor = false,
+  ) {}
   get day() {
     return this.spec.station === "ikebukuro";
   }
@@ -141,11 +170,12 @@ export class Kit {
     rz = 0,
     ry = 0,
     round = false,
+    rx = 0,
   ) {
     const t = this.matrix;
     t.position.set(x, y, z);
     t.scale.set(w, h, d);
-    t.rotation.set(0, ry, rz, "YXZ");
+    t.rotation.set(rx, ry, rz, "YXZ");
     t.updateMatrix();
     const key = finish + (round ? "-round" : "");
     let parts = this.batches.get(key);
@@ -215,11 +245,12 @@ export class Kit {
     light.scale.set(width, height, 1);
     light.position.set(x, y, z);
     this.root.add(light);
+    return light;
   }
   build() {
     for (const [key, parts] of this.batches) {
       const geometry = key.endsWith("-round") ? new T.CylinderGeometry(0.5, 0.5, 1, 12) : new T.BoxGeometry();
-      const material = finishMaterial(key.split("-")[0] as Finish, this.day, this.half);
+      const material = finishMaterial(key.split("-")[0] as Finish, this.day, this.half, this.indoor);
       const mesh = new T.InstancedMesh(geometry, material, parts.length);
       parts.forEach(({ matrix, color }, i) => {
         mesh.setMatrixAt(i, matrix);
@@ -235,7 +266,11 @@ export class Kit {
 
 // A single reflected view, perturbed by the stone grain. Small screens use the
 // same tile pattern and light pools without the second render pass.
-export function pavement(spec: Platform, reflect: boolean) {
+export function pavement(
+  spec: Platform,
+  reflect: boolean,
+  indoor?: { courtStart: number; monumentAt: number; marketAt: number },
+) {
   const shader = {
     uniforms: {
       color: { value: null },
@@ -287,6 +322,51 @@ export function pavement(spec: Platform, reflect: boolean) {
         float pools=smoothstep(.55,.60,noise(wetStone*.63)+.20*noise(wetStone*4.)+.052*mottling);
         base*=1.-(1.-day)*.25*pools;
         base+=vec3(.05,.026,.016)*(1.-day)*exp(-.52*length(p-vec2(-1.,-1.)));
+        ${
+          indoor
+            ? `
+          vec2 tile=vec2(.72,.72);
+          vec2 gv=p/tile;
+          vec2 edgeDist=abs(fract(gv)-.5);
+          vec2 px=(.5-edgeDist)/max(fwidth(gv),vec2(.0001));
+          float grout=1.-smoothstep(.18,.84,min(px.x,px.y));
+          float tone=.75+.16*grain+.15*mottling+.075*hash(floor(gv))-.155*grout;
+          float lane=abs(p.x);
+          float border=step(4.32,lane)-step(5.04,lane);
+          vec3 tileCol=mix(vec3(.245,.276,.302),vec3(.334,.31,.277),day);
+          base=mix(tileCol,vec3(.113,.14,.149),border)*tone;
+          float along=p.y+${(spec.length * 0.5).toFixed(3)};
+          base*=.83+.095*cos(along*1.570796)+.1*cos(p.x*1.81);
+          base+=vec3(.20,.116,.044)*exp(-abs(lane-6.55)*.9);
+          base*=1.-.4*smoothstep(6.27,6.93,lane);
+
+          // The floor changes from granite to bordered terrazzo in the square.
+          // Analytic contact and lamp pools also work without a mirror on phones.
+          float plaza=smoothstep(${indoor.courtStart.toFixed(3)}-.1,${indoor.courtStart.toFixed(3)}+.1,along);
+          vec2 monument=vec2(lane,along-${indoor.monumentAt.toFixed(3)});
+          vec2 kitchen=vec2(lane,along-${indoor.marketAt.toFixed(3)});
+          float plinth=length(max(abs(monument)-1.64,0.));
+          float stall=length(max(abs(kitchen)-vec2(3.23,4.61),0.));
+          float trim=abs(length(monument)-2.86);
+          float medallion=1.-smoothstep(.26,.274,trim);
+          float metal=1.-smoothstep(.014,.03,abs(trim-.214));
+          float aisle=1.-smoothstep(.305,.327,abs(lane-8.64));
+          vec3 marble=mix(vec3(.132,.165,.213),vec3(.32,.282,.22),day);
+          marble=mix(marble,vec3(.047,.065,.074),max(medallion,aisle));
+          marble=mix(marble,vec3(.68,.42,.16),metal);
+          float ribs=cos((along-.45)*1.904);
+          vec3 court=marble*tone*(.91+.136*ribs+.09*cos(lane*2.7));
+          court+=mix(vec3(.025,.086,.138),vec3(.176,.09,.032),day)*exp(-lane*.22);
+          court+=vec3(.28,.104,.033)*exp(-stall*1.2)*(.8+.2*cos(kitchen.y*3.));
+          court+=vec3(.21,.119,.057)*exp(-abs(lane-10.62)*1.57);
+          base=mix(base,court,plaza);
+          float contact=min(min(plinth,stall),edge-lane-.78);
+          float occlusion=1.-.68*exp(-max(0.,contact)*4.7);
+          base*=occlusion;
+          wet=.67+.14*mottling;
+        `
+            : ""
+        }
         vec3 V=normalize(cameraPosition-world);
         float fres=pow(1.-abs(V.y),3.);
         ${
@@ -300,9 +380,18 @@ export function pavement(spec: Platform, reflect: boolean) {
             r+=texture2D(tDiffuse,uv+vec2(0.,float(i)*(.0016+.004*(1.-wet)))).rgb*.2;
           }
           float f=(.046+fres*.23+wet*.057+pools*.18)*(1.-.86*day);
-          base=mix(base,r,f)+max(r-.50,0.)*(.17-.14*day);
+          ${indoor ? "f=(.115+.36*fres)*occlusion; base=mix(base,r,f)+max(r-.6,0.)*.115*occlusion;" : "base=mix(base,r,f)+max(r-.50,0.)*(.17-.14*day);"}
         `
-            : "base+=pool*fres*.22;"
+            : indoor
+              ? `
+              // Broad streaks from the overhead strips in the non-reflecting tier.
+              vec2 ceiling=p+(world-cameraPosition).xz*vec2(1.,-1.)*3.1/max(.15,cameraPosition.y-world.y);
+              float luminance=exp(-abs(abs(mod(ceiling.x,3.6)-1.8)-.08)*2.8);
+              float wash=pow(max(0.,cos(ceiling.y*1.904)),8.);
+              vec3 cove=mix(vec3(.86,.94,1.),vec3(1.,.82,.51),day);
+              base+=cove*mix(luminance,.42*luminance+.48*wash,plaza)*(.034+.142*fres)*occlusion;
+            `
+              : "base+=pool*fres*.22;"
         }
         gl_FragColor=vec4(base,1.);
         #include <colorspace_fragment>

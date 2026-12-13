@@ -82,6 +82,7 @@ a:focus-visible {
   outline-offset: 4px;
 }
 nav button,
+#explore,
 .mission,
 dialog,
 .links a {
@@ -91,6 +92,7 @@ dialog,
   box-shadow: 0 7px 28px #04101a30;
 }
 nav button,
+#explore,
 #close {
   display: grid;
   place-items: center;
@@ -99,6 +101,7 @@ nav button,
   border-radius: 50%;
 }
 nav button:hover,
+#explore:hover,
 .links a:hover,
 #close:hover {
   background: #394a54;
@@ -428,7 +431,8 @@ i {
   nav {
     gap: 5px;
   }
-  nav button {
+  nav button,
+  #explore {
     width: 38px;
     height: 38px;
   }
@@ -509,7 +513,9 @@ i {
   }
 }
 
-#explore {
+#passage {
+  width: auto;
+  border: none;
   align-self: center;
   display: flex;
   align-items: center;
@@ -524,8 +530,42 @@ i {
   box-shadow: 0 3px 16px #0004;
   white-space: nowrap;
 }
-#explore::after {
-  content: "↗";
+#circuit:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  right: var(--pad);
+  top: calc(env(safe-area-inset-top) + var(--pad) + 63px);
+  color: #fffaf0;
+  font-size: 14px;
+  font-weight: 700;
+  border: 1px solid #fff3;
+  background: var(--ink);
+  padding: 11px 10px 11px 14px;
+  border-radius: 24px;
+  box-shadow: 0 3px 16px #0003;
+}
+#circuit svg {
+  color: var(--accent);
+  width: 17px;
+  height: 17px;
+}
+@media (max-width: 720px) {
+  #circuit:not([hidden]) {
+    top: calc(env(safe-area-inset-top) + var(--pad) + 51px);
+    font-size: 13px;
+  }
+}
+#map-name {
+  position: absolute;
+  clip-path: inset(50%);
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+}
+#stroll[hidden] {
+  display: none;
 }
 #map {
   max-height: min(92dvh, 780px);
@@ -554,7 +594,7 @@ i {
   color: var(--accent);
 }
 @media (max-width: 510px) {
-  #explore {
+  #passage {
     font-size: 12px;
     height: 37px;
     padding: 0 10px;
@@ -573,14 +613,17 @@ i {
     padding: 11px 10px;
   }
 }
-@media (max-width: 375px) {
-  #explore::after {
-    content: none;
+@media (max-width: 410px) {
+  nav {
+    gap: 4px;
   }
-  nav button {
+  nav button,
+  #explore {
     width: 34px;
     height: 34px;
   }
+}
+@media (max-width: 375px) {
   #en {
     display: none;
   }
@@ -596,5 +639,11 @@ i {
   }
   #hint {
     white-space: normal;
+  }
+}
+
+@media (max-width: 350px) {
+  .code {
+    display: none;
   }
 }

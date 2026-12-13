@@ -8,7 +8,26 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import shinjuku from "../../../../stations/shinjuku/data/rail/jr-yamanote.json";
 import ikebukuro from "../../../../stations/ikebukuro/data/rail/jr.json";
 import { city } from "../../../../stations/shared/yamanote/city.ts";
-import { buildPlatform, stampX, stampZ, type Block } from "../../../../stations/shared/yamanote/platform.ts";
+import { shopName } from "./arcade.ts";
+import { concourse } from "./concourse.ts";
+import { arcadeCrowd } from "./crowd.ts";
+import {
+  passage,
+  route,
+  touches,
+  pierRows,
+  counters,
+  gateAt,
+  shopAt,
+  shopRows,
+  hallHalf,
+  circuit,
+  courtStart,
+  marketAt,
+  courtPiers,
+  districtAt,
+} from "./passage.ts";
+import { buildPlatform, stampX, stampZ } from "../../../../stations/shared/yamanote/platform.ts";
 import { boardingZ } from "../../../../stations/shared/yamanote/train.ts";
 import { type Platform } from "../../../../stations/shared/yamanote/kit.ts";
 import { loadGlbAvatar } from "../explorer/avatarGlb.ts";
@@ -25,16 +44,19 @@ const language = locale.startsWith("zh") ? "zh" : initialLang();
 const t = (zh: string, ja: string, en: string) => (language === "zh" ? zh : language === "ja" ? ja : en);
 document.documentElement.lang = language === "zh" ? "zh-Hant" : language;
 const day =
-  (params.get("play") ?? params.get("station") ?? (location.pathname.endsWith("/play.html") ? "shinjuku" : "ikebukuro")) ===
-  "ikebukuro";
+  (params.get("play") ??
+    params.get("station") ??
+    (location.pathname.endsWith("/play.html") ? "shinjuku" : "ikebukuro")) === "ikebukuro";
 const station = day ? "ikebukuro" : "shinjuku";
 const face = day ? ikebukuro.platforms.find((p) => p.number === 6)! : shinjuku.platforms[0]!;
 // The Ikebukuro lane describes each half of a two-face island separately.
 const spec: Platform = { station, width: face.width_m * (day ? 2 : 1), length: face.length_m, number: face.number };
 // Match the explorer's small-screen budget, including short landscape displays.
 const low = matchMedia("(max-width:720px), (pointer:coarse)").matches || Math.min(screen.width, screen.height) < 700;
-const h = spec.width / 2,
-  end = spec.length / 2;
+const h = spec.width / 2;
+const levels = day ? ikebukuro.levels : shinjuku.levels;
+const drop = levels.find((l) => l.id === face.level)!.z_m - levels.find((l) => l.label === "B1")!.z_m;
+const layout = passage(spec, drop);
 const number = day ? "13" : "17";
 el("code").textContent = number;
 el("ja").textContent = day ? "池袋" : "新宿";
@@ -60,7 +82,7 @@ for (const a of document.querySelectorAll<HTMLAnchorElement>(".languages a")) {
   a.href = "./?" + new URLSearchParams({ play: station, lang: a.lang.split("-")[0]! });
   if (a.lang === document.documentElement.lang) a.setAttribute("aria-current", "true");
 }
-label("world", t("山手線 3D 月台", "山手線ホーム", "Yamanote platform"));
+label("world", t("山手線月台與地下街", "山手線ホームと地下街", "Yamanote platform and shopping arcade"));
 label("camera", t("切換視角", "視点を変更", "Change view") + " · C");
 label("sound", t("切換聲音", "音声切替", "Toggle sound") + " · M");
 label("menu", t("車站選單", "駅メニュー", "Station menu"));
@@ -76,14 +98,14 @@ el("mission-text").textContent = t(
   "Collect both stamps at the red desks on the platforms.",
 );
 el("keys").textContent = t(
-  "WASD 移動　拖曳環視　C 視角　E 互動",
-  "WASD 移動　ドラッグで見回す　C 視点　E 操作",
-  "WASD Move　Drag to look　C View　E Interact",
+  "WASD 移動　拖曳環視　C 視角　E 互動　G 地下街",
+  "WASD 移動　ドラッグで見回す　C 視点　E 操作　G 地下街",
+  "WASD Move　Drag to look　C View　E Interact　G Arcade",
 );
 el("controls").textContent = t(
-  "搖桿或 WASD 移動，拖曳環視。按 C 切換視角，E 互動，空白鍵讓貓叫。",
-  "スティックか WASD で移動。ドラッグで見回す。C で視点変更、E で操作、スペースで鳴く。",
-  "Move with the stick or WASD. Drag to look. C changes view, E interacts and Space meows.",
+  "搖桿或 WASD 移動，拖曳環視。按 C 切換視角，E 互動，G 往返地下街，空白鍵讓貓叫。在 B1 點選攤位或按 L 繞行廣場。",
+  "スティックか WASD で移動。ドラッグで見回す。C で視点変更、E で操作、G で地下街とホームを往復、スペースで鳴く。地下街では店をタップするか、L で広場を一周。",
+  "Move with the stick or WASD. Drag to look. C changes view, E interacts, G guides you between the arcade and platform, and Space meows. On B1, tap a food stall or press L for the next stop.",
 );
 el("notes").textContent = t(
   "場景、時刻及轉場為遊戲演出。站內導覽提供日文與英文。",
@@ -97,12 +119,30 @@ el("takeover").textContent = t(
   "タップかキー入力で自由に歩く",
   "Tap or press a key to take control",
 );
-link("explore").textContent = t("探索車站", "駅構内へ", "Explore");
+el("map-name").textContent = t("探索車站", "駅構内へ", "Explore");
+label("explore", t("完整站內導覽 ↗", "構内マップ ↗", "Full station map ↗"));
+const platformLabel = el("track").textContent;
+const arcadeLabel = t("地下街", "地下街", "Arcade");
+const gateLabel = day ? t("中央1改札", "中央1改札", "Central Gate 1") : t("西口改札", "西口改札", "West Gate");
+const backLabel = t("回月台", "ホーム", "Platform");
+const stairsLabel = t("連絡樓梯", "連絡階段", "Stairs");
+const passageBtn = el("passage");
+const circuitBtn = el("circuit");
+const squares = [
+  day ? t("貓頭鷹廣場", "ふくろう広場", "Owl Square") : t("星時計廣場", "星時計広場", "Star Clock"),
+  t("手打蕎麥麵", "手打ち蕎麦", "Soba counter"),
+  t("炭火烤雞串", "炭火やきとり", "Yakitori"),
+  day ? t("池袋壁畫", "池袋の壁画", "Owl mural") : t("新宿壁畫", "新宿の壁画", "Skyline mural"),
+  t("甘味處", "甘味処", "Sweet shop"),
+  t("現炸天婦羅", "揚げたて", "Tempura"),
+];
 link("explore").href = exploreUrl(day ? { jump: "central" } : { open: "world" });
 link("cross").textContent = day
   ? t("新宿地下街 · 大江戶線", "新宿地下街 · 大江戸線", "Shinjuku · Oedo Line")
   : t("池袋 · 中央改札", "池袋 · 中央改札", "Ikebukuro · Central Gate");
-link("cross").href = exploreUrl(day ? { station: "shinjuku", open: "world" } : { station: "ikebukuro", jump: "central" });
+link("cross").href = exploreUrl(
+  day ? { station: "shinjuku", open: "world" } : { station: "ikebukuro", jump: "central" },
+);
 link("connect").textContent = t("搜尋車站、商店及出口", "駅・お店・出口を検索", "Find stations, shops and exits");
 link("connect").href = exploreUrl({ open: "search" });
 link("route").textContent = t("本站改札至月台　↗", "改札からホームへ　↗", "Gate to platform　↗");
@@ -139,13 +179,25 @@ function toast(text: string) {
 }
 
 function soundscape() {
-  let ctx: AudioContext | undefined, rumble: GainNode, filter: BiquadFilterNode;
+  let ctx: AudioContext | undefined, rumble: GainNode, filter: BiquadFilterNode, sole: AudioBuffer;
   function toggle() {
     if (!ctx) {
       ctx = new AudioContext();
       const buf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate),
         samples = buf.getChannelData(0);
       for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      // One soft shoe strike. Reuse the buffer, varying pitch and direction
+      // with each nearby footfall, only when the player's sound is on.
+      sole = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.16), ctx.sampleRate);
+      const strike = sole.getChannelData(0);
+      let low = 0;
+      for (let i = 0; i < strike.length; i++) {
+        const t = i / ctx.sampleRate;
+        low += 0.18 * (samples[i]! - low);
+        strike[i] =
+          (0.23 * Math.sin(720 * t) + low * 0.6) * Math.exp(-31 * t) +
+          0.14 * samples[i]! * Math.exp(-200 * Math.abs(t - 0.039));
+      }
       const noise = ctx.createBufferSource();
       noise.buffer = buf;
       noise.loop = true;
@@ -183,6 +235,18 @@ function soundscape() {
   return {
     toggle,
     melody,
+    footstep(distance: number, pan: number, pitch: number) {
+      if (ctx?.state !== "running") return;
+      const source = ctx.createBufferSource();
+      source.buffer = sole;
+      source.playbackRate.value = pitch;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.18 * (1 - distance / 5.5) ** 2;
+      const stereo = ctx.createStereoPanner();
+      stereo.pan.value = pan;
+      source.connect(gain).connect(stereo).connect(ctx.destination);
+      source.start();
+    },
     update(speed: number) {
       if (ctx?.state === "running") {
         filter.frequency.value = 253 + speed * 860;
@@ -194,7 +258,7 @@ function soundscape() {
 
 // The commuter GLBs store their rigid limbs as siblings, with local origins
 // at the joints. Reparent once, retaining the rest pose and shared geometry.
-function platformWalker(source: T.Group, index: number) {
+function commuterWalk(source: T.Group, index: number) {
   const walker = source.clone();
   walker.rotation.set(0, index % 2 ? Math.PI : 0, 0);
   walker.position.set(-h - (index % 2 ? 6.5 : 5.37), -0.014, 0);
@@ -261,7 +325,29 @@ async function play() {
   const hdr = !low && renderer.extensions.has("EXT_color_buffer_float");
   const film = hdr ? createFilm(renderer, camera, day) : null;
   const platform = buildPlatform(spec, false, hdr);
-  scene.add(city(spec), platform.root);
+  const outside = new T.Group();
+  outside.add(city(spec), platform.root);
+  const inside = concourse(spec, layout, hdr, camera);
+  scene.add(outside, inside.root);
+  for (const row of pierRows)
+    for (const side of [-1, 1]) {
+      const contact = contactShadow(1.03, 0.75);
+      contact.position.set(side * 3.7, 0.013, -row);
+      inside.hall.add(contact);
+    }
+  for (const row of courtPiers) {
+    for (const side of [-1, 1]) {
+      const foot = contactShadow(1.23, 0.9);
+      foot.position.set(side * 8.64, 0.014, -row);
+      inside.court.add(foot);
+    }
+  }
+  for (const x of counters) {
+    const contact = contactShadow(1, 0.86);
+    contact.scale.set(0.67, 1, 1.67);
+    contact.position.set(x, 0.016, -gateAt);
+    inside.hall.add(contact);
+  }
   const quality = low ? "low" : "high";
   const cat = await loadGlbAvatar(GINGER_CAT_GLB_URL, {
     quality,
@@ -279,12 +365,15 @@ async function play() {
     const foot = contactShadow(1, 0.84);
     foot.position.set(b.x, 0.004, b.z);
     foot.scale.set(b.w * 0.82 + 0.27, 1, b.d * 0.82 + 0.29);
-    scene.add(foot);
+    outside.add(foot);
   }
   const loader = new GLTFLoader();
   const commuters = await Promise.all(
     variants.map(async ({ id, palette }, i) => {
-      const glb = await fetchGlb(loader, `./commuter-variants/${quality}/${id}.glb${import.meta.env.PROD ? ".gz" : ""}`);
+      const glb = await fetchGlb(
+        loader,
+        `./commuter-variants/${quality}/${id}.glb${import.meta.env.PROD ? ".gz" : ""}`,
+      );
       const model = glb.scene;
       model.traverse((o) => {
         if (!(o instanceof T.Mesh)) return;
@@ -305,13 +394,46 @@ async function play() {
       platform.blocks.push({ x: x!, z: z!, w: 0.37, d: 0.32 });
       model.rotation.y = i === 3 || i === 4 ? 1.15 : -1.29 + i * 0.035;
       model.add(contactShadow(0.52, 0.67));
-      scene.add(model);
+      outside.add(model);
       return model;
     }),
   );
   const heads = commuters.map((model) => model.getObjectByName("VIS_head")!);
-  const walkers = commuters.slice(0, low ? 2 : 4).map(platformWalker);
-  for (const { walker } of walkers) scene.add(walker);
+  const walkers = commuters.slice(0, low ? 2 : 4).map((m, i) => commuterWalk(m, i));
+  const audio = soundscape();
+  const crowd = arcadeCrowd(commuters, inside.hall, layout, day, low, audio.footstep);
+  const cooks = [2, 3, 1, 4].map((variant, i) => {
+    const s = i < 2 ? -1 : 1;
+    const cook = commuters[variant]!.clone();
+    cook.position.set(s * 2.028, 0, -marketAt + (i % 2 ? -2.28 : 2.28) + s * 0.41);
+    cook.rotation.set(0, (-s * Math.PI) / 2, 0);
+    // Reuse the commuter rig without its shoulder bag. Keep the passenger's
+    // own materials intact when dressing the four stall attendants.
+    const coat = new T.MeshStandardMaterial({ color: i % 2 ? 0x2a3849 : 0xfff2da, roughness: 0.85 });
+    cook.traverse((node) => {
+      if (!(node instanceof T.Mesh)) return;
+      if (node.material.name === "gteki_commuter_carry") node.visible = false;
+      if (node.material.name === "gteki_commuter_outer") node.material = coat;
+    });
+    const head = cook.getObjectByName("VIS_head")!;
+    const hat = new T.Mesh(
+      new T.CylinderGeometry(0.148, 0.139, 0.102, 16),
+      new T.MeshStandardMaterial({ color: i % 2 ? 0x252428 : 0xfff6db }),
+    );
+    const top = new T.Box3().setFromObject(head).max.y - head.getWorldPosition(new T.Vector3()).y;
+    hat.position.set(0, top - 0.03, 0);
+    head.add(hat);
+    for (const side of ["l", "r"]) {
+      const arm = cook.getObjectByName("VIS_upper_arm_" + side)!;
+      const forearm = cook.getObjectByName("VIS_forearm_" + side)!;
+      arm.attach(forearm);
+      forearm.rotation.x = 1.04;
+      arm.rotation.x = 0.28;
+    }
+    inside.court.add(cook);
+    return { head, arm: cook.getObjectByName("VIS_upper_arm_r")! };
+  });
+  for (const { walker } of walkers) outside.add(walker);
   const shadowPass = day ? platformSun(renderer, scene, platform.root, low) : null;
   if (day) {
     for (const subject of [body, ...commuters])
@@ -319,12 +441,11 @@ async function play() {
         if (o instanceof T.Mesh && !o.material.transparent) o.layers.enable(2);
       });
   }
-  const audio = soundscape();
   const keys = new Set<string>();
   const stick = new T.Vector2(),
     joy = el("joy"),
     map = el("map") as HTMLDialogElement;
-  const held = { x: 0, y: 0, id: -1 };
+  const held = { x: 0, y: 0, id: -1, drag: 0 };
   let yaw = 0,
     pitch = 0.036,
     first = false,
@@ -387,62 +508,47 @@ async function play() {
     pitch = first ? -0.05 : 0.036;
     toast(first ? t("第一人稱", "一人称", "First person") : t("貓咪視角", "猫の視点", "Cat view"));
   }
-  // Walk to the visible corners of the platform furniture before taking the
-  // final straight approach. This also works after a detour behind a kiosk.
-  const path: T.Vector3[] = [];
-  function guide() {
-    const start = body.position.clone();
-    const points = [start, goal.clone()];
-    for (const b of platform.blocks)
-      for (const sx of [-1, 1])
-        for (const sz of [-1, 1]) {
-          const x = b.x + sx * (b.w / 2 + 0.26),
-            z = b.z + sz * (b.d / 2 + 0.26);
-          if (Math.abs(x) < h - 0.41 && Math.abs(z) < end - 0.43 && !platform.blocks.some((o) => wall(x, z, o)))
-            points.push(new T.Vector3(x, 0, z));
-        }
-    const costs = points.map(() => Infinity),
-      parent: number[] = [];
-    const pending = new Set(points.keys());
-    costs[0] = 0;
-    const barriers = platform.blocks.map(
-      (b) =>
-        new T.Box3(
-          new T.Vector3(b.x - b.w / 2 - 0.196, -1, b.z - b.d / 2 - 0.196),
-          new T.Vector3(b.x + b.w / 2 + 0.196, 1, b.z + b.d / 2 + 0.196),
-        ),
-    );
-    const ray = new T.Ray(),
-      hit = new T.Vector3();
-    while (pending.size) {
-      let i = -1;
-      for (const k of pending) if (costs[k]! < (i < 0 ? Infinity : costs[i]!)) i = k;
-      if (i < 0) break;
-      pending.delete(i);
-      if (i === 1) break;
-      ray.origin.copy(points[i]!);
-      for (const j of pending) {
-        const d = points[i]!.distanceTo(points[j]!);
-        if (costs[j]! <= costs[i]! + d) continue;
-        ray.direction.subVectors(points[j]!, ray.origin).normalize();
-        if (barriers.some((b) => ray.intersectBox(b, hit) && ray.origin.distanceToSquared(hit) < d * d)) continue;
-        costs[j] = costs[i]! + d;
-        parent[j] = i;
-      }
-    }
-    path.length = 0;
-    if (costs[1] === Infinity) {
-      toast(t("請移動到通道後再試", "通路に移動してください", "Move onto the path and try again"));
+  const blocks = [...platform.blocks, ...layout.blocks];
+  const arcadeGoal = new T.Vector3(0, -drop, layout.bottom - 24.7);
+  const upstairs = new T.Vector3(0.5, 0, layout.lip + 5.35);
+  const stops = circuit.map(({ x, z }) => new T.Vector3(x, -drop, layout.bottom + z));
+  let nextStop = 0;
+  let path: T.Vector3[] = [];
+  let destination = goal;
+  function guide(to = goal) {
+    path = route(body.position, to, layout, blocks);
+    auto = path.length !== 0;
+    destination = to;
+    if (!auto) toast(t("請移動到通道後再試", "通路に移動してください", "Move onto the path and try again"));
+  }
+  function visitStop(index: number) {
+    const target = stops[index]!;
+    const stop = circuit[index]!;
+    // Keep the lettering in frame on a narrow screen. In first person walk
+    // to the outer gallery. The cat's following camera already sits farther back.
+    if (stop.x) target.x = camera.aspect < 0.7 ? Math.sign(stop.x) * (first ? 10.06 : 7.69) : stop.x;
+    if (body.position.distanceTo(target) > 0.22) guide(target);
+  }
+  function visit() {
+    if (transfer) return;
+    if (auto) {
+      auto = false;
       return;
     }
-    for (let i = 1; i !== 0; i = parent[i]!) path.push(points[i]!);
-    auto = true;
+    guide(body.position.z < layout.gates ? upstairs : arcadeGoal);
   }
+  passageBtn.onclick = visit;
+  circuitBtn.onclick = () => {
+    if (!auto && !transfer && !circuitBtn.hidden) visitStop(nextStop);
+  };
   function action() {
     if (transfer) return;
+    if (auto) {
+      auto = false;
+      return;
+    }
     if (!near) {
-      if (auto) auto = false;
-      else guide();
+      guide();
       return;
     }
     auto = false;
@@ -574,11 +680,15 @@ async function play() {
     if (e.code === "KeyC") changeView();
     if (e.code === "KeyM") audio.toggle();
     if (e.code === "KeyE") action();
+    if (e.code === "KeyG") visit();
+    if (e.code === "KeyL") circuitBtn.click();
     if (e.code === "Space") {
       cat.meow?.();
+      crowd.meow();
       audio.melody([655, 784, 640]);
     }
-    if (["KeyW", "KeyS", "KeyA", "KeyD", "ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"].includes(e.code)) auto = false;
+    if (["KeyW", "KeyS", "KeyA", "KeyD", "ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"].includes(e.code))
+      auto = false;
     keys.add(e.code);
   });
   window.addEventListener("keyup", (e) => keys.delete(e.code));
@@ -592,15 +702,80 @@ async function play() {
     takeOver();
     canvas.setPointerCapture(e.pointerId);
     held.id = e.pointerId;
+    held.drag = 0;
     held.x = e.clientX;
     held.y = e.clientY;
   };
   canvas.onpointermove = (e) => {
     if (held.id !== e.pointerId) return;
+    held.drag += Math.hypot(e.clientX - held.x, e.clientY - held.y);
     yaw -= (e.clientX - held.x) * 0.0044;
     pitch = T.MathUtils.clamp(pitch - (e.clientY - held.y) * 0.0037, -1.06, 0.95);
     held.x = e.clientX;
     held.y = e.clientY;
+  };
+  canvas.onpointerup = (e) => {
+    if (
+      auto ||
+      transfer ||
+      held.drag > 8 ||
+      e.pointerId !== held.id ||
+      body.position.z >= layout.gates ||
+      (body.position.z > layout.bottom - courtStart && Math.abs(body.position.x) > hallHalf)
+    )
+      return;
+    // Pick only on release. The first solid surface distinguishes a visible
+    // counter from the one behind a column, another shop or a passer-by.
+    const ray = new T.Raycaster();
+    // Include the follow camera's setback when picking across the square.
+    ray.far = 30;
+    ray.setFromCamera(new T.Vector2((2 * e.clientX) / innerWidth - 1, 1 - (2 * e.clientY) / innerHeight), camera);
+    const { origin, direction } = ray.ray;
+    const front = ray
+      .intersectObject(inside.hall)
+      .find(
+        ({ object }) =>
+          object instanceof T.Mesh &&
+          object.visible &&
+          object.name !== "contact-shadow" &&
+          !(object instanceof T.SkinnedMesh && object.material.opacity < 0.45),
+      );
+    if (!front) return;
+    // Only the first visible sign can take us to its own shop. Never
+    // widen the occlusion tolerance for unrelated pillars or people.
+    const entrance = front.object.userData.shopEntrance as { side: number; z: number } | undefined;
+    if (entrance && front.distance <= 21) {
+      guide(new T.Vector3(entrance.side * (hallHalf + 2), -drop, layout.bottom + entrance.z));
+      return;
+    }
+    const { x, y, z } = front.point;
+    const depth = layout.bottom - z;
+    if (depth >= courtStart) {
+      if (y + drop < 0.04 || y + drop > 4.1) return;
+      const district = districtAt(x, depth);
+      const point = circuit[district]!;
+      const onTarget =
+        district === 0
+          ? Math.abs(x) < 1.67 && Math.abs(depth + point.lookZ) < 1.67
+          : district === 3
+            ? Math.abs(x) < 4.83 && Math.abs(depth + point.lookZ) < 0.17
+            : Math.abs(x) < 3.26 &&
+              Math.abs(origin.x) > 3.26 &&
+              origin.x * x > 0 &&
+              Math.abs(depth + point.lookZ) < 2.27;
+      if (onTarget) visitStop(district);
+      return;
+    }
+    // The same route solver takes the player through the doorway even if
+    // they tapped the front window or a panel inside the shop.
+    const side = Math.sign(direction.x);
+    if (!side) return;
+    const distance = (side * hallHalf - origin.x) / direction.x;
+    if (distance <= 0 || distance > 21 || front.distance + 0.2 < distance) return;
+    const hit = ray.ray.at(distance, new T.Vector3());
+    if (hit.y + drop < 0 || hit.y + drop > 3.1) return;
+    const row = shopRows.find((r) => Math.abs(hit.z - layout.bottom + r) < 2.94);
+    if (row !== undefined) guide(new T.Vector3(side * (hallHalf + 2), -drop, layout.bottom - row));
   };
   canvas.onlostpointercapture = () => (held.id = -1);
   const drag = (e: PointerEvent) => {
@@ -623,12 +798,13 @@ async function play() {
     forward = new T.Vector3(),
     pin = new T.Vector3();
   const key = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
-  function wall(x: number, z: number, b: Block, r = 0.196) {
-    return Math.abs(x - b.x) < b.w * 0.5 + r && Math.abs(z - b.z) < b.d * 0.5 + r;
+  function free(x: number, z: number, r?: number) {
+    return layout.inside(x, z, r) && !blocks.some((b) => touches(x, z, b, r));
   }
+  let incline = 0;
   function move(dt: number) {
     const pos = body.position;
-    const speed = keys.has("ShiftLeft") ? 4.38 : 2.69;
+    const speed = keys.has("ShiftLeft") ? 4.38 : auto && destination !== goal ? 3.54 : 2.69;
     v.set(
       stick.x + key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft"),
       0,
@@ -636,21 +812,39 @@ async function play() {
     );
     if (auto) {
       const next = path.at(-1)!;
-      v.subVectors(next, pos);
+      v.subVectors(next, pos).y = 0;
       if (v.length() <= speed * dt && path.length > 1) path.pop();
-      const wanted = Math.atan2(-v.x, -v.z);
+      let wanted = Math.atan2(-v.x, -v.z);
+      // A portrait camera looking straight along B1 cannot see the shops.
+      // Ease toward the nearest storefront while finishing the guided walk.
+      if (destination === arcadeGoal && camera.aspect < 0.86) {
+        const turn = 1 - T.MathUtils.smoothstep(pos.distanceTo(arcadeGoal), 0.45, 5);
+        const shopYaw = Math.atan2(hallHalf, pos.z - layout.bottom + shopRows[2]!);
+        wanted += Math.atan2(Math.sin(shopYaw - wanted), Math.cos(shopYaw - wanted)) * turn;
+      }
+      const stop = circuit[stops.indexOf(destination)];
+      let aim = first ? -0.05 : 0.036;
+      if (stop) {
+        const turn = 1 - T.MathUtils.smoothstep(pos.distanceTo(destination), 1.9, 5.4);
+        const dx = T.MathUtils.lerp(pos.x, destination.x, turn) - stop.lookX,
+          dz = T.MathUtils.lerp(pos.z - layout.bottom, stop.z, turn) - stop.lookZ;
+        const toward = Math.atan2(dx, dz);
+        wanted += Math.atan2(Math.sin(toward - wanted), Math.cos(toward - wanted)) * turn;
+        aim += ((first ? (stop === circuit[0] ? 0.092 : 0) : 0.124) - aim) * turn;
+      }
       yaw += Math.atan2(Math.sin(wanted - yaw), Math.cos(wanted - yaw)) * (1 - Math.exp(-dt * 5));
-      pitch += ((first ? -0.05 : 0.036) - pitch) * (1 - Math.exp(-dt * 5));
+      pitch += (aim - pitch) * (1 - Math.exp(-dt * 5));
       v.multiplyScalar(1 / Math.max(v.length(), speed * dt));
     } else v.applyAxisAngle(T.Object3D.DEFAULT_UP, yaw).clampLength(0, 1);
     if (map.open || transfer) v.setScalar(0);
     const ox = pos.x,
       oz = pos.z;
-    const x = T.MathUtils.clamp(ox + v.x * speed * dt, -h + 0.41, h - 0.41);
-    const z = T.MathUtils.clamp(oz + v.z * speed * dt, -end + 0.43, end - 0.43);
-    if (!platform.blocks.some((b) => wall(x, z, b))) pos.set(x, 0, z);
-    else if (!platform.blocks.some((b) => wall(x, oz, b))) pos.x = x;
-    else if (!platform.blocks.some((b) => wall(ox, z, b))) pos.z = z;
+    const x = ox + v.x * speed * dt,
+      z = oz + v.z * speed * dt;
+    if (free(x, z)) pos.set(x, 0, z);
+    else if (free(x, oz)) pos.x = x;
+    else if (free(ox, z)) pos.z = z;
+    pos.y = layout.height(pos.z);
     const dist = Math.hypot(pos.x - ox, pos.z - oz);
     if (dist > 0.00001) {
       const heading = Math.atan2(ox - pos.x, oz - pos.z);
@@ -660,14 +854,14 @@ async function play() {
     cat.update(dt, dist / dt);
     const range = goal.distanceTo(pos);
     near = range < 1.11;
-    if (near) auto = false;
+    if (auto && destination.distanceTo(pos) < (destination === goal ? 1.11 : 0.21)) auto = false;
     forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
     let boom = first ? 0 : camera.aspect < 1 ? 2.35 : 1.89;
     if (!first) {
       for (let t = 0.05; t < boom; t += 0.07) {
         const x = pos.x - forward.x * t,
           z = pos.z - forward.z * t;
-        if (Math.abs(x) > h - 0.24 || Math.abs(z) > end - 0.2 || platform.blocks.some((b) => wall(x, z, b, 0.077))) {
+        if (!free(x, z, 0.077)) {
           boom = t - 0.055;
           break;
         }
@@ -675,13 +869,25 @@ async function play() {
       body.visible = boom > 0.54;
     }
     camera.position.copy(pos).addScaledVector(forward, -boom);
-    camera.position.y = first ? 1.58 : 0.45 + boom * (0.215 - Math.sin(pitch) * 0.69);
-    camera.rotation.set(pitch, yaw, 0, "YXZ");
+    // Look a few treads ahead, keeping the cat framed across the landings.
+    const dy = layout.height(pos.z + forward.z * 2.6) - layout.height(pos.z - forward.z * 2.6);
+    incline = T.MathUtils.damp(incline, Math.atan2(dy, 5.2), 12, dt);
+    const eye = first ? 1.58 : 0.45 + boom * (0.215 - Math.sin(pitch) * 0.69);
+    const floor = layout.height(camera.position.z);
+    camera.position.y = T.MathUtils.clamp(pos.y + eye - Math.tan(incline) * boom, floor + 0.34, floor + 2.66);
+    camera.rotation.set(T.MathUtils.clamp(pitch + incline, -1.32, 1.22), yaw, 0, "YXZ");
     camera.updateMatrixWorld();
     const ride = stamps.has(number);
     pin.set(ride ? h - 0.12 : stampX(spec.width), ride ? 1.63 : 2.33, ride ? boardingZ : stampZ).project(camera);
     const target = el("target");
-    target.hidden = near || pin.z > 1 || pin.z < -1 || Math.abs(pin.x) > 0.96 || Math.abs(pin.y) > 0.92;
+    target.hidden =
+      near ||
+      pos.z < layout.lip ||
+      (auto && destination !== goal) ||
+      pin.z > 1 ||
+      pin.z < -1 ||
+      Math.abs(pin.x) > 0.96 ||
+      Math.abs(pin.y) > 0.92;
     target.style.transform = `translate(${((pin.x + 1) * innerWidth) / 2}px,${((1 - pin.y) * innerHeight) / 2}px) translate(-50%,-100%)`;
     target.querySelector("b")!.textContent = Math.ceil(range) + " m";
   }
@@ -695,9 +901,10 @@ async function play() {
     redraw = false;
     seconds += dt;
     const state = platform.update(seconds);
-    if (opened !== state.open) audio.melody(state.open ? [659, 784, 988] : [784, 660]);
+    const below = body.position.z < layout.lip;
+    if (!below && opened !== state.open) audio.melody(state.open ? [659, 784, 988] : [784, 660]);
     opened = state.open;
-    audio.update(state.speed);
+    audio.update(state.speed * T.MathUtils.smoothstep(body.position.y, -drop, 0));
     for (const [i, passenger] of commuters.entries()) {
       const sway = seconds * 1.13 + i * 3;
       passenger.rotation.z = 0.012 * Math.sin(sway);
@@ -720,31 +927,94 @@ async function play() {
       if (walkTime >= 20) takeOver();
     }
     if (!strolling) move(dt);
+    crowd.update(dt, seconds, body.position, state.open, yaw, camera.position);
+    if (inside.update(dt, body.position, crowd.travellers)) audio.melody([1047, 1568]);
+    if (inside.hall.visible && inside.court.visible) {
+      for (const [i, { head, arm }] of cooks.entries()) {
+        const serve = crowd.service[i]!;
+        head.rotation.y = T.MathUtils.lerp(0.38 * Math.sin(seconds * 0.76 + i * 2.36), 0.22, serve);
+        head.rotation.x = -0.14 + 0.092 * Math.sin(seconds * 2.31 + i) + serve * 0.12;
+        arm.rotation.x = 0.32 + 0.24 * Math.cos(seconds * 3.31 + i * 1.72) + serve * 0.33;
+      }
+    }
+    outside.visible = body.position.z > layout.bottom - 3.3;
+    const zone = layout.zone(body.position.z);
+    const b1 = zone !== "platform";
+    const arcade = zone === "arcade";
+    const shop = arcade ? shopAt(day, body.position.x, body.position.z - layout.bottom) : -1;
+    const depth = layout.bottom - body.position.z;
+    const district = districtAt(body.position.x, depth);
+    const place =
+      shop >= 0
+        ? shopName(shop, language === "en")
+        : district >= 0
+          ? squares[district]!
+          : arcade
+            ? arcadeLabel
+            : zone === "stairs"
+              ? stairsLabel
+              : gateLabel;
+    const autoPassage = auto && destination !== goal;
+    if (
+      el("world").dataset.zone !== zone ||
+      el("world").dataset.guiding !== String(auto) ||
+      el("world").dataset.district !== String(district) ||
+      el("world").dataset.shop !== String(shop)
+    ) {
+      el("world").dataset.district = String(district);
+      nextStop = (district + 1) % stops.length;
+      circuitBtn.hidden = auto || !arcade;
+      circuitBtn.querySelector("span")!.textContent = squares[nextStop]!;
+      label("circuit", t("帶路到", "案内", "Guide to ") + squares[nextStop] + " · L");
+      el("world").dataset.shop = String(shop);
+      el("world").dataset.zone = zone;
+      el("world").dataset.guiding = String(auto);
+      el("track").textContent = b1 ? "B1　" + place : platformLabel;
+      passageBtn.textContent = auto ? t("停止", "中止", "Stop") : arcade ? "↑ " + backLabel : "↓ " + arcadeLabel;
+      label("passage", passageBtn.textContent + " · G");
+      el("stroll").hidden = b1;
+    }
     const ride = stamps.has(number);
-    const hint = ride
-      ? near
-        ? opened
-          ? t("車門已開啟", "ドアが開きました", "Doors open")
-          : t("等候開門", "ドアが開くまで", "Doors in") + " " + Math.ceil(state.remaining) + " s"
-        : t("前往月台乘車處", "乗車位置へ", "Head to the train")
-      : t("尋找紅色集章台", "赤いスタンプ台へ", "Find the red desk");
-    const title = near
-      ? ride
-        ? opened
-          ? day
-            ? t("去新宿", "新宿へ", "Shinjuku")
-            : t("去池袋", "池袋へ", "Ikebukuro")
-          : t("候車中", "待機中", "Wait")
-        : t("蓋章", "押す", "Stamp")
-      : auto
-        ? t("停止帶路", "中止", "Stop")
-        : t("帶路", "案内", "Guide");
+    const toShop = autoPassage ? shopAt(day, destination.x, destination.z - layout.bottom) : -1;
+    const nextPlace =
+      squares[stops.indexOf(destination)] ??
+      (toShop >= 0 ? shopName(toShop, language === "en") : destination === arcadeGoal ? arcadeLabel : backLabel);
+    const hint = autoPassage
+      ? nextPlace + "　" + Math.ceil(destination.distanceTo(body.position)) + " m"
+      : arcade && shop < 0 && district === -1 && !auto
+        ? t("B1　點店面進店", "B1　店をタップ", "B1　Tap a storefront")
+        : b1 && !auto
+          ? "B1　" + place
+          : ride
+            ? near
+              ? opened
+                ? t("車門已開啟", "ドアが開きました", "Doors open")
+                : t("等候開門", "ドアが開くまで", "Doors in") + " " + Math.ceil(state.remaining) + " s"
+              : t("前往月台乘車處", "乗車位置へ", "Head to the train")
+            : t("尋找紅色集章台", "赤いスタンプ台へ", "Find the red desk");
+    const title = autoPassage
+      ? t("停止帶路", "中止", "Stop")
+      : b1 && !auto
+        ? ride
+          ? t("去乘車", "乗車", "Train")
+          : t("回去集章", "集める", "Rally")
+        : near
+          ? ride
+            ? opened
+              ? day
+                ? t("去新宿", "新宿へ", "Shinjuku")
+                : t("去池袋", "池袋へ", "Ikebukuro")
+              : t("候車中", "待機中", "Wait")
+            : t("蓋章", "押す", "Stamp")
+          : auto
+            ? t("停止帶路", "中止", "Stop")
+            : t("帶路", "案内", "Guide");
     if (last !== hint + title) {
       el("hint").textContent = hint;
       el("action").textContent = title;
       last = hint + title;
     }
-    shadowPass?.();
+    if (outside.visible) shadowPass?.();
     if (film) film(scene);
     else renderer.render(scene, camera);
   }

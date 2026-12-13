@@ -397,6 +397,8 @@ export function buildPlatform(spec: Platform, inMap = false, reflect = true, sup
     for (const s of [-1, 1]) {
       trackbed(b, s * (b.half + 1.77));
       const z = s * (spec.length / 2 - 0.12);
+      // The centre of the outbound end is the walkable concourse stair.
+      if (s < 0) continue;
       b.box(0, 0.995, z, spec.width, 0.059, 0.076, 0xa9b2bc, "alloy");
       for (let x = -b.half + 0.12; x < b.half; x += 0.416) b.box(x, 0.51, z, 0.04, 1.01, 0.032, steel);
       b.box(0, 0.48, z, spec.width, 0.116, 0.056, 0xedbb41);
