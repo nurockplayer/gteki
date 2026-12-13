@@ -1,0 +1,50 @@
+// Astra parity dressers: per-area modules that restyle one part of an explorer station in the Yamanote
+// rally's look (soffits, luminaires, piers, platform fittings, shopfronts…) on top of the global skin.
+// Each area module owns its own file and adds one entry to ASTRA_DRESSERS, so explorer.ts never changes.
+import type * as THREE from "three";
+import { dressAstraB1 } from "./astraB1.ts";
+
+export type AstraStation = "shinjuku" | "ikebukuro";
+
+export interface AstraDressContext {
+  /** The station scene root; approach-loaded lanes and deferred kits join it later. */
+  root: THREE.Object3D;
+  camera: THREE.Camera;
+  station: AstraStation;
+  /** location.search, for opt-outs such as `?floor=sheen`. */
+  search: string;
+  /** False on the low quality tier (phones): skip reflectors and other costly passes. */
+  highQuality: boolean;
+}
+
+/**
+ * A dresser runs before the global skin on every skin pass (scene load, then whenever new meshes may
+ * have joined), so it must be idempotent: mark what it has dressed and only touch new parts on later
+ * passes. Replace materials with ShaderMaterials (the skin leaves those alone) or set
+ * `mesh.userData.astraSkin = false` to keep the skin off a mesh. Return a restore function for the
+ * work done in this pass, or null when nothing changed.
+ */
+export interface AstraDresser {
+  id: string;
+  stations: readonly AstraStation[];
+  dress(ctx: AstraDressContext): (() => void) | null;
+}
+
+export const ASTRA_DRESSERS: readonly AstraDresser[] = [
+  {
+    id: "shinjuku-b1",
+    stations: ["shinjuku"],
+    dress: ({ root, camera, search, highQuality }) => root.userData.astraB1 ? null : dressAstraB1(root, camera, search, highQuality),
+  },
+];
+
+/** Run every dresser for this station; returns the restore functions of the work done in this pass. */
+export function runAstraDressers(ctx: AstraDressContext): Array<() => void> {
+  const restores: Array<() => void> = [];
+  for (const dresser of ASTRA_DRESSERS) {
+    if (!dresser.stations.includes(ctx.station)) continue;
+    const restore = dresser.dress(ctx);
+    if (restore) restores.push(restore);
+  }
+  return restores;
+}

@@ -68,7 +68,7 @@ import { cacheBvh, currentBvh, prepareRayTrees } from "./meshBvh.ts";
 import { occludedLineStyle, type OccludedLineStyle } from "./occludedLine.ts";
 import { BLOOM_HEADROOM, OVERLAY_INPUT_MIN, compensate, linearToSrgb, type Vec3 } from "./toneComp.ts";
 import { applyAstraSkin, astraSkinRequested, createAstraFilm, toneKeptMaterials } from "./astraSkin.ts";
-import { dressAstraB1 } from "./astraB1.ts";
+import { runAstraDressers } from "./astraDressers.ts";
 
 const CAT_VERB_PHONE = "(max-width: 720px), (pointer: coarse) and (max-height: 720px)";
 
@@ -3884,7 +3884,10 @@ export class Explorer {
     this.astraSkinAt = performance.now();
     if (!this.astraSkin || !this.stationScene) return;
     const root = this.stationScene.root;
-    if (this.station?.key === "shinjuku" && !root.userData.astraB1) this.astraRestore.push(dressAstraB1(root, this.camera, location.search, this.qualityLevel !== "low"));
+    const station = this.station?.key;
+    if (station === "shinjuku" || station === "ikebukuro") {
+      this.astraRestore.push(...runAstraDressers({ root, camera: this.camera, station, search: location.search, highQuality: this.qualityLevel !== "low" }));
+    }
     this.astraRestore.push(applyAstraSkin(this.stationScene.root, this.station?.key === "ikebukuro"));
     toneKeptMaterials(this.scene);
   }
