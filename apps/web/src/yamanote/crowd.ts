@@ -1,7 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { contactShadow } from "../explorer/contactShadow.ts";
-import { footTraffic } from "./footTraffic.ts";
+import { catBearing, footTraffic } from "./footTraffic.ts";
 import { courtStart, marketAt, monumentAt, type Passage } from "./passage.ts";
 
 type Role = "walk" | "luggage" | "phone" | "talk" | "machine" | "sit";
@@ -196,8 +196,7 @@ export function arcadeCrowd(
       // A meow draws glances in a small wave. Only people close enough to
       // see the cat turn, and necks stay within a comfortable range.
       const distance = Math.hypot(dx, dz);
-      const bearing = Math.atan2(dx, dz) - root.rotation.y;
-      const angle = Math.atan2(Math.sin(bearing), Math.cos(bearing));
+      const angle = catBearing(root.position, root.rotation.y, cat, layout.bottom);
       const elapsed = sinceMeow - (id % 5) * 0.082;
       const heard = elapsed > 0 && elapsed < 1.55 + 0.17 * (id % 4);
       const nearby = 1 - smoothstep(distance, 1.1, heard ? 6.8 : 2.7);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Vector3 } from "three";
-import { footTraffic } from "./footTraffic.ts";
+import { catBearing, footTraffic } from "./footTraffic.ts";
 import shinjuku from "../../../../stations/shinjuku/data/rail/jr-yamanote.json";
 import ikebukuro from "../../../../stations/ikebukuro/data/rail/jr.json";
 import {
@@ -53,8 +53,17 @@ for (const station of ["ikebukuro", "shinjuku"] as const)
       }
       expect([prev.x, prev.z]).toEqual([goal.x, goal.z]);
     }
-    it("keeps B1 pedestrians off the gate housings, pillars and stalls during rushes and stops", () => {
-      const flow = footTraffic(day, !day);
+    it("faces a meowing cat in front and rejects the same cat behind a turned commuter", () => {
+      const pedestrian = new Vector3(1.4, 0, -21);
+      const cat = new Vector3(pedestrian.x, -drop, p.bottom + pedestrian.z - 2);
+      expect(catBearing(pedestrian, 0, cat, p.bottom)).toBeCloseTo(0);
+      expect(Math.abs(catBearing(pedestrian, Math.PI, cat, p.bottom))).toBeCloseTo(Math.PI);
+      cat.x += 2;
+      expect(catBearing(pedestrian, 0, cat, p.bottom)).toBeCloseTo(-Math.PI / 4);
+      expect(catBearing(pedestrian, -Math.PI / 2, cat, p.bottom)).toBeCloseTo(Math.PI / 4);
+    });
+    it.each([true, false])("keeps pedestrians clear during rushes and stops (low=%s)", (low) => {
+      const flow = footTraffic(day, low);
       const seen = new Set<number>(),
         serving = new Set<number>();
       for (let i = 0; i < 2700; i++) {
@@ -68,7 +77,7 @@ for (const station of ["ikebukuro", "shinjuku"] as const)
           if (interest > 0.9) serving.add(id);
         }
       }
-      expect(seen.size).toBe(day ? 28 : 16);
+      expect(seen.size).toBe(low ? 16 : 28);
       expect(serving.size).toBeGreaterThan(seen.size / 2);
     });
     it("joins the JR levels continuously with flat landings", () => {

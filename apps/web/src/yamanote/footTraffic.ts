@@ -63,6 +63,18 @@ function path(points: Waypoint[]) {
 const main = path(through),
   shop = path(windows);
 
+// Commuters face local -Z. Project the vector from the traveller to the
+// cat onto the rotated forward and left axes before turning the head.
+export function catBearing(person: T.Vector3, yaw: number, cat: T.Vector3, bottom: number) {
+  const toCatX = cat.x - person.x;
+  const toCatZ = cat.z - (bottom + person.z);
+  const sin = Math.sin(yaw),
+    cos = Math.cos(yaw);
+  const forward = -sin * toCatX - cos * toCatZ;
+  const left = -cos * toCatX + sin * toCatZ;
+  return Math.atan2(left, forward);
+}
+
 export function footTraffic(day: boolean, low: boolean) {
   const streams = [main, shop].flatMap((lane) =>
     [-1, 1].map((side) => {
@@ -128,6 +140,10 @@ export function footTraffic(day: boolean, low: boolean) {
           curve.getPointAt(person.distance / length, p);
           curve.getPointAt(wrap(person.distance + 0.17, length) / length, ahead);
           const heading = Math.atan2(side * (p.x - ahead.x), p.z - ahead.z);
+          // On the window route the cat can follow someone around a tight
+          // bend. Limit the damped sidestep at the new position, keeping
+          // shoulders and bags outside the 4.09 m outer face of the piers.
+          if (browsing) person.offset = side * Math.max(person.offset * side, 4.48 - p.x);
           p.x = p.x * side + person.offset;
           person.interest = damp(person.interest, person.wait > 0.28 ? 1 : 0, 4.5, dt);
           const face = (side * (browsing ? -1 : 1) * Math.PI) / 2;
