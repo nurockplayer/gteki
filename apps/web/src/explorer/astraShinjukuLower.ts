@@ -47,10 +47,10 @@ const FITTINGS: Record<string, [RallyFinish, number]> = {
   "gteki_escalator_glass": ["glass", 0x91abb8],
   "gteki_escalator_rubber": ["paint", 0x16191b],
   "gteki_escalator_frame": ["alloy", 0x425159],
-  "gteki_escalator_skirt": ["alloy", 0xc0c8c8],
+  "gteki_escalator_skirt": ["alloy", 0x9ba4a6],
   "gteki_escalator_newel": ["alloy", 0x3a4143],
-  "gteki_escalator_cool_led": ["lit", 0xffedc9],
-  "gteki_escalator_warm_led": ["lit", 0xffedc9],
+  "gteki_escalator_cool_led": ["lit", 0xfff3de],
+  "gteki_escalator_warm_led": ["lit", 0xffe9c4],
   // Platform doors (exit-look.ts loadArrivalDoors): rally Metro screens, alloy body, glass, dark rail,
   // the line-colour accent kept in the Oedo magenta.
   "gteki_platform_plinth": ["alloy", 0x49565a],
@@ -209,9 +209,12 @@ export function dressShinjukuFittings(root: THREE.Object3D): (() => void) | null
         const fit: [RallyFinish, number] | null = object.name.startsWith("wall-props:") && m instanceof THREE.MeshBasicMaterial ? ["paint", 0xffffff]
           : palette ? [palette, source.color.getHex()] : fittingFor(m);
         if (!fit) return m;
+        // Escalator balustrades read clear and their LED strips glow (the rally's lit strips sit well above the finish).
+        const led = /_led$/.test(m.name), clear = fit[0] === "glass" && /escalator|_blend$|^mat\.glass$/.test(m.name);
         const twin = rallyFinish(fit[0], fit[1], { map: palette || m.name === "mat.tactile" || m.name === "mat.escStep" ? source.map : null,
           emissive: palette && source.emissiveMap ? { map: source.emissiveMap, color: source.emissive.clone().multiplyScalar(source.emissiveIntensity) } : null,
-          vertexColors: source.vertexColors, name: `astra-${fit[0]}:${m.name}`, side: source.side });
+          vertexColors: source.vertexColors, name: `astra-${fit[0]}:${m.name}`, side: source.side, clear,
+          ...(led ? { gain: 3.6 } : palette && source.emissiveMap ? { gain: 3.2 } : {}) });
         finishes.set(m, twin);
         owned.push(twin);
       }

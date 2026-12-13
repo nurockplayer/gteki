@@ -7,6 +7,7 @@ import { dressIkebukuroCentral, dressIkebukuroPiers } from "./astraIkebukuro.ts"
 import { dressShinjukuFittings, dressShinjukuLower } from "./astraShinjukuLower.ts";
 import { dressShinjukuRail } from "./astraShinjukuRail.ts";
 import { dressShinjukuStreet } from "./astraShinjukuStreet.ts";
+import { dressShinjukuProps } from "./astraShinjukuDress.ts";
 
 export type AstraStation = "shinjuku" | "ikebukuro";
 
@@ -73,6 +74,12 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     id: "shinjuku-street",
     stations: ["shinjuku"],
     dress: ({ root, camera, search, highQuality }) => root.userData.astraStreet ? null : dressShinjukuStreet(root, camera, search, highQuality),
+  },
+  {
+    // After the shells: benches, bins, vending, posters, clocks and boarding marks off the walk lines.
+    id: "shinjuku-props",
+    stations: ["shinjuku"],
+    dress: ({ root }) => dressShinjukuProps(root),
   },
 ];
 

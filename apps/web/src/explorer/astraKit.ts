@@ -433,9 +433,14 @@ export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-
         for (int i=-3;i<=3;i++) for (int j=-1;j<=1;j++)
           r += texture2D(tDiffuse, uv+vec2(float(j)*.0035, float(i)*.0055)).rgb/21.;
         float f = (.09+.3*fres)*(.8+.4*mottling)*${S};
+        // Honed stone picks up lamps and pale walls. Under a dark board or batten the lowered stone got no
+        // reflection back and printed a dark stain (the platform blotch under the departures board), so both
+        // the reflection and the lowering follow how bright the reflected view is.
+        float lit = smoothstep(.04, .5, dot(r, vec3(.299,.587,.114)));
+        f *= lit;
         // Blend: floor*alpha + rgb. The old stone sits a stop lower, like the rally's indoor tile,
         // then takes the blurred mirror plus the rally's highlight lift on bright lamps.
-        float keep = mix(1., .7*(.92+.16*mottling), ${S});
+        float keep = mix(1., .7*(.92+.16*mottling), ${S}*lit);
         vec3 hi = max(r-.8, 0.)*.06*${S};
         gl_FragColor = vec4(r*f+hi, keep*(1.-f));
       }`,
@@ -545,7 +550,7 @@ export interface CladdingBands {
   bands?: Array<[number, number, number]>;
   /**
    * Accent colour for faces flagged by markPiers: they take the rally pier (concourse.ts canopy()):
-   * 0.41 m alloy skirt, gold line at 2.03 m and an accent band from 2.09 to 2.43 m.
+   * 0.41 m alloy skirt, gold line at 2.03 m and a slim accent band from 2.09 to 2.24 m.
    */
   pierAccent?: number;
   cacheKey: string;
@@ -566,7 +571,8 @@ export function claddingTwin(material: THREE.MeshStandardMaterial, opts: Claddin
     return `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)}),
       smoothstep(${y(lo)}, ${y(lo + 0.006)}, astraY)*(1.-smoothstep(${y(hi)}, ${y(hi + 0.006)}, astraY)));`;
   }).join("\n");
-  const pier = opts.pierAccent === undefined ? null : new THREE.Color(opts.pierAccent);
+  // The pier accent reads as a calm line like the rally's navy band: the line colour a step darker and greyer.
+  const pier = opts.pierAccent === undefined ? null : new THREE.Color(opts.pierAccent).lerp(new THREE.Color(0x5a4f57), 0.35);
   const lin = (c: THREE.Color) => `vec3(${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)})`;
   const band = (lo: number, hi: number) => `smoothstep(${y(lo)}, ${y(lo + 0.006)}, astraY)*(1.-smoothstep(${y(hi)}, ${y(hi + 0.006)}, astraY))`;
   twin.onBeforeCompile = (shader, renderer) => {
@@ -591,7 +597,7 @@ export function claddingTwin(material: THREE.MeshStandardMaterial, opts: Claddin
       diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(new THREE.Color(0x425159).multiplyScalar(0.55))}, astraOnPier*${band(-0.05, 0.409)});
       diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(new THREE.Color(0xc0c8c8).multiplyScalar(0.6))}, astraOnPier*${band(0.409, 0.428)});
       diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(new THREE.Color(0xe3ad49))}, astraOnPier*${band(2.012, 2.057)});
-      diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(pier)}, astraOnPier*${band(2.087, 2.431)});` : ""}`)
+      diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(pier)}, astraOnPier*${band(2.087, 2.237)});` : ""}`)
       .replace("void main() {", `varying float astraY;\n${pier ? "varying float astraPierV;\n" : ""}void main() {`);
   };
   twin.customProgramCacheKey = () => key() + "|" + opts.cacheKey + (pier ? "|pier" : "");
@@ -611,7 +617,11 @@ export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentatio
   /** Emissive map on the map's UVs (kit LEDs), added on top of the finish; ignored without a map. */
   emissive?: { map: THREE.Texture; color: THREE.Color } | null;
   /** World-height colour bands [bottom, top, colour] painted into the albedo (line colours on platform doors). */
-  bands?: Array<[number, number, number]> } = {}) {
+  bands?: Array<[number, number, number]>;
+  /** Glass: a thinner veil (escalator balustrades), so the panels read clear rather than milky. */
+  clear?: boolean;
+  /** Lit: brightness over the albedo (rally lit 2.02); with an emissive map, the glow over it (1.6). */
+  gain?: number } = {}) {
   const glass = finish === "glass", textured = !!opts.map, glow = textured && !!opts.emissive;
   const bands = (opts.bands ?? []).map(([lo, hi, hex]) => {
     const c = new THREE.Color(hex);
@@ -679,11 +689,11 @@ export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentatio
         c *= 1.+wood*(timber-.52)*.44;
         float bar = pow(abs(cos(R.x*9.+R.z*5.+p.z*.11)),24.);
         ${finish === "alloy" ? "c = c*(.6+.34*bar+.16*hash(vec2(floor(p.y*720.),floor(p.z))))+white*(.06+.24*strip+.21*f+.11*bar);" : ""}
-        ${finish === "lit" ? "c = albedo*2.02;" : ""}
-        ${glass ? "c = white*(.27+.48*bar+.36*f)+.16*albedo;" : ""}
-        ${glow ? "c += emissive*texture2D(emissiveMap, vUv).rgb*1.6;" : ""}
+        ${finish === "lit" ? `c = albedo*${(opts.gain ?? 2.02).toFixed(2)};` : ""}
+        ${glass ? (opts.clear ? "c = white*(.08+.3*bar+.2*f)+.1*albedo;" : "c = white*(.27+.48*bar+.36*f)+.16*albedo;") : ""}
+        ${glow ? `c += emissive*texture2D(emissiveMap, vUv).rgb*${(opts.gain ?? 1.6).toFixed(2)};` : ""}
         c = mix(c, white*.26, smoothstep(5.,48.,dist)*.33);
-        gl_FragColor = vec4(c, ${glass ? ".21+f*.43" : "1."});
+        gl_FragColor = vec4(c, ${glass ? (opts.clear ? ".06+f*.22" : ".21+f*.43") : "1."});
         #include <colorspace_fragment>
       }`,
   });
