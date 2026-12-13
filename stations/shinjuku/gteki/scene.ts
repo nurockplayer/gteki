@@ -2,7 +2,7 @@
  * @gteki/scene-api hook for the shared explorer (apps/web). Reuses the Shinjuku lane's
  * renderer-neutral layout + Three.js builder. The separate rail registry adds preview-only routes.
  */
-import { WALKER_BODY, buildWallProps, wallPropDrawRanges, type AcousticZone, type BuildScene, type NavmeshPaths, type SpawnPoint, type StationScene, type WallSegment } from "@gteki/scene-api";
+import { WALKER_BODY, buildWallProps, wallPropDrawRanges, type AcousticZone, type BuildScene, type NavmeshPaths, type OpeningPose, type SpawnPoint, type StationScene, type WallSegment } from "@gteki/scene-api";
 import { streamHeroZones } from "@gteki/scene-api/hero-zones";
 import type * as THREE from "three";
 import { fencedUrlResolver } from "../../../apps/web/src/explorer/assetFence.ts";
@@ -34,8 +34,7 @@ import { createStreetAmbience } from "../../ikebukuro/scene/street-ambience.ts";
 import { createZoneAcoustics, ZONE_ACOUSTICS } from "../../ikebukuro/scene/zone-acoustics.ts";
 import { createStationSound, type V3 } from "../../ikebukuro/scene/station-sound.ts";
 import shopKitManifest from "../scene/shop_kit.json" with { type: "json" };
-import shopBays from "../scene/shop_bays.json" with { type: "json" };
-import shopPlacements from "../scene/shop_placements.json" with { type: "json" };
+import { shinjukuShopfronts } from "../scene/opening-shops.ts";
 import wallPropPlacements from "../scene/wall-props.ts";
 
 const markScene = (name: string) => { if (typeof performance !== "undefined") performance.mark(`gteki:scene:${name}`); };
@@ -419,15 +418,22 @@ export async function previewBundle(bundle: Parameters<BuildScene>[0]["bundle"])
  * keeps every placeholder. `?kit=1` (or `kit=mobile|full`) opts every hooked role in for QA; `?kit=0` turns the
  * swap off entirely, which is still the same synchronous build as before the kit.
  */
+export const openingPose: OpeningPose = {
+  position: { x: -55.1, y: 208.8, z: -7.8 },
+  desktop: { heading: 298, distance: 2, height: 0.78, pitch: -3, fov: 61, shoulder: 0.18 },
+  phone: { heading: 307, distance: 2.05, height: 0.65, pitch: -8, fov: 60, shoulder: 0.22 },
+};
+
 export const buildScene: BuildScene = (ctx) => {
   markScene("start");
   const layoutBake = fetchLayoutBake();
   const search = typeof location === "undefined" ? undefined : location.search;
   const request = kitSwapRequested(search);
   const swap = request.enabled ? prepareKitSwap(ctx, { lineColour: OEDO_MAGENTA, ...(request.tier ? { tier: request.tier } : {}), ...(request.roles ? { roles: request.roles } : {}) }) : Promise.resolve(null);
+  const storefronts = shinjukuShopfronts(ctx.previewNext);
   const shops = loadShopKit(ctx.THREE, ctx, shopKitManifest as KitManifest,
-    [...shopPlacements.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
-    [...shopBays.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], ctx.quality === "low")
+    [...storefronts.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
+    [...storefronts.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], ctx.quality === "low")
     .catch((error: unknown) => { console.warn("[shinjuku] shop kit failed", error); return null; })
     .finally(() => markScene("shops"));
   const markedSwap = swap.finally(() => markScene("kit"));
@@ -435,8 +441,10 @@ export const buildScene: BuildScene = (ctx) => {
   const look = ctx.previewNext ? undefined : ctx.look;
   const exit = look ? import("../scene/exit-look.ts").then((module) => module.loadExitLook(ctx, look)) : null;
   const hero = ctx.previewNext ? import("../scene/exit-look.ts").then(async ({ buildB1Wayfinding, loadExitOpening, loadArrivalDoors, loadShaftLook }) => {
+    const params = new URLSearchParams(search);
+    const startsAtShopRow = search !== undefined && params.get("open") !== "search" && !params.has("from") && !params.has("to");
     const [opening, doors] = await Promise.all([
-      loadExitOpening(ctx, currentTimeBand(search, new Date()) === "evening" ? "night" : "day"),
+      loadExitOpening(ctx, currentTimeBand(search, new Date()) === "evening" ? "night" : "day", startsAtShopRow),
       loadArrivalDoors(ctx),
     ]);
     return { opening, doors, shaft: () => loadShaftLook(ctx), b1Wayfinding: buildB1Wayfinding };
