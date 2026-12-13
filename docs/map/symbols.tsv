@@ -40,6 +40,7 @@ applyAstraSkin	function	apps/web/src/explorer/astraSkin.ts
 astraFinishFor	function	apps/web/src/explorer/astraSkin.ts
 astraSkinRequested	function	apps/web/src/explorer/astraSkin.ts
 createAstraFilm	function	apps/web/src/explorer/astraSkin.ts
+toneKeptMaterials	function	apps/web/src/explorer/astraSkin.ts
 AvatarRig	interface	apps/web/src/explorer/avatar.ts
 createAvatar	function	apps/web/src/explorer/avatar.ts
 AVATAR_DITHER_ACTIVE_BELOW	const	apps/web/src/explorer/avatarDither.ts
