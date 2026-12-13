@@ -694,6 +694,10 @@ railStationName	function	apps/web/src/ui/railTravel.ts
 shortStationLabel	function	apps/web/src/ui/shortStationLabel.ts
 SpawnOrigin	type	apps/web/src/ui/spawnHeading.ts
 spawnHeading	function	apps/web/src/ui/spawnHeading.ts
+STATION_WALKS	const	apps/web/src/ui/stationWalks.ts
+StationWalk	interface	apps/web/src/ui/stationWalks.ts
+WalkBook	class	apps/web/src/ui/stationWalks.ts
+matchingWalk	function	apps/web/src/ui/stationWalks.ts
 printedFloor	function	apps/web/src/ui/tenantDisplay.ts
 tenantAsOfNote	function	apps/web/src/ui/tenantDisplay.ts
 tenantCheckedDate	function	apps/web/src/ui/tenantDisplay.ts
@@ -701,6 +705,9 @@ tenantDestinationTitle	function	apps/web/src/ui/tenantDisplay.ts
 tenantLabel	function	apps/web/src/ui/tenantDisplay.ts
 tenantResultTags	function	apps/web/src/ui/tenantDisplay.ts
 unverifiedSources	function	apps/web/src/ui/unverifiedSteps.ts
+journalLabel	function	apps/web/src/ui/walkJournal.ts
+openWalkJournal	function	apps/web/src/ui/walkJournal.ts
+walkMilestone	function	apps/web/src/ui/walkJournal.ts
 arcade	function	apps/web/src/yamanote/arcade.ts
 shopName	function	apps/web/src/yamanote/arcade.ts
 concourse	function	apps/web/src/yamanote/concourse.ts

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import { URL as NodeURL } from "node:url";
 import { parseStationFiles, type Poi } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import { createRouter, type Router } from "@gteki/navigation";
@@ -167,7 +168,7 @@ describe("search-only POI notes outside a route", () => {
 describe("Central Gate 2 notes in the route panel (#787, #799)", () => {
   /** The real Ikebukuro bundle, routed through the app's own computeRoute. */
   function ikebukuro(lang: Lang) {
-    const read = (file: string) => JSON.parse(readFileSync(`stations/ikebukuro/gteki/${file}.json`, "utf8"));
+    const read = (file: string) => JSON.parse(readFileSync(new NodeURL(`../../../../stations/ikebukuro/gteki/${file}.json`, import.meta.url), "utf8"));
     const parsed = parseStationFiles(read("station"), read("graph"), read("pois"));
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
     const a = app(lang);
@@ -319,7 +320,7 @@ describe("approximate positions in search results (#463)", () => {
 
 describe("printed shop hours on the destination card (OD-32)", () => {
   it("loads batch 5 Esola building hours onto its real destination card with the read-date label", () => {
-    const pois: Poi[] = JSON.parse(readFileSync("stations/ikebukuro/gteki/pois.json", "utf8")).pois;
+    const pois: Poi[] = JSON.parse(readFileSync(new NodeURL("../../../../stations/ikebukuro/gteki/pois.json", import.meta.url), "utf8")).pois;
     const a = app("ja");
     vi.useFakeTimers();
     try {
