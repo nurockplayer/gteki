@@ -67,7 +67,7 @@ import { TriangleBvh, segmentHitsBox, type Cull } from "./triangleBvh.ts";
 import { cacheBvh, currentBvh, prepareRayTrees } from "./meshBvh.ts";
 import { occludedLineStyle, type OccludedLineStyle } from "./occludedLine.ts";
 import { BLOOM_HEADROOM, OVERLAY_INPUT_MIN, compensate, linearToSrgb, type Vec3 } from "./toneComp.ts";
-import { applyAstraSkin, astraSkinRequested, createAstraFilm, toneKeptMaterials } from "./astraSkin.ts";
+import { AstraSkin, astraSkinRequested, astraStationFrame, createAstraFilm, toneKeptMaterials } from "./astraSkin.ts";
 import { runAstraDressers } from "./astraDressers.ts";
 
 const CAT_VERB_PHONE = "(max-width: 720px), (pointer: coarse) and (max-height: 720px)";
@@ -254,8 +254,18 @@ export class Explorer {
   /** The Yamanote rally's shading and film on the station scenes (`?skin=legacy` opts out). */
   private readonly astraSkin = astraSkinRequested(location.search);
   private astraFilm: ((scene: THREE.Scene) => void) | null = null;
+  /** One film per grade (night, sunset), made on first use and kept: createFilm owns render targets with no disposer. */
+  private readonly astraFilms = new Map<boolean, ((scene: THREE.Scene) => void) | null>();
   private astraRestore: Array<() => void> = [];
-  private astraSkinAt = 0;
+  /** This station load's skin; its twins live until the station is cleared. */
+  private astraState: AstraSkin | null = null;
+  /** Subtrees added under the world since the last skin pass (approach-loaded lanes, kits, greybox, connectors). */
+  private astraPending: THREE.Object3D[] = [];
+  private readonly astraWatched = new WeakSet<THREE.Object3D>();
+  private astraBusy = false;
+  private readonly onAstraChild = (event: { child: THREE.Object3D | null }) => {
+    if (!this.astraBusy && event.child) this.astraPending.push(event.child);
+  };
   private composerPreset: PostFxSettings | undefined;
   private readonly overviewLook = new OverviewLook();
   /** Vertical-speed detection plus explicit guide stair/escalator spans; widens the follow lens (see targetFov). */
@@ -1537,8 +1547,10 @@ export class Explorer {
     if (this.astraSkin) {
       this.composer?.dispose();
       this.composer = null;
-      // The walks are mostly underground and lamp-lit, so both stations take the rally's warm film.
-      this.astraFilm = createAstraFilm(this.renderer, this.camera, true);
+      // Each station takes the rally's own grade: Shinjuku's rainy night, Ikebukuro's sunset. Phones run without it.
+      const day = this.station?.key === "ikebukuro";
+      if (!this.astraFilms.has(day)) this.astraFilms.set(day, createAstraFilm(this.renderer, this.camera, day, this.qualityLevel === "low"));
+      this.astraFilm = this.astraFilms.get(day)!;
       return;
     }
     if (this.quality !== "high") return;
@@ -1735,7 +1747,6 @@ export class Explorer {
       return false;
     }
     this.stationScene = built;
-    for (const restore of this.astraRestore?.splice(0) ?? []) restore();
     this.skinStation();
     if (this.audio) this.startStationAudio();
     if (this.catAvatar) {
@@ -1954,6 +1965,7 @@ export class Explorer {
     if (this.station) this.avatarRig?.cancelPendingLoad();
     this.street.restore(this.scene);
     this.street.attach(null);
+    this.clearAstraSkin();
     this.streetY = null;
     this.streetTops = [];
     this.streetProbe.at.set(Infinity, 0, 0);
@@ -3879,17 +3891,56 @@ export class Explorer {
     }
   }
 
-  /** Approach-loaded lanes and deferred kits join the scene later; skin new meshes as they arrive. */
+  /**
+   * Skin pass: the area dressers first, then the global skin over what joined the world since the last pass (the
+   * whole station on the first). Approach-loaded lanes, deferred kits, the greybox and connectors join later, and
+   * the cat and riders load late; every node in the scene reports its new children, so a pass runs only when the
+   * scene gained something and only over what it gained.
+   */
   private skinStation(): void {
-    this.astraSkinAt = performance.now();
-    if (!this.astraSkin || !this.stationScene) return;
-    const root = this.stationScene.root;
-    const station = this.station?.key;
-    if (station === "shinjuku" || station === "ikebukuro") {
-      this.astraRestore.push(...runAstraDressers({ root, camera: this.camera, station, search: location.search, highQuality: this.qualityLevel !== "low" }));
+    if (!this.astraSkin || !this.stationScene || !this.station) {
+      this.astraPending = [];
+      return;
     }
-    this.astraRestore.push(applyAstraSkin(this.stationScene.root, this.station?.key === "ikebukuro"));
-    toneKeptMaterials(this.scene);
+    const root = this.stationScene.root;
+    const station = this.station.key;
+    const first = !this.astraState;
+    const added = first ? [this.scene, root] : this.astraPending.splice(0);
+    this.astraPending = [];
+    const underWorld = (o: THREE.Object3D) => {
+      for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === this.world || p === root) return true;
+      return false;
+    };
+    const skinned = first ? [this.world, root] : added.filter(underWorld);
+    this.astraBusy = true;
+    try {
+      if (skinned.length && (station === "shinjuku" || station === "ikebukuro")) {
+        this.astraRestore.push(...runAstraDressers({ root, camera: this.camera, station, search: location.search, highQuality: this.qualityLevel !== "low" }));
+      }
+      if (first) {
+        this.astraState = new AstraSkin({ day: station === "ikebukuro", ...astraStationFrame(this.station.bundle) });
+        this.astraState.applyStreet(this.street.group);
+      }
+      for (const subtree of skinned) this.astraState!.apply(subtree);
+      for (const subtree of added) {
+        toneKeptMaterials(subtree);
+        subtree.traverse((o) => {
+          if (this.astraWatched.has(o)) return;
+          this.astraWatched.add(o);
+          o.addEventListener("childadded", this.onAstraChild);
+        });
+      }
+    } finally {
+      this.astraBusy = false;
+    }
+  }
+
+  /** Put the station's own materials back before its scene is released (cached materials are reused on reopen). */
+  private clearAstraSkin(): void {
+    for (const restore of this.astraRestore.splice(0)) restore();
+    this.astraState?.restore();
+    this.astraState = null;
+    this.astraPending = [];
   }
 
   private render(dt: number): void {
@@ -3901,7 +3952,7 @@ export class Explorer {
       const ribbon = this.routeGroup.getObjectByName("route-ribbon");
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
-    if (this.astraSkin && performance.now() - this.astraSkinAt > 2000) this.skinStation();
+    if (this.astraSkin && this.astraPending.length) this.skinStation();
     if (this.composer) this.composer.render(dt);
     else if (this.astraFilm) this.astraFilm(this.scene);
     else this.renderer.render(this.scene, this.camera);
