@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { URL as NodeURL } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { createRouter, DEFAULT_PROFILE, describeRoute, routeBetween, routePolyline, type Instruction, type PolylinePoint } from "@gteki/navigation";
 import * as THREE from "three";
 import { Group, PerspectiveCamera, Quaternion, Vector3 } from "three";
@@ -10,7 +13,8 @@ import { depatoPreviewBundle } from "../../../../stations/shinjuku/scene/depato.
 import { openingPose } from "../../../../stations/shinjuku/gteki/scene.ts";
 import plan from "../../../../stations/shinjuku/data/plan.json";
 import { slabGeometry } from "../../../../stations/shinjuku/scene/build.ts";
-import { buildLayout, railingWalls, type Plan } from "../../../../stations/shinjuku/scene/layout.ts";
+import { layoutInputKey, readLayoutBake } from "../../../../stations/shinjuku/scene/layout-bake.ts";
+import { railingWalls, type Plan } from "../../../../stations/shinjuku/scene/layout.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { instructionStartsM } from "../explorer/guideSteps.ts";
 import { labelState, OcclusionSweep } from "../explorer/labelVisibility.ts";
@@ -19,12 +23,16 @@ import { App } from "./app.ts";
 
 vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false }));
 
-it("starts the next-mode cold-open guide at the B1 shop-row spawn", () => {
+it("keeps the next-mode cold-open guide on the B1 shop-row route after changing language", () => {
   const { bundle: baseBundle } = loadShinjukuBundle();
   const bundle = depatoPreviewBundle(baseBundle);
   const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
   const destination = bundle.pois.find(p => p.id === "poi:platform:oedo")!;
-  const layout = buildLayout(baseBundle, plan as Plan);
+  // The guide needs real collision geometry, but it does not need to rebuild the station layout.
+  const bake = new NodeURL("../../../../stations/shinjuku/data/layout-baked.bin", import.meta.url);
+  const snapshot = readLayoutBake(gunzipSync(readFileSync(bake)).toString("utf8"), layoutInputKey(baseBundle, plan as Plan), true);
+  if (!snapshot) throw new Error("Shinjuku layout bake is stale; run bake:layout");
+  const { layout } = snapshot;
   const level = layout.levels.find(l => l.floorId === "toei-nwd-m1")!;
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const ground = [...level.slabs, ...layout.pads, ...layout.linkStrips].filter(p => p.z === level.z)
@@ -33,33 +41,62 @@ it("starts the next-mode cold-open guide at the B1 shop-row spawn", () => {
     previewNext: true, navmeshPaths: navmesh, walkable: ground, groundTargets: ground,
     colliders: [], walls: [...level.walls, ...layout.runWalls, ...railingWalls(layout)].map(wallToRenderer),
     ray: new THREE.Raycaster(),
-    mode: "walk", clearRoute() {}, showRoute() {},
+    mode: "walk", showRoute() {}, showPois() {}, setCreditLine() {},
+    renderer: { setOpaqueSort() {} }, routeGroup: new Group(), greyboxSegments: [],
+    camera: new PerspectiveCamera(), orbit: {}, avatar: new Group(), input: {}, events: {},
+    overviewLook: { set() {} }, identityPlaced: true, arrivalBeaconTime: null,
+    pos: new Vector3(), lastAvatarPos: new Vector3(), tier: "run",
   });
-  const app = new App(document.createElement("div")) as unknown as {
+  const root = document.createElement("div");
+  const app = new App(root) as unknown as {
     coldOpen: boolean;
     explorer: Explorer;
-    s: { polyline: PolylinePoint[] };
+    s: { lang: string; polyline: PolylinePoint[]; instructions: Instruction[] };
+    layout(): void;
     computeRoute(): void;
     renderSheet(): void;
   };
-  app.coldOpen = true;
   app.explorer = explorer;
   app.renderSheet = () => {};
   Object.assign(app.s, {
     loaded: { key: "shinjuku", bundle, scene: { openingPose } }, router: createRouter(bundle),
     origin: { kind: "poi", poi: origin }, destination,
   });
+  const originalUrl = location.href;
+  const originalLang = document.documentElement.lang;
+  history.replaceState(null, "", "/?next=1&lang=ja");
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   try {
+    app.layout();
+    app.coldOpen = true;
     app.computeRoute();
     const { position } = openingPose;
     const first = app.s.polyline[0]!;
     expect(first).toBeDefined();
     expect(Math.hypot(first.x - position.x, first.y - position.y, first.z - position.z)).toBeLessThan(0.01);
+
+    root.querySelector<HTMLButtonElement>(".cold-open .primary")!.click();
+    expect(explorer.currentMode).toBe("guide");
+    explorer.seekGuide(5);
+    const pose = explorer.avatarEnu;
+    const lang = app.s.lang;
+    const instructions = app.s.instructions.map(ins => ins.text);
+    root.dispatchEvent(new Event("transitionend"));
+    root.querySelector<HTMLButtonElement>(".top-more .lang")!.click();
+
+    expect(app.s.lang).not.toBe(lang);
+    expect(app.s.polyline[0]).toEqual(first);
+    expect(explorer.currentMode).toBe("guide");
+    expect(explorer.avatarEnu).toEqual(pose);
+    expect(app.s.instructions.map(ins => ins.text)).not.toEqual(instructions);
   } finally {
+    history.replaceState(null, "", originalUrl);
+    document.documentElement.lang = originalLang;
+    vi.unstubAllGlobals();
     for (const mesh of ground) mesh.geometry.dispose();
     material.dispose();
   }
-});
+}, 15_000);
 
 it("shows the turn drawn on the B1 floor six metres before sign 2d2bc35b", () => {
   const { bundle } = loadShinjukuBundle();
