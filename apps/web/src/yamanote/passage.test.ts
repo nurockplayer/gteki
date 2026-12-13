@@ -49,6 +49,8 @@ for (const station of ["ikebukuro", "shinjuku"] as const)
           ) {
             expect(at.x).toBeCloseTo(0);
           }
+          if (Math.abs(p.bottom - at.z - wing.readers) < 0.1 && Math.abs(Math.abs(at.x) - wing.lane) > 0.001)
+            throw new Error("Guide missed the centre lane");
           if (!free(at.x, at.z)) throw new Error("Blocked at " + at.toArray().join(", "));
         }
         prev = target;

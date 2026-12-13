@@ -1011,6 +1011,8 @@ async function play() {
                 ? stairsLabel
                 : gateLabel;
     const autoPassage = auto && destination !== goal;
+    const track = offPlatform ? level + "　" + place : platformLabel;
+    if (el("track").textContent !== track) el("track").textContent = track;
     if (
       el("world").dataset.zone !== zone ||
       el("world").dataset.guiding !== String(auto) ||
@@ -1033,7 +1035,6 @@ async function play() {
       el("world").dataset.shop = String(shop);
       el("world").dataset.zone = zone;
       el("world").dataset.guiding = String(auto);
-      el("track").textContent = offPlatform ? level + "　" + place : platformLabel;
       passageBtn.textContent = auto ? t("停止", "中止", "Stop") : arcade ? "↑ " + backLabel : "↓ " + arcadeLabel;
       label("passage", passageBtn.textContent + " · G");
       el("stroll").hidden = offPlatform;

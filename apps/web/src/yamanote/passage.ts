@@ -56,7 +56,8 @@ export const circuit = [
 
 export function districtAt(x: number, depth: number) {
   if (depth >= hallLength) {
-    if (depth >= wing.split) return x < 0 ? 8 : 9;
+    if (depth >= wing.end) return x < 0 ? 8 : 9;
+    if (depth >= wing.split) return x < 0 ? 10 : 11;
     if (depth >= wing.crossing) return 7;
     if (Math.abs(x) < wing.inner) return 6;
     return x < 0 ? 10 : 11;
@@ -176,6 +177,29 @@ export type Passage = ReturnType<typeof passage>;
 // Paths are planned in XZ. The ramp height must never lift the ray above
 // cabinets or let a diagonal path cut through the stairwell's outer walls.
 export function route(start: T.Vector3, goal: T.Vector3, p: Passage, blocks: Block[]) {
+  // On a full crossing, align with the tactile strip before entering the
+  // stairs. Otherwise the shortest path hugs the inside wall and takes the
+  // same narrow outer IC lane as oncoming passengers. Players who take over
+  // mid-flight can still use any lane without first walking back to the top.
+  function branch(endpoint: T.Vector3, other: T.Vector3) {
+    if (p.bottom - endpoint.z < wing.end + radius) return;
+    if (p.bottom - other.z >= wing.split && endpoint.x * other.x > 0) return;
+    const x = Math.sign(endpoint.x) * wing.lane;
+    return {
+      hall: new T.Vector3(x, 0, p.bottom - (wing.split + wing.crossing) / 2),
+      landing: new T.Vector3(x, 0, p.bottom - wing.end - 1.2),
+    };
+  }
+  const from = branch(start, goal);
+  const to = branch(goal, start);
+  const path = stationPath(from?.hall ?? start, to?.hall ?? goal, p, blocks);
+  if (!path.length) return [];
+  if (from) path.push(from.hall, from.landing);
+  if (to) path.unshift(goal.clone(), to.landing);
+  return path;
+}
+
+function stationPath(start: T.Vector3, goal: T.Vector3, p: Passage, blocks: Block[]) {
   const descending = start.z > goal.z;
   const upper = descending ? start : goal;
   const lower = descending ? goal : start;
