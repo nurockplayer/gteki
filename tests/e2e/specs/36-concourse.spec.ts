@@ -8,7 +8,8 @@ test("concourse round trip keeps the live station, cat and stamps @phone", async
   const scene = page.locator("#world");
   const passage = page.locator("#passage");
   const zone = (name: string) => expect(scene).toHaveAttribute("data-zone", name, { timeout: 140_000 });
-  const guiding = (value: boolean) => expect(scene).toHaveAttribute("data-guiding", String(value), { timeout: 120_000 });
+  const guiding = (value: boolean) =>
+    expect(scene).toHaveAttribute("data-guiding", String(value), { timeout: 120_000 });
   await zone("platform");
   const url = page.url();
   const canvas = await scene.locator("canvas").elementHandle();
@@ -28,6 +29,16 @@ test("concourse round trip keeps the live station, cat and stamps @phone", async
   await guiding(false);
   await expect(page.locator("#hint")).toContainText("B1");
   await page.locator("#camera").click();
+  const circuit = page.locator("#circuit");
+  await expect(circuit).toContainText(isMobile ? "Star Clock" : "Owl Square");
+  for (const stop of [0, 1, 2, 3, 4, 5, 0]) {
+    await circuit.click();
+    await guiding(true);
+    await guiding(false);
+    await expect(scene).toHaveAttribute("data-district", String(stop));
+    await expect(scene).toHaveAttribute("data-shop", "-1");
+    await expect(page.locator("#hint")).toContainText("B1");
+  }
   await passage.click();
   await zone("gates");
   await zone("stairs");

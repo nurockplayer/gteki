@@ -2,7 +2,21 @@ import * as T from "three";
 import { Kit, pavement, type Platform } from "../../../../stations/shared/yamanote/kit.ts";
 import { ink, poster } from "../../../../stations/shared/yamanote/graphics.ts";
 import { arcade } from "./arcade.ts";
-import { type Passage, counters, gateAt, hallHalf, hallLength, lanes, pierRows, throat } from "./passage.ts";
+import { buildCourt } from "./court.ts";
+import {
+  type Passage,
+  counters,
+  gateAt,
+  hallHalf,
+  courtHalf,
+  courtStart,
+  monumentAt,
+  marketAt,
+  hallLength,
+  lanes,
+  pierRows,
+  throat,
+} from "./passage.ts";
 
 const steel = 0xc0c8c8,
   inkBlue = 0x202c33,
@@ -350,7 +364,8 @@ function tactile(b: Kit) {
   ] as const) {
     b.box(0, 0.002, -(start + end) / 2, 0.347, 0.014, end - start, 0xe5a32c);
     for (let i = 0; i < Math.floor((end - start) / 0.32); i++) {
-      for (const x of [-0.112, -0.04, 0.04, 0.112]) b.box(x, 0.014, -start - 0.16 - i * 0.32, 0.032, 0.014, 0.26, 0xffce37);
+      for (const x of [-0.112, -0.04, 0.04, 0.112])
+        b.box(x, 0.014, -start - 0.16 - i * 0.32, 0.032, 0.014, 0.26, 0xffce37);
     }
   }
   for (const at of [0.39, 7.63, 10.76, 19, 34]) {
@@ -374,7 +389,14 @@ export function concourse(spec: Platform, p: Passage, hdr: boolean, camera: T.Ca
   fareLine(hall);
   arcade(hall);
   tactile(hall);
-  const tile = pavement({ ...spec, width: hallHalf * 2, length: hallLength }, hdr, true);
+  const court = buildCourt(spec);
+  hall.root.add(court.root);
+  // One coplanar reflector covers both rooms, including the wider side aisles.
+  const tile = pavement({ ...spec, width: courtHalf * 2, length: hallLength }, hdr, {
+    courtStart,
+    monumentAt,
+    marketAt,
+  });
   tile.position.z = -hallLength / 2;
   const draw = tile.onBeforeRender;
   tile.onBeforeRender = function (renderer, scene, eye, geometry, material, group) {
@@ -397,6 +419,8 @@ export function concourse(spec: Platform, p: Passage, hdr: boolean, camera: T.Ca
   function update(dt: number, pos: T.Vector3, travellers: T.Vector3[]) {
     hall.root.visible = pos.z < p.lip + 4;
     if (!hall.root.visible) return false;
+    court.root.visible = pos.z < p.bottom + 6;
+    if (court.root.visible) court.update(dt);
     const dz = Math.abs(pos.z - p.gates);
     for (const [i, x] of lanes.entries()) {
       const open =
@@ -414,5 +438,5 @@ export function concourse(spec: Platform, p: Passage, hdr: boolean, camera: T.Ca
     }
     return false;
   }
-  return { root, hall: hall.root, update };
+  return { root, hall: hall.root, court: court.root, update };
 }
