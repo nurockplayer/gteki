@@ -9,7 +9,9 @@ import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { astraShellMark, markAstraShell, type AstraShellBand } from "@gteki/scene-api";
 import { astraFinishFor, astraNoiseGLSL } from "./astraSkin.ts";
-import { ceilingIndex, eyeLevelMirror, luminaireGrid, luminaires, mirrorFloor, HOUSING_LENGTH, ROW_PITCH } from "./astraKit.ts";
+import {
+  ceilingIndex, eyeLevelMirror, luminaireGrid, luminaires, mirrorFloor, planFadeGLSL, planFadeUniforms, soffitMaterial, HOUSING_LENGTH, type PlanFade,
+} from "./astraKit.ts";
 
 /** The hall runs 20° off east (central-look.ts alongX/alongY), i.e. (cos 20°, sin 20°) in renderer x/z. */
 const AXIS = new THREE.Vector2(Math.cos(Math.PI / 9), Math.sin(Math.PI / 9));
@@ -84,19 +86,8 @@ export function hallTriangles(mesh: THREE.Mesh, rect: HallRect, keep: (normal: T
   return out;
 }
 
-const edgeGLSL = /* glsl */ `
-  uniform vec4 ikbRect;
-  uniform vec2 ikbAxis;
-  // 1 inside the hall, 0 at its edge: the overlays hand over to the station's own look.
-  float ikbEdge(vec2 p){
-    vec2 h = vec2(dot(p, ikbAxis), dot(p, vec2(-ikbAxis.y, ikbAxis.x)));
-    vec2 d = min(h-ikbRect.xy, ikbRect.zw-h);
-    return smoothstep(0., ${FADE_M.toFixed(2)}, min(d.x, d.y));
-  }`;
-const rectUniforms = (rect: HallRect) => ({
-  ikbRect: { value: new THREE.Vector4(rect.along[0], rect.across[0], rect.along[1], rect.across[1]) },
-  ikbAxis: { value: rect.axis },
-});
+/** The overlays hand over to the station's own look over the last FADE_M metres inside the hall. */
+const hallFade = (rect: HallRect): PlanFade => ({ axis: rect.axis, along: rect.along, across: rect.across, width: FADE_M });
 
 /**
  * Honed grey stone over the skin's warm day tile: a multiply pass, so the bake, grout and lamp pools stay.
@@ -105,7 +96,7 @@ const rectUniforms = (rect: HallRect) => ({
 function stoneTint(rect: HallRect, mirror: boolean) {
   return new THREE.ShaderMaterial({
     name: "astra-ikb-stone",
-    uniforms: { ...rectUniforms(rect), tint: { value: mirror ? new THREE.Vector3(0.8, 0.86, 0.95) : new THREE.Vector3(0.71, 0.77, 0.85) } },
+    uniforms: { ...planFadeUniforms(hallFade(rect)), tint: { value: mirror ? new THREE.Vector3(0.8, 0.86, 0.95) : new THREE.Vector3(0.71, 0.77, 0.85) } },
     vertexShader: /* glsl */ `
       varying vec3 world;
       void main(){
@@ -115,14 +106,14 @@ function stoneTint(rect: HallRect, mirror: boolean) {
     fragmentShader: /* glsl */ `
       varying vec3 world;
       uniform vec3 tint;
-      ${edgeGLSL}
+      ${planFadeGLSL(hallFade(rect))}
       ${astraNoiseGLSL}
       void main(){
         vec2 p = world.xz;
         // Slabs vary a little in tone, like honed granite; the cloud is broad, never a pattern.
         float cloud = noise(p*.35)*.6+noise(p*1.7)*.4;
         vec3 m = tint*(.95+.09*cloud);
-        gl_FragColor = vec4(mix(vec3(1.), m, ikbEdge(p)), 1.);
+        gl_FragColor = vec4(mix(vec3(1.), m, astraFade(p)), 1.);
       }`,
     transparent: true,
     depthWrite: false,
@@ -134,65 +125,8 @@ function stoneTint(rect: HallRect, mirror: boolean) {
   });
 }
 
-/**
- * The rally's concourse soffit in an off-white, a hair warm: a 0.6 m panel grid along the hall with
- * fine seams, lit evenly with a gentle lift under each luminaire row; it fades into the old ceiling at the hall edge.
- */
-function soffit(rect: HallRect, rowOffset: number) {
-  return new THREE.ShaderMaterial({
-    name: "astra-ikb-soffit",
-    uniforms: { ...rectUniforms(rect), axis: { value: AXIS }, rowOffset: { value: rowOffset } },
-    vertexShader: /* glsl */ `
-      varying vec3 world;
-      void main(){
-        world = (modelMatrix*vec4(position,1.)).xyz;
-        gl_Position = projectionMatrix*viewMatrix*vec4(world,1.);
-      }`,
-    fragmentShader: /* glsl */ `
-      varying vec3 world;
-      uniform vec2 axis;
-      uniform float rowOffset;
-      ${edgeGLSL}
-      ${astraNoiseGLSL}
-      void main(){
-        vec2 p = world.xz;
-        float along = dot(p, axis), across = dot(p, vec2(-axis.y, axis.x));
-        vec2 g = vec2(along, across)/.6;
-        vec2 d = abs(fract(g)-.5)*.6;
-        vec2 w = fwidth(g)*.6;
-        float seam = max(1.-smoothstep(.004, .004+w.x*1.5, .3-d.x), 1.-smoothstep(.004, .004+w.y*1.5, .3-d.y));
-        float tone = .97+.05*hash(floor(g))+.03*noise(p*.8);
-        float row = abs(mod(across-rowOffset+${(ROW_PITCH / 2).toFixed(2)}, ${ROW_PITCH.toFixed(2)})-${(ROW_PITCH / 2).toFixed(2)});
-        float lit = .8+.28*exp(-row*row*.9);
-        vec3 c = vec3(.6,.588,.556)*tone*lit*(1.-.22*seam);
-        float dist = distance(world, cameraPosition);
-        c = mix(c, vec3(.27,.26,.237), smoothstep(5.,48.,dist)*.33);
-        gl_FragColor = vec4(c, ikbEdge(p));
-        #include <colorspace_fragment>
-      }`,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  });
-}
-
 /** The kit's mirror strength here: Ikebukuro's lamps sit lower over a paler stone, so the full sheen reads wet. */
 const MIRROR_STRENGTH = 0.7;
-
-/**
- * Fade the kit's floor mirror out at the hall edge and soften it (its shader is the kit's; patched in place,
- * or left whole when its text has changed).
- */
-function fadeMirror(mirror: Reflector, rect: HallRect): boolean {
-  const material = mirror.material as THREE.ShaderMaterial;
-  const [head, main] = material.fragmentShader.split("void main(){");
-  if (!head || !main || !main.includes("vec2 p = world.xz;")) return false;
-  Object.assign(material.uniforms, rectUniforms(rect));
-  material.fragmentShader = `${head}${edgeGLSL}\nvoid main(){` +
-    main.replace(/\bstrength\b/g, "ikbStrength").replace("vec2 p = world.xz;", `vec2 p = world.xz;\n        float ikbStrength = strength*ikbEdge(p)*${MIRROR_STRENGTH.toFixed(2)};`);
-  return true;
-}
 
 /** The dark skirt as skin bands (axis-aligned boxes only, so two boxes cover the hall). */
 const skirt = (floorY: number, height: number, color: number): AstraShellBand[] =>
@@ -270,14 +204,12 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   const stone = overlay(floorPositions, stoneMaterial, "astra-ikb-stone", 0.9);
   root.attach(stone);
   added.push(stone);
-  let mirrorFaded = false;
   if (reflect && floorPositions.length) {
     const flat = new THREE.BufferGeometry();
     flat.setAttribute("position", new THREE.Float32BufferAttribute(floorPositions, 3));
     const source = new THREE.Mesh(flat);
-    const mirror = mirrorFloor([source], floorY, "astra-ikb-mirror");
+    const mirror = mirrorFloor([source], floorY, "astra-ikb-mirror", { strength: MIRROR_STRENGTH, fade: hallFade(rect) });
     flat.dispose();
-    mirrorFaded = fadeMirror(mirror, rect);
     eyeLevelMirror(mirror, camera, floorY - 0.5, floorY + 5.5);
     // Only while the eye is in or near the hall: from the far gates it is in view but never seen, and each
     // reflection pass draws the station again.
@@ -290,14 +222,18 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     added.push(mirror);
   }
 
-  // Soffit: the level ceilings over the concourse, 3 mm below the old surface.
+  // Soffit: the level ceilings over the concourse, 3 mm below the old surface, in the kit's off-white panel
+  // finish (a hair warm), fading into the old ceiling at the hall edge.
   const low = floorY + CEILING_BAND[0], high = floorY + CEILING_BAND[1];
-  const ceilingPositions = hallTriangles(ceiling, rect, (n, y) => Math.abs(n.y) > 0.95 && y > low && y < high);
+  const ceilingPositions = hallTriangles(ceiling, rect, (n, y) => Math.abs(n.y) > 0.992 && y > low && y < high);
   for (let i = 1; i < ceilingPositions.length; i += 3) ceilingPositions[i]! -= 0.003;
   const rowOffset = 0;
-  const soffitMaterial = soffit(rect, rowOffset);
-  owned.push(soffitMaterial);
-  const soffitMesh = overlay(ceilingPositions, soffitMaterial, "astra-ikb-soffit", 0);
+  const soffit = soffitMaterial(AXIS, rowOffset, "astra-ikb-soffit", { finish: "panel", fade: hallFade(rect) });
+  Object.assign(soffit, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  owned.push(soffit);
+  const soffitMesh = overlay(ceilingPositions, soffit, "astra-ikb-soffit", 0);
+  // The kit's soffit reads the surface normal (level soffit vs slope).
+  soffitMesh.geometry.computeVertexNormals();
   root.attach(soffitMesh);
   added.push(soffitMesh);
 
@@ -331,7 +267,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
 
   root.userData.astraIkebukuro = {
     floorTris: floorPositions.length / 9, ceilingTris: ceilingPositions.length / 9, fixtures: spots.length,
-    hiddenFixtures: fixturesMesh?.userData.astraIkbHiddenFixtures ?? 0, mirror: reflect, mirrorFaded, skirts: swapped.length,
+    hiddenFixtures: fixturesMesh?.userData.astraIkbHiddenFixtures ?? 0, mirror: reflect, skirts: swapped.length,
   };
 
   return () => {

@@ -53,6 +53,7 @@ CladdingBands	interface	apps/web/src/explorer/astraKit.ts
 FIXTURE_PITCH	const	apps/web/src/explorer/astraKit.ts
 HOUSING_LENGTH	const	apps/web/src/explorer/astraKit.ts
 LAMP_LENGTH	const	apps/web/src/explorer/astraKit.ts
+PlanFade	interface	apps/web/src/explorer/astraKit.ts
 ROW_PITCH	const	apps/web/src/explorer/astraKit.ts
 RallyFinish	type	apps/web/src/explorer/astraKit.ts
 axisField	function	apps/web/src/explorer/astraKit.ts
@@ -66,6 +67,8 @@ luminaireGrid	function	apps/web/src/explorer/astraKit.ts
 luminaires	function	apps/web/src/explorer/astraKit.ts
 markPiers	function	apps/web/src/explorer/astraKit.ts
 mirrorFloor	function	apps/web/src/explorer/astraKit.ts
+planFadeGLSL	function	apps/web/src/explorer/astraKit.ts
+planFadeUniforms	function	apps/web/src/explorer/astraKit.ts
 rallyFinish	function	apps/web/src/explorer/astraKit.ts
 soffitMaterial	function	apps/web/src/explorer/astraKit.ts
 stripsUnder	function	apps/web/src/explorer/astraKit.ts
