@@ -11,6 +11,38 @@ export const hallHalf = 6.84,
   throat = 2.13,
   gateAt = 9.2,
   spacing = 1.4;
+// Beyond the mural a through-shop and a junction connect two parallel galleries.
+// Their stairs share a footprint, with opposite rises on each side of the wall.
+export const wing = {
+  lane: 8.64,
+  inner: 5.9,
+  outer: 11.38,
+  shop: 73.8,
+  shopHalf: 2.4,
+  crossing: 82.8,
+  split: 91.8,
+  readers: 93.8,
+  start: 96,
+  flight: 3.75,
+  landing: 1.5,
+  steps: 12,
+  rise: 1.98,
+  get end() {
+    return this.start + 2 * this.flight + this.landing;
+  },
+  limit: 114.8,
+};
+export const destinations = [
+  { x: 0, z: -wing.shop + 0.2, lookX: 0, lookZ: -wing.shop - wing.shopHalf },
+  { x: 0, z: -86.3, lookX: 0, lookZ: -wing.split },
+  { x: -6.3, z: -109.8, lookX: -7.2, lookZ: -128 },
+  { x: 5.85, z: -108.25, lookX: 5.85, lookZ: -116 },
+];
+export function wingHeight(x: number, depth: number) {
+  const d = depth - wing.start;
+  const slope = (at: number) => T.MathUtils.clamp(at / wing.flight, 0, 1);
+  return (x < 0 ? 1 : -1) * wing.rise * (slope(d) + slope(d - wing.flight - wing.landing));
+}
 // Stops are in hall-local coordinates. Each looks at a scene landmark,
 // independent of the route chosen to reach it.
 export const circuit = [
@@ -23,6 +55,12 @@ export const circuit = [
 ];
 
 export function districtAt(x: number, depth: number) {
+  if (depth >= hallLength) {
+    if (depth >= wing.split) return x < 0 ? 8 : 9;
+    if (depth >= wing.crossing) return 7;
+    if (Math.abs(x) < wing.inner) return 6;
+    return x < 0 ? 10 : 11;
+  }
   if (depth < courtStart) return -1;
   if (depth < marketAt - 4.66) return 0;
   if (depth > marketAt + 4.66) return 3;
@@ -63,7 +101,8 @@ export function passage(spec: Platform, drop: number) {
     run = flight * flights + (flights - 1) * landing;
   const bottom = lip - run;
   const gates = bottom - gateAt;
-  function height(z: number) {
+  function height(z: number, x = 0) {
+    if (z < bottom) return wingHeight(x, bottom - z) - drop;
     let h = 0;
     for (let i = 0; i < flights; i++)
       h += T.MathUtils.clamp((z - bottom - i * (flight + landing)) / flight, 0, 1) * steps * rise;
@@ -110,9 +149,25 @@ export function passage(spec: Platform, drop: number) {
   }
   obstacle(0, bottom - monumentAt, 3.32, 3.32);
   obstacle(0, bottom - marketAt, 6.52, 9.32);
+  // A rectangular outer bound plus solid infill keeps the visibility graph,
+  // manual movement and camera probes in agreement at the concave corners.
+  const { inner, outer, shop, shopHalf, crossing, split, readers, end, limit, lane } = wing;
+  function wall(x: number, w: number, from: number, to: number) {
+    obstacle(x, bottom - (from + to) / 2, w, to - from);
+  }
+  wall(0, 2 * inner, hallLength - 0.28, shop - shopHalf);
+  wall(0, 2 * inner, shop + shopHalf, crossing);
+  wall(0, 2 * inner, split - 0.19, end);
+  wall(0, 0.64, end, limit);
+  for (const s of [-1, 1]) {
+    wall((s * (courtHalf + outer)) / 2, courtHalf - outer, hallLength, limit);
+    wall(s * (lane + 2.47), 0.54, split, end);
+    wall(s * (lane - 2.47), 0.54, split, end);
+    for (const offset of [0.7, 2.1]) obstacle(lane + s * offset, bottom - readers, 0.42, 2.14);
+  }
   const inside = (x: number, z: number, r = radius) => {
     const width = z >= lip ? half - 0.21 : z <= bottom ? courtHalf : throat;
-    return Math.abs(x) <= width - r && z <= -lip - 0.23 - r && z >= bottom - hallLength + 0.12 + r;
+    return Math.abs(x) <= width - r && z <= -lip - 0.23 - r && z >= bottom - limit + r;
   };
   return { lip, drop, steps, flights, flight, rise, tread, landing, run, bottom, gates, zone, height, blocks, inside };
 }

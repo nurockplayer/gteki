@@ -5,6 +5,8 @@ import shinjuku from "../../../../stations/shinjuku/data/rail/jr-yamanote.json";
 import ikebukuro from "../../../../stations/ikebukuro/data/rail/jr.json";
 import {
   counters,
+  destinations,
+  wing,
   circuit,
   courtHalf,
   courtStart,
@@ -64,6 +66,8 @@ for (const station of ["ikebukuro", "shinjuku"] as const)
     });
     it.each([true, false])("keeps pedestrians clear during rushes and stops (low=%s)", (low) => {
       const flow = footTraffic(day, low);
+      const metro = new Set<number>(),
+        street = new Set<number>();
       const seen = new Set<number>(),
         serving = new Set<number>();
       for (let i = 0; i < 2700; i++) {
@@ -73,10 +77,16 @@ for (const station of ["ikebukuro", "shinjuku"] as const)
           const { x, z } = position;
           if (!Number.isFinite(x + z + yaw) || !free(x, p.bottom + z))
             throw new Error("Pedestrian " + id + " at " + [x, z, yaw]);
+          if (-z > wing.start) {
+            if (Math.abs(position.y - p.height(p.bottom + z, x) - drop) > 1e-5) throw new Error("Pedestrian off level");
+            if (-z > wing.end) (x < 0 ? street : metro).add(id);
+          }
           if (Math.abs(z + gateAt) < 0.1) seen.add(id);
           if (interest > 0.9) serving.add(id);
         }
       }
+      expect(metro.size).toBe(low ? 6 : 10);
+      expect(street.size).toBe(low ? 6 : 10);
       expect(seen.size).toBe(low ? 16 : 28);
       expect(serving.size).toBeGreaterThan(seen.size / 2);
     });
@@ -141,6 +151,31 @@ for (const station of ["ikebukuro", "shinjuku"] as const)
           expectClearPath(stop, stops[(i + 1) % stops.length]!, true);
           expectClearPath(stop, platform);
         }
+      }
+    });
+    it("loops through the shop and crossing and connects both levels without cutting across the stairs", () => {
+      const stops = [...circuit.slice(3, 4), ...destinations].map(
+        ({ x, z }) => new Vector3(x, p.height(p.bottom + z, x), p.bottom + z),
+      );
+      const platform = new Vector3(0.5, 0, p.lip + 5.35);
+      for (const [i, stop] of stops.entries()) {
+        expect(districtAt(stop.x, p.bottom - stop.z)).toBe(i === 0 ? 3 : 5 + i);
+        for (const target of [platform, ...stops]) if (target !== stop) expectClearPath(stop, target, true);
+      }
+      for (const depth of [wing.shop, 87.3])
+        for (let x = -wing.lane; x < wing.lane; x += 0.15) expect(free(x, p.bottom - depth)).toBe(true);
+      for (const depth of [hallLength, wing.crossing - 1, wing.split + 1, wing.end + 1])
+        expect(free(0, p.bottom - depth)).toBe(false);
+      for (const s of [-1, 1]) {
+        const x = s * wing.lane;
+        expect(free(x, p.bottom - wing.readers)).toBe(true);
+        expect(free(x + 0.7, p.bottom - wing.readers)).toBe(s < 0);
+        for (let depth = wing.start; depth < wing.end; depth += 0.05) {
+          const y = p.height(p.bottom - depth, x);
+          expect(Math.abs(y - p.height(p.bottom - depth - 0.05, x))).toBeLessThan(0.027);
+        }
+        expect(p.height(p.bottom - wing.end, x)).toBeCloseTo(-drop - s * 2 * wing.rise);
+        expect(p.height(p.bottom - wing.start - wing.flight - 0.9, x)).toBeCloseTo(-drop - s * wing.rise);
       }
     });
     it("can guide from either floor past the piers, counters and ticket machines", () => {

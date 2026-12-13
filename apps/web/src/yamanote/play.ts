@@ -22,6 +22,9 @@ import {
   shopRows,
   hallHalf,
   circuit,
+  destinations,
+  wing,
+  hallLength,
   courtStart,
   marketAt,
   courtPiers,
@@ -128,6 +131,9 @@ const backLabel = t("回月台", "ホーム", "Platform");
 const stairsLabel = t("連絡樓梯", "連絡階段", "Stairs");
 const passageBtn = el("passage");
 const circuitBtn = el("circuit");
+const connections = el("connections");
+const wayfinding = el("wayfinding");
+connections.querySelector("span")!.textContent = t("出口・轉乘", "出口・乗換", "Exits & lines");
 const squares = [
   day ? t("貓頭鷹廣場", "ふくろう広場", "Owl Square") : t("星時計廣場", "星時計広場", "Star Clock"),
   t("手打蕎麥麵", "手打ち蕎麦", "Soba counter"),
@@ -135,6 +141,12 @@ const squares = [
   day ? t("池袋壁畫", "池袋の壁画", "Owl mural") : t("新宿壁畫", "新宿の壁画", "Skyline mural"),
   t("甘味處", "甘味処", "Sweet shop"),
   t("現炸天婦羅", "揚げたて", "Tempura"),
+  day ? t("旅行書店", "旅の書店", "Travel Books") : t("夜間唱片行", "夜のレコード", "Night Records"),
+  t("轉乘大廳", "乗換広場", "Transfer hall"),
+  day ? t("西口廣場", "西口広場", "West Plaza") : t("西口街頭", "西口駅前", "West Exit"),
+  day ? t("有樂町線", "有楽町線", "Yurakucho Line") : t("大江戶線", "大江戸線", "Oedo Line"),
+  t("西口通道", "西口通路", "West Passage"),
+  t("轉乘通道", "乗換通路", "Metro Passage"),
 ];
 link("explore").href = exploreUrl(day ? { jump: "central" } : { open: "world" });
 link("cross").textContent = day
@@ -511,7 +523,22 @@ async function play() {
   const blocks = [...platform.blocks, ...layout.blocks];
   const arcadeGoal = new T.Vector3(0, -drop, layout.bottom - 24.7);
   const upstairs = new T.Vector3(0.5, 0, layout.lip + 5.35);
-  const stops = circuit.map(({ x, z }) => new T.Vector3(x, -drop, layout.bottom + z));
+  const sights = [...circuit, ...destinations];
+  const stops = sights.map(({ x, z }) => new T.Vector3(x, layout.height(layout.bottom + z, x), layout.bottom + z));
+  const choices = [8, 9, 7, 6, 3].map((index) => {
+    const button = document.createElement("button");
+    const badge = document.createElement("b");
+    badge.textContent = index === 8 ? "1F" : index === 9 ? "B2" : "B1";
+    if (index === 8) badge.style.background = "#ffce44";
+    if (index === 9) badge.style.background = day ? "#e4c285" : "#ff9fbf";
+    button.append(badge, squares[index]!);
+    button.onclick = () => {
+      wayfinding.hidePopover();
+      if (!auto && !transfer) visitStop(index);
+    };
+    wayfinding.append(button);
+    return { index, button };
+  });
   let nextStop = 0;
   let path: T.Vector3[] = [];
   let destination = goal;
@@ -523,11 +550,29 @@ async function play() {
   }
   function visitStop(index: number) {
     const target = stops[index]!;
-    const stop = circuit[index]!;
+    const stop = sights[index]!;
     // Keep the lettering in frame on a narrow screen. In first person walk
     // to the outer gallery. The cat's following camera already sits farther back.
-    if (stop.x) target.x = camera.aspect < 0.7 ? Math.sign(stop.x) * (first ? 10.06 : 7.69) : stop.x;
+    if (index < circuit.length && stop.x)
+      target.x = camera.aspect < 0.7 ? Math.sign(stop.x) * (first ? 10.06 : 7.69) : stop.x;
+    if (stop === destinations[3]) target.z = layout.bottom + stop.z + (first && camera.aspect < 0.7 ? 1.56 : 0);
     if (body.position.distanceTo(target) > 0.22) guide(target);
+  }
+  // The straight line between the street and the Metro cuts through a wall.
+  // Count the remaining turns (paths are stored goal first).
+  function metresLeft() {
+    let prev = body.position;
+    let distance = 0;
+    for (let i = path.length - 1; i >= 0; i--) {
+      const next = path[i]!;
+      distance += Math.hypot(
+        next.x - prev.x,
+        next.z - prev.z,
+        layout.height(next.z, next.x) - layout.height(prev.z, prev.x),
+      );
+      prev = next;
+    }
+    return Math.ceil(distance);
   }
   function visit() {
     if (transfer) return;
@@ -743,6 +788,13 @@ async function play() {
     if (!front) return;
     // Only the first visible sign can take us to its own shop. Never
     // widen the occlusion tolerance for unrelated pillars or people.
+    const link = front.object.userData.destination;
+    if (typeof link === "number") {
+      // Both arrows on the station mural are independent touch targets.
+      const u = front.uv?.x ?? 0.5;
+      visitStop(link === 7 && u < 0.32 ? 8 : link === 7 && u > 0.68 ? 9 : link);
+      return;
+    }
     const entrance = front.object.userData.shopEntrance as { side: number; z: number } | undefined;
     if (entrance && front.distance <= 21) {
       guide(new T.Vector3(entrance.side * (hallHalf + 2), -drop, layout.bottom + entrance.z));
@@ -750,6 +802,7 @@ async function play() {
     }
     const { x, y, z } = front.point;
     const depth = layout.bottom - z;
+    if (depth >= hallLength) return;
     if (depth >= courtStart) {
       if (y + drop < 0.04 || y + drop > 4.1) return;
       const district = districtAt(x, depth);
@@ -822,7 +875,7 @@ async function play() {
         const shopYaw = Math.atan2(hallHalf, pos.z - layout.bottom + shopRows[2]!);
         wanted += Math.atan2(Math.sin(shopYaw - wanted), Math.cos(shopYaw - wanted)) * turn;
       }
-      const stop = circuit[stops.indexOf(destination)];
+      const stop = sights[stops.indexOf(destination)];
       let aim = first ? -0.05 : 0.036;
       if (stop) {
         const turn = 1 - T.MathUtils.smoothstep(pos.distanceTo(destination), 1.9, 5.4);
@@ -844,7 +897,7 @@ async function play() {
     if (free(x, z)) pos.set(x, 0, z);
     else if (free(x, oz)) pos.x = x;
     else if (free(ox, z)) pos.z = z;
-    pos.y = layout.height(pos.z);
+    pos.y = layout.height(pos.z, pos.x);
     const dist = Math.hypot(pos.x - ox, pos.z - oz);
     if (dist > 0.00001) {
       const heading = Math.atan2(ox - pos.x, oz - pos.z);
@@ -870,10 +923,10 @@ async function play() {
     }
     camera.position.copy(pos).addScaledVector(forward, -boom);
     // Look a few treads ahead, keeping the cat framed across the landings.
-    const dy = layout.height(pos.z + forward.z * 2.6) - layout.height(pos.z - forward.z * 2.6);
+    const dy = layout.height(pos.z + forward.z * 2.6, pos.x) - layout.height(pos.z - forward.z * 2.6, pos.x);
     incline = T.MathUtils.damp(incline, Math.atan2(dy, 5.2), 12, dt);
     const eye = first ? 1.58 : 0.45 + boom * (0.215 - Math.sin(pitch) * 0.69);
-    const floor = layout.height(camera.position.z);
+    const floor = layout.height(camera.position.z, camera.position.x);
     camera.position.y = T.MathUtils.clamp(pos.y + eye - Math.tan(incline) * boom, floor + 0.34, floor + 2.66);
     camera.rotation.set(T.MathUtils.clamp(pitch + incline, -1.32, 1.22), yaw, 0, "YXZ");
     camera.updateMatrixWorld();
@@ -904,7 +957,7 @@ async function play() {
     const below = body.position.z < layout.lip;
     if (!below && opened !== state.open) audio.melody(state.open ? [659, 784, 988] : [784, 660]);
     opened = state.open;
-    audio.update(state.speed * T.MathUtils.smoothstep(body.position.y, -drop, 0));
+    audio.update(state.speed * T.MathUtils.smoothstep(body.position.z, layout.bottom, layout.lip));
     for (const [i, passenger] of commuters.entries()) {
       const sway = seconds * 1.13 + i * 3;
       passenger.rotation.z = 0.012 * Math.sin(sway);
@@ -939,40 +992,51 @@ async function play() {
     }
     outside.visible = body.position.z > layout.bottom - 3.3;
     const zone = layout.zone(body.position.z);
-    const b1 = zone !== "platform";
+    const offPlatform = zone !== "platform";
     const arcade = zone === "arcade";
     const shop = arcade ? shopAt(day, body.position.x, body.position.z - layout.bottom) : -1;
     const depth = layout.bottom - body.position.z;
     const district = districtAt(body.position.x, depth);
+    const level = !offPlatform ? "JR" : depth < wing.end ? "B1" : body.position.x < 0 ? "1F" : "B2";
     const place =
       shop >= 0
         ? shopName(shop, language === "en")
-        : district >= 0
-          ? squares[district]!
-          : arcade
-            ? arcadeLabel
-            : zone === "stairs"
-              ? stairsLabel
-              : gateLabel;
+        : depth >= wing.start && depth < wing.end
+          ? stairsLabel
+          : district >= 0
+            ? squares[district]!
+            : arcade
+              ? arcadeLabel
+              : zone === "stairs"
+                ? stairsLabel
+                : gateLabel;
     const autoPassage = auto && destination !== goal;
     if (
       el("world").dataset.zone !== zone ||
       el("world").dataset.guiding !== String(auto) ||
       el("world").dataset.district !== String(district) ||
+      el("world").dataset.level !== level ||
       el("world").dataset.shop !== String(shop)
     ) {
       el("world").dataset.district = String(district);
-      nextStop = (district + 1) % stops.length;
+      el("world").dataset.level = level;
+      nextStop = district >= circuit.length ? 3 : (district + 1) % circuit.length;
+      connections.hidden = auto || !arcade;
+      if (connections.hidden) wayfinding.hidePopover?.();
+      for (const choice of choices) {
+        if (choice.index === district) choice.button.setAttribute("aria-current", "location");
+        else choice.button.removeAttribute("aria-current");
+      }
       circuitBtn.hidden = auto || !arcade;
       circuitBtn.querySelector("span")!.textContent = squares[nextStop]!;
       label("circuit", t("帶路到", "案内", "Guide to ") + squares[nextStop] + " · L");
       el("world").dataset.shop = String(shop);
       el("world").dataset.zone = zone;
       el("world").dataset.guiding = String(auto);
-      el("track").textContent = b1 ? "B1　" + place : platformLabel;
+      el("track").textContent = offPlatform ? level + "　" + place : platformLabel;
       passageBtn.textContent = auto ? t("停止", "中止", "Stop") : arcade ? "↑ " + backLabel : "↓ " + arcadeLabel;
       label("passage", passageBtn.textContent + " · G");
-      el("stroll").hidden = b1;
+      el("stroll").hidden = offPlatform;
     }
     const ride = stamps.has(number);
     const toShop = autoPassage ? shopAt(day, destination.x, destination.z - layout.bottom) : -1;
@@ -980,11 +1044,11 @@ async function play() {
       squares[stops.indexOf(destination)] ??
       (toShop >= 0 ? shopName(toShop, language === "en") : destination === arcadeGoal ? arcadeLabel : backLabel);
     const hint = autoPassage
-      ? nextPlace + "　" + Math.ceil(destination.distanceTo(body.position)) + " m"
+      ? nextPlace + "　" + metresLeft() + " m"
       : arcade && shop < 0 && district === -1 && !auto
         ? t("B1　點店面進店", "B1　店をタップ", "B1　Tap a storefront")
-        : b1 && !auto
-          ? "B1　" + place
+        : offPlatform && !auto
+          ? level + "　" + place
           : ride
             ? near
               ? opened
@@ -994,7 +1058,7 @@ async function play() {
             : t("尋找紅色集章台", "赤いスタンプ台へ", "Find the red desk");
     const title = autoPassage
       ? t("停止帶路", "中止", "Stop")
-      : b1 && !auto
+      : offPlatform && !auto
         ? ride
           ? t("去乘車", "乗車", "Train")
           : t("回去集章", "集める", "Rally")
