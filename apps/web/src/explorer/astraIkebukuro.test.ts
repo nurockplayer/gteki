@@ -42,6 +42,11 @@ describe("kit options used by the Ikebukuro overlays", () => {
     expect(plain).toBe(source(mirrorFloor([new THREE.Mesh(geometry)], 0, "astra-b1-mirror", {})));
     expect(plain).not.toMatch(/astraFade|mirrorStrength/);
     expect(tuned).toMatch(/float mirrorStrength = strength\*0\.700\*astraFade\(p\);/);
+    expect(plain).toMatch(/float\(j\)\*\.0035, float\(i\)\*\.0055/);
+    expect(plain).not.toMatch(/dot\(r, vec3/);
+    const soft = source(mirrorFloor([new THREE.Mesh(geometry)], 0, "m", { neutral: 1, blur: 2 }));
+    expect(soft).toMatch(/float\(j\)\*\.0070, float\(i\)\*\.0110/);
+    expect(soft).toMatch(/r = mix\(r, vec3\(dot\(r, vec3\(\.2126,\.7152,\.0722\)\)\), 1\.000\);/);
     const timber = soffitMaterial(axis, 0), panel = soffitMaterial(axis, 0, "p", { finish: "panel", fade });
     expect(timber.fragmentShader).toBe(soffitMaterial(axis, 0, "astra-b1-soffit", {}).fragmentShader);
     expect(timber.fragmentShader).not.toMatch(/PANEL|astraFade/);
