@@ -180,21 +180,46 @@ export function axisField(strips: CeilingStrip[], box: THREE.Box3): AxisField | 
   };
 }
 
+/** Plan-view fade for overlays cut to a hall: 1 inside the rectangle along `axis`, 0 at its edge (`width` metres). */
+export interface PlanFade { axis: THREE.Vector2; along: [number, number]; across: [number, number]; width: number }
+
+/** GLSL `float astraFade(vec2 p)` for a PlanFade, with its uniforms (`planFadeUniforms`). */
+export function planFadeGLSL(fade: PlanFade) {
+  return /* glsl */ `
+  uniform vec4 astraFadeRect;
+  uniform vec2 astraFadeAxis;
+  float astraFade(vec2 p){
+    vec2 h = vec2(dot(p, astraFadeAxis), dot(p, vec2(-astraFadeAxis.y, astraFadeAxis.x)));
+    vec2 d = min(h-astraFadeRect.xy, astraFadeRect.zw-h);
+    return smoothstep(0., ${fade.width.toFixed(3)}, min(d.x, d.y));
+  }`;
+}
+export function planFadeUniforms(fade: PlanFade) {
+  return { astraFadeRect: { value: new THREE.Vector4(fade.along[0], fade.across[0], fade.along[1], fade.across[1]) }, astraFadeAxis: { value: fade.axis } };
+}
+const glslColor = (c: THREE.ColorRepresentation) => { const v = new THREE.Color(c); return `vec3(${v.r.toFixed(3)},${v.g.toFixed(3)},${v.b.toFixed(3)})`; };
+
 /**
  * The rally canopy's warm timber boards with dark battens every .402 m along `axis`; light falls off
  * between the luminaire rows. Inclined soffits (stair and escalator shafts) take the rally stair
- * soffit instead: grey slate with battens running down the slope.
+ * soffit instead: grey slate with battens running down the slope. `finish: "panel"` gives an off-white
+ * 0.6 m panel ceiling instead of the timber; `color` replaces the board or panel colour (linear); `fade`
+ * makes it a transparent overlay that fades out at a hall edge.
  */
-export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "astra-b1-soffit", opts: { field?: AxisField; metro?: boolean } = {}) {
-  const { field, metro } = opts;
+export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "astra-b1-soffit",
+  opts: { field?: AxisField; metro?: boolean; finish?: "timber" | "panel"; color?: THREE.ColorRepresentation; fade?: PlanFade } = {}) {
+  const { field, metro, fade } = opts;
+  const panel = opts.finish === "panel";
   return new THREE.ShaderMaterial({
     name,
     uniforms: {
       axis: { value: axis }, rowOffset: { value: rowOffset },
       ...(field ? { axisField: { value: field.texture }, fieldBox: { value: field.box } } : {}),
+      ...(fade ? planFadeUniforms(fade) : {}),
     },
-    defines: { ...(field ? { AXIS_FIELD: "" } : {}), ...(metro ? { METRO: "" } : {}) },
+    defines: { ...(field ? { AXIS_FIELD: "" } : {}), ...(metro ? { METRO: "" } : {}), ...(panel ? { PANEL: "" } : {}) },
     side: THREE.DoubleSide,
+    ...(fade ? { transparent: true, depthWrite: false } : {}),
     vertexShader: /* glsl */ `
       varying vec3 world, n;
       void main(){
@@ -217,7 +242,7 @@ export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "a
         uniform sampler2D axisField;
         uniform vec4 fieldBox;
       #endif
-      ${astraNoiseGLSL}
+      ${astraNoiseGLSL}${fade ? planFadeGLSL(fade) : ""}
       void main(){
         vec3 N = normalize(n);
         if (!gl_FrontFacing) N = -N;
@@ -249,13 +274,21 @@ export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "a
           c *= rowLit;
           c = mix(c, vec3(.42,.47,.48), casing);
           c = mix(c, vec3(1.55,1.72,1.85), lamp);
-          float lit = 1.;
+          float lit = 1.;${panel ? /* glsl */ `
+        #elif defined(PANEL)
+          // Off-white system ceiling: 0.6 m panels with fine seams, lifted gently under each luminaire row.
+          vec2 g = vec2(along, across)/.6;
+          vec2 gd = abs(fract(g)-.5)*.6, gw = fwidth(g)*.6;
+          float seam = max(1.-smoothstep(.004, .004+gw.x*1.5, .3-gd.x), 1.-smoothstep(.004, .004+gw.y*1.5, .3-gd.y));
+          vec3 c = ${opts.color !== undefined ? glslColor(opts.color) : "vec3(.6,.588,.556)"}*(.97+.05*hash(floor(g))+.03*noise(p*.8))*(1.-.22*seam);
+          float row = abs(mod(across-ro+${(ROW_PITCH / 2).toFixed(2)}, ${ROW_PITCH.toFixed(2)})-${(ROW_PITCH / 2).toFixed(2)});
+          float lit = .8+.28*exp(-row*row*.9);` : ""}
         #else
           // Rally canopy: warm timber boards with thin dark battens every .402 m along the hall.
           float d = abs(fract(across/.402)-.5)*.402;
           float batten = 1.-smoothstep(.022-w, .022+w, d);
           float board = .9+.12*noise(vec2(floor(across/.402)*7.1, floor(along/2.4)));
-          vec3 wood = vec3(.307,.212,.133)*(.78+grain)*board;
+          vec3 wood = ${opts.color !== undefined && !panel ? glslColor(opts.color) : "vec3(.307,.212,.133)"}*(.78+grain)*board;
           vec3 c = mix(wood, vec3(.07,.04,.025), batten*.9);
           // Light falls off between the luminaire rows; the sides of drops and fascias stay in shade.
           float row = abs(mod(across-ro+${(ROW_PITCH / 2).toFixed(2)}, ${ROW_PITCH.toFixed(2)})-${(ROW_PITCH / 2).toFixed(2)});
@@ -275,7 +308,7 @@ export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "a
         c = mix(vec3(.085,.068,.052)*(.85+grain), c, soffit);
         float dist = distance(world, cameraPosition);
         c = mix(c, vec3(.26,.256,.247), smoothstep(5.,48.,dist)*.33);
-        gl_FragColor = vec4(c, 1.);
+        gl_FragColor = vec4(c, ${fade ? "astraFade(p)" : "1."});
         #include <colorspace_fragment>
       }`,
   });
@@ -344,8 +377,15 @@ export function luminaireGrid(box: THREE.Box3, axis: THREE.Vector2, ceilingAt: (
   return spots;
 }
 
-/** The rally's indoor mirror: a blurred, fresnel-weighted reflection blended over the existing floor. */
-export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-b1-mirror") {
+/**
+ * The rally's indoor mirror: a blurred, fresnel-weighted reflection blended over the existing floor.
+ * `strength` scales the reflection and the darkening it brings; `fade` fades both out at a hall edge.
+ */
+export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-b1-mirror", opts: { strength?: number; fade?: PlanFade } = {}) {
+  const { fade } = opts;
+  const scaled = opts.strength !== undefined || !!fade;
+  // The reflection's local strength: the eye-level uniform, times the options when given.
+  const S = scaled ? "mirrorStrength" : "strength";
   const positions: number[] = [];
   const tri = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   for (const mesh of floors) {
@@ -365,7 +405,7 @@ export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   const shader = {
-    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: new THREE.Matrix4() }, strength: { value: 1 } },
+    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: new THREE.Matrix4() }, strength: { value: 1 }, ...(fade ? planFadeUniforms(fade) : {}) },
     vertexShader: /* glsl */ `
       uniform mat4 textureMatrix;
       varying vec4 vMirror;
@@ -380,9 +420,9 @@ export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-
       uniform float strength;
       varying vec4 vMirror;
       varying vec3 world;
-      ${astraNoiseGLSL}
+      ${astraNoiseGLSL}${fade ? planFadeGLSL(fade) : ""}
       void main(){
-        vec2 p = world.xz;
+        vec2 p = world.xz;${scaled ? `\n        float mirrorStrength = strength${opts.strength !== undefined ? `*${opts.strength.toFixed(3)}` : ""}${fade ? "*astraFade(p)" : ""};` : ""}
         vec3 V = normalize(cameraPosition-world);
         float fres = pow(1.-abs(V.y),3.);
         float mottling = noise(p*3.)*.3+noise(p*19.)*.24+noise(p*84.)*.46;
@@ -392,11 +432,11 @@ export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-
         vec3 r = vec3(0.);
         for (int i=-3;i<=3;i++) for (int j=-1;j<=1;j++)
           r += texture2D(tDiffuse, uv+vec2(float(j)*.0035, float(i)*.0055)).rgb/21.;
-        float f = (.09+.3*fres)*(.8+.4*mottling)*strength;
+        float f = (.09+.3*fres)*(.8+.4*mottling)*${S};
         // Blend: floor*alpha + rgb. The old stone sits a stop lower, like the rally's indoor tile,
         // then takes the blurred mirror plus the rally's highlight lift on bright lamps.
-        float keep = mix(1., .7*(.92+.16*mottling), strength);
-        vec3 hi = max(r-.8, 0.)*.06*strength;
+        float keep = mix(1., .7*(.92+.16*mottling), ${S});
+        vec3 hi = max(r-.8, 0.)*.06*${S};
         gl_FragColor = vec4(r*f+hi, keep*(1.-f));
       }`,
   };
