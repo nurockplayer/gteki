@@ -3,6 +3,7 @@
 // Each area module owns its own file and adds one entry to ASTRA_DRESSERS, so explorer.ts never changes.
 import type * as THREE from "three";
 import { dressAstraB1 } from "./astraB1.ts";
+import { dressShinjukuLower } from "./astraShinjukuLower.ts";
 
 export type AstraStation = "shinjuku" | "ikebukuro";
 
@@ -35,6 +36,12 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     id: "shinjuku-b1",
     stations: ["shinjuku"],
     dress: ({ root, camera, search, highQuality }) => root.userData.astraB1 ? null : dressAstraB1(root, camera, search, highQuality),
+  },
+  {
+    // After B1: its hall strips are already hidden, the lower levels take the rest.
+    id: "shinjuku-lower",
+    stations: ["shinjuku"],
+    dress: ({ root, camera, search, highQuality }) => root.userData.astraLower ? null : dressShinjukuLower(root, camera, search, highQuality),
   },
 ];
 
