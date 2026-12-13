@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { markPostFxEmitter } from "@gteki/scene-api";
+import { markAstraShell, markPostFxEmitter } from "@gteki/scene-api";
 import type { SceneContext, StationLook } from "@gteki/scene-api";
 import { OEDO_MAGENTA } from "./palette.ts";
 import { undergroundLook } from "./underground-look.ts";
@@ -171,6 +171,7 @@ function diffuser(m: THREE.MeshStandardMaterial, color: string, strength: number
     shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
       "outgoingLight = totalEmissiveRadiance;\n#include <opaque_fragment>");
   };
+  markAstraShell(m, { finish: "lit" });
 }
 
 function indoorBake(m: THREE.MeshStandardMaterial, lightMap: THREE.Texture, intensity: number) {
@@ -186,6 +187,7 @@ function indoorBake(m: THREE.MeshStandardMaterial, lightMap: THREE.Texture, inte
         #include <opaque_fragment>
       `);
   };
+  markAstraShell(m);
 }
 
 export async function loadExitOpening(ctx: SceneContext, look: StationLook, deferLightMap = false): Promise<{
@@ -281,6 +283,7 @@ export async function loadExitOpening(ctx: SceneContext, look: StationLook, defe
           diffuseColor.rgb *= tileFinish;
         `);
       };
+      markAstraShell(m);
     }
   });
 

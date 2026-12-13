@@ -1,5 +1,5 @@
 import type * as THREE from "three";
-import type { SceneContext } from "@gteki/scene-api";
+import { astraShellMark, markAstraShell, type SceneContext } from "@gteki/scene-api";
 import type { HeroZone } from "@gteki/scene-api/hero-zones";
 import { buildStationLookFields, wallCreaseGLSL, type StationLookEmitter, type StationLookSegment } from "../../shared/station-look-v2.ts";
 import type { FloorIndex } from "./geomattrs.ts";
@@ -223,7 +223,7 @@ vec3 gtCentralBake(vec3 light, vec3 albedo) {
   byRole.light_fixtures!.vertexColors = true;
   for (const role of ["floor", "wall", "barriers", "ceiling"]) {
     const material = byRole[role]!;
-    const patchLit = material.onBeforeCompile, cacheKey = material.customProgramCacheKey();
+    const patchLit = material.onBeforeCompile, cacheKey = material.customProgramCacheKey(), shell = !!astraShellMark(material);
     material.customProgramCacheKey = () => `${cacheKey}-central-look`;
     material.onBeforeCompile = (shader, renderer) => {
       patchLit.call(material, shader, renderer);
@@ -276,6 +276,7 @@ if (gtBlend > 0.0) {
 ${role === "floor" ? "if (centralBaked) outgoingLight = gtCentralBake(outgoingLight, diffuseColor.rgb);" : ""}
 #include <opaque_fragment>`);
     };
+    if (shell) markAstraShell(material);
   }
   return {
     approachBounds: new T.Box3(new T.Vector3(-77, 27.15, -103), new T.Vector3(50, 30.55, -29)),

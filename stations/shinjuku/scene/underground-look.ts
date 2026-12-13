@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { astraShellMark, markAstraShell } from "@gteki/scene-api";
 import { OEDO_MAGENTA } from "./palette.ts";
 import { soffitHeight, stairShaftGroups, type Layout, type XY } from "./layout.ts";
 import { stableHypot } from "./stable-hypot.ts";
@@ -198,6 +199,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
     if (!s2) return;
     const patch = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
+    const shell = patch === THREE.Material.prototype.onBeforeCompile || !!astraShellMark(material);
     material.customProgramCacheKey = () => `${key}-preview-shaft-${part}`;
     material.onBeforeCompile = (shader, renderer) => {
       patch.call(material, shader, renderer);
@@ -234,10 +236,13 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
         #include <opaque_fragment>
       `);
     };
+    if (shell) markAstraShell(material);
   }
   function shade(material: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial, surface: Surface, landingTrim?: "guard" | "shell") {
     const patch = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
+    // Look only when what it wraps is look only; the commuters' hook also carries their animation.
+    const shell = surface !== "pedestrian" && (patch === THREE.Material.prototype.onBeforeCompile || !!astraShellMark(material));
     const previewShell = preview && landingTrim === "shell";
     const pilot = previewShell || (surface !== "pedestrian" && surface !== "fitting") ? s2 : undefined;
     const platform = previewShell || surface === "wall" || surface === "floor" || surface === "ceiling" ? s3 : undefined;
@@ -522,6 +527,12 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
           #endif`);
       }
     };
+    // The Oedo platform's magenta wall stripe is drawn here, not painted: the skin keeps it as a line band.
+    const stripe = surface === "wall" && s3 ? [{
+      color: stripeColor.getHex(), y: [s3.height.x + 2.26, s3.height.x + 2.35] as [number, number],
+      box: [s3.bounds.x, -(s3.bounds.y + s3.bounds.w), s3.bounds.x + s3.bounds.z, -s3.bounds.y] as [number, number, number, number],
+    }] : undefined;
+    if (shell) markAstraShell(material, { ...(stripe ? { bands: stripe } : {}), lamps: { texture: lamps, base, scale } });
   }
   return { shade, shadeShaft, arrivalLight: s3?.arrivalLight,
     dispose() { lamps.dispose(); joints.dispose(); s2?.texture.dispose(); s3?.texture.dispose(); } };

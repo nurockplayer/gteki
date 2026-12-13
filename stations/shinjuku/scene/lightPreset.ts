@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { astraShellMark, markAstraShell } from "@gteki/scene-api";
 
 type LightPreset = "a" | "b" | "c";
 const TOP = new THREE.Vector3(-31.93, -23.74, -151.94);
@@ -96,6 +97,7 @@ export function installLightPreset(root: THREE.Object3D, preset: LightPreset | n
       patched.add(material);
       const previous = material.onBeforeCompile;
       const previousKey = material.customProgramCacheKey;
+      const shell = previous === THREE.Material.prototype.onBeforeCompile || !!astraShellMark(material);
       material.onBeforeCompile = (shader, renderer) => {
         previous.call(material, shader, renderer);
         Object.assign(shader.uniforms, uniforms, { d6Wall: { value: wall ? 1 : 0 } });
@@ -123,6 +125,7 @@ export function installLightPreset(root: THREE.Object3D, preset: LightPreset | n
         try { return `${previousKey.call(material)}|shinjuku-d6-v4`; }
         finally { material.onBeforeCompile = wrapped; }
       };
+      if (shell) markAstraShell(material);
       material.needsUpdate = true;
     }
   });
