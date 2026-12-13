@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { describe, expect, it, vi } from "vitest";
+import { createRouter, routeBetween, routePolyline } from "@gteki/navigation";
 import { WALKER_BODY, WALKER_SPEED } from "@gteki/scene-api";
 import { clearWalkElevation, Explorer } from "./explorer.ts";
 import { CAT_SCALE, FOLLOW, FOLLOW_CAT_NEXT, NO_SLOPE, SLOPE, descentAimDrop, followPose, type CameraHold } from "./followCamera.ts";
@@ -11,6 +12,7 @@ import type { IdentityBoard } from "./identityBoards.ts";
 import { castAll, explorerTargets } from "./raycast.ts";
 import { loadGlbAvatar } from "./avatarGlb.ts";
 import { CAT_AVATAR_HEIGHT_M } from "./avatarSelection.ts";
+import { CAT_VERB_SECONDS } from "./catMeow.ts";
 
 /** Exercise the real camera wiring with CPU raycasts; no renderer or browser is constructed. */
 function cameraStand() {
@@ -649,6 +651,86 @@ describe("default cat stair framing", () => {
   });
 });
 
+describe("Explorer free-walk stair descent", () => {
+  const walkStand = () => Object.assign(cameraStand(), {
+    previewNext: true, catAvatar: true, camDistance: CAT_SCALE.distance, pitch: CAT_SCALE.pitch, yaw: 0.7,
+  });
+
+  it("keeps the walking shoulder angle and lifts smoothly as downhill speed builds", () => {
+    const state = walkStand();
+    place(state, true);
+    const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+    const level = state.camera.position.clone().sub(state.pos);
+    let height = level.y;
+    for (let frame = 0; frame < 15; frame++) {
+      state.pos.y -= 0.01;
+      place(state);
+      const offset = state.camera.position.clone().sub(state.pos);
+      expect(offset.dot(forward)).toBeLessThan(0);
+      expect(Math.atan2(offset.x, offset.z)).toBeCloseTo(Math.atan2(level.x, level.z), 6);
+      expect(offset.y - height).toBeGreaterThanOrEqual(-1e-9);
+      expect(offset.y - height).toBeLessThan(0.15);
+      expect(state.camera.getWorldDirection(new THREE.Vector3()).dot(forward)).toBeGreaterThan(0);
+      height = offset.y;
+    }
+    expect(height).toBeGreaterThan(CAT_SCALE.downhillHeight);
+    expect(state.camera.getWorldDirection(new THREE.Vector3()).y).toBeLessThan(0);
+  });
+
+  it("blends descent camera height into and out of Meow", () => {
+    const state = Object.assign(walkStand(), {
+      bodyYaw: 0.7, phase: "ready", station: { key: "shinjuku" },
+      catPose: null as { seconds: number } | null,
+    });
+    place(state, true);
+    state.slope = { ...NO_SLOPE, velocity: -0.6 };
+    const descendFrame = () => {
+      state.pos.y -= 0.01;
+      place(state);
+      return state.camera.position.y - state.pos.y;
+    };
+    const descentHeight = descendFrame();
+
+    (state as unknown as { catVerb(verb: "meow"): void }).catVerb("meow");
+    const pose = state.catPose!;
+    let previousHeight = descentHeight;
+    for (let frame = 1; frame < CAT_VERB_SECONDS * 60; frame++) {
+      pose.seconds = frame / 60;
+      const height = descendFrame();
+      expect(Math.abs(height - previousHeight), `Meow frame ${frame}`).toBeLessThan(0.12);
+      if (frame === 30) expect(height).toBeLessThan(descentHeight - 0.4);
+      previousHeight = height;
+    }
+    state.catPose = null;
+    const recoveredHeight = descendFrame();
+    expect(Math.abs(recoveredHeight - previousHeight)).toBeLessThan(0.12);
+    expect(recoveredHeight).toBeCloseTo(descentHeight, 6);
+  });
+
+  it("raises the trailing lens past a tread and sweeps it below a low ceiling", () => {
+    const state = walkStand();
+    state.yaw = 0;
+    place(state, true);
+    state.slope = { ...NO_SLOPE, velocity: -0.5 };
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(4, 0.64, 1), new THREE.MeshBasicMaterial());
+    tread.position.set(0, 0.32, 1.3);
+    tread.updateMatrixWorld(true);
+    setTargets(state, [tread]);
+    place(state);
+    expect(state.camera.position.z).toBeCloseTo(CAT_SCALE.distance, 6);
+    expect(state.camera.position.y).toBeGreaterThan(0.64);
+
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(4, 0.2, 4), new THREE.MeshBasicMaterial());
+    ceiling.position.y = 1;
+    ceiling.updateMatrixWorld(true);
+    setTargets(state, [tread, ceiling]);
+    place(state);
+    expect(state.camera.position.y).toBeLessThan(0.9);
+    expect(state.camera.position.z).toBeGreaterThan(0);
+    expect(state.camera.position.z).toBeLessThan(CAT_SCALE.distance);
+  });
+});
+
 describe("Explorer guide stair lens", () => {
   it("uses cat-scale framing on a level preview guide", () => {
     const state = Object.assign(cameraStand(), { previewNext: true, catAvatar: true, mode: "guide", camDistance: CAT_SCALE.distance, pitch: CAT_SCALE.pitch });
@@ -731,26 +813,31 @@ describe("Explorer guide stair lens", () => {
     } else expect(state.setFov.mock.lastCall?.[0]).toBe(50);
   });
 
-  it("reports the applied lock on Shinjuku's default first escalator ride", () => {
-    const state = Object.assign(cameraStand(), { station: { key: "shinjuku" }, previewNext: false, catAvatar: true, mode: "guide", lastAvatarPos: new THREE.Vector3(), teleported: false, bodyYaw: 0, pitch: 0, camDistance: FOLLOW_CAT_NEXT.distance });
-    state.setFov = vi.fn((target: number, snap: boolean, dt: number) => {
-      (Explorer.prototype as unknown as { setFov(target: number, snap: boolean, dt: number): void }).setFov.call(state, target, snap, dt);
-    });
-    const route = [
-      { x: 0, y: 0, z: 0, zKnown: true, stepIndex: -1, floorId: "b1" },
-      { x: 0, y: Math.sqrt(75), z: -5, zKnown: true, stepIndex: 0, floorId: "b1" },
-      { x: 0, y: 20, z: -5, zKnown: true, stepIndex: 1, floorId: "b1" },
-    ];
-    const spans = guidePaceSpans(route, [{ mode: "escalator" }, { mode: "walk" }], []);
-    qa(state).startGuide(route, 0, [], spans, ["n:e4365ef27b14448eb770343c8a024f80", "n:ea71c5f746934d0a934c43782d861da5"]);
-    state.guide!.s = 0.01;
-    const axis = new THREE.Vector3(0, -0.5, -Math.sqrt(0.75));
-    for (let i = 0; i < 120; i++) {
-      state.guide!.s += 0.9 / 60;
-      state.pos.addScaledVector(axis, 0.9 / 60);
-      place(state);
+  it("locks both escalator rides on Shinjuku's default guided route", async () => {
+    const { loadShinjukuBundle } = await import("../../../../stations/shinjuku/data/bundle.ts");
+    const { bundle } = loadShinjukuBundle();
+    const origin = bundle.pois.find(poi => poi.id === "poi:exit:1")!;
+    const destination = bundle.pois.find(poi => poi.id === "poi:platform:oedo")!;
+    const route = routeBetween(createRouter(bundle), { kind: "poi", poi: origin }, destination, { fare: "ticketed", stepFree: false });
+    if (!route.ok) throw new Error(route.message);
+    expect(route.steps.filter(step => step.mode === "escalator")).toHaveLength(2);
+
+    const polyline = routePolyline(bundle, route);
+    const spans = guidePaceSpans(polyline, route.steps, []);
+    const rides = spans.filter(span => span.mode === "escalator");
+    for (const previewNext of [false, true]) {
+      const state = Object.assign(cameraStand(), { station: { key: "shinjuku" }, previewNext, catAvatar: true, mode: "guide", lastAvatarPos: new THREE.Vector3() });
+      qa(state).startGuide(polyline, 0, [], spans, route.nodeIds);
+      const guide = qa(state)["guide"]!;
+      const locks = rides.map(({ fromS, toS }) => {
+        guide.s = (fromS + toS) / 2;
+        const { x, y, z } = samplePolyline(guide.pts, guide.cum, guide.s);
+        state.pos.set(x, y, z);
+        place(state, true);
+        return qa(state).cameraInfo().lock;
+      });
+      expect(locks, `previewNext=${previewNext}`).toEqual(rides.map(() => 1));
     }
-    expect(qa(state).cameraInfo().lock).toBe(1);
   });
 
   it("keeps the animated cat at walking scale after a portrait escalator ride", async () => {

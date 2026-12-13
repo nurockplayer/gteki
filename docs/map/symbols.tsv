@@ -701,6 +701,8 @@ tenantDestinationTitle	function	apps/web/src/ui/tenantDisplay.ts
 tenantLabel	function	apps/web/src/ui/tenantDisplay.ts
 tenantResultTags	function	apps/web/src/ui/tenantDisplay.ts
 unverifiedSources	function	apps/web/src/ui/unverifiedSteps.ts
+createFilm	function	apps/web/src/yamanote/grade.ts
+platformSun	function	apps/web/src/yamanote/grade.ts
 gteki:bake:stairwells	script	package.json
 gteki:bake:stairwells:check	script	package.json
 gteki:build	script	package.json
@@ -944,6 +946,7 @@ ESCALATOR_MPS	const	packages/scene-api/src/index.ts
 IdentityBoardTag	interface	packages/scene-api/src/index.ts
 InteractableSpec	interface	packages/scene-api/src/index.ts
 NavmeshPaths	interface	packages/scene-api/src/index.ts
+OpeningPose	interface	packages/scene-api/src/index.ts
 SCENE_API_VERSION	const	packages/scene-api/src/index.ts
 SceneContext	interface	packages/scene-api/src/index.ts
 SpawnPoint	interface	packages/scene-api/src/index.ts
@@ -1259,6 +1262,7 @@ ShopPieceSpec	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopPlacement	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopSign	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopStats	interface	stations/ikebukuro/scene/kit_shops.ts
+buildShopStrip	function	stations/ikebukuro/scene/kit_shops.ts
 loadShopKit	function	stations/ikebukuro/scene/kit_shops.ts
 relativeLuminance	function	stations/ikebukuro/scene/kit_shops.ts
 shopABoards	function	stations/ikebukuro/scene/kit_shops.ts
@@ -1425,6 +1429,26 @@ WebGPUReadinessReport	interface	stations/shared/webgpu-compat.ts
 auditSceneWebGPUReadiness	function	stations/shared/webgpu-compat.ts
 detectRendererBackend	function	stations/shared/webgpu-compat.ts
 normalizeMaterialForWebGPU	function	stations/shared/webgpu-compat.ts
+city	function	stations/shared/yamanote/city.ts
+departures	function	stations/shared/yamanote/graphics.ts
+ink	const	stations/shared/yamanote/graphics.ts
+kiosk	function	stations/shared/yamanote/graphics.ts
+nameOf	const	stations/shared/yamanote/graphics.ts
+nameplate	function	stations/shared/yamanote/graphics.ts
+overhead	function	stations/shared/yamanote/graphics.ts
+poster	function	stations/shared/yamanote/graphics.ts
+Finish	type	stations/shared/yamanote/kit.ts
+Kit	class	stations/shared/yamanote/kit.ts
+Place	type	stations/shared/yamanote/kit.ts
+Platform	interface	stations/shared/yamanote/kit.ts
+pavement	function	stations/shared/yamanote/kit.ts
+release	function	stations/shared/yamanote/kit.ts
+Block	type	stations/shared/yamanote/platform.ts
+buildPlatform	function	stations/shared/yamanote/platform.ts
+stampX	const	stations/shared/yamanote/platform.ts
+stampZ	const	stations/shared/yamanote/platform.ts
+boardingZ	const	stations/shared/yamanote/train.ts
+train	function	stations/shared/yamanote/train.ts
 StationAudio	interface	stations/shinjuku/app/src/audio.ts
 createStationAudio	function	stations/shinjuku/app/src/audio.ts
 Avatar	interface	stations/shinjuku/app/src/avatar.ts
@@ -1501,6 +1525,7 @@ crowdEdges	function	stations/shinjuku/gteki/explorer-crowd.ts
 assembleScene	const	stations/shinjuku/gteki/scene.ts
 buildScene	const	stations/shinjuku/gteki/scene.ts
 navmeshPaths	const	stations/shinjuku/gteki/scene.ts
+openingPose	const	stations/shinjuku/gteki/scene.ts
 planBundle	function	stations/shinjuku/gteki/scene.ts
 previewBundle	function	stations/shinjuku/gteki/scene.ts
 releaseCaches	const	stations/shinjuku/gteki/scene.ts
@@ -1761,6 +1786,7 @@ widthFromClass	function	stations/shinjuku/scene/layout.ts
 installLightPreset	function	stations/shinjuku/scene/lightPreset.ts
 parseLightPreset	function	stations/shinjuku/scene/lightPreset.ts
 shaftGrade	function	stations/shinjuku/scene/lightPreset.ts
+shinjukuShopfronts	function	stations/shinjuku/scene/opening-shops.ts
 OEDO_MAGENTA	const	stations/shinjuku/scene/palette.ts
 attachRailScene	function	stations/shinjuku/scene/rail-registry.ts
 mergeRailBundle	function	stations/shinjuku/scene/rail-registry.ts

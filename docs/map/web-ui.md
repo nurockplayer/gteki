@@ -6,6 +6,8 @@ updated: 2026-10-26 JST
 # Web UI (app shell, search, minimap, cards, rail)
 
 ## What it does
+
+The home screen opens the JR stamp rally (2026-12-13 JST). The shell in `apps/web/index.html` imports the game or the explorer according to the URL. The game menu in `apps/web/src/yamanote/stage.html` links to station walks, route planning and search. The explorer's station menu returns to the selected platform. See [[web-explorer]].
 `apps/web/src/ui/app.ts` is the shell: one `App` class that builds the DOM, owns the state object `s` (station, router, search index, origin, destination, route, guide), and wires the search panel, route sheet, HUD, credit line and coverage dialog around the `Explorer`. Each small module beside it is a pure helper (keyboard rules for comboboxes, minimap geometry, card models, live-region text) with its own test. Language switching (ja and en) and the URL state (`station`, `from`, `to`) are handled here too.
 
 ## Main files and functions
