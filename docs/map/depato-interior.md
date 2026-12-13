@@ -5,6 +5,8 @@ updated: 2026-11-23 JST
 ---
 # Department-store interior preview
 
+`tools/depato/import-tenants.mjs` imports the tenant-directory TSVs. Relative slot-order TSVs are stored in `stations/ikebukuro/data/depato-slot-order/` and `stations/shinjuku/data/depato-slot-order/`. Updated 2026-12-12 JST.
+
 `stations/ikebukuro/scene/depato/layout.ts` generates circulation, counter positions and a preview bundle from a store, renderer-space footprint, known elevations and entrances. It accepts any number of floors, uses 4.5 m spacing when elevations are absent, and connects successive floors by paired station-family escalators. Aisles, counter placements and entrance ties are authored preview geometry, not surveyed navigation.
 
 `stations/ikebukuro/scene/depato/interior.ts` builds collision geometry and loads within 40 m of an entrance, unloads on departure and keeps both floor shells visible around the active floor and escalator landing. The shared preview kit instances counter bodies and fronts, food and downlights. Tenant signs wrap at a fixed text size on 1024 px aisle-section atlas pages, with one merged mesh per page. The floor directory reports any gap between listings and available bays. The phone tier simplifies food and lights and omits showcase glass and shoppers. Shallow ceiling bays, a main-aisle cove, warm showcases and contrasting escalator finishes share baked materials without scene lights. Camera-only well covers keep the follow boom above the upper landing. It uses the shared landmark sign and door palette. Updated 2026-11-27 JST.

@@ -128,13 +128,28 @@ const BLUR = /* glsl */ `
 const compositeShader = (emittersOnly: boolean) => /* glsl */ `
   ${COMMON}
   uniform sampler2D tDiffuse, tRefl;
+  uniform mat4 cameraWorld;
   varying vec2 vUv;
+  float grain(vec2 p) {
+    vec3 k = fract(vec3(p.xyx)*.1031);
+    k += dot(k,k.yzx+33.33);
+    return fract((k.x+k.y)*k.z);
+  }
   void main() {
     vec4 base = texture2D(tDiffuse, vUv);
     vec3 p, n;
     // Re-mask at full resolution so the half-res blur never bleeds onto columns, people or walls.
     float w = floorWeight(vUv, p, n);
-    vec4 r = texture2D(tRefl, vUv);
+    // Perturb only polished horizontal surfaces, in world metres so grain stays
+    // put during a walk. The original normal mask protects signs, stairs and walls.
+    if (w <= 0.) { gl_FragColor = base; return; }
+    vec2 stone = (cameraWorld * vec4(p,1.)).xz;
+    float nearWeight = w*(1.-smoothstep(2.5,10.,length(p)));
+    vec2 cell = floor(stone*72.);
+    float mineral = grain(cell);
+    vec2 ripple = vec2(mineral,grain(cell.yx+23.))-.5;
+    vec4 r = texture2D(tRefl, vUv + ripple*.004*nearWeight);
+    base.rgb *= 1. + nearWeight*(.068*(mineral-.5)+.035*(grain(floor(stone*6.))-.5));
     ${emittersOnly ? `gl_FragColor = vec4(base.rgb + r.rgb * step(0.0001, w), base.a);` : `
       float k = r.a * step(0.0001, w);
       vec3 refl = r.a > 1e-4 ? r.rgb / r.a : vec3(0.0);
@@ -180,7 +195,7 @@ export class FloorReflectionPass extends Pass {
       uResolution: { value: new THREE.Vector2(1, 1) },
     });
     this.blur = mat("GtekiFloorReflectionBlur", BLUR, { tInput: { value: null }, uDir: { value: new THREE.Vector2() } });
-    this.composite = mat("GtekiFloorReflectionComposite", compositeShader(!!settings.emittersOnly), { ...shared, tDiffuse: { value: null }, tRefl: { value: null } });
+    this.composite = mat("GtekiFloorReflectionComposite", compositeShader(!!settings.emittersOnly), { ...shared, cameraWorld: { value: camera.matrixWorld }, tDiffuse: { value: null }, tRefl: { value: null } });
     const opts = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
     this.a = new THREE.WebGLRenderTarget(1, 1, opts);
     this.b = new THREE.WebGLRenderTarget(1, 1, opts);
