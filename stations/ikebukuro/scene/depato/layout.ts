@@ -85,6 +85,7 @@ export interface DepatoInput {
     bays: { point: PlanPoint; tenant: string; facing: -1 | 1; kind: "fragrance" | "boutique" }[];
   };
   paidListings?: Record<string, number>; // trailing listings whose fare-side floor is outside this preview
+  slotOrders?: Record<string, SlotOrder>;
   roof?: { level: string; edgeX: number; label: { ja: string; en: string } };
   lift?: PlanPoint;
   entrances: { level: string; point: PlanPoint; outsideNode: string; inward?: PlanPoint }[];
@@ -149,6 +150,27 @@ type Counter = {
   dressed?: boolean; kind?: RetailBayKind; display?: Display; goods?: GoodsTones;
   islandDisplay?: IslandDisplay;
 };
+type SlotOrder = {
+  rows: { name: string; run: string; ordinal: number; side: string }[];
+  runs: Record<string, { side: "left" | "right"; bays: number[] }>;
+};
+
+function orderCounters(counters: Counter[], tenants: DepatoFloor["tenants"], order: SlotOrder): Counter[] {
+  const placed = [...counters];
+  for (const { name, run, ordinal, side } of order.rows) {
+    if (run === "GAP") continue;
+    const aisle = order.runs[run];
+    const index = aisle?.bays[ordinal - 1];
+    if (index === undefined || aisle?.side !== side) {
+      throw new Error(`No ${side} bay for ${name} at ${run} ${ordinal}`);
+    }
+    const bay = counters[index];
+    const counter = counters.find(({ listing }) => listing !== undefined && tenants[listing]!.ja === name);
+    if (!bay || !counter) throw new Error(`Missing counter or bay for ${name} at ${run} ${ordinal}`);
+    placed[index] = { ...counter, x: bay.x, z: bay.z, facing: bay.facing, showcaseWidth: bay.showcaseWidth };
+  }
+  return placed;
+}
 
 function islandDisplay({ ja, category = "", zone_text = "" }: DepatoFloor["tenants"][number]): IslandDisplay {
   if (/化粧品|香水/u.test(category)) return "beauty";
@@ -226,6 +248,8 @@ export function depatoFrontages(
   const treatment = plan.input.floorTreatments?.[level];
   const showcase = plan.input.mainAisleShowcases?.level === level ? plan.input.mainAisleShowcases : undefined;
   const retail = plan.input.retailBays;
+  const order = plan.input.slotOrders?.[level];
+  const place = (counters: Counter[]) => order ? orderCounters(counters, tenants, order) : counters;
   if (retail?.level === level) {
     const counters: Counter[] = retail.bays.map(({ point: [x, z], facing, kind, tenant }) => {
       const listing = tenants.findIndex(name => name.ja === tenant);
@@ -233,7 +257,7 @@ export function depatoFrontages(
       return { x, z, facing, listing, kind };
     });
     const gap = tenants.length - new Set(counters.map(bay => bay.listing)).size;
-    return { width: 4, counters, capacity: {
+    return { width: 4, counters: place(counters), capacity: {
       level, floorId: `depato-${plan.input.store.id}-${level}-floor`, listings: tenants.length,
       bays: counters.length, gap, reason: gap ? "authored public concourse and circulation clearances" : "",
       incomplete: floor.tenant_coverage === "partial",
@@ -259,7 +283,7 @@ export function depatoFrontages(
   }
   if (treatment?.replaceStock) {
     const gap = tenants.length - new Set(featured.map(bay => bay.listing)).size;
-    return { width: 4, counters: featured, capacity: {
+    return { width: 4, counters: place(featured), capacity: {
       level, floorId: `depato-${plan.input.store.id}-${level}-floor`, listings: tenants.length,
       bays: featured.length, gap, reason: gap ? "authored public concourse and circulation clearances" : "",
       incomplete: floor.tenant_coverage === "partial",
@@ -338,7 +362,7 @@ export function depatoFrontages(
     ...(gap > paid ? [plan.input.retailBounds ? "authored public concourse and circulation clearances" : "aisle, shell and circulation clearances"] : []),
     ...(paid ? [`${paid} listings beyond the modeled fare boundary`] : []),
   ];
-  return { width, counters, capacity: {
+  return { width, counters: place(counters), capacity: {
     level, floorId: `depato-${plan.input.store.id}-${level}-floor`, listings: tenants.length, bays, gap, reason: reasons.join("; "),
     incomplete: floor.tenant_coverage === "partial",
   } };
