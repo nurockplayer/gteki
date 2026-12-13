@@ -259,7 +259,7 @@ export function arcadeCrowd(
           lastSteps[i] = strike;
           const dx = p.position.x - cat.x,
             dz = p.position.z + layout.bottom - cat.z;
-          const distance = Math.hypot(dx, dz, cat.y + layout.drop);
+          const distance = Math.hypot(dx, dz, cat.y + layout.drop-p.position.y);
           if (distance < 5.5)
             footstep(
               distance,

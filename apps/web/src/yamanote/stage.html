@@ -31,13 +31,20 @@
       </button>
     </nav>
   </header>
-  <button type="button" id="circuit" hidden>
-    <svg viewBox="0 0 24 24">
-      <circle cx="6" cy="17" r="2.5" />
-      <path d="M8.5 17H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h10m-3-3 3 3-3 3" />
-    </svg>
-    <span></span><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
-  </button>
+  <div id="directions">
+    <button type="button" id="connections" popovertarget="wayfinding" hidden>
+      <svg viewBox="0 0 24 24"><path d="M12 3v18M4 5h14l3 3-3 3H4zM20 14H6l-3 3 3 3h14z" /></svg>
+      <span></span>
+    </button>
+    <button type="button" id="circuit" hidden>
+      <svg viewBox="0 0 24 24">
+        <circle cx="6" cy="17" r="2.5" />
+        <path d="M8.5 17H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h10m-3-3 3 3-3 3" />
+      </svg>
+      <span></span><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+    </button>
+  </div>
+  <div id="wayfinding" popover></div>
   <div id="target"><span></span><b></b></div>
   <div id="joy"><div></div></div>
   <div class="mission">
