@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { URL as NodeURL } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { createRouter, DEFAULT_PROFILE, describeRoute, routeBetween, routePolyline, type Instruction, type PolylinePoint } from "@gteki/navigation";
+import { createRouter, DEFAULT_PROFILE, describeRoute, routeBetween, routePolyline, ROUTE_PACE, type Instruction, type PolylinePoint, type RouteResult } from "@gteki/navigation";
 import * as THREE from "three";
 import { Group, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import type { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
@@ -23,7 +23,7 @@ import { App } from "./app.ts";
 
 vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false }));
 
-it("keeps the next-mode cold-open guide on the B1 shop-row route after changing language", () => {
+it("includes the B1 shop-row approach in the next-mode cold-open guide and keeps the route after changing language", () => {
   const { bundle: baseBundle } = loadShinjukuBundle();
   const bundle = depatoPreviewBundle(baseBundle);
   const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
@@ -48,23 +48,21 @@ it("keeps the next-mode cold-open guide on the B1 shop-row route after changing 
     pos: new Vector3(), lastAvatarPos: new Vector3(), tier: "run",
   });
   const root = document.createElement("div");
+  const originalUrl = location.href;
+  const originalLang = document.documentElement.lang;
+  history.replaceState(null, "", "/?next=1&lang=ja");
   const app = new App(root) as unknown as {
     coldOpen: boolean;
     explorer: Explorer;
-    s: { lang: string; polyline: PolylinePoint[]; instructions: Instruction[] };
+    s: { lang: string; polyline: PolylinePoint[]; instructions: Instruction[]; route: RouteResult };
     layout(): void;
     computeRoute(): void;
-    renderSheet(): void;
   };
   app.explorer = explorer;
-  app.renderSheet = () => {};
   Object.assign(app.s, {
     loaded: { key: "shinjuku", bundle, scene: { openingPose } }, router: createRouter(bundle),
     origin: { kind: "poi", poi: origin }, destination,
   });
-  const originalUrl = location.href;
-  const originalLang = document.documentElement.lang;
-  history.replaceState(null, "", "/?next=1&lang=ja");
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   try {
     app.layout();
@@ -75,12 +73,33 @@ it("keeps the next-mode cold-open guide on the B1 shop-row route after changing 
     expect(first).toBeDefined();
     expect(Math.hypot(first.x - position.x, first.y - position.y, first.z - position.z)).toBeLessThan(0.01);
 
+    const { polyline, instructions, route } = app.s;
+    const lengths = cumulativeLengths(polyline);
+    const walkedM = lengths.at(-1)!;
+    const junctionRoute = routePolyline(bundle, route, undefined, navmesh.edges, navmesh.joins);
+    const junctionIndex = polyline.length - junctionRoute.length;
+    const approachM = lengths[junctionIndex]!;
+    const firstDirection = ".instructions .ins:nth-child(2) .ins-text";
+    expect(root.querySelector(firstDirection)?.textContent).toBe(`階段を回り込んで約${Math.round(approachM)}m 進む`);
+    const seconds = route.steps.reduce((total, step, index) => {
+      if (step.mode === "elevator") return total + ROUTE_PACE.elevatorSeconds;
+      const pace = step.mode === "stairs" ? ROUTE_PACE.stairsMps
+        : step.mode === "escalator" ? ROUTE_PACE.escalatorMps : ROUTE_PACE.walkMps;
+      const distance = junctionRoute.reduce((sum, point, j) => point.stepIndex === index && j > 0
+        ? sum + lengths[junctionIndex + j]! - lengths[junctionIndex + j - 1]! : sum, 0);
+      return total + distance / pace;
+    }, route.waitSeconds + approachM / ROUTE_PACE.walkMps);
+    expect.soft(Math.abs(route.totalLengthM - walkedM)).toBeLessThanOrEqual(1);
+    expect.soft(route.estimatedSeconds).toBeCloseTo(seconds);
+    expect.soft(instructions[1]?.distanceM).toBeCloseTo(approachM);
+    expect(instructionStartsM(polyline, instructions).slice(1, 3)).toEqual([0, approachM]);
+
     root.querySelector<HTMLButtonElement>(".cold-open .primary")!.click();
     expect(explorer.currentMode).toBe("guide");
     explorer.seekGuide(5);
     const pose = explorer.avatarEnu;
     const lang = app.s.lang;
-    const instructions = app.s.instructions.map(ins => ins.text);
+    const instructionText = app.s.instructions.map(ins => ins.text);
     root.dispatchEvent(new Event("transitionend"));
     root.querySelector<HTMLButtonElement>(".top-more .lang")!.click();
 
@@ -88,7 +107,10 @@ it("keeps the next-mode cold-open guide on the B1 shop-row route after changing 
     expect(app.s.polyline[0]).toEqual(first);
     expect(explorer.currentMode).toBe("guide");
     expect(explorer.avatarEnu).toEqual(pose);
-    expect(app.s.instructions.map(ins => ins.text)).not.toEqual(instructions);
+    expect(app.s.instructions.map(ins => ins.text)).not.toEqual(instructionText);
+    const translatedApproach = `Go around the stairwell for ~${Math.round(approachM)} m`;
+    expect.soft(root.querySelector(firstDirection)?.textContent).toBe(translatedApproach);
+    expect(root.querySelector(".hud-instruction .guide-card-line")?.textContent).toBe(translatedApproach);
   } finally {
     history.replaceState(null, "", originalUrl);
     document.documentElement.lang = originalLang;

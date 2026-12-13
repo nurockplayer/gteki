@@ -530,13 +530,20 @@ i {
   box-shadow: 0 3px 16px #0004;
   white-space: nowrap;
 }
-#circuit:not([hidden]) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+#directions {
   position: absolute;
   right: var(--pad);
   top: calc(env(safe-area-inset-top) + var(--pad) + 63px);
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+#connections:not([hidden]),
+#circuit:not([hidden]) {
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+  gap: 8px;
   color: #fffaf0;
   font-size: 14px;
   font-weight: 700;
@@ -546,15 +553,83 @@ i {
   border-radius: 24px;
   box-shadow: 0 3px 16px #0003;
 }
+#connections:not([hidden]) {
+  padding-right: 14px;
+}
+#connections svg {
+  width: 18px;
+  color: #ffce44;
+}
+#wayfinding {
+  position: fixed;
+  margin: 0;
+  inset: calc(env(safe-area-inset-top) + var(--pad) + 112px) var(--pad) auto auto;
+  width: min(280px, 88vw);
+  max-height: calc(100dvh - env(safe-area-inset-top) - var(--pad) - 132px);
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: 18px;
+  border: 1px solid #fff3;
+  background: var(--ink);
+  box-shadow: 0 8px 30px #040c1766;
+}
+#wayfinding button {
+  width: 100%;
+  padding: 11px 12px;
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  text-align: left;
+  font-weight: 650;
+  font-size: 14px;
+}
+#wayfinding button b {
+  color: #152129;
+  background: #ffe1a0;
+  padding: 4px 0;
+  text-align: center;
+  font-size: 12px;
+  border-radius: 5px;
+}
+#wayfinding button:hover {
+  background: #fff2;
+}
+#wayfinding button::after {
+  content: "›";
+  font-size: 20px;
+  color: #bed1cf;
+}
+#wayfinding button[aria-current]::after {
+  content: "●";
+  color: var(--accent);
+  font-size: 11px;
+}
 #circuit svg {
   color: var(--accent);
   width: 17px;
   height: 17px;
 }
 @media (max-width: 720px) {
-  #circuit:not([hidden]) {
+  #directions {
+    left: var(--pad);
     top: calc(env(safe-area-inset-top) + var(--pad) + 51px);
+    justify-content: space-between;
+  }
+  #connections:not([hidden]),
+  #circuit:not([hidden]) {
     font-size: 13px;
+    gap: 5px;
+    padding: 11px;
+  }
+  #wayfinding {
+    inset: calc(env(safe-area-inset-top) + var(--pad) + 99px) auto auto var(--pad);
+  }
+}
+@media (max-width: 360px) {
+  #circuit svg:first-child {
+    display: none;
   }
 }
 #map-name {

@@ -696,6 +696,10 @@ railStationName	function	apps/web/src/ui/railTravel.ts
 shortStationLabel	function	apps/web/src/ui/shortStationLabel.ts
 SpawnOrigin	type	apps/web/src/ui/spawnHeading.ts
 spawnHeading	function	apps/web/src/ui/spawnHeading.ts
+STATION_WALKS	const	apps/web/src/ui/stationWalks.ts
+StationWalk	interface	apps/web/src/ui/stationWalks.ts
+WalkBook	class	apps/web/src/ui/stationWalks.ts
+matchingWalk	function	apps/web/src/ui/stationWalks.ts
 printedFloor	function	apps/web/src/ui/tenantDisplay.ts
 tenantAsOfNote	function	apps/web/src/ui/tenantDisplay.ts
 tenantCheckedDate	function	apps/web/src/ui/tenantDisplay.ts
@@ -703,9 +707,13 @@ tenantDestinationTitle	function	apps/web/src/ui/tenantDisplay.ts
 tenantLabel	function	apps/web/src/ui/tenantDisplay.ts
 tenantResultTags	function	apps/web/src/ui/tenantDisplay.ts
 unverifiedSources	function	apps/web/src/ui/unverifiedSteps.ts
+journalLabel	function	apps/web/src/ui/walkJournal.ts
+openWalkJournal	function	apps/web/src/ui/walkJournal.ts
+walkMilestone	function	apps/web/src/ui/walkJournal.ts
 arcade	function	apps/web/src/yamanote/arcade.ts
 shopName	function	apps/web/src/yamanote/arcade.ts
 concourse	function	apps/web/src/yamanote/concourse.ts
+buildConnections	function	apps/web/src/yamanote/connections.ts
 buildCourt	function	apps/web/src/yamanote/court.ts
 arcadeCrowd	function	apps/web/src/yamanote/crowd.ts
 catBearing	function	apps/web/src/yamanote/footTraffic.ts
@@ -719,6 +727,7 @@ counters	const	apps/web/src/yamanote/passage.ts
 courtHalf	const	apps/web/src/yamanote/passage.ts
 courtPiers	const	apps/web/src/yamanote/passage.ts
 courtStart	const	apps/web/src/yamanote/passage.ts
+destinations	const	apps/web/src/yamanote/passage.ts
 districtAt	function	apps/web/src/yamanote/passage.ts
 gateAt	const	apps/web/src/yamanote/passage.ts
 hallHalf	const	apps/web/src/yamanote/passage.ts
@@ -737,6 +746,8 @@ shopRows	const	apps/web/src/yamanote/passage.ts
 spacing	const	apps/web/src/yamanote/passage.ts
 throat	const	apps/web/src/yamanote/passage.ts
 touches	function	apps/web/src/yamanote/passage.ts
+wing	const	apps/web/src/yamanote/passage.ts
+wingHeight	function	apps/web/src/yamanote/passage.ts
 gteki:bake:stairwells	script	package.json
 gteki:bake:stairwells:check	script	package.json
 gteki:build	script	package.json
@@ -1464,6 +1475,7 @@ auditSceneWebGPUReadiness	function	stations/shared/webgpu-compat.ts
 detectRendererBackend	function	stations/shared/webgpu-compat.ts
 normalizeMaterialForWebGPU	function	stations/shared/webgpu-compat.ts
 city	function	stations/shared/yamanote/city.ts
+stationSky	function	stations/shared/yamanote/city.ts
 departures	function	stations/shared/yamanote/graphics.ts
 ink	const	stations/shared/yamanote/graphics.ts
 kiosk	function	stations/shared/yamanote/graphics.ts
