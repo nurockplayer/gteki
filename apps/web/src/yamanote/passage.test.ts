@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Vector3 } from "three";
+import { footTraffic } from "./footTraffic.ts";
 import shinjuku from "../../../../stations/shinjuku/data/rail/jr-yamanote.json";
 import ikebukuro from "../../../../stations/ikebukuro/data/rail/jr.json";
 import {
@@ -8,6 +9,7 @@ import {
   courtHalf,
   courtStart,
   districtAt,
+  gateAt,
   hallHalf,
   hallLength,
   lanes,
@@ -51,6 +53,24 @@ for (const station of ["ikebukuro", "shinjuku"] as const)
       }
       expect([prev.x, prev.z]).toEqual([goal.x, goal.z]);
     }
+    it("keeps B1 pedestrians off the gate housings, pillars and stalls during rushes and stops", () => {
+      const flow = footTraffic(day, !day);
+      const seen = new Set<number>(),
+        serving = new Set<number>();
+      for (let i = 0; i < 2700; i++) {
+        const follow = flow.people[Math.floor(i / 90) % flow.people.length]!.position;
+        flow.update(0.064, follow.x, follow.z - 0.64, i % 688 < 250);
+        for (const { id, position, yaw, interest } of flow.people) {
+          const { x, z } = position;
+          if (!Number.isFinite(x + z + yaw) || !free(x, p.bottom + z))
+            throw new Error("Pedestrian " + id + " at " + [x, z, yaw]);
+          if (Math.abs(z + gateAt) < 0.1) seen.add(id);
+          if (interest > 0.9) serving.add(id);
+        }
+      }
+      expect(seen.size).toBe(day ? 28 : 16);
+      expect(serving.size).toBeGreaterThan(seen.size / 2);
+    });
     it("joins the JR levels continuously with flat landings", () => {
       expect(p.height(p.lip)).toBeCloseTo(0);
       expect(p.height(p.bottom)).toBeCloseTo(-drop);

@@ -10,6 +10,7 @@ import ikebukuro from "../../../../stations/ikebukuro/data/rail/jr.json";
 import { city } from "../../../../stations/shared/yamanote/city.ts";
 import { shopName } from "./arcade.ts";
 import { concourse } from "./concourse.ts";
+import { arcadeCrowd } from "./crowd.ts";
 import {
   passage,
   route,
@@ -17,7 +18,6 @@ import {
   pierRows,
   counters,
   gateAt,
-  spacing,
   shopAt,
   shopRows,
   hallHalf,
@@ -179,13 +179,25 @@ function toast(text: string) {
 }
 
 function soundscape() {
-  let ctx: AudioContext | undefined, rumble: GainNode, filter: BiquadFilterNode;
+  let ctx: AudioContext | undefined, rumble: GainNode, filter: BiquadFilterNode, sole: AudioBuffer;
   function toggle() {
     if (!ctx) {
       ctx = new AudioContext();
       const buf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate),
         samples = buf.getChannelData(0);
       for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      // One soft shoe strike. Reuse the buffer, varying pitch and direction
+      // with each nearby footfall, only when the player's sound is on.
+      sole = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.16), ctx.sampleRate);
+      const strike = sole.getChannelData(0);
+      let low = 0;
+      for (let i = 0; i < strike.length; i++) {
+        const t = i / ctx.sampleRate;
+        low += 0.18 * (samples[i]! - low);
+        strike[i] =
+          (0.23 * Math.sin(720 * t) + low * 0.6) * Math.exp(-31 * t) +
+          0.14 * samples[i]! * Math.exp(-200 * Math.abs(t - 0.039));
+      }
       const noise = ctx.createBufferSource();
       noise.buffer = buf;
       noise.loop = true;
@@ -223,6 +235,18 @@ function soundscape() {
   return {
     toggle,
     melody,
+    footstep(distance: number, pan: number, pitch: number) {
+      if (ctx?.state !== "running") return;
+      const source = ctx.createBufferSource();
+      source.buffer = sole;
+      source.playbackRate.value = pitch;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.18 * (1 - distance / 5.5) ** 2;
+      const stereo = ctx.createStereoPanner();
+      stereo.pan.value = pan;
+      source.connect(gain).connect(stereo).connect(ctx.destination);
+      source.start();
+    },
     update(speed: number) {
       if (ctx?.state === "running") {
         filter.frequency.value = 253 + speed * 860;
@@ -234,9 +258,7 @@ function soundscape() {
 
 // The commuter GLBs store their rigid limbs as siblings, with local origins
 // at the joints. Reparent once, retaining the rest pose and shared geometry.
-function commuterWalk(source: T.Group, index: number, area: "platform" | "gates" | "market" = "platform") {
-  const underground = area !== "platform",
-    market = area === "market";
+function commuterWalk(source: T.Group, index: number) {
   const walker = source.clone();
   walker.rotation.set(0, index % 2 ? Math.PI : 0, 0);
   walker.position.set(-h - (index % 2 ? 6.5 : 5.37), -0.014, 0);
@@ -255,29 +277,13 @@ function commuterWalk(source: T.Group, index: number, area: "platform" | "gates"
   });
   const speed = 1.16 + (index % 2) * 0.14;
   const direction = index % 2 ? 1 : -1;
-  // Each side of the concourse has an outbound and an inbound IC lane.
-  // Join the lanes with half-circles so people turn naturally at both ends.
-  const radius = spacing / 2,
-    bend = Math.PI * radius,
-    straight = market ? 18.4 : 33.2;
-  const halfLoop = straight + bend;
-  let distance = (market ? [6, 24, 29, 11] : underground ? [10, 26, 49, 65] : [50, 39, 15, 79])[index]!;
-  function followArcade() {
-    const along = distance % halfLoop;
-    const outbound = distance < halfLoop;
-    const angle = (outbound ? 0 : Math.PI) + Math.max(0, along - straight) / radius;
-    const z = (outbound ? 0 : straight) + (outbound ? 1 : -1) * Math.min(straight, along) + radius * Math.sin(angle);
-    walker.position.z = -(market ? 42.4 : 2.2) - z;
-    walker.position.x = direction * ((market ? 5.05 : 1.5 * spacing) - radius * Math.cos(angle));
-    walker.rotation.y = -direction * angle;
-  }
+  let distance = [50, 39, 15, 79][index]!;
   return {
     walker,
     step(dt: number) {
-      distance = (distance + dt * speed) % (underground ? 2 * halfLoop : 100);
+      distance = (distance + dt * speed) % 100;
       const phase = (distance * Math.PI) / 0.64;
-      if (underground) followArcade();
-      else walker.position.z = direction * (distance - 50);
+      walker.position.z = direction * (distance - 50);
       walker.position.y = -0.014 - 0.04 * Math.cos(phase) ** 2;
       for (const [i, { thigh, calf, shoe, arm }] of limbs.entries()) {
         const angle = phase + i * Math.PI;
@@ -394,26 +400,8 @@ async function play() {
   );
   const heads = commuters.map((model) => model.getObjectByName("VIS_head")!);
   const walkers = commuters.slice(0, low ? 2 : 4).map((m, i) => commuterWalk(m, i));
-  const shoppers = commuters.slice(-(low ? 2 : 4)).map((m, i) => commuterWalk(m, i, "gates"));
-  const travellers = shoppers.map(({ walker }) => walker.position);
-  for (const { walker } of shoppers) inside.hall.add(walker);
-  for (const [i, [x, z]] of (
-    [
-      [-5.32, -12.38],
-      [5.84, -26.57],
-      [-5.89, -31.8],
-    ] as const
-  ).entries()) {
-    if (low && i > 0) break;
-    const guest = commuters[i]!.clone();
-    guest.position.set(x, -0.017, z);
-    guest.rotation.set(0, -Math.sign(x) * 1.43, 0);
-    inside.hall.add(guest);
-    layout.blocks.push({ x, z: layout.bottom + z, w: 0.39, d: 0.4 });
-  }
-  // The two aisle loops stay clear of the ticket gates and the viewing spots.
-  const diners = commuters.slice(0, low ? 2 : 4).map((m, i) => commuterWalk(m, i, "market"));
-  for (const { walker } of diners) inside.court.add(walker);
+  const audio = soundscape();
+  const crowd = arcadeCrowd(commuters, inside.hall, layout, day, low, audio.footstep);
   const cooks = [2, 3, 1, 4].map((variant, i) => {
     const s = i < 2 ? -1 : 1;
     const cook = commuters[variant]!.clone();
@@ -453,7 +441,6 @@ async function play() {
         if (o instanceof T.Mesh && !o.material.transparent) o.layers.enable(2);
       });
   }
-  const audio = soundscape();
   const keys = new Set<string>();
   const stick = new T.Vector2(),
     joy = el("joy"),
@@ -697,6 +684,7 @@ async function play() {
     if (e.code === "KeyL") circuitBtn.click();
     if (e.code === "Space") {
       cat.meow?.();
+      crowd.meow();
       audio.melody([655, 784, 640]);
     }
     if (["KeyW", "KeyS", "KeyA", "KeyD", "ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"].includes(e.code))
@@ -745,7 +733,13 @@ async function play() {
     const { origin, direction } = ray.ray;
     const front = ray
       .intersectObject(inside.hall)
-      .find(({ object }) => object instanceof T.Mesh && object.visible && object.name !== "contact-shadow");
+      .find(
+        ({ object }) =>
+          object instanceof T.Mesh &&
+          object.visible &&
+          object.name !== "contact-shadow" &&
+          !(object instanceof T.SkinnedMesh && object.material.opacity < 0.45),
+      );
     if (!front) return;
     // Only the first visible sign can take us to its own shop. Never
     // widen the occlusion tolerance for unrelated pillars or people.
@@ -933,14 +927,14 @@ async function play() {
       if (walkTime >= 20) takeOver();
     }
     if (!strolling) move(dt);
-    if (body.position.z < layout.lip + 4) for (const shopper of shoppers) shopper.step(dt);
-    if (inside.update(dt, body.position, travellers)) audio.melody([1047, 1568]);
+    crowd.update(dt, seconds, body.position, state.open, yaw, camera.position);
+    if (inside.update(dt, body.position, crowd.travellers)) audio.melody([1047, 1568]);
     if (inside.hall.visible && inside.court.visible) {
-      for (const diner of diners) diner.step(dt);
       for (const [i, { head, arm }] of cooks.entries()) {
-        head.rotation.y = 0.38 * Math.sin(seconds * 0.76 + i * 2.36);
-        head.rotation.x = -0.14 + 0.092 * Math.sin(seconds * 2.31 + i);
-        arm.rotation.x = 0.32 + 0.24 * Math.cos(seconds * 3.31 + i * 1.72);
+        const serve = crowd.service[i]!;
+        head.rotation.y = T.MathUtils.lerp(0.38 * Math.sin(seconds * 0.76 + i * 2.36), 0.22, serve);
+        head.rotation.x = -0.14 + 0.092 * Math.sin(seconds * 2.31 + i) + serve * 0.12;
+        arm.rotation.x = 0.32 + 0.24 * Math.cos(seconds * 3.31 + i * 1.72) + serve * 0.33;
       }
     }
     outside.visible = body.position.z > layout.bottom - 3.3;
