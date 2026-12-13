@@ -46,6 +46,8 @@ EAST_B1	const	apps/web/src/explorer/astraIkebukuro.ts
 HallRect	type	apps/web/src/explorer/astraIkebukuro.ts
 ISP_HALL	const	apps/web/src/explorer/astraIkebukuro.ts
 NORTH_PASSAGE	const	apps/web/src/explorer/astraIkebukuro.ts
+SEIBU_B1	const	apps/web/src/explorer/astraIkebukuro.ts
+TOBU_B1	const	apps/web/src/explorer/astraIkebukuro.ts
 clipTriangleXZ	function	apps/web/src/explorer/astraIkebukuro.ts
 dressIkebukuroCentral	function	apps/web/src/explorer/astraIkebukuro.ts
 dressIkebukuroPiers	function	apps/web/src/explorer/astraIkebukuro.ts

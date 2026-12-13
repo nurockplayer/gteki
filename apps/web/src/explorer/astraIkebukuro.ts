@@ -1,17 +1,17 @@
 // Astra parity (2026-12-14 JST, #2204): Ikebukuro Central B1 (the concourse around the JR Central gates), the
 // East concourse past it and the north passage to the ISP South Hall (slice 2) in the Yamanote rally's look, like
-// the Shinjuku B1 slice (astraB1.ts): honed grey stone floor with a soft, neutral reflection on the high tier, an
+// the Shinjuku B1 slice (astraB1.ts): honed grey stone floor (sheen only: a floor mirror here did not read and cost a
+// second pass of the station), an
 // off-white panel soffit with rows of cased luminaires instead of the bare tubes, ivory piers and walls on a dark
 // skirt. Ikebukuro draws each role as one station-wide mesh, so the floor and soffit are overlays cut to the
 // halls (fading out at their outer edges) and the skirts are skin bands limited to them; the fake continuation
 // behind the portals takes the same palette. The rest of the station keeps the global skin. Look only: walk,
-// collision, routes and POIs are untouched. `?floor=sheen` leaves out the reflection, as on Shinjuku.
+// collision, routes and POIs are untouched.
 import * as THREE from "three";
-import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { astraShellMark, markAstraShell, type AstraShellBand } from "@gteki/scene-api";
 import { astraFinishFor, astraNoiseGLSL } from "./astraSkin.ts";
 import {
-  ceilingIndex, eyeLevelMirror, luminaireGrid, luminaires, mirrorFloor, planFadeGLSL, planFadeUniforms, soffitMaterial, FIXTURE_PITCH, HOUSING_LENGTH, ROW_PITCH,
+  ceilingIndex, luminaireGrid, luminaires, planFadeGLSL, planFadeUniforms, soffitMaterial, FIXTURE_PITCH, HOUSING_LENGTH, ROW_PITCH,
   type PlanFade,
 } from "./astraKit.ts";
 
@@ -42,8 +42,20 @@ export const DRESSED_B1: HallRect = { axis: AXIS, along: [CENTRAL_B1.along[0], E
  */
 export const NORTH_PASSAGE: HallRect = { axis: AXIS, along: [14, 28], across: [-130, -76.5] };
 export const ISP_HALL: HallRect = { axis: AXIS, along: [6, 62], across: [-154, -128.5] };
-/** The eye switches from the Central mirror to the East one halfway up the ramp (hall coordinate along). */
-const MIRROR_SWITCH = 14;
+/**
+ * West of Central B1, past the Tobu Central gates at c_w: the west concourse to w_c and the Tobu department store
+ * stairs (x18). It overlaps Central B1's west end by FADE_M.
+ */
+export const TOBU_B1: HallRect = { axis: AXIS, along: [-175, -98.5], across: [-122, -44] };
+/** The south passage on the Seibu side of the JR South gate (sp_j, sp_e), past the Seibu department store's B1 doors. */
+export const SEIBU_B1: HallRect = { axis: AXIS, along: [-45, 45], across: [38, 78] };
+/** The halls dressed past Central B1 and the East concourse: their floor heights and the luminaire row direction. */
+const ZONES: Array<{ rect: HallRect; floor: [number, number]; rows: THREE.Vector2 }> = [
+  { rect: NORTH_PASSAGE, floor: [27.85, 28.59], rows: CROSS },
+  { rect: ISP_HALL, floor: [27.85, 28.59], rows: AXIS },
+  { rect: TOBU_B1, floor: [27.85, 27.97], rows: AXIS },
+  { rect: SEIBU_B1, floor: [27.52, 27.64], rows: AXIS },
+];
 /**
  * The skin's skirt bands (at most two per material): Central B1 at its floor, and the East concourse's raised
  * floor. Boxes are [minX, minZ, maxX, maxZ]; the ramp and terraces between keep plain walls.
@@ -118,15 +130,10 @@ const hallFade = (rect: HallRect): PlanFade => ({ axis: rect.axis, along: rect.a
 
 /**
  * Honed grey stone over the skin's warm day tile: a gain on what is drawn, so the bake, grout and lamp pools
- * stay. Under the mirror the stone is lighter, because the mirror takes it down another stop. The phone tier has
- * neither mirror nor film grade and draws straight to the screen (the gain acts on display values), so it takes
- * its own gain, measured to land on the desktop's stone: (139, 134, 128) sRGB on the same patch.
+ * stay. The phone tier has no film grade and draws straight to the screen (the gain acts on display values), so
+ * it takes its own gain; both are measured to land on (139, 134, 128) sRGB on the same patch at c_mid.
  */
-const STONE_GAIN = {
-  mirrored: new THREE.Vector3(0.8, 0.86, 0.95),
-  plain: new THREE.Vector3(0.68, 0.73, 0.81),
-  phone: new THREE.Vector3(0.92, 0.92, 0.94),
-};
+const STONE_GAIN = { desktop: new THREE.Vector3(0.74, 0.8, 0.88), phone: new THREE.Vector3(0.92, 0.92, 0.94) };
 
 function stoneTint(rect: HallRect, gain: THREE.Vector3) {
   return new THREE.ShaderMaterial({
@@ -161,10 +168,6 @@ function stoneTint(rect: HallRect, gain: THREE.Vector3) {
   });
 }
 
-/** The kit's mirror strength here: Ikebukuro's lamps sit lower over a paler stone, so the full sheen reads wet. */
-const MIRROR_STRENGTH = 0.7;
-/** Lamp reflections spread this much wider than the kit's smear, so they read as a soft sheen, not streaks. */
-const MIRROR_BLUR = 2.2;
 
 /** The dark skirt as skin bands (axis-aligned boxes, at most two). */
 const skirt = (height: number, color: number): AstraShellBand[] =>
@@ -273,6 +276,54 @@ function bridged(ceilingAt: (x: number, z: number) => number | null, axis: THREE
   };
 }
 
+/**
+ * Skirt strips for the faces of `mesh` (walls or piers) in the rects: each vertical triangle cut to the band
+ * from just under the floor beside it to `height` above it, moved 4 mm off the face towards that floor. Faces
+ * the skin's bands already skirt (`banded`) are left out. World positions.
+ */
+function skirtStrips(mesh: THREE.Mesh, rects: HallRect[], floorAt: (x: number, z: number) => number | null, height: number,
+  banded: (x: number, z: number, floorY: number) => boolean): number[] {
+  mesh.updateWorldMatrix(true, false);
+  const pos = mesh.geometry.attributes.position as THREE.BufferAttribute, index = mesh.geometry.index;
+  const count = index ? index.count : pos.count;
+  const out: number[] = [];
+  const n = new THREE.Vector3(), e = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i + 2 < count; i += 3) {
+    const tri = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
+    const [a, b, d] = tri as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    n.subVectors(b, a).cross(e.subVectors(d, a));
+    if (n.lengthSq() < 1e-10) continue;
+    n.normalize();
+    if (Math.abs(n.y) > 0.05) continue;
+    c.copy(a).add(b).add(d).multiplyScalar(1 / 3);
+    if (!rects.some((r) => inHall(r, c.x, c.z))) continue;
+    const bottom = Math.min(a.y, b.y, d.y);
+    // The floor on the face's side: the one nearest the face's foot.
+    let floorY: number | null = null, side = 1;
+    for (const s of [1, -1]) {
+      const f = floorAt(c.x + n.x * 0.3 * s, c.z + n.z * 0.3 * s);
+      if (f !== null && f > bottom - 0.1 && f < bottom + 0.6 && (floorY === null || Math.abs(f - bottom) < Math.abs(floorY - bottom))) { floorY = f; side = s; }
+    }
+    if (floorY === null || banded(c.x, c.z, floorY)) continue;
+    let poly = tri;
+    for (const [sign, at] of [[1, floorY - 0.05], [-1, floorY + height]] as const) {
+      const next: THREE.Vector3[] = [];
+      for (let k = 0; k < poly.length; k++) {
+        const p = poly[k]!, q = poly[(k + 1) % poly.length]!;
+        const dp = (p.y - at) * sign, dq = (q.y - at) * sign;
+        if (dp >= 0) next.push(p);
+        if ((dp >= 0) !== (dq >= 0)) next.push(p.clone().lerp(q, dp / (dp - dq)));
+      }
+      poly = next;
+      if (poly.length < 3) break;
+    }
+    if (poly.length < 3) continue;
+    const off = n.clone().multiplyScalar(0.004 * side);
+    for (let k = 1; k + 1 < poly.length; k++) for (const v of [poly[0]!, poly[k]!, poly[k + 1]!]) out.push(v.x + off.x, v.y, v.z + off.z);
+  }
+  return out;
+}
+
 function overlay(positions: number[], material: THREE.Material, name: string, renderOrder: number) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -299,57 +350,27 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   const added: THREE.Object3D[] = [];
   const owned: Array<{ dispose(): void }> = [];
   const undo: Array<() => void> = [];
-  const reflect = highQuality && new URLSearchParams(search).get("floor") !== "sheen";
+  const gain = highQuality ? STONE_GAIN.desktop : STONE_GAIN.phone;
 
   // Floor: Central B1's walking surface at its datum (gate thresholds and stair landings sit within 6 cm), and
-  // the East concourse's ramp, terraces and raised floor. Triangles at a mirror datum take the mirror (high tier).
-  const halls = [
-    { hall: CENTRAL_B1, tris: hallTriangles(floor, CENTRAL_B1, (n, y) => n.y > 0.95 && Math.abs(y - floorY) < 0.06) },
-    { hall: EAST_B1, tris: hallTriangles(floor, EAST_B1, (n, y) => n.y > 0.95 && y > floorY - 0.15 && y < EAST_B1.floorY + 0.06) },
+  // the East concourse's ramp, terraces and raised floor.
+  const stoneTris = [
+    ...hallTriangles(floor, CENTRAL_B1, (n, y) => n.y > 0.95 && Math.abs(y - floorY) < 0.06),
+    ...hallTriangles(floor, EAST_B1, (n, y) => n.y > 0.95 && y > floorY - 0.15 && y < EAST_B1.floorY + 0.06),
   ];
-  const mirrored: number[] = [], plain: number[] = [];
-  for (const { hall, tris } of halls) for (let i = 0; i < tris.length; i += 9) {
-    const level = reflect && [1, 4, 7].every((k) => Math.abs(tris[i + k]! - hall.floorY) < 0.02);
-    (level ? mirrored : plain).push(...tris.slice(i, i + 9));
-  }
-  const plainGain = highQuality ? STONE_GAIN.plain : STONE_GAIN.phone;
-  for (const [positions, gain] of [[mirrored, STONE_GAIN.mirrored], [plain, plainGain]] as const) {
-    if (!positions.length) continue;
+  if (stoneTris.length) {
     const material = stoneTint(rect, gain);
     owned.push(material);
-    const stone = overlay(positions, material, "astra-ikb-stone", 0.9);
+    const stone = overlay(stoneTris, material, "astra-ikb-stone", 0.9);
     root.attach(stone);
     added.push(stone);
   }
-  if (mirrored.length) {
-    const flat = new THREE.BufferGeometry();
-    flat.setAttribute("position", new THREE.Float32BufferAttribute(mirrored, 3));
-    const source = new THREE.Mesh(flat);
-    for (const hall of [CENTRAL_B1, EAST_B1]) {
-      const mirror = mirrorFloor([source], hall.floorY, `astra-ikb-mirror-${hall === CENTRAL_B1 ? "central" : "east"}`,
-        { strength: MIRROR_STRENGTH, fade: hallFade(rect), neutral: 1, blur: MIRROR_BLUR });
-      eyeLevelMirror(mirror, camera, hall.floorY - 0.5, hall.floorY + 5.5);
-      // One mirror at a time, and only while the eye is in or near the halls: each reflection pass draws the
-      // station again. The Central one hands over to the East one halfway up the ramp.
-      const draw = mirror.onBeforeRender, strength = (mirror.material as THREE.ShaderMaterial).uniforms.strength!;
-      mirror.onBeforeRender = function (renderer, scene, eye, geometry, material, group) {
-        if (eye === camera) {
-          const along = hallCoords(rect, eye.position.x, eye.position.z)[0];
-          if (!inHall(rect, eye.position.x, eye.position.z, -12) || (along < MIRROR_SWITCH) !== (hall === CENTRAL_B1)) { strength.value = 0; return; }
-        }
-        draw.call(this, renderer, scene, eye, geometry, material, group);
-      };
-      root.attach(mirror);
-      added.push(mirror);
-    }
-    flat.dispose();
-  }
 
-  // The north passage and the ISP South Hall: stone (no mirror), soffit and luminaires, no skirts.
-  for (const region of [NORTH_PASSAGE, ISP_HALL]) {
-    const tris = hallTriangles(floor, region, (n, y) => n.y > 0.95 && y > floorY - 0.06 && y < EAST_B1.floorY + 0.1);
+  // The other halls: stone, soffit, luminaires and skirts.
+  for (const { rect: region, floor: [lowest, highest] } of ZONES) {
+    const tris = hallTriangles(floor, region, (n, y) => n.y > 0.95 && y > lowest && y < highest);
     if (!tris.length) continue;
-    const material = stoneTint(region, plainGain);
+    const material = stoneTint(region, gain);
     owned.push(material);
     const stone = overlay(tris, material, "astra-ikb-stone", 0.9);
     root.attach(stone);
@@ -361,11 +382,13 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   // each hall, only where the soffit is fully drawn.
   const low = floorY + CEILING_BAND[0], high = floorY + CEILING_BAND[1];
   const ceilingAt = ceilingIndex([ceiling], low, high);
+  const lowest = Math.min(...ZONES.map((z) => z.floor[0])) + CEILING_BAND[0];
+  const zoneCeilingAt = ceilingIndex([ceiling], lowest, high);
   const reach = HOUSING_LENGTH / 2 + 0.2;
   const spots: THREE.Matrix4[] = [];
   let ceilingTris = 0;
-  for (const [region, rows] of [[rect, AXIS], [NORTH_PASSAGE, CROSS], [ISP_HALL, AXIS]] as const) {
-    const ceilingPositions = hallTriangles(ceiling, region, (n, y) => Math.abs(n.y) > 0.992 && y > low && y < high);
+  for (const [region, rows, bottom] of [[rect, AXIS, low], ...ZONES.map((z) => [z.rect, z.rows, z.floor[0] + CEILING_BAND[0]] as const)] as const) {
+    const ceilingPositions = hallTriangles(ceiling, region, (n, y) => Math.abs(n.y) > 0.992 && y > bottom && y < high);
     if (!ceilingPositions.length) continue;
     ceilingTris += ceilingPositions.length / 9;
     for (let i = 1; i < ceilingPositions.length; i += 3) ceilingPositions[i]! -= 0.003;
@@ -385,8 +408,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   for (const [region, rows, at, part] of [
     [rect, AXIS, ceilingAt, (x: number, z: number) => !east(x, z)],
     [rect, AXIS, bridged(ceilingAt, AXIS), east],
-    [NORTH_PASSAGE, CROSS, bridged(ceilingAt, CROSS), () => true],
-    [ISP_HALL, AXIS, bridged(ceilingAt, AXIS), () => true],
+    ...ZONES.map((z) => [z.rect, z.rows, bridged(zoneCeilingAt, z.rows), () => true] as const),
   ] as const) {
     const box = new THREE.Box3();
     for (const a of region.along) for (const c of region.across) box.expandByPoint(new THREE.Vector3(a * AXIS.x - c * AXIS.y, floorY, a * AXIS.y + c * AXIS.x));
@@ -399,7 +421,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     added.push(fixtures);
   }
   const fixturesMesh = byRole.get("light_fixtures");
-  const restoreFixtures = fixturesMesh ? hideOldFixtures(fixturesMesh, [rect, NORTH_PASSAGE, ISP_HALL], low - 0.6, high) : null;
+  const restoreFixtures = fixturesMesh ? hideOldFixtures(fixturesMesh, [rect, ...ZONES.map((z) => z.rect)], lowest - 0.6, high) : null;
   if (restoreFixtures) undo.push(restoreFixtures);
 
   const beyond = byRole.get("portal_beyond");
@@ -418,16 +440,35 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     mesh.material = twin;
   }
 
+  // Past the two skin bands (Central B1's floor, the raised East floor) the skirt is geometry: the foot of each
+  // wall and pier face, cut at the height of the floor beside it.
+  const footAt = ceilingIndex([floor], Math.min(...ZONES.map((z) => z.floor[0])), EAST_B1.floorY + 0.1);
+  const banded = (x: number, z: number, y: number) =>
+    SKIRT_BANDS.some(({ box: [x0, z0, x1, z1], floorY: f }) => x > x0 && x < x1 && z > z0 && z < z1 && Math.abs(y - f) < 0.06);
+  let stripTris = 0;
+  for (const [role, height, color] of [["barriers", 0.41, 0x3a464d], ["wall", 0.3, 0x424d54]] as const) {
+    const mesh = byRole.get(role);
+    if (!mesh) continue;
+    const positions = skirtStrips(mesh, [rect, ...ZONES.map((z) => z.rect)], footAt, height, banded);
+    if (!positions.length) continue;
+    // Unlit, like the skin's band: the station's light rig leaves a lit strip near black.
+    const material = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    owned.push(material);
+    const strip = overlay(positions, material, `astra-ikb-skirt-${role}`, 0);
+    stripTris += positions.length / 9;
+    root.attach(strip);
+    added.push(strip);
+  }
+
   root.userData.astraIkebukuro = {
-    floorTris: (mirrored.length + plain.length) / 9, mirroredTris: mirrored.length / 9, ceilingTris, fixtures: spots.length,
-    hiddenFixtures: fixturesMesh?.userData.astraIkbHiddenFixtures ?? 0, mirror: reflect && mirrored.length > 0, skirts: swapped.length,
+    floorTris: stoneTris.length / 9, ceilingTris, fixtures: spots.length,
+    hiddenFixtures: fixturesMesh?.userData.astraIkbHiddenFixtures ?? 0, skirts: swapped.length, stripTris,
   };
 
   return () => {
     for (const o of added) {
       o.removeFromParent();
-      if (o instanceof Reflector) o.dispose();
-      else if (o instanceof THREE.Mesh) o.geometry.dispose();
+      if (o instanceof THREE.Mesh) o.geometry.dispose();
       if (o instanceof THREE.InstancedMesh) [o.material].flat().forEach((m) => m.dispose());
     }
     for (const [mesh, material] of swapped.reverse()) mesh.material = material;
@@ -438,12 +479,15 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
 }
 
 /**
- * Kit columns in Central B1 and the East concourse (ikebukuro_kit_columns, built after the scene) take the same dark skirt.
- * Runs on every dresser pass; meshes already dressed or skinned are skipped. Returns null when nothing changed.
+ * Kit columns in the dressed halls (ikebukuro_kit_columns, built after the scene) take the same dark skirt: a skin
+ * band of their own, at the floor they stand on and limited to their footprint, so columns on the ramp's terraces
+ * and in the other halls get one too. Runs on every dresser pass; meshes already dressed are skipped. Returns
+ * null when nothing changed.
  */
 export function dressIkebukuroPiers(root: THREE.Object3D): (() => void) | null {
-  const bands = skirt(0.41, 0x3a464d);
-  const twins = new Map<THREE.Material, THREE.Material | null>();
+  const rects = [DRESSED_B1, ...ZONES.map((z) => z.rect)];
+  const lowest = Math.min(CENTRAL_B1.floorY, ...ZONES.map((z) => z.floor[0])), highest = EAST_B1.floorY + 0.1;
+  const twins: THREE.Material[] = [];
   const swapped: Array<[THREE.Mesh, THREE.Material]> = [];
   const bounds = new THREE.Box3();
   root.traverse((o) => {
@@ -458,11 +502,12 @@ export function dressIkebukuroPiers(root: THREE.Object3D): (() => void) | null {
     o.updateWorldMatrix(true, false);
     bounds.applyMatrix4(o.matrixWorld);
     const centre = bounds.getCenter(new THREE.Vector3());
-    if (!inHall(DRESSED_B1, centre.x, centre.z) || bounds.min.y < CENTRAL_B1.floorY - 0.3 || bounds.min.y > EAST_B1.floorY + 0.3) return;
-    if (!twins.has(o.material)) twins.set(o.material, skirted(o.material, bands));
-    const twin = twins.get(o.material);
+    if (!rects.some((r) => inHall(r, centre.x, centre.z)) || bounds.min.y < lowest - 0.3 || bounds.min.y > highest) return;
+    const foot = bounds.min.y;
+    const twin = skirted(o.material, [{ color: 0x3a464d, y: [foot - 0.05, foot + 0.41], box: [bounds.min.x - 0.1, bounds.min.z - 0.1, bounds.max.x + 0.1, bounds.max.z + 0.1] }]);
     o.userData.astraIkbPier = true;
     if (!twin) return;
+    twins.push(twin);
     swapped.push([o, o.material]);
     o.material = twin;
   });
@@ -470,7 +515,7 @@ export function dressIkebukuroPiers(root: THREE.Object3D): (() => void) | null {
   root.userData.astraIkebukuroPiers = (root.userData.astraIkebukuroPiers ?? 0) + swapped.length;
   return () => {
     for (const [mesh, material] of swapped) { mesh.material = material; delete mesh.userData.astraIkbPier; }
-    for (const twin of twins.values()) twin?.dispose();
+    for (const twin of twins) twin.dispose();
     root.userData.astraIkebukuroPiers -= swapped.length;
   };
 }
