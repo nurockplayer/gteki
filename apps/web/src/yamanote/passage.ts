@@ -3,10 +3,32 @@ import type { Platform } from "../../../../stations/shared/yamanote/kit.ts";
 import type { Block } from "../../../../stations/shared/yamanote/platform.ts";
 
 export const hallHalf = 6.84,
-  hallLength = 38.4,
+  courtStart = 38.4,
+  courtHalf = 12.24,
+  hallLength = 64.8,
+  monumentAt = 45.6,
+  marketAt = 54.6,
   throat = 2.13,
   gateAt = 9.2,
   spacing = 1.4;
+// Stops are in hall-local coordinates. Each looks at a scene landmark,
+// independent of the route chosen to reach it.
+export const circuit = [
+  { x: 0, z: -40.5, lookX: 0, lookZ: -monumentAt },
+  { x: -6.76, z: -marketAt + 2.28, lookX: -3, lookZ: -marketAt + 2.28 },
+  { x: -6.76, z: -marketAt - 2.28, lookX: -3, lookZ: -marketAt - 2.28 },
+  { x: 0, z: -61.15, lookX: 0, lookZ: -hallLength },
+  { x: 6.76, z: -marketAt - 2.28, lookX: 3, lookZ: -marketAt - 2.28 },
+  { x: 6.76, z: -marketAt + 2.28, lookX: 3, lookZ: -marketAt + 2.28 },
+];
+
+export function districtAt(x: number, depth: number) {
+  if (depth < courtStart) return -1;
+  if (depth < marketAt - 4.66) return 0;
+  if (depth > marketAt + 4.66) return 3;
+  return x < 0 ? (depth < marketAt ? 1 : 2) : depth < marketAt ? 5 : 4;
+}
+export const courtPiers = [42, 48.6, 55.2, 61.8];
 export const pierRows = [4, 14, 22, 30, 36];
 export const lanes = [-2, -1, 0, 1, 2].map((i) => i * spacing);
 export const counters = [-1, 1].flatMap((s) => [0, 1, 2].map((i) => s * (i + 0.5) * spacing));
@@ -77,8 +99,19 @@ export function passage(spec: Platform, drop: number) {
     obstacle(aisleX, bottom - shopRows.at(-1)! - 3, shopAisle + 0.2, 0.44);
   }
   for (const x of counters) obstacle(x, gates, 0.42, 2.05);
+  // The arcade opens onto a full-width square. Keep the returns as actual
+  // solids so a path to the far side can't cut through the backs of shops.
+  const sideDepth = courtHalf - hallHalf - shopAisle;
+  for (const s of [-1, 1]) {
+    obstacle(s * (courtHalf - sideDepth / 2), bottom - courtStart / 2, sideDepth, courtStart);
+    obstacle((s * (courtHalf + hallHalf)) / 2, bottom - courtStart, courtHalf - hallHalf, 0.25);
+    obstacle(s * (courtHalf - 0.43), bottom - (courtStart + hallLength) / 2, 0.86, hallLength - courtStart);
+    for (const at of courtPiers) obstacle(s * 8.64, bottom - at, 0.8, 0.8);
+  }
+  obstacle(0, bottom - monumentAt, 3.32, 3.32);
+  obstacle(0, bottom - marketAt, 6.52, 9.32);
   const inside = (x: number, z: number, r = radius) => {
-    const width = z >= lip ? half - 0.21 : z <= bottom ? hallHalf + shopAisle : throat;
+    const width = z >= lip ? half - 0.21 : z <= bottom ? courtHalf : throat;
     return Math.abs(x) <= width - r && z <= -lip - 0.23 - r && z >= bottom - hallLength + 0.12 + r;
   };
   return { lip, drop, steps, flights, flight, rise, tread, landing, run, bottom, gates, zone, height, blocks, inside };
@@ -111,7 +144,8 @@ function planarPath(start: T.Vector3, goal: T.Vector3, p: Passage, blocks: Block
   }
   for (const z of [p.lip + 0.7, p.bottom - 0.7, p.gates + 1.8, p.gates - 1.8]) corner(0, z);
   for (const b of blocks)
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) corner(b.x + sx * (b.w / 2 + 0.28), b.z + sz * (b.d / 2 + 0.28));
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) corner(b.x + sx * (b.w / 2 + 0.28), b.z + sz * (b.d / 2 + 0.28));
   const costs = points.map(() => Infinity),
     parent: number[] = [];
   const pending = new Set(points.keys());
