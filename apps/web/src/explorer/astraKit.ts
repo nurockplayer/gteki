@@ -393,12 +393,14 @@ export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-
         for (int i=-3;i<=3;i++) for (int j=-1;j<=1;j++)
           r += texture2D(tDiffuse, uv+vec2(float(j)*.0035, float(i)*.0055)).rgb/21.;
         float f = (.09+.3*fres)*(.8+.4*mottling)*strength;
-        // Honed stone picks up lamps and pale walls; dark boards and plinths would print dark stains
-        // under them (the platform blotch under the departures board), so dark reflections fade out.
-        f *= mix(.22, 1., smoothstep(.07, .42, dot(r, vec3(.299,.587,.114))));
+        // Honed stone picks up lamps and pale walls. Under a dark board or batten the lowered stone got no
+        // reflection back and printed a dark stain (the platform blotch under the departures board), so both
+        // the reflection and the lowering follow how bright the reflected view is.
+        float lit = smoothstep(.04, .5, dot(r, vec3(.299,.587,.114)));
+        f *= lit;
         // Blend: floor*alpha + rgb. The old stone sits a stop lower, like the rally's indoor tile,
         // then takes the blurred mirror plus the rally's highlight lift on bright lamps.
-        float keep = mix(1., .7*(.92+.16*mottling), strength);
+        float keep = mix(1., .7*(.92+.16*mottling), strength*lit);
         vec3 hi = max(r-.8, 0.)*.06*strength;
         gl_FragColor = vec4(r*f+hi, keep*(1.-f));
       }`,
@@ -648,10 +650,10 @@ export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentatio
         float bar = pow(abs(cos(R.x*9.+R.z*5.+p.z*.11)),24.);
         ${finish === "alloy" ? "c = c*(.6+.34*bar+.16*hash(vec2(floor(p.y*720.),floor(p.z))))+white*(.06+.24*strip+.21*f+.11*bar);" : ""}
         ${finish === "lit" ? `c = albedo*${(opts.gain ?? 2.02).toFixed(2)};` : ""}
-        ${glass ? (opts.clear ? "c = white*(.1+.42*bar+.36*f)+.1*albedo;" : "c = white*(.27+.48*bar+.36*f)+.16*albedo;") : ""}
+        ${glass ? (opts.clear ? "c = white*(.08+.3*bar+.2*f)+.1*albedo;" : "c = white*(.27+.48*bar+.36*f)+.16*albedo;") : ""}
         ${glow ? `c += emissive*texture2D(emissiveMap, vUv).rgb*${(opts.gain ?? 1.6).toFixed(2)};` : ""}
         c = mix(c, white*.26, smoothstep(5.,48.,dist)*.33);
-        gl_FragColor = vec4(c, ${glass ? (opts.clear ? ".07+f*.4" : ".21+f*.43") : "1."});
+        gl_FragColor = vec4(c, ${glass ? (opts.clear ? ".06+f*.22" : ".21+f*.43") : "1."});
         #include <colorspace_fragment>
       }`,
   });

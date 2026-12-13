@@ -71,7 +71,7 @@ function walkOf(graph: GraphJson, nav: NavJson): Walk {
 // ---------------------------------------------------------------------------------------------------------
 // Plan geometry.
 
-/** An oriented plan rectangle: centre, unit `along` axis, half sizes along and across. */
+/** An oriented plan rectangle: centre, unit `along` axis, half sizes along and across; its front is (−az, ax). */
 export interface Footprint { x: number; z: number; ax: number; az: number; hw: number; hd: number }
 
 /** Distance from segment (ax,az)-(bx,bz) to a footprint; 0 when they touch. */
@@ -289,7 +289,7 @@ class Props {
     group.name = name;
     for (const [key, parts] of this.parts) {
       const [finish, round] = key.split("-") as [RallyFinish, string | undefined];
-      const geometry = round ? new THREE.CylinderGeometry(0.5, 0.5, 1, 10) : new THREE.BoxGeometry();
+      const geometry = round ? new THREE.CylinderGeometry(0.5, 0.5, 1, 7) : new THREE.BoxGeometry();
       const mesh = new THREE.InstancedMesh(geometry, rallyFinish(finish, 0xffffff, { name: `${name}-${key}` }), parts.length);
       parts.forEach(({ m, c }, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); });
       mesh.name = `${name}:${key}`;
@@ -443,7 +443,11 @@ function clock(p: Props, y: number, rod: number) {
 
 /** Boarding marks in front of a platform door (Toei style: two short line-colour bars with a white arrow pad). */
 function boardingMark(p: Props) {
-  for (const s of [-1, 1]) p.box(0.45, 0.004, s * 0.62, 0.5, 0.006, 0.07, OEDO, "paint");
+  for (const s of [-1, 1]) {
+    p.box(0.45, 0.004, s * 0.62, 0.5, 0.006, 0.07, OEDO, "paint");
+    // Queue lanes either side of the door, like the rally's floor lines.
+    p.box(0.95, 0.003, s * 1.05, 1.7, 0.005, 0.045, 0xd9d6cc, "paint");
+  }
   p.box(0.32, 0.004, 0, 0.22, 0.006, 0.5, 0xe9e6dc, "paint");
 }
 
@@ -487,6 +491,8 @@ interface Site {
   keepClear: Footprint[];
   /** Plan cells where existing fittings stand in the prop band (gates, machines, signs, rails, wells). */
   occupied: Occupancy;
+  /** Why candidate spots were refused (QA). */
+  reject: Record<string, number>;
 }
 
 /** A 0.25 m plan grid of cells taken by existing scene fittings. */
@@ -516,25 +522,50 @@ class Occupancy {
   }
 }
 
-function footprintFree(site: Site, f: Footprint, clearance: number, opts: { floorMargin?: number; front?: number } = {}): boolean {
+/** Whether a wall stands between the prop and every part of a walk segment near it (graph lines through enclosures). */
+function behindWall(site: Site, f: Footprint, s: WalkSeg): boolean {
+  const n = Math.max(2, Math.ceil(Math.hypot(s.bx - s.ax, s.bz - s.az) / 0.25));
+  const fx = f.x - f.az * f.hd * 0.5, fz = f.z + f.ax * f.hd * 0.5;
+  for (let i = 0; i <= n; i++) {
+    const x = s.ax + (s.bx - s.ax) * i / n, z = s.az + (s.bz - s.az) * i / n;
+    if (segmentToFootprint(f, x, z, x, z) >= PATH_CLEARANCE) continue;
+    // A sight line from the prop's front half to this point that crosses no wall face: the line is reachable.
+    if (!site.faces.some((w) => crosses(fx, fz, x, z, w.px, w.pz, w.qx, w.qz))) return false;
+  }
+  return true;
+}
+
+function crosses(ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): boolean {
+  const d = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx);
+  if (Math.abs(d) < 1e-12) return false;
+  const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / d, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / d;
+  return t > 0.02 && t < 0.98 && u >= 0 && u <= 1;
+}
+
+function footprintFree(site: Site, f: Footprint, clearance: number, opts: { floorMargin?: number; front?: number; backed?: boolean } = {}): boolean {
+  const no = (why: string) => { site.reject[why] = (site.reject[why] ?? 0) + 1; return false; };
   const margin = opts.floorMargin ?? 0.12, front = opts.front ?? 0.7;
   // Floor under the whole prop and the standing space in front of it, all at the level datum.
   const cross = { x: -f.az, z: f.ax };
-  for (const u of [-1, -0.5, 0, 0.5, 1]) for (const v of [-1, 0, 1, (f.hd + front) / f.hd]) {
-    const du = u * (f.hw + margin), dv = v * (v > 1 ? f.hd : f.hd + margin);
+  // Behind: just inside the back (a wall-backed piece has no floor past its wall).
+  for (const u of [-1, -0.5, 0, 0.5, 1]) for (const dv of [-(f.hd - 0.05), 0, f.hd + margin, f.hd + front]) {
+    const du = u * (f.hw + margin);
     const h = site.floorAt(f.x + f.ax * du + cross.x * dv, f.z + f.az * du + cross.z * dv);
-    if (h === null || Math.abs(h - site.floorY) > 0.03) return false;
+    if (h === null || Math.abs(h - site.floorY) > 0.03) return no("floor");
   }
   if (clearance > 0) {
-    for (const s of site.segs) if (segmentToFootprint(f, s.ax, s.az, s.bx, s.bz) < clearance) return false;
-    for (const n of site.nodes) if (segmentToFootprint(f, n.x, n.z, n.x, n.z) < NODE_CLEARANCE) return false;
+    for (const s of site.segs) if (segmentToFootprint(f, s.ax, s.az, s.bx, s.bz) < clearance && !behindWall(site, f, s)) return no("path");
+    for (const n of site.nodes) if (segmentToFootprint(f, n.x, n.z, n.x, n.z) < NODE_CLEARANCE) return no("node");
   }
-  if (site.occupied.hits(f, clearance > 0 ? 0.2 : 0.02)) return false;
+  // Fittings behind or inside the backing wall (escalator trusses, ducts) do not count: test from 0.25 m out.
+  const out = opts.backed ? 0.25 : 0;
+  const test = out ? { ...f, x: f.x - f.az * out / 2, z: f.z + f.ax * out / 2, hd: f.hd - out / 2 } : f;
+  if (site.occupied.hits(test, clearance > 0 ? 0.2 : 0.02)) return no("fitting");
   // No other wall inside the prop (corners, returns, door reveals).
   const inner: Footprint = { ...f, hw: f.hw - 0.03, hd: f.hd - 0.03 };
-  for (const w of site.faces) if (segmentToFootprint(inner, w.px, w.pz, w.qx, w.qz) < 0.005) return false;
+  for (const w of site.faces) if (segmentToFootprint(inner, w.px, w.pz, w.qx, w.qz) < 0.005) return no("wall");
   for (const o of [...site.placed, ...site.keepClear]) {
-    if (Math.hypot(o.x - f.x, o.z - f.z) < Math.hypot(o.hw, o.hd) + Math.hypot(f.hw, f.hd) + 0.25) return false;
+    if (Math.hypot(o.x - f.x, o.z - f.z) < Math.hypot(o.hw, o.hd) + Math.hypot(f.hw, f.hd) + 0.25) return no("placed");
   }
   return true;
 }
@@ -556,9 +587,9 @@ function dressWalls(site: Site, runs: WallRun[], p: Props, order: string[], gap:
           const mid = t + cluster.width / 2;
           // A point on the wall line: along · t + normal · c.
           const wx = run.ax * mid + run.nx * run.c, wz = run.az * mid + run.nz * run.c;
-          const f: Footprint = { x: wx + fx * (cluster.depth / 2 + 0.02), z: wz + fz * (cluster.depth / 2 + 0.02), ax: run.ax, az: run.az, hw: cluster.width / 2, hd: cluster.depth / 2 };
+          const f: Footprint = { x: wx + fx * (cluster.depth / 2 + 0.02), z: wz + fz * (cluster.depth / 2 + 0.02), ax: run.ax * side, az: run.az * side, hw: cluster.width / 2, hd: cluster.depth / 2 };
           const flush = cluster.kind === "posters";
-          if (!footprintFree(site, f, flush ? 0 : PATH_CLEARANCE, flush ? { front: 0.5 } : {})) continue;
+          if (!footprintFree(site, f, flush ? 0 : PATH_CLEARANCE, flush ? { front: 0.5 } : { backed: true })) continue;
           // Kit frame: +x out of the wall, +z along it.
           p.at(wx + fx * 0.02, site.floorY, wz + fz * 0.02, fx, fz);
           cluster.build(p, k + j);
@@ -610,11 +641,18 @@ const NOT_FITTINGS = /crowd|commuter|walk proxies|viewer probe|^walkable|linear-
  * Mark the plan cells of every existing fitting that stands in a level's prop band (0.1–2.3 m above its
  * floor): one pass over the scene's triangles; level shells (floors, walls, soffits) are left out.
  */
-function markFittings(root: THREE.Object3D, levels: Array<{ floorY: number; occupied: Occupancy }>, shell: Set<THREE.Object3D>) {
+/** Shell materials: walls, soffits and floors, including the portal-cut copies outside the level batches. */
+const SHELL = /^(mat\.(wall|ceiling|floor.*)|astra-.*-(wall|soffit))$/;
+
+function markFittings(root: THREE.Object3D, levels: Array<{ floorY: number; occupied: Occupancy }>, shell: Set<THREE.Object3D>, debug: Map<string, number>) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Matrix4(), instance = new THREE.Matrix4();
   const visit = (object: THREE.Object3D) => {
     if (!object.visible || NOT_FITTINGS.test(object.name) || shell.has(object)) return;
-    if (object instanceof THREE.Mesh && !(object instanceof THREE.SkinnedMesh) && [object.material].flat().some((x) => x.visible)) {
+    const materials = object instanceof THREE.Mesh ? [object.material].flat() : [];
+    if (object instanceof THREE.Mesh && !(object instanceof THREE.SkinnedMesh) && materials.some((x) => x.visible) && !materials.every((x) => SHELL.test(x.name))) {
+      const before = levels.reduce((sum, l) => sum + l.occupied.size, 0);
+      // Tactile paving lies on the floor but is a walk line all the same.
+      const tactile = materials.some((x) => /mat\.tactile/.test(x.name));
       const geometry = object.geometry as THREE.BufferGeometry;
       const pos = geometry.attributes.position as THREE.BufferAttribute | undefined;
       const index = geometry.index;
@@ -631,7 +669,7 @@ function markFittings(root: THREE.Object3D, levels: Array<{ floorY: number; occu
             c.fromBufferAttribute(pos, index ? index.getX(i + 2) : i + 2).applyMatrix4(m);
             const y0 = Math.min(a.y, b.y, c.y), y1 = Math.max(a.y, b.y, c.y);
             for (const level of levels) {
-              if (y1 < level.floorY + 0.1 || y0 > level.floorY + 2.3) continue;
+              if (tactile ? Math.abs(y0 - level.floorY) > 0.1 : y1 < level.floorY + 0.1 || y0 > level.floorY + 2.3) continue;
               const x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x), z0 = Math.min(a.z, b.z, c.z), z1 = Math.max(a.z, b.z, c.z);
               if (Math.hypot(x1 - x0, z1 - z0) < 6) level.occupied.markBox(x0, z0, x1, z1);
               else { level.occupied.markSegment(a.x, a.z, b.x, b.z); level.occupied.markSegment(b.x, b.z, c.x, c.z); level.occupied.markSegment(c.x, c.z, a.x, a.z); }
@@ -639,6 +677,8 @@ function markFittings(root: THREE.Object3D, levels: Array<{ floorY: number; occu
           }
         }
       }
+      const added = levels.reduce((sum, l) => sum + l.occupied.size, 0) - before;
+      if (added) { const key = `${object.name}|${materials[0]?.name}`; debug.set(key, (debug.get(key) ?? 0) + added); }
     }
     for (const child of object.children) visit(child);
   };
@@ -660,8 +700,8 @@ function dressPlatformCentre(site: Site, p: Props, ceilingAt: (x: number, z: num
     for (const s of site.segs) d = Math.min(d, segmentToFootprint({ x, z, ax: 1, az: 0, hw: 0, hd: 0 }, s.ax, s.az, s.bx, s.bz));
     return d;
   };
-  const order = ["pair", "pairBins", "pair", "clock"];
-  let k = 0;
+  const order = ["pair", "pairBins"];
+  let k = 0, nextClock = u0 + 8;
   for (let u = u0 + 4; u < u1 - 4; u += 0.5) {
     // The medial point across the platform: farthest from both walk lines, on the platform floor.
     let best: { v: number; d: number } | null = null;
@@ -671,19 +711,18 @@ function dressPlatformCentre(site: Site, p: Props, ceilingAt: (x: number, z: num
       const d = pointClear(x, z);
       if (!best || d > best.d) best = { v, d };
     }
-    if (!best || best.d < 1.9) continue;
-    const kind = order[k % order.length]!;
+    if (!best) continue;
     const x = ax * u + cx * best.v, z = az * u + cz * best.v;
-    if (kind === "clock") {
-      const ceiling = ceilingAt(x, z);
-      if (ceiling === null || ceiling - site.floorY < 3.3) continue;
+    // Clocks hang over the walk (rally platform clock): every ~28 m where the soffit is high enough.
+    const ceiling = ceilingAt(x, z);
+    if (u >= nextClock && ceiling !== null && ceiling - site.floorY > 3.3 && !site.occupied.hits({ x, z, ax, az, hw: 0.5, hd: 0.5 }, 0.3)) {
       p.at(x, site.floorY, z, ax, az);
       clock(p, 2.75, ceiling - site.floorY - 3.17);
       stats.clocks = (stats.clocks ?? 0) + 1;
-      k++;
-      u += 6;
-      continue;
+      nextClock = u + 28;
     }
+    if (best.d < 1.9) continue;
+    const kind = order[k % order.length]!;
     const f: Footprint = { x, z, ax, az, hw: kind === "pair" ? 1.25 : 2.05, hd: 0.82 };
     if (!footprintFree(site, f, PATH_CLEARANCE, { front: 0.3 })) continue;
     // Frame +x across the platform, +z along it; the benches face both platform edges.
@@ -694,7 +733,7 @@ function dressPlatformCentre(site: Site, p: Props, ceilingAt: (x: number, z: num
     site.placed.push(f);
     stats.benches = (stats.benches ?? 0) + 2;
     k++;
-    u += 9;
+    u += 7;
   }
 }
 
@@ -732,7 +771,8 @@ function dressDoors(site: Site, level: THREE.Object3D, p: Props, stats: Record<s
     let nx = -uz, nz = ux;
     const floorOn = (d: number) => { const h = site.floorAt(mx + nx * d, mz + nz * d); return h !== null && Math.abs(h - site.floorY) < 0.05; };
     if (!floorOn(0.9)) { nx = -nx; nz = -nz; if (!floorOn(0.9)) continue; }
-    p.at(mx + nx * 0.25, site.floorY, mz + nz * 0.25, nx, nz);
+    // Inboard of the tactile strip.
+    p.at(mx + nx * 1.15, site.floorY, mz + nz * 1.15, nx, nz);
     boardingMark(p);
     site.keepClear.push({ x: mx + nx * 1.2, z: mz + nz * 1.2, ax: ux, az: uz, hw: 1.1, hd: 1.0 });
     stats.doors = (stats.doors ?? 0) + 1;
@@ -764,14 +804,15 @@ export function dressShinjukuProps(root: THREE.Object3D): (() => void) | null {
     const floorY = drawnBox(floors).min.y;
     const faces = wallFaces(walls, floorY);
     const site: Site = {
-      floorY, floorAt: ceilingIndex(floors, floorY - 0.04, floorY + 0.04), faces, placed: [], keepClear: [], occupied: new Occupancy(),
+      floorY, floorAt: ceilingIndex(floors, floorY - 0.04, floorY + 0.04), faces, placed: [], keepClear: [], occupied: new Occupancy(), reject: {},
       segs: walk.segs.filter((s) => Math.abs(s.y - floorY) < 1.0),
       nodes: walk.nodes.filter((n) => SPECIAL_NODES.has(n.kind) && Math.abs(n.y - floorY) < 1.2),
     };
     sites.push({ label, level, site, runs: wallRuns(faces), ceilingAt: ceilingIndex(ceilings, floorY + 2.2, floorY + 7), props: new Props(atlas) });
   }
   if (!sites.length) return null;
-  markFittings(root, sites.map((s) => s.site), shell);
+  const debug = new Map<string, number>();
+  markFittings(root, sites.map((s) => s.site), shell, debug);
 
   for (const { label, level, site, runs, ceilingAt, props } of sites) {
     const s: Record<string, number> = { runs: runs.length, occupied: site.occupied.size };
@@ -783,7 +824,7 @@ export function dressShinjukuProps(root: THREE.Object3D): (() => void) | null {
       dressWalls(site, runs, props, CONCOURSE, 2.2, s);
       dressPiers(site, site.faces, props, s);
     }
-    stats[label] = s;
+    stats[label] = { ...s, ...Object.fromEntries(Object.entries(site.reject).map(([k, v]) => [`no-${k}`, v])) };
   }
   const texture = atlas.build();
   const added: THREE.Object3D[] = [];
@@ -794,7 +835,8 @@ export function dressShinjukuProps(root: THREE.Object3D): (() => void) | null {
     added.push(group);
   }
   // Where each piece went (plan footprints [x, z, ax, az, hw, hd], for QA views and the walk check).
-  root.userData.astraDress = { ...stats, spots: Object.fromEntries(sites.map(({ label, site }) => [label, site.placed.map((f) => [f.x, f.z, f.ax, f.az, f.hw, f.hd].map((v) => +v.toFixed(2)))])) };
+  root.userData.astraDressDebug = Object.fromEntries(sites.map(({ label, runs }) => [label, runs.map((r) => [r.ax * r.t0 + r.nx * r.c, r.az * r.t0 + r.nz * r.c, r.ax * r.t1 + r.nx * r.c, r.az * r.t1 + r.nz * r.c].map((v) => +v.toFixed(2)))]));
+  root.userData.astraDress = { ...stats, occupiedBy: [...debug].sort((a, b) => b[1] - a[1]).slice(0, 14), spots: Object.fromEntries(sites.map(({ label, site }) => [label, site.placed.map((f) => [f.x, f.z, f.ax, f.az, f.hw, f.hd].map((v) => +v.toFixed(2)))])) };
   return () => {
     for (const group of added) {
       group.removeFromParent();
