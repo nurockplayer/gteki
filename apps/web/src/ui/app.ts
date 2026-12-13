@@ -85,6 +85,11 @@ function safeStorage(): Storage | null {
   try { return localStorage; } catch { return null; }
 }
 
+// Carry the stamp book through explorer URL rewrites when browser storage is unavailable.
+function rallyFragment(): string {
+  return /^#stamps=(?:(?:13|17)(?:,(?:13|17))?)?$/.test(location.hash) ? location.hash : "";
+}
+
 function readGuideTier(): GuideTierId {
   try {
     const v = localStorage.getItem(GUIDE_TIER_KEY);
@@ -270,7 +275,9 @@ export class App {
     const viewport = el("div", "viewport");
     const top = this.ui.topbar;
     const brand = el("div", "brand");
-    brand.append(el("span", "logo", "GTEki"), el("span", "tagline", this.t.tagline));
+    const home = el("a", "logo", "GTEki");
+    home.href = "./";
+    brand.append(home, el("span", "tagline", this.t.tagline));
     if (PRIVATE_BUILD) {
       const badge = el("span", "private-badge", "PRIVATE");
       badge.title = "非公開ビルド（OD-35）";
@@ -297,7 +304,9 @@ export class App {
     const topMore = el("details", "top-more");
     topMore.append(el("summary", "top-more-button", "…"));
     const menuItems = el("div", "top-more-items");
-    menuItems.append(el("nav", "landmark-picker"), this.ui.feedbackBtn);
+    const play = el("a", "jy-play");
+    play.href = "./";
+    menuItems.append(el("nav", "landmark-picker"), play, this.ui.feedbackBtn);
     topMore.append(menuItems);
     this.ui.feedbackBtn.addEventListener("click", () => {
       topMore.open = false;
@@ -466,6 +475,10 @@ export class App {
       boot.querySelector<HTMLElement>(".boot-status")!.textContent = t.loading;
       boot.querySelector<HTMLElement>(".boot-track")!.setAttribute("aria-label", t.loading);
     }
+    this.setGameLinks();
+    for (const link of this.root.querySelectorAll(".jy-play")) {
+      link.textContent = this.s.lang === "ja" ? "山手線　駅スタンプの旅 →" : "Yamanote · Stamp Rally →";
+    }
     const cold = this.root.querySelector<HTMLElement>(".cold-open");
     if (cold) {
       cold.querySelector<HTMLElement>(".cold-open-title")!.textContent = t.coldOpen.title;
@@ -486,7 +499,7 @@ export class App {
     }
     for (const [label, query] of places) {
       const link = el("a", undefined, label);
-      link.href = `?${query}&lang=${this.s.lang}`;
+      link.href = `?${query}&lang=${this.s.lang}${rallyFragment()}`;
       picker.append(link);
     }
     this.ui.langBtn.textContent = t.language;
@@ -552,6 +565,14 @@ export class App {
 
   // ---- Station ---------------------------------------------------------------------
 
+  private setGameLinks() {
+    const play = this.ui.stationSelect.value === "ikebukuro" ? "ikebukuro" : "shinjuku";
+    const lang = new URLSearchParams(location.search).get("returnLang") === "zh" ? "zh" : this.s.lang;
+    for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.jy-play, a.logo")) {
+      a.href = "./?" + new URLSearchParams({ play, lang }) + rallyFragment();
+    }
+  }
+
   private renderStationSelect(): void {
     const selected = this.ui.stationSelect.value;
     const isPhone = typeof matchMedia === "function" && matchMedia("(max-width: 600px)").matches;
@@ -586,6 +607,7 @@ export class App {
     this.s.entry = entry;
     this.positionSearchFilters();
     this.ui.stationSelect.value = entry.key;
+    this.setGameLinks();
     // Drop the previous station's services now, not after the await: nothing may search or route
     // against the old bundle while the new one loads.
     this.stationReady = false;
@@ -1326,10 +1348,9 @@ export class App {
     const p = new URLSearchParams(location.search);
     if (p.get("station") !== this.s.entry?.key || this.s.origin || this.s.destination) p.delete("jump");
     if (this.s.entry) p.set("station", this.s.entry.key);
-    if (this.coldOpen) { p.delete("from"); p.delete("to"); history.replaceState(null, "", `${location.pathname}?${p.toString()}`); return; }
-    if (this.s.origin?.kind === "poi") p.set("from", this.s.origin.poi.id); else p.delete("from");
-    if (this.s.destination) p.set("to", this.s.destination.id); else p.delete("to");
-    history.replaceState(null, "", `${location.pathname}?${p.toString()}`);
+    if (!this.coldOpen && this.s.origin?.kind === "poi") p.set("from", this.s.origin.poi.id); else p.delete("from");
+    if (!this.coldOpen && this.s.destination) p.set("to", this.s.destination.id); else p.delete("to");
+    history.replaceState(null, "", `${location.pathname}?${p.toString()}${rallyFragment()}`);
   }
 
   // ---- Routing ---------------------------------------------------------------------
