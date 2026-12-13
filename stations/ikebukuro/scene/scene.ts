@@ -13,7 +13,7 @@ import { type AccessFences, buildAccessFences } from "./fences.ts";
 import { type KitGraph, type KitManifest, loadKit } from "./kit.ts";
 import { type CatalogPlacement, lazyKitCatalog } from "./kit_catalog_loader.ts";
 import { type ColumnsFile, loadColumnKit } from "./kit_columns.ts";
-import { type Opening, type Shop, buildShopStrip, loadShopKit } from "./kit_shops.ts";
+import { type Opening, type Shop, buildShopStrip, collectShopBays, loadShopKit } from "./kit_shops.ts";
 import { openingShops } from "./opening-shops.ts";
 import { loadSignKit } from "./kit_signs.ts";
 import { buildCrowd, buildShopkeepers, type Lane } from "./crowd.ts";
@@ -1347,7 +1347,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const scene: StationScene = {
     root,
     ...(ctx.previewNext && {
-      shopBays: root.children.flatMap(child => (child.userData.shopBays as StationScene["shopBays"]) ?? []),
+      shopBays: collectShopBays(root),
     }),
     interactables,
     walkable: [...walkTiles, threshold],
@@ -1383,11 +1383,14 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         // of that probe; desktop normal/depth passes also have no fog, so read the host scene here.
         let host: THREE_NS.Object3D=root;while(host.parent)host=host.parent;
         // The local 60-dori grade is below the highest 1F in the station bundle.
-        const grade = camera && sunshineStreet && sunshineWestPlaza &&
+        const grade = ctx.previewNext && camera && sunshineStreet && sunshineWestPlaza &&
           camera.position.x >= sunshineStreet.x && camera.position.x <= sunshineWestPlaza.x
           ? sunshineStreet.z! : streetY;
-        setContext(ctx.previewNext && camera ? contextVisibleAt(camera.position.y, grade, (host as THREE_NS.Scene).fog != null)
-          : seen !== null && contextVisibleAt(seen.y, streetY, seen.fogged));
+        {
+          const streetY = grade;
+          setContext(ctx.previewNext && camera ? contextVisibleAt(camera.position.y, streetY, (host as THREE_NS.Scene).fog != null)
+            : seen !== null && contextVisibleAt(seen.y, streetY, seen.fogged));
+        }
       }
       const full = propMarkers.some((o) => o.visible);
       if (full !== propFull) {

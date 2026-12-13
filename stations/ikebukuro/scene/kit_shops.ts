@@ -1009,6 +1009,13 @@ export function buildShopStrip(
   return { mesh, keepers, dispose: () => { geometry.dispose(); material.dispose(); texture.dispose(); } };
 }
 
+/** Every shop bay published under `root`, including strips nested in the west/south dressing groups. */
+export function collectShopBays(root: THREE_NS.Object3D): NonNullable<StationScene["shopBays"]> {
+  const bays: NonNullable<StationScene["shopBays"]>[number][] = [];
+  root.traverse(object => bays.push(...((object.userData.shopBays as StationScene["shopBays"]) ?? [])));
+  return bays;
+}
+
 /** Paint one shelf-packed atlas page: every sign's accent panel and its fitted text. Never squeezes type. */
 function paintSignAtlas(signs: readonly ShopSign[], pxPerM: number, bladeStart: number, directoryStart: number, shops: readonly Shop[]): { canvas: HTMLCanvasElement; slots: SignSlot[] } {
   const dims = signs.map((s) => ({ w: Math.max(1, Math.round(s.width * pxPerM)), h: Math.max(1, Math.round(s.height * pxPerM)) }));

@@ -15,7 +15,7 @@ import placementsJson from "./shop_placements.json";
 import { type KitManifest, pieceUri } from "./kit.ts";
 import { openingShops } from "./opening-shops.ts";
 import {
-  type Opening, type Shop, SHOP_USE, SIGN_HEIGHT_M, SIGN_MAX_WIDTH_M, SIGN_OFFSET_M, loadShopKit, relativeLuminance, shopPieces,
+  type Opening, type Shop, SHOP_USE, collectShopBays, SIGN_HEIGHT_M, SIGN_MAX_WIDTH_M, SIGN_OFFSET_M, loadShopKit, relativeLuminance, shopPieces,
   shopPlacements, shopSigns, shopBladeSigns, shopABoards, shopDirectoryBoards, signTextColour,
 } from "./kit_shops.ts";
 
@@ -453,5 +453,17 @@ describe("visual only", () => {
     const spies = bays.map((m) => vi.spyOn(m.geometry, "dispose"));
     loaded.dispose();
     for (const s of spies) expect(s).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("collectShopBays", () => {
+  it("reports bays of strips nested in dressing groups, not only root children", () => {
+    const bay = (n: number) => ({ box: new THREE.Box3(), matrixWorld: new THREE.Matrix4().makeTranslation(n, 0, 0) });
+    const root = new THREE.Group(), dressing = new THREE.Group(), direct = new THREE.Mesh(), nested = new THREE.Mesh();
+    direct.userData.shopBays = [bay(1)];
+    nested.userData.shopBays = [bay(2), bay(3)];
+    dressing.add(nested);
+    root.add(direct, dressing);
+    expect(collectShopBays(root)).toHaveLength(3);
   });
 });
