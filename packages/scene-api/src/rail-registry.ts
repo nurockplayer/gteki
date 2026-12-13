@@ -20,7 +20,7 @@ export interface RailLane {
   gaps: string[];
 }
 
-type RailChunk = Pick<StationScene, "root" | "walkable" | "colliders" | "cameraBlockers" | "carryWalker" | "dispose">;
+type RailChunk = Pick<StationScene, "root" | "walkable" | "colliders" | "cameraBlockers" | "carryWalker" | "update" | "dispose">;
 export type RailBuilder = (ctx: SceneContext, lane: RailLane, scene: StationScene) => RailChunk | Promise<RailChunk>;
 
 /** A station's glob paths are relative to its scene module. Match lane JSON to builders by stem. */
@@ -41,6 +41,10 @@ export function mountRailChunks(
   let disposed = false;
   return {
     ...scene,
+    update(dt, elapsed, camera) {
+      scene.update?.(dt, elapsed, camera);
+      for (const chunk of chunks) chunk.update?.(dt, elapsed, camera);
+    },
     carryWalker(position, dt, guided) {
       return (scene.carryWalker?.(position, dt, guided) ?? false) ||
         chunks.some(chunk => chunk.carryWalker?.(position, dt, guided));
