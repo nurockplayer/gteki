@@ -7,16 +7,18 @@
 import * as THREE from "three";
 import { astraNoiseGLSL } from "./astraSkin.ts";
 
-type Hook = (opts: { camera: THREE.Camera; highQuality: boolean }) => () => void;
+type Hook = (opts: { camera: THREE.Camera; reflect: boolean }) => () => void;
 
 /** Dress the rail lanes and greybox shells that joined since the last pass; null when none did. */
-export function dressShinjukuRail(root: THREE.Object3D, camera: THREE.Camera, highQuality: boolean): (() => void) | null {
+export function dressShinjukuRail(root: THREE.Object3D, camera: THREE.Camera, search: string, highQuality: boolean): (() => void) | null {
+  // Mirrors only on the high tier, and `?floor=sheen` turns them off like the B1 hall's.
+  const reflect = highQuality && new URLSearchParams(search).get("floor") !== "sheen";
   const restores: Array<() => void> = [];
   for (const lane of root.children) {
     const hook = lane.userData.astraDress as Hook | undefined;
     if (typeof hook !== "function" || lane.userData.astraDressed) continue;
     lane.userData.astraDressed = true;
-    const restore = hook({ camera, highQuality });
+    const restore = hook({ camera, reflect });
     restores.push(() => { restore(); delete lane.userData.astraDressed; });
   }
   for (const sibling of root.parent?.children ?? []) {

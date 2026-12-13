@@ -66,7 +66,7 @@ export default function buildYamanote(ctx: SceneContext, lane: RailLane): Statio
     box(steel, x + part.x, middle - part.z, z + .55, part.w, part.d, 1.1, colliders).visible = false;
   }
   root.add(detail.root);
-  root.userData.astraDress = (({ camera, highQuality }) => {
+  root.userData.astraDress = (({ camera, reflect }) => {
     // The rally's track 14 (platform.ts buildPlatform, not in-map): asphalt deck, both trackbeds, end fences and
     // the wet stone with its mirror on the high tier; the stair, gate vestibule and readers from the rally concourse.
     const spec = { station: "shinjuku" as const, number: Number(platform.number), width: 2 * half, length };
@@ -79,7 +79,7 @@ export default function buildYamanote(ctx: SceneContext, lane: RailLane): Statio
     const deckY = () => detail.root.getWorldPosition(new T.Vector3()).y;
     const tile = detail.root.children.find((o) => o instanceof T.Mesh && !(o instanceof T.InstancedMesh) && o.geometry instanceof T.PlaneGeometry
       && o.material instanceof T.ShaderMaterial && "edge" in o.material.uniforms);
-    const stone = highQuality ? keepRallyLook(platformStone(spec, true, camera, deckY)) : null;
+    const stone = reflect ? keepRallyLook(platformStone(spec, true, camera, deckY)) : null;
     if (stone) detail.root.add(stone);
     detail.root.add(deckRoot);
 

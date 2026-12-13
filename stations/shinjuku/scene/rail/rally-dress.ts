@@ -7,7 +7,7 @@ import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { Kit, pavement, type Platform } from "../../../shared/yamanote/kit.ts";
 import { ink } from "../../../shared/yamanote/graphics.ts";
 
-export type AstraRailHook = (opts: { camera: T.Camera; highQuality: boolean }) => () => void;
+export type AstraRailHook = (opts: { camera: T.Camera; reflect: boolean }) => () => void;
 
 const steel = 0xc0c8c8, inkBlue = 0x202c33, yellow = 0xffcb32, ivory = 0xd9d4c6;
 

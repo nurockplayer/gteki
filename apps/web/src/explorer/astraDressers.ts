@@ -54,7 +54,7 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     // Every pass: rail lanes (`?next=1`) load on approach; each lane dresses itself once through its own hook.
     id: "shinjuku-rail",
     stations: ["shinjuku"],
-    dress: ({ root, camera, highQuality }) => dressShinjukuRail(root, camera, highQuality),
+    dress: ({ root, camera, search, highQuality }) => dressShinjukuRail(root, camera, search, highQuality),
   },
 ];
 

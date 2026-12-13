@@ -159,7 +159,8 @@ export function buildPreviewPlatforms(ctx: SceneContext, lane: RailLane) {
       const sx: [number, number] = [Math.min(ph.s, pl.s) - 3, Math.max(ph.s, pl.s) + 3];
       return [{ down: hi.level === L.level ? [...sx, dz0, dz1] : null, up: low.level === L.level ? [...sx, uz0, uz1] : null }];
     });
-    const level = new Kit({ station: "shinjuku", width: 7, length: 40, number: 0 }, indoor);
+    // The rally platform finish (night) on both levels; its indoor concourse finish blows out the ivory plates.
+    const level = new Kit({ station: "shinjuku", width: 7, length: 40, number: 0 });
     const minS = Math.min(...L.islands.map((i) => i.s[0]), ...L.beds.map((b) => b.s - 2.2)) - 0.6;
     const maxS = Math.max(...L.islands.map((i) => i.s[1]), ...L.beds.map((b) => b.s + 2.2)) + 0.6;
     const far = Math.max(...L.islands.map((i) => i.along[1])), near = Math.min(...L.islands.map((i) => i.along[0]));
@@ -184,7 +185,7 @@ export function buildPreviewPlatforms(ctx: SceneContext, lane: RailLane) {
       const width = island.s[1] - island.s[0], length = island.along[1] - island.along[0];
       const cs = (island.s[0] + island.s[1]) / 2, ca = (island.along[0] + island.along[1]) / 2;
       const spec: Platform = { station: "shinjuku", width, length, number: island.faces[0]!.number };
-      const b = new Kit(spec, indoor);
+      const b = new Kit(spec);
       const kitRoot = b.root;
       kitRoot.position.set(cs, 0, -ca);
       const half = width / 2, end = length / 2;
