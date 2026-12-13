@@ -47,7 +47,7 @@ const FITTINGS: Record<string, [RallyFinish, number]> = {
   "gteki_escalator_glass": ["glass", 0x91abb8],
   "gteki_escalator_rubber": ["paint", 0x16191b],
   "gteki_escalator_frame": ["alloy", 0x425159],
-  "gteki_escalator_skirt": ["alloy", 0xc0c8c8],
+  "gteki_escalator_skirt": ["alloy", 0x9ba4a6],
   "gteki_escalator_newel": ["alloy", 0x3a4143],
   "gteki_escalator_cool_led": ["lit", 0xfff3de],
   "gteki_escalator_warm_led": ["lit", 0xffe9c4],

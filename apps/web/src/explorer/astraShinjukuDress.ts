@@ -249,8 +249,13 @@ class Props {
     t.scale.set(w, h, d);
     t.rotation.set(rx, ry, rz, "YXZ");
     t.updateMatrix();
-    const key = (finish === "asphalt" ? "paint" : finish) + (round ? "-round" : "");
-    (this.parts.get(key) ?? this.parts.set(key, []).get(key)!).push({ m: this.frame.clone().multiply(t.matrix), c: new THREE.Color(color) });
+    // Two draws for every piece: lit parts ride the paint batch at the lit finish's brightness, rods are
+    // square (at these sizes the rally's round rods read the same).
+    void round;
+    const key = finish === "alloy" || finish === "glass" ? finish : "paint";
+    const c = new THREE.Color(color);
+    if (finish === "lit") c.multiplyScalar(1.85);
+    (this.parts.get(key) ?? this.parts.set(key, []).get(key)!).push({ m: this.frame.clone().multiply(t.matrix), c });
   }
   rod(x: number, y: number, z: number, r: number, h: number, color: number, rz = 0) {
     this.box(x, y, z, r * 2, h, r * 2, color, "alloy", rz, 0, true);
@@ -288,8 +293,8 @@ class Props {
     const group = new THREE.Group();
     group.name = name;
     for (const [key, parts] of this.parts) {
-      const [finish, round] = key.split("-") as [RallyFinish, string | undefined];
-      const geometry = round ? new THREE.CylinderGeometry(0.5, 0.5, 1, 7) : new THREE.BoxGeometry();
+      const finish = key as RallyFinish;
+      const geometry = new THREE.BoxGeometry();
       const mesh = new THREE.InstancedMesh(geometry, rallyFinish(finish, 0xffffff, { name: `${name}-${key}` }), parts.length);
       parts.forEach(({ m, c }, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); });
       mesh.name = `${name}:${key}`;
@@ -644,13 +649,12 @@ const NOT_FITTINGS = /crowd|commuter|walk proxies|viewer probe|^walkable|linear-
 /** Shell materials: walls, soffits and floors, including the portal-cut copies outside the level batches. */
 const SHELL = /^(mat\.(wall|ceiling|floor.*)|astra-.*-(wall|soffit))$/;
 
-function markFittings(root: THREE.Object3D, levels: Array<{ floorY: number; occupied: Occupancy }>, shell: Set<THREE.Object3D>, debug: Map<string, number>) {
+function markFittings(root: THREE.Object3D, levels: Array<{ floorY: number; occupied: Occupancy }>, shell: Set<THREE.Object3D>) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Matrix4(), instance = new THREE.Matrix4();
   const visit = (object: THREE.Object3D) => {
     if (!object.visible || NOT_FITTINGS.test(object.name) || shell.has(object)) return;
     const materials = object instanceof THREE.Mesh ? [object.material].flat() : [];
     if (object instanceof THREE.Mesh && !(object instanceof THREE.SkinnedMesh) && materials.some((x) => x.visible) && !materials.every((x) => SHELL.test(x.name))) {
-      const before = levels.reduce((sum, l) => sum + l.occupied.size, 0);
       // Tactile paving lies on the floor but is a walk line all the same.
       const tactile = materials.some((x) => /mat\.tactile/.test(x.name));
       const geometry = object.geometry as THREE.BufferGeometry;
@@ -677,8 +681,6 @@ function markFittings(root: THREE.Object3D, levels: Array<{ floorY: number; occu
           }
         }
       }
-      const added = levels.reduce((sum, l) => sum + l.occupied.size, 0) - before;
-      if (added) { const key = `${object.name}|${materials[0]?.name}`; debug.set(key, (debug.get(key) ?? 0) + added); }
     }
     for (const child of object.children) visit(child);
   };
@@ -793,7 +795,9 @@ export function dressShinjukuProps(root: THREE.Object3D): (() => void) | null {
   if (!walk) return null;
   const atlas = new FaceAtlas();
   const stats: Record<string, Record<string, number>> = {};
-  const sites: Array<{ label: string; level: THREE.Object3D; site: Site; runs: WallRun[]; ceilingAt: (x: number, z: number) => number | null; props: Props }> = [];
+  // One set of draws for the whole station: a few instanced batches beat per-level culling here.
+  const props = new Props(atlas);
+  const sites: Array<{ label: string; level: THREE.Object3D; site: Site; runs: WallRun[]; ceilingAt: (x: number, z: number) => number | null }> = [];
   const shell = new Set<THREE.Object3D>();
   for (const level of root.children) {
     const label = /^level-(B\d)$/.exec(level.name)?.[1];
@@ -808,13 +812,12 @@ export function dressShinjukuProps(root: THREE.Object3D): (() => void) | null {
       segs: walk.segs.filter((s) => Math.abs(s.y - floorY) < 1.0),
       nodes: walk.nodes.filter((n) => SPECIAL_NODES.has(n.kind) && Math.abs(n.y - floorY) < 1.2),
     };
-    sites.push({ label, level, site, runs: wallRuns(faces), ceilingAt: ceilingIndex(ceilings, floorY + 2.2, floorY + 7), props: new Props(atlas) });
+    sites.push({ label, level, site, runs: wallRuns(faces), ceilingAt: ceilingIndex(ceilings, floorY + 2.2, floorY + 7) });
   }
   if (!sites.length) return null;
-  const debug = new Map<string, number>();
-  markFittings(root, sites.map((s) => s.site), shell, debug);
+  markFittings(root, sites.map((s) => s.site), shell);
 
-  for (const { label, level, site, runs, ceilingAt, props } of sites) {
+  for (const { label, level, site, runs, ceilingAt } of sites) {
     const s: Record<string, number> = { runs: runs.length, occupied: site.occupied.size };
     if (label === "B6") {
       dressDoors(site, level, props, s);
@@ -826,22 +829,15 @@ export function dressShinjukuProps(root: THREE.Object3D): (() => void) | null {
     }
     stats[label] = { ...s, ...Object.fromEntries(Object.entries(site.reject).map(([k, v]) => [`no-${k}`, v])) };
   }
+  if (props.empty) { root.userData.astraDress = stats; return null; }
   const texture = atlas.build();
-  const added: THREE.Object3D[] = [];
-  for (const { label, level, props } of sites) {
-    if (props.empty) continue;
-    const group = props.build(`astra-dress-${label}`, texture);
-    level.attach(group);
-    added.push(group);
-  }
-  // Where each piece went (plan footprints [x, z, ax, az, hw, hd], for QA views and the walk check).
-  root.userData.astraDressDebug = Object.fromEntries(sites.map(({ label, runs }) => [label, runs.map((r) => [r.ax * r.t0 + r.nx * r.c, r.az * r.t0 + r.nz * r.c, r.ax * r.t1 + r.nx * r.c, r.az * r.t1 + r.nz * r.c].map((v) => +v.toFixed(2)))]));
-  root.userData.astraDress = { ...stats, occupiedBy: [...debug].sort((a, b) => b[1] - a[1]).slice(0, 14), spots: Object.fromEntries(sites.map(({ label, site }) => [label, site.placed.map((f) => [f.x, f.z, f.ax, f.az, f.hw, f.hd].map((v) => +v.toFixed(2)))])) };
+  const group = props.build("astra-dress", texture);
+  root.add(group);
+  // Counts and placed footprints, for capture probes (walk-to-prop distance).
+  root.userData.astraDress = { ...stats, spots: Object.fromEntries(sites.map(({ label, site }) => [label, site.placed.map((f) => [f.x, f.z, f.ax, f.az, f.hw, f.hd].map((v) => +v.toFixed(2)))])) };
   return () => {
-    for (const group of added) {
-      group.removeFromParent();
-      group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); [o.material].flat().forEach((x) => x.dispose()); } });
-    }
+    group.removeFromParent();
+    group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); [o.material].flat().forEach((x) => x.dispose()); } });
     texture.dispose();
     delete root.userData.astraDress;
   };

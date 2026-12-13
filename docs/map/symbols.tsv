@@ -62,6 +62,9 @@ mirrorFloor	function	apps/web/src/explorer/astraKit.ts
 rallyFinish	function	apps/web/src/explorer/astraKit.ts
 soffitMaterial	function	apps/web/src/explorer/astraKit.ts
 stripsUnder	function	apps/web/src/explorer/astraKit.ts
+Footprint	interface	apps/web/src/explorer/astraShinjukuDress.ts
+dressShinjukuProps	function	apps/web/src/explorer/astraShinjukuDress.ts
+segmentToFootprint	function	apps/web/src/explorer/astraShinjukuDress.ts
 dressShinjukuFittings	function	apps/web/src/explorer/astraShinjukuLower.ts
 dressShinjukuLower	function	apps/web/src/explorer/astraShinjukuLower.ts
 ASTRA_INDOOR_BELOW_M	const	apps/web/src/explorer/astraSkin.ts
