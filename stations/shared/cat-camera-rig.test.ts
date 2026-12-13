@@ -12,19 +12,16 @@ const idle: CatCameraInput = { catPos: { x: 5, y: -4, z: 8 }, yaw: 0, speed: 0 }
 const running: CatCameraInput = { ...idle, speed: 3 };
 
 describe("cat camera rig", () => {
-  it("frames from feline eye level, behind the cat and pitched gently upward", () => {
+  it("frames from waist level, behind the cat and pitched gently downward", () => {
     const { position, lookAt, fovDeg } = createCatCameraState(idle);
     const height = position.y - idle.catPos.y;
     const trailing = position.z - idle.catPos.z;
     const pitch = Math.atan2(lookAt.y - position.y, position.z - lookAt.z) * 180 / Math.PI;
-    expect(height).toBeGreaterThanOrEqual(0.45);
-    expect(height).toBeLessThanOrEqual(0.60);
-    expect(trailing).toBeGreaterThanOrEqual(1.5);
-    expect(trailing).toBeLessThanOrEqual(1.9);
+    expect(height).toBeCloseTo(0.95);
+    expect(trailing).toBeCloseTo(1.9);
     expect(position.x).toBe(idle.catPos.x);
     expect(lookAt.z).toBeLessThan(idle.catPos.z);
-    expect(pitch).toBeGreaterThan(0);
-    expect(pitch).toBeLessThan(10);
+    expect(pitch).toBeCloseTo(-3);
     expect(Math.atan2(height, trailing) * 180 / Math.PI + pitch).toBeLessThan(fovDeg / 2);
 
     const turned = createCatCameraState({ ...idle, yaw: Math.PI / 2 });
@@ -84,7 +81,7 @@ describe("cat camera rig", () => {
     expect(run.fovDeg - start.fovDeg).toBeLessThanOrEqual(8);
     expect(trot.position.z).toBeGreaterThan(start.position.z);
     expect(run.position.z).toBeGreaterThan(trot.position.z);
-    expect(run.position.z - idle.catPos.z).toBeLessThanOrEqual(1.9);
+    expect(run.position.z - idle.catPos.z).toBeCloseTo(2.15);
     expect(transition.fovDeg).toBeGreaterThan(start.fovDeg);
     expect(transition.fovDeg).toBeLessThan(run.fovDeg);
     expect(transition.position.z).toBeGreaterThan(start.position.z);

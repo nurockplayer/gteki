@@ -2,6 +2,7 @@ import * as T from "three";
 import { Kit, pavement, type Platform } from "../../../../stations/shared/yamanote/kit.ts";
 import { ink, poster } from "../../../../stations/shared/yamanote/graphics.ts";
 import { arcade } from "./arcade.ts";
+import { buildConnections } from "./connections.ts";
 import { buildCourt } from "./court.ts";
 import {
   type Passage,
@@ -12,7 +13,7 @@ import {
   courtStart,
   monumentAt,
   marketAt,
-  hallLength,
+  wing,
   lanes,
   pierRows,
   throat,
@@ -218,18 +219,26 @@ function fareLine(b: Kit) {
       });
     ticketBay(b, s);
   }
-  for (const x of counters) {
-    b.box(x, 0.48, -gateAt, 0.407, 0.932, 2.028, 0xb6bfc5, "alloy");
-    b.box(x, 0.129, -gateAt, 0.418, 0.255, 2.03, 0x31393b);
-    b.box(x, 0.918, -gateAt, 0.426, 0.188, 2.072, 0x29373d, "alloy");
+  readers(b, counters, gateAt, 0x53b455);
+  sign(b, -gateAt + 0.848, 2.57, false, "gate");
+  sign(b, -gateAt - 0.848, 2.57, true, "rail");
+  b.box(0, 2.742, -gateAt, 13.68, 0.75, 1.49, 0x343c3b, "alloy");
+  b.box(0, 2.354, -gateAt, 13.68, 0.032, 1.534, 0xe2f6f8, "lit");
+}
+
+function readers(b: Kit, bank: number[], at: number, color: number) {
+  for (const x of bank) {
+    b.box(x, 0.48, -at, 0.407, 0.932, 2.028, 0xb6bfc5, "alloy");
+    b.box(x, 0.129, -at, 0.418, 0.255, 2.03, 0x31393b);
+    b.box(x, 0.918, -at, 0.426, 0.188, 2.072, 0x29373d, "alloy");
     for (const side of [-1, 1]) {
-      const z = -gateAt + side * 1.042;
+      const z = -at + side * 1.042;
       b.box(x, 0.752, z, 0.39, 0.439, 0.035, 0x142325, "alloy");
       b.box(x, 0.511, z, 0.394, 0.078, 0.047, 0x54ac5d);
-      b.box(x + side * 0.205, 0.79, -gateAt, 0.014, 0.074, 1.892, 0x53b455);
-      b.box(x, 0.999, -gateAt + side * 0.742, 0.382, 0.102, 0.44, 0x29435a, "alloy", 0, 0, false, -side * 0.174);
-      b.rod(x, 1.078, -gateAt + side * 0.754, 0.135, 0.022, 0x58e3ff);
-      b.box(x, 1.082, -gateAt + side * 0.723, 0.174, 0.019, 0.067, 0xa9f9ff, "lit");
+      b.box(x + side * 0.205, 0.79, -at, 0.014, 0.074, 1.892, color);
+      b.box(x, 0.999, -at + side * 0.742, 0.382, 0.102, 0.44, 0x29435a, "alloy", 0, 0, false, -side * 0.174);
+      b.rod(x, 1.078, -at + side * 0.754, 0.135, 0.022, 0x58e3ff);
+      b.box(x, 1.082, -at + side * 0.723, 0.174, 0.019, 0.067, 0xa9f9ff, "lit");
       b.face(
         x,
         0.743,
@@ -248,10 +257,6 @@ function fareLine(b: Kit) {
       );
     }
   }
-  sign(b, -gateAt + 0.848, 2.57, false, "gate");
-  sign(b, -gateAt - 0.848, 2.57, true, "rail");
-  b.box(0, 2.742, -gateAt, 13.68, 0.75, 1.49, 0x343c3b, "alloy");
-  b.box(0, 2.354, -gateAt, 13.68, 0.032, 1.534, 0xe2f6f8, "lit");
 }
 
 function canopy(b: Kit) {
@@ -391,13 +396,20 @@ export function concourse(spec: Platform, p: Passage, hdr: boolean, camera: T.Ca
   tactile(hall);
   const court = buildCourt(spec);
   hall.root.add(court.root);
-  // One coplanar reflector covers both rooms, including the wider side aisles.
-  const tile = pavement({ ...spec, width: courtHalf * 2, length: hallLength }, hdr, {
+  const extension = buildConnections(spec, hdr, camera);
+  readers(
+    hall,
+    counters.filter((x) => Math.abs(x) < 3).map((x) => wing.lane + x),
+    wing.readers,
+    spec.station === "ikebukuro" ? 0xcc9f54 : 0xd12266,
+  );
+  // A single coplanar reflector covers all of B1, up to the two new flights.
+  const tile = pavement({ ...spec, width: courtHalf * 2, length: wing.start }, hdr, {
     courtStart,
     monumentAt,
     marketAt,
   });
-  tile.position.z = -hallLength / 2;
+  tile.position.z = -wing.start / 2;
   const draw = tile.onBeforeRender;
   tile.onBeforeRender = function (renderer, scene, eye, geometry, material, group) {
     if (eye === camera && camera.position.y < -0.05) draw.call(this, renderer, scene, eye, geometry, material, group);
@@ -406,26 +418,39 @@ export function concourse(spec: Platform, p: Passage, hdr: boolean, camera: T.Ca
   root.add(stair.build(), hall.build());
   const geo = new T.BoxGeometry(0.487, 0.474, 0.041);
   const flapMat = new T.MeshStandardMaterial({ color: 0x147e72, roughness: 0.33, metalness: 0.25 });
-  const leaves = lanes.map((x) =>
+  const banks = [
+    ...lanes.map((x) => ({ x, at: gateAt })),
+    ...lanes.slice(1, 4).map((x) => ({ x: wing.lane + x, at: wing.readers })),
+  ];
+  const leaves = banks.map(({ x, at }) =>
     [-1, 1].map((side) => {
       const leaf = new T.Mesh(geo, flapMat);
-      leaf.position.set(x + side * 0.244, 0.514, -gateAt);
+      leaf.position.set(x + side * 0.244, 0.514, -at);
       hall.root.add(leaf);
       return leaf;
     }),
   );
-  const openness = lanes.map(() => 0);
-  let paid = true;
+  const openness = banks.map(() => 0);
+  let paid = true,
+    metroPaid = false;
   function update(dt: number, pos: T.Vector3, travellers: T.Vector3[]) {
     hall.root.visible = pos.z < p.lip + 4;
     if (!hall.root.visible) return false;
     court.root.visible = pos.z < p.bottom + 6;
     if (court.root.visible) court.update(dt);
-    const dz = Math.abs(pos.z - p.gates);
-    for (const [i, x] of lanes.entries()) {
+    const depth = p.bottom - pos.z;
+    if (depth > 18) {
+      if (!extension.root.parent) hall.root.add(extension.root);
+      extension.update(dt, depth, pos.x);
+    } else extension.root.removeFromParent();
+    const crossed =
+      (metroPaid && depth < wing.readers - 0.18) || (!metroPaid && depth > wing.readers + 0.18 && pos.x > 0);
+    if (crossed) metroPaid = !metroPaid;
+    for (const [i, { x, at }] of banks.entries()) {
+      const dz = Math.abs(depth - at);
       const open =
         (dz < 2.07 && Math.abs(pos.x - x) < 0.82) ||
-        travellers.some((t) => Math.abs(t.z + gateAt) < 1.78 && Math.abs(t.x - x) < 0.75);
+        travellers.some((t) => Math.abs(t.z + at) < 1.78 && Math.abs(t.x - x) < 0.75);
       const amount = (openness[i] = T.MathUtils.damp(openness[i]!, open ? 1 : 0, 15, dt));
       for (const [j, leaf] of leaves[i]!.entries()) {
         leaf.scale.x = 1 - 0.98 * amount;
@@ -436,7 +461,7 @@ export function concourse(spec: Platform, p: Passage, hdr: boolean, camera: T.Ca
       paid = !paid;
       return true;
     }
-    return false;
+    return crossed;
   }
   return { root, hall: hall.root, court: court.root, update };
 }

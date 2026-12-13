@@ -13,10 +13,14 @@ const repo = path.resolve(here, "../..");
 const extraRoots = (process.env.GTEKI_STATION_ROOTS ?? "").split(path.delimiter).filter(Boolean).map((p) => path.resolve(p));
 const roots = [path.join(repo, "stations"), ...extraRoots];
 const overlay = process.env.GTEKI_PRIVATE_OVERLAY ? path.resolve(process.env.GTEKI_PRIVATE_OVERLAY) : null;
+// Package tests can run from a source snapshot without Git metadata.
+const buildSha = process.env.CF_PAGES_COMMIT_SHA ?? process.env.GITHUB_SHA ?? (process.env.VITEST === "true"
+  ? "test"
+  : execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim());
 
 export default defineConfig({
   define: {
-    __BUILD_SHA__: JSON.stringify(process.env.CF_PAGES_COMMIT_SHA ?? process.env.GITHUB_SHA ?? execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim()),
+    __BUILD_SHA__: JSON.stringify(buildSha),
     __TURNSTILE_SITEKEY__: JSON.stringify(process.env.VITE_TURNSTILE_SITEKEY ?? ""),
   },
   base: "./",

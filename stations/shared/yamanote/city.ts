@@ -2,15 +2,13 @@ import * as T from "three";
 import { Kit, type Platform } from "./kit.ts";
 import { ink, nameplate, poster } from "./graphics.ts";
 
-export function city(spec: Platform) {
-  const b = new Kit(spec),
-    h = b.half;
+export function stationSky(day: boolean) {
   const atmosphere = new T.Mesh(
     new T.SphereGeometry(155, 40, 24),
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { day: { value: b.day ? 1 : 0 } },
+      uniforms: { day: { value: day ? 1 : 0 } },
       vertexShader: `varying vec3 dir;
       void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
       fragmentShader: `varying vec3 dir;
@@ -28,7 +26,14 @@ export function city(spec: Platform) {
       }`,
     }),
   );
-  b.root.add(atmosphere);
+  atmosphere.frustumCulled = false;
+  return atmosphere;
+}
+
+export function city(spec: Platform) {
+  const b = new Kit(spec),
+    h = b.half;
+  b.root.add(stationSky(b.day));
   let seed = b.day ? 413 : 805;
   function rand() {
     seed = (seed * 16807) % 2147483647;
