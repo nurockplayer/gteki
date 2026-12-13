@@ -177,6 +177,7 @@ export class App {
   private readonly directories = new Map<string, { bundle: StationBundle; search: SearchIndex } | null>();
   private panelExpanded = false;
   private coldOpen = false;
+  private shopRowRoute = false;
   private seibuGuide = false;
   private bootValue = 0;
   private bootWalkAt: number | null = null;
@@ -298,7 +299,7 @@ export class App {
       this.ui.minimap.setLang(this.s.lang);
       this.layoutText();
       this.interactionPrompt.refresh();
-      this.refreshAll();
+      this.refreshAll(true);
       this.renderHud();
     });
     this.ui.coverageBtn.addEventListener("click", () => this.openCoverage());
@@ -849,7 +850,7 @@ export class App {
     this.ui.more.setAttribute("aria-expanded", String(this.panelExpanded));
   }
 
-  private refreshAll(): void {
+  private refreshAll(languageChanged = false): void {
     this.updatePanelCollapse();
     this.renderIdentity();
     this.renderCredit();
@@ -867,7 +868,14 @@ export class App {
     this.renderEndpointNote(this.ui.fromNote, this.s.origin?.kind === "poi" ? this.s.origin.poi : null);
     this.renderEndpointNote(this.ui.toNote, this.s.destination);
     if (b) this.explorer.showPois(b, (p) => poiLabel(b, p, this.s.lang, this.t), [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined].filter(Boolean) as string[]);
-    this.computeRoute();
+    const route = this.s.route;
+    if (languageChanged && this.shopRowRoute && b && route?.ok) {
+      // The opening flag is gone once the guide starts. Keep the B1 path and translate its instructions in place.
+      this.s.instructions = describeRoute(b, route, this.s.lang, this.s.destination ?? undefined);
+      this.renderSheet();
+    } else {
+      this.computeRoute();
+    }
     this.syncPanelMascot();
   }
 
@@ -1428,6 +1436,7 @@ export class App {
     this.s.noPath = null;
     this.s.polyline = [];
     this.s.instructions = [];
+    this.shopRowRoute = false;
     this.seibuGuide = false;
     this.explorer.clearRoute();
     this.ui.minimap.setRoute(null, null);
@@ -1470,6 +1479,7 @@ export class App {
         this.renderSheet();
         return;
       }
+      this.shopRowRoute = Boolean(shopRow);
       this.s.instructions = describeRoute(loaded.bundle, best, this.s.lang, destinationExit ?? destination, !shopRow && origin.kind === "poi" ? origin.poi : undefined);
       if (destinationExit) {
         const arrival = this.s.instructions.at(-1)!;

@@ -38,8 +38,9 @@ export function city(spec: Platform) {
   for (let i = 0; i < 64; i++) {
     const a = i * 2.39996,
       dist = 41 + rand() * 39,
-      x = Math.cos(a) * dist,
-      z = Math.sin(a) * dist;
+      rawX = Math.cos(a) * dist,
+      z = Math.sin(a) * dist,
+      x = z < -spec.length / 2 && Math.abs(rawX) < 15 ? Math.sign(rawX) * 23 : rawX;
     const w = 5 + rand() * 8,
       ht = 6 + rand() ** 2 * (b.day ? (x > 0 && z < 0 ? 7 : 20) : 41);
     const col = palettes[i % 4]!;
@@ -100,7 +101,10 @@ export function city(spec: Platform) {
       }
     }
   }
-  b.box(0, -1.2, 0, 205, 0.32, 205, 0x303946, "asphalt");
+  // Keep the street slab clear of the platform stair and the roof of the B1 hall.
+  const cut = -spec.length / 2;
+  b.box(0, -1.2, (102.5 + cut) / 2, 205, 0.32, 102.5 - cut, 0x303946, "asphalt");
+  for (const sign of [-1, 1]) b.box(sign * 52.5, -1.2, (cut - 102.5) / 2, 100, 0.32, 102.5 + cut, 0x303946, "asphalt");
   // The island opposite, repeated gantries and catenary keep their parallax at walking speed.
   for (const s of [-1, 1]) {
     if (s > 0 && b.day) {
