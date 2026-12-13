@@ -1,6 +1,6 @@
 import { Kit } from "../../../../stations/shared/yamanote/kit.ts";
 import { ink } from "../../../../stations/shared/yamanote/graphics.ts";
-import { hallHalf, shopRows, shopIndex } from "./passage.ts";
+import { hallHalf, hallLength, courtHalf, shopRows, shopIndex } from "./passage.ts";
 
 type Ctx = CanvasRenderingContext2D;
 function circle(g: Ctx, x: number, y: number, r: number, colour: string) {
@@ -111,8 +111,16 @@ function display(b: Kit, side: number, z: number, idx: number) {
     col: number,
     finish: Parameters<Kit["box"]>[7] = "paint",
   ) => b.box(x + side * d, y, z + u * side, deep, h, w, col, finish);
-  const sign = (u: number, y: number, depth: number, w: number, h: number, key: string, draw: (g: Ctx) => void, res = 512) =>
-    b.face(x + side * depth, y, z + u * side, w, h, rot, key, draw, res);
+  const sign = (
+    u: number,
+    y: number,
+    depth: number,
+    w: number,
+    h: number,
+    key: string,
+    draw: (g: Ctx) => void,
+    res = 512,
+  ) => b.face(x + side * depth, y, z + u * side, w, h, rot, key, draw, res);
   box(0, 1.54, 3.86, 5.87, 3.08, 0.16, 0x785641);
   for (let i = 0; i < 22; i++) {
     box(0, 0.001, 0.087 + i * 0.175, 5.95, 0.022, 0.173, i % 3 ? 0xa37451 : 0x966648);
@@ -172,7 +180,10 @@ function display(b: Kit, side: number, z: number, idx: number) {
   }
   box(0, 2.72, 0, 5.7, 0.57, 0.32, c);
   box(0, 2.417, -0.08, 5.62, 0.028, 0.19, 0xffdaa0, "lit");
-  sign(
+  // Both sides of the projecting lightbox and the fascia belong to
+  // this doorway, even where a ray would project into the next shop.
+  const entrance = { side, z };
+  const fascia = sign(
     0,
     2.735,
     -0.166,
@@ -191,12 +202,12 @@ function display(b: Kit, side: number, z: number, idx: number) {
     },
     1024,
   );
-  // A hanging perpendicular lightbox makes the shop legible down the arcade.
+  fascia.userData.shopEntrance = entrance;
   const bx = x - side * 0.54;
   b.box(bx, 2.365, z - 2.24, 0.91, 0.86, 0.148, c);
   b.box(bx, 2.88, z - 2.24, 0.042, 0.45, 0.057, 0x383836, "alloy");
-  for (const s of [-1, 1])
-    b.face(
+  for (const s of [-1, 1]) {
+    const blade = b.face(
       bx,
       2.365,
       z - 2.24 + s * 0.077,
@@ -215,6 +226,8 @@ function display(b: Kit, side: number, z: number, idx: number) {
       },
       256,
     );
+    blade.userData.shopEntrance = entrance;
+  }
   for (const u of [-1.92, 0, 1.92]) {
     box(u, 2.44, 1.97, 0.024, 0.25, 0.024, 0x302a27);
     box(u, 2.279, 1.97, 0.31, 0.183, 0.31, 0xc77c40, "alloy");
@@ -238,7 +251,14 @@ function display(b: Kit, side: number, z: number, idx: number) {
           const stem = v + k * 0.072,
             top = y + 0.291 + 0.07 * Math.cos(i + k + row);
           b.rod(at, y + 0.214, stem, 0.014, 0.182, 0x408545);
-          b.rod(at, top, stem, 0.062, 0.102, [0xce4350, 0xffbb82, 0xfde2b4, 0xe66c8b, 0xa2bb65][(i + row + k + 1) % 5]!);
+          b.rod(
+            at,
+            top,
+            stem,
+            0.062,
+            0.102,
+            [0xce4350, 0xffbb82, 0xfde2b4, 0xe66c8b, 0xa2bb65][(i + row + k + 1) % 5]!,
+          );
           b.rod(at, top + 0.046, stem, 0.033, 0.026, 0xffdb74);
         }
       } else if (idx === 3) {
@@ -283,7 +303,8 @@ function display(b: Kit, side: number, z: number, idx: number) {
       b.rod(x + side * 0.313, 1.185, z + side * u, 0.121, 0.038, 0xf9e2c0);
       b.rod(x + side * 0.313, 1.05, z + side * u, 0.116, 0.08, 0xf5e8d3);
     } else {
-      for (let j = 0; j < 2 + (i % 3); j++) box(u, 0.95 + j * 0.088, 0.36, 0.315, 0.08, 0.327, palette[(i + j + idx) % 8]!);
+      for (let j = 0; j < 2 + (i % 3); j++)
+        box(u, 0.95 + j * 0.088, 0.36, 0.315, 0.08, 0.327, palette[(i + j + idx) % 8]!);
     }
     if (i % 2 === 0) box(u, 0.947, 0.055, 0.135, 0.079, 0.012, 0xfff6cc);
   }
@@ -342,11 +363,12 @@ export function arcade(b: Kit) {
   for (const side of [-1, 1]) {
     for (const [i, row] of shopRows.entries()) display(b, side, -row, shopIndex(b.day, side, i));
   }
-  b.box(0, 1.58, -38.47, 19.5, 3.25, 0.22, 0x303b42);
-  b.face(0, 1.64, -38.325, 9.64, 2.8, 0, "mural", (g) => mural(g, b.day), 1536);
+  b.box(0, 2.9, -hallLength - 0.07, courtHalf * 2, 5.8, 0.22, 0x303b42);
+  b.face(0, 1.64, -hallLength + 0.075, 9.64, 2.8, 0, "mural", (g) => mural(g, b.day), 1536);
   for (const x of [-4.95, 4.95]) {
-    b.box(x, 1.62, -38.204, 0.184, 3.15, 0.247, 0xb28857, "alloy");
-    for (let i = 0; i < 14; i++) b.box(Math.sign(x) * (5.11 + i * 0.134), 1.59, -38.28, 0.083, 3.19, 0.146, 0x965f3a);
+    b.box(x, 1.62, -hallLength + 0.196, 0.184, 3.15, 0.247, 0xb28857, "alloy");
+    for (let i = 0; i < 14; i++)
+      b.box(Math.sign(x) * (5.11 + i * 0.134), 1.59, -hallLength + 0.12, 0.083, 3.19, 0.146, 0x965f3a);
   }
-  b.box(0, 3.025, -38.151, 9.77, 0.045, 0.124, 0xffde98, "lit");
+  b.box(0, 3.025, -hallLength + 0.249, 9.77, 0.045, 0.124, 0xffde98, "lit");
 }

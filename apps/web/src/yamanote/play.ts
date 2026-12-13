@@ -10,7 +10,23 @@ import ikebukuro from "../../../../stations/ikebukuro/data/rail/jr.json";
 import { city } from "../../../../stations/shared/yamanote/city.ts";
 import { shopName } from "./arcade.ts";
 import { concourse } from "./concourse.ts";
-import { passage, route, touches, pierRows, counters, gateAt, spacing, shopAt, shopRows, hallHalf } from "./passage.ts";
+import {
+  passage,
+  route,
+  touches,
+  pierRows,
+  counters,
+  gateAt,
+  spacing,
+  shopAt,
+  shopRows,
+  hallHalf,
+  circuit,
+  courtStart,
+  marketAt,
+  courtPiers,
+  districtAt,
+} from "./passage.ts";
 import { buildPlatform, stampX, stampZ } from "../../../../stations/shared/yamanote/platform.ts";
 import { boardingZ } from "../../../../stations/shared/yamanote/train.ts";
 import { type Platform } from "../../../../stations/shared/yamanote/kit.ts";
@@ -28,8 +44,9 @@ const language = locale.startsWith("zh") ? "zh" : initialLang();
 const t = (zh: string, ja: string, en: string) => (language === "zh" ? zh : language === "ja" ? ja : en);
 document.documentElement.lang = language === "zh" ? "zh-Hant" : language;
 const day =
-  (params.get("play") ?? params.get("station") ?? (location.pathname.endsWith("/play.html") ? "shinjuku" : "ikebukuro")) ===
-  "ikebukuro";
+  (params.get("play") ??
+    params.get("station") ??
+    (location.pathname.endsWith("/play.html") ? "shinjuku" : "ikebukuro")) === "ikebukuro";
 const station = day ? "ikebukuro" : "shinjuku";
 const face = day ? ikebukuro.platforms.find((p) => p.number === 6)! : shinjuku.platforms[0]!;
 // The Ikebukuro lane describes each half of a two-face island separately.
@@ -86,9 +103,9 @@ el("keys").textContent = t(
   "WASD Move　Drag to look　C View　E Interact　G Arcade",
 );
 el("controls").textContent = t(
-  "搖桿或 WASD 移動，拖曳環視。按 C 切換視角，E 互動，G 往返地下街，空白鍵讓貓叫。",
-  "スティックか WASD で移動。ドラッグで見回す。C で視点変更、E で操作、G で地下街とホームを往復、スペースで鳴く。",
-  "Move with the stick or WASD. Drag to look. C changes view, E interacts, G guides you between the arcade and platform, and Space meows.",
+  "搖桿或 WASD 移動，拖曳環視。按 C 切換視角，E 互動，G 往返地下街，空白鍵讓貓叫。在 B1 點選攤位或按 L 繞行廣場。",
+  "スティックか WASD で移動。ドラッグで見回す。C で視点変更、E で操作、G で地下街とホームを往復、スペースで鳴く。地下街では店をタップするか、L で広場を一周。",
+  "Move with the stick or WASD. Drag to look. C changes view, E interacts, G guides you between the arcade and platform, and Space meows. On B1, tap a food stall or press L for the next stop.",
 );
 el("notes").textContent = t(
   "場景、時刻及轉場為遊戲演出。站內導覽提供日文與英文。",
@@ -110,11 +127,22 @@ const gateLabel = day ? t("中央1改札", "中央1改札", "Central Gate 1") : 
 const backLabel = t("回月台", "ホーム", "Platform");
 const stairsLabel = t("連絡樓梯", "連絡階段", "Stairs");
 const passageBtn = el("passage");
+const circuitBtn = el("circuit");
+const squares = [
+  day ? t("貓頭鷹廣場", "ふくろう広場", "Owl Square") : t("星時計廣場", "星時計広場", "Star Clock"),
+  t("手打蕎麥麵", "手打ち蕎麦", "Soba counter"),
+  t("炭火烤雞串", "炭火やきとり", "Yakitori"),
+  day ? t("池袋壁畫", "池袋の壁画", "Owl mural") : t("新宿壁畫", "新宿の壁画", "Skyline mural"),
+  t("甘味處", "甘味処", "Sweet shop"),
+  t("現炸天婦羅", "揚げたて", "Tempura"),
+];
 link("explore").href = exploreUrl(day ? { jump: "central" } : { open: "world" });
 link("cross").textContent = day
   ? t("新宿地下街 · 大江戶線", "新宿地下街 · 大江戸線", "Shinjuku · Oedo Line")
   : t("池袋 · 中央改札", "池袋 · 中央改札", "Ikebukuro · Central Gate");
-link("cross").href = exploreUrl(day ? { station: "shinjuku", open: "world" } : { station: "ikebukuro", jump: "central" });
+link("cross").href = exploreUrl(
+  day ? { station: "shinjuku", open: "world" } : { station: "ikebukuro", jump: "central" },
+);
 link("connect").textContent = t("搜尋車站、商店及出口", "駅・お店・出口を検索", "Find stations, shops and exits");
 link("connect").href = exploreUrl({ open: "search" });
 link("route").textContent = t("本站改札至月台　↗", "改札からホームへ　↗", "Gate to platform　↗");
@@ -206,7 +234,9 @@ function soundscape() {
 
 // The commuter GLBs store their rigid limbs as siblings, with local origins
 // at the joints. Reparent once, retaining the rest pose and shared geometry.
-function commuterWalk(source: T.Group, index: number, underground = false) {
+function commuterWalk(source: T.Group, index: number, area: "platform" | "gates" | "market" = "platform") {
+  const underground = area !== "platform",
+    market = area === "market";
   const walker = source.clone();
   walker.rotation.set(0, index % 2 ? Math.PI : 0, 0);
   walker.position.set(-h - (index % 2 ? 6.5 : 5.37), -0.014, 0);
@@ -229,16 +259,16 @@ function commuterWalk(source: T.Group, index: number, underground = false) {
   // Join the lanes with half-circles so people turn naturally at both ends.
   const radius = spacing / 2,
     bend = Math.PI * radius,
-    straight = 33.2;
+    straight = market ? 18.4 : 33.2;
   const halfLoop = straight + bend;
-  let distance = (underground ? [10, 26, 49, 65] : [50, 39, 15, 79])[index]!;
+  let distance = (market ? [6, 24, 29, 11] : underground ? [10, 26, 49, 65] : [50, 39, 15, 79])[index]!;
   function followArcade() {
     const along = distance % halfLoop;
     const outbound = distance < halfLoop;
     const angle = (outbound ? 0 : Math.PI) + Math.max(0, along - straight) / radius;
     const z = (outbound ? 0 : straight) + (outbound ? 1 : -1) * Math.min(straight, along) + radius * Math.sin(angle);
-    walker.position.z = -2.2 - z;
-    walker.position.x = direction * (1.5 * spacing - radius * Math.cos(angle));
+    walker.position.z = -(market ? 42.4 : 2.2) - z;
+    walker.position.x = direction * ((market ? 5.05 : 1.5 * spacing) - radius * Math.cos(angle));
     walker.rotation.y = -direction * angle;
   }
   return {
@@ -299,6 +329,13 @@ async function play() {
       contact.position.set(side * 3.7, 0.013, -row);
       inside.hall.add(contact);
     }
+  for (const row of courtPiers) {
+    for (const side of [-1, 1]) {
+      const foot = contactShadow(1.23, 0.9);
+      foot.position.set(side * 8.64, 0.014, -row);
+      inside.court.add(foot);
+    }
+  }
   for (const x of counters) {
     const contact = contactShadow(1, 0.86);
     contact.scale.set(0.67, 1, 1.67);
@@ -327,7 +364,10 @@ async function play() {
   const loader = new GLTFLoader();
   const commuters = await Promise.all(
     variants.map(async ({ id, palette }, i) => {
-      const glb = await fetchGlb(loader, `./commuter-variants/${quality}/${id}.glb${import.meta.env.PROD ? ".gz" : ""}`);
+      const glb = await fetchGlb(
+        loader,
+        `./commuter-variants/${quality}/${id}.glb${import.meta.env.PROD ? ".gz" : ""}`,
+      );
       const model = glb.scene;
       model.traverse((o) => {
         if (!(o instanceof T.Mesh)) return;
@@ -354,7 +394,7 @@ async function play() {
   );
   const heads = commuters.map((model) => model.getObjectByName("VIS_head")!);
   const walkers = commuters.slice(0, low ? 2 : 4).map((m, i) => commuterWalk(m, i));
-  const shoppers = commuters.slice(-(low ? 2 : 4)).map((m, i) => commuterWalk(m, i, true));
+  const shoppers = commuters.slice(-(low ? 2 : 4)).map((m, i) => commuterWalk(m, i, "gates"));
   const travellers = shoppers.map(({ walker }) => walker.position);
   for (const { walker } of shoppers) inside.hall.add(walker);
   for (const [i, [x, z]] of (
@@ -371,6 +411,40 @@ async function play() {
     inside.hall.add(guest);
     layout.blocks.push({ x, z: layout.bottom + z, w: 0.39, d: 0.4 });
   }
+  // The two aisle loops stay clear of the ticket gates and the viewing spots.
+  const diners = commuters.slice(0, low ? 2 : 4).map((m, i) => commuterWalk(m, i, "market"));
+  for (const { walker } of diners) inside.court.add(walker);
+  const cooks = [2, 3, 1, 4].map((variant, i) => {
+    const s = i < 2 ? -1 : 1;
+    const cook = commuters[variant]!.clone();
+    cook.position.set(s * 2.028, 0, -marketAt + (i % 2 ? -2.28 : 2.28) + s * 0.41);
+    cook.rotation.set(0, (-s * Math.PI) / 2, 0);
+    // Reuse the commuter rig without its shoulder bag. Keep the passenger's
+    // own materials intact when dressing the four stall attendants.
+    const coat = new T.MeshStandardMaterial({ color: i % 2 ? 0x2a3849 : 0xfff2da, roughness: 0.85 });
+    cook.traverse((node) => {
+      if (!(node instanceof T.Mesh)) return;
+      if (node.material.name === "gteki_commuter_carry") node.visible = false;
+      if (node.material.name === "gteki_commuter_outer") node.material = coat;
+    });
+    const head = cook.getObjectByName("VIS_head")!;
+    const hat = new T.Mesh(
+      new T.CylinderGeometry(0.148, 0.139, 0.102, 16),
+      new T.MeshStandardMaterial({ color: i % 2 ? 0x252428 : 0xfff6db }),
+    );
+    const top = new T.Box3().setFromObject(head).max.y - head.getWorldPosition(new T.Vector3()).y;
+    hat.position.set(0, top - 0.03, 0);
+    head.add(hat);
+    for (const side of ["l", "r"]) {
+      const arm = cook.getObjectByName("VIS_upper_arm_" + side)!;
+      const forearm = cook.getObjectByName("VIS_forearm_" + side)!;
+      arm.attach(forearm);
+      forearm.rotation.x = 1.04;
+      arm.rotation.x = 0.28;
+    }
+    inside.court.add(cook);
+    return { head, arm: cook.getObjectByName("VIS_upper_arm_r")! };
+  });
   for (const { walker } of walkers) outside.add(walker);
   const shadowPass = day ? platformSun(renderer, scene, platform.root, low) : null;
   if (day) {
@@ -450,6 +524,8 @@ async function play() {
   const blocks = [...platform.blocks, ...layout.blocks];
   const arcadeGoal = new T.Vector3(0, -drop, layout.bottom - 24.7);
   const upstairs = new T.Vector3(0.5, 0, layout.lip + 5.35);
+  const stops = circuit.map(({ x, z }) => new T.Vector3(x, -drop, layout.bottom + z));
+  let nextStop = 0;
   let path: T.Vector3[] = [];
   let destination = goal;
   function guide(to = goal) {
@@ -457,6 +533,14 @@ async function play() {
     auto = path.length !== 0;
     destination = to;
     if (!auto) toast(t("請移動到通道後再試", "通路に移動してください", "Move onto the path and try again"));
+  }
+  function visitStop(index: number) {
+    const target = stops[index]!;
+    const stop = circuit[index]!;
+    // Keep the lettering in frame on a narrow screen. In first person walk
+    // to the outer gallery. The cat's following camera already sits farther back.
+    if (stop.x) target.x = camera.aspect < 0.7 ? Math.sign(stop.x) * (first ? 10.06 : 7.69) : stop.x;
+    if (body.position.distanceTo(target) > 0.22) guide(target);
   }
   function visit() {
     if (transfer) return;
@@ -467,6 +551,9 @@ async function play() {
     guide(body.position.z < layout.gates ? upstairs : arcadeGoal);
   }
   passageBtn.onclick = visit;
+  circuitBtn.onclick = () => {
+    if (!auto && !transfer && !circuitBtn.hidden) visitStop(nextStop);
+  };
   function action() {
     if (transfer) return;
     if (auto) {
@@ -607,11 +694,13 @@ async function play() {
     if (e.code === "KeyM") audio.toggle();
     if (e.code === "KeyE") action();
     if (e.code === "KeyG") visit();
+    if (e.code === "KeyL") circuitBtn.click();
     if (e.code === "Space") {
       cat.meow?.();
       audio.melody([655, 784, 640]);
     }
-    if (["KeyW", "KeyS", "KeyA", "KeyD", "ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"].includes(e.code)) auto = false;
+    if (["KeyW", "KeyS", "KeyA", "KeyD", "ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"].includes(e.code))
+      auto = false;
     keys.add(e.code);
   });
   window.addEventListener("keyup", (e) => keys.delete(e.code));
@@ -644,18 +733,51 @@ async function play() {
       held.drag > 8 ||
       e.pointerId !== held.id ||
       body.position.z >= layout.gates ||
-      Math.abs(body.position.x) > hallHalf
+      (body.position.z > layout.bottom - courtStart && Math.abs(body.position.x) > hallHalf)
     )
       return;
-    // Project a tap to the actual shopfront. The same route solver takes
-    // the player through the doorway even if they tapped the front window.
+    // Pick only on release. The first solid surface distinguishes a visible
+    // counter from the one behind a column, another shop or a passer-by.
     const ray = new T.Raycaster();
+    // Include the follow camera's setback when picking across the square.
+    ray.far = 30;
     ray.setFromCamera(new T.Vector2((2 * e.clientX) / innerWidth - 1, 1 - (2 * e.clientY) / innerHeight), camera);
     const { origin, direction } = ray.ray;
+    const front = ray
+      .intersectObject(inside.hall)
+      .find(({ object }) => object instanceof T.Mesh && object.visible && object.name !== "contact-shadow");
+    if (!front) return;
+    // Only the first visible sign can take us to its own shop. Never
+    // widen the occlusion tolerance for unrelated pillars or people.
+    const entrance = front.object.userData.shopEntrance as { side: number; z: number } | undefined;
+    if (entrance && front.distance <= 21) {
+      guide(new T.Vector3(entrance.side * (hallHalf + 2), -drop, layout.bottom + entrance.z));
+      return;
+    }
+    const { x, y, z } = front.point;
+    const depth = layout.bottom - z;
+    if (depth >= courtStart) {
+      if (y + drop < 0.04 || y + drop > 4.1) return;
+      const district = districtAt(x, depth);
+      const point = circuit[district]!;
+      const onTarget =
+        district === 0
+          ? Math.abs(x) < 1.67 && Math.abs(depth + point.lookZ) < 1.67
+          : district === 3
+            ? Math.abs(x) < 4.83 && Math.abs(depth + point.lookZ) < 0.17
+            : Math.abs(x) < 3.26 &&
+              Math.abs(origin.x) > 3.26 &&
+              origin.x * x > 0 &&
+              Math.abs(depth + point.lookZ) < 2.27;
+      if (onTarget) visitStop(district);
+      return;
+    }
+    // The same route solver takes the player through the doorway even if
+    // they tapped the front window or a panel inside the shop.
     const side = Math.sign(direction.x);
     if (!side) return;
     const distance = (side * hallHalf - origin.x) / direction.x;
-    if (distance <= 0 || distance > 21) return;
+    if (distance <= 0 || distance > 21 || front.distance + 0.2 < distance) return;
     const hit = ray.ray.at(distance, new T.Vector3());
     if (hit.y + drop < 0 || hit.y + drop > 3.1) return;
     const row = shopRows.find((r) => Math.abs(hit.z - layout.bottom + r) < 2.94);
@@ -706,8 +828,18 @@ async function play() {
         const shopYaw = Math.atan2(hallHalf, pos.z - layout.bottom + shopRows[2]!);
         wanted += Math.atan2(Math.sin(shopYaw - wanted), Math.cos(shopYaw - wanted)) * turn;
       }
+      const stop = circuit[stops.indexOf(destination)];
+      let aim = first ? -0.05 : 0.036;
+      if (stop) {
+        const turn = 1 - T.MathUtils.smoothstep(pos.distanceTo(destination), 1.9, 5.4);
+        const dx = T.MathUtils.lerp(pos.x, destination.x, turn) - stop.lookX,
+          dz = T.MathUtils.lerp(pos.z - layout.bottom, stop.z, turn) - stop.lookZ;
+        const toward = Math.atan2(dx, dz);
+        wanted += Math.atan2(Math.sin(toward - wanted), Math.cos(toward - wanted)) * turn;
+        aim += ((first ? (stop === circuit[0] ? 0.092 : 0) : 0.124) - aim) * turn;
+      }
       yaw += Math.atan2(Math.sin(wanted - yaw), Math.cos(wanted - yaw)) * (1 - Math.exp(-dt * 5));
-      pitch += ((first ? -0.05 : 0.036) - pitch) * (1 - Math.exp(-dt * 5));
+      pitch += (aim - pitch) * (1 - Math.exp(-dt * 5));
       v.multiplyScalar(1 / Math.max(v.length(), speed * dt));
     } else v.applyAxisAngle(T.Object3D.DEFAULT_UP, yaw).clampLength(0, 1);
     if (map.open || transfer) v.setScalar(0);
@@ -803,19 +935,43 @@ async function play() {
     if (!strolling) move(dt);
     if (body.position.z < layout.lip + 4) for (const shopper of shoppers) shopper.step(dt);
     if (inside.update(dt, body.position, travellers)) audio.melody([1047, 1568]);
+    if (inside.hall.visible && inside.court.visible) {
+      for (const diner of diners) diner.step(dt);
+      for (const [i, { head, arm }] of cooks.entries()) {
+        head.rotation.y = 0.38 * Math.sin(seconds * 0.76 + i * 2.36);
+        head.rotation.x = -0.14 + 0.092 * Math.sin(seconds * 2.31 + i);
+        arm.rotation.x = 0.32 + 0.24 * Math.cos(seconds * 3.31 + i * 1.72);
+      }
+    }
     outside.visible = body.position.z > layout.bottom - 3.3;
     const zone = layout.zone(body.position.z);
     const b1 = zone !== "platform";
     const arcade = zone === "arcade";
     const shop = arcade ? shopAt(day, body.position.x, body.position.z - layout.bottom) : -1;
+    const depth = layout.bottom - body.position.z;
+    const district = districtAt(body.position.x, depth);
     const place =
-      shop >= 0 ? shopName(shop, language === "en") : arcade ? arcadeLabel : zone === "stairs" ? stairsLabel : gateLabel;
+      shop >= 0
+        ? shopName(shop, language === "en")
+        : district >= 0
+          ? squares[district]!
+          : arcade
+            ? arcadeLabel
+            : zone === "stairs"
+              ? stairsLabel
+              : gateLabel;
     const autoPassage = auto && destination !== goal;
     if (
       el("world").dataset.zone !== zone ||
       el("world").dataset.guiding !== String(auto) ||
+      el("world").dataset.district !== String(district) ||
       el("world").dataset.shop !== String(shop)
     ) {
+      el("world").dataset.district = String(district);
+      nextStop = (district + 1) % stops.length;
+      circuitBtn.hidden = auto || !arcade;
+      circuitBtn.querySelector("span")!.textContent = squares[nextStop]!;
+      label("circuit", t("帶路到", "案内", "Guide to ") + squares[nextStop] + " · L");
       el("world").dataset.shop = String(shop);
       el("world").dataset.zone = zone;
       el("world").dataset.guiding = String(auto);
@@ -827,10 +983,11 @@ async function play() {
     const ride = stamps.has(number);
     const toShop = autoPassage ? shopAt(day, destination.x, destination.z - layout.bottom) : -1;
     const nextPlace =
-      toShop >= 0 ? shopName(toShop, language === "en") : destination === arcadeGoal ? arcadeLabel : backLabel;
+      squares[stops.indexOf(destination)] ??
+      (toShop >= 0 ? shopName(toShop, language === "en") : destination === arcadeGoal ? arcadeLabel : backLabel);
     const hint = autoPassage
       ? nextPlace + "　" + Math.ceil(destination.distanceTo(body.position)) + " m"
-      : arcade && shop < 0 && !auto
+      : arcade && shop < 0 && district === -1 && !auto
         ? t("B1　點店面進店", "B1　店をタップ", "B1　Tap a storefront")
         : b1 && !auto
           ? "B1　" + place
