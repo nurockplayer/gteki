@@ -1,0 +1,146 @@
+import * as T from "three";
+import type { Platform } from "../../../../stations/shared/yamanote/kit.ts";
+import type { Block } from "../../../../stations/shared/yamanote/platform.ts";
+
+export const hallHalf = 6.84,
+  hallLength = 38.4,
+  throat = 2.13,
+  gateAt = 9.2,
+  spacing = 1.4;
+export const pierRows = [4, 14, 22, 30, 36];
+export const lanes = [-2, -1, 0, 1, 2].map((i) => i * spacing);
+export const counters = [-1, 1].flatMap((s) => [0, 1, 2].map((i) => s * (i + 0.5) * spacing));
+export const radius = 0.196;
+export const shopRows = [17.3, 23.3, 29.3, 35.3];
+export const shopAisle = 3.17;
+export function shopIndex(day: boolean, side: number, row: number) {
+  const i = row + (side < 0 ? 0 : shopRows.length);
+  return day ? i : [3, 4, 5, 7, 1, 6, 0, 2][i]!;
+}
+export function shopAt(day: boolean, x: number, hallZ: number) {
+  if (Math.abs(x) < hallHalf) return -1;
+  const row = shopRows.findIndex((r) => Math.abs(hallZ + r) < 3);
+  return row === -1 ? -1 : shopIndex(day, Math.sign(x), row);
+}
+
+export function touches(x: number, z: number, b: Block, r = radius) {
+  return Math.abs(x - b.x) < b.w * 0.5 + r && Math.abs(z - b.z) < b.d * 0.5 + r;
+}
+
+// Station coordinates use negative Z for the walk away from the platforms.
+// The step schedule drives both the rendered flights and the continuous foot plane.
+export function passage(spec: Platform, drop: number) {
+  const lip = -spec.length / 2,
+    half = spec.width / 2;
+  const flights = Math.ceil(drop / 2.65);
+  const steps = Math.ceil(drop / (flights * 0.173));
+  const rise = drop / (flights * steps),
+    tread = 0.313,
+    landing = 1.62;
+  const flight = steps * tread,
+    run = flight * flights + (flights - 1) * landing;
+  const bottom = lip - run;
+  const gates = bottom - gateAt;
+  function height(z: number) {
+    let h = 0;
+    for (let i = 0; i < flights; i++)
+      h += T.MathUtils.clamp((z - bottom - i * (flight + landing)) / flight, 0, 1) * steps * rise;
+    return h - drop;
+  }
+  function zone(z: number) {
+    return z >= lip ? "platform" : z > bottom ? "stairs" : z > gates ? "gates" : "arcade";
+  }
+  const blocks: Block[] = [];
+  function obstacle(x: number, z: number, w: number, d: number) {
+    blocks.push({ x, z, w, d });
+  }
+  // Outside corners of each floor are solid, including a short return on
+  // each side of the stairs. The route solver and camera use the same solids.
+  for (const s of [-1, 1]) {
+    const extent = Math.max(half, hallHalf);
+    obstacle((s * (throat + extent)) / 2, (lip + bottom) * 0.5, extent - throat, run + 0.24);
+    obstacle((s * (half + throat)) / 2, lip + 0.09, half - throat, 0.21);
+    obstacle((s * (hallHalf + throat)) / 2, bottom - 0.05, hallHalf - throat, 0.12);
+    obstacle((s * (hallHalf + 3.5)) / 2, gates, hallHalf - 3.5, 1.98);
+    for (const row of pierRows) obstacle(s * 3.7, bottom - row, 0.78, 0.8);
+    // Two banks of ticket machines on the public side.
+    obstacle(s * 6.39, bottom - 12.5, 1.12, 3.4);
+    // Beyond the ticket machines the side wall opens into eight shops.
+    // A narrow entrance leads around the end of each display to a wider aisle.
+    const wall = shopRows[0]! - 3;
+    const aisleX = s * (hallHalf + shopAisle / 2);
+    obstacle(aisleX, bottom - wall / 2, shopAisle, wall + 0.15);
+    for (const row of shopRows) {
+      obstacle(aisleX, bottom - row + 3, shopAisle + 0.2, 0.44);
+      obstacle(s * (hallHalf + 0.405), bottom - row + s * 0.654, 0.965, 4.25);
+    }
+    obstacle(aisleX, bottom - shopRows.at(-1)! - 3, shopAisle + 0.2, 0.44);
+  }
+  for (const x of counters) obstacle(x, gates, 0.42, 2.05);
+  const inside = (x: number, z: number, r = radius) => {
+    const width = z >= lip ? half - 0.21 : z <= bottom ? hallHalf + shopAisle : throat;
+    return Math.abs(x) <= width - r && z <= -lip - 0.23 - r && z >= bottom - hallLength + 0.12 + r;
+  };
+  return { lip, drop, steps, flights, flight, rise, tread, landing, run, bottom, gates, zone, height, blocks, inside };
+}
+export type Passage = ReturnType<typeof passage>;
+
+// Paths are planned in XZ. The ramp height must never lift the ray above
+// cabinets or let a diagonal path cut through the stairwell's outer walls.
+export function route(start: T.Vector3, goal: T.Vector3, p: Passage, blocks: Block[]) {
+  const descending = start.z > goal.z;
+  const upper = descending ? start : goal;
+  const lower = descending ? goal : start;
+  if (upper.z < p.bottom || lower.z > p.gates - 2) return planarPath(start, goal, p, blocks);
+
+  // Follow the yellow strips through the middle gate. The flanking lanes
+  // carry the two pedestrian loops in opposite directions.
+  const top = new T.Vector3(0, 0, upper.z >= p.lip + 0.7 ? p.lip + 0.7 : p.bottom - 0.7);
+  const entry = new T.Vector3(0, 0, p.gates - 2);
+  const a = descending ? top : entry;
+  const b = descending ? entry : top;
+  const first = planarPath(start, a, p, blocks);
+  const last = planarPath(b, goal, p, blocks);
+  return first.length && last.length ? [...last, b, ...first] : [];
+}
+
+function planarPath(start: T.Vector3, goal: T.Vector3, p: Passage, blocks: Block[]) {
+  const points = [new T.Vector3(start.x, 0, start.z), new T.Vector3(goal.x, 0, goal.z)];
+  function corner(x: number, z: number) {
+    if (p.inside(x, z) && !blocks.some((b) => touches(x, z, b))) points.push(new T.Vector3(x, 0, z));
+  }
+  for (const z of [p.lip + 0.7, p.bottom - 0.7, p.gates + 1.8, p.gates - 1.8]) corner(0, z);
+  for (const b of blocks)
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) corner(b.x + sx * (b.w / 2 + 0.28), b.z + sz * (b.d / 2 + 0.28));
+  const costs = points.map(() => Infinity),
+    parent: number[] = [];
+  const pending = new Set(points.keys());
+  costs[0] = 0;
+  const barriers = blocks.map(
+    (b) =>
+      new T.Box3(
+        new T.Vector3(b.x - b.w / 2 - radius, -1, b.z - b.d / 2 - radius),
+        new T.Vector3(b.x + b.w / 2 + radius, 1, b.z + b.d / 2 + radius),
+      ),
+  );
+  const ray = new T.Ray(),
+    hit = new T.Vector3();
+  while (pending.size) {
+    let i = -1;
+    for (const k of pending) if (costs[k]! < (i < 0 ? Infinity : costs[i]!)) i = k;
+    if (i < 0 || i === 1) break;
+    pending.delete(i);
+    ray.origin.copy(points[i]!);
+    for (const j of pending) {
+      const d = points[i]!.distanceTo(points[j]!);
+      if (costs[j]! <= costs[i]! + d) continue;
+      ray.direction.subVectors(points[j]!, ray.origin).normalize();
+      if (barriers.some((b) => ray.intersectBox(b, hit) && ray.origin.distanceToSquared(hit) < d * d)) continue;
+      costs[j] = costs[i]! + d;
+      parent[j] = i;
+    }
+  }
+  const path: T.Vector3[] = [];
+  if (costs[1] !== Infinity) for (let i = 1; i !== 0; i = parent[i]!) path.push(points[i]!);
+  return path;
+}

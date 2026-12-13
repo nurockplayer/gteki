@@ -1,3 +1,4 @@
+import { buildPlatform } from "../../../shared/yamanote/platform.ts";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { RailLane } from "@gteki/scene-api/rail-registry";
 import type { BufferGeometry, MeshBasicMaterial, Object3D, Vector3 } from "three";
@@ -155,6 +156,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   const labels = (lane as RailLane & { serviceNames: Record<string, RailLane["line"]> }).serviceNames;
   const accent: Record<string, string> = { JA: "#69c4ab", JS: "#f39b73", JY: "#91c934" };
   const streetBounds = new THREE.Box3();
+  let detail: ReturnType<typeof buildPlatform> | undefined;
   for (let i = 0; i < lane.platforms.length; i += 2) {
     const [west, east] = [lane.platforms[i]!, lane.platforms[i + 1]!];
     const [[westFace, south], [, north]] = west.centerline!;
@@ -194,11 +196,21 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
         box(Math.min(a, b), Math.max(a, b), y, y + 0.24, height - 0.76, 0.1, steps);
       }
     }
-    box(left + 0.65, right - 0.65, south + 1, north - 1, roof, 0.24, canopy);
-    for (const y of [47, 58, 82, 90]) {
+    const yamanote = ctx.previewNext && east.number === 6;
+    const columnYs = [47, 58, 82, 90];
+    if (yamanote) {
+      const middle = (south + north) / 2;
+      detail = buildPlatform({station: "ikebukuro", number: 6, width: right - left, length: north - south}, true, false,
+        { x: 1.4, zs: columnYs.map(y => middle - y) });
+      detail.root.position.set(...ctx.enuToRenderer({x: center, y: middle, z: height}));
+      root.add(detail.root);
+    } else {
+      box(left + 0.65, right - 0.65, south + 1, north - 1, roof, 0.24, canopy);
+    }
+    for (const y of columnYs) {
       box(center + 1.28, center + 1.52, y - 0.12, y + 0.12, roof, roof - height, canopy, "wall");
     }
-    for (const platform of [west, east]) {
+    for (const platform of yamanote ? [west] : [west, east]) {
       const face = platform.centerline![0][0];
       const x = face + Math.sign(face - center);
       const service = platform.services[0]!;
@@ -259,6 +271,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
 
   return {
     root, walkable, colliders,
+    update(_dt: number, elapsed: number) { detail?.update(elapsed); },
     carryWalker(position: Vector3, dt: number, guided = false) {
       let riding = false;
       for (const lift of cars) {
@@ -309,6 +322,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       return riding;
     },
     dispose() {
+      detail?.dispose();
       disposePortalCuts(cuts);
       root.removeFromParent();
       liftBoards.dispose();

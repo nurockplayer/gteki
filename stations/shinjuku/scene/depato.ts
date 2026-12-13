@@ -93,6 +93,12 @@ const lumine1Treatments: DepatoInput["floorTreatments"] = {
     seating: [[-26.5, -266.5]],
   },
 };
+const keioTreatments: DepatoInput["floorTreatments"] = {
+  "1F": {
+    palette: { accent: "#755163", band: "#efe3d8", floor: "warm-grey" },
+    display: "islands", finish: "retail-tile", features: [],
+  },
+};
 export const layouts = rollout.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
   const roof = isetanRoofs.get(row.id);
@@ -156,6 +162,7 @@ export const layouts = rollout.stores.map(row => {
     ...(row.id === "newoman-shinjuku" ? { floorTreatments: newomanTreatments } : {}),
     ...(row.id === "lumine-1-shinjuku" ? { floorTreatments: lumine1Treatments } : {}),
     ...(row.id === "lumine-est-shinjuku" ? { floorTreatments: estTreatment } : {}),
+    ...(row.id === "keio-shinjuku" ? { floorTreatments: keioTreatments } : {}),
     ...(fullStore ? { lift: [row.circulation.aisleX - 8, (row.circulation.from + row.circulation.to) / 2] as PlanPoint } : {}),
     entrances: [{ ...row.entrance, point: row.entrance.point as PlanPoint, inward: row.entrance.inward as PlanPoint }],
   });

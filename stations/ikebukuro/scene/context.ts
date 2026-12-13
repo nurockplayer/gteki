@@ -271,6 +271,11 @@ export function createContextBlockers(THREE: ThreeNS, centers: readonly THREE_NS
   };
 }
 
+/** Longest stretch of context cutting between yields to the event loop. */
+const YIELD_MS = 8;
+/** Triangles whose combined world box pre-selects the openings worth testing. */
+const CHUNK_TRIANGLES = 256;
+
 /** Keep visual context out of the station's street-exit stair footprints, down to the lower floor. */
 export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Object3D, bundle: StationBundle): Promise<number> {
   const streetFloors = new Set(bundle.floors.filter(f => f.ordinal === 0 && !f.intermediate).map(f => f.id));
@@ -294,11 +299,15 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
       (p: THREE_NS.Vector3) => across(p) + halfWidth,
       (p: THREE_NS.Vector3) => halfWidth - across(p),
     ],
-    intersectsBounds: (polygon: Polygon) => {
-      const coords = polygon.map(vertex => ({ u: along(vertex.point), v: across(vertex.point), y: vertex.point.y }));
-      return Math.min(...coords.map(p => p.u)) <= halfLength && Math.max(...coords.map(p => p.u)) >= -halfLength
-        && Math.min(...coords.map(p => p.v)) <= halfWidth && Math.max(...coords.map(p => p.v)) >= -halfWidth
-        && Math.min(...coords.map(p => p.y)) <= upperY && Math.max(...coords.map(p => p.y)) >= well.lowerY;
+    intersectsBounds: (polygon: readonly { point: THREE_NS.Vector3 }[]) => {
+      let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const { point } of polygon) {
+        const u = along(point), v = across(point);
+        minU = Math.min(minU, u); maxU = Math.max(maxU, u);
+        minV = Math.min(minV, v); maxV = Math.max(maxV, v);
+        minY = Math.min(minY, point.y); maxY = Math.max(maxY, point.y);
+      }
+      return minU <= halfLength && maxU >= -halfLength && minV <= halfWidth && maxV >= -halfWidth && minY <= upperY && maxY >= well.lowerY;
     },
   }; }));
   if (wells.some(well => well.edgeId === "s39_f__x39")) {
@@ -307,7 +316,7 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
     const { min, max } = footprint, polygonBounds = new THREE.Box3();
     openings.push({
       planes: [p => p.x - min.x, p => max.x - p.x, p => p.y - min.y, p => max.y - p.y, p => p.z - min.z, p => max.z - p.z],
-      intersectsBounds: polygon => polygonBounds.setFromPoints(polygon.map(vertex => vertex.point)).intersectsBox(footprint),
+      intersectsBounds: (polygon: readonly { point: THREE_NS.Vector3 }[]) => polygonBounds.setFromPoints(polygon.map(vertex => vertex.point)).intersectsBox(footprint),
     });
   }
   root.updateMatrixWorld(true);
@@ -346,6 +355,10 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
     return outside;
   };
   let cutTriangles = 0;
+  let lastYield = performance.now();
+  const probe = [0, 1, 2].map(() => ({ point: new THREE.Vector3() }));
+  const chunkBox = new THREE.Box3(), chunkCorners = Array.from({ length: 8 }, () => ({ point: new THREE.Vector3() }));
+  let candidates = openings;
   const meshes: THREE_NS.Mesh[] = [];
   root.traverse(o => { if ((o as THREE_NS.Mesh).isMesh) meshes.push(o as THREE_NS.Mesh); });
   for (const mesh of meshes) {
@@ -368,10 +381,44 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
       })),
     });
     const count = index?.count ?? geometry.getAttribute("position").count;
+    const position = geometry.getAttribute("position");
     for (let i = 0; i < count; i += 3) {
-      // Context arrives after ready. Leave room for walking/rendering while cutting the full mesh.
-      if (i % (128 * 3) === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      // Context arrives after ready. Leave room for walking/rendering while cutting the full mesh: yield by
+      // time, not by triangle count, since each browser timeout costs at least 4 ms once nested (#2165).
+      if (performance.now() - lastYield > YIELD_MS) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        lastYield = performance.now();
+      }
+      if (i % (CHUNK_TRIANGLES * 3) === 0) {
+        // Openings whose bounds miss this run of triangles' world box miss each of its triangles too.
+        chunkBox.makeEmpty();
+        for (let j = i; j < Math.min(count, i + CHUNK_TRIANGLES * 3); j++) {
+          chunkBox.expandByPoint(probe[0]!.point.fromBufferAttribute(position, index ? index.getX(j) : j).applyMatrix4(mesh.matrixWorld));
+        }
+        chunkCorners.forEach(({ point }, k) => point.set(
+          k & 1 ? chunkBox.max.x : chunkBox.min.x, k & 2 ? chunkBox.max.y : chunkBox.min.y, k & 4 ? chunkBox.max.z : chunkBox.min.z));
+        candidates = openings.filter(opening => opening.intersectsBounds(chunkCorners));
+      }
       const sourceIndices = [0, 1, 2].map(k => index ? index.getX(i + k) : i + k);
+      // Most triangles touch no opening: test their world corners first and copy them through unchanged.
+      if (candidates.length) sourceIndices.forEach((vertexIndex, k) => probe[k]!.point.fromBufferAttribute(position, vertexIndex).applyMatrix4(mesh.matrixWorld));
+      if (!candidates.some(opening => opening.intersectsBounds(probe))) {
+        const materialIndex = geometry.groups.find(group => i >= group.start && i < group.start + group.count)?.materialIndex ?? 0;
+        for (const vertexIndex of sourceIndices) {
+          for (const [name, attr] of attributes) {
+            const values = output.get(name)!;
+            for (let component = 0; component < attr.itemSize; component++) {
+              values.push(component === 0 ? attr.getX(vertexIndex) : component === 1 ? attr.getY(vertexIndex)
+                : component === 2 ? attr.getZ(vertexIndex) : component === 3 ? attr.getW(vertexIndex) : 0);
+            }
+          }
+        }
+        const previous = groups.at(-1);
+        if (previous?.materialIndex === materialIndex && previous.start + previous.count === vertexCount) previous.count += 3;
+        else groups.push({ start: vertexCount, count: 3, materialIndex });
+        vertexCount += 3;
+        continue;
+      }
       const source = sourceIndices.map(readVertex);
       let parts: Polygon[] = [source];
       for (const opening of openings) {
