@@ -19,7 +19,7 @@ const STEEL = 0xb4bec3, DARK = 0x21313b, LAMP = 0xffebc4, GOLD = 0xe9ad36, CURB 
 /** Street furniture is placed this far around Exit 1 (metres). */
 const DRESS_RADIUS = 60;
 
-export type StreetFinish = "paint" | "alloy" | "glass" | "lit";
+type StreetFinish = "paint" | "alloy" | "glass" | "lit";
 
 interface StreetPlan {
   kerbs: number[][];
@@ -85,7 +85,7 @@ const vertexShader = /* glsl */ `
 type Uniforms = { lamps: { value: THREE.Vector4[] } };
 
 /** The rally's outdoor finish (kit.ts finishMaterial, night) in world metres, lit by the street lamps. */
-export function streetFinish(finish: StreetFinish, color: THREE.ColorRepresentation, shared: Uniforms, opts: {
+function streetFinish(finish: StreetFinish, color: THREE.ColorRepresentation, shared: Uniforms, opts: {
   map?: THREE.Texture | null; vertexColors?: boolean; tint?: boolean; name?: string; side?: THREE.Side; uplight?: number; hazeFar?: number;
   /** Glass coverage [face-on, extra at grazing]; the rally's is [.21, .43]. */
   glassAlpha?: [number, number];

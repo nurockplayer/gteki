@@ -64,6 +64,7 @@ soffitMaterial	function	apps/web/src/explorer/astraKit.ts
 stripsUnder	function	apps/web/src/explorer/astraKit.ts
 dressShinjukuFittings	function	apps/web/src/explorer/astraShinjukuLower.ts
 dressShinjukuLower	function	apps/web/src/explorer/astraShinjukuLower.ts
+dressShinjukuStreet	function	apps/web/src/explorer/astraShinjukuStreet.ts
 ASTRA_INDOOR_BELOW_M	const	apps/web/src/explorer/astraSkin.ts
 AstraFinish	type	apps/web/src/explorer/astraSkin.ts
 applyAstraSkin	function	apps/web/src/explorer/astraSkin.ts
