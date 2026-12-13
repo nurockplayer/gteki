@@ -530,14 +530,20 @@ i {
   box-shadow: 0 3px 16px #0004;
   white-space: nowrap;
 }
+#directions {
+  position: absolute;
+  right: var(--pad);
+  top: calc(env(safe-area-inset-top) + var(--pad) + 63px);
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
 #connections:not([hidden]),
 #circuit:not([hidden]) {
   display: flex;
   align-items: center;
+  pointer-events: auto;
   gap: 8px;
-  position: absolute;
-  right: var(--pad);
-  top: calc(env(safe-area-inset-top) + var(--pad) + 63px);
   color: #fffaf0;
   font-size: 14px;
   font-weight: 700;
@@ -548,8 +554,6 @@ i {
   box-shadow: 0 3px 16px #0003;
 }
 #connections:not([hidden]) {
-  left: var(--pad);
-  right: auto;
   padding-right: 14px;
 }
 #connections svg {
@@ -559,7 +563,7 @@ i {
 #wayfinding {
   position: fixed;
   margin: 0;
-  inset: calc(env(safe-area-inset-top) + var(--pad) + 112px) auto auto var(--pad);
+  inset: calc(env(safe-area-inset-top) + var(--pad) + 112px) var(--pad) auto auto;
   width: min(280px, 88vw);
   max-height: calc(100dvh - env(safe-area-inset-top) - var(--pad) - 132px);
   overflow-y: auto;
@@ -608,10 +612,24 @@ i {
   height: 17px;
 }
 @media (max-width: 720px) {
+  #directions {
+    left: var(--pad);
+    top: calc(env(safe-area-inset-top) + var(--pad) + 51px);
+    justify-content: space-between;
+  }
   #connections:not([hidden]),
   #circuit:not([hidden]) {
-    top: calc(env(safe-area-inset-top) + var(--pad) + 51px);
     font-size: 13px;
+    gap: 5px;
+    padding: 11px;
+  }
+  #wayfinding {
+    inset: calc(env(safe-area-inset-top) + var(--pad) + 99px) auto auto var(--pad);
+  }
+}
+@media (max-width: 360px) {
+  #circuit svg:first-child {
+    display: none;
   }
 }
 #map-name {
