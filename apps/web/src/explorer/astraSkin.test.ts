@@ -36,6 +36,13 @@ describe("astraFinishFor", () => {
     expect(astraFinishFor(new THREE.MeshBasicMaterial())).toBeNull();
     expect(astraFinishFor(new THREE.MeshStandardMaterial({ toneMapped: false }))).toBeNull();
   });
+
+  it("shades an emissive-mapped palette atlas as a surface, not a lamp", () => {
+    const atlas = new THREE.Texture(), leds = new THREE.Texture();
+    const palette = new THREE.MeshStandardMaterial({ name: "gteki_palette", map: atlas, emissiveMap: leds, emissive: 0xffffff });
+    expect(astraFinishFor(palette)).toBe("paint");
+    expect(astraFinishFor(new THREE.MeshStandardMaterial({ emissive: 0xffffff }))).toBe("lit");
+  });
 });
 
 describe("astraStationFrame", () => {

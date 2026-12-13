@@ -49,6 +49,8 @@ export interface AstraShellMark {
   bands?: AstraShellBand[];
   /** Where the real fixtures light the shell: the skin puts its lamp pools there instead of on a fixed grid. */
   lamps?: AstraLampField;
+  /** Cladding panel grid (width, height in metres) the skin draws on vertical faces, height counted from the floor below. */
+  panels?: [number, number];
 }
 /** Lamp fields hold textures, so they stay out of userData (which clones and serialises as JSON). */
 const astraLamps = new WeakMap<THREE.Material, AstraLampField>();

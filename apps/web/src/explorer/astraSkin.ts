@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { astraShellMark } from "@gteki/scene-api";
 import type { StationBundle } from "@gteki/schema";
-import { createFilm } from "../yamanote/grade.ts";
+import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 
 export type AstraFinish = "paint" | "alloy" | "lit" | "glass";
 
@@ -63,6 +63,10 @@ const vertexShader = /* glsl */ `
     uniform mat3 aoMapTransform;
     varying vec2 vAoUv;
   #endif
+  #ifdef ASTRA_EMISSIVE
+    uniform mat3 emissiveMapTransform;
+    varying vec2 vEmUv;
+  #endif
   #include <clipping_planes_pars_vertex>
   void main(){
     vec4 local = vec4(position,1.);
@@ -86,6 +90,9 @@ const vertexShader = /* glsl */ `
     #endif
     #ifdef ASTRA_AOMAP
       vAoUv = (aoMapTransform*vec3(ASTRA_AOMAP_UV,1.)).xy;
+    #endif
+    #ifdef ASTRA_EMISSIVE
+      vEmUv = (emissiveMapTransform*vec3(ASTRA_EMISSIVE_UV,1.)).xy;
     #endif
     vec4 wp = modelMatrix*local;
     world = wp.xyz;
@@ -121,6 +128,14 @@ function fragmentShader(finish: AstraFinish) {
       uniform sampler3D lampField;
       uniform vec3 lampBase, lampScale;
     #endif
+    #ifdef ASTRA_EMISSIVE
+      uniform sampler2D emissiveMap;
+      uniform vec3 emissiveColor;
+      varying vec2 vEmUv;
+    #endif
+    #ifdef ASTRA_PANELS
+      uniform vec2 panelSize;
+    #endif
     #ifdef ASTRA_BANDS
       uniform vec3 bandColor[ASTRA_BANDS];
       uniform vec2 bandY[ASTRA_BANDS];
@@ -134,7 +149,7 @@ function fragmentShader(finish: AstraFinish) {
       for (int i=0;i<${FLOOR_SLOTS};i++) if (floors[i] <= y+.12) below = max(below, floors[i]);
       return y-below;
     }
-    vec3 pavement(vec3 tint, float indoor, vec3 V){
+    vec3 pavement(vec3 tint, float indoor, vec3 V, float lampPool){
       vec2 p = world.xz;
       vec2 grid = p/vec2(.60,.9);
       vec2 d = abs(fract(grid+.5)-.5)/max(fwidth(grid),vec2(.0001));
@@ -158,9 +173,14 @@ function fragmentShader(finish: AstraFinish) {
       vec3 floorCol = mix(stone, tile, indoor)*mix(vec3(1.),tint/max(max(tint.r,max(tint.g,tint.b)),.05),.18);
       float fres = pow(1.-abs(V.y),3.);
       vec3 cove = mix(vec3(.86,.94,1.),vec3(1.,.82,.51),day);
-      vec2 ceiling = p+(world-cameraPosition).xz*vec2(1.,-1.)*3.1/max(.15,cameraPosition.y-world.y);
-      float streak = exp(-abs(abs(mod(ceiling.x,3.6)-1.8)-.08)*2.8);
-      floorCol += indoor*cove*streak*(.034+.142*fres);
+      // Wet tile: a soft, short glow under each fixture, never a projected streak (that fans out from the camera).
+      #ifdef ASTRA_LAMPS
+        float spots = smoothstep(.3,.95,lampPool);
+      #else
+        vec2 q = vec2(mod(p.x,3.6)-1.8, mod(p.y,3.)-1.5);
+        float spots = exp(-dot(q,q)*1.2);
+      #endif
+      floorCol += indoor*cove*spots*(.035+.26*fres);
       floorCol += (1.-indoor)*pool*fres*.22*mix(vec3(.6,.7,.9),vec3(1.,.8,.6),day);
       return floorCol;
     }
@@ -188,9 +208,9 @@ function fragmentShader(finish: AstraFinish) {
       float dist = distance(world,cameraPosition);
       float indoor = 1.-smoothstep(streetY${ASTRA_INDOOR_BELOW_M.toFixed(2)},streetY${(ASTRA_INDOOR_BELOW_M + 0.6).toFixed(2)},world.y);
       float street = world.y-streetY;
-      // The old stations are painted near-white; the rally's surfaces sit a stop lower so lamps and signs read.
+      // The old stations are painted near-white; indoors nothing is paler than the rally's ivory (0xd9d4c6), so walls never clip.
       float lum = dot(albedo, vec3(.299,.587,.114));
-      albedo *= mix(1., .78, smoothstep(.5,.95,lum)*indoor);
+      albedo *= mix(1., min(1., .6/max(lum,.001)), indoor);
       vec3 p = world;
       vec3 R = reflect(-V,N);
       float f = pow(max(0.,1.-abs(dot(V,N))),3.);
@@ -230,6 +250,16 @@ function fragmentShader(finish: AstraFinish) {
       float timber = noise(vec2((p.x+p.z)*52.,p.y*2.4)+1.75*noise(st*1.45));
       inside *= 1.+wood*(timber-.52)*.44;
       inside *= .62+.38*smoothstep(0.,.36,aboveFloor(p.y));
+      #ifdef ASTRA_PANELS
+        // The station's cladding grid: shadowed seams and a slight tone per panel keep walls and columns from reading flat.
+        vec2 along = vec2(-N.z,N.x);
+        along /= max(length(along),1e-3);
+        vec2 pg = vec2(dot(p.xz,along), aboveFloor(p.y))/panelSize;
+        vec2 pd = abs(fract(pg+.5)-.5)/max(fwidth(pg),vec2(1e-4));
+        float seam = 1.-smoothstep(.4,1.4,min(pd.x,pd.y));
+        float vert = 1.-smoothstep(.4,.6,abs(N.y));
+        inside *= mix(1., (.95+.09*hash(floor(pg)))*(1.-.34*seam), vert);
+      #endif
       ${finish === "alloy" ? `
         float bar = pow(abs(cos(R.x*9.+R.z*5.+p.z*.11)),24.);
         inside = inside*(.6+.34*bar+.16*hash(vec2(floor(p.y*720.),floor(p.z))))+white*(.06+.24*strip+.21*f+.11*bar);` : ""}
@@ -239,7 +269,7 @@ function fragmentShader(finish: AstraFinish) {
       // Saturated ground (tactile paving, painted lines) keeps its colour.
       float hi = max(albedo.r,max(albedo.g,albedo.b));
       ground *= 1.-smoothstep(.35,.6,(hi-min(albedo.r,min(albedo.g,albedo.b)))/max(hi,.001));
-      c = mix(c, pavement(albedo, indoor, V), ground);
+      c = mix(c, pavement(albedo, indoor, V, lampPool), ground);
       c *= 1.-.35*smoothstep(-.8,-.95,N.y)*(1.-indoor);
       float soffit = smoothstep(-.82,-.95,N.y)*indoor;
       float tubeD = abs(mod(p.x,3.6)-1.8);
@@ -259,10 +289,14 @@ function fragmentShader(finish: AstraFinish) {
       // Baked light and occlusion stay: the bake modulates the rally light around its own mean.
       #ifdef ASTRA_LIGHTMAP
         float baked = dot(texture2D(lightMap, vLightUv).rgb, vec3(.2126,.7152,.0722))/max(lightRef,.02);
-        c *= mix(1., clamp(.3+.7*baked, .3, 1.45), lightWeight);
+        c *= mix(1., clamp(.35+.65*baked, .35, 1.12), lightWeight);
       #endif
       #ifdef ASTRA_AOMAP
         c *= mix(1., texture2D(aoMap, vAoUv).r, aoMapIntensity);
+      #endif
+      #ifdef ASTRA_EMISSIVE
+        // An atlas's own LEDs and indicators stay lit on top of the shaded surface.
+        c += emissiveColor*texture2D(emissiveMap, vEmUv).rgb;
       #endif
       ${finish === "lit" ? "c = glow*texel.rgb*mix(2.2-.7*day, 2.02, indoor);" : ""}
       ${glass ? "c = mix(mix(albedo,fill,.12+strip*.29+f*.44), white*(.27+.36*f)+.16*albedo, indoor);" : ""}
@@ -290,8 +324,9 @@ export function astraFinishFor(material: THREE.Material): AstraFinish | null {
   const name = material.name.toLowerCase();
   const emissive = "emissive" in material && material.emissive instanceof THREE.Color &&
     material.emissive.getHSL({ h: 0, s: 0, l: 0 }).l * ((material as THREE.MeshStandardMaterial).emissiveIntensity ?? 1) > 0.25;
-  // Housings and fixtures named after their lamp are the dark case, not the light.
-  if (emissive || (/\b(led|strip|lamp|light|lit|diffuser|emit)/.test(name) && !/housing|fixture|frame|case/.test(name))) return "lit";
+  // Housings and fixtures named after their lamp are the dark case, not the light. An emissive-mapped material
+  // (a palette atlas with LED texels) is a textured surface that keeps its emissive map, not a lamp.
+  if (!material.emissiveMap && (emissive || (/\b(led|strip|lamp|light|lit|diffuser|emit)/.test(name) && !/housing|fixture|frame|case/.test(name)))) return "lit";
   if ((material.transparent && material.opacity < 0.6) || /glass|glaz|window/.test(name)) return "glass";
   const metal = material instanceof THREE.MeshStandardMaterial && material.metalness > 0.5;
   if (metal || /steel|rail|trim|alloy|metal|chrome|stainless|handrail|housing/.test(name)) return "alloy";
@@ -392,12 +427,24 @@ function convert(material: THREE.Material, finish: AstraFinish, env: Record<stri
     uniforms.aoMapTransform = uvTransform(m.aoMap);
     uniforms.aoMapIntensity = { get value() { return m.aoMapIntensity; } };
   }
+  if (!glass && finish !== "lit" && m.emissiveMap) {
+    const emissiveMap = m.emissiveMap, emissiveColor = new THREE.Color();
+    defines.ASTRA_EMISSIVE = 1;
+    defines.ASTRA_EMISSIVE_UV = channelUv(emissiveMap);
+    uniforms.emissiveMap = { value: emissiveMap };
+    uniforms.emissiveMapTransform = uvTransform(emissiveMap);
+    uniforms.emissiveColor = { get value() { return emissiveColor.copy(m.emissive).multiplyScalar(m.emissiveIntensity ?? 1); } };
+  }
   const mark = astraShellMark(m);
   if (mark?.lamps && finish !== "lit" && !glass) {
     defines.ASTRA_LAMPS = 1;
     uniforms.lampField = { value: mark.lamps.texture };
     uniforms.lampBase = { value: mark.lamps.base };
     uniforms.lampScale = { value: mark.lamps.scale };
+  }
+  if (mark?.panels && finish === "paint") {
+    defines.ASTRA_PANELS = 1;
+    uniforms.panelSize = { value: new THREE.Vector2(...mark.panels) };
   }
   const bands = mark?.bands?.slice(0, 2) ?? [];
   if (bands.length) {
@@ -539,11 +586,78 @@ export function toneKeptMaterials(scene: THREE.Object3D): void {
 }
 
 /**
- * The rally's film pass (occlusion, bloom, vignette and tone curve) for the explorer camera, in the station's
- * own grade (Shinjuku's rainy night, Ikebukuro's sunset). Null where the rally runs without it: phones (the
- * low tier) and GPUs that cannot render to a float target.
+ * The rally's film pass (occlusion, bloom, vignette and tone curve; apps/web/src/yamanote/grade.ts) for the
+ * explorer camera, in the station's own grade (Shinjuku's rainy night, Ikebukuro's sunset). Null where the rally
+ * runs without it: phones (the low tier) and GPUs that cannot render to a float target.
+ *
+ * One change from the rally's pass: its six occlusion and bloom taps sit at fixed screen offsets, which the
+ * rally's distant views hide but the explorer's close follow camera shows as displaced copies of the cat and of
+ * column bases. Here each pixel turns and scales its taps by interleaved gradient noise, so they smear into grain.
  */
 export function createAstraFilm(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, day: boolean, lowTier: boolean) {
   if (lowTier || !renderer.extensions.has("EXT_color_buffer_float")) return null;
-  return createFilm(renderer, camera, day);
+  const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+  const view = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth, type: THREE.HalfFloatType, samples: 2 });
+  const pixel = new THREE.Vector2();
+  const quad = new FullScreenQuad(new THREE.ShaderMaterial({
+    uniforms: {
+      frame: { value: view.texture },
+      depth: { value: depth },
+      pixel: { value: pixel },
+      near: { get value() { return camera.near; } },
+      far: { get value() { return camera.far; } },
+    },
+    vertexShader: /* glsl */ `varying vec2 v;
+      void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader: /* glsl */ `
+      varying vec2 v;
+      uniform sampler2D frame, depth;
+      uniform float near, far;
+      uniform vec2 pixel;
+      float metres(vec2 uv){
+        float d=texture2D(depth,uv).r;
+        return near*far/(far-d*(far-near));
+      }
+      void main(){
+        vec3 c=texture2D(frame,v).rgb;
+        float here=metres(v);
+        float rad=clamp(.23/(here*pixel.y),3.,45.);
+        float ao=0.;
+        vec3 bloom=vec3(0.);
+        float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        float turn=jitter*1.0472;
+        vec2 rotation=vec2(cos(turn),sin(turn));
+        float spread=.7+.6*jitter;
+        for(int i=0;i<6;i++){
+          vec2 p=rotation*pixel;
+          float r=rad*spread*(.14+.152*float(i));
+          float a=here-metres(v+p*r),b=here-metres(v-p*r);
+          float slope=here*r*pixel.y;
+          float concave=smoothstep(.004+slope*.3,.025+slope*2.,a+b);
+          ao+=concave*(1.-smoothstep(.1,.6,max(abs(a),abs(b))));
+          vec2 offset=p*spread*(2.8+float(i)*3.);
+          bloom+=max(vec3(0.),texture2D(frame,v+offset).rgb-.73);
+          bloom+=max(vec3(0.),texture2D(frame,v-offset).rgb-.73);
+          rotation=mat2(.866,.5,-.5,.866)*rotation;
+        }
+        c*=1.-ao*.094;
+        c+=bloom*.027;
+        c*=mix(1.045,.89,smoothstep(.28,.68,length(v-.5)));
+        c=pow(max(c,vec3(0.)),vec3(1.103))*${day ? "vec3(1.13,1.043,.98)" : "vec3(.96,1.027,1.085)"};
+        c=c*(1.+c*.19)/(.93+c*.37);
+        gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+      }`,
+    depthTest: false,
+    depthWrite: false,
+  }));
+  return (scene: THREE.Scene) => {
+    const { width, height } = renderer.domElement;
+    view.setSize(width, height);
+    pixel.set(1 / width, 1 / height);
+    renderer.setRenderTarget(view);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    quad.render(renderer);
+  };
 }

@@ -483,7 +483,7 @@ ${isStair ? "vNose = aNose;\nvVert = 1.0 - step(0.5, abs(normal.y));" : ""}`;
       .replace("#include <lights_fragment_end>", glslReliefEnd(relief, gain, evenCeilingFill));
   };
   m.customProgramCacheKey = () => `gteki-ikebukuro-${kind}-3${evenCeilingFill ? "-even-fill" : ""}${eastWear ? "-east-wear" : ""}`;
-  markAstraShell(m);
+  markAstraShell(m, isClad && clad ? { panels: [clad.pw, clad.ph] } : {});
 }
 
 const WALL_CLAD: CladSpec = {
