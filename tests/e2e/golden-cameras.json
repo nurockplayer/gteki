@@ -66,9 +66,9 @@
       "station": "ikebukuro",
       "kind": "node",
       "node": "x39",
-      "position": { "x": 173.86, "y": -179.55, "z": 32.646 },
+      "position": { "x": 173.86, "y": -179.65, "z": 32.646 },
       "headingDeg": 279,
-      "pitch": -0.74,
+      "pitch": -0.82,
       "expect": "The upper stair, handrails and lower switchback landing at x39 are visible.",
       "stairFeatures": [
         { "name": "x39 lower landing", "surface": "floor", "points": [[171.25, -180.1, 29.86], [171.5, -180.35, 29.86], [171.75, -180.35, 29.86]] },
