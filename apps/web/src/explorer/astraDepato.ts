@@ -13,7 +13,7 @@
 // change returns a restore, and `?skin=legacy` never runs the dresser.
 import * as THREE from "three";
 import { astraNoiseGLSL } from "./astraSkin.ts";
-import { FIXTURE_PITCH, ROW_PITCH, ceilingIndex, eyeLevelMirror, luminaireGrid, luminaires, mirrorFloor, rallyFinish } from "./astraKit.ts";
+import { FIXTURE_PITCH, HOUSING_LENGTH, ROW_PITCH, ceilingIndex, eyeLevelMirror, luminaireGrid, luminaires, mirrorFloor, rallyFinish } from "./astraKit.ts";
 
 /** What interior.ts publishes on `root.userData.astraDepato`. */
 interface DepatoPlan {
@@ -32,7 +32,7 @@ const LIT = new THREE.Color(PAPER).multiplyScalar(2.1);
 const wrap = (a: number, period: number) => ((a % period) + period) % period;
 
 /** Per store: the shared materials of its dressed floors. */
-interface StoreLook { shell: THREE.ShaderMaterial; floor: THREE.ShaderMaterial; display: THREE.ShaderMaterial; flights: THREE.ShaderMaterial;
+interface StoreLook { alongOffset: number; shell: THREE.ShaderMaterial; floor: THREE.ShaderMaterial; display: THREE.ShaderMaterial; flights: THREE.ShaderMaterial;
   frames: THREE.ShaderMaterial; rowOffset: number }
 
 /** One dressed floor mesh: how to undo it, and what it added that must be released when the floor unloads. */
@@ -69,7 +69,7 @@ export function dressDepato(root: THREE.Object3D, camera: THREE.Camera, search: 
       const level = plan.levels.find((l) => l.level === name);
       if (!level) continue;
       for (const mesh of group) {
-        const d = dressMesh(mesh, level, plan, look, camera, reflect);
+        const d = dressMesh(mesh, store, level, plan, look, camera, highQuality, reflect);
         if (!d) continue;
         mesh.userData.astraDepato = true;
         done.push(d);
@@ -94,30 +94,15 @@ function swap(mesh: THREE.Mesh, material: THREE.Material, extra?: () => void): D
   return { mesh, undo: () => { mesh.material = original; extra?.(); }, release: () => {} };
 }
 
-function dressMesh(mesh: THREE.Mesh, level: Level, plan: DepatoPlan, look: StoreLook, camera: THREE.Camera, reflect: boolean): Dressed | null {
+function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: DepatoPlan, look: StoreLook, camera: THREE.Camera,
+  highQuality: boolean, reflect: boolean): Dressed | null {
   const kind = mesh.name.slice("retail-".length, mesh.name.lastIndexOf("-"));
   switch (kind) {
     case "shell": {
       const geometry = mesh.geometry;
       const count = geometry.attributes.position!.count;
       geometry.setAttribute("astraFloor", new THREE.BufferAttribute(new Float32Array(count).fill(level.y), 1));
-      const d = swap(mesh, look.shell, () => geometry.deleteAttribute("astraFloor"));
-      if (level.rooftop) return d;
-      // Cased luminaires on the rally canopy's grid, rows across the aisle centred on it, under the flat ceiling only.
-      const top = level.y + level.clear;
-      const ceilingAt = ceilingIndex([mesh], top - 0.05, top + 0.05);
-      mesh.geometry.computeBoundingBox();
-      const box = mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld);
-      const spots = luminaireGrid(box, new THREE.Vector2(0, 1), ceilingAt, () => true, look.rowOffset, wrap(plan.stair.to + 2, FIXTURE_PITCH));
-      if (!spots.length) return d;
-      const fixtures = luminaires(spots, `astra-depato-${level.level}`);
-      // Fixtures follow the floor's own visibility: they hang in the floor group beside the discs they replace.
-      const group = mesh.parent!;
-      group.add(fixtures);
-      const undo = d.undo;
-      return { mesh, undo: () => { undo(); fixtures.removeFromParent(); }, release: () => {
-        fixtures.removeFromParent(); fixtures.geometry.dispose(); (fixtures.material as THREE.Material).dispose(); fixtures.dispose();
-      } };
+      return swap(mesh, look.shell, () => geometry.deleteAttribute("astraFloor"));
     }
     case "floor": {
       const d = swap(mesh, look.floor);
@@ -130,19 +115,33 @@ function dressMesh(mesh: THREE.Mesh, level: Level, plan: DepatoPlan, look: Store
         mirror.removeFromParent(); mirror.geometry.dispose(); mirror.dispose();
       } };
     }
-    case "downlights":
+    case "downlights": {
+      // The discs give way to cased luminaires on the rally canopy's grid: rows along the aisle, one centred on
+      // it, under the flat ceiling only. They hang in the floor's own group, so only the current floor draws them.
+      const shell = store.getObjectByName(`retail-shell-${level.level}`) as THREE.Mesh | undefined;
+      if (!shell) return null;
+      const top = level.y + level.clear;
+      const ceilingAt = ceilingIndex([shell], top - 0.05, top + 0.05);
+      shell.geometry.computeBoundingBox();
+      const box = shell.geometry.boundingBox!.clone().applyMatrix4(shell.matrixWorld);
+      const spots = luminaireGrid(box, new THREE.Vector2(0, 1), ceilingAt, () => true, look.rowOffset, look.alongOffset);
+      mesh.visible = false;
+      if (!spots.length) return { mesh, undo: () => { mesh.visible = true; }, release: () => {} };
+      const fixtures = highQuality ? luminaires(spots, `astra-depato-${level.level}`) : phoneLuminaires(spots, `astra-depato-${level.level}`);
+      mesh.parent!.add(fixtures);
+      return { mesh, undo: () => { mesh.visible = true; fixtures.removeFromParent(); }, release: () => {
+        fixtures.removeFromParent(); fixtures.geometry.dispose(); (fixtures.material as THREE.Material).dispose(); fixtures.dispose();
+      } };
+    }
     case "bays": {
-      // The discs give way to the luminaires; ceiling ribs would cut across the timber battens. Ribs
-      // below the ceiling band (observatory screens) stay.
-      if (kind === "bays") {
-        mesh.geometry.computeBoundingBox();
-        if (mesh.geometry.boundingBox!.min.y < level.y + level.clear - 0.5) return null;
-      }
+      // Ceiling ribs would cut across the timber battens; ribs below the ceiling band (observatory screens) stay.
+      mesh.geometry.computeBoundingBox();
+      if (mesh.geometry.boundingBox!.min.y < level.y + level.clear - 0.5) return null;
       mesh.visible = false;
       return { mesh, undo: () => { mesh.visible = true; }, release: () => {} };
     }
     case "display":
-      return mesh instanceof THREE.InstancedMesh ? dressDisplay(mesh, level, look) : null;
+      return mesh instanceof THREE.InstancedMesh ? dressDisplay(mesh, level, look, highQuality) : null;
     case "frames":
       return swap(mesh, look.frames);
     case "escalators":
@@ -156,7 +155,7 @@ function dressMesh(mesh: THREE.Mesh, level: Level, plan: DepatoPlan, look: Store
  * Counters and fascias: the old instances recoloured to the rally's walnut, brass and cream, plus warm lit
  * strips under each counter top and fascia and a brass kick at each counter's foot, in one replacement draw.
  */
-function dressDisplay(mesh: THREE.InstancedMesh, level: Level, look: StoreLook): Dressed {
+function dressDisplay(mesh: THREE.InstancedMesh, level: Level, look: StoreLook, highQuality: boolean): Dressed {
   const { accent, trim, band, counter } = level.colors;
   const near = (c: THREE.Color, hex: string | null) => {
     if (!hex) return false;
@@ -183,12 +182,11 @@ function dressDisplay(mesh: THREE.InstancedMesh, level: Level, look: StoreLook):
     colors.push(color);
     const level0 = p.y - level.y, axisAligned = Math.abs(q.w) > 0.999;
     if (!axisAligned) continue;
-    // A counter body (the arrival test's rule): a warm strip under the top lip and a brass kick, on both long faces.
+    // A counter body (the arrival test's rule): a warm strip under the top lip and, off the phone budget, a brass
+    // kick. Each is one box a little wider than the body, so it shows on both long faces.
     if (s.x > 0.75 && s.z > 1 && s.y > 0.5 && s.y < 0.9) {
-      for (const side of [-1, 1]) {
-        add(p.x + side * (s.x / 2 + 0.006), p.y + s.y / 2 - 0.05, p.z, 0.012, 0.024, s.z * 0.94, LIT);
-        add(p.x + side * (s.x / 2 + 0.004), p.y - s.y / 2 + 0.06, p.z, 0.008, 0.035, s.z * 0.98, brass);
-      }
+      add(p.x, p.y + s.y / 2 - 0.05, p.z, s.x + 0.012, 0.024, s.z * 0.94, LIT);
+      if (highQuality) add(p.x, p.y - s.y / 2 + 0.06, p.z, s.x + 0.008, 0.035, s.z * 0.98, brass);
     }
     // A fascia board high on a counter: a warm lit strip under it, like the rally shop fascias.
     if (level0 > 1.6 && s.y > 0.25 && s.y < 0.6 && Math.min(s.x, s.z) < 0.6 && Math.max(s.x, s.z) > 1) {
@@ -211,6 +209,20 @@ function dressDisplay(mesh: THREE.InstancedMesh, level: Level, look: StoreLook):
   };
 }
 
+/** Phones: one box per fixture, the dark housing with its warm diffuser painted on the underside (12 triangles). */
+function phoneLuminaires(spots: THREE.Matrix4[], name: string) {
+  const geometry = new THREE.BoxGeometry(0.294, 0.12, HOUSING_LENGTH).translate(0, -0.06, 0);
+  const normal = geometry.attributes.normal!, colors = new Float32Array(normal.count * 3);
+  const housing = new THREE.Color(0x3a4248).multiplyScalar(0.6), lamp = new THREE.Color(0xffe7be).multiplyScalar(2.3);
+  for (let i = 0; i < normal.count; i++) colors.set((normal.getY(i) < -0.5 ? lamp : housing).toArray(), i * 3);
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, name: `${name}-luminaire` }), spots.length);
+  spots.forEach((m, i) => mesh.setMatrixAt(i, m));
+  mesh.name = `${name}-luminaires`;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
 function storeLook(plan: DepatoPlan): StoreLook {
   // Luminaire rows run along the aisle (world z) every 3.6 m across, one centred on the main aisle.
   const rowOffset = wrap(-plan.aisleX, ROW_PITCH);
@@ -220,7 +232,7 @@ function storeLook(plan: DepatoPlan): StoreLook {
     float rowDist(vec2 p){ return abs(mod(-p.x-${rowOffset.toFixed(3)}+${(ROW_PITCH / 2).toFixed(2)}, ${ROW_PITCH.toFixed(2)})-${(ROW_PITCH / 2).toFixed(2)}); }
     float alongDist(vec2 p){ return abs(mod(p.y-${alongOffset.toFixed(3)}+${(FIXTURE_PITCH / 2).toFixed(2)}, ${FIXTURE_PITCH.toFixed(2)})-${(FIXTURE_PITCH / 2).toFixed(2)}); }`;
   return {
-    rowOffset,
+    rowOffset, alongOffset,
     shell: shellMaterial(lampGLSL),
     floor: floorMaterial(lampGLSL),
     display: counterMaterial(false),
