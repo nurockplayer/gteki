@@ -526,6 +526,22 @@ describe("ikebukuro crowd near-camera hiding", () => {
     c.dispose();
   });
 
+  it("culls the whole commuter inside the next camera fade band", () => {
+    const w = firstWalker();
+    const c = buildCrowd(THREE, LONG, toRenderer, 1, new THREE.Texture(), {});
+    try {
+      renderFrom(c, w.s, 1.5);
+      c.setCameraNearFade(1.4, 2.6, true);
+      c.update(0, 0);
+      expect(hidden(c)).toBe(true);
+      renderFrom(c, w.s, 3);
+      c.update(0, 0);
+      expect(hidden(c)).toBe(false);
+    } finally {
+      c.dispose();
+    }
+  });
+
   it("gives every high-tier part mesh one normal twin carrying the colour shader's near-fade uniform", () => {
     const c = make(150);
     const ms = meshes(c);
