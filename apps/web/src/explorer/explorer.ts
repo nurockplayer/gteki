@@ -1741,8 +1741,6 @@ export class Explorer {
     this.street.restore(this.scene);
     if (this.stationScene) {
       this.world.add(this.stationScene.root);
-      this.overlays.add(this.graph.overlay);
-      this.graph.overlay.visible = false;
       this.graph.setXray(this.mode === "overview");
       this.walkable = this.stationScene.walkable;
       this.colliders = this.stationScene.colliders ?? [];
@@ -2031,11 +2029,13 @@ export class Explorer {
   }
 
   setGraphOverlay(visible: boolean): void {
-    if (this.graph && this.stationScene) this.graph.overlay.visible = visible;
+    if (!this.graph || !this.stationScene) return;
+    if (visible) this.overlays.add(this.graph.overlay);
+    else this.overlays.remove(this.graph.overlay);
   }
 
   get graphOverlayOn(): boolean {
-    return Boolean(this.graph && this.stationScene && this.graph.overlay.visible);
+    return this.graph?.overlay.parent === this.overlays;
   }
 
   /**
