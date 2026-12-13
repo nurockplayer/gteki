@@ -258,6 +258,11 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     for (const frame of directoryFrames) physical(frame, colliders);
     return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,directories,directoryFrames,tables,racks,figures,seating,aisleEnd};
   });
+  // Astra dresser hook (apps/web/src/explorer/astraDepato.ts): the plan and each floor's display colours, look only.
+  root.userData.astraDepato={aisleX:plan.aisleX,stair:{...plan.stair},levels:levels.map(l=>{
+    const p=plan.input.floorTreatments?.[l.floor.level]?.palette??storePalette;
+    return {level:l.floor.level,y:l.y,clear:l.clear,rooftop:l.rooftop,colors:{accent:p?.accent??style[0],trim:p?.accent??style[2],band:p?.band??null,counter:p?retailShell.wall:style[1]}};
+  })};
   const flights=levels.slice(1).flatMap((upper,i)=>{
     if(!upper.down)return [];
     const lower=levels[i]!, {x,from,to}=plan.stair;
@@ -472,12 +477,12 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       if(!l.rooftop){
         const downlight=phone?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,fullIsetan?6:8);
-        instance(group,downlight,glow,discs);
+        instance(group,downlight,glow,discs).name=`retail-downlights-${l.floor.level}`;
       }
       if(l.counters.length){
         const menuPanels = newoman || (plan.input.store.id === "esola-ikebukuro" && l.floor.level === "1F");
         const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.aisleEnd?[]:l.figures,lumine,l.seating,menuPanels,l.aisleEnd);
-        retain(display.geometry);materials.push(display.material);group.add(display);
+        retain(display.geometry);materials.push(display.material);display.name=`retail-display-${l.floor.level}`;group.add(display);
       }
       if(l.aisleEnd)for(const [x,z] of l.figures){
         const figure=new THREE.Group();figure.name=`retail-mannequin-${l.floor.level}`;
@@ -759,9 +764,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         if(keio&&l.floor.level==="8F")board(plan.aisleX-4,signY,plan.stair.to-4,headerSlot,0,3.4,0.45);
       }
       if(l.down)for(const side of [-1,1])glassPieces.push(cube(plan.aisleX+side*2.13,l.y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from));
-      if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(palette?retailShell.grid:"#e5d9c4")));}
-      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(palette?.accent??accent)));}
-      if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glow));}
+      if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());const m=new THREE.Mesh(g,basic(palette?retailShell.grid:"#e5d9c4"));m.name=`retail-bays-${l.floor.level}`;group.add(m);}
+      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());const m=new THREE.Mesh(g,basic(palette?.accent??accent));m.name=`retail-accents-${l.floor.level}`;group.add(m);}
+      if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());const m=new THREE.Mesh(g,glow);m.name=`retail-lit-${l.floor.level}`;group.add(m);}
       let crowd:ReturnType<typeof buildCrowd>|null=null;
       if(!phone){
         // Station whole-body people use short, narrow counter-side paths, away from circulation.
@@ -777,7 +782,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }
       }
       crowds.push(crowd);
-      if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,treatment?.palette?standard(treatment.palette.accent,0.5,0.12):bronze));}
+      if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());const m=new THREE.Mesh(g,treatment?.palette?standard(treatment.palette.accent,0.5,0.12):bronze);m.name=`retail-frames-${l.floor.level}`;group.add(m);}
       if(glassPieces.length){const g=mergeGeometries(glassPieces);retain(g);glassPieces.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glassMat));}
       for(const page of pages){
         const g=retain(mergeGeometries(page.pieces));page.pieces.forEach(g=>g.dispose());
