@@ -36,11 +36,18 @@ let walk: Walk | null = null;
 let walkState: "idle" | "loading" | "ready" | "failed" = "idle";
 
 /** The same modules the station loader imports (one chunk); resolved once per session. */
-function loadWalk() {
+function loadWalk(root: THREE.Object3D) {
   if (walkState !== "idle") return;
   walkState = "loading";
   Promise.all([import("../../../../stations/shinjuku/gteki/graph.json"), import("../../../../stations/shinjuku/navmesh-paths.json")])
-    .then(([graph, nav]) => { walk = walkOf(graph.default as unknown as GraphJson, nav.default as unknown as NavJson); walkState = "ready"; })
+    .then(([graph, nav]) => {
+      walk = walkOf(graph.default as unknown as GraphJson, nav.default as unknown as NavJson);
+      walkState = "ready";
+      // Skin passes run only when the scene gains a child: add an empty marker so the next pass dresses.
+      const marker = new THREE.Group();
+      marker.name = "astra-dress-ready";
+      root.add(marker);
+    })
     .catch(() => { walkState = "failed"; });
 }
 
@@ -252,12 +259,15 @@ class Props {
     // Two draws for every piece: lit parts ride the paint batch at the lit finish's brightness, rods are
     // square (at these sizes the rally's round rods read the same).
     void round;
+    // Bottle caps, buttons and other crumbs vanish at walking distance: leave them out (triangles × mirror passes).
+    if (Math.max(w, h, d) < 0.05) return;
     const key = finish === "alloy" || finish === "glass" ? finish : "paint";
     const c = new THREE.Color(color);
     if (finish === "lit") c.multiplyScalar(1.85);
     (this.parts.get(key) ?? this.parts.set(key, []).get(key)!).push({ m: this.frame.clone().multiply(t.matrix), c });
   }
   rod(x: number, y: number, z: number, r: number, h: number, color: number, rz = 0) {
+    if (h < 0.04) return;
     this.box(x, y, z, r * 2, h, r * 2, color, "alloy", rz, 0, true);
   }
   face(x: number, y: number, z: number, w: number, h: number, angle: number, key: string, draw: Draw, res = 768) {
@@ -446,6 +456,34 @@ function clock(p: Props, y: number, rod: number) {
   }
 }
 
+/** An Oedo departures board hung from the soffit, a face each side (rally departures(), in the line's colour). */
+function departuresBoard(p: Props, rod: number) {
+  const y = 2.79;
+  p.box(0, y, 0, 0.19, 0.84, 2.76, 0x171e26, "alloy");
+  for (const s of [-1, 1]) {
+    p.rod(0, y + 0.42 + rod / 2, s, 0.02, rod, 0x66727b);
+    p.face(s * 0.098, y, 0, 2.68, 0.758, s * Math.PI / 2, "oedoDep", (g) => {
+      g.fillStyle = "#080f16"; g.fillRect(0, 0, 1000, 283);
+      g.fillStyle = "#21313b"; g.fillRect(0, 0, 1000, 54);
+      g.fillStyle = "#b0186f"; g.fillRect(880, 0, 120, 54);
+      ink(g, "列車案内    DEPARTURES", 18, 28, 31, "#f6fcff");
+      ink(g, "E", 940, 29, 38, "#f6fcff", "center");
+      ink(g, "大江戸線", 860, 28, 30, "#f6fcff", "right");
+      const rows = [["先発", "21:25", "大門・六本木方面", "2分"], ["次発", "21:29", "都庁前方面", "6分"]] as const;
+      rows.forEach(([kind, time, dest, wait], i) => {
+        const yy = 107 + i * 85;
+        ink(g, kind, 18, yy, 52, "#ff8e40");
+        ink(g, time, 169, yy, 62, "#ffce62");
+        ink(g, dest, 394, yy, 55, "#70ff95");
+        ink(g, wait, 971, yy, 43, "#ff9f48", "right");
+      });
+      ink(g, "OEDO LINE     •     8両編成     •     列車がまいります", 21, 258, 24, "#f7a953");
+      g.fillStyle = "#0008";
+      for (let j = 54; j < 283; j += 5) g.fillRect(0, j, 1000, 1);
+    }, 1024);
+  }
+}
+
 /** Boarding marks in front of a platform door (Toei style: two short line-colour bars with a white arrow pad). */
 function boardingMark(p: Props) {
   for (const s of [-1, 1]) {
@@ -496,6 +534,8 @@ interface Site {
   keepClear: Footprint[];
   /** Plan cells where existing fittings stand in the prop band (gates, machines, signs, rails, wells). */
   occupied: Occupancy;
+  /** Plan cells of fittings in the hung-sign band (2.4–3.4 m): signs, boards, ducts. */
+  overhead: Occupancy;
   /** Why candidate spots were refused (QA). */
   reject: Record<string, number>;
 }
@@ -562,9 +602,12 @@ function footprintFree(site: Site, f: Footprint, clearance: number, opts: { floo
     for (const s of site.segs) if (segmentToFootprint(f, s.ax, s.az, s.bx, s.bz) < clearance && !behindWall(site, f, s)) return no("path");
     for (const n of site.nodes) if (segmentToFootprint(f, n.x, n.z, n.x, n.z) < NODE_CLEARANCE) return no("node");
   }
-  // Fittings behind or inside the backing wall (escalator trusses, ducts) do not count: test from 0.25 m out.
+  // Fittings behind or inside the backing wall (escalator trusses, ducts) do not count: a floor piece tests
+  // from 0.25 m out, a wall-mounted print only the thin slab in front of its face.
   const out = opts.backed ? 0.25 : 0;
-  const test = out ? { ...f, x: f.x - f.az * out / 2, z: f.z + f.ax * out / 2, hd: f.hd - out / 2 } : f;
+  const test = clearance > 0
+    ? out ? { ...f, x: f.x - f.az * out / 2, z: f.z + f.ax * out / 2, hd: f.hd - out / 2 } : f
+    : { ...f, x: f.x - f.az * (f.hd + 0.06), z: f.z + f.ax * (f.hd + 0.06), hd: 0.04 };
   if (site.occupied.hits(test, clearance > 0 ? 0.2 : 0.02)) return no("fitting");
   // No other wall inside the prop (corners, returns, door reveals).
   const inner: Footprint = { ...f, hw: f.hw - 0.03, hd: f.hd - 0.03 };
@@ -649,7 +692,7 @@ const NOT_FITTINGS = /crowd|commuter|walk proxies|viewer probe|^walkable|linear-
 /** Shell materials: walls, soffits and floors, including the portal-cut copies outside the level batches. */
 const SHELL = /^(mat\.(wall|ceiling|floor.*)|astra-.*-(wall|soffit))$/;
 
-function markFittings(root: THREE.Object3D, levels: Array<{ floorY: number; occupied: Occupancy }>, shell: Set<THREE.Object3D>) {
+function markFittings(root: THREE.Object3D, levels: Array<{ floorY: number; occupied: Occupancy; overhead: Occupancy }>, shell: Set<THREE.Object3D>) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Matrix4(), instance = new THREE.Matrix4();
   const visit = (object: THREE.Object3D) => {
     if (!object.visible || NOT_FITTINGS.test(object.name) || shell.has(object)) return;
@@ -673,6 +716,9 @@ function markFittings(root: THREE.Object3D, levels: Array<{ floorY: number; occu
             c.fromBufferAttribute(pos, index ? index.getX(i + 2) : i + 2).applyMatrix4(m);
             const y0 = Math.min(a.y, b.y, c.y), y1 = Math.max(a.y, b.y, c.y);
             for (const level of levels) {
+              if (!tactile && y1 > level.floorY + 2.4 && y0 < level.floorY + 3.4 && Math.hypot(Math.max(a.x, b.x, c.x) - Math.min(a.x, b.x, c.x), Math.max(a.z, b.z, c.z) - Math.min(a.z, b.z, c.z)) < 6) {
+                level.overhead.markBox(Math.min(a.x, b.x, c.x), Math.min(a.z, b.z, c.z), Math.max(a.x, b.x, c.x), Math.max(a.z, b.z, c.z));
+              }
               if (tactile ? Math.abs(y0 - level.floorY) > 0.1 : y1 < level.floorY + 0.1 || y0 > level.floorY + 2.3) continue;
               const x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x), z0 = Math.min(a.z, b.z, c.z), z1 = Math.max(a.z, b.z, c.z);
               if (Math.hypot(x1 - x0, z1 - z0) < 6) level.occupied.markBox(x0, z0, x1, z1);
@@ -703,7 +749,7 @@ function dressPlatformCentre(site: Site, p: Props, ceilingAt: (x: number, z: num
     return d;
   };
   const order = ["pair", "pairBins"];
-  let k = 0, nextClock = u0 + 8;
+  let k = 0, hung = 0, nextClock = u0 + 6;
   for (let u = u0 + 4; u < u1 - 4; u += 0.5) {
     // The medial point across the platform: farthest from both walk lines, on the platform floor.
     let best: { v: number; d: number } | null = null;
@@ -715,13 +761,19 @@ function dressPlatformCentre(site: Site, p: Props, ceilingAt: (x: number, z: num
     }
     if (!best) continue;
     const x = ax * u + cx * best.v, z = az * u + cz * best.v;
-    // Clocks hang over the walk (rally platform clock): every ~28 m where the soffit is high enough.
+    // Clocks and departures boards hang over the walk (rally platform), alternating every ~11 m where the
+    // soffit is high enough and no sign already hangs.
     const ceiling = ceilingAt(x, z);
-    if (u >= nextClock && ceiling !== null && ceiling - site.floorY > 3.3 && !site.occupied.hits({ x, z, ax, az, hw: 0.5, hd: 0.5 }, 0.3)) {
+    const board = hung % 2 === 1;
+    const span: Footprint = { x, z, ax: cx, az: cz, hw: board ? 1.5 : 0.5, hd: 0.4 };
+    if (u >= nextClock && ceiling !== null && ceiling - site.floorY > 3.3 && !site.overhead.hits(span, 0.6) && !site.occupied.hits({ x, z, ax, az, hw: 0.5, hd: 0.5 }, 0.3)) {
       p.at(x, site.floorY, z, ax, az);
-      clock(p, 2.75, ceiling - site.floorY - 3.17);
-      stats.clocks = (stats.clocks ?? 0) + 1;
-      nextClock = u + 28;
+      if (board) departuresBoard(p, ceiling - site.floorY - 3.21);
+      else clock(p, 2.75, ceiling - site.floorY - 3.17);
+      stats[board ? "boards" : "clocks"] = (stats[board ? "boards" : "clocks"] ?? 0) + 1;
+      site.overhead.markBox(x - 1.5, z - 1.5, x + 1.5, z + 1.5);
+      hung++;
+      nextClock = u + 11;
     }
     if (best.d < 1.9) continue;
     const kind = order[k % order.length]!;
@@ -740,7 +792,10 @@ function dressPlatformCentre(site: Site, p: Props, ceilingAt: (x: number, z: num
 }
 
 /** Boarding marks in front of every platform door pair (the PSD leaves, exit-look.ts loadArrivalDoors). */
-function dressDoors(site: Site, level: THREE.Object3D, p: Props, stats: Record<string, number>) {
+interface Door { x: number; z: number; ux: number; uz: number; nx: number; nz: number }
+
+function dressDoors(site: Site, level: THREE.Object3D, p: Props, stats: Record<string, number>): Door[] {
+  const doors: Door[] = [];
   const leaves: THREE.Vector3[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
   level.traverse((o) => {
@@ -777,7 +832,49 @@ function dressDoors(site: Site, level: THREE.Object3D, p: Props, stats: Record<s
     p.at(mx + nx * 1.15, site.floorY, mz + nz * 1.15, nx, nz);
     boardingMark(p);
     site.keepClear.push({ x: mx + nx * 1.2, z: mz + nz * 1.2, ax: ux, az: uz, hw: 1.1, hd: 1.0 });
+    doors.push({ x: mx, z: mz, ux, uz, nx, nz });
     stats.doors = (stats.doors ?? 0) + 1;
+  }
+  return doors;
+}
+
+/**
+ * Twin poster frames on the track walls across the rails, opposite the screen-door panels between doors
+ * (Tokyo subway track-wall ads; seen over and through the doors, never on the platform floor).
+ */
+function dressTrackWalls(site: Site, doors: Door[], p: Props, stats: Record<string, number>) {
+  let i = 0;
+  for (const a of doors) {
+    // The next door along the same door line.
+    let next: Door | null = null, gap = Infinity;
+    for (const b of doors) {
+      if (b === a || Math.abs(a.ux * b.ux + a.uz * b.uz) < 0.98) continue;
+      const t = (b.x - a.x) * a.ux + (b.z - a.z) * a.uz, off = (b.x - a.x) * a.nx + (b.z - a.z) * a.nz;
+      if (t > 2.5 && t < 9 && Math.abs(off) < 0.3 && t < gap) { gap = t; next = b; }
+    }
+    if (!next) continue;
+    const mx = (a.x + next.x) / 2, mz = (a.z + next.z) / 2;
+    // Out across the track to the first wall face parallel to the doors.
+    let hit = Infinity;
+    for (const w of site.faces) {
+      const dx = w.qx - w.px, dz = w.qz - w.pz, len = Math.hypot(dx, dz);
+      if (len < 0.3 || Math.abs((dx * a.ux + dz * a.uz) / len) < 0.95) continue;
+      // M + t·(−n) = P + u·D, by Cramer's rule.
+      const det = a.nx * dz - a.nz * dx, wx = w.px - mx, wz = w.pz - mz;
+      if (Math.abs(det) < 1e-9) continue;
+      const t = (wz * dx - wx * dz) / det, u = (a.nz * wx - a.nx * wz) / det;
+      if (t > 1.5 && t < 7 && u > -0.05 && u < 1.05) hit = Math.min(hit, t);
+    }
+    if (!Number.isFinite(hit)) continue;
+    p.at(mx - a.nx * (hit - 0.02), site.floorY, mz - a.nz * (hit - 0.02), a.nx, a.nz);
+    p.box(0.035, 1.78, 0, 0.07, 1.62, 2.3, 0x27323d, "alloy");
+    p.box(0.075, 2.575, 0, 0.012, 0.022, 2.2, 0xfff1d6, "lit");
+    for (const s of [-1, 1]) {
+      const variant = (i + (s > 0 ? 1 : 0)) % 6;
+      p.face(0.076, 1.77, s * 0.54, 1.0, 1.46, Math.PI / 2, "ad" + variant, (g) => advert(g, variant), 384);
+    }
+    i += 2;
+    stats.trackAds = (stats.trackAds ?? 0) + 1;
   }
 }
 
@@ -791,7 +888,7 @@ const PLATFORM_WALLS = ["benchBins", "posters", "vending", "poster", "bench", "p
  */
 export function dressShinjukuProps(root: THREE.Object3D): (() => void) | null {
   if (root.userData.astraDress) return null;
-  loadWalk();
+  loadWalk(root);
   if (!walk) return null;
   const atlas = new FaceAtlas();
   const stats: Record<string, Record<string, number>> = {};
@@ -808,7 +905,7 @@ export function dressShinjukuProps(root: THREE.Object3D): (() => void) | null {
     const floorY = drawnBox(floors).min.y;
     const faces = wallFaces(walls, floorY);
     const site: Site = {
-      floorY, floorAt: ceilingIndex(floors, floorY - 0.04, floorY + 0.04), faces, placed: [], keepClear: [], occupied: new Occupancy(), reject: {},
+      floorY, floorAt: ceilingIndex(floors, floorY - 0.04, floorY + 0.04), faces, placed: [], keepClear: [], occupied: new Occupancy(), overhead: new Occupancy(), reject: {},
       segs: walk.segs.filter((s) => Math.abs(s.y - floorY) < 1.0),
       nodes: walk.nodes.filter((n) => SPECIAL_NODES.has(n.kind) && Math.abs(n.y - floorY) < 1.2),
     };
@@ -820,7 +917,7 @@ export function dressShinjukuProps(root: THREE.Object3D): (() => void) | null {
   for (const { label, level, site, runs, ceilingAt } of sites) {
     const s: Record<string, number> = { runs: runs.length, occupied: site.occupied.size };
     if (label === "B6") {
-      dressDoors(site, level, props, s);
+      dressTrackWalls(site, dressDoors(site, level, props, s), props, s);
       dressPlatformCentre(site, props, ceilingAt, s);
       dressWalls(site, runs, props, PLATFORM_WALLS, 3.5, s);
     } else {
