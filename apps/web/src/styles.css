@@ -822,3 +822,4 @@ button.ghost:hover { background: #ffffff1c; }
 .journal-keys dt { color: var(--gate); }
 .jy-play { color: #baf468; background: #baf46820; border-color: #baf46860; border-radius: 12px; }
 .jy-play:hover { background: #baf46838; }
+:root { accent-color: #baf468; color-scheme: dark; }
