@@ -40,7 +40,7 @@ import { POSTFX_NEXT, POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings, type PostFxS
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
-import { CAT_RAISE_AIM, CAT_SCALE, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
+import { CAT_RAISE_AIM, CAT_SCALE, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, STAIR_HEAD_DESCENT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stairDescentAim, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
 import { OverviewLook } from "./overviewLook.ts";
 import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, pointsBounds, routablePoints, screenBox, type ViewRect } from "./overviewFraming.ts";
 import { DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem, type LabelClass } from "./labelDeclutter.ts";
@@ -132,6 +132,13 @@ const LABEL_LIFT = 2.4;
 
 /** Per-frame occlusion budget: at most this many label rays, and stop once this time (ms) is spent. */
 const LABEL_RAYS = { low: { count: 6, ms: 0.6 }, high: { count: 16, ms: 1.5 } } as const;
+const LABEL_MOVING_RAYS = { low: 4, high: 8 } as const;
+const LABEL_MOVING_RECHECK_MS = 80;
+/**
+ * Commuter and cat visibility rays (poiSubjects) are reused for this long (s of play time; 1-2x, staggered by
+ * commuter) while boxes are re-projected every frame. A cut (camera jump) or mode change drops them (#2162).
+ */
+const SUBJECT_RAY_TTL_S = 0.1;
 /**
  * Labels are re-checked this often (ms) even with a still camera, so moving parts (doors, escalator
  * steps) and render-state changes (hidden, faded or relayered meshes) are followed.
@@ -248,6 +255,10 @@ export class Explorer {
   private slope: SlopeState = NO_SLOPE;
   /** Extra downward aim while descending; the boom and ordinary pose stay unchanged. */
   private descentDrop = 0;
+  /** Stair-head lookahead weight and aim drop for descending stairs in default cat follow. */
+  private stairHeadWeight = 0;
+  private stairHeadDrop = 0;
+  private stairHeadProbe?: { at: THREE.Vector3; yaw: number; drops: (number | null)[] };
   /** Last measured free-walk descent angle, retained across its short landings. */
   private walkStairAngle = 0;
   private escalatorProgress = 0;
@@ -316,7 +327,7 @@ export class Explorer {
   private readonly world = new THREE.Group();
   private readonly overlays = new THREE.Group();
   private readonly routeGroup = new THREE.Group();
-  private readonly poiGroup = new THREE.Group();
+  private readonly poiGroup = new THREE.Scene();
   private walkable: THREE.Object3D[] = [];
   /** Meshes actually ray-tested for ground, walls and the follow camera (see explorerTargets). */
   private groundTargets: THREE.Object3D[] = [];
@@ -423,6 +434,7 @@ export class Explorer {
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
   private readonly catVerbBar: HTMLElement | null;
+  private catVerbCoverageAt = -Infinity;
   private swatButton?: HTMLButtonElement;
   private readonly catVerbPhone = matchMedia(CAT_VERB_PHONE);
   private catStillSeconds = 0;
@@ -491,6 +503,7 @@ export class Explorer {
   /** The walker's and follow camera's ray targets (castTargets), fixed at load like them. */
   private proxies = new Set<THREE.Object3D>();
   private labelSweepDoneAt = -Infinity;
+  private labelSweepDirty = false;
   /** Scratch for a label's world position each frame. */
   private readonly labelAt = new THREE.Vector3();
   /** The station's sign meshes (see-through role, not solid): a label they alone block hides instead of fading. */
@@ -513,6 +526,8 @@ export class Explorer {
   private declutterControl?: DOMRect;
   private subjectLabelTime = 0;
   private subjectLabelHold?: Map<string, number>;
+  /** poiSubjects ray results per commuter part ("instance:part", cat "cat"), keyed by vertex index (-1 = centre), and the view they were cast from. */
+  private subjectRays?: { parts: Map<string, { at: number; clear: Map<number, boolean> }>; pos: THREE.Vector3; quat: THREE.Quaternion; mode: string };
   private readonly viewSize = { w: 1, h: 1 };
   /** The routable slice's bounds (renderer frame), or null when the bundle has no usable edge. */
   private routableBox: THREE.Box3 | null = null;
@@ -618,8 +633,12 @@ export class Explorer {
       }
     } : undefined);
     this.envProbe.visible = false;
+    this.scene.matrixAutoUpdate = false;
+    this.world.matrixAutoUpdate = false;
+    // The labels are in fixed world coordinates and showPois updates their matrices at attach time.
+    this.poiGroup.matrixWorldAutoUpdate = false;
     this.scene.add(this.world, this.overlays, this.avatar, this.street.group, this.envProbe);
-    this.overlays.add(this.routeGroup, this.poiGroup);
+    this.overlays.add(this.routeGroup);
     this.avatar.add(this.avatarMarkerGroup);
     this.buildAvatar(options);
     this.defaultEnvironment();
@@ -1726,8 +1745,6 @@ export class Explorer {
     this.street.restore(this.scene);
     if (this.stationScene) {
       this.world.add(this.stationScene.root);
-      this.overlays.add(this.graph.overlay);
-      this.graph.overlay.visible = false;
       this.graph.setXray(this.mode === "overview");
       this.walkable = this.stationScene.walkable;
       this.colliders = this.stationScene.colliders ?? [];
@@ -2016,11 +2033,13 @@ export class Explorer {
   }
 
   setGraphOverlay(visible: boolean): void {
-    if (this.graph && this.stationScene) this.graph.overlay.visible = visible;
+    if (!this.graph || !this.stationScene) return;
+    if (visible) this.overlays.add(this.graph.overlay);
+    else this.overlays.remove(this.graph.overlay);
   }
 
   get graphOverlayOn(): boolean {
-    return Boolean(this.graph && this.stationScene && this.graph.overlay.visible);
+    return this.graph?.overlay.parent === this.overlays;
   }
 
   /**
@@ -3042,14 +3061,15 @@ export class Explorer {
 
   /**
    * Fade labels behind floors/walls and, while walking or guided, hide labels on other floors. Rays
-   * are budgeted per frame (count and time): a sweep runs when the camera moves, and otherwise once
-   * every LABEL_RECHECK_MS.
+   * are budgeted per frame (count and time). In walk and guide, finish the current sweep before
+   * refreshing the moving view and spend rays only on chips that could be on screen.
    */
   private updateLabels(dt: number): void {
     const labels = this.poiLabels;
     if (labels.length === 0) return;
     const cam = this.camera;
-    const camMoved = cam.position.distanceToSquared(this.labelCamPos) > 1e-4 || cam.quaternion.angleTo(this.labelCamQuat) > 1e-3 || cam.fov !== this.labelCamFov || cam.aspect !== this.labelCamAspect || this.labelMode !== this.mode;
+    const modeChanged = this.labelMode !== this.mode;
+    const camMoved = cam.position.distanceToSquared(this.labelCamPos) > 1e-4 || cam.quaternion.angleTo(this.labelCamQuat) > 1e-3 || cam.fov !== this.labelCamFov || cam.aspect !== this.labelCamAspect || modeChanged;
     if (camMoved) {
       this.labelCamPos.copy(cam.position);
       this.labelCamQuat.copy(cam.quaternion);
@@ -3057,25 +3077,43 @@ export class Explorer {
       this.labelCamFov = cam.fov;
       this.labelCamAspect = cam.aspect;
       this.declutterDirty = true;
+      this.labelSweepDirty = true;
     }
     const now = performance.now();
-    // The periodic re-check waits LABEL_RECHECK_MS after the previous sweep completed.
-    const recheck = camMoved || (!this.labelSweep.pending && now - this.labelSweepDoneAt >= LABEL_RECHECK_MS);
-    if (recheck) this.labelSweep.invalidate(labels.length);
-    if (recheck || this.identityLabelsDirty) this.updateIdentityLabels();
-    if (this.labelSweep.pending) {
-      this.refreshOccluders();
+    const overview = this.mode === "overview";
+    const focusY = overview ? null : this.pos.y;
+    const interval = this.labelSweepDirty ? LABEL_MOVING_RECHECK_MS : LABEL_RECHECK_MS;
+    const recheck = modeChanged || (overview && camMoved) || (!this.labelSweep.pending && now - this.labelSweepDoneAt >= interval);
+    if (recheck) {
+      this.labelSweep.invalidate(labels.length);
+      this.labelSweepDirty = false;
+    }
+    const sweeping = this.labelSweep.pending;
+    if (sweeping) this.refreshOccluders();
+    if (camMoved || recheck || this.identityLabelsDirty) this.updateIdentityLabels(sweeping);
+    if (sweeping) {
       const budget = LABEL_RAYS[this.quality];
+      const rayLimit = overview ? budget.count : LABEL_MOVING_RAYS[this.quality];
       const deadline = now + budget.ms;
+      const { w: vw, h: vh } = this.viewSize;
       cam.updateMatrixWorld();
-      for (let k = 0; k < budget.count && this.labelSweep.pending; k++) {
+      let rays = 0;
+      while (rays < rayLimit && this.labelSweep.pending) {
         const l = labels[this.labelSweep.take(labels.length)]!;
-        l.occluded = l.selected ? "none" : this.labelOccluded(l);
+        if (l.selected) { l.occluded = "none"; continue; }
+        if (!overview) {
+          if (!onFocusFloor(l.groundY, focusY)) continue;
+          const p = this.labelAt.setFromMatrixPosition(l.obj.matrixWorld).project(cam);
+          const { w, h } = l.size ?? estimateLabelBox(l.obj.element.textContent ?? "");
+          const y = (1 - p.y) * vh / 2 + l.identityOffsetY;
+          if (Math.abs(p.z) > 1 || Math.abs(p.x) > 1 + w / vw || y + h / 2 <= 0 || y - h / 2 >= vh) continue;
+        }
+        l.occluded = this.labelOccluded(l);
+        rays++;
         if (performance.now() > deadline) break;
       }
       if (!this.labelSweep.pending) this.labelSweepDoneAt = performance.now();
     }
-    const focusY = this.mode === "overview" ? null : this.pos.y;
     for (const l of labels) {
       if (l.reshownUntil && l.reshownUntil <= now) {
         l.reshownUntil = 0;
@@ -3106,14 +3144,14 @@ export class Explorer {
   }
 
   /** CSS2D's transform stays renderer-owned; the separate CSS translate is the chip's pixel offset. */
-  private updateIdentityLabels(): void {
+  private updateIdentityLabels(occludersFresh = false): void {
     this.identityLabelsDirty = false;
     const { w, h } = this.viewSize;
     this.camera.updateMatrixWorld();
     const regions: ScreenRect[] = [];
     if (this.identityBoards.length) {
       // Visibility rays read occluder bounds: bring them current even when no POI sweep is pending.
-      this.refreshOccluders();
+      if (!occludersFresh) this.refreshOccluders();
       for (const board of this.identityBoards) {
         if (!inScene(board.object, this.scene) || !objectVisible(board.object)) continue;
         board.object.updateWorldMatrix(true, false);
@@ -3166,21 +3204,37 @@ export class Explorer {
     const frustum = new THREE.Frustum().setFromProjectionMatrix(viewProjection);
     const sphere = new THREE.Sphere(new THREE.Vector3(), 0.85);
     const torso = new THREE.Box3();
-    const project = (p: THREE.Vector3) => {
+    // Commuter vertices keep no world copy: a ray that needs one rebuilds it from the posed source (worldOf).
+    const project = (p: THREE.Vector3, index: number, keep: boolean) => {
       point.copy(p).applyMatrix4(viewProjection);
-      if (Math.abs(point.z) <= 1) return { x: (1 + point.x) * w / 2, y: (1 - point.y) * h / 2, world: p.clone() };
+      if (Math.abs(point.z) <= 1) return { x: (1 + point.x) * w / 2, y: (1 - point.y) * h / 2, world: keep ? p.clone() : null, index };
     };
-    const clear = (p: THREE.Vector3) =>
-      this.labelOccluded({ obj: { getWorldPosition: target => target.copy(p) }, occluded: "none" }, { segmentOnly: true, visualOnly: true }) === "none";
+    // Visibility changes far slower than the frame rate: reuse each ray for SUBJECT_RAY_TTL_S unless the view cut.
+    const now = this.subjectLabelTime;
+    const last = this.subjectRays ??= { parts: new Map(), pos: new THREE.Vector3(Infinity, 0, 0), quat: new THREE.Quaternion(), mode: "" };
+    if (last.mode !== this.mode || camera.position.distanceToSquared(last.pos) > 1 || camera.quaternion.angleTo(last.quat) > 0.35) last.parts.clear();
+    last.pos.copy(camera.position);
+    last.quat.copy(camera.quaternion);
+    last.mode = this.mode;
+    const raysFor = (key: string, stagger: number) => {
+      let rays = last.parts.get(key);
+      if (!rays || now < rays.at || now - rays.at >= SUBJECT_RAY_TTL_S * (1 + (stagger & 3) / 4)) last.parts.set(key, rays = { at: now, clear: new Map() });
+      return rays.clear;
+    };
+    const clear = (at: () => THREE.Vector3, rays: Map<number, boolean>, index: number) => {
+      let result = rays.get(index);
+      if (result === undefined) {
+        const p = at();
+        result = this.labelOccluded({ obj: { getWorldPosition: target => target.copy(p) }, occluded: "none" }, { segmentOnly: true, visualOnly: true }) === "none";
+        rays.set(index, result);
+      }
+      return result;
+    };
     type Vertex = NonNullable<ReturnType<typeof project>>;
     // Most edges need one ray. If an edge is hidden, work inward to the first visible posed vertex.
-    const visibleBounds = (vertices: Vertex[]): ScreenRect | null => {
+    const visibleBounds = (vertices: Vertex[], rays: Map<number, boolean>, worldOf: (p: Vertex) => THREE.Vector3): ScreenRect | null => {
       if (!vertices.length) return null;
-      const checked = new Map<Vertex, boolean>();
-      const visible = (p: Vertex) => {
-        if (!checked.has(p)) checked.set(p, clear(p.world));
-        return checked.get(p);
-      };
+      const visible = (p: Vertex) => clear(() => worldOf(p), rays, p.index);
       const edge = (axis: "x" | "y", direction: number, limit: number) => {
         const first = vertices.reduce((a, b) => direction * a[axis] < direction * b[axis] ? a : b);
         const clamp = (n: number) => Math.max(0, Math.min(limit, n));
@@ -3195,8 +3249,8 @@ export class Explorer {
     };
     const subjects = new Map<number, ReturnType<Explorer["poiSubjects"]>[number]>();
     const view = { x0: 0, y0: 0, x1: w, y1: h };
-    const add = (kind: "cat" | "commuter", instance: number, vertices: Vertex[]) => {
-      const box = visibleBounds(vertices);
+    const add = (kind: "cat" | "commuter", instance: number, vertices: Vertex[], rays: Map<number, boolean>, worldOf: (p: Vertex) => THREE.Vector3) => {
+      const box = visibleBounds(vertices, rays, worldOf);
       if (!box || !intersectsRect(view, box)) return;
       const subject = subjects.get(instance);
       if (subject) {
@@ -3206,13 +3260,16 @@ export class Explorer {
         subject.box.y1 = Math.max(subject.box.y1, box.y1);
       } else subjects.set(instance, { kind, instance, box });
     };
+    const parts = new Map<number, number>();
     this.stationScene?.forEachCommuterUpperBody?.((vertices, matrix, instance) => {
+      const part = parts.get(instance) ?? 0;
+      parts.set(instance, part + 1);
       // Cull each posed body part before projecting its vertices.
       sphere.center.copy(vertices[0]!).applyMatrix4(matrix);
       if (!frustum.intersectsSphere(sphere)) return;
       const points: Vertex[] = [];
-      for (const vertex of vertices) {
-        const p = project(world.copy(vertex).applyMatrix4(matrix));
+      for (let i = 0; i < vertices.length; i++) {
+        const p = project(world.copy(vertices[i]!).applyMatrix4(matrix), i, false);
         if (p) points.push(p);
       }
       const inView = points.filter(p => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h);
@@ -3233,25 +3290,31 @@ export class Explorer {
         if (!intersectsRect(view, box)) return;
       }
       const samples = inView.length ? inView : points;
-      const centre = world.set(0, 0, 0);
-      for (const p of samples) centre.add(p.world);
-      centre.multiplyScalar(1 / samples.length);
+      // The crowd reuses `vertices` and `matrix` between visits, so world points are rebuilt only inside this one.
+      const worldOf = (p: Vertex) => p.world ??= vertices[p.index]!.clone().applyMatrix4(matrix);
+      const centre = () => {
+        const c = new THREE.Vector3();
+        for (const p of samples) c.add(worldOf(p));
+        return c.multiplyScalar(1 / samples.length);
+      };
       // Fully hidden people are common behind the hall walls. Check the centre and four edges first.
       const silhouette = [samples.reduce((a, b) => a.x < b.x ? a : b), samples.reduce((a, b) => a.x > b.x ? a : b),
         samples.reduce((a, b) => a.y < b.y ? a : b), samples.reduce((a, b) => a.y > b.y ? a : b)];
-      if (clear(centre) || silhouette.some(p => clear(p.world))) add("commuter", instance, points);
+      const rays = raysFor(`${instance}:${part}`, instance);
+      if (clear(centre, rays, -1) || silhouette.some(p => clear(() => worldOf(p), rays, p.index))) add("commuter", instance, points, rays, worldOf);
     });
     if (includeCat) {
       const cat: Vertex[] = [];
+      let index = 0;
       this.avatar.traverseVisible(object => {
         const mesh = object as THREE.Mesh;
         if (!mesh.isMesh || !mesh.layers.test(camera.layers)) return;
         for (let i = 0; i < mesh.geometry.attributes.position!.count; i++) {
-          const p = project(mesh.getVertexPosition(i, world).applyMatrix4(mesh.matrixWorld));
+          const p = project(mesh.getVertexPosition(i, world).applyMatrix4(mesh.matrixWorld), index++, true);
           if (p) cat.push(p);
         }
       });
-      add("cat", -1, cat);
+      add("cat", -1, cat, raysFor("cat", 0), p => p.world!);
     }
     return [...subjects.values()];
   }
@@ -3310,6 +3373,16 @@ export class Explorer {
       if (credit > 0) blocked.push({ x0: 0, y0: vh - credit, x1: vw, y1: vh });
     }
     const p = new THREE.Vector3();
+    const shopBayRegions: ScreenRect[] = [];
+    if (this.previewNext && this.stationScene?.shopBays) {
+      const eye = new THREE.Vector3().setFromMatrixPosition(view);
+      const inverse = new THREE.Matrix4();
+      for (const face of this.stationScene.shopBays) {
+        if (p.copy(eye).applyMatrix4(inverse.copy(face.matrixWorld).invert()).z <= face.box.min.z) continue;
+        const rect = identityRegionRect(face.box, face, this.camera, vw, vh);
+        if (rect) shopBayRegions.push(rect);
+      }
+    }
     const nextLabelNode = this.mode === "guide" ? this.guide?.nextLabelNode : undefined;
     for (const l of labels) {
       l.decluttered = false;
@@ -3321,7 +3394,7 @@ export class Explorer {
       // The chip is drawn nudged off identity boards, so declutter must use where it actually lands.
       const anchorX = (p.x * 0.5 + 0.5) * vw, anchorY = (-p.y * 0.5 + 0.5) * vh;
       const y = anchorY + l.identityOffsetY;
-      const placement = placeOverviewChip({ x: anchorX, y, ...size }, { allowPartial: !overview || l.klass === LABEL_CLASS.endpoint, selected: l.selected, vw, vh, identityRegions: this.identityRegions, anchorY });
+      const placement = placeOverviewChip({ x: anchorX, y, ...size }, { allowPartial: !overview || l.klass === LABEL_CLASS.endpoint, selected: l.selected, vw, vh, identityRegions: this.identityRegions, anchorY, shopBayRegions, blocked });
       if (placement.hidden) { l.decluttered = true; continue; }
       const { dx, dy } = placement;
       // Let CSS2D attach unmeasured chips without painting the estimated boxes.
@@ -3330,6 +3403,7 @@ export class Explorer {
       items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, holdVisible: this.mode === "guide" && Boolean(l.reshownUntil), measured: l.size !== null });
       byId.set(l.poiId, { label: l, anchorX, anchorY });
     }
+    blocked.push(...shopBayRegions);
     const subjects = hold && items.length ? this.poiSubjects(protectCat).map(({ box }) => box) : [];
     const walkStartCat = protectWalkStart && items.length ? this.catScreenBox() : null;
     if (walkStartCat) {
@@ -3617,6 +3691,7 @@ export class Explorer {
   // ---- Loop ----------------------------------------------------------------------
 
   private resize(): void {
+    this.catVerbCoverageAt = -Infinity;
     const w = this.host.clientWidth || 1;
     const h = this.host.clientHeight || 1;
     this.renderer.setSize(w, h, false);
@@ -3799,7 +3874,7 @@ export class Explorer {
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     this.updateLabels(dt);
-    this.labels.render(this.scene, this.camera);
+    this.labels.render(this.poiGroup, this.camera);
   }
 
   private updateMinimapYield(t: number): void {
@@ -3947,11 +4022,15 @@ export class Explorer {
     this.avatarRig?.update(dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed);
     const bar = this.catVerbBar;
     if (bar && !bar.hidden && !this.catVerbPhone.matches && this.mode === "walk") {
-      const cat = this.catScreenBox();
-      const controls = bar.getBoundingClientRect();
-      const overlaps = !!cat && cat.left < controls.right && cat.right > controls.left && cat.top < controls.bottom && cat.bottom > controls.top;
-      bar.classList.toggle("cat-verbs-covered", overlaps);
-    }
+      const now = performance.now();
+      if (now >= this.catVerbCoverageAt) {
+        this.catVerbCoverageAt = now + 100;
+        const cat = this.catScreenBox();
+        const controls = bar.getBoundingClientRect();
+        const overlaps = !!cat && cat.left < controls.right && cat.right > controls.left && cat.top < controls.bottom && cat.bottom > controls.top;
+        bar.classList.toggle("cat-verbs-covered", overlaps);
+      }
+    } else this.catVerbCoverageAt = -Infinity;
     if (this.catAvatar && this.avatarRig) {
       // Escalator steps are level, so a rider stays level however fast it climbs.
       this.catBodyPitch = stepCatBodyPitch(this.catBodyPitch, this.slope.velocity, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed, dt);
@@ -4135,7 +4214,11 @@ export class Explorer {
     this.catScreen.y += 0.2;
     this.catScreen.project(this.camera);
     if ((!pose || pose.kind === "idle") && Math.abs(this.catScreen.x) > 0.15 && !this.catVerbPhone.matches && this.mode === "walk") {
-      bar.classList.toggle("cat-verbs-left", this.catScreen.x > 0);
+      const left = this.catScreen.x > 0;
+      if (left !== bar.classList.contains("cat-verbs-left")) {
+        bar.classList.toggle("cat-verbs-left", left);
+        this.catVerbCoverageAt = -Infinity;
+      }
     }
   }
 
@@ -4479,7 +4562,7 @@ export class Explorer {
     const walkDescent = freeWalkWeight * stairWeight;
     const boom = THREE.MathUtils.lerp(followBoom, 2.1, longRide);
     // Lift over the rising treads behind the cat. The camera sweep caps the boom under ceilings.
-    const stairLift = 0.45 * boom * walkDescent;
+    const stairLift = 0.30 * boom * walkDescent;
     // Match the higher, longer default camera on the B1–B7 descent.
     const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight, arrivalPose.height, arrival), 1.5, longRide) + stairLift;
     const shoulder = THREE.MathUtils.lerp(THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival), FOLLOW_CAT.shoulder, longRide);
@@ -4546,7 +4629,7 @@ export class Explorer {
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
     const portraitWalk = portrait ? (1 - downhill) * (1 - arrival) : 0;
-    const followFov = THREE.MathUtils.lerp(lens, 78, walkStart) + 12 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
+    const followFov = THREE.MathUtils.lerp(lens, 78, walkStart) + 6 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
     const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : THREE.MathUtils.lerp(106, 60, longRide), ride);
     // Catch up with the walking pose as the wide shaft lens releases.
@@ -4720,11 +4803,35 @@ export class Explorer {
     const catScaleArrival = catScale && shot ? (this.camera.aspect < 1 ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop) : undefined;
     const yaw = shot ? this.arrivalStart.yaw + angleDelta(this.arrivalStart.yaw, -THREE.MathUtils.degToRad(catScaleArrival?.heading ?? shot.heading)) * weight : this.yaw;
     const pitch = shot ? THREE.MathUtils.lerp(this.arrivalStart.pitch, THREE.MathUtils.degToRad(catScaleArrival?.pitch ?? shot.pitch), weight) : this.pitch;
+    if (this.catAvatar && !this.firstPerson && !this.previewNext && !shot && this.walkable?.length > 0 && this.escalatorWeight === 0) {
+      const probe = (this.stairHeadProbe ??= { at: new THREE.Vector3(Infinity, 0, 0), yaw: NaN, drops: [] });
+      if (snap || this.pos.distanceToSquared(probe.at) > 0.0225 || Math.abs(angleDelta(probe.yaw, yaw)) > 0.08) {
+        const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+        let prevY = this.pos.y;
+        const drops: (number | null)[] = [];
+        for (const d of STAIR_HEAD_DESCENT.probes) {
+          const g = this.groundAt(this.pos.x + fx * d, prevY + 0.35, this.pos.z + fz * d, STAIR_HEAD_DESCENT.maxStepDrop + 0.35);
+          if (g === null) { drops.push(null); break; }
+          drops.push(this.pos.y - g);
+          prevY = g;
+        }
+        probe.at.copy(this.pos);
+        probe.yaw = yaw;
+        probe.drops = drops;
+      }
+      const ahead = stairDescentAim(probe.drops, pitch);
+      this.stairHeadWeight = easeRaise(this.stairHeadWeight ?? 0, ahead.weight, dt, snap || this.reducedMotion);
+      this.stairHeadDrop = easeRaise(this.stairHeadDrop ?? 0, ahead.drop, dt, snap || this.reducedMotion);
+    } else {
+      this.stairHeadWeight = easeRaise(this.stairHeadWeight ?? 0, 0, dt, snap || this.reducedMotion || this.firstPerson);
+      this.stairHeadDrop = easeRaise(this.stairHeadDrop ?? 0, 0, dt, snap || this.reducedMotion || this.firstPerson);
+    }
     const stairPose = this.camera.aspect < 1 ? STAIR_POSE.phone : STAIR_POSE.desktop;
     const distance = (shot ? THREE.MathUtils.lerp(this.arrivalStart.distance, catScaleArrival?.distance ?? shot.distance, weight) : this.camDistance)
       * THREE.MathUtils.lerp(1, stairPose.distance / FOLLOW_CAT.distance, stairsWeight);
     const lens = () => {
-      const base = this.stairsLens ? stairPose.lens : followLens(this.mode, this.firstPerson, this.slope.on || this.squeezed, this.previewNext, this.camera.aspect);
+      const base = this.stairsLens ? stairPose.lens : followLens(this.mode, this.firstPerson, this.slope.on || this.squeezed || this.stairHeadWeight > 0.25, this.previewNext, this.camera.aspect,
+        this.catAvatar && this.station?.key === "ikebukuro");
       return this.previewNext ? base : THREE.MathUtils.lerp(base, followLens(this.mode, this.firstPerson, false, true, this.camera.aspect), this.escalatorWeight);
     };
     const eye = this.pos.clone().add(new THREE.Vector3(0, EYE, 0));
@@ -4811,7 +4918,8 @@ export class Explorer {
       : followPose(head, yaw, pitch, shoulder);
     const pivotGround = this.stationScene?.cameraPivotGroundAt?.(this.pos);
     if (pivotGround != null) pose.pivot.y += pivotGround - this.pos.y;
-    if (this.descentDrop > 0) pose.target.y -= this.descentDrop;
+    const extraDescentDrop = Math.max(this.descentDrop, this.stairHeadDrop);
+    if (extraDescentDrop > 0) pose.target.y -= extraDescentDrop;
     let back = pose.back;
     let wantedDistance = distance;
     if (this.escalatorWeight > 0) {
@@ -4927,7 +5035,7 @@ export class Explorer {
       this.boomRaise = solved.raise;
     }
     this.squeezed = this.cameraTargets.length
-      ? (snap ? dist < FOLLOW.comfortDistance : boomSqueezed(this.squeezed, dist))
+      ? (snap ? dist < FOLLOW.comfortDistance : boomSqueezed(this.squeezed, dist, wantedDistance))
       : false;
     this.setFov(shot ? THREE.MathUtils.lerp(lens(), shot.fov, weight) : lens(), lensSnap, dt);
     // Use the last frame's actual boom, measured against its own pivot. Measuring the old
@@ -4966,10 +5074,14 @@ export class Explorer {
       this.gateAimHeld = gateHeld || (!snap && !this.reducedMotion && this.gateAimHeld && this.boomRaise > 0);
       // Retain the local aim through release after all positions have left the gate footprint.
       const aimRaise = this.gateAimHeld ? Math.max(this.boomRaise, Math.asin(this.camera.position.clone().sub(pose.pivot).normalize().y) - Math.asin(pose.back.y)) : this.boomRaise;
-      // Keep the feet correction complete while a local gate raise is releasing.
-      aimAtRaisedCat(pose.target, this.camera.position, this.pos, this.gateAimHeld ? Math.max(aimRaise, CAT_RAISE_AIM.end) : aimRaise, this.camera.fov, this.camera.aspect);
-      if (stairRaise > 0) aimAtRaisedCat(pose.target, this.camera.position, this.pos, this.boomRaise + stairRaise, this.camera.fov, this.camera.aspect,
-        this.camera.aspect >= 1 ? STAIR_POSE.desktop.feetNdc : undefined);
+      // Keep the feet correction complete while a local gate raise is releasing, without overriding deliberate sign look-ups.
+      aimAtRaisedCat(pose.target, this.camera.position, this.pos, this.gateAimHeld ? Math.max(aimRaise, CAT_RAISE_AIM.end) : aimRaise, this.camera.fov, this.camera.aspect, undefined, pitch);
+      if (stairRaise > 0) {
+        // On guide stairs, the higher pivot clears treads with less extra raise but still needs the framing correction.
+        const aimRaise = Math.max(this.boomRaise + stairRaise, CAT_RAISE_AIM.end * stairsWeight);
+        aimAtRaisedCat(pose.target, this.camera.position, this.pos, aimRaise, this.camera.fov, this.camera.aspect,
+          this.camera.aspect >= 1 ? STAIR_POSE.desktop.feetNdc : undefined);
+      }
       const ahead = Math.hypot(pose.target.x - this.camera.position.x, pose.target.z - this.camera.position.z);
       const elevation = Math.atan2(pose.target.y - this.camera.position.y, ahead);
       const resetAim = snap || this.reducedMotion || pinned || this.mode !== "guide" || this.previewNext;

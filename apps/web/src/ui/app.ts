@@ -34,6 +34,8 @@ import { LiveRegion, freshnessReason, routeLiveMessage, searchLiveMessage, unkno
 import { MascotSlot, type MascotEvent } from "./mascot.ts";
 import { watchReducedMotion } from "./motion.ts";
 import { railDemoLink } from "./railTravel.ts";
+import { matchingWalk, type StationWalk, WalkBook } from "./stationWalks.ts";
+import { journalLabel, openWalkJournal, walkMilestone } from "./walkJournal.ts";
 import { spawnHeading } from "./spawnHeading.ts";
 import { StationIdentityView } from "./identityCard.ts";
 import { RailRideDemo } from "./railRideDemo.ts";
@@ -85,6 +87,11 @@ function safeStorage(): Storage | null {
   try { return localStorage; } catch { return null; }
 }
 
+// Carry the stamp book through explorer URL rewrites when browser storage is unavailable.
+function rallyFragment(): string {
+  return /^#stamps=(?:(?:13|17)(?:,(?:13|17))?)?$/.test(location.hash) ? location.hash : "";
+}
+
 function readGuideTier(): GuideTierId {
   try {
     const v = localStorage.getItem(GUIDE_TIER_KEY);
@@ -124,6 +131,7 @@ export class App {
   private readonly editingSearch = { from: false, to: false };
   private panelFold!: PanelFold;
   private readonly identityView = new StationIdentityView();
+  private book: WalkBook | null = null;
   private railRide: RailRideDemo | null = null;
   private readonly ui = {
     stationSelect: el("select", "station-select"),
@@ -169,6 +177,7 @@ export class App {
   private readonly directories = new Map<string, { bundle: StationBundle; search: SearchIndex } | null>();
   private panelExpanded = false;
   private coldOpen = false;
+  private shopRowApproach: Omit<Instruction, "text"> | undefined;
   private seibuGuide = false;
   private bootValue = 0;
   private bootWalkAt: number | null = null;
@@ -192,10 +201,11 @@ export class App {
 
   async start(): Promise<void> {
     const params = new URLSearchParams(location.search);
+    const previewNext = params.get("next") === "1";
     const freshOpening = params.get("open") !== "search" && !params.has("from") && !params.has("to");
     this.coldOpen = freshOpening && (params.get("station") ?? "shinjuku") === "shinjuku";
     if (this.coldOpen) this.panelFold.fold();
-    this.layout();
+    this.layout(previewNext);
     const look = resolveStationLook(params);
     this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, {
       onMode: (mode) => this.onMode(mode),
@@ -211,7 +221,7 @@ export class App {
         const poi = this.s.loaded?.bundle.pois.find((p) => p.id === id);
         if (poi) this.setDestination(poi);
       },
-    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext: params.get("next") === "1", look });
+    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext, look });
     this.explorer.coldOpenStreet = this.coldOpen;
     // A hidden or back-forward-cached page gives its WebGL memory back; a restored one reloads (#1392).
     addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
@@ -262,14 +272,17 @@ export class App {
 
   // ---- Layout ----------------------------------------------------------------------
 
-  private layout(): void {
+  private layout(previewNext = false): void {
+    this.book = previewNext ? new WalkBook(safeStorage()) : null;
     this.root.innerHTML = "";
     this.root.className = "app";
     this.root.dataset.mode = "overview";
     const viewport = el("div", "viewport");
     const top = this.ui.topbar;
     const brand = el("div", "brand");
-    brand.append(el("span", "logo", "GTEki"), el("span", "tagline", this.t.tagline));
+    const home = el("a", "logo", "GTEki");
+    home.href = "./";
+    brand.append(home, el("span", "tagline", this.t.tagline));
     if (PRIVATE_BUILD) {
       const badge = el("span", "private-badge", "PRIVATE");
       badge.title = "非公開ビルド（OD-35）";
@@ -286,7 +299,7 @@ export class App {
       this.ui.minimap.setLang(this.s.lang);
       this.layoutText();
       this.interactionPrompt.refresh();
-      this.refreshAll();
+      this.refreshAll(true);
       this.renderHud();
     });
     this.ui.coverageBtn.addEventListener("click", () => this.openCoverage());
@@ -296,7 +309,18 @@ export class App {
     const topMore = el("details", "top-more");
     topMore.append(el("summary", "top-more-button", "…"));
     const menuItems = el("div", "top-more-items");
-    menuItems.append(el("nav", "landmark-picker"), this.ui.feedbackBtn);
+    const play = el("a", "jy-play");
+    play.href = "./";
+    const journalLink = () => {
+      const button = el("button", "journal-link");
+      button.setAttribute("aria-haspopup", "dialog");
+      button.setAttribute("aria-keyshortcuts", "J");
+      button.onclick = () => { topMore.open = false; this.openJournal(); };
+      return button;
+    };
+    menuItems.append(el("nav", "landmark-picker"), play);
+    if (this.book) menuItems.append(journalLink());
+    menuItems.append(this.ui.feedbackBtn);
     topMore.append(menuItems);
     this.ui.feedbackBtn.addEventListener("click", () => {
       topMore.open = false;
@@ -373,7 +397,12 @@ export class App {
     const search = el("button", "cold-open-search");
     const coldActions = el("div", "cold-open-actions");
     coldActions.append(overview, search);
-    cold.append(title, guide, coldActions);
+    if (this.book) {
+      const heading = el("div", "walk-heading");
+      heading.append(title, journalLink());
+      cold.append(heading);
+    } else cold.append(title);
+    cold.append(guide, coldActions);
     cold.hidden = true;
     this.root.classList.toggle("cold-opening", this.coldOpen);
     guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
@@ -456,6 +485,8 @@ export class App {
 
   private layoutText(): void {
     const t = this.t;
+    const book = this.book;
+    if (book) this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, book); });
     this.ui.greyboxLegend.textContent = t.greyboxLegend;
     this.root.querySelector<HTMLElement>(".tagline")!.textContent = t.tagline;
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
@@ -464,6 +495,10 @@ export class App {
       boot.querySelector<HTMLElement>(".boot-sub")!.textContent = t.boot.sub;
       boot.querySelector<HTMLElement>(".boot-status")!.textContent = t.loading;
       boot.querySelector<HTMLElement>(".boot-track")!.setAttribute("aria-label", t.loading);
+    }
+    this.setGameLinks();
+    for (const link of this.root.querySelectorAll(".jy-play")) {
+      link.textContent = this.s.lang === "ja" ? "山手線　駅スタンプの旅 →" : "Yamanote · Stamp Rally →";
     }
     const cold = this.root.querySelector<HTMLElement>(".cold-open");
     if (cold) {
@@ -485,7 +520,7 @@ export class App {
     }
     for (const [label, query] of places) {
       const link = el("a", undefined, label);
-      link.href = `?${query}&lang=${this.s.lang}`;
+      link.href = `?${query}&lang=${this.s.lang}${rallyFragment()}`;
       picker.append(link);
     }
     this.ui.langBtn.textContent = t.language;
@@ -551,6 +586,14 @@ export class App {
 
   // ---- Station ---------------------------------------------------------------------
 
+  private setGameLinks() {
+    const play = this.ui.stationSelect.value === "ikebukuro" ? "ikebukuro" : "shinjuku";
+    const lang = new URLSearchParams(location.search).get("returnLang") === "zh" ? "zh" : this.s.lang;
+    for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.jy-play, a.logo")) {
+      a.href = "./?" + new URLSearchParams({ play, lang }) + rallyFragment();
+    }
+  }
+
   private renderStationSelect(): void {
     const selected = this.ui.stationSelect.value;
     const isPhone = typeof matchMedia === "function" && matchMedia("(max-width: 600px)").matches;
@@ -585,6 +628,7 @@ export class App {
     this.s.entry = entry;
     this.positionSearchFilters();
     this.ui.stationSelect.value = entry.key;
+    this.setGameLinks();
     // Drop the previous station's services now, not after the await: nothing may search or route
     // against the old bundle while the new one loads.
     this.stationReady = false;
@@ -658,7 +702,7 @@ export class App {
         const walking = opening
           ? this.explorer.walkFrom(opening.position, opening.desktop.heading)
           : this.explorer.walkFrom(first!, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline));
-        if (walking && !this.explorer.strayCameraEnabled) this.explorer.setOpeningShot(opening ?? pair!.from.id);
+        if (walking) this.explorer.setOpeningShot(opening ?? pair!.from.id);
         if (pair) {
           performance.mark("boot-walk");
           this.warmExitDescentOnBoot = walking && !opening && pair.from.id === "poi:exit:1";
@@ -714,6 +758,47 @@ export class App {
     this.updateUrl();
   }
 
+  private openJournal(controls = false): void {
+    const { loaded, lang, destination, route } = this.s;
+    const book = this.book;
+    if (!book || !this.stationReady || !loaded) return;
+    const resume = this.explorer.currentMode === "guide" && !this.explorer.guidePaused && !this.arrived;
+    if (resume) this.explorer.setGuidePaused(true);
+    openWalkJournal(this.root, {
+      lang, book, station: loaded.key, bundle: loaded.bundle, destination, controls,
+      onClose: () => { if (resume && route === this.s.route) this.explorer.setGuidePaused(false); },
+      onWalk: walk => void this.startWalk(walk),
+      onPlace: poi => { this.dismissColdOpen(); this.leaveGuide(); this.setDestination(poi); },
+    });
+  }
+
+  private async startWalk(walk: StationWalk): Promise<void> {
+    const entry = this.s.entries.find(e => e.key === walk.station)!;
+    if (this.coldOpen && this.s.origin?.kind === "poi" && this.s.origin.poi.id === walk.from && this.s.destination?.id === walk.to) {
+      this.dismissColdOpen(true);
+    } else {
+      this.dismissColdOpen();
+      this.leaveGuide();
+      if (entry !== this.s.entry) {
+        await this.openStation(entry, walk.from, walk.to);
+        if (!this.stationReady || this.s.entry !== entry) return;
+      } else {
+        const pois = this.s.loaded!.bundle.pois;
+        this.s.origin = { kind: "poi", poi: pois.find(p => p.id === walk.from)! };
+        this.setDestination(pois.find(p => p.id === walk.to)!);
+      }
+    }
+    if (this.s.route?.ok) this.startGuide();
+  }
+
+  private recordArrival(): void {
+    const { loaded, origin, destination, instructions } = this.s;
+    const book = this.book;
+    if (!book || !loaded || !destination || this.endsOnConnector() || instructions.at(-1)?.modeledEnd || this.provisionalExit(destination)) return;
+    book.arrive(loaded.key, origin?.kind === "poi" ? origin.poi.id : undefined, destination.id);
+    this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, book); });
+  }
+
   /** Short playable JR Saikyo demo: a ride scene, not a surveyed station-to-platform path. */
   private startRailRide(): void {
     if (!this.stationReady || this.railRide) return;
@@ -765,7 +850,7 @@ export class App {
     this.ui.more.setAttribute("aria-expanded", String(this.panelExpanded));
   }
 
-  private refreshAll(): void {
+  private refreshAll(languageChanged = false): void {
     this.updatePanelCollapse();
     this.renderIdentity();
     this.renderCredit();
@@ -783,7 +868,14 @@ export class App {
     this.renderEndpointNote(this.ui.fromNote, this.s.origin?.kind === "poi" ? this.s.origin.poi : null);
     this.renderEndpointNote(this.ui.toNote, this.s.destination);
     if (b) this.explorer.showPois(b, (p) => poiLabel(b, p, this.s.lang, this.t), [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined].filter(Boolean) as string[]);
-    this.computeRoute();
+    const route = this.s.route;
+    if (languageChanged && this.shopRowApproach && b && route?.ok) {
+      // The opening flag is gone once the guide starts. Keep the B1 path and translate its instructions in place.
+      this.s.instructions = this.routeInstructions(b, route, this.s.destination ?? undefined);
+      this.renderSheet();
+    } else {
+      this.computeRoute();
+    }
     this.syncPanelMascot();
   }
 
@@ -1318,10 +1410,9 @@ export class App {
     const p = new URLSearchParams(location.search);
     if (p.get("station") !== this.s.entry?.key || this.s.origin || this.s.destination) p.delete("jump");
     if (this.s.entry) p.set("station", this.s.entry.key);
-    if (this.coldOpen) { p.delete("from"); p.delete("to"); history.replaceState(null, "", `${location.pathname}?${p.toString()}`); return; }
-    if (this.s.origin?.kind === "poi") p.set("from", this.s.origin.poi.id); else p.delete("from");
-    if (this.s.destination) p.set("to", this.s.destination.id); else p.delete("to");
-    history.replaceState(null, "", `${location.pathname}?${p.toString()}`);
+    if (!this.coldOpen && this.s.origin?.kind === "poi") p.set("from", this.s.origin.poi.id); else p.delete("from");
+    if (!this.coldOpen && this.s.destination) p.set("to", this.s.destination.id); else p.delete("to");
+    history.replaceState(null, "", `${location.pathname}?${p.toString()}${rallyFragment()}`);
   }
 
   // ---- Routing ---------------------------------------------------------------------
@@ -1345,6 +1436,7 @@ export class App {
     this.s.noPath = null;
     this.s.polyline = [];
     this.s.instructions = [];
+    this.shopRowApproach = undefined;
     this.seibuGuide = false;
     this.explorer.clearRoute();
     this.ui.minimap.setRoute(null, null);
@@ -1361,7 +1453,7 @@ export class App {
     const routeOrigin = shopRow ? { kind: "node" as const, nodeId: "n:e764ee9de7834a9aae179ce41bbf2e9a" }
       : originExit ? { kind: "poi" as const, poi: { ...originExit, connectorNodeIds: originExit.connectorNodeIds } } : origin;
     const routeDestination = destinationExit ? { ...destination, connectorNodeIds: destinationExit.connectorNodeIds } : destination;
-    const best: RouteResult | RouteFailure = routeBetween(router, routeOrigin, routeDestination, profile);
+    let best: RouteResult | RouteFailure = routeBetween(router, routeOrigin, routeDestination, profile);
     this.s.route = best;
     // Only after a no_path: re-ask with the user's own options relaxed to say which one refused.
     if (!best.ok && best.reason === "no_path") this.s.noPath = explainNoPathBetween(router, loaded.bundle, routeOrigin, routeDestination, profile);
@@ -1369,17 +1461,39 @@ export class App {
     const failureText = tieStatus && tieStatus !== "stepFreeTie" ? this.t.merchant[tieStatus]
       : this.s.noPath ? noPathView(this.t, this.s.noPath)?.text
       : !best.ok && best.reason === "unknown_goal" && isUnlocatedShop(destination) ? this.t.shopNoRoute : undefined;
-    this.ui.live.announce(routeLiveMessage(this.t, best, failureText));
     if (best.ok) {
       // Baked navmesh paths are public-graph data: the private build keeps its graph polylines (gteki-private#4).
       const nav = PRIVATE_BUILD ? null : this.explorer.navmeshRoutePaths();
       this.s.polyline = routePolyline(loaded.bundle, best, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins);
       const first = this.s.polyline[0];
       if (shopRow && first) {
+        // Give the preview approach its own instruction without renumbering the graph steps.
+        const stepIndex = best.steps.length;
         const start = { ...first, ...shopRow, zKnown: false };
-        const aroundStairs = { ...start, y: 192.8, stepIndex: 0 };
-        const approach = this.explorer.previewWalkLeg(start, [aroundStairs, { ...first, stepIndex: 0 }]);
+        const aroundStairs = { ...start, y: 192.8, stepIndex };
+        const approach = this.explorer.previewWalkLeg(start, [aroundStairs, { ...first, stepIndex }]);
         this.s.polyline = approach ? [start, ...approach, ...this.s.polyline.slice(1)] : [];
+        if (approach) {
+          const lengths = Array<number>(best.steps.length + 1).fill(0);
+          for (let i = 1; i < this.s.polyline.length; i++) {
+            const a = this.s.polyline[i - 1]!;
+            const b = this.s.polyline[i]!;
+            lengths[b.stepIndex] = lengths[b.stepIndex]! + Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+          }
+          const distanceM = lengths[stepIndex]!;
+          const estimatedSeconds = best.steps.reduce((seconds, step, i) => {
+            if (step.mode === "elevator") return seconds + ROUTE_PACE.elevatorSeconds;
+            const pace = step.mode === "stairs" ? ROUTE_PACE.stairsMps
+              : step.mode === "escalator" ? ROUTE_PACE.escalatorMps : ROUTE_PACE.walkMps;
+            return seconds + lengths[i]! / pace;
+          }, best.waitSeconds + distanceM / ROUTE_PACE.walkMps);
+          best = { ...best, totalLengthM: polylineLengthM(this.s.polyline), estimatedSeconds };
+          this.s.route = best;
+          this.shopRowApproach = {
+            kind: "walk", stepIndexes: [stepIndex], distanceM, vertical: null,
+            toFloorId: first.floorId,
+          };
+        }
       }
       if (!this.s.polyline.length) {
         this.s.route = { ok:false, reason:"no_path", message:"No continuous navmesh guide path" };
@@ -1387,7 +1501,7 @@ export class App {
         this.renderSheet();
         return;
       }
-      this.s.instructions = describeRoute(loaded.bundle, best, this.s.lang, destinationExit ?? destination, !shopRow && origin.kind === "poi" ? origin.poi : undefined);
+      this.s.instructions = this.routeInstructions(loaded.bundle, best, destinationExit ?? destination, !shopRow && origin.kind === "poi" ? origin.poi : undefined);
       if (destinationExit) {
         const arrival = this.s.instructions.at(-1)!;
         const separator = this.s.lang === "ja" ? "。" : ". ";
@@ -1402,7 +1516,15 @@ export class App {
         this.addSeibuPreview(loaded.bundle, best);
       }
     }
+    this.ui.live.announce(routeLiveMessage(this.t, this.s.route, failureText));
     this.renderSheet();
+  }
+
+  private routeInstructions(bundle: StationBundle, route: RouteResult, destination?: Poi, origin?: Poi): Instruction[] {
+    const instructions = describeRoute(bundle, route, this.s.lang, destination, origin);
+    const approach = this.shopRowApproach;
+    if (approach) instructions.splice(1, 0, { ...approach, text: this.t.b1ApproachLeg(Math.round(approach.distanceM)) });
+    return instructions;
   }
 
   private addSeibuPreview(bundle: StationBundle, route: RouteResult): void {
@@ -1857,7 +1979,7 @@ export class App {
       for (const [left, bottom] of [[false, false], [true, false], [false, true], [true, true]]) {
         this.root.classList.toggle("arrival-left", left);
         this.root.classList.toggle("arrival-bottom", bottom);
-        const r = card.getBoundingClientRect();
+        const r = (card.parentElement?.querySelector(".walk-reward") ? card.parentElement : card).getBoundingClientRect();
         if (r.right <= cat.left || r.left >= cat.right || r.bottom <= cat.top || r.top >= cat.bottom) { fits = true; break; }
       }
       if (!fits) {
@@ -1936,6 +2058,9 @@ export class App {
   /** The guide's current step or arrival card. */
   private guideBox(ins: Instruction): HTMLElement {
     const box = el("div", "hud-line");
+    const { loaded, origin, destination, activeInstruction, instructions, lang } = this.s;
+    const walk = this.book && loaded && origin?.kind === "poi" && destination && matchingWalk(loaded.key, origin.poi.id, destination.id);
+    if (walk && this.book) box.append(walkMilestone(walk, lang, this.book, activeInstruction, instructions.length - 1, this.arrived, () => this.openJournal()));
     const exit = this.provisionalExit(this.s.destination);
     if (exit) box.append(el("p", "guide-provisional-note", this.provisionalNote()));
     if (this.escalatorSpan && !this.arrived) {
@@ -1955,7 +2080,9 @@ export class App {
     }
     const card: ReturnType<typeof guideCardText> = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
-      : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name: this.destinationLabel(), t: this.t, lang: this.s.lang, next: true, keepDistance: this.explorer.previewNext });
+      : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(),
+        name: walk ? walk.compactArrivalName?.[lang] ?? poiLabel(loaded!.bundle, destination!, lang, this.t) : this.destinationLabel(),
+        t: this.t, lang, next: true, keepDistance: this.explorer.previewNext });
     const instruction = el("div", "hud-instruction");
     const line = el("span", "guide-card-line", card.line);
     instruction.append(line);
@@ -2055,6 +2182,7 @@ export class App {
     this.jumpPin = j.s;
     const last = this.s.instructions.length - 1;
     this.arrived = j.index === last && this.s.instructions[last]?.kind === "arrive";
+    if (this.arrived) this.recordArrival();
     this.explorer.setArrivalBeacon(this.arrived);
     this.updateGuideHud();
     this.ui.sheet.querySelectorAll(".ins").forEach((n, i) => n.classList.toggle("active", i === j.index));
@@ -2071,6 +2199,13 @@ export class App {
     // non-input target. Track the end of composition document-wide so no guide shortcut fires from it.
     document.addEventListener("compositionend", () => { this.compositionEndMs = performance.now(); }, true);
     window.addEventListener("keydown", (e) => {
+      if (this.book && (e.key === "?" || e.key.toLowerCase() === "j") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey &&
+          !isImeKeydown(e, this.compositionEndMs, performance.now(), true) &&
+          shouldHandleGuideKey("next", e.target as HTMLElement | null, !!document.querySelector("dialog[open]"), this.railRide !== null)) {
+        e.preventDefault();
+        this.openJournal(e.key === "?");
+        return;
+      }
       if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && shouldHandleGuideKey("next", e.target as HTMLElement | null, this.ui.coverage.open, this.railRide !== null)) {
         e.preventDefault();
         this.panelFold.open(true);
@@ -2134,6 +2269,7 @@ export class App {
       this.s.activeInstruction = next;
       this.insClock.reset();
       this.arrived = p.done;
+      if (this.arrived) this.recordArrival();
       this.explorer.setArrivalBeacon(this.arrived);
       this.updateGuideHud();
       this.ui.sheet.querySelectorAll(".ins").forEach((n, i) => n.classList.toggle("active", i === next));

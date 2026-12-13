@@ -7,10 +7,13 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import accessFences from "./access_fences.json";
+import { buildFenceCollider } from "./fences.ts";
 import kitJson from "./kit/kit.json";
 import openingsJson from "./shop_openings.json";
 import placementsJson from "./shop_placements.json";
 import { type KitManifest, pieceUri } from "./kit.ts";
+import { openingShops } from "./opening-shops.ts";
 import {
   type Opening, type Shop, SHOP_USE, SIGN_HEIGHT_M, SIGN_MAX_WIDTH_M, SIGN_OFFSET_M, loadShopKit, relativeLuminance, shopPieces,
   shopPlacements, shopSigns, shopBladeSigns, shopABoards, shopDirectoryBoards, signTextColour,
@@ -175,8 +178,8 @@ describe("committed shop data", () => {
     expect(directory.sourceIds).toEqual(["sogo-seibu-ikebukuro-floorguide-2026-10"]);
   });
 
-  it("lists 11 shops whose every opening id is a surveyed opening row", () => {
-    expect(shops).toHaveLength(11);
+  it("lists 10 shops whose every opening id is a surveyed opening row", () => {
+    expect(shops).toHaveLength(10);
     for (const shop of shops)
       for (const polygon of shop.openings) expect(byPolygon.get(polygon), `${shop.id} ${polygon}`).toBeTruthy();
   });
@@ -204,6 +207,31 @@ describe("committed shop data", () => {
 });
 
 describe("visual only", () => {
+  it("places café bays on the public side of Ikebukuro's access fences in both looks", () => {
+    const { edges } = JSON.parse(fs.readFileSync(path.join(GTEKI, "graph.json"), "utf8")) as {
+      edges: { id: string; geometry: { x: number; y: number; z: number }[] }[];
+    };
+    const fence = buildFenceCollider(THREE, accessFences.fences, toRenderer);
+    for (const retail of [{ shops, openings }, openingShops(shops, openings)]) {
+      const cafes = retail.shops.filter((shop) => shop.display === "cafe");
+      for (const bay of shopPlacements(cafes, retail.openings, pieces)) {
+        const opening = retail.openings.find((row) => row.polygon_ids[0] === bay.polygon)!;
+        const edge = edges.find((edge) => edge.id === opening.nearest_edge)!;
+        const target = toRenderer(bay.x, bay.y, bay.z + 1);
+        const closest = edge.geometry.slice(1).map((b, i) => {
+          const a = edge.geometry[i]!;
+          return new THREE.Line3(toRenderer(a.x, a.y, a.z + 1), toRenderer(b.x, b.y, b.z + 1))
+            .closestPointToPoint(target, true, new THREE.Vector3());
+        }).sort((a, b) => a.distanceToSquared(target) - b.distanceToSquared(target))[0]!;
+        const approach = target.clone().sub(closest);
+        const ray = new THREE.Raycaster(closest, approach.clone().normalize(), 0, approach.length());
+        expect(ray.intersectObject(fence), bay.shop).toHaveLength(0);
+      }
+    }
+    fence.geometry.dispose();
+    fence.material.dispose();
+  });
+
   it("stands every placed row at least 1.0 m off the nearest walk-graph edge", () => {
     const byId = new Map(openings.map((o) => [o.opening_id, o]));
     const placed = shopPlacements(shops, openings, pieces);
@@ -276,10 +304,10 @@ describe("visual only", () => {
       const loaded = await loadShopKit(THREE, host(all(low ? "low" : "high"), async (uri) => realShop(uri)), kit, shops, openings, low);
       const { group, stats } = loaded.build(THREE, env, toRenderer);
       console.log(`[shop stats] ${low ? "low" : "desktop"}: ${JSON.stringify(stats)}`);
-      expect(stats).toMatchObject({ shops: 11, modules: 24, tiles: 1,
-        drawCallsAllTiles: low ? 1 : 20, trianglesAllTiles: low ? 7544 : 8144,
-        trianglesWorstTile: low ? 7544 : 8144, signs: 10, signDrawCalls: low ? 0 : 1, signTriangles: 64,
-        interiorDrawCalls: low ? 0 : 1, interiorTriangles: 64, spillDrawCalls: 1, bladeSigns: 9, aBoards: 4, directoryBoards: 2 });
+      expect(stats).toMatchObject({ shops: 10, modules: 22, tiles: 1,
+        drawCallsAllTiles: low ? 1 : 20, trianglesAllTiles: low ? 7066 : 7668,
+        trianglesWorstTile: low ? 7066 : 7668, signs: 9, signDrawCalls: low ? 0 : 1, signTriangles: 58,
+        interiorDrawCalls: low ? 0 : 1, interiorTriangles: 56, spillDrawCalls: 1, bladeSigns: 8, aBoards: 3, directoryBoards: 2 });
       expect(group.children).toHaveLength(low ? 2 : 23);
       expect(((group.getObjectByName("kit_shop_spill") as THREE.Mesh).material as THREE.Material).forceSinglePass).toBe(low);
       if (low) {

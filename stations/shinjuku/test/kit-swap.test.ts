@@ -81,6 +81,7 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // #2029 (2026-12-07 JST): B1 side panel and stringers change geometry, stairwell finish tags change root metadata,
 // and the nosing camera target changes the lists digest. Counts, bytes, appearance and textures stay the same.
 // #2030 (2026-12-07 JST): fit the B3 guard frames and signs, and move the corresponding walls and collider.
+// #2164 (2026-12-12 JST): open the Exit 1 landing collision joins and trim the partition under the middle flight.
 const MAIN_BASELINE = {
   "station": {
     "geometryDigest": "59f1da1515d62a95e99ee00e0663eca62a31a774579a08325e7518e2d2e96c47",
@@ -91,12 +92,12 @@ const MAIN_BASELINE = {
     "bytes": 17312774
   },
   "lists": {
-    "listsDigest": "e82a9d1326aaaa8637949dcff41fdd64e703e4370b91521585e834f4bc600442",
+    "listsDigest": "6c74e26983133d2994bf154e1b040d31e22532f84ce94501c5ae1703618b82b7",
     "counts": {
       "walkable": 442,
       "colliders": 2,
       "cameraBlockers": 13,
-      "walls": 14863
+      "walls": 14855
     }
   }
 };
