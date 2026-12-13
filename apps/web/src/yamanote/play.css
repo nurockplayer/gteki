@@ -530,6 +530,33 @@ i {
   box-shadow: 0 3px 16px #0004;
   white-space: nowrap;
 }
+#circuit:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  right: var(--pad);
+  top: calc(env(safe-area-inset-top) + var(--pad) + 63px);
+  color: #fffaf0;
+  font-size: 14px;
+  font-weight: 700;
+  border: 1px solid #fff3;
+  background: var(--ink);
+  padding: 11px 10px 11px 14px;
+  border-radius: 24px;
+  box-shadow: 0 3px 16px #0003;
+}
+#circuit svg {
+  color: var(--accent);
+  width: 17px;
+  height: 17px;
+}
+@media (max-width: 720px) {
+  #circuit:not([hidden]) {
+    top: calc(env(safe-area-inset-top) + var(--pad) + 51px);
+    font-size: 13px;
+  }
+}
 #map-name {
   position: absolute;
   clip-path: inset(50%);

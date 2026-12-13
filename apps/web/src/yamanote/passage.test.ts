@@ -1,8 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { Vector3 } from "three";
+import { catBearing, footTraffic } from "./footTraffic.ts";
 import shinjuku from "../../../../stations/shinjuku/data/rail/jr-yamanote.json";
 import ikebukuro from "../../../../stations/ikebukuro/data/rail/jr.json";
-import { counters, hallHalf, hallLength, lanes, passage, route, touches, shopAt, shopRows } from "./passage.ts";
+import {
+  counters,
+  circuit,
+  courtHalf,
+  courtStart,
+  districtAt,
+  gateAt,
+  hallHalf,
+  hallLength,
+  lanes,
+  marketAt,
+  monumentAt,
+  passage,
+  route,
+  touches,
+  shopAt,
+  shopRows,
+} from "./passage.ts";
 
 for (const station of ["ikebukuro", "shinjuku"] as const)
   describe(station + " B1", () => {
@@ -14,15 +32,19 @@ for (const station of ["ikebukuro", "shinjuku"] as const)
     const p = passage({ station, width, length: face.length_m, number: face.number }, drop);
     const free = (x: number, z: number) => p.inside(x, z) && !p.blocks.some((b) => touches(x, z, b));
 
-    function expectClearPath(start: Vector3, goal: Vector3) {
+    function expectClearPath(start: Vector3, goal: Vector3, direct = false) {
       const path = route(start, goal, p, p.blocks).reverse();
-      expect(path.length).toBeGreaterThan(1);
+      expect(path.length).toBeGreaterThan(direct ? 0 : 1);
       let prev = start;
       for (const target of path) {
         const n = Math.ceil(prev.distanceTo(target) / 0.05);
         for (let i = 0; i <= n; i++) {
           const at = prev.clone().lerp(target, i / n);
-          if (Math.min(start.z, goal.z) < p.gates && Math.max(start.z, goal.z) > p.lip && Math.abs(at.z - p.gates) < 1) {
+          if (
+            Math.min(start.z, goal.z) < p.gates &&
+            Math.max(start.z, goal.z) > p.lip &&
+            Math.abs(at.z - p.gates) < 1
+          ) {
             expect(at.x).toBeCloseTo(0);
           }
           if (!free(at.x, at.z)) throw new Error("Blocked at " + at.toArray().join(", "));
@@ -31,6 +53,33 @@ for (const station of ["ikebukuro", "shinjuku"] as const)
       }
       expect([prev.x, prev.z]).toEqual([goal.x, goal.z]);
     }
+    it("faces a meowing cat in front and rejects the same cat behind a turned commuter", () => {
+      const pedestrian = new Vector3(1.4, 0, -21);
+      const cat = new Vector3(pedestrian.x, -drop, p.bottom + pedestrian.z - 2);
+      expect(catBearing(pedestrian, 0, cat, p.bottom)).toBeCloseTo(0);
+      expect(Math.abs(catBearing(pedestrian, Math.PI, cat, p.bottom))).toBeCloseTo(Math.PI);
+      cat.x += 2;
+      expect(catBearing(pedestrian, 0, cat, p.bottom)).toBeCloseTo(-Math.PI / 4);
+      expect(catBearing(pedestrian, -Math.PI / 2, cat, p.bottom)).toBeCloseTo(Math.PI / 4);
+    });
+    it.each([true, false])("keeps pedestrians clear during rushes and stops (low=%s)", (low) => {
+      const flow = footTraffic(day, low);
+      const seen = new Set<number>(),
+        serving = new Set<number>();
+      for (let i = 0; i < 2700; i++) {
+        const follow = flow.people[Math.floor(i / 90) % flow.people.length]!.position;
+        flow.update(0.064, follow.x, follow.z - 0.64, i % 688 < 250);
+        for (const { id, position, yaw, interest } of flow.people) {
+          const { x, z } = position;
+          if (!Number.isFinite(x + z + yaw) || !free(x, p.bottom + z))
+            throw new Error("Pedestrian " + id + " at " + [x, z, yaw]);
+          if (Math.abs(z + gateAt) < 0.1) seen.add(id);
+          if (interest > 0.9) serving.add(id);
+        }
+      }
+      expect(seen.size).toBe(low ? 16 : 28);
+      expect(serving.size).toBeGreaterThan(seen.size / 2);
+    });
     it("joins the JR levels continuously with flat landings", () => {
       expect(p.height(p.lip)).toBeCloseTo(0);
       expect(p.height(p.bottom)).toBeCloseTo(-drop);
@@ -70,6 +119,29 @@ for (const station of ["ikebukuro", "shinjuku"] as const)
             expectClearPath(start, goal);
           }
         }
+    });
+    it("opens past the last shop, loops around the counters and routes back to JR", () => {
+      const stops = circuit.map(({ x, z }) => new Vector3(x, -drop, p.bottom + z));
+      const entry = new Vector3(0, -drop, p.bottom - 24.7);
+      const platform = new Vector3(0.5, 0, p.lip + 5.35);
+      expect(free(0, p.bottom - courtStart)).toBe(true);
+      expect(free(0, p.bottom - monumentAt)).toBe(false);
+      expect(free(0, p.bottom - marketAt)).toBe(false);
+      for (const s of [-1, 1]) {
+        expect(free(s * 9, p.bottom - courtStart)).toBe(false);
+        expect(free(s * 10.55, p.bottom - marketAt)).toBe(true);
+        expect(free(s * (courtHalf - 0.47), p.bottom - marketAt)).toBe(false);
+      }
+      expectClearPath(entry, stops[0]!, true);
+      for (const viewingX of [6.76, 7.69, 10.06]) {
+        for (const stop of stops) stop.x = Math.sign(stop.x) * viewingX;
+        for (const [i, stop] of stops.entries()) {
+          expect(districtAt(stop.x, p.bottom - stop.z)).toBe(i);
+          expect(shopAt(day, stop.x, stop.z - p.bottom)).toBe(-1);
+          expectClearPath(stop, stops[(i + 1) % stops.length]!, true);
+          expectClearPath(stop, platform);
+        }
+      }
     });
     it("can guide from either floor past the piers, counters and ticket machines", () => {
       const platform = new Vector3(width / 2 - 0.8, 0, p.lip + 9);
