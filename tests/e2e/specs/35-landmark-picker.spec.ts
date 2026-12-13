@@ -10,7 +10,7 @@ test.use({
 });
 
 async function jumpFromColdOpen(page: Page, landmark: string, next = false) {
-  await page.goto(next ? "/?lang=en&next=1" : "/?lang=en");
+  await page.goto(next ? "/?lang=en&next=1" : "/?station=shinjuku&lang=en");
   await expect(page.getByRole("button", { name: "Walk to the platform", exact: true })).toBeVisible({ timeout: 120_000 });
   await page.locator(".top-more > summary").click();
   const picker = page.getByRole("navigation", { name: "Choose a place" });
