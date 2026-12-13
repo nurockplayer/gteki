@@ -15,7 +15,7 @@
 // brand artwork. All quads share one canvas atlas and one unlit material (lit from within): one draw call.
 import type * as THREE_NS from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { markPostFxEmitter, type SceneContext } from "@gteki/scene-api";
+import { markPostFxEmitter, type SceneContext, type StationScene } from "@gteki/scene-api";
 import { KIT_ENV_INTENSITY, type KitManifest, mergeByMaterial, pieceUri, visibleParts } from "./kit.ts";
 import { paintOpeningDressing } from "./opening-shops.ts";
 import { FONT } from "./signs.ts";
@@ -392,6 +392,7 @@ export function buildShopStrip(
   const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true });
   const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
   const glassParts: typeof parts = [];
+  const shopBays: NonNullable<StationScene["shopBays"]>[number][] = [];
   const keepers: ShopkeeperPlacement[] = [];
   const yaw = strip.yawDeg * DEG;
   const matrix = new THREE.Matrix4().makeRotationY(yaw).setPosition(toRenderer(...strip.start));
@@ -427,6 +428,7 @@ export function buildShopStrip(
 
   let left = 0;
   strip.counters.forEach((counter, i) => {
+    const firstPart = parts.length, firstGlass = glassParts.length;
     const x = cell * i;
     const [shadow, light] = STRIP_BACKDROPS[counter.display];
     const backdrop = g.createRadialGradient(x + cell / 2, cell * 0.09, 0, x + cell / 2, cell * 0.09, cell * 0.67);
@@ -970,6 +972,13 @@ export function buildShopStrip(
     }
     const [bottom, top] = strip.fascia ?? [1.745, 2.175];
     add(new THREE.PlaneGeometry(counter.width - 0.024, top - bottom), left + bay, (bottom + top) / 2, 0.184, fascia);
+    const bounds = new THREE.Box3();
+    for (const { geometry } of [...parts.slice(firstPart), ...glassParts.slice(firstGlass)]) {
+      geometry.computeBoundingBox();
+      bounds.union(geometry.boundingBox!);
+    }
+    bounds.min.y = Math.min(0, bounds.min.y);
+    shopBays.push({ box: bounds, matrixWorld: matrix });
     left += counter.width;
   });
   if (strip.endMenu) {
@@ -996,6 +1005,7 @@ export function buildShopStrip(
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "kit_shop_strip";
   mesh.userData.gteki_role = "kit_shop";
+  mesh.userData.shopBays = shopBays;
   return { mesh, keepers, dispose: () => { geometry.dispose(); material.dispose(); texture.dispose(); } };
 }
 
@@ -1193,6 +1203,19 @@ export async function loadShopKit(
 
       if (placements.length) {
         const world = placements.map((p) => ({ centre: toRenderer(p.x, p.y, p.z), yaw: p.yawDeg * DEG, p }));
+        if (host.previewNext) {
+          group.userData.shopBays = world.map(({ centre, yaw, p }) => {
+            const spec = pieces[p.piece]!;
+            const halfWidth = spec.bay_m * p.sx / 2;
+            return {
+              box: new THREE.Box3(
+                new THREE.Vector3(-halfWidth, 0, 0),
+                new THREE.Vector3(halfWidth, (spec.glass_top_m + FASCIA_BAND_M) * p.sy, SIGN_OFFSET_M - SHOP_BACK_OFFSET_M),
+              ),
+              matrixWorld: new THREE.Matrix4().makeRotationY(yaw).setPosition(centre),
+            };
+          }) satisfies NonNullable<StationScene["shopBays"]>;
+        }
         // Every bay part, baked into world space and merged per material: one draw per material for the whole station.
         // The bays total a few thousand triangles, so splitting them into tiles for culling only multiplied the draws.
         const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
@@ -1337,6 +1360,9 @@ export async function loadShopKit(
           }
           g.restore();
         }
+        // Give the dimensional trim a neutral sample in the same atlas as the window cards.
+        // The top left of the first card sits behind the outer window frame.
+        if (host.previewNext && (opening || openingWindows.length)) rect(0, 0, 8, 8, "#fff");
         const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
         const vertexColors = litBays || opening;
         const material = new THREE.MeshBasicMaterial({ map: texture, vertexColors, toneMapped: false, side: THREE.DoubleSide }); owned.push(texture, material);
@@ -1402,6 +1428,42 @@ export async function loadShopKit(
             parts.push({ geometry: paper, material, matrix });
           }
 
+          // Casework in front of the recessed interiors. Preserve door clearances,
+          // batch with the cards and keep the warm strip lights off the glass plane.
+          if (host.previewNext && (stall !== undefined || openingCell !== undefined) && pieces[p.piece]!.use === SHOP_USE.glazing) {
+            const trim = (w: number, height: number, d: number, x: number, y: number, z: number, color: string) => {
+              const geometry = new THREE.BoxGeometry(w, height, d);
+              geometry.translate(x, y, z);
+              const uv = geometry.getAttribute("uv"), normals = geometry.getAttribute("normal");
+              const tint = new THREE.Color(color), colours: number[] = [];
+              for (let i = 0; i < normals.count; i++) {
+                uv.setXY(i, 4 / canvas.width, 1 - 4 / canvas.height);
+                const shade = 0.69 + normals.getY(i) * 0.31 + normals.getZ(i) * 0.18;
+                colours.push(tint.r * shade, tint.g * shade, tint.b * shade);
+              }
+              geometry.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+              parts.push({ geometry, material, matrix });
+            };
+            const width = right - left, wood = stall === undefined ? "#79523c" : "#3e4543";
+            trim(width, 0.108, 0.19, 0, top - 0.055, 0.104, wood);
+            trim(width - 0.1, 0.026, 0.132, 0, top - 0.122, 0.124, "#fff2cf");
+            for (const x of [left + 0.02, right - 0.02]) {
+              trim(0.04, top - bottom, 0.128, x, (bottom + top) / 2, 0.115, "#423b33");
+              trim(0.012, top - bottom, 0.014, x, (bottom + top) / 2, 0.182, "#cba474");
+            }
+            trim(width, 0.074, 0.21, 0, bottom + 0.04, 0.123, wood);
+            if (openingCell !== undefined && display !== "fashion") {
+              for (const row of [170, 273, 376]) {
+                const y = top - (top - bottom) * (row + 5) / 512;
+                trim(width - 0.18, 0.034, 0.111, 0, y, 0.091, "#be8e62");
+                trim(width - 0.21, 0.012, 0.087, 0, y - 0.021, 0.098, "#ffe6ad");
+                if (!low) for (const x of [-0.34, 0.34]) {
+                  trim(0.118, 0.061, 0.018, x, y + 0.036, 0.145, "#fff4d6");
+                  trim(0.081, 0.009, 0.006, x, y + 0.037, 0.155, wood);
+                }
+              }
+            }
+          }
           if (stall === undefined) continue;
           const origin = toRenderer(p.x, p.y, p.z);
           const propMatrix = new THREE.Matrix4().compose(origin, q, new THREE.Vector3(1, 1, 1));

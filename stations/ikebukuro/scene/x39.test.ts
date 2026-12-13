@@ -144,6 +144,71 @@ it.each(["high", "low"] as const)("walks and guides over surveyed x39 surfaces w
   }
 }, 30_000);
 
+it("keeps the x39 walk route and collision on the flights and level landings", async () => {
+  const bundle = await loadBundle("stations/ikebukuro");
+  const scene = await loadScene("ikebukuro", bundle, "low", false);
+  try {
+    const ground = explorerTargets(scene.walkable, [], []).ground;
+    prepareRayTrees(ground);
+    const inAuthoredFootprint = (point: THREE.Vector3) => {
+      // The lower landing apron meets the surveyed floor behind the short flight.
+      if (Math.abs(point.y - 29.84) < 0.04 && point.x <= 173.94) return true;
+      // Two existing walk bridges fill missing patches on the middle flight's top treads.
+      const dx = point.x - 170.414, dz = point.z - 181.159;
+      const downFlight = dx * 0.797 + dz * 0.604;
+      const acrossFlight = dx * 0.604 - dz * 0.797;
+      if (acrossFlight >= -0.04 && acrossFlight <= 1.51 && (
+        (Math.abs(point.y - 31.07) < 0.04 && downFlight >= -0.04 && downFlight <= 0.30)
+        || (Math.abs(point.y - 30.893) < 0.04 && downFlight >= 0.22 && downFlight <= 0.56)
+      )) return true;
+      // The upper landing may continue behind the surveyed top tread, within its width.
+      const across = (point.z - 178.354) / (179.753 - 178.354);
+      const lip = THREE.MathUtils.lerp(172.431, 172.993, across);
+      return across >= -0.03 && across <= 1.03 && point.x >= lip - 0.04
+        && point.x <= lip + 1.24 && Math.abs(point.y - 32.646) < 0.04;
+    };
+    const inStairwell = (p: THREE.Vector3) => p.x >= 168.09 && p.x < 176.36
+      && p.z >= 178.30 && p.z < 182.56 && p.y >= 29.29 && p.y < 35.05;
+    const surveyed = ground.filter(mesh => mesh.userData.gteki_source === "plateau");
+    const ray = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, -1, 0);
+    const supported = (point: THREE.Vector3, targets: readonly THREE.Object3D[], tolerance: number) => {
+      ray.set(point.clone().addScaledVector(down, -tolerance), down);
+      ray.far = 2 * tolerance;
+      return castAll(ray, targets).length > 0;
+    };
+    const stray: number[][] = [];
+    const point = new THREE.Vector3();
+    for (const mesh of ground) {
+      if (!(mesh instanceof THREE.Mesh) || surveyed.includes(mesh)) continue;
+      const vertices = mesh.geometry.getAttribute("position");
+      for (let i = 0; i < vertices.count; i++) {
+        point.fromBufferAttribute(vertices, i).applyMatrix4(mesh.matrixWorld);
+        if (inStairwell(point) && !inAuthoredFootprint(point) && !supported(point, surveyed, 0.04)) {
+          stray.push(point.toArray());
+        }
+      }
+    }
+    expect.soft(stray, "walkable geometry in the switchback must stay on the flights and level landings").toEqual([]);
+
+    const route = createRouter(bundle).route("s40_j", "x39", DEFAULT_PROFILE);
+    assert(route.ok, "Expected the real route to the x39 street exit");
+    const stairStep = route.steps.findIndex(step => step.edgeId === "s39_f__x39");
+    expect(stairStep).toBeGreaterThan(0);
+    const nav = (await navmeshPaths())!;
+    const stairPoints = routePolyline(bundle, route, undefined, nav.edges, nav.joins).filter(p => p.stepIndex === stairStep);
+    expect(stairPoints.length).toBeGreaterThan(0);
+    const unsupported = stairPoints.filter(p => {
+      point.set(p.x, p.z, -p.y);
+      return p.sceneGap || !supported(point, ground, 0.19)
+        || (inStairwell(point) && !inAuthoredFootprint(point) && !supported(point, surveyed, 0.19));
+    });
+    expect(unsupported, "street-to-concourse guide points must have stair or landing support").toEqual([]);
+  } finally {
+    scene.dispose?.();
+  }
+}, 30_000);
+
 it("closes the x39 enclosure and slab edge in the golden view", async () => {
   const bundle = await loadBundle("stations/ikebukuro");
   const scene = await loadScene("ikebukuro", bundle);
@@ -153,18 +218,25 @@ it("closes the x39 enclosure and slab edge in the golden view", async () => {
     // The two missing desktop bottom rays cross the north wall below its upper panel.
     const eastWall = [[175.425, 29.633, 178.31], [176.114, 30.905, 178.31]];
     const westWall = [172.387, 30.706, 178.31];
-    // The sliver beside the upper slab looks through its exposed 0.32 m edge.
-    const slabEdge = [174.405, 32.63, 180.035];
+    // The new landing's east face closes the exposed edge below the top tread.
+    const landingFascia = [173.712, 32.50, 179.0535];
     // Between bottom probes, a ray passes below the east return beyond the surveyed floor.
     const floorEdge = [175.308, 29.29, 178.442];
-    const points = [...eastWall, westWall, slabEdge, floorEdge].map(point => new THREE.Vector3(...point as [number, number, number]));
+    const points = [...eastWall, westWall, landingFascia, floorEdge].map(point => new THREE.Vector3(...point as [number, number, number]));
     const covered = points.map(point => {
       const distance = desktop.distanceTo(point);
       const ray = new THREE.Raycaster(desktop, point.clone().sub(desktop).normalize(), 0, distance + 0.01);
       const [hit] = ray.intersectObject(enclosure, false);
       return !!hit && hit.point.distanceTo(point) < 0.01;
     });
-    expect(covered, "east return, east return, west return, upper slab fascia, floor edge").toEqual([true, true, true, true, true]);
+    expect(covered, "east return, east return, west return, upper landing fascia, floor edge").toEqual([true, true, true, true, true]);
+
+    // The landing guard crosses this line to the surveyed upper flight in the golden frame.
+    const upperTread = new THREE.Vector3(171.228, 31.719, 179.008);
+    const stairView = new THREE.Raycaster(desktop, upperTread.clone().sub(desktop).normalize(), 0, desktop.distanceTo(upperTread));
+    const panels = stairView.intersectObject(enclosure).filter(hit => hit.object instanceof THREE.Mesh
+      && hit.object.material instanceof THREE.Material && hit.object.material.transparent);
+    expect(panels.map(hit => hit.point.toArray()), "translucent panels over the upper flight").toEqual([]);
   } finally {
     scene.dispose?.();
   }

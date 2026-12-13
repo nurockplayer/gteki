@@ -319,7 +319,7 @@ describe("#49 render-only escalator enclosure", () => {
     expect(scene.walkable).toHaveLength(442);
     expect(scene.colliders).toHaveLength(2);
     expect(scene.cameraBlockers).toHaveLength(13);
-    expect(scene.walls).toHaveLength(14863); // #2030 splits three B3 guard spans at the skirts.
+    expect(scene.walls).toHaveLength(14855); // #2164 opens the Exit 1 landing collision joins.
     for (const name of ["walkable", "colliders", "cameraBlockers"] as const) {
       const meshes = scene[name] ?? [];
       expect(meshes.map(geometryBytesHash), name).toEqual(baseline.scene.low[name]);

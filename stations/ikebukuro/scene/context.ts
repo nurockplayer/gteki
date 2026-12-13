@@ -271,43 +271,80 @@ export function createContextBlockers(THREE: ThreeNS, centers: readonly THREE_NS
   };
 }
 
+/** Longest stretch of context cutting between yields to the event loop. */
+const YIELD_MS = 8;
+/** Triangles whose combined world box pre-selects the openings worth testing. */
+const CHUNK_TRIANGLES = 256;
+
 /** Keep visual context out of the station's street-exit stair footprints, down to the lower floor. */
 export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Object3D, bundle: StationBundle): Promise<number> {
   const streetFloors = new Set(bundle.floors.filter(f => f.ordinal === 0 && !f.intermediate).map(f => f.id));
   const exits = new Set(bundle.nodes.filter(n => n.kind === "exit" && streetFloors.has(n.floorId)).map(n => n.id));
   const wells = stairwellWells(bundle, e => !e.closed && (exits.has(e.from) || exits.has(e.to)));
-  const openings = wells.flatMap(well => well.rects.map(rect => {
-    // These stair tops sit below the context road, so the cut must reach street height.
-    const roadLid = well.edgeId === "se_j__x42" || well.edgeId === "se_j__x43";
-    const margin = roadLid ? 0.2 : 0;
-    const halfWidth = well.edgeId === "w_n__x18" ? 2.741 / 2 + 3 : rect.halfWidth + margin;
-    const halfLength = rect.halfLength + (well.edgeId === "w_n__x18" ? 3 : margin);
+  const openings = wells.flatMap(well => {
+    const legacyRoadLid = well.edgeId === "se_j__x42" || well.edgeId === "se_j__x43";
+    const x35 = well.edgeId === "e_low__x35";
+    // These four graph openings overlap road triangles above their stair tops in both shipped GLBs.
+    const roadLid = legacyRoadLid || x35 || well.edgeId === "s41_f__x41";
+    const margin = legacyRoadLid ? 0.2 : 0;
     const upperY = roadLid ? Math.max(well.upperY, streetRenderY(bundle.floors)! + 0.05) : well.upperY;
-    const along = (p: THREE_NS.Vector3) => (p.x - rect.center.x) * rect.along.x + (p.z - rect.center.z) * rect.along.z;
-    const across = (p: THREE_NS.Vector3) => (p.x - rect.center.x) * rect.across.x + (p.z - rect.center.z) * rect.across.z;
-    return {
-    planes: [
-      (p: THREE_NS.Vector3) => along(p) + halfLength,
-      (p: THREE_NS.Vector3) => halfLength - along(p),
-      (p: THREE_NS.Vector3) => p.y - well.lowerY,
-      (p: THREE_NS.Vector3) => upperY - p.y,
-      (p: THREE_NS.Vector3) => across(p) + halfWidth,
-      (p: THREE_NS.Vector3) => halfWidth - across(p),
-    ],
-    intersectsBounds: (polygon: Polygon) => {
-      const coords = polygon.map(vertex => ({ u: along(vertex.point), v: across(vertex.point), y: vertex.point.y }));
-      return Math.min(...coords.map(p => p.u)) <= halfLength && Math.max(...coords.map(p => p.u)) >= -halfLength
-        && Math.min(...coords.map(p => p.v)) <= halfWidth && Math.max(...coords.map(p => p.v)) >= -halfWidth
-        && Math.min(...coords.map(p => p.y)) <= upperY && Math.max(...coords.map(p => p.y)) >= well.lowerY;
-    },
-  }; }));
+    const rects = [...well.rects];
+    if (x35) {
+      // Match the authored canopy landing in scene.ts, from its mouth to the stair threshold, and the shipped
+      // escalator mesh beside the stair (across -3.51..-0.91 m) from its top plate to the canopy's foot.
+      const along = new THREE.Vector3(-0.792, 0, -0.611);
+      const across = new THREE.Vector3(0.611, 0, -0.792);
+      for (const [from, to, left, right] of [[-3.4, 0.05, -4.15, 1.7], [-0.4, 10.4, -3.52, -0.9]] as const) {
+        const center = well.arrival.clone()
+          .addScaledVector(along, (from + to) / 2).addScaledVector(across, (left + right) / 2);
+        const halfLength = (to - from) * along.length() / 2;
+        const halfWidth = (right - left) * across.length() / 2;
+        rects.push({ center, along: along.clone().normalize(), across: across.clone().normalize(), halfLength, halfWidth, rise: 0 });
+      }
+    }
+    if (well.edgeId === "s41_f__x41") {
+      // The shipped x41 tread mesh is 2.94 m wide, wider than the graph's 2.2 m flight: cut its corners
+      // (foot left, foot right, top left).
+      const foot = new THREE.Vector3(76.8, 0, 48.181);
+      const along = new THREE.Vector3(83.538, 0, 38.594).sub(foot), across = new THREE.Vector3(79.206, 0, 49.873).sub(foot);
+      const center = foot.clone().addScaledVector(along, 0.5).addScaledVector(across, 0.5);
+      rects.push({ center, along: along.clone().normalize(), across: across.clone().normalize(),
+        halfLength: along.length() / 2, halfWidth: across.length() / 2, rise: 0 });
+    }
+    return rects.map(rect => {
+      const halfWidth = well.edgeId === "w_n__x18" ? 2.741 / 2 + 3 : rect.halfWidth + margin;
+      const halfLength = rect.halfLength + (well.edgeId === "w_n__x18" ? 3 : margin);
+      const along = (p: THREE_NS.Vector3) => (p.x - rect.center.x) * rect.along.x + (p.z - rect.center.z) * rect.along.z;
+      const across = (p: THREE_NS.Vector3) => (p.x - rect.center.x) * rect.across.x + (p.z - rect.center.z) * rect.across.z;
+      return {
+        planes: [
+          (p: THREE_NS.Vector3) => along(p) + halfLength,
+          (p: THREE_NS.Vector3) => halfLength - along(p),
+          (p: THREE_NS.Vector3) => p.y - well.lowerY,
+          (p: THREE_NS.Vector3) => upperY - p.y,
+          (p: THREE_NS.Vector3) => across(p) + halfWidth,
+          (p: THREE_NS.Vector3) => halfWidth - across(p),
+        ],
+        intersectsBounds: (polygon: readonly { point: THREE_NS.Vector3 }[]) => {
+          let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity, minY = Infinity, maxY = -Infinity;
+          for (const { point } of polygon) {
+            const u = along(point), v = across(point);
+            minU = Math.min(minU, u); maxU = Math.max(maxU, u);
+            minV = Math.min(minV, v); maxV = Math.max(maxV, v);
+            minY = Math.min(minY, point.y); maxY = Math.max(maxY, point.y);
+          }
+          return minU <= halfLength && maxU >= -halfLength && minV <= halfWidth && maxV >= -halfWidth && minY <= upperY && maxY >= well.lowerY;
+        },
+      };
+    });
+  });
   if (wells.some(well => well.edgeId === "s39_f__x39")) {
     // The surveyed x39 enclosure includes the lower turn outside the graph's flight rectangles.
     const footprint = new THREE.Box3(new THREE.Vector3(168.1, 29.84, 178.31), new THREE.Vector3(176.35, 35.05, 182.55));
     const { min, max } = footprint, polygonBounds = new THREE.Box3();
     openings.push({
       planes: [p => p.x - min.x, p => max.x - p.x, p => p.y - min.y, p => max.y - p.y, p => p.z - min.z, p => max.z - p.z],
-      intersectsBounds: polygon => polygonBounds.setFromPoints(polygon.map(vertex => vertex.point)).intersectsBox(footprint),
+      intersectsBounds: (polygon: readonly { point: THREE_NS.Vector3 }[]) => polygonBounds.setFromPoints(polygon.map(vertex => vertex.point)).intersectsBox(footprint),
     });
   }
   root.updateMatrixWorld(true);
@@ -346,6 +383,10 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
     return outside;
   };
   let cutTriangles = 0;
+  let lastYield = performance.now();
+  const probe = [0, 1, 2].map(() => ({ point: new THREE.Vector3() }));
+  const chunkBox = new THREE.Box3(), chunkCorners = Array.from({ length: 8 }, () => ({ point: new THREE.Vector3() }));
+  let candidates = openings;
   const meshes: THREE_NS.Mesh[] = [];
   root.traverse(o => { if ((o as THREE_NS.Mesh).isMesh) meshes.push(o as THREE_NS.Mesh); });
   for (const mesh of meshes) {
@@ -368,10 +409,44 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
       })),
     });
     const count = index?.count ?? geometry.getAttribute("position").count;
+    const position = geometry.getAttribute("position");
     for (let i = 0; i < count; i += 3) {
-      // Context arrives after ready. Leave room for walking/rendering while cutting the full mesh.
-      if (i % (128 * 3) === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      // Context arrives after ready. Leave room for walking/rendering while cutting the full mesh: yield by
+      // time, not by triangle count, since each browser timeout costs at least 4 ms once nested (#2165).
+      if (performance.now() - lastYield > YIELD_MS) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        lastYield = performance.now();
+      }
+      if (i % (CHUNK_TRIANGLES * 3) === 0) {
+        // Openings whose bounds miss this run of triangles' world box miss each of its triangles too.
+        chunkBox.makeEmpty();
+        for (let j = i; j < Math.min(count, i + CHUNK_TRIANGLES * 3); j++) {
+          chunkBox.expandByPoint(probe[0]!.point.fromBufferAttribute(position, index ? index.getX(j) : j).applyMatrix4(mesh.matrixWorld));
+        }
+        chunkCorners.forEach(({ point }, k) => point.set(
+          k & 1 ? chunkBox.max.x : chunkBox.min.x, k & 2 ? chunkBox.max.y : chunkBox.min.y, k & 4 ? chunkBox.max.z : chunkBox.min.z));
+        candidates = openings.filter(opening => opening.intersectsBounds(chunkCorners));
+      }
       const sourceIndices = [0, 1, 2].map(k => index ? index.getX(i + k) : i + k);
+      // Most triangles touch no opening: test their world corners first and copy them through unchanged.
+      if (candidates.length) sourceIndices.forEach((vertexIndex, k) => probe[k]!.point.fromBufferAttribute(position, vertexIndex).applyMatrix4(mesh.matrixWorld));
+      if (!candidates.some(opening => opening.intersectsBounds(probe))) {
+        const materialIndex = geometry.groups.find(group => i >= group.start && i < group.start + group.count)?.materialIndex ?? 0;
+        for (const vertexIndex of sourceIndices) {
+          for (const [name, attr] of attributes) {
+            const values = output.get(name)!;
+            for (let component = 0; component < attr.itemSize; component++) {
+              values.push(component === 0 ? attr.getX(vertexIndex) : component === 1 ? attr.getY(vertexIndex)
+                : component === 2 ? attr.getZ(vertexIndex) : component === 3 ? attr.getW(vertexIndex) : 0);
+            }
+          }
+        }
+        const previous = groups.at(-1);
+        if (previous?.materialIndex === materialIndex && previous.start + previous.count === vertexCount) previous.count += 3;
+        else groups.push({ start: vertexCount, count: 3, materialIndex });
+        vertexCount += 3;
+        continue;
+      }
       const source = sourceIndices.map(readVertex);
       let parts: Polygon[] = [source];
       for (const opening of openings) {
