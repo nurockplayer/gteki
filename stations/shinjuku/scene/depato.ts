@@ -24,7 +24,7 @@ const estTreatment: DepatoInput["floorTreatments"] = {
       { point: [158.4, -489.5], listing: 0, facing: 1, goods: ["#b9895c", "#e4cc9b", "#8d5942"] },
       { point: [158.4, -485], listing: 1, facing: 1, goods: ["#b76f73", "#c4ad70", "#a5a387"] },
       { point: [158.4, -480.5], listing: 2, facing: 1, goods: ["#694438", "#99765a", "#bf9b71"] },
-      { point: [163.6, -494], listing: 3, facing: -1, goods: ["#777e91", "#c2a081", "#696451"] },
+      { point: [158.4, -494], listing: 3, facing: 1, goods: ["#777e91", "#c2a081", "#696451"] },
       { point: [158.4, -476], listing: 4, facing: 1, goods: ["#6f6b63", "#cebea6", "#9c7868"] },
       { point: [163.6, -467.6], listing: 5, facing: -1, goods: ["#a57f59", "#d1b38b", "#7a6455"] },
       { point: [163.6, -480.5], listing: 6, facing: -1, goods: ["#536580", "#9299a1", "#d6b699"] },
@@ -36,6 +36,19 @@ const estTreatment: DepatoInput["floorTreatments"] = {
     ],
     figures: [[162.65, -475]],
     seating: [[165, -468.4], [165, -466.3]],
+  },
+};
+// Bay indices follow Est's authored features, in travel order from the run's entry.
+// Lumine 1 1F keeps main's layout until its order lands without envelope changes.
+const arrivalSlotOrders: Record<string, NonNullable<DepatoInput["slotOrders"]>> = {
+  "lumine-est-shinjuku": {
+    "1F": {
+      rows: floorData.slotOrders["lumine-est-shinjuku-1F"],
+      runs: {
+        "south-landing-northbound-left": { side: "left", bays: [11, 10, 4, 2, 1, 0, 3] },
+        "south-landing-northbound-right": { side: "right", bays: [5, 9, 6, 7, 8] },
+      },
+    },
   },
 };
 const entrancePublishers = new Map([
@@ -91,6 +104,12 @@ const lumine1Treatments: DepatoInput["floorTreatments"] = {
     ],
     tables: [[-9.15, -249.3]],
     seating: [[-26.5, -266.5]],
+  },
+};
+const keioTreatments: DepatoInput["floorTreatments"] = {
+  "1F": {
+    palette: { accent: "#755163", band: "#efe3d8", floor: "warm-grey" },
+    display: "islands", finish: "retail-tile", features: [],
   },
 };
 export const layouts = rollout.stores.map(row => {
@@ -153,9 +172,11 @@ export const layouts = rollout.stores.map(row => {
     elevations,
     circulation: row.circulation,
     paidListings,
+    slotOrders: arrivalSlotOrders[row.id],
     ...(row.id === "newoman-shinjuku" ? { floorTreatments: newomanTreatments } : {}),
     ...(row.id === "lumine-1-shinjuku" ? { floorTreatments: lumine1Treatments } : {}),
     ...(row.id === "lumine-est-shinjuku" ? { floorTreatments: estTreatment } : {}),
+    ...(row.id === "keio-shinjuku" ? { floorTreatments: keioTreatments } : {}),
     ...(fullStore ? { lift: [row.circulation.aisleX - 8, (row.circulation.from + row.circulation.to) / 2] as PlanPoint } : {}),
     entrances: [{ ...row.entrance, point: row.entrance.point as PlanPoint, inward: row.entrance.inward as PlanPoint }],
   });

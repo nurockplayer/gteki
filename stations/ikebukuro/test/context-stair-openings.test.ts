@@ -173,3 +173,12 @@ it("leaves zero context surface area in every street-exit stair opening in both 
     for (const geometry of originals.values()) geometry.dispose();
   }
 }, 60_000);
+
+it("cuts the shipped high-tier context in under 1.5 s, since the preview load waits for it (#2165)", async () => {
+  const bundle = readBundle();
+  const bytes = fs.readFileSync(new URL(CONTEXT_GLB.high, new URL("../gteki/", import.meta.url)));
+  const gltf = await new GLTFLoader().register(glbPrimitivePlugin).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "");
+  const started = performance.now();
+  expect(await cutContextStairOpenings(THREE, gltf.scene, bundle)).toBeGreaterThan(0);
+  expect(performance.now() - started).toBeLessThan(1500);
+}, 60_000);

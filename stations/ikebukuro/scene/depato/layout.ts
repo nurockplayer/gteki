@@ -63,7 +63,7 @@ export interface DepatoInput {
   palette?: { accent: string; band: string; floor: keyof typeof retailShell.floors };
   floorTreatments?: Record<string, {
     palette?: DepatoInput["palette"];
-    display: "showcases" | "categories";
+    display: "showcases" | "categories" | "islands";
     finish: "food-hall" | "retail-tile";
     directory?: "framed";
     replaceStock?: boolean;
@@ -85,6 +85,7 @@ export interface DepatoInput {
     bays: { point: PlanPoint; tenant: string; facing: -1 | 1; kind: "fragrance" | "boutique" }[];
   };
   paidListings?: Record<string, number>; // trailing listings whose fare-side floor is outside this preview
+  slotOrders?: Record<string, SlotOrder>;
   roof?: { level: string; edgeX: number; label: { ja: string; en: string } };
   lift?: PlanPoint;
   entrances: { level: string; point: PlanPoint; outsideNode: string; inward?: PlanPoint }[];
@@ -142,11 +143,43 @@ export type DepatoLayout = ReturnType<typeof depatoLayout>;
 
 type GoodsTones = readonly [string, string, string];
 type Display = "food" | "dining" | "fashion" | "accessories" | "beauty" | "neutral";
-type RetailBayKind = "fragrance" | "boutique" | "accessories";
+type RetailBayKind = "fragrance" | "boutique" | "accessories" | "island";
+type IslandDisplay = "beauty" | "shoes" | "watch" | "jewellery" | "luggage" | "accessories";
 type Counter = {
   x: number; z: number; facing: number; listing?: number; showcaseWidth?: number;
   dressed?: boolean; kind?: RetailBayKind; display?: Display; goods?: GoodsTones;
+  islandDisplay?: IslandDisplay;
 };
+type SlotOrder = {
+  rows: { name: string; run: string; ordinal: number; side: string }[];
+  runs: Record<string, { side: "left" | "right"; bays: number[] }>;
+};
+
+function orderCounters(counters: Counter[], tenants: DepatoFloor["tenants"], order: SlotOrder): Counter[] {
+  const placed = [...counters];
+  for (const { name, run, ordinal, side } of order.rows) {
+    if (run === "GAP") continue;
+    const aisle = order.runs[run];
+    const index = aisle?.bays[ordinal - 1];
+    if (index === undefined || aisle?.side !== side) {
+      throw new Error(`No ${side} bay for ${name} at ${run} ${ordinal}`);
+    }
+    const bay = counters[index];
+    const counter = counters.find(({ listing }) => listing !== undefined && tenants[listing]!.ja === name);
+    if (!bay || !counter) throw new Error(`Missing counter or bay for ${name} at ${run} ${ordinal}`);
+    placed[index] = { ...counter, x: bay.x, z: bay.z, facing: bay.facing, showcaseWidth: bay.showcaseWidth };
+  }
+  return placed;
+}
+
+function islandDisplay({ ja, category = "", zone_text = "" }: DepatoFloor["tenants"][number]): IslandDisplay {
+  if (/化粧品|香水/u.test(category)) return "beauty";
+  if (/靴/u.test(category)) return "shoes";
+  if (/宝飾/u.test(zone_text) || /アクセサリー/u.test(zone_text) || /モーブッサン|ダミアーニ/u.test(ja)) return "jewellery";
+  if (/時計/u.test(category)) return "watch";
+  if (/旅行鞄|スーツケース/u.test(category) || /サムソナイト|ハートマン/u.test(ja)) return "luggage";
+  return "accessories";
+}
 
 function listingDisplay(category = ""): Display {
   const parts = category.toLowerCase().trim().split(/\s*[／/]\s*/u);
@@ -215,6 +248,8 @@ export function depatoFrontages(
   const treatment = plan.input.floorTreatments?.[level];
   const showcase = plan.input.mainAisleShowcases?.level === level ? plan.input.mainAisleShowcases : undefined;
   const retail = plan.input.retailBays;
+  const order = plan.input.slotOrders?.[level];
+  const place = (counters: Counter[]) => order ? orderCounters(counters, tenants, order) : counters;
   if (retail?.level === level) {
     const counters: Counter[] = retail.bays.map(({ point: [x, z], facing, kind, tenant }) => {
       const listing = tenants.findIndex(name => name.ja === tenant);
@@ -222,7 +257,7 @@ export function depatoFrontages(
       return { x, z, facing, listing, kind };
     });
     const gap = tenants.length - new Set(counters.map(bay => bay.listing)).size;
-    return { width: 4, counters, capacity: {
+    return { width: 4, counters: place(counters), capacity: {
       level, floorId: `depato-${plan.input.store.id}-${level}-floor`, listings: tenants.length,
       bays: counters.length, gap, reason: gap ? "authored public concourse and circulation clearances" : "",
       incomplete: floor.tenant_coverage === "partial",
@@ -230,6 +265,7 @@ export function depatoFrontages(
   }
   const palette = treatment?.palette ?? plan.input.palette;
   const showcases = treatment?.display === "showcases";
+  const islands = treatment?.display === "islands";
   const usesCase = (display: Display) => showcases || Boolean(palette && display === "food");
   const featured: Counter[] = treatment?.features.map(({ point: [x, z], listing, facing = Math.sign(bank.x - x), goods, display: authoredDisplay }) => {
     const category = tenants[listing]!.category ?? "";
@@ -247,7 +283,7 @@ export function depatoFrontages(
   }
   if (treatment?.replaceStock) {
     const gap = tenants.length - new Set(featured.map(bay => bay.listing)).size;
-    return { width: 4, counters: featured, capacity: {
+    return { width: 4, counters: place(featured), capacity: {
       level, floorId: `depato-${plan.input.store.id}-${level}-floor`, listings: tenants.length,
       bays: featured.length, gap, reason: gap ? "authored public concourse and circulation clearances" : "",
       incomplete: floor.tenant_coverage === "partial",
@@ -314,9 +350,10 @@ export function depatoFrontages(
   }
   const bays = counters.length + featured.length;
   const placed = Math.min(counters.length, listings.length);
-  if (!showcases && placed && (width === 1.5 || floor.tenant_coverage === "complete")) counters.length = placed;
+  if (islands || (!showcases && placed && (width === 1.5 || floor.tenant_coverage === "complete"))) counters.length = placed;
   counters = [...featured, ...counters.map((counter, i) => {
     const listing = listings[i];
+    if (islands) return { ...counter, listing, kind: "island" as const, islandDisplay: islandDisplay(tenants[listing!]!) };
     const display = treatment?.display === "categories" || palette ? listingDisplay(tenants[listing!]?.category) : undefined;
     return { ...counter, listing, dressed: usesCase(display ?? "neutral"), display };
   })];
@@ -325,7 +362,7 @@ export function depatoFrontages(
     ...(gap > paid ? [plan.input.retailBounds ? "authored public concourse and circulation clearances" : "aisle, shell and circulation clearances"] : []),
     ...(paid ? [`${paid} listings beyond the modeled fare boundary`] : []),
   ];
-  return { width, counters, capacity: {
+  return { width, counters: place(counters), capacity: {
     level, floorId: `depato-${plan.input.store.id}-${level}-floor`, listings: tenants.length, bays, gap, reason: reasons.join("; "),
     incomplete: floor.tenant_coverage === "partial",
   } };
