@@ -28,6 +28,8 @@ type Level = DepatoPlan["levels"][number];
 /** Rally palette (inventory §1; arcade.ts, market.ts); the brass is muted so thin posts read as fittings, not orange paint. */
 /** The rally market's counter fronts (market.ts stall(): cedar slats). */
 const CEDAR = 0x82472d;
+/** A smoked bronze mirror (a dark glass inset read as a blank screen). */
+const INSET = 0x4a4038;
 const WALNUT = 0x5a3b2a, BRASS = 0x9c7a52, CREAM = 0xe1c7a4, IVORY = 0xd9d4c6, PAPER = 0xffce88, FRAME = 0x59443b;
 /** The rally's night lamps (inventory §1: lamps 0xe3f5ff), bright enough to read as linear runs. */
 const COOL_LAMP = new THREE.Color(0xe3f5ff).multiplyScalar(2.6);
@@ -245,12 +247,21 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
     m.decompose(p, q, s);
     const thin = Math.min(s.x, s.y, s.z) < 0.07;
     let color = c.clone();
+    const level0 = p.y - level.y;
     if (near(c, accent) || near(c, trim)) color = thin ? brass.clone() : walnut.clone();
     else if (near(c, counter)) color = ivory.clone();
     else if (band && near(c, band) && s.y < 0.2) color = cream.clone();
+    // The stock back panels (frontage-display.ts): the pale mint board with its grey inset read as blank light
+    // boxes, the food board's bright cream as a second light box over the goods. They become an ivory back with
+    // a smoked bronze mirror inset, and the rally market stall's dark timber back.
+    else if (thin && level0 > 1 && (near(c, "#e2f4ef") || near(c, "#c4e1da"))) color = ivory.clone();
+    else if (thin && level0 > 1 && near(c, "#a1b9bd")) color = new THREE.Color(INSET);
+    else if (thin && level0 > 1 && near(c, "#ffe2af")) color = walnut.clone();
+    // A food counter's goods-coloured front panel printed as a flat swatch: the market's cedar front instead.
+    else if (s.x < 0.03 && s.y > 0.45 && s.y < 0.55 && level0 > 0.4 && level0 < 0.55) color = cedar.clone();
     matrices.push(m.clone());
     colors.push(color);
-    const level0 = p.y - level.y, axisAligned = Math.abs(q.w) > 0.999;
+    const axisAligned = Math.abs(q.w) > 0.999;
     if (!axisAligned) continue;
     // A counter's plinth (the low dark box at its foot) runs exactly as long as the body above it, so their end
     // faces share a plane and depth-fight into slanted wedges once the body is painted. Stand the plinth 1 cm
