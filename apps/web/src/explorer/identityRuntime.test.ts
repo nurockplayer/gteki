@@ -158,7 +158,7 @@ describe("initial identity placement", () => {
     Object.assign(e, {
       portalCutResources: { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] },
       street: { restore: vi.fn(), attach: vi.fn() }, streetProbe: { at: new THREE.Vector3() },
-      overviewLook: { set: vi.fn() }, world: new THREE.Group(), graph: null,
+      overviewLook: { set: vi.fn() }, world: new THREE.Group(), graph: null, astraRestore: [],
     });
     e.stationScene.dispose = vi.fn();
     for (const method of ["disconnectStationAudio", "clearRoute", "clearPois", "resetSun", "applyLighting"]) e[method] = vi.fn();

@@ -9,6 +9,7 @@ import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { RailLane } from "@gteki/scene-api/rail-registry";
 import { Kit, pavement, release, type Platform } from "../../../shared/yamanote/kit.ts";
 import { endFence, keepRallyLook, trackSign } from "./rally-dress.ts";
+import { stableHypot } from "../stable-hypot.ts";
 
 type XY = [number, number];
 
@@ -41,8 +42,8 @@ export function platformLayout(lane: RailLane): LayoutLevel[] {
     const platforms = lane.platforms.filter((p) => p.level === level.id && p.centerline && p.width_m);
     if (!platforms.length) continue;
     let ux = 0, uy = 0;
-    for (const p of platforms) { const [[ax, ay], [bx, by]] = p.centerline!; const l = Math.hypot(bx - ax, by - ay); ux += (bx - ax) / l; uy += (by - ay) / l; }
-    const ul = Math.hypot(ux, uy); ux /= ul; uy /= ul;
+    for (const p of platforms) { const [[ax, ay], [bx, by]] = p.centerline!; const l = stableHypot(bx - ax, by - ay); ux += (bx - ax) / l; uy += (by - ay) / l; }
+    const ul = stableHypot(ux, uy); ux /= ul; uy /= ul;
     const origin: XY = [platforms.reduce((s, p) => s + p.centerline![0][0], 0) / platforms.length, platforms.reduce((s, p) => s + p.centerline![0][1], 0) / platforms.length];
     const v: XY = [uy, -ux];
     const along = ([x, y]: XY) => (x - origin[0]) * ux + (y - origin[1]) * uy;

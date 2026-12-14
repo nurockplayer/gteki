@@ -6,6 +6,7 @@ import * as T from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { Kit, pavement, type Platform } from "../../../shared/yamanote/kit.ts";
 import { ink } from "../../../shared/yamanote/graphics.ts";
+import { stableHypot } from "../stable-hypot.ts";
 
 export type AstraRailHook = (opts: { camera: T.Camera; reflect: boolean }) => () => void;
 
@@ -73,7 +74,7 @@ export function rallyStair(b: Kit, o: { width: number; steps: number; rise: numb
       if (i % 4 === 0) b.box(side * (half - 0.027), top + 0.29, z, 0.03, 0.064, 0.138, 0xffeda6, "lit");
     }
   }
-  const dz = steps * tread, dy = steps * rise, len = Math.hypot(dy, dz), angle = -Math.atan2(dy, dz);
+  const dz = steps * tread, dy = steps * rise, len = stableHypot(dy, dz), angle = -Math.atan2(dy, dz);
   const slope = (x: number, y: number, w: number, h: number, color: number, lit = false) =>
     b.box(x, dy / 2 + y + rise / 2, dz / 2, w, h, len + 0.065, color, lit ? "lit" : "alloy", 0, 0, false, angle);
   if (walls) {
