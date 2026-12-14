@@ -6,6 +6,8 @@ import ikebukuro from "../../../../stations/ikebukuro/data/rail/jr.json";
 import {
   counters,
   destinations,
+  town,
+  streets,
   wing,
   circuit,
   courtHalf,
@@ -179,6 +181,25 @@ for (const station of ["ikebukuro", "shinjuku"] as const)
         expect(p.height(p.bottom - wing.end, x)).toBeCloseTo(-drop - s * 2 * wing.rise);
         expect(p.height(p.bottom - wing.start - wing.flight - 0.9, x)).toBeCloseTo(-drop - s * wing.rise);
       }
+    });
+    it("connects the zebra crossing, both lanes, plaza and return to JR", () => {
+      const stops = [destinations[2]!, ...streets].map(
+        ({ x, z }) => new Vector3(x, p.height(p.bottom + z, x), p.bottom + z),
+      );
+      const platform = new Vector3(0.5, 0, p.lip + 5.35);
+      const subway = new Vector3(5.85, -drop - 2 * wing.rise, p.bottom - 108.25);
+      for (const [i, stop] of stops.entries()) {
+        expect(districtAt(stop.x, p.bottom - stop.z)).toBe([8, 12, 13, 14][i]);
+        for (const target of [platform, subway, ...stops]) if (target !== stop) expectClearPath(stop, target, true);
+        expectClearPath(platform, stop);
+      }
+      for (const depth of [115, 119, 123]) {
+        expect(free(town.crossing, p.bottom - depth)).toBe(true);
+        for (const x of [-17, -7, 0, 5.85]) expect(free(x, p.bottom - depth)).toBe(false);
+      }
+      expect(free(town.square, p.bottom - 136)).toBe(false);
+      expect(free(town.square, p.bottom - town.fountain)).toBe(false);
+      expect(free(town.side, p.bottom - town.end)).toBe(false);
     });
     it("can guide from either floor past the piers, counters and ticket machines", () => {
       const platform = new Vector3(width / 2 - 0.8, 0, p.lip + 9);
