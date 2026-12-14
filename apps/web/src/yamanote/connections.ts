@@ -704,8 +704,11 @@ export function buildConnections(spec: Platform, hdr: boolean, camera: T.Camera)
       if (Math.abs(depth - shop) < 28) {
         if (!shelves.parent) root.add(shelves);
       } else shelves.removeFromParent();
-      const showStreet = depth > crossing - 6 && (depth < split || x < 0);
-      const showMetro = depth > crossing - 6 && (depth < split || x > 0);
+      // On the line or at the away station, the Metro platform carries the
+      // away concourse and square; the home street stays unbuilt and idle.
+      const online = subway.service.away || subway.service.riding;
+      const showStreet = !online && depth > crossing - 6 && (depth < split || x < 0);
+      const showMetro = depth > crossing - 6 && (online || depth < split || x > 0);
       if (showStreet) {
         plaza ??= street(spec, hdr, camera);
         signal.advance(dt, depth);

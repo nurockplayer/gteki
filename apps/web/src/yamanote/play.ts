@@ -33,6 +33,18 @@ import {
 } from "./passage.ts";
 import { buildPlatform, stampX, stampZ } from "../../../../stations/shared/yamanote/platform.ts";
 import { cabinDepth, platformX, queueDepth, metroStops } from "./service.ts";
+import { destination as awayStation } from "./destination.ts";
+import { frontHit } from "./pick.ts";
+import {
+  remoteFree,
+  remoteHeight,
+  remoteLevel,
+  remotePlace,
+  remoteRadius,
+  remoteRoute,
+  remoteStops,
+  type Spot,
+} from "./remote.ts";
 import { boardingZ } from "../../../../stations/shared/yamanote/train.ts";
 import { type Platform } from "../../../../stations/shared/yamanote/kit.ts";
 import { loadGlbAvatar } from "../explorer/avatarGlb.ts";
@@ -161,11 +173,36 @@ const squares = [
   day ? t("夕映廣場", "夕映え広場", "Sunset Square") : t("星光廣場", "星降る広場", "Starlight Square"),
   t("咖啡街", "珈琲通り", "Coffee Street"),
   t("行人穿越道", "横断歩道", "Crosswalk"),
+  t("剪票口大廳", "改札コンコース", "Ticket hall"),
+  day ? t("東池袋站前", "東池袋駅前", "Higashi-ikebukuro") : t("都廳前站前", "都庁前駅前", "Tochomae"),
 ];
+// The away station's guided loop, in the order of remoteStops, named after
+// what arrivalSquare.ts builds at each stop.
+const awayNames = day
+  ? [
+      t("電車咖啡廣場", "トラムカフェ広場", "Tram café plaza"),
+      t("麵包工房 小麥堂", "パン工房 こむぎ堂", "Komugi Bakery"),
+      t("高樓遠景", "タワーの眺め", "Tower vista"),
+      t("繪本之森", "絵本の森", "Picture books"),
+    ]
+  : [
+      t("雕塑廣場", "彫刻広場", "Sculpture plaza"),
+      t("市民會館", "市民ホール", "Civic Hall"),
+      t("雙子塔", "ツインタワー", "Twin towers"),
+      t("夜間圖書室", "夜の図書室", "Night Library"),
+    ];
+const awayGateLabel = t("剪票口", "改札", "Fare gates");
+const exitLabel = t("出口・地面", "出口・地上", "Exit to street");
+const exitBtn = document.createElement("button");
+exitBtn.type = "button";
+exitBtn.id = "exit";
+exitBtn.hidden = true;
+exitBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 20V5m-6 6 6-6 6 6" /></svg><span></span>';
+el("directions").append(exitBtn);
 el("controls").textContent += t(
-  " 1F 可穿越馬路逛街。在 B2 按 E 搭乘地下鐵，回程按 G 可一路返回 JR。",
-  " 1F では横断歩道から商店街へ。B2 で E を押して地下鉄に乗車。G で JR に戻ります。",
-  " Cross the street on 1F. Press E at B2 to take the subway. G returns to JR via the train.",
+  " 1F 可穿越馬路逛街。在 B2 按 E 搭乘地下鐵；到站後點「出口」或按 L 走上地面逛一圈，按 G 隨時走回月台搭車返回 JR。",
+  " 1F では横断歩道から商店街へ。B2 で E を押して地下鉄に乗車。到着後は「出口」か L で地上を一周、G でいつでも電車で JR に戻ります。",
+  " Cross the street on 1F. Press E at B2 to take the subway. After arriving, tap Exit or press L to walk the streets above; G walks back, boards and returns to JR from anywhere.",
 );
 link("explore").href = exploreUrl(day ? { jump: "central" } : { open: "world" });
 link("cross").textContent = day
@@ -570,22 +607,51 @@ async function play() {
   let path: T.Vector3[] = [];
   let destination = goal;
   let returnJR = false;
-  const atMetro = () => body.position.x > 0 && layout.bottom - body.position.z >= wing.end;
+  // At the away station the square overlaps the platform in plan; compare levels too.
+  const atMetro = () =>
+    body.position.x > 0 &&
+    layout.bottom - body.position.z >= wing.end &&
+    (!service.away || body.position.y < -drop - wing.rise);
+  const subway = inside.subway;
+  let remote: ReturnType<typeof awayStation> | undefined;
+  const here = (): Spot => ({
+    x: body.position.x,
+    depth: layout.bottom - body.position.z,
+    y: body.position.y + drop,
+  });
+  const toWorld = (s: Spot) => new T.Vector3(s.x, s.y - drop, layout.bottom - s.depth);
+  const awayStops = remoteStops.map(toWorld);
+  // At E28 the two side stops look a few metres along the facade (3/4 view)
+  // instead of square-on at the long civic walls. Y10 keeps its shopfronts square.
+  const awaySights = remoteStops.map((s) => {
+    const along = !day && s.lookX !== s.x ? 5.5 : 0;
+    return { x: s.x, z: -s.depth, lookX: s.lookX, lookZ: -(s.lookDepth + along), lift: s.lift };
+  });
+  let awayNext = 0,
+    awayReached = -1;
+  // Floor under a point, on the cat's own level at the away station.
+  const floorAt = (z: number, x: number) =>
+    service.away ? remoteHeight(x, layout.bottom - z, body.position.y + drop) - drop : layout.height(z, x);
   function cancelWalk() {
     auto = false;
     service.cancel();
     returnJR = false;
   }
   function guide(to = goal) {
-    if (service.riding || (service.away && to !== queue)) return;
+    if (service.riding) return;
     cancelWalk();
-    path = route(body.position, to, layout, blocks);
+    path = service.away
+      ? remoteRoute(here(), { x: to.x, depth: layout.bottom - to.z, y: to.y + drop })
+          .map(toWorld)
+          .reverse()
+      : route(body.position, to, layout, blocks);
     auto = path.length !== 0;
     destination = to;
     if (!auto) toast(t("請移動到通道後再試", "通路に移動してください", "Move onto the path and try again"));
   }
+  // At the away station the walk to the boarding point starts from anywhere.
   function board(jr = false) {
-    if (service.riding || !atMetro()) return;
+    if (service.riding || !(atMetro() || service.away)) return;
     if (body.position.distanceTo(queue) > 0.21) guide(queue);
     else service.request();
     returnJR = jr;
@@ -602,6 +668,17 @@ async function play() {
     if (stop === destinations[3]) target.z = layout.bottom + stop.z + (first && camera.aspect < 0.7 ? 1.56 : 0);
     if (body.position.distanceTo(target) > 0.22) guide(target);
   }
+  // The away loop: up to the exit plaza first, then around the square.
+  function visitAway(index: number) {
+    if (service.riding || !service.away || transfer) return;
+    awayNext = index;
+    const target = awayStops[index]!;
+    if (body.position.distanceTo(target) > 0.22) guide(target);
+    else awayNext = (index + 1) % awayStops.length;
+  }
+  exitBtn.onclick = () => {
+    if (!auto && !exitBtn.hidden) visitAway(awayNext);
+  };
   // The straight line between the street and the Metro cuts through a wall.
   // Count the remaining turns (paths are stored goal first).
   function metresLeft() {
@@ -612,7 +689,7 @@ async function play() {
       distance += Math.hypot(
         next.x - prev.x,
         next.z - prev.z,
-        layout.height(next.z, next.x) - layout.height(prev.z, prev.x),
+        service.away ? next.y - prev.y : layout.height(next.z, next.x) - layout.height(prev.z, prev.x),
       );
       prev = next;
     }
@@ -633,6 +710,7 @@ async function play() {
     if (service.riding) return changeView();
     if (auto || service.waiting) return cancelWalk();
     if (atMetro()) return board();
+    if (service.away) return visitAway(awayNext);
     if (layout.bottom - body.position.z >= wing.end) return visitStop(nextStop);
     if (!near) {
       guide();
@@ -768,7 +846,7 @@ async function play() {
     if (e.code === "KeyM") audio.toggle();
     if (e.code === "KeyE") action();
     if (e.code === "KeyG") visit();
-    if (e.code === "KeyL") circuitBtn.click();
+    if (e.code === "KeyL") (service.away ? exitBtn : circuitBtn).click();
     if (e.code === "Space") {
       cat.meow?.();
       crowd.meow();
@@ -821,16 +899,16 @@ async function play() {
     ray.far = 30;
     ray.setFromCamera(new T.Vector2((2 * e.clientX) / innerWidth - 1, 1 - (2 * e.clientY) / innerHeight), camera);
     const { origin, direction } = ray.ray;
-    const front = ray
-      .intersectObject(atMetro() ? inside.subway.root : inside.hall)
-      .find(
-        ({ object }) =>
-          object instanceof T.Mesh &&
-          object.visible &&
-          object.name !== "contact-shadow" &&
-          !(object instanceof T.SkinnedMesh && object.material.opacity < 0.45),
-      );
+    // A hidden group's children don't block the tap (#2213).
+    const front = frontHit(ray.intersectObject(atMetro() || service.away ? subway.root : inside.hall));
     if (!front) return;
+    if (service.away) {
+      // Exit plates and the station name start the walk up; Metro plates walk back to the train.
+      const { awayStop, toMetro, board: sign } = front.object.userData;
+      if (typeof awayStop === "number") visitAway(awayStop);
+      else if (toMetro || sign || (atMetro() && layout.bottom - front.point.z > wing.limit - 0.16)) board();
+      return;
+    }
     if (atMetro()) {
       if (front.object.userData.board || layout.bottom - front.point.z > wing.limit - 0.16) board();
       return;
@@ -902,7 +980,7 @@ async function play() {
     pin = new T.Vector3();
   const key = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
   function free(x: number, z: number, r?: number) {
-    if (service.away && layout.bottom - z < wing.end + 0.19 + (r ?? 0.196)) return false;
+    if (service.away) return remoteFree(x, layout.bottom - z, body.position.y + drop, r ?? remoteRadius);
     return layout.inside(x, z, r) && !blocks.some((b) => touches(x, z, b, r));
   }
   let incline = 0,
@@ -960,7 +1038,8 @@ async function play() {
         wanted += Math.atan2(Math.sin(shopYaw - wanted), Math.cos(shopYaw - wanted)) * turn;
       }
       if (destination === queue && pos.distanceTo(destination) < 1.2) wanted = 0;
-      const stop = sights[stops.indexOf(destination)];
+      const awaySight = awaySights[awayStops.indexOf(destination)];
+      const stop = sights[stops.indexOf(destination)] ?? awaySight;
       let aim = first ? -0.05 : 0.036;
       if (stop) {
         const turn = 1 - T.MathUtils.smoothstep(pos.distanceTo(destination), 1.9, 5.4);
@@ -968,7 +1047,9 @@ async function play() {
           dz = T.MathUtils.lerp(pos.z - layout.bottom, stop.z, turn) - stop.lookZ;
         const toward = Math.atan2(dx, dz);
         wanted += Math.atan2(Math.sin(toward - wanted), Math.cos(toward - wanted)) * turn;
-        aim += ((first ? (stop === circuit[0] ? 0.092 : 0) : 0.124) - aim) * turn;
+        // The vista tilts a few degrees up toward the landmark beyond the square.
+        const lift = awaySight?.lift ?? 0;
+        aim += ((first ? (stop === circuit[0] ? 0.092 : lift) : 0.124 + lift) - aim) * turn;
       }
       yaw += Math.atan2(Math.sin(wanted - yaw), Math.cos(wanted - yaw)) * (1 - Math.exp(-dt * 5));
       pitch += (aim - pitch) * (1 - Math.exp(-dt * 5));
@@ -979,13 +1060,13 @@ async function play() {
       oz = pos.z;
     const x = ox + v.x * speed * dt,
       z = oz + v.z * speed * dt;
-    red = x < 0 && signal.blocked(layout.bottom - z);
+    red = !service.away && x < 0 && signal.blocked(layout.bottom - z);
     if (red) {
       if (free(x, oz)) pos.x = x;
-    } else if (free(x, z)) pos.set(x, 0, z);
+    } else if (free(x, z)) pos.set(x, pos.y, z);
     else if (free(x, oz)) pos.x = x;
     else if (free(ox, z)) pos.z = z;
-    pos.y = layout.height(pos.z, pos.x);
+    pos.y = floorAt(pos.z, pos.x);
     const dist = Math.hypot(pos.x - ox, pos.z - oz);
     if (dist > 0.00001) {
       const heading = Math.atan2(ox - pos.x, oz - pos.z);
@@ -998,6 +1079,11 @@ async function play() {
     if (auto && destination.distanceTo(pos) < (destination === goal ? 1.11 : 0.21)) {
       auto = false;
       if (destination === queue) service.request();
+      const reached = awayStops.indexOf(destination);
+      if (reached >= 0) {
+        awayReached = reached;
+        awayNext = (reached + 1) % awayStops.length;
+      }
     }
     if (service.waiting) {
       yaw += Math.atan2(-Math.sin(yaw), Math.cos(yaw)) * (1 - Math.exp(-dt * 7));
@@ -1018,10 +1104,10 @@ async function play() {
     }
     camera.position.copy(pos).addScaledVector(forward, -boom);
     // Look a few treads ahead, keeping the cat framed across the landings.
-    const dy = layout.height(pos.z + forward.z * 2.6, pos.x) - layout.height(pos.z - forward.z * 2.6, pos.x);
+    const dy = floorAt(pos.z + forward.z * 2.6, pos.x) - floorAt(pos.z - forward.z * 2.6, pos.x);
     incline = T.MathUtils.damp(incline, Math.atan2(dy, 5.2), 12, dt);
     const eye = first ? 1.58 : 0.45 + boom * (0.215 - Math.sin(pitch) * 0.69);
-    const floor = layout.height(camera.position.z, camera.position.x);
+    const floor = floorAt(camera.position.z, camera.position.x);
     camera.position.y = T.MathUtils.clamp(pos.y + eye - Math.tan(incline) * boom, floor + 0.34, floor + 2.66);
     camera.rotation.set(T.MathUtils.clamp(pitch + incline, -1.32, 1.22), yaw, 0, "YXZ");
     camera.updateMatrixWorld();
@@ -1098,6 +1184,17 @@ async function play() {
         stick.set(0, 0);
         pitch = first ? -0.05 : 0.036;
         if (returnJR) guide(upstairs);
+        if (service.away) {
+          awayNext = 0;
+          awayReached = -1;
+          toast(
+            exitLabel +
+              " ↑ · " +
+              (matchMedia("(pointer:coarse)").matches
+                ? t("點「↩ JR」可返回", "「↩ JR」で戻れます", "Tap ↩ JR to go back")
+                : t("按 G 返回 JR", "G で JR へ戻る", "Press G for JR")),
+          );
+        }
       }
       move(dt);
     }
@@ -1105,6 +1202,17 @@ async function play() {
     if (body.position.z < layout.bottom - wing.crossing + 6 && body.position.x > 0)
       crowd.inCar(inside.subway.car, seconds, service.speed * Math.sin(service.progress * 2 * Math.PI));
     if (inside.update(dt, body.position, crowd.travellers)) audio.melody([1047, 1568]);
+    // Build the away concourse and square once a ride is requested, and show
+    // them only while the Metro platform shows the away station.
+    if (!remote && (service.waiting || service.riding || service.away)) {
+      remote = awayStation(spec, low);
+      subway.platform.add(remote.root);
+    }
+    if (remote) {
+      remote.root.visible = subway.showingAway;
+      if (remote.root.visible && subway.root.visible)
+        remote.update(dt, body.position.x, layout.bottom - body.position.z, body.position.y + drop);
+    }
     if (inside.hall.visible && inside.court.visible) {
       for (const [i, { head, arm }] of cooks.entries()) {
         const serve = crowd.service[i]!;
@@ -1114,37 +1222,62 @@ async function play() {
       }
     }
     outside.visible = body.position.z > layout.bottom - 3.3;
-    const zone = layout.zone(body.position.z);
+    const away = service.away;
+    const depth = layout.bottom - body.position.z;
+    const awayPlace = away && !service.riding ? remotePlace(body.position.x, depth, body.position.y + drop) : "";
+    const zone = awayPlace || layout.zone(body.position.z);
     const offPlatform = zone !== "platform";
     const arcade = zone === "arcade";
     const shop = arcade ? shopAt(day, body.position.x, body.position.z - layout.bottom) : -1;
-    const depth = layout.bottom - body.position.z;
-    const district = service.riding ? 9 : districtAt(body.position.x, depth);
+    // Away: 9 on the Metro platform, 16 below ground, 17 on the square.
+    const district = service.riding
+      ? 9
+      : awayPlace
+        ? awayPlace === "metro"
+          ? 9
+          : awayPlace === "street"
+            ? 17
+            : 16
+        : districtAt(body.position.x, depth);
     const metro = district === 9;
-    const onStreet = district === 8 || district >= 12;
+    const onStreet = !away && (district === 8 || district >= 12);
     const boarding = service.riding || service.waiting;
-    const stationHere = lineStops[service.away ? 1 : 0];
-    const next = lineStops[service.away ? 0 : 1];
+    const stationHere = lineStops[away ? 1 : 0];
+    const next = lineStops[away ? 0 : 1];
     const world = el("world");
     const linePhase = metro ? service.phase : "";
-    if (world.dataset.metro !== linePhase || world.dataset.station !== (metro ? stationHere.code : "JY" + number)) {
+    // The whole away station carries the Metro identity, not just its platform.
+    const metroId = metro || away;
+    if (world.dataset.metro !== linePhase || world.dataset.station !== (metroId ? stationHere.code : "JY" + number)) {
       world.dataset.metro = linePhase;
-      world.dataset.station = metro ? stationHere.code : "JY" + number;
-      el("prefix").textContent = metro ? stationHere.code[0]! : "JY";
-      el("code").textContent = metro ? stationHere.code.slice(1) : number;
-      el("ja").textContent = metro ? stationHere.ja : lineStops[0].ja;
-      el("en").textContent = metro ? stationHere.en : lineStops[0].en;
+      world.dataset.station = metroId ? stationHere.code : "JY" + number;
+      el("prefix").textContent = metroId ? stationHere.code[0]! : "JY";
+      el("code").textContent = metroId ? stationHere.code.slice(1) : number;
+      el("ja").textContent = metroId ? stationHere.ja : lineStops[0].ja;
+      el("en").textContent = metroId ? stationHere.en : lineStops[0].en;
       world.classList.toggle("onboard", service.riding);
-      world.classList.toggle("subway", metro);
+      world.classList.toggle("subway", metroId);
       world.style.setProperty("--line", day ? "#edbf70" : "#ff86af");
       el("from-station").textContent = stationHere.code + "  " + stopName(stationHere);
       el("next-station").textContent = next.code + "  " + stopName(next);
     }
     if (service.riding) el("travel").style.setProperty("--done", String(service.offset / 112));
-    const away = service.away;
-    const level = !offPlatform ? "JR" : depth < wing.end ? "B1" : body.position.x < 0 ? "1F" : "B2";
-    const place =
-      shop >= 0
+    const level = awayPlace
+      ? remoteLevel(body.position.y + drop)
+      : !offPlatform
+        ? "JR"
+        : depth < wing.end
+          ? "B1"
+          : body.position.x < 0
+            ? "1F"
+            : "B2";
+    const place = awayPlace
+      ? awayPlace === "gates"
+        ? awayGateLabel
+        : awayPlace === "stairs"
+          ? stairsLabel
+          : squares[district]!
+      : shop >= 0
         ? shopName(shop, language === "en")
         : depth >= wing.start && depth < wing.end
           ? stairsLabel
@@ -1164,8 +1297,17 @@ async function play() {
       el("world").dataset.guiding !== String(auto) ||
       el("world").dataset.district !== String(district) ||
       el("world").dataset.level !== level ||
-      el("world").dataset.shop !== String(shop)
+      el("world").dataset.shop !== String(shop) ||
+      world.dataset.awayStop !== String(awayReached) ||
+      exitBtn.dataset.stop !== String(awayNext)
     ) {
+      world.dataset.awayStop = String(awayReached);
+      exitBtn.dataset.stop = String(awayNext);
+      // Away, one button leads up to the exit plaza and then around the square.
+      exitBtn.hidden = !away || auto || boarding;
+      const exitText = level === "1F" ? awayNames[awayNext]! : exitLabel;
+      exitBtn.querySelector("span")!.textContent = exitText;
+      label("exit", (level === "1F" ? t("帶路到", "案内", "Guide to ") : "") + exitText + " · L");
       el("world").dataset.district = String(district);
       el("world").dataset.level = level;
       world.dataset.rail = boarding ? "busy" : away ? "away" : "home";
@@ -1206,6 +1348,7 @@ async function play() {
     const ride = stamps.has(number);
     const toShop = autoPassage ? shopAt(day, destination.x, destination.z - layout.bottom) : -1;
     const nextPlace =
+      awayNames[awayStops.indexOf(destination)] ??
       squares[stops.indexOf(destination)] ??
       (toShop >= 0 ? shopName(toShop, language === "en") : destination === arcadeGoal ? arcadeLabel : backLabel);
     const hint = red
@@ -1223,8 +1366,12 @@ async function play() {
             : metro && !auto
               ? service.doors === 1
                 ? t("車門已開", "ドア開", "Doors open")
-                : lineName
-              : autoPassage
+                : away
+                  ? "↑ " + exitLabel + " · " + t("後方樓梯", "後ろの階段", "stairs behind")
+                  : lineName
+              : away && !auto && level !== "1F"
+                ? level + "　↑ " + exitLabel
+                : autoPassage
                 ? nextPlace + "　" + metresLeft() + " m"
                 : arcade && shop < 0 && district === -1 && !auto
                   ? t("B1　點店面進店", "B1　店をタップ", "B1　Tap a storefront")
@@ -1249,7 +1396,11 @@ async function play() {
               : "搭往" + next.ja
           : onStreet && !auto
             ? t("逛街", "街歩き", "Stroll")
-            : autoPassage
+            : away && !auto
+              ? level === "1F"
+                ? t("下一景點", "次の見どころ", "Next sight")
+                : t("出口", "出口", "Exit")
+              : autoPassage
               ? t("停止帶路", "中止", "Stop")
               : offPlatform && !auto
                 ? ride
