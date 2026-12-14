@@ -162,16 +162,34 @@ function signs(b: Kit) {
     plate.userData.board = true;
     return plate;
   });
-  // The short return platform faces a backlit mural instead of the JR stairs.
+  // At the away station the rear wall keeps the stair opening of the home
+  // platform, now leading up to the exit. A backlit mural fills the left bay
+  // and a tappable exit sign hangs over the opening.
   const back = new Kit(b.spec, true),
     stop = stations[1];
-  back.box(cx, 1.7, -end, 11.4, 3.46, 0.32, dark);
+  const bayLeft = 0.15,
+    bayRight = wing.lane - 2.2,
+    bay = bayRight - bayLeft,
+    bayX = (bayLeft + bayRight) / 2;
+  back.box(bayX, 1.7, -end, bay, 3.46, 0.32, dark);
+  back.box((wing.lane + 2.2 + outer + 0.17) / 2, 1.7, -end, outer + 0.17 - wing.lane - 2.2, 3.46, 0.32, dark);
+  back.box(wing.lane, 3.04, -end, 4.4, 0.84, 0.32, dark);
+  const exit = back.face(wing.lane, 2.88, -end - 0.171, 3.6, 0.52, Math.PI, "exit", (g) => {
+    g.fillStyle = "#1d1d1f";
+    g.fillRect(0, 0, 1000, 144);
+    g.fillStyle = "#ffce44";
+    g.fillRect(0, 0, 18, 144);
+    ink(g, "↑", 92, 74, 104, "#ffce44", "center");
+    ink(g, "出口・改札  Exit · 出口", 175, 50, 54, "#ffce44", "left", 800);
+    ink(g, stop.ja + " " + stop.en + " · 1F", 175, 111, 34, "#f4f4ed", "left", 800);
+  });
+  exit.userData.awayStop = 0;
   back.face(
-    cx,
-    1.65,
+    bayX,
+    1.62,
     -end - 0.171,
-    10.7,
-    2.85,
+    bay - 0.5,
+    (bay - 0.5) * 0.268,
     Math.PI,
     "city",
     (g) => {
@@ -209,7 +227,7 @@ function signs(b: Kit) {
     },
     1536,
   );
-  for (const h of [0.22, 3.1]) back.box(cx, h, -end - 0.21, 10.7, 0.035, 0.09, 0xffebc4, "lit");
+  for (const h of [0.22, 2.68]) back.box(bayX, h, -end - 0.21, bay - 0.5, 0.035, 0.09, 0xffebc4, "lit");
   const wall = back.build();
   b.root.add(wall);
   return (away: boolean) => {
@@ -306,14 +324,22 @@ export function metro(spec: Platform) {
   const lining = transit.build();
   root.add(platform, car.root, tunnel, lining);
   root.position.y = -wing.rise * 2;
+  let showingAway = false;
   return {
     service,
     root,
     car: car.root,
+    // Station-specific scenery mounts here so it moves with the platform.
+    platform,
+    // The platform shows the away station, also mid-ride once the train is past halfway.
+    get showingAway() {
+      return showingAway;
+    },
     update() {
       const arriving = service.progress > 0.5;
       const x = service.direction * ((arriving ? 112 : 0) - service.offset);
-      nameplates(service.away !== arriving);
+      showingAway = service.away !== arriving;
+      nameplates(showingAway);
       platform.position.x = x;
       platform.visible = Math.abs(x) < 25;
       lining.visible = Math.abs(x) > 13;

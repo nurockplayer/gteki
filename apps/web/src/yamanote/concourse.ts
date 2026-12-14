@@ -417,7 +417,8 @@ export function concourse(spec: Platform, p: Passage, hdr: boolean, camera: T.Ca
     if (eye === camera && camera.position.y < -0.05) draw.call(this, renderer, scene, eye, geometry, material, group);
   };
   hall.root.add(tile);
-  root.add(stair.build(), hall.build());
+  const jrStairs = stair.build();
+  root.add(jrStairs, hall.build());
   const geo = new T.BoxGeometry(0.487, 0.474, 0.041);
   const flapMat = new T.MeshStandardMaterial({ color: 0x147e72, roughness: 0.33, metalness: 0.25 });
   const banks = [
@@ -438,6 +439,8 @@ export function concourse(spec: Platform, p: Passage, hdr: boolean, camera: T.Ca
   function update(dt: number, pos: T.Vector3, travellers: T.Vector3[]) {
     const onLine = service.away || service.riding;
     hall.root.visible = pos.z < p.lip + 4 && !onLine;
+    // Home-only: from the away square the JR flights would float in the distance.
+    jrStairs.visible = !service.away;
     if (pos.z >= p.lip + 4) {
       subway.root.removeFromParent();
       return false;
