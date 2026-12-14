@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { describe, expect, it } from "vitest";
-import { clipTriangleXZ, hallTriangles, skirtStrips, type HallRect } from "./astraIkebukuro.ts";
+import {
+  B1_HALLS, b1HallTriangles, clipTriangleXZ, dressIkebukuroCentral, hallTriangles, inHall, skirtStrips, subtractRectXZ, unionFade,
+  type HallRect,
+} from "./astraIkebukuro.ts";
 import { mirrorFloor, soffitMaterial } from "./astraKit.ts";
 
 // A hall along +x: along = x, across = z.
@@ -83,5 +88,91 @@ describe("kit options used by the Ikebukuro overlays", () => {
     expect(timber.transparent).toBe(false);
     expect(panel.fragmentShader).toMatch(/defined\(PANEL\)/);
     expect(panel.transparent).toBe(true);
+  });
+});
+
+// Slice 7 (2026-12-14 JST): the 19 B1 graph nodes the gap audit (19:1x JST) found outside every dressed hall, and the
+// slice-7 hall that dresses each. None is left out: the two stair ends (x13f, x4f) and the Exit 35 stair top are
+// floor-level nodes at a stair foot or head, so their hall floor is dressed and the treads (their own mesh) are not.
+const AUDIT_NODES: Record<string, string> = {
+  w_w: "west-hall", x13f: "west-hall", w_nw: "north-west",
+  sw_h: "south-west", sp_m: "south-west", g_jr_s: "south-west", x4f: "south-west",
+  c_s: "south-link", e_27j: "east-hall", e_hall: "east-hall", e_hall_stair_top: "x35-stair-top", se_1: "south-east", se_j: "south-east",
+  ne_j: "north-east", ne_m: "north-east", ne_e: "north-east", ne_k: "north-east", s38_j: "exit-38", s40_j: "deep",
+};
+const stationFile = (path: string) => readFileSync(new URL(`../../../../stations/ikebukuro/gteki/${path}`, import.meta.url));
+type GraphNode = { id: string; floorId: string; position: { x: number; y: number; z: number } };
+const graph = JSON.parse(stationFile("graph.json").toString()) as { nodes: GraphNode[] };
+/** Renderer x, z and the walk floor height of a node (ENU x east, y north, z height). */
+const at = (id: string) => { const p = graph.nodes.find((n) => n.id === id)!.position; return { x: p.x, z: -p.y, y: p.z }; };
+const loadStation = async () => {
+  const loader = new GLTFLoader().register(() => ({ name: "headless-textures", loadTexture: async () => new THREE.Texture() }));
+  const bytes = stationFile("assets/ikebukuro_b1_lit.glb");
+  return (await loader.parseAsync(new Uint8Array(bytes).buffer, "")).scene;
+};
+/** Heights of the overlay triangles over (x, z) in plan. */
+const overlayAt = (positions: number[], x: number, z: number) => {
+  const ys: number[] = [];
+  for (let i = 0; i < positions.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = positions.slice(i, i + 9) as [number, number, number, number, number, number, number, number, number];
+    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(d) < 1e-9) continue;
+    const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2;
+    if (l1 >= 0 && l2 >= 0 && l3 >= 0) ys.push(l1 * ay + l2 * by + l3 * cy);
+  }
+  return ys;
+};
+
+describe("Ikebukuro B1 slice 7 halls", () => {
+  const halls = B1_HALLS.map((h) => h.rect);
+
+  it("covers every audit node with a hall, fully faded in, at the node's floor height", () => {
+    expect(Object.keys(AUDIT_NODES)).toHaveLength(19);
+    for (const [id, name] of Object.entries(AUDIT_NODES)) {
+      const hall = B1_HALLS.find((h) => h.name === name)!, { x, y, z } = at(id);
+      expect(inHall(hall.rect, x, z), id).toBe(true);
+      expect(unionFade(halls, x, z), id).toBeGreaterThan(0.999);
+      expect(y > hall.floor[0] && y < hall.floor[1], id).toBe(true);
+    }
+  });
+
+  it("subtracts a rect from a triangle without losing or doubling area", () => {
+    const area = (poly: THREE.Vector3[]) => Math.abs(poly.reduce((sum, v, i) => { const w = poly[(i + 1) % poly.length]!; return sum + v.x * w.z - w.x * v.z; }, 0)) / 2;
+    const tri = [new THREE.Vector3(-5, 0, -5), new THREE.Vector3(15, 0, -5), new THREE.Vector3(-5, 0, 15)];
+    const rest = subtractRectXZ(tri, box).reduce((sum, p) => sum + area(p), 0);
+    expect(rest + area(clipTriangleXZ(tri, box))).toBeCloseTo(200, 5);
+    expect(subtractRectXZ(tri, { axis: box.axis, along: [40, 50], across: [40, 50] })).toEqual([tri]);
+  });
+
+  it("lays one stone overlay within 2 cm of the walk floor under each audit node, drawn once", async () => {
+    const floor = (await loadStation()).getObjectByName("floor") as THREE.Mesh;
+    const stone = b1HallTriangles(floor, "floor").flat();
+    for (const id of Object.keys(AUDIT_NODES)) {
+      const { x, y, z } = at(id);
+      // A hair off the node, so it never sits on a shared triangle edge.
+      const ys = overlayAt(stone, x + 0.0123, z + 0.0071);
+      expect(ys, id).toHaveLength(1);
+      expect(Math.abs(ys[0]! - y), id).toBeLessThan(0.02);
+    }
+  });
+
+  it("dresses the halls with one stone overlay and a soffit per row direction, fading on the halls' union", async () => {
+    const root = new THREE.Group();
+    root.add(await loadStation());
+    root.updateMatrixWorld(true);
+    const before = root.children.length;
+    const dispose = dressIkebukuroCentral(root, new THREE.PerspectiveCamera(), "", false)!;
+    const added = root.children.slice(before) as THREE.Mesh[];
+    const shader = (m: THREE.Mesh) => (m.material as THREE.ShaderMaterial).fragmentShader;
+    const unioned = added.filter((m) => m.material instanceof THREE.ShaderMaterial && /astraFadeIn/.test(shader(m)));
+    // Stone (one) and soffit (AXIS, CROSS, south, deep passage): five draws for all of slice 7's halls.
+    expect(unioned.map((m) => m.name).sort()).toEqual(["astra-ikb-soffit", "astra-ikb-soffit", "astra-ikb-soffit", "astra-ikb-soffit", "astra-ikb-stone"]);
+    expect(unioned.every((m) => !/uniform vec4 astraFadeRect/.test(shader(m)))).toBe(true);
+    const stats = root.userData.astraIkebukuro;
+    expect(stats.hallFloorTris).toBeGreaterThan(0);
+    // eslint-disable-next-line no-console
+    console.log("astra-ikb slice 7", JSON.stringify({ ...stats, added: added.length, unioned: unioned.length }));
+    dispose();
+    expect(root.children.length).toBe(before);
   });
 });

@@ -42,6 +42,8 @@ AstraDresser	interface	apps/web/src/explorer/astraDressers.ts
 AstraStation	type	apps/web/src/explorer/astraDressers.ts
 loadAstraDressers	function	apps/web/src/explorer/astraDressers.ts
 runAstraDressers	function	apps/web/src/explorer/astraDressers.ts
+B1Hall	type	apps/web/src/explorer/astraIkebukuro.ts
+B1_HALLS	const	apps/web/src/explorer/astraIkebukuro.ts
 CENTRAL_B1	const	apps/web/src/explorer/astraIkebukuro.ts
 DRESSED_B1	const	apps/web/src/explorer/astraIkebukuro.ts
 EAST_B1	const	apps/web/src/explorer/astraIkebukuro.ts
@@ -53,6 +55,7 @@ TOBU_B1	const	apps/web/src/explorer/astraIkebukuro.ts
 X35_FOOT	const	apps/web/src/explorer/astraIkebukuro.ts
 X39_FOOT	const	apps/web/src/explorer/astraIkebukuro.ts
 X41_FOOT	const	apps/web/src/explorer/astraIkebukuro.ts
+b1HallTriangles	function	apps/web/src/explorer/astraIkebukuro.ts
 clipTriangleXZ	function	apps/web/src/explorer/astraIkebukuro.ts
 dressIkebukuroAnemo	function	apps/web/src/explorer/astraIkebukuro.ts
 dressIkebukuroCentral	function	apps/web/src/explorer/astraIkebukuro.ts
@@ -60,6 +63,8 @@ dressIkebukuroPiers	function	apps/web/src/explorer/astraIkebukuro.ts
 hallTriangles	function	apps/web/src/explorer/astraIkebukuro.ts
 inHall	function	apps/web/src/explorer/astraIkebukuro.ts
 skirtStrips	function	apps/web/src/explorer/astraIkebukuro.ts
+subtractRectXZ	function	apps/web/src/explorer/astraIkebukuro.ts
+unionFade	function	apps/web/src/explorer/astraIkebukuro.ts
 dressIkebukuroStreet	function	apps/web/src/explorer/astraIkebukuroStreet.ts
 AxisField	interface	apps/web/src/explorer/astraKit.ts
 CeilingStrip	interface	apps/web/src/explorer/astraKit.ts
