@@ -1,5 +1,5 @@
 import { enuToRenderer } from "@gteki/geo";
-import type { SceneContext } from "@gteki/scene-api";
+import { WALKER_BODY, type SceneContext } from "@gteki/scene-api";
 import * as THREE from "three";
 import { expect, it, vi } from "vitest";
 import { loadShinjukuBundle } from "../../../../stations/shinjuku/data/bundle.ts";
@@ -190,6 +190,79 @@ it.each([["seibu-ikebukuro", "B1", 35_000, 29], ["ikebukuro-parco", "B1", 32_000
     expect(after.draws).toBeLessThanOrEqual(maxDraws);
     restore();
     expect(budget()).toEqual(before);
+  } finally {
+    interior.dispose();
+    vi.unstubAllGlobals();
+  }
+});
+
+// The dresser adds no colliders, so every box it adds where the walker's body is (bay garments, counter strips,
+// wall bays) must stand where the builder's own colliders already keep the walker's centre out: inside a counter's
+// box, or within the walker's radius of a wall. A free-standing fixture on open floor would be walked through.
+it.each([["keio-shinjuku", "2F"], ["keio-shinjuku", "3F"], ["newoman-shinjuku", "1F"]])("keeps every dressed fixture on %s %s out of the walker's reach", (id, level) => {
+  vi.stubGlobal("document", {
+    fonts: { load: async () => [] },
+    createElement: () => ({ width: 1, height: 1, getContext: () => ({
+      font: "", measureText: (v: string) => ({ width: v.length * 20 }), fillRect() {}, fillText() {},
+    }) }),
+  });
+  const plan = layouts.find(layout => layout.input.store.id === id)!;
+  const ctx = { THREE, bundle: depatoPreviewBundle(loadShinjukuBundle().bundle), enuToRenderer, quality: "high", previewNext: true } as SceneContext;
+  const interior = buildDepatoInterior(ctx, plan);
+  const station3d = new THREE.Group().add(interior.root);
+  try {
+    const y = plan.height(level);
+    const avatar = new THREE.Vector3(plan.stair.x, y, plan.stair.to + 2);
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 120);
+    camera.position.copy(avatar).y += 1.35;
+    camera.updateMatrixWorld();
+    interior.setAvatar(avatar);
+    interior.update(camera);
+    station3d.updateMatrixWorld(true);
+    const display = interior.root.getObjectByName(`retail-display-${level}`) as THREE.InstancedMesh;
+    const m = new THREE.Matrix4(), key = (matrix: THREE.Matrix4) => matrix.elements.map(e => e.toFixed(4)).join();
+    const builder = new Set<string>();
+    for (let i = 0; i < display.count; i++) { display.getMatrixAt(i, m); builder.add(key(m)); }
+    const restore = dressDepato(station3d, true)!;
+    const twin = interior.root.getObjectByName(`astra-depato-display-${level}`) as THREE.InstancedMesh;
+    // The builder's colliders that meet the walker's body (WALKER_BODY): small boxes, and wall faces as plan segments.
+    const low = y + WALKER_BODY.bodyBottomM, high = y + WALKER_BODY.bodyTopM, radius = WALKER_BODY.radiusM - 0.01;
+    const boxes: THREE.Box3[] = [], walls: THREE.Line3[] = [];
+    for (const collider of interior.colliders) {
+      collider.updateMatrixWorld();
+      const box = new THREE.Box3().setFromObject(collider);
+      if (box.max.y < low || box.min.y > high) continue;
+      if (box.max.x - box.min.x < 8 && box.max.z - box.min.z < 8) { boxes.push(box); continue; }
+      const position = collider.geometry.getAttribute("position"), index = collider.geometry.getIndex();
+      const at = (i: number) => new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(collider.matrixWorld);
+      for (let k = 0; k < (index?.count ?? position.count) / 3; k++) {
+        const t = [at(k * 3), at(k * 3 + 1), at(k * 3 + 2)];
+        if (Math.max(...t.map(v => v.y)) < low || Math.min(...t.map(v => v.y)) > high) continue;
+        const flat = t.map(v => v.clone().setY(0));
+        let [a, b] = [flat[0]!, flat[1]!];
+        for (const u of flat) for (const w of flat) if (u.distanceTo(w) > a.distanceTo(b)) [a, b] = [u, w];
+        if (a.distanceTo(b) > 0.01) walls.push(new THREE.Line3(a, b));
+      }
+    }
+    const blocked = (p: THREE.Vector3) => boxes.some(box => p.x > box.min.x - radius && p.x < box.max.x + radius && p.z > box.min.z - radius && p.z < box.max.z + radius) ||
+      walls.some(wall => wall.closestPointToPoint(p, true, new THREE.Vector3()).distanceTo(p) < radius);
+    const loose: string[] = [];
+    const unit = new THREE.Box3(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5));
+    let added = 0;
+    for (let i = 0; i < twin.count; i++) {
+      twin.getMatrixAt(i, m);
+      if (builder.has(key(m))) continue;
+      added++;
+      const box = unit.clone().applyMatrix4(m);
+      if (box.max.y < low || box.min.y > high) continue;
+      const inset = 0.01;
+      const samples = [[box.min.x + inset, box.min.z + inset], [box.min.x + inset, box.max.z - inset], [box.max.x - inset, box.min.z + inset],
+        [box.max.x - inset, box.max.z - inset], [(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+      if (!samples.every(blocked)) loose.push(`${box.min.x.toFixed(2)},${box.min.z.toFixed(2)} → ${box.max.x.toFixed(2)},${box.max.z.toFixed(2)} @${(box.min.y - y).toFixed(2)}`);
+    }
+    expect(added, "the dresser adds fixtures here").toBeGreaterThan(0);
+    expect(loose, "dressed boxes the walker could walk through").toEqual([]);
+    restore();
   } finally {
     interior.dispose();
     vi.unstubAllGlobals();
