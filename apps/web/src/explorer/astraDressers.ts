@@ -56,7 +56,7 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     // After B1: its hall strips are already hidden, the lower levels take the rest.
     id: "shinjuku-lower",
     stations: ["shinjuku"],
-    dress: ({ root, camera, search, highQuality }) => root.userData.astraLower ? null : dressShinjukuLower(root, camera, search, highQuality),
+    dress: ({ root }) => root.userData.astraLower ? null : dressShinjukuLower(root),
   },
   {
     // Every pass: escalator kits and approach lanes join after load; converted meshes are skipped.
