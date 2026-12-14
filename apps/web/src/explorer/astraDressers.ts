@@ -6,6 +6,7 @@ import { dressAstraB1 } from "./astraB1.ts";
 import { dressAstraSigns } from "./astraSigns.ts";
 import type * as AstraDepato from "./astraDepato.ts";
 import type * as AstraIkebukuro from "./astraIkebukuro.ts";
+import type * as AstraShops from "./astraShops.ts";
 import { dressShinjukuFittings, dressShinjukuLower } from "./astraShinjukuLower.ts";
 import { dressShinjukuRail } from "./astraShinjukuRail.ts";
 import { dressShinjukuStreet } from "./astraShinjukuStreet.ts";
@@ -15,6 +16,8 @@ export type AstraStation = "shinjuku" | "ikebukuro";
 
 /** Ikebukuro's dressers, loaded with that station (loadAstraDressers) so Shinjuku's cold open never downloads them. */
 let ikebukuro: typeof AstraIkebukuro | null = null;
+/** The shop row and strip dresser with its station's shop records, loaded where `?next=1` shops are built (same test as depato). */
+let shops: typeof AstraShops | null = null;
 /** The department-store dresser, loaded only where stores are built (Ikebukuro, Shinjuku's `?next=1` preview). */
 let depato: typeof AstraDepato | null = null;
 
@@ -27,6 +30,7 @@ export async function loadAstraDressers(station: AstraStation, depatoStores: boo
   await Promise.all([
     station === "ikebukuro" && !ikebukuro ? import("./astraIkebukuro.ts").then((m) => { ikebukuro = m; }) : null,
     (depatoStores || station === "ikebukuro") && !depato ? import("./astraDepato.ts").then((m) => { depato = m; }) : null,
+    depatoStores || station === "ikebukuro" ? import("./astraShops.ts").then(async (m) => { await m.loadShopData(station); shops = m; }) : null,
   ]);
 }
 
@@ -125,6 +129,12 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
       const restores = [ikebukuro.dressIkebukuroStreet(root), ikebukuro.dressIkebukuroAnemo(root)].filter((f): f is () => void => !!f);
       return restores.length ? () => { for (const f of restores.reverse()) f(); } : null;
     },
+  },
+  {
+    // Every pass: `?next=1` shop rows and counter strips (approach-gated groups join later); each dresses once.
+    id: "shops",
+    stations: ["shinjuku", "ikebukuro"],
+    dress: ({ root, station }) => shops ? shops.dressShops(root, shops.shopData(station)) : null,
   },
 ];
 
