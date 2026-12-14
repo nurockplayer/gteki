@@ -2,15 +2,73 @@ import * as T from "three";
 import { Kit, pavement, type Platform } from "../../../../stations/shared/yamanote/kit.ts";
 import { ink, poster } from "../../../../stations/shared/yamanote/graphics.ts";
 import { wing } from "./passage.ts";
-import { cabinDepth, MetroService, metroStops, platformX as cx } from "./service.ts";
+import { cabinDepth, MetroService, metroLines, platformX as cx, type MetroLine } from "./service.ts";
 
 const dark = 0x21313b,
   steel = 0xb4bec3,
   gold = 0xe9ad36;
 const { outer, end, limit } = wing;
+// The rear wall bay left of the stair opening, where each stop hangs its mural.
+export const backBay = { left: 0.15, right: wing.lane - 2.2 };
+export const nameplateAt = { x: cx, y: 2.58, z: -113.634, width: 4.46, height: 0.757 };
+
+// A panel whose canvas is redrawn only when its content key changes.
+function screen(w: number, h: number, px: number) {
+  const canvas = document.createElement("canvas");
+  const tall = Math.round((1000 * h) / w);
+  canvas.width = px;
+  canvas.height = Math.round((px * h) / w);
+  const g = canvas.getContext("2d")!;
+  g.scale(px / 1000, canvas.height / tall);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 4;
+  const mesh = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map, toneMapped: false }));
+  let shown = "";
+  return {
+    mesh,
+    show(key: string, draw: (g: CanvasRenderingContext2D, tall: number) => void) {
+      if (key === shown) return;
+      shown = key;
+      g.clearRect(0, 0, 1000, tall);
+      draw(g, tall);
+      map.needsUpdate = true;
+    },
+  };
+}
+
+// Platform name board: this stop in the middle, the previous stop to the
+// left and the next to the right. The hub shows the JR transfer instead.
+export function drawNameplate(g: CanvasRenderingContext2D, line: MetroLine, i: number, accent: string) {
+  const stop = line.stops[i]!,
+    prev = line.stops[i - 1],
+    next = line.stops[i + 1];
+  g.fillStyle = "#f4f4ed";
+  g.fillRect(0, 0, 1000, 171);
+  g.fillStyle = accent;
+  g.fillRect(0, 147, 1000, 24);
+  g.beginPath();
+  g.arc(292, 73, 52, 0, Math.PI * 2);
+  g.fill();
+  ink(g, stop.code, 292, 73, 42, "white", "center");
+  ink(g, stop.ja, 585, 50, 64, "#14232d", "center", 330);
+  ink(g, stop.kana + " · " + stop.en, 585, 112, 28, "#253b41", "center", 360);
+  if (prev) {
+    ink(g, "← " + prev.ja, 22, 52, 40, "#11222d", "left", 200);
+    ink(g, prev.code + " " + prev.en, 22, 110, 24, "#253b41", "left", 200);
+  } else {
+    ink(g, "JY 山手線", 22, 52, 36, "#2a7a2e", "left", 200);
+    ink(g, "乗換 Transfer", 22, 110, 24, "#253b41", "left", 200);
+  }
+  if (next) {
+    ink(g, next.ja + " →", 978, 52, 40, "#11222d", "right", 200);
+    ink(g, next.code + " " + next.en, 978, 110, 24, "#253b41", "right", 200);
+  }
+}
 
 function carriage(spec: Platform, color: number) {
   const b = new Kit(spec, true);
+  const line = metroLines[spec.station];
   const enamel = 0xe6e6db,
     upholstery = b.day ? 0x177984 : 0x933654;
   // The main door has a clear 1.6 m throat. Window and seat bays sit
@@ -85,25 +143,11 @@ function carriage(spec: Platform, color: number) {
     b.box(j * 0.84, 2.39, 0, 0.058, 0.034, 0.53, 0x404d5a);
     b.box(j * 0.84, 0.003, 0, 0.008, 0.006, 2.9, 0x626764);
   }
-  const displays = metroStops[spec.station].map((stop, i) =>
-    b.face(
-      0,
-      2.233,
-      -1.387,
-      1.96,
-      0.32,
-      0,
-      "next" + i,
-      (g) => {
-        g.fillStyle = "#10202a";
-        g.fillRect(0, 0, 1000, 164);
-        ink(g, "次は  NEXT", 25, 84, 54, "#fcda80");
-        ink(g, stop.ja, 508, 82, 102, "#fff", "center", 352);
-        ink(g, stop.code, 963, 84, 88, "#a2f9d3", "right");
-      },
-      512,
-    ),
-  );
+  // Over the door: where the train is bound, then the next stop or, with
+  // the train standing in a station, the stop it is at.
+  const display = screen(1.96, 0.32, 512);
+  display.mesh.position.set(0, 2.233, -1.387);
+  b.root.add(display.mesh);
   const doors = [-1, 1].map((side) => {
     const d = new Kit(spec, true);
     d.box(0, 1.06, 0, 0.804, 2.12, 0.086, steel, "alloy");
@@ -124,123 +168,65 @@ function carriage(spec: Platform, color: number) {
     update(s: MetroService) {
       root.position.x = cx + s.carX;
       for (const { side, leaf } of doors) leaf.position.x = side * (0.402 + 0.85 * s.doors);
-      displays[0]!.visible = s.away;
-      displays[1]!.visible = !s.away;
+      const standing = s.phase === "stopped" || s.phase === "arrived" || s.phase === "alighting";
+      const shown = standing ? s.here : s.riding ? s.next : s.waiting ? s.at + Math.sign(s.target - s.at) : s.onward;
+      const stop = line.stops[shown]!,
+        end = line.stops[s.terminus]!;
+      display.show(`${standing}|${shown}|${s.terminus}`, (g, tall) => {
+        g.fillStyle = "#10202a";
+        g.fillRect(0, 0, 1000, tall);
+        g.fillStyle = "#1c3340";
+        g.fillRect(0, 0, 246, tall);
+        ink(g, end.ja + " 行", 22, 58, 40, "#fff", "left", 210);
+        ink(g, "for " + end.en, 22, 116, 24, "#c8d4da", "left", 210);
+        ink(g, standing ? "ただいま" : "次は", 270, 58, 40, "#fcda80", "left", 150);
+        ink(g, standing ? "NOW AT" : "NEXT", 270, 116, 26, "#fcda80", "left", 150);
+        ink(g, stop.ja, 630, 66, 84, "#fff", "center", 320);
+        ink(g, stop.en, 630, 134, 26, "#c8d4da", "center", 320);
+        ink(g, stop.code, 970, 84, 76, "#a2f9d3", "right");
+      });
     },
   };
 }
 
-function signs(b: Kit) {
-  const accent = b.day ? "#b68a3f" : "#c91359";
-  const stations = metroStops[b.spec.station];
-  const plates = stations.map(({ code, ja, en }, i) => {
-    const next = stations[1 - i]!;
-    const plate = b.face(
-      cx,
-      2.58,
-      -113.634,
-      4.46,
-      0.757,
-      0,
-      "station" + i,
-      (g) => {
-        g.fillStyle = "#f4f4ed";
-        g.fillRect(0, 0, 1000, 171);
-        g.fillStyle = accent;
-        g.fillRect(0, 147, 1000, 24);
-        g.beginPath();
-        g.arc(93, 73, 58, 0, Math.PI * 2);
-        g.fill();
-        ink(g, code, 93, 73, 48, "white", "center");
-        ink(g, ja, 395, 48, 68, "#14232d", "center", 395);
-        ink(g, en, 395, 111, 37, "#11222d", "center", 416);
-        ink(g, next.ja + "  →", 818, 51, 49, "#11222d", "center", 313);
-        ink(g, next.code + "  " + next.en, 817, 111, 32, "#253b41", "center", 324);
-      },
-      1024,
-    );
-    plate.userData.board = true;
-    return plate;
-  });
-  // At the away station the rear wall keeps the stair opening of the home
-  // platform, now leading up to the exit. A backlit mural fills the left bay
-  // and a tappable exit sign hangs over the opening.
-  const back = new Kit(b.spec, true),
-    stop = stations[1];
-  const bayLeft = 0.15,
-    bayRight = wing.lane - 2.2,
-    bay = bayRight - bayLeft,
-    bayX = (bayLeft + bayRight) / 2;
+function signs(b: Kit, line: MetroLine, accent: string) {
+  // The hub's name board. Each other stop hangs its own in destination.ts.
+  const plate = b.face(
+    nameplateAt.x,
+    nameplateAt.y,
+    nameplateAt.z,
+    nameplateAt.width,
+    nameplateAt.height,
+    0,
+    "station0",
+    (g) => drawNameplate(g, line, 0, accent),
+    1024,
+  );
+  plate.userData.board = true;
+  // Away from the hub the rear wall closes around the stair opening, now
+  // leading up to the exit. Each stop adds its mural and exit sign.
+  const back = new Kit(b.spec, true);
+  const bay = backBay.right - backBay.left,
+    bayX = (backBay.left + backBay.right) / 2;
   back.box(bayX, 1.7, -end, bay, 3.46, 0.32, dark);
   back.box((wing.lane + 2.2 + outer + 0.17) / 2, 1.7, -end, outer + 0.17 - wing.lane - 2.2, 3.46, 0.32, dark);
   back.box(wing.lane, 3.04, -end, 4.4, 0.84, 0.32, dark);
-  const exit = back.face(wing.lane, 2.88, -end - 0.171, 3.6, 0.52, Math.PI, "exit", (g) => {
-    g.fillStyle = "#1d1d1f";
-    g.fillRect(0, 0, 1000, 144);
-    g.fillStyle = "#ffce44";
-    g.fillRect(0, 0, 18, 144);
-    ink(g, "↑", 92, 74, 104, "#ffce44", "center");
-    ink(g, "出口・改札  Exit · 出口", 175, 50, 54, "#ffce44", "left", 800);
-    ink(g, stop.ja + " " + stop.en + " · 1F", 175, 111, 34, "#f4f4ed", "left", 800);
-  });
-  exit.userData.awayStop = 0;
-  back.face(
-    bayX,
-    1.62,
-    -end - 0.171,
-    bay - 0.5,
-    (bay - 0.5) * 0.268,
-    Math.PI,
-    "city",
-    (g) => {
-      const sky = g.createLinearGradient(0, 0, 0, 268);
-      sky.addColorStop(0, b.day ? "#004262" : "#211842");
-      sky.addColorStop(1, b.day ? "#4ca8b1" : "#c6536a");
-      g.fillStyle = sky;
-      g.fillRect(0, 0, 1000, 268);
-      g.fillStyle = "#ffe3ab";
-      g.beginPath();
-      g.arc(175, 100, 65, 0, Math.PI * 2);
-      g.fill();
-      for (let i = 0; i < 110; i++) g.fillRect((i * 353) % 997, (i * i * 17) % 162, 1.8, 1.8);
-      for (let i = 0; i < 36; i++) {
-        const y = 187 - 33 * Math.cos(i * 23);
-        g.fillStyle = "#12324a";
-        g.fillRect(i * 29, y, 30, 150);
-        g.fillStyle = "#ffc574";
-        for (let n = 0; n < 5; n++) g.fillRect(i * 29 + 5 + (n % 2) * 10, y + 8 + n * 10, 5, 3);
-      }
-      for (const x of b.day ? [142] : [115, 180]) {
-        g.fillStyle = "#203553";
-        g.fillRect(x, 43, 52, 223);
-        g.fillStyle = "#efbb84";
-        for (let j = 0; j < 14; j++) g.fillRect(x + 6, 47 + j * 8, 40, 2);
-      }
-      ink(g, stop.ja, 511, 89, 98, "#fff", "center");
-      ink(g, stop.en, 507, 157, 33, "#fff", "center", 365);
-      ink(g, stop.code, 847, 103, 45, "#fff", "center");
-      g.lineWidth = 7;
-      g.strokeStyle = accent;
-      g.beginPath();
-      g.arc(847, 102, 63, 0, Math.PI * 2);
-      g.stroke();
-    },
-    1536,
-  );
   for (const h of [0.22, 2.68]) back.box(bayX, h, -end - 0.21, bay - 0.5, 0.035, 0.09, 0xffebc4, "lit");
   const wall = back.build();
   b.root.add(wall);
-  return (away: boolean) => {
-    plates[0]!.visible = !away;
-    plates[1]!.visible = wall.visible = away;
+  return (shown: number) => {
+    plate.visible = shown === 0;
+    wall.visible = shown !== 0;
   };
 }
 
 export function metro(spec: Platform) {
-  const service = new MetroService(),
+  const line = metroLines[spec.station];
+  const service = new MetroService(line.stops.length),
     root = new T.Group(),
     b = new Kit(spec, true);
-  const color = b.day ? 0xcc9f54 : 0xd12266;
+  const color = line.color;
+  const accent = b.day ? "#b68a3f" : "#c91359";
   const length = limit - end,
     mid = -(end + limit) / 2;
   const floor = pavement({ ...spec, width: outer - 0.32, length }, false, {
@@ -276,7 +262,14 @@ export function metro(spec: Platform) {
   for (let i = 0; i < 72; i++) b.box(0.4 + i * 0.154, 0.036, -limit + 0.52, 0.046, 0.015, 0.23, 0xffcf67);
   b.box(cx, 2.58, -113.73, 4.56, 0.855, 0.18, dark);
   for (const offset of [-1.84, 1.84]) b.rod(cx + offset, 3.2, -113.73, 0.027, 0.54, steel);
-  const nameplates = signs(b);
+  const nameplates = signs(b, line, accent);
+  // Departure board hanging between the stairs and the boarding point.
+  const boardZ = -(end + 3.4);
+  b.box(cx, 2.72, boardZ - 0.05, 2.74, 0.56, 0.08, 0x151d22, "alloy");
+  for (const o of [-1.1, 1.1]) b.rod(cx + o, 3.16, boardZ - 0.05, 0.015, 0.42, steel);
+  const departures = screen(2.6, 0.46, 768);
+  departures.mesh.position.set(cx, 2.72, boardZ);
+  b.root.add(departures.mesh);
   const screens = [-1, 1].map((side) => {
     const x = cx + side * 3.18;
     b.box(x, 0.48, -limit - 0.13, 4.63, 0.93, 0.31, 0xced8d7, "alloy");
@@ -324,28 +317,48 @@ export function metro(spec: Platform) {
   const lining = transit.build();
   root.add(platform, car.root, tunnel, lining);
   root.position.y = -wing.rise * 2;
-  let showingAway = false;
   return {
     service,
     root,
     car: car.root,
-    // Station-specific scenery mounts here so it moves with the platform.
+    // Each away stop mounts here so it moves with the platform.
     platform,
-    // The platform shows the away station, also mid-ride once the train is past halfway.
-    get showingAway() {
-      return showingAway;
-    },
     update() {
+      // The platform shows the stop just left until halfway, then the next.
       const arriving = service.progress > 0.5;
       const x = service.direction * ((arriving ? 112 : 0) - service.offset);
-      showingAway = service.away !== arriving;
-      nameplates(showingAway);
+      nameplates(service.shown);
       platform.position.x = x;
       platform.visible = Math.abs(x) < 25;
       lining.visible = Math.abs(x) > 13;
       lining.position.x = tunnel.position.x = -(service.direction * service.offset) % 6;
       for (const { side, shutter } of screens) shutter.position.x = cx + side * (0.435 + 0.919 * service.doors);
       car.update(service);
+      // The board lists the service the rider can take from the stop shown.
+      const end = line.stops[service.terminus]!;
+      const toward = Math.sign(service.terminus - service.here);
+      const upcoming = service.riding
+        ? service.next >= 0
+          ? service.next
+          : toward
+            ? service.here + toward
+            : -1
+        : service.waiting
+          ? service.at + Math.sign(service.target - service.at)
+          : service.onward;
+      const next = line.stops[upcoming];
+      departures.show(`${service.terminus}|${upcoming}`, (g, tall) => {
+        g.fillStyle = "#0b1114";
+        g.fillRect(0, 0, 1000, tall);
+        g.fillStyle = accent;
+        g.fillRect(0, 0, 150, tall);
+        ink(g, line.letter, 75, tall / 2, 110, "#fff", "center");
+        ink(g, "次発", 180, 52, 34, "#9fe6a0", "left");
+        ink(g, end.ja + " 行", 300, 52, 52, "#ffb64a", "left", 330);
+        ink(g, "for " + end.en, 965, 52, 32, "#ffb64a", "right", 330);
+        ink(g, next ? "次は " + next.ja + "  " + next.code : "終点 Terminal", 180, 128, 38, "#e8f0f2", "left", 470);
+        if (next) ink(g, "Next " + next.en, 965, 128, 30, "#e8f0f2", "right", 320);
+      });
     },
   };
 }

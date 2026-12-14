@@ -366,11 +366,18 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   const tobu = floorStores.find(s=>s.id===tobuId)!;
   const tobuFloors: Poi[] = tobu.floors.map(floor=>{
     const goal = preview.nodes.find(n=>n.id===`depato-${tobuId}-${floor.level}-aisle`)!;
+    // #2238: no public Tobu page states the 1F–B1 link, so the B1 food hall is search-only instead of a route that never arrives.
+    const unverifiedB1 = floor.level === "B1";
     return {
-      id:`${tobuId}-${floor.level}`,category:"shop",floorId:goal.floorId,displayPosition:goal.position,connectorNodeIds:[goal.id],
+      id:`${tobuId}-${floor.level}`,category:"shop",floorId:goal.floorId,displayPosition:goal.position,connectorNodeIds:unverifiedB1 ? [] : [goal.id],
       names:[{lang:"ja",text:`${tobu.name.ja} ${floor.level}`},{lang:"en",text:`${tobu.name.en} ${floor.level}`}],
       aliases:[{lang:"ja",text:floor.label.ja},{lang:"en",text:floor.label.en}],paid:false,
-      evidence:{sourceIds:[],method:`Public Tobu floor directory; preview circulation is illustrative. ${floor.source}`,checkedDate:floor.read},
+      evidence:{sourceIds:[],method:`Public Tobu floor directory; preview circulation is illustrative. ${floor.source}` + (unverifiedB1 ?
+        "; GAP (read 2026-12-14 17:47 JST): the 1F and B1F floor guides and the service pages (/ikebukuro/service/, /ikebukuro/information/detail/6, /ikebukuro/information/detail/8) state no 1F–B1 escalator or lift in text, so the in-store route is unverified" : ""),checkedDate:floor.read},
+      ...(unverifiedB1 ? { notes: [
+        { lang: "ja", text: "地下1階への店内ルートは未確認です（公式フロアガイドに1階との接続の記載がありません）。" },
+        { lang: "en", text: "The in-store route to B1 is not verified (the official floor guide does not state its link to 1F)." },
+      ] } : {}),
     };
   });
   const pparcoRoute = [...landing!, ...accessBay!, ...sidewalk!].map(([x, y, z]) => ({ x: x!, y: -z!, z: y! }));
