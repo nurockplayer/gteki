@@ -640,6 +640,7 @@ validateDraft	function	apps/web/src/merchant/submission.ts
 NoPathView	interface	apps/web/src/noPath.ts
 RelaxableOption	type	apps/web/src/noPath.ts
 noPathView	function	apps/web/src/noPath.ts
+loadHolidays	function	apps/web/src/openNow.ts
 openNow	function	apps/web/src/openNow.ts
 LoadedStation	interface	apps/web/src/registry.ts
 PRIVATE_BUILD	const	apps/web/src/registry.ts
