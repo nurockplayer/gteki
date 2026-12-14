@@ -6,9 +6,15 @@ type HolidayJp = typeof import("@holiday-jp/holiday_jp");
 let holidayJp: HolidayJp | null = null;
 let holidaysLoading: Promise<void> | null = null;
 
-/** Load the holiday table openNow needs; until it resolves, openNow reports a complete schedule as unknown. */
+/**
+ * Load the holiday table openNow needs; until it resolves, openNow reports a complete schedule as unknown. A failed
+ * load is logged and forgotten, so the next use tries again; the promise always resolves.
+ */
 export function loadHolidays(): Promise<void> {
-  holidaysLoading ??= import("@holiday-jp/holiday_jp").then((module) => { holidayJp = (module as { default?: HolidayJp }).default ?? module; });
+  holidaysLoading ??= import("@holiday-jp/holiday_jp").then(
+    (module) => { holidayJp = (module as { default?: HolidayJp }).default ?? module; },
+    (err) => { holidaysLoading = null; console.warn("[gteki] holiday table failed to load; open-now stays unknown until the next try", err); },
+  );
   return holidaysLoading;
 }
 

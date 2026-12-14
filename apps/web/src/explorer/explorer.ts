@@ -243,6 +243,11 @@ export function clearWalkElevation(low: number, high: number, clear: (elevation:
   return low;
 }
 
+/** The legacy skin's postfx chunk (GTAO, bloom, OutputPass); a failed load is logged and resolves to null. */
+function importPostFx(): Promise<typeof import("./postfx.ts") | null> {
+  return import("./postfx.ts").catch((err) => { console.warn("[gteki] postfx failed to load; rendering without it", err); return null; });
+}
+
 export class Explorer {
   readonly renderer: THREE.WebGLRenderer;
   private readonly gl: WebGL2RenderingContext;
@@ -603,7 +608,7 @@ export class Explorer {
 
   constructor(private readonly host: HTMLElement, private readonly events: ExplorerEvents = {}, options: ExplorerOptions = {}) {
     this.quality = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700 ? "low" : "high";
-    if (!this.astraSkin && this.quality === "high") this.postFxModule = import("./postfx.ts").catch(() => null);
+    if (!this.astraSkin && this.quality === "high") this.postFxModule = importPostFx();
     this.previewNext = options.previewNext === true;
     this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
@@ -1925,6 +1930,8 @@ export class Explorer {
     lap("navmeshPaths");
     if (this.postFxModule && !this.postFx) {
       this.postFx = await this.postFxModule;
+      // A failed chunk was logged; this station renders without postfx and the next station open tries again.
+      if (!this.postFx) this.postFxModule = importPostFx();
       if (generation !== this.loadGeneration || this.disposed) return false;
     }
     this.phase = "composer";
