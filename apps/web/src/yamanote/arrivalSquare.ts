@@ -5,15 +5,17 @@ import { Kit, type Platform } from "../../../../stations/shared/yamanote/kit.ts"
 // landing is the origin, the square opens toward +Z. The walkable rectangle is
 // |x| < 14, 0 < z < 32 minus the solid island |x| < 3.6, 9 < z < 19. Nothing
 // static stands inside it; fixtures, seats and planters sit on the boundary or
-// beyond it. Day is Higashi-ikebukuro (Y10), night is Tochomae (E28).
+// beyond it. Day is the Yurakucho line, night the Oedo line. Without a
+// populate callback the square is Higashi-ikebukuro (Y10) or Tochomae (E28);
+// the other stops pass their own, built with the exported Square and helpers.
 // Shop names, artworks and buildings are invented illustrations.
 
 const W = 14,
   D = 32,
   GATE = 2.6,
   ISLE = { x: 3.6, z0: 9, z1: 19 };
-type Draw = (g: CanvasRenderingContext2D, h: number) => void;
-type XZ = readonly [number, number];
+export type Draw = (g: CanvasRenderingContext2D, h: number) => void;
+export type XZ = readonly [number, number];
 
 const NOISE = `
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -536,7 +538,7 @@ const NIGHT_GROUND = `
 
 // ---------------------------------------------------------------------------
 type Route = { points: XZ[]; y: number; count: number; speed: number };
-class Square {
+export class Square {
   readonly day: boolean;
   readonly root = new T.Group();
   readonly kit: Kit;
@@ -617,11 +619,11 @@ class Square {
 const font = (g: CanvasRenderingContext2D, size: number, weight = 700, serif = false) => {
   g.font = `${weight} ${size}px ${serif ? '"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif' : '"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif'}`;
 };
-const fill = (g: CanvasRenderingContext2D, color: string, x = 0, y = 0, w = 1000, h = 1000) => {
+export const fill = (g: CanvasRenderingContext2D, color: string, x = 0, y = 0, w = 1000, h = 1000) => {
   g.fillStyle = color;
   g.fillRect(x, y, w, h);
 };
-const write = (
+export const write = (
   g: CanvasRenderingContext2D,
   s: string,
   x: number,
@@ -638,11 +640,11 @@ const write = (
   g.textBaseline = "middle";
   g.fillText(s, x, y, max);
 };
-const vertical = (g: CanvasRenderingContext2D, s: string, x: number, y0: number, step: number, size: number, color: string, serif = false) => {
+export const vertical = (g: CanvasRenderingContext2D, s: string, x: number, y0: number, step: number, size: number, color: string, serif = false) => {
   Array.from(s).forEach((c, i) => write(g, c, x, y0 + i * step, size, color, "center", serif));
 };
 // Line roundel in the illustrated Metro style used by the game's platforms.
-const roundel = (g: CanvasRenderingContext2D, x: number, y: number, r: number, ring: string, code: string) => {
+export const roundel = (g: CanvasRenderingContext2D, x: number, y: number, r: number, ring: string, code: string) => {
   g.fillStyle = "#fff";
   g.beginPath();
   g.arc(x, y, r, 0, Math.PI * 2);
@@ -659,7 +661,7 @@ const roundel = (g: CanvasRenderingContext2D, x: number, y: number, r: number, r
 // ---------------------------------------------------------------------------
 // Higashi-ikebukuro: timber planters with flowers and shrubs on the boundary,
 // benches and lamps beyond them, a brick parapet with railings at the front.
-function y10Boundary(s: Square) {
+export function y10Boundary(s: Square) {
   const b = s.kit;
   const timber = 0x8d5a36,
     cap = 0xc49a6c,
@@ -718,7 +720,7 @@ function y10Boundary(s: Square) {
   }
 }
 
-function lampY10(s: Square, x: number, z: number, face: number) {
+export function lampY10(s: Square, x: number, z: number, face: number) {
   const b = s.kit,
     iron = 0x2a2724;
   b.box(x, 0.18, z, 0.32, 0.36, 0.32, iron, "alloy");
@@ -777,7 +779,7 @@ function y10Canopy(s: Square) {
 // Shopfront frame for one side. d is measured from the facade plane into the
 // building; negative d stands proud of the facade toward the square.
 const FACADE = 16.6;
-function frontage(s: Square, side: number) {
+export function frontage(s: Square, side: number) {
   const b = s.kit;
   const X = (d: number) => side * (FACADE + d);
   const ry = (-side * Math.PI) / 2;
@@ -797,7 +799,7 @@ function frontage(s: Square, side: number) {
 }
 
 // Upper storeys: block, cornice, varied windows and a roofline with clutter.
-function massing(
+export function massing(
   s: Square,
   side: number,
   z0: number,
@@ -1915,7 +1917,7 @@ function flock(s: Square) {
 // Tochomae: a civic terrace at night above a lower avenue.
 
 // Slender poles with opal glass lanterns: soft milky halos and ground pools.
-function lampE28(s: Square, x: number, z: number, y = 0, h = 5.6) {
+export function lampE28(s: Square, x: number, z: number, y = 0, h = 5.6) {
   const b = s.kit;
   b.box(x, y + 0.1, z, 0.36, 0.2, 0.36, 0x3a4048, "alloy");
   b.rod(x, y + h / 2, z, 0.05, h, 0x5a6470);
@@ -1926,7 +1928,7 @@ function lampE28(s: Square, x: number, z: number, y = 0, h = 5.6) {
   s.pool(x, y + h + 0.4, z, 4.2);
 }
 
-function e28Boundary(s: Square) {
+export function e28Boundary(s: Square) {
   const b = s.kit;
   const granite = 0x59606a,
     cap = 0x8a929c,
@@ -2432,10 +2434,14 @@ function tochomae(s: Square) {
   );
 }
 
-export function arrivalSquare(spec: Platform, low: boolean): { root: T.Group; update: (dt: number) => void } {
+// The ground, sky and haze follow the line (day or night); populate adds the
+// stop's own boundary, canopy, shops, vista and walkers.
+export function arrivalSquare(
+  spec: Platform,
+  low: boolean,
+  populate?: (s: Square) => void,
+): { root: T.Group; update: (dt: number) => void } {
   const s = new Square(spec, low);
-  s.root.name = s.day ? "arrival · Higashi-ikebukuro" : "arrival · Tochomae";
-  if (s.day) higashiIkebukuro(s);
-  else tochomae(s);
+  (populate ?? (s.day ? higashiIkebukuro : tochomae))(s);
   return finish(s);
 }

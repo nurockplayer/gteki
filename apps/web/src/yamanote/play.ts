@@ -32,8 +32,8 @@ import {
   districtAt,
 } from "./passage.ts";
 import { buildPlatform, stampX, stampZ } from "../../../../stations/shared/yamanote/platform.ts";
-import { cabinDepth, platformX, queueDepth, metroStops } from "./service.ts";
-import { destination as awayStation } from "./destination.ts";
+import { cabinDepth, platformX, queueDepth, metroLines, type MetroStop } from "./service.ts";
+import { destination as awayStation, type AwayStation } from "./destination.ts";
 import { frontHit } from "./pick.ts";
 import {
   remoteFree,
@@ -80,9 +80,11 @@ const levels = day ? ikebukuro.levels : shinjuku.levels;
 const drop = levels.find((l) => l.id === face.level)!.z_m - levels.find((l) => l.label === "B1")!.z_m;
 const layout = passage(spec, drop);
 const number = day ? "13" : "17";
-const lineStops = metroStops[station];
-const stopName = (stop: (typeof lineStops)[number]) => (language === "en" ? stop.en : stop.ja);
-const lineName = day ? t("有樂町線", "有楽町線", "Yurakucho Line") : t("大江戶線", "大江戸線", "Oedo Line");
+const line = metroLines[station];
+const lineStops = line.stops;
+const lastStop = lineStops.length - 1;
+const stopName = (stop: MetroStop) => t(stop.zh, stop.ja, stop.en);
+const lineName = t(line.zh, line.ja, line.en);
 el("code").textContent = number;
 el("ja").textContent = day ? "池袋" : "新宿";
 el("en").textContent = day ? "Ikebukuro" : "Shinjuku";
@@ -174,23 +176,50 @@ const squares = [
   t("咖啡街", "珈琲通り", "Coffee Street"),
   t("行人穿越道", "横断歩道", "Crosswalk"),
   t("剪票口大廳", "改札コンコース", "Ticket hall"),
-  day ? t("東池袋站前", "東池袋駅前", "Higashi-ikebukuro") : t("都廳前站前", "都庁前駅前", "Tochomae"),
 ];
-// The away station's guided loop, in the order of remoteStops, named after
-// what arrivalSquare.ts builds at each stop.
-const awayNames = day
-  ? [
-      t("電車咖啡廣場", "トラムカフェ広場", "Tram café plaza"),
-      t("麵包工房 小麥堂", "パン工房 こむぎ堂", "Komugi Bakery"),
-      t("高樓遠景", "タワーの眺め", "Tower vista"),
-      t("繪本之森", "絵本の森", "Picture books"),
-    ]
-  : [
-      t("雕塑廣場", "彫刻広場", "Sculpture plaza"),
-      t("市民會館", "市民ホール", "Civic Hall"),
-      t("雙子塔", "ツインタワー", "Twin towers"),
-      t("夜間圖書室", "夜の図書室", "Night Library"),
-    ];
+// District 17, the street square above whichever away stop the cat is at.
+const plazaName = (stop: MetroStop) => t(stop.zh + "站前", stop.ja + "駅前", stop.en);
+// Each away square's guided loop, in the order of remoteStops, named after
+// what its square builds there: the entrance plaza, the shops on the right,
+// the vista and the shops on the left.
+const awayNames: Partial<Record<string, readonly string[]>> = {
+  Y10: [
+    t("電車咖啡廣場", "トラムカフェ広場", "Tram café plaza"),
+    t("麵包工房 小麥堂", "パン工房 こむぎ堂", "Komugi Bakery"),
+    t("高樓遠景", "タワーの眺め", "Tower vista"),
+    t("繪本之森", "絵本の森", "Picture books"),
+  ],
+  Y11: [
+    t("山門廣場", "山門広場", "Temple gate plaza"),
+    t("門前茶屋", "門前茶屋", "Teahouse"),
+    t("五重塔", "五重塔", "Pagoda"),
+    t("和紙店", "和紙の店", "Paper shop"),
+  ],
+  Y12: [
+    t("賞花橋", "花見橋", "Hanami Bridge"),
+    t("河畔花店", "川辺の花屋", "Riverside florist"),
+    t("神田川", "神田川", "Kanda River"),
+    t("西點店", "洋菓子店", "Patisserie"),
+  ],
+  E28: [
+    t("雕塑廣場", "彫刻広場", "Sculpture plaza"),
+    t("市民會館", "市民ホール", "Civic Hall"),
+    t("雙子塔", "ツインタワー", "Twin towers"),
+    t("夜間圖書室", "夜の図書室", "Night Library"),
+  ],
+  E29: [
+    t("燈籠橫丁", "提灯横丁", "Lantern alley"),
+    t("夜鳴蕎麥麵", "夜鳴きそば", "Late-night noodles"),
+    t("光之瀑布", "光の滝", "Illuminated waterfall"),
+    t("金魚店", "金魚屋", "Goldfish shop"),
+  ],
+  E30: [
+    t("光之時鐘", "光の時計", "Luminous clock"),
+    t("唱片行", "レコード店", "Record shop"),
+    t("空中迴廊", "空中回廊", "Elevated skywalk"),
+    t("夜景咖啡館", "夜景喫茶", "Night-view café"),
+  ],
+};
 const awayGateLabel = t("剪票口", "改札", "Fare gates");
 const exitLabel = t("出口・地面", "出口・地上", "Exit to street");
 const exitBtn = document.createElement("button");
@@ -200,10 +229,66 @@ exitBtn.hidden = true;
 exitBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 20V5m-6 6 6-6 6 6" /></svg><span></span>';
 el("directions").append(exitBtn);
 el("controls").textContent += t(
-  " 1F 可穿越馬路逛街。在 B2 按 E 搭乘地下鐵；到站後點「出口」或按 L 走上地面逛一圈，按 G 隨時走回月台搭車返回 JR。",
-  " 1F では横断歩道から商店街へ。B2 で E を押して地下鉄に乗車。到着後は「出口」か L で地上を一周、G でいつでも電車で JR に戻ります。",
-  " Cross the street on 1F. Press E at B2 to take the subway. After arriving, tap Exit or press L to walk the streets above; G walks back, boards and returns to JR from anywhere.",
+  " 1F 可穿越馬路逛街。在 B2 按 E 搭一站地下鐵，或打開路線圖（R）從四站中選擇目的地；途中停站時按 E 可下車。到站後點「出口」或按 L 走上地面逛一圈，按 G 隨時走回月台搭車返回 JR。",
+  " 1F では横断歩道から商店街へ。B2 で E を押すと地下鉄で一駅、路線図（R）なら四駅から行き先を選べます。途中駅では E で降車。到着後は「出口」か L で地上を一周、G でいつでも電車で JR に戻ります。",
+  " Cross the street on 1F. At B2, E rides the Metro one stop, and the line map (R) picks any of four stations; E gets off at a stop on the way. After arriving, tap Exit or press L to walk the streets above; G walks back, boards and returns to JR from anywhere.",
 );
+// The line map: a strip of the line's four stops in its colour. It opens on
+// any Metro platform and anywhere at an away stop; a stop starts the ride.
+const mapBtn = document.createElement("button");
+mapBtn.type = "button";
+mapBtn.id = "metro-map";
+mapBtn.hidden = true;
+mapBtn.setAttribute("popovertarget", "metro-sheet");
+const mapRoundel = document.createElement("i");
+mapRoundel.className = "roundel";
+mapRoundel.textContent = line.letter;
+const mapText = document.createElement("span");
+mapText.textContent = t("路線圖", "路線図", "Line map");
+mapBtn.append(mapRoundel, mapText);
+el("directions").append(mapBtn);
+label("metro-map", mapText.textContent + " · R");
+const sheet = document.createElement("div");
+sheet.id = "metro-sheet";
+sheet.popover = "auto";
+sheet.setAttribute("role", "dialog");
+sheet.setAttribute("aria-labelledby", "metro-title");
+sheet.style.setProperty("--line", line.hud);
+sheet.innerHTML =
+  '<header><i class="roundel"></i><div><strong id="metro-title"></strong><small></small></div>' +
+  '<button type="button" class="flip"><svg viewBox="0 0 24 24"><path d="M4 8h15l-4-4M20 16H5l4 4" /></svg></button>' +
+  '<button type="button" class="dismiss" popovertarget="metro-sheet" popovertargetaction="hide">×</button></header>' +
+  '<p class="bound"></p><ol class="line"></ol><p class="trip" hidden><span></span><button type="button" data-cancel></button></p>';
+sheet.querySelector(".roundel")!.textContent = line.letter;
+sheet.querySelector("#metro-title")!.textContent = lineName;
+sheet.querySelector("header small")!.textContent = language === "en" ? line.ja : line.en;
+const flipBtn = sheet.querySelector<HTMLButtonElement>(".flip")!;
+const boundText = sheet.querySelector(".bound")!;
+const trip = sheet.querySelector<HTMLElement>(".trip")!;
+const cancelTrip = trip.querySelector<HTMLButtonElement>("[data-cancel]")!;
+cancelTrip.textContent = t("取消行程", "取り消す", "Cancel trip");
+flipBtn.setAttribute("aria-label", t("切換方向", "方向を変える", "Switch direction"));
+flipBtn.title = flipBtn.getAttribute("aria-label")!;
+sheet.querySelector(".dismiss")!.setAttribute("aria-label", t("關閉", "閉じる", "Close"));
+const stationButtons = lineStops.map((stop) => {
+  const item = document.createElement("li");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.to = stop.code;
+  const dot = document.createElement("i"),
+    code = document.createElement("b"),
+    name = document.createElement("span"),
+    other = document.createElement("em"),
+    note = document.createElement("small");
+  code.textContent = stop.code;
+  name.textContent = stopName(stop);
+  other.textContent = language === "en" ? stop.ja : stop.en;
+  button.append(dot, code, name, other, note);
+  item.append(button);
+  sheet.querySelector(".line")!.append(item);
+  return button;
+});
+el("world").append(sheet);
 link("explore").href = exploreUrl(day ? { jump: "central" } : { open: "world" });
 link("cross").textContent = day
   ? t("新宿地下街 · 大江戶線", "新宿地下街 · 大江戸線", "Shinjuku · Oedo Line")
@@ -607,13 +692,40 @@ async function play() {
   let path: T.Vector3[] = [];
   let destination = goal;
   let returnJR = false;
+  // The stop picked while the cat walks to the boarding point, or -1.
+  let pending = -1;
   // At the away station the square overlaps the platform in plan; compare levels too.
   const atMetro = () =>
     body.position.x > 0 &&
     layout.bottom - body.position.z >= wing.end &&
     (!service.away || body.position.y < -drop - wing.rise);
   const subway = inside.subway;
-  let remote: ReturnType<typeof awayStation> | undefined;
+  // Away stops built so far. The ride warms up the stops it passes, one build
+  // per frame; when it ends, every stop but the current one is released.
+  const remotes = new Map<number, AwayStation>();
+  const warm: { index: number; square: boolean }[] = [];
+  function remoteAt(index: number) {
+    let remote = remotes.get(index);
+    if (!remote) {
+      remote = awayStation(spec, low, index);
+      subway.platform.add(remote.root);
+      remotes.set(index, remote);
+    }
+    return remote;
+  }
+  function prune() {
+    warm.length = 0;
+    for (const [index, remote] of remotes)
+      if (index !== service.at) {
+        remote.dispose();
+        remotes.delete(index);
+      }
+  }
+  function prepare(to: number) {
+    const step = Math.sign(to - service.at);
+    for (let i = service.at + step; i !== to + step; i += step) if (i > 0) warm.push({ index: i, square: false });
+    if (to > 0) warm.push({ index: to, square: true });
+  }
   const here = (): Spot => ({
     x: body.position.x,
     depth: layout.bottom - body.position.z,
@@ -622,11 +734,14 @@ async function play() {
   const toWorld = (s: Spot) => new T.Vector3(s.x, s.y - drop, layout.bottom - s.depth);
   const awayStops = remoteStops.map(toWorld);
   // At E28 the two side stops look a few metres along the facade (3/4 view)
-  // instead of square-on at the long civic walls. Y10 keeps its shopfronts square.
-  const awaySights = remoteStops.map((s) => {
-    const along = !day && s.lookX !== s.x ? 5.5 : 0;
-    return { x: s.x, z: -s.depth, lookX: s.lookX, lookZ: -(s.lookDepth + along), lift: s.lift };
-  });
+  // instead of square-on at the long civic walls. Every other square is square-on.
+  const sightsFor = (along: number) =>
+    remoteStops.map((s) => {
+      const turn = s.lookX !== s.x ? along : 0;
+      return { x: s.x, z: -s.depth, lookX: s.lookX, lookZ: -(s.lookDepth + turn), lift: s.lift };
+    });
+  const squareOn = sightsFor(0),
+    civic = sightsFor(5.5);
   let awayNext = 0,
     awayReached = -1;
   // Floor under a point, on the cat's own level at the away station.
@@ -636,6 +751,9 @@ async function play() {
     auto = false;
     service.cancel();
     returnJR = false;
+    pending = -1;
+    // A cancelled trip no longer needs the stops it warmed up.
+    if (!service.riding) prune();
   }
   function guide(to = goal) {
     if (service.riding) return;
@@ -649,14 +767,78 @@ async function play() {
     destination = to;
     if (!auto) toast(t("請移動到通道後再試", "通路に移動してください", "Move onto the path and try again"));
   }
-  // At the away station the walk to the boarding point starts from anywhere.
-  function board(jr = false) {
-    if (service.riding || !(atMetro() || service.away)) return;
-    if (body.position.distanceTo(queue) > 0.21) guide(queue);
-    else service.request();
-    returnJR = jr;
+  // Walk to the boarding point, then ride to stop `to`; by default one stop
+  // on in the current direction. At the away station the walk starts from
+  // anywhere. Repeating the same choice changes nothing.
+  function board(to = service.onward, jr = false) {
+    if (transfer || service.riding || !(atMetro() || service.away) || to === service.at || !lineStops[to]) return;
+    const same = jr === returnJR && (service.waiting ? service.target === to : auto && destination === queue && pending === to);
+    if (same) return;
     wayfinding.hidePopover?.();
+    if (body.position.distanceTo(queue) > 0.21) {
+      guide(queue);
+      if (!auto) return;
+      pending = to;
+    } else if (!service.request(to)) return;
+    returnJR = jr;
+    prepare(to);
   }
+  // Leave the train at the stop it stands at, on the way to somewhere else.
+  function alightHere() {
+    if (!service.alight()) return;
+    returnJR = false;
+    remoteAt(service.target).open();
+    audio.melody([880, 659, 784]);
+  }
+  const openMap = () => {
+    if (!mapBtn.hidden && !sheet.matches(":popover-open")) sheet.showPopover();
+  };
+  for (const [i, button] of stationButtons.entries())
+    button.onclick = () => {
+      sheet.hidePopover();
+      board(i);
+    };
+  cancelTrip.onclick = () => {
+    sheet.hidePopover();
+    // Too late once the doors take the rider; a stale click keeps the trip.
+    if (!service.riding) cancelWalk();
+  };
+  flipBtn.onclick = () => {
+    if (service.turnAround()) renderSheet();
+  };
+  // The line strip reads in the travel direction: the stops ahead on the right.
+  function renderSheet() {
+    const at = service.at,
+      bound = service.bound;
+    const chosen = service.waiting ? service.target : pending;
+    const end = lineStops[bound > 0 ? lastStop : 0]!;
+    sheet.dataset.bound = String(bound);
+    boundText.textContent = t("往" + end.zh + "方向", end.ja + " 方面", "Toward " + end.en) + "  →";
+    flipBtn.disabled = at === 0 || at === lastStop || chosen >= 0;
+    flipBtn.setAttribute("aria-pressed", String(bound < 0));
+    for (const [i, button] of stationButtons.entries()) {
+      const stop = lineStops[i]!;
+      const current = i === at;
+      const hops = Math.abs(i - at);
+      button.disabled = current;
+      if (current) button.setAttribute("aria-current", "location");
+      else button.removeAttribute("aria-current");
+      button.setAttribute("aria-pressed", String(i === chosen));
+      button.querySelector("small")!.textContent = current
+        ? t("目前位置", "現在地", "You are here")
+        : t(hops + " 站", hops + " 駅", hops === 1 ? "1 stop" : hops + " stops");
+      button.setAttribute(
+        "aria-label",
+        current
+          ? stopName(stop) + " " + stop.code + " · " + t("目前位置", "現在地", "You are here")
+          : t("搭乘到 ", "乗車 ", "Ride to ") + stopName(stop) + " " + stop.code + " · " + button.querySelector("small")!.textContent,
+      );
+    }
+    trip.hidden = chosen < 0;
+    const to = lineStops[chosen];
+    if (to) trip.querySelector("span")!.textContent = "→ " + to.code + "  " + stopName(to);
+  }
+  sheet.addEventListener("toggle", renderSheet);
   function visitStop(index: number) {
     if (service.riding || service.away) return;
     const target = stops[index]!;
@@ -698,7 +880,7 @@ async function play() {
   function visit() {
     if (transfer || service.riding) return;
     if (auto || service.waiting) return cancelWalk();
-    if (service.away) return board(true);
+    if (service.away) return board(0, true);
     guide(body.position.z < layout.gates ? upstairs : arcadeGoal);
   }
   passageBtn.onclick = visit;
@@ -707,7 +889,7 @@ async function play() {
   };
   function action() {
     if (transfer) return;
-    if (service.riding) return changeView();
+    if (service.riding) return service.canAlight ? alightHere() : changeView();
     if (auto || service.waiting) return cancelWalk();
     if (atMetro()) return board();
     if (service.away) return visitAway(awayNext);
@@ -847,6 +1029,7 @@ async function play() {
     if (e.code === "KeyE") action();
     if (e.code === "KeyG") visit();
     if (e.code === "KeyL") (service.away ? exitBtn : circuitBtn).click();
+    if (e.code === "KeyR" && !mapBtn.hidden) sheet.togglePopover();
     if (e.code === "Space") {
       cat.meow?.();
       crowd.meow();
@@ -903,10 +1086,13 @@ async function play() {
     const front = frontHit(ray.intersectObject(atMetro() || service.away ? subway.root : inside.hall));
     if (!front) return;
     if (service.away) {
-      // Exit plates and the station name start the walk up; Metro plates walk back to the train.
+      // Exit plates and the station name start the walk up. Metro plates in
+      // the hall offer the line map; the platform sign and edge board onward.
       const { awayStop, toMetro, board: sign } = front.object.userData;
       if (typeof awayStop === "number") visitAway(awayStop);
-      else if (toMetro || sign || (atMetro() && layout.bottom - front.point.z > wing.limit - 0.16)) board();
+      // Opened after this tap, so its release doesn't light-dismiss the sheet.
+      else if (toMetro) window.setTimeout(openMap);
+      else if (sign || (atMetro() && layout.bottom - front.point.z > wing.limit - 0.16)) board();
       return;
     }
     if (atMetro()) {
@@ -1038,7 +1224,7 @@ async function play() {
         wanted += Math.atan2(Math.sin(shopYaw - wanted), Math.cos(shopYaw - wanted)) * turn;
       }
       if (destination === queue && pos.distanceTo(destination) < 1.2) wanted = 0;
-      const awaySight = awaySights[awayStops.indexOf(destination)];
+      const awaySight = (lineStops[service.at]!.code === "E28" ? civic : squareOn)[awayStops.indexOf(destination)];
       const stop = sights[stops.indexOf(destination)] ?? awaySight;
       let aim = first ? -0.05 : 0.036;
       if (stop) {
@@ -1078,7 +1264,8 @@ async function play() {
     near = range < 1.11;
     if (auto && destination.distanceTo(pos) < (destination === goal ? 1.11 : 0.21)) {
       auto = false;
-      if (destination === queue) service.request();
+      if (destination === queue && pending >= 0) service.request(pending);
+      pending = -1;
       const reached = awayStops.indexOf(destination);
       if (reached >= 0) {
         awayReached = reached;
@@ -1125,7 +1312,9 @@ async function play() {
     target.style.transform = `translate(${((pin.x + 1) * innerWidth) / 2}px,${((1 - pin.y) * innerHeight) / 2}px) translate(-50%,-100%)`;
     target.querySelector("b")!.textContent = Math.ceil(range) + " m";
   }
-  let last = "";
+  let last = "",
+    shownIdentity = "",
+    shownSheet = "";
   function step(now: number) {
     const dt = T.MathUtils.clamp((now - previous) / 1000, 0.001, 0.064);
     previous = now;
@@ -1149,7 +1338,19 @@ async function play() {
           keys.clear();
           stick.set(0, 0);
           audio.melody([660, 832, 990]);
+          sheet.hidePopover?.();
         } else if (service.phase === "arrived") audio.melody([988, 784, 880, 659]);
+        else if (service.phase === "stopped") {
+          // A stop on the way: through riders stay aboard unless they get off.
+          audio.melody([880, 740]);
+          toast(
+            stopName(lineStops[service.here]!) +
+              " · " +
+              (matchMedia("(pointer:coarse)").matches
+                ? t("點「下車」可在此下車", "「降りる」で下車", "Tap Get off to leave here")
+                : t("按 E 在此下車", "E でこの駅で降りる", "Press E to get off here")),
+          );
+        }
       } else if (doors === 1 && service.doors < 1) audio.melody([784, 620]);
       else if (doors < 1 && service.doors === 1) audio.melody([659, 988]);
     }
@@ -1180,15 +1381,20 @@ async function play() {
     if (service.riding) subwayRide(dt);
     else if (!strolling) {
       if (phase === "alighting") {
+        // The ride ended this frame: start the new stop afresh.
         keys.clear();
         stick.set(0, 0);
         pitch = first ? -0.05 : 0.036;
+        lookAround = 0;
+        awayNext = 0;
+        awayReached = -1;
+        prune();
         if (returnJR) guide(upstairs);
         if (service.away) {
-          awayNext = 0;
-          awayReached = -1;
           toast(
-            exitLabel +
+            stopName(lineStops[service.at]!) +
+              " · " +
+              exitLabel +
               " ↑ · " +
               (matchMedia("(pointer:coarse)").matches
                 ? t("點「↩ JR」可返回", "「↩ JR」で戻れます", "Tap ↩ JR to go back")
@@ -1202,14 +1408,19 @@ async function play() {
     if (body.position.z < layout.bottom - wing.crossing + 6 && body.position.x > 0)
       crowd.inCar(inside.subway.car, seconds, service.speed * Math.sin(service.progress * 2 * Math.PI));
     if (inside.update(dt, body.position, crowd.travellers)) audio.melody([1047, 1568]);
-    // Build the away concourse and square once a ride is requested, and show
-    // them only while the Metro platform shows the away station.
-    if (!remote && (service.waiting || service.riding || service.away)) {
-      remote = awayStation(spec, low);
-      subway.platform.add(remote.root);
+    // Away stops: one warm-up build per frame. The stop beside the train must
+    // exist even before its turn, the square opens where the cat is, and only
+    // the stop the platform currently represents is shown and animated.
+    const job = warm.shift();
+    if (job) {
+      const remote = remoteAt(job.index);
+      if (job.square) remote.open();
     }
-    if (remote) {
-      remote.root.visible = subway.showingAway;
+    const shown = service.shown;
+    if (shown > 0) remoteAt(shown);
+    if (service.away && !service.riding) remoteAt(service.at).open();
+    for (const [index, remote] of remotes) {
+      remote.root.visible = index === shown;
       if (remote.root.visible && subway.root.visible)
         remote.update(dt, body.position.x, layout.bottom - body.position.z, body.position.y + drop);
     }
@@ -1242,26 +1453,44 @@ async function play() {
     const metro = district === 9;
     const onStreet = !away && (district === 8 || district >= 12);
     const boarding = service.riding || service.waiting;
-    const stationHere = lineStops[away ? 1 : 0];
-    const next = lineStops[away ? 0 : 1];
+    // Where the train stands or last left, the ride's end and its next stop.
+    const stationHere = lineStops[service.here]!;
+    const onward = lineStops[service.onward]!;
+    const rideTo = lineStops[boarding ? service.target : pending];
+    const upcoming = lineStops[service.next];
+    const loopNames = awayNames[lineStops[service.at]!.code] ?? [];
     const world = el("world");
     const linePhase = metro ? service.phase : "";
     // The whole away station carries the Metro identity, not just its platform.
     const metroId = metro || away;
-    if (world.dataset.metro !== linePhase || world.dataset.station !== (metroId ? stationHere.code : "JY" + number)) {
+    const identity = [linePhase, metroId ? stationHere.code : "", rideTo?.code, upcoming?.code, service.hops].join("|");
+    if (identity !== shownIdentity) {
+      shownIdentity = identity;
       world.dataset.metro = linePhase;
       world.dataset.station = metroId ? stationHere.code : "JY" + number;
-      el("prefix").textContent = metroId ? stationHere.code[0]! : "JY";
+      world.dataset.target = rideTo?.code ?? "";
+      world.dataset.next = upcoming?.code ?? "";
+      el("prefix").textContent = metroId ? line.letter : "JY";
       el("code").textContent = metroId ? stationHere.code.slice(1) : number;
-      el("ja").textContent = metroId ? stationHere.ja : lineStops[0].ja;
-      el("en").textContent = metroId ? stationHere.en : lineStops[0].en;
+      el("ja").textContent = metroId ? stationHere.ja : lineStops[0]!.ja;
+      el("en").textContent = metroId ? stationHere.en : lineStops[0]!.en;
       world.classList.toggle("onboard", service.riding);
       world.classList.toggle("subway", metroId);
-      world.style.setProperty("--line", day ? "#edbf70" : "#ff86af");
-      el("from-station").textContent = stationHere.code + "  " + stopName(stationHere);
-      el("next-station").textContent = next.code + "  " + stopName(next);
+      world.style.setProperty("--line", line.hud);
+      // The trip strip runs from where the ride began to where it ends, with
+      // a tick for every stop on the way.
+      const from = lineStops[service.at]!;
+      el("from-station").textContent = from.code + "  " + stopName(from);
+      el("next-station").textContent = rideTo ? rideTo.code + "  " + stopName(rideTo) : "";
+      const bar = el("travel").querySelector("div")!;
+      for (const tick of bar.querySelectorAll("b")) tick.remove();
+      for (let k = 1; k < service.hops; k++) {
+        const tick = document.createElement("b");
+        tick.style.left = (100 * k) / service.hops + "%";
+        bar.append(tick);
+      }
     }
-    if (service.riding) el("travel").style.setProperty("--done", String(service.offset / 112));
+    if (service.riding) el("travel").style.setProperty("--done", String(service.journey));
     const level = awayPlace
       ? remoteLevel(body.position.y + drop)
       : !offPlatform
@@ -1276,7 +1505,9 @@ async function play() {
         ? awayGateLabel
         : awayPlace === "stairs"
           ? stairsLabel
-          : squares[district]!
+          : awayPlace === "street"
+            ? plazaName(stationHere)
+            : squares[district]!
       : shop >= 0
         ? shopName(shop, language === "en")
         : depth >= wing.start && depth < wing.end
@@ -1291,6 +1522,15 @@ async function play() {
     const autoPassage = auto && destination !== goal;
     const track = offPlatform ? level + "　" + place : platformLabel;
     if (el("track").textContent !== track) el("track").textContent = track;
+    // The line map is offered on the home Metro platform and anywhere away.
+    const offerMap = !service.riding && !transfer && (away || metro);
+    const sheetKey = [service.at, service.bound, service.waiting ? service.target : pending, offerMap].join("|");
+    if (sheetKey !== shownSheet) {
+      shownSheet = sheetKey;
+      mapBtn.hidden = !offerMap;
+      if (!offerMap) sheet.hidePopover?.();
+      renderSheet();
+    }
     if (
       world.dataset.rail !== (boarding ? "busy" : away ? "away" : "home") ||
       el("world").dataset.zone !== zone ||
@@ -1305,7 +1545,7 @@ async function play() {
       exitBtn.dataset.stop = String(awayNext);
       // Away, one button leads up to the exit plaza and then around the square.
       exitBtn.hidden = !away || auto || boarding;
-      const exitText = level === "1F" ? awayNames[awayNext]! : exitLabel;
+      const exitText = level === "1F" ? (loopNames[awayNext] ?? exitLabel) : exitLabel;
       exitBtn.querySelector("span")!.textContent = exitText;
       label("exit", (level === "1F" ? t("帶路到", "案内", "Guide to ") : "") + exitText + " · L");
       el("world").dataset.district = String(district);
@@ -1348,21 +1588,23 @@ async function play() {
     const ride = stamps.has(number);
     const toShop = autoPassage ? shopAt(day, destination.x, destination.z - layout.bottom) : -1;
     const nextPlace =
-      awayNames[awayStops.indexOf(destination)] ??
+      loopNames[awayStops.indexOf(destination)] ??
       squares[stops.indexOf(destination)] ??
       (toShop >= 0 ? shopName(toShop, language === "en") : destination === arcadeGoal ? arcadeLabel : backLabel);
     const hint = red
       ? t("等綠燈", "信号待ち", "Walk signal in") + " " + signal.wait + " s"
       : service.riding
         ? service.phase === "boarding"
-          ? t("上車中", "乗車中", "Boarding")
+          ? t("上車中", "乗車中", "Boarding") + " → " + stopName(rideTo!)
           : service.phase === "running"
-            ? t("下一站 ", "次は ", "Next  ") + stopName(next)
-            : t("抵達 ", "到着 ", "Arrived  ") + stopName(next)
+            ? t("下一站 ", "次は ", "Next  ") + stopName(upcoming!)
+            : service.phase === "stopped"
+              ? stationHere.code + " " + stopName(stationHere) + " · " + t("下一站 ", "次は ", "next ") + stopName(upcoming!)
+              : t("抵達 ", "到着 ", "Arrived  ") + stopName(stationHere)
         : service.waiting
-          ? t("候車", "発車待ち", "Doors in") + " " + service.wait + " s"
+          ? "→ " + stopName(rideTo!) + " · " + t("候車", "発車待ち", "Doors in") + " " + service.wait + " s"
           : auto && destination === queue
-            ? t("前往候車線", "乗車位置へ", "Boarding point")
+            ? t("前往候車線", "乗車位置へ", "Boarding point") + (rideTo ? " → " + stopName(rideTo) : "")
             : metro && !auto
               ? service.doors === 1
                 ? t("車門已開", "ドア開", "Doors open")
@@ -1385,15 +1627,17 @@ async function play() {
                         : t("前往月台乘車處", "乗車位置へ", "Head to the train")
                       : t("尋找紅色集章台", "赤いスタンプ台へ", "Find the red desk");
     const title = service.riding
-      ? t("切換視角", "視点変更", "View")
+      ? service.canAlight
+        ? t("下車", "降りる", "Get off")
+        : t("切換視角", "視点変更", "View")
       : service.waiting
         ? t("取消", "中止", "Cancel")
         : metro && !auto
           ? language === "en"
-            ? "→ " + next.code
+            ? "→ " + onward.code
             : language === "ja"
-              ? next.ja + "へ"
-              : "搭往" + next.ja
+              ? onward.ja + "へ"
+              : "搭往" + onward.zh
           : onStreet && !auto
             ? t("逛街", "街歩き", "Stroll")
             : away && !auto
@@ -1418,7 +1662,7 @@ async function play() {
                     ? t("停止帶路", "中止", "Stop")
                     : t("帶路", "案内", "Guide");
     if (last !== hint + title) {
-      label("action", metro && !auto && !boarding ? title + " · " + next.en + " · E" : title + " · E");
+      label("action", metro && !auto && !boarding ? title + " · " + onward.en + " · E" : title + " · E");
       el("hint").textContent = hint;
       el("action").textContent = title;
       last = hint + title;

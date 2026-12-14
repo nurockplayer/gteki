@@ -412,8 +412,8 @@ export function release(root: T.Object3D) {
   root.traverse((o) => {
     if (o instanceof T.InstancedMesh) o.dispose();
     if (o instanceof Reflector) o.dispose();
-    if (o instanceof T.Mesh || o instanceof T.Sprite) {
-      if (o instanceof T.Mesh) geometries.add(o.geometry);
+    if (o instanceof T.Mesh || o instanceof T.Sprite || o instanceof T.Points) {
+      if (!(o instanceof T.Sprite)) geometries.add(o.geometry);
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m);
     }
   });
