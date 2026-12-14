@@ -13,7 +13,8 @@
 // change returns a restore, and `?skin=legacy` never runs the dresser.
 import * as THREE from "three";
 import { astraNoiseGLSL } from "./astraSkin.ts";
-import { FIXTURE_PITCH, HOUSING_LENGTH, ROW_PITCH, ceilingIndex, luminaireGrid, luminaires, rallyFinish } from "./astraKit.ts";
+import { poster } from "../../../../stations/shared/yamanote/graphics.ts";
+import { FIXTURE_PITCH, LAMP_LENGTH, ROW_PITCH, ceilingIndex, luminaireGrid, luminaires, rallyFinish } from "./astraKit.ts";
 
 /** What interior.ts publishes on `root.userData.astraDepato`. */
 interface DepatoPlan {
@@ -50,19 +51,27 @@ function fasciaColor(level: Level, listing: number | undefined) {
 const LIT = new THREE.Color(PAPER).multiplyScalar(2.1);
 /**
  * A counter takes its tenant's fascia paint (a little deeper, so the body reads as painted timber under the
- * cream top) and a lit strip tinted toward that paint, so a long aisle reads bay by bay, not as one brown band.
+ * cream top) and a warm white lit strip with only a breath of that paint, so a long aisle reads bay by bay
+ * while every strip stays the warm white of the ceiling pools. The strip is scaled so its brightest channel
+ * sits just above 1 (a lamp to the counter finish): pushed further, every channel clips and navy or teal
+ * strips print cold white.
  */
 const counterBody = (paint: THREE.Color) => paint.clone().lerp(new THREE.Color(WALNUT), 0.25).multiplyScalar(0.9);
+const WARM_STRIP = new THREE.Color(0xffe7be);
 function counterStrip(paint: THREE.Color) {
   const hue = paint.clone().multiplyScalar(1 / Math.max(paint.r, paint.g, paint.b, 1e-3));
-  return new THREE.Color(PAPER).lerp(hue, 0.4).multiplyScalar(2.1);
+  const strip = WARM_STRIP.clone().lerp(hue, 0.15);
+  // Keep it warm: red above green above blue, whatever the paint.
+  strip.g = Math.min(strip.g, strip.r * 0.85);
+  strip.b = Math.min(strip.b, strip.g * 0.68);
+  return strip.multiplyScalar(1.1 / Math.max(strip.r, strip.g, strip.b));
 }
 
 const wrap = (a: number, period: number) => ((a % period) + period) % period;
 
 /** Per store: the shared materials of its dressed floors. */
 interface StoreLook { alongOffset: number; glass: THREE.ShaderMaterial; shell: THREE.ShaderMaterial; floor: THREE.ShaderMaterial; display: THREE.ShaderMaterial; flights: THREE.ShaderMaterial;
-  frames: THREE.ShaderMaterial; rowOffset: number }
+  frames: THREE.ShaderMaterial; rowOffset: number; cases: THREE.ShaderMaterial; posters: THREE.MeshBasicMaterial | null }
 
 /** One dressed floor mesh: how to undo it, and what it added that must be released when the floor unloads. */
 interface Dressed { mesh: THREE.Object3D; undo(): void; release(): void }
@@ -163,8 +172,17 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
       mesh.visible = false;
       return { mesh, undo: () => { mesh.visible = true; }, release: () => {} };
     }
-    case "display":
-      return mesh instanceof THREE.InstancedMesh ? dressDisplay(mesh, store, level, look, highQuality) : null;
+    case "display": {
+      if (!(mesh instanceof THREE.InstancedMesh)) return null;
+      const d = dressDisplay(mesh, store, level, look, highQuality);
+      const posters = wallPosters(mesh, store, level, look);
+      if (!posters) return d;
+      mesh.parent!.add(posters);
+      return { mesh, undo: () => { d.undo(); posters.removeFromParent(); }, release: () => {
+        d.release(); posters.removeFromParent();
+        posters.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose(); });
+      } };
+    }
     case "tenant-signs":
     case "tenant-end-signs":
       return dressSigns(mesh, store, level);
@@ -226,6 +244,13 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
     colors.push(color);
     const level0 = p.y - level.y, axisAligned = Math.abs(q.w) > 0.999;
     if (!axisAligned) continue;
+    // A counter's plinth (the low dark box at its foot) runs exactly as long as the body above it, so their end
+    // faces share a plane and depth-fight into slanted wedges once the body is painted. Stand the plinth 1 cm
+    // proud at both ends, as it already is along the sides.
+    if (s.y <= 0.1 && level0 - s.y / 2 < 0.02 && Math.min(s.x, s.z) > 0.7 && Math.max(s.x, s.z) > 1) {
+      const proud = s.clone().add(s.x > s.z ? new THREE.Vector3(0.02, 0, 0) : new THREE.Vector3(0, 0, 0.02));
+      matrices[matrices.length - 1] = new THREE.Matrix4().compose(p, q, proud);
+    }
     // A counter body (the arrival test's rule): its tenant's paint, a lit strip under the top lip and, off the
     // phone budget, a brass kick. Each is one box a little wider than the body, so it shows on both long faces.
     // The tenant is the sign hung over the bay (the arrival tests hold a sign within 0.6 m of its bay).
@@ -395,12 +420,14 @@ function dressLeaves(mesh: THREE.Mesh, level: Level, look: StoreLook): Dressed {
     release: () => { frames.removeFromParent(); frames.geometry.dispose(); frames.dispose(); } };
 }
 
-/** Phones: one box per fixture, the dark housing with its cool diffuser painted on the underside (12 triangles). */
+/**
+ * Phones: one lit diffuser strip per fixture (2 triangles), seen from below; the dark housing is left to the
+ * high tier. A store as large as Tobu's 1F hangs several hundred fixtures, and boxes broke the phone budget.
+ */
 function phoneLuminaires(spots: THREE.Matrix4[], name: string) {
-  const geometry = new THREE.BoxGeometry(0.294, 0.12, HOUSING_LENGTH).translate(0, -0.06, 0);
-  const normal = geometry.attributes.normal!, colors = new Float32Array(normal.count * 3);
-  const housing = new THREE.Color(0x3a4248).multiplyScalar(0.6), lamp = COOL_LAMP;
-  for (let i = 0; i < normal.count; i++) colors.set((normal.getY(i) < -0.5 ? lamp : housing).toArray(), i * 3);
+  const geometry = new THREE.PlaneGeometry(0.2, LAMP_LENGTH).rotateX(Math.PI / 2).translate(0, -0.115, 0);
+  const colors = new Float32Array(geometry.attributes.position!.count * 3);
+  for (let i = 0; i < colors.length; i += 3) colors.set(COOL_LAMP.toArray(), i);
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, name: `${name}-luminaire` }), spots.length);
   spots.forEach((m, i) => mesh.setMatrixAt(i, m));
@@ -425,7 +452,124 @@ function storeLook(plan: DepatoPlan): StoreLook {
     display: counterMaterial(false),
     flights: counterMaterial(true),
     frames: rallyFinish("alloy", FRAME, { name: "astra-depato-frames" }),
+    cases: rallyFinish("alloy", CASE, { name: "astra-depato-poster-cases" }),
+    posters: posterMaterial(),
   };
+}
+
+/** The rally's ad-case alloy (concourse.ts exhibit cases, inkBlue). */
+const CASE = 0x223033;
+/** Poster face size (the rally's 1000×1460 poster sheet) and its case. */
+const POSTER_W = 0.8, POSTER_H = POSTER_W * 1.46, POSTER_Y = 1.3, CASE_DEPTH = 0.07, CASE_LIP = 0.05, POSTER_PITCH = 6.6;
+
+/** The rally's three fictional campaign posters (graphics.ts poster()) side by side in one sheet; null without a canvas. */
+function posterMaterial() {
+  const canvas = typeof document === "undefined" ? null : document.createElement("canvas") as HTMLCanvasElement;
+  const paint = canvas?.getContext("2d");
+  if (!canvas || !paint || typeof paint.createLinearGradient !== "function") return null;
+  const sheet = 0.36;
+  canvas.width = Math.ceil(3 * 1000 * sheet); canvas.height = Math.ceil(1460 * sheet);
+  for (let v = 0; v < 3; v++) {
+    paint.save(); paint.translate(v * 1000 * sheet, 0); paint.scale(sheet, sheet);
+    paint.beginPath(); paint.rect(0, 0, 1000, 1460); paint.clip();
+    poster(paint, v);
+    paint.restore();
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return new THREE.MeshBasicMaterial({ map, toneMapped: false, name: "astra-depato-posters" });
+}
+
+/**
+ * Long bare stretches of a floor's walls get the rally's treatment of a plain wall: framed campaign posters in
+ * dark alloy cases at a steady pitch (concourse.ts piers and exhibit cases). A stretch is bare when no counter,
+ * sign, frame or door stands within a metre of it; the posters hang in the floor's own group.
+ */
+function wallPosters(display: THREE.InstancedMesh, store: THREE.Object3D, level: Level, look: StoreLook): THREE.Group | null {
+  const shell = store.getObjectByName(`retail-shell-${level.level}`) as THREE.Mesh | undefined;
+  const floor = store.getObjectByName(`retail-floor-${level.level}`) as THREE.Mesh | undefined;
+  const group = display.parent;
+  if (!shell || !floor || !group) return null;
+  // Full-height wall faces of this floor, deduplicated (each face is two triangles).
+  const pos = shell.geometry.getAttribute("position"), index = shell.geometry.getIndex();
+  const vertex = (i: number) => new THREE.Vector3().fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(shell.matrixWorld);
+  const walls = new Map<string, { n: THREE.Vector3; t: THREE.Vector3; d: number; a: number; b: number }>();
+  const triangles = (index?.count ?? pos.count) / 3;
+  for (let k = 0; k < triangles; k++) {
+    const [v0, v1, v2] = [vertex(k * 3), vertex(k * 3 + 1), vertex(k * 3 + 2)];
+    const n = new THREE.Vector3().crossVectors(v1.clone().sub(v0), v2.clone().sub(v0)).normalize();
+    if (Math.abs(n.y) > 0.05) continue;
+    const low = Math.min(v0.y, v1.y, v2.y), high = Math.max(v0.y, v1.y, v2.y);
+    if (low > level.y + 0.3 || high < level.y + 2.2) continue;
+    n.y = 0; n.normalize();
+    const t = new THREE.Vector3(-n.z, 0, n.x);
+    const along = [v0, v1, v2].map((v) => v.dot(t));
+    const a = Math.min(...along), b = Math.max(...along), d = v0.dot(n);
+    const key = [n.x, n.z, d, a, b].map((x) => Math.round(x * 20)).join(",");
+    if (!walls.has(key)) walls.set(key, { n, t, d, a, b });
+  }
+  // What already stands against the walls: counters (by their boxes) and every other fitting of this floor.
+  const obstacles: THREE.Box3[] = [];
+  const m = new THREE.Matrix4(), box = new THREE.Box3(), unit = new THREE.Box3(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5));
+  for (let i = 0; i < display.count; i++) {
+    display.getMatrixAt(i, m);
+    obstacles.push(unit.clone().applyMatrix4(m.premultiply(display.matrixWorld)));
+  }
+  group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || o === display || o instanceof THREE.InstancedMesh || !/^retail-/.test(o.name)) return;
+    if (/^retail-(bays|downlights|shell|floor)-/.test(o.name)) return;
+    const p = o.geometry.getAttribute("position"), v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+      if (v.y > level.y + 0.05 && v.y < level.y + 2.4) obstacles.push(new THREE.Box3(v.clone(), v.clone()));
+    }
+  });
+  const down = new THREE.Raycaster(), spots: THREE.Matrix4[] = [];
+  const clear = (c: THREE.Vector3, t: THREE.Vector3) => {
+    box.makeEmpty().expandByPoint(c.clone().addScaledVector(t, -POSTER_W / 2 - 0.4)).expandByPoint(c.clone().addScaledVector(t, POSTER_W / 2 + 0.4));
+    box.min.y = level.y + 0.2; box.max.y = level.y + 2.3;
+    box.expandByVector(new THREE.Vector3(1, 0, 1));
+    return !obstacles.some((o) => o.intersectsBox(box));
+  };
+  for (const { n, t, d, a, b } of walls.values()) {
+    if (b - a < POSTER_W + 1.6) continue;
+    const count = Math.floor((b - a - 1.2) / POSTER_PITCH) + 1;
+    for (let j = 0; j < count; j++) {
+      const s = (a + b) / 2 + (j - (count - 1) / 2) * POSTER_PITCH;
+      const c = n.clone().multiplyScalar(d).addScaledVector(t, s);
+      c.y = level.y + POSTER_Y;
+      // Only the face that looks into the store: the floor lies a step out from it.
+      down.set(c.clone().addScaledVector(n, 0.8), new THREE.Vector3(0, -1, 0));
+      down.far = POSTER_Y + 0.3;
+      if (!down.intersectObject(floor, false).length || !clear(c, t)) continue;
+      const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+      spots.push(new THREE.Matrix4().compose(c.addScaledVector(n, CASE_DEPTH / 2), turn, new THREE.Vector3(1, 1, 1)));
+    }
+  }
+  if (!spots.length) return null;
+  const out = new THREE.Group();
+  out.name = `astra-depato-posters-${level.level}`;
+  const cases = new THREE.InstancedMesh(new THREE.BoxGeometry(POSTER_W + 2 * CASE_LIP, POSTER_H + 2 * CASE_LIP, CASE_DEPTH), look.cases, spots.length);
+  spots.forEach((s, i) => cases.setMatrixAt(i, s));
+  cases.computeBoundingSphere();
+  out.add(cases);
+  if (look.posters) {
+    // One merged face per case, each showing one of the three posters in turn.
+    const faces = spots.map((s, i) => {
+      const g = new THREE.PlaneGeometry(POSTER_W, POSTER_H).translate(0, 0, CASE_DEPTH / 2 + 0.004);
+      const uv = g.getAttribute("uv");
+      for (let k = 0; k < uv.count; k++) uv.setX(k, (uv.getX(k) + (i % 3)) / 3);
+      return g.applyMatrix4(s);
+    });
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute("position", new THREE.Float32BufferAttribute(faces.flatMap((g) => [...g.toNonIndexed().getAttribute("position").array]), 3));
+    merged.setAttribute("uv", new THREE.Float32BufferAttribute(faces.flatMap((g) => [...g.toNonIndexed().getAttribute("uv").array]), 2));
+    faces.forEach((g) => g.dispose());
+    out.add(new THREE.Mesh(merged, look.posters));
+  }
+  out.traverse((o) => { o.userData.astraDepato = true; });
+  return out;
 }
 
 /** Soffit and walls of one floor shell, told apart by the face normal; `astraFloor` is the floor's height. */
@@ -530,8 +674,28 @@ function floorMaterial(lampGLSL: string) {
  */
 function counterMaterial(vertexColors: boolean) {
   const finish = rallyFinish("paint", 0xffffff, { vertexColors, name: vertexColors ? "astra-depato-flights" : "astra-depato-display" });
+  const ivory = new THREE.Color(IVORY);
+  // Showcase walls (ivory boxes over 2 m, standing on the floor) are finished like the rally's piers and the
+  // store walls: a dark alloy skirt with a steel lip, the gold line and the navy band, by height up the box.
+  finish.vertexShader = finish.vertexShader
+    .replace("varying vec3 col, n, world;", "varying vec3 col, n, world;\n      varying float rise, tall;")
+    .replace("vec4 local = vec4(position,1.);", `vec4 local = vec4(position,1.);
+        rise = 0.; tall = 0.;
+        #ifdef USE_INSTANCING
+          tall = length(instanceMatrix[1].xyz);
+          rise = (position.y+.5)*tall;
+        #endif`);
   finish.fragmentShader = finish.fragmentShader
-    .replace("vec3 albedo = base*col;", "vec3 albedo = base*col;\n        bool lamp = max(col.r, max(col.g, col.b)) > 1.01;")
+    .replace("varying vec3 col, n, world;", "varying vec3 col, n, world;\n      varying float rise, tall;")
+    .replace("vec3 albedo = base*col;", `vec3 albedo = base*col;
+        bool lamp = max(col.r, max(col.g, col.b)) > 1.01;
+        if (tall > 2. && distance(col, vec3(${ivory.r.toFixed(4)},${ivory.g.toFixed(4)},${ivory.b.toFixed(4)})) < .02) {
+          float aa = max(fwidth(rise), .004);
+          albedo = mix(albedo, vec3(.051,.075,.087), 1.-smoothstep(.41-aa,.41+aa,rise));
+          albedo = mix(albedo, vec3(.5,.55,.55), smoothstep(.41-aa,.41+aa,rise)*(1.-smoothstep(.435-aa,.435+aa,rise)));
+          albedo = mix(albedo, vec3(.77,.42,.07), smoothstep(2.012-aa,2.012+aa,rise)*(1.-smoothstep(2.057-aa,2.057+aa,rise)));
+          albedo = mix(albedo, vec3(.05,.09,.2), smoothstep(2.087-aa,2.087+aa,rise)*(1.-smoothstep(2.237-aa,2.237+aa,rise)));
+        }`)
     .replace("c = mix(c, white*.26", "if (lamp) c = albedo;\n        c = mix(c, white*.26");
   return finish;
 }
