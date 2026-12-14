@@ -57,6 +57,7 @@ dressIkebukuroCentral	function	apps/web/src/explorer/astraIkebukuro.ts
 dressIkebukuroPiers	function	apps/web/src/explorer/astraIkebukuro.ts
 hallTriangles	function	apps/web/src/explorer/astraIkebukuro.ts
 inHall	function	apps/web/src/explorer/astraIkebukuro.ts
+skirtStrips	function	apps/web/src/explorer/astraIkebukuro.ts
 AxisField	interface	apps/web/src/explorer/astraKit.ts
 CeilingStrip	interface	apps/web/src/explorer/astraKit.ts
 CladdingBands	interface	apps/web/src/explorer/astraKit.ts
