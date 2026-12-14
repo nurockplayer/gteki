@@ -17,6 +17,8 @@ const LAMPS = 24;
 /** Rally night palette (kit.ts finishMaterial, city.ts, connections.ts street()). */
 const HAZE = new THREE.Color(0.048, 0.084, 0.15);
 const STEEL = 0xb4bec3, DARK = 0x21313b, LAMP = 0xffebc4, GOLD = 0xe9ad36, CURB = 0x989591;
+/** Kerb granite and road paint (the wet-road read: AD 2026-12-14). */
+const KERB = 0xaba79f, LINE = 0xd6d4cc;
 /** Fictional shop names and colours (the rally street's, connections.ts street()); no real brands. */
 const BOARDS = ["珈琲 夜汽車", "新宿電器", "夜明け食堂", "西口書房", "酒場 あかり", "手打そば", "らーめん 雨音", "古書 ほたる",
   "喫茶 ランプ", "薬 みどり堂", "やきとり 灯", "眼鏡 はるか", "靴 まちかど", "花 しずく", "パン 朝凪", "定食 こだま"];
@@ -167,7 +169,7 @@ function groundMaterial(road: boolean, shared: Uniforms, sheen: boolean) {
           float dirt = noise(p*1.6)+.38*noise(p*13.);
           vec3 base = ${lin(0x303946)}*(.62+.32*dirt+.43*chips-.29*smoothstep(.93,1.,chips));
           base = base*(vec3(.25,.35,.58)*.42+vec3(.75,.91,1.)*.17+lamp*.9);
-          base *= 1.-.32*pools;` : `
+          base *= 1.-.18*pools;` : `
           vec2 grid = p/vec2(.60,.9);
           vec2 d = abs(fract(grid+.5)-.5)/max(fwidth(grid),vec2(.0001));
           float line = 1.-smoothstep(.23,1.15,min(d.x,d.y));
@@ -398,13 +400,15 @@ function streetMirror(meshes: Array<[THREE.Mesh, number]>, planeY: number) {
         float grain = hash(floor(p*390.));
         vec2 uv = vMirror.xy/vMirror.w;
         vec2 warp = vec2(noise(p*62.),noise(p*37.))-.5;
-        uv += warp*mix(.03,.006,max(wet,pools))+vec2(0.,(grain-.5)*.004);
+        uv += warp*mix(.03,mix(.006,.014,vRoad),max(wet,pools))+vec2(0.,(grain-.5)*.004);
         vec3 r = vec3(0.);
-        // Wet stone smears each light into a vertical streak; standing pools stay sharper.
-        float spread = mix(.0045+.007*(1.-wet), .0016, pools);
+        // Wet stone smears each light into a vertical streak; standing pools on the paving stay sharper. The road is
+        // rough asphalt with a thin water film: smeared everywhere and much fainter, so the carriageway never reads as
+        // open water (AD 2026-12-14: Exit 1 street read as a canal).
+        float spread = mix(.0045+.007*(1.-wet), mix(.0016,.0045,vRoad), pools);
         for (int i=-3;i<=3;i++) r += texture2D(tDiffuse, uv+vec2(0.,float(i)*spread)).rgb/7.;
-        float f = mix(.015+fres*.04+wet*.025+pools*.11, .01+fres*.03+wet*.02+pools*.09, vRoad)*strength;
-        vec3 hi = max(r-.5,0.)*.09*strength;
+        float f = mix(.01+fres*.026+wet*.018+pools*.065, .004+fres*.012+wet*.008+pools*.028, vRoad)*strength;
+        vec3 hi = max(r-.5,0.)*mix(.06,.025,vRoad)*strength;
         gl_FragColor = vec4(r*f+hi, 1.-f);
       }`,
   };
@@ -601,6 +605,11 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
     // low glass between them and a steel top rail.
     const corners: THREE.Vector2[] = [];
     const ends = new Map<string, THREE.Vector2>();
+    // Distance to the nearest kerb line (metres): lane dashes keep 3 m from every kerb, so they never reach the pavement.
+    const kerbLines = plan.kerbs.filter(([ax, ay, bx, by]) => Math.hypot((ax! + bx!) / 2 - plan.exit1!.x, (ay! + by!) / 2 - plan.exit1!.y) <= DRESS_RADIUS + 40)
+      .map(([ax, ay, bx, by]) => new THREE.Line3(new THREE.Vector3(ax!, ay!, 0), new THREE.Vector3(bx!, by!, 0)));
+    const closest = new THREE.Vector3();
+    const kerbClearance = (p: THREE.Vector2) => Math.min(...kerbLines.map((l) => l.closestPointToPoint(new THREE.Vector3(p.x, p.y, 0), true, closest).distanceTo(new THREE.Vector3(p.x, p.y, 0))));
     for (const [ax, ay, bx, by] of plan.kerbs) {
       const a = new THREE.Vector2(ax!, ay!), c = new THREE.Vector2(bx!, by!);
       const length = a.distanceTo(c);
@@ -610,6 +619,22 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
       const key = `${ax!.toFixed(2)},${ay!.toFixed(2)}`, before = ends.get(key);
       if (before && before.dot(u) < Math.cos(THREE.MathUtils.degToRad(40))) corners.push(a.clone());
       ends.set(`${bx!.toFixed(2)},${by!.toFixed(2)}`, u);
+      // A wet road, not a canal (AD 2026-12-14): a pale granite kerb cased over the station's low stone kerb, a white
+      // edge line 0.5 m into the carriageway and, where the road is wide enough, a dashed lane line 3.25 m out.
+      // Decorative like surface-street.ts markings, not a sourced lane plan. The road lies left of each edge.
+      const yaw = Math.atan2(u.y, u.x), road = new THREE.Vector2(-u.y, u.x);
+      const kerbMid = a.clone().addScaledVector(u, length / 2);
+      b.box(kerbMid.x, 0.035, -kerbMid.y, length + 0.02, 0.19, 0.2, KERB, "paint", 0, yaw);
+      if (length >= 4) {
+        const edge = kerbMid.clone().addScaledVector(road, 0.5);
+        b.box(edge.x, -0.052, -edge.y, length - 1.2, 0.012, 0.15, LINE, "paint", 0, yaw);
+        for (let d = 1; d + 4 <= length; d += 8) {
+          const p0 = a.clone().addScaledVector(u, d).addScaledVector(road, 3.25), p1 = p0.clone().addScaledVector(u, 3);
+          if ([0, 0.5, 1].some((s) => kerbClearance(p0.clone().lerp(p1, s)) < 3)) continue;
+          const dash = p0.clone().lerp(p1, 0.5);
+          b.box(dash.x, -0.052, -dash.y, 3, 0.012, 0.13, LINE, "paint", 0, yaw);
+        }
+      }
       if (length < 2.2) continue;
       // The pad rails already close the Exit 1 landing; a second row there would fence the opening shot.
       const top = new THREE.Vector2(plan.exit1!.x + plan.exit1!.ux * plan.exit1!.halfLength, plan.exit1!.y + plan.exit1!.uy * plan.exit1!.halfLength);

@@ -17,6 +17,8 @@ import {
 const CEILING_BAND: [number, number] = [2.2, 7];
 /** The real Oedo line colour (stations/shinjuku/scene/palette.ts OEDO_MAGENTA). */
 const OEDO = 0xb0186f;
+/** Mirror smear on the concourse floors (the Ikebukuro halls' MIRROR_BLUR). */
+const MIRROR_BLUR = 2.2;
 
 /** Rally finish per Shinjuku fitting material (build.ts `mat.*`, exit-look.ts GLB names). */
 const FITTINGS: Record<string, [RallyFinish, number]> = {
@@ -136,8 +138,10 @@ export function dressShinjukuLower(root: THREE.Object3D, camera: THREE.Camera, s
       swap(mesh, twin);
     }
     if (reflect) {
-      // Eye bands stay clear of the next level's, so at most one mirror renders.
-      const overlay = eyeLevelMirror(mirrorFloor(floors, floorY, `astra-${label}-mirror`), camera, floorY - 0.5, floorY + 5.5);
+      // Eye bands stay clear of the next level's, so at most one mirror renders. Grey and widely smeared like the
+      // Ikebukuro halls' mirror (#2215): the warm luminaire rows otherwise print as painted lines on the stone.
+      const overlay = eyeLevelMirror(mirrorFloor(floors, floorY, `astra-${label}-mirror`, { neutral: 1, blur: MIRROR_BLUR }),
+        camera, floorY - 0.5, floorY + 5.5);
       level.attach(overlay);
       added.push(overlay);
     }
