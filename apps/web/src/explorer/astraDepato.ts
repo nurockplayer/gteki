@@ -7,8 +7,8 @@
 //   accent band (rally piers and walls);
 // - the flat downlight discs and ceiling ribs give way to rows of cased luminaires (astraKit luminaires());
 // - floor: honed stone tile with crisp pools under the luminaires (no mirror: its blur smeared into streaks);
-// - counters and fascias in the rally arcade/market language: walnut bodies, brass posts and kicks, cream tops,
-//   warm lit strips under each counter top and fascia (arcade.ts display(), market.ts stall()).
+// - counters and fascias in the rally arcade/market language: bodies in their tenant's fascia paint, brass posts
+//   and kicks, cream tops, lit strips under each counter top and fascia (arcade.ts display(), market.ts stall()).
 // Look only: tenant names, sign text, counter positions, floor geometry, walk and routing are untouched. Every
 // change returns a restore, and `?skin=legacy` never runs the dresser.
 import * as THREE from "three";
@@ -35,7 +35,7 @@ const FASCIA_INK = 0xfff0c7;
  * tenant's own colour. Each category has a few tones that alternate by listing, so a long run is not one slab.
  */
 const FASCIA: Array<[RegExp, number[]]> = [
-  [/化粧|コスメ|美容|香水|フレグランス|beauty|cosmetic|fragrance/i, [0x314f67, 0x1b3c36, 0x332c39]],
+  [/化粧|コスメ|美容|エステ|香水|フレグランス|beauty|cosmetic|fragrance/i, [0x314f67, 0x1b3c36, 0x332c39]],
   [/時計|宝飾|ジュエリー|アクセサリー|眼鏡|メガネ|アイウェア|watch|jewel|accessor/i, [0x173e54, 0x332c39]],
   [/食|菓子|スイーツ|パン|茶|珈琲|コーヒー|カフェ|レストラン|弁当|すし|そば|food|sweets|cafe|bakery|dining/i, [0xa1492f, 0x8a343b, 0x416546]],
 ];
@@ -48,6 +48,15 @@ function fasciaColor(level: Level, listing: number | undefined) {
 }
 /** Lit instances carry a colour above 1: the counter finish draws them as lamps. */
 const LIT = new THREE.Color(PAPER).multiplyScalar(2.1);
+/**
+ * A counter takes its tenant's fascia paint (a little deeper, so the body reads as painted timber under the
+ * cream top) and a lit strip tinted toward that paint, so a long aisle reads bay by bay, not as one brown band.
+ */
+const counterBody = (paint: THREE.Color) => paint.clone().lerp(new THREE.Color(WALNUT), 0.25).multiplyScalar(0.9);
+function counterStrip(paint: THREE.Color) {
+  const hue = paint.clone().multiplyScalar(1 / Math.max(paint.r, paint.g, paint.b, 1e-3));
+  return new THREE.Color(PAPER).lerp(hue, 0.4).multiplyScalar(2.1);
+}
 
 const wrap = (a: number, period: number) => ((a % period) + period) % period;
 
@@ -158,7 +167,7 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
       return mesh instanceof THREE.InstancedMesh ? dressDisplay(mesh, store, level, look, highQuality) : null;
     case "tenant-signs":
     case "tenant-end-signs":
-      return dressSigns(mesh, level);
+      return dressSigns(mesh, store, level);
     case "leaves":
       return dressLeaves(mesh, level, look);
     case "frames":
@@ -169,6 +178,10 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
       return null;
   }
 }
+
+/** A fascia board high on a counter (builder instance scale), which the dresser paints in its tenant's colour. */
+const isFasciaBoard = (above: number, s: THREE.Vector3) =>
+  above > 1.6 && s.y > 0.25 && s.y < 0.6 && Math.min(s.x, s.z) < 0.6 && Math.max(s.x, s.z) > 1;
 
 /**
  * Counters and fascias: the old instances recoloured to the rally's walnut, brass and cream, plus warm lit
@@ -213,15 +226,24 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
     colors.push(color);
     const level0 = p.y - level.y, axisAligned = Math.abs(q.w) > 0.999;
     if (!axisAligned) continue;
-    // A counter body (the arrival test's rule): a warm strip under the top lip and, off the phone budget, a brass
-    // kick. Each is one box a little wider than the body, so it shows on both long faces.
+    // A counter body (the arrival test's rule): its tenant's paint, a lit strip under the top lip and, off the
+    // phone budget, a brass kick. Each is one box a little wider than the body, so it shows on both long faces.
+    // The tenant is the sign hung over the bay (the arrival tests hold a sign within 0.6 m of its bay).
     if (s.x > 0.75 && s.z > 1 && s.y > 0.5 && s.y < 0.9) {
-      add(p.x, p.y + s.y / 2 - 0.05, p.z, s.x + 0.012, 0.024, s.z * 0.94, LIT);
+      let best = 1.6, listing: number | undefined;
+      for (const [centre, l] of plates) {
+        const d = Math.hypot(centre.x - p.x, centre.z - p.z);
+        if (d < best && centre.y > p.y) { best = d; listing = l; }
+      }
+      // Only bodies standing on the floor take the paint; the showcases' high back panels stay ivory.
+      const paint = listing === undefined || level0 > 1.2 ? null : fasciaColor(level, listing);
+      if (paint) colors[colors.length - 1] = counterBody(paint);
+      add(p.x, p.y + s.y / 2 - 0.05, p.z, s.x + 0.012, 0.024, s.z * 0.94, paint ? counterStrip(paint) : LIT);
       if (highQuality) add(p.x, p.y - s.y / 2 + 0.06, p.z, s.x + 0.008, 0.035, s.z * 0.98, brass);
     }
     // A fascia board high on a counter: its sign's paint, a warm lit strip under it and, off the phone budget, a
     // brass edge top and bottom, like the rally shop fascias.
-    if (level0 > 1.6 && s.y > 0.25 && s.y < 0.6 && Math.min(s.x, s.z) < 0.6 && Math.max(s.x, s.z) > 1) {
+    if (isFasciaBoard(level0, s)) {
       const alongX = s.x > s.z;
       let best = 0.8, listing: number | undefined;
       for (const [centre, l] of plates) {
@@ -253,41 +275,92 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
 /**
  * Tenant signs keep their atlas (the exact text the data gives) but print it the rally way: cream ink on the
  * fascia paint of the tenant's category. Ink is the atlas's dark glyphs; a painted backing becomes the paint.
+ * Lettering without a backing in the atlas sits on a physical board: on a fascia board (painted by dressDisplay)
+ * it prints cream; on a showcase's ivory back panel (Lumine and Esola showcases) it prints in the paint instead.
  */
-function dressSigns(mesh: THREE.Mesh, level: Level): Dressed | null {
+function dressSigns(mesh: THREE.Mesh, store: THREE.Object3D, level: Level): Dressed | null {
   const original = mesh.material as THREE.MeshBasicMaterial;
   if (!original.map) return null;
   const geometry = mesh.geometry, count = geometry.getAttribute("position").count;
   const listings = mesh.userData.listings as number[] | undefined;
-  const paint = new Float32Array(count * 3);
-  for (let v = 0; v < count; v++) paint.set(fasciaColor(level, listings?.[Math.floor(v / 6)]).toArray(), v * 3);
-  geometry.setAttribute("astraFascia", new THREE.BufferAttribute(paint, 3));
+  const paint = new Float32Array(count * 4);
+  const uv = geometry.getAttribute("uv");
+  const backed = backedSigns(original.map.image, uv, count / 6);
+  // Fascia boards of this floor (world centres), to tell a board behind clear lettering from an ivory panel.
+  const boards: THREE.Vector3[] = [];
+  const display = store.getObjectByName(`retail-display-${level.level}`);
+  if (display instanceof THREE.InstancedMesh) {
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    for (let i = 0; i < display.count; i++) {
+      display.getMatrixAt(i, m);
+      m.premultiply(display.matrixWorld).decompose(p, q, sc);
+      if (Math.abs(q.w) > 0.999 && isFasciaBoard(p.y - level.y, sc)) boards.push(p.clone());
+    }
+  }
+  const pos = geometry.getAttribute("position"), centre = new THREE.Vector3(), corner = new THREE.Vector3();
+  for (let k = 0; k < count / 6; k++) {
+    let mode = 1;
+    if (!backed[k]) {
+      centre.set(0, 0, 0);
+      for (let j = 0; j < 6; j++) centre.add(corner.fromBufferAttribute(pos, k * 6 + j));
+      centre.divideScalar(6).applyMatrix4(mesh.matrixWorld);
+      mode = boards.some((b) => Math.hypot(b.x - centre.x, b.z - centre.z) < 0.8 && Math.abs(b.y - centre.y) < 0.3) ? 0.5 : 0;
+    }
+    const color = fasciaColor(level, listings?.[k]).toArray();
+    for (let j = 0; j < 6; j++) paint.set([...color, mode], (k * 6 + j) * 4);
+  }
+  geometry.setAttribute("astraFascia", new THREE.BufferAttribute(paint, 4));
   const ink = new THREE.Color(FASCIA_INK);
   const material = new THREE.ShaderMaterial({
     name: "astra-depato-signs",
     uniforms: { map: { value: original.map } },
     side: original.side, transparent: original.transparent, depthWrite: original.depthWrite, forceSinglePass: original.forceSinglePass,
     vertexShader: /* glsl */ `
-      attribute vec3 astraFascia;
+      attribute vec4 astraFascia;
       varying vec3 fascia;
+      varying float backed;
       varying vec2 vUv;
       void main(){
-        fascia = astraFascia; vUv = uv;
+        fascia = astraFascia.rgb; backed = astraFascia.a; vUv = uv;
         gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D map;
       varying vec3 fascia;
+      varying float backed;
       varying vec2 vUv;
       void main(){
         vec4 t = texture2D(map, vUv);
         float ink = 1.-smoothstep(.1,.4,dot(t.rgb, vec3(.299,.587,.114)));
-        gl_FragColor = vec4(mix(fascia, vec3(${ink.r.toFixed(3)},${ink.g.toFixed(3)},${ink.b.toFixed(3)})*1.15, ink), t.a);
+        vec3 printed = mix(fascia, vec3(${ink.r.toFixed(3)},${ink.g.toFixed(3)},${ink.b.toFixed(3)})*1.15, ink);
+        // backed: paint ground, cream ink; .5: clear lettering on a painted board; 0: on an ivory panel.
+        vec3 cream = vec3(${ink.r.toFixed(3)},${ink.g.toFixed(3)},${ink.b.toFixed(3)})*1.15;
+        gl_FragColor = backed > .75 ? vec4(printed, t.a) : vec4(backed > .25 ? cream : fascia*.82, t.a);
         #include <colorspace_fragment>
       }`,
   });
   mesh.material = material;
   return { mesh, undo: () => { mesh.material = original; geometry.deleteAttribute("astraFascia"); }, release: () => material.dispose() };
+}
+
+/**
+ * Per sign face (six vertices each): does the atlas paint a backing under the text? The builder fills a backing
+ * for plain fascias and leaves showcase lettering on a clear ground, so the slot's corner texel tells them apart.
+ * Without a readable canvas (tests) every sign counts as backed.
+ */
+function backedSigns(image: unknown, uv: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, faces: number) {
+  const backed = new Array<boolean>(faces).fill(true);
+  const canvas = image as HTMLCanvasElement | undefined;
+  const paint = typeof canvas?.getContext === "function" ? canvas.getContext("2d", { willReadFrequently: true }) : null;
+  if (!paint || typeof paint.getImageData !== "function") return backed;
+  for (let k = 0; k < faces; k++) {
+    let u = 1, v = 0;
+    for (let j = 0; j < 6; j++) { u = Math.min(u, uv.getX(k * 6 + j)); v = Math.max(v, uv.getY(k * 6 + j)); }
+    const x = Math.min(canvas!.width - 1, Math.round(u * canvas!.width) + 2);
+    const y = Math.min(canvas!.height - 1, Math.round((1 - v) * canvas!.height) + 2);
+    backed[k] = paint.getImageData(x, y, 1, 1).data[3]! > 128;
+  }
+  return backed;
 }
 
 /**
