@@ -20,19 +20,39 @@ interface DepatoPlan {
   aisleX: number;
   stair: { x: number; from: number; to: number; width: number };
   levels: Array<{ level: string; y: number; clear: number; rooftop: boolean;
-    colors: { accent: string; trim: string; band: string | null; counter: string } }>;
+    colors: { accent: string; trim: string; band: string | null; counter: string }; categories: Array<string | null> }>;
 }
 type Level = DepatoPlan["levels"][number];
 
 /** Rally palette (inventory §1; arcade.ts, market.ts); the brass is muted so thin posts read as fittings, not orange paint. */
 const WALNUT = 0x5a3b2a, BRASS = 0x9c7a52, CREAM = 0xe1c7a4, IVORY = 0xd9d4c6, PAPER = 0xffce88, FRAME = 0x59443b;
+/** The rally's night lamps (inventory §1: lamps 0xe3f5ff), bright enough to read as linear runs. */
+const COOL_LAMP = new THREE.Color(0xe3f5ff).multiplyScalar(2.6);
+/** Fascia text: the rally's cream ink on shop paint (arcade.ts fascia #fff6dd). */
+const FASCIA_INK = 0xfff0c7;
+/**
+ * Fascia paints by tenant category, from the rally arcade's shop paints (arcade.ts brands): fictional, never a
+ * tenant's own colour. Each category has a few tones that alternate by listing, so a long run is not one slab.
+ */
+const FASCIA: Array<[RegExp, number[]]> = [
+  [/化粧|コスメ|美容|香水|フレグランス|beauty|cosmetic|fragrance/i, [0x314f67, 0x1b3c36, 0x332c39]],
+  [/時計|宝飾|ジュエリー|アクセサリー|眼鏡|メガネ|アイウェア|watch|jewel|accessor/i, [0x173e54, 0x332c39]],
+  [/食|菓子|スイーツ|パン|茶|珈琲|コーヒー|カフェ|レストラン|弁当|すし|そば|food|sweets|cafe|bakery|dining/i, [0xa1492f, 0x8a343b, 0x416546]],
+];
+const FASCIA_OTHER = [0x167479, 0x416546, 0x314f67];
+function fasciaColor(level: Level, listing: number | undefined) {
+  if (listing === undefined) return new THREE.Color(FASCIA_OTHER[0]);
+  const category = level.categories[listing] ?? "";
+  const tones = FASCIA.find(([test]) => test.test(category))?.[1] ?? FASCIA_OTHER;
+  return new THREE.Color(tones[listing % tones.length]);
+}
 /** Lit instances carry a colour above 1: the counter finish draws them as lamps. */
 const LIT = new THREE.Color(PAPER).multiplyScalar(2.1);
 
 const wrap = (a: number, period: number) => ((a % period) + period) % period;
 
 /** Per store: the shared materials of its dressed floors. */
-interface StoreLook { alongOffset: number; shell: THREE.ShaderMaterial; floor: THREE.ShaderMaterial; display: THREE.ShaderMaterial; flights: THREE.ShaderMaterial;
+interface StoreLook { alongOffset: number; glass: THREE.ShaderMaterial; shell: THREE.ShaderMaterial; floor: THREE.ShaderMaterial; display: THREE.ShaderMaterial; flights: THREE.ShaderMaterial;
   frames: THREE.ShaderMaterial; rowOffset: number }
 
 /** One dressed floor mesh: how to undo it, and what it added that must be released when the floor unloads. */
@@ -107,7 +127,7 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
     case "floor": {
       const d = swap(mesh, look.floor);
       if (!reflect || level.rooftop) return d;
-      const mirror = eyeLevelMirror(mirrorFloor([mesh], level.y, `astra-depato-mirror-${level.level}`, { strength: 0.95, neutral: 0.35 }),
+      const mirror = eyeLevelMirror(mirrorFloor([mesh], level.y, `astra-depato-mirror-${level.level}`, { strength: 0.7, neutral: 0.35, blur: 0.45 }),
         camera, level.y - 0.5, level.y + level.clear);
       mesh.parent!.add(mirror);
       const undo = d.undo;
@@ -128,6 +148,9 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
       mesh.visible = false;
       if (!spots.length) return { mesh, undo: () => { mesh.visible = true; }, release: () => {} };
       const fixtures = highQuality ? luminaires(spots, `astra-depato-${level.level}`) : phoneLuminaires(spots, `astra-depato-${level.level}`);
+      // The rally arcade's runs are cool white at night: recolour the kit's warm diffusers (the only colours above 1).
+      const color = fixtures.geometry.getAttribute("color") as THREE.BufferAttribute;
+      for (let i = 0; i < color.count; i++) if (color.getX(i) > 1) color.setXYZ(i, COOL_LAMP.r, COOL_LAMP.g, COOL_LAMP.b);
       mesh.parent!.add(fixtures);
       return { mesh, undo: () => { mesh.visible = true; fixtures.removeFromParent(); }, release: () => {
         fixtures.removeFromParent(); fixtures.geometry.dispose(); (fixtures.material as THREE.Material).dispose(); fixtures.dispose();
@@ -141,7 +164,12 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
       return { mesh, undo: () => { mesh.visible = true; }, release: () => {} };
     }
     case "display":
-      return mesh instanceof THREE.InstancedMesh ? dressDisplay(mesh, level, look, highQuality) : null;
+      return mesh instanceof THREE.InstancedMesh ? dressDisplay(mesh, store, level, look, highQuality) : null;
+    case "tenant-signs":
+    case "tenant-end-signs":
+      return dressSigns(mesh, level);
+    case "leaves":
+      return dressLeaves(mesh, level, look);
     case "frames":
       return swap(mesh, look.frames);
     case "escalators":
@@ -155,7 +183,19 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
  * Counters and fascias: the old instances recoloured to the rally's walnut, brass and cream, plus warm lit
  * strips under each counter top and fascia and a brass kick at each counter's foot, in one replacement draw.
  */
-function dressDisplay(mesh: THREE.InstancedMesh, level: Level, look: StoreLook, highQuality: boolean): Dressed {
+function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: Level, look: StoreLook, highQuality: boolean): Dressed {
+  // Fascia boards take their sign's paint: the sign faces (six vertices each, in listing order) sit just off the board.
+  const plates: Array<[THREE.Vector3, number]> = [];
+  const signs = store.getObjectByName(`retail-tenant-signs-${level.level}`) as THREE.Mesh | undefined;
+  const listings = signs?.userData.listings as number[] | undefined;
+  if (signs && listings) {
+    const pos = signs.geometry.getAttribute("position");
+    listings.forEach((listing, k) => {
+      const centre = new THREE.Vector3();
+      for (let j = 0; j < 6; j++) centre.add(new THREE.Vector3().fromBufferAttribute(pos, k * 6 + j));
+      plates.push([centre.divideScalar(6).applyMatrix4(signs.matrixWorld), listing]);
+    });
+  }
   const { accent, trim, band, counter } = level.colors;
   const near = (c: THREE.Color, hex: string | null) => {
     if (!hex) return false;
@@ -188,10 +228,20 @@ function dressDisplay(mesh: THREE.InstancedMesh, level: Level, look: StoreLook, 
       add(p.x, p.y + s.y / 2 - 0.05, p.z, s.x + 0.012, 0.024, s.z * 0.94, LIT);
       if (highQuality) add(p.x, p.y - s.y / 2 + 0.06, p.z, s.x + 0.008, 0.035, s.z * 0.98, brass);
     }
-    // A fascia board high on a counter: a warm lit strip under it, like the rally shop fascias.
+    // A fascia board high on a counter: its sign's paint, a warm lit strip under it and, off the phone budget, a
+    // brass edge top and bottom, like the rally shop fascias.
     if (level0 > 1.6 && s.y > 0.25 && s.y < 0.6 && Math.min(s.x, s.z) < 0.6 && Math.max(s.x, s.z) > 1) {
       const alongX = s.x > s.z;
+      let best = 0.8, listing: number | undefined;
+      for (const [centre, l] of plates) {
+        const d = Math.hypot(centre.x - p.x, centre.z - p.z);
+        if (d < best && Math.abs(centre.y - p.y) < 0.3) { best = d; listing = l; }
+      }
+      if (plates.length) colors[colors.length - 1] = fasciaColor(level, listing);
       add(p.x, p.y - s.y / 2 - 0.016, p.z, alongX ? s.x * 0.96 : s.x + 0.03, 0.022, alongX ? s.z + 0.03 : s.z * 0.96, LIT);
+      if (highQuality) for (const edge of [1, -1]) {
+        add(p.x, p.y + edge * (s.y / 2 - 0.006), p.z, s.x + 0.012, 0.014, s.z + 0.012, brass);
+      }
     }
   }
   const twin = new THREE.InstancedMesh(mesh.geometry, look.display, matrices.length);
@@ -209,11 +259,83 @@ function dressDisplay(mesh: THREE.InstancedMesh, level: Level, look: StoreLook, 
   };
 }
 
-/** Phones: one box per fixture, the dark housing with its warm diffuser painted on the underside (12 triangles). */
+/**
+ * Tenant signs keep their atlas (the exact text the data gives) but print it the rally way: cream ink on the
+ * fascia paint of the tenant's category. Ink is the atlas's dark glyphs; a painted backing becomes the paint.
+ */
+function dressSigns(mesh: THREE.Mesh, level: Level): Dressed | null {
+  const original = mesh.material as THREE.MeshBasicMaterial;
+  if (!original.map) return null;
+  const geometry = mesh.geometry, count = geometry.getAttribute("position").count;
+  const listings = mesh.userData.listings as number[] | undefined;
+  const paint = new Float32Array(count * 3);
+  for (let v = 0; v < count; v++) paint.set(fasciaColor(level, listings?.[Math.floor(v / 6)]).toArray(), v * 3);
+  geometry.setAttribute("astraFascia", new THREE.BufferAttribute(paint, 3));
+  const ink = new THREE.Color(FASCIA_INK);
+  const material = new THREE.ShaderMaterial({
+    name: "astra-depato-signs",
+    uniforms: { map: { value: original.map } },
+    side: original.side, transparent: original.transparent, depthWrite: original.depthWrite, forceSinglePass: original.forceSinglePass,
+    vertexShader: /* glsl */ `
+      attribute vec3 astraFascia;
+      varying vec3 fascia;
+      varying vec2 vUv;
+      void main(){
+        fascia = astraFascia; vUv = uv;
+        gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D map;
+      varying vec3 fascia;
+      varying vec2 vUv;
+      void main(){
+        vec4 t = texture2D(map, vUv);
+        float ink = 1.-smoothstep(.1,.4,dot(t.rgb, vec3(.299,.587,.114)));
+        gl_FragColor = vec4(mix(fascia, vec3(${ink.r.toFixed(3)},${ink.g.toFixed(3)},${ink.b.toFixed(3)})*1.15, ink), t.a);
+        #include <colorspace_fragment>
+      }`,
+  });
+  mesh.material = material;
+  return { mesh, undo: () => { mesh.material = original; geometry.deleteAttribute("astraFascia"); }, release: () => material.dispose() };
+}
+
+/**
+ * The open entrance leaves: rally glass in a slim alloy frame (arcade.ts shopfront glazing), so the leaf beside
+ * the arrival reads as a door, not a grey slab.
+ */
+function dressLeaves(mesh: THREE.Mesh, level: Level, look: StoreLook): Dressed {
+  const original = mesh.material;
+  mesh.material = look.glass;
+  const pos = mesh.geometry.getAttribute("position");
+  const spots: THREE.Matrix4[] = [];
+  const box = new THREE.Box3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  for (let k = 0; k + 5 < pos.count; k += 6) {
+    box.makeEmpty();
+    for (let j = 0; j < 6; j++) box.expandByPoint(a.fromBufferAttribute(pos, k + j).applyMatrix4(mesh.matrixWorld));
+    // A vertical leaf: its plan segment is the box diagonal (leaves stand on the floor, axis-free).
+    const v0 = new THREE.Vector3().fromBufferAttribute(pos, k).applyMatrix4(mesh.matrixWorld);
+    let far = v0;
+    for (let j = 1; j < 6; j++) { b.fromBufferAttribute(pos, k + j).applyMatrix4(mesh.matrixWorld); if (Math.hypot(b.x - v0.x, b.z - v0.z) > Math.hypot(far.x - v0.x, far.z - v0.z)) far = b.clone(); }
+    const yaw = Math.atan2(far.x - v0.x, far.z - v0.z), width = Math.hypot(far.x - v0.x, far.z - v0.z), height = box.max.y - box.min.y;
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const mid = (t: number, y: number) => new THREE.Vector3(v0.x + (far.x - v0.x) * t, y, v0.z + (far.z - v0.z) * t);
+    for (const t of [0, 1]) spots.push(new THREE.Matrix4().compose(mid(t, box.min.y + height / 2), turn, new THREE.Vector3(0.05, height, 0.05)));
+    for (const y of [box.min.y + 0.05, box.max.y - 0.03]) spots.push(new THREE.Matrix4().compose(mid(0.5, y), turn, new THREE.Vector3(0.04, y < box.min.y + 1 ? 0.1 : 0.06, width)));
+  }
+  const frames = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), look.frames, spots.length);
+  spots.forEach((m, i) => frames.setMatrixAt(i, m));
+  frames.name = `astra-depato-leaf-frames-${level.level}`;
+  frames.computeBoundingSphere();
+  mesh.parent!.add(frames);
+  return { mesh, undo: () => { mesh.material = original; frames.removeFromParent(); },
+    release: () => { frames.removeFromParent(); frames.geometry.dispose(); frames.dispose(); } };
+}
+
+/** Phones: one box per fixture, the dark housing with its cool diffuser painted on the underside (12 triangles). */
 function phoneLuminaires(spots: THREE.Matrix4[], name: string) {
   const geometry = new THREE.BoxGeometry(0.294, 0.12, HOUSING_LENGTH).translate(0, -0.06, 0);
   const normal = geometry.attributes.normal!, colors = new Float32Array(normal.count * 3);
-  const housing = new THREE.Color(0x3a4248).multiplyScalar(0.6), lamp = new THREE.Color(0xffe7be).multiplyScalar(2.3);
+  const housing = new THREE.Color(0x3a4248).multiplyScalar(0.6), lamp = COOL_LAMP;
   for (let i = 0; i < normal.count; i++) colors.set((normal.getY(i) < -0.5 ? lamp : housing).toArray(), i * 3);
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, name: `${name}-luminaire` }), spots.length);
@@ -233,6 +355,7 @@ function storeLook(plan: DepatoPlan): StoreLook {
     float alongDist(vec2 p){ return abs(mod(p.y-${alongOffset.toFixed(3)}+${(FIXTURE_PITCH / 2).toFixed(2)}, ${FIXTURE_PITCH.toFixed(2)})-${(FIXTURE_PITCH / 2).toFixed(2)}); }`;
   return {
     rowOffset, alongOffset,
+    glass: rallyFinish("glass", 0x9cbecc, { name: "astra-depato-glass" }),
     shell: shellMaterial(lampGLSL),
     floor: floorMaterial(lampGLSL),
     display: counterMaterial(false),
@@ -267,16 +390,16 @@ function shellMaterial(lampGLSL: string) {
         vec2 p = world.xz;
         float dist = distance(world, cameraPosition);
         float down = smoothstep(.85,.95,abs(N.y));
-        // Soffit: the rally canopy's warm timber boards, dark battens every .402 m along the aisle, light falling
-        // off between the luminaire rows.
+        // Soffit: the rally arcade's cool slatted ceiling (arcade frames): grey-blue slats along the aisle with deep
+        // dark gaps every .402 m, lit close to the luminaire runs and falling away between them.
         float across = p.x, along = p.y;
         float w = fwidth(across);
         float grain = noise(vec2(along*1.3, across*23.))*.2+noise(vec2(along*9., across*61.))*.08;
         float bd = abs(fract(across/.402)-.5)*.402;
-        float batten = 1.-smoothstep(.022-w, .022+w, bd);
-        float board = .9+.12*noise(vec2(floor(across/.402)*7.1, floor(along/2.4)));
-        vec3 wood = vec3(.307,.212,.133)*(.78+grain)*board;
-        vec3 soffit = mix(wood, vec3(.07,.04,.025), batten*.9)*(.5+.75*exp(-rowDist(p)*1.25));
+        float gap = 1.-smoothstep(.055-w, .055+w, bd);
+        float board = .92+.1*noise(vec2(floor(across/.402)*7.1, floor(along/2.4)));
+        vec3 slat = vec3(.1,.113,.125)*(.86+grain*.6)*board;
+        vec3 soffit = mix(slat, vec3(.012,.015,.019), gap)*(.45+1.1*exp(-rowDist(p)*1.15));
         // Walls: rally ivory on a 0.41 m dark alloy skirt with a steel lip, the gold line at 2.03 m and a calm navy band.
         float h = rise, aa = max(fwidth(h), .004);
         vec3 wall = vec3(.69,.66,.58)*(.92+.1*noise(vec2(p.x+p.y, h)*6.));
@@ -323,11 +446,11 @@ function floorMaterial(lampGLSL: string) {
         vec2 px = (.5-abs(fract(gv)-.5))/max(fwidth(gv),vec2(.0001));
         float grout = 1.-smoothstep(.18,.84,min(px.x,px.y));
         float tone = .75+.16*grain+.15*mott+.075*hash(floor(gv))-.155*grout;
-        vec3 tile = vec3(.31,.3,.285)*tone;
+        vec3 tile = vec3(.27,.265,.255)*tone;
         // Pools under each cased luminaire, a soft wash between the rows.
         float r = rowDist(p), a = alongDist(p);
         float pool = exp(-r*r*.55-a*a*.18);
-        tile *= .66+.42*pool+.08*exp(-r*.6);
+        tile *= .5+.62*pool+.1*exp(-r*.6);
         float fres = pow(1.-abs(V.y),3.);
         tile += vec3(1.,.86,.62)*pool*(.02+.18*fres);
         tile = mix(tile, vec3(1.,.985,.95)*.26, smoothstep(5.,48.,dist)*.33);
