@@ -45,7 +45,7 @@ it("guides from the station to public depato doors while keeping interior circul
   const router = createRouter(bundle);
   const station = "n:9ff85d09ae4e40469ec227099d95c775";
   const stores = [
-    "lumine-1-shinjuku", "lumine-2-shinjuku", "newoman-shinjuku",
+    "lumine-1-shinjuku", "lumine-2-shinjuku", "newoman-shinjuku", "lumine-est-shinjuku",
     "keio-shinjuku", "odakyu-shinjuku", "takashimaya-shinjuku",
   ];
 
@@ -75,7 +75,7 @@ it("guides from the station to public depato doors while keeping interior circul
 it("ends off-network depato guides on modeled streets with a straight-line door direction", async () => {
   const bundle = await previewBundle(loadShinjukuBundle().bundle);
   const router = createRouter(bundle);
-  for (const id of ["isetan-shinjuku-main", "isetan-shinjuku-mens", "lumine-est-shinjuku"]) {
+  for (const id of ["isetan-shinjuku-main", "isetan-shinjuku-mens"]) {
     const row = rollout.stores.find(store => store.id === id)!;
     const poi = bundle.pois.find(candidate => candidate.id === row.poiId)!;
     const route = router.route(row.streetApproach.exitNode, poi.connectorNodeIds);
@@ -83,15 +83,13 @@ it("ends off-network depato guides on modeled streets with a straight-line door 
     if (!route.ok) throw new Error(route.message);
 
     const points = routePolyline(bundle, route);
-    const maxNorth = id === "lumine-est-shinjuku" ? 410 : 290;
-    expect(Math.max(...points.map(point => point.y)), id).toBeLessThanOrEqual(maxNorth);
+    expect(Math.max(...points.map(point => point.y)), id).toBeLessThanOrEqual(290);
     expect(route.nodeIds, id).not.toContain(`depato-${id}-1F-door0`);
     const end = points.at(-1)!;
-    expect(end, id).toMatchObject(id === "lumine-est-shinjuku" ? { x: 182.5, y: 408 } : { x: 213.2, y: 278.4 });
+    expect(end, id).toMatchObject({ x: 213.2, y: 278.4 });
     const [doorX, doorZ] = row.entrance.point as [number, number];
     const distance = Math.round(Math.hypot(doorX - end.x, -doorZ - end.y));
-    const direction = id === "lumine-est-shinjuku" ? "北" : "北東";
     expect(describeRoute(bundle, route, "ja", poi).at(-1)?.text, id)
-      .toBe(`入口は${direction} 約${distance}m（未整備区間）`);
+      .toBe(`入口は北東 約${distance}m（未整備区間）`);
   }
 });
