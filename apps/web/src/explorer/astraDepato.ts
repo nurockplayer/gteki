@@ -6,14 +6,14 @@
 //   canopy, apps/web/src/yamanote/concourse.ts), ivory walls on a dark alloy skirt with the gold line and a calm
 //   accent band (rally piers and walls);
 // - the flat downlight discs and ceiling ribs give way to rows of cased luminaires (astraKit luminaires());
-// - floor: honed stone tile with pools under the luminaires and, on the high tier only, the rally's honed mirror;
+// - floor: honed stone tile with crisp pools under the luminaires (no mirror: its blur smeared into streaks);
 // - counters and fascias in the rally arcade/market language: walnut bodies, brass posts and kicks, cream tops,
 //   warm lit strips under each counter top and fascia (arcade.ts display(), market.ts stall()).
 // Look only: tenant names, sign text, counter positions, floor geometry, walk and routing are untouched. Every
 // change returns a restore, and `?skin=legacy` never runs the dresser.
 import * as THREE from "three";
 import { astraNoiseGLSL } from "./astraSkin.ts";
-import { FIXTURE_PITCH, HOUSING_LENGTH, ROW_PITCH, ceilingIndex, eyeLevelMirror, luminaireGrid, luminaires, mirrorFloor, rallyFinish } from "./astraKit.ts";
+import { FIXTURE_PITCH, HOUSING_LENGTH, ROW_PITCH, ceilingIndex, luminaireGrid, luminaires, rallyFinish } from "./astraKit.ts";
 
 /** What interior.ts publishes on `root.userData.astraDepato`. */
 interface DepatoPlan {
@@ -67,10 +67,9 @@ function attached(o: THREE.Object3D, root: THREE.Object3D) {
 }
 
 /** Dress the department-store floors that joined the station since the last pass; null when none did. */
-export function dressDepato(root: THREE.Object3D, camera: THREE.Camera, search: string, highQuality: boolean): (() => void) | null {
+export function dressDepato(root: THREE.Object3D, highQuality: boolean): (() => void) | null {
   // Floors that unloaded since the last pass: release what was added to them (mirror targets, fixture buffers).
   for (const d of live) if (!attached(d.mesh, root)) { d.release(); live.delete(d); }
-  const reflect = highQuality && new URLSearchParams(search).get("floor") !== "sheen";
   const done: Dressed[] = [];
   for (const store of root.children) {
     const plan = store.userData.astraDepato as DepatoPlan | undefined;
@@ -89,7 +88,7 @@ export function dressDepato(root: THREE.Object3D, camera: THREE.Camera, search: 
       const level = plan.levels.find((l) => l.level === name);
       if (!level) continue;
       for (const mesh of group) {
-        const d = dressMesh(mesh, store, level, plan, look, camera, highQuality, reflect);
+        const d = dressMesh(mesh, store, level, plan, look, highQuality);
         if (!d) continue;
         mesh.userData.astraDepato = true;
         done.push(d);
@@ -114,8 +113,8 @@ function swap(mesh: THREE.Mesh, material: THREE.Material, extra?: () => void): D
   return { mesh, undo: () => { mesh.material = original; extra?.(); }, release: () => {} };
 }
 
-function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: DepatoPlan, look: StoreLook, camera: THREE.Camera,
-  highQuality: boolean, reflect: boolean): Dressed | null {
+function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: DepatoPlan, look: StoreLook,
+  highQuality: boolean): Dressed | null {
   const kind = mesh.name.slice("retail-".length, mesh.name.lastIndexOf("-"));
   switch (kind) {
     case "shell": {
@@ -124,17 +123,9 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
       geometry.setAttribute("astraFloor", new THREE.BufferAttribute(new Float32Array(count).fill(level.y), 1));
       return swap(mesh, look.shell, () => geometry.deleteAttribute("astraFloor"));
     }
-    case "floor": {
-      const d = swap(mesh, look.floor);
-      if (!reflect || level.rooftop) return d;
-      const mirror = eyeLevelMirror(mirrorFloor([mesh], level.y, `astra-depato-mirror-${level.level}`, { strength: 0.7, neutral: 0.35, blur: 0.45 }),
-        camera, level.y - 0.5, level.y + level.clear);
-      mesh.parent!.add(mirror);
-      const undo = d.undo;
-      return { mesh, undo: () => { undo(); mirror.removeFromParent(); }, release: () => {
-        mirror.removeFromParent(); mirror.geometry.dispose(); mirror.dispose();
-      } };
-    }
+    case "floor":
+      // Honed stone on every tier: the rally kit's blurred mirror printed blotchy streaks on this tile.
+      return swap(mesh, look.floor);
     case "downlights": {
       // The discs give way to cased luminaires on the rally canopy's grid: rows along the aisle, one centred on
       // it, under the flat ceiling only. They hang in the floor's own group, so only the current floor draws them.
@@ -445,8 +436,8 @@ function floorMaterial(lampGLSL: string) {
         vec2 gv = p/.72;
         vec2 px = (.5-abs(fract(gv)-.5))/max(fwidth(gv),vec2(.0001));
         float grout = 1.-smoothstep(.18,.84,min(px.x,px.y));
-        float tone = .75+.16*grain+.15*mott+.075*hash(floor(gv))-.155*grout;
-        vec3 tile = vec3(.27,.265,.255)*tone;
+        float tone = .8+.12*grain+.05*mott+.075*hash(floor(gv))-.17*grout;
+        vec3 tile = vec3(.225,.222,.215)*tone;
         // Pools under each cased luminaire, a soft wash between the rows.
         float r = rowDist(p), a = alongDist(p);
         float pool = exp(-r*r*.55-a*a*.18);

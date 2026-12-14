@@ -86,7 +86,7 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     // Every pass: department-store floors (`?next=1`) load on approach and unload on leaving; new floor meshes dress once.
     id: "depato",
     stations: ["shinjuku", "ikebukuro"],
-    dress: ({ root, camera, search, highQuality }) => dressDepato(root, camera, search, highQuality),
+    dress: ({ root, highQuality }) => dressDepato(root, highQuality),
   },
 ];
 

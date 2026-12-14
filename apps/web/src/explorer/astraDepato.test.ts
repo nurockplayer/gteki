@@ -54,13 +54,13 @@ it("dresses Keio 1F within the phone budget and restores it", async () => {
     const before = budget();
     const floor = store.getObjectByName("retail-floor-1F") as THREE.Mesh;
     const original = floor.material;
-    const restore = dressDepato(scene.root, camera, "", false)!;
+    const restore = dressDepato(scene.root, false)!;
     const after = budget();
     console.info(`Keio 1F phone: ${before.triangles} → ${after.triangles} triangles, ${before.draws} → ${after.draws} draws`);
     expect(store.getObjectByName("astra-depato-1F-luminaires")).toBeDefined();
     expect(after.triangles).toBeLessThanOrEqual(32_000);
     expect(after.draws).toBeLessThanOrEqual(26);
-    expect(dressDepato(scene.root, camera, "", false), "a second pass finds nothing new").toBeNull();
+    expect(dressDepato(scene.root, false), "a second pass finds nothing new").toBeNull();
     restore();
     expect(floor.material).toBe(original);
     expect(budget()).toEqual(before);
