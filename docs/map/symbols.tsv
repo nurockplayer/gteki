@@ -61,6 +61,7 @@ hallTriangles	function	apps/web/src/explorer/astraIkebukuro.ts
 inHall	function	apps/web/src/explorer/astraIkebukuro.ts
 skirtStrips	function	apps/web/src/explorer/astraIkebukuro.ts
 dressIkebukuroStreet	function	apps/web/src/explorer/astraIkebukuroStreet.ts
+pavedAt	function	apps/web/src/explorer/astraIkebukuroStreet.ts
 AxisField	interface	apps/web/src/explorer/astraKit.ts
 CeilingStrip	interface	apps/web/src/explorer/astraKit.ts
 CladdingBands	interface	apps/web/src/explorer/astraKit.ts
