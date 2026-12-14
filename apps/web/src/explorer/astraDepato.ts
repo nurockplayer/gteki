@@ -309,7 +309,7 @@ function goodsShelves(p: THREE.Vector3, q: THREE.Quaternion, tone: THREE.Color, 
   }
 }
 
-/** Floors whose bare walls take garment wall bays (wallBays): `<store id>:<level>`. */
+/** Floors whose bare walls take stocked wall bays (wallBays): `<store id>:<level>`. */
 const WALL_BAY_FLOORS = new Set(["keio-shinjuku:2F", "keio-shinjuku:3F", "newoman-shinjuku:1F"]);
 /**
  * A wall bay's width along the wall and its depth out from the wall face: shallower than the walker's radius
@@ -372,6 +372,9 @@ function wallBays(display: THREE.InstancedMesh, store: THREE.Object3D, level: Le
   };
   const plan = (n: THREE.Vector2, d: number, u: number, out: number) => (n.x ? new THREE.Vector2(d + out, u) : new THREE.Vector2(u, d + out));
   const brass = new THREE.Color(BRASS), walnut = new THREE.Color(WALNUT), cream = new THREE.Color(CREAM), back = new THREE.Color(SHOP_BACK);
+  const aisleX = (store.userData.astraDepato as DepatoPlan).aisleX;
+  // A floor whose campaign is beauty (cosmetics and small goods, Keio 2F) stocks its wall bays with bags.
+  const smallGoods = aisleCampaign(level.categories) === BEAUTY;
   let bay = 0;
   for (const wall of segments) {
     const { d, a, b } = wall;
@@ -395,6 +398,8 @@ function wallBays(display: THREE.InstancedMesh, store: THREE.Object3D, level: Le
     const out = n.x || n.y;
     for (let u = a + 1 + BAY_WIDTH / 2; u <= b - 1 - BAY_WIDTH / 2; u += ROW_PITCH) {
       if (posters.some((s) => Math.abs(s - u) < BAY_WIDTH / 2 + POSTER_W / 2 + 0.4)) continue;
+      // The aisle-end campaign wall (wallPosters) where the main aisle meets this wall.
+      if (!n.x && Math.abs(u - aisleX) < BAY_WIDTH / 2 + END_BACK_W / 2 + 0.3) continue;
       const front = [plan(n, d, u - BAY_WIDTH / 2, 0), plan(n, d, u + BAY_WIDTH / 2, out * BAY_FRONT)];
       const area = new THREE.Box2().setFromPoints(front).expandByScalar(0.3);
       if (obstacles.some((o) => o.intersectsBox(area))) continue;
@@ -423,6 +428,19 @@ function wallBays(display: THREE.InstancedMesh, store: THREE.Object3D, level: Le
       for (let j = 0; j < 4; j++) {
         const h = 0.09 + 0.04 * ((j + bay) % 3);
         put((j - 1.5) * 0.46, 0.635 + h / 2, 0.14, 0.36, h, 0.2, new THREE.Color(STOCK[(j * 3 + bay) % STOCK.length]!));
+      }
+      if (smallGoods) {
+        // Two more shelves of bags (a body and, off the phone budget, a brass handle) instead of the garment bar.
+        for (const [k, sy] of [[0, 1.12], [1, 1.56]] as const) {
+          put(0, sy, 0.15, BAY_WIDTH - 0.06, 0.03, 0.24, cream);
+          for (let j = 0; j < 4; j++) {
+            const h = 0.16 + 0.04 * ((j + k + bay) % 2);
+            put((j - 1.5) * 0.46, sy + 0.015 + h / 2, 0.14, 0.28, h, 0.12, new THREE.Color(STOCK[(j * 5 + k * 3 + bay) % STOCK.length]!));
+            if (highQuality) put((j - 1.5) * 0.46, sy + 0.015 + h + 0.035, 0.14, 0.16, 0.014, 0.014, brass);
+          }
+        }
+        bay++;
+        continue;
       }
       put(0, 1.74, 0.17, BAY_WIDTH - 0.1, 0.025, 0.025, brass);
       if (highQuality) for (const end of [-1, 1]) put(end * (BAY_WIDTH / 2 - 0.08), 1.74, 0.1, 0.025, 0.025, 0.14, brass);
@@ -461,6 +479,36 @@ function menuBoard(p: THREE.Vector3, s: THREE.Vector3, out: THREE.Vector3, along
     put(0.34, v, 0.18, 0.075, price);
     if (highQuality) put(0, v - 0.085, 0.88, 0.012, rule);
   }
+}
+
+/** A seat's pieces (frontage-display.ts seating): top, rails, backrests, legs and base. */
+const SEAT_TOP = "#b7a695", SEAT_PARTS = [SEAT_TOP, "#969491", "#b3a090", "#afa59a"];
+
+/**
+ * Seats the floor data stands inside a wall (Lumine Est 1F's two by the door, inside a showcase's side wall) show
+ * only stray rails and backrest ends, read as loose planks: such a seat is left out of the dressed draw whole.
+ * A seat is its top and every seat piece within 0.8 m of it; a wall is any display box over 2 m tall.
+ */
+function buriedSeats(mesh: THREE.InstancedMesh, level: Level) {
+  const m = new THREE.Matrix4(), c = new THREE.Color(), unit = new THREE.Box3(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5));
+  const near = (hex: string) => { const h = new THREE.Color(hex); return Math.abs(c.r - h.r) + Math.abs(c.g - h.g) + Math.abs(c.b - h.b) < 0.02; };
+  const walls: THREE.Box3[] = [], tops: THREE.Vector3[] = [], parts: Array<[number, THREE.Box3]> = [];
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, m);
+    mesh.getColorAt(i, c);
+    const box = unit.clone().applyMatrix4(m);
+    if (box.max.y - box.min.y > 2 && box.min.y < level.y + 0.1) walls.push(box.expandByScalar(-0.01));
+    else if (SEAT_PARTS.some(near) && box.max.y < level.y + 1.1) {
+      parts.push([i, box]);
+      if (near(SEAT_TOP)) tops.push(box.getCenter(new THREE.Vector3()));
+    }
+  }
+  const buried = new Set<number>();
+  for (const top of tops) {
+    const seat = parts.filter(([, box]) => Math.hypot(box.getCenter(new THREE.Vector3()).x - top.x, box.getCenter(new THREE.Vector3()).z - top.z) < 0.8);
+    if (seat.some(([, box]) => walls.some((w) => w.intersectsBox(box)))) seat.forEach(([i]) => buried.add(i));
+  }
+  return buried;
 }
 
 /**
@@ -502,7 +550,9 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
     mesh.getMatrixAt(i, m);
     menuFrames.push(new THREE.Vector3().setFromMatrixPosition(m));
   }
+  const buried = buriedSeats(mesh, level);
   for (let i = 0; i < mesh.count; i++) {
+    if (buried.has(i)) continue;
     mesh.getMatrixAt(i, m);
     mesh.getColorAt(i, c);
     m.decompose(p, q, s);
@@ -1002,29 +1052,31 @@ function wallPosters(display: THREE.InstancedMesh, store: THREE.Object3D, level:
   };
   // The wall the main aisle runs into, at either end: a large campaign panel centred on the aisle, in the floor's
   // own campaign (aisleCampaign), where the wall is bare a step either side of it. The wall posters keep clear of it.
-  const plan = store.userData.astraDepato as DepatoPlan, ends: Array<{ wall: { n: THREE.Vector3; d: number }; s: number; spot: THREE.Matrix4 }> = [];
+  const plan = store.userData.astraDepato as DepatoPlan;
+  const ends: Array<{ wall: { n: THREE.Vector3; d: number }; s: number; spot: THREE.Matrix4; back: THREE.Matrix4 }> = [];
   for (const wall of walls.values()) {
     const { n, t, d, a, b } = wall;
     if (Math.abs(n.z) < 0.99) continue;
     const s = new THREE.Vector3(plan.aisleX, 0, 0).dot(t);
-    if (s - a < END_W / 2 + 0.6 || b - s < END_W / 2 + 0.6) continue;
+    if (s - a < END_BACK_W / 2 + 0.3 || b - s < END_BACK_W / 2 + 0.3) continue;
     const c = n.clone().multiplyScalar(d).addScaledVector(t, s);
     c.y = level.y + END_Y;
     down.set(c.clone().addScaledVector(n, 0.8), new THREE.Vector3(0, -1, 0));
     down.far = END_Y + 0.3;
     if (!down.intersectObject(floor, false).length) continue;
-    box.makeEmpty().expandByPoint(c.clone().addScaledVector(t, -END_W / 2 - 0.3)).expandByPoint(c.clone().addScaledVector(t, END_W / 2 + 0.3).addScaledVector(n, 0.6));
+    box.makeEmpty().expandByPoint(c.clone().addScaledVector(t, -END_BACK_W / 2 - 0.3)).expandByPoint(c.clone().addScaledVector(t, END_BACK_W / 2 + 0.3).addScaledVector(n, 0.6));
     box.min.y = level.y + 0.2; box.max.y = level.y + 2.3;
     if (obstacles.some((o) => o.intersectsBox(box))) continue;
     const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n), k = END_W / POSTER_W;
-    ends.push({ wall, s, spot: new THREE.Matrix4().compose(c.addScaledVector(n, CASE_DEPTH / 2), turn, new THREE.Vector3(k, k, 1)) });
+    const back = new THREE.Matrix4().compose(c.clone().addScaledVector(n, 0.012), turn, new THREE.Vector3(1, 1, 1));
+    ends.push({ wall, s, back, spot: new THREE.Matrix4().compose(c.addScaledVector(n, CASE_DEPTH / 2 + 0.012), turn, new THREE.Vector3(k, k, 1)) });
   }
   for (const { n, t, d, a, b } of walls.values()) {
     if (b - a < POSTER_W + 1.6) continue;
     const count = Math.floor((b - a - 1.2) / POSTER_PITCH) + 1;
     for (let j = 0; j < count; j++) {
       const s = (a + b) / 2 + (j - (count - 1) / 2) * POSTER_PITCH;
-      if (ends.some((e) => e.wall.n.equals(n) && e.wall.d === d && Math.abs(e.s - s) < END_W / 2 + POSTER_W / 2 + 0.6)) continue;
+      if (ends.some((e) => e.wall.n.equals(n) && e.wall.d === d && Math.abs(e.s - s) < END_BACK_W / 2 + POSTER_W / 2 + 0.4)) continue;
       const c = n.clone().multiplyScalar(d).addScaledVector(t, s);
       c.y = level.y + POSTER_Y;
       // Only the face that looks into the store: the floor lies a step out from it.
@@ -1053,6 +1105,14 @@ function wallPosters(display: THREE.InstancedMesh, store: THREE.Object3D, level:
       for (let k = 0; k < uv.count; k++) uv.setX(k, (uv.getX(k) + campaigns[i]!) / CAMPAIGNS);
       return g.applyMatrix4(s);
     });
+    // Behind each aisle-end panel, a wall graphic in its campaign's ground colour (one texel of the sheet's plain
+    // top corner), so the aisle ends in a block of the floor's own colour.
+    for (const { back } of ends) {
+      const g = new THREE.PlaneGeometry(END_BACK_W, END_BACK_H);
+      const uv = g.getAttribute("uv"), campaign = aisleCampaign(level.categories);
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (campaign + 0.97) / CAMPAIGNS, 0.985);
+      faces.push(g.applyMatrix4(back));
+    }
     const merged = new THREE.BufferGeometry();
     merged.setAttribute("position", new THREE.Float32BufferAttribute(faces.flatMap((g) => [...g.toNonIndexed().getAttribute("position").array]), 3));
     merged.setAttribute("uv", new THREE.Float32BufferAttribute(faces.flatMap((g) => [...g.toNonIndexed().getAttribute("uv").array]), 2));
@@ -1063,8 +1123,11 @@ function wallPosters(display: THREE.InstancedMesh, store: THREE.Object3D, level:
   return out;
 }
 
-/** The aisle-end campaign panel: the poster sheet's proportion, 1.1 m wide, between the wall's skirt and its gold line. */
-const END_W = 1.1, END_Y = 1.22;
+/**
+ * The aisle-end campaign panel (the poster sheet's proportion, 1.15 m wide) on a wall graphic END_BACK_W wide in the
+ * campaign's ground colour, from just above the wall's skirt to its accent band.
+ */
+const END_W = 1.15, END_Y = 1.35, END_BACK_W = 3.4, END_BACK_H = 1.8;
 
 /**
  * The campaign a floor shows at the end of its main aisle, from its tenants' listed categories: gifts on a food
