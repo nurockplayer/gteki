@@ -220,6 +220,159 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
 const isFasciaBoard = (above: number, s: THREE.Vector3) =>
   above > 1.6 && s.y > 0.25 && s.y < 0.6 && Math.min(s.x, s.z) < 0.6 && Math.max(s.x, s.z) > 1;
 
+/** The rally shop's timber back wall (arcade.ts display()). */
+const SHOP_BACK = 0x785641;
+/** The rally arcade's stock tints (arcade.ts display() palette), for garments and folded goods. */
+const STOCK = [0xc2864a, 0xf3deb2, 0xe39b47, 0xad4e39, 0x6d966b, 0xc1b390, 0x353e57, 0x86a4a2];
+type AddBox = (x: number, y: number, z: number, w: number, h: number, d: number, color: THREE.Color) => void;
+
+/** A fashion bay's face-out garment (frontage-display.ts: 0.045 × 0.49 × 0.27 m, hung at 1.55 m in front of the back board). */
+const isBayGarment = (above: number, s: THREE.Vector3) =>
+  Math.abs(above - 1.55) < 0.02 && Math.abs(s.y - 0.49) < 0.01 && s.x < 0.06 && Math.abs(s.z - 0.27) < 0.01;
+
+/**
+ * Side-hung garments along the bay's rail (it runs along the garment's own z at 1.81 m), filling the half of the
+ * rail the face-out garment hung on: the bay's tone and the rally stock tints in turn, at slightly varied lengths.
+ */
+function garmentRun(p: THREE.Vector3, q: THREE.Quaternion, tone: THREE.Color, index: number, highQuality: boolean, add: AddBox) {
+  const count = highQuality ? 5 : 3, pitch = 0.5 / count;
+  const along = new THREE.Vector3(0, 0, 1).applyQuaternion(q), out = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+  for (let k = 0; k < count; k++) {
+    const offset = (k - (count - 1) / 2) * pitch;
+    // Lengths and depths step garment to garment, so a run seen end-on down the aisle shows each one's edge and hem.
+    const length = 0.5 + 0.09 * ((k * 2 + index) % 3), depth = 0.26 + 0.04 * ((k + index) % 3);
+    const color = (k + index) % 2 ? tone.clone() : new THREE.Color(STOCK[(k * 3 + index) % STOCK.length]!);
+    const at = p.clone().addScaledVector(along, offset).addScaledVector(out, 0.01);
+    add(at.x, p.y + 0.24 - length / 2, at.z, Math.abs(out.x) > 0.5 ? depth : pitch * 0.62, length, Math.abs(out.x) > 0.5 ? pitch * 0.62 : depth, color);
+  }
+}
+
+/** Floors whose bare walls take garment wall bays (wallBays): `<store id>:<level>`. */
+const WALL_BAY_FLOORS = new Set(["keio-shinjuku:2F", "keio-shinjuku:3F", "newoman-shinjuku:1F"]);
+/**
+ * A wall bay's width along the wall and its depth out from the wall face: shallower than the walker's radius
+ * (WALKER_BODY.radiusM, 0.3 m), so the wall's collider keeps the walker out of it. Bays stand on the luminaire
+ * pitch, keep BAY_FRONT of open floor in front of them, keep clear of the wall's poster spots and stay
+ * BAY_DOOR from a door leaf (the entry walk runs about 8 m in).
+ */
+const BAY_WIDTH = 2, BAY_DEPTH = 0.27, BAY_FRONT = 2.5, BAY_DOOR = 9;
+
+/**
+ * Bare stretches of wall on a sales floor take the rally shop's stocked back wall (arcade.ts display()): a timber
+ * back, a plinth and a shelf of folded goods, and a brass bar of face-out garments, all inside BAY_DEPTH of the
+ * wall face. Free-standing islands on the open floor were walk-through (the dresser adds no colliders), so
+ * the stock stands where the wall already stops the walker. Instances of the counter draw (no extra draw).
+ */
+function wallBays(display: THREE.InstancedMesh, store: THREE.Object3D, level: Level, highQuality: boolean, add: AddBox) {
+  const floor = store.getObjectByName(`retail-floor-${level.level}`) as THREE.Mesh | undefined;
+  const shell = store.getObjectByName(`retail-shell-${level.level}`) as THREE.Mesh | undefined;
+  if (!floor || !shell) return;
+  // What stands on this floor, as plan boxes: counters and goods, flights, directory stands; and the door leaves.
+  const obstacles: THREE.Box2[] = [];
+  const m = new THREE.Matrix4(), box = new THREE.Box3(), unit = new THREE.Box3(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5));
+  for (let i = 0; i < display.count; i++) {
+    display.getMatrixAt(i, m);
+    box.copy(unit).applyMatrix4(m.premultiply(display.matrixWorld));
+    if (box.max.y > level.y + 0.02 && box.min.y < level.y + 2.5) obstacles.push(new THREE.Box2(new THREE.Vector2(box.min.x, box.min.z), new THREE.Vector2(box.max.x, box.max.z)));
+  }
+  const doors: THREE.Vector2[] = [];
+  for (const name of [`retail-escalators-${level.level}`, `retail-frames-${level.level}`, `retail-leaves-${level.level}`]) {
+    const o = store.getObjectByName(name) as THREE.Mesh | undefined;
+    if (!o) continue;
+    const p = o.geometry.getAttribute("position"), v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+      if (name.startsWith("retail-leaves")) doors.push(new THREE.Vector2(v.x, v.z));
+      else if (v.y > level.y - 0.5 && v.y < level.y + 2.5) obstacles.push(new THREE.Box2(new THREE.Vector2(v.x, v.z), new THREE.Vector2(v.x, v.z)));
+    }
+  }
+  // Full-height, axis-aligned wall faces of the shell (deduplicated: two triangles a face), as plan segments.
+  const walls = new Map<string, { n: THREE.Vector2; d: number; a: number; b: number }>();
+  const sp = shell.geometry.getAttribute("position"), index = shell.geometry.getIndex();
+  const vertex = (i: number) => new THREE.Vector3().fromBufferAttribute(sp, index ? index.getX(i) : i).applyMatrix4(shell.matrixWorld);
+  for (let k = 0; k < (index?.count ?? sp.count) / 3; k++) {
+    const t = [vertex(k * 3), vertex(k * 3 + 1), vertex(k * 3 + 2)];
+    const n3 = new THREE.Vector3().crossVectors(t[1]!.clone().sub(t[0]!), t[2]!.clone().sub(t[0]!)).normalize();
+    if (Math.abs(n3.y) > 0.05 || Math.min(...t.map((v) => v.y)) > level.y + 0.3 || Math.max(...t.map((v) => v.y)) < level.y + 2.2) continue;
+    if (Math.min(Math.abs(n3.x), Math.abs(n3.z)) > 0.02) continue;
+    const n = Math.abs(n3.x) > Math.abs(n3.z) ? new THREE.Vector2(Math.sign(n3.x), 0) : new THREE.Vector2(0, Math.sign(n3.z));
+    const along = (v: THREE.Vector3) => (n.x ? v.z : v.x), d = n.x ? t[0]!.x : t[0]!.z;
+    const a = Math.min(...t.map(along)), b = Math.max(...t.map(along));
+    const key = [Math.abs(n.x), Math.round(d * 20), Math.round(a * 20), Math.round(b * 20)].join(",");
+    const known = walls.get(key);
+    if (known) { known.a = Math.min(known.a, a); known.b = Math.max(known.b, b); } else walls.set(key, { n, d, a, b });
+  }
+  const segments = [...walls.values()];
+  const down = new THREE.Raycaster(), onFloor = (x: number, z: number) => {
+    down.set(new THREE.Vector3(x, level.y + 1, z), new THREE.Vector3(0, -1, 0));
+    down.far = 1.2;
+    return down.intersectObject(floor, false).length > 0;
+  };
+  const plan = (n: THREE.Vector2, d: number, u: number, out: number) => (n.x ? new THREE.Vector2(d + out, u) : new THREE.Vector2(u, d + out));
+  const brass = new THREE.Color(BRASS), walnut = new THREE.Color(WALNUT), cream = new THREE.Color(CREAM), back = new THREE.Color(SHOP_BACK);
+  let bay = 0;
+  for (const wall of segments) {
+    const { d, a, b } = wall;
+    // The face looks into the store on the side where the floor lies.
+    const mid = (a + b) / 2;
+    let n = wall.n.clone();
+    if (!onFloor(...plan(n, d, mid, (n.x || n.y) * 0.8).toArray() as [number, number])) {
+      n = n.negate();
+      if (!onFloor(...plan(n, d, mid, (n.x || n.y) * 0.8).toArray() as [number, number])) continue;
+    }
+    if (b - a < BAY_WIDTH + 2) continue;
+    // A wall's two faces (it is ~0.2 m thick) both see the floor from outside in: bays go on the inner one only.
+    const sameWall = (w: typeof wall) => w !== wall && Math.abs(w.n.x) === Math.abs(wall.n.x) && Math.abs(w.d - d) < 0.35 && w.a < b && w.b > a;
+    if (segments.some((w) => sameWall(w) && (w.d - d) * (n.x || n.y) > 0)) continue;
+    // wallPosters' candidate spots on this face (it skips the blocked ones; a bay never takes their place).
+    const posters: number[] = [];
+    if (b - a >= POSTER_W + 1.6) {
+      const count = Math.floor((b - a - 1.2) / POSTER_PITCH) + 1;
+      for (let j = 0; j < count; j++) posters.push(mid + (j - (count - 1) / 2) * POSTER_PITCH);
+    }
+    const out = n.x || n.y;
+    for (let u = a + 1 + BAY_WIDTH / 2; u <= b - 1 - BAY_WIDTH / 2; u += ROW_PITCH) {
+      if (posters.some((s) => Math.abs(s - u) < BAY_WIDTH / 2 + POSTER_W / 2 + 0.4)) continue;
+      const front = [plan(n, d, u - BAY_WIDTH / 2, 0), plan(n, d, u + BAY_WIDTH / 2, out * BAY_FRONT)];
+      const area = new THREE.Box2().setFromPoints(front).expandByScalar(0.3);
+      if (obstacles.some((o) => o.intersectsBox(area))) continue;
+      const centre = plan(n, d, u, out * 0.15);
+      if (doors.some((p) => p.distanceTo(centre) < BAY_DOOR)) continue;
+      if (![-1, 1].every((side) => [0.3, BAY_FRONT].every((o) => onFloor(...plan(n, d, u + side * BAY_WIDTH / 2, out * o).toArray() as [number, number])))) continue;
+      // No other wall face comes near the bay (an inside corner or a column).
+      const footprint = [-1, 0, 1].map((side) => plan(n, d, u + side * BAY_WIDTH / 2, out * 0.15));
+      if (segments.some((w) => {
+        if (w === wall || sameWall(w)) return false;
+        const p0 = w.n.x ? new THREE.Vector2(w.d, w.a) : new THREE.Vector2(w.a, w.d), p1 = w.n.x ? new THREE.Vector2(w.d, w.b) : new THREE.Vector2(w.b, w.d);
+        return footprint.some((f) => {
+          const ab = p1.clone().sub(p0), t = THREE.MathUtils.clamp(f.clone().sub(p0).dot(ab) / Math.max(ab.lengthSq(), 1e-6), 0, 1);
+          return f.distanceTo(p0.clone().addScaledVector(ab, t)) < 0.4;
+        });
+      })) continue;
+      // A box of the bay: `along` across the wall, `off` from the wall face (centre), sized w along × h × depth out.
+      const y0 = level.y;
+      const put = (along: number, y: number, off: number, w: number, h: number, depth: number, color: THREE.Color) => {
+        const c = plan(n, d, u + along, out * off);
+        add(c.x, y0 + y, c.y, n.x ? depth : w, h, n.x ? w : depth, color);
+      };
+      put(0, 1.08, 0.02, BAY_WIDTH, 1.96, 0.03, back);
+      put(0, 0.07, 0.14, BAY_WIDTH, 0.14, 0.24, walnut);
+      put(0, 0.62, 0.15, BAY_WIDTH - 0.06, 0.03, 0.24, cream);
+      for (let j = 0; j < 4; j++) {
+        const h = 0.09 + 0.04 * ((j + bay) % 3);
+        put((j - 1.5) * 0.46, 0.635 + h / 2, 0.14, 0.36, h, 0.2, new THREE.Color(STOCK[(j * 3 + bay) % STOCK.length]!));
+      }
+      put(0, 1.74, 0.17, BAY_WIDTH - 0.1, 0.025, 0.025, brass);
+      if (highQuality) for (const end of [-1, 1]) put(end * (BAY_WIDTH / 2 - 0.08), 1.74, 0.1, 0.025, 0.025, 0.14, brass);
+      for (let k = 0; k < 3; k++) for (let layer = 0; layer < (highQuality ? 2 : 1); layer++) {
+        const length = 0.78 + 0.08 * ((k + layer + bay) % 3);
+        put((k - 1) * 0.6 + layer * 0.05, 1.72 - length / 2, 0.2 + layer * 0.04, 0.46, length, 0.04, new THREE.Color(STOCK[(k * 5 + layer * 3 + bay) % STOCK.length]!));
+      }
+      bay++;
+    }
+  }
+}
+
 /**
  * Counters and fascias: the old instances recoloured to the rally's walnut, brass and cream, plus warm lit
  * strips under each counter top and fascia and a brass kick at each counter's foot, in one replacement draw.
@@ -267,12 +420,20 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
     else if (thin && level0 > 1 && (near(c, "#e2f4ef") || near(c, "#c4e1da"))) color = ivory.clone();
     else if (thin && level0 > 1 && near(c, "#a1b9bd")) color = new THREE.Color(MIRROR);
     else if (thin && level0 > 1 && near(c, "#ffe2af")) color = walnut.clone();
-    // A fashion bay's paper-white back board printed as a light box above the rail: the ivory showcase back.
-    else if (thin && level0 > 1 && near(c, "#fdf0da")) color = ivory.clone();
+    // A fashion bay's paper-white back board printed as the brightest, blankest thing on the floor, even in ivory:
+    // the rally shop's timber back wall (arcade.ts display()), with the bay's garments hung in front of it.
+    else if (thin && level0 > 1 && near(c, "#fdf0da")) color = new THREE.Color(SHOP_BACK);
     // A food counter's goods-coloured front panel printed as a flat swatch: the market's cedar front instead.
     else if (s.x < 0.03 && s.y > 0.45 && s.y < 0.55 && level0 > 0.4 && level0 < 0.55) color = cedar.clone();
     matrices.push(m.clone());
     colors.push(color);
+    // A fashion bay's two face-out garments (builder goods, frontage-display.ts) read as flat banners: each becomes
+    // a run of side-hung garments filling its half of the rail.
+    if (isBayGarment(level0, s)) {
+      matrices.pop(); colors.pop();
+      garmentRun(p, q, c, i, highQuality, add);
+      continue;
+    }
     const axisAligned = Math.abs(q.w) > 0.999;
     if (!axisAligned) continue;
     // A counter's plinth (the low dark box at its foot) runs exactly as long as the body above it, so their end
@@ -315,6 +476,9 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
         add(p.x, p.y + edge * (s.y / 2 - 0.006), p.z, s.x + 0.012, 0.014, s.z + 0.012, brass);
       }
     }
+  }
+  if (WALL_BAY_FLOORS.has(`${store.name.slice("depato-interior:".length)}:${level.level}`)) {
+    wallBays(mesh, store, level, highQuality, add);
   }
   const twin = new THREE.InstancedMesh(mesh.geometry, look.display, matrices.length);
   matrices.forEach((matrix, i) => { twin.setMatrixAt(i, matrix); twin.setColorAt(i, colors[i]!); });
