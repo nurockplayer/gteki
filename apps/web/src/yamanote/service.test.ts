@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { codeOf, lines, plan } from "./network.ts";
 import { crosswalk, metroLines, MetroService } from "./service.ts";
 import { wing, town } from "./passage.ts";
 
@@ -56,13 +57,74 @@ function ride(train: MetroService, to: number) {
 }
 
 describe("Metro line", () => {
-  it("lists four stops per line in order from the JR hub", () => {
-    expect(metroLines.ikebukuro.stops.map((s) => s.code)).toEqual(["Y09", "Y10", "Y11", "Y12"]);
+  it("lists each game's line in order from its JR hub", () => {
+    expect(metroLines.ikebukuro.stops.map((s) => s.code)).toEqual(["Y09", "Y10", "Y11", "Y12", "Y13"]);
     expect(metroLines.shinjuku.stops.map((s) => s.code)).toEqual(["E27", "E28", "E29", "E30"]);
-    expect(metroLines.ikebukuro.stops.map((s) => s.en)).toEqual(["Ikebukuro", "Higashi-ikebukuro", "Gokokuji", "Edogawabashi"]);
+    expect(metroLines.ikebukuro.stops.map((s) => s.en)).toEqual([
+      "Ikebukuro",
+      "Higashi-ikebukuro",
+      "Gokokuji",
+      "Edogawabashi",
+      "Iidabashi",
+    ]);
     expect(metroLines.shinjuku.stops.map((s) => s.ja)).toEqual(["新宿", "都庁前", "西新宿五丁目", "中野坂上"]);
-    for (const line of Object.values(metroLines))
+    for (const line of Object.values(lines))
       for (const stop of line.stops) for (const name of [stop.ja, stop.kana, stop.en, stop.zh, stop.sc]) expect(name).not.toBe("");
+  });
+
+  it("counts only each game's hub as home; every other platform is away", () => {
+    const north = new MetroService(lines.N, "Y");
+    expect([north.at, north.away, north.bound, north.onward]).toEqual([0, true, 1, 1]);
+    expect(new MetroService(lines.E, "E").away).toBe(false);
+    expect(new MetroService(lines.E, "Y").away).toBe(true);
+    expect(new MetroService().away).toBe(false);
+  });
+});
+
+describe("Changing platform", () => {
+  it("switches line only on foot, never with a train requested or running", () => {
+    const train = new MetroService(lines.E, "E");
+    ride(train, 1);
+    expect(train.request(2)).toBe(true);
+    expect(train.switchTo("N", 0)).toBe(false);
+    train.cancel();
+    expect(train.switchTo("N", 0)).toBe(true);
+    expect([train.line.id, train.at, train.target, train.away, train.phase]).toEqual(["N", 0, 0, true, "platform"]);
+    // Station 0 of the north run is an away platform; the train runs on from it.
+    expect([train.bound, train.terminus, train.turnAround()]).toEqual([1, 6, false]);
+    expect(ride(train, 6).halts).toEqual([1, 2, 3, 4, 5]);
+    expect(train.switchTo("Y", 9)).toBe(false);
+    expect(train.switchTo("Y", 4)).toBe(true);
+    expect([train.line.id, train.at, train.bound]).toEqual(["Y", 4, -1]);
+    train.request(2);
+    run(train, () => train.phase === "running");
+    expect(train.switchTo("N", 6)).toBe(false);
+    expect(train.line.id).toBe("Y");
+  });
+
+  it("rides the whole network hub to hub, halting at every stop and changing on foot", () => {
+    for (const [home, from, to] of [
+      ["Y", { line: "Y", index: 0 }, "E27"],
+      ["E", { line: "E", index: 0 }, "Y09"],
+    ] as const) {
+      const legs = plan(from, to)!;
+      const train = new MetroService(lines[from.line], home);
+      const visited = [codeOf(from)];
+      for (const leg of legs) {
+        if (leg.kind === "ride") {
+          expect([train.line.id, train.at]).toEqual([leg.line, leg.from]);
+          const { halts } = ride(train, leg.to);
+          for (const i of halts) visited.push(train.line.stops[i]!.code);
+          visited.push(train.line.stops[leg.to]!.code);
+        } else {
+          expect(train.switchTo(leg.to.line, leg.to.index)).toBe(true);
+          visited.push(codeOf(leg.to));
+        }
+      }
+      expect(codeOf(train.node)).toBe(to);
+      const forward = ["Y09", "Y10", "Y11", "Y12", "Y13", "E06", "E05", "E04", "E03", "E02", "E01", "E28", "E28", "E27"];
+      expect(visited).toEqual(home === "Y" ? forward : [...forward].reverse());
+    }
   });
 });
 
@@ -105,7 +167,7 @@ describe("Metro and street crossings", () => {
   });
 });
 
-describe("Metro service along four stops", () => {
+describe("Metro service along the line", () => {
   it("stops at every station on the way with the rider aboard, in both directions", () => {
     const train = new MetroService();
     expect(ride(train, 3).halts).toEqual([1, 2]);
@@ -133,14 +195,15 @@ describe("Metro service along four stops", () => {
     expect([train.bound, train.onward, train.turnAround()]).toEqual([1, 1, false]);
     expect(train.request(0)).toBe(false);
     expect(train.request(-1)).toBe(false);
-    expect(train.request(4)).toBe(false);
+    expect(train.request(5)).toBe(false);
     expect(train.request(1.5)).toBe(false);
     ride(train, 2);
     expect([train.bound, train.onward]).toEqual([1, 3]);
     expect(train.turnAround()).toBe(true);
     expect([train.bound, train.onward, train.terminus]).toEqual([-1, 1, 0]);
-    ride(train, 3);
-    expect([train.bound, train.onward, train.terminus, train.turnAround()]).toEqual([-1, 2, 0, false]);
+    // Y12 runs on to Y13, the line's end at Iidabashi.
+    ride(train, 4);
+    expect([train.bound, train.onward, train.terminus, train.turnAround()]).toEqual([-1, 3, 0, false]);
     ride(train, 1);
     expect([train.bound, train.onward]).toEqual([-1, 0]);
   });

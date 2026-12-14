@@ -33,7 +33,25 @@ import {
 } from "./passage.ts";
 import { buildPlatform, stampX, stampZ } from "../../../../stations/shared/yamanote/platform.ts";
 import { cabinDepth, platformX, queueDepth, metroLines, type MetroStop } from "./service.ts";
-import { destination as awayStation, type AwayStation } from "./destination.ts";
+import { destination as awayStation, stopSpec, type AwayStation } from "./destination.ts";
+import {
+  changes,
+  codeOf,
+  homeLine,
+  hubs,
+  junctionAt,
+  junctions,
+  key as nodeKey,
+  lines,
+  nearestHub,
+  plan,
+  sections,
+  stopByCode,
+  stopsIn,
+  type Leg,
+  type MetroLine,
+  type Node,
+} from "./network.ts";
 import { frontHit } from "./pick.ts";
 import {
   remoteFree,
@@ -43,6 +61,7 @@ import {
   remoteRadius,
   remoteRoute,
   remoteStops,
+  transferSpot,
   type Spot,
 } from "./remote.ts";
 import { boardingZ } from "../../../../stations/shared/yamanote/train.ts";
@@ -80,11 +99,25 @@ const levels = day ? ikebukuro.levels : shinjuku.levels;
 const drop = levels.find((l) => l.id === face.level)!.z_m - levels.find((l) => l.label === "B1")!.z_m;
 const layout = passage(spec, drop);
 const number = day ? "13" : "17";
+// The game's own Metro line from its JR hub; the line in service changes
+// as the cat rides on across the network.
 const line = metroLines[station];
-const lineStops = line.stops;
-const lastStop = lineStops.length - 1;
+const hubCode = line.stops[0]!.code;
 const stopName = (stop: MetroStop) => t(stop.zh, stop.ja, stop.en);
-const lineName = t(line.zh, line.ja, line.en);
+const lineName = (l: MetroLine) => t(l.zh, l.ja, l.en);
+// The north run of the Oedo Line shares the name; say which run it is.
+const runName = (l: MetroLine) =>
+  l.id === "N" ? lineName(l) + t(" · 都廳前–飯田橋", " · 都庁前–飯田橋", " · Tochomae–Iidabashi") : lineName(l);
+// Arriving from the other game's hub: start on the home Metro platform (B2),
+// optionally walking on to JR. The URL keeps only the game and language.
+const entry = params.get("entry");
+const entryJR = params.get("jr") === "1";
+if (entry || params.has("jr")) {
+  const clean = new URLSearchParams(params);
+  clean.delete("entry");
+  clean.delete("jr");
+  history.replaceState(history.state, "", "?" + clean + location.hash);
+}
 el("code").textContent = number;
 el("ja").textContent = day ? "池袋" : "新宿";
 el("en").textContent = day ? "Ikebukuro" : "Shinjuku";
@@ -219,7 +252,52 @@ const awayNames: Partial<Record<string, readonly string[]>> = {
     t("空中迴廊", "空中回廊", "Elevated skywalk"),
     t("夜景咖啡館", "夜景喫茶", "Night-view café"),
   ],
+  Y13: [
+    t("船著場", "船着場", "Boat landing"),
+    t("運河咖啡", "運河カフェ", "Canal café"),
+    t("外濠鐵橋", "外濠の鉄橋", "Moat rail bridge"),
+    t("花店", "花屋", "Florist"),
+  ],
+  E05: [
+    t("石疊小路", "石畳の小路", "Stone lane"),
+    t("甘味處", "甘味処", "Sweets shop"),
+    t("神社石階", "神社の石段", "Shrine steps"),
+    t("和傘店", "和傘の店", "Parasol shop"),
+  ],
+  E04: [
+    t("柳樹廣場", "柳の広場", "Willow court"),
+    t("蕎麥店", "蕎麦屋", "Soba shop"),
+    t("電車紀念館", "電車の記念館", "Tram museum"),
+    t("陶器店", "陶器の店", "Pottery"),
+  ],
+  E03: [
+    t("玻璃溫室", "ガラスの温室", "Glasshouse"),
+    t("藥草茶屋", "薬草茶屋", "Herb tea"),
+    t("玫瑰花園", "バラ園", "Rose garden"),
+    t("植物書店", "植物の本屋", "Botanical books"),
+  ],
+  E02: [
+    t("光柱廣場", "光の庭", "Light garden"),
+    t("深夜食堂", "深夜食堂", "Night diner"),
+    t("霓虹大道", "ネオン通り", "Neon avenue"),
+    t("音樂店", "音楽の店", "Music shop"),
+  ],
+  E01: [
+    t("大時鐘", "大時計広場", "Clock plaza"),
+    t("相機店", "カメラ店", "Camera shop"),
+    t("高架列車", "高架の電車", "Elevated railway"),
+    t("居酒屋", "居酒屋", "Izakaya"),
+  ],
 };
+// Iidabashi's two stations share one square.
+awayNames.E06 = awayNames.Y13;
+// The Iidabashi link's squares look out over a parapet at ground 3 m below
+// (canal, shrine lane, tram street, viaduct, avenue, rose garden): their
+// vista lookout stands nearer the parapet and the cat camera cranes up there.
+const craneStops = new Set(["Y13", "E06", "E05", "E04", "E03", "E02", "E01"]);
+// Height of the island landmark (centre at square z 14) seen from the
+// entrance sight, so its top stays in frame: clock, pillars, glasshouse, willow, tree.
+const islandTop: Partial<Record<string, number>> = { E01: 13.8, E02: 7.2, E03: 8.1, E04: 6.2, E05: 3.8 };
 const awayGateLabel = t("剪票口", "改札", "Fare gates");
 const exitLabel = t("出口・地面", "出口・地上", "Exit to street");
 const exitBtn = document.createElement("button");
@@ -229,12 +307,13 @@ exitBtn.hidden = true;
 exitBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 20V5m-6 6 6-6 6 6" /></svg><span></span>';
 el("directions").append(exitBtn);
 el("controls").textContent += t(
-  " 1F 可穿越馬路逛街。在 B2 按 E 搭一站地下鐵，或打開路線圖（R）從四站中選擇目的地；途中停站時按 E 可下車。到站後點「出口」或按 L 走上地面逛一圈，按 G 隨時走回月台搭車返回 JR。",
-  " 1F では横断歩道から商店街へ。B2 で E を押すと地下鉄で一駅、路線図（R）なら四駅から行き先を選べます。途中駅では E で降車。到着後は「出口」か L で地上を一周、G でいつでも電車で JR に戻ります。",
-  " Cross the street on 1F. At B2, E rides the Metro one stop, and the line map (R) picks any of four stations; E gets off at a stop on the way. After arriving, tap Exit or press L to walk the streets above; G walks back, boards and returns to JR from anywhere.",
+  " 1F 可穿越馬路逛街。在 B2 按 E 搭一站地下鐵，或打開路線圖（R）選擇有樂町線、大江戶線上的任何一站：貓會自己搭車、在飯田橋步行轉乘、在都廳前換月台，一路帶到目的地；移動或取消即可中斷，途中停站時按 E 可下車。到站後點「出口」或按 L 走上地面逛一圈，按 G 隨時搭車返回 JR。",
+  " 1F では横断歩道から商店街へ。B2 で E を押すと地下鉄で一駅、路線図（R）なら有楽町線・大江戸線のどの駅も選べます。飯田橋の徒歩乗換や都庁前のホーム移動も含めて案内し、移動か取消で中断できます。途中駅では E で降車。到着後は「出口」か L で地上を一周、G でいつでも電車で JR に戻ります。",
+  " Cross the street on 1F. At B2, E rides the Metro one stop, and the network map (R) picks any station on the Yurakucho and Oedo lines: the cat rides, walks the Iidabashi transfer and changes platform at Tochomae all the way there; move or cancel to stop, and E gets off at a stop on the way. After arriving, tap Exit or press L to walk the streets above; G rides back to JR from anywhere.",
 );
-// The line map: a strip of the line's four stops in its colour. It opens on
-// any Metro platform and anywhere at an away stop; a stop starts the ride.
+// The network map: every station on the Yurakucho line and both Oedo runs,
+// each run in its colour, with the two junctions between them. It opens on
+// any Metro platform and anywhere at an away stop; a station starts the trip.
 const mapBtn = document.createElement("button");
 mapBtn.type = "button";
 mapBtn.id = "metro-map";
@@ -258,36 +337,93 @@ sheet.innerHTML =
   '<header><i class="roundel"></i><div><strong id="metro-title"></strong><small></small></div>' +
   '<button type="button" class="flip"><svg viewBox="0 0 24 24"><path d="M4 8h15l-4-4M20 16H5l4 4" /></svg></button>' +
   '<button type="button" class="dismiss" popovertarget="metro-sheet" popovertargetaction="hide">×</button></header>' +
-  '<p class="bound"></p><ol class="line"></ol><p class="trip" hidden><span></span><button type="button" data-cancel></button></p>';
-sheet.querySelector(".roundel")!.textContent = line.letter;
-sheet.querySelector("#metro-title")!.textContent = lineName;
-sheet.querySelector("header small")!.textContent = language === "en" ? line.ja : line.en;
+  '<p class="bound"></p>' +
+  '<div class="trip" hidden><p class="trip-head"><span></span><button type="button" data-cancel></button></p><ol class="steps"></ol></div>' +
+  '<div class="network"></div>';
 const flipBtn = sheet.querySelector<HTMLButtonElement>(".flip")!;
 const boundText = sheet.querySelector(".bound")!;
 const trip = sheet.querySelector<HTMLElement>(".trip")!;
+const tripSteps = trip.querySelector<HTMLOListElement>(".steps")!;
 const cancelTrip = trip.querySelector<HTMLButtonElement>("[data-cancel]")!;
 cancelTrip.textContent = t("取消行程", "取り消す", "Cancel trip");
 flipBtn.setAttribute("aria-label", t("切換方向", "方向を変える", "Switch direction"));
 flipBtn.title = flipBtn.getAttribute("aria-label")!;
 sheet.querySelector(".dismiss")!.setAttribute("aria-label", t("關閉", "閉じる", "Close"));
-const stationButtons = lineStops.map((stop) => {
-  const item = document.createElement("li");
-  const button = document.createElement("button");
-  button.type = "button";
-  button.dataset.to = stop.code;
-  const dot = document.createElement("i"),
-    code = document.createElement("b"),
-    name = document.createElement("span"),
-    other = document.createElement("em"),
-    note = document.createElement("small");
-  code.textContent = stop.code;
-  name.textContent = stopName(stop);
-  other.textContent = language === "en" ? stop.ja : stop.en;
-  button.append(dot, code, name, other, note);
-  item.append(button);
-  sheet.querySelector(".line")!.append(item);
-  return button;
-});
+// The whole network from this game's hub: its own line, then on across each
+// junction. Every station is one [data-to] button; Tochomae, listed once,
+// appears as a marker on the other run, and each junction row offers the
+// connecting platform directly ([data-change]).
+const stationButtons = new Map<string, HTMLButtonElement>();
+const changeButtons: { button: HTMLButtonElement; at: Node[] }[] = [];
+const network = sheet.querySelector(".network")!;
+for (const section of sections(homeLine[station])) {
+  const run = lines[section.line];
+  if (section.via) {
+    const via = document.createElement("div");
+    via.className = "via";
+    via.dataset.kind = section.via;
+    const icon = document.createElement("i");
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = section.via === "walk" ? "⇄" : "⇅";
+    const text = document.createElement("span");
+    text.textContent =
+      section.via === "walk"
+        ? t("飯田橋 Y13 ⇄ E06 步行轉乘", "飯田橋 Y13 ⇄ E06 徒歩乗換", "Iidabashi Y13 ⇄ E06 · walk")
+        : t("都廳前 E28 同站換月台", "都庁前 E28 ホーム乗換", "Tochomae E28 · change platform");
+    const change = document.createElement("button");
+    change.type = "button";
+    change.dataset.change = section.via;
+    change.hidden = true;
+    via.append(icon, text, change);
+    network.append(via);
+    // The two platforms of this junction.
+    const junction = junctions.find((j) => j.kind === section.via)!;
+    changeButtons.push({ button: change, at: [junction.a, junction.b] });
+  }
+  const block = document.createElement("section");
+  block.className = "run";
+  block.dataset.line = section.line;
+  block.style.setProperty("--line", run.hud);
+  const head = document.createElement("h3");
+  const roundel = document.createElement("i");
+  roundel.className = "roundel";
+  roundel.textContent = run.letter;
+  const title = document.createElement("span");
+  title.textContent = runName(run);
+  head.append(roundel, title);
+  const list = document.createElement("ol");
+  list.className = "line";
+  for (const { code, index, button: own } of section.stops) {
+    const stop = run.stops[index]!;
+    const item = document.createElement("li");
+    const dot = document.createElement("i"),
+      tag = document.createElement("b"),
+      name = document.createElement("span"),
+      other = document.createElement("em"),
+      note = document.createElement("small");
+    tag.textContent = code;
+    name.textContent = stopName(stop);
+    other.textContent = language === "en" ? stop.ja : stop.en;
+    if (own) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.to = code;
+      if (hubs[code]) button.dataset.hub = "true";
+      if (junctionAt({ line: section.line, index })) button.dataset.junction = "true";
+      button.append(dot, tag, name, other, note);
+      item.append(button);
+      stationButtons.set(code, button);
+    } else {
+      // The junction platform on this run, listed as a button on the other.
+      item.className = "marker";
+      note.textContent = t("同站換月台", "ホーム乗換", "change here");
+      item.append(dot, tag, name, other, note);
+    }
+    list.append(item);
+  }
+  block.append(head, list);
+  network.append(block);
+}
 el("world").append(sheet);
 link("explore").href = exploreUrl(day ? { jump: "central" } : { open: "world" });
 link("cross").textContent = day
@@ -659,12 +795,17 @@ async function play() {
     first = !first;
     body.visible = !first;
     pitch = first ? -0.05 : 0.036;
+    // On the Iidabashi link a person steps up to the parapet; the cat's
+    // lookout stays 1.3 m back under the crane camera.
+    if (service.away && !service.riding && craneStops.has(stopsNow()[service.at]!.code)) {
+      awayStops[2]!.z += first ? -1.3 : 1.3;
+      if (auto && destination === awayStops[2]) visitAway(2);
+    }
     toast(first ? t("第一人稱", "一人称", "First person") : t("貓咪視角", "猫の視点", "Cat view"));
   }
   const blocks = [...platform.blocks, ...layout.blocks];
   const arcadeGoal = new T.Vector3(0, -drop, layout.bottom - 24.7);
   const upstairs = new T.Vector3(0.5, 0, layout.lip + 5.35);
-  const { service } = inside.subway;
   const signal = inside.signal;
   const queue = new T.Vector3(platformX, -drop - 2 * wing.rise, layout.bottom - queueDepth);
   const sights = [
@@ -691,9 +832,17 @@ async function play() {
   let nextStop = 0;
   let path: T.Vector3[] = [];
   let destination = goal;
-  let returnJR = false;
   // The stop picked while the cat walks to the boarding point, or -1.
   let pending = -1;
+  // A guided trip across the network: rides, a walk at Iidabashi and a change
+  // of platform at Tochomae, run one leg at a time. `jr` continues to the JR
+  // platform at the hub it ends at.
+  let journey: { to: string; legs: Leg[]; step: number; jr: boolean } | null = null;
+  // The change on foot in progress; `swapped` once the cat has turned in the
+  // B1 hall and the station became the connecting one.
+  let changing: Extract<Leg, { kind: "walk" | "platform" }> | null = null;
+  let swapped = false;
+  const legNow = () => (journey ? journey.legs[journey.step] : undefined);
   // At the away station the square overlaps the platform in plan; compare levels too.
   const atMetro = () =>
     body.position.x > 0 &&
@@ -702,29 +851,39 @@ async function play() {
   const subway = inside.subway;
   // Away stops built so far. The ride warms up the stops it passes, one build
   // per frame; when it ends, every stop but the current one is released.
-  const remotes = new Map<number, AwayStation>();
-  const warm: { index: number; square: boolean }[] = [];
-  function remoteAt(index: number) {
-    let remote = remotes.get(index);
+  // Builds are per platform (line and index): at a junction the two builds
+  // share a hall, and a change swaps one for the other in that hall. The JR
+  // hubs have no away build; their platform is the hub's own.
+  const remotes = new Map<string, AwayStation>();
+  const warm: { node: Node; square: boolean }[] = [];
+  const service = subway.service;
+  const stopsNow = () => service.line.stops;
+  const builds = (n: Node) => !hubs[codeOf(n)];
+  function remoteAt(n: Node) {
+    if (!builds(n)) return undefined;
+    const k = nodeKey(n);
+    let remote = remotes.get(k);
     if (!remote) {
-      remote = awayStation(spec, low, index);
+      remote = awayStation(spec, low, n.line, n.index);
       subway.platform.add(remote.root);
-      remotes.set(index, remote);
+      remotes.set(k, remote);
     }
     return remote;
   }
   function prune() {
     warm.length = 0;
-    for (const [index, remote] of remotes)
-      if (index !== service.at) {
+    const keep = nodeKey(service.node);
+    for (const [k, remote] of remotes)
+      if (k !== keep) {
         remote.dispose();
-        remotes.delete(index);
+        remotes.delete(k);
       }
   }
   function prepare(to: number) {
+    const line = service.line.id;
     const step = Math.sign(to - service.at);
-    for (let i = service.at + step; i !== to + step; i += step) if (i > 0) warm.push({ index: i, square: false });
-    if (to > 0) warm.push({ index: to, square: true });
+    for (let i = service.at + step; i !== to; i += step) warm.push({ node: { line, index: i }, square: false });
+    warm.push({ node: { line, index: to }, square: true });
   }
   const here = (): Spot => ({
     x: body.position.x,
@@ -744,20 +903,42 @@ async function play() {
     civic = sightsFor(5.5);
   let awayNext = 0,
     awayReached = -1;
+  // Set up the stop in service on arrival, by train or on foot: the loop
+  // starts again and the lookouts move for that square. Y12's river lookout
+  // stands 4.5 m nearer the canal railing; on the Iidabashi link the vista
+  // lookout stands at square z 30 (z 31.3 in first person, at the parapet).
+  function configureAway() {
+    const code = stopsNow()[service.at]!.code;
+    awayNext = 0;
+    awayReached = -1;
+    awayStops[2]!.copy(toWorld(remoteStops[2]!));
+    if (code === "Y12") awayStops[2]!.z -= 4.5;
+    else if (craneStops.has(code)) awayStops[2]!.z -= first ? 6.3 : 5;
+    riverView = poolView = craneView = entryView = 0;
+    // Force the exit label to refresh for the new stop's names.
+    delete exitBtn.dataset.stop;
+  }
   // Floor under a point, on the cat's own level at the away station.
   const floorAt = (z: number, x: number) =>
     service.away ? remoteHeight(x, layout.bottom - z, body.position.y + drop) - drop : layout.height(z, x);
+  // Stop any guided walk, waiting train and trip. Movement, Stop, Cancel trip,
+  // the menu and any other walk all come through here.
   function cancelWalk() {
     auto = false;
     service.cancel();
-    returnJR = false;
     pending = -1;
+    journey = null;
+    changing = null;
+    swapped = false;
     // A cancelled trip no longer needs the stops it warmed up.
     if (!service.riding) prune();
   }
-  function guide(to = goal) {
+  // `keep` continues the current trip: the walk is one of its legs.
+  function guide(to = goal, keep = false) {
     if (service.riding) return;
+    const kept = { journey, changing, swapped };
     cancelWalk();
+    if (keep) ({ journey, changing, swapped } = kept);
     path = service.away
       ? remoteRoute(here(), { x: to.x, depth: layout.bottom - to.z, y: to.y + drop })
           .map(toWorld)
@@ -767,22 +948,155 @@ async function play() {
     destination = to;
     if (!auto) toast(t("請移動到通道後再試", "通路に移動してください", "Move onto the path and try again"));
   }
-  // Walk to the boarding point, then ride to stop `to`; by default one stop
-  // on in the current direction. At the away station the walk starts from
-  // anywhere. Repeating the same choice changes nothing.
-  function board(to = service.onward, jr = false) {
-    if (transfer || service.riding || !(atMetro() || service.away) || to === service.at || !lineStops[to]) return;
-    const same = jr === returnJR && (service.waiting ? service.target === to : auto && destination === queue && pending === to);
-    if (same) return;
+  // Walk to the boarding point, then ride the line in service to stop `to`.
+  // At the away station the walk starts from anywhere. Trips call this for
+  // each ride; it never ends the trip it belongs to.
+  function board(to: number) {
+    if (transfer || service.riding || !(atMetro() || service.away) || to === service.at || !stopsNow()[to]) return false;
     wayfinding.hidePopover?.();
     if (body.position.distanceTo(queue) > 0.21) {
-      guide(queue);
-      if (!auto) return;
+      guide(queue, true);
+      if (!auto) return false;
       pending = to;
-    } else if (!service.request(to)) return;
-    returnJR = jr;
+    } else if (!service.request(to)) return false;
     prepare(to);
+    return true;
   }
+  // Plan and start a trip to a station code, or to one exact platform (the
+  // connecting one at a junction). Picking the trip under way again changes
+  // nothing; picking another replaces it.
+  function startTrip(to: string | Node, jr = false) {
+    if (transfer || service.riding) return;
+    const legs = plan(service.node, to);
+    if (!legs?.length) return;
+    const code = typeof to === "string" ? to : codeOf(to);
+    if (journey && journey.to === code && journey.jr === jr && JSON.stringify(journey.legs.at(-1)) === JSON.stringify(legs.at(-1)))
+      return;
+    cancelWalk();
+    journey = { to: code, legs, step: 0, jr };
+    runLeg();
+  }
+  // E, the action button, the platform sign or edge: one stop on.
+  const hop = () => startTrip({ line: service.line.id, index: service.onward });
+  // G from anywhere away: back by train to the nearest JR hub.
+  function toJR() {
+    const best = nearestHub(service.node);
+    if (best) startTrip(best.code, true);
+  }
+  const transferPoint = toWorld(transferSpot);
+  function runLeg() {
+    const leg = legNow();
+    if (!journey || !leg) return finishTrip();
+    if (leg.kind === "ride") {
+      if (!board(leg.to)) journey = null;
+      return;
+    }
+    // On foot: up to the B1 hall, turn at the transfer roundel, and back
+    // down to the connecting platform, which is built meanwhile.
+    changing = leg;
+    swapped = false;
+    guide(transferPoint, true);
+    if (!auto) {
+      journey = changing = null;
+      return;
+    }
+    warm.push({ node: leg.to, square: true });
+    toast(changeText(leg));
+  }
+  // At the roundel: the connecting station takes over, then walk down.
+  function swapPlatform() {
+    const leg = changing!;
+    remoteAt(leg.to)?.open();
+    if (!service.switchTo(leg.to.line, leg.to.index)) return cancelWalk();
+    swapped = true;
+    // Arriving on foot sets up the new stop's lookouts and loop like a ride.
+    configureAway();
+    shownIdentity = shownSheet = "";
+    guide(queue, true);
+    if (!auto) cancelWalk();
+  }
+  // The change ends at the boarding point of the connecting platform.
+  function changed() {
+    changing = null;
+    swapped = false;
+    if (!journey) return;
+    journey.step++;
+    runLeg();
+  }
+  // A ride ended at the stop it was bound for: continue, or finish.
+  function rideEnded() {
+    const leg = legNow();
+    if (!journey || leg?.kind !== "ride" || leg.line !== service.line.id || leg.to !== service.at) {
+      journey = null;
+      return finishTrip(false);
+    }
+    journey.step++;
+    runLeg();
+  }
+  function finishTrip(jr = journey?.jr ?? false) {
+    journey = null;
+    changing = null;
+    const hub = hubs[codeOf(service.node)];
+    if (hub && hub !== station) return leaveFor(hub, jr);
+    if (jr && !service.away) guide(upstairs);
+  }
+  // The other game's JR hub is that game's own B2: one transition there, by
+  // the play link with a B2 entry, keeping the language and stamps.
+  function leaveFor(place: string, jr: boolean) {
+    if (transfer) return;
+    transfer = true;
+    cancelWalk();
+    sheet.hidePopover?.();
+    audio.melody([880, 659, 784]);
+    const hub = stopByCode(place === "ikebukuro" ? "Y09" : "E27");
+    el("curtain").querySelector("div")!.textContent = hub.ja;
+    el("curtain").querySelector("span")!.textContent = t("地下鐵月台 B2", "地下鉄ホーム B2", "Metro platform B2");
+    el("curtain").classList.remove("ready");
+    el("world").inert = true;
+    const query = new URLSearchParams({ play: place, lang: language, entry: "b2", ...(jr ? { jr: "1" } : {}) });
+    const hash = temporary ? "#stamps=" + [...stamps].join(",") : "";
+    window.setTimeout(() => location.assign("./?" + query + hash), 1000);
+  }
+  const lineOf = (n: Node) => lines[n.line];
+  const directionNames = (n: Node) => {
+    const l = lineOf(n).stops;
+    return [...(n.index > 0 ? [l[0]!] : []), ...(n.index < l.length - 1 ? [l.at(-1)!] : [])];
+  };
+  function changeText(leg: Extract<Leg, { kind: "walk" | "platform" }>) {
+    const to = lineOf(leg.to),
+      there = to.stops[leg.to.index]!;
+    if (leg.kind === "walk")
+      return t(
+        "步行轉乘 → " + to.zh + " " + there.code + " " + there.zh,
+        "徒歩で乗換 → " + to.ja + " " + there.code + " " + there.ja,
+        "Walk to the " + to.en + " · " + there.code + " " + there.en,
+      );
+    const ends = directionNames(leg.to);
+    return t(
+      "同站換月台 → " + to.zh + "（往" + ends.map((s) => s.zh).join("・") + "）",
+      "ホームを移動 → " + to.ja + "（" + ends.map((s) => s.ja).join("・") + " 方面）",
+      "Change platform → " + to.en + " for " + ends.map((s) => s.en).join(" / "),
+    );
+  }
+  function legText(leg: Leg) {
+    if (leg.kind !== "ride") return changeText(leg);
+    const l = lines[leg.line],
+      a = l.stops[leg.from]!,
+      b = l.stops[leg.to]!,
+      n = Math.abs(leg.to - leg.from);
+    return t(
+      l.zh + "  " + a.code + " → " + b.code + " " + b.zh + " · " + n + " 站",
+      l.ja + "  " + a.code + " → " + b.code + " " + b.ja + " · " + n + " 駅",
+      l.en + "  " + a.code + " → " + b.code + " " + b.en + " · " + (n === 1 ? "1 stop" : n + " stops"),
+    );
+  }
+  const tripNote = (legs: Leg[]) => {
+    const n = stopsIn(legs),
+      c = changes(legs);
+    const stops = n ? t(n + " 站", n + " 駅", n === 1 ? "1 stop" : n + " stops") : "";
+    const walks = c ? t(c + " 次轉乘", "乗換 " + c + " 回", c === 1 ? "1 change" : c + " changes") : "";
+    return [stops, walks].filter(Boolean).join(" · ");
+  };
   // Leave the train at the stop it stands at, on the way to somewhere else.
   // The "get off here" toast is only true while the doors stand open.
   let alightHint = "";
@@ -796,17 +1110,24 @@ async function play() {
   function alightHere() {
     if (!service.alight()) return;
     clearAlightHint();
-    returnJR = false;
-    remoteAt(service.target).open();
+    // Getting off on the way ends the trip here.
+    journey = null;
+    remoteAt({ line: service.line.id, index: service.target })?.open();
     audio.melody([880, 659, 784]);
   }
   const openMap = () => {
     if (!mapBtn.hidden && !sheet.matches(":popover-open")) sheet.showPopover();
   };
-  for (const [i, button] of stationButtons.entries())
+  for (const [code, button] of stationButtons)
     button.onclick = () => {
       sheet.hidePopover();
-      board(i);
+      startTrip(code);
+    };
+  for (const { button, at } of changeButtons)
+    button.onclick = () => {
+      sheet.hidePopover();
+      const here = at.find((n) => n.line === service.line.id && n.index === service.at);
+      if (here) startTrip(junctionAt(here)!.to);
     };
   cancelTrip.onclick = () => {
     sheet.hidePopover();
@@ -816,39 +1137,95 @@ async function play() {
   flipBtn.onclick = () => {
     if (service.turnAround()) renderSheet();
   };
-  // The line strip reads in the travel direction: the stops ahead on the right.
+  // The network list: where the cat is, each station's stops and changes
+  // from here, and the trip under way with its steps.
   function renderSheet() {
-    const at = service.at,
-      bound = service.bound;
-    const chosen = service.waiting ? service.target : pending;
-    const end = lineStops[bound > 0 ? lastStop : 0]!;
+    const node = service.node,
+      bound = service.bound,
+      active = service.line;
+    const hereCode = codeOf(node);
+    const stops = active.stops;
+    const end = stops[bound > 0 ? stops.length - 1 : 0]!;
     sheet.dataset.bound = String(bound);
+    sheet.dataset.line = active.id;
+    sheet.style.setProperty("--line", active.hud);
+    sheet.querySelector("header .roundel")!.textContent = mapRoundel.textContent = active.letter;
+    sheet.querySelector("#metro-title")!.textContent = runName(active);
+    sheet.querySelector("header small")!.textContent =
+      stopName(stops[service.at]!) + " " + hereCode + " · " + (language === "en" ? active.ja : active.en);
     boundText.textContent = t("往" + end.zh + "方向", end.ja + " 方面", "Toward " + end.en) + "  →";
-    flipBtn.disabled = at === 0 || at === lastStop || chosen >= 0;
+    flipBtn.disabled = service.at === 0 || service.at === stops.length - 1 || journey !== null || pending >= 0;
     flipBtn.setAttribute("aria-pressed", String(bound < 0));
-    for (const [i, button] of stationButtons.entries()) {
-      const stop = lineStops[i]!;
-      const current = i === at;
-      const hops = Math.abs(i - at);
+    // Stations the trip passes, for the route highlight.
+    const via = new Set<string>();
+    for (const leg of journey?.legs ?? []) {
+      if (leg.kind !== "ride") {
+        via.add(codeOf(leg.from));
+        via.add(codeOf(leg.to));
+        continue;
+      }
+      const s = Math.sign(leg.to - leg.from);
+      for (let i = leg.from; i !== leg.to + s; i += s) via.add(lines[leg.line].stops[i]!.code);
+    }
+    for (const [code, button] of stationButtons) {
+      const stop = stopByCode(code);
+      const current = code === hereCode;
+      const legs = current ? [] : (plan(node, code) ?? []);
       button.disabled = current;
       if (current) button.setAttribute("aria-current", "location");
       else button.removeAttribute("aria-current");
-      button.setAttribute("aria-pressed", String(i === chosen));
-      button.querySelector("small")!.textContent = current
-        ? t("目前位置", "現在地", "You are here")
-        : t(hops + " 站", hops + " 駅", hops === 1 ? "1 stop" : hops + " stops");
+      button.setAttribute("aria-pressed", String(journey?.to === code));
+      button.classList.toggle("on-route", via.has(code) && !current && journey?.to !== code);
+      const note = current ? t("目前位置", "現在地", "You are here") : tripNote(legs);
+      button.querySelector("small")!.textContent = note;
       button.setAttribute(
         "aria-label",
-        current
-          ? stopName(stop) + " " + stop.code + " · " + t("目前位置", "現在地", "You are here")
-          : t("搭乘到 ", "乗車 ", "Ride to ") + stopName(stop) + " " + stop.code + " · " + button.querySelector("small")!.textContent,
+        (current ? "" : hubs[code] ? t("前往 JR 轉乘站 ", "JR 乗換駅へ ", "To the JR hub ") : t("前往 ", "行き先 ", "Go to ")) +
+          stopName(stop) +
+          " " +
+          code +
+          " · " +
+          note,
       );
     }
-    trip.hidden = chosen < 0;
-    const to = lineStops[chosen];
-    if (to) trip.querySelector("span")!.textContent = "→ " + to.code + "  " + stopName(to);
+    for (const { button, at } of changeButtons) {
+      const here = at.find((n) => n.line === node.line && n.index === node.index);
+      button.hidden = !here || journey !== null;
+      if (!here) continue;
+      const to = junctionAt(here)!.to;
+      const name = to.line === "N" ? runName(lines.N) : lineName(lines[to.line]);
+      button.textContent = t("改去 ", "乗換 ", "Go to ") + name + " " + codeOf(to);
+      button.setAttribute("aria-label", changeText({ kind: junctionAt(here)!.kind, from: here, to }));
+    }
+    trip.hidden = journey === null;
+    if (journey) {
+      const to = stopByCode(journey.to);
+      trip.querySelector("span")!.textContent =
+        stopName(stops[service.at]!) + " → " + to.code + "  " + stopName(to) + (journey.jr ? " · JR" : "");
+      tripSteps.replaceChildren(
+        ...journey.legs.map((leg, i) => {
+          const item = document.createElement("li");
+          const mark = document.createElement("i");
+          mark.className = "roundel";
+          const target = leg.kind === "ride" ? lines[leg.line] : lineOf(leg.to);
+          mark.textContent = leg.kind === "ride" ? target.letter : leg.kind === "walk" ? "⇄" : "⇅";
+          item.style.setProperty("--line", target.hud);
+          item.dataset.kind = leg.kind;
+          if (i < journey!.step) item.className = "done";
+          if (i === journey!.step) item.setAttribute("aria-current", "step");
+          item.append(mark, legText(leg));
+          return item;
+        }),
+      );
+    }
   }
-  sheet.addEventListener("toggle", renderSheet);
+  // Every opening (the button, a tap, R or a hall plate) starts at the top, so
+  // the header and any trip under way with its Cancel are in view. While the
+  // sheet stays open, re-renders leave the scroll where the user put it.
+  sheet.addEventListener("toggle", () => {
+    renderSheet();
+    if (sheet.matches(":popover-open")) sheet.scrollTop = 0;
+  });
   function visitStop(index: number) {
     if (service.riding || service.away) return;
     const target = stops[index]!;
@@ -890,7 +1267,7 @@ async function play() {
   function visit() {
     if (transfer || service.riding) return;
     if (auto || service.waiting) return cancelWalk();
-    if (service.away) return board(0, true);
+    if (service.away) return toJR();
     guide(body.position.z < layout.gates ? upstairs : arcadeGoal);
   }
   passageBtn.onclick = visit;
@@ -901,7 +1278,7 @@ async function play() {
     if (transfer) return;
     if (service.riding) return service.canAlight ? alightHere() : changeView();
     if (auto || service.waiting) return cancelWalk();
-    if (atMetro()) return board();
+    if (atMetro()) return hop();
     if (service.away) return visitAway(awayNext);
     if (layout.bottom - body.position.z >= wing.end) return visitStop(nextStop);
     if (!near) {
@@ -1102,11 +1479,11 @@ async function play() {
       if (typeof awayStop === "number") visitAway(awayStop);
       // Opened after this tap, so its release doesn't light-dismiss the sheet.
       else if (toMetro) window.setTimeout(openMap);
-      else if (sign || (atMetro() && layout.bottom - front.point.z > wing.limit - 0.16)) board();
+      else if (sign || (atMetro() && layout.bottom - front.point.z > wing.limit - 0.16)) hop();
       return;
     }
     if (atMetro()) {
-      if (front.object.userData.board || layout.bottom - front.point.z > wing.limit - 0.16) board();
+      if (front.object.userData.board || layout.bottom - front.point.z > wing.limit - 0.16) hop();
       return;
     }
     // Only the first visible sign can take us to its own shop. Never
@@ -1182,7 +1559,17 @@ async function play() {
   let incline = 0,
     red = false,
     riverView = 0,
-    poolView = 0;
+    poolView = 0,
+    craneView = 0,
+    entryView = 0;
+  // Vertical field of view: 61° (portrait 74°), widened only by the link's
+  // third-person crane views. Rides, tours and first person use the normal one.
+  function setFov(extra = 0) {
+    const fov = (camera.aspect < 1 ? 74 : 61) + extra;
+    if (Math.abs(camera.fov - fov) < 0.01) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
   let lookAround = 0;
   const boardingStart = new T.Vector3();
   function subwayRide(dt: number) {
@@ -1199,6 +1586,7 @@ async function play() {
     const follow = 1.8 - 0.92 * boarding + 0.86 * leaving;
     const boom = first ? 0 : follow + 1.02 * speed;
     const sway = speed * Math.sin(progress * 39) * 0.023;
+    setFov();
     camera.position.set(
       pos.x + Math.sin(yaw) * boom,
       pos.y + (first ? 1.54 : 0.84) + 0.008 * speed * Math.sin(progress * 67),
@@ -1236,21 +1624,31 @@ async function play() {
         wanted += Math.atan2(Math.sin(shopYaw - wanted), Math.cos(shopYaw - wanted)) * turn;
       }
       if (destination === queue && pos.distanceTo(destination) < 1.2) wanted = 0;
-      const awaySight = (lineStops[service.at]!.code === "E28" ? civic : squareOn)[awayStops.indexOf(destination)];
+      const awaySight = (stopsNow()[service.at]!.code === "E28" ? civic : squareOn)[awayStops.indexOf(destination)];
       const stop = sights[stops.indexOf(destination)] ?? awaySight;
       let aim = first ? -0.05 : 0.036;
       if (stop) {
         // Y11's pagoda stands left of the stairs on the lower terrace: a
         // portrait screen turns a little toward it and first person tilts
         // a little higher so the finial stays in frame.
-        const pagoda = awaySight === squareOn[2] && lineStops[service.at]!.code === "Y11";
+        const pagoda = awaySight === squareOn[2] && stopsNow()[service.at]!.code === "Y11";
         const turn = 1 - T.MathUtils.smoothstep(pos.distanceTo(destination), 1.9, 5.4);
         const dx = T.MathUtils.lerp(pos.x, destination.x, turn) - stop.lookX - (pagoda && camera.aspect < 1 ? 1.5 : 0),
           dz = T.MathUtils.lerp(pos.z - layout.bottom, stop.z, turn) - stop.lookZ;
         const toward = Math.atan2(dx, dz);
         wanted += Math.atan2(Math.sin(toward - wanted), Math.cos(toward - wanted)) * turn;
         // The vista tilts a few degrees up toward the landmark beyond the square.
-        const lift = (awaySight?.lift ?? 0) + (pagoda && first ? 0.06 : 0);
+        // At the Iidabashi link's entrance sight, tilt up just enough for the
+        // island landmark's top (the E01 clock, E03 glasshouse) to clear the frame.
+        let tall = 0;
+        const top = awaySight === squareOn[0] && service.away ? islandTop[stopsNow()[service.at]!.code] : undefined;
+        if (top !== undefined) {
+          const base = awayStops[0]!;
+          const reach = Math.max(1, Math.hypot(camera.position.x - base.x, camera.position.z - (base.z - 11)));
+          const over = Math.atan2(base.y + top - camera.position.y, reach) - T.MathUtils.degToRad(camera.fov / 2) + 0.06;
+          tall = Math.max(0, over - (first ? 0 : 0.124));
+        }
+        const lift = (awaySight?.lift ?? 0) + (pagoda && first ? 0.06 : 0) + tall;
         aim += ((first ? (stop === circuit[0] ? 0.092 : lift) : 0.124 + lift) - aim) * turn;
       }
       yaw += Math.atan2(Math.sin(wanted - yaw), Math.cos(wanted - yaw)) * (1 - Math.exp(-dt * 5));
@@ -1282,6 +1680,9 @@ async function play() {
       auto = false;
       if (destination === queue && pending >= 0) service.request(pending);
       pending = -1;
+      // A change on foot: turn at the roundel, then end on the new platform.
+      if (changing && destination === transferPoint) swapPlatform();
+      else if (changing && destination === queue) changed();
       const reached = awayStops.indexOf(destination);
       if (reached >= 0) {
         awayReached = reached;
@@ -1296,27 +1697,47 @@ async function play() {
     // rim, so on the street near the river lookout (and gently at the pool)
     // the cat camera cranes up, backs off and looks down. The weights follow
     // the cat's distance and ease in time, so arriving and leaving never snap.
-    const canal =
-      service.away &&
-      lineStops[service.at]!.code === "Y12" &&
-      remotePlace(pos.x, layout.bottom - pos.z, pos.y + drop) === "street";
-    const closeTo = (i: number, far: number) =>
-      canal ? 1 - T.MathUtils.smoothstep(Math.hypot(pos.x - awayStops[i]!.x, pos.z - awayStops[i]!.z), 0.8, far) : 0;
+    // The Iidabashi link (Y13, E06, E05–E01) uses the same eased crane at its
+    // vista, where garden, tram street, canal or avenue lie 3 m below a
+    // parapet 1.2 m high at square z 32.3, and at the entrance sight, where
+    // Iidabashi's landing rim hides the rowboats and the other squares'
+    // landmarks need a little more room.
+    const awayCode = service.away ? stopsNow()[service.at]!.code : "";
+    const onSquare = service.away && remotePlace(pos.x, layout.bottom - pos.z, pos.y + drop) === "street";
+    const canal = onSquare && awayCode === "Y12";
+    const onLink = onSquare && craneStops.has(awayCode);
+    const rowboats = awayCode === "Y13" || awayCode === "E06";
+    const closeTo = (i: number, far: number, on = canal) =>
+      on ? 1 - T.MathUtils.smoothstep(Math.hypot(pos.x - awayStops[i]!.x, pos.z - awayStops[i]!.z), 0.8, far) : 0;
     riverView = T.MathUtils.damp(riverView, closeTo(2, 5.5), 2.5, dt);
     poolView = T.MathUtils.damp(poolView, closeTo(0, 4), 2.5, dt);
+    craneView = T.MathUtils.damp(craneView, closeTo(2, 6.5, onLink), 2.2, dt);
+    entryView = T.MathUtils.damp(entryView, closeTo(0, 4.5, onLink), 2.5, dt);
+    const boats = rowboats ? entryView : 0;
     forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
     // At the lookouts the boom grows with the rise so the whole cat stays in
     // the lower part of the frame: 4.25 m (portrait 4.5) at the canal, 2.6 m
     // (portrait 2.78) at the pool. The free() sweep below still shortens it.
+    // On the link the vista boom is 4.2 m (portrait 4.5) from the lookout at
+    // z 30, and the entrance boom only 0.3 m (0.2) longer: the stair opening
+    // and rear wall are close behind the entrance sight at z 3.
     const portrait = camera.aspect < 1;
     let boom = first
       ? 0
-      : (portrait ? 2.35 : 1.89) + (portrait ? 2.15 : 2.36) * riverView + (portrait ? 0.43 : 0.71) * poolView;
+      : (portrait ? 2.35 : 1.89) +
+        (portrait ? 2.15 : 2.36) * riverView +
+        (portrait ? 0.43 : 0.71) * poolView +
+        (portrait ? 2.15 : 2.31) * craneView +
+        (portrait ? 0.2 : 0.3) * entryView +
+        // Iidabashi's boat landing: 2.65 m in total, so the whole cat fits.
+        (portrait ? 0.1 : 0.46) * boats;
+    // ...but never back past square z 0.3, just ahead of the exit stair top.
+    const landing = awayStops[0]!.z + 2.7;
     if (!first) {
       for (let t = 0.05; t < boom; t += 0.07) {
         const x = pos.x - forward.x * t,
           z = pos.z - forward.z * t;
-        if (!free(x, z, 0.077)) {
+        if (!free(x, z, 0.077) || (boats > 0.001 && z > landing)) {
           boom = t - 0.055;
           break;
         }
@@ -1329,10 +1750,25 @@ async function play() {
     incline = T.MathUtils.damp(incline, Math.atan2(dy, 5.2), 12, dt);
     const eye = first ? 1.58 : 0.45 + boom * (0.215 - Math.sin(pitch) * 0.69);
     const floor = floorAt(camera.position.z, camera.position.x);
-    const rise = first ? 0 : 2.15 * riverView + 0.8 * poolView;
-    const dip = riverView * (first ? 0.22 : 0.46) + poolView * (first ? 0.1 : 0.27);
+    // Link vista: the camera stands about 4.8 m (portrait 5.8) above the
+    // square, so the ground beyond the parapet shows from about 2 m past the
+    // tram rails while the cat stays in the lower frame and the horizon in
+    // the upper. Iidabashi's entrance: about 2.1 m, over the landing rim.
+    // First person never cranes; it steps to the parapet and looks down.
+    const rise = first
+      ? 0
+      : 2.15 * riverView + 0.8 * poolView + (portrait ? 5.07 : 4.13) * craneView + (portrait ? 1.5 : 1.4) * boats;
+    const dip =
+      riverView * (first ? 0.22 : 0.46) +
+      poolView * (first ? 0.1 : 0.27) +
+      craneView * (first ? (portrait ? 0.38 : 0.42) : portrait ? 0.53 : 0.577) +
+      boats * (first ? 0.08 : portrait ? 0.32 : 0.39);
     camera.position.y = T.MathUtils.clamp(pos.y + eye + rise - Math.tan(incline) * boom, floor + 0.34, floor + 2.66 + rise);
     camera.rotation.set(T.MathUtils.clamp(pitch + incline - dip, -1.32, 1.22), yaw, 0, "YXZ");
+    // Widen the lens with the same eased weights, for room above the far
+    // roofs and below the cat: vista 75° (portrait 80°), boat landing 69°
+    // (portrait 78°). First person keeps the normal lens.
+    setFov(first ? 0 : craneView * (portrait ? 6 : 14) + boats * (portrait ? 4 : 8));
     camera.updateMatrixWorld();
     const ride = stamps.has(number);
     pin.set(ride ? h - 0.12 : stampX(spec.width), ride ? 1.63 : 2.33, ride ? boardingZ : stampZ).project(camera);
@@ -1350,7 +1786,8 @@ async function play() {
   }
   let last = "",
     shownIdentity = "",
-    shownSheet = "";
+    shownSheet = "",
+    shownSky = "";
   function step(now: number) {
     const dt = T.MathUtils.clamp((now - previous) / 1000, 0.001, 0.064);
     previous = now;
@@ -1384,7 +1821,7 @@ async function play() {
       else if (doors < 1 && service.doors === 1) audio.melody([659, 988]);
       if (!couldAlight && service.canAlight) {
         alightHint =
-          stopName(lineStops[service.here]!) +
+          stopName(stopsNow()[service.here]!) +
           " · " +
           (matchMedia("(pointer:coarse)").matches
             ? t("點「下車」可在此下車", "「降りる」で下車", "Tap Get off to leave here")
@@ -1414,6 +1851,7 @@ async function play() {
       camera.position.copy(body.position);
       camera.position.y = 1.58 + 0.012 * Math.sin(walkTime * 10.5);
       camera.rotation.set(pitch, yaw, 0, "YXZ");
+      setFov();
       if (walkTime >= 20) takeOver();
     }
     if (service.riding) subwayRide(dt);
@@ -1424,17 +1862,16 @@ async function play() {
         stick.set(0, 0);
         pitch = first ? -0.05 : 0.036;
         lookAround = 0;
-        awayNext = 0;
-        awayReached = -1;
-        // Y12's river lookout stands nearer the canal railing than other vistas.
-        awayStops[2]!.copy(toWorld(remoteStops[2]!));
-        if (lineStops[service.at]!.code === "Y12") awayStops[2]!.z -= 4.5;
-        riverView = poolView = 0;
+        configureAway();
         prune();
-        if (returnJR) guide(upstairs);
-        if (service.away) {
+        rideEnded();
+        const next = legNow();
+        if (transfer) {
+          // Leaving for the other game's hub.
+        } else if (next && next.kind !== "ride") toast(stopName(stopsNow()[service.at]!) + " · " + changeText(next));
+        else if (service.away && !journey) {
           toast(
-            stopName(lineStops[service.at]!) +
+            stopName(stopsNow()[service.at]!) +
               " · " +
               exitLabel +
               " ↑ · " +
@@ -1455,16 +1892,25 @@ async function play() {
     // the stop the platform currently represents is shown and animated.
     const job = warm.shift();
     if (job) {
-      const remote = remoteAt(job.index);
-      if (job.square) remote.open();
+      const remote = remoteAt(job.node);
+      if (job.square) remote?.open();
     }
-    const shown = service.shown;
-    if (shown > 0) remoteAt(shown);
-    if (service.away && !service.riding) remoteAt(service.at).open();
-    for (const [index, remote] of remotes) {
-      remote.root.visible = index === shown;
+    const shown: Node = { line: service.line.id, index: service.shown };
+    const shownKey = nodeKey(shown);
+    remoteAt(shown);
+    if (service.away && !service.riding) remoteAt(service.node)?.open();
+    for (const [k, remote] of remotes) {
+      remote.root.visible = k === shownKey;
       if (remote.root.visible && subway.root.visible)
         remote.update(dt, body.position.x, layout.bottom - body.position.z, body.position.y + drop);
+    }
+    // Away, the sky and haze follow the stop's own hour.
+    const sky = service.away && !service.riding ? stopSpec(spec, service.line.id, codeOf(service.node)).station : station;
+    if (sky !== shownSky) {
+      shownSky = sky;
+      const lit = sky === "ikebukuro";
+      (scene.background as T.Color).set(lit ? 0xffce95 : 0x192947);
+      (scene.fog as T.FogExp2).color.set(lit ? 0xffddb0 : 0x30455f);
     }
     if (inside.hall.visible && inside.court.visible) {
       for (const [i, { head, arm }] of cooks.entries()) {
@@ -1496,32 +1942,49 @@ async function play() {
     const onStreet = !away && (district === 8 || district >= 12);
     const boarding = service.riding || service.waiting;
     // Where the train stands or last left, the ride's end and its next stop.
-    const stationHere = lineStops[service.here]!;
-    const onward = lineStops[service.onward]!;
-    const rideTo = lineStops[boarding ? service.target : pending];
-    const upcoming = lineStops[service.next];
-    const loopNames = awayNames[lineStops[service.at]!.code] ?? [];
+    const active = service.line;
+    const stationHere = active.stops[service.here]!;
+    const onward = active.stops[service.onward]!;
+    const rideTo = active.stops[boarding ? service.target : pending];
+    const upcoming = active.stops[service.next];
+    const loopNames = awayNames[active.stops[service.at]!.code] ?? [];
     const world = el("world");
     const linePhase = metro ? service.phase : "";
     // The whole away station carries the Metro identity, not just its platform.
     const metroId = metro || away;
-    const identity = [linePhase, metroId ? stationHere.code : "", rideTo?.code, upcoming?.code, service.hops].join("|");
+    const isChanging = changing !== null;
+    const identity = [
+      linePhase,
+      metroId ? stationHere.code : "",
+      rideTo?.code,
+      upcoming?.code,
+      service.hops,
+      active.id,
+      journey?.to,
+      isChanging,
+    ].join("|");
     if (identity !== shownIdentity) {
       shownIdentity = identity;
       world.dataset.metro = linePhase;
       world.dataset.station = metroId ? stationHere.code : "JY" + number;
       world.dataset.target = rideTo?.code ?? "";
       world.dataset.next = upcoming?.code ?? "";
-      el("prefix").textContent = metroId ? line.letter : "JY";
+      // For QA: the platform's code and service, the trip's end, and a change on foot.
+      world.dataset.metroCode = stationHere.code;
+      world.dataset.metroLine = active.id;
+      world.dataset.tripTo = journey?.to ?? "";
+      world.dataset.changing = String(isChanging);
+      el("prefix").textContent = metroId ? active.letter : "JY";
       el("code").textContent = metroId ? stationHere.code.slice(1) : number;
-      el("ja").textContent = metroId ? stationHere.ja : lineStops[0]!.ja;
-      el("en").textContent = metroId ? stationHere.en : lineStops[0]!.en;
+      el("ja").textContent = metroId ? stationHere.ja : line.stops[0]!.ja;
+      el("en").textContent = metroId ? stationHere.en : line.stops[0]!.en;
       world.classList.toggle("onboard", service.riding);
       world.classList.toggle("subway", metroId);
-      world.style.setProperty("--line", line.hud);
+      world.classList.toggle("changing", isChanging);
+      world.style.setProperty("--line", active.hud);
       // The trip strip runs from where the ride began to where it ends, with
       // a tick for every stop on the way.
-      const from = lineStops[service.at]!;
+      const from = active.stops[service.at]!;
       el("from-station").textContent = from.code + "  " + stopName(from);
       el("next-station").textContent = rideTo ? rideTo.code + "  " + stopName(rideTo) : "";
       const bar = el("travel").querySelector("div")!;
@@ -1566,7 +2029,15 @@ async function play() {
     if (el("track").textContent !== track) el("track").textContent = track;
     // The line map is offered on the home Metro platform and anywhere away.
     const offerMap = !service.riding && !transfer && (away || metro);
-    const sheetKey = [service.at, service.bound, service.waiting ? service.target : pending, offerMap].join("|");
+    const sheetKey = [
+      nodeKey(service.node),
+      service.bound,
+      service.waiting ? service.target : pending,
+      offerMap,
+      journey?.to,
+      journey?.step,
+      isChanging,
+    ].join("|");
     if (sheetKey !== shownSheet) {
       shownSheet = sheetKey;
       mapBtn.hidden = !offerMap;
@@ -1633,13 +2104,23 @@ async function play() {
       loopNames[awayStops.indexOf(destination)] ??
       squares[stops.indexOf(destination)] ??
       (toShop >= 0 ? shopName(toShop, language === "en") : destination === arcadeGoal ? arcadeLabel : backLabel);
+    // On a trip with more legs to come, its end follows the current step.
+    const beyond = journey && journey.to !== rideTo?.code ? "  ⇢ " + journey.to : "";
     const hint = red
       ? t("等綠燈", "信号待ち", "Walk signal in") + " " + signal.wait + " s"
+      : changing && auto
+        ? (swapped
+            ? "↓ " + lineName(active) + " " + stationHere.code + " " + t("月台", "ホーム", "platform")
+            : changeText(changing)) +
+          "　" +
+          metresLeft() +
+          " m" +
+          beyond
       : service.riding
         ? service.phase === "boarding"
           ? t("上車中", "乗車中", "Boarding") + " → " + stopName(rideTo!)
           : service.phase === "running"
-            ? t("下一站 ", "次は ", "Next  ") + stopName(upcoming!)
+            ? t("下一站 ", "次は ", "Next  ") + stopName(upcoming!) + beyond
             : service.phase === "stopped"
               ? stationHere.code + " " + stopName(stationHere) + " · " + t("下一站 ", "次は ", "next ") + stopName(upcoming!)
               : t("抵達 ", "到着 ", "Arrived  ") + stopName(stationHere)
@@ -1652,7 +2133,7 @@ async function play() {
                 ? t("車門已開", "ドア開", "Doors open")
                 : away
                   ? "↑ " + exitLabel + " · " + t("後方樓梯", "後ろの階段", "stairs behind")
-                  : lineName
+                  : lineName(active)
               : away && !auto && level !== "1F"
                 ? level + "　↑ " + exitLabel
                 : autoPassage
@@ -1712,6 +2193,20 @@ async function play() {
     if (outside.visible) shadowPass?.();
     if (film) film(scene);
     else renderer.render(scene, camera);
+  }
+  // Arrived by Metro from the other game: on this hub's B2 platform, facing
+  // the stairs, and on to JR when the trip asked for it.
+  if (entry === "b2") {
+    body.position.copy(queue);
+    body.rotation.y = yaw = Math.PI;
+    toast(
+      stopName(line.stops[0]!) +
+        " " +
+        hubCode +
+        " · " +
+        (entryJR ? t("前往 JR 月台", "JR ホームへ", "On to the JR platform") : t("G 前往 JR", "G で JR へ", "G for JR")),
+    );
+    if (entryJR) guide(upstairs);
   }
   step(previous);
   renderer.setAnimationLoop(step);
