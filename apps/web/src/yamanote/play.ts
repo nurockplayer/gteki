@@ -311,8 +311,9 @@ el("controls").textContent += t(
   " 1F では横断歩道から商店街へ。B2 で E を押すと地下鉄で一駅、路線図（R）なら有楽町線・大江戸線のどの駅も選べます。飯田橋の徒歩乗換や都庁前のホーム移動も含めて案内し、移動か取消で中断できます。途中駅では E で降車。到着後は「出口」か L で地上を一周、G でいつでも電車で JR に戻ります。",
   " Cross the street on 1F. At B2, E rides the Metro one stop, and the network map (R) picks any station on the Yurakucho and Oedo lines: the cat rides, walks the Iidabashi transfer and changes platform at Tochomae all the way there; move or cancel to stop, and E gets off at a stop on the way. After arriving, tap Exit or press L to walk the streets above; G rides back to JR from anywhere.",
 );
-// The line map: a strip of the line's four stops in its colour. It opens on
-// any Metro platform and anywhere at an away stop; a stop starts the ride.
+// The network map: every station on the Yurakucho line and both Oedo runs,
+// each run in its colour, with the two junctions between them. It opens on
+// any Metro platform and anywhere at an away stop; a station starts the trip.
 const mapBtn = document.createElement("button");
 mapBtn.type = "button";
 mapBtn.id = "metro-map";
@@ -1218,7 +1219,13 @@ async function play() {
       );
     }
   }
-  sheet.addEventListener("toggle", renderSheet);
+  // Every opening (the button, a tap, R or a hall plate) starts at the top, so
+  // the header and any trip under way with its Cancel are in view. While the
+  // sheet stays open, re-renders leave the scroll where the user put it.
+  sheet.addEventListener("toggle", () => {
+    renderSheet();
+    if (sheet.matches(":popover-open")) sheet.scrollTop = 0;
+  });
   function visitStop(index: number) {
     if (service.riding || service.away) return;
     const target = stops[index]!;

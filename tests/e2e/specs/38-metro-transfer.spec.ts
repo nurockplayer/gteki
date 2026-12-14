@@ -209,6 +209,18 @@ test("ride across both junctions from one JR hub to the other @phone", async ({ 
     // Oedo E27 → E28, then Tochomae's change of platform to the north run.
     at = await reach(page, { trip: "Y09", target: "E28" }, at);
     at = await reach(page, { code: "E28", line: "E", changing: "true", level: "B1" }, at);
+    // Y09 was picked at the bottom of the scrolled sheet. Reopened during the
+    // change, it starts at the top: the header, the trip and Cancel are in view
+    // before anything scrolls them there. Closing it keeps the trip.
+    await use("#metro-map");
+    await expect(sheet).toBeVisible();
+    await expect.poll(() => sheet.evaluate((node) => node.scrollTop), { timeout: 2000 }).toBe(0);
+    await expect(sheet.locator("header")).toBeInViewport();
+    await expect(sheet.locator(".trip .trip-head")).toBeInViewport();
+    await expect(sheet.locator(".trip [data-cancel]")).toBeInViewport();
+    await use("#metro-sheet .dismiss");
+    await expect(sheet).toBeHidden();
+    await is("trip-to", "Y09");
     at = await reach(page, { code: "E28", line: "N", changing: "true", level: "B1", metro: "" }, at);
     at = await reach(page, { code: "E28", line: "N", changing: "false", level: "B2", target: "E06", trip: "Y09" }, at);
     await sameDocument();
