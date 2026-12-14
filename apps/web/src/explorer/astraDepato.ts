@@ -251,9 +251,10 @@ function garmentRun(p: THREE.Vector3, q: THREE.Quaternion, tone: THREE.Color, in
 const ISLAND_FLOORS = new Set(["keio-shinjuku:2F", "keio-shinjuku:3F", "newoman-shinjuku:1F"]);
 /**
  * Island cells keep this much floor around their fixture (metres), stay this far off the main aisle's centre line and
- * this far from a door leaf (the entry walk runs about 8 m in); a flight's landings keep ISLAND_LANDING more.
+ * this far from a door leaf (the entry walk runs about 8 m in); a flight keeps ISLAND_LANDING clear along it at foot
+ * and head and ISLAND_BESIDE beside it.
  */
-const ISLAND_CLEAR = 2, ISLAND_AISLE = 3, ISLAND_DOOR = 9, ISLAND_LANDING = 3;
+const ISLAND_CLEAR = 2, ISLAND_AISLE = 3, ISLAND_DOOR = 9, ISLAND_LANDING = 2.5, ISLAND_BESIDE = 1.9;
 
 /**
  * A bare stretch of sales floor takes free-standing islands the way the rally stocks an open shop floor: display
@@ -274,6 +275,8 @@ function floorIslands(display: THREE.InstancedMesh, store: THREE.Object3D, level
     box.copy(unit).applyMatrix4(m.premultiply(display.matrixWorld));
     if (box.max.y > level.y + 0.02 && box.min.y < level.y + 2.5) obstacles.push(plan2(box));
   }
+  // Flights (they run along the aisle, world z) keep a landing clear at foot and head and a walkway beside them.
+  const flights: THREE.Box2[] = [];
   const doors: THREE.Vector2[] = [];
   const leaves = store.getObjectByName(`retail-leaves-${level.level}`) as THREE.Mesh | undefined;
   if (leaves) {
@@ -286,9 +289,8 @@ function floorIslands(display: THREE.InstancedMesh, store: THREE.Object3D, level
     const p = o.geometry.getAttribute("position"), v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
-      // A flight keeps a landing's worth of floor clear at its foot and head as well.
-      const pad = name.startsWith("retail-escalators") ? ISLAND_LANDING : 0;
-      if (v.y > level.y - 0.5 && v.y < level.y + 2.5) obstacles.push(new THREE.Box2(new THREE.Vector2(v.x - pad, v.z - pad), new THREE.Vector2(v.x + pad, v.z + pad)));
+      if (v.y < level.y - 0.5 || v.y > level.y + 2.5) continue;
+      (name.startsWith("retail-escalators") ? flights : obstacles).push(new THREE.Box2(new THREE.Vector2(v.x, v.z), new THREE.Vector2(v.x, v.z)));
     }
   }
   // Full-height wall faces of the shell, as plan segments.
@@ -326,7 +328,9 @@ function floorIslands(display: THREE.InstancedMesh, store: THREE.Object3D, level
     for (let z = alongOffset + Math.ceil((bounds.min.z - alongOffset) / FIXTURE_PITCH) * FIXTURE_PITCH; z <= bounds.max.z; z += FIXTURE_PITCH) {
       const c = new THREE.Vector2(x, z), area = new THREE.Box2(c.clone().sub(reach), c.clone().add(reach));
       if (![[-1, -1], [-1, 1], [1, -1], [1, 1]].every(([sx, sz]) => onFloor(x + sx! * reach.x, z + sz! * reach.y))) continue;
-      if (obstacles.some((o) => o.intersectsBox(area)) || doors.some((d) => d.distanceTo(c) < ISLAND_DOOR)) continue;
+      const landing = new THREE.Box2(new THREE.Vector2(x - halfW - ISLAND_BESIDE, z - halfL - ISLAND_LANDING), new THREE.Vector2(x + halfW + ISLAND_BESIDE, z + halfL + ISLAND_LANDING));
+      if (obstacles.some((o) => o.intersectsBox(area)) || flights.some((o) => o.intersectsBox(landing))) continue;
+      if (doors.some((d) => d.distanceTo(c) < ISLAND_DOOR)) continue;
       if (walls.some((w) => toSegment(c, w) < Math.hypot(halfW, halfL) + ISLAND_CLEAR)) continue;
       const y = level.y, tone = (k: number) => new THREE.Color(STOCK[(k + n * 3) % STOCK.length]!);
       if (n % 2 === 0) {
