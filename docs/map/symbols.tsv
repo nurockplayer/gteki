@@ -93,6 +93,7 @@ dressShinjukuFittings	function	apps/web/src/explorer/astraShinjukuLower.ts
 dressShinjukuLower	function	apps/web/src/explorer/astraShinjukuLower.ts
 dressShinjukuRail	function	apps/web/src/explorer/astraShinjukuRail.ts
 dressShinjukuStreet	function	apps/web/src/explorer/astraShinjukuStreet.ts
+dressAstraSigns	function	apps/web/src/explorer/astraSigns.ts
 ASTRA_INDOOR_BELOW_M	const	apps/web/src/explorer/astraSkin.ts
 AstraEnv	interface	apps/web/src/explorer/astraSkin.ts
 AstraFinish	type	apps/web/src/explorer/astraSkin.ts
