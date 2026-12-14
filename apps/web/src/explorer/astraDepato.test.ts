@@ -6,6 +6,13 @@ import { loadShinjukuBundle } from "../../../../stations/shinjuku/data/bundle.ts
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import { buildDepartmentStores } from "../../../../stations/shinjuku/scene/department-stores.ts";
 import { attachDepatoPreview, depatoPreviewBundle } from "../../../../stations/shinjuku/scene/depato.ts";
+import { parseStationFiles } from "@gteki/schema";
+import ikebukuroGraph from "../../../../stations/ikebukuro/gteki/graph.json";
+import ikebukuroPois from "../../../../stations/ikebukuro/gteki/pois.json";
+import ikebukuroManifest from "../../../../stations/ikebukuro/gteki/station.json";
+import ikebukuroTenants from "../../../../stations/ikebukuro/gteki/tenants.json";
+import { ikebukuroDepatoLayouts, previewBundle } from "../../../../stations/ikebukuro/scene/depato/pilot.ts";
+import { buildTobuInterior } from "../../../../stations/ikebukuro/scene/depato/tobu-interior.ts";
 import { dressDepato } from "./astraDepato.ts";
 
 // The dressed Keio 1F must stay inside the phone arrival budget the undressed floor is held to
@@ -66,6 +73,60 @@ it("dresses Keio 1F within the phone budget and restores it", async () => {
     expect(budget()).toEqual(before);
   } finally {
     scene.dispose();
+    vi.unstubAllGlobals();
+  }
+});
+
+// Tobu has its own builder (stations/ikebukuro/scene/depato/tobu-interior.ts); its phone arrival budget is held
+// undressed in tobu-b1-public.test.ts, so the dressed floor is held to the same counting (frustum, two-pass glass).
+it("dresses Tobu 1F within the phone budget", () => {
+  const station = parseStationFiles(ikebukuroManifest, ikebukuroGraph, ikebukuroPois, ikebukuroTenants);
+  if (!station.ok) throw new Error("Ikebukuro station files failed validation");
+  const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "tobu-ikebukuro")!;
+  const ctx = { THREE, bundle: previewBundle(station.bundle), enuToRenderer, quality: "low", previewNext: true } as SceneContext;
+  const interior = buildTobuInterior(ctx, plan);
+  vi.stubGlobal("document", {
+    createElement: () => ({ width: 1, height: 1, getContext: () => ({
+      font: "", measureText: (v: string) => ({ width: v.length * 20 }), fillRect() {}, fillText() {},
+    }) }),
+  });
+  const station3d = new THREE.Group().add(interior.root);
+  try {
+    const entrance = plan.input.entrances.find(door => door.level === "1F")!;
+    const y = plan.height("1F");
+    const inward = new THREE.Vector3(entrance.inward![0], 0, entrance.inward![1]);
+    const avatar = new THREE.Vector3(entrance.point[0], y, entrance.point[1]).addScaledVector(inward, 2);
+    const camera = new THREE.PerspectiveCamera(55, 390 / 844, 0.05, 120);
+    camera.position.copy(avatar).addScaledVector(inward, -3).y += 1.35;
+    camera.lookAt(avatar.clone().addScaledVector(inward, 5).setY(y + 1));
+    camera.updateMatrixWorld();
+    interior.setAvatar(avatar);
+    interior.update(camera);
+    station3d.updateMatrixWorld(true);
+    const budget = () => {
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse));
+      let triangles = 0, draws = 0;
+      interior.root.traverseVisible(o => {
+        if (!(o instanceof THREE.Mesh) || !frustum.intersectsObject(o)) return;
+        const material = o.material as THREE.Material;
+        const passes = material.transparent && material.side === THREE.DoubleSide && !material.forceSinglePass ? 2 : 1;
+        triangles += (o.geometry.index?.count ?? o.geometry.getAttribute("position").count) / 3 * (o instanceof THREE.InstancedMesh ? o.count : 1) * passes;
+        draws += passes;
+      });
+      return { triangles, draws };
+    };
+    const before = budget();
+    const restore = dressDepato(station3d, false)!;
+    station3d.updateMatrixWorld(true);
+    const after = budget();
+    console.info(`Tobu 1F phone: ${before.triangles} → ${after.triangles} triangles, ${before.draws} → ${after.draws} draws`);
+    expect(interior.root.getObjectByName("astra-depato-1F-luminaires")).toBeDefined();
+    expect(after.triangles).toBeLessThanOrEqual(32_000);
+    expect(after.draws).toBeLessThanOrEqual(26);
+    restore();
+    expect(budget()).toEqual(before);
+  } finally {
+    interior.dispose();
     vi.unstubAllGlobals();
   }
 });
