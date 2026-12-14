@@ -784,8 +784,18 @@ async function play() {
     prepare(to);
   }
   // Leave the train at the stop it stands at, on the way to somewhere else.
+  // The "get off here" toast is only true while the doors stand open.
+  let alightHint = "";
+  function clearAlightHint() {
+    if (alightHint && el("toast").textContent === alightHint) {
+      clearTimeout(messageTimer);
+      el("toast").textContent = "";
+    }
+    alightHint = "";
+  }
   function alightHere() {
     if (!service.alight()) return;
+    clearAlightHint();
     returnJR = false;
     remoteAt(service.target).open();
     audio.melody([880, 659, 784]);
@@ -1170,7 +1180,9 @@ async function play() {
     return layout.inside(x, z, r) && !blocks.some((b) => touches(x, z, b, r));
   }
   let incline = 0,
-    red = false;
+    red = false,
+    riverView = 0,
+    poolView = 0;
   let lookAround = 0;
   const boardingStart = new T.Vector3();
   function subwayRide(dt: number) {
@@ -1228,13 +1240,17 @@ async function play() {
       const stop = sights[stops.indexOf(destination)] ?? awaySight;
       let aim = first ? -0.05 : 0.036;
       if (stop) {
+        // Y11's pagoda stands left of the stairs on the lower terrace: a
+        // portrait screen turns a little toward it and first person tilts
+        // a little higher so the finial stays in frame.
+        const pagoda = awaySight === squareOn[2] && lineStops[service.at]!.code === "Y11";
         const turn = 1 - T.MathUtils.smoothstep(pos.distanceTo(destination), 1.9, 5.4);
-        const dx = T.MathUtils.lerp(pos.x, destination.x, turn) - stop.lookX,
+        const dx = T.MathUtils.lerp(pos.x, destination.x, turn) - stop.lookX - (pagoda && camera.aspect < 1 ? 1.5 : 0),
           dz = T.MathUtils.lerp(pos.z - layout.bottom, stop.z, turn) - stop.lookZ;
         const toward = Math.atan2(dx, dz);
         wanted += Math.atan2(Math.sin(toward - wanted), Math.cos(toward - wanted)) * turn;
         // The vista tilts a few degrees up toward the landmark beyond the square.
-        const lift = awaySight?.lift ?? 0;
+        const lift = (awaySight?.lift ?? 0) + (pagoda && first ? 0.06 : 0);
         aim += ((first ? (stop === circuit[0] ? 0.092 : lift) : 0.124 + lift) - aim) * turn;
       }
       yaw += Math.atan2(Math.sin(wanted - yaw), Math.cos(wanted - yaw)) * (1 - Math.exp(-dt * 5));
@@ -1276,8 +1292,26 @@ async function play() {
       yaw += Math.atan2(-Math.sin(yaw), Math.cos(yaw)) * (1 - Math.exp(-dt * 7));
       pitch = T.MathUtils.damp(pitch, 0.028, 7, dt);
     }
+    // Y12: the canal lies below the railing and the koi pool below its granite
+    // rim, so on the street near the river lookout (and gently at the pool)
+    // the cat camera cranes up, backs off and looks down. The weights follow
+    // the cat's distance and ease in time, so arriving and leaving never snap.
+    const canal =
+      service.away &&
+      lineStops[service.at]!.code === "Y12" &&
+      remotePlace(pos.x, layout.bottom - pos.z, pos.y + drop) === "street";
+    const closeTo = (i: number, far: number) =>
+      canal ? 1 - T.MathUtils.smoothstep(Math.hypot(pos.x - awayStops[i]!.x, pos.z - awayStops[i]!.z), 0.8, far) : 0;
+    riverView = T.MathUtils.damp(riverView, closeTo(2, 5.5), 2.5, dt);
+    poolView = T.MathUtils.damp(poolView, closeTo(0, 4), 2.5, dt);
     forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
-    let boom = first ? 0 : camera.aspect < 1 ? 2.35 : 1.89;
+    // At the lookouts the boom grows with the rise so the whole cat stays in
+    // the lower part of the frame: 4.25 m (portrait 4.5) at the canal, 2.6 m
+    // (portrait 2.78) at the pool. The free() sweep below still shortens it.
+    const portrait = camera.aspect < 1;
+    let boom = first
+      ? 0
+      : (portrait ? 2.35 : 1.89) + (portrait ? 2.15 : 2.36) * riverView + (portrait ? 0.43 : 0.71) * poolView;
     if (!first) {
       for (let t = 0.05; t < boom; t += 0.07) {
         const x = pos.x - forward.x * t,
@@ -1295,8 +1329,10 @@ async function play() {
     incline = T.MathUtils.damp(incline, Math.atan2(dy, 5.2), 12, dt);
     const eye = first ? 1.58 : 0.45 + boom * (0.215 - Math.sin(pitch) * 0.69);
     const floor = floorAt(camera.position.z, camera.position.x);
-    camera.position.y = T.MathUtils.clamp(pos.y + eye - Math.tan(incline) * boom, floor + 0.34, floor + 2.66);
-    camera.rotation.set(T.MathUtils.clamp(pitch + incline, -1.32, 1.22), yaw, 0, "YXZ");
+    const rise = first ? 0 : 2.15 * riverView + 0.8 * poolView;
+    const dip = riverView * (first ? 0.22 : 0.46) + poolView * (first ? 0.1 : 0.27);
+    camera.position.y = T.MathUtils.clamp(pos.y + eye + rise - Math.tan(incline) * boom, floor + 0.34, floor + 2.66 + rise);
+    camera.rotation.set(T.MathUtils.clamp(pitch + incline - dip, -1.32, 1.22), yaw, 0, "YXZ");
     camera.updateMatrixWorld();
     const ride = stamps.has(number);
     pin.set(ride ? h - 0.12 : stampX(spec.width), ride ? 1.63 : 2.33, ride ? boardingZ : stampZ).project(camera);
@@ -1329,6 +1365,7 @@ async function play() {
     opened = state.open;
     const phase = service.phase;
     const doors = service.doors;
+    const couldAlight = service.canAlight;
     if (!map.open) service.advance(dt);
     if (atMetro()) {
       if (phase !== service.phase) {
@@ -1340,19 +1377,20 @@ async function play() {
           audio.melody([660, 832, 990]);
           sheet.hidePopover?.();
         } else if (service.phase === "arrived") audio.melody([988, 784, 880, 659]);
-        else if (service.phase === "stopped") {
-          // A stop on the way: through riders stay aboard unless they get off.
-          audio.melody([880, 740]);
-          toast(
-            stopName(lineStops[service.here]!) +
-              " · " +
-              (matchMedia("(pointer:coarse)").matches
-                ? t("點「下車」可在此下車", "「降りる」で下車", "Tap Get off to leave here")
-                : t("按 E 在此下車", "E でこの駅で降りる", "Press E to get off here")),
-          );
-        }
+        // A stop on the way: through riders stay aboard unless they get off.
+        // The chime marks the halt; the instruction waits for the doors.
+        else if (service.phase === "stopped") audio.melody([880, 740]);
       } else if (doors === 1 && service.doors < 1) audio.melody([784, 620]);
       else if (doors < 1 && service.doors === 1) audio.melody([659, 988]);
+      if (!couldAlight && service.canAlight) {
+        alightHint =
+          stopName(lineStops[service.here]!) +
+          " · " +
+          (matchMedia("(pointer:coarse)").matches
+            ? t("點「下車」可在此下車", "「降りる」で下車", "Tap Get off to leave here")
+            : t("按 E 在此下車", "E でこの駅で降りる", "Press E to get off here"));
+        toast(alightHint);
+      } else if (couldAlight && !service.canAlight) clearAlightHint();
     }
     audio.update(
       atMetro() ? service.speed : state.speed * T.MathUtils.smoothstep(body.position.z, layout.bottom, layout.lip),
@@ -1388,6 +1426,10 @@ async function play() {
         lookAround = 0;
         awayNext = 0;
         awayReached = -1;
+        // Y12's river lookout stands nearer the canal railing than other vistas.
+        awayStops[2]!.copy(toWorld(remoteStops[2]!));
+        if (lineStops[service.at]!.code === "Y12") awayStops[2]!.z -= 4.5;
+        riverView = poolView = 0;
         prune();
         if (returnJR) guide(upstairs);
         if (service.away) {

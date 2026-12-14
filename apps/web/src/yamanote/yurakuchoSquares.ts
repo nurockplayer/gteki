@@ -1031,6 +1031,13 @@ function y11Shops(s: Square, hang: Hang[], smoke: V3[]) {
 // swept pyramid roofs tapering upward and a bronze finial of nine rings.
 function pagoda(s: Square, x: number, y: number, z: number) {
   const b = s.kit;
+  // Its own deeper palette: saturated vermilion, warm plaster that does not
+  // melt into the bright haze, dark tiles and shadowed rafters under each eave.
+  const red = 0xb02a12,
+    wall = 0xe6dcc6,
+    lattice = 0x2f6a4a,
+    tile = 0x2e3138,
+    rafter = 0x6e2210;
   b.box(x, y + 0.4, z, 9, 0.8, 9, STONE);
   b.box(x, y + 0.82, z, 8.2, 0.04, 8.2, 0xb0aa9c);
   let base = y + 0.84,
@@ -1039,22 +1046,23 @@ function pagoda(s: Square, x: number, y: number, z: number) {
     const w = 5.6 - i * 0.45,
       h = i === 0 ? 3.2 : 2.5,
       hw = w / 2;
-    b.box(x, base + h / 2, z, w, h, w, PLASTER);
+    b.box(x, base + h / 2, z, w, h, w, wall);
     for (const sx of [-1, -1 / 3, 1 / 3, 1])
       for (const sz of [-1, 1]) {
-        b.box(x + sx * hw, base + h / 2, z + sz * hw, 0.26, h, 0.26, RED);
-        b.box(x + sz * hw, base + h / 2, z + sx * hw, 0.26, h, 0.26, RED);
+        b.box(x + sx * hw, base + h / 2, z + sz * hw, 0.26, h, 0.26, red);
+        b.box(x + sz * hw, base + h / 2, z + sx * hw, 0.26, h, 0.26, red);
       }
-    b.box(x, base + h * 0.45, z - hw - 0.03, w * 0.28, h * 0.7, 0.06, RED);
-    b.box(x - hw - 0.03, base + h * 0.45, z, 0.06, h * 0.7, w * 0.28, RED);
+    b.box(x, base + h * 0.45, z - hw - 0.03, w * 0.28, h * 0.7, 0.06, red);
+    // Doors and lattice on the approach face and the side toward the stairs.
+    b.box(x + hw + 0.03, base + h * 0.45, z, 0.06, h * 0.7, w * 0.28, red);
     for (const sx of [-1, 1]) {
-      b.box(x + sx * hw * 0.62, base + h * 0.5, z - hw - 0.03, w * 0.2, h * 0.4, 0.05, 0x3f7a5a);
-      b.box(x - hw - 0.03, base + h * 0.5, z + sx * hw * 0.62, 0.05, h * 0.4, w * 0.2, 0x3f7a5a);
+      b.box(x + sx * hw * 0.62, base + h * 0.5, z - hw - 0.03, w * 0.2, h * 0.4, 0.05, lattice);
+      b.box(x + hw + 0.03, base + h * 0.5, z + sx * hw * 0.62, 0.05, h * 0.4, w * 0.2, lattice);
     }
-    b.box(x, base + h + 0.2, z, w + 0.7, 0.4, w + 0.7, RED);
-    b.box(x, base + h - 0.15, z, w + 0.1, 0.18, w + 0.1, RED);
+    b.box(x, base + h + 0.2, z, w + 0.7, 0.4, w + 0.7, red);
+    b.box(x, base + h - 0.15, z, w + 0.1, 0.18, w + 0.1, red);
     eave = base + h + 0.45;
-    roof(s, { x, y: eave, z, hw: hw + 2.0, hd: hw + 2.0, rise: 1.3, ridge: 0, sweep: 0.55, tile: TILE, wood: RED, step: 0.45 });
+    roof(s, { x, y: eave, z, hw: hw + 2.0, hd: hw + 2.0, rise: 1.3, ridge: 0, sweep: 0.55, tile, wood: rafter, step: 0.45 });
     base = eave + 0.5;
   }
   const top = eave + 1.3;
@@ -1174,9 +1182,8 @@ function y11Vista(s: Square) {
   roof(s, { x: 0, y: 10, z: 67.6, hw: 2.9, hd: 1.9, rise: 1.0, ridge: 1.8, sweep: 0.3, tile: TILE, wood: gw, step: 0.36 });
   // Trees on the terraces and the wooded hill behind.
   for (const [x, z, h, y] of [
-    [-7.5, 54.5, 12, 3.6],
     [7.5, 54.5, 11, 3.6],
-    [-13, 60, 13, 3.6],
+    [-20.5, 63.5, 13, 3.6],
     [13.5, 60.5, 12, 3.6],
     [-22, 56, 11, 3.6],
     [25, 57, 12, 3.6],
@@ -1189,10 +1196,12 @@ function y11Vista(s: Square) {
   for (let i = 0; i < (s.low ? 10 : 18); i++) {
     const x = -42 + ((i * 23.3) % 90),
       z = 96 + ((i * 7.9) % 30);
-    if ((Math.abs(x + 6.5) < 6 && z < 100) || (x > 1 && x < 33 && z < 120)) continue;
+    if (x > 1 && x < 33 && z < 120) continue;
     cedar(s, x, z, 18 + (i % 4) * 2, i, 6.6);
   }
-  pagoda(s, -6.5, 6.6, 90);
+  // The pagoda stands on the lower terrace left of the stairs, near enough
+  // to keep its colour in the haze, with the dark cedar wood behind it.
+  pagoda(s, -10.2, 3.6, 60.8);
   hondo(s, 17, 6.6, 108);
   // City beyond the hill and either side above the shop roofs.
   for (const [x, z, w, d, h, c] of [

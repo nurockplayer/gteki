@@ -3036,7 +3036,10 @@ function e30Vista(s: Square, screens: Screens) {
     [56, 118, 22, 20, 150, 0x2e3644, 0],
     [2, 230, 30, 26, 260, 0x26303e, 3],
   ] as const) {
-    tower(s, x, z, w, d, h, c, st, st === 4 ? 0xff8ac8 : 0xbfe8ff);
+    // Lit office floors on every body; st only picks the thin LED lines up
+    // the two front corners (3 cyan tube, 4 pink pulse) for variety.
+    tower(s, x, z, w, d, h, c, 0, st === 4 ? 0xff8ac8 : 0xbfe8ff);
+    if (st) for (const e of [-1, 1]) s.skyline.add(x + (e * w) / 2, y0, z - d / 2, 0.5, h, 0.5, st === 4 ? PINK : CYAN, st);
     if (h >= 140) beacon(s, x, y0 + h + 6.2, z);
   }
   const k = s.skyline;
@@ -3050,10 +3053,25 @@ function e30Vista(s: Square, screens: Screens) {
     s.sign(sx2, y0 + 19.4, 55.492, 14, 3.2, Math.PI, roofNeon(side), 512);
     b.glow(sx2, y0 + 19.4, 54.8, 18, 5, side > 0 ? CYAN : PINK, 0.12);
   }
-  screens.add(60, y0 + 8, 54.94, 14, 8, Math.PI, 1);
-  screens.add(18, y0 + 40, 128.9, 14, 9, Math.PI, 2);
+  // Both LED screens hang in a dark cabinet a little proud of the wall, with
+  // a thin lit sill under it.
+  screens.add(60, y0 + 8, 54.28, 14, 8, Math.PI, 1);
+  screens.add(18, y0 + 40, 128.28, 14, 9, Math.PI, 2);
+  for (const [x, y, z, w, h] of [
+    [60, y0 + 8, 54.7, 14, 8],
+    [18, y0 + 40, 128.7, 14, 9],
+  ] as const) {
+    k.add(x, y - h / 2 - 0.4, z, w + 0.8, h + 0.8, 0.6, 0x14171e, 1);
+    k.add(x, y - h / 2 - 0.55, z - 0.05, w + 1.0, 0.15, 0.7, 0xbfe8ff, 2);
+  }
   for (const side of [-1, 1])
-    for (let i = 0; i < 4; i++) k.add(side * (34 + (i % 2) * 6), y0, 60 + i * 14, 10, 18 + (i % 3) * 8, 10, pick([0x2e3440, 0x343a46, 0x2a303c], i), i % 2 ? 3 : 0);
+    for (let i = 0; i < 4; i++) {
+      const x = side * (34 + (i % 2) * 6),
+        z = 60 + i * 14,
+        h = 18 + (i % 3) * 8;
+      k.add(x, y0, z, 10, h, 10, pick([0x2e3440, 0x343a46, 0x2a303c], i), 0);
+      if (i % 2) k.add(x - side * 5, y0, z - 5, 0.4, h, 0.4, CYAN, 3);
+    }
 }
 
 /** E30 Nakano-sakaue: the neon office crossroads at night. */

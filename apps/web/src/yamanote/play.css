@@ -263,15 +263,33 @@ small {
   top: 20%;
   left: 50%;
   transform: translateX(-50%);
-  white-space: nowrap;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 2 * var(--pad)));
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.35;
   background: var(--ink);
-  border-radius: 24px;
+  border-radius: 22px;
   font-weight: 600;
   padding: 11px 22px;
   pointer-events: none;
 }
 #toast:empty {
   display: none;
+}
+/* On board the travel strip holds the top: the toast sits just under it. */
+.onboard #toast {
+  top: calc(env(safe-area-inset-top) + var(--pad) + 67px + 58px);
+}
+@media (max-width: 720px) {
+  .onboard #toast {
+    top: calc(env(safe-area-inset-top) + var(--pad) + 51px + 46px);
+  }
+  #toast {
+    font-size: 13px;
+    padding: 9px 16px;
+  }
 }
 #joy {
   display: none;
