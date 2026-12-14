@@ -54,11 +54,13 @@ X35_FOOT	const	apps/web/src/explorer/astraIkebukuro.ts
 X39_FOOT	const	apps/web/src/explorer/astraIkebukuro.ts
 X41_FOOT	const	apps/web/src/explorer/astraIkebukuro.ts
 clipTriangleXZ	function	apps/web/src/explorer/astraIkebukuro.ts
+dressIkebukuroAnemo	function	apps/web/src/explorer/astraIkebukuro.ts
 dressIkebukuroCentral	function	apps/web/src/explorer/astraIkebukuro.ts
 dressIkebukuroPiers	function	apps/web/src/explorer/astraIkebukuro.ts
 hallTriangles	function	apps/web/src/explorer/astraIkebukuro.ts
 inHall	function	apps/web/src/explorer/astraIkebukuro.ts
 skirtStrips	function	apps/web/src/explorer/astraIkebukuro.ts
+dressIkebukuroStreet	function	apps/web/src/explorer/astraIkebukuroStreet.ts
 AxisField	interface	apps/web/src/explorer/astraKit.ts
 CeilingStrip	interface	apps/web/src/explorer/astraKit.ts
 CladdingBands	interface	apps/web/src/explorer/astraKit.ts
