@@ -997,9 +997,6 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   measure("baseAssets");
   gltf.scene.updateMatrixWorld(true);
   const x39Cut = cutX39Shell(THREE, gltf.scene, toRenderer);
-  // The next preview's department-store basements bring their own ceilings.
-  const depatoCeilingCut = ctx.previewNext ? cutDepatoCeilings(THREE, gltf.scene,
-    (await import("./depato/pilot.ts")).ikebukuroDepatoLayouts(), graph as Parameters<typeof cutDepatoCeilings>[3]) : null;
   measure("x39Cut");
   // Kit pieces (scene/kit/kit.json, tier by quality): visual-only instances on data the station already has.
   // They never enter `walkable` or `colliders`; a piece that fails to load leaves the procedural label board.
@@ -1234,6 +1231,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     mats.setCentralWallFinish();
     centralB1 = applyCentralLook(ctx, root, mats.byRole, centralLook);
   }
+  // The next preview's department-store basements bring their own ceilings. The cut rebuilds ceiling and
+  // light-fixture meshes without an index, so it runs after the Central look has read the shipped fixture boxes.
+  const depatoCeilingCut = ctx.previewNext ? cutDepatoCeilings(THREE, gltf.scene,
+    (await import("./depato/pilot.ts")).ikebukuroDepatoLayouts(), graph as Parameters<typeof cutDepatoCeilings>[3]) : null;
 
   // Ticket gates are the graph's `ticket_gate` nodes: commuters queue briefly at them (#627).
   const gateIds = (graph as { nodes: { id: string; kind?: string }[] }).nodes.filter((n) => n.kind === "ticket_gate").map((n) => n.id);
