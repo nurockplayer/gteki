@@ -24,8 +24,8 @@ interface DepatoPlan {
 }
 type Level = DepatoPlan["levels"][number];
 
-/** Rally palette (inventory §1; arcade.ts, market.ts). */
-const WALNUT = 0x5a3b2a, BRASS = 0xc98c49, CREAM = 0xe1c7a4, IVORY = 0xd9d4c6, PAPER = 0xffce88, FRAME = 0x59443b;
+/** Rally palette (inventory §1; arcade.ts, market.ts); the brass is muted so thin posts read as fittings, not orange paint. */
+const WALNUT = 0x5a3b2a, BRASS = 0x9c7a52, CREAM = 0xe1c7a4, IVORY = 0xd9d4c6, PAPER = 0xffce88, FRAME = 0x59443b;
 /** Lit instances carry a colour above 1: the counter finish draws them as lamps. */
 const LIT = new THREE.Color(PAPER).multiplyScalar(2.1);
 
@@ -107,7 +107,7 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
     case "floor": {
       const d = swap(mesh, look.floor);
       if (!reflect || level.rooftop) return d;
-      const mirror = eyeLevelMirror(mirrorFloor([mesh], level.y, `astra-depato-mirror-${level.level}`, { strength: 0.75, neutral: 0.35 }),
+      const mirror = eyeLevelMirror(mirrorFloor([mesh], level.y, `astra-depato-mirror-${level.level}`, { strength: 0.95, neutral: 0.35 }),
         camera, level.y - 0.5, level.y + level.clear);
       mesh.parent!.add(mirror);
       const undo = d.undo;
@@ -298,7 +298,7 @@ function shellMaterial(lampGLSL: string) {
   });
 }
 
-/** Honed stone: the rally's 0.72 m bordered tile in a warm store stone, with pools under the luminaires. */
+/** Honed stone: the rally's 0.72 m bordered tile in a grey store stone, with pools under the luminaires. */
 function floorMaterial(lampGLSL: string) {
   return new THREE.ShaderMaterial({
     name: "astra-depato-floor",
@@ -323,7 +323,7 @@ function floorMaterial(lampGLSL: string) {
         vec2 px = (.5-abs(fract(gv)-.5))/max(fwidth(gv),vec2(.0001));
         float grout = 1.-smoothstep(.18,.84,min(px.x,px.y));
         float tone = .75+.16*grain+.15*mott+.075*hash(floor(gv))-.155*grout;
-        vec3 tile = vec3(.45,.415,.37)*tone;
+        vec3 tile = vec3(.31,.3,.285)*tone;
         // Pools under each cased luminaire, a soft wash between the rows.
         float r = rowDist(p), a = alongDist(p);
         float pool = exp(-r*r*.55-a*a*.18);
