@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { HoursText } from "@gteki/schema";
-import { openNow } from "./openNow.ts";
+import { loadHolidays, openNow } from "./openNow.ts";
 
 const hours = (text: string, over: Partial<HoursText> = {}): HoursText => ({
   text, sourceUrl: "https://example.org/hours", retrievedAt: "2026-10-24",
@@ -23,7 +23,16 @@ const patterns = [
   ["午前10時30分～午後7時30分", "10:30", "19:30"],
 ];
 
+// Runs first: the holiday table is not part of the cold open, so a complete schedule is unknown until it loads.
+it("is unknown until the holiday table has loaded, then knows the schedule", async () => {
+  const h = hours("10:00~21:00");
+  expect(openNow(h, at("12:00"))).toBe("unknown");
+  await loadHolidays();
+  expect(openNow(h, at("12:00"))).toBe("open");
+});
+
 describe("openNow from printed OD-32 hours", () => {
+  beforeAll(() => loadHolidays());
   it.each(patterns)("%s: opening inclusive, closing exclusive", (text, open, close) => {
     expect(openNow(hours(text!), at(open!))).toBe("open");
     expect(openNow(hours(text!), at("05:00"))).toBe("closed");

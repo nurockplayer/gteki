@@ -3,13 +3,24 @@
 // Each area module owns its own file and adds one entry to ASTRA_DRESSERS, so explorer.ts never changes.
 import type * as THREE from "three";
 import { dressAstraB1 } from "./astraB1.ts";
-import { dressIkebukuroCentral, dressIkebukuroPiers } from "./astraIkebukuro.ts";
+import type * as AstraIkebukuro from "./astraIkebukuro.ts";
 import { dressShinjukuFittings, dressShinjukuLower } from "./astraShinjukuLower.ts";
 import { dressShinjukuRail } from "./astraShinjukuRail.ts";
 import { dressShinjukuStreet } from "./astraShinjukuStreet.ts";
 import { dressShinjukuProps } from "./astraShinjukuDress.ts";
 
 export type AstraStation = "shinjuku" | "ikebukuro";
+
+/** Ikebukuro's dressers, loaded with that station (loadAstraDressers) so Shinjuku's cold open never downloads them. */
+let ikebukuro: typeof AstraIkebukuro | null = null;
+
+/**
+ * Load the dresser code only one station uses. The explorer awaits it before the station's first skin pass: the
+ * dressers must run before the stairwell cut, which opens their floor and soffit overlays with the slabs.
+ */
+export async function loadAstraDressers(station: AstraStation): Promise<void> {
+  if (station === "ikebukuro" && !ikebukuro) ikebukuro = await import("./astraIkebukuro.ts");
+}
 
 export interface AstraDressContext {
   /** The station scene root; approach-loaded lanes and deferred kits join it later. */
@@ -64,6 +75,8 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     id: "ikebukuro-central-b1",
     stations: ["ikebukuro"],
     dress: ({ root, camera, search, highQuality }) => {
+      if (!ikebukuro) return null;
+      const { dressIkebukuroCentral, dressIkebukuroPiers } = ikebukuro;
       const restores = [root.userData.astraIkebukuro ? null : dressIkebukuroCentral(root, camera, search, highQuality), dressIkebukuroPiers(root)]
         .filter((f): f is () => void => !!f);
       return restores.length ? () => { for (const f of restores.reverse()) f(); } : null;

@@ -39,6 +39,7 @@ ASTRA_DRESSERS	const	apps/web/src/explorer/astraDressers.ts
 AstraDressContext	interface	apps/web/src/explorer/astraDressers.ts
 AstraDresser	interface	apps/web/src/explorer/astraDressers.ts
 AstraStation	type	apps/web/src/explorer/astraDressers.ts
+loadAstraDressers	function	apps/web/src/explorer/astraDressers.ts
 runAstraDressers	function	apps/web/src/explorer/astraDressers.ts
 CENTRAL_B1	const	apps/web/src/explorer/astraIkebukuro.ts
 DRESSED_B1	const	apps/web/src/explorer/astraIkebukuro.ts
@@ -639,6 +640,7 @@ validateDraft	function	apps/web/src/merchant/submission.ts
 NoPathView	interface	apps/web/src/noPath.ts
 RelaxableOption	type	apps/web/src/noPath.ts
 noPathView	function	apps/web/src/noPath.ts
+loadHolidays	function	apps/web/src/openNow.ts
 openNow	function	apps/web/src/openNow.ts
 LoadedStation	interface	apps/web/src/registry.ts
 PRIVATE_BUILD	const	apps/web/src/registry.ts

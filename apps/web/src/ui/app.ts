@@ -16,7 +16,7 @@ import { firstStopFor, guideKeyActionGuarded, instructionStartsM, jumpTarget, St
 import { DEFAULT_GUIDE_TIER, guidePaceSpans, guideTierSpeed, isGuideTier, nextGuideTier, paceReadout, polylineLengthM, type GuideTierId, type PaceSpan } from "../explorer/guidePace.ts";
 import { coverageText, initialLang, pick, strings, type Lang } from "../i18n.ts";
 import { HOURS_STALE_DAYS, hoursStale, printedHours } from "../hours.ts";
-import { openNow } from "../openNow.ts";
+import { loadHolidays, openNow } from "../openNow.ts";
 import { listStations, PRIVATE_BUILD, StationLoadError, type LoadedStation, type StationEntry } from "../registry.ts";
 import { noPathView } from "../noPath.ts";
 import { isUnlocatedShop, noRouteText, poiNoteText } from "./noRouteText.ts";
@@ -38,7 +38,7 @@ import { matchingWalk, type StationWalk, WalkBook } from "./stationWalks.ts";
 import { journalLabel, openWalkJournal, walkMilestone } from "./walkJournal.ts";
 import { spawnHeading } from "./spawnHeading.ts";
 import { StationIdentityView } from "./identityCard.ts";
-import { RailRideDemo } from "./railRideDemo.ts";
+import type { RailRideDemo } from "./railRideDemo.ts";
 import { shouldHandleGuideKey } from "./railKeyGuard.ts";
 import { Minimap } from "./minimap.ts";
 import { PanelFold } from "./panelFold.ts";
@@ -133,6 +133,8 @@ export class App {
   private readonly identityView = new StationIdentityView();
   private book: WalkBook | null = null;
   private railRide: RailRideDemo | null = null;
+  /** The ride scene's code loads on the click that starts it, never with the cold open. */
+  private railRideLoading = false;
   private readonly ui = {
     stationSelect: el("select", "station-select"),
     banner: el("div", "banner"),
@@ -304,7 +306,7 @@ export class App {
     });
     this.ui.coverageBtn.addEventListener("click", () => this.openCoverage());
     this.ui.railBtn.hidden = true;
-    this.ui.railBtn.addEventListener("click", () => this.startRailRide());
+    this.ui.railBtn.addEventListener("click", () => void this.startRailRide());
     const actions = el("div", "top-actions");
     const topMore = el("details", "top-more");
     topMore.append(el("summary", "top-more-button", "…"));
@@ -365,6 +367,10 @@ export class App {
       this.s.openNow = this.ui.openNowFilter.checked;
       this.closeResults("to");
       this.closeResults("from");
+      // The holiday table loads on first use; a list opened before it arrives is redrawn with the real states.
+      if (this.s.openNow) void loadHolidays().then(() => {
+        for (const which of ["to", "from"] as const) if (this.s.openNow && this.combo[which].open) this.renderResults(which);
+      }).catch(() => {});
     });
     const openNowLabel = el("label");
     openNowLabel.append(this.ui.openNowFilter, this.ui.openNowLabel);
@@ -800,12 +806,16 @@ export class App {
   }
 
   /** Short playable JR Saikyo demo: a ride scene, not a surveyed station-to-platform path. */
-  private startRailRide(): void {
-    if (!this.stationReady || this.railRide) return;
+  private async startRailRide(): Promise<void> {
+    if (!this.stationReady || this.railRide || this.railRideLoading) return;
     const link = railDemoLink(this.s.entry?.key ?? "");
     const destination = this.s.entries.find((e) => e.key === link?.to);
     if (!link || !destination) return;
     try {
+      this.railRideLoading = true;
+      let RailRideDemo: typeof import("./railRideDemo.ts").RailRideDemo;
+      try { ({ RailRideDemo } = await import("./railRideDemo.ts")); } finally { this.railRideLoading = false; }
+      if (!this.stationReady || this.railRide || this.s.entry?.key !== link.from) return;
       this.railRide = new RailRideDemo(
         this.root, link, this.s.lang,
         async () => {

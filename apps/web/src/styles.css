@@ -752,7 +752,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app.arrival[data-mode="guide"] .arrival-menu { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; width: max-content; max-width: calc(100vw - 32px); }
 .app.arrival.arrival-left[data-mode="guide"] .arrival-menu { justify-content: start; }
 .app.arrival[data-mode="guide"] .arrival-menu[hidden] { display: none; }
-.app.next.arrival[data-mode="guide"] .arrival-menu button { background: var(--glass-strong); }
+/* A solid colour under the gradient: the pill keeps a real background-color (contrast is measured on it). */
+.app.next.arrival[data-mode="guide"] .arrival-menu button { background: var(--glass-strong) #08121cf0; }
 .app:not(.next).arrival[data-mode="guide"] .arrival-controls.menu-open button { background: var(--glass-strong); }
 @media (min-width: 481px) {
   /* Measure the menu in the HUD without moving the toggle or arrival card. */
