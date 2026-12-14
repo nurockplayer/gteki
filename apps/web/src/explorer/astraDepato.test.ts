@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import { loadShinjukuBundle } from "../../../../stations/shinjuku/data/bundle.ts";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import { buildDepartmentStores } from "../../../../stations/shinjuku/scene/department-stores.ts";
-import { attachDepatoPreview, depatoPreviewBundle } from "../../../../stations/shinjuku/scene/depato.ts";
+import { attachDepatoPreview, depatoPreviewBundle, layouts } from "../../../../stations/shinjuku/scene/depato.ts";
 import { parseStationFiles } from "@gteki/schema";
 import ikebukuroGraph from "../../../../stations/ikebukuro/gteki/graph.json";
 import ikebukuroPois from "../../../../stations/ikebukuro/gteki/pois.json";
@@ -18,8 +18,9 @@ import { dressDepato } from "./astraDepato.ts";
 
 // The dressed Keio 1F must stay inside the phone arrival budget the undressed floor is held to
 // (stations/shinjuku/scene/depato-keio1.test.ts), and the restore must give back the builder's own floor.
-// Odakyu 1F (the next street door on the Exit 1 approach) is held to the same arrival budget.
-it.each(["keio-shinjuku", "odakyu-shinjuku"])("dresses %s 1F within the phone budget and restores it", async (id) => {
+// Odakyu 1F (the next street door on the Exit 1 approach) is held to the same arrival budget, and so is Keio 2F,
+// a step off the up escalator from Keio 1F (the store nearest the Exit 1 cold open).
+it.each([["keio-shinjuku", "1F"], ["odakyu-shinjuku", "1F"], ["keio-shinjuku", "2F"]])("dresses %s %s within the phone budget and restores it", async (id, level) => {
   const { entrance } = rollout.stores.find(store => store.id === id)!;
   const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
   const resources: { dispose(): void }[] = [];
@@ -44,9 +45,11 @@ it.each(["keio-shinjuku", "odakyu-shinjuku"])("dresses %s 1F within the phone bu
     const outside = bundle.nodes.find(node => node.id === entrance.outsideNode)!;
     scene.approach!(new THREE.Vector3(...enuToRenderer({ ...outside.position, z: outside.position.z! })));
     await Promise.resolve();
+    const plan = layouts.find(layout => layout.input.store.id === id)!;
+    const avatar = level === "1F" ? door : new THREE.Vector3(plan.stair.x, plan.height(level), plan.stair.to + 2);
     const camera = new THREE.PerspectiveCamera(55, 390 / 844);
-    camera.position.copy(door).y += 1.35;
-    scene.setCameraFocus!(door, null, null, door);
+    camera.position.copy(avatar).y += 1.35;
+    scene.setCameraFocus!(avatar, null, null, avatar);
     scene.update!(0, 0, camera);
     scene.root.updateMatrixWorld(true);
     const store = scene.root.getObjectByName(`depato-interior:${id}`)!;
@@ -61,12 +64,12 @@ it.each(["keio-shinjuku", "odakyu-shinjuku"])("dresses %s 1F within the phone bu
       return { triangles, draws };
     };
     const before = budget();
-    const floor = store.getObjectByName("retail-floor-1F") as THREE.Mesh;
+    const floor = store.getObjectByName(`retail-floor-${level}`) as THREE.Mesh;
     const original = floor.material;
     const restore = dressDepato(scene.root, false)!;
     const after = budget();
-    console.info(`${id} 1F phone: ${before.triangles} → ${after.triangles} triangles, ${before.draws} → ${after.draws} draws`);
-    expect(store.getObjectByName("astra-depato-1F-luminaires")).toBeDefined();
+    console.info(`${id} ${level} phone: ${before.triangles} → ${after.triangles} triangles, ${before.draws} → ${after.draws} draws`);
+    expect(store.getObjectByName(`astra-depato-${level}-luminaires`)).toBeDefined();
     expect(after.triangles).toBeLessThanOrEqual(32_000);
     expect(after.draws).toBeLessThanOrEqual(26);
     expect(dressDepato(scene.root, false), "a second pass finds nothing new").toBeNull();

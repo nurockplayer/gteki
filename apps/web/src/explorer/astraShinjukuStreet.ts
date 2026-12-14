@@ -328,9 +328,9 @@ function depatoMaterial(color: THREE.Color, glazed: boolean, shared: Uniforms) {
  * `?next=1` department store street band (department-stores.ts: shut glazing in a bronze frame, mullions, a
  * warm transom strip in its atlas) at the street's night level: the frame and mullions take the night light like
  * the facades beside them, the glass a dim warm room behind it, and only the transom glows, below the lit
- * shopfronts along the street (facadeMaterial display).
+ * shopfronts along the street (facadeMaterial display). The phone's film lifts it more, so there it glows a step lower.
  */
-function shutFrontMaterial(map: THREE.Texture | null, shared: Uniforms) {
+function shutFrontMaterial(map: THREE.Texture | null, shared: Uniforms, phone: boolean) {
   return new THREE.ShaderMaterial({
     name: "astra-street-depato-display",
     uniforms: { ...shared, map: { value: map } },
@@ -352,7 +352,7 @@ function shutFrontMaterial(map: THREE.Texture | null, shared: Uniforms) {
         vec3 c = nightLight(t, world, N);
         vec3 room = ${lin(0x1c2a36)}+${lin(0x6e5a40)}*.3*smoothstep(.6,2.6,world.y);
         c = mix(c, room+vec3(.6,.75,1.)*.05*f+lampLight(world, N)*.02, glazing);
-        c = mix(c, room+${lin(0xf6c883)}*.24*(.75+.25*smoothstep(3.3,3.9,world.y)), transom);
+        c = mix(c, room+${lin(0xf6c883)}*${phone ? ".15" : ".24"}*(.75+.25*smoothstep(3.3,3.9,world.y)), transom);
         c = haze(c, distance(world,cameraPosition), 8., 150., .86);
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
@@ -631,7 +631,7 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
     if (!(object instanceof THREE.Mesh)) return;
     const m = object.material as THREE.MeshStandardMaterial;
     if (object.name.endsWith(":facade")) swap(object, own(depatoMaterial(m.color, m.roughness < 0.5, shared)));
-    else if (object.name.endsWith(":street")) swap(object, own(shutFrontMaterial(m.map, shared)));
+    else if (object.name.endsWith(":street")) swap(object, own(shutFrontMaterial(m.map, shared, !mirror)));
   });
 
   // Street furniture in the rally kit: guardrails on the kerbs near Exit 1, lamp heads with glows, bollards.

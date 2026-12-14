@@ -22,14 +22,19 @@ interface DepatoPlan {
   stair: { x: number; from: number; to: number; width: number };
   levels: Array<{ level: string; y: number; clear: number; rooftop: boolean;
     colors: { accent: string; trim: string; band: string | null; counter: string }; categories: Array<string | null> }>;
+  /** Directory stands with a bare back (interior.ts): centre on the floor plan and the yaw their face looks along. */
+  directories?: Array<{ level: string; x: number; z: number; yaw: number }>;
 }
 type Level = DepatoPlan["levels"][number];
 
 /** Rally palette (inventory §1; arcade.ts, market.ts); the brass is muted so thin posts read as fittings, not orange paint. */
 /** The rally market's counter fronts (market.ts stall(): cedar slats). */
 const CEDAR = 0x82472d;
-/** A smoked bronze mirror (a dark glass inset read as a blank screen). */
-const INSET = 0x4a4038;
+/**
+ * The mirror inset on a showcase's ivory back panel: pale cool glass. The counter finish draws this exact colour as
+ * glass (a lighter top, a diagonal sheen, a dark bevel) so it reads as a mirror, not a blank board.
+ */
+const MIRROR = 0x8fa4aa;
 const WALNUT = 0x5a3b2a, BRASS = 0x9c7a52, CREAM = 0xe1c7a4, IVORY = 0xd9d4c6, PAPER = 0xffce88, FRAME = 0x59443b;
 /** The rally's night lamps (inventory §1: lamps 0xe3f5ff), bright enough to read as linear runs. */
 const COOL_LAMP = new THREE.Color(0xe3f5ff).multiplyScalar(2.6);
@@ -194,8 +199,13 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
       return dressSigns(mesh, store, level);
     case "leaves":
       return dressLeaves(mesh, level, look);
-    case "frames":
-      return swap(mesh, look.frames);
+    case "frames": {
+      const d = swap(mesh, look.frames);
+      const restoreStands = clearDirectoryFaces(mesh, plan, level);
+      const backs = directoryBacks(plan, level, look);
+      if (backs) mesh.parent!.add(backs);
+      return { mesh, undo: () => { d.undo(); restoreStands(); backs?.removeFromParent(); }, release: () => { backs?.removeFromParent(); backs?.geometry.dispose(); } };
+    }
     case "escalators":
       return swap(mesh, look.flights);
     case "apron":
@@ -253,10 +263,12 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
     else if (band && near(c, band) && s.y < 0.2) color = cream.clone();
     // The stock back panels (frontage-display.ts): the pale mint board with its grey inset read as blank light
     // boxes, the food board's bright cream as a second light box over the goods. They become an ivory back with
-    // a smoked bronze mirror inset, and the rally market stall's dark timber back.
+    // a glass mirror inset, and the rally market stall's dark timber back.
     else if (thin && level0 > 1 && (near(c, "#e2f4ef") || near(c, "#c4e1da"))) color = ivory.clone();
-    else if (thin && level0 > 1 && near(c, "#a1b9bd")) color = new THREE.Color(INSET);
+    else if (thin && level0 > 1 && near(c, "#a1b9bd")) color = new THREE.Color(MIRROR);
     else if (thin && level0 > 1 && near(c, "#ffe2af")) color = walnut.clone();
+    // A fashion bay's paper-white back board printed as a light box above the rail: the ivory showcase back.
+    else if (thin && level0 > 1 && near(c, "#fdf0da")) color = ivory.clone();
     // A food counter's goods-coloured front panel printed as a flat swatch: the market's cedar front instead.
     else if (s.x < 0.03 && s.y > 0.45 && s.y < 0.55 && level0 > 0.4 && level0 < 0.55) color = cedar.clone();
     matrices.push(m.clone());
@@ -704,6 +716,63 @@ function wallPosters(display: THREE.InstancedMesh, store: THREE.Object3D, level:
   return out;
 }
 
+/** The back poster on a directory stand (interior.ts: a 1.56 × 1.96 m frame, 0.085 m deep, centred 0.98 m up). */
+const DIRECTORY_POSTER_H = 1.78, DIRECTORY_POSTER_W = DIRECTORY_POSTER_H / 1.46;
+/** How far a stand's frame steps back behind its directory face (half its depth, plus a hair). */
+const STAND_SET_BACK = 0.05;
+
+/**
+ * interior.ts centres a bare-backed directory stand's frame box on its directory face, so the floor list sinks into
+ * the frame and only its top row shows above it: from the front the stand reads as a blank brown box. Step each
+ * stand's frame box back behind its face (frame vertices only, in the floor group's plan coordinates).
+ */
+function clearDirectoryFaces(mesh: THREE.Mesh, plan: DepatoPlan, level: Level): () => void {
+  const stands = (plan.directories ?? []).filter((d) => d.level === level.level);
+  const position = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+  if (!stands.length) return () => {};
+  const original = (position.array as Float32Array).slice();
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i) - level.y, z = position.getZ(i);
+    for (const { x: sx, z: sz, yaw } of stands) {
+      const nx = Math.sin(yaw), nz = Math.cos(yaw);
+      const depth = (x - sx) * nx + (z - sz) * nz, across = (x - sx) * nz - (z - sz) * nx;
+      if (Math.abs(depth) > 0.045 || Math.abs(across) > 0.8 || y < -0.01 || y > 1.97) continue;
+      position.setXYZ(i, x - nx * STAND_SET_BACK, position.getY(i), z - nz * STAND_SET_BACK);
+      break;
+    }
+  }
+  position.needsUpdate = true;
+  mesh.geometry.computeBoundingSphere();
+  return () => { (position.array as Float32Array).set(original); position.needsUpdate = true; mesh.geometry.computeBoundingSphere(); };
+}
+
+/**
+ * A directory stand's bare back read as a blank brown board: the rally puts a campaign poster on the back of a
+ * double-sided stand (concourse.ts exhibit cases), so each one gets a full-height poster, one merged draw per floor.
+ */
+function directoryBacks(plan: DepatoPlan, level: Level, look: StoreLook): THREE.Mesh | null {
+  const stands = (plan.directories ?? []).filter((d) => d.level === level.level);
+  if (!stands.length || !look.posters) return null;
+  const positions: number[] = [], uvs: number[] = [];
+  stands.forEach(({ x, z, yaw }, i) => {
+    // The directory face looks along (sin yaw, cos yaw); the poster faces the other way, just proud of the frame
+    // (stepped back by clearDirectoryFaces).
+    const g = new THREE.PlaneGeometry(DIRECTORY_POSTER_W, DIRECTORY_POSTER_H).toNonIndexed()
+      .rotateY(yaw + Math.PI).translate(x - Math.sin(yaw) * (STAND_SET_BACK + 0.048), level.y + 0.98, z - Math.cos(yaw) * (STAND_SET_BACK + 0.048));
+    const uv = g.getAttribute("uv");
+    for (let k = 0; k < uv.count; k++) uvs.push((uv.getX(k) + ((i + 1) % 3)) / 3, uv.getY(k));
+    positions.push(...g.getAttribute("position").array);
+    g.dispose();
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  const mesh = new THREE.Mesh(geometry, look.posters);
+  mesh.name = `astra-depato-directory-backs-${level.level}`;
+  mesh.userData.astraDepato = true;
+  return mesh;
+}
+
 /** Soffit and walls of one floor shell, told apart by the face normal; `astraFloor` is the floor's height. */
 function shellMaterial(lampGLSL: string) {
   return new THREE.ShaderMaterial({
@@ -806,21 +875,24 @@ function floorMaterial(lampGLSL: string) {
  */
 function counterMaterial(vertexColors: boolean) {
   const finish = rallyFinish("paint", 0xffffff, { vertexColors, name: vertexColors ? "astra-depato-flights" : "astra-depato-display" });
-  const ivory = new THREE.Color(IVORY);
+  const ivory = new THREE.Color(IVORY), mirror = new THREE.Color(MIRROR);
   // Showcase walls (ivory boxes over 2 m, standing on the floor) are finished like the rally's piers and the
   // store walls: a dark alloy skirt with a steel lip, the gold line and the navy band, by height up the box.
   finish.vertexShader = finish.vertexShader
-    .replace("varying vec3 col, n, world;", "varying vec3 col, n, world;\n      varying float rise, tall;")
+    .replace("varying vec3 col, n, world;", "varying vec3 col, n, world;\n      varying float rise, tall, across, wide;")
     .replace("vec4 local = vec4(position,1.);", `vec4 local = vec4(position,1.);
-        rise = 0.; tall = 0.;
+        rise = 0.; tall = 0.; across = 0.; wide = 0.;
         #ifdef USE_INSTANCING
           tall = length(instanceMatrix[1].xyz);
           rise = (position.y+.5)*tall;
+          float sx = length(instanceMatrix[0].xyz), sz = length(instanceMatrix[2].xyz);
+          across = sx > sz ? position.x : position.z; wide = max(sx, sz);
         #endif`);
   finish.fragmentShader = finish.fragmentShader
-    .replace("varying vec3 col, n, world;", "varying vec3 col, n, world;\n      varying float rise, tall;")
+    .replace("varying vec3 col, n, world;", "varying vec3 col, n, world;\n      varying float rise, tall, across, wide;")
     .replace("vec3 albedo = base*col;", `vec3 albedo = base*col;
         bool lamp = max(col.r, max(col.g, col.b)) > 1.01;
+        bool mirror = tall > 0. && distance(col, vec3(${mirror.r.toFixed(4)},${mirror.g.toFixed(4)},${mirror.b.toFixed(4)})) < .02;
         if (tall > 2. && distance(col, vec3(${ivory.r.toFixed(4)},${ivory.g.toFixed(4)},${ivory.b.toFixed(4)})) < .02) {
           float aa = max(fwidth(rise), .004);
           albedo = mix(albedo, vec3(.051,.075,.087), 1.-smoothstep(.41-aa,.41+aa,rise));
@@ -828,7 +900,19 @@ function counterMaterial(vertexColors: boolean) {
           albedo = mix(albedo, vec3(.77,.42,.07), smoothstep(2.012-aa,2.012+aa,rise)*(1.-smoothstep(2.057-aa,2.057+aa,rise)));
           albedo = mix(albedo, vec3(.05,.09,.2), smoothstep(2.087-aa,2.087+aa,rise)*(1.-smoothstep(2.237-aa,2.237+aa,rise)));
         }`)
-    .replace("c = mix(c, white*.26", "if (lamp) c = albedo;\n        c = mix(c, white*.26");
+    .replace("c = mix(c, white*.26", `if (lamp) c = albedo;
+        if (mirror) {
+          // Pale glass: the lit store above it reflected lighter at the top, two diagonal sheens that slide as the
+          // eye moves, and a dark bevel where it meets the ivory board.
+          float v = clamp(rise/max(tall,.01), 0., 1.), slide = (V.x+V.z)*.18;
+          float d = across*1.7-(v-.5)*1.1+slide;
+          float sheen = exp(-pow((d+.12)/.075, 2.))*.5+exp(-pow((d-.16)/.03, 2.))*.32;
+          vec3 glassC = mix(vec3(.30,.36,.39), vec3(.62,.68,.71), smoothstep(.05,.95,v));
+          glassC += vec3(1.,.98,.94)*sheen+white*.18*f;
+          float edge = min((.5-abs(across))*wide, min(rise, tall-rise));
+          c = mix(vec3(.07,.075,.08), glassC, smoothstep(.006,.016,edge));
+        }
+        c = mix(c, white*.26`);
   return finish;
 }
 
