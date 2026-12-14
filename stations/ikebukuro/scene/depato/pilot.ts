@@ -367,17 +367,22 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   const tobuFloors: Poi[] = tobu.floors.map(floor=>{
     const goal = preview.nodes.find(n=>n.id===`depato-${tobuId}-${floor.level}-aisle`)!;
     // #2238: no public Tobu page states the 1F–B1 link, so the B1 food hall is search-only instead of a route that never arrives.
+    // #2241: the Exit 18 approach, door, aisles and escalators to every other floor are authored preview (geometry_only) too.
     const unverifiedB1 = floor.level === "B1";
     return {
-      id:`${tobuId}-${floor.level}`,category:"shop",floorId:goal.floorId,displayPosition:goal.position,connectorNodeIds:unverifiedB1 ? [] : [goal.id],
+      id:`${tobuId}-${floor.level}`,category:"shop",floorId:goal.floorId,displayPosition:goal.position,connectorNodeIds:[],
       names:[{lang:"ja",text:`${tobu.name.ja} ${floor.level}`},{lang:"en",text:`${tobu.name.en} ${floor.level}`}],
       aliases:[{lang:"ja",text:floor.label.ja},{lang:"en",text:floor.label.en}],paid:false,
       evidence:{sourceIds:[],method:`Public Tobu floor directory; preview circulation is illustrative. ${floor.source}` + (unverifiedB1 ?
-        "; GAP (read 2026-12-14 17:47 JST): the 1F and B1F floor guides and the service pages (/ikebukuro/service/, /ikebukuro/information/detail/6, /ikebukuro/information/detail/8) state no 1F–B1 escalator or lift in text, so the in-store route is unverified" : ""),checkedDate:floor.read},
-      ...(unverifiedB1 ? { notes: [
+        "; GAP (read 2026-12-14 17:47 JST): the 1F and B1F floor guides and the service pages (/ikebukuro/service/, /ikebukuro/information/detail/6, /ikebukuro/information/detail/8) state no 1F–B1 escalator or lift in text, so the in-store route is unverified" :
+        "; GAP (2026-12-14 JST): the Exit 18 approach, the store door and the preview aisles and escalators are authored geometry_only edges, not floor-guide facts, so the route is unverified"),checkedDate:floor.read},
+      notes: unverifiedB1 ? [
         { lang: "ja", text: "地下1階への店内ルートは未確認です（公式フロアガイドに1階との接続の記載がありません）。" },
         { lang: "en", text: "The in-store route to B1 is not verified (the official floor guide does not state its link to 1F)." },
-      ] } : {}),
+      ] : [
+        { lang: "ja", text: `${floor.level}への経路は未確認です（18番出口からの歩道・店舗入口・店内通路とエスカレーターはプレビュー用の作図で、公式フロアガイドの情報ではありません）。` },
+        { lang: "en", text: `The route to ${floor.level} is not verified (the Exit 18 approach, store door, aisles and escalators are preview drawings, not facts from the official floor guide).` },
+      ],
     };
   });
   const pparcoRoute = [...landing!, ...accessBay!, ...sidewalk!].map(([x, y, z]) => ({ x: x!, y: -z!, z: y! }));
@@ -405,7 +410,11 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   main.aliases.push({ lang: "ja", text: "池袋パルコ 本館" }, { lang: "ja", text: "PARCO 本館" });
   const luminePoi = bundle.pois.find(p => p.id === lumine.input.poiId)!;
   const original = bundle.pois.find(p => p.id === layout.input.poiId)!;
-  return { ...preview, pois: [...preview.pois, ...tobuFloors].map(p => p.id === luminePoi.id ? { ...p, aliases: luminePoi.aliases } : p.id !== layout.input.poiId ? p : {
+  // #2241: the generated B2 aisle has no strict path, so Tobu keeps its public Exit 18 connector, evidence and notes;
+  // only the preview display point and aliases stay.
+  const tobuPoi = bundle.pois.find(p => p.id === rolloutData.stores.find(row => row.id === tobuId)!.poiId)!;
+  return { ...preview, pois: [...preview.pois, ...tobuFloors].map(p => p.id === luminePoi.id ? { ...p, aliases: luminePoi.aliases } :
+    p.id === tobuPoi.id ? { ...p, connectorNodeIds: tobuPoi.connectorNodeIds, evidence: tobuPoi.evidence, notes: [...(tobuPoi.notes ?? []), ...(p.notes ?? [])] } : p.id !== layout.input.poiId ? p : {
     ...p, floorId: original.floorId, displayPosition: original.displayPosition, connectorNodeIds: [layout.input.entrances[0]!.outsideNode],
     evidence: {
       sourceIds: [...original.evidence.sourceIds, layout.input.sourceId, "toshima-underground-guide-2022"],
