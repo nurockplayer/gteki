@@ -14,7 +14,8 @@ import ikebukuroTenants from "../../../../stations/ikebukuro/gteki/tenants.json"
 import { ikebukuroDepatoLayouts, previewBundle } from "../../../../stations/ikebukuro/scene/depato/pilot.ts";
 import { buildDepatoInterior } from "../../../../stations/ikebukuro/scene/depato/interior.ts";
 import { buildTobuInterior } from "../../../../stations/ikebukuro/scene/depato/tobu-interior.ts";
-import { dressDepato } from "./astraDepato.ts";
+import floorData from "../../../../stations/shinjuku/data/depato-floors.json";
+import { aisleCampaign, bayGoods, dressDepato } from "./astraDepato.ts";
 
 // The dressed Keio 1F must stay inside the phone arrival budget the undressed floor is held to
 // (stations/shinjuku/scene/depato-keio1.test.ts), and the restore must give back the builder's own floor.
@@ -267,4 +268,16 @@ it.each([["keio-shinjuku", "2F"], ["keio-shinjuku", "3F"], ["newoman-shinjuku", 
     interior.dispose();
     vi.unstubAllGlobals();
   }
+});
+
+// A bay's goods and a floor's aisle-end campaign follow the floor guide's listed categories: Keio 2F (accessories
+// and cosmetics) and 3F (women's fashion) must not read as the same floor.
+it("reads bay goods and the aisle-end campaign from the listed categories", () => {
+  expect(bayGoods("化粧品、美容グッズ")).toBe("cosmetics");
+  expect(bayGoods("ハンドバッグ、アクセサリー、婦人洋品")).toBe("small-goods");
+  expect(bayGoods("婦人服、ハンドバッグ、アクセサリー")).toBe("garments");
+  expect(bayGoods(null)).toBe("garments");
+  const keio = floorData.stores.find(store => store.id === "keio-shinjuku")!;
+  const categories = (level: string) => keio.floors.find(floor => floor.level === level)!.tenants.map(tenant => tenant.category ?? null);
+  expect(aisleCampaign(categories("2F"))).not.toBe(aisleCampaign(categories("3F")));
 });
