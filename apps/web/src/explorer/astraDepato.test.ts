@@ -12,6 +12,7 @@ import ikebukuroPois from "../../../../stations/ikebukuro/gteki/pois.json";
 import ikebukuroManifest from "../../../../stations/ikebukuro/gteki/station.json";
 import ikebukuroTenants from "../../../../stations/ikebukuro/gteki/tenants.json";
 import { ikebukuroDepatoLayouts, previewBundle } from "../../../../stations/ikebukuro/scene/depato/pilot.ts";
+import { buildDepatoInterior } from "../../../../stations/ikebukuro/scene/depato/interior.ts";
 import { buildTobuInterior } from "../../../../stations/ikebukuro/scene/depato/tobu-interior.ts";
 import { dressDepato } from "./astraDepato.ts";
 
@@ -123,6 +124,63 @@ it("dresses Tobu 1F within the phone budget", () => {
     expect(interior.root.getObjectByName("astra-depato-1F-luminaires")).toBeDefined();
     expect(after.triangles).toBeLessThanOrEqual(32_000);
     expect(after.draws).toBeLessThanOrEqual(26);
+    restore();
+    expect(budget()).toEqual(before);
+  } finally {
+    interior.dispose();
+    vi.unstubAllGlobals();
+  }
+});
+
+// The two station-side B1 doors (Seibu off the JR South Passage, PARCO off the north passage): the dressed arrival
+// a step in from the door stays inside the phone budget, counted like Tobu above. Seibu's B1 food hall is held to
+// its own standing budget (seibu-budget.test.ts: 35k triangles, 29 draws), which its undressed arrival already uses.
+it.each([["seibu-ikebukuro", "B1", 35_000, 29], ["ikebukuro-parco", "B1", 32_000, 26]] as const)("dresses %s %s within the phone budget", (id, level, maxTriangles, maxDraws) => {
+  const station = parseStationFiles(ikebukuroManifest, ikebukuroGraph, ikebukuroPois, ikebukuroTenants);
+  if (!station.ok) throw new Error("Ikebukuro station files failed validation");
+  const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === id)!;
+  const ctx = { THREE, bundle: previewBundle(station.bundle), enuToRenderer, quality: "low", previewNext: true } as SceneContext;
+  const interior = buildDepatoInterior(ctx, plan);
+  vi.stubGlobal("document", {
+    createElement: () => ({ width: 1, height: 1, getContext: () => ({
+      font: "", measureText: (v: string) => ({ width: v.length * 20 }), fillRect() {}, fillText() {},
+    }) }),
+  });
+  const station3d = new THREE.Group().add(interior.root);
+  try {
+    const entrance = plan.input.entrances.find(door => door.level === level)!;
+    const outside = previewBundle(station.bundle).nodes.find(node => node.id === entrance.outsideNode)!.position;
+    const y = plan.height(level);
+    const door = new THREE.Vector3(entrance.point[0], y, entrance.point[1]);
+    const inward = door.clone().sub(new THREE.Vector3(...enuToRenderer({ ...outside, z: y }))).setY(0).normalize();
+    const avatar = door.clone().addScaledVector(inward, 3);
+    const camera = new THREE.PerspectiveCamera(55, 390 / 844, 0.05, 120);
+    camera.position.copy(avatar).addScaledVector(inward, -3).y += 1.35;
+    camera.lookAt(avatar.clone().addScaledVector(inward, 5).setY(y + 1));
+    camera.updateMatrixWorld();
+    interior.setAvatar(avatar);
+    interior.update(camera);
+    station3d.updateMatrixWorld(true);
+    const budget = () => {
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse));
+      let triangles = 0, draws = 0;
+      interior.root.traverseVisible(o => {
+        if (!(o instanceof THREE.Mesh) || !frustum.intersectsObject(o)) return;
+        const material = o.material as THREE.Material;
+        const passes = material.transparent && material.side === THREE.DoubleSide && !material.forceSinglePass ? 2 : 1;
+        triangles += (o.geometry.index?.count ?? o.geometry.getAttribute("position").count) / 3 * (o instanceof THREE.InstancedMesh ? o.count : 1) * passes;
+        draws += passes;
+      });
+      return { triangles, draws };
+    };
+    const before = budget();
+    const restore = dressDepato(station3d, false)!;
+    station3d.updateMatrixWorld(true);
+    const after = budget();
+    console.info(`${id} ${level} phone: ${before.triangles} → ${after.triangles} triangles, ${before.draws} → ${after.draws} draws`);
+    expect(interior.root.getObjectByName(`astra-depato-${level}-luminaires`)).toBeDefined();
+    expect(after.triangles).toBeLessThanOrEqual(maxTriangles);
+    expect(after.draws).toBeLessThanOrEqual(maxDraws);
     restore();
     expect(budget()).toEqual(before);
   } finally {

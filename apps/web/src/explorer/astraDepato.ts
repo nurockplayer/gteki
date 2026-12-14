@@ -26,6 +26,8 @@ interface DepatoPlan {
 type Level = DepatoPlan["levels"][number];
 
 /** Rally palette (inventory §1; arcade.ts, market.ts); the brass is muted so thin posts read as fittings, not orange paint. */
+/** The rally market's counter fronts (market.ts stall(): cedar slats). */
+const CEDAR = 0x82472d;
 const WALNUT = 0x5a3b2a, BRASS = 0x9c7a52, CREAM = 0xe1c7a4, IVORY = 0xd9d4c6, PAPER = 0xffce88, FRAME = 0x59443b;
 /** The rally's night lamps (inventory §1: lamps 0xe3f5ff), bright enough to read as linear runs. */
 const COOL_LAMP = new THREE.Color(0xe3f5ff).multiplyScalar(2.6);
@@ -231,6 +233,7 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
     colors.push(color);
   };
   const walnut = new THREE.Color(WALNUT), brass = new THREE.Color(BRASS), cream = new THREE.Color(CREAM), ivory = new THREE.Color(IVORY);
+  const cedar = new THREE.Color(CEDAR);
   for (let i = 0; i < mesh.count; i++) {
     mesh.getMatrixAt(i, m);
     mesh.getColorAt(i, c);
@@ -263,6 +266,9 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
       // Only bodies standing on the floor take the paint; the showcases' high back panels stay ivory.
       const paint = listing === undefined || level0 > 1.2 ? null : fasciaColor(level, listing);
       if (paint) colors[colors.length - 1] = counterBody(paint);
+      // A stock food-hall case (its name on the canopy board, no tenant plate) keeps the builder's cream body,
+      // which blooms into a light box under the film: give it the rally market counters' cedar front instead.
+      else if (level0 <= 1.2 && !near(c, counter)) colors[colors.length - 1] = cedar.clone();
       add(p.x, p.y + s.y / 2 - 0.05, p.z, s.x + 0.012, 0.024, s.z * 0.94, paint ? counterStrip(paint) : LIT);
       if (highQuality) add(p.x, p.y - s.y / 2 + 0.06, p.z, s.x + 0.008, 0.035, s.z * 0.98, brass);
     }
