@@ -60,6 +60,13 @@ dressIkebukuroPiers	function	apps/web/src/explorer/astraIkebukuro.ts
 hallTriangles	function	apps/web/src/explorer/astraIkebukuro.ts
 inHall	function	apps/web/src/explorer/astraIkebukuro.ts
 skirtStrips	function	apps/web/src/explorer/astraIkebukuro.ts
+FlatBox	interface	apps/web/src/explorer/astraIkebukuroRail.ts
+Island	interface	apps/web/src/explorer/astraIkebukuroRail.ts
+JR_FLAT	const	apps/web/src/explorer/astraIkebukuroRail.ts
+JR_LANE	const	apps/web/src/explorer/astraIkebukuroRail.ts
+dressIkebukuroRail	function	apps/web/src/explorer/astraIkebukuroRail.ts
+findIslands	function	apps/web/src/explorer/astraIkebukuroRail.ts
+readBoxes	function	apps/web/src/explorer/astraIkebukuroRail.ts
 dressIkebukuroStreet	function	apps/web/src/explorer/astraIkebukuroStreet.ts
 AxisField	interface	apps/web/src/explorer/astraKit.ts
 CeilingStrip	interface	apps/web/src/explorer/astraKit.ts
