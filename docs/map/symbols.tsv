@@ -1326,6 +1326,7 @@ columnPieces	function	stations/ikebukuro/scene/kit_columns.ts
 columnPlacements	function	stations/ikebukuro/scene/kit_columns.ts
 cornerInset	const	stations/ikebukuro/scene/kit_columns.ts
 loadColumnKit	function	stations/ikebukuro/scene/kit_columns.ts
+buildShopStrip	function	stations/ikebukuro/scene/kit_shop_strip.ts
 FASCIA_BAND_M	const	stations/ikebukuro/scene/kit_shops.ts
 Front	type	stations/ikebukuro/scene/kit_shops.ts
 LoadedShopKit	interface	stations/ikebukuro/scene/kit_shops.ts
@@ -1344,9 +1345,10 @@ ShopPieceSpec	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopPlacement	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopSign	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopStats	interface	stations/ikebukuro/scene/kit_shops.ts
-buildShopStrip	function	stations/ikebukuro/scene/kit_shops.ts
+SignSlot	interface	stations/ikebukuro/scene/kit_shops.ts
 collectShopBays	function	stations/ikebukuro/scene/kit_shops.ts
 loadShopKit	function	stations/ikebukuro/scene/kit_shops.ts
+paintColouredFascia	function	stations/ikebukuro/scene/kit_shops.ts
 relativeLuminance	function	stations/ikebukuro/scene/kit_shops.ts
 shopABoards	function	stations/ikebukuro/scene/kit_shops.ts
 shopBladeSigns	function	stations/ikebukuro/scene/kit_shops.ts
