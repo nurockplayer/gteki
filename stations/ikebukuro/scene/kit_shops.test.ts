@@ -15,7 +15,7 @@ import placementsJson from "./shop_placements.json";
 import { type KitManifest, pieceUri } from "./kit.ts";
 import { openingShops } from "./opening-shops.ts";
 import {
-  type Opening, type Shop, SHOP_USE, SIGN_HEIGHT_M, SIGN_MAX_WIDTH_M, SIGN_OFFSET_M, loadShopKit, relativeLuminance, shopPieces,
+  type Opening, type Shop, SHOP_USE, collectShopBays, SIGN_HEIGHT_M, SIGN_MAX_WIDTH_M, SIGN_OFFSET_M, loadShopKit, relativeLuminance, shopPieces,
   shopPlacements, shopSigns, shopBladeSigns, shopABoards, shopDirectoryBoards, signTextColour,
 } from "./kit_shops.ts";
 
@@ -146,6 +146,13 @@ describe("placement maths", () => {
 
 describe("committed shop data", () => {
   const byPolygon = new Map(openings.map((o) => [o.polygon_ids[0], o]));
+
+  it("signs the six ISP South Hall bays in order from the Metro entrance", () => {
+    const row = openingShops(shops, openings);
+    expect(row.shops.filter((shop) => shop.openingStall !== undefined).map((shop) => shop.sign.ja)).toEqual([
+      "パールレディ茶バル", "新宿さぽてん", "二代目 魚日出屋", "鶏むら亭", "昇竜園", "フロ・プレステージョ",
+    ]);
+  });
   const pois = new Set((JSON.parse(fs.readFileSync(path.join(GTEKI, "pois.json"), "utf8")) as { pois: { id: string }[] }).pois.map((p) => p.id));
 
   it("prints the 18 B1 names from the floor guide in source order", () => {
@@ -446,5 +453,17 @@ describe("visual only", () => {
     const spies = bays.map((m) => vi.spyOn(m.geometry, "dispose"));
     loaded.dispose();
     for (const s of spies) expect(s).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("collectShopBays", () => {
+  it("reports bays of strips nested in dressing groups, not only root children", () => {
+    const bay = (n: number) => ({ box: new THREE.Box3(), matrixWorld: new THREE.Matrix4().makeTranslation(n, 0, 0) });
+    const root = new THREE.Group(), dressing = new THREE.Group(), direct = new THREE.Mesh(), nested = new THREE.Mesh();
+    direct.userData.shopBays = [bay(1)];
+    nested.userData.shopBays = [bay(2), bay(3)];
+    dressing.add(nested);
+    root.add(direct, dressing);
+    expect(collectShopBays(root)).toHaveLength(3);
   });
 });
