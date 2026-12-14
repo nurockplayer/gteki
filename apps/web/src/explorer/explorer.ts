@@ -1823,10 +1823,12 @@ export class Explorer {
       // Superseded or disposed while the recipe loaded: clearStation already released this load's scene, greybox and cuts.
       if (generation !== this.loadGeneration || this.disposed || !this.stationScene) return false;
       // The live scene: stairwell cut, instance retarget, greybox and connectors — shared with the navmesh bake and audit (#676).
+      // The Astra dressers ran at skinStation above: their overlays (Ikebukuro's stone floor and soffits) and hidden
+      // fixtures must open with the slabs they copy, so they are cut live while the baked station meshes replay.
       const live = buildLiveScene({
         root: this.stationScene.root, bundle, traversable, hasFloor, greybox: this.greybox, openings: this.greyboxOpenings,
         originalTargets, walkable: this.walkable, colliders: this.colliders, cameraBlockers: this.cameraBlockers, walls: this.walls,
-        tier: this.quality, recipe, replayCompatibleMeshes: station.key === "shinjuku" && this.previewNext,
+        tier: this.quality, recipe, replayCompatibleMeshes: (station.key === "shinjuku" && this.previewNext) || this.astraSkin,
         portalInstances: this.portalCutResources.instances,
         envMap: this.stationScene.generatedMeshEnvMap ?? null,
       });
