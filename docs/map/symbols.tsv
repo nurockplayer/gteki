@@ -142,6 +142,7 @@ FOV	const	apps/web/src/explorer/followCamera.ts
 FollowPose	interface	apps/web/src/explorer/followCamera.ts
 GUIDE_YAW	const	apps/web/src/explorer/followCamera.ts
 NO_SLOPE	const	apps/web/src/explorer/followCamera.ts
+OPENING_NEAR_CLIP_M	const	apps/web/src/explorer/followCamera.ts
 OPENING_SHOTS	const	apps/web/src/explorer/followCamera.ts
 PreviewOpeningPose	interface	apps/web/src/explorer/followCamera.ts
 SLOPE	const	apps/web/src/explorer/followCamera.ts
@@ -157,6 +158,7 @@ boomSqueezed	function	apps/web/src/explorer/followCamera.ts
 cameraGateConstraint	function	apps/web/src/explorer/followCamera.ts
 catShoulder	function	apps/web/src/explorer/followCamera.ts
 clampDistance	function	apps/web/src/explorer/followCamera.ts
+collectOpeningClips	function	apps/web/src/explorer/followCamera.ts
 configureOpeningShot	function	apps/web/src/explorer/followCamera.ts
 constrainedPitch	function	apps/web/src/explorer/followCamera.ts
 descentAimDrop	function	apps/web/src/explorer/followCamera.ts
@@ -171,6 +173,7 @@ guideSignInView	function	apps/web/src/explorer/followCamera.ts
 openingShotState	function	apps/web/src/explorer/followCamera.ts
 patchCameraHold	function	apps/web/src/explorer/followCamera.ts
 raisedBack	function	apps/web/src/explorer/followCamera.ts
+setOpeningNearClip	function	apps/web/src/explorer/followCamera.ts
 solveRaisedBoom	function	apps/web/src/explorer/followCamera.ts
 stairDescentAim	function	apps/web/src/explorer/followCamera.ts
 steerYaw	function	apps/web/src/explorer/followCamera.ts
