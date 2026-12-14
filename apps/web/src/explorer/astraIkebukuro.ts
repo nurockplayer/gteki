@@ -49,13 +49,36 @@ export const ISP_HALL: HallRect = { axis: AXIS, along: [6, 62], across: [-154, -
 export const TOBU_B1: HallRect = { axis: AXIS, along: [-175, -98.5], across: [-122, -44] };
 /** The south passage on the Seibu side of the JR South gate (sp_j, sp_e), past the Seibu department store's B1 doors. */
 export const SEIBU_B1: HallRect = { axis: AXIS, along: [-45, 45], across: [38, 78] };
+/**
+ * The B1 feet of the street stairs to Exits 35 (from e_low, under the East concourse), 39 (s39_f) and 41 (s41_f):
+ * the lower halls round each stair foot, not the stairs.
+ */
+export const X35_FOOT: HallRect = { axis: AXIS, along: [96, 134], across: [-98, -68] };
+export const X39_FOOT: HallRect = { axis: AXIS, along: [193, 228], across: [86, 104] };
+export const X41_FOOT: HallRect = { axis: AXIS, along: [84, 96], across: [4, 46] };
 /** The halls dressed past Central B1 and the East concourse: their floor heights and the luminaire row direction. */
 const ZONES: Array<{ rect: HallRect; floor: [number, number]; rows: THREE.Vector2 }> = [
   { rect: NORTH_PASSAGE, floor: [27.85, 28.59], rows: CROSS },
   { rect: ISP_HALL, floor: [27.85, 28.59], rows: AXIS },
   { rect: TOBU_B1, floor: [27.85, 27.97], rows: AXIS },
   { rect: SEIBU_B1, floor: [27.52, 27.64], rows: AXIS },
+  { rect: X35_FOOT, floor: [26.82, 26.94], rows: AXIS },
+  { rect: X39_FOOT, floor: [25.96, 26.08], rows: AXIS },
+  { rect: X41_FOOT, floor: [26.63, 26.75], rows: CROSS },
 ];
+/**
+ * The portals' painted continuation is recoloured from Central B1's west end to past Exit 36's stair foot at the
+ * East concourse's far end (along ≈ 85).
+ */
+const BEYOND_B1: HallRect = { axis: AXIS, along: [-100, 92], across: [-78, -40] };
+/**
+ * Skirt colours for the added strips and sleeves (sRGB): unlit, so each tier takes the colour that lands on the
+ * skin's band as drawn on Central B1's piers (sampled in frames: desktop under the film grade, phone tone-mapped).
+ */
+const SKIRT_COLOR = {
+  desktop: { barriers: 0x394344, wall: 0x354041 },
+  phone: { barriers: 0x374141, wall: 0x384241 },
+};
 /**
  * The skin's skirt bands (at most two per material): Central B1 at its floor, and the East concourse's raised
  * floor. Boxes are [minX, minZ, maxX, maxZ]; the ramp and terraces between keep plain walls.
@@ -278,8 +301,8 @@ function bridged(ceilingAt: (x: number, z: number) => number | null, axis: THREE
 
 /**
  * Skirt strips for the faces of `mesh` (walls or piers) in the rects: each vertical triangle cut to the band
- * from just under the floor beside it to `height` above it, moved 4 mm off the face towards that floor. Faces
- * the skin's bands already skirt (`banded`) are left out. World positions.
+ * from just under the floor beside it to `height` above it. Faces the skin's bands already skirt (`banded`) are
+ * left out. World positions.
  */
 function skirtStrips(mesh: THREE.Mesh, rects: HallRect[], floorAt: (x: number, z: number) => number | null, height: number,
   banded: (x: number, z: number, floorY: number) => boolean): number[] {
@@ -299,10 +322,10 @@ function skirtStrips(mesh: THREE.Mesh, rects: HallRect[], floorAt: (x: number, z
     if (!rects.some((r) => inHall(r, c.x, c.z))) continue;
     const bottom = Math.min(a.y, b.y, d.y);
     // The floor on the face's side: the one nearest the face's foot.
-    let floorY: number | null = null, side = 1;
+    let floorY: number | null = null;
     for (const s of [1, -1]) {
       const f = floorAt(c.x + n.x * 0.3 * s, c.z + n.z * 0.3 * s);
-      if (f !== null && f > bottom - 0.1 && f < bottom + 0.6 && (floorY === null || Math.abs(f - bottom) < Math.abs(floorY - bottom))) { floorY = f; side = s; }
+      if (f !== null && f > bottom - 0.1 && f < bottom + 0.6 && (floorY === null || Math.abs(f - bottom) < Math.abs(floorY - bottom))) floorY = f;
     }
     if (floorY === null || banded(c.x, c.z, floorY)) continue;
     let poly = tri;
@@ -318,8 +341,8 @@ function skirtStrips(mesh: THREE.Mesh, rects: HallRect[], floorAt: (x: number, z
       if (poly.length < 3) break;
     }
     if (poly.length < 3) continue;
-    const off = n.clone().multiplyScalar(0.004 * side);
-    for (let k = 1; k + 1 < poly.length; k++) for (const v of [poly[0]!, poly[k]!, poly[k + 1]!]) out.push(v.x + off.x, v.y, v.z + off.z);
+    // On the face itself (depth offset in the material): an offset off the face opens a slit at every corner.
+    for (let k = 1; k + 1 < poly.length; k++) for (const v of [poly[0]!, poly[k]!, poly[k + 1]!]) out.push(v.x, v.y, v.z);
   }
   return out;
 }
@@ -425,7 +448,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   if (restoreFixtures) undo.push(restoreFixtures);
 
   const beyond = byRole.get("portal_beyond");
-  const restoreBeyond = beyond ? astraBeyond(beyond, rect) : null;
+  const restoreBeyond = beyond ? astraBeyond(beyond, BEYOND_B1) : null;
   if (restoreBeyond) undo.push(restoreBeyond);
 
   // Piers and walls: ivory on a dark skirt (rally pier skirt 0.41 m, wall skirt 0.3 m) inside the hall.
@@ -446,13 +469,14 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   const banded = (x: number, z: number, y: number) =>
     SKIRT_BANDS.some(({ box: [x0, z0, x1, z1], floorY: f }) => x > x0 && x < x1 && z > z0 && z < z1 && Math.abs(y - f) < 0.06);
   let stripTris = 0;
-  for (const [role, height, color] of [["barriers", 0.41, 0x3a464d], ["wall", 0.3, 0x424d54]] as const) {
+  const stripColor = highQuality ? SKIRT_COLOR.desktop : SKIRT_COLOR.phone;
+  for (const [role, height] of [["barriers", 0.41], ["wall", 0.3]] as const) {
     const mesh = byRole.get(role);
     if (!mesh) continue;
     const positions = skirtStrips(mesh, [rect, ...ZONES.map((z) => z.rect)], footAt, height, banded);
     if (!positions.length) continue;
     // Unlit, like the skin's band: the station's light rig leaves a lit strip near black.
-    const material = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    const material = new THREE.MeshBasicMaterial({ color: stripColor[role], side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     owned.push(material);
     const strip = overlay(positions, material, `astra-ikb-skirt-${role}`, 0);
     stripTris += positions.length / 9;
@@ -479,43 +503,65 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
 }
 
 /**
- * Kit columns in the dressed halls (ikebukuro_kit_columns, built after the scene) take the same dark skirt: a skin
- * band of their own, at the floor they stand on and limited to their footprint, so columns on the ramp's terraces
- * and in the other halls get one too. Runs on every dresser pass; meshes already dressed are skipped. Returns
- * null when nothing changed.
+ * Kit columns in the dressed halls (ikebukuro_kit_columns, built after the scene) take the same dark skirt as a
+ * sleeve: one unlit open cylinder (round) or box (square) per column, 0.41 m from the floor it stands on, just
+ * proud of the steel plinth, so the plinth's ribs and the body above it read as one skirt. Runs on every dresser
+ * pass; meshes already dressed are skipped. Returns null when nothing changed.
  */
-export function dressIkebukuroPiers(root: THREE.Object3D): (() => void) | null {
+export function dressIkebukuroPiers(root: THREE.Object3D, highQuality: boolean): (() => void) | null {
   const rects = [DRESSED_B1, ...ZONES.map((z) => z.rect)];
   const lowest = Math.min(CENTRAL_B1.floorY, ...ZONES.map((z) => z.floor[0])), highest = EAST_B1.floorY + 0.1;
-  const twins: THREE.Material[] = [];
-  const swapped: Array<[THREE.Mesh, THREE.Material]> = [];
-  const bounds = new THREE.Box3();
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const sleeves = { round: [] as THREE.Matrix4[], square: [] as THREE.Matrix4[] };
+  const seen = new Set<string>();
+  const marked: THREE.Mesh[] = [];
+  const box = new THREE.Box3(), m = new THREE.Matrix4(), local = new THREE.Matrix4();
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), foot = new THREE.Vector3();
   root.traverse((o) => {
-    if (!(o instanceof THREE.Mesh) || o.userData.gteki_role !== "kit_column" || o.userData.astraIkbPier || Array.isArray(o.material)) return;
-    if (o instanceof THREE.InstancedMesh) {
-      if (!o.boundingBox) o.computeBoundingBox();
-      bounds.copy(o.boundingBox!);
-    } else {
-      o.geometry.computeBoundingBox();
-      bounds.copy(o.geometry.boundingBox!);
-    }
-    o.updateWorldMatrix(true, false);
-    bounds.applyMatrix4(o.matrixWorld);
-    const centre = bounds.getCenter(new THREE.Vector3());
-    if (!rects.some((r) => inHall(r, centre.x, centre.z)) || bounds.min.y < lowest - 0.3 || bounds.min.y > highest) return;
-    const foot = bounds.min.y;
-    const twin = skirted(o.material, [{ color: 0x3a464d, y: [foot - 0.05, foot + 0.41], box: [bounds.min.x - 0.1, bounds.min.z - 0.1, bounds.max.x + 0.1, bounds.max.z + 0.1] }]);
+    if (!(o instanceof THREE.InstancedMesh) || o.userData.gteki_role !== "kit_column" || o.userData.astraIkbPier) return;
     o.userData.astraIkbPier = true;
-    if (!twin) return;
-    twins.push(twin);
-    swapped.push([o, o.material]);
-    o.material = twin;
+    marked.push(o);
+    // The trim part stands on the floor (its plinth); the body starts on top of it.
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    box.copy(o.geometry.boundingBox!);
+    if (box.min.y > 0.01) return;
+    const round = o.name.includes("column_round");
+    const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+    o.updateWorldMatrix(true, false);
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m);
+      m.premultiply(o.matrixWorld).premultiply(toRoot);
+      foot.set(centre.x, box.min.y, centre.z).applyMatrix4(m);
+      const key = `${foot.x.toFixed(2)},${foot.z.toFixed(2)}`;
+      if (seen.has(key) || !rects.some((r) => inHall(r, foot.x, foot.z)) || foot.y < lowest - 0.3 || foot.y > highest) continue;
+      seen.add(key);
+      m.decompose(p, q, s);
+      local.compose(new THREE.Vector3(centre.x, box.min.y - 0.05 / s.y, centre.z), new THREE.Quaternion(),
+        new THREE.Vector3(size.x + 0.012, 0.46 / s.y, size.z + 0.012));
+      sleeves[round ? "round" : "square"].push(m.clone().multiply(local));
+    }
   });
-  if (!swapped.length) return null;
-  root.userData.astraIkebukuroPiers = (root.userData.astraIkebukuroPiers ?? 0) + swapped.length;
+  const color = highQuality ? SKIRT_COLOR.desktop.barriers : SKIRT_COLOR.phone.barriers;
+  const added: THREE.InstancedMesh[] = [];
+  for (const [shape, matrices] of Object.entries(sleeves)) {
+    if (!matrices.length) continue;
+    const geometry = shape === "round" ? new THREE.CylinderGeometry(0.5, 0.5, 1, 24, 1, true) : new THREE.BoxGeometry(1, 1, 1);
+    geometry.translate(0, 0.5, 0);
+    const sleeve = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ color }), matrices.length);
+    matrices.forEach((matrix, i) => sleeve.setMatrixAt(i, matrix));
+    sleeve.computeBoundingSphere();
+    sleeve.name = `astra-ikb-pier-skirt-${shape}`;
+    sleeve.userData.astraSkin = false;
+    sleeve.raycast = () => {};
+    root.add(sleeve);
+    added.push(sleeve);
+  }
+  if (!marked.length) return null;
+  const count = added.reduce((n, a) => n + a.count, 0);
+  root.userData.astraIkebukuroPiers = (root.userData.astraIkebukuroPiers ?? 0) + count;
   return () => {
-    for (const [mesh, material] of swapped) { mesh.material = material; delete mesh.userData.astraIkbPier; }
-    for (const twin of twins) twin.dispose();
-    root.userData.astraIkebukuroPiers -= swapped.length;
+    for (const sleeve of added) { sleeve.removeFromParent(); sleeve.geometry.dispose(); (sleeve.material as THREE.Material).dispose(); sleeve.dispose(); }
+    for (const mesh of marked) delete mesh.userData.astraIkbPier;
+    root.userData.astraIkebukuroPiers -= count;
   };
 }
