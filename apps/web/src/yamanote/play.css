@@ -539,7 +539,8 @@ i {
   pointer-events: none;
 }
 #connections:not([hidden]),
-#circuit:not([hidden]) {
+#circuit:not([hidden]),
+#exit:not([hidden]) {
   display: flex;
   align-items: center;
   pointer-events: auto;
@@ -556,9 +557,16 @@ i {
 #connections:not([hidden]) {
   padding-right: 14px;
 }
-#connections svg {
+#connections svg,
+#exit svg {
   width: 18px;
   color: #ffce44;
+}
+#exit:not([hidden]) {
+  padding-right: 14px;
+}
+#exit[hidden] {
+  display: none;
 }
 #travel,
 .onboard #joy,
@@ -717,7 +725,8 @@ i {
     justify-content: space-between;
   }
   #connections:not([hidden]),
-  #circuit:not([hidden]) {
+  #circuit:not([hidden]),
+  #exit:not([hidden]) {
     font-size: 13px;
     gap: 5px;
     padding: 11px;
