@@ -64,7 +64,7 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     id: "ikebukuro-central-b1",
     stations: ["ikebukuro"],
     dress: ({ root, camera, search, highQuality }) => {
-      const restores = [root.userData.astraIkebukuro ? null : dressIkebukuroCentral(root, camera, search, highQuality), dressIkebukuroPiers(root)]
+      const restores = [root.userData.astraIkebukuro ? null : dressIkebukuroCentral(root, camera, search, highQuality), dressIkebukuroPiers(root, highQuality)]
         .filter((f): f is () => void => !!f);
       return restores.length ? () => { for (const f of restores.reverse()) f(); } : null;
     },
