@@ -822,10 +822,11 @@ function massing(
       const z = zc + (i - (n - 1) / 2) * bay;
       const lit = Math.sin(i * 12.9 + floor * 7.3 + side * 3 + z0) > (o.lit ?? 0.55);
       f.box(-0.04, y, z, 0.1, 1.6, 0.95, 0x3a302a);
-      f.box(-0.06, y, z, 0.06, 1.45, 0.8, lit ? 0xffcf8a : 0x4a5a66, lit ? "lit" : "glass");
+      // Pane and blind stand clear of the frame face (they were coplanar and flickered).
+      f.box(-0.1, y, z, 0.04, 1.45, 0.8, lit ? 0xffcf8a : 0x4a5a66, lit ? "lit" : "glass");
       f.box(-0.12, y - 0.85, z, 0.24, 0.08, 1.05, o.trim);
       if (o.arched) f.box(-0.08, y + 0.9, z, 0.16, 0.22, 1.02, o.trim);
-      if (!lit) f.box(-0.07, y + 0.45, z, 0.04, 0.5, 0.78, 0xe8dcc0);
+      if (!lit) f.box(-0.135, y + 0.45, z, 0.03, 0.5, 0.78, 0xe8dcc0);
       if ((i + floor) % 3 === 0) {
         f.box(-0.25, y - 0.72, z, 0.3, 0.2, 0.9, 0x7a4b2c);
         s.leaf(f.X(-0.3), y - 0.55, z, 0.42, 0.18, 0.18, [0xd9503a, 0xf0b13a, 0xe67fa0][(i + floor) % 3]!);
@@ -869,13 +870,14 @@ function bakery(s: Square, side: number, z0: number, z1: number) {
     }
   }
   f.box(-0.1, 1.25, zc, 0.1, 2.5, 1.2, 0x5b3a22);
-  f.box(-0.13, 1.6, zc, 0.04, 1.1, 0.7, 0xffd9a0, "lit");
+  // The door light stands proud of the door leaf (same front face before).
+  f.box(-0.17, 1.6, zc, 0.04, 1.1, 0.7, 0xffd9a0, "lit");
   f.box(-0.16, 1.1, zc + 0.4, 0.08, 0.08, 0.08, 0xd8a648, "alloy");
   // Scalloped canvas awning, wound out at a shallow pitch.
   for (let k = 0; k < Math.floor(wz / 0.5); k++) {
     const z = z0 + 0.25 + k * 0.5;
     f.box(-0.75, 3.35, z, 1.5, 0.03, 0.5, k % 2 ? 0xf1e6cf : 0x2f5d4a, "paint", 0.34);
-    f.box(-1.47, 2.98, z, 0.03, 0.26, 0.48, k % 2 ? 0xf1e6cf : 0x2f5d4a);
+    f.box(-1.44, 2.98, z, 0.03, 0.26, 0.48, k % 2 ? 0xf1e6cf : 0x2f5d4a);
   }
   f.sign(-1.5, 2.98, zc, 2.8, 0.24, (g, h) => {
     fill(g, "#2f5d4a", 0, 0, 1000, h);
@@ -1673,10 +1675,13 @@ function crowd(s: Square): (t: number) => void {
   const n = people.length;
   const material = solidMaterial(s.day);
   const torso = new T.InstancedMesh(new T.CapsuleGeometry(0.17, 0.4, 4, 10), material, n);
-  const heads = new T.InstancedMesh(new T.SphereGeometry(0.105, 12, 8), material, n * 2);
-  // Unit limb: diameter 1, total length 2, hanging from its top joint.
-  const limb = new T.InstancedMesh(new T.CapsuleGeometry(0.5, 1, 3, 6).translate(0, -1, 0), material, n * 4);
-  const bags = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), material, n);
+  // Head, hair and two hands share one sphere.
+  const heads = new T.InstancedMesh(new T.SphereGeometry(0.105, 12, 8), material, n * 4);
+  // Unit limb segment: diameter 1 tapering to 0.8, length 1, hanging from its
+  // top joint. Uniform caps no longer stretch into points.
+  const limb = new T.InstancedMesh(new T.CylinderGeometry(0.5, 0.4, 1, 8).translate(0, -0.5, 0), material, n * 8);
+  // Bag, pelvis and two shoes share one box.
+  const bags = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), material, n * 4);
   const shadow = new T.InstancedMesh(
     new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new T.ShaderMaterial({
@@ -1685,7 +1690,7 @@ function crowd(s: Square): (t: number) => void {
       polygonOffset: true,
       polygonOffsetFactor: -2,
       vertexShader: `varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*viewMatrix*modelMatrix*instanceMatrix*vec4(position,1.); }`,
-      fragmentShader: `varying vec2 v; void main(){ float r=length(v*2.-1.); gl_FragColor=vec4(0.,0.,0.,(1.-smoothstep(.1,1.,r))*${s.day ? ".42" : ".55"}); }`,
+      fragmentShader: `varying vec2 v; void main(){ float r=length(v*2.-1.); gl_FragColor=vec4(0.,0.,0.,(1.-smoothstep(.05,1.,r))*${s.day ? ".62" : ".7"}); }`,
     }),
     n,
   );
@@ -1700,10 +1705,17 @@ function crowd(s: Square): (t: number) => void {
   people.forEach((p, i) => {
     const k = p.seed;
     torso.setColorAt(i, c.setHex(coats[k % coats.length]!));
-    heads.setColorAt(i * 2, c.setHex(skins[k % skins.length]!));
-    heads.setColorAt(i * 2 + 1, c.setHex(hairs[(k * 3) % hairs.length]!));
-    for (let j = 0; j < 4; j++) limb.setColorAt(i * 4 + j, c.setHex(j < 2 ? legs[(k * 7) % legs.length]! : coats[k % coats.length]!));
-    bags.setColorAt(i, c.setHex(bagColors[(k * 5) % bagColors.length]!));
+    heads.setColorAt(i * 4, c.setHex(skins[k % skins.length]!));
+    heads.setColorAt(i * 4 + 1, c.setHex(hairs[(k * 3) % hairs.length]!));
+    heads.setColorAt(i * 4 + 2, c.setHex(skins[k % skins.length]!));
+    heads.setColorAt(i * 4 + 3, c.setHex(skins[k % skins.length]!));
+    // Thighs and shins in trousers, upper arms and forearms in the coat.
+    for (let j = 0; j < 8; j++) limb.setColorAt(i * 8 + j, c.setHex(j < 4 ? legs[(k * 7) % legs.length]! : coats[k % coats.length]!));
+    bags.setColorAt(i * 4, c.setHex(bagColors[(k * 5) % bagColors.length]!));
+    bags.setColorAt(i * 4 + 1, c.setHex(legs[(k * 7) % legs.length]!));
+    const shoe = [0x16181c, 0x2a1e16, 0x101010][k % 3]!;
+    bags.setColorAt(i * 4 + 2, c.setHex(shoe));
+    bags.setColorAt(i * 4 + 3, c.setHex(shoe));
   });
   for (const m of [torso, heads, limb, bags, shadow]) {
     m.frustumCulled = false;
@@ -1724,27 +1736,86 @@ function crowd(s: Square): (t: number) => void {
     m.multiplyMatrices(base, part);
     mesh.setMatrixAt(index, m);
   };
+  // Gait: one cycle per 1.35 m. Each foot is planted for 60% of the cycle and
+  // slides back in the walker's frame at exactly the walking speed, so it
+  // stays fixed on the ground; the other 40% it swings forward and lifts.
+  // Two-bone IK puts the knee forward and keeps the ankle on the shin.
+  const stride = 1.35,
+    stance = 0.6,
+    reach = (stride * stance) / 2,
+    thigh = 0.45,
+    shin = 0.45,
+    ankle = 0.085,
+    upper = 0.29,
+    fore = 0.26;
+  const foot = (u: number) => {
+    // Returns forward offset, ankle height, toe pitch and planted flag.
+    if (u < stance) return [reach - (2 * reach * u) / stance, ankle, 0, 1] as const;
+    const w = (u - stance) / (1 - stance);
+    const ease = w - Math.sin(2 * Math.PI * w) / (2 * Math.PI);
+    return [-reach + 2 * reach * ease, ankle + 0.11 * Math.sin(Math.PI * w), 0.3 * Math.sin(2 * Math.PI * w), 0] as const;
+  };
+  const feet = [foot(0), foot(0)];
   return (t: number) => {
     people.forEach((p, i) => {
       const d = p.offset + t * p.speed;
       p.path.at(d, pos, dir);
       const size = 0.93 + 0.1 * ((p.seed * 0.37) % 1);
-      const phase = (d / 1.35) * Math.PI * 2;
-      const swing = Math.sin(phase);
-      const bob = Math.abs(Math.cos(phase)) * 0.035;
-      base.makeRotationY(Math.atan2(dir.x, dir.y)).setPosition(pos.x, p.y + bob, pos.y);
+      const cycle = T.MathUtils.euclideanModulo(d / stride, 1);
+      feet[0] = foot(cycle);
+      feet[1] = foot((cycle + 0.5) % 1);
+      // The pelvis rides highest over a straight planted leg (mid-stance).
+      let need = Infinity;
+      for (const [z, y, , planted] of feet) if (planted) need = Math.min(need, y + Math.sqrt((thigh + shin - 0.015) ** 2 - z * z));
+      const hip = Math.min(need, 0.86 + 0.4 * (need - 0.86));
+      const lift = hip - 0.92;
+      base.makeRotationY(Math.atan2(dir.x, dir.y)).setPosition(pos.x, p.y, pos.y);
       base.multiply(scale.makeScale(size, size, size));
-      place(torso, i, 0, 1.22, 0, 1, 1, 0.78);
-      place(heads, i * 2, 0, 1.66, 0.01, 1, 1.08, 1);
-      place(heads, i * 2 + 1, 0, 1.7, -0.015, 1.06, 0.9, 1.08);
-      place(limb, i * 4, -0.09, 0.92, 0, 0.14, 0.46, 0.14, swing * 0.45);
-      place(limb, i * 4 + 1, 0.09, 0.92, 0, 0.14, 0.46, 0.14, -swing * 0.45);
-      place(limb, i * 4 + 2, -0.21, 1.5, 0, 0.1, 0.31, 0.1, -swing * 0.38);
-      place(limb, i * 4 + 3, 0.21, 1.5, 0, 0.1, 0.31, 0.1, swing * 0.38);
-      // A tote of books, a bakery bag or a briefcase swings at one hand.
-      place(bags, i, 0.27, 0.98 + 0.02 * swing, 0.08 * swing, 0.08, 0.32, 0.3);
+      place(torso, i, 0, 1.22 + lift, 0.01, 1, 1, 0.78);
+      place(bags, i * 4 + 1, 0, hip + 0.03, 0, 0.3, 0.2, 0.2);
+      place(heads, i * 4, 0, 1.66 + lift, 0.02, 1, 1.08, 1);
+      place(heads, i * 4 + 1, 0, 1.7 + lift, -0.005, 1.06, 0.9, 1.08);
+      for (const [leg, side] of [
+        [0, -1],
+        [1, 1],
+      ] as const) {
+        const [fz, fy, pitch] = feet[leg]!;
+        const hx = side * 0.09;
+        const dz = fz,
+          dy = hip - fy;
+        const dist = Math.min(Math.hypot(dz, dy), thigh + shin - 0.001);
+        const toward = Math.atan2(dz, dy);
+        const bend = Math.acos(T.MathUtils.clamp((thigh * thigh + dist * dist - shin * shin) / (2 * thigh * dist), -1, 1));
+        const a1 = toward + bend;
+        const kz = thigh * Math.sin(a1),
+          ky = hip - thigh * Math.cos(a1);
+        const a2 = Math.atan2(dz - kz, ky - fy);
+        // Ankle at the end of the shin, so the shoe never parts from the leg.
+        const az = kz + shin * Math.sin(a2),
+          ay = ky - shin * Math.cos(a2);
+        place(limb, i * 8 + leg * 2, hx, hip + 0.02, 0, 0.15, thigh + 0.05, 0.15, -a1);
+        place(limb, i * 8 + leg * 2 + 1, hx, ky + 0.02, kz, 0.11, shin + 0.02, 0.11, -a2);
+        place(bags, i * 4 + 2 + leg, hx, ay - ankle / 2 + 0.005, az + 0.06, 0.1, ankle, 0.26, pitch);
+        // Arms swing against the leg on the same side; the bag arm swings less
+        // and stays straighter. Elbow bend varies from walker to walker.
+        const bagArm = side > 0;
+        const amp = bagArm ? 0.18 : 0.3 + 0.12 * ((p.seed * 0.61) % 1);
+        const au = (-amp * fz) / reach;
+        const af = au + (bagArm ? 0.08 : 0.25 + 0.35 * ((p.seed * 0.29) % 1) + 0.25 * Math.max(0, au));
+        const sy = 1.48 + lift,
+          sx = side * 0.205;
+        const ez = upper * Math.sin(au),
+          ey = sy - upper * Math.cos(au);
+        const hz = ez + fore * Math.sin(af),
+          hy = ey - fore * Math.cos(af);
+        place(limb, i * 8 + 4 + leg * 2, sx, sy + 0.02, 0.0, 0.095, upper + 0.03, 0.095, -au);
+        place(limb, i * 8 + 5 + leg * 2, sx, ey + 0.015, ez, 0.08, fore + 0.02, 0.08, -af);
+        place(heads, i * 4 + 2 + leg, sx, hy - 0.03, hz, 0.42, 0.5, 0.36);
+        // A tote of books, a bakery bag or a briefcase hangs from that hand.
+        if (bagArm) place(bags, i * 4, sx + 0.04, hy - 0.2, hz, 0.08, 0.32, 0.3);
+      }
       base.makeTranslation(pos.x, p.y + 0.015, pos.y);
-      part.makeScale(0.75 * size, 1, 0.75 * size);
+      part.makeScale(0.85 * size, 1, 0.95 * size);
       m.multiplyMatrices(base, part);
       shadow.setMatrixAt(i, m);
     });
