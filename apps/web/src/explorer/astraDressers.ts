@@ -5,6 +5,7 @@ import type * as THREE from "three";
 import { dressAstraB1 } from "./astraB1.ts";
 import type * as AstraDepato from "./astraDepato.ts";
 import type * as AstraIkebukuro from "./astraIkebukuro.ts";
+import type * as AstraIkebukuroRail from "./astraIkebukuroRail.ts";
 import { dressShinjukuFittings, dressShinjukuLower } from "./astraShinjukuLower.ts";
 import { dressShinjukuRail } from "./astraShinjukuRail.ts";
 import { dressShinjukuStreet } from "./astraShinjukuStreet.ts";
@@ -14,6 +15,7 @@ export type AstraStation = "shinjuku" | "ikebukuro";
 
 /** Ikebukuro's dressers, loaded with that station (loadAstraDressers) so Shinjuku's cold open never downloads them. */
 let ikebukuro: typeof AstraIkebukuro | null = null;
+let ikebukuroRail: typeof AstraIkebukuroRail | null = null;
 /** The department-store dresser, loaded only where stores are built (Ikebukuro, Shinjuku's `?next=1` preview). */
 let depato: typeof AstraDepato | null = null;
 
@@ -25,6 +27,7 @@ let depato: typeof AstraDepato | null = null;
 export async function loadAstraDressers(station: AstraStation, depatoStores: boolean): Promise<void> {
   await Promise.all([
     station === "ikebukuro" && !ikebukuro ? import("./astraIkebukuro.ts").then((m) => { ikebukuro = m; }) : null,
+    station === "ikebukuro" && !ikebukuroRail ? import("./astraIkebukuroRail.ts").then((m) => { ikebukuroRail = m; }) : null,
     (depatoStores || station === "ikebukuro") && !depato ? import("./astraDepato.ts").then((m) => { depato = m; }) : null,
   ]);
 }
@@ -88,6 +91,12 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
         .filter((f): f is () => void => !!f);
       return restores.length ? () => { for (const f of restores.reverse()) f(); } : null;
     },
+  },
+  {
+    // Every pass: the JR lane (`?next=1`) loads on approach; its islands, paid halls, stairs and lifts dress once.
+    id: "ikebukuro-rail",
+    stations: ["ikebukuro"],
+    dress: ({ root }) => ikebukuroRail ? ikebukuroRail.dressIkebukuroRail(root) : null,
   },
   {
     // The street layer (Exit 1, kerbs, facades, sky, `?next=1` department stores) is built with the station.
