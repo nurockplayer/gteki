@@ -19,8 +19,9 @@ import { dressDepato } from "./astraDepato.ts";
 // The dressed Keio 1F must stay inside the phone arrival budget the undressed floor is held to
 // (stations/shinjuku/scene/depato-keio1.test.ts), and the restore must give back the builder's own floor.
 // Odakyu 1F (the next street door on the Exit 1 approach) is held to the same arrival budget, and so is Keio 2F,
-// a step off the up escalator from Keio 1F (the store nearest the Exit 1 cold open).
-it.each([["keio-shinjuku", "1F"], ["odakyu-shinjuku", "1F"], ["keio-shinjuku", "2F"]])("dresses %s %s within the phone budget and restores it", async (id, level) => {
+// a step off the up escalator from Keio 1F (the store nearest the Exit 1 cold open), and Keio 3F, the next flight up.
+// NEWoMan 1F opens off the Exit 3 street walk on foot.
+it.each([["keio-shinjuku", "1F"], ["odakyu-shinjuku", "1F"], ["keio-shinjuku", "2F"], ["keio-shinjuku", "3F"], ["newoman-shinjuku", "1F"]])("dresses %s %s within the phone budget and restores it", async (id, level) => {
   const { entrance } = rollout.stores.find(store => store.id === id)!;
   const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
   const resources: { dispose(): void }[] = [];
