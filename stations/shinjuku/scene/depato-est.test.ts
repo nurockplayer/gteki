@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { readFileSync } from "node:fs";
 import type { SceneContext } from "@gteki/scene-api";
+import { createRouter, routePolyline } from "@gteki/navigation";
 import { parseStationFiles } from "@gteki/schema";
 import * as THREE from "three";
 import { expect, it } from "vitest";
@@ -12,7 +13,34 @@ import graph from "../gteki/graph.json";
 import pois from "../gteki/pois.json";
 import manifest from "../gteki/station.json";
 import tenants from "../gteki/tenants.json";
+import rollout from "../data/depato-rollout.json";
+import surface from "../data/surface.json";
 import { depatoPreviewBundle, layouts } from "./depato.ts";
+import { inside } from "./surface-street.ts";
+
+it("walks from the Exit 1 street to the Lumine Est east door on modeled paving (#2232)", () => {
+  const station = parseStationFiles(manifest, graph, pois, tenants);
+  if (!station.ok) throw new Error("Shinjuku station files failed validation");
+  const bundle = depatoPreviewBundle(station.bundle);
+  const row = rollout.stores.find(store => store.id === "lumine-est-shinjuku")!;
+  const door = "depato-lumine-est-shinjuku-1F-door0";
+  const route = createRouter(bundle).route(row.streetApproach.exitNode, door);
+  expect(route.ok, "street to Lumine Est 1F door").toBe(true);
+  if (!route.ok) return;
+  // The preview walk support follows the authored approach; it must end at the door's outside node.
+  const [x, y, z] = row.streetApproach.waypoints.at(-1)!;
+  const outside = bundle.nodes.find(node => node.id === row.entrance.outsideNode)!.position;
+  expect({ x, y: -z!, z: y }).toEqual(outside);
+  const points = routePolyline(bundle, route).slice(0, -1);
+  const buildings = surface.buildings.map(building => building.rings);
+  const blocked = points.slice(1).flatMap((b, i) => {
+    const a = points[i]!;
+    const count = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 2));
+    return Array.from({ length: count }, (_, j) => ({ x: a.x + (b.x - a.x) * j / count, y: a.y + (b.y - a.y) * j / count }))
+      .filter(point => inside(point, buildings));
+  });
+  expect(blocked, "street approach crosses a PLATEAU building").toEqual([]);
+});
 
 it.each(["lumine-est-shinjuku", "lumine-1-shinjuku"])(
   "places %s 1F signs in the floor-guide order and on the correct sides",
