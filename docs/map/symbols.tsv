@@ -1191,7 +1191,9 @@ Lane	interface	stations/ikebukuro/scene/crowd.ts
 QUEUE_GAP_M	const	stations/ikebukuro/scene/crowd.ts
 QUEUE_MAX	const	stations/ikebukuro/scene/crowd.ts
 QUEUE_STOP_M	const	stations/ikebukuro/scene/crowd.ts
+ShopkeeperPlacement	interface	stations/ikebukuro/scene/crowd.ts
 buildCrowd	function	stations/ikebukuro/scene/crowd.ts
+buildShopkeepers	function	stations/ikebukuro/scene/crowd.ts
 transformLowCrowdVertex	function	stations/ikebukuro/scene/crowd.ts
 buildFrontageDisplay	function	stations/ikebukuro/scene/depato/frontage-display.ts
 fasciaHeight	function	stations/ikebukuro/scene/depato/frontage-display.ts
@@ -1318,6 +1320,7 @@ ShopPlacement	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopSign	interface	stations/ikebukuro/scene/kit_shops.ts
 ShopStats	interface	stations/ikebukuro/scene/kit_shops.ts
 buildShopStrip	function	stations/ikebukuro/scene/kit_shops.ts
+collectShopBays	function	stations/ikebukuro/scene/kit_shops.ts
 loadShopKit	function	stations/ikebukuro/scene/kit_shops.ts
 relativeLuminance	function	stations/ikebukuro/scene/kit_shops.ts
 shopABoards	function	stations/ikebukuro/scene/kit_shops.ts
