@@ -42,7 +42,34 @@ test("walk the two streets and ride one stop out and back @phone", async ({ page
   await is("metro", "platform");
   await expect(page.locator("#connections")).toBeHidden();
   await expect(page.locator("#passage")).toContainText("JR");
+  // The exit button appears as soon as the cat alights and walks up through
+  // the fare gates and the ticket hall to the street above.
+  await is("rail", "away");
+  await is("level", "B2");
+  await expect(page.locator("#exit")).toBeVisible();
+  await expect(page.locator("#exit")).toContainText("Exit");
+  await use("#exit");
+  await is("guiding", "true");
+  await is("level", "B1");
+  await is("level", "1F");
+  await is("guiding", "false");
+  await is("away-stop", "0");
+  await is("station", away);
+  // The guided loop continues around the square, from the button and from E.
+  await use("#exit");
+  await is("guiding", "true");
+  await is("guiding", "false");
+  await is("away-stop", "1");
+  await use("#action");
+  await is("guiding", "true");
+  await is("guiding", "false");
+  await is("away-stop", "2");
+  await expect(page.locator("#connections")).toBeHidden();
+  // From the street, the return walks back down, boards and rides home.
   await use("#passage");
+  await is("guiding", "true");
+  await expect(page.locator("#exit")).toBeHidden();
+  await is("level", "B2");
   await is("metro", "running");
   await is("station", home);
   await is("zone", "gates");

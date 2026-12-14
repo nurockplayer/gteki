@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import type { StationScene } from "@gteki/scene-api";
-import { buildShopStrip } from "../../../../stations/ikebukuro/scene/kit_shops.ts";
+import { buildShopStrip } from "../../../../stations/ikebukuro/scene/kit_shop_strip.ts";
 import { identityRegionRect, intersectsRect } from "./identityBoards.ts";
 import { DECLUTTER_HOLD_PX, DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, containmentShift, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem } from "./labelDeclutter.ts";
 
