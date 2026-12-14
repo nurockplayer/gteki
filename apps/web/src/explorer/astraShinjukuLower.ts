@@ -1,16 +1,16 @@
 // Astra parity (2026-12-14 JST, #2204): the Shinjuku walk below the B1 hall in the Yamanote rally's look.
 // Concourses B2–B5 take the B1 treatment per hall (timber soffit with cased luminaires on each hall's
-// own axis, ivory cladding on a dark skirt, honed-floor mirror on the eye's level, high tier only).
+// own axis, ivory cladding on a dark skirt, honed floor with sheen only: AD #2204 round 2, a floor mirror's
+// luminaire streaks read as chalk lines here, as in the Ikebukuro halls).
 // Stair and escalator shafts take the rally stair finishes (slate soffit, ivory walls, alloy nosings and
 // rails). The Oedo platform takes the rally Metro language (metro.ts metro(): cream walls with
 // line-colour bands, grey ceiling with lit cross strips, alloy-and-glass platform doors) in the real
 // Oedo magenta. Station fittings shared by every level (treads, rails, gates, tactile) take the rally's
 // indoor finish. Look only: walk, collision, routes, signs and the B6/B7 identity boards are untouched.
 import * as THREE from "three";
-import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import {
-  axisField, ceilingIndex, claddingTwin, drawnBox, eyeLevelMirror, levelMeshes, luminaireGrid, luminaires,
-  markPiers, mirrorFloor, rallyFinish, soffitMaterial, stripsUnder, HOUSING_LENGTH, type RallyFinish,
+  axisField, ceilingIndex, claddingTwin, drawnBox, levelMeshes, luminaireGrid, luminaires,
+  markPiers, rallyFinish, soffitMaterial, stripsUnder, HOUSING_LENGTH, type RallyFinish,
 } from "./astraKit.ts";
 
 /** Ceilings this far above a concourse floor belong to its halls (metres). */
@@ -71,7 +71,7 @@ function fittingFor(material: THREE.Material): [RallyFinish, number] | null {
  * Dress Shinjuku below B1 in the rally's look (fittings: dressShinjukuFittings). Returns a disposer that restores
  * every swapped material and fixture and removes what it added.
  */
-export function dressShinjukuLower(root: THREE.Object3D, camera: THREE.Camera, search: string, mirror: boolean): () => void {
+export function dressShinjukuLower(root: THREE.Object3D): () => void {
   const added: THREE.Object3D[] = [];
   const swapped: Array<[THREE.Mesh, THREE.Material | THREE.Material[]]> = [];
   const owned: Array<{ dispose(): void }> = [];
@@ -80,7 +80,6 @@ export function dressShinjukuLower(root: THREE.Object3D, camera: THREE.Camera, s
   const hidden: Array<[number, THREE.Matrix4]> = [];
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const stats: Record<string, unknown> = {};
-  const reflect = mirror && new URLSearchParams(search).get("floor") !== "sheen";
 
   for (const level of root.children) {
     const label = /^level-(B[2-9])$/.exec(level.name)?.[1];
@@ -135,12 +134,6 @@ export function dressShinjukuLower(root: THREE.Object3D, camera: THREE.Camera, s
       }
       swap(mesh, twin);
     }
-    if (reflect) {
-      // Eye bands stay clear of the next level's, so at most one mirror renders.
-      const overlay = eyeLevelMirror(mirrorFloor(floors, floorY, `astra-${label}-mirror`), camera, floorY - 0.5, floorY + 5.5);
-      level.attach(overlay);
-      added.push(overlay);
-    }
     stats[label] = { floorY: +floorY.toFixed(2), strips: under.length, families: field?.families.length ?? 0, fixtures, piers: piers?.piers ?? 0 };
   }
   if (strips && hidden.length) strips.instanceMatrix.needsUpdate = true;
@@ -171,7 +164,6 @@ export function dressShinjukuLower(root: THREE.Object3D, camera: THREE.Camera, s
   return () => {
     for (const o of added) {
       o.removeFromParent();
-      if (o instanceof Reflector) o.dispose();
       if (o instanceof THREE.Mesh) { o.geometry.dispose(); [o.material].flat().forEach((x) => x.dispose()); }
     }
     for (const [mesh, material] of swapped.reverse()) mesh.material = material;

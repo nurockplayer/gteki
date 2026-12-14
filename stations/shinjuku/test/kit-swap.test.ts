@@ -82,12 +82,16 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // and the nosing camera target changes the lists digest. Counts, bytes, appearance and textures stay the same.
 // #2030 (2026-12-07 JST): fit the B3 guard frames and signs, and move the corresponding walls and collider.
 // #2164 (2026-12-12 JST): open the Exit 1 landing collision joins and trim the partition under the middle flight.
+// #2204 Astra parity (2026-12-14 JST): two plain-data markers the explorer's Astra skin reads. The surface's
+// "surface-render-only" group carries userData.streetPlan (kerb/lamp/roof/wall data for the street dresser), which moves
+// nodesDigest; 7 shell materials carry userData.astraShell (markAstraShell), which moves texturesDigest. Re-measured with
+// each marker deleted: both digests return to 68f199c8… / 8a422143…; geometry, appearance, meshes, bytes and lists unchanged.
 const MAIN_BASELINE = {
   "station": {
     "geometryDigest": "59f1da1515d62a95e99ee00e0663eca62a31a774579a08325e7518e2d2e96c47",
     "appearanceDigest": "11be0466e83497f0111b5fa6228344fafc01a7d1a85ec920a4c03dd2778af599",
-    "nodesDigest": "68f199c8b3026f173bf300534bf98cb75606b25907beefd45dabed96197dd72b",
-    "texturesDigest": "8a422143d029be504bfd8474558739d87aa5388c9aa650bca5564c073b39fc8d",
+    "nodesDigest": "435122e630d74e14fcf32322b6590fff162477b48d314f6cbeb189ba176a8a31",
+    "texturesDigest": "cf67a496193496c011e9a641bec0c6c7af4b8db3430f51c678ade315b856a312",
     "meshes": 108,
     "bytes": 17312774
   },
