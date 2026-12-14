@@ -3,6 +3,7 @@
 // Each area module owns its own file and adds one entry to ASTRA_DRESSERS, so explorer.ts never changes.
 import type * as THREE from "three";
 import { dressAstraB1 } from "./astraB1.ts";
+import { dressAstraSigns } from "./astraSigns.ts";
 import type * as AstraDepato from "./astraDepato.ts";
 import type * as AstraIkebukuro from "./astraIkebukuro.ts";
 import { dressShinjukuFittings, dressShinjukuLower } from "./astraShinjukuLower.ts";
@@ -54,6 +55,13 @@ export interface AstraDresser {
 }
 
 export const ASTRA_DRESSERS: readonly AstraDresser[] = [
+  {
+    // First: sign rods find their ceilings by the station's own material names, before other dressers swap them.
+    // Every pass: Shinjuku's late full-length rod batch and Ikebukuro's frame kit join after the first.
+    id: "signs",
+    stations: ["shinjuku", "ikebukuro"],
+    dress: ({ root, station }) => dressAstraSigns(root, station),
+  },
   {
     id: "shinjuku-b1",
     stations: ["shinjuku"],
