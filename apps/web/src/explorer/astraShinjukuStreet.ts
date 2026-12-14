@@ -324,6 +324,42 @@ function depatoMaterial(color: THREE.Color, glazed: boolean, shared: Uniforms) {
   });
 }
 
+/**
+ * `?next=1` department store street band (department-stores.ts: shut glazing in a bronze frame, mullions, a
+ * warm transom strip in its atlas) at the street's night level: the frame and mullions take the night light like
+ * the facades beside them, the glass a dim warm room behind it, and only the transom glows, below the lit
+ * shopfronts along the street (facadeMaterial display).
+ */
+function shutFrontMaterial(map: THREE.Texture | null, shared: Uniforms) {
+  return new THREE.ShaderMaterial({
+    name: "astra-street-depato-display",
+    uniforms: { ...shared, map: { value: map } },
+    vertexShader,
+    side: THREE.DoubleSide,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D map;
+      varying vec3 col, n, world;
+      varying vec2 vUv;
+      ${lightGLSL}
+      void main(){
+        vec3 N = normalize(n);
+        if (!gl_FrontFacing) N = -N;
+        vec3 V = normalize(cameraPosition-world);
+        float f = pow(max(0.,1.-abs(dot(V,N))),3.);
+        vec3 t = texture2D(map, vUv).rgb;
+        // Atlas: frame band #3a3029, glazing #60574d, transom glow #ffd9a8 (linear red .04 / .12 / 1).
+        float transom = smoothstep(.45,.8,t.r), glazing = smoothstep(.07,.1,t.r)*(1.-transom);
+        vec3 c = nightLight(t, world, N);
+        vec3 room = ${lin(0x1c2a36)}+${lin(0x6e5a40)}*.3*smoothstep(.6,2.6,world.y);
+        c = mix(c, room+vec3(.6,.75,1.)*.05*f+lampLight(world, N)*.02, glazing);
+        c = mix(c, room+${lin(0xf6c883)}*.24*(.75+.25*smoothstep(3.3,3.9,world.y)), transom);
+        c = haze(c, distance(world,cameraPosition), 8., 150., .86);
+        gl_FragColor = vec4(c, 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
 /** The rally's night sky (city.ts stationSky) on the street dome, drawn behind everything. */
 function skyMaterial() {
   return new THREE.ShaderMaterial({
@@ -595,7 +631,7 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
     if (!(object instanceof THREE.Mesh)) return;
     const m = object.material as THREE.MeshStandardMaterial;
     if (object.name.endsWith(":facade")) swap(object, own(depatoMaterial(m.color, m.roughness < 0.5, shared)));
-    else if (object.name.endsWith(":street")) swap(object, own(streetFinish("lit", 0xc9a57c, shared, { map: m.map, tint: false, name: "astra-street-depato-display" })));
+    else if (object.name.endsWith(":street")) swap(object, own(shutFrontMaterial(m.map, shared)));
   });
 
   // Street furniture in the rally kit: guardrails on the kerbs near Exit 1, lamp heads with glows, bollards.

@@ -18,8 +18,9 @@ import { dressDepato } from "./astraDepato.ts";
 
 // The dressed Keio 1F must stay inside the phone arrival budget the undressed floor is held to
 // (stations/shinjuku/scene/depato-keio1.test.ts), and the restore must give back the builder's own floor.
-it("dresses Keio 1F within the phone budget and restores it", async () => {
-  const { entrance } = rollout.stores.find(store => store.id === "keio-shinjuku")!;
+// Odakyu 1F (the next street door on the Exit 1 approach) is held to the same arrival budget.
+it.each(["keio-shinjuku", "odakyu-shinjuku"])("dresses %s 1F within the phone budget and restores it", async (id) => {
+  const { entrance } = rollout.stores.find(store => store.id === id)!;
   const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
   const resources: { dispose(): void }[] = [];
   const ctx: SceneContext = {
@@ -48,7 +49,7 @@ it("dresses Keio 1F within the phone budget and restores it", async () => {
     scene.setCameraFocus!(door, null, null, door);
     scene.update!(0, 0, camera);
     scene.root.updateMatrixWorld(true);
-    const store = scene.root.getObjectByName("depato-interior:keio-shinjuku")!;
+    const store = scene.root.getObjectByName(`depato-interior:${id}`)!;
     const budget = () => {
       let triangles = 0, draws = 0;
       store.traverseVisible(o => {
@@ -64,7 +65,7 @@ it("dresses Keio 1F within the phone budget and restores it", async () => {
     const original = floor.material;
     const restore = dressDepato(scene.root, false)!;
     const after = budget();
-    console.info(`Keio 1F phone: ${before.triangles} → ${after.triangles} triangles, ${before.draws} → ${after.draws} draws`);
+    console.info(`${id} 1F phone: ${before.triangles} → ${after.triangles} triangles, ${before.draws} → ${after.draws} draws`);
     expect(store.getObjectByName("astra-depato-1F-luminaires")).toBeDefined();
     expect(after.triangles).toBeLessThanOrEqual(32_000);
     expect(after.draws).toBeLessThanOrEqual(26);
@@ -80,7 +81,8 @@ it("dresses Keio 1F within the phone budget and restores it", async () => {
 
 // Tobu has its own builder (stations/ikebukuro/scene/depato/tobu-interior.ts); its phone arrival budget is held
 // undressed in tobu-b1-public.test.ts, so the dressed floor is held to the same counting (frustum, two-pass glass).
-it("dresses Tobu 1F within the phone budget", () => {
+// B1 is the food hall one flight down (the arrival is a step off the bank's foot, turned into the hall).
+it.each(["1F", "B1"])("dresses Tobu %s within the phone budget", (level) => {
   const station = parseStationFiles(ikebukuroManifest, ikebukuroGraph, ikebukuroPois, ikebukuroTenants);
   if (!station.ok) throw new Error("Ikebukuro station files failed validation");
   const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "tobu-ikebukuro")!;
@@ -94,9 +96,10 @@ it("dresses Tobu 1F within the phone budget", () => {
   const station3d = new THREE.Group().add(interior.root);
   try {
     const entrance = plan.input.entrances.find(door => door.level === "1F")!;
-    const y = plan.height("1F");
-    const inward = new THREE.Vector3(entrance.inward![0], 0, entrance.inward![1]);
-    const avatar = new THREE.Vector3(entrance.point[0], y, entrance.point[1]).addScaledVector(inward, 2);
+    const y = plan.height(level);
+    const inward = level === "1F" ? new THREE.Vector3(entrance.inward![0], 0, entrance.inward![1]) : new THREE.Vector3(Math.sin(Math.PI / 3), 0, -0.5);
+    const avatar = level === "1F" ? new THREE.Vector3(entrance.point[0], y, entrance.point[1]).addScaledVector(inward, 2)
+      : new THREE.Vector3(plan.stair.x + 1, y, plan.stair.to + 1.8);
     const camera = new THREE.PerspectiveCamera(55, 390 / 844, 0.05, 120);
     camera.position.copy(avatar).addScaledVector(inward, -3).y += 1.35;
     camera.lookAt(avatar.clone().addScaledVector(inward, 5).setY(y + 1));
@@ -120,8 +123,8 @@ it("dresses Tobu 1F within the phone budget", () => {
     const restore = dressDepato(station3d, false)!;
     station3d.updateMatrixWorld(true);
     const after = budget();
-    console.info(`Tobu 1F phone: ${before.triangles} → ${after.triangles} triangles, ${before.draws} → ${after.draws} draws`);
-    expect(interior.root.getObjectByName("astra-depato-1F-luminaires")).toBeDefined();
+    console.info(`Tobu ${level} phone: ${before.triangles} → ${after.triangles} triangles, ${before.draws} → ${after.draws} draws`);
+    expect(interior.root.getObjectByName(`astra-depato-${level}-luminaires`)).toBeDefined();
     expect(after.triangles).toBeLessThanOrEqual(32_000);
     expect(after.draws).toBeLessThanOrEqual(26);
     restore();
