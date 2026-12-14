@@ -3,6 +3,7 @@
 // Each area module owns its own file and adds one entry to ASTRA_DRESSERS, so explorer.ts never changes.
 import type * as THREE from "three";
 import { dressAstraB1 } from "./astraB1.ts";
+import { dressDepato } from "./astraDepato.ts";
 import type * as AstraIkebukuro from "./astraIkebukuro.ts";
 import { dressShinjukuFittings, dressShinjukuLower } from "./astraShinjukuLower.ts";
 import { dressShinjukuRail } from "./astraShinjukuRail.ts";
@@ -93,6 +94,12 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     id: "shinjuku-props",
     stations: ["shinjuku"],
     dress: ({ root }) => dressShinjukuProps(root),
+  },
+  {
+    // Every pass: department-store floors (`?next=1`) load on approach and unload on leaving; new floor meshes dress once.
+    id: "depato",
+    stations: ["shinjuku", "ikebukuro"],
+    dress: ({ root, highQuality }) => dressDepato(root, highQuality),
   },
 ];
 
