@@ -3,7 +3,7 @@
 // Each area module owns its own file and adds one entry to ASTRA_DRESSERS, so explorer.ts never changes.
 import type * as THREE from "three";
 import { dressAstraB1 } from "./astraB1.ts";
-import { dressDepato } from "./astraDepato.ts";
+import type * as AstraDepato from "./astraDepato.ts";
 import type * as AstraIkebukuro from "./astraIkebukuro.ts";
 import { dressShinjukuFittings, dressShinjukuLower } from "./astraShinjukuLower.ts";
 import { dressShinjukuRail } from "./astraShinjukuRail.ts";
@@ -14,13 +14,19 @@ export type AstraStation = "shinjuku" | "ikebukuro";
 
 /** Ikebukuro's dressers, loaded with that station (loadAstraDressers) so Shinjuku's cold open never downloads them. */
 let ikebukuro: typeof AstraIkebukuro | null = null;
+/** The department-store dresser, loaded only where stores are built (Ikebukuro, Shinjuku's `?next=1` preview). */
+let depato: typeof AstraDepato | null = null;
 
 /**
- * Load the dresser code only one station uses. The explorer awaits it before the station's first skin pass: the
- * dressers must run before the stairwell cut, which opens their floor and soffit overlays with the slabs.
+ * Load the dresser code only some loads use. The explorer awaits it before the station's first skin pass: the
+ * dressers must run before the stairwell cut, which opens their floor and soffit overlays with the slabs, and
+ * before the global skin reaches a store floor. `depatoStores`: this load builds department-store interiors.
  */
-export async function loadAstraDressers(station: AstraStation): Promise<void> {
-  if (station === "ikebukuro" && !ikebukuro) ikebukuro = await import("./astraIkebukuro.ts");
+export async function loadAstraDressers(station: AstraStation, depatoStores: boolean): Promise<void> {
+  await Promise.all([
+    station === "ikebukuro" && !ikebukuro ? import("./astraIkebukuro.ts").then((m) => { ikebukuro = m; }) : null,
+    (depatoStores || station === "ikebukuro") && !depato ? import("./astraDepato.ts").then((m) => { depato = m; }) : null,
+  ]);
 }
 
 export interface AstraDressContext {
@@ -99,7 +105,7 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     // Every pass: department-store floors (`?next=1`) load on approach and unload on leaving; new floor meshes dress once.
     id: "depato",
     stations: ["shinjuku", "ikebukuro"],
-    dress: ({ root, highQuality }) => dressDepato(root, highQuality),
+    dress: ({ root, highQuality }) => depato ? depato.dressDepato(root, highQuality) : null,
   },
 ];
 
