@@ -13,7 +13,7 @@
 // change returns a restore, and `?skin=legacy` never runs the dresser.
 import * as THREE from "three";
 import { astraNoiseGLSL } from "./astraSkin.ts";
-import { poster } from "../../../../stations/shared/yamanote/graphics.ts";
+import { ink, poster } from "../../../../stations/shared/yamanote/graphics.ts";
 import { FIXTURE_PITCH, LAMP_LENGTH, ROW_PITCH, ceilingIndex, luminaireGrid, luminaires, rallyFinish } from "./astraKit.ts";
 
 /** What interior.ts publishes on `root.userData.astraDepato`. */
@@ -460,9 +460,65 @@ function storeLook(plan: DepatoPlan): StoreLook {
 /** The rally's ad-case alloy (concourse.ts exhibit cases, inkBlue). */
 const CASE = 0x223033;
 /** Poster face size (the rally's 1000×1460 poster sheet) and its case. */
-const POSTER_W = 0.8, POSTER_H = POSTER_W * 1.46, POSTER_Y = 1.3, CASE_DEPTH = 0.07, CASE_LIP = 0.05, POSTER_PITCH = 6.6;
+const POSTER_W = 0.8, POSTER_H = POSTER_W * 1.46, POSTER_Y = 1.3, CASE_DEPTH = 0.07, CASE_LIP = 0.05, POSTER_PITCH = 10.5;
 
-/** The rally's three fictional campaign posters (graphics.ts poster()) side by side in one sheet; null without a canvas. */
+/**
+ * A fictional store campaign in the rally poster's layout (graphics.ts poster(): 1000×1460 sheet, big ja title
+ * top left, small en line under it, footer line and index): a pale gift sheet with stacked boxes, so a run of
+ * posters reads as different campaigns rather than one print repeated. No real brands.
+ */
+function giftPoster(g: CanvasRenderingContext2D) {
+  const h = 1460;
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, "#f3e9d8"); grad.addColorStop(1, "#e3cfb3");
+  g.fillStyle = grad; g.fillRect(0, 0, 1000, h);
+  // Three stacked boxes, each with a ribbon cross and a bow.
+  const boxes: Array<[number, number, number, number, string, string]> = [
+    [170, 930, 420, 330, "#b4533f", "#f0c873"], [560, 1010, 300, 250, "#1f5d62", "#f3e9d8"], [300, 640, 300, 290, "#d9a03f", "#8b2e3a"],
+  ];
+  for (const [x, y, w, bh, body, ribbon] of boxes) {
+    g.fillStyle = "rgba(60,40,25,0.16)"; g.fillRect(x + 16, y + 16, w, bh);
+    g.fillStyle = body; g.fillRect(x, y, w, bh);
+    g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(x, y, w, 46);
+    g.fillStyle = ribbon; g.fillRect(x + w / 2 - 22, y, 44, bh); g.fillRect(x, y + bh / 2 - 22, w, 44);
+    for (const s of [-1, 1]) {
+      g.beginPath(); g.moveTo(x + w / 2, y);
+      g.quadraticCurveTo(x + w / 2 + s * 120, y - 120, x + w / 2 + s * 90, y - 10); g.closePath(); g.fill();
+    }
+  }
+  g.fillStyle = "#3a2a22"; g.fillRect(64, 1240, 872, 6);
+  ink(g, "冬の贈りもの", 61, 165, 150, "#3a2a22", "left", 875, 800);
+  ink(g, "GIFTS FOR THE SEASON", 73, 300, 48, "#8b2e3a");
+  ink(g, "各階にて", 64, 1320, 83, "#3a2a22");
+  ink(g, "ON EVERY FLOOR    /    02", 66, 1405, 41, "#7d6a5a");
+}
+
+/** The third campaign: a deep teal sheet with a tall lit arch and a coat on a hanger (new-season fashion). */
+function seasonPoster(g: CanvasRenderingContext2D) {
+  const h = 1460;
+  g.fillStyle = "#123c45"; g.fillRect(0, 0, 1000, h);
+  for (let x = 0; x < 1000; x += 64) { g.fillStyle = "rgba(255,255,255,0.035)"; g.fillRect(x, 0, 30, h); }
+  const arch = (x: number, y: number, w: number, ah: number) => {
+    g.beginPath(); g.moveTo(x, y + ah); g.lineTo(x, y + w / 2); g.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0); g.lineTo(x + w, y + ah); g.closePath();
+  };
+  const glow = g.createLinearGradient(0, 420, 0, 1260);
+  glow.addColorStop(0, "#f6dcb4"); glow.addColorStop(1, "#e59a6c");
+  g.fillStyle = glow; arch(250, 420, 500, 840); g.fill();
+  // Hanger and a long coat in silhouette.
+  g.strokeStyle = "#1b2a30"; g.lineWidth = 14; g.lineCap = "round";
+  g.beginPath(); g.arc(500, 560, 26, Math.PI, Math.PI * 2.4); g.stroke();
+  g.beginPath(); g.moveTo(500, 600); g.lineTo(360, 680); g.lineTo(640, 680); g.closePath(); g.stroke();
+  g.fillStyle = "#1b2a30";
+  g.beginPath(); g.moveTo(372, 676); g.lineTo(628, 676); g.lineTo(660, 1180); g.lineTo(340, 1180); g.closePath(); g.fill();
+  g.fillStyle = "#c46a4e"; g.fillRect(492, 690, 16, 490);
+  g.fillStyle = "#f6dcb4"; g.fillRect(64, 1300, 872, 4);
+  ink(g, "新しい季節", 61, 165, 150, "#f6fcff", "left", 875, 800);
+  ink(g, "A NEW SEASON", 73, 300, 48, "#f6dcb4");
+  ink(g, "店内にて", 64, 1360, 70, "#f6fcff");
+  ink(g, "IN STORE NOW    /    03", 66, 1425, 36, "#9fc3c4");
+}
+
+/** Three campaigns side by side in one sheet: the rally's sunset (graphics.ts poster()), gifts, new season; null without a canvas. */
 function posterMaterial() {
   const canvas = typeof document === "undefined" ? null : document.createElement("canvas") as HTMLCanvasElement;
   const paint = canvas?.getContext("2d");
@@ -472,7 +528,7 @@ function posterMaterial() {
   for (let v = 0; v < 3; v++) {
     paint.save(); paint.translate(v * 1000 * sheet, 0); paint.scale(sheet, sheet);
     paint.beginPath(); paint.rect(0, 0, 1000, 1460); paint.clip();
-    poster(paint, v);
+    if (v === 0) poster(paint, 0); else if (v === 1) giftPoster(paint); else seasonPoster(paint);
     paint.restore();
   }
   const map = new THREE.CanvasTexture(canvas);
@@ -555,7 +611,7 @@ function wallPosters(display: THREE.InstancedMesh, store: THREE.Object3D, level:
   cases.computeBoundingSphere();
   out.add(cases);
   if (look.posters) {
-    // One merged face per case, each showing one of the three posters in turn.
+    // One merged face per case; neighbours along a wall show different campaigns in turn.
     const faces = spots.map((s, i) => {
       const g = new THREE.PlaneGeometry(POSTER_W, POSTER_H).translate(0, 0, CASE_DEPTH / 2 + 0.004);
       const uv = g.getAttribute("uv");
