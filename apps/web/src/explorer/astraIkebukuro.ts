@@ -571,3 +571,66 @@ export function dressIkebukuroPiers(root: THREE.Object3D, highQuality: boolean):
     root.userData.astraIkebukuroPiers -= count;
   };
 }
+
+export { dressIkebukuroStreet } from "./astraIkebukuroStreet.ts";
+
+/** The ANEMO stand by the preview's opening shot (Parco B1 frontage, renderer x, z): counters within RELIEF_REACH of it. */
+const ANEMO_STAND = new THREE.Vector2(82.7, -101.5);
+const RELIEF_REACH = 4;
+const RELIEF = { stile: 0x4a3022, panel: 0x2b2420, lip: 0xe1c7a4, brass: 0x9c7a52, lit: new THREE.Color(0xffce88).multiplyScalar(2.1) };
+
+/**
+ * Relief on the ANEMO stand's counter in the rally kiosk language (market.ts stall()): a dark display panel set into
+ * each long face behind walnut stiles, a warm lit line along the panel's top, a cream top lip proud of the body and
+ * brass corner posts. One instanced draw on the depato dresser's own counter twin (same box and material), added
+ * as its child so it loads and unloads with the floor. Runs every pass; twins already seen are skipped.
+ */
+export function dressIkebukuroAnemo(root: THREE.Object3D): (() => void) | null {
+  const added: THREE.InstancedMesh[] = [], marked: THREE.Object3D[] = [];
+  const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), w = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!(o instanceof THREE.InstancedMesh) || !o.name.startsWith("astra-depato-display-") || o.userData.astraIkbRelief) return;
+    o.userData.astraIkbRelief = true;
+    marked.push(o);
+    o.updateWorldMatrix(true, false);
+    const boxes: Array<[number, number, number, number, number, number, THREE.Color]> = [];
+    const box = (x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number | THREE.Color) =>
+      boxes.push([x, y, z, sx, sy, sz, color instanceof THREE.Color ? color : new THREE.Color(color)]);
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m);
+      m.decompose(p, q, s);
+      if (Math.abs(q.w) < 0.999 || !(s.x > 0.75 && s.z > 1 && s.y > 0.5 && s.y < 0.9)) continue;
+      w.copy(p).applyMatrix4(o.matrixWorld);
+      if (Math.hypot(w.x - ANEMO_STAND.x, w.z - ANEMO_STAND.y) > RELIEF_REACH) continue;
+      const face = s.x / 2, top = p.y + s.y / 2;
+      box(p.x, p.y + 0.1, p.z, s.x + 0.006, s.y * 0.46, s.z * 0.9, RELIEF.panel);
+      box(p.x, p.y + 0.1 + s.y * 0.23 + 0.012, p.z, s.x + 0.01, 0.02, s.z * 0.9, RELIEF.lit);
+      const n = Math.max(2, Math.round(s.z / 0.5));
+      for (let k = 1; k < n; k++) box(p.x, p.y + 0.02, p.z - s.z / 2 + (k * s.z) / n, s.x + 0.05, s.y * 0.7, 0.05, RELIEF.stile);
+      box(p.x, top + 0.068, p.z, s.x + 0.14, 0.035, s.z + 0.1, RELIEF.lip);
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) box(p.x + dx * (face + 0.008), p.y + 0.03, p.z + dz * (s.z / 2 + 0.008), 0.035, s.y + 0.06, 0.035, RELIEF.brass);
+    }
+    if (!boxes.length) return;
+    const relief = new THREE.InstancedMesh(o.geometry, o.material, boxes.length);
+    boxes.forEach(([x, y, z, sx, sy, sz, color], k) => {
+      relief.setMatrixAt(k, m.compose(p.set(x, y, z), q.identity(), s.set(sx, sy, sz)));
+      relief.setColorAt(k, color);
+    });
+    relief.computeBoundingSphere();
+    relief.name = "astra-ikb-anemo-relief";
+    relief.userData.astraSkin = false;
+    relief.raycast = () => {};
+    // The twin's instances are in its parent's frame; as the twin's child the relief takes the twin's own transform too.
+    relief.matrix.copy(o.matrix).invert();
+    relief.matrixAutoUpdate = false;
+    o.add(relief);
+    added.push(relief);
+  });
+  if (!marked.length) return null;
+  root.userData.astraIkbAnemo = (root.userData.astraIkbAnemo ?? 0) + added.reduce((n, r) => n + r.count, 0);
+  return () => {
+    for (const relief of added) { relief.removeFromParent(); relief.dispose(); }
+    for (const o of marked) delete o.userData.astraIkbRelief;
+    delete root.userData.astraIkbAnemo;
+  };
+}
