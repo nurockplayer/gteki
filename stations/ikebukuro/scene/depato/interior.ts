@@ -455,8 +455,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const ceiling=i===0&&!l.rooftop;
         const finish=ceiling&&parcoB1?"#f7eddf":wallColor;
         for(let v=0;v<positions.count;v++){
-          // Keep the concourse-facing portal wall at its original station value.
-          const stationSide=!newoman && (l.rooftop || i===1) && positions.getZ(v)<plan.bounds.front && normals.getZ(v)<-0.9;
+          // Keep the concourse-facing portal wall at its original station value (its outer face lies on bounds.front).
+          const stationSide=!newoman && (l.rooftop || i===1) && positions.getZ(v)<plan.bounds.front+0.08 && normals.getZ(v)<-0.9;
           const warmEnd=wallMarker && positions.getZ(v)>wallMarker[1]-1;
           const c=new THREE.Color(stationSide?"#9daaa7":finish??(ceiling?retailHall?"#fffcf4":"#fff2dc":retailHall?"#d5c8b8":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60"));colors.push(c.r,c.g,c.b);
         }
