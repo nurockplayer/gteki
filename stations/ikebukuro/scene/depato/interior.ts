@@ -134,9 +134,18 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const walls = (level:string, y:number, clear:number, deck:typeof roof) => {
     const pieces:T.BufferGeometry[]=[];
     const rails:T.BufferGeometry[]=[];
+    // Perimeter walls sit inside the outline (outer face on it), so they never poke through a building facade.
+    const winding=Math.sign(plan.input.footprint.reduce((sum,[x,z],i,f)=>{const [nx,nz]=f[(i+1)%f.length]!;return sum+x*nz-nx*z;},0));
+    const f=plan.input.footprint;
+    // Unit direction and outward normal of edge k.
+    const edge=(k:number)=>{const a=f[(k+f.length)%f.length]!,b=f[(k+1)%f.length]!,l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=[(b[0]-a[0])/l,(b[1]-a[1])/l] as const;return {u,n:[winding*u[1],-winding*u[0]] as const};};
+    const dot=(p:readonly number[],q:readonly number[])=>p[0]!*q[0]!+p[1]!*q[1]!;
+    // At a corner sharper than 90 degrees the box's inner corner would cross the neighbouring edge: pull that end back.
+    const pull=(n:readonly number[],u:readonly number[],other:readonly number[],sign:number)=>{const c=dot(n,other),s=sign*dot(u,other);return c<0&&s>0?-c/s:0;};
     for (let i=0;i<plan.input.footprint.length;i++) {
       const a=plan.input.footprint[i]!, b=plan.input.footprint[(i+1)%plan.input.footprint.length]!;
       const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      const here=edge(i),pullStart=pull(here.n,here.u,edge(i-1).n,-1),pullEnd=pull(here.n,here.u,edge(i+1).n,1);
       const doors=plan.input.entrances.filter(e=>e.level===level).map(e=>e.point);
       if(level==="B1" && b1Opening) doors.push(b1Opening);
       const cuts=doors.flatMap(([x,z])=>{
@@ -144,10 +153,13 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         return t>=0 && t<=1 && Math.hypot(x-a[0]-t*(b[0]-a[0]),z-a[1]-t*(b[1]-a[1]))<0.1 ? [t*length] : [];
       }).sort((a,b)=>a-b);
       const section=(from:number,to:number,bottom:number,height:number,depth=0.16)=>{
-        const t=(from+to)/2/length;
-        return cube(a[0]+(b[0]-a[0])*t,bottom+height/2,a[1]+(b[1]-a[1])*t,to-from,height,depth,-Math.atan2(b[1]-a[1],b[0]-a[0]));
+        from=Math.max(from,depth*pullStart);to=Math.min(to,length-depth*pullEnd);
+        const t=(from+to)/2/length, inset=winding*depth/2/length;
+        return cube(a[0]+(b[0]-a[0])*t-(b[1]-a[1])*inset,bottom+height/2,a[1]+(b[1]-a[1])*t+(b[0]-a[0])*inset,to-from,height,depth,-Math.atan2(b[1]-a[1],b[0]-a[0]));
       };
       const part=(from:number,to:number,bottom=y,height=clear)=>{
+        // A door near a corner, or a sliver edge between sharp corners, leaves nothing to build.
+        if(Math.min(to,length-0.16*pullEnd)-Math.max(from,0.16*pullStart)<0.01)return;
         pieces.push(section(from,to,bottom,height));
       };
       if(deck){
@@ -443,8 +455,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const ceiling=i===0&&!l.rooftop;
         const finish=ceiling&&parcoB1?"#f7eddf":wallColor;
         for(let v=0;v<positions.count;v++){
-          // Keep the concourse-facing portal wall at its original station value.
-          const stationSide=!newoman && (l.rooftop || i===1) && positions.getZ(v)<plan.bounds.front && normals.getZ(v)<-0.9;
+          // Keep the concourse-facing portal wall at its original station value (its outer face lies on bounds.front).
+          const stationSide=!newoman && (l.rooftop || i===1) && positions.getZ(v)<plan.bounds.front+0.08 && normals.getZ(v)<-0.9;
           const warmEnd=wallMarker && positions.getZ(v)>wallMarker[1]-1;
           const c=new THREE.Color(stationSide?"#9daaa7":finish??(ceiling?retailHall?"#fffcf4":"#fff2dc":retailHall?"#d5c8b8":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60"));colors.push(c.r,c.g,c.b);
         }

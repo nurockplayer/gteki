@@ -2,7 +2,7 @@ import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { contactShadow } from "../explorer/contactShadow.ts";
 import { catBearing, footTraffic } from "./footTraffic.ts";
-import { courtStart, marketAt, monumentAt, type Passage } from "./passage.ts";
+import { town, wing, courtStart, marketAt, monumentAt, type Passage } from "./passage.ts";
 
 type Role = "walk" | "luggage" | "phone" | "talk" | "machine" | "sit";
 const { smoothstep } = T.MathUtils;
@@ -218,6 +218,64 @@ export function arcadeCrowd(
     return { root, animate, frame };
   }
   const walkers = flow.people.map((p) => passenger(p.id, p.id < 33 && p.id % 6 === 1 ? "luggage" : "walk"));
+  // Opposite walks around the block, keeping the middle of each lane
+  // clear. Keep the extra rigs detached on JR and under the street.
+  const locals = new T.Group();
+  const promenade = [-1, 1].flatMap((dir) => {
+    const lane = town.crossing + dir * 0.97,
+      cafe = town.side - dir * 0.97;
+    const promenadeDepth = 126 - dir * 0.85;
+    const curve = new T.CatmullRomCurve3(
+      [
+        [lane, 131],
+        [lane, 139],
+        [lane, 144.7],
+        [lane - 0.43, 150.5],
+        [lane - 2.28, 152.7 + dir * 0.69],
+        [town.square, 153.18 + dir * 0.72],
+        [cafe + 2.28, 152.7 + dir * 0.69],
+        [cafe + 0.43, 150.5],
+        [cafe, 144.7],
+        [cafe, 136],
+        [cafe, 129],
+        [cafe + 1.16, promenadeDepth + 0.34],
+        [cafe + 4, promenadeDepth],
+        [lane - 4, promenadeDepth],
+        [lane - 1.16, promenadeDepth + 0.34],
+      ].map(([x, d]) => new T.Vector3(x!, 2 * wing.rise, -d!)),
+      true,
+    );
+    const length = curve.getLength();
+    const count = low ? 5 : 9;
+    return Array.from({ length: count }, (_, i) => {
+      const actor = passenger(160 + i + (dir > 0 ? 16 : 0), i % 4 === 0 ? "luggage" : "walk");
+      locals.add(actor.root);
+      const tangent = new T.Vector3();
+      let u = (i + (i % 3 === 1 ? 0.63 : 0)) / count;
+      let stride = i * 0.57;
+      return (time: number, dt: number, cat: T.Vector3, camera: T.Vector3) => {
+        const pos = actor.root.position;
+        const distance = Math.hypot(pos.x - cat.x, pos.z + layout.bottom - cat.z);
+        const pace = (0.96 + 0.13 * (i % 3)) * (0.27 + 0.73 * smoothstep(distance, 0.35, 1.65));
+        u = T.MathUtils.euclideanModulo(u + (dt * pace * dir) / length, 1);
+        curve.getPointAt(u, pos);
+        curve.getTangentAt(u, tangent);
+        actor.root.rotation.y = Math.atan2(-dir * tangent.x, -dir * tangent.z);
+        stride += (dt * pace * Math.PI) / 0.62;
+        actor.animate(time, stride, pace, 0);
+        actor.frame(camera, cat, dt);
+      };
+    });
+  });
+  // Seated riders share the platform rigs and the car's moving frame.
+  const riders = [-3.56, -1.95, 1.95, 3.02, 6.88, -7.45].slice(0, low ? 4 : 6).map((x, i) => {
+    const rider = passenger(132 + i, "sit");
+    const side = i % 2 ? 1 : -1;
+    rider.root.rotation.y = side > 0 ? 0 : Math.PI;
+    rider.root.position.set(x, 0, side * 1.055);
+    rider.root.removeFromParent();
+    return rider;
+  });
   const waiting: ReturnType<typeof passenger>[] = [];
   function place(role: Role, x: number, depth: number, angle: number) {
     const actor = passenger(60 + waiting.length, role);
@@ -238,6 +296,13 @@ export function arcadeCrowd(
   return {
     travellers: flow.people.map((p) => p.position),
     service,
+    inCar(car: T.Group, seconds: number, acceleration: number) {
+      for (const [i, rider] of riders.entries()) {
+        if (!rider.root.parent) car.add(rider.root);
+        rider.animate(seconds, 0, 0, 0);
+        rider.root.rotation.z = 0.012 * Math.sin(seconds * 2.2 + i) + acceleration * 0.036;
+      }
+    },
     meow() {
       if (group.parent) sinceMeow = 0;
     },
@@ -249,6 +314,10 @@ export function arcadeCrowd(
         return;
       }
       if (!group.parent) hall.add(group);
+      if (cat.x < 0 && layout.bottom - cat.z > wing.start) {
+        if (!locals.parent) group.add(locals);
+        for (const wander of promenade) wander(seconds, dt, cat, camera);
+      } else locals.removeFromParent();
       flow.update(dt, cat.x, cat.z - layout.bottom, doors);
       sinceMeow += dt;
       service.fill(0);
@@ -259,7 +328,7 @@ export function arcadeCrowd(
           lastSteps[i] = strike;
           const dx = p.position.x - cat.x,
             dz = p.position.z + layout.bottom - cat.z;
-          const distance = Math.hypot(dx, dz, cat.y + layout.drop-p.position.y);
+          const distance = Math.hypot(dx, dz, cat.y + layout.drop - p.position.y);
           if (distance < 5.5)
             footstep(
               distance,

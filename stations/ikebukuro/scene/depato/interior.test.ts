@@ -238,3 +238,51 @@ it("keeps generated walk links clear of directory frames", () => {
     expect(blocked, floor).toBe(false);
   });
 }, 30_000);
+
+it("keeps every store's perimeter walls inside its outline so no interior wall pokes through a building facade", () => {
+  const ik = parseStationFiles(manifest, graph, pois, tenants);
+  if (!ik.ok) throw new Error("Ikebukuro station files failed validation");
+  const previews = [
+    { bundle: depatoPreviewBundle(loadShinjukuBundle().bundle), layouts: shinjukuLayouts },
+    { bundle: previewBundle(ik.bundle), layouts: ikebukuroDepatoLayouts() },
+  ];
+  const outside = (footprint: readonly (readonly [number, number])[], x: number, z: number) => {
+    let inside = false;
+    let edge = Infinity;
+    for (let i = 0, j = footprint.length - 1; i < footprint.length; j = i++) {
+      const [ax, az] = footprint[j]!, [bx, bz] = footprint[i]!;
+      if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) inside = !inside;
+      const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+      edge = Math.min(edge, Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)));
+    }
+    return inside ? 0 : edge;
+  };
+  const camera = new THREE.PerspectiveCamera();
+  const worst: string[] = [];
+  for (const { bundle, layouts } of previews) {
+    for (const layout of layouts) {
+      if (layout.input.store.id === "tobu-ikebukuro") continue;
+      const interior = buildDepatoInterior({ THREE, bundle, enuToRenderer, quality: "low" } as SceneContext, layout);
+      try {
+        const { level, point: [x, z] } = layout.input.entrances[0]!;
+        interior.setAvatar({ x, y: layout.height(level), z });
+        interior.update(camera);
+        interior.root.updateMatrixWorld(true);
+        const v = new THREE.Vector3();
+        interior.root.traverse(object => {
+          if (!(object instanceof THREE.Mesh) || !object.name.startsWith("retail-shell-")) return;
+          const positions = object.geometry.getAttribute("position");
+          let max = 0;
+          for (let i = 0; i < positions.count; i++) {
+            v.fromBufferAttribute(positions, i).applyMatrix4(object.matrixWorld);
+            max = Math.max(max, outside(layout.input.footprint, v.x, v.z));
+          }
+          if (max > 0.002) worst.push(`${layout.input.store.id} ${object.name}: ${max.toFixed(3)} m outside`);
+        });
+      } finally {
+        interior.dispose();
+      }
+    }
+  }
+  expect(worst).toEqual([]);
+});

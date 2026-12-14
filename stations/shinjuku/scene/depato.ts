@@ -38,8 +38,7 @@ const estTreatment: DepatoInput["floorTreatments"] = {
     seating: [[165, -468.4], [165, -466.3]],
   },
 };
-// Bay indices follow Est's authored features, in travel order from the run's entry.
-// Lumine 1 1F keeps main's layout until its order lands without envelope changes.
+// Bay indices follow each floor treatment's authored features, in travel order from the run's entry.
 const arrivalSlotOrders: Record<string, NonNullable<DepatoInput["slotOrders"]>> = {
   "lumine-est-shinjuku": {
     "1F": {
@@ -47,6 +46,18 @@ const arrivalSlotOrders: Record<string, NonNullable<DepatoInput["slotOrders"]>> 
       runs: {
         "south-landing-northbound-left": { side: "left", bays: [11, 10, 4, 2, 1, 0, 3] },
         "south-landing-northbound-right": { side: "right", bays: [5, 9, 6, 7, 8] },
+      },
+    },
+  },
+  "lumine-1-shinjuku": {
+    "1F": {
+      rows: floorData.slotOrders["lumine-1-shinjuku-1F"],
+      runs: {
+        "keio-new-line-lobby-right": { side: "right", bays: [0] },
+        "keio-new-line-aisle-right": { side: "right", bays: [4, 1] },
+        "keio-new-line-aisle-left": { side: "left", bays: [5] },
+        "main-entry-left": { side: "left", bays: [2] },
+        "keio-line-passage-right": { side: "right", bays: [6] },
       },
     },
   },
