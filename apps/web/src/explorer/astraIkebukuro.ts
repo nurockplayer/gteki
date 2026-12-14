@@ -304,7 +304,7 @@ function bridged(ceilingAt: (x: number, z: number) => number | null, axis: THREE
  * from just under the floor beside it to `height` above it. Faces the skin's bands already skirt (`banded`) are
  * left out. World positions.
  */
-function skirtStrips(mesh: THREE.Mesh, rects: HallRect[], floorAt: (x: number, z: number) => number | null, height: number,
+export function skirtStrips(mesh: THREE.Mesh, rects: HallRect[], floorAt: (x: number, z: number) => number | null, height: number,
   banded: (x: number, z: number, floorY: number) => boolean): number[] {
   mesh.updateWorldMatrix(true, false);
   const pos = mesh.geometry.attributes.position as THREE.BufferAttribute, index = mesh.geometry.index;
@@ -322,12 +322,18 @@ function skirtStrips(mesh: THREE.Mesh, rects: HallRect[], floorAt: (x: number, z
     if (!rects.some((r) => inHall(r, c.x, c.z))) continue;
     const bottom = Math.min(a.y, b.y, d.y);
     // The floor on the face's side: the one nearest the face's foot.
-    let floorY: number | null = null;
+    let floorY: number | null = null, side = 1;
     for (const s of [1, -1]) {
       const f = floorAt(c.x + n.x * 0.3 * s, c.z + n.z * 0.3 * s);
-      if (f !== null && f > bottom - 0.1 && f < bottom + 0.6 && (floorY === null || Math.abs(f - bottom) < Math.abs(floorY - bottom))) floorY = f;
+      if (f !== null && f > bottom - 0.1 && f < bottom + 0.6 && (floorY === null || Math.abs(f - bottom) < Math.abs(floorY - bottom))) { floorY = f; side = s; }
     }
     if (floorY === null || banded(c.x, c.z, floorY)) continue;
+    // A level band on a sloped floor (the East concourse ramp) floats over its low end and steps from triangle
+    // to triangle (#2218): faces whose floor beside them is not level end to end keep the plain wall.
+    const along = tri.map((v) => v.z * n.x - v.x * n.z), lo = Math.min(...along), hi = Math.max(...along);
+    const inset = Math.min(0.1, (hi - lo) / 4), out0 = c.x * n.x + c.z * n.z + 0.3 * side;
+    const ends = [lo + inset, hi - inset].map((t) => floorAt(-n.z * t + n.x * out0, n.x * t + n.z * out0));
+    if (ends[0] !== null && ends[1] !== null && Math.abs(ends[0]! - ends[1]!) > 0.02) continue;
     let poly = tri;
     for (const [sign, at] of [[1, floorY - 0.05], [-1, floorY + height]] as const) {
       const next: THREE.Vector3[] = [];

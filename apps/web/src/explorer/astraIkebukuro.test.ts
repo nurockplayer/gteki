@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { clipTriangleXZ, hallTriangles, type HallRect } from "./astraIkebukuro.ts";
+import { clipTriangleXZ, hallTriangles, skirtStrips, type HallRect } from "./astraIkebukuro.ts";
 import { mirrorFloor, soffitMaterial } from "./astraKit.ts";
 
 // A hall along +x: along = x, across = z.
@@ -28,6 +28,36 @@ describe("Central B1 overlays", () => {
     const out = hallTriangles(mesh, box, (n, y) => Math.abs(n.y) > 0.95 && Math.abs(y - 27.91) < 0.06);
     expect(out.length).toBe(2 * 9);
     expect(out.filter((_, i) => i % 3 === 1).every((y) => Math.abs(y - 27.91) < 1e-6)).toBe(true);
+  });
+});
+
+describe("Ikebukuro skirt strips", () => {
+  // A wall face along +x at z = 0 (in the hall), 6 m long in two triangles, with the floor on its −z side.
+  const wall = (footAt: (x: number) => number) => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute([
+      0, footAt(0), 0, 6, footAt(6), 0, 6, 30.5, 0,
+      0, footAt(0), 0, 6, 30.5, 0, 0, 30.5, 0,
+    ], 3));
+    return new THREE.Mesh(geometry);
+  };
+  const hall: HallRect = { axis: new THREE.Vector2(1, 0), along: [-1, 10], across: [-10, 10] };
+  const strips = (footAt: (x: number) => number) =>
+    skirtStrips(wall(footAt), [hall], (x, z) => (z < 0 && x > -1 && x < 7 ? footAt(x) : null), 0.3, () => false);
+  /** Strip vertices outside the band from 5 cm under the floor beside them to 0.3 m above it (#2218). */
+  const offBand = (positions: number[], footAt: (x: number) => number) =>
+    positions.filter((_, i) => i % 3 === 1).filter((y, k) => y < footAt(positions[k * 3]!) - 0.05 - 1e-4 || y > footAt(positions[k * 3]!) + 0.3 + 1e-4);
+
+  it("follows a level floor", () => {
+    const level = () => 28.49;
+    const positions = strips(level);
+    expect(positions.length).toBeGreaterThan(0);
+    expect(offBand(positions, level)).toEqual([]);
+  });
+
+  it("never floats off a sloped floor in per-triangle steps (#2218: the East concourse ramp, 28.49 → 28.25 m)", () => {
+    const ramp = (x: number) => 28.49 - 0.04 * x;
+    expect(offBand(strips(ramp), ramp)).toEqual([]);
   });
 });
 
