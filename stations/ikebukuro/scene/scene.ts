@@ -26,6 +26,7 @@ import { createStationSound } from "./station-sound.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
 import { addLandmarks } from "./landmarks.ts";
 import { loadN02Overlay } from "./n02_overlay.ts";
+import { cutDepatoCeilings } from "./depato-ceiling.ts";
 import crowdLanes from "./crowd_lanes.json";
 import finishManifest from "./finishes.json";
 import signage from "./signage.json";
@@ -996,6 +997,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   measure("baseAssets");
   gltf.scene.updateMatrixWorld(true);
   const x39Cut = cutX39Shell(THREE, gltf.scene, toRenderer);
+  // The next preview's department-store basements bring their own ceilings.
+  const depatoCeilingCut = ctx.previewNext ? cutDepatoCeilings(THREE, gltf.scene,
+    (await import("./depato/pilot.ts")).ikebukuroDepatoLayouts(), graph as Parameters<typeof cutDepatoCeilings>[3]) : null;
   measure("x39Cut");
   // Kit pieces (scene/kit/kit.json, tier by quality): visual-only instances on data the station already has.
   // They never enter `walkable` or `colliders`; a piece that fails to load leaves the procedural label board.
@@ -1452,6 +1456,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       lightmap?.dispose();
       disposeCentralKit?.();
       disposePortalCuts(x39Cut);
+      if (depatoCeilingCut) disposePortalCuts(depatoCeilingCut);
       gltf.scene.traverse((o) => (o as THREE_NS.Mesh).geometry?.dispose());
       for (const e of extra) e.geometry.dispose();
       bridges?.geometry.dispose();
