@@ -274,7 +274,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   root.userData.astraDepato={aisleX:plan.aisleX,stair:{...plan.stair},levels:levels.map(l=>{
     const p=plan.input.floorTreatments?.[l.floor.level]?.palette??storePalette;
     return {level:l.floor.level,y:l.y,clear:l.clear,rooftop:l.rooftop,colors:{accent:p?.accent??style[0],trim:p?.accent??style[2],band:p?.band??null,counter:p?retailShell.wall:style[1]},categories:l.floor.tenants.map(t=>t.category??null)};
-  })};
+  }),
+  // Directory stands whose back is the bare frame (no framed backing): the dresser hangs a campaign poster there.
+  directories:levels.flatMap(l=>plan.input.floorTreatments?.[l.floor.level]?.directory==="framed"?[]:l.directories.map(({x,z,yaw})=>({level:l.floor.level,x,z,yaw})))};
   const flights=levels.slice(1).flatMap((upper,i)=>{
     if(!upper.down)return [];
     const lower=levels[i]!, {x,from,to}=plan.stair;
