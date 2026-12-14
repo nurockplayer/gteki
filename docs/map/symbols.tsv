@@ -35,6 +35,8 @@ fencedUrlResolver	function	apps/web/src/explorer/assetFence.ts
 joinStationPath	function	apps/web/src/explorer/assetFence.ts
 stationDir	function	apps/web/src/explorer/assetFence.ts
 dressAstraB1	function	apps/web/src/explorer/astraB1.ts
+aisleCampaign	function	apps/web/src/explorer/astraDepato.ts
+bayGoods	function	apps/web/src/explorer/astraDepato.ts
 dressDepato	function	apps/web/src/explorer/astraDepato.ts
 ASTRA_DRESSERS	const	apps/web/src/explorer/astraDressers.ts
 AstraDressContext	interface	apps/web/src/explorer/astraDressers.ts
