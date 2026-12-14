@@ -2,6 +2,7 @@ import * as T from "three";
 import { Kit, pavement, type Platform } from "../../../../stations/shared/yamanote/kit.ts";
 import { ink, poster } from "../../../../stations/shared/yamanote/graphics.ts";
 import { wing } from "./passage.ts";
+import { hubs, junctionAt, lines } from "./network.ts";
 import { cabinDepth, MetroService, metroLines, platformX as cx, type MetroLine } from "./service.ts";
 
 const dark = 0x21313b,
@@ -37,8 +38,22 @@ function screen(w: number, h: number, px: number) {
   };
 }
 
+// The transfer a platform end offers instead of a neighbour: JR at a hub,
+// the other line on foot at Iidabashi, the other platform at Tochomae.
+function endTransfer(line: MetroLine, i: number): [string, string, string] | undefined {
+  const stop = line.stops[i]!;
+  if (hubs[stop.code]) return ["JY 山手線", "乗換 Transfer", "#2a7a2e"];
+  const j = junctionAt({ line: line.id, index: i });
+  if (!j) return undefined;
+  const other = lines[j.to.line];
+  const there = other.stops[j.to.index]!;
+  if (j.kind === "walk") return [other.letter + " " + other.ja, "徒歩乗換 " + there.code + " walk", other.band];
+  const ends = [other.stops[j.to.index - 1], other.stops[j.to.index + 1]].filter((s) => s !== undefined);
+  return [other.ja + " " + ends.map((s) => s.code).join("・"), "のりかえ Change platform", other.band];
+}
+
 // Platform name board: this stop in the middle, the previous stop to the
-// left and the next to the right. The hub shows the JR transfer instead.
+// left and the next to the right. A line end shows its transfer instead.
 export function drawNameplate(g: CanvasRenderingContext2D, line: MetroLine, i: number, accent: string) {
   const stop = line.stops[i]!,
     prev = line.stops[i - 1],
@@ -53,24 +68,51 @@ export function drawNameplate(g: CanvasRenderingContext2D, line: MetroLine, i: n
   ink(g, stop.code, 292, 73, 42, "white", "center");
   ink(g, stop.ja, 585, 50, 64, "#14232d", "center", 330);
   ink(g, stop.kana + " · " + stop.en, 585, 112, 28, "#253b41", "center", 360);
+  const transfer = endTransfer(line, i);
   if (prev) {
     ink(g, "← " + prev.ja, 22, 52, 40, "#11222d", "left", 200);
     ink(g, prev.code + " " + prev.en, 22, 110, 24, "#253b41", "left", 200);
-  } else {
-    ink(g, "JY 山手線", 22, 52, 36, "#2a7a2e", "left", 200);
-    ink(g, "乗換 Transfer", 22, 110, 24, "#253b41", "left", 200);
+  } else if (transfer) {
+    ink(g, transfer[0], 22, 52, 34, transfer[2], "left", 200);
+    ink(g, transfer[1], 22, 110, 24, "#253b41", "left", 200);
   }
   if (next) {
     ink(g, next.ja + " →", 978, 52, 40, "#11222d", "right", 200);
     ink(g, next.code + " " + next.en, 978, 110, 24, "#253b41", "right", 200);
+  } else if (transfer) {
+    ink(g, transfer[0] + " →", 978, 52, 34, transfer[2], "right", 200);
+    ink(g, transfer[1], 978, 110, 24, "#253b41", "right", 200);
   }
 }
 
-function carriage(spec: Platform, color: number) {
+// Swap one line's livery for another's on built Kit meshes, in place. Only
+// the direct instanced children of each group, so stops mounted below keep theirs.
+const sameColor = (a: T.Color, b: T.Color) =>
+  Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 1e-3;
+function recolor(groups: T.Object3D[], pairs: [number, number][]) {
+  const c = new T.Color();
+  const swaps = pairs.filter(([a, b]) => a !== b).map(([a, b]) => [new T.Color(a), new T.Color(b)] as const);
+  if (!swaps.length) return;
+  for (const group of groups)
+    for (const o of group.children) {
+      if (!(o instanceof T.InstancedMesh) || !o.instanceColor) continue;
+      let changed = false;
+      for (let i = 0; i < o.count; i++) {
+        o.getColorAt(i, c);
+        const swap = swaps.find(([a]) => sameColor(a, c));
+        if (!swap) continue;
+        o.setColorAt(i, swap[1]);
+        changed = true;
+      }
+      if (changed) o.instanceColor.needsUpdate = true;
+    }
+}
+
+function carriage(spec: Platform, line: MetroLine) {
   const b = new Kit(spec, true);
-  const line = metroLines[spec.station];
+  const color = line.color;
   const enamel = 0xe6e6db,
-    upholstery = b.day ? 0x177984 : 0x933654;
+    upholstery = line.upholstery;
   // The main door has a clear 1.6 m throat. Window and seat bays sit
   // between adjacent doors, with the handholds at actual standing height.
   b.box(0, -0.08, 0, 30, 0.16, 3, 0x839096);
@@ -165,14 +207,17 @@ function carriage(spec: Platform, color: number) {
   root.position.z = -cabinDepth;
   return {
     root,
+    // The car body and both door leaves, for a change of livery.
+    parts: [root, ...doors.map((d) => d.leaf)],
     update(s: MetroService) {
       root.position.x = cx + s.carX;
       for (const { side, leaf } of doors) leaf.position.x = side * (0.402 + 0.85 * s.doors);
       const standing = s.phase === "stopped" || s.phase === "arrived" || s.phase === "alighting";
       const shown = standing ? s.here : s.riding ? s.next : s.waiting ? s.at + Math.sign(s.target - s.at) : s.onward;
-      const stop = line.stops[shown]!,
-        end = line.stops[s.terminus]!;
-      display.show(`${standing}|${shown}|${s.terminus}`, (g, tall) => {
+      const stops = s.line.stops;
+      const stop = stops[shown]!,
+        end = stops[s.terminus]!;
+      display.show(`${s.line.id}|${standing}|${shown}|${s.terminus}`, (g, tall) => {
         g.fillStyle = "#10202a";
         g.fillRect(0, 0, 1000, tall);
         g.fillStyle = "#1c3340";
@@ -189,19 +234,13 @@ function carriage(spec: Platform, color: number) {
   };
 }
 
-function signs(b: Kit, line: MetroLine, accent: string) {
-  // The hub's name board. Each other stop hangs its own in destination.ts.
-  const plate = b.face(
-    nameplateAt.x,
-    nameplateAt.y,
-    nameplateAt.z,
-    nameplateAt.width,
-    nameplateAt.height,
-    0,
-    "station0",
-    (g) => drawNameplate(g, line, 0, accent),
-    1024,
-  );
+function signs(b: Kit) {
+  // A hub's name board, drawn for whichever hub the platform stands at.
+  // Each other stop hangs its own in destination.ts.
+  const hub = screen(nameplateAt.width, nameplateAt.height, 1024);
+  const plate = hub.mesh;
+  plate.position.set(nameplateAt.x, nameplateAt.y, nameplateAt.z);
+  b.root.add(plate);
   plate.userData.board = true;
   // Away from the hub the rear wall closes around the stair opening, now
   // leading up to the exit. Each stop adds its mural and exit sign.
@@ -214,19 +253,20 @@ function signs(b: Kit, line: MetroLine, accent: string) {
   for (const h of [0.22, 2.68]) back.box(bayX, h, -end - 0.21, bay - 0.5, 0.035, 0.09, 0xffebc4, "lit");
   const wall = back.build();
   b.root.add(wall);
-  return (shown: number) => {
-    plate.visible = shown === 0;
-    wall.visible = shown !== 0;
+  return (line: MetroLine, shown: number) => {
+    const atHub = hubs[line.stops[shown]!.code] !== undefined;
+    plate.visible = atHub;
+    wall.visible = !atHub;
+    if (atHub) hub.show(line.id + shown, (g) => drawNameplate(g, line, shown, line.accent));
   };
 }
 
 export function metro(spec: Platform) {
-  const line = metroLines[spec.station];
-  const service = new MetroService(line.stops.length),
+  const home = metroLines[spec.station];
+  const service = new MetroService(home),
     root = new T.Group(),
     b = new Kit(spec, true);
-  const color = line.color;
-  const accent = b.day ? "#b68a3f" : "#c91359";
+  const color = home.color;
   const length = limit - end,
     mid = -(end + limit) / 2;
   const floor = pavement({ ...spec, width: outer - 0.32, length }, false, {
@@ -262,7 +302,7 @@ export function metro(spec: Platform) {
   for (let i = 0; i < 72; i++) b.box(0.4 + i * 0.154, 0.036, -limit + 0.52, 0.046, 0.015, 0.23, 0xffcf67);
   b.box(cx, 2.58, -113.73, 4.56, 0.855, 0.18, dark);
   for (const offset of [-1.84, 1.84]) b.rod(cx + offset, 3.2, -113.73, 0.027, 0.54, steel);
-  const nameplates = signs(b, line, accent);
+  const nameplates = signs(b);
   // Departure board hanging between the stairs and the boarding point.
   const boardZ = -(end + 3.4);
   b.box(cx, 2.72, boardZ - 0.05, 2.74, 0.56, 0.08, 0x151d22, "alloy");
@@ -291,7 +331,7 @@ export function metro(spec: Platform) {
   });
   for (const x of [-19, 19]) b.box(cx + x, 1.57, -114.7, 26.84, 4.2, 0.16, 0x1a252d);
   const platform = b.build(),
-    car = carriage(spec, color);
+    car = carriage(spec, home);
   const bore = new Kit(spec, true);
   bore.box(cx, -0.14, -116.9, 78, 0.21, 4.5, 0x0e1820);
   bore.box(cx, 1.7, -119.2, 78, 5, 0.4, 0x16222b);
@@ -317,6 +357,10 @@ export function metro(spec: Platform) {
   const lining = transit.build();
   root.add(platform, car.root, tunnel, lining);
   root.position.y = -wing.rise * 2;
+  // The livery on the platform trim, screen doors and car follows the line
+  // in service: gold for Yurakucho, magenta for Oedo.
+  let livery = home;
+  const liveried = [platform, ...car.parts, ...screens.map((s) => s.shutter)];
   return {
     service,
     root,
@@ -324,10 +368,19 @@ export function metro(spec: Platform) {
     // Each away stop mounts here so it moves with the platform.
     platform,
     update() {
+      const line = service.line;
+      if (line.letter !== livery.letter) {
+        recolor(liveried, [
+          [livery.color, line.color],
+          [livery.upholstery, line.upholstery],
+        ]);
+        livery = line;
+      }
+      const accent = line.accent;
       // The platform shows the stop just left until halfway, then the next.
       const arriving = service.progress > 0.5;
       const x = service.direction * ((arriving ? 112 : 0) - service.offset);
-      nameplates(service.shown);
+      nameplates(line, service.shown);
       platform.position.x = x;
       platform.visible = Math.abs(x) < 25;
       lining.visible = Math.abs(x) > 13;
@@ -347,7 +400,7 @@ export function metro(spec: Platform) {
           ? service.at + Math.sign(service.target - service.at)
           : service.onward;
       const next = line.stops[upcoming];
-      departures.show(`${service.terminus}|${upcoming}`, (g, tall) => {
+      departures.show(`${line.id}|${service.terminus}|${upcoming}`, (g, tall) => {
         g.fillStyle = "#0b1114";
         g.fillRect(0, 0, 1000, tall);
         g.fillStyle = accent;
