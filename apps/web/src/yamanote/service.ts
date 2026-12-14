@@ -1,67 +1,15 @@
 import { MathUtils } from "three";
 import type { Place } from "../../../../stations/shared/yamanote/kit.ts";
 import { town, wing } from "./passage.ts";
+import { lines, type LineId, type MetroLine } from "./network.ts";
 
 export const platformX = (wing.outer + 0.32) / 2;
 export const queueDepth = wing.limit - 2.1;
 export const cabinDepth = wing.limit + 1.86;
 
-// Names for the HUD (zh is Traditional Chinese) and the station signs, which
-// follow Tokyo practice with kana and Simplified Chinese (sc).
-export type MetroStop = { code: string; ja: string; kana: string; en: string; zh: string; sc: string };
-export type MetroLine = {
-  letter: "Y" | "E";
-  ja: string;
-  en: string;
-  zh: string;
-  sc: string;
-  color: number;
-  band: string;
-  hud: string;
-  stops: readonly MetroStop[];
-};
-// Four stops in line order from the JR hub. Names only: the game has no timetable.
-export const metroLines: Record<Place, MetroLine> = {
-  ikebukuro: {
-    letter: "Y",
-    ja: "有楽町線",
-    en: "Yurakucho Line",
-    zh: "有樂町線",
-    sc: "有乐町线",
-    color: 0xcc9f54,
-    band: "#c1a470",
-    hud: "#edbf70",
-    stops: [
-      { code: "Y09", ja: "池袋", kana: "いけぶくろ", en: "Ikebukuro", zh: "池袋", sc: "池袋" },
-      { code: "Y10", ja: "東池袋", kana: "ひがしいけぶくろ", en: "Higashi-ikebukuro", zh: "東池袋", sc: "东池袋" },
-      { code: "Y11", ja: "護国寺", kana: "ごこくじ", en: "Gokokuji", zh: "護國寺", sc: "护国寺" },
-      { code: "Y12", ja: "江戸川橋", kana: "えどがわばし", en: "Edogawabashi", zh: "江戶川橋", sc: "江户川桥" },
-    ],
-  },
-  shinjuku: {
-    letter: "E",
-    ja: "大江戸線",
-    en: "Oedo Line",
-    zh: "大江戶線",
-    sc: "大江户线",
-    color: 0xd12266,
-    band: "#b6007a",
-    hud: "#ff86af",
-    stops: [
-      { code: "E27", ja: "新宿", kana: "しんじゅく", en: "Shinjuku", zh: "新宿", sc: "新宿" },
-      { code: "E28", ja: "都庁前", kana: "とちょうまえ", en: "Tochomae", zh: "都廳前", sc: "都厅前" },
-      {
-        code: "E29",
-        ja: "西新宿五丁目",
-        kana: "にししんじゅくごちょうめ",
-        en: "Nishi-shinjuku-gochome",
-        zh: "西新宿五丁目",
-        sc: "西新宿五丁目",
-      },
-      { code: "E30", ja: "中野坂上", kana: "なかのさかうえ", en: "Nakano-sakaue", zh: "中野坂上", sc: "中野坂上" },
-    ],
-  },
-};
+export type { MetroLine, MetroStop, LineId } from "./network.ts";
+// Each game's own line, from its JR hub. The whole network is in network.ts.
+export const metroLines: Record<Place, MetroLine> = { ikebukuro: lines.Y, shinjuku: lines.E };
 
 // The two cabs stop short of the stripes on opposing lanes. Hold the
 // pedestrian phase until even a player who stopped on the road is clear.
@@ -107,7 +55,8 @@ export type MetroPhase = "platform" | "waiting" | "boarding" | "running" | "stop
 // A platform train moves relative to the platform. Once the player is
 // aboard, the carriage becomes the frame of reference. Move the platforms
 // and tunnel instead, so feet, camera and passengers share a stable floor.
-// Stops are indexed in line order; 0 is the JR hub.
+// Stops are indexed in the active line's order. Index 0 of the home line is
+// the JR hub; every other platform, including index 0 of another line, is away.
 export class MetroService {
   /** The stop the cat is at; while riding, the stop it boarded at. */
   at = 0;
@@ -122,12 +71,33 @@ export class MetroService {
   private facing = 1;
   // The idle service turns only while a train stands at the platform.
   private heading = 1;
-  constructor(readonly count = 4) {}
+  constructor(
+    public line: MetroLine = lines.Y,
+    readonly home: LineId = line.id,
+  ) {}
+  get count() {
+    return this.line.stops.length;
+  }
   get last() {
     return this.count - 1;
   }
   get away() {
-    return this.at !== 0;
+    return this.line.id !== this.home || this.at !== 0;
+  }
+  /** The platform the cat stands on, as a network node. */
+  get node() {
+    return { line: this.line.id, index: this.at };
+  }
+  // Change platform: on foot, so only with no ride requested or running.
+  // The next train comes in on the new line's own schedule.
+  switchTo(line: LineId, at: number) {
+    if (this.riding || this.waiting || !lines[line].stops[at]) return false;
+    this.line = lines[line];
+    this.at = this.target = at;
+    this.facing = at === this.last ? -1 : 1;
+    this.heading = this.bound;
+    this.clock = 0;
+    return true;
   }
   get riding() {
     return this.phase !== "platform" && this.phase !== "waiting";
