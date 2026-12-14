@@ -107,6 +107,17 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     stations: ["shinjuku", "ikebukuro"],
     dress: ({ root, highQuality }) => depato ? depato.dressDepato(root, highQuality) : null,
   },
+  {
+    // After the depato twins: the East side street level (context roads, 60-dori to the expressway) once the street
+    // layer is in, and relief on the ANEMO stand's counter twin whenever its floor loads.
+    id: "ikebukuro-street",
+    stations: ["ikebukuro"],
+    dress: ({ root }) => {
+      if (!ikebukuro) return null;
+      const restores = [ikebukuro.dressIkebukuroStreet(root), ikebukuro.dressIkebukuroAnemo(root)].filter((f): f is () => void => !!f);
+      return restores.length ? () => { for (const f of restores.reverse()) f(); } : null;
+    },
+  },
 ];
 
 /** Run every dresser for this station; returns the restore functions of the work done in this pass. */
