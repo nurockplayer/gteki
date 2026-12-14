@@ -301,7 +301,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       return {lower:i,upper:i+1,a,b,parts,mode};
     });
   });
-  const bridges:T.BufferGeometry[]=[];
+  const bridges:T.BufferGeometry[]=[], outdoorBridges:boolean[]=[];
   for(const e of plan.input.entrances){
     const n=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!;
     const a=new THREE.Vector3(...ctx.enuToRenderer({...n.position,z:n.position.z!})), b=new THREE.Vector3(e.point[0],plan.height(e.level),e.point[1]);
@@ -310,7 +310,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const normal=new THREE.Vector3(b.z-a.z,0,a.x-b.x).normalize().multiplyScalar(2);
     const corners=[a.clone().add(normal),a.clone().sub(normal),b.clone().sub(normal),b.clone().add(normal)];
     const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute([0,1,2,0,2,3].flatMap(i=>corners[i]!.toArray()),3));g.computeVertexNormals();
-    physical(g.clone(),walkable);bridges.push(g);
+    physical(g.clone(),walkable);bridges.push(g);outdoorBridges.push(n.inOut==="outside");
   }
   let geometries:T.BufferGeometry[]=[], materials:T.Material[]=[], textures:T.Texture[]=[];
   let groups:T.Group[]=[], shellGroups:T.Group[]=[], landingGroups:T.Group[]=[], flightGroups:T.Group[]=[], loaded=false;
@@ -831,7 +831,12 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       group.add(finishMesh);
       if(glasses.length){const glassG=retain(mergeGeometries(glasses));glasses.forEach(g=>g.dispose());group.add(new THREE.Mesh(glassG,glassMat));}
     }
-    bridges.forEach((g,i)=>groups[levels.findIndex(l=>l.floor.level===plan.input.entrances[i]!.level)]!.add(new THREE.Mesh(g,basic("#bdb5a7"))));
+    bridges.forEach((g,i)=>{
+      const level=plan.input.entrances[i]!.level, apron=new THREE.Mesh(g,basic("#bdb5a7"));
+      // Named for the Astra skin, which lays street aprons in its own paving (astraDepato.ts).
+      apron.name=`retail-apron-${level}`;apron.userData.outdoor=outdoorBridges[i];
+      groups[levels.findIndex(l=>l.floor.level===level)]!.add(apron);
+    });
     root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+flightGroups.slice(Math.max(i-1,0),i+1).reduce((n,flight)=>n+flight.children.length,0)),font:'GTEki Sign JP',jaCapHeightM:0.15,
       capacity:levels.map(l=>l.capacity)};
   };

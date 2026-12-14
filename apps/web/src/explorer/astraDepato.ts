@@ -70,6 +70,8 @@ function counterStrip(paint: THREE.Color) {
 }
 
 const wrap = (a: number, period: number) => ((a % period) + period) % period;
+/** A colour literal for GLSL in the working (linear) space. */
+const lin = (hex: number) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; };
 
 /** Per store: the shared materials of its dressed floors. */
 interface StoreLook { alongOffset: number; glass: THREE.ShaderMaterial; shell: THREE.ShaderMaterial; floor: THREE.ShaderMaterial; display: THREE.ShaderMaterial; flights: THREE.ShaderMaterial;
@@ -194,6 +196,9 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
       return swap(mesh, look.frames);
     case "escalators":
       return swap(mesh, look.flights);
+    case "apron":
+      // A street door's walk slab is left to the street's own wet paving; a door mat marks the threshold.
+      return mesh.userData.outdoor ? doorMat(mesh) : null;
     default:
       return null;
   }
@@ -426,6 +431,60 @@ function dressLeaves(mesh: THREE.Mesh, level: Level, look: StoreLook): Dressed {
     release: () => { frames.removeFromParent(); frames.geometry.dispose(); frames.dispose(); } };
 }
 
+/** The door mat's length out from the threshold (it laps 0.5 m inside, as far as the slab does) and its share of the door width. */
+const MAT_LENGTH = 2, MAT_WIDTH = 0.85;
+
+/**
+ * A street apron (interior.ts: one quad, outside node to 0.5 m past the door, as two triangles a+n, a-n, b-n /
+ * a+n, b-n, b+n) gives way to the paving it lies on, with a dark ribbed door mat across the threshold in one draw.
+ */
+function doorMat(mesh: THREE.Mesh): Dressed {
+  const pos = mesh.geometry.getAttribute("position");
+  const corner = (i: number) => new THREE.Vector3().fromBufferAttribute(pos, i);
+  const [outerL, outerR, innerR, innerL] = [corner(0), corner(1), corner(2), corner(5)];
+  const length = outerL.clone().lerp(outerR, 0.5).distanceTo(innerL.clone().lerp(innerR, 0.5));
+  const from = Math.max(0, 1 - MAT_LENGTH / Math.max(length, 1e-3));
+  const edge = (t: number, side: number) => {
+    const l = outerL.clone().lerp(innerL, t), r = outerR.clone().lerp(innerR, t);
+    const mid = l.clone().lerp(r, 0.5);
+    return mid.lerp(side < 0 ? l : r, MAT_WIDTH).add(new THREE.Vector3(0, 0.008, 0));
+  };
+  const width = outerL.distanceTo(outerR) * MAT_WIDTH, depth = length * (1 - from);
+  const quad = [edge(from, -1), edge(from, 1), edge(1, 1), edge(1, -1)];
+  const uv = [[0, 0], [width, 0], [width, depth], [0, depth]];
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((i) => quad[i]!.toArray()), 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((i) => uv[i]!), 2));
+  const material = new THREE.ShaderMaterial({
+    name: "astra-depato-door-mat",
+    uniforms: { size: { value: new THREE.Vector2(width, depth) } },
+    side: THREE.DoubleSide,
+    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }",
+    fragmentShader: /* glsl */ `
+      uniform vec2 size;
+      varying vec2 vUv;
+      void main(){
+        // Charcoal rubber ribs across the walk line inside a slightly lighter bound edge.
+        float rib = vUv.y/.055, w = fwidth(rib);
+        float groove = smoothstep(.5-w,.5+w,abs(fract(rib)-.5)*2.);
+        float edge = min(min(vUv.x, size.x-vUv.x), min(vUv.y, size.y-vUv.y));
+        float bound = 1.-smoothstep(.06, .06+fwidth(edge)*1.5, edge);
+        vec3 c = mix(${lin(0x262422)}, ${lin(0x1a1917)}, groove*.8);
+        c = mix(c, ${lin(0x3c3833)}, bound);
+        gl_FragColor = vec4(c, 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mat = new THREE.Mesh(geometry, material);
+  mat.name = "astra-depato-door-mat";
+  mat.userData.astraDepato = true;
+  mesh.visible = false;
+  mesh.parent!.add(mat);
+  return { mesh, undo: () => { mesh.visible = true; mat.removeFromParent(); }, release: () => {
+    mat.removeFromParent(); geometry.dispose(); material.dispose();
+  } };
+}
+
 /**
  * Phones: one lit diffuser strip per fixture (2 triangles), seen from below; the dark housing is left to the
  * high tier. A store as large as Tobu's 1F hangs several hundred fixtures, and boxes broke the phone budget.
@@ -580,7 +639,7 @@ function wallPosters(display: THREE.InstancedMesh, store: THREE.Object3D, level:
   }
   group.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || o === display || o instanceof THREE.InstancedMesh || !/^retail-/.test(o.name)) return;
-    if (/^retail-(bays|downlights|shell|floor)-/.test(o.name)) return;
+    if (/^retail-(bays|downlights|shell|floor|apron)-/.test(o.name)) return;
     const p = o.geometry.getAttribute("position"), v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
