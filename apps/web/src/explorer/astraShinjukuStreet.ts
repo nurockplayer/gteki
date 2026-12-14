@@ -352,7 +352,7 @@ function shutFrontMaterial(map: THREE.Texture | null, shared: Uniforms) {
         vec3 c = nightLight(t, world, N);
         vec3 room = ${lin(0x1c2a36)}+${lin(0x6e5a40)}*.3*smoothstep(.6,2.6,world.y);
         c = mix(c, room+vec3(.6,.75,1.)*.05*f+lampLight(world, N)*.02, glazing);
-        c = mix(c, ${lin(0xf6c883)}*.5, transom);
+        c = mix(c, room+${lin(0xf6c883)}*.24*(.75+.25*smoothstep(3.3,3.9,world.y)), transom);
         c = haze(c, distance(world,cameraPosition), 8., 150., .86);
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
