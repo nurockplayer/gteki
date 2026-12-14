@@ -1,10 +1,11 @@
 // Astra parity (2026-12-14 JST), Ikebukuro slice 5: the East side street level in the rally street language at
 // the station's sunset grade, like the Shinjuku Exit 1 street (astraShinjukuStreet.ts) at dusk instead of night:
-// wet-dusk asphalt on the PLATEAU context roads (sheen only, never a mirror), a pale kerb, white edge line and lane
-// dashes along their edges, and Sunshine 60-dori carried on past the dressed block to the expressway: carriageway,
-// raised pavements and building frontage, so looking east the street continues instead of ending in an empty
-// plane. Look only: routes, POIs, walk surfaces, colliders and stair cuts are untouched; everything added is drawn
-// under the station's `street-context` group, so it shows and hides with the street (contextVisibleAt).
+// neutral dark grey asphalt on the PLATEAU context roads (soft sheen, never a mirror), a pale kerb, white edge line
+// and lane dashes along their edges, and Sunshine 60-dori carried on past the dressed block to the expressway as the
+// block is, a shared pedestrian street paved wall to wall (#2138), with building frontage, so looking east the
+// street continues instead of ending in an empty plane. Look only: routes, POIs, walk surfaces, colliders and stair
+// cuts are untouched; everything added is drawn under the station's `street-context` group, so it shows and hides
+// with the street (contextVisibleAt).
 import * as THREE from "three";
 import { astraNoiseGLSL } from "./astraSkin.ts";
 
@@ -15,12 +16,13 @@ const GRADE = 31.6;
  * sunshine-60-street-mid and sunshine-expressway-west to sunshine-expressway-east (sunshine.ts approach).
  */
 const CORRIDOR: Array<[number, number]> = [[280, 9.7], [351, -11], [470, -53], [509, -66]];
-/** Corridor cross-section from the walk line (metres): carriageway, kerb, pavement, building line. */
-const CARRIAGEWAY = 3.6, PAVEMENT = 8, FRONTAGE = 9;
-/** The raised pavements start at the block's far end (fraction of the first corridor segment). */
-const START = 0.08;
-/** The dressed block (sunshine.ts buildStreetDressing): centre, yaw and its paving between the drains. */
-const BLOCK = { x: 260, z: 16.6, yaw: Math.atan(0.36), near: -44, far: 27, drain: 4.8 };
+/** Corridor building line from the walk line (metres). */
+const FRONTAGE = 9;
+/**
+ * The dressed block (sunshine.ts buildStreetDressing): centre, yaw, its paving's drains and slab repeats (inner
+ * between the drains, outer beyond them), which the corridor carries on.
+ */
+const BLOCK = { x: 260, z: 16.6, yaw: Math.atan(0.36), near: -44, far: 27, drain: 4.8, inner: [2, 1.45], outer: [1.6, 1.6] } as const;
 /** Kerbs come from the context roads inside this plan box (renderer x0, z0, x1, z1): the East side up to 60-dori. */
 const KERB_BOX: [number, number, number, number] = [20, -140, 330, 140];
 /** Street exits on the East side (pois.json street floor, renderer x, z): no kerb is drawn over their stair cuts. */
@@ -32,6 +34,11 @@ const EXIT_CLEAR = 7;
  * sunshine-crossing-west and -east nodes (x 528 → 547, z ≈ 29.5 at the centre).
  */
 const SUNSHINE_ROAD = { x: 537.5, z0: -110, z1: 90, half: 7, zebra: [27, 32] as [number, number] };
+/**
+ * Zebra bar and gap across the walk (metres): one cat length each (AD round 2; the cat avatar measures 0.40 m nose
+ * to rump), next to the 0.45 m of a real crossing.
+ */
+const ZEBRA_BAR = 0.4;
 /** Kerb granite and road paint (the Shinjuku street's). */
 const KERB = 0xaba79f, LINE = 0xd6d4cc;
 /** Building bodies: Ikebukuro cream and warm stone, a few cooler greys. */
@@ -90,18 +97,18 @@ function shader(name: string, body: string, opts: { vertexColors?: boolean; offs
 }
 
 /**
- * Wet-dusk asphalt: aggregate chips and road dirt, darker damp patches that take a soft warm sky sheen at grazing
- * angles (a sheen, never a reflection).
+ * Asphalt: neutral dark grey under the sunset light (AD round 2: the warm albedo read as dirt). The albedo leans cool
+ * by the inverse of duskLight's warm tint on an up-facing surface, as the Shinjuku Exit 1 road starts from a cool
+ * base (0x303946). Fine aggregate chips carry the asphalt read; large-scale variation stays faint so nothing
+ * blotches, and the grazing sheen is soft and neutral, never a reflection.
  */
 const asphalt = (offset = 0) => shader("astra-ikb-street-road", /* glsl */ `
         vec2 p = world.xz;
         float chips = mix(hash(floor(p*128.)),.5,smoothstep(.004,.022,length(fwidth(p))));
-        float dirt = noise(p*1.6)+.38*noise(p*13.);
-        float damp = smoothstep(.5,.62,noise(p*vec2(.21,.34))+.25*noise(p*1.9));
-        vec3 albedo = vec3(.118,.121,.13)*(.68+.30*dirt+.36*chips-.25*smoothstep(.93,1.,chips));
-        albedo *= 1.-.08*damp;
+        float grain = .06*noise(p*1.6)+.12*noise(p*13.);
+        vec3 albedo = vec3(.098,.124,.150)*(.80+grain+.34*chips-.22*smoothstep(.93,1.,chips));
         vec3 c = duskLight(albedo, vec3(0.,1.,0.));
-        c += vec3(1.,.74,.5)*fres*(.06+.07*damp)*(1.-smoothstep(40.,160.,dist));`, { offset });
+        c += vec3(.80,.79,.78)*fres*.05*(1.-smoothstep(40.,160.,dist));`, { offset });
 
 /** Pavement: the rally's granite slabs (0.60 × 0.90 m) in warm dusk stone, lightly damp. */
 const paving = () => shader("astra-ikb-street-paving", /* glsl */ `
@@ -314,48 +321,47 @@ function offsetLine(line: THREE.Vector2[], o: number): THREE.Vector2[] {
   });
 }
 
-/** A ribbon between two offsets of the corridor at height `y` (plan normal up). */
-function ribbon(batch: Batch, line: THREE.Vector2[], o0: number, o1: number, y: number, color: THREE.Color, start = 0, end = 1) {
+/**
+ * A ribbon between two offsets of the corridor at height `y` (plan normal up). `start` gives where each offset line
+ * begins on the first segment (a fraction of it).
+ */
+function ribbon(batch: Batch, line: THREE.Vector2[], o0: number, o1: number, y: number, color: THREE.Color,
+  start: (a: THREE.Vector2, b: THREE.Vector2) => number, seed = 0) {
   const a = offsetLine(line, o0), b = offsetLine(line, o1);
   const v = (p: THREE.Vector2) => new THREE.Vector3(p.x, y, p.y);
   for (let i = 0; i + 1 < line.length; i++) {
     const lerp = (s: THREE.Vector2[], t: number) => s[i]!.clone().lerp(s[i + 1]!, t);
-    const t0 = i === 0 ? start : 0, t1 = i + 2 === line.length ? end : 1;
-    const [p0, p1, q1, q0] = [lerp(a, t0), lerp(a, t1), lerp(b, t1), lerp(b, t0)];
+    const t0 = (s: THREE.Vector2[]) => i === 0 ? start(s[0]!, s[1]!) : 0;
+    const [p0, p1, q1, q0] = [lerp(a, t0(a)), lerp(a, 1), lerp(b, 1), lerp(b, t0(b))];
     // Counter-clockwise from above, so the face points up.
-    if (o0 < o1) batch.quad(v(p0), v(q0), v(q1), v(p1), color); else batch.quad(v(p0), v(p1), v(q1), v(q0), color);
+    if (o0 < o1) batch.quad(v(p0), v(q0), v(q1), v(p1), color, seed); else batch.quad(v(p0), v(p1), v(q1), v(q0), color, seed);
   }
 }
 
+/** The block's own plan frame (sunshine.ts buildStreetDressing): along the street, across it. */
+const blockLocal = (x: number, z: number): [number, number] => {
+  const cos = Math.cos(BLOCK.yaw), sin = Math.sin(BLOCK.yaw), dx = x - BLOCK.x, dz = z - BLOCK.z;
+  return [dx * cos - dz * sin, dx * sin + dz * cos];
+};
+/** Where a corridor offset line meets the block's far edge (fraction of its first segment). */
+const fromBlockEnd = (a: THREE.Vector2, b: THREE.Vector2) => {
+  const la = blockLocal(a.x, a.y)[0], lb = blockLocal(b.x, b.y)[0];
+  return (BLOCK.far - la) / (lb - la);
+};
+
 /**
- * 60-dori on past the dressed block: carriageway with edge lines and centre dashes, kerbs and raised pavements, the
- * building line on both sides (skipped wherever the context already has a building) and the expressway deck the
- * walk passes under before Sunshine City.
+ * 60-dori on past the dressed block, as the block is (#2138, AD 2026-12-11): a shared pedestrian street paved wall
+ * to wall in the block's own slabs, no kerbs or lane paint, the drain lines carried on; then the building line on
+ * both sides (skipped wherever the context already has a building) and the expressway deck the walk passes under
+ * before Sunshine City. `paved` takes the block's paving material: seed 0 inner slabs, 1 outer slabs.
  */
-function corridor(road: Batch, walks: Batch, paint: Batch, frontage: Batch, occupied: (x: number, z: number) => boolean) {
+function corridor(paved: Batch, frontage: Batch, occupied: (x: number, z: number) => boolean) {
   const line = CORRIDOR.map(([x, z]) => new THREE.Vector2(x, z));
-  const white = new THREE.Color(LINE), kerb = new THREE.Color(KERB), none = new THREE.Color(1, 1, 1);
-  ribbon(road, line, -CARRIAGEWAY, CARRIAGEWAY, GRADE, none);
+  const inner = new THREE.Color(0xdcd9d4), outer = new THREE.Color(0xffffff), drain = new THREE.Color(0xa79f93);
+  ribbon(paved, line, -BLOCK.drain, BLOCK.drain, GRADE + 0.004, inner, fromBlockEnd);
   for (const side of [-1, 1]) {
-    ribbon(walks, line, side * (CARRIAGEWAY + 0.2), side * PAVEMENT, GRADE + 0.12, none, START);
-    ribbon(paint, line, side * CARRIAGEWAY, side * (CARRIAGEWAY + 0.2), GRADE + 0.125, kerb, START);
-    ribbon(paint, line, side * (CARRIAGEWAY - 0.55), side * (CARRIAGEWAY - 0.4), GRADE + 0.012, white, START);
-    // Kerb face toward the carriageway.
-    const edge = offsetLine(line, side * CARRIAGEWAY);
-    for (let i = 0; i + 1 < edge.length; i++) {
-      const a = i ? edge[i]! : edge[0]!.clone().lerp(edge[1]!, START), b = edge[i + 1]!;
-      paint.quad(new THREE.Vector3(a.x, GRADE - 0.02, a.y), new THREE.Vector3(b.x, GRADE - 0.02, b.y),
-        new THREE.Vector3(b.x, GRADE + 0.125, b.y), new THREE.Vector3(a.x, GRADE + 0.125, a.y), kerb);
-    }
-  }
-  // Centre dashes: 3 m paint, 5 m gap.
-  for (let i = 0; i + 1 < line.length; i++) {
-    const a = line[i]!, b = line[i + 1]!, length = a.distanceTo(b), u = b.clone().sub(a).divideScalar(length), n = new THREE.Vector2(-u.y, u.x);
-    for (let d = 2; d + 3 <= length - 1; d += 8) {
-      const p = a.clone().addScaledVector(u, d), q = a.clone().addScaledVector(u, d + 3);
-      const v = (s: THREE.Vector2, o: number) => new THREE.Vector3(s.x + n.x * o, GRADE + 0.012, s.y + n.y * o);
-      paint.quad(v(p, -0.07), v(p, 0.07), v(q, 0.07), v(q, -0.07), white);
-    }
+    ribbon(paved, line, side * BLOCK.drain, side * FRONTAGE, GRADE + 0.004, outer, fromBlockEnd, 1);
+    ribbon(paved, line, side * (BLOCK.drain - 0.095), side * (BLOCK.drain + 0.095), GRADE + 0.008, drain, fromBlockEnd);
   }
   // Frontage: buildings 8–17 m wide on both sides, 12–40 m tall, from the block's far end to the expressway.
   let seed = 1;
@@ -408,24 +414,6 @@ function corridor(road: Batch, walks: Batch, paint: Batch, frontage: Batch, occu
 }
 
 /**
- * The near 60-dori block in the same language: asphalt between its drains with centre dashes, the drains cased as
- * kerb lines with edge lines inside them, so the pavements either side read apart from the road.
- */
-function blockCarriageway(road: Batch, paint: Batch) {
-  const cos = Math.cos(BLOCK.yaw), sin = Math.sin(BLOCK.yaw);
-  const at = (x: number, z: number, y: number) => new THREE.Vector3(BLOCK.x + x * cos + z * sin, y, BLOCK.z - x * sin + z * cos);
-  const half = BLOCK.drain - 0.1, none = new THREE.Color(1, 1, 1), white = new THREE.Color(LINE), kerb = new THREE.Color(KERB);
-  const strip = (batch: Batch, z0: number, z1: number, y: number, color: THREE.Color, x0 = BLOCK.near, x1 = BLOCK.far) =>
-    batch.quad(at(x0, z0, y), at(x0, z1, y), at(x1, z1, y), at(x1, z0, y), color);
-  strip(road, -half, half, GRADE + 0.006, none);
-  for (const side of [-1, 1]) {
-    strip(paint, side * (BLOCK.drain - 0.12), side * (BLOCK.drain + 0.12), GRADE + 0.012, kerb);
-    strip(paint, side * (half - 0.55), side * (half - 0.42), GRADE + 0.012, white, BLOCK.near + 1, BLOCK.far - 1);
-  }
-  for (let x = BLOCK.near + 3; x + 3 <= BLOCK.far - 2; x += 8) strip(paint, -0.07, 0.07, GRADE + 0.012, white, x, x + 3);
-}
-
-/**
  * The road in front of Sunshine City that the walk crosses (sunshine-crossing-west → -east): two lanes each way with
  * a solid centre line, lane dashes, edge lines, flush kerbs and pavements (flush: the walk crosses them at grade)
  * and a zebra crossing where the walk goes over. Decorative, not a sourced lane plan.
@@ -447,7 +435,7 @@ function sunshineCrossing(road: Batch, walks: Batch, paint: Batch) {
       strip(paint, side * 3.43, side * 3.57, GRADE + 0.012, white, z, z + 3);
     }
   }
-  for (let a = -half + 0.7; a + 0.45 < half - 0.5; a += 0.9) strip(paint, a, a + 0.45, GRADE + 0.012, white, zebra[0], zebra[1]);
+  for (let a = -half + 0.7; a + ZEBRA_BAR < half - 0.5; a += 2 * ZEBRA_BAR) strip(paint, a, a + ZEBRA_BAR, GRADE + 0.012, white, zebra[0], zebra[1]);
 }
 
 /** Dress the Ikebukuro East side street level. Returns a disposer, or null while the street layer has not loaded. */
@@ -485,26 +473,20 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
 
   const owned: Array<{ dispose(): void }> = [];
   const own = <T extends { dispose(): void }>(r: T) => (owned.push(r), r);
-  const swapped: Array<[THREE.Mesh, THREE.Material | THREE.Material[]]> = [];
   const roadMaterial = own(asphalt());
   roadMaterials.set(root, roadMaterial);
   const unswap = swapRoads(root, roadMaterial);
-  // The block's paving under the sunset grade: a touch down from its daylight canvas tone.
-  const block = root.getObjectByName("sunshine-60-dori-street-dressing");
-  block?.traverse((o) => {
-    if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshBasicMaterial) || !o.material.map) return;
-    const twin = own(o.material.clone());
-    twin.color.setScalar(0.86);
-    swapped.push([o, o.material]);
-    o.material = twin;
+  // The block's slab material (its own canvas paving, as #2138 left it), for the corridor to carry on.
+  const slabs: THREE.MeshBasicMaterial[] = [];
+  root.getObjectByName("sunshine-60-dori-street-dressing")?.traverse((o) => {
+    if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial && o.material.map) slabs.push(o.material);
   });
 
-  const road = new Batch(), walks = new Batch(), paint = new Batch(), frontage = new Batch();
+  const road = new Batch(), walks = new Batch(), paint = new Batch(), frontage = new Batch(), paved = new Batch();
   const roadTris = roads.map(worldTriangles);
-  // The 60-dori block and the corridor draw their own kerbs.
-  const cos = Math.cos(BLOCK.yaw), sin = Math.sin(BLOCK.yaw);
+  // 60-dori, the block and on past it, is a shared street: no kerbs there.
   const inBlock = (x: number, z: number) => {
-    const u = (x - BLOCK.x) * cos - (z - BLOCK.z) * sin, v = (x - BLOCK.x) * sin + (z - BLOCK.z) * cos;
+    const [u, v] = blockLocal(x, z);
     return u > BLOCK.near - 3 && u < BLOCK.far + 6 && Math.abs(v) < 10;
   };
   const kerbs = roadKerbs(roadTris, paint, (x, z) => inBlock(x, z) || x > CORRIDOR[0]![0] - 4);
@@ -515,11 +497,22 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
     return new Float32Array(keep);
   });
   const footprintAt = planIndex(near, 6);
-  const built = corridor(road, walks, paint, frontage, (x, z) => footprintAt(x, z) !== null);
-  blockCarriageway(road, paint);
+  const built = corridor(paved, frontage, (x, z) => footprintAt(x, z) !== null);
   sunshineCrossing(road, walks, paint);
+  const corridorPaving = slabs[0] ? paved.mesh(slabs[0], "astra-ikb-street-60dori-paving") : null;
+  if (corridorPaving) {
+    // The block's slab UVs (buildStreetDressing pave()): its plan frame over the repeat, inner or outer slabs.
+    const pos = corridorPaving.geometry.attributes.position!, seed = corridorPaving.geometry.attributes.seed!;
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      const [u, v] = blockLocal(pos.getX(i), pos.getZ(i)), [ru, rv] = seed.getX(i) ? BLOCK.outer : BLOCK.inner;
+      uv[i * 2] = u / ru; uv[i * 2 + 1] = v / rv;
+    }
+    corridorPaving.geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  }
 
   const added = [
+    corridorPaving,
     road.mesh(own(asphalt(2)), "astra-ikb-street-carriageway"),
     walks.mesh(own(paving()), "astra-ikb-street-pavement"),
     paint.mesh(own(painted(3)), "astra-ikb-street-kerbs"),
@@ -530,7 +523,6 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
   root.userData.astraIkbStreet = { roads: roads.length, kerbs, buildings: built, draws: added.length };
   return () => {
     for (const mesh of added) { mesh.removeFromParent(); mesh.geometry.dispose(); }
-    for (const [mesh, material] of swapped.reverse()) mesh.material = material;
     unswap?.();
     for (const resource of owned) resource.dispose();
     roadMaterials.delete(root);
