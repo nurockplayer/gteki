@@ -133,6 +133,10 @@ export const remoteStops: Sight[] = [
   sight(8, 13, 14, 13),
 ];
 export const metroQueue: Spot = { x: platformX, depth: queueDepth, y: levels.b2 };
+// Where a change between platforms turns back in the B1 hall, clear of the
+// fare line and the exit corridor. Both junction builds mark it alike, so the
+// station swaps here without anything in view changing.
+export const transferSpot: Spot = { x: 4.2, depth: crossing + 2.6, y: levels.b1 };
 
 const nodes: [number, number][] = [
   [platformX, end + 1.5],

@@ -93,6 +93,34 @@ export const OPENING_SHOTS: Record<string, Pick<OpeningPose, "desktop" | "phone"
 
 const defaultOpeningShots = { ...OPENING_SHOTS };
 
+/**
+ * Handrails closer to the camera than this are clipped while an opening shot holds, so a rail at cat-camera height
+ * (the Exit 1 stair handrail is about 1.04 m, ~1 m in front of the lens) cannot cut across the cat in the first frame.
+ */
+export const OPENING_NEAR_CLIP_M = 1.6;
+const OPENING_CLIP_OFF = new THREE.Vector3(0, 1, 0);
+
+/** Clipping planes that a scene attached to a material as `userData.openingNearClip`. */
+export function collectOpeningClips(root: THREE.Object3D): THREE.Plane[] {
+  const planes = new Set<THREE.Plane>();
+  root.traverse((o) => {
+    for (const m of [(o as THREE.Mesh).material].flat()) {
+      const plane = m?.userData?.openingNearClip as THREE.Plane | undefined;
+      if (plane) planes.add(plane);
+    }
+  });
+  return [...planes];
+}
+
+/** Clip everything nearer than `OPENING_NEAR_CLIP_M` along the view axis, or pass `null` to restore it. */
+export function setOpeningNearClip(planes: readonly THREE.Plane[], camera: THREE.Camera | null): void {
+  const forward = camera?.getWorldDirection(new THREE.Vector3());
+  for (const plane of planes) {
+    if (camera && forward) plane.setFromNormalAndCoplanarPoint(forward, camera.position.clone().addScaledVector(forward, OPENING_NEAR_CLIP_M));
+    else plane.set(OPENING_CLIP_OFF, 1e6);
+  }
+}
+
 export interface PreviewOpeningPose {
   position: { x: number; y: number; z: number };
   framing: (typeof OPENING_SHOTS)[string];

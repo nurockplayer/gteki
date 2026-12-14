@@ -228,7 +228,13 @@ export async function loadExitOpening(ctx: SceneContext, look: StationLook, defe
       if (m.name === "gteki_exit1_led") diffuser(m, night ? "#ffe3ba" : "#fff0d9", 1.03);
       if (m.name === "gteki_exit1_stair_led") diffuser(m, "#f4e8d5", .86);
       if (m.name === "gteki_exit1_steel") m.color.set(night ? "#465975" : "#4a5454");
-      if (m.name === "gteki_exit1_trim") m.color.set(night ? "#6b8395" : "#657767");
+      if (m.name === "gteki_exit1_trim") {
+        m.color.set(night ? "#6b8395" : "#657767");
+        // The stair handrail: the explorer clips its near part while the opening shot holds (idle plane passes everything).
+        const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6);
+        m.clippingPlanes = [clip];
+        m.userData.openingNearClip = clip;
+      }
       if (!object.geometry.hasAttribute("uv1")) continue;
       const tiled = m.name === "gteki_exit1_landing" || m.name === "gteki_exit1_tread";
       if (tiled) { m.color.set(night ? "#515965" : "#89755d"); m.roughness = .76; }

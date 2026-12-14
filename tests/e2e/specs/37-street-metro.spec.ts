@@ -132,15 +132,38 @@ test("ride the Metro line through its stops, between away stops and back to JR @
   await expect(page.locator("#metro-map")).toBeVisible();
   await apart(...controls);
 
-  // Four stops in line order; this one is here and can't be chosen.
+  // The whole network from this hub: the home line first in line order, then
+  // on across the walk at Iidabashi (Y13 ⇄ E06) and the change of platform
+  // at Tochomae (E28 ⇄ E28). Fifteen platform codes, fourteen stations;
+  // Tochomae is one button and a marker on the other run. This stop is here
+  // and can't be chosen.
   await use("#metro-map");
-  await expect(sheet.locator("[data-to]")).toHaveCount(4);
-  expect(await sheet.locator("[data-to]").evaluateAll((all) => all.map((b) => b.getAttribute("data-to")))).toEqual([
-    home,
-    second,
-    third,
-    far,
-  ]);
+  const codes = (selector: string) =>
+    sheet.locator(selector).evaluateAll((all) => all.map((b) => b.getAttribute("data-to") ?? b.textContent));
+  const network = isMobile
+    ? ["E27", "E28", "E29", "E30", "E01", "E02", "E03", "E04", "E05", "E06", "Y13", "Y12", "Y11", "Y10", "Y09"]
+    : ["Y09", "Y10", "Y11", "Y12", "Y13", "E06", "E05", "E04", "E03", "E02", "E01", "E28", "E27", "E29", "E30"];
+  await expect(sheet.locator("[data-to]")).toHaveCount(15);
+  expect(await codes("[data-to]")).toEqual(network);
+  expect(await codes(".run:first-of-type [data-to]")).toEqual(
+    isMobile ? [home, second, third, far] : [home, second, third, far, "Y13"],
+  );
+  expect(new Set(await sheet.locator("[data-to] > span").allTextContents()).size).toBe(14);
+  expect(await sheet.locator(".run").evaluateAll((all) => all.map((r) => r.getAttribute("data-line")))).toEqual(
+    isMobile ? ["E", "N", "Y"] : ["Y", "N", "E"],
+  );
+  expect(await sheet.locator(".via").evaluateAll((all) => all.map((v) => v.getAttribute("data-kind")))).toEqual(
+    isMobile ? ["platform", "walk"] : ["walk", "platform"],
+  );
+  expect(await sheet.locator(".marker > b").allTextContents()).toEqual(["E28"]);
+  expect((await codes("[data-hub]")).sort()).toEqual(["E27", "Y09"]);
+  expect((await codes("[data-junction]")).sort()).toEqual(["E06", "E28", "Y13"]);
+  // Neither change is offered at the hub, and no trip is under way.
+  await expect(sheet.locator("[data-change]")).toHaveCount(2);
+  for (const kind of ["walk", "platform"]) await expect(sheet.locator(`[data-change="${kind}"]`)).toBeHidden();
+  await expect(sheet.locator(".trip")).toBeHidden();
+  await is("metro-line", isMobile ? "E" : "Y");
+  await is("metro-code", home);
   await expect(sheet.locator(`[data-to="${home}"]`)).toHaveAttribute("aria-current", "location");
   await expect(sheet.locator(`[data-to="${home}"]`)).toBeDisabled();
   await expect(sheet.locator(`[data-to="${far}"]`)).toContainText(isMobile ? "Nakano-sakaue" : "Edogawabashi");
