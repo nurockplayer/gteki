@@ -360,7 +360,7 @@ function contactMask(mesh: THREE.Mesh, hall: HallRect & { floorY: number }): Con
 }
 
 function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform> }, gain: THREE.Vector3, contact?: ContactMask | null) {
-  const contactUniforms = contact ? {
+  const contactUniforms: Record<string, THREE.IUniform> = contact ? {
     contactMap: { value: contact.map }, contactAxis: { value: contact.axis.clone() },
     contactBox: { value: new THREE.Vector4(...contact.box) }, contactFloor: { value: contact.floorY },
   } : {};
