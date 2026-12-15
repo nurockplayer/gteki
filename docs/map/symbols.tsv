@@ -1480,6 +1480,7 @@ ShopkeeperPlacement	interface	stations/ikebukuro/scene/crowd.ts
 buildCrowd	function	stations/ikebukuro/scene/crowd.ts
 buildShopkeepers	function	stations/ikebukuro/scene/crowd.ts
 transformLowCrowdVertex	function	stations/ikebukuro/scene/crowd.ts
+cutDepatoCeilings	function	stations/ikebukuro/scene/depato-ceiling.ts
 buildFrontageDisplay	function	stations/ikebukuro/scene/depato/frontage-display.ts
 fasciaHeight	function	stations/ikebukuro/scene/depato/frontage-display.ts
 retailStyle	function	stations/ikebukuro/scene/depato/frontage-display.ts
