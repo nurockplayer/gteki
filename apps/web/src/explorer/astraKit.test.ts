@@ -1,6 +1,19 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { markPiers } from "./astraKit.ts";
+import { claddingTwin, markPiers } from "./astraKit.ts";
+
+describe("claddingTwin", () => {
+  it("parenthesizes a negative floor datum so the contact height never emits `--`", () => {
+    const twin = claddingTwin(new THREE.MeshStandardMaterial(), { floorY: -7.8, tint: 0xffffff, skirt: 0.1, cacheKey: "neg" }, "neg-twin");
+    const shader = {
+      vertexShader: "#include <project_vertex>\nvoid main() {\n}",
+      fragmentShader: "#include <map_fragment>\n#include <roughnessmap_fragment>\nvoid main() {\n}",
+    };
+    twin.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+    expect(shader.fragmentShader).not.toContain("--");
+    expect(shader.fragmentShader).toContain("float astraH = astraY-(-7.800);");
+  });
+});
 
 /** A vertical wall panel from (ax, az) to (bx, bz), 3 m tall, as two triangles. */
 function panel(ax: number, az: number, bx: number, bz: number): number[] {

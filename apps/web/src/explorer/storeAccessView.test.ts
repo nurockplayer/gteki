@@ -79,6 +79,64 @@ describe("store access view", () => {
     expect(second.box.containsPoint(new THREE.Vector3(10, 2, 20))).toBe(false);
   });
 
+  it("looks at the chosen door close up from outside it, a little to the side and above, for any facing", () => {
+    for (const inward of [[0, 1], [1, 0], [-1, 0]] as const) {
+      const door = { ...ACCESS.doors[0]!, inward };
+      const view = mountStoreAccess(new THREE.Scene(), { doors: [door] }, 0, "ja");
+      const { center, radius, offset } = view.closeUp!;
+      expect(center.x).toBeCloseTo(10, 6);
+      expect(center.z).toBeCloseTo(20, 6);
+      expect(center.y).toBeGreaterThan(2);
+      expect(center.y).toBeLessThan(2 + 3);
+      expect(radius).toBeLessThan(4);
+      expect(offset.length()).toBeCloseTo(1, 6);
+      const across = offset.x * inward[0] + offset.z * inward[1];
+      const along = offset.x * inward[1] - offset.z * inward[0];
+      // Outside the door, mostly square on, turned a little along the facade, modestly raised.
+      expect(across).toBeLessThan(-0.75);
+      expect(Math.abs(along)).toBeGreaterThan(0.2);
+      expect(offset.y).toBeGreaterThan(0.1);
+      expect(offset.y).toBeLessThan(0.4);
+      view.dispose();
+    }
+  });
+
+  it("keeps the unverified door plain: no storefront accents, the sourced one gets them in one draw", () => {
+    const scene = new THREE.Scene();
+    mountStoreAccess(scene, ACCESS, 0, "ja");
+    const accents = named(scene, "store-access-accents");
+    expect(accents).toHaveLength(1);
+    expect(accents[0]!.parent!.name).toBe("store-access-door:1F");
+    const b1 = named(scene, "store-access-door:B1")[0]!;
+    expect(b1.children.filter(c => c instanceof THREE.Mesh).map(c => c.name).sort()).toEqual(["store-access-frame", "store-access-glass", "store-access-threshold"]);
+    // The storefront stays inside the authored opening: 3.2 m wide, 3 m high.
+    const frame = new THREE.Box3().setFromObject(named(scene, "store-access-frame")[0]!);
+    expect(frame.max.x - frame.min.x).toBeLessThanOrEqual(3.2 + 1e-6);
+    expect(frame.max.y - frame.min.y).toBeCloseTo(3, 6);
+  });
+
+  it("draws the chosen unsourced door close up as a quiet unlit x-ray marker, and leaves it solid otherwise", () => {
+    const close = new THREE.Scene();
+    mountStoreAccess(close, ACCESS, 1, "ja");
+    const b1 = named(close, "store-access-door:B1")[0]!;
+    const frame = b1.children.find(c => c.name === "store-access-frame") as THREE.Mesh;
+    const pane = b1.children.find(c => c.name === "store-access-glass") as THREE.Mesh;
+    for (const m of [frame, pane]) {
+      const material = m.material as THREE.MeshBasicMaterial;
+      expect(material).toBeInstanceOf(THREE.MeshBasicMaterial);
+      expect(material.depthTest).toBe(false);
+      expect(material.depthWrite).toBe(false);
+      expect(m.renderOrder).toBeGreaterThan(STORE_ACCESS_RENDER_ORDER);
+    }
+    expect((pane.material as THREE.MeshBasicMaterial).opacity).toBeGreaterThanOrEqual(0.55);
+    expect((pane.material as THREE.MeshBasicMaterial).opacity).toBeLessThanOrEqual(0.68);
+
+    const full = new THREE.Scene();
+    mountStoreAccess(full, ACCESS, 1, "ja", true);
+    const solid = named(full, "store-access-door:B1")[0]!.children.find(c => c.name === "store-access-frame") as THREE.Mesh;
+    expect((solid.material as THREE.Material).depthTest).toBe(true);
+  });
+
   it("is never picked", () => {
     const scene = new THREE.Scene();
     mountStoreAccess(scene, ACCESS, 0, "ja");
@@ -93,13 +151,55 @@ describe("store access view", () => {
     expect(named(headless, "store-access-label")).toHaveLength(0);
 
     const fillText = stubCanvas();
+    const overview = new THREE.Scene();
+    // The whole approach labels every door at overview size.
+    mountStoreAccess(overview, ACCESS, 0, "en", true);
+    expect(fillText.mock.calls.map(c => c[0])).toEqual(["1F Meiji-dori entrance", "B1 entrance (modeled)"]);
+    for (const sprite of named(overview, "store-access-label")) expect(sprite.scale.y).toBeCloseTo(1.4, 6);
+
+    fillText.mockClear();
     const scene = new THREE.Scene();
     mountStoreAccess(scene, ACCESS, 0, "en");
-    expect(fillText.mock.calls.map(c => c[0])).toEqual(["1F Meiji-dori entrance", "B1 entrance (modeled)"]);
-    const [label] = named(scene, "store-access-label") as THREE.Sprite[];
+    // Close up only the chosen door is labelled, so no other door's label can float over it.
+    expect(fillText.mock.calls.map(c => c[0])).toEqual(["1F Meiji-dori entrance"]);
+    const [label, ...others] = named(scene, "store-access-label") as THREE.Sprite[];
+    expect(others).toHaveLength(0);
     expect(label!.material.depthTest).toBe(false);
-    // Above the lintel.
-    expect(label!.getWorldPosition(new THREE.Vector3()).y).toBeGreaterThan(2 + 3);
+    // Compact, just above the lintel.
+    expect(label!.scale.x).toBeLessThanOrEqual(3.3 + 1e-6);
+    expect(label!.scale.y).toBeGreaterThanOrEqual(0.36 - 1e-6);
+    expect(label!.scale.y).toBeLessThanOrEqual(0.46 + 1e-6);
+    const y = label!.getWorldPosition(new THREE.Vector3()).y - label!.scale.y / 2;
+    expect(y).toBeGreaterThan(2 + 3);
+    expect(y).toBeLessThan(2 + 3 + 0.3);
+  });
+
+  it("keeps a long close-up label within 3.3 m by setting it smaller, never cutting it", () => {
+    const fillText = stubCanvas();
+    const name = "B1 西武池袋本店 地下1階 南改札方面 地下通路口（参考位置）";
+    const scene = new THREE.Scene();
+    mountStoreAccess(scene, { doors: [{ ...ACCESS.doors[1]!, name: { ja: name, en: name } }] }, 0, "ja");
+    expect(fillText.mock.calls.map(c => c[0])).toEqual([name]);
+    const [label] = named(scene, "store-access-label") as THREE.Sprite[];
+    expect(label!.scale.x).toBeLessThanOrEqual(3.3 + 1e-6);
+    expect(label!.scale.y).toBeCloseTo(0.36, 2);
+  });
+
+  it("marks the threshold with slim depth-tested ribs on other doors, the chosen one's drawn through, inside the opening", () => {
+    const scene = new THREE.Scene();
+    mountStoreAccess(scene, ACCESS, 0, "ja");
+    const [one, b1] = named(scene, "store-access-threshold") as THREE.Mesh[];
+    const box = new THREE.Box3().setFromObject(one!);
+    expect(box.max.x - box.min.x).toBeLessThanOrEqual(3.2);
+    expect(box.max.z - box.min.z).toBeLessThan(1);
+    expect(box.max.y - box.min.y).toBeLessThan(1e-6);
+    const material = (m: THREE.Mesh) => m.material as THREE.MeshBasicMaterial;
+    expect(one!.parent!.visible).toBe(true);
+    expect(b1!.parent!.visible).toBe(false);
+    expect(material(one!).blending).toBe(THREE.NormalBlending);
+    expect(material(one!).depthTest).toBe(false);
+    expect(material(b1!).depthTest).toBe(true);
+    expect(one!.renderOrder).toBeGreaterThan(b1!.renderOrder);
   });
 
   it("removes itself and frees everything it made", () => {

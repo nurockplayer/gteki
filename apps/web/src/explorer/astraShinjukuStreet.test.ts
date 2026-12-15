@@ -50,6 +50,10 @@ describe("dressShinjukuStreet Exit 1 handrail clip", () => {
     const postMat = post.material;
     if (!(postMat instanceof THREE.Material)) throw new Error("post material missing");
     expect(postMat.clippingPlanes ?? []).toHaveLength(0);
+    // Kit materials get their part detail in the kit frame; the clipped rail keeps it on its own twin.
+    expect(dressed.defines.EXIT_PART).toBe(1);
+    expect(dressed.fragmentShader).toMatch(/varying vec3 loc, ln;/);
+    expect((postMat as THREE.ShaderMaterial).defines.EXIT_PART).toBe(1);
     expect("clipping" in postMat ? postMat.clipping : false).toBe(false);
 
     // The clip chunks resolve to a plane test in both stages once three defines the plane count.

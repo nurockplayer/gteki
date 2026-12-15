@@ -192,6 +192,10 @@
 .store-atlas .atlas-gate-route:hover { background: #c6ec8429; }
 .store-atlas .atlas-gate-route .atlas-action-label { white-space: normal; overflow-wrap: anywhere; }
 
+/* Door close-up (2026-12-16 JST): the explorer marks its label layer while it frames one store door; the station's
+   POI labels step aside so none floats over the door. Any other framing or leaving the overview drops the mark. */
+.gteki-labels.door-close-up .poi-label { visibility: hidden !important; pointer-events: none !important; }
+
 @media (max-width: 720px) {
   .atlas-actions { gap: 5px; }
   .store-atlas :is(.atlas-inside, .atlas-access) { min-height: 32px; font-size: 12px; }

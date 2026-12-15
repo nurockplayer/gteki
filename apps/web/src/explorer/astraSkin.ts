@@ -163,13 +163,29 @@ function fragmentShader(finish: AstraFinish) {
       vec2 wetStone = vec2(p.x*1.4,p.y*.83);
       float pools = smoothstep(.55,.60,noise(wetStone*.63)+.20*noise(wetStone*4.)+.052*mottling);
       stone *= 1.-(1.-day)*.25*pools;
-      // Indoor: the rally's bordered tiles (cool at night, warm at sunset) with lamp pools that repeat with the bays.
-      vec2 gv = p/vec2(.72);
-      vec2 px = (.5-abs(fract(gv)-.5))/max(fwidth(gv),vec2(.0001));
-      float grout = 1.-smoothstep(.18,.84,min(px.x,px.y));
-      float tone = .75+.16*grain+.15*mottling+.075*hash(floor(gv))-.155*grout;
+      // Indoor: honed aggregate tile on the usual 0.6 m station module (cool at night, warm at sunset), set in grey
+      // grout 4 mm wide with eased arrises; joints, flecks and lippage are measured in metres and fade with fwidth.
+      vec2 gv = p/.6;
+      vec2 tileId = floor(gv);
+      vec2 dj = (.5-abs(fract(gv)-.5))*.6;
+      vec2 aj = max(fwidth(gv)*.6, vec2(1e-4));
+      float jd = min(dj.x, dj.y), ja = dj.x < dj.y ? aj.x : aj.y;
+      // A joint thinner than a pixel keeps only its share of the pixel, so far tiles do not draw a dark mesh.
+      float jcov = clamp(.006/ja, .25, 1.);
+      float grout = (1.-smoothstep(.002-ja*.7, .002+ja*.7, jd))*jcov;
+      float arris = smoothstep(.002, .003+ja, jd)*(1.-smoothstep(.0055, .008+ja, jd))*min(1., .004/ja);
+      // Lippage: each tile sits a fraction of a millimetre off its neighbours, so its eased edge catches or loses light.
+      float lippage = hash(tileId+.37)*2.-1.;
+      // Aggregate: sparse pale and dark chips a centimetre across, gone into the mean once they shrink below a pixel.
+      vec2 ap = p*70.+noise(p*9.)*1.3;
+      float chipHash = hash(floor(ap));
+      float chipDot = 1.-smoothstep(.2, .42+length(fwidth(ap)), length(fract(ap)-.5));
+      float chips = (step(.84, chipHash)*.8-step(chipHash, .1)*.7)*chipDot*(1.-smoothstep(.004, .02, length(fwidth(p))));
+      float tone = .78+.12*grain+.13*mottling+.07*hash(tileId)+.07*chips;
       vec3 tile = mix(vec3(.245,.276,.302),vec3(.334,.31,.277),day)*tone;
       tile *= .83+.095*cos(p.y*1.570796)+.1*cos(p.x*1.81);
+      tile *= 1.+arris*(.08*lippage-.025);
+      tile = mix(tile, mix(vec3(.15,.155,.16), vec3(.18,.174,.165), day)*(.9+.2*grain), grout);
       vec3 floorCol = mix(stone, tile, indoor)*mix(vec3(1.),tint/max(max(tint.r,max(tint.g,tint.b)),.05),.18);
       float fres = pow(1.-abs(V.y),3.);
       vec3 cove = mix(vec3(.86,.94,1.),vec3(1.,.82,.51),day);
@@ -181,6 +197,8 @@ function fragmentShader(finish: AstraFinish) {
         float spots = exp(-dot(q,q)*1.2);
       #endif
       floorCol += indoor*cove*spots*(.035+.26*fres);
+      // Honed sheen: a broad glancing lift that follows the station's own lamps (the grout stays matt).
+      floorCol += indoor*cove*fres*(.02+.08*lampPool)*(1.-.8*grout);
       floorCol += (1.-indoor)*pool*fres*.22*mix(vec3(.6,.7,.9),vec3(1.,.8,.6),day);
       return floorCol;
     }
@@ -194,6 +212,8 @@ function fragmentShader(finish: AstraFinish) {
       vec3 albedo = base*col*texel.rgb;
       vec3 N = normalize(n);
       if (!gl_FrontFacing) N = -N;
+      // Dark bands (kick skirts) take a brushed satin finish and every band an eased steel lip along its top.
+      float bandMetal = 0., bandLip = 0.;
       #ifdef ASTRA_BANDS
         // Line bands the station drew in its old shader stay in the real line colour, painted like the rally's.
         float bandAa = max(fwidth(world.y), .004);
@@ -201,7 +221,10 @@ function fragmentShader(finish: AstraFinish) {
           vec4 box = bandBox[i];
           float inBox = step(box.x, world.x)*step(world.x, box.z)*step(box.y, world.z)*step(world.z, box.w);
           float inY = smoothstep(bandY[i].x-bandAa, bandY[i].x+bandAa, world.y)-smoothstep(bandY[i].y-bandAa, bandY[i].y+bandAa, world.y);
-          albedo = mix(albedo, bandColor[i], inBox*inY*(1.-smoothstep(.4,.6,abs(N.y))));
+          float onBand = inBox*inY*(1.-smoothstep(.4,.6,abs(N.y)));
+          albedo = mix(albedo, bandColor[i], onBand);
+          bandMetal = max(bandMetal, onBand*(1.-smoothstep(.04,.2,dot(bandColor[i], vec3(.299,.587,.114)))));
+          bandLip = max(bandLip, onBand*smoothstep(bandY[i].y-.012, bandY[i].y-.006, world.y)*min(1., .006/bandAa));
         }
       #endif
       vec3 V = normalize(cameraPosition-world);
@@ -249,17 +272,40 @@ function fragmentShader(finish: AstraFinish) {
       float wood = smoothstep(.047,.14,albedo.r-albedo.g)*(1.-smoothstep(.42,.65,albedo.r));
       float timber = noise(vec2((p.x+p.z)*52.,p.y*2.4)+1.75*noise(st*1.45));
       inside *= 1.+wood*(timber-.52)*.44;
-      inside *= .62+.38*smoothstep(0.,.36,aboveFloor(p.y));
+      float hf = aboveFloor(p.y);
+      float vert = 1.-smoothstep(.4,.6,abs(N.y));
+      // Level-aware contact: the soft falloff toward the level's floor, plus a thin grounding shadow where a wall,
+      // pier or kick meets the slab (vertical faces only), so bases sit on the floor instead of cutting into it.
+      float hAa = max(fwidth(p.y), .002);
+      inside *= (.63+.37*smoothstep(0.,.4,hf))*(1.-.34*vert*(1.-smoothstep(.005,.02+hAa,hf)));
       #ifdef ASTRA_PANELS
-        // The station's cladding grid: shadowed seams and a slight tone per panel keep walls and columns from reading flat.
+        // The station's cladding grid as enamelled panels: open reveals with an eased lip (lit on the upturned edge,
+        // shaded under the panel above), a gentle bow and fine stipple per panel and a satin sheen from the lamps.
         vec2 along = vec2(-N.z,N.x);
         along /= max(length(along),1e-3);
-        vec2 pg = vec2(dot(p.xz,along), aboveFloor(p.y))/panelSize;
-        vec2 pd = abs(fract(pg+.5)-.5)/max(fwidth(pg),vec2(1e-4));
-        float seam = 1.-smoothstep(.4,1.4,min(pd.x,pd.y));
-        float vert = 1.-smoothstep(.4,.6,abs(N.y));
-        inside *= mix(1., (.95+.09*hash(floor(pg)))*(1.-.34*seam), vert);
+        vec2 pg = vec2(dot(p.xz,along), hf)/panelSize;
+        vec2 ps = (fract(pg+.5)-.5)*panelSize;
+        vec2 pa = max(fwidth(pg)*panelSize, vec2(1e-4));
+        vec2 pdm = abs(ps);
+        vec2 cov = min(vec2(1.), .008/pa);
+        vec2 reveal = (1.-smoothstep(.003-pa*.7, .003+pa*.7, pdm))*max(cov, vec2(.3));
+        vec2 ease = smoothstep(vec2(.003), .0045+pa, pdm)*(1.-smoothstep(vec2(.007), .01+pa, pdm))*cov;
+        float seam = max(reveal.x, reveal.y);
+        vec2 inPanel = fract(pg)-.5;
+        float bow = .025*(1.-4.*inPanel.x*inPanel.x)-.017;
+        vec2 sq = vec2(dot(p.xz,along), p.y)*260.;
+        float stipple = mix(hash(floor(sq)), .5, smoothstep(.4,1.2,length(fwidth(sq))));
+        float panel = (.955+.07*hash(floor(pg)))*(1.+bow+.035*(stipple-.5))*(1.-.09*ease.y*sign(ps.y)+.04*ease.x)*(1.-.4*seam);
+        inside *= mix(1., panel, vert);
+        inside += white*.035*strip*vert*(1.-seam)*(1.-bandMetal);
       #endif
+      // Kick skirts: brushed satin alloy (grain along the wall) and a bright eased lip on the top edge.
+      vec2 kAlong = vec2(-N.z,N.x);
+      kAlong /= max(length(kAlong),1e-3);
+      float kv = p.y*480.;
+      float brush = mix(noise(vec2(dot(p.xz,kAlong)*1.5, kv)), .5, smoothstep(.6,2.,fwidth(kv)));
+      inside = mix(inside, inside*(.84+.32*brush)+white*(.02+.12*strip+.1*f)*(.7+.6*lampPool), bandMetal);
+      inside += white*bandLip*(.08+.16*f+.1*strip);
       ${finish === "alloy" ? `
         float bar = pow(abs(cos(R.x*9.+R.z*5.+p.z*.11)),24.);
         inside = inside*(.6+.34*bar+.16*hash(vec2(floor(p.y*720.),floor(p.z))))+white*(.06+.24*strip+.21*f+.11*bar);` : ""}

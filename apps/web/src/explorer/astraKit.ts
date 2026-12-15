@@ -280,9 +280,16 @@ export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "a
           vec2 g = vec2(along, across)/.6;
           vec2 gd = abs(fract(g)-.5)*.6, gw = fwidth(g)*.6;
           float seam = max(1.-smoothstep(.004, .004+gw.x*1.5, .3-gd.x), 1.-smoothstep(.004, .004+gw.y*1.5, .3-gd.y));
-          vec3 c = ${opts.color !== undefined ? glslColor(opts.color) : "vec3(.6,.588,.556)"}*(.97+.05*hash(floor(g))+.03*noise(p*.8))*(1.-.22*seam);
+          // Each panel's edge is eased: a faint lit lip beside the seam, and a fine perforation-like stipple that
+          // averages out once it is smaller than a pixel, so the panels read as metal, not paper.
+          float ease = max(smoothstep(.004, .006+gw.x, .3-gd.x)*(1.-smoothstep(.009, .013+gw.x, .3-gd.x)),
+            smoothstep(.004, .006+gw.y, .3-gd.y)*(1.-smoothstep(.009, .013+gw.y, .3-gd.y)))*min(1., .006/max(gw.x, gw.y));
+          vec2 sq = p*300.;
+          float stipple = mix(hash(floor(sq)), .5, smoothstep(.4, 1.2, length(fwidth(sq))));
+          vec3 c = ${opts.color !== undefined ? glslColor(opts.color) : "vec3(.6,.588,.556)"}*(.97+.05*hash(floor(g))+.03*noise(p*.8)+.03*(stipple-.5))*(1.-.22*seam)*(1.+.06*ease);
           float row = abs(mod(across-ro+${(ROW_PITCH / 2).toFixed(2)}, ${ROW_PITCH.toFixed(2)})-${(ROW_PITCH / 2).toFixed(2)});
-          float lit = .8+.28*exp(-row*row*.9);` : ""}
+          // A broad lift under each row plus a tight, soft halo where the panels meet the cased fixture.
+          float lit = .78+.26*exp(-row*row*.9)+.1*exp(-row*row*16.);` : ""}
         #else
           // Rally canopy: warm timber boards with thin dark battens every .402 m along the hall.
           float d = abs(fract(across/.402)-.5)*.402;
@@ -314,20 +321,33 @@ export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "a
   });
 }
 
-/** Cased luminaires (rally canopy fixture: dark alloy housing, warm diffuser, steel lip), one draw. */
+/** Cased luminaires (rally canopy fixture: satin alloy housing, warm diffuser with a softer rim, steel lip), one draw. */
 export function luminaires(spots: THREE.Matrix4[], name = "astra-b1") {
   const housing = new THREE.BoxGeometry(0.294, 0.113, HOUSING_LENGTH).translate(0, -0.0565, 0);
   const lamp = new THREE.BoxGeometry(0.227, 0.03, LAMP_LENGTH).translate(0, -0.128, 0);
   const lip = new THREE.BoxGeometry(0.31, 0.018, HOUSING_LENGTH + 0.02).translate(0, -0.11, 0);
-  const paint = (geo: THREE.BufferGeometry, color: THREE.Color) => {
-    const colors = new Float32Array(geo.attributes.position!.count * 3);
-    for (let i = 0; i < colors.length; i += 3) colors.set([color.r, color.g, color.b], i);
+  // Per-vertex shading, no extra geometry: side faces run from `top` (in the ceiling's contact shade) to `bottom`
+  // (lit by the diffuser's bounce), up and down faces take `top`/`face`, so the case reads as satin metal, not a black rim.
+  const paint = (geo: THREE.BufferGeometry, top: THREE.Color, bottom: THREE.Color, face: THREE.Color) => {
+    const pos = geo.attributes.position!, nrm = geo.attributes.normal!;
+    geo.computeBoundingBox();
+    const y0 = geo.boundingBox!.min.y, y1 = geo.boundingBox!.max.y, c = new THREE.Color();
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const ny = nrm.getY(i);
+      if (ny < -0.5) c.copy(face);
+      else if (ny > 0.5) c.copy(top);
+      else c.copy(top).lerp(bottom, (y1 - pos.getY(i)) / Math.max(y1 - y0, 1e-6));
+      colors.set([c.r, c.g, c.b], i * 3);
+    }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     return geo;
   };
-  const merged = [paint(housing, new THREE.Color(0x3a4248).multiplyScalar(0.6)),
-    paint(lip, new THREE.Color(0xc0c8c8).multiplyScalar(0.35)),
-    paint(lamp, new THREE.Color(0xffe7be).multiplyScalar(2.3))];
+  const satin = new THREE.Color(0xb4b8b6), steel = new THREE.Color(0xd4d8d6), warm = new THREE.Color(0xffe7be);
+  const merged = [paint(housing, satin.clone().multiplyScalar(0.08), satin.clone().multiplyScalar(0.21), satin.clone().multiplyScalar(0.2)),
+    paint(lip, steel.clone().multiplyScalar(0.22), steel.clone().multiplyScalar(0.34), steel.clone().multiplyScalar(0.42)),
+    // The diffuser's sides glow less than its face: a soft rim instead of a hard bright box.
+    paint(lamp, warm.clone().multiplyScalar(1.25), warm.clone().multiplyScalar(1.6), warm.clone().multiplyScalar(2.3))];
   const geometry = new THREE.BufferGeometry();
   const parts = merged.map((g) => g.toNonIndexed());
   const count = parts.reduce((sum, g) => sum + g.attributes.position!.count, 0);
@@ -579,16 +599,30 @@ export function claddingTwin(material: THREE.MeshStandardMaterial, opts: Claddin
   const pier = opts.pierAccent === undefined ? null : new THREE.Color(opts.pierAccent).lerp(new THREE.Color(0x5a4f57), 0.35);
   const lin = (c: THREE.Color) => `vec3(${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)})`;
   const band = (lo: number, hi: number) => `smoothstep(${y(lo)}, ${y(lo + 0.006)}, astraY)*(1.-smoothstep(${y(hi)}, ${y(hi + 0.006)}, astraY))`;
+  // Brushed satin on the alloy kicks: fine horizontal grain in world metres, averaged out where it would alias.
+  const brushGLSL = /* glsl */ `
+    float astraHash(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*.1031); p3 += dot(p3, p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+    float astraBrush(vec3 w, vec3 nn){
+      vec2 al = vec2(-nn.z, nn.x);
+      al /= max(length(al), 1e-3);
+      float u = dot(w.xz, al), v = w.y*520.;
+      float s = .6*astraHash(vec2(floor(u*.8), floor(v)))+.4*astraHash(vec2(floor(u*.8+.5), floor(v*.37)));
+      return mix(s, .5, smoothstep(.5, 1.5, fwidth(v)));
+    }`;
   twin.onBeforeCompile = (shader, renderer) => {
     compile(shader, renderer);
     shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
       vec4 astraLocal = vec4(transformed, 1.);
+      vec3 astraNo = objectNormal;
       #ifdef USE_INSTANCING
         astraLocal = instanceMatrix*astraLocal;
+        astraNo = mat3(instanceMatrix)*astraNo;
       #endif
-      astraY = ${floorY === "uv" ? "uv.y*3.2" : "(modelMatrix*astraLocal).y"};
+      astraW = (modelMatrix*astraLocal).xyz;
+      astraWN = normalize(mat3(modelMatrix)*astraNo);
+      astraY = ${floorY === "uv" ? "uv.y*3.2" : "astraW.y"};
       ${pier ? "astraPierV = astraPier;" : ""}`).replace("void main() {",
-      `varying float astraY;\n${pier ? "attribute float astraPier;\nvarying float astraPierV;\n" : ""}void main() {`);
+      `varying float astraY;\nvarying vec3 astraW, astraWN;\n${pier ? "attribute float astraPier;\nvarying float astraPierV;\n" : ""}void main() {`);
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
       ${bands}
       ${skirt === null ? "" : `
@@ -601,8 +635,22 @@ export function claddingTwin(material: THREE.MeshStandardMaterial, opts: Claddin
       diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(new THREE.Color(0x425159).multiplyScalar(0.55))}, astraOnPier*${band(-0.05, 0.409)});
       diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(new THREE.Color(0xc0c8c8).multiplyScalar(0.6))}, astraOnPier*${band(0.409, 0.428)});
       diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(new THREE.Color(0xe3ad49))}, astraOnPier*${band(2.012, 2.057)});
-      diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(pier)}, astraOnPier*${band(2.087, 2.237)});` : ""}`)
-      .replace("void main() {", `varying float astraY;\n${pier ? "varying float astraPierV;\n" : ""}void main() {`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(pier)}, astraOnPier*${band(2.087, 2.237)});` : ""}
+      // Satin brushed alloy on the kick (and the pier base), the grain running along the wall.
+      float astraBr = astraBrush(astraW, astraWN)*.3-.15;
+      ${skirt === null ? "" : "diffuseColor.rgb *= 1.+astraSkirt*astraBr;"}
+      ${pier ? `diffuseColor.rgb *= 1.+astraOnPier*${band(-0.05, 0.409)}*astraBr;` : ""}
+      // Level-aware contact: a thin shadow line where the cladding meets its own walking surface, then a soft
+      // falloff up the first ~.6 m; vertical faces only, and nothing below the datum (other levels' walls).
+      float astraH = astraY-(${y(0)});
+      float astraVert = (1.-smoothstep(.4, .6, abs(astraWN.y)))*step(-.05, astraH);
+      float astraAa = max(fwidth(astraY), .002);
+      float astraC = (.8+.2*smoothstep(0., .6, astraH))*(1.-.38*(1.-smoothstep(.005, .02+astraAa, astraH)));
+      diffuseColor.rgb *= mix(1., astraC, astraVert);`)
+      .replace("void main() {", `varying float astraY;\nvarying vec3 astraW, astraWN;\n${pier ? "varying float astraPierV;\n" : ""}${brushGLSL}\nvoid main() {`);
+    // A slightly tighter sheen on the kick (never metallic: without an env map that would go black).
+    if (shader.fragmentShader.includes("float astraSkirt")) shader.fragmentShader = shader.fragmentShader.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor, min(roughnessFactor, .5), astraSkirt*.8);`);
   };
   twin.customProgramCacheKey = () => key() + "|" + opts.cacheKey + (pier ? "|pier" : "");
   twin.color.multiply(new THREE.Color(opts.tint));

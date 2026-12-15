@@ -30,7 +30,27 @@ const MATTE: ReadonlySet<GoodsKind> = new Set(["bag", "knits", "deli", "fruit"])
 const TINTED: Partial<Record<GoodsKind, readonly string[]>> = {
   bag: ["#7b2d26", "#c49a6c", "#2a2523", "#e8dccb", "#3a4a6b", "#5e6b4a"],
   knits: ["#ffffff", "#f3e6d4", "#dfe4ea", "#f6dede"],
+  // Near-white multipliers over the vertex colours: a neighbouring run of one counter reads as one batch or variety
+  // (warm sponge, strawberry rose, matcha, chestnut), not as a stamped copy.
+  cake: ["#ffffff", "#ffeedd", "#ffe2e4", "#f2f7dc", "#f1e2cc"],
+  puffs: ["#ffffff", "#ffe9cf", "#f7dcc0", "#fff3e4"],
+  macarons: ["#ffffff", "#ffe8ee", "#eaf6ee", "#f4ecff"],
+  wagashi: ["#ffffff", "#ffe6ea", "#eef5dc", "#f6e8d2"],
+  sushi: ["#ffffff", "#ffe9e0", "#fff3dc", "#f3ece4"],
+  bento: ["#ffffff", "#ffeedd", "#f3f1e6", "#ffe6dc"],
+  deli: ["#ffffff", "#fff0d8", "#e9f4dc", "#ffe4d6"],
+  fruit: ["#ffffff", "#fff0d0", "#ffe0d8", "#f2f4d6"],
+  plated: ["#ffffff", "#fff1e0", "#f2ece4"],
+  perfume: ["#ffffff", "#fbe9e6", "#ebeef7", "#f6f0dc"],
+  lipstick: ["#ffffff", "#f8e4e6", "#f3e9e0", "#ffeceb"],
 };
+
+/** Deterministic 0..1 hash of two integers. */
+function hash2(a: number, b: number) {
+  let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Item geometry: local frame, origin at the base centre, x along the counter, z across, metres.
@@ -59,18 +79,23 @@ const BUILDERS: Record<GoodsKind, Builder> = {
     part(box(0.03, 0.002, 0.012, 0.012, 0.13, 0.004), "#4d7a2f");
   },
   puffs(part) {
+    // Lacquer-edged board, a paper liner, and a fluted paper cup under each puff.
     part(box(0.27, 0.012, 0.2), "#3a2a22");
     part(box(0.25, 0.003, 0.18, 0, 0.012), "#f1e8da");
+    const crust = ["#d49a51", "#c78746", "#dfae66"];
     for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
       const x = (i - 1) * 0.08, z = (j - 0.5) * 0.085;
-      part(ball(0.033, x, 0.04, z, 0.78, 14), "#d49a51");
-      part(ball(0.022, x, 0.058, z, 0.6, 10), "#f8f2e7");
+      part(cyl(0.02, 0.02, x, 0.0145, z, 10, 0.03), "#e3d2b3");
+      part(ball(0.033, x, 0.042, z, 0.78, 14), crust[(i + j * 2) % 3]!);
+      part(ball(0.022, x, 0.06, z, 0.6, 10), "#f8f2e7");
     }
   },
   bento(part, rand) {
     part(box(0.25, 0.042, 0.18), "#141212");
     part(box(0.235, 0.004, 0.165, 0, 0.04), "#8e1b1b");
     part(box(0.1, 0.022, 0.15, -0.065, 0.026), "#f5f2ea");
+    part(box(0.004, 0.02, 0.165, -0.0095, 0.034), "#141212");
+    part(box(0.07, 0.003, 0.05, 0.06, 0.04, -0.045), "#4a8a3a");
     part(ball(0.009, -0.065, 0.05, 0, 1, 8), "#b3263a");
     part(box(0.065, 0.018, 0.055, 0.03, 0.03, -0.045), "#e57a50");
     part(box(0.05, 0.022, 0.04, 0.09, 0.03, -0.045), "#f2c94c");
@@ -80,6 +105,8 @@ const BUILDERS: Record<GoodsKind, Builder> = {
   sushi(part) {
     part(cyl(0.125, 0.012, 0, 0, 0, 28), "#1b1717");
     part(cyl(0.118, 0.002, 0, 0.012, 0, 28), "#2c2523");
+    part(new THREE.TorusGeometry(0.12, 0.004, 6, 28).rotateX(Math.PI / 2).translate(0, 0.013, 0), "#6e1a16");
+    part(box(0.215, 0.0025, 0.14, 0, 0.0125), "#5f8f3f");
     const tops = ["#e0573f", "#f08a5d", "#f4e9d8", "#c9302c", "#f7b733", "#f08a5d", "#e0573f", "#e9d6b7"];
     tops.forEach((hex, i) => {
       const x = ((i % 4) - 1.5) * 0.052, z = (i < 4 ? -1 : 1) * 0.034;
@@ -90,13 +117,16 @@ const BUILDERS: Record<GoodsKind, Builder> = {
     part(ball(0.012, -0.085, 0.022, 0.072, 0.6, 8), "#7aa246");
   },
   deli(part, rand) {
-    part(box(0.26, 0.042, 0.18), "#c9ccce");
-    part(box(0.24, 0.004, 0.16, 0, 0.04), "#9fa4a7");
-    part(ball(0.11, 0, 0.042, 0, 0.18, 16).scale(1, 1, 0.66), "#7aa246");
-    const bits = ["#d2382c", "#f2c230", "#d8b077", "#6b9b37", "#f4efe2", "#e46b2e"];
-    for (let i = 0; i < 22; i++) {
-      const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 0.085;
-      part(ball(0.009 + rand() * 0.008, Math.cos(a) * r, 0.055 + rand() * 0.01, Math.sin(a) * r * 0.62, 0.8, 8), bits[i % bits.length]!);
+    // Dark slate tray with a paper liner, three separate salads so light and dark food read apart.
+    part(box(0.26, 0.042, 0.18), "#2f2e2c");
+    part(box(0.24, 0.004, 0.16, 0, 0.04), "#ece5d6");
+    const mounds = [-0.075, 0, 0.075];
+    const base = ["#6f9a3c", "#d9a441", "#8a4a2c"];
+    const bits = [["#d2382c", "#f4efe2", "#a9cf6a"], ["#f2c230", "#f4efe2", "#e46b2e"], ["#d8b077", "#5b2f1c", "#c9772f"]];
+    mounds.forEach((mx, m) => part(ball(0.046, mx, 0.044, 0, 0.55, 14).scale(1, 1, 1.35), base[m]!));
+    for (let i = 0; i < 21; i++) {
+      const m = i % 3, a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 0.032;
+      part(ball(0.008 + rand() * 0.006, mounds[m]! + Math.cos(a) * r, 0.062 + rand() * 0.004, Math.sin(a) * r * 1.3, 0.8, 8), bits[m]![(i / 3 | 0) % 3]!);
     }
   },
   fruit(part) {
@@ -157,7 +187,9 @@ const BUILDERS: Record<GoodsKind, Builder> = {
     }
   },
   perfume(part) {
-    part(box(0.24, 0.016, 0.11), "#f5f1ea");
+    part(box(0.24, 0.016, 0.11), "#e6dccd");
+    part(box(0.24, 0.005, 0.005, 0, 0.016, 0.0525), "#b8924a");
+    part(box(0.24, 0.005, 0.005, 0, 0.016, -0.0525), "#b8924a");
     const tints = ["#e8b3a8", "#d9c27a", "#b8c7d9"];
     tints.forEach((hex, i) => {
       const x = (i - 1) * 0.075, h = 0.06 + (i % 2) * 0.018;
@@ -167,7 +199,8 @@ const BUILDERS: Record<GoodsKind, Builder> = {
     });
   },
   lipstick(part) {
-    part(box(0.27, 0.022, 0.08), "#f2f2f2");
+    part(box(0.27, 0.022, 0.08), "#e8dfd2");
+    part(box(0.27, 0.006, 0.006, 0, 0.022, 0.037), "#b8924a");
     part(box(0.27, 0.06, 0.01, 0, 0.022, -0.036), "#1f1f1f");
     const reds = ["#9b1b30", "#c2185b", "#e35d6a", "#b5523b", "#7d2033", "#e88d8d", "#c0392b", "#8e3b46"];
     reds.forEach((hex, i) => {
@@ -299,6 +332,12 @@ function fixtureParts(kind: GoodsKind, highQuality: boolean, part: FixturePart) 
     case "tray": {
       part(box(L + 0.004, 0.004, W + 0.004), "metal", CHAMPAGNE);
       part(box(L, H, W), "base", spec.base);
+      // Thin lacquer (fruit: hinoki) lip around the tray edge, inside the pad ring.
+      const t = 0.006, lip = kind === "fruit" ? "#b89466" : "#3a241a";
+      for (const s of [1, -1]) {
+        part(box(L, 0.005, t, 0, H, s * (W / 2 - t / 2)), "base", lip);
+        part(box(t, 0.005, W - 2 * t, s * (L / 2 - t / 2), H, 0), "base", lip);
+      }
       break;
     }
     case "mirror": {
@@ -545,7 +584,7 @@ export function buildGoods(placements: readonly Placement[], highQuality: boolea
   const byKind = new Map<GoodsKind, Placement[]>();
   for (const p of placements) (byKind.get(p.kind) ?? byKind.set(p.kind, []).get(p.kind)!).push(p);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  const tint = new THREE.Color();
+  const tint = new THREE.Color(), scaleV = new THREE.Vector3();
   const finishParts: Record<Bucket, THREE.BufferGeometry[]> = { base: [], metal: [], mirror: [], glass: [], glow: [] };
   const poolMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), pools, Math.max(1, placements.length));
   geometries.push(poolMesh.geometry);
@@ -567,12 +606,27 @@ export function buildGoods(placements: readonly Placement[], highQuality: boolea
       q.setFromAxisAngle(up, p.yaw);
       // Lift off the counter top by a hair so the base never flickers into it.
       m.compose(v.set(p.x, p.y + 0.001, p.z), q, s);
-      for (const [bucket, parts] of template) for (const g of parts) finishParts[bucket].push(g.clone().applyMatrix4(m));
+      // Each fixture's base finish shades a few percent by batch so repeated trays and cases do not read as copies.
+      const shade = 0.93 + 0.1 * hash2(Math.round(p.x * 40), Math.round(p.z * 40));
+      for (const [bucket, parts] of template) for (const g of parts) {
+        const c = g.clone().applyMatrix4(m);
+        if (bucket === "base") {
+          const col = c.getAttribute("color") as THREE.BufferAttribute;
+          for (let k = 0; k < col.count; k++) col.setXYZ(k, Math.min(1, col.getX(k) * shade), Math.min(1, col.getY(k) * shade), Math.min(1, col.getZ(k) * shade));
+        }
+        finishParts[bucket].push(c);
+      }
       poolMesh.setMatrixAt(poolCount++, m.compose(v.set(p.x, p.y + 0.0012, p.z), q, footprint));
-      m.compose(v.set(p.x, p.y + lift + 0.002, p.z), q, s);
+      // Slight per-item size variation (never wider than the fixture allows).
+      const jx = hash2(Math.round(p.x * 61), Math.round(p.z * 61) + 5);
+      m.compose(v.set(p.x, p.y + lift + 0.002, p.z), q, scaleV.set(0.95 + 0.05 * jx, 0.96 + 0.08 * (1 - jx), 0.95 + 0.05 * (1 - jx)));
       mesh.setMatrixAt(i, m);
-      if (tints) mesh.setColorAt(i, tint.set(tints[(i * 7 + 3) % tints.length]!));
-      else mesh.setColorAt(i, tint.setScalar(0.93 + ((i * 37) % 11) / 80));
+      if (tints) {
+        // Neighbouring items share a variety (1.4 m cells); a minority step to the next one.
+        const group = hash2(Math.floor(p.x / 1.4), Math.floor(p.z / 1.4) + kind.length * 17);
+        const step = hash2(Math.round(p.x * 50), Math.round(p.z * 50)) < 0.28 ? 1 : 0;
+        mesh.setColorAt(i, tint.set(tints[(Math.floor(group * tints.length) + step) % tints.length]!));
+      } else mesh.setColorAt(i, tint.setScalar(0.93 + ((i * 37) % 11) / 80));
     });
     for (const parts of template.values()) parts.forEach(g => g.dispose());
     mesh.instanceMatrix.needsUpdate = true;
