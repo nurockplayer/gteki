@@ -302,6 +302,30 @@ describe("store atlas entrance card and interior cleanup", () => {
     expect({ origin: a.s.origin, destination: a.s.destination, route: a.s.route }).toEqual(before);
   });
 
+  it("a failing mount or frame disposes the new overlay, shows the retry state and keeps the session and route", () => {
+    const a = app();
+    openAtlas(a, { storeId: store.id, level: "3F" });
+    const setAccess = vi.fn();
+    (a.atlas as { panel: unknown }).panel = { setAccess, setLang: vi.fn(), selection: null };
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const bad = overlay();
+    bad.dispose.mockImplementation(() => { throw new Error("dispose"); });
+    const mount = vi.fn().mockImplementationOnce(() => { throw new Error("mount"); }).mockImplementationOnce(() => bad);
+    const session = { data: access, mount, view: null as unknown, door: 0 };
+    Object.assign(a.atlas as object, { access: session });
+    const before = { origin: a.s.origin, destination: a.s.destination, route: a.s.route };
+    a.showAtlasDoor(a.atlas, 0);
+    expect(setAccess).toHaveBeenLastCalledWith("error");
+    expect(session.view).toBeNull();
+    (a.explorer as { frameAll: ReturnType<typeof vi.fn> }).frameAll.mockImplementationOnce(() => { throw new Error("frame"); });
+    a.showAtlasDoor(a.atlas, 0);
+    expect(bad.dispose).toHaveBeenCalledTimes(1);
+    expect(session.view).toBeNull();
+    expect(setAccess).toHaveBeenCalledTimes(2);
+    expect((a.atlas as { access: unknown }).access).toBe(session);
+    expect({ origin: a.s.origin, destination: a.s.destination, route: a.s.route }).toEqual(before);
+  });
+
   it("closing the directory disposes the door overlay and closes the interior; a later open starts clean", () => {
     const a = app();
     openAtlas(a, { storeId: store.id, level: "1F" });

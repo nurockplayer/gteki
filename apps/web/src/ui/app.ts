@@ -1088,7 +1088,7 @@ export class App {
     const access = a.access;
     if (!access?.data || !access.mount) return;
     try { access.view?.dispose(); } catch (error) { console.warn("store access overlay dispose failed", error); }
-    access.view = null;
+    finally { access.view = null; }
     access.door = index;
     // The whole authored approach (door 0 only, existing points only) joins the door close-up box.
     const path = index === 0 && full ? access.data.approach : undefined;
@@ -1102,6 +1102,11 @@ export class App {
       }
     } catch (error) {
       console.warn("store access overlay failed", error);
+      // A half-built overlay never stays (a language switch would restore it); the card shows its retry state.
+      const failed = access.view;
+      try { failed?.dispose(); } catch (disposeError) { console.warn("store access overlay dispose failed", disposeError); }
+      finally { access.view = null; }
+      a.panel?.setAccess("error");
     }
   }
 
