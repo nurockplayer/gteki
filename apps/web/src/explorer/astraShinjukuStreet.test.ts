@@ -9,7 +9,7 @@ it("keeps the Exit 1 handrail near clip through the rally finish swap", () => {
   const trim = new THREE.MeshStandardMaterial({ name: "gteki_exit1_trim" });
   trim.clippingPlanes = [clip];
   trim.userData.openingNearClip = clip;
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(), trim);
+  const rail: THREE.Mesh = new THREE.Mesh(new THREE.BoxGeometry(), trim);
   const kit = new THREE.Group();
   kit.name = "exit1-baked-look";
   kit.add(rail, new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ name: "gteki_exit1_steel" })));
