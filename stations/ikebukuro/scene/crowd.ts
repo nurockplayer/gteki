@@ -1155,17 +1155,15 @@ export function buildCrowd(
             float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             if (ign >= crowdFade) discard;
           }`)
-        // Dark wool / hair / bags: at 1-3 % albedo the overhead strips leave them flat black next to lit skin.
-        // Lift only low albedos (a multiplicative gain that is monotonic in luminance and ~1 above 0.15, so hue,
-        // whites, skin and mid tones keep their values), shaped by the real normal: more where the overhead key
-        // lands and a soft fibre rim at grazing angles. It scales albedo, so env light, baked AO and GTAO still
-        // govern it; nothing glows. Identical code in every material: both tiers share their cache keys.
+        // The strip lights leave navy coats almost black at Central B1. Shape a cool weave highlight
+        // with the normal, only at low albedos. Both tiers still receive the station's light and AO.
         .replace("#include <lights_physical_fragment>", `
           float crowdDark = exp(-dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / 0.035);
           vec3 crowdUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
           float crowdKey = dot(normal, crowdUp);
           float crowdRim = 1.0 - clamp(dot(normal, isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition)), 0.0, 1.0);
-          diffuseColor.rgb *= 1.0 + 2.2 * crowdDark * max(0.4, 0.8 + 0.3 * crowdKey + 0.45 * crowdRim * crowdRim * (0.6 + 0.4 * crowdKey));
+          vec3 crowdWeave = 3.5 * diffuseColor.rgb + vec3(0.028, 0.031, 0.035);
+          diffuseColor.rgb += crowdWeave * crowdDark * max(0.4, 0.8 + 0.3 * crowdKey + 0.45 * crowdRim * crowdRim * (0.6 + 0.4 * crowdKey));
           #include <lights_physical_fragment>`)
         // Floor bounce: the lit floor returns part of the overhead light to down-facing cloth (view factor of the
         // floor plane, ~0.25 albedo). Taken from the envMap's own up-facing irradiance, so a dark zone stays dark.

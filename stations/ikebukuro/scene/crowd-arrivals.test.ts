@@ -111,9 +111,14 @@ describe("preferred arrival starts", () => {
     expect(speed(near)).toBeGreaterThan(0); // still easing in, not a sudden halt
 
     // Stopped 1 m short of the gate at x = 40, and holds there while the gate line is served.
-    const stop = frames.find((i) => xs[i]! >= 38.99)!;
-    expect(xs[stop]!).toBeLessThan(39.001);
-    for (let i = stop; i < stop + 60 * 3; i++) expect(xs[i]!).toBeCloseTo(39, 2);
+    // First actually stationary frame (same position as the previous one) on the flat approach, before the gate.
+    const stop = frames.find((i) => xs[i - 1]! >= 38.9 && xs[i] === xs[i - 1])!;
+    expect(stop).toBeDefined();
+    expect(xs[stop]!).toBeCloseTo(39, 3);
+    for (let i = stop; i < stop + 60 * 3; i++) expect(xs[i]).toBe(xs[stop]);
+    const leave = frames.find((i) => i > stop && xs[i] !== xs[stop])!;
+    expect(leave).toBeDefined();
+    expect(leave - stop).toBeLessThanOrEqual(Math.ceil(60 * 4.1));
 
     // Then it walks through to the gate.
     expect(Math.max(...xs)).toBeGreaterThan(39.5);
