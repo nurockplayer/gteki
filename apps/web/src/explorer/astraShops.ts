@@ -6,6 +6,15 @@
 // the counter strips (kit_shop_strip.ts) stay as built, and the dressing hangs on their own groups so it shows and
 // hides with them. Everything stays within 0.4 m of the shopfront, inside the band the kit's own A-boards and stall
 // props already use. One instanced draw per finish and shape for each dressed group.
+//
+// Vitrines (2026-12-15 JST): each placeholder counter carries a glazed showcase instead of an open riser: a dark
+// bronze lid with a warm lit reveal under its front edge, slim brushed-nickel mullions and shoe rails, a front and
+// side panes in a clear glass with a controlled diagonal sheen and edge tint, a deck and a stepped rear shelf at two
+// depths (so the goods slide against the glass and the kit's window card behind them), nickel price rails with
+// blank cards on both tiers, and a warm light pool with a contact shade under each tier's goods. The glazed bays
+// (window pieces) of placeholder and real shops get an inset reveal: dark returns from the kit glass forward to a
+// nickel bezel, with a warm lit line hidden under the head return. Doors and the opening stalls' casework keep
+// their own fronts.
 import * as THREE from "three";
 import type { KitManifest } from "../../../../stations/ikebukuro/scene/kit.ts";
 import {
@@ -32,9 +41,13 @@ const POSTER = FOOD;
 const STOCK = [0xc2864a, 0xf3deb2, 0xe39b47, 0xad4e39, 0x6d966b, 0xc1b390, 0x353e57, 0x86a4a2];
 const C = {
   lip: 0x3b322c, line: 0xffd9a0, body: 0x76523b, kick: 0x2c241f, slatA: 0xb38552, slatB: 0x916c42, top: 0xe1c7a4,
-  counterLit: 0xffc371, riser: 0x5a4032, shelf: 0x422f26, shelfLit: 0xffbe6e, card: 0xfff6cc, rod: 0x2f2a27,
+  counterLit: 0xffc371, shelf: 0x422f26, card: 0xfff6cc, rod: 0x2f2a27,
   shade: 0xc77c40, lamp: 0xffcc72, hem: 0xffd487, casing: 0x3b2f28,
+  // Vitrine and reveal: warm neutrals, brushed nickel, dark bronze; the lit reveal stays below a flat glow.
+  nickel: 0xb8b3a8, bronze: 0x2f2925, deck: 0xe6d9c3, returnDark: 0x2a2623, reveal: 0xcfb089, pool: 0x8a6a44,
 };
+/** The kit glazing piece's visible glass (kit_shops.ts INTERIOR_RECTS, piece units: x, then y from the floor). */
+const GLAZING_GLASS: readonly [number, number, number, number] = [-1.17, 1.17, 0.33, 2.13];
 
 const data = new Map<string, ShopData>();
 
@@ -65,9 +78,84 @@ export const shopData = (station: string): ShopData | undefined => data.get(stat
 // Instanced parts, in a local frame: x along the front, y up, z out of the wall.
 
 type Part = { m: THREE.Matrix4; c: THREE.Color };
-type Shape = "box" | "rod";
+/** box/rod: rally finish; pane: vitrine glass (thin box); glow: a flat floor-up quad, warm pool or (black) contact shade. */
+type Shape = "box" | "rod" | "pane" | "glow";
 
-class Parts {
+const instancedVertex = /* glsl */ `
+  varying vec3 col, n, world, vLocal, nLocal;
+  varying vec2 vUv;
+  void main(){
+    vec4 local = vec4(position,1.);
+    vec3 nrm = normal;
+    #ifdef USE_INSTANCING
+      local = instanceMatrix*local;
+      nrm = mat3(instanceMatrix)*nrm;
+    #endif
+    col = vec3(1.);
+    #ifdef USE_INSTANCING_COLOR
+      col = instanceColor;
+    #endif
+    vLocal = position; nLocal = normal; vUv = uv;
+    vec4 wp = modelMatrix*local;
+    world = wp.xyz;
+    n = normalize(mat3(modelMatrix)*nrm);
+    gl_Position = projectionMatrix*viewMatrix*wp;
+  }`;
+
+/**
+ * Vitrine glass: nearly clear, a fresnel rise at grazing angles, one soft diagonal sheen and a thin second streak
+ * across each pane (in the pane's own unit square, so every pane carries the same composed highlight), the soffit's
+ * luminaire rows in the reflection, and a faint green polished edge. Never milky: 3.5 % veil face on.
+ */
+export function vitrineGlass(name: string): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    name, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: instancedVertex,
+    fragmentShader: /* glsl */ `
+      varying vec3 col, n, world, vLocal, nLocal;
+      void main(){
+        vec3 N = normalize(n); if (!gl_FrontFacing) N = -N;
+        vec3 V = normalize(cameraPosition-world), R = reflect(-V,N);
+        float f = pow(1.-abs(dot(V,N)),4.);
+        vec3 a = abs(nLocal);
+        vec2 q = a.x>.5 ? vLocal.zy : a.y>.5 ? vLocal.xz : vLocal.xy;
+        float diag = q.x*.42+q.y;
+        float sheen = exp(-pow((diag-.16)*7.,2.))*.5 + exp(-pow((diag+.2)*24.,2.))*.28;
+        float rows = exp(-abs(R.y-.55)*16.)*(.6+.4*sin(R.x*40.+R.z*23.));
+        float edge = smoothstep(.482,.5,max(abs(q.x),abs(q.y)));
+        vec3 c = mix(vec3(1.,.975,.935)*(.72+.28*max(rows,0.)), vec3(.56,.68,.62), edge);
+        float alpha = .035+.3*f+.13*sheen+.16*max(rows,0.)+.4*edge;
+        gl_FragColor = vec4(c, clamp(alpha,0.,.72));
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/**
+ * Pools and contact shades in one premultiplied draw (out = src + dst·(1 − a)): a coloured instance adds a warm
+ * rounded pool, a black one darkens the deck under the goods line. Flat quads facing up, a hair over their surface.
+ */
+export function poolMaterial(name: string): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    name, transparent: true, depthWrite: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: instancedVertex,
+    fragmentShader: /* glsl */ `
+      varying vec3 col, n, world, vLocal, nLocal;
+      varying vec2 vUv;
+      void main(){
+        vec2 q = abs(vUv*2.-1.);
+        float r = pow(pow(q.x,6.)+pow(q.y,2.),.5);
+        float f = 1.-smoothstep(0.,1.,r); f *= f;
+        bool shade = col.r+col.g+col.b < .02;
+        gl_FragColor = shade ? vec4(0.,0.,0.,.5*f) : vec4(col*f, 0.);
+      }`,
+  });
+}
+
+/** Instanced look-only parts in a local frame (`frame`), built as one draw per shape and finish. */
+export class Parts {
   readonly sets = new Map<`${Shape}:${RallyFinish}`, Part[]>();
   frame = new THREE.Matrix4();
   private readonly t = new THREE.Matrix4();
@@ -93,14 +181,33 @@ class Parts {
     this.s.set(r * 2, h, r * 2);
     this.push("rod", "paint", color);
   }
+  /** A vitrine pane: a thin box of glass from its extents. */
+  pane(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
+    this.p.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    this.s.set(x1 - x0, y1 - y0, z1 - z0);
+    this.push("pane", "glass", 0xffffff);
+  }
+  /** A level pool (warm colour) or contact shade (black) on the surface at y, over x0…x1 and z0…z1. */
+  glow(x0: number, x1: number, y: number, z0: number, z1: number, color: THREE.ColorRepresentation) {
+    this.p.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+    this.s.set(x1 - x0, 1, z1 - z0);
+    this.push("glow", "lit", color);
+  }
   get count() { let n = 0; for (const list of this.sets.values()) n += list.length; return n; }
 
   /** One instanced draw per shape and finish; look only, the skin leaves them alone. */
   build(name: string): THREE.InstancedMesh[] {
-    return [...this.sets].map(([key, parts]) => {
+    // Opaque first, then glass, then the pools (drawn over the decks, under nothing that writes depth after them).
+    const order: Shape[] = ["box", "rod", "glow", "pane"];
+    return [...this.sets].sort(([a], [b]) => order.indexOf(a.split(":")[0] as Shape) - order.indexOf(b.split(":")[0] as Shape)).map(([key, parts]) => {
       const [shape, finish] = key.split(":") as [Shape, RallyFinish];
-      const geometry = shape === "box" ? new THREE.BoxGeometry() : new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
-      const mesh = new THREE.InstancedMesh(geometry, rallyFinish(finish, 0xffffff, { name: `${name}-${key}` }), parts.length);
+      const geometry = shape === "box" || shape === "pane" ? new THREE.BoxGeometry()
+        : shape === "glow" ? new THREE.PlaneGeometry().rotateX(-Math.PI / 2) : new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
+      const material = shape === "pane" ? vitrineGlass(`${name}-${key}`) : shape === "glow" ? poolMaterial(`${name}-${key}`)
+        : rallyFinish(finish, 0xffffff, { name: `${name}-${key}` });
+      const mesh = new THREE.InstancedMesh(geometry, material, parts.length);
+      if (shape === "glow") mesh.renderOrder = 1;
+      if (shape === "pane") mesh.renderOrder = 2;
       parts.forEach(({ m, c }, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); });
       mesh.computeBoundingSphere();
       mesh.name = `${name}:${key}`;
@@ -190,15 +297,71 @@ function counter(parts: Parts, display: string, x0: number, x1: number) {
   }
   parts.box(x0 - 0.025, x1 + 0.025, H - 0.055, H, back, front + 0.04, C.top);
   parts.box(x0, x1, H - 0.075, H - 0.055, front + 0.02, front + 0.034, C.counterLit, "lit");
-  // A stepped riser at the back of the top: a second shelf of stock under its own lit lip.
-  const riser = H + 0.15;
-  parts.box(x0 + 0.02, x1 - 0.02, H, riser, back, back + 0.09, C.riser);
-  parts.box(x0 + 0.01, x1 - 0.01, riser, riser + 0.02, back, back + 0.115, C.shelf);
-  parts.box(x0 + 0.03, x1 - 0.03, riser - 0.016, riser - 0.004, back + 0.1, back + 0.112, C.shelfLit, "lit");
-  stock(parts, display, x0 + 0.04, x1 - 0.04, H, (back + 0.1 + front + 0.02) / 2, 0.13);
-  stock(parts, display, x0 + 0.05, x1 - 0.05, riser + 0.02, back + 0.055, 0.09);
-  // Blank price cards on the front edge (no text).
-  for (let x = x0 + 0.12; x < x1 - 0.08; x += 0.3) parts.box(x - 0.035, x + 0.035, H + 0.004, H + 0.044, front + 0.026, front + 0.032, C.card);
+  vitrine(parts, display, x0 + 0.02, x1 - 0.02, H);
+}
+
+/** Vitrine depths in the bay frame (z out of the wall): the case stands on the counter top, inside the 0.4 m band. */
+export const VITRINE = { back: 0.112, front: 0.366, height: 0.44, shelf: 0.17, lidDepth: 0.13 } as const;
+
+/**
+ * A glazed showcase on the counter from x0 to x1, standing on y: a deck and a stepped rear shelf of goods at two
+ * depths, nickel price rails with blank cards, warm pools with a contact shade under each goods line, a dark bronze
+ * lid over the back with a warm lit reveal under its front edge, front and side panes and slim nickel mullions.
+ */
+function vitrine(parts: Parts, display: string, x0: number, x1: number, y: number) {
+  const { back: zb, front: zf, height, shelf, lidDepth } = VITRINE;
+  const top = y + height, deck = y + 0.008, shelfY = y + shelf, w = x1 - x0;
+  // Deck, rear shelf on its nickel posts, bronze lid with the lit reveal under its front edge.
+  parts.box(x0 + 0.006, x1 - 0.006, y, deck, zb, zf - 0.006, C.deck);
+  parts.box(x0 + 0.012, x1 - 0.012, shelfY - 0.012, shelfY, zb + 0.004, zb + 0.115, C.shelf);
+  parts.box(x0, x1, top - 0.02, top, zb, zb + lidDepth, C.bronze);
+  parts.box(x0 + 0.03, x1 - 0.03, top - 0.026, top - 0.02, zb + lidDepth - 0.026, zb + lidDepth - 0.006, C.reveal, "lit");
+  // Glass: the front, both ends and the top in front of the lid; nickel shoe and head rails, corner and mid mullions.
+  parts.pane(x0 + 0.01, x1 - 0.01, deck, top - 0.012, zf - 0.006, zf - 0.002);
+  for (const x of [x0 + 0.002, x1 - 0.006]) parts.pane(x, x + 0.004, deck, top - 0.004, zb + 0.012, zf - 0.012);
+  parts.pane(x0 + 0.01, x1 - 0.01, top - 0.006, top - 0.002, zb + lidDepth, zf - 0.012);
+  parts.box(x0, x1, y, deck + 0.012, zf - 0.014, zf, C.nickel, "alloy");
+  parts.box(x0, x1, top - 0.012, top, zf - 0.012, zf, C.nickel, "alloy");
+  const bays = Math.max(1, Math.ceil(w / 0.95));
+  for (let k = 0; k <= bays; k++) {
+    const x = x0 + (k * w) / bays, half = k === 0 || k === bays ? 0.006 : 0.004;
+    const [a, b] = k === 0 ? [x0, x0 + 0.012] : k === bays ? [x1 - 0.012, x1] : [x - half, x + half];
+    parts.box(a, b, deck, top - 0.012, zf - 0.012, zf, C.nickel, "alloy");
+    if (k === 0 || k === bays) parts.box(a, b, y, top - 0.02, zb, zb + 0.012, C.nickel, "alloy");
+  }
+  // Goods: the deck line in front, the shelf line behind and above it (real parallax against the front pane).
+  const deckZ = (zb + lidDepth + zf - 0.03) / 2;
+  stock(parts, display, x0 + 0.05, x1 - 0.05, deck, deckZ, 0.1);
+  stock(parts, display, x0 + 0.05, x1 - 0.05, shelfY, zb + 0.06, 0.08);
+  // Price rails just behind the front pane and on the shelf edge, with blank cards (no text).
+  parts.box(x0 + 0.02, x1 - 0.02, deck, deck + 0.022, zf - 0.03, zf - 0.022, C.nickel, "alloy");
+  parts.box(x0 + 0.02, x1 - 0.02, shelfY - 0.032, shelfY - 0.01, zb + 0.115, zb + 0.122, C.nickel, "alloy");
+  for (let x = x0 + 0.1; x < x1 - 0.06; x += 0.24) {
+    parts.box(x - 0.03, x + 0.03, deck + 0.002, deck + 0.026, zf - 0.022, zf - 0.019, C.card);
+    parts.box(x - 0.03, x + 0.03, shelfY - 0.03, shelfY - 0.008, zb + 0.122, zb + 0.125, C.card);
+  }
+  // Warm pools where the lid's reveal falls, contact shades under each goods line.
+  parts.glow(x0 + 0.015, x1 - 0.015, deck + 0.0012, deckZ - 0.06, deckZ + 0.06, 0x000000);
+  parts.glow(x0 + 0.015, x1 - 0.015, deck + 0.0016, zb + 0.06, zf - 0.008, C.pool);
+  parts.glow(x0 + 0.02, x1 - 0.02, shelfY + 0.0012, zb + 0.02, zb + 0.1, 0x000000);
+  parts.glow(x0 + 0.02, x1 - 0.02, shelfY + 0.0016, zb + 0.006, zb + 0.112, C.pool);
+}
+
+/**
+ * The glazed bay's inset reveal (bay frame, half width hw, glass scale sy): dark returns from the kit glass forward to
+ * a nickel bezel, a nickel sill return, and a warm lit line under the head return that grazes the glass. Stays in
+ * front of the kit's glass (z ≥ 0.052) and behind the counter (z < 0.104).
+ */
+function reveal(parts: Parts, sx: number, sy: number) {
+  const [l, r, b, t] = GLAZING_GLASS, x0 = l * sx, x1 = r * sx, y0 = b * sy, y1 = t * sy;
+  const z0 = 0.052, z1 = 0.098, e = 0.012, bezel = 0.014;
+  parts.box(x0, x1, y1 - e, y1, z0, z1, C.returnDark);
+  parts.box(x0 + 0.02, x1 - 0.02, y1 - e - 0.006, y1 - e, z0 + 0.004, z1 - 0.008, C.reveal, "lit");
+  for (const [a, c] of [[x0, x0 + e], [x1 - e, x1]] as const) parts.box(a, c, y0, y1 - e, z0, z1, C.returnDark);
+  parts.box(x0 + e, x1 - e, y0, y0 + e, z0, z1, C.nickel, "alloy");
+  parts.box(x0 - bezel, x1 + bezel, y1, y1 + bezel, z1 - 0.01, z1, C.nickel, "alloy");
+  for (const [a, c] of [[x0 - bezel, x0], [x1, x1 + bezel]] as const) parts.box(a, c, y0 - bezel, y1 + bezel, z1 - 0.01, z1, C.nickel, "alloy");
+  parts.box(x0 - bezel, x1 + bezel, y0 - bezel, y0, z1 - 0.01, z1, C.nickel, "alloy");
 }
 
 /** A pendant task light hung from the soffit lip over the counter. */
@@ -220,7 +383,7 @@ function noren(parts: Parts, accent: THREE.Color, x0: number, x1: number, lipBot
   }
 }
 
-interface RowStats { rows: number; signs: number; counters: number; noren: number; pendants: number }
+interface RowStats { rows: number; signs: number; counters: number; noren: number; pendants: number; vitrines: number; reveals: number }
 
 function dressRows(group: THREE.Object3D, d: ShopData, parts: Parts, stats: RowStats) {
   const bays = group.userData.shopBays as Bay[];
@@ -269,9 +432,17 @@ function dressRows(group: THREE.Object3D, d: ShopData, parts: Parts, stats: RowS
       stats.signs++;
     }
 
-    // Counters, pendants and curtains: placeholder shops only (real tenants keep their own doors), and not the
-    // opening stalls, whose casework and props already stand in front of the glass.
-    if (shop.kind === "real" || shop.openingStall !== undefined) continue;
+    // Inset reveals on the glazed bays of placeholder and real shops; the opening stalls keep their own casework.
+    if (shop.openingStall !== undefined) continue;
+    for (const { bay, p: placement } of list) {
+      if (d.pieces[placement.piece]!.use !== SHOP_USE.glazing) continue;
+      parts.frame.copy(bay.matrixWorld);
+      reveal(parts, placement.sx, placement.sy);
+      stats.reveals++;
+    }
+
+    // Counters, pendants and curtains: placeholder shops only (real tenants keep their own doors).
+    if (shop.kind === "real") continue;
     const order = new Map<Bay, number>(list.map(({ bay }, k) => [bay, k]));
     for (const { bay, p: placement } of list) {
       const k = order.get(bay)!, hb = bay.box.max.x;
@@ -283,6 +454,7 @@ function dressRows(group: THREE.Object3D, d: ShopData, parts: Parts, stats: RowS
       const [x0, x1] = !door ? [-hb + 0.14, hb - 0.14] : posterSide > 0 ? [-hb + 0.08, -0.02] : [0.02, hb - 0.08];
       counter(parts, shop.display, x0, x1);
       stats.counters++;
+      stats.vitrines++;
       const lamps = Math.max(2, Math.round((x1 - x0) / 0.7));
       for (let i = 0; i < lamps; i++) pendant(parts, x0 + (i + 0.5) * (x1 - x0) / lamps, lipBottom - 0.012);
       stats.pendants += lamps;
@@ -352,7 +524,7 @@ export function dressShops(root: THREE.Object3D, d: ShopData | undefined): (() =
   });
   if (!groups.length && !strips.length) return null;
   const added: THREE.InstancedMesh[] = [], marked: THREE.Object3D[] = [];
-  const stats: RowStats & { strips: number; fascias: number; instances: number; draws: number } = { rows: 0, signs: 0, counters: 0, noren: 0, pendants: 0, strips: 0, fascias: 0, instances: 0, draws: 0 };
+  const stats: RowStats & { strips: number; fascias: number; instances: number; draws: number } = { rows: 0, signs: 0, counters: 0, noren: 0, pendants: 0, vitrines: 0, reveals: 0, strips: 0, fascias: 0, instances: 0, draws: 0 };
   const attach = (parent: THREE.Object3D, parts: Parts, name: string) => {
     stats.instances += parts.count;
     for (const mesh of parts.build(name)) { parent.add(mesh); added.push(mesh); stats.draws++; }

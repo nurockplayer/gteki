@@ -14,7 +14,8 @@ import ikebukuroTenants from "../../../../stations/ikebukuro/gteki/tenants.json"
 import { ikebukuroDepatoLayouts, previewBundle } from "../../../../stations/ikebukuro/scene/depato/pilot.ts";
 import { buildDepatoInterior } from "../../../../stations/ikebukuro/scene/depato/interior.ts";
 import { buildTobuInterior } from "../../../../stations/ikebukuro/scene/depato/tobu-interior.ts";
-import { dressDepato } from "./astraDepato.ts";
+import floorData from "../../../../stations/shinjuku/data/depato-floors.json";
+import { aisleCampaign, bayGoods, dressDepato } from "./astraDepato.ts";
 
 // The dressed Keio 1F must stay inside the phone arrival budget the undressed floor is held to
 // (stations/shinjuku/scene/depato-keio1.test.ts), and the restore must give back the builder's own floor.
@@ -265,6 +266,67 @@ it.each([["keio-shinjuku", "2F"], ["keio-shinjuku", "3F"], ["newoman-shinjuku", 
     restore();
   } finally {
     interior.dispose();
+    vi.unstubAllGlobals();
+  }
+});
+
+// A bay's goods and a floor's aisle-end campaign follow the floor guide's listed categories: Keio 2F (accessories
+// and cosmetics) and 3F (women's fashion) must not read as the same floor.
+it("reads bay goods and the aisle-end campaign from the listed categories", () => {
+  expect(bayGoods("化粧品、美容グッズ")).toBe("cosmetics");
+  expect(bayGoods("ハンドバッグ、アクセサリー、婦人洋品")).toBe("small-goods");
+  expect(bayGoods("婦人服、ハンドバッグ、アクセサリー")).toBe("garments");
+  expect(bayGoods(null)).toBe("garments");
+  const keio = floorData.stores.find(store => store.id === "keio-shinjuku")!;
+  const categories = (level: string) => keio.floors.find(floor => floor.level === level)!.tenants.map(tenant => tenant.category ?? null);
+  expect(aisleCampaign(categories("2F"))).not.toBe(aisleCampaign(categories("3F")));
+});
+
+// The live registry is per root: dressing a second station root must not release what the first root added.
+it("keeps each root's dressing independent", () => {
+  const station = parseStationFiles(ikebukuroManifest, ikebukuroGraph, ikebukuroPois, ikebukuroTenants);
+  if (!station.ok) throw new Error("Ikebukuro station files failed validation");
+  const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "tobu-ikebukuro")!;
+  const ctx = { THREE, bundle: previewBundle(station.bundle), enuToRenderer, quality: "low", previewNext: true } as SceneContext;
+  vi.stubGlobal("document", {
+    createElement: () => ({ width: 1, height: 1, getContext: () => ({
+      font: "", measureText: (v: string) => ({ width: v.length * 20 }), fillRect() {}, fillText() {},
+    }) }),
+  });
+  const a = buildTobuInterior(ctx, plan), b = buildTobuInterior(ctx, plan);
+  const rootA = new THREE.Group().add(a.root), rootB = new THREE.Group().add(b.root);
+  try {
+    // The builder defers its floor content until the avatar and camera place it: open both on 1F at the entrance.
+    const entrance = plan.input.entrances.find(door => door.level === "1F")!;
+    const y = plan.height("1F");
+    const inward = new THREE.Vector3(entrance.inward![0], 0, entrance.inward![1]);
+    const avatar = new THREE.Vector3(entrance.point[0], y, entrance.point[1]).addScaledVector(inward, 2);
+    const camera = new THREE.PerspectiveCamera(55, 390 / 844, 0.05, 120);
+    camera.position.copy(avatar).addScaledVector(inward, -3).y += 1.35;
+    camera.lookAt(avatar.clone().addScaledVector(inward, 5).setY(y + 1));
+    camera.updateMatrixWorld();
+    for (const [interior, root] of [[a, rootA], [b, rootB]] as const) {
+      interior.setAvatar(avatar);
+      interior.update(camera);
+      root.updateMatrixWorld(true);
+    }
+    const added = (root: THREE.Object3D) => { const names: string[] = []; root.traverse(o => { if (o.name.startsWith("astra-depato-")) names.push(o.name); }); return names; };
+    expect(added(rootA), "nothing dressed yet").toEqual([]);
+    const undoA = dressDepato(rootA, false)!;
+    const first = added(rootA);
+    expect(first).toContain("astra-depato-display-1F");
+    const undoB = dressDepato(rootB, false)!;
+    expect(added(rootB)).toContain("astra-depato-display-1F");
+    expect(dressDepato(rootA, false), "another root's pass leaves the first alone").toBeNull();
+    expect(added(rootA)).toEqual(first);
+    expect(added(rootA)).toContain("astra-depato-display-1F");
+    undoB();
+    expect(added(rootB)).toEqual([]);
+    expect(added(rootA)).toEqual(first);
+    undoA();
+    expect(added(rootA)).toEqual([]);
+  } finally {
+    a.dispose(); b.dispose();
     vi.unstubAllGlobals();
   }
 });

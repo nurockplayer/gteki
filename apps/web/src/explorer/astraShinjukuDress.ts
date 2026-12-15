@@ -7,7 +7,7 @@
 // escalators, lifts and gates, and only on the level's own floor. Everything is instanced or merged per
 // level (a handful of draws); the canvas faces share one atlas.
 import * as THREE from "three";
-import { ink, kiosk, poster } from "../../../../stations/shared/yamanote/graphics.ts";
+import { dotMatrix, ink, kiosk, poster } from "../../../../stations/shared/yamanote/graphics.ts";
 import type { Kit } from "../../../../stations/shared/yamanote/kit.ts";
 import { ceilingIndex, drawnBox, drawnMatrix, levelMeshes, rallyFinish, type RallyFinish } from "./astraKit.ts";
 
@@ -456,31 +456,46 @@ function clock(p: Props, y: number, rod: number) {
   }
 }
 
-/** An Oedo departures board hung from the soffit, a face each side (rally departures(), in the line's colour). */
+/**
+ * What the Oedo platform's board may say, all from Shinjuku's own data: the station (`station.json`: 新宿 / Shinjuku,
+ * Toei code E27), the line and the two directions named on the platform POI (`pois.json` poi:platform:oedo aliases).
+ * Its evidence note says which side serves which direction is not in the source, so the board lists both
+ * directions without sides, arrows or tracks, and has no times, cars or arrival calls.
+ */
+export const OEDO_GUIDE = {
+  station: { ja: "新宿", en: "Shinjuku" },
+  code: "E27",
+  line: { ja: "都営大江戸線", en: "Toei Oedo Line" },
+  directions: ["都庁前・光が丘方面", "六本木・両国方面"],
+  caption: "Oedo Line platform",
+} as const;
+
+/** The Oedo line guide face, 1000 × 283 units: a header with the line roundel and station, the two directions. */
+export function drawOedoGuide(g: CanvasRenderingContext2D) {
+  const fill = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const { station, code, line, directions, caption } = OEDO_GUIDE;
+  fill(0, 0, 1000, 283, "#060c12");
+  fill(0, 0, 1000, 62, "#1b2530");
+  g.fillStyle = "#b0186f";
+  g.beginPath(); g.arc(44, 31, 24, 0, Math.PI * 2); g.fill();
+  ink(g, "E", 44, 32, 32, "#f6fcff", "center");
+  ink(g, line.ja, 84, 31, 34, "#f6fcff", "left", 300);
+  ink(g, line.en, 300, 33, 24, "#d4dde4", "left", 260, 600);
+  ink(g, `${station.ja}  ${station.en}  ${code}`, 982, 32, 28, "#f6fcff", "right", 380);
+  ink(g, "のりば  PLATFORM", 24, 92, 22, "#c9d6df", "left", 400, 600);
+  directions.forEach((d, i) => ink(g, d, 24 + i * 490, 168, 54, "#ffb347", "left", 456));
+  fill(497, 120, 3, 96, "#2b3a44");
+  ink(g, `${caption}  •  ${station.en} ${code}`, 24, 252, 24, "#9fb3c0", "left", 950, 600);
+  dotMatrix(g, 62, 283);
+}
+
+/** The Oedo line guide hung from the soffit, a face each side (rally departures() case, in the line's colour). */
 function departuresBoard(p: Props, rod: number) {
   const y = 2.79;
   p.box(0, y, 0, 0.19, 0.84, 2.76, 0x171e26, "alloy");
   for (const s of [-1, 1]) {
     p.rod(0, y + 0.42 + rod / 2, s, 0.02, rod, 0x66727b);
-    p.face(s * 0.098, y, 0, 2.68, 0.758, s * Math.PI / 2, "oedoDep", (g) => {
-      g.fillStyle = "#080f16"; g.fillRect(0, 0, 1000, 283);
-      g.fillStyle = "#21313b"; g.fillRect(0, 0, 1000, 54);
-      g.fillStyle = "#b0186f"; g.fillRect(880, 0, 120, 54);
-      ink(g, "列車案内    DEPARTURES", 18, 28, 31, "#f6fcff");
-      ink(g, "E", 940, 29, 38, "#f6fcff", "center");
-      ink(g, "大江戸線", 860, 28, 30, "#f6fcff", "right");
-      const rows = [["先発", "21:25", "大門・六本木方面", "2分"], ["次発", "21:29", "都庁前方面", "6分"]] as const;
-      rows.forEach(([kind, time, dest, wait], i) => {
-        const yy = 107 + i * 85;
-        ink(g, kind, 18, yy, 52, "#ff8e40");
-        ink(g, time, 169, yy, 62, "#ffce62");
-        ink(g, dest, 394, yy, 55, "#70ff95");
-        ink(g, wait, 971, yy, 43, "#ff9f48", "right");
-      });
-      ink(g, "OEDO LINE     •     8両編成     •     列車がまいります", 21, 258, 24, "#f7a953");
-      g.fillStyle = "#0008";
-      for (let j = 54; j < 283; j += 5) g.fillRect(0, j, 1000, 1);
-    }, 1024);
+    p.face(s * 0.098, y, 0, 2.68, 0.758, s * Math.PI / 2, "oedoGuide", drawOedoGuide, 1024);
   }
 }
 

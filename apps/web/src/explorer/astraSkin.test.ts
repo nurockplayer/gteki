@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { markAstraShell } from "@gteki/scene-api";
 import type { StationBundle } from "@gteki/schema";
-import { astraFinishFor, astraStationFrame } from "./astraSkin.ts";
+import { AstraSkin, astraFinishFor, astraStationFrame } from "./astraSkin.ts";
+import { collectOpeningClips, setOpeningNearClip } from "./followCamera.ts";
 
 const hooked = (m: THREE.Material, key: string) => {
   m.onBeforeCompile = (shader) => { shader.fragmentShader += `// ${key}`; };
@@ -52,5 +53,36 @@ describe("astraStationFrame", () => {
     expect(astraStationFrame(ikebukuro)).toEqual({ streetY: 32.5, floors: [27.9, 32.5] });
     const shinjuku = { floors: [floor(1, 0), floor(0, 0), floor(-0.5, -6.19, true), floor(-1, -7.8)] } as unknown as StationBundle;
     expect(astraStationFrame(shinjuku).streetY).toBe(0);
+  });
+});
+
+describe("AstraSkin opening near clip", () => {
+  it("keeps the station's opening clip plane on the skinned twin so the explorer can still move it", () => {
+    const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6);
+    const trim = new THREE.MeshStandardMaterial({ name: "gteki_exit1_trim" });
+    trim.clippingPlanes = [clip];
+    trim.userData.openingNearClip = clip;
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 0.05), trim);
+    const root = new THREE.Group().add(rail);
+    const skin = new AstraSkin({ day: false, streetY: 0, floors: [0] });
+    expect(skin.apply(root)).toBe(1);
+    const twin = rail.material as unknown as THREE.ShaderMaterial;
+    expect(twin).toBeInstanceOf(THREE.ShaderMaterial);
+    expect(twin.clipping).toBe(true);
+    expect(twin.clippingPlanes?.[0]).toBe(clip);
+    expect(twin.userData.openingNearClip).toBe(clip);
+    expect(collectOpeningClips(root)).toEqual([clip]);
+    // The explorer's camera move reaches the plane the twin clips against; release passes everything again.
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 1, 0);
+    camera.lookAt(0, 1, -5);
+    camera.updateMatrixWorld();
+    setOpeningNearClip(collectOpeningClips(root), camera);
+    expect(twin.clippingPlanes![0]!.distanceToPoint(new THREE.Vector3(0, 1, -1))).toBeLessThan(0);
+    setOpeningNearClip(collectOpeningClips(root), null);
+    expect(twin.clippingPlanes![0]!.distanceToPoint(new THREE.Vector3(0, 1, -1))).toBeGreaterThan(0);
+    skin.restore();
+    expect(rail.material).toBe(trim);
+    expect(collectOpeningClips(root)).toEqual([clip]);
   });
 });

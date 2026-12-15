@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { FASCIA_BAND_M, SHOP_BACK_OFFSET_M, SIGN_OFFSET_M, shopPlacements, type Opening, type Shop } from "../../../../stations/ikebukuro/scene/kit_shops.ts";
-import { dressShops, type ShopData } from "./astraShops.ts";
+import { dressShops, VITRINE, type ShopData } from "./astraShops.ts";
 
 const DEG = Math.PI / 180;
 const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);
@@ -81,10 +81,13 @@ describe("dressShops", () => {
     const restore = dressShops(root, data);
     expect(restore).toBeTypeOf("function");
     // Four rows with signs; counters on the placeholder bays only (a: 1, b: 2), not the real shop or the stall.
-    expect(root.userData.astraShops).toMatchObject({ rows: 4, signs: 4, counters: 3, noren: 1, strips: 1, fascias: 1 });
-    // One instanced draw per shape and finish: at most four for the row group, two for the strip batch.
+    // A vitrine on every counter; inset reveals on the glazed bays (b's two), not the stall's (d) nor doors (a, c).
+    expect(root.userData.astraShops).toMatchObject({ rows: 4, signs: 4, counters: 3, vitrines: 3, reveals: 2, noren: 1, strips: 1, fascias: 1 });
+    // One instanced draw per shape and finish: at most six for the row group (box and rod paint, alloy, lit, glass,
+    // pools), two for the strip batch.
     expect(added(group).length).toBeGreaterThan(0);
-    expect(added(group).length).toBeLessThanOrEqual(4);
+    expect(added(group).length).toBeLessThanOrEqual(6);
+    expect(added(group).map((m) => m.name)).toEqual(expect.arrayContaining(["astra-shops:pane:glass", "astra-shops:glow:lit"]));
     expect(added(gated).map((m) => m.name).sort()).toEqual(["astra-shop-strips:box:lit", "astra-shop-strips:box:paint"]);
     expect(interiors.material).toBeInstanceOf(THREE.MeshBasicMaterial);
     expect(wall.material).toBe(wallMaterial);
@@ -122,6 +125,38 @@ describe("dressShops", () => {
     expect(deepest).toBeGreaterThan(0.3);
     expect(deepest).toBeLessThanOrEqual(0.4);
     expect(curtains).toBe(3);
+  });
+
+  it("builds each vitrine in depth: panes at the front, goods on two lines behind them, reveals behind the counter", () => {
+    const { root, group } = scene();
+    dressShops(root, data);
+    const bays = group.userData.shopBays as Array<{ matrixWorld: THREE.Matrix4 }>;
+    const inverse = bays.map((b) => b.matrixWorld.clone().invert());
+    const m = new THREE.Matrix4();
+    /** Each instance's centre and size in its nearest bay's frame. */
+    const local = (mesh: THREE.InstancedMesh) => Array.from({ length: mesh.count }, (_, i) => {
+      mesh.getMatrixAt(i, m);
+      const c = new THREE.Vector3().setFromMatrixPosition(m);
+      const inv = inverse.map((x) => x).sort((a, b) => Math.hypot(c.clone().applyMatrix4(a).x, c.clone().applyMatrix4(a).z) - Math.hypot(c.clone().applyMatrix4(b).x, c.clone().applyMatrix4(b).z))[0]!;
+      return { c: c.applyMatrix4(inv), s: new THREE.Vector3().setFromMatrixScale(m) };
+    });
+    const byName = (suffix: string) => local(added(group).find((x) => x.name.endsWith(suffix))!);
+    const panes = byName("pane:glass");
+    expect(panes.length).toBeGreaterThanOrEqual(3 * 4);
+    expect(Math.max(...panes.map((p) => p.c.z + p.s.z / 2))).toBeLessThanOrEqual(VITRINE.front + 1e-6);
+    // Goods inside the case stand on two depth lines at least 10 cm apart (deck in front, shelf behind and higher).
+    const H = 0.86, inside = [...byName("rod:paint"), ...byName("box:paint")].filter((p) => p.c.y > H + 0.008 && p.c.y < H + VITRINE.height - 0.03 && p.s.x < 0.25);
+    const deck = inside.filter((p) => p.c.z > 0.25), shelf = inside.filter((p) => p.c.z < 0.2 && p.c.y > H + VITRINE.shelf);
+    expect(deck.length).toBeGreaterThan(10);
+    expect(shelf.length).toBeGreaterThan(10);
+    // Pools and contact shades lie flat on the deck and shelf, inside the case.
+    const pools = byName("glow:lit");
+    expect(pools.length).toBe(3 * 4);
+    expect(pools.every((p) => p.c.z > VITRINE.back && p.c.z < VITRINE.front)).toBe(true);
+    // The reveals sit between the kit glass (z ≤ 0.05) and the counter's back (z 0.104).
+    const reveals = byName("box:alloy").filter((p) => p.c.z + p.s.z / 2 <= 0.1 && p.c.y < 2.4);
+    expect(reveals.length).toBeGreaterThanOrEqual(2 * 5);
+    expect(reveals.every((p) => p.c.z - p.s.z / 2 >= 0.05)).toBe(true);
   });
 
   it("is idempotent across passes and its restore puts the scene back", () => {

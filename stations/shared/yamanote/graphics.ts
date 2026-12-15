@@ -109,19 +109,91 @@ export function overhead(k: Kit, x: number, z: number, roof: number, exit: boole
     });
   }
 }
-export function departures(k: Kit, x: number, z: number, roof: number) {
+/**
+ * One platform face on an honest line guide: only what the station data says. No clock times, car counts or
+ * arrival calls; a direction appears only where the data names one.
+ */
+export interface GuideRow {
+  /** Platform (track) number as printed on the station's own signs. */
+  number: string;
+  line: { ja: string; en: string };
+  /** Line or station code (JY, JY13, E27) when the data has one. */
+  code?: string;
+  /** Line colour for the number tile. */
+  color: string;
+  direction?: { ja: string; en?: string } | null;
+}
+export interface LineGuide {
+  station: { ja: string; en: string };
+  rows: GuideRow[];
+}
+
+/** LED dot pitch over a drawn board: dark rows and columns every `pitch` units leave square dots (rally mask). */
+export function dotMatrix(g: Ink, top: number, h: number, pitch = 5) {
+  for (let j = top; j < h; j += pitch) rect(g, 0, j, 1000, 1, "#0008");
+  for (let j = 0; j < 1000; j += pitch) rect(g, j, top, 1, h - top, "#0006");
+}
+
+/**
+ * Draw a line guide face, 1000 × h units. With two rows (an island) the first row is on the viewer's left; pass
+ * the rows in the order the viewer sees the platforms. Arrows point outward to each platform's side. A header strip
+ * with the station's name runs across the top when the face is tall enough (h ≥ 250).
+ */
+export function drawLineGuide(g: Ink, guide: LineGuide, h: number) {
+  rect(g, 0, 0, 1000, h, "#060c12");
+  const header = h >= 250 ? 54 : 0;
+  if (header) {
+    rect(g, 0, 0, 1000, header, "#1b2933");
+    ink(g, `${guide.station.ja}  ${guide.station.en}`, 18, 28, 30, white, "left", 560);
+    ink(g, "のりば案内    PLATFORM GUIDE", 982, 28, 26, "#c9d6df", "right", 400);
+  }
+  const rows = guide.rows, n = Math.max(1, rows.length);
+  const cell = 1000 / n, body = h - header;
+  rows.forEach((row, i) => {
+    const x0 = i * cell, arrow = n > 1 ? (i === 0 ? "◀" : "▶") : "";
+    const tile = Math.min(body - 22, 150), tx = x0 + (arrow && i === 0 ? 52 : 14), ty = header + (body - tile) / 2;
+    if (i > 0) rect(g, x0, header + 10, 3, body - 20, "#2b3a44");
+    rect(g, tx, ty, tile, tile, row.color);
+    ink(g, row.number, tx + tile / 2, ty + tile * 0.47, tile * 0.78, "#0d1418", "center", tile * 0.92, 800);
+    if (arrow) ink(g, arrow, i === 0 ? x0 + 24 : x0 + cell - 24, header + body / 2, 40, "#ffb347", "center");
+    const left = tx + tile + 18, room = x0 + cell - left - (arrow && i > 0 ? 52 : 14);
+    const lines: Array<[string, number, string, number]> = [[row.line.ja, 0.25, "#ffb347", 700]];
+    lines.push([row.code ? `${row.line.en}  ${row.code}` : row.line.en, 0.15, "#d8e6ee", 600]);
+    if (row.direction?.ja) lines.push([row.direction.ja, 0.22, "#7dff9e", 700]);
+    if (row.direction?.en) lines.push([row.direction.en, 0.14, "#b9f5c8", 600]);
+    const total = lines.reduce((a, [, f]) => a + f, 0) * 1.12;
+    let y = header + body * (1 - total) / 2;
+    for (const [text, f, color, weight] of lines) {
+      ink(g, text, left, y + body * f * 0.56, body * f, color, "left", room, weight);
+      y += body * f * 1.12;
+    }
+  });
+  dotMatrix(g, header, h);
+}
+
+/**
+ * The rally's departures board. With a guide it is an honest line guide instead (Explorer platforms built from
+ * station data); without one it keeps the rally game's own board. Faces are tagged `userData.lineGuide` (±1, the
+ * side they face) so a dresser can find them.
+ */
+export function departures(k: Kit, x: number, z: number, roof: number, guide?: LineGuide) {
   k.box(x, 2.79, z, 2.76, 0.84, 0.19, 0x171e26, "alloy");
+  const key = guide ? "guide:" + guide.rows.map((r) => `${r.number}/${r.line.ja}/${r.direction?.ja ?? ""}`).join("|") : "dep";
   for (const s of [-1, 1]) {
     k.rod(x + s, (roof + 3.17) / 2, z, 0.02, roof - 3.17, 0x66727b);
-    k.face(
+    const face = k.face(
       x,
       2.79,
       z + s * 0.098,
       2.68,
       0.758,
       s > 0 ? 0 : Math.PI,
-      "dep",
+      key,
       (g) => {
+        if (guide) {
+          drawLineGuide(g, guide, 283);
+          return;
+        }
         rect(g, 0, 0, 1000, 283, "#080f16");
         rect(g, 0, 0, 1000, 54, "#21313b");
         ink(g, "発車ご案内    DEPARTURES", 18, 28, 31, white);
@@ -139,6 +211,7 @@ export function departures(k: Kit, x: number, z: number, roof: number) {
       },
       1024,
     );
+    face.userData.lineGuide = s;
   }
 }
 

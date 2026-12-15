@@ -1,6 +1,6 @@
 import * as T from "three";
 import { Kit, pavement, release, type Platform } from "./kit.ts";
-import { departures, ink, kiosk, nameOf, nameplate, overhead, poster } from "./graphics.ts";
+import { departures, ink, kiosk, nameOf, nameplate, overhead, poster, type LineGuide } from "./graphics.ts";
 import { train } from "./train.ts";
 
 const steel = 0x536578,
@@ -24,7 +24,7 @@ export function trackbed(b: Kit, x: number) {
   }
 }
 
-function roof(b: Kit, blocks: Block[], inMap: boolean, supports?: { x: number; zs: number[] }) {
+function roof(b: Kit, blocks: Block[], inMap: boolean, supports?: { x: number; zs: number[] }, guide?: LineGuide) {
   const { half: h, day } = b,
     length = b.spec.length;
   const paint = day ? 0x337570 : 0x485b70,
@@ -143,7 +143,7 @@ function roof(b: Kit, blocks: Block[], inMap: boolean, supports?: { x: number; z
   }
   const middle = h - 2.04;
   for (const z of [-11.7, 6.3, ...(day ? [24.3, -29.7] : [])]) overhead(b, middle, z, 3.8, false);
-  departures(b, middle, -0.4, 3.82);
+  departures(b, middle, -0.4, 3.82, guide);
   const clockX = middle - 1.836;
   b.box(clockX, 2.791, -0.4, 0.81, 0.84, 0.228, 0x222731, "alloy");
   b.rod(clockX, 3.513, -0.4, 0.031, 0.66, steel);
@@ -188,7 +188,7 @@ function roof(b: Kit, blocks: Block[], inMap: boolean, supports?: { x: number; z
   if (day) {
     for (const z of [-19, 0, 16]) {
       overhead(b, -h + 1.95, z, 3.79, true);
-      departures(b, 0.37, z - 1.26, 3.9);
+      departures(b, 0.37, z - 1.26, 3.9, guide);
     }
   }
 }
@@ -377,11 +377,27 @@ function stampDesk(b: Kit, blocks: Block[]) {
   b.glow(x, 2.01, z, 1.39, 0.674, 0xffa364, 0.22);
 }
 
-export function buildPlatform(spec: Platform, inMap = false, reflect = true, supports?: { x: number; zs: number[] }) {
+/**
+ * The honest board an in-map (Explorer) platform gets when its caller passes no guide: the kit's own station, line
+ * and platform number, nothing it cannot know (no times, cars, arrivals or direction).
+ */
+export function kitGuide(spec: Platform): LineGuide {
+  const [ja, , en, code] = nameOf({ day: spec.station === "ikebukuro" } as Kit);
+  return {
+    station: { ja: ja.replace(/\s+/g, ""), en },
+    rows: [{ number: String(spec.number), line: { ja: "山手線", en: "Yamanote Line" }, code: `JY${code}`, color: "#82c737" }],
+  };
+}
+
+/**
+ * `guide` swaps the rally's sample departures (clock times, car count, arrival call) for an honest line guide; an
+ * in-map build without one gets `kitGuide`. The game's own platform (not in-map, no guide) keeps its board.
+ */
+export function buildPlatform(spec: Platform, inMap = false, reflect = true, supports?: { x: number; zs: number[] }, guide?: LineGuide) {
   const b = new Kit(spec),
     blocks: Block[] = [];
   const stock = train(spec);
-  roof(b, blocks, inMap, supports);
+  roof(b, blocks, inMap, supports, guide ?? (inMap ? kitGuide(spec) : undefined));
   furnishings(b, blocks, inMap);
   edges(b);
   const root = b.root;

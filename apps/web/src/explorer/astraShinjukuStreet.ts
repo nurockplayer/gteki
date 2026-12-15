@@ -8,7 +8,6 @@
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { Kit } from "../../../../stations/shared/yamanote/kit.ts";
-import { ink } from "../../../../stations/shared/yamanote/graphics.ts";
 import { astraNoiseGLSL } from "./astraSkin.ts";
 import { eyeLevelMirror } from "./astraKit.ts";
 
@@ -19,12 +18,12 @@ const HAZE = new THREE.Color(0.048, 0.084, 0.15);
 const STEEL = 0xb4bec3, DARK = 0x21313b, LAMP = 0xffebc4, GOLD = 0xe9ad36, CURB = 0x989591;
 /** Kerb granite and road paint (the wet-road read: AD 2026-12-14). */
 const KERB = 0xaba79f, LINE = 0xd6d4cc;
-/** Fictional shop names and colours (the rally street's, connections.ts street()); no real brands. */
-const BOARDS = ["珈琲 夜汽車", "新宿電器", "夜明け食堂", "西口書房", "酒場 あかり", "手打そば", "らーめん 雨音", "古書 ほたる",
-  "喫茶 ランプ", "薬 みどり堂", "やきとり 灯", "眼鏡 はるか", "靴 まちかど", "花 しずく", "パン 朝凪", "定食 こだま"];
-const VERTICAL = ["純喫茶", "本と音楽", "カラオケ", "焼肉", "居酒屋", "麻雀", "ラーメン", "画材", "整体", "英会話", "食堂", "質"];
-const PLATES = ["2F 喫茶", "3F 雀荘", "4F 歯科", "5F 英会話", "2F 美容室", "3F 整体", "4F 事務所", "2F 古着", "3F 写真館"];
-const PALETTE = ["#9f3538", "#14796d", "#193957", "#c6572a", "#523774"];
+/**
+ * Fascia, blade and upper-floor light boxes carry abstract light only (Owner 2026-12-15 JST: the real map supplies
+ * names): no lettering, numbers, logos or invented tenants. Warm and neutral whites, with one muted accent per box.
+ */
+const LIGHT = ["#ffd9a3", "#ffe6c2", "#f3eadb", "#ffc98a"];
+const ACCENT = ["#7a3a36", "#2f5f58", "#34465f", "#8a5634", "#4b3f5c"];
 /** Street furniture is placed this far around Exit 1 (metres). */
 const DRESS_RADIUS = 60;
 
@@ -65,11 +64,20 @@ const lightGLSL = /* glsl */ `
     vec3 ambient = vec3(.25,.35,.58), fill = vec3(.75,.91,1.);
     return albedo*(ambient*(.40+.25*N.y)+fill*.56*shade*(.29+.22*N.y+.14*abs(N.z))+lampLight(p,N));
   }
+  // The lit shop glazing along the street, seen in a reflection: a low warm band near the horizon, broken into
+  // shopfront units around the view, so glass and metal pick up the street instead of a flat sky tint.
+  vec3 shopGlow(vec3 R){
+    float band = exp(-abs(R.y+.06)*11.);
+    float units = smoothstep(.35,.75,noise(vec2(atan(R.z,R.x)*9.,1.7)));
+    return vec3(1.,.74,.46)*band*(.25+.75*units);
+  }
   vec3 haze(vec3 c, float dist, float near, float far, float amount){
     return mix(c, vec3(${HAZE.r},${HAZE.g},${HAZE.b}), smoothstep(near,far,dist)*amount);
   }`;
 
+/** Clipping chunks compile to nothing unless a material opts in (streetFinish `clip`). */
 const vertexShader = /* glsl */ `
+  #include <clipping_planes_pars_vertex>
   varying vec3 col, n, world;
   varying vec2 vUv;
   void main(){
@@ -89,7 +97,9 @@ const vertexShader = /* glsl */ `
     vec4 wp = modelMatrix*local;
     world = wp.xyz; vUv = uv;
     n = normalize(mat3(modelMatrix)*nrm);
-    gl_Position = projectionMatrix*viewMatrix*wp;
+    vec4 mvPosition = viewMatrix*wp;
+    gl_Position = projectionMatrix*mvPosition;
+    #include <clipping_planes_vertex>
   }`;
 
 type Uniforms = { lamps: { value: THREE.Vector4[] } };
@@ -99,30 +109,30 @@ function streetFinish(finish: StreetFinish, color: THREE.ColorRepresentation, sh
   map?: THREE.Texture | null; vertexColors?: boolean; tint?: boolean; name?: string; side?: THREE.Side; uplight?: number; hazeFar?: number;
   /** Glass coverage [face-on, extra at grazing]; the rally's is [.21, .43]. */
   glassAlpha?: [number, number];
-  /** The opening-shot near clip (exit-look.ts, #2251): fragments on the plane's negative side are dropped. */
-  nearClip?: THREE.Plane;
+  /**
+   * The source material whose clipping this finish keeps: the same Plane objects (the explorer moves them in place)
+   * and its `userData.openingNearClip`, so `collectOpeningClips` still finds the Exit 1 handrail after the swap.
+   */
+  clip?: THREE.Material;
 } = {}) {
-  const glass = finish === "glass", textured = !!opts.map, clip = opts.nearClip;
-  return new THREE.ShaderMaterial({
+  const glass = finish === "glass", textured = !!opts.map;
+  const material = new THREE.ShaderMaterial({
     name: opts.name ?? `astra-street-${finish}`,
-    uniforms: {
-      ...shared, base: { value: new THREE.Color(color) }, ...(textured ? { map: { value: opts.map } } : {}),
-      ...(clip ? { clipN: { value: clip.normal }, clipC: { get value() { return clip.constant; } } } : {}),
-    },
+    uniforms: { ...shared, base: { value: new THREE.Color(color) }, ...(textured ? { map: { value: opts.map } } : {}) },
     vertexColors: !!opts.vertexColors,
     transparent: glass,
     depthWrite: !glass,
     side: glass ? THREE.DoubleSide : opts.side ?? THREE.FrontSide,
     vertexShader,
     fragmentShader: /* glsl */ `
+      #include <clipping_planes_pars_fragment>
       varying vec3 col, n, world;
       varying vec2 vUv;
       uniform vec3 base;
       ${textured ? "uniform sampler2D map;" : ""}
-      ${clip ? "uniform vec3 clipN; uniform float clipC;" : ""}
       ${lightGLSL}
       void main(){
-        ${clip ? "if (dot(clipN, world) + clipC < 0.) discard;" : ""}
+        #include <clipping_planes_fragment>
         vec3 albedo = base${opts.tint === false ? "" : "*col"}${textured ? "*texture2D(map, vUv).rgb" : ""};
         vec3 N = normalize(n);
         if (!gl_FrontFacing) N = -N;
@@ -141,14 +151,28 @@ function streetFinish(finish: StreetFinish, color: THREE.ColorRepresentation, sh
           float brushed = .92+.13*hash(vec2(floor(p.y*510.),floor((p.x+p.z)*.9)));
           c = c*brushed*(.83+.21*cos(10.*R.y))+fill*(.014+.18*strip+.175*f);
           c += vec3(.32,.51,.63)*pow(max(0.,cos(R.z*7.+p.z*.48)),8.)*.18;
-          c += lampLight(p, R)*.06;` : ""}
+          c += lampLight(p, R)*.06;
+          c += shopGlow(R)*.07*(.4+f);` : ""}
         ${finish === "lit" ? "c = albedo*2.2;" : ""}
-        ${glass ? "c = mix(albedo, fill, .12+strip*.29+f*.44)+lampLight(p,N)*.08;" : ""}
+        ${glass ? `
+          c = mix(albedo, fill, .12+strip*.29+f*.44)+lampLight(p,N)*.08+shopGlow(R)*(.05+.22*f);
+          // Depth: the pane darkens toward its foot, where the stair and the street behind it fall into shadow.
+          c *= .82+.18*smoothstep(-.2,2.6,p.y);` : ""}
         c = haze(c, dist, 8., ${(opts.hazeFar ?? 150).toFixed(1)}, .86);
         gl_FragColor = vec4(c, ${glass ? `${(opts.glassAlpha?.[0] ?? .21).toFixed(3)}+f*${(opts.glassAlpha?.[1] ?? .43).toFixed(3)}` : "1."});
         #include <colorspace_fragment>
       }`,
   });
+  const source = opts.clip;
+  if (source?.clippingPlanes?.length) {
+    // Same Plane objects, not copies: the explorer moves them in place while the opening shot holds.
+    material.clipping = true;
+    material.clippingPlanes = source.clippingPlanes;
+    material.clipIntersection = source.clipIntersection;
+    material.clipShadows = source.clipShadows;
+    if (source.userData.openingNearClip) material.userData.openingNearClip = source.userData.openingNearClip;
+  }
+  return material;
 }
 
 /** Paving (rally granite, 0.60 × 0.90 m) or road (rally asphalt), wet, with lamp pools; low tier fakes the sheen. */
@@ -215,6 +239,8 @@ function facadeMaterial(style: number, shared: Uniforms) {
         if (!gl_FrontFacing) N = -N;
         vec3 V = normalize(cameraPosition-world), R = reflect(-V,N);
         float dist = distance(world,cameraPosition);
+        // The night light is linear in albedo: one lamp loop per fragment, scaled for every surface below.
+        vec3 L = nightLight(vec3(1.), world, N);
         float f = pow(max(0.,1.-abs(dot(V,N))),3.);
         float id = hash(col.rg*vec2(137.,91.)+col.b*17.);
         vec2 t = normalize(vec2(-N.z, N.x)+vec2(1e-4));
@@ -241,10 +267,18 @@ function facadeMaterial(style: number, shared: Uniforms) {
         ${style === 0 ? `room = pick3(hash(cid.yx+id*7.), ${lin(0xd0f1fd)}, ${lin(0xa1bfe1)}, ${lin(0xffdeb3)});` : ""}
         // Rooms: lit rooms glow (rally "lit" 2.2×, dimmer deep inside), dark panes keep a cool sky glint.
         vec3 pane = lit > .5 ? room*(1.05+.6*hash(cid*3.1+id)) : ${lin(0x26334c)}*(.55+.4*hash(cid+9.))+vec3(.01,.02,.045)*(.4+2.*f);
+        // Lit rooms are not flat squares: ceiling light falls off toward the sill, furniture darkens the foot, and
+        // some rooms have blinds part-way down (fine slats, dimmer).
+        float wy = clamp((fr.y-lo.y)/(hi.y-lo.y), 0., 1.);
+        float blindAt = 1.-.6*hash(cid+id*3.3);
+        float blind = step(.55, hash(cid.yx+id*5.1))*step(blindAt, wy);
+        float sf = fr.y*storey/.06;
+        float slat = mix(.55+.2*smoothstep(.3,.7,fract(sf)), .65, smoothstep(.3,.8,fwidth(sf)));
+        pane *= lit > .5 ? (.62+.5*wy)*(1.-.32*(1.-smoothstep(.0,.2,wy)))*mix(1., slat, blind) : 1.;
         // Depth: window heads and one jamb in shadow, a heavier lit-edged slab every third storey.
         pane *= 1.-.45*smoothstep(hi.y-.16, hi.y, fr.y)-.25*(1.-smoothstep(lo.x, lo.x+.1, fr.x));
         float slab = step(mod(cid.y, 3.), .5)*(1.-smoothstep(.0,.16+e.y,fr.y));
-        vec3 shell = nightLight(mix(body, ${lin(0x10202d)}, band*.85), world, N)*(1.-.45*slab);
+        vec3 shell = mix(body, ${lin(0x10202d)}, band*.85)*L*(1.-.45*slab);
         shell += vec3(.75,.91,1.)*(.015+.08*f)*ledge*(1.+2.*slab);
         vec3 c = mix(shell, pane, win*step(0.,cell.y));
         // Far away: average the grid instead of shimmering.
@@ -253,25 +287,55 @@ function facadeMaterial(style: number, shared: Uniforms) {
         // Street level: lit shop display, dark fascia and a colour band on most buildings; dark lobby otherwise.
         if (y < 4.2) {
           float shop = step(.3, hash(vec2(id, 11.)));
-          float m = fract(along/.593);
-          float mull = smoothstep(.0,.06+fwidth(along/.593),abs(m-.5)*2.-.88);
-          float display = step(.3,y)*(1.-step(2.72,y));
+          // Rally shopfronts (connections.ts street()) in 7.9 m units between stone piers. Each unit has its own
+          // glazing rhythm, head height, transom and light, so the street reads as separate lit interiors rather
+          // than one glowing band of squares.
+          float unit = fract(along/7.9), uid = floor(along/7.9);
+          float uh = hash(vec2(uid,id)), uk = hash(vec2(uid+3.7,id)), ul = hash(vec2(uid+7.3,id));
+          float pier = 1.-step(.06,unit)*step(unit,.94);
+          float head = 2.34+.26*uk;
+          float display = step(.3,y)*(1.-step(head,y));
+          float transom = step(head,y)*(1.-step(2.72,y));
           float fascia = step(2.72,y);
           vec3 sign = pick3(fract(id*3.7), ${lin(0x9f3538)}, ${lin(0x14796d)}, ${lin(0xc6572a)});
-          float signBand = step(3.05,y)*(1.-step(3.85,y))*step(.18,fract(along/7.9))*(1.-step(.86,fract(along/7.9)));
-          // Rally shopfronts (connections.ts street()): a lit display behind dark mullions, goods on the sill,
-          // shelf lines, a dark transom and fascia with the shop's colour band; piers between 7.9 m units.
-          float unit = fract(along/7.9);
-          float pier = 1.-step(.06,unit)*step(unit,.94);
-          float glow = (.85+.45*hash(vec2(floor(along/7.9),id)))*(.75+.25*smoothstep(1.,2.5,y));
-          float shelf = 1.-.22*step(.9,fract((y-.3)/.42))*step(1.05,y);
-          vec3 goods = pick3(hash(vec2(floor(along/.593),id)), ${lin(0x302e2b)}, ${lin(0x6e3a33)}, ${lin(0x393e46)})*(1.+2.*glow);
-          vec3 window = y < 1.02 ? goods : ${lin(0xf6c883)}*glow*shelf;
-          window = y > 2.5 ? nightLight(${lin(0x21313b)}, world, N) : window;
-          vec3 shopC = display > .5 ? mix(window, nightLight(${lin(0x21313b)}, world, N), max(mull, pier)) : fascia > .5 ? mix(nightLight(${lin(0x21313b)}, world, N), sign*1.4, signBand*(1.-pier)) : nightLight(${lin(0x616769)}, world, N);
+          float signBand = step(3.05,y)*(1.-step(3.85,y))*step(.18,unit)*(1.-step(.86,unit));
+          // Mullions: 1.0–1.9 m bays per unit.
+          float mb = along/(1.+.9*uh);
+          float mull = smoothstep(.0,.025+2.*fwidth(mb),abs(fract(mb)-.5)*2.-.95);
+          vec3 frame = (${lin(0x21313b)})*L+vec3(.75,.91,1.)*.05*f+shopGlow(R)*.03;
+          // Interior seen through the glass about 1.4 m deep (a cheap interior offset, no extra pass): ceiling
+          // downlights pool along the glazing and fall off toward the floor; display blocks of varied height stand
+          // dark against the lit back wall and slide behind the mullions as the eye moves.
+          float vn = max(abs(dot(V,N)), .3);
+          float inA = along-dot(V.xz,t)/vn*1.4, inY = y-V.y/vn*1.4;
+          float glow = (.42+.9*ul)*(.85+.15*hash(vec2(floor(mb),id)));
+          vec3 tone = mix(${lin(0xf6c883)}, ${lin(0xefe4d0)}, step(.74,uk));
+          float yy = clamp((inY-.3)/(head-.3), 0., 1.);
+          float cone = pow(max(0., cos(6.2832*(inA/1.7+uh))), 3.);
+          float fall = .4+.6*smoothstep(.05,1.,yy)+.35*cone*smoothstep(.4,1.,yy);
+          float shelf = 1.-.2*step(.9,fract((inY-.3)/.42))*step(1.05,inY);
+          float bh = hash(vec2(floor(inA/.62), id+uid));
+          float block = step(.35,bh)*(1.-step(.5+1.25*bh, inY))*(1.-smoothstep(.25,.6,fwidth(inA/.62)));
+          vec3 interior = tone*glow*fall*shelf;
+          interior = mix(interior, interior*.3+${lin(0x302e2b)}*(.4+.5*glow), block);
+          // The glass: the street reflected at grazing angles over the room, with lamp streaks.
+          interior = mix(interior, vec3(.02,.035,.07)+shopGlow(R)*.12, .12+.6*f);
+          // Transom reveal, one of three per unit: a lit soffit line under the head, a softly lit frosted band, or a
+          // dark panel with a shadowed reveal.
+          float tY = (y-head)/(2.72-head);
+          vec3 trans = uk < .33 ? mix(frame, tone*glow*1.5, 1.-smoothstep(.0,.1+fwidth(tY),tY))
+            : uk < .66 ? mix(frame, tone*glow*(.3+.3*(1.-tY)), step(.14,tY)*(1.-step(.86,tY))*(1.-mull))
+            : frame*(1.-.45*smoothstep(.7,1.,tY));
+          // Granite: pier and stall riser with fine grain (faded out where it would shimmer); warm spill on the riser.
+          float grain = mix(hash(floor(vec2(along,y)*260.)), .5, smoothstep(.002,.012,fwidth(along)));
+          float speck = .84+.18*noise(vec2(along,y)*19.)+.1*grain;
+          vec3 stone = (${lin(0x5b6064)}*speck)*L;
+          vec3 riser = (${lin(0x616769)}*speck)*L+tone*glow*.06*smoothstep(.0,.3,y)*shop;
+          vec3 front = display > .5 ? mix(interior, frame, mull) : transom > .5 ? trans : fascia > .5 ? mix(frame, sign*1.2, signBand) : riser;
+          vec3 shopC = mix(front, stone, pier*step(.3,y));
           // Office lobby: dark glass in 1.8 m bays with a dim warm interior.
           float bayLine = 1.-smoothstep(.0,.03+fwidth(along/1.8),abs(fract(along/1.8)-.5)*2.-.94);
-          vec3 lobby = display > .5 ? mix(${lin(0x1c2a36)}+${lin(0x6e5a40)}*.35*smoothstep(.8,2.4,y)*hash(vec2(floor(along/1.8),id)), ${lin(0x10202d)}, 1.-bayLine) : nightLight(${lin(0x4a5058)}, world, N);
+          vec3 lobby = display > .5 ? mix(${lin(0x1c2a36)}+${lin(0x6e5a40)}*.35*smoothstep(.8,2.4,y)*hash(vec2(floor(along/1.8),id)), ${lin(0x10202d)}, 1.-bayLine) : (${lin(0x4a5058)})*L;
           c = mix(lobby, shopC, shop);
         }
         c = haze(c, dist, 25., 320., .78);
@@ -505,6 +569,115 @@ function glows(spots: Array<{ at: THREE.Vector3; w: number; h: number; color: nu
 
 type SignSpec = { at: THREE.Vector3; right: THREE.Vector3; w: number; h: number; px: number; draw: (g: CanvasRenderingContext2D, pw: number, ph: number) => void };
 
+/** A vertical gradient stop list from top (0) to bottom (1). */
+const vertical = (g: CanvasRenderingContext2D, ph: number, stops: Array<[number, string]>) => {
+  const grad = g.createLinearGradient(0, 0, 0, ph);
+  for (const [at, colour] of stops) grad.addColorStop(at, colour);
+  return grad;
+};
+
+/** Light at `colour` fading to nothing: `alpha` as two hex digits. */
+const fade = (colour: string, alpha: number) => `${colour}${Math.round(THREE.MathUtils.clamp(alpha, 0, 1) * 255).toString(16).padStart(2, "0")}`;
+
+/** Dim both ends of a horizontal face, as a fascia lit from its middle looks. */
+function endFalloff(g: CanvasRenderingContext2D, pw: number, ph: number, depth: number) {
+  const grad = g.createLinearGradient(0, 0, pw, 0);
+  grad.addColorStop(0, `rgba(8,11,16,${depth})`);
+  grad.addColorStop(0.22, "rgba(8,11,16,0)");
+  grad.addColorStop(0.78, "rgba(8,11,16,0)");
+  grad.addColorStop(1, `rgba(8,11,16,${depth})`);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, pw, ph);
+}
+
+/**
+ * A shop unit's fascia, abstract light only (no names, numbers or logos), one of four: a backlit reveal under the
+ * lip, a halo around a dark floating panel, vertical fins washed from above, or a frosted light box.
+ */
+function fasciaLight(g: CanvasRenderingContext2D, pw: number, ph: number, k: number) {
+  const light = LIGHT[k % LIGHT.length]!, accent = ACCENT[k % ACCENT.length]!;
+  g.fillStyle = vertical(g, ph, [[0, "#1d242c"], [1, "#11161c"]]);
+  g.fillRect(0, 0, pw, ph);
+  switch (k % 4) {
+    case 0: {
+      g.fillStyle = vertical(g, ph, [[0.45, fade(light, 0)], [0.8, fade(light, 0.28)], [0.9, fade(light, 0.95)], [0.95, fade(light, 0.35)], [1, fade(light, 0)]]);
+      g.fillRect(0, 0, pw, ph);
+      g.fillStyle = fade(accent, 0.55);
+      g.fillRect(0, 0, pw, ph * 0.06);
+      break;
+    }
+    case 1: {
+      const inset = ph * 0.2;
+      g.shadowColor = fade(light, 0.9);
+      g.shadowBlur = ph * 0.28;
+      g.fillStyle = "#0e1217";
+      g.fillRect(inset * 1.6, inset, pw - inset * 3.2, ph - inset * 2);
+      g.shadowBlur = 0;
+      g.fillStyle = vertical(g, ph, [[0, "#1a2028"], [1, "#0b0f13"]]);
+      g.fillRect(inset * 1.6, inset, pw - inset * 3.2, ph - inset * 2);
+      break;
+    }
+    case 2: {
+      const fins = Math.max(6, Math.round(pw / (ph * 0.42)));
+      for (let i = 0; i < fins; i++) {
+        const x = ((i + 0.5) / fins) * pw;
+        g.fillStyle = vertical(g, ph, [[0, fade(light, 0.85)], [0.55, fade(light, 0.3)], [1, fade(light, 0.06)]]);
+        g.fillRect(x - ph * 0.035, ph * 0.08, ph * 0.07, ph * 0.84);
+      }
+      g.fillStyle = fade(accent, 0.4);
+      g.fillRect(0, ph * 0.94, pw, ph * 0.06);
+      break;
+    }
+    default: {
+      const glow = g.createRadialGradient(pw / 2, ph * 0.45, ph * 0.1, pw / 2, ph * 0.45, pw * 0.55);
+      glow.addColorStop(0, fade(light, 0.78));
+      glow.addColorStop(1, fade(light, 0.22));
+      g.fillStyle = glow;
+      g.fillRect(ph * 0.08, ph * 0.12, pw - ph * 0.16, ph * 0.76);
+      g.strokeStyle = "#0e1217";
+      g.lineWidth = ph * 0.05;
+      for (let x = pw / 3; x < pw - 1; x += pw / 3) { g.beginPath(); g.moveTo(x, ph * 0.12); g.lineTo(x, ph * 0.88); g.stroke(); }
+    }
+  }
+  endFalloff(g, pw, ph, 0.45);
+}
+
+/** A projecting blade, abstract light only: a lit slot, a ladder of light bars, or a muted body with lit edges. */
+function bladeLight(g: CanvasRenderingContext2D, pw: number, ph: number, k: number) {
+  const light = LIGHT[(k + 1) % LIGHT.length]!, accent = ACCENT[(k + 2) % ACCENT.length]!;
+  g.fillStyle = vertical(g, ph, [[0, "#1a2129"], [1, "#0f1419"]]);
+  g.fillRect(0, 0, pw, ph);
+  if (k % 3 === 0) {
+    g.fillStyle = vertical(g, ph, [[0, fade(light, 0.12)], [0.3, fade(light, 0.85)], [0.7, fade(light, 0.7)], [1, fade(light, 0.1)]]);
+    g.fillRect(pw * 0.38, pw * 0.2, pw * 0.24, ph - pw * 0.4);
+  } else if (k % 3 === 1) {
+    const bars = Math.max(4, Math.round(ph / (pw * 0.9)));
+    for (let i = 0; i < bars; i++) {
+      const t = (i + 0.5) / bars;
+      g.fillStyle = fade(light, 0.2 + 0.6 * Math.sin(Math.PI * t));
+      g.fillRect(pw * 0.16, t * ph - pw * 0.08, pw * 0.68, pw * 0.16);
+    }
+  } else {
+    g.fillStyle = vertical(g, ph, [[0, fade(accent, 0.9)], [1, fade(accent, 0.55)]]);
+    g.fillRect(pw * 0.1, pw * 0.1, pw * 0.8, ph - pw * 0.2);
+    g.fillStyle = fade(light, 0.75);
+    g.fillRect(pw * 0.06, pw * 0.1, pw * 0.05, ph - pw * 0.2);
+    g.fillRect(pw * 0.89, pw * 0.1, pw * 0.05, ph - pw * 0.2);
+  }
+}
+
+/** An upper-floor light box, abstract: frosted glass lit from inside behind 2–4 mullions, brighter at its head. */
+function transomLight(g: CanvasRenderingContext2D, pw: number, ph: number, k: number) {
+  const light = LIGHT[(k + 2) % LIGHT.length]!, level = 0.45 + 0.4 * ((k * 0.618) % 1);
+  g.fillStyle = "#151b22";
+  g.fillRect(0, 0, pw, ph);
+  g.fillStyle = vertical(g, ph, [[0, fade(light, level)], [1, fade(light, level * 0.35)]]);
+  g.fillRect(ph * 0.08, ph * 0.1, pw - ph * 0.16, ph * 0.8);
+  const panes = 2 + (k % 3);
+  g.fillStyle = "#151b22";
+  for (let i = 1; i < panes; i++) g.fillRect((i / panes) * pw - ph * 0.03, 0, ph * 0.06, ph);
+}
+
 /** Every street sign face in one atlas and one draw (canvas lettering like kit.ts face(), unlit, toneMapped off). */
 function signs(list: SignSpec[]) {
   const size = 2048, canvas = document.createElement("canvas");
@@ -619,8 +792,11 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
     else if (name === "surface-sky") swap(child, own(skyMaterial()));
   }
 
-  // Exit 1 canopy and stair (baked GLB) in rally finishes; the lettering and wall strips keep their own.
+  // Exit 1 canopy and stair (baked GLB) in rally finishes; the lettering and wall strips keep their own. A clipped
+  // source (the stair handrail, exit-look.ts gteki_exit1_trim) gets its own finish carrying the same planes and
+  // `openingNearClip`, never the shared one, so the opening shot still cuts only that rail.
   const kit = surface.getObjectByName("exit1-baked-look");
+  const clipped = new Map<THREE.Material, THREE.ShaderMaterial>();
   kit?.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || object instanceof THREE.SkinnedMesh) return;
     const original = [object.material].flat() as THREE.MeshStandardMaterial[];
@@ -628,12 +804,10 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
     const next = original.map((m) => {
       const [kind, color] = exitFinish(m.name, m.color);
       const opts = { tint: false, side: m.side, ...(kind === "glass" ? { glassAlpha: [0.07, 0.24] as [number, number] } : {}) };
-      // The stair handrail keeps its opening-shot near clip (#2251) so it stays off the cat in the first frame.
-      const nearClip = m.userData.openingNearClip as THREE.Plane | undefined;
-      if (!nearClip) return finish(kind, color, opts);
-      const clipped = own(streetFinish(kind, color, shared, { ...opts, nearClip }));
-      clipped.userData.openingNearClip = nearClip;
-      return clipped;
+      if (!m.clippingPlanes?.length) return finish(kind, color, opts);
+      let twin = clipped.get(m);
+      if (!twin) { twin = own(streetFinish(kind, color, shared, { ...opts, clip: m })); clipped.set(m, twin); }
+      return twin;
     });
     swap(object, (Array.isArray(object.material) ? next : next[0]!) as THREE.Material);
   });
@@ -729,9 +903,9 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
       b.box(top.x, top.y, top.z, 0.25, 0.22, 0.25, 0xff4735, "lit");
       spots.push({ at: top, w: 3, h: 3, color: 0xff4b3e, opacity: 0.5 });
     }
-    // Shopfronts on the street walls nearest Exit 1 (rally street(): fictional names, no brands): each shop unit
-    // gets a name board, a striped awning and a lit cornice spilling warm light; taller buildings get projecting
-    // vertical signs and stacked floor plates, and every wall a parapet cap. All lettering is one atlas draw.
+    // Shopfronts on the street walls nearest Exit 1: each shop unit gets a fascia lit with abstract light (no names:
+    // the real map supplies those), a striped awning and a lit cornice spilling warm light; taller buildings get
+    // projecting light blades and upper-floor light boxes, and every wall a parapet cap. All faces are one atlas draw.
     const lettering: SignSpec[] = [];
     const up = new THREE.Vector3(0, 1, 0);
     const walls = [...plan.walls].map(([ax, ay, bx, by, nx, ny, h]) => {
@@ -750,16 +924,10 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
         const c = (j - (units - 1) / 2) * (length / units);
         const width = Math.min(length / units - 1.1, 7.7);
         if (width < 3.2) continue;
-        const k = shopNo++ % BOARDS.length;
+        const k = shopNo++;
         const board = at(c, 0.5, 3.46);
         b.box(board.x, board.y, board.z, width + 0.12, 1.2, 0.9, DARK, "paint", 0, face);
-        lettering.push({ at: board.clone().addScaledVector(out, 0.46), right: up.clone().cross(out), w: width, h: 1.08, px: 64, draw: (g, pw, ph) => {
-          g.fillStyle = PALETTE[k % PALETTE.length]!;
-          g.fillRect(0, 0, pw, ph);
-          g.fillStyle = "#ffffff30";
-          g.fillRect(0, ph * 0.86, pw, ph * 0.14);
-          ink(g, BOARDS[k]!, pw / 2, ph * 0.47, ph * 0.66, "white", "center", pw * 0.9, 800);
-        } });
+        lettering.push({ at: board.clone().addScaledVector(out, 0.46), right: up.clone().cross(out), w: width, h: 1.08, px: 64, draw: (g, pw, ph) => fasciaLight(g, pw, ph, k) });
         for (let a = -Math.floor(width / 0.808); a <= Math.floor(width / 0.808); a++) {
           const p = at(c + a * 0.404, 1.25, 2.72);
           b.box(p.x, p.y, p.z, 0.4, 0.06, 1.2, (a + k) % 2 ? 0xf1deba : [0x943533, 0x1d6b5f, 0x2a4a73][k % 3]!, "paint", 0, face, false, 0.29);
@@ -771,45 +939,28 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
         b.box(strip.x, strip.y, strip.z, width + 0.4, 0.035, 0.08, LAMP, "lit", 0, face);
         spots.push({ at: at(c, 1.3, 1.5), w: width * 1.15, h: 3.2, color: 0xffc887, opacity: 0.11 });
       }
-      // Projecting vertical signs (rally neon blades), lit on both faces.
+      // Projecting light blades (the rally's neon blades without lettering), lit on both faces.
       if (w.h >= 8) {
         const blades = length > 14 ? [-1, 1] : [(i % 2) * 2 - 1];
         for (const s of blades) {
-          const n = VERTICAL[signNo % VERTICAL.length]!, colour = PALETTE[(signNo + 2) % PALETTE.length]!;
-          signNo++;
+          const k = signNo++;
           const height = Math.min(w.h - 5.4, [5.6, 7.6, 9.4][signNo % 3]!);
           if (height < 3) continue;
           const y = 4.9 + height / 2, centre = at(s * (length / 2 - 0.9), 0.78, y);
           b.box(centre.x, centre.y, centre.z, 0.24, height + 0.2, 1.16, DARK, "paint", 0, face);
           for (const side of [-1, 1]) {
             const normal = along3.clone().multiplyScalar(side);
-            lettering.push({ at: centre.clone().addScaledVector(normal, 0.126), right: up.clone().cross(normal), w: 1.04, h: height, px: Math.round(46 * height), draw: (g, pw, ph) => {
-              g.fillStyle = colour;
-              g.fillRect(0, 0, pw, ph);
-              g.strokeStyle = "#fff4d6";
-              g.lineWidth = pw * 0.05;
-              g.strokeRect(pw * 0.06, pw * 0.06, pw * 0.88, ph - pw * 0.12);
-              const chars = Array.from(n), size = Math.min(pw * 0.7, (ph - pw * 0.3) / chars.length * 0.86);
-              for (const [m, ch] of chars.entries()) ink(g, ch, pw / 2, ph / 2 + (m - (chars.length - 1) / 2) * size * 1.12, size, "#fff9de", "center", pw * 0.86, 800);
-            } });
+            lettering.push({ at: centre.clone().addScaledVector(normal, 0.126), right: up.clone().cross(normal), w: 1.04, h: height, px: Math.round(46 * height), draw: (g, pw, ph) => bladeLight(g, pw, ph, k) });
           }
           spots.push({ at: centre.clone().addScaledVector(out, 0.3), w: 3.4, h: height * 1.25, color: signNo % 2 ? 0xffa162 : 0x84cfff, opacity: 0.15 });
         }
       }
-      // Floor plates stacked up the facade (tenants on upper floors).
+      // Upper-floor light boxes stacked up the facade, abstract (no floor numbers or tenants).
       for (let f = 0; f < 3 && 5.6 + f * 3.2 < w.h - 1 && length > 6; f++) {
         if ((i + f) % 4 === 3) continue;
-        const text = PLATES[(i * 3 + f) % PLATES.length]!, p = at(-length / 2 + 2.6 + (f % 2) * 0.4, 0.09, 5.6 + f * 3.2);
+        const k = i * 3 + f, p = at(-length / 2 + 2.6 + (f % 2) * 0.4, 0.09, 5.6 + f * 3.2);
         b.box(p.x, p.y, p.z, 3.1, 0.95, 0.14, DARK, "paint", 0, face);
-        lettering.push({ at: p.clone().addScaledVector(out, 0.075), right: up.clone().cross(out), w: 3, h: 0.86, px: 56, draw: (g, pw, ph) => {
-          g.fillStyle = "#f4ead4";
-          g.fillRect(0, 0, pw, ph);
-          g.fillStyle = PALETTE[(i + f) % PALETTE.length]!;
-          g.fillRect(0, 0, ph * 1.1, ph);
-          const [floor, name] = text.split(" ");
-          ink(g, floor!, ph * 0.55, ph / 2, ph * 0.56, "white", "center", ph, 800);
-          ink(g, name!, ph * 1.1 + (pw - ph * 1.1) / 2, ph / 2, ph * 0.62, "#1b2530", "center", (pw - ph * 1.1) * 0.9, 800);
-        } });
+        lettering.push({ at: p.clone().addScaledVector(out, 0.075), right: up.clone().cross(out), w: 3, h: 0.86, px: 56, draw: (g, pw, ph) => transomLight(g, pw, ph, k) });
       }
       // Parapet cap at the roof line.
       const cap = at(0, 0.2, w.h + 0.12);
