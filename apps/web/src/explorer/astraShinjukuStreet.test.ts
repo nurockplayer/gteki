@@ -1,40 +1,113 @@
-// The rally street finish must keep the Exit 1 handrail's opening-shot near clip (#2251), or the rail crosses the cat.
 import * as THREE from "three";
-import { expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AstraSkin } from "./astraSkin.ts";
 import { dressShinjukuStreet } from "./astraShinjukuStreet.ts";
 import { collectOpeningClips, setOpeningNearClip } from "./followCamera.ts";
 
-it("keeps the Exit 1 handrail near clip through the rally finish swap", () => {
+/** The Exit 1 kit as exit-look.ts loadExitOpening leaves it: the trim (stair handrail) carries the opening clip. */
+function exitKit() {
   const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6);
   const trim = new THREE.MeshStandardMaterial({ name: "gteki_exit1_trim" });
   trim.clippingPlanes = [clip];
   trim.userData.openingNearClip = clip;
-  const rail: THREE.Mesh = new THREE.Mesh(new THREE.BoxGeometry(), trim);
+  const steel = new THREE.MeshStandardMaterial({ name: "gteki_exit1_steel" });
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  type AnyMat = THREE.Material | THREE.Material[];
+  const rail: THREE.Mesh<THREE.BoxGeometry, AnyMat> = new THREE.Mesh(box, trim);
+  const post: THREE.Mesh<THREE.BoxGeometry, AnyMat> = new THREE.Mesh(box, steel);
+  const both: THREE.Mesh<THREE.BoxGeometry, AnyMat> = new THREE.Mesh(box, [steel, trim]);
   const kit = new THREE.Group();
   kit.name = "exit1-baked-look";
-  kit.add(rail, new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ name: "gteki_exit1_steel" })));
+  kit.add(rail, post, both);
   const surface = new THREE.Group();
   surface.name = "surface-render-only";
   surface.add(kit);
   const root = new THREE.Group();
   root.add(surface);
+  return { root, surface, clip, trim, steel, rail, post, both };
+}
 
-  const undo = dressShinjukuStreet(root, new THREE.PerspectiveCamera(), "", false);
-  expect(rail.material).not.toBe(trim);
-  expect(collectOpeningClips(root)).toEqual([clip]);
+/** Expand `#include <chunk>` the way three's program builder does. */
+const expand = (src: string): string => src.replace(/^[ \t]*#include +<([\w.]+)>/gm, (_, name: string) => expand((THREE.ShaderChunk as Record<string, string>)[name] ?? ""));
 
-  // The swapped shader reads the live plane: a camera at the origin looking down -z clips everything nearer than 1.6 m.
-  const camera = new THREE.PerspectiveCamera();
-  camera.updateMatrixWorld(true);
-  setOpeningNearClip([clip], camera);
-  const { uniforms, fragmentShader } = rail.material as THREE.ShaderMaterial;
-  const side = (p: THREE.Vector3) => (uniforms.clipN!.value as THREE.Vector3).dot(p) + (uniforms.clipC!.value as number);
-  expect(fragmentShader).toContain("discard");
-  expect(side(new THREE.Vector3(0, 0, -1))).toBeLessThan(0);
-  expect(side(new THREE.Vector3(0, 0, -2))).toBeGreaterThan(0);
-  setOpeningNearClip([clip], null);
-  expect(side(new THREE.Vector3(0, 0, -1))).toBeGreaterThan(0);
+describe("dressShinjukuStreet Exit 1 handrail clip", () => {
+  it("keeps the same plane and openingNearClip on the rail's own finish, through the skin pass and restore", () => {
+    const { root, clip, trim, steel, rail, post, both } = exitKit();
+    const camera = new THREE.PerspectiveCamera();
+    const restore = dressShinjukuStreet(root, camera, "", false)!;
+    expect(restore).toBeTypeOf("function");
 
-  undo?.();
-  expect(rail.material).toBe(trim);
+    const dressed = rail.material;
+    expect(dressed).toBeInstanceOf(THREE.ShaderMaterial);
+    if (!(dressed instanceof THREE.ShaderMaterial)) throw new Error("rail not dressed");
+    expect(dressed.clipping).toBe(true);
+    expect(dressed.clippingPlanes?.[0]).toBe(clip);
+    expect(dressed.userData.openingNearClip).toBe(clip);
+    // One finish per clipped source; no other finish is cut.
+    const [bothSteel, bothTrim] = both.material as THREE.Material[];
+    expect(bothTrim).toBe(dressed);
+    expect(post.material).toBe(bothSteel);
+    const postMat = post.material;
+    if (!(postMat instanceof THREE.Material)) throw new Error("post material missing");
+    expect(postMat.clippingPlanes ?? []).toHaveLength(0);
+    expect("clipping" in postMat ? postMat.clipping : false).toBe(false);
+
+    // The clip chunks resolve to a plane test in both stages once three defines the plane count.
+    const vs = expand(`#define NUM_CLIPPING_PLANES 1\n${dressed.vertexShader}`);
+    const fs = expand(`#define NUM_CLIPPING_PLANES 1\n#define UNION_CLIPPING_PLANES 1\n${dressed.fragmentShader}`);
+    expect(vs.indexOf("vec4 mvPosition")).toBeGreaterThan(-1);
+    expect(vs.indexOf("vClipPosition = - mvPosition.xyz")).toBeGreaterThan(vs.indexOf("vec4 mvPosition"));
+    expect(fs).toMatch(/uniform vec4 clippingPlanes\[/);
+    expect(fs).toMatch(/discard/);
+
+    // The global skin runs after the dressers and leaves street ShaderMaterials alone.
+    new AstraSkin({ day: false, streetY: 0, floors: [] }).apply(root);
+    expect(rail.material).toBe(dressed);
+    const planes = collectOpeningClips(root);
+    expect(planes).toEqual([clip]);
+    camera.position.set(0, 1.6, 3);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    setOpeningNearClip(planes, camera);
+    expect(dressed.clippingPlanes![0]!.constant).not.toBe(1e6);
+    setOpeningNearClip(planes, null);
+
+    restore();
+    expect(rail.material).toBe(trim);
+    expect(post.material).toBe(steel);
+    expect(collectOpeningClips(root)).toEqual([clip]);
+  });
+});
+
+describe("dressShinjukuStreet shopfront faces", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("draws only abstract light: no text in the sign atlas", () => {
+    const calls: string[] = [];
+    const gradient = { addColorStop: () => {} };
+    const context = new Proxy({} as Record<string, unknown>, {
+      get: (target, key: string) => key in target ? target[key] : (...args: unknown[]) => {
+        calls.push(key);
+        return key.startsWith("create") ? gradient : key === "measureText" ? { width: 10 * String(args[0] ?? "").length } : undefined;
+      },
+      set: (target, key: string, value) => (target[key] = value, true),
+    });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
+
+    const { root, surface } = exitKit();
+    surface.userData.streetPlan = {
+      exit1: { x: 0, y: 0, ux: 0, uy: 1, halfWidth: 1.5, halfLength: 4 },
+      kerbs: [[-12, 5, 12, 5]],
+      lamps: [[3, 6]],
+      roofs: [[0, 15, 20]],
+      // A long, tall wall: shop units, blades and upper-floor boxes all draw.
+      walls: [[-10, 9, 10, 9, 0, -1, 22]],
+    };
+    const restore = dressShinjukuStreet(root, new THREE.PerspectiveCamera(), "", false)!;
+    expect(surface.getObjectByName("astra-street-signs")).toBeDefined();
+    expect(calls.filter((c) => c === "fillRect").length).toBeGreaterThan(10);
+    expect(calls.filter((c) => /Text$/.test(c))).toEqual([]);
+    restore();
+    expect(surface.getObjectByName("astra-street-signs")).toBeUndefined();
+  });
 });

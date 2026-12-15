@@ -1005,6 +1005,7 @@ export class Explorer {
     this.poiGroup.visible = this.openingState !== "active";
     if (this.avatarMarker?.[1]) this.avatarMarker[1].visible = this.openingState !== "active";
     this.setRouteMarkersVisible(this.routeMarkersVisible);
+    this.applyOpeningRouteVeil();
   }
 
   openingFrame() {
@@ -2330,6 +2331,7 @@ export class Explorer {
     const routeGlowOccluded = this.routeGroup.getObjectByName("route-glow-occluded");
     if (routeGlowOccluded) routeGlowOccluded.visible = mode === "overview";
     this.setRouteMarkersVisible(this.routeMarkersVisible);
+    this.applyOpeningRouteVeil();
     this.routeLines?.setXray(mode === "overview");
     this.graph?.setXray(mode === "overview");
     if (mode === "overview") { this.street.restore(this.scene); this.setFov(FOV.overview, true); }
@@ -2873,6 +2875,7 @@ export class Explorer {
     if (this.previewNext) this.renderer.setOpaqueSort(this.sortRouteOpaque.bind(this));
     this.setRouteMarkersVisible(this.routeMarkersVisible);
     this.routeGroup.userData = { symbolicHeights: symbolic, noModelRuns: gaps.length, greybox: approximateApproach || routeUsesGreybox(polyline, this.greyboxSegments) };
+    this.applyOpeningRouteVeil();
     this.updateGreyboxLegend();
   }
 
@@ -2966,6 +2969,20 @@ export class Explorer {
     }
   }
 
+  /**
+   * The authored street opening vista stays clean: the unmodelled-run bands that draw through walls (always on top) wait
+   * for the first walk, guide or overview. Depth-tested bands (preview, department stores), the route itself, its
+   * arrows and the no-model legend count are untouched. Runs on opening, route and mode changes only.
+   */
+  private applyOpeningRouteVeil(): void {
+    const veiled = this.coldOpenStreet && this.openingState === "active" && this.mode !== "overview";
+    for (const child of this.routeGroup.children) {
+      if (child.name !== "route-no-model") continue;
+      const material = (child as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material;
+      if (!material.depthTest) child.visible = !veiled;
+    }
+  }
+
   /** QA hook: show or hide the route's start/destination beacons; the route and guidance are untouched. */
   setRouteMarkersVisible(visible: boolean): void {
     this.routeMarkersVisible = visible;
@@ -3037,6 +3054,19 @@ export class Explorer {
     this.identityLabelsDirty = true;
     this.labelSweep.invalidate(this.poiLabels.length);
     this.declutterDirty = true;
+  }
+
+  /** Every POI label element as built, on the page or not yet (CSS2D attaches it on its next render). */
+  poiLabelElements(): HTMLElement[] {
+    return this.poiLabels.map((l) => l.obj.element);
+  }
+
+  /** A POI label's world anchor (its on-screen centre) and box in CSS px, measured or else estimated; null without one. */
+  poiLabelBox(poiId: string): { at: THREE.Vector3; w: number; h: number } | null {
+    const l = this.poiLabels.find((x) => x.poiId === poiId);
+    if (!l) return null;
+    const { w, h } = l.size ?? estimateLabelBox(l.obj.element.textContent ?? "");
+    return { at: new THREE.Vector3().setFromMatrixPosition(l.obj.matrixWorld), w, h };
   }
 
   clearPois(): void {

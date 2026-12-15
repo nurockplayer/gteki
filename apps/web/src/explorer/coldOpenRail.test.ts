@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { expect, it, vi } from "vitest";
 import { Explorer } from "./explorer.ts";
+import { AstraSkin, astraStationFrame } from "./astraSkin.ts";
 import { CAT_SCALE, NO_SLOPE, collectOpeningClips } from "./followCamera.ts";
 
 // Exit 1 street-top spawn (renderer frame) from the Shinjuku bundle node n:a06f3d19….
@@ -46,7 +47,10 @@ it.each([
   { name: "phone 390x844", aspect: 390 / 844, next: false, mode: "opening" },
   { name: "desktop 1280x800 follow", aspect: 1280 / 800, next: false, mode: "follow" },
   { name: "phone 390x844 follow", aspect: 390 / 844, next: false, mode: "follow" },
-])("cold open $name: no rail between the camera and the cat or the frame centre", async ({ aspect, next, mode }) => {
+  // The default Astra skin swaps the rail for a shader twin; the opening clip must survive the swap (#2251).
+  { name: "desktop 1280x800 astra skin", aspect: 1280 / 800, next: false, mode: "opening", skin: true },
+  { name: "desktop 1476x940 astra skin", aspect: 1476 / 940, next: false, mode: "opening", skin: true },
+])("cold open $name: no rail between the camera and the cat or the frame centre", async ({ aspect, next, mode, skin }: { aspect: number; next: boolean; mode: string; skin?: boolean }) => {
   const { loadShinjukuBundle } = await import("../../../../stations/shinjuku/data/bundle.ts");
   const { assembleScene } = await import("../../../../stations/shinjuku/gteki/scene.ts");
   const { withCanvasStub } = await import("../../../../stations/shinjuku/test/helpers/scene-digest.ts");
@@ -64,6 +68,14 @@ it.each([
   const exitLook = await withCanvasStub(() => loadExitLook(ctx as never, "night"));
   const station = withCanvasStub(() => assembleScene(ctx as never, undefined, undefined, { exitLook }));
   station.root.updateMatrixWorld(true);
+  if (skin) {
+    const astra = new AstraSkin({ day: false, ...astraStationFrame(bundle) });
+    expect(astra.apply(station.root)).toBeGreaterThan(0);
+    const twins: THREE.Material[] = [];
+    station.root.traverse((o) => { for (const m of [(o as THREE.Mesh).material].flat()) if (m instanceof THREE.ShaderMaterial && m.userData.openingNearClip) twins.push(m); });
+    expect(twins.length, "the skinned handrail keeps its opening clip").toBeGreaterThan(0);
+    for (const m of twins) expect(m.clippingPlanes).toContain(m.userData.openingNearClip);
+  }
   // Anything solid and visible: invisible colliders and see-through glass do not hide the cat.
   const solid: THREE.Object3D[] = [];
   station.root.traverse((o) => {
@@ -98,3 +110,46 @@ it.each([
   }
   expect([...hits]).toEqual([]);
 }, 60_000);
+
+// Exit 1 cold open: the amber "not modelled" bands draw on top of everything, so on the street vista they would
+// pile up through the walls. They wait for the first walk, guide or overview; the route data is untouched.
+it("cold open street keeps through-wall no-model bands back until the visitor acts", () => {
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
+  const routeGroup = new THREE.Group();
+  const explorer = Object.create(Explorer.prototype) as Explorer;
+  Object.assign(explorer, {
+    previewNext: false, mode: "walk", routeGroup, renderer: { setOpaqueSort: vi.fn() }, avatarRig: { root: new THREE.Group() },
+    ray: new THREE.Raycaster(), groundTargets: [floor], greyboxSegments: [], greyboxLegendVisible: false, routeStairCat: new THREE.Vector4(),
+    coldOpenStreet: true, openingState: "active", openingOrigin: "poi:exit:1", openingClips: [], camera: new THREE.PerspectiveCamera(),
+    cameraFocus: null, cameraSignFocus: null, poiGroup: new THREE.Group(), setCameraFocus: vi.fn(),
+  });
+  const veil = () => (explorer as unknown as { applyOpeningRouteVeil(): void }).applyOpeningRouteVeil();
+  vi.stubGlobal("document", {
+    createElement: () => ({ getContext: () => ({ clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} }) }),
+  });
+  try {
+    explorer.showRoute([-2, 0, 2].map((x, i) => ({ x, y: 0, z: 0, zKnown: true, stepIndex: i - 1, floorId: "B1", sceneGap: i === 2 ? true as const : undefined })));
+    const band = routeGroup.getObjectByName("route-no-model") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    expect(band.material.depthTest).toBe(false);
+    expect(band.visible, "hidden on the street opening shot").toBe(false);
+    expect(routeGroup.getObjectByName("route-ribbon"), "the walking route itself stays").toBeTruthy();
+    expect(routeGroup.userData.noModelRuns, "the no-model legend still counts the run").toBe(1);
+    // Overview keeps its always-on-top look even if the opening shot still holds.
+    Object.assign(explorer, { mode: "overview" }); veil();
+    expect(band.visible).toBe(true);
+    Object.assign(explorer, { mode: "walk" }); veil();
+    expect(band.visible).toBe(false);
+    // Any other opening hold (not the street cold open) is unchanged.
+    Object.assign(explorer, { coldOpenStreet: false }); veil();
+    expect(band.visible).toBe(true);
+    Object.assign(explorer, { coldOpenStreet: true }); veil();
+    // The first walk or guide releases the shot and brings the band back.
+    explorer.setOpeningShot(null);
+    expect(band.visible).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+    explorer.clearRoute();
+    floor.geometry.dispose();
+    floor.material.dispose();
+  }
+});

@@ -1,9 +1,33 @@
 import { buildPlatform } from "../../../shared/yamanote/platform.ts";
+import type { LineGuide } from "../../../shared/yamanote/graphics.ts";
 import { Kit, release } from "../../../shared/yamanote/kit.ts";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
+import type { StationBundle } from "@gteki/schema";
 import type { RailLane } from "@gteki/scene-api/rail-registry";
 import { stairProfile } from "../stairProfile.ts";
 import { endFence, fareFence, hide, keepRallyLook, platformStone, rallyPassage, rallyReaders, rallyStair, trackSign, type AstraRailHook } from "./rally-dress.ts";
+
+/**
+ * The Explorer's line guide for this track, from data only: the lane's number, service and line, the station's own
+ * names, and the direction printed in the station's JR platform POI (`poi:jreast-platform:<n>`, e.g.
+ * "14　山手線内回り〈渋谷・品川方面〉") when there is one. No times, cars or arrival calls.
+ */
+export function yamanoteGuide(lane: RailLane, bundle: Pick<StationBundle, "station" | "pois">): LineGuide {
+  const platform = lane.platforms[0]!;
+  const names = bundle.station.identity?.names ?? [];
+  const label = bundle.pois.find((p) => p.id === `poi:jreast-platform:${platform.number}`)?.names.find((n) => n.lang === "ja")?.text ?? "";
+  const toward = /〈([^〈〉]+方面)〉/.exec(label)?.[1];
+  return {
+    station: { ja: names.find((n) => n.lang === "ja")?.text ?? "", en: names.find((n) => n.lang === "en")?.text ?? "" },
+    rows: [{
+      number: String(platform.number),
+      line: { ja: platform.services[0] ?? lane.line.ja, en: lane.line.en },
+      code: lane.lineCode,
+      color: "#82c737",
+      direction: toward ? { ja: toward } : null,
+    }],
+  };
+}
 
 /** An authored, shortened platform and its west-gate approach. No operator plan was traced. */
 export default function buildYamanote(ctx: SceneContext, lane: RailLane): StationScene {
@@ -60,7 +84,8 @@ export default function buildYamanote(ctx: SceneContext, lane: RailLane): Statio
   box(steel, x, finish - 0.08, z + 0.58, 2 * half, 0.16, 1.16, colliders);
   box(steel, x - 2.6, start, z + 0.58, 1.7, 0.16, 1.16, colliders);
   box(steel, x + 2.6, start, z + 0.58, 1.7, 0.16, 1.16, colliders);
-  const detail = buildPlatform({station: "shinjuku", number: Number(platform.number), width: 2 * half, length}, true);
+  const guide = yamanoteGuide(lane, ctx.bundle);
+  const detail = buildPlatform({station: "shinjuku", number: Number(platform.number), width: 2 * half, length}, true, true, undefined, guide);
   detail.root.position.set(...ctx.enuToRenderer({ x, y: middle, z }));
   for (const part of detail.blocks) {
     box(steel, x + part.x, middle - part.z, z + .55, part.w, part.d, 1.1, colliders).visible = false;
@@ -70,7 +95,7 @@ export default function buildYamanote(ctx: SceneContext, lane: RailLane): Statio
   // roof glows and its train), shown by the hook instead of the in-map set. Built with the station so its extra
   // fittings get the same invisible colliders as the in-map ones; `?skin=legacy` never builds it.
   const legacy = typeof location !== "undefined" && new URLSearchParams(location.search).get("skin") === "legacy";
-  const full = legacy ? null : buildPlatform({ station: "shinjuku", number: Number(platform.number), width: 2 * half, length }, false, false);
+  const full = legacy ? null : buildPlatform({ station: "shinjuku", number: Number(platform.number), width: 2 * half, length }, false, false, undefined, guide);
   if (full) {
     full.root.position.copy(detail.root.position);
     full.root.visible = false;

@@ -43,7 +43,15 @@ const STRINGS = {
     station: "駅",
     searchEntry: "探す",
     boot: { title: "新宿", sub: "都営大江戸線" },
-    coldOpen: { title: "新宿 · 都営大江戸線", guide: "ホームまで歩く", overview: "駅全体マップを見る", search: "行き先をさがす" },
+    coldOpen: {
+      title: "新宿 · 都営大江戸線", titleIkebukuro: "池袋駅 · 中央通路", guide: "ホームまで歩く", overview: "駅全体 3D マップ", search: "検索・ルート",
+      // Short copy for the one-row dock on short screens; each button keeps the full text as its name.
+      guideShort: "ホームまで", overviewShort: "3D マップ", searchShort: "検索",
+      hintKeys: "WASD で歩く · ドラッグで見回す", hintTouch: "左で歩く · 右をドラッグで見回す",
+    },
+    storeAtlas: { open: "百貨店フロア", openShort: "百貨店", failed: "百貨店フロアを開けませんでした", interiorFailed: "店内表示を開けませんでした", chooseOrigin: (exit: string) => `${exit}を目的地にしました。出発地を選んでください` },
+    stationSwitch: { label: "駅を切り替え", shinjuku: "新宿", ikebukuro: "池袋", all: "すべての駅" },
+    layerPreview: { label: "JR・百貨店 3D (プレビュー)", name: "JR・百貨店 3D", sep: " ", tag: "(プレビュー)", leave: "終了して標準マップへ" },
     landmarkPicker: {
       title: "行き先を選ぶ",
       shinjuku: "新宿・大江戸線1番出口",
@@ -323,7 +331,14 @@ const STRINGS = {
     station: "Station",
     searchEntry: "Search",
     boot: { title: "Shinjuku", sub: "Toei Oedo Line" },
-    coldOpen: { title: "Shinjuku · Toei Oedo Line", guide: "Walk to the platform", overview: "View full 3D map", search: "Search a destination" },
+    coldOpen: {
+      title: "Shinjuku · Toei Oedo Line", titleIkebukuro: "Ikebukuro Station · Central Passage", guide: "Walk to the platform", overview: "Full station 3D map", search: "Search & route",
+      guideShort: "Platform", overviewShort: "3D map", searchShort: "Search",
+      hintKeys: "WASD to walk · drag to look", hintTouch: "Left thumb walks · drag right to look",
+    },
+    storeAtlas: { open: "Store floors", openShort: "Stores", failed: "Couldn't open the store floors", interiorFailed: "Couldn't open the interior view", chooseOrigin: (exit: string) => `${exit} set as the destination. Choose where you start` },
+    stationSwitch: { label: "Switch station", shinjuku: "Shinjuku", ikebukuro: "Ikebukuro", all: "All stations" },
+    layerPreview: { label: "JR & stores · Preview", name: "JR & stores", sep: " · ", tag: "Preview", leave: "leave, back to verified map" },
     landmarkPicker: {
       title: "Choose a place",
       shinjuku: "Shinjuku · Ōedo Line Exit 1",

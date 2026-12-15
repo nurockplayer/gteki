@@ -1,0 +1,518 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+/**
+ * Eye-level inspection of one modeled department-store floor, in its own canvas and renderer.
+ *
+ * The floor is the station's own preview interior (`buildDepatoInterior`, or `buildTobuInterior` for Tobu) built
+ * from the station's exact layout provider (`ikebukuroDepatoLayouts`, Shinjuku `layouts`) against a private clone
+ * of the station bundle with the preview store nodes composed in. Nothing here touches the live explorer: not its
+ * bundle, scene, avatar, renderer or route. Dressing reuses the explorer's Astra kit (`dressDepato`, `AstraSkin`,
+ * the film pass) so the room reads like the shipped stores; small product vignettes and contact shadows are added
+ * only on bare counter tops found in the floor's own geometry (storeInteriorGoods.ts). Viewpoints come from the
+ * plan and are validated by rays against the floor's collision, framed from each counter's shopper side as its
+ * display boards show it (storeInteriorViews.ts).
+ *
+ * Renders on demand: a frame only for a gesture, a camera move, a resize or a context restore.
+ * QA: the canvas carries `data-store`, `data-level`, `data-viewpoint`, `data-frames`, `data-draw-calls`,
+ * `data-triangles`, `data-goods`, `data-counters` and `data-viewpoints` after the first frame.
+ */
+import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { enuToRenderer } from "@gteki/geo";
+import type { SceneContext } from "@gteki/scene-api";
+import type { StationBundle } from "@gteki/schema";
+import { AstraSkin, astraStationFrame, createAstraFilm, toneKeptMaterials } from "./astraSkin.ts";
+import { planViewpoints, yawOf, type CounterBox, type FlightBox, type PieceBox, type ViewPose, type ViewpointId, type Vec3 } from "./storeInteriorViews.ts";
+import { buildContactShadows, buildGoods, goodsFor, planGoods, scanCounterTops } from "./storeInteriorGoods.ts";
+
+export type InteriorViewpoint = ViewpointId;
+export interface StoreInteriorHandle {
+  viewpoints: InteriorViewpoint[];
+  look(id: InteriorViewpoint): void;
+  dispose(): void;
+}
+
+/** The parts of a preview layout this module reads (`DepatoLayout` satisfies it). */
+interface LayoutLike {
+  input: {
+    store: { id: string; name: { ja: string; en: string } };
+    entrances: { level: string; point: readonly [number, number]; outsideNode: string; inward?: readonly [number, number] }[];
+  };
+  floors: readonly { level: string; category?: string; label: { ja: string; en: string }; tenants: readonly { ja: string; en: string }[] }[];
+  height(level: string): number;
+  contains(point: [number, number]): boolean;
+  bank(level: string): { x: number };
+  plate(level: string): { footprint: readonly (readonly [number, number])[]; contains(point: [number, number]): boolean };
+}
+/** What `buildDepatoInterior` and `buildTobuInterior` return that this module uses. */
+interface InteriorBuild {
+  root: THREE.Group; connectorRoot: THREE.Group;
+  walkable: THREE.Mesh[]; colliders: THREE.Mesh[]; cameraBlockers: THREE.Mesh[];
+  setAvatar(p: { x: number; y: number; z: number } | null): void;
+  update(camera: THREE.Camera, dt?: number, elapsed?: number, active?: boolean): void;
+  dispose(): void;
+}
+interface StationSource {
+  layouts: readonly LayoutLike[];
+  preview(bundle: StationBundle): StationBundle;
+  build(ctx: SceneContext, layout: LayoutLike, envMap: THREE.Texture): InteriorBuild;
+  day: boolean;
+}
+
+async function stationSource(stationKey: string): Promise<StationSource | null> {
+  if (stationKey === "ikebukuro") {
+    const [pilot, interior, tobu] = await Promise.all([
+      import("../../../../stations/ikebukuro/scene/depato/pilot.ts"),
+      import("../../../../stations/ikebukuro/scene/depato/interior.ts"),
+      import("../../../../stations/ikebukuro/scene/depato/tobu-interior.ts"),
+    ]);
+    type Plan = Parameters<typeof interior.buildDepatoInterior>[1];
+    return {
+      layouts: pilot.ikebukuroDepatoLayouts(),
+      preview: pilot.previewBundle,
+      build: (ctx, layout, env) => (layout.input.store.id === "tobu-ikebukuro"
+        ? tobu.buildTobuInterior(ctx, layout as Plan, env) : interior.buildDepatoInterior(ctx, layout as Plan, env)) as InteriorBuild,
+      day: true,
+    };
+  }
+  if (stationKey === "shinjuku") {
+    const [depato, interior] = await Promise.all([
+      import("../../../../stations/shinjuku/scene/depato.ts"),
+      import("../../../../stations/ikebukuro/scene/depato/interior.ts"),
+    ]);
+    type Plan = Parameters<typeof interior.buildDepatoInterior>[1];
+    return {
+      layouts: depato.layouts,
+      preview: depato.depatoPreviewBundle,
+      build: (ctx, layout, env) => interior.buildDepatoInterior(ctx, layout as Plan, env) as InteriorBuild,
+      day: false,
+    };
+  }
+  return null;
+}
+
+const abortError = () => new DOMException("Store interior aborted", "AbortError");
+
+function cloneBundle(bundle: StationBundle): StationBundle {
+  try { return structuredClone(bundle); } catch { return JSON.parse(JSON.stringify(bundle)) as StationBundle; }
+}
+
+/** The tier the explorer would pick: phones and small coarse-pointer screens run low. */
+function lowTier() {
+  if (typeof matchMedia !== "function") return false;
+  return matchMedia("(max-width: 720px), (pointer: coarse) and (max-height: 720px)").matches;
+}
+
+const visibleChain = (o: THREE.Object3D) => { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false; return true; };
+
+export async function mountStoreInterior(
+  host: HTMLElement, stationKey: string, bundle: StationBundle, storeId: string, level: string, signal: AbortSignal,
+): Promise<StoreInteriorHandle> {
+  if (signal.aborted) throw abortError();
+  const cleanups: (() => void)[] = [];
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    for (const fn of cleanups.splice(0).reverse()) {
+      try { fn(); } catch (error) { console.error("store interior cleanup failed", error); }
+    }
+  };
+  const checkpoint = () => { if (signal.aborted) { dispose(); throw abortError(); } };
+  try {
+    const source = await stationSource(stationKey);
+    checkpoint();
+    if (!source) throw new Error(`No modeled store interiors for ${stationKey}`);
+    const layout = source.layouts.find(l => l.input.store.id === storeId);
+    if (!layout) throw new Error(`No modeled interior for ${storeId}`);
+    if (!layout.floors.some(f => f.level === level)) throw new Error(`No modeled ${level} in ${storeId}`);
+    const y = layout.height(level);
+    if (!Number.isFinite(y)) throw new Error(`No elevation for ${storeId} ${level}`);
+
+    // A private copy of the bundle, with the store's preview nodes composed in only for this render context.
+    const base = cloneBundle(bundle);
+    const known = new Set(base.nodes.map(n => n.id));
+    const previewed = layout.input.entrances.every(e => known.has(e.outsideNode)) ? base : source.preview(cloneBundle(bundle));
+    const nodes = new Map(previewed.nodes.map(n => [n.id, n]));
+    if (!layout.input.entrances.every(e => nodes.has(e.outsideNode))) throw new Error(`Preview nodes missing for ${storeId}`);
+
+    // Sign atlases measure text in the sign face; load the glyphs the build will draw.
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    if (fonts?.load) {
+      const text = [layout.input.store.name.ja, layout.input.store.name.en,
+        ...layout.floors.flatMap(f => [f.label.ja, f.label.en, ...f.tenants.flatMap(t => [t.ja, t.en])])].join("");
+      try { await fonts.load('600 32px "GTEki Sign JP"', text); } catch { /* fall back to the system face */ }
+      checkpoint();
+    }
+
+    // Renderer: one per mount, capped pixel ratio, its own canvas filling the host.
+    const low = lowTier();
+    const renderer = new THREE.WebGLRenderer({ antialias: !low, powerPreference: "high-performance", alpha: false, stencil: false });
+    cleanups.push(() => { renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); });
+    renderer.setPixelRatio(Math.min(typeof devicePixelRatio === "number" ? devicePixelRatio : 1, low ? 1.25 : 1.75));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // The Astra finishes carry their own tone; lit materials get the soft shoulder from toneKeptMaterials.
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.info.autoReset = false;
+    const canvas = renderer.domElement;
+    Object.assign(canvas.style, { display: "block", width: "100%", height: "100%", touchAction: "none", outline: "none", cursor: "grab" });
+    canvas.tabIndex = 0;
+    canvas.dataset.store = storeId;
+    canvas.dataset.level = level;
+    host.append(canvas);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(source.day ? 0x2b231c : 0x1b1a1f);
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.08, 260);
+    camera.rotation.order = "YXZ";
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    const envTarget = pmrem.fromScene(room, 0.04);
+    pmrem.dispose();
+    (room as { dispose?: () => void }).dispose?.();
+    cleanups.push(() => envTarget.dispose());
+    scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.55;
+
+    const ctx: SceneContext = {
+      THREE, bundle: previewed, baseBundle: base, previewNext: true, quality: low ? "low" : "high", renderer,
+      enuToRenderer: p => enuToRenderer(p),
+      assetUrl: () => null,
+      loadGlb: () => Promise.reject(new Error("store interior: no station assets")),
+      loadTexture: () => Promise.reject(new Error("store interior: no station assets")),
+      mountChunk: () => {},
+    };
+    const interior = source.build(ctx, layout, envTarget.texture);
+    cleanups.push(() => interior.dispose());
+    const holder = new THREE.Group();
+    holder.name = "store-interior";
+    holder.add(interior.root, interior.connectorRoot);
+    scene.add(holder);
+    cleanups.push(() => { holder.removeFromParent(); });
+
+    // Load the floor: the builder keys loading and the visible floor on the avatar it is given.
+    const plate = layout.plate(level);
+    const bank = layout.bank(level);
+    const plateXs = plate.footprint.map(p => p[0]), plateZs = plate.footprint.map(p => p[1]);
+    const zLo = Math.min(...plateZs), zHi = Math.max(...plateZs);
+    const centre: [number, number] = [(Math.min(...plateXs) + Math.max(...plateXs)) / 2, (zLo + zHi) / 2];
+    const seeds: [number, number][] = [centre, ...Array.from({ length: 9 }, (_, i) => [bank.x, zLo + (zHi - zLo) * (i + 0.5) / 9] as [number, number])];
+    const seed = seeds.find(p => layout.contains(p) && plate.contains(p))
+      ?? seeds.find(p => layout.contains(p))
+      ?? layout.input.entrances.find(e => e.level === level)?.point;
+    if (!seed) throw new Error(`No standing point on ${storeId} ${level}`);
+    interior.setAvatar({ x: seed[0], y, z: seed[1] });
+    camera.position.set(seed[0], y + 1.6, seed[1]);
+    interior.update(camera, 0, 0, true);
+    if (!interior.root.children.length) throw new Error(`Interior failed to load: ${storeId}`);
+    holder.updateMatrixWorld(true);
+
+    // The explorer's department-store dressing; its registry is per root, so this pass is independent of the live one.
+    try {
+      const { dressDepato } = await import("./astraDepato.ts");
+      checkpoint();
+      const undo = dressDepato(holder, !low);
+      if (undo) cleanups.push(undo);
+    } catch (error) {
+      if (signal.aborted) throw error;
+      console.warn("store interior: depato dressing unavailable", error);
+    }
+    const skin = new AstraSkin({ day: source.day, ...astraStationFrame(previewed) });
+    skin.apply(holder);
+    cleanups.push(() => skin.restore());
+    holder.updateMatrixWorld(true);
+
+    // This floor's collision, for viewpoint rays.
+    const levelInfo = (interior.root.userData.astraDepato as { levels?: { level: string; clear: number }[] } | undefined)?.levels?.find(l => l.level === level);
+    const clear = levelInfo?.clear ?? 4;
+    const boxOf = (mesh: THREE.Mesh) => {
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      return mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld);
+    };
+    const inBand = (b: THREE.Box3) => b.max.y > y + 0.05 && b.min.y < y + clear - 0.05;
+    const blockers = [...interior.colliders, ...interior.cameraBlockers].filter(m => inBand(boxOf(m)));
+    const walk = interior.walkable.filter(m => { const b = boxOf(m); return b.max.y > y - 0.5 && b.min.y < y + 0.5; });
+    const counters: CounterBox[] = [];
+    for (const mesh of interior.colliders) {
+      const b = boxOf(mesh), w = b.max.x - b.min.x, d = b.max.z - b.min.z, h = b.max.y - b.min.y;
+      if (Math.abs(b.min.y - y) > 0.08 || h < 0.85 || h > 1.2) continue;
+      if (Math.min(w, d) < 0.7 || Math.min(w, d) > 2.4 || Math.max(w, d) < 0.8 || Math.max(w, d) > 8) continue;
+      counters.push({ x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, w, d, top: b.max.y });
+    }
+    const flights: FlightBox[] = interior.connectorRoot.children.flatMap(o => {
+      if (!(o instanceof THREE.Mesh)) return [];
+      const b = boxOf(o);
+      return [{ x: (b.min.x + b.max.x) / 2, zMin: b.min.z, zMax: b.max.z, yMin: b.min.y, yMax: b.max.y }];
+    });
+    const entrances = layout.input.entrances.filter(e => e.level === level).flatMap(e => {
+      let [nx, nz] = (e.inward ?? [0, 0]) as readonly [number, number];
+      if (!e.inward) {
+        const n = nodes.get(e.outsideNode)!;
+        const [ox, , oz] = enuToRenderer({ ...n.position, z: n.position.z ?? 0 });
+        nx = e.point[0] - ox; nz = e.point[1] - oz;
+      }
+      const len = Math.hypot(nx, nz);
+      return len > 1e-6 ? [{ point: e.point, inward: [nx / len, nz / len] as const }] : [];
+    });
+    // The floor's frontage kit (one instanced batch of boxes per floor, kept by the builder even when the Astra
+    // dresser shows a twin): fascias and back panels tell each counter's shopper side and block sight lines.
+    const pieces: PieceBox[] = [];
+    const display = interior.root.getObjectByName(`retail-display-${level}`);
+    if (display instanceof THREE.InstancedMesh) {
+      if (!display.geometry.boundingBox) display.geometry.computeBoundingBox();
+      const unit = display.geometry.boundingBox!, m = new THREE.Matrix4(), box = new THREE.Box3();
+      for (let i = 0; i < display.count; i++) {
+        display.getMatrixAt(i, m);
+        box.copy(unit).applyMatrix4(m.premultiply(display.matrixWorld));
+        if (box.max.y < y + 0.02 || box.min.y > y + clear) continue;
+        pieces.push({ min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] });
+      }
+    }
+    const ray = new THREE.Raycaster();
+    const o = new THREE.Vector3(), dir = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
+    const poses = planViewpoints({ y, clear, footprint: plate.footprint, aisleX: bank.x, counters, flights, entrances, pieces }, {
+      floorAt(x, z, at) {
+        ray.set(o.set(x, at + 1, z), DOWN); ray.near = 0; ray.far = 1.4;
+        for (const hit of ray.intersectObjects(walk, false)) if (Math.abs(hit.point.y - at) < 0.35) return hit.point.y;
+        return null;
+      },
+      distance(origin, d, max) {
+        ray.set(o.set(...origin), dir.set(...d)); ray.near = 0; ray.far = max;
+        return ray.intersectObjects(blockers, false)[0]?.distance ?? max;
+      },
+    });
+    if (!poses.length) throw new Error(`No clear viewpoint on ${storeId} ${level}`);
+    const byId = new Map(poses.map(p => [p.id, p] as const));
+
+    // Goods on bare counter tops near what the viewpoints show, and soft pools under the counters.
+    const category = layout.floors.find(f => f.level === level)?.category ?? "";
+    const rendered: THREE.Mesh[] = [];
+    interior.root.traverse(obj => { if (obj instanceof THREE.Mesh && !(obj instanceof THREE.SkinnedMesh) && visibleChain(obj)) rendered.push(obj); });
+    const focus: Vec3[] = poses.flatMap(p => [p.eye, p.target]);
+    const placements = planGoods(counters, goodsFor(category), focus, {
+      maxCounters: low ? 12 : 30, maxItems: low ? 120 : 420,
+      accept: queries => scanCounterTops(rendered, queries),
+    });
+    const goods = buildGoods(placements, !low, envTarget.texture);
+    holder.add(goods.group);
+    cleanups.push(() => goods.dispose());
+    const pools = buildContactShadows(counters, y);
+    if (pools) { holder.add(pools.mesh); cleanups.push(() => pools.dispose()); }
+    // As the explorer does for kept lit materials (shoppers, goods): a soft shoulder instead of clipping.
+    toneKeptMaterials(holder);
+
+    // Warm diffuse store light for the lit materials (shoppers, goods); the Astra finishes carry their own pools.
+    const hemi = new THREE.HemisphereLight(0xfff1dc, 0x5b4838, 1.35);
+    const key = new THREE.DirectionalLight(0xffe2bc, 1.3);
+    const fill = new THREE.DirectionalLight(0xdfe8ff, 0.35);
+    scene.add(hemi, key, key.target, fill, fill.target);
+    const aimLights = (eye: Vec3) => {
+      key.position.set(eye[0] + 2, y + clear + 6, eye[2] + 4); key.target.position.set(eye[0], y, eye[2] - 3);
+      fill.position.set(eye[0] - 6, y + 3, eye[2] - 6); fill.target.position.set(eye[0], y + 1, eye[2]);
+    };
+
+    const film = createAstraFilm(renderer, camera, source.day, low);
+
+    // Camera state: position, yaw, pitch and a zoom factor over the viewpoint's lens.
+    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const state = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, zoom: 1, fov: 60 };
+    const poseView = (p: ViewPose) => {
+      const dx = p.target[0] - p.eye[0], dy = p.target[1] - p.eye[1], dz = p.target[2] - p.eye[2];
+      return { eye: new THREE.Vector3(...p.eye), yaw: yawOf(dx, dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)), fov: p.fov };
+    };
+    let tween: { from: typeof state & { eye: THREE.Vector3 }; to: ReturnType<typeof poseView>; start: number; ms: number } | null = null;
+    let current: ViewPose = poses[0]!;
+    const applyPose = (v: ReturnType<typeof poseView>) => { state.eye.copy(v.eye); state.yaw = v.yaw; state.pitch = v.pitch; state.fov = v.fov; state.zoom = 1; };
+    applyPose(poseView(current));
+    aimLights(current.eye);
+
+    let width = 0, height = 0;
+    const lens = () => {
+      // The viewpoint's vertical lens is for 16:9; keep its horizontal reach on narrower screens.
+      const aspect = width && height ? width / height : 16 / 9;
+      const t = Math.tan(THREE.MathUtils.degToRad(state.fov) / 2);
+      const keep = aspect < 16 / 9 ? t * (16 / 9) / aspect : t;
+      return THREE.MathUtils.radToDeg(2 * Math.atan(Math.min(keep, Math.tan(THREE.MathUtils.degToRad(84) / 2)) * state.zoom));
+    };
+
+    let frame = 0, frames = 0, last = 0, elapsed = 0, lost = false;
+    const ease = (t: number) => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+    const render = (now: number) => {
+      frame = 0;
+      if (disposed || lost || !width || !height) return;
+      const dt = last ? Math.min((now - last) / 1000, 0.05) : 0;
+      last = now; elapsed += dt;
+      if (tween) {
+        const t = Math.min(1, (now - tween.start) / tween.ms), k = ease(t);
+        state.eye.lerpVectors(tween.from.eye, tween.to.eye, k);
+        state.yaw = tween.from.yaw + angleBetween(tween.from.yaw, tween.to.yaw) * k;
+        state.pitch = THREE.MathUtils.lerp(tween.from.pitch, tween.to.pitch, k);
+        state.fov = THREE.MathUtils.lerp(tween.from.fov, tween.to.fov, k);
+        state.zoom = THREE.MathUtils.lerp(tween.from.zoom, 1, k);
+        if (t >= 1) tween = null;
+      }
+      camera.position.copy(state.eye);
+      camera.rotation.set(state.pitch, state.yaw, 0);
+      camera.fov = lens();
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      interior.update(camera, dt, elapsed, true);
+      renderer.info.reset();
+      if (film) film(scene); else renderer.render(scene, camera);
+      frames++;
+      if (frames === 1 || frames % 15 === 0 || !tween) {
+        canvas.dataset.frames = String(frames);
+        canvas.dataset.drawCalls = String(renderer.info.render.calls);
+        canvas.dataset.triangles = String(renderer.info.render.triangles);
+      }
+      if (tween || dragging) invalidate();
+    };
+    const invalidate = () => { if (!frame && !disposed) frame = requestAnimationFrame(render); };
+    cleanups.push(() => { if (frame) cancelAnimationFrame(frame); frame = 0; });
+
+    const resize = () => {
+      const w = host.clientWidth, h = host.clientHeight;
+      if (w === width && h === height) return;
+      width = w; height = h;
+      if (w && h) renderer.setSize(w, h, false);
+      invalidate();
+    };
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
+    observer?.observe(host);
+    cleanups.push(() => observer?.disconnect());
+
+    // Look around: drag (mouse, pen, one finger), pinch or wheel to zoom, arrow keys and +/- when focused.
+    const pointers = new Map<number, { x: number; y: number }>();
+    let dragging = false, pinch = 0;
+    const PITCH = THREE.MathUtils.degToRad(58);
+    const turn = (dx: number, dy: number) => {
+      const perPixel = THREE.MathUtils.degToRad(camera.fov) / Math.max(1, height);
+      state.yaw += dx * perPixel;
+      state.pitch = THREE.MathUtils.clamp(state.pitch + dy * perPixel, -PITCH, THREE.MathUtils.degToRad(40));
+      tween = null;
+      invalidate();
+    };
+    const zoomBy = (factor: number) => { state.zoom = THREE.MathUtils.clamp(state.zoom * factor, 0.42, 1.2); tween = null; invalidate(); };
+    const spread = () => { const [a, b] = [...pointers.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      canvas.setPointerCapture?.(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      dragging = true; pinch = spread();
+      canvas.style.cursor = "grabbing";
+      invalidate();
+    };
+    const onMove = (e: PointerEvent) => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      prev.x = e.clientX; prev.y = e.clientY;
+      if (pointers.size >= 2) {
+        const s = spread();
+        if (pinch > 0 && s > 0) zoomBy(pinch / s);
+        pinch = s;
+        return;
+      }
+      turn(dx, dy);
+    };
+    const onUp = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      canvas.releasePointerCapture?.(e.pointerId);
+      pinch = spread();
+      if (!pointers.size) { dragging = false; canvas.style.cursor = "grab"; invalidate(); }
+    };
+    const onWheel = (e: WheelEvent) => { e.preventDefault(); zoomBy(Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.04 : 0.0012))); };
+    const STEP = THREE.MathUtils.degToRad(4);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const perPixel = THREE.MathUtils.degToRad(camera.fov) / Math.max(1, height);
+      const px = STEP / perPixel;
+      switch (e.key) {
+        case "ArrowLeft": turn(px, 0); break;
+        case "ArrowRight": turn(-px, 0); break;
+        case "ArrowUp": turn(0, px); break;
+        case "ArrowDown": turn(0, -px); break;
+        case "+": case "=": zoomBy(0.88); break;
+        case "-": case "_": zoomBy(1 / 0.88); break;
+        case "Home": look(current.id); break;
+        default: return;
+      }
+      e.preventDefault();
+    };
+    const onLost = (e: Event) => { e.preventDefault(); lost = true; };
+    const onRestored = () => { lost = false; invalidate(); };
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMove);
+    canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onUp);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    canvas.addEventListener("keydown", onKey);
+    canvas.addEventListener("webglcontextlost", onLost);
+    canvas.addEventListener("webglcontextrestored", onRestored);
+    cleanups.push(() => {
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onUp);
+      canvas.removeEventListener("wheel", onWheel);
+      canvas.removeEventListener("keydown", onKey);
+      canvas.removeEventListener("webglcontextlost", onLost);
+      canvas.removeEventListener("webglcontextrestored", onRestored);
+    });
+
+    function look(id: InteriorViewpoint) {
+      const pose = byId.get(id);
+      if (!pose || disposed) return;
+      current = pose;
+      canvas.dataset.viewpoint = id;
+      aimLights(pose.eye);
+      const to = poseView(pose);
+      if (reduced) { applyPose(to); tween = null; }
+      else {
+        const travel = state.eye.distanceTo(to.eye);
+        tween = { from: { ...state, eye: state.eye.clone() }, to, start: performance.now(), ms: THREE.MathUtils.clamp(500 + travel * 45, 600, 1400) };
+      }
+      invalidate();
+    }
+
+    canvas.dataset.viewpoint = current.id;
+    canvas.dataset.viewpoints = poses.map(p => p.id).join(" ");
+    canvas.dataset.goods = String(goods.count);
+    canvas.dataset.counters = String(counters.length);
+
+    // Compile before the first frame so the reveal does not hitch, then draw it.
+    camera.position.copy(state.eye);
+    camera.rotation.set(state.pitch, state.yaw, 0);
+    try { await renderer.compileAsync(scene, camera); } catch { /* compile on first render instead */ }
+    checkpoint();
+    width = 0; height = 0;
+    resize();
+    if (frame) { cancelAnimationFrame(frame); frame = 0; }
+    if (width && height) render(performance.now());
+    else await new Promise<void>(resolve => {
+      // Hidden host: wait for a size (the observer schedules the first frame), or abort.
+      const poll = () => { if (signal.aborted || frames > 0) resolve(); else requestAnimationFrame(poll); };
+      requestAnimationFrame(poll);
+    });
+    checkpoint();
+
+    const onAbort = () => dispose();
+    signal.addEventListener("abort", onAbort, { once: true });
+    cleanups.push(() => signal.removeEventListener("abort", onAbort));
+
+    return { viewpoints: poses.map(p => p.id), look, dispose };
+  } catch (error) {
+    dispose();
+    if (signal.aborted) throw abortError();
+    throw error;
+  }
+}
+
+/** Shortest signed turn from a to b. */
+function angleBetween(a: number, b: number) {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}

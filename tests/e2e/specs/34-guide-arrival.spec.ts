@@ -6,7 +6,7 @@ test.use({ trace: "off", video: "off", screenshot: "off", userAgent: undefined }
 test("natural guided arrival stays at the platform @phone", async ({ page }, info) => {
   test.setTimeout(1_800_000);
   if (process.env.JOURNEY_MODE === "next") {
-    await page.goto("/");
+    await page.goto("/?play=ikebukuro");
     await expect(page.locator("#curtain")).toHaveClass(/ready/, { timeout: 120_000 });
     await page.locator("#menu").click({ timeout: 60_000 });
     await page.locator("#cross").click({ timeout: 60_000 });

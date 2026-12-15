@@ -10,8 +10,9 @@
 import * as THREE from "three";
 import { astraShellMark, markAstraShell, type AstraShellBand } from "@gteki/scene-api";
 import { astraFinishFor, astraNoiseGLSL } from "./astraSkin.ts";
+import { Parts } from "./astraShops.ts";
 import {
-  ceilingIndex, luminaireGrid, luminaires, planFadeGLSL, planFadeUniforms, soffitMaterial, FIXTURE_PITCH, HOUSING_LENGTH, ROW_PITCH,
+  ceilingIndex, luminaireGrid, luminaires, planFadeGLSL, planFadeUniforms, rallyFinish, soffitMaterial, FIXTURE_PITCH, HOUSING_LENGTH, ROW_PITCH,
   type PlanFade,
 } from "./astraKit.ts";
 
@@ -66,6 +67,49 @@ const ZONES: Array<{ rect: HallRect; floor: [number, number]; rows: THREE.Vector
   { rect: X39_FOOT, floor: [25.96, 26.08], rows: AXIS },
   { rect: X41_FOOT, floor: [26.63, 26.75], rows: CROSS },
 ];
+/** Renderer +z (the corridor south from the Tobu concourse runs due south). */
+const SOUTH = new THREE.Vector2(0, 1);
+/** The deep passage from Exit 41's stair foot to Exit 39 runs 35.5° off east. */
+const DEEP = new THREE.Vector2(Math.cos((35.5 * Math.PI) / 180), Math.sin((35.5 * Math.PI) / 180));
+/** A hall dressed by slice 7: its rect, the floor heights it tints, the ceiling heights it panels, the luminaire rows. */
+export type B1Hall = { name: string; rect: HallRect; floor: [number, number]; ceiling: [number, number]; rows: THREE.Vector2 };
+const hall = (name: string, axis: THREE.Vector2, along: [number, number], across: [number, number], floor: [number, number],
+  ceiling: [number, number], rows: THREE.Vector2): B1Hall => ({ name, rect: { axis, along, across }, floor, ceiling, rows });
+/**
+ * Slice 7 (2026-12-14 JST): the rest of the B1 halls and passages round the graph nodes the gap audit found outside
+ * every hall above. Unlike the halls above these draw as one stone overlay and one soffit per luminaire row
+ * direction: a triangle part two of them cover is drawn once (by the first), and the overlays fade on the edge of
+ * their union only, so neighbours here overlap by at least 2 × FADE_M. Where one meets a hall above it overlaps that
+ * hall by exactly FADE_M on the same axis, so the two fades cross over as between the halls above. Floor ranges are
+ * the walking surfaces (stair treads are their own mesh and never tinted); ceilings are the level soffits over them.
+ */
+export const B1_HALLS: B1Hall[] = [
+  // East hall past the East concourse (e_27j down the ramp to e_hall) and its arm to Exit 35's stair top.
+  hall("east-hall", AXIS, [60.5, 96], [-76.5, -30], [27.74, 28.36], [29.94, 31], AXIS),
+  hall("x35-stair-top", AXIS, [92, 100.5], [-69.5, -60], [27.74, 27.85], [29.94, 31], AXIS),
+  // South-east from the East hall: the ramp down past se_1 to se_j and the Exit 42/43 stairs.
+  hall("south-east", AXIS, [66, 106], [-33, -1], [27.02, 27.86], [29.22, 30.6], AXIS),
+  // North-east: the low passage below the ISP South Hall (ne_j … ne_k) and the feet of Exits 26, 28, 32 and 33.
+  hall("north-east", AXIS, [60.5, 122], [-162, -119], [26.18, 26.3], [28.44, 30.6], AXIS),
+  // South from the East concourse at c_s to the Seibu-side south passage.
+  hall("south-link", AXIS, [-4, 16], [-41.5, 39.5], [27.52, 28.36], [29.72, 31], CROSS),
+  // South from Central B1 to the JR South gate hall, and that hall (sp_m, g_jr_s, sw_h, Exit 4).
+  hall("central-south", AXIS, [-85, -69], [-41.5, 29.5], [27.52, 27.97], [29.72, 31], CROSS),
+  hall("south-west", AXIS, [-136, -43.5], [26, 84], [27.52, 27.97], [29.72, 31.1], AXIS),
+  // The corridor from the Tobu concourse (w_cj) south to sw_h; its north end squared to the Tobu hall's edge.
+  hall("south-west-corridor", SOUTH, [-88, -9], [112, 134], [27.85, 27.97], [30.11, 31.8], SOUTH),
+  hall("south-west-corridor-north", AXIS, [-158, -132], [-45.5, -25], [27.85, 27.97], [30.11, 31.8], CROSS),
+  // West hall past the Tobu concourse (w_w, Exit 13's stair foot), the passage north to w_nw and back east to w_n.
+  hall("west-hall", AXIS, [-222, -173.5], [-80, -46], [27.85, 27.97], [30.05, 32.91], AXIS),
+  hall("north-west", AXIS, [-206, -193], [-122, -77], [27.85, 27.97], [30.05, 32.91], CROSS),
+  hall("west-north", AXIS, [-196, -173.5], [-112, -97], [27.85, 27.97], [30.05, 32.91], AXIS),
+  // The upper passage to Exit 38 (s38_w, s38_j), 1.5 m above the south passage.
+  hall("exit-38", AXIS, [31, 74], [28, 58], [28.99, 29.11], [31.2, 32.2], AXIS),
+  // The deep passage from Exit 41's stair foot past s40_j to Exit 39, squared to each end's hall.
+  hall("deep-north", AXIS, [83, 101], [44.5, 66], [25.8, 25.92], [28, 29.4], CROSS),
+  hall("deep", DEEP, [100, 205], [29, 44], [25.8, 26.12], [28, 29.4], DEEP),
+  hall("deep-south", AXIS, [180, 194.5], [78, 104], [25.8, 26.12], [28, 29.4], AXIS),
+];
 /**
  * The portals' painted continuation is recoloured from Central B1's west end to past Exit 36's stair foot at the
  * East concourse's far end (along ≈ 85).
@@ -100,25 +144,44 @@ export function inHall(rect: HallRect, x: number, z: number, inset = 0): boolean
   return a > rect.along[0] + inset && a < rect.along[1] - inset && c > rect.across[0] + inset && c < rect.across[1] - inset;
 }
 
+/** The rect's half-planes n·(x, z) ≥ d. */
+const rectPlanes = (rect: HallRect): Array<[number, number, number]> => {
+  const { x: ax, y: az } = rect.axis;
+  return [[ax, az, rect.along[0]], [-ax, -az, -rect.along[1]], [-az, ax, rect.across[0]], [az, -ax, -rect.across[1]]];
+};
+/** The part of a convex polygon on the side n·(x, z) ≥ at of a line (Sutherland–Hodgman step). */
+function clipHalf(poly: readonly THREE.Vector3[], nx: number, nz: number, at: number): THREE.Vector3[] {
+  const out: THREE.Vector3[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+    const da = a.x * nx + a.z * nz - at, db = b.x * nx + b.z * nz - at;
+    if (da >= 0) out.push(a);
+    if ((da >= 0) !== (db >= 0)) out.push(a.clone().lerp(b, da / (da - db)));
+  }
+  return out;
+}
+
 /** Clip a triangle to the rect in plan (Sutherland–Hodgman); returns the clipped polygon (empty when outside). */
 export function clipTriangleXZ(tri: readonly THREE.Vector3[], rect: HallRect): THREE.Vector3[] {
   let poly = [...tri];
-  const { x: ax, y: az } = rect.axis;
-  // Half-planes n·(x, z) ≥ d.
-  const planes: Array<[number, number, number]> = [[ax, az, rect.along[0]], [-ax, -az, -rect.along[1]],
-    [-az, ax, rect.across[0]], [az, -ax, -rect.across[1]]];
-  for (const [nx, nz, at] of planes) {
-    const out: THREE.Vector3[] = [];
-    for (let i = 0; i < poly.length; i++) {
-      const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
-      const da = a.x * nx + a.z * nz - at, db = b.x * nx + b.z * nz - at;
-      if (da >= 0) out.push(a);
-      if ((da >= 0) !== (db >= 0)) out.push(a.clone().lerp(b, da / (da - db)));
-    }
-    poly = out;
+  for (const [nx, nz, at] of rectPlanes(rect)) {
+    poly = clipHalf(poly, nx, nz, at);
     if (poly.length < 3) return [];
   }
   return poly;
+}
+
+/** A convex polygon less the rect in plan: the convex pieces outside it (the polygon itself when they do not meet). */
+export function subtractRectXZ(poly: readonly THREE.Vector3[], rect: HallRect): THREE.Vector3[][] {
+  const pieces: THREE.Vector3[][] = [];
+  let rest = [...poly];
+  for (const [nx, nz, at] of rectPlanes(rect)) {
+    const outside = clipHalf(rest, -nx, -nz, -at);
+    if (outside.length >= 3) pieces.push(outside);
+    rest = clipHalf(rest, nx, nz, at);
+    if (rest.length < 3) break;
+  }
+  return pieces;
 }
 
 /**
@@ -150,6 +213,83 @@ export function hallTriangles(mesh: THREE.Mesh, rect: HallRect, keep: (normal: T
 
 /** The overlays hand over to the station's own look over the last FADE_M metres inside the hall. */
 const hallFade = (rect: HallRect): PlanFade => ({ axis: rect.axis, along: rect.along, across: rect.across, width: FADE_M });
+const rectFade = (rect: HallRect) => ({ glsl: planFadeGLSL(hallFade(rect)), uniforms: planFadeUniforms(hallFade(rect)) });
+const shrink = (rect: HallRect, by: number): HallRect =>
+  ({ axis: rect.axis, along: [rect.along[0] + by, rect.along[1] - by], across: [rect.across[0] + by, rect.across[1] - by] });
+
+/** The fade of an overlay over the union of `rects`: 1 from FADE_M inside any of them, 0 outside all. */
+export function unionFade(rects: readonly HallRect[], x: number, z: number): number {
+  let f = 0;
+  for (const rect of rects) {
+    const [a, c] = hallCoords(rect, x, z);
+    const d = Math.min(a - rect.along[0], rect.along[1] - a, c - rect.across[0], rect.across[1] - c);
+    const t = Math.min(1, Math.max(0, d / FADE_M));
+    f = Math.max(f, t * t * (3 - 2 * t));
+  }
+  return f;
+}
+/** `unionFade` as GLSL `float astraFade(vec2 p)` (the name the kit's shaders call), the rects baked in. */
+function unionFadeGLSL(rects: readonly HallRect[]) {
+  const f = (v: number) => v.toFixed(6);
+  return /* glsl */ `
+  float astraFadeIn(vec2 p, vec2 ax, vec4 r){
+    vec2 h = vec2(dot(p, ax), dot(p, vec2(-ax.y, ax.x)));
+    vec2 d = min(h-r.xy, r.zw-h);
+    return smoothstep(0., ${FADE_M.toFixed(3)}, min(d.x, d.y));
+  }
+  float astraFade(vec2 p){
+    float f = 0.;
+    ${rects.map((r) => `f = max(f, astraFadeIn(p, vec2(${f(r.axis.x)},${f(r.axis.y)}), vec4(${f(r.along[0])},${f(r.across[0])},${f(r.along[1])},${f(r.across[1])})));`).join("\n    ")}
+    return f;
+  }`;
+}
+
+/** What the halls above draw themselves (floor and ceiling heights): slice 7 leaves their fully drawn interiors to them. */
+const DRAWN: Array<{ rect: HallRect; floor?: [number, number]; ceiling?: [number, number] }> = [
+  { rect: CENTRAL_B1, floor: [CENTRAL_B1.floorY - 0.06, CENTRAL_B1.floorY + 0.06] },
+  { rect: EAST_B1, floor: [CENTRAL_B1.floorY - 0.15, EAST_B1.floorY + 0.06] },
+  { rect: DRESSED_B1, ceiling: [CENTRAL_B1.floorY + CEILING_BAND[0], CENTRAL_B1.floorY + CEILING_BAND[1]] },
+  ...ZONES.map(({ rect, floor }) => ({ rect, floor, ceiling: [floor[0] + CEILING_BAND[0], CENTRAL_B1.floorY + CEILING_BAND[1]] as [number, number] })),
+];
+
+/**
+ * World triangles of `mesh` (level floors or level ceilings) for each of B1_HALLS, clipped to its rect, at the
+ * heights it takes, less what an earlier hall of the list or the fully drawn interior of a hall above already
+ * covers; positions are world metres, one list per hall.
+ */
+export function b1HallTriangles(mesh: THREE.Mesh, surface: "floor" | "ceiling"): number[][] {
+  mesh.updateWorldMatrix(true, false);
+  const pos = mesh.geometry.attributes.position as THREE.BufferAttribute, index = mesh.geometry.index;
+  const count = index ? index.count : pos.count;
+  const out = B1_HALLS.map(() => [] as number[]);
+  const n = new THREE.Vector3(), e = new THREE.Vector3();
+  const within = (y: number, range?: [number, number]) => !!range && y > range[0] && y < range[1];
+  const touches = (tri: THREE.Vector3[], rect: HallRect) => {
+    const hall = tri.map((v) => hallCoords(rect, v.x, v.z));
+    return !(hall.every(([u]) => u < rect.along[0]) || hall.every(([u]) => u > rect.along[1]) ||
+      hall.every(([, v]) => v < rect.across[0]) || hall.every(([, v]) => v > rect.across[1]));
+  };
+  for (let i = 0; i + 2 < count; i += 3) {
+    const tri = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
+    const [a, b, c] = tri as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    const y = (a.y + b.y + c.y) / 3;
+    if (!B1_HALLS.some((h) => within(y, h[surface]) && touches(tri, h.rect))) continue;
+    n.subVectors(b, a).cross(e.subVectors(c, a));
+    if (n.lengthSq() < 1e-12) continue;
+    n.normalize();
+    if (surface === "floor" ? n.y <= 0.95 : Math.abs(n.y) <= 0.992) continue;
+    const claimed = DRAWN.filter((d) => within(y, d[surface]) && touches(tri, d.rect)).map((d) => shrink(d.rect, FADE_M));
+    B1_HALLS.forEach((h, k) => {
+      if (!within(y, h[surface]) || !touches(tri, h.rect)) return;
+      let pieces = [clipTriangleXZ(tri, h.rect)].filter((p) => p.length >= 3);
+      for (const rect of claimed) pieces = pieces.flatMap((p) => subtractRectXZ(p, rect));
+      // Keep the source winding: the fan of a clipped polygon turns the same way as its triangle.
+      for (const poly of pieces) for (let j = 1; j + 1 < poly.length; j++) for (const v of [poly[0]!, poly[j]!, poly[j + 1]!]) out[k]!.push(v.x, v.y, v.z);
+      claimed.push(h.rect);
+    });
+  }
+  return out;
+}
 
 /**
  * Honed grey stone over the skin's warm day tile: a gain on what is drawn, so the bake, grout and lamp pools
@@ -158,10 +298,10 @@ const hallFade = (rect: HallRect): PlanFade => ({ axis: rect.axis, along: rect.a
  */
 const STONE_GAIN = { desktop: new THREE.Vector3(0.74, 0.8, 0.88), phone: new THREE.Vector3(0.92, 0.92, 0.94) };
 
-function stoneTint(rect: HallRect, gain: THREE.Vector3) {
+function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform> }, gain: THREE.Vector3) {
   return new THREE.ShaderMaterial({
     name: "astra-ikb-stone",
-    uniforms: { ...planFadeUniforms(hallFade(rect)), gain: { value: gain } },
+    uniforms: { ...fade.uniforms, gain: { value: gain } },
     vertexShader: /* glsl */ `
       varying vec3 world;
       void main(){
@@ -171,7 +311,7 @@ function stoneTint(rect: HallRect, gain: THREE.Vector3) {
     fragmentShader: /* glsl */ `
       varying vec3 world;
       uniform vec3 gain;
-      ${planFadeGLSL(hallFade(rect))}
+      ${fade.glsl}
       ${astraNoiseGLSL}
       void main(){
         vec2 p = world.xz;
@@ -211,8 +351,8 @@ function skirted(material: THREE.Material, bands: AstraShellBand[]): THREE.Mater
   return twin;
 }
 
-/** Hide the old 1.2 m fixture boxes (36 indices each, central-look.ts) whose centre lies in one of the halls. */
-function hideOldFixtures(mesh: THREE.Mesh, rects: HallRect[], low: number, high: number): (() => void) | null {
+/** Hide the old 1.2 m fixture boxes (36 indices each, central-look.ts) whose world centre passes `hide`. */
+function hideOldFixtures(mesh: THREE.Mesh, hide: (centre: THREE.Vector3) => boolean): (() => void) | null {
   const geometry = mesh.geometry, index = geometry.index;
   if (!index || index.count % 36) return null;
   mesh.updateWorldMatrix(true, false);
@@ -224,7 +364,7 @@ function hideOldFixtures(mesh: THREE.Mesh, rects: HallRect[], low: number, high:
     c.set(0, 0, 0);
     for (let k = o; k < o + 36; k++) c.add(p.fromBufferAttribute(pos, index.getX(k)));
     c.multiplyScalar(1 / 36).applyMatrix4(mesh.matrixWorld);
-    if (rects.some((rect) => inHall(rect, c.x, c.z)) && c.y > low && c.y < high) { hidden++; continue; }
+    if (hide(c)) { hidden++; continue; }
     for (let k = o; k < o + 36; k++) keep.push(index.getX(k));
   }
   if (!hidden) return null;
@@ -254,19 +394,17 @@ const BEYOND_ASTRA = /* glsl */ `
         }
         vec4 diffuseColor = vec4(col * diffuse, opacity);`;
 
-function astraBeyond(mesh: THREE.Mesh, rect: HallRect): (() => void) | null {
+function astraBeyond(mesh: THREE.Mesh, rects: readonly HallRect[]): (() => void) | null {
   const source = mesh.material;
   if (Array.isArray(source) || !source.onBeforeCompile) return null;
-  const fade = hallFade(rect);
   const twin = source.clone();
   twin.name = source.name;
   twin.onBeforeCompile = (shader, renderer) => {
     source.onBeforeCompile(shader, renderer);
     const end = "vec4 diffuseColor = vec4(col * diffuse, opacity);";
     if (!shader.fragmentShader.includes(end)) return;
-    Object.assign(shader.uniforms, planFadeUniforms(fade));
     shader.fragmentShader = shader.fragmentShader
-      .replace("void main() {", `${planFadeGLSL(fade)}\nvoid main() {`)
+      .replace("void main() {", `${unionFadeGLSL(rects)}\nvoid main() {`)
       .replace(end, BEYOND_ASTRA);
   };
   twin.customProgramCacheKey = () => `${source.customProgramCacheKey()}-astra-ikb`;
@@ -388,7 +526,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     ...hallTriangles(floor, EAST_B1, (n, y) => n.y > 0.95 && y > floorY - 0.15 && y < EAST_B1.floorY + 0.06),
   ];
   if (stoneTris.length) {
-    const material = stoneTint(rect, gain);
+    const material = stoneTint(rectFade(rect), gain);
     owned.push(material);
     const stone = overlay(stoneTris, material, "astra-ikb-stone", 0.9);
     root.attach(stone);
@@ -399,9 +537,20 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   for (const { rect: region, floor: [lowest, highest] } of ZONES) {
     const tris = hallTriangles(floor, region, (n, y) => n.y > 0.95 && y > lowest && y < highest);
     if (!tris.length) continue;
-    const material = stoneTint(region, gain);
+    const material = stoneTint(rectFade(region), gain);
     owned.push(material);
     const stone = overlay(tris, material, "astra-ikb-stone", 0.9);
+    root.attach(stone);
+    added.push(stone);
+  }
+  // Slice 7's halls: one stone overlay for all of them, fading on the edge of their union.
+  const halls = B1_HALLS.map((h) => h.rect);
+  const hallsFade = { glsl: unionFadeGLSL(halls), uniforms: {} };
+  const hallStone = b1HallTriangles(floor, "floor").flat();
+  if (hallStone.length) {
+    const material = stoneTint(hallsFade, gain);
+    owned.push(material);
+    const stone = overlay(hallStone, material, "astra-ikb-stone", 0.9);
     root.attach(stone);
     added.push(stone);
   }
@@ -430,6 +579,23 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     root.attach(soffitMesh);
     added.push(soffitMesh);
   }
+  // Slice 7's halls: one soffit per luminaire row direction, each fading on the edge of the halls' union.
+  const hallCeilings = b1HallTriangles(ceiling, "ceiling");
+  for (const rows of new Set(B1_HALLS.map((h) => h.rows))) {
+    const ceilingPositions = B1_HALLS.flatMap((h, i) => (h.rows === rows ? hallCeilings[i]! : []));
+    if (!ceilingPositions.length) continue;
+    ceilingTris += ceilingPositions.length / 9;
+    for (let i = 1; i < ceilingPositions.length; i += 3) ceilingPositions[i]! -= 0.003;
+    const fade = hallFade(halls[0]!);
+    const soffit = soffitMaterial(rows, 0, "astra-ikb-soffit", { finish: "panel", fade });
+    soffit.fragmentShader = soffit.fragmentShader.replace(planFadeGLSL(fade), hallsFade.glsl);
+    Object.assign(soffit, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    owned.push(soffit);
+    const soffitMesh = overlay(ceilingPositions, soffit, "astra-ikb-soffit", 0);
+    soffitMesh.geometry.computeVertexNormals();
+    root.attach(soffitMesh);
+    added.push(soffitMesh);
+  }
   // Central B1 on the kit's grid, flush with its level ceiling. Past it the ceilings step up the ramp and are
   // coffered over the raised floor, and the north passage turns: there each luminaire hangs just under the
   // lowest ceiling over its housing (`bridged`).
@@ -444,17 +610,28 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     spots.push(...luminaireGrid(box, rows, at, (x, z) =>
       part(x, z) && [-1, 1].every((s) => inHall(region, x + rows.x * reach * s, z + rows.y * reach * s, FADE_M)), 0));
   }
+  // Slice 7's halls, each on its own axis; where halls overlap the first one (or a hall above) hangs them.
+  const dressed = [rect, ...ZONES.map((z) => z.rect)];
+  B1_HALLS.forEach(({ rect: region, rows, ceiling: [bottom, top] }, i) => {
+    const box = new THREE.Box3(), { x: ax, y: az } = region.axis;
+    for (const a of region.along) for (const c of region.across) box.expandByPoint(new THREE.Vector3(a * ax - c * az, floorY, a * az + c * ax));
+    spots.push(...luminaireGrid(box, rows, bridged(ceilingIndex([ceiling], bottom, top), rows), (x, z) =>
+      [-1, 1].every((s) => inHall(region, x + rows.x * reach * s, z + rows.y * reach * s, FADE_M)) &&
+      !dressed.some((r) => inHall(r, x, z)) && !halls.slice(0, i).some((r) => inHall(r, x, z)), 0));
+  });
   if (spots.length) {
     const fixtures = luminaires(spots, "astra-ikb");
     root.attach(fixtures);
     added.push(fixtures);
   }
   const fixturesMesh = byRole.get("light_fixtures");
-  const restoreFixtures = fixturesMesh ? hideOldFixtures(fixturesMesh, [rect, ...ZONES.map((z) => z.rect)], lowest - 0.6, high) : null;
+  const restoreFixtures = fixturesMesh ? hideOldFixtures(fixturesMesh, (c) =>
+    (dressed.some((r) => inHall(r, c.x, c.z)) && c.y > lowest - 0.6 && c.y < high) ||
+    B1_HALLS.some((h) => inHall(h.rect, c.x, c.z) && c.y > h.ceiling[0] - 0.6 && c.y < h.ceiling[1])) : null;
   if (restoreFixtures) undo.push(restoreFixtures);
 
   const beyond = byRole.get("portal_beyond");
-  const restoreBeyond = beyond ? astraBeyond(beyond, BEYOND_B1) : null;
+  const restoreBeyond = beyond ? astraBeyond(beyond, [BEYOND_B1, ...halls]) : null;
   if (restoreBeyond) undo.push(restoreBeyond);
 
   // Piers and walls: ivory on a dark skirt (rally pier skirt 0.41 m, wall skirt 0.3 m) inside the hall.
@@ -471,7 +648,13 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
 
   // Past the two skin bands (Central B1's floor, the raised East floor) the skirt is geometry: the foot of each
   // wall and pier face, cut at the height of the floor beside it.
-  const footAt = ceilingIndex([floor], Math.min(...ZONES.map((z) => z.floor[0])), EAST_B1.floorY + 0.1);
+  const footLow = Math.min(...ZONES.map((z) => z.floor[0]));
+  const footAt = ceilingIndex([floor], footLow, EAST_B1.floorY + 0.1);
+  const hallFeet = B1_HALLS.map((h) => ceilingIndex([floor], h.floor[0], h.floor[1]));
+  const hallFootAt = (x: number, z: number) => {
+    for (let i = 0; i < halls.length; i++) if (inHall(halls[i]!, x, z)) { const y = hallFeet[i]!(x, z); if (y !== null) return y; }
+    return null;
+  };
   const banded = (x: number, z: number, y: number) =>
     SKIRT_BANDS.some(({ box: [x0, z0, x1, z1], floorY: f }) => x > x0 && x < x1 && z > z0 && z < z1 && Math.abs(y - f) < 0.06);
   let stripTris = 0;
@@ -479,7 +662,10 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   for (const [role, height] of [["barriers", 0.41], ["wall", 0.3]] as const) {
     const mesh = byRole.get(role);
     if (!mesh) continue;
-    const positions = skirtStrips(mesh, [rect, ...ZONES.map((z) => z.rect)], footAt, height, banded);
+    const positions = skirtStrips(mesh, dressed, footAt, height, banded);
+    // Slice 7's halls, each at its own floor heights; faces the halls above skirt are left to them.
+    positions.push(...skirtStrips(mesh, halls, hallFootAt, height, (x, z, y) =>
+      dressed.some((r) => inHall(r, x, z)) && y > footLow && y < EAST_B1.floorY + 0.1));
     if (!positions.length) continue;
     // Unlit, like the skin's band: the station's light rig leaves a lit strip near black.
     const material = new THREE.MeshBasicMaterial({ color: stripColor[role], side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -491,7 +677,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   }
 
   root.userData.astraIkebukuro = {
-    floorTris: stoneTris.length / 9, ceilingTris, fixtures: spots.length,
+    floorTris: stoneTris.length / 9, hallFloorTris: hallStone.length / 9, ceilingTris, fixtures: spots.length,
     hiddenFixtures: fixturesMesh?.userData.astraIkbHiddenFixtures ?? 0, skirts: swapped.length, stripTris,
   };
 
@@ -515,8 +701,15 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
  * pass; meshes already dressed are skipped. Returns null when nothing changed.
  */
 export function dressIkebukuroPiers(root: THREE.Object3D, highQuality: boolean): (() => void) | null {
-  const rects = [DRESSED_B1, ...ZONES.map((z) => z.rect)];
-  const lowest = Math.min(CENTRAL_B1.floorY, ...ZONES.map((z) => z.floor[0])), highest = EAST_B1.floorY + 0.1;
+  // The Central JR gate landmark rides on this every-pass hook: the kit's gate arrays join with the kit columns.
+  const restores = [dressPierSleeves(root, highQuality), dressIkebukuroGates(root, highQuality)].filter((f): f is () => void => !!f);
+  return restores.length ? () => { for (const f of restores.reverse()) f(); } : null;
+}
+
+function dressPierSleeves(root: THREE.Object3D, highQuality: boolean): (() => void) | null {
+  const rects = [DRESSED_B1, ...ZONES.map((z) => z.rect), ...B1_HALLS.map((h) => h.rect)];
+  const lowest = Math.min(CENTRAL_B1.floorY, ...ZONES.map((z) => z.floor[0]), ...B1_HALLS.map((h) => h.floor[0]));
+  const highest = Math.max(EAST_B1.floorY, ...B1_HALLS.map((h) => h.floor[1])) + 0.1;
   const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const sleeves = { round: [] as THREE.Matrix4[], square: [] as THREE.Matrix4[] };
   const seen = new Set<string>();
@@ -569,6 +762,217 @@ export function dressIkebukuroPiers(root: THREE.Object3D, highQuality: boolean):
     for (const sleeve of added) { sleeve.removeFromParent(); sleeve.geometry.dispose(); (sleeve.material as THREE.Material).dispose(); sleeve.dispose(); }
     for (const mesh of marked) delete mesh.userData.astraIkbPier;
     root.userData.astraIkebukuroPiers -= count;
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The JR Central gates as Central B1's landmark (2026-12-15 JST), default scene and `?next=1` alike. Anchored on what
+// the station already draws: the kit's gate arrays at the graph's two Central gate nodes (their placement stays
+// REPRESENTATIVE, and every part here carries the same label) and the PLATEAU piers around them. Look only, nothing
+// raycasts: on each cabinet side a warm line tucked under the top's lip (the gatebank reads as one lit line across
+// the hall), a nickel kick strip and a warm toe-kick line with its spill on the gate's floor plate, soft approach
+// pools on the plate at both ends, and on the piers near each gate a warm uplight graze above the skirt and a
+// brushed-nickel reveal line at 2.4 m between two shadow gaps. Nothing overhead: the station has no level soffit over
+// either array (only the sloped void and a 2.24 m bulkhead beside it), so nothing is hung there and no headroom is
+// taken. No vending machine: Ikebukuro's machines are fictional wall props, not a source-backed fixture.
+
+/** The graph's two JR Central gate nodes in Central B1 (graph.json, kind ticket_gate). */
+export const CENTRAL_GATES = ["g_jr_c1", "g_jr_c2"] as const;
+/**
+ * The gate piece's layout (tools/blender/gteki_assets/families/gates.py, gate_array with 2 aisles, kit.json
+ * gteki_gate_array_2, lifted 1 cm): cabinets 0.22 m wide and 1.3 m long with their top at 0.92 m, 0.6 m aisles, the cabinets
+ * from 0.3 m to 1.6 m along the aisles (local −z), on a floor plate 1.9 m long and 5 cm wider than the array.
+ */
+export const GATE_PIECE = { cabW: 0.22, cabLen: 1.3, cabH: 0.92, aisle: 0.6, margin: 0.3, plate: 0.05, depth: 1.9, lift: 0.01 } as const;
+const GATE_WIDTH = 3 * GATE_PIECE.cabW + 2 * GATE_PIECE.aisle;
+const GATE_CABINETS = [0, 1, 2].map((i) => -GATE_WIDTH / 2 + GATE_PIECE.cabW / 2 + i * (GATE_PIECE.cabW + GATE_PIECE.aisle));
+/** Plan reach of the pier dressing around each gate (m). */
+export const GATE_REACH = 6;
+/** Pier reveal line: nickel between two 9 mm shadow gaps, its bottom this high above the gate floor (m). */
+const GATE_TRIM = [2.38, 2.43] as const;
+/** The uplight graze starts on the skirt's top edge (rally pier skirt 0.41 m) and is drawn to this height. */
+const GATE_WASH = [0.41, 2.6] as const;
+const GATE_C = { nickel: 0xb8b3a8, gap: 0x1d1b19, kick: 0xc9b190, lip: 0xd9c4a6, spill: 0x5a4430, approach: 0x4a3a28 };
+
+/** Each Central gate's piece frame (root-local), read off the kit's instanced gate arrays; null until they join. */
+export function centralGateFrames(root: THREE.Object3D): { frames: Map<string, THREE.Matrix4>; label: Record<string, unknown> } | null {
+  root.updateWorldMatrix(true, false);
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const meshes: THREE.InstancedMesh[] = [];
+  root.traverse((o) => { if (o instanceof THREE.InstancedMesh && o.userData.gteki_role === "kit_gate_array" && Array.isArray(o.userData.gteki_nodes)) meshes.push(o); });
+  if (!meshes.length) return null;
+  // Only the piece this layout describes: the union of its parts spans the plate (1.96 m by 1.9 m).
+  const bounds = new THREE.Box3();
+  for (const mesh of meshes) { if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox(); bounds.union(mesh.geometry.boundingBox!); }
+  const size = bounds.getSize(new THREE.Vector3());
+  if (Math.abs(size.x - GATE_WIDTH - 2 * GATE_PIECE.plate) > 0.03 || Math.abs(size.z - GATE_PIECE.depth) > 0.03) return null;
+  const frames = new Map<string, THREE.Matrix4>();
+  const m = new THREE.Matrix4();
+  for (const mesh of meshes) {
+    mesh.updateWorldMatrix(true, false);
+    (mesh.userData.gteki_nodes as string[]).forEach((node, i) => {
+      if (!(CENTRAL_GATES as readonly string[]).includes(node) || frames.has(node) || i >= mesh.count) return;
+      mesh.getMatrixAt(i, m);
+      frames.set(node, m.clone().premultiply(mesh.matrixWorld).premultiply(toRoot));
+    });
+  }
+  const { gteki_note, gteki_label } = meshes[0]!.userData;
+  return frames.size ? { frames, label: { gteki_note, gteki_label } } : null;
+}
+
+/**
+ * Vertical faces of `mesh` (world positions) standing on `floorY` and reaching at least `minTop` above it, whose
+ * centre lies within `reach` of a centre in plan, cut to each height band [lo, hi] above the floor.
+ */
+export function pierBands(mesh: THREE.Mesh, centres: readonly THREE.Vector2[], floorY: number, reach: number, minTop: number,
+  bands: ReadonlyArray<readonly [number, number]>): number[][] {
+  mesh.updateWorldMatrix(true, false);
+  const pos = mesh.geometry.attributes.position as THREE.BufferAttribute, index = mesh.geometry.index;
+  const count = index ? index.count : pos.count;
+  const out = bands.map(() => [] as number[]);
+  const n = new THREE.Vector3(), e = new THREE.Vector3();
+  for (let i = 0; i + 2 < count; i += 3) {
+    const tri = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
+    const [a, b, d] = tri as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    n.subVectors(b, a).cross(e.subVectors(d, a));
+    if (n.lengthSq() < 1e-10 || Math.abs(n.normalize().y) > 0.05) continue;
+    const cx = (a.x + b.x + d.x) / 3, cz = (a.z + b.z + d.z) / 3;
+    if (!centres.some((c) => Math.hypot(c.x - cx, c.y - cz) < reach)) continue;
+    const bottom = Math.min(a.y, b.y, d.y), top = Math.max(a.y, b.y, d.y);
+    if (bottom > floorY + 0.08 || top < floorY + minTop) continue;
+    bands.forEach(([lo, hi], k) => {
+      let poly = tri;
+      for (const [sign, at] of [[1, floorY + lo], [-1, floorY + hi]] as const) {
+        const next: THREE.Vector3[] = [];
+        for (let j = 0; j < poly.length; j++) {
+          const p = poly[j]!, q = poly[(j + 1) % poly.length]!;
+          const dp = (p.y - at) * sign, dq = (q.y - at) * sign;
+          if (dp >= 0) next.push(p);
+          if ((dp >= 0) !== (dq >= 0)) next.push(p.clone().lerp(q, dp / (dp - dq)));
+        }
+        poly = next;
+        if (poly.length < 3) return;
+      }
+      for (let j = 1; j + 1 < poly.length; j++) for (const v of [poly[0]!, poly[j]!, poly[j + 1]!]) out[k]!.push(v.x, v.y, v.z);
+    });
+  }
+  return out;
+}
+
+/** The warm uplight graze on the piers: strongest on the skirt's top edge, gone by ~2.5 m, fading out with plan distance. */
+function gateWash(centres: readonly THREE.Vector2[], floorY: number, gain: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    name: "astra-ikb-gate-wash", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6,
+    uniforms: { centres: { value: centres.map((c) => c.clone()) }, floorY: { value: floorY }, reach: { value: GATE_REACH }, gain: { value: gain } },
+    vertexShader: /* glsl */ `
+      varying vec3 world;
+      void main(){ vec4 wp = modelMatrix*vec4(position,1.); world = wp.xyz; gl_Position = projectionMatrix*viewMatrix*wp; }`,
+    fragmentShader: /* glsl */ `
+      uniform vec2 centres[${centres.length}];
+      uniform float floorY, reach, gain;
+      varying vec3 world;
+      void main(){
+        float d = 1e3;
+        for (int i = 0; i < ${centres.length}; i++) d = min(d, distance(world.xz, centres[i]));
+        float h = world.y-floorY;
+        float g = smoothstep(${GATE_WASH[0].toFixed(2)}, .5, h)*exp(-(h-.5)*1.15);
+        float fall = 1.-smoothstep(reach*.4, reach, d);
+        gl_FragColor = vec4(vec3(1.,.8,.57)*gain*g*fall, 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/**
+ * Dress the JR Central gates and the piers around them once their arrays are in (`centralGateFrames`). Returns null
+ * until then, and on later passes; the restore removes and disposes everything it added.
+ */
+export function dressIkebukuroGates(root: THREE.Object3D, highQuality: boolean): (() => void) | null {
+  if (root.userData.astraIkbGates) return null;
+  const found = centralGateFrames(root);
+  if (!found) return null;
+  const { cabW, cabLen, cabH, margin, plate, depth } = GATE_PIECE;
+  const parts = new Parts();
+  const byRole = new Map<string, THREE.Mesh>();
+  root.traverse((o) => {
+    const role = o.userData.gteki_role as string | undefined;
+    if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && o.visible && role && !byRole.has(role)) byRole.set(role, o);
+  });
+  const origin = new THREE.Vector3(), probe = new THREE.Vector3();
+  const centres: THREE.Vector2[] = [];
+  const stats = { gates: 0, cabinetSides: 0, pools: 0, washTris: 0, trimTris: 0, instances: 0, draws: 0 };
+  const edge = GATE_WIDTH / 2 + plate - 0.005;
+
+  for (const frame of found.frames.values()) {
+    parts.frame.copy(frame);
+    origin.setFromMatrixPosition(frame);
+    stats.gates++;
+    // Cabinet sides: the straight run between the rounded noses.
+    const z0 = -(margin + cabLen) + cabW / 2 + 0.02, z1 = -margin - cabW / 2 - 0.02;
+    for (const cx of GATE_CABINETS) for (const s of [-1, 1]) {
+      const face = cx + s * cabW / 2, plinth = cx + s * (cabW / 2 - 0.014), spill = THREE.MathUtils.clamp(face + s * 0.24, -edge, edge);
+      // Under the top's 8 mm lip, in front of the 1 mm accent band: the concealed line of the gatebank.
+      parts.box(Math.min(face + s * 0.0015, face + s * 0.006), Math.max(face + s * 0.0015, face + s * 0.006), cabH - 0.054, cabH - 0.0465, z0, z1, GATE_C.lip, "lit");
+      parts.box(Math.min(face, face + s * 0.003), Math.max(face, face + s * 0.003), 0.072, 0.084, z0, z1, GATE_C.nickel, "alloy");
+      parts.box(Math.min(plinth, plinth + s * 0.004), Math.max(plinth, plinth + s * 0.004), 0.046, 0.058, z0 + 0.03, z1 - 0.03, GATE_C.kick, "lit");
+      if (Math.abs(spill - face) > 0.02) parts.glow(Math.min(face, spill), Math.max(face, spill), 0.0075, z0 - 0.04, z1 + 0.04, GATE_C.spill);
+      stats.cabinetSides++;
+    }
+    // Approach pools on the plate before and after the cabinets.
+    for (const [za, zb] of [[-margin - 0.15, -0.005], [-depth + 0.005, -(margin + cabLen) + 0.15]] as const) {
+      parts.glow(-GATE_WIDTH / 2, GATE_WIDTH / 2, 0.0078, za, zb, GATE_C.approach);
+      stats.pools++;
+    }
+    // The pier dressing centres on the array (local x 0 at mid-depth).
+    probe.set(0, 0, -depth / 2).applyMatrix4(frame);
+    if (Math.abs(origin.y - GATE_PIECE.lift - CENTRAL_B1.floorY) < 0.1) centres.push(new THREE.Vector2(probe.x, probe.z));
+  }
+
+  const added: THREE.Object3D[] = [];
+  const owned: Array<{ dispose(): void }> = [];
+  stats.instances = parts.count;
+  for (const mesh of parts.build("astra-ikb-gate")) {
+    Object.assign(mesh.userData, found.label);
+    root.add(mesh);
+    added.push(mesh);
+    stats.draws++;
+  }
+
+  const barriers = byRole.get("barriers");
+  if (barriers && centres.length) {
+    const floorY = CENTRAL_B1.floorY;
+    const [wash, trim] = pierBands(barriers, centres, floorY, GATE_REACH, GATE_TRIM[1] + 0.1, [GATE_WASH, GATE_TRIM]);
+    if (wash!.length) {
+      const material = gateWash(centres, floorY, highQuality ? 0.2 : 0.16);
+      owned.push(material);
+      const mesh = overlay(wash!, material, "astra-ikb-gate-wash", 1);
+      root.attach(mesh);
+      added.push(mesh);
+      stats.washTris = wash!.length / 9;
+      stats.draws++;
+    }
+    if (trim!.length) {
+      const material = rallyFinish("alloy", GATE_C.nickel, { name: "astra-ikb-gate-trim", side: THREE.DoubleSide,
+        bands: [[floorY + GATE_TRIM[0], floorY + GATE_TRIM[0] + 0.009, GATE_C.gap], [floorY + GATE_TRIM[1] - 0.009, floorY + GATE_TRIM[1], GATE_C.gap]] });
+      Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
+      owned.push(material);
+      const mesh = overlay(trim!, material, "astra-ikb-gate-trim", 0);
+      root.attach(mesh);
+      added.push(mesh);
+      stats.trimTris = trim!.length / 9;
+      stats.draws++;
+    }
+  }
+  root.userData.astraIkbGates = stats;
+  return () => {
+    for (const o of added) {
+      o.removeFromParent();
+      if (o instanceof THREE.Mesh) o.geometry.dispose();
+      if (o instanceof THREE.InstancedMesh) { (o.material as THREE.Material).dispose(); o.dispose(); }
+    }
+    for (const resource of owned) resource.dispose();
+    delete root.userData.astraIkbGates;
   };
 }
 

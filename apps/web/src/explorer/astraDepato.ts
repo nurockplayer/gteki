@@ -88,7 +88,8 @@ interface StoreLook { alongOffset: number; glass: THREE.ShaderMaterial; shell: T
 interface Dressed { mesh: THREE.Object3D; undo(): void; release(): void }
 
 const looks = new WeakMap<THREE.Object3D, StoreLook>();
-const live = new Set<Dressed>();
+/** Per station root: what it has dressed, so passes on one root never release another root's additions. */
+const liveByRoot = new WeakMap<THREE.Object3D, Set<Dressed>>();
 
 function attached(o: THREE.Object3D, root: THREE.Object3D) {
   for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === root) return true;
@@ -98,6 +99,8 @@ function attached(o: THREE.Object3D, root: THREE.Object3D) {
 /** Dress the department-store floors that joined the station since the last pass; null when none did. */
 export function dressDepato(root: THREE.Object3D, highQuality: boolean): (() => void) | null {
   // Floors that unloaded since the last pass: release what was added to them (mirror targets, fixture buffers).
+  let live = liveByRoot.get(root);
+  if (!live) { live = new Set(); liveByRoot.set(root, live); }
   for (const d of live) if (!attached(d.mesh, root)) { d.release(); live.delete(d); }
   const done: Dressed[] = [];
   for (const store of root.children) {
@@ -126,9 +129,10 @@ export function dressDepato(root: THREE.Object3D, highQuality: boolean): (() => 
     }
   }
   if (!done.length) return null;
+  const mine = live;
   return () => {
     for (const d of done.reverse()) {
-      if (!live.delete(d)) continue;
+      if (!mine.delete(d)) continue;
       d.undo();
       d.release();
       delete d.mesh.userData.astraDepato;
@@ -207,13 +211,32 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
       return { mesh, undo: () => { d.undo(); restoreStands(); backs?.removeFromParent(); }, release: () => { backs?.removeFromParent(); backs?.geometry.dispose(); } };
     }
     case "escalators":
-      return swap(mesh, look.flights);
+      return dressFlights(mesh, look);
     case "apron":
       // A street door's walk slab is left to the street's own wet paving; a door mat marks the threshold.
       return mesh.userData.outdoor ? doorMat(mesh) : null;
     default:
       return null;
   }
+}
+
+/**
+ * The builder's warm tan escalator truss (#b49e7e, interior.ts) printed as a slanted timber slab under the paint
+ * finish: the rally stair's alloy cladding (concourse.ts stairs, 0x5a6568) instead. Vertex colours, restored on undo.
+ */
+const TRUSS = new THREE.Color("#b49e7e"), TRUSS_ALLOY = new THREE.Color(0x5a6568);
+function dressFlights(mesh: THREE.Mesh, look: StoreLook): Dressed {
+  const d = swap(mesh, look.flights);
+  const color = mesh.geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
+  if (!color) return d;
+  const original = (color.array as Float32Array).slice();
+  for (let i = 0; i < color.count; i++) {
+    if (Math.abs(color.getX(i) - TRUSS.r) + Math.abs(color.getY(i) - TRUSS.g) + Math.abs(color.getZ(i) - TRUSS.b) < 0.01) {
+      color.setXYZ(i, TRUSS_ALLOY.r, TRUSS_ALLOY.g, TRUSS_ALLOY.b);
+    }
+  }
+  color.needsUpdate = true;
+  return { mesh, undo: () => { d.undo(); (color.array as Float32Array).set(original); color.needsUpdate = true; }, release: () => {} };
 }
 
 /** A fascia board high on a counter (builder instance scale), which the dresser paints in its tenant's colour. */
@@ -247,7 +270,127 @@ function garmentRun(p: THREE.Vector3, q: THREE.Quaternion, tone: THREE.Color, in
   }
 }
 
-/** Floors whose bare walls take garment wall bays (wallBays): `<store id>:<level>`. */
+/** A food counter's two legacy goods blocks (frontage-display.ts: 0.35 × 0.14 at 1.018 m, 0.40 × 0.24 at 1.07 m). */
+const isFoodBlock = (above: number, s: THREE.Vector3) =>
+  (Math.abs(above - 1.018) < 0.005 && Math.abs(s.x - 0.35) < 0.005 && Math.abs(s.y - 0.14) < 0.005) ||
+  (Math.abs(above - 1.07) < 0.005 && Math.abs(s.x - 0.4) < 0.005 && Math.abs(s.y - 0.24) < 0.005);
+/** A beauty island's legacy cosmetic box (frontage-display.ts "beauty": 0.22 × 0.14 × 0.23 at 0.95 m). */
+const isCosmeticBox = (above: number, s: THREE.Vector3) =>
+  Math.abs(above - 0.95) < 0.005 && Math.abs(s.x - 0.22) < 0.005 && Math.abs(s.y - 0.14) < 0.005 && Math.abs(s.z - 0.23) < 0.005;
+
+/** Restrained wrapping papers and cloth bands for depachika gift boxes. */
+const GIFT_WRAPS = [0x6f3a3c, 0x2e4a41, 0x34405f, 0xb59a6b, 0x57465e, 0xcfc3aa];
+const GIFT_INK = 0x2a2622, GIFT_SEAM = 0x241d19;
+
+/**
+ * Refined gift boxes in place of a food counter's plain goods block: gift boxes (base, a slightly proud lid with a
+ * seam, a cloth band) for the low block, a stack of flat sweets boxes for the tall one. Everything stays inside the
+ * block's own footprint and height; no text. Off the phone budget only: the phone keeps the single block (see dressDisplay).
+ */
+function giftBoxes(p: THREE.Vector3, q: THREE.Quaternion, s: THREE.Vector3, index: number, add: AddBox) {
+  const along = new THREE.Vector3(0, 0, 1).applyQuaternion(q), out = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+  const alongX = Math.abs(along.x) > 0.5;
+  const piece = (u: number, v: number, y: number, wa: number, wo: number, h: number, color: THREE.Color) => {
+    const at = p.clone().addScaledVector(along, u).addScaledVector(out, v);
+    add(at.x, y + h / 2, at.z, alongX ? wa : wo, h, alongX ? wo : wa, color);
+  };
+  const cream = new THREE.Color(CREAM), brass = new THREE.Color(BRASS), ivory = new THREE.Color(IVORY);
+  const bandOf = (wrap: THREE.Color) => {
+    const hsl = { h: 0, s: 0, l: 0 };
+    return wrap.getHSL(hsl).l > 0.5 ? new THREE.Color(GIFT_INK).lerp(new THREE.Color(0x34405f), 0.5) : cream.clone();
+  };
+  // One box: base + lid (lid proud by 6 mm each side) + band across both, centred u along the block, v out from it.
+  const box = (u: number, v: number, y: number, wa: number, wo: number, base: number, lid: number, k: number, bandAlong: number) => {
+    const wrap = new THREE.Color(GIFT_WRAPS[(k + index) % GIFT_WRAPS.length]!);
+    const band = bandOf(wrap);
+    piece(u, v, y, wa, wo, base, wrap);
+    piece(u, v, y + base, wa - 0.008, wo - 0.008, 0.004, new THREE.Color(GIFT_SEAM));
+    piece(u, v, y + base + 0.004, wa + 0.012, wo + 0.012, lid, wrap.clone().lerp(ivory, 0.14));
+    const total = base + lid + 0.004;
+    piece(u, v, y - 0.0005, bandAlong, wo + 0.018, total + 0.001, band);
+    return { wrap, band, top: y + total, front: wo / 2 + 0.006 };
+  };
+  const length = s.z, y0 = p.y - s.y / 2 + 0.002;
+  if (s.y < 0.2) {
+    const n = Math.max(1, Math.min(3, Math.round(length / 0.36))), pitch = length / n;
+    for (let k = 0; k < n; k++) {
+      const u = (k - (n - 1) / 2) * pitch, wa = Math.min(0.3, pitch * 0.8);
+      const b = box(u, 0, y0, wa, 0.3, 0.078, 0.03, k, 0.034);
+      piece(u, 0, b.top, 0.04, 0.04, 0.014, brass);
+      piece(u + wa * 0.22, b.front + 0.003, y0 + 0.02, 0.05, 0.004, 0.04, ivory);
+    }
+  } else {
+    const layers = [[0.052, 0.022, 0.36, 0.86], [0.046, 0.02, 0.33, 0.78], [0.044, 0.018, 0.3, 0.7]] as const;
+    let y = y0;
+    layers.forEach(([base, lid, wo, share], k) => {
+      const u = (k % 2 ? -1 : 1) * length * 0.025;
+      const b = box(u, 0, y, Math.min(length * share, 0.9), wo, base, lid, k * 2 + 1, 0.04);
+      y = b.top;
+      if (k === layers.length - 1) piece(u, 0, y, 0.05, 0.05, 0.012, brass);
+    });
+  }
+}
+
+/** A perfume bottle on a beauty island's cosmetic box: glass body, shoulder, cap, off the phone budget only. */
+function perfumeBottle(p: THREE.Vector3, q: THREE.Quaternion, s: THREE.Vector3, index: number, add: AddBox) {
+  const top = p.y + s.y / 2;
+  const glass = new THREE.Color(0xa9bcc0).lerp(new THREE.Color(GIFT_WRAPS[index % GIFT_WRAPS.length]!), 0.25);
+  const along = new THREE.Vector3(0, 0, 1).applyQuaternion(q), alongX = Math.abs(along.x) > 0.5;
+  const at = (w: number, d: number) => (alongX ? [w, d] : [d, w]) as [number, number];
+  const piece = (y: number, w: number, h: number, d: number, color: THREE.Color) => {
+    const [sx, sz] = at(w, d);
+    add(p.x, y + h / 2, p.z, sx, h, sz, color);
+  };
+  piece(top, 0.1, 0.004, 0.1, new THREE.Color(BRASS));
+  piece(top + 0.004, 0.08, 0.085, 0.06, glass);
+  piece(top + 0.089, 0.04, 0.015, 0.03, glass);
+  piece(top + 0.104, 0.034, 0.04, 0.034, new THREE.Color(BRASS));
+}
+
+/**
+ * What a fashion bay shows, from the first term of its tenant's listed category (the floor guide's own words):
+ * cosmetics on shelves, bags and small goods on shelves, or hung garments. A floor of accessories and cosmetics
+ * (Keio 2F) then reads differently from a floor of women's fashion (Keio 3F) bay by bay, without new tenants.
+ */
+export function bayGoods(category: string | null | undefined): "cosmetics" | "small-goods" | "garments" {
+  const first = (category ?? "").split(/[、,，]/)[0]!;
+  if (/化粧|コスメ|香水|フレグランス|cosmetic|fragrance/i.test(first)) return "cosmetics";
+  if (/バッグ|財布|革小物|アクセサリー|宝飾|ジュエリー|時計|服飾雑貨|眼鏡|メガネ|bag|wallet|accessor|jewel|watch/i.test(first)) return "small-goods";
+  return "garments";
+}
+
+/**
+ * Small goods on a bay in place of its garments (garmentRun's half of the rail): two cream shelves, each with
+ * bags (a body and, off the phone budget, a brass handle) or a row of cosmetic bottles in the rally stock tints.
+ */
+function goodsShelves(p: THREE.Vector3, q: THREE.Quaternion, tone: THREE.Color, index: number, cosmetics: boolean, highQuality: boolean, add: AddBox) {
+  const along = new THREE.Vector3(0, 0, 1).applyQuaternion(q), alongX = Math.abs(along.x) > 0.5;
+  const cream = new THREE.Color(CREAM), brass = new THREE.Color(BRASS);
+  const box = (u: number, y: number, w: number, h: number, d: number, color: THREE.Color) => {
+    const at = p.clone().addScaledVector(along, u);
+    add(at.x, y, at.z, alongX ? w : d, h, alongX ? d : w, color);
+  };
+  for (const [shelf, rise] of [[0, -0.38], [1, 0.02]] as const) {
+    const y = p.y + rise;
+    box(0, y, 0.52, 0.022, 0.26, cream);
+    const count = cosmetics ? (highQuality ? 6 : 4) : (highQuality ? 3 : 2);
+    for (let k = 0; k < count; k++) {
+      const u = (k - (count - 1) / 2) * (0.48 / count);
+      const color = (k + shelf + index) % 3 === 0 ? tone.clone() : new THREE.Color(STOCK[(k * 3 + shelf * 5 + index) % STOCK.length]!);
+      if (cosmetics) {
+        const h = 0.09 + 0.03 * ((k + shelf) % 2);
+        box(u, y + 0.011 + h / 2, 0.045, h, 0.045, color);
+        if (highQuality) box(u, y + 0.011 + h + 0.015, 0.028, 0.03, 0.028, k % 2 ? brass : new THREE.Color(MENU_INK));
+      } else {
+        const h = 0.11 + 0.03 * ((k + index) % 2);
+        box(u, y + 0.011 + h / 2, 0.13, h, 0.08, color);
+        if (highQuality) box(u, y + 0.011 + h + 0.03, 0.08, 0.012, 0.012, brass);
+      }
+    }
+  }
+}
+
+/** Floors whose bare walls take stocked wall bays (wallBays): `<store id>:<level>`. */
 const WALL_BAY_FLOORS = new Set(["keio-shinjuku:2F", "keio-shinjuku:3F", "newoman-shinjuku:1F"]);
 /**
  * A wall bay's width along the wall and its depth out from the wall face: shallower than the walker's radius
@@ -310,6 +453,9 @@ function wallBays(display: THREE.InstancedMesh, store: THREE.Object3D, level: Le
   };
   const plan = (n: THREE.Vector2, d: number, u: number, out: number) => (n.x ? new THREE.Vector2(d + out, u) : new THREE.Vector2(u, d + out));
   const brass = new THREE.Color(BRASS), walnut = new THREE.Color(WALNUT), cream = new THREE.Color(CREAM), back = new THREE.Color(SHOP_BACK);
+  const aisleX = (store.userData.astraDepato as DepatoPlan).aisleX;
+  // A floor whose campaign is beauty (cosmetics and small goods, Keio 2F) stocks its wall bays with bags.
+  const smallGoods = aisleCampaign(level.categories) === BEAUTY;
   let bay = 0;
   for (const wall of segments) {
     const { d, a, b } = wall;
@@ -333,6 +479,8 @@ function wallBays(display: THREE.InstancedMesh, store: THREE.Object3D, level: Le
     const out = n.x || n.y;
     for (let u = a + 1 + BAY_WIDTH / 2; u <= b - 1 - BAY_WIDTH / 2; u += ROW_PITCH) {
       if (posters.some((s) => Math.abs(s - u) < BAY_WIDTH / 2 + POSTER_W / 2 + 0.4)) continue;
+      // The aisle-end campaign wall (wallPosters) where the main aisle meets this wall.
+      if (!n.x && Math.abs(u - aisleX) < BAY_WIDTH / 2 + END_BACK_W / 2 + 0.3) continue;
       const front = [plan(n, d, u - BAY_WIDTH / 2, 0), plan(n, d, u + BAY_WIDTH / 2, out * BAY_FRONT)];
       const area = new THREE.Box2().setFromPoints(front).expandByScalar(0.3);
       if (obstacles.some((o) => o.intersectsBox(area))) continue;
@@ -362,6 +510,19 @@ function wallBays(display: THREE.InstancedMesh, store: THREE.Object3D, level: Le
         const h = 0.09 + 0.04 * ((j + bay) % 3);
         put((j - 1.5) * 0.46, 0.635 + h / 2, 0.14, 0.36, h, 0.2, new THREE.Color(STOCK[(j * 3 + bay) % STOCK.length]!));
       }
+      if (smallGoods) {
+        // Two more shelves of bags (a body and, off the phone budget, a brass handle) instead of the garment bar.
+        for (const [k, sy] of [[0, 1.12], [1, 1.56]] as const) {
+          put(0, sy, 0.15, BAY_WIDTH - 0.06, 0.03, 0.24, cream);
+          for (let j = 0; j < 4; j++) {
+            const h = 0.16 + 0.04 * ((j + k + bay) % 2);
+            put((j - 1.5) * 0.46, sy + 0.015 + h / 2, 0.14, 0.28, h, 0.12, new THREE.Color(STOCK[(j * 5 + k * 3 + bay) % STOCK.length]!));
+            if (highQuality) put((j - 1.5) * 0.46, sy + 0.015 + h + 0.035, 0.14, 0.16, 0.014, 0.014, brass);
+          }
+        }
+        bay++;
+        continue;
+      }
       put(0, 1.74, 0.17, BAY_WIDTH - 0.1, 0.025, 0.025, brass);
       if (highQuality) for (const end of [-1, 1]) put(end * (BAY_WIDTH / 2 - 0.08), 1.74, 0.1, 0.025, 0.025, 0.14, brass);
       for (let k = 0; k < 3; k++) for (let layer = 0; layer < (highQuality ? 2 : 1); layer++) {
@@ -371,6 +532,64 @@ function wallBays(display: THREE.InstancedMesh, store: THREE.Object3D, level: Le
       bay++;
     }
   }
+}
+
+/** Builder colours of a display table's plinth and top, and of a dining counter's menu panel (frontage-display.ts). */
+const TABLE_PLINTH = "#d8d5d0", TABLE_TOP = "#99958f", MENU_FRAME = "#afa89f", MENU_FACE = "#e7dfd2";
+/** The rally menu's paper (market.ts #ffe4ba), a step down so it does not bloom; its item ink, price red and rules. */
+const MENU_PAPER = 0xe8cfa6, MENU_INK = 0x382a25, MENU_PRICE = 0xae3f28, MENU_RULE = 0x845433;
+
+/**
+ * The rally market's menu board (market.ts menuBoard) on a menu panel's paper face, in boxes of the counter draw:
+ * a header band in the stall's paint and three item lines, each a dark name, a red price and (off the phone
+ * budget) a brown rule. `out` is the face's outward normal, `alongX` whether the face runs along x.
+ */
+function menuBoard(p: THREE.Vector3, s: THREE.Vector3, out: THREE.Vector3, alongX: boolean, paint: THREE.Color, highQuality: boolean, add: AddBox) {
+  const width = alongX ? s.x : s.z, height = s.y, proud = (alongX ? s.z : s.x) / 2 + 0.004;
+  // Along the face, left to right as seen from in front of it.
+  const right = new THREE.Vector3(0, 1, 0).cross(out);
+  const put = (u: number, v: number, w: number, h: number, color: THREE.Color) => {
+    const at = p.clone().addScaledVector(right, u * width).addScaledVector(out, proud);
+    add(at.x, p.y + v * height, at.z, alongX ? w * width : 0.006, h * height, alongX ? 0.006 : w * width, color);
+  };
+  put(0, 0.38, 0.92, 0.2, paint);
+  const ink = new THREE.Color(MENU_INK), price = new THREE.Color(MENU_PRICE), rule = new THREE.Color(MENU_RULE);
+  for (let k = 0; k < 3; k++) {
+    const v = 0.14 - k * 0.2;
+    put(-0.14 - 0.04 * (k % 2), v, 0.56 - 0.08 * (k % 2), 0.075, ink);
+    put(0.34, v, 0.18, 0.075, price);
+    if (highQuality) put(0, v - 0.085, 0.88, 0.012, rule);
+  }
+}
+
+/** A seat's pieces (frontage-display.ts seating): top, rails, backrests, legs and base. */
+const SEAT_TOP = "#b7a695", SEAT_PARTS = [SEAT_TOP, "#969491", "#b3a090", "#afa59a"];
+
+/**
+ * Seats the floor data stands inside a wall (Lumine Est 1F's two by the door, inside a showcase's side wall) show
+ * only stray rails and backrest ends, read as loose planks: such a seat is left out of the dressed draw whole.
+ * A seat is its top and every seat piece within 0.8 m of it; a wall is any display box over 2 m tall.
+ */
+function buriedSeats(mesh: THREE.InstancedMesh, level: Level) {
+  const m = new THREE.Matrix4(), c = new THREE.Color(), unit = new THREE.Box3(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5));
+  const near = (hex: string) => { const h = new THREE.Color(hex); return Math.abs(c.r - h.r) + Math.abs(c.g - h.g) + Math.abs(c.b - h.b) < 0.02; };
+  const walls: THREE.Box3[] = [], tops: THREE.Vector3[] = [], parts: Array<[number, THREE.Box3]> = [];
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, m);
+    mesh.getColorAt(i, c);
+    const box = unit.clone().applyMatrix4(m);
+    if (box.max.y - box.min.y > 2 && box.min.y < level.y + 0.1) walls.push(box.expandByScalar(-0.01));
+    else if (SEAT_PARTS.some(near) && box.max.y < level.y + 1.1) {
+      parts.push([i, box]);
+      if (near(SEAT_TOP)) tops.push(box.getCenter(new THREE.Vector3()));
+    }
+  }
+  const buried = new Set<number>();
+  for (const top of tops) {
+    const seat = parts.filter(([, box]) => Math.hypot(box.getCenter(new THREE.Vector3()).x - top.x, box.getCenter(new THREE.Vector3()).z - top.z) < 0.8);
+    if (seat.some(([, box]) => walls.some((w) => w.intersectsBox(box)))) seat.forEach(([i]) => buried.add(i));
+  }
+  return buried;
 }
 
 /**
@@ -404,7 +623,17 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
   };
   const walnut = new THREE.Color(WALNUT), brass = new THREE.Color(BRASS), cream = new THREE.Color(CREAM), ivory = new THREE.Color(IVORY);
   const cedar = new THREE.Color(CEDAR);
+  // Menu panel frames (plan centres): a panel's face stands just proud of its frame, on the side it looks out to.
+  const menuFrames: THREE.Vector3[] = [];
   for (let i = 0; i < mesh.count; i++) {
+    mesh.getColorAt(i, c);
+    if (!near(c, MENU_FRAME)) continue;
+    mesh.getMatrixAt(i, m);
+    menuFrames.push(new THREE.Vector3().setFromMatrixPosition(m));
+  }
+  const buried = buriedSeats(mesh, level);
+  for (let i = 0; i < mesh.count; i++) {
+    if (buried.has(i)) continue;
     mesh.getMatrixAt(i, m);
     mesh.getColorAt(i, c);
     m.decompose(p, q, s);
@@ -425,15 +654,55 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
     else if (thin && level0 > 1 && near(c, "#fdf0da")) color = new THREE.Color(SHOP_BACK);
     // A food counter's goods-coloured front panel printed as a flat swatch: the market's cedar front instead.
     else if (s.x < 0.03 && s.y > 0.45 && s.y < 0.55 && level0 > 0.4 && level0 < 0.55) color = cedar.clone();
+    // A display table (frontage-display.ts tables): its pale plinth printed as an ivory block under the goods. The
+    // rally counter's walnut body under a cream top.
+    else if (near(c, TABLE_PLINTH) && level0 < 0.5 && s.y > 0.5 && s.y < 0.7) color = walnut.clone();
+    else if (near(c, TABLE_TOP) && s.y < 0.06 && level0 > 0.55 && level0 < 0.7) color = cream.clone();
+    // A dining counter's menu panel (frontage-display.ts menuPanels) was a blank pale board: the rally market's menu
+    // board (market.ts: paper, a header in the stall's paint, item lines with prices) in a walnut frame.
+    else if (near(c, MENU_FRAME) && level0 > 1.2 && level0 < 1.7) color = walnut.clone();
+    else if (near(c, MENU_FACE) && level0 > 1.2 && level0 < 1.7 && Math.min(s.x, s.z) < 0.03) {
+      color = new THREE.Color(MENU_PAPER);
+      const frame = menuFrames.find((f) => f.distanceTo(p) < 0.12);
+      if (frame) {
+        const alongX = s.x > s.z;
+        const out = alongX ? new THREE.Vector3(0, 0, Math.sign(p.z - frame.z) || 1) : new THREE.Vector3(Math.sign(p.x - frame.x) || 1, 0, 0);
+        let best = 2.5, listing: number | undefined;
+        for (const [centre, l] of plates) {
+          const d = Math.hypot(centre.x - p.x, centre.z - p.z);
+          if (d < best && centre.y > p.y) { best = d; listing = l; }
+        }
+        menuBoard(p, s, out, alongX, fasciaColor(level, listing), highQuality, add);
+      }
+    }
     matrices.push(m.clone());
     colors.push(color);
     // A fashion bay's two face-out garments (builder goods, frontage-display.ts) read as flat banners: each becomes
     // a run of side-hung garments filling its half of the rail.
     if (isBayGarment(level0, s)) {
       matrices.pop(); colors.pop();
-      garmentRun(p, q, c, i, highQuality, add);
+      // The bay's tenant is the sign hung over it (as for counter bodies below).
+      let best = 1.6, listing: number | undefined;
+      for (const [centre, l] of plates) {
+        const d = Math.hypot(centre.x - p.x, centre.z - p.z);
+        if (d < best && centre.y > p.y) { best = d; listing = l; }
+      }
+      const goods = bayGoods(listing === undefined ? null : level.categories[listing]);
+      if (goods === "garments") garmentRun(p, q, c, i, highQuality, add);
+      else goodsShelves(p, q, c, i, goods === "cosmetics", highQuality, add);
       continue;
     }
+    // A food counter's two plain goods blocks become gift boxes / stacked sweets boxes; the beauty island's cosmetic
+    // box keeps its body and gains a perfume bottle (close inspection only).
+    if (isFoodBlock(level0, s)) {
+      if (highQuality) {
+        matrices.pop(); colors.pop();
+        giftBoxes(p, q, s, i, add);
+        continue;
+      }
+      colors[colors.length - 1] = new THREE.Color(GIFT_WRAPS[i % GIFT_WRAPS.length]!);
+    }
+    if (highQuality && isCosmeticBox(level0, s)) perfumeBottle(p, q, s, i, add);
     const axisAligned = Math.abs(q.w) > 0.999;
     if (!axisAligned) continue;
     // A counter's plinth (the low dark box at its foot) runs exactly as long as the body above it, so their end
@@ -770,17 +1039,50 @@ function seasonPoster(g: CanvasRenderingContext2D) {
   ink(g, "IN STORE NOW    /    03", 66, 1425, 36, "#9fc3c4");
 }
 
-/** Three campaigns side by side in one sheet: the rally's sunset (graphics.ts poster()), gifts, new season; null without a canvas. */
+/** The fourth campaign: a deep plum sheet with perfume bottles, a lipstick and a compact on a lit shelf (beauty). */
+function beautyPoster(g: CanvasRenderingContext2D) {
+  const h = 1460;
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, "#4a2233"); grad.addColorStop(1, "#7b3a48");
+  g.fillStyle = grad; g.fillRect(0, 0, 1000, h);
+  const glow = g.createRadialGradient(500, 900, 40, 500, 900, 460);
+  glow.addColorStop(0, "rgba(255,214,170,0.55)"); glow.addColorStop(1, "rgba(255,214,170,0)");
+  g.fillStyle = glow; g.fillRect(0, 380, 1000, 900);
+  g.fillStyle = "#e8c48a"; g.fillRect(90, 1150, 820, 14);
+  // Bottles: [x, width, height, glass, cap].
+  const bottles: Array<[number, number, number, string, string]> = [
+    [150, 190, 330, "#f1d7b8", "#b88a3e"], [380, 150, 420, "#e7a8a0", "#2b2024"], [560, 220, 260, "#c9d6cf", "#b88a3e"],
+  ];
+  for (const [x, w, bh, glass, cap] of bottles) {
+    g.fillStyle = "rgba(20,8,12,0.25)"; g.fillRect(x + 14, 1150 - bh + 14, w, bh);
+    g.fillStyle = glass; g.fillRect(x, 1150 - bh, w, bh);
+    g.fillStyle = "rgba(255,255,255,0.35)"; g.fillRect(x + w * 0.14, 1150 - bh + 20, w * 0.1, bh - 40);
+    g.fillStyle = cap; g.fillRect(x + w * 0.3, 1150 - bh - 90, w * 0.4, 90);
+  }
+  // A lipstick and an open compact.
+  g.fillStyle = "#c9a25a"; g.fillRect(812, 1000, 70, 150);
+  g.fillStyle = "#b4233c"; g.beginPath(); g.moveTo(820, 1000); g.lineTo(874, 1000); g.lineTo(874, 930); g.lineTo(820, 900); g.closePath(); g.fill();
+  g.fillStyle = "#d9b36c"; g.beginPath(); g.ellipse(250, 1240, 120, 36, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#e9a0a0"; g.beginPath(); g.ellipse(250, 1236, 92, 24, 0, 0, Math.PI * 2); g.fill();
+  ink(g, "冬の彩り", 61, 165, 150, "#fbeee4", "left", 875, 800);
+  ink(g, "COLOURS OF WINTER", 73, 300, 48, "#e8c48a");
+  ink(g, "ビューティー＆アクセサリー", 64, 1335, 60, "#fbeee4", "left", 870);
+  ink(g, "BEAUTY & ACCESSORIES    /    04", 66, 1420, 36, "#d9a6ad");
+}
+
+/** Campaigns in the poster sheet, by column: the rally's sunset (graphics.ts poster()), gifts, new season, beauty. */
+const CAMPAIGNS = 4, GIFTS = 1, SEASON = 2, BEAUTY = 3;
+/** Four campaigns side by side in one sheet; null without a canvas. */
 function posterMaterial() {
   const canvas = typeof document === "undefined" ? null : document.createElement("canvas") as HTMLCanvasElement;
   const paint = canvas?.getContext("2d");
   if (!canvas || !paint || typeof paint.createLinearGradient !== "function") return null;
   const sheet = 0.36;
-  canvas.width = Math.ceil(3 * 1000 * sheet); canvas.height = Math.ceil(1460 * sheet);
-  for (let v = 0; v < 3; v++) {
+  canvas.width = Math.ceil(CAMPAIGNS * 1000 * sheet); canvas.height = Math.ceil(1460 * sheet);
+  for (let v = 0; v < CAMPAIGNS; v++) {
     paint.save(); paint.translate(v * 1000 * sheet, 0); paint.scale(sheet, sheet);
     paint.beginPath(); paint.rect(0, 0, 1000, 1460); paint.clip();
-    if (v === 0) poster(paint, 0); else if (v === 1) giftPoster(paint); else seasonPoster(paint);
+    if (v === 0) poster(paint, 0); else if (v === GIFTS) giftPoster(paint); else if (v === SEASON) seasonPoster(paint); else beautyPoster(paint);
     paint.restore();
   }
   const map = new THREE.CanvasTexture(canvas);
@@ -840,11 +1142,33 @@ function wallPosters(display: THREE.InstancedMesh, store: THREE.Object3D, level:
     box.expandByVector(new THREE.Vector3(1, 0, 1));
     return !obstacles.some((o) => o.intersectsBox(box));
   };
+  // The wall the main aisle runs into, at either end: a large campaign panel centred on the aisle, in the floor's
+  // own campaign (aisleCampaign), where the wall is bare a step either side of it. The wall posters keep clear of it.
+  const plan = store.userData.astraDepato as DepatoPlan;
+  const ends: Array<{ wall: { n: THREE.Vector3; d: number }; s: number; spot: THREE.Matrix4; back: THREE.Matrix4 }> = [];
+  for (const wall of walls.values()) {
+    const { n, t, d, a, b } = wall;
+    if (Math.abs(n.z) < 0.99) continue;
+    const s = new THREE.Vector3(plan.aisleX, 0, 0).dot(t);
+    if (s - a < END_BACK_W / 2 + 0.3 || b - s < END_BACK_W / 2 + 0.3) continue;
+    const c = n.clone().multiplyScalar(d).addScaledVector(t, s);
+    c.y = level.y + END_Y;
+    down.set(c.clone().addScaledVector(n, 0.8), new THREE.Vector3(0, -1, 0));
+    down.far = END_Y + 0.3;
+    if (!down.intersectObject(floor, false).length) continue;
+    box.makeEmpty().expandByPoint(c.clone().addScaledVector(t, -END_BACK_W / 2 - 0.3)).expandByPoint(c.clone().addScaledVector(t, END_BACK_W / 2 + 0.3).addScaledVector(n, 0.6));
+    box.min.y = level.y + 0.2; box.max.y = level.y + 2.3;
+    if (obstacles.some((o) => o.intersectsBox(box))) continue;
+    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n), k = END_W / POSTER_W;
+    const back = new THREE.Matrix4().compose(c.clone().addScaledVector(n, 0.012), turn, new THREE.Vector3(1, 1, 1));
+    ends.push({ wall, s, back, spot: new THREE.Matrix4().compose(c.addScaledVector(n, CASE_DEPTH / 2 + 0.012), turn, new THREE.Vector3(k, k, 1)) });
+  }
   for (const { n, t, d, a, b } of walls.values()) {
     if (b - a < POSTER_W + 1.6) continue;
     const count = Math.floor((b - a - 1.2) / POSTER_PITCH) + 1;
     for (let j = 0; j < count; j++) {
       const s = (a + b) / 2 + (j - (count - 1) / 2) * POSTER_PITCH;
+      if (ends.some((e) => e.wall.n.equals(n) && e.wall.d === d && Math.abs(e.s - s) < END_BACK_W / 2 + POSTER_W / 2 + 0.4)) continue;
       const c = n.clone().multiplyScalar(d).addScaledVector(t, s);
       c.y = level.y + POSTER_Y;
       // Only the face that looks into the store: the floor lies a step out from it.
@@ -855,6 +1179,9 @@ function wallPosters(display: THREE.InstancedMesh, store: THREE.Object3D, level:
       spots.push(new THREE.Matrix4().compose(c.addScaledVector(n, CASE_DEPTH / 2), turn, new THREE.Vector3(1, 1, 1)));
     }
   }
+  // Wall posters rotate the first three campaigns; the aisle-end panels show the floor's own.
+  const campaigns = spots.map((_, i) => i % 3);
+  for (const { spot } of ends) { spots.push(spot); campaigns.push(aisleCampaign(level.categories)); }
   if (!spots.length) return null;
   const out = new THREE.Group();
   out.name = `astra-depato-posters-${level.level}`;
@@ -867,9 +1194,17 @@ function wallPosters(display: THREE.InstancedMesh, store: THREE.Object3D, level:
     const faces = spots.map((s, i) => {
       const g = new THREE.PlaneGeometry(POSTER_W, POSTER_H).translate(0, 0, CASE_DEPTH / 2 + 0.004);
       const uv = g.getAttribute("uv");
-      for (let k = 0; k < uv.count; k++) uv.setX(k, (uv.getX(k) + (i % 3)) / 3);
+      for (let k = 0; k < uv.count; k++) uv.setX(k, (uv.getX(k) + campaigns[i]!) / CAMPAIGNS);
       return g.applyMatrix4(s);
     });
+    // Behind each aisle-end panel, a wall graphic in its campaign's ground colour (one texel of the sheet's plain
+    // top corner), so the aisle ends in a block of the floor's own colour.
+    for (const { back } of ends) {
+      const g = new THREE.PlaneGeometry(END_BACK_W, END_BACK_H);
+      const uv = g.getAttribute("uv"), campaign = aisleCampaign(level.categories);
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (campaign + 0.97) / CAMPAIGNS, 0.985);
+      faces.push(g.applyMatrix4(back));
+    }
     const merged = new THREE.BufferGeometry();
     merged.setAttribute("position", new THREE.Float32BufferAttribute(faces.flatMap((g) => [...g.toNonIndexed().getAttribute("position").array]), 3));
     merged.setAttribute("uv", new THREE.Float32BufferAttribute(faces.flatMap((g) => [...g.toNonIndexed().getAttribute("uv").array]), 2));
@@ -878,6 +1213,23 @@ function wallPosters(display: THREE.InstancedMesh, store: THREE.Object3D, level:
   }
   out.traverse((o) => { o.userData.astraDepato = true; });
   return out;
+}
+
+/**
+ * The aisle-end campaign panel (the poster sheet's proportion, 1.15 m wide) on a wall graphic END_BACK_W wide in the
+ * campaign's ground colour, from just above the wall's skirt to its accent band.
+ */
+const END_W = 1.15, END_Y = 1.35, END_BACK_W = 3.4, END_BACK_H = 1.8;
+
+/**
+ * The campaign a floor shows at the end of its main aisle, from its tenants' listed categories: gifts on a food
+ * floor, beauty where cosmetics and small goods make up much of the floor, the new season on a fashion floor.
+ */
+export function aisleCampaign(categories: Array<string | null>): number {
+  const named = categories.filter((c): c is string => !!c);
+  const food = FASCIA[2]![0];
+  if (named.filter((c) => food.test(c)).length * 2 > named.length) return GIFTS;
+  return named.filter((c) => bayGoods(c) !== "garments").length >= named.length * 0.4 ? BEAUTY : SEASON;
 }
 
 /** The back poster on a directory stand (interior.ts: a 1.56 × 1.96 m frame, 0.085 m deep, centred 0.98 m up). */
@@ -924,7 +1276,7 @@ function directoryBacks(plan: DepatoPlan, level: Level, look: StoreLook): THREE.
     const g = new THREE.PlaneGeometry(DIRECTORY_POSTER_W, DIRECTORY_POSTER_H).toNonIndexed()
       .rotateY(yaw + Math.PI).translate(x - Math.sin(yaw) * (STAND_SET_BACK + 0.048), level.y + 0.98, z - Math.cos(yaw) * (STAND_SET_BACK + 0.048));
     const uv = g.getAttribute("uv");
-    for (let k = 0; k < uv.count; k++) uvs.push((uv.getX(k) + ((i + 1) % 3)) / 3, uv.getY(k));
+    for (let k = 0; k < uv.count; k++) uvs.push((uv.getX(k) + ((i + 1) % 3)) / CAMPAIGNS, uv.getY(k));
     positions.push(...g.getAttribute("position").array);
     g.dispose();
   });
@@ -1079,4 +1431,3 @@ function counterMaterial(vertexColors: boolean) {
         c = mix(c, white*.26`);
   return finish;
 }
-

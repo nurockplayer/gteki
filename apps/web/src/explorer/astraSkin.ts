@@ -475,6 +475,10 @@ function convert(material: THREE.Material, finish: AstraFinish, env: Record<stri
     shader.clipShadows = m.clipShadows;
   }
   shader.userData = { astraSource: m };
+  // The explorer finds the opening-shot near clip on the active material; keep the source's Plane object so
+  // collectOpeningClips moves the very plane this twin (and the restored original) clips against.
+  const openingNearClip = m.userData?.openingNearClip as THREE.Plane | undefined;
+  if (openingNearClip) shader.userData.openingNearClip = openingNearClip;
   return shader;
 }
 

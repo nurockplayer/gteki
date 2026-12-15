@@ -62,19 +62,16 @@ describe("first visit guide card state", () => {
 });
 
 it.each([
-  ["ja", "駅全体マップを見る"],
-  ["en", "View full 3D map"],
-] as const)("offers all three cold-open choices in %s", (lang, overview) => {
+  ["ja", "駅全体 3D マップ", "検索・ルート"],
+  ["en", "Full station 3D map", "Search & route"],
+] as const)("offers all three cold-open choices in %s", (lang, overview, search) => {
   const coldOpen = strings(lang).coldOpen;
   expect(coldOpen.overview).toBe(overview);
   expect(coldOpen.guide).toMatch(/\S/);
-  expect(coldOpen.search).toMatch(/\S/);
+  expect(coldOpen.search).toBe(search);
 });
 
-it.each([
-  [721, "open", true],
-  [720, "folded", false],
-] as const)("frames the whole station from cold open at %i px", (width, panel, sheetOpen) => {
+it.each([721, 720])("frames the whole station from cold open at %i px with the planner folded", (width) => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 720px)" && width <= 720 }));
   vi.stubGlobal("requestAnimationFrame", vi.fn());
   const root = document.createElement("div");
@@ -106,13 +103,11 @@ it.each([
 
   expect(explorer.frameAll).toHaveBeenCalledOnce();
   expect(card.hidden).toBe(true);
-  expect(root.dataset.panel).toBe(panel);
-  expect(sheet.classList.contains("open")).toBe(sheetOpen);
-  if (panel === "folded") {
-    expect(openPanel).not.toHaveBeenCalled();
-    root.querySelector<HTMLButtonElement>(".panel-entry")!.click();
-    expect(root.dataset.panel).toBe("open");
-  }
+  expect(root.dataset.panel).toBe("folded");
+  expect(sheet.classList.contains("open")).toBe(false);
+  expect(openPanel).not.toHaveBeenCalled();
+  root.querySelector<HTMLButtonElement>(".panel-entry")!.click();
+  expect(root.dataset.panel).toBe("open");
 });
 
 it("selects the routable Shinjuku cold-open pair and rejects a missing endpoint", () => {

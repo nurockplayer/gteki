@@ -19,7 +19,7 @@ test("home covers the entire game and blocks input until the cat loads @phone", 
     await route.continue();
   });
   const cat = page.waitForRequest("**/avatars/cat-ginger.glb*", { timeout: 120_000 });
-  await page.goto("/#stamps=13", { waitUntil: "domcontentloaded" });
+  await page.goto("/?play=ikebukuro#stamps=13", { waitUntil: "domcontentloaded" });
   await cat;
   try {
     const curtain = page.locator("#curtain");

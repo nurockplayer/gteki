@@ -1,0 +1,873 @@
+/**
+ * Department-store floor directory (2026-12-15 JST). Loaded on demand by the app shell, never with the cold
+ * open: it lists the floors and published tenant names the store atlas data carries, and nothing else. No shop
+ * is placed or routed to; the one route it offers ends at the real station exit the data links to a store.
+ */
+import type { AtlasFloor, AtlasStore, AtlasTenant, AtlasText } from "../explorer/storeAtlas.ts";
+import "./storeAtlasPanel.css";
+
+export type AtlasLang = "ja" | "en";
+
+const STR = {
+  ja: {
+    title: "百貨店フロア",
+    preview: "参考",
+    close: "百貨店フロアを閉じる",
+    store: "百貨店",
+    floors: "フロア",
+    find: "この百貨店でブランドを探す",
+    findLabel: "この百貨店の掲載からブランドを探す",
+    listings: "掲載テナント",
+    count: (n: number) => `${n}件`,
+    none: "このフロアの掲載テナント情報はありません。",
+    noFloors: "この百貨店のフロア情報はありません。",
+    noHits: (q: string) => `「${q}」はこの百貨店の掲載にありません。`,
+    hits: (n: number) => `${n}件の一致`,
+    loading: "フロア情報を読み込み中…",
+    failed: "フロア情報を読み込めませんでした。",
+    retry: "再試行",
+    empty: "この駅で表示できる百貨店フロアはありません。",
+    disclosure: "参考表示：形・配置はおおよそです。",
+    routeScope: "ルートは駅出口までです（店舗・店内は案内しません）。",
+    route: (exit: string) => `${exit}までのルート`,
+    noExit: "この百貨店と結びつく駅出口が確認できないため、ルートは出していません。",
+    selected: (store: string, level: string, n: number) => `${store} ${level}、掲載${n}件`,
+    paid: "改札内",
+    zone: (z: string) => (/^\d+$/.test(z) ? `案内番号 ${z}` : z),
+    zoneTitle: (z: string) => `館内案内の区画：${z}（物理的な位置ではありません）`,
+    partial: "この階の掲載は一部のみです。",
+    unknownCoverage: "この階の掲載がどこまで網羅されているかは不明です。",
+    source: "出典",
+    read: (d: string) => `取得 ${d}`,
+    inside: "店内を見る",
+    insideLabel: (store: string, level: string) => `${store} ${level}の店内を3Dで見る（参考再現）`,
+    access: "入口を確認",
+    accessLabel: (store: string) => `${store}の入口を確認`,
+    accessTitle: (store: string) => `${store}の入口`,
+    accessBack: "フロア一覧へ戻る",
+    accessLoading: "入口情報を読み込み中…",
+    accessNone: "この百貨店の入口情報はまだありません。",
+    accessFailed: "入口情報を読み込めませんでした。",
+    doors: "入口を選ぶ",
+    approachFull: "出口からの全景",
+    approachNear: "入口に戻る",
+    approachNote: "全景の点線は目安で、確認済みの経路ではありません。",
+    checked: (d: string) => `確認 ${d}`,
+    routeTo: (exit: string) => `駅構内のルートは駅出口（${exit}）までです。`,
+    routeNone: "この百貨店と結びつく駅出口が確認できないため、駅構内のルートはありません。",
+    illustrative: "点線・入口の位置・店内表示は参考の図示で、確認済みの経路ではありません。",
+    officialSource: "出典：公式アクセス",
+    doorSource: "出典：入口・フロア案内",
+    gate: (gate: string) => `${gate}まで`,
+    gateLabel: (gate: string) => `${gate}までの駅構内ルート（改札まで。店舗・店内は案内しません）`,
+    gateNote: (gate: string) => `${gate}までの駅構内ルートです。改札から店舗・店内へは案内しません。`,
+    gateLegend: (gate: string) => `「${gate}まで」は改札までのルートです（店舗・店内は案内しません）。`,
+    gateExitNote: (gate: string) => `駅出口とは結びついていません。「入口を確認」から${gate}までのルート（改札まで）を選べます。`,
+  },
+  en: {
+    title: "Store floors",
+    preview: "Preview",
+    close: "Close store floors",
+    store: "Store",
+    floors: "Floors",
+    find: "Find a brand in this store",
+    findLabel: "Find a brand in this store's listings",
+    listings: "Listed tenants",
+    count: (n: number) => `${n} listed`,
+    none: "No tenant listings for this floor.",
+    noFloors: "No floor information for this store.",
+    noHits: (q: string) => `No listing in this store matches "${q}".`,
+    hits: (n: number) => `${n} ${n === 1 ? "match" : "matches"}`,
+    loading: "Loading store floors…",
+    failed: "Couldn't load the store floors.",
+    retry: "Retry",
+    empty: "No store floors to show at this station.",
+    disclosure: "Preview: outlines are approximate.",
+    routeScope: "The route ends at the station exit, not the store or its interior.",
+    route: (exit: string) => `Route to ${exit}`,
+    noExit: "No station exit is reliably linked to this store, so no route is offered.",
+    selected: (store: string, level: string, n: number) => `${store} ${level}, ${n} listed`,
+    paid: "Inside gates",
+    zone: (z: string) => (/^\d+$/.test(z) ? `Dir. no. ${z}` : z),
+    zoneTitle: (z: string) => `Directory zone: ${z} (not a physical location)`,
+    partial: "Listings for this floor are partial.",
+    unknownCoverage: "How complete the listings are for this floor is unknown.",
+    source: "Source",
+    read: (d: string) => `Retrieved ${d}`,
+    inside: "Look inside",
+    insideLabel: (store: string, level: string) => `View ${store} ${level} in 3D (illustrative)`,
+    access: "Entrances",
+    accessLabel: (store: string) => `Check the entrances of ${store}`,
+    accessTitle: (store: string) => `${store} entrances`,
+    accessBack: "Back to floors",
+    accessLoading: "Loading entrance details…",
+    accessNone: "No entrance details for this store yet.",
+    accessFailed: "Couldn't load the entrance details.",
+    doors: "Choose an entrance",
+    approachFull: "Show approach",
+    approachNear: "At entrance",
+    approachNote: "The dashed approach in this view is approximate, not a verified path.",
+    checked: (d: string) => `Checked ${d}`,
+    routeTo: (exit: string) => `Station routing ends at the station exit (${exit}).`,
+    routeNone: "No station exit is reliably linked to this store, so there is no station route.",
+    illustrative: "The dotted line, door positions and interior views are illustrative, not verified paths.",
+    officialSource: "Source: official access",
+    doorSource: "Source: entrance / floor guide",
+    gate: (gate: string) => `To ${gate} (gate only)`,
+    gateLabel: (gate: string) => `Station route to ${gate} only; no directions to the store or inside it`,
+    gateNote: (gate: string) => `Station route to the ${gate} only; no directions from the gate to the store or inside it.`,
+    gateLegend: (gate: string) => `"To ${gate}" routes to the gate only, not to the store or its interior.`,
+    gateExitNote: (gate: string) => `No station exit is linked to this store. Under Entrances you can route to the ${gate} (gate only).`,
+  },
+} as const;
+
+/** The text in the wanted language, else the other one (a listing may carry only one). */
+export function atlasText(text: AtlasText, lang: AtlasLang): string {
+  return (lang === "en" ? text.en || text.ja : text.ja || text.en).trim();
+}
+
+/** 1F when the store has one, else its lowest real floor (floors are sorted low to high); null without floors. */
+export function defaultLevel(floors: readonly AtlasFloor[]): string | null {
+  const ground = floors.find((f) => f.level.normalize("NFKC").trim().toUpperCase() === "1F");
+  return (ground ?? floors[0])?.level ?? null;
+}
+
+/** Width, case and kana folded, spaces and dots dropped: "ﾙｲ・ｳﾞｨﾄﾝ" finds "ルイ・ヴィトン". */
+export function foldQuery(text: string): string {
+  return text.normalize("NFKC").toLowerCase()
+    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+    .replace(/[\s・･·.\-‐－’'&＆|｜]/g, "");
+}
+
+export type TenantHit = { level: string; index: number; tenant: AtlasTenant };
+
+/** Tenants of this one store whose ja or en name or directory zone contains the query, floor order then list order. */
+export function findTenants(store: AtlasStore, query: string): TenantHit[] {
+  const q = foldQuery(query);
+  if (!q) return [];
+  const hits: TenantHit[] = [];
+  for (const floor of store.floors) {
+    floor.tenants.forEach((tenant, index) => {
+      if (foldQuery(tenant.ja).includes(q) || foldQuery(tenant.en).includes(q) || (tenant.zone && foldQuery(tenant.zone).includes(q))) hits.push({ level: floor.level, index, tenant });
+    });
+  }
+  return hits;
+}
+
+/** What the access card shows; the data lane's `StoreAccess` satisfies it. */
+export type AtlasAccessDoor = { level: string; name: AtlasText; source?: string; checked?: string };
+export type AtlasAccess = { doors: readonly AtlasAccessDoor[]; advice?: AtlasText; source?: string; approach?: ReadonlyArray<readonly [number, number, number]> };
+type AccessState = { state: "loading" | "error" | "ready"; data: AtlasAccess | null; door: number; full?: boolean };
+const hasApproach = (d: AtlasAccess): boolean => Array.isArray(d.approach) && d.approach.length >= 2 && d.approach.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite));
+/** The real ticket gate a store's official access page names (see `storeGateAccess`); the route ends at that gate. */
+export type AtlasGate = { name: AtlasText; source: string; advice: AtlasText };
+
+export interface StoreAtlasPanelOptions {
+  lang: AtlasLang;
+  /** The localized name of a real station exit in the loaded bundle; null when the id is not one. */
+  exitName: (poiId: string, lang: AtlasLang) => string | null;
+  onSelect: (storeId: string, level: string) => void;
+  onRoute: (exitPoiId: string) => void;
+  onClose: () => void;
+  onRetry: () => void;
+  /** Open the illustrative 3D view of a store floor. */
+  onInside: (storeId: string, level: string) => void;
+  /** Load the entrance details of a store and answer with `setAccess`; also the card's retry. */
+  onAccess: (storeId: string) => void;
+  /** Another door of the open access card was chosen (index into `doors`). */
+  onDoor: (index: number) => void;
+  /** The first door's approach toggle: frame the whole authored approach (true) or the door close-up (false). */
+  onApproach?: (full: boolean) => void;
+  /** The access card closed; the store and floor selection are unchanged. */
+  onAccessClose: () => void;
+  /** The validated official gate of a store in the loaded station, or null; asked on every render, never cached. */
+  gate?: (storeId: string) => AtlasGate | null;
+  /** The gate action of the access card: the shell re-resolves the gate from the store id, never from the panel. */
+  onGate?: (storeId: string) => void;
+}
+
+type PanelState = "loading" | "error" | "empty" | "ready";
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+let panelSeq = 0;
+
+export class StoreAtlasPanel {
+  readonly el = el("section", "store-atlas");
+  private lang: AtlasLang;
+  private state: PanelState = "loading";
+  private stores: readonly AtlasStore[] = [];
+  private storeId: string | null = null;
+  private level: string | null = null;
+  private query = "";
+  /** The tenant a search result pointed at: marked in its floor's list until another floor or store is chosen. */
+  private mark: { level: string; index: number } | null = null;
+
+  private readonly eyebrow = el("h2", "atlas-title");
+  private readonly titleText = el("span");
+  private readonly badge = el("span", "atlas-badge");
+  private readonly close = el("button", "atlas-close");
+  private readonly storeLabel = el("label", "atlas-store-label");
+  private readonly storeLabelText = el("span", "atlas-store-caption");
+  private readonly select = el("select", "atlas-store");
+  private readonly chips = el("div", "atlas-floors");
+  private readonly find = el("input", "atlas-find");
+  private readonly body = el("div", "atlas-body");
+  private readonly status = el("div", "atlas-status");
+  private readonly disclosure = el("p", "atlas-disclosure");
+  private readonly route = el("button", "atlas-route");
+  private readonly exitNote = el("p", "atlas-exit-note");
+  private readonly live = el("div", "atlas-live");
+  private readonly actions = el("div", "atlas-actions");
+  private readonly inside = el("button", "atlas-inside");
+  private readonly accessBtn = el("button", "atlas-access");
+  private readonly card = el("section", "atlas-access-card");
+  private access: AccessState | null = null;
+  private chipWatch: ResizeObserver | null = null;
+  private chipWidth = 0;
+
+  constructor(private readonly opts: StoreAtlasPanelOptions) {
+    this.lang = opts.lang;
+    const id = `store-atlas-${++panelSeq}`;
+    this.el.id = id;
+    this.el.setAttribute("role", "region");
+    this.eyebrow.id = `${id}-title`;
+    this.el.setAttribute("aria-labelledby", this.eyebrow.id);
+    this.eyebrow.append(this.titleText, this.badge);
+
+    this.close.type = "button";
+    this.close.append(closeIcon());
+    this.close.addEventListener("click", () => this.opts.onClose());
+    const head = el("header", "atlas-head");
+    head.append(this.eyebrow, this.close);
+
+    this.select.id = `${id}-store`;
+    this.storeLabel.htmlFor = this.select.id;
+    this.storeLabel.append(this.storeLabelText);
+    this.select.addEventListener("change", () => this.chooseStore(this.select.value));
+    const storeRow = el("div", "atlas-store-row");
+    storeRow.append(this.storeLabel, this.select);
+
+    this.chips.setAttribute("role", "group");
+    this.chips.addEventListener("keydown", (e) => this.chipKeys(e));
+
+    this.find.type = "search";
+    this.find.autocomplete = "off";
+    this.find.spellcheck = false;
+    this.find.addEventListener("input", () => { this.query = this.find.value; this.renderBody(); });
+    this.find.addEventListener("keydown", (e) => {
+      // The first Escape clears a typed query; the next one (bubbling to the panel) closes the directory.
+      if (e.key === "Escape" && this.find.value && !e.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.find.value = "";
+        this.query = "";
+        this.renderBody();
+      }
+    });
+    const search = el("div", "atlas-search");
+    search.append(this.find);
+
+    this.status.setAttribute("role", "status");
+    this.route.type = "button";
+    this.route.addEventListener("click", () => {
+      const store = this.store();
+      if (store?.exitPoiId && this.opts.exitName(store.exitPoiId, this.lang)) this.opts.onRoute(store.exitPoiId);
+    });
+    this.disclosure.id = `${id}-disclosure`;
+    this.route.setAttribute("aria-describedby", this.disclosure.id);
+    const foot = el("footer", "atlas-foot");
+    foot.append(this.route, this.disclosure, this.exitNote);
+
+    this.live.className = "atlas-live sr-only";
+    this.live.setAttribute("aria-live", "polite");
+
+    for (const [button, d] of [[this.inside, INSIDE_ICON], [this.accessBtn, ACCESS_ICON]] as const) {
+      button.type = "button";
+      button.append(icon(d, "atlas-action-icon"), el("span", "atlas-action-label"));
+    }
+    this.inside.addEventListener("click", () => {
+      if (this.storeId && this.level !== null) this.opts.onInside(this.storeId, this.level);
+    });
+    this.accessBtn.addEventListener("click", () => this.openAccess());
+    this.actions.append(this.inside, this.accessBtn);
+    this.card.id = `${id}-access`;
+    this.card.setAttribute("aria-labelledby", `${id}-access-title`);
+
+    this.el.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        e.stopPropagation();
+        // The access card is a step inside the directory: Escape returns from it first.
+        if (this.access) this.closeAccess();
+        else this.opts.onClose();
+      }
+    });
+    this.el.append(head, storeRow, this.chips, this.actions, search, this.body, this.card, this.status, foot, this.live);
+    this.render();
+  }
+
+  /** Focus the first useful control: the store choice once ready, else the close button. */
+  focus(): void {
+    (this.state === "ready" ? this.select : this.close).focus({ preventScroll: true });
+  }
+
+  /** Whether the access card is showing (Escape then returns from it, not from the directory). */
+  get accessOpen(): boolean { return this.access !== null; }
+
+  /** The card's answer: the details, null when the store has none, "error" when loading failed. Door 0 is shown. */
+  setAccess(data: AtlasAccess | null | "error"): void {
+    if (!this.access) return;
+    this.access = data === "error" ? { state: "error", data: null, door: 0 } : { state: "ready", data, door: 0 };
+    this.renderAccess();
+  }
+
+  /** Back to the floor list with focus on the action that opened the card; store and floor are kept. */
+  closeAccess(): void {
+    if (!this.access) return;
+    const refocus = this.card.contains(document.activeElement) || document.activeElement === document.body;
+    this.access = null;
+    this.render();
+    if (refocus) this.accessBtn.focus({ preventScroll: true });
+    this.opts.onAccessClose();
+  }
+
+  private openAccess(): void {
+    const store = this.store();
+    if (!store || this.state !== "ready") return;
+    this.access = { state: "loading", data: null, door: 0 };
+    this.render();
+    this.card.querySelector<HTMLElement>(".atlas-access-close")?.focus({ preventScroll: true });
+    this.opts.onAccess(store.id);
+  }
+
+  setLang(lang: AtlasLang): void {
+    if (lang === this.lang) return;
+    this.lang = lang;
+    this.render();
+  }
+
+  setLoading(): void { this.state = "loading"; this.access = null; this.render(); }
+  setError(): void { this.state = "error"; this.access = null; this.render(); }
+
+  /** Show the loaded stores and select the first one at its default floor (which notifies onSelect). */
+  setStores(stores: readonly AtlasStore[]): void {
+    this.stores = stores;
+    this.access = null;
+    this.state = stores.length ? "ready" : "empty";
+    this.storeId = null;
+    this.render();
+    if (stores[0]) this.chooseStore(stores[0].id);
+  }
+
+  /** The current selection (for tests and the shell's QA hook). */
+  get selection(): { storeId: string | null; level: string | null } {
+    return { storeId: this.storeId, level: this.level };
+  }
+
+  private store(): AtlasStore | null {
+    return this.stores.find((s) => s.id === this.storeId) ?? null;
+  }
+
+  private chooseStore(storeId: string): void {
+    const store = this.stores.find((s) => s.id === storeId);
+    if (!store) return;
+    this.storeId = store.id;
+    this.query = "";
+    this.find.value = "";
+    this.mark = null;
+    this.level = null;
+    this.render();
+    const level = defaultLevel(store.floors);
+    if (level !== null) this.chooseLevel(level);
+  }
+
+  private chooseLevel(level: string, mark: { level: string; index: number } | null = null): void {
+    const store = this.store();
+    if (!store || !store.floors.some((f) => f.level === level)) return;
+    this.level = level;
+    this.mark = mark;
+    this.renderChips();
+    this.renderActions();
+    this.renderBody();
+    const floor = store.floors.find((f) => f.level === level)!;
+    this.live.textContent = STR[this.lang].selected(atlasText(store.name, this.lang), level, floor.tenants.length);
+    this.opts.onSelect(store.id, level);
+  }
+
+  private render(): void {
+    const t = STR[this.lang];
+    this.el.dataset.state = this.state;
+    this.el.lang = this.lang;
+    this.titleText.textContent = t.title;
+    this.badge.textContent = t.preview;
+    this.close.setAttribute("aria-label", t.close);
+    this.close.title = t.close;
+    this.storeLabelText.textContent = t.store;
+    this.chips.setAttribute("aria-label", t.floors);
+    this.find.placeholder = t.find;
+    this.find.setAttribute("aria-label", t.findLabel);
+    const ready = this.state === "ready";
+    this.el.setAttribute("aria-busy", String(this.state === "loading"));
+    // The access card takes the list's place; the store and floor choice wait unchanged for the way back.
+    for (const part of [this.select.parentElement!, this.chips, this.actions, this.find.parentElement!, this.body]) part.hidden = !ready || !!this.access;
+    this.renderStatus();
+    this.renderStores();
+    this.renderChips();
+    this.renderActions();
+    this.renderBody();
+    this.renderAccess();
+    this.renderRoute();
+  }
+
+  private renderActions(): void {
+    const t = STR[this.lang];
+    const store = this.store();
+    const name = store ? atlasText(store.name, this.lang) : "";
+    this.inside.querySelector(".atlas-action-label")!.textContent = t.inside;
+    this.accessBtn.querySelector(".atlas-action-label")!.textContent = t.access;
+    this.inside.disabled = !store || this.level === null;
+    this.accessBtn.disabled = !store;
+    this.inside.setAttribute("aria-label", store && this.level !== null ? t.insideLabel(name, this.level) : t.inside);
+    this.accessBtn.setAttribute("aria-label", store ? t.accessLabel(name) : t.access);
+    this.accessBtn.setAttribute("aria-controls", this.card.id);
+    this.accessBtn.setAttribute("aria-expanded", String(!!this.access));
+  }
+
+  /** The entrance card: sourced text and link, door choice, and what is verified (the exit) versus illustrative. */
+  private renderAccess(): void {
+    const a = this.access;
+    const store = this.store();
+    // Re-rendering replaces the card's controls: focus inside it stays, on the same door or else on the way back.
+    const focused = this.card.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+    this.card.replaceChildren();
+    this.card.hidden = !a || !store || this.state !== "ready";
+    if (!a || !store || this.card.hidden) return;
+    const t = STR[this.lang];
+    this.card.lang = this.lang;
+    this.card.setAttribute("aria-busy", String(a.state === "loading"));
+    const back = el("button", "atlas-access-close");
+    back.type = "button";
+    back.append(icon("M12 4.5 6.5 10l5.5 5.5", "atlas-action-icon"), el("span", undefined, t.accessBack));
+    back.addEventListener("click", () => this.closeAccess());
+    const title = el("h3", "atlas-access-title", t.accessTitle(atlasText(store.name, this.lang)));
+    title.id = this.card.getAttribute("aria-labelledby")!;
+    const status = el("div", "atlas-access-status");
+    status.setAttribute("role", "status");
+    this.card.append(back, title, status);
+
+    if (a.state === "loading") status.append(el("p", undefined, t.accessLoading));
+    else if (a.state === "error") {
+      const retry = el("button", "atlas-retry", t.retry);
+      retry.type = "button";
+      retry.addEventListener("click", () => this.openAccess());
+      status.append(el("p", "atlas-error", t.accessFailed), retry);
+    } else if (!a.data?.doors.length) {
+      status.append(el("p", undefined, t.accessNone));
+      if (a.data) this.renderAdvice(a.data, null);
+    } else this.renderDoors(a.door, a.data);
+
+    const gate = this.gate(store.id);
+    if (gate) this.renderGate(store.id, gate, a);
+    const exit = store.exitPoiId ? this.opts.exitName(store.exitPoiId, this.lang) : null;
+    const legend = el("ul", "atlas-access-legend");
+    if (exit) legend.append(el("li", "is-route", t.routeTo(exit)));
+    if (gate) legend.append(el("li", "is-route is-gate", t.gateLegend(atlasText(gate.name, this.lang))));
+    if (!exit && !gate) legend.append(el("li", "is-route", t.routeNone));
+    legend.append(el("li", "is-illustrative", t.illustrative));
+    this.card.append(legend);
+    if (!focused) return;
+    const keep = focused.classList.contains("atlas-gate-route") ? this.card.querySelector<HTMLElement>(".atlas-gate-route")
+      : focused.classList.contains("atlas-show-approach") ? this.card.querySelector<HTMLElement>(".atlas-show-approach")
+      : focused.dataset.index !== undefined ? this.card.querySelector<HTMLElement>(`button.atlas-door[data-index="${focused.dataset.index}"]`) : null;
+    (keep ?? back).focus({ preventScroll: true });
+  }
+
+  /** The store's validated official gate, asked fresh from the shell (null without a resolver or an association). */
+  private gate(storeId: string): AtlasGate | null {
+    return this.opts.gate?.(storeId) ?? null;
+  }
+
+  /**
+   * The gate action: what it does (a station route that ends at the gate, nothing past it), the store-specific
+   * advice and its source unless the card already carries the official advice, and the button itself.
+   */
+  private renderGate(storeId: string, gate: AtlasGate, a: AccessState): void {
+    const t = STR[this.lang];
+    const name = atlasText(gate.name, this.lang);
+    const box = el("div", "atlas-gate");
+    const official = a.state === "ready" && a.data?.advice ? atlasText(a.data.advice, this.lang) : "";
+    const advice = atlasText(gate.advice, this.lang);
+    if (a.state !== "loading" && !official && advice) {
+      // Longer advice and its source stay in the scrollable part below the action.
+      this.card.append(el("p", "atlas-access-advice atlas-gate-advice", advice));
+      const linked = [...this.card.querySelectorAll<HTMLAnchorElement>(".atlas-access-source")].some((l) => l.getAttribute("href") === gate.source);
+      if (isHttps(gate.source) && !linked) this.card.append(sourceRow(gate.source, t.officialSource, null));
+    }
+    const go = el("button", "atlas-gate-route");
+    go.type = "button";
+    go.append(icon(GATE_ICON, "atlas-action-icon"), el("span", "atlas-action-label", t.gate(name)));
+    go.setAttribute("aria-label", t.gateLabel(name));
+    go.addEventListener("click", () => {
+      // Only the store id leaves the panel; the shell resolves and validates the gate itself.
+      if (this.access && this.storeId === storeId && this.gate(storeId)) this.opts.onGate?.(storeId);
+    });
+    box.append(go, el("p", "atlas-gate-note", t.gateNote(name)));
+    // The action sits directly under the title, above doors and sources.
+    this.card.querySelector(".atlas-access-title")?.after(box);
+  }
+
+  /** The official advice, then the official access page it paraphrases (unless that page is already linked). */
+  private renderAdvice(data: AtlasAccess, linked: string | null): void {
+    const t = STR[this.lang];
+    const advice = data.advice ? atlasText(data.advice, this.lang) : "";
+    if (advice) this.card.append(el("p", "atlas-access-advice", advice));
+    const official = data.source && isHttps(data.source) ? data.source : null;
+    if (official && official !== linked) this.card.append(sourceRow(official, advice ? t.officialSource : t.source, null));
+  }
+
+  private renderDoors(selected: number, data: AtlasAccess): void {
+    const t = STR[this.lang];
+    const door = data.doors[Math.min(selected, data.doors.length - 1)]!;
+    const doorText = (d: AtlasAccessDoor) => {
+      const span = el("span", "atlas-door-name");
+      const name = atlasText(d.name, this.lang);
+      // A name that already starts with its level ("1F 入口") does not repeat it.
+      if (!name.normalize("NFKC").toUpperCase().startsWith(d.level.normalize("NFKC").toUpperCase())) span.append(el("span", "atlas-hit-level", d.level));
+      span.append(el("span", undefined, name));
+      return span;
+    };
+    if (data.doors.length > 1) {
+      const group = el("div", "atlas-doors");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", t.doors);
+      data.doors.forEach((d, index) => {
+        const b = el("button", "atlas-door");
+        b.type = "button";
+        b.dataset.index = String(index);
+        b.setAttribute("aria-pressed", String(d === door));
+        b.append(doorText(d));
+        b.addEventListener("click", () => {
+          if (!this.access || this.access.door === index) return;
+          this.access = { ...this.access, door: index, full: false };
+          this.renderAccess();
+          this.opts.onDoor(index);
+        });
+        group.append(b);
+      });
+      this.card.append(group);
+    } else {
+      // The only door is shown, not offered as a choice.
+      const one = el("p", "atlas-door atlas-door-one");
+      one.append(doorText(door));
+      this.card.append(one);
+    }
+    if (selected === 0 && hasApproach(data)) {
+      const full = !!this.access?.full;
+      const b = el("button", "atlas-show-approach", full ? t.approachNear : t.approachFull);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(full));
+      b.title = t.approachNote;
+      b.addEventListener("click", () => {
+        if (!this.access) return;
+        this.access = { ...this.access, full: !full };
+        this.renderAccess();
+        this.opts.onApproach?.(!full);
+      });
+      this.card.append(b);
+      if (full) this.card.append(el("p", "atlas-approach-note", t.approachNote));
+    }
+    // The door's own entrance or floor guide with its checked date, then the official advice and its access page.
+    const own = door.source && isHttps(door.source) ? door.source : null;
+    const official = data.source && isHttps(data.source) ? data.source : null;
+    if (own || door.checked) this.card.append(sourceRow(own, own && official && own !== official ? t.doorSource : t.source, door.checked ? t.checked(door.checked) : null));
+    this.renderAdvice(data, own);
+  }
+
+  private renderStatus(): void {
+    const t = STR[this.lang];
+    this.status.replaceChildren();
+    this.status.hidden = this.state === "ready";
+    if (this.state === "loading") this.status.append(el("p", "atlas-loading", t.loading));
+    else if (this.state === "empty") this.status.append(el("p", "atlas-empty", t.empty));
+    else if (this.state === "error") {
+      const retry = el("button", "atlas-retry", t.retry);
+      retry.type = "button";
+      retry.addEventListener("click", () => this.opts.onRetry());
+      this.status.append(el("p", "atlas-error", t.failed), retry);
+    }
+  }
+
+  private renderStores(): void {
+    const options = this.stores.map((store) => {
+      const o = el("option", undefined, atlasText(store.name, this.lang));
+      o.value = store.id;
+      o.lang = this.lang;
+      const other = atlasText(store.name, this.lang === "ja" ? "en" : "ja");
+      if (other && other !== o.textContent) o.title = other;
+      return o;
+    });
+    this.select.replaceChildren(...options);
+    if (this.storeId) this.select.value = this.storeId;
+  }
+
+  private renderChips(): void {
+    const store = this.store();
+    // Re-rendering replaces the chips: a keyboard user on the row keeps focus, now on the active chip.
+    const hadFocus = this.chips.contains(document.activeElement);
+    const chips = (store?.floors ?? []).map((floor) => {
+      const chip = el("button", "atlas-chip", floor.level);
+      chip.type = "button";
+      chip.dataset.level = floor.level;
+      const active = floor.level === this.level;
+      chip.classList.toggle("active", active);
+      chip.setAttribute("aria-pressed", String(active));
+      chip.tabIndex = active || (this.level === null && floor === store!.floors[0]) ? 0 : -1;
+      const label = atlasText(floor.label, this.lang);
+      chip.setAttribute("aria-label", label && label !== floor.level ? `${floor.level} ${label}` : floor.level);
+      chip.addEventListener("click", () => { if (floor.level !== this.level || this.mark) this.chooseLevel(floor.level); });
+      return chip;
+    });
+    this.chips.replaceChildren(...chips);
+    this.chips.hidden = this.state !== "ready" || !!this.access || chips.length === 0;
+    const active = this.chips.querySelector<HTMLElement>(".atlas-chip.active");
+    if (active && hadFocus) active.focus({ preventScroll: true });
+    if (active) requestAnimationFrame(() => this.scrollChip(active));
+    this.watchChips();
+  }
+
+  /** Keep the active chip fully in view when the row resizes (window, rotation, language); gone with the panel. */
+  private watchChips(): void {
+    if (this.chipWatch || typeof ResizeObserver !== "function" || !this.el.isConnected) return;
+    this.chipWidth = this.chips.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (!this.el.isConnected) { watch.disconnect(); if (this.chipWatch === watch) this.chipWatch = null; return; }
+      const width = this.chips.clientWidth;
+      if (width === this.chipWidth) return;
+      this.chipWidth = width;
+      const active = this.chips.querySelector<HTMLElement>(".atlas-chip.active");
+      if (active) this.scrollChip(active, true);
+    });
+    watch.observe(this.chips);
+    this.chipWatch = watch;
+  }
+
+  /** Scroll only the chip row (never the page), centring the active chip. */
+  private scrollChip(chip: HTMLElement, instant = false): void {
+    if (!chip.isConnected) return;
+    const row = this.chips;
+    const left = chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2;
+    const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof row.scrollTo === "function") row.scrollTo({ left: Math.max(0, left), behavior: reduce || instant ? "auto" : "smooth" });
+  }
+
+  /** Arrow keys move between floor chips (one tab stop for the row); Home and End jump to the ends. */
+  private chipKeys(e: KeyboardEvent): void {
+    const chips = [...this.chips.querySelectorAll<HTMLButtonElement>(".atlas-chip")];
+    const at = chips.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0) return;
+    const to = e.key === "ArrowRight" || e.key === "ArrowDown" ? Math.min(chips.length - 1, at + 1)
+      : e.key === "ArrowLeft" || e.key === "ArrowUp" ? Math.max(0, at - 1)
+        : e.key === "Home" ? 0 : e.key === "End" ? chips.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    chips[at]!.tabIndex = -1;
+    chips[to]!.tabIndex = 0;
+    chips[to]!.focus();
+    this.scrollChip(chips[to]!);
+  }
+
+  private renderBody(): void {
+    const t = STR[this.lang];
+    const store = this.store();
+    this.body.replaceChildren();
+    if (this.state !== "ready" || !store) return;
+    if (store.floors.length === 0) {
+      this.body.append(el("p", "atlas-none", t.noFloors));
+      return;
+    }
+    if (foldQuery(this.query)) {
+      this.renderHits(store);
+      return;
+    }
+    const floor = store.floors.find((f) => f.level === this.level);
+    if (!floor) return;
+    const head = el("div", "atlas-floor-head");
+    const label = atlasText(floor.label, this.lang);
+    const level = el("span", "atlas-level", floor.level);
+    const category = el("span", "atlas-category", label && label !== floor.level ? label : t.listings);
+    head.append(level, category);
+    if (floor.tenants.length) head.append(el("span", "atlas-count", t.count(floor.tenants.length)));
+    this.body.append(head);
+    if (floor.coverage !== "complete") {
+      this.body.append(el("p", "atlas-coverage", floor.coverage === "partial" ? t.partial : t.unknownCoverage));
+    }
+    if (floor.tenants.length === 0) {
+      this.body.append(el("p", "atlas-none", t.none));
+      this.appendSource(floor);
+      return;
+    }
+    const list = el("ul", "atlas-tenants");
+    list.setAttribute("aria-label", `${floor.level} ${t.listings}`);
+    let marked: HTMLElement | null = null;
+    floor.tenants.forEach((tenant, index) => {
+      const li = this.tenantItem(tenant);
+      if (this.mark && this.mark.level === floor.level && this.mark.index === index) {
+        li.classList.add("is-hit");
+        li.setAttribute("aria-current", "true");
+        marked = li;
+      }
+      list.append(li);
+    });
+    this.body.append(list);
+    this.appendSource(floor);
+    if (marked) {
+      const target: HTMLElement = marked;
+      requestAnimationFrame(() => {
+        if (!target.isConnected) return;
+        this.body.scrollTop = Math.max(0, target.offsetTop - this.body.offsetTop - this.body.clientHeight / 3);
+      });
+    } else this.body.scrollTop = 0;
+  }
+
+  private renderHits(store: AtlasStore): void {
+    const t = STR[this.lang];
+    const hits = findTenants(store, this.query);
+    const query = this.query.trim();
+    this.live.textContent = hits.length ? t.hits(hits.length) : t.noHits(query);
+    if (!hits.length) {
+      this.body.append(el("p", "atlas-none", t.noHits(query)));
+      return;
+    }
+    this.body.append(el("div", "atlas-floor-head", t.hits(hits.length)));
+    const list = el("ul", "atlas-hits");
+    for (const hit of hits) {
+      const li = el("li");
+      const button = el("button", "atlas-hit");
+      button.type = "button";
+      button.dataset.level = hit.level;
+      button.append(el("span", "atlas-hit-level", hit.level), this.tenantName(hit.tenant));
+      button.addEventListener("click", () => {
+        this.query = "";
+        this.find.value = "";
+        this.chooseLevel(hit.level, { level: hit.level, index: hit.index });
+        this.chips.querySelector<HTMLElement>(".atlas-chip.active")?.focus({ preventScroll: true });
+      });
+      li.append(button);
+      list.append(li);
+    }
+    this.body.append(list);
+    this.body.scrollTop = 0;
+  }
+
+  /** Per-level source links at the end of the scrolling content; only https URLs become links. */
+  private appendSource(floor: AtlasFloor): void {
+    const t = STR[this.lang];
+    const refs = floor.refs?.length ? floor.refs.map((r) => ({ label: atlasText(r.label, this.lang), source: r.source }))
+      : floor.source ? [{ label: "", source: floor.source }] : [];
+    const links = refs.filter((r) => isHttps(r.source));
+    if (!links.length && !floor.read) return;
+    const row = el("p", "atlas-source");
+    for (const r of links) {
+      const a = el("a", "atlas-source-link", r.label ? `${t.source}: ${r.label}` : t.source);
+      a.href = r.source;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      row.append(a);
+    }
+    if (floor.read) row.append(el("span", "atlas-source-read", t.read(floor.read)));
+    this.body.append(row);
+  }
+
+  private tenantItem(tenant: AtlasTenant): HTMLLIElement {
+    const li = el("li", "atlas-tenant");
+    li.append(this.tenantName(tenant));
+    return li;
+  }
+
+  /** The name in the panel's language, with the other one beside it in quiet type when it differs. */
+  private tenantName(tenant: AtlasTenant): HTMLElement {
+    const name = el("span", "atlas-name");
+    const main = atlasText(tenant, this.lang);
+    const otherLang = this.lang === "ja" ? "en" : "ja";
+    const other = atlasText(tenant, otherLang);
+    const primary = el("span", "atlas-name-main", main);
+    primary.lang = (this.lang === "en" ? tenant.en : tenant.ja) ? this.lang : otherLang;
+    name.append(primary);
+    if (other && other !== main) {
+      const secondary = el("span", "atlas-name-alt", other);
+      secondary.lang = otherLang;
+      name.append(secondary);
+    }
+    const t = STR[this.lang];
+    if (tenant.zone) {
+      const zone = el("span", "atlas-zone", t.zone(tenant.zone));
+      zone.title = t.zoneTitle(tenant.zone);
+      name.append(zone);
+    }
+    if (tenant.paid) name.append(el("span", "atlas-paid", t.paid));
+    return name;
+  }
+
+  private renderRoute(): void {
+    const t = STR[this.lang];
+    const store = this.store();
+    const exit = this.state === "ready" && store?.exitPoiId ? this.opts.exitName(store.exitPoiId, this.lang) : null;
+    this.route.hidden = !exit;
+    this.route.disabled = !exit;
+    this.disclosure.textContent = exit ? `${t.disclosure} ${t.routeScope}` : t.disclosure;
+    // In the entrance view the card's own legend carries the scope and illustrative warnings; the footer notes would repeat them.
+    const inAccess = this.access !== null && !!store && this.state === "ready";
+    this.disclosure.hidden = inAccess;
+    this.exitNote.hidden = inAccess || this.state !== "ready" || !store || !!exit;
+    // A store whose official gate is known is not "without a route": the note points to the gate-only option.
+    const gate = this.state === "ready" && store && !exit ? this.gate(store.id) : null;
+    this.exitNote.textContent = gate ? t.gateExitNote(atlasText(gate.name, this.lang)) : t.noExit;
+    if (exit) this.route.textContent = t.route(exit);
+  }
+}
+
+/** One source line: a link (https only) labelled as what it is, and an optional date. */
+function sourceRow(link: string | null, label: string, date: string | null): HTMLParagraphElement {
+  const row = el("p", "atlas-source");
+  if (link) {
+    const a = el("a", "atlas-access-source atlas-source-link", label);
+    a.href = link;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    row.append(a);
+  }
+  if (date) row.append(el("span", "atlas-source-read", date));
+  return row;
+}
+
+function isHttps(url: string): boolean {
+  try { return new URL(url).protocol === "https:"; } catch { return false; }
+}
+
+/** A room drawn as an open box: look inside. */
+const INSIDE_ICON = "M3.5 6.5 10 3.5l6.5 3v7L10 16.5l-6.5-3zM3.5 6.5 10 9.5l6.5-3M10 9.5v7";
+/** A door frame with an arrow walking into it: the entrances. */
+const ACCESS_ICON = "M8.5 3.5h7v13h-7M12 10H3.5M6.5 7 3.5 10l3 3";
+/** Two gate cabinets with a walkway between them: the route to a ticket gate. */
+const GATE_ICON = "M4 4.5v11M16 4.5v11M4 9h3.5M16 9h-3.5M10 4.5v2M10 13.5v2";
+
+export function icon(d: string, cls: string): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.classList.add(cls);
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", d);
+  svg.append(path);
+  return svg;
+}
+
+const closeIcon = (): SVGSVGElement => icon("M5.5 5.5l9 9M14.5 5.5l-9 9", "atlas-close-icon");

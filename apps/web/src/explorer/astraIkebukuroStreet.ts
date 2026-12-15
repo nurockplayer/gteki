@@ -6,6 +6,10 @@
 // street continues instead of ending in an empty plane. Look only: routes, POIs, walk surfaces, colliders and stair
 // cuts are untouched; everything added is drawn under the station's `street-context` group, so it shows and hides
 // with the street (contextVisibleAt).
+// Slice 6 (#2231): PLATEAU's 60-dori climbs to 1.1 m over the authored walk grade at the block's east end, so its
+// asphalt stood out of the paving as a raised band; the road shader now drops road above the grade wherever the
+// street is paved. Past the Sunshine front road, a paved plaza, a cream frontage with lit bays on the Sunshine 60
+// and ALPA podiums and street trees replace the bare ground plane and the grey podium faces.
 import * as THREE from "three";
 import { astraNoiseGLSL } from "./astraSkin.ts";
 
@@ -39,6 +43,50 @@ const SUNSHINE_ROAD = { x: 537.5, z0: -110, z1: 90, half: 7, zebra: [27, 32] as 
  * to rump), next to the 0.45 m of a real crossing.
  */
 const ZEBRA_BAR = 0.4;
+/** Paving top over the walk grade: the corridor slabs, the Sunshine pavements and the plaza. */
+const PAVE = 0.004;
+/**
+ * Where the street is paved, road under it must not show through: the block between its kerbless slab edges (the
+ * outer slabs reach 8.30 m at their narrowest, the far end) and the corridor ribbon from the block's far end to the
+ * expressway, just inside its frontage line, and the Sunshine plaza. Road above GRADE − 5 cm is dropped there; the
+ * city ground plane 0.6 m below stays.
+ */
+const PAVED_BLOCK_HALF = 8.25, PAVED_CORRIDOR_HALF = FRONTAGE - 0.05, ROAD_CLIP_Y = GRADE - 0.05;
+/** Sunshine City's site frame (sunshine-observatory-arcade.ts sunshinePoint): u along the west frontage, v into the site. */
+const sunshineAt = (u: number, v: number) => new THREE.Vector2(592 - 0.55 * u + 0.835 * v, -19 + 0.835 * u + 0.55 * v);
+/** The Sunshine front road's east pavement edge (its kerb at half, pavement 0.2 … 4 m beyond). */
+const PLAZA_WEST = SUNSHINE_ROAD.x + SUNSHINE_ROAD.half + 4;
+/**
+ * The plaza between that pavement and the Sunshine 60 and ALPA fronts (sunshine.ts stores: the tower face v = 0 for
+ * u 0 … 57, the recess at u = 0, ALPA's face v = 12 for u −5 … −34), 0.2 m off the faces, from z 44 south of the
+ * crossing to the road's north end (z −110) past the West corner (renderer x, z).
+ */
+const PLAZA: THREE.Vector2[] = [
+  new THREE.Vector2(PLAZA_WEST, 44), sunshineAt(57, -0.2), sunshineAt(-0.2, -0.2), sunshineAt(-0.2, 11.8),
+  sunshineAt(-34.2, 11.8), new THREE.Vector2(640, SUNSHINE_ROAD.z0), new THREE.Vector2(PLAZA_WEST, SUNSHINE_ROAD.z0),
+];
+/**
+ * Podium faces the plaza looks at, in the site frame from `a` to `b` with the street on their left: skin top over the
+ * grade (the masses stand 21 m and 16 m from 0.35 m below it), body colour, and the signed door overlays left open
+ * (along the face from, to, and the opening's height: overlay plus a reveal).
+ */
+const FRONTS: Array<{ a: [number, number]; b: [number, number]; top: number; color: number; doors: Array<[number, number, number]> }> = [
+  // Sunshine 60's west face; its door overlay is 10 m wide around u 15 and 4.65 m tall.
+  { a: [57, 0], b: [0, 0], top: 20.9, color: 0xe7dfcd, doors: [[36.4, 47.6, 5.1]] },
+  // The recess between the tower and ALPA.
+  { a: [0, 0], b: [0, 12], top: 20.9, color: 0xe7dfcd, doors: [] },
+  // ALPA's west face; its door overlay is 8 m wide around u −17 and 4 m tall.
+  { a: [-5, 12], b: [-34, 12], top: 15.9, color: 0xdcd1b9, doors: [[7.5, 16.5, 4.5]] },
+];
+/** Skin depth in front of a face, and how far it reaches back into the mass. */
+const SKIN = { out: 0.3, back: 0.02 } as const;
+/** Sunshine walk lines (sunshine.ts approach, the tower and ALPA doors), which the planting keeps clear of. */
+const SUNSHINE_WALK: Array<Array<[number, number]>> = [
+  [[528, 24], [547, 35], [590, -33], [606, -57], [631, -96]],
+  [[590, -33], [599, -26], [573.7, -13.1], [582.9, -7]],
+  [[599, -26], [610.6, -27.2]],
+];
+const WALK_CLEAR = 3;
 /** Kerb granite and road paint (the Shinjuku street's). */
 const KERB = 0xaba79f, LINE = 0xd6d4cc;
 /** Building bodies: Ikebukuro cream and warm stone, a few cooler greys. */
@@ -72,7 +120,7 @@ const vertexShader = /* glsl */ `
     gl_Position = projectionMatrix*viewMatrix*wp;
   }`;
 
-function shader(name: string, body: string, opts: { vertexColors?: boolean; offset?: number } = {}) {
+function shader(name: string, body: string, opts: { vertexColors?: boolean; offset?: number; prelude?: string } = {}) {
   return new THREE.ShaderMaterial({
     name,
     vertexColors: !!opts.vertexColors,
@@ -83,6 +131,7 @@ function shader(name: string, body: string, opts: { vertexColors?: boolean; offs
       varying vec3 col, n, world;
       varying float vSeed;
       ${duskGLSL}
+      ${opts.prelude ?? ""}
       void main(){
         vec3 N = normalize(n);
         if (!gl_FrontFacing) N = -N;
@@ -100,15 +149,17 @@ function shader(name: string, body: string, opts: { vertexColors?: boolean; offs
  * Asphalt: neutral dark grey under the sunset light (AD round 2: the warm albedo read as dirt). The albedo leans cool
  * by the inverse of duskLight's warm tint on an up-facing surface, as the Shinjuku Exit 1 road starts from a cool
  * base (0x303946). Fine aggregate chips carry the asphalt read; large-scale variation stays faint so nothing
- * blotches, and the grazing sheen is soft and neutral, never a reflection.
+ * blotches, and the grazing sheen is soft and neutral, never a reflection. `clip` (the context roads) drops road
+ * standing over the grade where the street is paved (pavedAt), after the derivatives are taken.
  */
-const asphalt = (offset = 0) => shader("astra-ikb-street-road", /* glsl */ `
+const asphalt = (offset = 0, clip = false) => shader("astra-ikb-street-road", /* glsl */ `
         vec2 p = world.xz;
         float chips = mix(hash(floor(p*128.)),.5,smoothstep(.004,.022,length(fwidth(p))));
         float grain = .06*noise(p*1.6)+.12*noise(p*13.);
         vec3 albedo = vec3(.098,.124,.150)*(.80+grain+.34*chips-.22*smoothstep(.93,1.,chips));
         vec3 c = duskLight(albedo, vec3(0.,1.,0.));
-        c += vec3(.80,.79,.78)*fres*.05*(1.-smoothstep(40.,160.,dist));`, { offset });
+        c += vec3(.80,.79,.78)*fres*.05*(1.-smoothstep(40.,160.,dist));
+        ${clip ? `if (world.y > ${ROAD_CLIP_Y.toFixed(3)} && astraIkbPaved(world.xz)) discard;` : ""}`, { offset, prelude: clip ? pavedGLSL() : "" });
 
 /** Pavement: the rally's granite slabs (0.60 × 0.90 m) in warm dusk stone, lightly damp. */
 const paving = () => shader("astra-ikb-street-paving", /* glsl */ `
@@ -175,6 +226,13 @@ class Batch {
       this.quad(v(p, y0), v(q, y0), v(q, y1), v(p, y1), color, seed);
     }
     for (let i = 1; i + 1 < corners.length; i++) this.tri(v(corners[0]!, y1), v(corners[i]!, y1), v(corners[i + 1]!, y1), color, seed);
+  }
+  /** Every triangle of a geometry, in its own coordinates. */
+  solid(geometry: THREE.BufferGeometry, color: THREE.Color, seed = 0) {
+    const flat = geometry.index ? geometry.toNonIndexed() : geometry, p = flat.attributes.position!;
+    const v = (i: number) => new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i));
+    for (let i = 0; i + 2 < p.count; i += 3) this.tri(v(i), v(i + 1), v(i + 2), color, seed);
+    if (flat !== geometry) flat.dispose();
   }
   mesh(material: THREE.Material, name: string): THREE.Mesh | null {
     if (!this.positions.length) return null;
@@ -349,6 +407,136 @@ const fromBlockEnd = (a: THREE.Vector2, b: THREE.Vector2) => {
   return (BLOCK.far - la) / (lb - la);
 };
 
+/** The corridor's segments as the paved-area test reads them: start, unit direction, length. */
+const pavedSegments = CORRIDOR.slice(0, -1).map(([ax, az], i) => {
+  const [bx, bz] = CORRIDOR[i + 1]!, length = Math.hypot(bx - ax, bz - az);
+  return { ax, az, dx: (bx - ax) / length, dz: (bz - az) / length, length, fromBlockEnd: i === 0 };
+});
+
+/** Even-odd test of (x, z) against a plan ring. */
+function inRing(x: number, z: number, ring: THREE.Vector2[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]!, b = ring[j]!;
+    if ((a.y > z) !== (b.y > z) && x < a.x + (b.x - a.x) * (z - a.y) / (b.y - a.y)) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Whether renderer (x, z) is paved street that road must not show through: the block, the corridor ribbon and the
+ * Sunshine plaza. The road shader's `astraIkbPaved` is generated from the same data (pavedGLSL).
+ */
+export function pavedAt(x: number, z: number): boolean {
+  const [u, v] = blockLocal(x, z);
+  if (u > BLOCK.near && u < BLOCK.far && Math.abs(v) < PAVED_BLOCK_HALF) return true;
+  for (const s of pavedSegments) {
+    const qx = x - s.ax, qz = z - s.az, t = qx * s.dx + qz * s.dz;
+    if (t >= 0 && t <= s.length && Math.abs(qx * s.dz - qz * s.dx) < PAVED_CORRIDOR_HALF && (!s.fromBlockEnd || u >= BLOCK.far)) return true;
+  }
+  return inRing(x, z, PLAZA);
+}
+
+/** A GLSL float literal (negatives bracketed, so `a-b` never reads as a decrement). */
+const glslFloat = (n: number) => n < 0 ? `(${n.toFixed(5)})` : n.toFixed(5);
+
+/** `bool astraIkbPaved(vec2 p)`, pavedAt for the road shader. */
+function pavedGLSL(): string {
+  const f = glslFloat, cos = Math.cos(BLOCK.yaw), sin = Math.sin(BLOCK.yaw);
+  const segments = pavedSegments.map((s) => /* glsl */ `
+    q = p-vec2(${f(s.ax)},${f(s.az)}); t = dot(q, vec2(${f(s.dx)},${f(s.dz)}));
+    if (t >= 0. && t <= ${f(s.length)} && abs(q.x*${f(s.dz)}-q.y*${f(s.dx)}) < ${f(PAVED_CORRIDOR_HALF)}${s.fromBlockEnd ? ` && u >= ${f(BLOCK.far)}` : ""}) return true;`).join("");
+  const edges = PLAZA.map((a, i) => {
+    const b = PLAZA[(i + PLAZA.length - 1) % PLAZA.length]!;
+    return a.y === b.y ? "" : /* glsl */ `
+    if ((${f(a.y)} > p.y) != (${f(b.y)} > p.y) && p.x < ${f(a.x)}+${f((b.x - a.x) / (b.y - a.y))}*(p.y-${f(a.y)})) inside = !inside;`;
+  }).join("");
+  return /* glsl */ `
+  bool astraIkbPaved(vec2 p){
+    vec2 d = p-vec2(${f(BLOCK.x)},${f(BLOCK.z)});
+    float u = d.x*${f(cos)}-d.y*${f(sin)}, v = d.x*${f(sin)}+d.y*${f(cos)};
+    if (u > ${f(BLOCK.near)} && u < ${f(BLOCK.far)} && abs(v) < ${f(PAVED_BLOCK_HALF)}) return true;
+    vec2 q; float t;${segments}
+    bool inside = false;${edges}
+    return inside;
+  }`;
+}
+
+/** Distance in plan from (x, z) to the nearest Sunshine walk line. */
+function walkDistance(x: number, z: number): number {
+  const seg = new THREE.Line3(), p = new THREE.Vector3(x, 0, z), c = new THREE.Vector3();
+  let best = Infinity;
+  for (const line of SUNSHINE_WALK) for (let i = 0; i + 1 < line.length; i++) {
+    seg.set(new THREE.Vector3(line[i]![0], 0, line[i]![1]), new THREE.Vector3(line[i + 1]![0], 0, line[i + 1]![1]));
+    best = Math.min(best, seg.closestPointToPoint(p, true, c).distanceTo(p));
+  }
+  return best;
+}
+
+/**
+ * The approach to Sunshine City past its front road: the plaza paved in the street pavement at the walk grade, a
+ * cream skin on the podium faces it looks at (the frontage shader's lit shop glazing, fascias and window bands; no
+ * lettering) that leaves the signed door overlays open, and street trees along the road edge and planters in front of
+ * the tower, kept clear of the walk lines. All of it merges into the pavement and frontage batches (no new draw).
+ */
+function sunshineFront(walks: Batch, frontage: Batch) {
+  const plain = new THREE.Color(1, 1, 1);
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(PLAZA, [])) {
+    const v = (i: number) => new THREE.Vector3(PLAZA[i]!.x, GRADE + PAVE, PLAZA[i]!.y);
+    walks.tri(v(a!), v(b!), v(c!), plain);
+  }
+  let skins = 0;
+  for (const [k, front] of FRONTS.entries()) {
+    const a = new THREE.Vector2(...front.a), b = new THREE.Vector2(...front.b), length = a.distanceTo(b);
+    const along = b.clone().sub(a).divideScalar(length), out = new THREE.Vector2(-along.y, along.x);
+    const at = (s: number, o: number) => {
+      const p = a.clone().addScaledVector(along, s).addScaledVector(out, o);
+      return sunshineAt(p.x, p.y);
+    };
+    const color = new THREE.Color(front.color), seed = 0.21 + 0.37 * k;
+    // A piece of skin from s0 to s1 along the face, from y0 to the top.
+    const slab = (s0: number, s1: number, y0: number) => {
+      frontage.prism([at(s0, -SKIN.back), at(s1, -SKIN.back), at(s1, SKIN.out), at(s0, SKIN.out)], y0, GRADE + front.top, color, seed);
+      skins++;
+    };
+    let s = 0;
+    for (const [d0, d1, h] of front.doors) {
+      slab(s, d0, GRADE - 0.3);
+      // Over a door overlay the skin carries on as a lintel.
+      slab(d0, d1, GRADE + h);
+      s = d1;
+    }
+    slab(s, length, GRADE - 0.3);
+  }
+  // Street trees 2.2 m in from the road edge and planters in front of the tower, clear of the walk lines.
+  const bark = new THREE.Color(0x6e5d4b), stone = new THREE.Color(0xbdb6a8), leaves = [new THREE.Color(0x7d9a5a), new THREE.Color(0x6f8f52)];
+  const square = (x: number, z: number, hu: number, hv: number, u: THREE.Vector2) => {
+    const v = new THREE.Vector2(-u.y, u.x), c = new THREE.Vector2(x, z);
+    return [c.clone().addScaledVector(u, -hu).addScaledVector(v, -hv), c.clone().addScaledVector(u, hu).addScaledVector(v, -hv),
+      c.clone().addScaledVector(u, hu).addScaledVector(v, hv), c.clone().addScaledVector(u, -hu).addScaledVector(v, hv)];
+  };
+  const east = new THREE.Vector2(1, 0);
+  let trees = 0;
+  for (let z = -104; z <= 40; z += 9) {
+    const x = PLAZA_WEST + 2.2;
+    if (walkDistance(x, z) < WALK_CLEAR) continue;
+    frontage.prism(square(x, z, 0.16, 0.16, east), GRADE, GRADE + 2.7, bark, -1);
+    const crown = new THREE.IcosahedronGeometry(1, 0).scale(2.1, 1.7, 2.1).translate(x, GRADE + 4.3, z);
+    frontage.solid(crown, leaves[trees % 2]!, -1);
+    crown.dispose();
+    trees++;
+  }
+  const frontAxis = sunshineAt(1, 0).sub(sunshineAt(0, 0));
+  for (const u of [28, 39, 50]) {
+    const c = sunshineAt(u, -4.5);
+    if (walkDistance(c.x, c.y) < WALK_CLEAR) continue;
+    frontage.prism(square(c.x, c.y, 1.8, 0.7, frontAxis), GRADE, GRADE + 0.5, stone, -1);
+    frontage.prism(square(c.x, c.y, 1.65, 0.55, frontAxis), GRADE + 0.5, GRADE + 1.05, leaves[1]!, -1);
+    trees++;
+  }
+  return { skins, planting: trees };
+}
+
 /**
  * 60-dori on past the dressed block, as the block is (#2138, AD 2026-12-11): a shared pedestrian street paved wall
  * to wall in the block's own slabs, no kerbs or lane paint, the drain lines carried on; then the building line on
@@ -473,7 +661,7 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
 
   const owned: Array<{ dispose(): void }> = [];
   const own = <T extends { dispose(): void }>(r: T) => (owned.push(r), r);
-  const roadMaterial = own(asphalt());
+  const roadMaterial = own(asphalt(0, true));
   roadMaterials.set(root, roadMaterial);
   const unswap = swapRoads(root, roadMaterial);
   // The block's slab material (its own canvas paving, as #2138 left it), for the corridor to carry on.
@@ -499,6 +687,7 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
   const footprintAt = planIndex(near, 6);
   const built = corridor(paved, frontage, (x, z) => footprintAt(x, z) !== null);
   sunshineCrossing(road, walks, paint);
+  const sunshine = sunshineFront(walks, frontage);
   const corridorPaving = slabs[0] ? paved.mesh(slabs[0], "astra-ikb-street-60dori-paving") : null;
   if (corridorPaving) {
     // The block's slab UVs (buildStreetDressing pave()): its plan frame over the repeat, inner or outer slabs.
@@ -520,7 +709,7 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
   ].filter((m): m is THREE.Mesh => m !== null);
   for (const mesh of added) context.add(mesh);
 
-  root.userData.astraIkbStreet = { roads: roads.length, kerbs, buildings: built, draws: added.length };
+  root.userData.astraIkbStreet = { roads: roads.length, kerbs, buildings: built, ...sunshine, draws: added.length };
   return () => {
     for (const mesh of added) { mesh.removeFromParent(); mesh.geometry.dispose(); }
     unswap?.();
