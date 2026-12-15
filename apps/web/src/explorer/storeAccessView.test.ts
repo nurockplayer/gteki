@@ -194,6 +194,8 @@ describe("store access view", () => {
     expect(box.max.z - box.min.z).toBeLessThan(1);
     expect(box.max.y - box.min.y).toBeLessThan(1e-6);
     const material = (m: THREE.Mesh) => m.material as THREE.MeshBasicMaterial;
+    expect(one!.parent!.visible).toBe(true);
+    expect(b1!.parent!.visible).toBe(false);
     expect(material(one!).blending).toBe(THREE.NormalBlending);
     expect(material(one!).depthTest).toBe(false);
     expect(material(b1!).depthTest).toBe(true);

@@ -134,6 +134,8 @@ function doorMarker(door: StoreDoor, chosen: boolean, full: boolean, lang: "ja" 
   const tone = door.source ? SOURCED : MODELED;
   const root = new THREE.Group();
   root.name = `store-access-door:${door.level}`;
+  // A door on another level can project across the selected sill in a close-up.
+  root.visible = chosen || full;
   root.raycast = noRaycast;
   const [x, y, z] = door.point;
   const [ix, iz] = inwardOf(door);

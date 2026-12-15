@@ -1669,10 +1669,14 @@ function counterMaterial(vertexColors: boolean) {
           c = mix(c, vec3(1.,.87,.68)*.92, line*.8);
         }
         // Stock goods blocks (the phone's gift-paper blocks and powder beauty packs, by exact instance colour and a
-        // 14-24 cm height): a lid seam, crossed narrow ribbon, folded paper or an inset patch (no text), a top glint
+        // 9-24 cm height): a lid seam, crossed narrow ribbon, folded paper or an inset patch (no text), a top glint
         // and a foot shadow, by listing colour so neighbours differ. Fixtures never carry these colours.
         float gi = ${[...GIFT_WRAPS.map((h, k) => `${code(h)} ? ${k}.`), ...BEAUTY_PACKS.map((h) => `${code(h)} ? 10.`)].join(" : ")} : -1.;
-        if (!lamp && gi > -.5 && tall > .13 && tall < .25) {
+        // The two rows in frontage-display's dressed cases use smaller packs (16 × 17 cm).
+        // Keep their own palette; choose the wrapping style from the three authored heights.
+        if (abs(wide-.17)<.001 && abs(deep-.16)<.001 && tall>.089 && tall<.121)
+          gi = floor((tall-.09)/.015+.5);
+        if (!lamp && gi > -.5 && tall > .085 && tall < .25) {
           bool gtop = N.y > .5;
           if (gtop || abs(N.y) < .5) {
             float hu = (gtop || face > .5) ? across*wide : crossv*deep;
@@ -1703,13 +1707,13 @@ function counterMaterial(vertexColors: boolean) {
               // An inset off-white patch on the broad face, a hairline border, no lettering; beauty packs add a lid seam.
               float pw = wide*(gt > 2.5 ? .22 : .2), ph0 = tall*(gt > 2.5 ? .2 : .28), ph1 = tall*(gt > 2.5 ? .66 : .72);
               float pe = min(pw-abs(hu), min(rise-ph0, ph1-rise));
-              float patch = (1.-smoothstep(0., gb+ga, -pe))*step(.5, face)*(gtop ? 0. : 1.);
-              gc = mix(gc, vec3(.8,.76,.69)*Lk, patch);
-              gc = mix(gc, gc*.6, patch*(1.-smoothstep(.003, .003+gb+ga, pe)));
+              float labelMask = (1.-smoothstep(0., gb+ga, -pe))*step(.5, face)*(gtop ? 0. : 1.);
+              gc = mix(gc, vec3(.8,.76,.69)*Lk, labelMask);
+              gc = mix(gc, gc*.6, labelMask*(1.-smoothstep(.003, .003+gb+ga, pe)));
               gc = mix(gc, vec3(.045,.036,.03), seam*.6*step(2.5, gt));
             }
             // A slight top glint and a darker foot where the block meets the case floor.
-            gc += sheenC*.07*exp(-pow((hu*4.+hv*3.)/.35, 2.))*(gtop ? 1. : 0.);
+            gc += sheenC*.07*exp(-pow(abs(hu*4.+hv*3.)/.35, 2.))*(gtop ? 1. : 0.);
             gc *= gtop ? 1. : .6+.4*smoothstep(0., .03, rise);
             c = gc;
           }
