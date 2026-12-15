@@ -26,6 +26,7 @@ import { createStationSound } from "./station-sound.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
 import { addLandmarks } from "./landmarks.ts";
 import { loadN02Overlay } from "./n02_overlay.ts";
+import { cutDepatoCeilings } from "./depato-ceiling.ts";
 import crowdLanes from "./crowd_lanes.json";
 import finishManifest from "./finishes.json";
 import signage from "./signage.json";
@@ -1230,6 +1231,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     mats.setCentralWallFinish();
     centralB1 = applyCentralLook(ctx, root, mats.byRole, centralLook);
   }
+  // The next preview's department-store basements bring their own ceilings. The cut rebuilds ceiling and
+  // light-fixture meshes without an index, so it runs after the Central look has read the shipped fixture boxes.
+  const depatoCeilingCut = ctx.previewNext ? cutDepatoCeilings(THREE, gltf.scene,
+    (await import("./depato/pilot.ts")).ikebukuroDepatoLayouts(), graph as Parameters<typeof cutDepatoCeilings>[3]) : null;
 
   // Ticket gates are the graph's `ticket_gate` nodes: commuters queue briefly at them (#627).
   const gateIds = (graph as { nodes: { id: string; kind?: string }[] }).nodes.filter((n) => n.kind === "ticket_gate").map((n) => n.id);
@@ -1452,6 +1457,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       lightmap?.dispose();
       disposeCentralKit?.();
       disposePortalCuts(x39Cut);
+      if (depatoCeilingCut) disposePortalCuts(depatoCeilingCut);
       gltf.scene.traverse((o) => (o as THREE_NS.Mesh).geometry?.dispose());
       for (const e of extra) e.geometry.dispose();
       bridges?.geometry.dispose();
