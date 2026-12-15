@@ -1960,7 +1960,11 @@ export class Explorer {
       if (!url) return null;
       const response = await fetch(url);
       if (!response.ok) return null;
-      return decodeRecipe(await response.arrayBuffer());
+      const bytes = await response.arrayBuffer();
+      // A production build inlines the recipe gzipped (stations-plugin.ts, #2256); dev serves the raw bytes.
+      const head = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+      if (head[0] !== 0x1f || head[1] !== 0x8b) return decodeRecipe(bytes);
+      return decodeRecipe(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
     } catch {
       return null;
     }
