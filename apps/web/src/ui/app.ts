@@ -1093,12 +1093,16 @@ export class App {
     // The whole authored approach (door 0 only, existing points only) joins the door close-up box.
     const path = index === 0 && full ? access.data.approach : undefined;
     access.full = !!path && path.length >= 2;
+    // Close up, the directory's plates and edges (drawn through the station shell) would cut across the door: they
+    // step aside until the card closes, the directory closes or the whole approach is shown.
+    this.setAtlasPlatesVisible(access.full);
     try {
-      access.view = access.mount(this.explorer.scene, access.data, index, this.s.lang);
+      access.view = access.mount(this.explorer.scene, access.data, index, this.s.lang, access.full);
       if (!access.view.box.isEmpty()) {
         const box = access.view.box.clone();
         if (access.full) for (const [x, y, z] of path!) box.expandByPoint(box.min.clone().set(x, y, z));
-        this.explorer.frameAll(box);
+        // A door alone is seen close up from outside it; the full approach keeps the standard overview look.
+        this.explorer.frameAll(box, access.full ? undefined : access.view.closeUp ?? undefined);
       }
     } catch (error) {
       console.warn("store access overlay failed", error);
@@ -1106,6 +1110,7 @@ export class App {
       const failed = access.view;
       try { failed?.dispose(); } catch (disposeError) { console.warn("store access overlay dispose failed", disposeError); }
       finally { access.view = null; }
+      this.setAtlasPlatesVisible(true);
       a.panel?.setAccess("error");
     }
   }
@@ -1113,7 +1118,14 @@ export class App {
   private dropAtlasAccess(a: AtlasSession): void {
     const access = a.access;
     a.access = null;
+    this.setAtlasPlatesVisible(true);
     try { access?.view?.dispose(); } catch (error) { console.warn("store access overlay dispose failed", error); }
+  }
+
+  /** Show or hide the directory's world overlay (by its scene name); only its visibility changes, never its content. */
+  private setAtlasPlatesVisible(visible: boolean): void {
+    const plates = this.explorer.scene.getObjectByName("store-atlas");
+    if (plates) plates.visible = visible;
   }
 
   /** The card closed: its overlay goes and the still-selected floor is framed again. */

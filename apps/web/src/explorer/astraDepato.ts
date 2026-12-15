@@ -2,13 +2,16 @@
 // The shared depato builder (stations/ikebukuro/scene/depato/interior.ts, used by every Shinjuku and Ikebukuro
 // store) loads each floor's visuals on approach and drops them on leaving, so this dresser runs on every skin
 // pass and dresses the floor meshes that joined since the last one, by the names the builder gives them:
-// - shell: a warm timber soffit with dark battens and light falling off between the luminaire rows (rally
-//   canopy, apps/web/src/yamanote/concourse.ts), ivory walls on a dark alloy skirt with the gold line and a calm
-//   accent band (rally piers and walls);
+// - shell (2026-12-16 JST): a warm matte plaster ceiling with fine shadow-gap reveals, lit under the luminaire
+//   rows and never falling to black; satin ivory walls on a slim dark bronze skirting with a champagne lip and a
+//   shadow-gap reveal at 2.4 m (a department-store finish rather than the rally's gold line and navy band);
 // - the flat downlight discs and ceiling ribs give way to rows of cased luminaires (astraKit luminaires());
-// - floor: honed stone tile with crisp pools under the luminaires (no mirror: its blur smeared into streaks);
-// - counters and fascias in the rally arcade/market language: bodies in their tenant's fascia paint, brass posts
-//   and kicks, cream tops, lit strips under each counter top and fascia (arcade.ts display(), market.ts stall()).
+// - floor: honed warm limestone on a 0.6 m module with hairline joints, soft pools under the luminaires and
+//   contact occlusion baked per floor from the floor's own outline and the counters standing on it (floorShade);
+// - counters and fascias: bodies in their tenant's fascia paint or dark walnut lacquer with a shadow reveal under
+//   the top, a soft warm undercase glow and a dark kick with a champagne line (all in the counter shader, no extra
+//   boxes); champagne metal posts and lips; back boards drawn as framed joinery (backlit washi with kumiko, fluted
+//   walnut, honed stone, oak slats) divided by fine mullions, varied by tenant listing (counterMaterial).
 // Look only: tenant names, sign text, counter positions, floor geometry, walk and routing are untouched. Every
 // change returns a restore, and `?skin=legacy` never runs the dresser.
 import * as THREE from "three";
@@ -27,17 +30,26 @@ interface DepatoPlan {
 }
 type Level = DepatoPlan["levels"][number];
 
-/** Rally palette (inventory §1; arcade.ts, market.ts); the brass is muted so thin posts read as fittings, not orange paint. */
-/** The rally market's counter fronts (market.ts stall(): cedar slats). */
-const CEDAR = 0x82472d;
+/**
+ * Finish codes (2026-12-16 JST): instance colours the counter shader (counterMaterial) recognises exactly and draws
+ * as a finish instead of flat paint. LACQUER: dark walnut lacquer with a clear-coat sheen. CHAMPAGNE: brushed
+ * champagne metal for posts, lips and edges. The four PANEL_* codes are back boards drawn as framed joinery,
+ * divided into bays by fine mullions: backlit washi with a kumiko lattice, fluted walnut, honed stone, oak slats.
+ */
+const LACQUER = 0x3a261c, CHAMPAGNE = 0xb39b76;
+const PANEL_WASHI = 0xd8c6a5, PANEL_FLUTE = 0x4c3122, PANEL_STONE = 0x8a8174, PANEL_SLAT = 0x9b7650;
+const PANELS = [PANEL_WASHI, PANEL_FLUTE, PANEL_STONE, PANEL_SLAT];
+/** Plain cloth for a dining counter's tall doorway panel, by listing: indigo, deep green, undyed, charcoal (no text). */
+const NOREN = [0x26324a, 0x2e3d35, 0xbdb4a3, 0x2f2c2a];
 /**
  * The mirror inset on a showcase's ivory back panel: pale cool glass. The counter finish draws this exact colour as
  * glass (a lighter top, a diagonal sheen, a dark bevel) so it reads as a mirror, not a blank board.
  */
 const MIRROR = 0x8fa4aa;
-const WALNUT = 0x5a3b2a, BRASS = 0x9c7a52, CREAM = 0xe1c7a4, IVORY = 0xd9d4c6, PAPER = 0xffce88, FRAME = 0x59443b;
-/** The rally's night lamps (inventory §1: lamps 0xe3f5ff), bright enough to read as linear runs. */
-const COOL_LAMP = new THREE.Color(0xe3f5ff).multiplyScalar(2.6);
+/** Rally palette (inventory §1; arcade.ts, market.ts); the brass is muted so thin posts read as fittings, not orange paint. */
+const WALNUT = 0x5a3b2a, BRASS = 0x9c7a52, CREAM = 0xe1c7a4, IVORY = 0xd9d4c6, FRAME = 0x59443b;
+/** Store lamps: a neutral warm white (about 3500 K) rather than the rally's cool night runs, bright enough to read as linear runs. */
+const STORE_LAMP = new THREE.Color(0xfff3e4).multiplyScalar(2.3);
 /** Fascia text: the rally's cream ink on shop paint (arcade.ts fascia #fff6dd). */
 const FASCIA_INK = 0xfff0c7;
 /**
@@ -56,32 +68,24 @@ function fasciaColor(level: Level, listing: number | undefined) {
   const tones = FASCIA.find(([test]) => test.test(category))?.[1] ?? FASCIA_OTHER;
   return new THREE.Color(tones[listing % tones.length]);
 }
-/** Lit instances carry a colour above 1: the counter finish draws them as lamps. */
-const LIT = new THREE.Color(PAPER).multiplyScalar(2.1);
 /**
- * A counter takes its tenant's fascia paint (a little deeper, so the body reads as painted timber under the
- * cream top) and a warm white lit strip with only a breath of that paint, so a long aisle reads bay by bay
- * while every strip stays the warm white of the ceiling pools. The strip is scaled so its brightest channel
- * sits just above 1 (a lamp to the counter finish): pushed further, every channel clips and navy or teal
- * strips print cold white.
+ * Lit instances carry a colour above 1: the counter finish draws them as lamps. A soft warm white just over 1
+ * (the old paper ×2.1 printed as a saturated orange line).
  */
-const counterBody = (paint: THREE.Color) => paint.clone().lerp(new THREE.Color(WALNUT), 0.25).multiplyScalar(0.9);
-const WARM_STRIP = new THREE.Color(0xffe7be);
-function counterStrip(paint: THREE.Color) {
-  const hue = paint.clone().multiplyScalar(1 / Math.max(paint.r, paint.g, paint.b, 1e-3));
-  const strip = WARM_STRIP.clone().lerp(hue, 0.15);
-  // Keep it warm: red above green above blue, whatever the paint.
-  strip.g = Math.min(strip.g, strip.r * 0.85);
-  strip.b = Math.min(strip.b, strip.g * 0.68);
-  return strip.multiplyScalar(1.1 / Math.max(strip.r, strip.g, strip.b));
-}
+const LIT = new THREE.Color(0xfff1dc).multiplyScalar(1.1);
+/**
+ * A counter takes its tenant's fascia paint, deepened toward walnut so the body reads as lacquered timber under
+ * its top; the reveal, undercase glow and kick come from the counter shader, so a long aisle reads bay by bay
+ * without a row of identical lit strips.
+ */
+const counterBody = (paint: THREE.Color) => paint.clone().lerp(new THREE.Color(WALNUT), 0.35).multiplyScalar(0.82);
 
 const wrap = (a: number, period: number) => ((a % period) + period) % period;
 /** A colour literal for GLSL in the working (linear) space. */
 const lin = (hex: number) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; };
 
-/** Per store: the shared materials of its dressed floors. */
-interface StoreLook { alongOffset: number; glass: THREE.ShaderMaterial; shell: THREE.ShaderMaterial; floor: THREE.ShaderMaterial; display: THREE.ShaderMaterial; flights: THREE.ShaderMaterial;
+/** Per store: the shared materials of its dressed floors (a floor with contact occlusion takes its own floor material from `lampGLSL`). */
+interface StoreLook { alongOffset: number; lampGLSL: string; glass: THREE.ShaderMaterial; shell: THREE.ShaderMaterial; floor: THREE.ShaderMaterial; display: THREE.ShaderMaterial; flights: THREE.ShaderMaterial;
   frames: THREE.ShaderMaterial; rowOffset: number; cases: THREE.ShaderMaterial; posters: THREE.MeshBasicMaterial | null }
 
 /** One dressed floor mesh: how to undo it, and what it added that must be released when the floor unloads. */
@@ -156,9 +160,15 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
       geometry.setAttribute("astraFloor", new THREE.BufferAttribute(new Float32Array(count).fill(level.y), 1));
       return swap(mesh, look.shell, () => geometry.deleteAttribute("astraFloor"));
     }
-    case "floor":
-      // Honed stone on every tier: the rally kit's blurred mirror printed blotchy streaks on this tile.
-      return swap(mesh, look.floor);
+    case "floor": {
+      // Honed stone on every tier: the rally kit's blurred mirror printed blotchy streaks on this tile. The floor's
+      // own contact occlusion (walls and counters standing on it) grounds the fixtures at no draw cost.
+      const shade = floorShade(mesh, store, level, highQuality);
+      if (!shade) return swap(mesh, look.floor);
+      const material = floorMaterial(look.lampGLSL, shade);
+      const d = swap(mesh, material);
+      return { mesh, undo: d.undo, release: () => { material.dispose(); shade.texture.dispose(); } };
+    }
     case "downlights": {
       // The discs give way to cased luminaires on the rally canopy's grid: rows along the aisle, one centred on
       // it, under the flat ceiling only. They hang in the floor's own group, so only the current floor draws them.
@@ -172,9 +182,9 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
       mesh.visible = false;
       if (!spots.length) return { mesh, undo: () => { mesh.visible = true; }, release: () => {} };
       const fixtures = highQuality ? luminaires(spots, `astra-depato-${level.level}`) : phoneLuminaires(spots, `astra-depato-${level.level}`);
-      // The rally arcade's runs are cool white at night: recolour the kit's warm diffusers (the only colours above 1).
+      // Store runs in a neutral warm white: recolour the kit's diffusers (the only colours above 1).
       const color = fixtures.geometry.getAttribute("color") as THREE.BufferAttribute;
-      for (let i = 0; i < color.count; i++) if (color.getX(i) > 1) color.setXYZ(i, COOL_LAMP.r, COOL_LAMP.g, COOL_LAMP.b);
+      for (let i = 0; i < color.count; i++) if (color.getX(i) > 1) color.setXYZ(i, STORE_LAMP.r, STORE_LAMP.g, STORE_LAMP.b);
       mesh.parent!.add(fixtures);
       return { mesh, undo: () => { mesh.visible = true; fixtures.removeFromParent(); }, release: () => {
         fixtures.removeFromParent(); fixtures.geometry.dispose(); (fixtures.material as THREE.Material).dispose(); fixtures.dispose();
@@ -281,6 +291,8 @@ const isCosmeticBox = (above: number, s: THREE.Vector3) =>
 /** Restrained wrapping papers and cloth bands for depachika gift boxes. */
 const GIFT_WRAPS = [0x6f3a3c, 0x2e4a41, 0x34405f, 0xb59a6b, 0x57465e, 0xcfc3aa];
 const GIFT_INK = 0x2a2622, GIFT_SEAM = 0x241d19;
+/** Phone only: soft powder paper tones for a beauty island's single cosmetic box (counterMaterial draws them as a lidded pack). */
+const BEAUTY_PACKS = [0xe6d2cd, 0xd7cad6, 0xcdd8d2];
 
 /**
  * Refined gift boxes in place of a food counter's plain goods block: gift boxes (base, a slightly proud lid with a
@@ -593,8 +605,8 @@ function buriedSeats(mesh: THREE.InstancedMesh, level: Level) {
 }
 
 /**
- * Counters and fascias: the old instances recoloured to the rally's walnut, brass and cream, plus warm lit
- * strips under each counter top and fascia and a brass kick at each counter's foot, in one replacement draw.
+ * Counters and fascias: the old instances recoloured to lacquer, champagne metal, cream and the finish codes the
+ * counter shader draws as joinery, plus a slim soft lit line under each fascia, in one replacement draw.
  */
 function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: Level, look: StoreLook, highQuality: boolean): Dressed {
   // Fascia boards take their sign's paint: the sign faces (six vertices each, in listing order) sit just off the board.
@@ -621,8 +633,20 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
     matrices.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(w, h, d)));
     colors.push(color);
   };
-  const walnut = new THREE.Color(WALNUT), brass = new THREE.Color(BRASS), cream = new THREE.Color(CREAM), ivory = new THREE.Color(IVORY);
-  const cedar = new THREE.Color(CEDAR);
+  const walnut = new THREE.Color(WALNUT), cream = new THREE.Color(CREAM), ivory = new THREE.Color(IVORY);
+  const lacquer = new THREE.Color(LACQUER), champagne = new THREE.Color(CHAMPAGNE);
+  // The tenant listing whose sign hangs nearest a piece (plan distance), for finishes that vary bay by bay.
+  const listingNear = (at: THREE.Vector3, reach: number) => {
+    let best = reach, listing: number | undefined;
+    for (const [centre, l] of plates) {
+      const d = Math.hypot(centre.x - at.x, centre.z - at.z);
+      if (d < best) { best = d; listing = l; }
+    }
+    return listing;
+  };
+  // A back board's joinery: one of the four panel finishes, by its tenant's listing (else by instance), so a run of
+  // kiosks alternates washi, fluted walnut, stone and oak rather than repeating one blank board.
+  const panelFor = (at: THREE.Vector3, index: number) => new THREE.Color(PANELS[(listingNear(at, 2) ?? index) % PANELS.length]!);
   // Menu panel frames (plan centres): a panel's face stands just proud of its frame, on the side it looks out to.
   const menuFrames: THREE.Vector3[] = [];
   for (let i = 0; i < mesh.count; i++) {
@@ -640,20 +664,32 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
     const thin = Math.min(s.x, s.y, s.z) < 0.07;
     let color = c.clone();
     const level0 = p.y - level.y;
-    if (near(c, accent) || near(c, trim)) color = thin ? brass.clone() : walnut.clone();
+    // A dining counter's full-height back (frontage-display.ts: trim, 0.07 m deep, floor to fascia) printed as a
+    // massive blank brown board: framed joinery with a lacquer dado behind the counter (counterMaterial).
+    const tallBack = s.y > 1.5 && Math.min(s.x, s.z) <= 0.08 && Math.max(s.x, s.z) > 0.8 && level0 - s.y / 2 < 0.05;
+    if ((near(c, accent) || near(c, trim)) && tallBack) color = panelFor(p, i);
+    // Posts, lips and rails: champagne metal; larger trim pieces and a case's low plinth: dark walnut lacquer.
+    else if (near(c, accent) || near(c, trim)) {
+      const plinth = s.y <= 0.1 && level0 - s.y / 2 < 0.02 && Math.min(s.x, s.z) > 0.7;
+      color = thin && !plinth ? champagne.clone() : lacquer.clone();
+    }
     else if (near(c, counter)) color = ivory.clone();
     else if (band && near(c, band) && s.y < 0.2) color = cream.clone();
     // The stock back panels (frontage-display.ts): the pale mint board with its grey inset read as blank light
     // boxes, the food board's bright cream as a second light box over the goods. They become an ivory back with
-    // a glass mirror inset, and the rally market stall's dark timber back.
+    // a glass mirror inset, and (below) framed joinery.
     else if (thin && level0 > 1 && (near(c, "#e2f4ef") || near(c, "#c4e1da"))) color = ivory.clone();
     else if (thin && level0 > 1 && near(c, "#a1b9bd")) color = new THREE.Color(MIRROR);
-    else if (thin && level0 > 1 && near(c, "#ffe2af")) color = walnut.clone();
+    // The food board (then a plain walnut slab between the posts, repeated down the hall) is framed joinery.
+    else if (thin && level0 > 1 && near(c, "#ffe2af")) color = panelFor(p, i);
     // A fashion bay's paper-white back board printed as the brightest, blankest thing on the floor, even in ivory:
-    // the rally shop's timber back wall (arcade.ts display()), with the bay's garments hung in front of it.
-    else if (thin && level0 > 1 && near(c, "#fdf0da")) color = new THREE.Color(SHOP_BACK);
-    // A food counter's goods-coloured front panel printed as a flat swatch: the market's cedar front instead.
-    else if (s.x < 0.03 && s.y > 0.45 && s.y < 0.55 && level0 > 0.4 && level0 < 0.55) color = cedar.clone();
+    // framed joinery in the bay's panel finish, with the bay's garments hung in front of it.
+    else if (thin && level0 > 1 && near(c, "#fdf0da")) color = panelFor(p, i);
+    // A food counter's goods-coloured front panel printed as a flat swatch (then flat cedar slats): fluted walnut
+    // in a champagne frame.
+    else if (s.x < 0.03 && s.y > 0.45 && s.y < 0.55 && level0 > 0.4 && level0 < 0.55) color = new THREE.Color(PANEL_FLUTE);
+    // A dining counter's tall doorway panel: plain cloth in one of four quiet dyes by listing (no text).
+    else if (near(c, "#e6bc88") && Math.abs(s.y - 1.9) < 0.01) color = new THREE.Color(NOREN[(listingNear(p, 2) ?? i) % NOREN.length]!);
     // A display table (frontage-display.ts tables): its pale plinth printed as an ivory block under the goods. The
     // rally counter's walnut body under a cream top.
     else if (near(c, TABLE_PLINTH) && level0 < 0.5 && s.y > 0.5 && s.y < 0.7) color = walnut.clone();
@@ -703,6 +739,7 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
       colors[colors.length - 1] = new THREE.Color(GIFT_WRAPS[i % GIFT_WRAPS.length]!);
     }
     if (highQuality && isCosmeticBox(level0, s)) perfumeBottle(p, q, s, i, add);
+    else if (!highQuality && isCosmeticBox(level0, s)) colors[colors.length - 1] = new THREE.Color(BEAUTY_PACKS[i % BEAUTY_PACKS.length]!);
     const axisAligned = Math.abs(q.w) > 0.999;
     if (!axisAligned) continue;
     // A counter's plinth (the low dark box at its foot) runs exactly as long as the body above it, so their end
@@ -712,8 +749,9 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
       const proud = s.clone().add(s.x > s.z ? new THREE.Vector3(0.02, 0, 0) : new THREE.Vector3(0, 0, 0.02));
       matrices[matrices.length - 1] = new THREE.Matrix4().compose(p, q, proud);
     }
-    // A counter body (the arrival test's rule): its tenant's paint, a lit strip under the top lip and, off the
-    // phone budget, a brass kick. Each is one box a little wider than the body, so it shows on both long faces.
+    // A counter body (the arrival test's rule): its tenant's paint, deepened to a lacquer. The shadow reveal under
+    // its top, the soft warm undercase glow and the dark kick with its champagne line are drawn by the counter
+    // shader on every counter-sized body (no added boxes, so the phone budget gains room rather than spending it).
     // The tenant is the sign hung over the bay (the arrival tests hold a sign within 0.6 m of its bay).
     if (s.x > 0.75 && s.z > 1 && s.y > 0.5 && s.y < 0.9) {
       let best = 1.6, listing: number | undefined;
@@ -725,13 +763,11 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
       const paint = listing === undefined || level0 > 1.2 ? null : fasciaColor(level, listing);
       if (paint) colors[colors.length - 1] = counterBody(paint);
       // A stock food-hall case (its name on the canopy board, no tenant plate) keeps the builder's cream body,
-      // which blooms into a light box under the film: give it the rally market counters' cedar front instead.
-      else if (level0 <= 1.2 && !near(c, counter)) colors[colors.length - 1] = cedar.clone();
-      add(p.x, p.y + s.y / 2 - 0.05, p.z, s.x + 0.012, 0.024, s.z * 0.94, paint ? counterStrip(paint) : LIT);
-      if (highQuality) add(p.x, p.y - s.y / 2 + 0.06, p.z, s.x + 0.008, 0.035, s.z * 0.98, brass);
+      // which blooms into a light box under the film: dark walnut lacquer instead.
+      else if (level0 <= 1.2 && !near(c, counter)) colors[colors.length - 1] = lacquer.clone();
     }
-    // A fascia board high on a counter: its sign's paint, a warm lit strip under it and, off the phone budget, a
-    // brass edge top and bottom, like the rally shop fascias.
+    // A fascia board high on a counter: its sign's paint, a slim warm lit line under it and, off the phone budget,
+    // a champagne edge top and bottom.
     if (isFasciaBoard(level0, s)) {
       const alongX = s.x > s.z;
       let best = 0.8, listing: number | undefined;
@@ -740,9 +776,10 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
         if (d < best && Math.abs(centre.y - p.y) < 0.3) { best = d; listing = l; }
       }
       if (plates.length) colors[colors.length - 1] = fasciaColor(level, listing);
-      add(p.x, p.y - s.y / 2 - 0.016, p.z, alongX ? s.x * 0.96 : s.x + 0.03, 0.022, alongX ? s.z + 0.03 : s.z * 0.96, LIT);
+      // A slim soft lit line tucked under the board (it was a 22 mm saturated strip).
+      add(p.x, p.y - s.y / 2 - 0.009, p.z, alongX ? s.x * 0.96 : s.x + 0.02, 0.01, alongX ? s.z + 0.02 : s.z * 0.96, LIT);
       if (highQuality) for (const edge of [1, -1]) {
-        add(p.x, p.y + edge * (s.y / 2 - 0.006), p.z, s.x + 0.012, 0.014, s.z + 0.012, brass);
+        add(p.x, p.y + edge * (s.y / 2 - 0.006), p.z, s.x + 0.012, 0.014, s.z + 0.012, champagne);
       }
     }
   }
@@ -948,7 +985,7 @@ function doorMat(mesh: THREE.Mesh): Dressed {
 function phoneLuminaires(spots: THREE.Matrix4[], name: string) {
   const geometry = new THREE.PlaneGeometry(0.2, LAMP_LENGTH).rotateX(Math.PI / 2).translate(0, -0.115, 0);
   const colors = new Float32Array(geometry.attributes.position!.count * 3);
-  for (let i = 0; i < colors.length; i += 3) colors.set(COOL_LAMP.toArray(), i);
+  for (let i = 0; i < colors.length; i += 3) colors.set(STORE_LAMP.toArray(), i);
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, name: `${name}-luminaire` }), spots.length);
   spots.forEach((m, i) => mesh.setMatrixAt(i, m));
@@ -966,7 +1003,7 @@ function storeLook(plan: DepatoPlan): StoreLook {
     float rowDist(vec2 p){ return abs(mod(-p.x-${rowOffset.toFixed(3)}+${(ROW_PITCH / 2).toFixed(2)}, ${ROW_PITCH.toFixed(2)})-${(ROW_PITCH / 2).toFixed(2)}); }
     float alongDist(vec2 p){ return abs(mod(p.y-${alongOffset.toFixed(3)}+${(FIXTURE_PITCH / 2).toFixed(2)}, ${FIXTURE_PITCH.toFixed(2)})-${(FIXTURE_PITCH / 2).toFixed(2)}); }`;
   return {
-    rowOffset, alongOffset,
+    rowOffset, alongOffset, lampGLSL,
     glass: rallyFinish("glass", 0x9cbecc, { name: "astra-depato-glass" }),
     shell: shellMaterial(lampGLSL),
     floor: floorMaterial(lampGLSL),
@@ -1315,23 +1352,25 @@ function shellMaterial(lampGLSL: string) {
         vec2 p = world.xz;
         float dist = distance(world, cameraPosition);
         float down = smoothstep(.85,.95,abs(N.y));
-        // Soffit: the rally arcade's cool slatted ceiling (arcade frames): grey-blue slats along the aisle with deep
-        // dark gaps every .402 m, lit close to the luminaire runs and falling away between them.
+        // Soffit: warm matte plaster with fine 10 mm shadow-gap reveals midway between the luminaire rows and every
+        // 2.4 m along them, lit under the runs and easing (never to black) between them.
         float across = p.x, along = p.y;
-        float w = fwidth(across);
-        float grain = noise(vec2(along*1.3, across*23.))*.2+noise(vec2(along*9., across*61.))*.08;
-        float bd = abs(fract(across/.402)-.5)*.402;
-        float gap = 1.-smoothstep(.055-w, .055+w, bd);
-        float board = .92+.1*noise(vec2(floor(across/.402)*7.1, floor(along/2.4)));
-        vec3 slat = vec3(.1,.113,.125)*(.86+grain*.6)*board;
-        vec3 soffit = mix(slat, vec3(.012,.015,.019), gap)*(.45+1.1*exp(-rowDist(p)*1.15));
-        // Walls: rally ivory on a 0.41 m dark alloy skirt with a steel lip, the gold line at 2.03 m and a calm navy band.
-        float h = rise, aa = max(fwidth(h), .004);
-        vec3 wall = vec3(.69,.66,.58)*(.92+.1*noise(vec2(p.x+p.y, h)*6.));
-        wall = mix(wall, vec3(.051,.075,.087), 1.-smoothstep(.41-aa,.41+aa,h));
-        wall = mix(wall, vec3(.5,.55,.55), smoothstep(.41-aa,.41+aa,h)*(1.-smoothstep(.435-aa,.435+aa,h)));
-        wall = mix(wall, vec3(.77,.42,.07), smoothstep(2.012-aa,2.012+aa,h)*(1.-smoothstep(2.057-aa,2.057+aa,h)));
-        wall = mix(wall, vec3(.05,.09,.2), smoothstep(2.087-aa,2.087+aa,h)*(1.-smoothstep(2.237-aa,2.237+aa,h)));
+        float r = rowDist(p);
+        float wr = max(fwidth(r), .0015), wl = max(fwidth(along), .0015);
+        float mid = abs(r-${(ROW_PITCH / 2).toFixed(2)});
+        float dl = abs(fract(along/2.4+.5)-.5)*2.4;
+        float reveal = max(1.-smoothstep(.005, .005+wr, mid), 1.-smoothstep(.005, .005+wl, dl));
+        // Distant reveals fade rather than shimmer.
+        reveal *= 1.-smoothstep(.01, .04, wl);
+        vec3 plaster = vec3(.47,.45,.41)*(.96+.05*noise(p*.9)+.02*noise(p*7.));
+        vec3 soffit = plaster*(.5+.55*exp(-r*r*.35))*(1.-.6*reveal);
+        // Walls: satin ivory plaster on a slim dark bronze skirting with a champagne lip, and a shadow-gap reveal at 2.4 m.
+        float h = rise, aa = max(fwidth(h), .003);
+        vec3 wall = vec3(.66,.63,.57)*(.95+.06*noise(vec2(p.x+p.y, h)*6.));
+        wall = mix(wall, vec3(.075,.058,.045), 1.-smoothstep(.1-aa,.1+aa,h));
+        wall = mix(wall, vec3(.42,.35,.25), smoothstep(.1-aa,.1+aa,h)*(1.-smoothstep(.108-aa,.108+aa,h)));
+        wall = mix(wall, vec3(.07,.06,.05), smoothstep(2.4-aa,2.4+aa,h)*(1.-smoothstep(2.415-aa,2.415+aa,h)));
+        wall *= mix(1., .9, smoothstep(2.42, 2.6, h));
         // The rally's indoor light field on the walls: bay pools, a cross wash, the darker foot.
         float bay = .5+.5*cos(p.y*1.570796), wash = pow(max(0.,cos(p.x*1.81)),12.);
         float roll = .78+.22*bay+.19*wash;
@@ -1346,11 +1385,129 @@ function shellMaterial(lampGLSL: string) {
   });
 }
 
-/** Honed stone: the rally's 0.72 m bordered tile in a grey store stone, with pools under the luminaires. */
-function floorMaterial(lampGLSL: string) {
+/** A floor's baked contact occlusion: R a tight contact term, G a wide soft one, over `box` (x, z, width, depth). */
+interface FloorShade { texture: THREE.DataTexture; box: THREE.Vector4 }
+/**
+ * Occlusion texel size (m) and the largest texture side, per tier: the phone bakes a coarser grid (a quarter of the
+ * texels, so a big floor like Tobu 1F stays cheap in time and memory); the blur reaches (m) are the same, so the
+ * soft shadows keep their scale and the bilinear texture hides the coarser cell.
+ */
+const SHADE_GRID = { high: { cell: 0.1, max: 640 }, phone: { cell: 0.2, max: 320 } };
+const SHADE_NEAR = 0.08, SHADE_WIDE = 0.34;
+
+/**
+ * Contact occlusion for one floor, from what really stands on it: everything outside the floor's own walking
+ * outline (walls, wells) and the footprints of the builder's display boxes that meet the floor (counters, case
+ * walls, posts). Two blurs give a tight contact line and a wide soft falloff. Deterministic; null without a
+ * walking surface at the floor's level.
+ */
+function floorShade(floor: THREE.Mesh, store: THREE.Object3D, level: Level, highQuality: boolean): FloorShade | null {
+  // The floor may join before its first render, when matrixWorld is still the identity: refresh it (and the display's).
+  floor.updateWorldMatrix(true, false);
+  const pos = floor.geometry.getAttribute("position"), index = floor.geometry.getIndex();
+  const count = index?.count ?? pos.count;
+  // Flat triangles as plan x, z pairs in one scratch array (at most two floats per vertex).
+  const tris = new Float32Array(Math.floor(count / 3) * 6);
+  let used = 0;
+  const v = new THREE.Vector3();
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  for (let k = 0; k + 2 < count; k += 3) {
+    let flat = true;
+    for (let j = 0; j < 3; j++) {
+      v.fromBufferAttribute(pos, index ? index.getX(k + j) : k + j).applyMatrix4(floor.matrixWorld);
+      if (Math.abs(v.y - level.y) > 0.05) { flat = false; break; }
+      tris[used + j * 2] = v.x; tris[used + j * 2 + 1] = v.z;
+    }
+    if (!flat) continue;
+    for (let j = 0; j < 6; j += 2) {
+      minX = Math.min(minX, tris[used + j]!); maxX = Math.max(maxX, tris[used + j]!);
+      minZ = Math.min(minZ, tris[used + j + 1]!); maxZ = Math.max(maxZ, tris[used + j + 1]!);
+    }
+    used += 6;
+  }
+  if (!used) return null;
+  minX -= 0.8; minZ -= 0.8; maxX += 0.8; maxZ += 0.8;
+  const grid = highQuality ? SHADE_GRID.high : SHADE_GRID.phone;
+  const cell = Math.max(grid.cell, Math.max(maxX - minX, maxZ - minZ) / grid.max);
+  const nx = Math.ceil((maxX - minX) / cell), nz = Math.ceil((maxZ - minZ) / cell);
+  const solid = new Float32Array(nx * nz).fill(1);
+  const cellOf = (x: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(x / cell)));
+  for (let t = 0; t < used; t += 6) {
+    const ax = tris[t]!, az = tris[t + 1]!, bx = tris[t + 2]!, bz = tris[t + 3]!, cx = tris[t + 4]!, cz = tris[t + 5]!;
+    const area = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+    if (Math.abs(area) < 1e-9) continue;
+    const inv = 1 / area;
+    const i0 = cellOf(Math.min(ax, bx, cx) - minX, nx), i1 = cellOf(Math.max(ax, bx, cx) - minX, nx);
+    const j0 = cellOf(Math.min(az, bz, cz) - minZ, nz), j1 = cellOf(Math.max(az, bz, cz) - minZ, nz);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = minX + (i + 0.5) * cell, z = minZ + (j + 0.5) * cell;
+      const w0 = ((bx - x) * (cz - z) - (bz - z) * (cx - x)) * inv;
+      const w1 = ((cx - x) * (az - z) - (cz - z) * (ax - x)) * inv;
+      if (w0 >= -1e-6 && w1 >= -1e-6 && 1 - w0 - w1 >= -1e-6) solid[j * nx + i] = 0;
+    }
+  }
+  const display = store.getObjectByName(`retail-display-${level.level}`);
+  if (display instanceof THREE.InstancedMesh) {
+    display.updateWorldMatrix(true, false);
+    const m = new THREE.Matrix4(), box = new THREE.Box3(), unit = new THREE.Box3(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5));
+    for (let i = 0; i < display.count; i++) {
+      display.getMatrixAt(i, m);
+      box.copy(unit).applyMatrix4(m.premultiply(display.matrixWorld));
+      // Only what stands on the floor: its foot within 12 cm of the floor and at least 20 cm tall.
+      if (box.min.y > level.y + 0.12 || box.min.y < level.y - 0.3 || box.max.y < level.y + 0.2) continue;
+      const i0 = cellOf(box.min.x - minX, nx), i1 = cellOf(box.max.x - minX, nx);
+      const j0 = cellOf(box.min.z - minZ, nz), j1 = cellOf(box.max.z - minZ, nz);
+      for (let j = j0; j <= j1; j++) solid.fill(1, j * nx + i0, j * nx + i1 + 1);
+    }
+  }
+  // Two passes of a separable box blur (clamped at the edges), about a tent of twice the radius.
+  // Three scratch grids serve both blurs; each result is packed into its channel before the next blur reuses them.
+  const h = new Float32Array(nx * nz), ping = new Float32Array(nx * nz), pong = new Float32Array(nx * nz);
+  const data = new Uint8Array(nx * nz * 2);
+  const blur = (r: number, channel: number) => {
+    let a = solid;
+    const clampI = (i: number, n: number) => (i < 0 ? 0 : i >= n ? n - 1 : i);
+    for (let pass = 0; pass < 2; pass++) {
+      const out = pass ? pong : ping, k = 1 / (2 * r + 1);
+      for (let j = 0; j < nz; j++) {
+        const row = j * nx;
+        let sum = 0;
+        for (let i = -r; i <= r; i++) sum += a[row + clampI(i, nx)]!;
+        for (let i = 0; i < nx; i++) { h[row + i] = sum * k; sum += a[row + clampI(i + r + 1, nx)]! - a[row + clampI(i - r, nx)]!; }
+      }
+      for (let i = 0; i < nx; i++) {
+        let sum = 0;
+        for (let j = -r; j <= r; j++) sum += h[clampI(j, nz) * nx + i]!;
+        for (let j = 0; j < nz; j++) { out[j * nx + i] = sum * k; sum += h[clampI(j + r + 1, nz) * nx + i]! - h[clampI(j - r, nz) * nx + i]!; }
+      }
+      a = out;
+    }
+    for (let i = 0; i < nx * nz; i++) data[i * 2 + channel] = Math.round(Math.min(1, a[i]!) * 255);
+  };
+  blur(Math.max(1, Math.round(SHADE_NEAR / cell)), 0);
+  blur(Math.max(2, Math.round(SHADE_WIDE / cell)), 1);
+  // Two 8-bit channels (R contact, G wide); rows of odd width are not 4-byte aligned, so upload byte-packed.
+  const texture = new THREE.DataTexture(data, nx, nz, THREE.RGFormat);
+  texture.unpackAlignment = 1;
+  texture.name = `astra-depato-floor-shade-${level.level}`;
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return { texture, box: new THREE.Vector4(minX, minZ, nx * cell, nz * cell) };
+}
+
+/**
+ * Honed warm limestone on a 0.6 m module with hairline joints that fade with distance (the old 0.72 m grey grid
+ * read as giant tiles), faint veining, soft pools under the luminaires with a satin sheen, and, with a shade,
+ * contact occlusion along walls and at the foot of every counter.
+ */
+function floorMaterial(lampGLSL: string, shade?: FloorShade) {
   return new THREE.ShaderMaterial({
     name: "astra-depato-floor",
     side: THREE.DoubleSide,
+    uniforms: shade ? { shadeMap: { value: shade.texture }, shadeBox: { value: shade.box } } : {},
+    defines: shade ? { FLOOR_SHADE: "" } : {},
     vertexShader: /* glsl */ `
       varying vec3 world;
       void main(){
@@ -1360,26 +1517,43 @@ function floorMaterial(lampGLSL: string) {
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 world;
+      #ifdef FLOOR_SHADE
+        uniform sampler2D shadeMap;
+        uniform vec4 shadeBox;
+      #endif
       ${astraNoiseGLSL}${lampGLSL}
       void main(){
         vec2 p = world.xz;
         vec3 V = normalize(cameraPosition-world);
         float dist = distance(world, cameraPosition);
-        float mott = noise(p*3.)*.3+noise(p*19.)*.24+noise(p*84.)*.46;
-        float grain = mix(hash(floor(p*390.)),.5,smoothstep(.002,.014,length(fwidth(p))));
-        vec2 gv = p/.72;
-        vec2 px = (.5-abs(fract(gv)-.5))/max(fwidth(gv),vec2(.0001));
-        float grout = 1.-smoothstep(.18,.84,min(px.x,px.y));
-        float tone = .8+.12*grain+.05*mott+.075*hash(floor(gv))-.17*grout;
-        vec3 tile = vec3(.225,.222,.215)*tone;
+        float px = length(fwidth(p));
+        vec2 gv = p/.6, id = floor(gv);
+        vec2 gp = (.5-abs(fract(gv)-.5))/max(fwidth(gv), vec2(.0001));
+        float joint = (1.-smoothstep(.5, 1.5, min(gp.x, gp.y)))*(1.-smoothstep(.006, .03, px));
+        float h = hash(id);
+        vec2 q = p+vec2(h*13.1, h*7.7);
+        float vein = noise(q*1.2+noise(q*.6)*2.2);
+        float veins = smoothstep(.46, .5, vein)*(1.-smoothstep(.5, .54, vein))*(1.-smoothstep(.01, .05, px));
+        float mott = noise(p*2.3)*.5+noise(p*11.)*.3+noise(p*47.)*.2;
+        float grain = mix(hash(floor(p*420.)), .5, smoothstep(.002, .014, px));
+        vec3 stone = vec3(.33,.305,.27)*(.9+.08*mott+.05*grain+.05*(h-.5));
+        stone = mix(stone, vec3(.4,.375,.34), veins*.35);
+        stone = mix(stone, vec3(.17,.155,.14), joint*.5);
         // Pools under each cased luminaire, a soft wash between the rows.
         float r = rowDist(p), a = alongDist(p);
-        float pool = exp(-r*r*.55-a*a*.18);
-        tile *= .5+.62*pool+.1*exp(-r*.6);
-        float fres = pow(1.-abs(V.y),3.);
-        tile += vec3(1.,.86,.62)*pool*(.02+.18*fres);
-        tile = mix(tile, vec3(1.,.985,.95)*.26, smoothstep(5.,48.,dist)*.33);
-        gl_FragColor = vec4(tile, 1.);
+        float pool = exp(-r*r*.4-a*a*.12);
+        stone *= .62+.42*pool+.08*exp(-r*.5);
+        float occ = 0.;
+        #ifdef FLOOR_SHADE
+          vec4 o = texture2D(shadeMap, (p-shadeBox.xy)/shadeBox.zw);
+          occ = clamp(o.r*.5+o.g*.42, 0., .82);
+          stone *= 1.-occ;
+        #endif
+        // Satin: a soft lamp sheen at grazing angles, held back where the floor is occluded.
+        float fres = pow(1.-abs(V.y), 4.);
+        stone += vec3(1.,.9,.74)*pool*(.015+.12*fres)*(1.-occ);
+        stone = mix(stone, vec3(1.,.985,.95)*.26, smoothstep(5.,48.,dist)*.33);
+        gl_FragColor = vec4(stone, 1.);
         #include <colorspace_fragment>
       }`,
   });
@@ -1392,31 +1566,155 @@ function floorMaterial(lampGLSL: string) {
 function counterMaterial(vertexColors: boolean) {
   const finish = rallyFinish("paint", 0xffffff, { vertexColors, name: vertexColors ? "astra-depato-flights" : "astra-depato-display" });
   const ivory = new THREE.Color(IVORY), mirror = new THREE.Color(MIRROR);
-  // Showcase walls (ivory boxes over 2 m, standing on the floor) are finished like the rally's piers and the
-  // store walls: a dark alloy skirt with a steel lip, the gold line and the navy band, by height up the box.
+  const code = (hex: number) => `distance(col, ${lin(hex)}) < .004`;
+  // Showcase walls (ivory boxes over 2 m, standing on the floor) are finished like the store walls: a slim dark
+  // bronze skirting with a champagne lip and a shadow-gap reveal, by height up the box.
+  // `face` is 1 on a box's two broad vertical faces (normal along its thin plan axis), `deep` its plan depth.
   finish.vertexShader = finish.vertexShader
-    .replace("varying vec3 col, n, world;", "varying vec3 col, n, world;\n      varying float rise, tall, across, wide;")
+    .replace("varying vec3 col, n, world;", "varying vec3 col, n, world;\n      varying float rise, tall, across, wide, deep, face, crossv;")
     .replace("vec4 local = vec4(position,1.);", `vec4 local = vec4(position,1.);
-        rise = 0.; tall = 0.; across = 0.; wide = 0.;
+        rise = 0.; tall = 0.; across = 0.; wide = 0.; deep = 0.; face = 0.; crossv = 0.;
         #ifdef USE_INSTANCING
           tall = length(instanceMatrix[1].xyz);
           rise = (position.y+.5)*tall;
           float sx = length(instanceMatrix[0].xyz), sz = length(instanceMatrix[2].xyz);
-          across = sx > sz ? position.x : position.z; wide = max(sx, sz);
+          across = sx > sz ? position.x : position.z; wide = max(sx, sz); deep = min(sx, sz);
+          crossv = sx > sz ? position.z : position.x;
+          face = sx > sz ? abs(normal.z) : abs(normal.x);
         #endif`);
   finish.fragmentShader = finish.fragmentShader
-    .replace("varying vec3 col, n, world;", "varying vec3 col, n, world;\n      varying float rise, tall, across, wide;")
+    .replace("varying vec3 col, n, world;", "varying vec3 col, n, world;\n      varying float rise, tall, across, wide, deep, face, crossv;")
     .replace("vec3 albedo = base*col;", `vec3 albedo = base*col;
         bool lamp = max(col.r, max(col.g, col.b)) > 1.01;
         bool mirror = tall > 0. && distance(col, vec3(${mirror.r.toFixed(4)},${mirror.g.toFixed(4)},${mirror.b.toFixed(4)})) < .02;
         if (tall > 2. && distance(col, vec3(${ivory.r.toFixed(4)},${ivory.g.toFixed(4)},${ivory.b.toFixed(4)})) < .02) {
-          float aa = max(fwidth(rise), .004);
-          albedo = mix(albedo, vec3(.051,.075,.087), 1.-smoothstep(.41-aa,.41+aa,rise));
-          albedo = mix(albedo, vec3(.5,.55,.55), smoothstep(.41-aa,.41+aa,rise)*(1.-smoothstep(.435-aa,.435+aa,rise)));
-          albedo = mix(albedo, vec3(.77,.42,.07), smoothstep(2.012-aa,2.012+aa,rise)*(1.-smoothstep(2.057-aa,2.057+aa,rise)));
-          albedo = mix(albedo, vec3(.05,.09,.2), smoothstep(2.087-aa,2.087+aa,rise)*(1.-smoothstep(2.237-aa,2.237+aa,rise)));
+          float aa = max(fwidth(rise), .003);
+          albedo = mix(albedo, vec3(.075,.058,.045), 1.-smoothstep(.1-aa,.1+aa,rise));
+          albedo = mix(albedo, vec3(.42,.35,.25), smoothstep(.1-aa,.1+aa,rise)*(1.-smoothstep(.108-aa,.108+aa,rise)));
+          albedo = mix(albedo, vec3(.07,.06,.05), smoothstep(2.2-aa,2.2+aa,rise)*(1.-smoothstep(2.212-aa,2.212+aa,rise)));
         }`)
-    .replace("c = mix(c, white*.26", `if (lamp) c = albedo;
+    .replace("c = mix(c, white*.26", `
+        // Finishes by code (astraDepato.ts LACQUER, CHAMPAGNE, PANEL_*), lit by the same store light as the paint.
+        vec3 Lk = (.28+roll*up)*bounced*(.93+wear);
+        vec3 sheenC = vec3(1.,.93,.82);
+        vec3 metalC = vec3(.5,.41,.28)*(.5+.32*bar)+sheenC*(.03+.14*strip+.2*f);
+        if (tall > 0. && ${code(CHAMPAGNE)}) c = metalC;
+        if (tall > 0. && ${code(LACQUER)}) {
+          c = albedo*Lk*(.9+.15*noise(vec2(p.y*30., (p.x+p.z)*2.)))+sheenC*(.02+.14*strip+.2*f);
+        }
+        float ptype = ${code(PANEL_WASHI)} ? 1. : ${code(PANEL_FLUTE)} ? 2. : ${code(PANEL_STONE)} ? 3. : ${code(PANEL_SLAT)} ? 4. : 0.;
+        if (ptype > 0. && tall > 0.) {
+          // A back board as framed joinery: u along it from its centre, rise up it; a tall back (a dining counter's,
+          // floor to fascia) keeps a lacquer dado behind the counter with a champagne rail at its top.
+          float u = across*wide, hw = wide*.5;
+          float au = max(fwidth(u), .0015), av = max(fwidth(rise), .0015);
+          float lo = tall > 1.6 ? .98 : 0.;
+          float edge = min(hw-abs(u), min(rise-lo, tall-rise));
+          float fw = clamp(min(wide, tall-lo)*.045, .012, .03);
+          vec3 field;
+          if (ptype < 1.5) {
+            // Washi lit softly from behind (brighter toward the middle) on a fine kumiko lattice.
+            float ku = abs(fract(u/.15+.5)-.5)*.15, kv = abs(fract((rise-lo)/.15+.5)-.5)*.15;
+            float kumiko = 1.-smoothstep(.0035, .0035+max(au, av), min(ku, kv));
+            float centreLit = smoothstep(0., .25, edge-fw);
+            vec3 paper = vec3(.74,.62,.45)*(.6+.3*centreLit)*(.97+.04*noise(vec2(u, rise)*40.));
+            field = mix(paper, vec3(.16,.11,.075)*Lk, kumiko*.85);
+          } else if (ptype < 2.5) {
+            // Fluted walnut: 32 mm flutes catching the light on their crowns, under a satin coat.
+            float prof = sin(fract(u/.032)*3.14159);
+            field = vec3(.072,.042,.026)*(.55+.6*prof)*Lk+sheenC*(.02+.1*strip*prof+.16*f);
+          } else if (ptype < 3.5) {
+            // Honed stone with drifting veins and shadow-gap joints every .6 m up.
+            float vein = noise(vec2(u, rise)*1.7+noise(vec2(u, rise)*.9)*1.6);
+            float v2 = smoothstep(.46,.5,vein)*(1.-smoothstep(.5,.54,vein));
+            vec3 st = vec3(.30,.275,.24)*(.92+.1*noise(vec2(u, rise)*6.));
+            st = mix(st, vec3(.42,.39,.35), v2*.4);
+            float j = abs(fract((rise-lo)/.6+.5)-.5)*.6;
+            st *= 1.-.6*(1.-smoothstep(.003, .003+av, j));
+            field = st*Lk+sheenC*.05*f;
+          } else {
+            // Oak slats, 65 mm, with dark reveals.
+            float sl = abs(fract(u/.065+.5)-.5)*.065;
+            float gap = 1.-smoothstep(.004, .004+au, sl);
+            vec3 oak = vec3(.33,.215,.12)*(.85+.3*noise(vec2(u*3., rise*40.)));
+            field = mix(oak*Lk, vec3(.03,.022,.016), gap);
+          }
+          // Fine bronze-champagne mullions dividing the board into bays of about half a metre.
+          float bays = max(1., floor(wide/.5+.5)), pitch = wide/bays;
+          float mm = abs(fract((u+hw)/pitch+.5)-.5)*pitch;
+          field = mix(field, metalC*.8, (1.-smoothstep(.006, .006+au, mm))*step(fw+.01, hw-abs(u)));
+          // A champagne frame lip with a dark bevel just inside it.
+          field = mix(field, field*.5, smoothstep(fw-av, fw+av, edge)*(1.-smoothstep(fw+.006, fw+.012, edge)));
+          field = mix(field, metalC, 1.-smoothstep(fw-av, fw+av, edge));
+          if (lo > 0.) {
+            vec3 dado = vec3(.05,.03,.021)*Lk+sheenC*(.02+.12*strip+.18*f);
+            field = mix(field, dado, 1.-smoothstep(lo-av, lo+av, rise));
+            field = mix(field, metalC, smoothstep(lo-.014-av, lo-.014+av, rise)*(1.-smoothstep(lo+.004-av, lo+.004+av, rise)));
+          }
+          // The board's edges and top: champagne.
+          c = mix(metalC, field, face);
+        }
+        if (!lamp && tall > .44 && tall < .96 && deep > .7 && wide > .95 && abs(N.y) < .5) {
+          // A counter body: a dark shadow reveal under its top with a soft lit line at its foot, a warm undercase
+          // glow falling down the face, a darker foot and a dark kick with a champagne line.
+          float below = tall-rise, ab = max(fwidth(rise), .0015);
+          float reveal = smoothstep(.016-ab, .016+ab, below)*(1.-smoothstep(.05-ab, .05+ab, below));
+          float line = smoothstep(.043-ab, .043+ab, below)*(1.-smoothstep(.05-ab, .05+ab, below));
+          float glow = exp(-max(below-.05, 0.)/.12)*step(.05, below);
+          c *= .62+.38*smoothstep(0., .22, rise);
+          c += albedo*vec3(1.,.8,.58)*.32*glow+vec3(1.,.86,.66)*.035*glow;
+          c = mix(c, vec3(.045,.034,.027)*Lk+sheenC*.04*f, 1.-smoothstep(.075-ab, .075+ab, rise));
+          c = mix(c, metalC, smoothstep(.075-ab, .075+ab, rise)*(1.-smoothstep(.084-ab, .084+ab, rise)));
+          c = mix(c, vec3(.028,.022,.018), reveal);
+          c = mix(c, vec3(1.,.87,.68)*.92, line*.8);
+        }
+        // Stock goods blocks (the phone's gift-paper blocks and powder beauty packs, by exact instance colour and a
+        // 14-24 cm height): a lid seam, crossed narrow ribbon, folded paper or an inset patch (no text), a top glint
+        // and a foot shadow, by listing colour so neighbours differ. Fixtures never carry these colours.
+        float gi = ${[...GIFT_WRAPS.map((h, k) => `${code(h)} ? ${k}.`), ...BEAUTY_PACKS.map((h) => `${code(h)} ? 10.`)].join(" : ")} : -1.;
+        if (!lamp && gi > -.5 && tall > .13 && tall < .25) {
+          bool gtop = N.y > .5;
+          if (gtop || abs(N.y) < .5) {
+            float hu = (gtop || face > .5) ? across*wide : crossv*deep;
+            float hv = gtop ? crossv*deep : rise;
+            float ga = max(fwidth(hu), .0015), gb = max(fwidth(hv), .0015);
+            float gt = gi > 9.5 ? 3. : mod(gi, 3.);
+            vec3 gc = c;
+            vec3 rib = dot(albedo, vec3(.33)) > .22 ? vec3(.06,.05,.04) : vec3(.5,.4,.26);
+            float rw = gt < 1.5 ? .008 : .005;
+            float ribU = 1.-smoothstep(rw-ga, rw+ga, abs(hu));
+            float ribV = 1.-smoothstep(rw-gb, rw+gb, abs(hv));
+            float seamAt = gt > 2.5 ? tall*.82 : tall*.7;
+            float seam = gtop ? 0. : 1.-smoothstep(.0025, .0025+gb, abs(rise-seamAt));
+            if (gt < .5) {
+              // Gift box: lid seam, ribbon crossed over the top and down each side.
+              gc = mix(gc, vec3(.02,.016,.013), seam*.8);
+              gc = mix(gc, rib, max(ribU, gtop ? ribV : 0.));
+            } else if (gt < 1.5) {
+              // Wrapped paper: an overlap fold with a crease shadow, one narrow ribbon band round the middle.
+              float lapU = wide*.22;
+              float lap = smoothstep(lapU-ga, lapU+ga, hu)*(1.-smoothstep(lapU+.03-ga, lapU+.03+ga, hu));
+              float crease = 1.-smoothstep(.002, .002+ga, abs(hu-lapU));
+              gc = mix(gc, gc*1.12+.02, lap*(gtop ? 0. : 1.));
+              gc = mix(gc, gc*.55, crease*.8*(gtop ? 0. : 1.));
+              float band = gtop ? ribU : 1.-smoothstep(rw-gb, rw+gb, abs(rise-tall*.5));
+              gc = mix(gc, rib, band);
+            } else {
+              // An inset off-white patch on the broad face, a hairline border, no lettering; beauty packs add a lid seam.
+              float pw = wide*(gt > 2.5 ? .22 : .2), ph0 = tall*(gt > 2.5 ? .2 : .28), ph1 = tall*(gt > 2.5 ? .66 : .72);
+              float pe = min(pw-abs(hu), min(rise-ph0, ph1-rise));
+              float patch = (1.-smoothstep(0., gb+ga, -pe))*step(.5, face)*(gtop ? 0. : 1.);
+              gc = mix(gc, vec3(.8,.76,.69)*Lk, patch);
+              gc = mix(gc, gc*.6, patch*(1.-smoothstep(.003, .003+gb+ga, pe)));
+              gc = mix(gc, vec3(.045,.036,.03), seam*.6*step(2.5, gt));
+            }
+            // A slight top glint and a darker foot where the block meets the case floor.
+            gc += sheenC*.07*exp(-pow((hu*4.+hv*3.)/.35, 2.))*(gtop ? 1. : 0.);
+            gc *= gtop ? 1. : .6+.4*smoothstep(0., .03, rise);
+            c = gc;
+          }
+        }
+        if (lamp) c = albedo;
         if (mirror) {
           // Pale glass: the lit store above it reflected lighter at the top, two diagonal sheens that slide as the
           // eye moves, and a dark bevel where it meets the ivory board.

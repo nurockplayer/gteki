@@ -298,10 +298,87 @@ export function b1HallTriangles(mesh: THREE.Mesh, surface: "floor" | "ceiling"):
  */
 const STONE_GAIN = { desktop: new THREE.Vector3(0.74, 0.8, 0.88), phone: new THREE.Vector3(0.92, 0.92, 0.94) };
 
-function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform> }, gain: THREE.Vector3) {
+/** Contact occlusion at the feet of Central B1's piers: mask texel, reach from the face, seam strength (crease + broad). */
+const CONTACT = { texel: 0.125, crease: 0.3, reach: 0.75, creaseGain: 0.28, broadGain: 0.17, minTop: 1.8 } as const;
+type ContactMask = { map: THREE.DataTexture; axis: THREE.Vector2; box: [number, number, number, number]; floorY: number; feet: number };
+
+/**
+ * Soft floor-side contact occlusion along the feet of `mesh`'s vertical faces (the PLATEAU piers and barriers) that
+ * stand on `hall`'s datum and rise at least CONTACT.minTop: each face is cut 8 cm above the floor (the gate
+ * thresholds' tolerance) and the cut, the measured footprint, is baked once into an R8 distance mask over the hall
+ * in hall coordinates, darkest at the seam and gone by CONTACT.reach. The stone overlay samples it only on the
+ * datum floor it already covers, so holes, steps and other levels are never darkened. Null when no face stands there.
+ */
+function contactMask(mesh: THREE.Mesh, hall: HallRect & { floorY: number }): ContactMask | null {
+  const { floorY } = hall, cut = floorY + 0.08, { texel, crease, reach } = CONTACT;
+  mesh.updateWorldMatrix(true, false);
+  const pos = mesh.geometry.attributes.position as THREE.BufferAttribute, index = mesh.geometry.index;
+  const count = index ? index.count : pos.count;
+  const w = Math.ceil((hall.along[1] - hall.along[0]) / texel), h = Math.ceil((hall.across[1] - hall.across[0]) / texel);
+  const data = new Uint8Array(w * h);
+  const smooth = (t: number) => { const s = Math.min(1, Math.max(0, t)); return s * s * (3 - 2 * s); };
+  const n = new THREE.Vector3(), e = new THREE.Vector3();
+  let feet = 0;
+  for (let i = 0; i + 2 < count; i += 3) {
+    const tri = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
+    const [a, b, d] = tri as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    if (Math.min(a.y, b.y, d.y) >= cut || Math.max(a.y, b.y, d.y) < floorY + CONTACT.minTop) continue;
+    n.subVectors(b, a).cross(e.subVectors(d, a));
+    if (n.lengthSq() < 1e-10 || Math.abs(n.normalize().y) > 0.05) continue;
+    // The face's footprint: where it crosses the cut (two edges of a vertical triangle).
+    const ends: Array<[number, number]> = [];
+    for (let k = 0; k < 3; k++) {
+      const p = tri[k]!, q = tri[(k + 1) % 3]!;
+      if ((p.y < cut) === (q.y < cut)) continue;
+      const t = (cut - p.y) / (q.y - p.y);
+      ends.push(hallCoords(hall, p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t));
+    }
+    if (ends.length !== 2) continue;
+    const [[u0, v0], [u1, v1]] = ends as [[number, number], [number, number]];
+    const i0 = Math.max(0, Math.floor((Math.min(u0, u1) - reach - hall.along[0]) / texel));
+    const i1 = Math.min(w - 1, Math.ceil((Math.max(u0, u1) + reach - hall.along[0]) / texel));
+    const j0 = Math.max(0, Math.floor((Math.min(v0, v1) - reach - hall.across[0]) / texel));
+    const j1 = Math.min(h - 1, Math.ceil((Math.max(v0, v1) + reach - hall.across[0]) / texel));
+    if (i0 > i1 || j0 > j1) continue;
+    feet++;
+    const du = u1 - u0, dv = v1 - v0, len2 = du * du + dv * dv;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const u = hall.along[0] + (i + 0.5) * texel, v = hall.across[0] + (j + 0.5) * texel;
+      const t = len2 > 1e-12 ? Math.min(1, Math.max(0, ((u - u0) * du + (v - v0) * dv) / len2)) : 0;
+      const dist = Math.hypot(u - u0 - du * t, v - v0 - dv * t);
+      if (dist >= reach) continue;
+      const k = 1 - smooth(dist / crease);
+      const m = Math.round((CONTACT.creaseGain * k * k + CONTACT.broadGain * (1 - smooth(dist / reach))) * 255);
+      if (m > data[j * w + i]!) data[j * w + i] = m;
+    }
+  }
+  if (!feet) return null;
+  const map = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.UnsignedByteType);
+  Object.assign(map, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, unpackAlignment: 1, name: "astra-ikb-contact" });
+  map.needsUpdate = true;
+  return { map, axis: hall.axis, box: [hall.along[0], hall.across[0], hall.along[0] + w * texel, hall.across[0] + h * texel], floorY, feet };
+}
+
+function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform> }, gain: THREE.Vector3, contact?: ContactMask | null) {
+  const contactUniforms = contact ? {
+    contactMap: { value: contact.map }, contactAxis: { value: contact.axis.clone() },
+    contactBox: { value: new THREE.Vector4(...contact.box) }, contactFloor: { value: contact.floorY },
+  } : {};
+  const contactGLSL = contact ? /* glsl */ `
+      uniform sampler2D contactMap;
+      uniform vec2 contactAxis;
+      uniform vec4 contactBox;
+      uniform float contactFloor;
+      // The pier-foot mask, only on the datum floor inside its hall (0 elsewhere: never past its edge).
+      float contactAt(vec3 w){
+        vec2 h = vec2(dot(w.xz, contactAxis), dot(w.xz, vec2(-contactAxis.y, contactAxis.x)));
+        vec2 uv = (h-contactBox.xy)/(contactBox.zw-contactBox.xy);
+        if (any(lessThan(uv, vec2(0.))) || any(greaterThan(uv, vec2(1.))) || abs(w.y-contactFloor) > .1) return 0.;
+        return texture2D(contactMap, uv).r;
+      }` : "";
   return new THREE.ShaderMaterial({
     name: "astra-ikb-stone",
-    uniforms: { ...fade.uniforms, gain: { value: gain } },
+    uniforms: { ...fade.uniforms, gain: { value: gain }, ...contactUniforms },
     vertexShader: /* glsl */ `
       varying vec3 world;
       void main(){
@@ -313,13 +390,18 @@ function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform
       uniform vec3 gain;
       ${fade.glsl}
       ${astraNoiseGLSL}
+      ${contactGLSL}
       void main(){
         vec2 p = world.xz;
         // Slabs vary a little in tone, like honed granite; the cloud is broad, never a pattern.
         float cloud = noise(p*.35)*.6+noise(p*1.7)*.4;
-        vec3 g = mix(vec3(1.), gain*(.95+.09*cloud), astraFade(p));
-        // Blend: floor*(rgb + alpha) = floor*g, which may lift a channel above 1 on an 8-bit target too.
-        gl_FragColor = vec4(g-.5, .5);
+        float fade = astraFade(p);
+        vec3 g = mix(vec3(1.), gain*(.95+.09*cloud), fade);
+        ${contact ? "g *= 1.-contactAt(world)*fade;" : ""}
+        // Blend: floor*(rgb + alpha) = floor*g, which may lift a channel above 1 on an 8-bit target too. Alpha is
+        // .5 unless a contact shadow takes g below it (an 8-bit target clamps a negative rgb).
+        float a = min(.5, min(g.r, min(g.g, g.b)));
+        gl_FragColor = vec4(g-a, a);
       }`,
     transparent: true,
     depthWrite: false,
@@ -526,9 +608,14 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     ...hallTriangles(floor, EAST_B1, (n, y) => n.y > 0.95 && y > floorY - 0.15 && y < EAST_B1.floorY + 0.06),
   ];
   if (stoneTris.length) {
-    const material = stoneTint(rectFade(rect), gain);
+    // Ground the PLATEAU piers: contact occlusion along their measured feet on Central B1's datum floor.
+    const barriers = byRole.get("barriers");
+    const contact = barriers ? contactMask(barriers, CENTRAL_B1) : null;
+    if (contact) owned.push(contact.map);
+    const material = stoneTint(rectFade(rect), gain, contact);
     owned.push(material);
     const stone = overlay(stoneTris, material, "astra-ikb-stone", 0.9);
+    if (contact) stone.userData.astraIkbContactFeet = contact.feet;
     root.attach(stone);
     added.push(stone);
   }

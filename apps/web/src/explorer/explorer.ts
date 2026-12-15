@@ -650,7 +650,8 @@ export class Explorer {
     this.orbit.maxPolarAngle = Math.PI * 0.49;
     this.orbit.screenSpacePanning = false;
     // Any user orbit, pan or zoom ends automatic refitting on resize.
-    this.orbit.addEventListener("start", () => { this.framed = null; this.framedPts = null; });
+    // A door close-up's cutaway near plane goes with it (its POI hush stays until another framing or mode).
+    this.orbit.addEventListener("start", () => { this.framed = null; this.framedPts = null; this.resetCloseUpNear(); });
 
     this.catVerbBar = this.previewNext && this.catAvatar ? this.buildCatVerbBar() : null;
     this.input = new Input(this.renderer.domElement, host, this.catVerbBar ? (event) => {
@@ -2058,6 +2059,7 @@ export class Explorer {
     this.routablePts = [];
     this.framed = null;
     this.framedPts = null;
+    this.setDoorCloseUp(null);
     this.walkable = [];
     this.colliders = [];
     this.cameraBlockers = [];
@@ -2113,11 +2115,15 @@ export class Explorer {
    * draws) in overview mode, so it fills about OVERVIEW_FILL of the viewport's shorter side (see
    * overviewFraming.ts). The viewing direction is kept; a resize refits until the user moves the camera.
    */
-  frameAll(box?: THREE.Box3): void {
+  frameAll(box?: THREE.Box3, closeUp?: { center: THREE.Vector3; radius: number; offset: THREE.Vector3 }): void {
     const b = (box ?? this.routableBox ?? this.contextBox()).clone();
     if (b.isEmpty()) b.set(new THREE.Vector3(-50, -10, -50), new THREE.Vector3(50, 10, 50));
     this.setMode("overview");
     this.framed = b;
+    // A store-door close-up (2026-12-16 JST) lives only with this box: any other framing drops its direction.
+    this.setDoorCloseUp(box && closeUp && closeUp.radius > 0 && closeUp.offset.lengthSq() > 0
+      ? { box: b, center: closeUp.center.clone(), radius: closeUp.radius, offset: closeUp.offset.clone().normalize() }
+      : null);
     this.framedPts = box ? null : this.routablePts;
     this.camera.near = 0.1;
     this.fitOverview();
@@ -2284,6 +2290,7 @@ export class Explorer {
     // there the free-area fit wins, otherwise this minimum grows the network underneath the sheet (#385).
     const sheetOpen = this.sheetInset(this.host.getBoundingClientRect()) > 0;
     const share = w <= PHONE_MAX_PX && !sheetOpen && (free.w < w || free.h < h) ? OVERVIEW_MIN_VIEWPORT_SHARE : 0;
+    if (this.doorCloseUp?.box === this.framed && w > 0 && h > 0) { this.fitCloseUp(this.doorCloseUp, free); return; }
     const pose = frameBounds(
       this.framed,
       { fovDeg: this.camera.fov, aspect: this.camera.aspect, near: this.camera.near, viewport: { w, h }, free, points: this.framedPts ?? undefined, minViewportShare: share },
@@ -2299,8 +2306,79 @@ export class Explorer {
     this.orbit.update();
   }
 
+  /** The store-door close-up set by `frameAll(box, closeUp)`; valid only while `framed` is that box. */
+  private doorCloseUp: { box: THREE.Box3; center: THREE.Vector3; radius: number; offset: THREE.Vector3 } | null = null;
+  /** The close-up moved the near plane past a barrier (only `fitCloseUp` sets it). */
+  private closeUpNear = false;
+
+  /**
+   * Set or drop the door close-up. While it is set the station's POI labels step aside (class on the label layer,
+   * styled with the store atlas), so no other label floats over the chosen door; any other framing, leaving the
+   * overview or a station change brings them back. Dropping it also returns the near plane the close-up moved.
+   */
+  private setDoorCloseUp(c: { box: THREE.Box3; center: THREE.Vector3; radius: number; offset: THREE.Vector3 } | null): void {
+    this.doorCloseUp = c;
+    // Headless fixtures may run without a label layer.
+    this.labels?.domElement?.classList.toggle("door-close-up", c !== null);
+    if (!c) this.resetCloseUpNear();
+  }
+
+  /** The close-up's near plane goes back to the overview's own once the user moves the camera or the close-up ends. */
+  private resetCloseUpNear(): void {
+    if (!this.closeUpNear) return;
+    this.closeUpNear = false;
+    this.camera.near = 0.1;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /**
+   * Store-door close-up: the door block (sill to the top of its label, `radius` as its half-extent on screen) fills
+   * 0.8 of the free area's limiting axis, seen along its own offset (outside the door, a little to one side and
+   * above) and centred in the free area; refits on resize like the overview. Only the free area counts here (no
+   * phone minimum share): the label must not slide under the panel. When station geometry (a railing, a pillar, the
+   * ceiling over a B1 passage) stands between the camera and the door, the near plane is moved just past it, a
+   * camera cutaway that keeps the authored direction and the framing; nothing in the scene changes.
+   */
+  private fitCloseUp(c: { center: THREE.Vector3; radius: number; offset: THREE.Vector3 }, free: ViewRect): void {
+    const { w, h } = this.viewSize;
+    const aspect = this.camera.aspect;
+    const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
+    const fill = 0.8;
+    // A sliver of free area (a phone with an open sheet) still keeps the door readable.
+    const floor = 0.32 * Math.min(w, h) / h;
+    const goal = Math.max(1e-3, Math.min(Math.max(fill * (free.w / w) * aspect, floor), Math.max(fill * (free.h / h), floor)));
+    const distance = Math.max(c.radius / (tanV * goal), c.radius + 0.1);
+    const forward = c.offset.clone().negate();
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const up = new THREE.Vector3().crossVectors(right, forward).normalize();
+    const cx = (2 * (free.x + free.w / 2)) / w - 1;
+    const cy = 1 - (2 * (free.y + free.h / 2)) / h;
+    // Pan the look target so the door sits at the free area's centre; the direction stays the door's.
+    const target = c.center.clone().addScaledVector(right, -cx * distance * tanV * aspect).addScaledVector(up, -cy * distance * tanV);
+    this.orbit.target.copy(target);
+    this.camera.position.copy(target).addScaledVector(c.offset, distance);
+    // Cutaway: cast from just outside the door towards the camera; the first surface met (the one nearest the door)
+    // and everything between it and the camera fall in front of the near plane. The door block itself stays behind it.
+    let near = 0.1;
+    const start = 1.2, reach = distance - start;
+    if (reach > 0 && this.cameraTargets.length > 0) {
+      this.ray.set(c.center.clone().addScaledVector(c.offset, start), c.offset);
+      this.ray.near = 0;
+      this.ray.far = reach;
+      const hit = castCamera(this.ray, this.cameraTargets, this.cameraSides)[0];
+      if (hit) near = THREE.MathUtils.clamp(reach - hit.distance + 0.25, 0.1, Math.max(0.1, distance - c.radius - 0.3));
+    }
+    this.camera.near = near;
+    this.closeUpNear = near !== 0.1;
+    this.camera.far = overviewFar(distance, c.radius);
+    this.camera.updateProjectionMatrix();
+    this.orbit.update();
+  }
+
   setMode(mode: ExplorerMode): void {
     if (this.mode === mode) return;
+    // Leaving the overview ends a door close-up: POI labels return and the near plane is the overview's again.
+    if (mode !== "overview" && this.doorCloseUp) this.setDoorCloseUp(null);
     if (mode === "overview" && this.openingOrigin === "c_g2") this.setOpeningShot(null);
     const previous = this.mode;
     this.arrivalState = "ended";

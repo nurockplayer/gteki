@@ -32,7 +32,7 @@ type Harness = {
   routeToAtlasGate: (generation: number, storeId: string) => void;
   atlasGate: (generation: number, storeId: string) => { name: { ja: string; en: string } } | null;
   closeAtlas: (opts?: { focus?: boolean; reframe?: boolean }) => void;
-  showAtlasDoor: (a: unknown, index: number) => void;
+  showAtlasDoor: (a: unknown, index: number, full?: boolean) => void;
   closeAtlasAccess: (generation: number) => void;
   setOrigin: (o: Origin) => void;
   setDestination: (p: Poi) => void;
@@ -61,7 +61,13 @@ function app(): Harness {
   a.s.loaded = { key: "ikebukuro", bundle } as Harness["s"]["loaded"];
   a.s.router = createRouter(bundle);
   a.stationReady = true;
+  // A real scene with the directory's named world overlay: setAtlasPlatesVisible looks it up by name.
+  const scene = new THREE.Scene();
+  const plates = new THREE.Group();
+  plates.name = "store-atlas";
+  scene.add(plates);
   a.explorer = {
+    scene,
     refitOverview: vi.fn(), clearRoute: vi.fn(), showRoute: vi.fn(), focusPoints: vi.fn(), showPois: vi.fn(), frameAll: vi.fn(),
     setPanel: vi.fn(), stopGuide: vi.fn(), connectorRoutePaths: () => null, navmeshRoutePaths: () => null, currentMode: "overview",
   };
@@ -93,6 +99,8 @@ function openAtlas(a: Harness, selection: { storeId: string | null; level: strin
 }
 
 const label = (a: Harness, id: string) => a.root.querySelector<HTMLElement>(`.gteki-labels .poi-label[data-poi="${id}"]`)!;
+/** The directory's world overlay in the mock explorer's scene (visible = shown through the station shell). */
+const platesVisible = (a: Harness) => (a.explorer as { scene: THREE.Scene }).scene.getObjectByName("store-atlas")!.visible;
 const marked = (a: Harness) => [...a.root.querySelectorAll<HTMLElement>(".gteki-labels .atlas-exit-target")].map((l) => l.dataset.poi);
 
 describe("store atlas exit label mark", () => {
@@ -275,8 +283,13 @@ describe("store atlas route handoff", () => {
 
 describe("store atlas entrance card and interior cleanup", () => {
   // A real Box3 per door (showAtlasDoor clones it before framing), distinct so door 0 and door 1 frame differently.
-  type Overlay = { box: THREE.Box3; dispose: ReturnType<typeof vi.fn> };
-  const overlay = (door = 0): Overlay => ({ box: new THREE.Box3(new THREE.Vector3(door, 0, 0), new THREE.Vector3(door + 1, 1, 1)), dispose: vi.fn() });
+  // Like the real overlay, each one carries its own selected close-up; the test only follows that object by identity.
+  type Overlay = { box: THREE.Box3; closeUp: { center: THREE.Vector3; radius: number; offset: THREE.Vector3 } | null; dispose: ReturnType<typeof vi.fn> };
+  const overlay = (door = 0): Overlay => ({
+    box: new THREE.Box3(new THREE.Vector3(door, 0, 0), new THREE.Vector3(door + 1, 1, 1)),
+    closeUp: { center: new THREE.Vector3(door, 1, 0), radius: 2, offset: new THREE.Vector3(0, 0, 1) },
+    dispose: vi.fn(),
+  });
   const access = { doors: [{ level: "1F", name: { ja: "入口A", en: "Door A" }, point: [0, 0, 0] }, { level: "B1", name: { ja: "入口B", en: "Door B" }, point: [1, 0, 1] }] };
 
   it("swaps the door overlay, frames it, and on return disposes it and frames the kept floor without touching the route", () => {
@@ -289,16 +302,52 @@ describe("store atlas entrance card and interior cleanup", () => {
     Object.assign(a.atlas as object, { view: { select, avoid: vi.fn(), dispose: vi.fn() }, access: { data: access, mount, view: null, door: 0 } });
     const frameAll = (a.explorer as { frameAll: ReturnType<typeof vi.fn> }).frameAll;
     const before = { origin: a.s.origin, destination: a.s.destination, route: a.s.route };
+    expect(platesVisible(a)).toBe(true);
     a.showAtlasDoor(a.atlas, 0);
     a.showAtlasDoor(a.atlas, 1);
+    // Close up, the directory's plates step aside.
+    expect(platesVisible(a)).toBe(false);
     expect(mount.mock.calls.map((c) => (c as unknown[])[2])).toEqual([0, 1]);
     expect(made[0]!.dispose).toHaveBeenCalledTimes(1);
-    expect(frameAll).toHaveBeenLastCalledWith(made[1]!.box);
+    // The door alone is framed with its own selected close-up (the same object the overlay supplied).
+    const doorCall = frameAll.mock.lastCall as unknown[];
+    expect(doorCall[0]).toEqual(made[1]!.box);
+    expect(doorCall[1]).toBe(made[1]!.closeUp);
+    expect(doorCall[1]).not.toBe(made[0]!.closeUp);
     a.closeAtlasAccess(g);
+    expect(platesVisible(a)).toBe(true);
     expect(made[1]!.dispose).toHaveBeenCalledTimes(1);
     expect((a.atlas as { access: unknown }).access).toBeNull();
     expect(select).toHaveBeenLastCalledWith(store.id, "3F");
+    // The kept floor returns to the ordinary one-argument framing: no door close-up carried over.
     expect(frameAll).toHaveBeenLastCalledWith(floorBox);
+    expect((frameAll.mock.lastCall as unknown[]).length).toBe(1);
+    expect({ origin: a.s.origin, destination: a.s.destination, route: a.s.route }).toEqual(before);
+  });
+
+  it("frames the full approach with the ordinary overview, not the door close-up", () => {
+    const a = app();
+    const g = openAtlas(a, { storeId: store.id, level: "3F" });
+    const made: Overlay[] = [];
+    const mount = vi.fn((_scene: unknown, _data: unknown, door: number) => { const o = overlay(door); made.push(o); return o; });
+    const approach = [[0, 0, 0], [0, 0, -12]];
+    Object.assign(a.atlas as object, { view: { select: vi.fn(() => ({ isEmpty: () => false })), avoid: vi.fn(), dispose: vi.fn() }, access: { data: { ...access, approach }, mount, view: null, door: 0, full: false } });
+    const frameAll = (a.explorer as { frameAll: ReturnType<typeof vi.fn> }).frameAll;
+    const before = { origin: a.s.origin, destination: a.s.destination, route: a.s.route };
+    a.showAtlasDoor(a.atlas, 0, true);
+    const call = frameAll.mock.lastCall as unknown[];
+    expect(call[1]).toBeUndefined();
+    expect(call[1]).not.toBe(made[0]!.closeUp);
+    // The full approach keeps the plates visible; the near door hides them again.
+    expect(platesVisible(a)).toBe(true);
+    // The whole approach joins the framed box.
+    expect((call[0] as THREE.Box3).containsPoint(new THREE.Vector3(0, 0, -12))).toBe(true);
+    // Back to the door alone: the close-up applies again.
+    a.showAtlasDoor(a.atlas, 0);
+    expect((frameAll.mock.lastCall as unknown[])[1]).toBe(made[1]!.closeUp);
+    expect(platesVisible(a)).toBe(false);
+    a.closeAtlasAccess(g);
+    expect(platesVisible(a)).toBe(true);
     expect({ origin: a.s.origin, destination: a.s.destination, route: a.s.route }).toEqual(before);
   });
 
@@ -333,7 +382,9 @@ describe("store atlas entrance card and interior cleanup", () => {
     const view = overlay();
     const interior = { close: vi.fn() };
     Object.assign(a.atlas as object, { access: { data: access, mount: vi.fn(), view, door: 0 }, interior });
+    (a.explorer as { scene: THREE.Scene }).scene.getObjectByName("store-atlas")!.visible = false;
     a.closeAtlas({ focus: false, reframe: false });
+    expect(platesVisible(a)).toBe(true);
     expect(view.dispose).toHaveBeenCalledTimes(1);
     expect(interior.close).toHaveBeenCalledTimes(1);
     expect(a.atlas).toBeNull();

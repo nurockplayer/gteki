@@ -7,7 +7,9 @@
  * from the station's exact layout provider (`ikebukuroDepatoLayouts`, Shinjuku `layouts`) against a private clone
  * of the station bundle with the preview store nodes composed in. Nothing here touches the live explorer: not its
  * bundle, scene, avatar, renderer or route. Dressing reuses the explorer's Astra kit (`dressDepato`, `AstraSkin`,
- * the film pass) so the room reads like the shipped stores; small product vignettes and contact shadows are added
+ * the film pass) so the room reads like the shipped stores (2026-12-16 JST: plaster ceiling, limestone floor with
+ * per-floor contact occlusion, lacquer counters with undercase glow, framed joinery backs; all in astraDepato.ts,
+ * look only); small product vignettes and contact shadows are added
  * only on bare counter tops found in the floor's own geometry (storeInteriorGoods.ts). Viewpoints come from the
  * plan and are validated by rays against the floor's collision, framed from each counter's shopper side as its
  * display boards show it (storeInteriorViews.ts).
@@ -162,7 +164,9 @@ export async function mountStoreInterior(
     host.append(canvas);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(source.day ? 0x2b231c : 0x1b1a1f);
+    // Beyond the room (well openings, unbuilt plate edges): a deep warm neutral close to the plaster ceiling's
+    // shaded tone, so gaps read as shadow rather than a coloured void.
+    scene.background = new THREE.Color(source.day ? 0x2a241f : 0x1d1b1c);
     const camera = new THREE.PerspectiveCamera(60, 1, 0.08, 260);
     camera.rotation.order = "YXZ";
 
@@ -303,8 +307,9 @@ export async function mountStoreInterior(
     toneKeptMaterials(holder);
 
     // Warm diffuse store light for the lit materials (shoppers, goods); the Astra finishes carry their own pools.
-    const hemi = new THREE.HemisphereLight(0xfff1dc, 0x5b4838, 1.35);
-    const key = new THREE.DirectionalLight(0xffe2bc, 1.3);
+    // The key matches the dresser's neutral warm store lamps (about 3500 K); the ground bounce is the limestone's.
+    const hemi = new THREE.HemisphereLight(0xfff1dc, 0x5e4c3c, 1.35);
+    const key = new THREE.DirectionalLight(0xffe6c8, 1.3);
     const fill = new THREE.DirectionalLight(0xdfe8ff, 0.35);
     scene.add(hemi, key, key.target, fill, fill.target);
     const aimLights = (eye: Vec3) => {

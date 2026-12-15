@@ -80,9 +80,15 @@ const vertexShader = /* glsl */ `
   #include <clipping_planes_pars_vertex>
   varying vec3 col, n, world;
   varying vec2 vUv;
+  #ifdef EXIT_PART
+    varying vec3 loc, ln;
+  #endif
   void main(){
     vec4 local = vec4(position,1.);
     vec3 nrm = normal;
+    #ifdef EXIT_PART
+      loc = position; ln = normal;
+    #endif
     #ifdef USE_INSTANCING
       local = instanceMatrix*local;
       nrm = mat3(instanceMatrix)*nrm;
@@ -104,6 +110,60 @@ const vertexShader = /* glsl */ `
 
 type Uniforms = { lamps: { value: THREE.Vector4[] } };
 
+type ExitPart = "landing" | "tread" | "nosing" | "enamel" | "trim" | "steel" | "glass";
+
+/**
+ * Exit 1 kit detail per authored GLB material (exit-look.ts loadExitOpening names), in the kit's own frame:
+ * `vUv` is the authored tile uv in metres (exit-look.ts module .43 × .47 m), `loc`/`ln` the mesh-local position and
+ * normal (x across the stair, mirrored at 0 like the wall strips; y up; z along the run). Every fine pattern fades
+ * out by its fwidth before it can shimmer. Shading only: no geometry, text or signs.
+ */
+function exitPartGLSL(part: ExitPart) {
+  // Recessed joint coverage on a grid of `size` metres over `q`, `half` metres wide, faded at distance.
+  const joints = (q: string, size: string, half: string, dq = q) => `
+    vec2 g = ${q}/${size}, w = fwidth(${dq})+1e-4;
+    vec2 m = (.5-abs(fract(g)-.5))*${size};
+    vec2 jl = 1.-smoothstep(${half}-.5*w, ${half}+w, m);
+    float joint = max(jl.x,jl.y)*(1.-.6*smoothstep(.01,.04,max(w.x,w.y)));`;
+  switch (part) {
+    // Flamed granite slabs two modules long in running bond: own tone per slab, dark recessed joints, fine grain,
+    // a faint satin catch of the canopy light at grazing angles.
+    case "landing": return `
+      vec2 q = vUv+vec2(.43*mod(floor(vUv.y/.47),2.),0.);
+      ${joints("q", "vec2(.86,.47)", ".0025", "vUv")}
+      float grain = mix(noise(vUv*48.)*.6+noise(vUv*130.)*.4, .5, smoothstep(.003,.015,max(w.x,w.y)));
+      c *= (.86+.16*hash(floor(g)+7.)+.1*grain)*(1.-.5*joint);
+      c += vec3(1.,.86,.68)*.05*f*(1.-joint);`;
+    // Treads on the authored module: subdued fine aggregate, tighter joints.
+    case "tread": return `
+      ${joints("vUv", "vec2(.43,.47)", ".002")}
+      float agg = mix(smoothstep(.55,.8,noise(vUv*170.))-.6*smoothstep(.6,.85,noise(vUv*230.+9.)), .1, smoothstep(.002,.008,max(w.x,w.y)));
+      c *= (.9+.05*hash(floor(g))+.14*agg)*(1.-.35*joint);`;
+    // Anti-slip insert: ribs parallel to the nosing edge (along the run on the top face, up the face), grit glint.
+    case "nosing": return `
+      float r = (abs(ln.y) > .5 ? loc.z : loc.y)/.011, rw = fwidth(r);
+      float rib = mix(smoothstep(.25,.25+rw,abs(fract(r)-.5)), .5, smoothstep(.3,.9,rw));
+      c *= .7+.5*rib;
+      c += vec3(1.,.9,.75)*.05*f*rib;`;
+    // Porcelain enamel panels 0.9 × 1.2 m, centred on the stair axis: slight tone per panel, soft pillowing, glossy
+    // street and strip reflections, and stainless reveal channels in the joints.
+    case "enamel": return `
+      vec2 q = abs(ln.x) > abs(ln.z) ? vec2(loc.z, loc.y) : vec2(abs(loc.x), loc.y);
+      ${joints("q", "vec2(.9,1.2)", ".004")}
+      c *= (.95+.07*hash(floor(g)+3.))*(.95+.05*smoothstep(0.,.1,min(m.x,m.y)));
+      c += fill*(.03+.12*strip)+shopGlow(R)*.08*(.3+f);
+      c = mix(c, c*.3+vec3(.62,.68,.72)*(.04+.3*strip+.2*f), joint);`;
+    // Glass: cool grazing sheen and the canopy light caught along the pane, widened where it would alias.
+    case "glass": return `
+      float k = mix(10., 3., smoothstep(.04,.35,length(fwidth(R))));
+      c += vec3(.75,.85,1.)*.18*f+vec3(1.,.88,.7)*.14*pow(max(R.y,0.),k);`;
+    // Stainless rails and posts: a crisp warm canopy highlight (energy-kept as it widens) and a grazing rim.
+    default: return `
+      float k = mix(28., 5., smoothstep(.04,.35,length(fwidth(R))));
+      c += vec3(1.,.9,.74)*(.3*pow(max(R.y,0.),k)*k/28.+.25*f*f);`;
+  }
+}
+
 /** The rally's outdoor finish (kit.ts finishMaterial, night) in world metres, lit by the street lamps. */
 function streetFinish(finish: StreetFinish, color: THREE.ColorRepresentation, shared: Uniforms, opts: {
   map?: THREE.Texture | null; vertexColors?: boolean; tint?: boolean; name?: string; side?: THREE.Side; uplight?: number; hazeFar?: number;
@@ -114,10 +174,13 @@ function streetFinish(finish: StreetFinish, color: THREE.ColorRepresentation, sh
    * and its `userData.openingNearClip`, so `collectOpeningClips` still finds the Exit 1 handrail after the swap.
    */
   clip?: THREE.Material;
+  /** An Exit 1 kit material: adds its exitPartGLSL detail (only these shaders get the kit-frame varyings). */
+  part?: ExitPart;
 } = {}) {
-  const glass = finish === "glass", textured = !!opts.map;
+  const glass = finish === "glass", textured = !!opts.map, part = opts.part;
   const material = new THREE.ShaderMaterial({
     name: opts.name ?? `astra-street-${finish}`,
+    ...(part ? { defines: { EXIT_PART: 1 } } : {}),
     uniforms: { ...shared, base: { value: new THREE.Color(color) }, ...(textured ? { map: { value: opts.map } } : {}) },
     vertexColors: !!opts.vertexColors,
     transparent: glass,
@@ -130,6 +193,7 @@ function streetFinish(finish: StreetFinish, color: THREE.ColorRepresentation, sh
       varying vec2 vUv;
       uniform vec3 base;
       ${textured ? "uniform sampler2D map;" : ""}
+      ${part ? "varying vec3 loc, ln;" : ""}
       ${lightGLSL}
       void main(){
         #include <clipping_planes_fragment>
@@ -158,6 +222,7 @@ function streetFinish(finish: StreetFinish, color: THREE.ColorRepresentation, sh
           c = mix(albedo, fill, .12+strip*.29+f*.44)+lampLight(p,N)*.08+shopGlow(R)*(.05+.22*f);
           // Depth: the pane darkens toward its foot, where the stair and the street behind it fall into shadow.
           c *= .82+.18*smoothstep(-.2,2.6,p.y);` : ""}
+        ${part ? `{${exitPartGLSL(part)}}` : ""}
         c = haze(c, dist, 8., ${(opts.hazeFar ?? 150).toFixed(1)}, .86);
         gl_FragColor = vec4(c, ${glass ? `${(opts.glassAlpha?.[0] ?? .21).toFixed(3)}+f*${(opts.glassAlpha?.[1] ?? .43).toFixed(3)}` : "1."});
         #include <colorspace_fragment>
@@ -303,21 +368,35 @@ function facadeMaterial(style: number, shared: Uniforms) {
           float mb = along/(1.+.9*uh);
           float mull = smoothstep(.0,.025+2.*fwidth(mb),abs(fract(mb)-.5)*2.-.95);
           vec3 frame = (${lin(0x21313b)})*L+vec3(.75,.91,1.)*.05*f+shopGlow(R)*.03;
-          // Interior seen through the glass about 1.4 m deep (a cheap interior offset, no extra pass): ceiling
-          // downlights pool along the glazing and fall off toward the floor; display blocks of varied height stand
-          // dark against the lit back wall and slide behind the mullions as the eye moves.
-          float vn = max(abs(dot(V,N)), .3);
-          float inA = along-dot(V.xz,t)/vn*1.4, inY = y-V.y/vn*1.4;
+          // Interior box behind the glazing (interior mapping, no extra pass): a 3.2 m deep room with the piers as
+          // side walls, the stall riser as floor and the head as ceiling, so the lit back wall, the downlit ceiling and
+          // the floor shift with the eye instead of reading as a flat lit panel. Display blocks stand dark on a plane
+          // 1.3 m in and slide behind the mullions.
+          vec3 d = -V;
+          float dz = max(dot(d,-N), .08), da = dot(d.xz,t), ua = unit*7.9;
+          float sA = max(((da > 0. ? 7.42 : .48)-ua)/(da+(da < 0. ? -1e-4 : 1e-4)), 0.);
+          float sY = max(d.y > 0. ? (head-y)/max(d.y,1e-4) : (y-.3)/max(-d.y,1e-4), 0.);
+          float sB = 3.2/dz, s = min(sB, min(sA, sY));
+          vec3 h = vec3(ua+da*s, y+d.y*s, dz*s);
           float glow = (.42+.9*ul)*(.85+.15*hash(vec2(floor(mb),id)));
-          vec3 tone = mix(${lin(0xf6c883)}, ${lin(0xefe4d0)}, step(.74,uk));
-          float yy = clamp((inY-.3)/(head-.3), 0., 1.);
-          float cone = pow(max(0., cos(6.2832*(inA/1.7+uh))), 3.);
-          float fall = .4+.6*smoothstep(.05,1.,yy)+.35*cone*smoothstep(.4,1.,yy);
-          float shelf = 1.-.2*step(.9,fract((inY-.3)/.42))*step(1.05,inY);
-          float bh = hash(vec2(floor(inA/.62), id+uid));
-          float block = step(.35,bh)*(1.-step(.5+1.25*bh, inY))*(1.-smoothstep(.25,.6,fwidth(inA/.62)));
-          vec3 interior = tone*glow*fall*shelf;
+          vec3 tone = mix(${lin(0xf6c883)}, ${lin(0xefe4d0)}, step(.74,uk)), warm = tone*glow;
+          float yy = clamp((h.y-.3)/(head-.3), 0., 1.), deep = h.z/3.2;
+          float cone = pow(max(0., cos(6.2832*(h.x/1.7+uh))), 3.);
+          float shelf = 1.-.2*step(.9,fract((h.y-.3)/.42))*step(1.05,h.y);
+          // Ceiling downlights on a 1.7 × 1.05 m grid, AA by their own footprint (blurred at the room's seams).
+          vec2 dg = vec2(h.x/1.7+uh, h.z/1.05), dd = (fract(dg)-.5)*vec2(1.7,1.05);
+          float disc = 1.-smoothstep(.06,.07+1.4*length(fwidth(h.xz)),length(dd));
+          float onB = step(sB, min(sA,sY)), onA = (1.-onB)*step(sA,sY), onC = (1.-onB-onA)*step(0.,d.y);
+          vec3 interior = warm*(onB*(.4+.6*smoothstep(.05,1.,yy)+.35*cone*smoothstep(.4,1.,yy))*shelf
+            + onA*(.22+.3*yy)*(1.-.35*deep)
+            + onC*(.07+.08*deep+1.6*disc)
+            + (1.-onB-onA-onC)*(.3+.25*cone)*(.55+.45*deep));
+          float sb = 1.3/dz, ba = ua+da*sb, by = y+d.y*sb;
+          float bh = hash(vec2(floor(ba/.62), id+uid));
+          float block = step(sb,s)*step(.35,bh)*step(.3,by)*(1.-step(.5+1.25*bh, by))*(1.-smoothstep(.25,.6,fwidth(ba/.62)));
           interior = mix(interior, interior*.3+${lin(0x302e2b)}*(.4+.5*glow), block);
+          // The glazing sits in a reveal: pier jambs and the head soffit shade its edges.
+          interior *= (.6+.4*smoothstep(0.,.35,min(unit,1.-unit)*7.9-.47))*(1.-.35*smoothstep(head-.3,head,y));
           // The glass: the street reflected at grazing angles over the room, with lamp streaks.
           interior = mix(interior, vec3(.02,.035,.07)+shopGlow(R)*.12, .12+.6*f);
           // Transom reveal, one of three per unit: a lit soffit line under the head, a softly lit frosted band, or a
@@ -765,7 +844,7 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
 
   const finishes = new Map<string, THREE.ShaderMaterial>();
   const finish = (kind: StreetFinish, color: number, opts: Parameters<typeof streetFinish>[3] = {}) => {
-    const key = `${kind}:${color}:${opts.tint ?? ""}:${opts.vertexColors ?? ""}:${opts.uplight ?? ""}:${opts.glassAlpha ?? ""}:${opts.side ?? ""}`;
+    const key = `${kind}:${color}:${opts.tint ?? ""}:${opts.vertexColors ?? ""}:${opts.uplight ?? ""}:${opts.glassAlpha ?? ""}:${opts.side ?? ""}:${opts.part ?? ""}`;
     let m = finishes.get(key);
     if (!m) { m = own(streetFinish(kind, color, shared, opts)); finishes.set(key, m); }
     return m;
@@ -803,7 +882,8 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
     if (!original.every((m) => m instanceof THREE.MeshStandardMaterial)) return;
     const next = original.map((m) => {
       const [kind, color] = exitFinish(m.name, m.color);
-      const opts = { tint: false, side: m.side, ...(kind === "glass" ? { glassAlpha: [0.07, 0.24] as [number, number] } : {}) };
+      const part = /^gteki_exit1_(landing|tread|nosing|enamel|trim|steel|glass)$/.exec(m.name)?.[1] as ExitPart | undefined;
+      const opts = { tint: false, side: m.side, ...(part ? { part } : {}), ...(kind === "glass" ? { glassAlpha: [0.07, 0.24] as [number, number] } : {}) };
       if (!m.clippingPlanes?.length) return finish(kind, color, opts);
       let twin = clipped.get(m);
       if (!twin) { twin = own(streetFinish(kind, color, shared, { ...opts, clip: m })); clipped.set(m, twin); }
