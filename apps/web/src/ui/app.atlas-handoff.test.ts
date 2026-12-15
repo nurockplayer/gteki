@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Store atlas → planner handoff (2026-12-15 JST): the selected store's mapped exit label is marked while the
 // directory is open, and after an explicit route handoff the planner keeps the store floor beside that exit only.
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import * as THREE from "three";
 import { readFileSync } from "node:fs";
 import { URL as NodeURL } from "node:url";
@@ -307,7 +307,8 @@ describe("store atlas entrance card and interior cleanup", () => {
     openAtlas(a, { storeId: store.id, level: "3F" });
     const setAccess = vi.fn();
     (a.atlas as { panel: unknown }).panel = { setAccess, setLang: vi.fn(), selection: null };
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => { warn.mockRestore(); });
     const bad = overlay();
     bad.dispose.mockImplementation(() => { throw new Error("dispose"); });
     const mount = vi.fn().mockImplementationOnce(() => { throw new Error("mount"); }).mockImplementationOnce(() => bad);
