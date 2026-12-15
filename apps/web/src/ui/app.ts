@@ -57,6 +57,7 @@ import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, LA
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
+import type { StampHud } from "./stampHud.ts";
 
 /** The open store floor directory (2026-12-15 JST); its modules load on the click that opens it. */
 type AtlasSession = {
@@ -242,13 +243,16 @@ export class App {
   /** When the last IME composition ended anywhere on the page; the guide keys ignore its confirming keys. */
   private compositionEndMs = -Infinity;
   private readonly interactionPrompt = new InteractionPrompt(() => this.t, () => this.explorer.interact(), (text) => this.ui.live.announce(text));
+  private stampHud: StampHud | null = null;
 
   constructor(private readonly root: HTMLElement) {
     this.panelFold = new PanelFold(root, this.ui.panel, this.ui.panelEntry, () => Boolean(this.explorer?.sceneError));
   }
 
   dispose(): void {
+    this.openGeneration++;
     this.ui.minimap.dispose();
+    this.stampHud?.dispose();
   }
 
   private get t() {
@@ -391,6 +395,7 @@ export class App {
       this.s.lang = this.s.lang === "ja" ? "en" : "ja";
       this.renderStationSelect();
       this.ui.minimap.setLang(this.s.lang);
+      this.stampHud?.setLanguage(this.s.lang);
       this.layoutText();
       this.interactionPrompt.refresh();
       this.refreshAll(true);
@@ -791,6 +796,7 @@ export class App {
   private stationReady = false;
 
   private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine", freshOpening = false): Promise<void> {
+    if (this.stampHud) { this.stampHud.dispose(); this.stampHud = null; }
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
     // The directory belongs to the station it was opened on: drop it before the scene changes.
     this.closeAtlas({ focus: false, reframe: false });
@@ -837,6 +843,7 @@ export class App {
     this.toast("");
     const names = this.identityView.showCard(entry.identity, entry.label, this.s.lang);
     this.ui.live.announce(`${names.ja} ${names.kana} ${names.en} · ${this.t.loading}`);
+    const stampsTask = this.explorer.previewNext ? import("./stampHud.ts").catch(() => null) : null;
     try {
       const loaded = await entry.load(this.explorer.previewNext, this.explorer.requestedLook);
       if (!current()) { this.removeBootCard(); return; }
@@ -927,6 +934,15 @@ export class App {
       if (landing) this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
       this.refreshAll();
       this.updateUrl();
+    }
+    if (stampsTask) {
+      void stampsTask.then((stamps) => {
+        if (!stamps || !current()) return;
+        this.stampHud = stamps.createStampHud({
+          root: this.ui.topbar, previewNext: true, station: entry.key, lang: this.s.lang, storage: safeStorage(),
+          getPlayerPos: () => this.explorer.currentMode === "overview" ? null : this.explorer.avatarEnu,
+        });
+      });
     }
   }
 
