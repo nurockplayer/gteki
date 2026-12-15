@@ -11,6 +11,10 @@ async function lifted(page: Page, info: TestInfo) {
 // Each case takes 2.2–4.1 min under CI software rendering, past the 240 s default (#1401).
 test.describe.configure({ timeout: 420_000 });
 
+// The explicit route this test opens; blocked input must leave path, query and fragment untouched.
+const START = "/?play=ikebukuro#stamps=13";
+const pathQueryHash = (href: string) => { const u = new URL(href); return u.pathname + u.search + u.hash; };
+
 test("home covers the entire game and blocks input until the cat loads @phone", async ({ page }) => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
@@ -19,7 +23,7 @@ test("home covers the entire game and blocks input until the cat loads @phone", 
     await route.continue();
   });
   const cat = page.waitForRequest("**/avatars/cat-ginger.glb*", { timeout: 120_000 });
-  await page.goto("/?play=ikebukuro#stamps=13", { waitUntil: "domcontentloaded" });
+  await page.goto(START, { waitUntil: "domcontentloaded" });
   await cat;
   try {
     const curtain = page.locator("#curtain");
@@ -32,7 +36,7 @@ test("home covers the entire game and blocks input until the cat loads @phone", 
     await page.mouse.click(x, y);
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
-    expect(new URL(page.url()).search).toBe("");
+    expect(pathQueryHash(page.url())).toBe(START);
   } finally {
     release();
   }
