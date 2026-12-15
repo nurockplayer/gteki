@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+import type { Node, Poi, StationBundle } from "@gteki/schema";
+
+export type AtlasText = { ja: string; en: string };
+/** A directory listing. `zone` is the source zone_text verbatim; `paid` marks listings inside the ticket gates. */
+export type AtlasTenant = AtlasText & { zone?: string; paid?: boolean };
+export type AtlasCoverage = "complete" | "partial" | "unknown";
+export type AtlasRef = { label: AtlasText; source: string };
+export type AtlasFloor = {
+  level: string; label: AtlasText; elevation: number; footprint: readonly (readonly [number, number])[]; tenants: readonly AtlasTenant[];
+  coverage?: AtlasCoverage; source?: string; read?: string; refs?: readonly AtlasRef[];
+};
+export type AtlasStore = { id: string; poiId: string; name: AtlasText; floors: readonly AtlasFloor[]; exitPoiId: string | null };
+
+type SourceTenant = AtlasText & { zone_text?: string };
+type SourceFloor = { level: string; label: AtlasText; tenants: readonly SourceTenant[]; tenant_coverage?: string; source?: string; read?: string };
+
+/** The parts of a department-store preview layout the atlas reads. `DepatoLayout` satisfies it. */
+interface AtlasLayoutSource {
+  input: { store: { id: string; name: AtlasText }; poiId: string; paidListings?: Record<string, number> };
+  floors: readonly SourceFloor[];
+  /** Renderer y of a level's floor plate. */
+  height(level: string): number;
+  /** The authored plate of a level, footprint in renderer x, z (east, south) metres. */
+  plate(level: string): { footprint: readonly (readonly [number, number])[] };
+}
+
+/** Store id → the station exit node its committed street approach starts from, or null when no reliable one exists. */
+type ApproachExits = ReadonlyMap<string, string | null>;
+
+/** `${store id}\u0000${level}` → the directory sections merged into that floor, from committed source. */
+type FloorSections = ReadonlyMap<string, readonly SourceFloor[]>;
+
+type StationAtlasSource = { layouts: readonly AtlasLayoutSource[]; exits: ApproachExits; flagships: readonly string[]; sections?: FloorSections };
+
+// Ikebukuro approach exits, each from committed station source. A store is mapped only where its preview
+// approach and its shipped POI connector name the same exit; a station-side passage tie is not an exit.
+const IKEBUKURO_APPROACH_EXITS: ApproachExits = new Map([
+  // pilot.ts tobuRoute: preview sidewalk from the Exit 18 stair top to the 1F door; shop-ikb-tobudept's connector is x18.
+  // The B1 station tie stays skipped (#2238), so no B1 shortcut is implied.
+  ["tobu-ikebukuro", "x18"],
+  // depato-rollout.json streetApproach.exitNode; shop-ikb-esola's connector is x15.
+  ["esola-ikebukuro", "x15"],
+  // depato-rollout.json streetApproach.exit; shop-ikb-pparco's connector is x22.
+  ["ikebukuro-pparco", "x22"],
+  // The station tie is the B1 South Passage junction sp_e; the POI's x38 is a geometric nearest-exit guess.
+  ["seibu-ikebukuro", null],
+  // The B1 door ties to passage node n_h and the 1F street door has no exit approach; the POI's x22 is a geometric guess.
+  ["ikebukuro-parco", null],
+  // Sources disagree: the preview approach starts at x15, shop-ikb-lumine's connector is x37.
+  ["lumine-ikebukuro", null],
+]);
+
+const adapters = new Map<string, () => Promise<StationAtlasSource>>([
+  ["ikebukuro", async () => {
+    const { ikebukuroDepatoLayouts } = await import("../../../../stations/ikebukuro/scene/depato/pilot.ts");
+    return { layouts: ikebukuroDepatoLayouts(), exits: IKEBUKURO_APPROACH_EXITS, flagships: ["tobu-ikebukuro"] };
+  }],
+  ["shinjuku", async () => {
+    const [{ layouts }, rollout, directory] = await Promise.all([
+      import("../../../../stations/shinjuku/scene/depato.ts"),
+      import("../../../../stations/shinjuku/data/depato-rollout.json"),
+      import("../../../../stations/shinjuku/data/depato-floors.json"),
+    ]);
+    // Each store's documented street approach starts at a modeled exit node (Exit 1, 3 or 4).
+    const exits = new Map(rollout.default.stores.map(row => [row.id, row.streetApproach.exitNode] as const));
+    // NEWoMan 2F merges four directory sections; keep each one's own source.
+    const newoman = directory.default.stores.find(st => st.id === "newoman-shinjuku");
+    const sections = new Map([["newoman-shinjuku\u00002F", (newoman?.floors ?? []).filter(f => f.level === "2F")]]);
+    return { layouts, exits, flagships: ["takashimaya-shinjuku", "keio-shinjuku"], sections };
+  }],
+]);
+
+/** Modeled department stores of one station, flagships first, floors low to high. Station code loads on demand. */
+export async function loadStoreAtlas(stationKey: string, bundle: StationBundle): Promise<AtlasStore[]> {
+  const adapter = adapters.get(stationKey);
+  if (!adapter) return [];
+  const { layouts, exits, flagships, sections } = await adapter();
+  return atlasStores(layouts, exits, flagships, bundle, sections);
+}
+
+/** Builds the atlas from layouts. Exported for tests; the app calls `loadStoreAtlas`. */
+export function atlasStores(layouts: readonly AtlasLayoutSource[], exits: ApproachExits, flagships: readonly string[], bundle: StationBundle, sections: FloorSections = new Map()): AtlasStore[] {
+  const nodes = new Map(bundle.nodes.map(n => [n.id, n]));
+  const pois = new Map(bundle.pois.map(p => [p.id, p]));
+  const seen = new Set<string>();
+  const stores: AtlasStore[] = [];
+  for (const layout of layouts) {
+    const { store, poiId } = layout.input;
+    const poi = pois.get(poiId);
+    if (seen.has(store.id) || !poi) continue;
+    const floors = atlasFloors(layout, sections);
+    if (!floors.length) continue;
+    seen.add(store.id);
+    stores.push({ id: store.id, poiId, name: text(store.name), floors, exitPoiId: approachExit(exits.get(store.id), poi, nodes, bundle.pois) });
+  }
+  const rank = (id: string) => { const i = flagships.indexOf(id); return i < 0 ? flagships.length : i; };
+  return stores.map((store, i) => ({ store, i })).sort((a, b) => rank(a.store.id) - rank(b.store.id) || a.i - b.i).map(({ store }) => store);
+}
+
+const PLANE_GAP = 0.01;
+
+function atlasFloors(layout: AtlasLayoutSource, sections: FloorSections): AtlasFloor[] {
+  const levels = new Set<string>();
+  const floors: AtlasFloor[] = [];
+  for (const floor of layout.floors) {
+    if (!floor.level || levels.has(floor.level)) continue;
+    levels.add(floor.level);
+    const elevation = layout.height(floor.level);
+    const footprint = layout.plate(floor.level).footprint;
+    if (!Number.isFinite(elevation) || !validFootprint(footprint)) continue;
+    floors.push({ level: floor.level, label: text(floor.label), elevation,
+      footprint: footprint.map(([x, z]) => [x, z] as const),
+      tenants: directory(floor.tenants, layout.input.paidListings?.[floor.level] ?? 0),
+      ...provenance(floor, sections.get(`${layout.input.store.id}\u0000${floor.level}`)) });
+  }
+  floors.sort((a, b) => a.elevation - b.elevation);
+  // Two levels on one plane would draw as one slab; keep the first listed. An invalid first listing of a
+  // level is not replaced by a later repeat (annex sections repeat levels).
+  const kept: AtlasFloor[] = [];
+  for (const floor of floors) if (!kept.length || floor.elevation - kept.at(-1)!.elevation > PLANE_GAP) kept.push(floor);
+  return kept;
+}
+
+function validFootprint(points: readonly (readonly [number, number])[]) {
+  if (points.length < 3 || !points.every(p => Number.isFinite(p[0]) && Number.isFinite(p[1]))) return false;
+  let area = 0;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) area += points[j]![0] * points[i]![1] - points[i]![0] * points[j]![1];
+  return Math.abs(area) / 2 >= 1;
+}
+
+const text = ({ ja, en }: AtlasText): AtlasText => ({ ja, en: en || ja });
+
+function directory(tenants: readonly SourceTenant[], paidCount: number): AtlasTenant[] {
+  const keys = new Set<string>();
+  const out: AtlasTenant[] = [];
+  tenants.forEach((raw, i) => {
+    const t = text(raw);
+    const zone = raw.zone_text?.trim() ? raw.zone_text : undefined;
+    // The trailing paidCount listings are the fare-side ones.
+    const paid = i >= tenants.length - paidCount;
+    const key = `${t.ja}\u0000${t.en}\u0000${zone ?? ""}\u0000${paid}`;
+    if (!t.ja.trim() || keys.has(key)) return;
+    keys.add(key);
+    out.push({ ...t, ...(zone ? { zone } : {}), ...(paid ? { paid: true } : {}) });
+  });
+  return out;
+}
+
+const COVERAGE_RANK: readonly AtlasCoverage[] = ["complete", "partial", "unknown"];
+const coverageOf = (v: unknown): AtlasCoverage | undefined => COVERAGE_RANK.find(c => c === v);
+const safeSource = (v: unknown): string | undefined => {
+  if (typeof v !== "string") return undefined;
+  try { return new URL(v).protocol === "https:" ? v : undefined; } catch { return undefined; }
+};
+
+/** Coverage, read date and source of a floor; a merged floor reports each section's source as a ref instead of one. */
+function provenance(floor: SourceFloor, merged: readonly SourceFloor[] | undefined): Partial<AtlasFloor> {
+  if (merged && merged.length > 1) {
+    const refs = merged.flatMap(m => { const source = safeSource(m.source); return source ? [{ label: text(m.label), source }] : []; });
+    const coverages = merged.map(m => coverageOf(m.tenant_coverage));
+    const reads = new Set(merged.map(m => m.read));
+    const coverage = coverages.includes(undefined) ? undefined : COVERAGE_RANK[Math.max(...coverages.map(c => COVERAGE_RANK.indexOf(c!)))];
+    const read = reads.size === 1 ? [...reads][0] : undefined;
+    return { ...(coverage ? { coverage } : {}), ...(read ? { read } : {}), ...(refs.length ? { refs } : {}) };
+  }
+  const coverage = coverageOf(floor.tenant_coverage), source = safeSource(floor.source);
+  return { ...(coverage ? { coverage } : {}), ...(source ? { source } : {}), ...(floor.read ? { read: floor.read } : {}) };
+}
+
+/** The exit POI the store's approach starts from, only when the loaded bundle confirms it unambiguously. */
+function approachExit(nodeId: string | null | undefined, store: Poi, nodes: ReadonlyMap<string, Node>, pois: readonly Poi[]): string | null {
+  if (!nodeId || nodes.get(nodeId)?.kind !== "exit") return null;
+  const stationExits = pois.filter(p => p.category === "exit");
+  // The store's own connector must not name a different station exit. Preview store doors are exit-kind
+  // nodes too, but no exit POI owns them, so they do not count as a disagreement.
+  if (store.connectorNodeIds.some(id => id !== nodeId && stationExits.some(p => p.connectorNodeIds.includes(id)))) return null;
+  const exits = stationExits.filter(p => p.connectorNodeIds.includes(nodeId));
+  return exits.length === 1 ? exits[0]!.id : null;
+}

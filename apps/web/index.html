@@ -9,10 +9,10 @@
       const lang = params.get("lang");
       document.documentElement.lang = lang === "ja" || lang === "en"
         ? lang : navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en";
-      // Existing station, route and explorer links keep their own starting pose.
+      // Home, language and tracking-only links open the real station Explorer; only an explicit
+      // play= or tour= link opens the rally. Station, route and explorer links keep their own starting pose.
       const platform = !["from", "to", "open", "jump"].some(key => params.has(key)) &&
-        (params.has("play") || params.has("tour") ||
-          [...params.keys()].every(key => ["lang", "gclid", "fbclid"].includes(key) || key.startsWith("utm_")));
+        (params.has("play") || params.has("tour"));
       if (platform) document.documentElement.dataset.platform = "1";
       if (!platform && params.get("open") !== "search" && !params.has("from") && !params.has("to") && (params.get("station") ?? "shinjuku") === "shinjuku") {
         document.documentElement.dataset.coldOpen = "1";

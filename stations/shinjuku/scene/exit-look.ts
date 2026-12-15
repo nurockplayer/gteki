@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { markPostFxEmitter } from "@gteki/scene-api";
+import { markAstraShell, markPostFxEmitter } from "@gteki/scene-api";
 import type { SceneContext, StationLook } from "@gteki/scene-api";
 import { OEDO_MAGENTA } from "./palette.ts";
 import { undergroundLook } from "./underground-look.ts";
@@ -171,6 +171,7 @@ function diffuser(m: THREE.MeshStandardMaterial, color: string, strength: number
     shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
       "outgoingLight = totalEmissiveRadiance;\n#include <opaque_fragment>");
   };
+  markAstraShell(m, { finish: "lit" });
 }
 
 function indoorBake(m: THREE.MeshStandardMaterial, lightMap: THREE.Texture, intensity: number) {
@@ -186,6 +187,7 @@ function indoorBake(m: THREE.MeshStandardMaterial, lightMap: THREE.Texture, inte
         #include <opaque_fragment>
       `);
   };
+  markAstraShell(m);
 }
 
 export async function loadExitOpening(ctx: SceneContext, look: StationLook, deferLightMap = false): Promise<{
@@ -226,7 +228,13 @@ export async function loadExitOpening(ctx: SceneContext, look: StationLook, defe
       if (m.name === "gteki_exit1_led") diffuser(m, night ? "#ffe3ba" : "#fff0d9", 1.03);
       if (m.name === "gteki_exit1_stair_led") diffuser(m, "#f4e8d5", .86);
       if (m.name === "gteki_exit1_steel") m.color.set(night ? "#465975" : "#4a5454");
-      if (m.name === "gteki_exit1_trim") m.color.set(night ? "#6b8395" : "#657767");
+      if (m.name === "gteki_exit1_trim") {
+        m.color.set(night ? "#6b8395" : "#657767");
+        // The stair handrail: the explorer clips its near part while the opening shot holds (idle plane passes everything).
+        const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6);
+        m.clippingPlanes = [clip];
+        m.userData.openingNearClip = clip;
+      }
       if (!object.geometry.hasAttribute("uv1")) continue;
       const tiled = m.name === "gteki_exit1_landing" || m.name === "gteki_exit1_tread";
       if (tiled) { m.color.set(night ? "#515965" : "#89755d"); m.roughness = .76; }
@@ -281,6 +289,7 @@ export async function loadExitOpening(ctx: SceneContext, look: StationLook, defe
           diffuseColor.rgb *= tileFinish;
         `);
       };
+      markAstraShell(m);
     }
   });
 

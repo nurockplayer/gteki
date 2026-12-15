@@ -388,6 +388,24 @@ describe("routableBounds", () => {
     expect(routableBounds(bundle, () => false)).toBeNull();
   });
 
+  it("fits Ikebukuro's base station network, not an expanded bundle's remote outliers", () => {
+    const st = (id: string) => ({ station: { id } });
+    const base = { ...bundle, ...st("ikebukuro") } as unknown as StationBundle;
+    const expanded = {
+      ...bundle, ...st("ikebukuro"),
+      nodes: [...bundle.nodes, node("sunshine", 3000, 2500, 0)],
+      edges: [...bundle.edges, edge("remote", "a", "sunshine")],
+    } as unknown as StationBundle;
+    const all = () => true;
+    const fit = routablePoints(expanded, all, base);
+    expect(fit).toEqual(routablePoints(base, all));
+    expect(fit.some((p) => p.x === 3000)).toBe(false);
+    // The expanded geometry itself is untouched, and another station or a mismatched base keeps its own points.
+    expect(routablePoints(expanded, all).some((p) => p.x === 3000)).toBe(true);
+    expect(routablePoints({ ...expanded, ...st("other") } as unknown as StationBundle, all, base).some((p) => p.x === 3000)).toBe(true);
+    expect(routablePoints(expanded, all, { ...base, ...st("shinjuku") } as unknown as StationBundle).some((p) => p.x === 3000)).toBe(true);
+  });
+
   it("routablePoints are the points the bounds come from", () => {
     const pts = routablePoints(bundle, (e) => e.id !== "closed");
     expect(pts.length).toBe(4); // two edges, two points each

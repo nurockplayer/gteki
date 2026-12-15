@@ -7,7 +7,7 @@
   box-sizing: border-box; width: min(680px, 100vw - 24px);
   max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   overflow: auto; overscroll-behavior: contain; padding: 18px;
-  border: 1px solid #42536b; border-radius: 20px; color: var(--text); background: #101b2a;
+  border: 1px solid #ebeef429; border-radius: 22px; color: var(--text); background: linear-gradient(115deg, #18242df5, #08121cf2);
   box-shadow: var(--shadow); text-align: left; font-size: 14px; line-height: 1.4;
 }
 .walk-journal::backdrop { background: rgb(2 7 15 / 68%); }
@@ -18,9 +18,9 @@
 .journal-tabs button { padding: 4px 7px; font-weight: 700; }
 .journal-tabs [aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
 .journal-intro, .journal-keys dd { color: #c1d1e5; }
-.journal-station, .walk-ticket { --line-color: #78e3ed; }
+.journal-station, .walk-ticket { --line-color: #baf468; }
 .journal-station { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.journal-station[data-station=ikebukuro], .walk-ticket[data-station=ikebukuro] { --line-color: #ffcc72; margin-block: 0; }
+.journal-station[data-station=ikebukuro], .walk-ticket[data-station=ikebukuro] { --line-color: #ffe1a0; margin-block: 0; }
 .journal-station h3 { grid-column: 1 / -1; font-size: 17px; margin: 6px 0 0; color: var(--line-color); }
 .journal-station h3 span { font-size: 13px; font-variant-numeric: tabular-nums; }
 .journal-station + .journal-station { margin-top: 10px; }

@@ -57,24 +57,33 @@ function isSceneModule(m: unknown): m is StationSceneModule {
 export async function listStations(): Promise<StationEntry[]> {
   const entries: StationEntry[] = [];
   for (const s of discovered) {
-    // One unreadable station is listed but refused on load; it never takes the explorer down.
-    let manifest: unknown;
-    try {
-      manifest = await s.manifest();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      entries.push({ key: s.dir, label: `⚠ ${s.dir}`, synthetic: false, loadDirectory: () => Promise.reject(new Error(`station.json could not be read: ${message}`)), load: () => Promise.reject(new Error(`station.json could not be read: ${message}`)) });
-      continue;
+    // The list reads only the label fields the build inlines (#2256: another station's whole station.json stays off
+    // the first load); the manifest is imported when the station loads. Without them, it is read now, as before.
+    let pending: Promise<unknown> | null = null;
+    const readManifest = () => pending ??= s.manifest().catch((err: unknown) => {
+      pending = null;
+      throw new Error(`station.json could not be read: ${err instanceof Error ? err.message : String(err)}`);
+    });
+    let head: unknown = s.label;
+    if (head == null) {
+      // One unreadable station is listed but refused on load; it never takes the explorer down.
+      try {
+        head = await readManifest();
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        entries.push({ key: s.dir, label: `⚠ ${s.dir}`, synthetic: false, loadDirectory: () => Promise.reject(new Error(message)), load: () => Promise.reject(new Error(message)) });
+        continue;
+      }
     }
-    const { label, synthetic } = nameOf(manifest, s.dir);
+    const { label, synthetic } = nameOf(head, s.dir);
     entries.push({
       key: s.dir,
       label,
       synthetic,
-      identity: identityNamesOf(manifest),
+      identity: identityNamesOf(head),
       async loadDirectory() {
-        const [graph, pois, tenants] = await Promise.all([
-          s.graph(), s.pois(), s.tenants ? s.tenants() : Promise.resolve(undefined),
+        const [manifest, graph, pois, tenants] = await Promise.all([
+          readManifest(), s.graph(), s.pois(), s.tenants ? s.tenants() : Promise.resolve(undefined),
         ]);
         const parsed = parseStationFiles(manifest, graph, pois, tenants, { privateTier: privateBuild });
         if (!parsed.ok) throw new StationLoadError(s.dir, parsed.issues);
@@ -88,8 +97,8 @@ export async function listStations(): Promise<StationEntry[]> {
           : Promise.resolve(null);
         // `tenants` is optional (#419): undefined = the station ships no brand directory. A file whose content is
         // null or not an object is passed through and refused by `parseStationFiles`, never read as absent.
-        const [graph, pois, tenants, sceneModule] = await Promise.all([
-          s.graph(), s.pois(), s.tenants ? s.tenants() : Promise.resolve(undefined), scenePromise,
+        const [manifest, graph, pois, tenants, sceneModule] = await Promise.all([
+          readManifest(), s.graph(), s.pois(), s.tenants ? s.tenants() : Promise.resolve(undefined), scenePromise,
         ]);
         const parsed = parseStationFiles(manifest, graph, pois, tenants, { privateTier: privateBuild });
         if (!parsed.ok) throw new StationLoadError(s.dir, parsed.issues);

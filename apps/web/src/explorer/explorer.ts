@@ -36,11 +36,11 @@ import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
 import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
 import { advanceGuide, seekGuideState } from "./guideStops.ts";
-import { POSTFX_NEXT, POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings, type PostFxSettings } from "./postfx.ts";
+import type { PostFx, PostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
-import { CAT_RAISE_AIM, CAT_SCALE, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, STAIR_HEAD_DESCENT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stairDescentAim, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
+import { CAT_RAISE_AIM, CAT_SCALE, collectOpeningClips, setOpeningNearClip, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, STAIR_HEAD_DESCENT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stairDescentAim, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
 import { OverviewLook } from "./overviewLook.ts";
 import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, pointsBounds, routablePoints, screenBox, type ViewRect } from "./overviewFraming.ts";
 import { DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem, type LabelClass } from "./labelDeclutter.ts";
@@ -67,6 +67,8 @@ import { TriangleBvh, segmentHitsBox, type Cull } from "./triangleBvh.ts";
 import { cacheBvh, currentBvh, prepareRayTrees } from "./meshBvh.ts";
 import { occludedLineStyle, type OccludedLineStyle } from "./occludedLine.ts";
 import { BLOOM_HEADROOM, OVERLAY_INPUT_MIN, compensate, linearToSrgb, type Vec3 } from "./toneComp.ts";
+import { AstraSkin, astraSkinRequested, astraStationFrame, createAstraFilm, toneKeptMaterials } from "./astraSkin.ts";
+import { loadAstraDressers, runAstraDressers } from "./astraDressers.ts";
 
 const CAT_VERB_PHONE = "(max-width: 720px), (pointer: coarse) and (max-height: 720px)";
 
@@ -241,6 +243,11 @@ export function clearWalkElevation(low: number, high: number, clear: (elevation:
   return low;
 }
 
+/** The legacy skin's postfx chunk (GTAO, bloom, OutputPass); a failed load is logged and resolves to null. */
+function importPostFx(): Promise<typeof import("./postfx.ts") | null> {
+  return import("./postfx.ts").catch((err) => { console.warn("[gteki] postfx failed to load; rendering without it", err); return null; });
+}
+
 export class Explorer {
   readonly renderer: THREE.WebGLRenderer;
   private readonly gl: WebGL2RenderingContext;
@@ -249,6 +256,28 @@ export class Explorer {
   private readonly labels = new CSS2DRenderer();
   private readonly orbit: OrbitControls;
   private composer: PostFx | null = null;
+  /**
+   * postfx.ts (EffectComposer, GTAO, bloom) is only drawn through on the `?skin=legacy` high tier: the Astra skin
+   * renders through its own film. Fetched from the constructor so legacy has it by the composer step, and kept out
+   * of the cold-open download otherwise.
+   */
+  private postFxModule: Promise<typeof import("./postfx.ts") | null> | null = null;
+  private postFx: typeof import("./postfx.ts") | null = null;
+  /** The Yamanote rally's shading and film on the station scenes (`?skin=legacy` opts out). */
+  private readonly astraSkin = astraSkinRequested(location.search);
+  private astraFilm: ((scene: THREE.Scene) => void) | null = null;
+  /** One film per grade (night, sunset), made on first use and kept: createFilm owns render targets with no disposer. */
+  private readonly astraFilms = new Map<boolean, ((scene: THREE.Scene) => void) | null>();
+  private astraRestore: Array<() => void> = [];
+  /** This station load's skin; its twins live until the station is cleared. */
+  private astraState: AstraSkin | null = null;
+  /** Subtrees added under the world since the last skin pass (approach-loaded lanes, kits, greybox, connectors). */
+  private astraPending: THREE.Object3D[] = [];
+  private readonly astraWatched = new WeakSet<THREE.Object3D>();
+  private astraBusy = false;
+  private readonly onAstraChild = (event: { child: THREE.Object3D | null }) => {
+    if (!this.astraBusy && event.child) this.astraPending.push(event.child);
+  };
   private composerPreset: PostFxSettings | undefined;
   private readonly overviewLook = new OverviewLook();
   /** Vertical-speed detection plus explicit guide stair/escalator spans; widens the follow lens (see targetFov). */
@@ -475,6 +504,8 @@ export class Explorer {
   private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; routeNodes?: readonly string[]; nextLabelNode?: string; modeledEndDestination: string | null } | null = null;
   /** Every stop of the running guide (`guide.stops` is consumed as they are reached; a seek restores the ones still ahead). */
   private openingState: "waiting" | "active" | "ended" = "waiting";
+  /** Near-clip planes of the scene's handrail materials while the opening shot holds. */
+  private openingClips: THREE.Plane[] = [];
   private openingOrigin: string | OpeningPose | null = null;
   private openingFrameFence: WebGLSync | null = null;
   private cameraOpeningHold = false;
@@ -579,6 +610,7 @@ export class Explorer {
 
   constructor(private readonly host: HTMLElement, private readonly events: ExplorerEvents = {}, options: ExplorerOptions = {}) {
     this.quality = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700 ? "low" : "high";
+    if (!this.astraSkin && this.quality === "high") this.postFxModule = importPostFx();
     this.previewNext = options.previewNext === true;
     this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
@@ -602,7 +634,8 @@ export class Explorer {
     // High-tier DPR 2 measured 33 ms on M2 Pro (#42); the 1.5 cap measured 16.7 ms median.
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, options.maxPixelRatio ?? 1.5));
     // Set before any material compiles. The high tier's OutputPass reads it; the low tier tone-maps in the material shaders.
-    this.renderer.toneMapping = THREE.AgXToneMapping;
+    // The Astra skin's film applies its own tone curve after an untone-mapped render.
+    this.renderer.toneMapping = this.astraSkin ? THREE.NoToneMapping : THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = resolveLighting().toneMappingExposure;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = this.quality === "high";
@@ -617,7 +650,8 @@ export class Explorer {
     this.orbit.maxPolarAngle = Math.PI * 0.49;
     this.orbit.screenSpacePanning = false;
     // Any user orbit, pan or zoom ends automatic refitting on resize.
-    this.orbit.addEventListener("start", () => { this.framed = null; this.framedPts = null; });
+    // A door close-up's cutaway near plane goes with it (its POI hush stays until another framing or mode).
+    this.orbit.addEventListener("start", () => { this.framed = null; this.framedPts = null; this.resetCloseUpNear(); });
 
     this.catVerbBar = this.previewNext && this.catAvatar ? this.buildCatVerbBar() : null;
     this.input = new Input(this.renderer.domElement, host, this.catVerbBar ? (event) => {
@@ -956,12 +990,15 @@ export class Explorer {
       }
       if (!(this.previewNext && this.catAvatar)) this.openingRelease = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone(), fov: this.camera.fov };
       this.openingElapsed = 0;
+      setOpeningNearClip(this.openingClips, null);
+      this.openingClips = [];
       this.openingState = openingShotState(this.openingState, true, this.openingOrigin, true, false);
       this.setCameraFocus(this.cameraFocus, this.cameraSignFocus);
     } else {
       const state = openingShotState("waiting", true, origin, false, false);
       if (state !== "active") return;
       this.openingOrigin = origin;
+      this.openingClips = collectOpeningClips(this.scene);
       this.openingState = state;
       this.openingRelease = null;
       this.placeCamera(0, true);
@@ -969,6 +1006,7 @@ export class Explorer {
     this.poiGroup.visible = this.openingState !== "active";
     if (this.avatarMarker?.[1]) this.avatarMarker[1].visible = this.openingState !== "active";
     this.setRouteMarkersVisible(this.routeMarkersVisible);
+    this.applyOpeningRouteVeil();
   }
 
   openingFrame() {
@@ -1526,12 +1564,22 @@ export class Explorer {
 
   /** Stations share the composer when they use the same post-processing. */
   private setupComposer(): void {
-    if (this.quality !== "high") return;
-    const preset = this.previewNext ? POSTFX_NEXT : this.look && this.stationScene ? POSTFX_SHINJUKU_V2 : undefined;
+    if (this.astraSkin) {
+      this.composer?.dispose();
+      this.composer = null;
+      // Each station takes the rally's own grade: Shinjuku's rainy night, Ikebukuro's sunset. Phones run without it.
+      const day = this.station?.key === "ikebukuro";
+      if (!this.astraFilms.has(day)) this.astraFilms.set(day, createAstraFilm(this.renderer, this.camera, day, this.qualityLevel === "low"));
+      this.astraFilm = this.astraFilms.get(day)!;
+      return;
+    }
+    const fx = this.postFx;
+    if (this.quality !== "high" || !fx) return;
+    const preset = this.previewNext ? fx.POSTFX_NEXT : this.look && this.stationScene ? fx.POSTFX_SHINJUKU_V2 : undefined;
     if (this.composer && this.composerPreset === preset) return;
     this.composer?.dispose();
     this.composerPreset = preset;
-    this.composer = new PostFx(this.renderer, this.scene, this.camera, qaPostFxSettings(location.search, preset));
+    this.composer = new fx.PostFx(this.renderer, this.scene, this.camera, fx.qaPostFxSettings(location.search, preset));
     // The GTAO override would render the transparent marker and shadow planes as solid geometry.
     this.composer.setOcclusionExcluded(this.routeGroup, this.avatarMarkerGroup);
     // The composer is built after the station scene is attached, so the cat's depth twins are registered here
@@ -1702,6 +1750,10 @@ export class Explorer {
     const stairwellRecipe = this.loadStairwellRecipe(station, this.quality);
     // Baked navmesh walk paths for the guide; a missing or failed file keeps the graph polylines.
     const navmeshPaths = station.scene?.navmeshPaths?.().catch((err) => { console.warn("[gteki] navmesh paths failed to load", err); return null; }) ?? Promise.resolve(null);
+    // The station's own Astra dresser code (Ikebukuro's) loads alongside too; the first skin pass below needs it.
+    const dressers = this.astraSkin && (station.key === "shinjuku" || station.key === "ikebukuro")
+      ? loadAstraDressers(station.key, station.bundle.nodes.some((n) => n.id.startsWith("depato-"))).catch((err) => { console.warn("[gteki] Astra dressers failed to load", err); })
+      : null;
     let built: StationScene | null = null;
     let sceneError: string | null = null;
     try {
@@ -1715,11 +1767,13 @@ export class Explorer {
     }
     // A failed build still ends the scene step, so its time is not counted against later steps.
     lap("scene");
+    if (dressers) await dressers;
     if (generation !== this.loadGeneration || this.disposed) {
       built?.dispose();
       return false;
     }
     this.stationScene = built;
+    this.skinStation();
     if (this.audio) this.startStationAudio();
     if (this.catAvatar) {
       built?.setCameraNearFade?.(CAT_NPC_FADE.startM, CAT_NPC_FADE.endM);
@@ -1795,10 +1849,12 @@ export class Explorer {
       // Superseded or disposed while the recipe loaded: clearStation already released this load's scene, greybox and cuts.
       if (generation !== this.loadGeneration || this.disposed || !this.stationScene) return false;
       // The live scene: stairwell cut, instance retarget, greybox and connectors — shared with the navmesh bake and audit (#676).
+      // The Astra dressers ran at skinStation above: their overlays (Ikebukuro's stone floor and soffits) and hidden
+      // fixtures must open with the slabs they copy, so they are cut live while the baked station meshes replay.
       const live = buildLiveScene({
         root: this.stationScene.root, bundle, traversable, hasFloor, greybox: this.greybox, openings: this.greyboxOpenings,
         originalTargets, walkable: this.walkable, colliders: this.colliders, cameraBlockers: this.cameraBlockers, walls: this.walls,
-        tier: this.quality, recipe, replayCompatibleMeshes: station.key === "shinjuku" && this.previewNext,
+        tier: this.quality, recipe, replayCompatibleMeshes: (station.key === "shinjuku" && this.previewNext) || this.astraSkin,
         portalInstances: this.portalCutResources.instances,
         envMap: this.stationScene.generatedMeshEnvMap ?? null,
       });
@@ -1879,6 +1935,12 @@ export class Explorer {
     if (generation !== this.loadGeneration || this.disposed) return false;
     this.navmeshPaths = this.stationScene && paths?.station === station.key ? paths : null;
     lap("navmeshPaths");
+    if (this.postFxModule && !this.postFx) {
+      this.postFx = await this.postFxModule;
+      // A failed chunk was logged; this station renders without postfx and the next station open tries again.
+      if (!this.postFx) this.postFxModule = importPostFx();
+      if (generation !== this.loadGeneration || this.disposed) return false;
+    }
     this.phase = "composer";
     this.setupComposer();
     this.frameAll();
@@ -1899,7 +1961,11 @@ export class Explorer {
       if (!url) return null;
       const response = await fetch(url);
       if (!response.ok) return null;
-      return decodeRecipe(await response.arrayBuffer());
+      const bytes = await response.arrayBuffer();
+      // A production build inlines the recipe gzipped (stations-plugin.ts, #2256); dev serves the raw bytes.
+      const head = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+      if (head[0] !== 0x1f || head[1] !== 0x8b) return decodeRecipe(bytes);
+      return decodeRecipe(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
     } catch {
       return null;
     }
@@ -1937,6 +2003,7 @@ export class Explorer {
     if (this.station) this.avatarRig?.cancelPendingLoad();
     this.street.restore(this.scene);
     this.street.attach(null);
+    this.clearAstraSkin();
     this.streetY = null;
     this.streetTops = [];
     this.streetProbe.at.set(Infinity, 0, 0);
@@ -1992,6 +2059,7 @@ export class Explorer {
     this.routablePts = [];
     this.framed = null;
     this.framedPts = null;
+    this.setDoorCloseUp(null);
     this.walkable = [];
     this.colliders = [];
     this.cameraBlockers = [];
@@ -2047,11 +2115,15 @@ export class Explorer {
    * draws) in overview mode, so it fills about OVERVIEW_FILL of the viewport's shorter side (see
    * overviewFraming.ts). The viewing direction is kept; a resize refits until the user moves the camera.
    */
-  frameAll(box?: THREE.Box3): void {
+  frameAll(box?: THREE.Box3, closeUp?: { center: THREE.Vector3; radius: number; offset: THREE.Vector3 }): void {
     const b = (box ?? this.routableBox ?? this.contextBox()).clone();
     if (b.isEmpty()) b.set(new THREE.Vector3(-50, -10, -50), new THREE.Vector3(50, 10, 50));
     this.setMode("overview");
     this.framed = b;
+    // A store-door close-up (2026-12-16 JST) lives only with this box: any other framing drops its direction.
+    this.setDoorCloseUp(box && closeUp && closeUp.radius > 0 && closeUp.offset.lengthSq() > 0
+      ? { box: b, center: closeUp.center.clone(), radius: closeUp.radius, offset: closeUp.offset.clone().normalize() }
+      : null);
     this.framedPts = box ? null : this.routablePts;
     this.camera.near = 0.1;
     this.fitOverview();
@@ -2218,6 +2290,7 @@ export class Explorer {
     // there the free-area fit wins, otherwise this minimum grows the network underneath the sheet (#385).
     const sheetOpen = this.sheetInset(this.host.getBoundingClientRect()) > 0;
     const share = w <= PHONE_MAX_PX && !sheetOpen && (free.w < w || free.h < h) ? OVERVIEW_MIN_VIEWPORT_SHARE : 0;
+    if (this.doorCloseUp?.box === this.framed && w > 0 && h > 0) { this.fitCloseUp(this.doorCloseUp, free); return; }
     const pose = frameBounds(
       this.framed,
       { fovDeg: this.camera.fov, aspect: this.camera.aspect, near: this.camera.near, viewport: { w, h }, free, points: this.framedPts ?? undefined, minViewportShare: share },
@@ -2233,8 +2306,79 @@ export class Explorer {
     this.orbit.update();
   }
 
+  /** The store-door close-up set by `frameAll(box, closeUp)`; valid only while `framed` is that box. */
+  private doorCloseUp: { box: THREE.Box3; center: THREE.Vector3; radius: number; offset: THREE.Vector3 } | null = null;
+  /** The close-up moved the near plane past a barrier (only `fitCloseUp` sets it). */
+  private closeUpNear = false;
+
+  /**
+   * Set or drop the door close-up. While it is set the station's POI labels step aside (class on the label layer,
+   * styled with the store atlas), so no other label floats over the chosen door; any other framing, leaving the
+   * overview or a station change brings them back. Dropping it also returns the near plane the close-up moved.
+   */
+  private setDoorCloseUp(c: { box: THREE.Box3; center: THREE.Vector3; radius: number; offset: THREE.Vector3 } | null): void {
+    this.doorCloseUp = c;
+    // Headless fixtures may run without a label layer.
+    this.labels?.domElement?.classList.toggle("door-close-up", c !== null);
+    if (!c) this.resetCloseUpNear();
+  }
+
+  /** The close-up's near plane goes back to the overview's own once the user moves the camera or the close-up ends. */
+  private resetCloseUpNear(): void {
+    if (!this.closeUpNear) return;
+    this.closeUpNear = false;
+    this.camera.near = 0.1;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /**
+   * Store-door close-up: the door block (sill to the top of its label, `radius` as its half-extent on screen) fills
+   * 0.8 of the free area's limiting axis, seen along its own offset (outside the door, a little to one side and
+   * above) and centred in the free area; refits on resize like the overview. Only the free area counts here (no
+   * phone minimum share): the label must not slide under the panel. When station geometry (a railing, a pillar, the
+   * ceiling over a B1 passage) stands between the camera and the door, the near plane is moved just past it, a
+   * camera cutaway that keeps the authored direction and the framing; nothing in the scene changes.
+   */
+  private fitCloseUp(c: { center: THREE.Vector3; radius: number; offset: THREE.Vector3 }, free: ViewRect): void {
+    const { w, h } = this.viewSize;
+    const aspect = this.camera.aspect;
+    const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
+    const fill = 0.8;
+    // A sliver of free area (a phone with an open sheet) still keeps the door readable.
+    const floor = 0.32 * Math.min(w, h) / h;
+    const goal = Math.max(1e-3, Math.min(Math.max(fill * (free.w / w) * aspect, floor), Math.max(fill * (free.h / h), floor)));
+    const distance = Math.max(c.radius / (tanV * goal), c.radius + 0.1);
+    const forward = c.offset.clone().negate();
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const up = new THREE.Vector3().crossVectors(right, forward).normalize();
+    const cx = (2 * (free.x + free.w / 2)) / w - 1;
+    const cy = 1 - (2 * (free.y + free.h / 2)) / h;
+    // Pan the look target so the door sits at the free area's centre; the direction stays the door's.
+    const target = c.center.clone().addScaledVector(right, -cx * distance * tanV * aspect).addScaledVector(up, -cy * distance * tanV);
+    this.orbit.target.copy(target);
+    this.camera.position.copy(target).addScaledVector(c.offset, distance);
+    // Cutaway: cast from just outside the door towards the camera; the first surface met (the one nearest the door)
+    // and everything between it and the camera fall in front of the near plane. The door block itself stays behind it.
+    let near = 0.1;
+    const start = 1.2, reach = distance - start;
+    if (reach > 0 && this.cameraTargets.length > 0) {
+      this.ray.set(c.center.clone().addScaledVector(c.offset, start), c.offset);
+      this.ray.near = 0;
+      this.ray.far = reach;
+      const hit = castCamera(this.ray, this.cameraTargets, this.cameraSides)[0];
+      if (hit) near = THREE.MathUtils.clamp(reach - hit.distance + 0.25, 0.1, Math.max(0.1, distance - c.radius - 0.3));
+    }
+    this.camera.near = near;
+    this.closeUpNear = near !== 0.1;
+    this.camera.far = overviewFar(distance, c.radius);
+    this.camera.updateProjectionMatrix();
+    this.orbit.update();
+  }
+
   setMode(mode: ExplorerMode): void {
     if (this.mode === mode) return;
+    // Leaving the overview ends a door close-up: POI labels return and the near plane is the overview's again.
+    if (mode !== "overview" && this.doorCloseUp) this.setDoorCloseUp(null);
     if (mode === "overview" && this.openingOrigin === "c_g2") this.setOpeningShot(null);
     const previous = this.mode;
     this.arrivalState = "ended";
@@ -2269,6 +2413,7 @@ export class Explorer {
     const routeGlowOccluded = this.routeGroup.getObjectByName("route-glow-occluded");
     if (routeGlowOccluded) routeGlowOccluded.visible = mode === "overview";
     this.setRouteMarkersVisible(this.routeMarkersVisible);
+    this.applyOpeningRouteVeil();
     this.routeLines?.setXray(mode === "overview");
     this.graph?.setXray(mode === "overview");
     if (mode === "overview") { this.street.restore(this.scene); this.setFov(FOV.overview, true); }
@@ -2812,6 +2957,7 @@ export class Explorer {
     if (this.previewNext) this.renderer.setOpaqueSort(this.sortRouteOpaque.bind(this));
     this.setRouteMarkersVisible(this.routeMarkersVisible);
     this.routeGroup.userData = { symbolicHeights: symbolic, noModelRuns: gaps.length, greybox: approximateApproach || routeUsesGreybox(polyline, this.greyboxSegments) };
+    this.applyOpeningRouteVeil();
     this.updateGreyboxLegend();
   }
 
@@ -2905,6 +3051,20 @@ export class Explorer {
     }
   }
 
+  /**
+   * The authored street opening vista stays clean: the unmodelled-run bands that draw through walls (always on top) wait
+   * for the first walk, guide or overview. Depth-tested bands (preview, department stores), the route itself, its
+   * arrows and the no-model legend count are untouched. Runs on opening, route and mode changes only.
+   */
+  private applyOpeningRouteVeil(): void {
+    const veiled = this.coldOpenStreet && this.openingState === "active" && this.mode !== "overview";
+    for (const child of this.routeGroup.children) {
+      if (child.name !== "route-no-model") continue;
+      const material = (child as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material;
+      if (!material.depthTest) child.visible = !veiled;
+    }
+  }
+
   /** QA hook: show or hide the route's start/destination beacons; the route and guidance are untouched. */
   setRouteMarkersVisible(visible: boolean): void {
     this.routeMarkersVisible = visible;
@@ -2976,6 +3136,19 @@ export class Explorer {
     this.identityLabelsDirty = true;
     this.labelSweep.invalidate(this.poiLabels.length);
     this.declutterDirty = true;
+  }
+
+  /** Every POI label element as built, on the page or not yet (CSS2D attaches it on its next render). */
+  poiLabelElements(): HTMLElement[] {
+    return this.poiLabels.map((l) => l.obj.element);
+  }
+
+  /** A POI label's world anchor (its on-screen centre) and box in CSS px, measured or else estimated; null without one. */
+  poiLabelBox(poiId: string): { at: THREE.Vector3; w: number; h: number } | null {
+    const l = this.poiLabels.find((x) => x.poiId === poiId);
+    if (!l) return null;
+    const { w, h } = l.size ?? estimateLabelBox(l.obj.element.textContent ?? "");
+    return { at: new THREE.Vector3().setFromMatrixPosition(l.obj.matrixWorld), w, h };
   }
 
   clearPois(): void {
@@ -3862,6 +4035,58 @@ export class Explorer {
     }
   }
 
+  /**
+   * Skin pass: the area dressers first, then the global skin over what joined the world since the last pass (the
+   * whole station on the first). Approach-loaded lanes, deferred kits, the greybox and connectors join later, and
+   * the cat and riders load late; every node in the scene reports its new children, so a pass runs only when the
+   * scene gained something and only over what it gained.
+   */
+  private skinStation(): void {
+    if (!this.astraSkin || !this.stationScene || !this.station) {
+      this.astraPending = [];
+      return;
+    }
+    const root = this.stationScene.root;
+    const station = this.station.key;
+    const first = !this.astraState;
+    const added = first ? [this.scene, root] : this.astraPending.splice(0);
+    this.astraPending = [];
+    const underWorld = (o: THREE.Object3D) => {
+      for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === this.world || p === root) return true;
+      return false;
+    };
+    const skinned = first ? [this.world, root] : added.filter(underWorld);
+    this.astraBusy = true;
+    try {
+      if (skinned.length && (station === "shinjuku" || station === "ikebukuro")) {
+        this.astraRestore.push(...runAstraDressers({ root, camera: this.camera, station, search: location.search, highQuality: this.qualityLevel !== "low" }));
+      }
+      if (first) {
+        this.astraState = new AstraSkin({ day: station === "ikebukuro", ...astraStationFrame(this.station.bundle) });
+        this.astraState.applyStreet(this.street.group);
+      }
+      for (const subtree of skinned) this.astraState!.apply(subtree);
+      for (const subtree of added) {
+        toneKeptMaterials(subtree);
+        subtree.traverse((o) => {
+          if (this.astraWatched.has(o)) return;
+          this.astraWatched.add(o);
+          o.addEventListener("childadded", this.onAstraChild);
+        });
+      }
+    } finally {
+      this.astraBusy = false;
+    }
+  }
+
+  /** Put the station's own materials back before its scene is released (cached materials are reused on reopen). */
+  private clearAstraSkin(): void {
+    for (const restore of this.astraRestore.splice(0)) restore();
+    this.astraState?.restore();
+    this.astraState = null;
+    this.astraPending = [];
+  }
+
   private render(dt: number): void {
     if (this.openingState === "active") {
       for (const g of this.routeGroup.children) if (g.userData.routeMarker) g.visible = false;
@@ -3871,7 +4096,9 @@ export class Explorer {
       const ribbon = this.routeGroup.getObjectByName("route-ribbon");
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
+    if (this.astraSkin && this.astraPending.length) this.skinStation();
     if (this.composer) this.composer.render(dt);
+    else if (this.astraFilm) this.astraFilm(this.scene);
     else this.renderer.render(this.scene, this.camera);
     this.updateLabels(dt);
     this.labels.render(this.poiGroup, this.camera);
@@ -4716,6 +4943,7 @@ export class Explorer {
       this.boomActual = catScale ? this.sweepCatCamera(this.camera.position) : shot.distance;
       const target = this.camera.position.clone().addScaledVector(new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)), FOLLOW.aim);
       this.camera.lookAt(target);
+      setOpeningNearClip(this.openingClips, this.camera);
       this.qaSceneTarget?.copy(target);
       this.camera.fov = shot.fov;
       this.camera.updateProjectionMatrix();

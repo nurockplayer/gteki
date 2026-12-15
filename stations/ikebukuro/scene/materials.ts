@@ -4,6 +4,7 @@
 // Blender build guarantees (box projection): horizontal faces uv = (x, y), vertical faces uv = (along, elevation).
 import type * as THREE_NS from "three";
 import type { FinishPack, FinishPacks } from "./finishes.ts";
+import { markAstraShell } from "@gteki/scene-api";
 type ThreeNS = typeof THREE_NS;
 
 /** Roles whose material draws both faces; every other role is front-face only. The scene's ray-test tiles
@@ -482,6 +483,7 @@ ${isStair ? "vNose = aNose;\nvVert = 1.0 - step(0.5, abs(normal.y));" : ""}`;
       .replace("#include <lights_fragment_end>", glslReliefEnd(relief, gain, evenCeilingFill));
   };
   m.customProgramCacheKey = () => `gteki-ikebukuro-${kind}-3${evenCeilingFill ? "-even-fill" : ""}${eastWear ? "-east-wear" : ""}`;
+  markAstraShell(m, isClad && clad ? { panels: [clad.pw, clad.ph] } : {});
 }
 
 const WALL_CLAD: CladSpec = {

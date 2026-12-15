@@ -6,7 +6,7 @@ import * as THREE from "three";
 import polygonClipping from "polygon-clipping";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { StationBundle } from "@gteki/schema";
-import { ESCALATOR_MPS, markPostFxEmitter } from "@gteki/scene-api";
+import { ESCALATOR_MPS, markAstraShell, markPostFxEmitter } from "@gteki/scene-api";
 import { createRouter } from "@gteki/navigation";
 import { centroid, cutWallsByVoids, pointInRings, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
 import { ceilingTexture, escalatorStepTexture, signTexture, tactileTexture, tileTextures, wallTexture, SIGN_ROW_HEIGHT, type SignIcon } from "./textures.ts";
@@ -666,6 +666,7 @@ export function guardBumpNormals(material: THREE.MeshStandardMaterial) {
     shader.fragmentShader = shader.fragmentShader.replace("#include <bumpmap_pars_fragment>", chunk);
   };
   material.customProgramCacheKey = () => "shinjuku-finite-bump-v1";
+  markAstraShell(material);
 }
 
 function boxAlong(a: THREE.Vector3, b: THREE.Vector3, w: number, h: number): THREE.BufferGeometry {

@@ -3,11 +3,14 @@ import { Kit, release, type Platform } from "../../../../stations/shared/yamanot
 import { ink } from "../../../../stations/shared/yamanote/graphics.ts";
 import { contactShadow } from "../explorer/contactShadow.ts";
 import { arrivalSquare, type Square } from "./arrivalSquare.ts";
+import { iidabashi, ushigomeKagurazaka, ushigomeYanagicho } from "./canalSquares.ts";
 import { backBay, drawNameplate, nameplateAt } from "./metro.ts";
+import { junctionAt, lines, type LineId, type MetroStop } from "./network.ts";
+import { higashiShinjuku, shinjukuNishiguchi, wakamatsuKawada } from "./northSquares.ts";
 import { nakanoSakaue, nishiShinjuku } from "./oedoSquares.ts";
 import { wing, wingHeight } from "./passage.ts";
-import { corridor, gateBank, gateDepth, gateLanes, levels, square } from "./remote.ts";
-import { metroLines, type MetroStop } from "./service.ts";
+import { corridor, gateBank, gateDepth, gateLanes, levels, square, transferSpot } from "./remote.ts";
+import { platformX, queueDepth } from "./service.ts";
 import { edogawabashi, gokokuji } from "./yurakuchoSquares.ts";
 
 // One away station below its square: the Metro flight from the platform,
@@ -27,7 +30,21 @@ const slope = Math.atan2(rise, flight),
   diagonal = Math.hypot(rise, flight);
 const b2 = levels.b2;
 
-type Art = "tram" | "skyline" | "pagoda" | "river" | "lanterns" | "falls" | "clock";
+type Art =
+  | "tram"
+  | "skyline"
+  | "pagoda"
+  | "river"
+  | "lanterns"
+  | "falls"
+  | "clock"
+  | "canal"
+  | "steps"
+  | "willow"
+  | "greenhouse"
+  | "roses"
+  | "neon"
+  | "railway";
 type Poster = readonly [ja: string, en: string, sub: string, light: string, deep: string, art: Art];
 // A stop's local feature; it may return a per-frame animation.
 type Feature = (b: Kit, root: T.Group, low: boolean) => ((dt: number) => void) | undefined;
@@ -41,12 +58,53 @@ type Look = {
   feature?: Feature;
 };
 
-// Square content per stop. Y10 and E28 use the defaults in arrivalSquare.ts.
+// Square content per stop. Y10 and E28 use the defaults in arrivalSquare.ts,
+// chosen by the stop's own line (day for Yurakucho, night for Oedo).
+// Iidabashi's two stations share one square.
 const squares: Partial<Record<string, (s: Square) => void>> = {
   Y11: gokokuji,
   Y12: edogawabashi,
+  Y13: iidabashi,
+  E06: iidabashi,
+  E05: ushigomeKagurazaka,
+  E04: ushigomeYanagicho,
+  E03: wakamatsuKawada,
+  E02: higashiShinjuku,
+  E01: shinjukuNishiguchi,
   E29: nishiShinjuku,
   E30: nakanoSakaue,
+};
+
+// The scene settings a stop is built with: its own line's hour, except that
+// Iidabashi's two stations share the game's, so the walk between them keeps
+// one square and one light (golden water by day, blue hour by night).
+export function stopSpec(spec: Platform, line: LineId, code: string): Platform {
+  if (code === "Y13" || code === "E06") return spec;
+  return { ...spec, station: lines[line].letter === "Y" ? "ikebukuro" : "shinjuku" };
+}
+
+// A wide lit banner over the ticket machines, in the stop's colours, with a
+// small repeating motif: each new hall gets its own.
+const banner =
+  (ja: string, en: string, from: string, to: string, ink0: string, motif: (g: CanvasRenderingContext2D, x: number) => void): Feature =>
+  (b) => {
+    b.face(0, 2.17, -(crossing + 0.03), 6.6, 0.56, Math.PI, "banner", (g) => {
+      const sky = g.createLinearGradient(0, 0, 1000, 0);
+      sky.addColorStop(0, from);
+      sky.addColorStop(1, to);
+      g.fillStyle = sky;
+      g.fillRect(0, 0, 1000, 85);
+      for (const x of [60, 940]) motif(g, x);
+      ink(g, ja, 500, 34, 34, ink0, "center", 700);
+      ink(g, en, 500, 66, 18, ink0, "center", 700);
+    }, 1024);
+    return undefined;
+  };
+const dot = (color: string, r: number) => (g: CanvasRenderingContext2D, x: number) => {
+  g.fillStyle = color;
+  g.beginPath();
+  g.arc(x, 42, r, 0, Math.PI * 2);
+  g.fill();
 };
 
 // Y11: a vermilion gate frames the exit corridor; backlit lattice screens
@@ -277,7 +335,81 @@ const looks: Record<string, Look> = {
     ],
     feature: stationClock,
   },
+  // Iidabashi: one hall for both stations, on the outer moat.
+  Y13: {
+    tile: 0x3f7f8c,
+    grout: 0x2a5a66,
+    warm: 0xffd8a0,
+    sky: ["#28466e", "#f2b46a"],
+    hero: "canal",
+    posters: [
+      ["外濠の船着場", "Moat boat landing", "運河カフェと花屋", "#ffd59a", "#1f3f5c", "canal"],
+      ["外濠の鉄橋", "Moat rail bridge", "飯田橋 Iidabashi", "#bfe0f0", "#20304a", "railway"],
+    ],
+    feature: banner("外濠 船着場", "Outer moat boat landing · 飯田橋", "#bfe6ee", "#ffd59a", "#173848", dot("#2d6f86", 18)),
+  },
+  E05: {
+    tile: 0x5a4a3c,
+    grout: 0x3a2e24,
+    warm: 0xffd39a,
+    sky: ["#1c1a3a", "#b4586a"],
+    hero: "steps",
+    posters: [
+      ["神社の石段", "Shrine steps", "石畳の小路", "#f2c6a0", "#3a2230", "steps"],
+      ["和傘と甘味", "Parasols and sweets", "牛込神楽坂", "#ffd2dc", "#4a1f33", "lanterns"],
+    ],
+    feature: banner("石畳の小路", "Stone lane · 牛込神乐坂", "#3a2a3a", "#8a3a4a", "#ffe6d0", dot("#e2443a", 26)),
+  },
+  E04: {
+    tile: 0x6b8f5a,
+    grout: 0x4a6a3c,
+    warm: 0xfff0c0,
+    sky: ["#14283a", "#6a9a7a"],
+    hero: "willow",
+    posters: [
+      ["柳の広場", "Willow court", "蕎麦と陶器", "#cfe8b0", "#243a20", "willow"],
+      ["電車の記念館", "Tram museum", "牛込柳町", "#f2c0a0", "#4a2a1f", "tram"],
+    ],
+    feature: banner("柳の広場", "Willow court · 牛込柳町", "#2a4a2a", "#6a9a5a", "#f4ffe8", dot("#a8d880", 20)),
+  },
+  E03: {
+    tile: 0xa8c8b8,
+    grout: 0x6a8a7a,
+    warm: 0xe8fff0,
+    sky: ["#16283a", "#7ac0a0"],
+    hero: "greenhouse",
+    posters: [
+      ["ガラスの温室", "Glasshouse", "薬草茶屋", "#c8f0dc", "#1a3a2c", "greenhouse"],
+      ["バラ園", "Rose garden", "植物の本屋", "#ffc8d4", "#4a1a2c", "roses"],
+    ],
+    feature: banner("ガラスの温室", "Glasshouse · 若松河田", "#d8f4e4", "#ffd0dc", "#1a3a2c", dot("#e0567a", 20)),
+  },
+  E02: {
+    tile: 0x3a2f5a,
+    grout: 0x241c3c,
+    warm: 0xff9adc,
+    sky: ["#0e0a24", "#6a2a8a"],
+    hero: "neon",
+    posters: [
+      ["光の庭", "Light garden", "東新宿", "#d8a0ff", "#1e0f3a", "neon"],
+      ["深夜食堂", "Night diner", "音楽の店", "#ffcf8f", "#3a1a1a", "lanterns"],
+    ],
+    feature: banner("光の庭", "Light garden · 东新宿", "#1a0f3a", "#5a1a6a", "#ffd8ff", dot("#7af0ff", 16)),
+  },
+  E01: {
+    tile: 0x8a8f96,
+    grout: 0x5a5f66,
+    warm: 0xffe2b0,
+    sky: ["#101a30", "#c87a4a"],
+    hero: "railway",
+    posters: [
+      ["大時計の広場", "Clock plaza", "新宿西口", "#ffe0a8", "#2a2030", "clock"],
+      ["高架下の居酒屋", "Izakaya under the tracks", "カメラ店", "#ffb27a", "#2a1410", "railway"],
+    ],
+    feature: banner("新宿西口 大時計", "Clock plaza · 新宿西口", "#2a2030", "#8a4a2a", "#ffe6c0", dot("#ffcf6a", 22)),
+  },
 };
+looks.E06 = looks.Y13!;
 
 // Poster illustrations, drawn between y 630 and 1360 of a 1000-wide sheet.
 function posterArt(g: CanvasRenderingContext2D, art: Art, deep: string) {
@@ -317,7 +449,180 @@ function posterArt(g: CanvasRenderingContext2D, art: Art, deep: string) {
     case "clock":
       dial(g, 500, 1000, 300, deep);
       return;
+    case "canal":
+      canal(g, 0, 700, 1000, 660, deep);
+      return;
+    case "steps":
+      steps(g, 500, 1360, 1.5, deep);
+      return;
+    case "willow":
+      willow(g, 500, 1360, 1.6, deep);
+      return;
+    case "greenhouse":
+      greenhouse(g, 500, 1360, 1.5, deep);
+      return;
+    case "roses":
+      roses(g, 60, 1000, 880, 360, deep);
+      return;
+    case "neon":
+      neon(g, 80, 700, 840, 660);
+      return;
+    case "railway":
+      railway(g, 0, 1360, 1000, deep);
+      return;
   }
+}
+
+// Water with reflections, a boat at the landing and a girder bridge above.
+function canal(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, deep: string) {
+  g.fillStyle = "#4d8fb0";
+  g.fillRect(x, y + h * 0.58, w, h * 0.42);
+  g.strokeStyle = "#ffe2a8";
+  g.lineWidth = w * 0.006;
+  for (let i = 0; i < 9; i++) {
+    const rx = x + ((i * 0.137) % 0.9) * w,
+      ry = y + h * (0.66 + 0.035 * (i % 5));
+    g.beginPath();
+    g.moveTo(rx, ry);
+    g.lineTo(rx + w * 0.09, ry);
+    g.stroke();
+  }
+  g.fillStyle = deep;
+  g.beginPath();
+  g.moveTo(x + w * 0.18, y + h * 0.6);
+  g.lineTo(x + w * 0.52, y + h * 0.6);
+  g.lineTo(x + w * 0.47, y + h * 0.68);
+  g.lineTo(x + w * 0.23, y + h * 0.68);
+  g.closePath();
+  g.fill();
+  g.fillRect(x + w * 0.27, y + h * 0.53, w * 0.14, h * 0.07);
+  // Girder bridge with a train on it.
+  g.fillRect(x, y + h * 0.18, w, h * 0.04);
+  g.fillRect(x, y + h * 0.32, w, h * 0.03);
+  g.lineWidth = w * 0.008;
+  g.strokeStyle = deep;
+  for (let i = 0; i < 12; i++) {
+    g.beginPath();
+    g.moveTo(x + (i * w) / 12, y + h * 0.22);
+    g.lineTo(x + ((i + 1) * w) / 12, y + h * 0.32);
+    g.stroke();
+  }
+  for (const px of [0.1, 0.9]) g.fillRect(x + w * px - w * 0.02, y + h * 0.35, w * 0.04, h * 0.24);
+  g.fillStyle = "#f2c14a";
+  g.fillRect(x + w * 0.35, y + h * 0.1, w * 0.4, h * 0.075);
+}
+
+// Stone steps climbing to a small shrine roof.
+function steps(g: CanvasRenderingContext2D, x: number, base: number, k: number, color: string) {
+  g.fillStyle = color;
+  for (let i = 0; i < 9; i++) {
+    const w = (300 - i * 18) * k;
+    g.fillRect(x - w / 2, base - (i + 1) * 22 * k, w, 18 * k);
+  }
+  const top = base - 210 * k;
+  g.fillRect(x - 70 * k, top - 90 * k, 14 * k, 90 * k);
+  g.fillRect(x + 56 * k, top - 90 * k, 14 * k, 90 * k);
+  g.fillStyle = "#c8402c";
+  g.fillRect(x - 100 * k, top - 104 * k, 200 * k, 16 * k);
+  g.fillRect(x - 84 * k, top - 78 * k, 168 * k, 10 * k);
+}
+
+function willow(g: CanvasRenderingContext2D, x: number, base: number, k: number, color: string) {
+  g.fillStyle = color;
+  g.fillRect(x - 14 * k, base - 260 * k, 28 * k, 260 * k);
+  g.strokeStyle = "#7fbf6a";
+  g.lineWidth = 5 * k;
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 25 - 0.5) * 2.4,
+      sx = x + Math.sin(a) * 40 * k,
+      sy = base - 270 * k;
+    g.beginPath();
+    g.moveTo(sx, sy);
+    g.quadraticCurveTo(sx + Math.sin(a) * 160 * k, sy - 60 * k, sx + Math.sin(a) * 190 * k, sy + (110 + (i % 4) * 30) * k);
+    g.stroke();
+  }
+}
+
+function greenhouse(g: CanvasRenderingContext2D, x: number, base: number, k: number, color: string) {
+  const w = 300 * k,
+    h = 240 * k;
+  g.fillStyle = "#d8fff099";
+  g.beginPath();
+  g.moveTo(x - w, base);
+  g.lineTo(x - w, base - h * 0.6);
+  g.quadraticCurveTo(x, base - h * 1.5, x + w, base - h * 0.6);
+  g.lineTo(x + w, base);
+  g.closePath();
+  g.fill();
+  g.strokeStyle = color;
+  g.lineWidth = 6 * k;
+  g.stroke();
+  for (let i = 1; i < 6; i++) {
+    const px = x - w + (i * 2 * w) / 6;
+    g.beginPath();
+    g.moveTo(px, base);
+    g.lineTo(px, base - h * (0.6 + 0.45 * Math.sin((Math.PI * i) / 6)));
+    g.stroke();
+  }
+  g.fillStyle = "#4a9a5a";
+  for (let i = 0; i < 7; i++) {
+    g.beginPath();
+    g.arc(x - w * 0.8 + i * w * 0.27, base - 30 * k, 34 * k, 0, Math.PI * 2);
+    g.fill();
+  }
+}
+
+function roses(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
+  g.fillStyle = color;
+  g.fillRect(x, y + h * 0.8, w, h * 0.2);
+  for (let i = 0; i < 22; i++) {
+    const rx = x + ((i * 0.173) % 1) * w,
+      ry = y + h * (0.2 + 0.55 * (((i * 0.61) % 1) * 1));
+    g.fillStyle = "#3f7a3a";
+    g.beginPath();
+    g.ellipse(rx + 18, ry + 14, 22, 10, 0.6, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = i % 3 ? "#e0405a" : "#ff9ab0";
+    g.beginPath();
+    g.arc(rx, ry, 24 + (i % 3) * 6, 0, Math.PI * 2);
+    g.fill();
+  }
+}
+
+function neon(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  const colors = ["#7af0ff", "#ff6adf", "#ffe46a", "#9a7aff", "#6aff9a"];
+  for (let i = 0; i < 11; i++) {
+    const px = x + (i * w) / 10,
+      top = y + h * (0.1 + 0.3 * Math.abs(Math.sin(i * 1.9)));
+    g.fillStyle = colors[i % colors.length]! + "44";
+    g.fillRect(px - 16, top, 32, y + h - top);
+    g.fillStyle = colors[i % colors.length]!;
+    g.fillRect(px - 5, top, 10, y + h - top);
+  }
+}
+
+// A brick viaduct with lit arches and a train along the top.
+function railway(g: CanvasRenderingContext2D, x0: number, base: number, w: number, color: string) {
+  const k = w / 1000;
+  g.fillStyle = color;
+  g.fillRect(x0, base - 330 * k, w, 330 * k);
+  for (let i = 0; i < 5; i++) {
+    const ax = x0 + (100 + i * 200) * k;
+    g.fillStyle = "#ffb85a";
+    g.beginPath();
+    g.moveTo(ax - 70 * k, base);
+    g.lineTo(ax - 70 * k, base - 160 * k);
+    g.arc(ax, base - 160 * k, 70 * k, Math.PI, 0);
+    g.lineTo(ax + 70 * k, base);
+    g.closePath();
+    g.fill();
+  }
+  g.fillStyle = "#e8eef0";
+  g.fillRect(x0 + 120 * k, base - 420 * k, 760 * k, 80 * k);
+  g.fillStyle = "#2a7a2e";
+  g.fillRect(x0 + 120 * k, base - 368 * k, 760 * k, 12 * k);
+  g.fillStyle = "#9fd0ff";
+  for (let i = 0; i < 9; i++) g.fillRect(x0 + (140 + i * 82) * k, base - 410 * k, 56 * k, 30 * k);
 }
 
 function pagoda(g: CanvasRenderingContext2D, x: number, base: number, k: number, color: string) {
@@ -495,6 +800,27 @@ function mural(g: CanvasRenderingContext2D, look: Look, stop: MetroStop, accent:
     case "clock":
       dial(g, 180, 112, 72, "#12303a");
       break;
+    case "canal":
+      canal(g, 20, 40, 340, 228, "#1c2a3a");
+      break;
+    case "steps":
+      steps(g, 190, 268, 0.6, "#2a1f2a");
+      break;
+    case "willow":
+      willow(g, 190, 268, 0.62, "#1f2a1a");
+      break;
+    case "greenhouse":
+      greenhouse(g, 190, 268, 0.55, "#1a3a2c");
+      break;
+    case "roses":
+      roses(g, 30, 120, 320, 148, "#2a1a20");
+      break;
+    case "neon":
+      neon(g, 30, 40, 320, 228);
+      break;
+    case "railway":
+      railway(g, 20, 268, 340, "#2a1a14");
+      break;
   }
   ink(g, stop.ja, 511, 89, 98, "#fff", "center", 520);
   ink(g, stop.en, 507, 157, 33, "#fff", "center", 365);
@@ -588,23 +914,135 @@ function stairwell(b: Kit, s: number, color: number, lowY: number) {
   b.box(x, lowY + rise + 2.97, -at(flight + landing / 2), 2.6, 0.04, 0.14, 0xfff4dc, "lit");
 }
 
+// Interchange wayfinding at a junction. In the hall, identical from either
+// platform: a two-colour path from the Metro corridor to a floor roundel
+// where the change turns back, under a double-sided transfer board. On this
+// platform: wall boards in the other line's colour and floor chevrons from
+// the boarding point to the stairs.
+function interchange(
+  b: Kit,
+  kind: "walk" | "platform",
+  line: (typeof lines)[LineId],
+  here: MetroStop,
+  other: (typeof lines)[LineId],
+  there: MetroStop,
+) {
+  const walk = kind === "walk";
+  const [a, c] = walk ? [lines.Y, lines.N] : [lines.E, lines.E];
+  const second = walk ? c.color : 0xf4f4ed;
+  const { x, depth } = transferSpot;
+  // Floor roundel at the turn.
+  for (const [r, col] of [
+    [1.1, a.color],
+    [0.82, second],
+    [0.56, 0x1d2a33],
+  ] as const) {
+    const disc = new T.Mesh(
+      new T.CircleGeometry(r, 40),
+      new T.MeshBasicMaterial({ color: col, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1 - r }),
+    );
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(x, 0.01 + (1.1 - r) * 0.004, -depth);
+    b.root.add(disc);
+  }
+  // Path from the corridor mouth to the roundel, alternating the two colours.
+  const from = { x: lane, depth: split - 0.4 };
+  const n = 9;
+  const heading = Math.atan2(x - from.x, -(depth + 1.2 - from.depth));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const px = from.x + (x - from.x) * t,
+      pd = from.depth + (depth + 1.2 - from.depth) * t;
+    b.box(px, 0.009, -pd, 0.42, 0.012, 0.24, i % 2 ? second : a.color, "paint", 0, heading);
+  }
+  // The transfer board hangs just past the roundel, facing the corridor.
+  const z = -(depth - 1.0);
+  const lines2: [string, string] = walk
+    ? ["乗換  有楽町線 Y13 ⇄ 大江戸線 E06", "Transfer · Yurakucho ⇄ Oedo · 换乘 有乐町线 ⇄ 大江户线"]
+    : ["のりかえ  大江戸線  都庁前 E28", "Change platform · Shinjuku · Nakano-sakaue ⇄ Iidabashi · 换乘"];
+  const board = (g: CanvasRenderingContext2D) => {
+    g.fillStyle = "#14232d";
+    g.fillRect(0, 0, 1000, 188);
+    g.fillStyle = a.band;
+    g.fillRect(0, 0, 500, 14);
+    g.fillStyle = walk ? c.band : "#f4f4ed";
+    g.fillRect(500, 0, 500, 14);
+    ink(g, "⇄", 80, 100, 96, walk ? c.hud : a.hud, "center");
+    ink(g, lines2[0], 160, 76, 54, "#f4f4ed", "left", 800);
+    ink(g, lines2[1], 160, 144, 30, "#c8d4da", "left", 800);
+  };
+  b.box(x, 2.85, z, 3.7, 0.74, 0.08, dark, "alloy");
+  for (const o of [-1.5, 1.5]) b.rod(x + o, 3.15, z, 0.015, 0.4, steel);
+  b.face(x, 2.85, z - 0.05, 3.6, 0.68, Math.PI, "transfer", board, 1024);
+  b.face(x, 2.85, z + 0.05, 3.6, 0.68, 0, "transfer", board, 1024);
+  // B2: boards on both platform walls and chevrons to the stairs.
+  const at = other.stops.indexOf(there);
+  const ends = walk
+    ? [there]
+    : [...(at > 0 ? [other.stops[0]!] : []), ...(at < other.stops.length - 1 ? [other.stops.at(-1)!] : [])];
+  const toward = ends.map((s) => s.ja).join("・");
+  const towardEn = ends.map((s) => s.en).join(" · ");
+  const wallBoard = (g: CanvasRenderingContext2D) => {
+    g.fillStyle = "#f4f4ed";
+    g.fillRect(0, 0, 1000, 192);
+    g.fillStyle = other.band;
+    g.fillRect(0, 0, 190, 192);
+    ink(g, other.letter, 95, 100, 110, "#fff", "center");
+    ink(g, (walk ? "↑ 乗換 " : "↑ のりかえ ") + other.ja + "  " + (walk ? there.code + " " + there.ja : toward + " 方面"), 220, 66, 50, "#14232d", "left", 760);
+    ink(
+      g,
+      (walk ? "Walk to " + other.en + " " + there.code : "Change for " + towardEn) + " · " + here.code + " " + line.sc,
+      220,
+      146,
+      30,
+      "#253b41",
+      "left",
+      760,
+    );
+  };
+  for (const [wx, angle] of [
+    [0.46, Math.PI / 2],
+    [outer - 0.14, -Math.PI / 2],
+  ] as const)
+    b.face(wx, b2 + 2.45, -(end + 4.9), 2.6, 0.5, angle, "to-" + other.id, wallBoard, 768);
+  const start2 = { x: platformX, depth: queueDepth - 1 };
+  const stop2 = { x: lane, depth: end + 0.8 };
+  const turn = Math.atan2(stop2.x - start2.x, -(stop2.depth - start2.depth));
+  for (let i = 0; i < 7; i++) {
+    const t = (i + 0.5) / 7;
+    const px = start2.x + (stop2.x - start2.x) * t,
+      pd = start2.depth + (stop2.depth - start2.depth) * t;
+    for (const s of [-1, 1])
+      b.box(px + s * 0.1 * Math.cos(turn), b2 + 0.009, -pd + s * 0.1 * Math.sin(turn), 0.3, 0.012, 0.07, other.color, "paint", 0, turn + (s * Math.PI) / 4.5);
+  }
+}
+
 export type AwayStation = ReturnType<typeof destination>;
 
-// Stop `index` (1 or more) of the station's Metro line. The street square is
+// One platform away from the hub: stop `index` of `line`. The street square is
 // built by open(), only once the cat is to arrive there; dispose() frees
-// every GPU resource this stop created.
-export function destination(spec: Platform, low: boolean, index: number) {
-  const b = new Kit(spec, true);
-  const day = b.day;
-  const lineInfo = metroLines[spec.station];
+// every GPU resource this stop created. At a junction both platforms build
+// the same B1 hall, stairs and signs, so a change of platform swaps builds
+// in the hall without a visible change; only B2 tells the lines apart.
+export function destination(gameSpec: Platform, low: boolean, line: LineId, index: number) {
+  const lineInfo = lines[line];
   const stops = lineInfo.stops;
   const here = stops[index]!;
+  const spec = stopSpec(gameSpec, line, here.code);
+  const b = new Kit(spec, true);
+  const day = b.day;
   const look = looks[here.code]!;
-  const color = lineInfo.color;
-  const band = lineInfo.band;
-  const accent = day ? "#b68a3f" : "#c91359";
+  const junction = junctionAt({ line, index });
+  const other = junction && lines[junction.to.line];
+  const there = other?.stops[junction!.to.index];
+  // The hall, both flights and the fare line use one colour at a junction:
+  // Yurakucho gold at Iidabashi, Oedo magenta at Tochomae.
+  const shared = junction?.kind === "walk" ? lines.Y : lineInfo;
+  const color = shared.color;
+  const band = shared.band;
+  const accent = lineInfo.accent;
   const root = b.root;
-  root.name = "away · " + here.code;
+  root.name = "away · " + line + " " + here.code;
   root.position.y = 2 * rise;
 
   // B1 ticket hall: floor, ceiling bays, closed end wall and side walls.
@@ -751,12 +1189,24 @@ export function destination(spec: Platform, low: boolean, index: number) {
     ["出口  地上 1F", 64, exitYellow],
     ["Exit to street · 往地面出口", 46, "#f4f4ed"],
   ];
-  // The Metro corridor serves both directions except at the far terminus.
-  const ends = [stops[0]!, ...(index < stops.length - 1 ? [stops.at(-1)!] : [])];
-  const serviceLines: Line[] = [
-    [lineInfo.ja + "  " + ends.map((s) => s.ja).join("・") + " 方面", 58, "#14232d"],
-    [lineInfo.en + " for " + ends.map((s) => s.en).join(" / ") + " · " + lineInfo.sc, 40, "#253b41"],
-  ];
+  // The Metro corridor serves each direction this platform has. At a junction
+  // it leads to both platforms, and says so the same way from either.
+  const ends = [...(index > 0 ? [stops[0]!] : []), ...(index < stops.length - 1 ? [stops.at(-1)!] : [])];
+  const serviceLines: Line[] =
+    junction?.kind === "walk"
+      ? [
+          ["有楽町線 Y13 ・ 大江戸線 E06  のりば", 54, "#14232d"],
+          ["Yurakucho Y13 · Oedo E06 platforms · 有乐町线・大江户线", 36, "#253b41"],
+        ]
+      : junction
+        ? [
+            ["大江戸線  新宿・中野坂上 ／ 飯田橋 方面", 54, "#14232d"],
+            ["Oedo Line for Shinjuku · Nakano-sakaue / Iidabashi · 大江户线", 36, "#253b41"],
+          ]
+        : [
+            [lineInfo.ja + "  " + ends.map((s) => s.ja).join("・") + " 方面", 58, "#14232d"],
+            [lineInfo.en + " for " + ends.map((s) => s.en).join(" / ") + " · " + lineInfo.sc, 40, "#253b41"],
+          ];
   const hang = (key: string, x: number, y: number, z: number, angle: number, front: boolean, arrow: string, backArrow: string) => {
     const dz = -Math.cos(angle);
     b.box(x, y, z + dz * 0.05, 3.3, 0.66, 0.08, dark, "alloy", 0, angle);
@@ -788,19 +1238,28 @@ export function destination(spec: Platform, low: boolean, index: number) {
     ["改札 Fare gates · 剪票口  IC", 52, "#f4f4ed"],
   ]);
   for (const o of [-1.8, 1.8]) b.rod(lane + o, 2.8, -(readers - gateDepth / 2 - 0.3), 0.015, 1.1, steel);
+  // Iidabashi's hall names both stations, in the same order from either.
+  const roundels: [string, string][] =
+    junction?.kind === "walk" ? [["Y13", lines.Y.band], ["E06", lines.N.band]] : [[here.code, band]];
   const name = b.face(0, 1.85, -(split - 0.01), 5.6, 1.15, 0, "here", (g) => {
     g.fillStyle = "#f4f4ed";
     g.fillRect(0, 0, 1000, 205);
     g.fillStyle = band;
     g.fillRect(0, 178, 1000, 27);
-    g.beginPath();
-    g.arc(105, 88, 68, 0, Math.PI * 2);
-    g.fill();
-    ink(g, here.code, 105, 88, 54, "white", "center");
-    ink(g, here.ja, 560, 62, 86, "#14232d", "center", 640);
-    ink(g, here.en + " · " + here.sc, 560, 140, 42, "#253b41", "center", 680);
+    for (const [k, [code, ring]] of roundels.entries()) {
+      const x = 90 + k * 130;
+      g.fillStyle = ring;
+      g.beginPath();
+      g.arc(x, 88, 60, 0, Math.PI * 2);
+      g.fill();
+      ink(g, code, x, 88, 46, "white", "center");
+    }
+    const mid = roundels.length > 1 ? 620 : 560;
+    ink(g, here.ja, mid, 62, 86, "#14232d", "center", 600);
+    ink(g, here.en + " · " + here.sc, mid, 140, 42, "#253b41", "center", 620);
   }, 1024);
   name.userData.awayStop = 0;
+  if (junction && other && there) interchange(b, junction.kind, lineInfo, here, other, there);
 
   // Tiled wainscot, a granite floor border and recessed footlights along
   // the hall walls, in the stop's own colours.
@@ -916,6 +1375,8 @@ export function destination(spec: Platform, low: boolean, index: number) {
   let surface: ReturnType<typeof arrivalSquare> | undefined;
   return {
     index,
+    line,
+    code: here.code,
     root,
     get opened() {
       return surface !== undefined;

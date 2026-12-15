@@ -14,6 +14,7 @@ import {
   remoteRoute,
   remoteStops,
   square,
+  transferSpot,
   type Spot,
 } from "./remote.ts";
 
@@ -68,6 +69,18 @@ describe("away routes", () => {
       expect(out.some((p) => p.y === levels.b1)).toBe(true);
       walk(stop, metroQueue);
     }
+  });
+
+  it("changes platform through the fare line to the B1 roundel and back down", () => {
+    expect(remotePlace(transferSpot.x, transferSpot.depth, transferSpot.y)).toBe("hall");
+    const up = walk(metroQueue, transferSpot);
+    // Up the Metro flight and through a gate lane, never the exit corridor.
+    expect(up.some((p) => Math.abs(p.depth - readers) < 2.5 && gateLanes.includes(p.x))).toBe(true);
+    expect(up.every((p) => p.x >= 0)).toBe(true);
+    const down = walk(transferSpot, metroQueue);
+    expect(down.at(-1)!.y).toBe(levels.b2);
+    // From every sight on the square, too.
+    for (const stop of remoteStops) walk(stop, transferSpot);
   });
 
   it("goes around the island from the vista to the entrance", () => {

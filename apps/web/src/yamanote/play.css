@@ -886,7 +886,7 @@ i {
   position: fixed;
   margin: 0;
   inset: calc(env(safe-area-inset-top) + var(--pad) + 112px) var(--pad) auto auto;
-  width: min(380px, calc(100vw - 2 * var(--pad)));
+  width: min(400px, calc(100vw - 2 * var(--pad)));
   max-height: calc(100dvh - env(safe-area-inset-top) - var(--pad) - 132px);
   overflow-y: auto;
   padding: 14px 12px 14px;
@@ -943,98 +943,204 @@ i {
   letter-spacing: 0.08em;
   color: var(--line);
 }
+/* The network: one run per service, each a vertical route line in its own
+   colour, joined by the two junction rows. Scrolls inside the sheet. */
+#metro-sheet {
+  overscroll-behavior: contain;
+}
+#metro-sheet .run {
+  margin: 12px 0 2px;
+}
+#metro-sheet .run h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 6px 2px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--line);
+}
+#metro-sheet .run h3 .roundel {
+  width: 24px;
+  height: 24px;
+  border-width: 4px;
+  font-size: 11px;
+}
 #metro-sheet .line {
   position: relative;
-  display: flex;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-#metro-sheet[data-bound="-1"] .line {
-  flex-direction: row-reverse;
 }
 /* The route line: raised, with tactile dots, from the first to the last stop. */
 #metro-sheet .line::before {
   content: "";
   position: absolute;
-  left: 12.5%;
-  right: 12.5%;
-  top: 17px;
-  height: 8px;
+  left: 21px;
+  top: 22px;
+  bottom: 22px;
+  width: 7px;
   border-radius: 4px;
   background:
     radial-gradient(circle, #ffffff66 1.2px, transparent 1.7px) 0 0 / 7px 7px,
     var(--line);
   box-shadow:
-    inset 0 -2px 0 #0003,
-    0 1px 0 #fff2;
+    inset -2px 0 0 #0003,
+    1px 0 0 #fff2;
 }
-#metro-sheet li {
-  flex: 1;
-  min-width: 0;
+#metro-sheet .line li {
+  position: relative;
 }
-#metro-sheet li button {
+#metro-sheet .line li > button,
+#metro-sheet .line li.marker {
   position: relative;
   width: 100%;
+  min-height: 46px;
   display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 3px;
-  padding: 10px 2px 8px;
+  grid-template-columns: 30px 46px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
+  padding: 6px 10px 6px 10px;
   border-radius: 12px;
   background: transparent;
-  text-align: center;
+  text-align: left;
 }
-#metro-sheet li button:not(:disabled):hover {
+#metro-sheet .line li > button:not(:disabled):hover {
   background: #ffffff14;
 }
-#metro-sheet li i {
-  width: 22px;
-  height: 22px;
+#metro-sheet .line li > button:focus-visible {
+  outline: 2px solid var(--line);
+  outline-offset: -2px;
+}
+#metro-sheet .line i {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  justify-self: center;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: #fff;
   border: 5px solid var(--line);
   box-shadow: 0 2px 6px #0007;
 }
-#metro-sheet li b {
-  margin-top: 3px;
-  font: 800 12px/1 Arial;
+#metro-sheet .line b {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  font: 800 12px/1.2 Arial;
   letter-spacing: 0.03em;
   color: var(--line);
 }
-#metro-sheet li span {
-  font-size: 13px;
+#metro-sheet .line span {
+  grid-column: 3;
+  grid-row: 1;
+  font-size: 14px;
   font-weight: 750;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
-#metro-sheet li em {
-  font-size: 10px;
+#metro-sheet .line em {
+  grid-column: 3;
+  grid-row: 2;
+  font-size: 11px;
   font-style: normal;
   line-height: 1.15;
   color: #b9c6cb;
   overflow-wrap: anywhere;
 }
-#metro-sheet li small {
-  margin-top: 2px;
-  font-size: 10px;
-  letter-spacing: 0.04em;
+#metro-sheet .line small {
+  grid-column: 4;
+  grid-row: 1 / 3;
+  max-width: 8.5em;
+  font-size: 11px;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  text-align: right;
   color: #dfe7ea;
 }
-#metro-sheet li [aria-current] {
-  cursor: default;
+/* Junction platforms wear a double ring; hubs carry the JR transfer. */
+#metro-sheet .line [data-junction] i {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px var(--line),
+    0 2px 6px #0007;
 }
-#metro-sheet li [aria-current] i {
+#metro-sheet .line [data-hub] b::after {
+  content: "JR";
+  display: block;
+  margin-top: 3px;
+  width: max-content;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  color: #fff;
+  background: #2a7a2e;
+}
+#metro-sheet .line li.marker {
+  opacity: 0.62;
+}
+#metro-sheet .line li.marker i {
+  border-style: dashed;
+}
+#metro-sheet .line [aria-current] {
+  cursor: default;
+  background: #ffffff10;
+}
+#metro-sheet .line [aria-current] i {
   background: var(--line);
   border-color: #fff;
   animation: here 1.6s ease-in-out infinite;
 }
-#metro-sheet li [aria-current] small {
+#metro-sheet .line [aria-current] small {
   color: var(--line);
   font-weight: 800;
 }
-#metro-sheet li [aria-pressed="true"] {
-  background: color-mix(in srgb, var(--line) 24%, transparent);
+#metro-sheet .line .on-route i {
+  background: color-mix(in srgb, var(--line) 55%, #fff);
+}
+#metro-sheet .line .on-route small {
+  color: #fff;
+}
+#metro-sheet .line [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--line) 26%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+/* A junction between runs: walk at Iidabashi, platform change at Tochomae,
+   with the connecting platform offered directly when the cat is there. */
+#metro-sheet .via {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 8px 4px 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px dashed #ffffff4d;
+  background: #ffffff0f;
+  font-size: 12.5px;
+  font-weight: 750;
+  letter-spacing: 0.03em;
+}
+#metro-sheet .via i {
+  font-style: normal;
+  font-size: 17px;
+  line-height: 1;
+}
+#metro-sheet .via span {
+  flex: 1;
+  min-width: 11em;
+}
+#metro-sheet [data-change] {
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: 18px;
+  background: #ffffff2b;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+#metro-sheet [data-change][hidden] {
+  display: none;
 }
 @keyframes here {
   0%,
@@ -1046,18 +1152,60 @@ i {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #metro-sheet li [aria-current] i {
+  #metro-sheet .line [aria-current] i {
     animation: none;
   }
 }
+/* The trip under way: from and to, cancel, and every step in order. */
 #metro-sheet .trip:not([hidden]) {
+  display: block;
+  margin: 10px 2px 2px;
+  padding: 10px 10px 8px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  background: color-mix(in srgb, var(--line) 16%, transparent);
+}
+#metro-sheet .trip-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin: 10px 4px 0;
+  margin: 0;
   font-size: 14px;
-  font-weight: 750;
+  font-weight: 800;
+}
+#metro-sheet .steps {
+  display: grid;
+  gap: 5px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#metro-sheet .steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.25;
+  color: #dfe7ea;
+}
+#metro-sheet .steps .roundel {
+  width: 22px;
+  height: 22px;
+  border-width: 4px;
+  font-size: 10px;
+}
+#metro-sheet .steps li[data-kind="walk"] .roundel,
+#metro-sheet .steps li[data-kind="platform"] .roundel {
+  border-style: dashed;
+  font-size: 12px;
+}
+#metro-sheet .steps li.done {
+  opacity: 0.5;
+}
+#metro-sheet .steps li[aria-current] {
+  color: #fff;
+  font-weight: 800;
 }
 #metro-sheet [data-cancel] {
   padding: 9px 14px;
