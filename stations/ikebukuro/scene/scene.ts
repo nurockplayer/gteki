@@ -18,7 +18,7 @@ import { type Opening, type Shop, collectShopBays, loadShopKit } from "./kit_sho
 import { openingShops } from "./opening-shops.ts";
 import { loadSignKit } from "./kit_signs.ts";
 import { buildCrowd, buildShopkeepers, type Lane } from "./crowd.ts";
-import { currentTimeBand } from "./time-band.ts";
+import { currentTimeBand, type TimeBand } from "./time-band.ts";
 import { createAmbience } from "./ambience.ts";
 import { createStreetAmbience } from "./street-ambience.ts";
 import { createZoneAcoustics, ZONE_ACOUSTICS } from "./zone-acoustics.ts";
@@ -46,6 +46,7 @@ import litMeta from "../gteki/assets/ikebukuro_b1_lit.meta.json";
 import type { AcousticZone, SceneContext, SpawnPoint, StationScene, WallSegment } from "@gteki/scene-api";
 import { WALKER_BODY, buildWallProps, wallPropDrawRanges } from "@gteki/scene-api";
 import { cutRegions, disposePortalCuts, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
+import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
 import wallPropPlacements from "./wall-props.ts";
 
 type ThreeNS = typeof THREE_NS;
@@ -370,6 +371,53 @@ const SPAWNS: { nodeId: string; headingDeg: number; label: string }[] = [
   { nodeId: "w_c", headingDeg: 340, label: "西口地下広場 West Exit hall" },
   { nodeId: "sw_h", headingDeg: 110, label: "西口（南）地下広場 West Exit (South) hall" },
 ];
+
+// Central B1. Approach the gate from both concourse arms, keeping the opening sightline clear.
+// The gate edge runs OUT from the gate. Incoming passengers funnel to its centre as they brake.
+type CentralArrival = NonNullable<Parameters<typeof buildCrowd>[14]>[number];
+const GATE_2_EDGE = "g_jr_c2__c_g2", WEST_EDGE = "c_mid__c_g2", EAST_EDGE = "c_g2__c_c";
+const gateIn1: CentralArrival = { id: GATE_2_EDGE, fraction: 0.175, forward: false, offset: 0.55 };
+const gateOut1: CentralArrival = { id: GATE_2_EDGE, fraction: 0.04, forward: true, offset: 0.76 };
+const gateIn2: CentralArrival = { id: GATE_2_EDGE, fraction: 0.345, forward: false, offset: 0.18 };
+const gateIn3: CentralArrival = { id: GATE_2_EDGE, fraction: 0.515, forward: false, offset: 0.74 };
+const gateIn4: CentralArrival = { id: GATE_2_EDGE, fraction: 0.685, forward: false, offset: -0.52 };
+const westNear: CentralArrival = { id: WEST_EDGE, fraction: 0.55, forward: true, offset: 0.6 };
+const westPair: CentralArrival = { id: WEST_EDGE, fraction: 0.45, forward: true, offset: -0.5 };
+const westFar: CentralArrival = { id: WEST_EDGE, fraction: 0.12, forward: true, offset: 0.3 };
+const eastNear: CentralArrival = { id: EAST_EDGE, fraction: 0.3, forward: false, offset: 0.5 };
+const eastPair: CentralArrival = { id: EAST_EDGE, fraction: 0.36, forward: false, offset: -0.5 };
+const eastFar: CentralArrival = { id: EAST_EDGE, fraction: 0.62, forward: false, offset: 0 };
+const CENTRAL_ARRIVALS: Record<TimeBand, { desktop: readonly CentralArrival[]; phone: readonly CentralArrival[] }> = {
+  morning: {
+    desktop: [gateIn1, gateOut1, gateIn2, gateIn3, gateIn4, westNear, westPair, westFar, eastNear, eastPair, eastFar],
+    phone: [gateIn1, gateOut1, gateIn2, gateIn3, westNear, eastNear, eastFar],
+  },
+  midday: {
+    desktop: [gateIn1, gateOut1, gateIn2, gateIn3, westNear, westPair, eastNear, eastFar],
+    phone: [gateIn1, gateOut1, gateIn2, westNear, eastNear],
+  },
+  evening: {
+    desktop: [gateIn1, gateOut1, gateIn2, westNear, eastNear, eastFar],
+    phone: [gateIn1, gateOut1, gateIn2, eastNear],
+  },
+};
+
+/** Also cover players entering from the map instead of a Central deep link. */
+function centralArrivals(search: string | undefined, preview: boolean | undefined, band: TimeBand, low: boolean) {
+  const params = new URLSearchParams(search ?? "");
+  if (preview || search === undefined || params.has("qaCrowdSeed")) return undefined;
+  return low ? CENTRAL_ARRIVALS[band].phone : CENTRAL_ARRIVALS[band].desktop;
+}
+
+/** The crowd's blob contact shadow (as at Shinjuku), only with a real WebGL renderer and a DOM canvas. */
+function crowdContactShadow(renderer: THREE_NS.WebGLRenderer | undefined) {
+  if (typeof document === "undefined" || !renderer?.isWebGLRenderer) return undefined;
+  try {
+    return contactShadow(0.44, 0.36);
+  } catch {
+    return undefined;
+  }
+}
 
 function splitPortals(THREE: ThreeNS, mesh: THREE_NS.Mesh, routes: [THREE_NS.Vector3, THREE_NS.Vector3][]) {
   // Horizontal openings above 31 m TP are the tops of exit stairs (street daylight);
@@ -1233,7 +1281,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
 
   // Ticket gates are the graph's `ticket_gate` nodes: commuters queue briefly at them (#627).
   const gateIds = (graph as { nodes: { id: string; kind?: string }[] }).nodes.filter((n) => n.kind === "ticket_gate").map((n) => n.id);
-  const crowd = buildCrowd(THREE, (graph as { edges: Parameters<typeof buildCrowd>[1] }).edges, toRenderer, low ? 56 : 150, env, (crowdLanes as { lanes: Record<string, Lane> }).lanes, currentTimeBand(globalThis.location?.search, new Date()), gateIds);
+  const crowdBand = currentTimeBand(globalThis.location?.search, new Date());
+  const crowdContact = crowdContactShadow(ctx.renderer);
+  const crowd = buildCrowd(THREE, (graph as { edges: Parameters<typeof buildCrowd>[1] }).edges, toRenderer, low ? 56 : 150, env, (crowdLanes as { lanes: Record<string, Lane> }).lanes, crowdBand, gateIds,
+    crowdContact, undefined, undefined, undefined, undefined, undefined, centralArrivals(globalThis.location?.search, ctx.previewNext, crowdBand, low));
   root.add(crowd.group);
 
   let zone: AcousticZone = "passage";
@@ -1431,6 +1482,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         contextRoadMaterial?.dispose();
       }
       crowd.dispose();
+      crowdContact?.geometry.dispose();
+      crowdContact?.material.map?.dispose();
+      crowdContact?.material.dispose();
       mats.dispose();
       centralLook?.lamps.dispose();
       centralLook?.joints.dispose();

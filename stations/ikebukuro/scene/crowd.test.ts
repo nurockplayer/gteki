@@ -672,6 +672,114 @@ describe("ikebukuro crowd gait", () => {
   }
 });
 
+describe("ikebukuro crowd gestures", () => {
+  const LONG = [{ id: "L", from: "a", to: "b", verification: "verified", geometry: [{ x: 0, y: 0, z: 0 }, { x: 4000, y: 0, z: 0 }] }];
+  /** A staged commuter standing still, well away from the walkers' edge. */
+  const stander = { speed: 0, sample(_t: number, position: THREE.Vector3, direction: THREE.Vector3) {
+    position.set(-50, 0, 50);
+    direction.set(0, 0, 1);
+    return true;
+  } };
+  const relative = (parent: THREE.Matrix4, child: THREE.Matrix4) => parent.clone().invert().multiply(child);
+
+  it("gives each high-tier walker their own arm swing instead of one shared upper-body gait", () => {
+    const count = LOW_QUALITY_MAX_COUNT + 1;
+    const c = buildCrowd(THREE, LONG, toRenderer, count, new THREE.Texture(), {});
+    const torso = named(c, "torso"), arm = named(c, "upper_arm");
+    const chest = new THREE.Matrix4(), upper = new THREE.Matrix4(), hand = new THREE.Vector3(), start = new THREE.Vector3(), at = new THREE.Vector3();
+    // Fore-aft reach of each upper arm in the chest frame, per arm (instance i * 2 + side).
+    const lo = new Float64Array(count * 2).fill(Infinity), hi = new Float64Array(count * 2).fill(-Infinity), starts = [] as THREE.Vector3[];
+    for (let k = 0; k <= 180; k++) {
+      if (k) c.update(1 / 60, k / 60);
+      for (let i = 0; i < count; i++) {
+        torso.getMatrixAt(i, chest);
+        if (!k) starts.push(new THREE.Vector3().setFromMatrixPosition(chest));
+        for (let j = i * 2; j <= i * 2 + 1; j++) {
+          arm.getMatrixAt(j, upper);
+          hand.set(0, -1, 0).transformDirection(relative(chest, upper));
+          expect(Number.isFinite(hand.z)).toBe(true);
+          lo[j] = Math.min(lo[j]!, hand.z);
+          hi[j] = Math.max(hi[j]!, hand.z);
+        }
+      }
+    }
+    // Only people who walked freely all along (no queue or passing stops); the free arm (a shoulder bag's
+    // strap hand barely swings, as before).
+    const swings: number[] = [];
+    for (let i = 0; i < count; i++) {
+      torso.getMatrixAt(i, chest);
+      start.copy(starts[i]!);
+      if (at.setFromMatrixPosition(chest).distanceTo(start) > 3) swings.push(Math.max(hi[i * 2]! - lo[i * 2]!, hi[i * 2 + 1]! - lo[i * 2 + 1]!));
+    }
+    c.dispose();
+    expect(swings.length).toBeGreaterThan(20);
+    expect(Math.min(...swings)).toBeGreaterThan(0.2);
+    expect(Math.max(...swings) / Math.min(...swings)).toBeGreaterThan(1.25);
+  });
+
+  it("keeps a standing high-tier commuter alive (head checks, weight shift) with the feet planted", () => {
+    const count = LOW_QUALITY_MAX_COUNT + 1;
+    const c = buildCrowd(THREE, LONG, toRenderer, count, new THREE.Texture(), {}, undefined, [], undefined, [stander]);
+    const i = count; // the staged person follows the ambient walkers
+    const torso = named(c, "torso"), head = named(c, "head"), shoe = named(c, "shoe");
+    const chest = new THREE.Matrix4(), skull = new THREE.Matrix4(), foot = new THREE.Matrix4(), look = new THREE.Vector3(), p = new THREE.Vector3();
+    const chestAt: THREE.Vector3[] = [], feet: THREE.Vector3[][] = [[], []], yaws: number[] = [];
+    for (let k = 0; k <= 30 * 30; k++) {
+      if (k) c.update(1 / 30, k / 30);
+      torso.getMatrixAt(i, chest);
+      head.getMatrixAt(i, skull);
+      chestAt.push(new THREE.Vector3().setFromMatrixPosition(chest));
+      look.set(0, 0, 1).transformDirection(relative(chest, skull));
+      yaws.push(Math.atan2(look.x, look.z));
+      for (const side of [0, 1]) {
+        shoe.getMatrixAt(i * 2 + side, foot);
+        feet[side]!.push(p.setFromMatrixPosition(foot).clone());
+      }
+    }
+    c.dispose();
+    expect(yaws.every(Number.isFinite)).toBe(true);
+    expect(Math.max(...yaws) - Math.min(...yaws)).toBeGreaterThan(0.25);
+    const sway = Math.max(...chestAt.map((v) => v.distanceTo(chestAt[0]!)));
+    expect(sway).toBeGreaterThan(0.005);
+    expect(sway).toBeLessThan(0.05);
+    for (const track of feet) {
+      expect(Math.max(...track.map((v) => v.distanceTo(track[0]!)))).toBeLessThan(1e-3);
+      expect(Math.min(...track.map((v) => v.y))).toBeGreaterThan(-1e-3);
+    }
+  });
+
+  it("turns a standing phone-tier head in the CPU upper-body mirror while its base stays put", () => {
+    type Visit = (vertices: readonly THREE.Vector3[], matrix: THREE.Matrix4, index: number) => void;
+    let source: ((visit: Visit) => void) | undefined;
+    const count = 56;
+    const c = buildCrowd(THREE, LONG, toRenderer, count, new THREE.Texture(), {}, undefined, [], undefined, [stander], false, 7,
+      (s) => { source = s as unknown as (visit: Visit) => void; });
+    const mesh = named(c, "low"), gesture = mesh.geometry.getAttribute("gesture");
+    const base = new THREE.Matrix4(), first = new THREE.Matrix4();
+    mesh.getMatrixAt(count, first);
+    let nose = -1;
+    const yaws: number[] = [];
+    for (let k = 0; k <= 30 * 30; k++) {
+      if (k) c.update(1 / 30, k / 30);
+      let seen = 0;
+      source!((vertices, _matrix, index) => {
+        if (index !== count || seen++ !== 1) return; // the second visit is the head
+        if (nose < 0) nose = vertices.reduce((best, v, j) => (v.z > vertices[best]!.z ? j : best), 0);
+        const v = vertices[nose]!;
+        yaws.push(Math.atan2(v.x, v.z));
+      });
+    }
+    mesh.getMatrixAt(count, base);
+    expect(base.equals(first)).toBe(true);
+    expect(gesture.getX(count)).toBeLessThan(0.05); // standing
+    expect(Array.from({ length: count }, (_, i) => gesture.getX(i)).filter((x) => x > 0.9).length).toBeGreaterThan(count / 2);
+    expect(yaws.length).toBe(30 * 30 + 1);
+    expect(yaws.every(Number.isFinite)).toBe(true);
+    expect(Math.max(...yaws) - Math.min(...yaws)).toBeGreaterThan(0.2);
+    c.dispose();
+  });
+});
+
 describe("ikebukuro crowd near-camera hiding", () => {
   const TAU = Math.PI * 2;
   const LONG = [{ id: "L", from: "a", to: "b", verification: "verified", geometry: [{ x: 0, y: 0, z: 0 }, { x: 4000, y: 0, z: 0 }] }];

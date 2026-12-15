@@ -85,6 +85,37 @@ const gauss = (x: number, s: number) => Math.exp(-((x * x) / (s * s)));
 const cr = (p0: number, p1: number, p2: number, p3: number, t: number) =>
   0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
 
+/* ------------------------------------------------------------------------------------------ */
+/* gestures: per-person analytic motion from the shared clock, a static seed and the gait      */
+/* (no random stream is drawn, so where everyone walks and how they look are unchanged)        */
+/* ------------------------------------------------------------------------------------------ */
+
+const frac = (x: number) => x - Math.floor(x);
+/** Static gesture seed in [0, 1) for person i (an integer hash, independent of every random stream). */
+function gestureSeed(i: number): number {
+  let h = Math.imul(i + 0x51ed27, 0x9e3779b1);
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12; h = Math.imul(h, 0x297a2d39);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+/** Intermittent head check, -1..1: mostly facing ahead, every 3.4-6.6 s a 1-2 s look to one side. */
+function headCheck(t: number, seed: number): number {
+  const u = t / (3.4 + 3.2 * frac(seed * 5.31)) + seed * 3;
+  const f = frac(u);
+  return Math.sin(Math.floor(u) * 2.399 + seed * TAU) * smoothstep(0.02, 0.14, f) * (1 - smoothstep(0.34, 0.5, f));
+}
+const LOW_TWIST = 0.05, LOW_SWAY = 0.03, LOW_GLANCE = 0.12, LOW_CHECK = 0.5;
+/** Phone tier: rigid yaw of the whole upper body (shoulder counter-twist walking, slow sway standing) and the
+ * head's own yaw on top of it. The vertex shader's crowdTurns() evaluates the same expressions. */
+function lowTurns(phase: number, pace: number, seed: number, life: number, t: number, out: { body: number; head: number }) {
+  const twist = -LOW_TWIST * (0.8 + 0.4 * frac(seed * 11.3)) * Math.sin(phase + (frac(seed * 7.13) - 0.5) * 0.5) * pace;
+  const sway = LOW_SWAY * (1 - pace) * Math.sin(t * (0.45 + 0.25 * frac(seed * 3.7)) + seed * TAU);
+  out.body = life * (twist + sway);
+  out.head = life * (-0.7 * twist + LOW_GLANCE * pace * Math.sin(t * (0.3 + 0.3 * frac(seed * 2.17)) + seed * 2 * TAU)
+    + LOW_CHECK * (1 - pace) * headCheck(t, seed));
+}
+
 /** Smooth 1-D function through (x, y) knots (Catmull-Rom). */
 function tableFn(pts: readonly (readonly [number, number])[]): (x: number) => number {
   const p = [...pts].sort((a, b) => a[0] - b[0]);
@@ -648,11 +679,13 @@ export function buildCrowd(
   walkSeed = 7,
   setCommuterUpperBodySource?: (source: NonNullable<StationScene["forEachCommuterUpperBody"]>) => void,
   openingWalk?: { id: string; forward: boolean; inCorridor(position: { x: number; z: number }): boolean },
+  // Preferred starts on verified paths, measured from geometry[0]. Offset is to the walker's right in metres.
+  arrivals?: readonly { id: string; fraction: number; forward: boolean; offset: number }[],
 ) {
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
   const ambientCount = maxCount === 0 ? 0 : Math.max(1, Math.round(maxCount * preset.density));
   const count = ambientCount + dressing.length;
-  const paths: (Path & { id: string })[] = [];
+  const paths: (Path & { id: string; flatAbove: boolean })[] = [];
   for (const e of edges) {
     if (e.verification !== "verified" || e.geometry.some((p) => p.z === null)) continue;
     const pts = e.geometry.map((p) => toRenderer(p.x, p.y, p.z as number));
@@ -662,7 +695,7 @@ export function buildCrowd(
       cum.push(cum[i - 1]! + b.distanceTo(a));
       hcum.push(hcum[i - 1]! + Math.hypot(b.x - a.x, b.z - a.z));
     }
-    if (cum[cum.length - 1]! > 1) paths.push({ id: e.id, pts, cum, hcum, length: cum[cum.length - 1]!, from: e.from, to: e.to, lane: lanes[e.id] });
+    if (cum[cum.length - 1]! > 1) paths.push({ id: e.id, pts, cum, hcum, flatAbove: pts[0]!.y > 0 && pts.every(pt => pt.y === pts[0]!.y), length: cum[cum.length - 1]!, from: e.from, to: e.to, lane: lanes[e.id] });
   }
   const byNode = new Map<string, number[]>();
   paths.forEach((p, i) => {
@@ -810,6 +843,12 @@ export function buildCrowd(
     colorOf("shoe", i, pick(SHOE));
     colorOf("bag", i, pick(BAG));
   }
+  // Gesture state: a static seed per person and the walked fraction of their own speed, eased (1 walking freely,
+  // 0 standing in a line or stalled). Arm swing and shoulder twist follow it down; idle life fades in.
+  const seeds = Float32Array.from({ length: count }, (_, i) => gestureSeed(i));
+  const pace = Float32Array.from(agents, (a) => (a.speed > 0 ? 1 : 0));
+  const crowdClock = { value: 0 };
+  const turns = { body: 0, head: 0 };
 
   /** One InstancedMesh per part. per = instances per person (2 for left/right); slots map people to instances for optional parts. */
   interface Part { mesh: THREE_NS.InstancedMesh; per: number; slots: Int32Array | null }
@@ -888,6 +927,7 @@ export function buildCrowd(
   let lowMesh: THREE_NS.InstancedMesh | undefined;
   let lowPhase: THREE_NS.InstancedBufferAttribute | undefined;
   let lowReaction: THREE_NS.InstancedBufferAttribute | undefined;
+  let lowGesture: THREE_NS.InstancedBufferAttribute | undefined;
   if (low) {
     const pieces: THREE_NS.BufferGeometry[] = [];
     const add = (g: THREE_NS.BufferGeometry, color: number, variant: number, x: number, y: number, scale = 1, pivot = 0, swing = 0) => {
@@ -925,15 +965,52 @@ export function buildCrowd(
     merged.setAttribute("stride", new THREE.InstancedBufferAttribute(new Float32Array(looks.map((l) => l.stride)), 1));
     lowPhase = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
     merged.setAttribute("phase", lowPhase);
+    // (pace, seed, life): see lowTurns(); life fades gestures out during a cat reply.
+    lowGesture = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < count; i++) lowGesture.setXYZ(i, pace[i]!, seeds[i]!, 1);
+    merged.setAttribute("gesture", lowGesture);
     if (catReactions) {
       lowReaction = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage);
       merged.setAttribute("catReaction", lowReaction);
     }
     merged.setAttribute("openingFade", new THREE.InstancedBufferAttribute(new Float32Array(count).fill(1), 1).setUsage(THREE.DynamicDrawUsage));
     M.cloth.onBeforeCompile = (shader) => {
+      shader.uniforms.uCrowdClock = crowdClock;
       shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>
         attribute vec4 part, palette0, palette1, look;
         attribute float phase, stride;
+        attribute vec3 gesture;
+        uniform float uCrowdClock;
+        // lowTurns() and headCheck() in crowd.ts, term for term (the CPU upper-body mirror uses those).
+        float crowdCheck() {
+          float u = uCrowdClock / (3.4 + 3.2 * fract(gesture.y * 5.31)) + gesture.y * 3.0;
+          float f = fract(u);
+          return sin(floor(u) * 2.399 + gesture.y * ${TAU}) * smoothstep(0.02, 0.14, f) * (1.0 - smoothstep(0.34, 0.5, f));
+        }
+        vec2 crowdTurns() {
+          float pace = gesture.x, seed = gesture.y;
+          float twist = -${LOW_TWIST.toFixed(4)} * (0.8 + 0.4 * fract(seed * 11.3)) * sin(phase + (fract(seed * 7.13) - 0.5) * 0.5) * pace;
+          float sway = ${LOW_SWAY.toFixed(4)} * (1.0 - pace) * sin(uCrowdClock * (0.45 + 0.25 * fract(seed * 3.7)) + seed * ${TAU});
+          float head = -0.7 * twist + ${LOW_GLANCE.toFixed(4)} * pace * sin(uCrowdClock * (0.3 + 0.3 * fract(seed * 2.17)) + seed * ${2 * TAU})
+            + ${LOW_CHECK.toFixed(4)} * (1.0 - pace) * crowdCheck();
+          return gesture.z * vec2(twist + sway, head);
+        }
+        // Torso, shirt, arms, head, hair and bag turn as one rigid piece about the body's vertical axis.
+        bool crowdUpper() { return part.x == 0.0 || part.x == 1.0 || part.x == 3.0 || part.x == 4.0 || part.x == 7.0; }
+        bool crowdHead() { return (part.x == 3.0 || part.x == 4.0) && part.w == 0.0; }
+        vec2 crowdYaw(vec2 v) {
+          vec2 t = crowdTurns();
+          float a = t.x + (crowdHead() ? t.y : 0.0);
+          return vec2(cos(a) * v.x + sin(a) * v.y, -sin(a) * v.x + cos(a) * v.y);
+        }
+        // Arm swing: per-person amplitude, left/right balance and lag, scaled by pace; a small drift standing.
+        float crowdArm() {
+          float side = part.w < 0.0 ? 1.0 : -1.0;
+          float amp = (0.78 + 0.4 * fract(gesture.y * 13.7)) * (1.0 + side * (fract(gesture.y * 29.3) - 0.5) * 0.24);
+          if (abs(look.w) == 2.0 && side * look.w > 0.0) amp *= 0.35; // the strap hand swings little
+          float drift = 0.035 * (1.0 - gesture.x) * gesture.z * sin(uCrowdClock * (0.5 + 0.3 * fract(gesture.y * 3.7)) + gesture.y * ${TAU} + side * 1.3);
+          return sin(phase + (fract(gesture.y * 7.13) - 0.5) * 0.5) * part.w * amp * gesture.x + drift;
+        }
         ${catReactions ? "attribute vec2 catReaction;" : ""}
         ${catReactions ? `
         // Two-bone bend in the sagittal plane, with the ankle fixed at its rest position.
@@ -968,7 +1045,7 @@ export function buildCrowd(
           if (catReaction.x > 0.0) return 0.0;` : ""}
           if (part.x == 6.0) return 0.0; // a flat sole has a fixed contact vertex throughout stance
           if (part.x == 5.0) return -asin(crowdFootForward() / (${HIPS_Y + THIGH_DY - ANKLE_H}));
-          return sin(phase) * part.w;
+          return part.w == 0.0 ? 0.0 : crowdArm();
         }
         vec3 crowdSwing(vec3 v) {
           float a = crowdAngle();
@@ -993,6 +1070,7 @@ export function buildCrowd(
       `).replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
         if (part.y == 7.0 && look.w < 0.0) objectNormal.xz *= -1.0;
         objectNormal = crowdSwing(objectNormal);
+        if (crowdUpper()) objectNormal.xz = crowdYaw(objectNormal.xz);
       `).replace("#include <begin_vertex>", `#include <begin_vertex>
         float tag = part.y;
         bool shown = tag <= 0.0 || (tag == 1.0 && look.x > 0.5) || (tag == 2.0 && look.y > 0.5)
@@ -1005,6 +1083,7 @@ export function buildCrowd(
         transformed.y -= pivot;
         transformed = crowdSwing(transformed);
         transformed.y += pivot;
+        if (crowdUpper()) transformed.xz = crowdYaw(transformed.xz);
         // Ground the flat sole and align its rigid leg's ankle; only the swing side lifts.
         transformed.y += crowdLegOffset();
         if (part.x == 6.0) transformed.z += crowdFootForward();
@@ -1326,7 +1405,7 @@ export function buildCrowd(
 
   const qThigh = new THREE.Quaternion(), qKnee = new THREE.Quaternion(), qFoot = new THREE.Quaternion(), qHipsL = new THREE.Quaternion();
 
-  function pose(i: number, a: Agent, L: Look, bodyBase: THREE_NS.Matrix4, paused: boolean, glanceDown: number, crouch: number) {
+  function pose(i: number, a: Agent, L: Look, bodyBase: THREE_NS.Matrix4, paused: boolean, glanceDown: number, crouch: number, life: number) {
     const cyc = a.phase / TAU, ph = cyc - Math.floor(cyc);
     const standing = paused || a.speed === 0;
     if (standing) {
@@ -1337,23 +1416,36 @@ export function buildCrowd(
       sampleFoot(ph + 0.5, L.stride, ftR);
     }
     const F = (L.stride * BETA) / 2;
-    const fl = ftL.f / F, fr = ftR.f / F; // fore-aft fraction of each foot, ~ -1 (back) .. 1 (front)
+    const fl = ftL.f / F; // fore-aft fraction of the left foot, ~ -1 (back) .. 1 (front)
     const stanceSide = standing ? 0 : Math.cos(TAU * (ph - BETA / 2)); // +1 over the left (+X) foot, -1 over the right
     const bob = Math.cos(2 * TAU * (ph - BETA / 2)); // pelvis rises over each stance foot
+    // Gestures (feet untouched: their IK targets are in the body frame). w: eased pace; idle: standing life,
+    // faded out by a cat reply (life). The shoulders and arms ride a smooth pendulum lagging the legs per person,
+    // instead of the stance foot's linear track, and shrink with pace.
+    const seed = seeds[i]!, w = pace[i]!, idle = (1 - w) * life;
+    const shift = idle * Math.sin(clock * TAU / (5 + 4 * frac(seed * 2.9)) + seed * TAU); // weight onto the left (+) / right (-) leg
+    const breath = life * (0.4 + 0.6 * (1 - w)) * Math.sin(clock * TAU / (3.4 + 1.2 * frac(seed * 4.3)) + seed * 9.1);
+    const drive = standing ? 0 : w * Math.cos(TAU * (ph - 0.03 - 0.05 * frac(seed * 7.13)));
+    const twist = 0.11 * (0.8 + 0.4 * frac(seed * 11.3)) * drive;
 
-    // pelvis: bob, sway towards the stance foot, roll, counter-rotating yaw
+    // pelvis: bob, sway towards the stance foot, roll, counter-rotating yaw; standing, a slow weight shift
     const hipsY = standing ? ANKLE_H - THIGH_DY + (L_THIGH + L_SHIN) * 0.992 : 0.918 + 0.026 * bob - L.stoop * 0.12;
-    loc(mHipsL, 0.012 * stanceSide, hipsY - RUB_DROP * crouch, -RUB_HIP_BACK * crouch, 0.02, -0.075 * fl, 0.035 * stanceSide);
+    loc(mHipsL, 0.012 * stanceSide + 0.014 * shift, hipsY - RUB_DROP * crouch - 0.006 * idle, -RUB_HIP_BACK * crouch,
+      0.02, -0.075 * fl, 0.035 * stanceSide + 0.03 * shift);
     mHips.multiplyMatrices(bodyBase, mHipsL);
     mHipsInv.copy(mHipsL).invert();
     qHipsL.setFromRotationMatrix(mHipsL);
 
-    // chest: lean, counter-twist, counter-roll
-    loc(mT, 0, CHEST_DY, 0, 0.03 + L.stoop + 0.30 * crouch, 0.11 * fl, -0.5 * 0.035 * stanceSide);
+    // chest: lean and breath, counter-twist following the arms, counter-roll, strap shoulder a little hitched
+    const hitch = L.carry === "shoulderBag" ? 0.018 * L.bagSide : 0;
+    loc(mT, 0, CHEST_DY, 0, 0.03 + L.stoop + 0.30 * crouch + 0.012 * breath, twist - 0.05 * shift, -0.5 * 0.035 * stanceSide - 0.02 * shift + hitch);
     mChest.multiplyMatrices(mHips, mT);
-    // head: stabilised against the trunk, a slow look-around, optional phone-down tilt
+    // head: stabilised against the trunk, a slow look-around, optional phone-down tilt; standing, it checks
+    // to one side now and then instead of sweeping
     const gaze = Math.sin(clock * L.glanceRate * TAU + L.glance);
-    loc(mT, 0, HEAD_PIVOT_DY, 0, -(0.03 + L.stoop) * 0.7 + L.headPitch + glanceDown, -0.11 * fl * 0.5 + 0.28 * gaze, 0.015 * stanceSide);
+    loc(mT, 0, HEAD_PIVOT_DY, 0, -(0.03 + L.stoop) * 0.7 + L.headPitch + glanceDown,
+      -twist * 0.5 + 0.28 * gaze * (1 - 0.6 * idle) + 0.6 * idle * headCheck(clock, seed) + 0.03 * shift,
+      0.015 * stanceSide + 0.012 * shift - hitch * 0.5);
     mT.scale(vsc.setScalar(HEAD_SCALE));
     mHead.multiplyMatrices(mChest, mT);
 
@@ -1366,21 +1458,25 @@ export function buildCrowd(
       if (L.bagSide > 0) put(P.shoulderBag, i, 0, mChest);
       else put(P.shoulderBag, i, 0, mA.multiplyMatrices(mChest, mB.makeRotationY(Math.PI)));
     }
-    // arms: counter-swing to the same-side leg, elbow flexes more as the hand comes forward
+    // arms: counter-swing to the same-side leg, elbow flexes more as the hand comes forward; each person's own
+    // amplitude, left/right balance and elbow carry, a little less under a backpack
+    const elbow = 0.85 + 0.35 * frac(seed * 17.9);
     for (let sd = 0; sd < 2; sd++) {
       const s = sd === 0 ? 1 : -1; // +X is the person's left
-      const fs = sd === 0 ? fl : fr;
+      const fs = s * drive;
       const bagArm = L.carry === "shoulderBag" && L.bagSide === s;
-      const amp = bagArm ? 0.08 : 0.42;
+      const amp = bagArm ? 0.08 : 0.42 * (L.carry === "backpack" ? 0.9 : 1) *
+        (0.78 + 0.4 * frac(seed * 13.7)) * (1 + s * (frac(seed * 29.3) - 0.5) * 0.24);
       const abduct = bagArm ? 0.05 : 0.035 + 0.015 * Math.abs(fs); // sideways angle: arms hang close to the body (<= 3 deg)
-      const fwd = -fs * amp + 0.07;
+      const drift = 0.035 * idle * Math.sin(clock * (0.5 + 0.3 * frac(seed * 3.7)) + seed * TAU + s * 1.3);
+      const fwd = -fs * amp + 0.07 + drift;
       const fwdN = bagArm ? 0.3 : clamp(0.5 - 0.5 * fs, 0, 1);
       const reach = s === -1 ? crouch : 0;
       eul.set(-fwd - (bagArm ? 0.05 : 0) - 0.58 * reach, 0, s * abduct, "XZY");
-      mT.makeRotationFromEuler(eul).setPosition(s * SHOULDER_X, SHOULDER_DY, 0);
+      mT.makeRotationFromEuler(eul).setPosition(s * SHOULDER_X, SHOULDER_DY + 0.004 * breath, 0);
       mA.multiplyMatrices(mChest, mT); // upper arm
       put(P.upperArm, i, sd, mA);
-      loc(mT, 0, -L_UPPER_ARM, 0, -(0.2 + 0.24 * fwdN + (bagArm ? 0.18 : 0)) * (1 - reach), 0, 0);
+      loc(mT, 0, -L_UPPER_ARM, 0, -(0.2 + 0.24 * fwdN + (bagArm ? 0.18 : 0)) * elbow * (1 - reach), 0, 0);
       mB.multiplyMatrices(mA, mT); // forearm
       put(P.foreArm, i, sd, mB);
       loc(mT, 0, -L_FOREARM, 0, -0.1, 0, 0);
@@ -1459,6 +1555,27 @@ export function buildCrowd(
 
   function placeWalker(i: number, a: Agent) {
     const offset = a.offset;
+    // Try the station's arrival once, before the camera starts tracking. A missing path or occupied spot
+    // leaves this commuter on their ordinary trip. No spawning a second population or replaying a loop.
+    const start = arrivals?.[i];
+    if (start && a !== openingWalker && !singleFile && start.fraction >= 0 && start.fraction <= 1) {
+      const k = paths.findIndex(p => p.id === start.id);
+      const path = paths[k];
+      if (path) {
+        const s = path.length * start.fraction;
+        a.offset = (start.offset + 0.3) / 0.4; // inverse of sampleWalker's lane preference
+        sampleWalker(path, a, s, null, 0, 0, k, start.forward);
+        if (blocker(i, 1.05) < 0 && clearanceSq(pos, reaction, stagedByPath.get(path)) >= REPLY_CLEARANCE_M ** 2) {
+          a.path = k;
+          a.forward = start.forward;
+          a.s = s;
+          setDest(a);
+          walkerPositions[i]!.copy(pos);
+          return;
+        }
+        a.offset = offset;
+      }
+    }
     const place = (path: number, s: number, gap: number) => {
       const p = paths[path]!;
       for (const lateral of [0, -0.2, 0.2, -0.6, 0.6, -1.3, 1.3, -2.5, 2.5, -4, 4]) {
@@ -1515,6 +1632,7 @@ export function buildCrowd(
     }
     const hideRadius = Math.max(NEAR_CAM_M, nearFade.value.x);
     clock += dt;
+    crowdClock.value = clock;
     if (reaction && clock >= reaction.until) reaction = null;
     for (let i = 0; i < dressing.length; i++) {
       const feet = walkerPositions[ambientCount + i]!;
@@ -1569,7 +1687,9 @@ export function buildCrowd(
       let move = step;
       if (gi >= 0) {
         const rem = a.forward ? p.length - a.s : a.s;
-        if (rem - step < lineLimit[i]!) move = Math.max(0, rem - lineLimit[i]!);
+        // Ease down at 1.8 m/s² to a short final step (0.6 m/s) instead of hitting the line at full stride.
+        const room = Math.max(0, rem - lineLimit[i]!);
+        move = Math.min(step, room, dt * Math.sqrt(0.36 + 3.6 * room));
       }
       const staged = stagedByPath.get(p);
       if ((obstacle || staged) && move > 0) {
@@ -1809,6 +1929,10 @@ export function buildCrowd(
         }
       }
       if (!person) previous.copy(pos);
+      if (dt > 0) {
+        const walked = person ? (person.speed > 0 ? 1 : 0) : answer ? 0 : clamp(move / (a.speed * dt), 0, 1);
+        pace[i] = pace[i]! + (walked - pace[i]!) * Math.min(1, dt / 0.4);
+      }
       let heading = Math.atan2(dir.x, dir.z);
       if (a.turnHeading !== undefined) {
         const delta = heading - a.turnHeading;
@@ -1821,9 +1945,11 @@ export function buildCrowd(
       }
       let glanceDown = 0;
       let crouch = 0;
+      let life = 1;
       if (answer) {
         const remaining = answer.until - clock;
         const elapsedReply = catReactionSeconds - remaining;
+        life = 1 - clamp(Math.min(elapsedReply / 0.25, remaining / 0.42), 0, 1);
         const weight = Math.min(1, elapsedReply / 0.32, remaining / 0.42);
         const turn = Math.atan2(answer.cat.x - pos.x, answer.cat.z - pos.z) - heading;
         const bodyTurn = answer.rub ? weight : Math.min(1, elapsedReply / 0.55, remaining / 0.42);
@@ -1938,9 +2064,11 @@ export function buildCrowd(
         lowMesh.setMatrixAt(i, base);
         lowPhase!.setX(i, a.phase);
         lowReaction?.setXY(i, glanceDown, crouch);
-      } else pose(i, a, L, base, paused, glanceDown, crouch);
+        lowGesture!.setXYZ(i, pace[i]!, seeds[i]!, life);
+      } else pose(i, a, L, base, paused, glanceDown, crouch, life);
       if (shadows) {
-        if (floorY < -.9) {
+        // Shinjuku's street is at zero. Ikebukuro uses absolute elevations, including its indoor B1.
+        if (floorY < -.9 || (!person && p.flatAbove)) {
           mT.compose(pos.setY(floorY + .012), q, vsc.set(L.sw * fade, 1, L.sw * fade));
           shadows.setMatrixAt(i, mT);
         } else shadows.setMatrixAt(i, hidden);
@@ -1949,6 +2077,7 @@ export function buildCrowd(
     if (lowMesh) {
       lowMesh.instanceMatrix.needsUpdate = true;
       lowPhase!.needsUpdate = true;
+      lowGesture!.needsUpdate = true;
       if (lowReaction) lowReaction.needsUpdate = true;
     } else for (const part of parts) part.mesh.instanceMatrix.needsUpdate = true;
     if (shadows) shadows.instanceMatrix.needsUpdate = true;
@@ -1967,6 +2096,7 @@ export function buildCrowd(
     const heads = [geo.hair0, geo.hair1, geo.hair2].map(hair => [...head, ...vertices(hair)]);
     const matrix = new THREE.Matrix4();
     const rotation = new THREE.Matrix4();
+    const yaw = new THREE.Matrix4();
     const posed = Array.from({ length: Math.max(openCoat.length, ...heads.map(h => h.length)) }, () => new THREE.Vector3());
     const lowVertices: THREE_NS.Vector3[] = [];
     const neck = CHEST_Y + HEAD_PIVOT_DY;
@@ -1984,12 +2114,15 @@ export function buildCrowd(
           const crouch = lowReaction?.getY(i) ?? 0;
           const glance = lowReaction?.getX(i) ?? 0;
           rotation.makeRotationX(glance);
-          // Match the merged phone mesh's neck pivot, crouch and lean.
+          lowTurns(lowPhase!.getX(i), lowGesture!.getX(i), lowGesture!.getY(i), lowGesture!.getZ(i), Math.fround(crowdClock.value), turns);
+          // Match the merged phone mesh's neck pivot, upper-body and head yaw, crouch and lean.
           for (const [part, scale, height] of [[torso, 1, CHEST_Y], [hairAndHead, HEAD_SCALE, neck]] as const) {
             lowVertices.length = part.length;
+            yaw.makeRotationY(height === neck ? turns.body + turns.head : turns.body);
             for (let j = 0; j < part.length; j++) {
               const p = posed[j]!.copy(part[j]!).multiplyScalar(scale);
               if (height === neck) p.applyMatrix4(rotation);
+              p.applyMatrix4(yaw);
               p.y += height;
               p.z += (clamp((p.y - HIPS_Y) * 0.43, 0, 0.28) - RUB_HIP_BACK) * crouch;
               p.y -= RUB_DROP * crouch;

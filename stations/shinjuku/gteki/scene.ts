@@ -39,6 +39,51 @@ import wallPropPlacements from "../scene/wall-props.ts";
 
 const markScene = (name: string) => { if (typeof performance !== "undefined") performance.mark(`gteki:scene:${name}`); };
 
+type CrowdArrival = NonNullable<Parameters<typeof buildCrowd>[14]>[number];
+const GT_STAIR_FOOT = "e:6a10e255bd8c4d798a1b8ded66adcc4b";
+const GT_HALL_E = "e:fcd499174c514ccabf4a43f0dfe0f5c3";
+const GT_HALL_N = "e:61081e327be94b0e9ccd4da188a43dfd";
+const GT_HALL_W = "e:7ecbc688a66e48b9b53e9fdacb081e10";
+const GT_HALL_S = "e:d6b0f7a8422a4e2cb2ecc2fd2aedcc00";
+const GT_APPROACH = "e:ef8f83872c854175880bcd5df168109e";
+/** Preferred start positions for existing agents on verified B1 walk edges just past the Exit 1 stairs,
+ * a staggered two-way meeting. Time-band shaped and ordered so a prefix (phone) stays balanced; not live
+ * ridership. Fractions run from each edge's geometry start; offsets in metres. The stair foot edge stays
+ * well clear of its stair end (fraction <= 0.4). */
+const GT_ARRIVALS: Record<"morning" | "midday" | "evening", readonly CrowdArrival[]> = {
+  morning: [
+    { id: GT_HALL_E, fraction: 0.30, forward: false, offset: 0.40 },
+    { id: GT_HALL_N, fraction: 0.55, forward: true, offset: -0.35 },
+    { id: GT_HALL_S, fraction: 0.18, forward: true, offset: 0.30 },
+    { id: GT_HALL_E, fraction: 0.62, forward: true, offset: -0.45 },
+    { id: GT_HALL_W, fraction: 0.35, forward: false, offset: 0.50 },
+    { id: GT_STAIR_FOOT, fraction: 0.30, forward: false, offset: -0.25 },
+    { id: GT_APPROACH, fraction: 0.85, forward: false, offset: 0.35 },
+    { id: GT_HALL_S, fraction: 0.50, forward: false, offset: -0.40 },
+    { id: GT_HALL_E, fraction: 0.82, forward: false, offset: 0.10 },
+    { id: GT_HALL_N, fraction: 0.20, forward: false, offset: 0.45 },
+  ],
+  midday: [
+    { id: GT_HALL_E, fraction: 0.38, forward: false, offset: 0.35 },
+    { id: GT_HALL_S, fraction: 0.30, forward: true, offset: -0.30 },
+    { id: GT_HALL_N, fraction: 0.60, forward: true, offset: 0.30 },
+    { id: GT_APPROACH, fraction: 0.80, forward: false, offset: -0.20 },
+    { id: GT_HALL_W, fraction: 0.45, forward: false, offset: -0.35 },
+  ],
+  evening: [
+    { id: GT_HALL_E, fraction: 0.34, forward: false, offset: -0.40 },
+    { id: GT_HALL_S, fraction: 0.22, forward: true, offset: 0.35 },
+    { id: GT_HALL_N, fraction: 0.58, forward: true, offset: 0.25 },
+    { id: GT_HALL_E, fraction: 0.70, forward: true, offset: 0.45 },
+    { id: GT_HALL_W, fraction: 0.40, forward: false, offset: 0.30 },
+    { id: GT_APPROACH, fraction: 0.82, forward: false, offset: -0.35 },
+    { id: GT_HALL_S, fraction: 0.55, forward: false, offset: -0.30 },
+  ],
+};
+/** Phone gets a smaller prefix of the same list. */
+const gtArrivals = (band: "morning" | "midday" | "evening", phone: boolean): readonly CrowdArrival[] =>
+  GT_ARRIVALS[band].slice(0, phone ? Math.ceil(GT_ARRIVALS[band].length * 0.6) : undefined);
+
 /** Supplement the existing attributed cap only for a camera looking above
  * the walker. The default follow boom and every horizontal walking ray retain
  * the legacy query. Actual roof meshes supply footprints and post-cut heights;
@@ -819,7 +864,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       options.exitLook || ctx.previewNext ? exitDressing(built.escalators, ctx.previewNext) : undefined, ctx.previewNext,
       crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined,
       source => { forEachCommuterUpperBody = source; },
-      ctx.previewNext ? EXIT_1_OPENING_WALK : undefined)
+      ctx.previewNext ? EXIT_1_OPENING_WALK : undefined,
+      timeBand && !ctx.previewNext && crowdSeed === null ? gtArrivals(timeBand, low) : undefined)
     : null;
   if (crowd) {
     if (crowdInterior) {
