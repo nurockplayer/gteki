@@ -72,6 +72,18 @@ describe("dressShinjukuStreet Exit 1 handrail clip", () => {
     expect(dressed.clippingPlanes![0]!.constant).not.toBe(1e6);
     setOpeningNearClip(planes, null);
 
+    // #2251 on the same plane three clips with (negative side dropped): a camera at the origin looking down -z cuts
+    // the rail nearer than 1.6 m and keeps it farther out; a null camera restores the plane.
+    const origin = new THREE.PerspectiveCamera();
+    origin.updateMatrixWorld(true);
+    setOpeningNearClip(planes, origin);
+    const side = (z: number) => dressed.clippingPlanes![0]!.distanceToPoint(new THREE.Vector3(0, 0, z));
+    expect(dressed.clippingPlanes![0]).toBe(clip);
+    expect(side(-1)).toBeLessThan(0);
+    expect(side(-2)).toBeGreaterThan(0);
+    setOpeningNearClip(planes, null);
+    expect(side(-1)).toBeGreaterThan(0);
+
     restore();
     expect(rail.material).toBe(trim);
     expect(post.material).toBe(steel);

@@ -2,6 +2,7 @@
 // Store atlas → planner handoff (2026-12-15 JST): the selected store's mapped exit label is marked while the
 // directory is open, and after an explicit route handoff the planner keeps the store floor beside that exit only.
 import { describe, expect, it, vi } from "vitest";
+import * as THREE from "three";
 import { readFileSync } from "node:fs";
 import { URL as NodeURL } from "node:url";
 import { parseStationFiles, type Poi, type StationBundle } from "@gteki/schema";
@@ -66,6 +67,8 @@ function app(): Harness {
   };
   a.ui.minimap = { setRoute: vi.fn() };
   a.ui.live = { announce: vi.fn() };
+  // layout() is not mounted here; like it, start the store-floor note hidden until a handoff renders it.
+  a.ui.toAtlas.hidden = true;
   // refreshAll runs for real; only the parts unrelated to the endpoints and the sheet are stubbed.
   for (const name of ["renderIdentity", "renderCredit", "renderBanner", "renderSpawnChips", "renderProfile", "syncPanelMascot", "updateUrl", "renderCategoryFilter"])
     vi.spyOn(a as unknown as Record<string, () => void>, name).mockImplementation(() => {});
@@ -271,15 +274,16 @@ describe("store atlas route handoff", () => {
 });
 
 describe("store atlas entrance card and interior cleanup", () => {
-  type Overlay = { box: { isEmpty: () => boolean }; dispose: ReturnType<typeof vi.fn> };
-  const overlay = (): Overlay => ({ box: { isEmpty: () => false }, dispose: vi.fn() });
+  // A real Box3 per door (showAtlasDoor clones it before framing), distinct so door 0 and door 1 frame differently.
+  type Overlay = { box: THREE.Box3; dispose: ReturnType<typeof vi.fn> };
+  const overlay = (door = 0): Overlay => ({ box: new THREE.Box3(new THREE.Vector3(door, 0, 0), new THREE.Vector3(door + 1, 1, 1)), dispose: vi.fn() });
   const access = { doors: [{ level: "1F", name: { ja: "入口A", en: "Door A" }, point: [0, 0, 0] }, { level: "B1", name: { ja: "入口B", en: "Door B" }, point: [1, 0, 1] }] };
 
   it("swaps the door overlay, frames it, and on return disposes it and frames the kept floor without touching the route", () => {
     const a = app();
     const g = openAtlas(a, { storeId: store.id, level: "3F" });
     const made: Overlay[] = [];
-    const mount = vi.fn(() => { const o = overlay(); made.push(o); return o; });
+    const mount = vi.fn((_scene: unknown, _data: unknown, door: number) => { const o = overlay(door); made.push(o); return o; });
     const floorBox = { isEmpty: () => false };
     const select = vi.fn(() => floorBox);
     Object.assign(a.atlas as object, { view: { select, avoid: vi.fn(), dispose: vi.fn() }, access: { data: access, mount, view: null, door: 0 } });
