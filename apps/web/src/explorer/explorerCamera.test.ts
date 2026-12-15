@@ -618,6 +618,7 @@ describe("default cat stair framing", () => {
     const state = Object.assign(cameraStand(), { catAvatar: true, mode: mode === "free walk" ? "walk" : "guide", camDistance: 1.9, pitch: -0.069 });
     const spanMode = mode === "escalator" ? "escalator" : "walk";
     state.guide = { s: 1, spans: [{ fromS: 0, toS: 10, maxMps: 0.9, scales: true, mode: spanMode }] };
+    Object.assign(state.guide, { pts: [new THREE.Vector3(), new THREE.Vector3(0, 0, -10)], cum: [0, 10] });
     for (let i = 0; i < 120; i++) place(state);
     const pose = followPose(new THREE.Vector3(0, 0.56, 0), 0, -0.069, 0.2, 0.138, 0);
     expect(state.camera.position.distanceTo(pose.pivot.clone().addScaledVector(pose.back, 1.9))).toBeLessThan(0.001);
