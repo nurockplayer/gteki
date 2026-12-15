@@ -411,6 +411,15 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
     f *= 1 - 0.3 * smoothstep(1.43, 1.47, wy); // neck base
     if (z > 0.02 && Math.abs(x) < 0.014 && wy > 0.88 && wy < 1.42) f *= 0.72; // zip / placket line
     f *= 0.9 + 0.1 * smoothstep(-0.1, 0.1, z); // back slightly deeper in tone
+    // Tailoring, broad enough for 14 / 8 sections: pressed shoulder line, lapel roll (light edge beside the
+    // open V, soft crease outside it), waist drag at the button, hem turn-up and a shoulder-blade drape.
+    const ax = Math.abs(x), front = smoothstep(-0.02, 0.04, z);
+    const lap = lerp(0.04, 0.12, smoothstep(1.05, 1.42, wy));
+    f *= 1 + 0.1 * smoothstep(0.07, 0.13, ax) * gauss(wy - 1.42, 0.035);
+    f *= 1 + front * smoothstep(1.02, 1.12, wy) * (0.08 * gauss(ax - lap, 0.03) - 0.07 * gauss(ax - lap - 0.05, 0.03));
+    f *= 1 - 0.07 * front * gauss(wy - 1.04, 0.05) * gauss(ax - 0.1, 0.05);
+    f *= 1 - 0.1 * gauss(wy - 0.86, 0.03);
+    f *= 1 - 0.06 * (1 - front) * gauss(wy - 1.2, 0.06);
     return f * (1 + 0.06 * clamp(ny, 0, 1));
   });
 
@@ -454,7 +463,9 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
     SEG.thigh,
     2.2,
   );
-  bake(skirt, (_x, y, z) => (0.66 + 0.34 * smoothstep(-0.45, -0.02, y)) * (0.92 + 0.08 * smoothstep(-0.1, 0.1, z)));
+  // Three soft drape folds opening toward the hem, and the hem's turned edge.
+  bake(skirt, (x, y, z) => (0.66 + 0.34 * smoothstep(-0.45, -0.02, y)) * (0.92 + 0.08 * smoothstep(-0.1, 0.1, z))
+    * (1 - 0.07 * smoothstep(-0.05, -0.4, y) * (0.5 + 0.5 * Math.cos(3 * Math.atan2(x, z)))) * (1 - 0.08 * smoothstep(-0.38, -0.43, y)));
 
   /* ---------------- head: skull + neck + ears + eyes ---------------- */
   const HC = 0.05; // skull centre above the head pivot
@@ -493,27 +504,32 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
     const rs = low ? [all[0]!, all[2]!, all[4]!, all[5]!, all[6]!] : all; // keep the crown ring: it covers the skull top
     return loft(caps(rs, 0.012, 0.016, CS), SEG.hair);
   };
-  const hairShade = (g: THREE_NS.BufferGeometry) => bake(g, (x, y, z) => (0.5 + 0.5 * smoothstep(-0.1, 0.15, y)) * (0.92 + 0.08 * Math.sin(x * 120 + z * 80 + y * 50)));
+  // Lit crown band (stronger toward the face) and a darker nape under-layer shape the cap.
+  const hairShade = (g: THREE_NS.BufferGeometry) => bake(g, (x, y, z) => (0.5 + 0.5 * smoothstep(-0.1, 0.15, y)) * (0.92 + 0.08 * Math.sin(x * 120 + z * 80 + y * 50))
+    * (1 + 0.16 * gauss(y - 0.1, 0.03) * (0.6 + 0.4 * smoothstep(-0.08, 0.06, z))) * (1 - 0.12 * smoothstep(-0.04, -0.09, z) * smoothstep(0.03, -0.04, y)));
   const hair0 = hairShade(hairCap());
   const hair1 = hairShade(merge([hairCap(), loft(caps([Yring(0.05, 0.075, 0.045, -0.075), Yring(-0.03, 0.085, 0.05, -0.085), Yring(-0.1, 0.09, 0.052, -0.09), Yring(-0.16, 0.088, 0.045, -0.085)], 0.02, 0.03, CS), low ? 5 : 8)]));
   const hair2 = hairShade(merge([hairCap(), loft(caps([Yring(0.1, 0.02, 0.02, -0.1), Yring(0.04, 0.026, 0.026, -0.12), Yring(-0.03, 0.024, 0.024, -0.125), Yring(-0.1, 0.016, 0.016, -0.12)], 0.03, 0.03, CS), low ? 4 : 6)]));
 
   /* ---------------- limbs ---------------- */
   const upperArm = limb(L_UPPER_ARM, 0.052, [[0.15, 0.056], [0.55, 0.05]], 0.046, SEG.limb);
-  bake(upperArm, (x, y) => (1 - 0.3 * smoothstep(0.0, 0.05, Math.abs(x)) * smoothstep(-0.02, -0.12, y) * 0.8) * (1 - 0.1 * smoothstep(-0.24, -0.3, y)));
+  // + sleeve-head seam under the shoulder and inner-elbow bunching on both sides of the joint.
+  bake(upperArm, (x, y, z) => (1 - 0.3 * smoothstep(0.0, 0.05, Math.abs(x)) * smoothstep(-0.02, -0.12, y) * 0.8) * (1 - 0.1 * smoothstep(-0.24, -0.3, y))
+    * (1 - 0.08 * gauss(y + 0.02, 0.025)) * (1 - 0.08 * smoothstep(0.0, 0.03, z) * gauss(y + 0.27, 0.04)));
   const foreArm = limb(L_FOREARM, 0.046, [[0.15, 0.045], [0.6, 0.038]], 0.0345, SEG.limb, 1, 0.014);
-  bake(foreArm, (_x, y) => (y < -0.235 ? 0.78 : 1));
+  bake(foreArm, (_x, y, z) => (y < -0.235 ? 0.78 : 1) * (1 - 0.07 * smoothstep(0.0, 0.03, z) * gauss(y + 0.02, 0.03)));
   const hand = loft(caps([Yring(-0.012, 0.022, 0.028), Yring(-0.05, 0.0185, 0.037), Yring(-0.1, 0.0175, 0.039), Yring(-0.14, 0.0125, 0.031)], 0.01, 0.028, CS), SEG.hand);
   bake(hand, (_x, y) => 0.86 + 0.14 * smoothstep(-0.17, -0.05, y));
   const thigh = limb(L_THIGH, 0.07, [[0.14, 0.08], [0.55, 0.066]], 0.054, SEG.thigh);
-  bake(thigh, (_x, y, z) => {
+  bake(thigh, (x, y, z) => {
     let f = 1;
     if (y > -0.04) f *= 0.8 + 0.2 * smoothstep(0.1, -0.04, y);
     if (z > 0.03 && y < -0.38) f *= 0.88;
-    return f;
+    return f * (1 + 0.06 * smoothstep(0.03, 0.06, z) * gauss(x, 0.025)); // pressed front crease
   });
   const shin = limb(L_SHIN, 0.053, [[0.15, 0.054], [0.6, 0.044]], 0.039, SEG.shin);
-  bake(shin, (_x, y, z) => (y < -0.36 ? 0.86 + 0.14 * smoothstep(-0.405, -0.36, y) : 1) * (z > 0.03 && y > -0.1 ? 0.9 : 1));
+  bake(shin, (x, y, z) => (y < -0.36 ? 0.86 + 0.14 * smoothstep(-0.405, -0.36, y) : 1) * (z > 0.03 && y > -0.1 ? 0.9 : 1)
+    * (z < -0.02 && y > -0.08 ? 0.9 : 1) * (1 + 0.05 * smoothstep(0.02, 0.045, z) * gauss(x, 0.02)));
 
   /* ---------------- shoe: rounded upper + darker sole ---------------- */
   const upperTop = tableFn([[-0.08, -0.012], [-0.056, 0.014], [-0.02, 0.026], [0.025, 0.022], [0.065, 0.008], [0.105, -0.008], [0.142, -0.022], [0.176, -0.032]]);
@@ -554,14 +570,25 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
     [s * 0.1, ly(1.37), -0.17], [s * 0.098, ly(1.45), -0.06], surf(1.39, Math.PI - s * 0.95, -0.004), surf(1.25, Math.PI - s * 1.3, -0.004), [s * 0.14, ly(1.08), -0.08],
   ], 0.021, 0.006, outward));
   const backpack = merge([backpackBody, pocket, ...straps]);
-  bake(backpack, (_x, y, z) => (0.78 + 0.22 * smoothstep(ly(1.0), ly(1.3), y)) * (z > -0.15 ? 0.82 : 1));
+  // Sewn panels: piped top seam, side gusset seams, and the pocket's top lip shadow on its back face.
+  bake(backpack, (x, y, z) => {
+    let f = (0.78 + 0.22 * smoothstep(ly(1.0), ly(1.3), y)) * (z > -0.15 ? 0.82 : 1);
+    if (z <= -0.15) {
+      const wy = y + CHEST_Y;
+      f *= 1 - 0.12 * gauss(wy - 1.4, 0.02);
+      f *= 1 - 0.1 * smoothstep(0.11, 0.14, Math.abs(x));
+      f *= 1 - 0.15 * gauss(wy - 1.17, 0.025) * smoothstep(-0.24, -0.27, z);
+    }
+    return f;
+  });
 
   const bagBody = loft(caps([Yring(0.86 - CHEST_Y, 0.052, 0.14, -0.01, 0.275), Yring(0.95 - CHEST_Y, 0.057, 0.16, -0.01, 0.275), Yring(1.04 - CHEST_Y, 0.052, 0.15, -0.01, 0.275)], 0.03, 0.02, CS), SEG.pack, 3.2);
   const bagStrap = strap([
     [0.27, 1.04 - CHEST_Y, 0.1], [0.245, 1.2 - CHEST_Y, 0.075], [0.19, 1.37 - CHEST_Y, 0.05], [0.14, ly(1.45), 0.0], [0.19, 1.37 - CHEST_Y, -0.06], [0.245, 1.2 - CHEST_Y, -0.09], [0.27, 1.04 - CHEST_Y, -0.12],
   ], 0.014, 0.006, (p) => [p[0] - 0.1, 0.6, p[2] * 4]);
   const shoulderBag = merge([bagBody, bagStrap]);
-  bake(shoulderBag, (_x, y) => 0.7 + 0.3 * smoothstep(0.86 - CHEST_Y, 1.04 - CHEST_Y, y));
+  // + the flap edge across the outer face.
+  bake(shoulderBag, (x, y) => (0.7 + 0.3 * smoothstep(0.86 - CHEST_Y, 1.04 - CHEST_Y, y)) * (1 - 0.12 * gauss(y + CHEST_Y - 0.95, 0.02) * smoothstep(0.29, 0.32, x)));
 
   return { torso, shirt, skirt, head, hair0, hair1, hair2, upperArm, foreArm, hand, thigh, shin, shoe, solePts, backpack, shoulderBag };
 }
@@ -775,7 +802,8 @@ export function buildCrowd(
   const low = maxCount <= LOW_QUALITY_MAX_COUNT;
   const geo = makeGeometry(THREE, low);
   // One material per surface type. Albedos are real-world values; the envMap is the only light, so it is
-  // held down a little to keep dark coats dark.
+  // held down a little to keep light coats from washing out. Near-black albedos (suits, hair, bags) get their
+  // diffuse response restored in the shared fragment patch below instead, colour-keyed so both tiers match.
   // Specular is cut back (MeshPhysicalMaterial.specularIntensity): with F0 = 0.04 against a bright studio envMap,
   // the fresnel term alone would turn a navy coat mid-grey.
   const mat = (rough: number, envMapIntensity: number, specularIntensity: number) =>
@@ -1126,7 +1154,25 @@ export function buildCrowd(
             float crowdFade = vOpeningFade * (uNearFade.y > uNearFade.x ? smoothstep(uNearFade.x, uNearFade.y, length(vViewPosition)) : 1.0);
             float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             if (ign >= crowdFade) discard;
-          }`);
+          }`)
+        // Dark wool / hair / bags: at 1-3 % albedo the overhead strips leave them flat black next to lit skin.
+        // Lift only low albedos (a multiplicative gain that is monotonic in luminance and ~1 above 0.15, so hue,
+        // whites, skin and mid tones keep their values), shaped by the real normal: more where the overhead key
+        // lands and a soft fibre rim at grazing angles. It scales albedo, so env light, baked AO and GTAO still
+        // govern it; nothing glows. Identical code in every material: both tiers share their cache keys.
+        .replace("#include <lights_physical_fragment>", `
+          float crowdDark = exp(-dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / 0.035);
+          vec3 crowdUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          float crowdKey = dot(normal, crowdUp);
+          float crowdRim = 1.0 - clamp(dot(normal, isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition)), 0.0, 1.0);
+          diffuseColor.rgb *= 1.0 + 2.2 * crowdDark * max(0.4, 0.8 + 0.3 * crowdKey + 0.45 * crowdRim * crowdRim * (0.6 + 0.4 * crowdKey));
+          #include <lights_physical_fragment>`)
+        // Floor bounce: the lit floor returns part of the overhead light to down-facing cloth (view factor of the
+        // floor plane, ~0.25 albedo). Taken from the envMap's own up-facing irradiance, so a dark zone stays dark.
+        .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
+          #if defined( USE_ENVMAP ) && defined( STANDARD ) && defined( ENVMAP_TYPE_CUBE_UV )
+            iblIrradiance += 0.25 * clamp(0.5 - 0.5 * crowdKey, 0.0, 1.0) * (0.4 + 0.6 * crowdDark) * getIBLIrradiance(crowdUp);
+          #endif`);
     };
     material.customProgramCacheKey = () => low && material === M.cloth
       ? (catReactions ? "crowd-near-fade-low-cat" : "crowd-near-fade-low") : "crowd-near-fade";

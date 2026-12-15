@@ -409,9 +409,12 @@ function centralArrivals(search: string | undefined, preview: boolean | undefine
   return low ? CENTRAL_ARRIVALS[band].phone : CENTRAL_ARRIVALS[band].desktop;
 }
 
-/** The crowd's blob contact shadow (as at Shinjuku), only with a real WebGL renderer and a DOM canvas. */
+/**
+ * The crowd's blob contact shadow (as at Shinjuku), only with a DOM canvas and a renderer. `SceneContext.renderer`
+ * is the real WebGLRenderer (makeEnvironment builds its PMREM from it); headless hosts have neither.
+ */
 function crowdContactShadow(renderer: THREE_NS.WebGLRenderer | undefined) {
-  if (typeof document === "undefined" || !renderer?.isWebGLRenderer) return undefined;
+  if (typeof document === "undefined" || !renderer) return undefined;
   try {
     return contactShadow(0.44, 0.36);
   } catch {
