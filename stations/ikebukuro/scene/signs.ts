@@ -684,7 +684,8 @@ export function buildSigns(
   const identitySlots = identityFaces.map((f) => packedIdentity.slots[artList.findIndex((a) => a.canvas === f.canvas)]!);
   packedIdentity.pages.forEach((page, pi) => addPage(page, identityFaces, identitySlots, pi, "identity-faces"));
   // Face sizes (m, before the sign's own scale) for the QA probe's on-screen measurements; not read by the app.
-  group.userData = { gteki_role: "sign", faces: [...faces, ...identityFaces.filter((f) => !f.solid)].map((f) => ({ id: f.id, side: f.side, scale: f.scale, widthM: f.widthM, heightM: f.h, canvasPx: { w: f.canvas.width, h: f.canvas.height } })) };
+  // `layouts` (one per sign) lets a look dresser place per-sign housings without splitting the merged boxes (#2204).
+  group.userData = { gteki_role: "sign", layouts, faces: [...faces, ...identityFaces.filter((f) => !f.solid)].map((f) => ({ id: f.id, side: f.side, scale: f.scale, widthM: f.widthM, heightM: f.h, canvasPx: { w: f.canvas.width, h: f.canvas.height } })) };
 
   return {
     group,
