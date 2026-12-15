@@ -99,11 +99,16 @@ function streetFinish(finish: StreetFinish, color: THREE.ColorRepresentation, sh
   map?: THREE.Texture | null; vertexColors?: boolean; tint?: boolean; name?: string; side?: THREE.Side; uplight?: number; hazeFar?: number;
   /** Glass coverage [face-on, extra at grazing]; the rally's is [.21, .43]. */
   glassAlpha?: [number, number];
+  /** The opening-shot near clip (exit-look.ts, #2251): fragments on the plane's negative side are dropped. */
+  nearClip?: THREE.Plane;
 } = {}) {
-  const glass = finish === "glass", textured = !!opts.map;
+  const glass = finish === "glass", textured = !!opts.map, clip = opts.nearClip;
   return new THREE.ShaderMaterial({
     name: opts.name ?? `astra-street-${finish}`,
-    uniforms: { ...shared, base: { value: new THREE.Color(color) }, ...(textured ? { map: { value: opts.map } } : {}) },
+    uniforms: {
+      ...shared, base: { value: new THREE.Color(color) }, ...(textured ? { map: { value: opts.map } } : {}),
+      ...(clip ? { clipN: { value: clip.normal }, clipC: { get value() { return clip.constant; } } } : {}),
+    },
     vertexColors: !!opts.vertexColors,
     transparent: glass,
     depthWrite: !glass,
@@ -114,8 +119,10 @@ function streetFinish(finish: StreetFinish, color: THREE.ColorRepresentation, sh
       varying vec2 vUv;
       uniform vec3 base;
       ${textured ? "uniform sampler2D map;" : ""}
+      ${clip ? "uniform vec3 clipN; uniform float clipC;" : ""}
       ${lightGLSL}
       void main(){
+        ${clip ? "if (dot(clipN, world) + clipC < 0.) discard;" : ""}
         vec3 albedo = base${opts.tint === false ? "" : "*col"}${textured ? "*texture2D(map, vUv).rgb" : ""};
         vec3 N = normalize(n);
         if (!gl_FrontFacing) N = -N;
@@ -620,7 +627,13 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
     if (!original.every((m) => m instanceof THREE.MeshStandardMaterial)) return;
     const next = original.map((m) => {
       const [kind, color] = exitFinish(m.name, m.color);
-      return finish(kind, color, { tint: false, side: m.side, ...(kind === "glass" ? { glassAlpha: [0.07, 0.24] as [number, number] } : {}) });
+      const opts = { tint: false, side: m.side, ...(kind === "glass" ? { glassAlpha: [0.07, 0.24] as [number, number] } : {}) };
+      // The stair handrail keeps its opening-shot near clip (#2251) so it stays off the cat in the first frame.
+      const nearClip = m.userData.openingNearClip as THREE.Plane | undefined;
+      if (!nearClip) return finish(kind, color, opts);
+      const clipped = own(streetFinish(kind, color, shared, { ...opts, nearClip }));
+      clipped.userData.openingNearClip = nearClip;
+      return clipped;
     });
     swap(object, (Array.isArray(object.material) ? next : next[0]!) as THREE.Material);
   });
