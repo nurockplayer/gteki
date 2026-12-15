@@ -270,6 +270,13 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     for (const frame of directoryFrames) physical(frame, colliders);
     return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,directories,directoryFrames,tables,racks,figures,seating,aisleEnd};
   });
+  // Astra dresser hook (apps/web/src/explorer/astraDepato.ts): the plan and each floor's display colours, look only.
+  root.userData.astraDepato={aisleX:plan.aisleX,stair:{...plan.stair},levels:levels.map(l=>{
+    const p=plan.input.floorTreatments?.[l.floor.level]?.palette??storePalette;
+    return {level:l.floor.level,y:l.y,clear:l.clear,rooftop:l.rooftop,colors:{accent:p?.accent??style[0],trim:p?.accent??style[2],band:p?.band??null,counter:p?retailShell.wall:style[1]},categories:l.floor.tenants.map(t=>t.category??null)};
+  }),
+  // Directory stands whose back is the bare frame (no framed backing): the dresser hangs a campaign poster there.
+  directories:levels.flatMap(l=>plan.input.floorTreatments?.[l.floor.level]?.directory==="framed"?[]:l.directories.map(({x,z,yaw})=>({level:l.floor.level,x,z,yaw})))};
   const flights=levels.slice(1).flatMap((upper,i)=>{
     if(!upper.down)return [];
     const lower=levels[i]!, {x,from,to}=plan.stair;
@@ -296,7 +303,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       return {lower:i,upper:i+1,a,b,parts,mode};
     });
   });
-  const bridges:T.BufferGeometry[]=[];
+  const bridges:T.BufferGeometry[]=[], outdoorBridges:boolean[]=[];
   for(const e of plan.input.entrances){
     const n=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!;
     const a=new THREE.Vector3(...ctx.enuToRenderer({...n.position,z:n.position.z!})), b=new THREE.Vector3(e.point[0],plan.height(e.level),e.point[1]);
@@ -305,7 +312,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const normal=new THREE.Vector3(b.z-a.z,0,a.x-b.x).normalize().multiplyScalar(2);
     const corners=[a.clone().add(normal),a.clone().sub(normal),b.clone().sub(normal),b.clone().add(normal)];
     const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute([0,1,2,0,2,3].flatMap(i=>corners[i]!.toArray()),3));g.computeVertexNormals();
-    physical(g.clone(),walkable);bridges.push(g);
+    physical(g.clone(),walkable);bridges.push(g);outdoorBridges.push(n.inOut==="outside");
   }
   let geometries:T.BufferGeometry[]=[], materials:T.Material[]=[], textures:T.Texture[]=[];
   let groups:T.Group[]=[], shellGroups:T.Group[]=[], landingGroups:T.Group[]=[], flightGroups:T.Group[]=[], loaded=false;
@@ -484,12 +491,12 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       if(!l.rooftop){
         const downlight=phone?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,fullIsetan?6:8);
-        instance(group,downlight,glow,discs);
+        instance(group,downlight,glow,discs).name=`retail-downlights-${l.floor.level}`;
       }
       if(l.counters.length){
         const menuPanels = newoman || (plan.input.store.id === "esola-ikebukuro" && l.floor.level === "1F");
         const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.aisleEnd?[]:l.figures,lumine,l.seating,menuPanels,l.aisleEnd);
-        retain(display.geometry);materials.push(display.material);group.add(display);
+        retain(display.geometry);materials.push(display.material);display.name=`retail-display-${l.floor.level}`;group.add(display);
       }
       if(l.aisleEnd)for(const [x,z] of l.figures){
         const figure=new THREE.Group();figure.name=`retail-mannequin-${l.floor.level}`;
@@ -708,7 +715,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         // Glazed leaves stand open against the jambs, never across the walk line.
         for(const side of [-1,1])leaf(e.point[0]+(front?side*1.8:-0.65),e.point[1]+(front?0.65:side*1.8),front?Math.PI/2:0);
       }
-      if(leaves.length){const g=retain(mergeGeometries(leaves));leaves.forEach(leaf=>leaf.dispose());group.add(new THREE.Mesh(g,entranceGlass));}
+      if(leaves.length){const g=retain(mergeGeometries(leaves));leaves.forEach(leaf=>leaf.dispose());const m=new THREE.Mesh(g,entranceGlass);m.name=`retail-leaves-${l.floor.level}`;group.add(m);}
       if(firstSight==="concourse"){
         for(const {x,z,facing} of l.counters){
           glassPieces.push(cube(x-facing*0.34,l.y+1.58,z,0.032,1.22,l.counterWidth-0.2));
@@ -771,9 +778,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         if(keio&&l.floor.level==="8F")board(plan.aisleX-4,signY,plan.stair.to-4,headerSlot,0,3.4,0.45);
       }
       if(l.down)for(const side of [-1,1])glassPieces.push(cube(plan.aisleX+side*2.13,l.y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from));
-      if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(palette?retailShell.grid:"#e5d9c4")));}
-      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(palette?.accent??accent)));}
-      if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glow));}
+      if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());const m=new THREE.Mesh(g,basic(palette?retailShell.grid:"#e5d9c4"));m.name=`retail-bays-${l.floor.level}`;group.add(m);}
+      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());const m=new THREE.Mesh(g,basic(palette?.accent??accent));m.name=`retail-accents-${l.floor.level}`;group.add(m);}
+      if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());const m=new THREE.Mesh(g,glow);m.name=`retail-lit-${l.floor.level}`;group.add(m);}
       let crowd:ReturnType<typeof buildCrowd>|null=null;
       if(!phone){
         // Station whole-body people use short, narrow counter-side paths, away from circulation.
@@ -789,7 +796,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }
       }
       crowds.push(crowd);
-      if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,treatment?.palette?standard(treatment.palette.accent,0.5,0.12):bronze));}
+      if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());const m=new THREE.Mesh(g,treatment?.palette?standard(treatment.palette.accent,0.5,0.12):bronze);m.name=`retail-frames-${l.floor.level}`;group.add(m);}
       if(glassPieces.length){const g=mergeGeometries(glassPieces);retain(g);glassPieces.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glassMat));}
       for(const page of pages){
         const g=retain(mergeGeometries(page.pieces));page.pieces.forEach(g=>g.dispose());
@@ -826,7 +833,12 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       group.add(finishMesh);
       if(glasses.length){const glassG=retain(mergeGeometries(glasses));glasses.forEach(g=>g.dispose());group.add(new THREE.Mesh(glassG,glassMat));}
     }
-    bridges.forEach((g,i)=>groups[levels.findIndex(l=>l.floor.level===plan.input.entrances[i]!.level)]!.add(new THREE.Mesh(g,basic("#bdb5a7"))));
+    bridges.forEach((g,i)=>{
+      const level=plan.input.entrances[i]!.level, apron=new THREE.Mesh(g,basic("#bdb5a7"));
+      // Named for the Astra skin, which lays street aprons in its own paving (astraDepato.ts).
+      apron.name=`retail-apron-${level}`;apron.userData.outdoor=outdoorBridges[i];
+      groups[levels.findIndex(l=>l.floor.level===level)]!.add(apron);
+    });
     root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+flightGroups.slice(Math.max(i-1,0),i+1).reduce((n,flight)=>n+flight.children.length,0)),font:'GTEki Sign JP',jaCapHeightM:0.15,
       capacity:levels.map(l=>l.capacity)};
   };

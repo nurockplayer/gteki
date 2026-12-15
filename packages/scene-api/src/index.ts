@@ -27,6 +27,55 @@ export function markPostFxEmitter(material: THREE.MeshBasicMaterial | THREE.Mesh
   };
 }
 
+export type AstraShellFinish = "paint" | "alloy" | "lit" | "glass";
+/** A painted line band the old hook drew in its shader (renderer frame): kept in the line colour by the skin. */
+export interface AstraShellBand {
+  color: number;
+  /** World height range (m). */
+  y: [number, number];
+  /** World x/z box the band is limited to: [minX, minZ, maxX, maxZ]. */
+  box: [number, number, number, number];
+}
+/** The station's luminaire pools as a 3D field in station metres (x, -z, y), as StationLookV2 builds it. */
+export interface AstraLampField {
+  texture: THREE.Data3DTexture;
+  base: THREE.Vector3;
+  scale: THREE.Vector3;
+}
+export interface AstraShellMark {
+  /** Overrides the skin's guess, e.g. "lit" for a diffuser that draws only its emission. */
+  finish?: AstraShellFinish;
+  /** At most two bands; vertical faces only. */
+  bands?: AstraShellBand[];
+  /** Where the real fixtures light the shell: the skin puts its lamp pools there instead of on a fixed grid. */
+  lamps?: AstraLampField;
+  /** Cladding panel grid (width, height in metres) the skin draws on vertical faces, height counted from the floor below. */
+  panels?: [number, number];
+}
+/** Lamp fields hold textures, so they stay out of userData (which clones and serialises as JSON). */
+const astraLamps = new WeakMap<THREE.Material, AstraLampField>();
+
+/**
+ * Explorer Astra skin (the default look; `?skin=legacy` opts out): declare that the shader hook just installed
+ * on `material` only draws the station's previous look, so the skin may replace the material with the Yamanote
+ * rally finish. Materials without the mark keep their own shader (rider animation, sign glow, cloth, route art).
+ * The mark records the program key, so a later wrapper (camera cut, post-FX emitter, a dresser's clone) opts the
+ * material back out. The mark is plain data in userData, so it survives clones but not a changed hook.
+ */
+export function markAstraShell(material: THREE.Material, { lamps, ...mark }: AstraShellMark = {}): void {
+  material.userData.astraShell = { key: material.customProgramCacheKey(), ...mark };
+  if (lamps) astraLamps.set(material, lamps);
+  else astraLamps.delete(material);
+}
+
+/** The mark from markAstraShell while it still matches the material's shader hook, else null. */
+export function astraShellMark(material: THREE.Material): AstraShellMark | null {
+  const mark = material.userData.astraShell as (AstraShellMark & { key: string }) | undefined;
+  if (!mark || mark.key !== material.customProgramCacheKey()) return null;
+  const lamps = astraLamps.get(material);
+  return lamps ? { ...mark, lamps } : mark;
+}
+
 /**
  * The explorer's walker body, part of the 0.1 contract so scenes can author walls/colliders against it.
  * Changing any value is a contract change (station leads are consulted first).

@@ -1,0 +1,663 @@
+// Astra skin (default; `?skin=legacy` opts out): renders the explorer's station scenes with the Yamanote rally's look.
+// Ports the rally's finish shading (stations/shared/yamanote/kit.ts finishMaterial), its non-reflecting
+// pavement and its film grade (apps/web/src/yamanote/grade.ts) onto the existing station geometry, so the
+// real layout, routes, POIs and search stay as they are. Platform coordinates in the rally become world
+// metres here; up-facing surfaces take the pavement treatment per fragment.
+import * as THREE from "three";
+import { astraShellMark } from "@gteki/scene-api";
+import type { StationBundle } from "@gteki/schema";
+import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
+
+export type AstraFinish = "paint" | "alloy" | "lit" | "glass";
+
+/** On by default while the old station walks are aligned with the rally; `?skin=legacy` shows the previous look. */
+export function astraSkinRequested(search: string): boolean {
+  return new URLSearchParams(search).get("skin") !== "legacy";
+}
+
+/** Value noise shared by the Astra shaders. */
+export const astraNoiseGLSL = /* glsl */ `
+float hash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * .1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float noise(vec2 p) {
+  vec2 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+`;
+const noise = astraNoiseGLSL;
+
+/** Underground starts this far below the station's street level (metres): the rally's indoor light field applies. */
+export const ASTRA_INDOOR_BELOW_M = -1.2;
+/** Floor heights the indoor contact shading can measure from (the station's levels, padded). */
+const FLOOR_SLOTS = 12;
+
+/**
+ * Where the station's street and levels are, from its own data: the street is the highest non-intermediate
+ * ordinal-0 floor (Shinjuku 0 m, Ikebukuro 32.5 m above sea level in the renderer frame).
+ */
+export function astraStationFrame(bundle: StationBundle): { streetY: number; floors: number[] } {
+  const streets = bundle.floors.filter((f) => f.ordinal === 0 && !f.intermediate);
+  const streetY = streets.length ? Math.max(...streets.map((f) => f.renderElevationM)) : 0;
+  const floors = [...new Set(bundle.floors.map((f) => f.renderElevationM))].sort((a, b) => a - b).slice(-FLOOR_SLOTS);
+  return { streetY, floors };
+}
+
+const vertexShader = /* glsl */ `
+  varying vec3 col, n, world;
+  #if defined(ASTRA_UV1) && !defined(USE_UV1)
+    attribute vec2 uv1;
+  #endif
+  #ifdef ASTRA_MAP
+    uniform mat3 mapTransform;
+    varying vec2 vMapUv;
+  #endif
+  #ifdef ASTRA_LIGHTMAP
+    uniform mat3 lightMapTransform;
+    varying vec2 vLightUv;
+  #endif
+  #ifdef ASTRA_AOMAP
+    uniform mat3 aoMapTransform;
+    varying vec2 vAoUv;
+  #endif
+  #ifdef ASTRA_EMISSIVE
+    uniform mat3 emissiveMapTransform;
+    varying vec2 vEmUv;
+  #endif
+  #include <clipping_planes_pars_vertex>
+  void main(){
+    vec4 local = vec4(position,1.);
+    vec3 nrm = normal;
+    #ifdef USE_INSTANCING
+      local = instanceMatrix*local;
+      nrm = mat3(instanceMatrix)*nrm;
+    #endif
+    col = vec3(1.);
+    #ifdef USE_COLOR
+      col *= color.rgb;
+    #endif
+    #ifdef USE_INSTANCING_COLOR
+      col *= instanceColor;
+    #endif
+    #ifdef ASTRA_MAP
+      vMapUv = (mapTransform*vec3(ASTRA_MAP_UV,1.)).xy;
+    #endif
+    #ifdef ASTRA_LIGHTMAP
+      vLightUv = (lightMapTransform*vec3(ASTRA_LIGHTMAP_UV,1.)).xy;
+    #endif
+    #ifdef ASTRA_AOMAP
+      vAoUv = (aoMapTransform*vec3(ASTRA_AOMAP_UV,1.)).xy;
+    #endif
+    #ifdef ASTRA_EMISSIVE
+      vEmUv = (emissiveMapTransform*vec3(ASTRA_EMISSIVE_UV,1.)).xy;
+    #endif
+    vec4 wp = modelMatrix*local;
+    world = wp.xyz;
+    n = normalize(mat3(modelMatrix)*nrm);
+    vec4 mvPosition = viewMatrix*wp;
+    gl_Position = projectionMatrix*mvPosition;
+    #include <clipping_planes_vertex>
+  }`;
+
+function fragmentShader(finish: AstraFinish) {
+  const glass = finish === "glass";
+  return /* glsl */ `
+    varying vec3 col, n, world;
+    uniform vec3 base, glow;
+    uniform float day, opacity, alphaCut, streetY;
+    uniform float floors[${FLOOR_SLOTS}];
+    #ifdef ASTRA_MAP
+      uniform sampler2D map;
+      varying vec2 vMapUv;
+    #endif
+    #ifdef ASTRA_LIGHTMAP
+      uniform sampler2D lightMap;
+      uniform float lightRef, lightWeight;
+      varying vec2 vLightUv;
+    #endif
+    #ifdef ASTRA_AOMAP
+      uniform sampler2D aoMap;
+      uniform float aoMapIntensity;
+      varying vec2 vAoUv;
+    #endif
+    #ifdef ASTRA_LAMPS
+      precision highp sampler3D;
+      uniform sampler3D lampField;
+      uniform vec3 lampBase, lampScale;
+    #endif
+    #ifdef ASTRA_EMISSIVE
+      uniform sampler2D emissiveMap;
+      uniform vec3 emissiveColor;
+      varying vec2 vEmUv;
+    #endif
+    #ifdef ASTRA_PANELS
+      uniform vec2 panelSize;
+    #endif
+    #ifdef ASTRA_BANDS
+      uniform vec3 bandColor[ASTRA_BANDS];
+      uniform vec2 bandY[ASTRA_BANDS];
+      uniform vec4 bandBox[ASTRA_BANDS];
+    #endif
+    #include <clipping_planes_pars_fragment>
+    ${noise}
+    // Height above the station level under this point (large where no level is below).
+    float aboveFloor(float y){
+      float below = -1e4;
+      for (int i=0;i<${FLOOR_SLOTS};i++) if (floors[i] <= y+.12) below = max(below, floors[i]);
+      return y-below;
+    }
+    vec3 pavement(vec3 tint, float indoor, vec3 V, float lampPool){
+      vec2 p = world.xz;
+      vec2 grid = p/vec2(.60,.9);
+      vec2 d = abs(fract(grid+.5)-.5)/max(fwidth(grid),vec2(.0001));
+      float line = 1.-smoothstep(.23,1.15,min(d.x,d.y));
+      float grain = mix(hash(floor(p*390.)),.5,smoothstep(.002,.014,length(fwidth(p))));
+      float mottling = noise(p*3.)*.3+noise(p*19.)*.24+noise(p*84.)*.46;
+      float pool = .66+.29*cos(p.y*1.047);
+      vec3 stone = mix(vec3(.122,.147,.193),vec3(.35,.30,.254),day)
+        *(.49+.43*mottling+.18*grain+.18*hash(floor(grid))-.29*line);
+      stone *= .75+pool*.55;
+      vec2 wetStone = vec2(p.x*1.4,p.y*.83);
+      float pools = smoothstep(.55,.60,noise(wetStone*.63)+.20*noise(wetStone*4.)+.052*mottling);
+      stone *= 1.-(1.-day)*.25*pools;
+      // Indoor: the rally's bordered tiles (cool at night, warm at sunset) with lamp pools that repeat with the bays.
+      vec2 gv = p/vec2(.72);
+      vec2 px = (.5-abs(fract(gv)-.5))/max(fwidth(gv),vec2(.0001));
+      float grout = 1.-smoothstep(.18,.84,min(px.x,px.y));
+      float tone = .75+.16*grain+.15*mottling+.075*hash(floor(gv))-.155*grout;
+      vec3 tile = mix(vec3(.245,.276,.302),vec3(.334,.31,.277),day)*tone;
+      tile *= .83+.095*cos(p.y*1.570796)+.1*cos(p.x*1.81);
+      vec3 floorCol = mix(stone, tile, indoor)*mix(vec3(1.),tint/max(max(tint.r,max(tint.g,tint.b)),.05),.18);
+      float fres = pow(1.-abs(V.y),3.);
+      vec3 cove = mix(vec3(.86,.94,1.),vec3(1.,.82,.51),day);
+      // Wet tile: a soft, short glow under each fixture, never a projected streak (that fans out from the camera).
+      #ifdef ASTRA_LAMPS
+        float spots = smoothstep(.3,.95,lampPool);
+      #else
+        vec2 q = vec2(mod(p.x,3.6)-1.8, mod(p.y,3.)-1.5);
+        float spots = exp(-dot(q,q)*1.2);
+      #endif
+      floorCol += indoor*cove*spots*(.035+.26*fres);
+      floorCol += (1.-indoor)*pool*fres*.22*mix(vec3(.6,.7,.9),vec3(1.,.8,.6),day);
+      return floorCol;
+    }
+    void main(){
+      #include <clipping_planes_fragment>
+      vec4 texel = vec4(1.);
+      #ifdef ASTRA_MAP
+        texel = texture2D(map, vMapUv);
+        if (texel.a < alphaCut) discard;
+      #endif
+      vec3 albedo = base*col*texel.rgb;
+      vec3 N = normalize(n);
+      if (!gl_FrontFacing) N = -N;
+      #ifdef ASTRA_BANDS
+        // Line bands the station drew in its old shader stay in the real line colour, painted like the rally's.
+        float bandAa = max(fwidth(world.y), .004);
+        for (int i=0;i<ASTRA_BANDS;i++) {
+          vec4 box = bandBox[i];
+          float inBox = step(box.x, world.x)*step(world.x, box.z)*step(box.y, world.z)*step(world.z, box.w);
+          float inY = smoothstep(bandY[i].x-bandAa, bandY[i].x+bandAa, world.y)-smoothstep(bandY[i].y-bandAa, bandY[i].y+bandAa, world.y);
+          albedo = mix(albedo, bandColor[i], inBox*inY*(1.-smoothstep(.4,.6,abs(N.y))));
+        }
+      #endif
+      vec3 V = normalize(cameraPosition-world);
+      float dist = distance(world,cameraPosition);
+      float indoor = 1.-smoothstep(streetY${ASTRA_INDOOR_BELOW_M.toFixed(2)},streetY${(ASTRA_INDOOR_BELOW_M + 0.6).toFixed(2)},world.y);
+      float street = world.y-streetY;
+      // The old stations are painted near-white; indoors nothing is paler than the rally's ivory (0xd9d4c6), so walls never clip.
+      float lum = dot(albedo, vec3(.299,.587,.114));
+      albedo *= mix(1., min(1., .6/max(lum,.001)), indoor);
+      vec3 p = world;
+      vec3 R = reflect(-V,N);
+      float f = pow(max(0.,1.-abs(dot(V,N))),3.);
+      float bay = cos(1.047198*p.z);
+      float shade = .45+.55*smoothstep(-.06,.45,street);
+      float light = (.56+.27*bay)*shade;
+      vec3 L = normalize(vec3(1.,.36,-1.42));
+      vec3 ambient = mix(vec3(.25,.35,.58),vec3(.48,.50,.59),day);
+      vec3 fill = mix(vec3(.75,.91,1.),vec3(.88,.79,.68),day);
+      vec3 direct = vec3(3.35,1.89,.89)*day*.55*(1.-indoor);
+      vec3 c = albedo*(ambient*(.40+.25*N.y)+fill*light*(.29+.22*N.y+.14*abs(N.z))+direct*max(0.,dot(N,L)));
+      vec2 st = vec2(p.x+p.z,p.y+.28*p.x);
+      float wear = noise(st*3.7)*.10+noise(st*33.)*.05+.05*hash(floor(st*290.));
+      c *= .88+wear;
+      c += vec3(.045,.084,.15)*(1.-day)*f*(1.-indoor);
+      float strip = exp(-abs(abs(R.y)-.58)*18.);
+      ${finish === "alloy" ? `
+        float brushed = .92+.13*hash(vec2(floor(p.y*510.),floor(p.z*.9)));
+        c = c*brushed*(.83+.21*cos(10.*R.y))+fill*(.014+.18*strip+.175*f);
+        c += direct*(.075*f+.82*pow(max(dot(R,L),0.),65.));` : ""}
+      // Indoor light field: bay pools along the corridor, timber grain, contact darkening at the foot of walls.
+      float bayLight = .5+.5*cos(p.z*1.570796);
+      float wash = pow(max(0.,cos(p.x*1.81)),12.);
+      // Without the station's lamp field the bays sit lower: near-white walls otherwise clip and bloom in the film.
+      float roll = .64+.2*bayLight+.16*wash;
+      float lampPool = 0.;
+      #ifdef ASTRA_LAMPS
+        // The station's own fixtures place the pools (StationLookV2 field), not the rally's fixed bays.
+        lampPool = texture(lampField, (vec3(p.x,-p.z,p.y)-lampBase)*lampScale).r;
+        roll = .7+.55*lampPool;
+      #endif
+      vec3 white = mix(vec3(.83,.93,1.08),vec3(1.04,1.0,.91),day);
+      vec3 bounced = mix(white,vec3(1.42,.91,.55),.12);
+      float up = .76+.27*max(0.,N.y)+.11*abs(N.z);
+      vec3 inside = albedo*(.28+roll*up)*bounced*(.93+wear);
+      float wood = smoothstep(.047,.14,albedo.r-albedo.g)*(1.-smoothstep(.42,.65,albedo.r));
+      float timber = noise(vec2((p.x+p.z)*52.,p.y*2.4)+1.75*noise(st*1.45));
+      inside *= 1.+wood*(timber-.52)*.44;
+      inside *= .62+.38*smoothstep(0.,.36,aboveFloor(p.y));
+      #ifdef ASTRA_PANELS
+        // The station's cladding grid: shadowed seams and a slight tone per panel keep walls and columns from reading flat.
+        vec2 along = vec2(-N.z,N.x);
+        along /= max(length(along),1e-3);
+        vec2 pg = vec2(dot(p.xz,along), aboveFloor(p.y))/panelSize;
+        vec2 pd = abs(fract(pg+.5)-.5)/max(fwidth(pg),vec2(1e-4));
+        float seam = 1.-smoothstep(.4,1.4,min(pd.x,pd.y));
+        float vert = 1.-smoothstep(.4,.6,abs(N.y));
+        inside *= mix(1., (.95+.09*hash(floor(pg)))*(1.-.34*seam), vert);
+      #endif
+      ${finish === "alloy" ? `
+        float bar = pow(abs(cos(R.x*9.+R.z*5.+p.z*.11)),24.);
+        inside = inside*(.6+.34*bar+.16*hash(vec2(floor(p.y*720.),floor(p.z))))+white*(.06+.24*strip+.21*f+.11*bar);` : ""}
+      c = mix(c, inside, indoor);
+      // Up-facing walking surfaces take the rally's paving; ceilings stay in shade.
+      float ground = smoothstep(.82,.95,N.y);
+      // Saturated ground (tactile paving, painted lines) keeps its colour.
+      float hi = max(albedo.r,max(albedo.g,albedo.b));
+      ground *= 1.-smoothstep(.35,.6,(hi-min(albedo.r,min(albedo.g,albedo.b)))/max(hi,.001));
+      c = mix(c, pavement(albedo, indoor, V, lampPool), ground);
+      c *= 1.-.35*smoothstep(-.8,-.95,N.y)*(1.-indoor);
+      float soffit = smoothstep(-.82,-.95,N.y)*indoor;
+      float tubeD = abs(mod(p.x,3.6)-1.8);
+      float tube = (1.-smoothstep(.075,.075+1.5*fwidth(p.x),tubeD))*step(.06,fract(p.z/3.)+.0);
+      #ifdef ASTRA_LAMPS
+        // Real fixtures hang from this ceiling: no painted tubes, a warm glow around the lamps instead.
+        tube = 0.;
+        tubeD = 9.;
+      #endif
+      float louvre = smoothstep(.3,.55,abs(fract(p.x/.3)-.5)*2.);
+      vec3 ceilCol = vec3(.082,.08,.077)*(.78+.34*louvre)*(.9+wear) + vec3(1.95,1.88,1.72)*tube
+        + vec3(.16,.14,.11)*exp(-tubeD*2.6);
+      #ifdef ASTRA_LAMPS
+        ceilCol += vec3(.42,.36,.27)*lampPool;
+      #endif
+      c = mix(c, ceilCol, soffit);
+      // Baked light and occlusion stay: the bake modulates the rally light around its own mean.
+      #ifdef ASTRA_LIGHTMAP
+        float baked = dot(texture2D(lightMap, vLightUv).rgb, vec3(.2126,.7152,.0722))/max(lightRef,.02);
+        c *= mix(1., clamp(.35+.65*baked, .35, 1.12), lightWeight);
+      #endif
+      #ifdef ASTRA_AOMAP
+        c *= mix(1., texture2D(aoMap, vAoUv).r, aoMapIntensity);
+      #endif
+      #ifdef ASTRA_EMISSIVE
+        // An atlas's own LEDs and indicators stay lit on top of the shaded surface.
+        c += emissiveColor*texture2D(emissiveMap, vEmUv).rgb;
+      #endif
+      ${finish === "lit" ? "c = glow*texel.rgb*mix(2.2-.7*day, 2.02, indoor);" : ""}
+      ${glass ? "c = mix(mix(albedo,fill,.12+strip*.29+f*.44), white*(.27+.36*f)+.16*albedo, indoor);" : ""}
+      vec3 haze = mix(mix(vec3(.048,.084,.15),vec3(1.10,.77,.52),day), white*.26, indoor);
+      c = mix(c, haze, mix(smoothstep(6.,79.,dist)*.91, smoothstep(5.,48.,dist)*.33, indoor));
+      gl_FragColor = vec4(c, ${glass ? "(.21+f*.43)*opacity" : "texel.a*opacity"});
+      #include <colorspace_fragment>
+    }`;
+}
+
+const PROTOTYPE_HOOK = THREE.Material.prototype.onBeforeCompile;
+
+/**
+ * Pick the rally finish for an explorer material, or null to keep it. Kept: signs, labels and unlit art
+ * (basic or toneMapped:false materials) and every material with its own shader hook (rider animation, cloth,
+ * sign glow, route art) unless the station marked that hook as its old look (`markAstraShell` in scene-api).
+ */
+export function astraFinishFor(material: THREE.Material): AstraFinish | null {
+  if (!(material instanceof THREE.MeshStandardMaterial) && !(material instanceof THREE.MeshLambertMaterial) &&
+      !(material instanceof THREE.MeshPhongMaterial)) return null;
+  if (material.toneMapped === false) return null;
+  const mark = astraShellMark(material);
+  if (!mark && material.onBeforeCompile !== PROTOTYPE_HOOK) return null;
+  if (mark?.finish) return mark.finish;
+  const name = material.name.toLowerCase();
+  const emissive = "emissive" in material && material.emissive instanceof THREE.Color &&
+    material.emissive.getHSL({ h: 0, s: 0, l: 0 }).l * ((material as THREE.MeshStandardMaterial).emissiveIntensity ?? 1) > 0.25;
+  // Housings and fixtures named after their lamp are the dark case, not the light. An emissive-mapped material
+  // (a palette atlas with LED texels) is a textured surface that keeps its emissive map, not a lamp.
+  if (!material.emissiveMap && (emissive || (/\b(led|strip|lamp|light|lit|diffuser|emit)/.test(name) && !/housing|fixture|frame|case/.test(name)))) return "lit";
+  if ((material.transparent && material.opacity < 0.6) || /glass|glaz|window/.test(name)) return "glass";
+  const metal = material instanceof THREE.MeshStandardMaterial && material.metalness > 0.5;
+  if (metal || /steel|rail|trim|alloy|metal|chrome|stainless|handrail|housing/.test(name)) return "alloy";
+  return "paint";
+}
+
+/** Mean linear luminance of a texture's lit texels, read once on the CPU (null: not readable yet). */
+const meanCache = new WeakMap<THREE.Texture, number>();
+function litMean(texture: THREE.Texture): number | null {
+  const cached = meanCache.get(texture);
+  if (cached !== undefined) return cached;
+  const image = texture.image as { width?: number; height?: number; data?: ArrayLike<number> } | null;
+  if (!image || !image.width || !image.height || (texture as THREE.CompressedTexture).isCompressedTexture) return null;
+  const srgb = texture.colorSpace === THREE.SRGBColorSpace;
+  const linear = (byte: number) => srgb ? Math.pow(byte / 255, 2.2) : byte / 255;
+  let pixels: ArrayLike<number>, stride = 4;
+  try {
+    if (image.data) {
+      pixels = image.data;
+      if (!(pixels instanceof Uint8Array || pixels instanceof Uint8ClampedArray)) return null;
+      stride = Math.max(1, Math.round(pixels.length / (image.width * image.height)));
+    } else {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 64;
+      const g = canvas.getContext("2d", { willReadFrequently: true })!;
+      g.drawImage(image as CanvasImageSource, 0, 0, 64, 64);
+      pixels = g.getImageData(0, 0, 64, 64).data;
+    }
+  } catch {
+    return null;
+  }
+  const count = pixels.length / stride, step = Math.max(1, Math.floor(count / 4096));
+  let sum = 0, n = 0;
+  for (let i = 0; i < count; i += step) {
+    const o = i * stride;
+    const l = stride >= 3
+      ? 0.2126 * linear(pixels[o]!) + 0.7152 * linear(pixels[o + 1]!) + 0.0722 * linear(pixels[o + 2]!)
+      : linear(pixels[o]!);
+    // Atlas padding is black; it is not part of any surface.
+    if (l > 0.004) { sum += l; n++; }
+  }
+  const mean = n ? sum / n : 0.5;
+  meanCache.set(texture, mean);
+  return mean;
+}
+
+/** A texture's UV matrix, kept current like three does for its own materials. */
+function uvTransform(texture: THREE.Texture) {
+  return { get value() { if (texture.matrixAutoUpdate) texture.updateMatrix(); return texture.matrix; } };
+}
+const channelUv = (texture: THREE.Texture) => texture.channel === 1 ? "uv1" : "uv";
+
+/** Shared per station: day/night, street height and levels. */
+export interface AstraEnv {
+  day: boolean;
+  streetY: number;
+  floors: number[];
+}
+
+function convert(material: THREE.Material, finish: AstraFinish, env: Record<string, THREE.IUniform>): THREE.ShaderMaterial {
+  const m = material as THREE.MeshStandardMaterial;
+  const glass = finish === "glass";
+  const defines: Record<string, string | number> = {};
+  const uniforms: Record<string, THREE.IUniform> = {
+    ...env,
+    // The source's own colour object: tints the station animates (fades, highlights) carry over.
+    base: { value: m.color },
+    glow: { value: new THREE.Color(1, 1, 1) },
+    opacity: { get value() { return m.opacity; } },
+    alphaCut: { value: m.alphaTest || (m.transparent ? 0.01 : 0) },
+  };
+  const map = m.map ?? (finish === "lit" ? m.emissiveMap : null);
+  if (map) {
+    defines.ASTRA_MAP = 1;
+    defines.ASTRA_MAP_UV = channelUv(map);
+    uniforms.map = { value: map };
+    uniforms.mapTransform = uvTransform(map);
+  }
+  if (finish === "lit") {
+    // Lamps keep their hue at the rally's lamp level; a white panel with a coloured emissive glows in that colour.
+    const glow = uniforms.glow!.value as THREE.Color;
+    const emissive = "emissive" in m && m.emissive instanceof THREE.Color && m.emissive.getHex() !== 0 ? m.emissive : m.color;
+    glow.copy(emissive).multiplyScalar(1 / Math.max(emissive.r, emissive.g, emissive.b, 1e-3));
+  }
+  if (!glass && finish !== "lit" && m.lightMap) {
+    const lightMap = m.lightMap;
+    defines.ASTRA_LIGHTMAP = 1;
+    defines.ASTRA_LIGHTMAP_UV = channelUv(lightMap);
+    uniforms.lightMap = { value: lightMap };
+    uniforms.lightMapTransform = uvTransform(lightMap);
+    uniforms.lightRef = { get value() { return litMean(lightMap) ?? 0.5; } };
+    uniforms.lightWeight = { get value() { return m.lightMapIntensity > 0 ? 1 : 0; } };
+  }
+  if (!glass && finish !== "lit" && m.aoMap) {
+    defines.ASTRA_AOMAP = 1;
+    defines.ASTRA_AOMAP_UV = channelUv(m.aoMap);
+    uniforms.aoMap = { value: m.aoMap };
+    uniforms.aoMapTransform = uvTransform(m.aoMap);
+    uniforms.aoMapIntensity = { get value() { return m.aoMapIntensity; } };
+  }
+  if (!glass && finish !== "lit" && m.emissiveMap) {
+    const emissiveMap = m.emissiveMap, emissiveColor = new THREE.Color();
+    defines.ASTRA_EMISSIVE = 1;
+    defines.ASTRA_EMISSIVE_UV = channelUv(emissiveMap);
+    uniforms.emissiveMap = { value: emissiveMap };
+    uniforms.emissiveMapTransform = uvTransform(emissiveMap);
+    uniforms.emissiveColor = { get value() { return emissiveColor.copy(m.emissive).multiplyScalar(m.emissiveIntensity ?? 1); } };
+  }
+  const mark = astraShellMark(m);
+  if (mark?.lamps && finish !== "lit" && !glass) {
+    defines.ASTRA_LAMPS = 1;
+    uniforms.lampField = { value: mark.lamps.texture };
+    uniforms.lampBase = { value: mark.lamps.base };
+    uniforms.lampScale = { value: mark.lamps.scale };
+  }
+  if (mark?.panels && finish === "paint") {
+    defines.ASTRA_PANELS = 1;
+    uniforms.panelSize = { value: new THREE.Vector2(...mark.panels) };
+  }
+  const bands = mark?.bands?.slice(0, 2) ?? [];
+  if (bands.length) {
+    defines.ASTRA_BANDS = bands.length;
+    uniforms.bandColor = { value: bands.map((b) => new THREE.Color(b.color)) };
+    uniforms.bandY = { value: bands.map((b) => new THREE.Vector2(...b.y)) };
+    uniforms.bandBox = { value: bands.map((b) => new THREE.Vector4(...b.box)) };
+  }
+  if (Object.values(defines).includes("uv1")) defines.ASTRA_UV1 = 1;
+  const shader = new THREE.ShaderMaterial({
+    name: `astra-${finish}:${m.name}`,
+    defines,
+    vertexShader,
+    fragmentShader: fragmentShader(finish),
+    uniforms,
+    vertexColors: m.vertexColors,
+    transparent: glass || m.transparent,
+    depthWrite: glass ? false : m.depthWrite,
+    side: glass ? THREE.DoubleSide : m.side,
+    polygonOffset: m.polygonOffset,
+    polygonOffsetFactor: m.polygonOffsetFactor,
+    polygonOffsetUnits: m.polygonOffsetUnits,
+  });
+  if (m.clippingPlanes?.length) {
+    shader.clipping = true;
+    shader.clippingPlanes = m.clippingPlanes;
+    shader.clipIntersection = m.clipIntersection;
+    shader.clipShadows = m.clipShadows;
+  }
+  shader.userData = { astraSource: m };
+  return shader;
+}
+
+/**
+ * The skin of one station load. Each pass swaps the eligible materials of newly arrived meshes for their
+ * rally-shaded twins (one twin per source material for the whole load); `restore` puts every original back.
+ */
+export class AstraSkin {
+  private readonly env: Record<string, THREE.IUniform>;
+  private readonly twins = new Map<THREE.Material, THREE.ShaderMaterial | null>();
+  private readonly swapped = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  private readonly extras: Array<() => void> = [];
+
+  constructor(env: AstraEnv) {
+    const floors = new Array<number>(FLOOR_SLOTS).fill(-1e4);
+    env.floors.slice(-FLOOR_SLOTS).forEach((y, i) => { floors[i] = y; });
+    this.env = { day: { value: env.day ? 1 : 0 }, streetY: { value: env.streetY }, floors: { value: floors } };
+  }
+
+  get day(): boolean {
+    return this.env.day!.value === 1;
+  }
+
+  /** Swap the materials of meshes under `root` that are not skinned yet; returns how many meshes changed. */
+  apply(root: THREE.Object3D): number {
+    let changed = 0;
+    root.traverse((object) => {
+      if (!(object instanceof THREE.Mesh) || object instanceof THREE.SkinnedMesh) return;
+      if (object.userData.astraSkin === false || object.geometry.morphAttributes.position) return;
+      const current = object.material;
+      let swap = false;
+      const next = ([current].flat() as THREE.Material[]).map((m) => {
+        if (!this.twins.has(m)) {
+          const finish = astraFinishFor(m);
+          this.twins.set(m, finish ? convert(m, finish, this.env) : null);
+        }
+        const twin = this.twins.get(m);
+        if (twin) swap = true;
+        return twin ?? m;
+      });
+      if (!swap) return;
+      this.swapped.set(object, current);
+      object.material = Array.isArray(current) ? next : next[0]!;
+      changed++;
+    });
+    return changed;
+  }
+
+  /**
+   * The explorer's street backdrop in the rally's sky and paving: the station's own palette on the sky dome
+   * and the rally's outdoor stone on the walking plane (its fade still drives the opacity).
+   */
+  applyStreet(group: THREE.Object3D): void {
+    const sky = group.children.find((o): o is THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> =>
+      o instanceof THREE.Mesh && o.material instanceof THREE.ShaderMaterial && "uZenith" in o.material.uniforms);
+    if (sky) {
+      const { uZenith, uHorizon } = sky.material.uniforms as Record<string, THREE.IUniform<THREE.Color>>;
+      const saved = [uZenith!.value.clone(), uHorizon!.value.clone()];
+      uZenith!.value.set(this.day ? 0xffce95 : 0x192947);
+      uHorizon!.value.set(this.day ? 0xffddb0 : 0x30455f);
+      this.extras.push(() => { uZenith!.value.copy(saved[0]!); uHorizon!.value.copy(saved[1]!); });
+    }
+    const ground = group.getObjectByName("street-backdrop-ground");
+    if (ground instanceof THREE.Mesh && !(ground.material instanceof THREE.ShaderMaterial)) {
+      const original = ground.material as THREE.MeshBasicMaterial;
+      // The plane's canvas tiles give way to the rally's granite grid (pavement() on up-facing ground).
+      const stone = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, transparent: true, depthWrite: true, name: "street-backdrop-ground" });
+      Object.defineProperty(stone, "opacity", { get: () => original.opacity, set: () => {} });
+      const twin = convert(stone, "paint", this.env);
+      ground.material = twin;
+      this.extras.push(() => { ground.material = original; twin.dispose(); });
+    }
+  }
+
+  restore(): void {
+    for (const [mesh, material] of this.swapped) mesh.material = material;
+    this.swapped.clear();
+    for (const twin of this.twins.values()) twin?.dispose();
+    this.twins.clear();
+    for (const undo of this.extras.splice(0)) undo();
+  }
+}
+
+const toned = new WeakSet<THREE.Material>();
+
+/**
+ * The film renders into a target, where three.js skips tone mapping, so lit materials the skin keeps
+ * (the cat, riders, late props) would clip to white. Give each a soft shoulder in its own shader.
+ */
+export function toneKeptMaterials(scene: THREE.Object3D): void {
+  scene.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    for (const m of [object.material].flat() as THREE.Material[]) {
+      if (toned.has(m) || m instanceof THREE.ShaderMaterial || m.toneMapped === false) continue;
+      if (!(m instanceof THREE.MeshStandardMaterial || m instanceof THREE.MeshLambertMaterial ||
+          m instanceof THREE.MeshPhongMaterial || m instanceof THREE.MeshToonMaterial)) continue;
+      toned.add(m);
+      const compile = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m);
+      m.onBeforeCompile = (shader, renderer) => {
+        compile(shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace("#include <tonemapping_fragment>",
+          "vec3 tx = max(gl_FragColor.rgb*.8, vec3(0.));\n" +
+          "gl_FragColor.rgb = clamp(tx*(2.51*tx+.03)/(tx*(2.43*tx+.59)+.14), 0., 1.);");
+      };
+      m.customProgramCacheKey = () => key() + "|astra-tone";
+      m.needsUpdate = true;
+    }
+  });
+}
+
+/**
+ * The rally's film pass (occlusion, bloom, vignette and tone curve; apps/web/src/yamanote/grade.ts) for the
+ * explorer camera, in the station's own grade (Shinjuku's rainy night, Ikebukuro's sunset). Null where the rally
+ * runs without it: phones (the low tier) and GPUs that cannot render to a float target.
+ *
+ * One change from the rally's pass: its six occlusion and bloom taps sit at fixed screen offsets, which the
+ * rally's distant views hide but the explorer's close follow camera shows as displaced copies of the cat and of
+ * column bases. Here each pixel turns and scales its taps by interleaved gradient noise, so they smear into grain.
+ */
+export function createAstraFilm(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, day: boolean, lowTier: boolean) {
+  if (lowTier || !renderer.extensions.has("EXT_color_buffer_float")) return null;
+  const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+  const view = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth, type: THREE.HalfFloatType, samples: 2 });
+  const pixel = new THREE.Vector2();
+  const quad = new FullScreenQuad(new THREE.ShaderMaterial({
+    uniforms: {
+      frame: { value: view.texture },
+      depth: { value: depth },
+      pixel: { value: pixel },
+      near: { get value() { return camera.near; } },
+      far: { get value() { return camera.far; } },
+    },
+    vertexShader: /* glsl */ `varying vec2 v;
+      void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader: /* glsl */ `
+      varying vec2 v;
+      uniform sampler2D frame, depth;
+      uniform float near, far;
+      uniform vec2 pixel;
+      float metres(vec2 uv){
+        float d=texture2D(depth,uv).r;
+        return near*far/(far-d*(far-near));
+      }
+      void main(){
+        vec3 c=texture2D(frame,v).rgb;
+        float here=metres(v);
+        float rad=clamp(.23/(here*pixel.y),3.,45.);
+        float ao=0.;
+        vec3 bloom=vec3(0.);
+        float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        float turn=jitter*1.0472;
+        vec2 rotation=vec2(cos(turn),sin(turn));
+        float spread=.7+.6*jitter;
+        for(int i=0;i<6;i++){
+          vec2 p=rotation*pixel;
+          float r=rad*spread*(.14+.152*float(i));
+          float a=here-metres(v+p*r),b=here-metres(v-p*r);
+          float slope=here*r*pixel.y;
+          float concave=smoothstep(.004+slope*.3,.025+slope*2.,a+b);
+          ao+=concave*(1.-smoothstep(.1,.6,max(abs(a),abs(b))));
+          vec2 offset=p*spread*(2.8+float(i)*3.);
+          bloom+=max(vec3(0.),texture2D(frame,v+offset).rgb-.73);
+          bloom+=max(vec3(0.),texture2D(frame,v-offset).rgb-.73);
+          rotation=mat2(.866,.5,-.5,.866)*rotation;
+        }
+        c*=1.-ao*.094;
+        c+=bloom*.027;
+        c*=mix(1.045,.89,smoothstep(.28,.68,length(v-.5)));
+        c=pow(max(c,vec3(0.)),vec3(1.103))*${day ? "vec3(1.13,1.043,.98)" : "vec3(.96,1.027,1.085)"};
+        c=c*(1.+c*.19)/(.93+c*.37);
+        gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+      }`,
+    depthTest: false,
+    depthWrite: false,
+  }));
+  return (scene: THREE.Scene) => {
+    const { width, height } = renderer.domElement;
+    view.setSize(width, height);
+    pixel.set(1 / width, 1 / height);
+    renderer.setRenderTarget(view);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    quad.render(renderer);
+  };
+}

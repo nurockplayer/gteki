@@ -36,7 +36,7 @@ import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
 import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
 import { advanceGuide, seekGuideState } from "./guideStops.ts";
-import { POSTFX_NEXT, POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings, type PostFxSettings } from "./postfx.ts";
+import type { PostFx, PostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
@@ -67,6 +67,8 @@ import { TriangleBvh, segmentHitsBox, type Cull } from "./triangleBvh.ts";
 import { cacheBvh, currentBvh, prepareRayTrees } from "./meshBvh.ts";
 import { occludedLineStyle, type OccludedLineStyle } from "./occludedLine.ts";
 import { BLOOM_HEADROOM, OVERLAY_INPUT_MIN, compensate, linearToSrgb, type Vec3 } from "./toneComp.ts";
+import { AstraSkin, astraSkinRequested, astraStationFrame, createAstraFilm, toneKeptMaterials } from "./astraSkin.ts";
+import { loadAstraDressers, runAstraDressers } from "./astraDressers.ts";
 
 const CAT_VERB_PHONE = "(max-width: 720px), (pointer: coarse) and (max-height: 720px)";
 
@@ -241,6 +243,11 @@ export function clearWalkElevation(low: number, high: number, clear: (elevation:
   return low;
 }
 
+/** The legacy skin's postfx chunk (GTAO, bloom, OutputPass); a failed load is logged and resolves to null. */
+function importPostFx(): Promise<typeof import("./postfx.ts") | null> {
+  return import("./postfx.ts").catch((err) => { console.warn("[gteki] postfx failed to load; rendering without it", err); return null; });
+}
+
 export class Explorer {
   readonly renderer: THREE.WebGLRenderer;
   private readonly gl: WebGL2RenderingContext;
@@ -249,6 +256,28 @@ export class Explorer {
   private readonly labels = new CSS2DRenderer();
   private readonly orbit: OrbitControls;
   private composer: PostFx | null = null;
+  /**
+   * postfx.ts (EffectComposer, GTAO, bloom) is only drawn through on the `?skin=legacy` high tier: the Astra skin
+   * renders through its own film. Fetched from the constructor so legacy has it by the composer step, and kept out
+   * of the cold-open download otherwise.
+   */
+  private postFxModule: Promise<typeof import("./postfx.ts") | null> | null = null;
+  private postFx: typeof import("./postfx.ts") | null = null;
+  /** The Yamanote rally's shading and film on the station scenes (`?skin=legacy` opts out). */
+  private readonly astraSkin = astraSkinRequested(location.search);
+  private astraFilm: ((scene: THREE.Scene) => void) | null = null;
+  /** One film per grade (night, sunset), made on first use and kept: createFilm owns render targets with no disposer. */
+  private readonly astraFilms = new Map<boolean, ((scene: THREE.Scene) => void) | null>();
+  private astraRestore: Array<() => void> = [];
+  /** This station load's skin; its twins live until the station is cleared. */
+  private astraState: AstraSkin | null = null;
+  /** Subtrees added under the world since the last skin pass (approach-loaded lanes, kits, greybox, connectors). */
+  private astraPending: THREE.Object3D[] = [];
+  private readonly astraWatched = new WeakSet<THREE.Object3D>();
+  private astraBusy = false;
+  private readonly onAstraChild = (event: { child: THREE.Object3D | null }) => {
+    if (!this.astraBusy && event.child) this.astraPending.push(event.child);
+  };
   private composerPreset: PostFxSettings | undefined;
   private readonly overviewLook = new OverviewLook();
   /** Vertical-speed detection plus explicit guide stair/escalator spans; widens the follow lens (see targetFov). */
@@ -581,6 +610,7 @@ export class Explorer {
 
   constructor(private readonly host: HTMLElement, private readonly events: ExplorerEvents = {}, options: ExplorerOptions = {}) {
     this.quality = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700 ? "low" : "high";
+    if (!this.astraSkin && this.quality === "high") this.postFxModule = importPostFx();
     this.previewNext = options.previewNext === true;
     this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
@@ -604,7 +634,8 @@ export class Explorer {
     // High-tier DPR 2 measured 33 ms on M2 Pro (#42); the 1.5 cap measured 16.7 ms median.
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, options.maxPixelRatio ?? 1.5));
     // Set before any material compiles. The high tier's OutputPass reads it; the low tier tone-maps in the material shaders.
-    this.renderer.toneMapping = THREE.AgXToneMapping;
+    // The Astra skin's film applies its own tone curve after an untone-mapped render.
+    this.renderer.toneMapping = this.astraSkin ? THREE.NoToneMapping : THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = resolveLighting().toneMappingExposure;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = this.quality === "high";
@@ -1531,12 +1562,22 @@ export class Explorer {
 
   /** Stations share the composer when they use the same post-processing. */
   private setupComposer(): void {
-    if (this.quality !== "high") return;
-    const preset = this.previewNext ? POSTFX_NEXT : this.look && this.stationScene ? POSTFX_SHINJUKU_V2 : undefined;
+    if (this.astraSkin) {
+      this.composer?.dispose();
+      this.composer = null;
+      // Each station takes the rally's own grade: Shinjuku's rainy night, Ikebukuro's sunset. Phones run without it.
+      const day = this.station?.key === "ikebukuro";
+      if (!this.astraFilms.has(day)) this.astraFilms.set(day, createAstraFilm(this.renderer, this.camera, day, this.qualityLevel === "low"));
+      this.astraFilm = this.astraFilms.get(day)!;
+      return;
+    }
+    const fx = this.postFx;
+    if (this.quality !== "high" || !fx) return;
+    const preset = this.previewNext ? fx.POSTFX_NEXT : this.look && this.stationScene ? fx.POSTFX_SHINJUKU_V2 : undefined;
     if (this.composer && this.composerPreset === preset) return;
     this.composer?.dispose();
     this.composerPreset = preset;
-    this.composer = new PostFx(this.renderer, this.scene, this.camera, qaPostFxSettings(location.search, preset));
+    this.composer = new fx.PostFx(this.renderer, this.scene, this.camera, fx.qaPostFxSettings(location.search, preset));
     // The GTAO override would render the transparent marker and shadow planes as solid geometry.
     this.composer.setOcclusionExcluded(this.routeGroup, this.avatarMarkerGroup);
     // The composer is built after the station scene is attached, so the cat's depth twins are registered here
@@ -1707,6 +1748,10 @@ export class Explorer {
     const stairwellRecipe = this.loadStairwellRecipe(station, this.quality);
     // Baked navmesh walk paths for the guide; a missing or failed file keeps the graph polylines.
     const navmeshPaths = station.scene?.navmeshPaths?.().catch((err) => { console.warn("[gteki] navmesh paths failed to load", err); return null; }) ?? Promise.resolve(null);
+    // The station's own Astra dresser code (Ikebukuro's) loads alongside too; the first skin pass below needs it.
+    const dressers = this.astraSkin && (station.key === "shinjuku" || station.key === "ikebukuro")
+      ? loadAstraDressers(station.key, station.bundle.nodes.some((n) => n.id.startsWith("depato-"))).catch((err) => { console.warn("[gteki] Astra dressers failed to load", err); })
+      : null;
     let built: StationScene | null = null;
     let sceneError: string | null = null;
     try {
@@ -1720,11 +1765,13 @@ export class Explorer {
     }
     // A failed build still ends the scene step, so its time is not counted against later steps.
     lap("scene");
+    if (dressers) await dressers;
     if (generation !== this.loadGeneration || this.disposed) {
       built?.dispose();
       return false;
     }
     this.stationScene = built;
+    this.skinStation();
     if (this.audio) this.startStationAudio();
     if (this.catAvatar) {
       built?.setCameraNearFade?.(CAT_NPC_FADE.startM, CAT_NPC_FADE.endM);
@@ -1800,10 +1847,12 @@ export class Explorer {
       // Superseded or disposed while the recipe loaded: clearStation already released this load's scene, greybox and cuts.
       if (generation !== this.loadGeneration || this.disposed || !this.stationScene) return false;
       // The live scene: stairwell cut, instance retarget, greybox and connectors — shared with the navmesh bake and audit (#676).
+      // The Astra dressers ran at skinStation above: their overlays (Ikebukuro's stone floor and soffits) and hidden
+      // fixtures must open with the slabs they copy, so they are cut live while the baked station meshes replay.
       const live = buildLiveScene({
         root: this.stationScene.root, bundle, traversable, hasFloor, greybox: this.greybox, openings: this.greyboxOpenings,
         originalTargets, walkable: this.walkable, colliders: this.colliders, cameraBlockers: this.cameraBlockers, walls: this.walls,
-        tier: this.quality, recipe, replayCompatibleMeshes: station.key === "shinjuku" && this.previewNext,
+        tier: this.quality, recipe, replayCompatibleMeshes: (station.key === "shinjuku" && this.previewNext) || this.astraSkin,
         portalInstances: this.portalCutResources.instances,
         envMap: this.stationScene.generatedMeshEnvMap ?? null,
       });
@@ -1884,6 +1933,12 @@ export class Explorer {
     if (generation !== this.loadGeneration || this.disposed) return false;
     this.navmeshPaths = this.stationScene && paths?.station === station.key ? paths : null;
     lap("navmeshPaths");
+    if (this.postFxModule && !this.postFx) {
+      this.postFx = await this.postFxModule;
+      // A failed chunk was logged; this station renders without postfx and the next station open tries again.
+      if (!this.postFx) this.postFxModule = importPostFx();
+      if (generation !== this.loadGeneration || this.disposed) return false;
+    }
     this.phase = "composer";
     this.setupComposer();
     this.frameAll();
@@ -1942,6 +1997,7 @@ export class Explorer {
     if (this.station) this.avatarRig?.cancelPendingLoad();
     this.street.restore(this.scene);
     this.street.attach(null);
+    this.clearAstraSkin();
     this.streetY = null;
     this.streetTops = [];
     this.streetProbe.at.set(Infinity, 0, 0);
@@ -3867,6 +3923,58 @@ export class Explorer {
     }
   }
 
+  /**
+   * Skin pass: the area dressers first, then the global skin over what joined the world since the last pass (the
+   * whole station on the first). Approach-loaded lanes, deferred kits, the greybox and connectors join later, and
+   * the cat and riders load late; every node in the scene reports its new children, so a pass runs only when the
+   * scene gained something and only over what it gained.
+   */
+  private skinStation(): void {
+    if (!this.astraSkin || !this.stationScene || !this.station) {
+      this.astraPending = [];
+      return;
+    }
+    const root = this.stationScene.root;
+    const station = this.station.key;
+    const first = !this.astraState;
+    const added = first ? [this.scene, root] : this.astraPending.splice(0);
+    this.astraPending = [];
+    const underWorld = (o: THREE.Object3D) => {
+      for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === this.world || p === root) return true;
+      return false;
+    };
+    const skinned = first ? [this.world, root] : added.filter(underWorld);
+    this.astraBusy = true;
+    try {
+      if (skinned.length && (station === "shinjuku" || station === "ikebukuro")) {
+        this.astraRestore.push(...runAstraDressers({ root, camera: this.camera, station, search: location.search, highQuality: this.qualityLevel !== "low" }));
+      }
+      if (first) {
+        this.astraState = new AstraSkin({ day: station === "ikebukuro", ...astraStationFrame(this.station.bundle) });
+        this.astraState.applyStreet(this.street.group);
+      }
+      for (const subtree of skinned) this.astraState!.apply(subtree);
+      for (const subtree of added) {
+        toneKeptMaterials(subtree);
+        subtree.traverse((o) => {
+          if (this.astraWatched.has(o)) return;
+          this.astraWatched.add(o);
+          o.addEventListener("childadded", this.onAstraChild);
+        });
+      }
+    } finally {
+      this.astraBusy = false;
+    }
+  }
+
+  /** Put the station's own materials back before its scene is released (cached materials are reused on reopen). */
+  private clearAstraSkin(): void {
+    for (const restore of this.astraRestore.splice(0)) restore();
+    this.astraState?.restore();
+    this.astraState = null;
+    this.astraPending = [];
+  }
+
   private render(dt: number): void {
     if (this.openingState === "active") {
       for (const g of this.routeGroup.children) if (g.userData.routeMarker) g.visible = false;
@@ -3876,7 +3984,9 @@ export class Explorer {
       const ribbon = this.routeGroup.getObjectByName("route-ribbon");
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
+    if (this.astraSkin && this.astraPending.length) this.skinStation();
     if (this.composer) this.composer.render(dt);
+    else if (this.astraFilm) this.astraFilm(this.scene);
     else this.renderer.render(this.scene, this.camera);
     this.updateLabels(dt);
     this.labels.render(this.poiGroup, this.camera);

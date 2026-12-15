@@ -11,7 +11,7 @@ export const stampZ = -5.4;
 export const stampX = (width: number) => width / 2 - 3.76;
 const moduleZ = [-30, -24, -18, -12, -6, 0, 6, 12, 18, 24, 30];
 
-function trackbed(b: Kit, x: number) {
+export function trackbed(b: Kit, x: number) {
   const span = b.spec.length + 100;
   b.box(x, -0.925, 0, 3.92, 0.3, span, 0x38393f, "asphalt");
   for (let i = -span / 2; i < span / 2; i += 0.66) b.box(x, -0.748, i, 2.58, 0.136, 0.218, 0x655f59);

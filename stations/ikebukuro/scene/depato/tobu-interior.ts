@@ -3,7 +3,7 @@ import type { InteractableSpec, SceneContext } from "@gteki/scene-api";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildEscalator } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import { buildCrowd, type Lane } from "../crowd.ts";
-import { depatoDirectories, depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
+import { depatoDirectories, depatoFrontages, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
@@ -107,6 +107,11 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     }
     return {floor,index,y,food,clear,floorG,ceilingG,wallG,plate,bank,incoming,outgoing,roof,counters,counterWidth,capacity,directories,directoryBanks,directoryRowHeight,palette};
   });
+  // Astra dresser hook (apps/web/src/explorer/astraDepato.ts), as in interior.ts: the plan and each floor's display colours, look only.
+  root.userData.astraDepato={aisleX:plan.aisleX,stair:{...plan.stair},levels:levels.map(l=>{
+    const p=l.palette;
+    return {level:l.floor.level,y:l.y,clear:l.clear,rooftop:false,colors:{accent:p?.accent??style[0],trim:p?.accent??style[2],band:p?.band??null,counter:p?retailShell.wall:style[1]},categories:l.floor.tenants.map(t=>t.category??null)};
+  })};
   const flights=levels.slice(1).flatMap((upper,i)=>{
     const lower=levels[i]!, {x,from,to}=lower.bank;
     return [-1,1].map(side=>{
@@ -242,10 +247,10 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
         const sky=l.roof && x>l.roof[0]![0] && x<l.roof[2]![0] && z>l.roof[0]![1] && z<l.roof[2]![1];
         if(!sky && contains([x,z]) && !(Math.abs(x-l.bank.x)<2.3 && z>l.bank.from && z<l.bank.to))discs.push({x,y:l.y+l.clear-0.025,z});
       }
-      instance(group,compactFoodCounters?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,8),glow,discs);
+      instance(group,compactFoodCounters?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,8),glow,discs).name=`retail-downlights-${l.floor.level}`;
       if(counters.length){
         const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,counterWidth,counters,Boolean(l.palette)&&compactFoodCounters,l.palette);
-        retain(display.geometry);materials.push(display.material);group.add(display);
+        retain(display.geometry);materials.push(display.material);display.name=`retail-display-${l.floor.level}`;group.add(display);
       }
       const accents:T.BufferGeometry[]=[], detail:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], signs:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
       // Repeated shallow bays and a warm cove frame the main aisle without runtime lights.

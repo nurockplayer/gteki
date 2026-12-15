@@ -1,0 +1,704 @@
+// Shared pieces of the Astra area dressers (#2204): reading the Shinjuku level batches, the rally's
+// timber soffit, cased luminaires, honed-floor mirror, ivory cladding twin and a world-space port of
+// the rally's indoor finish (stations/shared/yamanote/kit.ts finishMaterial). Look only.
+import * as THREE from "three";
+import { Reflector } from "three/examples/jsm/objects/Reflector.js";
+import { astraNoiseGLSL } from "./astraSkin.ts";
+
+export const ROW_PITCH = 3.6, FIXTURE_PITCH = 4, HOUSING_LENGTH = 3.8, LAMP_LENGTH = 3.7;
+
+type Tri = { a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3 };
+
+/**
+ * World matrix of what a level mesh actually draws. Level meshes are single-instance batches
+ * (build.ts installTightCulling); a portal cut zeros that instance and draws a child copy instead.
+ */
+export function drawnMatrix(mesh: THREE.Mesh): THREE.Matrix4 | null {
+  mesh.updateWorldMatrix(true, false);
+  if (!(mesh instanceof THREE.InstancedMesh)) return mesh.matrixWorld;
+  if (!mesh.userData.tightCulling) return null;
+  const instance = new THREE.Matrix4();
+  mesh.getMatrixAt(0, instance);
+  return Math.abs(instance.determinant()) < 1e-9 ? null : instance.premultiply(mesh.matrixWorld);
+}
+
+/** Level meshes under `level` by Shinjuku material name (tight-culling batches and plain meshes only). */
+export function levelMeshes(level: THREE.Object3D) {
+  const floors: THREE.Mesh[] = [], ceilings: THREE.Mesh[] = [], walls: THREE.Mesh[] = [];
+  level.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || (o instanceof THREE.InstancedMesh && !o.userData.tightCulling)) return;
+    const name = [o.material].flat()[0]?.name ?? "";
+    if (name === "mat.ceiling") ceilings.push(o);
+    else if (name.startsWith("mat.floor")) floors.push(o);
+    else if (name === "mat.wall") walls.push(o);
+  });
+  return { floors, ceilings, walls };
+}
+
+/** World bounds of what the meshes draw. */
+export function drawnBox(meshes: THREE.Mesh[]): THREE.Box3 {
+  const box = new THREE.Box3();
+  for (const mesh of meshes) {
+    const world = drawnMatrix(mesh);
+    if (!world) continue;
+    mesh.geometry.computeBoundingBox();
+    box.union(mesh.geometry.boundingBox!.clone().applyMatrix4(world));
+  }
+  return box;
+}
+
+/** Down-facing ceiling triangles in the band, bucketed on a 2 m grid for point lookups. */
+export function ceilingIndex(meshes: THREE.Mesh[], low: number, high: number) {
+  const cell = 2, buckets = new Map<string, Tri[]>();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (const mesh of meshes) {
+    const world = drawnMatrix(mesh);
+    if (!world) continue;
+    const pos = mesh.geometry.attributes.position as THREE.BufferAttribute, index = mesh.geometry.index;
+    const count = index ? index.count : pos.count;
+    for (let i = 0; i < count; i += 3) {
+      const [i0, i1, i2] = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
+      a.fromBufferAttribute(pos, i0).applyMatrix4(world);
+      b.fromBufferAttribute(pos, i1).applyMatrix4(world);
+      c.fromBufferAttribute(pos, i2).applyMatrix4(world);
+      const y = (a.y + b.y + c.y) / 3;
+      if (y < low || y > high) continue;
+      n.subVectors(b, a).cross(c.clone().sub(a));
+      // A level ceiling within ~3°: its winding may face either way, so test the plane, not the side.
+      if (Math.abs(n.y) < 0.998 * n.length()) continue;
+      const tri = { a: a.clone(), b: b.clone(), c: c.clone() };
+      const x0 = Math.floor(Math.min(a.x, b.x, c.x) / cell), x1 = Math.floor(Math.max(a.x, b.x, c.x) / cell);
+      const z0 = Math.floor(Math.min(a.z, b.z, c.z) / cell), z1 = Math.floor(Math.max(a.z, b.z, c.z) / cell);
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+        const key = `${x},${z}`;
+        (buckets.get(key) ?? buckets.set(key, []).get(key)!).push(tri);
+      }
+    }
+  }
+  /** Ceiling height over (x, z), or null where the hall has no level ceiling. */
+  return (x: number, z: number): number | null => {
+    for (const { a, b, c } of buckets.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
+      const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+      if (Math.abs(d) < 1e-9) continue;
+      const u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d;
+      const v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d;
+      if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+      return u * a.y + v * b.y + (1 - u - v) * c.y;
+    }
+    return null;
+  };
+}
+
+/** One old ceiling strip: world centre, horizontal direction (unit, xz) and length. */
+export interface CeilingStrip { index: number; center: THREE.Vector3; dir: THREE.Vector2; length: number }
+
+/** Old horizontal strips (linear-light:underground) that hang under the given level ceiling. */
+export function stripsUnder(strips: THREE.InstancedMesh, ceilingAt: (x: number, z: number) => number | null): CeilingStrip[] {
+  const out: CeilingStrip[] = [];
+  const m = new THREE.Matrix4(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), dir = new THREE.Vector3();
+  strips.updateWorldMatrix(true, false);
+  for (let i = 0; i < strips.count; i++) {
+    strips.getMatrixAt(i, m);
+    if (Math.abs(m.determinant()) < 1e-12) continue;
+    m.premultiply(strips.matrixWorld).decompose(pos, q, s);
+    dir.set(0, 0, 1).applyQuaternion(q);
+    const height = ceilingAt(pos.x, pos.z);
+    if (Math.abs(dir.y) > 0.05 || height === null || Math.abs(height - pos.y) > 0.25) continue;
+    out.push({ index: i, center: pos.clone(), dir: new THREE.Vector2(dir.x, dir.z).normalize(), length: s.z });
+  }
+  return out;
+}
+
+/** Per-cell hall axis and luminaire row offset for levels whose halls run in several directions. */
+export interface AxisField { texture: THREE.DataTexture; box: THREE.Vector4; family(x: number, z: number): number; families: Array<{ axis: THREE.Vector2; rowOffset: number }> }
+
+/**
+ * Group the old strips into families (same direction within 6°, same row line within .4 m), then give
+ * every 0.5 m cell of the level the family of its nearest strip. Strips run along the walk edges, so
+ * each corridor keeps its own axis with a luminaire row on its centre line.
+ */
+export function axisField(strips: CeilingStrip[], box: THREE.Box3): AxisField | null {
+  if (!strips.length) return null;
+  const wrap = (a: number, period: number) => ((a % period) + period) % period;
+  const near = (a: number, b: number, period: number, tol: number) => { const d = wrap(a - b, period); return Math.min(d, period - d) < tol; };
+  // Direction groups by length-weighted doubled angle.
+  const groups: Array<{ sx: number; sz: number; members: CeilingStrip[] }> = [];
+  for (const s of [...strips].sort((a, b) => b.length - a.length)) {
+    const theta = wrap(Math.atan2(s.dir.y, s.dir.x), Math.PI);
+    const g = groups.find((g) => near(Math.atan2(g.sz, g.sx) / 2, theta, Math.PI, 6 * Math.PI / 180));
+    const angle = 2 * theta;
+    if (g) { g.sx += Math.cos(angle) * s.length; g.sz += Math.sin(angle) * s.length; g.members.push(s); }
+    else groups.push({ sx: Math.cos(angle) * s.length, sz: Math.sin(angle) * s.length, members: [s] });
+  }
+  const families: AxisField["families"] = [];
+  const familyOf = new Map<CeilingStrip, number>();
+  // Short diagonal edges across a hall would tilt its ceiling: only directions that carry a real share
+  // of the level's strips define halls; the cells near the others follow the nearest kept hall.
+  const total = strips.reduce((sum, s) => sum + s.length, 0);
+  const length = (g: (typeof groups)[number]) => g.members.reduce((sum, s) => sum + s.length, 0);
+  const kept = groups.sort((a, b) => length(b) - length(a)).filter((g, i) => i === 0 || (length(g) >= 6 && length(g) >= 0.1 * total));
+  for (const g of kept) {
+    // Quantised to what the shader reads back (8 bits over 180°), so fixtures and lit rows line up.
+    const theta = Math.round(wrap(Math.atan2(g.sz, g.sx) / 2, Math.PI) / Math.PI * 255) % 255 / 255 * Math.PI;
+    const axis = new THREE.Vector2(Math.cos(theta), Math.sin(theta));
+    for (const s of g.members) {
+      const offset = wrap(s.center.x * -axis.y + s.center.z * axis.x, ROW_PITCH);
+      let f = families.findIndex((fam) => fam.axis.equals(axis) && near(fam.rowOffset, offset, ROW_PITCH, 0.4));
+      if (f < 0) f = families.push({ axis, rowOffset: offset }) - 1;
+      familyOf.set(s, f);
+    }
+  }
+  const cell = 0.5, x0 = box.min.x - 2, z0 = box.min.z - 2;
+  const w = Math.ceil((box.max.x + 2 - x0) / cell), h = Math.ceil((box.max.z + 2 - z0) / cell);
+  const data = new Uint8Array(w * h * 4), owner = new Int16Array(w * h);
+  const segs = strips.filter((s) => familyOf.has(s)).map((s) => ({ ax: s.center.x - s.dir.x * s.length / 2, az: s.center.z - s.dir.y * s.length / 2,
+    dx: s.dir.x * s.length, dz: s.dir.y * s.length, f: familyOf.get(s)! }));
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const x = x0 + (i + 0.5) * cell, z = z0 + (j + 0.5) * cell;
+    let best = Infinity, f = 0;
+    for (const s of segs) {
+      const t = THREE.MathUtils.clamp(((x - s.ax) * s.dx + (z - s.az) * s.dz) / (s.dx * s.dx + s.dz * s.dz || 1), 0, 1);
+      const ex = s.ax + s.dx * t - x, ez = s.az + s.dz * t - z, d = ex * ex + ez * ez;
+      if (d < best) { best = d; f = s.f; }
+    }
+    const fam = families[f]!, k = j * w + i;
+    owner[k] = f;
+    data[k * 4] = Math.round(wrap(Math.atan2(fam.axis.y, fam.axis.x), Math.PI) / Math.PI * 255) % 255;
+    data[k * 4 + 1] = Math.round(fam.rowOffset / ROW_PITCH * 255) % 255;
+    data[k * 4 + 3] = 255;
+  }
+  const texture = new THREE.DataTexture(data, w, h);
+  texture.minFilter = texture.magFilter = THREE.NearestFilter;
+  texture.needsUpdate = true;
+  for (const fam of families) fam.rowOffset = Math.round(fam.rowOffset / ROW_PITCH * 255) % 255 / 255 * ROW_PITCH;
+  return {
+    texture, box: new THREE.Vector4(x0, z0, w * cell, h * cell), families,
+    family(x, z) {
+      const i = Math.floor((x - x0) / cell), j = Math.floor((z - z0) / cell);
+      return i < 0 || j < 0 || i >= w || j >= h ? -1 : owner[j * w + i]!;
+    },
+  };
+}
+
+/** Plan-view fade for overlays cut to a hall: 1 inside the rectangle along `axis`, 0 at its edge (`width` metres). */
+export interface PlanFade { axis: THREE.Vector2; along: [number, number]; across: [number, number]; width: number }
+
+/** GLSL `float astraFade(vec2 p)` for a PlanFade, with its uniforms (`planFadeUniforms`). */
+export function planFadeGLSL(fade: PlanFade) {
+  return /* glsl */ `
+  uniform vec4 astraFadeRect;
+  uniform vec2 astraFadeAxis;
+  float astraFade(vec2 p){
+    vec2 h = vec2(dot(p, astraFadeAxis), dot(p, vec2(-astraFadeAxis.y, astraFadeAxis.x)));
+    vec2 d = min(h-astraFadeRect.xy, astraFadeRect.zw-h);
+    return smoothstep(0., ${fade.width.toFixed(3)}, min(d.x, d.y));
+  }`;
+}
+export function planFadeUniforms(fade: PlanFade) {
+  return { astraFadeRect: { value: new THREE.Vector4(fade.along[0], fade.across[0], fade.along[1], fade.across[1]) }, astraFadeAxis: { value: fade.axis } };
+}
+const glslColor = (c: THREE.ColorRepresentation) => { const v = new THREE.Color(c); return `vec3(${v.r.toFixed(3)},${v.g.toFixed(3)},${v.b.toFixed(3)})`; };
+
+/**
+ * The rally canopy's warm timber boards with dark battens every .402 m along `axis`; light falls off
+ * between the luminaire rows. Inclined soffits (stair and escalator shafts) take the rally stair
+ * soffit instead: grey slate with battens running down the slope. `finish: "panel"` gives an off-white
+ * 0.6 m panel ceiling instead of the timber; `color` replaces the board or panel colour (linear); `fade`
+ * makes it a transparent overlay that fades out at a hall edge.
+ */
+export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "astra-b1-soffit",
+  opts: { field?: AxisField; metro?: boolean; finish?: "timber" | "panel"; color?: THREE.ColorRepresentation; fade?: PlanFade } = {}) {
+  const { field, metro, fade } = opts;
+  const panel = opts.finish === "panel";
+  return new THREE.ShaderMaterial({
+    name,
+    uniforms: {
+      axis: { value: axis }, rowOffset: { value: rowOffset },
+      ...(field ? { axisField: { value: field.texture }, fieldBox: { value: field.box } } : {}),
+      ...(fade ? planFadeUniforms(fade) : {}),
+    },
+    defines: { ...(field ? { AXIS_FIELD: "" } : {}), ...(metro ? { METRO: "" } : {}), ...(panel ? { PANEL: "" } : {}) },
+    side: THREE.DoubleSide,
+    ...(fade ? { transparent: true, depthWrite: false } : {}),
+    vertexShader: /* glsl */ `
+      varying vec3 world, n;
+      void main(){
+        vec4 local = vec4(position,1.);
+        vec3 nrm = normal;
+        #ifdef USE_INSTANCING
+          local = instanceMatrix*local;
+          nrm = mat3(instanceMatrix)*nrm;
+        #endif
+        vec4 wp = modelMatrix*local;
+        world = wp.xyz;
+        n = normalize(mat3(modelMatrix)*nrm);
+        gl_Position = projectionMatrix*viewMatrix*wp;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 world, n;
+      uniform vec2 axis;
+      uniform float rowOffset;
+      #ifdef AXIS_FIELD
+        uniform sampler2D axisField;
+        uniform vec4 fieldBox;
+      #endif
+      ${astraNoiseGLSL}${fade ? planFadeGLSL(fade) : ""}
+      void main(){
+        vec3 N = normalize(n);
+        if (!gl_FrontFacing) N = -N;
+        vec2 p = world.xz;
+        vec2 ax = axis;
+        float ro = rowOffset;
+        #ifdef AXIS_FIELD
+          // Each hall of the level keeps its own axis and luminaire rows (nearest old strip, baked per cell).
+          vec4 fv = texture2D(axisField, (p-fieldBox.xy)/fieldBox.zw);
+          float th = fv.r*3.14159265;
+          ax = vec2(cos(th), sin(th));
+          ro = fv.g*${ROW_PITCH.toFixed(2)};
+        #endif
+        float along = dot(p, ax), across = dot(p, vec2(-ax.y, ax.x));
+        float w = fwidth(across);
+        float grain = noise(vec2(along*1.3, across*23.))*.2+noise(vec2(along*9., across*61.))*.08;
+        #ifdef METRO
+          // Rally Metro ceiling (metro.ts metro()): grey slab, dark battens along the platform every
+          // .84 m, steel-cased cross strips every 1.99 m with a cool diffuser.
+          float d = abs(fract(across/.84)-.5)*.84;
+          float batten = 1.-smoothstep(.033-w, .033+w, d);
+          vec3 c = vec3(.3,.37,.38)*(.84+.5*grain);
+          c = mix(c, vec3(.045,.055,.06), batten*.85);
+          float wa = fwidth(along);
+          float cd = abs(fract(along/1.99)-.5)*1.99;
+          float casing = 1.-smoothstep(.19-wa, .19+wa, cd);
+          float lamp = 1.-smoothstep(.113-wa, .113+wa, cd);
+          float rowLit = .62+.5*exp(-cd*1.1);
+          c *= rowLit;
+          c = mix(c, vec3(.42,.47,.48), casing);
+          c = mix(c, vec3(1.55,1.72,1.85), lamp);
+          float lit = 1.;${panel ? /* glsl */ `
+        #elif defined(PANEL)
+          // Off-white system ceiling: 0.6 m panels with fine seams, lifted gently under each luminaire row.
+          vec2 g = vec2(along, across)/.6;
+          vec2 gd = abs(fract(g)-.5)*.6, gw = fwidth(g)*.6;
+          float seam = max(1.-smoothstep(.004, .004+gw.x*1.5, .3-gd.x), 1.-smoothstep(.004, .004+gw.y*1.5, .3-gd.y));
+          vec3 c = ${opts.color !== undefined ? glslColor(opts.color) : "vec3(.6,.588,.556)"}*(.97+.05*hash(floor(g))+.03*noise(p*.8))*(1.-.22*seam);
+          float row = abs(mod(across-ro+${(ROW_PITCH / 2).toFixed(2)}, ${ROW_PITCH.toFixed(2)})-${(ROW_PITCH / 2).toFixed(2)});
+          float lit = .8+.28*exp(-row*row*.9);` : ""}
+        #else
+          // Rally canopy: warm timber boards with thin dark battens every .402 m along the hall.
+          float d = abs(fract(across/.402)-.5)*.402;
+          float batten = 1.-smoothstep(.022-w, .022+w, d);
+          float board = .9+.12*noise(vec2(floor(across/.402)*7.1, floor(along/2.4)));
+          vec3 wood = ${opts.color !== undefined && !panel ? glslColor(opts.color) : "vec3(.307,.212,.133)"}*(.78+grain)*board;
+          vec3 c = mix(wood, vec3(.07,.04,.025), batten*.9);
+          // Light falls off between the luminaire rows; the sides of drops and fascias stay in shade.
+          float row = abs(mod(across-ro+${(ROW_PITCH / 2).toFixed(2)}, ${ROW_PITCH.toFixed(2)})-${(ROW_PITCH / 2).toFixed(2)});
+          float lit = .5+.75*exp(-row*1.25);
+        #endif
+        float soffit = smoothstep(.82,.95,abs(N.y));
+        float level = smoothstep(.975,.992,abs(N.y));
+        // Rally stair soffit (concourse.ts stairs()): grey slate, battens every .383 m down the slope.
+        vec2 fall = normalize(N.xz+vec2(1e-5));
+        float slopeAcross = dot(p, vec2(-fall.y, fall.x)), slopeAlong = dot(p, fall);
+        float sw = fwidth(slopeAcross);
+        float sd = abs(fract(slopeAcross/.383)-.5)*.383;
+        float slat = 1.-smoothstep(.025-sw, .025+sw, sd);
+        vec3 slate = vec3(.102,.13,.137)*(.86+.2*noise(vec2(slopeAlong*.7, slopeAcross*3.)));
+        slate = mix(slate, vec3(.04,.05,.052), slat*.85);
+        c = mix(slate, c*lit, level);
+        c = mix(vec3(.085,.068,.052)*(.85+grain), c, soffit);
+        float dist = distance(world, cameraPosition);
+        c = mix(c, vec3(.26,.256,.247), smoothstep(5.,48.,dist)*.33);
+        gl_FragColor = vec4(c, ${fade ? "astraFade(p)" : "1."});
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/** Cased luminaires (rally canopy fixture: dark alloy housing, warm diffuser, steel lip), one draw. */
+export function luminaires(spots: THREE.Matrix4[], name = "astra-b1") {
+  const housing = new THREE.BoxGeometry(0.294, 0.113, HOUSING_LENGTH).translate(0, -0.0565, 0);
+  const lamp = new THREE.BoxGeometry(0.227, 0.03, LAMP_LENGTH).translate(0, -0.128, 0);
+  const lip = new THREE.BoxGeometry(0.31, 0.018, HOUSING_LENGTH + 0.02).translate(0, -0.11, 0);
+  const paint = (geo: THREE.BufferGeometry, color: THREE.Color) => {
+    const colors = new Float32Array(geo.attributes.position!.count * 3);
+    for (let i = 0; i < colors.length; i += 3) colors.set([color.r, color.g, color.b], i);
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return geo;
+  };
+  const merged = [paint(housing, new THREE.Color(0x3a4248).multiplyScalar(0.6)),
+    paint(lip, new THREE.Color(0xc0c8c8).multiplyScalar(0.35)),
+    paint(lamp, new THREE.Color(0xffe7be).multiplyScalar(2.3))];
+  const geometry = new THREE.BufferGeometry();
+  const parts = merged.map((g) => g.toNonIndexed());
+  const count = parts.reduce((sum, g) => sum + g.attributes.position!.count, 0);
+  for (const attr of ["position", "normal", "color"] as const) {
+    const out = new Float32Array(count * 3);
+    let at = 0;
+    for (const g of parts) { out.set(g.attributes[attr]!.array as Float32Array, at); at += g.attributes[attr]!.array.length; }
+    geometry.setAttribute(attr, new THREE.BufferAttribute(out, 3));
+  }
+  for (const g of [...merged, ...parts]) g.dispose();
+  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, name: `${name}-luminaire` }), spots.length);
+  spots.forEach((m, i) => mesh.setMatrixAt(i, m));
+  mesh.name = `${name}-luminaires`;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
+/**
+ * Luminaire grid over a hall: rows every 3.6 m across `axis`, 4 m pitch along it; only fixtures that
+ * sit fully under one level ceiling (and pass `keep`) are placed.
+ */
+export function luminaireGrid(box: THREE.Box3, axis: THREE.Vector2, ceilingAt: (x: number, z: number) => number | null,
+  keep: (x: number, z: number) => boolean = () => true, rowOffset = 0, alongOffset = 0) {
+  const cross = new THREE.Vector2(-axis.y, axis.x);
+  const corners = [new THREE.Vector2(box.min.x, box.min.z), new THREE.Vector2(box.max.x, box.max.z),
+    new THREE.Vector2(box.min.x, box.max.z), new THREE.Vector2(box.max.x, box.min.z)];
+  const alongs = corners.map((c) => c.dot(axis)), acrosses = corners.map((c) => c.dot(cross));
+  const spots: THREE.Matrix4[] = [];
+  const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(axis.x, 0, axis.y));
+  for (let r = Math.ceil((Math.min(...acrosses) - rowOffset) / ROW_PITCH); r * ROW_PITCH + rowOffset <= Math.max(...acrosses); r++) {
+    for (let k = Math.ceil((Math.min(...alongs) - alongOffset) / FIXTURE_PITCH); k * FIXTURE_PITCH + alongOffset <= Math.max(...alongs); k++) {
+      const u = k * FIXTURE_PITCH + alongOffset, v = r * ROW_PITCH + rowOffset;
+      const heights: number[] = [];
+      for (const t of [-0.5, -0.25, 0, 0.25, 0.5]) for (const side of [-0.16, 0.16]) {
+        const x = axis.x * (u + t * HOUSING_LENGTH) + cross.x * (v + side), z = axis.y * (u + t * HOUSING_LENGTH) + cross.y * (v + side);
+        const h = ceilingAt(x, z);
+        if (h === null) break;
+        heights.push(h);
+      }
+      if (heights.length < 10 || Math.max(...heights) - Math.min(...heights) > 0.03) continue;
+      const x = axis.x * u + cross.x * v, z = axis.y * u + cross.y * v;
+      if (!keep(x, z)) continue;
+      const center = new THREE.Vector3(x, Math.min(...heights) - 0.004, z);
+      spots.push(new THREE.Matrix4().compose(center, turn, new THREE.Vector3(1, 1, 1)));
+    }
+  }
+  return spots;
+}
+
+/**
+ * The rally's indoor mirror: a blurred, fresnel-weighted reflection blended over the existing floor.
+ * `strength` scales the reflection and the darkening it brings; `fade` fades both out at a hall edge.
+ */
+export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-b1-mirror",
+  opts: { strength?: number; fade?: PlanFade; neutral?: number; blur?: number } = {}) {
+  const { fade, neutral, blur } = opts;
+  // `blur` widens the smear (1 = default footprint); `neutral` (0–1) takes the reflection toward grey, so warm lamps leave no tint.
+  const tap = (step: string) => blur === undefined ? step : (Number(step) * blur).toFixed(4).replace(/^0/, "");
+  const scaled = opts.strength !== undefined || !!fade;
+  // The reflection's local strength: the eye-level uniform, times the options when given.
+  const S = scaled ? "mirrorStrength" : "strength";
+  const positions: number[] = [];
+  const tri = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (const mesh of floors) {
+    const world = drawnMatrix(mesh);
+    if (!world) continue;
+    const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    // Only the walking surface at the level datum: slab undersides and edges would stack the blend.
+    // Local plane z = 0 with +z up after the -90° turn: world (x, z) → local (x, -z).
+    for (let i = 0; i + 2 < pos.count; i += 3) {
+      tri.forEach((v, k) => v.fromBufferAttribute(pos, i + k).applyMatrix4(world));
+      if (tri.some((v) => Math.abs(v.y - floorY) > 0.02)) continue;
+      for (const v of tri) positions.push(v.x, -v.z, 0);
+    }
+    if (geo !== mesh.geometry) geo.dispose();
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  const shader = {
+    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: new THREE.Matrix4() }, strength: { value: 1 }, ...(fade ? planFadeUniforms(fade) : {}) },
+    vertexShader: /* glsl */ `
+      uniform mat4 textureMatrix;
+      varying vec4 vMirror;
+      varying vec3 world;
+      void main(){
+        world = (modelMatrix*vec4(position,1.)).xyz;
+        vMirror = textureMatrix*vec4(position,1.);
+        gl_Position = projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tDiffuse;
+      uniform float strength;
+      varying vec4 vMirror;
+      varying vec3 world;
+      ${astraNoiseGLSL}${fade ? planFadeGLSL(fade) : ""}
+      void main(){
+        vec2 p = world.xz;${scaled ? `\n        float mirrorStrength = strength${opts.strength !== undefined ? `*${opts.strength.toFixed(3)}` : ""}${fade ? "*astraFade(p)" : ""};` : ""}
+        vec3 V = normalize(cameraPosition-world);
+        float fres = pow(1.-abs(V.y),3.);
+        float mottling = noise(p*3.)*.3+noise(p*19.)*.24+noise(p*84.)*.46;
+        vec2 uv = vMirror.xy/vMirror.w;
+        uv += (vec2(noise(p*62.),noise(p*37.))-.5)*.011;
+        // Honed stone, not a wet mirror: a wide vertical smear and a little sideways spread.
+        vec3 r = vec3(0.);
+        for (int i=-3;i<=3;i++) for (int j=-1;j<=1;j++)
+          r += texture2D(tDiffuse, uv+vec2(float(j)*${tap(".0035")}, float(i)*${tap(".0055")})).rgb/21.;${neutral === undefined ? "" : `
+        r = mix(r, vec3(dot(r, vec3(.2126,.7152,.0722))), ${neutral.toFixed(3)});`}
+        float f = (.09+.3*fres)*(.8+.4*mottling)*${S};
+        // Honed stone picks up lamps and pale walls. Under a dark board or batten the lowered stone got no
+        // reflection back and printed a dark stain (the platform blotch under the departures board), so both
+        // the reflection and the lowering follow how bright the reflected view is.
+        float lit = smoothstep(.04, .5, dot(r, vec3(.299,.587,.114)));
+        f *= lit;
+        // Blend: floor*alpha + rgb. The old stone sits a stop lower, like the rally's indoor tile,
+        // then takes the blurred mirror plus the rally's highlight lift on bright lamps.
+        float keep = mix(1., .7*(.92+.16*mottling), ${S}*lit);
+        vec3 hi = max(r-.8, 0.)*.06*${S};
+        gl_FragColor = vec4(r*f+hi, keep*(1.-f));
+      }`,
+  };
+  const mirror = new Reflector(geometry, { textureWidth: 768, textureHeight: 512, multisample: 0, shader });
+  const material = mirror.material as THREE.ShaderMaterial;
+  // result = reflection + floor * alpha (the shader premultiplies; alpha also darkens the stone).
+  // Slab winding follows the station frame, so the overlay draws both faces of its single plane.
+  Object.assign(material, { side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+  mirror.name = name;
+  mirror.rotation.x = -Math.PI / 2;
+  mirror.position.y = floorY + 0.003;
+  mirror.renderOrder = 1;
+  return mirror;
+}
+
+/** Reflect only while the main camera's eye is between `low` and `high`, like the rally's current-floor mirror. */
+export function eyeLevelMirror(mirror: Reflector, camera: THREE.Camera, low: number, high: number) {
+  const draw = mirror.onBeforeRender;
+  const strength = (mirror.material as THREE.ShaderMaterial).uniforms.strength!;
+  mirror.onBeforeRender = function (renderer, scene, eye, geometry, material, group) {
+    const on = eye === camera && eye.position.y > low && eye.position.y < high;
+    strength.value = on ? 1 : 0;
+    if (on) draw.call(this, renderer, scene, eye, geometry, material, group);
+  };
+  return mirror;
+}
+
+/**
+ * Find the free-standing columns among a level's merged wall panels (closed loops of vertical faces that
+ * fit in a 2.2 m square) and flag their vertices with an `astraPier` attribute, so the cladding twin can
+ * give them the rally pier finish. Returns the number of columns and a function that removes the flags.
+ */
+export function markPiers(walls: THREE.Mesh[]): { piers: number; unmark(): void } {
+  const marked: THREE.BufferGeometry[] = [];
+  let piers = 0;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3();
+  for (const mesh of walls) {
+    const world = drawnMatrix(mesh);
+    const geometry = mesh.geometry;
+    if (!world || geometry.getAttribute("astraPier")) continue;
+    const pos = geometry.attributes.position as THREE.BufferAttribute, index = geometry.index;
+    const count = index ? index.count : pos.count;
+    const key = (x: number, z: number) => `${Math.round(x * 20)},${Math.round(z * 20)}`;
+    const parent = new Map<string, string>();
+    const find = (k: string): string => { let r = k; while (parent.get(r) !== r) r = parent.get(r)!; parent.set(k, r); return r; };
+    const add = (k: string) => { if (!parent.has(k)) parent.set(k, k); };
+    const faces: Array<{ tri: number; p: string; q: string; x0: number; x1: number; z0: number; z1: number }> = [];
+    for (let i = 0; i < count; i += 3) {
+      const [i0, i1, i2] = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
+      a.fromBufferAttribute(pos, i0).applyMatrix4(world);
+      b.fromBufferAttribute(pos, i1).applyMatrix4(world);
+      c.fromBufferAttribute(pos, i2).applyMatrix4(world);
+      n.subVectors(b, a).cross(e.subVectors(c, a));
+      if (n.lengthSq() < 1e-12 || Math.abs(n.y) > 0.1 * n.length()) continue;
+      // The face's plan segment: its two extreme points along the panel's horizontal direction.
+      const pts = [a, b, c].map((v) => ({ v, t: -v.x * n.z + v.z * n.x })).sort((u, w) => u.t - w.t);
+      const p = pts[0]!.v, q = pts[2]!.v;
+      if (Math.hypot(q.x - p.x, q.z - p.z) < 0.02) continue;
+      const kp = key(p.x, p.z), kq = key(q.x, q.z);
+      add(kp); add(kq);
+      parent.set(find(kp), find(kq));
+      faces.push({ tri: i, p: kp, q: kq, x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), z0: Math.min(p.z, q.z), z1: Math.max(p.z, q.z) });
+    }
+    const loops = new Map<string, { x0: number; x1: number; z0: number; z1: number; ends: Map<string, Set<string>>; tris: number[] }>();
+    for (const f of faces) {
+      const r = find(f.p);
+      const loop = loops.get(r) ?? loops.set(r, { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, ends: new Map(), tris: [] }).get(r)!;
+      loop.x0 = Math.min(loop.x0, f.x0); loop.x1 = Math.max(loop.x1, f.x1); loop.z0 = Math.min(loop.z0, f.z0); loop.z1 = Math.max(loop.z1, f.z1);
+      loop.tris.push(f.tri);
+      // Panels split into height bands repeat their segment; count distinct neighbours per corner.
+      (loop.ends.get(f.p) ?? loop.ends.set(f.p, new Set()).get(f.p)!).add(f.q);
+      (loop.ends.get(f.q) ?? loop.ends.set(f.q, new Set()).get(f.q)!).add(f.p);
+    }
+    const flag = new Float32Array(pos.count);
+    let any = false;
+    for (const loop of loops.values()) {
+      const size = Math.max(loop.x1 - loop.x0, loop.z1 - loop.z0);
+      // Closed: every corner joins two sides (an open wall run has two ends with a single neighbour).
+      const open = [...loop.ends.values()].some((s) => s.size < 2);
+      if (open || size > 2.2 || size < 0.25 || loop.ends.size < 3) continue;
+      piers++;
+      any = true;
+      for (const t of loop.tris) for (let k = 0; k < 3; k++) flag[index ? index.getX(t + k) : t + k] = 1;
+    }
+    if (!any) continue;
+    geometry.setAttribute("astraPier", new THREE.BufferAttribute(flag, 1));
+    marked.push(geometry);
+  }
+  return { piers, unmark: () => { for (const g of marked) g.deleteAttribute("astraPier"); } };
+}
+
+export interface CladdingBands {
+  /**
+   * World height of the walking surface the skirt stands on, or "uv" to measure from the panel's own
+   * walking-surface datum (build.ts cladWallGeometry writes v = (height − datum) / 3.2), so skirts and
+   * bands follow ramps and shaft inclines.
+   */
+  floorY: number | "uv";
+  /** Multiplied into the panel colour (rally ivory 0xd9d4c6). */
+  tint: number;
+  /** Dark skirt height above the floor (m), or null for none. */
+  skirt: number | null;
+  /** Line-colour bands: [bottom, top] above the floor and colour (linear-space mix). */
+  bands?: Array<[number, number, number]>;
+  /**
+   * Accent colour for faces flagged by markPiers: they take the rally pier (concourse.ts canopy()):
+   * 0.41 m alloy skirt, gold line at 2.03 m and a slim accent band from 2.09 to 2.24 m.
+   */
+  pierAccent?: number;
+  cacheKey: string;
+}
+
+/**
+ * The rally's cladding over the existing wall shader: the clone keeps the original hooks (lightmap,
+ * crease, sheen) and their shared uniforms, re-tints the panels and paints a dark alloy skirt with a
+ * steel lip at the base, plus optional line-colour bands.
+ */
+export function claddingTwin(material: THREE.MeshStandardMaterial, opts: CladdingBands, name: string) {
+  const twin = material.clone();
+  const compile = material.onBeforeCompile.bind(material), key = material.customProgramCacheKey.bind(material);
+  const floorY = opts.floorY, skirt = opts.skirt;
+  const y = (v: number) => (floorY === "uv" ? v : floorY + v).toFixed(3);
+  const bands = (opts.bands ?? []).map(([lo, hi, color]) => {
+    const c = new THREE.Color(color);
+    return `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)}),
+      smoothstep(${y(lo)}, ${y(lo + 0.006)}, astraY)*(1.-smoothstep(${y(hi)}, ${y(hi + 0.006)}, astraY)));`;
+  }).join("\n");
+  // The pier accent reads as a calm line like the rally's navy band: the line colour a step darker and greyer.
+  const pier = opts.pierAccent === undefined ? null : new THREE.Color(opts.pierAccent).lerp(new THREE.Color(0x5a4f57), 0.35);
+  const lin = (c: THREE.Color) => `vec3(${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)})`;
+  const band = (lo: number, hi: number) => `smoothstep(${y(lo)}, ${y(lo + 0.006)}, astraY)*(1.-smoothstep(${y(hi)}, ${y(hi + 0.006)}, astraY))`;
+  twin.onBeforeCompile = (shader, renderer) => {
+    compile(shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+      vec4 astraLocal = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+        astraLocal = instanceMatrix*astraLocal;
+      #endif
+      astraY = ${floorY === "uv" ? "uv.y*3.2" : "(modelMatrix*astraLocal).y"};
+      ${pier ? "astraPierV = astraPier;" : ""}`).replace("void main() {",
+      `varying float astraY;\n${pier ? "attribute float astraPier;\nvarying float astraPierV;\n" : ""}void main() {`);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+      ${bands}
+      ${skirt === null ? "" : `
+      float astraSkirt = (1.-smoothstep(${y(skirt)}, ${y(skirt + 0.012)}, astraY))${floorY === "uv" ? "*step(-.05, astraY)" : ""};
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.056,.075,.088), astraSkirt);
+      float astraLip = smoothstep(${y(skirt)}, ${y(skirt + 0.006)}, astraY)*(1.-smoothstep(${y(skirt + 0.03)}, ${y(skirt + 0.036)}, astraY));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.52,.56,.56), astraLip);`}
+      ${pier ? `
+      float astraOnPier = step(.5, astraPierV);
+      diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(new THREE.Color(0x425159).multiplyScalar(0.55))}, astraOnPier*${band(-0.05, 0.409)});
+      diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(new THREE.Color(0xc0c8c8).multiplyScalar(0.6))}, astraOnPier*${band(0.409, 0.428)});
+      diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(new THREE.Color(0xe3ad49))}, astraOnPier*${band(2.012, 2.057)});
+      diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(pier)}, astraOnPier*${band(2.087, 2.237)});` : ""}`)
+      .replace("void main() {", `varying float astraY;\n${pier ? "varying float astraPierV;\n" : ""}void main() {`);
+  };
+  twin.customProgramCacheKey = () => key() + "|" + opts.cacheKey + (pier ? "|pier" : "");
+  twin.color.multiply(new THREE.Color(opts.tint));
+  twin.name = name;
+  return twin;
+}
+
+export type RallyFinish = "paint" | "alloy" | "lit" | "glass";
+
+/**
+ * World-space port of the rally's indoor finish (kit.ts finishMaterial, indoor branch): bay pools,
+ * a cross wash, warm bounce, brushed alloy bars and the indoor haze. Keeps instancing, vertex and
+ * instance colours and an optional map (tactile dots, step cleats).
+ */
+export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentation, opts: { map?: THREE.Texture | null; vertexColors?: boolean; name?: string; side?: THREE.Side;
+  /** Emissive map on the map's UVs (kit LEDs), added on top of the finish; ignored without a map. */
+  emissive?: { map: THREE.Texture; color: THREE.Color } | null;
+  /** World-height colour bands [bottom, top, colour] painted into the albedo (line colours on platform doors). */
+  bands?: Array<[number, number, number]>;
+  /** Glass: a thinner veil (escalator balustrades), so the panels read clear rather than milky. */
+  clear?: boolean;
+  /** Lit: brightness over the albedo (rally lit 2.02); with an emissive map, the glow over it (1.6). */
+  gain?: number } = {}) {
+  const glass = finish === "glass", textured = !!opts.map, glow = textured && !!opts.emissive;
+  const bands = (opts.bands ?? []).map(([lo, hi, hex]) => {
+    const c = new THREE.Color(hex);
+    return `albedo = mix(albedo, vec3(${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)}), step(${lo.toFixed(3)}, world.y)*step(world.y, ${hi.toFixed(3)}));`;
+  }).join("\n");
+  opts.map?.updateMatrix();
+  return new THREE.ShaderMaterial({
+    name: opts.name ?? `astra-${finish}`,
+    uniforms: { base: { value: new THREE.Color(color) }, ...(textured ? { map: { value: opts.map }, mapTransform: { value: opts.map!.matrix } } : {}),
+      ...(glow ? { emissiveMap: { value: opts.emissive!.map }, emissive: { value: opts.emissive!.color } } : {}) },
+    vertexColors: !!opts.vertexColors,
+    transparent: glass,
+    depthWrite: !glass,
+    side: glass ? THREE.DoubleSide : opts.side ?? THREE.FrontSide,
+    vertexShader: /* glsl */ `
+      varying vec3 col, n, world;
+      varying vec2 vUv;
+      ${textured ? "uniform mat3 mapTransform;" : ""}
+      void main(){
+        vec4 local = vec4(position,1.);
+        vec3 nrm = normal;
+        #ifdef USE_INSTANCING
+          local = instanceMatrix*local;
+          nrm = mat3(instanceMatrix)*nrm;
+        #endif
+        col = vec3(1.);
+        #ifdef USE_COLOR
+          col *= color.rgb;
+        #endif
+        #ifdef USE_INSTANCING_COLOR
+          col *= instanceColor;
+        #endif
+        vec4 wp = modelMatrix*local;
+        world = wp.xyz; vUv = ${textured ? "(mapTransform*vec3(uv,1.)).xy" : "uv"};
+        n = normalize(mat3(modelMatrix)*nrm);
+        gl_Position = projectionMatrix*viewMatrix*wp;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 col, n, world;
+      varying vec2 vUv;
+      uniform vec3 base;
+      ${textured ? "uniform sampler2D map;" : ""}
+      ${glow ? "uniform sampler2D emissiveMap; uniform vec3 emissive;" : ""}
+      ${astraNoiseGLSL}
+      void main(){
+        vec3 albedo = base*col${textured ? "*texture2D(map, vUv).rgb" : ""};
+        ${bands}
+        vec3 N = normalize(n);
+        if (!gl_FrontFacing) N = -N;
+        vec3 V = normalize(cameraPosition-world), R = reflect(-V,N), p = world;
+        float dist = distance(world,cameraPosition);
+        float f = pow(max(0.,1.-abs(dot(V,N))),3.);
+        vec2 st = vec2(p.x+p.z, p.y+.28*p.x);
+        float wear = noise(st*3.7)*.10+noise(st*33.)*.05+.05*hash(floor(st*290.));
+        float strip = exp(-abs(abs(R.y)-.58)*18.);
+        float bayLight = .5+.5*cos(p.z*1.570796);
+        float wash = pow(max(0.,cos(p.x*1.81)),12.);
+        float roll = .78+.22*bayLight+.19*wash;
+        vec3 white = vec3(1.,.985,.95);
+        vec3 bounced = mix(white, vec3(1.42,.91,.55), .12);
+        float up = .76+.27*max(0.,N.y)+.11*abs(N.z);
+        vec3 c = albedo*(.28+roll*up)*bounced*(.93+wear);
+        float wood = smoothstep(.047,.14,albedo.r-albedo.g)*(1.-smoothstep(.42,.65,albedo.r));
+        float timber = noise(vec2((p.x+p.z)*52.,p.y*2.4)+1.75*noise(st*1.45));
+        c *= 1.+wood*(timber-.52)*.44;
+        float bar = pow(abs(cos(R.x*9.+R.z*5.+p.z*.11)),24.);
+        ${finish === "alloy" ? "c = c*(.6+.34*bar+.16*hash(vec2(floor(p.y*720.),floor(p.z))))+white*(.06+.24*strip+.21*f+.11*bar);" : ""}
+        ${finish === "lit" ? `c = albedo*${(opts.gain ?? 2.02).toFixed(2)};` : ""}
+        ${glass ? (opts.clear ? "c = white*(.08+.3*bar+.2*f)+.1*albedo;" : "c = white*(.27+.48*bar+.36*f)+.16*albedo;") : ""}
+        ${glow ? `c += emissive*texture2D(emissiveMap, vUv).rgb*${(opts.gain ?? 1.6).toFixed(2)};` : ""}
+        c = mix(c, white*.26, smoothstep(5.,48.,dist)*.33);
+        gl_FragColor = vec4(c, ${glass ? (opts.clear ? ".06+f*.22" : ".21+f*.43") : "1."});
+        #include <colorspace_fragment>
+      }`,
+  });
+}

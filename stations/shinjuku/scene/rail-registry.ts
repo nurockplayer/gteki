@@ -2,6 +2,7 @@ import type { SceneContext, StationScene } from "@gteki/scene-api";
 import { discoverRailLanes, mountRailChunks, type RailBuilder, type RailLane } from "@gteki/scene-api/rail-registry";
 import type { Edge, EvidenceRef, Node, Poi, StationBundle } from "@gteki/schema";
 import { stableHypot } from "./stable-hypot.ts";
+import { buildPreviewPlatforms } from "./rail/preview-platforms.ts";
 
 type XYZ = [number, number, number];
 type Names = { ja: string; en: string };
@@ -119,5 +120,25 @@ export function attachRailScene(ctx: SceneContext, scene: StationScene): Station
     const anchors = lane.gates.flatMap(gate => gate.position ? [point(gate.position)] : []);
     return [{ lane, load, anchors }];
   });
-  return { ...mountRailChunks(ctx, scene, queued, 24), openings };
+  return { ...mountRailChunks(ctx, withPreviewPlatforms(ctx, scene), queued, 24), openings };
+}
+
+/**
+ * Astra parity (#2204): lanes without a scene module get walkable rally platforms with the station, so the greybox
+ * keeps only the walks between them. `?skin=legacy` keeps the greybox-only preview.
+ */
+function withPreviewPlatforms(ctx: SceneContext, scene: StationScene): StationScene {
+  if (typeof location !== "undefined" && new URLSearchParams(location.search).get("skin") === "legacy") return scene;
+  const built = lanes.filter(({ lane, load }) => !load && lane.platforms.some(platform => platform.centerline && platform.width_m))
+    .map(({ lane }) => buildPreviewPlatforms(ctx, lane));
+  if (!built.length) return scene;
+  for (const chunk of built) scene.root.add(chunk.root);
+  return {
+    ...scene,
+    walkable: [...scene.walkable, ...built.flatMap(chunk => chunk.walkable)],
+    dispose() {
+      for (const chunk of built) chunk.dispose();
+      scene.dispose();
+    },
+  };
 }
