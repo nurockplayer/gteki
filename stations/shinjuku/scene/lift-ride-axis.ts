@@ -19,6 +19,7 @@
 import type { StationBundle } from "@gteki/schema";
 import { WALKER_BODY } from "@gteki/scene-api";
 import { pointInRings, type Plan, type XY } from "./layout.ts";
+import { stableHypot } from "./stable-hypot.ts";
 
 /** Body clearance beyond WALKER_BODY.radiusM kept between the riding line and the receipt wall (R = 0.38 m in total). */
 export const LIFT_RIDE_MARGIN_M = 0.08;
@@ -84,7 +85,7 @@ const samePoint = (p: XY, q: XY) => Math.abs(p.x - q.x) <= 1e-6 && Math.abs(p.y 
 const segmentDistance = (p: XY, a: XY, b: XY) => {
   const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
   const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
-  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+  return stableHypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
 };
 const ringEdges = (rings: XY[][]) => rings.flatMap((r) => r.map((a, i) => [a, r[(i + 1) % r.length]!] as const));
 const ringsHaveEdge = (rings: XY[][], a: XY, b: XY) => ringEdges(rings).some(([p, q]) => (samePoint(p, a) && samePoint(q, b)) || (samePoint(p, b) && samePoint(q, a)));
@@ -134,7 +135,7 @@ export function checkLiftRideAxes(bundle: StationBundle, plan: Plan): LiftRideCh
     }
     // The shared point: the centroid of the car nodes, as the runtime shaft computes it.
     const P = { x: stops.reduce((s, p) => s + p.at.x, 0) / stops.length, y: stops.reduce((s, p) => s + p.at.y, 0) / stops.length };
-    const length = Math.hypot(w1.x - w0.x, w1.y - w0.y), u = { x: (w1.x - w0.x) / length, y: (w1.y - w0.y) / length };
+    const length = stableHypot(w1.x - w0.x, w1.y - w0.y), u = { x: (w1.x - w0.x) / length, y: (w1.y - w0.y) / length };
     let n = { x: -u.y, y: u.x };
     const mid = { x: (w0.x + w1.x) / 2, y: (w0.y + w1.y) / 2 }, into = (sign: number) => ({ x: mid.x + sign * n.x * 0.01, y: mid.y + sign * n.y * 0.01 });
     if (!stops.every((s) => pointInRings(into(1), s.car))) {
@@ -148,7 +149,7 @@ export function checkLiftRideAxes(bundle: StationBundle, plan: Plan): LiftRideCh
     const R = WALKER_BODY.radiusM + LIFT_RIDE_MARGIN_M, s = side(P);
     if (!(s > 0)) return fail("the shared point is behind the wall");
     const Q = s >= R ? { ...P } : { x: P.x + (R - s) * n.x, y: P.y + (R - s) * n.y };
-    if (Math.hypot(Q.x - P.x, Q.y - P.y) > LIFT_RIDE_SHIFT_MAX_M) return fail("the riding line would leave the car centre by too much");
+    if (stableHypot(Q.x - P.x, Q.y - P.y) > LIFT_RIDE_SHIFT_MAX_M) return fail("the riding line would leave the car centre by too much");
     // At every stop the riding line stands in the car with the full clearance from every one of its walls.
     for (const stop of stops) {
       if (!pointInRings(Q, stop.car)) return fail("the riding line leaves a car");

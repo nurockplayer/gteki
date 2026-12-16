@@ -17,6 +17,7 @@ import { IDENTITY_SIZE } from "./identity.ts";
 import { pointInRings, soffitHeight, type XY, type XYZ } from "./layout.ts";
 import { OEDO_MAGENTA } from "./palette.ts";
 import { SIGN_FONT_STACK } from "./textures.ts";
+import { stableHypot } from "./stable-hypot.ts";
 
 export const GATE_LINTEL_EDGE = "e:80b372f586204d5cbe5769beffcfbf56";
 /** First-person hero view on the unpaid side: ENU floor point and compass heading. */
@@ -45,7 +46,7 @@ function cross(p: XY, q: XY, a: XY, b: XY) {
 function pointSeg(p: XY, a: XY, b: XY) {
   const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
   const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
-  return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
+  return stableHypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
 }
 const segDist = (a: XY, b: XY, c: XY, d: XY) => cross(a, b, c, d) >= 0 ? 0 : Math.min(pointSeg(a, c, d), pointSeg(b, c, d), pointSeg(c, a, b), pointSeg(d, a, b));
 
@@ -120,7 +121,7 @@ export function gateLintelPlacement(host: Host, bundle: StationBundle, extra: (T
     const c = { x: gate.center.x + facing.x * along, y: gate.center.y + facing.y * along, z: bottomZ + H2 };
     const at = (u: number, w: number): XY => ({ x: c.x + across.x * u + facing.x * w, y: c.y + across.y * u + facing.y * w });
     // Hero: the face centre ahead of the eye, inside a level 60 degree frame, facing it, with a clear line to it.
-    const face = { ...at(0, depth / 2), z: c.z }, d = { x: face.x - eye.x, y: face.y - eye.y }, distanceM = Math.hypot(d.x, d.y);
+    const face = { ...at(0, depth / 2), z: c.z }, d = { x: face.x - eye.x, y: face.y - eye.y }, distanceM = stableHypot(d.x, d.y);
     const bearingDeg = Math.acos(Math.max(-1, Math.min(1, dot(d, heading) / distanceM))) * 180 / Math.PI;
     const topElevationDeg = Math.atan2(c.z + FACE_TOP - eye.z, distanceM) * 180 / Math.PI;
     if (distanceM < 1.5 || bearingDeg > 25 || topElevationDeg > 29 || -dot(d, facing) / distanceM < 0.5) continue;

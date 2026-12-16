@@ -43,7 +43,7 @@ export async function gateCameraReplay() {
   const declarations = parse(source, { sourceType: "module", plugins: ["typescript"] }).program.body
     .flatMap((node) => node.type === "ExportNamedDeclaration" && node.declaration?.type === "ClassDeclaration" ? [node.declaration] : []);
   const explorer = declarations.find((node) => node.id?.name === "Explorer")!;
-  const names = ["walkFrom", "stepWalk", "placeCamera", "followHead", "groundAt", "colliderCast", "blockedByColliders", "setFov", "applyAvatarFade"];
+  const names = ["walkFrom", "stepWalk", "applyWalkLook", "endLiftRide", "stepLiftFraming", "placeFollowCamera", "placeCamera", "followHead", "groundAt", "colliderCast", "blockedByColliders", "setFov", "applyAvatarFade"];
   const methods = explorer.body.body.filter((node) => node.type === "ClassMethod" && node.key.type === "Identifier" && names.includes(node.key.name))
     .map((node) => source.slice(node.start!, node.end!)).join("\n");
   const code = stripTypeScriptTypes(`class CpuExplorer { ${methods} }`);
