@@ -1,10 +1,11 @@
 import { buildPlatform } from "../../../shared/yamanote/platform.ts";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { RailLane } from "@gteki/scene-api/rail-registry";
-import type { BufferGeometry, MeshBasicMaterial, Object3D, Vector3 } from "three";
+import type { BufferGeometry, Camera, MeshBasicMaterial, Object3D, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { cutRegions, disposePortalCuts, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { prepareRayTrees } from "../../../../apps/web/src/explorer/meshBvh.ts";
+import { buildJrPassengers, planJrPassengers, riderGuards, type RiderIsland } from "./jr-passengers.ts";
 import { buildMetropolitanDeck } from "./metropolitan-deck.ts";
 
 /** Box corners are x + 2y + 4z; quads wind outward in ENU. The last value fakes overhead light (as metropolitan-deck). */
@@ -272,6 +273,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   const hangs: { face: string; x0: number; x1: number; y: number; z0: number; trackWest: boolean; rods: [number, number][] }[] = [];
   const up = new THREE.Vector3(...ctx.enuToRenderer({ x: 0, y: 0, z: 1 }))
     .sub(new THREE.Vector3(...ctx.enuToRenderer({ x: 0, y: 0, z: 0 }))).normalize();
+  const riderIslands: RiderIsland[] = [];
   for (let i = 0; i < lane.platforms.length; i += 2) {
     const [west, east] = [lane.platforms[i]!, lane.platforms[i + 1]!];
     const [[westFace, south], [, north]] = west.centerline!;
@@ -326,6 +328,10 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       box(center + 1.28, center + 1.52, y - 0.12, y + 0.12, roof, roof - height, canopy, "wall");
     }
     const y0 = south + 1, y1 = north - 1, under = roof - 0.24, columnX = center + 1.4;
+    riderIslands.push({
+      id: `${west.number ?? west.id}-${east.number ?? east.id}`, left, right, south, north, floor: height, columnX, columnYs,
+      wells: wells.map(({ low, high, width }) => ({ x: low.x, width, low: low.y, high: high.y })), kit: yamanote === true,
+    });
     const bays = columnYs.filter(y => y > y0 && y < y1);
     // Deep frames on the existing columns; each bay (and each end) splits into shallow rafters near 4 m apart.
     const stations = [y0, ...bays, y1];
@@ -614,10 +620,19 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   }
   boxGeometry.dispose();
 
+  // Waiting and pacing riders on the islands (jr-passengers.ts): visual only, never walkable or solid.
+  const riders = buildJrPassengers(ctx, scene, planJrPassengers(riderIslands,
+    riderGuards(edges, bundle.nodes, scene.spawnPoints ?? [], height, "jr-1f")));
+  root.add(riders.group);
+
   return {
     root, walkable, colliders,
-    update(_dt: number, elapsed: number) { detail?.update(elapsed); },
+    update(dt: number, elapsed: number, camera?: Camera) {
+      detail?.update(elapsed);
+      riders.update(dt, elapsed, camera);
+    },
     carryWalker(position: Vector3, dt: number, guided = false) {
+      riders.follow(position);
       let riding = false;
       for (const lift of cars) {
         const { car, low, high } = lift;
@@ -667,6 +682,8 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       return riding;
     },
     dispose() {
+      // First: it detaches the riders' group, which is not a mesh, before the loop below disposes direct children.
+      riders.dispose();
       detail?.dispose();
       disposePortalCuts(cuts);
       root.removeFromParent();
