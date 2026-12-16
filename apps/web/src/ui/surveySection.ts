@@ -7,15 +7,17 @@ import type { Lang } from "../i18n.ts";
 import { createMarker, frameOf, pick, ruler, stale, where, words } from "./surveyMeasure.ts";
 import type { StationBundle } from "@gteki/schema";
 import { surveyAnchors } from "./surveyAnchors.ts";
+import { surveyPick } from "./surveyPinPlan.ts";
 import { mountSurveyLabels } from "./surveyLabels.ts";
 import "./surveySection.css";
+import { surveyFootprint } from "./surveyFootprint.ts";
 import { surveyGrid } from "./surveyGrid.ts";
 import { mountSurveyCity } from "./surveyCityLayer.ts";
 
 type Model = Awaited<ReturnType<NonNullable<StationSceneModule["surveySection"]>>>;
 const copy = {
-  ja: { shinjuku: "新宿駅周辺の地下空間", ikebukuro: "池袋駅周辺の地下空間", empty: "この標高帯に測量面はありません", all: "全体", back: "構内図に戻る", cut: "断面の標高", guide: "図をタップして拡大・計測", reset: "全域を表示", note: "2023年測量 · 経路案内対象外", src: "PLATEAU 加工" },
-  en: { shinjuku: "Underground Shinjuku", ikebukuro: "Underground Ikebukuro", empty: "No surfaces in this elevation range", all: "All", back: "Station map", cut: "Section elevation", guide: "Tap the model to zoom and measure", reset: "Fit to view", note: "2023 survey · No routing", src: "Adapted from PLATEAU" },
+  ja: { shinjuku: "新宿駅周辺の地下空間", ikebukuro: "池袋駅周辺の地下空間", empty: "この標高帯に測量面はありません", all: "全体", back: "構内図に戻る", cut: "断面の標高", guide: "図をタップして拡大・計測", reset: "全域を表示", note: "2023年測量 · 経路案内対象外", src: "PLATEAU 加工", locate: "位置関係", unavailable: "位置関係を表示できませんでした" },
+  en: { shinjuku: "Underground Shinjuku", ikebukuro: "Underground Ikebukuro", empty: "No surfaces in this elevation range", all: "All", back: "Station map", cut: "Section elevation", guide: "Tap the model to zoom and measure", reset: "Fit to view", note: "2023 survey · No routing", src: "Adapted from PLATEAU", locate: "Area map", unavailable: "Area map unavailable" },
 };
 // The survey class describes the face at the pin, not a usable entrance.
 const faceNames = {
@@ -32,6 +34,10 @@ function button(parent: HTMLElement, click: () => void) {
 
 export function mountSurveySection(panel: HTMLElement, viewer: Explorer, model: Model, station: string, lang: Lang, back: () => void, base?: StationBundle) {
   const { root, bounds } = model;
+  // The levels session supplies its public base, not the station's expanded preview.
+  const owner = panel.closest<HTMLElement>(".app");
+  const plan = viewer.previewNext && owner && model.origin && base?.station?.origin
+    ? surveyFootprint(root, model.origin, station, base) : null;
   const scene = new Scene();
   scene.background = new Color(0x16242c);
   const grid = surveyGrid();
@@ -92,27 +98,76 @@ export function mountSurveySection(panel: HTMLElement, viewer: Explorer, model: 
   // nor the route. The cutaway (including its height band and pin) stays intact.
   type Lens = ReturnType<typeof import("./surveyEye.ts").surveyLens>;
   let lens: Lens | undefined, view: ReturnType<Lens["open"]> = null;
-  let loading = 0;
-  const inspect = button(tools, () => void lookInside());
+  let locator: ReturnType<typeof import("./surveyLocator.ts").openSurveyLocator> | undefined;
+  let loading = 0, mapFailed = false;
+  const views = document.createElement("div");
+  views.className = "survey-views";
+  const inspect = button(views, () => void lookInside());
   inspect.className = "survey-inspect";
-  if (model.loadEnvelope) tools.insertBefore(inspect, row);
-  else inspect.remove();
+  if (!model.loadEnvelope) inspect.remove();
+  const locate = button(views, () => void areaMap());
+  locate.className = "survey-locate";
+  locate.setAttribute("aria-haspopup", "dialog");
+  if (!plan) locate.remove();
   const message = document.createElement("small");
   message.setAttribute("role", "status");
   message.hidden = true;
-  if (model.loadEnvelope) tools.insertBefore(message, row);
+  if (views.childElementCount) row.before(views, message);
+  function syncViews() {
+    inspect.disabled = measuring || !!locator || locate.hasAttribute("aria-busy");
+    locate.disabled = !!view || inspect.hasAttribute("aria-busy");
+    locate.setAttribute("aria-expanded", String(!!locator));
+  }
   function backToSection(restore = true) {
     ++loading;
+    const opener = view ? inspect : locator || locate.hasAttribute("aria-busy") ? locate : null;
     inspect.removeAttribute("aria-busy");
+    locate.removeAttribute("aria-busy");
+    locator?.dispose();
+    locator = undefined;
     if (view) {
       view.dispose();
       view = null;
       viewer.setSurveyScene(scene);
-      if (restore) inspect.focus({ preventScroll: true });
+    }
+    syncViews();
+    if (restore && opener?.isConnected) opener.focus({ preventScroll: true });
+  }
+  // The modal consumes Escape when open. During the import, keep it from closing the whole levels panel.
+  tools.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || e.isComposing || e.keyCode === 229 || !locate.hasAttribute("aria-busy")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    backToSection();
+  });
+  async function areaMap() {
+    if (!owner || !plan || !base || !locate.isConnected || locate.disabled || locator || locate.hasAttribute("aria-busy")) return;
+    const request = ++loading;
+    mapFailed = false;
+    message.hidden = true;
+    locate.setAttribute("aria-busy", "true");
+    syncViews();
+    try {
+      const { openSurveyLocator } = await import("./surveyLocator.ts");
+      if (request !== loading || !locate.isConnected || !owner.contains(locate)) return;
+      locator = openSurveyLocator(owner, plan, lang, () => {
+        if (request === loading) backToSection();
+      }, { base, city: viewer.surveyCity, pick: surveyPick(measuring, sel, pin) }); // a copy; the 3D state stays as is
+    } catch {
+      if (request !== loading) return;
+      mapFailed = true;
+      message.textContent = copy[lang].unavailable;
+      message.hidden = false;
+    } finally {
+      if (request === loading) {
+        locate.removeAttribute("aria-busy");
+        syncViews();
+      }
     }
   }
   async function lookInside() {
-    if (!model.loadEnvelope || !host || measuring || view || inspect.hasAttribute("aria-busy")) return;
+    if (!model.loadEnvelope || !host || inspect.disabled || view || inspect.hasAttribute("aria-busy")) return;
+    mapFailed = false;
     const request = ++loading;
     const floorHint = () => lang === "ja" ? "広く平らな床面を選んでください" : "Pick a clear, level floor area";
     const report = (text: string) => { message.hidden = false; message.textContent = text; };
@@ -120,6 +175,7 @@ export function mountSurveySection(panel: HTMLElement, viewer: Explorer, model: 
     const selected = pin;
     message.hidden = true;
     inspect.setAttribute("aria-busy", "true");
+    syncViews();
     try {
       if (!lens) {
         const { surveyLens } = await import("./surveyEye.ts");
@@ -138,15 +194,24 @@ export function mountSurveySection(panel: HTMLElement, viewer: Explorer, model: 
         report(lang === "ja" ? "内部モデルを開けませんでした" : "Interior view unavailable");
       }
     } finally {
-      if (loading === request) inspect.removeAttribute("aria-busy");
+      if (loading === request) {
+        inspect.removeAttribute("aria-busy");
+        syncViews();
+      }
     }
   }
   function show(languageChange = false) {
-    if (languageChange) view?.relabel(lang);
-    else backToSection(false);
-    inspect.disabled = measuring;
+    if (languageChange) {
+      view?.relabel(lang);
+      locator?.relabel(lang);
+    } else {
+      backToSection(false);
+      mapFailed = false;
+    }
+    locate.textContent = copy[lang].locate;
     inspect.textContent = lang === "ja" ? (pin ? "選択した床から見る" : "地下空間を観察") : (pin ? "Inspect selected floor" : "Look inside");
-    message.hidden = true;
+    message.hidden = !mapFailed;
+    if (mapFailed) message.textContent = copy[lang].unavailable;
     places?.sync(low, high, measuring);
     const face = pin && faceNames[lang][panelIndex];
     note.textContent = face ? `${face} · ${copy[lang].note}` : copy[lang].note;

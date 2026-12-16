@@ -326,6 +326,17 @@ function derive(bundle: StationBundle): Built[] {
   return built;
 }
 
+/** Detached plan coordinates of the public level overlay. Each trace keeps its own endpoints;
+ * the caller cannot change a cached level, and vertical marks never become lines between storeys. */
+export function stationLevelPlan(bundle: StationBundle, backdropSource: string) {
+  if (hiddenSources(bundle).has(backdropSource)) return null;
+  const levels = derive(bundle);
+  return {
+    walks: levels.flatMap(l => l.traces.map(({ paid, pts }) => ({ paid, xy: pts.flatMap(p => [p.x, -p.z]) }))),
+    points: levels.flatMap(l => l.anchors.map(({ kind, poiId, at }) => ({ kind, id: poiId, x: at.x, y: -at.z }))),
+  };
+}
+
 function levelPoints(level: Built): THREE.Vector3[] {
   const seen = new Set<string>();
   const out: THREE.Vector3[] = [];

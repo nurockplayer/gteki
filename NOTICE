@@ -301,6 +301,11 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        Ikebukuro railway and station context overlay (visual only, never
        routable; receipt docs/gis/context/overlay-ikebukuro-r700-ikebukuro-
        station-enu-v0-station-railway-70f286365793c8e9acf3.json).
+       Also ships: stations/shinjuku/gteki/context/ksj_n02_2025_r700.glb (receipt
+       docs/gis/context/overlay-shinjuku-r700-origin-only-station-railway-
+       3634f797c63e8c721bcf.json). The two optional locator overlays project
+       the ribbons to east/north only. Shinjuku uses the station origin and
+       symbolic zero height. Neither layer supplies levels, paths or names.
        Source: tools/gis/sources/sources.yaml "ksj-n02-2025". Recorded licence:
        CC BY 4.0 on the product page; cited as the site's own terms, not taken
        as a CC BY grant by GTEki (director, #365). Not relicensed.

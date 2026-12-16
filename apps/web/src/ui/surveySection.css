@@ -38,13 +38,14 @@
 .survey-tools .survey-buildings { color: #acd8ed; padding-inline: 9px; flex-shrink: 0; }
 .survey-tools .survey-buildings[aria-pressed="true"] { background: #acd8ed; }
 .survey-tools .survey-city-note { line-height: 1.35; }
+.survey-tools .survey-views { min-width: 0; gap: 5px; }
+.survey-views button { overflow-wrap: anywhere; white-space: normal; min-height: 40px; }
 .survey-tools .survey-inspect {
-  display: block; width: 100%; color: #14211e; background: #a7e9da;
-  font-weight: 700; min-height: 36px; letter-spacing: .015em;
+  flex: 3 1 0; color: #14211e; background: #a7e9da; font-weight: 700; letter-spacing: .015em;
 }
-.survey-tools .survey-inspect[hidden] { display: none; }
-.survey-tools .survey-inspect[aria-busy] { opacity: .62; cursor: progress; }
-.survey-tools [role="status"] { color: #ffcf88; }
+.survey-tools .survey-locate { flex: 2 1 0; color: #b2e8f5; background: #16303a; border-color: #acd8ed55; font-weight: 650; }
+.survey-views button[aria-busy] { opacity: .62; cursor: progress; }
+.survey-tools [role="status"] { grid-column: 1 / -1; color: #ffcf88; }
 .survey-tools input { width: 100%; margin: 0; height: 32px; accent-color: #a4e9e0; cursor: ew-resize; }
 @media (max-width: 720px) and (min-height: 540px) {
   .survey-tools { grid-template-columns: 1fr auto; gap: 4px; align-items: center; }

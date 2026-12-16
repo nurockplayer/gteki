@@ -7,6 +7,7 @@ import { inspectionFinishes } from "./surveyEyeFinish.ts";
 import { surveyEyeOcclusion } from "./surveyEyeOcclusion.ts";
 import { surveyEyeGround } from "./surveyEyeGround.ts";
 import { surveyEyePlot } from "./surveyEyePlot.ts";
+import { surveyEyeReveal } from "./surveyEyeReveal.ts";
 
 export function surveyLens(root: Object3D, envelope: BufferGeometry) {
   const section = root.children.find((o): o is Mesh<BufferGeometry> => o instanceof Mesh);
@@ -15,15 +16,24 @@ export function surveyLens(root: Object3D, envelope: BufferGeometry) {
   const ceiling = new Mesh<BufferGeometry, Material[]>(envelope, []);
   const ground = surveyEyeGround(section, ceiling);
   const shadows = surveyEyeOcclusion(section);
+  // Door and Window panels fitted once per lens. When none fit, the section draws them as before.
+  const reveal = surveyEyeReveal(section);
+  const openings = reveal && new Mesh<BufferGeometry, Material[]>(reveal.geometry, []);
   const field = new Scene();
   field.background = new Color(0x697983);
   const surface = new Mesh<BufferGeometry, Material[]>(section.geometry, []);
   surface.matrixAutoUpdate = false;
   surface.matrix.copy(section.matrixWorld);
   field.add(surface, ceiling);
+  if (openings) {
+    openings.matrixAutoUpdate = false;
+    openings.matrix.copy(section.matrixWorld);
+    field.add(openings);
+  }
   return {
     dispose() {
       shadows.dispose();
+      reveal?.dispose();
       field.clear();
       envelope.dispose();
     },
@@ -36,8 +46,10 @@ export function surveyLens(root: Object3D, envelope: BufferGeometry) {
       const camera = new PerspectiveCamera(69, 1, .045, 94);
       let foot = first, yaw = (ikebukuro ? 120 : 90) * Math.PI / 180, pitch = -.063;
       shadows.update(first);
-      const paint = inspectionFinishes(first.y, yaw, ikebukuro, shadows.uniforms);
-      surface.material = paint.floor;
+      const paint = inspectionFinishes(first.y, yaw, ikebukuro, shadows.uniforms, !!openings);
+      // Missing slots skip their group, so fitted openings replace the Door and Window draws one for one.
+      surface.material = openings ? paint.floor.slice(0, 3) : paint.floor;
+      if (openings) openings.material = paint.openings;
       ceiling.material = paint.overhead;
       // The inset reads the same measured surfaces and safe foot as the lens.
       // Keep its canvas and cached cut local to this open view.
@@ -86,6 +98,7 @@ export function surveyLens(root: Object3D, envelope: BufferGeometry) {
           canvas.width = canvas.height = 0;
           paint.dispose();
           surface.material = ceiling.material = [];
+          if (openings) openings.material = [];
         },
       };
     },

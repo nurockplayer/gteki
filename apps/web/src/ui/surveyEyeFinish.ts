@@ -2,12 +2,21 @@
 // surfaces. No inserted shop, sign, door opening, wall or occupiable space.
 import * as THREE from "three";
 import type { surveyEyeOcclusion } from "./surveyEyeOcclusion.ts";
+import { REVEAL_GLSL } from "./surveyEyeReveal.ts";
 
 const vert = /* glsl */ `
   varying vec3 W;
+#ifdef REVEAL
+  attribute vec4 aPanel, aAxis, aSeg0, aSeg1, aSeg2, aSeg3, aSeg4, aSeg5;
+  varying vec4 vPanel, vAxis, vSeg0, vSeg1, vSeg2, vSeg3, vSeg4, vSeg5;
+#endif
   void main() {
     vec4 p = modelMatrix * vec4(position, 1.);
     W = p.xyz;
+#ifdef REVEAL
+    vPanel = aPanel; vSeg0 = aSeg0; vSeg1 = aSeg1; vSeg2 = aSeg2; vSeg3 = aSeg3; vSeg4 = aSeg4; vSeg5 = aSeg5;
+    vAxis = vec4(normalize(mat3(modelMatrix) * aAxis.xyz + 1e-9), aAxis.w);
+#endif
     gl_Position = projectionMatrix * viewMatrix * p;
   }
 `;
@@ -36,6 +45,7 @@ const frag = /* glsl */ `
     vec2 aa = min(vec2(.4),fwidth(s)*.55 + blur);
     return band(p.x,.133,aa.x)*band(p.y,1.21,aa.y)*min(1.,.19/max(aa.x,.001));
   }
+  ${REVEAL_GLSL}
   void main(){
     vec3 N = normalize(cross(dFdx(W),dFdy(W)));
     vec3 V = cameraPosition-W;
@@ -98,6 +108,7 @@ const frag = /* glsl */ `
       float edge = (.49+.51*smoothstep(.02,.41,h)) * (1.-.21*smoothstep(1.96,2.84,h));
       float strip = 1. - smoothstep(.02,.37,abs(R.y-.62));
       float glassWash = .058+.066*cos(4.*R.x + 4.*R.z + R.y*3.);
+      bool fitted = false;
       if (kind==3 || kind==4) {
         // Infill stays opaque. A surveyed Door is not evidence that the door opens.
         vec2 cut=vec2(rule(u,1.05,.038),rule(h,2.20,.065));
@@ -106,6 +117,12 @@ const frag = /* glsl */ `
         pane += .21*band(h-1.22,.032,.005);
         vec3 brass = mix(tint,vec3(.59,.55,.49),.69)*steel;
         c = mix(pane,brass,max(mullion,toe))*.92;
+#ifdef REVEAL
+        // A fitted panel uses only its measured frame. Derivatives stay outside the per-panel choice.
+        vec3 fit = revealFinish(kind==3, tint);
+        fitted = vPanel.z > 0.;
+        if (fitted) c = fit;
+#endif
       } else if (kind==2) {
         float cap = smoothstep(.42,.92,N.y);
         float plinth = 1.-smoothstep(.21,.226,h);
@@ -122,7 +139,7 @@ const frag = /* glsl */ `
         c = mix(c,vec3(.36,.33,.29)*steel,rule(h-.16,2.45,.012));
         c += vec3(.16)*strip*rim;
       }
-      c *= edge * (.80+.12*abs(N.x)+.08*max(0.,N.y)) * wash;
+      if (!fitted) c *= edge * (.80+.12*abs(N.x)+.08*max(0.,N.y)) * wash;
     }
     c *= vec3(1.015,.998,.967);
     c = mix(c,vec3(.155,.192,.212),smoothstep(7.,62.,d)*.94);
@@ -131,16 +148,18 @@ const frag = /* glsl */ `
   }
 `;
 
-/** Material order follows the five section groups, the ceiling, and the survey limit. */
+/** Material order follows the five section groups, the ceiling, and the survey limit.
+ * With `reveal`, `openings` holds the fitted Door and Window materials for surveyEyeReveal's geometry. */
 export function inspectionFinishes(y: number, direction: number, ikebukuro: boolean,
-    shadows: ReturnType<typeof surveyEyeOcclusion>["uniforms"]) {
+    shadows: ReturnType<typeof surveyEyeOcclusion>["uniforms"], reveal = false) {
   const datum = { value: y }, axis = { value: new THREE.Vector2(Math.sin(direction), -Math.cos(direction)) };
   const tint = { value: new THREE.Color(ikebukuro ? 0x528286 : 0x977252) };
-  const face = (kind: number) => new THREE.ShaderMaterial({
-    name: `survey-finish-${kind}`, uniforms: { kind: { value: kind }, datum, axis, tint, ...shadows },
-    vertexShader: vert, fragmentShader: frag, side: THREE.DoubleSide, toneMapped: false,
+  const face = (kind: number, fit = false) => new THREE.ShaderMaterial({
+    name: `survey-finish-${kind}${fit ? "-fitted" : ""}`, uniforms: { kind: { value: kind }, datum, axis, tint, ...shadows },
+    defines: fit ? { REVEAL: "" } : {}, vertexShader: vert, fragmentShader: frag, side: THREE.DoubleSide, toneMapped: false,
   });
-  const floor = [0,1,2,3,4].map(face);
+  const floor = [0,1,2,3,4].map(k => face(k));
   const overhead = [face(5), face(6)];
-  return { floor, overhead, dispose() { for (const m of [...floor, ...overhead]) m.dispose(); } };
+  const openings = reveal ? [face(3, true), face(4, true)] : [];
+  return { floor, overhead, openings, dispose() { for (const m of [...floor, ...overhead, ...openings]) m.dispose(); } };
 }

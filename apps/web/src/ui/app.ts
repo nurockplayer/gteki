@@ -66,6 +66,7 @@ import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, LA
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
+import { approxArea, mountApproxArea } from "./searchPosition.ts";
 
 /** The open store floor directory (2026-12-15 JST); its modules load on the click that opens it. */
 type AtlasSession = {
@@ -942,6 +943,8 @@ export class App {
   private openGeneration = 0;
   /** True only once the selected station's data and scene are both current; endpoint controls wait for it. */
   private stationReady = false;
+  /** #463: one optional approximate-area figure per endpoint note, keyed to the station load, the record and the language. */
+  private approxAreas = new Map<HTMLElement, { key: string; loaded: unknown; handle: { dispose(): void } }>();
 
   private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine", freshOpening = false): Promise<void> {
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
@@ -2349,6 +2352,20 @@ export class App {
     const text = [description, floor, note, approximate].filter(Boolean).join(" · ");
     box.textContent = text;
     box.hidden = text === "";
+    this.renderApproxArea(box, poi);
+  }
+
+  /** #463: the search-only "Approx. area" figure for an S03 approximate gate or transfer picked here; next preview only. */
+  private renderApproxArea(box: HTMLElement, poi: Poi | null): void {
+    const loaded = this.s.loaded, lang = this.s.lang;
+    const area = poi && loaded && this.stationReady && this.explorer?.previewNext && this.ownsPoi(poi) ? approxArea(loaded, poi, lang) : null;
+    const key = area ? `${area.id}|${lang}` : "", cur = this.approxAreas.get(box);
+    if (cur && area && cur.key === key && cur.loaded === loaded) return;
+    cur?.handle.dispose();
+    this.approxAreas.delete(box);
+    if (!area || !loaded) return;
+    const city = this.explorer.surveyCity;
+    this.approxAreas.set(box, { key, loaded, handle: mountApproxArea(box, area, lang, city ? () => city() : undefined) });
   }
 
   /**
