@@ -408,7 +408,8 @@ function dressRows(group: THREE.Object3D, d: ShopData, parts: Parts, stats: RowS
   for (const [rowId, list] of rows) {
     const { p } = list[0]!;
     const shop = d.shops.find((s) => s.id === p.shop)!, opening = d.openings.find((o) => o.opening_id === rowId)!;
-    if (shop.display === "none" || shop.front === "shutter_half") continue;
+    // Shuttered bays (kit_shops.ts `shutter`) stay closed: no lit lip, casing, counter, pendant or curtain.
+    if (shop.display === "none" || shop.front === "shutter_half" || shop.shutter) continue;
     const spec = d.pieces[p.piece]!, sy = p.sy, glassTop = spec.glass_top_m * sy, lipBottom = glassTop - 0.034;
     const accent = new THREE.Color(shop.accent);
     const width = opening.width;

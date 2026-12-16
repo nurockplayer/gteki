@@ -16,6 +16,7 @@ import { buildCrowd, buildShopkeepers } from "./crowd.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
 import { wireIkebukuroFilmGrade } from "./film-grade-wiring.ts";
+import { BAY_PLATE_M, bayPlateLabels, paintBayPlate, paintShutter, SHUTTER_HOOD, SHUTTER_SLAT_M } from "../../shared/shuttered-bay.ts";
 import { buildShopStrip } from "./kit_shop_strip.ts";
 import { LANDMARK_FACADE, LANDMARK_SIGN } from "./landmark-style.ts";
 import { buildObservatoryArcade, observatoryArcadeBundle, observatoryArcadePlan, observatoryLanding, sunshineGrade as grade, sunshinePoint as point } from "./sunshine-observatory-arcade.ts";
@@ -430,34 +431,35 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   };
 }
 
+/**
+ * 60-dori ground-floor frontage, renderer x/z edges identical in the two PLATEAU tiers, each split into bays. No
+ * tenant at any of these bays is verified in gteki/pois.json, so the shop bays are shuttered (digital-twin standard
+ * §3, lead-decision #2255, 2026-12-16 JST): the shared shutter in the facade's wall colour with a bay number plate,
+ * no name, poster or lit window. Lobby and service doors keep their own finish.
+ */
+export const STREET_FRONTAGE: readonly (readonly [Point, Point, readonly ("lobby" | "shutter" | "service")[]])[] = [
+  [[250.712, -4.820], [250.443, 4.761], ["service", "shutter"]],
+  [[250.443, 4.761], [254.567, 7.626], ["lobby"]],
+  [[254.567, 7.626], [259.648, 7.920], ["shutter", "shutter"]],
+  [[259.648, 7.920], [274.003, 2.781], ["lobby", "shutter", "service"]],
+  [[267.617, 22.611], [254.642, 27.378], ["shutter", "shutter"]],
+  [[254.642, 27.378], [251.209, 33.552], ["lobby", "shutter"]],
+  [[251.209, 33.552], [250.901, 35.273], ["service"]],
+];
+
 function buildStreetFrontage(ctx: SceneContext) {
   const { THREE } = ctx;
-  const finishes = {
-    burger: { accent: "#514074", ja: "ゼッテリヤ", en: "ZETTERIYA" },
-    shoes: { accent: "#28576c", ja: "エービーシー・マート堂", en: "ABC MART-DO" },
-    characters: { accent: "#994526", ja: "サンリヨ", en: "SANRIYO" },
-    bakery: { accent: "#265f47", ja: "マーメイトカフェ", en: "MERMAITE CAFE" },
-    lobby: { accent: "#404650" },
-    shutter: { accent: "#535650" },
-    service: { accent: "#424e48" },
-  } as const;
-  type Finish = keyof typeof finishes;
-  // Ground-floor edges in renderer x/z, identical in the two PLATEAU tiers.
-  const faces: readonly [Point, Point, readonly Finish[]][] = [
-    [[250.712, -4.820], [250.443, 4.761], ["service", "shutter"]],
-    [[250.443, 4.761], [254.567, 7.626], ["lobby"]],
-    [[254.567, 7.626], [259.648, 7.920], ["burger", "shoes"]],
-    [[259.648, 7.920], [274.003, 2.781], ["lobby", "shutter", "service"]],
-    [[267.617, 22.611], [254.642, 27.378], ["characters", "bakery"]],
-    [[254.642, 27.378], [251.209, 33.552], ["lobby", "shutter"]],
-    [[251.209, 33.552], [250.901, 35.273], ["service"]],
-  ];
+  /** The facade's own wall colour, which the shutters take. */
+  const wall = "#70695f";
+  const finishes = ["lobby", "shutter", "service"] as const;
+  const accents = { lobby: "#404650", shutter: wall, service: "#424e48" } as const;
   const cell = ctx.quality === "low" ? 256 : 512;
+  // Lobby, shutter and service cells, then the bay plate sheet.
+  const cols = 2, plateCell = 3;
   const canvas = document.createElement("canvas");
-  canvas.width = cell * 4;
+  canvas.width = cell * cols;
   canvas.height = cell * 2;
   const ink = canvas.getContext("2d")!;
-  const slots = Object.entries(finishes);
   const rect = (x: number, y: number, w: number, h: number, fill: string | CanvasGradient) => {
     ink.fillStyle = fill;
     ink.fillRect(x, y, w, h);
@@ -471,143 +473,80 @@ function buildStreetFrontage(ctx: SceneContext) {
     rect(x, y, w, h, tint);
     rect(x, y, w, 5, "#343337");
   };
-  const litEntry = (x: number, y: number, w: number, h: number, cool: boolean) => {
+  const litEntry = (x: number, y: number, w: number, h: number) => {
     const backdrop = ink.createLinearGradient(x, y, x, y + h);
-    backdrop.addColorStop(0, cool ? "#aec9cc" : "#d6bb97");
-    backdrop.addColorStop(0.45, cool ? "#c9e0de" : "#ffe2ae");
-    backdrop.addColorStop(1, cool ? "#617d83" : "#8c6755");
+    backdrop.addColorStop(0, "#aec9cc");
+    backdrop.addColorStop(0.45, "#c9e0de");
+    backdrop.addColorStop(1, "#617d83");
     rect(x - 4, y - 5, w + 8, h + 10, "#343638");
     rect(x, y, w, h, backdrop);
-    rect(x + w * 0.14, y + h * 0.12, w * 0.72, 5, cool ? "#edfbf3" : "#fff3c5");
-    rect(x + w * 0.13, y + h * 0.25, w * 0.74, h * 0.54, cool ? "#9ab5b6" : "#c19470");
-    rect(x + w * 0.18, y + h * 0.27, w * 0.64, h * 0.45, cool ? "#bdcfcb" : "#efd0a1");
-    rect(x, y + h * 0.84, w, 3, cool ? "#829ca1" : "#b79474");
+    rect(x + w * 0.14, y + h * 0.12, w * 0.72, 5, "#edfbf3");
+    rect(x + w * 0.13, y + h * 0.25, w * 0.74, h * 0.54, "#9ab5b6");
+    rect(x + w * 0.18, y + h * 0.27, w * 0.64, h * 0.45, "#bdcfcb");
+    rect(x, y + h * 0.84, w, 3, "#829ca1");
   };
-  slots.forEach(([finish, sign], i) => {
-    ink.setTransform(cell / 320, 0, 0, cell / 320, (i % 4) * cell, Math.floor(i / 4) * cell);
+  // The shutter's rect in the 320-unit cell: below the fascia band, between the facade's side margins.
+  const shutterBox = { x: 11, y: 66, w: 298, h: 243 };
+  finishes.forEach((finish, i) => {
+    ink.setTransform(cell / 320, 0, 0, cell / 320, (i % cols) * cell, Math.floor(i / cols) * cell);
     // Fascia and mullions share the existing facade's horizontal band.
-    const featured = finish === "burger" || finish === "shoes";
-    const band = featured ? 65 : 51;
-    rect(0, 0, 320, 320, "#70695f");
-    rect(0, 0, 320, band, sign.accent);
+    const band = 51;
+    rect(0, 0, 320, 320, wall);
+    rect(0, 0, 320, band, accents[finish]);
     rect(0, band, 320, 4, "#c3b6a2");
     rect(0, band + 4, 320, 7, "#363637");
     rect(0, 309, 320, 11, "#57534d");
-    if ("ja" in sign) {
-      ink.textAlign = "center";
-      ink.textBaseline = "middle";
-      ink.fillStyle = "#fff4dc";
-      ink.font = `700 ${featured ? 40 : 27}px "GTEki Sign JP", sans-serif`;
-      ink.fillText(sign.ja, 160, featured ? 21 : 17, featured ? 300 : 274);
-      ink.font = `800 ${featured ? 27 : 17}px "GTEki Sign JP", sans-serif`;
-      ink.fillText(sign.en, 160, featured ? 51 : 39, featured ? 300 : 272);
-    }
-    if (finish === "burger" || finish === "lobby") {
-      glaze(17, featured ? 81 : 71, 286, featured ? 35 : 45, true);
-      litEntry(17, 126, 139, 183, finish === "lobby");
-      litEntry(164, 126, 139, 183, finish === "lobby");
+    if (finish === "lobby") {
+      glaze(17, 71, 286, 45, true);
+      litEntry(17, 126, 139, 183);
+      litEntry(164, 126, 139, 183);
       for (const x of [140, 172]) rect(x, 216, 8, 27, "#dac4a1");
-      if (finish === "burger") {
-        rect(100, 90, 120, 24, sign.accent);
-        ink.fillStyle = "#fff4dc";
-        ink.font = '700 14px "GTEki Sign JP", sans-serif';
-        ink.fillText("バーガーセット", 160, 102);
-        for (const x of [68, 236]) {
-          rect(x - 24, 145, 48, 62, "#f2e0b5");
-          ink.fillStyle = "#bd7b38";
-          ink.beginPath();
-          ink.ellipse(x, 171, 17, 9, 0, Math.PI, 2 * Math.PI);
-          ink.fill();
-          rect(x - 17, 173, 34, 4, "#6b9258");
-          rect(x - 16, 178, 32, 6, "#734336");
-          rect(x - 17, 185, 34, 5, "#d48c41");
-        }
-      }
-    } else if (finish === "shutter" || finish === "service") {
+    } else if (finish === "shutter") {
+      const { x, y, w, h } = shutterBox;
+      paintShutter(ink, x, y, w, h, wall, Math.round(h / 320 * 3.4 / SHUTTER_SLAT_M));
+    } else {
       glaze(11, 72, 298, 37, false);
       rect(11, 115, 298, 195, "#44494a");
-      if (finish === "shutter") {
-        for (let y = 124; y < 309; y += 8) rect(17, y, 286, 2, "#6d726f");
-        rect(143, 284, 34, 3, "#b4aa92");
-      } else {
-        rect(29, 124, 262, 190, "#555b5a");
-        rect(212, 214, 26, 4, "#bfad8e");
-      }
-    } else if (finish === "shoes") {
-      litEntry(15, 82, 290, 211, false);
-      for (const y of [149, 209, 269]) {
-        rect(29, y, 262, 5, "#a88967");
-        for (const [i, colour] of ["#a74e57", "#3f778a", "#a76d41"].entries()) {
-          const x = 68 + i * 91;
-          ink.fillStyle = colour;
-          ink.beginPath();
-          ink.moveTo(x - 28, y - 6);
-          ink.lineTo(x - 25, y - 29);
-          ink.lineTo(x - 8, y - 27);
-          ink.quadraticCurveTo(x + 3, y - 14, x + 22, y - 15);
-          ink.quadraticCurveTo(x + 31, y - 15, x + 30, y - 6);
-          ink.fill();
-          rect(x - 30, y - 6, 61, 5, "#f1e8ce");
-        }
-      }
-    } else if (finish === "characters") {
-      glaze(13, 72, 222, 163, true);
-      litEntry(249, 72, 58, 237, false);
-      for (let i = 0; i < 9; i++) rect(13 + i * 24.67, 84, 24.67, 14, i % 2 ? "#f4dba9" : sign.accent);
-      rect(34, 111, 113, 27, "#e8d9b4");
-      ink.fillStyle = "#493733";
-      ink.font = '700 20px "GTEki Sign JP", sans-serif';
-      ink.fillText("ぬいぐるみ", 90, 125);
-      for (const [i, colour] of ["#b87f91", "#6b8a9c", "#ac8d65", "#7f8f66"].entries()) {
-        const x = 42 + i * 52;
-        ink.fillStyle = colour;
-        ink.beginPath();
-        ink.ellipse(x, 211, 16, 15, 0, 0, Math.PI * 2);
-        ink.ellipse(x - 8, 196, 5, 11, -0.25, 0, Math.PI * 2);
-        ink.ellipse(x + 8, 196, 5, 11, 0.25, 0, Math.PI * 2);
-        ink.fill();
-        rect(x - 6, 209, 3, 3, "#312731");
-        rect(x + 4, 209, 3, 3, "#312731");
-      }
-      rect(8, 233, 232, 8, "#bc9a72");
-      rect(13, 241, 222, 67, "#735142");
-    } else {
-      litEntry(12, 72, 72, 237, true);
-      rect(59, 214, 10, 4, "#dfcaa6");
-      glaze(94, 72, 214, 222, true);
-      for (const y of [148, 198, 250]) {
-        for (const [i, colour] of ["#bf7841", "#cca454", "#be8147", "#b47342", "#ba8462", "#d3a45a"].entries()) {
-          const x = 116 + i * 32;
-          ink.fillStyle = colour;
-          ink.beginPath();
-          ink.ellipse(x, y - 7, 12, 8, -0.12, 0, Math.PI * 2);
-          ink.fill();
-          rect(x - 4, y - 12, 8, 2, "#f7e7c5");
-        }
-        rect(94, y, 214, 5, "#ded1ab");
-      }
-      rect(194, 70, 5, 226, "#3d5249");
+      rect(29, 124, 262, 190, "#555b5a");
+      rect(212, 214, 26, 4, "#bfad8e");
     }
   });
+  // Bay plates, two across, numbered in face order.
+  const shutters = STREET_FRONTAGE.flatMap(([, , bays]) => bays).filter((finish) => finish === "shutter").length;
+  const labels = bayPlateLabels(shutters);
+  const plateRect = (slot: number) => [(slot % 2) * 160 + 5, Math.floor(slot / 2) * 60 + 3, 150, 55] as const;
+  ink.setTransform(cell / 320, 0, 0, cell / 320, (plateCell % cols) * cell, Math.floor(plateCell / cols) * cell);
+  rect(0, 0, 320, 320, wall);
+  labels.forEach((label, slot) => paintBayPlate(ink, ...plateRect(slot), label));
+  const toAtlas = (geometry: BufferGeometry, index: number, [x, y, w, h]: readonly [number, number, number, number] = [0, 0, 320, 320]) => {
+    const uv = geometry.getAttribute("uv");
+    for (let v = 0; v < uv.count; v++) {
+      uv.setXY(v, ((index % cols) * cell + 0.5 + (x + uv.getX(v) * w) / 320 * (cell - 1)) / canvas.width,
+        1 - (Math.floor(index / cols) * cell + 0.5 + (y + (1 - uv.getY(v)) * h) / 320 * (cell - 1)) / canvas.height);
+    }
+  };
 
   // The context band runs from 32.5 + 2.8 m to 32.5 + 3.4 m.
   const top = 35.9;
-  const panels = faces.flatMap(([a, b, bays]) => {
+  // The plate sits on the shutter box, in from the right-hand rail.
+  const plateY = grade + (320 - shutterBox.y - shutterBox.h * SHUTTER_HOOD / 2) / 320 * (top - grade) - (grade + top) / 2;
+  let plate = 0;
+  const panels = STREET_FRONTAGE.flatMap(([a, b, bays]) => {
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const yaw = Math.atan2(-dz, dx);
-    return bays.map((finish, index) => {
-      const i = slots.findIndex(([key]) => key === finish);
+    const length = Math.hypot(dx, dz) / bays.length;
+    return bays.flatMap((finish, index) => {
       const t = (index + 0.5) / bays.length;
+      const centre = (offset: number) => [a[0] + dx * t + Math.sin(yaw) * offset, (grade + top) / 2, a[1] + dz * t + Math.cos(yaw) * offset] as const;
       // Offset the face by 8 mm to resolve depth against the backing wall.
-      const panel = new THREE.PlaneGeometry(Math.hypot(dx, dz) / bays.length, top - grade)
-        .rotateY(yaw).translate(a[0] + dx * t + Math.sin(yaw) * 0.008, (grade + top) / 2,
-          a[1] + dz * t + Math.cos(yaw) * 0.008);
-      const uv = panel.getAttribute("uv");
-      for (let v = 0; v < uv.count; v++) {
-        uv.setXY(v, ((i % 4) * cell + 0.5 + uv.getX(v) * (cell - 1)) / canvas.width,
-          1 - (Math.floor(i / 4) * cell + 0.5 + (1 - uv.getY(v)) * (cell - 1)) / canvas.height);
-      }
-      return panel;
+      const panel = new THREE.PlaneGeometry(length, top - grade).rotateY(yaw).translate(...centre(0.008));
+      toAtlas(panel, finishes.indexOf(finish));
+      if (finish !== "shutter") return [panel];
+      const rail = length * (320 - shutterBox.x - shutterBox.w) / 320;
+      const sign = new THREE.PlaneGeometry(BAY_PLATE_M.width, BAY_PLATE_M.height)
+        .translate(length / 2 - rail - 0.05 - BAY_PLATE_M.width / 2, plateY, 0).rotateY(yaw).translate(...centre(0.014));
+      toAtlas(sign, plateCell, plateRect(plate++));
+      return [panel, sign];
     });
   });
   const geometry = mergeGeometries(panels)!;
@@ -755,13 +694,13 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       { width: 3.3, ja: "ピーツー屋", en: "P2-YA PET SUPPLIES", accent: "#674f65", display: "pets" },
     ],
   }, toRenderer, low);
-  const streetKeeper = { position: toRenderer(264.75, -23.98, grade), yaw: 200.2 * Math.PI / 180, accent: "#994526" };
-  const keepers = buildShopkeepers(THREE, [[streetKeeper], alpaShops.keepers]);
-  group.add(streetShops.mesh, keepers.meshes[0]!, streetDressing.root);
+  // The 60-dori bays are shuttered, so no shopkeeper stands at them; the Alpa counters keep theirs.
+  const keepers = buildShopkeepers(THREE, [alpaShops.keepers]);
+  group.add(streetShops.mesh, streetDressing.root);
   const alpaFrontage = new THREE.Group();
   alpaFrontage.name = "alpa-b1-approach-frontage";
   alpaFrontage.visible = false;
-  alpaFrontage.add(alpaShops.mesh, keepers.meshes[1]!);
+  alpaFrontage.add(alpaShops.mesh, keepers.meshes[0]!);
   scene.root.add(alpaFrontage);
   const arcadePlan = observatoryArcadePlan();
   const plazaShell = alpa.plaza!;
