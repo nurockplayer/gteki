@@ -7,22 +7,28 @@ import { WALKER_BODY, type StationScene } from "@gteki/scene-api";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import planJson from "../data/plan.json" with { type: "json" };
 import { buildStation, type BuiltStation } from "../scene/build.ts";
+import { withLiftDoorApproaches } from "../scene/fare-fence.ts";
 import { buildScene } from "../gteki/scene.ts";
 import { railingWalls, type Plan } from "../scene/layout.ts";
 import {
   audit,
+  graphObstructions,
   lanePatches,
   laneBands,
   proxyPatches,
   proxyGround,
   explorerBands,
   type AuditResult,
+  type WalkerAudit,
 } from "./fare-boundary-audit.ts";
 
 const { bundle } = loadShinjukuBundle(),
   plan = planJson as unknown as Plan;
+// The B2 paid lift stub (car n:84ae to hall n:0919). Its raw 2-point chord crosses the restricted shaft structure's wall;
+// the shipped line is the surveyed approach via the door (layout.ts liftDoorApproaches, lift-door-approach.test.ts).
+const STUB = "e:7c3c6af17f3a481183f183b36ba65291";
 describe("fare and access integrity at 0.25 m with a swept 0.3 m body", () => {
-  let built: BuiltStation, scene: StationScene, results: AuditResult[];
+  let built: BuiltStation, scene: StationScene, results: AuditResult[], walkers: WalkerAudit[];
   beforeAll(async () => {
     const context = new Proxy(
       {},
@@ -44,47 +50,38 @@ describe("fare and access integrity at 0.25 m with a swept 0.3 m body", () => {
     expect(scene.walls!.length).toBeGreaterThan(0);
     const layout = built.layout,
       patches = proxyPatches(scene.walkable);
-    results = [
-      audit(
-        {
-          name: "lane",
-          patches: lanePatches(layout),
-          propBands: laneBands(built.propWalls),
-          bands: laneBands([
-            ...layout.levels.flatMap((l) => l.walls),
-            ...layout.runWalls,
-            ...railingWalls(layout),
-            ...built.propWalls,
-          ]),
-          up: 0.45,
-          down: 0.7,
-          ground: (p, z) => built.world.groundAt(p, z),
-        },
-        layout,
-        plan,
-        bundle,
-      ),
-      audit(
-        {
-          name: "explorer",
-          patches,
-          propBands: explorerBands(
-            (scene.walls ?? []).slice(
-              layout.levels.flatMap((l) => l.walls).length +
-                layout.runWalls.length +
-                railingWalls(layout).length,
-            ),
+    walkers = [
+      {
+        name: "lane",
+        patches: lanePatches(layout),
+        propBands: laneBands(built.propWalls),
+        bands: laneBands([
+          ...layout.levels.flatMap((l) => l.walls),
+          ...layout.runWalls,
+          ...railingWalls(layout),
+          ...built.propWalls,
+        ]),
+        up: 0.45,
+        down: 0.7,
+        ground: (p, z) => built.world.groundAt(p, z),
+      },
+      {
+        name: "explorer",
+        patches,
+        propBands: explorerBands(
+          (scene.walls ?? []).slice(
+            layout.levels.flatMap((l) => l.walls).length +
+              layout.runWalls.length +
+              railingWalls(layout).length,
           ),
-          bands: explorerBands(scene.walls ?? []),
-          up: WALKER_BODY.stepUpM,
-          down: WALKER_BODY.stepDownM,
-          ground: proxyGround(patches),
-        },
-        layout,
-        plan,
-        bundle,
-      ),
+        ),
+        bands: explorerBands(scene.walls ?? []),
+        up: WALKER_BODY.stepUpM,
+        down: WALKER_BODY.stepDownM,
+        ground: proxyGround(patches),
+      },
     ];
+    results = walkers.map((w) => audit(w, layout, plan, bundle));
     if (process.env.FARE_AUDIT_REPORT)
       writeFileSync(
         process.env.FARE_AUDIT_REPORT,
@@ -118,6 +115,38 @@ describe("fare and access integrity at 0.25 m with a swept 0.3 m body", () => {
     it(`${walker}: walking polylines keep ground/body clearance; every polyline clears props`, () => {
       const r = results.find((r) => r.walker === walker)!;
       expect(r.blockedEdges).toEqual([]);
+    });
+    it(`${walker}: the swept polylines are the shipped door approach; the raw stub chord stays blocked`, () => {
+      const w = walkers.find((w) => w.name === walker)!,
+        view = withLiftDoorApproaches(bundle, plan);
+      // Fail closed: the approved view exists (a receipt holds), it is a different bundle, with the original edge count and
+      // order, and only the stub differs. Every other edge is the very source object, swept from its raw source line.
+      expect(view).not.toBe(bundle);
+      expect(view.nodes).toBe(bundle.nodes);
+      expect(view.edges).toHaveLength(263);
+      expect(view.edges.map((e) => e.id)).toEqual(bundle.edges.map((e) => e.id));
+      const changed = view.edges.filter((e, i) => e !== bundle.edges[i]);
+      expect(changed.map((e) => e.id)).toEqual([STUB]);
+      const raw = bundle.edges.find((e) => e.id === STUB)!,
+        shipped = changed[0]!;
+      expect(shipped.from).toBe(raw.from);
+      expect(shipped.to).toBe(raw.to);
+      expect(shipped.mode).toBe("elevator");
+      expect(shipped.geometry).toHaveLength(4);
+      // The full, unchanged low-level sweep: nothing on the approved polylines, with the same walls as the raw control.
+      expect(graphObstructions(w, built.layout, view)).toEqual([]);
+      expect(results.find((r) => r.walker === walker)!.blockedEdges).toEqual([]);
+      // Negative control: the uncorrected source bundle is swept with the same walker and no wall is opened. Exactly the
+      // old chord's corner fails (the restricted wall at the car's north side); every other source edge is clear.
+      expect(graphObstructions(w, built.layout, bundle)).toEqual([
+        `${STUB} elevator barrier at -7.65,71.00,-16.20`,
+      ]);
+      // The control is the stub's own source line alone, so no other edge can have produced the failure.
+      const rawOnly = { ...bundle, edges: [raw] };
+      expect(graphObstructions(w, built.layout, rawOnly)).toEqual([
+        `${STUB} elevator barrier at -7.65,71.00,-16.20`,
+      ]);
+      expect(graphObstructions(w, built.layout, { ...bundle, edges: [shipped] })).toEqual([]);
     });
   }
   it("the proxy-ground audit agrees with actual explorer downward rays", () => {

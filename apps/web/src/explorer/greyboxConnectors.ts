@@ -1,6 +1,6 @@
 import type { Edge, StationBundle } from "@gteki/schema";
 import * as THREE from "three";
-import { edgePoints, type V3 } from "./geometry.ts";
+import { edgePoints, R, type V3 } from "./geometry.ts";
 import type { Segment2 } from "./walker.ts";
 import { buildConnectors as buildLegacyConnectors } from "./greyboxConnectorsLegacy.ts";
 import { WALKER_BODY } from "@gteki/scene-api";
@@ -250,7 +250,18 @@ function escalatorWalk(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[] 
   return from.y <= to.y ? path : path.reverse();
 }
 
-export interface ConnectorScope { hasFloor: (p: V3) => boolean; nearMesh: (p: THREE.Vector3, radius: number) => boolean; envMap?: THREE.Texture | null; visuallyModelled?: ReadonlySet<string>; physicallyModelled?: ReadonlySet<string> }
+/**
+ * A station's surveyed approach for one same-level car-to-hall lift stub (Shinjuku: scene root `userData.liftDoorApproaches`):
+ * station ENU plan points from the stub's `from` node to its `to` node, through the measured door.
+ */
+export interface LiftDoorApproachHint { edgeId: string; from: string; to: string; points: readonly { x: number; y: number }[] }
+/**
+ * A station's surveyed riding line for one generated shaft (Shinjuku: scene root `userData.liftRideAxes`): the shaft's
+ * vertical lift edges and car nodes, the car-node centroid the shaft is built on, and the plan point the passenger rides
+ * on instead, all station ENU. Only the rides move; the shaft, its doors, walls, stop squares and car keep the centroid.
+ */
+export interface LiftRideAxisHint { edgeIds: readonly string[]; nodeIds: readonly string[]; centre: { x: number; y: number }; ride: { x: number; y: number } }
+export interface ConnectorScope { hasFloor: (p: V3) => boolean; nearMesh: (p: THREE.Vector3, radius: number) => boolean; envMap?: THREE.Texture | null; visuallyModelled?: ReadonlySet<string>; physicallyModelled?: ReadonlySet<string>; liftDoorApproaches?: readonly LiftDoorApproachHint[]; liftRideAxes?: readonly LiftRideAxisHint[] }
 
 function meshFor(parts: readonly ConnectorPart[], material: THREE.Material | THREE.Material[]): THREE.Mesh {
   const materialIndex = (p: ConnectorPart) => p.material === "lampOk" ? 1 : p.material === "lampNo" ? 2 : 0;
@@ -509,6 +520,8 @@ function planDir(a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3 {
 
 /** Half the plan side of a lift shaft (2.2 m square, connector spec) and of its landing doors (0.9 m). */
 const SHAFT_HALF = 1.1, DOOR_HALF = 0.45;
+/** A station riding line (scope.liftRideAxes) stays within this plan distance of its shaft centre, deep inside the car. */
+const LIFT_RIDE_SHIFT_MAX_M = 0.25;
 /** Plan outward normals of the shaft's four faces, in a fixed order so ties resolve the same way every run. */
 const SHAFT_NORMALS = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1)];
 /**
@@ -1148,6 +1161,32 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
   };
   const hallEdges = (liftEdges.length ? bundle.edges : []).filter((edge) => edge.mode === "walk").sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const landingStubs = (liftEdges.length ? bundle.edges : []).filter((edge) => edge.mode === "elevator").sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  // A station's surveyed approach for a same-level stub (scope.liftDoorApproaches): the stub's own two ends with the door
+  // threshold and step-out between them. Only for a traversable, verified stub that still has its source's straight line
+  // between exactly the hint's nodes and positions; any disagreement keeps the stub's own line.
+  const stubApproach = (stub: Edge): THREE.Vector3[] | null => {
+    const hint = scope.liftDoorApproaches?.find((h) => h.edgeId === stub.id), from = nodes.get(stub.from), to = nodes.get(stub.to);
+    if (!hint || !from || !to || hint.from !== stub.from || hint.to !== stub.to || hint.points.length < 3 || stub.verification !== "verified" || !traversable(stub)) return null;
+    const ends = edgePoints(bundle, stub, nodes, floors), same = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.abs(p.x - q.x) <= 1e-6 && Math.abs(p.y - q.y) <= 1e-6;
+    if (ends.length !== 2 || Math.abs(ends[0]!.y - ends[1]!.y) > 0.5 || !same(hint.points[0]!, from.position) || !same(hint.points.at(-1)!, to.position)) return null;
+    const lengths = [0];
+    for (let i = 1; i < hint.points.length; i++) lengths.push(lengths[i - 1]! + Math.hypot(hint.points[i]!.x - hint.points[i - 1]!.x, hint.points[i]!.y - hint.points[i - 1]!.y));
+    const total = lengths.at(-1)! || 1, last = hint.points.length - 1;
+    return hint.points.map((p, i) => i === 0 ? ends[0]!.clone() : i === last ? ends[1]!.clone() : R(p.x, p.y, ends[0]!.y + (ends[1]!.y - ends[0]!.y) * lengths[i]! / total));
+  };
+  // A station's surveyed riding line for one shaft (scope.liftRideAxes). It applies only to exactly the hint's vertical lift
+  // edges and car nodes, all verified and traversable, with the shaft centre equal to the hint's centroid (the same cars at
+  // the same positions) and a small offset. Any disagreement keeps the ride on the shaft centre.
+  const sameIds = (a: readonly string[], b: readonly string[]) => { const x = [...a].sort(), y = [...b].sort(); return x.length === y.length && x.every((id, i) => id === y[i]); };
+  const rideAxisOf = (shaft: { edges: readonly Edge[]; centre: THREE.Vector3; stops: readonly { nodeIds: readonly string[] }[] }): THREE.Vector3 | null => {
+    const hint = scope.liftRideAxes?.find((h) => sameIds(h.edgeIds, shaft.edges.map((edge) => edge.id)) && sameIds(h.nodeIds, shaft.stops.flatMap((stop) => stop.nodeIds)));
+    if (!hint || !shaft.edges.every((edge) => edge.verification === "verified" && traversable(edge))) return null;
+    const centre = R(hint.centre.x, hint.centre.y, 0), ride = R(hint.ride.x, hint.ride.y, 0);
+    if (Math.abs(centre.x - shaft.centre.x) > 1e-6 || Math.abs(centre.z - shaft.centre.z) > 1e-6) return null;
+    return Math.hypot(ride.x - shaft.centre.x, ride.z - shaft.centre.z) <= LIFT_RIDE_SHIFT_MAX_M ? ride : null;
+  };
+  /** Each generated ride's true car centre (its shaft centre, renderer plan): walkLift occupies and frames the car there. */
+  const liftCabins = new Map<string, { x: number; z: number }>();
   const deckShafts: { x: number; z: number; stops: number[] }[] = [];
   for (const shaft of liftShafts(liftEdges, liftEnds)) {
     // Choose the lowest hall node id, then walk edge id, independently of bundle order; rides are never halls.
@@ -1158,7 +1197,7 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
         const starts = [{ nodeId, approach: [] as THREE.Vector3[] }];
         for (const stub of landingStubs) {
           if (!traversable(stub) || (stub.from !== nodeId && stub.to !== nodeId)) continue;
-          const approach = edgePoints(bundle, stub, nodes, floors);
+          const approach = stubApproach(stub) ?? edgePoints(bundle, stub, nodes, floors);
           if (approach.length < 2 || Math.max(...approach.map((p) => p.y)) - Math.min(...approach.map((p) => p.y)) > 0.5) continue;
           if (stub.to === nodeId) approach.reverse();
           starts.push({ nodeId: stub.from === nodeId ? stub.to : stub.from, approach });
@@ -1193,6 +1232,13 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
       return { face: 0, offset: 0 };
     };
     const stops = shaft.stops.map((stop) => ({ ...stop, ...doorOf(stop.nodeIds, stop.y) }));
+    // A stub with a surveyed approach at one of this shaft's stops keeps that line as its own centre line, from node to
+    // to node, so route QA and the navmesh audit follow its bends through the door. Other stubs keep no path.
+    for (const stub of landingStubs) {
+      if (!shaft.stops.some((stop) => stop.nodeIds.includes(stub.from) || stop.nodeIds.includes(stub.to))) continue;
+      const approach = stubApproach(stub);
+      if (approach) pathByEdge.set(stub.id, approach);
+    }
     const parts = buildElevator(shaft.centre, stops, tier);
     deckShafts.push({ x: shaft.centre.x, z: shaft.centre.z, stops: stops.map((stop) => stop.y) });
     // A shaft is solid over its full height, except for each stop's door band on that face.
@@ -1209,8 +1255,11 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
       }
     });
     for (const stop of stops) { box(parts, "tread", new THREE.Matrix4(), shaft.centre.x, stop.y - 0.04, shaft.centre.z, 2 * SHAFT_HALF, 0.08, 2 * SHAFT_HALF, "walkable"); parts.at(-1)!.walkableOnly = true; }
+    // The passenger rides on the shaft centre, or on the station's surveyed riding line inside the same car.
+    const axis = rideAxisOf(shaft) ?? shaft.centre;
     for (const edge of shaft.edges) {
-      const [from, to] = liftEnds(edge), path = [from.at.clone(), new THREE.Vector3(shaft.centre.x, from.at.y, shaft.centre.z), new THREE.Vector3(shaft.centre.x, to.at.y, shaft.centre.z), to.at.clone()];
+      const [from, to] = liftEnds(edge), path = [from.at.clone(), new THREE.Vector3(axis.x, from.at.y, axis.z), new THREE.Vector3(axis.x, to.at.y, axis.z), to.at.clone()];
+      liftCabins.set(edge.id, { x: shaft.centre.x, z: shaft.centre.z });
       const ride = path.filter((p, i) => i === 0 || p.distanceTo(path[i - 1]!) > 1e-6);
       pathByEdge.set(edge.id, ride);
       for (let i = 1; i < ride.length; i++) segments.push({ line: new THREE.Line3(ride[i - 1]!.clone(), ride[i]!.clone()), halfWidth: DOOR_HALF });
@@ -1260,7 +1309,7 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
   }
   if (!stats.visualSuppressed) delete (stats as { visualSuppressed?: number }).visualSuppressed;
   if (!stats.liftDecks) delete (stats as { liftDecks?: number }).liftDecks;
-  return { root, walkable, colliders, wallSegments, segments, pathByEdge, stats, skippedEdgeIds, liftDecks };
+  return { root, walkable, colliders, wallSegments, segments, pathByEdge, stats, skippedEdgeIds, liftDecks, liftCabins };
 }
 
 /** Apply the shared triangle cap, retaining essential connector and passage geometry. */

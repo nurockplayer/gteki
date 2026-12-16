@@ -42,5 +42,7 @@ it("keeps the B3 wall at the shaft corner", () => {
   };
   expect(layout.cornerFills.some((w) => w.level === "B3" && atCorner(w))).toBe(true);
   expect(level.walls.some(atCorner)).toBe(false);
-  expect(createHash("sha256").update(JSON.stringify(layout.levels.map((lv) => lv.walls))).digest("hex")).toBe("0ff4617070fa07f44422add967df0e3056130507ba3d901451cc44a1efe01051");
+  // 2026-12-16 JST: the measured Shinjuku B2 B022 opening changes only B2 walls (previous hash 0ff46170…).
+  // The other levels are unchanged; the old value stays in this note as history.
+  expect(createHash("sha256").update(JSON.stringify(layout.levels.map((lv) => lv.walls))).digest("hex")).toBe("1a89294373e8f023d1ca8ecaa88e4ed008f1c80d5d3c4e02db7e4c30bf145b5f");
 }, 30_000);

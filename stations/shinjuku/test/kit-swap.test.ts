@@ -89,22 +89,26 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // 2026-12-16 JST: build.ts ticket-gate machines now come from the gate-cabinet.ts templates (four rows of two). Only
 // geometryDigest and bytes (17,312,774 -> 17,430,374) changed; appearance, nodes, textures, meshes and lists are unchanged.
 // A placeholder "gate-machines" row is now GATE_ROW_TRIANGLES (516) triangles instead of 96.
+// 2026-12-16 JST: the measured Shinjuku B2 B022 opening changes only B2 geometry. geometryDigest (d375ed30…),
+// listsDigest (6c74e269…), nodesDigest (435122e6…), bytes (17,430,374) and walls (14,855) below are updated
+// from the earlier gate-cabinet values; appearance, textures, meshes and the other counts are unchanged.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "d375ed3043db46f7b5f5a8aab6a8879ea2bde0ed4078688f97fdb4c8fdb37283",
+    "geometryDigest": "f7a70f9e7a8edf4c50ed55a7744fb7337d2c314e35f31614bfdd2717dda7b30b",
     "appearanceDigest": "11be0466e83497f0111b5fa6228344fafc01a7d1a85ec920a4c03dd2778af599",
-    "nodesDigest": "435122e630d74e14fcf32322b6590fff162477b48d314f6cbeb189ba176a8a31",
+    // The root records the unpaid lift riding line separately from its stationary cabin centre.
+    "nodesDigest": "777d728070d02a4bf9a8c7c4950312d5ce84d305b1232833850145c5c2e1dc22",
     "texturesDigest": "cf67a496193496c011e9a641bec0c6c7af4b8db3430f51c678ade315b856a312",
     "meshes": 108,
-    "bytes": 17430374
+    "bytes": 17459214
   },
   "lists": {
-    "listsDigest": "6c74e26983133d2994bf154e1b040d31e22532f84ce94501c5ae1703618b82b7",
+    "listsDigest": "72720e00a5f29d1e2b6f1c7c213b3f2c5db2abc1fba4d3a8a3453659ef60fa5e",
     "counts": {
       "walkable": 442,
       "colliders": 2,
       "cameraBlockers": 13,
-      "walls": 14855
+      "walls": 14870
     }
   }
 };

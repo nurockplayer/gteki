@@ -280,6 +280,137 @@ export function runWidth(code: unknown, mode: string, a: XYZ, b: XYZ, walks: { a
   return width;
 }
 
+// ---------------------------------------------------------------- surveyed lift landing doors
+/**
+ * A lift stop whose source car-to-hall stub (a same-level `elevator` edge) runs straight through the measured shaft
+ * structure instead of out through its surveyed landing door. A receipt names everything the survey and the graph must
+ * agree on; `checkLiftDoorApproaches` derives the stub's line car → T → M → hall from that geometry and fails closed (no
+ * approach, so the door stays walled and every consumer keeps the source line) on any disagreement. Nothing here adds or
+ * moves a node, an edge or access: the stub, its two ends, its level and its fare stay as the source has them.
+ */
+interface LiftDoorReceipt {
+  sourceId: string;
+  edgeId: string;
+  level: string;
+  floorId: string;
+  car: { nodeId: string; at: XY };
+  hall: { nodeId: string; at: XY };
+  /** The car (B022), the shaft structure around it (B019, restricted) and the paid floor the door opens onto. */
+  carSpaceId: string;
+  structureSpaceId: string;
+  floorSpaceId: string;
+  /** The landing door line: an edge of both the car and the floor ring, the structure's gap between its two jambs. */
+  door: [XY, XY];
+}
+const LIFT_DOOR_RECEIPTS: readonly LiftDoorReceipt[] = [{
+  // MLIT hokonavi E27 (mlit-hokonavi-e27-nwd), B2 paid stop of the toei-nwd-m2 → m3 → m6 lift. Car B022 a0f34010
+  // (1.90 × 2.04 m) sits inside structure B019 d4523859 except for its north door (-7.62, 72.16)–(-6.83, 72.40), 0.826 m,
+  // which the paid B029 floor 0346988f shares (its ring vertices 18–22 are the reveal notch). Stub e:7c3c runs from car
+  // node n:84ae along the car's west wall and out through B019's NW corner to hall node n:0919, 0.6 m west of that door.
+  sourceId: "mlit-hokonavi-e27-nwd",
+  edgeId: "e:7c3c6af17f3a481183f183b36ba65291",
+  level: "B2",
+  floorId: "toei-nwd-m2",
+  car: { nodeId: "n:84ae033b5f6146ec9cc334da86d09612", at: { x: -7.62, y: 70.9 } },
+  hall: { nodeId: "n:0919a5249d6e4dc8b4899750baafa2b3", at: { x: -8, y: 72.35 } },
+  carSpaceId: "a0f340105d3145a3a05e87cef96a3106",
+  structureSpaceId: "d4523859711343eb8d35ee32580fb7ed",
+  floorSpaceId: "0346988f44d94ad0bbb8e3c9735f1741",
+  door: [{ x: -7.62, y: 72.16 }, { x: -6.83, y: 72.4 }],
+}];
+/**
+ * M lies this far out along the door's centre normal: one lift door half-width, 0.15 m past the 0.30 m reveal on B2. Nearer
+ * (under ~0.34 m) the hall leg's corridor would cut the west jamb; further out the leg from the snapped hall end
+ * (-7.86, 72.46) passes closer to that jamb (0.334 m at 0.45, 0.305 m at 0.60, for a 0.30 m body).
+ */
+export const LIFT_DOOR_STEP_OUT_M = 0.45;
+/** fare-fence's VERIFIED_CORRIDOR_M (a test pins the two): no leg's corridor may reach a door jamb toe. */
+export const LIFT_DOOR_JAMB_CLEAR_M = 0.32;
+
+export interface LiftDoorApproach {
+  edgeId: string;
+  from: string;
+  to: string;
+  level: string;
+  floorId: string;
+  fare: "paid";
+  sourceId: string;
+  carSpaceId: string;
+  structureSpaceId: string;
+  floorSpaceId: string;
+  door: [XY, XY];
+  /** Station ENU plan points from the stub's `from` (car) to its `to` (hall): car, T (door centre), M (step-out), hall. */
+  points: XY[];
+}
+export type LiftDoorCheck = { edgeId: string; approach: LiftDoorApproach; reason?: undefined } | { edgeId: string; approach?: undefined; reason: string };
+
+const samePoint = (p: XY, q: XY) => Math.abs(p.x - q.x) <= 1e-6 && Math.abs(p.y - q.y) <= 1e-6;
+const pointSegmentDistance = (p: XY, a: XY, b: XY) => {
+  const ab = sub(b, a), l2 = ab.x * ab.x + ab.y * ab.y;
+  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / l2)) : 0;
+  return len(sub(p, lerp(a, b, t)));
+};
+const ringHasEdge = (ring: XY[], a: XY, b: XY) => ring.some((p, i) => {
+  const q = ring[(i + 1) % ring.length]!;
+  return (samePoint(p, a) && samePoint(q, b)) || (samePoint(p, b) && samePoint(q, a));
+});
+const depthIn = (p: XY, rings: XY[][]) => pointInRings(p, rings)
+  ? Math.min(...rings.flatMap((r) => r.map((a, i) => pointSegmentDistance(p, a, r[(i + 1) % r.length]!)))) : 0;
+
+/** Every receipt with its derived approach, or the first disagreement that rejected it. */
+export function checkLiftDoorApproaches(bundle: StationBundle, plan: Plan): LiftDoorCheck[] {
+  return LIFT_DOOR_RECEIPTS.map((receipt): LiftDoorCheck => {
+    const fail = (reason: string): LiftDoorCheck => ({ edgeId: receipt.edgeId, reason });
+    const edge = bundle.edges.find((e) => e.id === receipt.edgeId);
+    if (!edge) return fail("stub missing");
+    if (edge.mode !== "elevator" || edge.verification !== "verified" || edge.closed || edge.paid !== true || edge.crossesFareBoundary !== false)
+      return fail("stub is not an open, verified, paid lift edge inside the fare line");
+    if (edge.from !== receipt.car.nodeId || edge.to !== receipt.hall.nodeId) return fail("stub ends differ");
+    if (!edge.geometryEvidence?.sourceIds.includes(receipt.sourceId)) return fail("stub geometry source differs");
+    const car = bundle.nodes.find((n) => n.id === receipt.car.nodeId), hall = bundle.nodes.find((n) => n.id === receipt.hall.nodeId);
+    if (!car || !hall || car.floorId !== receipt.floorId || hall.floorId !== receipt.floorId) return fail("stub ends are not on the receipt floor");
+    if (!samePoint(car.position, receipt.car.at) || !samePoint(hall.position, receipt.hall.at)) return fail("stub end positions differ");
+    const level = plan.levels.find((l) => l.floorId === receipt.floorId);
+    if (!level || level.label !== receipt.level) return fail("level differs");
+    if ([car.id, hall.id].some((id) => plan.nodeRenderZ[id] === undefined || Math.abs(plan.nodeRenderZ[id]! - level.renderElevationM) > 0.05))
+      return fail("stub is not level with its floor");
+    const space = (id: string) => level.spaces.find((s) => s.id === id);
+    const carSpace = space(receipt.carSpaceId), structure = space(receipt.structureSpaceId), floor = space(receipt.floorSpaceId);
+    if (!carSpace || carSpace.category !== "B022" || carSpace.restricted || carSpace.toll !== "paid") return fail("car space differs");
+    if (!structure || structure.category !== "B019" || !structure.restricted) return fail("shaft structure differs");
+    if (!floor || spaceRole(floor) !== "floor" || floor.restricted || floor.toll !== "paid") return fail("paid floor differs");
+    const [a, b] = receipt.door;
+    if (!carSpace.rings.some((r) => ringHasEdge(r, a, b)) || !floor.rings.some((r) => ringHasEdge(r, a, b))) return fail("door line is not shared by the car and the floor");
+    if (structure.rings.some((r) => ringHasEdge(r, a, b)) || ![a, b].every((p) => structure.rings.some((r) => r.some((q) => samePoint(p, q)))))
+      return fail("door line is not the structure's gap between its jambs");
+    const C = { x: car.position.x, y: car.position.y }, H = { x: hall.position.x, y: hall.position.y };
+    const T = lerp(a, b, 0.5), doorLength = len(sub(b, a));
+    let n = { x: -(b.y - a.y) / doorLength, y: (b.x - a.x) / doorLength };
+    if (pointInRings({ x: T.x + n.x * 0.01, y: T.y + n.y * 0.01 }, carSpace.rings)) n = { x: -n.x, y: -n.y };
+    const M = { x: T.x + n.x * LIFT_DOOR_STEP_OUT_M, y: T.y + n.y * LIFT_DOOR_STEP_OUT_M };
+    const points = [C, T, M, H];
+    // The source line, or (for a view that already carries it) exactly this approach; any other drawn line disagrees.
+    const g = edge.geometry ?? [];
+    if (g.length && !(g.length === 2 && samePoint(g[0]!, C) && samePoint(g[1]!, H)) && !(g.length === points.length && g.every((p, i) => samePoint(p, points[i]!))))
+      return fail("stub geometry is neither its source line nor this approach");
+    // Car leg: inside the car up to the threshold. Threshold leg: out of the car and clear of the structure, onto the paid floor.
+    if (!pointInRings(C, carSpace.rings) || [0.25, 0.5, 0.75, 0.99].some((t) => !pointInRings(lerp(C, T, t), carSpace.rings))) return fail("car leg leaves the car");
+    if (!pointInRings(M, floor.rings) || pointInRings(M, carSpace.rings) || pointInRings(M, structure.rings)) return fail("step-out is not on the paid floor");
+    if ([0.02, 0.25, 0.5, 0.75].some((t) => pointInRings(lerp(T, M, t), carSpace.rings) || pointInRings(lerp(T, M, t), structure.rings))) return fail("threshold leg crosses the car or the structure");
+    // No leg's verified corridor reaches a jamb toe, and the hall leg enters the structure no deeper than the hall node does.
+    for (const [p, q] of [[C, T], [T, M], [M, H]] as const) if ([a, b].some((toe) => pointSegmentDistance(toe, p, q) < LIFT_DOOR_JAMB_CLEAR_M)) return fail("a leg's corridor reaches a door jamb");
+    const hallDepth = depthIn(H, structure.rings);
+    for (let k = 0; k <= 100; k++) if (depthIn(lerp(M, H, k / 100), structure.rings) > hallDepth + 1e-3) return fail("hall leg cuts the shaft structure");
+    return { edgeId: receipt.edgeId, approach: { edgeId: edge.id, from: edge.from, to: edge.to, level: level.label, floorId: level.floorId, fare: "paid", sourceId: receipt.sourceId,
+      carSpaceId: carSpace.id, structureSpaceId: structure.id, floorSpaceId: floor.id, door: [{ ...a }, { ...b }], points } };
+  });
+}
+
+/** The receipts that hold, with their derived approaches (see checkLiftDoorApproaches). */
+export function liftDoorApproaches(bundle: StationBundle, plan: Plan): LiftDoorApproach[] {
+  return checkLiftDoorApproaches(bundle, plan).flatMap((check) => check.approach ? [check.approach] : []);
+}
+
 // ---------------------------------------------------------------- main
 const SUBSEG = 0.5;
 export const STREET_PAD = 8;
@@ -328,6 +459,7 @@ export function buildLayout(bundle: StationBundle, plan: Plan, options: { pitche
   const nodeZ = new Map<string, number>(Object.entries(plan.nodeRenderZ));
   const nodeById = new Map(bundle.nodes.map((n) => [n.id, n]));
   const zOf = (id: string) => nodeZ.get(id) ?? 0;
+  const liftDoors = liftDoorApproaches(bundle, plan);
 
   const flatWalks = bundle.edges.filter((e) => ["walk", "gate", "ramp"].includes(e.mode) && Math.abs(zOf(e.from) - zOf(e.to)) < 0.05).flatMap((e) => {
     const pts = e.geometry?.length ? e.geometry : [nodeById.get(e.from)!.position, nodeById.get(e.to)!.position];
@@ -434,6 +566,9 @@ export function buildLayout(bundle: StationBundle, plan: Plan, options: { pitche
           const dir = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
           // outward normal: right of travel for CCW rings
           const out = ccw ? { x: dir.y, y: -dir.x } : { x: -dir.y, y: dir.x };
+          // A surveyed landing door with a derived approach (liftDoorApproaches): this exact floor edge, toward its car only.
+          const liftDoor = liftDoors.find((d) => d.floorId === lv.floorId && d.floorSpaceId === s.id &&
+            ((samePoint(a, d.door[0]) && samePoint(b, d.door[1])) || (samePoint(a, d.door[1]) && samePoint(b, d.door[0]))));
           let runStart: XY | null = null;
           let runKind: WallSeg["kind"] | "rail" | null = null;
           const flush = (end: XY) => {
@@ -459,6 +594,7 @@ export function buildLayout(bundle: StationBundle, plan: Plan, options: { pitche
               kind = room ? (room.role === "room" ? (room.s.category === "B029" && isPlatform ? "trackside" : "room") : (room.role as WallSeg["kind"])) : "wall";
               if (isVoid) kind = "rail";
               else if (kind === "wall" && inMouth(mid)) kind = null;
+              else if (liftDoor && room?.s.id === liftDoor.carSpaceId) kind = null;
             }
             if (kind !== runKind) {
               flush(p0);

@@ -43,6 +43,8 @@ import { exactHash, fullDigest, protectOnly, stationDigest, visualDigest, withCa
  * #1169 (2026-11-14 JST): shaft stripe UV datums change the wall visual hash only.
  * #1238/#1243 (2026-11-16 JST): stair insets change visual sets (#1238.1 split out); physical fields unchanged.
  * 2026-12-16 JST: gate-cabinet.ts replaces four gate box rows (+1,680 triangles); only mat.gateBody/gateIc/gateOk/gateTop visual keys change in the regenerated fixture.
+ * 2026-12-16 JST: the measured Shinjuku B2 B022 opening changes only B2 visual and wall entries; the regenerated
+ * scene-digest.json comes from the existing fixture tool, and no other level is expected to change.
  */
 const { bundle } = loadShinjukuBundle();
 const plan = planJson as unknown as Plan;

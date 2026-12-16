@@ -8,7 +8,8 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { StationBundle } from "@gteki/schema";
 import { ESCALATOR_MPS, markAstraShell, markPostFxEmitter } from "@gteki/scene-api";
 import { createRouter } from "@gteki/navigation";
-import { centroid, cutWallsByVoids, pointInRings, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
+import { centroid, cutWallsByVoids, liftDoorApproaches, pointInRings, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
+import { liftRideAxes } from "./lift-ride-axis.ts";
 import { ceilingTexture, escalatorStepTexture, signTexture, tactileTexture, tileTextures, wallTexture, SIGN_ROW_HEIGHT, type SignIcon } from "./textures.ts";
 import { prepareLayout } from "./build-cache.ts";
 import { gateMachines, accessSigns, ACCESS_WORDING } from "./fare-fence.ts";
@@ -737,6 +738,12 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   root.userData.modelledStairwellSlabEdges = [b1SignFlight];
   root.userData.modelledStairwellRailEdges = [b1SignFlight];
   root.userData.modelledStairEdges = layout.runs.filter((r) => r.mode === "stairs").map((r) => r.edgeId);
+  // Surveyed lift door approaches (layout.ts liftDoorApproaches) in station ENU, car end first: the runtime lift shaft
+  // opens its door on them and gives the same-level stub its centre line (greyboxConnectors `liftDoorApproaches`).
+  root.userData.liftDoorApproaches = liftDoorApproaches(bundle, plan).map(({ edgeId, from, to, points }) => ({ edgeId, from, to, points: points.map((p) => ({ x: p.x, y: p.y })) }));
+  // Surveyed riding lines (lift-ride-axis.ts) in station ENU: a generated car whose node centroid stands too close to its
+  // own wall rides on the receipt point instead. Shaft, doors, walls and car stay on the centroid (greyboxConnectors `liftRideAxes`).
+  root.userData.liftRideAxes = liftRideAxes(bundle, plan).map(({ edgeIds, nodeIds, centre, ride }) => ({ edgeIds, nodeIds, centre: { x: centre.x, y: centre.y }, ride: { x: ride.x, y: ride.y } }));
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
   const platformDoors = opts.exitLook?.platform ?? (opts.previewLook && track(opts.previewLook.doors));

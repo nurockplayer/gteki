@@ -111,6 +111,8 @@ export function buildLiveScene(options: LiveSceneOptions): LiveScene {
     hasFloor, nearMesh: sceneMeshProbe([root]), envMap: options.envMap ?? null,
     visuallyModelled: new Set<string>(root.userData.modelledStairEdges),
     physicallyModelled: new Set<string>(root.userData.modelledStairCollisionEdges),
+    liftDoorApproaches: root.userData.liftDoorApproaches ?? [],
+    liftRideAxes: root.userData.liftRideAxes ?? [],
   }, tier);
   const connectorsMs = elapsed();
   liveWalkable.push(...connectors.walkable);

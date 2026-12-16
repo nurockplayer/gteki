@@ -319,7 +319,8 @@ describe("#49 render-only escalator enclosure", () => {
     expect(scene.walkable).toHaveLength(442);
     expect(scene.colliders).toHaveLength(2);
     expect(scene.cameraBlockers).toHaveLength(13);
-    expect(scene.walls).toHaveLength(14855); // #2164 opens the Exit 1 landing collision joins.
+    // 2026-12-16 JST: the measured Shinjuku B2 B022 opening adds 15 B2 walls (14,855 -> 14,870); no other level changed.
+    expect(scene.walls).toHaveLength(14870); // #2164 opens the Exit 1 landing collision joins.
     for (const name of ["walkable", "colliders", "cameraBlockers"] as const) {
       const meshes = scene[name] ?? [];
       expect(meshes.map(geometryBytesHash), name).toEqual(baseline.scene.low[name]);

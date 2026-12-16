@@ -71,6 +71,10 @@ import { occludedLineStyle, type OccludedLineStyle } from "./occludedLine.ts";
 import { BLOOM_HEADROOM, OVERLAY_INPUT_MIN, compensate, linearToSrgb, type Vec3 } from "./toneComp.ts";
 import { AstraSkin, astraSkinRequested, astraStationFrame, createAstraFilm, toneKeptMaterials } from "./astraSkin.ts";
 import { loadAstraDressers, runAstraDressers } from "./astraDressers.ts";
+import { LIFT_LEVEL_M, LiftRide, liftOffer, liftRideAxis, liftShafts, nearestStop, planLiftRide, type LiftOffer, type LiftShaft, type LiftTrip } from "./walkLift.ts";
+import { LiftPrompt } from "./walkLiftPrompt.ts";
+import { carCameraBox, carCameraPose, carRouteClip, stepCarFraming } from "./walkLiftCamera.ts";
+import { createLiftCab, deckInstances, drawCabView, joinCabLights, joinCabView, nearReach, type LiftCab } from "./walkLiftCab.ts";
 
 const CAT_VERB_PHONE = "(max-width: 720px), (pointer: coarse) and (max-height: 720px)";
 
@@ -355,6 +359,36 @@ export class Explorer {
   private releasedTextures: { textures: number; canvases: number } | null = null;
   private greybox: ReturnType<typeof buildGreybox> | null = null;
   private connectors: ReturnType<typeof buildConnectors> | null = null;
+  /**
+   * Rideable generated lift shafts (walkLift.ts), decided once per load; the walker's reach inside a car; probed landings.
+   * Methods reached by prototype-built test explorers read these with `?.`.
+   */
+  private liftShafts: LiftShaft[] = [];
+  private liftHalf = 0;
+  private readonly liftLanding = new Map<LiftTrip, number>();
+  private readonly liftRide = new LiftRide();
+  /** The floors offered this frame (walk mode, inside a car at a stop); null otherwise. */
+  private liftOffered: LiftOffer | null = null;
+  private readonly liftPrompt: LiftPrompt;
+  /** The car's roof top over its deck, measured from the generated car geometry like `liftHalf` (0: no cars). */
+  private liftCarTop = 0;
+  /**
+   * In-car ride framing (walkLiftCamera.ts): its weight, the car it frames (kept through the release after a landing)
+   * and this frame's in-car pose, read by applyAvatarFade; null when the weight is 0.
+   */
+  private liftFramingWeight = 0;
+  private liftFramingShaft: LiftShaft | null = null;
+  private liftFraming: { weight: number; position: THREE.Vector3; target: THREE.Vector3; length: number } | null = null;
+  /** Clip planes shared by the walk ribbon and no-model bands: the shaft column of the car the walker is in, else none. */
+  private readonly liftRouteClip = carRouteClip(null).map(([x, y, z, c]) => new THREE.Plane(new THREE.Vector3(x, y, z), c));
+  /**
+   * Car walls for rides (walkLiftCab.ts), fitted to the generated car's deck geometry, and each rideable shaft's deck
+   * instance (the car height they follow). Per load; null and empty with no measurable car.
+   */
+  private liftCab: LiftCab | null = null;
+  private liftDeckIndex: ReadonlyMap<LiftShaft, number> = new Map();
+  /** The last draw was a sealed ride view (liftCabSealed): the scene's lights are put on its layer when one begins. */
+  private liftCabSealedDraw = false;
   /** Stair and escalator edges whose connector was skipped: routed as unmodelled, like sceneGap edges. */
   private skippedEdgeIds = new Set<string>();
   private greyboxOpenings: Box[] = [];
@@ -703,6 +737,7 @@ export class Explorer {
     });
 
     this.catVerbBar = this.previewNext && this.catAvatar ? this.buildCatVerbBar() : null;
+    this.liftPrompt = new LiftPrompt(host, (index) => this.rideLift(index));
     this.input = new Input(this.renderer.domElement, host, this.catVerbBar ? (event) => {
       this.catStillSeconds = 0;
       if (this.catPose?.kind === "idle") this.catPose = null;
@@ -765,11 +800,15 @@ export class Explorer {
 
   private applyAvatarFade(dt: number, snap: boolean): void {
     let fade = this.qaAvatarFade;
+    // In a lift car the camera this frame ends where the in-car framing puts it (placeCamera), not where the rig left it.
+    const car = this.liftFraming;
     if (fade == null && this.previewNext && this.catAvatar && !this.firstPerson) {
-      const clearance = this.catWorldBox().distanceToPoint(this.camera.position);
+      const at = car ? this.camera.position.clone().lerp(car.position, car.weight) : this.camera.position;
+      const clearance = this.catWorldBox().distanceToPoint(at);
       fade = THREE.MathUtils.lerp(FOLLOW.fadeMin, 1, Math.min(1, clearance / this.camera.near));
     }
-    this.cameraFade = fade ?? stepAvatarFade(this.cameraFade, avatarFade(this.boomActual), dt, snap || this.fadeStale || this.reducedMotion);
+    const boom = car ? THREE.MathUtils.lerp(this.boomActual, car.length, car.weight) : this.boomActual;
+    this.cameraFade = fade ?? stepAvatarFade(this.cameraFade, avatarFade(boom), dt, snap || this.fadeStale || this.reducedMotion);
     this.fadeStale = false;
     this.avatarRig?.setFade(this.cameraFade);
     this.composer?.setAvatarFade(this.avatarRig?.root ?? null, this.cameraFade);
@@ -1942,6 +1981,24 @@ export class Explorer {
       withinGreyboxBudget(this.greybox.stats, live.connectors.stats, this.quality);
       this.world.add(live.connectors.root);
       this.walls = live.walls;
+      // Rideable lifts: only generated cars (their deck sets the walker's reach inside one) on public base lift edges.
+      const deck = live.connectors.liftDecks?.mesh.geometry;
+      if (deck && !deck.boundingBox) deck.computeBoundingBox();
+      this.liftHalf = deck?.boundingBox ? (deck.boundingBox.max.x - deck.boundingBox.min.x) / 2 - RADIUS : 0;
+      this.liftCarTop = deck?.boundingBox ? deck.boundingBox.max.y : 0;
+      this.liftShafts = this.liftHalf > 0 ? liftShafts({
+        bundle, base: station.baseBundle ?? bundle, pathByEdge: live.connectors.pathByEdge, cabinByEdge: live.connectors.liftCabins, traversable,
+        authored: (this.stationScene.interactables ?? []).flatMap((spec) => spec.lift ? [spec.anchor, spec.lift.arrival] : []),
+      }) : [];
+      // Ride walls (visual only), hidden until a ride closes them; parked on a car so they never widen the world bounds.
+      const decks = live.connectors.liftDecks?.mesh;
+      this.liftDeckIndex = deckInstances(this.liftShafts, decks);
+      const park = [...this.liftDeckIndex][0];
+      this.liftCab = park && decks ? createLiftCab(decks) : null;
+      if (this.liftCab && park && decks) {
+        this.liftCab.mesh.position.set(park[0].x, decks.instanceMatrix.array[park[1] * 16 + 13]!, park[0].z);
+        this.world.add(this.liftCab.mesh);
+      }
     } else {
       this.world.add(this.graph.root);
       this.walkable = this.graph.walkable;
@@ -2055,6 +2112,20 @@ export class Explorer {
 
   /** `leaving`: the explorer is switching to a different station (or disposing), so the previous station's GPU textures are freed. */
   private clearStation(leaving = false): void {
+    this.endLiftRide(false);
+    this.liftCab?.dispose();
+    this.liftCab = null;
+    this.liftCabSealedDraw = false;
+    this.liftDeckIndex = new Map();
+    this.liftShafts = [];
+    this.liftHalf = 0;
+    this.liftCarTop = 0;
+    this.liftFramingWeight = 0;
+    this.liftFramingShaft = null;
+    this.liftFraming = null;
+    this.updateLiftRouteClip();
+    this.liftLanding?.clear();
+    this.liftPrompt?.show(null);
     this.interactionController.setSpecs([]);
     this.interactionSnapshot = "";
     this.interactionVisuals = undefined;
@@ -2459,6 +2530,11 @@ export class Explorer {
 
   setMode(mode: ExplorerMode): void {
     if (this.mode === mode) return;
+    // Leaving walk mid-ride sets the walker down on the landing it was heading for, never inside the shaft.
+    if (mode !== "walk") this.endLiftRide(true);
+    // A mode change is a cut: no in-car framing carries into the next mode's first frame.
+    this.liftFramingWeight = 0;
+    this.liftFraming = null;
     // Leaving the overview ends a door close-up: POI labels return and the near plane is the overview's again.
     if (mode !== "overview" && this.doorCloseUp) this.setDoorCloseUp(null);
     if (mode === "overview" && this.openingOrigin === "c_g2") this.setOpeningShot(null);
@@ -2620,6 +2696,7 @@ export class Explorer {
     const p = R(enu.x, enu.y, enu.z);
     const ground = this.groundAt(p.x, p.y + 1.5, p.z, 4);
     if (ground === null) return false;
+    this.endLiftRide(false);
     this.pos.set(p.x, ground, p.z);
     if (this.colliders.length || this.walls.length) {
       const pushed = pushOut(this.pos, (origin, dir, far) => this.colliderCast(origin, dir, far), RADIUS);
@@ -2970,11 +3047,13 @@ export class Explorer {
       blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       userData: { routeFloorOverlay: true },
     } : { transparent: true };
+    // The walk ribbon and no-model bands are clipped inside the shaft column of a car the walker is in (updateLiftRouteClip).
+    const liftClip: THREE.MeshBasicMaterialParameters = this.liftRouteClip ? { clippingPlanes: this.liftRouteClip, clipIntersection: true } : {};
     // The walking band fades out near the camera and needs enough contrast against pale floors.
     const walkMat = this.trackOverlay(new THREE.MeshBasicMaterial({
       ...(this.previewNext ? { color: nextGuideColor } : { map: this.routeTexture }),
       opacity: this.routeRibbonRestingOpacity,
-      ...bandBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      ...bandBlending, ...liftClip, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     }), this.previewNext ? undefined : CHEVRON);
     const ribbon = new THREE.Group();
     if (this.previewNext) {
@@ -3025,7 +3104,7 @@ export class Explorer {
       this.noModelTexture ??= dashTexture();
       this.noModelTexture.repeat.set(1 / 1.6, 1);
       // Depth-test the preview band so it cannot paint over the cat or modelled store floors.
-      const gapMat = this.trackOverlay(new THREE.MeshBasicMaterial({ map: this.noModelTexture, color: this.previewNext ? nextGuideColor : 0xffb547, ...bandBlending, opacity: this.previewNext ? 0.5 : 0.95, depthTest: this.previewNext || polyline.some(p => p.floorId.startsWith("depato-")), depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      const gapMat = this.trackOverlay(new THREE.MeshBasicMaterial({ map: this.noModelTexture, color: this.previewNext ? nextGuideColor : 0xffb547, ...bandBlending, ...liftClip, opacity: this.previewNext ? 0.5 : 0.95, depthTest: this.previewNext || polyline.some(p => p.floorId.startsWith("depato-")), depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
       if (this.previewNext) routeNearFade(gapMat, 0.25, 1.1, this.routeStairCat);
       for (const run of gaps) {
         const band = new THREE.Mesh(ribbonGeometry(run.map((p) => R(p.x, p.y, p.z)), this.previewNext ? nextGuideWidth : 0.5, 0.15), gapMat);
@@ -3850,6 +3929,7 @@ export class Explorer {
   startGuide(polyline: PolylinePoint[], fromS = 0, stopAtPoints: readonly number[] = [], paceSpans: readonly PaceSpan[] = [], routeNodes: readonly string[] = [], destination: string | null = null, modeledEndDestination: string | null = null): void {
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
     if (pts.length < 2) return;
+    this.endLiftRide(false);
     this.ensureAudio();
     this.setOpeningShot(null);
     const cum = cumulativeLengths(pts);
@@ -4194,6 +4274,8 @@ export class Explorer {
     const levelOnly = this.levelRouteHidden === this.loadGeneration && this.mode === "overview";
     const hideRoute = this.routeGroup.visible && (levelOnly || (sectioned && cut !== null && this.routeCrossesSection(cut)));
     if (hideRoute) this.routeGroup.visible = false;
+    // Inside a sealed lift car only the car's own parts are drawn (liftCabSealed); every other frame is unchanged.
+    const sealed = this.liftCabSealed();
     let hiddenFixtures: THREE.Object3D[] = [];
     try {
       if (sectioned) {
@@ -4203,16 +4285,19 @@ export class Explorer {
         }
         hiddenFixtures = hideSectionFixtures(cache.objects);
       }
-      if (this.composer) this.composer.render(dt);
-      else if (this.astraFilm) this.astraFilm(this.scene);
-      else this.renderer.render(this.scene, this.camera);
+      drawCabView(this.camera, sealed, () => {
+        if (this.composer) this.composer.render(dt);
+        else if (this.astraFilm) this.astraFilm(this.scene);
+        else this.renderer.render(this.scene, this.camera);
+      });
     } finally {
       restoreSectionFixtures(hiddenFixtures);
       if (hideRoute) this.routeGroup.visible = true;
       if (sectioned) this.section.end();
     }
     this.updateLabels(dt);
-    this.labels.render(this.poiGroup, this.camera);
+    // The station's labels are outside the sealed car too: CSS2D tests the camera's layers, so they hide with it.
+    drawCabView(this.camera, sealed, () => this.labels.render(this.poiGroup, this.camera));
   }
 
   /** Astra luminaires hidden during a section draw, found once per station load and dressing pass (never per frame). */
@@ -4344,6 +4429,8 @@ export class Explorer {
       else this.stepGuide(dt);
     }
     if (this.mode !== "walk") this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving: false, mode: this.mode }));
+    this.updateLiftPrompt();
+    this.updateLiftRouteClip();
     this.updateGreyboxLegend();
     if (this.previewNext) {
       const guide = this.mode === "guide" && this.guide;
@@ -4381,6 +4468,7 @@ export class Explorer {
     this.avatar.rotation.set(0, this.bodyYaw, 0);
     // Generated lift shafts show one deck each: at the actor's stop, and under the actor on a ride (visual only).
     this.connectors?.liftDecks?.update(this.pos);
+    this.stepLiftCab(dt);
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
     this.avatarRig?.update(dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed);
     const bar = this.catVerbBar;
@@ -4434,6 +4522,13 @@ export class Explorer {
   get interaction(): InteractionState { return this.interactionController.state; }
 
   interact(): void {
+    // Inside a generated lift car E rides its one offered floor, or moves focus to the floor buttons; nothing mid-ride.
+    if (this.liftRide?.plan) return;
+    if (this.liftOffered) {
+      if (this.liftOffered.trips.length === 1) this.rideLift(0);
+      else this.liftPrompt.focus();
+      return;
+    }
     const near = this.interactionController.state.nearId;
     const lift = this.stationScene?.interactables?.find(spec => spec.id === near)?.lift;
     if (lift) {
@@ -4496,7 +4591,7 @@ export class Explorer {
 
   private catVerbsActive(): boolean {
     return this.previewNext && this.catAvatar && this.station?.key === "shinjuku" &&
-      this.phase === "ready" && this.mode !== "overview" && this.openingState !== "active" && !this.catRidingEscalator();
+      this.phase === "ready" && this.mode !== "overview" && this.openingState !== "active" && !this.catRidingEscalator() && !this.liftRide?.plan;
   }
 
   private catVerb(verb: "meow" | "sit" | "rub"): void {
@@ -4657,6 +4752,14 @@ export class Explorer {
   }
 
   private stepWalk(dt: number): void {
+    if (this.liftRide?.plan) {
+      // Riding: look still turns the camera; movement waits for the landing, where the ride frees the walker.
+      this.applyWalkLook(this.input.consumeLook());
+      const at = this.liftRide.step(dt);
+      if (at) this.pos.set(at.x, at.y, at.z);
+      this.moving = false;
+      return;
+    }
     if (this.stationScene?.carryWalker?.(this.pos, dt)) return;
     const look = this.input.consumeLook();
     const mv = this.input.move();
@@ -4666,9 +4769,7 @@ export class Explorer {
       this.pitch = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1));
       this.setOpeningShot(null);
     }
-    this.yaw -= look.dx * 0.0042;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - look.dy * 0.0032, LOOK_PITCH.min, LOOK_PITCH.max);
-    this.camDistance = THREE.MathUtils.clamp(this.camDistance + look.zoom * 0.004, this.previewNext && this.catAvatar ? 0.8 : 1.8, 9);
+    this.applyWalkLook(look);
     const moving = (mv.x !== 0 || mv.y !== 0) && (!this.catPose || this.catPose.kind === "idle");
     if (moving && !this.moving) this.events?.onWalkStart?.();
     this.moving = moving;
@@ -4695,6 +4796,144 @@ export class Explorer {
     const ground = this.groundAt(target.x, this.pos.y + DEFAULT_GROUND.stepUp + 0.05, target.z, DEFAULT_GROUND.stepUp + DEFAULT_GROUND.stepDown + 0.1);
     if (!acceptGround(this.pos.y, ground)) return;
     this.pos.set(target.x, THREE.MathUtils.damp(this.pos.y, ground!, 18, dt), target.z);
+  }
+
+  private applyWalkLook(look: { dx: number; dy: number; zoom: number }): void {
+    this.yaw -= look.dx * 0.0042;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - look.dy * 0.0032, LOOK_PITCH.min, LOOK_PITCH.max);
+    this.camDistance = THREE.MathUtils.clamp(this.camDistance + look.zoom * 0.004, this.previewNext && this.catAvatar ? 0.8 : 1.8, 9);
+  }
+
+  // ---- Generated lift rides (walkLift.ts) ----------------------------------------
+
+  /**
+   * Ride to the `index`th floor button offered in the car the walker stands in (walk mode only). Re-checks the offer
+   * and the landing; false when there is none. The ride is stepped by the frame loop and `simulate`.
+   */
+  rideLift(index: number): boolean {
+    if (this.liftRide.plan) return false;
+    const offer = this.findLiftOffer(), trip = offer?.trips[index];
+    const landing = offer && trip ? this.liftLandingY(offer.shaft, trip) : null;
+    if (!offer || !trip || landing === null) return false;
+    this.liftRide.start(planLiftRide(offer.shaft, trip, this.pos, landing));
+    this.moving = false;
+    this.catPose = null;
+    this.updateLiftPrompt();
+    return true;
+  }
+
+  /** Ends a ride at once; `land` sets the walker down on the landing it was heading for. */
+  private endLiftRide(land: boolean): void {
+    const end = this.liftRide?.cancel();
+    this.liftOffered = null;
+    this.liftCab?.hide();
+    if (!end || !land) return;
+    this.pos.set(end.x, end.y, end.z);
+    this.lastAvatarPos.copy(this.pos);
+    this.teleported = true;
+  }
+
+  private findLiftOffer(): LiftOffer | null {
+    if (!this.liftShafts?.length || this.mode !== "walk" || this.phase !== "ready" || this.openingState === "active" ||
+        this.exitWarmupGeneration === this.loadGeneration) return null;
+    const offer = liftOffer(this.liftShafts, this.pos, this.liftHalf);
+    // A station-authored interactable in reach keeps its own prompt.
+    if (!offer || this.interactionController.state.nearId !== null) return null;
+    const trips = offer.trips.filter((trip) => this.liftLandingY(offer.shaft, trip) !== null);
+    return trips.length ? { ...offer, trips } : null;
+  }
+
+  /** The walkable surface on the riding line at a trip's destination stop, or null: no ride without a real landing. */
+  private liftLandingY(shaft: LiftShaft, trip: LiftTrip): number | null {
+    const known = this.liftLanding.get(trip);
+    if (known !== undefined) return known;
+    const axis = liftRideAxis(shaft);
+    const ground = this.groundAt(axis.x, trip.to.y + DEFAULT_GROUND.stepUp + 0.05, axis.z, DEFAULT_GROUND.stepUp + DEFAULT_GROUND.stepDown + 0.1);
+    if (ground === null || Math.abs(ground - trip.to.y) > LIFT_LEVEL_M) return null;
+    this.liftLanding.set(trip, ground);
+    return ground;
+  }
+
+  private updateLiftPrompt(): void {
+    const ride = this.liftRide?.plan;
+    if (ride) {
+      this.liftOffered = null;
+      this.liftPrompt.show({ kind: "ride", at: nearestStop(ride.shaft, this.pos.y).names, to: ride.trip.to.names, up: ride.trip.to.y > ride.trip.from.y, progress: this.liftRide.progress });
+      return;
+    }
+    const offer = this.liftOffered = this.findLiftOffer();
+    this.liftPrompt?.show(offer && { kind: "choose", here: offer.here.names, floors: offer.trips.map((trip) => ({ names: trip.to.names, up: trip.to.y > trip.from.y })) });
+  }
+
+  /** The generated car whose footprint (its deck) the walker stands in, at one of its stops or between them; else null. */
+  private liftCarAt(): LiftShaft | null {
+    const half = this.liftHalf + RADIUS;
+    if (!(this.liftHalf > 0)) return null;
+    return this.liftShafts?.find((s) => Math.abs(this.pos.x - s.x) <= half && Math.abs(this.pos.z - s.z) <= half &&
+      this.pos.y >= s.stops[0]!.y - LIFT_LEVEL_M && this.pos.y <= s.stops.at(-1)!.y + LIFT_LEVEL_M) ?? null;
+  }
+
+  /**
+   * Walk mode only: while the walker rides a generated car, stands in one, or the in-car framing is still releasing,
+   * the walk ribbon and no-model bands are clipped inside that shaft's column (car footprint, lowest stop to the
+   * highest car's roof). The ride itself is the route there; every band outside the column, and every band in other
+   * modes, is untouched. Planes only move: the material keeps its plane count.
+   */
+  private updateLiftRouteClip(): void {
+    const planes = this.liftRouteClip;
+    if (!planes) return;
+    const shaft = this.mode !== "walk" || !(this.liftCarTop > 0) ? null
+      : this.liftRide?.plan?.shaft ?? (this.liftFramingWeight > 0 ? this.liftFramingShaft : null) ?? this.liftCarAt();
+    const column = shaft && { x: shaft.x, z: shaft.z, half: this.liftHalf + RADIUS, lowY: shaft.stops[0]!.y - LIFT_LEVEL_M, highY: shaft.stops.at(-1)!.y + this.liftCarTop };
+    carRouteClip(column).forEach(([x, y, z, c], i) => { planes[i]!.normal.set(x, y, z); planes[i]!.constant = c; });
+  }
+
+  /**
+   * Car walls for a walk-mode ride (walkLiftCab.ts), after the camera and the deck have their pose for this frame: on
+   * the ridden car's deck instance, closed only while the walker's body and the camera's near sphere are inside them,
+   * open again by the end of the ride. Hidden with no ride, in other modes and for a shaft without a deck instance.
+   */
+  private stepLiftCab(dt: number): void {
+    const cab = this.liftCab;
+    if (!cab) return;
+    const ride = this.mode === "walk" ? this.liftRide?.plan : null;
+    const index = ride ? this.liftDeckIndex?.get(ride.shaft) : undefined;
+    const deck = this.connectors?.liftDecks?.mesh.instanceMatrix?.array;
+    if (!ride || index === undefined || !deck) { cab.step(null); return; }
+    const frame = cab.frame, camera = this.camera;
+    frame.centre = ride.shaft;
+    frame.deckY = deck[index * 16 + 13]!;
+    frame.actor = this.pos;
+    frame.radius = RADIUS;
+    frame.camera = camera.position;
+    frame.nearReach = nearReach(camera.fov, camera.aspect, camera.near);
+    frame.remainingS = ride.totalS * (1 - this.liftRide.progress);
+    frame.dt = dt;
+    frame.snap = this.reducedMotion;
+    cab.step(frame);
+  }
+
+  /**
+   * This draw's sealed ride view: walk mode, a ride under way, the ridden car's walls fully closed and the camera's
+   * near sphere inside them (LiftCab.sealedView, from the camera's pose as it is drawn). The walls, every car deck
+   * (deck, roof and luminaire: one instanced mesh), the walker with its marker, contact and paw shadows, and, once as
+   * the view begins, every scene light are then on LIFT_CAB_LAYER, and render() draws that layer alone. Joining only
+   * adds a layer bit: no visibility, material or renderer state is written, so a ride that lands, is cancelled or is
+   * cleared with its station, a mode change, a guide or a restored context leaves nothing to put back. A rider rebuilt
+   * mid-ride joins on its next draw.
+   */
+  private liftCabSealed(): boolean {
+    const cab = this.liftCab, decks = this.connectors?.liftDecks?.mesh, camera = this.camera;
+    const sealed = cab != null && decks != null && this.mode === "walk" && !!this.liftRide?.plan &&
+      cab.sealedView(camera.position, nearReach(camera.fov, camera.aspect, camera.near));
+    if (sealed && !this.liftCabSealedDraw) {
+      joinCabLights(this.scene, camera.layers);
+      joinCabView(cab.mesh);
+      joinCabView(decks);
+    }
+    if (sealed) joinCabView(this.avatar);
+    this.liftCabSealedDraw = sealed;
+    return sealed;
   }
 
   private stepGuide(dt: number): void {
@@ -5129,7 +5368,57 @@ export class Explorer {
     this.applyAvatarFade(dt, snap);
   }
 
+  /**
+   * The follow rig, then the in-car ride framing over it. While a generated lift ride runs in walk mode (third person)
+   * the camera is held inside the moving car (walkLiftCamera.ts): never through its walls, roof or deck, so nothing of
+   * the shaft or the halls it passes comes between it and the walker. The framing blends in by its weight before the
+   * car has moved, and out after the landing; the rig below is unchanged and keeps running from the camera's actual
+   * pose, so it takes over with its own damping and wall casts rather than jumping back to a pose it held mid-ride.
+   */
   private placeCamera(dt: number, snap = false): void {
+    const framing = this.stepLiftFraming(dt, snap);
+    this.placeFollowCamera(dt, snap);
+    if (!framing) return;
+    const { weight, position, target } = framing;
+    const freePosition = this.camera.position.clone(), freeQuaternion = this.camera.quaternion.clone();
+    this.camera.position.copy(position);
+    this.camera.lookAt(target);
+    this.camera.quaternion.slerpQuaternions(freeQuaternion, this.camera.quaternion.clone(), weight);
+    this.camera.position.lerpVectors(freePosition, position, weight);
+    this.qaSceneTarget?.lerp(target, weight);
+    this.boomActual = this.camera.position.distanceTo(this.followHead());
+  }
+
+  /**
+   * Steps the in-car framing weight and returns this frame's in-car pose (null without weight). The box is the car
+   * measured from its generated geometry less the follow rig's wall clearance; the boom keeps the user's yaw, pitch and
+   * zoom, rising inside the car only as far as the cat needs to stay unfaded, never steeper than the user's own steepest
+   * look-down boom. Leaving walk, first person and the opening shot drop it at once (those are cuts).
+   */
+  private stepLiftFraming(dt: number, snap: boolean): { weight: number; position: THREE.Vector3; target: THREE.Vector3; length: number } | null {
+    const ride = this.liftRide?.plan ?? null;
+    if (ride) this.liftFramingShaft = ride.shaft;
+    const framed = this.mode === "walk" && !this.firstPerson && this.openingState !== "active" && this.liftCarTop > 0;
+    const weight = framed ? stepCarFraming(this.liftFramingWeight ?? 0, !!ride, ride ? this.pos.y - ride.start.y : 0, dt, FOV.settle, FOLLOW.clearance, snap || this.reducedMotion) : 0;
+    this.liftFramingWeight = weight;
+    const shaft = weight > 0 ? this.liftFramingShaft : null;
+    const box = shaft && carCameraBox(shaft, this.pos.y, this.liftHalf + RADIUS, this.liftCarTop, FOLLOW.clearance);
+    if (!box) {
+      if (!ride) this.liftFramingShaft = null;
+      return this.liftFraming = null;
+    }
+    const lift = this.catAvatar ? (this.previewNext ? FOLLOW_CAT_NEXT.lift : FOLLOW_CAT.lift) : FOLLOW.lift;
+    const head = this.followHead();
+    const elevation = (pitch: number) => Math.asin(THREE.MathUtils.clamp(followPose(head, this.yaw, pitch, 0, lift).back.y, -1, 1));
+    const pose = carCameraPose(box, head.y, this.yaw, elevation(this.pitch), this.camDistance, FOLLOW.fadeStart, elevation(LOOK_PITCH.min));
+    const position = new THREE.Vector3(pose.position.x, pose.position.y, pose.position.z);
+    // The user's own look from inside the car, lowered only as far as keeps the walker's feet in frame.
+    const target = position.clone().addScaledVector(viewDirection(this.yaw, this.pitch), FOLLOW.aim);
+    aimAtRaisedCat(target, position, this.pos, CAT_RAISE_AIM.end, this.camera.fov, this.camera.aspect, undefined, this.pitch);
+    return this.liftFraming = { weight, position, target, length: position.distanceTo(head) };
+  }
+
+  private placeFollowCamera(dt: number, snap = false): void {
     this.walkStartShot = false;
     const catScale = this.previewNext && this.catAvatar;
     if (this.openingState === "active") {
@@ -5649,6 +5938,7 @@ export class Explorer {
     this.clearStation(true);
     this.input.dispose();
     this.catVerbBar?.remove();
+    this.liftPrompt?.dispose();
     this.disposeComposer();
     this.avatarRig?.dispose();
     this.street.dispose();
