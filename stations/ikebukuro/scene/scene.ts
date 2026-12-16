@@ -1238,7 +1238,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     enuToRenderer: ctx.enuToRenderer,
     fenceCollider: fences.collider,
   });
-  // After the colliders are built from the surveyed panels; central-kit's later door cut stacks on top of this one.
+  // Keep the surveyed panels for collision. Apply the central passage door cut after this one.
   const doorways = openRouteDoorways(THREE, meshesByRole.get("doors") ?? [], toRenderer);
   const floors = attachSurfaceData(THREE, meshesByRole);
   measure("collisionAndSurfaceData");
