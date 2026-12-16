@@ -109,7 +109,9 @@ export function railBundle(bundle: StationBundle): StationBundle {
       edges.push({
         id: edgeId(prefix, from.id, to.id), from: from.id, to: to.id, direction: "both", mode,
         lengthM, geometry, paid: connector.paid ?? true, crossesFareBoundary: mode === "gate",
-        steps, wheelchair: steps ? false : prefix === "jr" ? true : null,
+        // Preview walks and lift landings have no end-to-end wheelchair survey.
+        // Keep access unknown even when a JR transfer can be drawn with a lift.
+        steps, wheelchair: steps ? false : null,
         hours: null, closed: false, verification: "verified", geometryEvidence: source, accessEvidence: source,
         attributes: { deferredScene: connector.deferredScene ?? true },
       });

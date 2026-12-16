@@ -155,13 +155,31 @@ describe("Ikebukuro JR preview routing", () => {
         }
       }
       for (const gate of ["g_jr_c1", "g_jr_s"]) {
-        const route = router.route(gate, platform, { ...DEFAULT_PROFILE, stepFree: true });
-        expect(route).toMatchObject({
-          ok: true,
-          steps: expect.arrayContaining([expect.objectContaining({ mode: "elevator" })]),
-        });
-        if (route.ok) expect(route.steps.filter(step => ["stairs", "escalator"].includes(step.mode))).toEqual([]);
+        // Visitors can explore the indicative lift layout. Strict step-free guidance needs separate evidence.
+        for (const [from, to] of [[gate, platform], [platform, gate]] as const) {
+          const route = router.route(from, to, { ...DEFAULT_PROFILE, avoidModes: ["stairs", "escalator"] });
+          expect(route.ok, `${from} to ${to} avoiding stairs and escalators`).toBe(true);
+          if (route.ok) {
+            const crossings = route.steps.filter(step => step.mode === "gate");
+            expect(crossings).toHaveLength(1);
+            expect(crossings[0]!.edgeId).toContain(`rail:jr:${gate}__`);
+            expect(route.unknowns.some(item => item.kind === "wheelchair")).toBe(true);
+            expect(route.steps.some(step => step.mode === "elevator")).toBe(true);
+            expect(route.steps.filter(step => ["stairs", "escalator"].includes(step.mode))).toEqual([]);
+          }
+        }
+      }
+      for (const gate of gates) {
+        for (const [from, to] of [[gate, platform], [platform, gate]] as const) {
+          expect(router.route(from, to, { ...DEFAULT_PROFILE, stepFree: true }), `${from} to ${to} step-free`).toMatchObject({ ok: false, reason: "no_path" });
+        }
       }
     }
+  });
+
+  it("keeps unsupported JR non-stair promises unknown, never true", () => {
+    const jrEdges = preview.edges.filter(edge => edge.id.startsWith("rail:jr:"));
+    expect(jrEdges.length).toBeGreaterThan(0);
+    for (const edge of jrEdges) expect(edge.wheelchair, edge.id).toBe(edge.mode === "stairs" || edge.mode === "escalator" ? false : null);
   });
 });
