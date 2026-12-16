@@ -13,6 +13,7 @@ import { type AccessFences, buildAccessFences } from "./fences.ts";
 import { buildExit18Mouth } from "./exit18_mouth.ts";
 import { buildExit32Finish } from "./exit32_finish.ts";
 import { buildExit25Finish } from "./exit25_finish.ts";
+import { surveyedStairChecks } from "./surveyedStairs.ts";
 import { type KitGraph, type KitManifest, loadKit } from "./kit.ts";
 import { type CatalogPlacement, lazyKitCatalog } from "./kit_catalog_loader.ts";
 import { type ColumnsFile, loadColumnKit } from "./kit_columns.ts";
@@ -1279,6 +1280,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Keep the surveyed panels for collision. Apply the central passage door cut after this one.
   const doorways = openRouteDoorways(THREE, meshesByRole.get("doors") ?? [], toRenderer);
   const floors = attachSurfaceData(THREE, meshesByRole);
+  root.userData.surveyedStairChecks = surveyedStairChecks(THREE, root, meshesByRole.get("stairs_ramps") ?? []);
   measure("collisionAndSurfaceData");
   root.add(gltf.scene, ...extra);
   const backingPositions = underfloorBacking.triangles.flatMap(({ enu }) => enu.flatMap(([x, y, z]) =>

@@ -19,7 +19,8 @@ export function darkSampleDistances(total: number, stops: readonly number[]): nu
 }
 
 /** A deterministic half-metre sampling of the drawn route, including both ends. */
-export function routeGroundCounts(points: readonly PolylinePoint[], ground: (p: THREE.Vector3) => number | null, verticalSteps: readonly RouteStep[], bundle: StationBundle | null, nearMesh: (p: THREE.Vector3, radius: number, edgeId: string) => boolean, connectorPaths?: ReadonlyMap<string, readonly V3[]>) {
+export function routeGroundCounts(points: readonly PolylinePoint[], ground: (p: THREE.Vector3) => number | null, verticalSteps: readonly RouteStep[], bundle: StationBundle | null, nearMesh: (p: THREE.Vector3, radius: number, edgeId: string) => boolean, connectorPaths?: ReadonlyMap<string, readonly V3[]>,
+  surveyedStairs?: ReadonlyMap<string, (path: readonly THREE.Vector3[], radius: number) => boolean>) {
   const pts = points.map((p) => R(p.x, p.y, p.z));
   let samples = 0, noFloor = 0;
   if (pts.length === 1) {
@@ -54,15 +55,30 @@ export function routeGroundCounts(points: readonly PolylinePoint[], ground: (p: 
   if (bundle) {
     const nodes = new Map(bundle.nodes.map((node) => [node.id, node]));
     const floors = new Map(bundle.floors.map((floor) => [floor.id, floor]));
-    for (const step of verticalSteps) {
+    const radius = 1.5;
+    for (const [stepIndex, step] of verticalSteps.entries()) {
       if (!["stairs", "escalator", "elevator"].includes(step.mode)) continue;
       const a = nodes.get(step.fromNodeId), b = nodes.get(step.toNodeId);
       if (!a || !b) { verticalWithoutConnector++; continue; }
       const edge = bundle.edges.find((e) => e.id === step.edgeId);
+      const check = surveyedStairs?.get(step.edgeId);
+      if (check) {
+        // Each point belongs to the step ENDING there. Include its start, but never borrow
+        // a neighbouring flight or a graph fallback in place of the actual guide.
+        const first = points.findIndex(p => p.stepIndex === stepIndex);
+        let end = points.length;
+        while (end > 0 && points[end - 1]!.stepIndex !== stepIndex) end--;
+        const valid = step.mode === "stairs" && edge?.mode === "stairs" &&
+          edge.from === (step.reversed ? b.id : a.id) && edge.to === (step.reversed ? a.id : b.id) &&
+          first > 0 && points.slice(first, end).every(p => p.stepIndex === stepIndex && !p.sceneGap && !p.suspectPolyline);
+        const drawn = pts.slice(first - 1, end);
+        if (!valid || !check(step.reversed ? drawn.reverse() : drawn, radius)) verticalWithoutConnector++;
+        continue;
+      }
       const replacement = connectorPaths?.get(step.edgeId);
       const path = replacement ? replacement.map((p) => new THREE.Vector3(p.x, p.y, p.z)) : edge ? edgePoints(bundle, edge, nodes, floors) : [R(a.position.x, a.position.y, nodeDisplayZ(a, floors.get(a.floorId)).z), R(b.position.x, b.position.y, nodeDisplayZ(b, floors.get(b.floorId)).z)];
       const cumulative = cumulativeLengths(path), midpoint = samplePolyline(path, cumulative, (cumulative.at(-1) ?? 0) / 2);
-      if (!nearMesh(new THREE.Vector3(midpoint.x, midpoint.y, midpoint.z), 1.5, step.edgeId)) verticalWithoutConnector++;
+      if (!nearMesh(new THREE.Vector3(midpoint.x, midpoint.y, midpoint.z), radius, step.edgeId)) verticalWithoutConnector++;
     }
   }
   return { samples, noFloor, verticalWithoutConnector };
