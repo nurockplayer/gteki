@@ -394,6 +394,48 @@ describe("mountStationLevel on an invented fixture", () => {
     mounted.dispose();
     expect(scene.children).toEqual([]);
   });
+
+  /** Renderer positions of one overlay draw. */
+  const verts = (root: THREE.Object3D, name: string) => {
+    const pos = (root.getObjectByName(name) as THREE.Mesh).geometry.getAttribute("position");
+    return Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i));
+  };
+
+  it("draws a zoomed place's close-up compactly: 0.24x passages and rails, 0.37x marks, same centrelines, colours, draws and frame", () => {
+    const b = fixture();
+    const level = byId(stationLevels(b, "en"), "concourse");
+    const whole = new THREE.Scene(), close = new THREE.Scene();
+    const full = mountStationLevel(whole, b, level);
+    const detail = mountStationLevel(close, b, level, true);
+    for (const [root, line, mark] of [[whole, 1, 1], [close, 0.24, 0.37]] as const) {
+      // Passages around the same centrelines: the paid run x 40..50 and the public run from x 0, ending in discs.
+      expect(Math.min(...coreXs(root, PAID))).toBeCloseTo(40 - 0.58 * line, 4);
+      expect(Math.max(...coreXs(root, PAID))).toBeCloseTo(50 + 0.58 * line, 4);
+      expect(Math.min(...coreXs(root, UNPAID))).toBeCloseTo(-0.48 * line, 4);
+      // Rails either side of the exit run's end (cx at x 0, renderer z 10), at the casing half-width.
+      const rails = verts(root, "station-level-rails").filter((p) => Math.abs(p.z - 10) < 1e-6);
+      expect(rails.length).toBe(2);
+      for (const p of rails) expect(Math.abs(p.x)).toBeCloseTo(1.1 * line, 4);
+      // The gate at x 30: pale ring and dark back (2.45 m half-width, about 0.91 m close up).
+      expect(Math.max(...coreXs(root, 0xf4f8f6))).toBeCloseTo(30 + 1.95 * mark, 4);
+      expect(Math.max(...verts(root, "station-level-casing").filter((p) => p.x > 29 && p.x < 35).map((p) => p.x))).toBeCloseTo(30 + 2.45 * mark, 4);
+      // The exit ring at cx and the vertical tick at the stair node c2 (20, 15).
+      expect(Math.max(...coreXs(root, 0xffc83d))).toBeCloseTo(2.2 * mark, 4);
+      const tick = verts(root, "station-level-rails").filter((p) => Math.abs(p.x - 20) < 1e-6 && Math.abs(p.z + 15) < 1e-6);
+      expect(Math.max(...tick.map((p) => p.y))).toBeCloseTo(1.2 * mark, 4);
+    }
+    expect(Math.max(...verts(close, "station-level-casing").filter((p) => p.x > 29 && p.x < 35).map((p) => p.x)) - 30).toBeCloseTo(0.91, 2);
+    // Same draws in the same order, the same colours per vertex, and the same frame.
+    const draws = (root: THREE.Object3D) => drawablesOf(root).map((d) => [d.name, d.renderOrder, d.geometry.getAttribute("position").count]);
+    expect(draws(close)).toEqual(draws(whole));
+    const colours = (root: THREE.Object3D) => Array.from((root.getObjectByName("station-level-cores") as THREE.Mesh).geometry.getAttribute("color").array);
+    expect(colours(close)).toEqual(colours(whole));
+    expect(detail.bounds).toEqual(full.bounds);
+    full.dispose();
+    detail.dispose();
+    expect(whole.children).toEqual([]);
+    expect(close.children).toEqual([]);
+  });
 });
 
 // ---- Real station data ----

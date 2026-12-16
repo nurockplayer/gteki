@@ -233,6 +233,55 @@ describe("station level panel", () => {
     expect(onPlace).toHaveBeenCalledTimes(2);
   });
 
+  it("lists lifts and toilets after the gates, platforms and exits under truthful headings, with a compact prompt", () => {
+    const onPlace = vi.fn();
+    const { panel, q, floors } = mount(JA, { onPlace });
+    const select = q<HTMLSelectElement>(".levels-place");
+    floors()[1]!.click();
+    panel.setPlaces([
+      { id: "t1", label: "トイレ", kind: "toilet" },
+      { id: "e1", label: "エレベーター", kind: "elevator" },
+      { id: "x1", label: "1番出口", kind: "exit" },
+      { id: "e1", label: "エレベーター", kind: "elevator" },
+      { id: "p1", label: "ホーム", kind: "platform" },
+      { id: "g1", label: "中央改札", kind: "gate" },
+    ]);
+    expect(select.getAttribute("aria-label")).toBe("この階の場所");
+    // Five kinds: one short line naming the first two, never the whole list.
+    expect(select.options[0]!.textContent).toBe("改札・ホームなどを拡大");
+    expect([...select.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["改札", "ホーム", "出口", "エレベーター", "トイレ（位置の目安）"]);
+    expect([...select.options].slice(1).map((o) => o.value)).toEqual(["g1", "p1", "x1", "e1", "t1"]);
+    // A toilet is a reference location only: no door, entry, guidance or step-free claim in either language.
+    expect(LEVEL_TEXT.ja.toilets).not.toMatch(/入口|出入口|ドア|段差|バリアフリー|案内/);
+    expect(LEVEL_TEXT.en.toilets).not.toMatch(/door|entr|step|accessib|route|guid/i);
+    expect(LEVEL_TEXT.ja.referenceArea("トイレ")).toBe("トイレ付近（位置の目安）");
+    expect(LEVEL_TEXT.en.referenceArea("Toilets")).toBe("the area around Toilets (reference only)");
+    // No badge counts or other categories ride along.
+    expect(select.textContent).not.toMatch(/\d+件|\(\d+\)/);
+
+    select.value = "e1";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(onPlace).toHaveBeenCalledExactlyOnceWith("e1");
+    panel.setLevels(EN, "en");
+    panel.setPlaces([
+      { id: "e1", label: "Elevator", kind: "elevator" },
+      { id: "t1", label: "Toilets", kind: "toilet" },
+      { id: "x1", label: "Exit 1", kind: "exit" },
+      { id: "p1", label: "Platform", kind: "platform" },
+    ], panel.place);
+    expect(select.value).toBe("e1");
+    expect(select.getAttribute("aria-label")).toBe("Places on this level");
+    expect(select.options[0]!.textContent).toBe("Zoom to a platform, exit or other place");
+    expect([...select.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["Platforms", "Exits", "Lifts", "Toilets (reference area only)"]);
+    panel.setPlaces([{ id: "e1", label: "Elevator", kind: "elevator" }, { id: "t1", label: "Toilets", kind: "toilet" }]);
+    expect(select.options[0]!.textContent).toBe("Zoom to a lift or toilet");
+    panel.setPlaces([{ id: "x1", label: "Exit 1", kind: "exit" }, { id: "e1", label: "Elevator", kind: "elevator" }, { id: "t1", label: "Toilets", kind: "toilet" }]);
+    expect(select.options[0]!.textContent).toBe("Zoom to an exit, lift or toilet");
+    panel.setLevels(JA, "ja");
+    expect(select.options[0]!.textContent).toBe("出口・エレベーター・トイレを拡大");
+    expect(onPlace).toHaveBeenCalledTimes(1);
+  });
+
   it("says so when the station has no levels to show, and states a private build's scope as its own", () => {
     const { q, floors } = mount([], { privateBuild: true, lang: "en" });
     expect(floors()).toEqual([]);

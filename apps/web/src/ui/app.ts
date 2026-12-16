@@ -117,16 +117,19 @@ type LevelsSession = {
   panel: StationLevelPanel | null;
   /** The levels in the current language, highest first, as the panel lists them. */
   levels: StationLevel[];
-  /** The selected level's highlight; null while All floors is shown. */
+  /** The selected level's highlight (at the close-up scale while a place is zoomed to); null while All floors is shown. */
   mount: { bounds: import("three").Box3; dispose(): void } | null;
   /** The POI labels on screen are the shown level's subset: leaving the level or the layer redraws them all. */
   labelsFiltered: boolean;
-  /** The gate, platform or exit zoomed to on the shown level (its label drawn as selected); null for the whole level. */
+  /** The place zoomed to on the shown level (its label drawn as selected); null for the whole level. */
   place: string | null;
 };
 
-/** The level panel's place select lists only these POI categories, gates first. */
-const LEVEL_PLACE_KIND: Partial<Record<Poi["category"], LevelPlaceKind>> = { ticket_gate: "gate", platform: "platform", exit: "exit" };
+/**
+ * The level panel's place select lists only these POI categories (gates, platforms, exits, then lifts and toilets);
+ * a toilet is a reference area only, never a surveyed door or entry.
+ */
+const LEVEL_PLACE_KIND: Partial<Record<Poi["category"], LevelPlaceKind>> = { ticket_gate: "gate", platform: "platform", exit: "exit", elevator: "elevator", toilet: "toilet" };
 /** Plan footprint (metres) and height of the box framed around a chosen place's connector. */
 const LEVEL_PLACE_FRAME_M = 22;
 const LEVEL_PLACE_FRAME_H_M = 4;
@@ -1451,25 +1454,37 @@ export class App {
       this.ui.live.announce(text.showingAll);
       return;
     }
-    try {
-      l.mount = l.mod.mountStationLevel(this.explorer.scene, l.bundle, level);
-    } catch (error) {
-      console.warn("station level overlay failed", error);
-      l.panel.setSelected(null);
-      if (l.labelsFiltered) this.refreshPoiLabels();
-      this.toast(LEVELS_ENTRY[this.s.lang].failed, 5000);
-      return;
-    }
+    if (!this.mountLevel(l, level, false)) return;
     l.panel.setPlaces(this.levelPlaces(l, level).map((p) => p.place));
     this.refreshPoiLabels();
-    if (!l.mount.bounds.isEmpty()) this.explorer.frameAll(l.mount.bounds);
+    if (!l.mount!.bounds.isEmpty()) this.explorer.frameAll(l.mount!.bounds);
     this.ui.live.announce(text.showing(level.label));
   }
 
   /**
-   * The shown level's gates, platforms and exits for the place select: only POIs the level labels
-   * (`stationLevelPois`: tied to a connector the level anchors, never search-only), each once, named as their map
-   * label (`poiLabel` over the session's base bundle). The POI is the level's copy, so its first connector is on the level.
+   * (Re)draw the shown level's highlight, whole-floor or at the close-up scale of a zoomed place (same frame). On a
+   * failure nothing stays drawn or held: the panel falls back to All floors with every label, and a toast says so.
+   */
+  private mountLevel(l: LevelsSession, level: StationLevel, detail: boolean): boolean {
+    this.dropLevelMount(l);
+    try {
+      l.mount = l.mod!.mountStationLevel(this.explorer.scene, l.bundle, level, detail);
+      return true;
+    } catch (error) {
+      console.warn("station level overlay failed", error);
+      l.place = null;
+      l.panel!.setSelected(null);
+      if (l.labelsFiltered) this.refreshPoiLabels();
+      this.toast(LEVELS_ENTRY[this.s.lang].failed, 5000);
+      return false;
+    }
+  }
+
+  /**
+   * The shown level's gates, platforms, exits, lifts and toilets for the place select: only POIs the level labels
+   * (`stationLevelPois`: public, tied to a connector the level anchors, never search-only), never one placed only by an
+   * approximate point, each once, named as their map label (`poiLabel` over the session's base bundle). The POI is
+   * the level's copy, so its first connector is on the level (a lift shared by several levels zooms on each level's own).
    */
   private levelPlaces(l: LevelsSession, level: StationLevel): { poi: Poi; place: LevelPlace }[] {
     const b = l.bundle;
@@ -1477,7 +1492,7 @@ export class App {
     const out: { poi: Poi; place: LevelPlace }[] = [];
     for (const poi of l.mod!.stationLevelPois(b, level)) {
       const kind = LEVEL_PLACE_KIND[poi.category];
-      if (!kind || !poi.connectorNodeIds.length || seen.has(poi.id)) continue;
+      if (!kind || !poi.connectorNodeIds.length || poi.approximatePosition || seen.has(poi.id)) continue;
       seen.add(poi.id);
       out.push({ poi, place: { id: poi.id, kind, label: poiLabel(b, poi, this.s.lang, this.t) } });
     }
@@ -1485,9 +1500,11 @@ export class App {
   }
 
   /**
-   * Zoom the overview to one gate, platform or exit of the shown level (about 22 m around its first connector on
-   * the level, at the height the labels use) and draw its label as selected; null frames the whole level again.
-   * A view change only: no endpoint, route, avatar or graph change.
+   * Zoom the overview to one place of the shown level (about 22 m around its first connector on the level, at the
+   * height the labels use; never a connector on another storey, even of a shared lift) and draw its label as
+   * selected; null frames the whole level again. A toilet is announced as the area around it, for reference only.
+   * The highlight is redrawn at the close-up scale on entering a place and whole-floor on leaving (never place to
+   * place). A view change only: no endpoint, route, avatar or graph change.
    */
   private focusLevelPlace(generation: number, poiId: string | null): void {
     const l = this.liveLevels(generation);
@@ -1496,20 +1513,25 @@ export class App {
     if (!level) return;
     const b = l.bundle;
     const chosen = poiId === null ? undefined : this.levelPlaces(l, level).find((p) => p.place.id === poiId);
-    const node = chosen && b.nodes.find((n) => n.id === chosen.poi.connectorNodeIds[0]);
+    const members = level.id.split("+");
+    const node = chosen && b.nodes.find((n) => n.id === chosen.poi.connectorNodeIds[0] && members.includes(n.floorId));
     if (!chosen || !node) {
+      const wasPlace = l.place !== null;
       l.place = null;
+      if (wasPlace && !this.mountLevel(l, level, false)) return;
       l.panel.setPlaces(this.levelPlaces(l, level).map((p) => p.place));
       this.refreshPoiLabels();
-      if (!l.mount.bounds.isEmpty()) this.explorer.frameAll(l.mount.bounds);
+      if (!l.mount!.bounds.isEmpty()) this.explorer.frameAll(l.mount!.bounds);
       this.ui.live.announce(l.panel.text.showing(level.label));
       return;
     }
+    if (l.place === null && !this.mountLevel(l, level, true)) return;
     l.place = chosen.place.id;
     this.refreshPoiLabels();
     const at = R(node.position.x, node.position.y, nodeDisplayZ(node, b.floors.find((f) => f.id === node.floorId)).z);
     this.explorer.frameAll(new Box3().setFromCenterAndSize(at, new Vector3(LEVEL_PLACE_FRAME_M, LEVEL_PLACE_FRAME_H_M, LEVEL_PLACE_FRAME_M)));
-    this.ui.live.announce(l.panel.text.showing(chosen.place.label));
+    const text = l.panel.text;
+    this.ui.live.announce(text.showing(chosen.place.kind === "toilet" ? text.referenceArea(chosen.place.label) : chosen.place.label));
   }
 
   private dropLevelMount(l: LevelsSession): void {

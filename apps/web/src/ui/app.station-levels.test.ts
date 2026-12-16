@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { readFileSync } from "node:fs";
 import { URL as NodeURL } from "node:url";
 import { parseStationFiles, type Edge, type Floor, type Node as GraphNode, type Poi, type StationBundle } from "@gteki/schema";
-import { createRouter, floorDisplayName } from "@gteki/navigation";
+import { createRouter, floorDisplayName, nodeDisplayZ } from "@gteki/navigation";
 import type { StationLevel } from "../explorer/stationLevels.ts";
 
 /** Per-test overrides of the level module; null runs the real derivation and overlay. */
@@ -125,11 +125,17 @@ function expectLabelsOn(bundle: StationBundle, shown: StationBundle, level: Stat
   }
 }
 const meanHeight = (l: StationLevel) => l.points.reduce((sum, p) => sum + p.y, 0) / l.points.length;
-/** The place select's order: gates, then platforms, then exits; nothing else is a place. */
-const PLACE_ORDER: Record<string, number> = { ticket_gate: 0, platform: 1, exit: 2 };
-/** The gates, platforms and exits `level` labels (its own POI copies), in the select's order. */
+/** The place select's order: gates, then platforms, exits, lifts and toilets; nothing else (no door, shop…) is a place. */
+const PLACE_ORDER: Record<string, number> = { ticket_gate: 0, platform: 1, exit: 2, elevator: 3, toilet: 4 };
+/** The places `level` labels (its own POI copies, none placed only by an approximate point), in the select's order. */
 const placesOn = (bundle: StationBundle, level: StationLevel) =>
-  real.stationLevelPois(bundle, level).filter((p) => p.category in PLACE_ORDER).sort((x, y) => PLACE_ORDER[x.category]! - PLACE_ORDER[y.category]!);
+  real.stationLevelPois(bundle, level).filter((p) => p.category in PLACE_ORDER && !p.approximatePosition)
+    .sort((x, y) => PLACE_ORDER[x.category]! - PLACE_ORDER[y.category]!);
+/** The select's group headings per category, in both languages. */
+const PLACE_HEADING: Record<"ja" | "en", Record<string, string>> = {
+  ja: { ticket_gate: "改札", platform: "ホーム", exit: "出口", elevator: "エレベーター", toilet: "トイレ（位置の目安）" },
+  en: { ticket_gate: "Gates", platform: "Platforms", exit: "Exits", elevator: "Lifts", toilet: "Toilets (reference area only)" },
+};
 const placeSelect = (a: Harness) => rail(a)!.querySelector<HTMLSelectElement>(".levels-place")!;
 const choosePlace = (a: Harness, value: string) => {
   placeSelect(a).value = value;
@@ -311,7 +317,7 @@ describe("station levels in the shell", () => {
     expect(connectors(station.bundle)).toBe(before);
   });
 
-  it.each(STATIONS)("$key: the place select zooms to a level's own gates, platforms and exits, and only views", async (station) => {
+  it.each(STATIONS)("$key: the place select zooms to a level's own gates, platforms, exits, lifts and toilets, and only views", async (station) => {
     const a = app(station);
     const before = connectors(station.bundle);
     const router = a.s.router;
@@ -331,10 +337,14 @@ describe("station levels in the shell", () => {
     expect(select.options[0]!.value).toBe("");
     expect(select.options[0]!.textContent).toMatch(/^改札.*を拡大$/);
     const options = [...select.options].slice(1);
-    // Verified only: exactly the level's labelled gates/platforms/exits, each once, in order; the legend agrees.
+    // Verified only: exactly the level's labelled gates/platforms/exits/lifts/toilets, each once, in order; the legend agrees.
     expect(options.map((o) => o.value)).toEqual(expected.map((p) => p.id));
     expect(new Set(options.map((o) => o.value)).size).toBe(options.length);
     const category = (id: string) => station.bundle.pois.find((p) => p.id === id)!.category;
+    // One group per kind present, in order, each under its own truthful heading.
+    const groups = [...select.querySelectorAll("optgroup")];
+    expect(groups.map((g) => g.label)).toEqual([...new Set(expected.map((p) => p.category))].map((c) => PLACE_HEADING.ja[c]));
+    for (const g of groups) for (const o of g.querySelectorAll("option")) expect(g.label).toBe(PLACE_HEADING.ja[category(o.value)]);
     expect(options.filter((o) => category(o.value) === "ticket_gate").length).toBe(target.gates);
     expect(options.filter((o) => category(o.value) === "exit").length).toBe(target.exits);
     // Search-only gates and exits (no connector) are never promoted to places.
@@ -373,9 +383,9 @@ describe("station levels in the shell", () => {
     expect(rail(a)).toBe(panel);
     expect(pressed(a)).toEqual([target.id]);
 
-    // The reset option frames the whole level again and the label is no longer held.
+    // The reset option frames the whole level again (the same frame) and the label is no longer held.
     choosePlace(a, "");
-    expect(a.explorer.frameAll.mock.lastCall?.[0]).toBe(levelBox);
+    expect(a.explorer.frameAll.mock.lastCall?.[0]).toEqual(levelBox);
     expect(selectedLabels(a)).not.toContain(pick.value);
     expect(a.ui.live.announce).toHaveBeenLastCalledWith(`${target.label}を表示中`);
 
@@ -412,6 +422,9 @@ describe("station levels in the shell", () => {
     a.ui.langBtn.click();
     expect(placeSelect(a).value).toBe(place);
     expect(placeSelect(a).options[0]!.textContent).toMatch(/^Zoom to an? /);
+    // The group headings switch language too, still one per kind present.
+    expect([...placeSelect(a).querySelectorAll("optgroup")].map((g) => g.label))
+      .toEqual([...new Set(placesOn(shinjuku.bundle, target).map((p) => p.category))].map((c) => PLACE_HEADING.en[c]));
     expect(selectedLabels(a)).toContain(place);
     const label = a.explorer.showPois.mock.lastCall![1] as (p: Poi) => string;
     expect(placeSelect(a).selectedOptions[0]!.textContent).toBe(label(labelled(a)!.pois.find((p) => p.id === place)!));
@@ -429,6 +442,91 @@ describe("station levels in the shell", () => {
     expect(a.s.destination).toBe(pick("poi:platform:oedo"));
   });
 
+  it("a real public lift on several levels zooms on each level's own connector at its own height; toilets are reference areas", async () => {
+    // Public lifts the real data lists as a place on more than one level, across both stations.
+    const shared = STATIONS.flatMap((station) => {
+      const on = new Map<string, StationLevel[]>();
+      for (const level of real.stationLevels(station.bundle, "ja")) {
+        for (const p of placesOn(station.bundle, level)) if (p.category === "elevator") on.set(p.id, [...(on.get(p.id) ?? []), level]);
+      }
+      return [...on].filter(([, levels]) => levels.length > 1).map(([id, levels]) => ({ station, id, levels }));
+    });
+    expect(shared.length).toBeGreaterThan(0);
+    const { station, id, levels } = shared[0]!;
+    const a = app(station);
+    const router = a.s.router;
+    const before = connectors(station.bundle);
+    await openRail(a);
+    const category = (poiId: string) => station.bundle.pois.find((p) => p.id === poiId)!.category;
+    const heights: number[] = [];
+    for (const level of levels) {
+      floorButtons(a).find((b) => b.dataset.level === level.id)!.click();
+      const select = placeSelect(a);
+      const options = [...select.options].slice(1);
+      expect(options.map((o) => o.value)).toEqual(placesOn(station.bundle, level).map((p) => p.id));
+      // The lift sits after every gate, platform and exit, under its own heading, named as its map label.
+      const lift = options.find((o) => o.value === id)!;
+      expect((lift.parentElement as HTMLOptGroupElement).label).toBe("エレベーター");
+      const at = options.indexOf(lift);
+      for (const o of options.slice(at)) expect(["elevator", "toilet"]).toContain(category(o.value));
+      const label = a.explorer.showPois.mock.lastCall![1] as (p: Poi) => string;
+      expect(lift.textContent).toBe(label(labelled(a)!.pois.find((p) => p.id === id)!));
+      // Many kinds still make one short prompt.
+      const kinds = new Set(options.map((o) => category(o.value)));
+      if (kinds.size > 3) expect(select.options[0]!.textContent).toMatch(/^[^・]+・[^・]+などを拡大$/);
+
+      choosePlace(a, id);
+      // This level's own first connector: on one of its floors, never the lift's stop on another storey.
+      const copy = real.stationLevelPois(station.bundle, level).find((p) => p.id === id)!;
+      const node = station.bundle.nodes.find((n) => n.id === copy.connectorNodeIds[0])!;
+      expect(level.id.split("+")).toContain(node.floorId);
+      const box = a.explorer.frameAll.mock.lastCall?.[0] as THREE.Box3;
+      const center = box.getCenter(new THREE.Vector3());
+      expect(center.x).toBeCloseTo(node.position.x);
+      expect(center.z).toBeCloseTo(-node.position.y);
+      // Camera height from the real data: the node's display height on its own floor.
+      expect(center.y).toBeCloseTo(nodeDisplayZ(node, station.bundle.floors.find((f) => f.id === node.floorId)).z);
+      heights.push(center.y);
+      expect(selectedLabels(a)).toContain(id);
+      expect(a.ui.live.announce).toHaveBeenLastCalledWith(`${lift.textContent}を表示中`);
+    }
+    // The same lift is framed at a different height on different storeys.
+    expect(new Set(heights.map((h) => h.toFixed(1))).size).toBeGreaterThan(1);
+
+    // English: the lift's heading and name switch, the choice and camera stay.
+    const frames = a.explorer.frameAll.mock.calls.length;
+    a.ui.langBtn.click();
+    expect(placeSelect(a).value).toBe(id);
+    expect((placeSelect(a).selectedOptions[0]!.parentElement as HTMLOptGroupElement).label).toBe("Lifts");
+    const enLabel = a.explorer.showPois.mock.lastCall![1] as (p: Poi) => string;
+    expect(placeSelect(a).selectedOptions[0]!.textContent).toBe(enLabel(labelled(a)!.pois.find((p) => p.id === id)!));
+    expect(a.explorer.frameAll.mock.calls.length).toBe(frames);
+
+    // Toilets, where a level lists one: a reference area only (no door, entry, guidance or step-free claim).
+    const toiletLevel = real.stationLevels(station.bundle, "en").find((l) => placesOn(station.bundle, l).some((p) => p.category === "toilet"));
+    if (toiletLevel) {
+      floorButtons(a).find((b) => b.dataset.level === toiletLevel.id)!.click();
+      const toilet = [...placeSelect(a).options].find((o) => o.value && category(o.value) === "toilet")!;
+      const heading = (toilet.parentElement as HTMLOptGroupElement).label;
+      expect(heading).toBe("Toilets (reference area only)");
+      expect(heading).not.toMatch(/door|entr|step|accessib|route|guid/i);
+      choosePlace(a, toilet.value);
+      expect(a.ui.live.announce).toHaveBeenLastCalledWith(`Showing the area around ${toilet.textContent} (reference only)`);
+      expect(selectedLabels(a)).toContain(toilet.value);
+    }
+    expect(PLACE_HEADING.ja.toilet).not.toMatch(/入口|出入口|ドア|段差|バリアフリー|案内/);
+
+    // View only throughout.
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+    expect(a.explorer.showRoute).not.toHaveBeenCalled();
+    expect(a.s.origin).toBeNull();
+    expect(a.s.destination).toBeNull();
+    expect(a.s.route).toBeNull();
+    expect(a.s.router).toBe(router);
+    expect(a.s.loaded!.bundle).toBe(station.bundle);
+    expect(connectors(station.bundle)).toBe(before);
+  });
+
   it("the search entry takes the overview back: the levels close with every label, and the planner opens", async () => {
     const a = app();
     await openRail(a);
@@ -441,6 +539,93 @@ describe("station levels in the shell", () => {
     expect(a.root.dataset.panel).toBe("open");
     expect(labelled(a)).toBe(shinjuku.bundle);
     expect(a.explorer.setPanel).toHaveBeenLastCalledWith(a.ui.panel);
+  });
+
+  it("a zoomed place redraws the highlight at the close-up scale once, keeps it place to place and restores the whole floor", async () => {
+    const a = app();
+    const mounts: { detail: unknown; disposed: boolean }[] = [];
+    hooks.mount = (...args: unknown[]) => {
+      const m = (real.mountStationLevel as (...x: unknown[]) => { bounds: THREE.Box3; dispose(): void })(...args);
+      const rec = { detail: args[3], disposed: false };
+      mounts.push(rec);
+      return { bounds: m.bounds, dispose: () => { rec.disposed = true; m.dispose(); } };
+    };
+    const overlays = () => a.explorer.scene.children.filter((o) => o.userData.gtekiOverlay === "station-level");
+    await openRail(a);
+    const levels = real.stationLevels(shinjuku.bundle, "ja");
+    const target = levels.find((l) => placesOn(shinjuku.bundle, l).length > 1)!;
+    const [first, second] = placesOn(shinjuku.bundle, target);
+    floorButtons(a).find((b) => b.dataset.level === target.id)!.click();
+    const levelBox = (a.explorer.frameAll.mock.lastCall?.[0] as THREE.Box3).clone();
+    expect(mounts.map((m) => m.detail)).toEqual([false]);
+
+    // Entering a place: one close-up redraw of the same level, the whole-floor one freed; the frame is the place's.
+    choosePlace(a, first!.id);
+    expect(mounts.map((m) => m.detail)).toEqual([false, true]);
+    expect(mounts.map((m) => m.disposed)).toEqual([true, false]);
+    expect(overlays().length).toBe(1);
+    expect(overlays()[0]!.name).toBe(`gteki:station-level:${target.id}`);
+    const box = a.explorer.frameAll.mock.lastCall?.[0] as THREE.Box3;
+    expect(box.getSize(new THREE.Vector3()).x).toBeCloseTo(22);
+    expect(selectedLabels(a)).toContain(first!.id);
+    // Place to place: no redraw.
+    choosePlace(a, second!.id);
+    expect(mounts.length).toBe(2);
+    expect(selectedLabels(a)).toContain(second!.id);
+    // The reset: the same whole-floor map and frame as before the zoom.
+    choosePlace(a, "");
+    expect(mounts.map((m) => m.detail)).toEqual([false, true, false]);
+    expect(mounts.map((m) => m.disposed)).toEqual([true, true, false]);
+    expect(overlays().length).toBe(1);
+    expect(a.explorer.frameAll.mock.lastCall?.[0]).toEqual(levelBox);
+    expect(selectedLabels(a)).not.toContain(second!.id);
+    // Another level after a zoom starts whole-floor; a language switch keeps the zoomed place's close-up as it is.
+    choosePlace(a, first!.id);
+    a.ui.langBtn.click();
+    expect(mounts.length).toBe(4);
+    expect(selectedLabels(a)).toContain(first!.id);
+    const other = levels.find((l) => l.id !== target.id)!;
+    floorButtons(a).find((b) => b.dataset.level === other.id)!.click();
+    expect(mounts.at(-1)!.detail).toBe(false);
+    expect(mounts.filter((m) => !m.disposed).length).toBe(1);
+    expect(overlays().length).toBe(1);
+    // A view only: no avatar, route or endpoint change.
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+    expect(a.explorer.showRoute).not.toHaveBeenCalled();
+    // The one clear is the language switch's recompute of the (empty) route.
+    expect(a.explorer.clearRoute).toHaveBeenCalledTimes(1);
+    expect(a.s.origin).toBeNull();
+    expect(a.s.destination).toBeNull();
+    expect(a.s.route).toBeNull();
+  });
+
+  it("a close-up that fails to draw leaves no highlight, held label or leak, and falls back to All floors", async () => {
+    const a = app();
+    const toast = vi.spyOn(a, "toast").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const baseline = countObjects(a.explorer.scene);
+    await openRail(a);
+    const target = real.stationLevels(shinjuku.bundle, "ja").find((l) => placesOn(shinjuku.bundle, l).length > 0)!;
+    floorButtons(a).find((b) => b.dataset.level === target.id)!.click();
+    expect(countObjects(a.explorer.scene)).toBeGreaterThan(baseline);
+    hooks.mount = (...args: unknown[]) => {
+      if (args[3] === true) throw new Error("no close-up");
+      return (real.mountStationLevel as (...x: unknown[]) => unknown)(...args);
+    };
+    const frames = a.explorer.frameAll.mock.calls.length;
+    const place = placesOn(shinjuku.bundle, target)[0]!.id;
+    choosePlace(a, place);
+    expect(toast).toHaveBeenCalledWith("階層を開けませんでした", 5000);
+    expect(countObjects(a.explorer.scene)).toBe(baseline);
+    expect(pressed(a)).toEqual(["all"]);
+    expect(labelled(a)).toBe(shinjuku.bundle);
+    expect(selectedLabels(a)).not.toContain(place);
+    expect(a.explorer.frameAll.mock.calls.length).toBe(frames);
+    expect(rail(a)).not.toBeNull();
+    // The level still opens whole-floor afterwards.
+    floorButtons(a).find((b) => b.dataset.level === target.id)!.click();
+    expect(pressed(a)).toEqual([target.id]);
+    expect(countObjects(a.explorer.scene)).toBeGreaterThan(baseline);
   });
 
   it("a level whose highlight fails falls back to All floors with every label", async () => {
@@ -640,6 +825,8 @@ describe("station levels in the shell", () => {
     const en = real.stationLevels(base, "en");
     expect(floorButtons(a).map((b) => b.textContent)).toEqual(en.map((l) => l.label));
     expect(placeSelect(a).value).toBe(gate.id);
+    // The relabelled places are still the base level's own (lifts and toilets included), with no preview entry.
+    expect([...placeSelect(a).options].slice(1).map((o) => o.value)).toEqual(placesOn(base, en.find((l) => l.id === target.id)!).map((p) => p.id));
     expect(labelled(a)!.pois.map((p) => p.id)).toEqual(real.stationLevelPois(base, en.find((l) => l.id === target.id)!).map((p) => p.id));
     for (const o of [...placeSelect(a).options]) expect(o.textContent).not.toContain(PREVIEW_EN);
 

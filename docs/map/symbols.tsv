@@ -2402,9 +2402,14 @@ findOnPath	function	tools/box-idle.mjs
 isOrbStackContext	function	tools/box-idle.mjs
 isVmIdle	function	tools/box-idle.mjs
 parseIgnoreList	function	tools/box-idle.mjs
+GuideCoverage	interface	tools/coverage-matrix/journeys.ts
+GuideGap	interface	tools/coverage-matrix/journeys.ts
+GuidePaths	interface	tools/coverage-matrix/journeys.ts
 StationJourneys	interface	tools/coverage-matrix/journeys.ts
 formatJourneys	function	tools/coverage-matrix/journeys.ts
+guideCoverage	function	tools/coverage-matrix/journeys.ts
 journeys	function	tools/coverage-matrix/journeys.ts
+loadGuidePaths	function	tools/coverage-matrix/journeys.ts
 CoverageRow	interface	tools/coverage-matrix/report.ts
 checkMatrix	function	tools/coverage-matrix/report.ts
 coverageRows	function	tools/coverage-matrix/report.ts

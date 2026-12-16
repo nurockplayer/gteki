@@ -84,6 +84,15 @@ const SIZE = {
   tick: 1.2,
 } as const;
 
+/**
+ * Close-up sizes while one place is zoomed to (a ~22 m view): the whole-floor sizes would cover the very walls and
+ * machines around it, so passage widths and rail offsets shrink to about a quarter and the point marks (vertical
+ * access, exits, gates) to about three eighths, on the same centrelines with the same proportions.
+ */
+const DETAIL_LINE = new Set<keyof typeof SIZE>(["casing", "core", "corePaid"]);
+const DETAIL_SIZE = Object.fromEntries(Object.entries(SIZE).map(([key, m]) =>
+  [key, m * (DETAIL_LINE.has(key as keyof typeof SIZE) ? 0.24 : 0.37)])) as Record<keyof typeof SIZE, number>;
+
 /** Height of the overlay above the walking surface. */
 const LIFT = 0.08;
 /** Vertical access nodes closer than this (plan metres, and within VERTICAL_MERGE_DY in height) are one point. */
@@ -465,9 +474,11 @@ function frame(points: readonly THREE.Vector3[]): THREE.Box3 {
 
 /**
  * Adds the selected level's floor-plan highlight to `scene` (one group, three draws) and returns its world frame.
+ * `detail` draws it at the close-up scale for a zoomed place (same geometry, colours, order and frame, narrower marks).
  * Nothing else in the scene is touched; `dispose()` removes the group and frees its GPU resources.
  */
-export function mountStationLevel(scene: THREE.Scene, bundle: StationBundle, level: StationLevel): { bounds: THREE.Box3; dispose(): void } {
+export function mountStationLevel(scene: THREE.Scene, bundle: StationBundle, level: StationLevel, detail = false): { bounds: THREE.Box3; dispose(): void } {
+  const size: Record<keyof typeof SIZE, number> = detail ? DETAIL_SIZE : SIZE;
   const built = derive(bundle).find((l) => l.id === level.id);
   const group = new THREE.Group();
   group.name = `gteki:station-level:${level.id}`;
@@ -481,35 +492,35 @@ export function mountStationLevel(scene: THREE.Scene, bundle: StationBundle, lev
     const lines: number[] = [];
     const ends = new Map<string, { at: THREE.Vector3; paid: boolean }>();
     for (const t of built.traces) {
-      ribbon(casing, t.pts, SIZE.casing);
-      rails(lines, t.pts, SIZE.casing);
+      ribbon(casing, t.pts, size.casing);
+      rails(lines, t.pts, size.casing);
       for (const p of [t.pts[0]!, t.pts[t.pts.length - 1]!]) {
         const key = `${p.x},${p.y},${p.z}`;
         const previous = ends.get(key);
         ends.set(key, { at: p, paid: (previous?.paid ?? true) && t.paid });
       }
     }
-    for (const { at } of ends.values()) disc(casing, at, SIZE.casing);
+    for (const { at } of ends.values()) disc(casing, at, size.casing);
     // Paid first, so a public passage reads on top where the two meet.
     for (const paid of [true, false]) {
       cores.color.set(paid ? COLOR.corePaid : COLOR.core);
-      const half = paid ? SIZE.corePaid : SIZE.core;
+      const half = paid ? size.corePaid : size.core;
       for (const t of built.traces) if (t.paid === paid) ribbon(cores, t.pts, half);
       for (const end of ends.values()) if (end.paid === paid) disc(cores, end.at, half, 12);
     }
     for (const v of built.verticals) {
-      disc(casing, v.at, SIZE.verticalBack);
+      disc(casing, v.at, size.verticalBack);
       cores.color.set(v.paid ? COLOR.verticalPaid : COLOR.vertical);
-      square(cores, v.at, SIZE.vertical);
-      lines.push(v.at.x, v.at.y - SIZE.tick, v.at.z, v.at.x, v.at.y + SIZE.tick, v.at.z);
+      square(cores, v.at, size.vertical);
+      lines.push(v.at.x, v.at.y - size.tick, v.at.z, v.at.x, v.at.y + size.tick, v.at.z);
     }
     // Gates under exits, so an exit ring stays whole where both share a node.
     for (const kind of ["gate", "exit"] as const) {
       cores.color.set(kind === "exit" ? COLOR.exit : COLOR.gate);
       for (const a of built.anchors) {
         if (a.kind !== kind) continue;
-        if (kind === "exit") { disc(casing, a.at, SIZE.exitBack, 24); annulus(cores, a.at, SIZE.exitIn, SIZE.exitOut); }
-        else { square(casing, a.at, SIZE.gateBack); squareRing(cores, a.at, SIZE.gateIn, SIZE.gateOut); }
+        if (kind === "exit") { disc(casing, a.at, size.exitBack, 24); annulus(cores, a.at, size.exitIn, size.exitOut); }
+        else { square(casing, a.at, size.gateBack); squareRing(cores, a.at, size.gateIn, size.gateOut); }
       }
     }
 

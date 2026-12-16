@@ -24,16 +24,25 @@ export type LevelText = {
   empty: string;
   showing: (label: string) => string;
   showingAll: string;
-  /** The place select's name, its optgroup heading for platforms, and its reset option for the kinds listed. */
+  /** The place select's name, its optgroup headings for platforms, lifts and toilets, and its reset option for the kinds listed. */
   placeList: string;
   platforms: string;
+  elevators: string;
+  /** Toilets are a reference location only: no surveyed door, entry, guidance or step-free claim. */
+  toilets: string;
+  /** What is announced for a toilet zoomed to: the area around its label, for reference. */
+  referenceArea: (label: string) => string;
   placePrompt: (kinds: readonly LevelPlaceKind[]) => string;
 };
 
-export type LevelPlaceKind = "gate" | "platform" | "exit";
-/** One gate, platform or exit labelled on the shown level: its POI id and its label as drawn on the map. */
+export type LevelPlaceKind = "gate" | "platform" | "exit" | "elevator" | "toilet";
+/** One gate, platform, exit, lift or toilet labelled on the shown level: its POI id and its label as drawn on the map. */
 export type LevelPlace = { id: string; label: string; kind: LevelPlaceKind };
-const PLACE_KINDS: readonly LevelPlaceKind[] = ["gate", "platform", "exit"];
+const PLACE_KINDS: readonly LevelPlaceKind[] = ["gate", "platform", "exit", "elevator", "toilet"];
+/** More kinds than this and the reset option names the first two and "others" (it stays one short line on a phone). */
+const PROMPT_KINDS_MAX = 3;
+const KIND_JA: Record<LevelPlaceKind, string> = { gate: "改札", platform: "ホーム", exit: "出口", elevator: "エレベーター", toilet: "トイレ" };
+const KIND_EN: Record<LevelPlaceKind, string> = { gate: "gate", platform: "platform", exit: "exit", elevator: "lift", toilet: "toilet" };
 
 /** Entry and panel text. The entry label is kept short and distinct from the store directory (百貨店フロア). */
 export const LEVEL_TEXT: Record<Lang, LevelText> = {
@@ -54,9 +63,14 @@ export const LEVEL_TEXT: Record<Lang, LevelText> = {
     empty: "この駅で表示できる階層はまだありません。",
     showing: (label) => `${label}を表示中`,
     showingAll: "全フロアを表示中",
-    placeList: "この階の改札・ホーム・出口",
+    placeList: "この階の場所",
     platforms: "ホーム",
-    placePrompt: (kinds) => `${kinds.map((k) => ({ gate: "改札", platform: "ホーム", exit: "出口" })[k]).join("・")}を拡大`,
+    elevators: "エレベーター",
+    toilets: "トイレ（位置の目安）",
+    referenceArea: (label) => `${label}付近（位置の目安）`,
+    placePrompt: (kinds) => kinds.length > PROMPT_KINDS_MAX
+      ? `${kinds.slice(0, 2).map((k) => KIND_JA[k]).join("・")}などを拡大`
+      : `${kinds.map((k) => KIND_JA[k]).join("・")}を拡大`,
   },
   en: {
     title: "Levels",
@@ -75,11 +89,17 @@ export const LEVEL_TEXT: Record<Lang, LevelText> = {
     empty: "No levels to show for this station yet.",
     showing: (label) => `Showing ${label}`,
     showingAll: "Showing all floors",
-    placeList: "Gates, platforms and exits on this level",
+    placeList: "Places on this level",
     platforms: "Platforms",
+    elevators: "Lifts",
+    toilets: "Toilets (reference area only)",
+    referenceArea: (label) => `the area around ${label} (reference only)`,
     placePrompt: (kinds) => {
-      const list = kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} or ${kinds.at(-1)}` : kinds[0] ?? "place";
-      return `Zoom to ${list.startsWith("e") ? "an" : "a"} ${list}`;
+      const words = kinds.map((k) => KIND_EN[k]);
+      const list = words.length > PROMPT_KINDS_MAX
+        ? `${words.slice(0, 2).join(", ")} or other place`
+        : words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words[0] ?? "place";
+      return `Zoom to ${/^[aeiou]/.test(list) ? "an" : "a"} ${list}`;
     },
   },
 };
@@ -153,7 +173,7 @@ export class StationLevelPanel {
     this.nav = node("div", "levels-nav");
     this.nav.setAttribute("role", "group");
     this.nav.append(this.allBtn, this.list);
-    // One native select for the shown level's gates, platforms and exits; its first option shows the whole level.
+    // One native select for the shown level's gates, platforms, exits, lifts and toilets; its first option shows the whole level.
     this.placeSelect = node("select", "levels-place");
     this.placeSelect.addEventListener("change", () => this.opts.onPlace?.(this.placeSelect.value || null));
     this.el.append(head, this.nav, this.placeSelect, this.empty, this.legend, this.scope);
@@ -168,7 +188,7 @@ export class StationLevelPanel {
   }
 
   /**
-   * The shown level's gates, platforms and exits (gates first, then platforms, then exits; each id once), with
+   * The shown level's places (gates, then platforms, exits, lifts and toilets; each id once), with
    * `selected` chosen when listed, else the whole level. No places hides the select. Never calls back.
    */
   setPlaces(places: readonly LevelPlace[], selected: string | null = null): void {
@@ -324,7 +344,7 @@ export class StationLevelPanel {
     select.setAttribute("aria-label", t.placeList);
     const reset = node("option", undefined, t.placePrompt(kinds));
     reset.value = "";
-    const heading: Record<LevelPlaceKind, string> = { gate: t.gates, platform: t.platforms, exit: t.exits };
+    const heading: Record<LevelPlaceKind, string> = { gate: t.gates, platform: t.platforms, exit: t.exits, elevator: t.elevators, toilet: t.toilets };
     select.replaceChildren(reset, ...kinds.map((kind) => {
       const group = node("optgroup");
       group.label = heading[kind];
