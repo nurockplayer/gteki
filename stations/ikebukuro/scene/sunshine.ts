@@ -451,14 +451,20 @@ function buildStreetFrontage(ctx: SceneContext) {
   const { THREE } = ctx;
   /** The facade's own wall colour, which the shutters take. */
   const wall = "#70695f";
-  const finishes = ["lobby", "shutter", "service"] as const;
   const accents = { lobby: "#404650", shutter: wall, service: "#424e48" } as const;
-  const cell = ctx.quality === "low" ? 256 : 512;
-  // Lobby, shutter and service cells, then the bay plate sheet.
-  const cols = 2, plateCell = 3;
+  // One cell per shuttered bay with its number plate painted on the shutter box, so a plate costs no geometry; the
+  // lobby and service cells follow. Same canvas size as before, the cells share it.
+  // Each shuttered bay's width (m), in face order, so its plate is painted at its true size.
+  const widths = STREET_FRONTAGE.flatMap(([a, b, bays]) => bays.filter((finish) => finish === "shutter")
+    .map(() => Math.hypot(b[0] - a[0], b[1] - a[1]) / bays.length));
+  const labels = bayPlateLabels(widths.length);
+  const cells = [...labels.map((label, i) => ["shutter", label, widths[i]!] as const), ["lobby", "", 0] as const,
+    ["service", "", 0] as const];
+  const cols = Math.ceil(Math.sqrt(cells.length));
+  const size = ctx.quality === "low" ? 512 : 1024;
+  const cell = Math.floor(size / cols);
   const canvas = document.createElement("canvas");
-  canvas.width = cell * cols;
-  canvas.height = cell * 2;
+  canvas.width = canvas.height = size;
   const ink = canvas.getContext("2d")!;
   const rect = (x: number, y: number, w: number, h: number, fill: string | CanvasGradient) => {
     ink.fillStyle = fill;
@@ -487,7 +493,7 @@ function buildStreetFrontage(ctx: SceneContext) {
   };
   // The shutter's rect in the 320-unit cell: below the fascia band, between the facade's side margins.
   const shutterBox = { x: 11, y: 66, w: 298, h: 243 };
-  finishes.forEach((finish, i) => {
+  cells.forEach(([finish, label, width], i) => {
     ink.setTransform(cell / 320, 0, 0, cell / 320, (i % cols) * cell, Math.floor(i / cols) * cell);
     // Fascia and mullions share the existing facade's horizontal band.
     const band = 51;
@@ -504,6 +510,9 @@ function buildStreetFrontage(ctx: SceneContext) {
     } else if (finish === "shutter") {
       const { x, y, w, h } = shutterBox;
       paintShutter(ink, x, y, w, h, wall, Math.round(h / 320 * 3.4 / SHUTTER_SLAT_M));
+      // The plate on the shutter box, 5 cm in from the right-hand rail; the cell spans the bay's width by 3.4 m.
+      const pw = BAY_PLATE_M.width / width * 320, ph = BAY_PLATE_M.height / 3.4 * 320;
+      paintBayPlate(ink, x + w - w * 0.025 - 0.05 / width * 320 - pw, y + h * SHUTTER_HOOD / 2 - ph / 2, pw, ph, label);
     } else {
       glaze(11, 72, 298, 37, false);
       rect(11, 115, 298, 195, "#44494a");
@@ -511,25 +520,16 @@ function buildStreetFrontage(ctx: SceneContext) {
       rect(212, 214, 26, 4, "#bfad8e");
     }
   });
-  // Bay plates, two across, numbered in face order.
-  const shutters = STREET_FRONTAGE.flatMap(([, , bays]) => bays).filter((finish) => finish === "shutter").length;
-  const labels = bayPlateLabels(shutters);
-  const plateRect = (slot: number) => [(slot % 2) * 160 + 5, Math.floor(slot / 2) * 60 + 3, 150, 55] as const;
-  ink.setTransform(cell / 320, 0, 0, cell / 320, (plateCell % cols) * cell, Math.floor(plateCell / cols) * cell);
-  rect(0, 0, 320, 320, wall);
-  labels.forEach((label, slot) => paintBayPlate(ink, ...plateRect(slot), label));
-  const toAtlas = (geometry: BufferGeometry, index: number, [x, y, w, h]: readonly [number, number, number, number] = [0, 0, 320, 320]) => {
+  const toAtlas = (geometry: BufferGeometry, index: number) => {
     const uv = geometry.getAttribute("uv");
     for (let v = 0; v < uv.count; v++) {
-      uv.setXY(v, ((index % cols) * cell + 0.5 + (x + uv.getX(v) * w) / 320 * (cell - 1)) / canvas.width,
-        1 - (Math.floor(index / cols) * cell + 0.5 + (y + (1 - uv.getY(v)) * h) / 320 * (cell - 1)) / canvas.height);
+      uv.setXY(v, ((index % cols) * cell + 0.5 + uv.getX(v) * (cell - 1)) / canvas.width,
+        1 - (Math.floor(index / cols) * cell + 0.5 + (1 - uv.getY(v)) * (cell - 1)) / canvas.height);
     }
   };
 
   // The context band runs from 32.5 + 2.8 m to 32.5 + 3.4 m.
   const top = 35.9;
-  // The plate sits on the shutter box, in from the right-hand rail.
-  const plateY = grade + (320 - shutterBox.y - shutterBox.h * SHUTTER_HOOD / 2) / 320 * (top - grade) - (grade + top) / 2;
   let plate = 0;
   const panels = STREET_FRONTAGE.flatMap(([a, b, bays]) => {
     const dx = b[0] - a[0], dz = b[1] - a[1];
@@ -540,13 +540,8 @@ function buildStreetFrontage(ctx: SceneContext) {
       const centre = (offset: number) => [a[0] + dx * t + Math.sin(yaw) * offset, (grade + top) / 2, a[1] + dz * t + Math.cos(yaw) * offset] as const;
       // Offset the face by 8 mm to resolve depth against the backing wall.
       const panel = new THREE.PlaneGeometry(length, top - grade).rotateY(yaw).translate(...centre(0.008));
-      toAtlas(panel, finishes.indexOf(finish));
-      if (finish !== "shutter") return [panel];
-      const rail = length * (320 - shutterBox.x - shutterBox.w) / 320;
-      const sign = new THREE.PlaneGeometry(BAY_PLATE_M.width, BAY_PLATE_M.height)
-        .translate(length / 2 - rail - 0.05 - BAY_PLATE_M.width / 2, plateY, 0).rotateY(yaw).translate(...centre(0.014));
-      toAtlas(sign, plateCell, plateRect(plate++));
-      return [panel, sign];
+      toAtlas(panel, finish === "shutter" ? plate++ : cells.findIndex(([f]) => f === finish));
+      return [panel];
     });
   });
   const geometry = mergeGeometries(panels)!;

@@ -434,10 +434,10 @@ describe("visual only", () => {
     for (const low of [false, true]) {
       const loaded = await loadShopKit(THREE, { ...host(all(low ? "low" : "high")), previewNext: true }, kit, closed, rows, low);
       const { group, stats } = loaded.build(THREE, env, toRenderer);
-      // Two door bays and one stall bay: three shutter quads and two plates, nothing else in the interior batch.
+      // Two door bays and one stall bay: three shutter quads, three fascia covers and two plates, nothing else.
       expect(loaded.placements).toHaveLength(3);
       expect(stats).toMatchObject({ signs: 0, bladeSigns: 0, aBoards: 0, directoryBoards: 0, spillDrawCalls: 0 });
-      if (!low) expect(stats.interiorTriangles).toBe(2 * (3 + 2));
+      if (!low) expect(stats.interiorTriangles).toBe(2 * (3 + 3 + 2));
       expect(group.getObjectByName("kit_shop_spill")).toBeUndefined();
       expect(group.getObjectByName("kit_shop_display_lamp")).toBeUndefined();
       expect(group.getObjectByName("kit_shop_signs")).toBeUndefined();

@@ -748,6 +748,16 @@ export async function loadShopKit(
             mapCell(curtain, shutterCell);
             tinted(curtain, new THREE.Color(shutter.wall).multiplyScalar(1 / new THREE.Color(SHUTTER_BASE).r));
             parts.push({ geometry: curtain, material, matrix });
+            // The piece's fascia band has no sign over it: cover it in a matte wall tone so the blank fascia reads as
+            // wall, not as a white lightbox that streaks across the polished floor.
+            const spec = pieces[p.piece]!;
+            const fascia = new THREE.PlaneGeometry(spec.bay_m, FASCIA_BAND_M);
+            fascia.translate(0, spec.glass_top_m + FASCIA_BAND_M / 2, SHUTTER_Z);
+            const fasciaUv = fascia.getAttribute("uv") as THREE_NS.BufferAttribute;
+            for (let i = 0; i < fasciaUv.count; i++) fasciaUv.setXY(i, 0.5, 1 - SHUTTER_HOOD / 3);
+            mapCell(fascia, shutterCell);
+            tinted(fascia, new THREE.Color(shutter.wall).multiplyScalar(0.85 / new THREE.Color(SHUTTER_BASE).r));
+            parts.push({ geometry: fascia, material, matrix });
             if (k === 0) {
               // The bay number plate on the shutter box, unscaled, toward the bay's right-hand rail.
               const plate = new THREE.PlaneGeometry(BAY_PLATE_M.width, BAY_PLATE_M.height);
