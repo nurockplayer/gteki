@@ -5,13 +5,15 @@
   display: none !important;
 }
 .survey-eye {
+  --eye-top: calc(var(--topbar-bottom, 58px + env(safe-area-inset-top)) + 6px);
+  --eye-plot-size: 172px;
   --eye-plate: #0a1b23e6;
   --eye-line: #deefef42;
   --eye-left: max(12px, env(safe-area-inset-left));
   --eye-right: max(12px, env(safe-area-inset-right));
   --eye-bottom: calc(12px + var(--credit-extra, 0px) + env(safe-area-inset-bottom));
   position: absolute; z-index: 3; inset: 0; overflow: hidden;
-  padding: calc(var(--topbar-bottom, 58px + env(safe-area-inset-top)) + 6px) var(--eye-right) 0 var(--eye-left);
+  padding: var(--eye-top) var(--eye-right) 0 var(--eye-left);
   touch-action: none; user-select: none; -webkit-user-select: none;
   cursor: grab; color: #f1f6f6; font-size: 13px; font-weight: 500; line-height: 1.35;
 }
@@ -49,6 +51,26 @@
   position: absolute; line-height: 1; font-size: 9px; font-weight: 750;
   text-shadow: 0 0 2px #061219, 0 0 3px #061219;
   transform: rotate(var(--north)) translateY(-15px) rotate(calc(-1 * var(--north)));
+}
+.survey-eye-plot {
+  position: absolute; top: var(--eye-top); right: var(--eye-right);
+  display: grid; justify-items: end; gap: 3px; pointer-events: none;
+}
+.survey-eye-plot canvas {
+  width: var(--eye-plot-size); height: auto;
+  border-radius: 6%; box-shadow: 0 3px 14px #02131b33;
+}
+.survey-eye-plot button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+  padding: 0 12px; cursor: pointer; pointer-events: auto;
+  font-size: 12px; font-weight: 650; white-space: nowrap;
+  border-radius: 24px; background: var(--eye-plate); border: 1px solid var(--eye-line);
+}
+.survey-eye-plot button[aria-pressed="true"] { color: #bef2ea; border-color: #a4e9e071; }
+.survey-eye-plot button:hover { background: #17343d; }
+.survey-eye-plot svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.survey-eye:has(.survey-eye-plot) :is(.survey-eye-bar, .survey-eye-boundary) {
+  max-width: calc(100% - 2 * (var(--eye-plot-size) + 8px));
 }
 .survey-eye-boundary:not(:empty) {
   margin-top: 8px; padding: 6px 14px; color: #ffdb9b; font-size: 12px; text-align: center; pointer-events: none;
@@ -88,6 +110,34 @@
   .survey-eye-note span { display: block; }
   .survey-eye-note span::before { content: none; }
   .survey-eye-tp { font-size: 11px; }
+}
+@media (max-width: 960px), (max-height: 540px) {
+  .survey-eye { --eye-plot-size: clamp(110px, 32vmin, 128px); }
+}
+@media (max-width: 800px) {
+  /* On narrow screens the inset starts below the header, alongside any boundary notice. */
+  .survey-eye-plot { position: static; float: right; margin: 8px 0 0 8px; }
+  .survey-eye:has(.survey-eye-plot) .survey-eye-bar { max-width: 100%; }
+  .survey-eye:has(.survey-eye-plot) .survey-eye-boundary:not(:empty) {
+    margin-left: 0; max-width: calc(100% - var(--eye-plot-size) - 8px);
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .survey-eye-plot { position: absolute; margin: 0; }
+  .survey-eye:has(.survey-eye-plot) .survey-eye-tip {
+    left: calc(var(--eye-left) + 124px); right: auto;
+    max-width: calc(100% - var(--eye-left) - var(--eye-right) - 132px - var(--eye-plot-size));
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 800px) {
+  .survey-eye:has(.survey-eye-plot) .survey-eye-bar {
+    margin-left: 0; max-width: calc(100% - var(--eye-plot-size) - 8px);
+  }
+}
+@media (orientation: landscape) and (max-height: 375px) {
+  .survey-eye:has(.survey-eye-plot canvas:not([hidden])) > a {
+    right: calc(var(--eye-right) + var(--eye-plot-size) + 8px);
+  }
 }
 @media (forced-colors: active) {
   .survey-eye-compass::before, .survey-eye-stick span { forced-color-adjust: none; background: Highlight; }

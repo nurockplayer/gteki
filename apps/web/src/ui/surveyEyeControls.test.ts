@@ -7,17 +7,18 @@ let controls: ReturnType<typeof surveyEyeControls>;
 afterEach(() => {
   controls?.dispose();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   document.body.replaceChildren();
 });
 
-function open(lang: "en" | "ja" = "en") {
+function open(lang: "en" | "ja" = "en", canvas?: HTMLCanvasElement) {
   document.body.innerHTML = '<main class="app"><div class="viewport"><canvas></canvas></div>' +
     '<div class="survey-tools"><button>View</button><a href="/source">PLATEAU</a></div></main>';
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   const host = document.querySelector<HTMLElement>(".viewport")!, opener = document.querySelector("button")!;
   opener.focus();
   const leave = vi.fn();
-  controls = surveyEyeControls(host, lang, leave);
+  controls = surveyEyeControls(host, lang, leave, canvas);
   const root = host.querySelector<HTMLElement>(".survey-eye")!, pad = root.querySelector<HTMLElement>(".survey-eye-stick")!;
   const capture = new Set<number>();
   root.setPointerCapture = id => { capture.add(id); };
@@ -131,6 +132,7 @@ it.each(["ja", "en"] as const)("presents a dated model, north and TP, and only a
   const { root, leave, opener } = open(lang);
   expect(root.textContent).toContain(lang === "ja" ? "経路案内ではありません" : "Not for navigation");
   expect(root.textContent).toContain("2023");
+  expect(root.querySelector(".survey-eye-plot")).toBeNull();
   expect(root.querySelector("a")!.getAttribute("href")).toBe("/source");
   const compass = root.querySelector<HTMLElement>('[role="img"]')!, status = root.querySelector('[role="status"]')!;
   controls.status(450, 27.54, false);
@@ -207,4 +209,53 @@ it("relabels an active view without moving focus from the language switch or rep
   expect(boundary.textContent).toContain("視点");
   expect(compass.getAttribute("aria-label")).toBe("方位 130°");
   expect(leave).not.toHaveBeenCalled();
+});
+
+it("keeps a north-up plan toggle independent of look gestures, motion, language and back", () => {
+  const canvas = document.createElement("canvas");
+  const { root, pad, capture, leave } = open("ja", canvas);
+  const toggle = root.querySelector<HTMLButtonElement>(".survey-eye-plot button")!;
+  expect(toggle.textContent).toContain("平面図");
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  expect(canvas.hidden).toBe(false);
+  expect(canvas.getAttribute("aria-label")).toContain("北");
+  point(pad, "pointerdown", 12, 50, 10);
+  point(toggle, "pointerdown", 13);
+  point(toggle, "pointerup", 13);
+  toggle.focus();
+  toggle.click();
+  expect(capture).toEqual(new Set([12]));
+  expect(controls.step(.04).forward).toBe(1);
+  controls.status(120, 27.91, true);
+  controls.relabel("en");
+  expect(document.activeElement).toBe(toggle);
+  expect(toggle.textContent).toContain("Floor plan");
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  expect(canvas.hidden).toBe(true);
+  expect(canvas.getAttribute("aria-label")).toContain("north up");
+  expect(root.querySelector('[role="status"]')!.textContent).toContain("cannot move");
+  expect(key("Space")).toBe(false);
+  toggle.click();
+  expect(canvas.hidden).toBe(false);
+  expect(leave).not.toHaveBeenCalled();
+  expect(key("Escape")).toBe(true);
+  expect(leave).toHaveBeenCalledOnce();
+});
+
+it("folds on short landscape screens until the user chooses a visibility", () => {
+  const compact = Object.assign(new EventTarget(), { matches: true });
+  vi.stubGlobal("matchMedia", () => compact);
+  const canvas = document.createElement("canvas");
+  const { root } = open("en", canvas);
+  const toggle = root.querySelector<HTMLButtonElement>(".survey-eye-plot button")!;
+  expect(canvas.hidden).toBe(true);
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  compact.matches = false;
+  compact.dispatchEvent(new Event("change"));
+  expect(canvas.hidden).toBe(false);
+  toggle.click();
+  compact.dispatchEvent(new Event("change"));
+  expect(canvas.hidden).toBe(true);
+  controls.dispose();
+  expect(canvas.isConnected).toBe(false);
 });

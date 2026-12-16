@@ -8,16 +8,18 @@ const copy = {
     model: "2023 測量モデル", note: "経路案内ではありません", back: "断面へ", exit: "断面へ戻る",
     keys: "WASD で視点移動 · ドラッグか矢印キーで見回す", touch: "左パッドで視点移動 · ドラッグで見回す",
     blocked: "この方向には視点を移動できません", bearing: "方位",
+    plan: "平面図", description: "北を上にした実測平面図。中央の点は視点、扇形は視線の向きです。",
   },
   en: {
     model: "2023 survey model", note: "Not for navigation", back: "Section", exit: "Back to section",
     keys: "WASD to move the view · Drag or use arrow keys to look", touch: "Pad to move the view · Drag to look",
     blocked: "The view cannot move farther in this direction", bearing: "Bearing",
+    plan: "Floor plan", description: "Measured floor plan, north up. The dot marks the camera and the fan shows its direction.",
   },
 };
 const keys = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
 
-export function surveyEyeControls(host: HTMLElement, lang: Lang, leave: () => void) {
+export function surveyEyeControls(host: HTMLElement, lang: Lang, leave: () => void, canvas?: HTMLCanvasElement) {
   const previous = document.activeElement;
   let t = copy[lang];
   const root = document.createElement("div");
@@ -47,6 +49,34 @@ export function surveyEyeControls(host: HTMLElement, lang: Lang, leave: () => vo
   const compass = root.querySelector<HTMLElement>(".survey-eye-compass")!;
   const elevation = root.querySelector(".survey-eye-tp")!, boundary = root.querySelector(".survey-eye-boundary")!;
   const controller = new AbortController(), { signal } = controller;
+  let toggle: HTMLButtonElement | undefined;
+  if (canvas) {
+    const plot = document.createElement("div");
+    plot.className = "survey-eye-plot";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 18 18"><path d="m2 4 5-2 4 2 5-2v12l-5 2-4-2-5 2zM7 2v12m4-10v12"/></svg><span></span>';
+    toggle = button;
+    // Retain the renderer’s backing resolution, size only the CSS box.
+    canvas.style.removeProperty("width");
+    canvas.style.removeProperty("height");
+    canvas.setAttribute("role", "img");
+    plot.append(button, canvas);
+    boundary.before(plot);
+    const compact = window.matchMedia?.("(orientation: landscape) and (max-height: 375px)");
+    let choice: boolean | undefined;
+    const sync = () => {
+      const visible = choice ?? !compact?.matches;
+      canvas.hidden = !visible;
+      button.setAttribute("aria-pressed", String(visible));
+    };
+    compact?.addEventListener("change", sync, { signal });
+    button.addEventListener("click", () => {
+      choice = !!canvas.hidden;
+      sync();
+    }, { signal });
+    sync();
+  }
   const held = new Set<string>();
   let stick: { id: number; x: number; y: number; radius: number } | undefined;
   let drag: { id: number; x: number; y: number; sensitivity: number } | undefined;
@@ -151,6 +181,10 @@ export function surveyEyeControls(host: HTMLElement, lang: Lang, leave: () => vo
     root.setAttribute("aria-label", [t.model, t.note, t.keys, t.touch].join(". "));
     back.setAttribute("aria-label", t.exit);
     back.lastElementChild!.textContent = t.back;
+    if (canvas && toggle) {
+      toggle.lastElementChild!.textContent = t.plan;
+      canvas.setAttribute("aria-label", t.description);
+    }
     model.data = t.model;
     note.lastElementChild!.textContent = t.note;
     tip.firstElementChild!.textContent = t.keys;

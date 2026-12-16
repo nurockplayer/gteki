@@ -6,6 +6,7 @@ import { surveyEyeControls } from "./surveyEyeControls.ts";
 import { inspectionFinishes } from "./surveyEyeFinish.ts";
 import { surveyEyeOcclusion } from "./surveyEyeOcclusion.ts";
 import { surveyEyeGround } from "./surveyEyeGround.ts";
+import { surveyEyePlot } from "./surveyEyePlot.ts";
 
 export function surveyLens(root: Object3D, envelope: BufferGeometry) {
   const section = root.children.find((o): o is Mesh<BufferGeometry> => o instanceof Mesh);
@@ -38,7 +39,12 @@ export function surveyLens(root: Object3D, envelope: BufferGeometry) {
       const paint = inspectionFinishes(first.y, yaw, ikebukuro, shadows.uniforms);
       surface.material = paint.floor;
       ceiling.material = paint.overhead;
-      const controls = surveyEyeControls(host, lang, leave);
+      // The inset reads the same measured surfaces and safe foot as the lens.
+      // Keep its canvas and cached cut local to this open view.
+      const canvas = document.createElement("canvas");
+      const plot = surveyEyePlot(section, ceiling, canvas, ikebukuro);
+      const controls = surveyEyeControls(host, lang, leave, plot.available ? canvas : undefined);
+      let plotFoot: Vector3 | undefined, plotYaw = NaN;
       const v = new Vector3();
       return {
         scene: field,
@@ -67,10 +73,17 @@ export function surveyLens(root: Object3D, envelope: BufferGeometry) {
           camera.position.copy(foot);
           camera.position.y += 1.58;
           controls.status(yaw * 180 / Math.PI, foot.y, blocked);
+          if (plot.available && !canvas.hidden && (plotYaw !== yaw || !plotFoot?.equals(foot))) {
+            plot.update(foot, yaw);
+            plotFoot = foot;
+            plotYaw = yaw;
+          }
           return camera;
         },
         dispose() {
           controls.dispose();
+          plot.dispose();
+          canvas.width = canvas.height = 0;
           paint.dispose();
           surface.material = ceiling.material = [];
         },
