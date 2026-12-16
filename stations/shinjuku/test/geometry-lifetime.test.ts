@@ -49,7 +49,7 @@ describe("station geometry lifetime", () => {
     expect(result.live).toBe(128); // #221: +3 render-only room floors (B1, B3, B6); vertical pass: +2 (risers, truss); #744: -24 coverage-portal quads, -6 level-B6 batches
     // #645 step 2c: lift-door clearances split two restricted boundaries (+5,184 B); the shaft-geometry
     // cut of the join:/return: pieces inside a stop square then removes 44,592 B.
-    expect(result.bytes).toBe(17311646); // #1975 (2026-12-05 JST): close the B3 seam with a two-sided upper panel (+280 B).
+    expect(result.bytes).toBe(17429246); // #1975 (2026-12-05 JST): close the B3 seam with a two-sided upper panel (+280 B).
     // #49 retains two clipped render-only shell batches: +217,498 B and +5,055 triangles
     // after #316 stopped letting surfaces below the runs suppress the shell.
     // #789 updates the expected buffers for the repaired display heights; the
@@ -63,7 +63,9 @@ describe("station geometry lifetime", () => {
     // #1391 (2026-11-17 JST): owned-roof linear lights; all other meshes unchanged.
     // #2029 (2026-12-07 JST): the B1 stair side panel and its stringers change geometry, with the same buffer sizes.
     // #2030 (2026-12-07 JST): fit the B3 guard frames and their signs around the escalator newels.
-    expect(result.geometryHash).toBe("654e133c89e8db0676faf146dff84d914b42dafc84f3d474422ac24db1f6698b");
+    // 2026-12-16 JST: gate-cabinet.ts replaces four rows of simple boxes: +117,600 B (17,311,646 -> 17,429,246),
+    // independently measured +1,680 triangles across both tiers. tachi-run: retired 66679, retained 0, live 128.
+    expect(result.geometryHash).toBe("73234e5d6910727bb30927fb695d374c065a259efe4d3b773dd10bf9e25783e4");
   }, 60_000);
 
   // #968: no closure defined inside assembleScene is reachable from the returned scene, so its scope (the

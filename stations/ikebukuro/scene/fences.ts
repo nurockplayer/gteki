@@ -1,6 +1,7 @@
 // "Access unverified" fences from scene/access_fences.json (pipeline/build_access.py). They run along
 // the outline of the routable areas, so free walking stays on floor whose access is verified. Invisible
-// collision all round, plus a labelled panel where floor carries on outside. No route data.
+// collision all round, plus a labelled panel where floor carries on outside. No route data. The panel is painted
+// as a station barrier panel (the `?next=1` preview keeps its temporary hoarding); one texture, one draw.
 import type * as THREE_NS from "three";
 import { FONT } from "./signs.ts";
 import { RAIL_FACE_OFFSET } from "./kit.ts";
@@ -13,46 +14,180 @@ export interface AccessFences {
   marks: { a: number[]; b: number[]; z: number }[];
 }
 
-const TILE_W = 1.2; // m of fence per label repeat
+const TILE_W = 1.2; // m of fence per panel module (one label each)
 const PANEL_H = 0.6; // visible panel height (m), under the cat camera's 0.7 m eye line (#854); the collider is full height
+const W = 512, H = 256; // canvas px for one module, TILE_W x PANEL_H: ~427 px/m both ways, ~1 texel per px at 2.2 m
+// The label block of the barrier panel is at most LABEL_MAX_PX wide, centred between the module's expansion seams.
+// With clearance it spans LABEL_SPAN <= 0.5 of a module, which is what lets panelSpan() always find a layout that
+// cuts no label in two (a run laid out about a label or about a seam: one of the two always clears both ends).
+const LABEL_MAX_PX = 232;
+const LABEL_SPAN = (LABEL_MAX_PX + 2 * 8) / W;
 
-function paintLabel(label: { ja: string; en: string }, hoarding: boolean): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 256;
-  const g = c.getContext("2d", { willReadFrequently: true })!;
-  g.fillStyle = hoarding ? "#62676c" : "rgba(24, 22, 18, 0.82)";
-  g.fillRect(0, 0, c.width, c.height);
-  const bandHeight = hoarding ? 14 : 34;
-  if (hoarding) {
-    g.fillStyle = "#38352d";
-    g.fillRect(0, 0, c.width, bandHeight);
+// Default look: a manufactured station barrier panel, not tape. Satin aluminium cap and kick plate, a restrained
+// painted infill the lettering reads against (contrast ~11:1), amber edge lines, expansion seams at the module ends,
+// countersunk fasteners and painted contact occlusion under the cap and at the floor. Opaque: nothing shows through.
+const PANEL = {
+  infill: "#2f3438",
+  ink: "#f4f2ec",
+  amber: "#d39a24",
+  aluHi: "#d6d9da",
+  alu: "#adb2b5",
+  aluLo: "#7b8184",
+  seam: "#141719",
+  bevel: "#4b5157",
+  shade: ["#1c2023", "#23272b", "#292e32"], // under the cap, darkest first
+  contact: "#16191b",
+} as const;
+
+/** One label split at the space nearest its middle (「通行可否 未確認」 -> 通行可否 / 未確認), so it fits half a module. */
+function splitLabel(text: string): string[] {
+  const t = text.trim();
+  let best = -1, bestLen = 0;
+  for (const m of t.matchAll(/\s+/g)) {
+    const d = Math.abs(m.index! + m[0].length / 2 - t.length / 2);
+    if (best < 0 || d < Math.abs(best + bestLen / 2 - t.length / 2)) {
+      best = m.index!;
+      bestLen = m[0].length;
+    }
   }
-  // A thin top band marks the preview hoarding as temporary.
-  for (const y of hoarding ? [0] : [0, c.height - bandHeight]) {
-    g.save();
-    g.beginPath();
-    g.rect(0, y, c.width, bandHeight);
-    g.clip();
-    for (let x = -64; x < c.width + 64; x += 64) {
-      g.fillStyle = hoarding ? "#ba9d55" : "#e8b400";
+  return best < 0 ? [t] : [t.slice(0, best), t.slice(best + bestLen)];
+}
+
+/** Lines at `base` px, scaled down uniformly (never squashed) only if one is wider than the label block. */
+function fitLines(g: CanvasRenderingContext2D, text: string, weight: number, base: number) {
+  const lines = splitLabel(text);
+  const width = (s: string) => {
+    g.font = `${weight} ${base}px ${FONT}`;
+    const m = g.measureText(s) as TextMetrics | undefined;
+    return m?.width ?? [...s].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2e7f ? 1 : ch === " " ? 0.3 : 0.62), 0) * base;
+  };
+  const widest = Math.max(...lines.map(width));
+  const size = widest > LABEL_MAX_PX ? Math.floor((base * LABEL_MAX_PX) / widest) : base;
+  return { lines, size, font: `${weight} ${size}px ${FONT}` };
+}
+
+function paintPanel(g: CanvasRenderingContext2D, label: { ja: string; en: string }) {
+  const band = (style: string, y: number, h: number, x = 0, w = W) => {
+    g.fillStyle = style;
+    g.fillRect(x, y, w, h);
+  };
+  band(PANEL.infill, 0, H);
+  // Satin aluminium top cap with its rolled highlight, and the shadow it throws on the infill.
+  band(PANEL.aluLo, 0, 2);
+  band(PANEL.aluHi, 2, 3);
+  band(PANEL.alu, 5, 7);
+  band(PANEL.aluLo, 12, 2);
+  PANEL.shade.forEach((s, i) => band(s, 14 + i * 2, 2));
+  // Amber edge marking along the top and the foot of the infill: the boundary reads without hatching.
+  band(PANEL.amber, 22, 4);
+  band(PANEL.amber, 226, 4);
+  // Kick plate, with the floor's contact occlusion under it.
+  band(PANEL.shade[0], 230, 2);
+  band(PANEL.aluHi, 232, 2);
+  band(PANEL.alu, 234, 12);
+  band(PANEL.aluLo, 246, 4);
+  band(PANEL.contact, 250, 6);
+  // Expansion seam at the module ends (the texture wraps, so each edge carries half of it), with a bevel on the infill.
+  band(PANEL.seam, 0, H, 0, 3);
+  band(PANEL.seam, 0, H, W - 3, 3);
+  band(PANEL.bevel, 26, 200, 3, 1);
+  band(PANEL.bevel, 26, 200, W - 4, 1);
+  // Countersunk fasteners holding the infill either side of each seam, clear of the label block.
+  for (const x of [16, W - 16]) {
+    for (const y of [38, 214]) {
+      g.fillStyle = PANEL.aluLo;
       g.beginPath();
-      g.moveTo(x, y + bandHeight);
-      g.lineTo(x + 32, y);
-      g.lineTo(x + 64, y);
-      g.lineTo(x + 32, y + bandHeight);
+      g.arc(x, y, 4.5, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = PANEL.alu;
+      g.beginPath();
+      g.arc(x - 0.5, y - 0.5, 3, 0, Math.PI * 2);
       g.fill();
     }
-    g.restore();
   }
+  // Both languages, stacked in the middle of the infill (between the amber lines), centred on the module.
+  const ja = fitLines(g, label.ja, 700, 46);
+  const en = fitLines(g, label.en, 600, 34);
+  const rows = [
+    ...ja.lines.map((text) => ({ text, font: ja.font, h: ja.size * 1.04 })),
+    ...en.lines.map((text) => ({ text, font: en.font, h: en.size * 1.08 })),
+  ];
+  const gap = ja.size * 0.33;
+  let y = 126 - (rows.reduce((s, r) => s + r.h, 0) + gap) / 2;
+  g.fillStyle = PANEL.ink;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  rows.forEach((r, i) => {
+    if (i === ja.lines.length) y += gap;
+    g.font = r.font;
+    g.fillText(r.text, W / 2, y + r.h / 2);
+    y += r.h;
+  });
+}
+
+/** The `?next=1` preview's temporary hoarding, unchanged: grey field, a thin hatched top band, one line per language. */
+function paintHoarding(g: CanvasRenderingContext2D, label: { ja: string; en: string }) {
+  g.fillStyle = "#62676c";
+  g.fillRect(0, 0, W, H);
+  const bandHeight = 14;
+  g.fillStyle = "#38352d";
+  g.fillRect(0, 0, W, bandHeight);
+  // A thin top band marks the preview hoarding as temporary.
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, W, bandHeight);
+  g.clip();
+  for (let x = -64; x < W + 64; x += 64) {
+    g.fillStyle = "#ba9d55";
+    g.beginPath();
+    g.moveTo(x, bandHeight);
+    g.lineTo(x + 32, 0);
+    g.lineTo(x + 64, 0);
+    g.lineTo(x + 32, bandHeight);
+    g.fill();
+  }
+  g.restore();
   g.fillStyle = "#ffffff";
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.font = `700 58px ${FONT}`;
-  g.fillText(label.ja, c.width / 2, 106);
-  g.font = hoarding ? `700 42px ${FONT}` : `500 38px ${FONT}`;
-  g.fillText(label.en, c.width / 2, 166);
+  g.fillText(label.ja, W / 2, 106);
+  g.font = `700 42px ${FONT}`;
+  g.fillText(label.en, W / 2, 166);
+}
+
+function paintLabel(label: { ja: string; en: string }, hoarding: boolean): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d", { willReadFrequently: true })!;
+  if (hoarding) paintHoarding(g, label);
+  else paintPanel(g, label);
   return c;
+}
+
+/**
+ * Texture u at the start and end of a barrier-panel face `len` m long. Labels sit mid-module (u = k + 0.5), seams on
+ * whole u. The run is laid out symmetric about its middle, centred on a label or on a seam, whichever cuts no label
+ * at either end (the label-centred one when both do and it shows at least as many). u always spans len / TILE_W, so
+ * the lettering keeps its size and proportions; a stretch shorter than the label block shows the plain panel.
+ */
+function panelSpan(len: number): [number, number] {
+  const n = len / TILE_W, half = LABEL_SPAN / 2, eps = 1e-9;
+  const whole = (mid: number) => {
+    const u0 = mid - n / 2, u1 = mid + n / 2;
+    let count = 0;
+    for (let k = Math.floor(u0) - 1; k <= Math.ceil(u1); k++) {
+      const lo = k + 0.5 - half, hi = k + 0.5 + half;
+      if (hi <= u0 + eps || lo >= u1 - eps) continue;
+      if (lo < u0 - eps || hi > u1 + eps) return -1;
+      count++;
+    }
+    return count;
+  };
+  const onLabel = whole(0.5), onSeam = whole(0);
+  const mid = onLabel >= 0 && onLabel >= onSeam ? 0.5 : 0;
+  return [mid - n / 2, mid + n / 2];
 }
 
 type ToRenderer = (x: number, y: number, z: number) => THREE_NS.Vector3;
@@ -102,12 +237,14 @@ export function buildAccessFences(
   const vis: number[] = [], uv: number[] = [];
   const quad = (out: number[], a: number[], b: number[], z0: number, z1: number, off = 0) => pushQuad(out, toRenderer, a, b, z0, z1, off);
   data.marks.forEach((m, i) => {
-    const u = Math.hypot(m.b[0]! - m.a[0]!, m.b[1]! - m.a[1]!) / TILE_W;
+    const len = Math.hypot(m.b[0]! - m.a[0]!, m.b[1]! - m.a[1]!);
+    // The preview hoarding keeps its phase from `a`; the barrier panel is laid out symmetric, so both faces match.
+    const [u0, u1] = hoarding ? [0, len / TILE_W] : panelSpan(len);
     const onRail = railed.has(i);
     // One single-sided face per side, each with its own UVs, so the label never reads mirrored.
     for (const [a, b] of [[m.a, m.b], [m.b, m.a]] as const) {
       quad(vis, a, b, m.z + 0.05, m.z + 0.05 + PANEL_H, onRail ? RAIL_FACE_OFFSET : 0);
-      uv.push(0, 0, u, 0, u, 1, 0, 0, u, 1, 0, 1);
+      uv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
     }
   });
   const tex = new THREE.CanvasTexture(paintLabel(data.label, hoarding));

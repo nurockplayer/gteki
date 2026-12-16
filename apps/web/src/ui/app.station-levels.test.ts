@@ -1,0 +1,656 @@
+// @vitest-environment jsdom
+// Station level panel in the shell (2026-12-16 JST): opened only from its overview entry, derived from the loaded
+// real bundle of both public stations, framed through the explorer, labelled with only the shown level's POIs, and
+// dropped cleanly by every flow that moves on.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as THREE from "three";
+import { readFileSync } from "node:fs";
+import { URL as NodeURL } from "node:url";
+import { parseStationFiles, type Edge, type Floor, type Node as GraphNode, type Poi, type StationBundle } from "@gteki/schema";
+import { createRouter, floorDisplayName } from "@gteki/navigation";
+import type { StationLevel } from "../explorer/stationLevels.ts";
+
+/** Per-test overrides of the level module; null runs the real derivation and overlay. */
+const hooks = vi.hoisted(() => ({
+  levels: null as null | ((...args: unknown[]) => unknown),
+  mount: null as null | ((...args: unknown[]) => unknown),
+}));
+vi.mock("../explorer/stationLevels.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../explorer/stationLevels.ts")>();
+  return {
+    ...actual,
+    stationLevels: vi.fn((...args: Parameters<typeof actual.stationLevels>) =>
+      (hooks.levels ?? (actual.stationLevels as (...a: unknown[]) => unknown))(...args)),
+    mountStationLevel: vi.fn((...args: Parameters<typeof actual.mountStationLevel>) =>
+      (hooks.mount ?? (actual.mountStationLevel as (...a: unknown[]) => unknown))(...args)),
+  };
+});
+vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
+vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
+import { App } from "./app.ts";
+import { mountStationLevel as mockedMount, stationLevels as mockedLevels } from "../explorer/stationLevels.ts";
+
+const real = await vi.importActual<typeof import("../explorer/stationLevels.ts")>("../explorer/stationLevels.ts");
+
+type Origin = { kind: "poi"; poi: Poi } | { kind: "node"; nodeId: string; label: string };
+type ExplorerMock = {
+  scene: THREE.Scene;
+  frameAll: ReturnType<typeof vi.fn>;
+  setMinimap: ReturnType<typeof vi.fn>;
+  walkFrom: ReturnType<typeof vi.fn>;
+  clearRoute: ReturnType<typeof vi.fn>;
+  showRoute: ReturnType<typeof vi.fn>;
+  showPois: ReturnType<typeof vi.fn>;
+  setPanel: ReturnType<typeof vi.fn>;
+  currentMode: "overview" | "walk" | "guide";
+};
+type Harness = {
+  s: { lang: "ja" | "en"; loaded: { key: string; bundle: StationBundle; baseBundle?: StationBundle } | null; router: unknown; origin: Origin | null; destination: Poi | null; route: { ok: boolean } | null };
+  ui: { levelsEntry: HTMLButtonElement; atlasEntry: HTMLButtonElement; panelEntry: HTMLButtonElement; panel: HTMLElement; sheet: HTMLElement; langBtn: HTMLButtonElement; minimap: unknown; live: { announce: ReturnType<typeof vi.fn> } };
+  root: HTMLElement;
+  stationReady: boolean;
+  panelFold: { open(focus?: boolean): void };
+  explorer: ExplorerMock;
+  levels: unknown;
+  layout: () => void;
+  onMode: (mode: "overview" | "walk" | "guide") => void;
+  openAtlas: (opener: HTMLElement) => void;
+  closeAtlas: (opts?: { focus?: boolean; reframe?: boolean }) => void;
+  setOrigin: (o: Origin) => void;
+  setDestination: (p: Poi) => void;
+  toast: (text: string, ms?: number) => void;
+};
+
+const read = (station: string, file: string) =>
+  JSON.parse(readFileSync(new NodeURL(`../../../../stations/${station}/gteki/${file}.json`, import.meta.url), "utf8"));
+function bundleOf(station: string): StationBundle {
+  const parsed = parseStationFiles(read(station, "station"), read(station, "graph"), read(station, "pois"));
+  if (!parsed.ok || !parsed.bundle) throw new Error(JSON.stringify(parsed.issues));
+  return parsed.bundle;
+}
+const STATIONS = [
+  { key: "shinjuku", bundle: bundleOf("shinjuku") },
+  { key: "ikebukuro", bundle: bundleOf("ikebukuro") },
+];
+const shinjuku = STATIONS[0]!;
+
+const minimapEl = document.createElement("div");
+
+function app(station = shinjuku): Harness {
+  const root = document.createElement("div");
+  document.body.append(root);
+  const a = new App(root) as unknown as Harness;
+  a.s.lang = "ja";
+  a.layout();
+  a.s.loaded = { key: station.key, bundle: station.bundle };
+  a.s.router = createRouter(station.bundle);
+  a.stationReady = true;
+  a.explorer = {
+    scene: new THREE.Scene(),
+    frameAll: vi.fn(), setMinimap: vi.fn(), walkFrom: vi.fn(), clearRoute: vi.fn(), showRoute: vi.fn(),
+    refitOverview: vi.fn(), focusPoints: vi.fn(), showPois: vi.fn(), setPanel: vi.fn(), stopGuide: vi.fn(),
+    setArrivalBeacon: vi.fn(), setRouteQuiet: vi.fn(), setOpeningShot: vi.fn(),
+    connectorRoutePaths: () => null, navmeshRoutePaths: () => null, currentMode: "overview",
+  } as unknown as ExplorerMock;
+  a.ui.minimap = { el: minimapEl, setRoute: vi.fn(), setLang: vi.fn(), syncVisibility: vi.fn() };
+  a.ui.live = { announce: vi.fn() };
+  for (const name of ["renderIdentity", "renderCredit", "renderBanner", "renderSpawnChips", "renderProfile", "syncPanelMascot", "updateUrl", "renderCategoryFilter", "renderHud", "renderStationSelect"])
+    vi.spyOn(a as unknown as Record<string, () => void>, name).mockImplementation(() => {});
+  return a;
+}
+
+const rail = (a: Harness) => a.root.querySelector<HTMLElement>(".station-levels");
+const floorButtons = (a: Harness) => [...rail(a)!.querySelectorAll<HTMLButtonElement>(".levels-btn")];
+const allFloors = (a: Harness) => rail(a)!.querySelector<HTMLButtonElement>(".levels-all")!;
+const pressed = (a: Harness) => [allFloors(a), ...floorButtons(a)]
+  .filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.dataset.level ?? "all");
+const countObjects = (scene: THREE.Scene) => { let n = 0; scene.traverse(() => { n++; }); return n; };
+/** The bundle the explorer last drew POI labels from. */
+const labelled = (a: Harness) => a.explorer.showPois.mock.lastCall?.[0] as StationBundle | undefined;
+/** The connector lists of a bundle's POIs, to prove nothing rewrote the routing data. */
+const connectors = (b: StationBundle) => JSON.stringify(b.pois.map((p) => [p.id, p.connectorNodeIds]));
+/**
+ * Every label drawn for `level` stands on it: its first connector is a node on one of the level's floors, and any
+ * POI other than an exit or ticket gate filed on a floor is filed on one of them (no B3 toilet on B7, no street
+ * exit on B1). Ids are the bundle's own.
+ */
+function expectLabelsOn(bundle: StationBundle, shown: StationBundle, level: StationLevel): void {
+  const members = new Set(level.id.split("+"));
+  const nodes = new Map(bundle.nodes.map((n) => [n.id, n]));
+  const ids = new Set(bundle.pois.map((p) => p.id));
+  for (const poi of shown.pois) {
+    expect(ids.has(poi.id)).toBe(true);
+    expect(members.has(nodes.get(poi.connectorNodeIds[0]!)!.floorId)).toBe(true);
+    if (poi.category !== "exit" && poi.category !== "ticket_gate" && poi.floorId !== null) expect(members.has(poi.floorId)).toBe(true);
+  }
+}
+const meanHeight = (l: StationLevel) => l.points.reduce((sum, p) => sum + p.y, 0) / l.points.length;
+/** The place select's order: gates, then platforms, then exits; nothing else is a place. */
+const PLACE_ORDER: Record<string, number> = { ticket_gate: 0, platform: 1, exit: 2 };
+/** The gates, platforms and exits `level` labels (its own POI copies), in the select's order. */
+const placesOn = (bundle: StationBundle, level: StationLevel) =>
+  real.stationLevelPois(bundle, level).filter((p) => p.category in PLACE_ORDER).sort((x, y) => PLACE_ORDER[x.category]! - PLACE_ORDER[y.category]!);
+const placeSelect = (a: Harness) => rail(a)!.querySelector<HTMLSelectElement>(".levels-place")!;
+const choosePlace = (a: Harness, value: string) => {
+  placeSelect(a).value = value;
+  placeSelect(a).dispatchEvent(new Event("change", { bubbles: true }));
+};
+/** The POI ids the explorer last drew as selected (kept through declutter). */
+const selectedLabels = (a: Harness) => (a.explorer.showPois.mock.lastCall?.[2] ?? []) as string[];
+
+const PREVIEW_FLOOR = "floor:test-preview-layer";
+const PREVIEW_POI = "poi:ticket_gate:test-preview-only";
+const PREVIEW_JA = "プレビュー改札";
+const PREVIEW_EN = "Preview gate";
+const previewNames = () => [{ lang: "ja", text: PREVIEW_JA }, { lang: "en", text: PREVIEW_EN }] as Poi["names"];
+
+/**
+ * A `?next=1`-shaped load (registry: `baseBundle` the parsed original, `bundle` the preview expansion) of a real
+ * station, built the way the preview rail builders expand it: an extra floor with an authored trace that looks
+ * verified (`verification: "verified"`, a preview `geometryEvidence.method`), a preview-only gate on it, and one real
+ * gate of `target` overwritten in place (same id, preview name, connector moved onto the preview floor). Sanity:
+ * the expansion on its own does derive a preview level holding both gates.
+ */
+function previewLoad(base: StationBundle) {
+  const target = real.stationLevels(base, "ja").find((l) => placesOn(base, l).some((p) => p.category === "ticket_gate"))!;
+  const gate = placesOn(base, target).find((p) => p.category === "ticket_gate")!;
+  const original = base.pois.find((p) => p.id === gate.id)!;
+  const nodes = new Map(base.nodes.map((n) => [n.id, n]));
+  const candidates = base.edges.filter((e) => e.verification === "verified" && !e.closed && e.mode !== "gate" && e.mode !== "elevator"
+    && e.crossesFareBoundary === false && typeof e.paid === "boolean" && (e.geometry?.length ?? 0) >= 2
+    && e.attributes?.sceneGap !== true && e.attributes?.displayHeightApprox !== true
+    && nodes.has(e.from) && nodes.get(e.from)!.floorId === nodes.get(e.to)?.floorId);
+  // The gate's own trace first: its nodes are known public.
+  const touches = (e: Edge) => e.from === gate.connectorNodeIds[0] || e.to === gate.connectorNodeIds[0];
+  for (const trace of [...candidates.filter(touches), ...candidates.filter((e) => !touches(e))].slice(0, 20)) {
+    const from = nodes.get(trace.from)!, to = nodes.get(trace.to)!;
+    const floor = base.floors.find((f) => f.id === from.floorId)!;
+    const previewFloor: Floor = { ...floor, id: PREVIEW_FLOOR, renderElevationM: floor.renderElevationM + 200 };
+    const a: GraphNode = { ...from, id: "node:test-preview-a", floorId: PREVIEW_FLOOR };
+    const b: GraphNode = { ...to, id: "node:test-preview-b", floorId: PREVIEW_FLOOR };
+    const edge: Edge = {
+      ...trace, id: "edge:test-preview", from: a.id, to: b.id, verification: "verified",
+      geometryEvidence: trace.geometryEvidence
+        ? ({ ...trace.geometryEvidence, method: "Shinjuku rail preview (representative)" } as Edge["geometryEvidence"])
+        : trace.geometryEvidence,
+    };
+    const overwritten: Poi = { ...original, names: previewNames(), connectorNodeIds: [a.id] };
+    const extra: Poi = { ...original, id: PREVIEW_POI, names: previewNames(), floorId: PREVIEW_FLOOR, connectorNodeIds: [b.id] };
+    const expanded: StationBundle = {
+      ...base,
+      floors: [...base.floors, previewFloor],
+      nodes: [...base.nodes, a, b],
+      edges: [...base.edges, edge],
+      pois: [...base.pois.map((p) => (p.id === original.id ? overwritten : p)), extra],
+    };
+    const previewLevel = real.stationLevels(expanded, "ja").find((l) => l.id.split("+").includes(PREVIEW_FLOOR));
+    if (!previewLevel) continue;
+    const onPreview = real.stationLevelPois(expanded, previewLevel).map((p) => p.id);
+    if (onPreview.includes(PREVIEW_POI) && onPreview.includes(original.id)) return { expanded, target, gate, original };
+  }
+  throw new Error("no public trace to copy into a preview layer");
+}
+
+async function openRail(a: Harness): Promise<HTMLElement> {
+  a.ui.levelsEntry.click();
+  await vi.waitFor(() => expect(rail(a)).not.toBeNull());
+  return rail(a)!;
+}
+
+async function settle(): Promise<void> {
+  await vi.dynamicImportSettled();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, media: "", addEventListener() {}, removeEventListener() {} }));
+  localStorage.clear();
+  hooks.levels = null;
+  hooks.mount = null;
+  vi.mocked(mockedLevels).mockClear();
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); document.body.replaceChildren(); });
+
+describe("station levels in the shell", () => {
+  it("never opens on its own: the overview shows only the entry, a toggle labelled 階層 / Levels", () => {
+    const a = app();
+    a.onMode("overview");
+    expect(rail(a)).toBeNull();
+    expect(mockedLevels).not.toHaveBeenCalled();
+    const entry = a.ui.levelsEntry;
+    expect(entry.isConnected).toBe(true);
+    expect(entry.type).toBe("button");
+    expect(entry.getAttribute("aria-expanded")).toBe("false");
+    expect(entry.textContent).toBe("階層");
+    // Its own control, not the store floor directory's.
+    expect(entry).not.toBe(a.ui.atlasEntry);
+    expect(entry.classList.contains("store-atlas-open")).toBe(false);
+  });
+
+  it.each(STATIONS)("$key: lists the real levels highest first, frames a chosen level and returns to All floors", async (station) => {
+    const a = app(station);
+    // An open planner: the level view folds it like the store directory, and it stays folded throughout.
+    a.panelFold.open();
+    expect(a.root.dataset.panel).toBe("open");
+    const before = connectors(station.bundle);
+    const router = a.s.router;
+    const baseline = countObjects(a.explorer.scene);
+    const panel = await openRail(a);
+    expect(a.root.dataset.panel).toBe("folded");
+    const levels = real.stationLevels(station.bundle, "ja");
+    expect(levels.length).toBeGreaterThan(0);
+    expect(a.ui.levelsEntry.getAttribute("aria-expanded")).toBe("true");
+    expect(a.ui.levelsEntry.getAttribute("aria-controls")).toBe(panel.id);
+    expect(a.ui.levelsEntry.hasAttribute("aria-busy")).toBe(false);
+    // The panel is the overview's occluder while open, through the planner's free-area fit.
+    expect(a.explorer.setPanel).toHaveBeenLastCalledWith(panel);
+    expect(a.explorer.setMinimap).not.toHaveBeenCalled();
+    // Opening draws no labels of its own: All floors keeps every label.
+    expect(a.explorer.showPois).not.toHaveBeenCalled();
+    expect(floorButtons(a).map((b) => b.textContent)).toEqual(levels.map((l) => l.label));
+    // Labels are the station's own floor names (floorDisplayName; an operator note only where two share a name),
+    // highest level first.
+    const names = station.bundle.floors.map((f) => floorDisplayName(f, "ja"));
+    for (const l of levels) expect(names.some((n) => l.label === n || l.label.startsWith(`${n}（`))).toBe(true);
+    const heights = levels.filter((l) => l.points.length > 0).map(meanHeight);
+    for (let i = 1; i < heights.length; i++) expect(heights[i]!).toBeLessThanOrEqual(heights[i - 1]!);
+    expect(pressed(a)).toEqual(["all"]);
+    expect(a.explorer.frameAll).not.toHaveBeenCalled();
+
+    const target = levels.find((l) => l.points.length > 0)!;
+    floorButtons(a).find((b) => b.dataset.level === target.id)!.click();
+    expect(pressed(a)).toEqual([target.id]);
+    const box = a.explorer.frameAll.mock.lastCall?.[0] as THREE.Box3;
+    expect(box).toBeInstanceOf(THREE.Box3);
+    expect(box.isEmpty()).toBe(false);
+    for (const p of target.points) expect(box.containsPoint(p)).toBe(true);
+    expect(countObjects(a.explorer.scene)).toBeGreaterThan(baseline);
+    // The key: counts for the exit ring, gate square and vertical tick; a line swatch only for a passage kind drawn.
+    const keys = () => [...panel.querySelectorAll(".levels-key")].map((k) => k.classList[1]);
+    expect([...panel.querySelectorAll(".levels-key-count")].map((d) => Number(d.textContent))).toEqual([target.exits, target.gates, target.vertical]);
+    expect(keys()).toEqual([...(target.hasUnpaid ? ["levels-key-unpaid"] : []), ...(target.hasPaid ? ["levels-key-paid"] : []), "levels-key-exits", "levels-key-gates", "levels-key-vertical"]);
+    expect(a.ui.live.announce).toHaveBeenLastCalledWith(`${target.label}を表示中`);
+    expect(a.root.dataset.panel).toBe("folded");
+    // Only the level's own labels are drawn, with the bundle's ids; the bundle itself is left alone.
+    expect(a.explorer.showPois).toHaveBeenCalledTimes(1);
+    const shown = labelled(a)!;
+    expect(shown).not.toBe(station.bundle);
+    expect(shown.pois.map((p) => p.id)).toEqual(real.stationLevelPois(station.bundle, target).map((p) => p.id));
+    expect(shown.pois.length).toBeLessThan(station.bundle.pois.length);
+    expectLabelsOn(station.bundle, shown, target);
+    // Every level, not just the first: no label from another storey (the B7 / B3 and street / B1 leaks).
+    for (const level of levels) {
+      floorButtons(a).find((b) => b.dataset.level === level.id)!.click();
+      expect(labelled(a)).not.toBe(station.bundle);
+      expectLabelsOn(station.bundle, labelled(a)!, level);
+    }
+    expect(a.root.dataset.panel).toBe("folded");
+
+    allFloors(a).click();
+    expect(pressed(a)).toEqual(["all"]);
+    expect(a.explorer.frameAll).toHaveBeenLastCalledWith();
+    expect(countObjects(a.explorer.scene)).toBe(baseline);
+    expect(labelled(a)).toBe(station.bundle);
+    expect(panel.querySelector(".levels-legend")!.hasAttribute("hidden")).toBe(true);
+
+    // Close: the panel goes, the planner is the occluder again (still folded) and every label returns; nothing
+    // moved the avatar or rewrote the routing data.
+    floorButtons(a).find((b) => b.dataset.level === target.id)!.click();
+    expect(labelled(a)).not.toBe(station.bundle);
+    rail(a)!.querySelector<HTMLButtonElement>(".levels-close")!.click();
+    expect(rail(a)).toBeNull();
+    expect(countObjects(a.explorer.scene)).toBe(baseline);
+    expect(a.explorer.setPanel).toHaveBeenLastCalledWith(a.ui.panel);
+    expect(a.explorer.frameAll).toHaveBeenLastCalledWith();
+    expect(labelled(a)).toBe(station.bundle);
+    expect(a.ui.levelsEntry.getAttribute("aria-expanded")).toBe("false");
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+    expect(a.root.dataset.panel).toBe("folded");
+    expect(a.s.loaded!.bundle).toBe(station.bundle);
+    expect(a.s.router).toBe(router);
+    expect(connectors(station.bundle)).toBe(before);
+  });
+
+  it.each(STATIONS)("$key: the place select zooms to a level's own gates, platforms and exits, and only views", async (station) => {
+    const a = app(station);
+    const before = connectors(station.bundle);
+    const router = a.s.router;
+    const ends = { origin: a.s.origin, destination: a.s.destination, route: a.s.route };
+    const panel = await openRail(a);
+    const select = placeSelect(a);
+    expect(select.hidden).toBe(true);
+    const levels = real.stationLevels(station.bundle, "ja");
+    // The level with the most gates (Ikebukuro's B1 with its JR and Tobu gates).
+    const target = [...levels].sort((x, y) => y.gates - x.gates)[0]!;
+    const expected = placesOn(station.bundle, target);
+    expect(target.gates).toBeGreaterThan(0);
+    floorButtons(a).find((b) => b.dataset.level === target.id)!.click();
+    const levelBox = a.explorer.frameAll.mock.lastCall?.[0] as THREE.Box3;
+    const shown = labelled(a)!;
+    expect(select.hidden).toBe(false);
+    expect(select.options[0]!.value).toBe("");
+    expect(select.options[0]!.textContent).toMatch(/^改札.*を拡大$/);
+    const options = [...select.options].slice(1);
+    // Verified only: exactly the level's labelled gates/platforms/exits, each once, in order; the legend agrees.
+    expect(options.map((o) => o.value)).toEqual(expected.map((p) => p.id));
+    expect(new Set(options.map((o) => o.value)).size).toBe(options.length);
+    const category = (id: string) => station.bundle.pois.find((p) => p.id === id)!.category;
+    expect(options.filter((o) => category(o.value) === "ticket_gate").length).toBe(target.gates);
+    expect(options.filter((o) => category(o.value) === "exit").length).toBe(target.exits);
+    // Search-only gates and exits (no connector) are never promoted to places.
+    const untied = station.bundle.pois.filter((p) => p.category in PLACE_ORDER && p.connectorNodeIds.length === 0);
+    expect(untied.length).toBeGreaterThan(0);
+    for (const p of untied) expect(options.map((o) => o.value)).not.toContain(p.id);
+    // Each place is named as its label on the map.
+    const label = a.explorer.showPois.mock.lastCall![1] as (p: Poi) => string;
+    for (const o of options) expect(o.textContent).toBe(label(shown.pois.find((p) => p.id === o.value)!));
+
+    // Zoom to a gate: about 22 m around its first connector on this level, its label drawn as selected.
+    const pick = options.find((o) => category(o.value) === "ticket_gate")!;
+    choosePlace(a, pick.value);
+    const node = station.bundle.nodes.find((n) => n.id === shown.pois.find((p) => p.id === pick.value)!.connectorNodeIds[0])!;
+    expect(target.id.split("+")).toContain(node.floorId);
+    const box = a.explorer.frameAll.mock.lastCall?.[0] as THREE.Box3;
+    expect(box).toBeInstanceOf(THREE.Box3);
+    const size = box.getSize(new THREE.Vector3());
+    for (const m of [size.x, size.z]) { expect(m).toBeGreaterThanOrEqual(18); expect(m).toBeLessThanOrEqual(26); }
+    const center = box.getCenter(new THREE.Vector3());
+    expect(center.x).toBeCloseTo(node.position.x);
+    expect(center.z).toBeCloseTo(-node.position.y);
+    expect(selectedLabels(a)).toContain(pick.value);
+    expect(labelled(a)!.pois.map((p) => p.id)).toEqual(shown.pois.map((p) => p.id));
+    expect(a.ui.live.announce).toHaveBeenLastCalledWith(`${pick.textContent}を表示中`);
+    // A view only: no endpoint, route, avatar, router or graph change, and the rail stays.
+    expect(a.s.origin).toBe(ends.origin);
+    expect(a.s.destination).toBe(ends.destination);
+    expect(a.s.route).toBe(ends.route);
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+    expect(a.explorer.showRoute).not.toHaveBeenCalled();
+    expect(a.explorer.clearRoute).not.toHaveBeenCalled();
+    expect(a.s.router).toBe(router);
+    expect(a.s.loaded!.bundle).toBe(station.bundle);
+    expect(connectors(station.bundle)).toBe(before);
+    expect(rail(a)).toBe(panel);
+    expect(pressed(a)).toEqual([target.id]);
+
+    // The reset option frames the whole level again and the label is no longer held.
+    choosePlace(a, "");
+    expect(a.explorer.frameAll.mock.lastCall?.[0]).toBe(levelBox);
+    expect(selectedLabels(a)).not.toContain(pick.value);
+    expect(a.ui.live.announce).toHaveBeenLastCalledWith(`${target.label}を表示中`);
+
+    // Another level, All floors and closing each drop the place.
+    const other = levels.find((l) => l.id !== target.id)!;
+    choosePlace(a, pick.value);
+    floorButtons(a).find((b) => b.dataset.level === other.id)!.click();
+    expect(placeSelect(a).value).toBe("");
+    expect(selectedLabels(a)).not.toContain(pick.value);
+    floorButtons(a).find((b) => b.dataset.level === target.id)!.click();
+    expect(placeSelect(a).value).toBe("");
+    choosePlace(a, pick.value);
+    allFloors(a).click();
+    expect(placeSelect(a).hidden).toBe(true);
+    expect(selectedLabels(a)).not.toContain(pick.value);
+    floorButtons(a).find((b) => b.dataset.level === target.id)!.click();
+    choosePlace(a, pick.value);
+    rail(a)!.querySelector<HTMLButtonElement>(".levels-close")!.click();
+    expect(labelled(a)).toBe(station.bundle);
+    expect(selectedLabels(a)).not.toContain(pick.value);
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+    expect(a.s.destination).toBe(ends.destination);
+  });
+
+  it("a place survives a language switch, and a drawn route drops it with the level", async () => {
+    const a = app();
+    await openRail(a);
+    const levels = real.stationLevels(shinjuku.bundle, "ja");
+    const target = levels.find((l) => placesOn(shinjuku.bundle, l).length > 0)!;
+    floorButtons(a).find((b) => b.dataset.level === target.id)!.click();
+    const place = placesOn(shinjuku.bundle, target)[0]!.id;
+    choosePlace(a, place);
+    const frames = a.explorer.frameAll.mock.calls.length;
+    a.ui.langBtn.click();
+    expect(placeSelect(a).value).toBe(place);
+    expect(placeSelect(a).options[0]!.textContent).toMatch(/^Zoom to an? /);
+    expect(selectedLabels(a)).toContain(place);
+    const label = a.explorer.showPois.mock.lastCall![1] as (p: Poi) => string;
+    expect(placeSelect(a).selectedOptions[0]!.textContent).toBe(label(labelled(a)!.pois.find((p) => p.id === place)!));
+    // The camera stays on the place.
+    expect(a.explorer.frameAll.mock.calls.length).toBe(frames);
+
+    const pick = (id: string) => shinjuku.bundle.pois.find((p) => p.id === id)!;
+    a.setOrigin({ kind: "poi", poi: pick("poi:exit:1") });
+    a.setDestination(pick("poi:platform:oedo"));
+    expect(a.s.route?.ok).toBe(true);
+    expect(pressed(a)).toEqual(["all"]);
+    expect(placeSelect(a).hidden).toBe(true);
+    expect(labelled(a)).toBe(shinjuku.bundle);
+    expect(selectedLabels(a).sort()).toEqual(["poi:exit:1", "poi:platform:oedo"]);
+    expect(a.s.destination).toBe(pick("poi:platform:oedo"));
+  });
+
+  it("the search entry takes the overview back: the levels close with every label, and the planner opens", async () => {
+    const a = app();
+    await openRail(a);
+    floorButtons(a)[0]!.click();
+    expect(labelled(a)).not.toBe(shinjuku.bundle);
+    expect(a.root.dataset.panel).toBe("folded");
+    a.ui.panelEntry.click();
+    expect(rail(a)).toBeNull();
+    expect(a.levels).toBeNull();
+    expect(a.root.dataset.panel).toBe("open");
+    expect(labelled(a)).toBe(shinjuku.bundle);
+    expect(a.explorer.setPanel).toHaveBeenLastCalledWith(a.ui.panel);
+  });
+
+  it("a level whose highlight fails falls back to All floors with every label", async () => {
+    const a = app();
+    const toast = vi.spyOn(a, "toast").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await openRail(a);
+    floorButtons(a)[0]!.click();
+    expect(labelled(a)).not.toBe(shinjuku.bundle);
+    hooks.mount = () => { throw new Error("no overlay"); };
+    floorButtons(a)[1]!.click();
+    expect(toast).toHaveBeenCalledWith("階層を開けませんでした", 5000);
+    expect(pressed(a)).toEqual(["all"]);
+    expect(labelled(a)).toBe(shinjuku.bundle);
+    expect(rail(a)).not.toBeNull();
+  });
+
+  it("a route drawn while a level is shown keeps the rail open on All floors and keeps the route", async () => {
+    const a = app();
+    const disposed = vi.fn();
+    hooks.mount = (...args: unknown[]) => {
+      const m = (real.mountStationLevel as (...x: unknown[]) => { bounds: THREE.Box3; dispose(): void })(...args);
+      return { bounds: m.bounds, dispose: () => { disposed(); m.dispose(); } };
+    };
+    await openRail(a);
+    const pick = (id: string) => shinjuku.bundle.pois.find((p) => p.id === id)!;
+    floorButtons(a)[0]!.click();
+    expect(disposed).not.toHaveBeenCalled();
+    a.setOrigin({ kind: "poi", poi: pick("poi:exit:1") });
+    a.setDestination(pick("poi:platform:oedo"));
+    expect(a.s.route?.ok).toBe(true);
+    expect(a.explorer.showRoute).toHaveBeenCalled();
+    expect(disposed).toHaveBeenCalledTimes(1);
+    expect(rail(a)).not.toBeNull();
+    expect(pressed(a)).toEqual(["all"]);
+    // Every label is back, and the endpoints are the bundle's own POIs, not a level's label copies.
+    expect(labelled(a)).toBe(shinjuku.bundle);
+    expect(a.s.destination).toBe(pick("poi:platform:oedo"));
+    expect(a.s.origin).toEqual({ kind: "poi", poi: pick("poi:exit:1") });
+
+    // Picking a level over the drawn route frames it without touching the route or the endpoints.
+    const route = a.s.route;
+    const clears = a.explorer.clearRoute.mock.calls.length;
+    floorButtons(a)[0]!.click();
+    expect(a.s.route).toBe(route);
+    expect(a.s.destination?.id).toBe("poi:platform:oedo");
+    expect(a.explorer.clearRoute.mock.calls.length).toBe(clears);
+    expect(pressed(a)).toEqual([floorButtons(a)[0]!.dataset.level]);
+    expect(labelled(a)).not.toBe(shinjuku.bundle);
+    expect(a.s.destination).toBe(pick("poi:platform:oedo"));
+    expect((a.s.origin as { poi: Poi }).poi).toBe(pick("poi:exit:1"));
+  });
+
+  it("relabels in place on a language switch and keeps the shown level and its highlight", async () => {
+    const a = app();
+    const disposed = vi.fn();
+    hooks.mount = (...args: unknown[]) => {
+      const m = (real.mountStationLevel as (...x: unknown[]) => { bounds: THREE.Box3; dispose(): void })(...args);
+      return { bounds: m.bounds, dispose: () => { disposed(); m.dispose(); } };
+    };
+    const panel = await openRail(a);
+    const target = floorButtons(a).at(-1)!.dataset.level!;
+    floorButtons(a).at(-1)!.click();
+    const draws = a.explorer.showPois.mock.calls.length;
+    a.ui.langBtn.click();
+    // One label redraw for the switch, still only the shown level's labels.
+    expect(a.explorer.showPois.mock.calls.length).toBe(draws + 1);
+    const en = real.stationLevels(shinjuku.bundle, "en").find((l) => l.id === target)!;
+    expect(labelled(a)!.pois.map((p) => p.id)).toEqual(real.stationLevelPois(shinjuku.bundle, en).map((p) => p.id));
+    expect(a.s.lang).toBe("en");
+    expect(rail(a)).toBe(panel);
+    expect(floorButtons(a).map((b) => b.textContent)).toEqual(real.stationLevels(shinjuku.bundle, "en").map((l) => l.label));
+    expect(pressed(a)).toEqual([target]);
+    expect(disposed).not.toHaveBeenCalled();
+    expect(panel.querySelector(".levels-title")!.textContent).toBe("Levels");
+    expect(a.ui.levelsEntry.textContent).toBe("Levels");
+  });
+
+  it.each([
+    ["walking", (a: Harness) => a.onMode("walk")],
+    ["the guide", (a: Harness) => a.onMode("guide")],
+    ["the store directory", (a: Harness) => { a.openAtlas(a.ui.atlasEntry); a.closeAtlas({ focus: false, reframe: false }); }],
+  ])("%s ends the layer: highlight disposed, labels and occluder restored, no reframe", async (name, leave) => {
+    const a = app();
+    const baseline = countObjects(a.explorer.scene);
+    await openRail(a);
+    floorButtons(a)[0]!.click();
+    const frames = a.explorer.frameAll.mock.calls.length;
+    leave(a);
+    expect(rail(a)).toBeNull();
+    expect(a.levels).toBeNull();
+    expect(countObjects(a.explorer.scene)).toBe(baseline);
+    expect(a.explorer.setPanel).toHaveBeenLastCalledWith(a.ui.panel);
+    expect(labelled(a)).toBe(shinjuku.bundle);
+    // The directory frames the station itself; walking keeps the walk camera.
+    expect(a.explorer.frameAll.mock.calls.length).toBe(frames + (name === "the store directory" ? 1 : 0));
+    expect(a.ui.levelsEntry.getAttribute("aria-expanded")).toBe("false");
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a second tap on the entry", (a: Harness) => a.ui.levelsEntry.click()],
+    ["walking", (a: Harness) => a.onMode("walk")],
+    ["another station loading", (a: Harness) => { a.s.loaded = { key: "ikebukuro", bundle: STATIONS[1]!.bundle }; }],
+  ])("a load that lands after %s is dropped", async (_name, interrupt) => {
+    const a = app();
+    a.ui.levelsEntry.click();
+    expect(a.ui.levelsEntry.getAttribute("aria-busy")).toBe("true");
+    interrupt(a);
+    await settle();
+    expect(rail(a)).toBeNull();
+    expect(mockedLevels).not.toHaveBeenCalled();
+    expect(a.explorer.setPanel).not.toHaveBeenCalled();
+    expect(a.explorer.showPois).not.toHaveBeenCalled();
+    expect(a.explorer.frameAll).not.toHaveBeenCalled();
+  });
+
+  it("a failed load says so and leaves nothing open", async () => {
+    const a = app();
+    const toast = vi.spyOn(a, "toast").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    hooks.levels = () => { throw new Error("no levels"); };
+    a.ui.levelsEntry.click();
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("階層を開けませんでした", 5000));
+    expect(rail(a)).toBeNull();
+    expect(a.levels).toBeNull();
+    expect(a.ui.levelsEntry.getAttribute("aria-expanded")).toBe("false");
+    expect(a.ui.levelsEntry.hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("a ?next=1 expansion stays out of the levels: base floors, places and labels only; the full overlay returns on close", async () => {
+    const base = shinjuku.bundle;
+    const { expanded, target, gate, original } = previewLoad(base);
+    const a = app();
+    // As the registry loads `?next=1`: the router, search and overview run on the expansion; the base rides along.
+    a.s.loaded = { key: shinjuku.key, bundle: expanded, baseBundle: base };
+    const router = createRouter(expanded);
+    a.s.router = router;
+    const loaded = a.s.loaded;
+    const before = { base: connectors(base), expanded: connectors(expanded) };
+    vi.mocked(mockedMount).mockClear();
+    await openRail(a);
+    expect(mockedLevels).toHaveBeenLastCalledWith(base, "ja");
+    const levels = real.stationLevels(base, "ja");
+    // The base's levels exactly: no preview floor (its same-named storey would also add operator notes to labels).
+    expect(floorButtons(a).map((b) => b.dataset.level)).toEqual(levels.map((l) => l.id));
+    expect(floorButtons(a).map((b) => b.textContent)).toEqual(levels.map((l) => l.label));
+    for (const b of floorButtons(a)) expect(b.dataset.level!.split("+")).not.toContain(PREVIEW_FLOOR);
+
+    for (const level of levels) {
+      floorButtons(a).find((b) => b.dataset.level === level.id)!.click();
+      expect(vi.mocked(mockedMount).mock.lastCall?.[1]).toBe(base);
+      const shown = labelled(a)!;
+      expect(shown).not.toBe(expanded);
+      expect(shown.nodes).toBe(base.nodes);
+      expect(shown.pois.map((p) => p.id)).toEqual(real.stationLevelPois(base, level).map((p) => p.id));
+      expect(shown.pois.map((p) => p.id)).not.toContain(PREVIEW_POI);
+      const label = a.explorer.showPois.mock.lastCall![1] as (p: Poi) => string;
+      for (const p of shown.pois) expect(label(p)).not.toContain(PREVIEW_JA);
+      const options = [...placeSelect(a).options].slice(1);
+      expect(options.map((o) => o.value)).toEqual(placesOn(base, level).map((p) => p.id));
+      expect(options.map((o) => o.value)).not.toContain(PREVIEW_POI);
+      for (const o of options) expect(o.textContent).not.toContain(PREVIEW_JA);
+    }
+
+    // The overwritten gate stays the real one on its real level: listed, named and located from the base.
+    floorButtons(a).find((b) => b.dataset.level === target.id)!.click();
+    expect(labelled(a)!.pois.find((p) => p.id === gate.id)!.names).toEqual(original.names);
+    choosePlace(a, gate.id);
+    const node = base.nodes.find((n) => n.id === gate.connectorNodeIds[0])!;
+    const center = (a.explorer.frameAll.mock.lastCall?.[0] as THREE.Box3).getCenter(new THREE.Vector3());
+    expect(center.x).toBeCloseTo(node.position.x);
+    expect(center.z).toBeCloseTo(-node.position.y);
+    expect(selectedLabels(a)).toContain(gate.id);
+    expect(placeSelect(a).selectedOptions[0]!.textContent).not.toContain(PREVIEW_JA);
+
+    // A language switch relabels from the base as well.
+    a.ui.langBtn.click();
+    expect(mockedLevels).toHaveBeenLastCalledWith(base, "en");
+    const en = real.stationLevels(base, "en");
+    expect(floorButtons(a).map((b) => b.textContent)).toEqual(en.map((l) => l.label));
+    expect(placeSelect(a).value).toBe(gate.id);
+    expect(labelled(a)!.pois.map((p) => p.id)).toEqual(real.stationLevelPois(base, en.find((l) => l.id === target.id)!).map((p) => p.id));
+    for (const o of [...placeSelect(a).options]) expect(o.textContent).not.toContain(PREVIEW_EN);
+
+    // Close: the full (expanded) overlay labels return, preview layer included; nothing was rerouted or rewritten.
+    rail(a)!.querySelector<HTMLButtonElement>(".levels-close")!.click();
+    expect(rail(a)).toBeNull();
+    expect(labelled(a)).toBe(expanded);
+    const label = a.explorer.showPois.mock.lastCall![1] as (p: Poi) => string;
+    expect(label(expanded.pois.find((p) => p.id === PREVIEW_POI)!)).toBe(PREVIEW_EN);
+    expect(a.s.loaded).toBe(loaded);
+    expect(a.s.loaded!.bundle).toBe(expanded);
+    expect(a.s.loaded!.baseBundle).toBe(base);
+    expect(a.s.router).toBe(router);
+    expect(connectors(base)).toBe(before.base);
+    expect(connectors(expanded)).toBe(before.expanded);
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+    expect(a.explorer.showRoute).not.toHaveBeenCalled();
+    expect(a.explorer.clearRoute).not.toHaveBeenCalled();
+  });
+
+  it("Escape inside the rail closes it and returns focus to the entry", async () => {
+    const a = app();
+    vi.spyOn(a.ui.levelsEntry, "getClientRects").mockReturnValue({ length: 1 } as unknown as DOMRectList);
+    a.ui.levelsEntry.focus();
+    const panel = await openRail(a);
+    expect(panel.contains(document.activeElement)).toBe(true);
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(rail(a)).toBeNull();
+    expect(document.activeElement).toBe(a.ui.levelsEntry);
+  });
+});

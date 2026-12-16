@@ -86,14 +86,17 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // "surface-render-only" group carries userData.streetPlan (kerb/lamp/roof/wall data for the street dresser), which moves
 // nodesDigest; 7 shell materials carry userData.astraShell (markAstraShell), which moves texturesDigest. Re-measured with
 // each marker deleted: both digests return to 68f199c8… / 8a422143…; geometry, appearance, meshes, bytes and lists unchanged.
+// 2026-12-16 JST: build.ts ticket-gate machines now come from the gate-cabinet.ts templates (four rows of two). Only
+// geometryDigest and bytes (17,312,774 -> 17,430,374) changed; appearance, nodes, textures, meshes and lists are unchanged.
+// A placeholder "gate-machines" row is now GATE_ROW_TRIANGLES (516) triangles instead of 96.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "59f1da1515d62a95e99ee00e0663eca62a31a774579a08325e7518e2d2e96c47",
+    "geometryDigest": "d375ed3043db46f7b5f5a8aab6a8879ea2bde0ed4078688f97fdb4c8fdb37283",
     "appearanceDigest": "11be0466e83497f0111b5fa6228344fafc01a7d1a85ec920a4c03dd2778af599",
     "nodesDigest": "435122e630d74e14fcf32322b6590fff162477b48d314f6cbeb189ba176a8a31",
     "texturesDigest": "cf67a496193496c011e9a641bec0c6c7af4b8db3430f51c678ade315b856a312",
     "meshes": 108,
-    "bytes": 17312774
+    "bytes": 17430374
   },
   "lists": {
     "listsDigest": "6c74e26983133d2994bf154e1b040d31e22532f84ce94501c5ae1703618b82b7",
@@ -105,6 +108,12 @@ const MAIN_BASELINE = {
     }
   }
 };
+
+// Measured 2026-12-16 JST: the four gate rows hide 2,064 triangles, i.e. 516 per row (two machines).
+// Independent check against gate-cabinet.ts: one machine is 129 flat quads = 258 triangles
+// (top 22 + 2 x 5 end frames = 32; body 85 = 2 x (2 end cap + 16 reader bezels) + 24 aisle plates + 25 outer side;
+// ic/ok 12 = 2 x (5 window + 1 pad)), so a row of two machines is 2 x 258 = 516.
+const GATE_ROW_TRIANGLES = 516;
 
 const sha = (parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 const geometryHash = (g: THREE.BufferGeometry) => {
@@ -999,7 +1008,7 @@ describe("kit swap: Issue #94, Shinjuku half", () => {
           for (const p of failedLifts) expect(result!.dropped.some((d) => d.role === "lift" && d.anchorKey === p.anchorKey && /no drawable visual mesh/.test(d.reason))).toBe(true);
           expect(result!.hidden["lift-portals"] ?? 0).toBe(survivingLifts.length * 192);
           expect(result!.dropped.filter((d) => d.role === "lift")).toHaveLength(failedLifts.length);
-          expect(result!.hidden["gate-machines"]).toBe(96 * 4);
+          expect(result!.hidden["gate-machines"]).toBe(GATE_ROW_TRIANGLES * 4);
           const kit = scene.root.getObjectByName("kit-swap")!;
           // Lift bodies shared stub_palette with every other piece: they must be removed from that successful batch too.
           expect(triangles(kit, isStationProxy)).toBe((result!.placed.length + survivingLifts.length) * 12);
@@ -1027,7 +1036,7 @@ describe("kit swap: Issue #94, Shinjuku half", () => {
         expect(result!.hidden["lift-portals"]).toBeUndefined();
         expect(result!.dropped.filter((d) => /no drawable visual mesh/.test(d.reason)).length).toBe(captured.liftAnchors.length);
         // Gates and stairs were still swapped.
-        expect(result!.hidden["gate-machines"]).toBe(96 * 4);
+        expect(result!.hidden["gate-machines"]).toBe(GATE_ROW_TRIANGLES * 4);
         scene.dispose();
       }, 30_000);
     });
@@ -1061,16 +1070,16 @@ describe("kit swap: Issue #94, Shinjuku half", () => {
       const onTri = triangles(on.root, (o) => skip(o) || o.name === "kit-swap");
       const placed = (role: string) => report.placed.filter((p) => p.role === role);
       // Per-anchor placeholder sizes, counted from the boxes build.ts emits: a lift portal's boxes are 192 triangles
-      // in this dataset (9 portals = 1,728), a gate row's two machines are 96 (body 12 + top 12 + two IC pads 24, twice),
+      // in this dataset (9 portals = 1,728), a gate row's two machines are GATE_ROW_TRIANGLES (516, 2 x 258),
       // and a stair's nosing is one 12-triangle strip per step. Only placed (drawn) anchors lose their placeholder.
       expect(report.hidden["lift-portals"]).toBe(192 * placed("lift").length);
-      expect(report.hidden["gate-machines"]).toBe(96 * placed("gate").length);
+      expect(report.hidden["gate-machines"]).toBe(GATE_ROW_TRIANGLES * placed("gate").length);
       const steps = placed("stairs").reduce((n, p) => n + (catalogJson.assets.find((e) => e.id === p.assetId)!.params.step_count as number), 0);
       expect(report.hidden["stair-nosing"]).toBe(12 * steps);
       // Escalator dressing replaces the procedural balustrade panels, handrails and steel skirts/rails per run; the
       // per-run triangle count is whatever build.ts drew, so the identity below is the exact-size check.
       expect(report.hidden["escalator-balustrade"]).toBeGreaterThan(0);
-      expect(report.hidden["escalator-balustrade"]).toBe(offTri - onTri - 192 * placed("lift").length - 96 * placed("gate").length - 12 * steps);
+      expect(report.hidden["escalator-balustrade"]).toBe(offTri - onTri - 192 * placed("lift").length - GATE_ROW_TRIANGLES * placed("gate").length - 12 * steps);
       // No lifts and 2 escalators that were not placed keep every placeholder triangle.
       expect(captured.liftAnchors.length - placed("lift").length).toBe(0);
       expect(placed("escalator").length).toBe(21);

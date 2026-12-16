@@ -1,0 +1,386 @@
+// Station level navigator (2026-12-16 JST): the station's walkable levels over the full 3D overview, a right rail
+// on wide screens and a compact bottom bar of swipeable level pills on phones. It is a view layer only: choosing a
+// level asks the shell to highlight and frame it. It never routes, never moves the avatar and never changes the
+// planner. Loaded on the click that opens it.
+import type { StationLevel } from "../explorer/stationLevels.ts";
+import type { Lang } from "../i18n.ts";
+import "./stationLevelPanel.css";
+
+export type LevelText = {
+  title: string;
+  all: string;
+  close: string;
+  list: string;
+  legend: string;
+  /** Line colours: the unpaid (outside the ticket gates) and paid (inside) passages. */
+  unpaid: string;
+  paid: string;
+  exits: string;
+  gates: string;
+  vertical: string;
+  verticalHint: string;
+  scope: string;
+  scopePrivate: string;
+  empty: string;
+  showing: (label: string) => string;
+  showingAll: string;
+  /** The place select's name, its optgroup heading for platforms, and its reset option for the kinds listed. */
+  placeList: string;
+  platforms: string;
+  placePrompt: (kinds: readonly LevelPlaceKind[]) => string;
+};
+
+export type LevelPlaceKind = "gate" | "platform" | "exit";
+/** One gate, platform or exit labelled on the shown level: its POI id and its label as drawn on the map. */
+export type LevelPlace = { id: string; label: string; kind: LevelPlaceKind };
+const PLACE_KINDS: readonly LevelPlaceKind[] = ["gate", "platform", "exit"];
+
+/** Entry and panel text. The entry label is kept short and distinct from the store directory (百貨店フロア). */
+export const LEVEL_TEXT: Record<Lang, LevelText> = {
+  ja: {
+    title: "階層",
+    all: "全フロア",
+    close: "階層を閉じる",
+    list: "表示する階層",
+    legend: "凡例",
+    unpaid: "改札外",
+    paid: "改札内",
+    exits: "出口",
+    gates: "改札",
+    vertical: "他の階へ",
+    verticalHint: "階段・エスカレーター・エレベーター・スロープの乗り口（重複なし）",
+    scope: "公開データで地図化した一部の通路のみ。駅全体ではありません。",
+    scopePrivate: "このビルドのデータで地図化した一部の通路のみ。駅全体ではありません。",
+    empty: "この駅で表示できる階層はまだありません。",
+    showing: (label) => `${label}を表示中`,
+    showingAll: "全フロアを表示中",
+    placeList: "この階の改札・ホーム・出口",
+    platforms: "ホーム",
+    placePrompt: (kinds) => `${kinds.map((k) => ({ gate: "改札", platform: "ホーム", exit: "出口" })[k]).join("・")}を拡大`,
+  },
+  en: {
+    title: "Levels",
+    all: "All floors",
+    close: "Close levels",
+    list: "Level to show",
+    legend: "Key",
+    unpaid: "Outside gates",
+    paid: "Inside gates",
+    exits: "Exits",
+    gates: "Gates",
+    vertical: "To other levels",
+    verticalHint: "Distinct stair, escalator, lift and ramp access points",
+    scope: "Only passages mapped from public data; not the whole station.",
+    scopePrivate: "Only passages mapped in this build's data; not the whole station.",
+    empty: "No levels to show for this station yet.",
+    showing: (label) => `Showing ${label}`,
+    showingAll: "Showing all floors",
+    placeList: "Gates, platforms and exits on this level",
+    platforms: "Platforms",
+    placePrompt: (kinds) => {
+      const list = kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} or ${kinds.at(-1)}` : kinds[0] ?? "place";
+      return `Zoom to ${list.startsWith("e") ? "an" : "a"} ${list}`;
+    },
+  },
+};
+
+export type StationLevelPanelOptions = {
+  lang: Lang;
+  /** Highest to lowest, as `stationLevels` returns them. */
+  levels: readonly StationLevel[];
+  /** A private build counts its own loaded network, which is not only public data. */
+  privateBuild?: boolean;
+  /** A level id, or null for all floors. Only called on a change. */
+  onSelect: (levelId: string | null) => void;
+  onClose: () => void;
+  /** A place on the shown level to zoom to, or null for the whole level again. Only called on a change. */
+  onPlace?: (poiId: string | null) => void;
+};
+
+let nextId = 0;
+
+function node<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+/** Arrow keys walk the buttons both ways: down/right is the next one in reading order (the rail is vertical, the phone bar horizontal). */
+const STEP: Record<string, 1 | -1> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+
+export class StationLevelPanel {
+  readonly el: HTMLElement;
+  private lang: Lang;
+  private levels: readonly StationLevel[];
+  private current: string | null = null;
+  private readonly title: HTMLHeadingElement;
+  private readonly closeBtn: HTMLButtonElement;
+  private readonly nav: HTMLDivElement;
+  private readonly allBtn: HTMLButtonElement;
+  private readonly list: HTMLUListElement;
+  private readonly legend: HTMLUListElement;
+  private readonly empty: HTMLParagraphElement;
+  private readonly scope: HTMLParagraphElement;
+  private readonly placeSelect: HTMLSelectElement;
+  private places: readonly LevelPlace[] = [];
+
+  constructor(private readonly opts: StationLevelPanelOptions) {
+    this.lang = opts.lang;
+    this.levels = opts.levels;
+    const id = `gteki-levels-${++nextId}`;
+    this.el = node("section", "station-levels");
+    this.el.id = id;
+    this.el.setAttribute("role", "region");
+    this.title = node("h2", "levels-title");
+    this.title.id = `${id}-title`;
+    this.el.setAttribute("aria-labelledby", this.title.id);
+    this.closeBtn = node("button", "levels-close");
+    this.closeBtn.type = "button";
+    this.closeBtn.append(closeIcon());
+    this.closeBtn.addEventListener("click", () => this.opts.onClose());
+    const head = node("div", "levels-head");
+    head.append(this.title, this.closeBtn);
+    this.allBtn = node("button", "levels-all");
+    this.allBtn.type = "button";
+    this.allBtn.addEventListener("click", () => this.choose(null));
+    this.list = node("ul", "levels-list");
+    this.list.setAttribute("role", "list");
+    this.legend = node("ul", "levels-legend");
+    this.legend.setAttribute("role", "list");
+    this.empty = node("p", "levels-empty");
+    this.scope = node("p", "levels-scope");
+    this.nav = node("div", "levels-nav");
+    this.nav.setAttribute("role", "group");
+    this.nav.append(this.allBtn, this.list);
+    // One native select for the shown level's gates, platforms and exits; its first option shows the whole level.
+    this.placeSelect = node("select", "levels-place");
+    this.placeSelect.addEventListener("change", () => this.opts.onPlace?.(this.placeSelect.value || null));
+    this.el.append(head, this.nav, this.placeSelect, this.empty, this.legend, this.scope);
+    // Arrow keys walk the floor buttons like a lift panel; Escape closes the layer (the shell returns focus).
+    this.el.addEventListener("keydown", (e) => this.onKey(e));
+    this.render();
+  }
+
+  /** The place zoomed to on the shown level, or null for the whole level. */
+  get place(): string | null {
+    return this.placeSelect.value || null;
+  }
+
+  /**
+   * The shown level's gates, platforms and exits (gates first, then platforms, then exits; each id once), with
+   * `selected` chosen when listed, else the whole level. No places hides the select. Never calls back.
+   */
+  setPlaces(places: readonly LevelPlace[], selected: string | null = null): void {
+    const seen = new Set<string>();
+    this.places = PLACE_KINDS.flatMap((kind) => places.filter((p) => p.kind === kind && !seen.has(p.id) && seen.add(p.id)));
+    this.renderPlaces(selected);
+  }
+
+  /** The selected level id, or null for all floors. */
+  get selected(): string | null {
+    return this.current;
+  }
+
+  get text(): LevelText {
+    return LEVEL_TEXT[this.lang];
+  }
+
+  /**
+   * New language (and the levels relabelled for it). The selection survives when its level is still listed;
+   * returns false when it was dropped, so the shell can let its overlay go too.
+   */
+  setLevels(levels: readonly StationLevel[], lang: Lang): boolean {
+    this.lang = lang;
+    this.levels = levels;
+    const kept = this.current === null || levels.some((l) => l.id === this.current);
+    if (!kept) { this.current = null; this.places = []; }
+    this.render();
+    this.revealSelected();
+    return kept;
+  }
+
+  /** Mark a level as shown without calling back (the shell already acted on it, or reset it). */
+  setSelected(levelId: string | null): void {
+    const next = levelId !== null && this.levels.some((l) => l.id === levelId) ? levelId : null;
+    if (next === this.current) return;
+    this.current = next;
+    this.places = [];
+    this.renderPlaces(null);
+    this.syncSelection();
+    this.revealSelected();
+  }
+
+  /** Focus the shown choice (All floors when nothing else is), without scrolling the page. */
+  focus(): void {
+    const target = this.pressedButton() ?? this.closeBtn;
+    target.focus({ preventScroll: true });
+    this.reveal(target);
+  }
+
+  /** Scroll the shown choice into its own list (the phone's pill bar, the rail's floor list); never the page. */
+  revealSelected(): void {
+    const b = this.pressedButton();
+    if (b) this.reveal(b);
+  }
+
+  /** True when focus is inside the panel. */
+  get hasFocus(): boolean {
+    return this.el.contains(document.activeElement);
+  }
+
+  private choose(levelId: string | null): void {
+    if (levelId === this.current) return;
+    this.current = levelId;
+    // A new level brings its own places (the shell lists them); the last level's go now.
+    this.places = [];
+    this.renderPlaces(null);
+    this.syncSelection();
+    this.revealSelected();
+    this.opts.onSelect(levelId);
+  }
+
+  private buttons(): HTMLButtonElement[] {
+    return [this.allBtn, ...this.list.querySelectorAll<HTMLButtonElement>(".levels-btn")].filter((b) => !b.hidden);
+  }
+
+  private pressedButton(): HTMLButtonElement | undefined {
+    return this.buttons().find((b) => b.getAttribute("aria-pressed") === "true");
+  }
+
+  /** Bring `target` inside whichever of its scrollers overflows (the nav scrolls sideways on a phone, the list down on the rail). */
+  private reveal(target: HTMLElement): void {
+    const r = target.getBoundingClientRect();
+    for (const box of [this.list, this.nav]) {
+      if (!box.contains(target)) continue;
+      const b = box.getBoundingClientRect();
+      if (box.scrollWidth > box.clientWidth + 1) {
+        if (r.left < b.left) box.scrollLeft -= b.left - r.left + 12;
+        else if (r.right > b.right) box.scrollLeft += r.right - b.right + 12;
+      }
+      if (box.scrollHeight > box.clientHeight + 1) {
+        if (r.top < b.top) box.scrollTop -= b.top - r.top;
+        else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+      }
+    }
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "Escape") {
+      // The place select keeps the browser's own Escape (an open list closes, nothing else happens).
+      if (e.target === this.placeSelect) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.opts.onClose();
+      return;
+    }
+    const buttons = this.buttons();
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0) return;
+    let next = -1;
+    const step = STEP[e.key];
+    if (step) next = Math.min(buttons.length - 1, Math.max(0, at + step));
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = buttons.length - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    buttons[next]!.focus({ preventScroll: true });
+    this.reveal(buttons[next]!);
+  }
+
+  private render(): void {
+    const t = this.text;
+    this.el.lang = this.lang;
+    this.title.textContent = t.title;
+    this.closeBtn.setAttribute("aria-label", t.close);
+    this.closeBtn.title = t.close;
+    this.allBtn.textContent = t.all;
+    this.nav.setAttribute("aria-label", t.list);
+    this.legend.setAttribute("aria-label", t.legend);
+    this.list.replaceChildren(...this.levels.map((level) => {
+      const li = node("li");
+      const b = node("button", "levels-btn");
+      b.type = "button";
+      b.dataset.level = level.id;
+      b.append(node("span", "levels-node"), node("span", "levels-label", level.label));
+      b.addEventListener("click", () => this.choose(level.id));
+      li.append(b);
+      return li;
+    }));
+    this.empty.textContent = t.empty;
+    this.empty.hidden = this.levels.length > 0;
+    this.allBtn.hidden = this.levels.length === 0;
+    this.scope.textContent = this.opts.privateBuild ? t.scopePrivate : t.scope;
+    this.renderPlaces(this.place);
+    this.syncSelection();
+  }
+
+  /** The select: the reset option naming the kinds present, then a group per kind in the panel's own words. */
+  private renderPlaces(selected: string | null): void {
+    const t = this.text;
+    const select = this.placeSelect;
+    const kinds = PLACE_KINDS.filter((k) => this.places.some((p) => p.kind === k));
+    select.setAttribute("aria-label", t.placeList);
+    const reset = node("option", undefined, t.placePrompt(kinds));
+    reset.value = "";
+    const heading: Record<LevelPlaceKind, string> = { gate: t.gates, platform: t.platforms, exit: t.exits };
+    select.replaceChildren(reset, ...kinds.map((kind) => {
+      const group = node("optgroup");
+      group.label = heading[kind];
+      for (const p of this.places) {
+        if (p.kind !== kind) continue;
+        const option = node("option", undefined, p.label);
+        option.value = p.id;
+        group.append(option);
+      }
+      return group;
+    }));
+    select.value = selected !== null && this.places.some((p) => p.id === selected) ? selected : "";
+    select.hidden = this.places.length === 0;
+  }
+
+  /**
+   * Pressed state, and the key for the level in view: a line swatch for each passage kind the level actually
+   * draws (outside the gates in green, inside in lilac), then the yellow exit ring, white gate square and pale
+   * vertical tick with their counts, in the overlay's own colours. All floors draws no overlay, so no key.
+   */
+  private syncSelection(): void {
+    const t = this.text;
+    this.allBtn.setAttribute("aria-pressed", String(this.current === null));
+    for (const b of this.list.querySelectorAll<HTMLButtonElement>(".levels-btn")) {
+      b.setAttribute("aria-pressed", String(b.dataset.level === this.current));
+    }
+    const level = this.levels.find((l) => l.id === this.current);
+    this.el.classList.toggle("has-level", Boolean(level));
+    if (!level) { this.legend.replaceChildren(); this.legend.hidden = true; return; }
+    this.legend.hidden = false;
+    const key = (kind: string, label: string, count?: number, hint?: string) => {
+      const li = node("li", `levels-key levels-key-${kind}`);
+      if (hint) li.title = hint;
+      const swatch = node("span", "levels-swatch");
+      swatch.setAttribute("aria-hidden", "true");
+      li.append(swatch, node("span", "levels-key-label", label));
+      if (count !== undefined) li.append(node("span", "levels-key-count", String(count)));
+      return li;
+    };
+    const keys: HTMLLIElement[] = [];
+    if (level.hasUnpaid) keys.push(key("unpaid", t.unpaid));
+    if (level.hasPaid) keys.push(key("paid", t.paid));
+    keys.push(key("exits", t.exits, level.exits), key("gates", t.gates, level.gates), key("vertical", t.vertical, level.vertical, t.verticalHint));
+    this.legend.replaceChildren(...keys);
+  }
+}
+
+function closeIcon(): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.classList.add("levels-close-icon");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", "M4 4l8 8M12 4l-8 8");
+  svg.append(path);
+  return svg;
+}

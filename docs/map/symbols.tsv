@@ -571,6 +571,10 @@ wellsSha256	function	apps/web/src/explorer/stairwellCut.ts
 resolveStationLook	function	apps/web/src/explorer/station-look.ts
 StationCaches	class	apps/web/src/explorer/stationCaches.ts
 shouldRelease	function	apps/web/src/explorer/stationCaches.ts
+StationLevel	interface	apps/web/src/explorer/stationLevels.ts
+mountStationLevel	function	apps/web/src/explorer/stationLevels.ts
+stationLevelPois	function	apps/web/src/explorer/stationLevels.ts
+stationLevels	function	apps/web/src/explorer/stationLevels.ts
 AccessPoint	type	apps/web/src/explorer/storeAccess.ts
 StoreAccess	type	apps/web/src/explorer/storeAccess.ts
 StoreDoor	type	apps/web/src/explorer/storeAccess.ts
@@ -867,6 +871,12 @@ railStationName	function	apps/web/src/ui/railTravel.ts
 shortStationLabel	function	apps/web/src/ui/shortStationLabel.ts
 SpawnOrigin	type	apps/web/src/ui/spawnHeading.ts
 spawnHeading	function	apps/web/src/ui/spawnHeading.ts
+LEVEL_TEXT	const	apps/web/src/ui/stationLevelPanel.ts
+LevelPlace	type	apps/web/src/ui/stationLevelPanel.ts
+LevelPlaceKind	type	apps/web/src/ui/stationLevelPanel.ts
+LevelText	type	apps/web/src/ui/stationLevelPanel.ts
+StationLevelPanel	class	apps/web/src/ui/stationLevelPanel.ts
+StationLevelPanelOptions	type	apps/web/src/ui/stationLevelPanel.ts
 LANDING_STATIONS	const	apps/web/src/ui/stationLinks.ts
 LandingStation	type	apps/web/src/ui/stationLinks.ts
 hasGameContext	function	apps/web/src/ui/stationLinks.ts
@@ -1965,6 +1975,13 @@ restrictedInputKey	function	stations/shinjuku/scene/fare-fence.ts
 restrictionAt	function	stations/shinjuku/scene/fare-fence.ts
 restrictionDigest	function	stations/shinjuku/scene/fare-fence.ts
 verifiedFloorSegments	function	stations/shinjuku/scene/fare-fence.ts
+GATE_CABINET_ENVELOPE	const	stations/shinjuku/scene/gate-cabinet.ts
+GATE_CABINET_PARTS	const	stations/shinjuku/scene/gate-cabinet.ts
+GATE_READER_OFFSET	const	stations/shinjuku/scene/gate-cabinet.ts
+GateCabinetPart	type	stations/shinjuku/scene/gate-cabinet.ts
+gateAisleSide	function	stations/shinjuku/scene/gate-cabinet.ts
+gateCabinetTemplate	function	stations/shinjuku/scene/gate-cabinet.ts
+placeGateCabinet	function	stations/shinjuku/scene/gate-cabinet.ts
 IDENTITY_FADE_FAR	const	stations/shinjuku/scene/identity-fade.ts
 IDENTITY_FADE_FRAGMENT	const	stations/shinjuku/scene/identity-fade.ts
 IDENTITY_FADE_NEAR	const	stations/shinjuku/scene/identity-fade.ts
@@ -2385,6 +2402,9 @@ findOnPath	function	tools/box-idle.mjs
 isOrbStackContext	function	tools/box-idle.mjs
 isVmIdle	function	tools/box-idle.mjs
 parseIgnoreList	function	tools/box-idle.mjs
+StationJourneys	interface	tools/coverage-matrix/journeys.ts
+formatJourneys	function	tools/coverage-matrix/journeys.ts
+journeys	function	tools/coverage-matrix/journeys.ts
 CoverageRow	interface	tools/coverage-matrix/report.ts
 checkMatrix	function	tools/coverage-matrix/report.ts
 coverageRows	function	tools/coverage-matrix/report.ts

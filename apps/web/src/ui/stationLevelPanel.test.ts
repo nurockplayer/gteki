@@ -1,0 +1,245 @@
+// @vitest-environment jsdom
+// Station level panel (2026-12-16 JST): on its own, with fixture levels (the shell test uses real data).
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { StationLevel } from "../explorer/stationLevels.ts";
+import { LEVEL_TEXT, StationLevelPanel } from "./stationLevelPanel.ts";
+
+const level = (id: string, label: string, exits: number, gates: number, vertical: number, hasUnpaid: boolean, hasPaid: boolean): StationLevel =>
+  ({ id, label, points: [], exits, gates, vertical, hasUnpaid, hasPaid });
+// Street: unpaid passages only; B1: both; B2: paid only.
+const JA = [level("street", "地上", 4, 0, 3, true, false), level("b1", "地下1階", 2, 1, 5, true, true), level("b2", "地下2階", 0, 2, 1, false, true)];
+const EN = [level("street", "Street", 4, 0, 3, true, false), level("b1", "B1", 2, 1, 5, true, true), level("b2", "B2", 0, 2, 1, false, true)];
+
+function mount(levels: StationLevel[] = JA, extra: Partial<ConstructorParameters<typeof StationLevelPanel>[0]> = {}) {
+  const onSelect = vi.fn();
+  const onClose = vi.fn();
+  const panel = new StationLevelPanel({ lang: "ja", levels, onSelect, onClose, ...extra });
+  document.body.append(panel.el);
+  const q = <T extends Element = HTMLElement>(s: string) => panel.el.querySelector<T>(s as never) as T;
+  const floors = () => [...panel.el.querySelectorAll<HTMLButtonElement>(".levels-btn")];
+  const pressed = () => [panel.el.querySelector(".levels-all")!, ...floors()]
+    .filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => (b as HTMLElement).dataset.level ?? "all");
+  /** The key as [kind, label, count]: a line swatch has no count. */
+  const keys = () => [...panel.el.querySelectorAll(".levels-key")].map((k) => [
+    k.classList[1]!.replace("levels-key-", ""), k.querySelector(".levels-key-label")!.textContent, k.querySelector(".levels-key-count")?.textContent ?? null,
+  ]);
+  return { panel, onSelect, onClose, q, floors, pressed, keys };
+}
+
+const key = (target: Element, k: string) => {
+  const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
+  target.dispatchEvent(e);
+  return e;
+};
+
+afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
+
+describe("station level panel", () => {
+  it("lists All floors, then the levels highest first with their own labels, All floors shown", () => {
+    const { panel, q, floors, pressed, keys } = mount();
+    expect(q(".levels-title").textContent).toBe("階層");
+    expect(panel.el.getAttribute("aria-labelledby")).toBe(q(".levels-title").id);
+    expect(q(".levels-all").textContent).toBe("全フロア");
+    expect(floors().map((b) => b.textContent)).toEqual(["地上", "地下1階", "地下2階"]);
+    expect(floors().every((b) => b.type === "button")).toBe(true);
+    expect(pressed()).toEqual(["all"]);
+    expect(panel.selected).toBeNull();
+    // No level is drawn yet, so no key; the scope is always stated, without any survey or live claim.
+    expect(keys()).toEqual([]);
+    expect(q(".levels-legend").hidden).toBe(true);
+    expect(q(".levels-scope").textContent).toBe(LEVEL_TEXT.ja.scope);
+    expect(q(".levels-scope").textContent).toContain("駅全体ではありません");
+    expect(q(".levels-scope").textContent).not.toMatch(/検証|リアルタイム|調査/);
+    expect(q(".levels-close").getAttribute("aria-label")).toBe("階層を閉じる");
+  });
+
+  it("selects a level once and keys it: a line per passage kind drawn, then exit, gate and vertical counts", () => {
+    const { panel, onSelect, q, floors, pressed, keys } = mount();
+    floors()[1]!.click();
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("b1");
+    expect(panel.selected).toBe("b1");
+    expect(pressed()).toEqual(["b1"]);
+    expect(panel.el.classList.contains("has-level")).toBe(true);
+    expect(q(".levels-legend").getAttribute("aria-label")).toBe("凡例");
+    expect(keys()).toEqual([["unpaid", "改札外", null], ["paid", "改札内", null], ["exits", "出口", "2"], ["gates", "改札", "1"], ["vertical", "他の階へ", "5"]]);
+    expect(q(".levels-key-vertical").title).toBe(LEVEL_TEXT.ja.verticalHint);
+    // Swatches are drawing only; the label and count carry the meaning.
+    expect([...panel.el.querySelectorAll(".levels-swatch")].every((s) => s.getAttribute("aria-hidden") === "true")).toBe(true);
+    // No label is cut short any more: the old "上下移動" stat is gone.
+    expect(panel.el.textContent).not.toContain("上下移動");
+    // The same level again is not a new request.
+    floors()[1]!.click();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    floors()[2]!.click();
+    expect(onSelect).toHaveBeenLastCalledWith("b2");
+    expect(keys()).toEqual([["paid", "改札内", null], ["exits", "出口", "0"], ["gates", "改札", "2"], ["vertical", "他の階へ", "1"]]);
+    floors()[0]!.click();
+    expect(keys().map((k) => k[0])).toEqual(["unpaid", "exits", "gates", "vertical"]);
+    q<HTMLButtonElement>(".levels-all").click();
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+    expect(pressed()).toEqual(["all"]);
+    expect(keys()).toEqual([]);
+    expect(panel.el.classList.contains("has-level")).toBe(false);
+  });
+
+  it("a level without the passage flags shows no line key", () => {
+    const { floors, keys } = mount([{ id: "x", label: "地下1階", points: [], exits: 1, gates: 0, vertical: 0 }]);
+    floors()[0]!.click();
+    expect(keys().map((k) => k[0])).toEqual(["exits", "gates", "vertical"]);
+  });
+
+  it("setSelected reflects the shell's state without calling back, and ignores unknown levels", () => {
+    const { panel, onSelect, pressed } = mount();
+    panel.setSelected("b2");
+    expect(pressed()).toEqual(["b2"]);
+    panel.setSelected("nowhere");
+    expect(pressed()).toEqual(["all"]);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("walks the buttons with the arrow keys both ways (rail and phone pill bar), Home and End, without selecting", () => {
+    const { panel, onSelect, q, floors } = mount();
+    panel.focus();
+    expect(document.activeElement).toBe(q(".levels-all"));
+    expect(key(document.activeElement!, "ArrowDown").defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(floors()[0]);
+    expect(key(document.activeElement!, "ArrowRight").defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(floors()[1]);
+    key(document.activeElement!, "ArrowLeft");
+    expect(document.activeElement).toBe(floors()[0]);
+    key(document.activeElement!, "End");
+    expect(document.activeElement).toBe(floors()[2]);
+    key(document.activeElement!, "ArrowDown");
+    expect(document.activeElement).toBe(floors()[2]);
+    key(document.activeElement!, "ArrowRight");
+    expect(document.activeElement).toBe(floors()[2]);
+    key(document.activeElement!, "ArrowUp");
+    expect(document.activeElement).toBe(floors()[1]);
+    key(document.activeElement!, "Home");
+    expect(document.activeElement).toBe(q(".levels-all"));
+    key(document.activeElement!, "ArrowLeft");
+    expect(document.activeElement).toBe(q(".levels-all"));
+    expect(onSelect).not.toHaveBeenCalled();
+    // Focus returns to the shown level when the shell refocuses the panel.
+    floors()[1]!.click();
+    q<HTMLButtonElement>(".levels-close").focus();
+    panel.focus();
+    expect(document.activeElement).toBe(floors()[1]);
+  });
+
+  it("scrolls the chosen pill into the overflowing bar, and never the page", () => {
+    const { panel, q, floors } = mount();
+    const nav = q<HTMLElement>(".levels-nav");
+    // A 200 px bar holding 600 px of pills, scrolled to the start; the last pill sits at 480–600 px.
+    Object.defineProperty(nav, "clientWidth", { configurable: true, value: 200 });
+    Object.defineProperty(nav, "scrollWidth", { configurable: true, value: 600 });
+    let scrollLeft = 0;
+    Object.defineProperty(nav, "scrollLeft", { configurable: true, get: () => scrollLeft, set: (v: number) => { scrollLeft = v; } });
+    const rect = (left: number, width: number) => ({ left, right: left + width, top: 0, bottom: 40, width, height: 40, x: left, y: 0, toJSON() {} }) as DOMRect;
+    vi.spyOn(nav, "getBoundingClientRect").mockReturnValue(rect(0, 200));
+    vi.spyOn(floors()[2]!, "getBoundingClientRect").mockReturnValue(rect(480, 120));
+    const pageScroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    panel.setSelected("b2");
+    expect(nav.scrollLeft).toBe(600 - 200 + 12);
+    expect(pageScroll).not.toHaveBeenCalled();
+  });
+
+  it("Escape closes from inside the panel and does not reach the page's own Escape handling", () => {
+    const { onClose, floors, q } = mount();
+    const outside = vi.fn();
+    window.addEventListener("keydown", outside);
+    try {
+      floors()[0]!.focus();
+      expect(key(floors()[0]!, "Escape").defaultPrevented).toBe(true);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(outside).not.toHaveBeenCalled();
+      q<HTMLButtonElement>(".levels-close").click();
+      expect(onClose).toHaveBeenCalledTimes(2);
+    } finally {
+      window.removeEventListener("keydown", outside);
+    }
+  });
+
+  it("relabels in a new language and keeps the shown level; a level no longer listed falls back to All floors", () => {
+    const { panel, floors, pressed, keys, q } = mount();
+    floors()[1]!.click();
+    expect(panel.setLevels(EN, "en")).toBe(true);
+    expect(panel.el.lang).toBe("en");
+    expect(q(".levels-title").textContent).toBe("Levels");
+    expect(q(".levels-all").textContent).toBe("All floors");
+    expect(floors().map((b) => b.textContent)).toEqual(["Street", "B1", "B2"]);
+    expect(pressed()).toEqual(["b1"]);
+    expect(keys()).toEqual([["unpaid", "Outside gates", null], ["paid", "Inside gates", null], ["exits", "Exits", "2"], ["gates", "Gates", "1"], ["vertical", "To other levels", "5"]]);
+    expect(q(".levels-legend").getAttribute("aria-label")).toBe("Key");
+    expect(panel.el.textContent).not.toContain("Up/down");
+    expect(q(".levels-scope").textContent).toBe(LEVEL_TEXT.en.scope);
+    expect(q(".levels-scope").textContent).toContain("not the whole station");
+    expect(q(".levels-scope").textContent).not.toMatch(/verified|live|survey/i);
+    expect(panel.setLevels([EN[0]!], "en")).toBe(false);
+    expect(panel.selected).toBeNull();
+    expect(pressed()).toEqual(["all"]);
+  });
+
+  it("lists the shown level's places in one native select, gates then platforms then exits, each once", () => {
+    const onPlace = vi.fn();
+    const { panel, onSelect, onClose, q, floors } = mount(JA, { onPlace });
+    const select = q<HTMLSelectElement>(".levels-place");
+    // Nothing to list before a level is shown.
+    expect(select.tagName).toBe("SELECT");
+    expect(select.hidden).toBe(true);
+    floors()[1]!.click();
+    expect(select.hidden).toBe(true);
+    panel.setPlaces([
+      { id: "x1", label: "1番出口", kind: "exit" },
+      { id: "g1", label: "中央改札", kind: "gate" },
+      { id: "p1", label: "ホーム", kind: "platform" },
+      { id: "g1", label: "中央改札", kind: "gate" },
+      { id: "g2", label: "南改札", kind: "gate" },
+    ]);
+    expect(select.hidden).toBe(false);
+    expect(select.getAttribute("aria-label")).toBe(LEVEL_TEXT.ja.placeList);
+    expect(select.options[0]!.value).toBe("");
+    expect(select.options[0]!.textContent).toBe("改札・ホーム・出口を拡大");
+    expect([...select.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["改札", "ホーム", "出口"]);
+    expect([...select.options].slice(1).map((o) => [o.value, o.textContent])).toEqual([["g1", "中央改札"], ["g2", "南改札"], ["p1", "ホーム"], ["x1", "1番出口"]]);
+    expect(select.value).toBe("");
+    expect(panel.place).toBeNull();
+
+    select.value = "g2";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(onPlace).toHaveBeenCalledExactlyOnceWith("g2");
+    expect(panel.place).toBe("g2");
+    // The browser keeps Escape on the select (an open list closes natively); the panel stays.
+    expect(key(select, "Escape").defaultPrevented).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    select.value = "";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(onPlace).toHaveBeenLastCalledWith(null);
+
+    // A relabel keeps the chosen place when the shell lists it again; another level drops the list.
+    select.value = "p1";
+    panel.setLevels(EN, "en");
+    panel.setPlaces([{ id: "p1", label: "Platform", kind: "platform" }, { id: "x1", label: "Exit 1", kind: "exit" }], panel.place);
+    expect(select.value).toBe("p1");
+    expect(select.options[0]!.textContent).toBe("Zoom to a platform or exit");
+    floors()[2]!.click();
+    expect(onSelect).toHaveBeenLastCalledWith("b2");
+    expect(select.hidden).toBe(true);
+    expect(panel.place).toBeNull();
+    panel.setPlaces([{ id: "x9", label: "Exit 9", kind: "exit" }]);
+    expect(select.options[0]!.textContent).toBe("Zoom to an exit");
+    panel.setSelected(null);
+    expect(select.hidden).toBe(true);
+    expect(onPlace).toHaveBeenCalledTimes(2);
+  });
+
+  it("says so when the station has no levels to show, and states a private build's scope as its own", () => {
+    const { q, floors } = mount([], { privateBuild: true, lang: "en" });
+    expect(floors()).toEqual([]);
+    expect(q(".levels-all").hidden).toBe(true);
+    expect(q(".levels-empty").hidden).toBe(false);
+    expect(q(".levels-empty").textContent).toBe(LEVEL_TEXT.en.empty);
+    expect(q(".levels-scope").textContent).toBe(LEVEL_TEXT.en.scopePrivate);
+    expect(q(".levels-scope").textContent).not.toContain("public");
+  });
+});

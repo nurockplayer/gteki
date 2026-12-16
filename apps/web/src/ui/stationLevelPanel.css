@@ -1,0 +1,242 @@
+/* Station levels (2026-12-16 JST): the overview's entry button and the level panel. On a wide screen the panel is a
+   rail on the right edge (where the walk-mode minimap sits; the minimap is hidden in the overview); on a phone it
+   is a compact bar along the bottom, above the HUD, with the levels as one row of swipeable pills. The shell names
+   it as the overview's panel occluder either way, so the framed level fits the map area left of the rail or above
+   the bar. Lime marks only the level being shown; the key uses the overlay's own colours. */
+
+/* ---- Entry: beside the store floors button, an outlined chip (the store button is a filled glass pill) ---- */
+.station-levels-entry {
+  display: none; position: absolute; z-index: 3; align-items: center; gap: 6px;
+  top: calc(var(--topbar-bottom, 58px + env(safe-area-inset-top)) + 8px);
+  left: calc(var(--atlas-entry-right, 220px) + 8px);
+  padding: 7px 12px 7px 10px; border-radius: 999px; border: 1px solid #ebeef433;
+  background: #0b151dcc; color: #dfe7eb; white-space: nowrap; font-size: 13px; font-weight: 600;
+  box-shadow: 0 7px 28px #04101a30; backdrop-filter: blur(16px);
+}
+.station-levels-entry:hover { background: #18242df2; color: #fff; }
+.station-levels-entry[aria-expanded="true"] { border-color: #baf46880; color: #eefbd9; background: #18242df2; }
+.station-levels-entry .levels-entry-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.station-levels-entry[aria-busy="true"] { cursor: progress; opacity: .75; }
+
+.app[data-mode="overview"][data-panel="folded"]:not(.cold-opening, .atlas-open) .station-levels-entry { display: inline-flex; }
+@media (min-width: 721px) {
+  .app[data-mode="overview"][data-panel="open"]:not(.cold-opening, .atlas-open) .station-levels-entry {
+    display: inline-flex; top: var(--topbar-bottom, calc(58px + env(safe-area-inset-top)));
+  }
+}
+/* Phones: the open planner owns the top, so the entry hangs at the right just under it (opening the levels folds it). */
+@media (max-width: 720px) {
+  .app[data-mode="overview"][data-panel="open"]:not(.cold-opening, .atlas-open) .station-levels-entry {
+    display: inline-flex; left: auto; right: max(12px, env(safe-area-inset-right));
+    top: calc(var(--panel-bottom, 300px) + 8px);
+  }
+}
+/* The narrowest phones keep the top row on one line: the entry shows its glyph only (its name stays the label). */
+@media (max-width: 380px) {
+  .station-levels-entry { padding: 7px 10px; }
+  .station-levels-entry .hud-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+
+/* Small screens, levels panel OPEN: the panel has its own close button, so the floating Search / Store floors / Levels
+   row steps aside instead of covering the selected POI label. It returns as soon as the entry is no longer expanded
+   (aria-expanded), and the close handler's focus return then lands on the visible entry. */
+@media (max-width: 720px) {
+  .app[data-mode="overview"][data-panel="folded"]:not(.cold-opening, .atlas-open):has(.station-levels-entry[aria-expanded="true"])
+    :is(.panel-entry, .store-atlas-entry, .station-levels-entry) { display: none; }
+}
+/* Narrow phones, overview + folded only: the row must fit and never cut a target off. Store floors and Levels keep
+   their glyph only (names stay as accessible names, visually hidden); Search stays compact but readable. */
+@media (max-width: 420px) {
+  .app[data-mode="overview"][data-panel="folded"]:not(.cold-opening, .atlas-open) {
+    & .panel-entry { padding-inline: 12px; font-size: 13px; max-width: calc(100vw - 32px); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    & .store-atlas-entry, & .station-levels-entry { padding: 7px 10px; min-width: 40px; min-height: 40px; justify-content: center; gap: 0; }
+    & .store-atlas-entry .hud-label, & .station-levels-entry .hud-label {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+  }
+}
+
+/* ---- Panel ---- */
+.station-levels {
+  --levels-ink: #f2f5f6;
+  --levels-muted: #b3c0c7;
+  --levels-line: #ebeef42b;
+  --levels-top: calc(var(--topbar-bottom, calc(58px + env(safe-area-inset-top))) + 8px);
+  --levels-bottom: calc(84px + env(safe-area-inset-bottom) + var(--credit-extra, 0px));
+  /* The overlay's colours (stationLevels.ts): unpaid and paid passages, exit ring, gate square, vertical mark. */
+  --levels-unpaid: #2fe6a0;
+  --levels-paid: #c39bff;
+  --levels-exit: #ffc83d;
+  --levels-gate: #f4f8f6;
+  --levels-vertical: #dffcf0;
+  position: absolute; z-index: 3;
+  top: var(--levels-top); right: max(16px, env(safe-area-inset-right));
+  width: 224px; max-height: max(150px, calc(100% - var(--levels-top) - var(--levels-bottom)));
+  display: flex; flex-direction: column; gap: 8px; padding: 10px;
+  border-radius: 16px; border: 1px solid var(--levels-line);
+  background: linear-gradient(160deg, #1b2226f0, #0d1215f0);
+  box-shadow: 0 12px 40px #02080d66; backdrop-filter: blur(18px) saturate(1.1);
+  color: var(--levels-ink); font-size: 13px; line-height: 1.35;
+  overflow: hidden;
+}
+.station-levels [hidden] { display: none !important; }
+/* Only the overview shows the layer (the shell also closes it on any mode change). */
+.app:not([data-mode="overview"]) .station-levels, .app.atlas-open .station-levels { display: none; }
+
+.levels-head { display: flex; align-items: center; gap: 8px; padding-left: 4px; }
+.levels-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--levels-muted); }
+.station-levels .levels-close {
+  flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 999px;
+  border: 1px solid var(--levels-line); background: #ffffff0d; color: var(--levels-ink);
+}
+.station-levels .levels-close:hover { background: #ffffff1f; }
+.levels-close-icon { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+
+.levels-nav { flex: 0 1 auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.station-levels .levels-all {
+  flex: none; align-self: flex-start; min-height: 32px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--levels-line); background: #ffffff0a; color: #dde5e9; font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.station-levels .levels-all:hover { background: #ffffff1a; color: #fff; }
+.station-levels .levels-all[aria-pressed="true"] { border-color: #baf46880; color: #eefbd9; background: #baf46814; }
+
+/* A lift-panel shaft: one thin line through the floor nodes, highest floor on top. */
+.levels-list {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 2px;
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+.levels-list > li { position: relative; }
+.levels-list > li::before {
+  content: ""; position: absolute; left: 17px; top: 0; bottom: -2px; width: 1px; background: #ebeef433; pointer-events: none;
+}
+.levels-list > li:first-child::before { top: 50%; }
+.levels-list > li:last-child::before { bottom: 50%; }
+.levels-list > li:only-child::before { display: none; }
+.station-levels .levels-btn {
+  position: relative; width: 100%; min-height: 40px; display: flex; align-items: center; gap: 10px;
+  padding: 0 10px 0 12px; border-radius: 10px; border: 1px solid transparent; background: transparent;
+  color: #dde5e9; text-align: left; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.station-levels .levels-btn:hover { background: #ffffff12; color: #fff; }
+.station-levels .levels-btn:focus-visible { outline-offset: -2px; }
+.levels-node {
+  flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #b3c0c7aa; background: #0d1215;
+  position: relative; z-index: 1;
+}
+.levels-label { min-width: 0; overflow-wrap: anywhere; }
+.station-levels .levels-btn[aria-pressed="true"] { background: #baf4681a; border-color: #baf46859; color: #eefbd9; }
+.levels-btn[aria-pressed="true"] .levels-node { background: var(--accent, #baf468); border-color: var(--accent, #baf468); box-shadow: 0 0 10px #baf46899; }
+
+/* ---- Place select: one quiet native select under the levels, shown only for a level with gates, platforms or exits ---- */
+.station-levels .levels-place {
+  flex: none; box-sizing: border-box; width: 100%; min-width: 0; min-height: 32px; margin: 0; padding: 0 30px 0 12px;
+  border-radius: 10px; border: 1px solid var(--levels-line); color-scheme: dark;
+  background: #ffffff0a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23b3c0c7' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center / 12px 12px;
+  color: #dde5e9; font: inherit; font-size: 12.5px; font-weight: 600;
+  appearance: none; -webkit-appearance: none; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; cursor: pointer;
+}
+.station-levels .levels-place:hover { background-color: #ffffff1a; color: #fff; }
+.station-levels .levels-place:focus-visible { outline-offset: -2px; }
+.station-levels .levels-place option, .station-levels .levels-place optgroup { background: #12191d; color: var(--levels-ink); }
+
+.levels-empty { margin: 0; padding: 4px; color: var(--levels-muted); font-size: 12px; }
+
+/* ---- Key: one row per mark, swatch drawn like the overlay, count on the right ---- */
+.levels-legend {
+  flex: none; list-style: none; margin: 0; padding: 8px 2px 0; display: grid; gap: 3px;
+  border-top: 1px solid var(--levels-line);
+}
+.levels-key { display: flex; align-items: center; gap: 8px; min-height: 20px; font-size: 12px; color: #dde5e9; }
+.levels-key-label { flex: 1 1 auto; min-width: 0; }
+.levels-key-count { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--levels-ink); }
+.levels-swatch { flex: none; position: relative; width: 18px; height: 12px; }
+.levels-swatch::before, .levels-swatch::after { content: ""; position: absolute; box-sizing: border-box; }
+/* Passage lines: a bright core on the dark casing the overlay draws under every trace. */
+.levels-key-unpaid .levels-swatch::before, .levels-key-paid .levels-swatch::before {
+  left: 0; right: 0; top: 3px; height: 6px; border-radius: 3px; background: #10201f;
+}
+.levels-key-unpaid .levels-swatch::after, .levels-key-paid .levels-swatch::after {
+  left: 2px; right: 2px; top: 4.5px; height: 3px; border-radius: 2px; background: var(--levels-unpaid);
+}
+.levels-key-paid .levels-swatch::after { background: var(--levels-paid); }
+/* Exit: a yellow ring. */
+.levels-key-exits .levels-swatch::before {
+  left: 3px; top: 0; width: 12px; height: 12px; border-radius: 50%; border: 2.5px solid var(--levels-exit);
+}
+/* Gate: a white square ring. */
+.levels-key-gates .levels-swatch::before {
+  left: 3.5px; top: .5px; width: 11px; height: 11px; border: 2.5px solid var(--levels-gate);
+}
+/* Vertical access: a small pale square with a short vertical tick. */
+.levels-key-vertical .levels-swatch::before {
+  left: 6px; bottom: 0; width: 6px; height: 6px; background: var(--levels-vertical);
+}
+.levels-key-vertical .levels-swatch::after {
+  left: 8.25px; top: -1px; width: 1.5px; height: 8px; background: var(--levels-vertical);
+}
+
+.levels-scope { flex: none; margin: 0; padding: 0 2px; font-size: 10.5px; line-height: 1.45; color: var(--levels-muted); }
+
+@media (pointer: coarse) {
+  .station-levels .levels-btn { min-height: 44px; }
+  .station-levels .levels-all, .station-levels .levels-close { min-height: 40px; }
+  .station-levels .levels-close { width: 40px; height: 40px; }
+  .station-levels-entry { min-height: 40px; }
+  .station-levels .levels-place { min-height: 40px; }
+}
+
+/* ---- Phones: a bottom bar above the HUD, full width, the map keeps everything above it ---- */
+@media (max-width: 720px) {
+  .station-levels {
+    --levels-bottom: calc(18px + env(safe-area-inset-bottom) + var(--credit-extra, 0px) + var(--hud-height, 0px) + 8px);
+    top: auto; bottom: var(--levels-bottom);
+    left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right));
+    width: auto; max-height: calc(100% - var(--levels-top) - var(--levels-bottom));
+    padding: 6px 8px 8px; gap: 6px; border-radius: 14px; font-size: 12px;
+  }
+  /* The overview HUD moves up over a shown greybox badge (styles.css); the bar follows it. */
+  .app[data-mode="overview"]:has(.greybox-legend:not([hidden])) .station-levels {
+    --levels-bottom: calc(18px + 32px + env(safe-area-inset-bottom) + var(--credit-extra, 0px) + var(--hud-height, 0px) + 8px);
+  }
+  /* A route sheet opened under the bar (a route drawn while levels are open): the bar rides above it. */
+  .app:has(.sheet.open) .station-levels {
+    --levels-bottom: max(calc(18px + env(safe-area-inset-bottom) + var(--credit-extra, 0px) + var(--hud-height, 0px) + 8px), calc(38vh + 8px + env(safe-area-inset-bottom) + var(--credit-extra, 0px)));
+  }
+  .levels-head { padding-left: 4px; }
+  .station-levels .levels-close { width: 32px; height: 32px; min-height: 0; }
+
+  /* One row of pills, swiped sideways; All floors leads. */
+  .levels-nav {
+    flex-direction: row; align-items: center; gap: 6px; overflow-x: auto; overflow-y: hidden;
+    overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none;
+    margin: 0 -8px; padding: 0 8px 2px; scroll-padding-inline: 8px;
+  }
+  .levels-nav::-webkit-scrollbar { display: none; }
+  .levels-list { display: flex; flex: none; gap: 6px; overflow: visible; }
+  .levels-list > li { flex: none; scroll-snap-align: start; }
+  .levels-list > li::before { display: none; }
+  .station-levels .levels-all { align-self: auto; scroll-snap-align: start; }
+  .station-levels .levels-all, .station-levels .levels-btn {
+    min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--levels-line);
+    background: #ffffff0a; font-size: 13px; white-space: nowrap; width: auto;
+  }
+  .station-levels .levels-btn { gap: 0; }
+  .levels-node { display: none; }
+  .levels-label { overflow-wrap: normal; }
+  .station-levels .levels-btn[aria-pressed="true"] { background: #baf4681f; border-color: #baf46880; }
+  /* 16 px keeps iOS Safari from zooming the page when the select takes focus. */
+  .station-levels .levels-place { min-height: 36px; font-size: 16px; font-weight: 500; border-radius: 999px; }
+
+  /* The key flows as short chips across the width. */
+  .levels-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 2px 0; }
+  .levels-key { gap: 5px; min-height: 18px; font-size: 11.5px; }
+  .levels-key-label { flex: none; }
+  .levels-scope { font-size: 10.5px; line-height: 1.4; }
+}
+@media (max-width: 720px) and (pointer: coarse) {
+  .station-levels .levels-all, .station-levels .levels-btn { min-height: 44px; }
+  .station-levels .levels-close { width: 40px; height: 40px; }
+  .station-levels .levels-place { min-height: 40px; }
+}

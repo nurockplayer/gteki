@@ -1,9 +1,11 @@
-import { createRouter, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
+import { createRouter, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, nodeDisplayZ, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
 import type { Instruction, NoPathCause, PolylinePoint, RouteFailure, RouteProfile, RouteResult, Router } from "@gteki/navigation";
 import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
+import { Box3, Vector3 } from "three";
 import { Explorer } from "../explorer/explorer.ts";
+import { R } from "../explorer/geometry.ts";
 import { configureOpeningShot, OPENING_SHOTS, type PreviewOpeningPose } from "../explorer/followCamera.ts";
 import { pixelRatioCap } from "../explorer/pixelRatio.ts";
 import { castAll } from "../explorer/raycast.ts";
@@ -42,6 +44,10 @@ import { StationIdentityView } from "./identityCard.ts";
 import type { RailRideDemo } from "./railRideDemo.ts";
 import type { AtlasGate, StoreAtlasPanel } from "./storeAtlasPanel.ts";
 import type { AtlasStore, AtlasText } from "../explorer/storeAtlas.ts";
+import type { LevelPlace, LevelPlaceKind, StationLevelPanel } from "./stationLevelPanel.ts";
+import type { StationLevel } from "../explorer/stationLevels.ts";
+// Styles only (the entry button is on screen before the rail's code loads); the panel module itself loads on click.
+import "./stationLevelPanel.css";
 import { storeGateAccess } from "../explorer/storeGates.ts";
 import { shouldHandleGuideKey } from "./railKeyGuard.ts";
 import { Minimap } from "./minimap.ts";
@@ -91,6 +97,59 @@ type AtlasAccessSession = {
  * exit (`exit`), or the ticket gate its official access page names (`gate`), never the store or its interior.
  */
 type AtlasHandoff = { poiId: string; store: AtlasText; level: string; kind: "exit" | "gate" };
+
+/**
+ * The open station level rail (2026-12-16 JST): a view layer over the full overview, never a route or a move. Its
+ * panel and the level data load on the click that opens it; a close, station change or mode change drops a stale load.
+ */
+type LevelsSession = {
+  /** Bumped on every open and close: a load or selection that lands after either is dropped. */
+  generation: number;
+  /** The live loaded station (identity only: a station change drops the session). */
+  station: LoadedStation;
+  /**
+   * The one bundle every level read uses (levels, highlight, places, connector, labels): the station's own parsed
+   * data (`baseBundle`), never a `?next=1` preview expansion layered over it; the plain bundle when nothing expanded.
+   * The router, search and full overview keep `station.bundle`.
+   */
+  bundle: StationBundle;
+  mod: typeof import("../explorer/stationLevels.ts") | null;
+  panel: StationLevelPanel | null;
+  /** The levels in the current language, highest first, as the panel lists them. */
+  levels: StationLevel[];
+  /** The selected level's highlight; null while All floors is shown. */
+  mount: { bounds: import("three").Box3; dispose(): void } | null;
+  /** The POI labels on screen are the shown level's subset: leaving the level or the layer redraws them all. */
+  labelsFiltered: boolean;
+  /** The gate, platform or exit zoomed to on the shown level (its label drawn as selected); null for the whole level. */
+  place: string | null;
+};
+
+/** The level panel's place select lists only these POI categories, gates first. */
+const LEVEL_PLACE_KIND: Partial<Record<Poi["category"], LevelPlaceKind>> = { ticket_gate: "gate", platform: "platform", exit: "exit" };
+/** Plan footprint (metres) and height of the box framed around a chosen place's connector. */
+const LEVEL_PLACE_FRAME_M = 22;
+const LEVEL_PLACE_FRAME_H_M = 4;
+
+/** The level rail's entry and failure text; the rail's own strings load with it. */
+const LEVELS_ENTRY = {
+  ja: { label: "階層", title: "駅の階層をひとつずつ表示", failed: "階層を開けませんでした" },
+  en: { label: "Levels", title: "Show the station one level at a time", failed: "Couldn't open the levels" },
+} as const;
+
+/** The entry's glyph: two levels cut in section with an up/down shaft (the store button shows stacked plates). */
+function levelsIcon(): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.classList.add("levels-entry-icon");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", "M2.5 6.5h8M2.5 13.5h8M15 3.5v13M12.5 6 15 3.5 17.5 6M12.5 14 15 16.5 17.5 14");
+  svg.append(path);
+  return svg;
+}
 
 /** IANA time zone of the supported stations; routes are timed in it and waits name it. */
 const STATION_TIME_ZONE = "Asia/Tokyo";
@@ -213,6 +272,7 @@ export class App {
     panel: el("section", "panel"),
     panelEntry: el("button", "panel-entry"),
     atlasEntry: el("button", "store-atlas-open store-atlas-entry"),
+    levelsEntry: el("button", "station-levels-entry"),
     more: el("button", "ghost more", "⋯"),
     live: new LiveRegion(() => this.t),
     mascot: new MascotSlot(() => this.t, (text) => this.ui.live.announce(text)),
@@ -224,6 +284,8 @@ export class App {
   private panelExpanded = false;
   private atlas: AtlasSession | null = null;
   private atlasGeneration = 0;
+  private levels: LevelsSession | null = null;
+  private levelsGeneration = 0;
   /**
    * The cold-open sample origin, by reference, while it is still the planner's untouched origin. It is not where the
    * visitor is: the store atlas route handoff drops it and asks for a starting point. Any origin the visitor picks,
@@ -248,6 +310,7 @@ export class App {
   }
 
   dispose(): void {
+    this.closeLevels({ focus: false, reframe: false });
     this.ui.minimap.dispose();
   }
 
@@ -322,6 +385,18 @@ export class App {
     };
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(updateEntryRight).observe(this.ui.panelEntry);
     window.addEventListener("resize", updateEntryRight);
+    // The levels button follows the store floors button the same way (its label width differs by language). That
+    // button moves without resizing when the planner folds or opens, so the planner's own size changes re-measure too.
+    const updateAtlasEntryRight = () => {
+      const r = this.ui.atlasEntry.getBoundingClientRect();
+      if (r.width > 0) this.root.style.setProperty("--atlas-entry-right", `${Math.ceil(r.right - this.root.getBoundingClientRect().left)}px`);
+    };
+    if (typeof ResizeObserver !== "undefined") {
+      const atlasEntryWatch = new ResizeObserver(updateAtlasEntryRight);
+      atlasEntryWatch.observe(this.ui.atlasEntry);
+      atlasEntryWatch.observe(this.ui.panel);
+    }
+    window.addEventListener("resize", updateAtlasEntryRight);
     // On a phone the open route sheet is a bottom occluder of the same kind (#385).
     this.explorer.setSheet(this.ui.sheet);
     this.explorer.setGuideTier(readGuideTier());
@@ -393,6 +468,8 @@ export class App {
       this.ui.minimap.setLang(this.s.lang);
       this.layoutText();
       this.interactionPrompt.refresh();
+      // The level panel relabels first, so the refresh below redraws the POI labels once, for the level still shown.
+      this.relabelLevels();
       this.refreshAll(true);
       this.renderHud();
       const atlas = this.atlas;
@@ -550,11 +627,17 @@ export class App {
     this.ui.atlasEntry.type = "button";
     this.ui.atlasEntry.append(hudIcon("floors"), el("span", "hud-label"));
     this.ui.atlasEntry.addEventListener("click", () => this.openAtlas(this.ui.atlasEntry));
-    this.ui.panelEntry.addEventListener("click", () => this.dismissColdOpen());
+    // Station levels: a toggle on the overview only (CSS shows it there); nothing opens it on its own.
+    this.ui.levelsEntry.type = "button";
+    this.ui.levelsEntry.setAttribute("aria-expanded", "false");
+    this.ui.levelsEntry.append(levelsIcon(), el("span", "hud-label"));
+    this.ui.levelsEntry.addEventListener("click", () => this.toggleLevels());
+    // The planner (opened by PanelFold on this click) never stands over the level panel: search closes it.
+    this.ui.panelEntry.addEventListener("click", () => { this.dismissColdOpen(); this.closeLevels({ focus: false }); });
     this.root.append(cold);
     this.ui.hint.setAttribute("role", "note");
     this.ui.greyboxLegend.hidden = true;
-    this.root.append(viewport, top, panel, this.ui.panelEntry, this.ui.atlasEntry, this.ui.sheet, this.ui.hud, this.ui.minimap.el, this.ui.toast, this.identityView.card, this.ui.live.el, this.ui.coverage, this.ui.hint, this.ui.credit, this.ui.greyboxLegend);
+    this.root.append(viewport, top, panel, this.ui.panelEntry, this.ui.atlasEntry, this.ui.levelsEntry, this.ui.sheet, this.ui.hud, this.ui.minimap.el, this.ui.toast, this.identityView.card, this.ui.live.el, this.ui.coverage, this.ui.hint, this.ui.credit, this.ui.greyboxLegend);
     if (this.coldOpen && this.coldStation !== "ikebukuro") {
       const poster = document.documentElement.dataset.coldOpen === "1" ? document.getElementById("cold-open-poster") : null;
       const boot = poster ?? el("div", "boot-card");
@@ -673,6 +756,11 @@ export class App {
     this.ui.panelEntry.textContent = t.searchEntry;
     this.ui.atlasEntry.querySelector<HTMLElement>(".hud-label")!.textContent = t.storeAtlas.open;
     this.ui.atlasEntry.setAttribute("aria-label", t.storeAtlas.open);
+    const levelsEntry = LEVELS_ENTRY[this.s.lang];
+    this.ui.levelsEntry.querySelector<HTMLElement>(".hud-label")!.textContent = levelsEntry.label;
+    this.ui.levelsEntry.title = levelsEntry.title;
+    // The narrowest phones show the glyph only; the name stays the accessible label.
+    this.ui.levelsEntry.setAttribute("aria-label", levelsEntry.label);
     this.ui.railBtn.textContent = this.s.lang === "ja" ? "電車に乗る（デモ・未調査）" : "Ride train (demo, not surveyed)";
     this.ui.railBtn.title = this.s.lang === "ja" ? "埼京線 乗車デモ（仮設ホーム）" : "JR Saikyo ride demo (temporary platform)";
     this.ui.more.setAttribute("aria-label", t.options);
@@ -792,8 +880,9 @@ export class App {
 
   private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine", freshOpening = false): Promise<void> {
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
-    // The directory belongs to the station it was opened on: drop it before the scene changes.
+    // The directory and the level rail belong to the station they were opened on: drop them before the scene changes.
     this.closeAtlas({ focus: false, reframe: false });
+    this.closeLevels({ focus: false, reframe: false });
     if (!this.coldOpen) this.panelFold.open();
     this.ui.railBtn.hidden = true;
     this.ui.hint.hidden = Boolean(jump);
@@ -956,6 +1045,8 @@ export class App {
     if (this.atlas) { this.atlas.panel?.focus(); return; }
     const station = this.s.loaded;
     if (!this.stationReady || !station || this.railRide) return;
+    // One overview layer at a time: the directory frames the whole station itself.
+    this.closeLevels({ focus: false, reframe: false });
     this.atlas = { generation: ++this.atlasGeneration, station, opener, panel: null, view: null, stores: [], exitPoiId: null, access: null, interior: null };
     this.root.classList.add("atlas-open");
     this.panelFold.fold();
@@ -1276,6 +1367,222 @@ export class App {
     opener.focus({ preventScroll: true });
   }
 
+  // ---- Station levels (2026-12-16 JST) ---------------------------------------------------
+
+  /**
+   * Open the level panel over the current overview, or close it (the entry is a toggle). Like the store directory,
+   * the level view owns the map: the planner folds (and stays folded while levels are picked) and a phone's route
+   * sheet closes. The route and the endpoints stay as they are and the avatar does not move; the panel's code and
+   * the levels derived from the loaded bundle arrive on this click.
+   */
+  private toggleLevels(): void {
+    if (this.levels) { this.closeLevels(); return; }
+    const station = this.s.loaded;
+    if (!this.stationReady || !station || this.railRide || this.atlas) return;
+    this.levels = { generation: ++this.levelsGeneration, station, bundle: station.baseBundle ?? station.bundle, mod: null, panel: null, levels: [], mount: null, labelsFiltered: false, place: null };
+    this.panelFold.fold();
+    this.closeResults("from");
+    this.closeResults("to");
+    if (typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches) this.ui.sheet.classList.remove("open");
+    this.ui.levelsEntry.setAttribute("aria-expanded", "true");
+    this.ui.levelsEntry.setAttribute("aria-busy", "true");
+    void this.loadLevels(this.levels.generation);
+  }
+
+  private liveLevels(generation: number): LevelsSession | null {
+    const l = this.levels;
+    return l && l.generation === generation && this.s.loaded === l.station ? l : null;
+  }
+
+  private async loadLevels(generation: number): Promise<void> {
+    let panelMod: typeof import("./stationLevelPanel.ts");
+    let levelMod: typeof import("../explorer/stationLevels.ts");
+    let levels: StationLevel[];
+    try {
+      [panelMod, levelMod] = await Promise.all([import("./stationLevelPanel.ts"), import("../explorer/stationLevels.ts")]);
+      const live = this.liveLevels(generation);
+      if (!live) return;
+      // The language of the moment the data lands: a switch while loading is already in it.
+      levels = levelMod.stationLevels(live.bundle, this.s.lang);
+    } catch (error) {
+      if (!this.liveLevels(generation)) return;
+      console.warn("station levels failed to load", error);
+      this.closeLevels({ reframe: false });
+      this.toast(LEVELS_ENTRY[this.s.lang].failed, 5000);
+      return;
+    }
+    const l = this.liveLevels(generation)!;
+    const panel = new panelMod.StationLevelPanel({
+      lang: this.s.lang,
+      levels,
+      privateBuild: PRIVATE_BUILD,
+      onSelect: (levelId) => this.selectLevel(generation, levelId),
+      onPlace: (poiId) => this.focusLevelPlace(generation, poiId),
+      onClose: () => this.closeLevels(),
+    });
+    l.mod = levelMod;
+    l.levels = levels;
+    l.panel = panel;
+    this.ui.levelsEntry.removeAttribute("aria-busy");
+    this.ui.levelsEntry.setAttribute("aria-controls", panel.el.id);
+    this.root.append(panel.el);
+    // The panel is the overview's occluder while open (the folded planner is not), through the same free-area fit
+    // as the planner: the right rail leaves the map to its left, the phone's bottom bar leaves the map above it.
+    this.explorer.setPanel(panel.el);
+    // Focus moves in only from the entry (or from nowhere, as a tap on a phone or tablet leaves it); a visitor
+    // who moved on keeps theirs. Either way only the pill bar scrolls, never the page.
+    const active = document.activeElement;
+    if (!active || active === document.body || active === this.ui.levelsEntry) panel.focus();
+    else panel.revealSelected();
+  }
+
+  /** Show one level (highlight, frame and label it) or, for null, All floors: the normal overview and every label. */
+  private selectLevel(generation: number, levelId: string | null): void {
+    const l = this.liveLevels(generation);
+    if (!l?.mod || !l.panel) return;
+    this.dropLevelMount(l);
+    l.place = null;
+    const level = levelId === null ? undefined : l.levels.find((x) => x.id === levelId);
+    const text = l.panel.text;
+    if (!level) {
+      l.panel.setSelected(null);
+      if (l.labelsFiltered) this.refreshPoiLabels();
+      this.explorer.frameAll();
+      this.ui.live.announce(text.showingAll);
+      return;
+    }
+    try {
+      l.mount = l.mod.mountStationLevel(this.explorer.scene, l.bundle, level);
+    } catch (error) {
+      console.warn("station level overlay failed", error);
+      l.panel.setSelected(null);
+      if (l.labelsFiltered) this.refreshPoiLabels();
+      this.toast(LEVELS_ENTRY[this.s.lang].failed, 5000);
+      return;
+    }
+    l.panel.setPlaces(this.levelPlaces(l, level).map((p) => p.place));
+    this.refreshPoiLabels();
+    if (!l.mount.bounds.isEmpty()) this.explorer.frameAll(l.mount.bounds);
+    this.ui.live.announce(text.showing(level.label));
+  }
+
+  /**
+   * The shown level's gates, platforms and exits for the place select: only POIs the level labels
+   * (`stationLevelPois`: tied to a connector the level anchors, never search-only), each once, named as their map
+   * label (`poiLabel` over the session's base bundle). The POI is the level's copy, so its first connector is on the level.
+   */
+  private levelPlaces(l: LevelsSession, level: StationLevel): { poi: Poi; place: LevelPlace }[] {
+    const b = l.bundle;
+    const seen = new Set<string>();
+    const out: { poi: Poi; place: LevelPlace }[] = [];
+    for (const poi of l.mod!.stationLevelPois(b, level)) {
+      const kind = LEVEL_PLACE_KIND[poi.category];
+      if (!kind || !poi.connectorNodeIds.length || seen.has(poi.id)) continue;
+      seen.add(poi.id);
+      out.push({ poi, place: { id: poi.id, kind, label: poiLabel(b, poi, this.s.lang, this.t) } });
+    }
+    return out;
+  }
+
+  /**
+   * Zoom the overview to one gate, platform or exit of the shown level (about 22 m around its first connector on
+   * the level, at the height the labels use) and draw its label as selected; null frames the whole level again.
+   * A view change only: no endpoint, route, avatar or graph change.
+   */
+  private focusLevelPlace(generation: number, poiId: string | null): void {
+    const l = this.liveLevels(generation);
+    if (!l?.mod || !l.panel || !l.mount) return;
+    const level = l.levels.find((x) => x.id === l.panel!.selected);
+    if (!level) return;
+    const b = l.bundle;
+    const chosen = poiId === null ? undefined : this.levelPlaces(l, level).find((p) => p.place.id === poiId);
+    const node = chosen && b.nodes.find((n) => n.id === chosen.poi.connectorNodeIds[0]);
+    if (!chosen || !node) {
+      l.place = null;
+      l.panel.setPlaces(this.levelPlaces(l, level).map((p) => p.place));
+      this.refreshPoiLabels();
+      if (!l.mount.bounds.isEmpty()) this.explorer.frameAll(l.mount.bounds);
+      this.ui.live.announce(l.panel.text.showing(level.label));
+      return;
+    }
+    l.place = chosen.place.id;
+    this.refreshPoiLabels();
+    const at = R(node.position.x, node.position.y, nodeDisplayZ(node, b.floors.find((f) => f.id === node.floorId)).z);
+    this.explorer.frameAll(new Box3().setFromCenterAndSize(at, new Vector3(LEVEL_PLACE_FRAME_M, LEVEL_PLACE_FRAME_H_M, LEVEL_PLACE_FRAME_M)));
+    this.ui.live.announce(l.panel.text.showing(chosen.place.label));
+  }
+
+  private dropLevelMount(l: LevelsSession): void {
+    const mount = l.mount;
+    l.mount = null;
+    try { mount?.dispose(); } catch (error) { console.warn("station level overlay dispose failed", error); }
+  }
+
+  /**
+   * A newly drawn route takes the overview camera: the panel goes back to All floors, the floor highlight goes and
+   * every label returns (the route's own ends among them).
+   */
+  private releaseLevelForRoute(): void {
+    const l = this.levels;
+    if (!l?.mount) return;
+    this.dropLevelMount(l);
+    l.place = null;
+    l.panel?.setSelected(null);
+    if (l.labelsFiltered) this.refreshPoiLabels();
+  }
+
+  /**
+   * The language changed: relabel the panel in place (level names come from floorDisplayName in the new language).
+   * Called before the shell's own refresh, which redraws the labels once, for the level still shown.
+   */
+  private relabelLevels(): void {
+    const l = this.levels;
+    // A load in flight reads the language when it lands.
+    if (!l?.mod || !l.panel) return;
+    l.levels = l.mod.stationLevels(l.bundle, this.s.lang);
+    if (!l.panel.setLevels(l.levels, this.s.lang)) {
+      l.place = null;
+      if (l.mount) {
+        this.dropLevelMount(l);
+        this.explorer.frameAll();
+      }
+      return;
+    }
+    // The place select in the new language; a place still listed stays chosen (and framed).
+    const level = l.mount ? l.levels.find((x) => x.id === l.panel!.selected) : undefined;
+    if (!level) return;
+    const places = this.levelPlaces(l, level).map((p) => p.place);
+    if (!places.some((p) => p.id === l.place)) l.place = null;
+    l.panel.setPlaces(places, l.place);
+  }
+
+  /**
+   * Close the panel: the highlight and panel go, every label returns and the planner is the occluder again (still
+   * folded, as the store directory leaves it). A level in view gives way to the normal overview (unless the caller
+   * moves the camera elsewhere); a camera the visitor moved stays.
+   */
+  private closeLevels({ focus = true, reframe = true }: { focus?: boolean; reframe?: boolean } = {}): void {
+    const l = this.levels;
+    if (!l) return;
+    this.levelsGeneration++;
+    this.levels = null;
+    const hadLevel = l.mount !== null;
+    const hadFocus = l.panel?.hasFocus ?? false;
+    this.dropLevelMount(l);
+    if (l.panel) {
+      l.panel.el.remove();
+      this.explorer.setPanel(this.ui.panel);
+    }
+    // Only the labels of the station the panel was on, and only when they were a level's subset.
+    if (l.labelsFiltered && this.s.loaded === l.station) this.refreshPoiLabels();
+    const entry = this.ui.levelsEntry;
+    entry.setAttribute("aria-expanded", "false");
+    entry.removeAttribute("aria-busy");
+    entry.removeAttribute("aria-controls");
+    if (reframe && hadLevel && this.explorer.currentMode === "overview") this.explorer.frameAll();
+    if (focus && (hadFocus || document.activeElement === document.body) && entry.getClientRects().length > 0) entry.focus({ preventScroll: true });
+  }
+
   private openJournal(controls = false): void {
     const { loaded, lang, destination, route } = this.s;
     const book = this.book;
@@ -1328,6 +1635,7 @@ export class App {
       let RailRideDemo: typeof import("./railRideDemo.ts").RailRideDemo;
       try { ({ RailRideDemo } = await import("./railRideDemo.ts")); } finally { this.railRideLoading = false; }
       if (!this.stationReady || this.railRide || this.s.entry?.key !== link.from) return;
+      this.closeLevels({ focus: false, reframe: false });
       this.railRide = new RailRideDemo(
         this.root, link, this.s.lang,
         async () => {
@@ -1363,6 +1671,41 @@ export class App {
     this.mascotSay({ kind: "load_error" }, this.ui.sheet);
   }
 
+  /**
+   * The POI labels over the scene. While a station level is shown, only the labels that level anchors (its own
+   * copies, first connector on the level; `stationLevelPois`) are drawn; otherwise every label. Only the labels
+   * change: the bundle the router, the endpoints and the avatar use is never replaced or modified. A level's subset
+   * and its names come from the session's base bundle (no preview-only floor, POI or overwrite); All floors and
+   * every other view draw the loaded (possibly expanded) bundle as before.
+   */
+  private showPoiLabels(b: StationBundle): void {
+    const l = this.levels;
+    // Session identity is the live loaded station's own (expanded) bundle; the level data is its base.
+    const level = l?.mod && l.mount && l.station.bundle === b ? l.levels.find((x) => x.id === l.panel?.selected) : undefined;
+    let shown = b;
+    let named = b;
+    if (l && level) {
+      try {
+        shown = { ...l.bundle, pois: l.mod!.stationLevelPois(l.bundle, level) };
+        named = l.bundle;
+      } catch (error) {
+        console.warn("station level labels failed", error);
+      }
+    }
+    if (l) l.labelsFiltered = shown !== b;
+    // A place zoomed to on the shown level is drawn as selected (declutter keeps it) only while it is in view.
+    const place = l && shown !== b ? l.place ?? undefined : undefined;
+    this.explorer.showPois(shown, (p) => poiLabel(named, p, this.s.lang, this.t), [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined, place].filter(Boolean) as string[]);
+    // Rebuilt labels lose the directory's exit mark: put it back on the new ones.
+    if (this.atlas) this.markAtlasExit(this.atlas, this.atlas.exitPoiId);
+  }
+
+  /** Redraw the labels of the loaded station for the level now shown (or all of them). */
+  private refreshPoiLabels(): void {
+    const b = this.s.loaded?.bundle;
+    if (b && this.stationReady) this.showPoiLabels(b);
+  }
+
   /** Once both ends are chosen, fold options away (phone layout uses this to free the 3D view). */
   private updatePanelCollapse(): void {
     const ready = Boolean(this.s.origin && this.s.destination);
@@ -1390,9 +1733,7 @@ export class App {
     this.renderEndpointNote(this.ui.fromNote, this.s.origin?.kind === "poi" ? this.s.origin.poi : null);
     this.renderEndpointNote(this.ui.toNote, this.s.destination);
     this.renderAtlasHandoff();
-    if (b) this.explorer.showPois(b, (p) => poiLabel(b, p, this.s.lang, this.t), [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined].filter(Boolean) as string[]);
-    // Rebuilt labels lose the directory's exit mark: put it back on the new ones.
-    if (b && this.atlas) this.markAtlasExit(this.atlas, this.atlas.exitPoiId);
+    if (b) this.showPoiLabels(b);
     const route = this.s.route;
     if (languageChanged && this.shopRowApproach && b && route?.ok) {
       // The opening flag is gone once the guide starts. Keep the B1 path and translate its instructions in place.
@@ -2059,6 +2400,7 @@ export class App {
       }
       this.s.activeInstruction = 0;
       this.escalatorSpans = guidePaceSpans(this.s.polyline, best.steps, []).filter((span) => span.mode === "escalator");
+      this.releaseLevelForRoute();
       this.explorer.showRoute(this.s.polyline, this.escalatorSpans, Boolean(shopRow));
       this.ui.minimap.setRoute({ points: this.s.polyline, steps: best.steps }, destination);
       if (this.explorer.currentMode === "overview") this.explorer.focusPoints(this.s.polyline);
@@ -2321,6 +2663,8 @@ export class App {
     }
     // The directory is an overview view: walking or guiding ends it. While it is open the planner stays folded.
     if (mode !== "overview" && this.atlas) this.closeAtlas({ focus: false, reframe: false });
+    // The level rail is an overview layer too: walking or guiding drops it (the walk camera is the explorer's own).
+    if (mode !== "overview") this.closeLevels({ focus: false, reframe: false });
     if (mode === "overview" && !this.coldOpen && !this.atlas) this.panelFold.open();
     else if (mode === "guide" || (mode === "walk" && typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches)) this.panelFold.fold();
     this.renderIdentity(mode);
@@ -2770,9 +3114,18 @@ export class App {
         else this.closeAtlas();
         return;
       }
+      // Escape on the map closes the level rail too (inside the rail, the rail handles it; fields keep theirs).
+      if (e.key === "Escape" && this.levels && !e.defaultPrevented && !e.isComposing && e.keyCode !== 229 &&
+          shouldHandleGuideKey("next", e.target as HTMLElement | null, !!document.querySelector("dialog[open]"), this.railRide !== null)) {
+        e.preventDefault();
+        this.closeLevels();
+        return;
+      }
       if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && shouldHandleGuideKey("next", e.target as HTMLElement | null, this.ui.coverage.open, this.railRide !== null)) {
         e.preventDefault();
         this.closeAtlas({ focus: false });
+        // The planner never opens over the level panel: search takes the overview back from it.
+        this.closeLevels({ focus: false });
         this.panelFold.open(true);
         return;
       }
@@ -3121,6 +3474,9 @@ export class App {
       signClearance: (radiusM?: number) => this.explorer.signClearance(radiusM),
       storeAtlas: () => this.atlas
         ? { open: true, state: this.atlas.panel?.el.dataset.state ?? "loading", ...(this.atlas.panel?.selection ?? { storeId: null, level: null }), exitPoiId: this.atlas.exitPoiId, access: this.atlas.access !== null, interior: this.atlas.interior !== null }
+        : { open: false },
+      stationLevels: () => this.levels
+        ? { open: true, loaded: this.levels.panel !== null, levels: this.levels.levels.map((l) => ({ id: l.id, label: l.label, exits: l.exits, gates: l.gates, vertical: l.vertical, hasPaid: l.hasPaid ?? false, hasUnpaid: l.hasUnpaid ?? false })), selected: this.levels.panel?.selected ?? null, highlighted: this.levels.mount !== null, labelsFiltered: this.levels.labelsFiltered }
         : { open: false },
     };
   }

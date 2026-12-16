@@ -12,6 +12,7 @@ import { centroid, cutWallsByVoids, pointInRings, soffitHeight, stairShaftGroups
 import { ceilingTexture, escalatorStepTexture, signTexture, tactileTexture, tileTextures, wallTexture, SIGN_ROW_HEIGHT, type SignIcon } from "./textures.ts";
 import { prepareLayout } from "./build-cache.ts";
 import { gateMachines, accessSigns, ACCESS_WORDING } from "./fare-fence.ts";
+import { gateAisleSide, gateCabinetTemplate, placeGateCabinet, GATE_CABINET_PARTS, type GateCabinetPart } from "./gate-cabinet.ts";
 import surfaceJson from "../data/surface.json";
 import bakedSurface from "../data/surface-baked.json" with { type: "json" };
 import { buildSurface, surfaceWalls, trimSurfaceCeilingFixtures, type SurfaceData } from "./surface.ts";
@@ -1290,40 +1291,28 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   }
 
   // ---- ticket gates (machines across the corridor; count/width is a visual simplification)
+  // Each machine is the close-range cabinet of gate-cabinet.ts, inside the old 1.52 x 0.22 m deck footprint and
+  // turned to the source gate's own dir/centre; walls, ledger keys, materials and the four draws are unchanged.
   {
-    const bodyGeos: THREE.BufferGeometry[] = [];
-    const topGeos: THREE.BufferGeometry[] = [];
-    const icGeos: THREE.BufferGeometry[] = [];
-    const okGeos: THREE.BufferGeometry[] = [];
+    const parts: Record<GateCabinetPart, THREE.BufferGeometry[]> = { body: [], top: [], ic: [], ok: [] };
+    const templates = [gateCabinetTemplate(-1), gateCabinetTemplate(1)] as const;
     for (const gl of protection.gates) {
-      const yaw = Math.atan2(gl.dir.y, gl.dir.x);
       const tag = <G extends THREE.BufferGeometry>(g: G): G => (ledger ? ledger.tag("gate-machines", gl.edgeId, g) : g);
       for (const c of gateMachines(gl)) {
-        const body = new THREE.BoxGeometry(1.5, 0.95, 0.2);
-        body.rotateY(yaw);
-        body.translate(c.x, gl.center.z + 0.475, -c.y);
-        bodyGeos.push(tag(body));
-        const top = new THREE.BoxGeometry(1.52, 0.04, 0.22);
-        top.rotateY(yaw);
-        top.translate(c.x, gl.center.z + 0.97, -c.y);
-        topGeos.push(tag(top));
-        for (const end of [-1, 1]) {
-          const ic = new THREE.BoxGeometry(0.16, 0.012, 0.16);
-          ic.rotateY(yaw);
-          ic.translate(c.x + gl.dir.x * 0.55 * end, gl.center.z + 0.995, -(c.y + gl.dir.y * 0.55 * end));
-          (end > 0 ? icGeos : okGeos).push(tag(ic));
-        }
+        const placed = placeGateCabinet(templates[gateAisleSide(gl, c) > 0 ? 1 : 0], gl, c);
+        for (const part of GATE_CABINET_PARTS) parts[part].push(tag(placed[part]));
         const wall: WallSeg = { a: { x: c.x - gl.dir.x * 0.75, y: c.y - gl.dir.y * 0.75 }, b: { x: c.x + gl.dir.x * 0.75, y: c.y + gl.dir.y * 0.75 }, zMin: gl.center.z - 0.1, zMax: gl.center.z + 1.0, side: 1, kind: "wall", bodyMin: gl.center.z - 0.5 };
         // Query-only attribution must not change the serialized layout/cache inputs.
         Object.defineProperty(wall, "gtekiGate", { value: true, writable: true, configurable: true });
         propWalls.push(wall);
       }
     }
+    for (const template of templates) for (const part of GATE_CABINET_PARTS) template[part].dispose();
     for (const [geos, m] of [
-      [bodyGeos, mat.gateBody],
-      [topGeos, mat.gateTop],
-      [icGeos, mat.gateIc],
-      [okGeos, mat.gateOk],
+      [parts.body, mat.gateBody],
+      [parts.top, mat.gateTop],
+      [parts.ic, mat.gateIc],
+      [parts.ok, mat.gateOk],
     ] as const) {
       const geo = merged(geos);
       if (!geo) continue;

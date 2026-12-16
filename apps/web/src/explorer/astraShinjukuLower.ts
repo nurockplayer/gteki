@@ -127,8 +127,8 @@ export function dressShinjukuLower(root: THREE.Object3D): () => void {
       let twin = twins.get(material);
       if (!twin) {
         twin = platform
-          ? claddingTwin(material, { floorY: "uv", tint: 0xcad3d1, skirt: null, bands: [[0.115, 0.325, OEDO], [2.255, 2.465, OEDO]], cacheKey: "astra-platform-wall" }, `astra-${label}-wall`)
-          : claddingTwin(material, { floorY: "uv", tint: 0xd9d4c6, skirt: 0.3, pierAccent: OEDO, cacheKey: "astra-concourse-wall" }, `astra-${label}-wall`);
+          ? claddingTwin(material, { floorY: "uv", tint: 0xcad3d1, skirt: null, bands: [[0.115, 0.325, OEDO], [2.255, 2.465, OEDO]], detail: true, cacheKey: "astra-platform-wall" }, `astra-${label}-wall`)
+          : claddingTwin(material, { floorY: "uv", tint: 0xd9d4c6, skirt: 0.3, pierAccent: OEDO, detail: true, cacheKey: "astra-concourse-wall" }, `astra-${label}-wall`);
         twins.set(material, twin);
         owned.push(twin);
       }
@@ -150,7 +150,7 @@ export function dressShinjukuLower(root: THREE.Object3D): () => void {
       const material = object.material as THREE.MeshStandardMaterial;
       let twin = shaftWalls.get(material);
       if (!twin) {
-        twin = claddingTwin(material, { floorY: "uv", tint: 0xd9d4c6, skirt: 0.3, cacheKey: "astra-shaft-wall" }, "astra-shaft-wall");
+        twin = claddingTwin(material, { floorY: "uv", tint: 0xd9d4c6, skirt: 0.3, detail: true, cacheKey: "astra-shaft-wall" }, "astra-shaft-wall");
         shaftWalls.set(material, twin);
         owned.push(twin);
       }
@@ -206,7 +206,8 @@ export function dressShinjukuFittings(root: THREE.Object3D): (() => void) | null
         const twin = rallyFinish(fit[0], fit[1], { map: palette || m.name === "mat.tactile" || m.name === "mat.escStep" ? source.map : null,
           emissive: palette && source.emissiveMap ? { map: source.emissiveMap, color: source.emissive.clone().multiplyScalar(source.emissiveIntensity) } : null,
           vertexColors: source.vertexColors, name: `astra-${fit[0]}:${m.name}`, side: source.side, clear,
-          ...(led ? { gain: 3.6 } : palette && source.emissiveMap ? { gain: 3.2 } : {}) });
+          ...(led ? { gain: 3.6 } : palette && source.emissiveMap ? { gain: 3.2 } : {}),
+          ...(m.name === "mat.riser" ? { tread: "riser" as const } : m.name === "mat.nosing" ? { tread: "nosing" as const } : {}) });
         finishes.set(m, twin);
         owned.push(twin);
       }

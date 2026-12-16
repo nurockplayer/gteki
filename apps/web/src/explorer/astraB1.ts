@@ -73,7 +73,7 @@ export function dressAstraB1(root: THREE.Object3D, camera: THREE.Camera, search:
   for (const [mesh, material] of repainted) {
     let twin = ivoryWalls.get(material);
     if (!twin) {
-      twin = claddingTwin(material, { floorY, tint: 0xd9d4c6, skirt: 0.3, pierAccent: 0xb0186f, cacheKey: "astra-b1-wall" }, "astra-b1-wall");
+      twin = claddingTwin(material, { floorY, tint: 0xd9d4c6, skirt: 0.3, pierAccent: 0xb0186f, detail: true, cacheKey: "astra-b1-wall" }, "astra-b1-wall");
       ivoryWalls.set(material, twin);
     }
     mesh.material = twin;
