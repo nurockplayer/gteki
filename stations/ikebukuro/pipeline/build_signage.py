@@ -539,8 +539,19 @@ def main():
             ahead[key] = (exits, gates, dist_map)
             if best is None:
                 continue
-            offset[key] = best_d
             px, py, bottom, dirx, diry, ceiling_z, max_w, scale = best
+            if nid == "w_n" and e["id"] == "w_n__x15":
+                # Keep the whole two-sided case clear of the southbound gate board at the fork.
+                # Lay it out on the approach's bearing, before the turn onto the Exit 15 stairs.
+                best_d = 6.5
+                px = geom[0]["x"] + dirx * best_d + diry * 2.75
+                py = geom[0]["y"] + diry * best_d - dirx * 2.75
+                half = max_w / 2
+                ceiling_z = lowest_ceiling(ceil, px - diry * half, py + dirx * half,
+                                           px + diry * half, py - dirx * half, geom[0]["z"] + 0.3)
+                if ceiling_z is None or ceiling_z - bottom < SIGN_H * scale + FLUSH_GAP:
+                    raise ValueError("Exit 15 board lacks a clear mounting span")
+            offset[key] = best_d
             signs.append({
                 "id": f"sign-{nid}-{e['id']}{'-r' if rev else ''}",
                 "atNode": nid,
