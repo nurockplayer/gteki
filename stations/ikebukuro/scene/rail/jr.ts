@@ -5,6 +5,7 @@ import type { BufferGeometry, MeshBasicMaterial, Object3D, Vector3 } from "three
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { cutRegions, disposePortalCuts, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { prepareRayTrees } from "../../../../apps/web/src/explorer/meshBvh.ts";
+import { buildMetropolitanDeck } from "./metropolitan-deck.ts";
 
 export default function buildJr(ctx: SceneContext, lane: RailLane, scene: StationScene) {
   const { THREE, bundle } = ctx;
@@ -93,6 +94,20 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   box(west - thickness, west, entrance, end + thickness, ceiling, wallHeight, canopy, "wall");
   box(east, east + thickness, entrance, southHall.y - 1.3, ceiling, wallHeight, canopy, "wall");
   box(west, east + thickness, end, end + thickness, ceiling, wallHeight, canopy, "wall");
+
+  // Enclose the paid 2F deck from the Metropolitan gate through its four existing stair turns.
+  const metropolitan = buildMetropolitanDeck(ctx, {
+    paidId: "jr-metropolitan-paid", width: 2.6,
+    platformNumber: id => {
+      const number = lane.platforms.find(platform => platform.id === id)?.number;
+      return number === undefined || number === null ? null : String(number);
+    },
+  });
+  if (metropolitan) {
+    for (const fill of metropolitan.fills) box(fill.x0, fill.x1, fill.y0, fill.y1, fill.top, fill.depth, deck, "ground");
+    root.add(...metropolitan.meshes);
+    colliders.push(...metropolitan.colliders);
+  }
 
   for (const { low, high, width, material } of flights) {
     const start = point(low), end = point(high);

@@ -7,6 +7,7 @@ import { depatoDirectories, depatoFrontages, retailShell, type DepatoLayout, typ
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
+import { TOBU_JR_LEVEL, tobuJrReservation } from "./tobu-jr-reservation.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
 
 /** Tobu’s accepted tower plates, transfer and directory rendering (2026-11-28 JST). */
@@ -61,6 +62,16 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     [[x-width/2,from],[x+width/2,from],[x+width/2,to],[x-width/2,to]];
   const lift = plan.input.tobuLift;
   const tobu = plan.input.store.id==="tobu-ikebukuro";
+  // The JR Metropolitan deck notch (tobu-jr-reservation.ts). pilot.ts cuts it into the 2F plate; this file walls,
+  // floors and roofs it. Refuse a plate and a channel that disagree: that mismatch would leave an opening.
+  const jr = tobu && plan.floors.some(f=>f.level===TOBU_JR_LEVEL) ? tobuJrReservation(plan.input.footprint) : undefined;
+  if(jr){
+    const plate=plan.plate(jr.level).footprint, y=plan.height(jr.level);
+    if(plate.length!==jr.plate.length || plate.some(([x,z],i)=>x!==jr.plate[i]![0] || z!==jr.plate[i]![1]))
+      throw new Error(`Tobu ${jr.level} plate lacks the JR Metropolitan deck notch`);
+    // The slab must sit inside the deck beam, so the deck covers it and the stair well clears it.
+    if(y<jr.deckUnderside || y>jr.deckTop) throw new Error(`Tobu ${jr.level} floor no longer meets the JR Metropolitan deck`);
+  }
   const interactables:InteractableSpec[] = [];
   const levels=plan.floors.map((floor,index)=>{
     const y=plan.height(floor.level), food=floor.category==="food-hall" || floor.category==="sweets", clear=food?3.1:3.8;
@@ -69,12 +80,38 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     const wallHeight=above?plan.height(above.level)-y:clear;
     const roof:PlanPoint[]|undefined=plan.input.upperBank?.transfer===floor.level ?
       [[-114,-103],[-106,-103],[-106,-81],[-114,-81]] : undefined;
+    // Under the notch the Metropolitan stair climbs through this floor in its own walled well (tobu-jr-reservation.ts).
+    const stairwell=jr && above?.level===jr.level ? jr.stairwell(y,y+clear,plan.height(above.level)) : undefined;
     const ceilingHoles=outgoing?[well(outgoing)]:[];
     if(roof)ceilingHoles.push(roof);
-    const floorG=shape(plate.footprint,y,incoming?[well(incoming)]:[]);
+    if(stairwell)ceilingHoles.push(stairwell.hole);
+    const floorG=shape(plate.footprint,y,[...(incoming?[well(incoming)]:[]),...(stairwell?[stairwell.hole]:[])]);
     const ceilingG=shape(plate.footprint,y+clear,ceilingHoles,true);
     const wallG=walls(plate.footprint,floor.level,y,wallHeight);
     physical(floorG.clone(),walkable); physical(ceilingG.clone(),colliders); physical(wallG.clone(),colliders);
+    // The notch walls come from the plate edges above. Its own slab carries the deck edges and gate posts,
+    // except over the stair, and its own ceiling closes it under the next floor.
+    const reserved=jr?.level===floor.level?jr:undefined;
+    const channel=reserved && (()=>{
+      const pieces=reserved.floor.map(piece=>shape(piece,y,[]));
+      const slab=mergeGeometries(pieces)!;pieces.forEach(g=>g.dispose());
+      return {slab,lid:shape(reserved.outline,y+clear,[],true)};
+    })();
+    if(channel){physical(channel.slab.clone(),walkable);physical(channel.lid.clone(),colliders);}
+    const shaft=stairwell && (()=>{
+      const {box:{x0,x1,z0,z1},sideBottom,endBottom,top}=stairwell, cx=(x0+x1)/2, cz=(z0+z1)/2;
+      const pieces=[...[x0,x1].map(x=>cube(x,(sideBottom+top)/2,cz,0.16,top-sideBottom,z1-z0+0.16)),
+        ...[z0,z1].map(z=>cube(cx,(endBottom+top)/2,z,x1-x0+0.16,top-endBottom,0.16))];
+      const enclosure=mergeGeometries(pieces)!, lid=shape(stairwell.lid.plan,stairwell.lid.y,[],true), soffit=shape(stairwell.soffit.plan,stairwell.soffit.y,[],true);
+      physical(enclosure.clone(),colliders);physical(lid.clone(),colliders);
+      // Station finish on faces toward the stair, the retail wall colour on faces toward the shop floor.
+      const station=new THREE.Color("#c6c9c4"), shop=new THREE.Color("#776c60"), p=enclosure.getAttribute("position"), n=enclosure.getAttribute("normal"), colors:number[]=[];
+      for(let i=0;i<p.count;i++)colors.push(...((cx-p.getX(i))*n.getX(i)+(cz-p.getZ(i))*n.getZ(i)>0?station:shop).toArray());
+      enclosure.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+      for(const g of [lid,soffit])g.setAttribute("color",new THREE.Float32BufferAttribute(Array.from({length:g.getAttribute("position").count},()=>station.toArray()).flat(),3));
+      const visual=mergeGeometries([enclosure,lid,soffit])!;[...pieces,enclosure,lid,soffit].forEach(g=>g.dispose());
+      return visual;
+    })();
     if(incoming){
       const {x,from,to,width}=incoming;
       // The follow boom must clear the upper floor even while its endpoint is over the well.
@@ -93,8 +130,15 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     const { width:counterWidth, counters, capacity } = depatoFrontages(plan,floor,ctx.bundle,plate.counters,
       (point, width) => {
         const [x, z] = point;
-        return (!roof || x > -104 || z < -105 || z > -79) && clearsDirectory(point, width);
+        // A counter body (with its 0.5 m palette offset) and its shopper lane 1.3 ± 0.2 m out stay clear of the channel.
+        const across = Math.max(width/2, 1.3);
+        return (!roof || x > -104 || z < -105 || z > -79) && clearsDirectory(point, width) &&
+          !reserved?.overlaps(x-1.6,x+1.6,z-across,z+across) && !stairwell?.overlaps(x-1.6,x+1.6,z-across,z+across);
       });
+    // Authored bays (Tobu 1F) skip that filter, so refuse any that reach the stairwell instead of moving them.
+    const across=Math.max(counterWidth/2,1.3);
+    if(stairwell && counters.some(({x,z})=>stairwell.overlaps(x-1.6,x+1.6,z-across,z+across)))
+      throw new Error(`Tobu ${floor.level} counters or shopper lanes reach the JR Metropolitan stairwell`);
     for(const {x,z,facing} of counters) physical(cube(x-(palette?facing*0.5:0),y+0.475,z,palette?2.1:1.1,0.95,counterWidth),colliders);
     if(lift && (floor.level===lift.entrance || lift.destinations.includes(floor.level))){
       const destinations=floor.level===lift.entrance?lift.destinations:[lift.entrance];
@@ -105,8 +149,14 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       });
       physical(cube(lift.x,y+1.1,lift.z,2+(destinations.length-1)*1.12,2.2,0.12),colliders);
     }
-    return {floor,index,y,food,clear,floorG,ceilingG,wallG,plate,bank,incoming,outgoing,roof,counters,counterWidth,capacity,directories,directoryBanks,directoryRowHeight,palette};
+    return {floor,index,y,food,clear,floorG,ceilingG,wallG,channel,stairwell,shaft,plate,bank,incoming,outgoing,roof,counters,counterWidth,capacity,directories,directoryBanks,directoryRowHeight,palette};
   });
+  const jrLevel=jr && levels.find(l=>l.floor.level===jr.level);
+  const jrTop=jrLevel ? levels[jrLevel.index+1]?.y ?? jrLevel.y+jrLevel.clear : -Infinity;
+  const jrWell=levels.find(l=>l.stairwell)?.stairwell;
+  /** The JR deck, landing and stair top inside the notch, and the stair in its well below, are station, not store. */
+  const inJrChannel=({x,y,z}:{x:number;y:number;z:number})=>(Boolean(jr) && y>=jr!.wellFloor && y<jrTop && jr!.inside([x,z])) ||
+    (Boolean(jrWell) && y<jrWell!.top && jrWell!.inside([x,z]));
   // Astra dresser hook (apps/web/src/explorer/astraDepato.ts), as in interior.ts: the plan and each floor's display colours, look only.
   root.userData.astraDepato={aisleX:plan.aisleX,stair:{...plan.stair},levels:levels.map(l=>{
     const p=l.palette;
@@ -238,14 +288,19 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       // Both store shells remain visible through the well and behind the landing camera.
       const floorMesh=matte(new THREE.Mesh(l.floorG,fm)),shellMesh=new THREE.Mesh(shellG,shellMat);
       floorMesh.name=`retail-floor-${l.floor.level}`;shellMesh.name=`retail-shell-${l.floor.level}`;
-      shells.push([floorMesh,shellMesh]);
-      root.add(floorMesh,shellMesh);
+      // The channel takes the JR deck and canopy finishes from scene/rail/jr.ts, not the retail shell.
+      const channel=l.channel?[matte(new THREE.Mesh(l.channel.slab,basic("#b6b1a2"))),new THREE.Mesh(l.channel.lid,basic("#c6c9c4"))]:[];
+      channel.forEach((mesh,i)=>{mesh.name=`jr-reservation-${i?"ceiling":"floor"}-${l.floor.level}`;});
+      const shaft=l.shaft?[new THREE.Mesh(l.shaft,Object.assign(basic("#ffffff"),{vertexColors:true}))]:[];
+      shaft.forEach(mesh=>{mesh.name=`jr-stairwell-${l.floor.level}`;});
+      shells.push([floorMesh,shellMesh,...channel,...shaft]);
+      root.add(floorMesh,shellMesh,...channel,...shaft);
       const arrival=l.incoming??l.bank;
       const pad=cube(arrival.x,l.y-0.035,arrival.to+1,5,0.07,2);retain(pad);landing.add(matte(new THREE.Mesh(pad,fm)));
       const discs:{x:number;y:number;z:number}[]=[];
       for(let z=Math.ceil(bounds.front/4.4)*4.4;z<bounds.back;z+=4.4)for(let x=Math.ceil(bounds.left/4.4)*4.4;x<bounds.right;x+=4.4){
         const sky=l.roof && x>l.roof[0]![0] && x<l.roof[2]![0] && z>l.roof[0]![1] && z<l.roof[2]![1];
-        if(!sky && contains([x,z]) && !(Math.abs(x-l.bank.x)<2.3 && z>l.bank.from && z<l.bank.to))discs.push({x,y:l.y+l.clear-0.025,z});
+        if(!sky && contains([x,z]) && !(Math.abs(x-l.bank.x)<2.3 && z>l.bank.from && z<l.bank.to) && !l.stairwell?.overlaps(x-0.12,x+0.12,z-0.12,z+0.12))discs.push({x,y:l.y+l.clear-0.025,z});
       }
       instance(group,compactFoodCounters?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,8),glow,discs).name=`retail-downlights-${l.floor.level}`;
       if(counters.length){
@@ -411,7 +466,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
   const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shells=[];landingGroups=[];flightGroups=[];loaded=false;};
   const loadVisuals=guardDepatoLoad(root.name,load,unload);
   const occupies = ({x,y,z}:NonNullable<typeof avatar>) =>
-    plan.contains([x,z]) && y>=levels[0]!.y-1 && y<=levels.at(-1)!.y+levels.at(-1)!.clear;
+    plan.contains([x,z]) && y>=levels[0]!.y-1 && y<=levels.at(-1)!.y+levels.at(-1)!.clear && !inJrChannel({x,y,z});
   const entranceDistance = ({x,y,z}:NonNullable<typeof avatar>) =>
     Math.min(...plan.input.entrances.map(e=>Math.hypot(x-e.point[0],z-e.point[1],y-plan.height(e.level))));
   return {root,connectorRoot,walkable,colliders,cameraBlockers,interactables,occupies,entranceDistance,setAvatar(p:typeof avatar){avatar=p;},
@@ -428,6 +483,6 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       if(plan.input.upperBank)shells.forEach((meshes,i)=>meshes.forEach(mesh=>{mesh.visible=Math.abs(i-floor)<=1;}));
       flightGroups.forEach((g,i)=>g.visible=i===floor || i+1===floor);
     },
-    dispose(){unload();for(const g of physicalGeometry)g.dispose();for(const l of levels){l.floorG.dispose();l.ceilingG.dispose();l.wallG.dispose();}bridges.forEach(g=>g.dispose());collisionMaterial.dispose();},
+    dispose(){unload();for(const g of physicalGeometry)g.dispose();for(const l of levels){l.floorG.dispose();l.ceilingG.dispose();l.wallG.dispose();l.channel?.slab.dispose();l.channel?.lid.dispose();l.shaft?.dispose();}bridges.forEach(g=>g.dispose());collisionMaterial.dispose();},
   };
 }

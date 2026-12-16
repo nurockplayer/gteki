@@ -1,6 +1,7 @@
 import type { BuildScene, SceneContext, StationScene } from "@gteki/scene-api";
 import { discoverRailLanes, mountRailChunks, type RailBuilder, type RailLane } from "@gteki/scene-api/rail-registry";
 import type { Edge, Node, Poi, StationBundle } from "@gteki/schema";
+import { walkProximity, walkSegments, type ApproachSegment } from "./rail/approach.ts";
 
 type Position = [number, number, number];
 type IkebukuroRailLane = RailLane & {
@@ -135,7 +136,12 @@ export async function buildRailScene(ctx: SceneContext, base: BuildScene): Promi
     const nodeIds = new Set(ctx.bundle.edges.filter(edge => edge.id.startsWith(`rail:${prefix}:`)).flatMap(edge => [edge.from, edge.to]));
     const anchors = ctx.bundle.nodes.filter(node => nodeIds.has(node.id))
       .map(node => new ctx.THREE.Vector3(...ctx.enuToRenderer({ ...node.position, z: node.position.z! })));
-    return [{ anchors, lane, load }];
+    // Only the JR lane has long authored decks: also load when walking within 2 m of its own real walk segments.
+    if (prefix !== "jr") return [{ anchors, lane, load }];
+    const segments = walkSegments(ctx.bundle.edges, prefix).map(([a, b]) => [
+      ctx.enuToRenderer({ x: a[0], y: a[1], z: a[2] }), ctx.enuToRenderer({ x: b[0], y: b[1], z: b[2] }),
+    ] as ApproachSegment);
+    return [{ anchors, onWalk: walkProximity(ctx.THREE, segments), lane, load }];
   });
   const mounted = mountRailChunks(ctx, scene, queued, 12);
   return {

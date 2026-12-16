@@ -8,6 +8,7 @@ import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type Pl
 import { buildDepatoInterior } from "./interior.ts";
 import { removeLandmarkContext } from "../landmarks.ts";
 import { buildTobuInterior } from "./tobu-interior.ts";
+import { tobuJrReservation } from "./tobu-jr-reservation.ts";
 
 // PLATEAU context low GLB, ctx_bldg_t01_00: southern store wing of the connected
 // station building, clipped at z=70/180 and x=0 (authored internal partitions).
@@ -52,6 +53,11 @@ const tobuArrivalTreatment = (store: DepatoInput["store"]) => {
       })),
     },
   } satisfies DepatoInput["floorTreatments"];
+};
+// 2F gives up the walled JR Metropolitan deck notch (tobu-jr-reservation.ts); every other level keeps its plate.
+const tobuFloorFootprint = (footprint: PlanPoint[]) => {
+  const jr = tobuJrReservation(footprint);
+  return (level: string) => level === "B1" ? tobuB1Plate : level === jr.level ? jr.plate : Number.parseInt(level) >= 9 ? towerPlate : footprint;
 };
 const seibuFirstFloor = store.floors.find(floor => floor.level === "1F")!;
 const seibuRetailBays = () => {
@@ -201,11 +207,7 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   const parco = row.id === "ikebukuro-parco";
   const layout = depatoLayout({ ...row, footprint,
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
-    ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => {
-      if (level === "B1") return tobuB1Plate;
-      return Number.parseInt(level) >= 9 ? towerPlate : footprint;
-    } } : {}),
-    ...(tobu ? { upperBank, tobuLift: lift, floorTreatments: tobuArrivalTreatment(store), floorFootprint: (level: string) => level === "B1" ? tobuB1Plate : Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
+    ...(tobu ? { upperBank, tobuLift: lift, floorTreatments: tobuArrivalTreatment(store), floorFootprint: tobuFloorFootprint(footprint) } : {}),
     ...(row.id === esola.id ? { floorTreatments: {
       "1F": {
         palette: { accent: "#905138", band: "#edcfb9", floor: "warm-grey" },
