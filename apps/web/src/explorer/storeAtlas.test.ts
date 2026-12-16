@@ -121,7 +121,7 @@ describe("Ikebukuro store atlas", () => {
     expect(connector("shop-ikb-tobudept")).toEqual(["x18"]);
     expect(connector("shop-ikb-esola")).toEqual(["x15"]);
     expect(connector("shop-ikb-pparco")).toEqual(["x22"]);
-    expect(connector("shop-ikb-lumine")).toEqual(["x37"]); // the preview approach starts at x15: disagreement → null
+    expect(connector("shop-ikb-lumine")).toEqual(["g_jr_s"]); // a gate tie, not a street exit → null
   });
 
   it("maps the same exits against the preview bundle", async () => {

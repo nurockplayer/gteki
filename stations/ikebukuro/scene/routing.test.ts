@@ -146,11 +146,11 @@ describe("store entrance: ルミネ池袋 (#529)", () => {
   const store = bundle.pois.find((p) => p.id === "shop-ikb-lumine")!;
 
   it("routes from a street-level exit to the store, ending on the gate's node, and brand search keeps working", () => {
-    expect(store.connectorNodeIds).toEqual(["x37"]);
+    expect(store.connectorNodeIds).toEqual(["g_jr_s"]);
     const exit22 = bundle.pois.find((p) => p.id === "exit-22")!;
     const r = routeBetween(createRouter(bundle), { kind: "poi", poi: exit22 }, store, TICKETED);
     if (!r.ok) throw new Error(r.message);
-    expect(r.nodeIds.at(-1)).toBe("x37");
+    expect(r.nodeIds.at(-1)).toBe("g_jr_s");
     const arrive = describeRoute(bundle, r, "ja", store).at(-1)!;
     expect(arrive.kind).toBe("arrive");
     expect(arrive.text).toContain("JR池袋駅南改札、正面右手よりすぐ");
@@ -171,7 +171,7 @@ describe("station-level tie: 西武池袋本店 (#213)", () => {
   const bundle = load();
   it("routes with unpaid_only to the JR South Gate's public side", () => {
     const exit22 = bundle.pois.find((p) => p.id === "exit-22")!;
-    for (const [id, exit] of [["shop-ikb-seibu-honten", "x38"], ["shop-ikb-lumine", "x37"]]) {
+    for (const [id, exit] of [["shop-ikb-seibu-honten", "x38"], ["shop-ikb-lumine", "g_jr_s"]]) {
       const store = bundle.pois.find((p) => p.id === id)!;
       const r = routeBetween(createRouter(bundle), { kind: "poi", poi: exit22 }, store, { fare: "unpaid_only", stepFree: false });
       if (!r.ok) throw new Error(`${id}: ${r.message}`);

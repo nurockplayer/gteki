@@ -48,7 +48,8 @@ const IKEBUKURO_APPROACH_EXITS: ApproachExits = new Map([
   ["seibu-ikebukuro", null],
   // The B1 door ties to passage node n_h and the 1F street door has no exit approach; the POI's x22 is a geometric guess.
   ["ikebukuro-parco", null],
-  // Sources disagree: the preview approach starts at x15, shop-ikb-lumine's connector is x37.
+  // shop-ikb-lumine ties to the JR South Gate (g_jr_s, the access page's wording); a gate tie is not an exit, and the
+  // preview's x15 street approach is authored, not sourced.
   ["lumine-ikebukuro", null],
 ]);
 

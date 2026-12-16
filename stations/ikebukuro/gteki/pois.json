@@ -22021,7 +22021,7 @@
    "floorId": null,
    "displayPosition": null,
    "connectorNodeIds": [
-    "x37"
+    "g_jr_s"
    ],
    "paid": false,
    "evidence": {
@@ -22029,17 +22029,17 @@
      "lumine-ikebukuro-floorguide-2026-10",
      "lumine-ikebukuro-access-2026-10"
     ],
-    "method": "Provisional nearest modeled exit: x37, by geometric distance to the PLATEAU footprint; official entrance coordinates and a wall-safe station-side door connection are not established. STATION_TIE. Sources describe the store, not the modeled exit connection. Previous evidence (earlier routing superseded): printed store-entrance tie: the store's access page prints 「JR池袋駅南改札、正面右手よりすぐ」; connector = the public (outside the fare gates) side of the JR South Gate, the node the JR South Gate POI routes to (facts only). STATION_TIE: the store's own entrance is not verified (field item FC-MER-01). The floor range is the floor guide's, UNVERIFIED. The store's own entrance and the floors inside are not surveyed; alias source https://www.lumine.ne.jp/ikebukuro/, read 2026-11-10 19:13 JST",
+    "method": "Printed store-entrance tie: the store's access page prints 「JR池袋駅南改札、正面右手よりすぐ」; connector = the public (outside the fare gates) side of the JR South Gate, g_jr_s, the node the JR South Gate POI routes to (facts only). STATION_TIE: the store's own door is not verified and no door coordinate is claimed (field item FC-MER-01). The floor range is the floor guide's, UNVERIFIED. Alias source https://www.lumine.ne.jp/ikebukuro/, read 2026-11-10 19:13 JST. Restored 2026-12-16 JST: #1512 had moved the connector to x37, the street exit nearest the PLATEAU footprint by geometry only, which no source names.",
     "checkedDate": "2026-10-25"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "「JR池袋駅南改札、正面右手よりすぐ」（ルミネ池袋アクセスページの表記）。店舗の入口そのものと店内の階は未確認。掲載フロア: B1～10F（フロアガイドの表記）。現在の営業状況は未確認。 暫定案内はモデル内の最寄り出口 37 までです。PLATEAU建物形状との距離で選定した出口で、公式入口ではありません。入口と接続は未確認です。"
+     "text": "「JR池袋駅南改札、正面右手よりすぐ」（ルミネ池袋アクセスページの表記）。案内は JR 南改札（改札外側）までです。店舗の入口そのものと店内の階は未確認。掲載フロア: B1～10F（フロアガイドの表記）。現在の営業状況は未確認。"
     },
     {
      "lang": "en",
-     "text": "「JR池袋駅南改札、正面右手よりすぐ」 (the store's access page wording: straight ahead and immediately to the right of the JR South Gate).  Floors printed: B1–10F (floor guide). Current status unknown. Provisional route to nearest modeled exit 37, selected by distance to the PLATEAU footprint. This is not the official entrance; the entrance and station-side connection are not verified."
+     "text": "「JR池袋駅南改札、正面右手よりすぐ」 (the store's access page wording: straight ahead and immediately to the right of the JR South Gate). Directions end at the JR South Gate, outside the fare gates; the store's own entrance and the floors inside are not verified. Floors printed: B1–10F (floor guide). Current status unknown."
     }
    ]
   },

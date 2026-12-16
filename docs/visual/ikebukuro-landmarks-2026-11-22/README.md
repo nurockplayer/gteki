@@ -88,6 +88,8 @@ No door frames are required under the revised scope because no doors were placed
 
 The x18 and x37 poses replace the earlier x17 and x15 substitutes. Lumine's x37 camera is obstructed by the stair enclosure; the frame does not establish landmark visibility or visual acceptance. Pose and camera metadata are in `captures.json`.
 
+Update 2026-12-16 JST: `shop-ikb-lumine` routes to the JR South Gate (`g_jr_s`) again, as its access page prints 「JR池袋駅南改札、正面右手よりすぐ」. x37 was a geometric nearest-exit guess that no source names; the x37 frames below stay as a record only.
+
 | Store | Desktop next | Phone next | Desktop default | Phone default |
 |---|---|---|---|---|
 | Tobu, x18 | [next](desktop-tobu-next-nearest.png) | [next](phone-tobu-next-nearest.png) | [default](desktop-tobu-default-nearest.png) | [default](phone-tobu-default-nearest.png) |
