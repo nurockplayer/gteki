@@ -100,14 +100,21 @@ function liftBootCard(raf: { mock: { calls: [FrameRequestCallback][] } }): void 
 }
 
 describe("first-screen HUD", () => {
-  it("lands on Ikebukuro's Central gate pose with the planner folded and no route", async () => {
-    const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&jump=central&lang=en", "ikebukuro", "en");
+  it.each([
+    ["verified", "/?station=ikebukuro&jump=central&lang=en", false],
+    ["preview", "/?station=ikebukuro&next=1&jump=central&lang=en", true],
+  ] as const)("lands on Ikebukuro's Central gate pose with the planner folded and no route (%s)", async (_name, url, previewNext) => {
+    const { app, root, entries, explorer, raf } = mount(url, "ikebukuro", "en");
+    explorer.previewNext = previewNext;
     await app.openStation(entries[1]!, null, null, false, "central");
 
     // The walk starts at JR Central 2 (c_g2), facing the way that gate's own opening shot looks, with no sample route.
+    // The preview layer lands on the same physical spot: nothing overrides the gate's own position.
     expect(explorer.walkFrom).toHaveBeenCalledOnce();
     const gate = bundles.ikebukuro.nodes.find((n) => n.id === "c_g2")!;
+    const expectedAt = { x: gate.position.x, y: gate.position.y - 1.3, z: gate.position.z };
     const [at, heading] = explorer.walkFrom.mock.calls[0]!;
+    expect(at).toEqual(expectedAt);
     expect(at.x).toBe(gate.position.x);
     expect(at.z).toBe(gate.position.z);
     expect(Math.hypot(at.x - gate.position.x, at.y - gate.position.y)).toBeLessThan(2);
@@ -138,6 +145,8 @@ describe("first-screen HUD", () => {
     expect(root.dataset.panel).toBe("folded");
     expect(app.s.route).toBeNull();
     expect(explorer.walkFrom).toHaveBeenCalledOnce();
+    expect(explorer.walkFrom.mock.calls[0]![0]).toEqual(expectedAt);
+    expect(explorer.setOpeningShot).toHaveBeenCalledWith("c_g2");
 
     expect(dock.dataset.station).toBe("ikebukuro");
     expect(dock.getAttribute("role")).toBe("group");

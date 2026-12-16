@@ -40,7 +40,7 @@ import type { PostFx, PostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
-import { CAT_RAISE_AIM, CAT_SCALE, collectOpeningClips, setOpeningNearClip, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, STAIR_HEAD_DESCENT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stairDescentAim, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
+import { CAT_RAISE_AIM, CAT_SCALE, collectOpeningClips, setOpeningNearClip, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, STAIR_HEAD_DESCENT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stairDescentAim, stepAvatarFade, stepSlope, steerYaw, viewDirection, type CameraHold, type SlopeState } from "./followCamera.ts";
 import { OverviewLook } from "./overviewLook.ts";
 import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, pointsBounds, routablePoints, screenBox, type ViewRect } from "./overviewFraming.ts";
 import { DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem, type LabelClass } from "./labelDeclutter.ts";
@@ -121,6 +121,19 @@ export interface ExplorerEvents {
 
 const EYE = WALKER_BODY.eyeM;
 const STAIR_POSE = { lift: 0.218, desktop: { distance: 2.25, lens: 55, feetNdc: 0.66 }, phone: { distance: 2.4, lens: 65 } } as const;
+/**
+ * Top transition of a guided down escalator. While the trailing lens crosses the top landing, comb and crest, it is
+ * held at least `clearM` over the top landing (handrails stand about 1 m over the treads), centred on the ride axis and
+ * hung back by up to `backM` so the cat is seen at no more than `maxDepression`; the aim keeps the paws above `feetNdc`
+ * below centre (`feetFraction` from the top in the default shot). Window, in metres along the escalator step from its
+ * top to the camera's trailing station: in over `lead`, held to `holdM`, released over `releaseM` into the steady shaft
+ * shot; hold and release shrink to their share of a short ride. Needs `approachM` of walked route before the ride and
+ * a drop of at least `minDropM`.
+ */
+const ESCALATOR_CREST = {
+  clearM: 1.3, lead: [-3.2, -2], holdM: 1.5, holdShare: 0.12, releaseM: 2, releaseShare: 0.16,
+  backM: 0.8, maxDepression: THREE.MathUtils.degToRad(48), feetNdc: 0.62, feetFraction: 0.82, approachM: 1, minDropM: 1,
+} as const;
 const RADIUS = WALKER_BODY.radiusM;
 const WALK = WALKER_SPEED.walkMps;
 const RUN = WALKER_SPEED.runMps;
@@ -4753,8 +4766,64 @@ export class Explorer {
     return clear;
   }
 
+  /**
+   * ESCALATOR_CREST window for the trailing lens `trailM` (horizontal) behind the cat on a guided down escalator, and the
+   * height it clears there. The window runs over the escalator step's own tread interval, so it never reaches the
+   * bottom landing. Null outside the window, on rides up or level, and on routes that start on the treads.
+   */
+  private escalatorCrest(trailM: number): { weight: number; clearY: number } | null {
+    const g = this.guide;
+    if (!g || this.mode !== "guide") return null;
+    const span = escalatorSpanAt(g.s, g.spans, ESCALATOR_SHOT.leadM);
+    if (!span) return null;
+    let from = span.fromS, to = span.toS;
+    // A ride drawn in several segments is one route step: measure from its top to its foot.
+    const step = g.steps?.[samplePolyline(g.pts, g.cum, span.fromS + 0.01).segment + 1];
+    if (step !== undefined && step >= 0) {
+      const first = g.steps.indexOf(step), last = g.steps.lastIndexOf(step);
+      if (first > 0 && g.cum[first - 1]! <= from && g.cum[last]! >= to) {
+        from = g.cum[first - 1]!;
+        to = g.cum[last]!;
+      }
+    }
+    const length = to - from;
+    const top = samplePolyline(g.pts, g.cum, from), foot = samplePolyline(g.pts, g.cum, to);
+    if (from < ESCALATOR_CREST.approachM || length <= 0 || top.y - foot.y < ESCALATOR_CREST.minDropM) return null;
+    const run = THREE.MathUtils.clamp(Math.hypot(foot.x - top.x, foot.z - top.z) / length, 0.5, 1);
+    const camera = g.s - trailM / run - from;
+    const hold = Math.min(ESCALATOR_CREST.holdM, ESCALATOR_CREST.holdShare * length);
+    const release = Math.min(ESCALATOR_CREST.releaseM, ESCALATOR_CREST.releaseShare * length);
+    const weight = THREE.MathUtils.smoothstep(camera, ESCALATOR_CREST.lead[0], ESCALATOR_CREST.lead[1])
+      * (1 - THREE.MathUtils.smoothstep(camera, hold, hold + release));
+    return weight > 0 ? { weight, clearY: top.y + ESCALATOR_CREST.clearM } : null;
+  }
+
+  /**
+   * Default ride shot through the crest: lift the escalatorPose lens over the rail tops, hang it back over the landing,
+   * then aim down the ramp along the ride axis with the feet at the same (or a safer) height in the frame.
+   */
+  private crestRidePose(ride: { position: THREE.Vector3; target: THREE.Vector3 }, crest: { weight: number; clearY: number },
+    feetFraction: number, yaw: number, pitch: number, fovDeg: number): void {
+    const w = crest.weight;
+    const position = ride.position;
+    position.y += Math.max(0, crest.clearY - position.y) * w;
+    const flat = new THREE.Vector3(this.escalatorAxis.x, 0, this.escalatorAxis.z);
+    if (flat.lengthSq() > 1e-9) {
+      const above = position.y - this.pos.y;
+      const behind = Math.hypot(position.x - this.pos.x, position.z - this.pos.z);
+      const back = THREE.MathUtils.clamp(above / Math.tan(ESCALATOR_CREST.maxDepression) - behind, 0, ESCALATOR_CREST.backM);
+      position.addScaledVector(flat.normalize(), -back * w);
+    }
+    const toFeet = this.pos.clone().sub(position);
+    const feet = Math.atan2(toFeet.y, Math.hypot(toFeet.x, toFeet.z));
+    const fraction = THREE.MathUtils.lerp(feetFraction, Math.min(feetFraction, ESCALATOR_CREST.feetFraction), w);
+    const look = feet + Math.atan((2 * fraction - 1) * Math.tan(THREE.MathUtils.degToRad(fovDeg) / 2)) + pitch;
+    const aimYaw = yaw + angleDelta(yaw, Math.atan2(-this.escalatorAxis.x, -this.escalatorAxis.z)) * w;
+    ride.target.copy(position).addScaledVector(viewDirection(aimYaw, look), FOLLOW.aim);
+  }
+
   private placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number, arrival: number, lens: number,
-    stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number, walkStart: number, longRide: number): void {
+    stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number, walkStart: number, longRide: number, crestOn = false): void {
     const portrait = this.camera.aspect < 1;
     const arrivalPose = portrait ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop;
     const ride = this.escalatorWeight;
@@ -4795,10 +4864,17 @@ export class Explorer {
     // Match the higher, longer default camera on the B1–B7 descent.
     const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight, arrivalPose.height, arrival), 1.5, longRide) + stairLift;
     const shoulder = THREE.MathUtils.lerp(THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival), FOLLOW_CAT.shoulder, longRide);
+    // Top of a guided down ride (ESCALATOR_CREST): hold the trailing lens over the rail tops, centred on the treads and
+    // hung back over the landing, then hand back to the steady shaft shot. Zero weight leaves every term unchanged.
+    const crest = crestOn && ride > 0 ? this.escalatorCrest(boom) : null;
+    const crestWeight = (crest?.weight ?? 0) * ride;
+    const crestHeight = crest ? height + Math.max(0, crest.clearY - this.pos.y - height) * crestWeight : height;
+    const crestBoom = boom + THREE.MathUtils.clamp(crestHeight / Math.tan(ESCALATOR_CREST.maxDepression) - boom, 0, ESCALATOR_CREST.backM) * crestWeight;
+    const crestShoulder = shoulder * (1 - crestWeight);
     const position = this.camera.position;
     const atHeading = (heading: number) => this.pos.clone().add(new THREE.Vector3(
-      Math.sin(heading) * boom + Math.cos(heading) * shoulder, height,
-      Math.cos(heading) * boom - Math.sin(heading) * shoulder,
+      Math.sin(heading) * crestBoom + Math.cos(heading) * crestShoulder, crestHeight,
+      Math.cos(heading) * crestBoom - Math.sin(heading) * crestShoulder,
     ));
     const desired = atHeading(yaw);
     // Ease into the side framing as the action takes over from manual walking.
@@ -4874,7 +4950,7 @@ export class Explorer {
     const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
     const side = Math.atan(tanHalfFov * this.camera.aspect * 0.16);
     const followHeading = catYaw + THREE.MathUtils.clamp(angleDelta(catYaw, yaw), -side, side) * (1 - stairWeight);
-    const shaftHeading = yaw + THREE.MathUtils.degToRad(7.5);
+    const shaftHeading = yaw + THREE.MathUtils.degToRad(7.5) * (1 - crestWeight);
     const heading = followHeading + angleDelta(followHeading, shaftHeading) * ride + angleDelta(followHeading, yaw) * arrival;
     // The hind paws can be closer to the lens than the cat's floor position, especially on treads.
     const heelOffset = THREE.MathUtils.lerp(0.30, 0.24, ride);
@@ -4886,7 +4962,11 @@ export class Explorer {
     // Leave room under the cat for the pinned phone controls during the guide.
     const dockClearance = portrait && this.mode === "guide" && this.catVerbsActive() ? Math.PI / 120 : 0;
     const stairElevation = Math.atan2(toCat.y + 0.20, Math.hypot(toCat.x, toCat.z)) + 0.14;
-    const elevation = THREE.MathUtils.lerp(THREE.MathUtils.lerp(shaftElevation, pitch, arrival), stairElevation, closeWeight) - dockClearance;
+    const baseElevation = THREE.MathUtils.lerp(THREE.MathUtils.lerp(shaftElevation, pitch, arrival), stairElevation, closeWeight) - dockClearance;
+    // From the raised crest lens, tilt down only as far as the hind paws need.
+    const elevation = crestWeight > 0
+      ? THREE.MathUtils.lerp(baseElevation, Math.min(baseElevation, feet + Math.atan(tanHalfFov * ESCALATOR_CREST.feetNdc)), crestWeight)
+      : baseElevation;
     const target = position.clone().addScaledVector(new THREE.Vector3(
       -Math.sin(heading) * Math.cos(elevation), Math.sin(elevation), -Math.cos(heading) * Math.cos(elevation),
     ), FOLLOW.aim);
@@ -5127,7 +5207,7 @@ export class Explorer {
       }
       this.walkStartShot = walkStart > 0;
       this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight),
-        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight) * (1 - walkStart), walkStart, longRide);
+        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight) * (1 - walkStart), walkStart, longRide, lockOn);
       return;
     }
     // Over-the-shoulder framing; the pivot itself is pulled in if a wall is closer than the shoulder offset.
@@ -5153,7 +5233,13 @@ export class Explorer {
     let back = pose.back;
     let wantedDistance = distance;
     if (this.escalatorWeight > 0) {
-      const ride = escalatorPose(this.pos, this.escalatorAxis, shoulder, this.camDistance / FOLLOW_CAT_NEXT.distance, yaw, pitch, this.camera.aspect, followLens(this.mode, false, false, true, this.camera.aspect));
+      const rideScale = this.camDistance / FOLLOW_CAT_NEXT.distance;
+      const rideLens = followLens(this.mode, false, false, true, this.camera.aspect);
+      const rideShot = this.camera.aspect < 1 ? ESCALATOR_SHOT.phone : ESCALATOR_SHOT.desktop;
+      // Top of a guided down ride (ESCALATOR_CREST): centred, over the rail tops, then back to the steady shot.
+      const crest = lockOn ? this.escalatorCrest(rideShot.boom * rideScale * Math.hypot(this.escalatorAxis.x, this.escalatorAxis.z)) : null;
+      const ride = escalatorPose(this.pos, this.escalatorAxis, shoulder * (1 - (crest?.weight ?? 0)), rideScale, yaw, pitch, this.camera.aspect, rideLens);
+      if (crest) this.crestRidePose(ride, crest, rideShot.feet, yaw, pitch, rideLens);
       const wanted = pose.pivot.clone().addScaledVector(back, wantedDistance).lerp(ride.position, this.escalatorWeight);
       back = wanted.sub(pose.pivot);
       wantedDistance = back.length();
