@@ -113,6 +113,19 @@ outline.
 5. **Street level**: exit stair tops are modelled as daylight portals. A street-level GLB (PLATEAU
    bldg/tran LOD1–2 around the station) is needed before exits can be walked out of.
 
+## Current verification 2026-12-16 JST (gates)
+
+The tables above are kept as the record of their audits. Two gate facts have changed since:
+
+- `tobu-central-gate-2` is no longer search-only. Since 2026-11-03 its POI ties to `c_w` on the west
+  Central Passage (Toshima underground guide 2022-01, p.2; STATION_TIE, not an identified gate opening,
+  no wheelchair or steps claim), so public routes can end at its public side. The gate opening itself
+  is still unidentified (FC: A2).
+- Tobu gate names: the ward sign guideline 表記用語集 (改訂1.2, 2020-03, p.40 = PDF p.43) writes the
+  Tobu Tojo Line gates as 中央改札1 / 中央改札2 (JR: 中央1改札 / 中央2改札). Station signs for
+  `tobu-central-gate-2` now read 東武東上線 中央改札2 / Central Gate 2. POI names and search aliases
+  are unchanged (#601).
+
 ## Survey checklist
 
 The walking-order checklist for one visit is [field-checklist.md](field-checklist.md) (stops A–G,
