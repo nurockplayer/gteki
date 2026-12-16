@@ -1,6 +1,7 @@
 import type { SceneContext, SpawnPoint, StationScene } from "@gteki/scene-api";
 import type { Edge, Node } from "@gteki/schema";
-import type { Camera, Group, Vector3 } from "three";
+import type { Camera, Group, Vector3, WebGLRenderer } from "three";
+import { contactShadow } from "../../../../apps/web/src/explorer/contactShadow.ts";
 import { CAT_NPC_FADE } from "../../../../apps/web/src/explorer/followCamera.ts";
 import { buildCrowd } from "../crowd.ts";
 import { currentTimeBand } from "../time-band.ts";
@@ -8,7 +9,8 @@ import { currentTimeBand } from "../time-band.ts";
 /**
  * Riders on the JR preview islands (2026-12-16 JST). Art direction only: no passenger counts, timetable, door
  * positions or boarding. They load and unload with the JR chunk and use the station's own procedural commuters
- * (crowd.ts dressing, one instanced draw, no contact shadows, no collision).
+ * (crowd.ts dressing, one instanced draw, no collision). With a DOM canvas and a renderer they add one instanced
+ * blob contact shadow, under each rider only while their feet are on their island deck's flat height.
  *
  * Everyone stands on the island deck jr.ts builds, behind its tactile strip, clear of the stair and escalator wells
  * and their landings, the column line, the 1F walk links and the platform arrival points. Waiting riders never move
@@ -95,6 +97,23 @@ const CAT_CLEAR_M = 1;
 const CAT_FOCUS_M = 0.3;
 /** Beyond this distance from the islands, past the fog, the riders are neither drawn nor updated. */
 const VIEW_M = 160;
+/** The concourse crowd's blob footprint, a little lighter on the open island decks. */
+const RIDER_CONTACT ={ radiusM: 0.44, opacity: 0.3 } as const;
+/** The floor whose render elevation is the island deck top in jr.ts. */
+const RIDER_DECK_FLOOR = "jr-1f";
+
+/**
+ * The riders' contact shadow, as the concourse crowd's (scene.ts), only with a DOM canvas and a renderer; headless
+ * hosts have neither. The crowd owns and disposes it.
+ */
+function riderContactShadow(renderer: WebGLRenderer | undefined) {
+  if (typeof document === "undefined" || !renderer) return undefined;
+  try {
+    return contactShadow(RIDER_CONTACT.radiusM, RIDER_CONTACT.opacity);
+  } catch {
+    return undefined;
+  }
+}
 
 function random(text: string) {
   let seed = 0x811c9dc5;
@@ -319,8 +338,13 @@ export function buildJrPassengers(ctx: SceneContext, scene: StationScene, riders
     out.set(ox + x * ex[0] + y * ey[0] + z * ez[0], oy + x * ex[1] + y * ey[1] + z * ez[1], oz + x * ex[2] + y * ey[2] + z * ez[2]);
   const cat = new THREE.Vector3(Infinity, 0, 0);
   const at = { x: 0, y: 0, dx: 0, dy: 1 };
+  // Contact only on the flat island deck: jr.ts lays every island's deck top at the bundle's `jr-1f` render elevation.
+  // A rider at any other height, or a frame whose height varies across the deck, gets none.
+  const deck = ctx.bundle?.floors.find(floor => floor.id === RIDER_DECK_FLOOR)?.renderElevationM;
+  const level = Math.abs(ex[1]) < 1e-9 && Math.abs(ey[1]) < 1e-9;
   const dressing = riders.map(rider => ({
     speed: rider.kind === "walking" ? rider.speed : 0,
+    contactY: level && deck !== undefined && rider.z === deck ? oy + deck * ez[1] : undefined,
     sample(time: number, position: Vector3, direction: Vector3) {
       riderAt(rider, time, at);
       place(position, at.x, at.y, rider.z);
@@ -330,7 +354,8 @@ export function buildJrPassengers(ctx: SceneContext, scene: StationScene, riders
     },
   }));
   const crowd = buildCrowd(THREE, [], (x, y, z) => place(new THREE.Vector3(), x, y, z), 0, scene.generatedMeshEnvMap ?? null,
-    {}, currentTimeBand(globalThis.location?.search, new Date()), [], undefined, dressing);
+    {}, currentTimeBand(globalThis.location?.search, new Date()), [],
+    dressing.some(person => person.contactY !== undefined) ? riderContactShadow(ctx.renderer) : undefined, dressing);
   crowd.group.name = "jr-platform-riders";
   crowd.group.userData.riders = riders;
   // The explorer sets the cat fade on the base scene only; the riders take the same one. Too close, they leave the view.

@@ -732,6 +732,11 @@ export function buildCrowd(
   dressing: readonly {
     speed: number;
     coat?: number;
+    /**
+     * Renderer-space height of the flat deck this person stands on (opt-in). With a `contact` mesh they get the contact
+     * shadow whenever their sampled feet are at that height, and none anywhere else. Without it, the elevation rule below.
+     */
+    contactY?: number;
     sample(time: number, position: THREE_NS.Vector3, direction: THREE_NS.Vector3): boolean;
   }[] = [],
   catReactions = false,
@@ -2229,8 +2234,10 @@ export function buildCrowd(
         lowGesture!.setXYZ(i, pace[i]!, seeds[i]!, life);
       } else pose(i, a, L, base, paused, glanceDown, crouch, life);
       if (shadows) {
-        // Shinjuku's street is at zero. Ikebukuro uses absolute elevations, including its indoor B1.
-        if (floorY < -.9 || (!person && p.flatAbove)) {
+        // Shinjuku's street is at zero. Ikebukuro uses absolute elevations, including its indoor B1. Staged people
+        // above it opt in with their own deck height (`contactY`), and only while their feet are on that deck.
+        const deck = person?.contactY;
+        if (floorY < -.9 || (person ? deck !== undefined && Math.abs(floorY - deck) < 1e-3 : p.flatAbove)) {
           mT.compose(pos.setY(floorY + .012), q, vsc.set(L.sw * fade, 1, L.sw * fade));
           shadows.setMatrixAt(i, mT);
         } else shadows.setMatrixAt(i, hidden);

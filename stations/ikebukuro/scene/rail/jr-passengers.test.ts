@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import jr from "../../data/rail/jr.json";
 import { railBundle } from "../rail.ts";
 import buildJr from "./jr.ts";
-import { loopLength, planJrPassengers, riderAt, riderGuards, RIDER, type JrRider, type RiderIsland } from "./jr-passengers.ts";
+import { buildJrPassengers, loopLength, planJrPassengers, riderAt, riderGuards, RIDER, type JrRider, type RiderIsland } from "./jr-passengers.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -18,8 +18,11 @@ const stationBundle = () => {
   if (!parsed.ok) throw new Error("Ikebukuro bundle failed to parse");
   return railBundle(parsed.bundle);
 };
-const stubCanvas = () =>
-  vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) });
+const stubCanvas = () => vi.stubGlobal("document", {
+  createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {}, createRadialGradient: () => ({ addColorStop() {} }) }) }),
+});
+/** A host with a renderer: the riders' contact shadow needs one (headless hosts get none). */
+const withRenderer = { renderer: {} as THREE.WebGLRenderer };
 
 /** The real 1F island decks, stair and escalator openings, columns, walk links and arrivals, read from the lane and bundle. */
 function islandGeometry(bundle: StationBundle) {
@@ -110,9 +113,9 @@ function checkPlan(geometry: ReturnType<typeof islandGeometry>, riders: readonly
   return faults;
 }
 
-function buildChunk(bundle: StationBundle) {
+function buildChunk(bundle: StationBundle, host: Partial<SceneContext> = {}) {
   stubCanvas();
-  const ctx = { THREE, bundle, enuToRenderer: enu } as SceneContext;
+  const ctx = { THREE, bundle, enuToRenderer: enu, ...host } as SceneContext;
   const scene = { root: new THREE.Group(), walkable: [] };
   const chunk = buildJr(ctx, lane, scene);
   const group = chunk.root.getObjectByName("jr-platform-riders")!;
@@ -193,7 +196,7 @@ it("draws everyone in one instanced crowd mesh whose waiting riders keep planted
   const bundle = stationBundle();
   const { chunk, group, riders, mesh } = buildChunk(bundle);
   try {
-    // Budget: one draw, no contact shadow, nothing walkable, solid or shadow casting.
+    // Budget headless (no renderer): one draw, no contact shadow, nothing walkable, solid or shadow casting.
     const meshes: THREE.Mesh[] = [];
     group.traverse(object => { if ((object as THREE.Mesh).isMesh) meshes.push(object as THREE.Mesh); });
     expect(meshes).toEqual([mesh]);
@@ -270,6 +273,102 @@ it("hides riders the camera or the cat comes close to, and only those", () => {
   } finally {
     chunk.dispose();
   }
+});
+
+it("grounds every shown rider with one instanced contact shadow on the island deck and drops it with them", () => {
+  const bundle = stationBundle();
+  const height = bundle.floors.find(floor => floor.id === "jr-1f")!.renderElevationM;
+  const { chunk, group, riders, mesh } = buildChunk(bundle, withRenderer);
+  try {
+    // Budget: one extra instanced draw, one instance per rider, never walkable, solid or shadow casting.
+    const shadows = group.getObjectByName("commuter-contact-shadows") as THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+    const meshes: THREE.Mesh[] = [];
+    group.traverse(object => { if ((object as THREE.Mesh).isMesh) meshes.push(object as THREE.Mesh); });
+    expect(meshes.length).toBe(2);
+    expect(meshes).toContain(mesh);
+    expect(meshes).toContain(shadows);
+    expect([shadows.count, shadows.castShadow, shadows.material.depthWrite]).toEqual([riders.length, false, false]);
+    expect(chunk.walkable).not.toContain(shadows);
+    expect(chunk.colliders).not.toContain(shadows);
+    expect(riders.every(rider => rider.z === height)).toBe(true);
+
+    const people = riders.map((rider, i) => ({ rider, i })).filter(({ rider }) => rider.kind === "standing") as
+      { rider: Extract<JrRider, { kind: "standing" }>; i: number }[];
+    const near = people[0]!;
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(...enu({ x: near.rider.x, y: near.rider.y, z: height + 12 }));
+    camera.updateMatrixWorld();
+    const body = new THREE.Matrix4(), shade = new THREE.Matrix4(), at = new THREE.Vector3(), size = new THREE.Vector3();
+    const grounded = (i: number) => {
+      shadows.getMatrixAt(i, shade);
+      return shade.elements[0] !== 0 || shade.elements[2] !== 0;
+    };
+    let checked = 0;
+    for (const elapsed of [3, 3.5, 40]) {
+      chunk.update(1 / 30, elapsed, camera);
+      riders.forEach((rider, i) => {
+        mesh.getMatrixAt(i, body);
+        // Hidden riders take their shadow with them.
+        if (body.elements[5] === 0) {
+          expect(grounded(i), `rider ${i}`).toBe(false);
+          return;
+        }
+        expect(grounded(i), `rider ${i}`).toBe(true);
+        const p = riderAt(rider, elapsed);
+        // Centred on the feet, just above the deck top, as wide as the body.
+        expect(at.setFromMatrixPosition(shade).distanceTo(new THREE.Vector3(...enu({ x: p.x, y: p.y, z: height + 0.012 }))), `rider ${i}`).toBeLessThan(1e-4);
+        size.setFromMatrixScale(shade);
+        expect(size.x, `rider ${i}`).toBeGreaterThan(0.8);
+        expect(size.x).toBeCloseTo(size.z, 6);
+        checked++;
+      });
+    }
+    expect(checked).toBeGreaterThan(riders.length);
+
+    // The cat reaches the waiting rider: rider and shadow leave the view together.
+    chunk.carryWalker(new THREE.Vector3(...enu({ x: near.rider.x + 0.5, y: near.rider.y, z: height })), 1 / 30);
+    chunk.update(1 / 30, 41, camera);
+    mesh.getMatrixAt(near.i, body);
+    expect([body.elements[5], grounded(near.i)]).toEqual([0, false]);
+  } finally {
+    chunk.dispose();
+  }
+});
+
+it("shades only riders standing at the JR deck height, only with a renderer, and frees the shadow with the riders", () => {
+  const bundle = stationBundle();
+  const height = bundle.floors.find(floor => floor.id === "jr-1f")!.renderElevationM;
+  stubCanvas();
+  const scene = { root: new THREE.Group(), walkable: [] };
+  const riders: JrRider[] = [
+    { island: "a", kind: "standing", x: 0, y: 0, z: height, face: [1, 0] },
+    { island: "a", kind: "standing", x: 4, y: 0, z: height + 0.5, face: [1, 0] },
+  ];
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(...enu({ x: 2, y: 0, z: height + 12 }));
+  camera.updateMatrixWorld();
+
+  const headless = buildJrPassengers({ THREE, bundle, enuToRenderer: enu } as SceneContext, scene, riders);
+  expect(headless.group.getObjectByName("commuter-contact-shadows")).toBeUndefined();
+  headless.dispose();
+
+  const built = buildJrPassengers({ THREE, bundle, enuToRenderer: enu, ...withRenderer } as SceneContext, scene, riders);
+  const shadows = built.group.getObjectByName("commuter-contact-shadows") as THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  const mesh = built.group.getObjectByName("crowd_low") as THREE.InstancedMesh;
+  built.update(1 / 30, 2, camera);
+  const matrix = new THREE.Matrix4();
+  const scaleOf = (target: THREE.InstancedMesh, i: number) => {
+    target.getMatrixAt(i, matrix);
+    return new THREE.Vector3().setFromMatrixScale(matrix).x;
+  };
+  // Both riders are drawn; only the one on the deck height is grounded.
+  expect([scaleOf(mesh, 0) > 0, scaleOf(mesh, 1) > 0]).toEqual([true, true]);
+  expect([scaleOf(shadows, 0) > 0, scaleOf(shadows, 1)]).toEqual([true, 0]);
+
+  let disposed = 0;
+  for (const target of [shadows.geometry, shadows.material, shadows.material.map!]) target.addEventListener("dispose", () => disposed++);
+  built.dispose();
+  expect(disposed).toBe(3);
 });
 
 it("exists only inside the loaded JR chunk and leaves nothing behind when it unloads", () => {
