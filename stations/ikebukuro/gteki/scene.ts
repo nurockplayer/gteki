@@ -6,11 +6,18 @@ export { generatedSignageFromGraph } from "../scene/scene.ts";
 
 /** Separate PLATEAU survey. Download geometry only after an explicit preview request. */
 export async function surveySection() {
-  const [{ buildUndergroundSection }, { default: data }] = await Promise.all([
+  const [{ buildUndergroundSection, surveyEnvelope }, { default: data }] = await Promise.all([
     import("../../shared/undergroundSection.ts"),
     import("../data/plateau-section.json", { with: { type: "json" } }),
   ]);
-  return buildUndergroundSection(data as unknown as import("../../shared/undergroundSection.ts").SectionData, "ikebukuro");
+  const source = data as unknown as import("../../shared/undergroundSection.ts").SectionData;
+  return {
+    ...buildUndergroundSection(source, "ikebukuro"),
+    async loadEnvelope() {
+      const { default: sidecar } = await import("../data/plateau-envelope.json", { with: { type: "json" } });
+      return surveyEnvelope(sidecar as unknown as Parameters<typeof surveyEnvelope>[0], source, "ikebukuro");
+    },
+  };
 }
 
 export const previewBundle = async (bundle: import("@gteki/schema").StationBundle) => {

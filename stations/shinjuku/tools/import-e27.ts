@@ -1609,6 +1609,15 @@ const dataFiles: DataFile[] = [
     "derivation": "stations/shared/build-plateau-section.mjs: CityGML floor, interior wall, installation, door and window triangles in Shinjuku ENU millimetres with original orthometric heights. Survey preview only."
   },
   {
+    "id": "plateau-envelope",
+    "path": "data/plateau-envelope.json",
+    "sourceIds": [
+      "plateau-13104-ubld-53394536"
+    ],
+    "modified": true,
+    "derivation": "stations/shared/build-plateau-section.mjs: CityGML ceiling and closure triangles in Shinjuku ENU millimetres with original orthometric heights. Survey preview only."
+  },
+  {
     id: "survey-city", path: "data/survey-city.json",
     sourceIds: [SRC_NWD, "plateau-13104-shinjuku-ku-2025", "plateau-13104-ubld-53394536"].sort(),
     modified: true,

@@ -9,7 +9,7 @@
 // No POIs, labels, routes or adjacency. Draw it DoubleSide.
 // xyz: shared integer-mm vertices in the station's ENU (E, N, orthometric TP); not aligned to any synthetic frame.
 // Run from the repo root (`three` resolves from stations/shared; PYTHON defaults to python3):
-//   node stations/shared/build-plateau-section.mjs <ikebukuro|shinjuku> <ubld.gml> <out.json>
+//   node stations/shared/build-plateau-section.mjs <ikebukuro|shinjuku> <ubld.gml> <out.json> [envelope.json]
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -27,8 +27,8 @@ const STATIONS = {
       doorFeatures: 3, windowFeatures: 1, door: 93, window: 236, openingsIgnored: 0, openingIdDrops: 0 } },
 };
 const fail = (m) => { console.error(`plateau-section: ${m}`); process.exit(1); };
-const [id, gml, out] = process.argv.slice(2);
-if (!id || !gml || !out) fail('usage: build-plateau-section.mjs <ikebukuro|shinjuku> <ubld.gml> <out.json>');
+const [id, gml, out, cover] = process.argv.slice(2);
+if (!id || !gml || !out) fail('usage: build-plateau-section.mjs <ikebukuro|shinjuku> <ubld.gml> <out.json> [envelope.json]');
 const S = Object.hasOwn(STATIONS, id) ? STATIONS[id] : fail(`station ${id} not in ${Object.keys(STATIONS)}`), ORIGIN = S.origin;
 const buf = readFileSync(gml), sha = createHash('sha256').update(buf).digest('hex');
 if (sha !== S.sha || buf.length !== S.bytes) fail(`${id} source sha256 ${sha} / ${buf.length} B != pinned ${S.sha} / ${S.bytes} B`);
@@ -36,7 +36,7 @@ const st = JSON.parse(readFileSync(`stations/${id}/gteki/station.json`, 'utf8'))
 if (st.id !== id) fail(`stations/${id}/gteki/station.json id ${st.id} != ${id}`);
 if (so.lat !== ORIGIN[0] || so.lon !== ORIGIN[1] || (so.hM ?? 0) !== ORIGIN[2]) fail(`${id} station.json origin ${so.lat},${so.lon},${so.hM} != ${ORIGIN}`);
 const py = spawnSync(process.env.PYTHON || 'python3', ['-I', join(dirname(fileURLToPath(import.meta.url)), 'plateau-section-extract.py'),
-  resolve('stations/ikebukuro/pipeline'), resolve(gml), S.sha, String(ORIGIN[0]), String(ORIGIN[1]), S.mode],
+  resolve('stations/ikebukuro/pipeline'), resolve(gml), S.sha, String(ORIGIN[0]), String(ORIGIN[1]), S.mode, ...(cover ? ['--envelope'] : [])],
   { encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] });
 if (py.status !== 0) fail(`extractor failed: ${py.error?.message ?? `exit ${py.status}`}`);
 const src = JSON.parse(py.stdout), c = src.counts, fo = src.provenance.frame.origin;
@@ -138,3 +138,16 @@ const bounds = [0, 1, 2].map((a) => { let lo = Infinity, hi = -Infinity; for (le
 console.log(JSON.stringify({ station: id, out, bytes: Buffer.byteLength(text), sha256: createHash('sha256').update(text).digest('hex'), provenance: src.provenance,
   legacySha256, prefixVertices: prefix, checked: got, sourceCounts: c, floor: floorLog, wall: wallLog, fitment: fitmentLog, door: doorLog, window: windowLog,
   doorWindowSharedTriangles, vertices: xyz.length / 3, boundsM: { E: bounds[0], N: bounds[1], TP: bounds[2] } }, null, 1));
+
+// A separate, opt-in envelope for the inspection camera. A ClosureSurface marks the
+// end of the survey volume, not a solid wall or an invitation to continue through it.
+// Start a new vertex pool so the section and its measurement indices never change.
+if (cover) {
+  xyz.length = 0;
+  vix.clear();
+  const [ceiling, ceilingLog] = bake(src.ceiling), [closure, closureLog] = bake(src.closure);
+  if (!ceiling.length) fail(`${id} missing surveyed ceiling`);
+  const envelope = JSON.stringify({ ...head, schema: 'gteki.plateau.envelope/1', xyz, ceiling, closure }) + '\n';
+  writeFileSync(cover, envelope);
+  console.error(JSON.stringify({ id, ceiling: ceilingLog, closure: closureLog, vertices: xyz.length / 3, sha256: createHash('sha256').update(envelope).digest('hex') }));
+}

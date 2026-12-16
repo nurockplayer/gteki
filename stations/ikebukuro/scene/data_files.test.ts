@@ -73,11 +73,12 @@ const stairwellSources = (): string[] => [
   ...graph.nodes.flatMap((n: { sourceRefs: { sourceId: string }[] }) => n.sourceRefs.map((r) => r.sourceId)),
   ...graph.edges.flatMap((e: Edge) => [...(e.geometryEvidence?.sourceIds ?? []), ...(e.accessEvidence?.sourceIds ?? [])]),
   ...station.assets.filter((a: { id: string }) => a.id !== "ksj-n02-context").flatMap((a: Evidence) => a.sourceIds),
-  ...station.dataFiles.filter((d: DataFile) => !d.path.startsWith("scene/stairwell-cut.") && d.id !== "plateau-section").flatMap((d: DataFile) => d.sourceIds),
+  ...station.dataFiles.filter((d: DataFile) => !d.path.startsWith("scene/stairwell-cut.") && d.id !== "plateau-section" && d.id !== "plateau-envelope").flatMap((d: DataFile) => d.sourceIds),
 ];
 
 const EXPECTED: Record<string, { script: string; sources: () => string[]; authored?: boolean }> = {
   "data/plateau-section.json": { script: "stations/shared/build-plateau-section.mjs", sources: () => [PLATEAU] },
+  "data/plateau-envelope.json": { script: "stations/shared/build-plateau-section.mjs", sources: () => [PLATEAU] },
   "data/depato-rollout.json": { script: "2026-11-23 JST: PLATEAU", sources: () => ["parco-ikebukuro-floorguide-2026-11", "plateau-13116-bldg-53394576", "plateau-13116-bldg-53394577", "tobu-dept-ikebukuro-2026-10-B2F"] },
   "scene/landmark-ranges.json": { script: "pipeline/build_landmarks.mjs", sources: () => ["plateau-13116-bldg-53394576"] },
   "data/depato-floors.json": { script: "Names, floor labels", sources: () => ["sogo-seibu-ikebukuro-floorguide-2026-10"] },

@@ -91,7 +91,7 @@ describe("marker", () => {
 });
 
 // A 100 m × 100 m top-down view: west half a floor at TP 20, east half a floor at TP 23.5; 1 px = 1 m.
-function mounted(origin?: readonly [number, number, number]) {
+function mounted(origin?: readonly [number, number, number], loadEnvelope?: () => Promise<THREE.BufferGeometry>) {
   const root = new THREE.Group();
   for (const [x, y] of [[-25, 20], [25, 23.5]] as const) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(50, 100).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
@@ -100,7 +100,7 @@ function mounted(origin?: readonly [number, number, number]) {
   }
   root.updateMatrixWorld(true);
   const bounds = new THREE.Box3(new THREE.Vector3(-50, 10, -50), new THREE.Vector3(50, 35, 50));
-  const model = { root, bounds, bandBounds: vi.fn(() => bounds), slice: vi.fn(), dispose: vi.fn(), ...(origin ? { origin } : {}) };
+  const model = { root, bounds, loadEnvelope, bandBounds: vi.fn(() => bounds), slice: vi.fn(), dispose: vi.fn(), ...(origin ? { origin } : {}) };
   const camera = new THREE.OrthographicCamera(-50, 50, 50, -50, 0.1, 500);
   camera.position.set(0, 100, 0);
   camera.up.set(0, 0, -1);
@@ -108,6 +108,7 @@ function mounted(origin?: readonly [number, number, number]) {
   camera.updateMatrixWorld(true);
   const canvas = document.createElement("canvas");
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
+  if (loadEnvelope) document.createElement("div").append(canvas);
   const viewer = { renderer: { domElement: canvas }, camera, frameAll: vi.fn(), setSurveyScene: vi.fn() };
   const panel = document.createElement("div");
   const view = mountSurveySection(panel, viewer as never, model as never, "shinjuku", "ja", vi.fn());
@@ -126,6 +127,20 @@ function mounted(origin?: readonly [number, number, number]) {
 }
 
 describe("mounted survey ruler", () => {
+  it("loads ceilings only on inspection and discards a late response after returning to the station", async () => {
+    let resolve!: (g: THREE.BufferGeometry) => void;
+    const load = vi.fn(() => new Promise<THREE.BufferGeometry>(r => { resolve = r; }));
+    const { view, viewer, q, buttons } = mounted(SHINJUKU, load);
+    expect(load).not.toHaveBeenCalled();
+    expect(buttons().at(-1)?.textContent).toBe("構内図に戻る");
+    q(".survey-inspect").click();
+    await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+    const g = new THREE.BufferGeometry(), release = vi.spyOn(g, "dispose");
+    view.dispose();
+    resolve(g);
+    await vi.waitFor(() => expect(release).toHaveBeenCalledOnce());
+    expect(viewer.setSurveyScene).toHaveBeenLastCalledWith(null);
+  });
   it("fits a measured slice on its own outline, keeps the metre grid behind it and releases the grid", () => {
     const t = mounted();
     const grid = t.scene.getObjectByName("survey-grid") as THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;

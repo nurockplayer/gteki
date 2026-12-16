@@ -315,6 +315,8 @@ export interface StationSceneModule {
     bounds: THREE.Box3;
     slice(lowTP: number, highTP: number): void;
     bandBounds(lowTP: number, highTP: number): THREE.Box3 | null;
+    /** Measured overhead and survey limits for inspection. No route or adjacency data. */
+    loadEnvelope?(): Promise<THREE.BufferGeometry>;
     /** Conservative world-space outline for fitting a diagonal height slice on screen. */
     bandOutline?(lowTP: number, highTP: number): THREE.Vector3[];
     /** JGD2011 latitude, longitude and orthometric reference height (m). */

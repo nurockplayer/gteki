@@ -3360,6 +3360,15 @@
    "derivation": "stations/shared/build-plateau-section.mjs: CityGML room floor, interior wall, installation, door and window triangles in Ikebukuro ENU millimetres with original orthometric heights. Survey preview only."
   },
   {
+   "id": "plateau-envelope",
+   "path": "data/plateau-envelope.json",
+   "sourceIds": [
+    "plateau-ubld-13116"
+   ],
+   "modified": true,
+   "derivation": "stations/shared/build-plateau-section.mjs: CityGML ceiling and closure triangles in Ikebukuro ENU millimetres with original orthometric heights. Survey preview only."
+  },
+  {
    "id": "depato-rollout",
    "path": "data/depato-rollout.json",
    "sourceIds": [

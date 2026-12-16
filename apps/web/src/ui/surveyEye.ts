@@ -1,0 +1,75 @@
+// Only the detached 2023 model can instantiate this lens. It borrows the section mesh;
+// the avatar, navigation graph, station camera and section's cut planes never move.
+import { Color, Mesh, PerspectiveCamera, Scene, Vector3, type BufferGeometry, type Material, type Object3D } from "three";
+import type { Lang } from "../i18n.ts";
+import { surveyEyeControls } from "./surveyEyeControls.ts";
+import { inspectionFinishes } from "./surveyEyeFinish.ts";
+import { surveyEyeGround } from "./surveyEyeGround.ts";
+
+export function surveyLens(root: Object3D, envelope: BufferGeometry) {
+  const section = root.children.find((o): o is Mesh<BufferGeometry> => o instanceof Mesh);
+  if (!section) throw new Error("Survey surface missing");
+  section.updateWorldMatrix(true, false);
+  const ceiling = new Mesh<BufferGeometry, Material[]>(envelope, []);
+  const ground = surveyEyeGround(section, ceiling);
+  const field = new Scene();
+  field.background = new Color(0x697983);
+  const surface = new Mesh<BufferGeometry, Material[]>(section.geometry, []);
+  surface.matrixAutoUpdate = false;
+  surface.matrix.copy(section.matrixWorld);
+  field.add(surface, ceiling);
+  return {
+    dispose() {
+      field.clear();
+      envelope.dispose();
+    },
+    open(host: HTMLElement, lang: Lang, ikebukuro: boolean, selection: Vector3 | null, leave: () => void) {
+      // Survey-only views chosen on continuous FloorSurface in the source datum,
+      // in [east, TP, -north]. Never seek another floor if the requested spot is blocked.
+      const start = ikebukuro ? new Vector3(-161, 27.91, -129) : new Vector3(71, 33.333, -486);
+      const first = ground.stand(selection ?? start);
+      if (!first) return null;
+      const camera = new PerspectiveCamera(69, 1, .045, 94);
+      let foot = first, yaw = (ikebukuro ? 120 : 90) * Math.PI / 180, pitch = -.063;
+      const paint = inspectionFinishes(first.y, yaw, ikebukuro);
+      surface.material = paint.floor;
+      ceiling.material = paint.overhead;
+      const controls = surveyEyeControls(host, lang, leave);
+      const v = new Vector3();
+      return {
+        scene: field,
+        relabel: (next: Lang) => controls.relabel(next),
+        frame(dt: number) {
+          const aspect = host.clientWidth / Math.max(1, host.clientHeight);
+          if (aspect > 0 && aspect !== camera.aspect) {
+            camera.fov = aspect < .85 ? 82 : aspect > 1.8 ? 60 : 69;
+            camera.aspect = aspect;
+            camera.updateProjectionMatrix();
+          }
+          const time = Math.min(.05, Math.max(0, dt));
+          const input = controls.step(time);
+          yaw += input.yaw;
+          pitch = Math.min(1.32, Math.max(-1.38, pitch + input.pitch));
+          const f = input.forward, r = input.right, s = Math.sin(yaw), c = Math.cos(yaw);
+          v.set(s * f + c * r, 0, -c * f + s * r).multiplyScalar(time * 2.05);
+          let blocked = false;
+          if (v.lengthSq() > 1e-10) {
+            const next = ground.move(foot, v);
+            blocked = next.distanceToSquared(foot) < 1e-12;
+            foot = next;
+          }
+          camera.rotation.set(pitch, -yaw, 0, "YXZ");
+          camera.position.copy(foot);
+          camera.position.y += 1.58;
+          controls.status(yaw * 180 / Math.PI, foot.y, blocked);
+          return camera;
+        },
+        dispose() {
+          controls.dispose();
+          paint.dispose();
+          surface.material = ceiling.material = [];
+        },
+      };
+    },
+  };
+}

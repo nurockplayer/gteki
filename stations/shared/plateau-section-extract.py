@@ -94,6 +94,10 @@ def take(s, counts, keep, rid=None):
     c[1] += len(q) if k else sum(1 for _ in s.iter(x.GML + "Polygon"))
 
 
+if sys.argv[7:] == ["--envelope"]:
+    KEEP.update(CeilingSurface="ceiling", ClosureSurface="closure")
+    out.update(ceiling=[], closure=[])
+
 for bb in ub.findall(x.BLDG + "boundedBy"):
     for s in bb:
         take(s, shell, mode == "shell")

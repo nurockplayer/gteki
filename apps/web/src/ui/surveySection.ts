@@ -88,7 +88,65 @@ export function mountSurveySection(panel: HTMLElement, viewer: Explorer, model: 
     show();
     viewer.frameAll(new Box3().setFromCenterAndSize(p, new Vector3(48, 10, 48)));
   }) : undefined;
-  function show() {
+  // A close inspection borrows this renderer only. It owns neither the orbit camera
+  // nor the route. The cutaway (including its height band and pin) stays intact.
+  type Lens = ReturnType<typeof import("./surveyEye.ts").surveyLens>;
+  let lens: Lens | undefined, view: ReturnType<Lens["open"]> = null;
+  let loading = 0;
+  const inspect = button(tools, () => void lookInside());
+  inspect.className = "survey-inspect";
+  if (model.loadEnvelope) tools.insertBefore(inspect, row);
+  else inspect.remove();
+  const message = document.createElement("small");
+  message.setAttribute("role", "status");
+  message.hidden = true;
+  if (model.loadEnvelope) tools.insertBefore(message, row);
+  function backToSection(restore = true) {
+    ++loading;
+    inspect.removeAttribute("aria-busy");
+    if (view) {
+      view.dispose();
+      view = null;
+      viewer.setSurveyScene(scene);
+      if (restore) inspect.focus({ preventScroll: true });
+    }
+  }
+  async function lookInside() {
+    if (!model.loadEnvelope || !host || measuring || view || inspect.hasAttribute("aria-busy")) return;
+    const request = ++loading;
+    const floorHint = () => lang === "ja" ? "広く平らな床面を選んでください" : "Pick a clear, level floor area";
+    const report = (text: string) => { message.hidden = false; message.textContent = text; };
+    if (pin ? panelIndex !== 0 : low > bounds.min.y || high < bounds.max.y) return report(floorHint());
+    const selected = pin;
+    message.hidden = true;
+    inspect.setAttribute("aria-busy", "true");
+    try {
+      if (!lens) {
+        const { surveyLens } = await import("./surveyEye.ts");
+        if (loading !== request) return;
+        const envelope = await model.loadEnvelope();
+        if (loading !== request) { envelope.dispose(); return; }
+        try { lens = surveyLens(root, envelope); }
+        catch (error) { envelope.dispose(); throw error; }
+      }
+      view = lens.open(host, lang, ikebukuro, selected, backToSection);
+      if (!view) return report(floorHint());
+      viewer.setSurveyScene(view.scene, view.frame);
+    } catch {
+      if (loading === request) {
+        backToSection();
+        report(lang === "ja" ? "内部モデルを開けませんでした" : "Interior view unavailable");
+      }
+    } finally {
+      if (loading === request) inspect.removeAttribute("aria-busy");
+    }
+  }
+  function show(languageChange = false) {
+    if (languageChange) view?.relabel(lang);
+    else backToSection(false);
+    inspect.disabled = measuring;
+    inspect.textContent = lang === "ja" ? (pin ? "選択した床から見る" : "地下空間を観察") : (pin ? "Inspect selected floor" : "Look inside");
+    message.hidden = true;
     places?.sync(low, high, measuring);
     const face = pin && faceNames[lang][panelIndex];
     note.textContent = face ? `${face} · ${copy[lang].note}` : copy[lang].note;
@@ -143,7 +201,7 @@ export function mountSurveySection(panel: HTMLElement, viewer: Explorer, model: 
     credit.textContent = t.src;
     measure.lastElementChild!.textContent = words[lang].measure;
     measure.title = words[lang].tip;
-    show();
+    show(true);
   }
 
   // Use actual triangles (including the section cut), not a pick on the base station's floor.
@@ -171,6 +229,9 @@ export function mountSurveySection(panel: HTMLElement, viewer: Explorer, model: 
   // The caller owns the loaded model until this mount succeeds. Release everything
   // attached here even if the first cut or camera fit fails, without disposing the model twice.
   function detach() {
+    backToSection(false);
+    lens?.dispose();
+    lens = undefined;
     canvas.removeEventListener("pointerdown", down);
     canvas.removeEventListener("pointercancel", cancel);
     canvas.removeEventListener("click", tap);
@@ -199,8 +260,8 @@ export function mountSurveySection(panel: HTMLElement, viewer: Explorer, model: 
   return {
     bounds, relabel,
     dispose() {
-      viewer.setSurveyScene(null);
       detach();
+      viewer.setSurveyScene(null);
       model.dispose();
     },
   };

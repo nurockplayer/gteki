@@ -135,6 +135,34 @@ function check(d: SectionData, station: SectionStation): number {
   return n;
 }
 
+// Sidecar for the ground-level survey view only. Closure faces limit the viewer,
+// but do not become invented walls or enter the section picker.
+type Envelope = Pick<SectionData, "sourceSha256" | "origin" | "xyz"> & {
+  schema: "gteki.plateau.envelope/1";
+  ceiling: number[];
+  closure: number[];
+};
+
+export function surveyEnvelope(d: Envelope, survey: SectionData, station: SectionStation): THREE.BufferGeometry {
+  if (d.schema !== "gteki.plateau.envelope/1" || d.sourceSha256 !== survey.sourceSha256 ||
+      !d.ceiling?.length || !d.closure?.length) throw new Error(`[${station}] invalid survey envelope`);
+  // Apply exactly the same millimetre, index and station checks as the cutaway.
+  const n = check({ schema: "gteki.plateau.section/1", sourceSha256: d.sourceSha256, origin: d.origin,
+    xyz: d.xyz, floor: d.ceiling, wall: d.closure, fitment: [] }, station);
+  const p = new Float32Array(n * 3);
+  for (let i = 0; i < p.length; i += 3) {
+    p[i] = d.xyz[i]! / 1000;
+    p[i + 1] = d.xyz[i + 2]! / 1000;
+    p[i + 2] = -d.xyz[i + 1]! / 1000;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+  g.setIndex(d.ceiling.concat(d.closure));
+  g.addGroup(0, d.ceiling.length, 0);
+  g.addGroup(d.ceiling.length, d.closure.length, 1);
+  return g;
+}
+
 export function buildUndergroundSection(data: SectionData, station: SectionStation): {
   root: THREE.Group;
   origin: readonly [number, number, number];

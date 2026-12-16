@@ -4274,19 +4274,21 @@ export class Explorer {
   // An independently surveyed area has no verified alignment to our symbolic storeys.
   // Keep its geometry out of station raycasts, labels, masks and navigation at every zoom.
   private surveyScene: THREE.Scene | null = null;
+  private inspectCamera: ((dt: number) => THREE.Camera) | undefined;
 
   get surveyCity() {
     return this.previewNext ? this.stationScene?.surveyCity : undefined;
   }
 
-  setSurveyScene(scene: THREE.Scene | null): void {
+  setSurveyScene(scene: THREE.Scene | null, inspectCamera?: (dt: number) => THREE.Camera): void {
     this.surveyScene = scene;
+    this.inspectCamera = inspectCamera;
     this.labels.domElement.hidden = scene !== null;
   }
 
   private render(dt: number): void {
     if (this.surveyScene && this.mode === "overview") {
-      this.renderer.render(this.surveyScene, this.camera);
+      this.renderer.render(this.surveyScene, this.inspectCamera?.(dt) ?? this.camera);
       return;
     }
     if (this.openingState === "active") {

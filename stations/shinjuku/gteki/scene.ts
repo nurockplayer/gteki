@@ -499,11 +499,18 @@ export const stairwellRecipeUrl = async (tier: "high" | "low", look?: Parameters
 
 /** Separate PLATEAU survey. Download geometry only after an explicit preview request. */
 export async function surveySection() {
-  const [{ buildUndergroundSection }, { default: data }] = await Promise.all([
+  const [{ buildUndergroundSection, surveyEnvelope }, { default: data }] = await Promise.all([
     import("../../shared/undergroundSection.ts"),
     import("../data/plateau-section.json", { with: { type: "json" } }),
   ]);
-  return buildUndergroundSection(data as unknown as import("../../shared/undergroundSection.ts").SectionData, "shinjuku");
+  const source = data as unknown as import("../../shared/undergroundSection.ts").SectionData;
+  return {
+    ...buildUndergroundSection(source, "shinjuku"),
+    async loadEnvelope() {
+      const { default: sidecar } = await import("../data/plateau-envelope.json", { with: { type: "json" } });
+      return surveyEnvelope(sidecar as unknown as Parameters<typeof surveyEnvelope>[0], source, "shinjuku");
+    },
+  };
 }
 
 export async function previewBundle(bundle: Parameters<BuildScene>[0]["bundle"]) {

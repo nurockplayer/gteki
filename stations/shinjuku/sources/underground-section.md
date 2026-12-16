@@ -21,10 +21,16 @@ The underground geometry comes from the 2023 survey.
   vertices and the original triangle indices in their initial order.
   The material palette and section lines are interpretive.
 
+The optional last argument writes a second, independently indexed mesh. It keeps 7,387 surveyed ceiling
+polygons (18,269 triangles) and 425 closure polygons (890 triangles) in the same millimetre frame.
+Only the interior inspection camera uses this mesh. Closure faces stop the camera at the survey limit.
+The blue hatch denotes that limit without asserting a physical wall. The lighting, finishes and initial viewpoint are interpretive. No room
+use, entrance identity or public access can be inferred from this view.
+
 From the repo root, with the extracted member available inside the container, run
 
 ```sh
-tachi-run --out stations/shinjuku/data -- node stations/shared/build-plateau-section.mjs shinjuku path/to/53394536_ubld_6697_op.gml stations/shinjuku/data/plateau-section.json
+tachi-run --out stations/shinjuku/data -- node stations/shared/build-plateau-section.mjs shinjuku path/to/53394536_ubld_6697_op.gml stations/shinjuku/data/plateau-section.json stations/shinjuku/data/plateau-envelope.json
 ```
 
 The preview keeps orthometric heights in metres above Tokyo Peil and the station's JGD2011 origin.

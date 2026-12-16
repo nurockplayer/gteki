@@ -250,7 +250,7 @@ const stairwellSources = (): string[] => {
     ...graph.nodes.flatMap((n: Node) => n.sourceRefs.map((r) => r.sourceId)),
     ...graph.edges.flatMap((e: Edge) => [...(e.geometryEvidence?.sourceIds ?? []), ...(e.accessEvidence?.sourceIds ?? [])]),
     // The Odakyu graph and the disjoint TP survey are loaded separately from the scene used for this cut.
-    ...(station.dataFiles as DataFile[]).filter((d) => !d.path.startsWith("scene/stairwell-cut.") && d.id !== "metro-m08" && d.id !== "plateau-section" && d.id !== "survey-city" && d.path !== "data/rail/odakyu.json").flatMap((d) => d.sourceIds),
+    ...(station.dataFiles as DataFile[]).filter((d) => !d.path.startsWith("scene/stairwell-cut.") && d.id !== "metro-m08" && d.id !== "plateau-section" && d.id !== "plateau-envelope" && d.id !== "survey-city" && d.path !== "data/rail/odakyu.json").flatMap((d) => d.sourceIds),
   ];
   return [...new Set(cited)];
 };
@@ -273,6 +273,7 @@ const EXPECTED: Record<string, { script: string; sources: () => string[] }> = {
   "data/layout-bake-key.json": { script: "tools/bake-layout.ts", sources: () => [] },
   "data/layout-baked.bin": { script: "tools/bake-layout.ts", sources: () => [NWD, MAP] },
   "data/plateau-section.json": { script: "stations/shared/build-plateau-section.mjs", sources: () => [UBLD] },
+  "data/plateau-envelope.json": { script: "stations/shared/build-plateau-section.mjs", sources: () => [UBLD] },
   // The extension selects the ubld floor neighbourhood and removes the parts already selected by E27.
   "data/survey-city.json": { script: "tools/import-survey-city.ts", sources: () => [UBLD, PLATEAU, ...surfaceExits()] },
   "data/surface.json": { script: "tools/import-surface.ts", sources: () => [PLATEAU, ...surfaceExits()] },

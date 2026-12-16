@@ -20,10 +20,16 @@ The underlying survey is from 2023.
   floor, wall and installation indices retain their original order.
   The palette and edge lines are illustrative.
 
+The optional last argument writes a second, independently indexed mesh. It keeps 7,042 surveyed ceiling
+polygons (7,042 triangles) and 700 closure polygons (700 triangles) in the same millimetre frame.
+Only the interior inspection camera uses this mesh. Closure faces stop the camera at the survey limit.
+The blue hatch denotes that limit without asserting a physical wall. The lighting, finishes and initial viewpoint are interpretive. No room
+use, entrance identity or public access can be inferred from this view.
+
 From the repository root, with the extracted member available in the container, run
 
 ```sh
-tachi-run --out stations/ikebukuro/data -- node stations/shared/build-plateau-section.mjs ikebukuro path/to/53394576_ubld_6697_op.gml stations/ikebukuro/data/plateau-section.json
+tachi-run --out stations/ikebukuro/data -- node stations/shared/build-plateau-section.mjs ikebukuro path/to/53394576_ubld_6697_op.gml stations/ikebukuro/data/plateau-section.json stations/ikebukuro/data/plateau-envelope.json
 ```
 
 The viewer preserves the station's JGD2011 origin and orthometric heights above Tokyo Peil.
