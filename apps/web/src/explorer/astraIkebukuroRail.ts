@@ -17,6 +17,18 @@
 //   rods from the soffit, its rows the lane's own platform numbers, lines and directions (jr.json) with each face
 //   showing the platforms in the order its viewer sees them. Islands 5/6 keep the rally platform's own roof, and
 //   its departures boards are redrawn from the same data. No times, car counts or arrival calls anywhere.
+// - Island paving (2026-12-16 JST): on the islands the rally platform does not cover, the deck is laid as precast
+//   stone panels on the rally pavement's 0.6 × 0.9 m module with open joints 3 mm deep, slight per-panel tone, a
+//   darker boarding band inside the tactile strip, and a graded surround at each column foot for contact shade.
+//   Every piece is clipped to one deck slab; under each slab's panels lies one grout bed, which is all the joints
+//   show. Tile-face pass (2026-12-16 JST): panels, surrounds and beds are single upward-facing quads (2 triangles
+//   each, no 3 mm vertical faces to catch low light and glint at distance) in one InstancedMesh per island that
+//   shares the island kit's paint material; the beds' free perimeter gets a one-quad skirt so no slit shows. The
+//   deck slab under it drops by SLAB_DROP, so the walking face stays at the deck top. The column's ivory is
+//   re-toned for the kit's unshadowed warm direct light (COLUMN_IVORY).
+// - Lit vertex dress (2026-12-16 JST): the builder's vertex-coloured island dress and Metropolitan deck guard and
+//   lining (unlit MeshBasic) take a MeshStandard paint the global skin lights, with their baked face shade divided
+//   back out and their own colours and gradients kept; their lamp faces move into one lit mesh.
 // Look only: the hidden flat meshes keep their geometry and still take the walk and wall rays; nothing is added to
 // the lane's walkable or collider lists. Every change returns a restore, so `?skin=legacy` never sees any of it.
 import * as T from "three";
@@ -69,9 +81,12 @@ export function readBoxes(geometry: T.BufferGeometry, source: Source): FlatBox[]
 /** An island pair (two platform faces on one deck), from the deck slabs: lane-space bounds and deck top. */
 export interface Island { x0: number; x1: number; z0: number; z1: number; top: number; rally: boolean }
 
+/** One of the builder's 0.28 m deck slabs (plan-aligned). */
+const isSlab = (b: FlatBox) => b.source === "deck" && !b.tilted && Math.abs(b.size.y - 0.28) < 0.01;
+
 /** Group the 0.28 m deck slabs into islands: slabs whose footprints touch belong to the same deck. */
 export function findIslands(boxes: FlatBox[]): Island[] {
-  const slabs = boxes.filter((b) => b.source === "deck" && !b.tilted && Math.abs(b.size.y - 0.28) < 0.01);
+  const slabs = boxes.filter(isSlab);
   const islands: Island[] = [];
   for (const s of slabs) {
     const r = { x0: s.center.x - s.size.x / 2, x1: s.center.x + s.size.x / 2, z0: s.center.z - s.size.z / 2, z1: s.center.z + s.size.z / 2, top: s.center.y + 0.14 };
@@ -101,30 +116,46 @@ function islandOf(b: FlatBox, islands: Island[]): Island | null {
 const keep = (o: T.Object3D) => { o.traverse((c) => { c.userData.astraSkin = false; }); return o; };
 const euler = new T.Euler(), quat = new T.Quaternion(), vPos = new T.Vector3(), vScale = new T.Vector3();
 
-/** Put one read-back box into a Kit, at the same place (kit origin at `o`), with a rally colour and finish. */
-function kitBox(k: Kit, o: T.Vector3, b: FlatBox, color: number, finish: Finish = "paint", grow = new T.Vector3()) {
+/**
+ * Put one read-back box into a Kit, at the same place (kit origin at `o`), with a rally colour and finish. `drop` lowers
+ * the top of an upright box (plan rotation only) and keeps its bottom and sides.
+ */
+function kitBox(k: Kit, o: T.Vector3, b: FlatBox, color: number, finish: Finish = "paint", grow = new T.Vector3(), drop = 0) {
   b.matrix.decompose(vPos, quat, vScale);
   euler.setFromQuaternion(quat, "YXZ");
-  k.box(vPos.x - o.x, vPos.y - o.y, vPos.z - o.z, vScale.x + grow.x, vScale.y + grow.y, vScale.z + grow.z, color, finish, euler.z, euler.y, false, euler.x);
+  const d = Math.abs(euler.x) < 1e-4 && Math.abs(euler.z) < 1e-4 ? drop : 0;
+  k.box(vPos.x - o.x, vPos.y - d / 2 - o.y, vPos.z - o.z, vScale.x + grow.x, vScale.y + grow.y - d, vScale.z + grow.z, color, finish, euler.z, euler.y, false, euler.x);
 }
 
 /** One guide face to draw into the lane's atlas: where it hangs (island kit space) and what it shows. */
 interface GuideFace { matrix: T.Matrix4; width: number; height: number; guide: LineGuide }
 
 /** Dress one island pair; the kit's origin is the deck centre so the rally light field (bays, edge glow) lines up. */
-function dressIsland(island: Island, boxes: FlatBox[]): { kit: Kit; faces: GuideFace[]; truss: number } {
+function dressIsland(island: Island, boxes: FlatBox[]): { kit: Kit; faces: GuideFace[]; truss: number; paving: Paving; tops: Tops } {
   const width = island.x1 - island.x0, length = island.z1 - island.z0;
   const o = new T.Vector3((island.x0 + island.x1) / 2, island.top, (island.z0 + island.z1) / 2);
   const k = new Kit({ station: "ikebukuro", width, length, number: 0 });
   const half = width / 2;
   let slab: Slab | null = null;
   const columns: Array<{ x: number; z: number }> = [], hangers: number[] = [];
+  // Paving: panels, surrounds and grout beds collect as top-face quads (mount() draws them in one batch); the slabs
+  // under them drop by SLAB_DROP so their tops stay hidden well below the bed quad (no z-fight).
+  const tops = topSink();
+  const paving = island.rally ? { panels: 0, grout: 0, aprons: 0 } : paveIsland(tops,
+    boxes.filter(isSlab).map((b) => ({
+      x0: b.center.x - b.size.x / 2 - o.x, x1: b.center.x + b.size.x / 2 - o.x,
+      z0: b.center.z - b.size.z / 2 - o.z, z1: b.center.z + b.size.z / 2 - o.z,
+    })),
+    boxes.filter((b) => b.source === "canopy" && b.size.y > 2).map((b) => ({ x: b.center.x - o.x, z: b.center.z - o.z })),
+    Math.round(island.x0 * 10));
   for (const b of boxes) {
     const x = b.center.x - o.x, y = b.center.y - o.y, z = b.center.z - o.z;
     const top = y + b.size.y / 2;
     switch (b.source) {
       case "deck":
-        kitBox(k, o, b, 0xb3ad9f);
+        // Under the beds and panels, the slabs (and walk links lying on the deck, 2 mm lower still) drop by SLAB_DROP.
+        kitBox(k, o, b, DECK_STONE, "paint", undefined,
+          paving.panels && Math.abs(top) < 0.03 ? SLAB_DROP + (isSlab(b) ? 0 : 0.002) : 0);
         break;
       case "ballast":
         kitBox(k, o, b, 0x38393f, "asphalt");
@@ -179,7 +210,272 @@ function dressIsland(island: Island, boxes: FlatBox[]): { kit: Kit; faces: Guide
     const rows = islandRows(island);
     if (at !== null && rows.length) faces.push(...guideBoard(k, slab, at, rows));
   }
-  return { kit: k, faces, truss };
+  return { kit: k, faces, truss, paving, tops };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Island paving.
+
+/** The deck's rally stone (the flat deck's dressed tone, unchanged). */
+export const DECK_STONE = 0xb3ad9f;
+/**
+ * The column panel's ivory, re-toned for this kit's light. Without PLATFORM_SUN every face under the canopy takes a
+ * constant 0.55 of the kit's warm direct term, so the rally's 0xe8e9dc clips to a yellow lantern on faces turned to
+ * the sun. This albedo lands those faces at a warm ivory and keeps the brightest bay under 0.95 in every channel.
+ */
+export const COLUMN_IVORY = 0xabc0cb;
+/** The kit column's foot plate (column()): plan size along x and z. */
+export const COLUMN_FOOT = { x: 0.595, z: 0.649 } as const;
+/**
+ * Panel module (the rally pavement's 0.6 × 0.9 m grid), open joint width, the deck's drop under the paving (grout bed
+ * plus panel), the grout face below the panel face (the panel's thickness, so the joint's depth), the edge band
+ * (platform edge to the tactile strip's inner side, under the edge dress, no field joints) and the column surround:
+ * reach beyond the foot, graded bands, contact shade at the foot.
+ */
+export const PAVING = {
+  module: { x: 0.6, z: 0.9 }, joint: 0.014, depth: 0.004, grout: 0.003, edge: 0.55,
+  apron: 0.22, rings: 8, contact: 0.3, falloff: 0.07,
+} as const;
+/** Grout luminance against the deck stone (linear). */
+export const GROUT_SHADE = 0.55;
+/**
+ * How far the deck slab drops under the paving. The panels are now bare quads, so the slab top must sit well below the
+ * bed quad (3 mm under the walking face) or it would z-fight it at distance; the bed's perimeter skirt spans this
+ * height, so the slab's own side continues it with no gap.
+ */
+export const SLAB_DROP = 0.03;
+/** The skirt stops this far under the panel face (a hair, so it is not mistaken for a walking face). */
+const SKIRT_GAP = 0.0005;
+
+/** A plan rectangle in island kit space (x across, z along; deck face at y 0). */
+export interface DeckRect { x0: number; x1: number; z0: number; z1: number }
+/** What paveIsland laid: panel pieces, grout beds (one per slab) and column surrounds. */
+export interface Paving { panels: number; grout: number; aprons: number }
+
+const tint = new T.Color();
+/** A hex colour scaled in linear light, with an optional warm (+) or cool (−) shift. */
+export function shadeHex(hex: number, k: number, warm = 0): number {
+  tint.setHex(hex).multiplyScalar(k);
+  tint.r *= 1 + warm;
+  tint.b *= 1 - warm;
+  return tint.getHex();
+}
+
+/** Contact shade of the column surround at distance `d` (m) from the foot plate. */
+export const apronShade = (d: number) => 1 - PAVING.contact * Math.exp(-d / PAVING.falloff);
+
+/** Deterministic 0–1 hash of a panel's grid cell. */
+function cellHash(i: number, j: number, salt: number): number {
+  let h = Math.imul(i + 0x632be5ab, 0x85ebca6b) ^ Math.imul(j + 0x9e3779b9, 0xc2b2ae35) ^ Math.imul(salt, 0x27d4eb2f);
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+const clip = (a: DeckRect, b: DeckRect): DeckRect =>
+  ({ x0: Math.max(a.x0, b.x0), x1: Math.min(a.x1, b.x1), z0: Math.max(a.z0, b.z0), z1: Math.min(a.z1, b.z1) });
+const area = (r: DeckRect) => Math.max(0, r.x1 - r.x0) * Math.max(0, r.z1 - r.z0);
+const widen = (r: DeckRect, d: number): DeckRect => ({ x0: r.x0 - d, x1: r.x1 + d, z0: r.z0 - d, z1: r.z1 + d });
+const solid = (r: DeckRect) => r.x1 - r.x0 > 1e-4 && r.z1 - r.z0 > 1e-4;
+/** `r` minus `hole`: up to four rectangles. */
+function subtract(r: DeckRect, hole: DeckRect): DeckRect[] {
+  if (!solid(clip(r, hole))) return [r];
+  const mx0 = Math.max(r.x0, hole.x0), mx1 = Math.min(r.x1, hole.x1);
+  return [
+    { x0: r.x0, x1: hole.x0, z0: r.z0, z1: r.z1 }, { x0: hole.x1, x1: r.x1, z0: r.z0, z1: r.z1 },
+    { x0: mx0, x1: mx1, z0: r.z0, z1: hole.z0 }, { x0: mx0, x1: mx1, z0: hole.z1, z1: r.z1 },
+  ].filter(solid);
+}
+/** The four bars between two nested rectangles. */
+const frame = (inner: DeckRect, outer: DeckRect): DeckRect[] => [
+  { x0: outer.x0, x1: outer.x1, z0: outer.z0, z1: inner.z0 }, { x0: outer.x0, x1: outer.x1, z0: inner.z1, z1: outer.z1 },
+  { x0: outer.x0, x1: inner.x0, z0: inner.z0, z1: inner.z1 }, { x0: inner.x1, x1: outer.x1, z0: inner.z0, z1: inner.z1 },
+];
+
+/**
+ * Lay an island deck (its slabs in kit space, deck face at y 0) as precast panels: a grid on the rally module across
+ * the field between the edge bands, the outer panels running on under the edge dress, and one grid along the island
+ * so joints line up across slabs. Every piece lies inside one slab: a panel over a slab seam is laid as two flush
+ * halves of one tone, and panels stop flush at the deck's edges (stair wells, platform ends). Panels are
+ * PAVING.grout thick; under each slab's panels one grout bed fills down to −PAVING.depth, and the open joints show
+ * it. Panel tones vary by a hashed ±3.5 %, a few replaced panels sit lighter and cooler, and the boarding band inside
+ * each tactile strip is a little darker. Each column whose surround fits on the deck, clear of the others, gets an
+ * apron graded darker toward the foot, ringed by one open joint. Pieces, surrounds and beds are disjoint. Returns
+ * the counts; boxes go to `k` in draw order (panels, surrounds, beds). The sink may draw a box's top face only (the
+ * dresser does: see topSink).
+ */
+export function paveIsland(k: Sink, slabs: DeckRect[], columns: Array<{ x: number; z: number }>, seed = 0): Paving {
+  const out: Paving = { panels: 0, grout: 0, aprons: 0 };
+  // The deck as disjoint rectangles, each inside one source slab (the builder's slabs only touch; an overlap would
+  // otherwise stack two faces).
+  const deck: DeckRect[] = [];
+  for (const s of slabs.filter(solid)) deck.push(...deck.reduce((parts, d) => parts.flatMap((p) => subtract(p, d)), [s]));
+  if (!deck.length) return out;
+  const { module: m, joint: g, depth, grout: face, edge, apron, rings } = PAVING;
+  const x0 = Math.min(...deck.map((s) => s.x0)), x1 = Math.max(...deck.map((s) => s.x1));
+  const z0 = Math.min(...deck.map((s) => s.z0)), z1 = Math.max(...deck.map((s) => s.z1));
+  const fx0 = x0 + edge, fx1 = x1 - edge;
+  if (fx1 - fx0 < m.x || z1 - z0 < m.z) return out;
+  const nx = Math.max(1, Math.round((fx1 - fx0) / m.x)), nz = Math.max(1, Math.round((z1 - z0) / m.z));
+  const xs = [x0, ...Array.from({ length: nx - 1 }, (_, i) => fx0 + ((fx1 - fx0) * (i + 1)) / nx), x1];
+  const zs = Array.from({ length: nz + 1 }, (_, j) => z0 + ((z1 - z0) * j) / nz);
+  /** Whether the deck covers `r` (its rectangles are disjoint, so their overlaps add up). */
+  const covered = (r: DeckRect) => deck.reduce((a, d) => a + area(clip(r, d)), 0) >= area(r) - 1e-6;
+  const put = (r: DeckRect, y0: number, y1: number, color: number) =>
+    k.box((r.x0 + r.x1) / 2, (y0 + y1) / 2, (r.z0 + r.z1) / 2, r.x1 - r.x0, y1 - y0, r.z1 - r.z0, color);
+  /** Grid cells (index) whose span [at[i], at[i + 1]] crosses [lo, hi]. */
+  const cells = (n: number, at: number[], lo: number, hi: number) => {
+    const hit: number[] = [];
+    for (let i = 0; i < n; i++) if (at[i]! < hi && at[i + 1]! > lo) hit.push(i);
+    return hit;
+  };
+
+  // Column surrounds: the foot plate grown by the apron and its joint, wholly on deck and clear of the others.
+  const reach = (foot: DeckRect) => widen(foot, apron + g);
+  const feet: DeckRect[] = [];
+  for (const c of columns) {
+    const foot = { x0: c.x - COLUMN_FOOT.x / 2, x1: c.x + COLUMN_FOOT.x / 2, z0: c.z - COLUMN_FOOT.z / 2, z1: c.z + COLUMN_FOOT.z / 2 };
+    if (covered(widen(reach(foot), 0.002)) && !feet.some((f) => solid(clip(reach(f), reach(foot))))) feet.push(foot);
+  }
+  const holes = feet.map(reach);
+
+  // Panels, slab by slab, over only the cells that slab touches; a cell's tone hashes its grid place, not its slab.
+  for (const d of deck) {
+    const js = cells(nz, zs, d.z0, d.z1);
+    for (const i of cells(nx, xs, d.x0, d.x1)) {
+      const band = i === 0 || i === nx - 1 ? 0.965 : i === 1 || i === nx - 2 ? 0.985 : 1;
+      for (const j of js) {
+        const cell = clip({
+          x0: xs[i]! + (i ? g / 2 : 0), x1: xs[i + 1]! - (i < nx - 1 ? g / 2 : 0),
+          z0: zs[j]! + (j ? g / 2 : 0), z1: zs[j + 1]! - (j < nz - 1 ? g / 2 : 0),
+        }, d);
+        if (!solid(cell)) continue;
+        let pieces = [cell];
+        for (const h of holes) if (solid(clip(cell, h))) pieces = pieces.flatMap((p) => subtract(p, h));
+        if (!pieces.length) continue;
+        const replaced = cellHash(i, j, seed + 3) < 0.07;
+        const color = shadeHex(DECK_STONE, band * (1 + 0.07 * (cellHash(i, j, seed + 1) - 0.5)) + (replaced ? 0.05 : 0),
+          0.024 * (cellHash(i, j, seed + 2) - 0.5) - (replaced ? 0.015 : 0));
+        for (const p of pieces) { put(p, -face, 0, color); out.panels++; }
+      }
+    }
+  }
+
+  // Column surrounds: the foot's own plate, then graded bands out to the apron, each clipped to the slabs it crosses.
+  const lay = (r: DeckRect, color: number) => {
+    for (const d of deck) {
+      const q = clip(r, d);
+      if (solid(q)) put(q, -face, 0, color);
+    }
+  };
+  const s = apron / rings;
+  for (const foot of feet) {
+    lay(foot, shadeHex(DECK_STONE, apronShade(0)));
+    for (let r = 0; r < rings; r++) {
+      const color = shadeHex(DECK_STONE, apronShade((r + 0.5) * s));
+      for (const bar of frame(widen(foot, r * s), widen(foot, (r + 1) * s))) lay(bar, color);
+    }
+    out.aprons++;
+  }
+
+  // One grout bed per deck rectangle, under its panels: the joints (and the ring round each surround) show it.
+  const bed = shadeHex(DECK_STONE, GROUT_SHADE);
+  for (const d of deck) { put(d, -depth, -face, bed); out.grout++; }
+  return out;
+}
+
+/**
+ * What paveIsland laid, kept as top faces: `quads` is x, y (face height), z, width (x), depth (z), colour per piece;
+ * `beds` the grout beds' plan rectangles (the pieces whose face lies under the walking face).
+ */
+export interface Tops { box: Kit["box"]; quads: number[]; beds: DeckRect[] }
+/** A paveIsland sink that keeps only each box's top face (and the beds' plans), not a Kit box. */
+export function topSink(): Tops {
+  const quads: number[] = [], beds: DeckRect[] = [];
+  return {
+    quads, beds,
+    box: (x, y, z, w, h, d, color) => {
+      const top = y + h / 2;
+      quads.push(x, top, z, w, d, color);
+      if (top < -1e-9) beds.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
+    },
+  };
+}
+
+/**
+ * The beds' free perimeter as skirt segments (centre x, centre z, length, outward normal x, z): the stretches of each
+ * bed's sides that no other bed touches. They close the gap between the bed's top and the walking face.
+ */
+export function skirtsOf(beds: DeckRect[]): number[] {
+  const out: number[] = [];
+  const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+  for (let i = 0; i < beds.length; i++) {
+    const b = beds[i]!;
+    for (const [nx, nz] of sides) {
+      const alongX = nz !== 0;
+      const at = nx > 0 ? b.x1 : nx < 0 ? b.x0 : nz > 0 ? b.z1 : b.z0;
+      const lo = alongX ? b.x0 : b.z0, hi = alongX ? b.x1 : b.z1;
+      const shut: Array<[number, number]> = [];
+      for (let j = 0; j < beds.length; j++) {
+        const c = beds[j]!;
+        if (j === i) continue;
+        const cAt = nx > 0 ? c.x0 : nx < 0 ? c.x1 : nz > 0 ? c.z0 : c.z1;
+        if (Math.abs(cAt - at) > 1e-6) continue;
+        const a = alongX ? c.x0 : c.z0, e = alongX ? c.x1 : c.z1;
+        if (e > lo && a < hi) shut.push([Math.max(a, lo), Math.min(e, hi)]);
+      }
+      shut.sort((p, q) => p[0] - q[0]);
+      let from = lo;
+      const emit = (s: number, e: number) => {
+        if (e - s > 1e-4) out.push(alongX ? (s + e) / 2 : at, alongX ? at : (s + e) / 2, e - s, nx, nz);
+      };
+      for (const [s, e] of shut) { emit(from, s); from = Math.max(from, e); }
+      emit(from, hi);
+    }
+  }
+  return out;
+}
+
+/** One unit quad facing +y at local height 0.5 (x and z span −0.5…0.5), two triangles. */
+function quadGeometry(): T.BufferGeometry {
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute([-0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.5, -0.5, 0.5, 0.5], 3));
+  g.setAttribute("normal", new T.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  g.setIndex([0, 3, 2, 0, 2, 1]);
+  return g;
+}
+
+const qx = new T.Vector3(), qy = new T.Vector3(), qz = new T.Vector3(), qp = new T.Vector3();
+const qm = new T.Matrix4(), qc = new T.Color();
+
+/**
+ * One InstancedMesh of the island's paving: every top face as an upward quad at its height (the instance sits half a
+ * unit below it so the unit-box extent ends on the face), and a one-quad skirt on each free bed side, from the slab's
+ * drop up to a hair under the panel face. Drawn with the island kit's paint material (its stone finish). Null when
+ * there is nothing to draw.
+ */
+function topFaces(material: T.Material, tops: Tops): T.InstancedMesh | null {
+  const skirts = skirtsOf(tops.beds), n = tops.quads.length / 6, count = n + skirts.length / 5;
+  if (!count) return null;
+  const mesh = new T.InstancedMesh(quadGeometry(), material, count);
+  const q = tops.quads;
+  for (let i = 0; i < n; i++) {
+    const a = 6 * i;
+    // x axis scaled by the width, y the face normal, z by the depth (right-handed).
+    qm.makeBasis(qx.set(q[a + 3]!, 0, 0), qy.set(0, 1, 0), qz.set(0, 0, q[a + 4]!)).setPosition(qp.set(q[a]!, q[a + 1]! - 0.5, q[a + 2]!));
+    mesh.setMatrixAt(i, qm);
+    mesh.setColorAt(i, qc.setHex(q[a + 5]!));
+  }
+  const bed = shadeHex(DECK_STONE, GROUT_SHADE), h = SLAB_DROP - SKIRT_GAP, yc = -(SLAB_DROP + SKIRT_GAP) / 2;
+  for (let i = 0; i < skirts.length / 5; i++) {
+    const a = 5 * i, len = skirts[a + 2]!, nx = skirts[a + 3]!, nz = skirts[a + 4]!;
+    // Normal along the quad's y, the edge along its x, the height up its z: x = y × z keeps the winding outward.
+    qm.makeBasis(qx.set(-nz * len, 0, nx * len), qy.set(nx, 0, nz), qz.set(0, h, 0))
+      .setPosition(qp.set(skirts[a]! - 0.5 * nx, yc, skirts[a + 1]! - 0.5 * nz));
+    mesh.setMatrixAt(n + i, qm);
+    mesh.setColorAt(n + i, qc.setHex(bed));
+  }
+  mesh.name = "JR · paint";
+  return mesh;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -355,12 +651,15 @@ function guideAtlas(faces: Array<{ width: number; height: number; guide: LineGui
   return { map, ranges };
 }
 
-/** A rally platform column (platform.ts roof()): painted shaft, alloy plinth and foot, ivory panel, line band. */
+/**
+ * A rally platform column (platform.ts roof()): painted shaft, alloy plinth and foot, ivory panel (COLUMN_IVORY, the
+ * rally's 0xe8e9dc re-toned for this kit's light), line band.
+ */
 function column(k: Kit, x: number, z: number, top: number) {
   k.box(x, top / 2, z, 0.24, top, 0.24, 0x337570);
   k.box(x, 0.27, z, 0.42, 0.54, 0.48, 0x3c494e, "alloy");
-  k.box(x, 0.04, z, 0.595, 0.078, 0.649, 0x384048);
-  k.box(x, 1.515, z, 0.344, 1.632, 0.38, 0xe8e9dc);
+  k.box(x, 0.04, z, COLUMN_FOOT.x, 0.078, COLUMN_FOOT.z, 0x384048);
+  k.box(x, 1.515, z, 0.344, 1.632, 0.38, COLUMN_IVORY);
   k.box(x, 2.276, z, 0.354, 0.14, 0.397, 0x007d69);
   k.box(x, top - 0.12, z, 0.36, 0.1, 0.36, 0xc2d4c2, "alloy");
 }
@@ -467,9 +766,113 @@ function passage(shell: FlatBox[]): Kit | null {
   return k;
 }
 
-/** Move a built Kit's instanced meshes straight under the lane (its disposer walks direct mesh children only). */
-function mount(lane: T.Object3D, k: Kit, origin: T.Vector3, added: T.Object3D[]) {
-  for (const mesh of [...k.build().children]) {
+// ---------------------------------------------------------------------------------------------------------
+// The builder's vertex-coloured dress, lit.
+
+/**
+ * The lane builder's vertex-coloured batches (unlit MeshBasic, white base): jr.ts island dress, metropolitan-deck.ts
+ * guard shell and lining. The value says whether its lamp faces may leave it; the guard is one of the lane's
+ * colliders, so its index and draw range stay as built (it carries no lamp colour).
+ */
+export const VERTEX_DRESS: Readonly<Record<string, boolean | undefined>> = {
+  "jr-island-dress": true, "jr-metropolitan-deck-guard": false, "jr-metropolitan-deck-finish": true,
+};
+/** Their one lamp colour (jr.ts INK.diffuser, metropolitan-deck.ts strip). */
+export const DRESS_LAMP = 0xfffbf1;
+/**
+ * The overhead light both builders bake into each box face (their FACES table), by the face's renderer normal: top,
+ * soffit, the two faces across x, the two along the track.
+ */
+export const bakedShade = (n: T.Vector3) => n.y > 0.5 ? 1.06 : n.y < -0.5 ? 0.74 : Math.abs(n.x) > 0.5 ? 0.95 : 1;
+
+/**
+ * Light the builder's vertex-coloured dress as the hall parts are lit: flat normals, the baked face shade divided back
+ * out of the colours (the skin's light does that work now; per-part colours and painted gradients stay), and one
+ * MeshStandard paint the global skin converts. Lamp faces (DRESS_LAMP as built, with or without the face bake) leave
+ * their batch, which is reordered so they come last and drawn up to them, and go into one emissive MeshStandard
+ * ("jr-dress-lamps", added to `added`) that the skin lights as lamps. Returns the count lit and a restore that puts
+ * colours, index, draw range and materials back and drops the normals it added.
+ */
+function lightVertexDress(lane: T.Object3D, added: T.Object3D[]): { lit: number; restore: () => void } {
+  const paint = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, name: "jr dress vertex paint" });
+  const lamp = new T.Color(DRESS_LAMP), n = new T.Vector3(), p = new T.Vector3();
+  const lamps: number[] = [], undo: Array<() => void> = [];
+  for (const mesh of lane.children) {
+    const movesLamps = VERTEX_DRESS[mesh.name];
+    if (movesLamps === undefined || !(mesh instanceof T.Mesh) || mesh instanceof T.InstancedMesh) continue;
+    const original = mesh.material;
+    if (!(original instanceof T.MeshBasicMaterial) || !original.vertexColors || original.map) continue;
+    const g = mesh.geometry as T.BufferGeometry, pos = g.getAttribute("position"), color = g.getAttribute("color"), index = g.index;
+    // Both builders write each box face as its own 4-vertex quad (two triangles), and draw the whole batch.
+    if (!pos || !(color instanceof T.BufferAttribute) || color.itemSize !== 3 || !index || pos.count % 4) continue;
+    if (g.drawRange.start !== 0 || g.drawRange.count !== Infinity) continue;
+    const hadNormal = g.getAttribute("normal") !== undefined;
+    if (!hadNormal) g.computeVertexNormals();
+    const normal = g.getAttribute("normal");
+    const baked = Float32Array.from(color.array);
+    mesh.updateMatrix();
+    const isLamp = new Uint8Array(pos.count / 4);
+    const near = (v: number, s: number) => Math.abs(color.getX(v) - Math.min(1, lamp.r * s)) < 1e-5
+      && Math.abs(color.getY(v) - Math.min(1, lamp.g * s)) < 1e-5 && Math.abs(color.getZ(v) - Math.min(1, lamp.b * s)) < 1e-5;
+    for (let q = 0; q < isLamp.length; q++) {
+      const v = 4 * q, shade = bakedShade(n.fromBufferAttribute(normal, v));
+      isLamp[q] = movesLamps && [1, shade].some((s) => near(v, s) && near(v + 1, s) && near(v + 2, s) && near(v + 3, s)) ? 1 : 0;
+      for (let c = v; c < v + 4; c++) {
+        if (isLamp[q]) lamps.push(...p.fromBufferAttribute(pos, c).applyMatrix4(mesh.matrix).toArray());
+        else color.setXYZ(c, color.getX(c) / shade, color.getY(c) / shade, color.getZ(c) / shade);
+      }
+    }
+    color.needsUpdate = true;
+    // Lamp triangles to the back of the index, out of the draw range.
+    const order = Array.from(index.array);
+    let kept = index.count;
+    if (isLamp.includes(1)) {
+      const front: number[] = [], back: number[] = [];
+      for (let t = 0; t < index.count; t += 3) (isLamp[Math.floor(order[t]! / 4)] ? back : front).push(order[t]!, order[t + 1]!, order[t + 2]!);
+      index.array.set(front);
+      index.array.set(back, front.length);
+      index.needsUpdate = true;
+      kept = front.length;
+      g.setDrawRange(0, kept);
+    }
+    mesh.material = paint;
+    undo.push(() => {
+      mesh.material = original;
+      color.array.set(baked);
+      color.needsUpdate = true;
+      if (kept !== index.count) {
+        index.array.set(order);
+        index.needsUpdate = true;
+        g.setDrawRange(0, Infinity);
+      }
+      if (!hadNormal) g.deleteAttribute("normal");
+    });
+  }
+  if (lamps.length) {
+    const geometry = new T.BufferGeometry(), quads: number[] = [];
+    for (let v = 0; v < lamps.length / 3; v += 4) quads.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    geometry.setAttribute("position", new T.Float32BufferAttribute(lamps, 3));
+    geometry.setIndex(quads);
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+    const mesh = new T.Mesh(geometry, new T.MeshStandardMaterial({ color: DRESS_LAMP, emissive: DRESS_LAMP, name: "jr dress lamp diffuser" }));
+    mesh.name = "jr-dress-lamps";
+    lane.add(mesh);
+    added.push(mesh);
+  }
+  return { lit: undo.length, restore: () => { for (const u of undo) u(); paint.dispose(); } };
+}
+
+/**
+ * Move a built Kit's instanced meshes straight under the lane (its disposer walks direct mesh children only). With
+ * `tops`, the island's paving quads join them as one more instanced mesh sharing the kit's paint material.
+ */
+function mount(lane: T.Object3D, k: Kit, origin: T.Vector3, added: T.Object3D[], tops?: Tops) {
+  const built = [...k.build().children];
+  const paint = built.find((m): m is T.InstancedMesh => m instanceof T.InstancedMesh && m.name === "JR · paint");
+  const faces = tops && paint ? topFaces(paint.material as T.Material, tops) : null;
+  if (faces) built.push(faces);
+  for (const mesh of built) {
     mesh.position.add(origin);
     mesh.updateMatrix();
     (mesh as T.InstancedMesh).computeBoundingSphere?.();
@@ -520,13 +923,14 @@ export function dressIkebukuroRail(root: T.Object3D): (() => void) | null {
 
   const added: T.Object3D[] = [];
   const faces: Array<GuideFace & { origin: T.Vector3 }> = [];
-  const stats = { trusses: 0, trussParts: 0, guides: 0, rallyBoards: 0 };
+  const stats = { trusses: 0, trussParts: 0, guides: 0, rallyBoards: 0, paved: 0, panels: 0, aprons: 0, litDress: 0 };
   for (const [island, own] of byIsland) {
-    const { kit, faces: boards, truss } = dressIsland(island, own);
+    const { kit, faces: boards, truss, paving, tops } = dressIsland(island, own);
     const origin = new T.Vector3((island.x0 + island.x1) / 2, island.top, (island.z0 + island.z1) / 2);
-    mount(lane, kit, origin, added);
+    mount(lane, kit, origin, added, paving.panels ? tops : undefined);
     faces.push(...boards.map((f) => ({ ...f, origin })));
     if (truss) { stats.trusses++; stats.trussParts += truss; }
+    if (paving.panels) { stats.paved++; stats.panels += paving.panels; stats.aprons += paving.aprons; }
   }
 
   // The rally platform's own departures boards (islands 5/6), redrawn from the same data: one material per side.
@@ -585,6 +989,9 @@ export function dressIkebukuroRail(root: T.Object3D): (() => void) | null {
     added.push(mesh);
   }
   unit.dispose();
+  // The builder's vertex-coloured dress stays where it is (none of it is a flat batch above), lit like the halls.
+  const dress = lightVertexDress(lane, added);
+  stats.litDress = dress.lit;
 
   const was = flat.map((m) => m.visible);
   for (const m of flat) m.visible = false;
@@ -600,6 +1007,7 @@ export function dressIkebukuroRail(root: T.Object3D): (() => void) | null {
     cars.forEach((c, i) => { c.material = carWas[i]!; });
     carMaterial?.dispose();
     flat.forEach((m, i) => { m.visible = was[i]!; });
+    dress.restore();
     for (const o of added) release(o);
     delete lane.userData.astraIkebukuroRail;
   };
