@@ -93,6 +93,56 @@ export function castAll(ray: THREE.Raycaster, targets: readonly THREE.Object3D[]
   return hits.filter(hit => !portalPassable(hit)).sort((a, b) => a.distance - b.distance);
 }
 
+/** World bounds without computing or caching anything on the object; null for anything but a plain mesh. */
+function plainBounds(o: THREE.Object3D): THREE.Box3 | null {
+  const mesh = o as THREE.Mesh, position = mesh.isMesh && !(o as THREE.InstancedMesh).isInstancedMesh ? mesh.geometry?.getAttribute("position") : undefined;
+  return position ? (mesh.geometry.boundingBox?.clone() ?? new THREE.Box3().setFromBufferAttribute(position as THREE.BufferAttribute)).applyMatrix4(o.matrixWorld) : null;
+}
+
+/**
+ * 2 cm (over survey and Float32 rounding, under the 4–5 cm walk QA) to one riser (stairWalk's 0.21 m); straight down; level faces,
+ * |world normal y| >= 0.5, either way up: the support is drawn DoubleSide, so a straight-down ray meets its top and its underside.
+ */
+const TREAD_PICK = { liftM: 0.02, riserM: 0.21, downY: -0.999, levelY: 0.5 } as const;
+
+/**
+ * Opt-in (`modelledStairTreadEdges`, applied in liveScene) for one visually modelled stair's own invisible walk support. On a
+ * straight-down ray, a level support hit (its top or its underside, each on its own) is dropped when the first station ground hit
+ * at or below it on the same ray (same near, far and layers; castAll, so portals count as everywhere) lies TREAD_PICK.liftM to
+ * riserM under it: the surveyed tread or landing carries the walker there. Every other hit is three's own, in three's order: any
+ * other ray, side faces (|normal y| < 0.5), support over a gap or past the ray's reach, more than a riser above the ground, flush
+ * with it or under it. The ground (`ground`, read live so later chunks count, minus every connector mesh, kept to targets whose
+ * bounds reach the support's) is queried only after a level support hit. No geometry changes. Returns false, changing nothing,
+ * for a support that already has its own raycast.
+ */
+export function preferAuthoredGround(support: THREE.Mesh, ground: readonly THREE.Object3D[]): boolean {
+  const own = THREE.Mesh.prototype.raycast, normal = new THREE.Vector3(), normalMatrix = new THREE.Matrix3();
+  if (support.raycast !== own) return false;
+  let near: THREE.Object3D[] = [], seen = -1, reach: THREE.Box3 | null = null, busy = false;
+  const station = () => {
+    if (seen !== ground.length) {
+      seen = ground.length;
+      const r = (reach ??= plainBounds(support)?.expandByVector(new THREE.Vector3(0.05, TREAD_PICK.riserM + 0.05, 0.05)) ?? null);
+      near = ground.filter((o) => o !== support && o.userData.connector !== true && o.userData.gtekiStairWalkSupport !== true && (!r || (plainBounds(o)?.intersectsBox(r) ?? true)));
+    }
+    return near;
+  };
+  const level = (h: THREE.Intersection) => !!h.face && Math.abs(normal.copy(h.face.normal).applyNormalMatrix(normalMatrix.getNormalMatrix(support.matrixWorld)).y) >= TREAD_PICK.levelY;
+  support.raycast = (raycaster, intersects) => {
+    const hits: THREE.Intersection[] = [];
+    own.call(support, raycaster, hits);
+    if (busy || raycaster.ray.direction.y > TREAD_PICK.downY || !hits.some(level)) { intersects.push(...hits); return; }
+    let under: THREE.Intersection[];
+    busy = true;
+    try { under = castAll(raycaster, station()); } finally { busy = false; }
+    for (const h of hits) {
+      const g = level(h) ? under.find((s) => s.distance >= h.distance - 1e-6) : undefined, lift = g ? h.point.y - g.point.y : NaN;
+      if (!(lift >= TREAD_PICK.liftM && lift <= TREAD_PICK.riserM)) intersects.push(h);
+    }
+  };
+  return true;
+}
+
 const TWO_SIDED = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 
 /**

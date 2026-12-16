@@ -1030,8 +1030,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // These flights have surveyed stair meshes. Omit the overlapping display stairs, lights and short rails.
   root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39"];
   // At 35 the straight support rose above stair017, its landing and stair051. Use the measured treads
-  // and side barriers at 35 and 39. Exit 18 still needs its generated support.
+  // and side barriers at 35 and 39. Exit 18 keeps its generated support and walls, but its graph enters stair070 and stair071
+  // by a one-riser leg, so that support stood up to a riser above the surveyed landings: there, on straight-down rays, the
+  // surveyed treads and landings under it carry the walker (raycast.ts preferAuthoredGround).
   root.userData.modelledStairCollisionEdges = ["s39_f__x39", "e_low__x35"];
+  root.userData.modelledStairTreadEdges = ["w_n__x18"];
   root.userData.modelledStairwellSlabEdges = ["e_low__x35", "s39_f__x39"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
   const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls } =
