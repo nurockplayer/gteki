@@ -1144,6 +1144,7 @@ export class App {
         onClose: () => this.closeAtlas(),
         onRetry: () => { const live = this.liveAtlas(generation); if (live?.panel) { live.panel.setLoading(); void this.loadAtlas(generation); } },
         onInside: (storeId, level) => this.openAtlasInterior(generation, storeId, level),
+        onCloseUp: () => { const sel = this.liveAtlas(generation)?.panel?.selection; if (sel?.storeId && sel.level !== null) this.selectAtlas(generation, sel.storeId, sel.level); },
         onAccess: (storeId) => void this.openAtlasAccess(generation, storeId),
         onDoor: (index) => { const live = this.liveAtlas(generation); if (live?.access) this.showAtlasDoor(live, index); },
         onApproach: (full) => { const live = this.liveAtlas(generation); if (live?.access) this.showAtlasDoor(live, 0, full); },
@@ -1192,7 +1193,9 @@ export class App {
     this.markAtlasExit(a, exitPoiId && this.atlasExitName(a.station, exitPoiId, this.s.lang) ? exitPoiId : null);
     if (!a.view) return;
     const box = a.view.select(storeId, level);
-    if (!box.isEmpty()) this.explorer.frameAll(box);
+    // The whole store by default; the panel's close-up frames the chosen plate alone while every wire stays drawn.
+    const framed = a.panel?.closeUp ? a.view.floorBox(storeId, level) : box;
+    if (!framed.isEmpty()) this.explorer.frameAll(framed);
   }
 
   /**

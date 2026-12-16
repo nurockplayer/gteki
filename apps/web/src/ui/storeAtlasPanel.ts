@@ -41,6 +41,10 @@ const STR = {
     read: (d: string) => `取得 ${d}`,
     inside: "店内を見る",
     insideLabel: (store: string, level: string) => `${store} ${level}の店内を3Dで見る（参考再現）`,
+    zoom: "拡大",
+    zoomLabel: (level: string) => `${level}を拡大表示（オフで百貨店全体）`,
+    zoomOn: (level: string) => `${level}を拡大表示しています`,
+    zoomOff: "百貨店全体を表示しています",
     access: "入口を確認",
     accessLabel: (store: string) => `${store}の入口を確認`,
     accessTitle: (store: string) => `${store}の入口`,
@@ -96,6 +100,10 @@ const STR = {
     read: (d: string) => `Retrieved ${d}`,
     inside: "Look inside",
     insideLabel: (store: string, level: string) => `View ${store} ${level} in 3D (illustrative)`,
+    zoom: "Zoom",
+    zoomLabel: (level: string) => `Close-up of ${level} (off: whole store)`,
+    zoomOn: (level: string) => `Showing ${level} close up`,
+    zoomOff: "Showing the whole store",
     access: "Entrances",
     accessLabel: (store: string) => `Check the entrances of ${store}`,
     accessTitle: (store: string) => `${store} entrances`,
@@ -172,6 +180,8 @@ export interface StoreAtlasPanelOptions {
   onRetry: () => void;
   /** Open the illustrative 3D view of a store floor. */
   onInside: (storeId: string, level: string) => void;
+  /** The floor close-up was toggled: re-frame the current selection, reading `closeUp`. A store change turns it off. */
+  onCloseUp?: (closeUp: boolean) => void;
   /** Load the entrance details of a store and answer with `setAccess`; also the card's retry. */
   onAccess: (storeId: string) => void;
   /** Another door of the open access card was chosen (index into `doors`). */
@@ -226,6 +236,8 @@ export class StoreAtlasPanel {
   private readonly actions = el("div", "atlas-actions");
   private readonly inside = el("button", "atlas-inside");
   private readonly accessBtn = el("button", "atlas-access");
+  private readonly zoom = el("button", "atlas-zoom");
+  private zoomed = false;
   private readonly card = el("section", "atlas-access-card");
   private access: AccessState | null = null;
   private chipWatch: ResizeObserver | null = null;
@@ -287,7 +299,7 @@ export class StoreAtlasPanel {
     this.live.className = "atlas-live sr-only";
     this.live.setAttribute("aria-live", "polite");
 
-    for (const [button, d] of [[this.inside, INSIDE_ICON], [this.accessBtn, ACCESS_ICON]] as const) {
+    for (const [button, d] of [[this.inside, INSIDE_ICON], [this.accessBtn, ACCESS_ICON], [this.zoom, ZOOM_ICON]] as const) {
       button.type = "button";
       button.append(icon(d, "atlas-action-icon"), el("span", "atlas-action-label"));
     }
@@ -295,7 +307,14 @@ export class StoreAtlasPanel {
       if (this.storeId && this.level !== null) this.opts.onInside(this.storeId, this.level);
     });
     this.accessBtn.addEventListener("click", () => this.openAccess());
-    this.actions.append(this.inside, this.accessBtn);
+    this.zoom.addEventListener("click", () => {
+      if (!this.storeId || this.level === null) return;
+      this.zoomed = !this.zoomed;
+      this.renderActions();
+      this.live.textContent = this.zoomed ? STR[this.lang].zoomOn(this.level) : STR[this.lang].zoomOff;
+      this.opts.onCloseUp?.(this.zoomed);
+    });
+    this.actions.append(this.inside, this.accessBtn, this.zoom);
     this.card.id = `${id}-access`;
     this.card.setAttribute("aria-labelledby", `${id}-access-title`);
 
@@ -316,6 +335,9 @@ export class StoreAtlasPanel {
   focus(): void {
     (this.state === "ready" ? this.select : this.close).focus({ preventScroll: true });
   }
+
+  /** Whether the chosen floor is framed close up instead of the whole store (off on open and on every store change). */
+  get closeUp(): boolean { return this.zoomed; }
 
   /** Whether the access card is showing (Escape then returns from it, not from the directory). */
   get accessOpen(): boolean { return this.access !== null; }
@@ -382,6 +404,7 @@ export class StoreAtlasPanel {
     this.find.value = "";
     this.mark = null;
     this.level = null;
+    this.zoomed = false;
     this.render();
     const level = defaultLevel(store.floors);
     if (level !== null) this.chooseLevel(level);
@@ -437,6 +460,10 @@ export class StoreAtlasPanel {
     this.accessBtn.setAttribute("aria-label", store ? t.accessLabel(name) : t.access);
     this.accessBtn.setAttribute("aria-controls", this.card.id);
     this.accessBtn.setAttribute("aria-expanded", String(!!this.access));
+    this.zoom.querySelector(".atlas-action-label")!.textContent = t.zoom;
+    this.zoom.disabled = !store || this.level === null;
+    this.zoom.setAttribute("aria-pressed", String(this.zoomed));
+    this.zoom.setAttribute("aria-label", store && this.level !== null ? t.zoomLabel(this.level) : t.zoom);
   }
 
   /** The entrance card: sourced text and link, door choice, and what is verified (the exit) versus illustrative. */
@@ -854,6 +881,8 @@ function isHttps(url: string): boolean {
 const INSIDE_ICON = "M3.5 6.5 10 3.5l6.5 3v7L10 16.5l-6.5-3zM3.5 6.5 10 9.5l6.5-3M10 9.5v7";
 /** A door frame with an arrow walking into it: the entrances. */
 const ACCESS_ICON = "M8.5 3.5h7v13h-7M12 10H3.5M6.5 7 3.5 10l3 3";
+/** A magnifier with a plus: frame the chosen floor close up. */
+const ZOOM_ICON = "M8.5 3.5a5 5 0 1 0 0 10a5 5 0 1 0 0-10zM12.2 12.2l4.3 4.3M6.5 8.5h4M8.5 6.5v4";
 /** Two gate cabinets with a walkway between them: the route to a ticket gate. */
 const GATE_ICON = "M4 4.5v11M16 4.5v11M4 9h3.5M16 9h-3.5M10 4.5v2M10 13.5v2";
 

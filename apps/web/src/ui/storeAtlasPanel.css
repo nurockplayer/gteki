@@ -141,14 +141,18 @@
 }
 
 /* Floor actions and the entrance card (2026-12-15 JST). The card takes the list's place; the footer stays. */
-.atlas-actions { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.store-atlas :is(.atlas-inside, .atlas-access, .atlas-access-close) {
+.atlas-actions { flex: none; display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
+.store-atlas :is(.atlas-inside, .atlas-access, .atlas-zoom, .atlas-access-close) {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 10px;
   border-radius: 10px; border: 1px solid var(--atlas-line); background: #ffffff0d; color: var(--atlas-ink);
   font-size: 12.5px; font-weight: 700; letter-spacing: .02em; white-space: nowrap;
 }
-.store-atlas :is(.atlas-inside, .atlas-access):hover:not(:disabled) { background: #c6ec841f; border-color: #c6ec8466; }
-.store-atlas :is(.atlas-inside, .atlas-access):disabled { opacity: .45; }
+.store-atlas :is(.atlas-inside, .atlas-access, .atlas-zoom):hover:not(:disabled) { background: #c6ec841f; border-color: #c6ec8466; }
+.store-atlas :is(.atlas-inside, .atlas-access, .atlas-zoom):disabled { opacity: .45; }
+/* Floor close-up toggle (2026-12-16 JST): a compact last column; pressed reads lime like the active floor chip. */
+.store-atlas .atlas-zoom { padding: 0 9px; gap: 4px; }
+.store-atlas .atlas-zoom[aria-pressed="true"]:not(:disabled) { background: var(--atlas-lime); border-color: transparent; color: var(--atlas-lime-ink); }
+.store-atlas .atlas-zoom[aria-pressed="true"] .atlas-action-icon { stroke: var(--atlas-lime-ink); }
 .atlas-action-icon { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--atlas-lime); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .atlas-action-label { overflow: hidden; text-overflow: ellipsis; }
 
@@ -198,7 +202,7 @@
 
 @media (max-width: 720px) {
   .atlas-actions { gap: 5px; }
-  .store-atlas :is(.atlas-inside, .atlas-access) { min-height: 32px; font-size: 12px; }
+  .store-atlas :is(.atlas-inside, .atlas-access, .atlas-zoom) { min-height: 32px; font-size: 12px; }
   .atlas-access-card { gap: 6px; min-height: 112px; }
   .atlas-access-card .atlas-access-close { margin-right: 44px; }
   .atlas-gate { padding: 6px 8px; gap: 5px; }
