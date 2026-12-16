@@ -19,6 +19,7 @@ import { surfaceEntrances, surfaceRoofs, withSurfaceMemo } from "../scene/surfac
 import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
 import { b1HeroZone } from "../scene/b1-lightmap.ts";
+import { mountGateLintel } from "../scene/gate-lintel.ts";
 import { stairProfile } from "../scene/stairProfile.ts";
 import { stableHypot } from "../scene/stable-hypot.ts";
 import plan from "../data/plan.json" with { type: "json" };
@@ -27,7 +28,7 @@ import { loadShopKit, type LoadedShopKit, type Opening, type Shop } from "../../
 import type { KitManifest } from "../../ikebukuro/scene/kit.ts";
 import { createTrainSound } from "./train-sound.ts";
 import { createEscalatorSound } from "./escalator-sound.ts";
-import { crowdEdges, EXIT_1_OPENING_WALK } from "./explorer-crowd.ts";
+import { crowdEdges, EXIT_1_OPENING_WALK, previewStreetCrowd } from "./explorer-crowd.ts";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import { createAmbience } from "../../ikebukuro/scene/ambience.ts";
 import { createStreetAmbience } from "../../ikebukuro/scene/street-ambience.ts";
@@ -834,6 +835,9 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     addCameraTarget(m);
   });
   if (nosingTarget) addCameraTarget(nosingTarget);
+  // GTEki gate 1 identification lightbox: render only, on the B1 level group, outside every list above. Real renderers only,
+  // so headless builds and their digests stay as they were; mounted before the environment map so its metal picks it up.
+  const gateLintel = ctx.renderer ? mountGateLintel(built, sceneBundle, ctx.quality, [options.exitLook?.architecture.getObjectByName("B1-interior")]) : null;
   // Underground station: it owns its lighting, as in the lane app. The explorer's default sun cast hard
   // pillar shadows across B1 floors through no opening at all. Same hemisphere and image-based light as
   // the lane app (app/src/main.ts), applied to the station's own materials only.
@@ -854,7 +858,15 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   // Commuters (#938): the shared instanced crowd over Shinjuku's verified walk ways. Not the standalone
   // createCrowd, which builds one object per agent. Its materials take the scene's environment map, so a
   // headless build (no renderer, no env map) gets none; nothing renders there anyway.
-  const adapted = crowdEdges(sceneBundle, (id) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ ?? 0);
+  const knownNodeZ = (id: string) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ;
+  const adapted = crowdEdges(sceneBundle, (id) => knownNodeZ(id) ?? 0);
+  // `?next=1` only: the same pool also walks the authored preview pavements from Exit 1 (explorer-crowd.ts). A street run
+  // starts only from a node with a known height (a known 0 included), never from the stand-in 0 above.
+  if (ctx.previewNext && ctx.baseBundle) {
+    const street = previewStreetCrowd(ctx.bundle, ctx.baseBundle, knownNodeZ);
+    adapted.edges.push(...street.edges);
+    Object.assign(adapted.lanes, street.lanes);
+  }
   const interior = built.interior;
   const crowdInterior = ctx.previewNext ? undefined : interior;
   let forEachCommuterUpperBody: StationScene["forEachCommuterUpperBody"];
@@ -954,7 +966,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       setCameraNearFade: crowdNearCull(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),
-    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), ...(b1 ? [b1] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
+    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), ...(b1 ? [b1] : []), ...(gateLintel ? [gateLintel] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
   };
   markScene("assemble-end");
   if (ctx.previewNext && crowd && envTarget) {

@@ -15,7 +15,39 @@ interface Edge { id: string; from: string; to: string; verification: string; geo
 /** cum: 3D arc length (walking speed); hcum: horizontal distance, the axis crowd_lanes.json is sampled on. */
 interface Path { pts: THREE_NS.Vector3[]; cum: number[]; hcum: number[]; length: number; from: string; to: string; lane?: Lane }
 /** Safe lateral extent (m) over each stepM interval of horizontal distance along an edge (the last ends at the end node), from pipeline/build_station.py. */
-export interface Lane { stepM: number; left: number[]; right: number[] }
+export interface Lane {
+  stepM: number; left: number[]; right: number[];
+  /**
+   * Opt-in (Shinjuku `?next=1` street runs, 2026-12-16 JST): left/right are measured body clearance. The walker's centre keeps
+   * `LANE_SHOULDER_M` (0.2 m) inside each side, so a side under that pushes the centre across the line (signed bounds). The
+   * bounds ease between intervals at `LANE_EASE` (0.35 m per m) and always stay inside every interval's own clearance. The
+   * caller guarantees left.length === right.length and, for every pair of intervals g metres apart (0 when adjacent),
+   * left[j] + right[i] + 0.35 * g >= 0.4, so min <= max everywhere.
+   */
+  signed?: true;
+}
+/** Room (m) a walker keeps between its centre and the lane edge. */
+const LANE_SHOULDER_M = 0.2;
+/** Signed lanes: lateral metres a bound may move per horizontal metre walked. */
+const LANE_EASE = 0.35;
+
+/**
+ * Signed-lane centre bound on one side at horizontal distance `along`: the lowest of every interval's clearance less the
+ * shoulder, each raised by LANE_EASE per metre between `along` and that interval. Never above the current interval's own
+ * clearance less the shoulder, and continuous along the path (no step when an interval changes).
+ */
+function signedLaneBound(values: readonly number[], stepM: number, k: number, along: number) {
+  let bound = values[k]! - LANE_SHOULDER_M;
+  for (const step of [-1, 1]) {
+    for (let j = k + step; j >= 0 && j < values.length; j += step) {
+      const gap = Math.max(0, step < 0 ? along - (j + 1) * stepM : j * stepM - along);
+      // Clearances are never negative, so no farther interval can bound tighter than -shoulder + ease * gap.
+      if (LANE_EASE * gap - LANE_SHOULDER_M >= bound) break;
+      bound = Math.min(bound, values[j]! - LANE_SHOULDER_M + LANE_EASE * gap);
+    }
+  }
+  return bound;
+}
 /** phase: gait phase in radians, advanced by distance walked (one cycle per two steps). bobPhase: the earlier build's bob phase
  * (one cycle per ~1.45 m); it only feeds the near-camera / visibility decisions, which must not change with the new pose. */
 interface Agent {
@@ -705,7 +737,11 @@ export function buildCrowd(
   catReactions = false,
   walkSeed = 7,
   setCommuterUpperBodySource?: (source: NonNullable<StationScene["forEachCommuterUpperBody"]>) => void,
-  openingWalk?: { id: string; forward: boolean; inCorridor(position: { x: number; z: number }): boolean },
+  // `seeds` (opt-in): the paths the seeded start is spread over, in their given order. Other paths, such as runs a preview
+  // appends, start empty and fill through the usual out-of-view relocation, so the seeded start (and the opening walker
+  // found in it) is the one these paths alone would give. Arrivals on them alternate direction (see `relocate`). Once frames
+  // render, the runs among them that leave the station also take a few walkers ahead of time (see `fillApproach`).
+  openingWalk?: { id: string; forward: boolean; inCorridor(position: { x: number; z: number }): boolean; seeds?(pathId: string): boolean },
   // Preferred starts on verified paths, measured from geometry[0]. Offset is to the walker's right in metres.
   arrivals?: readonly { id: string; fraction: number; forward: boolean; offset: number }[],
 ) {
@@ -766,6 +802,11 @@ export function buildCrowd(
 
   const rand = rng(walkSeed);
   const total = paths.reduce((s, p) => s + p.length, 0);
+  const seedPaths = paths.flatMap((p, i) => !openingWalk?.seeds || openingWalk.seeds(p.id) ? [i] : []);
+  if (!seedPaths.length) seedPaths.push(...paths.keys());
+  const seeded = new Set(seedPaths);
+  // Every path when nothing is opted out: the same sum, added in the same order, as `total`.
+  const seedTotal = seedPaths.reduce((s, k) => s + paths[k]!.length, 0);
   // Independent patrol paths, such as shop counters, can each keep one resident walker.
   const patrol = paths.length >= ambientCount && deadEnds.length === paths.length * 2;
   // A crowded straight path without a passing lane can circulate in single file.
@@ -775,8 +816,9 @@ export function buildCrowd(
   const agents: Agent[] = [];
   for (let i = 0; i < ambientCount; i++) {
     // place proportionally to path length
-    let r = rand() * total, k = 0;
-    while (k < paths.length - 1 && r > paths[k]!.length) r -= paths[k++]!.length;
+    let r = rand() * seedTotal, j = 0;
+    while (j < seedPaths.length - 1 && r > paths[seedPaths[j]!]!.length) r -= paths[seedPaths[j++]!]!.length;
+    let k = seedPaths[j] ?? 0;
     if (patrol) {
       const fraction = r / paths[k]!.length;
       k = freePaths.splice(freePaths.length === 1 ? 0 : Math.floor(rand() * freePaths.length), 1)[0]!;
@@ -1305,7 +1347,15 @@ export function buildCrowd(
       // Phone arrivals favour the view ahead, while still admitting walkers on rear passages.
       if (low && attempt < 24 && behind) continue;
       const towardCamera = -dir.x * dx - dir.z * dz;
-      const forward = !low || Math.abs(towardCamera) < 1e-6 ? rand() < 0.5 : towardCamera > 0;
+      let forward = !low || Math.abs(towardCamera) < 1e-6 ? rand() < 0.5 : towardCamera > 0;
+      if (!seeded.has(k)) {
+        // A path left out of the seeded start has no walkers but these arrivals, and on phones the camera rule above sends them
+        // all one way where the path ahead is in view. Each arrival takes the direction fewer of its walkers have, so it carries
+        // people both ways. No random draw: the walking stream is consumed as before.
+        let lead = 0;
+        for (let j = 0; j < ambientCount; j++) if (j !== i && agents[j]!.path === k) lead += agents[j]!.forward ? 1 : -1;
+        if (lead) forward = lead < 0;
+      }
       sampleWalker(paths[k]!, a, r, null, 0, 0, k, forward);
       if (blocker(i, ARRIVAL_GAP_M) >= 0 || inView(pos) ||
           clearanceSq(pos, reaction, stagedByPath.get(paths[k]!)) < REPLY_CLEARANCE_M ** 2) continue;
@@ -1350,8 +1400,9 @@ export function buildCrowd(
     if (p.lane?.left.length) {
       // Lane bounds use horizontal distance, and leave room for shoulders.
       const k = Math.min(p.lane.left.length - 1, Math.floor(along / p.lane.stepM));
-      const left = Math.max(0, p.lane.left[k]! - 0.2);
-      const right = Math.max(0, p.lane.right[k]! - 0.2);
+      const signed = p.lane.signed;
+      const left = signed ? signedLaneBound(p.lane.left, p.lane.stepM, k, along) : Math.max(0, p.lane.left[k]! - LANE_SHOULDER_M);
+      const right = signed ? signedLaneBound(p.lane.right, p.lane.stepM, k, along) : Math.max(0, p.lane.right[k]! - LANE_SHOULDER_M);
       min = forward ? -left : -right;
       max = forward ? right : left;
     }
@@ -1636,7 +1687,7 @@ export function buildCrowd(
       }
       return false;
     };
-    const spread = Math.max(WALKER_GAP_M, Math.min(16, total / ambientCount / 4));
+    const spread = Math.max(WALKER_GAP_M, Math.min(16, seedTotal / ambientCount / 4));
     if (place(a.path, a.s, pathGate[a.path]! >= 0 ? Math.max(spread, QUEUE_GAP_M) : spread)) return;
     const p = paths[a.path]!;
     for (let d = spread / 2; d < p.length; d += spread / 2) {
@@ -1661,6 +1712,70 @@ export function buildCrowd(
     a.s = s;
     a.hiddenUntil = renders;
     walkerPositions[i]!.copy(pos);
+  }
+
+  // People already out on the street (2026-12-16 JST). Paths left out of the seeded start (`openingWalk.seeds`) fill only by
+  // out-of-view relocation, and along a long straight everything ahead of a walking camera is in view, so arrivals land behind
+  // it and a guide walking at 3.4 m/s never meets anyone coming the other way. The unseeded runs that leave the station (those
+  // joining a seeded path) therefore get evenly spaced slots, alternately outbound and inbound: one per APPROACH_SPACING_M,
+  // at most a quarter of the ambient walkers. Slots are placed from rendered frames only (never the seeded start or a
+  // headless opening hold), each one the first frame it is out of view and beyond FAR_M, by an existing walker that is itself
+  // out of view and beyond FAR_M (never the opening walker or a held one). A slot the camera has come within FAR_M of is
+  // dropped unfilled, so no one is placed where the approach already is. No random draw is taken.
+  // A placed walker keeps its slot's run until it first comes within FAR_M of the camera, walks onto a seeded path, is
+  // relocated for being stuck, or APPROACH_HOLD_S passes; only then can far relocation take it.
+  const APPROACH_SPACING_M = 20, APPROACH_HOLD_S = 180;
+  const joinsSeeded = (node: string) => byNode.get(node)!.some((k) => seeded.has(k));
+  const approachPaths = paths.flatMap((p, k) => !seeded.has(k) && pathGate[k]! < 0 && (joinsSeeded(p.from) || joinsSeeded(p.to)) ? [k] : []);
+  const approachLength = approachPaths.reduce((sum, k) => sum + paths[k]!.length, 0);
+  const approachSlots: { path: number; s: number; forward: boolean }[] = [];
+  const slotCount = Math.min(Math.floor(ambientCount / 4), Math.floor(approachLength / APPROACH_SPACING_M));
+  for (let j = 0; j < slotCount; j++) {
+    let r = (j + 0.5) * approachLength / slotCount, n = 0;
+    while (n < approachPaths.length - 1 && r > paths[approachPaths[n]!]!.length) r -= paths[approachPaths[n++]!]!.length;
+    const k = approachPaths[n]!;
+    // Outbound walks away from the station's side of the run.
+    approachSlots.push({ path: k, s: Math.min(paths[k]!.length, r), forward: (j % 2 === 0) === joinsSeeded(paths[k]!.from) });
+  }
+  /** Clock time each walker's approach slot hold ends, 0 when it holds none. */
+  const heldUntil = new Float64Array(count);
+  const beyondFar = (p: THREE_NS.Vector3) => {
+    const dx = p.x - cam.x, dy = p.y + 1.1 - cam.y, dz = p.z - cam.z;
+    return dx * dx + dy * dy + dz * dz > FAR_M * FAR_M;
+  };
+
+  function fillApproach() {
+    let donor = 0;
+    for (let j = 0; j < approachSlots.length; j++) {
+      const slot = approachSlots[j]!, p = paths[slot.path]!;
+      sample(p, slot.s);
+      if (!beyondFar(pos)) {
+        approachSlots.splice(j--, 1); // the camera has reached it: too late to place anyone there
+        continue;
+      }
+      if (donor >= ambientCount || inView(pos)) continue;
+      for (; donor < ambientCount; donor++) {
+        const a = agents[donor]!, feet = walkerPositions[donor]!;
+        if (a === openingWalker || heldUntil[donor]! > 0 || openingHeld[donor] || reaction?.index === donor ||
+            feet.x === Infinity || pathGate[a.path]! >= 0 || !beyondFar(feet) || inView(feet)) continue;
+        sampleWalker(p, a, slot.s, null, 0, 0, slot.path, slot.forward);
+        if (blocker(donor, ARRIVAL_GAP_M) >= 0 || inView(pos) || !beyondFar(pos)) break; // the slot waits; the donor stays
+        a.path = slot.path;
+        a.forward = slot.forward;
+        a.s = slot.s;
+        a.hiddenUntil = renders;
+        a.waiting = 0;
+        a.stalledAt = null;
+        a.retreat = -1;
+        a.turnHeading = undefined;
+        setDest(a);
+        feet.copy(pos);
+        heldUntil[donor] = clock + APPROACH_HOLD_S;
+        approachSlots.splice(j--, 1);
+        donor++;
+        break;
+      }
+    }
   }
 
   function update(dt: number, elapsed: number, nearCamera = cam) {
@@ -1688,6 +1803,7 @@ export function buildCrowd(
       else if (dt > 0) admitWalker(i, agents[i]!);
     }
     initialized = true;
+    if (approachSlots.length && renders > 0 && cam.x < 1e8) fillApproach();
     if (singleFile) {
       const direction = agents[0]!.forward ? -1 : 1;
       walkOrder.sort((i, j) => direction * (agents[i]!.s - agents[j]!.s));
@@ -1709,11 +1825,13 @@ export function buildCrowd(
         continue;
       }
       let relocated = false;
+      if (heldUntil[i]! > 0 && (clock > heldUntil[i]! || seeded.has(a.path))) heldUntil[i] = 0;
       if (!answer && !person && moves < MAX_MOVES_PER_FRAME && cam.x < 1e8) {
         sample(paths[a.path]!, a.s);
-        const dx = pos.x - cam.x, dy = pos.y + 1.1 - cam.y, dz = pos.z - cam.z;
-        if ((dx * dx + dy * dy + dz * dz > FAR_M * FAR_M || a.waiting > 2 && lineOf[i]! < 0) &&
-            !inView(pos) && relocate(i, a)) {
+        const far = beyondFar(pos);
+        if (!far) heldUntil[i] = 0; // the camera has reached this approach walker: the usual rules from here on
+        if ((far && !heldUntil[i] || a.waiting > 2 && lineOf[i]! < 0) && !inView(pos) && relocate(i, a)) {
+          heldUntil[i] = 0;
           moves++;
           relocated = true;
           previous.copy(pos);
