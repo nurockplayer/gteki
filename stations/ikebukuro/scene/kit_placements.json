@@ -10,8 +10,8 @@
   "gml": "53394576_ubld_6697_op.gml",
   "gml_sha256": "38f17964f0f6e2a41534aad8f6f5c83a3b083bc1d035946442fb52b1c901ac09",
   "wall_probe_glb_sha256": "aef077a6928855a98c4ae2e26be2856f79716e1e016503fe3413b14331cdfba8",
-  "golden_routes_sha256": "cfb9a0669b095fcc32bd0f364f57f8a17d9fa365646c126a9bfdd1bd67c83eca",
-  "graph_sha256": "319aa99753f7caab49a008b190ed22752723d9381caf222a19387440dd3c5dab"
+  "golden_routes_sha256": "9de515c1b603fb4e180ef659b96da7a6ab6228610abb492fa9e3cba1e2d035b6",
+  "graph_sha256": "60e25b2efc70777875491c4d6b16b483e0fad356060c98318600bdeda546bba1"
  },
  "frame": {
   "axes": "ENU metres: x east, y north, z TP height (as dressing_anchors.json)",
@@ -78,6 +78,7 @@
     "stair017",
     "stair020",
     "stair022",
+    "stair025",
     "stair032",
     "stair037",
     "stair041",
@@ -92,8 +93,8 @@
     "stair070",
     "stair071"
    ],
-   "flight_count": 21,
-   "rails_ids": 21,
+   "flight_count": 22,
+   "rails_ids": 22,
    "routes": {
     "I1": {
      "stairs_edge": true,
@@ -151,6 +152,7 @@
       "stair006",
       "stair010",
       "stair020",
+      "stair025",
       "stair032",
       "stair057",
       "stair061"
@@ -166,9 +168,9 @@
     },
     "high": {
      "nosing_ids": 61,
-     "rails_ids": 21,
+     "rails_ids": 22,
      "escalator_ids": 5,
-     "rails_placements_dropped_vs_all": 48
+     "rails_placements_dropped_vs_all": 47
     }
    },
    "triangle_estimate": {
@@ -181,7 +183,7 @@
     "high": {
      "nosing_mobile": 8610,
      "escalators_mobile": 20328,
-     "rails_full": 52672,
+     "rails_full": 55180,
      "rails_full_if_all_61": 153000
     }
    }
@@ -1310,13 +1312,15 @@
    ],
    "yaw_deg": -113.266,
    "mirror": false,
-   "main_route": false,
+   "main_route": true,
    "tiers": {
     "nosing": [
      "low",
      "high"
     ],
-    "rails": []
+    "rails": [
+     "high"
+    ]
    },
    "rail_mount": "post",
    "wall_share": {

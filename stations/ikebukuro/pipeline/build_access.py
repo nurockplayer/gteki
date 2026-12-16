@@ -3,8 +3,8 @@
     python3 -I stations/ikebukuro/pipeline/build_access.py
 
 The explorer lets a walker roam any surveyed floor, but the graph only vouches for
-the routable coverage areas. Surveyed floor outside them, such as the JR-Tobu
-passage (`gap-tobu-jr-link`, possibly a fare-paid transfer concourse) or the
+the routable coverage areas. Surveyed floor outside them, such as the western
+slope beside the Orange Road walking lane (`gap-tobu-jr-link`) or the
 Yurakucho gate area (`gap-south-west`), has no established access, so the walker
 must not enter it, however short or dead-ended it is.
 

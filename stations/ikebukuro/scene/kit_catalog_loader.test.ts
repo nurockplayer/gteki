@@ -1,4 +1,4 @@
-// Lane E station catalog (#94): batch A (the 5 escalators, on both tiers since #703) and batch B (the 21 stair
+// Lane E station catalog (#94): batch A (the 5 escalators, on both tiers since #703) and batch B (the 22 stair
 // handrails) placed on the surveyed anchors of scene/kit_placements.json, and batch C (the 61 stair nosing strips,
 // merged into a few cluster meshes that sample one packed AO atlas per tier). Pins the batches (A and C on both
 // tiers, one atlas each), the placement maths, the tier and batch filters, the merge, disposal, and that the copies,
@@ -24,7 +24,7 @@ const escalators = placements.filter((p) => p.kind === "escalator");
 const stairs = placements.filter((p) => p.kind === "stair");
 const catalog = kitCatalog as { assets: { id: string; generator: string }[] };
 const ESCALATOR_IDS = catalog.assets.filter((a) => a.generator === "escalator_dressing").map((a) => a.id).sort();
-/** The 21 rail ids a `main_route` flight actually draws (the catalog has 57; the rest have empty tiers). */
+/** The 22 rail ids a `main_route` flight actually draws (the catalog has 61; the rest have empty tiers). */
 const RAILS_IDS = [...new Set(tierParts(stairs, false).map((w) => w.id).filter((id) => id.includes("_rails_")))].sort();
 /** The 61 nosing ids batch C merges (69 placements draw them, on both tiers). */
 const NOSING_IDS = [...new Set(tierParts(stairs, false).map((w) => w.id).filter((id) => id.endsWith("_nosing")))].sort();
@@ -73,8 +73,16 @@ describe("the shipped batches on the surveyed anchors", () => {
 
   it("draws the handrails on the desktop tier only, one part per main_route flight", () => {
     const high = tierParts(stairs, false).filter((w) => SHIPPED.has(w.id) && w.id.includes("_rails_"));
-    expect(RAILS_IDS.length).toBe(21);
-    expect(high.length).toBe(21); // 21 main_route flights, one rail part each
+    expect(RAILS_IDS.length).toBe(22);
+    expect(high.length).toBe(22);
+    // I7 now traverses stair025 in the north passage. Preserve every previous flight.
+    expect(high.filter(w => w.placement.anchor !== "stair025").map(w => w.placement.anchor).sort()).toEqual([
+      "stair002", "stair004", "stair006", "stair010", "stair016", "stair017", "stair020",
+      "stair022", "stair032", "stair037", "stair041", "stair043", "stair050", "stair051",
+      "stair057", "stair058", "stair059", "stair061", "stair069", "stair070", "stair071",
+    ]);
+    expect(high.filter(w => w.placement.anchor === "stair025").map(w => w.id))
+      .toEqual(["gteki_ik_stair_n6_r180_t327_w6658_rails_post"]);
     expect(new Set(high.map((w) => w.id))).toEqual(new Set(RAILS_IDS));
     expect(tierParts(stairs, true).filter((w) => w.id.includes("_rails_"))).toEqual([]); // rails are high only
   });

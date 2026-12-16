@@ -1,7 +1,8 @@
 // "Access unverified" fences from scene/access_fences.json (pipeline/build_access.py). They run along
 // the outline of the routable areas, so free walking stays on floor whose access is verified. Invisible
 // collision all round, plus a labelled panel where floor carries on outside. No route data. The panel is painted
-// as a station barrier panel (the `?next=1` preview keeps its temporary hoarding); one texture, one draw.
+// as a station barrier panel (the `?next=1` preview keeps its temporary hoarding); one texture, one draw. Runs of
+// LONG_M or more show the same texture through a shader patch: light satin enamel, one dark warning plaque per P modules.
 import type * as THREE_NS from "three";
 import { FONT } from "./signs.ts";
 import { RAIL_FACE_OFFSET } from "./kit.ts";
@@ -18,10 +19,15 @@ const TILE_W = 1.2; // m of fence per panel module (one label each)
 const PANEL_H = 0.6; // visible panel height (m), under the cat camera's 0.7 m eye line (#854); the collider is full height
 const W = 512, H = 256; // canvas px for one module, TILE_W x PANEL_H: ~427 px/m both ways, ~1 texel per px at 2.2 m
 // The label block of the barrier panel is at most LABEL_MAX_PX wide, centred between the module's expansion seams.
-// With clearance it spans LABEL_SPAN <= 0.5 of a module, which is what lets panelSpan() always find a layout that
+// With clearance it spans LABEL_SPAN <= 0.5 of a module, which is what lets span() always find a layout that
 // cuts no label in two (a run laid out about a label or about a seam: one of the two always clears both ends).
 const LABEL_MAX_PX = 232;
 const LABEL_SPAN = (LABEL_MAX_PX + 2 * 8) / W;
+// Long runs: P modules per cycle, the first keeping the panel's own dark field and lettering as a plaque (texels at full
+// resolution, a 2 px stainless frame round them). From LONG_M a face shows at least two whole plaques.
+const P = 4, LONG_M = 2 * P * TILE_W;
+const PLAQUE = { x: W / 2 - 134, y: 28, w: 268, h: 196 }; // px in the module; holds the label block (26..226 px high)
+const PLAQUE_SPAN = (PLAQUE.w + 2 * 8) / W;
 
 // Default look: a manufactured station barrier panel, not tape. Satin aluminium cap and kick plate, a restrained
 // painted infill the lettering reads against (contrast ~11:1), amber edge lines, expansion seams at the module ends,
@@ -167,27 +173,65 @@ function paintLabel(label: { ja: string; en: string }, hoarding: boolean): HTMLC
 }
 
 /**
- * Texture u at the start and end of a barrier-panel face `len` m long. Labels sit mid-module (u = k + 0.5), seams on
- * whole u. The run is laid out symmetric about its middle, centred on a label or on a seam, whichever cuts no label
- * at either end (the label-centred one when both do and it shows at least as many). u always spans len / TILE_W, so
- * the lettering keeps its size and proportions; a stretch shorter than the label block shows the plain panel.
+ * Texture u (modules) at the start and end of a barrier-panel face `len` m long, with marks `half` wide each side at
+ * u = k * period + 0.5 (labels: period 1, seams on whole u; plaques: period P). The run is laid out symmetric about its
+ * middle, centred on a mark or midway between two, whichever cuts no mark at either end (the mark-centred one when both
+ * do and it shows at least as many). u always spans len / TILE_W, so the lettering keeps its size and proportions; a
+ * stretch shorter than the label block shows the plain panel.
  */
-function panelSpan(len: number): [number, number] {
-  const n = len / TILE_W, half = LABEL_SPAN / 2, eps = 1e-9;
+function span(len: number, period: number, half: number): [number, number] {
+  const n = len / TILE_W, eps = 1e-9;
   const whole = (mid: number) => {
     const u0 = mid - n / 2, u1 = mid + n / 2;
     let count = 0;
-    for (let k = Math.floor(u0) - 1; k <= Math.ceil(u1); k++) {
-      const lo = k + 0.5 - half, hi = k + 0.5 + half;
+    for (let k = Math.floor((u0 - 0.5) / period) - 1; k <= Math.ceil((u1 - 0.5) / period) + 1; k++) {
+      const lo = k * period + 0.5 - half, hi = lo + 2 * half;
       if (hi <= u0 + eps || lo >= u1 - eps) continue;
       if (lo < u0 - eps || hi > u1 + eps) return -1;
       count++;
     }
     return count;
   };
-  const onLabel = whole(0.5), onSeam = whole(0);
-  const mid = onLabel >= 0 && onLabel >= onSeam ? 0.5 : 0;
+  const between = (0.5 + period / 2) % period, onMark = whole(0.5);
+  const mid = onMark >= 0 && onMark >= whole(between) ? 0.5 : between;
   return [mid - n / 2, mid + n / 2];
+}
+
+/**
+ * Long-run look on the barrier-panel material, per fragment where the `fenceLong` attribute is 1 (short runs pass the
+ * texel through). p: texel px in the module, y down, from the unwrapped u. On the cycle's first module the plaque keeps
+ * the panel's texels (dark field, lettering) inside a 2 px frame; elsewhere seams, bevels and the infill (under the cap
+ * to the kick plate) turn satin enamel, and the cap, the top amber line and the fasteners keep their texels. Both
+ * module halves and the cycle are symmetric about a plaque centre, so span()'s layout reads alike from both faces.
+ */
+function satinPatch(THREE: typeof THREE_NS, mat: THREE_NS.MeshBasicMaterial) {
+  const v = (hex: string) => `vec3(${new THREE.Color(hex).toArray().map((c) => c.toFixed(4)).join(", ")})`;
+  const f = (x: number) => x.toFixed(1), cx = PLAQUE.x + PLAQUE.w / 2, cy = PLAQUE.y + PLAQUE.h / 2;
+  const glsl = `
+if ( vFenceLong > 0.5 ) {
+  vec2 p = vec2( fract( vMapUv.x ) * ${f(W)}, ( 1.0 - vMapUv.y ) * ${f(H)} );
+  vec2 q = abs( p - vec2( ${f(cx)}, ${f(cy)} ) );
+  float e = min( p.x, ${f(W)} - p.x );
+  vec2 k = vec2( e - 16.0, min( abs( p.y - 38.0 ), abs( p.y - 214.0 ) ) );
+  if ( mod( floor( vMapUv.x ), ${f(P)} ) < 0.5 && q.x < ${f(PLAQUE.w / 2)} && q.y < ${f(PLAQUE.h / 2)} ) {
+    if ( q.x >= ${f(PLAQUE.w / 2 - 2)} || q.y >= ${f(PLAQUE.h / 2 - 2)} ) diffuseColor.rgb = ${v(PANEL.aluLo)};
+  } else if ( e < 3.0 ) diffuseColor.rgb = ${v("#7a756c")};
+  else if ( e < 4.0 && p.y >= 26.0 && p.y < 226.0 ) diffuseColor.rgb = ${v("#d3cec3")};
+  else if ( p.y >= 14.0 && p.y < 232.0 && ( p.y < 22.0 || p.y >= 26.0 ) && dot( k, k ) >= 25.0 ) {
+    diffuseColor.rgb = p.y < 20.0 ? mix( ${v("#8f8a80")}, ${v("#aca69a")}, floor( ( p.y - 14.0 ) / 2.0 ) / 2.0 )
+      : p.y >= 230.0 ? ${v("#8f8a80")} : p.y >= 30.0 && p.y < 94.0 ? ${v("#c6c0b4")}
+      : p.y >= 184.0 && p.y < 226.0 ? ${v("#b5afa3")} : ${v("#bdb7ab")};
+  }
+}`;
+  mat.customProgramCacheKey = () => "gteki-fence-satin-1";
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <uv_pars_vertex>", "#include <uv_pars_vertex>\nattribute float fenceLong;\nvarying float vFenceLong;")
+      .replace("#include <uv_vertex>", "#include <uv_vertex>\nvFenceLong = fenceLong;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <uv_pars_fragment>", "#include <uv_pars_fragment>\nvarying float vFenceLong;")
+      .replace("#include <map_fragment>", `#include <map_fragment>${glsl}`);
+  };
 }
 
 type ToRenderer = (x: number, y: number, z: number) => THREE_NS.Vector3;
@@ -234,17 +278,19 @@ export function buildAccessFences(
   railed: ReadonlySet<number> = new Set(),
   hoarding = false,
 ) {
-  const vis: number[] = [], uv: number[] = [];
+  const vis: number[] = [], uv: number[] = [], longs: number[] = [];
   const quad = (out: number[], a: number[], b: number[], z0: number, z1: number, off = 0) => pushQuad(out, toRenderer, a, b, z0, z1, off);
   data.marks.forEach((m, i) => {
     const len = Math.hypot(m.b[0]! - m.a[0]!, m.b[1]! - m.a[1]!);
     // The preview hoarding keeps its phase from `a`; the barrier panel is laid out symmetric, so both faces match.
-    const [u0, u1] = hoarding ? [0, len / TILE_W] : panelSpan(len);
+    const long = !hoarding && len >= LONG_M;
+    const [u0, u1] = hoarding ? [0, len / TILE_W] : long ? span(len, P, PLAQUE_SPAN / 2) : span(len, 1, LABEL_SPAN / 2);
     const onRail = railed.has(i);
     // One single-sided face per side, each with its own UVs, so the label never reads mirrored.
     for (const [a, b] of [[m.a, m.b], [m.b, m.a]] as const) {
       quad(vis, a, b, m.z + 0.05, m.z + 0.05 + PANEL_H, onRail ? RAIL_FACE_OFFSET : 0);
       uv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
+      for (let k = 0; k < 6; k++) longs.push(long ? 1 : 0);
     }
   });
   const tex = new THREE.CanvasTexture(paintLabel(data.label, hoarding));
@@ -255,6 +301,10 @@ export function buildAccessFences(
   visGeo.setAttribute("position", new THREE.Float32BufferAttribute(vis, 3));
   visGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   const visMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.FrontSide, depthWrite: false, toneMapped: false });
+  if (!hoarding) {
+    visGeo.setAttribute("fenceLong", new THREE.Float32BufferAttribute(longs, 1));
+    satinPatch(THREE, visMat);
+  }
   const visual = new THREE.Mesh(visGeo, visMat);
   visual.name = "access_fences";
   visual.userData.gteki_role = "access_fences";

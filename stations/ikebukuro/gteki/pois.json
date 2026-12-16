@@ -2289,7 +2289,7 @@
     "sourceIds": [
      "toshima-underground-guide-2022"
     ],
-    "method": "Toshima underground guide (2022-01), PDF p.2, west Central Passage: Central Gate 2 is drawn on the north side of the passage, west of JR Central Gate 2 and beside the Marunouchi Central Passage West Gate. Printed passage-approach tie to c_w on the existing c_w__w_c / c_w__c_mid route; STATION_TIE, not an identified gate opening. No wheelchair or steps claim.",
+    "method": "Toshima underground guide (2022-01), PDF p.2, west Central Passage: Central Gate 2 is drawn on the north side of the passage, west of JR Central Gate 2 and beside the Marunouchi Central Passage West Gate. Printed passage-approach tie to c_w on the existing c_w__w_c / c_w__or_n route; STATION_TIE, not an identified gate opening. No wheelchair or steps claim.",
     "checkedDate": "2026-11-03"
    },
    "notes": [

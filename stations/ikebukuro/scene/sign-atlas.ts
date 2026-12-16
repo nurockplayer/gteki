@@ -2,7 +2,8 @@
 // A face is cut into runs, one per arrow block: the first run carries the left edge pad, a later run starts with
 // its divider, the last run carries the right edge pad. Runs with the same key (theme and drawn content) share one
 // atlas slot, so a block repeated on many signs costs its texels once; each face still shows every run at its own
-// place and size, painted at the face's density.
+// place and size, painted at the face's density. Below full resolution a run is also cut after its lead (arrow
+// and caption), so the lead's texels are stored once for every run that starts the same way (2026-12-17 JST).
 
 /** A run in its face: start and width (face px) and the key of what it paints. */
 export interface Run { key: string; x: number; w: number }
@@ -54,6 +55,29 @@ export function sharePaddedRuns(runs: Map<string, Run>, spans: Span[], pad: numb
     s.key = full.key;
     s.u = (s.x1 - s.x0) / runCanvasPx(full.w);
   }
+}
+
+/** Run canvas column where a block's lead (divider, arrow, 出口 / Exit caption) gives way to its items, `xs` px in.
+ *  It sits mid-way in blank panel. The caption's part ends 18 px past its ink, and a badge may start at the part
+ *  edge, so the cut is 9-10 px before xs. A left or right arrow's ink ends 2.5 px before its part edge (0.31 h +
+ *  0.29 h of 0.62 h), and a gate's or place's ink starts 14 px past it, so the cut is 5-6 px after xs. Either way the
+ *  nearest ink is at least 7 px away. */
+export const leadCut = (xs: number, caption: boolean) => Math.floor(xs) + (caption ? -9 : 6);
+
+/** On the phone tier Canvas 2D downsamples from a whole run. Even when two heads
+ *  have identical pixels, a full source canvas of odd width can round differently
+ *  from an even one. Key on the painted canvas, including its spare column. */
+export const leadSlotKey = (art: string, runWidth: number) => `^${runCanvasPx(runWidth) % 2}:${art}`;
+
+/** Draw a span as two quads: the run canvas head [0, s), which runs with the same lead share, and its tail [s, px).
+ *  Face px still map one to one onto canvas columns from the span's start, so the quads sample the same columns
+ *  the whole span did. A span that ends inside the head keeps only the head. */
+export function splitSpan(span: Span, s: number, px: number, head: string): Span[] {
+  if (s <= 0 || s >= px) return [span];
+  const cut = Math.min(span.x1, span.x0 + s);
+  const out = [{ key: head, x0: span.x0, x1: cut, u: (cut - span.x0) / s }];
+  if (span.x1 > cut) out.push({ key: span.key, x0: cut, x1: span.x1, u: (span.x1 - cut) / (px - s) });
+  return out;
 }
 
 /** First-fit-decreasing shelf packing of equal-height items into pages `side` px wide. Widest first, each item goes

@@ -25,11 +25,11 @@ const REPO = path.resolve(STATION, "../..");
 const GTEKI = path.join(STATION, "gteki");
 const kit = kitManifest as KitManifest;
 const fences = accessFences as AccessFences;
-// The north passage, west link and 20c stair foot (slice6) plus the Exit 25 outline
-// (slice3) replace 5 of 84 former stretches with 33. At 2.4 m pitch, 31 modules
-// leave with the old stretches and 123 follow the new boundary. Keep these counts
-// independent of the placement algorithm, including the unchanged worst tile.
-const FENCE_COUNTS = { marks: 112, railed: 91, boards: 21, modules: 353, highTiles: 76, lowTiles: 38, peak: 13 } as const;
+// Orange Road splits the two old end stretches (8 rail modules) into three
+// shorter marks (5 modules and a board) and adds two long side runs (30 each).
+// These are coverage limits, not evidence of physical barriers at the station.
+// Count the resulting module centres in 16/32 m tiles; the worst tile is unchanged.
+const FENCE_COUNTS = { segments: 136, marks: 115, railed: 93, boards: 22, modules: 410, highTiles: 83, lowTiles: 40, peak: 13 } as const;
 const RAIL = "gteki_barrier_rail_2400_solid";
 const GATE = "gteki_gate_array_2";
 const GATE_NODES = ["g_jr_c1", "g_jr_c2", "g_jr_s"];
@@ -127,6 +127,7 @@ describe("rail placements are derived from the existing fence label stretches", 
   const railedMarks = new Set(placed.map((p) => p.mark));
 
   it("pins the extended access boundary and keeps every stretch under 1.8 m as a board", () => {
+    expect(fences.fences).toHaveLength(FENCE_COUNTS.segments);
     expect(marks.length).toBe(FENCE_COUNTS.marks);
     expect(railedMarks.size).toBe(FENCE_COUNTS.railed);
     expect(placed.length).toBe(FENCE_COUNTS.modules);

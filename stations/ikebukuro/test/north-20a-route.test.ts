@@ -238,29 +238,50 @@ describe("Ikebukuro Exit 20a North-corridor public route", () => {
     expect(describeRoute(bundle, back, "en", gate, exit)[0]?.text).toContain("the stairs are not part of this route");
   });
 
-  it("chooses the all-walk B1 passage via c_w in both directions between 20c and JR South Gate", () => {
+  it("prefers Orange Road between the 20c stair foot and JR South Gate, preserving the two longer B1 alternatives", () => {
     const profile = { fare: "unpaid_only" } as const;
-    const fwd = ok(go("exit-20c", "jr-south-gate", profile));
-    const back = ok(go("jr-south-gate", "exit-20c", profile));
-    expect(fwd.nodeIds[0]).toBe("x20cf");
-    expect(fwd.nodeIds.at(-1)).toBe("g_jr_s");
-    expect(back.nodeIds).toEqual([...fwd.nodeIds].reverse());
-    for (const r of [fwd, back]) {
-      expect(r.totalLengthM).toBeCloseTo(411.9, 6);
-      expect(r.crossesFareBoundary).toBe(false);
-      expect(r.steps.map(s => s.edgeId)).toContain("n_west__c_w");
-      expect(r.steps.every(s => s.mode === "walk" && s.fromFloorId === "b1" && s.toFloorId === "b1")).toBe(true);
-      expect(r.unknowns.find(u => u.kind === "wheelchair")?.edgeIds).toContain("n_20c__x20cf");
+    const north = ["x20cf", "n_20c", "n_20a", "n_20", "n_west"];
+    const south = ["sp_j", "sp_m", "g_jr_s"];
+    const choose = (closed: string[], via: string[], metres: number) => {
+      const query = { ...profile, extraClosedEdgeIds: closed };
+      const fwd = ok(go("exit-20c", "jr-south-gate", query));
+      const back = ok(go("jr-south-gate", "exit-20c", query));
+      expect(fwd.nodeIds).toEqual([...north, ...via]);
+      expect(back.nodeIds).toEqual([...fwd.nodeIds].reverse());
+      for (const r of [fwd, back]) {
+        expect(r.totalLengthM).toBeCloseTo(metres, 6);
+        expect(r.crossesFareBoundary).toBe(false);
+        expect(r.steps.every(s => s.fromFloorId === "b1" && s.toFloorId === "b1" && !closed.includes(s.edgeId))).toBe(true);
+        expect(r.unknowns.find(u => u.kind === "wheelchair")?.edgeIds).toContain("n_20c__x20cf");
+      }
+      return [fwd, back] as const;
+    };
+    const direct = choose([], ["c_w", "or_n", "or_s", "sp_m", "g_jr_s"], 316.1);
+    for (const r of direct) {
+      expect(r.steps.map(s => s.edgeId)).toContain("or_s__or_n");
+      expect(r.unknowns.find(u => u.kind === "wheelchair")?.edgeIds).toContain("or_s__or_n");
     }
-    // Exclude only this link in the comparison query. The eastern alternative is shorter in metres,
-    // but the 6.5 m flight costs 1.6 per metre. No conclusion about wheelchair access follows.
-    const east = ok(go("exit-20c", "jr-south-gate", { ...profile, extraClosedEdgeIds: ["n_west__c_w"] }));
-    expect(east.steps.filter(s => s.mode === "stairs")).toMatchObject([{ edgeId: "n_top__n_low", lengthM: 6.5 }]);
-    expect(east.totalLengthM).toBeCloseTo(408.5, 6);
-    const cost = east.steps.reduce((sum, s) => sum + s.lengthM * (s.mode === "stairs" ? 1.6 : 1), 0);
-    expect(cost).toBeCloseTo(412.4, 6);
-    expect(east.totalLengthM).toBeLessThan(fwd.totalLengthM);
-    expect(cost).toBeGreaterThan(fwd.totalLengthM);
+
+    // Removing only Orange Road recovers the old all-walk Central Passage route. Its former 37.3 m
+    // c_w to c_mid trace now uses 13.4 + 24.3 m through the surveyed split at or_n.
+    const central = choose(["or_s__or_n"], ["c_w", "or_n", "c_mid", "c_g2", "c_c", "c_e1", "c_s", ...south], 412.3);
+    expect(central[0].totalLengthM - edge("c_w__or_n").lengthM! - edge("or_n__c_mid").lengthM! + 37.3).toBeCloseTo(411.9, 6);
+    for (const r of [...direct, ...central]) {
+      expect(r.steps.map(s => s.edgeId)).toContain("n_west__c_w");
+      expect(r.steps.every(s => s.mode === "walk")).toBe(true);
+    }
+
+    // Closing the north-west link forces the eastern route. Its shorter distance than Central Passage
+    // is outweighed by the 6.5 m flight at 1.6 per metre. None of these comparisons imply wheelchair access.
+    const east = choose(["n_west__c_w"], ["n_jr", "n_low", "n_top", "n_h", "c_n", "c_e1", "c_s", ...south], 408.5);
+    for (const r of east) {
+      expect(r.steps.filter(s => s.mode === "stairs")).toMatchObject([{ edgeId: "n_top__n_low", lengthM: 6.5 }]);
+      const cost = r.steps.reduce((sum, s) => sum + s.lengthM * (s.mode === "stairs" ? 1.6 : 1), 0);
+      expect(cost).toBeCloseTo(412.4, 6);
+      expect(direct[0].totalLengthM).toBeLessThan(r.totalLengthM);
+      expect(r.totalLengthM).toBeLessThan(central[0].totalLengthM);
+      expect(cost - central[0].totalLengthM).toBeCloseTo(0.1, 6);
+    }
     for (const [from, to] of [["exit-20c", "jr-south-gate"], ["jr-south-gate", "exit-20c"]] as const) {
       expect(go(from, to, { ...profile, stepFree: true })).toMatchObject({ ok: false, reason: "no_path" });
     }

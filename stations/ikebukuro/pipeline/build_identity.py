@@ -201,8 +201,10 @@ def generate():
         if nid == 'n_h':
             candidates = [(0, w, 0.60, 2.25, 0) for w in [1.2, 0.85, 0.6]] + candidates
         elif nid == 'sw_h':
-            # Align the board over the directional sign in the south-passage camera.
-            candidates = [(5.6, 2.0, 0.55, 2.25, 7)]
+            # Keep the same 5.6 m ceiling hanger radius and full-size panel. A 122° centre
+            # cuts off the station name at the new 113° graph bearing on a portrait phone.
+            # At 119° both the old 115° and new bearings fit without moving the anchor.
+            candidates = [(5.6, 2.0, 0.55, 2.25, 4)]
         else:
             candidates += [(0, w, 0.60, 2.25, 0) for w in [2.2, 1.8, 1.2, 0.85, 0.6]]
         for d, max_width, profile_h, clearance, delta in candidates:

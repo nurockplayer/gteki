@@ -10,7 +10,7 @@
 // treats the real graph under a changed fact; they are not claims about the real station.
 //
 // Not applicable to Ikebukuro, so no case here (premise asserted in "matrix rows that do not apply"):
-//  - fare-paid boundary: all 79 edges are paid=false / crossesFareBoundary=false (fare-paid concourses are not modelled);
+//  - fare-paid boundary: all 82 edges are paid=false / crossesFareBoundary=false (fare-paid concourses are not modelled);
 //  - cross-operator: every floor belongs to the single operator "public".
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -248,7 +248,7 @@ describe("closed link", () => {
 
   it("a closed edge on a loop is rerouted around, at a longer length, and is never entered", () => {
     const b = load();
-    edgeOf(b, "c_c__c_e1").closed = true; // on the central passage; the station's one big loop gives a way round
+    edgeOf(b, "c_c__c_e1").closed = true; // on the central passage; the station's public loops give a way round
     const r = createRouter(b).route(FROM, TO, TICKETED);
     if (!r.ok) throw new Error(r.message);
     expect(r.steps.map((s) => s.edgeId)).not.toContain("c_c__c_e1");
@@ -373,8 +373,8 @@ describe("strict hours and step-free", () => {
 describe("matrix rows that do not apply to Ikebukuro (premise asserted, no routing case)", () => {
   const bundle = load();
   it("fare-paid boundary: no edge is paid or crosses a fare boundary, so unpaid_only changes nothing", () => {
-    expect(bundle.nodes).toHaveLength(77);
-    expect(bundle.edges).toHaveLength(79);
+    expect(bundle.nodes).toHaveLength(79);
+    expect(bundle.edges).toHaveLength(82);
     expect(bundle.edges.every(e => e.verification === "verified")).toBe(true);
     expect(bundle.edges.filter((e) => e.paid !== false || e.crossesFareBoundary !== false)).toEqual([]);
     const router = createRouter(bundle);

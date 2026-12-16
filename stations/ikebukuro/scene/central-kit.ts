@@ -26,6 +26,15 @@ const roundColumn = columnsFile.columns.find(c => c.id === "col_244")!;
 const names = ["column", "column-round", "cove", "lightbox", "shopfront"] as const;
 const deg = Math.PI / 180;
 
+/** A fitted lightbox can retain the centre and normal of its ceiling reservation when a
+ * graph split changes the approach tangent. The c_mid values are the pre-split K2 mount
+ * also reserved by central-look.ts. Keep the current sign's content and width limit. */
+export function centralBandMount(sign: (typeof signSpecs)[number], entry: readonly number[]) {
+  const [floor, ceiling, x = sign.position.x, y = sign.position.y, nx = sign.facing.x, ny = sign.facing.y] = entry;
+  // Angle the bands slightly so their lateral arrows have a clear projection along the concourse.
+  return { floor: floor!, ceiling: ceiling!, x, y, angle: Math.atan2(nx, -ny) + 12 * deg };
+}
+
 const LAMP_NAME = /(?<![a-z0-9])(led|strip|lamp|light|lit|diffuser|emit)/;
 const ALLOY_NAME = /steel|rail|trim|alloy|metal|chrome|stainless|handrail|housing/;
 
@@ -168,14 +177,12 @@ async function install(
       add(new THREE.Mesh(wash, ceilingWash), mount);
     }
     for (const [id, entry] of Object.entries(zone.signs)) {
-      const [floor, ceiling, x, y] = entry as [number, number, number?, number?];
       const index = signSpecs.findIndex(s => s.id === id);
       const sign = signSpecs[index]!;
+      const { floor, ceiling, x, y, angle } = centralBandMount(sign, entry);
       const signHeight = (ceiling - floor - 1.90) / (sourceColumn.height - 1.91);
-      const base = at(x ?? sign.position.x, y ?? sign.position.y, floor + 1.90 - 1.91 * signHeight);
-      // Angle the bands slightly so their lateral arrows have a clear projection along the concourse.
-      const matrix = pose(base, yaw(Math.atan2(sign.facing.x, -sign.facing.y) + 12 * deg),
-        sign.maxWidthM / 1.92, signHeight);
+      const base = at(x, y, floor + 1.90 - 1.91 * signHeight);
+      const matrix = pose(base, yaw(angle), sign.maxWidthM / 1.92, signHeight);
       place("lightbox", matrix);
       for (const row of [2 * index, 2 * index + 1]) {
         const face = faces.face(row);

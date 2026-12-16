@@ -1,5 +1,7 @@
 // Access-fence panels (scene/fences.ts): the barrier-panel paint, its module layout on every stretch (no cut-off label,
-// no stretched lettering, both faces alike), the unchanged faces and collider, the preview hoarding, and disposal.
+// no stretched lettering, both faces alike), the long-run satin cadence on the same 512 x 256 texture (one plaque per
+// P modules, symmetric, never cut, drawn by a shader patch), the unchanged faces and collider, the preview hoarding,
+// and disposal.
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import accessFences from "./access_fences.json";
@@ -13,6 +15,7 @@ const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(x, z, 
 const TILE_W = 1.2, PANEL_H = 0.6, W = 512, H = 256;
 const PX_PER_M = H / PANEL_H;
 const LABEL_MAX_PX = 232;
+const P = 4, LONG_M = 9.6; // long runs: a plaque per 4 modules from two cycles; no real run lies within 0.25 m of it
 const railed = new Set(railPlacements(fences.marks, 2.4).map((p) => p.mark));
 const len = (m: { a: number[]; b: number[] }) => Math.hypot(m.b[0]! - m.a[0]!, m.b[1]! - m.a[1]!);
 
@@ -21,6 +24,7 @@ interface Op { op: string; args: unknown[]; fillStyle: string; font: string }
 const px = (font: string) => Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 10);
 const measure = (s: string, font: string) => [...s].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2e7f ? 1 : ch === " " ? 0.3 : 0.62), 0) * px(font);
 let canvases: Op[][] = [];
+let sizes: { width: number; height: number }[] = [];
 const realDocument = (globalThis as { document?: unknown }).document;
 beforeAll(() => {
   (globalThis as { document?: unknown }).document = {
@@ -34,7 +38,9 @@ beforeAll(() => {
           : (...args: unknown[]) => void ops.push({ op: key, args, fillStyle: String(t.fillStyle), font: String(t.font) }),
         set: (t, key: string, v) => ((t[key] = v), true),
       });
-      return { width: 0, height: 0, getContext: () => ctx };
+      const el = { width: 0, height: 0, getContext: () => ctx };
+      sizes.push(el);
+      return el;
     },
   };
 });
@@ -44,8 +50,10 @@ afterAll(() => {
 
 function build(data: AccessFences, rails?: ReadonlySet<number>, hoarding = false) {
   canvases = [];
+  sizes = [];
   const built = buildAccessFences(THREE, data, toRenderer, rails, hoarding);
   expect(canvases.length).toBe(1); // one texture for every stretch
+  expect({ ...sizes[0]! }).toMatchObject({ width: W, height: H }); // the original 512 x 256, long runs or not
   return { built, ops: canvases[0]! };
 }
 const positions = (mesh: THREE.Mesh) => Array.from(mesh.geometry.getAttribute("position").array as Float32Array);
@@ -55,16 +63,39 @@ function faceUv(mesh: THREE.Mesh, i: number, f: number) {
   const o = (i * 2 + f) * 12; // 6 vertices (0 1 2 0 2 3) x 2
   return { u0: uv[o]!, u1: uv[o + 2]!, v0: uv[o + 1]!, v1: uv[o + 5]! };
 }
-/** Labels centred at u = k + 0.5, `half` wide each side: how many lie whole inside [u0, u1] and how many are cut. */
-function labelsOn(u0: number, u1: number, half: number) {
+/** Marks centred at u = k * period + 0.5, `half` wide each side: how many lie whole inside [u0, u1] (their centres)
+ * and how many are cut. */
+function labelsOn(u0: number, u1: number, half: number, period = 1) {
   let whole = 0, cut = 0;
-  for (let k = Math.floor(u0) - 1; k <= Math.ceil(u1); k++) {
-    const lo = k + 0.5 - half, hi = k + 0.5 + half;
+  const centres: number[] = [];
+  for (let k = Math.floor((u0 - 0.5) / period) - 1; k <= Math.ceil((u1 - 0.5) / period) + 1; k++) {
+    const c = k * period + 0.5, lo = c - half, hi = c + half;
     if (hi <= u0 + 1e-4 || lo >= u1 - 1e-4) continue;
-    if (lo >= u0 - 1e-4 && hi <= u1 + 1e-4) whole++;
-    else cut++;
+    if (lo >= u0 - 1e-4 && hi <= u1 + 1e-4) {
+      whole++;
+      centres.push(c);
+    } else cut++;
   }
-  return { whole, cut };
+  return { whole, cut, centres };
+}
+/** The fenceLong flag of face f of mark i, the same on its 6 vertices. */
+function faceLong(mesh: THREE.Mesh, i: number, f: number) {
+  const a = Array.from(mesh.geometry.getAttribute("fenceLong").array).slice((i * 2 + f) * 6, (i * 2 + f) * 6 + 6);
+  expect(new Set(a).size).toBe(1);
+  return a[0] === 1;
+}
+/** The material's shader after its onBeforeCompile, from three's basic shader. */
+function compile(mat: THREE.MeshBasicMaterial) {
+  const src = THREE.ShaderLib.basic;
+  const shader = { vertexShader: src.vertexShader, fragmentShader: src.fragmentShader } as THREE.WebGLProgramParametersWithUniforms;
+  mat.onBeforeCompile(shader, null as never);
+  return shader;
+}
+/** The plaque as the shader draws it (module px): centre, half size, and its cycle. */
+function plaqueOf(frag: string) {
+  const [cx, cy] = /abs\( p - vec2\( ([\d.]+), ([\d.]+) \) \)/.exec(frag)!.slice(1).map(Number);
+  const [period, hx, hy] = /mod\( floor\( vMapUv\.x \), ([\d.]+) \) < 0\.5 && q\.x < ([\d.]+) && q\.y < ([\d.]+)/.exec(frag)!.slice(1).map(Number);
+  return { cx: cx!, cy: cy!, hx: hx!, hy: hy!, period: period!, half: (hx! + 8) / W }; // half in u, with 8 px clearance
 }
 const texts = (ops: Op[]) => ops.filter((o) => o.op === "fillText");
 /** Half the widest lettering line, in module units (u). */
@@ -78,20 +109,32 @@ const contrast = (a: string, b: string) => {
   return (hi! + 0.05) / (lo! + 0.05);
 };
 
-/** Every face shows whole modules at one scale, both faces alike, and no label cut at an end. */
+/**
+ * Every face shows whole modules at one scale, both faces alike, and no label cut at an end. Long runs (fenceLong 1
+ * from LONG_M): plaques every P modules, none cut, at least two per face, the same gap at both ends, less than a cycle.
+ */
 function expectModules(mesh: THREE.Mesh, marks: AccessFences["marks"], half: number, indices = marks.map((_m, i) => i)) {
+  const plaque = plaqueOf(compile(mesh.material as THREE.MeshBasicMaterial).fragmentShader);
   let shown = 0;
   for (const i of indices) {
-    const L = len(marks[i]!);
+    const L = len(marks[i]!), long = L >= LONG_M;
     const f0 = faceUv(mesh, i, 0), f1 = faceUv(mesh, i, 1);
     expect(f1, `mark ${i} faces alike`).toEqual(f0);
+    expect([faceLong(mesh, i, 0), faceLong(mesh, i, 1)], `mark ${i} long`).toEqual([long, long]);
     expect(f0.u1 - f0.u0, `mark ${i} scale`).toBeCloseTo(L / TILE_W, 4); // never stretched: W / TILE_W texels per metre
     expect([f0.v0, f0.v1]).toEqual([0, 1]);
-    const mid = (((f0.u0 + f0.u1) / 2) % 1 + 1) % 1;
-    expect(Math.min(Math.abs(mid - 0.5), Math.abs(mid), Math.abs(mid - 1)), `mark ${i} symmetric`).toBeLessThan(1e-4);
-    const { whole, cut } = labelsOn(f0.u0, f0.u1, half);
+    const period = long ? plaque.period : 1, h = long ? plaque.half : half;
+    const mid = ((((f0.u0 + f0.u1) / 2 - 0.5) % period) + period) % period; // from a mark centre
+    expect(Math.min(mid, Math.abs(mid - period / 2), period - mid), `mark ${i} symmetric`).toBeLessThan(1e-4);
+    const { whole, cut, centres } = labelsOn(f0.u0, f0.u1, h, period);
     expect(cut, `mark ${i} (${L.toFixed(2)} m) cut labels`).toBe(0);
-    if (L >= 0.6) expect(whole, `mark ${i} (${L.toFixed(2)} m) whole labels`).toBeGreaterThanOrEqual(1);
+    if (L >= 0.6) expect(whole, `mark ${i} (${L.toFixed(2)} m) whole labels`).toBeGreaterThanOrEqual(long ? 2 : 1);
+    if (long) {
+      const gap0 = centres[0]! - f0.u0, gap1 = f0.u1 - centres.at(-1)!;
+      expect(gap0 - gap1, `mark ${i} symmetric ends`).toBeCloseTo(0, 4);
+      expect(gap0, `mark ${i} plaque within a cycle of each end`).toBeLessThan(period);
+      centres.slice(1).forEach((c, k) => expect(c - centres[k]!).toBe(period)); // one per P modules, not one per module
+    }
     shown += whole;
   }
   return shown;
@@ -145,9 +188,9 @@ describe("access fences: the barrier panel faces", () => {
     // Control: the old layout (u from 0 at `a`) cut a label on a 1.7 m stretch; the new one shows one whole.
     expect(labelsOn(0, 1.7 / TILE_W, half).cut).toBeGreaterThan(0);
     const i = lengths.indexOf(1.7);
-    expect(labelsOn(faceUv(built.visual, i, 0).u0, faceUv(built.visual, i, 0).u1, half)).toEqual({ whole: 1, cut: 0 });
+    expect(labelsOn(faceUv(built.visual, i, 0).u0, faceUv(built.visual, i, 0).u1, half)).toMatchObject({ whole: 1, cut: 0 });
     // Shorter than the label block: the plain panel, never a fragment of the lettering.
-    expect(labelsOn(faceUv(built.visual, 0, 0).u0, faceUv(built.visual, 0, 0).u1, half)).toEqual({ whole: 0, cut: 0 });
+    expect(labelsOn(faceUv(built.visual, 0, 0).u0, faceUv(built.visual, 0, 0).u1, half)).toEqual({ whole: 0, cut: 0, centres: [] });
     built.dispose();
   });
 
@@ -220,6 +263,78 @@ describe("access fences: lettering and panel paint", () => {
   });
 });
 
+describe("access fences: long runs on the original texture", () => {
+  it("lays long runs out in whole plaque cycles from 9.6 m, at every end phase, symmetric and never cut", () => {
+    const lengths = [9.59, 9.6, 9.61, ...Array.from({ length: 97 }, (_v, k) => 9.65 + k * 0.05), 23.9, 37.28, 80.33];
+    const marks = lengths.map((L) => ({ a: [0, 0], b: [0, L], z: 0 }));
+    const { built, ops } = build({ label: fences.label, fences: [], marks });
+    expectModules(built.visual, marks, labelHalf(ops));
+    expect(faceLong(built.visual, 0, 0)).toBe(false); // just under the threshold keeps the labelled panel
+    expect(marks.slice(1).every((_m, i) => faceLong(built.visual, i + 1, 0))).toBe(true);
+    built.dispose();
+  });
+
+  it("flags every real run of 9.6 m or more, rails or not, and paints the same 512 x 256 panel as without long runs", () => {
+    const long = fences.marks.flatMap((m, i) => (len(m) >= LONG_M ? [i] : []));
+    expect(long.length).toBeGreaterThan(20);
+    const short = { label: fences.label, fences: [], marks: fences.marks.filter((m) => len(m) < LONG_M) };
+    const { built: plain, ops: plainOps } = build(short);
+    for (const rails of [undefined, railed]) {
+      const { built, ops } = build(fences, rails);
+      expect(ops).toEqual(plainOps); // no plaque, satin or atlas paint: long runs reuse the panel's own texels
+      expectModules(built.visual, fences.marks, labelHalf(ops), long);
+      built.dispose();
+    }
+    plain.dispose();
+  });
+
+  it("keeps the warning legible on the plaque: the panel's own lettering and field inside the frame, fasteners outside", () => {
+    const { built, ops } = build(fences);
+    const k = plaqueOf(compile(built.visual.material as THREE.MeshBasicMaterial).fragmentShader);
+    expect([k.period, k.cx]).toEqual([P, W / 2]); // one plaque per P modules, centred where span() puts the marks
+    expect(k.half * 2).toBeLessThanOrEqual(1); // fits a module, clear of the seams
+    for (const o of texts(ops)) {
+      expect(measure(String(o.args[0]), o.font) / 2).toBeLessThanOrEqual(k.hx - 2 - 4); // inside the 2 px frame
+      expect(Math.abs(Number(o.args[2]) - k.cy) + px(o.font) / 2).toBeLessThanOrEqual(k.hy - 2);
+      expect(contrast(o.fillStyle, ops[0]!.fillStyle)).toBeGreaterThanOrEqual(7); // the dark field it keeps
+    }
+    for (const a of ops.filter((o) => o.op === "arc")) {
+      const e = Math.min(Number(a.args[0]), W - Number(a.args[0])), y = Number(a.args[1]);
+      const off = Math.hypot(e - 16, Math.min(Math.abs(y - 38), Math.abs(y - 214)));
+      expect(off + Number(a.args[2]), "fastener inside the texels the shader keeps (r < 5 px)").toBeLessThanOrEqual(5);
+      expect(Math.abs(Number(a.args[0]) - k.cx)).toBeGreaterThan(k.hx);
+    }
+    built.dispose();
+  });
+
+  it("patches one material with a stable cache key: flagged fragments only, light satin round a dark plaque", () => {
+    const a = build(fences), b = build(fences, railed);
+    const mats = [a.built, b.built].map((x) => x.visual.material as THREE.MeshBasicMaterial);
+    expect(mats[0]!.customProgramCacheKey()).toBe(mats[1]!.customProgramCacheKey());
+    expect(mats[0]!.customProgramCacheKey()).not.toBe(new THREE.MeshBasicMaterial().customProgramCacheKey());
+    const s = compile(mats[0]!), t = compile(mats[1]!);
+    expect([s.vertexShader, s.fragmentShader]).toEqual([t.vertexShader, t.fragmentShader]);
+    expect(s.vertexShader).toContain("attribute float fenceLong;");
+    expect(s.vertexShader).toContain("vFenceLong = fenceLong;");
+    const f = s.fragmentShader, body = f.slice(f.indexOf("if ( vFenceLong > 0.5 )"));
+    expect(f.indexOf("vec4 sampledDiffuseColor = texture2D( map, vMapUv );")).toBeLessThan(f.indexOf("vFenceLong > 0.5"));
+    expect(f.match(/texture2D\(/g)!.length).toBe(1); // the one full-resolution sample of the original texture
+    expect(f).toContain("fract( vMapUv.x )"); // module position from the unwrapped u
+    const lin = (m: string) => m.split(",").map(Number);
+    const lum = (c: number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+    const satin = body.slice(body.indexOf("dot( k, k )")).split("}")[0]!.match(/vec3\(([^)]*)\)/g)!.map((m) => lin(m.slice(5, -1)));
+    expect(satin.length).toBe(6); // cap shade ramp (2), kick shade, then the three infill tones
+    const field = lum([...new THREE.Color("#2f3438").toArray()]);
+    for (const c of satin.slice(3)) {
+      expect(lum(c)).toBeGreaterThan(0.3); // light enamel, not the dark panel
+      expect((lum(c) + 0.05) / (field + 0.05)).toBeGreaterThanOrEqual(4.5); // the plaque stands out
+    }
+    expect(body).toContain("( p.y < 22.0 || p.y >= 26.0 )"); // the top amber line (22..26 px) keeps its texels
+    a.built.dispose();
+    b.built.dispose();
+  });
+});
+
 describe("access fences: the ?next=1 preview hoarding", () => {
   it("keeps the preview hoarding's paint, phase and faces exactly", () => {
     const { built, ops } = build(fences, railed, true);
@@ -240,6 +355,8 @@ describe("access fences: the ?next=1 preview hoarding", () => {
     });
     const { built: panel } = build(fences, railed);
     expect(positions(built.visual)).toEqual(positions(panel.visual));
+    expect(built.visual.geometry.getAttribute("fenceLong")).toBeUndefined(); // the hoarding's shader is three's own
+    expect(compile(built.visual.material as THREE.MeshBasicMaterial).fragmentShader).toBe(THREE.ShaderLib.basic.fragmentShader);
     for (const mesh of [built.visual, panel.visual]) {
       expect(mesh.material).toMatchObject({ transparent: true, depthWrite: false, side: THREE.FrontSide, toneMapped: false });
     }

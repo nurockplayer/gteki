@@ -242,6 +242,52 @@ describe("visible crowds recover in narrow station passages", () => {
     expect(outside).toBeLessThanOrEqual(1e-4);
   }, 60_000);
 
+  it("releases two uphill walkers abreast at the Exit 43 stair pinch within 4 s", () => {
+    // Reproduce the midday conflict with only its two uphill walkers.
+    // Their shoulders fit side by side at horizontal metre 13, then the
+    // real lane narrows on both sides at metre 14. Lateral motion alone
+    // must never reset the progress clock.
+    const edge = ikebukuro.find(e => e.id === "se_j__x43")!;
+    const pts = edge.geometry.map(({ x, y, z }) => toRenderer(x, y, z!));
+    const length = pts.slice(1).reduce((sum, p, i) => sum + p.distanceTo(pts[i]!), 0);
+    const top = pts.at(-1)!, uphill = top.clone().sub(pts.at(-2)!).normalize();
+    // The midday density turns a capacity of three into two walkers.
+    const dt = 1 / 60, crowd = buildCrowd(THREE, [edge], toRenderer, 3, new THREE.Texture(), crowdLanes.lanes,
+      "midday", [], undefined, [], false, 7, undefined, undefined, [
+        { id: edge.id, fraction: 9.91 / length, forward: true, offset: 0.27 },
+        { id: edge.id, fraction: 11 / length, forward: true, offset: -0.30 },
+      ]);
+    const mesh = named(crowd, "torso"), camera = new THREE.OrthographicCamera(-20, 20, 20, -20, 0.1, 50);
+    camera.position.copy(top).add(new THREE.Vector3(0, 20, 0.1));
+    camera.lookAt(top);
+    camera.updateMatrixWorld(true);
+    mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
+    const m = new THREE.Matrix4(), feet = new THREE.Vector3(), separation = trackSeparation(2);
+    const reached = [false, false], anchor = [0, 0], since = [0, 0];
+    let longest = 0, hidden = 0;
+    try {
+      expect(mesh.count).toBe(2);
+      for (let f = 0; f <= 8 / dt; f++) {
+        if (f) crowd.update(dt, f * dt);
+        for (let i = 0; i < 2; i++) {
+          mesh.getMatrixAt(i, m);
+          if (!m.elements[5]) { hidden++; continue; }
+          separation.sample(i, feet.setFromMatrixPosition(m), f * dt);
+          const remaining = -feet.sub(top).dot(uphill);
+          if (remaining < 1.25) reached[i] = true;
+          if (!f || Math.abs(remaining - anchor[i]!) >= 0.25) {
+            anchor[i] = remaining;
+            since[i] = f;
+          } else longest = Math.max(longest, (f - since[i]!) * dt);
+        }
+      }
+      expect(hidden).toBe(0);
+      expect(reached).toEqual([true, true]);
+      expect(separation.gap).toBeGreaterThanOrEqual(0.4);
+      expect(longest).toBeLessThanOrEqual(4);
+    } finally { crowd.dispose(); }
+  });
+
   it("keeps visible Exit 39 stair walkers moving while the desktop morning camera turns", () => {
     // Desktop morning preset (150 walkers, seed 7, 60 Hz). Repeated head-on group turns reversed walker 127 back
     // and forth here, holding it within 0.25 m of its spot for 6.1 s in view of the turned camera.
@@ -1097,14 +1143,181 @@ describe("ikebukuro crowd gate queues", () => {
     }
     return { off, rem };
   }
-  const build = (count: number) => {
+  const build = (count: number, network = edges, arrivals?: Parameters<typeof buildCrowd>[14]) => {
     // Identify the rendered instance's actual path. Clamping a cross-passage
     // to a gate spur gives every walker at the junction the same line position.
     vi.stubGlobal("location", { search: "?qaSceneQuery=1" });
     try {
-      return buildCrowd(THREE, edges, toRenderer, count, new THREE.Texture(), lanes, "morning", gateIds);
+      return buildCrowd(THREE, network, toRenderer, count, new THREE.Texture(), lanes, "morning", gateIds,
+        undefined, [], false, 7, undefined, undefined, arrivals);
     } finally { vi.unstubAllGlobals(); }
   };
+
+  it.each(["g_jr_c1", "g_jr_c2"])("seeds %s in single file on the public side of the stop mark", (id) => {
+    // The two real approaches have opposite edge directions. With seed 7
+    // the third preferred start on Central 1 falls beyond the stop mark.
+    const gate = gateEdges.find(g => g.id === id)!;
+    const c = build(4, edges.filter(e => e.id === gate.edge));
+    const mesh = named(c, "torso"), m = new THREE.Matrix4();
+    try {
+      const line = [0, 1, 2, 3].map(i => {
+        mesh.getMatrixAt(i, m);
+        expect(m.elements[5]).toBeGreaterThan(0);
+        return project(gate, m.elements[12]!, m.elements[14]!).rem;
+      }).sort((a, b) => a - b);
+      expect(line[0]).toBeGreaterThanOrEqual(QUEUE_STOP_M - 1e-5);
+      for (let j = 1; j < line.length; j++) {
+        expect(line[j]! - line[j - 1]!).toBeGreaterThanOrEqual(QUEUE_GAP_M - 1e-5);
+      }
+    } finally { c.dispose(); }
+  });
+
+  it("lets Central 2 returns clear both pinches through the public morning queue", () => {
+    // scene.ts CENTRAL_ARRIVALS.morning.phone. With all exits in view a
+    // second wave turns back at the reader after about a minute. The
+    // default seeded start alone does not reproduce this conflict.
+    const gate = gateEdges.find(g => g.id === "g_jr_c2")!;
+    const count = 56, dt = 1 / 60;
+    const c = build(count, edges, [
+      { id: gate.edge, fraction: 0.175, forward: false, offset: 0.55 },
+      { id: gate.edge, fraction: 0.04, forward: true, offset: 0.76 },
+      { id: gate.edge, fraction: 0.345, forward: false, offset: 0.18 },
+      { id: gate.edge, fraction: 0.515, forward: false, offset: 0.74 },
+      { id: "c_mid__c_g2", fraction: 0.55, forward: true, offset: 0.6 },
+      { id: "c_g2__c_c", fraction: 0.3, forward: false, offset: 0.5 },
+      { id: "c_g2__c_c", fraction: 0.62, forward: false, offset: 0 },
+    ]);
+    const mesh = named(c, "torso"), m = new THREE.Matrix4();
+    const edgeAt = mesh.userData.instanceDataId as (i: number) => string;
+    const camera = new THREE.OrthographicCamera(-260, 260, 260, -260, 0.1, 360);
+    camera.position.set(0, 300, -70);
+    camera.lookAt(0, 0, -69.9);
+    camera.updateMatrixWorld(true);
+    mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
+    const lane = lanes[gate.edge]!, reader = gate.pts.at(-1)!;
+    const axis = gate.pts[0]!.clone().sub(reader).normalize();
+    const side = new THREE.Vector3(-axis.z, 0, axis.x);
+    const prev = Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0));
+    const anchor = new Float64Array(count), frames = new Int32Array(count);
+    const feet = new THREE.Vector3(), rel = new THREE.Vector3();
+    let longest = 0, jump = 0, overflow = 0, closest = Infinity, returns = 0, hidden = 0;
+    try {
+      for (let f = 0; f <= 75 / dt; f++) {
+        if (f) c.update(dt, f * dt);
+        for (let i = 0; i < count; i++) {
+          const last = prev[i]!;
+          if (edgeAt(i) !== gate.edge) { last.x = Infinity; continue; }
+          mesh.getMatrixAt(i, m);
+          if (!m.elements[5]) { hidden++; continue; }
+          feet.setFromMatrixPosition(m);
+          rel.copy(feet).sub(reader);
+          const s = rel.dot(axis), off = rel.dot(side);
+          const bin = Math.max(0, Math.min(lane.left.length - 1, Math.floor(s / lane.stepM)));
+          overflow = Math.max(overflow, -s, s - gate.total, -lane.left[bin]! - off, off - lane.right[bin]!);
+          for (let j = 0; j < i; j++) closest = Math.min(closest, feet.distanceTo(prev[j]!));
+          const outward = axis.x * m.elements[8]! + axis.z * m.elements[10]! > 0;
+          if (last.x !== Infinity) {
+            jump = Math.max(jump, feet.distanceTo(last));
+            if (outward && s >= gate.total - 0.1 && rel.copy(last).sub(reader).dot(axis) < gate.total - 0.1) returns++;
+          }
+          if (last.x === Infinity || !outward || Math.abs(s - anchor[i]!) >= 0.25) {
+            anchor[i] = s;
+            frames[i] = f;
+          } else longest = Math.max(longest, (f - frames[i]!) * dt);
+          last.copy(feet);
+        }
+      }
+      expect(returns).toBeGreaterThan(1);
+      expect(hidden).toBe(0);
+      expect(overflow).toBeLessThanOrEqual(0.001);
+      expect(closest).toBeGreaterThanOrEqual(QUEUE_GAP_M - 1e-5);
+      expect(longest).toBeLessThanOrEqual(4);
+      expect(jump).toBeLessThan(0.1);
+    } finally { c.dispose(); }
+  });
+
+  it("lets a returning Central 2 walker pass the inbound line without losing the gate gap", () => {
+    // At full visibility a walker turns back at the dead end. Recreate the
+    // head-on meeting on this 7 m spur before either can take a diagonal step.
+    const gate = gateEdges.find(g => g.id === "g_jr_c2")!;
+    const c = build(2, edges.filter(e => e.id === gate.edge), [
+      { id: gate.edge, fraction: 3.68 / gate.total, forward: false, offset: -0.9 },
+      { id: gate.edge, fraction: 2.60 / gate.total, forward: true, offset: 0.82 },
+    ]);
+    const mesh = named(c, "torso"), m = new THREE.Matrix4();
+    const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 40);
+    const end = gate.pts.at(-1)!;
+    camera.position.set(end.x, end.y + 12, end.z + 0.1);
+    camera.lookAt(end);
+    camera.updateMatrixWorld(true);
+    mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
+    const separation = trackSeparation(2), feet = new THREE.Vector3();
+    const remaining = [0, 0];
+    try {
+      for (let k = 0; k <= 180; k++) {
+        if (k) c.update(1 / 60, k / 60);
+        for (let i = 0; i < 2; i++) {
+          mesh.getMatrixAt(i, m);
+          expect(m.elements[5]).toBeGreaterThan(0);
+          separation.sample(i, feet.setFromMatrixPosition(m), k / 60);
+          remaining[i] = project(gate, feet.x, feet.z).rem;
+        }
+        if (!k) {
+          expect(remaining[0]).toBeCloseTo(3.68, 4);
+          expect(remaining[1]).toBeCloseTo(2.60, 4);
+        }
+      }
+      expect(separation.gap).toBeGreaterThanOrEqual(QUEUE_GAP_M - 1e-5);
+      expect(remaining[0]).toBeCloseTo(QUEUE_STOP_M, 4);
+      expect(remaining[1]).toBeGreaterThan(3.68);
+    } finally { c.dispose(); }
+  });
+
+  it("reserves separate JR Central 1 slots before the first update, even on opposite sides", () => {
+    const gate = gateEdges.find(g => g.id === "g_jr_c1")!;
+    const c = build(2, edges.filter(e => e.id === gate.edge), [
+      { id: gate.edge, fraction: 0.35, forward: true, offset: 0.8 },
+      { id: gate.edge, fraction: 0.35, forward: true, offset: -0.8 },
+    ]);
+    const mesh = named(c, "torso"), m = new THREE.Matrix4();
+    try {
+      const positions = [0, 1].map(i => {
+        mesh.getMatrixAt(i, m);
+        expect(m.elements[5]).toBeGreaterThan(0);
+        return project(gate, m.elements[12]!, m.elements[14]!).rem;
+      });
+      expect(Math.abs(positions[0]! - positions[1]!)).toBeGreaterThanOrEqual(QUEUE_GAP_M - 1e-5);
+    } finally { c.dispose(); }
+  });
+
+  it("waits for a longitudinal slot when turning into JR Central 1 beside another walker", () => {
+    const gate = gateEdges.find(g => g.id === "g_jr_c1")!;
+    const feeder = "c_mid__c_g2";
+    // Both real edges meet at c_mid. The first walker has just entered the
+    // spur on one side. The second approaches from the opposite side, with
+    // ample body clearance but too little room behind the first walker.
+    const c = build(2, edges.filter(e => e.id === gate.edge || e.id === feeder), [
+      { id: gate.edge, fraction: 0.01, forward: true, offset: 0.8 },
+      { id: feeder, fraction: 0.028, forward: false, offset: -0.8 },
+    ]);
+    const mesh = named(c, "torso"); // low tier: instance translation is the feet
+    const edgeAt = mesh.userData.instanceDataId as (i: number) => string;
+    const m = new THREE.Matrix4();
+    const remaining = (i: number) => {
+      mesh.getMatrixAt(i, m);
+      return project(gate, m.elements[12]!, m.elements[14]!).rem;
+    };
+    try {
+      expect([edgeAt(0), edgeAt(1)]).toEqual([gate.edge, feeder]);
+      for (let k = 1; k <= 60; k++) {
+        c.update(1 / 60, k / 60);
+        if (edgeAt(1) === gate.edge) {
+          expect(remaining(1) - remaining(0)).toBeGreaterThanOrEqual(QUEUE_GAP_M - 1e-5);
+        }
+      }
+      expect([edgeAt(0), edgeAt(1)]).toEqual([gate.edge, gate.edge]);
+    } finally { c.dispose(); }
+  });
 
   it("forms lines at gates, keeps the gap and holds each front for GATE_HOLD_S", () => {
     const count = 150;

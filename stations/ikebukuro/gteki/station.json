@@ -204,7 +204,7 @@
   "frame": "ENU",
   "datasetVersion": "ikebukuro-b1-slice5.5",
   "synthetic": false,
-  "generatedAt": "2026-12-16T20:17:00+00:00"
+  "generatedAt": "2026-12-16T20:18:00+00:00"
  },
  "sources": [
   {
@@ -332,6 +332,21 @@
    "retrievedAt": "2026-10-20T10:52:00Z",
    "datasetDate": "2022-01",
    "notes": "Used only to identify which PLATEAU openings are which named passage, exit or gate. No image, layout or pictogram is reproduced.",
+   "usage": "facts-only",
+   "decision": { "url": "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", "date": "2026-10-21" }
+  },
+  {
+   "id": "toshima-guide-2025-ja",
+   "title": "豊島区 池袋地下道マップ（2025年版、6–7ページ）",
+   "publisher": "豊島区",
+   "url": "https://www.city.toshima.lg.jp/documents/55773/3_guruttotoshima2025.pdf",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "attribution": "豊島区 3_guruttotoshima2025.pdf, PDF p.4 (facts only; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-17T05:18:00+09:00",
+   "datasetDate": null,
+   "notes": "ライセンスなし・事実のみ参照（複製なし）。Facts only (#26). PDF p.4 (printed pp.6–7) only: the name オレンジロード (Orange Road) and its place on the continuous public passage running south from the Central Passage along the west side of the JR block. Not geometry; positions come from PLATEAU. Not used for hours, gate positions or step-free access. No image, layout, pictogram or wording is reproduced.",
    "usage": "facts-only",
    "decision": { "url": "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", "date": "2026-10-21" }
   },
@@ -1235,7 +1250,7 @@
   },
   {
    "id": "gteki-ikb-catalog-0-1-0",
-   "title": "GTEki Ikebukuro station catalog 0.1.0 (Lane E): stair and escalator dressing, batch A (the 5 escalators), batch B (the 21 stair handrails) and batch C (the 61 stair nosing strips, merged under one shared AO atlas)",
+   "title": "GTEki Ikebukuro station catalog 0.1.0 (Lane E): stair and escalator dressing, batch A (the 5 escalators), batch B (the 22 stair handrails) and batch C (the 61 stair nosing strips, merged under one shared AO atlas)",
    "publisher": "GTEki contributors",
    "url": "https://github.com/nurockplayer/gteki/tree/main/stations/ikebukuro/scene",
    "license": {
@@ -1325,6 +1340,7 @@
     "kit/catalog/high/gteki_ik_stair_n6_r152_t332_w2609_nosing.glb": "b01aada7b3b978c7094af92901ae4fd665c0d11c2147d89934f2cdfe4b3d38f5",
     "kit/catalog/high/gteki_ik_stair_n6_r177_t260_w1471_nosing.glb": "2aaf56e6ee17473387659e874e56ab9a876a75738a5634920bf1931ff1ac15f5",
     "kit/catalog/high/gteki_ik_stair_n6_r180_t327_w6658_nosing.glb": "c98eb3b5cd548247bdf7bf509a58c7ce0049baa3708d69b157d130189e30e634",
+    "kit/catalog/high/gteki_ik_stair_n6_r180_t327_w6658_rails_post.glb": "ad2a5976ae17a6cee2e5dc44cf02203ee4e5867a6bd6764063315a3871e33638",
     "kit/catalog/high/gteki_ik_stair_n7_r145_t316_w2923_nosing.glb": "ae6aad5f28167f0f7045d37666c7eda0aa3804884364b16550a4dee9c5afd10c",
     "kit/catalog/high/gteki_ik_stair_n7_r164_t300_w2554_nosing.glb": "aed47478ecfd5822147648d8c9bb3e33653282b80017b897c69cff4bb0a0c390",
     "kit/catalog/high/gteki_ik_stair_n7_r171_t326_w4230_nosing.glb": "298076deed10b63e26029132a0e466aee4373076d5da525f120d15b687be2caf",
@@ -1406,7 +1422,7 @@
     "kit/catalog/low/atlas/escalator_ao.png": "ebc7637457c0f5faed0dce250b023a731c23feb9ce405fab63adc91d360d0f22",
     "kit/catalog/low/atlas/nosing_ao.png": "2a091a6ac2ee9b2fc6ad3024acd5380fa4cb78a7e7a8f18a7b2057db66b01ffe"
    },
-   "notes": "Visual only: never walkable, never a collider, never walk-graph or route evidence. The pieces are GTEki's own art; the catalogue entries that sized them are station-verified from the PLATEAU survey (scene/dressing_anchors.json). Provenance: kit main 7258e6b; catalog main 7258e6b stations/ikebukuro/scene/kit_catalog.json. Both tiers were built 119/119 (build, validate --require-occlusion 0 FAIL, Godot 119/119); full manifest sha256 ae50ce902c505c1b..., mobile 51b5b54b4160ca62.... Batch A copies the 5 escalator ids on both tiers (#703 dressed them on the phone tier from the station's own mobile build: every escalator placement lists `low` and `high`), batch B the 21 stair handrail ids on the desktop tier only: rails are drawn only on `main_route` flights and on `high`, so there is no phone rail copy. pipeline/sync_kit_catalog.py copies each file byte for byte after checking it against its tier's manifest (sha256 and bytes). Batch A's escalators and batch C's 61 stair nosing ids carry no per-id AO image and sample a packed AO atlas through TEXCOORD_1: `atlas/escalator_ao.png` on both tiers (1024x1536 desktop, 512x768 phone), `atlas/nosing_ao.png` on both tiers (batch C copies the nosing ids on both tiers). Atlas provenance: derived: packed from the per-id Cycles AO bakes of ../ike_catalog_cb3b29b.json/0.1.0 by tools/blender/ao_atlas.py; GTEki contributors."
+   "notes": "Visual only: never walkable, never a collider, never walk-graph or route evidence. The pieces are GTEki's own art; the catalogue entries that sized them are station-verified from the PLATEAU survey (scene/dressing_anchors.json). Provenance: kit main 7258e6b; catalog main 7258e6b stations/ikebukuro/scene/kit_catalog.json. The original tiers were built 119/119 (build, validate --require-occlusion 0 FAIL, Godot 119/119); full manifest sha256 ae50ce902c505c1b..., mobile 51b5b54b4160ca62.... Batch A copies the 5 escalator ids on both tiers (#703 dressed them on the phone tier from the station's own mobile build: every escalator placement lists `low` and `high`), batch B the 22 stair handrail ids on the desktop tier only: rails are drawn only on `main_route` flights and on `high`, so there is no phone rail copy. The original sync copied each file byte for byte after checking it against its tier's manifest (sha256 and bytes). Batch A's escalators and batch C's 61 stair nosing ids carry no per-id AO image and sample a packed AO atlas through TEXCOORD_1: `atlas/escalator_ao.png` on both tiers (1024x1536 desktop, 512x768 phone), `atlas/nosing_ao.png` on both tiers (batch C copies the nosing ids on both tiers). Atlas provenance: derived: packed from the per-id Cycles AO bakes of ../ike_catalog_cb3b29b.json/0.1.0 by tools/blender/ao_atlas.py; GTEki contributors. On 2026-12-17 JST, I7 added stair025 to the main-route set. Its high-only gteki_ik_stair_n6_r180_t327_w6658_rails_post was built separately with tools/blender/build.py from scene/kit_catalog.json in the full profile and copied unmodified (296420 bytes, SHA-256 checked against the build manifest)."
   },
   {
    "id": "sogo-seibu-ikebukuro-floorguide-2026-10",
@@ -1800,11 +1816,11 @@
   "summary": [
    {
     "lang": "en",
-    "text": "Routable (desk-verified against the PLATEAU 2023 survey geometry and official 2022/2026 maps; not field-verified; opening hours unknown): slice 1, the B1 Central Passage from the JR Central Gates east to Exits 27/34/35/36/37/42/43; slice 2, the passage along the JR east side to the South Passage east end and the south-east corridor to Exits 38/39/40/41; slice 3, the passage along the JR east side north to the North Passage (Exit 22, 東口（北）) and the passage between the Ikebukuro Shopping Park blocks to Exits 25/26/28/32/33; slice 4, the Central Passage west to the West Exit (西口) underground hall and its passages to Exits 10/11/15/17/18; slice 5, the South Passage west past the JR South Gate to the West Exit (South) hall (Exit 4, routed to the foot of its stairs, which are outside the survey) and the passage north to the West Exit hall; slice 6, the North Passage west via the JR North Gate approach to Exit 20a (West Exit North), the foot of the stairs to 20c and the passage to the western Central Passage. The rest of the PLATEAU B1 passage network is visible but not accessible (access unverified); access fences stop free walking there. Exits 4, 13, 20c and 36 are routed only to the foot of their stairs; the stairs themselves are not part of the route. Fare-paid concourses and platforms are not modelled."
+    "text": "Routable (desk-verified against the PLATEAU 2023 survey geometry and official 2022/2026 maps; not field-verified; opening hours unknown): slice 1, the B1 Central Passage from the JR Central Gates east to Exits 27/34/35/36/37/42/43; slice 2, the passage along the JR east side to the South Passage east end and the south-east corridor to Exits 38/39/40/41; slice 3, the passage along the JR east side north to the North Passage (Exit 22, 東口（北）) and the passage between the Ikebukuro Shopping Park blocks to Exits 25/26/28/32/33; slice 4, the Central Passage west to the West Exit (西口) underground hall and its passages to Exits 10/11/15/17/18; slice 5, the South Passage west past the JR South Gate to the West Exit (South) hall (Exit 4, routed to the foot of its stairs, which are outside the survey) and the passage north to the West Exit hall; slice 6, the North Passage west via the JR North Gate approach to Exit 20a (West Exit North), the foot of the stairs to 20c and the passage to the western Central Passage; slice 7, the east lane of Orange Road (オレンジロード) along the west side of the JR block, from the South Passage (west) to the Central Passage. The rest of the PLATEAU B1 passage network is visible but not accessible (access unverified); access fences stop free walking there. Exits 4, 13, 20c and 36 are routed only to the foot of their stairs; the stairs themselves are not part of the route. Fare-paid concourses and platforms are not modelled."
    },
    {
     "lang": "ja",
-    "text": "ルート案内対象（PLATEAU 2023年計測形状と公式案内図による机上検証。現地未確認、営業時間不明）：第1区画 中央通路（JR中央改札付近）から東側出口27・34・35・36・37・42・43；第2区画 JR東側通路から南通路東端、南東通路の出口38・39・40・41；第3区画 JR東側通路から北通路（出口22・東口（北））、池袋ショッピングパーク間の通路の出口25・26・28・32・33；第4区画 中央通路（西）から西口地下広場、出口10・11・15・17・18；第5区画 南通路（西）・JR南改札から西口（南）地下広場（出口4は計測範囲外の階段の下まで案内）、西口地下広場への通路；第6区画 北通路（西）・JR北改札前から西口（北）20a番出口・20c番出口の階段下、中央通路（西）への連絡通路。その他のB1地下通路は表示のみで立入不可（アクセス未確認のため、フェンスで進入を止めています）。出口4・13・20c・36は階段の下までの案内で、階段自体はルートに含まれません。改札内・ホームは未モデル化。"
+    "text": "ルート案内対象（PLATEAU 2023年計測形状と公式案内図による机上検証。現地未確認、営業時間不明）：第1区画 中央通路（JR中央改札付近）から東側出口27・34・35・36・37・42・43；第2区画 JR東側通路から南通路東端、南東通路の出口38・39・40・41；第3区画 JR東側通路から北通路（出口22・東口（北））、池袋ショッピングパーク間の通路の出口25・26・28・32・33；第4区画 中央通路（西）から西口地下広場、出口10・11・15・17・18；第5区画 南通路（西）・JR南改札から西口（南）地下広場（出口4は計測範囲外の階段の下まで案内）、西口地下広場への通路；第6区画 北通路（西）・JR北改札前から西口（北）20a番出口・20c番出口の階段下、中央通路（西）への連絡通路；第7区画 JR区画の西側のオレンジロード東側（南通路（西）〜中央通路）。その他のB1地下通路は表示のみで立入不可（アクセス未確認のため、フェンスで進入を止めています）。出口4・13・20c・36は階段の下までの案内で、階段自体はルートに含まれません。改札内・ホームは未モデル化。"
    }
   ],
   "areas": [
@@ -2672,6 +2688,44 @@
     ]
    },
    {
+    "id": "slice7-orange",
+    "floorId": "b1",
+    "status": "routable",
+    "label": [
+     {
+      "lang": "en",
+      "text": "Orange Road, east lane (South Passage to Central Passage)"
+     },
+     {
+      "lang": "ja",
+      "text": "オレンジロード東側（南通路〜中央通路）"
+     }
+    ],
+    "polygon": [
+     {
+      "x": -99.072,
+      "y": -39.131
+     },
+     {
+      "x": -96.776,
+      "y": -40.118
+     },
+     {
+      "x": -54.513,
+      "y": 58.182
+     },
+     {
+      "x": -56.81,
+      "y": 59.169
+     }
+    ],
+    "sourceIds": [
+     "plateau-ubld-13116",
+     "toshima-guide-2025-ja",
+     "toshima-underground-guide-2022"
+    ]
+   },
+   {
     "id": "plateau-b1-rest",
     "floorId": "b1",
     "status": "visual_only",
@@ -3038,11 +3092,11 @@
     "missingFact": [
      {
       "lang": "en",
-      "text": "Whether this surveyed passage is public (outside fare gates) or a JR-Tobu transfer concourse: the official map shows gate machines along its JR side and Tobu Central Gate 1 at its north end"
+      "text": "The east lane of Orange Road is routed (slice 7). Still unknown: where the JR and Tobu fare-gate lines beside it and Tobu Central Gate 1 sit in the PLATEAU geometry, and whether the rest of its width (the western lane and its ramp) is open outside the gates"
      },
      {
       "lang": "ja",
-      "text": "この計測された通路が改札外の公共通路か、JRと東武の乗り換え通路かが分かりません。公式案内図では、JR側に沿って改札機があり、北端に東武の中央1改札があります"
+      "text": "オレンジロードの東側はルート案内対象（第7区画）。並行するJRと東武の改札の並びと東武の中央1改札が計測データのどこにあたるか、残りの幅（西側の通路とスロープ）が改札外で通行できるかは分かりません"
      }
     ],
     "fieldWorkNeeded": [
@@ -3124,7 +3178,7 @@
     "gteki-ikb-catalog-0-1-0"
    ],
    "role": "visual",
-   "derivation": "PLATEAU CityGML LOD4.1 -> pipeline/extract_plateau_ubld.py (ENU) -> pipeline/blender_build_glb.py (triangulated, metric UV0); renderer frame (x, z, -y), identity transform; collision comes from per-mesh gteki_role tags (floor/stairs_ramps walkable; wall/barriers/transport collide), not from the asset role, because verified exit routes pass through door and portal panels; runtime variant assets/ikebukuro_b1_lit.glb (listed in files, not a second asset, so loaders that load every asset never stack both): the same geometry + generated ceiling LED fixtures (GTEki art direction, not surveyed) -> pipeline/blender_bake_lighting.py: second UV set (TEXCOORD_1) and a Cycles diffuse lightmap (assets/ikebukuro_b1_lightmap.webp / _2k.webp, gamma-2.2 encoded, scale in ikebukuro_b1_lit.meta.json). scene/scene.ts loads the lit variant and falls back to this GLB; kit/{high,low}/*.glb: Lane E kit pieces (see source gteki-kit-0-1-0) copied unmodified by pipeline/sync_kit.py and instanced by scene/kit.ts on the access-fence label stretches and, for the two column pieces, by scene/kit_columns.ts as sleeves on the PLATEAU column footprints in scene/columns.json (finish generic, not surveyed), visual only, no colliders; gteki_gate_array_2 (kit/{high,low}/): ONE generic array per node at g_jr_c1, g_jr_c2 and g_jr_s, anchored on the node with its aisles along the verified edge's arriving direction, visual only, no colliders, not in the walk graph. 「代表性擺設，通道數與方向未驗證」 / \"representative placement; aisle count and orientation unverified\": the aisle count, direction and side are guesses, not a surveyed layout; scene/kit_signs.ts stretches the generic sign frame around the existing sign faces; presentation only, never walkable or colliders; kit/catalog/{high,low}/<id>.glb: Lane E station-catalog GLBs (see source gteki-ikb-catalog-0-1-0) copied by pipeline/sync_kit_catalog.py and instanced by scene/kit_catalog_loader.ts on the surveyed stair and escalator anchors of scene/kit_placements.json (batch A: the 5 escalators; batch B: the 21 stair handrails of the main_route flights; batch C: the 61 stair nosings; desktop tier, plus batches A and C on the phone tier), visual only, no colliders, not in the walk graph; placed and sized from the surveyed PLATEAU stair and escalator geometry, but the handrail and escalator-housing designs are generic GTEki art, not a survey of the real fittings",
+   "derivation": "PLATEAU CityGML LOD4.1 -> pipeline/extract_plateau_ubld.py (ENU) -> pipeline/blender_build_glb.py (triangulated, metric UV0); renderer frame (x, z, -y), identity transform; collision comes from per-mesh gteki_role tags (floor/stairs_ramps walkable; wall/barriers/transport collide), not from the asset role, because verified exit routes pass through door and portal panels; runtime variant assets/ikebukuro_b1_lit.glb (listed in files, not a second asset, so loaders that load every asset never stack both): the same geometry + generated ceiling LED fixtures (GTEki art direction, not surveyed) -> pipeline/blender_bake_lighting.py: second UV set (TEXCOORD_1) and a Cycles diffuse lightmap (assets/ikebukuro_b1_lightmap.webp / _2k.webp, gamma-2.2 encoded, scale in ikebukuro_b1_lit.meta.json). scene/scene.ts loads the lit variant and falls back to this GLB; kit/{high,low}/*.glb: Lane E kit pieces (see source gteki-kit-0-1-0) copied unmodified by pipeline/sync_kit.py and instanced by scene/kit.ts on the access-fence label stretches and, for the two column pieces, by scene/kit_columns.ts as sleeves on the PLATEAU column footprints in scene/columns.json (finish generic, not surveyed), visual only, no colliders; gteki_gate_array_2 (kit/{high,low}/): ONE generic array per node at g_jr_c1, g_jr_c2 and g_jr_s, anchored on the node with its aisles along the verified edge's arriving direction, visual only, no colliders, not in the walk graph. 「代表性擺設，通道數與方向未驗證」 / \"representative placement; aisle count and orientation unverified\": the aisle count, direction and side are guesses, not a surveyed layout; scene/kit_signs.ts stretches the generic sign frame around the existing sign faces; presentation only, never walkable or colliders; kit/catalog/{high,low}/<id>.glb: Lane E station-catalog GLBs (see source gteki-ikb-catalog-0-1-0) copied from verified build outputs and instanced by scene/kit_catalog_loader.ts on the surveyed stair and escalator anchors of scene/kit_placements.json (batch A: the 5 escalators; batch B: the 22 stair handrails of the main_route flights; batch C: the 61 stair nosings; desktop tier, plus batches A and C on the phone tier), visual only, no colliders, not in the walk graph; placed and sized from the surveyed PLATEAU stair and escalator geometry, but the handrail and escalator-housing designs are generic GTEki art, not a survey of the real fittings",
    "derivationSummary": [
     {
      "lang": "ja",
@@ -3236,6 +3290,7 @@
     "kit/catalog/high/gteki_ik_stair_n6_r152_t332_w2609_nosing.glb",
     "kit/catalog/high/gteki_ik_stair_n6_r177_t260_w1471_nosing.glb",
     "kit/catalog/high/gteki_ik_stair_n6_r180_t327_w6658_nosing.glb",
+    "kit/catalog/high/gteki_ik_stair_n6_r180_t327_w6658_rails_post.glb",
     "kit/catalog/high/gteki_ik_stair_n7_r145_t316_w2923_nosing.glb",
     "kit/catalog/high/gteki_ik_stair_n7_r164_t300_w2554_nosing.glb",
     "kit/catalog/high/gteki_ik_stair_n7_r171_t326_w4230_nosing.glb",
@@ -3418,6 +3473,7 @@
     "sogo-seibu-ikebukuro-floorguide-2026-10",
     "tobu-dept-ikebukuro-2026-10-B2F",
     "tokyometro-ikebukuro-yardmap-2026-03",
+    "toshima-guide-2025-ja",
     "toshima-terminal-sign-guideline-draft-v1.3",
     "toshima-underground-guide-2022"
    ],
@@ -3443,6 +3499,7 @@
     "sogo-seibu-ikebukuro-floorguide-2026-10",
     "tobu-dept-ikebukuro-2026-10-B2F",
     "tokyometro-ikebukuro-yardmap-2026-03",
+    "toshima-guide-2025-ja",
     "toshima-terminal-sign-guideline-draft-v1.3",
     "toshima-underground-guide-2022"
    ],
@@ -3465,6 +3522,7 @@
     "esola-ikebukuro-floorguide-2026-10",
     "plateau-ubld-13116",
     "tokyometro-ikebukuro-yardmap-2026-03",
+    "toshima-guide-2025-ja",
     "toshima-terminal-sign-guideline-draft-v1.3",
     "toshima-underground-guide-2022"
    ],
@@ -3477,6 +3535,7 @@
    "sourceIds": [
     "plateau-ubld-13116",
     "tokyometro-ikebukuro-yardmap-2026-03",
+    "toshima-guide-2025-ja",
     "toshima-underground-guide-2022"
    ],
    "modified": true,
@@ -3506,6 +3565,7 @@
    "sourceIds": [
     "plateau-ubld-13116",
     "tokyometro-ikebukuro-yardmap-2026-03",
+    "toshima-guide-2025-ja",
     "toshima-underground-guide-2022"
    ],
    "modified": true,

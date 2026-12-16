@@ -10,7 +10,7 @@ import { buildTripTable, pickDestination, queueLimit } from "./crowd-trips.ts";
 import type { TimeBand } from "./time-band.ts";
 
 interface P3 { x: number; y: number; z: number | null }
-interface Edge { id: string; from: string; to: string; verification: string; geometry: P3[] }
+interface Edge { id: string; from: string; to: string; verification: string; geometry: P3[]; steps?: boolean; mode?: string }
 
 /** cum: 3D arc length (walking speed); hcum: horizontal distance, the axis crowd_lanes.json is sampled on. */
 interface Path { pts: THREE_NS.Vector3[]; cum: number[]; hcum: number[]; length: number; from: string; to: string; lane?: Lane }
@@ -30,20 +30,37 @@ export interface Lane {
 const LANE_SHOULDER_M = 0.2;
 /** Signed lanes: lateral metres a bound may move per horizontal metre walked. */
 const LANE_EASE = 0.35;
+/**
+ * Measured station lanes (Ikebukuro: multi-interval, unsigned, on a positive TP floor, excluding steps; 2026-12-17 JST).
+ * A pinch interval narrows the bound at LANE_PINCH_EASE per metre instead of in one step. Near a corner (a polyline vertex,
+ * or the node joining another path) the centre keeps within CORNER_JUMP_M / (2 sin(turn / 2)) of the line, widening by
+ * CORNER_EASE per metre away from it, so switching segment or path moves a drawn walker by at most CORNER_JUMP_M.
+ */
+const LANE_PINCH_EASE = 0.8, CORNER_EASE = 0.8, CORNER_JUMP_M = 0.06;
+/** Measured lanes: lateral speed limit of a drawn walker (m/s; walkcurve17, 2026-12-17 JST). Bounds still win when they
+ * tighten, which they do at LANE_PINCH_EASE / CORNER_EASE per metre, so a relaxing bound, a cap that stops applying, a turn
+ * back or a sidestep moves a walker sideways at most this fast instead of in one frame. */
+const LANE_SLEW_MPS = 1.2;
+/** A polyline segment is level when it rises no more than the graph's 1 mm z precision (plus rounding) at under 0.5 %. */
+const LEVEL_RISE_M = 1.5e-3;
+const cornerCap = (ax: number, az: number, bx: number, bz: number) => {
+  const sinHalf = Math.sqrt(Math.max(0, (1 - (ax * bx + az * bz)) / 2));
+  return sinHalf > 1e-6 && Number.isFinite(sinHalf) ? CORNER_JUMP_M / (2 * sinHalf) : Infinity;
+};
 
 /**
  * Signed-lane centre bound on one side at horizontal distance `along`: the lowest of every interval's clearance less the
  * shoulder, each raised by LANE_EASE per metre between `along` and that interval. Never above the current interval's own
  * clearance less the shoulder, and continuous along the path (no step when an interval changes).
  */
-function signedLaneBound(values: readonly number[], stepM: number, k: number, along: number) {
+function signedLaneBound(values: readonly number[], stepM: number, k: number, along: number, ease = LANE_EASE) {
   let bound = values[k]! - LANE_SHOULDER_M;
   for (const step of [-1, 1]) {
     for (let j = k + step; j >= 0 && j < values.length; j += step) {
       const gap = Math.max(0, step < 0 ? along - (j + 1) * stepM : j * stepM - along);
       // Clearances are never negative, so no farther interval can bound tighter than -shoulder + ease * gap.
-      if (LANE_EASE * gap - LANE_SHOULDER_M >= bound) break;
-      bound = Math.min(bound, values[j]! - LANE_SHOULDER_M + LANE_EASE * gap);
+      if (ease * gap - LANE_SHOULDER_M >= bound) break;
+      bound = Math.min(bound, values[j]! - LANE_SHOULDER_M + ease * gap);
     }
   }
   return bound;
@@ -58,6 +75,8 @@ interface Agent {
   retreat: number;
   /** Rendered heading while easing into a traffic turn. */
   turnHeading?: number;
+  /** Corner cap (see CORNER_JUMP_M) at the node this walker joined `path` from (its `from` end when `forward`), either way along it. */
+  bend?: { path: number; forward: boolean; cap: number };
   /** Node this commuter is walking to (a dead-end), or null when it has no onward route to one. */
   dest: string | null;
   /** Seconds spent standing at the front of a gate line this visit. */
@@ -69,6 +88,9 @@ interface Agent {
 /** Gate queue (#627): stop this far short of the gate, keep this gap to the person ahead, hold this long. */
 export const QUEUE_STOP_M = 1.0;
 export const QUEUE_GAP_M = 0.7;
+// Centreline clearance for two walkers following opposite sides of a
+// pinch. The nearest point may be along the taper, not directly across.
+const PASSING_LANES_M = QUEUE_GAP_M * Math.hypot(1, LANE_PINCH_EASE);
 export const GATE_HOLD_S = 4;
 export const QUEUE_MAX = 6;
 /** A queueing walker settles onto a planted gait within this long (s). */
@@ -228,7 +250,7 @@ function plantedPhase(phase: number): number {
 // sole vertices of the shoe geometry in use (low and high quality differ), as (z, y) pairs relative to the ankle
 // in the flat-foot pose; toe points to +Z.
 /** Ankle displacement (from its flat-foot position) that puts the lowest sole vertex on the floor, fixed in z, at pitch th (toes up positive). */
-function pivotOffset(th: number, sole: Float64Array, out: { dy: number; dz: number }) {
+function pivotOffset(th: number, sole: Float64Array, out: { dy: number; dz: number; z0?: number }) {
   const c = Math.cos(th), s = Math.sin(th);
   let low = Infinity, z0 = 0, z1 = 0;
   for (let k = 0; k < sole.length; k += 2) {
@@ -238,6 +260,7 @@ function pivotOffset(th: number, sole: Float64Array, out: { dy: number; dz: numb
   }
   out.dy = -ANKLE_H - low;
   out.dz = z0 - z1;
+  out.z0 = z0; // the contact vertex, at ft.f + z0 along the floor
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -800,7 +823,9 @@ export function buildCrowd(
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
   const ambientCount = maxCount === 0 ? 0 : Math.max(1, Math.round(maxCount * preset.density));
   const count = ambientCount + dressing.length;
-  const paths: (Path & { id: string; flatAbove: boolean })[] = [];
+  // measured: see LANE_PINCH_EASE; level[k]: segment k (pts[k] to pts[k + 1]) is level; caps[k]: corner cap at vertex k.
+  // sloped: a walk/ramp edge with a non-level segment; its feet stand on the polyline floor at their own XY.
+  const paths: (Path & { id: string; flatAbove: boolean; measured: boolean; level: boolean[]; caps: number[]; sloped: boolean })[] = [];
   for (const e of edges) {
     if (e.verification !== "verified" || e.geometry.some((p) => p.z === null)) continue;
     const pts = e.geometry.map((p) => toRenderer(p.x, p.y, p.z as number));
@@ -810,7 +835,15 @@ export function buildCrowd(
       cum.push(cum[i - 1]! + b.distanceTo(a));
       hcum.push(hcum[i - 1]! + Math.hypot(b.x - a.x, b.z - a.z));
     }
-    if (cum[cum.length - 1]! > 1) paths.push({ id: e.id, pts, cum, hcum, flatAbove: pts[0]!.y > 0 && pts.every(pt => pt.y === pts[0]!.y), length: cum[cum.length - 1]!, from: e.from, to: e.to, lane: lanes[e.id] });
+    const lane = lanes[e.id], h = (k: number) => hcum[k + 1]! - hcum[k]!;
+    const caps = pts.map((b, k) => k && k < pts.length - 1 && h(k - 1) > 1e-6 && h(k) > 1e-6 ? cornerCap((b.x - pts[k - 1]!.x) / h(k - 1), (b.z - pts[k - 1]!.z) / h(k - 1),
+      (pts[k + 1]!.x - b.x) / h(k), (pts[k + 1]!.z - b.z) / h(k)) : Infinity);
+    if (cum[cum.length - 1]! > 1) paths.push({ id: e.id, pts, cum, hcum, flatAbove: pts[0]!.y > 0 && pts.every(pt => pt.y === pts[0]!.y), length: cum[cum.length - 1]!, from: e.from, to: e.to, lane,
+      // A gate approach also meets a corner at its public end. Stair
+      // flights retain their own single-file yielding at narrow landings.
+      measured: !!lane && !lane.signed && lane.left.length > 1 && pts.every(pt => pt.y > 0) && !e.steps,
+      level: pts.slice(1).map((b, k) => Math.abs(b.y - pts[k]!.y) <= Math.min(LEVEL_RISE_M, 0.005 * h(k))), caps,
+      sloped: (e.mode === "walk" || e.mode === "ramp") && pts.some((b, k) => k > 0 && h(k - 1) > 1e-6 && b.y !== pts[k - 1]!.y) });
   }
   const byNode = new Map<string, number[]>();
   paths.forEach((p, i) => {
@@ -829,7 +862,7 @@ export function buildCrowd(
   const tr = rng(0x627d3e5);
 
   // Gate queues: a gate is a dead-end node whose single path carries everyone heading through it.
-  interface GateLine { id: string; path: number; agents: number[]; rems: number[] }
+  interface GateLine { id: string; path: number; agents: number[]; rems: number[]; occupied: boolean; twoWay: boolean }
   const gateLines: GateLine[] = [];
   const gateIndex = new Map<string, number>();
   const pathGate = new Int32Array(paths.length).fill(-1);
@@ -838,9 +871,21 @@ export function buildCrowd(
     if (at?.length !== 1 || gateIndex.has(id)) continue;
     gateIndex.set(id, gateLines.length);
     pathGate[at[0]!] = gateLines.length;
-    gateLines.push({ id, path: at[0]!, agents: [], rems: [] });
+    gateLines.push({ id, path: at[0]!, agents: [], rems: [], occupied: false, twoWay: false });
   }
   const entrances = deadEnds.filter(exit => pathGate[exit.path]! < 0);
+  /** Horizontal unit direction walking along path k away from (out) or into `node`. */
+  const endDir = (k: number, node: string, out: boolean) => {
+    const { pts, hcum } = paths[k]!, n = pts.length, atFrom = paths[k]!.from === node;
+    const a = atFrom ? pts[0]! : pts[n - 2]!, b = atFrom ? pts[1]! : pts[n - 1]!, len = Math.max(1e-9, atFrom ? hcum[1]! : hcum[n - 1]! - hcum[n - 2]!);
+    const sign = atFrom === out ? 1 : -1;
+    return [sign * (b.x - a.x) / len, sign * (b.z - a.z) / len] as const;
+  };
+  /** Corner cap where a walker on path `from` reaches `node` and walks on along path `to`. */
+  const turnCap = (from: number, to: number, node: string) => {
+    const [ax, az] = endDir(from, node, false), [bx, bz] = endDir(to, node, true);
+    return cornerCap(ax, az, bx, bz);
+  };
 
   /** Pick the destination for the node ahead of `a`, from the node ahead and the one behind. */
   function setDest(a: Agent) {
@@ -1374,8 +1419,25 @@ export function buildCrowd(
     return -1;
   }
 
-  function movementBlocker(i: number, path: number, from: THREE_NS.Vector3) {
+  // The lateral room to pass at a junction cannot buy a second place in
+  // the same gate slot. Reserve longitudinal space even before the next
+  // collectGateLines, including the dense fallback during initial placement.
+  function gateSlotBlocker(i: number, path: number, s: number) {
+    if (pathGate[path]! < 0) return -1;
+    for (let j = 0; j < ambientCount; j++) {
+      if (j === i || walkerPositions[j]!.x === Infinity) continue;
+      const other = agents[j]!;
+      if (other.path === path && Math.abs(s - other.s) < QUEUE_GAP_M) return j;
+    }
+    return -1;
+  }
+
+  function movementBlocker(i: number, path: number, from: THREE_NS.Vector3, joining = false) {
     if (pathGate[path]! >= 0) {
+      if (joining) {
+        const occupied = gateSlotBlocker(i, path, agents[i]!.s);
+        if (occupied >= 0) return occupied;
+      }
       for (let j = 0; j < ambientCount; j++) {
         if (j === i || agents[j]!.path !== path) continue;
         const other = walkerPositions[j]!;
@@ -1439,9 +1501,18 @@ export function buildCrowd(
     dir.subVectors(p.pts[i]!, p.pts[i - 1]!).setY(0).normalize();
   }
 
+  function levelAt(p: (typeof paths)[number], s: number) {
+    let i = 1;
+    while (i < p.cum.length - 1 && p.cum[i]! < s) i++;
+    return p.level[i - 1]!;
+  }
+
+  /** Last drawn feet of the walker being stepped (null while spawning, relocated or hidden): see LANE_SLEW_MPS. */
+  let slewFrom: THREE_NS.Vector3 | null = null;
   function sampleWalker(p: Path, a: Agent, s: number, obstacle: PassingObstacle | null, lastOffset: number, dt: number,
     pathIndex = a.path, forward = a.forward) {
     sample(p, s);
+    const measured = (p as (typeof paths)[number]).measured;
     if (!forward) dir.negate();
     side.crossVectors(dir, up);
     let off = -0.3 + a.offset * 0.4;
@@ -1454,17 +1525,48 @@ export function buildCrowd(
       // Lane bounds use horizontal distance, and leave room for shoulders.
       const k = Math.min(p.lane.left.length - 1, Math.floor(along / p.lane.stepM));
       const signed = p.lane.signed;
-      const left = signed ? signedLaneBound(p.lane.left, p.lane.stepM, k, along) : Math.max(0, p.lane.left[k]! - LANE_SHOULDER_M);
-      const right = signed ? signedLaneBound(p.lane.right, p.lane.stepM, k, along) : Math.max(0, p.lane.right[k]! - LANE_SHOULDER_M);
+      const left = signed ? signedLaneBound(p.lane.left, p.lane.stepM, k, along)
+        : Math.max(0, measured ? signedLaneBound(p.lane.left, p.lane.stepM, k, along, LANE_PINCH_EASE) : p.lane.left[k]! - LANE_SHOULDER_M);
+      const right = signed ? signedLaneBound(p.lane.right, p.lane.stepM, k, along)
+        : Math.max(0, measured ? signedLaneBound(p.lane.right, p.lane.stepM, k, along, LANE_PINCH_EASE) : p.lane.right[k]! - LANE_SHOULDER_M);
       min = forward ? -left : -right;
       max = forward ? right : left;
+      if (measured) {
+        // Corners: every inner vertex, the node ahead (the path this walker's trip takes on, else the sharpest choice
+        // there) and the node it joined this path from.
+        const caps = (p as (typeof paths)[number]).caps, end = p.hcum[p.hcum.length - 1]!, node = forward ? p.to : p.from;
+        let cap = Infinity, ahead = Infinity;
+        for (let v = 1; v < caps.length - 1; v++) cap = Math.min(cap, caps[v]! + CORNER_EASE * Math.abs(along - p.hcum[v]!));
+        const wanted = a.dest === null ? undefined : table.row(a.dest)?.next.get(node);
+        if (wanted !== undefined && wanted !== pathIndex) ahead = turnCap(pathIndex, wanted, node);
+        else for (const q of byNode.get(node) ?? []) if (q !== pathIndex) ahead = Math.min(ahead, turnCap(pathIndex, q, node));
+        cap = Math.min(cap, ahead + CORNER_EASE * (forward ? end - along : along));
+        if (a.bend?.path === pathIndex) cap = Math.min(cap, a.bend.cap + CORNER_EASE * (a.bend.forward ? along : end - along));
+        min = Math.max(min, -cap);
+        max = Math.min(max, cap);
+      }
+    }
+    // The spare side of a gate spur can change along a queue
+    // (Central 2 narrows on the left at the reader and on the right at
+    // the junction). Reserve room on the opposite side for walkers
+    // coming back out when the gate stays in view. Offsets are in each
+    // walker's own frame. At a pinch, the measured bounds still win.
+    const twoWay = gateHere >= 0 && (gateLines[gateHere]!.twoWay || (forward ? p.from : p.to) === gateLines[gateHere]!.id);
+    if (measured && twoWay && dt > 0) {
+      off = Math.max(off, (min + max + PASSING_LANES_M) / 2);
     }
     off = clamp(off, min, max);
     let desired = off;
     for (const staged of stagedByPath.get(p) ?? []) desired = bypassOffset(staged, desired, min, max);
     const shift = obstacle ? bypassOffset(obstacle, desired, min, max) - off : desired !== off ? desired - off
       : Math.sign(lastOffset) * Math.max(0, Math.abs(lastOffset) - dt * 1.15);
-    const placed = clamp(off + shift, min, max);
+    let placed = clamp(off + shift, min, max);
+    // Ease into the return lane at a dead end instead of popping across
+    // the queue in one frame. Bounds still take precedence at corners.
+    if (measured && (gateHere < 0 || twoWay) && slewFrom && dt > 0 && !obstacle && desired === off) {
+      const was = (slewFrom.x - pos.x) * side.x + (slewFrom.z - pos.z) * side.z;
+      placed = clamp(clamp(placed, was - LANE_SLEW_MPS * dt, was + LANE_SLEW_MPS * dt), min, max);
+    }
     pos.addScaledVector(side, placed);
     return placed - off;
   }
@@ -1505,7 +1607,28 @@ export function buildCrowd(
   const mHipsL = new THREE.Matrix4(), mHips = new THREE.Matrix4(), mHipsInv = new THREE.Matrix4(), mChest = new THREE.Matrix4(), mHead = new THREE.Matrix4();
   const mT = new THREE.Matrix4(), mA = new THREE.Matrix4(), mB = new THREE.Matrix4(), mC = new THREE.Matrix4();
   const ftL: FootSample = { f: 0, lift: 0, pitch: 0 }, ftR: FootSample = { f: 0, lift: 0, pitch: 0 };
-  const gnd = { dy: 0, dz: 0 };
+  const gnd = { dy: 0, dz: 0, z0: 0 };
+  // Sole extent (shoe frame z, toe +Z) and per-foot floor under the sole: [contact rise, slope pitch] in body units.
+  let soleZ0 = Infinity, soleZ1 = -Infinity;
+  for (let k = 0; k < geo.solePts.length; k += 2) { soleZ0 = Math.min(soleZ0, geo.solePts[k]!); soleZ1 = Math.max(soleZ1, geo.solePts[k]!); }
+  const footFloor = new Float64Array(4);
+  /** World floor rise (m) from the walker's point at arc s on p to the point (ox, oz) metres away horizontally, read off the
+   * polyline's own elevation at that point's projected horizontal distance (the floor the walker is drawn on, extended with
+   * the end segments' grade past either end). */
+  function floorRise(p: Path, s: number, ox: number, oz: number) {
+    const { pts, cum, hcum } = p, n = pts.length;
+    let i = 1;
+    while (i < n - 1 && cum[i]! < s) i++;
+    const a = pts[i - 1]!, b = pts[i]!, hl = hcum[i]! - hcum[i - 1]!;
+    if (hl < 1e-6) return 0;
+    const t = clamp((s - cum[i - 1]!) / Math.max(1e-6, cum[i]! - cum[i - 1]!), 0, 1);
+    const h = hcum[i - 1]! + t * hl + (ox * (b.x - a.x) + oz * (b.z - a.z)) / hl;
+    let j = i;
+    while (j < n - 1 && h > hcum[j]!) j++;
+    while (j > 1 && h < hcum[j - 1]!) j--;
+    const c = pts[j - 1]!, d = pts[j]!;
+    return c.y + (d.y - c.y) * (h - hcum[j - 1]!) / Math.max(1e-6, hcum[j]! - hcum[j - 1]!) - (a.y + t * (b.y - a.y));
+  }
   const d3 = new THREE.Vector3(), u3 = new THREE.Vector3(), n3 = new THREE.Vector3(), t3 = new THREE.Vector3();
   const xAx = new THREE.Vector3(), yAx = new THREE.Vector3(), zAx = new THREE.Vector3();
   let clock = 0;
@@ -1553,7 +1676,7 @@ export function buildCrowd(
 
   const qThigh = new THREE.Quaternion(), qKnee = new THREE.Quaternion(), qFoot = new THREE.Quaternion(), qHipsL = new THREE.Quaternion();
 
-  function pose(i: number, a: Agent, L: Look, bodyBase: THREE_NS.Matrix4, paused: boolean, glanceDown: number, crouch: number, life: number) {
+  function pose(i: number, a: Agent, L: Look, bodyBase: THREE_NS.Matrix4, paused: boolean, glanceDown: number, crouch: number, life: number, ground: Path | null) {
     const cyc = a.phase / TAU, ph = cyc - Math.floor(cyc);
     const standing = paused || a.speed === 0;
     if (standing) {
@@ -1562,6 +1685,21 @@ export function buildCrowd(
     } else {
       sampleFoot(ph, L.stride, ftL);
       sampleFoot(ph + 0.5, L.stride, ftR);
+    }
+    // Each planted sole rests on the floor under its own heel and toe (the chord between them: exact on a plane, a
+    // few mm under a ridge), not on a level plane through the walker's point, which put soles ±1.5 cm off a 7 % ramp.
+    footFloor.fill(0);
+    if (ground) {
+      const e = bodyBase.elements;
+      for (let sd = 0; sd < 2; sd++) {
+        const ft = sd === 0 ? ftL : ftR, x = (sd === 0 ? 1 : -1) * 0.095;
+        pivotOffset(ft.pitch, geo.solePts, gnd);
+        const zH = ft.f + soleZ0, zT = ft.f + soleZ1, ox = x * e[0]!, oz = x * e[2]!;
+        const rH = floorRise(ground, a.s, ox + zH * e[8]!, oz + zH * e[10]!) / L.sh;
+        const g = (floorRise(ground, a.s, ox + zT * e[8]!, oz + zT * e[10]!) / L.sh - rH) / (soleZ1 - soleZ0);
+        footFloor[sd * 2] = rH + g * (gnd.z0 - soleZ0);
+        footFloor[sd * 2 + 1] = Math.atan(g);
+      }
     }
     const F = (L.stride * BETA) / 2;
     const fl = ftL.f / F; // fore-aft fraction of the left foot, ~ -1 (back) .. 1 (front)
@@ -1577,7 +1715,8 @@ export function buildCrowd(
     const twist = 0.11 * (0.8 + 0.4 * frac(seed * 11.3)) * drive;
 
     // pelvis: bob, sway towards the stance foot, roll, counter-rotating yaw; standing, a slow weight shift
-    const hipsY = standing ? ANKLE_H - THIGH_DY + (L_THIGH + L_SHIN) * 0.992 : 0.918 + 0.026 * bob - L.stoop * 0.12;
+    // A foot planted below the walker's point (behind it uphill, ahead downhill) lowers the pelvis with it, so the leg still reaches.
+    const hipsY = (standing ? ANKLE_H - THIGH_DY + (L_THIGH + L_SHIN) * 0.992 : 0.918 + 0.026 * bob - L.stoop * 0.12) + Math.min(0, footFloor[0]!, footFloor[2]!);
     loc(mHipsL, 0.012 * stanceSide + 0.014 * shift, hipsY - RUB_DROP * crouch - 0.006 * idle, -RUB_HIP_BACK * crouch,
       0.02, -0.075 * fl, 0.035 * stanceSide + 0.03 * shift);
     mHips.multiplyMatrices(bodyBase, mHipsL);
@@ -1636,11 +1775,13 @@ export function buildCrowd(
       const s = sd === 0 ? 1 : -1;
       const ft = sd === 0 ? ftL : ftR;
       pivotOffset(ft.pitch, geo.solePts, gnd);
-      vp.set(s * 0.095, ANKLE_H + gnd.dy + ft.lift, ft.f + gnd.dz).applyMatrix4(mHipsInv);
+      // The ankle sits off its contact vertex as on a level floor, turned with the floor's slope (zero off slopes).
+      const th = footFloor[sd * 2 + 1]!, c = Math.cos(th), sn = Math.sin(th), vz = gnd.dz - gnd.z0, vy = ANKLE_H + gnd.dy;
+      vp.set(s * 0.095, footFloor[sd * 2]! + vy * c + vz * sn + ft.lift, ft.f + gnd.z0 + vz * c - vy * sn).applyMatrix4(mHipsInv);
       const flex = legIK(s, vp.x, vp.y, vp.z, qThigh);
       qKnee.setFromAxisAngle(axisX, flex);
       // foot orientation in the body frame: toe-out yaw * pitch; expressed relative to the shin
-      eul.set(-ft.pitch, s * 0.1, 0, "YXZ");
+      eul.set(-ft.pitch - th, s * 0.1, 0, "YXZ");
       qb.setFromEuler(eul);
       qa.copy(qHipsL).multiply(qThigh).multiply(qKnee).invert();
       qFoot.multiplyQuaternions(qa, qb);
@@ -1671,11 +1812,24 @@ export function buildCrowd(
   let queued = 0;
 
   function collectGateLines() {
-    for (const gl of gateLines) { gl.agents.length = 0; gl.rems.length = 0; }
+    for (const gl of gateLines) {
+      // Keep the same line until the approach empties. Otherwise everyone
+      // standing still would slide back as soon as the returner left.
+      if (!gl.occupied) gl.twoWay = false;
+      gl.occupied = false;
+      gl.agents.length = gl.rems.length = 0;
+    }
     lineOf.fill(-1);
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i]!;
-      if (walkerPositions[i]!.x === Infinity || a.through || a.dest === null) continue;
+      if (walkerPositions[i]!.x === Infinity) continue;
+      const gate = pathGate[a.path]!;
+      if (gate >= 0) {
+        const line = gateLines[gate]!;
+        line.occupied = true;
+        if ((a.forward ? paths[a.path]!.from : paths[a.path]!.to) === line.id) line.twoWay = true;
+      }
+      if (a.through || a.dest === null) continue;
       const gi = gateIndex.get(a.dest);
       if (gi === undefined) continue;
       const gl = gateLines[gi]!;
@@ -1713,7 +1867,7 @@ export function buildCrowd(
         const s = path.length * start.fraction;
         a.offset = (start.offset + 0.3) / 0.4; // inverse of sampleWalker's lane preference
         sampleWalker(path, a, s, null, 0, 0, k, start.forward);
-        if (blocker(i, 1.05) < 0 && clearanceSq(pos, reaction, stagedByPath.get(path)) >= REPLY_CLEARANCE_M ** 2) {
+        if (gateSlotBlocker(i, k, s) < 0 && blocker(i, 1.05) < 0 && clearanceSq(pos, reaction, stagedByPath.get(path)) >= REPLY_CLEARANCE_M ** 2) {
           a.path = k;
           a.forward = start.forward;
           a.s = s;
@@ -1725,13 +1879,20 @@ export function buildCrowd(
       }
     }
     const place = (path: number, s: number, gap: number) => {
+      if (gateSlotBlocker(i, path, s) >= 0) return false;
       const p = paths[path]!;
+      const gate = pathGate[path]!;
+      // Fallbacks can spill in from a different edge. Seat them towards
+      // the gate, never between the stop mark and the gate itself.
+      const forward = gate < 0 ? a.forward : p.to === gateLines[gate]!.id;
+      if (gate >= 0 && (forward ? p.length - s : s) < QUEUE_STOP_M) return false;
       for (const lateral of [0, -0.2, 0.2, -0.6, 0.6, -1.3, 1.3, -2.5, 2.5, -4, 4]) {
         a.offset = offset + lateral;
-        sampleWalker(p, a, s, null, 0, 0, path);
+        sampleWalker(p, a, s, null, 0, 0, path, forward);
         if (blocker(i, gap) >= 0) continue;
         if (a.path !== path) {
           a.path = path;
+          a.forward = forward;
           setDest(a);
         }
         a.s = s;
@@ -1740,8 +1901,12 @@ export function buildCrowd(
       }
       return false;
     };
-    const spread = Math.max(WALKER_GAP_M, Math.min(16, seedTotal / ambientCount / 4));
-    if (place(a.path, a.s, pathGate[a.path]! >= 0 ? Math.max(spread, QUEUE_GAP_M) : spread)) return;
+    // The network-wide spacing for open corridors is several metres.
+    // Applying it on a short, single-file approach pushes people with
+    // valid queue slots back into the crossing at the mouth of the spur.
+    const spread = pathGate[a.path]! >= 0 ? QUEUE_GAP_M
+      : Math.max(WALKER_GAP_M, Math.min(16, seedTotal / ambientCount / 4));
+    if (place(a.path, a.s, spread)) return;
     const p = paths[a.path]!;
     for (let d = spread / 2; d < p.length; d += spread / 2) {
       if (a.s + d <= p.length && place(a.path, a.s + d, spread)) return;
@@ -1761,7 +1926,7 @@ export function buildCrowd(
     const p = paths[a.path]!;
     const s = a.forward ? 0 : p.length;
     sampleWalker(p, a, s, null, 0, 0);
-    if (blocker(i, ARRIVAL_GAP_M) >= 0 || cam.x < 1e8 && inView(pos)) return;
+    if (gateSlotBlocker(i, a.path, s) >= 0 || blocker(i, ARRIVAL_GAP_M) >= 0 || cam.x < 1e8 && inView(pos)) return;
     a.s = s;
     a.hiddenUntil = renders;
     walkerPositions[i]!.copy(pos);
@@ -1863,6 +2028,7 @@ export function buildCrowd(
     }
     if (gateLines.length) collectGateLines();
     queued = 0;
+    slewFrom = null;
     for (const i of walkOrder) {
       const a = agents[i]!;
       const person = dressing[i - ambientCount];
@@ -1893,12 +2059,13 @@ export function buildCrowd(
       }
       let p = paths[a.path]!;
       const L = looks[i]!;
+      slewFrom = relocated || a.hiddenUntil >= 0 ? null : previous;
       // Walk by the distance actually walked: a queued person stands still, and a stand-holding
       // person's feet keep their phase instead of skating.
       const step = person || paused ? 0 : a.speed * dt;
       const gi = lineOf[i]!;
       const beforePath = a.path, beforeForward = a.forward, beforeS = a.s, beforeOffset = a.offset;
-      const beforeDest = a.dest, beforeHold = a.hold, beforeThrough = a.through, beforeHidden = a.hiddenUntil;
+      const beforeDest = a.dest, beforeHold = a.hold, beforeThrough = a.through, beforeHidden = a.hiddenUntil, beforeBend = a.bend;
       let move = step;
       if (gi >= 0) {
         const rem = a.forward ? p.length - a.s : a.s;
@@ -1973,6 +2140,7 @@ export function buildCrowd(
             setDest(a);
           }
         } else {
+          a.bend = { path: next, forward: paths[next]!.from === node, cap: turnCap(a.path, next, node) };
           a.path = next;
           p = paths[next]!;
           a.forward = p.from === node;
@@ -1995,7 +2163,7 @@ export function buildCrowd(
           const maxStep = 5.4 * dt;
           if (distance > maxStep) pos.lerp(previous, 1 - maxStep / distance);
         }
-        let otherIndex = movementBlocker(i, a.path, previous);
+        let otherIndex = movementBlocker(i, a.path, previous, beforePath !== a.path);
         let stall = gi < 0 && !relocated ? a.stalledAt : null;
         // Off-screen traffic already has relocation available. In view, walk out of the blockage.
         const visibleBlockage = otherIndex >= 0 && gi < 0 && step > 0 && cam.x < 1e8 && inView(previous);
@@ -2015,8 +2183,17 @@ export function buildCrowd(
         }
         if (otherIndex >= 0 && move > 0 && a.path === beforePath && a.forward === beforeForward && p.lane) {
           // Try a small step across the lane before stopping or yielding the passage.
-          const offset = a.offset;
+          let offset = a.offset;
           const stagedHere = stagedByPath.get(p);
+          if (p.measured && pathGate[a.path]! < 0 && !obstacle && !stagedHere && slewFrom) {
+            // At a pinch or after a turn, the target lane can be far from
+            // the last drawn feet. Start evasive steps at the actual feet,
+            // or both choices can slew in the same (blocked) direction.
+            sample(p, beforeS);
+            side.crossVectors(dir, up);
+            const across = (previous.x - pos.x) * side.x + (previous.z - pos.z) * side.z;
+            offset = ((a.forward ? across : -across) + 0.3) / 0.4;
+          }
           for (const direction of [-1, 1]) {
             a.offset = offset + direction * dt * 7.5;
             const sidestep = sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
@@ -2028,7 +2205,16 @@ export function buildCrowd(
           }
           if (otherIndex >= 0) {
             // If a diagonal step is blocked, gain clearance sideways before taking it.
-            if (visibleBlockage) {
+            // With every exit in view, a commuter can return along a gate
+            // spur against its line. When the returner is already at the
+            // lane edge, the inbound walker must be able to step aside at
+            // the same queue position. The gate gap still applies.
+            const oncoming = gi >= 0 && otherIndex < ambientCount && agents[otherIndex]!.path === a.path &&
+              agents[otherIndex]!.forward !== a.forward;
+            // A measured passage behind the camera can still be close
+            // enough to stay populated. Its opposing streams need the same
+            // side step when neither can advance or back out.
+            if (visibleBlockage || oncoming || (p.measured && pathGate[a.path]! < 0 && cam.x < 1e8)) {
               const away = side.dot(previous) > side.dot(walkerPositions[otherIndex]!) ? 1 : -1;
               for (const direction of [away, -away]) {
                 a.offset = offset + direction * dt * 7.5;
@@ -2036,6 +2222,15 @@ export function buildCrowd(
                 const distance = previous.distanceTo(pos);
                 if (distance <= 1e-6 || movementBlocker(i, a.path, previous) >= 0 ||
                     clearanceSq(pos, obstacle, stagedHere) < REPLY_CLEARANCE_M ** 2) continue;
+                // Two walkers on a bend, or abreast at a stair pinch
+                // (Exit 43), can repeat and undo the same lateral step.
+                // After the squeeze threshold a step in place must gain
+                // clearance. Otherwise use the normal yield/recovery.
+                const blockedBy = walkerPositions[otherIndex]!;
+                const other = agents[otherIndex]!;
+                const abreast = other.path === a.path && other.forward === a.forward;
+                if (squeeze && (p.measured || abreast) && pathGate[a.path]! < 0 &&
+                    pos.distanceToSquared(blockedBy) <= previous.distanceToSquared(blockedBy)) continue;
                 a.s = beforeS;
                 shift = lateral;
                 move = distance;
@@ -2044,7 +2239,7 @@ export function buildCrowd(
                 break;
               }
             }
-            if (otherIndex >= 0) a.offset = offset;
+            if (otherIndex >= 0) a.offset = beforeOffset;
           }
         }
         if (otherIndex >= 0) {
@@ -2056,6 +2251,7 @@ export function buildCrowd(
           a.hold = beforeHold;
           a.through = beforeThrough;
           a.hiddenUntil = beforeHidden;
+          a.bend = beforeBend;
           p = paths[a.path]!;
           sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
           pos.copy(previous);
@@ -2065,6 +2261,10 @@ export function buildCrowd(
           const headOn = otherIndex < ambientCount && other.path === a.path && other.forward !== a.forward;
           // Follow same-direction traffic; if a narrow path is blocked, turn back and give way.
           const otherInQueue = lineOf[otherIndex]! >= 0;
+          // At a measured gate the oncoming walker first needs a few
+          // frames to step clear. An immediate reversal puts a returner
+          // back into the queue, sometimes inside its stop mark.
+          const resolvingGate = headOn && p.measured && pathGate[a.path]! >= 0 && !squeeze;
           const shouldTurn = headOn ? otherInQueue || i > otherIndex || other.waiting > 0
             : other.path !== a.path && a.waiting >= 0.3 + (i % 7) * 0.1;
           const stalled = a.waiting >= 0.75 && (squeeze || !gateIndex.has(a.dest ?? ""));
@@ -2100,7 +2300,7 @@ export function buildCrowd(
             if (yielding === a && !deadlock) stall = null;
             sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
             pos.copy(previous);
-          } else if (gi < 0 && (shouldTurn || stalled) && step > 0) {
+          } else if (gi < 0 && !resolvingGate && (shouldTurn || stalled) && step > 0) {
             const previousHeading = Math.atan2(dir.x, dir.z);
             a.forward = !a.forward;
             a.offset = 1.5 - a.offset; // keep the same side of the path when turning around
@@ -2289,17 +2489,19 @@ export function buildCrowd(
         lowPhase!.setX(i, a.phase);
         lowReaction?.setXY(i, glanceDown, crouch);
         lowGesture!.setXYZ(i, pace[i]!, seeds[i]!, life);
-      } else pose(i, a, L, base, paused, glanceDown, crouch, life);
+      } else pose(i, a, L, base, paused, glanceDown, crouch, life, !person && p.sloped ? p : null);
       if (shadows) {
         // Shinjuku's street is at zero. Ikebukuro uses absolute elevations, including its indoor B1. Staged people
         // above it opt in with their own deck height (`contactY`), and only while their feet are on that deck.
         const deck = person?.contactY;
-        if (floorY < -.9 || (person ? deck !== undefined && Math.abs(floorY - deck) < 1e-3 : p.flatAbove)) {
+        // Measured lanes: per level segment of the polyline (a ramp segment gets none).
+        if (floorY < -.9 || (person ? deck !== undefined && Math.abs(floorY - deck) < 1e-3 : p.flatAbove || p.measured && levelAt(p, a.s))) {
           mT.compose(pos.setY(floorY + .012), q, vsc.set(L.sw * fade, 1, L.sw * fade));
           shadows.setMatrixAt(i, mT);
         } else shadows.setMatrixAt(i, hidden);
       }
     }
+    slewFrom = null;
     if (lowMesh) {
       lowMesh.instanceMatrix.needsUpdate = true;
       lowPhase!.needsUpdate = true;

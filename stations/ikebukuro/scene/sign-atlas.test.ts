@@ -1,7 +1,7 @@
 // Pure sign-atlas layout and packing (2026-12-17 JST): runs tile a face exactly, identical runs share a key,
-// first-fit shelves fill ragged tails, and page caps hold. No DOM, no three.js.
+// first-fit shelves fill ragged tails, page caps hold, and phone-tier heads split off pixel-exact. No DOM, no three.js.
 import { describe, expect, it } from "vitest";
-import { cutRuns, faceSpans, packShelves, runCanvasPx, sharePaddedRuns } from "./sign-atlas.ts";
+import { cutRuns, faceSpans, leadCut, leadSlotKey, packShelves, runCanvasPx, sharePaddedRuns, splitSpan } from "./sign-atlas.ts";
 
 const G = 8, SIDE = 4096;
 const overlap = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
@@ -80,6 +80,65 @@ describe("cutRuns / faceSpans", () => {
     expect(spans.map((s) => s.key)).toEqual(["<|A", "|B"]);
     expect(spans[1]!.x1).toBe(4080);
     expect(spans[1]!.u).toBeCloseTo((4080 - 3022) / runCanvasPx(2000), 12);
+  });
+});
+
+describe("splitSpan / leadCut (phone tier heads)", () => {
+  const runs = cutRuns([{ key: "A", w: 412.37 }, { key: "B", w: 233.91 }], 22);
+  const spans = faceSpans(runs, Math.ceil(412.37 + 233.91 + 44));
+
+  it("shares equal leads only across the same painted-width parity, including the spare column", () => {
+    // Observed phone-tier sources: 839 vs 1146 px (sign font), 846 vs 1203 px (system).
+    const key = (sourcePx: number) => leadSlotKey("left + exit", sourcePx - 1.25);
+    expect(key(839)).not.toBe(key(1146));
+    expect(key(846)).not.toBe(key(1203));
+    expect(key(839)).toBe(key(1203));
+    expect(key(846)).toBe(key(1146));
+    expect(key(839)).not.toBe(leadSlotKey("right + exit", 837.75));
+    expect(leadSlotKey("up", 837)).not.toBe(leadSlotKey("up", 837.001));
+    expect(leadSlotKey("up", 837.001)).toBe(leadSlotKey("up", 838));
+  });
+
+  it("cuts a span into head and tail that sample exactly the canvas columns the whole span did, with no crack", () => {
+    for (const [i, span] of spans.entries()) {
+      const px = runCanvasPx(runs[i]!.w), s = 150;
+      const [head, tail] = splitSpan(span, s, px, "^h");
+      expect(head!.key).toBe("^h");
+      expect(tail!.key).toBe(span.key);
+      expect([head!.x0, tail!.x0, tail!.x1]).toEqual([span.x0, head!.x1, span.x1]); // same floats: the quads meet
+      expect(head!.u * s).toBeCloseTo(head!.x1 - head!.x0, 9); // head: canvas columns 0..s, one per face px
+      expect(s + tail!.u * (px - s)).toBeCloseTo(span.u * px, 9); // tail ends on the same column as the whole span
+      expect(head!.u).toBe(1);
+      expect(tail!.u).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("keeps only the head when a clip ends inside it, and leaves a span whole without a cut (the full-resolution path)", () => {
+    const clipped = faceSpans(runs, 100)[0]!;
+    const out = splitSpan(clipped, 150, runCanvasPx(runs[0]!.w), "^h");
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ key: "^h", x0: 0, x1: 100 });
+    expect(out[0]!.u).toBeCloseTo(100 / 150, 12);
+    for (const s of [0, runCanvasPx(runs[0]!.w)]) expect(splitSpan(spans[0]!, s, runCanvasPx(runs[0]!.w), "^h")).toEqual([spans[0]]);
+  });
+
+  it("cuts at least 7 px from ink on both sides: 18 px after the caption ink, 2.5 px after a side arrow, 14 px before an item", () => {
+    for (let xs = 100; xs < 102; xs += 0.03) {
+      const cap = leadCut(xs, true), arrow = leadCut(xs, false);
+      expect(cap - (xs - 18)).toBeGreaterThanOrEqual(7); // the caption's ink ends 18 px before its part edge
+      expect(xs - cap).toBeGreaterThanOrEqual(7); // a badge may start right at the part edge
+      expect(arrow - (xs - 0.02 * 126)).toBeGreaterThanOrEqual(7);
+      expect(xs + 14 - arrow).toBeGreaterThanOrEqual(7);
+      expect(Number.isInteger(cap) && Number.isInteger(arrow)).toBe(true); // whole canvas columns: pixel-exact pieces
+      // Negative control: cutting at the part edge itself could cut a badge's antialiased left edge.
+      expect(xs - Math.floor(xs)).toBeLessThan(7);
+    }
+  });
+
+  it("a shared head costs its texels once: forty runs with one head need fewer shelves cut than whole", () => {
+    const whole = packShelves(Array.from({ length: 40 }, (_, i) => ({ w: 500 + i, h: 71 })), SIDE, G).rowsUsed[0]!;
+    const split = packShelves([{ w: 103, h: 71 }, ...Array.from({ length: 40 }, (_, i) => ({ w: 500 + i - 103, h: 71 }))], SIDE, G).rowsUsed[0]!;
+    expect(split).toBeLessThan(whole);
   });
 });
 

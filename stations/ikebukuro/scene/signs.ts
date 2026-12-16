@@ -4,7 +4,7 @@
 // Japanese exit colour convention). No operator logos or typefaces.
 import type * as THREE_NS from "three";
 import type { IdentityBoardTag } from "@gteki/scene-api";
-import { cutRuns, faceSpans, packShelves, runCanvasPx, sharePaddedRuns, type Run, type Slot, type Span } from "./sign-atlas.ts";
+import { cutRuns, faceSpans, leadCut, leadSlotKey, packShelves, runCanvasPx, sharePaddedRuns, splitSpan, type Run, type Slot, type Span } from "./sign-atlas.ts";
 
 type Arrow = "up" | "left" | "right";
 
@@ -241,7 +241,7 @@ function paintIdentity(board: IdentityBoard, pxPerM: number, nameScale: number, 
 const distLabel = (m: number) => `~${m} m`;
 
 const FACE_H = Math.round(H * PX_PER_M), FACE_PAD = 22;
-type FaceRun = Run & { lead: number; parts: Part[]; theme: Theme };
+type FaceRun = Run & { lead: number; parts: Part[]; theme: Theme; head: { key: string; s: number } };
 
 /** Lay out one sign face (one or more arrow blocks) without painting it: its runs (sign-atlas.ts), its width in
  *  whole px (clipped to a page less its gutters, as one canvas per face was) and its physical width in metres. */
@@ -256,7 +256,12 @@ function layoutFace(blocks: SignContent[], theme: Theme): { runs: FaceRun[]; px:
   // divider); a front block is the whole SignSpec, so its id and position must stay out of the key.
   const key = (b: SignContent) => JSON.stringify([theme.panel, b.arrow ?? "up", b.exits, b.gates, b.places ?? []]);
   const runs = cutRuns(perBlock.map((parts, i) => ({ key: key(blocks[i]!), w: parts.reduce((s, p) => s + p.w, 0) })), pad)
-    .map((r, i) => ({ ...r, lead: i ? 0 : pad, parts: perBlock[i]!, theme }));
+    .map((r, i) => {
+      // The head (pad or divider, arrow, 出口 / Exit caption) paints the same pixels on every run that starts this way.
+      const b = blocks[i]!, lead = i ? 0 : pad, caption = b.exits.length > 0;
+      const s = leadCut(lead + perBlock[i]!.slice(0, (i ? 2 : 1) + (caption ? 1 : 0)).reduce((sum, p) => sum + p.w, 0), caption);
+      return { ...r, lead, parts: perBlock[i]!, theme, head: { key: leadSlotKey(JSON.stringify([theme, lead, b.arrow ?? "up", caption, s]), r.w), s } };
+    });
   return { runs, px, widthM: px / PX_PER_M };
 }
 
@@ -433,12 +438,13 @@ function blockParts(spec: SignContent, h: number, pad: number): Part[] {
   return parts;
 }
 
-/** Pack run canvases (all the same height) into as few atlas pages of side `side` px as fit (packShelves),
- *  drawn at `scale` (< 1 on low quality: same layout, fewer texels). A run wider than a page is drawn narrower
- *  (fewer texels across, same size in the scene). Slots carry the drawn size for the UVs. `heights` caps each
- *  page's height in turn (the last cap repeats); without it every page may be `side` tall. */
-function packAtlas(runs: HTMLCanvasElement[], backgrounds: string[], scale: number, side: number, heights?: number[]) {
-  const dims = runs.map((c) => ({ w: Math.min(side - 2 * GUTTER, Math.ceil(c.width * scale)), h: Math.round(c.height * scale) }));
+type Piece = { c: HTMLCanvasElement; sx: number; sw: number; bg: string };
+/** Pack pieces of run canvases (columns sx..sx+sw, all the same height) into as few atlas pages of side `side` px as
+ *  fit (packShelves), drawn at `scale` (< 1 on low quality: same layout, fewer texels). A piece wider than a page is
+ *  drawn narrower (fewer texels across, same size in the scene). Slots carry the drawn size for the UVs. `heights`
+ *  caps each page's height in turn (the last cap repeats); without it every page may be `side` tall. */
+function packAtlas(runs: Piece[], scale: number, side: number, heights?: number[]) {
+  const dims = runs.map(({ c, sw }) => ({ w: Math.min(side - 2 * GUTTER, Math.ceil(sw * scale)), h: Math.round(c.height * scale) }));
   const { slots, pages: sizes, rowsUsed, rowsPerPage, rowH } = packShelves(dims, side, GUTTER, heights);
   const pages = sizes.map(({ w, h }) => {
     const c = document.createElement("canvas");
@@ -450,17 +456,17 @@ function packAtlas(runs: HTMLCanvasElement[], backgrounds: string[], scale: numb
     g.imageSmoothingQuality = "high";
     return c;
   });
-  runs.forEach((c, i) => {
+  runs.forEach(({ c, sx, sw, bg }, i) => {
     const s = slots[i]!;
     const g = pages[s.page]!.getContext("2d", { willReadFrequently: true })!;
     // Half the gutter around a run takes its own panel colour, so mip filtering never pulls a neighbour's in.
-    g.fillStyle = backgrounds[i]!;
+    g.fillStyle = bg;
     g.fillRect(s.x - GUTTER / 2, s.y - GUTTER / 2, s.w + GUTTER, s.h + GUTTER);
-    g.drawImage(c, s.x, s.y, s.w, s.h);
-    // Runs meet inside a face: repeat each run's edge columns (panel and top rule) into its side gutters, so filtering
-    // at a seam reads the run's own edge and the rule stays unbroken.
-    g.drawImage(c, 0, 0, 1, c.height, s.x - GUTTER / 2, s.y, GUTTER / 2, s.h);
-    g.drawImage(c, c.width - 1, 0, 1, c.height, s.x + s.w, s.y, GUTTER / 2, s.h);
+    g.drawImage(c, sx, 0, sw, c.height, s.x, s.y, s.w, s.h);
+    // Pieces meet inside a face: repeat each piece's edge columns (panel and top rule) into its side gutters, so
+    // filtering at a seam reads the piece's own edge and the rule stays unbroken.
+    g.drawImage(c, sx, 0, 1, c.height, s.x - GUTTER / 2, s.y, GUTTER / 2, s.h);
+    g.drawImage(c, sx + sw - 1, 0, 1, c.height, s.x + s.w, s.y, GUTTER / 2, s.h);
   });
   return { pages, slots, rowsPerPage, rowsUsed, rowH };
 }
@@ -651,9 +657,17 @@ export function buildSigns(
   // Each distinct run is painted and packed once; every face that shows it maps its own quad onto that slot.
   const side = Math.min(ATLAS_W, maxTextureSize);
   sharePaddedRuns(runByKey, faces.flatMap(f => f.spans!), FACE_PAD, (side - 2 * GUTTER) / texelScale);
-  const runKeys = [...runByKey.keys()];
-  const { pages, slots, rowsPerPage, rowsUsed, rowH } = packAtlas(runKeys.map((k) => paintRun(runByKey.get(k)!)), runKeys.map((k) => runByKey.get(k)!.theme.panel),
-    texelScale, side, texelScale < 1 ? LOW_PAGE_HEIGHTS : undefined);
+  // The phone tier also cuts each run after its head (splitSpan) and stores each distinct head once; the tail keeps
+  // the run's key. Full resolution keeps whole runs, as before.
+  const cut = (r: FaceRun) => (texelScale < 1 && r.head.s < runCanvasPx(r.w) ? r.head.s : 0);
+  const pieces = new Map<string, Piece>();
+  for (const [key, r] of runByKey) {
+    const c = paintRun(r), s = cut(r), bg = r.theme.panel;
+    if (s && !pieces.has(r.head.key)) pieces.set(r.head.key, { c, sx: 0, sw: s, bg });
+    pieces.set(key, { c, sx: s, sw: c.width - s, bg });
+  }
+  const runKeys = [...pieces.keys()];
+  const { pages, slots, rowsPerPage, rowsUsed, rowH } = packAtlas([...pieces.values()], texelScale, side, texelScale < 1 ? LOW_PAGE_HEIGHTS : undefined);
   const slotOf = new Map(runKeys.map((k, i) => [k, slots[i]!]));
   const packedIdentity = packIdentity([...artByKey.values()]);
   const textures: THREE_NS.Texture[] = [];
@@ -683,7 +697,10 @@ export function buildSigns(
     mesh.name = name;
     group.add(mesh);
   };
-  const runQuads = faces.flatMap((fc) => fc.spans!.map((p) => ({ fc, slot: slotOf.get(p.key)!, x0: p.x0 / fc.px.w, x1: p.x1 / fc.px.w, u: p.u })));
+  const runQuads = faces.flatMap((fc) => fc.spans!.flatMap((p) => {
+    const r = runByKey.get(p.key)!;
+    return splitSpan(p, cut(r), runCanvasPx(r.w), r.head.key).map((q) => ({ fc, slot: slotOf.get(q.key)!, x0: q.x0 / fc.px.w, x1: q.x1 / fc.px.w, u: q.u }));
+  }));
   pages.forEach((page, pi) => addPage(page, runQuads, pi, `sign-faces-${pi}`));
   const artList = [...artByKey.values()];
   const identityQuads = identityFaces.map((fc) => ({ fc, slot: packedIdentity.slots[artList.findIndex((a) => a.canvas === fc.canvas)]!, x0: 0, x1: 1, u: 1 }));
@@ -701,7 +718,7 @@ export function buildSigns(
     identityPages: packedIdentity.pages.map((p) => ({ w: p.width, h: p.height })),
     identityArt: artList.map((a) => ({ widthM: a.widthM, heightM: a.h, centerY: a.centerY, canvasPx: { w: a.canvas.width, h: a.canvas.height }, transferCapM: a.transferCapM })),
     /** Shelf rows used per page, rows each page holds at its cap, and the row pitch / gutter (px): how much budget is left;
-     *  `runs` quads drawn from `slots` packed runs (the reuse). */
+     *  `runs` quads drawn from `slots` packed runs or run pieces (the reuse). */
     rows: { used: rowsUsed, perPage: rowsPerPage, rowH, gutter: GUTTER, runs: runQuads.length, slots: runKeys.length },
     dispose() {
       textures.forEach((t) => t.dispose());

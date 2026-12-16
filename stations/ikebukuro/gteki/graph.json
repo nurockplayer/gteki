@@ -1310,16 +1310,50 @@
      "featureId": "walkable-grid-cell"
     }
    ]
+  },
+  {
+   "id": "or_s",
+   "floorId": "b1",
+   "position": {
+    "x": -97.0,
+    "y": -37.5,
+    "z": 27.58
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-ubld-13116",
+     "featureId": "walkable-grid-cell"
+    }
+   ]
+  },
+  {
+   "id": "or_n",
+   "floorId": "b1",
+   "position": {
+    "x": -47.0,
+    "y": 79.0,
+    "z": 27.91
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-ubld-13116",
+     "featureId": "walkable-grid-cell"
+    }
+   ]
   }
  ],
  "edges": [
   {
-   "id": "c_w__c_mid",
+   "id": "c_w__or_n",
    "from": "c_w",
-   "to": "c_mid",
+   "to": "or_n",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 37.3,
+   "lengthM": 13.4,
    "geometry": [
     {
      "x": -60.0,
@@ -1332,13 +1366,52 @@
      "z": 27.91
     },
     {
-     "x": -43.5,
-     "y": 78.5,
+     "x": -47.0,
+     "y": 79.0,
+     "z": 27.91
+    }
+   ],
+   "paid": false,
+   "crossesFareBoundary": false,
+   "wheelchair": null,
+   "steps": false,
+   "hours": null,
+   "closed": false,
+   "verification": "verified",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-ubld-13116"
+    ],
+    "method": "sampled-on-plateau-surface:step=0.5m,tol=0.35m;no-wall-crossing",
+    "checkedDate": "2026-12-17"
+   },
+   "accessEvidence": {
+    "sourceIds": [
+     "toshima-underground-guide-2022",
+     "tokyometro-ikebukuro-yardmap-2026-03"
+    ],
+    "method": "official-map-reading (facts only)",
+    "checkedDate": "2026-10-20",
+    "note": "中央通路 (Central Passage) is a public east-west passage outside fare gates, linking the west and east exits."
+   },
+   "attributes": {}
+  },
+  {
+   "id": "or_n__c_mid",
+   "from": "or_n",
+   "to": "c_mid",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 24.3,
+   "geometry": [
+    {
+     "x": -47.0,
+     "y": 79.0,
      "z": 27.91
     },
     {
-     "x": -25.5,
-     "y": 70.5,
+     "x": -31.0,
+     "y": 75.0,
      "z": 27.91
     },
     {
@@ -4894,12 +4967,12 @@
    "attributes": {}
   },
   {
-   "id": "sp_m__sw_h",
+   "id": "sp_m__or_s",
    "from": "sp_m",
-   "to": "sw_h",
+   "to": "or_s",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 48.7,
+   "lengthM": 29.6,
    "geometry": [
     {
      "x": -68.0,
@@ -4907,8 +4980,51 @@
      "z": 27.58
     },
     {
-     "x": -100.0,
-     "y": -37.0,
+     "x": -92.0,
+     "y": -40.0,
+     "z": 27.58
+    },
+    {
+     "x": -97.0,
+     "y": -37.5,
+     "z": 27.58
+    }
+   ],
+   "paid": false,
+   "crossesFareBoundary": false,
+   "wheelchair": null,
+   "steps": false,
+   "hours": null,
+   "closed": false,
+   "verification": "verified",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-ubld-13116"
+    ],
+    "method": "sampled-on-plateau-surface:step=0.5m,tol=0.35m;no-wall-crossing",
+    "checkedDate": "2026-12-17"
+   },
+   "accessEvidence": {
+    "sourceIds": [
+     "toshima-underground-guide-2022"
+    ],
+    "method": "official-map-reading (facts only) matched to PLATEAU floors (TP 27.6 m)",
+    "checkedDate": "2026-10-21",
+    "note": "南通路 (South Passage) continues west outside the fare gates, past the JR South Gate (南改札) on its north side and the Yurakucho Line South Passage gates on its south side, to the West Exit (South) (西口（南）) hall."
+   },
+   "attributes": {}
+  },
+  {
+   "id": "or_s__sw_h",
+   "from": "or_s",
+   "to": "sw_h",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 19.5,
+   "geometry": [
+    {
+     "x": -97.0,
+     "y": -37.5,
      "z": 27.58
     },
     {
@@ -5646,6 +5762,70 @@
     "method": "Toshima underground guide (2022-01), PDF p.2, facts only. On the survey floor west of 20a only one flight leaves the south arm. Matched by stair side, order and corridor geometry. Access above B1 is unverified.",
     "checkedDate": "2026-12-17",
     "note": "The unpaid North Passage continues west past the stairs to 20a. Turn left in the end bay for the foot of the stairs to Exit 20c. The route excludes the entire flight and the opposite branch."
+   },
+   "attributes": {}
+  },
+  {
+   "id": "or_s__or_n",
+   "from": "or_s",
+   "to": "or_n",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 126.8,
+   "geometry": [
+    {
+     "x": -97.0,
+     "y": -37.5,
+     "z": 27.58
+    },
+    {
+     "x": -63.863,
+     "y": 40.149,
+     "z": 27.58
+    },
+    {
+     "x": -63.5,
+     "y": 41.0,
+     "z": 27.647
+    },
+    {
+     "x": -62.028,
+     "y": 44.312,
+     "z": 27.909
+    },
+    {
+     "x": -61.5,
+     "y": 45.5,
+     "z": 27.91
+    },
+    {
+     "x": -47.0,
+     "y": 79.0,
+     "z": 27.91
+    }
+   ],
+   "paid": false,
+   "crossesFareBoundary": false,
+   "wheelchair": null,
+   "steps": false,
+   "hours": null,
+   "closed": false,
+   "verification": "verified",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-ubld-13116"
+    ],
+    "method": "sampled-on-plateau-surface:step=0.5m,tol=0.35m;no-wall-crossing",
+    "checkedDate": "2026-12-17"
+   },
+   "accessEvidence": {
+    "sourceIds": [
+     "toshima-guide-2025-ja",
+     "toshima-underground-guide-2022"
+    ],
+    "method": "Facts only (#26). Toshima 2025 guide, PDF p.4 (printed pp.6–7), places Orange Road on the continuous public passage running south from the Central Passage to the South Passage; Toshima underground guide 2022, p.2, puts the Tobu and JR fare lines beside this passage, not across it. Matched to the east lane of the PLATEAU floor between the column line and the JR-side wall, TP 27.58 m rising to 27.91 m on a measured slope. Gate positions, hours and step-free access are not established.",
+    "checkedDate": "2026-12-17",
+    "note": "オレンジロード (Orange Road) is a public passage outside the fare gates along the west side of the JR block, linking the South Passage (west) and the western Central Passage."
    },
    "attributes": {}
   }

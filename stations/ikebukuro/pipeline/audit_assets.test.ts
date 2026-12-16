@@ -33,7 +33,7 @@ describe("audit_assets on the committed tree", () => {
   it("lists the contract files, the scene entry and exactly the declared assets, each with its real sha256 and size", () => {
     const files = result.files.map((f) => f.file).sort();
     expect(files).toEqual([...declared, "graph.json", "pois.json", "scene.ts", "station.json"].sort());
-    expect(declared.length).toBe(187); // PLATEAU GLB + lit variant + sidecars + lightmaps (6), street-context GLBs (2, #110), the kit copies, both tiers: rail, gate array, two columns, a sign frame and four shopfronts (18), the station catalog's 26 desktop copies (5 escalators and 21 handrails), the 5 phone escalators (#703 parity), batch C's copies on both tiers: 2 × (61 nosing GLBs + the nosing AO atlas) (124), batch A's escalator AO atlas on each tier (2), N02 context (1), Central B1 hero-zone GLB and lightmap (2)
+    expect(declared.length).toBe(188); // PLATEAU GLB + lit variant + sidecars + lightmaps (6), street-context GLBs (2, #110), the kit copies, both tiers: rail, gate array, two columns, a sign frame and four shopfronts (18), the station catalog's 27 desktop copies (5 escalators and 22 handrails), the 5 phone escalators (#703 parity), batch C's copies on both tiers: 2 × (61 nosing GLBs + the nosing AO atlas) (124), batch A's escalator AO atlas on each tier (2), N02 context (1), Central B1 hero-zone GLB and lightmap (2)
     for (const f of result.files) {
       expect(f.sha256, f.file).toBe(sha(path.join(gteki, f.file)));
       expect(f.bytes, f.file).toBe(fs.statSync(path.join(gteki, f.file)).size);
@@ -108,7 +108,8 @@ describe("audit_assets negative controls (temporary copy of gteki/)", () => {
     scratch.push(dist);
     fs.mkdirSync(path.join(dist, "assets"));
     const big = declared.filter((f) => fs.statSync(path.join(gteki, f)).size >= INLINE_LIMIT_BYTES);
-    expect(big.length).toBe(185); // Of the 187 declared files, Vite inlines the lit sidecar and the 2,392-byte Central B1 GLB.
+    expect(big.length).toBe(186); // Of the 188 declared files, Vite inlines the lit sidecar and the 2,392-byte Central B1 GLB.
+    expect(big).toContain("kit/catalog/high/gteki_ik_stair_n6_r180_t327_w6658_rails_post.glb");
     big.forEach((f, i) => fs.copyFileSync(path.join(gteki, f), path.join(dist, "assets", `${path.basename(f, path.extname(f))}-hash${i}${path.extname(f)}`)));
     expect(audit({ dist }).problems).toEqual([]);
 

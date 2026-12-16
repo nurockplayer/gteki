@@ -1,4 +1,4 @@
-// Wayfinding cue coverage (#108): along the two guided legs there is a distinct, graph-grounded cue (a sign, a
+// Wayfinding cue coverage (#108): along the guided legs (and both ways along Orange Road) there is a distinct, graph-grounded cue (a sign, a
 // junction or a POI node) in every 30 m window, on the committed signage.json. Node only: no DOM, no GPU.
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -53,12 +53,22 @@ function guided(from: string, to: string) {
 }
 const edges = new Map(graph.edges.map((e) => [e.id, e]));
 const REPEAT_EDGE = "sw_h__w_cj";
+const ORANGE_EDGE = "or_s__or_n"; // Orange Road, east side of the high ramp: the second long passage
 
 /** The two guided legs of #108: Lane F golden routes West Exit B1 -> Exit 4 and JR Central Gate 2 -> Exit 35. */
 const LEGS = {
   "westb1-exit4": guided("west-exit-b1", "exit-4"),
   "jrc2-exit35": guided("jr-central-gate-2", "exit-35"),
 };
+/** Exit 4 <-> Tobu Central Gate 2 (connector c_w), routed live: both walking directions of Orange Road. */
+const ORANGE_LEGS = {
+  "exit4-tobuc2": guided("exit-4", "tobu-central-gate-2"),
+  "tobuc2-exit4": guided("tobu-central-gate-2", "exit-4"),
+};
+const ALL_LEGS: Record<string, ReturnType<typeof guided>> = { ...LEGS, ...ORANGE_LEGS };
+/** Each long passage with the leg that walks it; every repeater and place board must sit on one of these. */
+const PASSAGES = [[REPEAT_EDGE, "westb1-exit4"], [ORANGE_EDGE, "exit4-tobuc2"]] as const;
+const onEdge = (kind: "rep" | "place", eid: string) => signs.filter((s) => s.id.startsWith(`sign-${kind}-${eid}-`));
 
 type Pt = { x: number; y: number; cum: number };
 function leg(steps: string[]) {
@@ -138,7 +148,7 @@ function maxGap(anchors: number[], lo: number, hi: number) {
 }
 
 describe("ikebukuro wayfinding cues along the guided legs (#108)", () => {
-  const legs = Object.fromEntries(Object.entries(LEGS).map(([k, g]) => [k, leg(g.result.steps)]));
+  const legs = Object.fromEntries(Object.entries(ALL_LEGS).map(([k, g]) => [k, leg(g.result.steps)]));
 
   it("routes the same legs as Lane F's I1/I2 goldens", () => {
     expect(LEGS["westb1-exit4"]).toMatchObject({ from: "west-exit-b1", to: "exit-4" });
@@ -147,7 +157,22 @@ describe("ikebukuro wayfinding cues along the guided legs (#108)", () => {
     expect(legs["westb1-exit4"]!.edgeSpan[REPEAT_EDGE]).toBeDefined();
   });
 
-  for (const name of Object.keys(LEGS)) {
+  it("walks Orange Road both ways between Exit 4 and Tobu Central Gate 2 (x4f-sw_h-or_s-or_n-c_w, 174.0 m)", () => {
+    expect(ORANGE_LEGS["exit4-tobuc2"].result.steps).toEqual(["<sw_h__x4f", "<or_s__sw_h", `>${ORANGE_EDGE}`, "<c_w__or_n"]);
+    expect(ORANGE_LEGS["tobuc2-exit4"].result.steps).toEqual([">c_w__or_n", `<${ORANGE_EDGE}`, ">or_s__sw_h", ">sw_h__x4f"]);
+    for (const k of Object.keys(ORANGE_LEGS)) {
+      expect(legs[k]!.length).toBeCloseTo(174.0, 0);
+      expect(legs[k]!.edgeSpan[ORANGE_EDGE]).toBeDefined();
+      expect(legs[k]!.edgeSpan[REPEAT_EDGE]).toBeUndefined();
+    }
+  });
+
+  it("repeaters and place boards sit only on the two long passages", () => {
+    const eids = new Set(signs.filter((s) => s.kind === "repeat" || s.kind === "place").map((s) => /^sign-(?:rep|place)-(.+)-\d+$/.exec(s.id)![1]));
+    expect([...eids].sort()).toEqual(PASSAGES.map(([e]) => e).sort());
+  });
+
+  for (const name of Object.keys(ALL_LEGS)) {
     it(`${name}: every ${WINDOW_M} m window has a cue`, () => {
       expect(emptyWindows(legs[name]!, signs)).toEqual([]);
     });
@@ -159,21 +184,26 @@ describe("ikebukuro wayfinding cues along the guided legs (#108)", () => {
     });
   }
 
-  it("the long West passage (sw_h__w_cj) has a readable sign at most 24 m apart along its whole length", () => {
-    const l = legs["westb1-exit4"]!;
-    const [lo, hi] = l.edgeSpan[REPEAT_EDGE]!;
-    const anchors = signAnchors(l, signs).map((a) => a.c);
-    expect(maxGap(anchors, lo, hi)).toBeLessThanOrEqual(24);
-    expect(signs.filter((s) => s.kind === "repeat" && s.id.startsWith(`sign-rep-${REPEAT_EDGE}-`)).length).toBeGreaterThanOrEqual(4);
-  });
+  for (const [eid, legName] of PASSAGES) {
+    it(`the long passage ${eid} has a readable sign at most 24 m apart along its whole length`, () => {
+      const l = legs[legName]!;
+      const [lo, hi] = l.edgeSpan[eid]!;
+      const anchors = signAnchors(l, signs).map((a) => a.c);
+      expect(maxGap(anchors, lo, hi)).toBeLessThanOrEqual(24);
+      expect(onEdge("rep", eid).length).toBeGreaterThanOrEqual(4);
+    });
 
-  it("negative control: without the repeaters the West leg has empty windows and a long gap (the JR leg is unaffected)", () => {
-    const base = signs.filter((s) => s.kind !== "repeat" && s.kind !== "place");
-    const west = legs["westb1-exit4"]!;
-    expect(emptyWindows(west, base).length).toBeGreaterThan(0);
-    const [lo, hi] = west.edgeSpan[REPEAT_EDGE]!;
-    expect(maxGap(signAnchors(west, base).map((a) => a.c), lo, hi)).toBeGreaterThan(30);
-    expect(emptyWindows(legs["jrc2-exit35"]!, base)).toEqual([]);
+    it(`negative control: without the repeaters the ${legName} leg has empty windows and a long gap on ${eid}`, () => {
+      const base = signs.filter((s) => s.kind !== "repeat" && s.kind !== "place");
+      const l = legs[legName]!;
+      expect(emptyWindows(l, base).length).toBeGreaterThan(0);
+      const [lo, hi] = l.edgeSpan[eid]!;
+      expect(maxGap(signAnchors(l, base).map((a) => a.c), lo, hi)).toBeGreaterThan(30);
+    });
+  }
+
+  it("negative control: the JR leg needs no repeater", () => {
+    expect(emptyWindows(legs["jrc2-exit35"]!, signs.filter((s) => s.kind !== "repeat" && s.kind !== "place"))).toEqual([]);
   });
 
   it("repeaters: double-sided, capped, and sit on a verified edge between its end signs", () => {
@@ -290,137 +320,152 @@ describe("ikebukuro repeater content comes from the verified graph (#108)", () =
     }
   });
 
-  it("the walker's own cue is right: Exit 4 counts down along the West leg to the stair foot", () => {
-    const l = leg(LEGS["westb1-exit4"].result.steps);
-    const total = l.length;
-    const counts = signs
-      .filter((s) => s.kind === "repeat")
-      .map((s) => ({ c: project(l.pts, s.position.x, s.position.y).c, d: s.back![0]!.exits.find((x) => x.id === "exit-4")?.distanceM }))
-      .sort((a, b) => a.c - b.c);
-    expect(counts.length).toBeGreaterThan(0);
-    for (const x of counts) {
-      expect(x.d).toBeDefined();
-      expect(Math.abs(x.d! - (total - x.c))).toBeLessThanOrEqual(8); // leg length to the stair foot, within rounding and path offset
-    }
-    for (let i = 1; i < counts.length; i++) expect(counts[i]!.d!).toBeLessThan(counts[i - 1]!.d!);
-  });
+  // Only the repeaters on an edge the leg walks, read on the face toward the walker (front from -> to, back to -> from).
+  for (const [name, dest] of [["westb1-exit4", "exit-4"], ["exit4-tobuc2", "tobu-central-gate-2"], ["tobuc2-exit4", "exit-4"]] as const) {
+    it(`the walker's own cue is right: ${dest} counts down along the ${name} leg`, () => {
+      const steps = ALL_LEGS[name]!.result.steps;
+      const l = leg(steps);
+      const total = l.length;
+      const counts = steps.flatMap((st) =>
+        onEdge("rep", st.slice(1)).map((s) => {
+          const face = st[0] === "<" ? s.back![0]! : s;
+          return { c: project(l.pts, s.position.x, s.position.y).c, d: [...face.exits, ...face.gates].find((x) => x.id === dest)?.distanceM };
+        }),
+      ).sort((a, b) => a.c - b.c);
+      expect(counts.length).toBeGreaterThanOrEqual(4);
+      for (const x of counts) {
+        expect(x.d).toBeDefined();
+        expect(Math.abs(x.d! - (total - x.c))).toBeLessThanOrEqual(8); // leg length to the connector, within rounding and path offset
+      }
+      for (let i = 1; i < counts.length; i++) expect(counts[i]!.d!).toBeLessThan(counts[i - 1]!.d!);
+    });
+  }
 });
 
 describe("ikebukuro place boards between the repeaters (#108)", () => {
   const poiById = new Map(pois.map((p) => [p.id, p]));
   const boards = signs.filter((s) => s.kind === "place");
-  const west = leg(LEGS["westb1-exit4"].result.steps);
-  const [lo, hi] = west.edgeSpan[REPEAT_EDGE]!;
-  const edge = edges.get(REPEAT_EDGE)!;
-  /** Positions along the leg of the readable signs of one kind inside the long passage. */
-  const inPassage = (kind: "repeat" | "place" | "end") =>
-    signAnchors(west, signs.filter((s) => (kind === "end" ? !s.kind : s.kind === kind)))
-      .filter((a) => a.c >= lo - 0.01 && a.c <= hi + 0.01)
-      .map((a) => a.c);
-
-  it("every board names a B1 hall that is a POI with a connector node, on both faces, with a source", () => {
-    expect(boards.length).toBeGreaterThanOrEqual(4);
-    for (const b of boards) {
-      expect(b.exits).toEqual([]);
-      expect(b.gates).toEqual([]);
-      expect(b.back).toHaveLength(1);
-      for (const face of [b.places!, b.back![0]!.places!]) {
-        expect(face.length, b.id).toBeGreaterThan(0);
-        expect(face.length, b.id).toBeLessThanOrEqual(2);
-        for (const it of face) {
-          const p = poiById.get(it.id)!;
-          expect(p, `${b.id}: ${it.id}`).toBeDefined();
-          expect(p.category).toBe("other");
-          expect(p.connectorNodeIds.length).toBeGreaterThan(0);
-          expect(it.ja, it.id).toBeTruthy();
-          expect(it.en, it.id).toBe(p.names.find((n) => n.lang === "en")?.text ?? signNamesEn[it.id]?.en ?? null);
-          expect(b.basis).toContain(`poi:${it.id}`);
-        }
-      }
-      expect(b.basis).toContain(`graph:${REPEAT_EDGE}`);
-      expect(b.basis!.some((x) => x.startsWith("fact:"))).toBe(true);
-    }
-  });
 
   it("names only halls, not passages (a passage's connector is an arbitrary junction inside it)", () => {
     const named = new Set(boards.flatMap((b) => [...b.places!, ...b.back![0]!.places!].map((x) => x.id)));
     expect([...named].sort()).toEqual(["west-exit-b1", "west-exit-south-b1"]);
+    expect(PASSAGES.reduce((n, [eid]) => n + onEdge("place", eid).length, 0)).toBe(boards.length);
   });
 
-  it("each distance is the graph walk to the hall's connector less the sign's position, within 5 m", () => {
-    // Verified edges except the passage itself (a hall is reached from its end nodes, not through the signed edge).
-    const adj = new Map<string, { to: string; len: number }[]>();
-    const link = (a: string, b: string, len: number) => adj.set(a, [...(adj.get(a) ?? []), { to: b, len }]);
-    for (const e of graph.edges) {
-      if (e.verification !== "verified" || e.id === edge.id) continue;
-      link(e.from, e.to, e.lengthM);
-      if (e.direction === "both") link(e.to, e.from, e.lengthM);
-    }
-    const dijkstra = (src: string) => {
-      const dist = new Map([[src, 0]]);
-      const todo = new Set([src]);
-      while (todo.size) {
-        const u = [...todo].reduce((a, b) => (dist.get(a)! <= dist.get(b)! ? a : b));
-        todo.delete(u);
-        for (const { to, len } of adj.get(u) ?? []) {
-          if (dist.get(u)! + len < (dist.get(to) ?? Infinity)) {
-            dist.set(to, dist.get(u)! + len);
-            todo.add(to);
+  it("negative control: the boards are the only place kind, and one exit sign names a place", () => {
+    expect(new Set(boards.map((b) => b.kind))).toEqual(new Set(["place"]));
+    // The one exit sign that names a place: Metro prints 4番出入口（エソラ）.
+    expect(signs.filter((s) => s.kind !== "place" && (s.places ?? []).length > 0).map((s) => s.id)).toEqual(["sign-sw_h-sw_h__x4f"]);
+  });
+
+  // Each long passage on its own: its boards, the leg that walks it and its span on that leg.
+  for (const [eid, legName] of PASSAGES) describe(eid, () => {
+    const mine = onEdge("place", eid);
+    const walk = leg(ALL_LEGS[legName]!.result.steps);
+    const [lo, hi] = walk.edgeSpan[eid]!;
+    const edge = edges.get(eid)!;
+    /** Positions along the leg of the readable signs of one kind inside this passage. */
+    const inPassage = (kind: "repeat" | "place") =>
+      signAnchors(walk, kind === "repeat" ? onEdge("rep", eid) : mine).filter((a) => a.c >= lo - 0.01 && a.c <= hi + 0.01).map((a) => a.c);
+
+    it("every board names a B1 hall that is a POI with a connector node, on both faces, with a source", () => {
+      expect(mine.length).toBeGreaterThanOrEqual(4);
+      for (const b of mine) {
+        expect(b.exits).toEqual([]);
+        expect(b.gates).toEqual([]);
+        expect(b.back).toHaveLength(1);
+        for (const face of [b.places!, b.back![0]!.places!]) {
+          expect(face.length, b.id).toBeGreaterThan(0);
+          expect(face.length, b.id).toBeLessThanOrEqual(2);
+          for (const it of face) {
+            const p = poiById.get(it.id)!;
+            expect(p, `${b.id}: ${it.id}`).toBeDefined();
+            expect(p.category).toBe("other");
+            expect(p.connectorNodeIds.length).toBeGreaterThan(0);
+            expect(it.ja, it.id).toBeTruthy();
+            expect(it.en, it.id).toBe(p.names.find((n) => n.lang === "en")?.text ?? signNamesEn[it.id]?.en ?? null);
+            expect(b.basis).toContain(`poi:${it.id}`);
           }
         }
+        expect(b.basis).toContain(`graph:${eid}`);
+        expect(b.basis!.filter((x) => x.startsWith("graph:"))).toEqual([`graph:${eid}`]);
+        expect(b.basis!.some((x) => x.startsWith("fact:"))).toBe(true);
       }
-      return dist;
-    };
-    const fromEnd = dijkstra(edge.from), toEnd = dijkstra(edge.to);
-    let acc = 0;
-    const poly: Pt[] = edge.geometry.map((p, i) => {
-      if (i) acc += Math.hypot(p.x - edge.geometry[i - 1]!.x, p.y - edge.geometry[i - 1]!.y);
-      return { x: p.x, y: p.y, cum: acc };
     });
-    const hall = (id: string, d: Map<string, number>) => Math.min(...poiById.get(id)!.connectorNodeIds.map((c) => d.get(c) ?? Infinity));
-    for (const b of boards) {
-      const along = (project(poly, b.position.x, b.position.y).c / acc) * edge.lengthM;
-      for (const it of b.places!) {
-        expect(Math.abs(it.distanceM! - (hall(it.id, toEnd) + edge.lengthM - along)), `${b.id}: ${it.id}`).toBeLessThanOrEqual(5);
-        expect(it.distanceM! % 5).toBe(0);
+
+    it("each distance is the graph walk to the hall's connector less the sign's position, within 5 m", () => {
+      // Verified edges except this passage (a hall is reached from its end nodes, not through the signed edge).
+      const adj = new Map<string, { to: string; len: number }[]>();
+      const link = (a: string, b: string, len: number) => adj.set(a, [...(adj.get(a) ?? []), { to: b, len }]);
+      for (const e of graph.edges) {
+        if (e.verification !== "verified" || e.id === eid) continue;
+        link(e.from, e.to, e.lengthM);
+        if (e.direction === "both") link(e.to, e.from, e.lengthM);
       }
-      for (const it of b.back![0]!.places!) {
-        expect(Math.abs(it.distanceM! - (hall(it.id, fromEnd) + along)), `${b.id}: ${it.id}`).toBeLessThanOrEqual(5);
-        expect(it.distanceM! % 5).toBe(0);
+      const dijkstra = (src: string) => {
+        const dist = new Map([[src, 0]]);
+        const todo = new Set([src]);
+        while (todo.size) {
+          const u = [...todo].reduce((a, b) => (dist.get(a)! <= dist.get(b)! ? a : b));
+          todo.delete(u);
+          for (const { to, len } of adj.get(u) ?? []) {
+            if (dist.get(u)! + len < (dist.get(to) ?? Infinity)) {
+              dist.set(to, dist.get(u)! + len);
+              todo.add(to);
+            }
+          }
+        }
+        return dist;
+      };
+      const fromEnd = dijkstra(edge.from), toEnd = dijkstra(edge.to);
+      let acc = 0;
+      const poly: Pt[] = edge.geometry.map((p, i) => {
+        if (i) acc += Math.hypot(p.x - edge.geometry[i - 1]!.x, p.y - edge.geometry[i - 1]!.y);
+        return { x: p.x, y: p.y, cum: acc };
+      });
+      const hall = (id: string, d: Map<string, number>) => Math.min(...poiById.get(id)!.connectorNodeIds.map((c) => d.get(c) ?? Infinity));
+      for (const b of mine) {
+        const along = (project(poly, b.position.x, b.position.y).c / acc) * edge.lengthM;
+        // front: read walking from -> to, so through edge.to; back: through edge.from
+        for (const it of b.places!) {
+          expect(Math.abs(it.distanceM! - (hall(it.id, toEnd) + edge.lengthM - along)), `${b.id}: ${it.id}`).toBeLessThanOrEqual(5);
+          expect(it.distanceM! % 5).toBe(0);
+        }
+        for (const it of b.back![0]!.places!) {
+          expect(Math.abs(it.distanceM! - (hall(it.id, fromEnd) + along)), `${b.id}: ${it.id}`).toBeLessThanOrEqual(5);
+          expect(it.distanceM! % 5).toBe(0);
+        }
       }
-    }
-  });
+    });
 
-  it("the long passage alternates direction signs and place boards: neither kind twice in a row", () => {
-    const rep = inPassage("repeat");
-    const place = inPassage("place");
-    expect(place.length).toBe(boards.length);
-    const all = [...rep.map((c) => ({ c, k: "direction" })), ...place.map((c) => ({ c, k: "place" }))].sort((a, b) => a.c - b.c);
-    // from the first repeater to the last board; the end signs sit in the junction zones
-    for (let i = 1; i < all.length; i++) expect(all[i]!.k, `at ${all[i]!.c.toFixed(1)} m`).not.toBe(all[i - 1]!.k);
-  });
+    it("alternates direction signs and place boards: neither kind twice in a row", () => {
+      const rep = inPassage("repeat");
+      const place = inPassage("place");
+      expect(place.length).toBe(mine.length);
+      expect(rep.length).toBe(onEdge("rep", eid).length);
+      const all = [...rep.map((c) => ({ c, k: "direction" })), ...place.map((c) => ({ c, k: "place" }))].sort((a, b) => a.c - b.c);
+      // from the first repeater or board to the last; the end signs sit in the junction zones
+      for (let i = 1; i < all.length; i++) expect(all[i]!.k, `at ${all[i]!.c.toFixed(1)} m`).not.toBe(all[i - 1]!.k);
+    });
 
-  it("a readable sign every 14 m or less along the long passage, and every 30 m window holds both kinds", () => {
-    const anchors = signAnchors(west, signs).map((a) => a.c);
-    expect(maxGap(anchors, lo, hi)).toBeLessThanOrEqual(14);
-    const rep = inPassage("repeat"), place = inPassage("place");
-    for (let w = lo; w + WINDOW_M <= hi; w += 10) {
-      expect(rep.some((c) => c >= w && c <= w + WINDOW_M), `direction sign in ${w.toFixed(0)}-${(w + WINDOW_M).toFixed(0)} m`).toBe(true);
-      expect(place.some((c) => c >= w && c <= w + WINDOW_M), `place board in ${w.toFixed(0)}-${(w + WINDOW_M).toFixed(0)} m`).toBe(true);
-    }
-  });
+    it("a readable sign every 14 m or less along the passage, and every 30 m window holds both kinds", () => {
+      const anchors = signAnchors(walk, signs).map((a) => a.c);
+      expect(maxGap(anchors, lo, hi)).toBeLessThanOrEqual(14);
+      const rep = inPassage("repeat"), place = inPassage("place");
+      for (let w = lo; w + WINDOW_M <= hi; w += 10) {
+        expect(rep.some((c) => c >= w && c <= w + WINDOW_M), `direction sign in ${w.toFixed(0)}-${(w + WINDOW_M).toFixed(0)} m`).toBe(true);
+        expect(place.some((c) => c >= w && c <= w + WINDOW_M), `place board in ${w.toFixed(0)}-${(w + WINDOW_M).toFixed(0)} m`).toBe(true);
+      }
+    });
 
-  it("boards keep clear of the repeaters (at least 5.5 m along the passage)", () => {
-    const rep = inPassage("repeat");
-    for (const c of inPassage("place")) for (const r of rep) expect(Math.abs(c - r)).toBeGreaterThanOrEqual(5.5);
-  });
+    it("boards keep clear of the repeaters (at least 5.5 m along the passage)", () => {
+      const rep = inPassage("repeat");
+      for (const c of inPassage("place")) for (const r of rep) expect(Math.abs(c - r)).toBeGreaterThanOrEqual(5.5);
+    });
 
-  it("negative control: without the boards the passage has no second kind of sign", () => {
-    expect(new Set(boards.map((b) => b.kind))).toEqual(new Set(["place"]));
-    const without = signs.filter((s) => s.kind !== "place");
-    // The one exit sign that names a place: Metro prints 4番出入口（エソラ）.
-    expect(without.filter((s) => (s.places ?? []).length > 0).map((s) => s.id)).toEqual(["sign-sw_h-sw_h__x4f"]);
-    expect(maxGap(signAnchors(west, without).map((a) => a.c), lo, hi)).toBeGreaterThan(14);
+    it("negative control: without the boards the passage has a gap over 14 m", () => {
+      expect(maxGap(signAnchors(walk, signs.filter((s) => s.kind !== "place")).map((a) => a.c), lo, hi)).toBeGreaterThan(14);
+    });
   });
 });
 
@@ -499,7 +544,7 @@ describe("ikebukuro sign atlas budget on the low tier", () => {
     fonts = [];
     try {
       const built = buildSigns(THREE, set, (x, y, z) => new THREE.Vector3(x, z, -y), 1, texel, 4096);
-      const out = { pages: built.pages, rows: built.rows, faces: built.group.userData.faces as { canvasPx: { w: number } }[], density: density(built) };
+      const out = { pages: built.pages, rows: built.rows, faces: built.group.userData.faces as { canvasPx: { w: number } }[], density: density(built), shelves: shelfBound(built) };
       built.dispose();
       return out;
     } finally {
@@ -522,6 +567,22 @@ describe("ikebukuro sign atlas budget on the low tier", () => {
     return { across, up };
   }
 
+  /** Fewest shelf rows any packing of the distinct slots (read back from the face UVs) could use: each costs its
+   *  width plus a gutter on a 4096 px shelf that starts with a gutter. A slot's widest quad stands for its width. */
+  function shelfBound(built: ReturnType<typeof buildSigns>) {
+    const w = new Map<string, number>();
+    for (const m of built.group.children.filter((c) => c.name.startsWith("sign-faces-")) as THREE.Mesh[]) {
+      const pi = Number(m.name.slice("sign-faces-".length)), page = built.pages[pi]!, uv = m.geometry.getAttribute("uv");
+      for (let i = 0; i < uv.count; i += 4) {
+        const u0 = Math.min(uv.getX(i), uv.getX(i + 1)), px = Math.abs(uv.getX(i + 1) - uv.getX(i)) * page.w;
+        const k = `${pi}:${Math.round(u0 * page.w)}:${Math.round((1 - Math.max(uv.getY(i), uv.getY(i + 2))) * page.h)}`;
+        if (px > 0) w.set(k, Math.max(w.get(k) ?? 0, px));
+      }
+    }
+    const g = built.rows.gutter;
+    return { slots: w.size, rows: Math.ceil([...w.values()].reduce((s, x) => s + x + g, 0) / (4096 - g)) };
+  }
+
   /** Low-tier page limit: page 1 at most 4096 x 2048, an overflow page at most 4096 x 1024, nothing more. */
   function withinLimit(pages: { w: number; h: number }[]) {
     expect(pages.length).toBeLessThanOrEqual(2);
@@ -542,11 +603,15 @@ describe("ikebukuro sign atlas budget on the low tier", () => {
     expect(probe).toContain(`const MIN_EM_FRAC = { repeat: ${Math.min(SMALL_EM, EXIT_EN_EM)}, place: ${SMALL_EM} } as const;`);
   });
 
-  it("with the repeaters and place boards the low atlas stays in the current budget: 4096 x 2048 and at most a 4096 x 512 overflow page", () => {
-    const { pages, density } = atlas(signs);
+  it("both passages, repeaters and place boards fit on a single 4096 x 2048 phone atlas at full phone density", () => {
+    const { pages, density, rows, shelves } = atlas(signs);
     withinLimit(pages);
-    expect(pages[1]?.h ?? 0).toBeLessThanOrEqual(512);
-    expect(pages).toEqual([{ w: 4096, h: 2048 }, { w: 4096, h: 256 }]);
+    // The old two-page layout used 25+5 shelves. Read back the quads to check real space use.
+    expect(pages).toEqual([{ w: 4096, h: 2048 }]);
+    expect(rows.used).toHaveLength(1);
+    expect(rows.used[0]).toBeLessThanOrEqual(23);
+    expect(shelves.rows).toBeGreaterThan(0);
+    expect(shelves.rows).toBeLessThanOrEqual(rows.used[0]!);
     // Same density as one canvas per face: never below the phone scale, across or up.
     expect(density.across).toBeGreaterThanOrEqual(LOW_TEXEL_SCALE * 300 - 1e-6);
     expect(density.up).toBeGreaterThanOrEqual(LOW_TEXEL_SCALE * 300 - 1e-6);
