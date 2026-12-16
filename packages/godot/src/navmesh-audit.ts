@@ -13,6 +13,7 @@ import { makeGreybox } from "./navmesh-greybox.ts";
 import { qaFile } from "./navmesh-qa-path.ts";
 import { auditPolyline, loadScene, sceneProbe, resampleAudit, type SampleDetail, type AuditCache } from "./route-clip-audit.ts";
 import { diagnoseVerticalSnap, validateLinkSnap } from "./navmesh-links.ts";
+import { clearanceContext, refineCornerClearance } from "./navmesh-clearance.ts";
 import { makeFloorHeightNear, suspectVerticalEdges } from "./navmesh-suspect.ts";
 
 import { auditFallbackSegments, fallbackGate } from "./navmesh-fallback-audit.ts";
@@ -614,6 +615,9 @@ async function main() {
   const navPathsScene = { samples: 0 }, navPathsRejected: string[] = [], navPathsDetours: string[] = [];
   const round2 = (v: number) => Math.round(v * 100) / 100;
   const oneStepRoute = (step: RouteStep): RouteResult => ({ ok:true, profile:DEFAULT_PROFILE, nodeIds:[step.fromNodeId,step.toNodeId], steps:[step], totalLengthM:step.lengthM, estimatedSeconds:0, waitSeconds:0, floorChanges:step.fromFloorId===step.toFloorId ? 0 : 1, crossesFareBoundary:null, unknowns:[], sourceIds:[], endpointSourceIds:[], evidenceCheckedDate:null, oldestSourceDate:null, undatedSourceIds:[], expiredSourceIds:[], stale:null, synthetic:false, timeRestricted:[], operatorIds:[] });
+  // Corner clearance runs only for the public, unsplit Ikebukuro bake; other bakes build no context and cast no rays.
+  const clearance = station === "ikebukuro" && !privateBuild && !floorIds ? clearanceContext(probe, auditCache) : null;
+  const cornerStats = { flagged: 0, moved: 0, reverted: 0 };
   for (const edge of [...bundle.edges].sort((a,b) => a.id.localeCompare(b.id))) {
     if (!router.isTraversable(edge, DEFAULT_PROFILE)) continue;
     const dirs: { forward?: number[][]; reverse?: number[][]; suspectPolyline?:true } = {};
@@ -653,9 +657,14 @@ async function main() {
         }
       }
       // Keep the two sides of a surveyed riser distinct; rounding both onto its edge can put a vertex on the wrong tread.
-      const points = dense.map((p, i) => stationOwned && i > 0 && i < dense.length - 1
+      // Walking bends only: nudge a bend the walker's body cannot round (navmesh-clearance.ts). Returns `dense` on any doubt.
+      const corners = clearance && edge.mode === "walk" && !walkerGround && !stationOwned && !entry.connector
+        ? refineCornerClearance(clearance, dense) : null;
+      if (corners) { cornerStats.flagged += corners.flagged; cornerStats.moved += corners.moved.length; if (corners.reverted) cornerStats.reverted++; }
+      const line = corners?.points ?? dense;
+      const points = line.map((p, i) => stationOwned && i > 0 && i < line.length - 1
         ? [p.x, p.y, round2(p.z)] : [round2(p.x), round2(p.y), round2(p.z)]);
-      const committed = dense.map((p,i) => ({ ...p, x:points[i]![0]!, y:points[i]![1]!, z:points[i]![2]! }));
+      const committed = line.map((p,i) => ({ ...p, x:points[i]![0]!, y:points[i]![1]!, z:points[i]![2]! }));
       const samples = resampleAudit(committed) as PolylinePoint[], details: SampleDetail[] = [];
       auditPolyline(probe, samples, { alreadySampled:true, detail:details, cache:auditCache });
       navPathsScene.samples += details.length;
@@ -710,6 +719,7 @@ async function main() {
     });
   }
   fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, JSON.stringify({ ...result, navPaths, navJoins, navPathsScene, navPathsRejected, navPathsDetours }, null, 2) + "\n");
+  if (clearance) console.log(`corner clearance ${JSON.stringify({ ...cornerStats, rays: clearance.rays })}`);
   console.log(`suspectPolyline ${suspectPolylineRoutes} routes, ${result.suspectPolyline.edges} edges`);
   console.log(`fallback audit ${JSON.stringify(fallbackAudit.totals)}; fallback clipped ${fallbackAudit.failed.length}; gaps ${JSON.stringify(gapClasses)}; collider kinds ${JSON.stringify(blockingColliderKinds)}; link attachment ${JSON.stringify(result.linkAttachmentDiagnosis)}; query diagnosis ${JSON.stringify(queryDiagnosis)}; snap diagnosis ${JSON.stringify(snapDiagnosis)}; fallback attached ${result.fallbackRecoveredAttached}, used ${result.fallbackEdgesUsed}, completed routes ${fallbackRoutesCompleted}; navmesh segments ${JSON.stringify(result.navmeshSegmentHeights)}`);
   query.destroy(); nav.destroy(); bridgeFloorGeometry.dispose(); (bridgeFloor.material as THREE.Material).dispose(); scene.dispose();
