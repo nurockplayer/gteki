@@ -10,6 +10,7 @@ import { parseStationFiles, type Edge, type Floor, type Node as GraphNode, type 
 import { createRouter, floorDisplayName, nodeDisplayZ } from "@gteki/navigation";
 import { createSearchIndex } from "@gteki/search";
 import type { StationLevel } from "../explorer/stationLevels.ts";
+import type { LevelRouteHint } from "./stationLevelPanel.ts";
 import { levelSectionY } from "../explorer/stationSection.ts";
 
 /** Per-test overrides of the level module; null runs the real derivation and overlay. */
@@ -27,6 +28,9 @@ vi.mock("../explorer/stationLevels.ts", async (importOriginal) => {
       (hooks.mount ?? (actual.mountStationLevel as (...a: unknown[]) => unknown))(...args)),
   };
 });
+const levelInk = vi.hoisted(() => ({ route: vi.fn(), mount: vi.fn() }));
+vi.mock("../explorer/levelRoute.ts", () => ({ levelRoute: (...args: unknown[]) => levelInk.route(...args) }));
+vi.mock("../explorer/levelInk.ts", () => ({ mountLevelInk: (...args: unknown[]) => levelInk.mount(...args) }));
 vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
 vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
 import { App } from "./app.ts";
@@ -45,6 +49,7 @@ type ExplorerMock = {
   showPois: ReturnType<typeof vi.fn>;
   setPanel: ReturnType<typeof vi.fn>;
   setLevelSection: ReturnType<typeof vi.fn>;
+  setLevelRouteHidden: ReturnType<typeof vi.fn>;
   currentMode: "overview" | "walk" | "guide";
 };
 type Harness = {
@@ -98,7 +103,7 @@ function app(station = shinjuku): Harness {
   a.explorer = {
     scene: new THREE.Scene(),
     frameAll: vi.fn(), setMinimap: vi.fn(), walkFrom: vi.fn(), clearRoute: vi.fn(), showRoute: vi.fn(),
-    refitOverview: vi.fn(), focusPoints: vi.fn(), showPois: vi.fn(), setPanel: vi.fn(), setLevelSection: vi.fn(), stopGuide: vi.fn(),
+    refitOverview: vi.fn(), focusPoints: vi.fn(), showPois: vi.fn(), setPanel: vi.fn(), setLevelSection: vi.fn(), setLevelRouteHidden: vi.fn(), stopGuide: vi.fn(),
     setArrivalBeacon: vi.fn(), setRouteQuiet: vi.fn(), setOpeningShot: vi.fn(),
     connectorRoutePaths: () => null, navmeshRoutePaths: () => null, currentMode: "overview",
   } as unknown as ExplorerMock;
@@ -249,9 +254,93 @@ beforeEach(() => {
   localStorage.clear();
   hooks.levels = null;
   hooks.mount = null;
+  levelInk.route.mockReset();
+  levelInk.mount.mockReset();
+  // The default for tests that draw a route without caring about its ink: an empty level (no runs, no landings).
+  levelInk.route.mockReturnValue({ runs: [], landings: [] });
   vi.mocked(mockedLevels).mockClear();
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); document.body.replaceChildren(); });
+
+describe("explicit route on a shown level", () => {
+  type Hintable = { panel: { setRouteHint?: ReturnType<typeof vi.fn> } };
+  const landings = [{ at: new THREE.Vector3(), mode: "stairs", direction: "up", travel: "leave" }];
+  const withRoute = (a: Harness, sample = false) => {
+    const h = a as unknown as { s: Record<string, unknown>; coldOpenSampleOrigin: Origin | null };
+    const origin: Origin = { kind: "node", nodeId: "n:test", label: "test" };
+    h.s.route = { ok: true, steps: [{ id: "step" }] };
+    h.s.polyline = [{ x: 0, y: 0, z: 0 }];
+    h.s.origin = origin;
+    h.s.destination = shinjuku.bundle.pois[0]!;
+    if (sample) h.coldOpenSampleOrigin = origin;
+  };
+  const target = (station = shinjuku) => real.stationLevels(station.bundle, "ja").find((l) => l.points.length > 0)!;
+  const hintOf = async (a: Harness) => {
+    await openRail(a);
+    const panel = (a.levels as Hintable).panel;
+    panel.setRouteHint = vi.fn();
+    return panel.setRouteHint;
+  };
+
+  it("draws only the explicit route's ink, hides the all-level route and drops both with the level", async () => {
+    const a = app();
+    withRoute(a);
+    const dispose = vi.fn();
+    levelInk.route.mockReturnValue({ runs: [[new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]], landings });
+    levelInk.mount.mockReturnValue({ dispose });
+    const hint = await hintOf(a);
+    const level = target();
+    floorButtons(a).find((b) => b.dataset.level === level.id)!.click();
+    await vi.waitFor(() => expect(hint).toHaveBeenLastCalledWith({ visible: true, landings }));
+    expect(levelInk.route).toHaveBeenCalledWith(shinjuku.bundle, expect.objectContaining({ id: level.id }), [{ id: "step" }], [{ x: 0, y: 0, z: 0 }]);
+    expect(levelInk.mount).toHaveBeenCalledWith(a.explorer.scene, expect.anything(), false);
+    expect(a.explorer.setLevelRouteHidden).toHaveBeenLastCalledWith(true);
+    allFloors(a).click();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(a.explorer.setLevelRouteHidden).toHaveBeenLastCalledWith(false);
+    expect(hint).toHaveBeenLastCalledWith(null);
+  });
+
+  it("hides the full route but draws no ink for the cold-open sample or without a route", async () => {
+    const a = app();
+    withRoute(a, true);
+    const hint = await hintOf(a);
+    floorButtons(a).find((b) => b.dataset.level === target().id)!.click();
+    await settle();
+    expect(a.explorer.setLevelRouteHidden).toHaveBeenLastCalledWith(true);
+    expect(levelInk.route).not.toHaveBeenCalled();
+    expect(levelInk.mount).not.toHaveBeenCalled();
+    expect(hint).toHaveBeenLastCalledWith(null);
+  });
+
+  it("reports an explicit route with nothing on this level as not visible, with no strokes", async () => {
+    const a = app();
+    withRoute(a);
+    levelInk.route.mockReturnValue({ runs: [], landings: [] });
+    const hint = await hintOf(a);
+    floorButtons(a).find((b) => b.dataset.level === target().id)!.click();
+    await vi.waitFor(() => expect(hint).toHaveBeenLastCalledWith({ visible: false, landings: [] }));
+    expect(levelInk.mount).not.toHaveBeenCalled();
+  });
+
+  it("draws a landing-only level (no run, e.g. a street level over an exit whose last edge goes to B1) and reports it visible", async () => {
+    const a = app();
+    withRoute(a);
+    const dispose = vi.fn();
+    const data = { runs: [], landings: [{ at: new THREE.Vector3(), mode: "stairs", direction: "down" as const, travel: "leave" as const }] };
+    levelInk.route.mockReturnValue(data);
+    levelInk.mount.mockReturnValue({ dispose });
+    const hint = await hintOf(a);
+    floorButtons(a).find((b) => b.dataset.level === target().id)!.click();
+    await vi.waitFor(() => expect(hint).toHaveBeenLastCalledWith({ visible: true, landings: data.landings } satisfies LevelRouteHint));
+    expect(levelInk.mount).toHaveBeenCalledTimes(1);
+    expect(levelInk.mount).toHaveBeenCalledWith(a.explorer.scene, data, false);
+    // The dot goes with the level like any other ink, and the panel's hint is cleared.
+    allFloors(a).click();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(hint).toHaveBeenLastCalledWith(null);
+  });
+});
 
 describe("station levels in the shell", () => {
   it("never opens on its own: the overview shows only the entry, a toggle labelled 階層 / Levels", () => {

@@ -4190,7 +4190,9 @@ export class Explorer {
     // A level section clips this scene draw only; a route that would cross the cut is hidden for it, never cut short.
     const cut = this.sectionY !== null && this.mode === "overview" && this.sectionGeneration === this.loadGeneration ? this.sectionY : null;
     const sectioned = cut !== null && this.section.begin(this.camera, cut);
-    const hideRoute = sectioned && cut !== null && this.routeGroup.visible && this.routeCrossesSection(cut);
+    // A shown level hides the all-level route for this draw (the level's own ink is a separate overlay), street included.
+    const levelOnly = this.levelRouteHidden === this.loadGeneration && this.mode === "overview";
+    const hideRoute = this.routeGroup.visible && (levelOnly || (sectioned && cut !== null && this.routeCrossesSection(cut)));
     if (hideRoute) this.routeGroup.visible = false;
     let hiddenFixtures: THREE.Object3D[] = [];
     try {
@@ -4215,6 +4217,14 @@ export class Explorer {
 
   /** Astra luminaires hidden during a section draw, found once per station load and dressing pass (never per frame). */
   private sectionFixtureCache: { generation: number; objects: THREE.Object3D[] } | null = null;
+
+  /** Load generation the level view hides the full route for (overview draws only); null while no level is shown. */
+  private levelRouteHidden: number | null = null;
+
+  /** Hide (or restore) the full all-level route in overview draws while one station level is shown. Render only. */
+  setLevelRouteHidden(hidden: boolean): void {
+    this.levelRouteHidden = hidden ? this.loadGeneration : null;
+  }
 
   /** Whether any part of the drawn route (ribbons, glow, bands, beacons) reaches above `cut`; measured once per route. */
   private routeCrossesSection(cut: number): boolean {

@@ -376,6 +376,41 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .results { position: static; grid-column: 1 / -1; margin-left: 60px; }
   .sheet { left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + var(--credit-extra)); width: auto; border-radius: var(--radius) var(--radius) 0 0; max-height: 38vh; }
   .app:not(.has-credit) .sheet { bottom: 0; padding-bottom: env(safe-area-inset-bottom); }
+  /* Planner open over a route sheet (overview): the planner, the Levels entry row hung under it (40px target + 8px
+     gaps) and the sheet share the height. The sheet starts below the measured planner bottom and the entry row, and
+     keeps a minimum scrollable slice; the planner yields (it scrolls) when the sheet's slice would be smaller. */
+  .app[data-mode="overview"][data-panel="open"]:has(.sheet.open) {
+    --sheet-min: 112px;
+    --entry-row: 56px;
+    --sheet-foot: calc(env(safe-area-inset-bottom) + var(--credit-extra));
+  }
+  .app[data-mode="overview"][data-panel="open"] .sheet.open {
+    max-height: max(var(--sheet-min), min(38vh, calc(100% - var(--panel-bottom, 40vh) - var(--entry-row) - var(--sheet-foot))));
+  }
+  .app[data-mode="overview"][data-panel="open"]:has(.sheet.open) .panel:not(:has(.results[role="listbox"])) {
+    max-height: max(120px, min(40vh, calc(100% - var(--topbar-bottom, 58px) - 8px - var(--entry-row) - var(--sheet-min) - var(--sheet-foot))));
+  }
+  /* Same budget while the search results listbox is open: the 50dvh cap yields so the Levels entry row keeps its full
+     40px target above the sheet (the planner and its listbox scroll inside the smaller panel). */
+  .app[data-mode="overview"][data-panel="open"]:has(.sheet.open) .panel:has(.results[role="listbox"]) {
+    max-height: max(120px, min(50dvh, calc(100% - var(--topbar-bottom, 58px) - 8px - var(--entry-row) - var(--sheet-min) - var(--sheet-foot))));
+  }
+  /* The greybox badge would sit over the route sheet's warnings: it moves into the entry strip under the planner, at
+     the left beside the Levels entry (right), still visible and not hidden. */
+  .app[data-mode="overview"][data-panel="open"]:has(.sheet.open) .greybox-legend:not([hidden]) {
+    top: calc(var(--panel-bottom, 300px) + 8px); bottom: auto; left: max(16px, env(safe-area-inset-left)); right: auto;
+    max-width: calc(100% - 16px - 12px - 40px - 8px - 16px); white-space: normal; line-height: 1.25;
+  }
+  /* Folded planner over an open route sheet: the greybox badge rides above the sheet's reserved 38vh (safe area and
+     credit strip included), clear of its text and buttons. While the Levels panel is open it takes that band, so the
+     badge moves to the top row (the folded entries are hidden then) and stays visible. */
+  .app[data-mode="overview"][data-panel="folded"]:has(.sheet.open) .greybox-legend:not([hidden]) {
+    bottom: calc(38vh + 8px + env(safe-area-inset-bottom) + var(--credit-extra));
+  }
+  .app[data-mode="overview"][data-panel="folded"]:has(.sheet.open):has(.station-levels-entry[aria-expanded="true"]) .greybox-legend:not([hidden]) {
+    top: calc(var(--topbar-bottom, 58px + env(safe-area-inset-top)) + 8px); bottom: auto;
+    left: max(12px, env(safe-area-inset-left)); right: auto; max-width: calc(100% - 24px); white-space: normal; line-height: 1.25;
+  }
   .app[data-mode="walk"] .hud, .app[data-mode="guide"] .hud { right: 16px; left: 16px; bottom: calc(10px + env(safe-area-inset-bottom) + var(--credit-extra)); justify-items: stretch; gap: 3px; }
   .app[data-mode="walk"] .greybox-legend, .app[data-mode="guide"] .greybox-legend { bottom: max(var(--hud-clear, 0px), calc(10px + env(safe-area-inset-bottom) + var(--credit-extra) + var(--hud-height, 0px) + 4px)); }
   .hud-row { flex-wrap: wrap; justify-content: center; }

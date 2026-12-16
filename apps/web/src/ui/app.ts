@@ -44,7 +44,7 @@ import { StationIdentityView } from "./identityCard.ts";
 import type { RailRideDemo } from "./railRideDemo.ts";
 import type { AtlasGate, StoreAtlasPanel } from "./storeAtlasPanel.ts";
 import type { AtlasStore, AtlasText } from "../explorer/storeAtlas.ts";
-import type { LevelPlace, LevelPlaceKind, StationLevelPanel } from "./stationLevelPanel.ts";
+import type { LevelPlace, LevelPlaceKind, LevelRouteHint, StationLevelPanel } from "./stationLevelPanel.ts";
 import type { StationLevel } from "../explorer/stationLevels.ts";
 import { levelSectionY } from "../explorer/stationSection.ts";
 // Styles only (the entry button is on screen before the rail's code loads); the panel module itself loads on click.
@@ -127,6 +127,12 @@ type LevelsSession = {
   labelsFiltered: boolean;
   /** The place zoomed to on the shown level (its label drawn as selected); null for the whole level. */
   place: string | null;
+  /** The shown level's part of the explicit route (blue strokes, loaded on demand); dropped with the mount. */
+  ink: { dispose(): void } | null;
+  /** The explorer hides the full all-level route while a level is mounted (restored by the drop). */
+  routeHidden: boolean;
+  /** A route hint went to the panel and has not been cleared. */
+  hinted: boolean;
 };
 
 /**
@@ -1066,6 +1072,9 @@ export class App {
       }
       this.refreshAll();
       this.updateUrl();
+      // An explicit ?from and ?to that resolved to a drawn route (never a sample, never a jump): on a phone the route,
+      // the map and the Search / Stores / Levels chips show, the planner folded. A refused route keeps it open.
+      if (from && to && !jump && !landing) this.foldForLevelRoute(false);
     }
   }
 
@@ -1448,7 +1457,7 @@ export class App {
     const station = this.s.loaded;
     if (!this.stationReady || !station || this.railRide || this.atlas) return;
     this.retireLevelHint();
-    this.levels = { generation: ++this.levelsGeneration, station, bundle: station.baseBundle ?? station.bundle, mod: null, panel: null, levels: [], mount: null, labelsFiltered: false, place: null };
+    this.levels = { generation: ++this.levelsGeneration, station, bundle: station.baseBundle ?? station.bundle, mod: null, panel: null, levels: [], mount: null, labelsFiltered: false, place: null, ink: null, routeHidden: false, hinted: false };
     this.panelFold.fold();
     this.closeResults("from");
     this.closeResults("to");
@@ -1538,6 +1547,10 @@ export class App {
       l.mount = l.mod!.mountStationLevel(this.explorer.scene, l.bundle, level, detail);
       // An underground level is drawn in section (the storeys over it cut away); it goes with the highlight.
       this.explorer.setLevelSection(levelSectionY(level, l.levels));
+      // Every shown level hides the full all-level route (the sample too); only an explicit route's own ink is drawn.
+      this.explorer.setLevelRouteHidden(true);
+      l.routeHidden = true;
+      this.startLevelInk(l, level, detail);
       return true;
     } catch (error) {
       console.warn("station level overlay failed", error);
@@ -1674,13 +1687,15 @@ export class App {
    * result sheet and the map stay in view, and the Search button reopens it with every choice kept. A missing end or
    * a refused route keeps the planner open to edit; a wider screen keeps it as it is. Nothing starts walking.
    */
-  private foldForLevelRoute(): void {
+  private foldForLevelRoute(moveFocus = true): void {
     if (!this.s.route?.ok || !this.s.origin || !this.s.destination) return;
     if (typeof matchMedia !== "function" || !matchMedia("(max-width: 720px)").matches) return;
     this.panelFold.fold();
     if (this.root.dataset.panel !== "folded") return;
     // Framed again for the map the folded planner frees, as the route itself frames it.
     if (this.explorer.currentMode === "overview") this.explorer.focusPoints(this.s.polyline);
+    // An initial URL route never moves focus (nothing the visitor did); a handoff does, below.
+    if (!moveFocus) return;
     // Focus never stays in the folded planner or on nothing: the Search button that reopens it takes it.
     const active = document.activeElement as HTMLElement | null;
     if (!active || active === document.body || this.ui.panel.contains(active) || active.getClientRects().length === 0)
@@ -1725,8 +1740,63 @@ export class App {
   private dropLevelMount(l: LevelsSession): void {
     const mount = l.mount;
     l.mount = null;
+    this.dropLevelInk(l);
+    if (l.routeHidden) {
+      l.routeHidden = false;
+      this.explorer.setLevelRouteHidden(false);
+    }
     if (mount) this.explorer.setLevelSection(null);
     try { mount?.dispose(); } catch (error) { console.warn("station level overlay dispose failed", error); }
+  }
+
+  private sendRouteHint(l: LevelsSession, state: LevelRouteHint | null): void {
+    l.hinted = state !== null;
+    l.panel?.setRouteHint?.(state);
+  }
+
+  /** Take down the level's route strokes and tell the panel there is none. */
+  private dropLevelInk(l: LevelsSession): void {
+    const ink = l.ink;
+    l.ink = null;
+    try { ink?.dispose(); } catch (error) { console.warn("station level route dispose failed", error); }
+    if (l.hinted) this.sendRouteHint(l, null);
+  }
+
+  /**
+   * Draw the explicit route's part on the shown level (2026-12-16 JST): only a route both of whose ends the visitor
+   * chose (never the cold-open sample), over the public base bundle alone (no `?next=1` expansion, shop or Seibu
+   * approach legs, private build). The modules load on demand; a stale landing (level, route, station) is dropped.
+   */
+  private startLevelInk(l: LevelsSession, level: StationLevel, detail: boolean): void {
+    const { route, polyline, origin, destination, loaded } = this.s;
+    if (!route?.ok || !origin || !destination || loaded !== l.station
+      || origin === this.coldOpenSampleOrigin || destination === this.coldOpenSampleDestination) {
+      this.sendRouteHint(l, null);
+      return;
+    }
+    if (PRIVATE_BUILD || loaded.bundle !== l.bundle || this.shopRowApproach || this.seibuGuide) {
+      this.sendRouteHint(l, { visible: false, landings: [] });
+      return;
+    }
+    const mount = l.mount;
+    const live = () => this.levels === l && l.mount === mount && this.s.route === route && this.s.polyline === polyline && this.s.loaded === l.station;
+    void (async () => {
+      try {
+        const [routeMod, inkMod] = await Promise.all([import("../explorer/levelRoute.ts"), import("../explorer/levelInk.ts")]);
+        if (!live()) return;
+        const data = routeMod.levelRoute(l.bundle, level, route.steps, polyline);
+        // Nothing on this level at all: no strokes and no landing. A landing alone (a zero-length run, e.g. a street
+        // level whose last edge goes down to B1) still draws its dot and tells the panel its direction hint.
+        if (data.runs.length === 0 && data.landings.length === 0) { this.sendRouteHint(l, { visible: false, landings: [] }); return; }
+        const ink = inkMod.mountLevelInk(this.explorer.scene, data, detail);
+        if (!live()) { ink.dispose(); return; }
+        l.ink = ink;
+        this.sendRouteHint(l, { visible: true, landings: data.landings });
+      } catch (error) {
+        console.warn("station level route failed", error);
+        if (live()) this.sendRouteHint(l, { visible: false, landings: [] });
+      }
+    })();
   }
 
   /**
@@ -2592,6 +2662,8 @@ export class App {
     this.shopRowApproach = undefined;
     this.seibuGuide = false;
     this.explorer.clearRoute();
+    // A shown level's strokes belong to the route just cleared; a new good route resets the level view below.
+    if (this.levels) this.dropLevelInk(this.levels);
     this.ui.minimap.setRoute(null, null);
     if (!router || !loaded || !origin || !destination) { this.renderSheet(); return; }
     // One multi-source query: the router ranks entrances by its own cost and keeps "already there";

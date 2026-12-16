@@ -128,6 +128,29 @@ export const LEVEL_TEXT: Record<Lang, LevelText> = {
   },
 };
 
+/** The shell's explicit route on the shown level: whether it is drawn here, and the landings it uses to enter or leave this level. */
+export type LevelRouteHint = {
+  visible: boolean;
+  landings: readonly { mode: string; direction: "up" | "down"; travel: "enter" | "leave" }[];
+};
+const ROUTE_LANDINGS_MAX = 4;
+type RouteText = {
+  none: string; yours: string; landings: string; more: (n: number) => string;
+  enter: string; leave: string; up: string; down: string; other: string; modes: Record<string, string>;
+};
+const ROUTE_TEXT: Record<Lang, RouteText> = {
+  ja: {
+    none: "この階には経路が表示されていません", yours: "あなたの経路", landings: "この階の乗り口", more: (n) => `ほか${n}件`,
+    enter: "到着", leave: "出発", up: "上り", down: "下り", other: "階移動",
+    modes: { stairs: "階段", escalator: "エスカレーター", elevator: "エレベーター", lift: "エレベーター", slope: "スロープ", ramp: "スロープ" },
+  },
+  en: {
+    none: "No route shown on this floor", yours: "Your route", landings: "Level changes on this floor", more: (n) => `+${n} more`,
+    enter: "Arrive", leave: "Leave", up: "up", down: "down", other: "Level change",
+    modes: { stairs: "Stairs", escalator: "Escalator", elevator: "Lift", lift: "Lift", slope: "Ramp", ramp: "Ramp" },
+  },
+};
+
 export type StationLevelPanelOptions = {
   lang: Lang;
   /** Highest to lowest, as `stationLevels` returns them. */
@@ -173,6 +196,8 @@ export class StationLevelPanel {
   private readonly fromBtn: HTMLButtonElement;
   private readonly toBtn: HTMLButtonElement;
   private places: readonly LevelPlace[] = [];
+  private hint: LevelRouteHint | null = null;
+  private readonly route: HTMLDivElement;
 
   constructor(private readonly opts: StationLevelPanelOptions) {
     this.lang = opts.lang;
@@ -218,7 +243,9 @@ export class StationLevelPanel {
       b.addEventListener("click", () => this.useEndpoint(end));
     }
     this.endpoints.append(this.fromBtn, this.toBtn);
-    this.el.append(head, this.nav, this.placeSelect, this.endpoints, this.empty, this.legend, this.scope);
+    this.route = node("div", "levels-route");
+    this.route.hidden = true;
+    this.el.append(head, this.nav, this.placeSelect, this.endpoints, this.route, this.empty, this.legend, this.scope);
     // Arrow keys walk the floor buttons like a lift panel; Escape closes the layer (the shell returns focus).
     this.el.addEventListener("keydown", (e) => this.onKey(e));
     this.render();
@@ -239,6 +266,57 @@ export class StationLevelPanel {
     this.renderPlaces(selected);
   }
 
+  /**
+   * The explicit route's state for the shown level, or null for none (no difference at all). Kept across language
+   * and level changes, shown only while a level (not All floors) is selected, and dropped when All floors is chosen.
+   * Never calls back.
+   */
+  setRouteHint(state: LevelRouteHint | null): void {
+    this.hint = state ? { visible: state.visible, landings: state.landings.map((l) => ({ ...l })) } : null;
+    this.renderRoute();
+  }
+
+  private renderRoute(): void {
+    const hint = this.hint;
+    const r = this.route;
+    if (!hint || this.current === null) { r.replaceChildren(); r.hidden = true; r.classList.remove("is-none"); return; }
+    const t = ROUTE_TEXT[this.lang];
+    r.hidden = false;
+    r.classList.toggle("is-none", !hint.visible);
+    if (!hint.visible) { r.replaceChildren(node("span", "levels-route-text", t.none)); return; }
+    const swatch = node("span", "levels-route-swatch");
+    swatch.setAttribute("aria-hidden", "true");
+    const head = node("div", "levels-route-head");
+    head.append(swatch, node("span", "levels-route-text", t.yours));
+    const kids: HTMLElement[] = [head];
+    const seen = new Set<string>();
+    const items = hint.landings.filter((l) => {
+      const k = `${l.mode}|${l.direction}|${l.travel}`;
+      return !seen.has(k) && seen.add(k);
+    });
+    if (items.length) {
+      const ul = node("ul", "levels-route-landings");
+      ul.setAttribute("role", "list");
+      ul.setAttribute("aria-label", t.landings);
+      for (const l of items.slice(0, ROUTE_LANDINGS_MAX)) {
+        const mode = t.modes[l.mode.toLowerCase()] ?? t.other;
+        const travel = l.travel === "enter" ? t.enter : t.leave;
+        const dir = l.direction === "up" ? t.up : t.down;
+        const li = node("li", `levels-route-landing is-${l.travel}`);
+        li.setAttribute("aria-label", this.lang === "ja" ? `${travel}・${mode}・${dir}` : `${travel}, ${mode.toLowerCase()}, ${dir}`);
+        const arrow = node("span", "levels-route-arrow", l.direction === "up" ? "↑" : "↓");
+        const label = node("span", "levels-route-mode", mode);
+        const tag = node("span", "levels-route-travel", travel);
+        for (const s of [arrow, label, tag]) s.setAttribute("aria-hidden", "true");
+        li.append(arrow, label, tag);
+        ul.append(li);
+      }
+      if (items.length > ROUTE_LANDINGS_MAX) ul.append(node("li", "levels-route-more", t.more(items.length - ROUTE_LANDINGS_MAX)));
+      kids.push(ul);
+    }
+    r.replaceChildren(...kids);
+  }
+
   /** The selected level id, or null for all floors. */
   get selected(): string | null {
     return this.current;
@@ -256,7 +334,7 @@ export class StationLevelPanel {
     this.lang = lang;
     this.levels = levels;
     const kept = this.current === null || levels.some((l) => l.id === this.current);
-    if (!kept) { this.current = null; this.places = []; }
+    if (!kept) { this.current = null; this.places = []; this.hint = null; }
     this.render();
     this.revealSelected();
     return kept;
@@ -267,6 +345,7 @@ export class StationLevelPanel {
     const next = levelId !== null && this.levels.some((l) => l.id === levelId) ? levelId : null;
     if (next === this.current) return;
     this.current = next;
+    if (next === null) this.hint = null;
     this.places = [];
     this.renderPlaces(null);
     this.syncSelection();
@@ -294,6 +373,7 @@ export class StationLevelPanel {
   private choose(levelId: string | null): void {
     if (levelId === this.current) return;
     this.current = levelId;
+    if (levelId === null) this.hint = null;
     // A new level brings its own places (the shell lists them); the last level's go now.
     this.places = [];
     this.renderPlaces(null);
@@ -436,6 +516,7 @@ export class StationLevelPanel {
    */
   private syncSelection(): void {
     const t = this.text;
+    this.renderRoute();
     this.allBtn.setAttribute("aria-pressed", String(this.current === null));
     for (const b of this.list.querySelectorAll<HTMLButtonElement>(".levels-btn")) {
       b.setAttribute("aria-pressed", String(b.dataset.level === this.current));

@@ -97,6 +97,52 @@ describe("station level panel", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("route hint: null is invisible; not-shown is one short line; shown has the swatch, 'Your route' and landings", () => {
+    const { panel, q } = mount(EN, { lang: "en" });
+    const route = () => q(".levels-route");
+    panel.setRouteHint({ visible: true, landings: [{ mode: "stairs", direction: "down", travel: "leave" }] });
+    // Before setSelected the data is kept but nothing shows (All floors).
+    expect(route().hidden).toBe(true);
+    panel.setSelected("b1");
+    expect(route().hidden).toBe(false);
+    expect(route().querySelector(".levels-route-swatch")!.getAttribute("aria-hidden")).toBe("true");
+    expect(route().querySelector(".levels-route-head")!.textContent).toBe("Your route");
+    const li = route().querySelector(".levels-route-landing")!;
+    expect(li.textContent).toBe("↓StairsLeave");
+    expect(li.getAttribute("aria-label")).toBe("Leave, stairs, down");
+    panel.setRouteHint({ visible: false, landings: [{ mode: "lift", direction: "up", travel: "enter" }] });
+    expect(route().textContent).toBe("No route shown on this floor");
+    expect(route().querySelector(".levels-route-landing")).toBeNull();
+    panel.setRouteHint(null);
+    expect(route().hidden).toBe(true);
+    expect(route().childElementCount).toBe(0);
+  });
+
+  it("route hint follows the language, lists several landings concisely and clears on All floors", () => {
+    const { panel, q } = mount(EN, { lang: "en" });
+    panel.setSelected("b1");
+    panel.setRouteHint({ visible: true, landings: [
+      { mode: "elevator", direction: "up", travel: "enter" },
+      { mode: "elevator", direction: "up", travel: "enter" },
+      { mode: "escalator", direction: "down", travel: "leave" },
+      { mode: "mystery", direction: "down", travel: "leave" },
+    ] });
+    const items = () => [...q(".levels-route").querySelectorAll(".levels-route-landing")].map((e) => e.getAttribute("aria-label"));
+    expect(items()).toEqual(["Arrive, lift, up", "Leave, escalator, down", "Leave, level change, down"]);
+    expect(panel.setLevels(JA, "ja")).toBe(true);
+    expect(q(".levels-route-head").textContent).toBe("あなたの経路");
+    expect(items()).toEqual(["到着・エレベーター・上り", "出発・エスカレーター・下り", "出発・階移動・下り"]);
+    panel.setRouteHint({ visible: false, landings: [] });
+    expect(q(".levels-route").textContent).toBe("この階には経路が表示されていません");
+    panel.setRouteHint({ visible: true, landings: [] });
+    panel.setSelected("b2");
+    expect(q(".levels-route").hidden).toBe(false);
+    q<HTMLButtonElement>(".levels-all").click();
+    expect(q(".levels-route").hidden).toBe(true);
+    panel.setSelected("b1");
+    expect(q(".levels-route").hidden).toBe(true);
+  });
+
   it("walks the buttons with the arrow keys both ways (rail and phone pill bar), Home and End, without selecting", () => {
     const { panel, onSelect, q, floors } = mount();
     panel.focus();
