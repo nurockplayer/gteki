@@ -1058,6 +1058,7 @@ surveyLens	function	apps/web/src/ui/surveyEye.ts
 surveyEyeControls	function	apps/web/src/ui/surveyEyeControls.ts
 inspectionFinishes	function	apps/web/src/ui/surveyEyeFinish.ts
 surveyEyeGround	function	apps/web/src/ui/surveyEyeGround.ts
+surveyEyeOcclusion	function	apps/web/src/ui/surveyEyeOcclusion.ts
 surveyGrid	function	apps/web/src/ui/surveyGrid.ts
 mountSurveyLabels	function	apps/web/src/ui/surveyLabels.ts
 Origin	type	apps/web/src/ui/surveyMeasure.ts
