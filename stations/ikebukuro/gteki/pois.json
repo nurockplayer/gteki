@@ -8974,19 +8974,20 @@
    "paid": null,
    "evidence": {
     "sourceIds": [
-     "tokyometro-ikebukuro-yardmap-print-2026-10"
+     "tokyometro-ikebukuro-yardmap-print-2026-10",
+     "tokyometro-ikebukuro-station-2026-12"
     ],
-    "method": "facts-only 構内図 print page (#26), UNVERIFIED, SEARCH_ONLY; name follows the existing exit-POI pattern (番出口 / Exit), code as printed in the alias",
-    "checkedDate": "2026-10-24"
+    "method": "facts-only 構内図 print page (#26), UNVERIFIED, SEARCH_ONLY; name follows the existing exit-POI pattern (番出口 / Exit), code as printed in the alias. Tokyo Metro station exit list for the 1a row and its nearby IT tower TOKYO label only.",
+    "checkedDate": "2026-12-17"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "出典（構内図印刷ページ、改定日：2026年3月）の出口案内に掲載。出典の凡例では、*印の出入口は利用時間に制限があるとされる（時刻は出典に記載なし）。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
+     "text": "東京メトロは1a＊の近隣施設に「IT tower TOKYO」を掲載（2026年12月17日確認）。＊印は利用時間に制限あり（時刻の記載なし）。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
     },
     {
      "lang": "en",
-     "text": "Listed in the exit list of the printed yardmap (revision 2026年3月). Legend on page: exits marked * have time restrictions (hours not stated). Location and entrance not verified (search only, no route). Current status unknown."
+     "text": "Tokyo Metro lists IT tower TOKYO near 1a* (checked 17 Dec 2026 JST). The asterisk indicates restricted hours but no times are given. Location and entrance not verified (search only, no route). Current status unknown."
     }
    ]
   },
@@ -9310,17 +9311,17 @@
      "tokyometro-ikebukuro-yardmap-print-2026-10",
      "tokyometro-ikebukuro-station-2026-12"
     ],
-    "method": "facts-only (#26), UNVERIFIED, SEARCH_ONLY. Printed yardmap for the code and hours marker. Tokyo Metro station exit list for the dated C4 closure notice only.",
+    "method": "facts-only (#26), UNVERIFIED, SEARCH_ONLY. Printed yardmap for the code and hours marker. Tokyo Metro station exit list for the C4 row and its nearby IT tower TOKYO label only.",
     "checkedDate": "2026-12-17"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "東京メトロ公式サイトではC4は閉鎖中と案内されていました（2026年12月17日確認）。現地の最新の掲示に従ってください。位置・入口は未確認（検索のみ、経路なし）。構内図（2026年3月改定）の＊印は利用時間に制限あり（時刻の記載なし）。"
+     "text": "東京メトロはC4＊の近隣施設に「IT tower TOKYO」を掲載（2026年12月17日確認）。＊印は利用時間に制限あり（時刻の記載なし）。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
     },
     {
      "lang": "en",
-     "text": "Tokyo Metro listed C4 as closed when checked on 17 Dec 2026 (JST). Follow the latest notices on site. Location and entrance not verified (search only, no route). The March 2026 station map marks restricted hours but gives no times."
+     "text": "Tokyo Metro lists IT tower TOKYO near C4* (checked 17 Dec 2026 JST). The asterisk indicates restricted hours but no times are given. Location and entrance not verified (search only, no route). Current status unknown."
     }
    ]
   },

@@ -204,7 +204,7 @@
   "frame": "ENU",
   "datasetVersion": "ikebukuro-b1-slice5.5",
   "synthetic": false,
-  "generatedAt": "2026-12-16T19:26:00+00:00"
+  "generatedAt": "2026-12-16T20:17:00+00:00"
  },
  "sources": [
   {
@@ -642,9 +642,9 @@
    "rights": "REFERENCE_ONLY",
    "attribution": "東京メトロ 池袋駅 出口案内 (facts only; not reproduced)",
    "modified": false,
-   "retrievedAt": "2026-12-17T04:26:00+09:00",
+   "retrievedAt": "2026-12-17T05:17:00+09:00",
    "datasetDate": null,
-   "notes": "ライセンスなし・事実のみ参照（複製なし）。2026年12月17日（日本時間）に確認した出口案内のC4の閉鎖表示のみ。現地の状況や閉鎖期間は未確認。",
+   "notes": "ライセンスなし・事実のみ参照（複製なし）。2026年12月17日（日本時間）に確認した出口一覧の1a・C4の表示のみ。現地の状況は未確認。",
    "usage": "facts-only",
    "decision": { "url": "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", "date": "2026-10-21" }
   },

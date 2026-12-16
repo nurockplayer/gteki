@@ -209,38 +209,41 @@ describe("Ikebukuro golden search", () => {
     for (const text of ja) expect(text).toContain("中央改札2への通路側の案内");
   });
 
-  it("shows the dated Metro notice for C4 while keeping it search-only in both directions", () => {
+  it("shows the dated Metro exit-list rows for 1a and C4 while keeping both search-only in both directions", () => {
     const sourceId = "tokyometro-ikebukuro-station-2026-12";
     const printed = "tokyometro-ikebukuro-yardmap-print-2026-10";
     const source = bundle.sources.find(s => s.id === sourceId);
     expect(source).toMatchObject({
       url: "https://www.tokyometro.jp/station/ikebukuro/index.html",
-      retrievedAt: "2026-12-17T04:26:00+09:00", datasetDate: null, modified: false,
+      retrievedAt: "2026-12-17T05:17:00+09:00", datasetDate: null, modified: false,
       usage: "facts-only", rights: "REFERENCE_ONLY", license: null,
       decision: { url: "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", date: "2026-10-21" },
     });
-    expect(bundle.pois.filter(p => p.evidence.sourceIds.includes(sourceId)).map(p => p.id)).toEqual(["exit-c4"]);
-    const c4 = index.search("C4")[0]!;
-    expect(c4).toMatchObject({
-      routable: false,
-      poi: {
-        id: "exit-c4", category: "exit", floorId: null, displayPosition: null, paid: null, connectorNodeIds: [],
-        evidence: { sourceIds: [printed, sourceId], checkedDate: "2026-12-17", method: expect.stringContaining("UNVERIFIED, SEARCH_ONLY") },
-      },
-    });
-    expect(index.search("C4番出口")[0]?.poi.id).toBe(c4.poi.id);
-    const note = (lang: string) => c4.poi.notes?.find(n => n.lang === lang && !n.at)?.text;
-    const ja = note("ja"), en = note("en");
-    expect(ja).toMatch(/^東京メトロ公式サイトではC4は閉鎖中と案内されていました（2026年12月17日確認）。現地の最新の掲示に従ってください。/);
-    expect(en).toMatch(/^Tokyo Metro listed C4 as closed when checked on 17 Dec 2026 \(JST\)\. Follow the latest notices on site\./);
-    expect(ja).toContain("位置・入口は未確認（検索のみ、経路なし）");
-    expect(en).toContain("Location and entrance not verified (search only, no route)");
-    expect(ja).toContain("利用時間に制限あり（時刻の記載なし）");
-    expect(en).toContain("restricted hours but gives no times");
+    expect(bundle.pois.filter(p => p.evidence.sourceIds.includes(sourceId)).map(p => p.id)).toEqual(["exit-1a", "exit-c4"]);
     const router = createRouter(bundle), profile = { fare: "ticketed", stepFree: false } as const;
     const other = bundle.pois.find(p => p.id === "exit-25")!;
-    expect(routeBetween(router, { kind: "poi", poi: c4.poi }, other, profile)).toMatchObject({ ok: false, reason: "unknown_start" });
-    expect(routeBetween(router, { kind: "poi", poi: other }, c4.poi, profile)).toMatchObject({ ok: false, reason: "unknown_goal" });
+    for (const [code, id, jaName] of [["1a", "exit-1a", "1a番出口"], ["C4", "exit-c4", "C4番出口"]] as const) {
+      const hit = index.search(code)[0]!;
+      expect(hit, code).toMatchObject({
+        routable: false,
+        poi: {
+          id, category: "exit", floorId: null, displayPosition: null, paid: null, connectorNodeIds: [],
+          evidence: { sourceIds: [printed, sourceId], checkedDate: "2026-12-17", method: expect.stringContaining("UNVERIFIED, SEARCH_ONLY") },
+        },
+      });
+      expect(index.search(jaName)[0]?.poi.id).toBe(id);
+      const note = (lang: string) => hit.poi.notes?.find(n => n.lang === lang && !n.at)?.text;
+      const ja = note("ja"), en = note("en");
+      expect(ja).toContain(`${code}＊の近隣施設に「IT tower TOKYO」を掲載（2026年12月17日確認）`);
+      expect(en).toContain(`lists IT tower TOKYO near ${code}* (checked 17 Dec 2026 JST)`);
+      expect(ja).toContain("位置・入口は未確認（検索のみ、経路なし）");
+      expect(en).toContain("Location and entrance not verified (search only, no route)");
+      expect(ja).toContain("利用時間に制限あり（時刻の記載なし）");
+      expect(en).toContain("restricted hours but no times are given");
+      expect(`${ja}${en}`).not.toMatch(/閉鎖|閉店|再開|開通|closed|closure|reopen|open|elevator|エレベーター/i);
+      expect(routeBetween(router, { kind: "poi", poi: hit.poi }, other, profile)).toMatchObject({ ok: false, reason: "unknown_start" });
+      expect(routeBetween(router, { kind: "poi", poi: other }, hit.poi, profile)).toMatchObject({ ok: false, reason: "unknown_goal" });
+    }
   });
 
   it("distinguishes the two routable facing exits from 24 on the separate passage", () => {
