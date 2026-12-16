@@ -33,6 +33,10 @@
 .walk-lift-progress { display: block; height: 100%; background: #baf468; transform-origin: left; transform: scaleX(0); }
 @keyframes walk-lift-travel { 50% { opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { .walk-lift-readout .walk-lift-arrow { animation: none; } }
+/* Portrait phone: the ride status sits in the bottom safe zone so it never covers the car's panel at mid-frame. */
+@media (max-width: 720px) and (orientation: portrait) {
+  .walk-lift[data-state="ride"] { top: auto; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 24px); bottom: calc(10px + env(safe-area-inset-bottom) + var(--credit-extra, 0px)); }
+}
 @media (pointer: coarse) { .walk-lift-floor { min-height: 44px; } }
 /* Desktop walk with the planner panel open: sit right of its column. */
 @media (min-width: 721px) { .app:not([data-panel="folded"]) .walk-lift { left: calc(28px + min(400px, 100vw - 32px)); } }

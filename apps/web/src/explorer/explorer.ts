@@ -75,6 +75,7 @@ import { LIFT_LEVEL_M, LiftRide, liftOffer, liftRideAxis, liftShafts, nearestSto
 import { LiftPrompt } from "./walkLiftPrompt.ts";
 import { carCameraBox, carCameraPose, carRouteClip, stepCarFraming } from "./walkLiftCamera.ts";
 import { createLiftCab, deckInstances, drawCabView, joinCabLights, joinCabView, nearReach, type LiftCab } from "./walkLiftCab.ts";
+import { createLiftIndicator, liftRideFov, type LiftIndicator } from "./walkLiftIndicator.ts";
 
 const CAT_VERB_PHONE = "(max-width: 720px), (pointer: coarse) and (max-height: 720px)";
 
@@ -387,6 +388,8 @@ export class Explorer {
    */
   private liftCab: LiftCab | null = null;
   private liftDeckIndex: ReadonlyMap<LiftShaft, number> = new Map();
+  /** The floor readout on the ridden car's walls (walkLiftIndicator.ts): visual only, on the sealed-ride layer. Per load; null without a cab. */
+  private liftIndicator: LiftIndicator | null = null;
   /** The last draw was a sealed ride view (liftCabSealed): the scene's lights are put on its layer when one begins. */
   private liftCabSealedDraw = false;
   /** Stair and escalator edges whose connector was skipped: routed as unmodelled, like sceneGap edges. */
@@ -1998,6 +2001,8 @@ export class Explorer {
       if (this.liftCab && park && decks) {
         this.liftCab.mesh.position.set(park[0].x, decks.instanceMatrix.array[park[1] * 16 + 13]!, park[0].z);
         this.world.add(this.liftCab.mesh);
+        this.liftIndicator = createLiftIndicator(this.liftCab);
+        this.liftIndicator?.attach(this.liftCab);
       }
     } else {
       this.world.add(this.graph.root);
@@ -2113,6 +2118,8 @@ export class Explorer {
   /** `leaving`: the explorer is switching to a different station (or disposing), so the previous station's GPU textures are freed. */
   private clearStation(leaving = false): void {
     this.endLiftRide(false);
+    this.liftIndicator?.dispose();
+    this.liftIndicator = null;
     this.liftCab?.dispose();
     this.liftCab = null;
     this.liftCabSealedDraw = false;
@@ -4826,6 +4833,7 @@ export class Explorer {
   private endLiftRide(land: boolean): void {
     const end = this.liftRide?.cancel();
     this.liftOffered = null;
+    this.liftIndicator?.hide();
     this.liftCab?.hide();
     if (!end || !land) return;
     this.pos.set(end.x, end.y, end.z);
@@ -4899,7 +4907,7 @@ export class Explorer {
     const ride = this.mode === "walk" ? this.liftRide?.plan : null;
     const index = ride ? this.liftDeckIndex?.get(ride.shaft) : undefined;
     const deck = this.connectors?.liftDecks?.mesh.instanceMatrix?.array;
-    if (!ride || index === undefined || !deck) { cab.step(null); return; }
+    if (!ride || index === undefined || !deck) { cab.step(null); this.liftIndicator?.update(cab, null); return; }
     const frame = cab.frame, camera = this.camera;
     frame.centre = ride.shaft;
     frame.deckY = deck[index * 16 + 13]!;
@@ -4911,6 +4919,7 @@ export class Explorer {
     frame.dt = dt;
     frame.snap = this.reducedMotion;
     cab.step(frame);
+    this.liftIndicator?.update(cab, ride.trip);
   }
 
   /**
@@ -5549,10 +5558,13 @@ export class Explorer {
     const stairPose = this.camera.aspect < 1 ? STAIR_POSE.phone : STAIR_POSE.desktop;
     const distance = (shot ? THREE.MathUtils.lerp(this.arrivalStart.distance, catScaleArrival?.distance ?? shot.distance, weight) : this.camDistance)
       * THREE.MathUtils.lerp(1, stairPose.distance / FOLLOW_CAT.distance, stairsWeight);
+    // Only while a lift ride is actually running, first person and portrait: widen to a derived horizontal field.
+    const rideWide = this.firstPerson && !!this.liftRide?.plan && this.camera.aspect < 1;
     const lens = () => {
       const base = this.stairsLens ? stairPose.lens : followLens(this.mode, this.firstPerson, this.slope.on || this.squeezed || this.stairHeadWeight > 0.25, this.previewNext, this.camera.aspect,
         this.catAvatar && this.station?.key === "ikebukuro");
-      return this.previewNext ? base : THREE.MathUtils.lerp(base, followLens(this.mode, this.firstPerson, false, true, this.camera.aspect), this.escalatorWeight);
+      const fov = this.previewNext ? base : THREE.MathUtils.lerp(base, followLens(this.mode, this.firstPerson, false, true, this.camera.aspect), this.escalatorWeight);
+      return rideWide ? liftRideFov(this.camera.aspect, fov) : fov;
     };
     const eye = this.pos.clone().add(new THREE.Vector3(0, EYE, 0));
     const head = this.followHead();

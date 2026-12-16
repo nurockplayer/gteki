@@ -765,6 +765,17 @@ carCameraBox	function	apps/web/src/explorer/walkLiftCamera.ts
 carCameraPose	function	apps/web/src/explorer/walkLiftCamera.ts
 carRouteClip	function	apps/web/src/explorer/walkLiftCamera.ts
 stepCarFraming	function	apps/web/src/explorer/walkLiftCamera.ts
+GLYPH_CHARS	const	apps/web/src/explorer/walkLiftIndicator.ts
+IndicatorTrip	interface	apps/web/src/explorer/walkLiftIndicator.ts
+LiftIndicator	class	apps/web/src/explorer/walkLiftIndicator.ts
+LiftReadout	interface	apps/web/src/explorer/walkLiftIndicator.ts
+RIDE_HFOV_DEG	const	apps/web/src/explorer/walkLiftIndicator.ts
+RIDE_VFOV_MAX_DEG	const	apps/web/src/explorer/walkLiftIndicator.ts
+createLiftIndicator	function	apps/web/src/explorer/walkLiftIndicator.ts
+floorLabel	function	apps/web/src/explorer/walkLiftIndicator.ts
+liftReadout	function	apps/web/src/explorer/walkLiftIndicator.ts
+liftRideFov	function	apps/web/src/explorer/walkLiftIndicator.ts
+parseFloorName	function	apps/web/src/explorer/walkLiftIndicator.ts
 LiftPrompt	class	apps/web/src/explorer/walkLiftPrompt.ts
 LiftPromptState	type	apps/web/src/explorer/walkLiftPrompt.ts
 BoundaryWall	type	apps/web/src/explorer/walkableModel.ts
