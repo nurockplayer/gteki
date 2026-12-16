@@ -55,7 +55,7 @@ import { PanelFold } from "./panelFold.ts";
 import { InteractionPrompt } from "./interactionPrompt.ts";
 import { emptySuggestions, exampleQueries, pushRecent, readRecent, writeRecent } from "./emptySuggestions.ts";
 import { coldOpenPair, demoPair, markFirstRunDone, shouldShowFirstRun } from "./firstRun.ts";
-import { escalatorArrow, guideCardText } from "./guideCard.ts";
+import { countdownCard, escalatorArrow, guideCardText, type GuideCard } from "./guideCard.ts";
 import { escalatorEtaSuffix } from "./escalatorEta.ts";
 import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
@@ -2882,6 +2882,7 @@ export class App {
     };
     this.root.classList.toggle("arrival", this.explorer.currentMode === "guide" && this.arrived);
     hud.innerHTML = "";
+    this.guideCountdown = null;
     hud.append(this.interactionPrompt.el);
     const mode = this.explorer.currentMode;
     this.announceInstruction();
@@ -3102,7 +3103,7 @@ export class App {
     if (this.explorer.currentMode !== "guide" || !pause) { this.renderHud(); return; }
     const ins = this.guideHudInstruction();
     const cur = hud.querySelector(".hud-instruction");
-    if (!ins) hud.querySelector(".hud-line")?.remove();
+    if (!ins) { hud.querySelector(".hud-line")?.remove(); this.guideCountdown = null; }
     else if (cur) {
       const old = hud.querySelector(".hud-line");
       const replacement = this.guideBox(ins);
@@ -3117,6 +3118,15 @@ export class App {
 
   private spokenInstruction: Instruction | null = null;
   private guideMoreOpen = false;
+  /** Set by guideBox when its card states a distance: rewrites that figure for the guide's distance. */
+  private guideCountdown: ((s: number) => void) | null = null;
+
+  /** Where the displayed instruction starts and the next one does (guide metres); null outside a guide run. */
+  private guideSpan(ins: Instruction): { startM: number; endM: number } | null {
+    const i = this.s.instructions.indexOf(ins);
+    const startM = i < 0 ? undefined : this.guideStarts[i];
+    return startM === undefined ? null : { startM, endM: this.guideStarts[i + 1] ?? this.guidePace.totalM };
+  }
   private escalatorSpans: PaceSpan[] = [];
   private escalatorSpan: PaceSpan | undefined;
 
@@ -3145,6 +3155,7 @@ export class App {
 
   /** The guide's current step or arrival card. */
   private guideBox(ins: Instruction): HTMLElement {
+    this.guideCountdown = null;
     const box = el("div", "hud-line");
     const { loaded, origin, destination, activeInstruction, instructions, lang } = this.s;
     const walk = this.book && loaded && origin?.kind === "poi" && destination && matchingWalk(loaded.key, origin.poi.id, destination.id);
@@ -3166,27 +3177,40 @@ export class App {
       box.append(el("div", "hud-instruction", `${escalatorArrow(start!.z, end!.z)} ${floor}${suffix}`));
       return box;
     }
-    const card: ReturnType<typeof guideCardText> = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
+    const stated: GuideCard = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
       : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(),
         name: walk ? walk.compactArrivalName?.[lang] ?? poiLabel(loaded!.bundle, destination!, lang, this.t) : this.destinationLabel(),
         t: this.t, lang, next: true, keepDistance: this.explorer.previewNext });
+    const span = this.guideSpan(ins);
+    let card = countdownCard(stated, this.guideS, span);
     const instruction = el("div", "hud-instruction");
     const line = el("span", "guide-card-line", card.line);
     instruction.append(line);
     box.append(instruction);
+    let distanceText: HTMLElement | null = null;
+    // Progress rewrites only the figure, in place and only when it changes: no card or control rebuild, no announcement.
+    if (stated.distance !== undefined && span) this.guideCountdown = (s) => {
+      const next = countdownCard(stated, s, span);
+      if (next.distance === card.distance) return;
+      card = next;
+      line.textContent = card.line;
+      if (distanceText) distanceText.textContent = card.distance!;
+    };
     requestAnimationFrame(() => {
       if (!instruction.isConnected) return;
       const overflow = line.scrollWidth > line.clientWidth || line.scrollHeight > line.clientHeight;
-      if (!card.detail && !overflow) return;
+      const now = card;
+      if (!now.detail && !overflow) return;
       const button = el("button", "hud-instruction guide-card");
       button.setAttribute("aria-expanded", "false");
       const label = el("span", "guide-card-line");
-      const distanceIndex = card.distance === undefined ? -1 : card.line.indexOf(card.distance);
-      const compactLabel = card.distance === undefined ? [card.line] : [
-        el("span", "guide-card-action", card.line.slice(0, distanceIndex)),
-        el("span", "guide-card-distance", card.distance),
-        el("span", "guide-card-action", card.line.slice(distanceIndex + card.distance.length)),
+      const distanceIndex = now.distance === undefined ? -1 : now.line.indexOf(now.distance);
+      distanceText = now.distance === undefined ? null : el("span", "guide-card-distance", now.distance);
+      const compactLabel = now.distance === undefined ? [now.line] : [
+        el("span", "guide-card-action", now.line.slice(0, distanceIndex)),
+        distanceText!,
+        el("span", "guide-card-action", now.line.slice(distanceIndex + now.distance.length)),
       ];
       label.append(...compactLabel);
       const icon = el("span", "guide-card-icon", "ⓘ");
@@ -3382,6 +3406,7 @@ export class App {
     } else if (previousCue !== this.guideHudInstruction()) {
       this.updateGuideHud();
     }
+    this.guideCountdown?.(p.s);
   }
 
   /**
