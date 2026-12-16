@@ -381,8 +381,12 @@ describe("station levels in the shell", () => {
     expect(floorButtons(a).map((b) => b.textContent)).toEqual(levels.map((l) => l.label));
     // Labels are the station's own floor names (floorDisplayName; an operator note only where two share a name),
     // highest level first.
-    const names = station.bundle.floors.map((f) => floorDisplayName(f, "ja"));
-    for (const l of levels) expect(names.some((n) => l.label === n || l.label.startsWith(`${n}（`))).toBe(true);
+    for (const l of levels) {
+      const ids = l.id.split("+");
+      const names = ids.map(id => floorDisplayName(station.bundle.floors.find(f => f.id === id)!, "ja"));
+      const name = [...new Set(names)].join("・");
+      expect(l.label === name || l.label.startsWith(`${name}（`), l.id).toBe(true);
+    }
     const heights = levels.filter((l) => l.points.length > 0).map(meanHeight);
     for (let i = 1; i < heights.length; i++) expect(heights[i]!).toBeLessThanOrEqual(heights[i - 1]!);
     expect(pressed(a)).toEqual(["all"]);
@@ -395,6 +399,7 @@ describe("station levels in the shell", () => {
     expect(box).toBeInstanceOf(THREE.Box3);
     expect(box.isEmpty()).toBe(false);
     for (const p of target.points) expect(box.containsPoint(p)).toBe(true);
+    expect(a.explorer.frameAll.mock.lastCall?.[1]).toEqual({ levelPoints: target.points });
     expect(countObjects(a.explorer.scene)).toBeGreaterThan(baseline);
     // The key: counts for the exit ring, gate square and vertical tick; a line swatch only for a passage kind drawn.
     const keys = () => [...panel.querySelectorAll(".levels-key")].map((k) => k.classList[1]);
@@ -1497,5 +1502,440 @@ describe("the planner after a level handoff (2026-12-16 JST)", () => {
     b.toast("別のお知らせ", 5000);
     b.setDestination(oedo);
     expect(toastShown(b)).toBe("別のお知らせ");
+  });
+});
+
+// ---- Preview-only underground survey (2026-12-17 JST) ------------------------------------------------------------
+// A detached, non-routable PLATEAU section: only a `?next=1` rail that holds a `surveySection` loader gets
+// the entry; the model loads on its own click and lives in a separate THREE.Scene, never in the station's.
+
+type SurveyModel = ReturnType<typeof surveyModel>;
+type SurveyExplorer = ExplorerMock & { previewNext: boolean; setSurveyScene: ReturnType<typeof vi.fn>; renderer: { domElement: HTMLCanvasElement }; camera: THREE.Camera };
+type Private = { toggleLevels(survey?: boolean): void; openSurvey(l: unknown): Promise<void>; closeLevels(o?: { focus?: boolean; reframe?: boolean }): void };
+
+/** A tiny fake model: one mesh, TP 10-35 m, and spies for the two calls the shell makes. */
+function surveyModel(slice = vi.fn<(lo: number, hi: number) => void>()) {
+  const root = new THREE.Group();
+  root.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial()));
+  const bounds = new THREE.Box3(new THREE.Vector3(-20, 10, -20), new THREE.Vector3(20, 35, 20));
+  return { root, bounds, bandBounds: vi.fn<() => THREE.Box3 | null>(() => bounds), bandOutline: vi.fn<(low: number, high: number) => THREE.Vector3[]>(() => []), slice, dispose: vi.fn() };
+}
+function deferred<T>() {
+  let resolve!: (v: T) => void, reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+/** The shell on `key`; `loader` is the station scene's `surveySection` (absent for a scene without one). */
+function surveyApp({ key = "shinjuku", preview = true, loader }: { key?: string; preview?: boolean; loader?: () => Promise<SurveyModel> } = {}) {
+  const station = STATIONS.find((s) => s.key === key)!;
+  const a = app(station);
+  Object.assign(a.explorer, { previewNext: preview, setSurveyScene: vi.fn(), renderer: { domElement: document.createElement("canvas") }, camera: new THREE.PerspectiveCamera() });
+  a.s.loaded = { key, bundle: station.bundle, scene: { buildScene: vi.fn(), ...(loader ? { surveySection: loader } : {}) } } as never;
+  return a;
+}
+const ex = (a: Harness) => a.explorer as SurveyExplorer;
+const priv = (a: Harness) => a as unknown as Private;
+const entryOf = (a: Harness) => a.root.querySelector<HTMLButtonElement>(".survey-entry");
+const tools = (a: Harness) => a.root.querySelector<HTMLElement>(".survey-tools");
+const toolButtons = (a: Harness) => [...tools(a)!.querySelectorAll<HTMLButtonElement>("button")];
+/** The five elevation tabs; then "fit" and "back to the station map" close the list. */
+const tabs = (a: Harness) => toolButtons(a).slice(0, 5);
+const tabNamed = (a: Harness, text: string) => tabs(a).find((b) => b.textContent === text)!;
+const backBtn = (a: Harness) => toolButtons(a).at(-1)!;
+const cutText = (a: Harness) => tools(a)!.querySelector("output")!.value;
+/** Scenes handed to the explorer as the survey view (null = detached). */
+const surveyScenes = (a: Harness) => ex(a).setSurveyScene.mock.calls.map((c) => c[0] as THREE.Scene | null);
+const shown = (a: Harness) => surveyScenes(a).filter((s): s is THREE.Scene => s !== null);
+const noSurveyLeft = (a: Harness, model: SurveyModel) => {
+  expect(tools(a)).toBeNull();
+  expect(model.root.parent).toBeNull();
+  expect(surveyScenes(a).at(-1) ?? null).toBeNull();
+};
+async function mountSurvey(a: Harness) {
+  await openRail(a);
+  entryOf(a)!.click();
+  await vi.waitFor(() => expect(tools(a)).not.toBeNull());
+}
+const floorLabels = (a: Harness) => floorButtons(a).map((b) => b.textContent);
+
+describe("preview-only underground survey section", () => {
+  beforeEach(() => { vi.mocked(mockedMount).mockClear(); });
+
+  it.each([
+    ["public Shinjuku (no ?next=1) even though its scene has the loader", { key: "shinjuku", preview: false, withLoader: true }],
+    ["public Ikebukuro", { key: "ikebukuro", preview: false, withLoader: true }],
+    ["Ikebukuro ?next=1 with no loader", { key: "ikebukuro", preview: true, withLoader: false }],
+  ])("%s: no entry, nothing loads, not by the deep link or a direct call either", async (_name, c) => {
+    const load = vi.fn(async () => surveyModel());
+    const a = surveyApp({ key: c.key, preview: c.preview, ...(c.withLoader ? { loader: load } : {}) });
+    const router = a.s.router;
+    await openRail(a);
+    expect(entryOf(a)).toBeNull();
+    // A stub entry on the live session: the shell's own guard still refuses.
+    (a.levels as { surveyEntry?: HTMLElement }).surveyEntry = document.createElement("button");
+    await priv(a).openSurvey(a.levels);
+    // The deep link's auto-open (`open=search&jump=section`) is the same guard, from a cold rail.
+    a.ui.levelsEntry.click();
+    expect(rail(a)).toBeNull();
+    priv(a).toggleLevels(true);
+    await vi.waitFor(() => expect(rail(a)).not.toBeNull());
+    await settle();
+    expect(entryOf(a)).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+    expect(tools(a)).toBeNull();
+    expect(ex(a).setSurveyScene).not.toHaveBeenCalled();
+    expect(a.s.router).toBe(router);
+    // The ordinary floors still work.
+    floorButtons(a)[0]!.click();
+    expect(pressed(a)).toEqual([floorButtons(a)[0]!.dataset.level]);
+  });
+
+  it("the scene contract: both scene modules export surveySection", () => {
+    const src = (k: string) => readFileSync(new NodeURL(`../../../../stations/${k}/gteki/scene.ts`, import.meta.url), "utf8");
+    expect(src("shinjuku")).toMatch(/export async function surveySection\b/);
+    expect(src("ikebukuro")).toMatch(/export async function surveySection\b/);
+  });
+
+  it("uses the Ikebukuro ranges and fits only surfaces in the selected band", async () => {
+    const model = surveyModel();
+    const band = new THREE.Box3(new THREE.Vector3(-5, 28, -2), new THREE.Vector3(3, 29, 7));
+    const a = surveyApp({ key: "ikebukuro", loader: async () => model });
+    await mountSurvey(a);
+    expect(tabs(a).map(b => b.textContent)).toEqual(["全体", "26", "28", "30", "32"]);
+    expect(tools(a)!.querySelector("a")!.href).toContain("13116-toshima");
+    expect(tools(a)!.querySelector("strong")!.textContent).toContain("池袋");
+    model.bandBounds.mockReturnValueOnce(band);
+    const outline = [band.min.clone(), band.max.clone()];
+    model.bandOutline.mockReturnValueOnce(outline);
+    tabNamed(a, "28").click();
+    expect(model.bandOutline).toHaveBeenLastCalledWith(...model.slice.mock.lastCall!);
+    expect(ex(a).frameAll).toHaveBeenLastCalledWith(band, { levelPoints: outline });
+    const frames = ex(a).frameAll.mock.calls.length;
+    model.bandBounds.mockReturnValueOnce(null);
+    tabNamed(a, "26").click();
+    expect(tools(a)!.textContent).toContain("この標高帯に測量面はありません");
+    expect(ex(a).frameAll.mock.calls).toHaveLength(frames);
+    tabNamed(a, "全体").click();
+    expect(ex(a).frameAll).toHaveBeenLastCalledWith(model.bounds);
+    backBtn(a).click();
+    noSurveyLeft(a, model);
+  });
+
+  it("Shinjuku ?next=1: the entry only offers it; the data loads on the click, and goes with the leave", async () => {
+    const model = surveyModel();
+    const pending = deferred<SurveyModel>();
+    const load = vi.fn(() => pending.promise);
+    const a = surveyApp({ loader: load });
+    const baseline = countObjects(a.explorer.scene);
+    const before = { bundle: connectors(shinjuku.bundle), router: a.s.router, loaded: a.s.loaded };
+    await openRail(a);
+    // Opening the rail, picking a floor and a language switch never touch the data.
+    floorButtons(a)[0]!.click();
+    allFloors(a).click();
+    await settle();
+    vi.mocked(mockedMount).mockClear();
+    expect(entryOf(a)!.textContent).toBe("地下空間の3D断面 · 2023");
+    expect(entryOf(a)!.disabled).toBe(false);
+    expect(load).not.toHaveBeenCalled();
+    expect(ex(a).setSurveyScene).not.toHaveBeenCalled();
+
+    entryOf(a)!.click();
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    // Busy: the entry cannot start a second load.
+    expect(entryOf(a)!.disabled).toBe(true);
+    expect(entryOf(a)!.getAttribute("aria-busy")).toBe("true");
+    entryOf(a)!.click();
+    await priv(a).openSurvey(a.levels);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(tools(a)).toBeNull();
+    pending.resolve(model);
+    await vi.waitFor(() => expect(tools(a)).not.toBeNull());
+    expect(entryOf(a)!.disabled).toBe(false);
+    expect(entryOf(a)!.hasAttribute("aria-busy")).toBe(false);
+
+    // Isolation: its own THREE.Scene; the station's scene, graph, route and level highlight are untouched.
+    const [own] = shown(a);
+    expect(own).toBeInstanceOf(THREE.Scene);
+    expect(own).not.toBe(a.explorer.scene);
+    expect(own!.children).toContain(model.root);
+    expect(a.explorer.scene.getObjectById(model.root.id)).toBeUndefined();
+    expect(countObjects(a.explorer.scene)).toBe(baseline);
+    expect(a.root.querySelector(".station-levels")!.classList.contains("survey-open")).toBe(true);
+    expect(mockedMount).not.toHaveBeenCalled();
+    expect(a.s.loaded).toBe(before.loaded);
+    expect(a.s.router).toBe(before.router);
+    expect(connectors(shinjuku.bundle)).toBe(before.bundle);
+    expect([a.s.origin, a.s.destination, a.s.route]).toEqual([null, null, null]);
+    expect(pressed(a)).toEqual(["all"]);
+    expect(model.dispose).not.toHaveBeenCalled();
+    expect(ex(a).frameAll).toHaveBeenLastCalledWith(model.bounds);
+
+    // Back to the station map: everything detached once, the entry gets the focus back, the floors are the normal ones.
+    backBtn(a).click();
+    expect(model.dispose).toHaveBeenCalledTimes(1);
+    noSurveyLeft(a, model);
+    expect(rail(a)!.classList.contains("survey-open")).toBe(false);
+    expect(own!.children).not.toContain(model.root);
+    expect(document.activeElement).toBe(entryOf(a));
+    expect(pressed(a)).toEqual(["all"]);
+    expect(floorLabels(a)).toEqual(real.stationLevels(shinjuku.bundle, "ja").map((l) => l.label));
+    expect(countObjects(a.explorer.scene)).toBe(baseline);
+    // A normal floor works again afterwards and the survey stays gone.
+    floorButtons(a)[0]!.click();
+    expect(mockedMount).toHaveBeenCalledTimes(1);
+    expect(pressed(a)).toEqual([floorButtons(a)[0]!.dataset.level]);
+    expect(model.dispose).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(1);
+    // Each opening loads afresh (no model is kept across a leave).
+    entryOf(a)!.click();
+    await vi.waitFor(() => expect(tools(a)).not.toBeNull());
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("picking a normal floor over an open survey disposes it first", async () => {
+    const model = surveyModel();
+    const a = surveyApp({ loader: async () => model });
+    await mountSurvey(a);
+    const baseline = countObjects(a.explorer.scene);
+    floorButtons(a)[0]!.click();
+    expect(model.dispose).toHaveBeenCalledTimes(1);
+    noSurveyLeft(a, model);
+    expect(rail(a)!.classList.contains("survey-open")).toBe(false);
+    expect(pressed(a)).toEqual([floorButtons(a)[0]!.dataset.level]);
+    expect(countObjects(a.explorer.scene)).toBeGreaterThan(baseline);
+  });
+
+  it("?next=1 deep link (open=search&jump=section) is the one opt-in without a click: it opens the rail and the survey together", async () => {
+    const model = surveyModel();
+    const load = vi.fn(async () => model);
+    const a = surveyApp({ loader: load });
+    priv(a).toggleLevels(true);
+    await vi.waitFor(() => expect(tools(a)).not.toBeNull());
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(shown(a)).toHaveLength(1);
+    expect(pressed(a)).toEqual(["all"]);
+    backBtn(a).click();
+    expect(model.dispose).toHaveBeenCalledTimes(1);
+    expect(floorLabels(a)).toEqual(real.stationLevels(shinjuku.bundle, "ja").map((l) => l.label));
+  });
+
+  it("lower and upper T.P. bands cut the model by elevation, not by a station floor; the label follows the language", async () => {
+    const model = surveyModel();
+    const a = surveyApp({ loader: async () => model });
+    await mountSurvey(a);
+    expect(tabs(a).map((b) => b.textContent)).toEqual(["全体", "16", "25", "30", "33"]);
+    // Opens on the whole model (its own bounds), not on a band.
+    expect(model.slice).toHaveBeenLastCalledWith(10, 35);
+    expect(cutText(a)).toBe("T.P. 10.0 – 35.0 m");
+    const pressedTab = () => tabs(a).filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent);
+    expect(pressedTab()).toEqual(["全体"]);
+
+    // Lower bands (16, 25) then upper bands (30, 33): -0.8 / +1.6 m around the key.
+    for (const [text, lo, hi] of [["16", 15.2, 17.6], ["25", 24.2, 26.6], ["30", 29.2, 31.6], ["33", 32.2, 34.6]] as const) {
+      tabNamed(a, text).click();
+      const [l, h] = model.slice.mock.lastCall!;
+      expect(l).toBeCloseTo(lo, 6);
+      expect(h).toBeCloseTo(hi, 6);
+      expect(cutText(a)).toBe(`T.P. ${lo.toFixed(1)} – ${hi.toFixed(1)} m`);
+      expect(pressedTab()).toEqual([text]);
+      expect(ex(a).frameAll).toHaveBeenLastCalledWith(model.bounds);
+    }
+    // The slider is the same cut, by any height inside the bounds.
+    const slider = tools(a)!.querySelector<HTMLInputElement>("input[type=range]")!;
+    slider.value = "20";
+    slider.dispatchEvent(new Event("input"));
+    expect(model.slice.mock.lastCall![0]).toBeCloseTo(19.2, 6);
+    expect(cutText(a)).toBe("T.P. 19.2 – 21.6 m");
+    expect(slider.getAttribute("aria-label")).toBe("断面の標高");
+    // Cutting never selects a station floor or touches its overlay.
+    expect(pressed(a)).toEqual(["all"]);
+    expect(mockedMount).not.toHaveBeenCalled();
+
+    // English, in place: same model, same cut and band, nothing reloaded or disposed.
+    tabNamed(a, "33").click();
+    const draws = shown(a).length;
+    a.ui.langBtn.click();
+    expect(a.s.lang).toBe("en");
+    expect(tools(a)!.querySelector("strong")!.textContent).toBe("Underground Shinjuku");
+    expect(tabs(a).map((b) => b.textContent)).toEqual(["All", "16", "25", "30", "33"]);
+    expect(backBtn(a).textContent).toBe("Station map");
+    expect(slider.getAttribute("aria-label")).toBe("Section elevation");
+    expect(entryOf(a)!.textContent).toBe("Underground survey · 2023");
+    expect(cutText(a)).toBe("T.P. 32.2 – 34.6 m");
+    expect(pressedTab()).toEqual(["33"]);
+    expect(shown(a)).toHaveLength(draws);
+    expect(model.dispose).not.toHaveBeenCalled();
+    backBtn(a).click();
+    expect(floorLabels(a)).toEqual(real.stationLevels(shinjuku.bundle, "en").map((l) => l.label));
+    expect(model.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("a language switch while the survey is loading mounts it in the new language", async () => {
+    const pending = deferred<SurveyModel>();
+    const model = surveyModel();
+    const a = surveyApp({ loader: () => pending.promise });
+    await openRail(a);
+    entryOf(a)!.click();
+    a.ui.langBtn.click();
+    expect(entryOf(a)!.textContent).toBe("Underground survey · 2023");
+    pending.resolve(model);
+    await vi.waitFor(() => expect(tools(a)).not.toBeNull());
+    expect(tools(a)!.querySelector("strong")!.textContent).toBe("Underground Shinjuku");
+  });
+
+  it.each([
+    ["the rail's own toggle", (a: Harness) => a.ui.levelsEntry.click()],
+    ["walking", (a: Harness) => a.onMode("walk")],
+    ["the guide", (a: Harness) => a.onMode("guide")],
+    ["the store directory", (a: Harness) => { a.openAtlas(a.ui.atlasEntry); a.closeAtlas({ focus: false, reframe: false }); }],
+    ["a station switch (openStation closes the rail first)", (a: Harness) => priv(a).closeLevels({ focus: false, reframe: false })],
+  ])("%s leaves no survey mounted", async (_name, leave) => {
+    const model = surveyModel();
+    const a = surveyApp({ loader: async () => model });
+    const baseline = countObjects(a.explorer.scene);
+    await mountSurvey(a);
+    leave(a);
+    expect(rail(a)).toBeNull();
+    expect(a.levels).toBeNull();
+    expect(model.dispose).toHaveBeenCalledTimes(1);
+    noSurveyLeft(a, model);
+    expect(countObjects(a.explorer.scene)).toBe(baseline);
+    expect(a.ui.levelsEntry.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("a route drawn over an open survey drops it, keeps the rail on the normal floors and the route's endpoints", async () => {
+    const model = surveyModel();
+    const a = surveyApp({ loader: async () => model });
+    await mountSurvey(a);
+    const pick = (id: string) => shinjuku.bundle.pois.find((p) => p.id === id)!;
+    a.setOrigin({ kind: "poi", poi: pick("poi:exit:1") });
+    a.setDestination(pick("poi:platform:oedo"));
+    expect(a.s.route?.ok).toBe(true);
+    expect(model.dispose).toHaveBeenCalledTimes(1);
+    noSurveyLeft(a, model);
+    expect(rail(a)).not.toBeNull();
+    expect(rail(a)!.classList.contains("survey-open")).toBe(false);
+    expect(pressed(a)).toEqual(["all"]);
+    expect(entryOf(a)!.disabled).toBe(false);
+    expect(a.s.destination).toBe(pick("poi:platform:oedo"));
+  });
+
+  describe("a load still pending cannot leave the survey mounted", () => {
+    const interruptions: [string, (a: Harness) => void][] = [
+      ["the rail closed", (a) => a.ui.levelsEntry.click()],
+      ["walking", (a) => a.onMode("walk")],
+      ["another station loading", (a) => { a.s.loaded = { key: "ikebukuro", bundle: STATIONS[1]!.bundle }; }],
+      ["a route drawn", (a) => {
+        const pick = (id: string) => shinjuku.bundle.pois.find((p) => p.id === id)!;
+        a.setOrigin({ kind: "poi", poi: pick("poi:exit:1") });
+        a.setDestination(pick("poi:platform:oedo"));
+      }],
+    ];
+    it.each(interruptions)("%s: the late model is disposed, never shown", async (_name, interrupt) => {
+      const pending = deferred<SurveyModel>();
+      const model = surveyModel();
+      const load = vi.fn(() => pending.promise);
+      const a = surveyApp({ loader: load });
+      const baseline = countObjects(a.explorer.scene);
+      await openRail(a);
+      entryOf(a)!.click();
+      await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+      interrupt(a);
+      pending.resolve(model);
+      await settle();
+      await settle();
+      expect(model.dispose).toHaveBeenCalledTimes(1);
+      expect(shown(a)).toEqual([]);
+      noSurveyLeft(a, model);
+      expect(model.slice).not.toHaveBeenCalled();
+      expect(countObjects(a.explorer.scene)).toBe(baseline);
+      // Where the rail stays (a route), its entry is usable again and the floors are normal.
+      if (a.levels && a.s.loaded?.key === "shinjuku") {
+        expect(entryOf(a)!.disabled).toBe(false);
+        expect(pressed(a)).toEqual(["all"]);
+      }
+    });
+
+    it("closed before the module even arrives: the data is never requested", async () => {
+      const load = vi.fn(async () => surveyModel());
+      const a = surveyApp({ loader: load });
+      await openRail(a);
+      entryOf(a)!.click();
+      a.ui.levelsEntry.click();
+      await settle();
+      expect(load).not.toHaveBeenCalled();
+      expect(shown(a)).toEqual([]);
+      expect(tools(a)).toBeNull();
+    });
+
+    it("a stale model from a closed rail cannot mount into the reopened one", async () => {
+      const first = deferred<SurveyModel>();
+      const stale = surveyModel();
+      const load = vi.fn().mockReturnValueOnce(first.promise);
+      const a = surveyApp({ loader: load });
+      await openRail(a);
+      entryOf(a)!.click();
+      await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+      a.ui.levelsEntry.click();
+      expect(rail(a)).toBeNull();
+      await openRail(a);
+      expect(entryOf(a)!.disabled).toBe(false);
+      first.resolve(stale);
+      await settle();
+      await settle();
+      expect(stale.dispose).toHaveBeenCalledTimes(1);
+      expect(shown(a)).toEqual([]);
+      expect(tools(a)).toBeNull();
+      expect(entryOf(a)!.disabled).toBe(false);
+      expect(load).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("failures recover to the normal floors", () => {
+    it("a load that rejects says so, frames the station again and can be retried", async () => {
+      const model = surveyModel();
+      const load = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(model);
+      const a = surveyApp({ loader: load });
+      const toast = vi.spyOn(a, "toast").mockImplementation(() => {});
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      await openRail(a);
+      const frames = a.explorer.frameAll.mock.calls.length;
+      entryOf(a)!.click();
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("階層を開けませんでした", 5000));
+      expect(a.explorer.frameAll.mock.calls.length).toBeGreaterThan(frames);
+      expect(tools(a)).toBeNull();
+      expect(shown(a)).toEqual([]);
+      expect(entryOf(a)!.disabled).toBe(false);
+      expect(entryOf(a)!.hasAttribute("aria-busy")).toBe(false);
+      expect(pressed(a)).toEqual(["all"]);
+      expect(rail(a)).not.toBeNull();
+      // Retry works and the normal floors work around it.
+      entryOf(a)!.click();
+      await vi.waitFor(() => expect(tools(a)).not.toBeNull());
+      expect(shown(a)).toHaveLength(1);
+      backBtn(a).click();
+      noSurveyLeft(a, model);
+      floorButtons(a)[0]!.click();
+      expect(pressed(a)).toEqual([floorButtons(a)[0]!.dataset.level]);
+    });
+
+    it("a model that fails while mounting is disposed and leaves no panel residue or survey scene", async () => {
+      const bad = surveyModel(vi.fn<(lo: number, hi: number) => void>(() => { throw new Error("bad cut"); }));
+      const a = surveyApp({ loader: async () => bad });
+      const toast = vi.spyOn(a, "toast").mockImplementation(() => {});
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      await openRail(a);
+      entryOf(a)!.click();
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("階層を開けませんでした", 5000));
+      expect(bad.dispose).toHaveBeenCalledTimes(1);
+      expect(tools(a)).toBeNull();
+      expect(rail(a)!.classList.contains("survey-open")).toBe(false);
+      expect(surveyScenes(a).at(-1) ?? null).toBeNull();
+      expect(entryOf(a)!.disabled).toBe(false);
+      expect(pressed(a)).toEqual(["all"]);
+      floorButtons(a)[0]!.click();
+      expect(pressed(a)).toEqual([floorButtons(a)[0]!.dataset.level]);
+      expect(a.s.loaded?.key).toBe("shinjuku");
+    });
   });
 });

@@ -111,10 +111,10 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     add(material, role, boxGeometry.clone().scale(x1 - x0, depth, y1 - y0)
       .translate(...ctx.enuToRenderer({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: top - depth / 2 })));
   };
-  const beam = (a: Vector3, b: Vector3, width: number, depth: number, material: MeshBasicMaterial, role: "ground" | "wall") => {
+  const beam = (a: Vector3, b: Vector3, width: number, depth: number, material: MeshBasicMaterial, role: "ground" | "wall", overlap = 0.24) => {
     const delta = b.clone().sub(a);
     const length = Math.hypot(delta.x, delta.z);
-    const geometry = boxGeometry.clone().scale(Math.hypot(length, delta.y) + 0.24, depth, width);
+    const geometry = boxGeometry.clone().scale(Math.hypot(length, delta.y) + overlap, depth, width);
     geometry.translate(0, -depth / 2, 0).rotateZ(Math.atan2(delta.y, length)).rotateY(Math.atan2(-delta.z, delta.x));
     const mid = a.clone().lerp(b, 0.5);
     add(material, role, geometry.translate(mid.x, mid.y, mid.z));
@@ -135,7 +135,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       dress.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   };
-  const edges =bundle.edges.filter(edge => edge.id.startsWith("rail:jr:"));
+  const edges = bundle.edges.filter(edge => edge.id.startsWith("rail:jr:"));
   const liftHalf = 1.15;
   const liftEdges = edges.filter(edge => edge.mode === "elevator");
   const liftStops = new Set(liftEdges.flatMap(edge => [edge.from, edge.to]));
@@ -156,20 +156,58 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     ],
   });
   const barriers = new Set(["access_fences", "portal_beyond", "wall", "barriers", "ceiling", "transport"]);
+  type Opening = { floorEdge: [[number, number], [number, number]]; floorZ: number; headZ: number; publicNormal: [number, number] };
+  const north = lane.gates.find(gate => gate.id === "jr-north-public") as (RailLane["gates"][number] & { opening?: Opening }) | undefined;
+  const northRails: Object3D[] = [];
+  const northRuns = new Set<string>();
   const targets = [...(scene.colliders ?? [])];
   scene.root.traverse(object => {
     if (barriers.has(object.userData.gteki_role)) targets.push(object);
+    if (object.userData.gteki_role === "kit_fence_rail") northRails.push(object);
   });
   const openings = [];
   for (const edge of edges) {
     if (edge.mode !== "walk" && edge.mode !== "gate") continue;
+    if (edge.mode === "gate" && edge.to === "jr-north-paid" && north?.opening) {
+      const approach = point(edge.geometry[0]!), threshold = point(edge.geometry[1]!), paid = point(edge.geometry.at(-1)!);
+      // The PLATEAU floor/portal edge is ~10 cm public of the opening line. Project onto the
+      // actual edge so the 2.6 m wide deck butts up to it, without the usual 12 cm end laps.
+      const { floorEdge: [[x0, y0], [x1, y1]], floorZ, headZ } = north.opening;
+      const start = point({ x: x0, y: y0, z: floorZ });
+      const span = point({ x: x1, y: y1, z: floorZ }).sub(start).normalize();
+      const lip = start.clone().addScaledVector(span, paid.clone().sub(start).dot(span));
+      beam(lip, paid, 2.6, 0.16, deck, "ground", 0);
+
+      // Only the two temporary boundaries cross this surveyed opening. Cut the hoarding,
+      // its desktop rail and collision, and the portal cap, never a broad slab of the station.
+      const min = approach.clone().min(threshold).add(new THREE.Vector3(-1.3, -0.01, -1.3));
+      const max = approach.clone().max(threshold).add(new THREE.Vector3(1.3, headZ - floorZ, 1.3));
+      const mouth = cutBox(min, max);
+      const normal = approach.clone().sub(threshold).normalize();
+      const side = (v: Vector3) => v.dot(span) - lip.dot(span);
+      mouth.planes.push(v => 1.3 + side(v), v => 1.3 - side(v),
+        v => v.dot(normal) - threshold.dot(normal), v => approach.dot(normal) - v.dot(normal));
+      const boundary = new Set(["access_fences", "access_fences_collider", "portal_beyond"]);
+      openings.push({ ...mouth, rejectsMesh: (mesh: Object3D) => !boundary.has(mesh.userData.gteki_role) });
+      if (northRails.length) cutRegions(northRails, [mouth], cuts);
+      continue;
+    }
+    // The 1F junction splits two overlapping walks on an existing island deck. No second floor.
+    if (edge.from.endsWith("-north-join") || edge.to.endsWith("-north-join")) continue;
+    const northWalk = edge.from === "jr-north-paid";
     for (let i = 1; i < edge.geometry.length; i++) {
       const a = point(edge.geometry[i - 1]!), b = point(edge.geometry[i]!);
+      // The two north stair approaches share their graded trunk. Draw it only once.
+      if (northWalk) {
+        const key = [a.x, a.y, a.z, b.x, b.y, b.z].join(",");
+        if (northRuns.has(key)) continue;
+        northRuns.add(key);
+      }
       const axis = b.clone().sub(a).normalize().multiplyScalar(liftHalf + 0.08);
       if (i === 1 && liftStops.has(edge.from)) a.add(axis);
       if (i === edge.geometry.length - 1 && liftStops.has(edge.to)) b.sub(axis);
       if (edge.attributes?.deferredScene !== false) beam(a, b, 2.6, 0.16, deck, "ground");
-      if (Math.min(a.y, b.y) > 30) continue;
+      if (northWalk || Math.min(a.y, b.y) > 30) continue;
       const min = a.clone().min(b).add(new THREE.Vector3(-1.3, 0.03, -1.3));
       const max = a.clone().max(b).add(new THREE.Vector3(1.3, 2.65, 1.3));
       // Walk and gate links open partitions below the surveyed ceiling.
@@ -246,8 +284,25 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     root.add(board);
     return board;
   };
+  // North: square to the measured North Passage opening (jr.json `opening`), hung from its head over the threshold node,
+  // facing the public side and clear of the walk. No generic decoration signs this gate. Only the opening is measured.
+  if (north?.opening && north.position) {
+    const { publicNormal: [px, py], headZ } = north.opening;
+    const unit = Math.hypot(px, py), nx = px / unit, ny = py / unit, [x, y] = north.position;
+    const scale = 2 / 3.6, top = headZ - 0.05, bottom = top - 0.9 * scale;
+    const board = sign("JR", "北改札", "North Gate", "#91c934");
+    board.name = "jr-north-gate-sign";
+    board.scale.set(scale, scale, 1);
+    board.rotation.y = Math.atan2(nx, -ny);
+    board.position.set(...ctx.enuToRenderer({ x, y, z: (top + bottom) / 2 }));
+    // The opening plane and the surveyed ceiling edge are distinct. Return the
+    // brackets to the public side (the ceiling starts about 0.10 m into the hall).
+    for (const along of [-0.7, 0.7]) {
+      add(steel, "detail", boxGeometry.clone().scale(0.04, headZ - top, 0.22).rotateY(board.rotation.y)
+        .translate(...ctx.enuToRenderer({ x: x + ny * along + nx * 0.09, y: y - nx * along + ny * 0.09, z: (headZ + top) / 2 })));
+    }
+  }
   for (const [id, ja, en, facing] of [
-    ["jr-north-public", "北改札", "North Gate", 1],
     ["jr-metropolitan-public", "メトロポリタン改札", "Metropolitan Gate", -1],
   ] as const) {
     const [x, y, z] = lane.gates.find(gate => gate.id === id)!.position!;

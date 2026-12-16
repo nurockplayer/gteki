@@ -226,6 +226,30 @@ describe("ikebukuro repeater content comes from the verified graph (#108)", () =
   const toPoi = (dist: Map<string, number>, id: string) =>
     Math.min(...poiById.get(id)!.connectorNodeIds.map((c) => dist.get(c) ?? Infinity));
 
+  it("points to opposite stairs at the shopping-park junction, without sending anyone to 24", () => {
+    const at = (id: string) => signs.find(s => s.atNode === "ne_j" && s.id === "sign-ne_j-" + id)!;
+    const backArrow = (s: Sign, id: string) => s.back?.filter(block => block.exits.some(exit => exit.id === id)).map(block => block.arrow);
+    const north = at("ne_j__x25"), south = at("ne_j__x26");
+    expect(north.exits.map(e => e.id)).toEqual(["exit-25"]);
+    expect(south.exits.map(e => e.id)).toEqual(["exit-26"]);
+    expect(backArrow(north, "exit-26")).toEqual(["up"]);
+    expect(backArrow(south, "exit-25")).toEqual(["up"]);
+    for (const [id, toward25, toward26] of [["n_e__ne_j-r", "left", "right"], ["ne_j__ne_m", "right", "left"]] as const) {
+      expect(backArrow(at(id), "exit-25")).toEqual([toward25]);
+      expect(backArrow(at(id), "exit-26")).toEqual([toward26]);
+    }
+    // Game-authored sign. Face the junction from the flat B1 approach before the first riser.
+    const approach = edges.get("ne_j__x25")!.geometry;
+    const [junction, foot] = [approach[0]!, approach.find(p => p.z > approach[0]!.z)!];
+    expect(north.position.y).toBeGreaterThan(junction.y);
+    expect(north.position.y).toBeLessThan(foot.y);
+    expect(north.facing.y).toBeLessThan(-0.9);
+    expect(Math.abs(north.position.x - junction.x)).toBeLessThan(north.maxWidthM! / 2);
+    expect(north.position.z).toBeGreaterThan(junction.z + 2);
+    expect(north.position.z).toBeLessThan(north.ceilingZ!);
+    for (const s of signs) expect([s, ...(s.back ?? [])].flatMap(face => face.exits.map(e => e.id)), s.id).not.toContain("exit-24");
+  });
+
   it("every exit and gate on every sign is a POI with a connector node", () => {
     for (const s of signs) {
       const items = [...s.exits, ...s.gates, ...(s.back ?? []).flatMap((b) => [...b.exits, ...b.gates])];
@@ -431,9 +455,11 @@ describe("ikebukuro sign provenance (#108)", () => {
 });
 
 // The sign atlas on the phone tier ("low": texel scale LOW_TEXEL_SCALE, pages 4096 wide) is one 4096 x 2048 page plus,
-// only when the faces do not fit it, one overflow page 4096 x (power of two <= 1024); never a 4096 x 4096 page.
-// buildSigns runs for real on a stub canvas whose text measure is a flat estimate (CJK 1 em, Latin ~0.56 em),
-// so face widths, trimming and shelf packing are the production code's; only glyph widths are approximate.
+// only when the runs do not fit it, one overflow page 4096 x (power of two <= 1024); never a 4096 x 4096 page. The
+// current budget is a 4096 x 512 overflow page at most. A face is packed as its runs (one per arrow block, sign-atlas.ts)
+// and identical runs share one slot. buildSigns runs for real on a stub canvas whose text measure is a flat estimate
+// (CJK 1 em, Latin ~0.56 em), so face widths, trimming, run reuse and shelf packing are the production code's; only glyph
+// widths are approximate.
 // At 0.5 the English line and the "~N m" distance did not read at mid range (Lane F), so the scale is 0.56 (read as well as 0.6 on the 2026-10-23 phone shoot) and the
 // small lines are SMALL_EM of the face height (they were 0.15-0.16).
 describe("ikebukuro sign atlas budget on the low tier", () => {
@@ -473,12 +499,27 @@ describe("ikebukuro sign atlas budget on the low tier", () => {
     fonts = [];
     try {
       const built = buildSigns(THREE, set, (x, y, z) => new THREE.Vector3(x, z, -y), 1, texel, 4096);
-      const out = { pages: built.pages, rows: built.rows };
+      const out = { pages: built.pages, rows: built.rows, faces: built.group.userData.faces as { canvasPx: { w: number } }[], density: density(built) };
       built.dispose();
       return out;
     } finally {
       delete (globalThis as { document?: unknown }).document;
     }
+  }
+
+  /** Fewest texels per world metre across and up any face quad (a sign's scale <= 1 only raises it). */
+  function density(built: ReturnType<typeof buildSigns>) {
+    let across = Infinity, up = Infinity;
+    for (const m of built.group.children.filter((c) => c.name.startsWith("sign-faces-")) as THREE.Mesh[]) {
+      const page = built.pages[Number(m.name.slice("sign-faces-".length))]!;
+      const pos = m.geometry.getAttribute("position"), uv = m.geometry.getAttribute("uv");
+      const p = (i: number) => new THREE.Vector3().fromBufferAttribute(pos, i);
+      for (let i = 0; i < pos.count; i += 4) {
+        across = Math.min(across, (Math.abs(uv.getX(i + 1) - uv.getX(i)) * page.w) / p(i + 1).distanceTo(p(i)));
+        up = Math.min(up, (Math.abs(uv.getY(i) - uv.getY(i + 2)) * page.h) / p(i + 2).distanceTo(p(i)));
+      }
+    }
+    return { across, up };
   }
 
   /** Low-tier page limit: page 1 at most 4096 x 2048, an overflow page at most 4096 x 1024, nothing more. */
@@ -501,16 +542,22 @@ describe("ikebukuro sign atlas budget on the low tier", () => {
     expect(probe).toContain(`const MIN_EM_FRAC = { repeat: ${Math.min(SMALL_EM, EXIT_EN_EM)}, place: ${SMALL_EM} } as const;`);
   });
 
-  it("with the repeaters and place boards the low atlas is one 4096 x 2048 page and a 4096 x 512 overflow page", () => {
-    const { pages } = atlas(signs);
+  it("with the repeaters and place boards the low atlas stays in the current budget: 4096 x 2048 and at most a 4096 x 512 overflow page", () => {
+    const { pages, density } = atlas(signs);
     withinLimit(pages);
-    expect(pages).toEqual([{ w: 4096, h: 2048 }, { w: 4096, h: 512 }]);
+    expect(pages[1]?.h ?? 0).toBeLessThanOrEqual(512);
+    expect(pages).toEqual([{ w: 4096, h: 2048 }, { w: 4096, h: 256 }]);
+    // Same density as one canvas per face: never below the phone scale, across or up.
+    expect(density.across).toBeGreaterThanOrEqual(LOW_TEXEL_SCALE * 300 - 1e-6);
+    expect(density.up).toBeGreaterThanOrEqual(LOW_TEXEL_SCALE * 300 - 1e-6);
   });
 
-  it("negative control: at this scale the faces do not fit one 2048 px page (why the overflow page exists)", () => {
-    const { rows } = atlas(signs);
-    const fits = Math.floor((2048 - rows.gutter) / rows.rowH);
-    expect(rows.used.reduce((a, b) => a + b, 0)).toBeGreaterThan(fits);
+  it("negative control: one slot per face would not fit one 2048 px page even packed perfectly; run reuse is what saves it", () => {
+    const { faces, rows } = atlas(signs);
+    const perFace = faces.reduce((s, f) => s + Math.min(4096 - 2 * rows.gutter, Math.ceil(f.canvasPx.w * LOW_TEXEL_SCALE)) + rows.gutter, 0);
+    expect(perFace).toBeGreaterThan(rows.perPage[0]! * (4096 - rows.gutter));
+    expect(rows.slots).toBeLessThan(rows.runs);
+    expect(rows.runs).toBeGreaterThanOrEqual(faces.length);
   });
 
   it("the overflow page is made on demand: faces that fit page 1 give exactly one page", () => {
@@ -523,8 +570,14 @@ describe("ikebukuro sign atlas budget on the low tier", () => {
 
   it("keeps slack for glyph-width error: three more repeaters (six faces) still fit the two low-tier pages", () => {
     const rep = signs.filter((s) => s.kind === "repeat");
-    const extra = rep.slice(0, 3).map((s, i) => ({ ...s, id: `slack-${i}` }));
-    withinLimit(atlas([...signs, ...extra]).pages);
+    // +1 m on every distance makes them new content, so run reuse cannot absorb the six faces: each gets its own slots.
+    type Content = NonNullable<Sign["back"]>[number];
+    const far = <T extends { distanceM?: number }>(x: T) => ({ ...x, distanceM: (x.distanceM ?? 0) + 1 });
+    const bump = <T extends Content>(c: T): T => ({ ...c, exits: c.exits.map(far), gates: c.gates.map(far), ...(c.places ? { places: c.places.map(far) } : {}) });
+    const extra = rep.slice(0, 3).map((s, i) => ({ ...bump(s), id: `slack-${i}`, back: s.back?.map(bump) }));
+    const before = atlas(signs).rows, after = atlas([...signs, ...extra]);
+    expect(after.rows.slots - before.slots).toBeGreaterThanOrEqual(6);
+    withinLimit(after.pages);
   });
 
   it("paints the English line and the distance at SMALL_EM of the face height on boards and repeaters", () => {

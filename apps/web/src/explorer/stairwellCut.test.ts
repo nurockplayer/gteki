@@ -510,6 +510,65 @@ describe("stairwell cuts", () => {
     result.dispose();
   });
 
+  it.each([true, false])("retains probe geometry but draws only the unfinished well (merged shell: %s)", (merged) => {
+    const run = (partial: boolean) => {
+      const s = scene(), box = new THREE.Group();
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+      geometry.setAttribute("normal", new THREE.Int8BufferAttribute(new Int8Array(9), 3, true));
+      geometry.setAttribute("color", new THREE.Uint8BufferAttribute(new Uint8Array(9), 3, true));
+      const shell = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }));
+      shell.name = "greybox-shell";
+      if (merged) box.add(shell);
+      const pair = [-1.4, 1.4].map((z, i) => {
+        const well = stairwellWells(bundle(), traversable)[0]!;
+        well.edgeId = String(i);
+        well.arrival.z = z;
+        for (const rect of well.rects) rect.center.z = z;
+        return well;
+      });
+      if (partial) {
+        s.root.userData.stairwellProbeOnlyBandEdges = ["0"];
+        s.root.userData.stairwellProbeOnlyRailEdges = ["0"];
+      }
+      const cut = cutStairwells(s.root, pair, { tier: "high", greyboxRoot: box });
+      const probe = merged ? shell : cut.cameraBlockers[0] as THREE.Mesh;
+      return { cut, probe };
+    };
+    const before = run(false), after = run(true);
+    expect(before.probe.visible).toBe(true);
+    expect(after.probe.visible).toBe(false);
+    expect(after.probe.geometry.index).toBeNull();
+    expect(after.probe.geometry.getAttribute("position").array).toEqual(before.probe.geometry.getAttribute("position").array);
+    expect(after.probe.userData.stairwellBandFaceStart).toBe(before.probe.userData.stairwellBandFaceStart);
+    expect(after.cut.walls).toEqual(before.cut.walls);
+    for (const kind of ["rail", "glass"]) {
+      const name = "greybox-stairwell-" + kind;
+      const original = before.cut.colliders.find(o => o.name === name) as THREE.Mesh;
+      const guard = after.cut.colliders.find(o => o.name === name) as THREE.Mesh;
+      const shown = after.cut.finish!.getObjectByName(name + "-finish") as THREE.Mesh;
+      const p = guard.geometry.getAttribute("position");
+      expect(guard.visible).toBe(false);
+      expect(p.array).toEqual(original.geometry.getAttribute("position").array);
+      expect(guard.geometry.index).toBeNull();
+      expect(shown.geometry.getAttribute("position")).toBe(p);
+      const keep = Array.from({ length: p.count }, (_, i) => i).filter(i => p.getZ(i) > 0);
+      expect(keep.length).toBeGreaterThan(0);
+      expect(keep.length).toBeLessThan(p.count);
+      expect(Array.from(shown.geometry.getIndex()!.array)).toEqual(keep);
+    }
+    const view = after.probe.parent!.getObjectByName(after.probe.name + "-finish") as THREE.Mesh;
+    const pos = after.probe.geometry.getAttribute("position"), index = view.geometry.getIndex()!;
+    expect(view.geometry.getAttribute("position")).toBe(pos);
+    const base = merged ? 3 : 0;
+    const expected = Array.from({ length: pos.count }, (_, i) => i).filter(i => i < base || pos.getZ(i) > 0);
+    expect(expected.length).toBeGreaterThan(base);
+    expect(expected.length).toBeLessThan(pos.count);
+    expect(Array.from(index.array)).toEqual(expected);
+    before.cut.dispose();
+    after.cut.dispose();
+  });
+
   it("cuts the slab over an intermediate landing in an L stair", () => {
     const landing = flight([{ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 2 }, { x: 4, y: 3, z: 2 }, { x: 10, y: 3, z: 4 }]);
     const wells = stairwellWells(landing, traversable);

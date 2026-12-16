@@ -2148,6 +2148,42 @@
    ],
    "method": "official-map-reading (facts only) matched to PLATEAU floors (TP 27.6 -> 27.9 m)",
    "checkedDate": "2026-10-21"
+  },
+  {
+   "id": "af-north-west",
+   "text": "The North Passage runs outside the JR North Gate to the west-side junction and the stairs to West Exit (North), 20a. There is a short internal stair west of the Exit 22 hall.",
+   "sourceIds": [
+    "toshima-underground-guide-2022"
+   ],
+   "method": "Toshima underground guide, p.2 (facts only): the first north-facing exit east of 20b/20c matches the only pair of adjacent PLATEAU stair tops at TP 32.794 m. The lower passage floor (TP 27.58 m) and both flights are measured. No entry through a gate.",
+   "checkedDate": "2026-12-17"
+  },
+  {
+   "id": "af-north-to-central",
+   "text": "The passage between the JR and Tobu gate lines links the North Passage to the western Central Passage outside the gates.",
+   "sourceIds": [
+    "toshima-underground-guide-2022"
+   ],
+   "method": "Toshima underground guide, p.2 (facts only), matched to the continuous PLATEAU floor at TP 27.91 m between the two public passages. Does not continue south of the Central Passage.",
+   "checkedDate": "2026-12-17"
+  },
+  {
+   "id": "af-exit-25",
+   "sourceIds": [
+    "toshima-underground-guide-2022"
+   ],
+   "checkedDate": "2026-12-17",
+   "text": "Exit 25 rises from the north side of the public shopping-park passage opposite Exit 26. Exit 24 belongs to the separate passage farther north.",
+   "method": "Toshima underground guide (2022-01), PDF p.2, facts only. The only northbound PLATEAU flight opposite the surveyed Exit 26 foot reaches the TP 32.323 m closure. Desk identification, not a field check."
+  },
+  {
+   "id": "af-exit-20c",
+   "sourceIds": [
+    "toshima-underground-guide-2022"
+   ],
+   "checkedDate": "2026-12-17",
+   "text": "The unpaid North Passage continues west past the stairs to 20a. Turn left in the end bay for the foot of the stairs to Exit 20c. The route excludes the entire flight and the opposite branch.",
+   "method": "Toshima underground guide (2022-01), PDF p.2, facts only. On the survey floor west of 20a only one flight leaves the south arm. Matched by stair side, order and corridor geometry. Access above B1 is unverified."
   }
  ],
  "nodes": [
@@ -2825,6 +2861,119 @@
     73
    ],
    "zHint": 32.08
+  },
+  {
+   "id": "n_top",
+   "kind": "junction",
+   "floor": "b1",
+   "xy": [
+    57.5,
+    128
+   ],
+   "zHint": 28.65
+  },
+  {
+   "id": "n_low",
+   "kind": "junction",
+   "floor": "b1",
+   "xy": [
+    52,
+    130.5
+   ],
+   "zHint": 27.58
+  },
+  {
+   "id": "n_west",
+   "kind": "junction",
+   "floor": "b1",
+   "xy": [
+    -14,
+    158
+   ],
+   "zHint": 27.91
+  },
+  {
+   "id": "n_20",
+   "kind": "junction",
+   "floor": "b1",
+   "xy": [
+    -26.5,
+    164
+   ],
+   "zHint": 27.91
+  },
+  {
+   "id": "n_20a",
+   "kind": "junction",
+   "floor": "b1",
+   "xy": [
+    -35.5,
+    172.5
+   ],
+   "zHint": 27.91
+  },
+  {
+   "id": "x20a",
+   "kind": "exit",
+   "floor": "street",
+   "xy": [
+    -29,
+    184
+   ],
+   "zHint": 32.794
+  },
+  {
+   "id": "n_jr",
+   "kind": "junction",
+   "floor": "b1",
+   "xy": [
+    7.5,
+    149
+   ],
+   "zHint": 27.58
+  },
+  {
+   "id": "g_jr_n",
+   "kind": "ticket_gate",
+   "floor": "b1",
+   "xy": [
+    6.5,
+    144.5
+   ],
+   "zHint": 27.58
+  },
+  {
+   "id": "x25",
+   "kind": "exit",
+   "floor": "street",
+   "xy": [
+    113.5,
+    122.5
+   ],
+   "zHint": 32.323,
+   "snapR": 0
+  },
+  {
+   "id": "n_20c",
+   "kind": "junction",
+   "floor": "b1",
+   "xy": [
+    -50.5,
+    178
+   ],
+   "zHint": 27.91,
+   "snapR": 0
+  },
+  {
+   "id": "x20cf",
+   "kind": "stair_end",
+   "floor": "b1",
+   "xy": [
+    -52.5,
+    175
+   ],
+   "zHint": 27.91,
+   "snapR": 0
   }
  ],
  "edges": [
@@ -3211,6 +3360,75 @@
    "from": "sw_h",
    "to": "w_cj",
    "access": "af-west-corridor",
+   "mode": "walk"
+  },
+  {
+   "from": "n_h",
+   "to": "n_top",
+   "access": "af-north-west",
+   "mode": "walk"
+  },
+  {
+   "from": "n_top",
+   "to": "n_low",
+   "access": "af-north-west"
+  },
+  {
+   "from": "n_low",
+   "to": "n_jr",
+   "access": "af-north-west",
+   "mode": "walk"
+  },
+  {
+   "from": "n_jr",
+   "to": "n_west",
+   "access": "af-north-west",
+   "mode": "walk"
+  },
+  {
+   "from": "g_jr_n",
+   "to": "n_jr",
+   "access": "af-north-west",
+   "mode": "walk"
+  },
+  {
+   "from": "n_west",
+   "to": "n_20",
+   "access": "af-north-west",
+   "mode": "walk"
+  },
+  {
+   "from": "n_20",
+   "to": "n_20a",
+   "access": "af-north-west",
+   "mode": "walk"
+  },
+  {
+   "from": "n_20a",
+   "to": "x20a",
+   "access": "af-north-west"
+  },
+  {
+   "from": "n_west",
+   "to": "c_w",
+   "access": "af-north-to-central",
+   "mode": "walk"
+  },
+  {
+   "from": "ne_j",
+   "to": "x25",
+   "access": "af-exit-25"
+  },
+  {
+   "from": "n_20a",
+   "to": "n_20c",
+   "access": "af-exit-20c",
+   "mode": "walk"
+  },
+  {
+   "from": "n_20c",
+   "to": "x20cf",
+   "access": "af-exit-20c",
    "mode": "walk"
   }
  ],
@@ -4637,19 +4855,46 @@
      "text": "25號出口"
     }
    ],
-   "floorId": null,
-   "displayPosition": null,
-   "connectorNodeIds": [],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 113.5,
+    "y": 122.5,
+    "z": 32.323
+   },
+   "connectorNodeIds": [
+    "x25"
+   ],
    "paid": false,
    "evidence": {
     "sourceIds": [
      "toshima-underground-guide-2022",
-     "tokyometro-ikebukuro-yardmap-2026-03",
      "plateau-ubld-13116"
     ],
-    "method": "exit number from official maps; not yet connected in GTEki graph",
-    "checkedDate": "2026-10-21"
-   }
+    "checkedDate": "2026-12-17",
+    "method": "Toshima 2022 underground guide p.2: Exit 25 is opposite 26. PLATEAU stair top at TP 32.323 m under closure poly-e679d174-fe34-41c6-a15c-f72f7397bc52 / poly-f9e326b5-1524-47c2-b8f9-ad68ffcbc531. No route beyond the last tread."
+   },
+   "notes": [
+    {
+     "lang": "en",
+     "text": "Exit number matched from the ward guide. Directions end at the top step. Current access and hours are unconfirmed.",
+     "at": "modeled_end"
+    },
+    {
+     "lang": "ja",
+     "text": "区の案内図と照合した出口です。案内は階段の最上段までです。現在の通行可否と利用時間は未確認です。",
+     "at": "modeled_end"
+    },
+    {
+     "lang": "en",
+     "text": "Start at the top step. Current access and hours are unconfirmed.",
+     "at": "origin"
+    },
+    {
+     "lang": "ja",
+     "text": "階段の最上段から出発します。現在の通行可否と利用時間は未確認です。",
+     "at": "origin"
+    }
+   ]
   },
   {
    "id": "exit-29",
@@ -12855,25 +13100,28 @@
      "text": "北改札"
     }
    ],
-   "floorId": null,
+   "floorId": "b1",
    "displayPosition": null,
-   "connectorNodeIds": [],
-   "paid": null,
+   "connectorNodeIds": [
+    "g_jr_n"
+   ],
+   "paid": false,
    "evidence": {
     "sourceIds": [
-     "toshima-underground-guide-2022"
+     "toshima-underground-guide-2022",
+     "plateau-ubld-13116"
     ],
-    "method": "facts-only ward guide (#26; JR names under R-1), UNVERIFIED, SEARCH_ONLY",
-    "checkedDate": "2026-10-24"
+    "method": "JR North Gate identity and public side from Toshima guide p.2. Public approach 1.7 m outside the 15.83 m PLATEAU opening on the south wall of the North Passage (poly-fdf16b9c-7d18-4139-bc39-ed67bd63b462).",
+    "checkedDate": "2026-12-17"
    },
    "notes": [
     {
-     "lang": "ja",
-     "text": "2022年1月の案内図に基づく情報で、変更されている可能性があります。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
+     "lang": "en",
+     "text": "Routes stop outside the North Gate. Ticket machines and the paid area are not surveyed here."
     },
     {
-     "lang": "en",
-     "text": "The guide is dated 2022-01 and may have changed. Location and entrance are unverified (search only, no route); current status unknown."
+     "lang": "ja",
+     "text": "案内は北改札の手前までです。改札機の位置や改札内の経路は未確認です。"
     }
    ]
   },
@@ -25553,33 +25801,89 @@
     {
      "lang": "ja",
      "text": "20a番出口"
+    },
+    {
+     "lang": "ja",
+     "text": "西口（北）"
     }
    ],
    "aliases": [
     {
      "lang": "ja",
      "text": "20a"
-    }
-   ],
-   "floorId": null,
-   "displayPosition": null,
-   "connectorNodeIds": [],
-   "paid": null,
-   "evidence": {
-    "sourceIds": [
-     "toshima-underground-guide-2022"
-    ],
-    "method": "facts-only ward guide (#26), UNVERIFIED, SEARCH_ONLY; name follows the existing exit-POI pattern (番出口 / Exit), number as printed in the alias",
-    "checkedDate": "2026-10-27"
-   },
-   "notes": [
+    },
     {
      "lang": "ja",
-     "text": "2022年1月の案内図に基づく情報で、変更されている可能性があります。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
+     "text": "出口20a"
+    },
+    {
+     "lang": "ja-Hrkt",
+     "text": "にじゅうえーばんでぐち"
+    },
+    {
+     "lang": "ja-Hrkt",
+     "text": "にしぐちきた"
+    },
+    {
+     "lang": "ja-Latn",
+     "text": "Nishiguchi (Kita)"
     },
     {
      "lang": "en",
-     "text": "The guide is dated 2022-01 and may have changed. Location and entrance are unverified (search only, no route); current status unknown."
+     "text": "Exit 20a"
+    },
+    {
+     "lang": "en",
+     "text": "West Exit (North)"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "20a號出口"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "西口（北）"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -29,
+    "y": 184,
+    "z": 32.794
+   },
+   "connectorNodeIds": [
+    "x20a"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "toshima-underground-guide-2022",
+     "plateau-ubld-13116",
+     "toshima-terminal-sign-guideline-draft-v1.3"
+    ],
+    "method": "Exit number and order from the ward guide, p.2. West Exit (North) is a name only. Position on a surveyed stair top under the eastern of the two adjoining PLATEAU closures at TP 32.794 m.",
+    "checkedDate": "2026-12-17"
+   },
+   "notes": [
+    {
+     "lang": "en",
+     "text": "Exit number matched from the ward guide. Directions end at the top step. Current access and hours are unconfirmed.",
+     "at": "modeled_end"
+    },
+    {
+     "lang": "ja",
+     "text": "区の案内図と照合した出口です。案内は階段の最上段までです。現在の通行可否と利用時間は未確認です。",
+     "at": "modeled_end"
+    },
+    {
+     "lang": "en",
+     "text": "Start at the top step. Current access and hours are unconfirmed.",
+     "at": "origin"
+    },
+    {
+     "lang": "ja",
+     "text": "階段の最上段から出発します。現在の通行可否と利用時間は未確認です。",
+     "at": "origin"
     }
    ]
   },
@@ -25633,27 +25937,42 @@
     {
      "lang": "ja",
      "text": "20c"
-    }
-   ],
-   "floorId": null,
-   "displayPosition": null,
-   "connectorNodeIds": [],
-   "paid": null,
-   "evidence": {
-    "sourceIds": [
-     "toshima-underground-guide-2022"
-    ],
-    "method": "facts-only ward guide (#26), UNVERIFIED, SEARCH_ONLY; name follows the existing exit-POI pattern (番出口 / Exit), number as printed in the alias",
-    "checkedDate": "2026-10-27"
-   },
-   "notes": [
+    },
     {
      "lang": "ja",
-     "text": "2022年1月の案内図に基づく情報で、変更されている可能性があります。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
+     "text": "出口20c"
     },
     {
      "lang": "en",
-     "text": "The guide is dated 2022-01 and may have changed. Location and entrance are unverified (search only, no route); current status unknown."
+     "text": "Exit 20c"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "20c號出口"
+    }
+   ],
+   "floorId": "b1",
+   "displayPosition": null,
+   "connectorNodeIds": [
+    "x20cf"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "toshima-underground-guide-2022",
+     "plateau-ubld-13116"
+    ],
+    "checkedDate": "2026-12-17",
+    "method": "Toshima 2022 guide p.2. B1 foot of the exit stairs on the south arm past 20a. PLATEAU first riser poly-cdbaecbc-2cf6-485e-9d8d-3dbc55374719 at TP 27.910 m. Only a short lower flight to a vertical closure at TP 28.712 m is surveyed."
+   },
+   "notes": [
+    {
+     "lang": "en",
+     "text": "Directions end at the foot of the stairs on B1. The stairs and street exit are not included. Current access and hours are unconfirmed."
+    },
+    {
+     "lang": "ja",
+     "text": "案内は地下1階の階段下までです。階段と地上出口は経路に含まれません。現在の通行可否と利用時間は未確認です。"
     }
    ]
   },
@@ -26336,11 +26655,11 @@
   "summary": [
    {
     "lang": "en",
-    "text": "Routable (desk-verified against the PLATEAU 2023 survey geometry and official 2022/2026 maps; not field-verified; opening hours unknown): slice 1, the B1 Central Passage from the JR Central Gates east to Exits 27/34/35/36/37/42/43; slice 2, the passage along the JR east side to the South Passage east end and the south-east corridor to Exits 38/39/40/41; slice 3, the passage along the JR east side north to the North Passage (Exit 22, 東口（北）) and the passage between the Ikebukuro Shopping Park blocks to Exits 26/28/32/33; slice 4, the Central Passage west to the West Exit (西口) underground hall and its passages to Exits 10/11/15/17/18; slice 5, the South Passage west past the JR South Gate to the West Exit (South) hall (Exit 4, routed to the foot of its stairs, which are outside the survey) and the passage north to the West Exit hall. The rest of the PLATEAU B1 passage network is visible but not accessible (access unverified); access fences stop free walking there. Exits 4, 13 and 36 are routed only to the foot of their stairs; the stairs themselves are not part of the route. Fare-paid concourses and platforms are not modelled."
+    "text": "Routable (desk-verified against the PLATEAU 2023 survey geometry and official 2022/2026 maps; not field-verified; opening hours unknown): slice 1, the B1 Central Passage from the JR Central Gates east to Exits 27/34/35/36/37/42/43; slice 2, the passage along the JR east side to the South Passage east end and the south-east corridor to Exits 38/39/40/41; slice 3, the passage along the JR east side north to the North Passage (Exit 22, 東口（北）) and the passage between the Ikebukuro Shopping Park blocks to Exits 25/26/28/32/33; slice 4, the Central Passage west to the West Exit (西口) underground hall and its passages to Exits 10/11/15/17/18; slice 5, the South Passage west past the JR South Gate to the West Exit (South) hall (Exit 4, routed to the foot of its stairs, which are outside the survey) and the passage north to the West Exit hall; slice 6, the North Passage west via the JR North Gate approach to Exit 20a (West Exit North), the foot of the stairs to 20c and the passage to the western Central Passage. The rest of the PLATEAU B1 passage network is visible but not accessible (access unverified); access fences stop free walking there. Exits 4, 13, 20c and 36 are routed only to the foot of their stairs; the stairs themselves are not part of the route. Fare-paid concourses and platforms are not modelled."
    },
    {
     "lang": "ja",
-    "text": "ルート案内対象（PLATEAU 2023年計測形状と公式案内図による机上検証。現地未確認、営業時間不明）：第1区画 中央通路（JR中央改札付近）から東側出口27・34・35・36・37・42・43；第2区画 JR東側通路から南通路東端、南東通路の出口38・39・40・41；第3区画 JR東側通路から北通路（出口22・東口（北））、池袋ショッピングパーク間の通路の出口26・28・32・33；第4区画 中央通路（西）から西口地下広場、出口10・11・15・17・18；第5区画 南通路（西）・JR南改札から西口（南）地下広場（出口4は計測範囲外の階段の下まで案内）、西口地下広場への通路。その他のB1地下通路は表示のみで立入不可（アクセス未確認のため、フェンスで進入を止めています）。出口4・13・36は階段の下までの案内で、階段自体はルートに含まれません。改札内・ホームは未モデル化。"
+    "text": "ルート案内対象（PLATEAU 2023年計測形状と公式案内図による机上検証。現地未確認、営業時間不明）：第1区画 中央通路（JR中央改札付近）から東側出口27・34・35・36・37・42・43；第2区画 JR東側通路から南通路東端、南東通路の出口38・39・40・41；第3区画 JR東側通路から北通路（出口22・東口（北））、池袋ショッピングパーク間の通路の出口25・26・28・32・33；第4区画 中央通路（西）から西口地下広場、出口10・11・15・17・18；第5区画 南通路（西）・JR南改札から西口（南）地下広場（出口4は計測範囲外の階段の下まで案内）、西口地下広場への通路；第6区画 北通路（西）・JR北改札前から西口（北）20a番出口・20c番出口の階段下、中央通路（西）への連絡通路。その他のB1地下通路は表示のみで立入不可（アクセス未確認のため、フェンスで進入を止めています）。出口4・13・20c・36は階段の下までの案内で、階段自体はルートに含まれません。改札内・ホームは未モデル化。"
    }
   ],
   "areas": [
@@ -26612,8 +26931,20 @@
       "y": 104
      },
      {
-      "x": 112,
-      "y": 116
+      "x": 112.6693,
+      "y": 115.7887
+     },
+     {
+      "x": 114.3498,
+      "y": 122.8715
+     },
+     {
+      "x": 111.3788,
+      "y": 123.5755
+     },
+     {
+      "x": 109.7585,
+      "y": 116.7472
      },
      {
       "x": 100,
@@ -26985,6 +27316,217 @@
     ]
    },
    {
+    "id": "slice6",
+    "floorId": "b1",
+    "status": "routable",
+    "label": [
+     {
+      "lang": "en",
+      "text": "North Passage, JR North Gate approach and Exit 20a"
+     },
+     {
+      "lang": "ja",
+      "text": "北通路・JR北改札前・西口（北）20a番出口"
+     }
+    ],
+    "polygon": [
+     {
+      "x": 61,
+      "y": 113
+     },
+     {
+      "x": 69,
+      "y": 114
+     },
+     {
+      "x": 68,
+      "y": 124
+     },
+     {
+      "x": 58,
+      "y": 134.5
+     },
+     {
+      "x": -6,
+      "y": 161
+     },
+     {
+      "x": -14,
+      "y": 162
+     },
+     {
+      "x": -25,
+      "y": 168
+     },
+     {
+      "x": -31,
+      "y": 173
+     },
+     {
+      "x": -24,
+      "y": 185.5
+     },
+     {
+      "x": -33,
+      "y": 186
+     },
+     {
+      "x": -39.5,
+      "y": 174
+     },
+     {
+      "x": -38,
+      "y": 170
+     },
+     {
+      "x": -29,
+      "y": 161
+     },
+     {
+      "x": -17,
+      "y": 155
+     },
+     {
+      "x": -7,
+      "y": 154
+     },
+     {
+      "x": -1,
+      "y": 147
+     },
+     {
+      "x": 6,
+      "y": 143.9
+     },
+     {
+      "x": 13,
+      "y": 141.2
+     },
+     {
+      "x": 17,
+      "y": 142.65
+     },
+     {
+      "x": 50,
+      "y": 127
+     },
+     {
+      "x": 55,
+      "y": 124
+     },
+     {
+      "x": 61,
+      "y": 120
+     }
+    ],
+    "sourceIds": [
+     "plateau-ubld-13116",
+     "toshima-underground-guide-2022"
+    ]
+   },
+   {
+    "id": "slice6-20c",
+    "floorId": "b1",
+    "status": "routable",
+    "label": [
+     {
+      "lang": "en",
+      "text": "North Passage to the B1 foot of the stairs to 20c"
+     },
+     {
+      "lang": "ja",
+      "text": "北通路から20c番出口の地下1階階段下まで"
+     }
+    ],
+    "polygon": [
+     {
+      "x": -39.045,
+      "y": 174.84
+     },
+     {
+      "x": -50.9681,
+      "y": 179.3108
+     },
+     {
+      "x": -53.5655,
+      "y": 175.0384
+     },
+     {
+      "x": -51.6816,
+      "y": 173.8931
+     },
+     {
+      "x": -50.0192,
+      "y": 176.6274
+     },
+     {
+      "x": -38.75,
+      "y": 172.0
+     },
+     {
+      "x": -37.481,
+      "y": 172.8083
+     }
+    ],
+    "sourceIds": [
+     "plateau-ubld-13116",
+     "toshima-underground-guide-2022"
+    ]
+   },
+   {
+    "id": "slice6-link",
+    "floorId": "b1",
+    "status": "routable",
+    "label": [
+     {
+      "lang": "en",
+      "text": "West link between the North and Central Passages"
+     },
+     {
+      "lang": "ja",
+      "text": "北通路と中央通路を結ぶ西側の連絡通路"
+     }
+    ],
+    "polygon": [
+     {
+      "x": -18,
+      "y": 160
+     },
+     {
+      "x": -49,
+      "y": 97
+     },
+     {
+      "x": -56,
+      "y": 91
+     },
+     {
+      "x": -64,
+      "y": 84
+     },
+     {
+      "x": -59,
+      "y": 78
+     },
+     {
+      "x": -48,
+      "y": 86
+     },
+     {
+      "x": -40,
+      "y": 94
+     },
+     {
+      "x": -9,
+      "y": 158
+     }
+    ],
+    "sourceIds": [
+     "plateau-ubld-13116",
+     "toshima-underground-guide-2022"
+    ]
+   },
+   {
     "id": "plateau-b1-rest",
     "floorId": "b1",
     "status": "visual_only",
@@ -27247,21 +27789,21 @@
     "missingFact": [
      {
       "lang": "en",
-      "text": "Exits 23, 24, 25, 29, 30 and 31: the official map shows two stairs (24, 25) where PLATEAU has one stair top, and 23/29/30/31 lie outside the surveyed geometry"
+      "text": "The separate northern passage to Exits 23, 24, 29, 30 and 31 is outside the surveyed route. Exit 25 opposite 26 does not provide a connection to Exit 24."
      },
      {
       "lang": "ja",
-      "text": "出口23・24・25・29・30・31。公式案内図では階段が2つ（24・25）ありますが、計測データでは階段の上端が1つしかありません。23・29・30・31は計測範囲の外です"
+      "text": "出口23・24・29・30・31に通じる北側の別通路は計測範囲外です。26番向かいの25番階段から24番への経路は確認できません。"
      }
     ],
     "fieldWorkNeeded": [
      {
       "lang": "en",
-      "text": "On-site check of which stair is 24 and which is 25; a survey source for the passage north of it"
+      "text": "Confirm signs at 25 opposite 26, locate 24 on the other passage and obtain surveyed floor and stair geometry there."
      },
      {
       "lang": "ja",
-      "text": "どちらの階段が24でどちらが25かを現地で確認。その北側の通路の計測資料"
+      "text": "26番の向かいにある25番の表示を現地で確認。別通路の24番の位置と、北側の通路・階段の計測資料が必要です。"
      }
     ]
    },
@@ -27656,6 +28198,15 @@
   }
  ],
  "dataFiles": [
+   {
+    "id": "plateau-section",
+    "path": "data/plateau-section.json",
+    "sourceIds": [
+     "plateau-ubld-13116"
+    ],
+    "modified": true,
+    "derivation": "stations/shared/build-plateau-section.mjs: CityGML room floor, interior wall, installation, door and window triangles in Ikebukuro ENU millimetres with original orthometric heights. Survey preview only."
+   },
    {
     "id": "depato-rollout",
     "path": "data/depato-rollout.json",

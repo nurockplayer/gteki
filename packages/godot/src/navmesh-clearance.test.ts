@@ -159,6 +159,47 @@ describe("refineCornerClearance", () => {
     expect(out.points).toEqual(bend);
   });
 
+  it("clears a shallow bend whose next leg grazes a pillar just past the vertex, in both directions", () => {
+    // A 2.3 degree turn, 10 cm off its chord; the pillar sits 0.27 m north of the second leg from 10 cm past the bend.
+    const ctx = context([pillar(5.1, 0.47, 6, 1.5)]);
+    const input = [{ x: 0, y: 0, z: 0 }, { x: 5, y: 0.2, z: 0 }, { x: 10, y: 0.2, z: 0 }];
+    expect(minClearance(ctx, input)).toBeLessThan(RADIUS_M);
+    const out = refineCornerClearance(ctx, input);
+    expect(out).toMatchObject({ flagged: 1, reverted: null });
+    expect(out.moved.map((m) => m.index)).toEqual([1]);
+    expect([out.points[0], out.points[2]]).toEqual([input[0], input[2]]);
+    expect(out.points[1]!.y).toBeLessThan(0.2);
+    expect(out.points[1]!.z).toBeCloseTo(0, 6);
+    expect(shift(out.points[1]!, input[1]!)).toBeLessThan(MAX_CORRECTION_M);
+    expect(minClearance(ctx, out.points)).toBeGreaterThanOrEqual(RADIUS_M);
+    expect(followerClearance(ctx, out.points)).toBeGreaterThanOrEqual(RADIUS_M);
+    expect(refineCornerClearance(ctx, input.slice().reverse()).points.reverse()).toEqual(out.points);
+  });
+
+  it("clears two adjacent shallow bends that together round a pillar corner, in both directions", () => {
+    // Two left turns of about 10 degrees each, 1.2 m apart (each under 20 degrees); the pillar's corner is 0.27 m inside.
+    const ctx = context([pillar(4, 0.38, 5.6, 1.5)]);
+    const input = [{ x: 0, y: 0, z: 0 }, { x: 5, y: 0, z: 0 }, { x: 6.2, y: 0.21, z: 0 }, { x: 11, y: 1.9, z: 0 }];
+    expect(minClearance(ctx, input)).toBeLessThan(RADIUS_M);
+    const out = refineCornerClearance(ctx, input);
+    expect(out.reverted).toBeNull();
+    expect(out.flagged).toBeGreaterThanOrEqual(1);
+    expect(out.moved.length).toBeGreaterThanOrEqual(1);
+    expect(out.points).toHaveLength(4);
+    expect([out.points[0], out.points[3]]).toEqual([input[0], input[3]]);
+    for (const m of out.moved) expect(shift(m.to, m.from)).toBeLessThan(MAX_CORRECTION_M);
+    expect(minClearance(ctx, out.points)).toBeGreaterThanOrEqual(RADIUS_M);
+    expect(followerClearance(ctx, out.points)).toBeGreaterThanOrEqual(RADIUS_M);
+    expect(refineCornerClearance(ctx, input.slice().reverse()).points.reverse()).toEqual(out.points);
+  });
+
+  it("treats a vertex within a centimetre of its chord as a straight run", () => {
+    // Half a centimetre off the chord beside a sub-radius pillar: rounding noise, not a bend, so nothing moves.
+    const ctx = context([pillar(2, 0.2, 3, 1)]);
+    const line = [{ x: 0, y: 0, z: 0 }, { x: 2.5, y: 0.005, z: 0 }, { x: 5, y: 0, z: 0 }];
+    expect(refineCornerClearance(ctx, line)).toMatchObject({ points: line, moved: [], flagged: 0, reverted: null });
+  });
+
   it("never moves a bend off its storey", () => {
     // Floor only under the drawn line, a lower level everywhere else: every outward shift lands 1 m down.
     const strips = [floor(-1, -0.02, 5.02, 0.02), floor(4.98, -0.02, 5.02, 6), floor(-20, -20, 30, 30, -1)];

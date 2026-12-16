@@ -13,17 +13,18 @@ import { buildDepatoInterior } from "./interior.ts";
 import { depatoFrontages } from "./layout.ts";
 import { ikebukuroDepatoLayouts, previewBundle } from "./pilot.ts";
 
-it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names on their fascias", () => {
+it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names on their fascias, signing 102 of 107 listings", () => {
   const station = parseStationFiles(manifest, graph, pois, tenants);
   if (!station.ok) throw new Error("Ikebukuro station files failed validation");
   const ctx = { THREE, bundle: previewBundle(station.bundle), enuToRenderer, quality: "low" } as SceneContext;
   const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "seibu-ikebukuro")!;
   const floor = plan.floors.find(floor => floor.level === "B1")!;
   const { counters, capacity } = depatoFrontages(plan, floor, ctx.bundle, plan.counters);
-  expect(capacity.gap).toBe(0);
+  expect(capacity.listings).toBe(107);
+  expect(capacity.gap, "5 GAP listings are withheld from the 3D storefronts").toBe(5);
   const dressedListings = counters.flatMap(bay => bay.dressed && bay.listing !== undefined ? [bay.listing] : []);
-  expect(dressedListings).toHaveLength(107);
-  expect(new Set(dressedListings).size).toBe(107);
+  expect(dressedListings).toHaveLength(102);
+  expect(new Set(dressedListings).size).toBe(102);
   for (const side of [-1, 1]) {
     const continuation = counters.filter(bay => bay.showcaseWidth === undefined && bay.z > 140 &&
       Math.abs(bay.x - (plan.aisleX + side * 2.3)) < 0.01);
@@ -94,13 +95,14 @@ it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names
         signs.push({ name: `${ja} / ${en}`, x, y, z });
       });
     });
-    expect(signs).toHaveLength(107);
-    expect(endSignCount).toBe(107);
+    expect(signs).toHaveLength(102);
+    expect(endSignCount).toBe(102);
+    expect(signs.filter(sign => /ゴディバ|ワラクベニヤ|崎陽軒|味小路|フルーツピークス/u.test(sign.name))).toEqual([]);
     for (const [name, bayX, z] of [
       ["デメル / DEMEL", 24.6055, 131],
       ["ドンク / DONQ", 29.2055, 131],
-      ["花一会 / HANAICHIE", 24.6055, 138],
-      ["ピエール・エルメ・パリ / PIERRE HERMÉ PARIS", 29.2055, 138],
+      ["CC's Cookie / CC's Cookie", 24.6055, 138],
+      ["メゾンカイザー / MAISON KAYSER", 29.2055, 138],
     ] as const) {
       const facing = Math.sign(plan.aisleX - bayX);
       const x = bayX + facing * 0.475;

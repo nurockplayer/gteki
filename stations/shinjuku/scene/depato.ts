@@ -38,6 +38,10 @@ const estTreatment: DepatoInput["floorTreatments"] = {
     seating: [[165, -468.4], [165, -466.3]],
   },
 };
+// HALC's slot sheet lists every 1F directory row, including both zones of each shared name.
+// Match the directory's 4℃ spelling, leaving the sourced order and its original names intact.
+const odakyu1F = floorData.slotOrders["odakyu-shinjuku-1F"]
+  .map(row => row.name === "４℃" ? { ...row, name: "4℃" } : row);
 // Bay indices follow each floor treatment's authored features, in travel order from the run's entry.
 const arrivalSlotOrders: Record<string, NonNullable<DepatoInput["slotOrders"]>> = {
   "lumine-est-shinjuku": {
@@ -58,6 +62,28 @@ const arrivalSlotOrders: Record<string, NonNullable<DepatoInput["slotOrders"]>> 
         "keio-new-line-aisle-left": { side: "left", bays: [5] },
         "main-entry-left": { side: "left", bays: [2] },
         "keio-line-passage-right": { side: "right", bays: [6] },
+      },
+    },
+  },
+  // Both west-store guides start at 正面入口 (depato-tenants/SOURCES.md). Only HALC's
+  // preview models that approach. Keio's door is the south entrance by the lift.
+  "odakyu-shinjuku": {
+    "1F": {
+      // The seven rear-right names have a relative order but no complete row here (max five).
+      // Withhold the whole run in this preview alongside the guide's unordered listings.
+      withholdGaps: true,
+      rows: odakyu1F.map(row => row.run === "rear-boutiques-right"
+        ? { ...row, run: "GAP", side: "", ordinal: 0 } : row),
+      // Existing preview bays only. From the angled south door travel is towards -Z,
+      // so the left-hand counters face +X. Test side against the actual inward vector.
+      runs: {
+        "front-boutiques-left": { side: "left", at: [[-62.3, -599.6], [-62.3, -606.6]] },
+        "front-boutiques-right": { side: "right", at: [[-37.7, -599.6], [-37.7, -606.6], [-37.7, -613.6]] },
+        "main-entry-accessories-right": { side: "right", at: [
+          [-33.7, -592.6], [-33.7, -599.6], [-33.7, -606.6], [-33.7, -613.6], [-33.7, -620.6],
+        ] },
+        "inner-watch-left": { side: "left", at: [[-74.3, -606.6], [-74.3, -613.6]] },
+        "rear-boutiques-left": { side: "left", at: [[-62.3, -620.6], [-62.3, -627.6]] },
       },
     },
   },
@@ -158,6 +184,11 @@ export const layouts = rollout.stores.map(row => {
   // Allow headroom beneath stacked escalators at the authored mezzanines.
   const mezzanineRise = 3.2;
   if (row.id === "odakyu-shinjuku") {
+    // The legacy import also contains a second spelling of フランク ミュラー and the two
+    // halves of ゴールディ アッシュ・ペー・フランス. Keep only the directory's distinct entries.
+    floors = floors.map(f => f.level !== "1F" ? f : {
+      ...f, tenants: f.tenants.filter(t => odakyu1F.some(row => row.name === t.ja)),
+    });
     elevations.MB3 = street - 9 - mezzanineRise;
     elevations.B3 = elevations.MB3 - mezzanineRise;
     elevations.M2F = street + mezzanineRise;

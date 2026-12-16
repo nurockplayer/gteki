@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // Station level panel (2026-12-16 JST): on its own, with fixture levels (the shell test uses real data).
+import { readFileSync } from "node:fs";
+import { URL as NodeURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StationLevel } from "../explorer/stationLevels.ts";
 import { LEVEL_TEXT, StationLevelPanel } from "./stationLevelPanel.ts";
@@ -473,5 +475,66 @@ describe("station level panel", () => {
     expect(q(".levels-empty").textContent).toBe(LEVEL_TEXT.en.empty);
     expect(q(".levels-scope").textContent).toBe(LEVEL_TEXT.en.scopePrivate);
     expect(q(".levels-scope").textContent).not.toContain("public");
+  });
+});
+
+// The zoomed place's recorded note (2026-12-17 JST): E27's lift whose B3 stop the station map does not confirm.
+describe("station level panel place note", () => {
+  const NOTE_JA = "停止階：B1・B3（B3の停止は構内地図で確認できません）。";
+  const NOTE_EN = "Stops: B1, B3 (the B3 stop is not confirmed by the station map).";
+  const noted = (levels: StationLevel[], text: string) => levels.map((l) => (l.id === "b1" ? { ...l, placeNotes: { e2: text } } : l));
+  const zoom = (select: HTMLSelectElement, id: string) => { select.value = id; select.dispatchEvent(new Event("change", { bubbles: true })); };
+
+  it("shows the lift's own note only while that lift is zoomed, tied to the select, and follows the language", () => {
+    const onPlace = vi.fn();
+    const { panel, q, floors } = mount(noted(JA, NOTE_JA), { onPlace, onEndpoint: vi.fn() });
+    const select = q<HTMLSelectElement>(".levels-place");
+    const note = q<HTMLParagraphElement>(".levels-place-note");
+    expect(note.hidden).toBe(true);
+    floors()[1]!.click();
+    panel.setPlaces([{ id: "x1", label: "1番出口", kind: "exit", endpoint: true }, { id: "e2", label: "エレベーター（B1・B3）", kind: "elevator" }]);
+    // The note sits right under the select, before the endpoint pair, and is hidden for the whole level.
+    expect(select.nextElementSibling).toBe(note);
+    expect(note.hidden).toBe(true);
+    expect(select.hasAttribute("aria-describedby")).toBe(false);
+    zoom(select, "e2");
+    expect(onPlace).toHaveBeenLastCalledWith("e2");
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe(NOTE_JA);
+    expect(select.getAttribute("aria-describedby")).toBe(note.id);
+    // A lift never offers the endpoint pair, note or not.
+    expect(q(".levels-endpoints").hidden).toBe(true);
+    panel.setLevels(noted(EN, NOTE_EN), "en");
+    panel.setPlaces([{ id: "x1", label: "Exit 1", kind: "exit", endpoint: true }, { id: "e2", label: "Elevator (B1・B3)", kind: "elevator" }], panel.place);
+    expect(note.textContent).toBe(NOTE_EN);
+    // Another place, the whole level, another level and All floors all drop it.
+    zoom(select, "x1");
+    expect(note.hidden).toBe(true);
+    expect(select.hasAttribute("aria-describedby")).toBe(false);
+    expect(q(".levels-endpoints").hidden).toBe(false);
+    zoom(select, "e2");
+    expect(note.hidden).toBe(false);
+    floors()[0]!.click();
+    expect(note.hidden).toBe(true);
+    panel.setPlaces([{ id: "e2", label: "Elevator (B1・B3)", kind: "elevator" }], "e2");
+    expect(note.hidden).toBe(true);
+    floors()[1]!.click();
+    panel.setPlaces([{ id: "e2", label: "Elevator (B1・B3)", kind: "elevator" }], "e2");
+    expect(note.hidden).toBe(false);
+    q<HTMLButtonElement>(".levels-all").click();
+    expect(note.hidden).toBe(true);
+    expect(note.textContent).toBe("");
+  });
+
+  it("adds no note of its own: none without level data, and the phone bar wraps it rather than clipping it", () => {
+    const { panel, q, floors } = mount();
+    floors()[1]!.click();
+    panel.setPlaces([{ id: "e2", label: "エレベーター（B1・B3）", kind: "elevator" }], "e2");
+    expect(q(".levels-place-note").hidden).toBe(true);
+    expect(panel.el.textContent).not.toMatch(/確認できません|not confirmed/);
+    const css = readFileSync(new NodeURL("./stationLevelPanel.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.levels-place-note \{[^}]*overflow-wrap: anywhere;[^}]*white-space: normal;/);
+    const phone = css.slice(css.indexOf("@media (max-width: 720px) {\n  .station-levels {"));
+    expect(phone.slice(0, phone.indexOf("\n}\n"))).toMatch(/\.levels-place-note \{ font-size: 12px;/);
   });
 });

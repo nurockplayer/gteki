@@ -73,6 +73,8 @@ export const GATE_HOLD_S = 4;
 export const QUEUE_MAX = 6;
 /** A queueing walker settles onto a planted gait within this long (s). */
 const PLANT_EASE_S = 0.3;
+/** A stop-and-go staged walker's gait weight is the share of their speed walked over this long (s). */
+const GAIT_WINDOW_S = 0.25;
 const WALKER_GAP_M = 0.51;
 const PASSING_GAP_M = 0.40;
 /** Give non-queue traffic 4 s to make 0.25 m of progress, starting recovery after one quarter of the budget. */
@@ -777,6 +779,12 @@ export function buildCrowd(
      */
     contactY?: number;
     sample(time: number, position: THREE_NS.Vector3, direction: THREE_NS.Vector3): boolean;
+    /**
+     * Opt-in stop-and-go gait (2026-12-17 JST): steps taken by `time` for this person's step of `step` m, matching the
+     * distance `sample` moves them. Whole numbers are planted stances in both tiers. The gait weight is the share of `speed`
+     * walked over the last GAIT_WINDOW_S, read from this clock. Without it a walker steps at `speed` and never stops.
+     */
+    steps?(time: number, step: number): number;
   }[] = [],
   catReactions = false,
   walkSeed = 7,
@@ -1974,7 +1982,7 @@ export function buildCrowd(
       if (person) {
         pos.copy(previous);
         dir.copy(dressingDirections[i - ambientCount]!);
-        a.phase = elapsed * person.speed * TAU / (L.stride * L.sw);
+        a.phase = person.steps ? Math.PI * person.steps(elapsed, L.stride * L.sw / 2) : elapsed * person.speed * TAU / (L.stride * L.sw);
       } else if (answer) {
         sample(p, a.s);
         if (!a.forward) dir.negate();
@@ -2070,7 +2078,11 @@ export function buildCrowd(
             const retreats = (head: Agent) => agents.some((f, j) => j < ambientCount && f.retreat === a.path &&
               f.path === a.path && f.forward === head.forward && (head.forward ? f.s <= head.s : f.s >= head.s));
             const holding = yielding === a ? other : a;
-            if (retreats(yielding) && !retreats(holding)) yielding = holding;
+            // Two queues can meet again while both are retreating. Turning in place
+            // isn't progress: keep the stall age until they physically separate.
+            const turningBack = retreats(yielding);
+            const deadlock = turningBack && retreats(holding);
+            if (turningBack && !deadlock) yielding = holding;
             const forward = yielding.forward;
             for (let j = 0; j < ambientCount; j++) {
               const follower = agents[j]!;
@@ -2081,11 +2093,11 @@ export function buildCrowd(
               follower.forward = !forward;
               follower.offset = 1.5 - follower.offset;
               follower.waiting = 0;
-              follower.stalledAt = null;
+              if (!deadlock) follower.stalledAt = null;
               follower.retreat = a.path;
               setDest(follower);
             }
-            if (yielding === a) stall = null;
+            if (yielding === a && !deadlock) stall = null;
             sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
             pos.copy(previous);
           } else if (gi < 0 && (shouldTurn || stalled) && step > 0) {
@@ -2136,7 +2148,12 @@ export function buildCrowd(
         }
       }
       if (!person) previous.copy(pos);
-      if (dt > 0) {
+      if (person?.steps) {
+        // Straight from the person's own clock, so it is the same at any frame rate and after any time jump.
+        const stepM = L.stride * L.sw / 2;
+        pace[i] = person.speed > 0
+          ? clamp((a.phase / Math.PI - person.steps(elapsed - GAIT_WINDOW_S, stepM)) * stepM / (GAIT_WINDOW_S * person.speed), 0, 1) : 0;
+      } else if (dt > 0) {
         const walked = person ? (person.speed > 0 ? 1 : 0) : answer ? 0 : clamp(move / (a.speed * dt), 0, 1);
         pace[i] = pace[i]! + (walked - pace[i]!) * Math.min(1, dt / 0.4);
       }

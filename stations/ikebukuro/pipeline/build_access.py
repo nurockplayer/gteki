@@ -80,17 +80,21 @@ def main():
             mx, my = (ax + bx) / 2, (ay + by) / 2
             if _in_poly(mx + nx * 0.05, my + ny * 0.05, poly):
                 nx, ny = -nx, -ny
-            n = max(1, math.ceil(L / STEP))
-            samples = []
-            for k in range(n + 1):
-                t = L * k / n
+            def sample(t):
                 x, y = ax + ux * t, ay + uy * t
                 if inside(x + nx * 0.05, y + ny * 0.05):
-                    samples.append(None)  # inner edge between two routable areas
-                    continue
+                    return None  # inner edge between two routable areas
                 ins = [h for d in PROBE for h, _ in surf.heights(x - nx * d, y - ny * d)]
                 outs = [h for d in PROBE for h, _ in surf.heights(x + nx * d, y + ny * d)]
-                samples.append((t, ins, outs))
+                return t, ins, outs
+
+            n = max(1, math.ceil(L / STEP))
+            samples = [sample(L * k / n) for k in range(n + 1)]
+            # A diagonal tread can graze the very start of an edge (west return at Exit 25).
+            # Confirm an apparently empty edge at 5 cm before leaving it without a panel.
+            if not any(s and (s[1] or s[2]) for s in samples):
+                fine = max(1, math.ceil(L / (STEP / 2)))
+                samples = [sample(L * k / fine) for k in range(fine + 1)]
             # Runs of outline samples with floor near them: one fence piece each.
             run = []
             for s in samples + [None]:

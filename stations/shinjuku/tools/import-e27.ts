@@ -1157,9 +1157,35 @@ const sources: Source[] = [
     sha256: Object.fromEntries(data.map((f) => [f.path, f.sha256])),
     datasetDate: null,
     validUntil: null,
-    notes: "Render-only street context in data/surface.json: LOD1 building footprints/heights and road polygons, simplified; terrain flattened to the symbolic street level. Not used for routing; no datum registration to the underground floors is asserted.",
+    notes: "Render-only street context in data/surface.json: LOD1 building footprints/heights and road polygons, simplified; terrain flattened to the symbolic street level. Not used for routing; no datum registration to the underground floors is asserted. The separate survey view uses the TP bases in surface.json and survey-city.json for visual context only.",
   });
 }
+
+// Isolated ubld survey. See sources/underground-section.md for the ZIP member comparison.
+sources.push({
+  "id": "plateau-13104-ubld-53394536",
+  "title": "新宿駅周辺の地下空間（2023年測量・2025年度版）",
+  "publisher": "国土交通省 Project PLATEAU",
+  "url": "https://www.geospatial.jp/ckan/dataset/plateau-13104-shinjuku-ku-2025",
+  "downloadUrls": [
+    "https://assets.cms.plateau.reearth.io/assets/db/2866b9-e3c2-4bc4-83d3-b7b42e9b85a1/13104_shinjuku-ku_pref_2025_citygml_1_op.zip"
+  ],
+  "license": {
+    "name": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "rights": "REUSABLE_WITH_CONDITIONS",
+  "usage": "data",
+  "attribution": "出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成",
+  "modified": true,
+  "retrievedAt": "2026-10-21T00:13:52.478Z",
+  "sha256": {
+    "udx/ubld/53394536_ubld_6697_op.gml": "013e81b5798027387a2fdd4d4cac4d7cd25f9d0816afde2a40710c4bb7b6f977"
+  },
+  "datasetDate": null,
+  "validUntil": null,
+  "notes": "Underground survey, 2023. Reprojected and triangulated from the 2025 release. The standalone file matched the ZIP member byte for byte on 2026-12-17 JST. Isolated preview in ENU with TP heights, separate from E27 navigation."
+});
 
 const areas: CoverageArea[] = mapLevels.flatMap((ml) => {
   const nwdOrd = ml.ordinal === -5 ? -4.5 : ml.ordinal;
@@ -1573,6 +1599,21 @@ sources.push(...odakyuFacts);
 const LOOK_SOURCE_ID = "gteki-shinjuku-exit1-look";
 const stairwellSources = [...new Set(["gteki-kit-0-1-0", SRC_NWD, SRC_MAP, S03_SOURCE_ID, ...depatoSources])].sort();
 const dataFiles: DataFile[] = [
+  {
+    "id": "plateau-section",
+    "path": "data/plateau-section.json",
+    "sourceIds": [
+      "plateau-13104-ubld-53394536"
+    ],
+    "modified": true,
+    "derivation": "stations/shared/build-plateau-section.mjs: CityGML floor, interior wall, installation, door and window triangles in Shinjuku ENU millimetres with original orthometric heights. Survey preview only."
+  },
+  {
+    id: "survey-city", path: "data/survey-city.json",
+    sourceIds: [SRC_NWD, "plateau-13104-shinjuku-ku-2025", "plateau-13104-ubld-53394536"].sort(),
+    modified: true,
+    derivation: "tools/import-survey-city.ts: additional PLATEAU LOD1 building parts within 130 m of the projected underground survey floors, excluding the E27 exit selection in surface.json by part ID. TP bases, simplified footprints and flat roofs for visual context only. No measurement or routing.",
+  },
   {
     id: "jr-yamanote", path: "data/rail/jr-yamanote.json",
     sourceIds: [SRC_NWD, SRC_MAP, S03_SOURCE_ID].sort(),

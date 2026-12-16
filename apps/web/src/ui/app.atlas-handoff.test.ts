@@ -30,7 +30,8 @@ type Harness = {
   toast: (msg: string, ms?: number) => void;
   selectAtlas: (generation: number, storeId: string, level: string) => void;
   routeToAtlasExit: (generation: number, exitPoiId: string) => void;
-  routeToAtlasGate: (generation: number, storeId: string) => void;
+  routeToAtlasGate: (generation: number, storeId: string, poiId?: string) => void;
+  atlasGateOptions: (generation: number, storeId: string) => { poiId: string }[];
   atlasGate: (generation: number, storeId: string) => { name: { ja: string; en: string } } | null;
   closeAtlas: (opts?: { focus?: boolean; reframe?: boolean }) => void;
   showAtlasDoor: (a: unknown, index: number, full?: boolean) => void;
@@ -407,6 +408,25 @@ describe("store atlas gate handoff", () => {
   const parco: AtlasStore = { ...seibu, id: "ikebukuro-parco", name: { ja: "パルコ", en: "PARCO" } };
   const card = (a: Harness) => a.ui.sheet.querySelector(".card.route .atlas-handoff")?.textContent ?? null;
   const openStores = (a: Harness, storeId: string) => openAtlas(a, { storeId, level: "1F" }, [seibu, parco, store]);
+
+  it("keeps the selected official Tobu gate all the way to the route card, and never substitutes another", () => {
+    const tobu: AtlasStore = { ...seibu, id: "tobu-ikebukuro", name: { ja: "東武百貨店", en: "Tobu" } };
+    const a = app();
+    a.s.origin = { kind: "poi", poi: exitB! };
+    const g = openAtlas(a, { storeId: tobu.id, level: "15F" }, [tobu]);
+    const ids = a.atlasGateOptions(g, tobu.id).map((hit) => hit.poiId);
+    expect(ids).toEqual(["jr-central-gate-2", "jr-central-gate-1", "jr-north-gate", "jr-south-gate"]);
+    expect(a.atlasGateOptions(g - 1, tobu.id)).toEqual([]);
+    a.routeToAtlasGate(g, tobu.id, "tobu-central-gate-2");
+    expect(a.atlas).not.toBeNull();
+    expect(a.s.destination).toBeNull();
+    a.routeToAtlasGate(g, tobu.id, "jr-north-gate");
+    expect(a.s.destination?.id).toBe("jr-north-gate");
+    expect(card(a)).toBe("東武百貨店 15F · 改札まで（店舗内は案内なし）");
+    a.s.lang = "en";
+    a.refreshAll(true);
+    expect(a.ui.toAtlas.textContent).toContain("Tobu 15F");
+  });
 
   it("routes from the visitor's own origin to the real gate, says gate only, and closes the directory", () => {
     const a = app();

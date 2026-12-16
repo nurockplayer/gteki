@@ -6,7 +6,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import jr from "../../data/rail/jr.json";
 import { railBundle } from "../rail.ts";
 import buildJr from "./jr.ts";
-import { buildJrPassengers, loopLength, planJrPassengers, riderAt, riderGuards, RIDER, type JrRider, type RiderIsland } from "./jr-passengers.ts";
+import { buildCrowd, LOW_QUALITY_MAX_COUNT } from "../crowd.ts";
+import { buildJrPassengers, loopLength, planJrPassengers, riderAt, riderGuards, riderPose, riderSteps, RIDER, type JrRider, type RiderIsland } from "./jr-passengers.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -156,7 +157,7 @@ it("keeps the Yamanote kit island's riders well back from both faces and never s
   expect(kit.length).toBeLessThanOrEqual(4);
 });
 
-it("moves pacing riders continuously for 15 minutes at one ground speed, turning gradually, while waiting riders never move", () => {
+it("keeps riderAt as each loop's constant-speed path sampler: continuous, one ground speed, gradual turns; waiting riders' places never change", () => {
   const bundle = stationBundle();
   const { chunk, riders } = buildChunk(bundle);
   try {
@@ -192,7 +193,7 @@ it("moves pacing riders continuously for 15 minutes at one ground speed, turning
   }
 });
 
-it("draws everyone in one instanced crowd mesh whose waiting riders keep planted feet and whose walkers follow their loops", () => {
+it("draws everyone in one instanced crowd mesh at their drawn poses, walkers' gait planted while still and stepping only while they move", () => {
   const bundle = stationBundle();
   const { chunk, group, riders, mesh } = buildChunk(bundle);
   try {
@@ -211,25 +212,50 @@ it("draws everyone in one instanced crowd mesh whose waiting riders keep planted
     camera.updateMatrixWorld();
     const phase = mesh.geometry.getAttribute("phase");
     const gesture = mesh.geometry.getAttribute("gesture");
-    const matrix = new THREE.Matrix4(), feet = new THREE.Vector3();
+    const matrix = new THREE.Matrix4(), feet = new THREE.Vector3(), scale = new THREE.Vector3();
     const seen: number[][] = riders.map(() => []);
-    for (const elapsed of [3, 3.5, 40, 41]) {
+    // A walker is still when it has not moved for the gait window (0.25 s).
+    const still = (rider: JrRider, t: number) => {
+      const [a, b] = [riderPose(rider, t), riderPose(rider, t - 0.25)];
+      return Math.hypot(a.x - b.x, a.y - b.y) < 1e-7;
+    };
+    // Also a moment with some walkers still and others walking (the first on the half second).
+    let mixed = 0;
+    while (!(walkers(riders).some(rider => still(rider, mixed)) && walkers(riders).some(rider => !still(rider, mixed)))) mixed += 0.5;
+    let stillSeen = 0, walkingSeen = 0;
+    for (const elapsed of [3, 3.5, 40, 41, mixed]) {
       chunk.update(1 / 30, elapsed, camera);
       riders.forEach((rider, i) => {
         mesh.getMatrixAt(i, matrix);
         if (matrix.elements[5] === 0) return;
         seen[i]!.push(phase.getX(i));
         feet.setFromMatrixPosition(matrix);
-        const at = riderAt(rider, elapsed);
+        const at = riderPose(rider, elapsed);
         expect(feet.distanceTo(new THREE.Vector3(...enu({ x: at.x, y: at.y, z: rider.z }))), `rider ${i}`).toBeLessThan(1e-4);
-        if (rider.kind === "standing") expect(gesture.getX(i)).toBe(0);
+        if (rider.kind === "standing") {
+          expect(gesture.getX(i)).toBe(0);
+          return;
+        }
+        // Gait phase is pi per step, by this rider's own step length (stride x body width / 2).
+        const steps = riderSteps(rider, elapsed, gesture.getW(i) * scale.setFromMatrixScale(matrix).x / 2);
+        expect(Math.abs(phase.getX(i) - Math.PI * steps), `rider ${i}`).toBeLessThan(2e-3);
+        if (still(rider, elapsed)) {
+          // Both feet down in both tiers (a whole step), arms and shoulders at rest.
+          expect(Math.abs(steps - Math.round(steps)), `rider ${i}`).toBeLessThan(1e-6);
+          expect(gesture.getX(i), `rider ${i}`).toBeLessThan(1e-6);
+          stillSeen++;
+        } else {
+          expect(gesture.getX(i), `rider ${i}`).toBeGreaterThan(0);
+          walkingSeen++;
+        }
       });
     }
+    expect([stillSeen > 0, walkingSeen > 0]).toEqual([true, true]);
     riders.forEach((rider, i) => {
       if (rider.kind === "standing") expect(seen[i]!.every(value => value === 0), `rider ${i}`).toBe(true);
       else expect(new Set(seen[i]).size, `rider ${i}`).toBeGreaterThan(1);
     });
-    expect(seen[stander]!.length).toBe(4);
+    expect(seen[stander]!.length).toBe(5);
   } finally {
     chunk.dispose();
   }
@@ -314,7 +340,7 @@ it("grounds every shown rider with one instanced contact shadow on the island de
           return;
         }
         expect(grounded(i), `rider ${i}`).toBe(true);
-        const p = riderAt(rider, elapsed);
+        const p = riderPose(rider, elapsed);
         // Centred on the feet, just above the deck top, as wide as the body.
         expect(at.setFromMatrixPosition(shade).distanceTo(new THREE.Vector3(...enu({ x: p.x, y: p.y, z: height + 0.012 }))), `rider ${i}`).toBeLessThan(1e-4);
         size.setFromMatrixScale(shade);
@@ -384,4 +410,230 @@ it("exists only inside the loaded JR chunk and leaves nothing behind when it unl
   expect(group.parent).toBeNull();
   expect(chunk.root.getObjectByName("jr-platform-riders")).toBeUndefined();
   expect(disposed).toBe(2);
+});
+
+const guardsOf = (bundle: StationBundle) =>
+  riderGuards(bundle.edges.filter(edge => edge.id.startsWith("rail:jr:")), bundle.nodes, [], islandGeometry(bundle).height, "jr-1f");
+const angle = (ax: number, ay: number, bx: number, by: number) => Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+/** Steps a walker takes per cycle for a step of `step` m: a whole number per leg. */
+const stepsPerCycle = (rider: Extract<JrRider, { kind: "walking" }>, step: number) =>
+  rider.tempo.bouts.reduce((sum, bout) => sum + Math.max(1, Math.round(bout.leg / step)), 0);
+
+it("walks each pacing rider in uneven, eased stop-and-go bouts on its own safe loop, with no two setting off in step", () => {
+  const bundle = stationBundle();
+  const geometry = islandGeometry(bundle);
+  const riders = planJrPassengers(riderIslands(bundle), guardsOf(bundle));
+  const dt = 1 / 30, step = 0.55, from = -200, to = 400;
+  const departures: number[] = [], faults: string[] = [];
+  expect(walkers(riders).length).toBe(6);
+  for (const rider of walkers(riders)) {
+    const { bouts, rise, settle, period } = rider.tempo;
+    const who = `${rider.island} walker at x ${rider.loop.x.toFixed(2)}`;
+    // Legs close whole laps, differ in length and keep room to cruise between the ramps; waits differ, one lingers.
+    expect(bouts.reduce((sum, bout) => sum + bout.leg, 0), who).toBeCloseTo(RIDER.tempo.laps * loopLength(rider.loop), 6);
+    const legs = bouts.map(bout => bout.leg), waits = bouts.map(bout => bout.wait);
+    expect(Math.max(...legs) / Math.min(...legs), who).toBeGreaterThan(1.3);
+    expect(Math.min(...bouts.map(bout => bout.leg - bout.cruise * (rise + settle) / 2)), who).toBeGreaterThan(1);
+    expect([Math.max(...waits) >= 6, Math.min(...waits) < 4], who).toEqual([true, true]);
+    expect(bouts.every(bout => bout.cruise <= rider.speed && bout.cruise >= 0.85 * rider.speed), who).toBe(true);
+    expect(to - from, who).toBeGreaterThan(2 * period);
+    // Peak acceleration of a half-cosine ramp, and the fastest body turn while lingering.
+    const accel = rider.speed * Math.PI / (2 * Math.min(rise, settle));
+    const yaw = 0.75 * Math.max(...bouts.map(bout => Math.abs(bout.turn)));
+    const before = riderPose(rider, from), now = { x: 0, y: 0, dx: 0, dy: 1 }, stop = { dx: 0, dy: 1 };
+    const early = riderPose(rider, from - dt);
+    let pace = Math.hypot(before.x - early.x, before.y - early.y) / dt;
+    let stepsBefore = riderSteps(rider, from, step), stillFor = 0, stops = 0, longest = 0, leaned = 0, wraps = 0;
+    for (let k = 1; from + k * dt <= to; k++) {
+      const t = from + k * dt;
+      riderPose(rider, t, now);
+      const moved = Math.hypot(now.x - before.x, now.y - before.y), speed = moved / dt, steps = riderSteps(rider, t, step);
+      expect(Math.hypot(now.dx, now.dy)).toBeCloseTo(1, 9);
+      // Never past its top pace, no snap between speeds, heading turning no faster than the semicircle and a slow lean.
+      expect(speed, who).toBeLessThanOrEqual(rider.speed + 1e-9);
+      expect(Math.abs(speed - pace), `${who} at ${t.toFixed(2)} s`).toBeLessThanOrEqual(accel * dt + 1e-3);
+      expect(Math.abs(angle(before.dx, before.dy, now.dx, now.dy)), who).toBeLessThanOrEqual(moved / rider.loop.r + yaw * dt + 1e-6);
+      // The gait goes with the ground: planted on a whole step while still, one step per step length while moving.
+      // (Still: under 0.1 um, the rounding of a whole lap where a cycle turns over in a wait.)
+      const stepped = steps - stepsBefore;
+      if (moved < 1e-7) {
+        if (stepped < -0.5) wraps++;
+        expect(Math.abs(stepped - 2 * Math.round(stepped / 2)), who).toBeLessThan(1e-6);
+        expect(Math.abs(steps - Math.round(steps)), who).toBeLessThan(1e-6);
+        if (!stillFor++) [stop.dx, stop.dy] = [before.dx, before.dy];
+        leaned = Math.max(leaned, Math.abs(angle(stop.dx, stop.dy, now.dx, now.dy)));
+      } else {
+        expect(stepped * step / moved, `${who} at ${t.toFixed(2)} s`).toBeGreaterThan(0.9);
+        expect(stepped * step / moved, `${who} at ${t.toFixed(2)} s`).toBeLessThan(1.1);
+        if (stillFor) {
+          // It sets off facing the way it stopped, along its loop.
+          expect(Math.abs(angle(stop.dx, stop.dy, now.dx, now.dy)), who).toBeLessThan(0.01);
+          stops++;
+          longest = Math.max(longest, stillFor * dt);
+          departures.push(t);
+        }
+        stillFor = 0;
+      }
+      if (k % 10 === 0) faults.push(...faultsAt(geometry, rider, now.x, now.y));
+      pace = speed;
+      stepsBefore = steps;
+      Object.assign(before, now);
+    }
+    expect(stops, who).toBeGreaterThanOrEqual(2 * bouts.length - 1);
+    expect(longest, who).toBeGreaterThanOrEqual(5.5);
+    expect(leaned, who).toBeGreaterThan(0.15);
+    expect(leaned, who).toBeLessThanOrEqual(RIDER.tempo.turn[1] + 1e-9);
+    expect(wraps, who).toBeGreaterThanOrEqual(1);
+  }
+  expect(faults.slice(0, 5)).toEqual([]);
+  // No wave: within any one second at most half the walkers set off.
+  departures.sort((a, b) => a - b);
+  const crowded = Math.max(...departures.map((t, i) => departures.filter((u, j) => j >= i && u < t + 1).length));
+  expect(crowded).toBeLessThanOrEqual(3);
+});
+
+it("places everyone the same way at huge and negative times, on the cycle, and samples without allocating", () => {
+  const bundle = stationBundle();
+  const geometry = islandGeometry(bundle);
+  const riders = planJrPassengers(riderIslands(bundle), guardsOf(bundle));
+  const faults: string[] = [];
+  for (const time of [-1e12, -86_400.25, -0.5, 0, 31_536_000, 1e12]) {
+    for (const rider of riders) {
+      const a = riderPose(rider, time), b = riderPose(rider, time);
+      expect(a).toEqual(b);
+      expect([a.x, a.y, a.dx, a.dy].every(Number.isFinite)).toBe(true);
+      faults.push(...faultsAt(geometry, rider, a.x, a.y));
+      if (rider.kind === "standing") continue;
+      const steps = riderSteps(rider, time, 0.55);
+      expect(steps).toBe(riderSteps(rider, time, 0.55));
+      expect(steps).toBeGreaterThanOrEqual(0);
+      expect(steps).toBeLessThanOrEqual(stepsPerCycle(rider, 0.55) + 1);
+      if (Math.abs(time) > 1e6) continue;
+      // An odd step count swaps leading feet after one cycle. Two cycles always restore the leading foot.
+      const c = riderPose(rider, time + rider.tempo.period);
+      for (const key of ["x", "y", "dx", "dy"] as const) expect(Math.abs(c[key] - a[key])).toBeLessThan(1e-6);
+      const turned = riderSteps(rider, time + rider.tempo.period, 0.55) - steps;
+      const residual = turned - stepsPerCycle(rider, 0.55);
+      expect(Math.abs(residual - 2 * Math.round(residual / 2))).toBeLessThan(1e-6);
+      const twoCycles = riderSteps(rider, time + 2 * rider.tempo.period, 0.55) - steps;
+      expect(Math.abs(twoCycles - 2 * Math.round(twoCycles / 2))).toBeLessThan(1e-6);
+    }
+  }
+  expect(faults.slice(0, 5)).toEqual([]);
+
+  const out = { x: 0, y: 0, dx: 0, dy: 1 };
+  expect(riderPose(walkers(riders)[0]!, 12.3, out)).toBe(out);
+  const start = performance.now();
+  for (let k = 0; k < 20_000; k++) for (const rider of riders) {
+    riderPose(rider, k / 60, out);
+    riderSteps(rider, k / 60, 0.55);
+  }
+  // About 1.3 million samples: well under a millisecond per simulated second of all 32-odd riders.
+  expect(performance.now() - start).toBeLessThan(1500);
+});
+
+it("lets each waiting pair glance at each other together, restrained and planted, while single waiters hold their facing", () => {
+  const bundle = stationBundle();
+  const riders = planJrPassengers(riderIslands(bundle), guardsOf(bundle));
+  const people = standers(riders);
+  const pairs = new Map<string, typeof people>();
+  for (const rider of people) if (rider.look) {
+    const key = `${rider.look.period}:${rider.look.shift}:${rider.look.seed}`;
+    pairs.set(key, [...pairs.get(key) ?? [], rider]);
+  }
+  expect(pairs.size).toBeGreaterThanOrEqual(2);
+  const windows: string[] = [];
+  for (const pair of pairs.values()) {
+    expect(pair.length).toBe(2);
+    pair.forEach((rider, k) => {
+      const other = pair[1 - k]!, look = rider.look!;
+      // Toward the partner, never more than the restrained turn.
+      expect(Math.abs(look.turn)).toBeGreaterThan(0.05);
+      expect(Math.abs(look.turn)).toBeLessThanOrEqual(RIDER.glance.turn + 1e-12);
+      expect(Math.sign(look.turn)).toBe(Math.sign(angle(...rider.face, other.x - rider.x, other.y - rider.y)));
+    });
+    let on = "", glancing = 0;
+    const before = pair.map(rider => riderPose(rider, 0));
+    for (let k = 1; k <= 120 * 30; k++) {
+      const turns = pair.map((rider, j) => {
+        const p = riderPose(rider, k / 30);
+        expect([p.x, p.y]).toEqual([rider.x, rider.y]);
+        expect(Math.abs(angle(before[j]!.dx, before[j]!.dy, p.dx, p.dy))).toBeLessThanOrEqual(0.3 / 30);
+        Object.assign(before[j]!, p);
+        return angle(...rider.face, p.dx, p.dy);
+      });
+      // Both look in the same windows.
+      expect(turns[0] !== 0).toBe(turns[1] !== 0);
+      on += turns[0] ? "1" : "0";
+      if (turns[0]) glancing++;
+    }
+    expect(glancing).toBeGreaterThan(0);
+    expect(glancing).toBeLessThan(0.6 * 120 * 30);
+    windows.push(on);
+  }
+  // Different pairs keep their own time.
+  expect(new Set(windows).size).toBe(windows.length);
+  for (const rider of people.filter(rider => !rider.look)) {
+    for (const t of [0, 7.3, 33, 95]) expect(riderPose(rider, t)).toEqual(riderAt(rider, t));
+  }
+});
+
+it("plants a high-tier walker's soles through a stop and lifts them only while it walks", () => {
+  const bundle = stationBundle();
+  const rider = walkers(planJrPassengers(riderIslands(bundle), guardsOf(bundle)))[0]!;
+  // The first stop that holds still and straight for a second, on the rider's own clock.
+  const dt = 1 / 30, prev = riderPose(rider, 0), at = { x: 0, y: 0, dx: 0, dy: 1 };
+  let still = 0, stop = -1;
+  for (let k = 1; stop < 0; k++) {
+    riderPose(rider, k * dt, at);
+    still = at.x === prev.x && at.y === prev.y && at.dx === prev.dx && at.dy === prev.dy ? still + 1 : 0;
+    if (still === 30 && k * dt > 4) stop = (k - 30) * dt;
+    Object.assign(prev, at);
+  }
+  const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);
+  const away = [{ id: "L", from: "a", to: "b", verification: "verified", geometry: [{ x: 0, y: -400, z: 0 }, { x: 4000, y: -400, z: 0 }] }];
+  const pose = { x: 0, y: 0, dx: 0, dy: 1 };
+  const person = {
+    speed: rider.speed,
+    steps: (time: number, step: number) => riderSteps(rider, time, step),
+    sample(time: number, position: THREE.Vector3, direction: THREE.Vector3) {
+      riderPose(rider, time, pose);
+      position.set(pose.x, rider.z, -pose.y);
+      direction.set(pose.dx, 0, -pose.dy);
+      return true;
+    },
+  };
+  const count = LOW_QUALITY_MAX_COUNT + 1;
+  const crowd = buildCrowd(THREE, away as never, toRenderer, count, new THREE.Texture(), {}, undefined, [], undefined, [person]);
+  try {
+    const shoe = crowd.group.getObjectByName("crowd_shoe") as THREE.InstancedMesh;
+    const sole = shoe.geometry.getAttribute("position");
+    const matrix = new THREE.Matrix4(), v = new THREE.Vector3();
+    const lowest = (side: number) => {
+      shoe.getMatrixAt(count * 2 + side, matrix);
+      let low = Infinity;
+      for (let j = 0; j < sole.count; j++) low = Math.min(low, v.fromBufferAttribute(sole, j).applyMatrix4(matrix).y);
+      return low;
+    };
+    const planted: THREE.Vector3[] = [];
+    let lifted = 0;
+    for (let t = stop - 3; t <= stop + 1 + 1e-9; t += dt) {
+      crowd.update(dt, t);
+      for (const side of [0, 1]) {
+        const low = lowest(side);
+        expect(low, `${t.toFixed(2)} s`).toBeGreaterThan(rider.z - 2e-3);
+        if (t < stop - 1) lifted = Math.max(lifted, low - rider.z);
+        if (t < stop + 0.3) continue;
+        // Still: both soles down on the deck (the high tier's IK floor tolerance, crowd.test.ts) and not sliding.
+        expect(low, `${t.toFixed(2)} s`).toBeLessThan(rider.z + 0.012);
+        shoe.getMatrixAt(count * 2 + side, matrix);
+        const p = new THREE.Vector3().setFromMatrixPosition(matrix);
+        if (planted[side]) expect(p.distanceTo(planted[side]!)).toBeLessThan(5e-3);
+        else planted[side] = p;
+      }
+    }
+    expect(lifted).toBeGreaterThan(0.02);
+  } finally {
+    crowd.dispose();
+  }
 });

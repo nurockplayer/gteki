@@ -1,0 +1,55 @@
+.survey-labels { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.survey-tag {
+  position: absolute; left: 0; top: 0; background: #ffc95d; color: #182025;
+  border-radius: 6px; padding: 3px 6px; box-shadow: 0 2px 7px #02111980;
+  font-size: 12px; font-weight: 750; line-height: 15px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.survey-tag.gate { background: #c4eea5; }
+.survey-tag.foot { background: #9bdbed; }
+.survey-tag::before, .survey-tag::after { content: ""; position: absolute; left: 50%; background: inherit; }
+.survey-tag::before { top: 100%; width: 2px; height: 12px; margin-left: -1px; }
+.survey-tag::after { top: calc(100% + 9px); width: 6px; height: 6px; margin-left: -3px; box-shadow: 0 0 0 1.5px #081a23de; border-radius: 50%; }
+.survey-places {
+  flex: 1 1 80px; width: 0; min-width: 0; min-height: 38px; padding: 4px; border-radius: 10px;
+  background: #19343e; color: #eef6f5; border: 1px solid #45646c; text-overflow: ellipsis; font-size: 12px;
+}
+.survey-city-row:has(select) { flex-wrap: wrap; }
+.survey-city-row:has(select) button { flex-grow: 0; }
+.survey-city-row:has(select) .survey-city-note { flex-basis: 100%; }
+/* The base map's greybox badge describes a different scene. The survey
+   view keeps its own date and no-routing notice beside the altitude controls. */
+.app:has(.station-levels.survey-open) .greybox-legend { display: none; }
+.station-levels.survey-open > :not(.levels-head, .survey-tools) { display: none; }
+.station-levels.survey-open { overflow-y: auto; overscroll-behavior: contain; }
+.station-levels .survey-entry, .survey-tools button {
+  background: #ffffff0a; color: var(--levels-ink); border: 1px solid var(--levels-line);
+  border-radius: 10px; font-size: 12px; line-height: 1.25; padding: 7px 4px; min-height: 38px;
+}
+.station-levels .survey-entry { color: #a4e9e0; flex-shrink: 0; }
+.survey-tools { display: grid; gap: 7px; min-width: 0; }
+.survey-tools > div { display: flex; gap: 3px; }
+.survey-tools button { flex: 1 1 auto; min-width: 0; }
+.survey-tools button[aria-pressed="true"] { color: #092226; background: #a4e9e0; font-weight: 700; }
+.survey-tools small, .survey-tools a { font-size: 11px; color: var(--levels-muted); }
+.survey-tools output { font-variant-numeric: tabular-nums; font-size: 12px; color: #b3efe8; white-space: pre-line; }
+.survey-tools .survey-measure { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 7px 9px; white-space: nowrap; }
+.survey-measure svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.survey-tools .survey-city-row { align-items: center; gap: 7px; }
+.survey-tools .survey-buildings { color: #acd8ed; padding-inline: 9px; flex-shrink: 0; }
+.survey-tools .survey-buildings[aria-pressed="true"] { background: #acd8ed; }
+.survey-tools .survey-city-note { line-height: 1.35; }
+.survey-tools input { width: 100%; margin: 0; height: 32px; accent-color: #a4e9e0; cursor: ew-resize; }
+@media (max-width: 720px) and (min-height: 540px) {
+  .survey-tools { grid-template-columns: 1fr auto; gap: 4px; align-items: center; }
+  .survey-tools > div, .survey-tools input, .survey-tools output:last-of-type { grid-column: 1 / -1; }
+  .survey-tools a { grid-row: 3; grid-column: 2; }
+  .survey-tools button { min-height: 40px; }
+}
+.survey-roofs { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.survey-roof {
+  position: absolute; left: 0; top: 0; padding: 2px 7px; border-radius: 4px; white-space: nowrap;
+  background: #1b252cd9; color: #f6f0e1; border: 1px solid #3e4b53; font-size: 11px; line-height: 14px; letter-spacing: .02em;
+  box-shadow: 0 1px 5px #02080c80;
+}
+.survey-roof::before { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 8px; background: #d9b36a99; }
+.survey-roof::after { content: ""; position: absolute; left: 50%; top: calc(100% + 8px); width: 5px; height: 5px; margin: -1px 0 0 -2.5px; border-radius: 50%; background: #d49a3a; box-shadow: 0 0 0 1px #1b252c; }

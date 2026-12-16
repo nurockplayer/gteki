@@ -4,6 +4,15 @@ import type { BuildScene } from "@gteki/scene-api";
 import type { buildDepatoInterior } from "../scene/depato/interior.ts";
 export { generatedSignageFromGraph } from "../scene/scene.ts";
 
+/** Separate PLATEAU survey. Download geometry only after an explicit preview request. */
+export async function surveySection() {
+  const [{ buildUndergroundSection }, { default: data }] = await Promise.all([
+    import("../../shared/undergroundSection.ts"),
+    import("../data/plateau-section.json", { with: { type: "json" } }),
+  ]);
+  return buildUndergroundSection(data as unknown as import("../../shared/undergroundSection.ts").SectionData, "ikebukuro");
+}
+
 export const previewBundle = async (bundle: import("@gteki/schema").StationBundle) => {
   const pilot = await import("../scene/depato/pilot.ts");
   const sunshine = await import("../scene/sunshine.ts");

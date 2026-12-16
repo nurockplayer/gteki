@@ -101,7 +101,7 @@ function englishPoiName(bundle: StationBundle, poi: Poi): string {
   if (poi.category === "platform" && stationEn && name === `${stationJa}ホーム`) {
     return `${stationEn} platform`;
   }
-  const numberedExit = /^([0-9A-Z-]+)番?出口$/u.exec(name);
+  const numberedExit = /^([0-9A-Z-]+|\d+[a-z])番?出口$/u.exec(name);
   if (numberedExit) return `Exit ${numberedExit[1]}`;
   const composed = /^(出口|改札|エレベーター|トイレ)（(.+)）$/u.exec(name);
   if (!composed) return poiPartsEn[name] ?? name;

@@ -13,7 +13,8 @@ import { R, edgePoints } from "./geometry.ts";
  * A level is one storey of one operator: floors that share an operator and a display name within a storey
  * height of each other (a raised slab reached by a ramp, say) are one level, and intermediate landings are
  * never levels of their own unless an exit or ticket gate is tied to them. A level is listed only when it has
- * verified traces or a tied exit/gate.
+ * verified traces or a tied exit/gate. Floors of different names join only where `STOREY_JOINS` names them and the
+ * loaded bundle proves it (2026-12-17 JST: Shinjuku E27's 1階 and 地上); the label then names each member once.
  *
  * What counts, and what is drawn:
  *   traces    same-level edges that are verified, open, explicitly not fare-crossing, of known paid state, with
@@ -64,6 +65,11 @@ export interface StationLevel {
    * highest trace or anchor (set on every level derived from a bundle).
    */
   markTop?: number;
+  /**
+   * POI id → that POI's own recorded note, in the level's language, for a place listed on this level whose note
+   * `PLACE_NOTES` names (set only when there is one). Shown with the zoomed place, never rewritten.
+   */
+  placeNotes?: Readonly<Record<string, string>>;
 }
 
 /** Overlay draw order: after the station's transparent shell (0), before the route overlays (5, 20, 21). */
@@ -117,6 +123,19 @@ const FRAME_PAD_M = 3;
 const FRAME_MIN_M = 30;
 const FRAME_MIN_Y_M = 3;
 
+/**
+ * Storeys split only by their display names, joined per station on proof (2026-12-17 JST). Shinjuku E27: 1階
+ * (toei-nwd-1, GSI map level 1, where facility F108 places an exit) and 地上 (toei-nwd-0) are both symbolic 0 m Toei
+ * floors, linked by one verified unpaid walk. A join holds only while `joinProven` passes on the loaded bundle and
+ * each floor is a storey on its own; otherwise both stay as they were. Ids keep the bundle's floor order.
+ */
+const STOREY_JOINS: readonly { station: string; floors: readonly [string, string]; edge: string }[] = [
+  { station: "shinjuku", floors: ["toei-nwd-1", "toei-nwd-0"], edge: "e:e65b70241dc5462c893ee0aacc3b935f" },
+];
+
+/** Recorded POI notes the level picker shows with a zoomed place (2026-12-17 JST): E27's lift whose B3 stop the station map does not confirm. */
+const PLACE_NOTES: readonly { station: string; poi: string }[] = [{ station: "shinjuku", poi: "poi:elevator:2" }];
+
 const VERTICAL_MODES: ReadonlySet<EdgeMode> = new Set<EdgeMode>(["stairs", "escalator", "elevator", "ramp"]);
 
 interface Trace { pts: THREE.Vector3[]; paid: boolean }
@@ -167,8 +186,27 @@ function publicOpen(edge: Edge, hidden: ReadonlySet<string>): boolean {
     && !cites(edge.geometryEvidence, hidden) && !cites(edge.accessEvidence, hidden);
 }
 
-/** Floors grouped into storeys: same operator and display name, chained within STOREY_MERGE_M. */
-function storeys(bundle: StationBundle): Floor[][] {
+/**
+ * A `STOREY_JOINS` entry the bundle proves: this station; two non-intermediate, public, symbolic floors of one
+ * operator at the same render height; the named edge a verified, open, public, unpaid, not fare-crossing walk with
+ * geometry, no gap or approximate flag, between public nodes one on each floor, every end and vertex at one height.
+ */
+function joinProven(bundle: StationBundle, join: (typeof STOREY_JOINS)[number], hidden: ReadonlySet<string>, floorsHidden: ReadonlySet<string>): boolean {
+  if (bundle.station.id !== join.station) return false;
+  const [a, b] = join.floors.map((id) => bundle.floors.find((f) => f.id === id));
+  const edge = bundle.edges.find((e) => e.id === join.edge);
+  if (!a || !b || !edge || a.operatorId !== b.operatorId || a.intermediate || b.intermediate || a.renderElevationM !== b.renderElevationM) return false;
+  if (a.elevationSource !== "symbolic" || b.elevationSource !== "symbolic" || floorsHidden.has(a.id) || floorsHidden.has(b.id)) return false;
+  if (edge.mode !== "walk" || edge.paid !== false || !publicOpen(edge, hidden) || approximate(edge) || !edge.geometry || edge.geometry.length < 2) return false;
+  const from = bundle.nodes.find((n) => n.id === edge.from), to = bundle.nodes.find((n) => n.id === edge.to);
+  if (!from || !to || !publicNode(from, hidden, floorsHidden) || !publicNode(to, hidden, floorsHidden)) return false;
+  if (!(from.floorId === a.id && to.floorId === b.id) && !(from.floorId === b.id && to.floorId === a.id)) return false;
+  const zs = [from.position.z, to.position.z, ...edge.geometry.map((p) => p.z)];
+  return zs.every((z) => z === zs[0]);
+}
+
+/** Floors grouped into storeys: same operator and display name, chained within STOREY_MERGE_M, then proven joins. */
+function storeys(bundle: StationBundle, hidden: ReadonlySet<string>, floorsHidden: ReadonlySet<string>): Floor[][] {
   const byKey = new Map<string, Floor[]>();
   for (const floor of bundle.floors) {
     const key = `${floor.operatorId}\u0000${floorDisplayName(floor, "ja")}`;
@@ -183,6 +221,12 @@ function storeys(bundle: StationBundle): Floor[][] {
       run.push(floor);
     }
     if (run.length) groups.push(run);
+  }
+  for (const join of STOREY_JOINS) {
+    if (!joinProven(bundle, join, hidden, floorsHidden)) continue;
+    const [ga, gb] = join.floors.map((id) => groups.findIndex((g) => g.some((f) => f.id === id))) as [number, number];
+    if (ga < 0 || gb < 0 || ga === gb || groups[ga]!.length !== 1 || groups[gb]!.length !== 1) continue;
+    groups[ga]!.push(...groups.splice(gb, 1)[0]!);
   }
   // Members keep the bundle's own floor order, so ids are stable.
   const order = new Map(bundle.floors.map((f, i) => [f.id, i]));
@@ -201,7 +245,7 @@ function derive(bundle: StationBundle): Built[] {
   const floorsHidden = hiddenFloors(bundle, hidden);
   const floors = new Map(bundle.floors.map((f) => [f.id, f]));
   const nodes = new Map(bundle.nodes.map((n) => [n.id, n]));
-  const groups = storeys(bundle);
+  const groups = storeys(bundle, hidden, floorsHidden);
   const groupOf = new Map<string, number>();
   groups.forEach((g, i) => { for (const f of g) groupOf.set(f.id, i); });
 
@@ -315,7 +359,13 @@ function operatorName(bundle: StationBundle, operatorId: string, lang: Lang): st
 /** The station's levels, highest to lowest, from the loaded bundle only. */
 export function stationLevels(bundle: StationBundle, lang: Lang): StationLevel[] {
   const built = derive(bundle);
-  const base = built.map((l) => floorDisplayName(l.floors[0], lang));
+  const base = built.map((l) => [...new Set(l.floors.map((f) => floorDisplayName(f, lang)))].join(lang === "ja" ? "・" : " / "));
+  const noted = PLACE_NOTES.filter((n) => n.station === bundle.station.id).flatMap((n) => {
+    const poi = bundle.pois.find((p) => p.id === n.poi);
+    const notes = (poi?.notes ?? []).filter((t) => !t.at && t.text.trim());
+    const text = (notes.find((t) => t.lang === lang) ?? notes.find((t) => t.lang === "ja"))?.text.trim();
+    return poi && text ? [{ id: poi.id, text }] : [];
+  });
   const count = new Map<string, number>();
   for (const label of base) count.set(label, (count.get(label) ?? 0) + 1);
   return built.map((level, i) => {
@@ -324,6 +374,8 @@ export function stationLevels(bundle: StationBundle, lang: Lang): StationLevel[]
       const op = operatorName(bundle, level.floors[0]!.operatorId, lang);
       label = lang === "ja" ? `${label}（${op}）` : `${label} (${op})`;
     }
+    const listed = noted.length ? new Set(levelPois(bundle, level).map((p) => p.id)) : null;
+    const notes = noted.filter((n) => listed?.has(n.id));
     return {
       id: level.id,
       label,
@@ -336,6 +388,7 @@ export function stationLevels(bundle: StationBundle, lang: Lang): StationLevel[]
       intermediate: level.floors.every((f) => f.intermediate),
       elevation: level.elevation,
       markTop: levelMarkTop(level),
+      ...(notes.length ? { placeNotes: Object.fromEntries(notes.map((n) => [n.id, n.text])) } : {}),
     };
   });
 }
@@ -350,7 +403,10 @@ export function stationLevels(bundle: StationBundle, lang: Lang): StationLevel[]
  */
 export function stationLevelPois(bundle: StationBundle, level: StationLevel): StationBundle["pois"] {
   const built = derive(bundle).find((l) => l.id === level.id);
-  if (!built) return [];
+  return built ? levelPois(bundle, built) : [];
+}
+
+function levelPois(bundle: StationBundle, built: Built): StationBundle["pois"] {
   const hidden = hiddenSources(bundle);
   const floorsHidden = hiddenFloors(bundle, hidden);
   const members = new Set(built.floors.map((f) => f.id));

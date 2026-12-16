@@ -11,10 +11,16 @@ export type AtlasFloor = {
   level: string; label: AtlasText; elevation: number; footprint: readonly (readonly [number, number])[]; tenants: readonly AtlasTenant[];
   coverage?: AtlasCoverage; source?: string; read?: string; refs?: readonly AtlasRef[];
 };
-export type AtlasStore = { id: string; poiId: string; name: AtlasText; floors: readonly AtlasFloor[]; exitPoiId: string | null };
+/** A floor-guide row without a 3D plate. */
+export type AtlasDirectoryFloor = Omit<AtlasFloor, "elevation" | "footprint">;
+/** `floors` are the modeled plates. `directoryFloors`, when present, is the store's whole floor guide low to high: each modeled
+ * floor once (as in `floors`), plus the guide's other sections, which may repeat a level (Seibu's annex). Absent when all are modeled. */
+export type AtlasStore = {
+  id: string; poiId: string; name: AtlasText; floors: readonly AtlasFloor[]; exitPoiId: string | null; directoryFloors?: readonly AtlasDirectoryFloor[];
+};
 
 type SourceTenant = AtlasText & { zone_text?: string };
-type SourceFloor = { level: string; label: AtlasText; tenants: readonly SourceTenant[]; tenant_coverage?: string; source?: string; read?: string };
+type SourceFloor = { level: string; label: AtlasText; tenants: readonly SourceTenant[]; tenant_coverage?: string; source?: string; read?: string; order?: number };
 
 /** The parts of a department-store preview layout the atlas reads. `DepatoLayout` satisfies it. */
 interface AtlasLayoutSource {
@@ -32,7 +38,10 @@ type ApproachExits = ReadonlyMap<string, string | null>;
 /** `${store id}\u0000${level}` → the directory sections merged into that floor, from committed source. */
 type FloorSections = ReadonlyMap<string, readonly SourceFloor[]>;
 
-type StationAtlasSource = { layouts: readonly AtlasLayoutSource[]; exits: ApproachExits; flagships: readonly string[]; sections?: FloorSections };
+/** Store id → its committed floor guide in source order, modeled or not. */
+type FloorGuides = ReadonlyMap<string, readonly SourceFloor[]>;
+
+type StationAtlasSource = { layouts: readonly AtlasLayoutSource[]; exits: ApproachExits; flagships: readonly string[]; sections?: FloorSections; guides?: FloorGuides };
 
 // Ikebukuro approach exits, each from committed station source. A store is mapped only where its preview
 // approach and its shipped POI connector name the same exit; a station-side passage tie is not an exit.
@@ -55,8 +64,13 @@ const IKEBUKURO_APPROACH_EXITS: ApproachExits = new Map([
 
 const adapters = new Map<string, () => Promise<StationAtlasSource>>([
   ["ikebukuro", async () => {
-    const { ikebukuroDepatoLayouts } = await import("../../../../stations/ikebukuro/scene/depato/pilot.ts");
-    return { layouts: ikebukuroDepatoLayouts(), exits: IKEBUKURO_APPROACH_EXITS, flagships: ["tobu-ikebukuro"] };
+    const [{ ikebukuroDepatoLayouts }, directory] = await Promise.all([
+      import("../../../../stations/ikebukuro/scene/depato/pilot.ts"),
+      import("../../../../stations/ikebukuro/data/depato-floors.json"),
+    ]);
+    // The preview models a few levels per store; the directory lists the rest of the same committed floor guide.
+    const guides = new Map(directory.default.stores.map(st => [st.id, st.floors] as const));
+    return { layouts: ikebukuroDepatoLayouts(), exits: IKEBUKURO_APPROACH_EXITS, flagships: ["tobu-ikebukuro"], guides };
   }],
   ["shinjuku", async () => {
     const [{ layouts }, rollout, directory] = await Promise.all([
@@ -77,12 +91,12 @@ const adapters = new Map<string, () => Promise<StationAtlasSource>>([
 export async function loadStoreAtlas(stationKey: string, bundle: StationBundle): Promise<AtlasStore[]> {
   const adapter = adapters.get(stationKey);
   if (!adapter) return [];
-  const { layouts, exits, flagships, sections } = await adapter();
-  return atlasStores(layouts, exits, flagships, bundle, sections);
+  const { layouts, exits, flagships, sections, guides } = await adapter();
+  return atlasStores(layouts, exits, flagships, bundle, sections, guides);
 }
 
 /** Builds the atlas from layouts. Exported for tests; the app calls `loadStoreAtlas`. */
-export function atlasStores(layouts: readonly AtlasLayoutSource[], exits: ApproachExits, flagships: readonly string[], bundle: StationBundle, sections: FloorSections = new Map()): AtlasStore[] {
+export function atlasStores(layouts: readonly AtlasLayoutSource[], exits: ApproachExits, flagships: readonly string[], bundle: StationBundle, sections: FloorSections = new Map(), guides: FloorGuides = new Map()): AtlasStore[] {
   const nodes = new Map(bundle.nodes.map(n => [n.id, n]));
   const pois = new Map(bundle.pois.map(p => [p.id, p]));
   const seen = new Set<string>();
@@ -94,7 +108,8 @@ export function atlasStores(layouts: readonly AtlasLayoutSource[], exits: Approa
     const floors = atlasFloors(layout, sections);
     if (!floors.length) continue;
     seen.add(store.id);
-    stores.push({ id: store.id, poiId, name: text(store.name), floors, exitPoiId: approachExit(exits.get(store.id), poi, nodes, bundle.pois) });
+    const directoryFloors = guideFloors(layout, floors, guides.get(store.id));
+    stores.push({ id: store.id, poiId, name: text(store.name), floors, exitPoiId: approachExit(exits.get(store.id), poi, nodes, bundle.pois), ...(directoryFloors ? { directoryFloors } : {}) });
   }
   const rank = (id: string) => { const i = flagships.indexOf(id); return i < 0 ? flagships.length : i; };
   return stores.map((store, i) => ({ store, i })).sort((a, b) => rank(a.store.id) - rank(b.store.id) || a.i - b.i).map(({ store }) => store);
@@ -122,6 +137,23 @@ function atlasFloors(layout: AtlasLayoutSource, sections: FloorSections): AtlasF
   const kept: AtlasFloor[] = [];
   for (const floor of floors) if (!kept.length || floor.elevation - kept.at(-1)!.elevation > PLANE_GAP) kept.push(floor);
   return kept;
+}
+
+/** The whole floor guide by source order. A level's first section is its modeled floor when there is one, as the preview
+ * picks it; later sections of a level (annexes) and unmodeled levels are read from the guide by the same rules. Undefined
+ * when every row is modeled, or when the guide lacks an order or a modeled level, so nothing is guessed. */
+function guideFloors(layout: AtlasLayoutSource, floors: readonly AtlasFloor[], guide: readonly SourceFloor[] | undefined): AtlasDirectoryFloor[] | undefined {
+  const rows = (guide ?? []).map((g, i) => ({ g, i })).filter(({ g }) => g.level);
+  const first = new Map<string, number>();
+  for (const { g, i } of rows) if (!first.has(g.level)) first.set(g.level, i);
+  if (!rows.length || !rows.every(({ g }) => Number.isFinite(g.order)) || floors.some(f => !first.has(f.level))) return undefined;
+  const modeled = new Map(floors.map(f => [f.level, f]));
+  const out = rows.sort((a, b) => a.g.order! - b.g.order! || a.i - b.i).map(({ g, i }): AtlasDirectoryFloor => {
+    const lead = first.get(g.level) === i, m = lead ? modeled.get(g.level) : undefined;
+    if (m) { const { elevation: _e, footprint: _f, ...row } = m; return row; }
+    return { level: g.level, label: text(g.label), tenants: directory(g.tenants, lead ? layout.input.paidListings?.[g.level] ?? 0 : 0), ...provenance(g, undefined) };
+  });
+  return out.length > floors.length ? out : undefined;
 }
 
 function validFootprint(points: readonly (readonly [number, number])[]) {

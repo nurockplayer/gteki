@@ -193,6 +193,8 @@ export class StationLevelPanel {
   private readonly empty: HTMLParagraphElement;
   private readonly scope: HTMLParagraphElement;
   private readonly placeSelect: HTMLSelectElement;
+  /** The zoomed place's own recorded note (`StationLevel.placeNotes`), under the select; hidden when there is none. */
+  private readonly placeNote: HTMLParagraphElement;
   private readonly endpoints: HTMLDivElement;
   private readonly fromBtn: HTMLButtonElement;
   private readonly toBtn: HTMLButtonElement;
@@ -236,6 +238,9 @@ export class StationLevelPanel {
       this.renderEndpoints();
       this.opts.onPlace?.(this.placeSelect.value || null);
     });
+    this.placeNote = node("p", "levels-place-note");
+    this.placeNote.id = `${id}-place-note`;
+    this.placeNote.hidden = true;
     // The explicit endpoint pair for the zoomed place; hidden unless the shell marked that place as an endpoint.
     this.endpoints = node("div", "levels-endpoints");
     this.endpoints.setAttribute("role", "group");
@@ -248,7 +253,7 @@ export class StationLevelPanel {
     this.endpoints.append(this.fromBtn, this.toBtn);
     this.route = node("div", "levels-route");
     this.route.hidden = true;
-    this.el.append(head, this.nav, this.placeSelect, this.endpoints, this.route, this.empty, this.legend, this.scope);
+    this.el.append(head, this.nav, this.placeSelect, this.placeNote, this.endpoints, this.route, this.empty, this.legend, this.scope);
     // Arrow keys walk the floor buttons like a lift panel; Escape closes the layer (the shell returns focus).
     this.el.addEventListener("keydown", (e) => this.onKey(e));
     // Focus by Tab, Option+Tab or assistive tech brings the control into view under the pinned head, as arrow keys do.
@@ -523,6 +528,13 @@ export class StationLevelPanel {
     if (p) this.endpoints.setAttribute("aria-label", t.endpointsFor(p.label));
     else this.endpoints.removeAttribute("aria-label");
     this.endpoints.hidden = !p;
+    // The zoomed place's recorded note (a lift's unconfirmed stop, say), as the data words it; tied to the select.
+    const id = this.place;
+    const text = id !== null && this.places.some((x) => x.id === id) ? this.levels.find((l) => l.id === this.current)?.placeNotes?.[id] : undefined;
+    this.placeNote.textContent = text ?? "";
+    this.placeNote.hidden = !text;
+    if (text) this.placeSelect.setAttribute("aria-describedby", this.placeNote.id);
+    else this.placeSelect.removeAttribute("aria-describedby");
   }
 
   /** A press counts only for the place the pair was drawn for, while it is still the zoomed endpoint place. */

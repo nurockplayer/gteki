@@ -1,11 +1,14 @@
 import { readFileSync } from "node:fs";
 import type { SceneContext } from "@gteki/scene-api";
 import { parseStationFiles } from "@gteki/schema";
+import { createRouter } from "../../../../packages/navigation/src/index.ts";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { afterEach, expect, it, vi } from "vitest";
 import jr from "../../data/rail/jr.json";
-import { railBundle } from "../rail.ts";
+import { buildRailScene, railBundle } from "../rail.ts";
+import { buildFenceCollider } from "../fences.ts";
+import accessFences from "../access_fences.json";
 import buildJr from "./jr.ts";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -245,4 +248,240 @@ it("hangs one merged sheet of bilingual platform boards inside each island face,
     chunk.dispose();
   }
   expect(disposals).toBeGreaterThan(0);
+});
+
+type NorthOpening = { from: [number, number]; to: [number, number]; floorZ: number; headZ: number; publicNormal: [number, number] };
+type NorthGate = { id: string; position: [number, number, number]; approachNodeId?: string; opening?: NorthOpening };
+/** The measured North Passage opening: unit along-span t, public normal n, threshold P and signed depth (+ = public). */
+const northOpening = () => {
+  const gates = (jr as unknown as { gates: NorthGate[] }).gates;
+  const pub = gates.find(g => g.id === "jr-north-public")!, paid = gates.find(g => g.id === "jr-north-paid")!;
+  const o = pub.opening!, span = Math.hypot(o.to[0] - o.from[0], o.to[1] - o.from[1]);
+  const t = [(o.to[0] - o.from[0]) / span, (o.to[1] - o.from[1]) / span] as const;
+  const k = Math.hypot(...o.publicNormal), n = [o.publicNormal[0] / k, o.publicNormal[1] / k] as const;
+  const [px, py] = pub.position;
+  const depth = (x: number, y: number) => (x - o.from[0]) * n[0] + (y - o.from[1]) * n[1];
+  const along = (x: number, y: number) => (x - o.from[0]) * t[0] + (y - o.from[1]) * t[1];
+  const cross = (x: number, y: number) => (x - px) * n[1] - (y - py) * n[0];
+  return { pub, paid, o, span, t, n, depth, along, cross };
+};
+
+it("starts North at the public node g_jr_n before the measured opening, with only paid preview geometry behind it", () => {
+  const bundle = stationBundle();
+  const { pub, paid, o, span, t, n, depth, along, cross } = northOpening();
+  // The given public normal is the opening's left normal, and the threshold node sits on the opening, inside its span.
+  expect(Math.abs(t[0] * n[0] + t[1] * n[1])).toBeLessThan(0.002);
+  expect(-t[1] * n[0] + t[0] * n[1]).toBeGreaterThan(0.999);
+  expect(Math.abs(depth(pub.position[0], pub.position[1])), "threshold on the opening line").toBeLessThan(0.005);
+  const a = along(pub.position[0], pub.position[1]);
+  expect(a > 1.3 && a < span - 1.3, `threshold ${a.toFixed(2)} m along a ${span.toFixed(2)} m opening`).toBe(true);
+  expect([pub.position[2], paid.position[2]]).toEqual([o.floorZ, o.floorZ]);
+
+  // Public side: g_jr_n is the real anchor in front of the opening, on the same normal as the paid approach.
+  expect(pub.approachNodeId).toBe("g_jr_n");
+  const g = bundle.nodes.find(node => node.id === "g_jr_n")?.position;
+  expect(g, "g_jr_n must be in the staged public graph").toBeDefined();
+  expect([g!.x, g!.y, g!.z]).toEqual([6.5, 144.5, 27.58]);
+  expect(depth(g!.x, g!.y)).toBeGreaterThan(0.5);
+  expect(Math.abs(cross(g!.x, g!.y))).toBeLessThan(0.01);
+  const rail = bundle.edges.filter(edge => edge.id.startsWith("rail:jr:"));
+  expect(rail.filter(edge => edge.from === "n_h" || edge.to === "n_h")).toEqual([]);
+  // The POI connector g_jr_n stands in for jr-north-public: one gate edge, through the threshold point, and no zero-length link.
+  expect(bundle.nodes.some(node => node.id === "jr-north-public")).toBe(false);
+  expect(rail.filter(edge => edge.from === "g_jr_n" || edge.to === "g_jr_n").map(edge => edge.id)).toEqual(["rail:jr:g_jr_n__jr-north-paid"]);
+  const gate = rail.find(edge => edge.id === "rail:jr:g_jr_n__jr-north-paid")!;
+  expect(gate).toMatchObject({ mode: "gate", crossesFareBoundary: true, to: "jr-north-paid" });
+  expect(gate.geometry.map(p => [p.x, p.y, p.z])).toEqual([[6.5, 144.5, 27.58], pub.position, paid.position]);
+  expect(rail.filter(edge => edge.lengthM! < 0.01).map(edge => edge.id)).toEqual([]);
+
+  // Paid side: the gate runs straight along the opposite normal, then each approach grades up to its unchanged stair foot.
+  expect(depth(paid.position[0], paid.position[1])).toBeLessThan(-3);
+  expect(Math.abs(cross(paid.position[0], paid.position[1]))).toBeLessThan(0.01);
+  const approaches = rail.filter(edge => edge.from === "jr-north-paid" && edge.mode === "walk");
+  // Only the 5-6 and 7-8 stair feet lie east of the public Apple Road floor.
+  expect(approaches.map(edge => edge.to).sort()).toEqual(["5-6", "7-8"].map(i => `jr-island-${i}-north-bottom`));
+  for (const i of ["1-2", "3-4"]) {
+    const prefix = `jr-island-${i}-north-`;
+    expect(bundle.nodes.filter(node => node.id.startsWith(prefix))).toEqual([]);
+    expect(rail.filter(edge => edge.from.startsWith(prefix) || edge.to.startsWith(prefix))).toEqual([]);
+    expect(jr.connectors.filter(edge => edge.from.startsWith(prefix) || edge.to.startsWith(prefix))).toEqual([]);
+  }
+  for (const [pair, stairX, centre, centralX] of [["5-6", -23.1, -19, -14], ["7-8", -2.0999999999999996, 2, 7]] as const) {
+    const island = `jr-island-${pair}`, foot = `${island}-north-bottom`, top = `${island}-north-top`, join = `${island}-north-join`;
+    expect(rail.filter(edge => edge.from === foot || edge.to === foot).map(e => [e.from, e.to, e.mode, e.paid])).toEqual([
+      ["jr-north-paid", foot, "walk", true], [foot, top, "stairs", true],
+    ]);
+    // Their shared centreline starts at the old Central 2 bend. Neither approach cuts across the island.
+    const walks = rail.filter(edge => edge.from === join || edge.to === join);
+    expect(walks.map(edge => [edge.from, edge.to, edge.mode, edge.paid])).toEqual([
+      [top, join, "walk", true], [`${island}-central-2-top`, join, "walk", true], [join, island, "walk", true],
+    ]);
+    expect(walks.map(edge => edge.geometry.map(p => [p.x, p.y, p.z]))).toEqual([
+      [[stairX, 101, 32.21], [stairX, 99, 32.21], [centre, 99, 32.21], [centre, 97, 32.21]],
+      [[centralX, 95, 32.21], [centralX, 97, 32.21], [centre, 97, 32.21]],
+      [[centre, 97, 32.21], [centre, 64, 32.21]],
+    ]);
+  }
+  const publicEdges = bundle.edges.filter(edge => !edge.id.startsWith("rail:") && edge.geometry.length > 1);
+  const gap = (p: { x: number; y: number; z: number | null }) => Math.min(...publicEdges.flatMap(edge => edge.geometry.slice(1).map((b, i) => {
+    const a = edge.geometry[i]!;
+    if (Math.abs((a.z! + b.z!) / 2 - p.z!) > 2) return Infinity;
+    const dx = b.x - a.x, dy = b.y - a.y, s = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p.x - a.x - s * dx, p.y - a.y - s * dy);
+  })));
+  for (const edge of approaches) {
+    const [start, turn] = edge.geometry as [typeof edge.geometry[number], typeof edge.geometry[number]];
+    expect(Math.abs(cross(turn.x, turn.y)), `${edge.to} leaves on the opposite normal`).toBeLessThan(0.01);
+    expect(depth(turn.x, turn.y)).toBeLessThan(depth(start.x, start.y));
+    const foot = edge.geometry.at(-1)!;
+    expect(foot.x).toBeCloseTo(edge.to.includes("5-6") ? -23.1 : -2.1, 9);
+    expect([foot.y, foot.z], edge.to).toEqual([114, 28.45]);
+    for (let i = 1; i < edge.geometry.length; i++) {
+      const p = edge.geometry[i - 1]!, q = edge.geometry[i]!;
+      expect(q.z! - p.z!, `${edge.to} climbs only`).toBeGreaterThanOrEqual(0);
+      expect((q.z! - p.z!) / Math.hypot(q.x - p.x, q.y - p.y), `${edge.to} grade`).toBeLessThanOrEqual(1 / 12);
+    }
+    for (const p of edge.geometry) {
+      expect(depth(p.x, p.y), `${edge.to} stays behind the opening`).toBeLessThan(0);
+      expect(gap(p), `${edge.to} keeps clear of the public graph at ${p.x}, ${p.y}`).toBeGreaterThan(3);
+    }
+  }
+});
+
+it("routes g_jr_n to all eight faces across the North threshold once, then on paid JR edges only", () => {
+  const bundle = stationBundle(), router = createRouter(bundle), byId = new Map(bundle.edges.map(edge => [edge.id, edge]));
+  for (const number of [1, 2, 3, 4, 5, 6, 7, 8]) for (const [from, to] of [["g_jr_n", `jr-platform-${number}`], [`jr-platform-${number}`, "g_jr_n"]]) {
+    const route = router.route([from!], [to!]);
+    expect(route.ok, `${from} to ${to}`).toBe(true);
+    if (!route.ok) continue;
+    const ids = route.steps.map(step => step.edgeId), at = ids.indexOf("rail:jr:g_jr_n__jr-north-paid");
+    expect(route.steps.filter(step => step.mode === "gate").map(step => step.edgeId), `${from} to ${to}`).toEqual(["rail:jr:g_jr_n__jr-north-paid"]);
+    const paidSide = from === "g_jr_n" ? ids.slice(at + 1) : ids.slice(0, at);
+    expect(paidSide.filter(id => !id.startsWith("rail:jr:") || byId.get(id)!.paid !== true), `${from} to ${to}`).toEqual([]);
+    expect(paidSide.filter(id => /-north-bottom__/.test(id))).toHaveLength(1);
+    if (number <= 4) {
+      expect(paidSide.some(id => id.includes("-central-2-top__") && id.endsWith("-north-join"))).toBe(true);
+      expect(paidSide.some(id => id.includes("-north-join__"))).toBe(false);
+    }
+  }
+});
+
+it("mounts on the surveyed North alias with no eager patch on the public concourse", async () => {
+  const bundle = stationBundle(), root = new THREE.Group(), dispose = vi.fn();
+  const ctx = { THREE, bundle, enuToRenderer: ({ x, y, z }) => [x, z, -y] } as SceneContext;
+  const mounted = await buildRailScene(ctx, () => ({ root, walkable: [], dispose }));
+  try {
+    expect(mounted.walkable).toEqual([]);
+    expect(root.children).toEqual([]);
+  } finally {
+    mounted.dispose();
+  }
+  expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+it("hangs the North board square to the measured opening, under its head, with the walk and the survey opening clear", async () => {
+  const bundle = stationBundle();
+  const { pub, o, n, t, span, along, depth } = northOpening();
+  const loader = new GLTFLoader().register(() => ({ name: "headless-survey-textures", loadTexture: async () => new THREE.Texture() }));
+  const bytes = readFileSync(new URL("../../gteki/assets/ikebukuro_b1_lit.glb", import.meta.url));
+  const { scene: root } = await loader.parseAsync(new Uint8Array(bytes).buffer, "");
+  const role = (name: string) => {
+    const mesh = root.getObjectByName(name) as THREE.Mesh;
+    mesh.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    return mesh;
+  };
+  const [floor, wall, barriers, ceiling] = ["floor", "wall", "barriers", "ceiling"].map(role) as THREE.Mesh[];
+  root.updateMatrixWorld(true);
+  const [px, py] = pub.position;
+  const at = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);
+  const across = (lateral: number, rise: number) =>
+    new THREE.Raycaster(at(px + 2 * n[0] + lateral * t[0], py + 2 * n[1] + lateral * t[1], o.floorZ + rise), new THREE.Vector3(-n[0], 0, n[1]), 0, 4);
+  const lanes = [-1.3, -0.65, 0, 0.65, 1.3], rises = [0.25, 1, 1.7, 2.05];
+
+  // The survey itself is open where the approach crosses, its floor is the measured TP and no public floor lies behind.
+  for (const lateral of lanes) for (const rise of rises) {
+    expect(across(lateral, rise).intersectObjects([wall!, barriers!]).length, `survey blocks ${lateral}, ${rise}`).toBe(0);
+  }
+  const down = (x: number, y: number, z: number) => new THREE.Raycaster(at(x, y, z + 1), new THREE.Vector3(0, -1, 0), 0, 2.5).intersectObject(floor!);
+  expect(Math.abs(1 - down(px + 0.5 * n[0], py + 0.5 * n[1], o.floorZ)[0]!.distance)).toBeLessThan(0.1);
+  for (const edge of bundle.edges.filter(e => e.id.startsWith("rail:jr:jr-north-p") || e.id === "rail:jr:g_jr_n__jr-north-paid")) {
+    for (let i = 1; i < edge.geometry.length; i++) {
+      const p = edge.geometry[i - 1]!, q = edge.geometry[i]!, steps = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y));
+      for (let s = 0; s <= steps; s++) {
+        const x = p.x + (q.x - p.x) * s / steps, y = p.y + (q.y - p.y) * s / steps, z = p.z! + (q.z! - p.z!) * s / steps;
+        if (depth(x, y) < -1.5) expect(down(x, y, z), `public floor under the paid approach at ${x.toFixed(1)}, ${y.toFixed(1)}`).toEqual([]);
+      }
+    }
+  }
+
+  stubCanvas();
+  const ctx = { THREE, bundle, enuToRenderer: ({ x, y, z }) => [x, z, -y] } as SceneContext;
+  const portal = role("portals");
+  portal.userData.gteki_role = "portal_beyond";
+  const fence = buildFenceCollider(THREE, accessFences.fences, at);
+  const boundary = [portal, fence];
+  for (const mesh of boundary) expect(across(0, 1).intersectObject(mesh).length).toBeGreaterThan(0);
+  const chunk = buildJr(ctx, jr as unknown as Parameters<typeof buildJr>[1], { root, walkable: [floor!], colliders: boundary });
+  try {
+    chunk.root.updateMatrixWorld(true);
+    // The temporary fence and portal open only inside the paid deck's width, including the oblique margins.
+    for (const mesh of boundary) {
+      for (const lateral of [-1.28, 0, 1.28]) expect(across(lateral, 1).intersectObject(mesh)).toEqual([]);
+      for (const lateral of [-1.32, 1.32]) expect(across(lateral, 1).intersectObject(mesh).length).toBeGreaterThan(0);
+    }
+    const ground = (x: number, y: number, z: number, far = 2) =>
+      new THREE.Raycaster(at(x, y, z + 1), new THREE.Vector3(0, -1, 0), 0, far).intersectObjects(chunk.walkable);
+    // Probe 5 mm on each side of the actual GLB lip (~0.10 m ahead of the via), not just the centre line.
+    for (const lateral of [-1.25, 0, 1.25]) for (const d of [1.6, 0.105, 0.095, 0, -1, -5.3]) {
+      const x = px + d * n[0] + lateral * t[0], y = py + d * n[1] + lateral * t[1];
+      const survey = down(x, y, o.floorZ), deck = ground(x, y, o.floorZ);
+      expect([survey.length > 0, deck.length > 0], `floor at ${lateral}, ${d}`).toEqual([d > 0.1, d < 0.1]);
+      expect((survey[0] ?? deck[0])!.point.y).toBeCloseTo(o.floorZ, 4);
+    }
+    // Two walking edges use the same graded deck. One real surface per sampled point.
+    expect(ground(-2.1, 122, 28.2)).toHaveLength(1);
+    for (const x of [-59.9, -44.1]) {
+      expect(ground(x, 110, 31, 5)).toEqual([]);
+      expect(ground(x, 102, 32.21)[0]?.point.y).toBeCloseTo(32.21, 4);
+    }
+    for (const x of [-23.1, -2.1]) {
+      expect(ground(x, 110, 31, 5)[0]?.point.y).toBeLessThan(32.21);
+      expect(ground(x, 110, 31, 5)[0]?.point.y).toBeGreaterThan(28.45);
+    }
+    for (const x of [-19, 2]) for (const y of [96.9, 97.1, 98.9]) {
+      expect(ground(x, y, 32.21)[0]?.point.y).toBeCloseTo(32.21, 4);
+    }
+    const boards = chunk.root.children.filter(child => child.name === "jr-north-gate-sign");
+    expect(boards).toHaveLength(1);
+    const [board] = boards as [THREE.Mesh];
+    const face = new THREE.Vector3(0, 0, 1).transformDirection(board.matrixWorld);
+    expect(face.x * n[0] - face.z * n[1], "board faces the public side").toBeGreaterThan(0.999);
+    const box = new THREE.Box3().setFromObject(board), centre = box.getCenter(new THREE.Vector3());
+    const [cx, cy] = [centre.x, -centre.z];
+    expect(Math.abs(depth(cx, cy))).toBeLessThan(0.05);
+    expect(along(cx, cy) - 1 > 0.5 && along(cx, cy) + 1 < span - 0.5).toBe(true);
+    expect(box.min.y - o.floorZ, "headroom under the board").toBeGreaterThanOrEqual(2.1);
+    expect(box.max.y).toBeLessThanOrEqual(o.headZ);
+    // At the opening itself the slab is absent. Both return brackets must
+    // reach the measured ceiling on the public side, with no suspended gap.
+    for (const side of [-0.7, 0.7]) {
+      const anchor = at(cx + n[0] * 0.16 + t[0] * side, cy + n[1] * 0.16 + t[1] * side, box.min.y);
+      const up = new THREE.Raycaster(anchor, new THREE.Vector3(0, 1, 0), 0, 1);
+      const head = up.intersectObjects([wall!, ceiling!])[0]!;
+      expect(head.point.y).toBeCloseTo(o.headZ, 3);
+      expect(head.distance).toBeGreaterThan(box.max.y - box.min.y - 1e-3);
+      expect(head.distance).toBeLessThan(box.max.y - box.min.y + 0.15);
+      const downAtMount = new THREE.Raycaster(anchor.clone().setY(o.headZ + 0.1), new THREE.Vector3(0, -1, 0), 0, 0.25);
+      expect(downAtMount.intersectObject(chunk.root, true)[0]?.point.y).toBeCloseTo(head.point.y, 3);
+    }
+    // The walk through the opening meets nothing from this chunk: no posts, no board, no wall.
+    for (const lateral of lanes) for (const rise of rises) {
+      expect(across(lateral, rise).intersectObjects([...(chunk.colliders ?? []), board]).length, `chunk blocks ${lateral}, ${rise}`).toBe(0);
+    }
+  } finally {
+    chunk.dispose();
+    for (const mesh of boundary) expect(across(0, 1).intersectObject(mesh).length).toBeGreaterThan(0);
+    fence.geometry.dispose();
+    fence.material.dispose();
+  }
 });

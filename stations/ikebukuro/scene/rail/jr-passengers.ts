@@ -7,16 +7,20 @@ import { buildCrowd } from "../crowd.ts";
 import { currentTimeBand } from "../time-band.ts";
 
 /**
- * Riders on the JR preview islands (2026-12-16 JST). Art direction only: no passenger counts, timetable, door
+ * Riders on the JR preview islands (2026-12-16 JST; stop-and-go tempo 2026-12-17 JST). Art direction only: no passenger counts, timetable, door
  * positions or boarding. They load and unload with the JR chunk and use the station's own procedural commuters
  * (crowd.ts dressing, one instanced draw, no collision). With a DOM canvas and a renderer they add one instanced
  * blob contact shadow, under each rider only while their feet are on their island deck's flat height.
  *
  * Everyone stands on the island deck jr.ts builds, behind its tactile strip, clear of the stair and escalator wells
- * and their landings, the column line, the 1F walk links and the platform arrival points. Waiting riders never move
- * (dressing speed 0, so their feet stay planted and only the crowd's idle sway, breath and head checks play).
- * Pacing riders walk a fixed loop at one constant speed and turn on semicircles, so their gait always matches their
- * ground speed: they never stop, and so never step in place. Positions are a pure function of time.
+ * and their landings, the column line, the 1F walk links and the platform arrival points. Waiting riders keep their
+ * feet planted (dressing speed 0: the crowd's idle sway, breath and head checks play); the two of a waiting pair now
+ * and then turn a little toward each other, together. Pacing riders keep to their fixed safe loop (straight runs,
+ * semicircle turns) in uneven bouts: each eases up to its own pace, walks its own distance, eases to a planted stop and
+ * waits, now and then longer, slowly turning a little and back. The gait advances with the distance walked, a whole
+ * number of steps per bout, so no one steps in place or skates. A rider's bouts add up to whole laps and repeat on a
+ * cycle of its own from a start of its own, so no two set off in step. Everything is a pure function of time:
+ * `riderAt` is still the constant-speed walk of a loop, for sampling its path; `riderPose` and `riderSteps` are drawn.
  */
 
 type XY = [number, number];
@@ -54,9 +58,20 @@ export interface RiderLoop {
   hand: 1 | -1;
 }
 
+/** One bout: stand `wait` s (turning the body by up to `turn` rad and back when lingering), then walk `leg` m on, easing
+ * up to `cruise` m/s and back down to a stop. */
+export interface RiderBout { wait: number; turn: number; leg: number; cruise: number }
+
+/** A walker's repeating rhythm: legs that add up to whole laps, eased over `rise` and `settle` s, every `period` s from `shift`. */
+export interface RiderTempo { bouts: readonly RiderBout[]; rise: number; settle: number; period: number; shift: number }
+
+/** A waiting pair's shared glance: both turn toward each other (`turn` rad each, signed) in the same windows. */
+export interface RiderLook { period: number; shift: number; seed: number; turn: number }
+
 export type JrRider =
-  | { island: string; kind: "standing"; x: number; y: number; z: number; face: XY }
-  | { island: string; kind: "walking"; z: number; loop: RiderLoop; speed: number; offset: number };
+  | { island: string; kind: "standing"; x: number; y: number; z: number; face: XY; look?: RiderLook }
+  | { island: string; kind: "walking"; z: number; loop: RiderLoop; speed: number; offset: number; tempo: RiderTempo };
+type Walker = Extract<JrRider, { kind: "walking" }>;
 
 /** Clearances in metres, from a rider's centre (bodies are about 0.25 m in radius). */
 export const RIDER = {
@@ -89,6 +104,13 @@ export const RIDER = {
   gap: [7, 14],
   /** Per island, so no island's riders depend on another's. */
   perIsland: 11,
+  /**
+   * Walkers' bouts: laps per cycle, mean leg (m), the chance a wait lingers, short and lingering waits (s), the body turn
+   * while lingering (rad), easing up and down (s) and each leg's share of the rider's top speed.
+   */
+  tempo: { laps: 3, leg: 12, linger: 0.22, pause: [1.2, 3.8], long: [6, 15], turn: [0.18, 0.35], rise: [1.3, 1.8], settle: [1.4, 2], cruise: [0.88, 1] },
+  /** A waiting pair's glance at each other: at most this body turn (rad), in a window of each cycle of this many seconds. */
+  glance: { turn: 0.2, period: [10, 16] },
 } as const;
 
 /** Hidden when the cat comes this close (horizontal metres), as the station's staged people are. */
@@ -179,17 +201,23 @@ function placeable(island: RiderIsland, guards: RiderGuards, edge: number, walk:
 
 export const loopLength = ({ ya, yb, r }: RiderLoop) => 2 * (yb - ya) + 2 * Math.PI * r;
 
-/** Feet (ENU) and unit heading of a rider at `time` seconds. */
-export function riderAt(rider: JrRider, time: number, out = { x: 0, y: 0, dx: 0, dy: 1 }) {
+type Pose = { x: number; y: number; dx: number; dy: number };
+
+/** Feet (ENU) and unit heading of a rider at `time` seconds, walkers at their constant `speed` (the loop's path by distance). */
+export function riderAt(rider: JrRider, time: number, out: Pose = { x: 0, y: 0, dx: 0, dy: 1 }) {
   if (rider.kind === "standing") {
     out.x = rider.x;
     out.y = rider.y;
     [out.dx, out.dy] = rider.face;
     return out;
   }
-  const { x, ya, yb, r, hand } = rider.loop;
+  return loopAt(rider.loop, rider.offset + time * rider.speed, out);
+}
+
+/** Feet and unit heading `distance` metres around a loop from the start of its northbound run. */
+function loopAt({ x, ya, yb, r, hand }: RiderLoop, distance: number, out: Pose) {
   const run = yb - ya, turn = Math.PI * r, lap = 2 * (run + turn);
-  let s = (rider.offset + time * rider.speed) % lap;
+  let s = distance % lap;
   if (s < 0) s += lap;
   if (s < run) {
     out.x = x + hand * r; out.y = ya + s; out.dx = 0; out.dy = 1;
@@ -203,6 +231,131 @@ export function riderAt(rider: JrRider, time: number, out = { x: 0, y: 0, dx: 0,
     out.x = x - hand * r * Math.cos(a); out.y = ya - r * Math.sin(a); out.dx = hand * Math.sin(a); out.dy = -Math.cos(a);
   }
   return out;
+}
+
+const ease = (a: number, b: number, x: number) => {
+  const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return u * u * (3 - 2 * u);
+};
+const lerp = ([a, b]: readonly [number, number], u: number) => a + u * (b - a);
+
+/** Seconds a bout's walk takes: half-cosine ramps cover half their time at `cruise`. */
+const legSpan = ({ leg, cruise }: RiderBout, { rise, settle }: RiderTempo) => leg / cruise + (rise + settle) / 2;
+
+/** Metres into a leg `t` s after setting off: speed eases up over `rise` s to `v` and back down over `settle` s to a stop. */
+function legWalked(t: number, leg: number, v: number, rise: number, settle: number) {
+  if (t < rise) return v * (t / 2 - rise / (2 * Math.PI) * Math.sin(Math.PI * t / rise));
+  const brake = leg / v + (rise - settle) / 2;
+  if (t < brake) return v * (t - rise / 2);
+  const u = Math.min(t - brake, settle);
+  return leg - v * settle / 2 + v * (u / 2 + settle / (2 * Math.PI) * Math.sin(Math.PI * u / settle));
+}
+
+const BEAT = { distance: 0, steps: 0, turn: 0 };
+/**
+ * A walker's place in its cycle at `time`: metres past its offset, the body turn, and (for a step of `step` m) steps
+ * taken, a whole number per bout so each stop is planted. The cycle is whole laps and turns over halfway through the
+ * first wait, while the rider stands still; only the steps carry its parity, and they stay within one cycle's worth (plus
+ * one) for the GPU's float phase. No allocation.
+ */
+function beat({ tempo }: Walker, time: number, step: number) {
+  const { bouts, rise, settle, period, shift } = tempo;
+  const cycle = Math.floor((time + shift) / period);
+  let t = Math.min(period, Math.max(0, time + shift - cycle * period)) + bouts[0]!.wait / 2, late = 0;
+  if (t >= period) {
+    t -= period;
+    late = 1;
+  }
+  let distance = 0, steps = 0, whole = 0, total = 0, turn = 0, open = true;
+  for (const bout of bouts) {
+    const n = step > 0 ? Math.max(1, Math.round(bout.leg / step)) : 0;
+    total += n;
+    whole += bout.leg;
+    if (!open) continue;
+    const span = legSpan(bout, tempo);
+    if (t < bout.wait) {
+      turn = bout.turn ? bout.turn * ease(0.5, 2.5, t) * (1 - ease(bout.wait - 2.6, bout.wait - 0.6, t)) : 0;
+      open = false;
+    } else if ((t -= bout.wait) < span) {
+      const d = legWalked(t, bout.leg, bout.cruise, rise, settle);
+      distance += d;
+      steps += n * d / bout.leg;
+      open = false;
+    } else {
+      t -= span;
+      distance += bout.leg;
+      steps += n;
+    }
+  }
+  // Late in a cycle, in the first half of its first wait, every leg is behind.
+  BEAT.distance = distance + late * whole;
+  BEAT.steps = steps + late * total + (total % 2) * (((cycle % 2) + 2) % 2);
+  BEAT.turn = turn;
+  return BEAT;
+}
+
+/** Body turn of a waiting pair member at `time`: shared windows in most cycles, eased in and out over 1.2 s. */
+function glance({ period, shift, seed, turn }: RiderLook, time: number) {
+  const u = (time + shift) / period, cycle = Math.floor(u), f = u - cycle;
+  const h = cycle * 0.6180339887 + seed - Math.floor(cycle * 0.6180339887 + seed);
+  if (h > 0.7) return 0;
+  const start = 0.12 + 0.4 * h, length = (2.6 + 2 * h) / period, ramp = 1.2 / period;
+  return turn * ease(start, start + ramp, f) * (1 - ease(start + length - ramp, start + length, f));
+}
+
+/** Feet (ENU) and unit heading of a rider at `time` seconds as drawn: walkers stop and go, waiting pairs glance. */
+export function riderPose(rider: JrRider, time: number, out: Pose = { x: 0, y: 0, dx: 0, dy: 1 }) {
+  let turn = 0;
+  if (rider.kind === "standing") {
+    riderAt(rider, time, out);
+    if (rider.look) turn = glance(rider.look, time);
+  } else {
+    const { distance, turn: lean } = beat(rider, time, 0);
+    loopAt(rider.loop, rider.offset + distance, out);
+    turn = lean;
+  }
+  if (turn) {
+    const c = Math.cos(turn), s = Math.sin(turn), dx = out.dx;
+    out.dx = dx * c - out.dy * s;
+    out.dy = dx * s + out.dy * c;
+  }
+  return out;
+}
+
+/** Gait steps a rider has taken by `time` for a step of `step` m (0 for anyone waiting); whole numbers are planted. */
+export function riderSteps(rider: JrRider, time: number, step: number) {
+  return rider.kind === "standing" ? 0 : beat(rider, time, step).steps;
+}
+
+/** A walker's bouts, from its own stream so the layout's draws stay as they were. */
+function riderTempo(loop: RiderLoop, speed: number, rand: () => number): RiderTempo {
+  const { tempo } = RIDER;
+  const distance = tempo.laps * loopLength(loop);
+  const weights = Array.from({ length: Math.max(5, Math.min(10, Math.round(distance / tempo.leg))) }, () => 0.55 + 0.9 * rand());
+  const sum = weights.reduce((a, b) => a + b, 0);
+  // At least one lingering wait per cycle.
+  const linger = Math.floor(rand() * weights.length);
+  let left = distance;
+  const bouts = weights.map((weight, k): RiderBout => {
+    const long = k === linger || rand() < tempo.linger;
+    const leg = k === weights.length - 1 ? left : distance * weight / sum;
+    left -= leg;
+    return {
+      wait: long ? lerp(tempo.long, rand()) : lerp(tempo.pause, rand()),
+      turn: long ? (rand() < 0.5 ? -1 : 1) * lerp(tempo.turn, rand()) : 0,
+      leg, cruise: speed * lerp(tempo.cruise, rand()),
+    };
+  });
+  const shape = { bouts, rise: lerp(tempo.rise, rand()), settle: lerp(tempo.settle, rand()), period: 0, shift: 0 };
+  shape.period = bouts.reduce((t, bout) => t + bout.wait + legSpan(bout, shape), 0);
+  shape.shift = rand() * shape.period;
+  return shape;
+}
+
+/** Signed body turn from `face` toward `to`, restrained. */
+function glanceTurn([fx, fy]: XY, [tx, ty]: XY) {
+  const a = Math.atan2(fx * ty - fy * tx, fx * tx + fy * ty);
+  return Math.sign(a) * Math.min(RIDER.glance.turn, 0.6 * Math.abs(a));
 }
 
 /** `face` turned by `angle` toward `toward`. */
@@ -241,12 +394,15 @@ function group(kind: Kind, edge: number, side: -1 | 1, y: number, kit: boolean, 
   return [{ x: at(back + 0.6 * rand()), y, face: turnToward(along, 0.2 + 0.3 * rand(), track) }];
 }
 
-/** Lay out each island's pacing loops first, then the waiting groups clear of them. Deterministic per island id. */
+/**
+ * Lay out each island's pacing loops first, then the waiting groups clear of them. Deterministic per island id. Walkers'
+ * bouts and pairs' glances come from streams of their own, after the layout draws, so where everyone is stays as it was.
+ */
 export function planJrPassengers(islands: readonly RiderIsland[], guards: RiderGuards): JrRider[] {
   const riders: JrRider[] = [];
   for (const island of islands) {
     const first = riders.length;
-    const rand = random(`jr-riders:${island.id}`);
+    const rand = random(`jr-riders:${island.id}`), tempo = random(`jr-tempo:${island.id}`), looks = random(`jr-looks:${island.id}`);
     const middle = (island.left + island.right) / 2;
     const walkable = placeable(island, guards, RIDER.walkerEdge, RIDER.walkerCorridor);
     const loops: RiderLoop[] = [];
@@ -276,15 +432,12 @@ export function planJrPassengers(islands: readonly RiderIsland[], guards: RiderG
       const loop: RiderLoop = { x: best.x, ya, yb: ya + run, r, hand: rand() < 0.5 ? -1 : 1 };
       const speed = RIDER.speed[0] + rand() * (RIDER.speed[1] - RIDER.speed[0]);
       const walker = { island: island.id, kind: "walking" as const, z: island.floor, loop, speed, offset: rand() * loopLength(loop) };
-      const probe = { ...walker, speed: 1, offset: 0 };
+      const p = { x: 0, y: 0, dx: 0, dy: 1 };
       let fits = true;
-      for (let s = 0; s < loopLength(loop) && fits; s += 0.2) {
-        const p = riderAt(probe, s);
-        fits = walkable(p.x, p.y);
-      }
+      for (let s = 0; s < loopLength(loop) && fits; s += 0.2) fits = walkable(loopAt(loop, s, p).x, p.y);
       if (!fits) continue;
       loops.push(loop);
-      riders.push(walker);
+      riders.push({ ...walker, tempo: riderTempo(loop, speed, tempo) });
     }
 
     const standable = placeable(island, guards, island.kit ? RIDER.kitEdge : RIDER.edge, RIDER.corridor);
@@ -303,10 +456,14 @@ export function planJrPassengers(islands: readonly RiderIsland[], guards: RiderG
           y += 0.75;
           continue;
         }
-        for (const { x: px, y: py, face } of members) {
-          riders.push({ island: island.id, kind: "standing", x: px, y: py, z: island.floor, face });
+        const period = members.length === 2 ? lerp(RIDER.glance.period, looks()) : 0;
+        const shared = period ? { period, shift: looks() * period, seed: looks() } : null;
+        members.forEach(({ x: px, y: py, face }, k) => {
+          const other = members[1 - k];
+          riders.push({ island: island.id, kind: "standing", x: px, y: py, z: island.floor, face,
+            ...(shared && other ? { look: { ...shared, turn: glanceTurn(face, [other.x - px, other.y - py]) } } : {}) });
           placed.push([px, py]);
-        }
+        });
         groups++;
         y += RIDER.gap[0] + rand() * (RIDER.gap[1] - RIDER.gap[0]);
       }
@@ -344,9 +501,10 @@ export function buildJrPassengers(ctx: SceneContext, scene: StationScene, riders
   const level = Math.abs(ex[1]) < 1e-9 && Math.abs(ey[1]) < 1e-9;
   const dressing = riders.map(rider => ({
     speed: rider.kind === "walking" ? rider.speed : 0,
+    ...(rider.kind === "walking" ? { steps: (time: number, step: number) => riderSteps(rider, time, step) } : {}),
     contactY: level && deck !== undefined && rider.z === deck ? oy + deck * ez[1] : undefined,
     sample(time: number, position: Vector3, direction: Vector3) {
-      riderAt(rider, time, at);
+      riderPose(rider, time, at);
       place(position, at.x, at.y, rider.z);
       direction.set(at.dx * ex[0] + at.dy * ey[0], at.dx * ex[1] + at.dy * ey[1], at.dx * ex[2] + at.dy * ey[2]).normalize();
       // Anyone the cat reaches leaves the view, as the station's staged people do.

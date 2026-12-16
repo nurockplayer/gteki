@@ -11,6 +11,8 @@ import { buildFloorIndex, noseDistances, wallFloorAttribute } from "./geomattrs.
 import { buildSigns, LOW_TEXEL_SCALE, type SignSpec, type IdentityBoard } from "./signs.ts";
 import { type AccessFences, buildAccessFences } from "./fences.ts";
 import { buildExit18Mouth } from "./exit18_mouth.ts";
+import { buildExit32Finish } from "./exit32_finish.ts";
+import { buildExit25Finish } from "./exit25_finish.ts";
 import { type KitGraph, type KitManifest, loadKit } from "./kit.ts";
 import { type CatalogPlacement, lazyKitCatalog } from "./kit_catalog_loader.ts";
 import { type ColumnsFile, loadColumnKit } from "./kit_columns.ts";
@@ -48,6 +50,7 @@ import litMeta from "../gteki/assets/ikebukuro_b1_lit.meta.json";
 import type { AcousticZone, SceneContext, SpawnPoint, StationScene, WallSegment } from "@gteki/scene-api";
 import { WALKER_BODY, buildWallProps, wallPropDrawRanges } from "@gteki/scene-api";
 import { cutRegions, disposePortalCuts, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
+import { atStreetTop } from "../../../apps/web/src/explorer/streetBackdrop.ts";
 import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
 import wallPropPlacements from "./wall-props.ts";
 
@@ -1163,6 +1166,34 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   return { mesh, blocker, normal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls };
 }
 
+// The walker has already moved on an exit spawn or jump. The host places its camera after update(),
+// and the floor probe can lag by a whole render (or be skipped by a cut). Seed only the actual exit
+// tread for that step, so the street and its camera blockers are present before the first boom cast.
+export function createStreetContextGate(
+  root: THREE_NS.Object3D,
+  exitTops: readonly THREE_NS.Vector3[],
+  probe: Pick<ReturnType<typeof trackCamera>, "read"> | null,
+) {
+  let exitEye: number | undefined;
+  return {
+    approach(position: THREE_NS.Vector3) {
+      exitEye = atStreetTop(position, exitTops) ? position.y + WALKER_BODY.eyeM : undefined;
+    },
+    visible(camera: THREE_NS.Camera | undefined, grade: number | null) {
+      const y = exitEye ?? camera?.position.y;
+      exitEye = undefined;
+      if (y === undefined) {
+        const seen = probe?.read();
+        return seen != null && contextVisibleAt(seen.y, grade, seen.fogged);
+      }
+      // Overview disables host fog. Auxiliary desktop passes may draw without fog during a walk.
+      let host = root;
+      while (host.parent) host = host.parent;
+      return contextVisibleAt(y, grade, (host as THREE_NS.Scene).fog != null);
+    },
+  };
+}
+
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   let phaseStart = performance.now();
   const measure = (phase: string) => {
@@ -1188,7 +1219,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const root = new THREE.Group();
   root.name = "ikebukuro";
   // These flights have surveyed stair meshes. Omit the overlapping display stairs, lights and short rails.
-  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39"];
+  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25"];
   // At 35 the straight support rose above stair017, its landing and stair051. Use the measured treads
   // and side barriers at 35 and 39. Exit 18 keeps its generated support and walls, but its graph enters stair070 and stair071
   // by a one-riser leg, so that support stood up to a riser above the surveyed landings: there, on straight-down rays, the
@@ -1196,6 +1227,13 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.userData.modelledStairCollisionEdges = ["s39_f__x39", "e_low__x35"];
   root.userData.modelledStairTreadEdges = ["w_n__x18"];
   root.userData.modelledStairwellSlabEdges = ["e_low__x35", "s39_f__x39"];
+  // The surveyed x18 stair walls and coping follow the real opening. Its offset graph well still stops
+  // the follow camera, but its two generic slab-edge bands would hang across stair071.
+  // At x32 the guard follows the closure, not the offset graph rectangles. Preserve the original
+  // probe, walk-support and barrier geometry (including the high-tier glass), suppress only their visuals.
+  // x25 likewise (exit25_finish.ts): its graph rectangles hung slab bands and 2.2 m rails across the 3.05 m opening.
+  root.userData.stairwellProbeOnlyBandEdges = ["w_n__x18", "ne_k__x32", "ne_j__x25"];
+  root.userData.stairwellProbeOnlyRailEdges = ["ne_k__x32", "ne_j__x25"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
   const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls } =
     exitStairEnclosures(THREE, toRenderer, low);
@@ -1296,10 +1334,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const sunshineStreet = ctx.bundle.nodes.find(n => n.id === "sunshine-green-street-turn")?.position;
   const sunshineWestPlaza = ctx.bundle.nodes.find(n => n.id === "sunshine-city-west-plaza")?.position;
   const streetFloors = new Set(ctx.bundle.floors.filter((f) => f.ordinal === 0 && !f.intermediate).map((f) => f.id));
-  const contextBlockers = createContextBlockers(
-    THREE,
-    ctx.bundle.nodes.filter((n) => streetFloors.has(n.floorId)).map((n) => toRenderer(n.position.x, n.position.y, n.position.z ?? 0)),
-  );
+  const streetNodes = ctx.bundle.nodes.filter(n => streetFloors.has(n.floorId));
+  const streetPoints = streetNodes.map(n => toRenderer(n.position.x, n.position.y, n.position.z ?? 0));
+  const contextBlockers = createContextBlockers(THREE, streetPoints);
   let context: THREE_NS.Object3D | null = null;
   let contextMaterial: THREE_NS.Material | null = null;
   let contextRoadMaterial: THREE_NS.Material | null = null;
@@ -1333,9 +1370,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     },
     () => undefined,
   );
-  // The camera is read from a mesh drawn every frame anyway (the floor), so the gate costs no draw call.
+  // Camera-less hosts can still fall back to the last floor draw.
   const probe = meshesByRole.get("floor")?.[0] ?? [...meshesByRole.values()].flat()[0] ?? null;
   const cameraTrack = probe ? trackCamera(probe) : null;
+  const streetGate = createStreetContextGate(root, streetPoints.filter((_, i) => streetNodes[i]!.kind === "exit"), cameraTrack);
   let jrContextCut = false;
   const setContext = (show: boolean) => {
     n02Overlay?.setVisible(show && context !== null);
@@ -1582,6 +1620,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Exit 18's street mouth: sill, coping and wall returns around the surveyed closure; visual only (exit18_mouth.ts).
   const x18Mouth = buildExit18Mouth(THREE, toRenderer);
   root.add(x18Mouth.mesh);
+  const x32Finish = buildExit32Finish(THREE, toRenderer);
+  root.add(x32Finish.mesh);
+  // Exit 25: lining, coping and handrails inside the surveyed opening under the street kiosk; visual only (exit25_finish.ts).
+  const x25Finish = buildExit25Finish(THREE, toRenderer);
+  root.add(x25Finish.mesh);
   const scene: StationScene = {
     root,
     ...(ctx.previewNext && {
@@ -1601,6 +1644,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     startAudio,
     setAcousticZone: (next: AcousticZone) => { zone = next; acoustics?.setZone(next); streetAmbience?.setZone(next); },
     settled: async () => { await catalogKit.settled(); await contextReady; },
+    ...(ctx.previewNext ? { surveyCity: async () => {
+      const [, { surveyCity }] = await Promise.all([contextReady, import("./surveyCity.ts")]);
+      return !disposed && context ? surveyCity(context) : null;
+    } } : {}),
+    approach: streetGate.approach,
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM, ctx.previewNext),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     update: (dt, elapsed, camera) => {
@@ -1615,21 +1663,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness });
       streetAmbience?.update();
       stationSound?.update(dt, camera);
-      if (context && cameraTrack) {
-        const seen = cameraTrack.read();
-        // Preview cuts can leave the old floor probe undrawn. Use the supplied camera independently
-        // of that probe; desktop normal/depth passes also have no fog, so read the host scene here.
-        let host: THREE_NS.Object3D=root;while(host.parent)host=host.parent;
-        // The local 60-dori grade is below the highest 1F in the station bundle.
-        const grade = ctx.previewNext && camera && sunshineStreet && sunshineWestPlaza &&
-          camera.position.x >= sunshineStreet.x && camera.position.x <= sunshineWestPlaza.x
-          ? sunshineStreet.z! : streetY;
-        {
-          const streetY = grade;
-          setContext(ctx.previewNext && camera ? contextVisibleAt(camera.position.y, streetY, (host as THREE_NS.Scene).fog != null)
-            : seen !== null && contextVisibleAt(seen.y, streetY, seen.fogged));
-        }
-      }
+      // The local 60-dori grade is below the highest 1F in the station bundle.
+      const grade = ctx.previewNext && camera && sunshineStreet && sunshineWestPlaza &&
+        camera.position.x >= sunshineStreet.x && camera.position.x <= sunshineWestPlaza.x
+        ? sunshineStreet.z! : streetY;
+      const showStreet = streetGate.visible(camera, grade);
+      if (context) setContext(showStreet);
       const full = propMarkers.some((o) => o.visible);
       if (full !== propFull) {
         propFull = full;
@@ -1640,6 +1679,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       stairEnclosures.geometry.dispose();
       stairEnclosures.material.dispose();
       x18Mouth.dispose();
+      x32Finish.dispose();
+      x25Finish.dispose();
       stairEnclosureNormal.dispose();
       railGeometry.dispose();
       railMaterial.dispose();

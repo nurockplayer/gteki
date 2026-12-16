@@ -81,11 +81,11 @@ it("keeps real guide coverage consistent with the public routes and never counts
 
 // Floors for the shipped guides baked with NAVMESH_BAKE (minRegionArea 3). Raise them as coverage grows; never lower them.
 // `full` POIs must guide both ways to their nearest eligible gate (strict unpaid for exits, ticketed for platforms);
-// `edges` are the small islands the island filter has to keep: E27 B022 lift edges and the Exit 26 stair.
+// `edges` are the small islands the island filter has to keep: E27 B022 lift edges and the Ikebukuro north passage and stair connections.
 const GUIDE_FLOOR: Record<string, { exits: number; platforms?: number; full: string[]; edges: string[] }> = {
   shinjuku: { exits: 6, platforms: 1, full: ["poi:exit:2", "poi:exit:3", "poi:platform:oedo"],
     edges: ["e:65edd7ca50844b609d4dcb25bd296936", "e:ed7e56a8e6234197be06280fcb24aecc"] },
-  ikebukuro: { exits: 23, full: ["exit-26"], edges: ["ne_j__x26"] },
+  ikebukuro: { exits: 26, full: ["exit-25", "exit-26", "exit-20a", "exit-20c"], edges: ["n_20a__n_20c", "n_20c__x20cf", "ne_j__x25", "ne_j__x26", "n_top__n_low", "n_20a__x20a", "n_west__c_w"] },
 };
 
 it("keeps the real covered journeys continuously guided both ways in both public stations", () => {

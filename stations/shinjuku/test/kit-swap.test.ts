@@ -95,15 +95,18 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column: geometryDigest (f7a70f9e…),
 // bytes (17,459,214), listsDigest (72720e00…) and walls (14,870) below are updated from the earlier values;
 // appearance, nodes, textures, meshes and the other counts are unchanged.
+// 2026-12-17 JST: the instanced car interiors, frames, leaves and bogie skirts
+// change the scene materials and nodes (+334,944 B). Removing 204 B6 wall
+// triangles behind the PSDs recovers 14,280 B. All explorer lists are identical.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "edd638e9a777a0536e14a364ba15ae64fd29ea8ed7500410a98edea2d3fca0b0",
-    "appearanceDigest": "11be0466e83497f0111b5fa6228344fafc01a7d1a85ec920a4c03dd2778af599",
+    "geometryDigest": "e9441fbe06512c8171d227ace05d8cc48c61b97b334f21b4bd246dbd5ed0a916",
+    "appearanceDigest": "d72ba8cac649be79f0772582dbcdd598721dd1cafd95d6532dbfac93d93d8666",
     // The root records the unpaid lift riding line separately from its stationary cabin centre.
-    "nodesDigest": "777d728070d02a4bf9a8c7c4950312d5ce84d305b1232833850145c5c2e1dc22",
-    "texturesDigest": "cf67a496193496c011e9a641bec0c6c7af4b8db3430f51c678ade315b856a312",
+    "nodesDigest": "774460d15751dfc1a04d64c6b8dcce4a43340cf84e861c6e363b680cf882601e",
+    "texturesDigest": "9824c75d2760c49c757c363ecf984f7efb727cb7b76a84514ceb56e46b331313",
     "meshes": 108,
-    "bytes": 17463440
+    "bytes": 17784104
   },
   "lists": {
     "listsDigest": "cee8120173e644191a5bc909ccc28e048a13a5faa79152d85dfa1f0c069d826e",

@@ -433,9 +433,12 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
     return reach ? [{ rect, from: reach.from, to: reach.to }] : [];
   });
   const modelledSlabEdges: string[] | undefined = root.userData.modelledStairwellSlabEdges;
+  const probeOnlyEdges: string[] | undefined = root.userData.stairwellProbeOnlyBandEdges;
+  const probeOnly: [number, number][] = [];
   for (const well of cutWells) {
     // The authored slab finishes this well. A generic band can cross its surveyed switchback landing.
     if (modelledSlabEdges?.includes(well.edgeId)) continue;
+    const first = bands.length / 3;
     for (const [index, rect] of well.rects.entries()) {
       // Only flat removed polygons supply a horizontal slab level.
       const maxima = cut.maxHeights.get(rect) ?? [];
@@ -464,18 +467,27 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
         }
       }
     }
+    if (probeOnlyEdges?.includes(well.edgeId) && bands.length / 3 > first) probeOnly.push([first, bands.length / 3]);
   }
 
   const railPositions: number[] = [], railColors: number[] = [], glassPositions: number[] = [], walls: Segment2[] = [];
   const steel = new THREE.Color(0xaab2b5).toArray();
   const modelledRailEdges: string[] | undefined = root.userData.modelledStairwellRailEdges;
+  // A surveyed surround can replace the drawing without removing a walk or camera guard.
+  const hiddenRails: string[] | undefined = root.userData.stairwellProbeOnlyRailEdges;
+  const skipMetal: [number, number][] = [], skipGlass: [number, number][] = [];
   for (const well of cutWells) {
     if (modelledRailEdges?.includes(well.edgeId)) continue;
+    const metal = railPositions.length / 3, glass = glassPositions.length / 3;
     const opened = well.rects.filter((rect) => (cut.maxHeights.get(rect) ?? []).some((y) => y >= well.upperY - 0.3 - 1e-6));
     for (const [from, to] of wellRails(well, opened, unionRings, live, options.walkLinks)) {
       addRail(railPositions, railColors, from, to, well.upperY, steel);
       walls.push({ ax: from.x, az: from.z, bx: to.x, bz: to.z, yMin: well.upperY, yMax: well.upperY + RAIL_HEIGHT_M });
       if (options.tier === "high") addGlass(glassPositions, from, to, well.upperY);
+    }
+    if (hiddenRails?.includes(well.edgeId)) {
+      if (railPositions.length / 3 > metal) skipMetal.push([metal, railPositions.length / 3]);
+      if (glassPositions.length / 3 > glass) skipGlass.push([glass, glassPositions.length / 3]);
     }
   }
 
@@ -497,10 +509,12 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
       finish.add(mesh); cameraBlockers.push(mesh);
       bandTriangles = bands.length / 9;
     }
+    if (probeOnly.length && bandTriangles) finishView(bandTarget ?? (cameraBlockers[0] as THREE.Mesh), probeOnly);
   }
   if (railPositions.length) {
     const rail = colorMesh("greybox-stairwell-rail", railPositions, railColors, options.envMap ?? null);
     finish.add(rail); colliders.push(rail);
+    if (skipMetal.length) finishView(rail, skipMetal);
   }
   if (glassPositions.length) {
     const material = new THREE.MeshBasicMaterial({ color: 0xbfd4d8, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
@@ -511,10 +525,14 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
     mesh.name = "greybox-stairwell-glass";
     mesh.userData = { greybox: true, approximate: true };
     finish.add(mesh); colliders.push(mesh);
+    if (skipGlass.length) finishView(mesh, skipGlass);
   }
   const railM = walls.reduce((sum, w) => sum + Math.hypot(w.bx - w.ax, w.bz - w.az), 0);
   let finishTriangles = 0;
-  finish.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) finishTriangles += mesh.geometry.getAttribute("position").count / 3; });
+  finish.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && mesh.visible) finishTriangles += (mesh.geometry.index?.count ?? mesh.geometry.getAttribute("position").count) / 3;
+  });
   finishTriangles = Math.round(finishTriangles);
   return {
     stats: { wells: cutWells.length, cutTriangles: cut.cutTriangles, skippedMeshes: cut.skipped.length, railM, cutMeshes: cut.cutMeshes, cutMs: cut.cutMs, skippedWells: wells.length - live.length, recipe },
@@ -522,12 +540,14 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
     walls, colliders, cameraBlockers, finish: finish.children.length ? finish : null, bandTriangles, finishTriangles, skipped: cut.skipped,
     resources, dispose: () => {
       // The finish meshes are ours; the cut meshes' originals are restored by disposePortalCuts.
+      const materials = new Set<THREE.Material>();
       finish.traverse((object) => {
         const mesh = object as THREE.Mesh;
         if (!mesh.isMesh) return;
         mesh.geometry.dispose();
-        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.dispose();
+        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
       });
+      for (const material of materials) material.dispose();
       disposePortalCuts(resources);
     },
   };
@@ -742,6 +762,34 @@ function colorMesh(name: string, positions: number[], colors: number[], envMap: 
   mesh.name = name;
   mesh.userData = { greybox: true, approximate: true };
   return mesh;
+}
+
+/**
+ * Preserve the non-indexed shell and rails for walking and boom probes (including stairwellBandFaceStart).
+ * Only the display sibling skips parts already finished by a surveyed stair. It shares the original's
+ * attributes and material, and has the same parent and identity transform. Neither mesh is re-cut.
+ */
+function finishView(mesh: THREE.Mesh, omitted: [number, number][]) {
+  const source = mesh.geometry, first = (mesh.userData.stairwellBandFaceStart ?? 0) * 3;
+  const count = source.getAttribute("position").count;
+  mesh.visible = false;
+  const kept = count - omitted.reduce((sum, [start, end]) => sum + end - start, 0);
+  if (!kept) return;
+  const index = count > 65535 ? new Uint32Array(kept) : new Uint16Array(kept);
+  let at = 0, dst = 0;
+  for (const [start, end] of omitted) {
+    while (at < first + start) index[dst++] = at++;
+    at = first + end;
+  }
+  while (at < count) index[dst++] = at++;
+  const geometry = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  const view = new THREE.Mesh(geometry, mesh.material);
+  view.userData = { ...mesh.userData };
+  view.name = mesh.name + "-finish";
+  view.matrixAutoUpdate = false;
+  mesh.parent!.add(view);
 }
 
 /** Per-channel factor that turns the greybox shell material's tone into `target`. */

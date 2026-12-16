@@ -9,6 +9,8 @@
  * Near a bend it is measured where the walker actually goes, not only on the drawn line: the Explorer's follower counts
  * a waypoint reached FOLLOW_TOL_M short of it and walks straight at the next one from there, so in each direction it
  * cuts the bend along a chord up to FOLLOW_TOL_M inside it. Both chords are scored with the two legs.
+ * Shallow bends count too (a vertex over 1 cm off its neighbours' chord): a pair of 10 degree Recast vertices can turn
+ * a corner as tightly as one 20 degree bend, and the body stalls on the leg just past them.
  */
 import * as THREE from "three";
 import { enuToRenderer } from "@gteki/geo";
@@ -35,6 +37,13 @@ export const FOLLOW_TOL_M = 0.05;
 /** Smallest clearance gain that counts as a measurable improvement. */
 const MIN_GAIN_M = 0.02;
 const BEND_MIN_COS = Math.cos(20 * Math.PI / 180);
+/**
+ * A vertex more than this off the chord of its neighbours is a bend however shallow its turn. Recast puts shallow
+ * vertices at portal corners, often in pairs that share one real turn, and the walker leaves each one aimed along
+ * its next leg, so a leg grazing the corner is not covered by the drawn line's turn angle. Within a centimetre it
+ * is a straight run (centimetre rounding), owned by the audit.
+ */
+const BEND_MIN_OFFSET_M = 0.01;
 /** Scored stretch on each side of a bend, its sample spacing, and the coarser spacing for the rest of a moved segment. */
 const WINDOW_M = 1.5, STEP_M = 0.15, FAR_STEP_M = 0.3;
 /** Coarse radial rays per height, then halving refinements around the nearest hit. */
@@ -173,7 +182,10 @@ function farSidesHold(ctx: ClearanceContext, from: V3, to: V3, neighbours: reado
   return true;
 }
 
-/** A walking bend at i (not a stair, not a degenerate kink) and its outward bisector, the same in either direction. */
+/**
+ * A walking bend at i (not a stair, not a degenerate kink): a turn of 20 degrees or more, or a vertex more than
+ * BEND_MIN_OFFSET_M off its neighbours' chord. Returns its outward bisector, the same in either direction.
+ */
 function bendAt(points: readonly V3[], i: number): { x: number; y: number } | null {
   const a = points[i - 1]!, v = points[i]!, b = points[i + 1]!;
   const la = plan(a, v), lb = plan(v, b);
@@ -181,9 +193,10 @@ function bendAt(points: readonly V3[], i: number): { x: number; y: number } | nu
   const da = Math.abs(v.z - a.z), db = Math.abs(b.z - v.z);
   if (da > MAX_STEP_M || db > MAX_STEP_M || da > MAX_GRADE * la || db > MAX_GRADE * lb) return null;
   const ix = (v.x - a.x) / la, iy = (v.y - a.y) / la, ox = (b.x - v.x) / lb, oy = (b.y - v.y) / lb;
-  if (ix * ox + iy * oy > BEND_MIN_COS) return null;
+  const ab = plan(a, b), offset = ab > 1e-9 ? Math.abs((v.x - a.x) * (b.y - a.y) - (v.y - a.y) * (b.x - a.x)) / ab : Infinity;
+  if (ix * ox + iy * oy > BEND_MIN_COS && offset <= BEND_MIN_OFFSET_M) return null;
   const bx = ix - ox, by = iy - oy, l = Math.hypot(bx, by);
-  return { x: bx / l, y: by / l };
+  return l > 1e-9 ? { x: bx / l, y: by / l } : null;
 }
 
 /** Floor height under p on the storey of z, from the route audit's own floor probe, or null. */

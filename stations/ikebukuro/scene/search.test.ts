@@ -45,7 +45,7 @@ describe("department store search", () => {
 type Row = { q: string; top1: string } | { q: string; top: string[] };
 
 const EAST = ["exit-22", "exit-37", "exit-38", "east-exit-b1"];
-const WEST = ["exit-4", "exit-19", "west-exit-b1", "west-exit-south-b1"];
+const WEST = ["exit-4", "exit-19", "exit-20a", "west-exit-b1", "west-exit-south-b1"];
 const METRO = ["metro-m-central-west-gate", "metro-m-central-gate", "metro-m-central-east-gate"];
 const TOBU = ["tobu-central-gate-1", "tobu-central-gate-2"];
 const JR = ["jr-central-gate-1", "jr-central-gate-2", "jr-south-gate"];
@@ -69,6 +69,9 @@ const GOLDEN: Record<string, Row[]> = {
   "east and west exit names": [
     { q: "東口", top: EAST },
     { q: "西口", top: WEST },
+    { q: "西口（北）", top1: "exit-20a" },
+    { q: "20a", top1: "exit-20a" },
+    { q: "20a號出口", top1: "exit-20a" },
     { q: "西口（南）", top1: "exit-4" },
     { q: "38番出口", top1: "exit-38" },
     { q: "38番出口", top1: "exit-38" },
@@ -131,7 +134,7 @@ const GOLDEN: Record<string, Row[]> = {
     { q: "リンツ ショコラ ブティック", top1: "shop-ikb-echika-1104" },
     { q: "ニューデイズ", top1: "shop-ikb-newdays-ikebukuro" }, // #862 NewDays 池袋, facts-only machine listing
   ],
-  "search-only line POIs (#414, #420)": [
+  "line and gate POIs (#414, #420)": [
     { q: "C1番出口", top1: "exit-c1" },
     { q: "副都心線 西通路東改札", top1: "metro-f-west-east-gate" },
     { q: "西武池袋線 1F改札口", top1: "seibu-1f-gate" },
@@ -206,6 +209,16 @@ describe("Ikebukuro golden search", () => {
     for (const text of ja) expect(text).toContain("中央改札2への通路側の案内");
   });
 
+  it("distinguishes the two routable facing exits from 24 on the separate passage", () => {
+    for (const query of ["25番出口", "２５", "25號出口"]) {
+      expect(index.search(query)[0], query).toMatchObject({ routable: true, poi: { id: "exit-25", connectorNodeIds: ["x25"] } });
+    }
+    expect(index.search("26番出口")[0]).toMatchObject({ routable: true, poi: { id: "exit-26", connectorNodeIds: ["x26"] } });
+    expect(index.search("24番出口")[0]).toMatchObject({
+      routable: false, poi: { id: "exit-24", connectorNodeIds: [], floorId: null, displayPosition: null },
+    });
+  });
+
   it("finds NewDays 池袋 as search-only with no position (#862)", () => {
     const hit = index.search("ニューデイズ")[0]!;
     expect(hit.poi.id).toBe("shop-ikb-newdays-ikebukuro");
@@ -232,7 +245,7 @@ describe("Ikebukuro golden search", () => {
 
   it("stays specific: 東口 never offers a west exit among its top hits, and 西口 never an east one", () => {
     for (const id of WEST) expect(ids("東口").slice(0, 4)).not.toContain(id);
-    for (const id of EAST) expect(ids("西口").slice(0, 4)).not.toContain(id);
+    for (const id of EAST) expect(ids("西口").slice(0, WEST.length)).not.toContain(id);
   });
 
   // Department-store names: no source ties them to an exit here, so searching them must not invent a gate.

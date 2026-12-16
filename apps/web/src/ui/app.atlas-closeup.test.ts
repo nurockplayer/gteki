@@ -15,7 +15,7 @@ type Harness = {
   explorer: { scene: THREE.Scene; frameAll: ReturnType<typeof vi.fn>; setPanel: ReturnType<typeof vi.fn> };
   atlas: unknown;
   atlasGeneration: number;
-  selectAtlas: (generation: number, storeId: string, level: string) => void;
+  selectAtlas: (generation: number, storeId: string, level: string | null) => void;
   closeAtlasAccess: (generation: number) => void;
   closeAtlas: (opts?: { focus?: boolean; reframe?: boolean }) => void;
 };
@@ -78,6 +78,22 @@ describe("store atlas floor close-up framing", () => {
     (a.atlas as { access: unknown }).access = { data: null, mount: null, view: null, door: 0, full: false };
     a.closeAtlasAccess(g);
     expect(plates.visible).toBe(true);
+    expect(a.explorer.frameAll).toHaveBeenLastCalledWith(plate);
+  });
+
+  it("keeps the main plate off an annex listing, including when returning from a door", () => {
+    const { a, g, plates, panel, select } = open(true);
+    Object.assign(panel, { directoryOnly: true });
+    a.selectAtlas(g, store.id, null);
+    expect(plates.visible).toBe(false);
+    expect(a.explorer.frameAll).toHaveBeenLastCalledWith();
+    a.closeAtlasAccess(g);
+    expect(plates.visible).toBe(false);
+    expect(select).not.toHaveBeenCalled();
+    Object.assign(panel, { directoryOnly: false });
+    a.selectAtlas(g, store.id, panel.selection.level);
+    expect(plates.visible).toBe(true);
+    expect(select).toHaveBeenCalledExactlyOnceWith(store.id, panel.selection.level);
     expect(a.explorer.frameAll).toHaveBeenLastCalledWith(plate);
   });
 

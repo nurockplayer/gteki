@@ -14,7 +14,7 @@ for facts only and never published).
 | `gap-south-west` | South Passage, south side between the JR South Gate and the West Exit (South) hall | which PLATEAU features are the Yurakucho Line South Passage East and West Gates (the map's gate machines sit inside surveyed floor with no gate-line opening) | on-site check of both gate lines against column positions | routing to those two gates |
 | `gap-west-corridor-exits` | passage north from the West Exit (South) hall; Hope Center block | Exits 5, 6a, 6b, 7: stairs outside the survey and feet not matchable one-to-one to PLATEAU openings (Exit 5: two candidates 6 and 13 m from the map position; 6b: nearest 11 m and raised; 6a/7 inside the unsurveyed Hope Center block) | on-site note of where each stair leaves the passage, counted against columns | routing to those exits |
 | `gap-tobu-jr-link` | passage along the west side of the JR block, South Passage ↔ Central Passage (west) | whether it is public or a JR–Tobu transfer concourse (gate machines along its JR side; Tobu Central Gate 1 at its north end) | on-site check of both ends for gate lines and signage | a second west–east link |
-| `gap-ne-north` | North-east, north of the shopping-park passage | which stair is Exit 24 and which is 25 (the official map shows two; PLATEAU has one stair top); Exits 23, 29, 30, 31 lie outside the surveyed geometry | on-site check of the 24/25 stairs; a survey source for the passage further north | routing to those exits |
+| `gap-ne-north` | North of the shopping-park passage | The separate northern passage and the stairs for Exits 23, 24, 29, 30 and 31 lack a surveyed route. Exit 25 is matched opposite 26 below. | Check signage at 25 and 24 separately (G1) and obtain survey coverage farther north (G2). | routing to 23, 24, 29, 30, 31 |
 | `gap-west-stairs` | West Exit area | PLATEAU models only the lower flights of Exit 9 and of two stairwells near (-181, 126) and (-165, 113) (to TP ~30 m; street ~33 m). Exit 9's flight is ~9 m from its map position; the (-181, 126) flight sits beside the wide stair to the Fukutoshin Line West Passage, and the (-165, 113) flight runs into the Hope Center block towards Exit 7's map position, so neither is matched. Exit 8's stairs are ~12 m beyond the surveyed floor at the passage's west end. Exits 14, 16 and 19 (西口（中央）) have no stair in the survey. (Exit 13's lower flight matches its map position within ~3 m and is routed to its foot.) | a survey source for the upper flights and the passage west to Exit 8 (or a later PLATEAU release); on-site check of which stairwell is which exit | routing to Exits 7, 8, 9 and the upper flight of 13 |
 | `gap-freshness` | whole slice | geometry is a 2023 survey; later construction unknown | dated walk-through comparing columns, exits and openings with the GLB | does not by itself lift the route's stale flag: `stale` comes from source dates (PLATEAU 2023 and the 2022 Toshima guide are both past the 730-day default), so it clears only when a newer dated source replaces them and the node and edge sourceRefs are updated. The node sourceRefs cite PLATEAU 2023, whose datasetDate is itself past the 730-day default, so field capture alone cannot clear it: the PLATEAU data version has to be updated |
 
@@ -103,15 +103,90 @@ outline.
 
 1. ~~**South Passage (east)**: exits 38, 39, 40, 41~~ (done, slice 2). ~~West half, JR South Gate,
    Exit 4~~ (done, slice 5); the Yurakucho gates wait on `gap-south-west`.
-2. ~~**North-east**: exits 22, 26, 28, 32, 33~~ (done, slice 3). Exits 23–25 and 29–31 wait on
+2. ~~**North-east**: exits 22, 25, 26, 28, 32, 33~~ (done, slice 3). Exits 23, 24 and 29–31 wait on
    `gap-ne-north`.
 3. **West**: ~~Central Passage west, West Exit hall, exits 10, 11, 15, 17, 18~~ (done, slice 4).
    ~~Passage south to the West Exit (South) hall~~ (done, slice 5). Exits 5–7 wait on
    `gap-west-corridor-exits`; ~~13 (stair foot)~~ (done, slice 5.1); 8, 9, 14, 16 and 19 on `gap-west-stairs`.
-4. **Passage west from slice 3** (x ≈ 61) to the West Exit area: geometry present, graph and
-   access not yet authored; fenced off until then.
+4. **Passage west from slice 3**: slice 6 reaches Exit 20a, the B1 foot of the stairs to 20c
+   and the Central Passage. Exit 20b, the rest of 20c and a direct link to 18 remain unverified.
 5. **Street level**: exit stair tops are modelled as daylight portals. A street-level GLB (PLATEAU
    bldg/tran LOD1–2 around the station) is needed before exits can be walked out of.
+
+## Exit 25 desk identification, 2026-12-17 JST
+
+This supersedes the October verdict for Exit 25 only. The [January 2022 Toshima underground
+guide, PDF p. 2](https://www.city.toshima.lg.jp/documents/17300/undergroundmap_202201.pdf#page=2)
+places 25 opposite 26 on the passage between the shopping-park blocks. The [2025 ward guide,
+PDF p. 4, printed pp. 6–7](https://www.city.toshima.lg.jp/documents/55773/3_guruttotoshima2025.pdf#page=4)
+makes the distinction clearer. Exit 24 is reached from the other passage by 23 and 29.
+The earlier count of two labels for one surveyed stair missed which passage each stair serves.
+Both guides were checked on 2026-12-17 JST for these facts only. The registered 2022 source
+is reference-only under decision #26. The 2025 guide is corroboration only. No ward map,
+layout, coordinates or artwork are imported.
+
+The coordinates come from PLATEAU 13116, the 2023 survey in the 2025 release. In room 1,
+the lower edge of stair 25 (EF_35, poly-437a8c67-21ad-4c3c-8549-39ac0fc0e3a3) meets the
+TP 26.240 m floor at (110.082, 111.496). Stair 26 starts at (106.632, 102.015) on the
+other side. Their mouths are 10.09 m apart across the passage,
+offset by 0.39 m along the lower edge of 26. Only one northbound flight here
+reaches a street-level closure. Its 35 tread heights reach TP 32.323 m. The route from
+ne_j ends on the last tread at (113.5, 122.5), inside the closure formed by
+poly-e679d174-fe34-41c6-a15c-f72f7397bc52 and poly-f9e326b5-1524-47c2-b8f9-ad68ffcbc531.
+The back wall (poly-eb03f42b-a8cb-4598-b8c3-56dc229aefb6 and its adjoining triangle)
+closes the projected floor below the stair. No onward route is inferred under or beyond it.
+
+Exit 24 remains search-only. The next field check is G1. The identification is a desk
+match. It establishes neither current opening hours nor an accessible alternative.
+
+## North Passage desk verification, 2026-12-17 JST
+
+The [Toshima underground guide, p. 2](https://www.city.toshima.lg.jp/documents/17300/undergroundmap_202201.pdf#page=2)
+shows the North Passage on the unpaid side of the JR North Gate. It connects the east hall by
+Exit 22 to the west stair group. It also shows a passage outside the gates between the JR and
+Tobu blocks, running south to the Central Passage. The [ward's 2025 guide, pp. 6–7](https://www.city.toshima.lg.jp/documents/55773/3_guruttotoshima2025.pdf#page=4)
+corroborates both connections. Only passage names, public access and the order of the openings
+were checked against the diagrams. All coordinates and elevations come from the station's
+PLATEAU underground model.
+
+- At the east end the surveyed floor steps down from TP 28.66 m to TP 27.58 m. This short flight
+  is a separate stairs edge even though both ends are on B1.
+- 20a is the easternmost opening in the northern group, before 20b and 20c when coming from JR.
+  At that position the survey has two adjoining horizontal closures at TP 32.794 m above the same
+  stair. The route reaches a top tread at ENU (−29, 184) m under the eastern closure. The draft
+  sign guideline supports the name 西口（北） only.
+- The link to the Central Passage stays on the TP 27.91 m floor. Its southern limit is the existing
+  public junction `c_w`. Access south through `gap-tobu-jr-link` remains unknown.
+- The JR North Gate faces the North Passage on its south side, east of the junction for
+  the Central Passage and west of the short flight. The only broad opening there runs from
+  (−1.541, 146.123) to (12.997, 139.872) m at TP 27.580 m, span 15.83 m, in PLATEAU
+  `poly-fdf16b9c-7d18-4139-bc39-ed67bd63b462`. The public approach (6.5, 144.5) is 1.69 m
+  into the passage from its midpoint. This identifies the opening by floor, side, width and
+  order, as at JR Central 2. It does not locate individual machines or the paid platforms.
+- 20b and the Tobu North Gate remain search-only. The route does not certify opening times,
+  access through the gates or an accessible alternative to the stairs. Confirm on site at I14.
+
+## Exit 20c, B1 stair foot only, 2026-12-17 JST
+
+The [Toshima underground guide, January 2022, PDF p. 2](https://www.city.toshima.lg.jp/documents/17300/undergroundmap_202201.pdf#page=2)
+shows the unpaid passage continuing past 20a to a bay. The south arm leads to 20c.
+The [2025 ward guide, PDF p. 4](https://www.city.toshima.lg.jp/documents/55773/3_guruttotoshima2025.pdf#page=4)
+also labels the south arm 20c. Its north label appears to repeat 20c where the earlier
+guide shows 20b. The north arm is excluded pending a sign check (I14). Only the 2022
+guide supplies the access fact, reference-only under decision #26. The 2025 map is a
+desk cross-check. No map artwork, coordinates or traced shapes are used.
+
+The 2023 PLATEAU 13116 survey in the 2025 release shows one flight off that south arm.
+Room 1 floor poly-75c35b9b-4e01-4c6e-92c7-fbccdb84df4c shares the whole first riser edge
+of EF_35 poly-cdbaecbc-2cf6-485e-9d8d-3dbc55374719 at TP 27.910 m. Its midpoint is ENU
+(−52.6495, 174.423). A 2.445 m opening leads away from the passage. After five treads,
+poly-c644b772-c45e-45b1-9057-b4364dfcf3c0 and poly-24b8b3fb-ed0c-428b-969a-bf004b0373bd
+close vertically from TP 28.712 to 31.291 m. The slab under those stairs is no onward path.
+
+The route turns at (−50.5, 178) and ends at (−52.5, 175), 0.57 m before the first riser.
+Both legs remain on the B1 passage. The narrow slice6-20c area overlaps slice 6 on surveyed floor,
+ending 0.05 m on the passage side of the riser. It does not open either stair, a passage
+to Exit 18, the street or a gate. Hours and wheelchair access remain unknown.
 
 ## Current verification 2026-12-16 JST (gates)
 

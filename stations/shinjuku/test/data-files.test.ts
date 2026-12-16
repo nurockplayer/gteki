@@ -100,7 +100,11 @@ it("reads version-1 depato tenant metadata and prints the preview floor inventor
       for (const { level, floorId, listings, bays, gap, reason } of scene.root.userData.depato.capacity) {
         const sourceFloors = floors.filter(f => f.level === level ||
           (id === "sunshine-city-world-import-mart" && level === "10F" && f.level === "RF"));
-        const count = id === "newoman-shinjuku" || (id === "sunshine-city-world-import-mart" && level === "10F")
+        // HALC 1F uses the directory, excluding three legacy spelling/split-name artifacts.
+        const count = id === "odakyu-shinjuku" && level === "1F"
+          ? readFileSync(new URL("../data/depato-tenants/odakyu-shinjuku.tsv", import.meta.url), "utf8")
+            .split(/\r?\n/).filter(line => line.startsWith("1F\t")).length
+          : id === "newoman-shinjuku" || (id === "sunshine-city-world-import-mart" && level === "10F")
           ? sourceFloors.reduce((sum, f) => sum + f.tenants.length, 0)
           : sourceFloors[0]?.tenants.length ?? 0;
         const signs = tenantSigns(scene.root, level);
@@ -205,6 +209,7 @@ const read = (p: string) => JSON.parse(readFileSync(join(ROOT, p), "utf8"));
 const NWD = "mlit-hokonavi-e27-nwd";
 const MAP = "mlit-hokonavi-e27-stationmap";
 const PLATEAU = "plateau-13104-shinjuku-ku-2025";
+const UBLD = "plateau-13104-ubld-53394536";
 
 interface Evidence { sourceIds: string[] }
 interface Node { id: string; floorId: string; inOut: string; sourceRefs: { sourceId: string }[] }
@@ -244,8 +249,8 @@ const stairwellSources = (): string[] => {
   const cited = [
     ...graph.nodes.flatMap((n: Node) => n.sourceRefs.map((r) => r.sourceId)),
     ...graph.edges.flatMap((e: Edge) => [...(e.geometryEvidence?.sourceIds ?? []), ...(e.accessEvidence?.sourceIds ?? [])]),
-    // The Odakyu preview graph is loaded separately from the scene used for the cut.
-    ...(station.dataFiles as DataFile[]).filter((d) => !d.path.startsWith("scene/stairwell-cut.") && d.id !== "metro-m08" && d.path !== "data/rail/odakyu.json").flatMap((d) => d.sourceIds),
+    // The Odakyu graph and the disjoint TP survey are loaded separately from the scene used for this cut.
+    ...(station.dataFiles as DataFile[]).filter((d) => !d.path.startsWith("scene/stairwell-cut.") && d.id !== "metro-m08" && d.id !== "plateau-section" && d.id !== "survey-city" && d.path !== "data/rail/odakyu.json").flatMap((d) => d.sourceIds),
   ];
   return [...new Set(cited)];
 };
@@ -267,6 +272,9 @@ const EXPECTED: Record<string, { script: string; sources: () => string[] }> = {
   "data/plan.json": { script: "tools/import-e27.ts", sources: () => [NWD, MAP] },
   "data/layout-bake-key.json": { script: "tools/bake-layout.ts", sources: () => [] },
   "data/layout-baked.bin": { script: "tools/bake-layout.ts", sources: () => [NWD, MAP] },
+  "data/plateau-section.json": { script: "stations/shared/build-plateau-section.mjs", sources: () => [UBLD] },
+  // The extension selects the ubld floor neighbourhood and removes the parts already selected by E27.
+  "data/survey-city.json": { script: "tools/import-survey-city.ts", sources: () => [UBLD, PLATEAU, ...surfaceExits()] },
   "data/surface.json": { script: "tools/import-surface.ts", sources: () => [PLATEAU, ...surfaceExits()] },
   "scene/fare-restricted.generated.json": { script: "test/helpers/generate-restricted-fences.ts", sources: () => [...planPolygons(), ...verifiedEdges()] },
   // #121: derived from surface.json, the bundle and the plan together.

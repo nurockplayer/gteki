@@ -11,7 +11,7 @@
   "gml_sha256": "38f17964f0f6e2a41534aad8f6f5c83a3b083bc1d035946442fb52b1c901ac09",
   "wall_probe_glb_sha256": "aef077a6928855a98c4ae2e26be2856f79716e1e016503fe3413b14331cdfba8",
   "golden_routes_sha256": "cfb9a0669b095fcc32bd0f364f57f8a17d9fa365646c126a9bfdd1bd67c83eca",
-  "graph_sha256": "61fbaab99ffa320550b509dcc39d245913c469b1c293ccf61b97be253ad7801d"
+  "graph_sha256": "319aa99753f7caab49a008b190ed22752723d9381caf222a19387440dd3c5dab"
  },
  "frame": {
   "axes": "ENU metres: x east, y north, z TP height (as dressing_anchors.json)",

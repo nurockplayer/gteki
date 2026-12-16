@@ -23,6 +23,7 @@ import { withSurfaceMemo } from "./surface-layout.ts";
 import { surfaceSeed } from "./surface-bake.ts";
 
 import { OEDO_MAGENTA } from "./palette.ts";
+import { CAR, doorOpenFraction, setLeafOpen, trainInterior, trainLeaves, trainShell, trainTrim, type LeafSet } from "./train-geometry.ts";
 import { buildIdentityBoards } from "./identity.ts";
 import type { TimeBand } from "../../ikebukuro/scene/time-band.ts";
 import { stableHypot } from "./stable-hypot.ts";
@@ -30,6 +31,30 @@ import { stairProfile } from "./stairProfile.ts";
 import { undergroundLook, type UndergroundEmitter } from "./underground-look.ts";
 import type { buildB1Wayfinding, loadArrivalDoors, loadExitLook, loadShaftLook } from "./exit-look.ts";
 export { OEDO_MAGENTA };
+
+// The closed B6 slab envelope has an extra upright skin between each PSD and
+// the track centre. Keep that envelope for collision, but let the actual tunnel
+// close the sightline beyond the train. A panel crossing an end cap stays intact.
+const TRACK_OFFSET = 1.6;
+function platformCladding(panels: WallSeg[], edge: WallSeg[], z: number): WallSeg[] {
+  function trackward(p: XY): boolean {
+    let best = TRACK_OFFSET ** 2, outward = false;
+    for (const w of edge) {
+      const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
+      const length2 = dx * dx + dy * dy;
+      if (length2 < 0.3 ** 2) continue; // same minimum span as buildPlatformEdge
+      const x = p.x - w.a.x, y = p.y - w.a.y;
+      const t = Math.max(0, Math.min(1, (x * dx + y * dy) / length2));
+      const d2 = (x - t * dx) ** 2 + (y - t * dy) ** 2;
+      if (d2 >= best) continue;
+      best = d2;
+      outward = (x * dy - y * dx) * w.side > 0;
+    }
+    return outward;
+  }
+  return panels.filter(w => !(w.kind === "wall" && w.finish === "shaft" && w.zMin < z && w.zMax > z + 1 &&
+    trackward(w.a) && trackward(w.b) && trackward({ x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 })));
+}
 
 const v3 = (p: XYZ) => new THREE.Vector3(p.x, p.z, -p.y);
 const markScene = (name: string) => { if (typeof performance !== "undefined") performance.mark(`gteki:scene:${name}`); };
@@ -810,10 +835,11 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     sidewalk: track(new THREE.MeshStandardMaterial({ color: "#a39e96", roughness: 0.9 })),
     tunnel: track(new THREE.MeshStandardMaterial({ color: "#3a3b3d", roughness: 0.95, side: THREE.DoubleSide })),
     psdLeaf: track(new THREE.MeshStandardMaterial({ color: "#c9d6dd", roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.85 })),
-    trainBody: track(new THREE.MeshStandardMaterial({ color: "#d9dcde", roughness: 0.3, metalness: 0.75 })),
-    trainWindow: track(new THREE.MeshStandardMaterial({ color: "#1c232a", roughness: 0.08, metalness: 0.2, emissive: "#fff2d6", emissiveIntensity: 0.35 })),
+    // Train cars (train-geometry.ts): cool brushed stainless shell and leaves, unlit vertex-lit interior, lit trim.
+    trainBody: track(new THREE.MeshStandardMaterial({ color: "#c6ccd1", roughness: 0.34, metalness: 0.82, vertexColors: true })),
     trainLitWindow: track(new THREE.MeshBasicMaterial({ vertexColors: true })),
-    trainDoor: track(new THREE.MeshStandardMaterial({ color: "#b8bdc1", roughness: 0.25, metalness: 0.8 })),
+    trainTrim: track(new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.12, vertexColors: true })),
+    trainDoor: track(new THREE.MeshStandardMaterial({ color: "#bcc3c8", roughness: 0.3, metalness: 0.8, vertexColors: true })),
   };
   for (const [key, m] of Object.entries(mat)) m.name = `mat.${key}`;
   for (const m of [mat.floor, mat.floorPaid, mat.floorPlatform, mat.wall, mat.ceiling]) guardBumpNormals(m);
@@ -824,15 +850,20 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   const levelGroups = new Map<string, THREE.Group>();
   const propWalls: WallSeg[] = [];
   const trainBatches: { cars: THREE.Group[]; meshes: THREE.InstancedMesh[] }[] = [];
+  /** Train shell, interior, trim and skirt: the same for every track; only the leaves move per track. */
+  let carParts: [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry] | null = null;
   const platformTracks: {
     at: (s: number, off: number) => XY;
     tangentAt: (s: number) => XY;
     z: number;
     trackOff: number;
+    /** Sign of the toward-track offset in `at` (sgn × the tangent's right normal). */
+    sgn: number;
     stopS: number;
     dirSign: number;
     cars: THREE.Group[];
     leafMeshes: THREE.InstancedMesh[];
+    carDoors: LeafSet;
     leaves: { s: number; dir: number }[];
     phase: number;
     far: number;
@@ -913,7 +944,9 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         cladding[sliver] = { ...strip, zMin: Math.min(bottomA, bottomB), profile: { ...strip.profile!, bottomA, bottomB } };
       }
     }
-    const wg = cladWallGeometry([...cladding, ...layout.cornerFills.filter((w) => w.level === lv.label)], v2 || opts.previewNext ? lv : undefined);
+    const panels = [...cladding, ...layout.cornerFills.filter((w) => w.level === lv.label)];
+    const trackside = isPlatform ? lv.walls.filter(w => w.kind === "trackside") : [];
+    const wg = cladWallGeometry(isPlatform ? platformCladding(panels, trackside, lv.z) : panels, v2 || opts.previewNext ? lv : undefined);
     if (wg) {
       const m = new THREE.Mesh(track(wg), mat.wall);
       m.receiveShadow = true;
@@ -946,7 +979,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         });
         placePlatformPanels(plinth, bases.map(({ a, b }) => [a, b]), lv.z, g);
       }
-      buildPlatformEdge(lv.walls.filter((w) => w.kind === "trackside"), lv.z, g, lv.floorId);
+      buildPlatformEdge(trackside, lv.z, g, lv.floorId);
     }
   }
   // Fascia joins the existing stair-concrete batch below; shaft cladding is merged with the
@@ -1581,8 +1614,9 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           "outgoingLight = diffuseColor.rgb * vec3(.69,.67,.62);\n#include <opaque_fragment>");
       };
     });
-    mat.trainBody.color.set("#151e2a"); mat.trainBody.roughness = .58; mat.trainBody.metalness = .34;
-    mat.trainDoor.color.set("#252d37"); mat.trainDoor.roughness = .53; mat.trainDoor.metalness = .40;
+    // Stainless in the v2 look too (2026-12-17 JST), a little rougher and darker for its softer key light.
+    mat.trainBody.color.set("#aab1b7"); mat.trainBody.roughness = .42; mat.trainBody.metalness = .7;
+    mat.trainDoor.color.set("#a4abb1"); mat.trainDoor.roughness = .4; mat.trainDoor.metalness = .7;
   }
   // ---- optional Lane E kit swap (Issue #94): off unless a KitSwap was passed in
   const kitLayout = dressedEscalators ? { ...layout, runs: layout.runs.filter((run) => !dressedEscalators.has(run.edgeId)) } : layout;
@@ -1691,7 +1725,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           if (!geo) return;
           g.add(new THREE.Mesh(track(geo), m));
         };
-        const trackOff = 1.6;
+        const trackOff = TRACK_OFFSET;
         const bed: THREE.BufferGeometry[] = [];
         const rails: THREE.BufferGeometry[] = [];
         const tunnel: THREE.BufferGeometry[] = [];
@@ -1787,67 +1821,26 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           return leaf;
         });
 
-        const cars = buildTrain(TRAIN_CARS);
+        // Offsets grow toward the track along sgn × the tangent's right normal, and a car's local +x is the
+        // tangent's left normal, so the platform-facing doors are on local x sign `sgn`.
+        const { cars, carDoors } = buildTrain(TRAIN_CARS, sgn);
         for (const c of cars) g.add(c);
-        platformTracks.push({ at, tangentAt, z, trackOff, stopS, dirSign: gi % 2 === 0 ? 1 : -1, cars, leafMeshes, leaves, phase: gi * headway / 2, far: EXT + 60 });
+        platformTracks.push({ at, tangentAt, z, trackOff, sgn, stopS, dirSign: gi % 2 === 0 ? 1 : -1, cars, leafMeshes, carDoors, leaves, phase: gi * headway / 2, far: EXT + 60 });
       });
   }
 
-  function buildTrain(n: number) {
+  function buildTrain(n: number, platformSide: number) {
     const train: THREE.Group[] = [];
-    const carLen = 16.3;
-    const shape = new THREE.Shape();
-    const w = 2.48;
-    const h = 2.39;
-    const r = 0.3;
-    shape.moveTo(-w / 2, -0.25);
-    shape.lineTo(w / 2, -0.25);
-    shape.lineTo(w / 2, h - r);
-    shape.quadraticCurveTo(w / 2, h, w / 2 - r, h);
-    shape.lineTo(-w / 2 + r, h);
-    shape.quadraticCurveTo(-w / 2, h, -w / 2, h - r);
-    shape.closePath();
-    const body = track(new THREE.ExtrudeGeometry(shape, { depth: carLen, bevelEnabled: false, curveSegments: 6 }));
-    body.translate(0, 0, -carLen / 2);
-    const finishes: [THREE.BufferGeometry, THREE.Material][] = [[body, mat.trainBody]];
-    if (v2) {
-      const panes: THREE.BufferGeometry[] = [];
-      const addPane = (z: number, y: number, width: number, height: number, color: THREE.Color) => {
-        for (const side of [-1, 1]) {
-          const pane = new THREE.PlaneGeometry(width, height)
-            .rotateY(side * Math.PI / 2).translate(side * (w / 2 + 0.02), y, z);
-          const rgb = color.toArray();
-          pane.setAttribute("color", new THREE.Float32BufferAttribute([...rgb, ...rgb, ...rgb, ...rgb], 3));
-          panes.push(pane);
-        }
-      };
-      const interior = new THREE.Color("#c7bda9");
-      const ceilingLight = new THREE.Color("#fff3dd");
-      const doorGlass = new THREE.Color("#d6cab6");
-      // Bare bodywork between panes forms the pillars. The upper sliver catches the ceiling light.
-      const sidePanes = [[DOOR_PITCH + 1.49, 1.32], [DOOR_PITCH / 2 - 0.91, 1.5], [DOOR_PITCH / 2 + 0.91, 1.5]] as const;
-      for (const side of [-1, 1]) {
-        for (const [z, width] of sidePanes) {
-          addPane(side * z, 1.69, width, 0.48, interior);
-          addPane(side * z, 1.9625, width, 0.065, ceilingLight);
-        }
-      }
-      for (const z of [-DOOR_PITCH, 0, DOOR_PITCH]) {
-        addPane(z - 0.295, 1.69, 0.43, 0.52, doorGlass);
-        addPane(z + 0.295, 1.69, 0.43, 0.52, doorGlass);
-      }
-      finishes.push([track(merged(panes)!), mat.trainLitWindow]);
-    } else {
-      const windowBand = track(new THREE.BoxGeometry(w + 0.02, 0.65, carLen - 1.2));
-      windowBand.translate(0, 1.745, 0);
-      finishes.push([windowBand, mat.trainWindow]);
-      const stripe = track(new THREE.BoxGeometry(w + 0.03, 0.12, carLen - 0.4));
-      stripe.translate(0, 1.18, 0);
-      finishes.push([stripe, mat.accent]);
-    }
-    const doorGeo = track(merged([-DOOR_PITCH, 0, DOOR_PITCH].map((z) => new THREE.BoxGeometry(w + 0.025, 1.8, 1.3).translate(0, 1.155, z)))!);
-    const skirt = track(new THREE.BoxGeometry(w - 0.1, 0.205, carLen - 0.6));
-    skirt.translate(0, -0.3525, 0);
+    const doorZ = [-DOOR_PITCH, 0, DOOR_PITCH];
+    const magenta = new THREE.Color(OEDO_MAGENTA).multiplyScalar(0.82).toArray() as [number, number, number];
+    const parts: NonNullable<typeof carParts> = carParts ?? [track(trainShell(doorZ)), track(trainInterior(doorZ)), track(trainTrim(doorZ, magenta)),
+      track(new THREE.BoxGeometry(CAR.w - 0.1, 0.205, CAR.len - 0.6).translate(0, -0.3525, 0))];
+    carParts = parts;
+    const [shell, interior, trim, skirt] = parts;
+    const carDoors = trainLeaves(doorZ, platformSide);
+    track(carDoors.geometry);
+    // Order is part of the contract (enclosure.test.ts): body first, skirt fourth, the platform-level leaves fifth.
+    const finishes: [THREE.BufferGeometry, THREE.Material][] = [[shell, mat.trainBody], [interior, mat.trainLitWindow], [trim, mat.trainTrim], [skirt, mat.darkSteel], [carDoors.geometry, mat.trainDoor]];
     for (let i = 0; i < n; i++) {
       const car = new THREE.Group();
       car.visible = false;
@@ -1857,7 +1850,6 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // Cars retain their independent curved-track transforms; repeated finishes share draws.
     const trainFrustum = new THREE.Frustum(), viewProjection = new THREE.Matrix4();
     const carBounds = new THREE.Sphere(new THREE.Vector3(), 8.6);
-    finishes.push([skirt, mat.darkSteel], [doorGeo, mat.trainDoor]);
     const meshes = finishes.map(([geo, material]) => {
       const mesh = new THREE.InstancedMesh(geo, material, n);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1879,7 +1871,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       return mesh;
     });
     trainBatches.push({ cars: train, meshes });
-    return train;
+    return { cars: train, carDoors };
   }
   // ---- animation
   const tmpM = new THREE.Matrix4();
@@ -1913,13 +1905,18 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       tr.cars.forEach((car, i) => {
         car.visible = s !== null;
         if (s === null) return;
+        // Rigid car on the platform edge's own curve (the line the screen doors stand on; continuous in s, unlike its
+        // offsets, which jump at kinks). Heading = chord through the end door centres; the centre is their 1:2:1 mean
+        // pushed trackOff along the chord normal, so on a curve the middle and end doors sit ±¼ sagitta from their
+        // openings instead of 0 and a full sagitta (with along-track drift) off one segment's tangent.
         const sc = s + (i - (n - 1) / 2) * CAR_PITCH;
-        const p = tr.at(sc, tr.trackOff);
-        const tg = tr.tangentAt(sc);
-        car.position.set(p.x, tr.z - 0.255, -p.y);
-        car.rotation.y = Math.atan2(tg.x, -tg.y);
+        const a = tr.at(sc - DOOR_PITCH, 0), m = tr.at(sc, 0), b = tr.at(sc + DOOR_PITCH, 0);
+        const l = stableHypot(b.x - a.x, b.y - a.y) || 1, tx = (b.x - a.x) / l, ty = (b.y - a.y) / l, off = tr.sgn * tr.trackOff;
+        car.position.set((a.x + 2 * m.x + b.x) / 4 + ty * off, tr.z - 0.255, -((a.y + 2 * m.y + b.y) / 4 - tx * off));
+        car.rotation.y = Math.atan2(tx, -ty);
       });
-      const open = tt > 16 && tt < 37 ? Math.min(1, (tt - 16) / 2, (37 - tt) / 2) : 0;
+      const open = doorOpenFraction(tt);
+      setLeafOpen(tr.carDoors, open); // car leaves on the same frame and profile as the platform doors
       tr.leaves.forEach((lf, i) => {
         const ls = lf.s + lf.dir * open * 1.1;
         const p = tr.at(ls, 0.17);

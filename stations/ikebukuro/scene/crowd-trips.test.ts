@@ -44,6 +44,23 @@ describe("crowd trips", () => {
     expect(pickDestination(table, "A", "H", ["G"], 0.5, rand)).toBe("A"); // the dead-end ahead is fine
   });
 
+  it("prefers a shorter walk to the gate without excluding a farther gate or reviving a full one", () => {
+    // The common approach is deliberately long to catch underflow from an unshifted exponential.
+    const junction = buildTripTable([
+      { from: "entry", to: "fork", length: 12 },
+      { from: "fork", to: "hall", length: 20000 },
+      { from: "hall", to: "near", length: 10 },
+      { from: "hall", to: "far", length: 35 },
+    ]);
+    const draw = (r: number, skip: string[] = []) =>
+      pickDestination(junction, "fork", "entry", ["near", "far"], 1, () => r, skip);
+    expect(draw(0.7)).toBe("near");
+    expect(draw(0.8)).toBe("far");
+    expect(draw(0, ["near"])).toBe("far");
+    expect(draw(0.9, ["far"])).toBe("near");
+    expect(draw(0, ["near", "far"])).toBeNull();
+  });
+
   it("draws a gate with probability toGate, and a non-gate otherwise", () => {
     const rand = seeded();
     for (let k = 0; k < 100; k++) expect(pickDestination(table, "K", "H", ["G"], 1, rand)).toBe("G");

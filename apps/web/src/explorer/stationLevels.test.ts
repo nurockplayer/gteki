@@ -570,3 +570,91 @@ describe("stationLevelPois and paid traces on the real Shinjuku bundle", () => {
     }
   });
 });
+
+// ---- Shinjuku E27: 1階 and 地上 as one storey, and the B1/B3 lift's recorded note (2026-12-17 JST) ----
+describe("the E27 street storey and lift note on the real Shinjuku bundle", () => {
+  const bundle = shinjuku();
+  const JOIN = "e:e65b70241dc5462c893ee0aacc3b935f";
+  const STREET = "toei-nwd-1+toei-nwd-0";
+  const EXITS = ["poi:exit:1", "poi:exit:2", "poi:exit:3", "poi:exit:4"];
+  const LIFT = "poi:elevator:2";
+  const withEdge = (patch: Partial<Edge>): StationBundle => ({ ...bundle, edges: bundle.edges.map((e) => (e.id === JOIN ? { ...e, ...patch } : e)) });
+  const withFloor = (id: string, patch: Partial<Floor>): StationBundle => ({ ...bundle, floors: bundle.floors.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
+  const ids = (b: StationBundle) => stationLevels(b, "en").map((l) => l.id);
+
+  it("proves the join from the data itself: one Toei walk, verified, unpaid, level, between symbolic 0 m floors", () => {
+    const edge = bundle.edges.find((e) => e.id === JOIN)!;
+    const floorOf = new Map(bundle.nodes.map((n) => [n.id, n.floorId]));
+    expect([floorOf.get(edge.from), floorOf.get(edge.to)].sort()).toEqual(["toei-nwd-0", "toei-nwd-1"]);
+    expect(edge).toMatchObject({ mode: "walk", verification: "verified", paid: false, crossesFareBoundary: false, closed: false });
+    for (const id of ["toei-nwd-0", "toei-nwd-1"]) {
+      expect(bundle.floors.find((f) => f.id === id)).toMatchObject({ operatorId: "toei", intermediate: false, elevationSource: "symbolic", renderElevationM: 0 });
+    }
+    // Exit 3's own evidence is the station map's F108 on map level 1.
+    const exit3 = bundle.pois.find((p) => p.id === "poi:exit:3")!;
+    expect(exit3.floorId).toBe("toei-nwd-1");
+    expect(exit3.evidence.method).toContain("F108 on map level 1");
+  });
+
+  it("lists one street storey, highest, with both floor ids and both names, and no separate 1階 or 地上", () => {
+    const en = stationLevels(bundle, "en"), ja = stationLevels(bundle, "ja");
+    expect(en[0]!.id).toBe(STREET);
+    expect(en[0]!.label).toBe("1F / Street");
+    expect(ja[0]!.label).toBe("1階・地上");
+    expect(en[0]!.elevation).toBe(0);
+    expect(en[0]!.intermediate).toBe(false);
+    for (const id of ["toei-nwd-0", "toei-nwd-1"]) expect(en.filter((l) => l.id.split("+").includes(id)).map((l) => l.id)).toEqual([STREET]);
+    // Every other level is exactly the one derived without the join.
+    const apart = ids(withEdge({ verification: "unverified" }));
+    expect(apart).toContain("toei-nwd-0");
+    expect(apart.some((id) => id.includes("+") && id.split("+").includes("toei-nwd-1"))).toBe(false);
+    expect(en.slice(1).map((l) => l.id)).toEqual(apart.filter((id) => id !== "toei-nwd-0" && id !== "toei-nwd-1"));
+  });
+
+  it("anchors exits 1-4 on that storey as the bundle's own POIs, exit 3 on its own node, and draws the walk unpaid", () => {
+    const street = stationLevels(bundle, "en")[0]!;
+    const shown = stationLevelPois(bundle, street);
+    const original = new Map(bundle.pois.map((p) => [p.id, p]));
+    for (const id of EXITS) expect(shown.find((p) => p.id === id), id).toBe(original.get(id));
+    expect(street.exits).toBe(shown.filter((p) => p.category === "exit").length);
+    expect(street.hasUnpaid).toBe(true);
+    const exit3 = bundle.nodes.find((n) => n.id === original.get("poi:exit:3")!.connectorNodeIds[0])!;
+    expect(street.points.some((p) => p.x === exit3.position.x && -p.z === exit3.position.y)).toBe(true);
+    // Before the join the exit had no anchor on any level, so neither the ring nor the planner could see it.
+    const apartBundle = withEdge({ verification: "unverified" });
+    expect(stationLevels(apartBundle, "en").some((l) => stationLevelPois(apartBundle, l).some((p) => p.id === "poi:exit:3"))).toBe(false);
+  });
+
+  it("keeps the floors apart when any proof fails, and never joins on another station", () => {
+    const broken: [string, StationBundle][] = [
+      ["unverified", withEdge({ verification: "unverified" })],
+      ["paid", withEdge({ paid: true })],
+      ["fare-crossing", withEdge({ crossesFareBoundary: true })],
+      ["closed", withEdge({ closed: true })],
+      ["not a walk", withEdge({ mode: "ramp" })],
+      ["scene gap", withEdge({ attributes: { ...bundle.edges.find((e) => e.id === JOIN)!.attributes, sceneGap: true } })],
+      ["not level", withEdge({ geometry: bundle.edges.find((e) => e.id === JOIN)!.geometry!.map((p, i) => ({ ...p, z: i ? 1 : null })) })],
+      ["another height", withFloor("toei-nwd-1", { renderElevationM: 0.5 })],
+      ["measured", withFloor("toei-nwd-1", { elevationSource: "source-derived" })],
+      ["landing", withFloor("toei-nwd-0", { intermediate: true })],
+      ["another operator", withFloor("toei-nwd-1", { operatorId: "tokyometro" })],
+      ["another station", { ...bundle, station: { ...bundle.station, id: "elsewhere" } }],
+    ];
+    for (const [why, b] of broken) expect(ids(b), why).not.toContain(STREET);
+  });
+
+  it("puts the lift's own B1/B3 note on each level that lists it, in the level's language, and nowhere else", () => {
+    const lift = bundle.pois.find((p) => p.id === LIFT)!;
+    const own = (lang: "ja" | "en") => lift.notes!.find((n) => n.lang === lang)!.text;
+    expect(own("ja")).toContain("B3の停止は構内地図で確認できません");
+    expect(own("en")).toContain("the B3 stop is not confirmed by the station map");
+    for (const lang of ["ja", "en"] as const) {
+      const levels = stationLevels(bundle, lang);
+      const listing = levels.filter((l) => stationLevelPois(bundle, l).some((p) => p.id === LIFT));
+      expect(listing.length, lang).toBeGreaterThan(0);
+      for (const l of levels) expect(l.placeNotes, `${lang} ${l.id}`).toEqual(listing.includes(l) ? { [LIFT]: own(lang) } : undefined);
+    }
+    expect(stationLevels({ ...bundle, station: { ...bundle.station, id: "elsewhere" } }, "en").every((l) => !l.placeNotes)).toBe(true);
+    expect(stationLevels(ikebukuro(), "en").every((l) => !l.placeNotes)).toBe(true);
+  });
+});

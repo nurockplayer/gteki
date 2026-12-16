@@ -497,14 +497,16 @@ function junctionOpenings(sourcePolygons: MultiPolygon, outline: readonly PlanPo
 }
 
 /** Unit plan direction from `a` to `b`. */
-/** Plan length of the leading segments that stay within a step of the path's start: past it, a walk at that height no longer meets the path. */
-function levelRun(points: readonly THREE.Vector3[]): number {
+/** Plan run within a step of the actual mouth. The opening disc is centred there,
+ * so a floor-backed approach trimmed by edgeRegions contributes no forward reach. */
+function levelRun(points: readonly THREE.Vector3[], start: number): number {
   let run = 0;
-  for (let i = 1; i < points.length; i++) {
+  const base = points[start]!.y;
+  for (let i = start + 1; i < points.length; i++) {
     const a = points[i - 1]!, b = points[i]!, length = Math.hypot(b.x - a.x, b.z - a.z);
-    const delta = b.y - points[0]!.y;
+    const delta = b.y - base;
     if (Math.abs(delta) > WALKER_BODY.stepUpM) {
-      const limit = points[0]!.y + Math.sign(delta) * WALKER_BODY.stepUpM;
+      const limit = base + Math.sign(delta) * WALKER_BODY.stepUpM;
       run += length * Math.max(0, Math.min(1, (limit - a.y) / (b.y - a.y)));
       break;
     }
@@ -901,7 +903,7 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
       mouths.set(node, list);
     }
   }
-  const junctions: { edgeId: string; node: string; level: string; at: THREE.Vector3; dir: THREE.Vector3; half: number; grade: number }[] = [];
+  const junctions: { edgeId: string; node: string; level: string; start: number; at: THREE.Vector3; dir: THREE.Vector3; half: number; grade: number }[] = [];
   for (const edge of unmodelled) {
     const points = simplifyPlan(edgePoints(bundle, edge, nodes, floors));
     if (shortRun(points)) { skip("short_run", edge.id); continue; }
@@ -932,7 +934,9 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
     // An end is its node's even where a floor-backed level leg before it was trimmed off.
     const junction = (i: number, level: string, side: "from" | "to") => {
       const toward = points[side === "from" ? i + 1 : i - 1]!;
-      junctions.push({ edgeId: edge.id, node: side === "from" ? edge.from : edge.to, level, at: points[i]!, dir: planDir(points[i]!, toward), half, grade: gradeAway(points[i]!, toward) });
+      // mouths stores each path in order away from the shared node, including the trimmed floor legs.
+      const start = side === "from" ? i : points.length - 1 - i;
+      junctions.push({ edgeId: edge.id, node: side === "from" ? edge.from : edge.to, level, start, at: points[i]!, dir: planDir(points[i]!, toward), half, grade: gradeAway(points[i]!, toward) });
     };
     edgeRegions(edge, points, half, isTurn, floored, junction, ownRegions, levels);
     regionsByEdge.set(edge.id, ownRegions);
@@ -1043,7 +1047,7 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
     const walk: Region = { kind: "strip", level: j.level, points, halfWidth: half };
     const polygons = regionPolygon(walk).map((polygon) => polygon.map((ring) => ring.map((p): [number, number] => [p.x, p.z])));
     const reach = 2 * Math.max(j.half, half), walkDir = planDir(points[0]!, points[1]!), sin = Math.abs(j.dir.x * walkDir.z - j.dir.z * walkDir.x);
-    const level = levelRun(own.points), along = level > reach && j.dir.x * walkDir.x + j.dir.z * walkDir.z > 0 ? Math.min(Math.max(reach, reach / Math.max(sin, 0.1)), Math.hypot(level, reach)) : reach;
+    const level = levelRun(own.points, j.start), along = level > reach && j.dir.x * walkDir.x + j.dir.z * walkDir.z > 0 ? Math.min(Math.max(reach, reach / Math.max(sin, 0.1)), Math.hypot(level, reach)) : reach;
     const near = junctionOpenings(polygons, discRing(j.at, along), ownPath, points, junctionPath(own.points, builtRegions.get(j.edgeId)!.filter((r) => r.level === j.level)), points);
     for (const polygon of near) regionsByEdge.get(j.edgeId)!.push({ kind: "connector", level: j.level, y: j.at.y, quad: polygon[0]!.slice(0, -1).map(([x, z]) => ({ x, z })) });
   }

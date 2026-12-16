@@ -1,6 +1,6 @@
 // The ambient crowd keeps its route logic and draw budget while being drawn as articulated commuters.
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { GraphFile } from "@gteki/schema";
 import { crowdEdges, EXIT_1_OPENING_WALK } from "../../shinjuku/gteki/explorer-crowd.ts";
 import shinjukuGraph from "../../shinjuku/gteki/graph.json";
@@ -1082,7 +1082,7 @@ describe("ikebukuro crowd gate queues", () => {
     if (e.from === id) pts.reverse();
     let total = 0;
     for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
-    return { id, pts, total, floorY: pts[pts.length - 1]!.y };
+    return { id, edge: e.id, pts, total, floorY: pts[pts.length - 1]!.y };
   });
   /** Perpendicular offset from the gate's edge and remaining distance along it to the gate. */
   function project(g: (typeof gateEdges)[number], x: number, z: number) {
@@ -1097,7 +1097,14 @@ describe("ikebukuro crowd gate queues", () => {
     }
     return { off, rem };
   }
-  const build = (count: number) => buildCrowd(THREE, edges, toRenderer, count, new THREE.Texture(), lanes, "morning", gateIds);
+  const build = (count: number) => {
+    // Identify the rendered instance's actual path. Clamping a cross-passage
+    // to a gate spur gives every walker at the junction the same line position.
+    vi.stubGlobal("location", { search: "?qaSceneQuery=1" });
+    try {
+      return buildCrowd(THREE, edges, toRenderer, count, new THREE.Texture(), lanes, "morning", gateIds);
+    } finally { vi.unstubAllGlobals(); }
+  };
 
   it("forms lines at gates, keeps the gap and holds each front for GATE_HOLD_S", () => {
     const count = 150;
@@ -1106,13 +1113,14 @@ describe("ikebukuro crowd gate queues", () => {
     const m = new THREE.Matrix4(), p = new THREE.Vector3();
     const last = Array.from({ length: count }, () => new THREE.Vector2(NaN, NaN));
     const front = new Float64Array(count), frontAgent = gateEdges.map(() => -1);
-    let maxQueued = 0, maxFront = 0;
+    let maxQueued = 0, maxFront = 0, linePairs = 0, junctionGap = Infinity;
+    const edgeAt = torso.userData.instanceDataId as (i: number) => string;
     const gaps: string[] = [];
     const dt = 1 / 30;
     for (let k = 0; k < 120 / dt; k++) {
       c.update(dt, k * dt);
       maxQueued = Math.max(maxQueued, c.queued());
-      const perGate: { rem: number; i: number }[][] = gateEdges.map(() => []);
+      const perGate: { rem: number; i: number; edge: string; x: number; z: number }[][] = gateEdges.map(() => []);
       for (let i = 0; i < count; i++) {
         torso.getMatrixAt(i, m);
         if (m.elements[0] === 0) { last[i]!.set(NaN, NaN); continue; } // hidden
@@ -1128,10 +1136,18 @@ describe("ikebukuro crowd gate queues", () => {
           const pr = project(g, p.x, p.z);
           if (pr.off < bestOff) { best = gi; bestOff = pr.off; bestRem = pr.rem; }
         }
-        if (best >= 0) perGate[best]!.push({ rem: bestRem, i });
+        if (best >= 0) perGate[best]!.push({ rem: bestRem, i, edge: edgeAt(i), x: p.x, z: p.z });
       }
       for (let gi = 0; gi < gateEdges.length; gi++) {
-        const line = perGate[gi]!.sort((a, b) => a.rem - b.rem);
+        const people = perGate[gi]!, spur = gateEdges[gi]!.edge;
+        // The joining streams still need physical passing space. Only a pair
+        // on the same gate approach has longitudinal queue spacing.
+        for (const a of people) for (const b of people) {
+          if (a.i >= b.i || (a.edge === spur && b.edge === spur)) continue;
+          junctionGap = Math.min(junctionGap, Math.hypot(a.x - b.x, a.z - b.z));
+        }
+        const line = people.filter(p => p.edge === spur).sort((a, b) => a.rem - b.rem);
+        if (line.length > 1) linePairs += line.length - 1;
         for (let k2 = 1; k2 < line.length; k2++) {
           const gap = line[k2]!.rem - line[k2 - 1]!.rem;
           if (gap < QUEUE_GAP_M - 0.1) gaps.push(`${gateEdges[gi]!.id}: ${gap.toFixed(3)} m`);
@@ -1149,6 +1165,8 @@ describe("ikebukuro crowd gate queues", () => {
       }
     }
     expect(maxQueued).toBeGreaterThanOrEqual(2);
+    expect(linePairs).toBeGreaterThan(0);
+    expect(junctionGap).toBeGreaterThanOrEqual(0.4 - 1e-4); // physical passing clearance
     expect(gaps).toEqual([]);
     expect(maxFront).toBeLessThanOrEqual(GATE_HOLD_S + 0.1);
     c.dispose();
@@ -1166,8 +1184,8 @@ describe("ikebukuro crowd gate queues", () => {
     const other = nodes.find((n) => n.id === (edge.from === gateId ? edge.to : edge.from))!;
     // Stand at the gate and look down its approach, the way the evidence spec shoots it.
     const camera = new THREE.PerspectiveCamera(70, 1.5, 0.05, 200);
-    camera.position.set(node.position.x, 1.6, -node.position.y);
-    camera.lookAt(other.position.x, 1.2, -other.position.y);
+    camera.position.set(node.position.x, node.position.z! + 1.6, -node.position.y);
+    camera.lookAt(other.position.x, other.position.z! + 1.2, -other.position.y);
     camera.updateMatrixWorld(true);
     const fire = () => torso.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
     fire(); // the crowd reads the camera before its first update, as the rendered scene does

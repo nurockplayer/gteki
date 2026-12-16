@@ -124,13 +124,8 @@ export function railBundle(bundle: StationBundle): StationBundle {
 /** Load each lane's geometry once its public gate or platform is within approach distance. */
 export async function buildRailScene(ctx: SceneContext, base: BuildScene): Promise<StationScene> {
   const scene = await base(ctx);
-  // The public corridor generator omits end walls where it meets existing floor.
-  const northGate = ctx.bundle.nodes.find(node => node.id === "jr-north-public")!.position;
-  const { THREE } = ctx;
-  const seam = new THREE.Mesh(new THREE.BoxGeometry(3, 0.16, 2.6), new THREE.MeshBasicMaterial({ color: 0xb6b1a2 }));
-  seam.position.set(...ctx.enuToRenderer({ ...northGate, z: northGate.z! - 0.08 }));
-  scene.root.add(seam);
-  scene.walkable.push(seam);
+  // North's public POI aliases the surveyed g_jr_n. The approach-loaded JR deck meets the
+  // survey at the gate edge's via, so the base scene needs no independent public floor patch.
   const queued = entries.flatMap(({ lane, prefix, load }) => {
     if (!load) return [];
     const nodeIds = new Set(ctx.bundle.edges.filter(edge => edge.id.startsWith(`rail:${prefix}:`)).flatMap(edge => [edge.from, edge.to]));
@@ -143,13 +138,5 @@ export async function buildRailScene(ctx: SceneContext, base: BuildScene): Promi
     ] as ApproachSegment);
     return [{ anchors, onWalk: walkProximity(ctx.THREE, segments), lane, load }];
   });
-  const mounted = mountRailChunks(ctx, scene, queued, 12);
-  return {
-    ...mounted,
-    dispose() {
-      seam.geometry.dispose();
-      seam.material.dispose();
-      mounted.dispose();
-    },
-  };
+  return mountRailChunks(ctx, scene, queued, 12);
 }

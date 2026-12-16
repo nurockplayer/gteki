@@ -20,6 +20,8 @@ import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
 import { b1HeroZone } from "../scene/b1-lightmap.ts";
 import { mountGateLintel } from "../scene/gate-lintel.ts";
+import { mountSwitchbackCasing } from "../scene/switchback-casing.ts";
+import { mountSwitchbackReturns } from "../scene/switchback.ts";
 import { stairProfile } from "../scene/stairProfile.ts";
 import { stableHypot } from "../scene/stable-hypot.ts";
 import plan from "../data/plan.json" with { type: "json" };
@@ -495,6 +497,15 @@ export const stairwellRecipeUrl = async (tier: "high" | "low", look?: Parameters
   return (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
 };
 
+/** Separate PLATEAU survey. Download geometry only after an explicit preview request. */
+export async function surveySection() {
+  const [{ buildUndergroundSection }, { default: data }] = await Promise.all([
+    import("../../shared/undergroundSection.ts"),
+    import("../data/plateau-section.json", { with: { type: "json" } }),
+  ]);
+  return buildUndergroundSection(data as unknown as import("../../shared/undergroundSection.ts").SectionData, "shinjuku");
+}
+
 export async function previewBundle(bundle: Parameters<BuildScene>[0]["bundle"]) {
   const [{ depatoPreviewBundle }, { mergeRailBundle }] = await Promise.all([
     import("../scene/depato.ts"),
@@ -838,6 +849,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   // GTEki gate 1 identification lightbox: render only, on the B1 level group, outside every list above. Real renderers only,
   // so headless builds and their digests stay as they were; mounted before the environment map so its metal picks it up.
   const gateLintel = ctx.renderer ? mountGateLintel(built, sceneBundle, ctx.quality, [options.exitLook?.architecture.getObjectByName("B1-interior")]) : null;
+  const switchback = ctx.renderer ? mountSwitchbackReturns(built) : null;
+  const casing = ctx.renderer ? mountSwitchbackCasing(built) : null;
   // Underground station: it owns its lighting, as in the lane app. The explorer's default sun cast hard
   // pillar shadows across B1 floors through no opening at all. Same hemisphere and image-based light as
   // the lane app (app/src/main.ts), applied to the station's own materials only.
@@ -943,6 +956,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   const b1 = ctx.previewNext ? b1HeroZone(ctx, built.levelGroups.get("toei-nwd-m1")!) : null;
   let scene: StationScene = {
     root: built.root,
+    ...(ctx.previewNext ? { surveyCity: async () => (await import("../scene/surveyCity.ts")).surveyCity() } : {}),
     interactables,
     walkable,
     colliders,
@@ -966,7 +980,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       setCameraNearFade: crowdNearCull(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),
-    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), ...(b1 ? [b1] : []), ...(gateLintel ? [gateLintel] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
+    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), ...(b1 ? [b1] : []), ...(gateLintel ? [gateLintel] : []), ...(switchback ? [switchback] : []), ...(casing ? [casing] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
   };
   markScene("assemble-end");
   if (ctx.previewNext && crowd && envTarget) {

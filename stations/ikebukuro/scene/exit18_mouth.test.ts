@@ -135,6 +135,39 @@ describe("Exit 18 street mouth: mesh", () => {
     for (const s of spies) expect(s).toHaveBeenCalledTimes(1);
   });
 
+  it("backs stair071's wall mounts clear of the measured opening and existing glass guard", () => {
+    const renderer = (x: number, y: number, z: number) => new THREE.Vector3(...enuToRenderer({ x, y, z }));
+    const { mesh, dispose } = buildExit18Mouth(THREE, renderer);
+    const cheeks = mesh.getObjectByName("ikebukuro-x18-rail-cheeks") as THREE.Mesh;
+    expect(cheeks.userData.gteki_role).toBe("stairs_ramps");
+    expect(cheeks.material).toBe(mesh.material);
+    expect(cheeks.userData.gteki_gtao_twin).toBe(mesh.userData.gteki_gtao_twin);
+    const pos = cheeks.geometry.getAttribute("position");
+    // Test full triangles, not just their corners. At each side the upper stairwell glass is on
+    // the 2.20 m graph cut, with 26 mm radius tubing. It ends before the head cap at u = L.
+    const flight = graph.edges.find((e) => e.id === "w_n__x18")!.geometry!.slice(-2);
+    const [[a, b], [c, d]] = flight.map((p) => toLocal([p.x, p.y, p.z])) as [Enu, Enu];
+    const side = (u: number) => b + (d - b) * (u - a) / (c - a);
+    const skew = Math.hypot(c - a, d - b) / Math.abs(c - a);
+    for (let i = 0; i < pos.count; i += 3) {
+      const tri = [i, i + 1, i + 2].map((k) => toLocal([pos.getX(k), -pos.getZ(k), pos.getY(k)]));
+      expect(tri.every(([u, w, z]) => u >= -t - MM && u <= L + t + MM && w >= -t - MM && w <= Wd + t + MM
+        && z >= top - MM && z <= top + 1)).toBe(true);
+      expect(tri.every(([u]) => u > L) || tri.every(([u, w]) => w < 0 && w > side(u) - (1.1 - 0.026) * skew)
+        || tri.every(([u, w]) => w > Wd && w > side(u) + (1.1 + 0.026) * skew)).toBe(true);
+    }
+    // The returns and two exposed mounting plates of gteki_ik_stair_n16_r164_t297_w2741_rails_wall.glb.
+    for (const w of [0, Wd]) for (const [u, h, depth] of [[-0.17, 0.731, 0.089], [0.22, 0.78, 0.109], [1.64, 0.06, 0.109]] as const) {
+      const at = renderer(...fromLocal(u, w, top + h));
+      const toward = renderer(...fromLocal(u, w === 0 ? -t : Wd + t, top + h)).sub(at).normalize();
+      const ray = new THREE.Raycaster(at, toward, 0, depth);
+      expect(ray.intersectObject(cheeks)[0]?.distance).toBeCloseTo(0.085, 3);
+    }
+    const freed = vi.spyOn(cheeks.geometry, "dispose");
+    dispose();
+    expect(freed).toHaveBeenCalledTimes(1);
+  });
+
   it("is wired into the scene as visuals only", () => {
     const src = readFileSync(new URL("./scene.ts", import.meta.url), "utf8");
     expect(src).toMatch(/root\.add\(x18Mouth\.mesh\)/);

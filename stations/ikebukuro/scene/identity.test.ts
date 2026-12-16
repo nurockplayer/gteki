@@ -469,7 +469,12 @@ it("isolates identity within 2 MiB low including mipmaps and preserves round-0 s
     const before = build([], scale), after = build(boards, scale);
     const mib = (pages: { w: number; h: number }[]) => pages.reduce((sum, p) => sum+p.w*p.h*4*4/3/1024**2, 0);
     expect(after.pages).toEqual(before.pages);
-    expect(after.pages).toEqual(tier === "low" ? [{ w: 4096, h: 2048 }, { w: 4096, h: 512 }] : [{ w: 4096, h: 4096 }, { w: 4096, h: 4096 }]);
+    // Shared direction atlas within its budget (run reuse, sign-atlas.ts): low 4096 x 2048 + at most 4096 x 512, high at most two 4096 x 4096.
+    expect(after.pages.length).toBeLessThanOrEqual(2);
+    after.pages.forEach((p, i) => {
+      expect(p.w).toBeLessThanOrEqual(4096);
+      expect(p.h).toBeLessThanOrEqual(tier === "high" ? 4096 : i ? 512 : 2048);
+    });
     expect(before.identityPages).toEqual([]);
     expect(after.identityPages).toHaveLength(1);
     expect(after.identityArt).toHaveLength(3);

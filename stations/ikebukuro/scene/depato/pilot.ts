@@ -7,6 +7,7 @@ import rolloutData from "../../data/depato-rollout.json";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./layout.ts";
 import { buildDepatoInterior } from "./interior.ts";
 import { removeLandmarkContext } from "../landmarks.ts";
+import { seibuB1SlotOrder } from "./seibu-b1-slots.ts";
 import { buildTobuInterior } from "./tobu-interior.ts";
 import { tobuJrReservation } from "./tobu-jr-reservation.ts";
 
@@ -89,13 +90,17 @@ const plan = () => depatoLayout({
   store: { ...store, floors: store.floors.filter((f,i,all) => ["B2", "B1", "1F"].includes(f.level) && all.findIndex(other => other.level === f.level) === i) },
   footprint, elevations: { "1F": 32.2 },
   poiId: "shop-ikb-seibu-honten", sourceId: "sogo-seibu-ikebukuro-floorguide-2026-10",
+  // Wide showcases are authored bays and anchor their B1 slot-order runs: デメル and CC's Cookie are
+  // gate-to-yodobashi-right 2 and 3 (facing east), ドンク and メゾンカイザー gate-bakery-left 2 and 3 (facing west).
+  // 花一会 (a left run) and ピエール・エルメ・パリ (a right run) left these bays because their sides oppose them.
   mainAisleShowcases: {
     level: "B1", width: 4,
     bays: [
       { point: [24.6055, 131], tenant: "デメル" }, { point: [29.2055, 131], tenant: "ドンク" },
-      { point: [24.6055, 138], tenant: "花一会" }, { point: [29.2055, 138], tenant: "ピエール・エルメ・パリ" },
+      { point: [24.6055, 138], tenant: "CC's Cookie" }, { point: [29.2055, 138], tenant: "メゾンカイザー" },
     ], wallMarker: [26.9055, 167.03],
   },
+  slotOrders: { B1: seibuB1SlotOrder(footprint) },
   retailBays: { level: "1F", bays: seibuRetailBays() },
   floorTreatments: {
     B1: {

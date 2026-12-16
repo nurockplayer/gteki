@@ -1,6 +1,6 @@
 // Exit 18 street mouth (2026-12-16 JST): visual-only sill, coping and wall returns around the surveyed stair-top
 // closure, so the top of the flight no longer opens onto an unbuilt void. Nothing here is walkable, a collider or a
-// camera blocker, and nothing rises above the closure: route, guide, walker support, camera and labels are unchanged.
+// camera blocker. The raised trim is confined to the wall tops and does not span the measured opening.
 // Role `stairs_ramps`, like the exit enclosures, so the host's stairwell cut leaves it whole.
 import type * as THREE_NS from "three";
 
@@ -39,7 +39,7 @@ export const toLocal = ([x, y, z]: readonly number[]): Enu => {
   return [dx * U[0] + dy * U[1], dx * W[0] + dy * W[1], z!];
 };
 
-export interface MouthQuad { part: "sill" | "coping" | "return"; corners: [Enu, Enu, Enu, Enu]; shade: [number, number, number, number] }
+export interface MouthQuad { part: "sill" | "coping" | "return" | "stone" | "inset" | "metal" | "edge"; corners: [Enu, Enu, Enu, Enu]; shade: [number, number, number, number] }
 
 /**
  * The ring of width `wall` around the closure at its own height (sill at the mouth, coping on the side and head walls),
@@ -67,11 +67,53 @@ export function x18MouthQuads(): MouthQuad[] {
   ];
 }
 
-const COLOURS = { sill: 0x9a9892, coping: 0xb3b3ae, return: 0xaaa79f } as const;
+// The two stair071 rail brackets stand outside the wall tops. The high-tier kit's grip ends reach 89 mm
+// outwards and its wall sockets reach 109 mm, at u = 0.22 and 1.64 m. Carry them on a pair of pitched
+// cheeks set 85 mm into the 234 mm coping, leaving the host's glass guard and the full stair width clear.
+// The cheek profiles and the brushed cap are architectural dressing, not surveyed rail or pavement data.
+function cheekQuads(): MouthQuad[] {
+  const out: MouthQuad[] = [];
+  // Cross-section of a granite panel: a shadowed foot and a dark rebate beneath the folded metal cap.
+  const panel = (point: (s: number, d: number, h: number) => Enu, profile: [number, number][], inside: number, outside: number) => {
+    const courses = (h: number) => [0, 0.055, h - 0.052, h - 0.04, h - 0.009, h];
+    const bands = ["inset", "stone", "inset", "metal", "edge"] as const;
+    for (let i = 1; i < profile.length; i++) {
+      const [s0, h0] = profile[i - 1]!, [s1, h1] = profile[i]!;
+      const a = courses(h0), b = courses(h1);
+      for (const d of [inside, outside]) {
+        for (const [k, part] of bands.entries()) {
+          const lo = d === inside ? 0.76 : 0.62, hi = d === inside ? 1 : 0.84;
+          out.push({ part, corners: [point(s0, d, a[k]!), point(s1, d, b[k]!), point(s1, d, b[k + 1]!), point(s0, d, a[k + 1]!)],
+            shade: part === "stone" ? [lo, lo, hi, hi] : [hi, hi, hi, hi] });
+        }
+      }
+      out.push({ part: "metal", corners: [point(s0, inside, h0), point(s1, inside, h1), point(s1, outside, h1), point(s0, outside, h0)], shade: [1.27, 1.27, 1.04, 1.04] });
+    }
+    for (const [s, h] of [profile[0]!, profile.at(-1)!]) {
+      const ends = courses(h);
+      for (const [k, part] of bands.entries()) {
+        out.push({ part, corners: [point(s, inside, ends[k]!), point(s, outside, ends[k]!), point(s, outside, ends[k + 1]!), point(s, inside, ends[k + 1]!)],
+          shade: [0.75, 0.68, 0.83, 0.94] });
+      }
+    }
+  };
+  const { top, wall } = X18_MOUTH;
+  for (const side of [-1, 1]) {
+    // Drop with the pitch of the 297 × 164 mm treads; stop just beyond the last exposed mounting plate.
+    const end = 0.96 - (1.68 - 0.296) * 0.164 / 0.297;
+    panel((s, d, h) => fromLocal(s, (side === -1 ? 0 : WIDTH) + d * side, top + h),
+      [[-wall + 0.012, 0.96], [0.296, 0.96], [1.68, end], [1.80, end]], 0.085, 0.184);
+  }
+  // The back cap follows the surveyed wall, beyond the top flight. The street end has only its flat sill.
+  panel((s, d, h) => fromLocal(LENGTH + d, s, top + h), [[-wall, 0.19], [WIDTH + wall, 0.19]], 0.01, wall - 0.01);
+  return out;
+}
 
-export function buildExit18Mouth(THREE: ThreeNS, toRenderer: ToRenderer) {
+const COLOURS = { sill: 0x9a9892, coping: 0xb3b3ae, return: 0xaaa79f, stone: 0xa29c90, inset: 0x494a49, metal: 0x9ba3a5, edge: 0xdce0de } as const;
+
+function mouthGeometry(THREE: ThreeNS, toRenderer: ToRenderer, quads: MouthQuad[]) {
   const positions: number[] = [], colors: number[] = [], colour = new THREE.Color();
-  for (const { part, corners, shade } of x18MouthQuads()) {
+  for (const { part, corners, shade } of quads) {
     for (const i of [0, 1, 2, 0, 2, 3]) {
       const p = toRenderer(...corners[i]!);
       positions.push(p.x, p.y, p.z);
@@ -84,6 +126,11 @@ export function buildExit18Mouth(THREE: ThreeNS, toRenderer: ToRenderer) {
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
+  return geometry;
+}
+
+export function buildExit18Mouth(THREE: ThreeNS, toRenderer: ToRenderer) {
+  const geometry = mouthGeometry(THREE, toRenderer, x18MouthQuads());
   const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "ikebukuro-x18-mouth";
@@ -93,7 +140,12 @@ export function buildExit18Mouth(THREE: ThreeNS, toRenderer: ToRenderer) {
   const twin = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide, blending: THREE.NoBlending, transparent: true, opacity: 0 });
   twin.allowOverride = false;
   mesh.userData.gteki_gtao_twin = twin;
+  const cheeks = new THREE.Mesh(mouthGeometry(THREE, toRenderer, cheekQuads()), material);
+  cheeks.name = "ikebukuro-x18-rail-cheeks";
+  cheeks.userData = { ...mesh.userData };
+  cheeks.matrixAutoUpdate = false;
+  mesh.add(cheeks);
   mesh.updateMatrixWorld(true);
   mesh.matrixAutoUpdate = false;
-  return { mesh, dispose() { geometry.dispose(); material.dispose(); twin.dispose(); } };
+  return { mesh, dispose() { geometry.dispose(); cheeks.geometry.dispose(); material.dispose(); twin.dispose(); } };
 }

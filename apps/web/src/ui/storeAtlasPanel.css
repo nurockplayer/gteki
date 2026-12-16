@@ -51,6 +51,7 @@
   border: 1px solid var(--atlas-line); background: #ffffff0a; color: #dde5e9;
   font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .02em;
 }
+.store-atlas .atlas-chip.is-directory:not(.active) { border-style: dashed; border-color: #b3c0c780; }
 .store-atlas .atlas-chip:hover { background: #ffffff1a; color: #fff; }
 .store-atlas .atlas-chip.active { background: var(--atlas-lime); border-color: transparent; color: var(--atlas-lime-ink); font-weight: 800; box-shadow: 0 2px 12px #b8de6f33; }
 
@@ -64,13 +65,13 @@
 
 .atlas-body { position: relative; flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px; scrollbar-width: thin; }
 .atlas-floor-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 8px; padding: 4px 0 6px; background: #12181bf5; font-size: 11.5px; color: var(--atlas-muted); letter-spacing: .03em; }
-.atlas-level { font-size: 15px; font-weight: 800; color: var(--atlas-ink); font-variant-numeric: tabular-nums; }
+.atlas-level { white-space: nowrap; font-size: 15px; font-weight: 800; color: var(--atlas-ink); font-variant-numeric: tabular-nums; }
 .atlas-category { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .atlas-count { flex: none; font-variant-numeric: tabular-nums; }
 .atlas-tenants, .atlas-hits { list-style: none; margin: 0; padding: 0; }
 .atlas-tenant { padding: 6px 8px; border-radius: 8px; border-bottom: 1px solid #ebeef40f; }
 .atlas-tenant.is-hit { background: #c6ec8424; box-shadow: inset 3px 0 0 var(--atlas-lime); }
-.atlas-name { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.atlas-name { min-width: 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
 .atlas-name-main { font-size: 13.5px; color: var(--atlas-ink); }
 .atlas-name-alt { font-size: 11.5px; color: var(--atlas-muted); }
 .store-atlas .atlas-hit {
@@ -142,6 +143,9 @@
 
 /* Floor actions and the entrance card (2026-12-15 JST). The card takes the list's place; the footer stays. */
 .atlas-actions { flex: none; display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
+.atlas-actions.is-directory { grid-template-columns: 1fr auto; align-items: center; }
+.store-atlas .atlas-directory-only { font-size: 11.5px; font-weight: 600; color: #bdd9ef; }
+.atlas-actions .atlas-directory-only { justify-self: start; padding: 3px 8px; border: 1px dashed #bdd9ef80; border-radius: 6px; }
 .store-atlas :is(.atlas-inside, .atlas-access, .atlas-zoom, .atlas-access-close) {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 10px;
   border-radius: 10px; border: 1px solid var(--atlas-line); background: #ffffff0d; color: var(--atlas-ink);
@@ -195,6 +199,18 @@
 }
 .store-atlas .atlas-gate-route:hover { background: #c6ec8429; }
 .store-atlas .atlas-gate-route .atlas-action-label { white-space: normal; overflow-wrap: anywhere; }
+.store-atlas .atlas-gate-route:disabled { opacity: .55; cursor: default; }
+/* Gate choice (2026-12-17 JST): a native select above the one route button when the store has several gates. */
+.atlas-gate-pick-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
+.atlas-gate-pick-label { font-size: 11.5px; color: var(--atlas-muted); white-space: nowrap; }
+.store-atlas .atlas-gate-pick {
+  width: 100%; min-width: 0; min-height: 34px; padding: 4px 30px 4px 10px; border-radius: 9px; border: 1px solid #c6ec8466;
+  background: #ffffff0d; color: var(--atlas-ink); font-size: 13px; font-weight: 600; text-overflow: ellipsis;
+  appearance: none; -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--atlas-muted) 50%), linear-gradient(135deg, var(--atlas-muted) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat;
+}
+.store-atlas .atlas-gate-pick option { color: #0d1215; background: #f2f5f6; }
 
 /* Door close-up (2026-12-16 JST): the explorer marks its label layer while it frames one store door; the station's
    POI labels step aside so none floats over the door. Any other framing or leaving the overview drops the mark. */
@@ -207,4 +223,12 @@
   .atlas-access-card .atlas-access-close { margin-right: 44px; }
   .atlas-gate { padding: 6px 8px; gap: 5px; }
   .store-atlas .atlas-gate-route { min-height: 34px; font-size: 12.5px; }
+  .atlas-gate-pick-row { gap: 6px; }
+  .store-atlas .atlas-gate-pick { min-height: 34px; font-size: 14px; }
+}
+/* Short landscape phones (e.g. 844×390): keep the choice and the button on compact rows. */
+@media (max-height: 520px) and (min-width: 721px) {
+  .atlas-gate { padding: 6px 8px; gap: 5px; }
+  .store-atlas .atlas-gate-pick { min-height: 32px; }
+  .store-atlas .atlas-gate-route { min-height: 32px; padding-block: 3px; }
 }

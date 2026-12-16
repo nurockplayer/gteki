@@ -629,10 +629,10 @@ export class Explorer {
   /** What the overview is framed on, so a resize can refit; cleared by the user's own orbit/zoom/pan. */
   private framed: THREE.Box3 | null = null;
   /**
-   * The points the fit sizes itself on: the routable network (the set `overviewFrame().bbox` measures), so
-   * the reported extent is what the fit targeted. Null when an explicit box is framed (its 8 corners).
+   * The public outline of the chosen storey or the routable network. Null for an explicit box alone.
    */
   private framedPts: readonly THREE.Vector3[] | null = null;
+  private framedFill?: number;
   /** The HUD/search panel the overview must not frame under; its rect is read, never drawn. */
   private panelEl: HTMLElement | null = null;
   /** The persistent credit line along the canvas bottom; the overview keeps clear of it too. */
@@ -2117,6 +2117,7 @@ export class Explorer {
 
   /** `leaving`: the explorer is switching to a different station (or disposing), so the previous station's GPU textures are freed. */
   private clearStation(leaving = false): void {
+    if (this.surveyScene) this.setSurveyScene(null);
     this.endLiftRide(false);
     this.liftIndicator?.dispose();
     this.liftIndicator = null;
@@ -2256,7 +2257,8 @@ export class Explorer {
    * draws) in overview mode, so it fills about OVERVIEW_FILL of the viewport's shorter side (see
    * overviewFraming.ts). The viewing direction is kept; a resize refits until the user moves the camera.
    */
-  frameAll(box?: THREE.Box3, closeUp?: { center: THREE.Vector3; radius: number; offset: THREE.Vector3 }): void {
+  frameAll(box?: THREE.Box3, focus?: { center: THREE.Vector3; radius: number; offset: THREE.Vector3 } | { levelPoints: readonly THREE.Vector3[] }): void {
+    const closeUp = focus && "radius" in focus ? focus : null;
     const b = (box ?? this.routableBox ?? this.contextBox()).clone();
     if (b.isEmpty()) b.set(new THREE.Vector3(-50, -10, -50), new THREE.Vector3(50, 10, 50));
     // A new framing replaces a north reset still under way.
@@ -2267,7 +2269,12 @@ export class Explorer {
     this.setDoorCloseUp(box && closeUp && closeUp.radius > 0 && closeUp.offset.lengthSq() > 0
       ? { box: b, center: closeUp.center.clone(), radius: closeUp.radius, offset: closeUp.offset.clone().normalize() }
       : null);
-    this.framedPts = box ? null : this.routablePts;
+    // A diagonal passage network occupies only a fraction of its axis-aligned box.
+    // Size and centre the selected floor on its actual projected traces and markers.
+    // The box still bounds the near/far fit and protects tiny landings from over-zoom.
+    const outline = box && focus && "levelPoints" in focus && focus.levelPoints.length ? focus.levelPoints : null;
+    this.framedPts = box ? outline : this.routablePts;
+    this.framedFill = outline ? 0.78 : undefined;
     this.camera.near = 0.1;
     this.fitOverview();
   }
@@ -2454,7 +2461,7 @@ export class Explorer {
     const pose = frameBounds(
       this.framed,
       { fovDeg: this.camera.fov, aspect: this.camera.aspect, near: this.camera.near, viewport: { w, h }, free: this.belowTopbar(free), points: this.framedPts ?? undefined, minViewportShare: share },
-      undefined,
+      this.framedFill,
       OVERVIEW_OFFSET,
     );
     this.orbit.target.copy(pose.target);
@@ -4264,7 +4271,24 @@ export class Explorer {
     this.sectionFixtureCache = null;
   }
 
+  // An independently surveyed area has no verified alignment to our symbolic storeys.
+  // Keep its geometry out of station raycasts, labels, masks and navigation at every zoom.
+  private surveyScene: THREE.Scene | null = null;
+
+  get surveyCity() {
+    return this.previewNext ? this.stationScene?.surveyCity : undefined;
+  }
+
+  setSurveyScene(scene: THREE.Scene | null): void {
+    this.surveyScene = scene;
+    this.labels.domElement.hidden = scene !== null;
+  }
+
   private render(dt: number): void {
+    if (this.surveyScene && this.mode === "overview") {
+      this.renderer.render(this.surveyScene, this.camera);
+      return;
+    }
     if (this.openingState === "active") {
       for (const g of this.routeGroup.children) if (g.userData.routeMarker) g.visible = false;
     }
