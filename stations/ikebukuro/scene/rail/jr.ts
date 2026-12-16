@@ -20,6 +20,68 @@ const INK = {
   diffuser: 0xfffbf1, socket: 0x2b2d30, jacket: 0x9a9d9b, coping: 0xd0d2cf, yellow: 0xe5b33c, joint: 0xb78f30,
   recess: 0x2f3235,
 };
+/**
+ * Hanging platform boards. They hang from the rafters nearest a 12 m cadence around the mid-platform arrival
+ * (offsets from the island middle), with the bottom 2.25 m above the deck. Each face is 0.6 m tall, drawn at 200 px/m.
+ * Narrow halves get a shorter board, and wide halves stop at 3.4 m.
+ */
+const BOARD = { cadence: [-19, -7, 5, 17], bottom: 2.25, tall: 0.6, depth: 0.08, wide: 3.4, ppm: 200, px: 120 };
+const BOARD_FONT = `"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif`;
+const BOARD_INK = { face: "#1a2124", seam: "#0d1214", rivet: "#55616a", rule: "#4b575b", paper: "#f3f1e8", sub: "#b4bec1", dark: "#0e1618" };
+type BoardFace = { number: string; ja: string; en: string; code: string; accent: string; stationJa: string; stationEn: string };
+
+/**
+ * Paints one face of a platform board with only fillRect and fillText. The layout puts the track end on the left.
+ * `mirror` moves whole blocks, never glyphs, so the number tile sits over the track from both directions.
+ */
+function paintBoard(ink: CanvasRenderingContext2D, ox: number, oy: number, w: number, face: BoardFace, mirror: boolean) {
+  const h = BOARD.px;
+  const at = (x: number, width: number) => mirror ? ox + w - x - width : ox + x;
+  const rect = (x: number, y: number, width: number, tall: number, fill: string) => {
+    ink.fillStyle = fill;
+    ink.fillRect(at(x, width), oy + y, width, tall);
+  };
+  /** `near` aligns toward the track end of its block. */
+  const write = (value: string, x: number, width: number, baseline: number, size: number, fill: string,
+    align: "near" | "center", spacing = 0, weight = 800) => {
+    Object.assign(ink, {
+      font: `${weight} ${size}px ${BOARD_FONT}`, fillStyle: fill, letterSpacing: `${spacing}px`, textBaseline: "alphabetic",
+      textAlign: align === "center" ? "center" : mirror ? "right" : "left",
+    });
+    const left = at(x, width);
+    ink.fillText(value, align === "center" ? left + width / 2 : mirror ? left + width : left, oy + baseline, width);
+  };
+  const tile = h, inner = 6, station = 112;
+  rect(0, 0, w, h, BOARD_INK.face);
+  // A line-colour rule along the head carries the track tile's colour to the inner accent edge.
+  rect(0, 0, w, 5, face.accent);
+  rect(0, h - 3, w, 3, BOARD_INK.seam);
+  rect(0, 0, tile, h, face.accent);
+  rect(tile, 0, 3, h, BOARD_INK.seam);
+  write(face.number, 0, tile, 86, 80, BOARD_INK.dark, "center");
+  write("番線  TRACK", 0, tile, 109, 13, BOARD_INK.dark, "center", 1, 700);
+  rect(w - inner, 0, inner, h, face.accent);
+  const stationX = w - inner - 14 - station;
+  write(face.stationJa, stationX, station, 64, 40, BOARD_INK.paper, "center", 4);
+  write(face.stationEn.toUpperCase(), stationX, station, 96, 13, BOARD_INK.sub, "center", 2.5, 700);
+  rect(stationX - 12, 26, 2, 70, BOARD_INK.rule);
+  let end = stationX - 26;
+  if (face.code) {
+    const [, letters = face.code, digits = ""] = /^([A-Z]+)(\d+)$/.exec(face.code) ?? [];
+    const chip = 54, x = end - chip;
+    rect(x, 26, chip, 70, face.accent);
+    rect(x + 4, 30, chip - 8, 62, BOARD_INK.paper);
+    write(letters, x + 4, chip - 8, 55, 18, BOARD_INK.dark, "center");
+    write(digits, x + 4, chip - 8, 84, 26, BOARD_INK.dark, "center");
+    end = x - 12;
+  }
+  const body = tile + 18;
+  write(face.ja, body, end - body, 62, 40, BOARD_INK.paper, "near");
+  write(face.en.toUpperCase(), body, end - body, 94, 15, BOARD_INK.sub, "near", 1.5, 700);
+  for (const [x, y] of [[tile + 8, 11], [w - inner - 12, 11], [tile + 8, h - 13], [w - inner - 12, h - 13]] as const) {
+    rect(x, y, 4, 4, BOARD_INK.rivet);
+  }
+}
 
 export default function buildJr(ctx: SceneContext, lane: RailLane, scene: StationScene) {
   const { THREE, bundle } = ctx;
@@ -198,10 +260,18 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   }
   const height = bundle.floors.find(floor => floor.id === "jr-1f")!.renderElevationM;
   const roof = height + 3.65;
-  const labels = (lane as RailLane & { serviceNames: Record<string, RailLane["line"]> }).serviceNames;
+  const labels = (lane as RailLane & { serviceNames: Record<string, RailLane["line"] & { stationCode?: string }> }).serviceNames;
   const accent: Record<string, string> = { JA: "#69c4ab", JS: "#f39b73", JY: "#91c934" };
   const streetBounds = new THREE.Box3();
   let detail: ReturnType<typeof buildPlatform> | undefined;
+  const names = bundle.station.identity?.names ?? [];
+  const stationJa = names.find(name => name.lang === "ja")?.text ?? "池袋";
+  const stationEn = names.find(name => name.lang === "en")?.text ?? "Ikebukuro";
+  /** Platform board plans: one atlas row per platform face, and every hang shares one merged, textured draw. */
+  const faces = new Map<string, BoardFace & { row: number; px: number }>();
+  const hangs: { face: string; x0: number; x1: number; y: number; z0: number; trackWest: boolean; rods: [number, number][] }[] = [];
+  const up = new THREE.Vector3(...ctx.enuToRenderer({ x: 0, y: 0, z: 1 }))
+    .sub(new THREE.Vector3(...ctx.enuToRenderer({ x: 0, y: 0, z: 0 }))).normalize();
   for (let i = 0; i < lane.platforms.length; i += 2) {
     const [west, east] = [lane.platforms[i]!, lane.platforms[i + 1]!];
     const [[westFace, south], [, north]] = west.centerline!;
@@ -243,8 +313,8 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     }
     const yamanote = ctx.previewNext && east.number === 6;
     const columnYs = [47, 58, 82, 90];
+    const middle = (south + north) / 2;
     if (yamanote) {
-      const middle = (south + north) / 2;
       detail = buildPlatform({station: "ikebukuro", number: 6, width: right - left, length: north - south}, true, false,
         { x: 1.4, zs: columnYs.map(y => middle - y) });
       detail.root.position.set(...ctx.enuToRenderer({x: center, y: middle, z: height}));
@@ -255,20 +325,68 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     for (const y of columnYs) {
       box(center + 1.28, center + 1.52, y - 0.12, y + 0.12, roof, roof - height, canopy, "wall");
     }
-    const boardY = 73.5;
+    const y0 = south + 1, y1 = north - 1, under = roof - 0.24, columnX = center + 1.4;
+    const bays = columnYs.filter(y => y > y0 && y < y1);
+    // Deep frames on the existing columns; each bay (and each end) splits into shallow rafters near 4 m apart.
+    const stations = [y0, ...bays, y1];
+    const rafters: number[] = [];
+    for (let k = 1; k < stations.length; k++) {
+      const a = stations[k - 1]!, b = stations[k]!, n = Math.max(1, Math.round((b - a) / 4));
+      for (let s = 1; s < n; s++) rafters.push(a + (b - a) * s / n);
+    }
+
+    // Platform boards hang across the rafters, inside each numbered face's own half and under the roof slab, so they never
+    // reach over the track. They skip stair wells, lifts, columns and, on the Yamanote kit island, the kit's own boards.
+    // Kit z values come from stations/shared/yamanote/platform.ts and graphics.ts (exit boards, departures, exit sign).
+    const kitBoards = yamanote ? [-19, 0, 16, -20.26, -1.26, 14.74, 11.2].map(z => middle - z) : [];
+    const hung = [...new Set(BOARD.cadence.map(offset => rafters.length
+      ? rafters.reduce((best, y) => Math.abs(y - middle - offset) < Math.abs(best - middle - offset) ? y : best)
+      : middle + offset))];
+    // Only meshes: the kit's train glows are sprites, which cannot be raycast without a camera.
+    const kitRoof: Object3D[] = [];
+    if (yamanote && detail) {
+      detail.root.updateMatrixWorld(true);
+      detail.root.traverse(object => { if ((object as import("three").Mesh).isMesh) kitRoof.push(object); });
+    }
+    for (const platform of yamanote ? [west] : [west, east]) {
+      const service = platform.services[0], name = service ? labels[service] : undefined;
+      if (platform.number === null || !service || !name || !platform.centerline) continue;
+      const trackWest = platform === west;
+      const face = platform.centerline[0][0];
+      const [lo, hi] = trackWest ? [left + 0.8, center - 0.15] : [center + 0.15, right - 0.8];
+      const width = Math.min(BOARD.wide, hi - lo - 0.15);
+      if (width < 1.5) continue;
+      // Centre on the face's own boarding line, pulled inside the roofed half where that would overhang.
+      const mid = Math.min(hi - width / 2, Math.max(lo + width / 2, face));
+      const x0 = mid - width / 2, x1 = mid + width / 2, z0 = height + BOARD.bottom, top = z0 + BOARD.tall + 0.05;
+      if (!faces.has(platform.id)) {
+        faces.set(platform.id, {
+          number: String(platform.number), ja: name.ja, en: name.en, code: name.stationCode ?? "",
+          accent: accent[service] ?? "#c2c5c2", stationJa, stationEn, row: faces.size, px: Math.round(width * BOARD.ppm),
+        });
+      }
+      for (const y of hung) {
+        const blocked = spans.some(s => x0 < s.x1 && x1 > s.x0 && y + 0.4 > s.y0 && y - 0.4 < s.y1)
+          || columnYs.some(c => Math.abs(c - y) < 0.5 && x0 < columnX + 0.3 && x1 > columnX - 0.3)
+          || liftEdges.some(edge => edge.geometry.some(p => Math.abs(p.x - mid) < width / 2 + liftHalf && Math.abs(p.y - y) < liftHalf + 0.4))
+          || kitBoards.some(k => Math.abs(k - y) < 2.5);
+        if (blocked) continue;
+        // Two rods per board, kept off the dress spine over the column line, up to the rafter soffit or the kit roof.
+        const rods = [x0 + 0.3, x1 - 0.3].map(x => Math.abs(x - columnX) < 0.3 ? columnX + Math.sign(mid - columnX || 1) * 0.3 : x)
+          .map((x): [number, number] => {
+            if (!kitRoof.length) return [x, under - 0.18];
+            const from = new THREE.Vector3(...ctx.enuToRenderer({ x, y, z: top }));
+            const hit = new THREE.Raycaster(from, up, 0, 3).intersectObjects(kitRoof, false)[0];
+            return [x, hit ? top + hit.distance : height + 3.8];
+          });
+        hangs.push({ face: platform.id, x0, x1, y, z0, trackWest, rods });
+      }
+    }
+
     if (!yamanote) {
       // Restrained commuter-rail dress for the bare island. Roof members and lamps keep a 3 m clear datum; at rider
       // height only the column jackets stand, and edge trim lies within 2 cm of the deck. Wells stay untouched.
-      const x0 = left + 0.65, x1 = right - 0.65, y0 = south + 1, y1 = north - 1;
-      const under = roof - 0.24, columnX = center + 1.4;
-      const bays = columnYs.filter(y => y > y0 && y < y1);
-      // Deep frames on the existing columns; each bay (and each end) splits into shallow rafters near 4 m apart.
-      const stations = [y0, ...bays, y1];
-      const rafters: number[] = [];
-      for (let k = 1; k < stations.length; k++) {
-        const a = stations[k - 1]!, b = stations[k]!, n = Math.max(1, Math.round((b - a) / 4));
-        for (let s = 1; s < n; s++) rafters.push(a + (b - a) * s / n);
-      }
+      const x0 = left + 0.65, x1 = right - 0.65;
       slab(columnX - 0.13, columnX + 0.13, y0, y1, under - 0.34, under, INK.steel);
       slab(columnX - 0.15, columnX + 0.15, y0, y1, under - 0.36, under - 0.34, INK.graphite);
       for (const y of bays) {
@@ -314,7 +432,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       const marks = [...stations, ...rafters].sort((a, b) => a - b);
       for (let k = 1; k < marks.length; k++) {
         const mid = (marks[k - 1]! + marks[k]!) / 2;
-        if (marks[k]! - marks[k - 1]! < run + 0.6 || Math.abs(mid - boardY) < run / 2 + 0.1) continue;
+        if (marks[k]! - marks[k - 1]! < run + 0.6 || hung.some(y => Math.abs(mid - y) < run / 2 + 0.15)) continue;
         for (const x of [left + inset, right - inset]) fixture(x, mid);
       }
 
@@ -359,19 +477,87 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
         }
       }
     }
-    for (const platform of yamanote ? [west] : [west, east]) {
-      const face = platform.centerline![0][0];
-      const x = face + Math.sign(face - center);
-      const service = platform.services[0]!;
-      const name = labels[service]!;
-      const y = boardY;
-      const board = sign(String(platform.number), `池袋　${name.ja}`, `Ikebukuro · ${name.en}`, accent[service]!);
-      board.scale.x = 0.86;
-      board.position.set(...ctx.enuToRenderer({ x, y, z: height + 2.1 }));
-      box(x - 0.08, x + 0.08, y - 0.08, y + 0.08, roof, roof - height - 2.5, canopy);
-    }
     streetBounds.expandByPoint(new THREE.Vector3(left - 3.2, height - 1.3, -north));
     streetBounds.expandByPoint(new THREE.Vector3(right + 3.2, roof + 0.2, -south));
+  }
+
+  // One atlas holds both mirrored layouts per platform and a row of flat swatches for frames, end caps and rods. Every
+  // board instance adds only vertices to a single merged draw.
+  if (hangs.length) {
+    const pad = 4, swatch = 24, rows = faces.size;
+    const regionW = Math.max(...[...faces.values()].map(face => face.px));
+    const fills = [BOARD_INK.face, BOARD_INK.seam, "#8e9391", ...new Set([...faces.values()].map(face => face.accent))];
+    const width = Math.max(pad + 2 * (regionW + pad), pad + fills.length * (swatch + pad));
+    const tall = pad + rows * (BOARD.px + pad) + swatch + pad;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = tall;
+    const ink = canvas.getContext("2d")!;
+    ink.fillStyle = BOARD_INK.face;
+    ink.fillRect(0, 0, width, tall);
+    for (const face of faces.values()) {
+      for (const mirror of [false, true]) {
+        paintBoard(ink, pad + (mirror ? regionW + pad : 0), pad + face.row * (BOARD.px + pad), face.px, face, mirror);
+      }
+    }
+    const swatchY = pad + rows * (BOARD.px + pad);
+    const flat = new Map(fills.map((fill, k) => {
+      ink.fillStyle = fill;
+      ink.fillRect(pad + k * (swatch + pad), swatchY, swatch, swatch);
+      return [fill, [(pad + k * (swatch + pad) + swatch / 2) / width, 1 - (swatchY + swatch / 2) / tall] as [number, number]];
+    }));
+    /** UV corners (bottom-left, bottom-right, top-right, top-left) of a face's layout; the track is on the left unless mirrored. */
+    const region = (face: BoardFace & { row: number; px: number }, mirror: boolean): [number, number][] => {
+      const x = pad + (mirror ? regionW + pad : 0), y = pad + face.row * (BOARD.px + pad);
+      const u0 = (x + 0.5) / width, u1 = (x + face.px - 0.5) / width;
+      const v1 = 1 - (y + 0.5) / tall, v0 = 1 - (y + BOARD.px - 0.5) / tall;
+      return [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    };
+    const sheet = { position: [] as number[], uv: [] as number[], index: [] as number[] };
+    const quad = (corners: { x: number; y: number; z: number }[], uv: [number, number][]) => {
+      const base = sheet.position.length / 3;
+      corners.forEach((corner, k) => {
+        sheet.position.push(...ctx.enuToRenderer(corner));
+        sheet.uv.push(...uv[k]!);
+      });
+      sheet.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    };
+    /** A box in flat swatches. `ends` paints the west and east end faces. `open` leaves the ±y faces to the caller. */
+    const solid = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, fill: string,
+      ends: [string, string] = [fill, fill], open = false) => {
+      FACES.forEach(([a, b, c, d], k) => {
+        if (open && (k === 2 || k === 3)) return;
+        const uv = flat.get(k === 0 ? ends[0] : k === 1 ? ends[1] : k === 4 ? BOARD_INK.seam : fill)!;
+        quad([a, b, c, d].map(corner => ({ x: corner & 1 ? x1 : x0, y: corner & 2 ? y1 : y0, z: corner & 4 ? z1 : z0 })),
+          [uv, uv, uv, uv]);
+      });
+    };
+    for (const { face: id, x0, x1, y, z0, trackWest, rods } of hangs) {
+      const face = faces.get(id)!;
+      const z1 = z0 + BOARD.tall, s = y - BOARD.depth / 2, n = y + BOARD.depth / 2;
+      solid(x0, x1, s, n, z0, z1, BOARD_INK.face, trackWest ? [face.accent, BOARD_INK.face] : [BOARD_INK.face, face.accent], true);
+      // Read looking north, the south face has west on the viewer's left; read looking south, the north face has east.
+      quad([{ x: x0, y: s, z: z0 }, { x: x1, y: s, z: z0 }, { x: x1, y: s, z: z1 }, { x: x0, y: s, z: z1 }], region(face, !trackWest));
+      quad([{ x: x1, y: n, z: z0 }, { x: x0, y: n, z: z0 }, { x: x0, y: n, z: z1 }, { x: x1, y: n, z: z1 }], region(face, trackWest));
+      solid(x0 - 0.02, x1 + 0.02, y - 0.06, y + 0.06, z1, z1 + 0.05, "#8e9391");
+      for (const [x, top] of rods) {
+        solid(x - 0.016, x + 0.016, y - 0.016, y + 0.016, z1 + 0.05, top - 0.04, "#8e9391");
+        solid(x - 0.05, x + 0.05, y - 0.05, y + 0.05, top - 0.04, top, BOARD_INK.face);
+      }
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(sheet.position, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(sheet.uv, 2));
+    geometry.setIndex(sheet.index);
+    geometry.computeBoundingSphere();
+    const boards = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture }));
+    boards.name = "jr-platform-boards";
+    boards.userData.boards = hangs.map(({ face, x0, x1, y, z0, trackWest }) =>
+      ({ platform: face, number: faces.get(face)!.number, x0, x1, y, bottom: z0, top: z0 + BOARD.tall, trackWest }));
+    root.add(boards);
   }
   openings.push(cutBox(
     new THREE.Vector3(streetBounds.min.x, height - 0.03, streetBounds.min.z),
