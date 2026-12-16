@@ -7,6 +7,20 @@ import { cutRegions, disposePortalCuts, type PortalCutResources } from "../../..
 import { prepareRayTrees } from "../../../../apps/web/src/explorer/meshBvh.ts";
 import { buildMetropolitanDeck } from "./metropolitan-deck.ts";
 
+/** Box corners are x + 2y + 4z; quads wind outward in ENU. The last value fakes overhead light (as metropolitan-deck). */
+const FACES: [number, number, number, number, number][] = [
+  [0, 4, 6, 2, 0.95], [1, 3, 7, 5, 0.95], [0, 1, 5, 4, 1], [2, 6, 7, 3, 1], [0, 2, 3, 1, 0.74], [4, 5, 7, 6, 1.06],
+];
+/**
+ * Island dress palette, reused from this lane and the Metropolitan deck: steel and yellow from the batches below,
+ * graphite, rail, platinum, skirt, socket frame and strip light from metropolitan-deck.ts. Joint is yellow at 0.8.
+ */
+const INK = {
+  steel: 0x686b69, graphite: 0x3d4044, frame: 0x8f9391, purlin: 0x9a9d9b, drip: 0xd0d2cf, housing: 0xc2c5c2,
+  diffuser: 0xfffbf1, socket: 0x2b2d30, jacket: 0x9a9d9b, coping: 0xd0d2cf, yellow: 0xe5b33c, joint: 0xb78f30,
+  recess: 0x2f3235,
+};
+
 export default function buildJr(ctx: SceneContext, lane: RailLane, scene: StationScene) {
   const { THREE, bundle } = ctx;
   const root = new THREE.Group();
@@ -42,7 +56,23 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     const mid = a.clone().lerp(b, 0.5);
     add(material, role, geometry.translate(mid.x, mid.y, mid.z));
   };
-  const edges = bundle.edges.filter(edge => edge.id.startsWith("rail:jr:"));
+  // Every bare island's dress goes into one vertex-coloured batch: one extra draw, nothing walkable or solid.
+  const dress = { position: [] as number[], color: [] as number[], index: [] as number[] };
+  const tint = new THREE.Color();
+  /** ENU box from z0 to z1. `lit` skips the face shading, for diffusers. */
+  const slab = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, hex: number, lit = false) => {
+    if (x1 - x0 < 1e-4 || y1 - y0 < 1e-4 || z1 - z0 < 1e-4) return;
+    tint.setHex(hex);
+    for (const [a, b, c, d, shade] of FACES) {
+      const base = dress.position.length / 3, gain = lit ? 1 : shade;
+      for (const corner of [a, b, c, d]) {
+        dress.position.push(...ctx.enuToRenderer({ x: corner & 1 ? x1 : x0, y: corner & 2 ? y1 : y0, z: corner & 4 ? z1 : z0 }));
+        dress.color.push(Math.min(1, tint.r * gain), Math.min(1, tint.g * gain), Math.min(1, tint.b * gain));
+      }
+      dress.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  };
+  const edges =bundle.edges.filter(edge => edge.id.startsWith("rail:jr:"));
   const liftHalf = 1.15;
   const liftEdges = edges.filter(edge => edge.mode === "elevator");
   const liftStops = new Set(liftEdges.flatMap(edge => [edge.from, edge.to]));
@@ -225,12 +255,116 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     for (const y of columnYs) {
       box(center + 1.28, center + 1.52, y - 0.12, y + 0.12, roof, roof - height, canopy, "wall");
     }
+    const boardY = 73.5;
+    if (!yamanote) {
+      // Restrained commuter-rail dress for the bare island. Roof members and lamps keep a 3 m clear datum; at rider
+      // height only the column jackets stand, and edge trim lies within 2 cm of the deck. Wells stay untouched.
+      const x0 = left + 0.65, x1 = right - 0.65, y0 = south + 1, y1 = north - 1;
+      const under = roof - 0.24, columnX = center + 1.4;
+      const bays = columnYs.filter(y => y > y0 && y < y1);
+      // Deep frames on the existing columns; each bay (and each end) splits into shallow rafters near 4 m apart.
+      const stations = [y0, ...bays, y1];
+      const rafters: number[] = [];
+      for (let k = 1; k < stations.length; k++) {
+        const a = stations[k - 1]!, b = stations[k]!, n = Math.max(1, Math.round((b - a) / 4));
+        for (let s = 1; s < n; s++) rafters.push(a + (b - a) * s / n);
+      }
+      slab(columnX - 0.13, columnX + 0.13, y0, y1, under - 0.34, under, INK.steel);
+      slab(columnX - 0.15, columnX + 0.15, y0, y1, under - 0.36, under - 0.34, INK.graphite);
+      for (const y of bays) {
+        const h0 = Math.max(x0, columnX - 1.6), h1 = Math.min(x1, columnX + 1.6);
+        slab(x0, x1, y - 0.11, y + 0.11, under - 0.18, under, INK.steel);
+        slab(x0, x1, y - 0.13, y + 0.13, under - 0.2, under - 0.18, INK.graphite);
+        slab(h0, h1, y - 0.11, y + 0.11, under - 0.34, under - 0.18, INK.steel);
+        slab(h0, h1, y - 0.13, y + 0.13, under - 0.36, under - 0.34, INK.graphite);
+      }
+      for (const y of rafters) {
+        slab(x0, x1, y - 0.06, y + 0.06, under - 0.16, under, INK.frame);
+        slab(x0, x1, y - 0.075, y + 0.075, under - 0.18, under - 0.16, INK.steel);
+      }
+      const purlins = Math.max(2, Math.round((x1 - x0) / 1.5));
+      for (let k = 1; k < purlins; k++) {
+        const x = x0 + (x1 - x0) * k / purlins;
+        if (Math.abs(x - columnX) > 0.4) slab(x - 0.04, x + 0.04, y0, y1, under - 0.08, under, INK.purlin);
+      }
+      // Fascia tray: a dark band wraps the slab edge, with a pale drip line along its foot.
+      for (const [a, b] of [[x0 - 0.06, x0], [x1, x1 + 0.06]] as const) {
+        slab(a, b, y0 - 0.06, y1 + 0.06, under - 0.2, roof + 0.04, INK.graphite);
+        slab(a - 0.02, b + 0.02, y0 - 0.08, y1 + 0.08, under - 0.23, under - 0.2, INK.drip);
+      }
+      for (const [a, b] of [[y0 - 0.06, y0], [y1, y1 + 0.06]] as const) {
+        slab(x0, x1, a, b, under - 0.2, roof + 0.04, INK.graphite);
+        slab(x0, x1, a - 0.02, b + 0.02, under - 0.23, under - 0.2, INK.drip);
+      }
+
+      // Suspended twin-tube fluorescent runs, one centred in each rafter bay over both boarding zones.
+      const run = 2.44, lamp = height + 3.2;
+      const fixture = (x: number, mid: number) => {
+        const a = mid - run / 2, b = mid + run / 2;
+        slab(x - 0.1, x + 0.1, a, b, lamp - 0.09, lamp, INK.housing);
+        for (const y of [a + 0.3, b - 0.3]) slab(x - 0.01, x + 0.01, y - 0.01, y + 0.01, lamp, under, INK.socket);
+        for (const start of [a + 0.04, mid + 0.04]) {
+          slab(x - 0.07, x + 0.07, start, start + 1.14, lamp - 0.13, lamp - 0.09, INK.diffuser, true);
+        }
+        for (const [s0, s1] of [[a, a + 0.04], [mid - 0.04, mid + 0.04], [b - 0.04, b]] as const) {
+          slab(x - 0.075, x + 0.075, s0, s1, lamp - 0.135, lamp - 0.085, INK.socket);
+        }
+      };
+      const inset = Math.min(2, (right - left) / 5);
+      const marks = [...stations, ...rafters].sort((a, b) => a - b);
+      for (let k = 1; k < marks.length; k++) {
+        const mid = (marks[k - 1]! + marks[k]!) / 2;
+        if (marks[k]! - marks[k - 1]! < run + 0.6 || Math.abs(mid - boardY) < run / 2 + 0.1) continue;
+        for (const x of [left + inset, right - inset]) fixture(x, mid);
+      }
+
+      // Column foot plates, kick and stainless jacket to a 1.8 m datum, and a capital under the girder.
+      for (const y of bays) {
+        if (spans.some(s => columnX + 0.3 > s.x0 && columnX - 0.3 < s.x1 && y + 0.3 > s.y0 && y - 0.3 < s.y1)) continue;
+        slab(columnX - 0.25, columnX + 0.25, y - 0.25, y + 0.25, height, height + 0.02, INK.steel);
+        slab(columnX - 0.16, columnX + 0.16, y - 0.16, y + 0.16, height, height + 0.15, INK.graphite);
+        slab(columnX - 0.15, columnX + 0.15, y - 0.15, y + 0.15, height + 0.15, height + 1.8, INK.jacket);
+        slab(columnX - 0.16, columnX + 0.16, y - 0.16, y + 0.16, height + 1.8, height + 1.83, INK.graphite);
+        slab(columnX - 0.2, columnX + 0.2, y - 0.2, y + 0.2, under - 0.5, under - 0.36, INK.steel);
+      }
+
+      // Edge: pale coping lip, inner guide line and 0.3 m tile joints on the yellow band, dark recess under the lip.
+      const clear = (a: number, b: number) => {
+        let open: [number, number][] = [[south, north]];
+        for (const s of spans) {
+          if (s.x0 >= b || s.x1 <= a) continue;
+          open = open.flatMap(([p, q]) => ([[p, Math.min(q, s.y0)], [Math.max(p, s.y1), q]] as [number, number][])
+            .filter(([u, v]) => v - u > 0.05));
+        }
+        return open;
+      };
+      for (const [edge, direction] of [[left, -1], [right, 1]] as const) {
+        const band = (a: number, b: number) => {
+          const lo = Math.min(edge + a * direction, edge + b * direction), hi = Math.max(edge + a * direction, edge + b * direction);
+          return { lo, hi, open: clear(lo, hi) };
+        };
+        for (const [a, b, z0, z1, hex] of [
+          [-0.25, 0.03, height - 0.08, height + 0.008, INK.coping],
+          [-0.585, -0.55, height, height + 0.018, INK.yellow],
+          [-0.42, -0.32, height - 0.88, height - 0.28, INK.recess],
+        ] as const) {
+          const { lo, hi, open } = band(a, b);
+          for (const [p, q] of open) slab(lo, hi, p, q, z0, z1, hex);
+        }
+        const { lo, hi, open } = band(-0.55, -0.25);
+        for (const [p, q] of open) {
+          for (let y = south + Math.ceil((p - south) / 0.3 + 1e-6) * 0.3; y < q - 0.01; y += 0.3) {
+            slab(lo, hi, y - 0.006, y + 0.006, height + 0.008, height + 0.016, INK.joint);
+          }
+        }
+      }
+    }
     for (const platform of yamanote ? [west] : [west, east]) {
       const face = platform.centerline![0][0];
       const x = face + Math.sign(face - center);
       const service = platform.services[0]!;
       const name = labels[service]!;
-      const y = 73.5;
+      const y = boardY;
       const board = sign(String(platform.number), `池袋　${name.ja}`, `Ikebukuro · ${name.en}`, accent[service]!);
       board.scale.x = 0.86;
       board.position.set(...ctx.enuToRenderer({ x, y, z: height + 2.1 }));
@@ -281,6 +415,16 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     if (role === "ground") walkable.push(mesh);
     if (role === "wall") colliders.push(mesh);
     for (const geometry of geometries) geometry.dispose();
+  }
+  if (dress.index.length) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(dress.position, 3));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(dress.color, 3));
+    geometry.setIndex(dress.index);
+    geometry.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true }));
+    mesh.name = "jr-island-dress";
+    root.add(mesh);
   }
   boxGeometry.dispose();
 
