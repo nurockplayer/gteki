@@ -23,6 +23,7 @@ const DINING: readonly GoodsKind[] = ["trayset", "bowlset", "plated", "teatray",
 
 /** Item kinds shown on a floor of the given directory category (depato-floors.json `category`). */
 export function goodsFor(category: string): readonly GoodsKind[] {
+  if (category === "sweets") return ["cake", "puffs", "macarons", "wagashi"];
   if (/food|食品|菓子|deli|grocer/i.test(category)) return ["cake", "puffs", "bento", "sushi", "deli", "fruit", "macarons", "wagashi"];
   if (/restaurant|dining|cafe|レストラン|飲食/i.test(category)) return DINING;
   if (/cosmetic|beauty|化粧/i.test(category)) return ["perfume", "lipstick", "watch"];

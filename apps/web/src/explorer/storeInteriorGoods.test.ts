@@ -15,6 +15,7 @@ const triangles = (group: THREE.Group) => group.children.reduce((n, o) => {
 
 describe("goodsFor", () => {
   it("stocks food halls with food, restaurant floors with dishes and cosmetics floors with beauty goods", () => {
+    expect(goodsFor("sweets")).toEqual(["cake", "puffs", "macarons", "wagashi"]);
     expect(goodsFor("food-hall")).toContain("cake");
     expect(goodsFor("food-hall")).not.toContain("bag");
     expect(goodsFor("restaurants")).toContain("plated");
