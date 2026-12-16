@@ -17,7 +17,7 @@
         "hours×23"
       ],
       "stale": false,
-      "sources": 2,
+      "sources": 3,
       "nodes": 24,
       "modes": [
         "stairs",
@@ -89,7 +89,7 @@
         "hours×31"
       ],
       "stale": false,
-      "sources": 2,
+      "sources": 3,
       "nodes": 32,
       "modes": [
         "walk",
@@ -303,7 +303,7 @@
         "hours×25"
       ],
       "stale": false,
-      "sources": 2,
+      "sources": 3,
       "nodes": 26,
       "modes": [
         "elevator",

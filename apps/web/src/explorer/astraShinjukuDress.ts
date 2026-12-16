@@ -460,17 +460,18 @@ function clock(p: Props, y: number, rod: number) {
  * What the Oedo platform's board may say, all from Shinjuku's own data: the station (`station.json`: 新宿 / Shinjuku,
  * Toei code E27), the line and the two directions named on the platform POI (`pois.json` poi:platform:oedo aliases).
  * Its evidence note says which side serves which direction is not in the source, so the board lists both
- * directions without sides, arrows or tracks, and has no times, cars or arrival calls.
+ * directions without sides, arrows or tracks, and has no times, cars or arrival calls. The Japanese labels follow
+ * Toei’s E27 timetables (E27BD/BH, E27AD/AH, checked 2026-12-17 JST). English is our translation.
  */
 export const OEDO_GUIDE = {
   station: { ja: "新宿", en: "Shinjuku" },
   code: "E27",
   line: { ja: "都営大江戸線", en: "Toei Oedo Line" },
-  directions: ["都庁前・光が丘方面", "六本木・両国方面"],
+  directions: [{ ja: "都庁前・光が丘方面", en: "Tochomae / Hikarigaoka" }, { ja: "六本木・大門方面", en: "Roppongi / Daimon" }],
   caption: "Oedo Line platform",
 } as const;
 
-/** The Oedo line guide face, 1000 × 283 units: a header with the line roundel and station, the two directions. */
+/** The Oedo line guide face, 1000 × 283 units: a header with the line roundel and station, the two directions (ja, en below). */
 export function drawOedoGuide(g: CanvasRenderingContext2D) {
   const fill = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
   const { station, code, line, directions, caption } = OEDO_GUIDE;
@@ -483,8 +484,11 @@ export function drawOedoGuide(g: CanvasRenderingContext2D) {
   ink(g, line.en, 300, 33, 24, "#d4dde4", "left", 260, 600);
   ink(g, `${station.ja}  ${station.en}  ${code}`, 982, 32, 28, "#f6fcff", "right", 380);
   ink(g, "のりば  PLATFORM", 24, 92, 22, "#c9d6df", "left", 400, 600);
-  directions.forEach((d, i) => ink(g, d, 24 + i * 490, 168, 54, "#ffb347", "left", 456));
-  fill(497, 120, 3, 96, "#2b3a44");
+  directions.forEach((d, i) => {
+    ink(g, d.ja, 24 + i * 490, 156, 54, "#ffb347", "left", 456);
+    ink(g, d.en, 24 + i * 490, 206, 28, "#e9c48c", "left", 456, 600);
+  });
+  fill(497, 118, 3, 106, "#2b3a44");
   ink(g, `${caption}  •  ${station.en} ${code}`, 24, 252, 24, "#9fb3c0", "left", 950, 600);
   dotMatrix(g, 62, 283);
 }

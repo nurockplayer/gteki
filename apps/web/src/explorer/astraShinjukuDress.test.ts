@@ -27,7 +27,7 @@ describe("Shinjuku boards say only what the data says (#2204)", () => {
     const station = data("gteki/station.json").station;
     const oedo = data("gteki/pois.json").pois.find((p: { id: string }) => p.id === "poi:platform:oedo");
     const known = new Set<string>([...oedo.names, ...oedo.aliases, ...station.identity.names, ...station.names].map((n: { text: string }) => n.text));
-    for (const text of [OEDO_GUIDE.station.ja, OEDO_GUIDE.station.en, OEDO_GUIDE.line.ja, OEDO_GUIDE.line.en, OEDO_GUIDE.caption, ...OEDO_GUIDE.directions]) {
+    for (const text of [OEDO_GUIDE.station.ja, OEDO_GUIDE.station.en, OEDO_GUIDE.line.ja, OEDO_GUIDE.line.en, OEDO_GUIDE.caption, ...OEDO_GUIDE.directions.flatMap((d) => [d.ja, d.en])]) {
       expect(known.has(text), text).toBe(true);
     }
     expect(station.codes.map((c: { code: string }) => c.code)).toContain(OEDO_GUIDE.code);
@@ -35,7 +35,8 @@ describe("Shinjuku boards say only what the data says (#2204)", () => {
     expect(oedo.evidence.note).toMatch(/not in source/);
     const { g, printed } = recorder();
     drawOedoGuide(g);
-    expect(printed).toEqual(expect.arrayContaining([...OEDO_GUIDE.directions, "都営大江戸線", "Toei Oedo Line"]));
+    expect(printed).toEqual(expect.arrayContaining(["都庁前・光が丘方面", "Tochomae / Hikarigaoka", "六本木・大門方面", "Roppongi / Daimon", "都営大江戸線", "Toei Oedo Line"]));
+    expect(printed.filter((t) => /両国/.test(t))).toEqual([]);
     expect(printed.filter((t) => FAKE.test(t) || /[◀▶←→]|番線|\d+番/.test(t))).toEqual([]);
   });
 
