@@ -174,7 +174,7 @@ const GOLDEN: Record<string, Row[]> = {
 
 describe("Ikebukuro golden search", () => {
   it("finds Central Gate 2 as routable and routes to its printed west Central Passage approach", () => {
-    const hit = index.search("東武東上線 中央2改札")[0]!;
+    const hit = index.search("東武東上線 中央改札2")[0]!;
     expect(hit.poi.id).toBe("tobu-central-gate-2");
     expect(hit.routable).toBe(true);
     expect(hit.poi.connectorNodeIds).toEqual(["c_w"]);
@@ -185,9 +185,25 @@ describe("Ikebukuro golden search", () => {
     if (!result.ok) throw new Error("expected the printed passage approach to route");
     expect(result.nodeIds.at(-1)).toBe("c_w");
     expect(result.crossesFareBoundary).toBe(false);
-    const searchOnly = index.search("東武東上線 中央1改札")[0]!;
+    const searchOnly = index.search("東武東上線 中央改札1")[0]!;
     expect(searchOnly.poi.id).toBe("tobu-central-gate-1");
     expect(searchOnly.routable).toBe(false);
+  });
+
+  it("names the Tobu Tojo gates 中央改札1 / 中央改札2 (Toshima sign glossary p.40), keeps the former names as aliases and leaves JR alone", () => {
+    const poi = (id: string) => bundle.pois.find((p) => p.id === id)!;
+    for (const [n, id] of [["1", "tobu-central-gate-1"], ["2", "tobu-central-gate-2"]] as const) {
+      expect(poi(id).names).toEqual([{ lang: "ja", text: `東武東上線 中央改札${n}` }]);
+      expect(poi(id).aliases).toContainEqual({ lang: "ja", text: `東武東上線 中央${n}改札` });
+      for (const q of [`東武東上線 中央改札${n}`, `中央改札${n}`, `東武東上線 中央${n}改札`]) expect(ids(q)[0], q).toBe(id);
+      expect(ids(`中央${n}改札`)[0]).toBe(`jr-central-gate-${n}`);
+      expect(poi(`jr-central-gate-${n}`).names).toContainEqual({ lang: "ja", text: `JR 中央${n}改札` });
+    }
+    expect(poi("tobu-central-gate-1").connectorNodeIds).toEqual([]);
+    expect(poi("tobu-central-gate-2").evidence.method).toContain("not an identified gate opening");
+    const ja = poi("tobu-central-gate-2").notes!.filter((n) => n.lang === "ja").map((n) => n.text);
+    expect(ja).toHaveLength(2);
+    for (const text of ja) expect(text).toContain("中央改札2への通路側の案内");
   });
 
   it("finds NewDays 池袋 as search-only with no position (#862)", () => {

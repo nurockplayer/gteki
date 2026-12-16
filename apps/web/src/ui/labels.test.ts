@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { StationBundle } from "@gteki/schema";
+import type { Poi, StationBundle } from "@gteki/schema";
+import ikebukuro from "../../../../stations/ikebukuro/gteki/pois.json";
 import { strings } from "../i18n.ts";
 import { nodeLabel, poiLabel } from "./labels.ts";
 
@@ -39,6 +40,18 @@ describe("node and POI labels (#203 B11)", () => {
     const exit4 = b.pois.find((p) => p.id === "exit-4")!;
     expect(poiLabel(b, exit4, "en", en)).toBe("Exit 4 (stair foot)");
     expect(poiLabel(b, b.pois.find((p) => p.id === "exit-36")!, "ja", ja)).toBe("36番出口");
+  });
+
+  it("labels the Tobu Tojo central gates by their corrected names; English keeps its label and the former name still maps", () => {
+    const pois = (ikebukuro as unknown as { pois: Poi[] }).pois.filter((p) => p.id.startsWith("tobu-central-gate-"));
+    const b = { ...fixture(), station: { names: [] }, pois } as unknown as StationBundle;
+    const gate = (n: string) => pois.find((p) => p.id === `tobu-central-gate-${n}`)!;
+    expect(poiLabel(b, gate("1"), "ja", ja)).toBe("東武東上線 中央改札1");
+    expect(poiLabel(b, gate("2"), "ja", ja)).toBe("東武東上線 中央改札2");
+    expect(poiLabel(b, gate("2"), "en", en)).toBe("Tobu Tojo Line Central Gate 2");
+    expect(poiLabel(b, gate("1"), "en", en)).toBe("東武東上線 中央改札1"); // no sourced English name: Japanese fallback, as before
+    const former: Poi = { ...gate("2"), names: [{ lang: "ja", text: "東武東上線 中央2改札" }] };
+    expect(poiLabel(b, former, "en", en)).toBe("Tobu Tojo Line Central Gate 2");
   });
 
   describe("generated toilet and lift floors use the passenger numbering", () => {

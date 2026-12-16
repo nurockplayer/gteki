@@ -123,8 +123,11 @@ The tables above are kept as the record of their audits. Two gate facts have cha
   is still unidentified (FC: A2).
 - Tobu gate names: the ward sign guideline 表記用語集 (改訂1.2, 2020-03, p.40 = PDF p.43) writes the
   Tobu Tojo Line gates as 中央改札1 / 中央改札2 (JR: 中央1改札 / 中央2改札). Station signs for
-  `tobu-central-gate-2` now read 東武東上線 中央改札2 / Central Gate 2. POI names and search aliases
-  are unchanged (#601).
+  `tobu-central-gate-2` now read 東武東上線 中央改札2 / Central Gate 2. The Japanese POI names and
+  the 中央改札2 route notes follow the glossary (東武東上線 中央改札1 / 中央改札2; same order in the
+  東武百貨店 legend, field-run-2026-10-26 item 26, and the 2022-01 underground guide as recorded in
+  DR-IK-station-facts). The former 東武東上線 中央1改札 / 中央2改札 stay as search aliases; JR
+  names, English labels, other aliases, connectors, eligibility and routing are unchanged (#601).
 
 ## Survey checklist
 

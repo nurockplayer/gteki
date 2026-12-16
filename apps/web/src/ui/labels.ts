@@ -37,7 +37,8 @@ const poiPartsEn: Record<string, string> = {
   "JR 中央1改札": "JR Central Gate 1",
   "JR 中央2改札": "JR Central Gate 2",
   "JR 南改札": "JR South Gate",
-  "東武東上線 中央2改札": "Tobu Tojo Line Central Gate 2",
+  "東武東上線 中央改札2": "Tobu Tojo Line Central Gate 2",
+  "東武東上線 中央2改札": "Tobu Tojo Line Central Gate 2", // former POI name (now an alias), kept as a fallback
   "東武百貨店　池袋店": "Tobu Department Store, Ikebukuro",
   ルミネ池袋: "Lumine Ikebukuro",
   池袋ショッピングパーク: "Ikebukuro Shopping Park",
