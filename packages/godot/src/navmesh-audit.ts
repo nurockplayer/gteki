@@ -144,8 +144,9 @@ export function auditGatePath(nav: NavMesh, query: NavMeshQuery, from: V3, to: V
 /** Snap a path's vertices to the floor height floorAt reports. Between two vertices the floor is sampled every 0.25 m of
  * plan length; where the straight line leaves it by more than 0.05 m, the path is split at the worst sample, at floor
  * height, and both halves are checked again (#669 r2: a ramp foot between vertices). Modelled stairs and their walks
- * use 0.01 m samples and a 0.002 m split threshold so landing tapers survive centimetre serialization. */
-export function floorSnapPath<P extends { x: number; y: number; z: number }>(points: readonly P[], floorAt: (p: P) => number, precise = false): P[] {
+ * use 0.01 m samples and a 0.002 m split threshold so landing tapers survive centimetre serialization. `endAt`, when
+ * given, snaps only the first and last vertex (the landings); everything between them still follows `floorAt`. */
+export function floorSnapPath<P extends { x: number; y: number; z: number }>(points: readonly P[], floorAt: (p: P) => number, precise = false, endAt: (p: P) => number = floorAt): P[] {
   const dense: P[] = [];
   const refine = (a: P, b: P, depth: number) => {
     // The nosing/landing slope changes must remain within 1 cm after centimetre serialization.
@@ -157,7 +158,7 @@ export function floorSnapPath<P extends { x: number; y: number; z: number }>(poi
     }
     if (worst && depth < 8) { refine(a, worst, depth+1); dense.push(worst); refine(worst, b, depth+1); }
   };
-  const snapped = points.map(p => ({ ...p, z:floorAt(p) }));
+  const snapped = points.map((p,i) => ({ ...p, z:(i === 0 || i === points.length-1 ? endAt : floorAt)(p) }));
   snapped.forEach((p,i) => { if (i) refine(snapped[i-1]!, p, 0); dense.push(p); });
   return dense;
 }
@@ -618,6 +619,8 @@ async function main() {
   // Corner clearance runs only for the public, unsplit Ikebukuro bake; other bakes build no context and cast no rays.
   const clearance = station === "ikebukuro" && !privateBuild && !floorIds ? clearanceContext(probe, auditCache) : null;
   const cornerStats = { flagged: 0, moved: 0, reverted: 0 };
+  // Same scope as corner clearance: generated stairs follow the walker's ground only in the public, unsplit Ikebukuro bake.
+  const generatedStairGround = station === "ikebukuro" && !privateBuild && !floorIds;
   for (const edge of [...bundle.edges].sort((a,b) => a.id.localeCompare(b.id))) {
     if (!router.isTraversable(edge, DEFAULT_PROFILE)) continue;
     const dirs: { forward?: number[][]; reverse?: number[][]; suspectPolyline?:true } = {};
@@ -634,11 +637,21 @@ async function main() {
       // Commit the vertices at the scene's floor height (navmesh detail heights can sit above it), rounded as written, then
       // audit exactly that polyline with the route audit's samples: one that leaves the floor or meets a wall is not
       // committed, and the gate fails on it (#669 r2). An edge no audited route walks is checked here too.
-      const walkerGround = edge.mode === "stairs" && modelledStairs.has(edge.id);
-      const floorAt = (p: PolylinePoint) => { const d: SampleDetail[] = []; auditPolyline(walkerGround ? walkerProbe : probe, [p], { alreadySampled:true, detail:d, cache:auditCache, walkerGround }); return d[0]?.floorZ ?? p.z; };
+      // Generated public Ikebukuro flights: the drawn surface the walker stands on is the station's stairs_ramps (or the
+      // highest overlapping connector support), which can sit 0.3-0.4 m above the connector's analytic rise. The
+      // nearest-height probe keeps the guide on that analytic rise; Explorer.groundAt takes the top hit. Both directions
+      // therefore follow the walker's own window (step-up above, step-down below) between the landings, and the landings
+      // keep their current snap so every published end, and so every join, is unchanged.
+      const generatedStair = generatedStairGround && edge.mode === "stairs" && entry.connector && !modelledStairs.has(edge.id);
+      const walkerGround = edge.mode === "stairs" && (modelledStairs.has(edge.id) || generatedStair);
+      const floorOn = (p: PolylinePoint, walker: boolean) => { const d: SampleDetail[] = []; auditPolyline(walker ? walkerProbe : probe, [p], { alreadySampled:true, detail:d, cache:auditCache, walkerGround:walker }); return d[0]?.floorZ ?? p.z; };
+      const floorAt = (p: PolylinePoint) => floorOn(p, walkerGround);
       const canonical=assembleSnapPath([entry.points],()=>null,canonicalSnap).points;
       if(!canonical) { navPathsRejected.push(`${edge.id}:${reversed ? "reverse":"forward"}`); continue; }
-      const dense = floorSnapPath(canonical, floorAt, walkerGround || (station === "shinjuku" && edge.mode === "walk"));
+      // Keep the existing sampling precision. At overlapping stair supports, recursively following every
+      // millimetre of the top surface can snap a sample onto a neighbouring tread.
+      const precise = (walkerGround && !generatedStair) || (station === "shinjuku" && edge.mode === "walk");
+      const dense = floorSnapPath(canonical, floorAt, precise, generatedStair ? (p => floorOn(p, false)) : floorAt);
       const stationOwned = stationOwnedStairs.has(edge.id);
       if (stationOwned) {
         for (let i = dense.length - 1; i > 0; i--) {
