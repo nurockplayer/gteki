@@ -617,8 +617,25 @@ describe("station levels in the shell", () => {
     expect(selectedLabels(a)).toContain(gate.id);
     expect(placeSelect(a).selectedOptions[0]!.textContent).not.toContain(PREVIEW_JA);
 
+    // Opening, picking levels and zooming to a place are view only: no route was cleared, drawn or walked.
+    expect(a.explorer.clearRoute).not.toHaveBeenCalled();
+    expect(a.explorer.showRoute).not.toHaveBeenCalled();
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+    expect(a.s.origin).toBeNull();
+    expect(a.s.destination).toBeNull();
+    expect(a.s.route).toBeNull();
+
     // A language switch relabels from the base as well.
     a.ui.langBtn.click();
+    // The shell's own language refresh recomputes the (empty) route once: with no endpoints that is exactly one clear
+    // of nothing, no route drawn, the minimap route emptied, and the expansion's router and the shown level kept.
+    expect(a.explorer.clearRoute).toHaveBeenCalledTimes(1);
+    expect(a.explorer.showRoute).not.toHaveBeenCalled();
+    expect((a.ui.minimap as { setRoute: ReturnType<typeof vi.fn> }).setRoute).toHaveBeenLastCalledWith(null, null);
+    expect(a.s.origin).toBeNull();
+    expect(a.s.destination).toBeNull();
+    expect(a.s.route).toBeNull();
+    expect(a.s.router).toBe(router);
     expect(mockedLevels).toHaveBeenLastCalledWith(base, "en");
     const en = real.stationLevels(base, "en");
     expect(floorButtons(a).map((b) => b.textContent)).toEqual(en.map((l) => l.label));
@@ -627,6 +644,7 @@ describe("station levels in the shell", () => {
     for (const o of [...placeSelect(a).options]) expect(o.textContent).not.toContain(PREVIEW_EN);
 
     // Close: the full (expanded) overlay labels return, preview layer included; nothing was rerouted or rewritten.
+    const clearsBeforeClose = a.explorer.clearRoute.mock.calls.length;
     rail(a)!.querySelector<HTMLButtonElement>(".levels-close")!.click();
     expect(rail(a)).toBeNull();
     expect(labelled(a)).toBe(expanded);
@@ -640,7 +658,10 @@ describe("station levels in the shell", () => {
     expect(connectors(expanded)).toBe(before.expanded);
     expect(a.explorer.walkFrom).not.toHaveBeenCalled();
     expect(a.explorer.showRoute).not.toHaveBeenCalled();
-    expect(a.explorer.clearRoute).not.toHaveBeenCalled();
+    // The close itself clears nothing; the one clear over the whole flow is the language refresh's empty recompute.
+    expect(a.explorer.clearRoute).toHaveBeenCalledTimes(clearsBeforeClose);
+    expect(a.explorer.clearRoute).toHaveBeenCalledTimes(1);
+    expect(a.s.route).toBeNull();
   });
 
   it("Escape inside the rail closes it and returns focus to the entry", async () => {
