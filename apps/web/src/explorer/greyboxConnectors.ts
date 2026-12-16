@@ -511,6 +511,84 @@ function planDir(a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3 {
 const SHAFT_HALF = 1.1, DOOR_HALF = 0.45;
 /** Plan outward normals of the shaft's four faces, in a fixed order so ties resolve the same way every run. */
 const SHAFT_NORMALS = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1)];
+/**
+ * Lift deck and threshold tops sit 3 mm over the stop height (the invisible walk-only stop square's top), so they never
+ * z-fight a station floor at the same height. The deck reaches the threshold's inner edge (SHAFT_HALF - 0.06).
+ */
+const LIFT_TOP_M = 0.003, DECK_HALF = 1.04, DECK_DEPTH = 0.06;
+/** Outside its shaft, a deck only moves to the stop nearest the actor's height while the actor is this close in plan. */
+const DECK_REACH_M = 8;
+/**
+ * The open car's roof slab, over the stop: its underside, depth and plan half. Everything of the car but its deck sits
+ * above LIFT_TOP_M + CAR_HEADROOM_M (the 2.1 m door head), so no part of it stands in any doorway, on any face or offset,
+ * and the roof stays inside the door headers, jambs and corner posts (inner faces 1.02 m and more from the centre).
+ */
+const CAR_ROOF_M = 2.26, CAR_ROOF_DEPTH = 0.06, CAR_ROOF_HALF = 1, CAR_HEADROOM_M = 2.1;
+
+/** The visible lift cars: one instance per generated shaft, in one draw, moved by `update` with the actor. */
+export interface LiftDecks { mesh: THREE.InstancedMesh; update(at: { x: number; y: number; z: number }): void }
+
+/**
+ * One visual-only open car per shaft (the walk-only stop squares stay invisible, so a ride never shows stacked slabs): its
+ * deck, a roof with a ceiling luminaire and four compact stainless corner drops, all in one geometry, so the whole car
+ * moves together and no part of it is ever left parked. Inside the shaft footprint, within its stops' height range, the
+ * car follows the actor's height clamped to the stops; within DECK_REACH_M in plan it rests at the stop nearest the
+ * actor's height; farther away it stays put. It starts at the lowest stop. Not walkable, no collider, no camera or label
+ * occluder (dynamic instances).
+ */
+function buildLiftDecks(shafts: readonly { x: number; z: number; stops: readonly number[] }[], material: THREE.Material): LiftDecks & { triangles: number } {
+  const parts: ConnectorPart[] = [], origin = new THREE.Matrix4();
+  const satin = new THREE.Color(connectorColours.steel).multiplyScalar(0.9), dark = new THREE.Color(connectorColours.nosing);
+  // Tone a box by face direction (null keeps its own colour): top, sides, underside.
+  const tone = (p: ConnectorPart, top: THREE.Color | null, side: THREE.Color | null, under: THREE.Color | null) => {
+    for (let i = 0; i < p.normal.length; i += 3) {
+      const ny = p.normal[i + 1]!, c = ny > 0.5 ? top : ny < -0.5 ? under : side;
+      if (c) { p.colour[i] = c.r; p.colour[i + 1] = c.g; p.colour[i + 2] = c.b; }
+    }
+  };
+  // The deck: a restrained tread top, a satin steel edge and a dark underside seen from the hall below.
+  box(parts, "tread", origin, 0, LIFT_TOP_M - DECK_DEPTH / 2, 0, 2 * DECK_HALF, DECK_DEPTH, 2 * DECK_HALF, undefined, 0.88);
+  tone(parts[0]!, null, satin, dark);
+  // The roof: dark trim matching the deck's underside, a satin ceiling round the luminaire, which is set 5 mm into it.
+  box(parts, "nosing", origin, 0, CAR_ROOF_M + CAR_ROOF_DEPTH / 2, 0, 2 * CAR_ROOF_HALF, CAR_ROOF_DEPTH, 2 * CAR_ROOF_HALF);
+  tone(parts[1]!, null, null, satin);
+  box(parts, "light", origin, 0, CAR_ROOF_M - 0.0075, 0, 1.3, 0.025, 1.3);
+  // Compact stainless corner drops from the roof, ending above the headroom line.
+  const dropBottom = LIFT_TOP_M + CAR_HEADROOM_M + 0.015, dropTop = CAR_ROOF_M + 0.005;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(parts, "steel", origin, sx * 0.96, (dropBottom + dropTop) / 2, sz * 0.96, 0.05, dropTop - dropBottom, 0.05, undefined, 1.12);
+  const geometry = meshFor(parts, material).geometry;
+  const mesh = new THREE.InstancedMesh(geometry, material, shafts.length);
+  mesh.name = "connector-lift-decks";
+  mesh.userData = { greybox: true, liftDeck: true };
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const heights = shafts.map((s) => s.stops[0]!), matrix = new THREE.Matrix4(), bounds = new THREE.Box3();
+  shafts.forEach((s, i) => {
+    mesh.setMatrixAt(i, matrix.makeTranslation(s.x, heights[i]!, s.z));
+    bounds.expandByPoint(new THREE.Vector3(s.x - DECK_HALF, s.stops[0]! + LIFT_TOP_M - DECK_DEPTH, s.z - DECK_HALF));
+    bounds.expandByPoint(new THREE.Vector3(s.x + DECK_HALF, s.stops.at(-1)! + CAR_ROOF_M + CAR_ROOF_DEPTH, s.z + DECK_HALF));
+  });
+  // Bounds over every car's whole travel, roof included: culling and picking stay right without recomputing them as cars move.
+  mesh.boundingBox = bounds;
+  mesh.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+  const array = mesh.instanceMatrix.array;
+  const update = (at: { x: number; y: number; z: number }) => {
+    let moved = false;
+    for (let i = 0; i < shafts.length; i++) {
+      const s = shafts[i]!, stops = s.stops, low = stops[0]!, high = stops[stops.length - 1]!;
+      const dx = Math.abs(at.x - s.x), dz = Math.abs(at.z - s.z);
+      let y: number;
+      if (dx <= SHAFT_HALF && dz <= SHAFT_HALF && at.y >= low - 0.5 && at.y <= high + 0.5) y = Math.min(high, Math.max(low, at.y));
+      else if (dx <= DECK_REACH_M && dz <= DECK_REACH_M) {
+        y = low;
+        for (let k = 1; k < stops.length; k++) if (Math.abs(at.y - stops[k]!) < Math.abs(at.y - y)) y = stops[k]!;
+      } else continue;
+      if (y === heights[i]) continue;
+      heights[i] = y; array[i * 16 + 13] = y; moved = true;
+    }
+    if (moved) mesh.instanceMatrix.needsUpdate = true;
+  };
+  return { mesh, update, triangles: shafts.length * geometry.getAttribute("position").count / 3 };
+}
 
 /** Index of the shaft face a stop's door opens onto: the one facing `toward`, else face 0. */
 function shaftFace(toward: THREE.Vector3 | null): number {
@@ -547,7 +625,8 @@ function freePanels(uMin: number, uMax: number, vMin: number, vMax: number, hole
 
 /**
  * Decoration of a greybox lift shaft centred on `centre` (renderer space): glass faces with a 0.9 x 2.1 m door hole at
- * each stop, corner posts, a steel ring at each stop, door frames, and the car parked at the lowest stop. Low-tier
+ * each stop, corner posts, a steel ring at each stop (open across its door) and door surrounds with a flush threshold.
+ * The car, with the shaft's one visible floor, is buildConnectors' moving lift deck batch. Low-tier
  * panels follow the collision door bands over the full shaft height. Nothing here
  * collides: the walls come from the shaft's walkable model.
  */
@@ -566,19 +645,36 @@ export function buildElevator(centre: THREE.Vector3, stops: readonly { y: number
   });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(parts, "steel", new THREE.Matrix4(), centre.x + sx * (half - 0.04), (yMin + yMax) / 2, centre.z + sz * (half - 0.04), 0.08, yMax - yMin, 0.08);
   for (const stop of stops) {
-    const { y, face } = stop;
-    for (const sz of [-1, 1]) box(parts, "steel", new THREE.Matrix4(), centre.x, y + 0.04, centre.z + sz * (half + 0.01), 2 * half, 0.08, 0.08);
-    for (const sx of [-1, 1]) box(parts, "steel", new THREE.Matrix4(), centre.x + sx * (half + 0.01), y + 0.04, centre.z, 0.08, 0.08, 2 * half);
-    const frame = faceFrame(SHAFT_NORMALS[face]!);
-    for (const side of [-1, 1]) box(parts, "steel", frame, u(stop) + side * 0.49, y + 1.05, half, 0.08, 2.1, 0.12);
-    box(parts, "steel", frame, u(stop), y + 2.14, half, 1.06, 0.08, 0.12);
-    box(parts, "light", frame, u(stop), y + 2.33, half + 0.08, 0.3, 0.06, 0.04);
+    const { y, face } = stop, c = u(stop), frame = faceFrame(SHAFT_NORMALS[face]!);
+    // The floor-line ring, open across this stop's door: only the flush threshold below spans the 0.9 m opening.
+    SHAFT_NORMALS.forEach((normal, index) => {
+      const spans: [number, number][] = index === face ? [[-half, c - 0.53], [c + 0.53, half]] : [[-half, half]];
+      for (const [a, b] of spans) if (b - a > 0.02) box(parts, "steel", faceFrame(normal), (a + b) / 2, y + 0.04, half + 0.01, b - a, 0.08, 0.08);
+    });
+    // Satin stainless jambs; on the high tier a dark recessed reveal behind each, where it stays inside the corner posts.
+    for (const side of [-1, 1]) {
+      box(parts, "steel", frame, c + side * 0.49, y + 1.05, half, 0.08, 2.1, 0.12, undefined, 1.12);
+      if (tier === "high" && Math.abs(c + side * 0.56) <= half - 0.08) box(parts, "nosing", frame, c + side * 0.545, y + 1.12, half + 0.005, 0.03, 2.24, 0.05);
+    }
+    // A shadowed header with an opal slit; the high tier adds a dark shadow line above it.
+    box(parts, "steel", frame, c, y + 2.17, half, 1.06, 0.14, 0.12, undefined, 0.7);
+    box(parts, "light", frame, c, y + 2.17, half + 0.065, 0.6, 0.02, 0.01);
+    if (tier === "high") box(parts, "nosing", frame, c, y + 2.255, half + 0.005, 1.06, 0.03, 0.1);
+    // A slim threshold plate LIFT_TOP_M above the floor, never a raised sill, with a dark groove line on the high tier.
+    box(parts, "steel", frame, c, y + LIFT_TOP_M - 0.006, half, 0.96, 0.012, 0.12);
+    if (tier === "high") box(parts, "nosing", frame, c, y + LIFT_TOP_M, half, 0.9, 0.002, 0.014);
+    if (tier === "low") continue;
+    // A small dark call-panel backing with two ivory points (no text, no lit state), beside the door on the side with
+    // room inside the corner posts and clear of any other door on this face.
+    const room = (side: number) => side > 0 ? half - 0.08 - (c + 0.56) : c - 0.56 + half - 0.08;
+    const clear = (p: number) => stops.every((o) => o === stop || o.face !== face || Math.abs(p - u(o)) >= 0.61 || y + 1.22 <= o.y || y + 0.98 >= o.y + 2.28);
+    const first = room(1) >= room(-1) ? 1 : -1;
+    const side = [first, -first].find((s) => room(s) >= 0.15 && clear(c + s * 0.66));
+    if (side === undefined) continue;
+    box(parts, "nosing", frame, c + side * 0.66, y + 1.1, half + 0.0175, 0.1, 0.24, 0.015);
+    for (const dy of [-0.04, 0.04]) box(parts, "tread", frame, c + side * 0.66, y + 1.1 + dy, half + 0.029, 0.032, 0.032, 0.008, undefined, 1.18);
   }
-  // The car: three steel walls and a lit ceiling, open toward the lowest stop's door; the stop square is its floor.
-  const bottom = stops[0]!, door = SHAFT_NORMALS[bottom.face]!, car = new THREE.Matrix4().makeRotationY(Math.atan2(door.x, door.z)).setPosition(centre.x, bottom.y + 1.15, centre.z);
-  box(parts, "steel", car.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.75)), 0, 0, 0, 1.6, 2.3, 0.04);
-  for (const side of [-1, 1]) box(parts, "steel", car.clone().multiply(new THREE.Matrix4().makeTranslation(side * 0.78, 0, 0)), 0, 0, 0, 0.04, 2.3, 1.5);
-  box(parts, "light", new THREE.Matrix4(), centre.x, bottom.y + 2.28, centre.z, 1.4, 0.02, 1.3);
+  // No car here: the whole open car (deck, roof, luminaire, corner drops) is the moving lift deck instance.
   return parts;
 }
 
@@ -1052,6 +1148,7 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
   };
   const hallEdges = (liftEdges.length ? bundle.edges : []).filter((edge) => edge.mode === "walk").sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const landingStubs = (liftEdges.length ? bundle.edges : []).filter((edge) => edge.mode === "elevator").sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const deckShafts: { x: number; z: number; stops: number[] }[] = [];
   for (const shaft of liftShafts(liftEdges, liftEnds)) {
     // Choose the lowest hall node id, then walk edge id, independently of bundle order; rides are never halls.
     // Follow the hall away from the car: its first segment leaving the shaft chooses the door face and offset.
@@ -1097,6 +1194,7 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
     };
     const stops = shaft.stops.map((stop) => ({ ...stop, ...doorOf(stop.nodeIds, stop.y) }));
     const parts = buildElevator(shaft.centre, stops, tier);
+    deckShafts.push({ x: shaft.centre.x, z: shaft.centre.z, stops: stops.map((stop) => stop.y) });
     // A shaft is solid over its full height, except for each stop's door band on that face.
     const yMin = stops[0]!.y - 0.12, yMax = stops.at(-1)!.y + 2.6;
     SHAFT_NORMALS.forEach((normal, face) => {
@@ -1135,7 +1233,11 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
       if (material === lampMaterials) lightBatches.push({ mesh, parts });
     }
   }
-  const stats = { connectors: counts, meshes: root.children.length, triangles, approximateFits, omittedLandings, connectorsSkipped, visualSuppressed, connectorsSkippedByReason, legacyConnectors: legacyEdgeIds.size, overBudget: null as string | null,
+  // Every shaft's visible deck in one instanced draw on the shared shell material.
+  const decks = deckShafts.length ? buildLiftDecks(deckShafts, shellMaterial) : null;
+  if (decks) { root.add(decks.mesh); triangles += decks.triangles; }
+  const liftDecks: LiftDecks | null = decks && { mesh: decks.mesh, update: decks.update };
+  const stats = { connectors: counts, meshes: root.children.length, triangles, approximateFits, omittedLandings, connectorsSkipped, visualSuppressed, connectorsSkippedByReason, legacyConnectors: legacyEdgeIds.size, liftDecks: deckShafts.length, overBudget: null as string | null,
     dropSoffits() {
       for (const batch of lightBatches) {
         const kept = batch.parts.filter((p) => !p.soffit);
@@ -1157,7 +1259,8 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
     stats.meshes = root.children.length; stats.triangles += legacy.stats.triangles; stats.visualSuppressed += legacy.stats.visualSuppressed;
   }
   if (!stats.visualSuppressed) delete (stats as { visualSuppressed?: number }).visualSuppressed;
-  return { root, walkable, colliders, wallSegments, segments, pathByEdge, stats, skippedEdgeIds };
+  if (!stats.liftDecks) delete (stats as { liftDecks?: number }).liftDecks;
+  return { root, walkable, colliders, wallSegments, segments, pathByEdge, stats, skippedEdgeIds, liftDecks };
 }
 
 /** Apply the shared triangle cap, retaining essential connector and passage geometry. */

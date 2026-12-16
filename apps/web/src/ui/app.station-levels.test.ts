@@ -45,8 +45,13 @@ type ExplorerMock = {
   currentMode: "overview" | "walk" | "guide";
 };
 type Harness = {
-  s: { lang: "ja" | "en"; loaded: { key: string; bundle: StationBundle; baseBundle?: StationBundle } | null; router: unknown; origin: Origin | null; destination: Poi | null; route: { ok: boolean } | null };
-  ui: { levelsEntry: HTMLButtonElement; atlasEntry: HTMLButtonElement; panelEntry: HTMLButtonElement; panel: HTMLElement; sheet: HTMLElement; langBtn: HTMLButtonElement; minimap: unknown; live: { announce: ReturnType<typeof vi.fn> } };
+  s: {
+    lang: "ja" | "en"; loaded: { key: string; bundle: StationBundle; baseBundle?: StationBundle } | null; router: unknown; origin: Origin | null; destination: Poi | null; route: { ok: boolean } | null;
+    profile: { stepFree: boolean; unpaidOnly: boolean; strictHours: boolean }; destinationTenant: unknown; atlasHandoff: unknown;
+  };
+  coldOpenSampleOrigin: Origin | null;
+  coldOpenSampleDestination: Poi | null;
+  ui: { levelsEntry: HTMLButtonElement; atlasEntry: HTMLButtonElement; panelEntry: HTMLButtonElement; panel: HTMLElement; sheet: HTMLElement; langBtn: HTMLButtonElement; fromInput: HTMLInputElement; toInput: HTMLInputElement; minimap: unknown; live: { announce: ReturnType<typeof vi.fn> } };
   root: HTMLElement;
   stationReady: boolean;
   panelFold: { open(focus?: boolean): void };
@@ -57,7 +62,7 @@ type Harness = {
   openAtlas: (opener: HTMLElement) => void;
   closeAtlas: (opts?: { focus?: boolean; reframe?: boolean }) => void;
   setOrigin: (o: Origin) => void;
-  setDestination: (p: Poi) => void;
+  setDestination: (p: Poi, tenant?: unknown, auto?: boolean) => void;
   toast: (text: string, ms?: number) => void;
 };
 
@@ -143,6 +148,32 @@ const choosePlace = (a: Harness, value: string) => {
 };
 /** The POI ids the explorer last drew as selected (kept through declutter). */
 const selectedLabels = (a: Harness) => (a.explorer.showPois.mock.lastCall?.[2] ?? []) as string[];
+
+/** The only categories a level place may hand to the planner (never a lift or a toilet). */
+const ENDPOINT_CATEGORIES = new Set(["ticket_gate", "exit", "platform"]);
+/**
+ * The gates, exits and platforms `level` shows whole: its entry is the bundle's own POI (not a copy trimmed to this
+ * level's connectors) and every connector is a node on one of the level's floors.
+ */
+function endpointsOn(bundle: StationBundle, level: StationLevel): Poi[] {
+  const members = level.id.split("+");
+  const nodes = new Map(bundle.nodes.map((n) => [n.id, n]));
+  return placesOn(bundle, level).filter((p) => ENDPOINT_CATEGORIES.has(p.category) && bundle.pois.includes(p)
+    && p.connectorNodeIds.every((id) => members.includes(nodes.get(id)!.floorId)));
+}
+/** Every level's endpoints, each with the level it is on. */
+const allEndpoints = (bundle: StationBundle) =>
+  real.stationLevels(bundle, "ja").flatMap((level) => endpointsOn(bundle, level).map((poi) => ({ level, poi })));
+/** The same place for the planner: the same POI, or a shared connector node. */
+const samePlace = (x: Poi, y: Poi) => x.id === y.id || x.connectorNodeIds.some((id) => y.connectorNodeIds.includes(id));
+const endpointPair = (a: Harness) => rail(a)!.querySelector<HTMLElement>(".levels-endpoints")!;
+const fromHere = (a: Harness) => rail(a)!.querySelector<HTMLButtonElement>(".levels-from")!;
+const toHere = (a: Harness) => rail(a)!.querySelector<HTMLButtonElement>(".levels-to")!;
+/** Show `level` (nothing happens when it is already shown) and zoom to `poiId` on it. */
+const zoomTo = (a: Harness, level: StationLevel, poiId: string) => {
+  floorButtons(a).find((b) => b.dataset.level === level.id)!.click();
+  choosePlace(a, poiId);
+};
 
 const PREVIEW_FLOOR = "floor:test-preview-layer";
 const PREVIEW_POI = "poi:ticket_gate:test-preview-only";
@@ -860,5 +891,281 @@ describe("station levels in the shell", () => {
     document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(rail(a)).toBeNull();
     expect(document.activeElement).toBe(a.ui.levelsEntry);
+  });
+});
+
+describe("ここから / ここまで from a zoomed level place", () => {
+  it.each(STATIONS)("$key: only a real gate, exit or platform shown whole offers the pair; a press hands over the bundle's own POI", async (station) => {
+    const a = app(station);
+    const toast = vi.spyOn(a, "toast").mockImplementation(() => {});
+    const router = a.s.router;
+    const before = connectors(station.bundle);
+    const all = allEndpoints(station.bundle);
+    expect(all.length).toBeGreaterThan(0);
+    await openRail(a);
+    const { level, poi: target } = all[0]!;
+    const own = station.bundle.pois.find((p) => p.id === target.id)!;
+
+    // The level alone offers nothing; each place shows the pair exactly when it is an endpoint on this level.
+    floorButtons(a).find((b) => b.dataset.level === level.id)!.click();
+    expect(endpointPair(a).hidden).toBe(true);
+    const ends = new Set(endpointsOn(station.bundle, level).map((p) => p.id));
+    for (const o of [...placeSelect(a).options].slice(1)) {
+      choosePlace(a, o.value);
+      expect(endpointPair(a).hidden).toBe(!ends.has(o.value));
+    }
+    // A lift or a toilet never offers it.
+    const reference = real.stationLevels(station.bundle, "ja").flatMap((l) => placesOn(station.bundle, l)
+      .filter((p) => p.category === "elevator" || p.category === "toilet").map((p) => ({ l, p })))[0];
+    if (reference) {
+      zoomTo(a, reference.l, reference.p.id);
+      expect(placeSelect(a).value).toBe(reference.p.id);
+      expect(endpointPair(a).hidden).toBe(true);
+    }
+    // Choosing levels and places is a view only.
+    expect(a.s.origin).toBeNull();
+    expect(a.s.destination).toBeNull();
+    expect(a.s.route).toBeNull();
+    expect(toast).not.toHaveBeenCalled();
+
+    // ここまで: the levels close, the planner opens on the bundle's own POI and asks where to start.
+    zoomTo(a, level, target.id);
+    const label = placeSelect(a).selectedOptions[0]!.textContent!;
+    expect(endpointPair(a).getAttribute("aria-label")).toBe(`${label}を経路に使う`);
+    expect([fromHere(a).textContent, toHere(a).textContent]).toEqual(["ここから", "ここまで"]);
+    toHere(a).click();
+    expect(rail(a)).toBeNull();
+    expect(a.levels).toBeNull();
+    expect(a.ui.levelsEntry.getAttribute("aria-expanded")).toBe("false");
+    expect(a.root.dataset.panel).toBe("open");
+    expect(a.s.destination).toBe(own);
+    expect(a.s.origin).toBeNull();
+    expect(a.s.route).toBeNull();
+    expect(document.activeElement).toBe(a.ui.fromInput);
+    expect(toast).toHaveBeenLastCalledWith(`${label}までの出発地を選んでください`, 6000);
+    expect(labelled(a)).toBe(station.bundle);
+
+    // Reopened fresh (All floors, no place, no pair). ここから on the same place: it is not also the destination.
+    await openRail(a);
+    expect(pressed(a)).toEqual(["all"]);
+    expect(endpointPair(a).hidden).toBe(true);
+    zoomTo(a, level, target.id);
+    fromHere(a).click();
+    expect(rail(a)).toBeNull();
+    expect(a.s.origin).toEqual({ kind: "poi", poi: own });
+    expect((a.s.origin as { poi: Poi }).poi).toBe(own);
+    expect(a.s.destination).toBeNull();
+    expect(a.s.route).toBeNull();
+    expect(document.activeElement).toBe(a.ui.toInput);
+    expect(toast).toHaveBeenLastCalledWith(`${label}からの目的地を選んでください`, 6000);
+
+    // Nothing walked or drew a route; the router and the data are the loaded station's own.
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+    expect(a.explorer.showRoute).not.toHaveBeenCalled();
+    expect(a.s.router).toBe(router);
+    expect(a.s.loaded!.bundle).toBe(station.bundle);
+    expect(connectors(station.bundle)).toBe(before);
+  });
+
+  it("keeps the visitor's own other endpoint and route options; drops a duplicate with its brand and store floor", async () => {
+    const a = app();
+    vi.spyOn(a, "toast").mockImplementation(() => {});
+    const pick = (id: string) => shinjuku.bundle.pois.find((p) => p.id === id)!;
+    const oedo = pick("poi:platform:oedo");
+    const start = allEndpoints(shinjuku.bundle).find((e) => !samePlace(e.poi, oedo))!;
+    expect(start).toBeDefined();
+    const own = pick(start.poi.id);
+    a.s.profile.stepFree = true;
+    a.setDestination(oedo);
+
+    // ここから keeps the chosen destination and the step-free option; the planner answers as it does for any pick.
+    await openRail(a);
+    zoomTo(a, start.level, start.poi.id);
+    fromHere(a).click();
+    expect(a.s.destination).toBe(oedo);
+    expect((a.s.origin as { poi: Poi }).poi).toBe(own);
+    expect(a.s.profile).toEqual({ stepFree: true, unpaidOnly: false, strictHours: false });
+    expect(a.s.route).not.toBeNull();
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+
+    // ここまで on the origin's own place: the origin goes (never a zero-length route).
+    await openRail(a);
+    zoomTo(a, start.level, start.poi.id);
+    toHere(a).click();
+    expect(a.s.destination).toBe(own);
+    expect(a.s.origin).toBeNull();
+    expect(a.s.route).toBeNull();
+    expect(document.activeElement).toBe(a.ui.fromInput);
+
+    // A node origin on one of its connectors is the same place too.
+    a.setDestination(oedo);
+    a.setOrigin({ kind: "node", nodeId: own.connectorNodeIds[0]!, label: "node" });
+    await openRail(a);
+    zoomTo(a, start.level, start.poi.id);
+    toHere(a).click();
+    expect(a.s.origin).toBeNull();
+    expect(a.s.destination).toBe(own);
+
+    // A destination carrying a brand and a store floor, then ここから on that same place: all three go.
+    a.s.destinationTenant = { id: "tenant:stale" };
+    a.s.atlasHandoff = { poiId: own.id, store: { ja: "店", en: "Store" }, level: "1F", kind: "exit" };
+    await openRail(a);
+    zoomTo(a, start.level, start.poi.id);
+    fromHere(a).click();
+    expect((a.s.origin as { poi: Poi }).poi).toBe(own);
+    expect(a.s.destination).toBeNull();
+    expect(a.s.destinationTenant).toBeNull();
+    expect(a.s.atlasHandoff).toBeNull();
+    expect(a.s.profile.stepFree).toBe(true);
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+  });
+
+  it.each(["to", "from"] as const)("on an untouched cold-open sample, '%s here' never routes from or to a sample point", async (end) => {
+    const a = app();
+    vi.spyOn(a, "toast").mockImplementation(() => {});
+    const pick = (id: string) => shinjuku.bundle.pois.find((p) => p.id === id)!;
+    const exit1 = pick("poi:exit:1");
+    const oedo = pick("poi:platform:oedo");
+    // Seeded as openStation seeds the cold open.
+    const sample: Origin = { kind: "poi", poi: exit1 };
+    a.setOrigin(sample);
+    a.coldOpenSampleOrigin = sample;
+    a.setDestination(oedo, null, true);
+    a.coldOpenSampleDestination = oedo;
+    expect(a.s.route?.ok).toBe(true);
+    const target = allEndpoints(shinjuku.bundle).find((e) => !samePlace(e.poi, exit1) && !samePlace(e.poi, oedo))!;
+    expect(target).toBeDefined();
+    await openRail(a);
+    zoomTo(a, target.level, target.poi.id);
+    (end === "to" ? toHere(a) : fromHere(a)).click();
+    const own = pick(target.poi.id);
+    if (end === "to") {
+      expect(a.s.destination).toBe(own);
+      expect(a.s.origin).toBeNull();
+      expect(document.activeElement).toBe(a.ui.fromInput);
+    } else {
+      expect((a.s.origin as { poi: Poi }).poi).toBe(own);
+      expect(a.s.destination).toBeNull();
+      expect(document.activeElement).toBe(a.ui.toInput);
+    }
+    expect(a.s.route).toBeNull();
+    expect(a.coldOpenSampleOrigin).toBeNull();
+    expect(a.coldOpenSampleDestination).toBeNull();
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+  });
+
+  it("a sample origin the visitor picked again is theirs: ここまで keeps it", async () => {
+    const a = app();
+    vi.spyOn(a, "toast").mockImplementation(() => {});
+    const pick = (id: string) => shinjuku.bundle.pois.find((p) => p.id === id)!;
+    const exit1 = pick("poi:exit:1");
+    const sample: Origin = { kind: "poi", poi: exit1 };
+    a.setOrigin(sample);
+    a.coldOpenSampleOrigin = sample;
+    a.setDestination(pick("poi:platform:oedo"), null, true);
+    a.coldOpenSampleDestination = a.s.destination;
+    // The same POI picked from search is a new origin object, so a deliberate choice.
+    const chosen: Origin = { kind: "poi", poi: exit1 };
+    a.setOrigin(chosen);
+    const target = allEndpoints(shinjuku.bundle).find((e) => !samePlace(e.poi, exit1))!;
+    await openRail(a);
+    zoomTo(a, target.level, target.poi.id);
+    toHere(a).click();
+    expect(a.s.origin).toBe(chosen);
+    expect(a.s.destination).toBe(pick(target.poi.id));
+    expect(a.s.route).not.toBeNull();
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+  });
+
+  it("a stale pair does nothing: after another level, a close, a reopen or a station switch; a relabel keeps it", async () => {
+    const a = app();
+    const toast = vi.spyOn(a, "toast").mockImplementation(() => {});
+    const { level, poi } = allEndpoints(shinjuku.bundle)[0]!;
+    const other = real.stationLevels(shinjuku.bundle, "ja").find((l) => l.id !== level.id)!;
+    const untouched = () => {
+      expect(a.s.origin).toBeNull();
+      expect(a.s.destination).toBeNull();
+    };
+    await openRail(a);
+    zoomTo(a, level, poi.id);
+    const oldFrom = fromHere(a);
+    const oldTo = toHere(a);
+    // A language switch keeps the place and relabels its pair.
+    a.ui.langBtn.click();
+    expect(placeSelect(a).value).toBe(poi.id);
+    expect(endpointPair(a).hidden).toBe(false);
+    expect([oldFrom.textContent, oldTo.textContent]).toEqual(["From here", "To here"]);
+    expect(endpointPair(a).getAttribute("aria-label")).toBe(`Use ${placeSelect(a).selectedOptions[0]!.textContent} for a route`);
+    // Another level: the pair goes, and its buttons do nothing.
+    floorButtons(a).find((b) => b.dataset.level === other.id)!.click();
+    expect(endpointPair(a).hidden).toBe(true);
+    oldTo.click();
+    oldFrom.click();
+    untouched();
+    expect(rail(a)).not.toBeNull();
+    // Closed, then reopened on the same place: the first panel's buttons are dead.
+    zoomTo(a, level, poi.id);
+    rail(a)!.querySelector<HTMLButtonElement>(".levels-close")!.click();
+    oldTo.click();
+    untouched();
+    await openRail(a);
+    zoomTo(a, level, poi.id);
+    expect(toHere(a)).not.toBe(oldTo);
+    oldTo.click();
+    untouched();
+    expect(rail(a)).not.toBeNull();
+    // Another station loaded under an open pair: dropped.
+    const live = toHere(a);
+    a.s.loaded = { key: "ikebukuro", bundle: STATIONS[1]!.bundle };
+    live.click();
+    untouched();
+    expect(toast).not.toHaveBeenCalled();
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+  });
+
+  it("a ?next=1 overwrite is refused; an untouched place hands over the loaded expansion's own POI", async () => {
+    const base = shinjuku.bundle;
+    const { expanded, target, gate } = previewLoad(base);
+    const a = app();
+    vi.spyOn(a, "toast").mockImplementation(() => {});
+    a.s.loaded = { key: shinjuku.key, bundle: expanded, baseBundle: base };
+    a.s.router = createRouter(expanded);
+    await openRail(a);
+    // The overwritten gate is still listed and zoomed as the real one, but its id names a preview connector now.
+    zoomTo(a, target, gate.id);
+    expect(placeSelect(a).value).toBe(gate.id);
+    expect(endpointPair(a).hidden).toBe(true);
+    const other = allEndpoints(base).find((e) => e.poi.id !== gate.id)!;
+    zoomTo(a, other.level, other.poi.id);
+    expect(endpointPair(a).hidden).toBe(false);
+    toHere(a).click();
+    expect(a.s.destination).toBe(expanded.pois.find((p) => p.id === other.poi.id));
+    expect(a.s.loaded!.bundle.pois).toContain(a.s.destination);
+    expect(a.s.loaded!.bundle).toBe(expanded);
+    expect(a.s.origin).toBeNull();
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+  });
+
+  it("a gate or exit whose connectors reach another level is ambiguous: no pair on either level", async () => {
+    const base = shinjuku.bundle;
+    const all = allEndpoints(base);
+    const one = all.find((e) => e.poi.category !== "platform")!;
+    const elsewhere = all.find((e) => e.level.id !== one.level.id && !samePlace(e.poi, one.poi))!;
+    expect(one && elsewhere).toBeTruthy();
+    // The real place with one more connector, taken from a real endpoint on another level.
+    const spread: Poi = { ...one.poi, connectorNodeIds: [...one.poi.connectorNodeIds, elsewhere.poi.connectorNodeIds[0]!] };
+    const bundle: StationBundle = { ...base, pois: base.pois.map((p) => (p.id === one.poi.id ? spread : p)) };
+    const a = app({ key: "shinjuku", bundle });
+    await openRail(a);
+    for (const level of [one.level, elsewhere.level]) {
+      zoomTo(a, level, spread.id);
+      expect(placeSelect(a).value).toBe(spread.id);
+      expect(endpointPair(a).hidden).toBe(true);
+    }
+    // The real endpoint on the other level still offers it.
+    zoomTo(a, elsewhere.level, elsewhere.poi.id);
+    expect(endpointPair(a).hidden).toBe(false);
+    expect(a.s.origin).toBeNull();
+    expect(a.s.destination).toBeNull();
   });
 });

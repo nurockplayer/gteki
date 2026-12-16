@@ -1,7 +1,9 @@
 // Station level navigator (2026-12-16 JST): the station's walkable levels over the full 3D overview, a right rail
-// on wide screens and a compact bottom bar of swipeable level pills on phones. It is a view layer only: choosing a
-// level asks the shell to highlight and frame it. It never routes, never moves the avatar and never changes the
-// planner. Loaded on the click that opens it.
+// on wide screens and a compact bottom bar of swipeable level pills on phones. Choosing a level or a place is a view
+// only: the shell highlights and frames it, and nothing routes, moves the avatar or changes the planner. The one
+// exception is explicit: a zoomed gate, exit or platform the shell marks as a planner endpoint shows a small
+// ここから / ここまで pair, and only a press on one of them asks the shell to hand that place over. Loaded on the
+// click that opens it.
 import type { StationLevel } from "../explorer/stationLevels.ts";
 import type { Lang } from "../i18n.ts";
 import "./stationLevelPanel.css";
@@ -33,12 +35,24 @@ export type LevelText = {
   /** What is announced for a toilet zoomed to: the area around its label, for reference. */
   referenceArea: (label: string) => string;
   placePrompt: (kinds: readonly LevelPlaceKind[]) => string;
+  /** The explicit endpoint pair under a zoomed gate, exit or platform, and its group name. */
+  fromHere: string;
+  toHere: string;
+  endpointsFor: (label: string) => string;
+  /** The shell's prompt for the field still missing after a handoff. */
+  chooseOrigin: (label: string) => string;
+  chooseDestination: (label: string) => string;
 };
 
 export type LevelPlaceKind = "gate" | "platform" | "exit" | "elevator" | "toilet";
-/** One gate, platform, exit, lift or toilet labelled on the shown level: its POI id and its label as drawn on the map. */
-export type LevelPlace = { id: string; label: string; kind: LevelPlaceKind };
+/**
+ * One gate, platform, exit, lift or toilet labelled on the shown level: its POI id and its label as drawn on the map.
+ * `endpoint` is set by the shell only for a place the planner can take as it is on this level.
+ */
+export type LevelPlace = { id: string; label: string; kind: LevelPlaceKind; endpoint?: boolean };
 const PLACE_KINDS: readonly LevelPlaceKind[] = ["gate", "platform", "exit", "elevator", "toilet"];
+/** Only these kinds ever show the endpoint pair; a lift or a toilet (a reference area) never does. */
+const ENDPOINT_KINDS: ReadonlySet<LevelPlaceKind> = new Set(["gate", "platform", "exit"]);
 /** More kinds than this and the reset option names the first two and "others" (it stays one short line on a phone). */
 const PROMPT_KINDS_MAX = 3;
 const KIND_JA: Record<LevelPlaceKind, string> = { gate: "改札", platform: "ホーム", exit: "出口", elevator: "エレベーター", toilet: "トイレ" };
@@ -71,6 +85,11 @@ export const LEVEL_TEXT: Record<Lang, LevelText> = {
     placePrompt: (kinds) => kinds.length > PROMPT_KINDS_MAX
       ? `${kinds.slice(0, 2).map((k) => KIND_JA[k]).join("・")}などを拡大`
       : `${kinds.map((k) => KIND_JA[k]).join("・")}を拡大`,
+    fromHere: "ここから",
+    toHere: "ここまで",
+    endpointsFor: (label) => `${label}を経路に使う`,
+    chooseOrigin: (label) => `${label}までの出発地を選んでください`,
+    chooseDestination: (label) => `${label}からの目的地を選んでください`,
   },
   en: {
     title: "Levels",
@@ -101,6 +120,11 @@ export const LEVEL_TEXT: Record<Lang, LevelText> = {
         : words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words[0] ?? "place";
       return `Zoom to ${/^[aeiou]/.test(list) ? "an" : "a"} ${list}`;
     },
+    fromHere: "From here",
+    toHere: "To here",
+    endpointsFor: (label) => `Use ${label} for a route`,
+    chooseOrigin: (label) => `Choose where to start for ${label}`,
+    chooseDestination: (label) => `Choose where to go from ${label}`,
   },
 };
 
@@ -115,6 +139,8 @@ export type StationLevelPanelOptions = {
   onClose: () => void;
   /** A place on the shown level to zoom to, or null for the whole level again. Only called on a change. */
   onPlace?: (poiId: string | null) => void;
+  /** A press on ここから (`from`) or ここまで (`to`) for the zoomed place; never called by a level or place change. */
+  onEndpoint?: (poiId: string, end: "from" | "to") => void;
 };
 
 let nextId = 0;
@@ -143,6 +169,9 @@ export class StationLevelPanel {
   private readonly empty: HTMLParagraphElement;
   private readonly scope: HTMLParagraphElement;
   private readonly placeSelect: HTMLSelectElement;
+  private readonly endpoints: HTMLDivElement;
+  private readonly fromBtn: HTMLButtonElement;
+  private readonly toBtn: HTMLButtonElement;
   private places: readonly LevelPlace[] = [];
 
   constructor(private readonly opts: StationLevelPanelOptions) {
@@ -175,8 +204,21 @@ export class StationLevelPanel {
     this.nav.append(this.allBtn, this.list);
     // One native select for the shown level's gates, platforms, exits, lifts and toilets; its first option shows the whole level.
     this.placeSelect = node("select", "levels-place");
-    this.placeSelect.addEventListener("change", () => this.opts.onPlace?.(this.placeSelect.value || null));
-    this.el.append(head, this.nav, this.placeSelect, this.empty, this.legend, this.scope);
+    this.placeSelect.addEventListener("change", () => {
+      this.renderEndpoints();
+      this.opts.onPlace?.(this.placeSelect.value || null);
+    });
+    // The explicit endpoint pair for the zoomed place; hidden unless the shell marked that place as an endpoint.
+    this.endpoints = node("div", "levels-endpoints");
+    this.endpoints.setAttribute("role", "group");
+    this.fromBtn = node("button", "levels-endpoint levels-from");
+    this.toBtn = node("button", "levels-endpoint levels-to");
+    for (const [b, end] of [[this.fromBtn, "from"], [this.toBtn, "to"]] as const) {
+      b.type = "button";
+      b.addEventListener("click", () => this.useEndpoint(end));
+    }
+    this.endpoints.append(this.fromBtn, this.toBtn);
+    this.el.append(head, this.nav, this.placeSelect, this.endpoints, this.empty, this.legend, this.scope);
     // Arrow keys walk the floor buttons like a lift panel; Escape closes the layer (the shell returns focus).
     this.el.addEventListener("keydown", (e) => this.onKey(e));
     this.render();
@@ -358,6 +400,33 @@ export class StationLevelPanel {
     }));
     select.value = selected !== null && this.places.some((p) => p.id === selected) ? selected : "";
     select.hidden = this.places.length === 0;
+    this.renderEndpoints();
+  }
+
+  /** The zoomed place when the shell marked it as a planner endpoint (a gate, exit or platform only), else undefined. */
+  private endpointPlace(): LevelPlace | undefined {
+    const id = this.place;
+    const p = id === null ? undefined : this.places.find((x) => x.id === id);
+    return p?.endpoint && ENDPOINT_KINDS.has(p.kind) && this.opts.onEndpoint ? p : undefined;
+  }
+
+  /** Show the pair for the zoomed endpoint place only, bound to its id; any other state hides it. */
+  private renderEndpoints(): void {
+    const t = this.text;
+    const p = this.endpointPlace();
+    this.fromBtn.textContent = t.fromHere;
+    this.toBtn.textContent = t.toHere;
+    this.endpoints.dataset.place = p?.id ?? "";
+    if (p) this.endpoints.setAttribute("aria-label", t.endpointsFor(p.label));
+    else this.endpoints.removeAttribute("aria-label");
+    this.endpoints.hidden = !p;
+  }
+
+  /** A press counts only for the place the pair was drawn for, while it is still the zoomed endpoint place. */
+  private useEndpoint(end: "from" | "to"): void {
+    const p = this.endpointPlace();
+    if (!p || this.endpoints.hidden || this.endpoints.dataset.place !== p.id) return;
+    this.opts.onEndpoint!(p.id, end);
   }
 
   /**

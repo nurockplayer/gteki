@@ -99,8 +99,9 @@ type AtlasAccessSession = {
 type AtlasHandoff = { poiId: string; store: AtlasText; level: string; kind: "exit" | "gate" };
 
 /**
- * The open station level rail (2026-12-16 JST): a view layer over the full overview, never a route or a move. Its
- * panel and the level data load on the click that opens it; a close, station change or mode change drops a stale load.
+ * The open station level rail (2026-12-16 JST): a view layer over the full overview, never a route or a move; only an
+ * explicit ここから / ここまで press hands a zoomed place to the planner (`useLevelPlace`). Its panel and the level
+ * data load on the click that opens it; a close, station change or mode change drops a stale load.
  */
 type LevelsSession = {
   /** Bumped on every open and close: a load or selection that lands after either is dropped. */
@@ -130,6 +131,8 @@ type LevelsSession = {
  * a toilet is a reference area only, never a surveyed door or entry.
  */
 const LEVEL_PLACE_KIND: Partial<Record<Poi["category"], LevelPlaceKind>> = { ticket_gate: "gate", platform: "platform", exit: "exit", elevator: "elevator", toilet: "toilet" };
+/** The only level places the planner may take as an endpoint (ここから / ここまで); never a lift or a toilet. */
+const LEVEL_ENDPOINT_CATEGORIES: ReadonlySet<Poi["category"]> = new Set<Poi["category"]>(["ticket_gate", "platform", "exit"]);
 /** Plan footprint (metres) and height of the box framed around a chosen place's connector. */
 const LEVEL_PLACE_FRAME_M = 22;
 const LEVEL_PLACE_FRAME_H_M = 4;
@@ -295,6 +298,8 @@ export class App {
    * the same POI included, is a new object and is kept.
    */
   private coldOpenSampleOrigin: Origin | null = null;
+  /** The cold-open sample destination while it is still untouched; any explicit destination pick clears it. */
+  private coldOpenSampleDestination: Poi | null = null;
   private coldOpen = false;
   /** Which landing this page opened on; Shinjuku owns the poster, Exit 1 street and guide. */
   private coldStation: LandingStation | null = null;
@@ -908,6 +913,7 @@ export class App {
     this.s.origin = null;
     this.coldOpenSampleOrigin = null;
     this.s.destination = null;
+    this.coldOpenSampleDestination = null;
     this.s.destinationTenant = null;
     this.s.atlasHandoff = null;
     // The filter names a category of the previous station's bundle: start the new station unfiltered.
@@ -968,6 +974,7 @@ export class App {
       this.setOrigin(sample);
       if (this.s.origin === sample) this.coldOpenSampleOrigin = sample;
       this.setDestination(pair.to, null, true);
+      if (this.s.destination === pair.to) this.coldOpenSampleDestination = pair.to;
     }
     const opening = freshOpening && this.explorer.previewNext ? this.s.loaded.scene?.openingPose : undefined;
     if (pair || opening) {
@@ -1421,6 +1428,7 @@ export class App {
       privateBuild: PRIVATE_BUILD,
       onSelect: (levelId) => this.selectLevel(generation, levelId),
       onPlace: (poiId) => this.focusLevelPlace(generation, poiId),
+      onEndpoint: (poiId, end) => this.useLevelPlace(generation, poiId, end),
       onClose: () => this.closeLevels(),
     });
     l.mod = levelMod;
@@ -1490,13 +1498,97 @@ export class App {
     const b = l.bundle;
     const seen = new Set<string>();
     const out: { poi: Poi; place: LevelPlace }[] = [];
+    const endpoint = this.levelEndpointResolver(l, level);
     for (const poi of l.mod!.stationLevelPois(b, level)) {
       const kind = LEVEL_PLACE_KIND[poi.category];
       if (!kind || !poi.connectorNodeIds.length || poi.approximatePosition || seen.has(poi.id)) continue;
       seen.add(poi.id);
-      out.push({ poi, place: { id: poi.id, kind, label: poiLabel(b, poi, this.s.lang, this.t) } });
+      const place: LevelPlace = { id: poi.id, kind, label: poiLabel(b, poi, this.s.lang, this.t) };
+      if (endpoint(poi)) place.endpoint = true;
+      out.push({ poi, place });
     }
     return out;
+  }
+
+  /**
+   * The live planner POI a level place may hand over as an endpoint, or null (2026-12-16 JST). Only a gate, exit or
+   * platform the level shows whole: the level's entry is the session bundle's own object (every connector anchored
+   * on this level, so no id shared with another storey), and the loaded bundle holds exactly one POI of that id
+   * (`ownsPoi`) with the same category and floor, the same connectors in the same order, each on the same floor of
+   * this level at the same position. A `?next=1` overwrite, a changed node or a connector on another floor is
+   * refused rather than routed to; the planner never gets a level's label copy.
+   */
+  private levelEndpointResolver(l: LevelsSession, level: StationLevel): (entry: Poi) => Poi | null {
+    const loaded = this.s.loaded;
+    if (!this.stationReady || !loaded || loaded !== l.station) return () => null;
+    const members = new Set(level.id.split("+"));
+    let nodes: { base: Map<string, StationBundle["nodes"][number]>; live: Map<string, StationBundle["nodes"][number]> } | null = null;
+    return (entry) => {
+      if (!LEVEL_ENDPOINT_CATEGORIES.has(entry.category) || entry.approximatePosition) return null;
+      const base = l.bundle.pois.find((p) => p.id === entry.id);
+      if (!base || entry !== base) return null;
+      const matches = loaded.bundle.pois.filter((p) => p.id === entry.id);
+      const live = matches.length === 1 ? matches[0]! : null;
+      if (!live || !this.ownsPoi(live) || live.category !== base.category || live.floorId !== base.floorId || live.approximatePosition) return null;
+      const ids = live.connectorNodeIds;
+      if (!ids.length || ids.length !== base.connectorNodeIds.length) return null;
+      nodes ??= { base: new Map(l.bundle.nodes.map((n) => [n.id, n])), live: new Map(loaded.bundle.nodes.map((n) => [n.id, n])) };
+      const same = ids.every((id, i) => {
+        const a = nodes!.live.get(id);
+        const b = nodes!.base.get(id);
+        return id === base.connectorNodeIds[i] && !!a && !!b && members.has(a.floorId) && a.floorId === b.floorId
+          && a.position.x === b.position.x && a.position.y === b.position.y && a.position.z === b.position.z;
+      });
+      return same ? live : null;
+    };
+  }
+
+  /**
+   * ここから / ここまで on a zoomed level place (2026-12-16 JST), the planner handoff the store directory uses: resolved
+   * afresh from the live session, level, zoomed place and loaded bundle (a stale press after a relabel, a level or
+   * place change, a close or a station switch does nothing). The panel closes and the planner opens with the route
+   * options as they were. The other endpoint is kept when the visitor chose it; it is dropped when it is the
+   * untouched cold-open sample or the same place (same POI or a shared connector node), together with a dropped
+   * destination's brand and store floor. A missing field is focused and asked for. Nothing starts walking, and a
+   * refused route is shown as refused.
+   */
+  private useLevelPlace(generation: number, poiId: string, end: "from" | "to"): void {
+    const l = this.liveLevels(generation);
+    if (!l?.mod || !l.panel || !l.mount || !this.stationReady || this.atlas || this.railRide) return;
+    if (l.place !== poiId || l.panel.place !== poiId) return;
+    const level = l.levels.find((x) => x.id === l.panel!.selected);
+    const entry = level ? this.levelPlaces(l, level).find((p) => p.place.id === poiId) : undefined;
+    const poi = level && entry?.place.endpoint ? this.levelEndpointResolver(l, level)(entry.poi) : null;
+    if (!poi) return;
+    const text = l.panel.text;
+    const label = entry!.place.label;
+    const samePlace = (p: Poi) => p.id === poi.id || p.connectorNodeIds.some((id) => poi.connectorNodeIds.includes(id));
+    this.closeLevels();
+    this.panelFold.open();
+    if (end === "to") {
+      const o = this.s.origin;
+      if (o && (o === this.coldOpenSampleOrigin || (o.kind === "poi" ? samePlace(o.poi) : poi.connectorNodeIds.includes(o.nodeId)))) this.s.origin = null;
+      this.coldOpenSampleOrigin = null;
+      this.s.atlasHandoff = null;
+      this.setDestination(poi);
+      if (!this.s.origin) {
+        this.ui.fromInput.focus();
+        this.toast(text.chooseOrigin(label), 6000);
+      }
+      return;
+    }
+    const d = this.s.destination;
+    if (d && (d === this.coldOpenSampleDestination || samePlace(d))) {
+      this.s.destination = null;
+      this.s.destinationTenant = null;
+      this.s.atlasHandoff = null;
+    }
+    this.coldOpenSampleDestination = null;
+    this.setOrigin({ kind: "poi", poi });
+    if (!this.s.destination) {
+      this.ui.toInput.focus();
+      this.toast(text.chooseDestination(label), 6000);
+    }
   }
 
   /**
@@ -2249,6 +2341,7 @@ export class App {
     if (!auto) {
       this.firstRunDismissed = true;
       markFirstRunDone(safeStorage());
+      this.coldOpenSampleDestination = null;
     }
     this.s.destination = p;
     this.s.destinationTenant = tenant;
@@ -2262,6 +2355,7 @@ export class App {
     const o = this.s.origin;
     const d = this.s.destination;
     this.s.destination = o?.kind === "poi" ? o.poi : null;
+    this.coldOpenSampleDestination = null;
     // The previous destination's brand, and store floor, do not describe the new one.
     this.s.destinationTenant = null;
     this.s.atlasHandoff = null;
@@ -2285,6 +2379,7 @@ export class App {
     this.leaveGuide();
     this.s.origin = { kind: "poi", poi: to };
     this.s.destination = from;
+    this.coldOpenSampleDestination = null;
     this.s.destinationTenant = null;
     this.s.atlasHandoff = null;
     this.refreshAll();

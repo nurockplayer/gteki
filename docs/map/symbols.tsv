@@ -335,6 +335,7 @@ ConnectorMaterial	type	apps/web/src/explorer/greyboxConnectors.ts
 ConnectorOptions	interface	apps/web/src/explorer/greyboxConnectors.ts
 ConnectorPart	interface	apps/web/src/explorer/greyboxConnectors.ts
 ConnectorScope	interface	apps/web/src/explorer/greyboxConnectors.ts
+LiftDecks	interface	apps/web/src/explorer/greyboxConnectors.ts
 buildConnectors	function	apps/web/src/explorer/greyboxConnectors.ts
 buildElevator	function	apps/web/src/explorer/greyboxConnectors.ts
 buildEscalator	function	apps/web/src/explorer/greyboxConnectors.ts

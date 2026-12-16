@@ -282,6 +282,82 @@ describe("station level panel", () => {
     expect(onPlace).toHaveBeenCalledTimes(1);
   });
 
+  it("offers ここから / ここまで only under a zoomed place the shell marked as an endpoint, and only a press calls back", () => {
+    const onPlace = vi.fn();
+    const onEndpoint = vi.fn();
+    const { panel, q, floors, onSelect } = mount(JA, { onPlace, onEndpoint });
+    const pair = q<HTMLElement>(".levels-endpoints");
+    const from = q<HTMLButtonElement>(".levels-from");
+    const to = q<HTMLButtonElement>(".levels-to");
+    const choose = (value: string) => {
+      const select = q<HTMLSelectElement>(".levels-place");
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    expect(pair.hidden).toBe(true);
+    floors()[1]!.click();
+    panel.setPlaces([
+      { id: "g1", label: "中央改札", kind: "gate", endpoint: true },
+      { id: "g2", label: "南改札", kind: "gate" },
+      { id: "p1", label: "ホーム", kind: "platform", endpoint: true },
+      { id: "x1", label: "1番出口", kind: "exit", endpoint: true },
+      // A lift or a toilet never offers the pair, whatever the flag says.
+      { id: "e1", label: "エレベーター", kind: "elevator", endpoint: true },
+      { id: "t1", label: "トイレ", kind: "toilet", endpoint: true },
+    ]);
+    // The whole level: no pair.
+    expect(pair.hidden).toBe(true);
+    choose("g1");
+    expect(onPlace).toHaveBeenLastCalledWith("g1");
+    expect(pair.hidden).toBe(false);
+    expect(pair.getAttribute("role")).toBe("group");
+    expect(pair.getAttribute("aria-label")).toBe("中央改札を経路に使う");
+    expect([from.textContent, to.textContent]).toEqual(["ここから", "ここまで"]);
+    expect([from.type, to.type]).toEqual(["button", "button"]);
+    // Zooming is a view only: nothing is handed over until a press.
+    expect(onEndpoint).not.toHaveBeenCalled();
+    for (const [id, shown] of [["g2", false], ["e1", false], ["t1", false], ["p1", true], ["x1", true], ["", false]] as const) {
+      choose(id);
+      expect(pair.hidden).toBe(!shown);
+    }
+    expect(onEndpoint).not.toHaveBeenCalled();
+    choose("x1");
+    to.click();
+    expect(onEndpoint).toHaveBeenCalledExactlyOnceWith("x1", "to");
+    from.click();
+    expect(onEndpoint).toHaveBeenLastCalledWith("x1", "from");
+    // Arrow keys still walk only the floor buttons; the pair keeps native Tab focus.
+    to.focus();
+    expect(key(to, "ArrowDown").defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(to);
+
+    // English: the pair and its group name relabel with the place kept.
+    panel.setLevels(EN, "en");
+    panel.setPlaces([{ id: "x1", label: "Exit 1", kind: "exit", endpoint: true }], panel.place);
+    expect([from.textContent, to.textContent]).toEqual(["From here", "To here"]);
+    expect(pair.getAttribute("aria-label")).toBe("Use Exit 1 for a route");
+    expect(LEVEL_TEXT.en.chooseOrigin("Exit 1")).toBe("Choose where to start for Exit 1");
+    expect(LEVEL_TEXT.ja.chooseDestination("1番出口")).toBe("1番出口からの目的地を選んでください");
+
+    // A stale button does nothing: the place relisted without the mark, then another level.
+    const calls = onEndpoint.mock.calls.length;
+    panel.setPlaces([{ id: "x1", label: "Exit 1", kind: "exit" }], "x1");
+    expect(pair.hidden).toBe(true);
+    to.click();
+    floors()[2]!.click();
+    expect(onSelect).toHaveBeenLastCalledWith("b2");
+    from.click();
+    expect(onEndpoint).toHaveBeenCalledTimes(calls);
+  });
+
+  it("never shows the pair without an endpoint handler", () => {
+    const { panel, q, floors } = mount(JA, { onPlace: vi.fn() });
+    floors()[1]!.click();
+    panel.setPlaces([{ id: "g1", label: "中央改札", kind: "gate", endpoint: true }], "g1");
+    expect(q<HTMLSelectElement>(".levels-place").value).toBe("g1");
+    expect(q<HTMLElement>(".levels-endpoints").hidden).toBe(true);
+  });
+
   it("says so when the station has no levels to show, and states a private build's scope as its own", () => {
     const { q, floors } = mount([], { privateBuild: true, lang: "en" });
     expect(floors()).toEqual([]);

@@ -141,6 +141,18 @@
 .station-levels .levels-place:focus-visible { outline-offset: -2px; }
 .station-levels .levels-place option, .station-levels .levels-place optgroup { background: #12191d; color: var(--levels-ink); }
 
+/* ---- Endpoint pair: two quiet halves under a zoomed gate, exit or platform; To here carries the only accent ---- */
+.levels-endpoints { flex: none; display: flex; gap: 6px; min-width: 0; }
+.station-levels .levels-endpoint {
+  flex: 1 1 0; min-width: 0; min-height: 32px; margin: 0; padding: 0 10px; border-radius: 10px;
+  border: 1px solid var(--levels-line); background: #ffffff0a; color: #dde5e9;
+  font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.station-levels .levels-endpoint:hover { background: #ffffff1a; color: #fff; }
+.station-levels .levels-endpoint:focus-visible { outline-offset: -2px; }
+.station-levels .levels-to { border-color: #baf46866; background: #baf46814; color: #eefbd9; }
+.station-levels .levels-to:hover { background: #baf46826; color: #f6ffe9; }
+
 .levels-empty { margin: 0; padding: 4px; color: var(--levels-muted); font-size: 12px; }
 
 /* ---- Key: one row per mark, swatch drawn like the overlay, count on the right ---- */
@@ -185,6 +197,7 @@
   .station-levels .levels-close { width: 40px; height: 40px; }
   .station-levels-entry { min-height: 40px; }
   .station-levels .levels-place { min-height: 40px; }
+  .station-levels .levels-endpoint { min-height: 40px; }
 }
 
 /* ---- Phones: a bottom bar above the HUD, full width, the map keeps everything above it ---- */
@@ -228,6 +241,8 @@
   .station-levels .levels-btn[aria-pressed="true"] { background: #baf4681f; border-color: #baf46880; }
   /* 16 px keeps iOS Safari from zooming the page when the select takes focus. */
   .station-levels .levels-place { min-height: 36px; font-size: 16px; font-weight: 500; border-radius: 999px; }
+  /* Two equal halves on one row, even at 320 px in English ("From here" / "To here"). */
+  .station-levels .levels-endpoint { min-height: 36px; padding: 0 8px; border-radius: 999px; font-size: 13px; }
 
   /* The key flows as short chips across the width. */
   .levels-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 2px 0; }
@@ -239,4 +254,5 @@
   .station-levels .levels-all, .station-levels .levels-btn { min-height: 44px; }
   .station-levels .levels-close { width: 40px; height: 40px; }
   .station-levels .levels-place { min-height: 40px; }
+  .station-levels .levels-endpoint { min-height: 40px; }
 }
