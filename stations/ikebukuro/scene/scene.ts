@@ -1027,10 +1027,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   }
   const root = new THREE.Group();
   root.name = "ikebukuro";
-  // These flights have surveyed stair meshes. Keep the generated support, but omit the overlapping
-  // display stairs, suspended connector lights and short rail sections.
+  // These flights have surveyed stair meshes. Omit the overlapping display stairs, lights and short rails.
   root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39"];
-  root.userData.modelledStairCollisionEdges = ["s39_f__x39"];
+  // At 35 the straight support rose above stair017, its landing and stair051. Use the measured treads
+  // and side barriers at 35 and 39. Exit 18 still needs its generated support.
+  root.userData.modelledStairCollisionEdges = ["s39_f__x39", "e_low__x35"];
   root.userData.modelledStairwellSlabEdges = ["e_low__x35", "s39_f__x39"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
   const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls } =
