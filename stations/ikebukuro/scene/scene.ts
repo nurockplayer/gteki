@@ -10,6 +10,7 @@ import { type FinishManifest, loadFinishPacks } from "./finishes.ts";
 import { buildFloorIndex, noseDistances, wallFloorAttribute } from "./geomattrs.ts";
 import { buildSigns, LOW_TEXEL_SCALE, type SignSpec, type IdentityBoard } from "./signs.ts";
 import { type AccessFences, buildAccessFences } from "./fences.ts";
+import { buildExit18Mouth } from "./exit18_mouth.ts";
 import { type KitGraph, type KitManifest, loadKit } from "./kit.ts";
 import { type CatalogPlacement, lazyKitCatalog } from "./kit_catalog_loader.ts";
 import { type ColumnsFile, loadColumnKit } from "./kit_columns.ts";
@@ -1578,6 +1579,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // The explorer indexes label occluders before the first station update.
   // Authored stair meshes are exempt from the host's stairwell cut.
   root.add(stairEnclosures);
+  // Exit 18's street mouth: sill, coping and wall returns around the surveyed closure; visual only (exit18_mouth.ts).
+  const x18Mouth = buildExit18Mouth(THREE, toRenderer);
+  root.add(x18Mouth.mesh);
   const scene: StationScene = {
     root,
     ...(ctx.previewNext && {
@@ -1635,6 +1639,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     dispose() {
       stairEnclosures.geometry.dispose();
       stairEnclosures.material.dispose();
+      x18Mouth.dispose();
       stairEnclosureNormal.dispose();
       railGeometry.dispose();
       railMaterial.dispose();
