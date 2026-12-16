@@ -1,5 +1,6 @@
 // Station level navigator (2026-12-16 JST): the station's walkable levels over the full 3D overview, a right rail
-// on wide screens and a compact bottom bar of swipeable level pills on phones. Choosing a level or a place is a view
+// on wide screens and short landscape phones (where the rail itself scrolls) and a compact bottom bar of swipeable
+// level pills on other phones. Choosing a level or a place is a view
 // only: the shell highlights and frames it, and nothing routes, moves the avatar or changes the planner. The one
 // exception is explicit: a zoomed gate, exit or platform the shell marks as a planner endpoint shows a small
 // ここから / ここまで pair, and only a press on one of them asks the shell to hand that place over. Loaded on the
@@ -198,6 +199,8 @@ export class StationLevelPanel {
   private places: readonly LevelPlace[] = [];
   private hint: LevelRouteHint | null = null;
   private readonly route: HTMLDivElement;
+  /** When a press began in the panel (event time), until its click; -Infinity when none is pending. */
+  private pressAt = -Infinity;
 
   constructor(private readonly opts: StationLevelPanelOptions) {
     this.lang = opts.lang;
@@ -248,6 +251,18 @@ export class StationLevelPanel {
     this.el.append(head, this.nav, this.placeSelect, this.endpoints, this.route, this.empty, this.legend, this.scope);
     // Arrow keys walk the floor buttons like a lift panel; Escape closes the layer (the shell returns focus).
     this.el.addEventListener("keydown", (e) => this.onKey(e));
+    // Focus by Tab, Option+Tab or assistive tech brings the control into view under the pinned head, as arrow keys do.
+    // A press's own focus (Chromium focuses on mousedown) is left alone, so the target cannot slide out from under
+    // the finger before its click. Checked again next frame, once WebKit has laid out and run its own focus scroll.
+    const done = () => { this.pressAt = -Infinity; };
+    this.el.addEventListener("pointerdown", (e) => { this.pressAt = e.timeStamp; }, true);
+    for (const t of ["click", "pointercancel"]) this.el.addEventListener(t, done, true);
+    this.el.addEventListener("focusin", (e) => {
+      const t = e.target as HTMLElement;
+      if (e.timeStamp - this.pressAt < 1000 || t === this.el) return;
+      this.reveal(t);
+      globalThis.requestAnimationFrame?.(() => { if (document.activeElement === t) this.reveal(t); });
+    });
     this.render();
   }
 
@@ -359,7 +374,7 @@ export class StationLevelPanel {
     this.reveal(target);
   }
 
-  /** Scroll the shown choice into its own list (the phone's pill bar, the rail's floor list); never the page. */
+  /** Scroll the shown choice into its own list (the phone's pill bar, the rail's floor list or the scrolling rail); never the page. */
   revealSelected(): void {
     const b = this.pressedButton();
     if (b) this.reveal(b);
@@ -390,24 +405,32 @@ export class StationLevelPanel {
     return this.buttons().find((b) => b.getAttribute("aria-pressed") === "true");
   }
 
-  /** Bring `target` inside whichever of its scrollers overflows (the nav scrolls sideways on a phone, the list down on the rail). */
+  /**
+   * Bring `target` inside whichever of its scrollers overflows (the nav scrolls sideways on a phone, the list down on
+   * the rail), then inside the panel itself when it is the scroller (the short-landscape rail), below its pinned head
+   * and above its 8 px bottom padding (so a focus ring is not clipped).
+   */
   private reveal(target: HTMLElement): void {
-    const r = target.getBoundingClientRect();
-    for (const box of [this.list, this.nav]) {
-      if (!box.contains(target)) continue;
+    const head = this.title.parentElement!;
+    for (const box of [this.list, this.nav, this.el]) {
+      const panel = box === this.el;
+      if (!box.contains(target) || (panel && (head.contains(target) || !/auto|scroll/.test(getComputedStyle(box).overflowY)))) continue;
+      const r = target.getBoundingClientRect();
       const b = box.getBoundingClientRect();
-      if (box.scrollWidth > box.clientWidth + 1) {
+      const top = panel ? Math.max(b.top, head.getBoundingClientRect().bottom) : b.top, bottom = panel ? b.bottom - 8 : b.bottom;
+      if (!panel && box.scrollWidth > box.clientWidth + 1) {
         if (r.left < b.left) box.scrollLeft -= b.left - r.left + 12;
         else if (r.right > b.right) box.scrollLeft += r.right - b.right + 12;
       }
       if (box.scrollHeight > box.clientHeight + 1) {
-        if (r.top < b.top) box.scrollTop -= b.top - r.top;
-        else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+        if (r.top < top) box.scrollTop -= top - r.top;
+        else if (r.bottom > bottom) box.scrollTop += r.bottom - bottom;
       }
     }
   }
 
   private onKey(e: KeyboardEvent): void {
+    this.pressAt = -Infinity;
     if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "Escape") {
       // The place select keeps the browser's own Escape (an open list closes, nothing else happens).

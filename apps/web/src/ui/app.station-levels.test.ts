@@ -1403,6 +1403,47 @@ describe("the planner after a level handoff (2026-12-16 JST)", () => {
     expect(a.s.destination).toBe(target.poi);
   });
 
+  /** A short touch landscape wider than 720 px (844 x 390): only the coarse, short-height query matches. */
+  const shortTouch = () => vi.stubGlobal("matchMedia", (q: string) =>
+    ({ matches: q === "(pointer: coarse) and (max-height: 480px)", media: q, addEventListener() {}, removeEventListener() {} }));
+
+  it("on a short touch landscape: opening the levels folds the planner and dismisses the sheet, keeping the route; a handoff folds over the open sheet", async () => {
+    shortTouch();
+    const { start, target } = routedPair();
+    const a = app();
+    a.setOrigin({ kind: "poi", poi: start.poi });
+    a.setDestination(target.poi);
+    expect(a.s.route?.ok).toBe(true);
+    expect(a.ui.sheet.classList.contains("open")).toBe(true);
+    await openRail(a);
+    expect(a.root.dataset.panel).toBe("folded");
+    expect(a.ui.sheet.classList.contains("open")).toBe(false);
+    expect(a.s.route?.ok).toBe(true);
+    expect((a.s.origin as { poi: Poi }).poi).toBe(start.poi);
+    expect(a.s.destination).toBe(target.poi);
+    // A handoff that completes the route from the rail folds the planner and leaves the sheet open, as on a phone.
+    a.root.remove();
+    const b = app();
+    await fromLevel(b, start);
+    await openRail(b);
+    zoomTo(b, target.level, target.poi.id);
+    toHere(b).click();
+    expect(b.s.route?.ok).toBe(true);
+    expect(b.root.dataset.panel).toBe("folded");
+    expect(b.ui.sheet.classList.contains("open")).toBe(true);
+    expect(document.activeElement).toBe(b.ui.panelEntry);
+  });
+
+  it("on a wide fine pointer (844 x 390 with a mouse) opening the levels keeps the sheet and the desktop planner handoff", async () => {
+    const { start, target } = routedPair();
+    const a = app();
+    a.setOrigin({ kind: "poi", poi: start.poi });
+    a.setDestination(target.poi);
+    await openRail(a);
+    expect(a.ui.sheet.classList.contains("open")).toBe(true);
+    expect(a.s.route?.ok).toBe(true);
+  });
+
   it("on a desktop the same handoff keeps the planner open, and the stale prompt is gone", async () => {
     const { start, target } = routedPair();
     const a = app();

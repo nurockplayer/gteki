@@ -102,6 +102,14 @@ type AtlasAccessSession = {
 type AtlasHandoff = { poiId: string; storeId: string; station: LoadedStation; store: AtlasText; level: string | null; kind: "exit" | "gate" };
 
 /**
+ * The phone layout for the level rail and its route handoff (2026-12-16 JST): the 720 px layout, or a short touch
+ * landscape (e.g. 844 x 390, the same query the sheet's CSS uses), where the folded planner leaves the route sheet
+ * only a sliver. A fine pointer above 720 px keeps the desktop planner and sheet.
+ */
+const compactPhone = (): boolean =>
+  typeof matchMedia === "function" && (matchMedia("(max-width: 720px)").matches || matchMedia("(pointer: coarse) and (max-height: 480px)").matches);
+
+/**
  * The open station level rail (2026-12-16 JST): a view layer over the full overview, never a route or a move; only an
  * explicit ここから / ここまで press hands a zoomed place to the planner (`useLevelPlace`). Its panel and the level
  * data load on the click that opens it; a close, station change or mode change drops a stale load.
@@ -405,10 +413,12 @@ export class App {
     updateBrandRight();
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(updateBrandRight).observe(brand);
     window.addEventListener("resize", updateBrandRight);
-    // The overview's store floors button sits just right of the folded Search button, whatever its label width.
+    // The overview's store floors button sits just right of the folded Search button, whatever its label width; its
+    // height (--entry-h) is the entry row a folded short-landscape sheet stops under (styles.css).
     const updateEntryRight = () => {
       const r = this.ui.panelEntry.getBoundingClientRect();
       if (r.width > 0) this.root.style.setProperty("--panel-entry-right", `${Math.ceil(r.right - this.root.getBoundingClientRect().left)}px`);
+      if (r.height > 0) this.root.style.setProperty("--entry-h", `${Math.ceil(r.height)}px`);
     };
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(updateEntryRight).observe(this.ui.panelEntry);
     window.addEventListener("resize", updateEntryRight);
@@ -1464,7 +1474,7 @@ export class App {
     this.panelFold.fold();
     this.closeResults("from");
     this.closeResults("to");
-    if (typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches) this.ui.sheet.classList.remove("open");
+    if (compactPhone()) this.ui.sheet.classList.remove("open");
     this.ui.levelsEntry.setAttribute("aria-expanded", "true");
     this.ui.levelsEntry.setAttribute("aria-busy", "true");
     void this.loadLevels(this.levels.generation);
@@ -1692,7 +1702,7 @@ export class App {
    */
   private foldForLevelRoute(moveFocus = true): void {
     if (!this.s.route?.ok || !this.s.origin || !this.s.destination) return;
-    if (typeof matchMedia !== "function" || !matchMedia("(max-width: 720px)").matches) return;
+    if (!compactPhone()) return;
     this.panelFold.fold();
     if (this.root.dataset.panel !== "folded") return;
     // Framed again for the map the folded planner frees, as the route itself frames it.

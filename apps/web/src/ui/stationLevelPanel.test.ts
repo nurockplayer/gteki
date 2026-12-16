@@ -190,6 +190,67 @@ describe("station level panel", () => {
     expect(pageScroll).not.toHaveBeenCalled();
   });
 
+  it("short-landscape rail: scrolls the panel itself to the chosen level, clear of its pinned head, only when the panel scrolls", () => {
+    const { panel, q, floors } = mount();
+    const el = panel.el;
+    let overflowY = "auto";
+    vi.spyOn(globalThis, "getComputedStyle").mockImplementation(((e: Element) => ({ overflowY: e === el ? overflowY : "visible" })) as never);
+    // A 200 px rail holding 500 px; its head (title + close) is pinned over the top 56 px.
+    Object.defineProperty(el, "clientHeight", { configurable: true, value: 200 });
+    Object.defineProperty(el, "scrollHeight", { configurable: true, value: 500 });
+    let scrollTop = 0;
+    Object.defineProperty(el, "scrollTop", { configurable: true, get: () => scrollTop, set: (v: number) => { scrollTop = v; } });
+    const rect = (top: number, height: number) => ({ left: 0, right: 200, top, bottom: top + height, width: 200, height, x: 0, y: top, toJSON() {} }) as DOMRect;
+    vi.spyOn(el, "getBoundingClientRect").mockReturnValue(rect(0, 200));
+    vi.spyOn(q(".levels-head"), "getBoundingClientRect").mockReturnValue(rect(0, 56));
+    const pageScroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    // Below the fold: scrolled down until its bottom meets the rail's bottom padding (8 px).
+    vi.spyOn(floors()[2]!, "getBoundingClientRect").mockReturnValue(rect(300, 44));
+    panel.setSelected("b2");
+    expect(el.scrollTop).toBe(344 - (200 - 8));
+    // Under the pinned head: scrolled up until its top clears the head.
+    vi.spyOn(floors()[0]!, "getBoundingClientRect").mockReturnValue(rect(20, 44));
+    panel.setSelected("street");
+    expect(el.scrollTop).toBe(152 - (56 - 20));
+    // The desktop rail and the phone bar clip instead of scrolling: their panel is never scrolled.
+    vi.spyOn(q(".levels-all"), "getBoundingClientRect").mockReturnValue(rect(400, 44));
+    overflowY = "hidden";
+    panel.setSelected(null);
+    expect(el.scrollTop).toBe(116);
+    expect(pageScroll).not.toHaveBeenCalled();
+  });
+
+  it("short-landscape rail: Tab or assistive focus reveals the control under the pinned head; a press's own focus does not move the rail", () => {
+    const { panel, q } = mount(JA, { onEndpoint: vi.fn() });
+    panel.setPlaces([{ id: "poi:exit:1", label: "1番出口", kind: "exit", endpoint: true }], "poi:exit:1");
+    const el = panel.el;
+    vi.spyOn(globalThis, "getComputedStyle").mockImplementation(((e: Element) => ({ overflowY: e === el ? "auto" : "visible" })) as never);
+    Object.defineProperty(el, "clientHeight", { configurable: true, value: 200 });
+    Object.defineProperty(el, "scrollHeight", { configurable: true, value: 500 });
+    let scrollTop = 0;
+    Object.defineProperty(el, "scrollTop", { configurable: true, get: () => scrollTop, set: (v: number) => { scrollTop = v; } });
+    const rect = (top: number, height: number) => ({ left: 0, right: 200, top, bottom: top + height, width: 200, height, x: 0, y: top, toJSON() {} }) as DOMRect;
+    vi.spyOn(el, "getBoundingClientRect").mockReturnValue(rect(0, 200));
+    vi.spyOn(q(".levels-head"), "getBoundingClientRect").mockReturnValue(rect(0, 56));
+    const to = q<HTMLButtonElement>(".levels-to"), from = q<HTMLButtonElement>(".levels-from");
+    expect(q(".levels-endpoints").hidden).toBe(false);
+    vi.spyOn(to, "getBoundingClientRect").mockReturnValue(rect(400, 44));
+    vi.spyOn(from, "getBoundingClientRect").mockReturnValue(rect(250, 44));
+    // A press: its focus (Chromium focuses on mousedown) leaves the rail where the finger is; the click then lands.
+    from.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    from.focus();
+    expect(document.activeElement).toBe(from);
+    expect(el.scrollTop).toBe(0);
+    from.dispatchEvent(new Event("click", { bubbles: true }));
+    // Keyboard or assistive focus afterwards: the control comes fully into view above the bottom padding.
+    to.focus();
+    expect(document.activeElement).toBe(to);
+    expect(el.scrollTop).toBe(444 - (200 - 8));
+    // A focus in the pinned head never scrolls the rail.
+    q<HTMLButtonElement>(".levels-close").focus();
+    expect(el.scrollTop).toBe(252);
+  });
+
   it("Escape closes from inside the panel and does not reach the page's own Escape handling", () => {
     const { onClose, floors, q } = mount();
     const outside = vi.fn();

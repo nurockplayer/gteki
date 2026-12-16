@@ -1,6 +1,7 @@
 /* Station levels (2026-12-16 JST): the overview's entry button and the level panel. On a wide screen the panel is a
    rail on the right edge (where the walk-mode minimap sits; the minimap is hidden in the overview); on a phone it
-   is a compact bar along the bottom, above the HUD, with the levels as one row of swipeable pills. The shell names
+   is a compact bar along the bottom, above the HUD, with the levels as one row of swipeable pills (a short landscape
+   phone gets a narrow scrolling rail instead, at the end of this file). The shell names
    it as the overview's panel occluder either way, so the framed level fits the map area left of the rail or above
    the bar. Lime marks only the level being shown; the key uses the overlay's own colours. */
 
@@ -301,4 +302,74 @@
   .station-levels .levels-close { width: 40px; height: 40px; }
   .station-levels .levels-place { min-height: 40px; }
   .station-levels .levels-endpoint { min-height: 40px; }
+}
+
+/* ---- Short landscape (2026-12-16 JST): coarse phones on their side (667x375, 844x390, 932x430) and 568–720 px
+   landscape windows. The bottom bar would take the whole width and leave a sliver of map, so the panel is a compact
+   rail on the right instead: under the measured top bar, above the credit line (and the greybox badge when shown),
+   clear of the right safe area. The rail scrolls as one column with its head (title + close) pinned, so every
+   control, the endpoint pair included, stays reachable by touch, wheel and Tab. The shell already names the panel as
+   the overview's occluder and observes its size, so the fit keeps the level in the map area left of the rail.
+   Must stay last in this file: it overrides the phone bar (max-width: 720px) and the desktop rail at equal specificity. */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse),
+       (orientation: landscape) and (min-width: 568px) and (max-width: 720px) {
+  .app { --levels-rail-w: clamp(184px, 32vw, 232px); }
+  .station-levels {
+    --levels-top: calc(var(--topbar-bottom, calc(58px + env(safe-area-inset-top))) + 8px);
+    --levels-bottom: calc(8px + env(safe-area-inset-bottom) + var(--credit-extra, 0px));
+    top: var(--levels-top); bottom: auto; left: auto; right: max(8px, env(safe-area-inset-right));
+    width: var(--levels-rail-w); max-height: max(120px, calc(100% - var(--levels-top) - var(--levels-bottom)));
+    padding: 0 8px 8px; gap: 6px; border-radius: 14px; font-size: 12px;
+    overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scroll-padding-block: 60px 8px;
+  }
+  /* The greybox badge keeps the bottom-right corner (styles.css): the rail ends one badge row above it. */
+  .app[data-mode="overview"]:has(.greybox-legend:not([hidden])) .station-levels {
+    --levels-bottom: calc(8px + 32px + env(safe-area-inset-bottom) + var(--credit-extra, 0px));
+  }
+  .levels-head {
+    position: sticky; top: 0; z-index: 1; flex: none; margin: 0 -8px; padding: 6px 6px 4px 12px; background: #1a2125;
+  }
+  .station-levels .levels-close { width: 40px; height: 40px; min-height: 0; }
+
+  /* Levels wrap as pills, All floors on its own row; no inner scroller, the rail itself scrolls. */
+  .levels-nav { flex: none; flex-direction: column; align-items: stretch; gap: 6px; margin: 0; padding: 0; overflow: visible; scroll-snap-type: none; }
+  .levels-list { display: flex; flex-wrap: wrap; flex: none; gap: 6px; overflow: visible; }
+  .levels-list > li { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+  .levels-list > li::before { display: none; }
+  .levels-node { display: none; }
+  .station-levels .levels-all, .station-levels .levels-btn {
+    align-self: stretch; width: 100%; min-height: 40px; justify-content: center; gap: 0; padding: 4px 12px; border-radius: 999px;
+    border: 1px solid var(--levels-line); background: #ffffff0a; font-size: 13px; line-height: 1.25; text-align: center; white-space: normal;
+  }
+  .levels-label { overflow-wrap: anywhere; }
+  .station-levels .levels-btn[aria-pressed="true"] { background: #baf4681f; border-color: #baf46880; }
+  .station-levels .levels-place { min-height: 40px; border-radius: 999px; }
+  .station-levels .levels-endpoint { min-height: 40px; padding: 0 8px; border-radius: 999px; font-size: 13px; }
+
+  /* The key flows as short chips, as on the phone bar. */
+  .levels-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 6px 2px 0; }
+  .levels-key { gap: 5px; min-height: 18px; font-size: 11.5px; }
+  .levels-key-label { flex: none; }
+
+  /* While the rail is open the overview's demo ride button (bottom centre) steps aside, as on the phone bar. */
+  .app[data-mode="overview"]:not(.cold-opening, .atlas-open):has(.station-levels-entry[aria-expanded="true"]) .hud .rail-launch { display: none; }
+
+  @media (pointer: coarse) {
+    .station-levels .levels-close { width: 44px; height: 44px; }
+    .station-levels .levels-all, .station-levels .levels-btn, .station-levels .levels-place, .station-levels .levels-endpoint { min-height: 44px; }
+    /* 16 px keeps iOS Safari from zooming the page when the select takes focus. */
+    .station-levels .levels-place { font-size: 16px; font-weight: 500; }
+  }
+  /* Phone widths only: a route sheet there is a full-width bottom band (38vh), so the rail ends above it; the badge,
+     moved to the top-left row by styles.css, stops short of the rail. A wider screen's sheet is a left card. */
+  @media (max-width: 720px) {
+    .app:has(.sheet.open) .station-levels,
+    .app[data-mode="overview"]:has(.greybox-legend:not([hidden])):has(.sheet.open) .station-levels {
+      --levels-top: calc(var(--topbar-bottom, calc(58px + env(safe-area-inset-top))) + 8px);
+      --levels-bottom: calc(38vh + 8px + env(safe-area-inset-bottom) + var(--credit-extra, 0px));
+    }
+    .app[data-mode="overview"][data-panel="folded"]:has(.sheet.open):has(.station-levels-entry[aria-expanded="true"]) .greybox-legend:not([hidden]) {
+      max-width: calc(100% - max(12px, env(safe-area-inset-left)) - var(--levels-rail-w) - max(8px, env(safe-area-inset-right)) - 8px);
+    }
+  }
 }
