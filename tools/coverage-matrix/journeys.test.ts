@@ -79,6 +79,42 @@ it("keeps real guide coverage consistent with the public routes and never counts
   expect(reachable).toBeGreaterThan(0);
 });
 
+// Floors for the shipped guides baked with NAVMESH_BAKE (minRegionArea 3). Raise them as coverage grows; never lower them.
+// `full` POIs must guide both ways to their nearest eligible gate (strict unpaid for exits, ticketed for platforms);
+// `edges` are the small islands the island filter has to keep: E27 B022 lift edges and the Exit 26 stair.
+const GUIDE_FLOOR: Record<string, { exits: number; platforms?: number; full: string[]; edges: string[] }> = {
+  shinjuku: { exits: 6, platforms: 1, full: ["poi:exit:2", "poi:exit:3", "poi:platform:oedo"],
+    edges: ["e:65edd7ca50844b609d4dcb25bd296936", "e:ed7e56a8e6234197be06280fcb24aecc"] },
+  ikebukuro: { exits: 23, full: ["exit-26"], edges: ["ne_j__x26"] },
+};
+
+it("keeps the real covered journeys continuously guided both ways in both public stations", () => {
+  const seen: string[] = [];
+  for (const bundle of loadPublicBundles()) {
+    const floor = GUIDE_FLOOR[bundle.station.id];
+    if (!floor) continue;
+    seen.push(bundle.station.id);
+    const nav = loadGuidePaths(bundle.station.id), g = journeys(bundle, nav).guide!;
+    expect(g.bothWays.exits).toBeGreaterThanOrEqual(floor.exits);
+    if (floor.platforms !== undefined) expect(g.bothWays.platforms).toBeGreaterThanOrEqual(floor.platforms);
+    const nodeIds = new Set(bundle.nodes.map((node) => node.id));
+    for (const id of floor.full) {
+      const target = bundle.pois.find((p) => p.id === id);
+      // Present and routable, so guideCoverage measures it; no gap of any kind means both legs via the same nearest gate.
+      expect(target?.connectorNodeIds.some((node) => nodeIds.has(node)), id).toBe(true);
+      expect(g.gaps.filter((x) => x.poi === id), id).toEqual([]);
+    }
+    for (const id of floor.edges) {
+      expect(nav.fallback ?? [], id).not.toContain(id);
+      const paths = nav.edges[id];
+      expect(paths?.suspectPolyline, id).toBeUndefined();
+      expect(paths?.forward?.length ?? 0, `${id}:forward`).toBeGreaterThanOrEqual(2);
+      expect(paths?.reverse?.length ?? 0, `${id}:reverse`).toBeGreaterThanOrEqual(2);
+    }
+  }
+  expect(seen.sort()).toEqual(["ikebukuro", "shinjuku"]);
+});
+
 it("counts a true one-way connection separately from the reverse and round trips only with the same peer", () => {
   const result = journeys(build([
     syntheticEdge("exit-gate", "start", "a", { direction: "forward" }),

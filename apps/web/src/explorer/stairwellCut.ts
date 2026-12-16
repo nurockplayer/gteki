@@ -78,7 +78,7 @@ function pieceQuad(rect: StairwellRect, from: number, to: number): PlanPoint[] {
  * more than a step and less than HOLE_DEPTH_M under the upper floor, unioned. Rails are the union's boundary, except
  * where the flight meets the floor within a step (the line across the flight the walker steps over).
  */
-export function wellRails(well: StairwellWell, opened: readonly StairwellRect[], union = unionRings, others: readonly StairwellWell[] = []): [THREE.Vector3, THREE.Vector3][] {
+export function wellRails(well: StairwellWell, opened: readonly StairwellRect[], union = unionRings, others: readonly StairwellWell[] = [], walkLinks: readonly StairwellRect[] = []): [THREE.Vector3, THREE.Vector3][] {
   const rings: PlanPoint[][] = [], open: [PlanPoint, PlanPoint][] = [], pieces: { rect: StairwellRect; from: number; to: number }[] = [];
   const holes = new Map(opened.map((rect) => [rect, depthInterval(rect, well.upperY, WALKER_BODY.stepUpM, HOLE_DEPTH_M)] as const));
   for (const rect of opened) {
@@ -123,6 +123,12 @@ export function wellRails(well: StairwellWell, opened: readonly StairwellRect[],
     const reach = depthInterval(rect, well.upperY, -WALKER_BODY.bodyTopM, WALKER_BODY.bodyTopM);
     return reach ? [{ rect, from: reach.from, to: reach.to }] : [];
   });
+  // Nor over a level walk link that passes under it closer than a body height (a switchback landing that the source
+  // network models as its own walk edge): the rail's foot would stand in the walker's head band (#2255).
+  for (const rect of walkLinks) {
+    const reach = depthInterval(rect, well.upperY, WALKER_BODY.stepUpM, WALKER_BODY.bodyTopM);
+    if (reach) walked.push({ rect, from: reach.from, to: reach.to });
+  }
   return boundaryEdges(polygons, open).flatMap(([a, b]) => outside(new THREE.Vector3(a.x, 0, a.z), new THREE.Vector3(b.x, 0, b.z), [...walked, ...inside]));
 }
 
@@ -226,6 +232,26 @@ export interface StairwellOptions {
    * material that takes it, since Lambert takes no diffuse IBL (#1008). Absent: Lambert as before.
    */
   envMap?: THREE.Texture | null;
+  /** Level walk-link pieces (see `walkLinkRects`): no rail or edge band hangs into the head band of one passing beneath. */
+  walkLinks?: readonly StairwellRect[];
+}
+
+/** Plan rectangles of the level pieces of traversable walk links, as wide as a well piece of the same edge would be. */
+export function walkLinkRects(bundle: StationBundle, traversable: (edge: Edge) => boolean): StairwellRect[] {
+  const nodes = new Map(bundle.nodes.map((node) => [node.id, node]));
+  const floors = new Map(bundle.floors.map((floor) => [floor.id, floor]));
+  const rects: StairwellRect[] = [];
+  for (const edge of bundle.edges) {
+    if (VERTICAL_MODES.has(edge.mode) || edge.mode === "elevator" || !traversable(edge)) continue;
+    const points = edgePoints(bundle, edge, nodes, floors);
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]!, b = points[i]!, dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+      if (length < MIN_PIECE_M || Math.abs(b.y - a.y) >= MIN_PIECE_RISE_M) continue;
+      const along = new THREE.Vector3(dx / length, 0, dz / length);
+      rects.push({ center: new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), along, across: new THREE.Vector3(-along.z, 0, along.x), halfLength: length / 2, halfWidth: (widthOf(edge) + 0.2) / 2, rise: b.y - a.y });
+    }
+  }
+  return rects;
 }
 
 /** One well per traversable stairs / escalator edge that has a vertical run worth cutting. */
@@ -401,6 +427,11 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
   for (const well of live) for (const rect of well.rects) heights.set(rect, cut.heights.get(rect) ?? []);
 
   const bands: number[] = [];
+  // No band hangs into the head band of a level walk link passing beneath (a switchback landing, #2255).
+  const underWalk = (level: number) => (options.walkLinks ?? []).flatMap((rect) => {
+    const reach = depthInterval(rect, level, WALKER_BODY.stepUpM, WALKER_BODY.bodyTopM + BAND_DEPTH_M);
+    return reach ? [{ rect, from: reach.from, to: reach.to }] : [];
+  });
   const modelledSlabEdges: string[] | undefined = root.userData.modelledStairwellSlabEdges;
   for (const well of cutWells) {
     // The authored slab finishes this well. A generic band can cross its surveyed switchback landing.
@@ -417,7 +448,7 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
         const opening = inSlab ? reach : depthInterval(rect, level, WALK_CLEAR_M, HEADROOM_M);
         if (!opening) continue;
         // #1285: rounding the level can move it across the slab cutoff.
-        addBand(bands, rect, level, well.rects, index, !inSlab && level < well.upperY - SLAB_BAND_M - 0.025 - 1e-6, opening);
+        addBand(bands, rect, level, well.rects, index, !inSlab && level < well.upperY - SLAB_BAND_M - 0.025 - 1e-6, opening, underWalk(level));
       }
       for (const [from, to] of cut.inclinedEdges.get(rect) ?? []) {
         const along = alongOf(rect, from, to);
@@ -427,7 +458,8 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
         const riseY = rect.center.y + along * rect.rise / (2 * rect.halfLength);
         // A band running across the flight under the upper slab must stay beyond its headroom.
         if (y < well.upperY - SLAB_BAND_M && Math.abs(acrossSpan) > 1e-6 && y - riseY < HEADROOM_M - 1e-3) continue;
-        for (const [a, b] of sideRemainder(from, to, rect, well.rects)) {
+        const walkedBelow = underWalk(y);
+        for (const [c, d] of sideRemainder(from, to, rect, well.rects)) for (const [a, b] of walkedBelow.length ? outside(c, d, walkedBelow) : [[c, d] as const]) {
           quad(bands, a, b, b.clone().setY(b.y - BAND_DEPTH_M), a.clone().setY(a.y - BAND_DEPTH_M));
         }
       }
@@ -440,7 +472,7 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
   for (const well of cutWells) {
     if (modelledRailEdges?.includes(well.edgeId)) continue;
     const opened = well.rects.filter((rect) => (cut.maxHeights.get(rect) ?? []).some((y) => y >= well.upperY - 0.3 - 1e-6));
-    for (const [from, to] of wellRails(well, opened, unionRings, live)) {
+    for (const [from, to] of wellRails(well, opened, unionRings, live, options.walkLinks)) {
       addRail(railPositions, railColors, from, to, well.upperY, steel);
       walls.push({ ax: from.x, az: from.z, bx: to.x, bz: to.z, yMin: well.upperY, yMax: well.upperY + RAIL_HEIGHT_M });
       if (options.tier === "high") addGlass(glassPositions, from, to, well.upperY);
@@ -645,7 +677,7 @@ const isStairMouth = (rect: StairwellRect, pieces: readonly StairwellRect[], ind
   (index === 0 && along < -rect.halfLength + 1e-3) || (index === pieces.length - 1 && along > rect.halfLength - 1e-3);
 
 /** Band around one rectangle's cut boundary, on the sides no other piece of the same well covers. */
-function addBand(out: number[], rect: StairwellRect, level: number, pieces: readonly StairwellRect[], index: number, lowerLevel: boolean, reach?: { from: number; to: number }): void {
+function addBand(out: number[], rect: StairwellRect, level: number, pieces: readonly StairwellRect[], index: number, lowerLevel: boolean, reach?: { from: number; to: number }, walkedBelow: readonly { rect: StairwellRect; from: number; to: number }[] = []): void {
   const corners = rectCorners(rect, 0, reach?.from, reach?.to);
   for (let i = 0; i < 4; i++) {
     const from = corners[i]!, to = corners[(i + 1) % 4]!;
@@ -654,7 +686,7 @@ function addBand(out: number[], rect: StairwellRect, level: number, pieces: read
     const alongSpan = (to.x - from.x) * rect.along.x + (to.z - from.z) * rect.along.z;
     // #1285: suppress spurious lower-level bands in headroom; slab edges stay because the slab fixes the overhang.
     if (lowerLevel && Math.abs(alongSpan) < 1e-6 && level - (rect.center.y + along * rect.rise / (2 * rect.halfLength)) < HEADROOM_M - 1e-3) continue;
-    for (const [a, b] of sideRemainder(from, to, rect, pieces)) {
+    for (const [c, d] of sideRemainder(from, to, rect, pieces)) for (const [a, b] of walkedBelow.length ? outside(c, d, walkedBelow) : [[c, d] as const]) {
       quad(out, a.clone().setY(level), b.clone().setY(level), b.clone().setY(level - BAND_DEPTH_M), a.clone().setY(level - BAND_DEPTH_M));
     }
   }

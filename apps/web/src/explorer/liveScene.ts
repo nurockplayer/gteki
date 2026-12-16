@@ -8,7 +8,7 @@ import { buildGreybox, splitWallsAtOpenings, type Box } from "./greybox.ts";
 import { sceneMeshProbe } from "./routeGroundQa.ts";
 import { prepareRayTrees } from "./meshBvh.ts";
 import type { ExplorerTargets } from "./raycast.ts";
-import { cutStairwells, stairwellWells, type StairwellCut } from "./stairwellCut.ts";
+import { cutStairwells, stairwellWells, walkLinkRects, type StairwellCut } from "./stairwellCut.ts";
 import type { CutRecipe } from "./cutRecipe.ts";
 import type { Segment2 } from "./walker.ts";
 
@@ -75,6 +75,7 @@ export function buildLiveScene(options: LiveSceneOptions): LiveScene {
     // Collision proxies may sit outside the station root: cut them with the visible slabs.
     collision: [...walkable, ...colliders, ...cameraBlockers],
     recipe, replayCompatibleMeshes: options.replayCompatibleMeshes, envMap: options.envMap ?? null,
+    walkLinks: walkLinkRects(bundle, traversable),
   });
   const cutMs = elapsed();
   // Instances pulled out of an InstancedMesh by either cut stand in for their owner in every target list.
