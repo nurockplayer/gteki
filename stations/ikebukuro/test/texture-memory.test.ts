@@ -84,6 +84,9 @@ describe("ikebukuro texture memory", () => {
       console.log(`${quality}: ${budget.textureCount} textures, ${budget.totalMib.toFixed(3)} MiB total`);
       if (budget.other.length) console.log(`${quality}: unclassified`, budget.other.map((e) => e.label));
       expect(budget.totalBytes).toBeGreaterThan(0);
+      // All concourse walkers share one contact map at either quality (2026-12-16 JST).
+      const shadows = budget.other.filter((t) => t.meshes.includes("commuter-contact-shadows"));
+      expect(shadows.map((t) => [t.width, t.height])).toEqual([[64, 64]]);
       if (quality === "low") {
         // LOW_TEXEL_SCALE 0.56 is the readability floor (0.50 failed); #180 real-phone shots decide further cuts.
         // +#1035 compact identity boards: 0.82 m canvas (signage +0.167 MiB low, +0.870 MiB high)
@@ -95,8 +98,8 @@ describe("ikebukuro texture memory", () => {
         // +#833 Seibu facade + floor board
         // +sharing the escalator atlas between the 5 ids: lighting drops by 4 copies of the 1024x1536 atlas (4 x 8 MiB)
         // -#2167 fenced café removed: kit_shop_signs atlas 1072x2309 -> 1072x2066, other -1.325 MiB
-        expect(budget.byCategory.map((c) => Number(c.mib.toFixed(3)))).toEqual([177.962, 0, 0, 0, 156.333, 0, 13.667, 51.932]);
-        expect(Number(budget.totalMib.toFixed(3))).toBe(399.894);
+        expect(budget.byCategory.map((c) => Number(c.mib.toFixed(3)))).toEqual([177.962, 0, 0, 0, 156.333, 0, 13.667, 51.953]);
+        expect(Number(budget.totalMib.toFixed(3))).toBe(399.915);
       }
     }, 120_000);
   }

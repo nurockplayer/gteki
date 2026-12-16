@@ -36,7 +36,8 @@ it("preserves Shinjuku's fixture fill and wall contact fields", () => {
       hash.update(JSON.stringify((shader.uniforms[name]!.value as THREE.Vector3).toArray()));
     }
     // #1876 (2026-12-10 JST): includes the relocated B3 sign.
-    expect(hash.digest("hex")).toBe("7dcb6d33b279eb702623e9bfb87278b6c0e1d7b668b127ef0a64ff82001b90a0");
+    // B2 lift doorway (2026-12-16 JST): 63 joint-field bytes changed locally, troffer field unchanged.
+    expect(hash.digest("hex")).toBe("a6dfe53adc86534247cfe6880aa276b2daa0763218aa9432ea8cffe0eeb9d2f3");
   } finally {
     station.dispose();
   }
