@@ -1,4 +1,4 @@
-// Public exit and ticket-gate anchors for the detached, preview-only survey view (2026-12-17 JST). Pure data: each anchor
+// Public exit and ticket-gate anchors for arrival and the detached survey view (2026-12-17 JST). Pure data: each anchor
 // is the routable connector node of one exit / ticket_gate POI, at that node's own surveyed height in T.P. Names come
 // from the station's POI data (the app's own label rules), never from the survey; no hours, access or route is implied.
 import type { Node, Poi, StationBundle } from "@gteki/schema";
@@ -13,6 +13,15 @@ export interface SurveyAnchor {
   tp: number;
   label: { ja: string; en: string };
   short: { ja: string; en: string };
+}
+
+/** Only these two street endpoints have a surveyed last tread as the guide limit.
+ * Keep the check independent of translations, aliases and the player's language. */
+export function endsAtTopStep(poi: Poi): boolean {
+  const [node] = poi.connectorNodeIds;
+  return poi.category === "exit" && poi.floorId === "street" && poi.connectorNodeIds.length === 1 &&
+    ((poi.id === "exit-25" && node === "x25") || (poi.id === "exit-20a" && node === "x20a")) &&
+    !!poi.notes?.some(n => n.at === "modeled_end");
 }
 
 /** Same hidden-source rule as the station level overlay: private tier, restricted, or a bracketed preview/approx tag. */
@@ -56,7 +65,7 @@ export function surveyAnchors(bundle: StationBundle): SurveyAnchor[] {
     if (!poi.evidence.sourceIds.length || !open(poi.evidence.sourceIds) || !open(n.sourceRefs.map((r) => r.sourceId)) || !n.sourceRefs.length) continue;
     const label = { ja: poiLabel(bundle, poi, "ja", words.ja), en: poiLabel(bundle, poi, "en", words.en) };
     // The station's own note says the directions stop on the top step: keep that limit on the label.
-    if (want.kind === "exit" && poi.notes?.some(n => n.at === "modeled_end" && n.lang === "ja" && n.text.includes("最上段"))) {
+    if (want.kind === "exit" && endsAtTopStep(poi)) {
       label.ja += "（最上段）";
       label.en += " (top step)";
     }

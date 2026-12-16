@@ -1117,3 +1117,43 @@ button.ghost:hover { background: #ffffff1c; }
     max-height: max(150px, calc(100% - var(--topbar-bottom, 58px) - 8px - max(40px, var(--entry-h, 44px)) - 8px - 16px - env(safe-area-inset-bottom) - var(--credit-extra)));
   }
 }
+
+/* Surveyed landing limits use the existing information toggle. Keep it reachable outside the scrolling detail. */
+.app.arrival[data-mode="guide"] .hud-line:has(.top-step-info) { min-width: 0; width: min(346px, 100%); }
+.top-step-info { width: 100%; min-width: 0; }
+.app.arrival[data-mode="guide"] .top-step-info .guide-card {
+  width: 100%; justify-content: space-between; min-height: 48px; padding: 6px 12px; text-align: left;
+  white-space: normal; -webkit-line-clamp: unset; background: #09151ef5; font-size: 15px; line-height: 1.35;
+}
+.app.arrival[data-mode="guide"] .top-step-info .guide-card .guide-card-line {
+  display: block; max-height: none; overflow: visible; -webkit-line-clamp: unset;
+}
+.top-step-info .guide-card-line span { display: block; color: #c9dbe4; font-size: 12px; font-weight: 500; }
+.top-step-info .guide-card-icon { flex: none; font-size: 21px; color: #baf468; }
+.top-step-info .guide-card[aria-expanded="true"] { border-radius: 12px 12px 0 0; }
+.top-step-info [role="region"] {
+  background: #09151ef7; padding: 10px 12px 12px; border: 1px solid #baf46866; border-top: 0;
+  border-radius: 0 0 12px 12px; color: #ebf2f5; font-size: 13px; line-height: 1.45;
+  max-height: min(47dvh, calc(100dvh - 210px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain; touch-action: pan-y;
+}
+.top-step-info [role="region"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.top-step-heading { display: block; color: #baf468; font-weight: 650; }
+.top-step-map {
+  display: block; width: 100%; margin: 6px 0; border-radius: 8px; background: #162a38;
+  color: #e4edf1; fill: currentColor; font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums;
+}
+.top-step-info ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; margin: 4px 0 8px; list-style: none; }
+.top-step-info li { display: grid; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.top-step-info li + li { border-left: 1px solid #ffffff28; }
+.top-step-number { color: #ffdc8f; font-weight: 700; }
+.top-step-limit, .top-step-note { display: block; }
+.top-step-limit { font-weight: 650; }
+.top-step-note { padding-top: 6px; color: #c9dbe4; }
+@media (max-width: 480px) {
+  .app.arrival[data-mode="guide"] .hud-line:has(.top-step-info) { width: 100%; }
+}
+@media (max-height: 480px) {
+  .app.arrival[data-mode="guide"] .hud-line:has(.top-step-info) { width: min(346px, 43vw); }
+  .top-step-info [role="region"] { max-height: calc(100dvh - 206px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+}

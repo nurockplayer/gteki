@@ -53,6 +53,7 @@ import "./stationLevelPanel.css";
 import { storeGateAccess, storeGateOptions } from "../explorer/storeGates.ts";
 import { shouldHandleGuideKey } from "./railKeyGuard.ts";
 import { Minimap } from "./minimap.ts";
+import { topStepInfo } from "./topStepInfo.ts";
 import { PanelFold } from "./panelFold.ts";
 import { InteractionPrompt } from "./interactionPrompt.ts";
 import { emptySuggestions, exampleQueries, pushRecent, readRecent, writeRecent } from "./emptySuggestions.ts";
@@ -3352,7 +3353,7 @@ export class App {
 
   private placeArrivalCard(run: number): void {
     if (run !== this.arrivalPlacementRun || !this.root.classList.contains("arrival") || this.explorer.currentMode !== "guide") return;
-    const card = this.ui.hud.querySelector<HTMLElement>(".hud-instruction");
+    const card = this.ui.hud.querySelector<HTMLElement>(".top-step-info, .hud-instruction");
     const cat = this.explorer.catScreenBox();
     const key = card && cat ? [innerWidth, innerHeight, cat.left, cat.right, cat.top, cat.bottom, card.offsetWidth, card.offsetHeight, this.ui.hud.offsetHeight].join(",") : "";
     if (card && cat && key !== this.arrivalPlacementKey) {
@@ -3471,6 +3472,14 @@ export class App {
       const suffix = this.escalatorSpan.maxMps ? escalatorEtaSuffix((this.escalatorSpan.toS - this.guideS) / this.escalatorSpan.maxMps) : "";
       box.append(el("div", "hud-instruction", `${escalatorArrow(start!.z, end!.z)} ${floor}${suffix}`));
       return box;
+    }
+    // The last ten metres also display the limit. Only the completed guide can show a player-relative map.
+    if (this.arrived && this.stationReady && ins.kind === "arrive" && ins.modeledEnd && loaded && this.s.route?.ok) {
+      const match = this.publicExit(destination);
+      if (match?.node.kind === "exit" && match.node.id === this.s.route.nodeIds.at(-1)) {
+        const info = topStepInfo(loaded.baseBundle ?? loaded.bundle, match.source, lang, ins.text, () => this.explorer.getPose());
+        if (info) { box.append(info); return box; }
+      }
     }
     const gateArrival = this.atlasGateArrival();
     const stated: GuideCard = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }

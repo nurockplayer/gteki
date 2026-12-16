@@ -260,6 +260,88 @@ describe("Ikebukuro endpoint notes in search and the route panel (#787, #799)", 
     }
   });
 
+  it.each(["ja", "en"] as const)("opens only a completed, public top-step card and keeps the guide and return controls in %s", lang => {
+    const a = ikebukuro(lang);
+    const { bundle } = a.s.loaded as { bundle: ReturnType<typeof createSyntheticBundle> };
+    const gate = bundle.pois.find(p => p.id === "jr-north-gate")!;
+    const pose = { east: 0, north: 0, up: 0, headingDeg: 28, mode: "guide" };
+    const getPose = vi.fn(() => pose), stopGuide = vi.fn(), seekGuide = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    try {
+      a.stationReady = true;
+      document.body.append(a.ui.hud);
+      const state = a as Harness & { arrived: boolean };
+      for (const [id, neighbours] of [["exit-20a", ["18", "17", "15"]], ["exit-25", ["28", "26", "22"]]] as const) {
+        const destination = bundle.pois.find(p => p.id === id)!;
+        const node = bundle.nodes.find(n => n.id === destination.connectorNodeIds[0])!;
+        const note = destination.notes!.find(n => n.lang === lang && n.at === "modeled_end")!.text;
+        a.s.origin = { kind: "poi", poi: gate };
+        a.s.destination = destination;
+        Object.assign(a.explorer as object, { currentMode: "overview" });
+        a.computeRoute();
+        const route = a.s.route;
+        Object.assign(a.explorer as object, { currentMode: "guide", guideTier: "run", getPose, stopGuide, seekGuide });
+        Object.assign(pose, { east: node.position.x, north: node.position.y, up: node.position.z });
+        state.arrived = false;
+        a.renderHud();
+        expect(a.ui.hud.querySelector(".top-step-info")).toBeNull();
+        state.arrived = true;
+        a.renderHud();
+        const card = a.ui.hud.querySelector<HTMLElement>(".top-step-info")!;
+        const button = card.querySelector("button")!, body = card.querySelector<HTMLElement>('[role="region"]')!;
+        expect(button.textContent).toContain(lang === "ja" ? "最上段" : "top step");
+        expect(button.textContent).toContain(lang === "ja" ? "周辺" : "Nearby");
+        expect(button.getAttribute("aria-controls")).toBe(body.id);
+        expect(body.hidden).toBe(true);
+        button.click();
+        expect(button.getAttribute("aria-expanded")).toBe("true");
+        expect(body.hidden).toBe(false);
+        expect(body.textContent).toContain(note);
+        expect(body.textContent).toContain(lang === "ja" ? "地上の経路案内はありません" : "No street route");
+        expect(body.querySelector(".top-step-player path")?.getAttribute("transform")).toBe("rotate(28)");
+        expect(body.querySelectorAll(".top-step-map polyline, a, button")).toHaveLength(0);
+        const pins = [...body.querySelectorAll("g[data-exit]")];
+        expect(pins.map(p => p.textContent)).toEqual(neighbours);
+        // The two west-side exits only 11.7 m apart must remain distinct, including their 21-unit badges.
+        const coords = pins.map(p => p.getAttribute("transform")!.slice(10, -1).split(" ").map(Number));
+        for (const [i, p] of coords.entries()) for (const q of coords.slice(i + 1)) {
+          expect(Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!)).toBeGreaterThan(21);
+        }
+        expect(body.querySelector("li")?.textContent).toContain(id === "exit-20a" ? "75 m" : "31 m");
+        body.focus();
+        body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        expect(body.hidden).toBe(true);
+        expect(document.activeElement).toBe(button);
+        expect(a.ui.hud.querySelector<HTMLButtonElement>(".reverse-route")!.disabled).toBe(false);
+        expect(a.s.route).toBe(route);
+        expect(state.arrived).toBe(true);
+        expect(stopGuide).not.toHaveBeenCalled();
+        expect(seekGuide).not.toHaveBeenCalled();
+        pose.up -= 5;
+        button.click();
+        expect(body.querySelector("svg")).toBeNull();
+        expect(body.textContent).toBe(note);
+        // A preview replacement at a different connector position cannot inherit a public top-step map.
+        const nodes = bundle.nodes.map(n => n === node ? { ...n, position: { ...n.position, x: n.position.x + 1 } } : n);
+        a.s.loaded = { bundle: { ...bundle, nodes }, baseBundle: bundle };
+        a.renderHud();
+        expect(a.ui.hud.querySelector(".top-step-info")).toBeNull();
+        a.s.loaded = { bundle };
+      }
+      for (const id of ["exit-20c", "exit-18"]) {
+        a.s.destination = bundle.pois.find(p => p.id === id)!;
+        Object.assign(a.explorer as object, { currentMode: "overview" });
+        a.computeRoute();
+        Object.assign(a.explorer as object, { currentMode: "guide" });
+        a.s.activeInstruction = a.s.instructions!.length - 1;
+        a.renderHud();
+        expect(a.ui.hud.querySelector(".top-step-info")).toBeNull();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("relabels a stair endpoint after a swap and when the avatar starts at its node", () => {
     const { a, bundle } = planner("en");
     const actions = a as unknown as { swap(): void; refreshAll(): void };

@@ -44,6 +44,8 @@ describe("Ikebukuro public exit and gate anchors", () => {
     expect(by("exit-20c")).toMatchObject({ kind: "foot", tp: 27.91, label: { ja: "20c番出口（階段下）", en: "Exit 20c (stair foot)" }, short: { ja: "20c↓", en: "20c↓" } });
     expect(by("exit-20a")).toMatchObject({ kind: "exit", tp: 32.794, label: { ja: "20a番出口（最上段）", en: "Exit 20a (top step)" }, short: { ja: "20a", en: "20a" } });
     expect(by("exit-25")).toMatchObject({ kind: "exit", tp: 32.323, label: { ja: "25番出口（最上段）", en: "Exit 25 (top step)" }, short: { ja: "25", en: "25" } });
+    const translated = withPoi("exit-25", { notes: [{ lang: "en", at: "modeled_end", text: "Last tread" }] });
+    expect(surveyAnchors(translated).find(a => a.id === "exit-25")?.label).toEqual(by("exit-25")!.label);
     const originOnly = withPoi("exit-22", { notes: [{ lang: "ja", at: "origin", text: "最上段から出発" }] });
     expect(surveyAnchors(originOnly).find(a => a.id === "exit-22")?.label).toEqual(by("exit-22")!.label);
     expect(by("exit-22")).toMatchObject({ label: { ja: "22番出口", en: "Exit 22" }, short: { ja: "22", en: "22" } });
