@@ -406,7 +406,9 @@ function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    // Grazing angles on Metal need more depth bias for the re-cut floor triangles. At Central 2, -4/-4 was
+    // the smallest tested bias that stopped the rectangular patches while keeping depth testing.
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     // No colour-space step: a ratio, not a colour.
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcAlphaFactor,
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
