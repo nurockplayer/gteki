@@ -30,7 +30,8 @@ describe("street slab underside (V2 effective layer)", () => {
   it("lines the paving's back faces with the B1 soffit on the same triangles, top unchanged", () => {
     const { root, ground, plane, b1 } = scene(new THREE.Vector2(0.6, 0.8));
     const restore = dressShinjukuStreet(root, new THREE.PerspectiveCamera(), "", false)!;
-    const paving = ground.material as THREE.ShaderMaterial;
+    const paving = ground.material;
+    expect(paving).toBeInstanceOf(THREE.ShaderMaterial);
     expect(paving.name).toBe("astra-street-paving");
     expect(paving.side).toBe(THREE.DoubleSide);
     const under = lining(ground)!;
