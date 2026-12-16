@@ -46,6 +46,7 @@ import type { AtlasGate, StoreAtlasPanel } from "./storeAtlasPanel.ts";
 import type { AtlasStore, AtlasText } from "../explorer/storeAtlas.ts";
 import type { LevelPlace, LevelPlaceKind, StationLevelPanel } from "./stationLevelPanel.ts";
 import type { StationLevel } from "../explorer/stationLevels.ts";
+import { levelSectionY } from "../explorer/stationSection.ts";
 // Styles only (the entry button is on screen before the rail's code loads); the panel module itself loads on click.
 import "./stationLevelPanel.css";
 import { storeGateAccess } from "../explorer/storeGates.ts";
@@ -1535,9 +1536,12 @@ export class App {
     this.dropLevelMount(l);
     try {
       l.mount = l.mod!.mountStationLevel(this.explorer.scene, l.bundle, level, detail);
+      // An underground level is drawn in section (the storeys over it cut away); it goes with the highlight.
+      this.explorer.setLevelSection(levelSectionY(level, l.levels));
       return true;
     } catch (error) {
       console.warn("station level overlay failed", error);
+      this.dropLevelMount(l);
       l.place = null;
       l.panel!.setSelected(null);
       if (l.labelsFiltered) this.refreshPoiLabels();
@@ -1721,6 +1725,7 @@ export class App {
   private dropLevelMount(l: LevelsSession): void {
     const mount = l.mount;
     l.mount = null;
+    if (mount) this.explorer.setLevelSection(null);
     try { mount?.dispose(); } catch (error) { console.warn("station level overlay dispose failed", error); }
   }
 

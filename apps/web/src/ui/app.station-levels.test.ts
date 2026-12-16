@@ -10,6 +10,7 @@ import { parseStationFiles, type Edge, type Floor, type Node as GraphNode, type 
 import { createRouter, floorDisplayName, nodeDisplayZ } from "@gteki/navigation";
 import { createSearchIndex } from "@gteki/search";
 import type { StationLevel } from "../explorer/stationLevels.ts";
+import { levelSectionY } from "../explorer/stationSection.ts";
 
 /** Per-test overrides of the level module; null runs the real derivation and overlay. */
 const hooks = vi.hoisted(() => ({
@@ -43,6 +44,7 @@ type ExplorerMock = {
   showRoute: ReturnType<typeof vi.fn>;
   showPois: ReturnType<typeof vi.fn>;
   setPanel: ReturnType<typeof vi.fn>;
+  setLevelSection: ReturnType<typeof vi.fn>;
   currentMode: "overview" | "walk" | "guide";
 };
 type Harness = {
@@ -96,7 +98,7 @@ function app(station = shinjuku): Harness {
   a.explorer = {
     scene: new THREE.Scene(),
     frameAll: vi.fn(), setMinimap: vi.fn(), walkFrom: vi.fn(), clearRoute: vi.fn(), showRoute: vi.fn(),
-    refitOverview: vi.fn(), focusPoints: vi.fn(), showPois: vi.fn(), setPanel: vi.fn(), stopGuide: vi.fn(),
+    refitOverview: vi.fn(), focusPoints: vi.fn(), showPois: vi.fn(), setPanel: vi.fn(), setLevelSection: vi.fn(), stopGuide: vi.fn(),
     setArrivalBeacon: vi.fn(), setRouteQuiet: vi.fn(), setOpeningShot: vi.fn(),
     connectorRoutePaths: () => null, navmeshRoutePaths: () => null, currentMode: "overview",
   } as unknown as ExplorerMock;
@@ -677,6 +679,71 @@ describe("station levels in the shell", () => {
     expect(rail(a)).not.toBeNull();
   });
 
+  it.each(STATIONS)("$key: the deepest level is drawn in section and the top storey is not; every way out drops the cut", async (station) => {
+    const a = app(station);
+    const section = a.explorer.setLevelSection;
+    const show = (level: StationLevel) => floorButtons(a).find((b) => b.dataset.level === level.id)!.click();
+    await openRail(a);
+    expect(section).not.toHaveBeenCalled();
+    const levels = real.stationLevels(station.bundle, "ja");
+    const deep = levels.at(-1)!;
+    const cut = levelSectionY(deep, levels);
+    expect(cut).not.toBeNull();
+    show(deep);
+    expect(section).toHaveBeenLastCalledWith(cut);
+    // A zoomed place keeps the level's cut through the close-up redraw, and back to the whole level.
+    zoomTo(a, deep, placesOn(station.bundle, deep)[0]!.id);
+    expect(section).toHaveBeenLastCalledWith(cut);
+    choosePlace(a, "");
+    expect(section).toHaveBeenLastCalledWith(cut);
+    // The top storey has nothing over it, and All floors shows no level.
+    show(levels[0]!);
+    expect(levelSectionY(levels[0]!, levels)).toBeNull();
+    expect(section).toHaveBeenLastCalledWith(null);
+    show(deep);
+    allFloors(a).click();
+    expect(section).toHaveBeenLastCalledWith(null);
+    // Closing the rail, walking and the planner's entry each take the cut with the highlight.
+    for (const leave of [
+      () => rail(a)!.querySelector<HTMLButtonElement>(".levels-close")!.click(),
+      () => a.onMode("walk"),
+      () => a.ui.panelEntry.click(),
+    ]) {
+      if (!rail(a)) { a.onMode("overview"); await openRail(a); }
+      show(deep);
+      expect(section).toHaveBeenLastCalledWith(cut);
+      leave();
+      expect(a.levels).toBeNull();
+      expect(section).toHaveBeenLastCalledWith(null);
+    }
+    // Every call was a level's own height or null.
+    for (const [y] of section.mock.calls) expect(y === null || y === cut).toBe(true);
+  });
+
+  it("a level whose highlight fails leaves no cut; a route drawn over a cut level drops it", async () => {
+    const a = app();
+    const toast = vi.spyOn(a, "toast").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const section = a.explorer.setLevelSection;
+    const levels = real.stationLevels(shinjuku.bundle, "ja");
+    const [upper, deep] = [levels.at(-2)!, levels.at(-1)!];
+    await openRail(a);
+    floorButtons(a).find((b) => b.dataset.level === deep.id)!.click();
+    expect(section).toHaveBeenLastCalledWith(levelSectionY(deep, levels));
+    hooks.mount = () => { throw new Error("no overlay"); };
+    floorButtons(a).find((b) => b.dataset.level === upper.id)!.click();
+    expect(toast).toHaveBeenCalledWith("階層を開けませんでした", 5000);
+    expect(section).toHaveBeenLastCalledWith(null);
+    hooks.mount = null;
+    floorButtons(a).find((b) => b.dataset.level === deep.id)!.click();
+    expect(section.mock.lastCall?.[0]).not.toBeNull();
+    const pick = (id: string) => shinjuku.bundle.pois.find((p) => p.id === id)!;
+    a.setOrigin({ kind: "poi", poi: pick("poi:exit:1") });
+    a.setDestination(pick("poi:platform:oedo"));
+    expect(a.explorer.showRoute).toHaveBeenCalled();
+    expect(section).toHaveBeenLastCalledWith(null);
+  });
+
   it("a route drawn while a level is shown keeps the rail open on All floors and keeps the route", async () => {
     const a = app();
     const disposed = vi.fn();
@@ -812,6 +879,8 @@ describe("station levels in the shell", () => {
     for (const level of levels) {
       floorButtons(a).find((b) => b.dataset.level === level.id)!.click();
       expect(vi.mocked(mockedMount).mock.lastCall?.[1]).toBe(base);
+      // The section height is the base level's, against the base storeys only.
+      expect(a.explorer.setLevelSection).toHaveBeenLastCalledWith(levelSectionY(level, levels));
       const shown = labelled(a)!;
       expect(shown).not.toBe(expanded);
       expect(shown.nodes).toBe(base.nodes);

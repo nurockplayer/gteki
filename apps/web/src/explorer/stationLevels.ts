@@ -52,6 +52,18 @@ export interface StationLevel {
   hasPaid?: boolean;
   /** The level has at least one unpaid trace (set on every level derived from a bundle). */
   hasUnpaid?: boolean;
+  /** Every member floor is an intermediate landing (set on every level derived from a bundle). */
+  intermediate?: boolean;
+  /**
+   * Renderer height of the storey's main walking surface: its member floors' highest `renderElevationM`, as the
+   * level order uses (set on every level derived from a bundle). Raised landings and stair turns can sit above it.
+   */
+  elevation?: number;
+  /**
+   * The highest renderer y the full-size overlay draws for the level: a vertical tick's top, or LIFT over its
+   * highest trace or anchor (set on every level derived from a bundle).
+   */
+  markTop?: number;
 }
 
 /** Overlay draw order: after the station's transparent shell (0), before the route overlays (5, 20, 21). */
@@ -285,6 +297,15 @@ function levelPoints(level: Built): THREE.Vector3[] {
   return out;
 }
 
+/** The highest y `mountStationLevel` draws at full size: LIFT over traces, ends and anchors, a tick over vertical marks. */
+function levelMarkTop(level: Built): number {
+  let top = -Infinity;
+  for (const t of level.traces) for (const p of t.pts) top = Math.max(top, p.y + LIFT);
+  for (const a of level.anchors) top = Math.max(top, a.at.y + LIFT);
+  for (const v of level.verticals) top = Math.max(top, v.at.y + Math.max(LIFT, SIZE.tick));
+  return top;
+}
+
 function operatorName(bundle: StationBundle, operatorId: string, lang: Lang): string {
   const names = bundle.station.operators.find((o) => o.id === operatorId)?.names ?? [];
   const named = names.find((t) => t.lang === lang) ?? names.find((t) => t.lang === "ja") ?? names[0];
@@ -312,6 +333,9 @@ export function stationLevels(bundle: StationBundle, lang: Lang): StationLevel[]
       vertical: level.verticals.length,
       hasPaid: level.traces.some((t) => t.paid),
       hasUnpaid: level.traces.some((t) => !t.paid),
+      intermediate: level.floors.every((f) => f.intermediate),
+      elevation: level.elevation,
+      markTop: levelMarkTop(level),
     };
   });
 }

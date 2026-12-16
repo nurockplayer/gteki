@@ -49,6 +49,40 @@ const setTargets = (state: ReturnType<typeof cameraStand>, targets: THREE.Object
   state.cameraSides = new Set(targets);
 };
 
+/** fitOverview on a 320x640 phone with a bottom panel (top 275.61) and a configurable top bar; returns where the box centre lands (CSS px y). */
+function overviewCentreY(panelClass: string, w = 320, barHeight = 92): number {
+  const rect = (l: number, t: number, ww: number, hh: number) => ({ left: l, top: t, right: l + ww, bottom: t + hh, width: ww, height: hh });
+  const topbar = { getClientRects: () => [1], getBoundingClientRect: () => rect(0, 0, w, barHeight) };
+  const panel = { classList: { contains: (c: string) => c === panelClass }, getClientRects: () => [1], getBoundingClientRect: () => rect(0, 275.61, w, 364.39) };
+  const host = { getBoundingClientRect: () => rect(0, 0, w, 640), parentElement: { querySelector: (s: string) => (s === ".topbar" ? topbar : null) } };
+  const camera = new THREE.PerspectiveCamera(60, w / 640, 0.1, 2000);
+  const orbit = { target: new THREE.Vector3(), update: vi.fn() };
+  const box = new THREE.Box3(new THREE.Vector3(-155, 25, -179), new THREE.Vector3(172, 36, 179));
+  const state = Object.assign(Object.create(Explorer.prototype), {
+    framed: box, framedPts: null, doorCloseUp: null, viewSize: { w, h: 640 }, host, panelEl: panel, creditEl: null, sheetEl: null, minimapEl: null, mode: "overview", camera, orbit,
+  });
+  (Explorer.prototype as unknown as { fitOverview(this: object): void }).fitOverview.call(state);
+  camera.lookAt(orbit.target);
+  camera.updateMatrixWorld(true);
+  camera.updateProjectionMatrix();
+  return (1 - box.getCenter(new THREE.Vector3()).project(camera).y) * 320;
+}
+
+describe("fitOverview under the top bar", () => {
+  it("moves a phone's overview down only for the open station-levels panel", () => {
+    expect(overviewCentreY("station-levels")).toBeGreaterThan(overviewCentreY("search-panel") + 20);
+  });
+
+  it("fits below a wrapped preview switch when the available band is just under half, but rejects unusable space", () => {
+    expect(overviewCentreY("station-levels", 320, 134)).toBeGreaterThan(overviewCentreY("station-levels") + 10);
+    expect(overviewCentreY("station-levels", 320, 180)).toBeCloseTo(overviewCentreY("search-panel"), 6);
+  });
+
+  it("leaves a desktop-width station-levels panel on the ordinary free area", () => {
+    expect(overviewCentreY("station-levels", 1200)).toBeCloseTo(overviewCentreY("search-panel", 1200), 6);
+  });
+});
+
 const pocket = () => {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1.05, 32, 24), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   mesh.position.copy(followPose(new THREE.Vector3(0, 1.62, 0), 0, -0.12).pivot);

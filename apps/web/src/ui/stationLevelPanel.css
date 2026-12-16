@@ -46,6 +46,17 @@
   .app[data-mode="overview"][data-panel="folded"]:not(.cold-opening, .atlas-open):has(.station-levels-entry[aria-expanded="true"])
     :is(.panel-entry, .store-atlas-entry, .station-levels-entry) { display: none; }
 }
+/* Phones, levels OPEN (same trigger as above): the demo rail launcher above the legend and the layer-preview row step
+   aside, giving the map the rows back. The preview stays identified: a preview that is on (data-on="1", set in app.ts)
+   keeps its indicator, with a smaller label and a 36px target; an inactive one (data-on="0") has nothing to say. Station switch, language, menu, accessibility and notices are untouched, and
+   both return as soon as the entry is no longer expanded. */
+@media (max-width: 720px) {
+  .app[data-mode="overview"]:not(.cold-opening, .atlas-open):has(.station-levels-entry[aria-expanded="true"]) {
+    & .hud .rail-launch { display: none; }
+    & .layer-preview[data-on="0"] { display: none; }
+    & .layer-preview[data-on="1"] { min-height: 36px; font-size: 11px; line-height: 1.2; }
+  }
+}
 /* Narrow phones, overview + folded only: the row must fit and never cut a target off. Store floors and Levels keep
    their glyph only (names stay as accessible names, visually hidden); Search stays compact but readable. */
 @media (max-width: 420px) {

@@ -42,6 +42,8 @@ import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
 import { CAT_RAISE_AIM, CAT_SCALE, collectOpeningClips, setOpeningNearClip, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, STAIR_HEAD_DESCENT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stairDescentAim, stepAvatarFade, stepSlope, steerYaw, viewDirection, type CameraHold, type SlopeState } from "./followCamera.ts";
 import { OverviewLook } from "./overviewLook.ts";
+import { OverviewCompass, stopOrbitGlide } from "./overviewCompass.ts";
+import { LevelSection, hideSectionFixtures, restoreSectionFixtures, sectionFixtures } from "./stationSection.ts";
 import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, pointsBounds, routablePoints, screenBox, type ViewRect } from "./overviewFraming.ts";
 import { DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem, type LabelClass } from "./labelDeclutter.ts";
 import { collectIdentityBoards, identityBoardObjects, identityFront, identityNameBehind, identityNameCentre, identityNameCorners, identityNameSamples, identityRegionRect, intersectsRect, protectIdentityChip, withinObject, type IdentityBoard, type ScreenRect } from "./identityBoards.ts";
@@ -369,6 +371,16 @@ export class Explorer {
   private readonly world = new THREE.Group();
   private readonly overlays = new THREE.Group();
   private readonly routeGroup = new THREE.Group();
+  /**
+   * The selected underground level's section height (stationSection.ts, 2026-12-16 JST), cut only in the overview
+   * of the station load it was set for; null for none. The route hides for the cut draw when it would cross it.
+   */
+  private sectionY: number | null = null;
+  private sectionGeneration = -1;
+  private readonly section = new LevelSection();
+  private readonly sectionRouteBox = new THREE.Box3();
+  private sectionRouteKey: THREE.Object3D | null = null;
+  private sectionRouteTop = -Infinity;
   private readonly poiGroup = new THREE.Scene();
   private walkable: THREE.Object3D[] = [];
   /** Meshes actually ray-tested for ground, walls and the follow camera (see explorerTargets). */
@@ -593,6 +605,10 @@ export class Explorer {
   /** The route sheet: a full-width bottom sheet on a phone, so the overview keeps clear of it there (#385). */
   private sheetEl: HTMLElement | null = null;
   private minimapEl: HTMLElement | null = null;
+  /** The overview compass and scale (overviewCompass.ts); null in headless fixtures and after dispose. */
+  private compass: OverviewCompass | null = null;
+  /** A QA capture holds the automatic frames (holdFrames): the compass steps aside. */
+  private framesHeld = false;
   private minimapSigns: { mesh: THREE.Object3D; corners: THREE.Vector3[]; face: FaceEligibility }[] = [];
   private minimapSignRects: YieldRect[] = [];
   private minimapYieldState = { lastOverlap: -Infinity };
@@ -664,7 +680,27 @@ export class Explorer {
     this.orbit.screenSpacePanning = false;
     // Any user orbit, pan or zoom ends automatic refitting on resize.
     // A door close-up's cutaway near plane goes with it (its POI hush stays until another framing or mode).
-    this.orbit.addEventListener("start", () => { this.framed = null; this.framedPts = null; this.resetCloseUpNear(); });
+    this.orbit.addEventListener("start", () => { this.framed = null; this.framedPts = null; this.resetCloseUpNear(); this.compass?.cancelReset(); });
+    // The overview compass follows the orbit camera: it redraws only when the camera moves or the view changes.
+    this.orbit.addEventListener("change", () => this.compass?.refresh());
+    this.compass = new OverviewCompass(host, {
+      camera: this.camera,
+      target: this.orbit.target,
+      viewSize: this.viewSize,
+      gate: () => ({
+        overview: this.mode === "overview",
+        ready: this.phase === "ready",
+        realStation: this.stationScene !== null && this.sceneError === null && (this.station?.key === "shinjuku" || this.station?.key === "ikebukuro"),
+        held: this.framesHeld,
+      }),
+      reducedMotion: () => this.reducedMotion,
+      // An auto-framed overview's orbit target is offset to fit the free rect: the framed bounds' centre is the station.
+      frameCenter: (out) => { if (!this.framed) return false; this.framed.getCenter(out); return true; },
+      // A north reset is the visitor's own camera move, like a drag: automatic refits and a close-up's cutaway end.
+      takeOver: () => { this.framed = null; this.framedPts = null; this.resetCloseUpNear(); stopOrbitGlide(this.orbit); },
+      updateOrbit: () => { this.orbit.update(); },
+      onLayout: () => { this.declutterDirty = true; },
+    });
 
     this.catVerbBar = this.previewNext && this.catAvatar ? this.buildCatVerbBar() : null;
     this.input = new Input(this.renderer.domElement, host, this.catVerbBar ? (event) => {
@@ -753,9 +789,21 @@ export class Explorer {
     };
   }
 
+  /**
+   * Cut the overview's scene draw at world height `y` (a level's `levelSectionY`), or drop the cut for null. Render
+   * only and for the current station load alone: a station change, another mode or a refusing camera guard draws
+   * the plain view, and the camera's own projection is back before labels, picking and the orbit run.
+   */
+  setLevelSection(y: number | null): void {
+    this.sectionY = y !== null && Number.isFinite(y) ? y : null;
+    this.sectionGeneration = this.loadGeneration;
+  }
+
   /** QA-only: stop automatic frames while a capture explicitly renders its camera. */
   holdFrames(hold: boolean): void {
     this.renderer.setAnimationLoop(hold ? null : this.animate);
+    this.framesHeld = hold;
+    this.compass?.sync();
   }
 
   /** QA-only: render exactly one displayed frame while automatic frames are held. */
@@ -1964,6 +2012,7 @@ export class Explorer {
     this.overviewLook.set(this.scene, this.world, this.mode === "overview");
     this.stepsPaused = false;
     this.phase = "ready";
+    this.compass?.sync();
     return true;
   }
 
@@ -2074,6 +2123,7 @@ export class Explorer {
     this.framedPts = null;
     this.setDoorCloseUp(null);
     this.walkable = [];
+    this.compass?.sync();
     this.colliders = [];
     this.cameraBlockers = [];
     this.groundTargets = [];
@@ -2131,6 +2181,8 @@ export class Explorer {
   frameAll(box?: THREE.Box3, closeUp?: { center: THREE.Vector3; radius: number; offset: THREE.Vector3 }): void {
     const b = (box ?? this.routableBox ?? this.contextBox()).clone();
     if (b.isEmpty()) b.set(new THREE.Vector3(-50, -10, -50), new THREE.Vector3(50, 10, 50));
+    // A new framing replaces a north reset still under way.
+    this.compass?.cancelReset();
     this.setMode("overview");
     this.framed = b;
     // A store-door close-up (2026-12-16 JST) lives only with this box: any other framing drops its direction.
@@ -2294,6 +2346,23 @@ export class Explorer {
     return Math.min(this.viewSize.h, Math.max(0, host.bottom - Math.max(host.top, p.top)));
   }
 
+  /**
+   * Phone overview with the station-levels panel open: the free area also starts under the top bar (measured
+   * now, plus 4 px), so a selected place's label is not decluttered by the bar or compass. Width is unchanged;
+   * any other panel, a desktop width, a hidden panel or no top bar leaves `free` as is, and so does a band that
+   * would keep under 96 px for the map, e.g. a short viewport.
+   */
+  private belowTopbar(free: ViewRect): ViewRect {
+    const el = this.panelEl;
+    if (this.viewSize.w > PHONE_MAX_PX || this.mode !== "overview" || !el?.classList.contains("station-levels") || el.getClientRects().length === 0) return free;
+    const bar = this.host.parentElement?.querySelector<HTMLElement>(".topbar");
+    if (!bar || bar.getClientRects().length === 0) return free;
+    const inset = Math.max(0, bar.getBoundingClientRect().bottom - this.host.getBoundingClientRect().top) + 4;
+    const y = Math.max(free.y, inset);
+    const bottom = free.y + free.h;
+    return bottom - y >= 96 ? { ...free, y, h: bottom - y } : free;
+  }
+
   /** Put the camera on the fit of `framed` for the current aspect, inside the panel-free area. */
   private fitOverview(): void {
     if (!this.framed) return;
@@ -2306,7 +2375,7 @@ export class Explorer {
     if (this.doorCloseUp?.box === this.framed && w > 0 && h > 0) { this.fitCloseUp(this.doorCloseUp, free); return; }
     const pose = frameBounds(
       this.framed,
-      { fovDeg: this.camera.fov, aspect: this.camera.aspect, near: this.camera.near, viewport: { w, h }, free, points: this.framedPts ?? undefined, minViewportShare: share },
+      { fovDeg: this.camera.fov, aspect: this.camera.aspect, near: this.camera.near, viewport: { w, h }, free: this.belowTopbar(free), points: this.framedPts ?? undefined, minViewportShare: share },
       undefined,
       OVERVIEW_OFFSET,
     );
@@ -2433,6 +2502,7 @@ export class Explorer {
     this.overviewLook.set(this.scene, this.world, mode === "overview");
     this.events.onMode?.(mode);
     this.updateGreyboxLegend();
+    this.compass?.sync();
   }
 
   get firstPersonOn(): boolean {
@@ -3557,6 +3627,9 @@ export class Explorer {
       blocked = rects.map((q) => ({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top }));
       const credit = this.creditInset(host);
       if (credit > 0) blocked.push({ x0: 0, y0: vh - credit, x1: vw, y1: vh });
+      // Nor under the overview compass, which would take their taps.
+      const compass = overview ? this.compass?.blockedRect() : null;
+      if (compass) blocked.push(compass);
     }
     const p = new THREE.Vector3();
     const shopBayRegions: ScreenRect[] = [];
@@ -3891,6 +3964,8 @@ export class Explorer {
     if (this.mode === "overview") this.fitOverview();
     // A new aspect brings other labels on screen without the camera moving.
     this.labelSweep.invalidate(this.poiLabels.length);
+    // A new size moves the compass and rescales its bar, with or without a refit.
+    this.compass?.sync();
   }
 
   /**
@@ -4070,6 +4145,7 @@ export class Explorer {
     };
     const skinned = first ? [this.world, root] : added.filter(underWorld);
     this.astraBusy = true;
+    this.sectionFixtureCache = null;
     try {
       if (skinned.length && (station === "shinjuku" || station === "ikebukuro")) {
         this.astraRestore.push(...runAstraDressers({ root, camera: this.camera, station, search: location.search, highQuality: this.qualityLevel !== "low" }));
@@ -4098,6 +4174,7 @@ export class Explorer {
     this.astraState?.restore();
     this.astraState = null;
     this.astraPending = [];
+    this.sectionFixtureCache = null;
   }
 
   private render(dt: number): void {
@@ -4110,11 +4187,43 @@ export class Explorer {
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
     if (this.astraSkin && this.astraPending.length) this.skinStation();
-    if (this.composer) this.composer.render(dt);
-    else if (this.astraFilm) this.astraFilm(this.scene);
-    else this.renderer.render(this.scene, this.camera);
+    // A level section clips this scene draw only; a route that would cross the cut is hidden for it, never cut short.
+    const cut = this.sectionY !== null && this.mode === "overview" && this.sectionGeneration === this.loadGeneration ? this.sectionY : null;
+    const sectioned = cut !== null && this.section.begin(this.camera, cut);
+    const hideRoute = sectioned && cut !== null && this.routeGroup.visible && this.routeCrossesSection(cut);
+    if (hideRoute) this.routeGroup.visible = false;
+    let hiddenFixtures: THREE.Object3D[] = [];
+    try {
+      if (sectioned) {
+        let cache = this.sectionFixtureCache;
+        if (!cache || cache.generation !== this.loadGeneration) {
+          cache = this.sectionFixtureCache = { generation: this.loadGeneration, objects: sectionFixtures(this.scene) };
+        }
+        hiddenFixtures = hideSectionFixtures(cache.objects);
+      }
+      if (this.composer) this.composer.render(dt);
+      else if (this.astraFilm) this.astraFilm(this.scene);
+      else this.renderer.render(this.scene, this.camera);
+    } finally {
+      restoreSectionFixtures(hiddenFixtures);
+      if (hideRoute) this.routeGroup.visible = true;
+      if (sectioned) this.section.end();
+    }
     this.updateLabels(dt);
     this.labels.render(this.poiGroup, this.camera);
+  }
+
+  /** Astra luminaires hidden during a section draw, found once per station load and dressing pass (never per frame). */
+  private sectionFixtureCache: { generation: number; objects: THREE.Object3D[] } | null = null;
+
+  /** Whether any part of the drawn route (ribbons, glow, bands, beacons) reaches above `cut`; measured once per route. */
+  private routeCrossesSection(cut: number): boolean {
+    const first = this.routeGroup.children[0] ?? null;
+    if (first !== this.sectionRouteKey) {
+      this.sectionRouteKey = first;
+      this.sectionRouteTop = first ? this.sectionRouteBox.setFromObject(this.routeGroup).max.y : -Infinity;
+    }
+    return this.sectionRouteTop > cut;
   }
 
   private updateMinimapYield(t: number): void {
@@ -4217,6 +4326,8 @@ export class Explorer {
       }
     }
 
+    // The compass re-places itself after a shell change and writes a north reset's pose for the orbit update below.
+    this.compass?.step(dt);
     if (this.mode === "overview") this.orbit.update();
     else if (this.exitWarmupGeneration !== this.loadGeneration) {
       if (this.mode === "walk") this.stepWalk(dt);
@@ -5513,6 +5624,9 @@ export class Explorer {
 
   dispose(): void {
     this.disposed = true;
+    this.sectionFixtureCache = null;
+    this.compass?.dispose();
+    this.compass = null;
     this.occluderResize?.disconnect();
     this.occluderResize = null;
     this.removeAudioUnlock();
