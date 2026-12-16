@@ -50,7 +50,8 @@ describe("station geometry lifetime", () => {
     // #645 step 2c: lift-door clearances split two restricted boundaries (+5,184 B); the shaft-geometry
     // cut of the join:/return: pieces inside a stop square then removes 44,592 B.
     // B2 lift clearance (2026-12-16 JST): +28,840 B across the same 128 live geometries.
-    expect(result.bytes).toBe(17458086);
+    // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column: +4,226 B (17,458,086 -> 17,462,312).
+    expect(result.bytes).toBe(17462312);
     // #49 retains two clipped render-only shell batches: +217,498 B and +5,055 triangles
     // after #316 stopped letting surfaces below the runs suppress the shell.
     // #789 updates the expected buffers for the repaired display heights; the
@@ -66,7 +67,8 @@ describe("station geometry lifetime", () => {
     // #2030 (2026-12-07 JST): fit the B3 guard frames and their signs around the escalator newels.
     // 2026-12-16 JST: gate-cabinet.ts replaces four rows of simple boxes: +117,600 B (17,311,646 -> 17,429,246),
     // independently measured +1,680 triangles across both tiers. tachi-run: retired 66679, retained 0, live 128.
-    expect(result.geometryHash).toBe("e8fb584a815877a90d6777e8de842089a2636701dee5da1bac9325af67718e66");
+    // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column. tachi-run: retired 66744, retained 0, live 128 (previous hash e8fb584a…).
+    expect(result.geometryHash).toBe("6296eb1e180d8af1f8e353fe6f1bbc28207be4e05f87d8f83f6dcd4a4a7349ff");
   }, 60_000);
 
   // #968: no closure defined inside assembleScene is reachable from the returned scene, so its scope (the

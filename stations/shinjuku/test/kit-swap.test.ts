@@ -92,23 +92,26 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // 2026-12-16 JST: the measured Shinjuku B2 B022 opening changes only B2 geometry. geometryDigest (d375ed30…),
 // listsDigest (6c74e269…), nodesDigest (435122e6…), bytes (17,430,374) and walls (14,855) below are updated
 // from the earlier gate-cabinet values; appearance, textures, meshes and the other counts are unchanged.
+// 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column: geometryDigest (f7a70f9e…),
+// bytes (17,459,214), listsDigest (72720e00…) and walls (14,870) below are updated from the earlier values;
+// appearance, nodes, textures, meshes and the other counts are unchanged.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "f7a70f9e7a8edf4c50ed55a7744fb7337d2c314e35f31614bfdd2717dda7b30b",
+    "geometryDigest": "edd638e9a777a0536e14a364ba15ae64fd29ea8ed7500410a98edea2d3fca0b0",
     "appearanceDigest": "11be0466e83497f0111b5fa6228344fafc01a7d1a85ec920a4c03dd2778af599",
     // The root records the unpaid lift riding line separately from its stationary cabin centre.
     "nodesDigest": "777d728070d02a4bf9a8c7c4950312d5ce84d305b1232833850145c5c2e1dc22",
     "texturesDigest": "cf67a496193496c011e9a641bec0c6c7af4b8db3430f51c678ade315b856a312",
     "meshes": 108,
-    "bytes": 17459214
+    "bytes": 17463440
   },
   "lists": {
-    "listsDigest": "72720e00a5f29d1e2b6f1c7c213b3f2c5db2abc1fba4d3a8a3453659ef60fa5e",
+    "listsDigest": "cee8120173e644191a5bc909ccc28e048a13a5faa79152d85dfa1f0c069d826e",
     "counts": {
       "walkable": 442,
       "colliders": 2,
       "cameraBlockers": 13,
-      "walls": 14870
+      "walls": 14877
     }
   }
 };

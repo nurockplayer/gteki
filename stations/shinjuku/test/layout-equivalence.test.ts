@@ -28,6 +28,7 @@ describe("layout equivalence", () => {
     // #1667 fits the Exit 1 shaft enclosure to the B1 partition.
     // 2026-12-16 JST: the measured Shinjuku B2 B022 opening moves the physical layout hash only through B2
     // (previous hash 283f4c01…); no other level changed.
-    expect(digest).toBe("60c7c16bb994e900e1055a904a855ad47489467363aac27bcdafb850e639e398");
+    // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column (previous hash 60c7c16b…).
+    expect(digest).toBe("fce1156d235acf9b22252506a69f23fd2a8e18d3b42e20a62888be97deaa2521");
   });
 });
