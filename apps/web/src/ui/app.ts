@@ -20,6 +20,7 @@ import { coverageText, initialLang, pick, strings, type Lang } from "../i18n.ts"
 import { HOURS_STALE_DAYS, hoursStale, printedHours } from "../hours.ts";
 import { loadHolidays, openNow } from "../openNow.ts";
 import { listStations, PRIVATE_BUILD, StationLoadError, type LoadedStation, type StationEntry } from "../registry.ts";
+import { farePassThroughView } from "./farePassThroughText.ts";
 import { noPathView } from "../noPath.ts";
 import { isUnlocatedShop, noRouteText, poiNoteText } from "./noRouteText.ts";
 import { unverifiedSources } from "./unverifiedSteps.ts";
@@ -2809,7 +2810,8 @@ export class App {
     const t = this.t;
     if (!r.ok) {
       const card = el("div", "card no-route");
-      const view = r.reason === "no_path" && this.s.noPath ? noPathView(t, this.s.noPath) : null;
+      const view = farePassThroughView(t, this.s.lang, r, this.s.noPath)
+        ?? (r.reason === "no_path" && this.s.noPath ? noPathView(t, this.s.noPath) : null);
       const tieStatus = this.stepFreeTieStatus();
       card.append(el("h2", undefined, t.noRoute), el("p", undefined, view?.text ?? noRouteText(t, r, this.s.destination)));
       if (tieStatus && tieStatus !== "stepFreeTie") card.append(el("p", "entrance-unverified", t.merchant[tieStatus]));
