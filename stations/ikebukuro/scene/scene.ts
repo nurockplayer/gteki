@@ -474,6 +474,62 @@ function splitPortals(THREE: ThreeNS, mesh: THREE_NS.Mesh, routes: [THREE_NS.Vec
 /** Door triangles in world space, minus every door panel (connected by shared vertices) a route segment
  * crosses at walking height. */
 function solidDoors(THREE: ThreeNS, mesh: THREE_NS.Mesh, routes: [THREE_NS.Vector3, THREE_NS.Vector3][]): THREE_NS.BufferGeometry {
+  const { arr, isOpen } = openPanels(THREE, mesh, routes);
+  const out: number[] = [];
+  for (let t = 0; t < arr.length / 9; t++) if (!isOpen(t)) out.push(...arr.slice(t * 9, t * 9 + 9));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(out, 3));
+  return geo;
+}
+
+/** Verified graph edges as renderer-space segments; `ids` narrows them to those edges. */
+function verifiedSegments(toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3, ids?: readonly string[]) {
+  return (graph as { edges: { id: string; verification: string; geometry: { x: number; y: number; z: number }[] }[] }).edges
+    .filter((e) => e.verification === "verified" && (!ids || ids.includes(e.id)))
+    .flatMap((e) => e.geometry.slice(1).map((b, i): [THREE_NS.Vector3, THREE_NS.Vector3] => [toRenderer(e.geometry[i]!.x, e.geometry[i]!.y, e.geometry[i]!.z), toRenderer(b.x, b.y, b.z)]));
+}
+
+/**
+ * Verified edges whose doorway panels are drawn open, not only walked through (2026-12-16 JST). Exit 18's flight
+ * passes two surveyed PLATEAU doorways (ubld_6115731d rooms 1-2 and 2-3, one Door face per room side, see
+ * shop_openings.json). solidDoors already leaves all four faces out of the walker and camera colliders, but the lit
+ * shopfront material still drew them across the passage, and the follow camera sat inside the second one.
+ */
+export const OPEN_DOORWAY_EDGES: readonly string[] = ["w_n__x18"];
+
+/**
+ * Visual only: drop from the drawn `doors` meshes exactly the panels the colliders leave open for `edgeIds` (the same
+ * solidDoors test on the same verified segments, so never a panel the walker cannot pass). Colliders, bakes, other
+ * panels and the GLB stay as they are. disposePortalCuts restores the surveyed geometry; call it before the GLB's.
+ * `reveal` is the doorwayReveal geometry of the opened panels (also in `geometries`, so freed with the cut).
+ */
+export function openRouteDoorways(THREE: ThreeNS, doors: readonly THREE_NS.Mesh[],
+  toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3, edgeIds = OPEN_DOORWAY_EDGES): PortalCutResources & { reveal: THREE_NS.BufferGeometry | null } {
+  const res: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
+  const routes = verifiedSegments(toRenderer, edgeIds);
+  const panels = new Map<string, number[]>();
+  for (const [mi, m] of doors.entries()) {
+    const { arr, isOpen, panel } = openPanels(THREE, m, routes);
+    const src = m.geometry, idx = src.index, keep: number[] = [];
+    for (let t = 0; t < arr.length / 9; t++) {
+      if (!isOpen(t)) for (let k = 0; k < 3; k++) keep.push(idx ? idx.getX(t * 3 + k) : t * 3 + k);
+      else { const key = `${mi}:${panel(t)}`; panels.set(key, [...panels.get(key) ?? [], ...arr.slice(t * 9, t * 9 + 9)]); }
+    }
+    if (keep.length * 3 === arr.length) continue;
+    const g = src.clone();
+    g.setIndex(keep);
+    res.originals.set(m, { geometry: src, material: m.material });
+    res.geometries.push(g);
+    m.geometry = g;
+  }
+  const reveal = doorwayReveal(THREE, [...panels.values()]);
+  if (reveal) res.geometries.push(reveal);
+  return { ...res, reveal };
+}
+
+/** World-space triangles of a door or window mesh, and whether triangle t's panel (triangles joined by shared
+ * vertices) is crossed by a route segment at walking height. */
+function openPanels(THREE: ThreeNS, mesh: THREE_NS.Mesh, routes: [THREE_NS.Vector3, THREE_NS.Vector3][]) {
   mesh.updateWorldMatrix(true, false);
   const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
   const src = g.attributes.position!;
@@ -524,11 +580,116 @@ function solidDoors(THREE: ThreeNS, mesh: THREE_NS.Mesh, routes: [THREE_NS.Vecto
       }
     }
   }
-  const out: number[] = [];
-  for (let t = 0; t < tris; t++) if (!open.has(find(t))) out.push(...arr.slice(t * 9, t * 9 + 9));
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(out, 3));
-  return geo;
+  return { arr, isOpen: (t: number) => open.has(find(t)), panel: find };
+}
+
+type Chain = { p: number[]; s: number }[];
+
+/**
+ * Finish for the wall depth an open doorway exposes (2026-12-16 JST). PLATEAU models each room as its own shell,
+ * so a doorway between two rooms is two Door faces, one per room, a wall's depth apart, with no floor, jamb or
+ * head between them: open, that depth read as pure black. Each opened face is paired with the parallel opened face
+ * across the wall (5–50 cm, same base, overlapping span) and the two surveyed outlines are joined: a sill plate
+ * between their bottom edges, and jamb/soffit lining ruled between the rest of the outlines (side, head, side),
+ * matched by side height and by position along the head. Every vertex is an outline point of a surveyed face, so
+ * both clear openings stay exactly as surveyed: where the faces differ (a stepped head, a wider far face) the
+ * lining splays between them instead of narrowing either. Group 0 is the sill, group 1 the lining. Null if no pair.
+ */
+function doorwayReveal(THREE: ThreeNS, panels: number[][]): THREE_NS.BufferGeometry | null {
+  const faces = panels.map((p) => {
+    const v = new Map<string, number[]>(), seen = new Map<string, number>();
+    let nx = 0, nz = 0;
+    for (let o = 0; o < p.length; o += 9) {
+      const k = [0, 1, 2].map((i) => { const q = p.slice(o + i * 3, o + i * 3 + 3), key = q.map((x) => x.toFixed(3)).join(); v.set(key, q); return key; });
+      for (let e = 0; e < 3; e++) { const key = [k[e]!, k[(e + 1) % 3]!].sort().join("|"); seen.set(key, (seen.get(key) ?? 0) + 1); }
+      const ax = p[o + 3]! - p[o]!, ay = p[o + 4]! - p[o + 1]!, az = p[o + 5]! - p[o + 2]!;
+      const bx = p[o + 6]! - p[o]!, by = p[o + 7]! - p[o + 1]!, bz = p[o + 8]! - p[o + 2]!;
+      const cx = ay * bz - az * by, cz = ax * by - ay * bx, sign = nx * cx + nz * cz < 0 ? -1 : 1;
+      nx += sign * cx; nz += sign * cz;
+    }
+    const len = Math.hypot(nx, nz), adj = new Map<string, string[]>(), pts = [...v.values()];
+    for (const [e, n] of seen) if (n === 1) { const [a, b] = e.split("|") as [string, string]; adj.set(a, [...adj.get(a) ?? [], b]); adj.set(b, [...adj.get(b) ?? [], a]); }
+    return { v, adj, n: [nx / len, nz / len] as const, y0: Math.min(...pts.map((q) => q[1]!)), mx: pts.reduce((s, q) => s + q[0]!, 0) / pts.length, mz: pts.reduce((s, q) => s + q[2]!, 0) / pts.length };
+  }).filter((f) => Number.isFinite(f.n[0]));
+  type Face = (typeof faces)[number];
+  const span = (f: Face, t: readonly number[]) => { const u = [...f.v.values()].map((q) => q[0]! * t[0]! + q[2]! * t[1]!); return [Math.min(...u), Math.max(...u)] as const; };
+  // Bottom-left corner up the side, along the head and down to bottom-right, as s: side 0-1, head 1-2, side 2-3.
+  const chain = (f: Face, t: readonly number[]): Chain | null => {
+    const u = (k: string) => f.v.get(k)![0]! * t[0]! + f.v.get(k)![2]! * t[1]!, low = (k: string) => f.v.get(k)![1]! - f.y0 < 0.01;
+    const bottom = [...f.adj.keys()].filter(low);
+    if (!bottom.length) return null;
+    const start = bottom.reduce((a, b) => (u(b) < u(a) ? b : a)), end = bottom.reduce((a, b) => (u(b) > u(a) ? b : a));
+    const path = [start];
+    for (let prev = "", cur = start; path.length <= f.adj.size;) {
+      const next = f.adj.get(cur)!.find((k) => k !== prev && (cur !== start || !low(k)));
+      if (!next) return null;
+      prev = cur; cur = next; path.push(cur);
+      if (low(cur)) break;
+    }
+    if (path.at(-1) !== end) return null;
+    const q = path.map((k) => ({ p: f.v.get(k)!, u: u(k) })), u0 = q[0]!.u, u1 = q.at(-1)!.u;
+    let a = 0, b = q.length - 1;
+    while (a + 1 < q.length && Math.abs(q[a + 1]!.u - u0) < 0.01) a++;
+    while (b - 1 > 0 && Math.abs(q[b - 1]!.u - u1) < 0.01) b--;
+    const hl = q[a]!.p[1]! - f.y0, hr = q[b]!.p[1]! - f.y0;
+    if (a >= b || hl < 0.5 || hr < 0.5 || u1 - u0 < 0.5) return null;
+    return q.map((c, k) => ({ p: c.p, s: k <= a ? (c.p[1]! - f.y0) / hl : k >= b ? 3 - (c.p[1]! - f.y0) / hr : 1 + (c.u - u0) / (u1 - u0) }));
+  };
+  const out: number[][] = [[], []];
+  const tri = (g: number, a: number[], b: number[], c: number[]) => {
+    const e = [0, 1, 2].map((i) => b[i]! - a[i]!), f = [0, 1, 2].map((i) => c[i]! - a[i]!);
+    if (Math.hypot(e[1]! * f[2]! - e[2]! * f[1]!, e[2]! * f[0]! - e[0]! * f[2]!, e[0]! * f[1]! - e[1]! * f[0]!) > 2e-6) out[g]!.push(...a, ...b, ...c);
+  };
+  const at = (c: Chain, k: number, s: number) => {
+    const a = c[Math.max(k - 1, 0)]!, b = c[Math.min(k, c.length - 1)]!, f = b.s - a.s > 1e-9 ? (s - a.s) / (b.s - a.s) : 0;
+    return a.p.map((x, i) => x + (b.p[i]! - x) * f);
+  };
+  const cands: [number, number, number][] = [];
+  for (let i = 0; i < faces.length; i++) for (let j = i + 1; j < faces.length; j++) {
+    const fi = faces[i]!, fj = faces[j]!, [nx, nz] = fi.n, t = [-nz, nx];
+    if (Math.abs(nx * fj.n[0] + nz * fj.n[1]) < 0.99 || Math.abs(fi.y0 - fj.y0) > 0.05) continue;
+    const d = Math.abs((fj.mx - fi.mx) * nx + (fj.mz - fi.mz) * nz), [a0, a1] = span(fi, t), [b0, b1] = span(fj, t);
+    if (d >= 0.05 && d <= 0.5 && Math.min(a1, b1) - Math.max(a0, b0) >= 0.5 * Math.min(a1 - a0, b1 - b0)) cands.push([d, i, j]);
+  }
+  const used = new Set<number>();
+  let pairs = 0;
+  for (const [, i, j] of cands.sort((a, b) => a[0] - b[0])) {
+    if (used.has(i) || used.has(j)) continue;
+    const t = [-faces[i]!.n[1], faces[i]!.n[0]], A = chain(faces[i]!, t), B = chain(faces[j]!, t);
+    if (!A || !B) continue;
+    used.add(i).add(j); pairs++;
+    tri(0, A[0]!.p, A.at(-1)!.p, B.at(-1)!.p); tri(0, A[0]!.p, B.at(-1)!.p, B[0]!.p);
+    const S: number[][][] = [];
+    for (let x = 0, y = 0; x < A.length || y < B.length;) {
+      const sa = A[x]?.s ?? Infinity, sb = B[y]?.s ?? Infinity;
+      if (Math.abs(sa - sb) < 1e-6) S.push([A[x++]!.p, B[y++]!.p]);
+      else if (sa < sb) S.push([A[x++]!.p, at(B, y, sa)]);
+      else S.push([at(A, x, sb), B[y++]!.p]);
+    }
+    for (let k = 1; k < S.length; k++) { tri(1, S[k - 1]![0]!, S[k]![0]!, S[k]![1]!); tri(1, S[k - 1]![0]!, S[k]![1]!, S[k - 1]![1]!); }
+  }
+  if (!pairs) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute([...out[0]!, ...out[1]!], 3));
+  g.addGroup(0, out[0]!.length / 3, 0);
+  g.addGroup(out[0]!.length / 3, out[1]!.length / 3, 1);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  g.userData.pairs = pairs;
+  return g;
+}
+
+/**
+ * Sill plate and lining for doorwayReveal, in the station's own stainless: the column kick plates' brushed steel
+ * (materials.ts COLUMN_CLAD: linear 0.50/0.53/0.57, metalness 0.8, roughness ~0.35, env ~1.2), and its darker
+ * top-edge tone for the trodden sill. The reveal has no lightmap UVs, so it reads by the shared environment
+ * reflection like other stainless details, never by a new light or emission. Both faces drawn.
+ */
+export function doorwayRevealMaterials(THREE: ThreeNS, env: THREE_NS.Texture | null): THREE_NS.MeshStandardMaterial[] {
+  const steel = (r: number, g: number, b: number, roughness: number) => new THREE.MeshStandardMaterial({
+    color: new THREE.Color(r, g, b), metalness: 0.8, roughness, envMap: env, envMapIntensity: 1.2, side: THREE.DoubleSide,
+  });
+  return [steel(0.36, 0.38, 0.41, 0.42), steel(0.5, 0.53, 0.57, 0.35)];
 }
 
 /** Raycast-only world-space batches per face side, source and role. The explorer's triangle BVH
@@ -699,9 +860,7 @@ export function assembleCollision(
   const walkable: THREE_NS.Object3D[] = [];
   const colliders: THREE_NS.Object3D[] = [];
   const extra: THREE_NS.Mesh[] = [];
-  const routeSegments = (graph as { edges: { verification: string; geometry: { x: number; y: number; z: number }[] }[] }).edges
-    .filter((e) => e.verification === "verified")
-    .flatMap((e) => e.geometry.slice(1).map((b, i): [THREE_NS.Vector3, THREE_NS.Vector3] => [toRenderer(e.geometry[i]!.x, e.geometry[i]!.y, e.geometry[i]!.z), toRenderer(b.x, b.y, b.z)]));
+  const routeSegments = verifiedSegments(toRenderer);
   const meshesByRole = new Map<string, THREE_NS.Mesh[]>();
   gltfScene.traverse((obj) => {
     const m = obj as THREE_NS.Mesh;
@@ -1078,6 +1237,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     enuToRenderer: ctx.enuToRenderer,
     fenceCollider: fences.collider,
   });
+  // After the colliders are built from the surveyed panels; central-kit's later door cut stacks on top of this one.
+  const doorways = openRouteDoorways(THREE, meshesByRole.get("doors") ?? [], toRenderer);
   const floors = attachSurfaceData(THREE, meshesByRole);
   measure("collisionAndSurfaceData");
   root.add(gltf.scene, ...extra);
@@ -1227,6 +1388,15 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     m.envMap = env;
     // Brushed-steel escalators need visible reflections: the baked lightmap only lights the diffuse part.
     m.envMapIntensity = ENV_INTENSITY[role] ?? 0.2;
+  }
+  // The open doorways' sill and lining (doorwayReveal), freed with their cut.
+  if (doorways.reveal) {
+    const reveal = new THREE.Mesh(doorways.reveal, doorwayRevealMaterials(THREE, env));
+    doorways.materials.push(...reveal.material);
+    reveal.name = "doorway_reveal";
+    reveal.userData.gteki_role = "doorway_reveal";
+    reveal.matrixAutoUpdate = false;
+    root.add(reveal);
   }
 
   const builtKit = kit.build(THREE, env, toRenderer);
@@ -1517,6 +1687,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       envTarget.dispose();
       lightmap?.dispose();
       disposeCentralKit?.();
+      disposePortalCuts(doorways);
       disposePortalCuts(x39Cut);
       if (depatoCeilingCut) disposePortalCuts(depatoCeilingCut);
       gltf.scene.traverse((o) => (o as THREE_NS.Mesh).geometry?.dispose());
