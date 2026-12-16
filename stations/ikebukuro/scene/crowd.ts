@@ -448,11 +448,13 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
     const ax = Math.abs(x), front = smoothstep(-0.02, 0.04, z);
     const lap = lerp(0.04, 0.12, smoothstep(1.05, 1.42, wy));
     f *= 1 + 0.1 * smoothstep(0.07, 0.13, ax) * gauss(wy - 1.42, 0.035);
-    f *= 1 + front * smoothstep(1.02, 1.12, wy) * (0.08 * gauss(ax - lap, 0.03) - 0.07 * gauss(ax - lap - 0.05, 0.03));
+    f *= 1 + front * smoothstep(1.02, 1.12, wy) * (0.12 * gauss(ax - lap, 0.03) - 0.15 * gauss(ax - lap - 0.05, 0.03));
+    // Form and seams for the flat IBL: sides turn away from the key, a shoulder-yoke seam, a back centre seam, a stronger up-facing lift.
+    f *= 1 - 0.1 * smoothstep(0.1, 0.17, ax) * smoothstep(0.9, 1.1, wy) - 0.07 * gauss(wy - 1.355, 0.02) - 0.06 * (1 - front) * gauss(x, 0.02) * smoothstep(0.95, 1.1, wy);
     f *= 1 - 0.07 * front * gauss(wy - 1.04, 0.05) * gauss(ax - 0.1, 0.05);
     f *= 1 - 0.1 * gauss(wy - 0.86, 0.03);
     f *= 1 - 0.06 * (1 - front) * gauss(wy - 1.2, 0.06);
-    return f * (1 + 0.06 * clamp(ny, 0, 1));
+    return f * (1 + 0.1 * clamp(ny, 0, 1));
   });
 
   // Open-collar shirt: light V panel just proud of the coat front + a collar band around the neck.
@@ -481,10 +483,11 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
   }
   bake(panel, (x, y) => {
     const wy = y + CHEST_Y;
-    return (0.7 + 0.3 * smoothstep(1.0, 1.4, wy)) * (1 - 0.4 * smoothstep(0.03, 0.06, Math.abs(x)) * smoothstep(1.46, 1.3, wy));
+    // + the neck hollow above the V stays in shadow so the lit panel edge reads against the coat
+    return (0.7 + 0.3 * smoothstep(1.0, 1.4, wy)) * (1 - 0.4 * smoothstep(0.03, 0.06, Math.abs(x)) * smoothstep(1.46, 1.3, wy)) * (1 - 0.18 * smoothstep(1.41, 1.45, wy));
   });
   const collar = torus(ly(1.484), 0.06, 0.054, 0.014, 0.016, SEG.torus, low ? 3 : 4);
-  bake(collar, (_x, _y, z) => 0.85 + 0.15 * smoothstep(-0.05, 0.05, z));
+  bake(collar, (_x, _y, z, _nx, ny) => (0.85 + 0.15 * smoothstep(-0.05, 0.05, z)) * (0.82 + 0.18 * smoothstep(-0.6, 0.6, ny))); // lit top edge, shaded under-roll
   const shirt = merge([panel, collar]);
 
   // Long coat / skirt: one flared tube per leg, hanging from the hip joint, so the hem swings with each leg and
@@ -502,30 +505,52 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
   /* ---------------- head: skull + neck + ears + eyes ---------------- */
   const HC = 0.05; // skull centre above the head pivot
   const wx = 0.0775, wz = 0.098, hh = 0.1075;
-  const kx = (ny: number) => 1 - 0.3 * (ny < 0 ? -ny : 0) ** 1.7;
+  // Face contour: cheekbone width, then a jaw that tapers under the cheek to a narrower chin set a little forward.
+  const kx = (ny: number) => 1 - 0.4 * (ny < 0 ? -ny : 0) ** 1.4 + 0.025 * gauss(ny + 0.1, 0.25);
   const kz = (ny: number) => 1 - 0.2 * (ny < 0 ? -ny : 0) ** 1.4;
+  const cz = (ny: number) => 0.004 + 0.012 * smoothstep(-0.35, -0.85, ny);
   const skullRings: Ring[] = [];
   const SROWS = low ? 6 : 10;
   for (let j = 0; j <= SROWS; j++) {
     const ang = -Math.PI / 2 + (j / SROWS) * Math.PI, ny = Math.sin(ang), sc = Math.cos(ang);
-    skullRings.push(Yring(HC + ny * hh, wx * kx(ny) * sc, wz * kz(ny) * sc, 0.004));
+    skullRings.push(Yring(HC + ny * hh, wx * kx(ny) * sc, wz * kz(ny) * sc, cz(ny)));
   }
   const frontZ = (x: number, y: number) => {
     const ny = clamp((y - HC) / hh, -1, 1), nx = x / (wx * kx(ny));
-    return Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)) * wz * kz(ny) + 0.004;
+    return Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)) * wz * kz(ny) + cz(ny);
   };
   const skull = loft(skullRings, SEG.head);
   bake(skull, (x, y, z, _nx, ny) => {
     let f = 1 - 0.26 * smoothstep(-0.2, -0.9, ny) * smoothstep(HC - 0.03, HC - 0.07, y);
     if (Math.abs(x) > 0.07) f *= 0.93;
+    // Painted relief on the front only: eye sockets, upper-lid crease, forehead toward the hairline, temples.
+    const m = smoothstep(0.03, 0.07, z), ax = Math.abs(x), u = (y - HC) / hh;
+    f *= 1 - m * (0.1 * gauss(ax - 0.031, 0.015) * gauss(y - HC - 0.006, 0.014) + 0.07 * gauss(ax - 0.031, 0.016) * gauss(y - HC - 0.017, 0.009)
+      + 0.16 * smoothstep(0.35, 0.7, u) + 0.08 * gauss(ax - 0.055, 0.015) * gauss(y - HC - 0.04, 0.02));
+    // Baked top-front key (the station IBL is flat): deeper eye sockets under a lit brow ridge, the groove beside each
+    // nostril and the shadow under the nose, a hollow under each cheekbone, a darker jawline and the dent under the lip.
+    // Widths stay above the 14 x 10 (8 x 6 phone) skull grid; every term is a shadow (<= 1), so the dark eye / brow / mouth marks stay the darkest on the face.
+    f *= 1 - m * (0.07 * gauss(ax - 0.03, 0.022) * gauss(y - HC - 0.002, 0.02) + 0.1 * gauss(ax, 0.03) * gauss(y - HC + 0.036, 0.014)
+      + 0.08 * gauss(ax - 0.03, 0.016) * gauss(y - HC + 0.02, 0.022) + 0.1 * gauss(ax - 0.052, 0.022) * gauss(y - HC + 0.038, 0.024)
+      + 0.1 * gauss(ax, 0.03) * gauss(y - HC + 0.072, 0.014));
+    // Jawline under the cheek: the contour verts sit at z ~ 0.04 / ax ~ 0.046, outside the front-only gate above, so it gets its own side-reaching gate.
+    f *= 1 - 0.14 * smoothstep(0.03, 0.05, ax) * smoothstep(HC - 0.01, HC - 0.06, y) * smoothstep(0.02, 0.045, z);
     return f;
   });
   const neck = loft(caps([Yring(-0.1, 0.058, 0.055, 0.008), Yring(-0.01, 0.05, 0.048, 0.008), Yring(0.04, 0.046, 0.045, 0.008)], 0.01, 0.01, 1), low ? 5 : 8);
-  bake(neck, (_x, y) => 1 - 0.45 * smoothstep(0.0, 0.08, y) - 0.1 * smoothstep(-0.06, -0.1, y));
-  const nose = ellipsoid(0.0085, 0.019, 0.013, low ? 4 : 6, low ? 3 : 4).rotateX(-0.3).translate(0, HC - 0.014, frontZ(0, HC - 0.014) - 0.001);
-  const ears = low ? [] : [-1, 1].map((s) => ellipsoid(0.0075, 0.023, 0.0145, 5, 4).translate(s * (wx - 0.001), HC - 0.004, 0.008));
-  const eyes = [-1, 1].map((s) => dark(ellipsoid(0.0085, 0.0062, 0.004, low ? 4 : 5, low ? 2 : 3).translate(s * 0.031, HC + 0.006, frontZ(s * 0.031, HC + 0.006) + 0.0005), 0.16));
-  const head = merge([skull, neck, nose, ...ears, ...eyes]);
+  // Chin / jaw cast shadow starting lower on the throat, the front of the neck a little under its sides.
+  bake(neck, (_x, y, z) => (1 - 0.5 * smoothstep(-0.06, 0.04, y) - 0.1 * smoothstep(-0.06, -0.1, y)) * (1 - 0.1 * smoothstep(0.0, 0.05, z)));
+  // Nose: lit bridge, shaded underside and wings (normal-driven, so it reads from the side and from the front).
+  const nose = bake(ellipsoid(0.0085, 0.019, 0.013, low ? 4 : 6, low ? 2 : 4).rotateX(-0.3).translate(0, HC - 0.014, frontZ(0, HC - 0.014) - 0.001),
+    (_x, _y, _z, nx, ny) => 0.78 + 0.22 * smoothstep(-0.7, 0.5, ny) - 0.1 * smoothstep(0.4, 0.95, Math.abs(nx)));
+  const ears = low ? [] : [-1, 1].map((s) => dark(ellipsoid(0.0075, 0.023, 0.0145, 5, 4).translate(s * (wx - 0.001), HC - 0.004, 0.008), 0.88));
+  // Eyes, brows and mouth are flat slivers seated on the face (yawed to the surface); same head triangles as the old eye balls (high 436: eyes 4 + brows 4 + mouth 4 segments), low nose one row coarser (low 142).
+  const sliver = (seg: number, rx: number, ry: number, rz: number, x: number, y: number, tilt: number, k: number) =>
+    dark(ellipsoid(rx, ry, rz, low ? 4 : seg, 2).rotateZ(tilt).rotateY(Math.asin(clamp(x / 0.1, -1, 1))).translate(x, y, frontZ(x, y) + 0.0005), k);
+  const eyes = [-1, 1].map((s) => sliver(4, 0.0085, 0.0048, 0.004, s * 0.031, HC + 0.006, s * 0.05, 0.16));
+  const brows = low ? [] : [-1, 1].map((s) => sliver(4, 0.0135, 0.0024, 0.004, s * 0.032, HC + 0.0215, -s * 0.16, 0.4));
+  const mouth = sliver(4, 0.0155, 0.0024, 0.0035, 0, HC - 0.052, 0, 0.6);
+  const head = merge([skull, neck, nose, ...ears, ...eyes, ...brows, mouth]);
 
   /* ---------------- hair: three silhouettes (short, long, ponytail) ---------------- */
   const hairCap = () => {
@@ -536,8 +561,21 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
     const rs = low ? [all[0]!, all[2]!, all[4]!, all[5]!, all[6]!] : all; // keep the crown ring: it covers the skull top
     return loft(caps(rs, 0.012, 0.016, CS), SEG.hair);
   };
+  // Hairline relief, moved along the surface normal (<= 6 mm, front half only): sideburns in front of the ear, a soft
+  // fringe over the forehead centre, and a shallow recession at each temple corner.
+  const hairContour = (g: THREE_NS.BufferGeometry) => {
+    const p = g.getAttribute("position"), n = g.getAttribute("normal");
+    for (let i = 0; i < p.count; i++) {
+      const x = Math.abs(p.getX(i)), y = p.getY(i), z = p.getZ(i), m = smoothstep(0.0, 0.05, z);
+      const d = m * (0.006 * smoothstep(0.05, 0.07, x) * smoothstep(0.02, 0.045, y) * smoothstep(0.09, 0.07, y)
+        + 0.004 * gauss(x, 0.03) * gauss(y - 0.085, 0.015) - 0.005 * gauss(x - 0.052, 0.014) * gauss(y - 0.1, 0.02));
+      p.setXYZ(i, p.getX(i) + n.getX(i) * d, y + n.getY(i) * d, z + n.getZ(i) * d);
+    }
+    g.computeVertexNormals();
+    return g;
+  };
   // Lit crown band (stronger toward the face) and a darker nape under-layer shape the cap.
-  const hairShade = (g: THREE_NS.BufferGeometry) => bake(g, (x, y, z) => (0.5 + 0.5 * smoothstep(-0.1, 0.15, y)) * (0.92 + 0.08 * Math.sin(x * 120 + z * 80 + y * 50))
+  const hairShade = (g: THREE_NS.BufferGeometry) => bake(hairContour(g),(x, y, z) => (0.5 + 0.5 * smoothstep(-0.1, 0.15, y)) * (0.92 + 0.08 * Math.sin(x * 120 + z * 80 + y * 50))
     * (1 + 0.16 * gauss(y - 0.1, 0.03) * (0.6 + 0.4 * smoothstep(-0.08, 0.06, z))) * (1 - 0.12 * smoothstep(-0.04, -0.09, z) * smoothstep(0.03, -0.04, y)));
   const hair0 = hairShade(hairCap());
   const hair1 = hairShade(merge([hairCap(), loft(caps([Yring(0.05, 0.075, 0.045, -0.075), Yring(-0.03, 0.085, 0.05, -0.085), Yring(-0.1, 0.09, 0.052, -0.09), Yring(-0.16, 0.088, 0.045, -0.085)], 0.02, 0.03, CS), low ? 5 : 8)]));
@@ -547,7 +585,8 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
   const upperArm = limb(L_UPPER_ARM, 0.052, [[0.15, 0.056], [0.55, 0.05]], 0.046, SEG.limb);
   // + sleeve-head seam under the shoulder and inner-elbow bunching on both sides of the joint.
   bake(upperArm, (x, y, z) => (1 - 0.3 * smoothstep(0.0, 0.05, Math.abs(x)) * smoothstep(-0.02, -0.12, y) * 0.8) * (1 - 0.1 * smoothstep(-0.24, -0.3, y))
-    * (1 - 0.08 * gauss(y + 0.02, 0.025)) * (1 - 0.08 * smoothstep(0.0, 0.03, z) * gauss(y + 0.27, 0.04)));
+    * (1 - 0.14 * gauss(y + 0.02, 0.025)) * (1 - 0.08 * smoothstep(0.0, 0.03, z) * gauss(y + 0.27, 0.04))
+    * (1 - 0.08 * smoothstep(0.02, 0.05, Math.abs(x)) * smoothstep(-0.05, -0.15, y))); // armscye seam, then the sleeve's inner side turning from the key
   const foreArm = limb(L_FOREARM, 0.046, [[0.15, 0.045], [0.6, 0.038]], 0.0345, SEG.limb, 1, 0.014);
   bake(foreArm, (_x, y, z) => (y < -0.235 ? 0.78 : 1) * (1 - 0.07 * smoothstep(0.0, 0.03, z) * gauss(y + 0.02, 0.03)));
   const hand = loft(caps([Yring(-0.012, 0.022, 0.028), Yring(-0.05, 0.0185, 0.037), Yring(-0.1, 0.0175, 0.039), Yring(-0.14, 0.0125, 0.031)], 0.01, 0.028, CS), SEG.hand);
