@@ -3,7 +3,7 @@
 import { expect, it } from "vitest";
 import type { Edge, Poi } from "../../packages/schema/src/index.ts";
 import { createSyntheticBundle, syntheticEdge } from "../../packages/navigation/src/fixtures.ts";
-import { formatJourneys, journeys } from "./journeys.ts";
+import { formatJourneys, guideCoverage, journeys, loadGuidePaths, type GuidePaths } from "./journeys.ts";
 import { loadPublicBundles } from "./report.ts";
 
 const template = createSyntheticBundle().pois[1]!;
@@ -11,6 +11,73 @@ const poi = (id: string, category: string, connectors: string[], paid: boolean):
   ({ ...template, id, category: category as Poi["category"], connectorNodeIds: connectors, paid });
 const build = (edges: Edge[], pois: Poi[]) => ({ ...createSyntheticBundle(edges), pois });
 const zero = { exits: 0, platforms: 0, gates: 0 };
+// Synthetic nodes: start x=0, a x=10, goal x=20. Baked paths are invented test data.
+const both = (from: number, to: number) => ({ forward: [[from, 0, 0], [to, 0, 0]], reverse: [[to, 0, 0], [from, 0, 0]] });
+const line = (edges: Edge[] = [syntheticEdge("e1", "start", "a"), syntheticEdge("e2", "a", "goal")]) =>
+  build(edges, [poi("E", "exit", ["start"], false), poi("G", "ticket_gate", ["goal"], false)]);
+const guide = (bundle: ReturnType<typeof build>, nav: GuidePaths) => journeys(bundle, nav).guide!;
+const gap = (direction: string | null, reason: string, ids: Partial<Record<"missing" | "suspect" | "joins", string[]>> = {}) =>
+  ({ poi: "E", gate: direction ? "G" : null, direction, reason, missing: [], suspect: [], joins: [], ...ids });
+
+it("counts a continuous baked guide both ways, shortest unpaid gate for exits and ticketed gate for platforms", () => {
+  const bundle = build([syntheticEdge("e1", "start", "a"), syntheticEdge("e2", "a", "goal")], [poi("E", "exit", ["start"], false),
+    poi("G1", "ticket_gate", ["a"], false), poi("G2", "ticket_gate", ["goal"], false), poi("P", "platform", ["goal"], true)]);
+  expect(guide(bundle, { edges: { e1: both(0, 10), e2: both(10, 20) } }))
+    .toEqual({ reachable: { exits: 1, platforms: 1 }, bothWays: { exits: 1, platforms: 1 }, gaps: [] });
+  // G1 is the shortest gate, so the exit stays covered; the platform's graph fallback never counts as baked.
+  expect(guide(bundle, { edges: { e1: both(0, 10) } })).toEqual({ reachable: { exits: 1, platforms: 1 }, bothWays: { exits: 1, platforms: 0 },
+    gaps: [{ ...gap("toward", "guide", { missing: ["e2:forward"] }), poi: "P", gate: "G1" },
+      { ...gap("away", "guide", { missing: ["e2:reverse"] }), poi: "P", gate: "G1" }] });
+});
+
+it("never counts a failed join, a suspect edge, a missing return or a paid-only gate", () => {
+  const shifted = { e1: both(0, 10), e2: { ...both(10, 20), forward: [[10, 1, 0], [20, 0, 0]] } };
+  expect(guide(line(), { edges: shifted }).gaps).toEqual([gap("toward", "guide", { joins: ["e1:forward>e2:forward"] })]);
+  expect(guide(line(), { edges: shifted, joins: { "e1:forward>e2:forward": [[10, 0, 0], [10, 1, 0]] } }).bothWays.exits).toBe(1);
+  const suspect = guide(line(), { edges: { e1: { ...both(0, 10), suspectPolyline: true }, e2: both(10, 20) } });
+  expect(suspect.bothWays.exits).toBe(0);
+  expect(suspect.gaps).toEqual([gap("toward", "guide", { suspect: ["e1"] }), gap("away", "guide", { suspect: ["e1"] })]);
+  const full = { edges: { e1: both(0, 10), e2: both(10, 20) } };
+  const oneWay = guide(line([syntheticEdge("e1", "start", "a", { direction: "forward" }), syntheticEdge("e2", "a", "goal")]), full);
+  expect(oneWay).toEqual({ reachable: { exits: 1, platforms: 0 }, bothWays: { exits: 0, platforms: 0 }, gaps: [gap("away", "no_return")] });
+  const paid = guide(line([syntheticEdge("e1", "start", "a"), syntheticEdge("e2", "a", "goal", { paid: true })]), full);
+  expect(paid).toEqual({ reachable: { exits: 0, platforms: 0 }, bothWays: { exits: 0, platforms: 0 }, gaps: [gap(null, "no_gate")] });
+  expect(journeys(line()).guide).toBeNull();
+});
+
+it("never counts a fallback-marked edge in either direction, even with a fully baked or stale one-way path", () => {
+  const edges = { e1: both(0, 10), e2: both(10, 20) };
+  expect(guide(line(), { edges }).bothWays.exits).toBe(1);
+  const marked = guide(line(), { edges, fallback: ["e2"] });
+  expect(marked.bothWays.exits).toBe(0);
+  expect(marked.gaps).toEqual([gap("toward", "guide", { missing: ["e2:forward"] }), gap("away", "guide", { missing: ["e2:reverse"] })]);
+  const stale = guide(line(), { edges: { e1: both(0, 10), e2: { forward: both(10, 20).forward } }, fallback: ["e2"] });
+  expect(stale.bothWays.exits).toBe(0);
+  expect(stale.gaps.map((x) => x.missing)).toEqual([["e2:forward"], ["e2:reverse"]]);
+  // Other edges keep their metrics.
+  expect(guide(line(), { edges, fallback: ["unrelated"] }).bothWays.exits).toBe(1);
+});
+
+it("keeps real guide coverage consistent with the public routes and never counts graph fallback as baked", () => {
+  let reachable = 0;
+  for (const bundle of loadPublicBundles()) {
+    const result = journeys(bundle, loadGuidePaths(bundle.station.id)), g = result.guide!;
+    expect(g.reachable.exits).toBe(result.unpaid.toward.exits);
+    expect(g.reachable.platforms).toBe(result.routes.toward.platforms);
+    for (const [kind, category] of [["exits", "exit"], ["platforms", "platform"]] as const) {
+      const ids = new Set(bundle.pois.filter((p) => p.category === category).map((p) => p.id));
+      const broken = new Set(g.gaps.filter((x) => x.reason !== "no_gate" && ids.has(x.poi)).map((x) => x.poi));
+      expect(g.bothWays[kind] + broken.size).toBe(g.reachable[kind]);
+    }
+    for (const x of g.gaps.filter((x) => x.reason !== "no_gate")) expect(x.gate && x.direction).toBeTruthy();
+    const bare = guideCoverage(bundle, { edges: {} });
+    expect(bare.bothWays).toEqual({ exits: 0, platforms: 0 });
+    expect(bare.gaps.filter((x) => x.direction === "toward" && x.missing.length > 0).length).toBe(bare.reachable.exits + bare.reachable.platforms);
+    expect(formatJourneys(result)).toContain("continuous baked guide");
+    reachable += g.reachable.exits + g.reachable.platforms;
+  }
+  expect(reachable).toBeGreaterThan(0);
+});
 
 it("counts a true one-way connection separately from the reverse and round trips only with the same peer", () => {
   const result = journeys(build([
