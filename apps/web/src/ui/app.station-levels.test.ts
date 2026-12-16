@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { URL as NodeURL } from "node:url";
 import { parseStationFiles, type Edge, type Floor, type Node as GraphNode, type Poi, type StationBundle } from "@gteki/schema";
 import { createRouter, floorDisplayName, nodeDisplayZ } from "@gteki/navigation";
+import { createSearchIndex } from "@gteki/search";
 import type { StationLevel } from "../explorer/stationLevels.ts";
 
 /** Per-test overrides of the level module; null runs the real derivation and overlay. */
@@ -47,11 +48,13 @@ type ExplorerMock = {
 type Harness = {
   s: {
     lang: "ja" | "en"; loaded: { key: string; bundle: StationBundle; baseBundle?: StationBundle } | null; router: unknown; origin: Origin | null; destination: Poi | null; route: { ok: boolean } | null;
-    profile: { stepFree: boolean; unpaidOnly: boolean; strictHours: boolean }; destinationTenant: unknown; atlasHandoff: unknown;
+    profile: { stepFree: boolean; unpaidOnly: boolean; strictHours: boolean }; destinationTenant: unknown; atlasHandoff: unknown; search: unknown;
+    entry: { key: string; label: string; synthetic: boolean; load(): Promise<unknown>; loadDirectory(): Promise<StationBundle> } | null;
   };
   coldOpenSampleOrigin: Origin | null;
   coldOpenSampleDestination: Poi | null;
-  ui: { levelsEntry: HTMLButtonElement; atlasEntry: HTMLButtonElement; panelEntry: HTMLButtonElement; panel: HTMLElement; sheet: HTMLElement; langBtn: HTMLButtonElement; fromInput: HTMLInputElement; toInput: HTMLInputElement; minimap: unknown; live: { announce: ReturnType<typeof vi.fn> } };
+  ui: { levelsEntry: HTMLButtonElement; atlasEntry: HTMLButtonElement; panelEntry: HTMLButtonElement; panel: HTMLElement; sheet: HTMLElement; langBtn: HTMLButtonElement; fromInput: HTMLInputElement; toInput: HTMLInputElement; toResults: HTMLElement; toast: HTMLElement; minimap: unknown; live: { announce: ReturnType<typeof vi.fn> } };
+  renderResults: (which: "from" | "to") => void;
   root: HTMLElement;
   stationReady: boolean;
   panelFold: { open(focus?: boolean): void };
@@ -1167,5 +1170,133 @@ describe("ここから / ここまで from a zoomed level place", () => {
     expect(endpointPair(a).hidden).toBe(false);
     expect(a.s.origin).toBeNull();
     expect(a.s.destination).toBeNull();
+  });
+});
+
+describe("the planner after a level handoff (2026-12-16 JST)", () => {
+  /** The phone layout: only the shell's own 720 px query matches. */
+  const phone = () => vi.stubGlobal("matchMedia", (q: string) =>
+    ({ matches: q === "(max-width: 720px)", media: q, addEventListener() {}, removeEventListener() {} }));
+  /** The toast text on screen, or null. */
+  const toastShown = (a: Harness) => (a.ui.toast.classList.contains("show") ? a.ui.toast.textContent : null);
+  /** Two level endpoints, each shown whole on its level, that the planner routes between with the default options. */
+  function routedPair() {
+    const probe = app();
+    const all = allEndpoints(shinjuku.bundle);
+    for (const start of all) {
+      probe.setOrigin({ kind: "poi", poi: start.poi });
+      for (const target of all) {
+        if (samePlace(start.poi, target.poi)) continue;
+        probe.setDestination(target.poi);
+        if (probe.s.route?.ok) { probe.root.remove(); return { start, target }; }
+      }
+    }
+    throw new Error("no routed pair of level endpoints");
+  }
+  /** ここから on `start` from a freshly opened rail; returns the place's label. */
+  async function fromLevel(a: Harness, start: { level: StationLevel; poi: Poi }): Promise<string> {
+    await openRail(a);
+    zoomTo(a, start.level, start.poi.id);
+    const label = placeSelect(a).selectedOptions[0]!.textContent!;
+    fromHere(a).click();
+    return label;
+  }
+
+  it("on a phone: a missing end stays editable, reopening the levels takes the prompt down, and a completed route folds the planner over the open sheet", async () => {
+    phone();
+    const { start, target } = routedPair();
+    const a = app();
+    const router = a.s.router;
+    const label = await fromLevel(a, start);
+    // Incomplete: the planner stays open on the missing field, with the level's own prompt.
+    expect(a.s.route).toBeNull();
+    expect(a.root.dataset.panel).toBe("open");
+    expect(document.activeElement).toBe(a.ui.toInput);
+    expect(toastShown(a)).toBe(`${label}からの目的地を選んでください`);
+
+    // Opening the levels again retires that prompt.
+    await openRail(a);
+    expect(toastShown(a)).toBeNull();
+    zoomTo(a, target.level, target.poi.id);
+    toHere(a).click();
+    expect(a.s.route?.ok).toBe(true);
+    expect((a.s.origin as { poi: Poi }).poi).toBe(start.poi);
+    expect(a.s.destination).toBe(target.poi);
+    expect(toastShown(a)).toBeNull();
+    // The planner folds; the real result sheet stays open on the route, and the Search button holds focus.
+    expect(a.root.dataset.panel).toBe("folded");
+    expect(a.ui.panelEntry.getAttribute("aria-expanded")).toBe("false");
+    expect(a.ui.sheet.classList.contains("open")).toBe(true);
+    expect(a.ui.sheet.querySelector(".card.route")).not.toBeNull();
+    expect(document.activeElement).toBe(a.ui.panelEntry);
+    // Nothing walked, no mode change, the options and the router as they were.
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+    expect(a.explorer.currentMode).toBe("overview");
+    expect(a.s.profile).toEqual({ stepFree: false, unpaidOnly: false, strictHours: false });
+    expect(a.s.router).toBe(router);
+
+    // The normal Search button reopens the planner with both ends and the route kept.
+    a.ui.panelEntry.click();
+    expect(a.root.dataset.panel).toBe("open");
+    expect(a.ui.panel.contains(document.activeElement)).toBe(true);
+    expect(a.ui.fromInput.value).not.toBe("");
+    expect(a.ui.toInput.value).not.toBe("");
+    expect(a.s.route?.ok).toBe(true);
+    expect(a.s.destination).toBe(target.poi);
+  });
+
+  it("on a desktop the same handoff keeps the planner open, and the stale prompt is gone", async () => {
+    const { start, target } = routedPair();
+    const a = app();
+    await fromLevel(a, start);
+    expect(toastShown(a)).not.toBeNull();
+    await openRail(a);
+    zoomTo(a, target.level, target.poi.id);
+    toHere(a).click();
+    expect(a.s.route?.ok).toBe(true);
+    expect(toastShown(a)).toBeNull();
+    expect(a.root.dataset.panel).toBe("open");
+    expect(a.ui.sheet.classList.contains("open")).toBe(true);
+    expect(a.explorer.walkFrom).not.toHaveBeenCalled();
+  });
+
+  it("a normal search filling the asked-for end takes only the level prompt down; a newer message stays", async () => {
+    const { start } = routedPair();
+    // As production holds it once a station is loaded (the registry is mocked here): the opened entry, whose key the
+    // destination field's on-focus suggestions read recent picks under.
+    const entry = {
+      key: shinjuku.key, label: shinjuku.key, synthetic: false,
+      load: () => Promise.resolve({ key: shinjuku.key, bundle: shinjuku.bundle }),
+      loadDirectory: () => Promise.resolve(shinjuku.bundle),
+    };
+    const a = app();
+    a.s.entry = entry;
+    a.s.search = createSearchIndex(shinjuku.bundle);
+    await fromLevel(a, start);
+    expect(toastShown(a)).toMatch(/からの目的地を選んでください$/);
+    // A language switch with the end still missing keeps it.
+    a.ui.langBtn.click();
+    a.ui.langBtn.click();
+    expect(toastShown(a)).toMatch(/からの目的地を選んでください$/);
+    // The destination picked from the normal search list.
+    const oedo = shinjuku.bundle.pois.find((p) => p.id === "poi:platform:oedo")!;
+    a.ui.toInput.value = oedo.names.find((n) => n.lang === "ja")!.text;
+    a.renderResults("to");
+    const rows = [...a.ui.toResults.querySelectorAll<HTMLButtonElement>("button.result[data-poi]")]
+      .filter((b) => !b.classList.contains("disabled"));
+    const row = rows.find((b) => !samePlace(start.poi, shinjuku.bundle.pois.find((p) => p.id === b.dataset.poi)!))!;
+    expect(row).toBeDefined();
+    row.click();
+    expect(a.s.destination?.id).toBe(row.dataset.poi);
+    expect(toastShown(a)).toBeNull();
+
+    // Again, with another message after the prompt: filling the end leaves that message alone.
+    const b = app();
+    b.s.entry = entry;
+    b.s.search = createSearchIndex(shinjuku.bundle);
+    await fromLevel(b, start);
+    b.toast("別のお知らせ", 5000);
+    b.setDestination(oedo);
+    expect(toastShown(b)).toBe("別のお知らせ");
   });
 });

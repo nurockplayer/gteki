@@ -293,6 +293,11 @@ export class App {
   private levels: LevelsSession | null = null;
   private levelsGeneration = 0;
   /**
+   * The level handoff's own "choose the other end" prompt while it is still the toast on screen, with the end it asks
+   * for (2026-12-16 JST). Any later toast takes its place; reopening the levels or filling that end retires it.
+   */
+  private levelHint: { text: string; missing: "from" | "to" } | null = null;
+  /**
    * The cold-open sample origin, by reference, while it is still the planner's untouched origin. It is not where the
    * visitor is: the store atlas route handoff drops it and asks for a starting point. Any origin the visitor picks,
    * the same POI included, is a new object and is kept.
@@ -1389,6 +1394,7 @@ export class App {
     if (this.levels) { this.closeLevels(); return; }
     const station = this.s.loaded;
     if (!this.stationReady || !station || this.railRide || this.atlas) return;
+    this.retireLevelHint();
     this.levels = { generation: ++this.levelsGeneration, station, bundle: station.baseBundle ?? station.bundle, mod: null, panel: null, levels: [], mount: null, labelsFiltered: false, place: null };
     this.panelFold.fold();
     this.closeResults("from");
@@ -1573,8 +1579,10 @@ export class App {
       this.setDestination(poi);
       if (!this.s.origin) {
         this.ui.fromInput.focus();
-        this.toast(text.chooseOrigin(label), 6000);
-      }
+        const hint = text.chooseOrigin(label);
+        this.toast(hint, 6000);
+        this.levelHint = { text: hint, missing: "from" };
+      } else this.foldForLevelRoute();
       return;
     }
     const d = this.s.destination;
@@ -1587,8 +1595,40 @@ export class App {
     this.setOrigin({ kind: "poi", poi });
     if (!this.s.destination) {
       this.ui.toInput.focus();
-      this.toast(text.chooseDestination(label), 6000);
-    }
+      const hint = text.chooseDestination(label);
+      this.toast(hint, 6000);
+      this.levelHint = { text: hint, missing: "to" };
+    } else this.foldForLevelRoute();
+  }
+
+  /**
+   * Take down the level handoff's own prompt (only while it is still the toast shown; no other message, and no
+   * announcement). Called when the levels open again and when the end it asked for is filled, however that happens.
+   */
+  private retireLevelHint(): void {
+    const hint = this.levelHint;
+    this.levelHint = null;
+    if (!hint || this.ui.toast.textContent !== hint.text) return;
+    clearTimeout(this.toastTimer);
+    this.ui.toast.classList.remove("show");
+  }
+
+  /**
+   * A level handoff that completed a drawn route on a phone (the 720 px layout): the planner folds, so the open
+   * result sheet and the map stay in view, and the Search button reopens it with every choice kept. A missing end or
+   * a refused route keeps the planner open to edit; a wider screen keeps it as it is. Nothing starts walking.
+   */
+  private foldForLevelRoute(): void {
+    if (!this.s.route?.ok || !this.s.origin || !this.s.destination) return;
+    if (typeof matchMedia !== "function" || !matchMedia("(max-width: 720px)").matches) return;
+    this.panelFold.fold();
+    if (this.root.dataset.panel !== "folded") return;
+    // Framed again for the map the folded planner frees, as the route itself frames it.
+    if (this.explorer.currentMode === "overview") this.explorer.focusPoints(this.s.polyline);
+    // Focus never stays in the folded planner or on nothing: the Search button that reopens it takes it.
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || active === document.body || this.ui.panel.contains(active) || active.getClientRects().length === 0)
+      this.ui.panelEntry.focus({ preventScroll: true });
   }
 
   /**
@@ -1830,6 +1870,9 @@ export class App {
   }
 
   private refreshAll(languageChanged = false): void {
+    // The level handoff asked for this end: once it is filled (search, chip, swap, anything), the prompt goes.
+    const hint = this.levelHint;
+    if (hint && (hint.missing === "from" ? this.s.origin : this.s.destination)) this.retireLevelHint();
     this.updatePanelCollapse();
     this.renderIdentity();
     this.renderCredit();
@@ -3520,6 +3563,8 @@ export class App {
   private toastTimer = 0;
 
   private toast(text: string, ms = 0): void {
+    // A newer message takes the toast: the level handoff's prompt is no longer what it shows.
+    this.levelHint = null;
     clearTimeout(this.toastTimer);
     this.ui.toast.textContent = text;
     this.ui.live.announce(text);
