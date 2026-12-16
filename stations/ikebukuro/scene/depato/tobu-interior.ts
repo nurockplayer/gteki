@@ -2,7 +2,8 @@ import type * as T from "three";
 import type { InteractableSpec, SceneContext } from "@gteki/scene-api";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildEscalator } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
-import { buildCrowd, type Lane } from "../crowd.ts";
+import type { buildCrowd } from "../crowd.ts";
+import { buildRetailShoppers, colliderBoxes, retailReservations, retailStretches, storeContact } from "./retail-shoppers.ts";
 import { depatoDirectories, depatoFrontages, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
@@ -195,6 +196,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
   let avatar:{x:number;y:number;z:number}|null=null;
   const atlasPx=2048;
   let crowds:(ReturnType<typeof buildCrowd>|null)[]=[];
+  const retailContact=storeContact();
   const retain=<G extends T.BufferGeometry>(g:G)=>{geometries.push(g);return g;};
   const basic=(color:string)=>{const m=new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,fog:false});materials.push(m);return m;};
   const standard=(color:string,roughness:number,emissive=0)=>{
@@ -419,14 +421,13 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic("#e5d9c4")));}
       if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());const mesh=new THREE.Mesh(g,basic(style[0]));mesh.name=`retail-board-${l.floor.level}-trim`;group.add(mesh);}
       if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glow));}
-      // Station whole-body people use short, narrow counter-side paths, away from circulation.
-      const lanes:Record<string,Lane>={};
-      const paths=counters.filter(({x})=>Math.abs(x-aisleX)>6).map(({x,z,facing},i)=>{
-        const id=`retail-${i}`,px=x+facing*1.3;
-        lanes[id]={stepM:3,left:[0.2],right:[0.2]};
-        return {id,from:`${id}-a`,to:`${id}-b`,verification:"verified",geometry:[{x:px,y:-z+1.3,z:l.y},{x:px,y:-z-1.3,z:l.y}]};
-      }).filter(p=>p.geometry.every(p=>contains([p.x,-p.y])));
-      const crowd=buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),ctx.quality==="low"?4:Math.min(8,paths.length),envMap!,lanes);
+      // Browsing shoppers on the counter-side lanes, one per safe stretch, spaced and clear of circulation, the JR notch
+      // and the Metropolitan stairwell (retail-shoppers.ts). Phones keep their cap of 4 and no contact texture. Every floor
+      // keeps someone: where no lane fits (the tower plates) a window shopper stands at a real counter (keepPresence).
+      const crowd=buildRetailShoppers(THREE,retailStretches({counters,aisleX,y:l.y,cap:ctx.quality==="low"?4:8,keepPresence:true,contains,supports:(x,z)=>contains([x,z]),
+        obstacles:colliderBoxes(colliders,l.y),...retailReservations(plan,l.floor.level,ctx.bundle),
+        blocked:(x0,x1,z0,z1)=>(jr?.level===l.floor.level&&jr.overlaps(x0,x1,z0,z1))||Boolean(l.stairwell?.overlaps(x0,x1,z0,z1))}),
+        envMap??null,ctx.quality==="low"?undefined:retailContact.get);
       crowds.push(crowd);if(crowd)group.add(crowd.group);
       if(detail.length){const g=mergeGeometries(detail);retain(g);detail.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,counterMat));}
       if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());const mesh=new THREE.Mesh(g,bronze);mesh.name=`retail-board-${l.floor.level}-frame`;group.add(mesh);}
@@ -463,7 +464,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     bridges.forEach((g,i)=>groups[levels.findIndex(l=>l.floor.level===plan.input.entrances[i]!.level)]!.add(new THREE.Mesh(g,basic("#bdb5a7"))));
     root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+2*levels.slice(0,-1).filter(l=>l.index===i||l.index+1===i).length),font:'GTEki Sign JP',jaCapHeightM:0.15,capacity:levels.map(l=>l.capacity)};
   };
-  const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shells=[];landingGroups=[];flightGroups=[];loaded=false;};
+  const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];retailContact.dispose();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shells=[];landingGroups=[];flightGroups=[];loaded=false;};
   const loadVisuals=guardDepatoLoad(root.name,load,unload);
   const occupies = ({x,y,z}:NonNullable<typeof avatar>) =>
     plan.contains([x,z]) && y>=levels[0]!.y-1 && y<=levels.at(-1)!.y+levels.at(-1)!.clear && !inJrChannel({x,y,z});
