@@ -3,7 +3,7 @@
 /**
  * Eye-level inspection of one modeled department-store floor, in its own canvas and renderer.
  *
- * The floor is the station's own preview interior (`buildDepatoInterior`, or `buildTobuInterior` for Tobu) built
+ * The floor is the station's own preview interior (`buildShinjukuInterior`, `buildDepatoInterior` or `buildTobuInterior`) built
  * from the station's exact layout provider (`ikebukuroDepatoLayouts`, Shinjuku `layouts`) against a private clone
  * of the station bundle with the preview store nodes composed in. Nothing here touches the live explorer: not its
  * bundle, scene, avatar, renderer or route. Dressing reuses the explorer's Astra kit (`dressDepato`, `AstraSkin`,
@@ -81,15 +81,12 @@ async function stationSource(stationKey: string): Promise<StationSource | null> 
     };
   }
   if (stationKey === "shinjuku") {
-    const [depato, interior] = await Promise.all([
-      import("../../../../stations/shinjuku/scene/depato.ts"),
-      import("../../../../stations/ikebukuro/scene/depato/interior.ts"),
-    ]);
-    type Plan = Parameters<typeof interior.buildDepatoInterior>[1];
+    const depato = await import("../../../../stations/shinjuku/scene/depato.ts");
+    type Plan = Parameters<typeof depato.buildShinjukuInterior>[1];
     return {
       layouts: depato.layouts,
       preview: depato.depatoPreviewBundle,
-      build: (ctx, layout, env) => interior.buildDepatoInterior(ctx, layout as Plan, env) as InteriorBuild,
+      build: (ctx, layout, env) => depato.buildShinjukuInterior(ctx, layout as Plan, env) as InteriorBuild,
       day: false,
     };
   }

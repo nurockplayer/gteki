@@ -43,6 +43,27 @@ const OFFICIAL: Record<string, string> = {
   "seibu-ikebukuro": "https://www.sogo-seibu.jp/ikebukuro/access/",
   "lumine-ikebukuro": "https://www.lumine.ne.jp/ikebukuro/access/",
   "esola-ikebukuro": "https://www.metropro-sc.jp/esola-ikebukuro/shop/page.jsp?id=2",
+  "lumine-1-shinjuku": "https://www.lumine.ne.jp/shinjuku/access/index.html",
+  "lumine-2-shinjuku": "https://www.lumine.ne.jp/shinjuku/access/index.html",
+  "newoman-shinjuku": "https://www.newoman.jp/shinjuku/access/",
+  "isetan-shinjuku-main": "https://www.mistore.jp/store/shinjuku/access.html",
+  "isetan-shinjuku-mens": "https://www.mistore.jp/store/shinjuku/access.html",
+  "shinjuku-marui-main": "https://www.0101.co.jp/003/access/",
+  "shinjuku-marui-annex": "https://www.0101.co.jp/005/access/",
+};
+/** Shinjuku official advice read 2026-12-17 JST, exactly as shown; `line` rows end with TOEI_LINE while their approach is drawn. */
+const TOEI_LINE = ["点線は都営線の出口からの参考経路です。起点は公式案内の指定ではありません。", "The dashed line is illustrative. Its starting point at a Toei exit was chosen for this preview."] as const;
+const LUMINE = ["公式案内（ルミネ新宿1・2共通）：JR・小田急線・京王線の南口、京王線ルミネ口（直結）、京王新線・都営新宿線・大江戸線の京王新線口から。", "Official access (shared LUMINE Shinjuku 1/2 guide): the JR, Odakyu or Keio South Exit; the Keio Line LUMINE Exit (direct); or the Keio New Line Exit from the Keio New Line and Toei Shinjuku and Oedo lines."] as const;
+const ISETAN = ["公式案内（伊勢丹新宿店への案内で、特定の入口ではありません）：新宿三丁目駅の丸ノ内線伊勢丹方面改札、または副都心線新宿三丁目交差点改札から。", "Official access (to the Isetan Shinjuku store, not a specific door): at Shinjuku-sanchome, the Marunouchi Line Isetan-side gate or the Fukutoshin Line Shinjuku-sanchome Crossing gate."] as const;
+const ADVICE_1217: Record<string, { ja: string; en: string; line: boolean }> = {
+  "keio-shinjuku": { line: true, ja: "公式案内：京王線は「京王百貨店口」、都営線は「JR新宿駅寄り出口」から。JR中央西口（京王口）、小田急線地下西口改札からも。", en: "Official access: from the Keio Department Store gate on the Keio Line, or the exit toward JR Shinjuku Station on the Toei lines. Also from JR's Central West Exit (Keio Exit) or the Odakyu Underground West Gate." },
+  "lumine-1-shinjuku": { line: true, ja: LUMINE[0], en: LUMINE[1] },
+  "lumine-2-shinjuku": { line: true, ja: LUMINE[0], en: LUMINE[1] },
+  "newoman-shinjuku": { line: true, ja: "公式案内：JRミライナタワー改札・甲州街道改札・新南改札から。", en: "Official access: from the JR Miraina Tower, Koshu-kaido or New South gates." },
+  "isetan-shinjuku-main": { line: false, ja: ISETAN[0], en: ISETAN[1] },
+  "isetan-shinjuku-mens": { line: false, ja: ISETAN[0], en: ISETAN[1] },
+  "shinjuku-marui-main": { line: true, ja: "公式案内：新宿三丁目駅からはメトロプロムナードの地下1階入口へ（この地図には入口がありません）。", en: "Official access: from Shinjuku-sanchome, the B1 entrance on the Metro Promenade (not on this map)." },
+  "shinjuku-marui-annex": { line: true, ja: "公式案内（エレベーター利用の経路）：新宿三丁目駅（丸ノ内線・副都心線）B4出口から地上へ出て、新宿三丁目交差点を渡り新宿通りのアネックスへ。", en: "Official access (its lift-user route): from Shinjuku-sanchome (Marunouchi/Fukutoshin lines), Exit B4 to the street, then cross at the Shinjuku-sanchome intersection to the annex on Shinjuku-dori." },
 };
 /** Every sourced door's name: the entrance its committed source names, level first. Modeled doors are not listed. */
 const NAMES: Record<string, [ja: string, en: string]> = {
@@ -212,6 +233,34 @@ describe("store access", () => {
     expect(tobu.doors[0]!.source).toBeUndefined();
   });
 
+  it("shows the 2026-12-17 JST Shinjuku official advice exactly, in both bundles, with the Toei line note only where a line is drawn", async () => {
+    for (const next of [false, true]) {
+      const rows = await everyStore(next);
+      for (const { store, access } of rows) {
+        const want = ADVICE_1217[store.id];
+        if (!want) {
+          // Every other store keeps its own advice, or none, and never gets the Toei line note.
+          expect(access!.advice?.ja ?? "", store.id).not.toContain(TOEI_LINE[0]);
+          expect(access!.advice?.en ?? "", store.id).not.toContain(TOEI_LINE[1]);
+          continue;
+        }
+        expect(!!access!.approach, store.id).toBe(want.line);
+        expect(access!.advice, `${store.id} next=${next}`).toEqual(want.line
+          ? { ja: want.ja + TOEI_LINE[0], en: `${want.en} ${TOEI_LINE[1]}` } : { ja: want.ja, en: want.en });
+      }
+      expect(rows.filter(r => ADVICE_1217[r.store.id]).map(r => r.station)).toEqual(Array(8).fill("shinjuku"));
+      // Stores without an official page here stay without advice.
+      for (const id of ["odakyu-shinjuku", "lumine-est-shinjuku", "ikebukuro-pparco", "ikebukuro-parco"]) {
+        expect(rows.find(r => r.store.id === id)!.access!.advice, id).toBeUndefined();
+      }
+      // Limits the pages set: no time-limited front gate for Isetan, no JR exit number for Keio, no nearest-exit claim.
+      const by = (id: string) => rows.find(r => r.store.id === id)!.access!.advice!;
+      expect(by("isetan-shinjuku-main").ja).not.toContain("正面");
+      expect(by("keio-shinjuku").ja).not.toMatch(/[0-9０-９]/);
+      expect(`${by("shinjuku-marui-annex").ja}${by("shinjuku-marui-annex").en}`).not.toMatch(/最寄|すぐ|nearest|closest|next to/i);
+    }
+  });
+
   it("leaves the public bundle untouched", async () => {
     for (const station of ["ikebukuro", "shinjuku"]) {
       const bundle = BUNDLES[station]!();
@@ -269,6 +318,9 @@ describe("store access", () => {
       e.geometry = [e.geometry![0]!, { ...e.geometry![1]!, x: e.geometry![1]!.x + 4 }];
     });
     expect(broken.approach).toBeUndefined();
+    // The Toei line note goes with the line; the official advice stays.
+    expect(storeAccess(layout, preview, bundle, store)!.advice!.ja.endsWith(TOEI_LINE[0])).toBe(true);
+    expect(broken.advice).toEqual({ ja: ADVICE_1217["keio-shinjuku"]!.ja, en: ADVICE_1217["keio-shinjuku"]!.en });
     expect(broken.doors).toEqual(storeAccess(layout, preview, bundle, store)!.doors);
     // A missing node with no geometry to stand in for it.
     expect(edit(b => {

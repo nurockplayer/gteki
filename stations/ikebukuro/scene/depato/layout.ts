@@ -65,6 +65,8 @@ export interface DepatoInput {
     palette?: DepatoInput["palette"];
     display: "showcases" | "categories" | "islands";
     finish: "food-hall" | "retail-tile";
+    // Reassign only the listings that fit the surviving islands. Never move a bay or invent a slot run.
+    islandOrder?: (bays: readonly Readonly<Pick<Counter, "x" | "z" | "facing">>[], listings: readonly number[]) => number[];
     directory?: "framed";
     replaceStock?: boolean;
     features: { point: PlanPoint; listing: number; facing?: number; goods?: GoodsTones; display?: Display }[];
@@ -440,6 +442,13 @@ export function depatoFrontages(
   const bays = counters.length + featured.length;
   const placed = Math.min(counters.length, listings.length);
   if (islands || (!showcases && placed && (width === 1.5 || floor.tenant_coverage === "complete"))) counters.length = placed;
+  if (islands && treatment.islandOrder) {
+    const shown = listings.slice(0, placed), available = new Set(shown);
+    listings = treatment.islandOrder(counters, shown);
+    if (listings.length !== placed || !listings.every(i => available.delete(i)) || available.size !== 0) {
+      throw new Error(`Invalid island listing permutation for ${plan.input.store.id} ${level}`);
+    }
+  }
   counters = [...featured, ...counters.map((counter, i) => {
     const listing = listings[i];
     if (islands) return { ...counter, listing, kind: "island" as const, islandDisplay: islandDisplay(tenants[listing!]!) };

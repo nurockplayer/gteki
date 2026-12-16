@@ -268,7 +268,20 @@ describe("Shinjuku store atlas", () => {
     for (const store of [takashimaya, keio]) {
       const row = sjkRollout.stores.find(s => s.id === store.id)!;
       for (const f of store.floors) expect(f.footprint, `${store.id} ${f.level}`).toEqual(row.footprint);
-      for (const source of sourceFloors(sjkFloors, store.id)) expect(names(floor(store, source.level).tenants)).toEqual(unique(source.tenants));
+      for (const source of sourceFloors(sjkFloors, store.id)) {
+        const shown = floor(store, source.level).tenants;
+        if (store === keio && source.level === "1F") {
+          // Reconstruct the directory independently of the scene's alias list.
+          const expected = new Map(sjkFloors.slotOrders["keio-shinjuku-1階"].map(r => [r.name.normalize("NFKC"), r.name]));
+          for (const extra of ["レインシューズ", "ベティクラブ", "モード・エ・ジャコモ", "ストロバー"]) expected.set(extra, extra);
+          expect(source.tenants).toHaveLength(113);
+          expect(shown).toHaveLength(104);
+          expect(keys(shown)).toEqual(keys(source.tenants.flatMap(t => {
+            const ja = expected.get(t.ja.normalize("NFKC"));
+            return ja ? [{ ja, en: ja === "サボン" ? "SABON" : t.en }] : [];
+          })));
+        } else expect(names(shown)).toEqual(unique(source.tenants));
+      }
     }
     // Same exits as the app's provisional nearest-exit table; each from the rollout approach exitNode.
     expect(exitsOf(stores)).toEqual({

@@ -9,6 +9,8 @@ import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-disp
 import { buildTenantSigns } from "./tenant-signs.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
 import { TOBU_JR_LEVEL, tobuJrReservation } from "./tobu-jr-reservation.ts";
+import { finishTobuCore } from "./tobu-core.ts";
+import { tobuZonePlaques } from "./tobu-arrival.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
 
 /** Tobu’s accepted tower plates, transfer and directory rendering (2026-11-28 JST). */
@@ -224,6 +226,9 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     if(lift)boards.push(...[...lift.destinations,lift.entrance].map(level=>({ja:`1番地 エレベーター ${level}`,en:`No. 1 lift • ${level}`})));
     const roofRow=boards.length;
     if(levels.some(l=>l.roof))boards.push({ja:"8F 屋上 スカイデッキ広場",en:"8F Sky Deck"});
+    // Directory-zone plaques for the 1F arrival bays (tobu-arrival.ts): grouping is sourced, placement is schematic.
+    const retailEntry=tobu?levels.find(l=>l.floor.level==="1F"):undefined, plaques=retailEntry?tobuZonePlaques(retailEntry.floor.tenants):[];
+    const plaqueStart=boards.length;boards.push(...plaques);
     const fontPx=18, rowHeight=40;
     const canvas=typeof document!=="undefined"?document.createElement("canvas"):null;
     const slots:{x:number;y:number;width:number;height:number}[]=[];
@@ -294,7 +299,10 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       const channel=l.channel?[matte(new THREE.Mesh(l.channel.slab,basic("#b6b1a2"))),new THREE.Mesh(l.channel.lid,basic("#c6c9c4"))]:[];
       channel.forEach((mesh,i)=>{mesh.name=`jr-reservation-${i?"ceiling":"floor"}-${l.floor.level}`;});
       const shaft=l.shaft?[new THREE.Mesh(l.shaft,Object.assign(basic("#ffffff"),{vertexColors:true}))]:[];
-      shaft.forEach(mesh=>{mesh.name=`jr-stairwell-${l.floor.level}`;});
+      shaft.forEach(mesh=>{
+        mesh.name=`jr-stairwell-${l.floor.level}`;
+        if(l.floor.level==="1F" && l.stairwell)finishTobuCore(THREE,mesh,l.stairwell);
+      });
       shells.push([floorMesh,shellMesh,...channel,...shaft]);
       root.add(floorMesh,shellMesh,...channel,...shaft);
       const arrival=l.incoming??l.bank;
@@ -412,6 +420,8 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
           board(x,l.y+2.4,lift.z-0.07,liftStart+(entrance?i:lift.destinations.length),Math.PI,1.1,0.38);
         }
       }
+      // Restrained plaques hang above the fascias (no collider), parallel to their bays, in the existing atlas draw.
+      if(l===retailEntry)plaques.forEach((p,i)=>{board(p.x,l.y+l.clear-0.42,p.z,plaqueStart+i,p.facing*Math.PI/2,1.2,0.34);accents.push(cube(p.x,l.y+l.clear-0.235,p.z,0.06,0.03,1.2));});
       if(l.roof){
         const [[left,front],,[right,back]]=l.roof as [PlanPoint,PlanPoint,PlanPoint,PlanPoint];
         const deck=retain(cube((left+right)/2,l.y,(front+back)/2,right-left,0.025,back-front));
