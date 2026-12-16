@@ -22,6 +22,11 @@ const make = (count: number, es = edges, band?: "morning" | "midday" | "evening"
 const meshes = (c: ReturnType<typeof make>) => c.group.children as THREE.InstancedMesh[];
 const named = (c: ReturnType<typeof make>, n: string) => meshes(c).find((m) => m.name === `crowd_${n}` || (n === "torso" && m.name === "crowd_low"))!;
 const tris = (m: THREE.InstancedMesh) => m.geometry.index!.count / 3;
+// The low tier packs its static stride into gesture.w; read it back exactly.
+const packedStride = (g: THREE.BufferGeometry) => {
+  const gesture = g.getAttribute("gesture");
+  return { getX: (i: number) => gesture.getW(i) };
+};
 
 function trackSeparation(count: number) {
   const positions = Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0));
@@ -559,7 +564,7 @@ describe("ikebukuro crowd gait", () => {
       if (side === 0 && pos.getY(v) - 0.072 <= -0.045) support.push(pos.getZ(v), pos.getY(v) - 0.072);
     }
     const sole = new Float64Array(support), m = new THREE.Matrix4(), p = new THREE.Vector3();
-    const phase = mesh.geometry.getAttribute("phase"), stride = mesh.geometry.getAttribute("stride");
+    const phase = mesh.geometry.getAttribute("phase"), stride = packedStride(mesh.geometry);
     mesh.getMatrixAt(0, m);
     expect(shoes[0]!.length).toBeGreaterThan(10);
     let stance = 0, swing = 0;
@@ -597,7 +602,7 @@ describe("ikebukuro crowd gait", () => {
       if (side === 0 && pos.getY(v) - 0.072 <= -0.045) support.push(pos.getZ(v), pos.getY(v) - 0.072);
     }
     const sole = new Float64Array(support), m = new THREE.Matrix4(), world = new THREE.Vector3();
-    const phase = mesh.geometry.getAttribute("phase"), stride = mesh.geometry.getAttribute("stride");
+    const phase = mesh.geometry.getAttribute("phase"), stride = packedStride(mesh.geometry);
     const anchors = Array.from({ length: 56 }, () => [null, null] as (THREE.Vector3 | null)[]);
     const samples = Array.from({ length: 56 }, () => [0, 0]);
     let maxDrift = 0, maxFloorError = 0, completeStances = 0;
@@ -1234,7 +1239,7 @@ describe("ikebukuro crowd gate queues", () => {
   it("stands a queued walker with both soles planted (low quality)", () => {
     const count = 56;
     const c = buildCrowd(THREE, edges, toRenderer, count, new THREE.Texture(), lanes, "morning", gateIds);
-    const mesh = named(c, "low"), phase = mesh.geometry.getAttribute("phase"), stride = mesh.geometry.getAttribute("stride");
+    const mesh = named(c, "low"), phase = mesh.geometry.getAttribute("phase"), stride = packedStride(mesh.geometry);
     const pos = mesh.geometry.getAttribute("position"), parts = mesh.geometry.getAttribute("part");
     const m = new THREE.Matrix4(), last = Array.from({ length: count }, () => new THREE.Vector2(NaN, NaN)), still = new Int32Array(count);
     let found = -1;
@@ -1350,6 +1355,30 @@ describe("ikebukuro crowd relocation", () => {
       expect(crossMoves.some((m) => next[m.index]!.x > m.x)).toBe(true);
       expect(crossMoves.some((m) => next[m.index]!.x < m.x)).toBe(true);
     }
+    c.dispose();
+  });
+});
+
+describe("low crowd packed stride (shader attribute budget)", () => {
+  it("keeps stride in gesture.w, constant through updates, with no separate stride attribute (catReactions)", () => {
+    const count = 56;
+    const c = buildCrowd(THREE, edges, toRenderer, count, new THREE.Texture(), lanes, "morning", [], undefined, [], true);
+    const mesh = named(c, "low"), g = mesh.geometry, gesture = g.getAttribute("gesture");
+    expect(gesture.itemSize).toBe(4);
+    expect(g.getAttribute("stride")).toBeUndefined();
+    expect(g.getAttribute("catReaction")).toBeDefined();
+    const before = Array.from({ length: count }, (_, i) => gesture.getW(i));
+    for (const s of before) { expect(s).toBeGreaterThanOrEqual(0.3); expect(s).toBeLessThanOrEqual(1.3); }
+    for (let k = 0; k < 120; k++) c.update(1 / 30, k / 30);
+    for (let i = 0; i < count; i++) expect(gesture.getW(i)).toBe(before[i]);
+
+    const material = Array.isArray(mesh.material) ? mesh.material[0]! : mesh.material;
+    const shader = { uniforms: {} as Record<string, unknown>, vertexShader: "#include <common>\nvoid main() {", fragmentShader: "void main() {" };
+    (material.onBeforeCompile as (s: typeof shader, r: unknown) => void)(shader, {});
+    expect(shader.vertexShader).toContain("attribute vec4 gesture;");
+    expect(shader.vertexShader).not.toMatch(/attribute\s+(float|vec\d)\s+[^;]*\bstride\b/);
+    expect(shader.vertexShader).toContain("float stride = gesture.w;");
+    expect(material.customProgramCacheKey()).toContain("-g4");
     c.dispose();
   });
 });

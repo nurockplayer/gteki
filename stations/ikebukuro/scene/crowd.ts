@@ -1037,12 +1037,12 @@ export function buildCrowd(
     }
     const variants = looks.flatMap((l) => [Number(l.open), l.tail, l.hair, l.carry ? 2 * l.bagSide : 0]);
     merged.setAttribute("look", new THREE.InstancedBufferAttribute(new Float32Array(variants), 4));
-    merged.setAttribute("stride", new THREE.InstancedBufferAttribute(new Float32Array(looks.map((l) => l.stride)), 1));
     lowPhase = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
     merged.setAttribute("phase", lowPhase);
-    // (pace, seed, life): see lowTurns(); life fades gestures out during a cat reply.
-    lowGesture = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    for (let i = 0; i < count; i++) lowGesture.setXYZ(i, pace[i]!, seeds[i]!, 1);
+    // (pace, seed, life, stride): see lowTurns(); life fades gestures out during a cat reply. The stride is static,
+    // packed here to save a vertex attribute slot (setXYZ at runtime leaves .w alone).
+    lowGesture = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < count; i++) lowGesture.setXYZW(i, pace[i]!, seeds[i]!, 1, looks[i]!.stride);
     merged.setAttribute("gesture", lowGesture);
     if (catReactions) {
       lowReaction = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage);
@@ -1053,8 +1053,8 @@ export function buildCrowd(
       shader.uniforms.uCrowdClock = crowdClock;
       shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>
         attribute vec4 part, palette0, palette1, look;
-        attribute float phase, stride;
-        attribute vec3 gesture;
+        attribute float phase;
+        attribute vec4 gesture;
         uniform float uCrowdClock;
         // lowTurns() and headCheck() in crowd.ts, term for term (the CPU upper-body mirror uses those).
         float crowdCheck() {
@@ -1103,6 +1103,7 @@ export function buildCrowd(
         float crowdFootForward() {
           ${catReactions ? "if (catReaction.x > 0.0) return 0.0;" : ""}
           float p = crowdLegPhase() / ${TAU};
+          float stride = gesture.w;
           // Phase advances by speed / (stride * body width): world stance velocity is exactly -speed.
           if (p >= 0.5) return stride * (0.75 - p);
           float u = p * 2.0;
@@ -1220,7 +1221,7 @@ export function buildCrowd(
           #endif`);
     };
     material.customProgramCacheKey = () => low && material === M.cloth
-      ? (catReactions ? "crowd-near-fade-low-cat" : "crowd-near-fade-low") : "crowd-near-fade";
+      ? (catReactions ? "crowd-near-fade-low-cat-g4" : "crowd-near-fade-low-g4") : "crowd-near-fade";
   }
 
   // GTAO draws the scene with one override material, which would ignore that discard and put the whole person
