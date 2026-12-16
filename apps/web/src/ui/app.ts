@@ -92,11 +92,13 @@ type AtlasAccessSession = {
 };
 
 /**
- * The store floor an explicit atlas handoff came from (2026-12-15 JST). It describes the destination only while
- * that destination is still the handed-off POI; the route itself always ends there: the store's mapped station
- * exit (`exit`), or the ticket gate its official access page names (`gate`), never the store or its interior.
+ * The store (and floor, when one was picked) an explicit atlas handoff came from (2026-12-15 JST). It describes the
+ * destination only while that destination is still the handed-off POI of the same loaded station; the route itself
+ * always ends there: the store's mapped station exit (`exit`), or the ticket gate its official access page names
+ * (`gate`), never the store or its interior. A gate handoff is re-resolved by `storeId` through `storeGateAccess`
+ * on the station's public base bundle every time it is shown (2026-12-16 JST).
  */
-type AtlasHandoff = { poiId: string; store: AtlasText; level: string; kind: "exit" | "gate" };
+type AtlasHandoff = { poiId: string; storeId: string; station: LoadedStation; store: AtlasText; level: string | null; kind: "exit" | "gate" };
 
 /**
  * The open station level rail (2026-12-16 JST): a view layer over the full overview, never a route or a move; only an
@@ -1336,7 +1338,7 @@ export class App {
     // The chosen store and floor, read before the panel goes: the planner keeps them as a reminder by the exit.
     const sel = a.panel?.selection;
     const store = a.stores.find((s) => s.id === sel?.storeId && s.exitPoiId === exit.id);
-    this.handOffAtlas(a, exit, store && sel?.level ? { poiId: exit.id, store: store.name, level: sel.level, kind: "exit" } : null);
+    this.handOffAtlas(a, exit, store ? { poiId: exit.id, storeId: store.id, station: a.station, store: store.name, level: sel?.level ?? null, kind: "exit" } : null);
   }
 
   /**
@@ -1346,8 +1348,25 @@ export class App {
   private atlasGate(generation: number, storeId: string): AtlasGate | null {
     const a = this.liveAtlas(generation);
     if (!a?.stores.some((s) => s.id === storeId)) return null;
-    const hit = storeGateAccess(a.station.key, a.station.bundle, storeId);
+    const hit = this.storeGate(a.station, storeId)?.hit;
     return hit ? { name: hit.name, source: hit.source, advice: hit.advice } : null;
+  }
+
+  /**
+   * A store's official gate on the loaded station: `storeGateAccess` over the station's public base bundle (never a
+   * `?next=1` expansion), and the routed bundle's own POI of that id, once, still the same unpaid ticket gate on the
+   * same connector node. Null for a station that is no longer the loaded one or anything that fails.
+   */
+  private storeGate(station: LoadedStation, storeId: string): { hit: NonNullable<ReturnType<typeof storeGateAccess>>; gate: Poi } | null {
+    if (station !== this.s.loaded) return null;
+    const base = station.baseBundle ?? station.bundle;
+    const hit = storeGateAccess(station.key, base, storeId);
+    if (!hit) return null;
+    const node = base.pois.find((p) => p.id === hit.poiId)?.connectorNodeIds[0];
+    const live = station.bundle.pois.filter((p) => p.id === hit.poiId);
+    const gate = live[0];
+    if (live.length !== 1 || !gate || gate.category !== "ticket_gate" || gate.paid !== false || gate.connectorNodeIds.length !== 1 || gate.connectorNodeIds[0] !== node) return null;
+    return { hit, gate };
   }
 
   /**
@@ -1361,10 +1380,10 @@ export class App {
     const sel = a.panel?.selection;
     const store = a.stores.find((s) => s.id === storeId);
     if (!store || sel?.storeId !== store.id) return;
-    const hit = storeGateAccess(a.station.key, a.station.bundle, store.id);
-    const gate = hit ? a.station.bundle.pois.find((p) => p.id === hit.poiId) : undefined;
-    if (gate?.category !== "ticket_gate") return;
-    this.handOffAtlas(a, gate, sel.level ? { poiId: gate.id, store: store.name, level: sel.level, kind: "gate" } : null);
+    const gate = this.storeGate(a.station, store.id)?.gate;
+    if (!gate) return;
+    // The store and its floor (none picked is fine) always go along: the arrival card needs them to say "gate only".
+    this.handOffAtlas(a, gate, { poiId: gate.id, storeId: store.id, station: a.station, store: store.name, level: sel.level ?? null, kind: "gate" });
   }
 
   /**
@@ -1376,14 +1395,19 @@ export class App {
     this.closeAtlas({ focus: false });
     const o = this.s.origin;
     // The untouched cold-open sample is not the visitor's location: never route from it.
-    if (o && (o === this.coldOpenSampleOrigin || (o.kind === "poi" ? o.poi.id === target.id : target.connectorNodeIds.includes(o.nodeId)))) this.s.origin = null;
+    // Nor is an origin the live bundle no longer has (a carried-over POI or node): ask for one instead.
+    const stale = o && (o.kind === "poi" ? !a.station.bundle.pois.includes(o.poi) : !a.station.bundle.nodes.some((n) => n.id === o.nodeId));
+    if (o && (stale || o === this.coldOpenSampleOrigin || (o.kind === "poi" ? o.poi.id === target.id : target.connectorNodeIds.includes(o.nodeId)))) this.s.origin = null;
     this.coldOpenSampleOrigin = null;
     this.panelFold.open();
     this.s.atlasHandoff = handoff;
     this.setDestination(target);
     if (!this.s.origin) {
       this.ui.fromInput.focus();
-      this.toast(this.t.storeAtlas.chooseOrigin(poiLabel(a.station.bundle, target, this.s.lang, this.t)), 6000);
+      const hint = this.t.storeAtlas.chooseOrigin(poiLabel(a.station.bundle, target, this.s.lang, this.t));
+      this.toast(hint, 6000);
+      // The same scoped prompt as the level handoff: only this exact toast goes once an origin fills the request.
+      this.levelHint = { text: hint, missing: "from" };
     }
   }
 
@@ -1792,6 +1816,8 @@ export class App {
       } else {
         const pois = this.s.loaded!.bundle.pois;
         this.s.origin = { kind: "poi", poi: pois.find(p => p.id === walk.from)! };
+        // A journal walk is its own route, not the store handoff's, even when it ends at the same gate.
+        this.s.atlasHandoff = null;
         this.setDestination(pois.find(p => p.id === walk.to)!);
       }
     }
@@ -2038,11 +2064,54 @@ export class App {
    * only, never a routed endpoint.
    */
   private atlasHandoffText(): string | null {
-    const h = this.s.atlasHandoff;
-    if (!h || !this.s.destination || h.poiId !== this.s.destination.id) return null;
+    const h = this.liveAtlasHandoff();
+    if (!h) return null;
+    const store = this.atlasHandoffStore(h.handoff);
+    if (h.handoff.kind === "gate") return this.s.lang === "ja" ? `${store} · 改札まで（店舗内は案内なし）` : `${store} · To gate only (no in-store directions)`;
+    return this.s.lang === "ja" ? `${store} · 駅の出口まで` : `${store} · Station exit only`;
+  }
+
+  /** "西武池袋本店 1F", or the store alone when no floor was picked. */
+  private atlasHandoffStore(h: AtlasHandoff): string {
     const name = (this.s.lang === "en" ? h.store.en || h.store.ja : h.store.ja || h.store.en).trim();
-    if (h.kind === "gate") return this.s.lang === "ja" ? `${name} ${h.level} · 改札まで（店舗内は案内なし）` : `${name} ${h.level} · To gate only (no in-store directions)`;
-    return this.s.lang === "ja" ? `${name} ${h.level} · 駅の出口まで` : `${name} ${h.level} · Station exit only`;
+    return h.level ? `${name} ${h.level}` : name;
+  }
+
+  /**
+   * The atlas handoff while it still describes the destination: same loaded station, destination still the handed-off
+   * POI and, for a gate, that store's official gate re-resolved now (`storeGate`), with its official advice.
+   */
+  private liveAtlasHandoff(): { handoff: AtlasHandoff; advice: AtlasText | null; gate: Poi | null; name: AtlasText | null } | null {
+    const h = this.s.atlasHandoff;
+    const d = this.s.destination;
+    if (!h || !d || h.poiId !== d.id || h.station !== this.s.loaded) return null;
+    if (h.kind === "exit") return { handoff: h, advice: null, gate: null, name: null };
+    const live = this.storeGate(h.station, h.storeId);
+    if (!live || live.gate !== d) return null;
+    return { handoff: h, advice: live.hit.advice, gate: live.gate, name: live.hit.name };
+  }
+
+  /**
+   * The arrival card's gate-only note (2026-12-16 JST): only once the guide has arrived at the very gate a store's
+   * official access page names, on the real graph route that ends on its connector (no synthetic route, preview
+   * approach, modeled end or connector stop). It says the guide ends at the gate, keeps the store and floor as
+   * context and adds the operator's own onward directions as text; nothing is drawn or measured past the gate.
+   */
+  private atlasGateArrival(): { context: string; advice: string; name: string | null } | null {
+    if (!this.arrived || this.explorer.currentMode !== "guide" || !this.stationReady) return null;
+    const h = this.liveAtlasHandoff();
+    const route = this.s.route;
+    const end = this.s.instructions.at(-1);
+    if (!h?.gate || !route?.ok || route.synthetic || route.nodeIds.at(-1) !== h.gate.connectorNodeIds[0]) return null;
+    if (end?.kind !== "arrive" || end.modeledEnd || end.connector || this.seibuGuide || this.shopRowApproach) return null;
+    const store = this.atlasHandoffStore(h.handoff);
+    const ja = this.s.lang === "ja";
+    return {
+      context: ja ? `${store} · 案内はこの改札まで（店舗内は案内なし）` : `${store} · The guide ends at this gate (no in-store directions)`,
+      advice: ja ? `店舗公式の案内：${h.advice!.ja}` : `Store's official directions: ${h.advice!.en}`,
+      // English headline: the official gate name just revalidated; Japanese keeps the station's own label.
+      name: ja ? null : h.name?.en.trim() || null,
+    };
   }
 
   private renderAtlasHandoff(): void {
@@ -3177,10 +3246,11 @@ export class App {
       box.append(el("div", "hud-instruction", `${escalatorArrow(start!.z, end!.z)} ${floor}${suffix}`));
       return box;
     }
+    const gateArrival = this.atlasGateArrival();
     const stated: GuideCard = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
       : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(),
-        name: walk ? walk.compactArrivalName?.[lang] ?? poiLabel(loaded!.bundle, destination!, lang, this.t) : this.destinationLabel(),
+        name: walk ? walk.compactArrivalName?.[lang] ?? poiLabel(loaded!.bundle, destination!, lang, this.t) : gateArrival?.name ?? this.destinationLabel(),
         t: this.t, lang, next: true, keepDistance: this.explorer.previewNext });
     const span = this.guideSpan(ins);
     let card = countdownCard(stated, this.guideS, span);
@@ -3188,6 +3258,12 @@ export class App {
     const line = el("span", "guide-card-line", card.line);
     instruction.append(line);
     box.append(instruction);
+    // Secondary text after the gate arrival line (read in that order), grouped in one subtle full-width panel under the card.
+    if (gateArrival) {
+      const notes = el("div", "atlas-gate-notes");
+      notes.append(el("p", "guide-provisional-note atlas-gate-arrival", gateArrival.context), el("p", "guide-provisional-note atlas-gate-advice", gateArrival.advice));
+      box.append(notes);
+    }
     let distanceText: HTMLElement | null = null;
     // Progress rewrites only the figure, in place and only when it changes: no card or control rebuild, no announcement.
     if (stated.distance !== undefined && span) this.guideCountdown = (s) => {

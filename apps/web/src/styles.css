@@ -1026,6 +1026,21 @@ button.ghost:hover { background: #ffffff1c; }
 /* After an atlas handoff: the store floor the exit was chosen for, beside the destination and on the route card. */
 .field-note.atlas-handoff { color: #c9f5d5; }
 .card .atlas-handoff { margin: 0 0 6px; font-size: 12px; color: #c9f5d5; overflow-wrap: anywhere; }
+/* Gate arrival (2026-12-16 JST): the store context and the operator's directions read as one quiet panel under the
+   arrival card, not as separate boxes; they wrap rather than clip at 320 px. */
+.atlas-gate-notes {
+  order: 3; flex: 1 0 100%; box-sizing: border-box; min-width: 0; display: grid; gap: 0; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--glass-strong); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.atlas-gate-notes > .guide-provisional-note { flex: none; min-width: 0; padding: 6px 10px; border-radius: 0; background: transparent; }
+.atlas-gate-notes > .atlas-gate-arrival { color: #c9f5d5; }
+.atlas-gate-notes > .atlas-gate-advice { border-top: 1px solid var(--line); color: var(--text); }
+/* The ... toggle stays a square top-aligned button beside the card; it never stretches to the notes' height. */
+@media (max-width: 480px) {
+  .app.arrival[data-mode="guide"] .arrival-controls { align-self: start; }
+  .app.arrival[data-mode="guide"] .arrival-controls > .guide-more,
+  .app.arrival[data-mode="guide"] .arrival-controls.menu-open button.guide-more { align-self: start; width: 44px; height: 44px; min-width: 44px; padding: 0; }
+}
 /* Desktop: the route sheet ends above the open planner's measured bottom (--panel-bottom), so the time,
    badges and actions are never under the planner; the sheet scrolls inside the space left. Phones keep theirs. */
 @media (min-width: 721px) {

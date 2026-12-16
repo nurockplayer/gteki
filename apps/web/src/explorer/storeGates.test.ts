@@ -81,6 +81,18 @@ describe("store gate access", () => {
     expect(storeGateAccess("ikebukuro", b, "tobu-ikebukuro")).not.toBeNull();
   });
 
+  it("fails closed on a synthetic bundle", () => {
+    const b = edit(x => { x.station.synthetic = true; });
+    for (const [store] of expected) expect(storeGateAccess("ikebukuro", b, store)).toBeNull();
+  });
+
+  it("paraphrases Esola's official walk from the JR South Gate and stops at its B1 entrance", () => {
+    const { advice, source } = storeGateAccess("ikebukuro", ikebukuro(), "esola-ikebukuro")!;
+    expect(source).toBe("https://www.metropro-sc.jp/esola-ikebukuro/shop/page.jsp?id=2");
+    expect(advice.ja).toMatch(/^JR南改札を出て右へ約70m。.*点字ブロック.*東武.*エスカレーター.*B1入口です。$/);
+    expect(advice.en).toMatch(/^From the JR South Gate, go right about 70 m\. .*tactile paving past Tobu.*escalator.*B1 entrance\.$/);
+  });
+
   it("fails closed on Tobu's own gate data", () => {
     const b = edit(x => { x.pois.find(p => p.id === "jr-central-gate-2")!.category = "other"; });
     expect(storeGateAccess("ikebukuro", b, "tobu-ikebukuro")).toBeNull();
