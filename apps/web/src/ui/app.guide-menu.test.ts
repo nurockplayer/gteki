@@ -143,15 +143,15 @@ it("shows the turn drawn on the B1 floor six metres before sign 2d2bc35b", () =>
   expect(app.guideHudInstruction().kind).toBe(cross < 0 ? "turn_right" : "turn_left");
 });
 
-it("keeps the straight-through junction hint before the next right turn on the Exit 1 to Exit 3 guide", () => {
+it("keeps the straight-through junction hint before the next right turn on the Exit 1 to Exit 2 guide", () => {
   const { bundle } = loadShinjukuBundle();
   const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
-  const destination = bundle.pois.find(p => p.id === "poi:exit:3")!;
+  const destination = bundle.pois.find(p => p.id === "poi:exit:2")!;
   const route = routeBetween(createRouter(bundle), { kind: "poi", poi: origin }, destination, DEFAULT_PROFILE);
   if (!route.ok) throw new Error(route.message);
   const polyline = routePolyline(bundle, route, undefined, navmesh.edges, navmesh.joins);
   const instructions = describeRoute(bundle, route, "en", destination, origin);
-  const guideS = 178.7;
+  const guideS = 27.0;
   const stepIndex = polyline[samplePolyline(polyline, cumulativeLengths(polyline), guideS).segment + 1]!.stepIndex;
   const activeInstruction = instructions.findIndex(ins => ins.stepIndexes.includes(stepIndex));
   const current = instructions[activeInstruction]!;
