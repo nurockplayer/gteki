@@ -143,6 +143,12 @@ const LEVELS_ENTRY = {
   en: { label: "Levels", title: "Show the station one level at a time", failed: "Couldn't open the levels" },
 } as const;
 
+/** The Ikebukuro landing's boot card: the station and the gate it opens at (`c_g2`, JR Central 2 Gate). */
+const IKEBUKURO_BOOT = {
+  ja: { title: "池袋", sub: "中央2改札" },
+  en: { title: "Ikebukuro", sub: "Central 2 Gate" },
+} as const;
+
 /** The entry's glyph: two levels cut in section with an up/down shaft (the store button shows stacked plates). */
 function levelsIcon(): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
@@ -312,7 +318,6 @@ export class App {
   private seibuGuide = false;
   private bootValue = 0;
   private bootWalkAt: number | null = null;
-  private warmExitDescentOnBoot = false;
   private bootFrames = new FrameReadiness();
   /** When the last IME composition ended anywhere on the page; the guide keys ignore its confirming keys. */
   private compositionEndMs = -Infinity;
@@ -357,7 +362,7 @@ export class App {
         if (poi) this.setDestination(poi);
       },
     }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext, look });
-    this.explorer.coldOpenStreet = this.coldStation === "shinjuku";
+    // Both landings open inside the station (Shinjuku gate 1, Ikebukuro Central 2): no cold-open street state.
     // A hidden or back-forward-cached page gives its WebGL memory back; a restored one reloads (#1392).
     addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
     addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
@@ -431,8 +436,10 @@ export class App {
     const from = params.get("from");
     const to = params.get("to");
     const jump = params.get("jump");
-    const arrival = wanted === "ikebukuro" && from === null && to === null &&
-      (jump === "central" || (jump === "sunshine" && this.explorer.previewNext)) ? jump : undefined;
+    // A bare Ikebukuro landing (no jump, no open) arrives at Central 2 exactly like `jump=central`.
+    const arrival = this.coldStation === "ikebukuro" ? "central"
+      : wanted === "ikebukuro" && from === null && to === null &&
+        (jump === "central" || (jump === "sunshine" && this.explorer.previewNext)) ? jump : undefined;
     await this.openStation(entry, from, to, false, arrival, freshOpening && !arrival);
   }
 
@@ -651,7 +658,15 @@ export class App {
     this.ui.hint.setAttribute("role", "note");
     this.ui.greyboxLegend.hidden = true;
     this.root.append(viewport, top, panel, this.ui.panelEntry, this.ui.atlasEntry, this.ui.levelsEntry, this.ui.sheet, this.ui.hud, this.ui.minimap.el, this.ui.toast, this.identityView.card, this.ui.live.el, this.ui.coverage, this.ui.hint, this.ui.credit, this.ui.greyboxLegend);
-    if (this.coldOpen && this.coldStation !== "ikebukuro") {
+    // The first-paint poster belongs to a landing only: any other view hides one the page may have painted, so it
+    // never stays over (or takes focus from) the Explorer.
+    if (!this.coldOpen) {
+      const stale = document.getElementById("cold-open-poster");
+      if (stale) stale.hidden = true;
+    }
+    // Both landings (Shinjuku gate 1, Ikebukuro Central 2) keep one boot card up until the walk settles: the page's
+    // first-paint poster when it painted one, else a card of the same shape. Never both.
+    if (this.coldOpen) {
       const poster = document.documentElement.dataset.coldOpen === "1" ? document.getElementById("cold-open-poster") : null;
       const boot = poster ?? el("div", "boot-card");
       boot.classList.add("boot-card");
@@ -666,14 +681,11 @@ export class App {
       this.root.append(boot);
       this.setBootStage("start");
       let previous = 0;
-      const frame = async (now: number) => {
+      const frame = (now: number) => {
         if (boot.hidden || boot.classList.contains("lifting")) return;
         const phase = this.explorer?.phase;
         if (phase === "graph" || phase === "scene" || phase === "composer" || phase === "ready") this.setBootStage(phase);
         if (this.bootWalkAt !== null && previous && this.bootFrames.push(now - previous, now - this.bootWalkAt)) {
-          // Shader setup can block input on software WebGL. Keep the poster up until it finishes.
-          if (this.warmExitDescentOnBoot) await this.explorer.warmExitDescent();
-          if (boot.hidden) return;
           performance.mark("boot-lift");
           this.setBootStage("settled");
           boot.classList.add("lifting");
@@ -704,9 +716,18 @@ export class App {
     track.querySelector<HTMLElement>(".boot-fill")!.style.width = `${this.bootValue * 100}%`;
   }
 
+  /** Lift, failure and dismissal alike: the boot card (or the adopted first-paint poster) goes and never returns. */
   private removeBootCard(): void {
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
     if (boot) boot.hidden = true;
+    const poster = document.getElementById("cold-open-poster");
+    if (poster) poster.hidden = true;
+  }
+
+  /** A landing's boot card still on screen (not yet lifted or removed). */
+  private bootCardUp(): boolean {
+    const boot = this.root.querySelector<HTMLElement>(".boot-card");
+    return Boolean(boot && !boot.hidden);
   }
 
   private layoutText(): void {
@@ -717,10 +738,15 @@ export class App {
     this.root.querySelector<HTMLElement>(".tagline")!.textContent = t.tagline;
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
     if (boot) {
-      boot.querySelector<HTMLElement>(".boot-title")!.textContent = t.boot.title;
-      boot.querySelector<HTMLElement>(".boot-sub")!.textContent = t.boot.sub;
-      boot.querySelector<HTMLElement>(".boot-status")!.textContent = t.loading;
-      boot.querySelector<HTMLElement>(".boot-track")!.setAttribute("aria-label", t.loading);
+      // Each landing names the place it opens at; Ikebukuro's comes from IKEBUKURO_BOOT, not the Shinjuku strings.
+      const place = this.coldStation === "ikebukuro" ? IKEBUKURO_BOOT[this.s.lang] : t.boot;
+      const title = boot.querySelector<HTMLElement>(".boot-title");
+      if (title) title.textContent = place.title;
+      const sub = boot.querySelector<HTMLElement>(".boot-sub");
+      if (sub) sub.textContent = place.sub;
+      const status = boot.querySelector<HTMLElement>(".boot-status");
+      if (status) status.textContent = t.loading;
+      boot.querySelector<HTMLElement>(".boot-track")?.setAttribute("aria-label", t.loading);
     }
     this.setGameLinks();
     for (const link of this.root.querySelectorAll(".jy-play")) {
@@ -903,7 +929,6 @@ export class App {
     const generation = ++this.openGeneration;
     const current = () => generation === this.openGeneration;
     this.explorer.cancelPendingLoad(entry.key);
-    if (!this.coldOpen) this.explorer.coldOpenStreetEnding = false;
     this.s.entry = entry;
     this.positionSearchFilters();
     this.ui.stationSelect.value = entry.key;
@@ -981,17 +1006,19 @@ export class App {
       this.setDestination(pair.to, null, true);
       if (this.s.destination === pair.to) this.coldOpenSampleDestination = pair.to;
     }
-    const opening = freshOpening && this.explorer.previewNext ? this.s.loaded.scene?.openingPose : undefined;
+    // A landing's sample route owns the first frame: it starts exactly on the route's first point (Shinjuku: ticket
+    // gate 1 on B1) with that POI's own opening shot, in the preview too. The scene's preview pose is only for a fresh
+    // non-landing opening and never overrides the landing.
+    const opening = !pair && freshOpening && this.explorer.previewNext ? this.s.loaded.scene?.openingPose : undefined;
     if (pair || opening) {
       const first = this.s.polyline[0];
-      if (opening || first) {
-        const walking = opening
-          ? this.explorer.walkFrom(opening.position, opening.desktop.heading)
-          : this.explorer.walkFrom(first!, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline));
-        if (walking) this.explorer.setOpeningShot(opening ?? pair!.from.id);
+      if (pair ? first : opening) {
+        const walking = pair
+          ? this.explorer.walkFrom(first!, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline))
+          : this.explorer.walkFrom(opening!.position, opening!.desktop.heading);
+        if (walking) this.explorer.setOpeningShot(pair ? pair.from.id : opening!);
         if (pair) {
           performance.mark("boot-walk");
-          this.warmExitDescentOnBoot = walking && !opening && pair.from.id === "poi:exit:1";
           this.bootWalkAt = performance.now();
         }
         this.panelFold.fold();
@@ -1028,7 +1055,14 @@ export class App {
         if (jump === "central") this.explorer.setOpeningShot(nodeId);
         this.panelFold.fold();
       }
-      if (landing) this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
+      if (landing) {
+        // The boot card lifts once the Central 2 walk settles and then shows the landing card (once); without a boot
+        // card up the landing card shows now.
+        if (this.bootCardUp()) {
+          performance.mark("boot-walk");
+          this.bootWalkAt = performance.now();
+        } else this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
+      }
       this.refreshAll();
       this.updateUrl();
     }
@@ -1039,10 +1073,6 @@ export class App {
     this.removeBootCard();
     if (!this.coldOpen) return;
     this.coldOpen = false;
-    if (this.coldStation !== "ikebukuro") {
-      this.explorer.coldOpenStreet = false;
-      this.explorer.coldOpenStreetEnding = true;
-    }
     this.root.classList.remove("cold-opening");
     const card = this.root.querySelector<HTMLElement>(".cold-open");
     if (card) card.hidden = true;

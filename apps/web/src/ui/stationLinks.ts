@@ -7,14 +7,18 @@ export function isLandingStation(key: string | null | undefined): key is Landing
 }
 
 /**
- * Which landing a URL opens, or null for deep links and legacy views. Shinjuku lands on its Exit 1
- * walk; Ikebukuro only with the existing `jump=central` pose, so a bare `?station=ikebukuro` stays the overview.
+ * Which landing a URL opens, or null for deep links and legacy views. Shinjuku lands inside at ticket gate 1 on
+ * B1; Ikebukuro at Central 2 (`c_g2`, the `jump=central` pose), both for an explicit `jump=central` and for a bare
+ * `?station=ikebukuro` with no `jump` and no `open`. Any other jump (sunshine) or `open=` keeps its own view.
  */
 export function landingFor(params: URLSearchParams): LandingStation | null {
   if (params.get("open") === "search" || params.has("from") || params.has("to")) return null;
   const station = params.get("station") ?? "shinjuku";
   if (station === "shinjuku") return "shinjuku";
-  return station === "ikebukuro" && params.get("jump") === "central" ? "ikebukuro" : null;
+  if (station !== "ikebukuro") return null;
+  const jump = params.get("jump");
+  if (jump === "central") return "ikebukuro";
+  return jump === null && !params.has("open") ? "ikebukuro" : null;
 }
 
 /** A full-page link to a station's landing, optionally in the `next=1` preview. */

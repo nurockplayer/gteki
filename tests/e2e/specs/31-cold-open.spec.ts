@@ -388,6 +388,13 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
   expect(Math.abs(reaction.shoulderTurn - before.shoulderTurn)).toBeGreaterThan(0.15);
 });
 
+// Real MLIT ticket gate 1 on B1 (station coordinates, metres).
+function expectGateOne(first: { x: number; y: number; z: number }) {
+  expect(first.x).toBeCloseTo(-45.93, 1);
+  expect(first.y).toBeCloseTo(178.07, 1);
+  expect(first.z).toBeCloseTo(-7.8, 1);
+}
+
 for (const url of ["/?station=shinjuku", "/?next=1", "/?open=world"])
 test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info) => {
   await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
@@ -410,7 +417,10 @@ test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info)
   });
   expect(state.mode).toBe("walk");
   expect(state.route.ok).toBe(true);
-  expect(state.endpoints).toMatchObject({ from: "poi:exit:1", to: "poi:platform:oedo" });
+  // The landing is inside B1 at the real ticket gate 1, not on the Exit 1 street.
+  expect(state.endpoints).toMatchObject({ from: "poi:gate:1", to: "poi:platform:oedo" });
+  expect(state.endpoints.from).not.toBe("poi:exit:1");
+  expectGateOne(state.endpoints.first);
   expect(Math.hypot(state.avatar.x - state.endpoints.first.x, state.avatar.y - state.endpoints.first.y, state.avatar.z - state.endpoints.first.z)).toBeLessThan(3);
   await expect(page.locator(".panel")).toBeHidden();
   await expect(page.locator(".minimap")).toBeHidden();
@@ -463,7 +473,7 @@ test(`${url}: search opens the destination field @phone`, async ({ page }, info)
 
 
 test("other stations and deep links retain their state @phone", async ({ page }, info) => {
-  for (const url of ["/?open=search", "/?station=ikebukuro", "/?open=world&station=ikebukuro"]) {
+  for (const url of ["/?open=search", "/?open=world&station=ikebukuro"]) {
     await ready(page, url, info);
     expect(await page.evaluate(() => (window as any).__gteki.mode())).toBe("overview");
     await expect(page.locator(".panel")).toBeVisible();
@@ -471,9 +481,15 @@ test("other stations and deep links retain their state @phone", async ({ page },
     await expect(page.locator("#cold-open-poster")).toBeHidden();
     expect(await page.evaluate(() => performance.getEntriesByType("resource").some(r => r.name.includes("cold-open/poster-")))).toBe(false);
   }
-  for (const flag of ["", "&open=world"]) {
-    await ready(page, `/?station=shinjuku&from=poi:gate:1&to=poi:platform:oedo${flag}`, info);
+  // Ikebukuro's Central jump other than central keeps its own view, with no landing card or poster.
+  await ready(page, "/?station=ikebukuro&jump=sunshine", info);
+  await expect(page.locator(".cold-open")).toBeHidden();
+  await expect(page.locator("#cold-open-poster")).toBeHidden();
+  expect(await page.evaluate(() => performance.getEntriesByType("resource").some(r => r.name.includes("cold-open/poster-")))).toBe(false);
+  for (const [from, flag] of [["gate:1", ""], ["gate:1", "&open=world"], ["exit:1", ""]]) {
+    await ready(page, `/?station=shinjuku&from=poi:${from}&to=poi:platform:oedo${flag}`, info);
     expect(await page.evaluate(() => (window as any).__gteki.route()?.ok)).toBe(true);
+    expect(await page.evaluate(() => (window as any).__gteki.routeEndpoints().from)).toBe(`poi:${from}`);
     expect(await page.evaluate(() => (window as any).__gteki.mode())).toBe("overview");
     await expect(page.locator(".cold-open")).toBeHidden();
     await expect(page.locator("#cold-open-poster")).toBeHidden();
@@ -481,7 +497,7 @@ test("other stations and deep links retain their state @phone", async ({ page },
   }
 });
 
-// Default home is the real Explorer (MLIT-derived Shinjuku Exit 1 → Oedo guide), not the rally.
+// Default home is the real Explorer (MLIT-derived Shinjuku B1 gate 1 → Oedo guide), not the rally.
 // Bare / and language/tracking-only roots must behave identically; explicit ?play= stays the rally.
 async function expectRealExplorerHome(page: Page) {
   await expect(page.locator("#world")).toHaveCount(0);
@@ -493,7 +509,7 @@ async function expectRealExplorerHome(page: Page) {
 }
 
 for (const url of ["/", "/?lang=en&utm_source=qa"])
-test(`${url}: default home is the real Explorer with the Exit 1 → Oedo guide @phone`, async ({ page }, info) => {
+test(`${url}: default home is the real Explorer with the B1 gate 1 → Oedo guide @phone`, async ({ page }, info) => {
   await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
   await ready(page, url, info);
   await expectRealExplorerHome(page);
@@ -505,7 +521,8 @@ test(`${url}: default home is the real Explorer with the Exit 1 → Oedo guide @
   expect(state.phase).toBe("ready");
   expect(state.mode).toBe("walk");
   expect(state.route.ok).toBe(true);
-  expect(state.endpoints).toMatchObject({ from: "poi:exit:1", to: "poi:platform:oedo" });
+  expect(state.endpoints).toMatchObject({ from: "poi:gate:1", to: "poi:platform:oedo" });
+  expectGateOne(state.endpoints.first);
   await expect(page.locator('.station-switch-link[data-station="shinjuku"]')).toHaveAttribute("aria-current", "page");
   await expect(page.locator('.station-switch-link[data-station="ikebukuro"]')).toHaveAttribute("href", /station=ikebukuro&jump=central&lang=/);
   await expect(page.locator("a.layer-preview")).toHaveAttribute("href", /station=shinjuku&next=1&lang=/);
@@ -537,6 +554,28 @@ test("real Explorer home: search button opens the real planner @phone", async ({
   await expect(page.locator("#gteki-to")).toBeFocused();
   await expect(page.locator(".cold-open")).toBeHidden();
   await expect(page.locator("#world")).toHaveCount(0);
+});
+
+// Bare Ikebukuro (no jump, no open) opens c_g2 exactly like jump=central, each with the Ikebukuro poster.
+for (const url of ["/?station=ikebukuro&lang=en", "/?station=ikebukuro&jump=central&lang=en"])
+test(`${url}: Ikebukuro Central landing without a sample route @phone`, async ({ page }, info) => {
+  await ready(page, url, info);
+  expect(await page.locator(".station-select").inputValue()).toBe("ikebukuro");
+  expect(await page.locator("html").getAttribute("data-cold-station")).toBe("ikebukuro");
+  expect(await page.locator("html").evaluate(el => el.style.getPropertyValue("--boot-desktop"))).toContain("cold-open/poster-ikebukuro-");
+  const state = await page.evaluate(() => {
+    const g = (window as any).__gteki;
+    return { phase: g.phase(), mode: g.mode(), route: g.route(), avatar: g.avatar() };
+  });
+  expect(state.phase).toBe("ready");
+  expect(state.mode).toBe("walk");
+  expect(state.route).toBeNull();
+  expect(Math.hypot(state.avatar.x - (-14), state.avatar.y - 71.5)).toBeLessThan(2);
+  const card = page.locator(".cold-open");
+  await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute("data-station", "ikebukuro");
+  await expect(card.locator(".primary")).toBeHidden();
+  await expect(page.locator(".panel")).toBeHidden();
 });
 
 test("real Explorer: Ikebukuro Central landing, station switch and preview control @phone", async ({ page }, info) => {

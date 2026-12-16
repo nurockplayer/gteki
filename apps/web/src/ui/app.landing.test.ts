@@ -11,7 +11,9 @@ import sjkPois from "../../../../stations/shinjuku/gteki/pois.json" with { type:
 
 vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
 vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
+import { OPENING_SHOTS } from "../explorer/followCamera.ts";
 import { App } from "./app.ts";
+import { landingFor } from "./stationLinks.ts";
 
 function bundleOf(manifest: unknown, graph: unknown, pois: unknown): StationBundle {
   const parsed = parseStationFiles(manifest, graph, pois);
@@ -27,13 +29,14 @@ type Harness = {
   explorer: Record<string, unknown>;
   ui: { minimap: { setStation(): void } };
   layout(previewNext?: boolean): void;
-  openStation(entry: StationEntry, from: null, to: null, fromRide: boolean, jump?: "central"): Promise<void>;
+  openStation(entry: StationEntry, from: null, to: null, fromRide: boolean, jump?: "central", freshOpening?: boolean): Promise<void>;
 };
 
 const originalUrl = location.href;
 afterEach(() => {
   history.replaceState(null, "", originalUrl);
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -41,7 +44,8 @@ afterEach(() => {
 function mount(url: string, landing: "shinjuku" | "ikebukuro" | null, lang: "ja" | "en" = "ja") {
   history.replaceState(null, "", url);
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
-  vi.stubGlobal("requestAnimationFrame", vi.fn());
+  const raf = vi.fn((_cb: FrameRequestCallback) => 0);
+  vi.stubGlobal("requestAnimationFrame", raf);
   const entries: StationEntry[] = (["shinjuku", "ikebukuro"] as const).map((key) => ({
     key, label: key === "ikebukuro" ? "池袋 · Ikebukuro" : "新宿 · Shinjuku", synthetic: false,
     loadDirectory: vi.fn(async () => bundles[key]),
@@ -57,33 +61,84 @@ function mount(url: string, landing: "shinjuku" | "ikebukuro" | null, lang: "ja"
   const explorer = {
     previewNext: false, requestedLook: undefined, sceneError: null, currentMode: "walk",
     coldOpenStreet: landing === "shinjuku", coldOpenStreetEnding: false,
-    cancelPendingLoad: vi.fn(), loadStation: vi.fn(async () => true), walkFrom: vi.fn(() => true),
-    setOpeningShot: vi.fn(), frameAll: vi.fn(), setArrivalBeacon: vi.fn(), setRouteQuiet: vi.fn(),
+    cancelPendingLoad: vi.fn(), loadStation: vi.fn(async () => true),
+    walkFrom: vi.fn((_at: { x: number; y: number; z: number }, _heading?: number) => true),
+    setOpeningShot: vi.fn(), frameAll: vi.fn(), setArrivalBeacon: vi.fn(), setRouteQuiet: vi.fn(), startPlayablePresentation: vi.fn(),
   };
   app.explorer = explorer;
   app.layout();
   for (const name of ["refreshAll", "renderIdentity", "renderCredit", "renderSpawnChips", "positionSearchFilters"])
     vi.spyOn(app as unknown as Record<string, () => void>, name).mockImplementation(() => {});
   vi.spyOn(app.ui.minimap, "setStation").mockImplementation(() => {});
-  return { app, root, entries, explorer };
+  return { app, root, entries, explorer, raf };
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(root: HTMLElement, selector: string) => root.querySelector<T>(selector)!;
 
+/** Frames already run per stubbed requestAnimationFrame, so a callback never runs twice. */
+const framesRun = new WeakMap<object, number>();
+
+/** Runs the animation frames the app queued, 16 ms apart as a browser would: each round runs what the last queued. */
+function runFrames(raf: { mock: { calls: [FrameRequestCallback][] } }, rounds: number): void {
+  let now = performance.now();
+  let next = framesRun.get(raf) ?? 0;
+  for (let i = 0; i < rounds; i++) {
+    const queued = raf.mock.calls.slice(next).map(([callback]) => callback);
+    next = raf.mock.calls.length;
+    now += 16;
+    for (const callback of queued) callback(now);
+  }
+  framesRun.set(raf, next);
+}
+
+/** Lets the boot card lift as it does in a browser: enough settled frames, then its fade-out timer. */
+function liftBootCard(raf: { mock: { calls: [FrameRequestCallback][] } }): void {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  runFrames(raf, 8);
+  vi.runOnlyPendingTimers();
+  runFrames(raf, 1);
+}
+
 describe("first-screen HUD", () => {
   it("lands on Ikebukuro's Central gate pose with the planner folded and no route", async () => {
-    const { app, root, entries, explorer } = mount("/?station=ikebukuro&jump=central&lang=en", "ikebukuro", "en");
+    const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&jump=central&lang=en", "ikebukuro", "en");
     await app.openStation(entries[1]!, null, null, false, "central");
 
+    // The walk starts at JR Central 2 (c_g2), facing the way that gate's own opening shot looks, with no sample route.
     expect(explorer.walkFrom).toHaveBeenCalledOnce();
+    const gate = bundles.ikebukuro.nodes.find((n) => n.id === "c_g2")!;
+    const [at, heading] = explorer.walkFrom.mock.calls[0]!;
+    expect(at.x).toBe(gate.position.x);
+    expect(at.z).toBe(gate.position.z);
+    expect(Math.hypot(at.x - gate.position.x, at.y - gate.position.y)).toBeLessThan(2);
+    expect(heading).toBe(OPENING_SHOTS.c_g2!.desktop.heading);
     expect(explorer.setOpeningShot).toHaveBeenCalledWith("c_g2");
     expect(app.s.route).toBeNull();
     expect(app.s.origin).toBeNull();
     expect(app.s.destination).toBeNull();
     expect(root.dataset.panel).toBe("folded");
     expect(explorer.coldOpenStreet).toBe(false);
+
+    // The boot card stays up until the walk settles; the landing card waits for its lift and never shows beside it.
+    const boot = $(root, ".boot-card");
     const dock = $(root, ".cold-open");
+    expect(boot.hidden).toBe(false);
+    expect(dock.hidden).toBe(true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    runFrames(raf, 8);
+    expect(boot.classList.contains("lifting")).toBe(true);
+    expect(dock.hidden).toBe(true);
+    expect(explorer.startPlayablePresentation).not.toHaveBeenCalled();
+    vi.runOnlyPendingTimers();
+    expect(boot.hidden).toBe(true);
     expect(dock.hidden).toBe(false);
+    runFrames(raf, 1);
+    expect(explorer.startPlayablePresentation).toHaveBeenCalledOnce();
+    // Lifting changes nothing else: still folded at Central 2 with no sample route.
+    expect(root.dataset.panel).toBe("folded");
+    expect(app.s.route).toBeNull();
+    expect(explorer.walkFrom).toHaveBeenCalledOnce();
+
     expect(dock.dataset.station).toBe("ikebukuro");
     expect(dock.getAttribute("role")).toBe("group");
     expect(document.getElementById(dock.getAttribute("aria-labelledby")!)?.textContent).toBe("Ikebukuro Station · Central Passage");
@@ -101,8 +156,10 @@ describe("first-screen HUD", () => {
   });
 
   it("frames the whole Ikebukuro station from its landing", async () => {
-    const { app, root, entries, explorer } = mount("/?station=ikebukuro&jump=central&lang=ja", "ikebukuro");
+    const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&jump=central&lang=ja", "ikebukuro");
     await app.openStation(entries[1]!, null, null, false, "central");
+    liftBootCard(raf);
+    expect($(root, ".cold-open").hidden).toBe(false);
     $<HTMLButtonElement>(root, ".cold-open-overview").click();
     expect(explorer.frameAll).toHaveBeenCalledOnce();
     expect($(root, ".cold-open").hidden).toBe(true);
@@ -116,10 +173,17 @@ describe("first-screen HUD", () => {
     expect(document.activeElement?.id).toBe("gteki-to");
   });
 
-  it("keeps a bare Ikebukuro link on the legacy overview", async () => {
-    const { app, root, entries, explorer } = mount("/?station=ikebukuro", null);
-    await app.openStation(entries[1]!, null, null, false);
+  it.each(["open=world", "open=search"])("keeps an Ikebukuro link with %s on its own view instead of the Central 2 landing", async (open) => {
+    const url = `/?station=ikebukuro&${open}`;
+    // A bare `?station=ikebukuro` lands at Central 2; an explicit `open=` asks for its own view.
+    expect(landingFor(new URLSearchParams("station=ikebukuro"))).toBe("ikebukuro");
+    const landing = landingFor(new URL(url, location.href).searchParams);
+    expect(landing).toBeNull();
+    const { app, root, entries, explorer } = mount(url, landing);
+    // As App.start opens it: no arrival, a fresh opening unless the link asks for search.
+    await app.openStation(entries[1]!, null, null, false, undefined, open !== "open=search");
     expect(explorer.walkFrom).not.toHaveBeenCalled();
+    expect(root.querySelector(".boot-card")).toBeNull();
     expect($(root, ".cold-open").hidden).toBe(true);
     expect(root.dataset.panel).toBe("open");
   });

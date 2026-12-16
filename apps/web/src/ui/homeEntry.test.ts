@@ -8,10 +8,14 @@ const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
 
 function boot(search: string) {
   const dataset: Record<string, string> = {};
-  const style = { setProperty() {} };
+  const props: Record<string, string> = {};
+  const style = { setProperty(key: string, value: string) { props[key] = value; } };
   const documentElement = { dataset, style, lang: "" };
   new Function("location", "navigator", "document", script)({ search }, { language: "ja-JP" }, { documentElement });
-  return { platform: dataset.platform === "1", poster: dataset.coldOpen === "1", lang: documentElement.lang };
+  return {
+    platform: dataset.platform === "1", poster: dataset.coldOpen === "1", lang: documentElement.lang,
+    station: dataset.coldStation, desktopPoster: props["--boot-desktop"], phonePoster: props["--boot-phone"],
+  };
 }
 
 describe("home entry", () => {
@@ -24,11 +28,33 @@ describe("home entry", () => {
     expect(boot(search)).toMatchObject({ platform: false, poster: true });
   });
 
+  it.each(["", "?station=shinjuku", "?next=1"])("%s uses a Shinjuku poster, never the Ikebukuro one", (search) => {
+    const entry = boot(search);
+    expect(entry.station).toBe("shinjuku");
+    expect(entry.desktopPoster).toMatch(/cold-open\/poster-(?!ikebukuro)/);
+    expect(entry.phonePoster).toMatch(/cold-open\/poster-(?!ikebukuro)/);
+  });
+
+  // Bare Ikebukuro and jump=central are the same Central 2 Gate landing with the Ikebukuro poster.
+  it.each(["?station=ikebukuro", "?station=ikebukuro&jump=central", "?station=ikebukuro&lang=en", "?station=ikebukuro&next=1"])(
+    "%s opens the Ikebukuro Central landing with its own poster", (search) => {
+      const entry = boot(search);
+      expect(entry).toMatchObject({ platform: false, poster: true, station: "ikebukuro" });
+      expect(entry.desktopPoster).toContain("cold-open/poster-ikebukuro-desktop");
+      expect(entry.phonePoster).toContain("cold-open/poster-ikebukuro-phone");
+    });
+
+  it("opens bare Ikebukuro exactly like jump=central", () => {
+    expect(boot("?station=ikebukuro")).toEqual(boot("?station=ikebukuro&jump=central"));
+  });
+
   it.each([
-    "?station=ikebukuro", "?station=ikebukuro&jump=central", "?open=search", "?open=world&station=ikebukuro",
-    "?station=shinjuku&from=poi:gate:1&to=poi:platform:oedo", "?play=ikebukuro&from=x",
-  ])("%s opens the Explorer without the Shinjuku poster", (search) => {
-    expect(boot(search)).toMatchObject({ platform: false, poster: false });
+    "?open=search", "?open=world&station=ikebukuro", "?station=ikebukuro&open=search", "?station=ikebukuro&jump=sunshine",
+    "?station=ikebukuro&from=poi:gate:1&to=poi:platform:1", "?station=ikebukuro&to=x",
+    "?station=shinjuku&from=poi:gate:1&to=poi:platform:oedo", "?station=shinjuku&from=poi:exit:1&to=poi:platform:oedo",
+    "?play=ikebukuro&from=x",
+  ])("%s opens the Explorer without a cold-open poster", (search) => {
+    expect(boot(search)).toMatchObject({ platform: false, poster: false, station: undefined });
   });
 
   it.each(["?play=ikebukuro", "?play=shinjuku&lang=en", "?tour=1", "?play=ikebukuro&utm_source=x"])("%s opens the rally", (search) => {
