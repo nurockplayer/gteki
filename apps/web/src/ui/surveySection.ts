@@ -10,6 +10,7 @@ import { surveyAnchors } from "./surveyAnchors.ts";
 import { surveyPick } from "./surveyPinPlan.ts";
 import { mountSurveyLabels } from "./surveyLabels.ts";
 import "./surveySection.css";
+import { sectionAt } from "./surveyColumn.ts";
 import { surveyFootprint } from "./surveyFootprint.ts";
 import { surveyGrid } from "./surveyGrid.ts";
 import { mountSurveyCity } from "./surveyCityLayer.ts";
@@ -152,7 +153,20 @@ export function mountSurveySection(panel: HTMLElement, viewer: Explorer, model: 
       if (request !== loading || !locate.isConnected || !owner.contains(locate)) return;
       locator = openSurveyLocator(owner, plan, lang, () => {
         if (request === loading) backToSection();
-      }, { base, city: viewer.surveyCity, pick: surveyPick(measuring, sel, pin) }); // a copy; the 3D state stays as is
+      }, {
+        base, city: viewer.surveyCity, pick: surveyPick(measuring, sel, pin),
+        // The ruler's map stays read-only. A floor choice changes only the detached survey camera.
+        ...(!measuring && plan.heights && {
+          sectionAt: (e: number, n: number) => sectionAt(plan, e, n),
+          onSection(e: number, n: number, tp: number) {
+            if (request !== loading || !locator || !sectionAt(plan, e, n).includes(tp)) return;
+            backToSection();
+            slider.value = tp.toFixed(1);
+            slice(slider.valueAsNumber);
+            focusSurface(new Vector3(e, tp, -n), 0);
+          },
+        }),
+      });
     } catch {
       if (request !== loading) return;
       mapFailed = true;
@@ -286,7 +300,10 @@ export function mountSurveySection(panel: HTMLElement, viewer: Explorer, model: 
     if (!hit) return;
     const p = hit.point.clone();
     if (measuring) { sel = pick(sel, p); return show(); }
-    panelIndex = hit.face?.materialIndex ?? -1;
+    focusSurface(p, hit.face?.materialIndex ?? -1);
+  }
+  function focusSurface(p: Vector3, face: number) {
+    panelIndex = face;
     pin = p;
     show();
     viewer.frameAll(new Box3().setFromCenterAndSize(p, new Vector3(32, 6, 32)));

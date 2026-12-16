@@ -19,6 +19,7 @@ import { astraNoiseGLSL } from "./astraSkin.ts";
 import { ink, poster } from "../../../../stations/shared/yamanote/graphics.ts";
 import { FIXTURE_PITCH, LAMP_LENGTH, ROW_PITCH, ceilingIndex, luminaireGrid, luminaires, rallyFinish } from "./astraKit.ts";
 import { jewelShowcases, showcaseGLSL } from "./astraShowcase.ts";
+import { footwearIslands, footwearMesh } from "./astraFootwear.ts";
 
 /** What interior.ts publishes on `root.userData.astraDepato`. */
 interface DepatoPlan {
@@ -659,8 +660,10 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
   const buried = buriedSeats(mesh, level);
   // Jewel and watch cases (astraShowcase.ts): their stock frame and boxes give way to velvet, gold and stones.
   const showcases = jewelShowcases(mesh, store, level, highQuality);
+  // Women's shoe islands (astraFootwear.ts): their nine stock boxes give way to sculpted shoes in one extra draw.
+  const footwear = footwearIslands(mesh, store, level, highQuality);
   for (let i = 0; i < mesh.count; i++) {
-    if (buried.has(i) || showcases.skip.has(i)) continue;
+    if (buried.has(i) || showcases.skip.has(i) || footwear.skip.has(i)) continue;
     mesh.getMatrixAt(i, m);
     mesh.getColorAt(i, c);
     m.decompose(p, q, s);
@@ -796,12 +799,17 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
   twin.computeBoundingSphere();
   twin.userData.astraDepato = true;
   mesh.parent!.add(twin);
+  const shoes = footwear.shoes.length ? footwearMesh(footwear.shoes, `astra-depato-footwear-${level.level}`) : null;
+  if (shoes) mesh.parent!.add(shoes);
   mesh.visible = false;
   return {
     mesh,
-    undo: () => { twin.removeFromParent(); mesh.visible = true; },
-    // The geometry is the builder's; only the twin's own instance buffers are released.
-    release: () => { twin.removeFromParent(); twin.dispose(); },
+    undo: () => { twin.removeFromParent(); shoes?.removeFromParent(); mesh.visible = true; },
+    // The geometry is the builder's; only the twin's own instance buffers are released. The shoes are all ours.
+    release: () => {
+      twin.removeFromParent(); twin.dispose();
+      if (shoes) { shoes.removeFromParent(); shoes.geometry.dispose(); (shoes.material as THREE.Material).dispose(); shoes.dispose(); }
+    },
   };
 }
 

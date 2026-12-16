@@ -232,3 +232,27 @@
   .store-atlas .atlas-gate-pick { min-height: 32px; }
   .store-atlas .atlas-gate-route { min-height: 32px; padding-block: 3px; }
 }
+
+/* Exhibit floors (2026-12-17 JST): an illustrated plate is marked with an amber diamond on its chip, keyed once under
+   the row; when chosen its short warning takes the Entrances slot and the footer explains it instead of a route. */
+.store-atlas .atlas-chip.is-exhibit { display: inline-flex; align-items: center; gap: 5px; }
+.store-atlas .atlas-chip.is-exhibit:not(.active) { border-color: #ffb34766; }
+.store-atlas .atlas-chip.is-exhibit::after, .atlas-exhibit-key::before {
+  content: ""; flex: none; width: 6px; height: 6px; border-radius: 1px; transform: rotate(45deg); background: #ffc46b;
+}
+.store-atlas .atlas-chip.is-exhibit.active::after { background: #7a4c0f; }
+.atlas-exhibit-key { flex: none; display: flex; align-items: center; gap: 7px; margin: -4px 0 0; padding-left: 8px; font-size: 11px; line-height: 1.3; color: #ffdcab; }
+.atlas-actions.is-exhibit { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+.atlas-exhibit-note, .store-atlas .atlas-exhibit-tag {
+  min-width: 0; padding: 3px 8px; border: 1px dashed #ffb34799; border-radius: 6px; background: #ffb34712;
+  color: #ffdcab; font-size: 11.5px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere;
+}
+.store-atlas .atlas-exhibit-tag { flex: none; padding: 0 6px; font-size: 11px; }
+.atlas-disclosure.is-exhibit { padding-left: 8px; border-left: 2px dashed #ffb34799; }
+@media (max-width: 720px) {
+  .atlas-exhibit-key { margin-top: -3px; font-size: 10.5px; }
+  .atlas-exhibit-note { padding: 2px 6px; font-size: 11px; }
+}
+@media (max-height: 520px) and (min-width: 721px) {
+  .atlas-exhibit-key { margin-top: -2px; }
+}

@@ -8,6 +8,8 @@ import { stationLevelPlan } from "../explorer/stationLevels.ts";
 export type SurveyFootprint = {
   station: "ikebukuro" | "shinjuku";
   triangles: Float64Array;
+  /** One T.P. value per surveyed vertex. The separate station traces have no survey height. */
+  heights?: Float64Array;
   walks: Array<{ paid: boolean; xy: number[] }>;
   points: Array<{ kind: "exit" | "gate"; id: string; x: number; y: number }>;
 };
@@ -24,7 +26,7 @@ function worldMatrix(mesh: Object3D): Matrix4 {
 
 /** buildUndergroundSection stores indexed, recentred positions. Slot 0 is the original FloorSurface set,
  * including slopes. Ignore the shader's elevation cut, edges, closure faces and optional city context. */
-function floors(root: Object3D, station: string): Float64Array | null {
+function floors(root: Object3D, station: string) {
   const mesh = root.children.find(o => o.name === station + "-section-surfaces");
   if (!(mesh instanceof Mesh)) return null;
   const geometry: BufferGeometry = mesh.geometry;
@@ -34,6 +36,7 @@ function floors(root: Object3D, station: string): Float64Array | null {
   const { start, count } = group;
   if (start < 0 || start % 3 !== 0 || count <= 0 || count % 3 !== 0 || start + count > index.count) return null;
   const matrix = worldMatrix(mesh), p = new Vector3(), xy = new Float64Array(count * 2);
+  const heights = new Float64Array(count);
   for (let i = 0; i < count; ++i) {
     const v = index.getX(start + i);
     if (!Number.isInteger(v) || v < 0 || v >= pos.count) return null;
@@ -41,8 +44,9 @@ function floors(root: Object3D, station: string): Float64Array | null {
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return null;
     xy[2 * i] = p.x;
     xy[2 * i + 1] = -p.z;
+    heights[i] = p.y;
   }
-  return xy;
+  return { triangles: xy, heights };
 }
 
 const bad = (p: Vec3N) => !Number.isFinite(p.x) || !Number.isFinite(p.y) || (p.z !== null && !Number.isFinite(p.z));
@@ -68,8 +72,8 @@ export function surveyFootprint(root: Object3D, origin: readonly number[], stati
   const plan = stationLevelPlan(base, source.id);
   if (!plan?.walks.length) return null;
   const { walks, points } = plan;
-  const triangles = floors(root, station);
-  if (!triangles) return null;
+  const survey = floors(root, station);
+  if (!survey) return null;
 
   // A published route can end at a nearby junction (Tobu Central 2). Do not plot it as the gate.
   const nodes = new Map(base.nodes.map(n => [n.id, n]));
@@ -82,5 +86,5 @@ export function surveyFootprint(root: Object3D, origin: readonly number[], stati
         (kind === "gate" ? n.kind === "ticket_gate" : n.kind === "exit" || n.kind === "stair_end");
     });
   });
-  return { station, triangles, walks, points: exact };
+  return { station, ...survey, walks, points: exact };
 }

@@ -5,7 +5,7 @@
  */
 import type { StationBundle } from "@gteki/schema";
 import type { AtlasStore } from "../explorer/storeAtlas.ts";
-import { atlasText, icon, type AtlasLang } from "./storeAtlasPanel.ts";
+import { atlasText, icon, isExhibit, type AtlasLang } from "./storeAtlasPanel.ts";
 import "./storeInteriorDialog.css";
 
 export type Viewpoint = "aisle" | "display" | "landing" | "entrance";
@@ -31,6 +31,10 @@ const STR = {
     failed: "この店内表示は開けませんでした。フロア一覧と入口情報は引き続き使えます。",
     retry: "再試行",
     back: "フロア一覧へ戻る",
+    exhibit: "展示図・階高と売場位置は推定",
+    exhibitLong: "展示図です。フロアと掲載は公開フロア情報、建物の範囲はPLATEAUの外形によります。階高・動線・売場の位置は不明で、図の値は推定です。",
+    exhibitTag: "展示図",
+    exhibitMark: "（展示図）",
   },
   en: {
     label: (store: string, level: string) => `${store} ${level} interior (illustrative)`,
@@ -47,6 +51,10 @@ const STR = {
     failed: "This interior view couldn't open. The floor list and entrance details still work.",
     retry: "Retry",
     back: "Back to floors",
+    exhibit: "Illustration · estimated height and layout",
+    exhibitLong: "An illustration. Floors and listings are from the published guide, bounded by the PLATEAU building shell; floor heights, circulation and shop positions are unknown and drawn as estimates.",
+    exhibitTag: "illustration",
+    exhibitMark: " (illustration)",
   },
 } as const;
 
@@ -112,8 +120,8 @@ export function openStoreInterior(root: HTMLElement, opts: StoreInteriorOptions)
   levels.append(prev, level, next);
   const note = el("p", "atlas-interior-note");
   note.id = `${id}-note`;
-  note.title = t.noteLong;
-  note.append(el("span", undefined, t.note), el("span", "sr-only", ` ${t.noteLong}`));
+  const noteShort = el("span"), noteLong = el("span", "sr-only");
+  note.append(noteShort, noteLong);
   const close = button("atlas-inside-close");
   close.setAttribute("aria-label", t.close);
   close.title = t.close;
@@ -141,19 +149,27 @@ export function openStoreInterior(root: HTMLElement, opts: StoreInteriorOptions)
     void load();
   }
 
+  const current = () => floors[index]?.level ?? opts.level;
+  // Every render (each load, step and retry) re-marks the shown plate: an exhibit floor's warning stays until a normal one.
   const renderLevels = (loading: boolean) => {
-    const current = floors[index]?.level ?? opts.level;
-    level.textContent = current;
-    dialog.setAttribute("aria-label", t.label(store, current));
+    const ex = isExhibit(floors[index]);
+    dialog.toggleAttribute("data-exhibit", ex);
+    level.classList.toggle("is-exhibit", ex);
+    level.replaceChildren(current(), ...(ex ? [el("span", "sr-only", ` ${t.exhibitTag}`)] : []));
+    dialog.setAttribute("aria-label", `${t.label(store, current())}${ex ? ` · ${t.exhibit}` : ""}`);
+    noteShort.textContent = ex ? t.exhibit : t.note;
+    noteLong.textContent = ` ${ex ? t.exhibitLong : t.noteLong}`;
+    note.title = ex ? t.exhibitLong : t.noteLong;
     for (const [b, delta, describe, path] of [
       [prev, -1, t.lower, "M5 7.5l5 5 5-5"],
       [next, 1, t.upper, "M5 12.5l5-5 5 5"],
     ] as const) {
-      const to = floors[index + delta]?.level ?? "";
+      const target = floors[index + delta], to = target?.level ?? "";
       b.hidden = floors.length < 2 || index < 0;
       b.disabled = loading || !to || b.hidden;
       b.dataset.level = to;
-      b.title = describe(to);
+      b.classList.toggle("is-exhibit", isExhibit(target));
+      b.title = `${describe(to)}${isExhibit(target) ? t.exhibitMark : ""}`;
       b.setAttribute("aria-label", b.title);
       b.replaceChildren(icon(path, "atlas-close-icon"), to);
     }
@@ -166,7 +182,7 @@ export function openStoreInterior(root: HTMLElement, opts: StoreInteriorOptions)
     views.hidden = hint.hidden = state !== "ready";
     status.replaceChildren();
     status.hidden = state === "ready";
-    if (state === "loading") status.append(el("span", "atlas-interior-spinner"), el("p", undefined, `${level.textContent} · ${t.loading}`));
+    if (state === "loading") status.append(el("span", "atlas-interior-spinner"), el("p", undefined, `${current()} · ${t.loading}`));
     if (state === "error") {
       const retry = button("atlas-interior-retry", t.retry);
       retry.hidden = index < 0;
@@ -175,7 +191,7 @@ export function openStoreInterior(root: HTMLElement, opts: StoreInteriorOptions)
       back.addEventListener("click", () => finish(true));
       const row = el("div", "atlas-interior-actions");
       row.append(retry, back);
-      status.append(el("p", undefined, `${level.textContent} · ${t.failed}`), row);
+      status.append(el("p", undefined, `${current()} · ${t.failed}`), row);
       (retry.hidden ? back : retry).focus({ preventScroll: true });
     }
   };

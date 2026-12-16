@@ -136,3 +136,37 @@
   .sl-pick-lines .note { display: none; }
   .survey-locator .sl-pick-fit { min-height: 44px; }
 }
+
+/* Height probe (2026-12-17 JST), present only with both callbacks: a toggle atop the zoom stack, a centre crosshair
+   that leaves the centre itself clear, and a compact panel in the map's top band (never below 50% − 28 px, so it
+   clears the crosshair and the zoom stack at 320×620, 740×370 and desktop). The panel is outside .sl-map: no pans. */
+.survey-locator .sl-probe-btn[aria-pressed="true"] { color: #062026; background: var(--sl-accent); border-color: var(--sl-accent); }
+.sl-cross {
+  position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; pointer-events: none;
+  --c: linear-gradient(var(--sl-mark), var(--sl-mark));
+  background: var(--c) 50% 0 / 2px 10px no-repeat, var(--c) 50% 100% / 2px 10px no-repeat, var(--c) 0 50% / 10px 2px no-repeat, var(--c) 100% 50% / 10px 2px no-repeat;
+  filter: drop-shadow(0 0 1px var(--sl-case)) drop-shadow(0 0 1px var(--sl-case));
+}
+.sl-probe {
+  grid-area: map; align-self: start; justify-self: end; position: relative; z-index: 1; box-sizing: border-box;
+  width: min(272px, calc(100% - 66px)); max-height: calc(50% - 28px); margin: 10px; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; gap: 4px; padding: 7px 9px; border: 1px solid #a4e9e04d; border-radius: 10px; background: var(--sl-plate);
+}
+.sl-probe > h3 { margin: 0; color: var(--sl-accent); font-size: 11px; font-weight: 650; letter-spacing: .03em; }
+.sl-probe p { margin: 0; font-size: 11.5px; }
+.sl-probe-at { color: #dbe8ea; font-variant-numeric: tabular-nums; }
+.sl-probe-status { color: var(--sl-muted); }
+.sl-probe-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.sl-probe-list:empty { display: none; }
+.survey-locator .sl-probe-list button { min-height: 36px; padding: 4px 10px; font-variant-numeric: tabular-nums; font-weight: 650; border-color: #40d6c880; background: #40d6c81f; }
+.sl-probe.stale .sl-probe-list { opacity: .45; }
+.sl-probe :is(.sl-probe-note, .sl-probe-keys) { color: var(--sl-muted); font-size: 10.5px; }
+@media (max-width: 720px) {
+  .sl-probe { margin: 8px; width: min(272px, calc(100% - 60px)); max-height: calc(50% - 26px); }
+  .sl-probe-keys { display: none; }
+  .survey-locator .sl-probe-list button { min-height: 40px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .sl-probe { margin: 8px; padding: 5px 8px; gap: 3px; }
+  .sl-probe-keys, .sl-probe-note { display: none; }
+}

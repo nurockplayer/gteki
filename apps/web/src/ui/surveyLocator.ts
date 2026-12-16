@@ -4,6 +4,8 @@
 // local E, N metres: the PLATEAU 2023 surveyed floors and the station's own network projection. All levels are
 // flattened together; nothing here implies a height, a route, a connection or access. Canvas2D, drawn only on change.
 // A 3D pin or tape A/B present at open is a static copy drawn on top at its exact E, N (surveyPinPlan.ts).
+// Height probe (2026-12-17 JST), only with both sectionAt and onSection: a centre crosshair lists the surveyed PLATEAU
+// floor heights (T.P. m) at the drawn centre; only an explicit button press calls onSection with that exact E, N, tp.
 import type { StationBundle } from "@gteki/schema";
 import type { BufferGeometry } from "three";
 import { drawSurveyRailPlan, loadSurveyRailPlan, N02_CREDIT, type SurveyRailPlan } from "./surveyRailPlan.ts";
@@ -90,6 +92,21 @@ const T = {
   },
 } as const;
 
+const P = {
+  ja: {
+    toggle: "この地点の調査床の高さ", head: "PLATEAU 調査床 · 標高 T.P. m · 3Dで表示", at: "中心", none: "この地点に調査床はありません",
+    count: (n: number) => `${n} 件の高さ`, hidden: "調査床レイヤーが非表示です。表示すると高さを選べます。", error: "この地点の調査床を読み取れませんでした",
+    go: (tp: string) => `T.P. ${tp} m の調査床を3Dで表示`, note: "測量された床の高さのみで、階の名前・経路・道案内ではありません。",
+    keys: "矢印で十字を移動（Shift で微調整）· 地図をタップで中心へ · Enter で高さへ",
+  },
+  en: {
+    toggle: "Surveyed floor heights here", head: "PLATEAU floors · height T.P. m · view in 3D", at: "Centre", none: "No surveyed floor at this point",
+    count: (n: number) => `${n} height${n === 1 ? "" : "s"}`, hidden: "The surveyed floors layer is hidden. Show it to choose a height.", error: "The surveyed floors could not be read here",
+    go: (tp: string) => `View the surveyed floor at T.P. ${tp} m in 3D`, note: "Measured floor heights only; not a named level, a route or directions.",
+    keys: "Arrows move the crosshair (Shift: fine) · tap the map to centre · Enter: heights",
+  },
+} as const;
+
 const C = { pin: "#8fdcff", ruler: "#f05a28", a: "#3fc1b0", b: "#f0a830", ink: "#10272c", floor: "rgba(64,214,200,0.25)", halo: "rgba(80,230,215,0.3)", amber: "#ffcf70", magenta: "#ff5fcf", casing: "rgba(4,14,26,0.9)", mark: "#e9eef2", minor: "rgba(150,200,225,0.055)", major: "rgba(150,200,225,0.12)" };
 
 let seq = 0;
@@ -109,7 +126,10 @@ function icon(d: string): SVGSVGElement {
 }
 
 /** `pick` is a static copy of the 3D pin or tape A/B at open; the plan never writes back to the explorer. */
-type Context = { base: StationBundle; city?: (() => Promise<BufferGeometry | null>) | undefined; pick?: SurveyPick | null | undefined };
+type Context = {
+  base: StationBundle; city?: (() => Promise<BufferGeometry | null>) | undefined; pick?: SurveyPick | null | undefined;
+  sectionAt?: ((east: number, north: number) => readonly number[]) | undefined; onSection?: ((east: number, north: number, tp: number) => void) | undefined;
+};
 export function openSurveyLocator(owner: HTMLElement, data: SurveyFootprint, lang: Lang, leave: () => void, context?: Context): { relabel(next: Lang): void; dispose(): void } {
   const id = `survey-locator-${++seq}`, ac = new AbortController(), on = { signal: ac.signal };
   const survey = boxOf(data.triangles), station = boxOf(data.points.flatMap(p => [p.x, p.y]), boxOf(data.walks.flatMap(w => w.xy)));
@@ -145,6 +165,27 @@ export function openSurveyLocator(owner: HTMLElement, data: SurveyFootprint, lan
     b.append(icon(d));
     return b;
   }) as [HTMLButtonElement, HTMLButtonElement, HTMLButtonElement];
+  // Height probe: absent unless both callbacks exist. The panel sits outside .sl-map so it never starts a pan.
+  const sectionAt = context?.sectionAt, onSection = context?.onSection;
+  const probe = sectionAt && onSection ? {
+    on: false, stale: false, key: "", at: [0, 0] as [number, number], tps: [] as number[] | null | undefined,
+    btn: el("button", "sl-probe-btn"), cross: el("div", "sl-cross", map), box: el("section", "sl-probe"),
+  } : null;
+  const probeEls = probe && (() => {
+    const { btn, cross, box } = probe;
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", "false");
+    btn.setAttribute("aria-controls", box.id = `${id}-h`);
+    btn.append(icon("M10 2v5M10 13v5M2 10h5M13 10h5"));
+    zoom.prepend(btn);
+    cross.hidden = box.hidden = true;
+    cross.setAttribute("aria-hidden", "true");
+    map.after(box);
+    const head = el("h3", "", box), at = el("p", "sl-probe-at", box), status = el("p", "sl-probe-status", box);
+    status.setAttribute("aria-live", "polite");
+    const list = el("div", "sl-probe-list", box), foot = el("p", "sl-probe-note", box), keys = el("p", "sl-probe-keys", box);
+    return { head, at, status, list, foot, keys };
+  })();
 
   const side = el("aside", "sl-side", dialog);
   const layers = el("section", "sl-group sl-layers", side), layersH = el("h3", "", layers);
@@ -208,6 +249,7 @@ export function openSurveyLocator(owner: HTMLElement, data: SurveyFootprint, lan
   let ctx: CanvasRenderingContext2D | null = null;
   try { ctx = typeof Path2D === "function" ? canvas.getContext("2d") : null; } catch { ctx = null; }
   fallback.hidden = !!ctx;
+  if (probe) probe.btn.disabled = !survey || !ctx; // heights only over floors the user can see
   let w = 0, h = 0, dpr = 1, lo = 0.01, hi = 100, view: View = { cx: (all.x0 + all.x1) / 2, cy: (all.y0 + all.y1) / 2, s: 1 };
   let auto: Box | null = all, frame = 0, disposed = false, left = false, cur: Lang = lang;
   let paths: { floor: Path2D; unpaid: Path2D; paid: Path2D } | null = null;
@@ -262,6 +304,7 @@ export function openSurveyLocator(owner: HTMLElement, data: SurveyFootprint, lan
     frame = 0;
     if (disposed || !w || !h) return;
     map.dataset.view = `${view.cx.toFixed(2)},${view.cy.toFixed(2)},${view.s.toFixed(4)}`;
+    syncProbe();
     const L = niceStep(80 / view.s);
     bar.style.width = `${(L * view.s).toFixed(1)}px`;
     len.textContent = L >= 1000 ? `${L / 1000} km` : `${L} m`;
@@ -316,8 +359,8 @@ export function openSurveyLocator(owner: HTMLElement, data: SurveyFootprint, lan
     if ((show.station && captions.length) || (show.city && names.length)) {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       const items = [...(show.station ? captions : []), ...(show.city ? names : [])];
-      const keep = [...marks, ...spots].map(([x, y]) => [x - 16, y - 16, x + 16, y + 16] as [number, number, number, number]);
-      drawSurveyText(g, items, v, w, h, cur, [[0, 0, 64, 78], [0, h - 58, L * v.s + 36, h], [w - 68, h - 173, w, h], ...keep]);
+      const keep = [...marks, ...spots, ...(probe?.on ? [[w / 2, h / 2] as [number, number]] : [])].map(([x, y]) => [x - 16, y - 16, x + 16, y + 16] as [number, number, number, number]);
+      drawSurveyText(g, items, v, w, h, cur, [[0, 0, 64, 78], [0, h - 58, L * v.s + 36, h], [w - 68, h - (probe ? 215 : 173), w, h], ...keep]);
     }
     if (pick) drawPick(g, marks, spots);
   }
@@ -422,9 +465,54 @@ export function openSurveyLocator(owner: HTMLElement, data: SurveyFootprint, lan
       }
     }
   }
+  // The probe reads the drawn centre only after user-driven view changes (render runs on change, never on a timer).
+  // While a pointer is down the old heights are shown dimmed and disabled; release recomputes at the new centre.
+  const keyNow = () => `${view.cx},${view.cy},${show.survey}`;
+  const fmt = (n: number) => n.toFixed(1).replace(/^-(0\.0)$/, "$1");
+  function syncProbe() {
+    if (!probe?.on || disposed || !w || !h) return;
+    const k = keyNow();
+    if (pts.size) { if (k !== probe.key && !probe.stale) { probe.stale = true; paintProbe(); } return; }
+    if (k === probe.key && !probe.stale) return;
+    probe.key = k; probe.at = [view.cx, view.cy]; probe.stale = false;
+    try { probe.tps = show.survey ? sectionAt!(view.cx, view.cy).filter(Number.isFinite) : null; } catch { probe.tps = undefined; }
+    paintProbe();
+  }
+  function paintProbe() {
+    if (!probe?.on || !probeEls) return;
+    const t = P[cur], { tps, stale, at: [e, n] } = probe, { head, at, status, list, foot, keys } = probeEls;
+    const dp = tps && new Set(tps.map(v => v.toFixed(1))).size < tps.length ? 2 : 1; // keep distinct heights distinct
+    const focused = [...list.children].indexOf(document.activeElement as Element);
+    head.textContent = t.head;
+    at.textContent = `${t.at} E ${fmt(e)} m · N ${fmt(n)} m`;
+    status.textContent = tps === null ? t.hidden : tps === undefined ? t.error : tps.length ? t.count(tps.length) : t.none;
+    list.replaceChildren(...(tps ?? []).map((tp, i) => {
+      const b = el("button", ""), s = tp.toFixed(dp);
+      b.type = "button"; b.dataset.i = String(i); b.disabled = stale; b.textContent = `T.P. ${s} m`;
+      b.setAttribute("aria-label", t.go(s));
+      return b;
+    }));
+    foot.textContent = t.note; keys.textContent = t.keys;
+    probe.box.classList.toggle("stale", stale);
+    probe.box.setAttribute("aria-busy", String(stale));
+    (list.children[focused] as HTMLElement | undefined)?.focus({ preventScroll: true });
+  }
+  function setProbe(next: boolean) {
+    if (!probe || !probeEls || disposed) return;
+    Object.assign(probe, { on: next, key: "", stale: false, tps: [] });
+    probe.btn.setAttribute("aria-pressed", String(next));
+    probe.cross.hidden = probe.box.hidden = !next;
+    if (next) syncProbe(); else probeEls.list.replaceChildren();
+    schedule(); // re-place captions clear of the crosshair
+  }
   function label(l: Lang) {
     railLabel();
     cityLabel();
+    if (probe && probeEls) {
+      probe.btn.setAttribute("aria-label", P[l].toggle); probe.btn.title = P[l].toggle;
+      probe.box.setAttribute("aria-label", P[l].head);
+      paintProbe();
+    }
     const t = T[l];
     dialog.lang = l;
     tStation.textContent = t.st[data.station];
@@ -478,7 +566,7 @@ export function openSurveyLocator(owner: HTMLElement, data: SurveyFootprint, lan
   selFit?.addEventListener("click", () => fit(pickBox(pick!)), on);
   map.addEventListener("keydown", e => {
     if (e.target !== map || e.altKey || e.ctrlKey || e.metaKey) return;
-    const d = Math.min(w, h) * 0.15, act: Record<string, () => void> = {
+    const d = Math.min(w, h) * (probe?.on && e.shiftKey ? 0.02 : 0.15), act: Record<string, () => void> = {
       ArrowLeft: () => pan(d, 0), ArrowRight: () => pan(-d, 0), ArrowUp: () => pan(0, d), ArrowDown: () => pan(0, -d),
       "+": () => zoomBy(1.25), "=": () => zoomBy(1.25), "-": () => zoomBy(0.8), _: () => zoomBy(0.8), "0": () => fit(all), Home: () => fit(all),
     };
@@ -507,6 +595,33 @@ export function openSurveyLocator(owner: HTMLElement, data: SurveyFootprint, lan
     if (d0 > 4 && d1 > 4) zoomBy(d1 / d0, mx, my);
   }, on);
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) map.addEventListener(type, e => { pts.delete(e.pointerId); }, on);
+  if (probe && probeEls) {
+    // A short, still, single-pointer press (≤ 6 px, < 600 ms) recentres the crosshair there; anything else stays a pan.
+    let tap: { id: number; x: number; y: number; t: number } | null = null;
+    const still = (e: PointerEvent) => !!tap && tap.id === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 6;
+    probe.btn.addEventListener("click", () => setProbe(!probe.on), on);
+    map.addEventListener("pointerdown", e => {
+      tap = probe.on && pts.size === 1 && pts.has(e.pointerId) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
+    }, on);
+    map.addEventListener("pointermove", e => { if (tap?.id === e.pointerId && !still(e)) tap = null; }, on);
+    map.addEventListener("pointerup", e => {
+      const hit = still(e) && e.timeStamp - tap!.t < 600;
+      tap = null;
+      if (hit && probe.on && w && h) { const [cx, cy] = toWorld(view, w, h, ...local(e)); set({ ...view, cx, cy }); } else syncProbe();
+    }, on);
+    map.addEventListener("pointercancel", () => { tap = null; syncProbe(); }, on);
+    map.addEventListener("keydown", e => {
+      if (e.key !== "Enter" || e.target !== map || !probe.on) return;
+      const first = probeEls.list.querySelector<HTMLButtonElement>("button:not(:disabled)");
+      if (first) { e.preventDefault(); first.focus(); }
+    }, on);
+    // Only a deliberate press on a current, settled height calls back, with the exact queried E, N and T.P. value.
+    probeEls.list.addEventListener("click", e => {
+      const b = (e.target as Element).closest?.<HTMLButtonElement>("button[data-i]"), tp = b ? probe.tps?.[Number(b.dataset.i)] : undefined;
+      if (!b || b.disabled || tp === undefined || !probe.on || probe.stale || pts.size || probe.key !== keyNow()) return;
+      onSection!(probe.at[0], probe.at[1], tp);
+    }, on);
+  }
   map.addEventListener("wheel", e => {
     e.preventDefault();
     const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1), [px, py] = local(e);

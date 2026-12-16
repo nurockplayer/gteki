@@ -86,6 +86,12 @@ type AtlasSession = {
   interior: { close(): void } | null;
 };
 
+/** An isolated display floor has no connection to a station exit or a gate. Recheck even on a stale panel callback. */
+function onExhibit(a: AtlasSession, selection = a.panel?.selection): boolean {
+  if (!selection?.storeId || !selection.level) return false;
+  return a.stores.find(s => s.id === selection.storeId)?.floors.some(f => f.level === selection.level && f.exhibit === true) === true;
+}
+
 type AccessViewModule = typeof import("../explorer/storeAccessView.ts");
 type AtlasAccessSession = {
   data: NonNullable<Awaited<ReturnType<typeof import("../explorer/storeAccess.ts").loadStoreAccess>>> | null;
@@ -1187,7 +1193,7 @@ export class App {
       ]);
       if (!this.liveAtlas(generation)) return;
       this.dropAtlasAccess(a);
-      const stores = await loadStoreAtlas(a.station.key, a.station.bundle);
+      const stores = await loadStoreAtlas(a.station.key, a.station.bundle, this.explorer.previewNext);
       a = this.liveAtlas(generation);
       if (!a?.panel) return;
       a.view?.dispose();
@@ -1211,7 +1217,7 @@ export class App {
   private selectAtlas(generation: number, storeId: string, level: string | null): void {
     const a = this.liveAtlas(generation);
     if (!a) return;
-    const exitPoiId = a.stores.find((s) => s.id === storeId)?.exitPoiId ?? null;
+    const exitPoiId = onExhibit(a, { storeId, level }) ? null : a.stores.find((s) => s.id === storeId)?.exitPoiId ?? null;
     this.markAtlasExit(a, exitPoiId && this.atlasExitName(a.station, exitPoiId, this.s.lang) ? exitPoiId : null);
     // A directory-only listing has no plate. In particular the Seibu annex shares
     // level names with the main building, so a matching name alone is insufficient.
@@ -1236,7 +1242,7 @@ export class App {
   private async openAtlasAccess(generation: number, storeId: string): Promise<void> {
     const a = this.liveAtlas(generation);
     const store = a?.stores.find((s) => s.id === storeId);
-    if (!a || !store) return;
+    if (!a || !store || onExhibit(a)) return;
     this.dropAtlasAccess(a);
     const access: AtlasAccessSession = { data: null, mount: null, view: null, door: 0, full: false };
     a.access = access;
@@ -1380,7 +1386,7 @@ export class App {
    */
   private routeToAtlasExit(generation: number, exitPoiId: string): void {
     const a = this.liveAtlas(generation);
-    if (!a || !this.stationReady) return;
+    if (!a || !this.stationReady || onExhibit(a)) return;
     const exit = a.station.bundle.pois.find((p) => p.id === exitPoiId);
     if (exit?.category !== "exit") return;
     // The chosen store and floor, read before the panel goes: the planner keeps them as a reminder by the exit.
@@ -1395,7 +1401,7 @@ export class App {
    */
   private atlasGateOptions(generation: number, storeId: string): (AtlasGate & { poiId: string })[] {
     const a = this.liveAtlas(generation);
-    if (!a?.stores.some((s) => s.id === storeId)) return [];
+    if (!a?.stores.some((s) => s.id === storeId) || onExhibit(a)) return [];
     const { key, baseBundle, bundle } = a.station;
     return storeGateOptions(key, baseBundle ?? bundle, storeId)
       .filter((hit) => this.storeGate(a.station, storeId, hit.poiId) !== null);
@@ -1403,7 +1409,7 @@ export class App {
 
   private atlasGate(generation: number, storeId: string): AtlasGate | null {
     const a = this.liveAtlas(generation);
-    if (!a?.stores.some((s) => s.id === storeId)) return null;
+    if (!a?.stores.some((s) => s.id === storeId) || onExhibit(a)) return null;
     const hit = this.storeGate(a.station, storeId)?.hit;
     return hit ? { name: hit.name, source: hit.source, advice: hit.advice } : null;
   }
@@ -1432,7 +1438,7 @@ export class App {
    */
   private routeToAtlasGate(generation: number, storeId: string, poiId?: string): void {
     const a = this.liveAtlas(generation);
-    if (!a || !this.stationReady) return;
+    if (!a || !this.stationReady || onExhibit(a)) return;
     const sel = a.panel?.selection;
     const store = a.stores.find((s) => s.id === storeId);
     if (!store || sel?.storeId !== store.id) return;

@@ -44,6 +44,16 @@ AstraDresser	interface	apps/web/src/explorer/astraDressers.ts
 AstraStation	type	apps/web/src/explorer/astraDressers.ts
 loadAstraDressers	function	apps/web/src/explorer/astraDressers.ts
 runAstraDressers	function	apps/web/src/explorer/astraDressers.ts
+FootwearIsland	interface	apps/web/src/explorer/astraFootwear.ts
+HEELS	const	apps/web/src/explorer/astraFootwear.ts
+SHOE_TRIANGLES	const	apps/web/src/explorer/astraFootwear.ts
+Shoe	interface	apps/web/src/explorer/astraFootwear.ts
+UPPERS	const	apps/web/src/explorer/astraFootwear.ts
+footwearIslands	function	apps/web/src/explorer/astraFootwear.ts
+footwearMaterial	function	apps/web/src/explorer/astraFootwear.ts
+footwearMesh	function	apps/web/src/explorer/astraFootwear.ts
+isFootwear	const	apps/web/src/explorer/astraFootwear.ts
+shoeGeometry	function	apps/web/src/explorer/astraFootwear.ts
 B1Hall	type	apps/web/src/explorer/astraIkebukuro.ts
 B1_HALLS	const	apps/web/src/explorer/astraIkebukuro.ts
 CENTRAL_B1	const	apps/web/src/explorer/astraIkebukuro.ts
@@ -691,6 +701,7 @@ AtlasStore	type	apps/web/src/explorer/storeAtlas.ts
 AtlasTenant	type	apps/web/src/explorer/storeAtlas.ts
 AtlasText	type	apps/web/src/explorer/storeAtlas.ts
 atlasStores	function	apps/web/src/explorer/storeAtlas.ts
+loadExhibitPlan	function	apps/web/src/explorer/storeAtlas.ts
 loadStoreAtlas	function	apps/web/src/explorer/storeAtlas.ts
 STORE_ATLAS_RENDER_ORDER	const	apps/web/src/explorer/storeAtlasView.ts
 StoreAtlasView	type	apps/web/src/explorer/storeAtlasView.ts
@@ -1086,6 +1097,7 @@ defaultLevel	function	apps/web/src/ui/storeAtlasPanel.ts
 findTenants	function	apps/web/src/ui/storeAtlasPanel.ts
 foldQuery	function	apps/web/src/ui/storeAtlasPanel.ts
 icon	function	apps/web/src/ui/storeAtlasPanel.ts
+isExhibit	const	apps/web/src/ui/storeAtlasPanel.ts
 InteriorHandle	type	apps/web/src/ui/storeInteriorDialog.ts
 MountInterior	type	apps/web/src/ui/storeInteriorDialog.ts
 StoreInteriorOptions	interface	apps/web/src/ui/storeInteriorDialog.ts
@@ -1095,6 +1107,7 @@ SurveyAnchor	interface	apps/web/src/ui/surveyAnchors.ts
 endsAtTopStep	function	apps/web/src/ui/surveyAnchors.ts
 surveyAnchors	function	apps/web/src/ui/surveyAnchors.ts
 mountSurveyCity	function	apps/web/src/ui/surveyCityLayer.ts
+sectionAt	function	apps/web/src/ui/surveyColumn.ts
 surveyLens	function	apps/web/src/ui/surveyEye.ts
 surveyEyeControls	function	apps/web/src/ui/surveyEyeControls.ts
 inspectionFinishes	function	apps/web/src/ui/surveyEyeFinish.ts
@@ -1108,6 +1121,7 @@ REVEAL_GLSL	const	apps/web/src/ui/surveyEyeReveal.ts
 RevealStats	type	apps/web/src/ui/surveyEyeReveal.ts
 WINDOW	const	apps/web/src/ui/surveyEyeReveal.ts
 surveyEyeReveal	function	apps/web/src/ui/surveyEyeReveal.ts
+surveyFigures	function	apps/web/src/ui/surveyFigures.ts
 SurveyFootprint	type	apps/web/src/ui/surveyFootprint.ts
 surveyFootprint	function	apps/web/src/ui/surveyFootprint.ts
 surveyGrid	function	apps/web/src/ui/surveyGrid.ts
@@ -1152,6 +1166,8 @@ RoofTile	type	apps/web/src/ui/surveyRoofPlan.ts
 SurveyRoofPlan	type	apps/web/src/ui/surveyRoofPlan.ts
 drawSurveyRoofs	function	apps/web/src/ui/surveyRoofPlan.ts
 surveyRoofPlan	function	apps/web/src/ui/surveyRoofPlan.ts
+ScaleSpan	type	apps/web/src/ui/surveyScaleSpans.ts
+surveyScaleSpans	function	apps/web/src/ui/surveyScaleSpans.ts
 mountSurveySection	function	apps/web/src/ui/surveySection.ts
 printedFloor	function	apps/web/src/ui/tenantDisplay.ts
 tenantAsOfNote	function	apps/web/src/ui/tenantDisplay.ts
@@ -1814,6 +1830,7 @@ buildTobuInterior	function	stations/ikebukuro/scene/depato/tobu-interior.ts
 TOBU_JR_LEVEL	const	stations/ikebukuro/scene/depato/tobu-jr-reservation.ts
 TobuJrReservation	type	stations/ikebukuro/scene/depato/tobu-jr-reservation.ts
 tobuJrReservation	function	stations/ikebukuro/scene/depato/tobu-jr-reservation.ts
+upperGalleryPlan	function	stations/ikebukuro/scene/depato/upper-gallery.ts
 Enu	type	stations/ikebukuro/scene/exit18_mouth.ts
 MouthQuad	interface	stations/ikebukuro/scene/exit18_mouth.ts
 X18_FRAME	const	stations/ikebukuro/scene/exit18_mouth.ts
@@ -1837,6 +1854,7 @@ X32_MOUTH	const	stations/ikebukuro/scene/exit32_mouth.ts
 ringDistance	const	stations/ikebukuro/scene/exit32_mouth.ts
 ringSides	function	stations/ikebukuro/scene/exit32_mouth.ts
 finishExit39	function	stations/ikebukuro/scene/exit39_finish.ts
+EXIT_KIOSKS	const	stations/ikebukuro/scene/exitKiosks.ts
 AccessFences	interface	stations/ikebukuro/scene/fences.ts
 buildAccessFences	function	stations/ikebukuro/scene/fences.ts
 buildFenceCollider	function	stations/ikebukuro/scene/fences.ts
@@ -1858,6 +1876,10 @@ buildFloorIndex	function	stations/ikebukuro/scene/geomattrs.ts
 floorYFor	function	stations/ikebukuro/scene/geomattrs.ts
 noseDistances	function	stations/ikebukuro/scene/geomattrs.ts
 wallFloorAttribute	function	stations/ikebukuro/scene/geomattrs.ts
+KIOSK_NEAR	const	stations/ikebukuro/scene/kiosk-lining.ts
+KioskEnvelope	type	stations/ikebukuro/scene/kiosk-lining.ts
+kioskEnvelopes	function	stations/ikebukuro/scene/kiosk-lining.ts
+kioskLining	function	stations/ikebukuro/scene/kiosk-lining.ts
 FENCE_RAIL_USE	const	stations/ikebukuro/scene/kit.ts
 GATE_ARRAY_LABEL	const	stations/ikebukuro/scene/kit.ts
 GATE_ARRAY_USE	const	stations/ikebukuro/scene/kit.ts
@@ -2070,6 +2092,7 @@ createStationSound	function	stations/ikebukuro/scene/station-sound.ts
 webSpeechPort	function	stations/ikebukuro/scene/station-sound.ts
 createStreetAmbience	function	stations/ikebukuro/scene/street-ambience.ts
 streetLevel	function	stations/ikebukuro/scene/street-ambience.ts
+addStreetMatte	function	stations/ikebukuro/scene/street-matte.ts
 buildFountainPlaza	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
 fountainPlazaBundle	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
 fountainPlazaShell	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts

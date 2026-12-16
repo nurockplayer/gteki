@@ -108,6 +108,34 @@ const platesVisible = (a: Harness) => (a.explorer as { scene: THREE.Scene }).sce
 const marked = (a: Harness) => [...a.root.querySelectorAll<HTMLElement>(".gteki-labels .atlas-exit-target")].map((l) => l.dataset.poi);
 
 describe("store atlas exit label mark", () => {
+  it("clears exit emphasis and declines stale gate and exit actions on isolated exhibit floors", () => {
+    const a = app();
+    const shop: AtlasStore = { ...store, id: "lumine-ikebukuro", floors: [
+      { level: "2F", label: store.name, elevation: 36, footprint: [[0, 0], [1, 0], [0, 1]], tenants: [], exhibit: true },
+    ] };
+    const current = { storeId: shop.id, level: "1F" };
+    const g = openAtlas(a, current, [shop]);
+    a.selectAtlas(g, shop.id, current.level);
+    expect(marked(a)).toEqual([exitA!.id]);
+    expect(a.atlasGate(g, shop.id)).not.toBeNull();
+    const session = a.atlas, dest = a.s.destination, route = a.s.route;
+    current.level = "2F";
+    a.selectAtlas(g, shop.id, current.level);
+    expect(marked(a)).toEqual([]);
+    expect(a.atlasGateOptions(g, shop.id)).toEqual([]);
+    expect(a.atlasGate(g, shop.id)).toBeNull();
+    a.routeToAtlasGate(g, shop.id, "jr-south-gate");
+    a.routeToAtlasExit(g, exitA!.id);
+    expect(a.atlas).toBe(session);
+    expect(a.s.destination).toBe(dest);
+    expect(a.s.route).toBe(route);
+    current.level = "1F";
+    a.selectAtlas(g, shop.id, current.level);
+    expect(a.atlasGate(g, shop.id)).not.toBeNull();
+    expect(marked(a)).toEqual([exitA!.id]);
+    a.closeAtlas({ focus: false, reframe: false });
+  });
+
   it("marks only the selected store's mapped exit, clears for an unmapped store and on close", () => {
     const a = app();
     const g = openAtlas(a, { storeId: store.id, level: "1F" });

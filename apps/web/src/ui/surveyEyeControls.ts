@@ -8,18 +8,20 @@ const copy = {
     model: "2023 測量モデル", note: "経路案内ではありません", back: "断面へ", exit: "断面へ戻る",
     keys: "WASD で視点移動 · ドラッグか矢印キーで見回す", touch: "左パッドで視点移動 · ドラッグで見回す",
     blocked: "この方向には視点を移動できません", bearing: "方位",
+    figures: "スケール用の人物", figuresNote: "イメージです。実際の混雑や案内ではありません", figuresOff: "ここでは人物を表示できません",
     plan: "平面図", description: "北を上にした実測平面図。中央の点は視点、扇形は視線の向きです。",
   },
   en: {
     model: "2023 survey model", note: "Not for navigation", back: "Section", exit: "Back to section",
     keys: "WASD to move the view · Drag or use arrow keys to look", touch: "Pad to move the view · Drag to look",
     blocked: "The view cannot move farther in this direction", bearing: "Bearing",
+    figures: "Figures for scale", figuresNote: "Illustration only, not live crowds or guidance", figuresOff: "Figures are unavailable here",
     plan: "Floor plan", description: "Measured floor plan, north up. The dot marks the camera and the fan shows its direction.",
   },
 };
 const keys = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
 
-export function surveyEyeControls(host: HTMLElement, lang: Lang, leave: () => void, canvas?: HTMLCanvasElement) {
+export function surveyEyeControls(host: HTMLElement, lang: Lang, leave: () => void, canvas?: HTMLCanvasElement, figures?: (enable: boolean) => Promise<boolean>) {
   const previous = document.activeElement;
   let t = copy[lang];
   const root = document.createElement("div");
@@ -76,6 +78,40 @@ export function surveyEyeControls(host: HTMLElement, lang: Lang, leave: () => vo
       sync();
     }, { signal });
     sync();
+  }
+  // Optional, illustrative human-scale switch. Off until the caller confirms the figures are ready.
+  let figuresLabel: HTMLElement | undefined, figuresNote: HTMLElement | undefined, figuresStatus: HTMLElement | undefined, failed = false;
+  if (figures) {
+    const wrap = document.createElement("div");
+    wrap.className = "survey-eye-figures";
+    wrap.innerHTML = '<button type="button" aria-pressed="false" aria-describedby="survey-eye-figures-note"><svg aria-hidden="true" viewBox="0 0 18 18"><circle cx="9" cy="4" r="2"/><path d="M5 16v-5a4 4 0 0 1 8 0v5M9 9v7"/></svg><span></span><i aria-hidden="true"></i></button>' +
+      '<span class="survey-eye-figures-note" id="survey-eye-figures-note"></span><span class="survey-eye-figures-status" role="status"></span>';
+    const sw = wrap.querySelector("button")!;
+    figuresLabel = sw.querySelector("span")!;
+    figuresNote = wrap.querySelector<HTMLElement>(".survey-eye-figures-note")!;
+    figuresStatus = wrap.querySelector<HTMLElement>(".survey-eye-figures-status")!;
+    boundary.before(wrap);
+    let on = false, busy = false;
+    const show = (v: boolean) => { on = v; sw.setAttribute("aria-pressed", String(v)); };
+    const unavailable = (v: boolean) => { failed = v; figuresStatus!.textContent = v ? t.figuresOff : ""; };
+    sw.addEventListener("click", () => {
+      if (busy || signal.aborted) return;
+      unavailable(false);
+      if (on) {
+        show(false);
+        new Promise<unknown>(r => r(figures(false))).catch(() => {});
+        return;
+      }
+      busy = true;
+      sw.setAttribute("aria-busy", "true");
+      new Promise<boolean>(r => r(figures(true))).then(ok => ok === true, () => false).then(ok => {
+        if (signal.aborted) return;
+        busy = false;
+        sw.removeAttribute("aria-busy");
+        show(ok);
+        if (!ok) unavailable(true);
+      });
+    }, { signal });
   }
   const held = new Set<string>();
   let stick: { id: number; x: number; y: number; radius: number } | undefined;
@@ -184,6 +220,11 @@ export function surveyEyeControls(host: HTMLElement, lang: Lang, leave: () => vo
     if (canvas && toggle) {
       toggle.lastElementChild!.textContent = t.plan;
       canvas.setAttribute("aria-label", t.description);
+    }
+    if (figuresLabel) {
+      figuresLabel.textContent = t.figures;
+      figuresNote!.textContent = t.figuresNote;
+      if (failed) figuresStatus!.textContent = t.figuresOff;
     }
     model.data = t.model;
     note.lastElementChild!.textContent = t.note;

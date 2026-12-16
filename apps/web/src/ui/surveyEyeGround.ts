@@ -3,6 +3,8 @@ import { Box3, Ray, Triangle, Vector3, type BufferGeometry, type Mesh } from "th
 
 const CELL = 4, STEP = 0.125, RADIUS = 0.20, HEAD = 1.58 + 0.12, PICK = 0.002;
 const GRADE = 0.25; // maximum rise/run for viewing a continuous FloorSurface
+// Unrouted human-scale clear patch: level tolerance, plan margin past each endpoint, headroom, longest sweep.
+const LEVEL = 0.002, REACH = 0.68, ROOM = 2.06, SPAN = 12;
 type Face = { tri: Triangle; edges?: Edge[] };
 type Edge = { a: Vector3; b: Vector3; first: Face; other?: Face | null };
 const key = (i: number, j: number) => i + "," + j;
@@ -119,5 +121,50 @@ export function surveyEyeGround(section: Mesh<BufferGeometry>, envelope: Mesh<Bu
     }
     return p;
   }
-  return { stand, move };
+  const room = new Box3();
+  // Shinjuku’s long concourse triangles vary by millimetres across many metres. For
+  // scale models only, follow that measured pitch within a single welded floor.
+  const DRIFT = 0.04, PITCH = 0.005;
+  function floorAt(p: Vector3, tolerance = DRIFT) {
+    ray.origin.set(p.x, p.y + tolerance, p.z);
+    return cells.get(key(Math.floor(p.x / CELL), Math.floor(p.z / CELL)))
+      ?.find(f => f.edges && under(f.tri) && Math.abs(hit.y - p.y) <= tolerance);
+  }
+  function seat(p: Vector3) {
+    if (!floorAt(p)) return false;
+    p.y = hit.y;
+    return true;
+  }
+  /** Axis-aligned rectangle swept from a to b, REACH past both endpoints on X and Z. Needs one welded FloorSurface
+   *  patch within LEVEL (DRIFT when following gentle pitch) of a.y, no open/T edge inside, and no other face up to ROOM. Returns its TP. */
+  function sweep(a: Vector3, b: Vector3, follow = false): number | null {
+    if (!finite(a) || !finite(b) || (a.x !== b.x && a.z !== b.z) || Math.abs(a.y - b.y) > LEVEL ||
+        Math.abs(b.x - a.x) + Math.abs(b.z - a.z) > SPAN) return null;
+    const tolerance = follow ? DRIFT : LEVEL;
+    const seed = floorAt(a, tolerance);
+    if (!seed) return null;
+    const y = hit.y, level = (p: Vector3) => Math.abs(p.y - a.y) <= tolerance;
+    room.min.set(Math.min(a.x, b.x) - REACH, a.y - tolerance, Math.min(a.z, b.z) - REACH);
+    room.max.set(Math.max(a.x, b.x) + REACH, a.y + tolerance + ROOM, Math.max(a.z, b.z) + REACH);
+    const flat = new Set([seed]);
+    for (const f of flat) {
+      if (follow) {
+        f.tri.getNormal(normal);
+        if (Math.hypot(normal.x, normal.z) > PITCH * normal.y) return null;
+      }
+      if (!level(f.tri.a) || !level(f.tri.b) || !level(f.tri.c)) return null; // ramp, step or transition
+      for (const edge of f.edges!) {
+        if (!touches(edge, room)) continue;
+        if (!edge.other) return null; // opening, gap, unjoined seam or fold
+        flat.add(edge.first === f ? edge.other : edge.first);
+      }
+    }
+    for (let x = Math.floor(room.min.x / CELL); x <= Math.floor(room.max.x / CELL); x++) {
+      for (let z = Math.floor(room.min.z / CELL); z <= Math.floor(room.max.z / CELL); z++) {
+        for (const f of cells.get(key(x, z)) ?? []) if (!flat.has(f) && room.intersectsTriangle(f.tri)) return null;
+      }
+    }
+    return y;
+  }
+  return { stand, move, sweep, seat };
 }

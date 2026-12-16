@@ -7,6 +7,7 @@ import type { StationBundle } from "@gteki/schema";
 import { stairwellWells } from "../../../apps/web/src/explorer/stairwellCut.ts";
 import { CONTEXT_GLB, cutContextStairOpenings } from "../scene/context.ts";
 import { X18_MOUTH } from "../scene/exit18_mouth.ts";
+import { EXIT_KIOSKS } from "../scene/exitKiosks.ts";
 import { X25_MOUTH } from "../scene/exit25_mouth.ts";
 import { ringDistance, X32_MOUTH } from "../scene/exit32_mouth.ts";
 
@@ -156,6 +157,9 @@ it("leaves zero context surface area in every street-exit stair opening in both 
     }
     const triangle = new THREE.Triangle(), local = new THREE.Triangle();
     for (const well of wells) {
+      // The real kiosk openings above the soffit are checked over their full
+      // area in scene/exitKiosks.test.ts, including the retained street and rim.
+      const kiosk = EXIT_KIOSKS.find(k => k.edgeId === well.edgeId);
       let intrusions = 0, maxArea = 0;
       for (const [mesh, original] of originals) {
         const positions = mesh.geometry.getAttribute("position"), index = mesh.geometry.index;
@@ -171,7 +175,8 @@ it("leaves zero context surface area in every street-exit stair opening in both 
             // x25 opening and x32 ring are checked in scene/x{25,32}_street_cut.test.ts (2026-12-17 JST).
             const cap = well.edgeId === "w_n__x18" ? X18_MOUTH.lowerCeiling
               : well.edgeId === X25_MOUTH.edgeId ? X25_MOUTH.lowerCeiling
-              : well.edgeId === X32_MOUTH.edgeId ? X32_MOUTH.lowerCeiling : well.upperY;
+              : well.edgeId === X32_MOUTH.edgeId ? X32_MOUTH.lowerCeiling
+              : kiosk ? kiosk.lowerCeiling : well.upperY;
             return Math.max(max, areaInsideBox(local, rect, well.lowerY, cap));
           }, 0);
           maxArea = Math.max(maxArea, overlap);

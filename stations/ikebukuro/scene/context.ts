@@ -5,6 +5,8 @@ import type * as THREE_NS from "three";
 import type { StationBundle } from "@gteki/schema";
 import { stairwellWells } from "../../../apps/web/src/explorer/stairwellCut.ts";
 import { fromLocal, X18_FRAME, X18_MOUTH } from "./exit18_mouth.ts";
+import { kioskLining } from "./kiosk-lining.ts";
+import { EXIT_KIOSKS } from "./exitKiosks.ts";
 import { X25_MOUTH } from "./exit25_mouth.ts";
 import { ringSides, X32_MOUTH } from "./exit32_mouth.ts";
 
@@ -181,7 +183,8 @@ outgoingLight *= mix( vec3( 1.0 ), vec3( 0.66, 0.66, 0.67 ), ctxWall * ctxPlinth
 outgoingLight = mix( outgoingLight, ctxGlass, ctxWall * ctxUpper * ctxWindow );
 outgoingLight = mix( outgoingLight, ctxShop, ctxWall * ctxStore );
 outgoingLight *= 1.0 - ctxWall * ( 0.18 * ctxUpper * ctxSlab * ctxFine + 0.45 * ctxBand( 2.7, 2.8, ctxHeight ) * ( 1.0 - ctxPilaster ) );
-outgoingLight *= 1.0 - 0.26 * ctxWall * ctxEdge( 0.0, ctxHeight ) * ( 1.0 - smoothstep( 0.0, 0.8, ctxHeight ) );`] : []),
+outgoingLight *= 1.0 - 0.26 * ctxWall * ctxEdge( 0.0, ctxHeight ) * ( 1.0 - smoothstep( 0.0, 0.8, ctxHeight ) );
+${kioskLining()}`] : []),
           "#include <opaque_fragment>",
         ].join("\n"),
       );
@@ -378,10 +381,14 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
     // Exit 32 (2026-12-17 JST): the graph flight lies 0.8–1.0 m west of the surveyed opening, so its rects stop at the
     // slab's underside (TP 31.755). The street above opens only at the surveyed closure and ring, cut below.
     const x32 = well.edgeId === X32_MOUTH.edgeId;
+    // The kiosks' graph strips extend below intact streets and miss the sides of
+    // the real openings. Only their measured inner rings reach through the slab.
+    const kiosk = EXIT_KIOSKS.find(k => k.edgeId === well.edgeId);
     const upperY = roadLid ? Math.max(well.upperY, streetRenderY(bundle.floors)! + 0.05)
       : x18 ? Math.min(well.upperY, X18_MOUTH.lowerCeiling)
       : x25 ? Math.min(well.upperY, X25_MOUTH.lowerCeiling)
-      : x32 ? Math.min(well.upperY, X32_MOUTH.lowerCeiling) : well.upperY;
+      : x32 ? Math.min(well.upperY, X32_MOUTH.lowerCeiling)
+      : kiosk ? Math.min(well.upperY, kiosk.lowerCeiling) : well.upperY;
     const rects = [...well.rects];
     if (x35) {
       // Match the authored canopy landing in scene.ts, from its mouth to the stair threshold, and the shipped
@@ -412,6 +419,10 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
       const across = (p: THREE_NS.Vector3) => (p.x - rect.center.x) * rect.across.x + (p.z - rect.center.z) * rect.across.z;
       const behindMouth = (p: THREE_NS.Vector3) => x18U(p) + X18_MOUTH.wall;
       return {
+        // A long facade (notably beside x15) can cross the underground box in
+        // projection. Leave its original triangles intact above the kiosk.
+        ...(kiosk ? { only: (mesh: THREE_NS.Mesh, tri: Corners) =>
+          !mesh.name.startsWith("ctx_bldg_") || tri.every(v => v.point.y <= kiosk.top) } : {}),
         planes: [
           (p: THREE_NS.Vector3) => along(p) + halfLength,
           (p: THREE_NS.Vector3) => halfLength - along(p),
@@ -467,6 +478,19 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
     // 32.200 low) both span the PLATEAU opening. Stop at the inner edge, without clipping the curb, roof
     // or even the few millimetres of west wall overlapping the opening in the building model.
     const { inner, lowerCeiling, top } = X25_MOUTH;
+    const sides = ringSides(inner).map(f => (p: THREE_NS.Vector3) => f(p.x, -p.z));
+    openings.push({
+      planes: [...sides, p => p.y - lowerCeiling, p => top - p.y],
+      intersectsBounds: polygon => polygon.some(({ point }) => point.y >= lowerCeiling) && polygon.some(({ point }) => point.y <= top)
+        && sides.every(side => polygon.some(({ point }) => side(point) >= 0)),
+      only: (mesh, [a, b, c]) => mesh.name.startsWith("ctx_road_")
+        || (mesh.name.startsWith("ctx_bldg_") && a!.point.y === b!.point.y && b!.point.y === c!.point.y),
+    });
+  }
+  for (const { edgeId, inner, lowerCeiling, top } of EXIT_KIOSKS) {
+    if (!wells.some(w => w.edgeId === edgeId)) continue;
+    // Street sheets can have a grade. Only the level base of each building
+    // shell is a lid: keep even the x26 side wall next to the upper tread.
     const sides = ringSides(inner).map(f => (p: THREE_NS.Vector3) => f(p.x, -p.z));
     openings.push({
       planes: [...sides, p => p.y - lowerCeiling, p => top - p.y],

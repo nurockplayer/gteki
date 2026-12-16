@@ -55,7 +55,36 @@ export function surveyLens(root: Object3D, envelope: BufferGeometry) {
       // Keep its canvas and cached cut local to this open view.
       const canvas = document.createElement("canvas");
       const plot = surveyEyePlot(section, ceiling, canvas, ikebukuro);
-      const controls = surveyEyeControls(host, lang, leave, plot.available ? canvas : undefined);
+      // People illustrate scale only. They never enter a station graph or the floor-plan overlay.
+      // Bind the decorations to this inspection, not the lens shared by future visits.
+      type Figures = ReturnType<typeof import("./surveyFigures.ts").surveyFigures>;
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+      let figures: Figures | undefined, revision = 0, closed = false;
+      function clearFigures() {
+        ++revision;
+        if (figures) {
+          field.remove(figures.group);
+          figures.dispose();
+          figures = undefined;
+        }
+      }
+      async function setFigures(enable: boolean) {
+        if (closed) return false;
+        clearFigures();
+        if (!enable) return false;
+        const token = revision;
+        const [{ surveyScaleSpans }, { surveyFigures }] = await Promise.all([
+          import("./surveyScaleSpans.ts"), import("./surveyFigures.ts"),
+        ]);
+        if (token !== revision) return false;
+        const low = !!window.matchMedia?.("(max-width: 720px), (pointer: coarse) and (max-height: 720px)")?.matches;
+        const spans = surveyScaleSpans(ground, foot, low ? 16 : 24).slice(0, low ? 8 : 16);
+        if (!spans.length) return false;
+        figures = surveyFigures(spans, low, ground.seat);
+        field.add(figures.group);
+        return true;
+      }
+      const controls = surveyEyeControls(host, lang, leave, plot.available ? canvas : undefined, setFigures);
       let plotFoot: Vector3 | undefined, plotYaw = NaN;
       const v = new Vector3();
       return {
@@ -84,6 +113,7 @@ export function surveyLens(root: Object3D, envelope: BufferGeometry) {
           camera.rotation.set(pitch, -yaw, 0, "YXZ");
           camera.position.copy(foot);
           camera.position.y += 1.58;
+          figures?.update(reduced?.matches ? 0 : time, camera.position);
           controls.status(yaw * 180 / Math.PI, foot.y, blocked);
           if (plot.available && !canvas.hidden && (plotYaw !== yaw || !plotFoot?.equals(foot))) {
             plot.update(foot, yaw);
@@ -93,6 +123,8 @@ export function surveyLens(root: Object3D, envelope: BufferGeometry) {
           return camera;
         },
         dispose() {
+          closed = true;
+          clearFigures();
           controls.dispose();
           plot.dispose();
           canvas.width = canvas.height = 0;

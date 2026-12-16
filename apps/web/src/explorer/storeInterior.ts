@@ -18,7 +18,9 @@
  * visible `ikebukuro_crowd` (active instances > 0): it keeps drawing at a capped rate (storeInteriorMotion.ts), and stops
  * when hidden, detached, context-lost, reduced-motion or disposed.
  * QA: the canvas carries `data-store`, `data-level`, `data-viewpoint`, `data-frames`, `data-draw-calls`,
- * `data-triangles`, `data-goods`, `data-counters` and `data-viewpoints` after the first frame.
+ * `data-triangles`, `data-goods`, `data-counters` and `data-viewpoints` after the first frame, and `data-exhibit`
+ * for a preview exhibit hall (2026-12-17 JST): a level the ordinary layout lacks, renderable only when storeAtlas's
+ * `loadExhibitPlan` accepts it over the given preview bundle; it is one standalone room with no door, flight or route.
  */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -125,9 +127,15 @@ export async function mountStoreInterior(
     const source = await stationSource(stationKey);
     checkpoint();
     if (!source) throw new Error(`No modeled store interiors for ${stationKey}`);
-    const layout = source.layouts.find(l => l.input.store.id === storeId);
-    if (!layout) throw new Error(`No modeled interior for ${storeId}`);
-    if (!layout.floors.some(f => f.level === level)) throw new Error(`No modeled ${level} in ${storeId}`);
+    const ordinary = source.layouts.find(l => l.input.store.id === storeId);
+    if (!ordinary) throw new Error(`No modeled interior for ${storeId}`);
+    // A level the ordinary preview does not model opens only as the atlas's validated exhibit hall: one standalone room
+    // from `upper-gallery.ts`, accepted only over this same preview bundle (storeAtlas `loadExhibitPlan`), else refused.
+    const exhibit = !ordinary.floors.some(f => f.level === level);
+    const layout: LayoutLike | null = exhibit
+      ? await import("./storeAtlas.ts").then(m => m.loadExhibitPlan(stationKey, bundle, storeId, level)) : ordinary;
+    checkpoint();
+    if (!layout) throw new Error(`No modeled ${level} in ${storeId}`);
     const y = layout.height(level);
     if (!Number.isFinite(y)) throw new Error(`No elevation for ${storeId} ${level}`);
 
@@ -161,6 +169,7 @@ export async function mountStoreInterior(
     canvas.tabIndex = 0;
     canvas.dataset.store = storeId;
     canvas.dataset.level = level;
+    if (exhibit) canvas.dataset.exhibit = "true";
     host.append(canvas);
 
     const scene = new THREE.Scene();
@@ -244,12 +253,13 @@ export async function mountStoreInterior(
       if (Math.min(w, d) < 0.7 || Math.min(w, d) > 2.4 || Math.max(w, d) < 0.8 || Math.max(w, d) > 8) continue;
       counters.push({ x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, w, d, top: b.max.y });
     }
-    const flights: FlightBox[] = interior.connectorRoot.children.flatMap(o => {
+    // An exhibit hall has no flight or door, so it never offers a landing or entrance view.
+    const flights: FlightBox[] = exhibit ? [] : interior.connectorRoot.children.flatMap(o => {
       if (!(o instanceof THREE.Mesh)) return [];
       const b = boxOf(o);
       return [{ x: (b.min.x + b.max.x) / 2, zMin: b.min.z, zMax: b.max.z, yMin: b.min.y, yMax: b.max.y }];
     });
-    const entrances = layout.input.entrances.filter(e => e.level === level).flatMap(e => {
+    const entrances = layout.input.entrances.filter(e => !exhibit && e.level === level).flatMap(e => {
       let [nx, nz] = (e.inward ?? [0, 0]) as readonly [number, number];
       if (!e.inward) {
         const n = nodes.get(e.outsideNode)!;

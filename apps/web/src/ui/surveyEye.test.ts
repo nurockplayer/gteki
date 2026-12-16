@@ -14,6 +14,44 @@ describe("independent PLATEAU interior camera", () => {
     ["shinjuku", s1, s2, 33.333],
     ["ikebukuro", i1, i2, 27.91],
   ] as const) {
+    it(`keeps ${id} scale figures local, optional and unable to attach to a reopened view`, async () => {
+      const controls = await import("./surveyEyeControls.ts");
+      const calls = vi.spyOn(controls, "surveyEyeControls");
+      vi.spyOn(plan, "surveyEyePlot").mockReturnValue({ available: false, update: vi.fn(), dispose: vi.fn() });
+      const data = source as unknown as SectionData;
+      const model = buildUndergroundSection(data, id);
+      const lens = surveyLens(model.root, surveyEnvelope(cover as unknown as Parameters<typeof surveyEnvelope>[0], data, id));
+      const host = document.createElement("div");
+      const enter = () => lens.open(host, "en", id === "ikebukuro", null, vi.fn())!;
+      const view = enter();
+      try {
+        const toggle = calls.mock.lastCall![4]!;
+        const initial = [...view.scene.children];
+        const before = view.frame(0).position.clone();
+        expect(await toggle(true)).toBe(true);
+        expect(view.scene.children).toHaveLength(initial.length + 1);
+        expect(view.frame(.05).position.equals(before)).toBe(true);
+        expect(await toggle(false)).toBe(false);
+        expect(view.scene.children.every((obj, i) => obj === initial[i])).toBe(true);
+        expect(view.scene.children).toHaveLength(initial.length);
+        const pending = toggle(true);
+        view.dispose();
+        const next = enter();
+        try {
+          expect(await pending).toBe(false);
+          expect(await toggle(true)).toBe(false);
+          expect(next.scene.children).toHaveLength(initial.length);
+          expect(await calls.mock.lastCall![4]!(true)).toBe(true);
+          expect(next.scene.children).toHaveLength(initial.length + 1);
+        } finally { next.dispose(); }
+        expect(view.scene.children).toHaveLength(initial.length);
+      } finally {
+        if (host.querySelector(".survey-eye")) view.dispose();
+        lens.dispose();
+        model.dispose();
+      }
+    });
+
     it(`inspects the real ${id} floor and keeps its position and orientation when switching language`, () => {
       const d = source as unknown as SectionData;
       const model = buildUndergroundSection(d, id);

@@ -30,6 +30,7 @@ import { createZoneAcoustics, ZONE_ACOUSTICS } from "./zone-acoustics.ts";
 import { createStationSound } from "./station-sound.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
 import { addLandmarks } from "./landmarks.ts";
+import { addStreetMatte } from "./street-matte.ts";
 import { loadN02Overlay } from "./n02_overlay.ts";
 import { cutDepatoCeilings } from "./depato-ceiling.ts";
 import crowdLanes from "./crowd_lanes.json";
@@ -1346,7 +1347,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   let context: THREE_NS.Object3D | null = null;
   let contextMaterial: THREE_NS.Material | null = null;
   let contextRoadMaterial: THREE_NS.Material | null = null;
-  let disposeLandmarks: (() => void) | null = null;
+  let disposeStreetDressing: (() => void) | null = null;
   let disposed = false;
   // The flat railway ribbons cut blue bands across the preview's continuous ground.
   const n02Overlay = ctx.previewNext ? null : loadN02Overlay(THREE, ctx, root);
@@ -1356,15 +1357,17 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       const roadMaterial = createContextMaterial(THREE, { color: CONTEXT_ROAD_COLOR });
       if (ctx.previewNext) roadMaterial.fog = false;
       dressContext(loaded.scene, material, roadMaterial);
-      if (ctx.previewNext) disposeLandmarks = await addLandmarks(ctx, loaded.scene, roadMaterial);
+      const releaseDressing = ctx.previewNext ? await addLandmarks(ctx, loaded.scene, roadMaterial)
+        : addStreetMatte(THREE, loaded.scene, streetPoints.filter((_, i) => streetNodes[i]!.kind === "exit"));
       await cutContextStairOpenings(THREE, loaded.scene, ctx.bundle);
       if (disposed) {
-        disposeLandmarks?.();
+        releaseDressing?.();
         loaded.scene.traverse((o) => (o as THREE_NS.Mesh).geometry?.dispose());
         material.dispose();
         roadMaterial.dispose();
         return;
       }
+      disposeStreetDressing = releaseDressing;
       loaded.scene.name = "street-context";
       // This subtree draws Ikebukuro's own (PLATEAU) road surface, so the explorer's pavement plane yields (#181).
       loaded.scene.userData.gteki_street_surface = true;
@@ -1708,7 +1711,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       disposed = true;
       n02Overlay?.dispose();
       contextBlockers.dispose();
-      disposeLandmarks?.();
+      disposeStreetDressing?.();
       if (context) {
         setContext(false);
         context.traverse((o) => (o as THREE_NS.Mesh).geometry?.dispose());

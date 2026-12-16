@@ -111,6 +111,43 @@ it("rejects a mismatched source and cancels a late import on Escape or a station
   expect(panel.childElementCount).toBe(0);
 });
 
+it("focuses only a measured surface from the active plan and preserves the ruler's read-only map", async () => {
+  const api = await import("./surveyLocator.ts");
+  const calls = vi.spyOn(api, "openSurveyLocator");
+  const { locate, panel, viewer, view, dialog, model, inspect } = open();
+  const showMap = async () => {
+    locate!.click();
+    await vi.dynamicImportSettled();
+    return calls.mock.calls.at(-1)![4]!;
+  };
+  const sel = await showMap();
+  const frames = viewer.frameAll.mock.calls.length;
+  const [tp] = sel.sectionAt!(-3, 1);
+  expect(tp).toBeCloseTo(27.91, 5);
+  sel.onSection!(20, 20, tp!);
+  sel.onSection!(-3, 1, tp! + 1);
+  expect(viewer.frameAll.mock.calls).toHaveLength(frames);
+  expect(dialog()).not.toBeNull();
+  sel.onSection!(-3, 1, tp!);
+  expect(dialog()).toBeNull();
+  expect(document.activeElement).toBe(locate);
+  expect(viewer.frameAll.mock.calls).toHaveLength(frames + 1);
+  const box = viewer.frameAll.mock.lastCall![0] as Box3;
+  expect(box.getCenter(new Vector3()).toArray()).toEqual([-3, tp, -1]);
+  expect(model.slice.mock.lastCall![0]).toBeCloseTo(27.1);
+  expect(model.slice.mock.lastCall![1]).toBeCloseTo(29.5);
+  expect(panel.querySelectorAll("output")[1]!.value).toContain("E -3.0  N 1.0  TP 27.9 m");
+  expect(inspect.textContent).toBe("選択した床から見る");
+  panel.querySelector<HTMLButtonElement>(".survey-measure")!.click();
+  const tape = await showMap();
+  expect(tape.onSection).toBeUndefined();
+  expect(tape.sectionAt).toBeUndefined();
+  sel.onSection!(-1, 0, tp!);
+  expect(dialog()).not.toBeNull();
+  expect(viewer.frameAll.mock.calls).toHaveLength(frames + 1);
+  view.dispose();
+});
+
 it("reports a failed open, keeping both tools available for retry", async () => {
   const api = await import("./surveyLocator.ts");
   vi.spyOn(api, "openSurveyLocator").mockImplementationOnce(() => { throw new Error("map unavailable"); });
