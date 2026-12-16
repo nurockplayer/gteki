@@ -4,6 +4,7 @@ import { Color, Mesh, PerspectiveCamera, Scene, Vector3, type BufferGeometry, ty
 import type { Lang } from "../i18n.ts";
 import { surveyEyeControls } from "./surveyEyeControls.ts";
 import { inspectionFinishes } from "./surveyEyeFinish.ts";
+import { surveyEyeOcclusion } from "./surveyEyeOcclusion.ts";
 import { surveyEyeGround } from "./surveyEyeGround.ts";
 
 export function surveyLens(root: Object3D, envelope: BufferGeometry) {
@@ -12,6 +13,7 @@ export function surveyLens(root: Object3D, envelope: BufferGeometry) {
   section.updateWorldMatrix(true, false);
   const ceiling = new Mesh<BufferGeometry, Material[]>(envelope, []);
   const ground = surveyEyeGround(section, ceiling);
+  const shadows = surveyEyeOcclusion(section);
   const field = new Scene();
   field.background = new Color(0x697983);
   const surface = new Mesh<BufferGeometry, Material[]>(section.geometry, []);
@@ -20,6 +22,7 @@ export function surveyLens(root: Object3D, envelope: BufferGeometry) {
   field.add(surface, ceiling);
   return {
     dispose() {
+      shadows.dispose();
       field.clear();
       envelope.dispose();
     },
@@ -31,7 +34,8 @@ export function surveyLens(root: Object3D, envelope: BufferGeometry) {
       if (!first) return null;
       const camera = new PerspectiveCamera(69, 1, .045, 94);
       let foot = first, yaw = (ikebukuro ? 120 : 90) * Math.PI / 180, pitch = -.063;
-      const paint = inspectionFinishes(first.y, yaw, ikebukuro);
+      shadows.update(first);
+      const paint = inspectionFinishes(first.y, yaw, ikebukuro, shadows.uniforms);
       surface.material = paint.floor;
       ceiling.material = paint.overhead;
       const controls = surveyEyeControls(host, lang, leave);
@@ -57,6 +61,7 @@ export function surveyLens(root: Object3D, envelope: BufferGeometry) {
             const next = ground.move(foot, v);
             blocked = next.distanceToSquared(foot) < 1e-12;
             foot = next;
+            shadows.update(foot);
           }
           camera.rotation.set(pitch, -yaw, 0, "YXZ");
           camera.position.copy(foot);

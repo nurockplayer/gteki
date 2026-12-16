@@ -1,6 +1,7 @@
 // Survey inspection only. The panels, light strips and finishes interpret the measured
 // surfaces. No inserted shop, sign, door opening, wall or occupiable space.
 import * as THREE from "three";
+import type { surveyEyeOcclusion } from "./surveyEyeOcclusion.ts";
 
 const vert = /* glsl */ `
   varying vec3 W;
@@ -15,6 +16,8 @@ const frag = /* glsl */ `
   uniform int kind;
   uniform float datum;
   uniform vec2 axis;
+  uniform sampler2D surveyOcc;
+  uniform vec4 surveyOccFrame;
   uniform vec3 tint;
   float grain(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * vec3(.1031,.1030,.0973));
@@ -71,7 +74,14 @@ const frag = /* glsl */ `
       stone *= 1. + fine*mineral*.29;
       vec2 glint = plan*(R.xz * (3.08/max(R.y,.06))) + p;
       float reflection = lamp(glint,.13 + min(d*.021,.15));
-      c = stone*wash*(1.-.32*edge) + lampTone*((.155+.17*rim)*reflection+.07*rim);
+      // Cross-sections of walls and fittings just above this floor. Never paint
+      // their contact onto a different level or stretch the outside texel.
+      vec2 uv = (W.xz - surveyOccFrame.xy) * surveyOccFrame.z;
+      float nearFloor = 1.-smoothstep(.25,.52,abs(W.y-surveyOccFrame.w));
+      float occ = texture2D(surveyOcc,uv).r * nearFloor;
+      vec3 diffuse = stone*wash*(1.-.32*edge);
+      vec3 bounce = lampTone*((.135+.14*rim)*reflection+.062*rim);
+      c = diffuse * (1.-.73*occ) + bounce * (1.-smoothstep(.01,.65,occ));
     } else if (kind==5) {
       float batten = max(rule(p.x,.86,.009),rule(p.y,1.5,.009));
       float fin = rule(p.x,.043,.004);
@@ -122,11 +132,12 @@ const frag = /* glsl */ `
 `;
 
 /** Material order follows the five section groups, the ceiling, and the survey limit. */
-export function inspectionFinishes(y: number, direction: number, ikebukuro: boolean) {
+export function inspectionFinishes(y: number, direction: number, ikebukuro: boolean,
+    shadows: ReturnType<typeof surveyEyeOcclusion>["uniforms"]) {
   const datum = { value: y }, axis = { value: new THREE.Vector2(Math.sin(direction), -Math.cos(direction)) };
   const tint = { value: new THREE.Color(ikebukuro ? 0x528286 : 0x977252) };
   const face = (kind: number) => new THREE.ShaderMaterial({
-    name: `survey-finish-${kind}`, uniforms: { kind: { value: kind }, datum, axis, tint },
+    name: `survey-finish-${kind}`, uniforms: { kind: { value: kind }, datum, axis, tint, ...shadows },
     vertexShader: vert, fragmentShader: frag, side: THREE.DoubleSide, toneMapped: false,
   });
   const floor = [0,1,2,3,4].map(face);
