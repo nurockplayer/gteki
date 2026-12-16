@@ -97,6 +97,19 @@ float ctxDetail( float value ) {
   #else
     return 0.5;
   #endif
+}
+// Bounded interior parallax (2026-12-17 JST): where the ray through a pane, slope s per metre of depth, meets a room
+// behind it (floor f, ceiling c, depth d, facade metres). xy along and height at the hit, z 1 soffit / -1 floor /
+// 0 back wall, w hit depth over d.
+vec4 ctxRoom( vec2 s, float a, float h, float f, float c, float d ) {
+  float t = min( d, max( 0.0, s.y > 0.0 ? ( c - h ) / s.y : ( h - f ) / max( - s.y, 0.0001 ) ) );
+  return vec4( a + s.x * t, h + s.y * t, t < d ? sign( s.y ) : 0.0, t / d );
+}
+// Soffit glowing toward the glass, satin floor, back wall with faint 0.9 m panel reveals; unlit rooms stay dusk grey.
+vec3 ctxLight( vec4 hit, vec3 lamp, float lit ) {
+  float reveal = ( 1.0 - ctxEdge( 0.012, abs( mod( hit.x + 0.45, 0.9 ) - 0.45 ) ) ) * ctxDetail( hit.x );
+  float lum = hit.z > 0.5 ? mix( 0.22, 1.0, lit ) * ( 1.0 - 0.55 * hit.w ) : hit.z < -0.5 ? mix( 0.16, 0.34, lit ) * ( 1.0 - 0.4 * hit.w ) : mix( 0.18, 0.62, lit ) * ( 1.0 - 0.2 * reveal );
+  return mix( vec3( 0.40, 0.43, 0.48 ), lamp, lit ) * lum;
 }` : ""}`)
       .replace(
         "#include <opaque_fragment>",
@@ -119,29 +132,49 @@ float ctxGround = ctxEdge( 0.0, ctxHeight ) * ( 1.0 - ctxEdge( 4.0, ctxHeight ) 
 float ctxUpper = ctxEdge( 4.0, ctxHeight );
 float ctxFine = ctxDetail( ctxAlong ) * ctxDetail( ctxHeight );
 float ctxVar = ctxHash( vec2( floor( ( ctxAlong + 0.9 ) / 1.8 ), floor( ( ctxHeight - 4.0 ) / 3.6 ) ) ) - 0.5;
+// One key per flat facade plane (its offset and facing), never per fragment: neighbouring blocks differ, a wall is stable.
+float ctxKey = ctxHash( vec2( floor( dot( vCtxPos.xz, ctxN.xz ) * 0.25 ), dot( floor( ctxN.xz * 2.0 + 0.5 ), vec2( 1.0, 5.0 ) ) ) );
+vec3 ctxTone = mix( vec3( 1.06, 1.02, 0.95 ), vec3( 0.95, 0.98, 1.02 ), step( 0.55, ctxKey ) ) * ( 0.92 + 0.16 * fract( ctxKey * 13.7 ) );
+// Upper storeys catch the low sun of the street's duskLight; the pavement stays in shade.
+float ctxDusk = smoothstep( 4.0, 30.0, ctxHeight ) * max( dot( ctxN, normalize( vec3( 1.0, 0.36, -1.42 ) ) ), 0.0 );
 // Laminated glass reflects a soft sky over a ring of neighbouring blocks; the reflection follows the camera.
 vec3 ctxV = normalize( vCtxPos - cameraPosition );
 vec3 ctxR = reflect( ctxV, ctxN );
 ctxR.y += 0.035 * ctxVar;
 float ctxAz = floor( atan( ctxR.z, ctxR.x + 0.0001 ) * 4.0 );
-vec3 ctxSky = mix( vec3( 0.50, 0.57, 0.64 ), vec3( 0.29, 0.40, 0.54 ), smoothstep( 0.05, 0.8, ctxR.y ) );
+vec3 ctxSky = mix( vec3( 0.86, 0.68, 0.54 ), vec3( 0.30, 0.37, 0.50 ), smoothstep( 0.05, 0.8, ctxR.y ) );
+// View slope per metre behind the glass, clamped so grazing views stay within about a bay.
+vec2 ctxS = clamp( vec2( abs( ctxN.x ) > abs( ctxN.z ) ? ctxV.z : ctxV.x, ctxV.y ) / max( - dot( ctxV, ctxN ), 0.3 ), -2.5, 2.5 );
+float ctxM = mod( ctxAlong + 0.9, 1.8 ) - 0.9;
+// A few lit floors per facade, bay by bay; the rest show dim rooms, never a void.
+float ctxLit = step( 0.82, ctxHash( vec2( ctxKey * 61.0, floor( ( ctxHeight - 4.0 ) / 3.6 ) ) ) ) * ( 0.75 + 0.5 * ctxVar );
+float ctxBayKey = ctxHash( vec2( floor( ( ctxAlong + 3.6 ) / 7.2 ), ctxKey * 17.0 + 3.0 ) );
+float ctxOpen = step( 0.2, ctxBayKey );
+float ctxShopLit = step( 0.45, ctxBayKey );
 vec3 ctxCity = mix( vec3( 0.17, 0.175, 0.18 ), vec3( 0.31, 0.30, 0.29 ), ctxHash( vec2( ctxAz, 3.0 ) ) ) * mix( 0.6, 1.0, smoothstep( -0.5, 0.0, ctxR.y ) );
 vec3 ctxEnv = mix( ctxCity, ctxSky, smoothstep( -0.015, 0.015, ctxR.y - 0.03 - 0.14 * ctxHash( vec2( ctxAz, 7.0 ) ) ) );
 float ctxRefl = mix( 0.30, 0.88, 0.05 + 0.95 * pow( 1.0 - clamp( dot( - ctxV, ctxN ), 0.0, 1.0 ), 5.0 ) );
 float ctxSunLit = 0.9 + 0.12 * max( dot( ctxN, ctxSun ), 0.0 );
-vec3 ctxGlass = mix( vec3( 0.050, 0.068, 0.088 ) * ( 1.0 + 0.12 * ctxVar ), ctxEnv * vec3( 0.80, 0.88, 0.96 ), ctxRefl ) * ctxSunLit;
+// Mullion and sill reveals: 0.12 m deep frames hide the glass on the side away from the camera.
+vec3 ctxRevealC = mix( vec3( 0.46, 0.47, 0.49 ), ctxEnv, 0.35 ) * ctxSunLit;
+vec3 ctxRoomC = ctxLight( ctxRoom( ctxS, ctxAlong, ctxFloor, 0.15, 3.0, 2.5 + 3.0 * ctxKey ), vec3( 0.90, 0.90, 0.85 ), ctxLit ) * vec3( 0.78, 0.84, 0.86 );
+vec3 ctxGlass = mix( ctxRoomC * ( 1.0 + 0.12 * ctxVar ), ctxEnv * vec3( 0.80, 0.88, 0.96 ), ctxRefl ) * ctxSunLit;
 ctxGlass *= 1.0 - 0.42 * ctxEdge( 2.34, ctxFloor ) - 0.14 * ( 1.0 - ctxEdge( 0.13, ctxMullion ) ) * ctxFine;
+ctxGlass = mix( ctxGlass, ctxRevealC, clamp( ctxBand( 0.075, 0.075 + 0.12 * abs( ctxS.x ), ctxM * sign( ctxS.x ) ) + ctxBand( 1.1, 1.1 + 0.12 * max( ctxS.y, 0.0 ), ctxFloor ), 0.0, 1.0 ) );
 float ctxPilaster = 1.0 - ctxEdge( 0.2, abs( mod( ctxAlong + 3.6, 7.2 ) - 3.6 ) );
-float ctxStore = ctxBand( 0.4, 2.6, ctxHeight ) * ctxEdge( 0.06, ctxMullion ) * ( 1.0 - ctxPilaster );
-float ctxStoreFrame = max( ctxBand( 0.34, 2.66, ctxHeight ) * ( 1.0 - ctxPilaster ) - ctxStore, 0.0 );
-vec3 ctxShop = mix( vec3( 0.075, 0.078, 0.082 ), ctxEnv * 0.85, ctxRefl * 0.75 ) * ctxSunLit * ( 1.0 - 0.35 * ctxEdge( 2.35, ctxHeight ) );
+float ctxStore = ctxBand( 0.4, 2.6, ctxHeight ) * ctxEdge( 0.06, ctxMullion ) * ( 1.0 - ctxPilaster ) * ctxOpen;
+float ctxStoreFrame = max( ctxBand( 0.34, 2.66, ctxHeight ) * ( 1.0 - ctxPilaster ) * ctxOpen - ctxStore, 0.0 );
+// Ground storey: display recesses 1.4-2.6 m deep under a luminous soffit, or a dim lobby; a few bays are solid stone.
+vec3 ctxShop = mix( ctxLight( ctxRoom( ctxS, ctxAlong, ctxHeight, 0.25, 2.75, 1.4 + 1.2 * ctxBayKey ), vec3( 0.98, 0.86, 0.70 ), ctxShopLit ) * 0.9, ctxEnv * 0.85, ctxRefl * 0.75 ) * ctxSunLit * ( 1.0 - 0.35 * ctxEdge( 2.35, ctxHeight ) );
+ctxShop = mix( ctxShop, ctxRevealC, ctxBand( 0.06, 0.06 + 0.12 * abs( ctxS.x ), ctxM * sign( ctxS.x ) ) );
+ctxShop = mix( ctxShop, vec3( 1.0, 0.84, 0.64 ) * 0.95, 0.75 * ctxShopLit * ctxBand( 2.38, 2.5, ctxHeight ) );
 float ctxFascia = ctxBand( 2.8, 3.4, ctxHeight ) * ( 1.0 - ctxPilaster );
 float ctxPlinth = ctxBand( 0.0, 0.25, ctxHeight );
 // Satin aluminium: lit sill, shaded head under the stone, darker gasket line at the glass.
 vec3 ctxAlu = vec3( 0.93, 0.98, 1.05 ) * ( 1.0 + 0.10 * ( 1.0 - ctxEdge( 1.1, ctxFloor ) ) - 0.32 * ctxEdge( 2.5, ctxFloor ) );
 ctxAlu *= 1.0 - 0.45 * ctxFine * max( ctxBand( 1.075, 2.525, ctxFloor ) * ctxEdge( 0.05, ctxMullion ) - ctxWindow, 0.0 );
-outgoingLight *= mix( vec3( 1.0 ), vec3( 0.87 ), ctxWall * ctxGround );
-outgoingLight *= mix( vec3( 1.0 ), vec3( 1.05, 1.04, 1.01 ) * ( 1.0 + 0.04 * ctxVar ), ctxWall * ctxUpper * ( 1.0 - ctxFrame - ctxWindow ) );
+outgoingLight *= mix( vec3( 1.0 ), vec3( 0.87 ) * ctxTone * ( 1.0 - 0.1 * ( 1.0 - ctxOpen ) * ctxFine * ( 1.0 - ctxEdge( 0.008, min( ctxMullion, abs( mod( ctxHeight + 0.45, 0.9 ) - 0.45 ) ) ) ) ), ctxWall * ctxGround );
+outgoingLight *= mix( vec3( 1.0 ), ctxTone * mix( vec3( 1.0 ), vec3( 1.16, 1.06, 0.96 ), ctxDusk ) * ( 1.0 + 0.04 * ctxVar ), ctxWall * ctxUpper * ( 1.0 - ctxFrame - ctxWindow ) );
 outgoingLight *= mix( vec3( 1.0 ), ctxAlu, ctxWall * ( ctxUpper * ctxFrame + ctxGround * ctxStoreFrame ) );
 outgoingLight *= mix( vec3( 1.0 ), vec3( 0.91, 0.89, 0.86 ), ctxWall * ctxFascia );
 outgoingLight *= mix( vec3( 1.0 ), vec3( 0.66, 0.66, 0.67 ), ctxWall * ctxPlinth );

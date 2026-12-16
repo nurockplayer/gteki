@@ -13,6 +13,7 @@ import { type AccessFences, buildAccessFences } from "./fences.ts";
 import { buildExit18Mouth } from "./exit18_mouth.ts";
 import { buildExit32Finish } from "./exit32_finish.ts";
 import { buildExit25Finish } from "./exit25_finish.ts";
+import { finishExit39 } from "./exit39_finish.ts";
 import { surveyedStairChecks } from "./surveyedStairs.ts";
 import { type KitGraph, type KitManifest, loadKit } from "./kit.ts";
 import { type CatalogPlacement, lazyKitCatalog } from "./kit_catalog_loader.ts";
@@ -1002,6 +1003,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   x35Daylight.userData.gteki_role = "stairs_ramps";
 
   // x39: enclose the upper switchback up to the open street mouth at the east end.
+  const x39Shell = positions.length / 3;
   const x39 = (x: number, y: number, height = 35.05) => toRenderer(x, y, height);
   panel(x39(168.1, -177), x39(176.35, -177), x39(176.35, -182.55), x39(168.1, -182.55), roof);
   panel(x39(168.1, -177, 29.3), x39(168.1, -182.55, 29.3), x39(168.1, -182.55), x39(168.1, -177), wall);
@@ -1017,6 +1019,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
       x39(east, -178.31, 31.84), x39(west, -178.31, 31.84), wall);
   }
   panel(x39(176.35, -178.31, returnBase), x39(176.35, -182.55, returnBase), x39(176.35, -182.55, 32.79), x39(176.35, -178.31, 32.79), wall);
+  const x39ShellEnd = positions.length / 3;
   // Join the east return to the surveyed floor, overlapping just below its 29.30 m surface.
   panel(x39(eastJamb, -178.31, returnBase), x39(176.35, -178.31, returnBase),
     x39(176.35, -179.25, returnBase), x39(eastJamb, -179.25, returnBase), slab);
@@ -1114,6 +1117,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   // graph's wider switchback, whose generic guards bridge adjacent flights.
   const railGeometry = new THREE.CylinderGeometry(0.026, 0.026, 1, 8);
   const railMaterial = new THREE.MeshBasicMaterial({ color: 0x929a9e });
+  finishExit39(THREE, mesh, railMaterial, x39Shell, x39ShellEnd, thresholdStart / 3);
   const rail = (from: THREE_NS.Vector3, to: THREE_NS.Vector3) => {
     const section = new THREE.Mesh(railGeometry, railMaterial);
     section.userData.gteki_role = "stairs_ramps";
