@@ -45,6 +45,9 @@ export function addStreetMatte(THREE: typeof Three, context: Three.Object3D, exi
     fragmentShader: `
       varying vec3 world;
       void main() {
+        // Interpolation after clipping can round xyww just below 1.0 (exits 27 and 34).
+        // Test against the exact clear value, keeping every nearer depth sample intact.
+        gl_FragDepth = 1.0;
         float dist = distance(world, cameraPosition);
         // A quiet, unmarked stone shadow in the same evening haze as the street.
         float tint = .5 + .5 * sin(world.x * .86 + sin(world.z * .54)) * sin(world.z * 1.01);

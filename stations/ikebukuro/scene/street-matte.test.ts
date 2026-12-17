@@ -32,6 +32,7 @@ it.each(["low","high"] as const)("backs missing street pixels and preserves the 
     expect(matte.userData).toMatchObject({ gteki_role: "context", visual_only: true, navigation_use: "NOT_FOR_ROUTING" });
     expect(matte.material).toMatchObject({ transparent: true, side: THREE.FrontSide, depthFunc: THREE.EqualDepth, depthTest: true, depthWrite: false });
     expect(matte.material.vertexShader).toContain(".xyww");
+    expect(matte.material.fragmentShader).toContain("gl_FragDepth = 1.0;");
     expect(matte.renderOrder).toBeGreaterThan(-10); // StreetBackdrop sky first
     expect(matte.geometry.getAttribute("position").count / 3).toBeLessThan(4096);
     expect([...scene.walkable,...(scene.colliders??[]),...(scene.cameraBlockers??[])].some(o=>o===matte)).toBe(false);
