@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { stableHypot } from "./stable-hypot.ts";
 import type { SceneContext } from "@gteki/scene-api";
 import type { DepatoLayout, PlanPoint } from "../../ikebukuro/scene/depato/layout.ts";
 
@@ -22,7 +23,7 @@ export interface KeioArrivalPad { id: string; color: string; quad: Quad }
 
 /** Pad corners in plan coordinates. Right-hand across is +1: from inward (0, -1) (towards -Z) it is +X. */
 export function keioArrivalPads(door: PlanPoint, inward: PlanPoint): KeioArrivalPad[] {
-  const length = Math.hypot(inward[0], inward[1]);
+  const length = stableHypot(inward[0], inward[1]);
   const fx = inward[0] / length, fz = inward[1] / length;
   const at = (depth: number, across: number): PlanPoint =>
     [door[0] + fx * depth - fz * across, door[1] + fz * depth + fx * across];
