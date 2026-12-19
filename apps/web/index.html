@@ -17,7 +17,7 @@
       // The Explorer's own landings: Shinjuku's B1 Oedo gate unless a route or search was asked for, and Ikebukuro's
       // Central 2 Gate on jump=central or a plain station link (no jump, no open). Deep links keep their own pose.
       const station = params.get("station") ?? "shinjuku";
-      const coldStation = platform || params.get("open") === "search" || params.has("from") || params.has("to") ? null
+      const coldStation = platform || params.get("jump") === "e27" || params.get("open") === "search" || params.has("from") || params.has("to") ? null
         : station === "shinjuku" ? "shinjuku"
         : station === "ikebukuro" && (params.get("jump") === "central" || (!params.has("jump") && !params.has("open"))) ? "ikebukuro"
         : null;

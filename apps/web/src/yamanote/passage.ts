@@ -219,6 +219,9 @@ export function passage(spec: Platform, drop: number) {
     run,
     bottom,
     gates,
+    // Public side of JR Central 1, or of the Oedo readers beyond the arcade.
+    meeting: spec.station === "ikebukuro" ? new T.Vector3(0, -drop, gates - 2.3)
+      : new T.Vector3(wing.lane, -drop, bottom - wing.readers + 1.85),
     zone,
     height,
     blocks,

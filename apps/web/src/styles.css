@@ -1157,3 +1157,19 @@ button.ghost:hover { background: #ffffff1c; }
   .app.arrival[data-mode="guide"] .hud-line:has(.top-step-info) { width: min(346px, 43vw); }
   .top-step-info [role="region"] { max-height: calc(100dvh - 206px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 }
+
+/* A return to the game is offered at the public gate, outside the route controls. */
+.jy-crossing {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 24px;
+  background: #baf468;
+  color: #122013;
+  font-size: 14px;
+  font-weight: 750;
+  text-decoration: none;
+  box-shadow: 0 3px 16px #06120942;
+}
+.jy-crossing[hidden] { display: none; }

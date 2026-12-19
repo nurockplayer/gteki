@@ -1,3 +1,5 @@
+import { crossingRequest } from "./stationCrossing.ts";
+
 /** The two real stations with a clean first-screen landing. Each opens at an existing scene pose. */
 export const LANDING_STATIONS = ["shinjuku", "ikebukuro"] as const;
 export type LandingStation = typeof LANDING_STATIONS[number];
@@ -12,7 +14,7 @@ export function isLandingStation(key: string | null | undefined): key is Landing
  * `?station=ikebukuro` with no `jump` and no `open`. Any other jump (sunshine) or `open=` keeps its own view.
  */
 export function landingFor(params: URLSearchParams): LandingStation | null {
-  if (params.get("open") === "search" || params.has("from") || params.has("to")) return null;
+  if (crossingRequest(params) || params.get("open") === "search" || params.has("from") || params.has("to")) return null;
   const station = params.get("station") ?? "shinjuku";
   if (station === "shinjuku") return "shinjuku";
   if (station !== "ikebukuro") return null;

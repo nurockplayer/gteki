@@ -62,6 +62,7 @@ import { countdownCard, escalatorArrow, guideCardText, type GuideCard } from "./
 import { escalatorEtaSuffix } from "./escalatorEta.ts";
 import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
+import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
 import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, LANDING_STATIONS, type LandingStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
@@ -376,6 +377,10 @@ export class App {
     const look = resolveStationLook(params);
     this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, {
       onMode: (mode) => this.onMode(mode),
+      onWalkPosition: (x, y, z) => {
+        const show = this.crossing?.near({ x, y, z }) ?? false;
+        if (this.toRally.hidden === show) this.toRally.hidden = !show;
+      },
       onWalkStart: () => {
         this.ui.hint.hidden = false;
         this.panelFold.fold(true);
@@ -468,7 +473,7 @@ export class App {
     const to = params.get("to");
     const jump = params.get("jump");
     // A bare Ikebukuro landing (no jump, no open) arrives at Central 2 exactly like `jump=central`.
-    const arrival = this.coldStation === "ikebukuro" ? "central"
+    const arrival = crossingRequest(params) && wanted === entry.key ? "rally" : this.coldStation === "ikebukuro" ? "central"
       : wanted === "ikebukuro" && from === null && to === null &&
         (jump === "central" || (jump === "sunshine" && this.explorer.previewNext)) ? jump : undefined;
     const survey = previewNext && (entry.key === "shinjuku" || entry.key === "ikebukuro") && params.get("open") === "search" && jump === "section" && !from && !to;
@@ -782,6 +787,7 @@ export class App {
       boot.querySelector<HTMLElement>(".boot-track")?.setAttribute("aria-label", t.loading);
     }
     this.setGameLinks();
+    this.updateCrossingLink();
     for (const link of this.root.querySelectorAll(".jy-play")) {
       link.textContent = this.s.lang === "ja" ? "山手線　駅スタンプの旅 →" : "Yamanote · Stamp Rally →";
     }
@@ -949,16 +955,29 @@ export class App {
   private openGeneration = 0;
   /** True only once the selected station's data and scene are both current; endpoint controls wait for it. */
   private stationReady = false;
+  private crossing: ReturnType<typeof stationCrossing> = null;
+  private readonly toRally = el("a", "jy-crossing");
+
+  private updateCrossingLink(): void {
+    const key = this.s.entry?.key;
+    if (!isLandingStation(key)) return;
+    const lang = new URLSearchParams(location.search).get("returnLang") === "zh" ? "zh" : this.s.lang;
+    this.toRally.href = "./?" + new URLSearchParams({ play: key, lang, entry: "gate" }) + rallyFragment();
+    this.toRally.textContent = lang === "zh" ? "山手線 · 走回月台 →"
+      : lang === "ja" ? "山手線 · ホームへ歩く →" : "Walk to Yamanote →";
+  }
   /** #463: one optional approximate-area figure per endpoint note, keyed to the station load, the record and the language. */
   private approxAreas = new Map<HTMLElement, { key: string; loaded: unknown; handle: { dispose(): void } }>();
 
-  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine", freshOpening = false): Promise<void> {
+  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine" | "rally", freshOpening = false): Promise<void> {
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
     // The directory and the level rail belong to the station they were opened on: drop them before the scene changes.
     this.closeAtlas({ focus: false, reframe: false });
     this.closeLevels({ focus: false, reframe: false });
     if (!this.coldOpen) this.panelFold.open();
     this.ui.railBtn.hidden = true;
+    this.crossing = null;
+    this.toRally.hidden = true;
     this.ui.hint.hidden = Boolean(jump);
     // A later selection supersedes this one: never let a slow station overwrite the one now selected.
     const generation = ++this.openGeneration;
@@ -1027,6 +1046,10 @@ export class App {
       return;
     }
     this.stationReady = true;
+    if (!this.explorer.sceneError) {
+      this.crossing = stationCrossing(entry.key, this.s.loaded.baseBundle ?? this.s.loaded.bundle);
+      this.updateCrossingLink();
+    }
     this.ui.railBtn.hidden = railDemoLink(entry.key) === null;
     const pois = this.s.loaded.bundle.pois;
     const from = pois.find((p) => p.id === fromId);
@@ -1065,7 +1088,15 @@ export class App {
     } else {
       const landing = this.coldOpen && jump === "central" && entry.key === "ikebukuro";
       if (this.coldOpen && !landing) { this.dismissColdOpen(); this.panelFold.open(); }
-      if (jump) {
+      if (jump === "rally") {
+        const gate = this.crossing;
+        if (gate && this.explorer.walkFrom(gate.position, gate.heading)) {
+          this.panelFold.fold();
+        } else {
+          this.panelFold.open();
+          this.toast(this.s.lang === "ja" ? "改札の位置を確認できません" : "Gate unavailable", 4500);
+        }
+      } else if (jump) {
         const bundle = this.s.loaded.bundle;
         const nodeId = jump === "sunshine" ? "sunshine-city-west-plaza" : "c_g2";
         const position = bundle.nodes.find((node) => node.id === nodeId)!.position;
@@ -3245,6 +3276,7 @@ export class App {
       return;
     }
     if (mode === "guide" && ins) hud.append(this.guideBox(ins));
+    if (mode === "walk") hud.append(this.toRally);
     if (mode !== "guide") placeRide(hud);
     const row = el("div", "hud-row");
     let modeButtons = row;
