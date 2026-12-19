@@ -15,7 +15,12 @@ export function avatarGlbUrl(params: URLSearchParams, pageUrl: string): string |
   if (mode === "soft") return SOFT_AVATAR_GLB_URL;
   if (mode !== "glb") {
     const gait = params.get("catGait");
-    if (avatarKind(params) === "cat" && params.get("next") === "1" && gait !== "a" && gait !== "b" && gait !== "legacy") {
+    // The two station walks share the rally cat. Keep the old model for
+    // explicit gait comparisons and the legacy skin.
+    const station = params.get("station") ?? "shinjuku";
+    const rally = (station === "shinjuku" || station === "ikebukuro") && params.get("skin") !== "legacy"
+      && (!mode || mode === "cat") && !params.has("avatarUrl");
+    if (avatarKind(params) === "cat" && (params.get("next") === "1" || rally) && gait !== "a" && gait !== "b" && gait !== "legacy") {
       return GINGER_CAT_GLB_URL;
     }
     return undefined;

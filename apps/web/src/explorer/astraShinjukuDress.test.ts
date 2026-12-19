@@ -17,7 +17,7 @@ const FAKE = /\d{1,2}:\d{2}|\d\s*分|\d\s*両|まいります|先発|次発|DEPA
 /** Draw a departures() board on a stand-in Kit and return what both faces print. */
 function board(guide?: LineGuide) {
   const { g, printed } = recorder();
-  const kit = { day: false, box() {}, rod() {}, face: (...a: unknown[]) => { (a[7] as (g: CanvasRenderingContext2D) => void)(g); return { userData: {} }; } };
+  const kit = { day: false, spec: { station: "shinjuku", number: 15 }, box() {}, rod() {}, face: (...a: unknown[]) => { (a[7] as (g: CanvasRenderingContext2D) => void)(g); return { userData: {} }; } };
   departures(kit as unknown as Kit, 0, 0, 3.82, guide);
   return printed;
 }
@@ -56,7 +56,7 @@ describe("Shinjuku boards say only what the data says (#2204)", () => {
     expect(honest.filter((t) => FAKE.test(t))).toEqual([]);
     expect(honest).toEqual(expect.arrayContaining(["14", "山手線内回り", "Yamanote Line  JY", "渋谷・品川方面"]));
     // The rally game's own platform (no guide) is unchanged.
-    expect(board()).toEqual(expect.arrayContaining(["21:25", "21:29", "11 両"]));
+    expect(board()).toEqual(expect.arrayContaining(["21:25", "21:29", "11 両", "池袋・上野"]));
   });
 });
 
