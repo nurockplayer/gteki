@@ -717,7 +717,31 @@ export async function loadShopKit(
                 rect(94, y, 324, 5, "#ba8151");
                 for (const x of [100,202,306,408]) rect(x - 4, y - 55, 8, 60, "#5f3726");
               }
-              for (const x of [5, 28, 51, 74, 428, 451, 474, 497]) rect(x, 72, 7, 298, "#915e3b");
+              // Turn the shelves around both side walls, towards a common vanishing point.
+              for (const side of [0, 1]) {
+                const point = (x: number, y: number) => [side ? 512-x : x, 228 + (y-228) * (256-x) / 156];
+                const face = (x: number, y: number, w: number, h: number, colour: string) =>
+                  poly([...point(x,y), ...point(x+w,y), ...point(x+w,y+h), ...point(x,y+h)], colour);
+                for (let y = 129; y <= 369; y += 60) {
+                  face(0,y-55,100,56,"#48281f");
+                  face(0,y-54,100,4,"#ecb578");
+                  for (let x=1; x<96;) {
+                    const h=29+rnd()*15, w=4+rnd()*5;
+                    face(x,y-h,w,h,covers[Math.floor(rnd()*covers.length)]!);
+                    face(x,y-h+5,w,3,"#edcb96");
+                    face(x,y-5,w,2,"#dfb284");
+                    x+=w+1;
+                  }
+                  face(0,y,100,5,"#b67a49");
+                  face(0,y+5,100,2,"#3a1c12");
+                }
+                for (const x of [16,70,96]) face(x,72,4,300,"#67422b");
+              }
+              for (let x=0; x<=512; x+=32) {
+                const back=100+x*312/512;
+                poly([x,0,x+4,0,back+2,73,back,73],"#865332");
+                poly([x,512,x+2,512,back+1,381,back,381],"#b28160");
+              }
               for (const x of [167, 345]) {
                 rect(x - 2, 0, 4, 52, "#48382d");
                 poly([x-25,72,x-12,48,x+12,48,x+25,72], "#38362f");
@@ -725,6 +749,32 @@ export async function loadShopKit(
               }
               rect(99, 374, 314, 9, "#573931");
               rect(126, 383, 260, 12, "rgba(62,35,23,.28)");
+              // A title table in one window, a low console in its neighbour.
+              const start = variant ? 111 : 208, w = variant ? 194 : 178;
+              poly([start-29,457,start+4,423,start+w+10,423,start+w+34,457],"#57372166");
+              rect(start,349,w,90,"#72432e");
+              rect(start+6,360,w-12,68,"#9c6743");
+              for (let dx=11; dx<w-10; dx+=8) rect(start+dx,360,2,68,"#663d2a");
+              rect(start-6,343,w+12,12,"#d59c63");
+              rect(start-4,354,w+8,3,"#ffdb8e");
+              if (variant) {
+                for (const [j,colour] of ["#244848","#b1482b","#c89b4d","#414b68"].entries()) {
+                  const x=start+j*47+5, y=278+(j%2)*9;
+                  rect(x+3,y,39,344-y,"#362217"); rect(x,y,39,342-y,colour);
+                  rect(x+4,y+4,31,20,"#fff0d2"); rect(x+7,y+8,23,3,colour);
+                  rect(x+7,y+14,15,2,colour); rect(x,325,39,9,"#ebd6b1");
+                }
+              } else {
+                for (let j=0;j<4;j++) {
+                  rect(start+9+j%2*4,334-j*9,75,9,covers[j]!);
+                  rect(start+11+j%2*4,336-j*9,69,5,"#e5cda3");
+                }
+                rect(start+116,314,34,29,"#466f60");
+                for (let j=-2;j<=2;j++) {
+                  g.fillStyle=j%2 ? "#517748" : "#89a462";
+                  g.beginPath(); g.ellipse(start+133+j*9,300+Math.abs(j)*4,7,24,j*.52,0,Math.PI*2);g.fill();
+                }
+              }
             } else if (["pharmacy", "bakery", "homeware"].includes(display)) {
               for (let y = 145; y <= 355; y += 70) {
                 rect(115,y,282,8,"#806b59");

@@ -451,7 +451,7 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
 
   /* ---------------- torso: jacket / coat body, shirt, tail ---------------- */
   const JACKET_HIGH: [number, number][] = [
-    [0.85, 0.19], [0.93, 0.176], [1.02, 0.156], [1.12, 0.15], [1.22, 0.157], [1.3, 0.161], [1.36, 0.16], [1.4, 0.15], [1.435, 0.115], [1.468, 0.066],
+    [0.85, 0.185], [0.93, 0.176], [1.02, 0.151], [1.12, 0.148], [1.22, 0.161], [1.3, 0.168], [1.36, 0.179], [1.4, 0.172], [1.432, 0.117], [1.453, 0.068],
   ];
   const JACKET: [number, number][] = low ? JACKET_HIGH.filter(([y]) => ![0.93, 1.12, 1.3].includes(y)) : JACKET_HIGH;
   const rJ = tableFn(JACKET);
@@ -511,18 +511,26 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
     // + the neck hollow above the V stays in shadow so the lit panel edge reads against the coat
     return (0.7 + 0.3 * smoothstep(1.0, 1.4, wy)) * (1 - 0.4 * smoothstep(0.03, 0.06, Math.abs(x)) * smoothstep(1.46, 1.3, wy)) * (1 - 0.18 * smoothstep(1.41, 1.45, wy));
   });
-  const collar = torus(ly(1.484), 0.06, 0.054, 0.014, 0.016, SEG.torus, low ? 3 : 4);
+  const collar = torus(ly(1.452), 0.062, 0.055, 0.012, 0.019, SEG.torus, low ? 3 : 4);
   bake(collar, (_x, _y, z, _nx, ny) => (0.85 + 0.15 * smoothstep(-0.05, 0.05, z)) * (0.82 + 0.18 * smoothstep(-0.6, 0.6, ny))); // lit top edge, shaded under-roll
   const shirt = merge([panel, collar]);
 
-  // Long coat / skirt: one flared tube per leg, hanging from the hip joint, so the hem swings with each leg and
-  // a stepping thigh never pokes out through it. Above the jacket hem it stays inside the torso.
+  // Cut a single bell into matching front/back panels after smoothing. The second
+  // desktop instance faces backwards. Phones draw the complete bell once.
   const HIP_Y = HIPS_Y + THIGH_DY;
   const skirt = loft(
-    caps([Yring(TAIL_TOP - HIP_Y, 0.06, 0.075), Yring(0, 0.08, 0.1), Yring(0.85 - HIP_Y, 0.092, 0.122), Yring(0.82 - HIP_Y, 0.114, 0.135), Yring(0.68 - HIP_Y, 0.13, 0.15), Yring(0.5 - HIP_Y, 0.14, 0.16)], 0.012, 0.01, 1),
-    SEG.thigh,
-    2.2,
+    caps([Yring(TAIL_TOP - HIP_Y, .139, .074), Yring(0, .16, .099), Yring(.85 - HIP_Y, .177, .117),
+      Yring(.80 - HIP_Y, .181, .141), Yring(.68 - HIP_Y, .201, .18), Yring(.5 - HIP_Y, .225, low ? .26 : .225)], .012, .01, 1),
+    low ? SEG.thigh : 2 * SEG.thigh, 3.2,
   );
+  if (!low) {
+    const triangles = skirt.getIndex()!, points = skirt.getAttribute("position"), front: number[] = [];
+    for (let t = 0; t < triangles.count; t += 3) {
+      const a = triangles.getX(t), b = triangles.getX(t + 1), c = triangles.getX(t + 2);
+      if (points.getZ(a) + points.getZ(b) + points.getZ(c) > 0) front.push(a, b, c);
+    }
+    skirt.setIndex(front);
+  }
   // Three soft drape folds opening toward the hem, and the hem's turned edge.
   bake(skirt, (x, y, z) => (0.66 + 0.34 * smoothstep(-0.45, -0.02, y)) * (0.92 + 0.08 * smoothstep(-0.1, 0.1, z))
     * (1 - 0.07 * smoothstep(-0.05, -0.4, y) * (0.5 + 0.5 * Math.cos(3 * Math.atan2(x, z)))) * (1 - 0.08 * smoothstep(-0.38, -0.43, y)));
@@ -566,25 +574,35 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
   // Chin / jaw cast shadow starting lower on the throat, the front of the neck a little under its sides.
   bake(neck, (_x, y, z) => (1 - 0.5 * smoothstep(-0.06, 0.04, y) - 0.1 * smoothstep(-0.06, -0.1, y)) * (1 - 0.1 * smoothstep(0.0, 0.05, z)));
   // Nose: lit bridge, shaded underside and wings (normal-driven, so it reads from the side and from the front).
-  const nose = bake(ellipsoid(0.0085, 0.019, 0.013, low ? 4 : 6, low ? 2 : 4).rotateX(-0.3).translate(0, HC - 0.014, frontZ(0, HC - 0.014) - 0.001),
+  const nose = bake(ellipsoid(0.0082, 0.015, 0.010, low ? 4 : 6, low ? 2 : 4).rotateX(-0.39).translate(0, HC - 0.016, frontZ(0, HC - 0.016) - 0.003),
     (_x, _y, _z, nx, ny) => 0.78 + 0.22 * smoothstep(-0.7, 0.5, ny) - 0.1 * smoothstep(0.4, 0.95, Math.abs(nx)));
   const ears = low ? [] : [-1, 1].map((s) => dark(ellipsoid(0.0075, 0.023, 0.0145, 5, 4).translate(s * (wx - 0.001), HC - 0.004, 0.008), 0.88));
   // Eyes, brows and mouth are flat slivers seated on the face (yawed to the surface); same head triangles as the old eye balls (high 436: eyes 4 + brows 4 + mouth 4 segments), low nose one row coarser (low 142).
   const sliver = (seg: number, rx: number, ry: number, rz: number, x: number, y: number, tilt: number, k: number) =>
     dark(ellipsoid(rx, ry, rz, low ? 4 : seg, 2).rotateZ(tilt).rotateY(Math.asin(clamp(x / 0.1, -1, 1))).translate(x, y, frontZ(x, y) + 0.0005), k);
-  const eyes = [-1, 1].map((s) => sliver(4, 0.0085, 0.0048, 0.004, s * 0.031, HC + 0.006, s * 0.05, 0.16));
-  const brows = low ? [] : [-1, 1].map((s) => sliver(4, 0.0135, 0.0024, 0.004, s * 0.032, HC + 0.0215, -s * 0.16, 0.4));
-  const mouth = sliver(4, 0.0155, 0.0024, 0.0035, 0, HC - 0.052, 0, 0.6);
+  const eyes = [-1, 1].map((s) => sliver(4, 0.009, 0.003, 0.002, s * 0.031, HC + 0.006, s * 0.04, 0.49));
+  const brows = low ? [] : [-1, 1].map((s) => sliver(4, 0.013, 0.002, 0.002, s * 0.032, HC + 0.0215, -s * 0.09, 0.4));
+  const mouth = sliver(4, 0.0155, 0.002, 0.0015, 0, HC - 0.052, 0, 0.6);
   const head = merge([skull, neck, nose, ...ears, ...eyes, ...brows, mouth]);
 
   /* ---------------- hair: three silhouettes (short, long, ponytail) ---------------- */
-  const hairCap = () => {
+  const hairCap = (part: number) => {
     const all = [
-      Yring(-0.04, 0.062, 0.068, -0.036), Yring(-0.005, 0.075, 0.086, -0.027), Yring(0.03, 0.08, 0.098, -0.018), Yring(0.065, 0.088, 0.106, -0.01),
-      Yring(0.095, 0.085, 0.108, -0.004), Yring(0.125, 0.068, 0.092, 0), Yring(0.15, 0.04, 0.055, 0),
+      Yring(-0.04, 0.062, 0.068, -0.036), Yring(-0.005, 0.075, 0.081, -0.031), Yring(0.03, 0.082, 0.089, -0.022), Yring(0.065, 0.088, 0.094, -0.016),
+      Yring(0.10, 0.087, 0.113, -0.002), Yring(0.137, 0.075, 0.095, 0), Yring(0.16, 0.045, 0.06, -0.005),
     ];
     const rs = low ? [all[0]!, all[2]!, all[4]!, all[5]!, all[6]!] : all; // keep the crown ring: it covers the skull top
-    return loft(caps(rs, 0.012, 0.016, CS), SEG.hair);
+    // Offset the part and sweep the fringe up from the temples, clear of the eyelids.
+    const cap = loft(caps(rs, 0.012, 0.014, CS), SEG.hair);
+    const p = cap.getAttribute("position");
+    for (let j = 0; j < p.count; j++) {
+      const x = p.getX(j), y = p.getY(j), z = p.getZ(j);
+      const fringe = smoothstep(.04,.09,z) * gauss(y-.1,.027);
+      p.setXYZ(j, x + part * .012 * smoothstep(.092,.174,y),
+        y + fringe * (.012 + part * .18 * x - .012 * gauss(x + part * .044, .021)), z);
+    }
+    cap.computeVertexNormals();
+    return cap;
   };
   // Hairline relief, moved along the surface normal (<= 6 mm, front half only): sideburns in front of the ear, a soft
   // fringe over the forehead centre, and a shallow recession at each temple corner.
@@ -602,9 +620,9 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
   // Lit crown band (stronger toward the face) and a darker nape under-layer shape the cap.
   const hairShade = (g: THREE_NS.BufferGeometry) => bake(hairContour(g),(x, y, z) => (0.5 + 0.5 * smoothstep(-0.1, 0.15, y)) * (0.92 + 0.08 * Math.sin(x * 120 + z * 80 + y * 50))
     * (1 + 0.16 * gauss(y - 0.1, 0.03) * (0.6 + 0.4 * smoothstep(-0.08, 0.06, z))) * (1 - 0.12 * smoothstep(-0.04, -0.09, z) * smoothstep(0.03, -0.04, y)));
-  const hair0 = hairShade(hairCap());
-  const hair1 = hairShade(merge([hairCap(), loft(caps([Yring(0.05, 0.075, 0.045, -0.075), Yring(-0.03, 0.085, 0.05, -0.085), Yring(-0.1, 0.09, 0.052, -0.09), Yring(-0.16, 0.088, 0.045, -0.085)], 0.02, 0.03, CS), low ? 5 : 8)]));
-  const hair2 = hairShade(merge([hairCap(), loft(caps([Yring(0.1, 0.02, 0.02, -0.1), Yring(0.04, 0.026, 0.026, -0.12), Yring(-0.03, 0.024, 0.024, -0.125), Yring(-0.1, 0.016, 0.016, -0.12)], 0.03, 0.03, CS), low ? 4 : 6)]));
+  const hair0 = hairShade(hairCap(1));
+  const hair1 = hairShade(merge([hairCap(-1), loft(caps([Yring(0.05, 0.075, 0.045, -0.075), Yring(-0.03, 0.085, 0.05, -0.085), Yring(-0.1, 0.09, 0.052, -0.09), Yring(-0.16, 0.088, 0.045, -0.085)], 0.02, 0.03, CS), low ? 5 : 8)]));
+  const hair2 = hairShade(merge([hairCap(0), loft(caps([Yring(0.1, 0.02, 0.02, -0.1), Yring(0.04, 0.026, 0.026, -0.12), Yring(-0.03, 0.024, 0.024, -0.125), Yring(-0.1, 0.016, 0.016, -0.12)], 0.03, 0.03, CS), low ? 4 : 6)]));
 
   /* ---------------- limbs ---------------- */
   const upperArm = limb(L_UPPER_ARM, 0.052, [[0.15, 0.056], [0.55, 0.05]], 0.046, SEG.limb);
@@ -614,7 +632,8 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
     * (1 - 0.08 * smoothstep(0.02, 0.05, Math.abs(x)) * smoothstep(-0.05, -0.15, y))); // armscye seam, then the sleeve's inner side turning from the key
   const foreArm = limb(L_FOREARM, 0.046, [[0.15, 0.045], [0.6, 0.038]], 0.0345, SEG.limb, 1, 0.014);
   bake(foreArm, (_x, y, z) => (y < -0.235 ? 0.78 : 1) * (1 - 0.07 * smoothstep(0.0, 0.03, z) * gauss(y + 0.02, 0.03)));
-  const hand = loft(caps([Yring(-0.012, 0.022, 0.028), Yring(-0.05, 0.0185, 0.037), Yring(-0.1, 0.0175, 0.039), Yring(-0.14, 0.0125, 0.031)], 0.01, 0.028, CS), SEG.hand);
+  // Full palm tapering into loosely bent fingers, with the thumb on the leading edge.
+  const hand = loft(caps([Yring(-0.012, 0.022, 0.028), Yring(-0.05, 0.023, 0.043, .006), Yring(-0.092, 0.022, 0.038, .004), Yring(-0.124, 0.015, 0.029, -.009)], 0.01, 0.022, CS), SEG.hand);
   bake(hand, (_x, y) => 0.86 + 0.14 * smoothstep(-0.17, -0.05, y));
   const thigh = limb(L_THIGH, 0.07, [[0.14, 0.08], [0.55, 0.066]], 0.054, SEG.thigh);
   bake(thigh, (x, y, z) => {
@@ -680,7 +699,7 @@ function makeGeometry(THREE: typeof THREE_NS, low: boolean) {
 
   const bagBody = loft(caps([Yring(0.86 - CHEST_Y, 0.052, 0.14, -0.01, 0.275), Yring(0.95 - CHEST_Y, 0.057, 0.16, -0.01, 0.275), Yring(1.04 - CHEST_Y, 0.052, 0.15, -0.01, 0.275)], 0.03, 0.02, CS), SEG.pack, 3.2);
   const bagStrap = strap([
-    [0.27, 1.04 - CHEST_Y, 0.1], [0.245, 1.2 - CHEST_Y, 0.075], [0.19, 1.37 - CHEST_Y, 0.05], [0.14, ly(1.45), 0.0], [0.19, 1.37 - CHEST_Y, -0.06], [0.245, 1.2 - CHEST_Y, -0.09], [0.27, 1.04 - CHEST_Y, -0.12],
+    [0.27, ly(1.04), 0.1], [0.226, ly(1.2), 0.083], [0.174, ly(1.37), 0.068], [0.125, ly(1.436), 0], [0.174, ly(1.37), -0.068], [0.226, ly(1.2), -0.09], [0.27, ly(1.04), -0.12],
   ], 0.014, 0.006, (p) => [p[0] - 0.1, 0.6, p[2] * 4]);
   const shoulderBag = merge([bagBody, bagStrap]);
   // + the flap edge across the outer face.
@@ -695,10 +714,76 @@ export interface ShopkeeperPlacement {
   accent: string;
 }
 
-/** Bake stationary poses from the commuter parts into one vertex-coloured mesh per shop stretch. */
+// Work in the head's rest frame on both rigs. The lids close quickly, then
+// open more slowly. The glint, lids and colour fall off together at a distance.
+function portrait(shader: Parameters<THREE_NS.Material["onBeforeCompile"]>[0], time: { value: number }, bind: string) {
+  shader.uniforms.portraitTime = time;
+  shader.vertexShader = shader.vertexShader.replace("void main() {", `
+    uniform float portraitTime;
+    varying vec4 vPortrait;
+    void main() {
+      ${bind}
+      float tick=mod(portraitTime+7.8*person,3.25+1.9*person);
+      float lid=smoothstep(.0,.058,tick)*(1.-smoothstep(.084,.191,tick));
+      vPortrait=vec4(facePoint,lid);`);
+  shader.fragmentShader = shader.fragmentShader.replace("void main() {", "varying vec4 vPortrait;\nvoid main() {")
+    .replace("#include <color_fragment>", `#include <color_fragment>
+      vec3 f=vPortrait.xyz*1000.;
+      float blur=clamp(.55*fwidth(f.x)+.35*fwidth(f.y),.6,10.);
+      if (f.z>45. && abs(f.x)<74. && f.y> -28.) {
+        float u=abs(f.x)-31.;
+        float rim=smoothstep(45.,72.,f.z)*(1.-smoothstep(60.,74.,abs(f.x)));
+        float cheek=exp(-.0024*(u-9.)*(u-9.)-.0033*(f.y-28.)*(f.y-28.));
+        float smile=f.y+1.6-.013*f.x*f.x;
+        float lip=(1.-smoothstep(1.,3.+blur,abs(smile)))*(1.-smoothstep(11.,19.,abs(f.x)));
+        vec3 colour=diffuseColor.rgb*vec3(1.06,1.015,.985);
+        colour*=1.+cheek*vec3(.15,-.095,-.07);
+        colour=mix(colour,vec3(.19,.054,.041),.85*lip);
+        float brow=f.y-72.+.018*u*u+.09*u;
+        float arch=(1.-smoothstep(1.1,2.3+blur,abs(brow)))*(1.-smoothstep(10.,16.,abs(u)));
+        colour*=1.-.71*arch;
+        float y=f.y-56.-.06*u, span=1.-smoothstep(8.,13.+blur,abs(u));
+        float opening=mix(5.4,.3,vPortrait.w);
+        float eye=(1.-smoothstep(opening-.8,opening+blur,abs(y)+.025*u*u))*span;
+        float iris=1.-smoothstep(4.,5.5+blur,length(vec2(u,y)));
+        float line=1.-smoothstep(.7,1.4+blur,abs(y-opening+1.2+.026*u*u));
+        vec3 ink=vec3(.034,.019,.016);
+        vec3 pupil=mix(vec3(.80,.64,.48),ink,iris)+vec3(.88)*(1.-smoothstep(.7,1.55+blur,length(vec2(u+1.6*sign(f.x),y-1.7))));
+        colour=mix(colour,pupil,eye*(1.-vPortrait.w));
+        colour=mix(colour,ink,line*span);
+        diffuseColor.rgb=mix(diffuseColor.rgb,colour,rim*(1.-smoothstep(6.,10.,blur)));
+      }`);
+}
+
+/** Keep the stance and the counter fixed while the attendant looks up from work. */
 export function buildShopkeepers(THREE: typeof THREE_NS, stretches: readonly (readonly ShopkeeperPlacement[])[]) {
   const { solePts: _solePts, ...geo } = makeGeometry(THREE, true);
   const material = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  const time = { value: 0 };
+  material.onBeforeCompile = shader => {
+    portrait(shader, time, "vec3 facePoint=staffFace; float person=duty.z;");
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec4 duty; attribute vec3 staffFace;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        float t=portraitTime+person*13.;
+        float work=smoothstep(-.42,.55,sin(t*(.83+.3*person)));
+        vec2 forward=vec2(sin(duty.y),cos(duty.y));
+        vec2 side=vec2(forward.y,-forward.x);
+        float upper=smoothstep(.90,1.45,duty.x);
+        transformed.xz+=forward*(.034*work+.007*sin(1.7*t))*upper+side*(.022*sin(.94*t))*upper;
+        transformed.y+=upper*(.005*sin(t*1.51)-.011*work);
+        if(dot(staffFace,staffFace)>0.) {
+          float yaw=.29*sin(t*1.14), pitch=.34*work;
+          float z=facePoint.y*sin(pitch)+facePoint.z*cos(pitch);
+          transformed.y+=facePoint.y*(cos(pitch)-1.)-facePoint.z*sin(pitch);
+          transformed.xz+=side*(facePoint.x*(cos(yaw)-1.)+z*sin(yaw))
+            +forward*(z*cos(yaw)-facePoint.x*sin(yaw)-facePoint.z);
+        }
+        if (duty.w==2.) vPortrait=vec4(0.); // The hair follows the head but carries no face paint.
+        float serve=duty.w==2. ? 0. : duty.w*work;
+        transformed.xz+=side*serve*.046*sin(3.2*t);
+        transformed.y+=abs(serve)*.034*(.5+.5*sin(3.2*t+.75));`);
+  };
   const shirts = [0xf4dbc2, 0xb3cbcd, 0xd9ad9e, 0xd9c68e, 0xadc4a3, 0xd4bed6];
   const hair = [geo.hair0, geo.hair2, geo.hair1];
   const apron = new THREE.PlaneGeometry(0.25, 0.38, 6, 2).translate(0, 1.12, 0);
@@ -706,10 +791,22 @@ export function buildShopkeepers(THREE: typeof THREE_NS, stretches: readonly (re
   for (let v = 0; v < bib.count; v++) {
     const taper = 1 - 0.28 * (bib.getY(v) - 0.93) / 0.38;
     const x = bib.getX(v) * taper;
-    bib.setXYZ(v, x, bib.getY(v), 0.147 - 2.3 * x * x - 0.078 * (bib.getY(v) - 0.93));
+    bib.setXYZ(v, x, bib.getY(v), .135 - 1.9 * x * x + .012 * smoothstep(1.12, .93, bib.getY(v)));
   }
   apron.setAttribute("color", new THREE.BufferAttribute(new Float32Array(bib.count * 3).fill(1), 3));
   apron.deleteAttribute("uv");
+  const strap = new THREE.PlaneGeometry(.023, .15, 1, 4);
+  const ribbon = strap.getAttribute("position");
+  for (let v = 0; v < ribbon.count; v++) {
+    const y = ribbon.getY(v);
+    ribbon.setZ(v, .132 - .068 * smoothstep(.021, .075, y));
+  }
+  strap.computeVertexNormals();
+  strap.deleteAttribute("uv");
+  strap.setAttribute("color", new THREE.BufferAttribute(new Float32Array(ribbon.count * 3).fill(1), 3));
+  const badge = new THREE.PlaneGeometry(.057, .022);
+  badge.deleteAttribute("uv");
+  badge.setAttribute("color", new THREE.BufferAttribute(new Float32Array(12).fill(1), 3));
 
   const meshes: THREE_NS.Mesh[] = [];
   let index = 2; // Preserve the kit-row variants after removing the two opening figures.
@@ -720,12 +817,23 @@ export function buildShopkeepers(THREE: typeof THREE_NS, stretches: readonly (re
       const i = index++;
       const height = 0.96 + 0.02 * (i % 4);
       const tint = new THREE.Color();
-      const add = (source: THREE_NS.BufferGeometry, colour: THREE_NS.ColorRepresentation, pose: THREE_NS.Matrix4) => {
+      const seed = gestureSeed(i + Math.round(position.x * 10));
+      const add = (source: THREE_NS.BufferGeometry, colour: THREE_NS.ColorRepresentation, pose: THREE_NS.Matrix4, arm = 0) => {
         const part = source.clone().applyMatrix4(pose).scale(1, height, 1).rotateY(yaw).translate(position.x, position.y, position.z);
         const colors = part.getAttribute("color");
         const normals = part.getAttribute("normal");
+        const duty = new THREE.BufferAttribute(new Float32Array(colors.count * 4), 4);
+        const face = new THREE.BufferAttribute(new Float32Array(colors.count * 3), 3);
+        part.setAttribute("duty", duty);
+        part.setAttribute("staffFace", face);
+        const local = source.getAttribute("position");
+        const wig = hair.includes(source);
+        const onHead = source === geo.head || wig;
         tint.set(colour);
         for (let v = 0; v < colors.count; v++) {
+          const reach = source === geo.foreArm ? smoothstep(0, L_FOREARM, -local.getY(v)) : 1;
+          duty.setXYZW(v, (part.getAttribute("position").getY(v) - position.y) / height, yaw, seed, wig ? 2 : arm * reach);
+          if (onHead) face.setXYZ(v, local.getX(v), local.getY(v), local.getZ(v));
           // Warm light from the canopy, cool fill from the aisle. Bake both into the same batch.
           const key = Math.max(0, .75 * normals.getY(v) + .64 * (Math.sin(yaw - .42) * normals.getX(v) + Math.cos(yaw - .42) * normals.getZ(v)));
           colors.setXYZ(v, colors.getX(v) * tint.r * (.54 + key * .88), colors.getY(v) * tint.g * (.55 + key * .67), colors.getZ(v) * tint.b * (.62 + key * .43));
@@ -734,21 +842,23 @@ export function buildShopkeepers(THREE: typeof THREE_NS, stretches: readonly (re
       };
       const shirt = shirts[i % shirts.length]!;
       const skin = SKIN[i % SKIN.length]!;
-      const head = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(i % 2 ? 0.08 : -0.04, (i % 3 - 1) * 0.17, 0))
-        .setPosition(0, CHEST_Y + HEAD_PIVOT_DY, 0);
+      const head = new THREE.Matrix4().makeTranslation(0, CHEST_Y + HEAD_PIVOT_DY, 0);
       add(geo.torso, shirt, new THREE.Matrix4().makeTranslation(0, CHEST_Y, 0));
       add(apron, accent, new THREE.Matrix4());
+      add(badge, 0xffebc7, new THREE.Matrix4().makeRotationY(.16).setPosition(.042, 1.267, .136));
       add(geo.head, skin, head);
       add(hair[i % hair.length]!, HAIR[i % HAIR.length]!, head);
       for (const side of [-1, 1]) {
         const forward = (i % 2 === 0 ? side === 1 : side === -1);
-        const shoulder = new THREE.Matrix4().makeRotationX(forward ? -0.16 : 0.07)
+        add(strap, accent, new THREE.Matrix4().makeTranslation(side * .073, 1.37, 0));
+        const shoulder = new THREE.Matrix4().makeRotationX(forward ? .27 : .32)
           .setPosition(side * SHOULDER_X, CHEST_Y + SHOULDER_DY, 0);
-        const elbow = shoulder.clone().multiply(new THREE.Matrix4().makeRotationX(forward ? -0.40 : -0.18).setPosition(0, -L_UPPER_ARM, 0));
-        const wrist = elbow.clone().multiply(new THREE.Matrix4().makeTranslation(0, -L_FOREARM, 0));
+        const elbow = shoulder.clone().multiply(new THREE.Matrix4().makeRotationY(-side * .29).setPosition(0, -L_UPPER_ARM, 0))
+          .multiply(new THREE.Matrix4().makeRotationX(forward ? -1.85 : -1.63));
+        const wrist = elbow.clone().multiply(new THREE.Matrix4().makeRotationX(.52).setPosition(0, -L_FOREARM, 0));
         add(geo.upperArm, shirt, shoulder);
-        add(geo.foreArm, shirt, elbow);
-        add(geo.hand, skin, wrist);
+        add(geo.foreArm, shirt, elbow, side);
+        add(geo.hand, skin, wrist, side);
         const hip = HIPS_Y + THIGH_DY;
         const legX = side * THIGH_X;
         add(geo.thigh, PANTS[i % PANTS.length]!, new THREE.Matrix4().makeTranslation(legX, hip, 0));
@@ -763,7 +873,9 @@ export function buildShopkeepers(THREE: typeof THREE_NS, stretches: readonly (re
   }
   for (const part of Object.values(geo)) part.dispose();
   apron.dispose();
-  return { meshes, dispose: () => {
+  strap.dispose();
+  badge.dispose();
+  return { meshes, update(dt: number) { time.value += dt; }, dispose: () => {
     for (const mesh of meshes) mesh.geometry.dispose();
     material.dispose();
   } };
@@ -1124,8 +1236,8 @@ export function buildCrowd(
       add(geo.shin, 5, catReactions ? -1 : 0, side * THIGH_X, hip - L_THIGH, 1, hip, side * 0.32);
       add(geo.shoe, 6, 0, side * THIGH_X, ANKLE_H, 1, hip, side * 0.32);
       add(geo.upperArm, 0, 0, side * SHOULDER_X, shoulder, 1, shoulder, -side * 0.25);
-      add(geo.foreArm, 0, 0, side * SHOULDER_X, shoulder - L_UPPER_ARM, 1, shoulder, -side * 0.25);
-      add(geo.hand, 3, 0, side * SHOULDER_X, shoulder - L_UPPER_ARM - L_FOREARM, 1, shoulder, -side * 0.25);
+      add(geo.foreArm, 0, 8, side * SHOULDER_X, shoulder - L_UPPER_ARM, 1, shoulder, -side * 0.25);
+      add(geo.hand, 3, 9, side * SHOULDER_X, shoulder - L_UPPER_ARM - L_FOREARM, 1, shoulder, -side * 0.25);
     }
     const merged = mergeGeometries(pieces)!;
     pieces.forEach((g) => g.dispose());
@@ -1223,9 +1335,34 @@ export function buildCrowd(
           if (part.x == 5.0) return -asin(crowdFootForward() / (${HIPS_Y + THIGH_DY - ANKLE_H}));
           return part.w == 0.0 ? 0.0 : crowdArm();
         }
-        vec3 crowdSwing(vec3 v) {
+        vec2 crowdBend(vec2 v, float angle) {
+          return mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*v;
+        }
+        vec3 crowdSwing(vec3 v, float point) {
           float a = crowdAngle();
-          return vec3(v.x, cos(a) * v.y - sin(a) * v.z, sin(a) * v.y + cos(a) * v.z);
+          if (part.w!=0. && part.z>${HIPS_Y}) {
+            // Tags 8 and 9 share the elbow. A zero pivot offset rotates normals.
+            float side=-sign(part.w);
+            float brace=side*look.w>1.5 ? gesture.z : 0.;
+            if (part.y>=8.) {
+              v.y+=point*${L_UPPER_ARM};
+              if (part.y==9.) {
+                v.y+=point*${L_FOREARM};
+                v.yz=crowdBend(v.yz,mix(.11,1.17,brace)*gesture.z);
+                v.y-=point*${L_FOREARM};
+              }
+              float flex=.32+.11*side*cos(phase-.7)*gesture.x;
+              v.yz=crowdBend(v.yz,-mix(flex,1.78,brace)*gesture.z);
+              v.y-=point*${L_UPPER_ARM};
+            }
+            v.yz=crowdBend(v.yz,a+mix(.11,.335,brace)*gesture.z);
+            v.x-=point*side*${SHOULDER_X};
+            v.xy=crowdBend(v.xy,side*mix(.074,.29,brace)*gesture.z);
+            v.x+=point*side*${SHOULDER_X};
+            return v;
+          }
+          v.yz=crowdBend(v.yz,a);
+          return v;
         }
         float crowdLegOffset() {
           ${catReactions ? "if (catReaction.x > 0.0) return 0.0;" : ""}
@@ -1245,19 +1382,19 @@ export function buildCrowd(
         vColor.rgb *= mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
       `).replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
         if (part.y == 7.0 && look.w < 0.0) objectNormal.xz *= -1.0;
-        objectNormal = crowdSwing(objectNormal);
+        objectNormal = crowdSwing(objectNormal,0.);
         if (crowdUpper()) objectNormal.xz = crowdYaw(objectNormal.xz);
       `).replace("#include <begin_vertex>", `#include <begin_vertex>
         float tag = part.y;
-        bool shown = tag <= 0.0 || (tag == 1.0 && look.x > 0.5) || (tag == 2.0 && look.y > 0.5)
+        bool shown = tag <= 0.0 || tag >= 8.0 || (tag == 1.0 && look.x > 0.5) || (tag == 2.0 && look.y > 0.5)
           || (tag >= 3.0 && tag <= 5.0 && tag - 3.0 == look.z)
           || (tag == 6.0 && look.w == 1.0) || (tag == 7.0 && abs(look.w) == 2.0);
-        if (tag == 2.0 && look.y == 1.0) transformed.y = ${TAIL_TOP} + (transformed.y - ${TAIL_TOP}) * 0.62;
+        if (tag == 2.0 && look.y == 1.0) transformed.y = ${TAIL_TOP} + (transformed.y - ${TAIL_TOP}) * 0.77;
         if (tag == 7.0 && look.w < 0.0) transformed.xz *= -1.0;
         float pivot = abs(part.z);
         ${catReactions ? `if (tag < 0.0 && catReaction.y > 0.0) pivot -= ${L_THIGH};` : ""}
         transformed.y -= pivot;
-        transformed = crowdSwing(transformed);
+        transformed = crowdSwing(transformed,1.);
         transformed.y += pivot;
         if (crowdUpper()) transformed.xz = crowdYaw(transformed.xz);
         // Ground the flat sole and align its rigid leg's ankle; only the swing side lifts.
@@ -1293,6 +1430,10 @@ export function buildCrowd(
     material.onBeforeCompile = (shader, renderer) => {
       previous.call(material, shader, renderer);
       shader.uniforms.uNearFade = nearFade;
+      if (material === M.skin || (low && material === M.cloth)) {
+        const bind = low ? `part.x==3. && part.w==0. ? (position-vec3(0.,${CHEST_Y + HEAD_PIVOT_DY},0.))/${HEAD_SCALE} : vec3(0.)` : "position";
+        portrait(shader, crowdClock, `vec3 facePoint=${bind}; float person=fract(.317+float(gl_InstanceID)*.618034);`);
+      }
       if (material === M.cloth) {
         // Phone already packs every part into one draw. Use its slot, never another attribute.
         const panel = low ? `vec4(position,part.x == 1. ? 2. : (part.x == 0. && part.w == 0. ? 1. : 0.))`
@@ -1367,7 +1508,7 @@ export function buildCrowd(
     };
     material.customProgramCacheKey = () => low && material === M.cloth
       ? (catReactions ? "crowd-near-fade-low-cat-g4" : "crowd-near-fade-low-g4")
-      : material === M.cloth ? "crowd-near-fade-tailored" : "crowd-near-fade";
+      : material === M.cloth ? "crowd-near-fade-tailored" : material === M.skin ? "crowd-near-fade-face" : "crowd-near-fade";
   }
 
   // GTAO draws the scene with one override material, which would ignore that discard and put the whole person
@@ -1783,10 +1924,14 @@ export function buildCrowd(
     mChest.multiplyMatrices(mHips, mT);
     // head: stabilised against the trunk, a slow look-around, optional phone-down tilt; standing, it checks
     // to one side now and then instead of sweeping
-    const gaze = Math.sin(clock * L.glanceRate * TAU + L.glance);
-    loc(mT, 0, HEAD_PIVOT_DY, 0, -(0.03 + L.stoop) * 0.7 + L.headPitch + glanceDown,
-      -twist * 0.5 + 0.28 * gaze * (1 - 0.6 * idle) + 0.6 * idle * headCheck(clock, seed) + 0.03 * shift,
-      0.015 * stanceSide + 0.012 * shift - hitch * 0.5);
+    // Rest on a direction between short glances. The neck absorbs the shoulder
+    // roll and part of the vertical stride instead of carrying the skull rigidly.
+    const glance = life * headCheck(clock * (1 + L.glanceRate * .4), seed);
+    const gaze = .055 * Math.sin(clock * L.glanceRate * 3 + L.glance);
+    loc(mT, 0, HEAD_PIVOT_DY - .009 * w * bob, .01,
+      -(0.03 + L.stoop) * .7 + L.headPitch + glanceDown + .046 * Math.abs(glance) + .014 * breath,
+      -.62 * twist + .058 * fl + gaze + (.34 + .24 * idle) * glance + .03 * shift,
+      -.013 * stanceSide - .035 * glance + .012 * shift - hitch * .65);
     mT.scale(vsc.setScalar(HEAD_SCALE));
     mHead.multiplyMatrices(mChest, mT);
 
@@ -1806,25 +1951,30 @@ export function buildCrowd(
       const s = sd === 0 ? 1 : -1; // +X is the person's left
       const fs = s * drive;
       const bagArm = L.carry === "shoulderBag" && L.bagSide === s;
-      const amp = bagArm ? 0.08 : 0.42 * (L.carry === "backpack" ? 0.9 : 1) *
+      const amp = .35 * (L.carry === "backpack" ? 0.84 : 1) *
         (0.78 + 0.4 * frac(seed * 13.7)) * (1 + s * (frac(seed * 29.3) - 0.5) * 0.24);
-      const abduct = bagArm ? 0.05 : 0.035 + 0.015 * Math.abs(fs); // sideways angle: arms hang close to the body (<= 3 deg)
       const drift = 0.035 * idle * Math.sin(clock * (0.5 + 0.3 * frac(seed * 3.7)) + seed * TAU + s * 1.3);
-      const fwd = -fs * amp + 0.07 + drift;
-      const fwdN = bagArm ? 0.3 : clamp(0.5 - 0.5 * fs, 0, 1);
       const reach = s === -1 ? crouch : 0;
-      eul.set(-fwd - (bagArm ? 0.05 : 0) - 0.58 * reach, 0, s * abduct, "XZY");
-      mT.makeRotationFromEuler(eul).setPosition(s * SHOULDER_X, SHOULDER_DY + 0.004 * breath, 0);
+      // A delayed elbow and an even later wrist soften the ends of the swing.
+      // On the carrying side the forearm rests on the bag, releasing it for a cat reply.
+      const brace = bagArm ? 1 - reach : 0;
+      const delay = standing ? 0 : s * w * Math.cos(a.phase - .66 - .24 * seed);
+      const abduct = lerp(.086 + .034 * Math.abs(fs), .29, brace);
+      const pitch = lerp(.105 + fs * amp - drift, .335 + .027 * fs, brace);
+      const flexion = lerp((.34 - .138 * delay) * elbow, 1.78 + .027 * fs, brace);
+      eul.set(pitch - .58 * reach, 0, s * abduct, "XZY");
+      mT.makeRotationFromEuler(eul).setPosition(s * SHOULDER_X, SHOULDER_DY + .004 * breath - .005 * fs, -.012 * fs);
       mA.multiplyMatrices(mChest, mT); // upper arm
       put(P.upperArm, i, sd, mA);
-      loc(mT, 0, -L_UPPER_ARM, 0, -(0.2 + 0.24 * fwdN + (bagArm ? 0.18 : 0)) * elbow * (1 - reach), 0, 0);
+      loc(mT, 0, -L_UPPER_ARM, 0, -flexion * (1 - reach), 0, -s * lerp(.055, .27, brace));
       mB.multiplyMatrices(mA, mT); // forearm
       put(P.foreArm, i, sd, mB);
-      loc(mT, 0, -L_FOREARM, 0, -0.1, 0, 0);
+      loc(mT, 0, -L_FOREARM, 0, lerp(.11 + .075 * delay, 1.17, brace), s * .23, -s * .09);
       put(P.hand, i, sd, mC.multiplyMatrices(mB, mT));
     }
 
     // legs: foot trajectory -> two-bone IK -> thigh / shin / foot matrices
+    let leftSlope = 0;
     for (let sd = 0; sd < 2; sd++) {
       const s = sd === 0 ? 1 : -1;
       const ft = sd === 0 ? ftL : ftR;
@@ -1843,11 +1993,21 @@ export function buildCrowd(
       mA.multiplyMatrices(mHips, mT); // thigh
       put(P.thigh, i, sd, mA);
       if (L.tail > 0) {
-        // long coat / skirt tube follows most of the thigh swing; skirts are shorter
-        const k = L.tail === 2 ? 1 : 0.62;
-        qa.identity().slerp(qThigh, 0.8);
-        mT.compose(vp.set(s * THIGH_X, THIGH_DY + (TAIL_TOP - HIPS_Y - THIGH_DY) * (1 - k), 0), qa, vsc.set(1, k, 1));
-        put(P.skirt, i, sd, mC.multiplyMatrices(mHips, mT));
+        // Both panels drape over the same pair of thighs. Follow the mean lean
+        // and open the hem as the knees separate, without pulling the seams apart.
+        const slope = mT.elements[6] / Math.max(.58, mT.elements[5]);
+        if (sd === 0) leftSlope = slope;
+        else {
+          const k = L.tail === 2 ? 1 : .77;
+          const depth = .92 + .44 * k * Math.min(1.15, Math.abs(leftSlope - slope));
+          const y = THIGH_DY + (TAIL_TOP - HIPS_Y - THIGH_DY) * (1 - k);
+          for (let panel = 0; panel < 2; panel++) {
+            const side = panel ? -1 : 1;
+            mT.makeScale(side, k, side * depth).setPosition(0, y, 0);
+            mT.elements[6] = k * clamp(.43 * (leftSlope + slope), -.42, .42);
+            put(P.skirt, i, panel, mC.multiplyMatrices(mHips, mT));
+          }
+        }
       }
       mT.compose(vp.set(0, -L_THIGH, 0), qKnee, vs);
       mB.multiplyMatrices(mA, mT); // shin

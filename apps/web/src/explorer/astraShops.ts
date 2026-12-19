@@ -267,7 +267,10 @@ function stock(parts: Parts, display: string, x0: number, x1: number, y: number,
       else parts.box(x - 0.05, x + 0.05, y, y + 0.06 + rnd() * 0.03, z - 0.045, z + 0.045, pick([0xefaeb7, 0xf7e5c7, 0xb7d0b0, 0xe5b4b1]));
     } else if (display === "books") {
       const h = 0.14 + rnd() * 0.08;
-      parts.box(x - 0.017, x + 0.017, y, y + h, z - depth / 2 + 0.01, z + depth / 2 - 0.01, pick(STOCK));
+      const spine = z + depth / 2 - .01;
+      parts.box(x - .017, x + .017, y, y + h, z - depth / 2 + .01, spine, pick(STOCK));
+      parts.box(x - .012, x + .012, y+h-.043, y+h-.017, spine, spine+.0015, C.top);
+      parts.box(x - .017, x + .017, y+.018, y+.028, spine, spine+.002, i%3 ? C.top : C.bronze);
     } else if (display === "fashion") {
       for (let k = 0, h = y; k < 2 + Math.floor(rnd() * 2); k++, h += 0.036) {
         parts.box(x - 0.095, x + 0.095, h, h + 0.034, z - depth / 2 + 0.01, z + depth / 2 - 0.01, pick([0xb99383, 0xe6d8c7, 0x8b9290, 0x6d5a8a, 0xc1b390]));

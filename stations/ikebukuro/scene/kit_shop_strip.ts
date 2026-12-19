@@ -55,6 +55,87 @@ interface ShopStrip {
   counters: readonly { width: number; ja: string; en: string; accent: string; display: keyof typeof STRIP_BACKDROPS; keeper?: 0 | 1 }[];
 }
 
+// Paint into the existing rear panel. The two halves of each counter have
+// different stock, behind the free-standing goods and the attendant.
+function shopWall(g: CanvasRenderingContext2D, display: keyof typeof STRIP_BACKDROPS, variant: number, staffed: boolean) {
+  const [shadow, light] = STRIP_BACKDROPS[display];
+  const box = (x: number, y: number, w: number, h: number, colour: string | CanvasGradient) => {
+    g.fillStyle = colour;
+    g.fillRect(x,y,w,h);
+  };
+  const wash = g.createLinearGradient(0,0,0,320);
+  wash.addColorStop(0, "#fff0ca"); wash.addColorStop(.22, light);
+  wash.addColorStop(.72, shadow); wash.addColorStop(1, "#604839");
+  box(0,0,256,320,wash);
+  const flowers = display === "flowers", books = display === "books", beauty = display === "cosmetics";
+  const cafe = display === "coffee", sweets = display === "sweets" || display === "cookies";
+  const grocer = ["convenience", "takeaway", "sandwiches", "coldDrinks", "onigiri", "tea"].includes(display);
+  const wood = flowers ? "#355448" : beauty ? "#97635c" : cafe ? "#382d29" : "#674332";
+  const finish = flowers ? "#dde6bd" : beauty ? "#f9c9bf" : "#eac592";
+  for (let x = 0; x < 256; x += 16) {
+    box(x,0,1,320,"#3a20142d"); box(x+1,0,2,320,"#ffffff29");
+  }
+  for (const x of [0,244]) {
+    box(x,0,12,320,wood); box(x+5,0,2,320,finish);
+  }
+  if (flowers) {
+    // Trailing foliage behind the bouquets, with asymmetrical trails and a painted trellis.
+    box(12,12,232,300,"#355543c9");
+    for (let x=20;x<249;x+=17) box(x,10,3,300,"#f2cc8f55");
+    for (const y of [34,125,216]) box(12,y,232,3,"#1b3025");
+    for (let k=0;k<9;k++) {
+      const h=44+((k*91+variant*37)%139);
+      for (let y=10;y<h;y+=9) {
+        const a=k*4.3+y*.059, x=21+k*26+7*Math.sin(a);
+        box(x,y,1,12,"#bac276");
+        g.fillStyle=["#789447","#35633d","#c6cb78","#528147"][(k+y)%4]!;
+        g.beginPath();g.ellipse(x+(y%2 ? -5:5),y,5,10,y%2 ? .73:-.73,0,Math.PI*2);g.fill();
+      }
+    }
+  } else if (books || cafe || grocer || beauty || sweets) {
+    // Leave room for the actual menu plaques. Deep side rails bracket the niche.
+    const top = books || beauty ? 15 : 101;
+    const rows = books ? 4 : beauty ? 3 : 2;
+    const pitch = books ? 62 : beauty ? 77 : 64;
+    const palette = books ? ["#30485e","#e9c77c","#a74b31","#f4e9d3","#436859","#7c4c50"]
+      : beauty || sweets ? ["#c97783","#f7e8c8","#95718a","#dcad72","#e4a293"]
+      : ["#76523b","#a3472b","#f5da9d","#3e665a","#b88d55"];
+    for (let row=0;row<rows;row++) {
+      const y = top+row*pitch, base = y+pitch-6;
+      const shelf = g.createLinearGradient(0,y,0,base);
+      shelf.addColorStop(0,finish); shelf.addColorStop(.25,beauty ? "#d89276" : wood);
+      shelf.addColorStop(1, beauty ? "#ad6863" : "#30231f");
+      box(12,y,232,pitch,shelf);
+      box(16,y,224,3,"#fff6d6");
+      const n=books ? 22 : sweets ? 6 : 8;
+      for (let j=0;j<n;j++) {
+        const key=j*31+row*13+variant*17;
+        const w=220/n, x=18+j*w;
+        const h=(books ? 32 : sweets ? 16 : 21)+key%(beauty ? 25 : 16);
+        const colour=palette[(books ? key : Math.floor(j/2)+variant+row)%palette.length]!;
+        const inset=books ? .7 : 3;
+        box(x+inset,base-h,w-inset*2,h,colour);
+        box(x+inset,base-h,2,h,"#fffdeb61");
+        box(x+w-inset-2,base-h,2,h,"#20170f60");
+        box(x+inset+1,base-h+4,w-inset*2-2,books ? 2 : 6,"#fff3d4");
+        box(x+inset+1,base-6,w-inset*2-2,2,"#5d342e8a");
+        if (beauty || grocer || cafe) box(x+w*.31,base-h-5,w*.38,5,beauty ? "#ffe6a6" : "#3f312a");
+        if (sweets) box(x+w*.47,base-h,3,h,"#fff1cd");
+      }
+      box(12,base,232,6,wood); box(12,base,232,2,finish);
+      for (const x of [54,171]) box(x,base,17,5,"#fff6d9");
+    }
+  }
+  if (staffed) {
+    const shade=g.createLinearGradient(0,0,256,0);
+    shade.addColorStop(0,"#24150700");shade.addColorStop(.5,"#241507aa");shade.addColorStop(1,"#24150700");
+    box(0,0,256,320,shade);
+  }
+  const glow=g.createRadialGradient(128,-20,5,128,-20,160);
+  glow.addColorStop(0,"#fff8cfba");glow.addColorStop(1,"#ffe4aa00");
+  box(0,0,256,160,glow);
+}
+
 /** Two shallow display bays per counter, with one atlas and one frustum-culled batch per stretch. */
 export function buildShopStrip(
   THREE: ThreeNS,
@@ -115,16 +196,9 @@ export function buildShopStrip(
   strip.counters.forEach((counter, i) => {
     const firstPart = parts.length, firstGlass = glassParts.length;
     const x = cell * i;
-    const [shadow, light] = STRIP_BACKDROPS[counter.display];
-    const backdrop = g.createRadialGradient(x + cell / 2, cell * 0.09, 0, x + cell / 2, cell * 0.09, cell * 0.67);
-    backdrop.addColorStop(0, light);
-    backdrop.addColorStop(0.55, light);
-    backdrop.addColorStop(1, shadow);
-    g.fillStyle = backdrop;
-    g.fillRect(x, 0, cell, cell * 0.72);
+    const [shadow] = STRIP_BACKDROPS[counter.display];
     const fascia = { x, y: cell + 4, w: cell, h: cell * 0.25 - 8 };
     paintColouredFascia(g, fascia, counter, counter.display === "sweets");
-    const display = { x: x + 2, y: 2, w: cell - 4, h: cell * 0.72 - 4 };
     const label = (text: string, variant: number, cx: number, y: number, z: number, width: number, height: number, menu = false) => {
       const slot = { x: x + variant * cell / 2 + 2, y: cell * (menu ? 1.265 : 0.75), w: cell / 2 - 4, h: cell * (menu ? 0.12 : 0.2) };
       g.fillStyle = menu ? "#665045" : "#fff2d6";
@@ -139,6 +213,13 @@ export function buildShopStrip(
       const centre = left + bay * (variant + 0.5);
       const width = bay - 0.11;
       const staffed = counter.keeper === variant;
+      const origin = x + variant * cell / 2;
+      g.save();
+      g.translate(origin,0); g.scale(cell / 512,cell * .72 / 320);
+      g.beginPath(); g.rect(0,0,256,320); g.clip();
+      shopWall(g, counter.display, variant, staffed);
+      g.restore();
+      const display = { x: origin + 2, y: 2, w: cell / 2 - 4, h: cell * .72 - 4 };
       const goods = counter.display === "convenience" ? (variant ? "coldDrinks" : "sandwiches") : counter.display;
       if (staffed) keepers.push({ position: new THREE.Vector3(centre, 0, 0.365).applyMatrix4(matrix), yaw, accent: counter.accent });
       box(centre, 1.1, 0.08, bay - 0.024, 2.2, 0.2, "#c9b8a3");
@@ -229,13 +310,20 @@ export function buildShopStrip(
         if (variant === 0) {
           for (const dx of [-0.15, 0.05]) {
             add(new THREE.CylinderGeometry(0.052, 0.036, 0.13, 10), centre + dx, 1.025, front(0.293), swatch("#fff6dd"));
+            add(new THREE.CylinderGeometry(.049, .044, .043, 10), centre + dx, 1.021, front(.293), swatch("#ad825a"));
             add(new THREE.CylinderGeometry(0.055, 0.054, 0.024, 10), centre + dx, 1.093, front(0.293), swatch("#543a2c"));
           }
         } else {
           box(centre, 1.13, front(0.275), 0.44, 0.34, 0.19, "#416364");
           box(centre, 1.08, front(0.373), 0.31, 0.14, 0.012, "#2f3a39");
           box(centre, 1.21, front(0.375), 0.31, 0.047, 0.012, "#e1d0b2");
-          add(new THREE.CylinderGeometry(0.047, 0.037, 0.081, 10), centre, 1.067, front(0.388), swatch("#fff6dd"));
+          for (const dx of [-.105, -.035, .035, .105]) {
+            box(centre + dx, 1.21, front(.383), .042, .024, .008, dx < 0 ? "#543a2c" : "#416364");
+          }
+          box(centre, 1.016, front(.411), .30, .019, .089, "#e1d0b2");
+          box(centre, 1.145, front(.409), .082, .022, .075, "#e1d0b2");
+          add(new THREE.CylinderGeometry(.015, .01, .022, 8), centre, 1.125, front(.416), swatch("#2f3a39"));
+          add(new THREE.CylinderGeometry(.042, .034, .081, 10), centre, 1.067, front(.416), swatch("#fff6dd"));
         }
       } else if (counter.display === "cookies") {
         cabinet(0.91, 0.35, "#825c43");
@@ -261,13 +349,21 @@ export function buildShopStrip(
           const stems: readonly [number, number][] = variant
             ? [[-0.16, 0.51], [-0.08, 0.63], [0, 0.69], [0.09, 0.64], [0.16, 0.52]]
             : [[-0.078, 0.45], [0, 0.55], [0.080, 0.48]];
-          for (const [stemX, height] of stems) {
-            box(x + stemX, y + height / 2 + 0.06, z, 0.014, height - 0.12, 0.014, "#4c6c39");
-            oval(x + stemX + 0.021, y + height - 0.12, z, 0.084, 0.076, 0.046, "#6e943f");
+          const rim = variant ? .23 : .135;
+          add(new THREE.CylinderGeometry(rim+.004,rim,.018,12),x,y+(variant ? .34 : .22),z,swatch("#e2bc81"));
+          for (const [j,[stemX, height]] of stems.entries()) {
+            const length=height-.12, tilt=Math.atan2(stemX*.7,length);
+            add(new THREE.BoxGeometry(.009,Math.hypot(length,stemX*.7),.009).rotateZ(-tilt),
+              x+stemX*.65,y+height/2+.06,z,swatch("#4c6c39"));
+            for (const side of [-1,1]) {
+              const leaf = new THREE.SphereGeometry(1,6,3).scale(.025,.071,.013).rotateZ(-side*.78);
+              add(leaf,x+stemX*.79+side*.036,y+height-.105+(side+j%2)*.018,z+.013,swatch(side>0?"#6e943f":"#416339"));
+            }
             for (let petal = 0; petal < 5; petal++) {
               const a = petal * 2 * Math.PI / 5;
-              oval(x + stemX + Math.cos(a) * 0.035, y + height + Math.sin(a) * 0.035,
-                z + 0.013, 0.055, 0.052, 0.055, colour);
+              const petalGeometry = new THREE.SphereGeometry(1,7,4).scale(.041,.024,.026).rotateZ(a);
+              add(petalGeometry,x+stemX+Math.cos(a)*.035,y+height+Math.sin(a)*.035,z+.013,
+                swatch((j+petal)%4 ? colour : "#ffe2d1"));
             }
             oval(x + stemX, y + height, z + 0.041, 0.041, 0.039, 0.029, "#bc8042");
           }
@@ -524,6 +620,7 @@ export function buildShopStrip(
         cabinet(0.75, 0.35, "#426e65");
         label(variant ? "炭酸飲料" : "ジュース", variant, centre, 1.49, backZ + 0.012, 0.48, 0.18, true);
         for (const [y, z] of [[0.774, front(0.25)], [1.12, backZ + 0.17]] as const) {
+          if (staffed && y > 1) continue; // The rear rack would cross the attendant's chest.
           box(centre, y, z, width, 0.04, 0.22, "#bcd1c7");
           for (const [i, colour] of ["#c78552", "#659c80", "#a76478", "#568fa2"].entries()) {
             const x = centre + (i - 1.5) * 0.138;
