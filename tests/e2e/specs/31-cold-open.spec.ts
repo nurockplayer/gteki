@@ -251,10 +251,14 @@ test("Shinjuku episode starts loading after first control @phone", async ({ page
 test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page }, info) => {
   const phone = info.project.name.startsWith("phone");
   if (phone) await page.setViewportSize({ width: 320, height: 760 });
-  await ready(page, "/?next=1", info);
+  // The fruit owner is on the Exit 1 approach. Gate 1 joins the hall on a different aisle.
+  await ready(page, "/?station=shinjuku&next=1&from=poi:exit:1&to=poi:platform:oedo", info);
+  expect(await page.evaluate(() => (window as any).__gteki.routeEndpoints())).toMatchObject({
+    from: "poi:exit:1", to: "poi:platform:oedo",
+  });
+  await page.locator(".sheet .card.route button.primary").click({ timeout: 60_000 });
   await page.waitForFunction(() => (window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner"));
   await page.evaluate(() => (window as any).__gteki.holdFrames(true));
-  await page.locator(".cold-open .primary").click({ timeout: 60_000 });
 
   const readFruit = () => {
     const e = (window as any).__gteki.scanProbe().explorer;
@@ -318,6 +322,7 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
   });
   const swat = page.locator('[data-verb="swat"]');
   await expect(swat, "Swat must appear as the cat reaches the fruit owner").toBeVisible();
+  await expect(swat).toBeInViewport({ ratio: 1 });
   const stillMoving = await page.evaluate(() => {
     const g = (window as any).__gteki;
     const e = g.scanProbe().explorer;
@@ -602,7 +607,8 @@ test("real Explorer: Ikebukuro Central landing, station switch and preview contr
   await expect(preview).toHaveAttribute("data-on", "0");
   await expect(preview).toContainText("Preview");
   await expect(preview).toHaveAttribute("href", /station=ikebukuro&next=1&jump=central&lang=en/);
-  await preview.click();
+  await preview.click({ noWaitAfter: true });
+  await page.waitForURL(url => url.searchParams.get("next") === "1", { waitUntil: "commit", timeout: 120_000 });
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
   await expect(preview).toHaveAttribute("data-on", "1");
   await expect(preview).toHaveAttribute("aria-label", /back to verified map/);
@@ -610,7 +616,8 @@ test("real Explorer: Ikebukuro Central landing, station switch and preview contr
   expect(back.searchParams.get("station")).toBe("ikebukuro");
   expect(back.searchParams.get("lang")).toBe("en");
   expect(back.searchParams.has("next")).toBe(false);
-  await preview.click();
+  await preview.click({ noWaitAfter: true });
+  await page.waitForURL(url => !url.searchParams.has("next"), { waitUntil: "commit", timeout: 120_000 });
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
   expect(new URL(page.url()).searchParams.has("next")).toBe(false);
   await expect(page.locator("a.layer-preview")).toHaveAttribute("data-on", "0");
