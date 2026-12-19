@@ -447,6 +447,10 @@ export function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.I
         float joint = mix(max(band(e.x, J, fw.x), band(e.y, J, fw.y)), 4.*J/S, far);
         float arris = max(band(e.x, J+${f(F.arris)}, fw.x)-band(e.x, J, fw.x), band(e.y, J+${f(F.arris)}, fw.y)-band(e.y, J, fw.y))*(1.-far);
         m *= (1.-${f(F.jointDepth)}*joint)*(1.+arris*(${f(F.lip)}*(hash(id+.37)*2.-1.)-.01));
+        ${contact ? `// Central hall: cooler stone between warm pools, with a soft polish across each slab.
+        float polish = (1.-far)*(1.-joint);
+        m *= .94+polish*(.12*(hash(id+3.2)-.5)+.09*smoothstep(.1,.3,min(e.x,e.y)));
+        m *= 1.-.19*joint;` : ""}
         // Slab by slab: a little tone, and warmth that drifts broadly so neighbours stay close.
         float warm = ${f(F.warmth)}*(noise(id*.21)-.5+.4*(hash(id+7.1)-.5)*(1.-far));
         m *= 1.+${f(F.tone)}*(hash(id)-.5)*(1.-far);
@@ -822,6 +826,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     if (!mesh || Array.isArray(mesh.material)) continue;
     const twin = skirted(mesh.material, skirt(height, color));
     if (!twin) continue;
+    if (role === "barriers") twin.userData.astraCentralPier = true;
     owned.push(twin);
     swapped.push([mesh, mesh.material]);
     mesh.material = twin;

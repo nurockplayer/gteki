@@ -684,6 +684,14 @@ export function claddingTwin(material: THREE.MeshStandardMaterial, opts: Claddin
       float astraGuard = astraGuardOn*(1.-smoothstep(.04-astraEa*.5, .04+astraEa*.5, astraEd));
       diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(new THREE.Color(0xc0c8c8).multiplyScalar(0.62))}*(1.+astraBr*.8+.16*(1.-smoothstep(.003, .003+astraEa, astraEd))), astraGuard);
       diffuseColor.rgb *= 1.-.3*astraGuardOn*(1.-astraGuard)*(1.-smoothstep(.046-astraEa*.5, .046+astraEa*.5, astraEd))*min(1., .006/astraEa);
+      ${floorY === "uv" ? "" : `// B1: shade the returns beneath the timber soffit and roll light across the steel guards.
+      float facing = abs(dot(normalize(cameraPosition-astraW),astraWN));
+      float gleam = exp(-10.*abs(facing-.78));
+      float lift = smoothstep(.35,1.95,astraH0);
+      diffuseColor.rgb *= .72+.22*lift+.13*astraWN.x;
+      diffuseColor.rgb *= 1.-.24*astraGuardOn*exp(-9.*max(0.,astraEd-.04));
+      diffuseColor.rgb += vec3(.38,.41,.42)*gleam*(astraGuard+.12*astraOnPier);
+      diffuseColor.rgb *= 1.-.25*astraOnPier*${band(0.428, 2.012)}*(1.-smoothstep(.43,.72,astraH0));`}
       // A grounded base: the alloy toe sits back in a deeper contact shade over its last 30 mm.
       diffuseColor.rgb *= 1.-.35*astraOnPier*(1.-smoothstep(.006, .03+astraAaH, astraH0))*step(-.05, astraH0);`}`;
   twin.onBeforeCompile = (shader, renderer) => {
