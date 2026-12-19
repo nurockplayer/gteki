@@ -2168,8 +2168,9 @@ export class App {
       this.s.instructions = this.routeInstructions(b, route, this.s.destination ?? undefined);
       this.renderSheet();
     } else {
-      this.computeRoute();
+      this.computeRoute(languageChanged && !!this.levels);
     }
+    if (languageChanged && this.levels && compactPhone()) this.ui.sheet.classList.remove("open");
     this.syncPanelMascot();
   }
 
@@ -2851,7 +2852,7 @@ export class App {
     };
   }
 
-  private computeRoute(): void {
+  private computeRoute(keepLevel = false): void {
     const { router, loaded, origin, destination } = this.s;
     this.s.route = null;
     this.s.noPath = null;
@@ -2932,12 +2933,18 @@ export class App {
       }
       this.s.activeInstruction = 0;
       this.escalatorSpans = guidePaceSpans(this.s.polyline, best.steps, []).filter((span) => span.mode === "escalator");
-      this.releaseLevelForRoute();
+      if (!keepLevel) this.releaseLevelForRoute();
       this.explorer.showRoute(this.s.polyline, this.escalatorSpans, Boolean(shopRow));
       this.ui.minimap.setRoute({ points: this.s.polyline, steps: best.steps }, destination);
-      if (this.explorer.currentMode === "overview") this.explorer.focusPoints(this.s.polyline);
+      if (!keepLevel && this.explorer.currentMode === "overview") this.explorer.focusPoints(this.s.polyline);
       if (loaded.key === "ikebukuro" && this.explorer.previewNext && destination.id === "shop-ikb-seibu-honten" && best.nodeIds.at(-1) === "sp_e") {
         this.addSeibuPreview(loaded.bundle, best);
+      }
+      // Relabelling replaces the polyline, but the same level, place or survey still owns the view.
+      const l = this.levels;
+      if (keepLevel && l?.mount) {
+        const level = l.levels.find(x => x.id === l.panel?.selected);
+        if (level) this.startLevelInk(l, level, l.place !== null);
       }
     }
     this.ui.live.announce(routeLiveMessage(this.t, this.s.route, failureText));

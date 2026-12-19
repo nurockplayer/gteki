@@ -42,6 +42,7 @@ type Origin = { kind: "poi"; poi: Poi } | { kind: "node"; nodeId: string; label:
 type ExplorerMock = {
   scene: THREE.Scene;
   frameAll: ReturnType<typeof vi.fn>;
+  focusPoints: ReturnType<typeof vi.fn>;
   setMinimap: ReturnType<typeof vi.fn>;
   walkFrom: ReturnType<typeof vi.fn>;
   clearRoute: ReturnType<typeof vi.fn>;
@@ -299,6 +300,32 @@ describe("explicit route on a shown level", () => {
     expect(dispose).toHaveBeenCalledTimes(1);
     expect(a.explorer.setLevelRouteHidden).toHaveBeenLastCalledWith(false);
     expect(hint).toHaveBeenLastCalledWith(null);
+  });
+
+  it("redraws an explicit route in the selected place without reframing on language change", async () => {
+    const a = app();
+    const poi = (id: string) => shinjuku.bundle.pois.find(p => p.id === id)!;
+    a.setOrigin({ kind: "poi", poi: poi("poi:gate:1") });
+    a.setDestination(poi("poi:platform:oedo"));
+    expect(a.s.route?.ok).toBe(true);
+    levelInk.route.mockReturnValue({ runs: [], landings });
+    const dispose = vi.fn();
+    levelInk.mount.mockReturnValue({ dispose });
+    await openRail(a);
+    const place = "poi:gate:1";
+    const level = real.stationLevels(shinjuku.bundle, "ja").find(l => placesOn(shinjuku.bundle, l).some(p => p.id === place))!;
+    floorButtons(a).find(b => b.dataset.level === level.id)!.click();
+    await vi.waitFor(() => expect(levelInk.mount).toHaveBeenCalledTimes(1));
+    choosePlace(a, place);
+    await vi.waitFor(() => expect(levelInk.mount).toHaveBeenCalledTimes(2));
+    a.explorer.focusPoints.mockClear();
+    a.ui.langBtn.click();
+    await vi.waitFor(() => expect(levelInk.mount).toHaveBeenCalledTimes(3));
+    expect(placeSelect(a).value).toBe(place);
+    expect(dispose).toHaveBeenCalledTimes(2);
+    expect(levelInk.mount).toHaveBeenLastCalledWith(a.explorer.scene, expect.anything(), true);
+    expect(a.explorer.focusPoints).not.toHaveBeenCalled();
+    expect(a.explorer.setLevelRouteHidden).toHaveBeenLastCalledWith(true);
   });
 
   it("hides the full route but draws no ink for the cold-open sample or without a route", async () => {
@@ -1423,6 +1450,8 @@ describe("the planner after a level handoff (2026-12-16 JST)", () => {
     await openRail(a);
     expect(a.root.dataset.panel).toBe("folded");
     expect(a.ui.sheet.classList.contains("open")).toBe(false);
+    a.ui.langBtn.click();
+    expect(a.ui.sheet.classList.contains("open")).toBe(false);
     expect(a.s.route?.ok).toBe(true);
     expect((a.s.origin as { poi: Poi }).poi).toBe(start.poi);
     expect(a.s.destination).toBe(target.poi);
@@ -1774,6 +1803,12 @@ describe("preview-only underground survey section", () => {
     const pending = deferred<SurveyModel>();
     const model = surveyModel();
     const a = surveyApp({ loader: () => pending.promise });
+    const poi = (id: string) => shinjuku.bundle.pois.find(p => p.id === id)!;
+    a.setOrigin({ kind: "poi", poi: poi("poi:gate:1") });
+    a.setDestination(poi("poi:platform:oedo"));
+    a.coldOpenSampleOrigin = a.s.origin;
+    a.coldOpenSampleDestination = a.s.destination;
+    expect(a.s.route?.ok).toBe(true);
     await openRail(a);
     entryOf(a)!.click();
     a.ui.langBtn.click();
@@ -1781,6 +1816,9 @@ describe("preview-only underground survey section", () => {
     pending.resolve(model);
     await vi.waitFor(() => expect(tools(a)).not.toBeNull());
     expect(tools(a)!.querySelector("strong")!.textContent).toBe("Underground Shinjuku");
+    a.ui.langBtn.click();
+    expect(tools(a)).not.toBeNull();
+    expect(model.dispose).not.toHaveBeenCalled();
   });
 
   it.each([
