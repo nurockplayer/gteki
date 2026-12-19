@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import * as THREE from "three";
 import { NavMeshQuery } from "recast-navigation";
-import { bakeNavmesh, completePath } from "./navmesh-bake.ts";
+import { bakeNavmesh, checkMinRegionArea, completePath, RECAST_MIN_REGION_AREA } from "./navmesh-bake.ts";
 import { validateLinkSnap, verticalLinkCandidates } from "./navmesh-links.ts";
+import { NAVMESH_BAKE } from "./navmesh-fallback.ts";
 // Two 4 m rooms divided by a wall. The doorway is 1.6 m wide when open.
 function rooms(door: boolean, width = 1.6) {
   const positions: number[] = [], indices: number[] = [];
@@ -333,4 +335,92 @@ it("a reverse gate edge does not permit gate-out backwards", async () => {
   expect(queryPathWithLinks(linked.navMesh,q,out.connection.startPosition,out.connection.endPosition)?.some(p=>p.link?.userId === out.connection.userId)).toBe(true);
   expect(queryPathWithLinks(linked.navMesh,q,out.connection.endPosition,out.connection.startPosition)).toBeNull();
   q.destroy(); linked.navMesh.destroy();
+});
+
+// The official public recipe from NAVMESH_BAKE: 0.10 m cells, 0.30 m radius, 0.40 m climb, one 25.6 m tile.
+// OFFICIAL keeps Recast's default island filter; SHIPPED adds the one shared minRegionArea the public bake uses.
+const OFFICIAL = { cellSizeM:NAVMESH_BAKE.cellSizeM, radiusM:NAVMESH_BAKE.agentRadiusM, climbM:NAVMESH_BAKE.walkableClimbM, tileSize:NAVMESH_BAKE.tileSize };
+const SHIPPED = { ...OFFICIAL, minRegionArea:NAVMESH_BAKE.minRegionArea };
+// Upward floor quads [x0, y, z0, x1, z1] in the renderer frame, plus matching probe meshes.
+function floorQuads(rects: readonly [number,number,number,number,number][]) {
+  const positions: number[] = [], indices: number[] = [], meshes: THREE.Mesh[] = [];
+  for (const [x0,y,z0,x1,z1] of rects) {
+    const base = positions.length/3;
+    positions.push(x0,y,z0, x0,y,z1, x1,y,z1, x1,y,z0); indices.push(base,base+1,base+2, base,base+2,base+3);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,z1-z0).rotateX(-Math.PI/2).translate((x0+x1)/2,y,(z0+z1)/2), new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+    mesh.updateMatrixWorld(true); meshes.push(mesh);
+  }
+  return { positions, indices, meshes, dispose: () => meshes.forEach(m => { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }) };
+}
+
+it("keeps an eroded lift-car landing only when the island filter is lowered, and keeps it isolated", async () => {
+  // A 1.2 m square car floor (x 6..7.2, z 1.4..2.6, centre 6.6, 2) erodes by 3 cells per edge plus Recast's one-cell
+  // ledge rejection to a small region: at or above the shipped 3² = 9 cells, under Recast's default 8² = 64,
+  // and 4.6 m from the hall, far beyond the 1.5 m link snap. A 1 m car is only 2 × 2 cells after the same
+  // erosion, under 9, so it stays dropped (negative control below).
+  expect(NAVMESH_BAKE.minRegionArea).toBe(3);
+  const scene = floorQuads([[0,0,0,4,4],[6,0,1.4,7.2,2.6],[0,3,0,4,4]]);
+  const probe = { ground:scene.meshes, collider:[], walls:[] };
+  const points = { car:{x:6.6,y:0,z:2}, up:{x:2,y:3,z:2}, hall:{x:2,y:0,z:2} };
+  const lift = [{ id:"lift", mode:"elevator", from:"car", to:"up", direction:"both" as const }];
+  const link = (query: NavMeshQuery) => verticalLinkCandidates(lift, id => points[id as keyof typeof points], query, (_id,node,snap) => validateLinkSnap(probe,node,snap) === null);
+  const legacy = await bakeNavmesh(scene.positions, scene.indices, OFFICIAL); if (!legacy.success) throw new Error(legacy.error);
+  const q0 = new NavMeshQuery(legacy.navMesh);
+  expect(q0.findClosestPoint(points.car,{halfExtents:{x:0.6,y:0.6,z:0.6}}).polyRef).toBe(0);
+  expect(link(q0).failed).toEqual([{ edgeId:"lift", reason:"snap_failed" }]);
+  q0.destroy(); legacy.navMesh.destroy();
+  const kept = await bakeNavmesh(scene.positions, scene.indices, SHIPPED); if (!kept.success) throw new Error(kept.error);
+  const q1 = new NavMeshQuery(kept.navMesh), built = link(q1);
+  expect(built.failed).toEqual([]);
+  const start = built.candidates[0]!.connection.startPosition;
+  // The scene-validated snap lands on the car floor itself, within its eroded footprint around the centre.
+  expect(Math.abs(start.x-6.6)).toBeLessThan(0.25);
+  expect(Math.abs(start.z-2)).toBeLessThan(0.25);
+  expect(Math.abs(start.y)).toBeLessThan(0.2);
+  expect(completePath(q1, points.hall, start)).toBeNull();
+  expect(completePath(q1, start, points.hall)).toBeNull();
+  q1.destroy(); kept.navMesh.destroy(); scene.dispose();
+  // Negative control: the former 1 m car (x 6..7, z 1.5..2.5) leaves 2 × 2 cells, under 9, so even SHIPPED drops it.
+  const small = floorQuads([[0,0,0,4,4],[6,0,1.5,7,2.5],[0,3,0,4,4]]);
+  const smallProbe = { ground:small.meshes, collider:[], walls:[] };
+  const smallPoints = { ...points, car:{x:6.5,y:0,z:2} };
+  const sm = await bakeNavmesh(small.positions, small.indices, SHIPPED); if (!sm.success) throw new Error(sm.error);
+  const smq = new NavMeshQuery(sm.navMesh);
+  expect(smq.findClosestPoint(smallPoints.car,{halfExtents:{x:0.6,y:0.6,z:0.6}}).polyRef).toBe(0);
+  expect(verticalLinkCandidates(lift, id => smallPoints[id as keyof typeof smallPoints], smq, (_id,node,snap) => validateLinkSnap(smallProbe,node,snap) === null).failed)
+    .toEqual([{ edgeId:"lift", reason:"snap_failed" }]);
+  smq.destroy(); sm.navMesh.destroy(); small.dispose();
+  // A 0.75 m speck erodes to at most 2 × 2 cells, under 9, so the shipped filter still drops it.
+  const speck = floorQuads([[0,0,0,4,4],[6,0,1.5,6.75,2.25]]);
+  const s = await bakeNavmesh(speck.positions, speck.indices, SHIPPED); if (!s.success) throw new Error(s.error);
+  const sq = new NavMeshQuery(s.navMesh);
+  expect(sq.findClosestPoint({x:6.375,y:0,z:1.875},{halfExtents:{x:0.6,y:0.6,z:0.6}}).polyRef).toBe(0);
+  sq.destroy(); s.navMesh.destroy(); speck.dispose();
+});
+
+it("still refuses sub-diameter gaps and doorways with the lowered island filter", async () => {
+  const lowered = SHIPPED;
+  // A 0.4 m floor gap (under the 0.6 m walker diameter) beside a retained 1.2 m square island (x 4.4..5.6).
+  const gap = floorQuads([[0,0,0,4,4],[4.4,0,1.4,5.6,2.6]]);
+  const g = await bakeNavmesh(gap.positions, gap.indices, lowered); if (!g.success) throw new Error(g.error);
+  const gq = new NavMeshQuery(g.navMesh), island = gq.findClosestPoint({x:5,y:0,z:2},{halfExtents:{x:0.3,y:0.6,z:0.3}});
+  expect(island.polyRef).not.toBe(0); expect(island.point.x).toBeGreaterThan(4.4);
+  expect(completePath(gq,{x:2,y:0,z:2},island.point)).toBeNull();
+  gq.destroy(); g.navMesh.destroy(); gap.dispose();
+  for (const [width, open] of [[0.4, false], [1.6, true]] as const) {
+    const { positions, indices } = rooms(true, width);
+    const r = await bakeNavmesh(positions, indices, lowered); if (!r.success) throw new Error(r.error);
+    const q = new NavMeshQuery(r.navMesh);
+    expect(completePath(q,{x:2,y:0,z:2},{x:6,y:0,z:2}) !== null).toBe(open);
+    q.destroy(); r.navMesh.destroy();
+  }
+});
+
+it("accepts only a whole-cell island filter no larger than Recast's default", async () => {
+  const { positions, indices } = rooms(true);
+  for (const bad of [0, -1, 1.5, Number.NaN, Infinity, Number("2x"), RECAST_MIN_REGION_AREA+1, Number.MAX_SAFE_INTEGER+1])
+    await expect(bakeNavmesh(positions, indices, { ...OFFICIAL, minRegionArea:bad })).rejects.toThrow(/min region area/);
+  expect(checkMinRegionArea(1)).toBe(1);
+  expect(checkMinRegionArea(NAVMESH_BAKE.minRegionArea)).toBe(3);
+  expect(checkMinRegionArea(RECAST_MIN_REGION_AREA)).toBe(RECAST_MIN_REGION_AREA);
 });

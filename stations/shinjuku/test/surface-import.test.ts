@@ -41,8 +41,9 @@ describe("PLATEAU street-surface credit (#161)", () => {
   const inApp = () => {
     const { bundle } = loadShinjukuBundle();
     const html = readFileSync(new URL("../app/index.html", import.meta.url), "utf8");
-    const plateau = bundle.sources.filter((s) => /plateau/i.test(s.id));
-    return { html, plateau, surfaceText: [surfaceJson.attribution, surfaceJson.license, surfaceJson.source].join("\n") };
+    const sources = bundle.sources.filter((s) => /plateau/i.test(s.id));
+    const plateau = sources.filter(s => s.id === "plateau-13104-shinjuku-ku-2025");
+    return { html, sources, plateau, surfaceText: [surfaceJson.attribution, surfaceJson.license, surfaceJson.source].join("\n") };
   };
 
   it("pins the Owner's Q10 Option A string in surface.json, the app footer and the station source", () => {
@@ -53,7 +54,17 @@ describe("PLATEAU street-surface credit (#161)", () => {
     expect(plateau[0]!.attribution).toBe(OPTION_A);
   });
 
-  it("shows no CC BY label and no 東京都 prefix in any in-app PLATEAU credit", () => {
+  it("keeps the underground member and its attribution separate from the surface catalogue", () => {
+    const { sources } = inApp();
+    expect(sources.map(s => s.id).sort()).toEqual(["plateau-13104-shinjuku-ku-2025", "plateau-13104-ubld-53394536"]);
+    expect(sources.find(s => s.id === "plateau-13104-ubld-53394536")).toMatchObject({
+      license: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
+      attribution: "出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成",
+      sha256: { "udx/ubld/53394536_ubld_6697_op.gml": "013e81b5798027387a2fdd4d4cac4d7cd25f9d0816afde2a40710c4bb7b6f977" },
+    });
+  });
+
+  it("shows no CC BY label or 東京都 prefix in the PLATEAU street-surface credit", () => {
     const { html, plateau, surfaceText } = inApp();
     const shown = [surfaceText, ...plateau.flatMap((s) => [s.title, s.publisher, s.license?.name ?? "", s.attribution, s.notes ?? ""])].join("\n");
     expect(shown).not.toMatch(/CC[ -]?BY/i);

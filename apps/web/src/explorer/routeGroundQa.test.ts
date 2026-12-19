@@ -118,3 +118,24 @@ it("prepares bounds on first visit and preserves proximity early exits", () => {
   expect(laterBounds).toHaveBeenCalledTimes(1);
   first.geometry.dispose(); later.geometry.dispose();
 });
+
+it("requires the actual continuous step for a surveyed stair, never a generic connector or a neighbouring step", () => {
+  const bundle = createSyntheticBundle([syntheticEdge("stairs", "start", "a", { mode: "stairs" })]);
+  const route = createRouter(bundle).route("start", "a");
+  if (!route.ok) throw new Error(route.reason);
+  const points = routePolyline(bundle, route);
+  const check = vi.fn((_path: readonly THREE.Vector3[], _radius: number) => true);
+  const checks = new Map([["stairs", check]]);
+  const count = (path: typeof points) => routeGroundCounts(path, p => p.y, route.steps, bundle,
+    () => true, new Map([["stairs", [{ x: 99, y: 0, z: 0 }]]]), checks).verticalWithoutConnector;
+  expect(count(points)).toBe(0);
+  expect(check).toHaveBeenCalledWith(points.map(p => new THREE.Vector3(p.x, p.z, -p.y)), 1.5);
+  check.mockReturnValue(false);
+  expect(count(points)).toBe(1);
+  check.mockClear().mockReturnValue(true);
+  expect(count([])).toBe(1);
+  expect(count(points.map(p => ({ ...p, sceneGap: true })))).toBe(1);
+  expect(count(points.map(p => ({ ...p, suspectPolyline: true })))).toBe(1);
+  expect(count(points.map(p => ({ ...p, stepIndex: 1 })))).toBe(1);
+  expect(check).not.toHaveBeenCalled();
+});

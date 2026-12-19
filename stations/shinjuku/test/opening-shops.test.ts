@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { Vector2 } from "three";
-import { createSearchIndex, searchKey } from "@gteki/search";
 import { shopPieces, shopSigns, type Opening } from "../../ikebukuro/scene/kit_shops.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import plan from "../data/plan.json";
@@ -40,37 +39,40 @@ function segmentDistance(a: Vector2, b: Vector2, c: Vector2, d: Vector2) {
 }
 
 describe("Shinjuku B1 opening shops", () => {
-  it("loads 10 to 12 distinct placeholder bays with bilingual fascia signs in next mode", () => {
+  it("shutters 10 to 12 distinct preview bays in next mode: no sign or display, one numbered plate each", () => {
     const { openings, shops } = shinjukuShopfronts(true);
     expect(openings.length).toBeGreaterThanOrEqual(10);
     expect(openings.length).toBeLessThanOrEqual(12);
     expect(new Set(openings.map((bay) => bay.opening_id)).size).toBe(openings.length);
     expect(new Set(shops.map((shop) => shop.id)).size).toBe(openings.length);
-    expect(shops.every((shop) => shop.kind === "placeholder" && /\p{Script=Katakana}|\p{Script=Han}|\p{Script=Hiragana}/u.test(shop.sign.ja) && /[A-Z]/.test(shop.sign.en))).toBe(true);
-    const signs = shopSigns(shops, openings, shopPieces(kit));
-    expect(new Set(signs.map((sign) => sign.en)).size).toBe(openings.length);
     expect(shops.flatMap((shop) => shop.openings).sort()).toEqual(openings.map((bay) => bay.opening_id).sort());
+    const preview = shops.slice(legacyPlacements.shops.length);
+    expect(preview.map((shop) => shop.shutter?.plate)).toEqual(preview.map((_, i) => String(i + 1).padStart(2, "0")));
+    expect(preview.every((shop) => shop.kind === "placeholder" && shop.display === "none" && !shop.openingWindow)).toBe(true);
+    expect(shopSigns(preview, openings, shopPieces(kit))).toEqual([]);
   });
 
-  it("keeps the new fascia names out of station POIs and search", () => {
-    const { search } = createSearchIndex(bundle);
-    const poiNames = bundle.pois.flatMap((poi) => [...poi.names, ...(poi.aliases ?? [])]).map(({ text }) => searchKey(text));
+  it("names no preview bay unless a verified station POI is the tenant at that bay", () => {
+    // 2026-12-16 JST (lead-decision #2255): the row's invented fascia names must not come back.
+    const removed = ["ぼたんむすび", "カプセル横丁", "まちあいマート", "都ひな鳥", "フロレッタ", "アクアセーヌ", "赤坂柿の丘", "ポルカの窯", "鍵豆珈琲", "箱庭そば茶屋",
+      "BOTAN MUSUBI", "CAPSULE ALLEY", "PORCH MART", "MIYAKO CHICK", "FLORETTA", "AQUA SEINE", "KAKI HILL", "POLKA OVEN", "KEYBEAN", "HAKONIWA SOBA"];
+    const verified = new Map(bundle.pois.filter((poi) => !/UNVERIFIED/i.test(poi.evidence.method)).map((poi) => [poi.id, poi]));
     const { shops } = shinjukuShopfronts(true);
-    for (const { sign } of shops.slice(legacyPlacements.shops.length)) {
-      for (const name of [sign.ja, sign.en]) {
-        const key = searchKey(name);
-        expect(poiNames, name).not.toContain(key);
-        expect(search(name).map(({ matched }) => searchKey(matched)).filter((text) => text.includes(key)), name).toEqual([]);
-      }
+    const preview = shops.slice(legacyPlacements.shops.length);
+    expect(JSON.stringify(preview)).not.toMatch(new RegExp(removed.join("|")));
+    for (const shop of preview) {
+      if (!shop.sign.ja && !shop.sign.en) continue;
+      expect(shop.kind, shop.id).toBe("real");
+      expect(verified.has(shop.poiId ?? ""), shop.id).toBe(true);
     }
   });
 
-  it("varies the preview bay dimensions and dresses the fictional window displays", () => {
+  it("varies the preview bay dimensions and shutters every preview bay", () => {
     const { openings, shops } = shinjukuShopfronts(true);
     const bays = openings.slice(legacyBays.openings.length);
     expect(new Set(bays.map((bay) => bay.width)).size).toBeGreaterThanOrEqual(3);
     expect(new Set(bays.map((bay) => bay.height)).size).toBeGreaterThanOrEqual(3);
-    expect(shops.slice(legacyPlacements.shops.length).every((shop) => shop.openingWindow)).toBe(true);
+    expect(shops.slice(legacyPlacements.shops.length).every((shop) => shop.shutter)).toBe(true);
   });
 
   it("fits the B1 perimeter and clears other bays, walk edges and tactile paving", () => {

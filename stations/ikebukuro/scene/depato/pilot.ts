@@ -7,7 +7,10 @@ import rolloutData from "../../data/depato-rollout.json";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./layout.ts";
 import { buildDepatoInterior } from "./interior.ts";
 import { removeLandmarkContext } from "../landmarks.ts";
+import { seibuB1SlotOrder } from "./seibu-b1-slots.ts";
 import { buildTobuInterior } from "./tobu-interior.ts";
+import { tobuArrivalTreatment } from "./tobu-arrival.ts";
+import { tobuJrReservation } from "./tobu-jr-reservation.ts";
 
 // PLATEAU context low GLB, ctx_bldg_t01_00: southern store wing of the connected
 // station building, clipped at z=70/180 and x=0 (authored internal partitions).
@@ -32,26 +35,10 @@ const tobuApproach = [
   [-108, -155, 33.14], [-120, -150, 33.09], [-125, -122, 32.98],
   [-126, -81, 32.8], [-125, -49, 32.68],
 ];
-const tobuArrivalTreatment = (store: DepatoInput["store"]) => {
-  const floor = store.floors.find(floor => floor.level === "1F")!;
-  // Paired rows flank the street doorway. Leave the cross-aisle at z=-20 and the
-  // turn north along x=-104 open for the existing route to the escalators.
-  const near = [-24, -28.4, -32.8, -37.2, -16, -11.6, -7.2, -2.8];
-  const middle = [...near, -41.6];
-  const positions = [
-    { x: -113, zs: near, facing: -1 }, { x: -109.75, zs: near, facing: 1 },
-    { x: -99.5, zs: middle, facing: -1 }, { x: -96.25, zs: middle, facing: 1 },
-    { x: -86.5, zs: [-15.6, -20, -24.4], facing: -1 },
-  ].flatMap(({ x, zs, facing }) => zs.map(z => ({ point: [x, z] as PlanPoint, facing })));
-  return {
-    "1F": {
-      palette: { accent: "#7a2e3a", band: "#e9d5c9", floor: "warm-grey" },
-      display: "categories", finish: "retail-tile", replaceStock: true,
-      features: floor.tenants.map(({ category }, listing) => ({
-        ...positions[listing]!, listing, display: /婦人服|紳士服/u.test(category ?? "") ? "fashion" : "accessories",
-      })),
-    },
-  } satisfies DepatoInput["floorTreatments"];
+// 2F gives up the walled JR Metropolitan deck notch (tobu-jr-reservation.ts); every other level keeps its plate.
+const tobuFloorFootprint = (footprint: PlanPoint[]) => {
+  const jr = tobuJrReservation(footprint);
+  return (level: string) => level === "B1" ? tobuB1Plate : level === jr.level ? jr.plate : Number.parseInt(level) >= 9 ? towerPlate : footprint;
 };
 const seibuFirstFloor = store.floors.find(floor => floor.level === "1F")!;
 const seibuRetailBays = () => {
@@ -83,13 +70,17 @@ const plan = () => depatoLayout({
   store: { ...store, floors: store.floors.filter((f,i,all) => ["B2", "B1", "1F"].includes(f.level) && all.findIndex(other => other.level === f.level) === i) },
   footprint, elevations: { "1F": 32.2 },
   poiId: "shop-ikb-seibu-honten", sourceId: "sogo-seibu-ikebukuro-floorguide-2026-10",
+  // Wide showcases are authored bays and anchor their B1 slot-order runs: デメル and CC's Cookie are
+  // gate-to-yodobashi-right 2 and 3 (facing east), ドンク and メゾンカイザー gate-bakery-left 2 and 3 (facing west).
+  // 花一会 (a left run) and ピエール・エルメ・パリ (a right run) left these bays because their sides oppose them.
   mainAisleShowcases: {
     level: "B1", width: 4,
     bays: [
       { point: [24.6055, 131], tenant: "デメル" }, { point: [29.2055, 131], tenant: "ドンク" },
-      { point: [24.6055, 138], tenant: "花一会" }, { point: [29.2055, 138], tenant: "ピエール・エルメ・パリ" },
+      { point: [24.6055, 138], tenant: "CC's Cookie" }, { point: [29.2055, 138], tenant: "メゾンカイザー" },
     ], wallMarker: [26.9055, 167.03],
   },
+  slotOrders: { B1: seibuB1SlotOrder(footprint) },
   retailBays: { level: "1F", bays: seibuRetailBays() },
   floorTreatments: {
     B1: {
@@ -201,11 +192,7 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   const parco = row.id === "ikebukuro-parco";
   const layout = depatoLayout({ ...row, footprint,
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
-    ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => {
-      if (level === "B1") return tobuB1Plate;
-      return Number.parseInt(level) >= 9 ? towerPlate : footprint;
-    } } : {}),
-    ...(tobu ? { upperBank, tobuLift: lift, floorTreatments: tobuArrivalTreatment(store), floorFootprint: (level: string) => level === "B1" ? tobuB1Plate : Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
+    ...(tobu ? { upperBank, tobuLift: lift, floorTreatments: tobuArrivalTreatment(store), floorFootprint: tobuFloorFootprint(footprint) } : {}),
     ...(row.id === esola.id ? { floorTreatments: {
       "1F": {
         palette: { accent: "#905138", band: "#edcfb9", floor: "warm-grey" },

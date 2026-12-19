@@ -8,6 +8,7 @@ import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type De
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import floorData from "../data/depato-floors.json";
 import rollout from "../data/depato-rollout.json";
+import { buildKeioArrival } from "./keio-arrival.ts";
 import { stableHypot } from "./stable-hypot.ts";
 
 // PLATEAU roof parapets in renderer metres. The preview decks clear the parapet caps.
@@ -38,6 +39,29 @@ const estTreatment: DepatoInput["floorTreatments"] = {
     seating: [[165, -468.4], [165, -466.3]],
   },
 };
+// HALC's slot sheet lists every 1F directory row, including both zones of each shared name.
+// Match the directory's 4℃ spelling, leaving the sourced order and its original names intact.
+const odakyu1F = floorData.slotOrders["odakyu-shinjuku-1F"]
+  .map(row => row.name === "４℃" ? { ...row, name: "4℃" } : row);
+// Keio 1F combines the 100 directory names in depato-tenants/keio-shinjuku.tsv
+// with 13 older labels. Reconcile just these nine pairs, and only when
+// the directory row is present. https://www.keionet.com/info/shinjuku/floor/01.html
+// (checked 2026-12-17 JST) prints SABON（サボン） and エスト, and spells
+// the name in shoe block 6 ボンステップ. The four other labels remain in the
+// 104-entry preview: レインシューズ, モード・エ・ジャコモ, ベティクラブ
+// (no proof of identity with ベティ), and the unmatched legacy ストロバー.
+// This is a name reconciliation only. The guide's runs start at a different door.
+const keio1FAliases = new Map([
+  ["SABON", "サボン"],
+  ["ジョー マローン ロンドン", "ジョーマローン ロンドン"],
+  ["コスメデコルテ", "コスメデコルテ（コーセー）"],
+  ["エスト", "エスト（花王ソフィーナ）"],
+  ["ツモリチサト ウォーク", "ツモリチサトウォーク"],
+  ["リズ ラフィーネ", "リズラフィーネ"],
+  ["H.P.S.", "H.P.S"],
+  ["ポンステップ", "ボンステップ"],
+  ["フィール ア フィール", "フィールアフィール"],
+]);
 // Bay indices follow each floor treatment's authored features, in travel order from the run's entry.
 const arrivalSlotOrders: Record<string, NonNullable<DepatoInput["slotOrders"]>> = {
   "lumine-est-shinjuku": {
@@ -58,6 +82,28 @@ const arrivalSlotOrders: Record<string, NonNullable<DepatoInput["slotOrders"]>> 
         "keio-new-line-aisle-left": { side: "left", bays: [5] },
         "main-entry-left": { side: "left", bays: [2] },
         "keio-line-passage-right": { side: "right", bays: [6] },
+      },
+    },
+  },
+  // Both west-store guides start at 正面入口 (depato-tenants/SOURCES.md). Only HALC's
+  // preview models that approach. Keio's door is the south entrance by the lift.
+  "odakyu-shinjuku": {
+    "1F": {
+      // The seven rear-right names have a relative order but no complete row here (max five).
+      // Withhold the whole run in this preview alongside the guide's unordered listings.
+      withholdGaps: true,
+      rows: odakyu1F.map(row => row.run === "rear-boutiques-right"
+        ? { ...row, run: "GAP", side: "", ordinal: 0 } : row),
+      // Existing preview bays only. From the angled south door travel is towards -Z,
+      // so the left-hand counters face +X. Test side against the actual inward vector.
+      runs: {
+        "front-boutiques-left": { side: "left", at: [[-62.3, -599.6], [-62.3, -606.6]] },
+        "front-boutiques-right": { side: "right", at: [[-37.7, -599.6], [-37.7, -606.6], [-37.7, -613.6]] },
+        "main-entry-accessories-right": { side: "right", at: [
+          [-33.7, -592.6], [-33.7, -599.6], [-33.7, -606.6], [-33.7, -613.6], [-33.7, -620.6],
+        ] },
+        "inner-watch-left": { side: "left", at: [[-74.3, -606.6], [-74.3, -613.6]] },
+        "rear-boutiques-left": { side: "left", at: [[-62.3, -620.6], [-62.3, -627.6]] },
       },
     },
   },
@@ -117,12 +163,50 @@ const lumine1Treatments: DepatoInput["floorTreatments"] = {
     seating: [[-26.5, -266.5]],
   },
 };
-const keioTreatments: DepatoInput["floorTreatments"] = {
-  "1F": {
-    palette: { accent: "#755163", band: "#efe3d8", floor: "warm-grey" },
-    display: "islands", finish: "retail-tile", features: [],
-  },
-};
+// https://www.keionet.com/info/shinjuku/floor/01.html (2026-12-17 JST): entering 南側入口,
+// the cosmetics block is on the left and 婦人靴 ⑥ on the right. Only block membership
+// is known. GAP stays unordered, and 正面入口 ordinals do not apply to this door.
+const keioSouthBeauty = new Set(["クリニーク", "ラ・メール", "ハーバー", "コスメデコルテ（コーセー）",
+  "エスト（花王ソフィーナ）", "ポーラ", "エステダム", "カネボウ", "ラ・プレリー", "ボビイ ブラウン"]);
+const keioShoes6 = new Set(["アカイシ", "アトリエ", "H.P.S", "MBT", "コンフォートクリニック",
+  "ペダラ", "アシックス", "ボンステップ", "楽歩堂", "フィールアフィール"]);
+function keioTreatments(floors: DepatoInput["store"]["floors"], [x, z]: PlanPoint,
+  [east, south]: PlanPoint, bypassX: number): DepatoInput["floorTreatments"] {
+  const tenants = floors.find(f => f.level === "1F")!.tenants;
+  const grouped = new Set(floorData.slotOrders["keio-shinjuku-1階"].filter(r => r.run === "GAP").map(r => r.name));
+  return {
+    "1F": {
+      palette: { accent: "#755163", band: "#efe3d8", floor: "warm-grey" },
+      display: "islands", finish: "retail-tile", features: [],
+      islandOrder(bays, listings) {
+        // The first two banks, both faces, up to the stair bypass. The 9 m display
+        // window either side is illustrative, as is each shop's position in its block.
+        const near = bays.map((bay, i) => ({
+          i, x: bay.x, facing: bay.facing,
+          depth: (bay.x - x) * east + (bay.z - z) * south,
+          across: (bay.z - z) * east - (bay.x - x) * south,
+        })).filter(b => b.depth > 0 && b.x < bypassX && Math.abs(b.across) < 9)
+          .sort((a, b) => a.facing - b.facing || Math.abs(a.across) - Math.abs(b.across));
+        const result = [...listings];
+        for (const side of [-1, 1]) {
+          const block = side < 0 ? keioSouthBeauty : keioShoes6;
+          const category = side < 0 ? /^化粧品|^香水/u : /^婦人靴/u;
+          const stock = listings.filter(i => grouped.has(tenants[i]!.ja) && category.test(tenants[i]!.category ?? ""))
+            .sort((a, b) => Number(block.has(tenants[b]!.ja)) - Number(block.has(tenants[a]!.ja)));
+          // Swap the listing, so its pick target, sign and goods always travel together.
+          near.filter(b => b.across * side > 0).forEach(({ i }, k) => {
+            const listing = stock[k];
+            if (listing === undefined) return;
+            const old = result.indexOf(listing);
+            result[old] = result[i]!;
+            result[i] = listing;
+          });
+        }
+        return result;
+      },
+    },
+  };
+}
 export const layouts = rollout.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
   const roof = isetanRoofs.get(row.id);
@@ -158,12 +242,31 @@ export const layouts = rollout.stores.map(row => {
   // Allow headroom beneath stacked escalators at the authored mezzanines.
   const mezzanineRise = 3.2;
   if (row.id === "odakyu-shinjuku") {
+    // The legacy import also contains a second spelling of フランク ミュラー and the two
+    // halves of ゴールディ アッシュ・ペー・フランス. Keep only the directory's distinct entries.
+    floors = floors.map(f => f.level !== "1F" ? f : {
+      ...f, tenants: f.tenants.filter(t => odakyu1F.some(row => row.name === t.ja)),
+    });
     elevations.MB3 = street - 9 - mezzanineRise;
     elevations.B3 = elevations.MB3 - mezzanineRise;
     elevations.M2F = street + mezzanineRise;
     for (let n = 2; n <= 8; n++) elevations[`${n}F`] = street + 2 * mezzanineRise + (n - 2) * 4.5;
     elevations.RF = elevations["8F"]! + 4.5;
   } else if (row.id === "keio-shinjuku") {
+    floors = floors.map(f => {
+      if (f.level !== "1F") return f;
+      const names = new Set(f.tenants.map(t => t.ja));
+      const tenants = f.tenants.filter(t => {
+        const canonical = keio1FAliases.get(t.ja);
+        return !canonical || !names.has(canonical);
+      }).map(t => {
+        // The importer already matched SK-Ⅱ by NFKC. Keep the directory spelling.
+        if (t.ja === "SK-II" && t.en === "SK-Ⅱ") return { ...t, ja: t.en };
+        if (t.ja === "サボン" && t.en === t.ja && names.has("SABON")) return { ...t, en: "SABON" };
+        return t;
+      });
+      return { ...f, tenants };
+    });
     elevations.MB = street - mezzanineRise;
     elevations.B1 = elevations.MB - mezzanineRise;
     // Keep the 8F ceiling below the lowest PLATEAU roof surface at 32.96 m.
@@ -187,7 +290,8 @@ export const layouts = rollout.stores.map(row => {
     ...(row.id === "newoman-shinjuku" ? { floorTreatments: newomanTreatments } : {}),
     ...(row.id === "lumine-1-shinjuku" ? { floorTreatments: lumine1Treatments } : {}),
     ...(row.id === "lumine-est-shinjuku" ? { floorTreatments: estTreatment } : {}),
-    ...(row.id === "keio-shinjuku" ? { floorTreatments: keioTreatments } : {}),
+    ...(row.id === "keio-shinjuku" ? { floorTreatments: keioTreatments(floors,
+      [doorX, doorZ], [inwardX, inwardZ], row.circulation.aisleX - 4) } : {}),
     ...(fullStore ? { lift: [row.circulation.aisleX - 8, (row.circulation.from + row.circulation.to) / 2] as PlanPoint } : {}),
     entrances: [{ ...row.entrance, point: row.entrance.point as PlanPoint, inward: row.entrance.inward as PlanPoint }],
   });
@@ -281,6 +385,35 @@ export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
           { at: "modeled_end", lang: "en", text: `Entrance about ${distance} m ${en} (unmodeled section)` },
         ] } : {}) } : p) };
   }, bundle);
+}
+
+/** Live preview and standalone inspection use the same 1F group. The shared interior drops its
+ * visual groups on departure and recreates them on return; release the matching signage with them. */
+export function buildShinjukuInterior(...args: Parameters<typeof buildDepatoInterior>) {
+  const interior = buildDepatoInterior(...args);
+  const [ctx, layout] = args;
+  if (layout.input.store.id !== "keio-shinjuku") return interior;
+  const ceiling = interior.root.userData.astraDepato.levels.find((l: { level: string }) => l.level === "1F").clear;
+  let firstFloor: Object3D | undefined, arrival: ReturnType<typeof buildKeioArrival> | undefined;
+  function release() {
+    arrival?.dispose();
+    arrival = undefined;
+    firstFloor = undefined;
+  }
+  return {
+    ...interior,
+    update(...step: Parameters<typeof interior.update>) {
+      interior.update(...step);
+      if (!interior.root.children.length) { release(); return; }
+      // The retail apron belongs to the active floor, unlike the shell which also shows adjacent floors.
+      firstFloor ??= interior.root.getObjectByName("retail-apron-1F")?.parent ?? undefined;
+      if (firstFloor?.visible && !arrival) {
+        arrival = buildKeioArrival(ctx, layout, ceiling);
+        firstFloor.add(arrival.root);
+      }
+    },
+    dispose() { release(); interior.dispose(); },
+  };
 }
 
 export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): StationScene {
@@ -385,7 +518,7 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
       ...layout.floors.flatMap(f => [f.label.ja, f.label.en, ...f.tenants.flatMap(t => [t.ja, t.en])]),
     ].join(""));
     if (disposed) return;
-    const interior = buildDepatoInterior(ctx, layout, scene.generatedMeshEnvMap);
+    const interior = buildShinjukuInterior(ctx, layout, scene.generatedMeshEnvMap);
     interior.setAvatar(avatar);
     interiors.set(i, interior);
     scene.root.add(interior.root, interior.connectorRoot);

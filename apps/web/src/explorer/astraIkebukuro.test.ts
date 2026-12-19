@@ -348,6 +348,12 @@ describe("Ikebukuro B1 slice 7 halls", () => {
     // Stone (one) and soffit (AXIS, CROSS, south, deep passage): five draws for all of slice 7's halls.
     expect(unioned.map((m) => m.name).sort()).toEqual(["astra-ikb-soffit", "astra-ikb-soffit", "astra-ikb-soffit", "astra-ikb-soffit", "astra-ikb-stone"]);
     expect(unioned.every((m) => !/uniform vec4 astraFadeRect/.test(shader(m)))).toBe(true);
+    // Stone overlays: slope bias -4 (-1 depth-fought the floor at grazing angles on Metal), depth test kept, no depth write.
+    for (const stone of added.filter((m) => m.name === "astra-ikb-stone")) {
+      const material = stone.material as THREE.ShaderMaterial;
+      expect([material.polygonOffset, material.polygonOffsetFactor, material.polygonOffsetUnits]).toEqual([true, -4, -4]);
+      expect([material.depthTest, material.depthWrite]).toEqual([true, false]);
+    }
     const stats = root.userData.astraIkebukuro;
     expect(stats.hallFloorTris).toBeGreaterThan(0);
     // eslint-disable-next-line no-console

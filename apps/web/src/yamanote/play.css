@@ -361,6 +361,7 @@ i {
   margin-bottom: 0;
   color: #a0b3c1;
 }
+#continue-walk,
 #stroll,
 #again {
   padding: 11px;
@@ -765,6 +766,7 @@ i {
   width: 1px;
   overflow: hidden;
 }
+#continue-walk[hidden],
 #stroll[hidden] {
   display: none;
 }
@@ -1246,3 +1248,83 @@ i {
     max-height: calc(100dvh - env(safe-area-inset-top) - 20px);
   }
 }
+
+#cross-gate {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(25% + env(safe-area-inset-top));
+  white-space: nowrap;
+  border-radius: 24px;
+  min-height: 44px;
+  padding: 0 18px;
+  background: #baf468;
+  color: #132411;
+  font-weight: 750;
+}
+#cross-gate[hidden] { display: none; }
+#continue-walk {
+  background: var(--accent);
+  color: #122215;
+  font-weight: 750;
+}
+
+/* Alternate labels so Takadanobaba fits even on a narrow phone. */
+.jy-stops {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: 80px;
+  margin: 10px 0 18px;
+  padding: 0;
+  position: relative;
+  list-style: none;
+  font: 600 12px/1.3 system-ui, sans-serif;
+  color: #e6f0ec;
+}
+.jy-stops::before, #curtain .jy-stops::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 2px);
+  left: 10%;
+  right: 10%;
+  height: 4px;
+  background: #80bd45;
+}
+.jy-stops li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  white-space: nowrap;
+}
+.jy-stops li:nth-child(even) { flex-direction: column-reverse; }
+.jy-stops b {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 29px;
+  color: #162c21;
+  background: #edf8e9;
+  border: 3px solid #80bd45;
+  border-radius: 7px;
+  font: 800 11px/1 system-ui, sans-serif;
+}
+.jy-stops li:first-child b { background: var(--accent); }
+#curtain .jy-stops { width: min(80vw, 470px); margin-top: 30px; }
+#curtain .jy-stops::after {
+  right: auto;
+  width: 10px;
+  height: 10px;
+  margin: -3px 0 0 -5px;
+  background: #fff;
+  box-shadow: 0 0 9px #baf468;
+  border-radius: 50%;
+  animation: jy-ride 2.2s ease-in-out .4s both;
+}
+@keyframes jy-ride { to { left: 90%; } }
+@media (prefers-reduced-motion: reduce) { #curtain .jy-stops::after { display: none; } }

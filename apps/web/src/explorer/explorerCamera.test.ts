@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createRouter, routeBetween, routePolyline } from "@gteki/navigation";
 import { WALKER_BODY, WALKER_SPEED } from "@gteki/scene-api";
 import { clearWalkElevation, Explorer } from "./explorer.ts";
-import { CAT_SCALE, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, NO_SLOPE, SLOPE, descentAimDrop, followPose, type CameraHold } from "./followCamera.ts";
+import { CAT_SCALE, ESCALATOR_SHOT, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, NO_SLOPE, SLOPE, catShoulder, descentAimDrop, followPose, type CameraHold } from "./followCamera.ts";
 import { guidePaceSpans, type PaceSpan } from "./guidePace.ts";
 import { samplePolyline } from "./walker.ts";
 import type { IdentityBoard } from "./identityBoards.ts";
@@ -48,6 +48,40 @@ const setTargets = (state: ReturnType<typeof cameraStand>, targets: THREE.Object
   state.cameraTargets = targets;
   state.cameraSides = new Set(targets);
 };
+
+/** fitOverview on a 320x640 phone with a bottom panel (top 275.61) and a configurable top bar; returns where the box centre lands (CSS px y). */
+function overviewCentreY(panelClass: string, w = 320, barHeight = 92): number {
+  const rect = (l: number, t: number, ww: number, hh: number) => ({ left: l, top: t, right: l + ww, bottom: t + hh, width: ww, height: hh });
+  const topbar = { getClientRects: () => [1], getBoundingClientRect: () => rect(0, 0, w, barHeight) };
+  const panel = { classList: { contains: (c: string) => c === panelClass }, getClientRects: () => [1], getBoundingClientRect: () => rect(0, 275.61, w, 364.39) };
+  const host = { getBoundingClientRect: () => rect(0, 0, w, 640), parentElement: { querySelector: (s: string) => (s === ".topbar" ? topbar : null) } };
+  const camera = new THREE.PerspectiveCamera(60, w / 640, 0.1, 2000);
+  const orbit = { target: new THREE.Vector3(), update: vi.fn() };
+  const box = new THREE.Box3(new THREE.Vector3(-155, 25, -179), new THREE.Vector3(172, 36, 179));
+  const state = Object.assign(Object.create(Explorer.prototype), {
+    framed: box, framedPts: null, doorCloseUp: null, viewSize: { w, h: 640 }, host, panelEl: panel, creditEl: null, sheetEl: null, minimapEl: null, mode: "overview", camera, orbit,
+  });
+  (Explorer.prototype as unknown as { fitOverview(this: object): void }).fitOverview.call(state);
+  camera.lookAt(orbit.target);
+  camera.updateMatrixWorld(true);
+  camera.updateProjectionMatrix();
+  return (1 - box.getCenter(new THREE.Vector3()).project(camera).y) * 320;
+}
+
+describe("fitOverview under the top bar", () => {
+  it("moves a phone's overview down only for the open station-levels panel", () => {
+    expect(overviewCentreY("station-levels")).toBeGreaterThan(overviewCentreY("search-panel") + 20);
+  });
+
+  it("fits below a wrapped preview switch when the available band is just under half, but rejects unusable space", () => {
+    expect(overviewCentreY("station-levels", 320, 134)).toBeGreaterThan(overviewCentreY("station-levels") + 10);
+    expect(overviewCentreY("station-levels", 320, 180)).toBeCloseTo(overviewCentreY("search-panel"), 6);
+  });
+
+  it("leaves a desktop-width station-levels panel on the ordinary free area", () => {
+    expect(overviewCentreY("station-levels", 1200)).toBeCloseTo(overviewCentreY("search-panel", 1200), 6);
+  });
+});
 
 const pocket = () => {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1.05, 32, 24), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
@@ -1013,5 +1047,161 @@ describe("guide arrival shot", () => {
       step();
       expect(state.arrivalState).toBe("ended");
     }
+  });
+});
+
+describe("Explorer escalator crest clearance", () => {
+  // A walked top landing, a 30 degree descent of 6 m (12 m of treads, top comb at renderer z = 0) and the bottom landing.
+  const DROP = 6, RUN = DROP / Math.tan(Math.PI / 6);
+  const route = [
+    { x: 0, y: -6, z: 0, zKnown: true, stepIndex: -1, floorId: "b1" },
+    { x: 0, y: 0, z: 0, zKnown: true, stepIndex: 0, floorId: "b1" },
+    { x: 0, y: RUN, z: -DROP, zKnown: true, stepIndex: 1, floorId: "b1" },
+    { x: 0, y: RUN + 6, z: -DROP, zKnown: true, stepIndex: 2, floorId: "b1" },
+  ];
+  // Glass balustrades with skirts and handrails, 1.0 m over the treads at +/-0.55 m, newels 1.6 m onto each landing.
+  // `d` is the horizontal distance past the top comb.
+  const RAIL_M = 1, NEWEL_M = 1.6, HALF_WIDTH_M = 0.55;
+  const treadY = (d: number) => -THREE.MathUtils.clamp(d, 0, RUN) * Math.tan(Math.PI / 6);
+  const railTop = (d: number) => (d < -NEWEL_M || d > RUN + NEWEL_M ? -Infinity : treadY(d) + RAIL_M);
+  const balustrades = () => {
+    const positions: number[] = [];
+    const start = -NEWEL_M, end = RUN + NEWEL_M, count = Math.ceil((end - start) / 0.1);
+    for (const x of [-HALF_WIDTH_M, HALF_WIDTH_M]) {
+      for (let i = 0; i < count; i++) {
+        const d0 = start + ((end - start) * i) / count, d1 = start + ((end - start) * (i + 1)) / count;
+        const low0 = [x, treadY(d0) - 0.3, -d0], high0 = [x, treadY(d0) + RAIL_M, -d0];
+        const low1 = [x, treadY(d1) - 0.3, -d1], high1 = [x, treadY(d1) + RAIL_M, -d1];
+        positions.push(...low0, ...high0, ...low1, ...high0, ...high1, ...low1);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    mesh.updateMatrixWorld(true);
+    return mesh;
+  };
+
+  it.each([false, true].flatMap((previewNext) => [1.6, 390 / 844].map((aspect) => ({ previewNext, aspect }))))(
+    "holds the trailing lens over the top rails with the cat in view, previewNext=$previewNext, aspect $aspect", ({ previewNext, aspect }) => {
+      const spans = guidePaceSpans(route, [{ mode: "walk" }, { mode: "escalator" }, { mode: "walk" }], []);
+      const ride = spans.find((span) => span.mode === "escalator")!;
+      expect(ride.toS - ride.fromS).toBeCloseTo(2 * DROP, 9);
+      const rig = () => {
+        const rigged = Object.assign(cameraStand(), {
+          station: { key: "shinjuku" }, previewNext, catAvatar: true, mode: "guide", lastAvatarPos: new THREE.Vector3(), teleported: false, bodyYaw: 0,
+          camDistance: previewNext ? CAT_SCALE.distance : FOLLOW_CAT_NEXT.distance, pitch: previewNext ? CAT_SCALE.pitch : FOLLOW_CAT.pitch,
+        });
+        rigged.camera.aspect = aspect;
+        rigged.camera.updateProjectionMatrix();
+        rigged.setFov = vi.fn((target: number, snap: boolean, dt: number) => {
+          (Explorer.prototype as unknown as { setFov(target: number, snap: boolean, dt: number): void }).setFov.call(rigged, target, snap, dt);
+        });
+        qa(rigged).startGuide(route, 0, [], spans);
+        return rigged;
+      };
+      const state = rig();
+      const path = state.guide as unknown as { s: number; pts: THREE.Vector3[]; cum: number[] };
+      const axis = path.pts[2]!.clone().sub(path.pts[1]!).normalize();
+      const moveTo = (s: number) => {
+        path.s = s;
+        const { x, y, z } = samplePolyline(path.pts, path.cum, s);
+        state.pos.set(x, y, z);
+      };
+      // As in the GPU sampling: seek 0.2 m before the comb, then ride at 0.5 m/s and 60 Hz.
+      moveTo(ride.fromS - 0.2);
+      place(state, true);
+      const panels = balustrades();
+      const rays = new THREE.Raycaster();
+      const shot = aspect < 1 ? ESCALATOR_SHOT.phone : ESCALATOR_SHOT.desktop;
+      // The steady shaft shot: lens height over the feet and horizontal trail.
+      const steady = previewNext
+        ? { height: 1.24, back: CAT_SCALE.distance * 0.55 + 0.04 }
+        : { height: shot.boom * 0.5 + shot.height, back: shot.boom * Math.cos(Math.PI / 6) };
+      let crestFrames = 0, steadyUnderRail = 0;
+      while (path.s < ride.fromS + 8) {
+        moveTo(path.s + 0.5 / 60);
+        place(state);
+        state.camera.updateMatrixWorld();
+        const boarded = path.s - ride.fromS;
+        if (boarded < 1.4 || boarded > 5) continue;
+        const at = `${boarded.toFixed(2)} m after boarding`;
+        // Negative control: the steady shot held through the crest would sit under the rail tops here.
+        if (state.pos.y + steady.height < railTop(-state.pos.z - steady.back)) steadyUnderRail++;
+        const camera = state.camera.position;
+        const lift = new THREE.Vector3(0, 0.02, 0);
+        const points = {
+          forepaw: state.pos.clone().addScaledVector(axis, 0.15).add(lift),
+          hindpaw: state.pos.clone().addScaledVector(axis, -0.15).add(lift),
+          head: state.pos.clone().addScaledVector(axis, 0.12).add(new THREE.Vector3(0, 0.32, 0)),
+        };
+        for (const [name, point] of Object.entries(points)) {
+          const ndc = point.clone().project(state.camera);
+          expect(Math.abs(ndc.x), `${name} x, ${at}`).toBeLessThan(0.95);
+          expect(Math.abs(ndc.y), `${name} y, ${at}`).toBeLessThan(0.95);
+          expect(ndc.z, `${name} depth, ${at}`).toBeLessThan(1);
+          const toward = point.clone().sub(camera);
+          rays.set(camera, toward.clone().normalize());
+          rays.far = toward.length();
+          expect(rays.intersectObject(panels).length, `${name} sightline through a balustrade, ${at}`).toBe(0);
+        }
+        // While the lens is over the newels, comb and crest, every rail top near it stays below it.
+        const cameraAt = -camera.z;
+        if (cameraAt < -NEWEL_M || cameraAt > 1.2) continue;
+        crestFrames++;
+        let rail = -Infinity;
+        for (let d = cameraAt - 0.5; d <= cameraAt + 1 + 1e-9; d += 0.05) rail = Math.max(rail, railTop(d));
+        expect(camera.y - rail, `rail clearance, ${at}`).toBeGreaterThanOrEqual(0.15);
+        expect(Math.abs(camera.x), `lateral offset, ${at}`).toBeLessThan(0.06);
+      }
+      expect(crestFrames).toBeGreaterThan(60);
+      expect(steadyUnderRail).toBeGreaterThan(0);
+      // Past the crest the steady shaft composition is back: lock, shoulder and height.
+      expect(qa(state).cameraInfo().lock).toBe(1);
+      const offset = state.camera.position.clone().sub(state.pos);
+      if (previewNext) {
+        expect(offset.y).toBeCloseTo(1.24, 3);
+        // The reference rig has the crest correction disabled and rides the identical motion (same start, snap, 60 Hz steps and temporal smoothing),
+        // so the steady shoulder is compared like for like rather than against an instant snapped pose.
+        const reference = rig();
+        (reference as unknown as { escalatorCrest: () => null }).escalatorCrest = () => null;
+        const refPath = reference.guide as unknown as { s: number; pts: THREE.Vector3[]; cum: number[] };
+        const refMoveTo = (s: number) => {
+          refPath.s = s;
+          const { x, y, z } = samplePolyline(refPath.pts, refPath.cum, s);
+          reference.pos.set(x, y, z);
+        };
+        refMoveTo(ride.fromS - 0.2);
+        place(reference, true);
+        while (refPath.s < ride.fromS + 8) {
+          refMoveTo(refPath.s + 0.5 / 60);
+          place(reference);
+        }
+        expect(refPath.s).toBe(path.s);
+        const steadyOffset = reference.camera.position.clone().sub(reference.pos);
+        expect(offset.x).toBeCloseTo(steadyOffset.x, 3);
+        expect(offset.y).toBeCloseTo(steadyOffset.y, 3);
+        expect(Math.abs(offset.x)).toBeGreaterThan(0.05);
+      } else {
+        expect(offset.x).toBeCloseTo(catShoulder(aspect), 3);
+        expect(Math.abs(offset.y - steady.height)).toBeLessThan(0.05);
+      }
+    });
+
+  it("leaves a ride that starts on the treads to the steady shot", () => {
+    const state = Object.assign(cameraStand(), {
+      station: { key: "shinjuku" }, previewNext: true, catAvatar: true, mode: "guide", lastAvatarPos: new THREE.Vector3(), teleported: false, bodyYaw: 0,
+      camDistance: CAT_SCALE.distance, pitch: CAT_SCALE.pitch,
+    });
+    state.camera.aspect = 1.6;
+    const treads = route.slice(1).map((point, i) => ({ ...point, stepIndex: i - 1 }));
+    const spans = guidePaceSpans(treads, [{ mode: "escalator" }, { mode: "walk" }], []);
+    qa(state).startGuide(treads, 0, [], spans);
+    const path = state.guide as unknown as { s: number; pts: THREE.Vector3[]; cum: number[] };
+    path.s = 2.5;
+    const { x, y, z } = samplePolyline(path.pts, path.cum, path.s);
+    state.pos.set(x, y, z);
+    place(state, true);
+    expect(state.camera.position.y - state.pos.y).toBeCloseTo(1.24, 3);
   });
 });

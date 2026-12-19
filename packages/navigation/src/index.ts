@@ -117,6 +117,8 @@ export type RouteFailureReason =
 export interface RouteFailure {
   ok: false;
   reason: RouteFailureReason;
+  /** Set only on a `no_path` whose every route needs a paid-area pass-through (tap in, tap out as a passage). */
+  detail?: "fare_pass_through";
   message: string;
 }
 

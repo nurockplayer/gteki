@@ -26,6 +26,9 @@ describe("layout equivalence", () => {
     // that shell only where a passage crosses it. Includes the merge with main's
     // cornerFills changes (#1170/#1188). #1192 restores the B3 concourse source wall.
     // #1667 fits the Exit 1 shaft enclosure to the B1 partition.
-    expect(digest).toBe("283f4c012004a4096e083451f18f82a285257a61f01502b2e364abbd28637d20");
+    // 2026-12-16 JST: the measured Shinjuku B2 B022 opening moves the physical layout hash only through B2
+    // (previous hash 283f4c01…); no other level changed.
+    // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column (previous hash 60c7c16b…).
+    expect(digest).toBe("fce1156d235acf9b22252506a69f23fd2a8e18d3b42e20a62888be97deaa2521");
   });
 });

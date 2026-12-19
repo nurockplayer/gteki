@@ -2,6 +2,8 @@
 
 Checked 2026-11-03 21:12 JST on `codex/tobu-central-gate`, base `39230047`.
 
+Updated 2026-12-17 JST for the Orange Road split at `or_n`. The gate approach stays at `c_w`.
+
 ## Source and tie
 
 [Toshima's January 2022 underground guide](https://www.city.toshima.lg.jp/documents/17300/undergroundmap_202201.pdf),
@@ -14,8 +16,8 @@ Source authority is the brief's OD-02 A precedent, already recorded as
 
 | POI | What is printed in the figure | Tie / result |
 |---|---|---|
-| `tobu-central-gate-2` | Central Gate 2 is on the north side of Central Passage, west of JR Central Gate 2, beside the Marunouchi Central Passage West Gate; the west hall is labelled 西口（中央）19 | Route to `c_w`, the existing west Central Passage approach at the junction of `c_w__w_c` and `c_w__c_mid`. This is a named-passage **STATION_TIE**, not a surveyed gate opening. |
-| `tobu-central-gate-1` | Central Gate 1 is below the passage, on the Tobu side of the north–south strip between Tobu and JR, with gate marks along the JR side | No connector. The strip is `gap-tobu-jr-link`; its public/transfer status and approach are unresolved. A tie to `c_w` would skip that distinction. |
+| `tobu-central-gate-2` | Central Gate 2 is on the north side of Central Passage, west of JR Central Gate 2, beside the Marunouchi Central Passage West Gate; the west hall is labelled 西口（中央）19 | Route to `c_w`, the existing west Central Passage approach at the junction of `c_w__w_c` and `c_w__or_n`. This is a named-passage **STATION_TIE**, not a surveyed gate opening. |
+| `tobu-central-gate-1` | Central Gate 1 is below the passage, on the Tobu side of the north–south strip between Tobu and JR, with gate marks along the JR side | No connector. Orange Road now has a public route on its eastern side. The western strip and the approach to Gate 1 remain unresolved in `gap-tobu-jr-link`. A tie to `c_w` would skip that distinction. |
 
 The printed passage name and relative gate sides support the Central Gate 2
 approach permitted by this brief. `c_w` is the nearest existing west Central

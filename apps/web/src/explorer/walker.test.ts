@@ -36,6 +36,15 @@ describe("walker", () => {
     expect(samplePolyline(pts, cum, 99)).toMatchObject({ x: 10, z: 10 });
   });
 
+  it("faces the outgoing segment at a repeated start without skipping the first step", () => {
+    const a = { x: -45.93, y: -7.8, z: -178.07 };
+    const pts = [a, a, a, { x: -43.32, y: -7.8, z: -177.32 }];
+    const cum = cumulativeLengths(pts);
+    const { tx, tz } = samplePolyline(pts, cum, 0.01);
+    expect(samplePolyline(pts, cum, 0)).toEqual({ ...a, tx, tz, segment: 0 });
+    expect(samplePolyline([a, a], [0, 0], 0)).toEqual({ ...a, tx: 0, tz: 0, segment: 0 });
+  });
+
   it("computes the shortest signed angle", () => {
     expect(angleDelta(0.1, -0.1)).toBeCloseTo(-0.2);
     expect(angleDelta(Math.PI - 0.1, -Math.PI + 0.1)).toBeCloseTo(0.2);

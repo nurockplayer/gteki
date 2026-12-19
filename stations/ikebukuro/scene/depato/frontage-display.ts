@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import type * as T from "three";
+import { caseFood, caseFoodBoxes, foodSeed } from "./case-food.ts";
 import { retailShell, type depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
 
 type Style = readonly [accent: string, counter: string, trim: string, signature?: "cosmetics" | "arcade" | "concourse" | "attractions" | "observatory" | "accessories", landmarks?: readonly string[]];
@@ -427,6 +428,13 @@ export function buildFrontageDisplay(
       box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, "#ffda9d");
       box(-0.48, 0.815, 0, 0.05, 0.21, caseSpan - 0.06, "#fff2c2");
       box(0.066, 0.699, 0, 0.014, 0.032, caseSpan - 0.06, "#fff5d4");
+      // A food listing (by its own directory category, case-food.ts) shows trays and small pieces in the legacy
+      // rows' instance budget; unknown, non-food and anonymous cases keep the blocks below.
+      const caseKind = tenant ? caseFood(tenant.category) : null;
+      if (caseKind && tenant) {
+        for (const p of caseFoodBoxes(caseKind, foodSeed(tenant.ja), caseSpan, phone)) box(p.dx, p.dy, p.dz, p.w, p.h, p.d, p.color);
+        return;
+      }
       const items = phone ? 4 : 14;
       for (const [dx, shelfY] of [[0.29, 0.57], [-0.16, 0.71]] as const) {
         for (let j = 0; j < items; j++) {

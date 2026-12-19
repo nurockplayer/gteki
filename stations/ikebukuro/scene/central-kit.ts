@@ -1,5 +1,5 @@
 import type * as Three from "three";
-import type { SceneContext } from "@gteki/scene-api";
+import { markAstraShell, type SceneContext } from "@gteki/scene-api";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
 import { prepareRayTrees, raycastObject } from "../../../apps/web/src/explorer/meshBvh.ts";
@@ -25,6 +25,32 @@ const sourceColumn = columnsFile.columns.find(c => c.id === "col_035")!;
 const roundColumn = columnsFile.columns.find(c => c.id === "col_244")!;
 const names = ["column", "column-round", "cove", "lightbox", "shopfront"] as const;
 const deg = Math.PI / 180;
+
+/** A fitted lightbox can retain the centre and normal of its ceiling reservation when a
+ * graph split changes the approach tangent. The c_mid values are the pre-split K2 mount
+ * also reserved by central-look.ts. Keep the current sign's content and width limit. */
+export function centralBandMount(sign: (typeof signSpecs)[number], entry: readonly number[]) {
+  const [floor, ceiling, x = sign.position.x, y = sign.position.y, nx = sign.facing.x, ny = sign.facing.y] = entry;
+  // Angle the bands slightly so their lateral arrows have a clear projection along the concourse.
+  return { floor: floor!, ceiling: ceiling!, x, y, angle: Math.atan2(nx, -ny) + 12 * deg };
+}
+
+const LAMP_NAME = /(?<![a-z0-9])(led|strip|lamp|light|lit|diffuser|emit)/;
+const ALLOY_NAME = /steel|rail|trim|alloy|metal|chrome|stainless|handrail|housing/;
+
+/**
+ * Give a non-emissive opaque finish its own diffuse lift (default lighting is dim). The lift is a stand-in for
+ * light, so the Astra skin must not read it as a lamp: mark the finish as paint or alloy explicitly. Lamp-named
+ * materials keep the skin's own guess.
+ */
+export function liftDiffuse(m: Three.MeshStandardMaterial): void {
+  if (m.emissive.getHex() !== 0) return;
+  m.emissive.copy(m.color);
+  m.emissiveIntensity = .69;
+  const name = m.name.toLowerCase();
+  if (LAMP_NAME.test(name) && !/housing|fixture|frame|case/.test(name)) return;
+  markAstraShell(m, { finish: m.metalness > .5 || ALLOY_NAME.test(name) ? "alloy" : "paint" });
+}
 
 async function install(
   ctx: SceneContext, root: Three.Group, roles: ReadonlyMap<string, Three.Mesh[]>, walkable: Three.Object3D[], env: Three.Texture,
@@ -79,9 +105,8 @@ async function install(
         shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>",
           "#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.58;");
       };
-    } else if (m.emissive.getHex() === 0) {
-      m.emissive.copy(m.color);
-      m.emissiveIntensity = .69;
+    } else {
+      liftDiffuse(m);
     }
   }
 
@@ -152,14 +177,12 @@ async function install(
       add(new THREE.Mesh(wash, ceilingWash), mount);
     }
     for (const [id, entry] of Object.entries(zone.signs)) {
-      const [floor, ceiling, x, y] = entry as [number, number, number?, number?];
       const index = signSpecs.findIndex(s => s.id === id);
       const sign = signSpecs[index]!;
+      const { floor, ceiling, x, y, angle } = centralBandMount(sign, entry);
       const signHeight = (ceiling - floor - 1.90) / (sourceColumn.height - 1.91);
-      const base = at(x ?? sign.position.x, y ?? sign.position.y, floor + 1.90 - 1.91 * signHeight);
-      // Angle the bands slightly so their lateral arrows have a clear projection along the concourse.
-      const matrix = pose(base, yaw(Math.atan2(sign.facing.x, -sign.facing.y) + 12 * deg),
-        sign.maxWidthM / 1.92, signHeight);
+      const base = at(x, y, floor + 1.90 - 1.91 * signHeight);
+      const matrix = pose(base, yaw(angle), sign.maxWidthM / 1.92, signHeight);
       place("lightbox", matrix);
       for (const row of [2 * index, 2 * index + 1]) {
         const face = faces.face(row);

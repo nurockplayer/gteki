@@ -3,7 +3,8 @@ import type { SceneContext } from "@gteki/scene-api";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
-import { buildCrowd, type Lane } from "../crowd.ts";
+import type { buildCrowd } from "../crowd.ts";
+import { buildRetailShoppers, colliderBoxes, boxOf, inBox, retailReservations, retailStretches, storeContact } from "./retail-shoppers.ts";
 import { depatoDirectories, depatoFrontages, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
@@ -318,6 +319,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   let groups:T.Group[]=[], shellGroups:T.Group[]=[], landingGroups:T.Group[]=[], flightGroups:T.Group[]=[], loaded=false;
   let avatar:{x:number;y:number;z:number}|null=null;
   let crowds:(ReturnType<typeof buildCrowd>|null)[]=[];
+  const retailContact=storeContact();
   const retain=<G extends T.BufferGeometry>(g:G)=>{geometries.push(g);return g;};
   const basic=(color:string)=>{const m=new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,fog:false});materials.push(m);return m;};
   const standard=(color:string,roughness:number,emissive=0)=>{
@@ -783,17 +785,12 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());const m=new THREE.Mesh(g,glow);m.name=`retail-lit-${l.floor.level}`;group.add(m);}
       let crowd:ReturnType<typeof buildCrowd>|null=null;
       if(!phone){
-        // Station whole-body people use short, narrow counter-side paths, away from circulation.
-        const lanes:Record<string,Lane>={};
-        const paths=l.counters.filter(({x})=>Math.abs(x-plan.aisleX)>6).map(({x,z,facing},i)=>{
-          const id=`retail-${i}`,px=x+facing*1.3;
-          lanes[id]={stepM:3,left:[0.2],right:[0.2]};
-          return {id,from:`${id}-a`,to:`${id}-b`,verification:"verified",geometry:[{x:px,y:-z+1.3,z:l.y},{x:px,y:-z-1.3,z:l.y}]};
-        }).filter(p=>p.geometry.every(p=>plan.contains([p.x,-p.y])));
-        if(paths.length){
-          crowd=buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),8,envMap!,lanes);
-          group.add(crowd.group);
-        }
+        // Browsing shoppers on the counter-side lanes, one per safe stretch, spaced and clear of circulation (retail-shoppers.ts).
+        const supportPlate=plan.plate(l.floor.level),hole=plaza&&l.index<=3?boxOf(plaza.cutout,2):undefined;
+        crowd=buildRetailShoppers(THREE,retailStretches({counters:l.counters,aisleX:plan.aisleX,y:l.y,cap:8,contains:plan.contains,
+          supports:(x,z)=>supportPlate.contains([x,z])&&(!l.deck||x<l.deck.edgeX)&&!inBox(hole,x,z),
+          obstacles:colliderBoxes(colliders,l.y),...retailReservations(plan,l.floor.level,ctx.bundle)}),envMap??null,retailContact.get);
+        if(crowd)group.add(crowd.group);
       }
       crowds.push(crowd);
       if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());const m=new THREE.Mesh(g,treatment?.palette?standard(treatment.palette.accent,0.5,0.12):bronze);m.name=`retail-frames-${l.floor.level}`;group.add(m);}
@@ -842,7 +839,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+flightGroups.slice(Math.max(i-1,0),i+1).reduce((n,flight)=>n+flight.children.length,0)),font:'GTEki Sign JP',jaCapHeightM:0.15,
       capacity:levels.map(l=>l.capacity)};
   };
-  const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
+  const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];retailContact.dispose();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
   const loadVisuals=guardDepatoLoad(root.name,load,unload);
   const occupies = ({ x, y, z }: NonNullable<typeof avatar>) =>
     plan.contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;

@@ -7,7 +7,7 @@ import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { glbPrimitivePlugin, sceneFromGlbRoles } from "@gteki/scene-api";
 import { enuToRenderer } from "../../../packages/geo/src/index.ts";
 import { contextVisibleAt, dressContext, streetRenderY } from "./context.ts";
-import { assembleCollision } from "./scene.ts";
+import { assembleCollision, createStreetContextGate } from "./scene.ts";
 import { loadN02Overlay, N02_COLORS, N02_GLB, N02_OFFSET_M, N02_RENDER_ORDER } from "./n02_overlay.ts";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -126,11 +126,30 @@ describe("N02 loader", () => {
       expect(mesh.userData.verification).toBe("UNVERIFIED");
     });
     for (const spy of freed) expect(spy).toHaveBeenCalledOnce();
-    for (const [y, fogged, expected] of [[34, true, true], [31.4, true, false], [300, false, false], [34, false, false]] as const) {
-      overlay.setVisible(contextVisibleAt(y, streetRenderY(station.floors), fogged));
+    const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+    world.add(root);
+    const grade = streetRenderY(station.floors), top = new THREE.Vector3(113.5, 32.323, -122.5);
+    let seen: { y: number; fogged: boolean } | null = null;
+    const gate = createStreetContextGate(root, [top], { read: () => seen });
+    const expectOverlay = (show: boolean, expected: boolean) => {
+      overlay.setVisible(show);
       expect(gltf.scene.visible).toBe(expected);
       expect(root.children.includes(gltf.scene)).toBe(expected);
+    };
+    for (const [y, fogged, expected] of [[34, true, true], [31.4, true, false], [300, false, false], [34, false, false]] as const) {
+      camera.position.y = y;
+      world.fog = fogged ? new THREE.Fog(0xb9c4cc, 18, 240) : null;
+      expect(contextVisibleAt(y, grade, fogged)).toBe(expected);
+      expectOverlay(gate.visible(camera, grade), expected);
+      seen = { y, fogged };
+      expectOverlay(gate.visible(undefined, grade), expected);
     }
+    // An exit spawn precedes camera placement. Neither a stale overview nor a stale exit may leak into the next frame.
+    world.fog = new THREE.Fog(0xb9c4cc, 18, 240);
+    camera.position.y = 300;
+    gate.approach(top);
+    expectOverlay(gate.visible(camera, grade), true);
+    expectOverlay(gate.visible(camera, grade), false);
     expect(sceneFromGlbRoles(gltf.scene)).toEqual({ walkable: [], colliders: [], cameraBlockers: [] });
     const fenceCollider = new THREE.Group();
     const collision = assembleCollision(THREE, gltf.scene, { materialFor: () => undefined, enuToRenderer, toRenderer: (x, y, z) => new THREE.Vector3(...enuToRenderer({ x, y, z })), fenceCollider });
@@ -140,8 +159,10 @@ describe("N02 loader", () => {
     const sceneCode = readFileSync(new URL("./scene.ts", import.meta.url), "utf8");
     expect(sceneCode).toContain("const n02Overlay = ctx.previewNext ? null : loadN02Overlay(THREE, ctx, root)");
     expect(sceneCode).toContain("n02Overlay?.setVisible(show && context !== null)");
-    expect(sceneCode).toContain("setContext(ctx.previewNext && camera ? contextVisibleAt(camera.position.y, streetY, (host as THREE_NS.Scene).fog != null)");
-    expect(sceneCode).toContain(": seen !== null && contextVisibleAt(seen.y, streetY, seen.fogged))");
+    expect(sceneCode).toContain("const streetGate = createStreetContextGate(root, streetPoints.filter((_, i) => streetNodes[i]!.kind === \"exit\"), cameraTrack)");
+    expect(sceneCode).toContain("approach: streetGate.approach");
+    expect(sceneCode).toContain("const showStreet = streetGate.visible(camera, grade)");
+    expect(sceneCode).toContain("if (context) setContext(showStreet)");
     expect(sceneCode).toContain("n02Overlay?.dispose()");
     const geometrySpies = parts.map((m) => vi.spyOn(m.geometry, "dispose"));
     const materialSpies = [...new Set(parts.map((m) => m.material as THREE.Material))].map((m) => vi.spyOn(m, "dispose"));

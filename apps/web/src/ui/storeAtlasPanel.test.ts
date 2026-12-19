@@ -136,6 +136,210 @@ describe("directory zones, paid badge and coverage", () => {
   });
 });
 
+describe("published floors without a 3D plate", () => {
+  const store: AtlasStore = {
+    ...stores[0]!,
+    floors: [stores[0]!.floors[2]!],
+    directoryFloors: [
+      { level: "1F", label: { ja: "食品", en: "Food" }, tenants: [{ ja: "駅弁", en: "Bento", paid: true, zone: "A1" }],
+        coverage: "partial", source: "https://example.com/guide", read: "2026-12-01" },
+      stores[0]!.floors[2]!,
+    ],
+  };
+  const button = (sel: string) => panel.el.querySelector<HTMLButtonElement>(sel)!;
+  it("opens the modeled floor, identifies directory tabs and restores 3D after keyboard selection", () => {
+    opts.onDirectoryOnly = vi.fn();
+    opts.onCloseUp = vi.fn();
+    panel.setStores([store]);
+    expect(opts.onSelect).toHaveBeenCalledWith("store-a", "2F");
+    button(".atlas-zoom").click();
+    const active = button(".atlas-chip.active");
+    active.focus();
+    active.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    const first = button(".atlas-chip");
+    expect(document.activeElement).toBe(first);
+    expect(first.getAttribute("aria-label")).toContain("フロアガイドのみ");
+    first.click();
+    expect(panel.directoryOnly).toBe(true);
+    expect(panel.closeUp).toBe(false);
+    expect(opts.onDirectoryOnly).toHaveBeenCalledWith("store-a");
+    expect(panel.el.querySelector(".atlas-actions .atlas-directory-only")?.textContent).toBe("フロアガイドのみ");
+    for (const sel of [".atlas-inside", ".atlas-zoom"]) {
+      expect(button(sel).disabled).toBe(true);
+      button(sel).click();
+    }
+    expect(opts.onInside).not.toHaveBeenCalled();
+    expect(opts.onCloseUp).toHaveBeenCalledTimes(1);
+    expect(opts.onSelect).toHaveBeenCalledTimes(1);
+    button(".atlas-access").click();
+    expect(opts.onAccess).toHaveBeenCalledWith("store-a");
+    panel.closeAccess();
+    expect(panel.directoryOnly).toBe(true);
+    button('.atlas-chip[data-level="2F"]').click();
+    expect(panel.directoryOnly).toBe(false);
+    expect(button(".atlas-zoom").disabled).toBe(false);
+    button(".atlas-inside").click();
+    expect(opts.onInside).toHaveBeenCalledWith("store-a", "2F");
+    expect(opts.onSelect).toHaveBeenCalledTimes(2);
+  });
+
+  it("selects a listing with its own source and restrictions and routes only to the verified exit", () => {
+    opts.onDirectoryOnly = vi.fn();
+    panel.setStores([store]);
+    panel.setLang("en");
+    const find = panel.el.querySelector<HTMLInputElement>(".atlas-find")!;
+    find.value = "bento";
+    find.dispatchEvent(new Event("input"));
+    const hit = button(".atlas-hit");
+    expect(hit.textContent).toContain("Directory only");
+    hit.click();
+    expect(panel.selection).toEqual({ storeId: "store-a", level: "1F" });
+    expect(document.activeElement).toBe(button(".atlas-chip.active"));
+    expect(panel.el.querySelector(".atlas-tenant.is-hit .atlas-paid")?.textContent).toBe("Inside gates");
+    expect(panel.el.querySelector(".atlas-zone")?.textContent).toBe("A1");
+    expect(panel.el.querySelector(".atlas-coverage")?.textContent).toContain("partial");
+    expect(panel.el.querySelector(".atlas-source-link")?.getAttribute("href")).toBe("https://example.com/guide");
+    expect(panel.el.querySelector(".atlas-disclosure")?.textContent).toContain("station exit");
+    expect(opts.onSelect).toHaveBeenCalledTimes(1);
+    expect(opts.onDirectoryOnly).toHaveBeenCalledTimes(1);
+    expect(opts.onRoute).not.toHaveBeenCalled();
+    button(".atlas-route").click();
+    expect(opts.onRoute).toHaveBeenCalledWith("poi:exit:9");
+  });
+  it("keeps the annex search hit, keyboard focus and 3D controls separate from the main B1", () => {
+    const main = {
+      ...floor("B1", -5, []), source: "https://example.com/main", coverage: "complete" as const,
+      tenants: [{ ja: "本館書店", en: "Main Books", paid: true }],
+    };
+    const shops: AtlasStore = {
+      ...store, floors: [main],
+      directoryFloors: [
+        { level: main.level, label: main.label, source: main.source, tenants: main.tenants, coverage: main.coverage },
+        { level: "B1", label: { ja: "別館 書店", en: "Annex bookstore" }, source: "https://example.com/annex",
+          coverage: "partial", tenants: [{ ja: "別館書店", en: "Side Books" }] },
+      ],
+    };
+    opts.onDirectoryOnly = vi.fn();
+    opts.onCloseUp = vi.fn();
+    panel.setStores([shops]);
+    button(".atlas-zoom").click();
+    const find = panel.el.querySelector<HTMLInputElement>(".atlas-find")!;
+    find.value = "books";
+    find.dispatchEvent(new Event("input"));
+    const hits = [...panel.el.querySelectorAll<HTMLButtonElement>(".atlas-hit")];
+    expect(hits.map((hit) => hit.querySelector(".atlas-hit-level")?.textContent)).toEqual(["B1", "別館 B1"]);
+    expect(hits[0]!.querySelector(".atlas-paid")).not.toBeNull();
+    expect(hits[0]!.querySelector(".atlas-directory-only")).toBeNull();
+    expect(hits[1]!.querySelector(".atlas-directory-only")).not.toBeNull();
+    hits[1]!.click();
+    expect(panel.selection).toEqual({ storeId: "store-a", level: "B1" });
+    expect(panel.directoryOnly).toBe(true);
+    expect(panel.closeUp).toBe(false);
+    expect(panel.el.querySelectorAll('.atlas-chip[aria-pressed="true"]')).toHaveLength(1);
+    expect(document.activeElement).toBe(button('.atlas-chip[data-row="1"]'));
+    expect(panel.el.querySelector(".atlas-tenant.is-hit")?.textContent).toContain("別館書店");
+    expect(panel.el.querySelector(".atlas-paid")).toBeNull();
+    expect(panel.el.querySelector(".atlas-coverage")?.textContent).toContain("一部のみ");
+    expect(panel.el.querySelector(".atlas-source-link")?.getAttribute("href")).toBe("https://example.com/annex");
+    panel.setLang("en");
+    expect(document.activeElement).toBe(button(".atlas-chip.active"));
+    expect(button(".atlas-chip.active").textContent).toBe("Annex B1");
+    for (const sel of [".atlas-inside", ".atlas-zoom"]) button(sel).click();
+    expect(opts.onSelect).toHaveBeenCalledTimes(1);
+    expect(opts.onInside).not.toHaveBeenCalled();
+    expect(opts.onCloseUp).toHaveBeenCalledTimes(1);
+    const move = (key: string) => {
+      button(".atlas-chip.active").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      (document.activeElement as HTMLButtonElement).click();
+    };
+    move("ArrowLeft");
+    expect(panel.directoryOnly).toBe(false);
+    expect(panel.el.querySelector(".atlas-paid")?.textContent).toBe("Inside gates");
+    expect(panel.el.querySelector(".atlas-tenant.is-hit")).toBeNull();
+    expect(panel.el.querySelector(".atlas-source-link")?.getAttribute("href")).toBe("https://example.com/main");
+    expect(button(".atlas-zoom").disabled).toBe(false);
+    move("ArrowRight");
+    expect(panel.directoryOnly).toBe(true);
+    expect(document.activeElement).toBe(button('.atlas-chip[data-row="1"]'));
+    expect(opts.onDirectoryOnly).toHaveBeenCalledTimes(2);
+    expect(opts.onSelect).toHaveBeenCalledTimes(2);
+  });
+
+});
+
+describe("annex rows keep the main building's access to itself", () => {
+  // Fixture shaped like Seibu: a modeled main 1F, a main directory-only B1 and an annex 1F row. Names are not shipped data.
+  const main1F = floor("1F", 0, [{ ja: "ブランドエー", en: "Brand A" }]);
+  const shop = (exitPoiId: string | null): AtlasStore => ({
+    id: "store-s", poiId: "poi:s", name: { ja: "百貨店S", en: "Store S" }, exitPoiId, floors: [main1F],
+    directoryFloors: [
+      { level: "B1", label: { ja: "食品", en: "Food" }, tenants: [{ ja: "駅弁", en: "Bento" }] }, main1F,
+      { level: "1F", label: { ja: "別館 雑貨", en: "Annex goods" }, tenants: [{ ja: "別館雑貨", en: "Annex Goods" }] },
+    ],
+  });
+  const q = <T extends HTMLElement>(sel: string) => panel.el.querySelector<T>(sel)!;
+  const move = (key: string) => {
+    const chip = q<HTMLButtonElement>(".atlas-chip.active");
+    chip.focus();
+    chip.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    (document.activeElement as HTMLButtonElement).click();
+  };
+  const offered = () => [q(".atlas-access").hidden, q<HTMLButtonElement>(".atlas-access").disabled, q(".atlas-route").hidden, q(".atlas-exit-note").hidden];
+
+  it("hides the entrance and exit actions on an annex row, says why in JA/EN, and restores them on the main rows", () => {
+    opts.onDirectoryOnly = vi.fn();
+    panel.setStores([shop("poi:exit:9")]);
+    expect(offered()).toEqual([false, false, false, true]);
+    move("ArrowRight");
+    expect(panel.directoryOnly).toBe(true);
+    expect(offered()).toEqual([true, true, true, false]);
+    expect(q(".atlas-exit-note").textContent).toBe("別館の入口位置は未確認のため、入口・ルートは表示していません。");
+    expect(q(".atlas-live").textContent).toContain("別館の入口位置は未確認");
+    expect(panel.el.querySelector(".atlas-actions .atlas-directory-only")).not.toBeNull();
+    q<HTMLButtonElement>(".atlas-access").click();
+    q<HTMLButtonElement>(".atlas-route").click();
+    expect(opts.onAccess).not.toHaveBeenCalled();
+    expect(opts.onRoute).not.toHaveBeenCalled();
+    expect(panel.accessOpen).toBe(false);
+    expect(opts.onDirectoryOnly).toHaveBeenCalledWith("store-s");
+    panel.setLang("en");
+    expect(q(".atlas-exit-note").textContent).toBe("Annex entrance locations are unverified, so no entrances or route are shown.");
+    expect(document.activeElement).toBe(q(".atlas-chip.active"));
+    move("ArrowLeft");
+    expect(offered()).toEqual([false, false, false, true]);
+    move("ArrowLeft");
+    // The main building's own directory-only row keeps its entrances and exit route.
+    expect(panel.directoryOnly).toBe(true);
+    expect(offered()).toEqual([false, false, false, true]);
+    q<HTMLButtonElement>(".atlas-route").click();
+    expect(opts.onRoute).toHaveBeenCalledWith("poi:exit:9");
+    q<HTMLButtonElement>(".atlas-access").click();
+    expect(opts.onAccess).toHaveBeenCalledWith("store-s");
+  });
+
+  it("drops a late entrance answer and the gate on an annex row, and offers the gate again after a reload", () => {
+    const gate = { name: { ja: "JR 南改札", en: "JR South Gate" }, source: "https://example.com/official", advice: { ja: "南改札から。", en: "From the South Gate." } };
+    opts.gate = vi.fn(() => gate);
+    opts.onGate = vi.fn<(storeId: string) => void>();
+    panel.setStores([shop(null)]);
+    expect(q(".atlas-exit-note").textContent).toContain("JR 南改札");
+    q<HTMLButtonElement>(".atlas-access").click();
+    expect(opts.onAccess).toHaveBeenCalledTimes(1);
+    q(".atlas-access-card").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    move("ArrowRight");
+    panel.setAccess({ doors: [{ level: "1F", name: { ja: "本館入口", en: "Main door" } }] });
+    expect(panel.accessOpen).toBe(false);
+    expect(q(".atlas-access-card").hidden).toBe(true);
+    expect(panel.el.querySelector(".atlas-door, .atlas-gate-route")).toBeNull();
+    expect(q(".atlas-exit-note").textContent).toContain("別館の入口位置は未確認");
+    expect(q(".atlas-exit-note").textContent).not.toContain("南改札");
+    expect(opts.onGate).not.toHaveBeenCalled();
+    panel.setStores([shop(null)]);
+    expect(offered()).toEqual([false, false, true, false]);
+    expect(q(".atlas-exit-note").textContent).toContain("JR 南改札");
+  });
+});
+
 describe("StoreAtlasPanel", () => {
   it("loads, then selects the first store at 1F with an active chip", () => {
     expect(panel.el.dataset.state).toBe("loading");
@@ -406,6 +610,198 @@ describe("official gate action in the entrance card", () => {
     panel.setAccess(null);
     expect(panel.el.querySelector(".atlas-gate-route")).toBeNull();
     expect(q(".atlas-access-legend").textContent).toContain("出口9");
+  });
+});
+
+describe("choosing among several official gates", () => {
+  const q = <T extends HTMLElement>(sel: string) => panel.el.querySelector<T>(sel)!;
+  // Fixture gates for store-b only (an unmapped store); ids and names are not shipped data.
+  const opt = (poiId: string, ja: string, en: string) => ({ poiId, name: { ja, en }, source: `https://example.com/${poiId}`, advice: { ja: `${ja}から。`, en: `From the ${en}.` } });
+  const north = opt("poi:gate:n", "北改札", "North Gate"), south = opt("poi:gate:s", "南改札", "South Gate");
+  let list: ReturnType<typeof opt>[];
+  let onGate: Mock<(storeId: string, poiId?: string) => void>;
+  const open = (pick = true) => {
+    list = [north, south];
+    onGate = vi.fn();
+    opts.gate = vi.fn((id: string) => (id === "store-b" ? north : null));
+    opts.gateOptions = vi.fn((id: string) => (id === "store-b" ? list : []));
+    opts.onGate = onGate;
+    panel.el.remove();
+    panel = new StoreAtlasPanel(opts);
+    document.body.append(panel.el);
+    panel.setStores(stores);
+    const select = q<HTMLSelectElement>("select.atlas-store");
+    select.value = "store-b";
+    select.dispatchEvent(new Event("change"));
+    if (pick) q<HTMLButtonElement>(".atlas-access").click();
+  };
+  const choose = (poiId: string) => {
+    const pick = q<HTMLSelectElement>(".atlas-gate-pick");
+    pick.value = poiId;
+    pick.dispatchEvent(new Event("change"));
+  };
+
+  it("offers a labelled select above the one button, plans only on click and passes the chosen gate id", () => {
+    open(false);
+    expect(q(".atlas-exit-note").textContent).toContain("改札（2か所）");
+    q<HTMLButtonElement>(".atlas-access").click();
+    const box = q(".atlas-gate");
+    expect(box.firstElementChild?.classList.contains("atlas-gate-pick-row")).toBe(true);
+    expect(box.querySelector(".atlas-gate-pick-row + .atlas-gate-route")).not.toBeNull();
+    expect(q<HTMLLabelElement>(".atlas-gate-pick-label").htmlFor).toBe(q(".atlas-gate-pick").id);
+    expect([...q<HTMLSelectElement>(".atlas-gate-pick").options].map((o) => o.textContent)).toEqual(["北改札", "南改札"]);
+    expect(q(".atlas-gate-route").textContent).toBe("北改札まで");
+    q<HTMLSelectElement>(".atlas-gate-pick").focus();
+    choose("poi:gate:s");
+    expect(onGate).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(q(".atlas-gate-pick"));
+    expect(q<HTMLSelectElement>(".atlas-gate-pick").value).toBe("poi:gate:s");
+    expect(q(".atlas-gate-route").textContent).toBe("南改札まで");
+    expect(q(".atlas-gate-note").textContent).toContain("南改札までの駅構内ルート");
+    panel.setAccess(null);
+    expect(q(".atlas-gate-advice").textContent).toBe("南改札から。");
+    expect(q(".atlas-access-legend").textContent).toContain("「南改札まで」");
+    panel.setLang("en");
+    expect(q(".atlas-gate-pick-label").textContent).toBe("Choose a gate");
+    expect(q(".atlas-gate-route").textContent).toBe("To South Gate (gate only)");
+    q<HTMLButtonElement>(".atlas-gate-route").click();
+    expect(onGate).toHaveBeenCalledExactlyOnceWith("store-b", "poi:gate:s");
+    expect(opts.onRoute).not.toHaveBeenCalled();
+  });
+
+  it("keeps the pick from loading to ready only, and clears it when the card closes or the store changes", () => {
+    open();
+    choose("poi:gate:s");
+    panel.setAccess(null);
+    expect(q<HTMLSelectElement>(".atlas-gate-pick").value).toBe("poi:gate:s");
+    panel.setAccess(null);
+    expect(q<HTMLSelectElement>(".atlas-gate-pick").value).toBe("poi:gate:n");
+    choose("poi:gate:s");
+    q<HTMLButtonElement>(".atlas-access-close").click();
+    q<HTMLButtonElement>(".atlas-access").click();
+    expect(q<HTMLSelectElement>(".atlas-gate-pick").value).toBe("poi:gate:n");
+    choose("poi:gate:s");
+    panel.setStores(stores);
+    const select = q<HTMLSelectElement>("select.atlas-store");
+    select.value = "store-b";
+    select.dispatchEvent(new Event("change"));
+    q<HTMLButtonElement>(".atlas-access").click();
+    expect(q<HTMLSelectElement>(".atlas-gate-pick").value).toBe("poi:gate:n");
+  });
+
+  it("never routes a detached button or a gate the options no longer resolve to", () => {
+    open();
+    const first = q<HTMLButtonElement>(".atlas-gate-route");
+    // Reordered options without a re-render: the button still names North, the default is now South.
+    list = [south, north];
+    first.click();
+    expect(onGate).not.toHaveBeenCalled();
+    choose("poi:gate:s");
+    first.click();
+    expect(first.isConnected).toBe(false);
+    expect(onGate).not.toHaveBeenCalled();
+    // The picked gate disappears: the card asks for a new choice instead of falling back to another gate.
+    list = [north];
+    panel.setLang("en");
+    const go = q<HTMLButtonElement>(".atlas-gate-route");
+    expect(go.disabled).toBe(true);
+    expect(go.textContent).toBe("Choose the gate again");
+    expect(q<HTMLSelectElement>(".atlas-gate-pick").value).toBe("");
+    go.disabled = false;
+    go.click();
+    expect(onGate).not.toHaveBeenCalled();
+    choose("poi:gate:n");
+    q<HTMLButtonElement>(".atlas-gate-route").click();
+    expect(onGate).toHaveBeenCalledExactlyOnceWith("store-b", "poi:gate:n");
+  });
+
+  it("shows no select for one option but passes its id, and falls back to the single-gate contract on a bad list", () => {
+    open(false);
+    list = [south];
+    q<HTMLButtonElement>(".atlas-access").click();
+    expect(panel.el.querySelector(".atlas-gate-pick")).toBeNull();
+    q<HTMLButtonElement>(".atlas-gate-route").click();
+    expect(onGate).toHaveBeenLastCalledWith("store-b", "poi:gate:s");
+    list = [south, { ...north, poiId: "poi:gate:s" }];
+    panel.setLang("en");
+    expect(panel.el.querySelector(".atlas-gate-pick")).toBeNull();
+    expect(q(".atlas-gate-route").textContent).toBe("To North Gate (gate only)");
+    q<HTMLButtonElement>(".atlas-gate-route").click();
+    expect(onGate).toHaveBeenLastCalledWith("store-b");
+    expect(onGate.mock.lastCall).toHaveLength(1);
+  });
+});
+
+describe("returning from a floor interior", () => {
+  const q = <T extends HTMLElement>(sel: string) => panel.el.querySelector<T>(sel)!;
+  const search = (text: string) => {
+    const find = q<HTMLInputElement>(".atlas-find");
+    find.value = text;
+    find.dispatchEvent(new Event("input"));
+  };
+
+  it("selects the modeled floor through onSelect, clears the search and mark, and keeps close-up, store and focus", () => {
+    opts.onCloseUp = vi.fn();
+    panel.setStores(stores);
+    q<HTMLButtonElement>(".atlas-zoom").click();
+    search("brand b");
+    q<HTMLButtonElement>('.atlas-hit[data-level="3F"]').click();
+    expect(q(".atlas-tenant.is-hit")).not.toBeNull();
+    search("brand");
+    const close = q<HTMLButtonElement>(".atlas-close");
+    close.focus();
+    opts.onSelect.mockClear();
+    panel.returnFromInterior("store-a", "B1");
+    expect(opts.onSelect).toHaveBeenCalledExactlyOnceWith("store-a", "B1");
+    expect(panel.selection).toEqual({ storeId: "store-a", level: "B1" });
+    expect(panel.closeUp).toBe(true);
+    expect(q<HTMLInputElement>(".atlas-find").value).toBe("");
+    expect(panel.el.querySelector(".atlas-hits, .atlas-tenant.is-hit")).toBeNull();
+    expect(q(".atlas-chip.active").dataset.level).toBe("B1");
+    expect(document.activeElement).toBe(close);
+    // The same floor again re-frames nothing.
+    panel.returnFromInterior("store-a", "B1");
+    expect(opts.onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores another store, an unknown or unmodeled level, an open card and a panel not ready", () => {
+    const [b1, f1, f2, f3] = stores[0]!.floors as [AtlasFloor, AtlasFloor, AtlasFloor, AtlasFloor];
+    const only: AtlasStore = { ...stores[0]!, floors: [f1, f2, f3], directoryFloors: [b1, f1, { ...f2, label: { ja: "雑貨", en: "Goods" } }, f3] };
+    panel.setStores([only, stores[1]!]);
+    opts.onSelect.mockClear();
+    panel.returnFromInterior("store-b", "2F");
+    panel.returnFromInterior("store-a", "9F");
+    // B1 has no model; the 2F plate is labelled differently from its directory row (a mismatched model).
+    panel.returnFromInterior("store-a", "B1");
+    panel.returnFromInterior("store-a", "2F");
+    q<HTMLButtonElement>(".atlas-access").click();
+    panel.returnFromInterior("store-a", "3F");
+    q<HTMLButtonElement>(".atlas-access-close").click();
+    panel.setLoading();
+    panel.returnFromInterior("store-a", "3F");
+    expect(opts.onSelect).not.toHaveBeenCalled();
+    expect(panel.selection).toEqual({ storeId: "store-a", level: "1F" });
+  });
+
+  it("ignores a return while an annex or directory-only row is selected, and never lands on the annex", () => {
+    opts.onDirectoryOnly = vi.fn();
+    const main1F = floor("1F", 0, []), main2F = floor("2F", 4, []);
+    const shop: AtlasStore = { id: "store-s", poiId: "poi:s", name: { ja: "百貨店S", en: "Store S" }, exitPoiId: null, floors: [main1F, main2F],
+      directoryFloors: [{ level: "B1", label: { ja: "食品", en: "Food" }, tenants: [] }, main1F, main2F,
+        { level: "2F", label: { ja: "別館 雑貨", en: "Annex goods" }, tenants: [] }] };
+    panel.setStores([shop]);
+    opts.onSelect.mockClear();
+    for (const row of ["3", "0"]) {
+      q<HTMLButtonElement>(`.atlas-chip[data-row="${row}"]`).click();
+      expect(panel.directoryOnly).toBe(true);
+      panel.returnFromInterior("store-s", "1F");
+      expect(opts.onSelect).not.toHaveBeenCalled();
+    }
+    q<HTMLButtonElement>('.atlas-chip[data-row="1"]').click();
+    opts.onSelect.mockClear();
+    panel.returnFromInterior("store-s", "2F");
+    expect(opts.onSelect).toHaveBeenCalledExactlyOnceWith("store-s", "2F");
+    expect(q(".atlas-chip.active").dataset.row).toBe("2");
   });
 });
 

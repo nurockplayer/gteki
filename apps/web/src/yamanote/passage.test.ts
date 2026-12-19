@@ -118,6 +118,14 @@ for (const station of ["ikebukuro", "shinjuku"] as const)
       expect(free(0, p.bottom - hallLength)).toBe(false);
       expect(free(hallHalf, p.bottom - 20)).toBe(false);
     });
+    it("walks both ways between the rally platform and the public gate on B1", () => {
+      expect(free(p.meeting.x, p.meeting.z)).toBe(true);
+      expect(p.height(p.meeting.z, p.meeting.x)).toBeCloseTo(-drop);
+      expect(p.meeting.z).toBeLessThan(p.gates - 1);
+      expect(p.meeting.z).toBeGreaterThan(p.bottom - wing.readers + 1);
+      expectClearPath(new Vector3(width / 2 - 2.18, 0, 13.22), p.meeting);
+      expectClearPath(p.meeting, new Vector3(.5, 0, p.lip + 5.35));
+    });
     it("walks around every showcase into the shop and back out", () => {
       for (const side of [-1, 1])
         for (const row of shopRows) {

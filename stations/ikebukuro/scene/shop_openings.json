@@ -220,9 +220,9 @@
    "width": 1.528,
    "centre": [-71.358, 142.552, 27.91],
    "normal_deg": 246.72,
-   "faces_walk": true,
-   "nearest_edge": "w_c__w_n",
-   "edge_distance_m": 37.603
+   "faces_walk": false,
+   "nearest_edge": "n_20c__x20cf",
+   "edge_distance_m": 37.53
   },
   {
    "type": "Door",
@@ -234,8 +234,8 @@
    "centre": [-70.739, -52.763, 27.58],
    "normal_deg": 70.88,
    "faces_walk": true,
-   "nearest_edge": "sp_m__sw_h",
-   "edge_distance_m": 12.963
+   "nearest_edge": "sp_m__or_s",
+   "edge_distance_m": 12.763
   },
   {
    "type": "Door",
@@ -246,9 +246,9 @@
    "width": 1.529,
    "centre": [-69.132, 141.595, 27.91],
    "normal_deg": 246.74,
-   "faces_walk": true,
-   "nearest_edge": "w_c__w_n",
-   "edge_distance_m": 39.989
+   "faces_walk": false,
+   "nearest_edge": "n_20c__x20cf",
+   "edge_distance_m": 37.317
   },
   {
    "type": "Door",
@@ -272,9 +272,9 @@
    "width": 1.528,
    "centre": [-66.348, 140.398, 27.91],
    "normal_deg": 246.72,
-   "faces_walk": true,
-   "nearest_edge": "w_c__w_n",
-   "edge_distance_m": 42.98
+   "faces_walk": false,
+   "nearest_edge": "n_20c__x20cf",
+   "edge_distance_m": 37.27
   },
   {
    "type": "Door",
@@ -286,8 +286,8 @@
    "centre": [-63.818, 139.31, 27.91],
    "normal_deg": 246.74,
    "faces_walk": true,
-   "nearest_edge": "c_w__w_c",
-   "edge_distance_m": 44.41
+   "nearest_edge": "n_west__c_w",
+   "edge_distance_m": 36.327
   },
   {
    "type": "Door",
@@ -299,8 +299,8 @@
    "centre": [-61.299, 138.227, 27.91],
    "normal_deg": 246.72,
    "faces_walk": true,
-   "nearest_edge": "c_w__w_c",
-   "edge_distance_m": 44.639
+   "nearest_edge": "n_west__c_w",
+   "edge_distance_m": 33.589
   },
   {
    "type": "Door",
@@ -519,9 +519,9 @@
    "width": 1.931,
    "centre": [60.673, 122.496, 28.482],
    "normal_deg": 66.73,
-   "faces_walk": false,
-   "nearest_edge": "n_h__n_c",
-   "edge_distance_m": 10.871
+   "faces_walk": true,
+   "nearest_edge": "n_h__n_top",
+   "edge_distance_m": 1.649
   },
   {
    "type": "Door",
@@ -1351,9 +1351,9 @@
    "width": 0.128,
    "centre": [13.97, 142.347, 28.678],
    "normal_deg": 141.34,
-   "faces_walk": false,
-   "nearest_edge": "c_n__n_h",
-   "edge_distance_m": 59.736
+   "faces_walk": true,
+   "nearest_edge": "n_west__c_w",
+   "edge_distance_m": 32.012
   },
   {
    "type": "Window",
@@ -1364,9 +1364,9 @@
    "width": 0.128,
    "centre": [14.061, 142.435, 28.678],
    "normal_deg": 127.05,
-   "faces_walk": false,
-   "nearest_edge": "c_n__n_h",
-   "edge_distance_m": 59.7
+   "faces_walk": true,
+   "nearest_edge": "n_west__c_w",
+   "edge_distance_m": 32.055
   },
   {
    "type": "Window",
@@ -1377,9 +1377,9 @@
    "width": 0.128,
    "centre": [14.171, 142.499, 28.678],
    "normal_deg": 112.96,
-   "faces_walk": false,
-   "nearest_edge": "c_n__n_h",
-   "edge_distance_m": 59.636
+   "faces_walk": true,
+   "nearest_edge": "n_west__c_w",
+   "edge_distance_m": 32.125
   },
   {
    "type": "Window",
@@ -1390,9 +1390,9 @@
    "width": 0.127,
    "centre": [14.293, 142.534, 28.678],
    "normal_deg": 98.58,
-   "faces_walk": false,
-   "nearest_edge": "c_n__n_h",
-   "edge_distance_m": 59.547
+   "faces_walk": true,
+   "nearest_edge": "n_west__c_w",
+   "edge_distance_m": 32.219
   },
   {
    "type": "Window",
@@ -1403,9 +1403,9 @@
    "width": 0.128,
    "centre": [14.419, 142.537, 28.678],
    "normal_deg": 84.6,
-   "faces_walk": false,
-   "nearest_edge": "c_n__n_h",
-   "edge_distance_m": 59.439
+   "faces_walk": true,
+   "nearest_edge": "n_west__c_w",
+   "edge_distance_m": 32.331
   },
   {
    "type": "Window",
@@ -1416,9 +1416,9 @@
    "width": 1.579,
    "centre": [15.21, 142.222, 28.678],
    "normal_deg": 66.99,
-   "faces_walk": false,
-   "nearest_edge": "c_n__n_h",
-   "edge_distance_m": 58.597
+   "faces_walk": true,
+   "nearest_edge": "n_west__c_w",
+   "edge_distance_m": 33.178
   },
   {
    "type": "Window",
@@ -1676,9 +1676,9 @@
    "width": 1.076,
    "centre": [57.458, 123.879, 29.476],
    "normal_deg": 66.75,
-   "faces_walk": false,
-   "nearest_edge": "c_e1__c_n",
-   "edge_distance_m": 82.676
+   "faces_walk": true,
+   "nearest_edge": "n_h__n_top",
+   "edge_distance_m": 2.944
   },
   {
    "type": "Window",
@@ -1689,9 +1689,9 @@
    "width": 0.946,
    "centre": [59.352, 123.064, 28.526],
    "normal_deg": 66.71,
-   "faces_walk": false,
-   "nearest_edge": "c_n__n_h",
-   "edge_distance_m": 12.062
+   "faces_walk": true,
+   "nearest_edge": "n_h__n_top",
+   "edge_distance_m": 2.181
   },
   {
    "type": "Window",
@@ -1715,9 +1715,9 @@
    "width": 1.982,
    "centre": [62.471, 121.723, 28.462],
    "normal_deg": 66.75,
-   "faces_walk": false,
-   "nearest_edge": "n_h__n_c",
-   "edge_distance_m": 9.254
+   "faces_walk": true,
+   "nearest_edge": "n_h__n_top",
+   "edge_distance_m": 0.924
   },
   {
    "type": "Window",
@@ -1729,8 +1729,8 @@
    "centre": [63.384, 119.331, 29.418],
    "normal_deg": 336.73,
    "faces_walk": true,
-   "nearest_edge": "n_h__n_c",
-   "edge_distance_m": 6.746
+   "nearest_edge": "n_h__n_top",
+   "edge_distance_m": 1.096
   },
   {
    "type": "Window",
@@ -1742,8 +1742,8 @@
    "centre": [63.579, 120.788, 29.418],
    "normal_deg": 20.02,
    "faces_walk": true,
-   "nearest_edge": "n_h__n_c",
-   "edge_distance_m": 7.871
+   "nearest_edge": "n_h__n_top",
+   "edge_distance_m": 0.573
   },
   {
    "type": "Window",

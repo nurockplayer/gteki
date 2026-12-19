@@ -29,7 +29,8 @@ describe("prepared layout bake (#1317, J2)", () => {
     const encoded = encodeLayoutSnapshot({ layout: hit.layout, protection: hit.protection });
     expect(encoded).toBe(encodeLayoutSnapshot({ layout: fresh.layout, protection: fresh.protection }));
     const tables = JSON.parse(encoded);
-    expect(tables.references).toHaveLength(3220);
+    // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column: +14 references (3,220 -> 3,234).
+    expect(tables.references).toHaveLength(3234);
     expect(tables.negativeZeros).toHaveLength(5);
     expect(tables.undefineds).toHaveLength(447);
     expect(tables.maps).toHaveLength(1);

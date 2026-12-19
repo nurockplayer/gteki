@@ -10,7 +10,7 @@
 // treats the real graph under a changed fact; they are not claims about the real station.
 //
 // Not applicable to Ikebukuro, so no case here (premise asserted in "matrix rows that do not apply"):
-//  - fare-paid boundary: all 67 edges are paid=false / crossesFareBoundary=false (fare-paid concourses are not modelled);
+//  - fare-paid boundary: all 82 edges are paid=false / crossesFareBoundary=false (fare-paid concourses are not modelled);
 //  - cross-operator: every floor belongs to the single operator "public".
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -92,6 +92,44 @@ describe("shortest path", () => {
     expect(pairs).toBeGreaterThan(900);
   });
 
+  it("connects the opposing 25 and 26 flights only via the surveyed B1 junction", () => {
+    const unpaid = { fare: "unpaid_only", stepFree: false } as const;
+    const poi = (id: string) => bundle.pois.find(p => p.id === id)!;
+    const top = { x: 113.5, y: 122.5, z: 32.323 };
+    expect(poi("exit-25")).toMatchObject({ paid: false, floorId: "street", connectorNodeIds: ["x25"], displayPosition: top });
+    expect(bundle.nodes.find(n => n.id === "x25")).toMatchObject({ kind: "exit", floorId: "street", position: top });
+    const north = edgeOf(bundle, "ne_j__x25"), south = edgeOf(bundle, "ne_j__x26");
+    expect(north).toMatchObject({
+      from: "ne_j", to: "x25", mode: "stairs", direction: "both", steps: true, wheelchair: false,
+      hours: null, verification: "verified", geometryEvidence: { sourceIds: ["plateau-ubld-13116"] },
+      accessEvidence: { sourceIds: ["toshima-underground-guide-2022"] },
+    });
+    expect(north.geometry?.at(-1)).toEqual(top);
+    // PLATEAU lower edges of both flights, within one 0.5 m routing cell of the first rising samples.
+    const junction = { x: 110, y: 108, z: 26.24 };
+    for (const [edge, x, y] of [[north, 110.0815, 111.4955], [south, 106.6315, 102.0145]] as const) {
+      const path = edge.geometry ?? [];
+      expect(path[0]).toEqual(junction);
+      const first = path.find(p => p.z !== null && p.z > junction.z)!;
+      expect(Math.hypot(first.x - x, first.y - y), edge.id).toBeLessThan(0.5);
+      expect(Math.sign(path.at(-1)!.y - junction.y)).toBe(edge === north ? 1 : -1);
+    }
+    for (const [a, b] of [["25", "26"], ["26", "25"]] as const) {
+      const from = { kind: "poi", poi: poi("exit-" + a) } as const, to = poi("exit-" + b);
+      const trip = routeBetween(router, from, to, unpaid);
+      if (!trip.ok) throw new Error(trip.message);
+      expect(trip.nodeIds).toEqual(["x" + a, "ne_j", "x" + b]);
+      expect(trip.steps.map(s => [s.mode, s.fromFloorId, s.toFloorId])).toEqual([["stairs", "street", "b1"], ["stairs", "b1", "street"]]);
+      expect(trip.crossesFareBoundary).toBe(false);
+      expect(trip.unknowns.find(u => u.kind === "hours")?.edgeIds).toContain(north.id);
+      expect(routeBetween(router, from, to, { ...unpaid, stepFree: true })).toMatchObject({ ok: false, reason: "no_path" });
+      expect(routeBetween(router, from, to, { ...unpaid, hours: "require_known" }).ok).toBe(false);
+    }
+    // The opposite-side passage at 24 has no surveyed connector to either flight.
+    expect(routeBetween(router, { kind: "poi", poi: poi("exit-24") }, poi("exit-25"), unpaid)).toMatchObject({ ok: false, reason: "unknown_start" });
+    expect(routeBetween(router, { kind: "poi", poi: poi("exit-25") }, poi("exit-24"), unpaid)).toMatchObject({ ok: false, reason: "unknown_goal" });
+  });
+
   it("a route is symmetric on an undirected graph: the reverse trip uses the same nodes backwards", () => {
     const fwd = router.route(FROM, TO, TICKETED);
     const back = router.route(TO, FROM, TICKETED);
@@ -113,7 +151,8 @@ describe("no path / refusals", () => {
 
   it("a search-only POI (no verified connector) refuses to route rather than guessing an entrance", () => {
     const searchOnly = bundle.pois.filter((p) => p.connectorNodeIds.length === 0);
-    expect(searchOnly.length).toBe(505); // NewDays 池袋 (#862), 5 gates (incl. Yurakucho South Passage West Gate), 15 exit numbers per the gap list, 349 shops (#212, #407, #432, #443) plus 1 store POI and 7 Seibu platforms (#501), and 42 line POIs (#414) and 2 North gates (#420), and 31 facilities (#431), and 40 more facilities (#453, #455), and 1 PARCO store POI (JCSC S13), and 7 S-tier search-only gates/exits (OD-35), and 8 Tobu platform/facility entries; 西武池袋本店 routes to the JR South Gate's public side (#213), so it is no longer search-only
+    expect(searchOnly.length).toBe(501); // 20c reaches only its B1 stair foot. 20b, 24 and NewDays stay search-only.
+    expect(searchOnly.filter((p) => p.category === "exit")).toHaveLength(31);
     // Central Gate 2 now has a printed passage approach; Central Gate 1 remains search-only.
     const exit35 = bundle.pois.find((p) => p.id === "exit-35")!;
     const gate = bundle.pois.find((p) => p.id === "jr-central-gate-2")!;
@@ -146,11 +185,11 @@ describe("store entrance: ルミネ池袋 (#529)", () => {
   const store = bundle.pois.find((p) => p.id === "shop-ikb-lumine")!;
 
   it("routes from a street-level exit to the store, ending on the gate's node, and brand search keeps working", () => {
-    expect(store.connectorNodeIds).toEqual(["x37"]);
+    expect(store.connectorNodeIds).toEqual(["g_jr_s"]);
     const exit22 = bundle.pois.find((p) => p.id === "exit-22")!;
     const r = routeBetween(createRouter(bundle), { kind: "poi", poi: exit22 }, store, TICKETED);
     if (!r.ok) throw new Error(r.message);
-    expect(r.nodeIds.at(-1)).toBe("x37");
+    expect(r.nodeIds.at(-1)).toBe("g_jr_s");
     const arrive = describeRoute(bundle, r, "ja", store).at(-1)!;
     expect(arrive.kind).toBe("arrive");
     expect(arrive.text).toContain("JR池袋駅南改札、正面右手よりすぐ");
@@ -171,7 +210,7 @@ describe("station-level tie: 西武池袋本店 (#213)", () => {
   const bundle = load();
   it("routes with unpaid_only to the JR South Gate's public side", () => {
     const exit22 = bundle.pois.find((p) => p.id === "exit-22")!;
-    for (const [id, exit] of [["shop-ikb-seibu-honten", "x38"], ["shop-ikb-lumine", "x37"]]) {
+    for (const [id, exit] of [["shop-ikb-seibu-honten", "x38"], ["shop-ikb-lumine", "g_jr_s"]]) {
       const store = bundle.pois.find((p) => p.id === id)!;
       const r = routeBetween(createRouter(bundle), { kind: "poi", poi: exit22 }, store, { fare: "unpaid_only", stepFree: false });
       if (!r.ok) throw new Error(`${id}: ${r.message}`);
@@ -209,7 +248,7 @@ describe("closed link", () => {
 
   it("a closed edge on a loop is rerouted around, at a longer length, and is never entered", () => {
     const b = load();
-    edgeOf(b, "c_c__c_e1").closed = true; // on the central passage; the station's one big loop gives a way round
+    edgeOf(b, "c_c__c_e1").closed = true; // on the central passage; the station's public loops give a way round
     const r = createRouter(b).route(FROM, TO, TICKETED);
     if (!r.ok) throw new Error(r.message);
     expect(r.steps.map((s) => s.edgeId)).not.toContain("c_c__c_e1");
@@ -282,10 +321,10 @@ describe("freshness (stale data)", () => {
     return r;
   };
 
-  it("reports its evidence dates: oldest source 2022-01 (Toshima guide), checked 2026-10-22, no undated or expired source", () => {
-    const r = at("2026-10-22");
+  it("reports its evidence dates: oldest source 2022-01 (Toshima guide), checked 2026-12-17, no undated or expired source", () => {
+    const r = at("2026-12-17");
     expect(r.oldestSourceDate).toBe("2022-01");
-    expect(r.evidenceCheckedDate).toBe("2026-10-22");
+    expect(r.evidenceCheckedDate).toBe("2026-12-17");
     expect(r.undatedSourceIds).toEqual([]);
     expect(r.expiredSourceIds).toEqual([]);
   });
@@ -334,6 +373,9 @@ describe("strict hours and step-free", () => {
 describe("matrix rows that do not apply to Ikebukuro (premise asserted, no routing case)", () => {
   const bundle = load();
   it("fare-paid boundary: no edge is paid or crosses a fare boundary, so unpaid_only changes nothing", () => {
+    expect(bundle.nodes).toHaveLength(79);
+    expect(bundle.edges).toHaveLength(82);
+    expect(bundle.edges.every(e => e.verification === "verified")).toBe(true);
     expect(bundle.edges.filter((e) => e.paid !== false || e.crossesFareBoundary !== false)).toEqual([]);
     const router = createRouter(bundle);
     const a = router.route(FROM, TO, TICKETED);
