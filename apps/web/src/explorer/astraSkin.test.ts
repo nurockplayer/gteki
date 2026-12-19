@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { markAstraShell } from "@gteki/scene-api";
 import type { StationBundle } from "@gteki/schema";
-import { AstraSkin, astraFinishFor, astraStationFrame } from "./astraSkin.ts";
+import { b1HeroZone } from "../../../../stations/shinjuku/scene/b1-lightmap.ts";
+import { AstraSkin, astraFinishFor, astraStationFrame, bindHallLights, toneKeptMaterials } from "./astraSkin.ts";
 import { collectOpeningClips, setOpeningNearClip } from "./followCamera.ts";
 
 const hooked = (m: THREE.Material, key: string) => {
@@ -53,6 +54,54 @@ describe("astraStationFrame", () => {
     expect(astraStationFrame(ikebukuro)).toEqual({ streetY: 32.5, floors: [27.9, 32.5] });
     const shinjuku = { floors: [floor(1, 0), floor(0, 0), floor(-0.5, -6.19, true), floor(-1, -7.8)] } as unknown as StationBundle;
     expect(astraStationFrame(shinjuku).streetY).toBe(0);
+  });
+});
+
+describe("B1 light grid", () => {
+  it("keeps the Shinjuku preview's live Cycles hook and releases its sheen on unbind", () => {
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshStandardMaterial({ name: "mat.floor" }));
+    floor.name = "walkable";
+    const root = new THREE.Group().add(floor);
+    const zone = b1HeroZone({ THREE } as Parameters<typeof b1HeroZone>[0], root);
+    const unbind = bindHallLights([floor], [new THREE.Matrix4().makeTranslation(0, 3, 0)], new THREE.Vector2(1, 0), 0, [4, 3.6]);
+    expect(astraFinishFor(floor.material)).toBeNull();
+    toneKeptMaterials(root);
+    const compile = () => {
+      const shader = { vertexShader: "#include <worldpos_vertex>", fragmentShader: "void main() {\n#include <opaque_fragment>\n}", uniforms: {} };
+      floor.material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+      return shader;
+    };
+    const before = compile(), key = floor.material.customProgramCacheKey();
+    expect(before.uniforms).toHaveProperty("hallMap");
+    expect(before.fragmentShader).toMatch(/if \(b1Enabled\)[\s\S]+outgoingLight = hallStone/);
+    unbind();
+    const after = compile();
+    expect(after.uniforms).toHaveProperty("b1Atlas");
+    expect(after.uniforms).not.toHaveProperty("hallMap");
+    expect(floor.material.customProgramCacheKey()).not.toBe(key);
+    zone.dispose();
+  });
+
+  it("keeps gaps, stepped ceilings and the padded edge dark and releases the shared lamp map", () => {
+    const mesh = () => new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshStandardMaterial());
+    const paid = mesh(), free = mesh(), wall = mesh(), root = new THREE.Group().add(paid, free, wall);
+    const lamps = [-1, 0, 1].map(i => new THREE.Matrix4().makeTranslation(3.6, i === 0 ? -4 : -4.7, i * 4));
+    const unbind = bindHallLights([paid, free], lamps, new THREE.Vector2(0, 1), -7.8, [4, 3.6]);
+    const skin = new AstraSkin({ day: true, streetY: 0, floors: [-7.8] });
+    const uniform = (m: THREE.Mesh) => (m.material as THREE.ShaderMaterial).uniforms.hallMap?.value;
+    skin.apply(root);
+    const map = uniform(paid) as THREE.DataTexture;
+    expect(uniform(free)).toBe(map);
+    expect(uniform(wall)).toBeUndefined();
+    expect(map.image.data).toEqual(new Uint8Array([0, 0, 0, 0, 0, 0, 255, 0, 255, 0, 0, 0, 0, 0, 0]));
+    let disposed = 0;
+    map.addEventListener("dispose", () => disposed++);
+    skin.restore();
+    unbind();
+    expect(disposed).toBe(1);
+    skin.apply(root);
+    expect(uniform(paid)).toBeUndefined();
+    skin.restore();
   });
 });
 

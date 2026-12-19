@@ -9,7 +9,7 @@
 // collision, routes and POIs are untouched.
 import * as THREE from "three";
 import { astraShellMark, markAstraShell, type AstraShellBand } from "@gteki/scene-api";
-import { astraFinishFor, astraNoiseGLSL } from "./astraSkin.ts";
+import { astraFinishFor, astraNoiseGLSL, bindHallLights } from "./astraSkin.ts";
 import { Parts } from "./astraShops.ts";
 import {
   ceilingIndex, luminaireGrid, luminaires, planFadeGLSL, planFadeUniforms, rallyFinish, soffitMaterial, FIXTURE_PITCH, HOUSING_LENGTH, ROW_PITCH,
@@ -377,7 +377,7 @@ function contactMask(mesh: THREE.Mesh, hall: HallRect & { floorY: number }): Con
  * finish (its `fn` at file scope, its `body` in main defining `joint`, `warm` and a `stoneColor` ratio).
  */
 export function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform> }, gain: THREE.Vector3, contact?: ContactMask | null,
-  rows: THREE.Vector2 | null = AXIS, field?: StoneField | null) {
+  rows: THREE.Vector2 | null = AXIS, field?: StoneField | null, pierSheen = false) {
   const F = STONE_FINISH, f = (v: number) => v.toFixed(6);
   const contactUniforms: Record<string, THREE.IUniform> = contact ? {
     contactMap: { value: contact.map }, contactAxis: { value: contact.axis.clone() },
@@ -465,6 +465,26 @@ export function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.I
         m *= 1.+${f(F.sheen)}*pow(1.-clamp(V.y, 0., 1.), 5.)*along*(.8+.4*cloud)*(1.-.7*joint)
           *(1.-smoothstep(${f(F.fadeM[0])}, ${f(F.fadeM[1])}, distance(world, cameraPosition)));
         vec3 g = mix(vec3(1.), min(gain*m*vec3(1.+warm, 1., 1.-warm)${field ? "*stoneColor" : ""}, vec3(${f(F.maxGain)})), fade);
+        ${contact && pierSheen ? /* glsl */ `
+        // Trace the short, blurred return of the measured pier feet in the stone. A sample
+        // below the skirt hides the enamel above it. No mirrored station draw or extra texture.
+        vec2 away = -V.xz/max(length(V.xz),.001);
+        float slope = max(V.y,0.)/max(length(V.xz),.001);
+        float rough = noise(p*82.)-.5;
+        vec2 start = world.xz+vec2(-away.y,away.x)*rough*.10;
+        vec3 tint = vec3(0.);
+        float openRay = 1.;
+        for (int i=0; i<10; i++) {
+          float stepM = (.5+float(i))*.26;
+          float h = stepM*slope+.07*rough;
+          float hit = smoothstep(.045,.22,contactAt(vec3(start.x+away.x*stepM,world.y,start.y+away.y*stepM)));
+          vec3 coat = mix(vec3(-.48,-.45,-.40),vec3(.24,.11,-.01),smoothstep(.32,.54,h));
+          coat = mix(coat,vec3(.46,.41,.33),smoothstep(.79,1.,h));
+          tint += openRay*hit*coat*(1.-smoothstep(1.2,2.6,stepM))*(1.-smoothstep(1.5,2.1,h));
+          openRay *= 1.-hit;
+        }
+        g = min(vec3(1.5),g*(1.+tint*fade*(1.-joint)*(.83+.28*rough)));
+        ` : ""}
         ${contact ? "g *= 1.-contactAt(world)*fade;" : ""}
         // Blend: floor*(rgb + alpha) = floor*g, which may lift a channel above 1 on an 8-bit target too. Alpha is
         // .5 unless a contact shadow takes g below it (an 8-bit target clamps a negative rgb).
@@ -688,7 +708,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     const barriers = byRole.get("barriers");
     contact = barriers ? contactMask(barriers, CENTRAL_B1) : null;
     if (contact) owned.push(contact.map);
-    const material = stoneTint(cut(rectFade(rect)), gain, contact);
+    const material = stoneTint(cut(rectFade(rect)), gain, contact, AXIS, null, highQuality);
     owned.push(material);
     const stone = overlay(stoneTris, material, "astra-ikb-stone", 0.9);
     if (contact) stone.userData.astraIkbContactFeet = contact.feet;
@@ -779,8 +799,11 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   ] as const) {
     const box = new THREE.Box3();
     for (const a of region.along) for (const c of region.across) box.expandByPoint(new THREE.Vector3(a * AXIS.x - c * AXIS.y, floorY, a * AXIS.y + c * AXIS.x));
-    spots.push(...luminaireGrid(box, rows, at, (x, z) =>
-      part(x, z) && [-1, 1].every((s) => inHall(region, x + rows.x * reach * s, z + rows.y * reach * s, FADE_M)), 0));
+    const run = luminaireGrid(box, rows, at, (x, z) =>
+      part(x, z) && [-1, 1].every((s) => inHall(region, x + rows.x * reach * s, z + rows.y * reach * s, FADE_M)), 0);
+    spots.push(...run);
+    // Only Central's level run shares this floor. The east ramp and cross passages do not.
+    if (at === ceilingAt) undo.push(bindHallLights([floor], run, AXIS, floorY, [FIXTURE_PITCH, ROW_PITCH]));
   }
   // Slice 7's halls, each on its own axis; where halls overlap the first one (or a hall above) hangs them.
   const dressed = [rect, ...ZONES.map((z) => z.rect)];

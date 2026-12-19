@@ -221,6 +221,7 @@ export function dressShinjukuFittings(root: THREE.Object3D): (() => void) | null
         const twin = rallyFinish(fit[0], fit[1], { map: palette || m.name === "mat.tactile" || m.name === "mat.escStep" ? source.map : null,
           emissive: palette && source.emissiveMap ? { map: source.emissiveMap, color: source.emissive.clone().multiplyScalar(source.emissiveIntensity) } : null,
           vertexColors: source.vertexColors, name: `astra-${fit[0]}:${m.name}`, side: source.side, clear,
+          stainless: /^mat\.(steel|darkSteel|gateBody|gateTop)$/.test(m.name),
           ...(led ? { gain: 3.6 } : palette && source.emissiveMap ? { gain: 3.2 } : {}),
           ...(m.name === "mat.riser" ? { tread: "riser" as const } : m.name === "mat.nosing" ? { tread: "nosing" as const } : {}) });
         finishes.set(m, twin);
