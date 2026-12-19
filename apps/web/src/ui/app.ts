@@ -396,7 +396,8 @@ export class App {
         if (poi) this.setDestination(poi);
       },
     }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext, look });
-    // Both landings open inside the station (Shinjuku gate 1, Ikebukuro Central 2): no cold-open street state.
+    // Both landings are indoors. Wait for the boot card to lift independently of the street backdrop.
+    this.explorer.presentationDeferred = this.coldOpen;
     // A hidden or back-forward-cached page gives its WebGL memory back; a restored one reloads (#1392).
     addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
     addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
@@ -1136,6 +1137,7 @@ export class App {
   }
 
   private dismissColdOpen(startWalk = false): void {
+    this.explorer.presentationDeferred = false;
     this.explorer.setOpeningShot(null, startWalk);
     this.removeBootCard();
     if (!this.coldOpen) return;

@@ -523,6 +523,8 @@ export class Explorer {
   private stationAudio: GainNode | null = null;
   /** Shinjuku preview recordings wait for the first ready frame or cold-open poster lift. */
   private stationAudioDeferred = false;
+  /** The landing releases its optional actors and audio after showing the first controls. */
+  presentationDeferred = false;
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
   private readonly catVerbBar: HTMLElement | null;
@@ -4207,10 +4209,11 @@ export class Explorer {
     const dt = Math.min(0.05, this.timer.getDelta());
     this.step(dt, this.timer.getElapsed());
     this.render(dt);
-    if (!this.coldOpenStreet) this.startPlayablePresentation();
+    if (!this.presentationDeferred && !this.coldOpenStreet) this.startPlayablePresentation();
   }
 
   startPlayablePresentation(): void {
+    this.presentationDeferred = false;
     const station = this.stationScene;
     if (!station || this.phase !== "ready") return;
     if (this.stationAudioDeferred) {
