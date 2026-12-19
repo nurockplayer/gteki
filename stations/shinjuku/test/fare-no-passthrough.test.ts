@@ -45,4 +45,24 @@ describe("Shinjuku public fare regression", () => {
     // Same-half pairs: exits 1/2/5 north and 3/4/6 south.
     expect(routed).toBe(12);
   });
+
+  it("refuses exactly the 50 named cross-half pairs of the #2255 gate reset plus the 2 co-located ones, so a swap cannot hide behind the count (#2259)", () => {
+    // Our map has no unpaid link between the two E27 halves (audit B3). When B3 is mapped from evidence,
+    // these pairs must route again and this list shrinks; it never grows by relaxing the fare rule.
+    const north = ["poi:exit:1", "poi:exit:2", "poi:exit:5", "poi:gate:1", "poi:gate:2"];
+    const south = ["poi:exit:3", "poi:exit:4", "poi:exit:6", "poi:gate:3", "poi:elevator:1"];
+    // Plus the 2 pre-existing refusals: exit 3 and lift 1 share a connector node (start_equals_goal).
+    const coLocated = ["poi:exit:3→poi:elevator:1", "poi:elevator:1→poi:exit:3"];
+    const expected = [...north.flatMap((a) => south.map((b) => `${a}→${b}`)), ...south.flatMap((a) => north.map((b) => `${a}→${b}`)), ...coLocated].sort();
+    const all = [...north, ...south];
+    const refused: string[] = [];
+    for (const from of all)
+      for (const to of all) {
+        if (from === to) continue;
+        const r = route(from, to);
+        if (r.ok) expect(r.steps.filter((step) => step.mode === "gate" || edges.get(step.edgeId)!.paid), `${from}→${to}`).toEqual([]);
+        else refused.push(`${from}→${to}`);
+      }
+    expect(refused.sort()).toEqual(expected);
+  });
 });
