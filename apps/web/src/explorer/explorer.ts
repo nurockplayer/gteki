@@ -5269,7 +5269,12 @@ export class Explorer {
     const stairLift = 0.30 * boom * walkDescent;
     // Match the higher, longer default camera on the B1–B7 descent.
     const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight, arrivalPose.height, arrival), 1.5, longRide) + stairLift;
-    const shoulder = THREE.MathUtils.lerp(THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival), FOLLOW_CAT.shoulder, longRide);
+    // Through Shinjuku B1 gate 1 a shoulder offset puts the trailing lens against the
+    // fare fence. Stay centred until the 1.9 m boom clears the 2.72 m gate aisle.
+    const gate = this.mode === "guide" && this.guide?.routeNodes?.[0] === "n:ada95f9dcb5a4adbae032ce241c8a105"
+      && this.guide.routeNodes[1] === "n:1c1750334451430b83e23f9c5a60fab5";
+    const lateral = (portrait ? 0.07 : 0.11) * (gate ? THREE.MathUtils.smoothstep(this.guide!.s, 4.65, 5.65) : 1);
+    const shoulder = THREE.MathUtils.lerp(THREE.MathUtils.lerp(lateral, arrivalPose.shoulder, arrival), FOLLOW_CAT.shoulder, longRide);
     // Top of a guided down ride (ESCALATOR_CREST): hold the trailing lens over the rail tops, centred on the treads and
     // hung back over the landing, then hand back to the steady shaft shot. Zero weight leaves every term unchanged.
     const crest = crestOn && ride > 0 ? this.escalatorCrest(boom) : null;
