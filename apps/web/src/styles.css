@@ -975,7 +975,12 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .app.arrival.arrival-bottom[data-mode="guide"] .hud { bottom: calc(var(--guide-corner-bottom) + 45px); }
   .app[data-mode="guide"] .greybox-legend { bottom: max(var(--guide-corner-bottom), calc(48px + env(safe-area-inset-bottom))); }
   .app.arrival[data-mode="guide"] .greybox-legend { bottom: var(--guide-corner-bottom); }
-  .app.arrival:not(.arrival-bottom)[data-mode="guide"]:has(.cat-verbs:not([hidden])) .greybox-legend { bottom: calc(var(--guide-corner-bottom) + 48px); }
+  /* Share the bottom row with the three 44px actions (two 2px gaps, 8px clearance).
+     Stacking the badge above them covers the cat in the portrait arrival shot. */
+  .app.arrival[data-mode="guide"]:has(.cat-verbs:not([hidden])) .greybox-legend {
+    left: max(16px, env(safe-area-inset-left)); right: auto;
+    max-width: calc(100% - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right)) - 144px);
+  }
   .app.arrival.arrival-bottom[data-mode="guide"] .greybox-legend { left: max(16px, env(safe-area-inset-left)); right: auto; }
 }
 
