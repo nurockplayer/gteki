@@ -1,107 +1,107 @@
 {
   "what": "Live GPU opening frames at boot-lift, without UI: Shinjuku B1 Toei Oedo gate (poster-*), Ikebukuro JR Central 2 Gate (poster-ikebukuro-*)",
-  "sourceCommit": "bdfc91c708ab689a121933b1fe689f5b8d26212e",
-  "sourceDirty": false,
-  "build": "existing apps/web/dist (--built)",
-  "encodedAt": "2026-12-16 13:25:31 JST",
-  "how": "tools/qa/cold-open-posters.mjs (ego-lite GPU, DPR 2, station/gate/cat pose checks, cwebp per-device byte cap)",
+  "sourceCommit": "70604d973837acbf3c4c2f5eec387f32e72ed6b6",
+  "sourceDirty": true,
+  "build": "Production build of the working files committed as 70604d973, before the lossless gzip repack",
+  "encodedAt": "2026-12-19 12:57:34 JST",
+  "how": "tools/qa/cold-open-browser.mjs art pass on a shared Ego-lite Metal tab, DPR 2, station, gate and cat pose checks, cwebp per-device byte cap",
   "budget": "Desktop at most 49,096 bytes, phone at most 36,620 bytes per response (J2: 6 MB to ready)",
   "files": {
     "poster-desktop.webp": {
       "station": "shinjuku",
       "source": "poster-desktop.png",
       "url": "/?qaTimeBand=midday",
-      "bytes": 47048
+      "bytes": 47404
     },
     "poster-desktop-night.webp": {
       "station": "shinjuku",
       "source": "poster-desktop-night.png",
       "url": "/?qaTimeBand=evening",
-      "bytes": 47246
+      "bytes": 47080
     },
     "poster-desktop-next.webp": {
       "station": "shinjuku",
       "source": "poster-desktop-next.png",
       "url": "/?next=1&qaTimeBand=midday",
-      "bytes": 47226
+      "bytes": 47326
     },
     "poster-desktop-next-night.webp": {
       "station": "shinjuku",
       "source": "poster-desktop-next-night.png",
       "url": "/?next=1&qaTimeBand=evening",
-      "bytes": 46814
+      "bytes": 47322
     },
     "poster-phone.webp": {
       "station": "shinjuku",
       "source": "poster-phone.png",
       "url": "/?qaTimeBand=midday",
-      "bytes": 35686
+      "bytes": 35808
     },
     "poster-phone-night.webp": {
       "station": "shinjuku",
       "source": "poster-phone-night.png",
       "url": "/?qaTimeBand=evening",
-      "bytes": 36024
+      "bytes": 35894
     },
     "poster-phone-next.webp": {
       "station": "shinjuku",
       "source": "poster-phone-next.png",
       "url": "/?next=1&qaTimeBand=midday",
-      "bytes": 36384
+      "bytes": 35984
     },
     "poster-phone-next-night.webp": {
       "station": "shinjuku",
       "source": "poster-phone-next-night.png",
       "url": "/?next=1&qaTimeBand=evening",
-      "bytes": 36224
+      "bytes": 35838
     },
     "poster-ikebukuro-desktop.webp": {
       "station": "ikebukuro",
       "source": "poster-ikebukuro-desktop.png",
       "url": "/?station=ikebukuro&jump=central&qaTimeBand=midday",
-      "bytes": 47864
+      "bytes": 47416
     },
     "poster-ikebukuro-desktop-night.webp": {
       "station": "ikebukuro",
       "source": "poster-ikebukuro-desktop-night.png",
       "url": "/?station=ikebukuro&jump=central&qaTimeBand=evening",
-      "bytes": 47468
+      "bytes": 47020
     },
     "poster-ikebukuro-desktop-next.webp": {
       "station": "ikebukuro",
       "source": "poster-ikebukuro-desktop-next.png",
       "url": "/?station=ikebukuro&jump=central&next=1&qaTimeBand=midday",
-      "bytes": 46918
+      "bytes": 47686
     },
     "poster-ikebukuro-desktop-next-night.webp": {
       "station": "ikebukuro",
       "source": "poster-ikebukuro-desktop-next-night.png",
       "url": "/?station=ikebukuro&jump=central&next=1&qaTimeBand=evening",
-      "bytes": 47118
+      "bytes": 47738
     },
     "poster-ikebukuro-phone.webp": {
       "station": "ikebukuro",
       "source": "poster-ikebukuro-phone.png",
       "url": "/?station=ikebukuro&jump=central&qaTimeBand=midday",
-      "bytes": 35598
+      "bytes": 35248
     },
     "poster-ikebukuro-phone-night.webp": {
       "station": "ikebukuro",
       "source": "poster-ikebukuro-phone-night.png",
       "url": "/?station=ikebukuro&jump=central&qaTimeBand=evening",
-      "bytes": 35644
+      "bytes": 35256
     },
     "poster-ikebukuro-phone-next.webp": {
       "station": "ikebukuro",
       "source": "poster-ikebukuro-phone-next.png",
       "url": "/?station=ikebukuro&jump=central&next=1&qaTimeBand=midday",
-      "bytes": 34828
+      "bytes": 35658
     },
     "poster-ikebukuro-phone-next-night.webp": {
       "station": "ikebukuro",
       "source": "poster-ikebukuro-phone-next-night.png",
       "url": "/?station=ikebukuro&jump=central&next=1&qaTimeBand=evening",
-      "bytes": 35354
+      "bytes": 35630
     }
   }
 }
