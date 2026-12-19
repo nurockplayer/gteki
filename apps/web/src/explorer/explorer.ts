@@ -5267,13 +5267,15 @@ export class Explorer {
     const boom = THREE.MathUtils.lerp(followBoom, 2.1, longRide);
     // Lift over the rising treads behind the cat. The camera sweep caps the boom under ceilings.
     const stairLift = 0.30 * boom * walkDescent;
-    // Match the higher, longer default camera on the B1–B7 descent.
-    const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight, arrivalPose.height, arrival), 1.5, longRide) + stairLift;
-    // Through Shinjuku B1 gate 1 a shoulder offset puts the trailing lens against the
-    // fare fence. Stay centred until the 1.9 m boom clears the 2.72 m gate aisle.
+    // At Shinjuku B1 gate 1 the route turns before the trailing lens has left
+    // the 2.72 m aisle. Centre it and rise over the fence as the 1.9 m boom enters.
     const gate = this.mode === "guide" && this.guide?.routeNodes?.[0] === "n:ada95f9dcb5a4adbae032ce241c8a105"
-      && this.guide.routeNodes[1] === "n:1c1750334451430b83e23f9c5a60fab5";
-    const lateral = (portrait ? 0.07 : 0.11) * (gate ? THREE.MathUtils.smoothstep(this.guide!.s, 4.65, 5.65) : 1);
+      && this.guide.routeNodes[1] === "n:1c1750334451430b83e23f9c5a60fab5" ? this.guide : null;
+    const gateWeight = gate ? 1 - THREE.MathUtils.smoothstep(gate.s, 4.65, 6.15) : 0;
+    const gateLift = gate ? 0.55 * THREE.MathUtils.smoothstep(gate.s, 0, CAT_SCALE.distance) * gateWeight : 0;
+    // Match the higher, longer default camera on the B1–B7 descent.
+    const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight + gateLift, arrivalPose.height, arrival), 1.5, longRide) + stairLift;
+    const lateral = (portrait ? 0.07 : 0.11) * (1 - gateWeight);
     const shoulder = THREE.MathUtils.lerp(THREE.MathUtils.lerp(lateral, arrivalPose.shoulder, arrival), FOLLOW_CAT.shoulder, longRide);
     // Top of a guided down ride (ESCALATOR_CREST): hold the trailing lens over the rail tops, centred on the treads and
     // hung back over the landing, then hand back to the steady shaft shot. Zero weight leaves every term unchanged.
