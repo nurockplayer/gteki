@@ -3273,7 +3273,12 @@ export class Explorer {
 
   private updateGreyboxLegend(): void {
     const insideIllustrativeInterior = this.previewNext && this.mode !== "overview" && this.stationScene?.insideIllustrativeInterior?.(this.pos);
-    const visible = Boolean(insideIllustrativeInterior || this.routeGroup.userData.greybox) || (this.mode === "overview" && this.greyboxSegments.length > 0) || (this.mode === "walk" && nearGreybox(this.pos, this.greyboxSegments, 15));
+    // A modelled corridor can still have symbolic elevations. Keep the same
+    // approximation notice as the route card through the final guide frame.
+    const { greybox, symbolicHeights } = this.routeGroup.userData;
+    const visible = Boolean(insideIllustrativeInterior || greybox || symbolicHeights)
+      || (this.mode === "overview" && this.greyboxSegments.length > 0)
+      || (this.mode === "walk" && nearGreybox(this.pos, this.greyboxSegments, 15));
     if (visible !== this.greyboxLegendVisible) {
       this.greyboxLegendVisible = visible;
       this.events.onGreyboxLegend?.(visible);
