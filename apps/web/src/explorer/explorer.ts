@@ -286,9 +286,9 @@ export class Explorer {
   private postFx: typeof import("./postfx.ts") | null = null;
   /** The Yamanote rally's shading and film on the station scenes (`?skin=legacy` opts out). */
   private readonly astraSkin = astraSkinRequested(location.search);
-  private astraFilm: ((scene: THREE.Scene) => void) | null = null;
+  private astraFilm: ReturnType<typeof createAstraFilm> = null;
   /** One film per grade (night, sunset), made on first use and kept: createFilm owns render targets with no disposer. */
-  private readonly astraFilms = new Map<boolean, ((scene: THREE.Scene) => void) | null>();
+  private readonly astraFilms = new Map<boolean, ReturnType<typeof createAstraFilm>>();
   private astraRestore: Array<() => void> = [];
   /** This station load's skin; its twins live until the station is cleared. */
   private astraState: AstraSkin | null = null;
@@ -4330,7 +4330,7 @@ export class Explorer {
       }
       drawCabView(this.camera, sealed, () => {
         if (this.composer) this.composer.render(dt);
-        else if (this.astraFilm) this.astraFilm(this.scene);
+        else if (this.astraFilm) this.astraFilm(this.scene, this.mode === "overview" ? undefined : this.stationScene?.root.userData.astraIkebukuro?.polishY);
         else this.renderer.render(this.scene, this.camera);
       });
     } finally {

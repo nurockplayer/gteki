@@ -1670,6 +1670,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         southDressing.visible = camera.position.z > southApproach.z && camera.position.x > southApproach.x;
       }
       crowd.update(dt, elapsed);
+      shopkeepers?.update(dt);
+      westKeepers?.update(dt);
+      southKeepers?.update(dt);
       ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness });
       streetAmbience?.update();
       stationSound?.update(dt, camera);

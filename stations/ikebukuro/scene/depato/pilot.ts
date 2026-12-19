@@ -582,7 +582,19 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   // The background catalog adds merged stair nosings; cut them after attachment too.
   await scene.settled?.();
   scene.root.updateMatrixWorld(true);
-  cutRegions([scene.root, ...scene.walkable, ...(scene.colliders ?? [])], [room, entrance, ...rolloutRooms, ...rolloutDoors, tobuLanding], resources);
+  const stationCuts = [room, entrance, ...rolloutRooms, ...rolloutDoors, tobuLanding];
+  cutRegions([scene.root, ...scene.walkable, ...(scene.colliders ?? [])], stationCuts, resources);
+  // The directory still needs the original bay order. Keep the subsequent
+  // dresser from furnishing a front removed by the department store cut.
+  const kit = scene.root.getObjectByName("ikebukuro_kit_shops");
+  if (kit?.userData.shopBays) {
+    const bays: NonNullable<typeof scene.shopBays> = kit.userData.shopBays;
+    const point = new THREE.Vector3();
+    kit.userData.cutShopBays = new Set(bays.filter(bay => [-.95, 0, .95].some(side => {
+      point.set(side * bay.box.max.x, 1, .025).applyMatrix4(bay.matrixWorld);
+      return stationCuts.some(cut => cut.bounds.containsPoint(point) && cut.planes.every(distance => distance(point) >= 0));
+    })));
+  }
   // The PLATEAU streets are visual. Give the Lumine and Esola approaches continuous walking support.
   const [esolaInwardX, esolaInwardZ] = esola.entrances[0]!.inward as PlanPoint;
   const pavementMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });

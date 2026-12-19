@@ -217,7 +217,12 @@ describe("placeOverviewChip", () => {
     camera.position.y = 1;
     camera.updateMatrixWorld();
     const draw = () => {};
-    const raster = { createRadialGradient: () => ({ addColorStop: draw }), fillRect: draw, fillText: draw, measureText: () => ({ width: 64 }) };
+    const gradient = () => ({ addColorStop: draw });
+    const raster = {
+      createRadialGradient: gradient, createLinearGradient: gradient,
+      save: draw, restore: draw, translate: draw, scale: draw, beginPath: draw, rect: draw, clip: draw,
+      fillRect: draw, fillText: draw, measureText: () => ({ width: 64 }),
+    };
     vi.stubGlobal("document", { createElement: () => ({ getContext: () => raster }) });
     try {
       const strip = buildShopStrip(THREE, {

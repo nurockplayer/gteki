@@ -3,7 +3,7 @@
 // the rally's indoor finish (stations/shared/yamanote/kit.ts finishMaterial). Look only.
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { astraNoiseGLSL } from "./astraSkin.ts";
+import { astraNoiseGLSL, astraSteelGLSL } from "./astraSkin.ts";
 
 export const ROW_PITCH = 3.6, FIXTURE_PITCH = 4, HOUSING_LENGTH = 3.8, LAMP_LENGTH = 3.7;
 
@@ -289,7 +289,13 @@ export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "a
           vec3 c = ${opts.color !== undefined ? glslColor(opts.color) : "vec3(.6,.588,.556)"}*(.97+.05*hash(floor(g))+.03*noise(p*.8)+.03*(stipple-.5))*(1.-.22*seam)*(1.+.06*ease);
           float row = abs(mod(across-ro+${(ROW_PITCH / 2).toFixed(2)}, ${ROW_PITCH.toFixed(2)})-${(ROW_PITCH / 2).toFixed(2)});
           // A broad lift under each row plus a tight, soft halo where the panels meet the cased fixture.
-          float lit = .78+.26*exp(-row*row*.9)+.1*exp(-row*row*16.);` : ""}
+          float lit = .50+.44*exp(-row*row*.95)+.20*exp(-row*row*16.);
+          // Recessed carriers between luminaire rows. The thin metal return catches the warm diffuser.
+          float recess = 1.-smoothstep(.026-w*.5,.026+w*.5+.0001,1.8-row);
+          float rim = 1.-smoothstep(.009,.01+w,abs(1.8-row-.033));
+          c *= mix(vec3(.74,.82,.9),vec3(1.,.96,.89),exp(-row*row));
+          c = mix(c,vec3(.067,.072,.072),recess*min(1.,.055/max(w,.001)));
+          c += vec3(.18,.155,.115)*rim*min(1.,.018/max(w,.001));` : ""}
         #else
           // Rally canopy: warm timber boards with thin dark battens every .402 m along the hall.
           float d = abs(fract(across/.402)-.5)*.402;
@@ -402,7 +408,7 @@ export function luminaireGrid(box: THREE.Box3, axis: THREE.Vector2, ceilingAt: (
  * `strength` scales the reflection and the darkening it brings; `fade` fades both out at a hall edge.
  */
 export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-b1-mirror",
-  opts: { strength?: number; fade?: PlanFade; neutral?: number; blur?: number } = {}) {
+  opts: { strength?: number; fade?: PlanFade; neutral?: number; blur?: number; silhouettes?: boolean } = {}) {
   const { fade, neutral, blur } = opts;
   // `blur` widens the smear (1 = default footprint); `neutral` (0–1) takes the reflection toward grey, so warm lamps leave no tint.
   const tap = (step: string) => blur === undefined ? step : (Number(step) * blur).toFixed(4).replace(/^0/, "");
@@ -461,7 +467,9 @@ export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-
         // reflection back and printed a dark stain (the platform blotch under the departures board), so both
         // the reflection and the lowering follow how bright the reflected view is.
         float lit = smoothstep(.04, .5, dot(r, vec3(.299,.587,.114)));
-        f *= lit;
+        ${opts.silhouettes ? `// At the B1 gates pick up dark coats against the bright wall too.
+        // Only a short grazing reflection. Don't lower the stone under dark objects.
+        f *= mix(.42+.35*fres,1.,lit);` : "f *= lit;"}
         // Blend: floor*alpha + rgb. The old stone sits a stop lower, like the rally's indoor tile,
         // then takes the blurred mirror plus the rally's highlight lift on bright lamps.
         float keep = mix(1., .7*(.92+.16*mottling), ${S}*lit);
@@ -688,7 +696,17 @@ export function claddingTwin(material: THREE.MeshStandardMaterial, opts: Claddin
       float facing = abs(dot(normalize(cameraPosition-astraW),astraWN));
       float gleam = exp(-10.*abs(facing-.78));
       float lift = smoothstep(.35,1.95,astraH0);
-      diffuseColor.rgb *= .72+.22*lift+.13*astraWN.x;
+      vec3 key = mix(vec3(.41,.52,.63),vec3(1.,.96,.86),.5+.5*dot(astraWN.xz,vec2(.86,.51)));
+      diffuseColor.rgb *= key*(.57+.51*lift)*(1.-.32*smoothstep(2.22,3.08,astraH0));
+      // The long B1 walls return a soft pool of light over each four-panel bay.
+      // Leave the Oedo band legible through the wash and key the recessed toe rail.
+      float bayU = mod(astraU,4.8)-2.4;
+      float distDown = max(0.,2.72-astraH0);
+      float rake = bayU/(.42+.44*distDown);
+      float wash = exp(-rake*rake-1.05*distDown);
+      float panelLight = (1.-astraOnPier)*step(.35,astraH0)*(1.-smoothstep(2.68,3.1,astraH0));
+      diffuseColor.rgb *= mix(vec3(1.),vec3(.83,.85,.9)+vec3(1.04,.72,.38)*wash,panelLight);
+      diffuseColor.rgb += vec3(.26,.18,.09)*astraLip*(.45+.55*gleam);
       diffuseColor.rgb *= 1.-.24*astraGuardOn*exp(-9.*max(0.,astraEd-.04));
       diffuseColor.rgb += vec3(.38,.41,.42)*gleam*(astraGuard+.12*astraOnPier);
       diffuseColor.rgb *= 1.-.25*astraOnPier*${band(0.428, 2.012)}*(1.-smoothstep(.43,.72,astraH0));`}
@@ -760,6 +778,8 @@ export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentatio
   bands?: Array<[number, number, number]>;
   /** Glass: a thinner veil (escalator balustrades), so the panels read clear rather than milky. */
   clear?: boolean;
+  /** Stainless rails and gate bodies, separate from the painted alloy stair parts. */
+  stainless?: boolean;
   /** Lit: brightness over the albedo (rally lit 2.02); with an emissive map, the glow over it (1.6). */
   gain?: number;
   /**
@@ -813,6 +833,7 @@ export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentatio
       ${textured ? "uniform sampler2D map;" : ""}
       ${glow ? "uniform sampler2D emissiveMap; uniform vec3 emissive;" : ""}
       ${astraNoiseGLSL}
+      ${opts.stainless ? astraSteelGLSL : ""}
       void main(){
         vec3 albedo = base*col${textured ? "*texture2D(map, vUv).rgb" : ""};
         ${bands}
@@ -845,7 +866,18 @@ export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentatio
         float timber = noise(vec2((p.x+p.z)*52.,p.y*2.4)+1.75*noise(st*1.45));
         c *= 1.+wood*(timber-.52)*.44;
         float bar = pow(abs(cos(R.x*9.+R.z*5.+p.z*.11)),24.);
-        ${finish === "alloy" ? "c = c*(.6+.34*bar+.16*hash(vec2(floor(p.y*720.),floor(p.z))))+white*(.06+.24*strip+.21*f+.11*bar);" : ""}
+        ${opts.stainless ? /* glsl */ `
+        c = satinSteel(albedo,p,N,R,f);
+        // Cabinet panels and the square-section rails have one UV square per face. Let the
+        // rolled edges catch the case light, with a narrow dark return inside the bright lip.
+        vec2 edgePx = min(vUv,1.-vUv)/max(fwidth(vUv),vec2(.0001));
+        float edge = min(edgePx.x,edgePx.y);
+        float sharp = 1.-smoothstep(.2,1.15,edge);
+        float rollOff = 1.-smoothstep(.8,2.15,edge);
+        c *= 1.-.26*(rollOff-sharp);
+        float lip = sharp*(.085+dot(albedo,vec3(.3,.6,.1)))*(.43+.57*abs(N.z));
+        c += vec3(.34,.33,.30)*lip*(1.-smoothstep(3.,9.,dist));` :
+          finish === "alloy" ? "c = c*(.6+.34*bar+.16*hash(vec2(floor(p.y*720.),floor(p.z))))+white*(.06+.24*strip+.21*f+.11*bar);" : ""}
         ${finish === "lit" ? `c = albedo*${(opts.gain ?? 2.02).toFixed(2)};` : ""}
         ${glass ? (opts.clear ? "c = white*(.08+.3*bar+.2*f)+.1*albedo;" : "c = white*(.27+.48*bar+.36*f)+.16*albedo;") : ""}
         ${glow ? `c += emissive*texture2D(emissiveMap, vUv).rgb*${(opts.gain ?? 1.6).toFixed(2)};` : ""}
