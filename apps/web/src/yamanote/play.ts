@@ -1303,6 +1303,7 @@ async function play() {
   }
   passageBtn.onclick = visit;
   function enterStation() {
+    if (transfer || service.away || service.riding) return;
     transfer = true;
     el("world").inert = true;
     el("curtain").querySelector("div")!.textContent = gateName;
@@ -1325,7 +1326,8 @@ async function play() {
     explore.click();
   };
   const crossGate = el("cross-gate");
-  crossGate.textContent = gateName + t(" · 進入站內 →", " · 駅構内へ →", " · Enter station →");
+  const gateEntry = gateName + t(" · 進入站內 →", " · 駅構内へ →", " · Enter station →");
+  const skipWalk = t("略過步行，直接進站 →", "歩行をスキップして駅構内へ →", "Skip walk and enter station →");
   crossGate.onclick = enterStation;
   circuitBtn.onclick = () => {
     if (!auto && !transfer && !circuitBtn.hidden) visitStop(nextStop);
@@ -2084,7 +2086,10 @@ async function play() {
               : zone === "stairs"
                 ? stairsLabel
                 : gateLabel;
-    const showGate = !auto && !transfer && !service.away && !service.riding && body.position.distanceToSquared(meeting) < 2.25;
+    const showGate = !transfer && !service.away && !service.riding
+      && (auto ? destination === meeting : body.position.distanceToSquared(meeting) < 2.25);
+    const gateText = auto ? skipWalk : gateEntry;
+    if (showGate && crossGate.textContent !== gateText) crossGate.textContent = gateText;
     if (crossGate.hidden === showGate) crossGate.hidden = !showGate;
     const autoPassage = auto && destination !== goal;
     const displayLevel = !awayPlace && level === "B2" ? metroFloor : level;

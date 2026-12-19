@@ -1066,6 +1066,10 @@ mountApproxArea	function	apps/web/src/ui/searchPosition.ts
 shortStationLabel	function	apps/web/src/ui/shortStationLabel.ts
 SpawnOrigin	type	apps/web/src/ui/spawnHeading.ts
 spawnHeading	function	apps/web/src/ui/spawnHeading.ts
+Hub	type	apps/web/src/ui/stationCrossing.ts
+crossingHref	function	apps/web/src/ui/stationCrossing.ts
+crossingRequest	function	apps/web/src/ui/stationCrossing.ts
+stationCrossing	function	apps/web/src/ui/stationCrossing.ts
 LEVEL_TEXT	const	apps/web/src/ui/stationLevelPanel.ts
 LevelPlace	type	apps/web/src/ui/stationLevelPanel.ts
 LevelPlaceKind	type	apps/web/src/ui/stationLevelPanel.ts
@@ -2219,6 +2223,7 @@ kitGuide	function	stations/shared/yamanote/platform.ts
 stampX	const	stations/shared/yamanote/platform.ts
 stampZ	const	stations/shared/yamanote/platform.ts
 trackbed	function	stations/shared/yamanote/platform.ts
+jyDirection	function	stations/shared/yamanote/service.ts
 boardingZ	const	stations/shared/yamanote/train.ts
 train	function	stations/shared/yamanote/train.ts
 StationAudio	interface	stations/shinjuku/app/src/audio.ts
