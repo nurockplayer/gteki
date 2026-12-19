@@ -12,6 +12,10 @@ describe("first-screen landings", () => {
     ["?next=1", "shinjuku"],
     ["?station=ikebukuro&jump=central", "ikebukuro"],
     ["?station=ikebukuro&next=1&jump=central&lang=en", "ikebukuro"],
+    // A fresh bare Ikebukuro visit lands at Central 2 like jump=central, in the preview too.
+    ["?station=ikebukuro", "ikebukuro"],
+    ["?station=ikebukuro&next=1", "ikebukuro"],
+    ["?station=ikebukuro&lang=en&next=1", "ikebukuro"],
   ] as const)("%s lands on %s", (search, station) => {
     expect(landingFor(q(search))).toBe(station);
   });
@@ -20,10 +24,12 @@ describe("first-screen landings", () => {
     "?open=search",
     "?station=shinjuku&from=poi:gate:1&to=poi:platform:oedo",
     "?station=shinjuku&to=poi:platform:oedo",
-    "?station=ikebukuro",
     "?open=world&station=ikebukuro",
+    "?station=ikebukuro&open=search",
     "?station=ikebukuro&next=1&jump=sunshine",
+    "?station=ikebukuro&jump=sunshine",
     "?station=ikebukuro&jump=central&from=jr-central-gate-2",
+    "?station=ikebukuro&to=jr-central-gate-2",
     "?station=_synthetic-demo",
   ])("%s keeps its own deep-link or legacy view", (search) => {
     expect(landingFor(q(search))).toBeNull();

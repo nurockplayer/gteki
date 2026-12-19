@@ -307,13 +307,14 @@ it("shows only evidenced Ikebukuro POIs on their floor", async () => {
   const parsed = parseStationFiles(read("station.json"), read("graph.json"), read("pois.json"));
   if (!parsed.ok || !parsed.bundle) throw new Error("Ikebukuro bundle failed to parse");
   const expected: Record<string, string[]> = {
-    street: ["exit-10", "exit-11", "exit-15", "exit-17", "exit-18", "exit-22", "exit-26", "exit-27", "exit-28", "exit-32", "exit-33", "exit-34", "exit-35", "exit-37", "exit-38", "exit-39", "exit-40", "exit-41", "exit-42", "exit-43"],
+    street: ["exit-10", "exit-11", "exit-15", "exit-17", "exit-18", "exit-20a", "exit-22", "exit-25", "exit-26", "exit-27", "exit-28", "exit-32", "exit-33", "exit-34", "exit-35", "exit-37", "exit-38", "exit-39", "exit-40", "exit-41", "exit-42", "exit-43"],
   };
   for (const floor of parsed.bundle.floors) {
     const pins = floorPois(parsed.bundle, floor.id);
     expect(pins.map((p) => p.id).sort()).toEqual(expected[floor.id] ?? []);
     expect(pins.map((p) => p.id)).not.toContain("tobu-central-gate-2");
-    expect(pins.map((p) => p.id)).not.toContain("exit-36");
+    // Stair-foot endpoints are searchable, but have no evidenced street pin.
+    for (const id of ["exit-4", "exit-13", "exit-20c", "exit-36"]) expect(pins.map((p) => p.id)).not.toContain(id);
     for (const pin of pins) expect(pin.displayPosition).toEqual(parsed.bundle.nodes.find((n) => n.id === pin.connectorNodeIds[0])?.position);
   }
 });

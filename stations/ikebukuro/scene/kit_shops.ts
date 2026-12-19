@@ -16,8 +16,8 @@
 import type * as THREE_NS from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { markPostFxEmitter, type SceneContext, type StationScene } from "@gteki/scene-api";
+import { BAY_PLATE_M, paintBayPlate, paintShutter, SHUTTER_HOOD, SHUTTER_SLAT_M } from "../../shared/shuttered-bay.ts";
 import { KIT_ENV_INTENSITY, type KitManifest, mergeByMaterial, pieceUri, visibleParts } from "./kit.ts";
-import { paintOpeningDressing } from "./opening-shops.ts";
 import { FONT } from "./signs.ts";
 type ThreeNS = typeof THREE_NS;
 
@@ -53,6 +53,11 @@ export interface Shop {
   aBoardAlongM?: number;
   display: string;
   openingStall?: number;
+  /**
+   * A shuttered bay (digital-twin standard §3): the slot has a real footprint but no verified tenant there. The kit
+   * draws the shared closed shutter in `wall` colour with the bay number `plate`, and no sign, interior, light or goods.
+   */
+  shutter?: { plate: string; wall: string };
   position_basis?: string;
   sourceIds?: string[];
   field_check?: string;
@@ -125,6 +130,12 @@ const INTERIOR_RECTS: Readonly<Record<string, readonly [number, number, number, 
   [SHOP_USE.door]: [-0.93, 0.93, 0.01, 2.1],
   [SHOP_USE.shutterHalf]: [-1.11, 1.11, 0, 1.95],
 };
+
+/** Shuttered bays: the shutter's painted grey (tinted per vertex to the wall) and its plane, just in front of the piece. */
+const SHUTTER_BASE = "#e6e6e6";
+const SHUTTER_Z = 0.145;
+/** Bay plate `slot` on the plate sheet, 3 across and 8 down, in 512 px authoring units: [x, y, w, h]. */
+const plateRect = (slot: number): [number, number, number, number] => [(slot % 3) * 512 / 3 + 5, (Math.floor(slot / 3) % 8) * 64 + 3, 512 / 3 - 10, 58];
 
 const DEG = Math.PI / 180;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -485,7 +496,9 @@ export async function loadShopKit(
   const placements = wanted.filter((p) => assets.has(p.piece));
   const openingWindows = shops.filter((shop) => shop.openingWindow);
   const windowCells = new Map(openingWindows.map((shop, i) => [shop.id, 24 + i]));
-  const bayLight = (shop: string) => host.previewNext
+  // Shuttered bays keep their lights off: no warm or cool bay light, display lamp or floor spill.
+  const shutters = new Map(shops.flatMap((shop) => shop.shutter ? [[shop.id, shop.shutter] as const] : []));
+  const bayLight = (shop: string) => host.previewNext && !shutters.has(shop)
     ? windowCells.has(shop) || shop === "ph-ikb-b1e-08" ? "warm" : shop === "ph-ikb-b1e-09" ? "cool" : undefined
     : undefined;
   const litBays = placements.some((p) => bayLight(p.shop));
@@ -494,8 +507,7 @@ export async function loadShopKit(
   const loaded = Object.fromEntries(Object.entries(pieces).filter(([id]) => assets.has(id)));
   const signs = shopSigns(shops, openings, loaded);
   const blades = shopBladeSigns(shops, openings, loaded).filter((sign) => !windowCells.has(sign.shop));
-  const openingStalls = new Map(shops.flatMap((shop) => shop.openingStall === undefined ? [] : [[shop.id, shop.openingStall] as const]));
-  const boards = shopABoards(shops, openings, loaded).filter((board) => !openingStalls.has(board.shop));
+  const boards = shopABoards(shops, openings, loaded);
   const directories = shopDirectoryBoards(shops, openings, loaded);
   const owned: { dispose(): void }[] = [];
   return {
@@ -575,20 +587,25 @@ export async function loadShopKit(
         const displays = ["cafe", "bakery", "sweets", "deli", "pharmacy", "books", "fashion", "homeware", "department", "none"];
         const boardDisplays = ["cafe", "bakery", "deli", "sweets"];
         const posterStart = 24 + openingWindows.length;
-        const stallStart = openingWindows.length ? posterStart + boardDisplays.length : 24;
-        const opening = openingStalls.size > 0;
-        const atlasCells = opening ? stallStart + 10 : stallStart;
-        const cell = low ? 128 : opening || openingWindows.length ? 384 : 512;
-        const cols = opening || openingWindows.length ? 6 : 4;
-        const rows = opening ? Math.max(6, Math.ceil(atlasCells / cols)) : Math.ceil(atlasCells / cols);
+        // The shared shutter and the bay plate sheet follow the window posters (or the base cells).
+        const shutterCell = openingWindows.length ? posterStart + boardDisplays.length : 24;
+        const plateCell = shutterCell + 1;
+        const atlasCells = shutters.size ? plateCell + 1 : shutterCell;
+        const wide = shutters.size > 0 || openingWindows.length > 0;
+        const cell = low ? 128 : wide ? 384 : 512;
+        const cols = wide ? 6 : 4;
+        const rows = Math.ceil(atlasCells / cols);
         const canvas = document.createElement("canvas"); canvas.width = cols * cell; canvas.height = rows * cell;
         const g = canvas.getContext("2d", { willReadFrequently: true })!;
         const rect = (x: number, y: number, w: number, h: number, colour: string | CanvasGradient) => { g.fillStyle = colour; g.fillRect(x, y, w, h); };
         const poly = (points: number[], colour: string) => { g.fillStyle = colour; g.beginPath(); g.moveTo(points[0]!, points[1]!); for (let i = 2; i < points.length; i += 2) g.lineTo(points[i]!, points[i + 1]!); g.closePath(); g.fill(); };
         for (let index = 0; index < atlasCells; index++) {
           g.save(); g.translate((index % cols) * cell, Math.floor(index / cols) * cell); g.scale(cell / 512, cell / 512);
-          if (index >= stallStart) {
-            paintOpeningDressing(g, index - stallStart);
+          if (index === plateCell) {
+            [...shutters.values()].forEach(({ plate }, i) => paintBayPlate(g, ...plateRect(i), plate));
+          } else if (index === shutterCell) {
+            // Neutral grey, tinted to each bay's wall colour per vertex.
+            paintShutter(g, 0, 0, 512, 512, SHUTTER_BASE, Math.round(2.1 / SHUTTER_SLAT_M));
           } else if (index >= posterStart) {
             const [title, subtitle, colour] = ([
               ["珈琲", "FRESH COFFEE", "#254d54"], ["焼きたて", "FRESH BAKES", "#9b4e32"],
@@ -690,31 +707,70 @@ export async function loadShopKit(
         }
         // Give the dimensional trim a neutral sample in the same atlas as the window cards.
         // The top left of the first card sits behind the outer window frame.
-        if (host.previewNext && (opening || openingWindows.length)) rect(0, 0, 8, 8, "#fff");
+        if (host.previewNext && openingWindows.length) rect(0, 0, 8, 8, "#fff");
         const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-        const vertexColors = litBays || opening;
+        const vertexColors = litBays || shutters.size > 0;
         const material = new THREE.MeshBasicMaterial({ map: texture, vertexColors, toneMapped: false, side: THREE.DoubleSide }); owned.push(texture, material);
         const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
         const mapCell = (geo: THREE_NS.BufferGeometry, index: number) => {
           const uv = geo.getAttribute("uv") as THREE_NS.BufferAttribute;
           for (let k = 0; k < uv.count; k++) uv.setXY(k, ((index % cols) + uv.getX(k)) / cols, 1 - (Math.floor(index / cols) + 1 - uv.getY(k)) / rows);
         };
+        // A plate maps onto its own rectangle of the plate sheet (512 px authoring units, top-left origin).
+        const mapPlate = (geo: THREE_NS.BufferGeometry, slot: number) => {
+          const [x, y, w, h] = plateRect(slot);
+          const uv = geo.getAttribute("uv") as THREE_NS.BufferAttribute;
+          for (let k = 0; k < uv.count; k++) uv.setXY(k, (x + uv.getX(k) * w) / 512, 1 - (y + (1 - uv.getY(k)) * h) / 512);
+          mapCell(geo, plateCell);
+        };
+        const tinted = (geo: THREE_NS.BufferGeometry, colour: THREE_NS.Color) => {
+          const count = geo.getAttribute("position").count;
+          geo.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [colour.r, colour.g, colour.b]).flat(), 3));
+        };
+        const plateSlots = new Map([...shutters.keys()].map((id, i) => [id, i]));
         const counts = new Map<string, number>();
-        let openingBoards = 0;
         for (const p of placements) {
           const key = `${p.shop}:${p.polygon}`, k = counts.get(key) ?? 0; counts.set(key, k + 1);
           const display = shops.find((s) => s.id === p.shop)!.display;
           const openingCell = windowCells.get(p.shop);
-          const stall = openingStalls.get(p.shop);
-          const index = stall === undefined ? openingCell ?? Math.max(0, displays.indexOf(display)) * 2 + k % 2 : stallStart + stall;
+          const index = openingCell ?? Math.max(0, displays.indexOf(display)) * 2 + k % 2;
           const rect = INTERIOR_RECTS[pieces[p.piece]!.use];
           if (!rect) continue;
           const [left, right, bottom, top] = rect;
+          q.setFromAxisAngle(up, p.yawDeg * DEG); s.set(p.sx, p.sy, p.sz);
+          const origin = toRenderer(p.x, p.y, p.z);
+          const matrix = new THREE.Matrix4().compose(origin, q, s);
+          const shutter = shutters.get(p.shop);
+          if (shutter) {
+            // A closed shutter down to the floor across the piece's opening, in front of its glass, and no interior.
+            const curtain = new THREE.PlaneGeometry(right - left, top);
+            curtain.translate((left + right) / 2, top / 2, SHUTTER_Z);
+            mapCell(curtain, shutterCell);
+            tinted(curtain, new THREE.Color(shutter.wall).multiplyScalar(1 / new THREE.Color(SHUTTER_BASE).r));
+            parts.push({ geometry: curtain, material, matrix });
+            // The piece's fascia band has no sign over it: cover it in a matte wall tone so the blank fascia reads as
+            // wall, not as a white lightbox that streaks across the polished floor.
+            const spec = pieces[p.piece]!;
+            const fascia = new THREE.PlaneGeometry(spec.bay_m, FASCIA_BAND_M);
+            fascia.translate(0, spec.glass_top_m + FASCIA_BAND_M / 2, SHUTTER_Z);
+            const fasciaUv = fascia.getAttribute("uv") as THREE_NS.BufferAttribute;
+            for (let i = 0; i < fasciaUv.count; i++) fasciaUv.setXY(i, 0.5, 1 - SHUTTER_HOOD / 3);
+            mapCell(fascia, shutterCell);
+            tinted(fascia, new THREE.Color(shutter.wall).multiplyScalar(0.85 / new THREE.Color(SHUTTER_BASE).r));
+            parts.push({ geometry: fascia, material, matrix });
+            if (k === 0) {
+              // The bay number plate on the shutter box, unscaled, toward the bay's right-hand rail.
+              const plate = new THREE.PlaneGeometry(BAY_PLATE_M.width, BAY_PLATE_M.height);
+              plate.translate(right * p.sx - 0.05 - BAY_PLATE_M.width / 2, top * p.sy * (1 - SHUTTER_HOOD / 2), SHUTTER_Z + 0.008);
+              mapPlate(plate, plateSlots.get(p.shop)!);
+              tinted(plate, new THREE.Color(1, 1, 1));
+              parts.push({ geometry: plate, material, matrix: new THREE.Matrix4().compose(origin, q, new THREE.Vector3(1, 1, 1)) });
+            }
+            continue;
+          }
           const light = bayLight(p.shop);
           const geo = new THREE.PlaneGeometry(right - left, top - bottom, light ? 8 : 1, light ? 8 : 1);
           geo.translate((left + right) / 2, (bottom + top) / 2, 0.025);
-          q.setFromAxisAngle(up, p.yawDeg * DEG); s.set(p.sx, p.sy, p.sz);
-          const matrix = new THREE.Matrix4().compose(toRenderer(p.x,p.y,p.z),q,s);
           if (light) {
             const uv = geo.getAttribute("uv"), position = geo.getAttribute("position");
             const tint = light === "warm" ? new THREE.Color(1.08, 0.89, 0.69) : new THREE.Color(0.68, 0.81, 0.99);
@@ -758,7 +814,7 @@ export async function loadShopKit(
 
           // Casework in front of the recessed interiors. Preserve door clearances,
           // batch with the cards and keep the warm strip lights off the glass plane.
-          if (host.previewNext && (stall !== undefined || openingCell !== undefined) && pieces[p.piece]!.use === SHOP_USE.glazing) {
+          if (host.previewNext && openingCell !== undefined && pieces[p.piece]!.use === SHOP_USE.glazing) {
             const trim = (w: number, height: number, d: number, x: number, y: number, z: number, color: string) => {
               const geometry = new THREE.BoxGeometry(w, height, d);
               geometry.translate(x, y, z);
@@ -772,7 +828,7 @@ export async function loadShopKit(
               geometry.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
               parts.push({ geometry, material, matrix });
             };
-            const width = right - left, wood = stall === undefined ? "#79523c" : "#3e4543";
+            const width = right - left, wood = "#79523c";
             trim(width, 0.108, 0.19, 0, top - 0.055, 0.104, wood);
             trim(width - 0.1, 0.026, 0.132, 0, top - 0.122, 0.124, "#fff2cf");
             for (const x of [left + 0.02, right - 0.02]) {
@@ -792,68 +848,6 @@ export async function loadShopKit(
               }
             }
           }
-          if (stall === undefined) continue;
-          const origin = toRenderer(p.x, p.y, p.z);
-          const propMatrix = new THREE.Matrix4().compose(origin, q, new THREE.Vector3(1, 1, 1));
-          propMatrix.multiply(new THREE.Matrix4().makeTranslation(0.14, 0.01, 0.39));
-          const solid = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, color: string) => {
-            geometry.translate(x, y, z);
-            mapCell(geometry, stallStart + 9);
-            const tint = new THREE.Color(color), colours: number[] = [];
-            const normals = geometry.getAttribute("normal");
-            for (let i = 0; i < normals.count; i++) {
-              const shade = 0.74 + 0.18 * normals.getY(i) + 0.08 * normals.getZ(i);
-              colours.push(tint.r * shade, tint.g * shade, tint.b * shade);
-            }
-            geometry.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
-            parts.push({ geometry, material, matrix: propMatrix });
-          };
-          if (stall === 1 || stall === 4) {
-            const [width, height, lean] = stall === 1 ? [0.31, 0.68, 0.18] : [0.40, 0.51, 0.25];
-            for (const angle of [-lean, lean]) {
-              const face = new THREE.PlaneGeometry(width, height);
-              face.rotateX(angle);
-              face.translate(0, height / 2 * Math.cos(angle), -height / 2 * Math.sin(angle));
-              mapCell(face, stallStart + (stall === 1 ? 6 : 7));
-              parts.push({ geometry: face, material, matrix: propMatrix });
-            }
-            openingBoards++;
-          } else if (stall === 2) {
-            solid(new THREE.CylinderGeometry(0.15, 0.105, 0.29, 10), 0, 0.145, 0, "#a67b60");
-            for (const [x, y, z] of [[0.08, 0.42, 0.04], [-0.06, 0.49, 0], [0, 0.41, -0.07]] as const) {
-              const leaves = new THREE.SphereGeometry(1, 8, 6).scale(0.09, 0.20, 0.09);
-              solid(leaves.rotateZ(x * -5), x, y, z, y > 0.45 ? "#39664a" : "#608459");
-            }
-          } else if (stall === 3) {
-            for (const x of [-0.18, 0.18]) solid(new THREE.BoxGeometry(0.045, 0.43, 0.23), x, 0.215, 0, "#493c34");
-            for (const y of [0.18, 0.40]) {
-              solid(new THREE.BoxGeometry(0.41, 0.04, 0.27), 0, y, 0, "#966444");
-              for (const x of [-0.11, 0.11]) solid(new THREE.BoxGeometry(0.16, 0.07, 0.17), x, y + 0.05, 0, "#d6bb8e");
-            }
-          } else if (stall === 5) {
-            solid(new THREE.CylinderGeometry(0.22, 0.15, 0.19, 12), 0, 0.095, 0, "#bc8560");
-            solid(new THREE.TorusGeometry(0.20, 0.02, 5, 16).rotateX(Math.PI / 2), 0, 0.19, 0, "#d3a576");
-            for (const [i, x] of [-0.13, -0.045, 0.05, 0.14].entries()) {
-              const color = i % 2 ? "#b34e46" : "#e29c47";
-              solid(new THREE.SphereGeometry(0.06, 8, 6), x, 0.215, i % 2 ? 0.04 : -0.03, color);
-              solid(new THREE.SphereGeometry(0.06, 8, 6), x, 0.215, i % 2 ? -0.06 : 0.07, color);
-            }
-          } else {
-            solid(new THREE.BoxGeometry(0.40, 0.19, 0.24), 0, 0.095, 0, "#ab8656");
-            solid(new THREE.BoxGeometry(0.41, 0.035, 0.25), 0, 0.17, 0, "#725235");
-            for (const x of [-0.11, 0, 0.11]) {
-              solid(new THREE.CylinderGeometry(0.047, 0.038, 0.12, 8), x, 0.24, 0, "#b99870");
-              solid(new THREE.CylinderGeometry(0.05, 0.05, 0.015, 8), x, 0.30, 0, "#f0dab3");
-            }
-          }
-        }
-        if (opening) {
-          // The concourse-facing return beside the west end of the opening row faces +X.
-          const poster = new THREE.PlaneGeometry(2.28, 1.70);
-          poster.rotateY(Math.PI / 2);
-          mapCell(poster, stallStart + 8);
-          const centre = toRenderer(78.79, 108.71, 29.61);
-          parts.push({ geometry: poster, material, matrix: new THREE.Matrix4().makeTranslation(centre.x, centre.y, centre.z) });
         }
         for (const board of boards) for (const angle of [-12, 12]) {
           const geo = new THREE.PlaneGeometry(0.5, 0.9);
@@ -874,7 +868,7 @@ export async function loadShopKit(
           }
           const mesh = new THREE.Mesh(geo, material);
           owned.push(geo); mesh.name = "kit_shop_interiors"; mesh.userData = { gteki_role: "kit_shop" }; group.add(mesh);
-          stats.interiorDrawCalls = 1; stats.interiorTriangles = triOf(geo); stats.aBoards = boards.length + openingBoards;
+          stats.interiorDrawCalls = 1; stats.interiorTriangles = triOf(geo); stats.aBoards = boards.length;
         }
         for (const part of parts) part.geometry.dispose();
         const spillCanvas = document.createElement("canvas"); spillCanvas.width = 2; spillCanvas.height = 64;
@@ -896,7 +890,7 @@ export async function loadShopKit(
           };
         }
         const spillParts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
-        for (const polygon of new Set(placements.map((p) => p.polygon))) {
+        for (const polygon of new Set(placements.filter((p) => !shutters.has(p.shop)).map((p) => p.polygon))) {
           const row = rowOf(openings, polygon)!; const p = placements.find((p) => p.polygon === polygon)!; const display = shops.find((shop) => shop.id === p.shop)!.display;
           const light = bayLight(p.shop);
           const depth = windowCells.has(p.shop) ? 1.65 : light === "warm" ? 0.95 : light === "cool" ? 0.74 : 1.4;

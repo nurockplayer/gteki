@@ -15,6 +15,7 @@ import {
   ceilingIndex, luminaireGrid, luminaires, planFadeGLSL, planFadeUniforms, rallyFinish, soffitMaterial, FIXTURE_PITCH, HOUSING_LENGTH, ROW_PITCH,
   type PlanFade,
 } from "./astraKit.ts";
+import { ORANGE_ROAD, orangeCoords, orangeCut, orangeFade, orangeRect, orangeStone, orangeWash, type StoneField } from "./astraIkebukuroOrange.ts";
 
 /** The hall runs 20° off east (central-look.ts alongX/alongY), i.e. (cos 20°, sin 20°) in renderer x/z. */
 const AXIS = new THREE.Vector2(Math.cos(Math.PI / 9), Math.sin(Math.PI / 9));
@@ -297,6 +298,17 @@ export function b1HallTriangles(mesh: THREE.Mesh, surface: "floor" | "ceiling"):
  * it takes its own gain; both are measured to land on (139, 134, 128) sRGB on the same patch at c_mid.
  */
 const STONE_GAIN = { desktop: new THREE.Vector3(0.74, 0.8, 0.88), phone: new THREE.Vector3(0.92, 0.92, 0.94) };
+/**
+ * Honed slab finish (2026-12-17 JST), all ratios on the drawn floor: the skin's world-axis 0.6 m tile is undone
+ * (`undo`, 0–1) and the slabs are laid on the station's 20° grid instead (`slab` metres, joints `joint` m half-width,
+ * darkened by `jointDepth`, eased arrises `arris` m wide catching ±`lip`), with slab tone ±`tone`/2, broad
+ * slab-by-slab warmth ±`warmth`/2, soft aggregate ±`grain`/2 and a damped glancing sheen up to `sheen`, weaker by
+ * `across` when looking across the luminaire rows and gone between `fadeM` metres. `maxGain` is the 8-bit limit.
+ */
+export const STONE_FINISH = {
+  undo: 1, slab: 0.6, joint: 0.001, jointDepth: 0.3, arris: 0.003, lip: 0.05, tone: 0.04, warmth: 0.035, grain: 0.05,
+  sheen: 0.26, across: 0.4, fadeM: [28, 60] as [number, number], maxGain: 1.5,
+} as const;
 
 /** Contact occlusion at the feet of Central B1's piers: mask texel, reach from the face, seam strength (crease + broad). */
 const CONTACT = { texel: 0.125, crease: 0.3, reach: 0.75, creaseGain: 0.28, broadGain: 0.17, minTop: 1.8 } as const;
@@ -359,7 +371,14 @@ function contactMask(mesh: THREE.Mesh, hall: HallRect & { floorY: number }): Con
   return { map, axis: hall.axis, box: [hall.along[0], hall.across[0], hall.along[0] + w * texel, hall.across[0] + h * texel], floorY, feet };
 }
 
-function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform> }, gain: THREE.Vector3, contact?: ContactMask | null) {
+/**
+ * The stone overlay: a ratio on the drawn floor (multiplicative blend). `rows` is the luminaire row direction the
+ * sheen favours (null: no preferred direction, for overlays spanning halls with both). `field` replaces the slab
+ * finish (its `fn` at file scope, its `body` in main defining `joint`, `warm` and a `stoneColor` ratio).
+ */
+export function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform> }, gain: THREE.Vector3, contact?: ContactMask | null,
+  rows: THREE.Vector2 | null = AXIS, field?: StoneField | null) {
+  const F = STONE_FINISH, f = (v: number) => v.toFixed(6);
   const contactUniforms: Record<string, THREE.IUniform> = contact ? {
     contactMap: { value: contact.map }, contactAxis: { value: contact.axis.clone() },
     contactBox: { value: new THREE.Vector4(...contact.box) }, contactFloor: { value: contact.floorY },
@@ -378,7 +397,7 @@ function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform
       }` : "";
   return new THREE.ShaderMaterial({
     name: "astra-ikb-stone",
-    uniforms: { ...fade.uniforms, gain: { value: gain }, ...contactUniforms },
+    uniforms: { ...fade.uniforms, gain: { value: gain }, rowsAx: { value: rows ? rows.clone().normalize() : new THREE.Vector2() }, ...contactUniforms },
     vertexShader: /* glsl */ `
       varying vec3 world;
       void main(){
@@ -388,15 +407,64 @@ function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform
     fragmentShader: /* glsl */ `
       varying vec3 world;
       uniform vec3 gain;
+      uniform vec2 rowsAx;
       ${fade.glsl}
       ${astraNoiseGLSL}
       ${contactGLSL}
+      const float S = ${f(F.slab)}, J = ${f(F.joint)};
+      // The station grid: the hall axis, 20° off east (AXIS), anchored at the station origin.
+      const vec2 AX = vec2(${f(AXIS.x)}, ${f(AXIS.y)});
+      // Box-filtered share of a pixel (footprint fw metres) inside the band |x| < w: sub-pixel joints keep only their share.
+      float band(float x, float w, float fw){ return clamp((min(x+.5*fw, w)-max(x-.5*fw, -w))/fw, 0., 1.); }
+      // What the skin's pavement() draws on top of a neutral tile (its world-axis 0.6 m tile: grout, arris, per-tile
+      // tone, bay stripes), mirrored term for term from astraSkin.ts so the overlay can divide it out (no double grid).
+      float skinGrid(vec2 p){
+        vec2 gv = p/.6, tileId = floor(gv);
+        vec2 dj = (.5-abs(fract(gv)-.5))*.6;
+        vec2 aj = max(fwidth(gv)*.6, vec2(1e-4));
+        float jd = min(dj.x, dj.y), ja = dj.x < dj.y ? aj.x : aj.y;
+        float grout = (1.-smoothstep(.002-ja*.7, .002+ja*.7, jd))*clamp(.006/ja, .25, 1.);
+        float arris = smoothstep(.002, .003+ja, jd)*(1.-smoothstep(.0055, .008+ja, jd))*min(1., .004/ja);
+        float grain = mix(hash(floor(p*390.)), .5, smoothstep(.002, .014, length(fwidth(p))));
+        float tile = .29*(.905+.07*hash(tileId))*(.83+.095*cos(p.y*1.570796)+.1*cos(p.x*1.81))
+          *(1.+arris*(.08*(hash(tileId+.37)*2.-1.)-.025));
+        // Grout over tile at mid day (the overlay has no day): (.165, .165, .163)*(.9+.2*grain).
+        return tile/(.29*.94*.83)*(1.-grout+grout*.165*(.9+.2*grain)/tile);
+      }
+      ${field ? field.fn : ""}
       void main(){
         vec2 p = world.xz;
-        // Slabs vary a little in tone, like honed granite; the cloud is broad, never a pattern.
-        float cloud = noise(p*.35)*.6+noise(p*1.7)*.4;
         float fade = astraFade(p);
-        vec3 g = mix(vec3(1.), gain*(.95+.09*cloud), fade);
+        // Broad flat mottle, never a pattern.
+        float cloud = noise(p*.35)*.6+noise(p*1.7)*.4;
+        float m = mix(1., 1./max(skinGrid(p), .4), ${f(F.undo)})*(.95+.09*cloud);
+        ${field ? field.body : /* glsl */ `
+        // Slabs on the station grid; their detail goes into the mean before it can alias (a slab under ~5 px).
+        vec2 h = vec2(dot(p, AX), dot(p, vec2(-AX.y, AX.x)));
+        vec2 fw = max(fwidth(h), vec2(1e-4));
+        float far = smoothstep(S*.06, S*.22, max(fw.x, fw.y));
+        vec2 id = floor(h/S), e = .5*S-abs((fract(h/S)-.5)*S);
+        float joint = mix(max(band(e.x, J, fw.x), band(e.y, J, fw.y)), 4.*J/S, far);
+        float arris = max(band(e.x, J+${f(F.arris)}, fw.x)-band(e.x, J, fw.x), band(e.y, J+${f(F.arris)}, fw.y)-band(e.y, J, fw.y))*(1.-far);
+        m *= (1.-${f(F.jointDepth)}*joint)*(1.+arris*(${f(F.lip)}*(hash(id+.37)*2.-1.)-.01));
+        ${contact ? `// Central hall: cooler stone between warm pools, with a soft polish across each slab.
+        float polish = (1.-far)*(1.-joint);
+        m *= .94+polish*(.12*(hash(id+3.2)-.5)+.09*smoothstep(.1,.3,min(e.x,e.y)));
+        m *= 1.-.19*joint;` : ""}
+        // Slab by slab: a little tone, and warmth that drifts broadly so neighbours stay close.
+        float warm = ${f(F.warmth)}*(noise(id*.21)-.5+.4*(hash(id+7.1)-.5)*(1.-far));
+        m *= 1.+${f(F.tone)}*(hash(id)-.5)*(1.-far);
+        // Soft fine aggregate (2 cm and 9 cm), filtered out as each falls below a pixel.
+        float fa = length(fwidth(p));
+        m *= 1.+${f(F.grain)}*((noise(h*48.)-.5)*(1.-smoothstep(.004, .012, fa))+.6*(noise(h*11.)-.5)*(1.-smoothstep(.015, .045, fa)));`}
+        // Damped honed sheen: the drawn light (the station's own lamps and soffit) lifts at glancing angles, more
+        // looking along the luminaire rows, mottled, matt in the joints, gone with distance. No image, no lamp.
+        vec3 V = normalize(cameraPosition-world);
+        float d = abs(dot(V.xz/max(length(V.xz), 1e-4), rowsAx));
+        float along = 1.-${f(F.across)}*(1.-d*d)*step(.5, dot(rowsAx, rowsAx));
+        m *= 1.+${f(F.sheen)}*pow(1.-clamp(V.y, 0., 1.), 5.)*along*(.8+.4*cloud)*(1.-.7*joint)
+          *(1.-smoothstep(${f(F.fadeM[0])}, ${f(F.fadeM[1])}, distance(world, cameraPosition)));
+        vec3 g = mix(vec3(1.), min(gain*m*vec3(1.+warm, 1., 1.-warm)${field ? "*stoneColor" : ""}, vec3(${f(F.maxGain)})), fade);
         ${contact ? "g *= 1.-contactAt(world)*fade;" : ""}
         // Blend: floor*(rgb + alpha) = floor*g, which may lift a channel above 1 on an 8-bit target too. Alpha is
         // .5 unless a contact shadow takes g below it (an 8-bit target clamps a negative rgb).
@@ -406,7 +474,9 @@ function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    // Grazing angles on Metal need more depth bias for the re-cut floor triangles. At Central 2, -4/-4 was
+    // the smallest tested bias that stopped the rectangular patches while keeping depth testing.
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     // No colour-space step: a ratio, not a colour.
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcAlphaFactor,
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
@@ -600,6 +670,11 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   const owned: Array<{ dispose(): void }> = [];
   const undo: Array<() => void> = [];
   const gain = highQuality ? STONE_GAIN.desktop : STONE_GAIN.phone;
+  // Orange Road's east lane (or_s__or_n) takes its own terrazzo field: the walking surface of its measured corridor
+  // (ORANGE_ROAD, slope included), a hair past its edges so the hall stone's complementary mask meets it softly.
+  const orangeFloor = hallTriangles(floor, orangeRect(ORANGE_ROAD.pad),
+    (n, y) => n.y > 0.95 && y > ORANGE_ROAD.floor[0] && y < ORANGE_ROAD.floor[1]);
+  const cut = (fade: { glsl: string; uniforms: Record<string, THREE.IUniform> }) => (orangeFloor.length ? orangeCut(fade) : fade);
 
   // Floor: Central B1's walking surface at its datum (gate thresholds and stair landings sit within 6 cm), and
   // the East concourse's ramp, terraces and raised floor.
@@ -607,12 +682,13 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     ...hallTriangles(floor, CENTRAL_B1, (n, y) => n.y > 0.95 && Math.abs(y - floorY) < 0.06),
     ...hallTriangles(floor, EAST_B1, (n, y) => n.y > 0.95 && y > floorY - 0.15 && y < EAST_B1.floorY + 0.06),
   ];
+  let contact: ContactMask | null = null;
   if (stoneTris.length) {
     // Ground the PLATEAU piers: contact occlusion along their measured feet on Central B1's datum floor.
     const barriers = byRole.get("barriers");
-    const contact = barriers ? contactMask(barriers, CENTRAL_B1) : null;
+    contact = barriers ? contactMask(barriers, CENTRAL_B1) : null;
     if (contact) owned.push(contact.map);
-    const material = stoneTint(rectFade(rect), gain, contact);
+    const material = stoneTint(cut(rectFade(rect)), gain, contact);
     owned.push(material);
     const stone = overlay(stoneTris, material, "astra-ikb-stone", 0.9);
     if (contact) stone.userData.astraIkbContactFeet = contact.feet;
@@ -621,10 +697,10 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   }
 
   // The other halls: stone, soffit, luminaires and skirts.
-  for (const { rect: region, floor: [lowest, highest] } of ZONES) {
+  for (const { rect: region, floor: [lowest, highest], rows } of ZONES) {
     const tris = hallTriangles(floor, region, (n, y) => n.y > 0.95 && y > lowest && y < highest);
     if (!tris.length) continue;
-    const material = stoneTint(rectFade(region), gain);
+    const material = stoneTint(cut(rectFade(region)), gain, null, rows);
     owned.push(material);
     const stone = overlay(tris, material, "astra-ikb-stone", 0.9);
     root.attach(stone);
@@ -635,9 +711,18 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   const hallsFade = { glsl: unionFadeGLSL(halls), uniforms: {} };
   const hallStone = b1HallTriangles(floor, "floor").flat();
   if (hallStone.length) {
-    const material = stoneTint(hallsFade, gain);
+    const material = stoneTint(cut(hallsFade), gain, null, null);
     owned.push(material);
     const stone = overlay(hallStone, material, "astra-ikb-stone", 0.9);
+    root.attach(stone);
+    added.push(stone);
+  }
+  // Orange Road: the same overlay (skin undo, gain, sheen, the piers' contact) with the terrazzo field for slabs.
+  if (orangeFloor.length) {
+    const material = stoneTint(orangeFade(), gain, contact, orangeRect().axis, orangeStone(highQuality));
+    material.name = "astra-ikb-orange-stone";
+    owned.push(material);
+    const stone = overlay(orangeFloor, material, "astra-ikb-orange-stone", 0.9);
     root.attach(stone);
     added.push(stone);
   }
@@ -706,6 +791,19 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
       [-1, 1].every((s) => inHall(region, x + rows.x * reach * s, z + rows.y * reach * s, FADE_M)) &&
       !dressed.some((r) => inHall(r, x, z)) && !halls.slice(0, i).some((r) => inHall(r, x, z)), 0));
   });
+  // Orange Road's ceiling: a gentle warm wash, pooled round the luminaires that hang over the corridor (none added).
+  const orangeCeiling = orangeFloor.length ? hallTriangles(ceiling, orangeRect(), (n, y) => Math.abs(n.y) > 0.992 &&
+    y > ORANGE_ROAD.floor[0] + ORANGE_ROAD.ceiling[0] && y < ORANGE_ROAD.floor[1] + ORANGE_ROAD.ceiling[1]) : [];
+  const pools = spots.map((m) => new THREE.Vector3().setFromMatrixPosition(m))
+    .filter((v) => inHall(orangeRect(ORANGE_ROAD.poolReach), v.x, v.z)).map((v) => new THREE.Vector2(...orangeCoords(v.x, v.z)));
+  if (orangeCeiling.length) {
+    for (let i = 1; i < orangeCeiling.length; i += 3) orangeCeiling[i]! -= 0.005;
+    const material = orangeWash(pools);
+    owned.push(material);
+    const wash = overlay(orangeCeiling, material, "astra-ikb-orange-wash", 0.5);
+    root.attach(wash);
+    added.push(wash);
+  }
   if (spots.length) {
     const fixtures = luminaires(spots, "astra-ikb");
     root.attach(fixtures);
@@ -728,6 +826,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     if (!mesh || Array.isArray(mesh.material)) continue;
     const twin = skirted(mesh.material, skirt(height, color));
     if (!twin) continue;
+    if (role === "barriers") twin.userData.astraCentralPier = true;
     owned.push(twin);
     swapped.push([mesh, mesh.material]);
     mesh.material = twin;
@@ -766,6 +865,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   root.userData.astraIkebukuro = {
     floorTris: stoneTris.length / 9, hallFloorTris: hallStone.length / 9, ceilingTris, fixtures: spots.length,
     hiddenFixtures: fixturesMesh?.userData.astraIkbHiddenFixtures ?? 0, skirts: swapped.length, stripTris,
+    orangeFloorTris: orangeFloor.length / 9, orangeCeilingTris: orangeCeiling.length / 9, orangePools: orangeCeiling.length ? pools.length : 0,
   };
 
   return () => {

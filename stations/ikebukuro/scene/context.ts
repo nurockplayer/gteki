@@ -4,8 +4,20 @@
 import type * as THREE_NS from "three";
 import type { StationBundle } from "@gteki/schema";
 import { stairwellWells } from "../../../apps/web/src/explorer/stairwellCut.ts";
+import { fromLocal, X18_FRAME, X18_MOUTH } from "./exit18_mouth.ts";
+import { kioskLining } from "./kiosk-lining.ts";
+import { EXIT_KIOSKS } from "./exitKiosks.ts";
+import { X25_MOUTH } from "./exit25_mouth.ts";
+import { ringSides, X32_MOUTH } from "./exit32_mouth.ts";
 
 type ThreeNS = typeof THREE_NS;
+type Corners = readonly { point: THREE_NS.Vector3 }[];
+type Opening = {
+  planes: ((p: THREE_NS.Vector3) => number)[];
+  intersectsBounds: (polygon: Corners) => boolean;
+  /** Cut only these source triangles (world corners); absent: every triangle. */
+  only?: (mesh: THREE_NS.Mesh, triangle: Corners) => boolean;
+};
 
 /** The context GLB for a quality level. Both files are listed on the `street-context` asset in station.json. */
 export const CONTEXT_GLB = { low: "assets/ikebukuro_context_low.glb", high: "assets/ikebukuro_context_high.glb" } as const;
@@ -77,6 +89,29 @@ float ctxEdge( float edge, float value ) {
   #else
     return step( edge, value );
   #endif
+}
+float ctxBand( float a, float b, float value ) { return ctxEdge( a, value ) - ctxEdge( b, value ); }
+float ctxHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+// 1 while a centimetre-scale line still covers pixels, 0 once it would alias (far bays keep only the glass mass).
+float ctxDetail( float value ) {
+  #if __VERSION__ >= 300 || defined( GL_OES_standard_derivatives )
+    return 1.0 - smoothstep( 0.025, 0.1, fwidth( value ) );
+  #else
+    return 0.5;
+  #endif
+}
+// Bounded interior parallax (2026-12-17 JST): where the ray through a pane, slope s per metre of depth, meets a room
+// behind it (floor f, ceiling c, depth d, facade metres). xy along and height at the hit, z 1 soffit / -1 floor /
+// 0 back wall, w hit depth over d.
+vec4 ctxRoom( vec2 s, float a, float h, float f, float c, float d ) {
+  float t = min( d, max( 0.0, s.y > 0.0 ? ( c - h ) / s.y : ( h - f ) / max( - s.y, 0.0001 ) ) );
+  return vec4( a + s.x * t, h + s.y * t, t < d ? sign( s.y ) : 0.0, t / d );
+}
+// Soffit glowing toward the glass, satin floor, back wall with faint 0.9 m panel reveals; unlit rooms stay dusk grey.
+vec3 ctxLight( vec4 hit, vec3 lamp, float lit ) {
+  float reveal = ( 1.0 - ctxEdge( 0.012, abs( mod( hit.x + 0.45, 0.9 ) - 0.45 ) ) ) * ctxDetail( hit.x );
+  float lum = hit.z > 0.5 ? mix( 0.22, 1.0, lit ) * ( 1.0 - 0.55 * hit.w ) : hit.z < -0.5 ? mix( 0.16, 0.34, lit ) * ( 1.0 - 0.4 * hit.w ) : mix( 0.18, 0.62, lit ) * ( 1.0 - 0.2 * reveal );
+  return mix( vec3( 0.40, 0.43, 0.48 ), lamp, lit ) * lum;
 }` : ""}`)
       .replace(
         "#include <opaque_fragment>",
@@ -91,21 +126,65 @@ float ctxHeight = vCtxPos.y - ${streetY!.toFixed(2)};
 float ctxFloor = mod( ctxHeight - 4.0, 3.6 );
 float ctxAlong = abs( ctxN.x ) > abs( ctxN.z ) ? vCtxPos.z : vCtxPos.x;
 float ctxMullion = abs( mod( ctxAlong + 0.9, 1.8 ) - 0.9 );
-float ctxWindow = ( ctxEdge( 1.1, ctxFloor ) - ctxEdge( 2.5, ctxFloor ) ) * ctxEdge( 0.075, ctxMullion );
-float ctxSlab = 1.0 - ctxEdge( 0.06, min( ctxFloor, 3.6 - ctxFloor ) );
+float ctxWindow = ctxBand( 1.1, 2.5, ctxFloor ) * ctxEdge( 0.075, ctxMullion );
+float ctxFrame = max( ctxBand( 1.04, 2.56, ctxFloor ) - ctxWindow, 0.0 );
+float ctxSlab = 1.0 - ctxEdge( 0.025, min( ctxFloor, 3.6 - ctxFloor ) );
 float ctxWall = 1.0 - step( 0.5, abs( ctxN.y ) );
 float ctxGround = ctxEdge( 0.0, ctxHeight ) * ( 1.0 - ctxEdge( 4.0, ctxHeight ) );
 float ctxUpper = ctxEdge( 4.0, ctxHeight );
-outgoingLight *= mix( vec3( 1.0 ), vec3( 0.87 ), ctxWall * ctxGround );
+float ctxFine = ctxDetail( ctxAlong ) * ctxDetail( ctxHeight );
+float ctxVar = ctxHash( vec2( floor( ( ctxAlong + 0.9 ) / 1.8 ), floor( ( ctxHeight - 4.0 ) / 3.6 ) ) ) - 0.5;
+// One key per flat facade plane (its offset and facing), never per fragment: neighbouring blocks differ, a wall is stable.
+float ctxKey = ctxHash( vec2( floor( dot( vCtxPos.xz, ctxN.xz ) * 0.25 ), dot( floor( ctxN.xz * 2.0 + 0.5 ), vec2( 1.0, 5.0 ) ) ) );
+vec3 ctxTone = mix( vec3( 1.06, 1.02, 0.95 ), vec3( 0.95, 0.98, 1.02 ), step( 0.55, ctxKey ) ) * ( 0.92 + 0.16 * fract( ctxKey * 13.7 ) );
+// Upper storeys catch the low sun of the street's duskLight; the pavement stays in shade.
+float ctxDusk = smoothstep( 4.0, 30.0, ctxHeight ) * max( dot( ctxN, normalize( vec3( 1.0, 0.36, -1.42 ) ) ), 0.0 );
+// Laminated glass reflects a soft sky over a ring of neighbouring blocks; the reflection follows the camera.
+vec3 ctxV = normalize( vCtxPos - cameraPosition );
+vec3 ctxR = reflect( ctxV, ctxN );
+ctxR.y += 0.035 * ctxVar;
+float ctxAz = floor( atan( ctxR.z, ctxR.x + 0.0001 ) * 4.0 );
+vec3 ctxSky = mix( vec3( 0.86, 0.68, 0.54 ), vec3( 0.30, 0.37, 0.50 ), smoothstep( 0.05, 0.8, ctxR.y ) );
+// View slope per metre behind the glass, clamped so grazing views stay within about a bay.
+vec2 ctxS = clamp( vec2( abs( ctxN.x ) > abs( ctxN.z ) ? ctxV.z : ctxV.x, ctxV.y ) / max( - dot( ctxV, ctxN ), 0.3 ), -2.5, 2.5 );
+float ctxM = mod( ctxAlong + 0.9, 1.8 ) - 0.9;
+// A few lit floors per facade, bay by bay; the rest show dim rooms, never a void.
+float ctxLit = step( 0.82, ctxHash( vec2( ctxKey * 61.0, floor( ( ctxHeight - 4.0 ) / 3.6 ) ) ) ) * ( 0.75 + 0.5 * ctxVar );
+float ctxBayKey = ctxHash( vec2( floor( ( ctxAlong + 3.6 ) / 7.2 ), ctxKey * 17.0 + 3.0 ) );
+float ctxOpen = step( 0.2, ctxBayKey );
+float ctxShopLit = step( 0.45, ctxBayKey );
+vec3 ctxCity = mix( vec3( 0.17, 0.175, 0.18 ), vec3( 0.31, 0.30, 0.29 ), ctxHash( vec2( ctxAz, 3.0 ) ) ) * mix( 0.6, 1.0, smoothstep( -0.5, 0.0, ctxR.y ) );
+vec3 ctxEnv = mix( ctxCity, ctxSky, smoothstep( -0.015, 0.015, ctxR.y - 0.03 - 0.14 * ctxHash( vec2( ctxAz, 7.0 ) ) ) );
+float ctxRefl = mix( 0.30, 0.88, 0.05 + 0.95 * pow( 1.0 - clamp( dot( - ctxV, ctxN ), 0.0, 1.0 ), 5.0 ) );
+float ctxSunLit = 0.9 + 0.12 * max( dot( ctxN, ctxSun ), 0.0 );
+// Mullion and sill reveals: 0.12 m deep frames hide the glass on the side away from the camera.
+vec3 ctxRevealC = mix( vec3( 0.46, 0.47, 0.49 ), ctxEnv, 0.35 ) * ctxSunLit;
+vec3 ctxRoomC = ctxLight( ctxRoom( ctxS, ctxAlong, ctxFloor, 0.15, 3.0, 2.5 + 3.0 * ctxKey ), vec3( 0.90, 0.90, 0.85 ), ctxLit ) * vec3( 0.78, 0.84, 0.86 );
+vec3 ctxGlass = mix( ctxRoomC * ( 1.0 + 0.12 * ctxVar ), ctxEnv * vec3( 0.80, 0.88, 0.96 ), ctxRefl ) * ctxSunLit;
+ctxGlass *= 1.0 - 0.42 * ctxEdge( 2.34, ctxFloor ) - 0.14 * ( 1.0 - ctxEdge( 0.13, ctxMullion ) ) * ctxFine;
+ctxGlass = mix( ctxGlass, ctxRevealC, clamp( ctxBand( 0.075, 0.075 + 0.12 * abs( ctxS.x ), ctxM * sign( ctxS.x ) ) + ctxBand( 1.1, 1.1 + 0.12 * max( ctxS.y, 0.0 ), ctxFloor ), 0.0, 1.0 ) );
 float ctxPilaster = 1.0 - ctxEdge( 0.2, abs( mod( ctxAlong + 3.6, 7.2 ) - 3.6 ) );
-float ctxStore = ( ctxEdge( 0.4, ctxHeight ) - ctxEdge( 2.6, ctxHeight ) ) * ctxEdge( 0.06, ctxMullion ) * ( 1.0 - ctxPilaster );
-float ctxFascia = ( ctxEdge( 2.8, ctxHeight ) - ctxEdge( 3.4, ctxHeight ) ) * ( 1.0 - ctxPilaster );
-float ctxPlinth = ctxEdge( 0.0, ctxHeight ) - ctxEdge( 0.25, ctxHeight );
-outgoingLight *= mix( vec3( 1.0 ), vec3( 0.59, 0.62, 0.66 ), ctxWall * ctxStore );
-outgoingLight *= mix( vec3( 1.0 ), vec3( 0.80, 0.78, 0.75 ), ctxWall * ctxFascia );
-outgoingLight *= 1.0 - 0.30 * ctxWall * ctxPlinth;
-outgoingLight *= mix( vec3( 1.0 ), vec3( 0.58, 0.60, 0.64 ), ctxWall * ctxUpper * ctxWindow );
-outgoingLight *= 1.0 - 0.15 * ctxWall * ctxUpper * ctxSlab;`] : []),
+float ctxStore = ctxBand( 0.4, 2.6, ctxHeight ) * ctxEdge( 0.06, ctxMullion ) * ( 1.0 - ctxPilaster ) * ctxOpen;
+float ctxStoreFrame = max( ctxBand( 0.34, 2.66, ctxHeight ) * ( 1.0 - ctxPilaster ) * ctxOpen - ctxStore, 0.0 );
+// Ground storey: display recesses 1.4-2.6 m deep under a luminous soffit, or a dim lobby; a few bays are solid stone.
+vec3 ctxShop = mix( ctxLight( ctxRoom( ctxS, ctxAlong, ctxHeight, 0.25, 2.75, 1.4 + 1.2 * ctxBayKey ), vec3( 0.98, 0.86, 0.70 ), ctxShopLit ) * 0.9, ctxEnv * 0.85, ctxRefl * 0.75 ) * ctxSunLit * ( 1.0 - 0.35 * ctxEdge( 2.35, ctxHeight ) );
+ctxShop = mix( ctxShop, ctxRevealC, ctxBand( 0.06, 0.06 + 0.12 * abs( ctxS.x ), ctxM * sign( ctxS.x ) ) );
+ctxShop = mix( ctxShop, vec3( 1.0, 0.84, 0.64 ) * 0.95, 0.75 * ctxShopLit * ctxBand( 2.38, 2.5, ctxHeight ) );
+float ctxFascia = ctxBand( 2.8, 3.4, ctxHeight ) * ( 1.0 - ctxPilaster );
+float ctxPlinth = ctxBand( 0.0, 0.25, ctxHeight );
+// Satin aluminium: lit sill, shaded head under the stone, darker gasket line at the glass.
+vec3 ctxAlu = vec3( 0.93, 0.98, 1.05 ) * ( 1.0 + 0.10 * ( 1.0 - ctxEdge( 1.1, ctxFloor ) ) - 0.32 * ctxEdge( 2.5, ctxFloor ) );
+ctxAlu *= 1.0 - 0.45 * ctxFine * max( ctxBand( 1.075, 2.525, ctxFloor ) * ctxEdge( 0.05, ctxMullion ) - ctxWindow, 0.0 );
+outgoingLight *= mix( vec3( 1.0 ), vec3( 0.87 ) * ctxTone * ( 1.0 - 0.1 * ( 1.0 - ctxOpen ) * ctxFine * ( 1.0 - ctxEdge( 0.008, min( ctxMullion, abs( mod( ctxHeight + 0.45, 0.9 ) - 0.45 ) ) ) ) ), ctxWall * ctxGround );
+outgoingLight *= mix( vec3( 1.0 ), ctxTone * mix( vec3( 1.0 ), vec3( 1.16, 1.06, 0.96 ), ctxDusk ) * ( 1.0 + 0.04 * ctxVar ), ctxWall * ctxUpper * ( 1.0 - ctxFrame - ctxWindow ) );
+outgoingLight *= mix( vec3( 1.0 ), ctxAlu, ctxWall * ( ctxUpper * ctxFrame + ctxGround * ctxStoreFrame ) );
+outgoingLight *= mix( vec3( 1.0 ), vec3( 0.91, 0.89, 0.86 ), ctxWall * ctxFascia );
+outgoingLight *= mix( vec3( 1.0 ), vec3( 0.66, 0.66, 0.67 ), ctxWall * ctxPlinth );
+outgoingLight = mix( outgoingLight, ctxGlass, ctxWall * ctxUpper * ctxWindow );
+outgoingLight = mix( outgoingLight, ctxShop, ctxWall * ctxStore );
+outgoingLight *= 1.0 - ctxWall * ( 0.18 * ctxUpper * ctxSlab * ctxFine + 0.45 * ctxBand( 2.7, 2.8, ctxHeight ) * ( 1.0 - ctxPilaster ) );
+outgoingLight *= 1.0 - 0.26 * ctxWall * ctxEdge( 0.0, ctxHeight ) * ( 1.0 - smoothstep( 0.0, 0.8, ctxHeight ) );
+${kioskLining()}`] : []),
           "#include <opaque_fragment>",
         ].join("\n"),
       );
@@ -281,13 +360,35 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
   const streetFloors = new Set(bundle.floors.filter(f => f.ordinal === 0 && !f.intermediate).map(f => f.id));
   const exits = new Set(bundle.nodes.filter(n => n.kind === "exit" && streetFloors.has(n.floorId)).map(n => n.id));
   const wells = stairwellWells(bundle, e => !e.closed && (exits.has(e.from) || exits.has(e.to)));
-  const openings = wells.flatMap(well => {
+  // Exit 18's closure frame (exit18_mouth.ts): u along the closure from the mouth, w across it. Renderer (x, y, z) = ENU (x, z, -y).
+  const [ox, oy] = fromLocal(0, 0, 0), [ux, uy] = fromLocal(1, 0, 0), [wx, wy] = fromLocal(0, 1, 0);
+  const x18U = (p: THREE_NS.Vector3) => (p.x - ox) * (ux - ox) - (p.z + oy) * (uy - oy);
+  const x18W = (p: THREE_NS.Vector3) => (p.x - ox) * (wx - ox) - (p.z + oy) * (wy - oy);
+  const openings: Opening[] = wells.flatMap(well => {
     const legacyRoadLid = well.edgeId === "se_j__x42" || well.edgeId === "se_j__x43";
     const x35 = well.edgeId === "e_low__x35";
     // These four graph openings overlap road triangles above their stair tops in both shipped GLBs.
     const roadLid = legacyRoadLid || x35 || well.edgeId === "s41_f__x41";
     const margin = legacyRoadLid ? 0.2 : 0;
-    const upperY = roadLid ? Math.max(well.upperY, streetRenderY(bundle.floors)! + 0.05) : well.upperY;
+    // Exit 18 (2026-12-16 JST): the graph flight runs under the surveyed street slab and does not follow the surveyed
+    // lower flights, so it keeps #1592's 3 m pad round the whole flight, but only below the slab's underside (TP 32.77,
+    // under the roads at 32.78+) and only behind the surveyed end wall under the mouth (u >= -wall): the pad no longer
+    // notches the frontage in front of the mouth. The open top is the surveyed closure with its ring, cut below.
+    const x18 = well.edgeId === "w_n__x18";
+    // Exit 25's graph extends south under the pavement and beyond the east wall. Keep that void below the
+    // surveyed soffit only; the street and the hut base follow the inner closure instead.
+    const x25 = well.edgeId === X25_MOUTH.edgeId;
+    // Exit 32 (2026-12-17 JST): the graph flight lies 0.8–1.0 m west of the surveyed opening, so its rects stop at the
+    // slab's underside (TP 31.755). The street above opens only at the surveyed closure and ring, cut below.
+    const x32 = well.edgeId === X32_MOUTH.edgeId;
+    // The kiosks' graph strips extend below intact streets and miss the sides of
+    // the real openings. Only their measured inner rings reach through the slab.
+    const kiosk = EXIT_KIOSKS.find(k => k.edgeId === well.edgeId);
+    const upperY = roadLid ? Math.max(well.upperY, streetRenderY(bundle.floors)! + 0.05)
+      : x18 ? Math.min(well.upperY, X18_MOUTH.lowerCeiling)
+      : x25 ? Math.min(well.upperY, X25_MOUTH.lowerCeiling)
+      : x32 ? Math.min(well.upperY, X32_MOUTH.lowerCeiling)
+      : kiosk ? Math.min(well.upperY, kiosk.lowerCeiling) : well.upperY;
     const rects = [...well.rects];
     if (x35) {
       // Match the authored canopy landing in scene.ts, from its mouth to the stair threshold, and the shipped
@@ -312,11 +413,16 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
         halfLength: along.length() / 2, halfWidth: across.length() / 2, rise: 0 });
     }
     return rects.map(rect => {
-      const halfWidth = well.edgeId === "w_n__x18" ? 2.741 / 2 + 3 : rect.halfWidth + margin;
-      const halfLength = rect.halfLength + (well.edgeId === "w_n__x18" ? 3 : margin);
+      const halfWidth = x18 ? 2.741 / 2 + 3 : rect.halfWidth + margin;
+      const halfLength = rect.halfLength + (x18 ? 3 : margin);
       const along = (p: THREE_NS.Vector3) => (p.x - rect.center.x) * rect.along.x + (p.z - rect.center.z) * rect.along.z;
       const across = (p: THREE_NS.Vector3) => (p.x - rect.center.x) * rect.across.x + (p.z - rect.center.z) * rect.across.z;
+      const behindMouth = (p: THREE_NS.Vector3) => x18U(p) + X18_MOUTH.wall;
       return {
+        // A long facade (notably beside x15) can cross the underground box in
+        // projection. Leave its original triangles intact above the kiosk.
+        ...(kiosk ? { only: (mesh: THREE_NS.Mesh, tri: Corners) =>
+          !mesh.name.startsWith("ctx_bldg_") || tri.every(v => v.point.y <= kiosk.top) } : {}),
         planes: [
           (p: THREE_NS.Vector3) => along(p) + halfLength,
           (p: THREE_NS.Vector3) => halfLength - along(p),
@@ -324,6 +430,7 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
           (p: THREE_NS.Vector3) => upperY - p.y,
           (p: THREE_NS.Vector3) => across(p) + halfWidth,
           (p: THREE_NS.Vector3) => halfWidth - across(p),
+          ...(x18 ? [behindMouth] : []),
         ],
         intersectsBounds: (polygon: readonly { point: THREE_NS.Vector3 }[]) => {
           let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -333,7 +440,8 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
             minV = Math.min(minV, v); maxV = Math.max(maxV, v);
             minY = Math.min(minY, point.y); maxY = Math.max(maxY, point.y);
           }
-          return minU <= halfLength && maxU >= -halfLength && minV <= halfWidth && maxV >= -halfWidth && minY <= upperY && maxY >= well.lowerY;
+          return minU <= halfLength && maxU >= -halfLength && minV <= halfWidth && maxV >= -halfWidth && minY <= upperY && maxY >= well.lowerY
+            && (!x18 || polygon.some(({ point }) => behindMouth(point) >= 0));
         },
       };
     });
@@ -346,6 +454,73 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
       planes: [p => p.x - min.x, p => max.x - p.x, p => p.y - min.y, p => max.y - p.y, p => p.z - min.z, p => max.z - p.z],
       intersectsBounds: (polygon: readonly { point: THREE_NS.Vector3 }[]) => polygonBounds.setFromPoints(polygon.map(vertex => vertex.point)).intersectsBox(footprint),
     });
+  }
+  if (wells.some(well => well.edgeId === "w_n__x18")) {
+    // The surveyed x18 closure and the sill/coping ring the mouth draws round it (exit18_mouth.ts), from the B1 floor to
+    // 5 cm over the closure (a road lid). Everything outside the ring stays: roads, kerbs and facades.
+    const { top, wall: t, b1Floor } = X18_MOUTH, { length: L, width: Wd } = X18_FRAME, u = x18U, w = x18W;
+    const y0 = b1Floor, y1 = top + 0.05;
+    openings.push({
+      planes: [p => u(p) + t, p => L + t - u(p), p => w(p) + t, p => Wd + t - w(p), p => p.y - y0, p => y1 - p.y],
+      intersectsBounds: (polygon: readonly { point: THREE_NS.Vector3 }[]) => {
+        let minU = Infinity, maxU = -Infinity, minW = Infinity, maxW = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const { point } of polygon) {
+          const pu = u(point), pw = w(point);
+          minU = Math.min(minU, pu); maxU = Math.max(maxU, pu); minW = Math.min(minW, pw); maxW = Math.max(maxW, pw);
+          minY = Math.min(minY, point.y); maxY = Math.max(maxY, point.y);
+        }
+        return minU <= L + t && maxU >= -t && minW <= Wd + t && maxW >= -t && minY <= y1 && maxY >= y0;
+      },
+    });
+  }
+  if (wells.some(well => well.edgeId === X25_MOUTH.edgeId)) {
+    // Exit 25 (2026-12-17 JST). The pavement and the level underside of the stair hut (TP 32.164 high /
+    // 32.200 low) both span the PLATEAU opening. Stop at the inner edge, without clipping the curb, roof
+    // or even the few millimetres of west wall overlapping the opening in the building model.
+    const { inner, lowerCeiling, top } = X25_MOUTH;
+    const sides = ringSides(inner).map(f => (p: THREE_NS.Vector3) => f(p.x, -p.z));
+    openings.push({
+      planes: [...sides, p => p.y - lowerCeiling, p => top - p.y],
+      intersectsBounds: polygon => polygon.some(({ point }) => point.y >= lowerCeiling) && polygon.some(({ point }) => point.y <= top)
+        && sides.every(side => polygon.some(({ point }) => side(point) >= 0)),
+      only: (mesh, [a, b, c]) => mesh.name.startsWith("ctx_road_")
+        || (mesh.name.startsWith("ctx_bldg_") && a!.point.y === b!.point.y && b!.point.y === c!.point.y),
+    });
+  }
+  for (const { edgeId, inner, lowerCeiling, top } of EXIT_KIOSKS) {
+    if (!wells.some(w => w.edgeId === edgeId)) continue;
+    // Street sheets can have a grade. Only the level base of each building
+    // shell is a lid: keep even the x26 side wall next to the upper tread.
+    const sides = ringSides(inner).map(f => (p: THREE_NS.Vector3) => f(p.x, -p.z));
+    openings.push({
+      planes: [...sides, p => p.y - lowerCeiling, p => top - p.y],
+      intersectsBounds: polygon => polygon.some(({ point }) => point.y >= lowerCeiling) && polygon.some(({ point }) => point.y <= top)
+        && sides.every(side => polygon.some(({ point }) => side(point) >= 0)),
+      only: (mesh, [a, b, c]) => mesh.name.startsWith("ctx_road_")
+        || (mesh.name.startsWith("ctx_bldg_") && a!.point.y === b!.point.y && b!.point.y === c!.point.y),
+    });
+  }
+  const x32Well = wells.find(well => well.edgeId === X32_MOUTH.edgeId);
+  if (x32Well) {
+    // The surveyed x32 closure with its ring (exit32_mouth.ts, PLATEAU ubld ClosureSurface_1). Two prisms on the outer ring:
+    // - every surface from the flight's foot to 5 cm over the closure (the road lid and the block's 32.376 m base);
+    // - from there to the headroom (TP 34.90), only the vertical faces of the context block standing in the ring
+    //   (ctx_bldg_t01_01, LOD massing, double-sided). Its roof at 35.10, the fascia under it and every wall outside the
+    //   ring stay. The lead set this at 2026-12-17 JST because the block and the ubld closure disagree.
+    const sides = ringSides(X32_MOUTH.outer).map(f => (p: THREE_NS.Vector3) => f(p.x, -p.z));
+    const n = new THREE.Vector3(), e = new THREE.Vector3();
+    const prism = (y0: number, y1: number, only?: Opening["only"]): Opening => ({
+      planes: [...sides, p => p.y - y0, p => y1 - p.y],
+      intersectsBounds: polygon => polygon.some(({ point }) => point.y >= y0) && polygon.some(({ point }) => point.y <= y1)
+        && sides.every(side => polygon.some(({ point }) => side(point) >= 0)),
+      ...(only ? { only } : {}),
+    });
+    const lid = X32_MOUTH.top + X32_MOUTH.lid;
+    openings.push(prism(x32Well.lowerY, lid), prism(lid, X32_MOUTH.headroom, (mesh, [a, b, c]) => {
+      if (!/^ctx_bldg_/.test(mesh.name)) return false;
+      n.subVectors(b!.point, a!.point).cross(e.subVectors(c!.point, a!.point));
+      return Math.abs(n.y) < 0.5 * n.length();
+    }));
   }
   root.updateMatrixWorld(true);
   type Vertex = { point: THREE_NS.Vector3; attrs: number[][] };
@@ -450,6 +625,7 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
       const source = sourceIndices.map(readVertex);
       let parts: Polygon[] = [source];
       for (const opening of openings) {
+        if (opening.only && !opening.only(mesh, source)) continue;
         parts = parts.flatMap(part => opening.intersectsBounds(part) ? subtractOpening(part, opening.planes) : [part]);
         if (!parts.length) break;
       }

@@ -4,6 +4,7 @@
 // Japanese exit colour convention). No operator logos or typefaces.
 import type * as THREE_NS from "three";
 import type { IdentityBoardTag } from "@gteki/scene-api";
+import { cutRuns, faceSpans, leadCut, leadSlotKey, packShelves, runCanvasPx, sharePaddedRuns, splitSpan, type Run, type Slot, type Span } from "./sign-atlas.ts";
 
 type Arrow = "up" | "left" | "right";
 
@@ -110,8 +111,8 @@ const H = 0.42;
 const ATLAS_W = 4096; // atlas page side (px), lowered to the GPU's MAX_TEXTURE_SIZE where that is smaller
 /** Phone tier ("low") paints faces at this fraction of full size (PX_PER_M x this, px/m). At 0.5 the English
  *  line and the "~N m" distance stopped reading at mid range, so it is back above 0.54 (0.56 read as well as 0.6 on an
- *  iPhone 15-size low-tier shoot at 6-10 m, GPU slot 2026-10-23: the render resolution, not the atlas, limits it); the faces then spill past
- *  one 4096 x 2048 page into a small overflow page (LOW_PAGE_HEIGHTS; scene/signage.test.ts pins both). */
+ *  iPhone 15-size low-tier shoot at 6-10 m, GPU slot 2026-10-23: the render resolution, not the atlas, limits it); the faces can
+ *  spill past one 4096 x 2048 page into a small overflow page (LOW_PAGE_HEIGHTS; scene/signage.test.ts holds the budget). */
 export const LOW_TEXEL_SCALE = 0.56;
 /** Phone tier page heights (px, pages 4096 wide): the first page, then an overflow page made only when the faces
  *  do not fit the first, as short as the rest allows. The phone tier never gets a 4096 x 4096 page. */
@@ -239,32 +240,47 @@ function paintIdentity(board: IdentityBoard, pxPerM: number, nameScale: number, 
 /** "~140 m": the distance still to go, small type under an exit badge / after a gate's English name. */
 const distLabel = (m: number) => `~${m} m`;
 
-/** Draw one sign face (one or more arrow blocks); returns canvas and physical width in metres. */
-function paint(blocks: SignContent[], theme: Theme): { canvas: HTMLCanvasElement; widthM: number } {
-  const h = Math.round(H * PX_PER_M);
-  const pad = 22;
-  const parts: Part[] = [];
-  blocks.forEach((b, i) => {
-    if (i > 0) {
-      parts.push({ w: 34, draw: (g, x) => { g.fillStyle = theme.divider; g.fillRect(x + 15, 18, 4, h - 36); } });
-    }
-    parts.push(...blockParts(b, h, pad));
-  });
-  const width = Math.ceil(parts.reduce((s, p) => s + p.w, 0) + pad * 2);
+const FACE_H = Math.round(H * PX_PER_M), FACE_PAD = 22;
+type FaceRun = Run & { lead: number; parts: Part[]; theme: Theme; head: { key: string; s: number } };
+
+/** Lay out one sign face (one or more arrow blocks) without painting it: its runs (sign-atlas.ts), its width in
+ *  whole px (clipped to a page less its gutters, as one canvas per face was) and its physical width in metres. */
+function layoutFace(blocks: SignContent[], theme: Theme): { runs: FaceRun[]; px: number; widthM: number } {
+  const h = FACE_H, pad = FACE_PAD;
+  const perBlock = blocks.map((b, i) => [
+    ...(i > 0 ? [{ w: 34, draw: (g: CanvasRenderingContext2D, x: number) => { g.fillStyle = theme.divider; g.fillRect(x + 15, 18, 4, h - 36); } }] : []),
+    ...blockParts(b, h, pad),
+  ]);
+  const px = Math.min(ATLAS_W - 2 * GUTTER, Math.ceil(perBlock.flat().reduce((s, p) => s + p.w, 0) + pad * 2));
+  // The key is everything a run paints (what blockParts reads, after fitting), its theme and its place (edge pad or
+  // divider); a front block is the whole SignSpec, so its id and position must stay out of the key.
+  const key = (b: SignContent) => JSON.stringify([theme.panel, b.arrow ?? "up", b.exits, b.gates, b.places ?? []]);
+  const runs = cutRuns(perBlock.map((parts, i) => ({ key: key(blocks[i]!), w: parts.reduce((s, p) => s + p.w, 0) })), pad)
+    .map((r, i) => {
+      // The head (pad or divider, arrow, 出口 / Exit caption) paints the same pixels on every run that starts this way.
+      const b = blocks[i]!, lead = i ? 0 : pad, caption = b.exits.length > 0;
+      const s = leadCut(lead + perBlock[i]!.slice(0, (i ? 2 : 1) + (caption ? 1 : 0)).reduce((sum, p) => sum + p.w, 0), caption);
+      return { ...r, lead, parts: perBlock[i]!, theme, head: { key: leadSlotKey(JSON.stringify([theme, lead, b.arrow ?? "up", caption, s]), r.w), s } };
+    });
+  return { runs, px, widthM: px / PX_PER_M };
+}
+
+/** Paint one run: the face's panel and top rule, then its parts from its lead (the edge pad on a first run). */
+function paintRun(run: FaceRun) {
   const c = document.createElement("canvas");
-  c.width = Math.min(ATLAS_W - 2 * GUTTER, width);
-  c.height = h;
+  c.width = runCanvasPx(run.w);
+  c.height = FACE_H;
   const g = c.getContext("2d", { willReadFrequently: true })!;
-  g.fillStyle = theme.panel;
+  g.fillStyle = run.theme.panel;
   g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = theme.rule;
+  g.fillStyle = run.theme.rule;
   g.fillRect(0, 0, c.width, 6);
-  let x = pad;
-  for (const p of parts) {
+  let x = run.lead;
+  for (const p of run.parts) {
     p.draw(g, x);
     x += p.w;
   }
-  return { canvas: c, widthM: c.width / PX_PER_M };
+  return c;
 }
 
 /** Fit a face by dropping English names before destinations from the fullest block. */
@@ -290,9 +306,9 @@ export function fitSignBlocks(blocks: SignContent[], widthOf: (blocks: SignConte
   }
 }
 
-function paintFitted(blocks: SignContent[], maxW: number, theme: Theme = THEME_DIRECTION) {
-  let result: ReturnType<typeof paint>;
-  fitSignBlocks(blocks, (b) => (result = paint(b, theme)).widthM, maxW);
+function layoutFitted(blocks: SignContent[], maxW: number, theme: Theme = THEME_DIRECTION) {
+  let result: ReturnType<typeof layoutFace>;
+  fitSignBlocks(blocks, (b) => (result = layoutFace(b, theme)).widthM, maxW);
   return result!;
 }
 
@@ -422,56 +438,37 @@ function blockParts(spec: SignContent, h: number, pad: number): Part[] {
   return parts;
 }
 
-/** Shelf-pack face canvases (all the same height) into as few atlas pages of side `side` px as fit, drawn
- *  at `scale` (< 1 on low quality: same layout, fewer texels). A face wider than a page is drawn narrower
- *  (fewer texels across, same size in the scene). Slots carry the drawn size for the UVs. `heights` caps each
- *  page's height in turn (the last cap repeats); without it every page may be `side` tall. */
-function packAtlas(faces: HTMLCanvasElement[], backgrounds: string[], scale: number, side: number, heights?: number[]) {
-  const dims = faces.map((c) => ({ w: Math.min(side - 2 * GUTTER, Math.ceil(c.width * scale)), h: Math.round(c.height * scale) }));
-  const rowH = dims[0] ? dims[0].h + GUTTER : 0;
-  const cap = (pi: number) => (heights ? Math.min(side, heights[Math.min(pi, heights.length - 1)]!) : side);
-  // Rows a page holds; a capped page keeps its last row's bottom gutter inside the page.
-  const rowsOn = (pi: number) => Math.max(1, Math.floor((heights ? cap(pi) - GUTTER : side) / Math.max(1, rowH)));
-  const slots: { page: number; x: number; y: number; w: number; h: number }[] = new Array(dims.length);
-  let page = 0, row = 0, x = GUTTER;
-  const pageRows: number[] = [0];
-  // Widest first: a shelf then ends close to the page edge, so fewer rows are wasted on ragged tails.
-  const order = dims.map((_, i) => i).sort((p, q) => dims[q]!.w - dims[p]!.w || p - q);
-  for (const i of order) {
-    const d = dims[i]!;
-    if (x + d.w + GUTTER > side) {
-      row++;
-      x = GUTTER;
-      if (row >= rowsOn(page)) {
-        page++;
-        row = 0;
-        pageRows.push(0);
-      }
-    }
-    slots[i] = { page, x, y: GUTTER + row * rowH, ...d };
-    pageRows[page] = row + 1;
-    x += d.w + GUTTER;
-  }
-  const pages = pageRows.map((rows, pi) => {
+type Piece = { c: HTMLCanvasElement; sx: number; sw: number; bg: string };
+/** Pack pieces of run canvases (columns sx..sx+sw, all the same height) into as few atlas pages of side `side` px as
+ *  fit (packShelves), drawn at `scale` (< 1 on low quality: same layout, fewer texels). A piece wider than a page is
+ *  drawn narrower (fewer texels across, same size in the scene). Slots carry the drawn size for the UVs. `heights`
+ *  caps each page's height in turn (the last cap repeats); without it every page may be `side` tall. */
+function packAtlas(runs: Piece[], scale: number, side: number, heights?: number[]) {
+  const dims = runs.map(({ c, sw }) => ({ w: Math.min(side - 2 * GUTTER, Math.ceil(sw * scale)), h: Math.round(c.height * scale) }));
+  const { slots, pages: sizes, rowsUsed, rowsPerPage, rowH } = packShelves(dims, side, GUTTER, heights);
+  const pages = sizes.map(({ w, h }) => {
     const c = document.createElement("canvas");
-    // Power-of-two sides keep mipmapping cheap on every GPU; a short last page also narrows.
-    c.height = Math.min(cap(pi), 2 ** Math.ceil(Math.log2(GUTTER + rows * rowH)));
-    c.width = rows > 1 ? side : 2 ** Math.ceil(Math.log2(Math.max(64, ...slots.filter((s) => s.page === pi).map((s) => s.x + s.w + GUTTER))));
+    c.width = w;
+    c.height = h;
     const g = c.getContext("2d", { willReadFrequently: true })!;
     g.fillStyle = "#1c222b";
     g.fillRect(0, 0, c.width, c.height);
     g.imageSmoothingQuality = "high";
     return c;
   });
-  faces.forEach((c, i) => {
+  runs.forEach(({ c, sx, sw, bg }, i) => {
     const s = slots[i]!;
     const g = pages[s.page]!.getContext("2d", { willReadFrequently: true })!;
-    // Half the gutter around a face takes its own panel colour, so mip filtering never pulls a neighbour's in.
-    g.fillStyle = backgrounds[i]!;
+    // Half the gutter around a run takes its own panel colour, so mip filtering never pulls a neighbour's in.
+    g.fillStyle = bg;
     g.fillRect(s.x - GUTTER / 2, s.y - GUTTER / 2, s.w + GUTTER, s.h + GUTTER);
-    g.drawImage(c, s.x, s.y, s.w, s.h);
+    g.drawImage(c, sx, 0, sw, c.height, s.x, s.y, s.w, s.h);
+    // Pieces meet inside a face: repeat each piece's edge columns (panel and top rule) into its side gutters, so
+    // filtering at a seam reads the piece's own edge and the rule stays unbroken.
+    g.drawImage(c, sx, 0, 1, c.height, s.x - GUTTER / 2, s.y, GUTTER / 2, s.h);
+    g.drawImage(c, sx + sw - 1, 0, 1, c.height, s.x + s.w, s.y, GUTTER / 2, s.h);
   });
-  return { pages, slots, rowsPerPage: pageRows.map((_, pi) => rowsOn(pi)), rowsUsed: pageRows, rowH };
+  return { pages, slots, rowsPerPage, rowsUsed, rowH };
 }
 
 /** Separate, tightly cropped shelves. WebGL2 supports mipmaps on these non-power-of-two canvases. */
@@ -536,7 +533,10 @@ export function buildSigns(
 ) {
   const group = new THREE.Group();
   group.name = "ikebukuro_signs";
-  type Face = { id: string; side: "front" | "back"; scale: number; canvas: HTMLCanvasElement; widthM: number; h: number; bg: string; local: THREE_NS.Matrix4; sign: THREE_NS.Matrix4; solid?: boolean };
+  // A direction face is drawn as its spans (one quad per run, runs shared through runByKey); an identity face is one quad of its art canvas.
+  type Face = { id: string; side: "front" | "back"; scale: number; canvas?: HTMLCanvasElement; spans?: Span[]; px: { w: number; h: number };
+    widthM: number; h: number; bg: string; local: THREE_NS.Matrix4; sign: THREE_NS.Matrix4; solid?: boolean };
+  const runByKey = new Map<string, FaceRun>();
   const faces: Face[] = [];
   const identityFaces: Face[] = [];
   // Repeated text is painted once. Artwork is scaled uniformly inside each board's own aspect;
@@ -558,9 +558,11 @@ export function buildSigns(
   const missingCeiling: { id: string; side: number }[] = [];
   const ceilingRay = new THREE.Raycaster(undefined, new THREE.Vector3(0, 1, 0));
   const face = (content: SignContent[], maxW: number, theme: Theme) => {
-    const fit = paintFitted(content, maxW, theme);
+    const fit = layoutFitted(content, maxW, theme);
     const widthM = Math.min(fit.widthM, maxW);
-    return { canvas: fit.canvas, widthM, h: H * (widthM / fit.widthM), bg: theme.panel }; // last resort: scale a single item down
+    const spans = faceSpans(fit.runs, fit.px);
+    for (const r of fit.runs) if (!runByKey.has(r.key) && spans.some((p) => p.key === r.key)) runByKey.set(r.key, r);
+    return { spans, px: { w: fit.px, h: FACE_H }, widthM, h: H * (widthM / fit.widthM), bg: theme.panel }; // last resort: scale a single item down
   };
   const allSpecs: SignSpec[] = [...specs, ...identityBoards.map((b) => ({
     id: b.id, position: b.position, facing: b.facing, ceilingZ: b.ceilingZ, exits: [], gates: [], identity: b,
@@ -571,7 +573,7 @@ export function buildSigns(
     const theme = s.kind === "place" ? THEME_PLACE : THEME_DIRECTION;
     const art = s.identity ? artByKey.get(artKey(s.identity))! : null;
     const artScale = s.identity ? Math.min(s.identity.widthM / IDENTITY_ART.widthM, s.identity.heightM / identityArt(s.identity).heightM) : 1;
-    const identityFront = s.identity && art ? { ...art, widthM: s.identity.widthM, h: s.identity.heightM,
+    const identityFront = s.identity && art ? { ...art, px: { w: art.canvas.width, h: art.canvas.height }, widthM: s.identity.widthM, h: s.identity.heightM,
       nameRegion: { min: art.nameRegion.min.map((v) => v*artScale), max: art.nameRegion.max.map((v) => v*artScale) } } : null;
     const front = identityFront ?? face([s], maxW, theme);
     const backBlocks = (s.back ?? []).filter((b) => b.exits.length > 0 || b.gates.length > 0 || (b.places?.length ?? 0) > 0);
@@ -652,25 +654,41 @@ export function buildSigns(
   }
 
   // Below full resolution (the phone tier) pages are capped at LOW_PAGE_HEIGHTS; full resolution is unchanged.
-  const { pages, slots, rowsPerPage, rowsUsed, rowH } = packAtlas(faces.map((x) => x.canvas), faces.map((x) => x.bg), texelScale,
-    Math.min(ATLAS_W, maxTextureSize), texelScale < 1 ? LOW_PAGE_HEIGHTS : undefined);
+  // Each distinct run is painted and packed once; every face that shows it maps its own quad onto that slot.
+  const side = Math.min(ATLAS_W, maxTextureSize);
+  sharePaddedRuns(runByKey, faces.flatMap(f => f.spans!), FACE_PAD, (side - 2 * GUTTER) / texelScale);
+  // The phone tier also cuts each run after its head (splitSpan) and stores each distinct head once; the tail keeps
+  // the run's key. Full resolution keeps whole runs, as before.
+  const cut = (r: FaceRun) => (texelScale < 1 && r.head.s < runCanvasPx(r.w) ? r.head.s : 0);
+  const pieces = new Map<string, Piece>();
+  for (const [key, r] of runByKey) {
+    const c = paintRun(r), s = cut(r), bg = r.theme.panel;
+    if (s && !pieces.has(r.head.key)) pieces.set(r.head.key, { c, sx: 0, sw: s, bg });
+    pieces.set(key, { c, sx: s, sw: c.width - s, bg });
+  }
+  const runKeys = [...pieces.keys()];
+  const { pages, slots, rowsPerPage, rowsUsed, rowH } = packAtlas([...pieces.values()], texelScale, side, texelScale < 1 ? LOW_PAGE_HEIGHTS : undefined);
+  const slotOf = new Map(runKeys.map((k, i) => [k, slots[i]!]));
   const packedIdentity = packIdentity([...artByKey.values()]);
   const textures: THREE_NS.Texture[] = [];
-  const addPage = (page: HTMLCanvasElement, pageFaces: Face[], pageSlots: typeof slots, pi: number, name: string) => {
+  /** x0..x1: the quad's share of its face width, left to right as painted; u: the share of the slot's width it shows. */
+  type Quad = { fc: Face; slot: Slot; x0: number; x1: number; u: number };
+  const addPage = (page: HTMLCanvasElement, quads: Quad[], pi: number, name: string) => {
     const tex = new THREE.CanvasTexture(page);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = anisotropy;
     textures.push(tex);
-    const parts = pageFaces.flatMap((fc, i) => {
-      const slot = pageSlots[i]!;
-      if (slot.page !== pi) return [];
+    const parts = quads.filter((q) => q.slot.page === pi).map(({ fc, slot, x0, x1, u }) => {
       const geo = new THREE.PlaneGeometry(fc.widthM, fc.h);
-      // Remap the plane's 0..1 UVs onto this face's atlas rectangle (CanvasTexture flips Y).
-      const u0 = (slot.x + (fc.solid ? 1 : 0)) / page.width, u1 = fc.solid ? u0 : (slot.x + slot.w) / page.width;
+      // Neighbouring runs of a face share the same boundary value, so their quads meet without a crack.
+      const pos = geo.getAttribute("position") as THREE_NS.BufferAttribute;
+      for (let k = 0; k < pos.count; k++) pos.setX(k, (k % 2 ? x1 : x0) * fc.widthM - fc.widthM / 2);
+      // Remap the plane's 0..1 UVs onto this quad's atlas rectangle (CanvasTexture flips Y).
+      const u0 = (slot.x + (fc.solid ? 1 : 0)) / page.width, u1 = fc.solid ? u0 : (slot.x + slot.w * u) / page.width;
       const vTop = 1 - (slot.y + (fc.solid ? 1 : 0)) / page.height, vBot = fc.solid ? vTop : 1 - (slot.y + slot.h) / page.height;
       const uv = geo.getAttribute("uv") as THREE_NS.BufferAttribute;
       for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) * (u1 - u0), vBot + uv.getY(k) * (vTop - vBot));
-      return [{ geo, matrix: fc.sign.clone().multiply(fc.local) }];
+      return { geo, matrix: fc.sign.clone().multiply(fc.local) };
     });
     // Internally lit sign face (unlit material, mild boost).
     const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
@@ -679,24 +697,29 @@ export function buildSigns(
     mesh.name = name;
     group.add(mesh);
   };
-  pages.forEach((page, pi) => addPage(page, faces, slots, pi, `sign-faces-${pi}`));
+  const runQuads = faces.flatMap((fc) => fc.spans!.flatMap((p) => {
+    const r = runByKey.get(p.key)!;
+    return splitSpan(p, cut(r), runCanvasPx(r.w), r.head.key).map((q) => ({ fc, slot: slotOf.get(q.key)!, x0: q.x0 / fc.px.w, x1: q.x1 / fc.px.w, u: q.u }));
+  }));
+  pages.forEach((page, pi) => addPage(page, runQuads, pi, `sign-faces-${pi}`));
   const artList = [...artByKey.values()];
-  const identitySlots = identityFaces.map((f) => packedIdentity.slots[artList.findIndex((a) => a.canvas === f.canvas)]!);
-  packedIdentity.pages.forEach((page, pi) => addPage(page, identityFaces, identitySlots, pi, "identity-faces"));
+  const identityQuads = identityFaces.map((fc) => ({ fc, slot: packedIdentity.slots[artList.findIndex((a) => a.canvas === fc.canvas)]!, x0: 0, x1: 1, u: 1 }));
+  packedIdentity.pages.forEach((page, pi) => addPage(page, identityQuads, pi, "identity-faces"));
   // Face sizes (m, before the sign's own scale) for the QA probe's on-screen measurements; not read by the app.
   // `layouts` (one per sign) lets a look dresser place per-sign housings without splitting the merged boxes (#2204).
-  group.userData = { gteki_role: "sign", layouts, faces: [...faces, ...identityFaces.filter((f) => !f.solid)].map((f) => ({ id: f.id, side: f.side, scale: f.scale, widthM: f.widthM, heightM: f.h, canvasPx: { w: f.canvas.width, h: f.canvas.height } })) };
+  group.userData = { gteki_role: "sign", layouts, faces: [...faces, ...identityFaces.filter((f) => !f.solid)].map((f) => ({ id: f.id, side: f.side, scale: f.scale, widthM: f.widthM, heightM: f.h, canvasPx: f.px })) };
 
   return {
     group,
     layouts,
-    /** Atlas page sizes (px), for tests and the harness: on the low tier one 4096 x 2048 page, plus a 4096 x <= 1024
-     *  overflow page only when the faces need it. */
+    /** Atlas page sizes (px), for tests and the harness: on the low tier at most one 4096 x 2048 page, plus a 4096 x <= 1024
+     *  overflow page only when the runs need it. */
     pages: pages.map((p) => ({ w: p.width, h: p.height })),
     identityPages: packedIdentity.pages.map((p) => ({ w: p.width, h: p.height })),
     identityArt: artList.map((a) => ({ widthM: a.widthM, heightM: a.h, centerY: a.centerY, canvasPx: { w: a.canvas.width, h: a.canvas.height }, transferCapM: a.transferCapM })),
-    /** Shelf rows used per page, rows each page holds at its cap, and the row pitch / gutter (px): how much budget is left. */
-    rows: { used: rowsUsed, perPage: rowsPerPage, rowH, gutter: GUTTER },
+    /** Shelf rows used per page, rows each page holds at its cap, and the row pitch / gutter (px): how much budget is left;
+     *  `runs` quads drawn from `slots` packed runs or run pieces (the reuse). */
+    rows: { used: rowsUsed, perPage: rowsPerPage, rowH, gutter: GUTTER, runs: runQuads.length, slots: runKeys.length },
     dispose() {
       textures.forEach((t) => t.dispose());
       group.traverse((o) => {

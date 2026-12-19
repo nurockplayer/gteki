@@ -147,11 +147,36 @@ describe("placement maths", () => {
 describe("committed shop data", () => {
   const byPolygon = new Map(openings.map((o) => [o.polygon_ids[0], o]));
 
-  it("signs the six ISP South Hall bays in order from the Metro entrance", () => {
+  it("shutters the six ISP South Hall bays and b1e-08, plated 01-07 west to east, with no sign or display", () => {
     const row = openingShops(shops, openings);
-    expect(row.shops.filter((shop) => shop.openingStall !== undefined).map((shop) => shop.sign.ja)).toEqual([
-      "パールレディ茶バル", "新宿さぽてん", "二代目 魚日出屋", "鶏むら亭", "昇竜園", "フロ・プレステージョ",
+    const shuttered = row.shops.filter((shop) => shop.shutter);
+    expect(shuttered.map((shop) => [shop.id, shop.shutter!.plate])).toEqual([
+      ["ph-ikb-b1e-08", "07"], ...Array.from({ length: 6 }, (_, i) => [`ph-ikb-b1e-09-isp-${i}`, `0${i + 1}`]),
     ]);
+    expect(shuttered.every((shop) => !shop.sign.ja && !shop.sign.en && shop.display === "none" && shop.openingStall === undefined)).toBe(true);
+    expect(row.shops.some((shop) => shop.id === "ph-ikb-b1e-09")).toBe(false);
+    // The bays keep the footprint of the opening they split.
+    const stalls = row.openings.filter((o) => o.opening_id.startsWith("ph-ikb-b1e-09-isp-"));
+    expect(stalls).toHaveLength(6);
+    expect(stalls.reduce((n, o) => n + o.width + 0.025, 0)).toBeCloseTo(byPolygon.get(shops.find((s) => s.id === "ph-ikb-b1e-09")!.openings[0])!.width, 6);
+  });
+
+  it("names no ISP South Hall bay unless a verified POI is the tenant at that bay", () => {
+    // 2026-12-16 JST (lead-decision #2255): the hall's unsourced stall names and the b1e-08 rename must not come back.
+    const removed = ["パールレディ", "PEARL LADIE", "さぽてん", "SAPOTEN", "魚日出屋", "UOHIDE", "鶏むら亭", "TORIMURA", "昇竜園", "SHORYUEN",
+      "フロ・プレステージョ", "PRESTEGIO", "元町ポンパドール", "PONPADOR", "SOUTH HALL"];
+    const data = JSON.parse(fs.readFileSync(path.join(GTEKI, "pois.json"), "utf8")) as { pois: { id: string; evidence: { method: string } }[] };
+    const verified = new Set(data.pois.filter((poi) => !/UNVERIFIED/i.test(poi.evidence.method)).map((poi) => poi.id));
+    const row = openingShops(shops, openings);
+    const touched = row.shops.filter((shop) => shop.id === "ph-ikb-b1e-08" || shop.id.startsWith("ph-ikb-b1e-09"));
+    expect(touched).toHaveLength(7);
+    expect(JSON.stringify(touched)).not.toMatch(new RegExp(removed.join("|")));
+    expect(fs.readFileSync(path.join(HERE, "opening-shops.ts"), "utf8")).not.toMatch(new RegExp(removed.join("|")));
+    for (const shop of touched) {
+      if (!shop.sign.ja && !shop.sign.en) continue;
+      expect(shop.kind, shop.id).toBe("real");
+      expect(verified.has(shop.poiId ?? ""), shop.id).toBe(true);
+    }
   });
   const pois = new Set((JSON.parse(fs.readFileSync(path.join(GTEKI, "pois.json"), "utf8")) as { pois: { id: string }[] }).pois.map((p) => p.id));
 
@@ -394,6 +419,40 @@ describe("visual only", () => {
     expect(opaque.geometry.getAttribute("position").count).toBeGreaterThan(16);
     expect(stats.drawCallsAllTiles + stats.interiorDrawCalls + stats.signDrawCalls + stats.spillDrawCalls).toBe(2);
     loaded.dispose();
+  });
+
+  it("closes shuttered bays: a wall-colour shutter and one plate each, with no sign, lit interior, spill or goods", async () => {
+    const rows: Opening[] = [
+      { ...openings[0]!, opening_id: "door", polygon_ids: ["door"], width: 4, height: 2.2, type: "Door" },
+      { ...openings[0]!, opening_id: "stall", polygon_ids: ["stall"], width: 0.8, height: 1.98, type: "Window" },
+    ];
+    const wall = "#cfc9bd";
+    const closed: Shop[] = [
+      { id: "ph-ikb-b1e-08", kind: "placeholder", openings: ["door"], front: "open", sign: { ja: "", en: "" }, accent: wall, display: "none", shutter: { plate: "07", wall } },
+      { id: "stall", kind: "placeholder", openings: ["stall"], front: "glazing", sign: { ja: "", en: "" }, accent: wall, display: "none", shutter: { plate: "01", wall } },
+    ];
+    for (const low of [false, true]) {
+      const loaded = await loadShopKit(THREE, { ...host(all(low ? "low" : "high")), previewNext: true }, kit, closed, rows, low);
+      const { group, stats } = loaded.build(THREE, env, toRenderer);
+      // Two door bays and one stall bay: three shutter quads, three fascia covers and two plates, nothing else.
+      expect(loaded.placements).toHaveLength(3);
+      expect(stats).toMatchObject({ signs: 0, bladeSigns: 0, aBoards: 0, directoryBoards: 0, spillDrawCalls: 0 });
+      if (!low) expect(stats.interiorTriangles).toBe(2 * (3 + 3 + 2));
+      expect(group.getObjectByName("kit_shop_spill")).toBeUndefined();
+      expect(group.getObjectByName("kit_shop_display_lamp")).toBeUndefined();
+      expect(group.getObjectByName("kit_shop_signs")).toBeUndefined();
+      if (!low) {
+        // The shutter takes the wall colour through its vertex tint; the plate stays untinted.
+        const interior = group.getObjectByName("kit_shop_interiors") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+        expect(interior.material.vertexColors).toBe(true);
+        const colour = interior.geometry.getAttribute("color");
+        const tint = new THREE.Color(wall).multiplyScalar(1 / new THREE.Color("#e6e6e6").r);
+        expect(colour.getX(0)).toBeCloseTo(tint.r, 5);
+        expect(colour.getZ(0)).toBeCloseTo(tint.b, 5);
+        expect(Array.from({ length: colour.count }, (_, i) => colour.getX(i)).filter((r) => r === 1)).toHaveLength(2 * 4);
+      }
+      loaded.dispose();
+    }
   });
 
   it("bakes phone palette UVs and colours, releases PBR maps and disposes the replacement atlas", async () => {

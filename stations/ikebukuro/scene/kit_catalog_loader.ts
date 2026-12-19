@@ -4,7 +4,7 @@
 //
 // Files: scene/kit_catalog.json names the pieces; scene/kit_placements.json gives each surveyed anchor the catalog id
 // of each part, its ENU origin and travel direction, and the quality tiers that draw that part (`tiers`). The station
-// ships batch A (the 5 escalator ids) and batch C (the 61 stair nosing strips) on both tiers, and batch B (the 21
+// ships batch A (the 5 escalator ids) and batch C (the 61 stair nosing strips) on both tiers, and batch B (the 22
 // `main_route` stair handrails) on the desktop tier alone. An id whose GLB the station does not ship is treated as
 // "not in this batch" and skipped silently (one summary line); a GLB that is declared but fails to load warns and
 // drops its own placements only.

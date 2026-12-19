@@ -11,8 +11,8 @@ import { describe, expect, it } from "vitest";
 import { bodyBlock, hitNormal } from "../../../apps/web/src/explorer/bodyCollision.ts";
 import { castAll } from "../../../apps/web/src/explorer/raycast.ts";
 import { enuToRenderer } from "../../../packages/geo/src/index.ts";
-import { read } from "../pipeline/access_seal.ts";
-import { RADIUS, ReplayWalker, buildWorld, nearby } from "../pipeline/walker_replay.ts";
+import { inPoly, read, routable } from "../pipeline/access_seal.ts";
+import { RADIUS, ReplayWalker, SPEED, buildWorld, nearby, yawToward } from "../pipeline/walker_replay.ts";
 
 const STEP = 0.25;
 const END_ALLOW = 0.6; // m, = build_access.py END_ALLOW
@@ -37,6 +37,63 @@ describe("verified polylines clear the walker's body (#227)", () => {
   const edges = all.filter((e) => e.verification === "verified");
   const degree = new Map<string, number>();
   for (const e of all) for (const id of [e.from, e.to]) degree.set(id, (degree.get(id) ?? 0) + 1);
+
+  it("walks Exit 25 both ways on the shipped treads, including the fenced last step", async () => {
+    const path = edges.find(e => e.id === "ne_j__x25")!.geometry;
+    const world = await buildWorld();
+    const box = new THREE.Box3().setFromPoints(path.map(p => new THREE.Vector3(...enuToRenderer(p))));
+    const local = nearby(world, box.getCenter(new THREE.Vector3()), box.getSize(new THREE.Vector3()).length() / 2 + 3);
+    for (const flight of [path, [...path].reverse()]) {
+      const walker = new ReplayWalker(local);
+      expect(walker.spawn(flight[0]!)).toBe(true);
+      expect(walker.pos.y).toBeCloseTo(flight[0]!.z, 2);
+      for (let i = 1; i < flight.length; i++) {
+        const a = flight[i - 1]!, b = flight[i]!;
+        const dx = b.x - a.x, dy = b.y - a.y, run = Math.hypot(dx, dy);
+        const yaw = yawToward(dx, dy), count = Math.ceil(run / 0.05);
+        for (let j = 0; j < count; j++) {
+          if (!walker.stepWalk(yaw, SPEED.walk, run / count / SPEED.walk)) throw new Error("Exit 25 blocked at ENU " + walker.enu().join(", "));
+        }
+      }
+      const end = flight.at(-1)!, p = walker.pos;
+      expect(Math.hypot(p.x - end.x, -p.z - end.y)).toBeLessThan(0.001);
+      // Smoothed feet can lag the last riser. The physical surface below them must be the surveyed endpoint.
+      expect(walker.groundAt(p.x, p.y + 0.5, p.z, 1)).toBeCloseTo(end.z, 2);
+    }
+  }, 60_000);
+
+  it("walks the 20c approach both ways but seals both stair mouths at the west end", async () => {
+    const path = ["n_20a__n_20c", "n_20c__x20cf"].flatMap((id, i) => edges.find(e => e.id === id)!.geometry.slice(i));
+    const areas = routable();
+    const covered = (x: number, y: number) => areas.some(area => inPoly(x, y, area));
+    const world = await buildWorld();
+    const local = nearby(world, new THREE.Vector3(-45, 27.91, -175), 15);
+    for (const walk of [path, [...path].reverse()]) {
+      const walker = new ReplayWalker(local);
+      expect(walker.spawn(walk[0]!)).toBe(true);
+      for (let i = 1; i < walk.length; i++) {
+        const a = walk[i - 1]!, b = walk[i]!, dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.hypot(dx, dy), n = Math.ceil(d / 0.05), yaw = yawToward(dx, dy);
+        for (let j = 0; j < n; j++) {
+          if (!walker.stepWalk(yaw, SPEED.walk, d / n / SPEED.walk)) throw new Error("20c blocked at " + walker.enu().join(", "));
+          const [x, y, z] = walker.enu();
+          expect(covered(x, y)).toBe(true);
+          expect(z).toBeCloseTo(27.91, 2);
+        }
+        expect(Math.hypot(walker.pos.x - b.x, -walker.pos.z - b.y)).toBeLessThan(0.001);
+      }
+    }
+    // Midpoints of the two surveyed EF_35 first risers. Both rays stay on the passage floor.
+    const fenced = new ReplayWalker(local), open = new ReplayWalker(nearby(await buildWorld([]), new THREE.Vector3(-45, 27.91, -175), 15));
+    for (const [id, x, y] of [["n_20c__x20cf", -52.6495, 174.423], ["n_20a__n_20c", -48.023, 181.5385]] as const) {
+      const p = edges.find(e => e.id === id)!.geometry.at(-1)!;
+      const from = new THREE.Vector3(...enuToRenderer(p)), to = new THREE.Vector3(x, p.z, -y);
+      expect(covered(p.x, p.y)).toBe(true);
+      expect(covered(x, y)).toBe(false);
+      expect(fenced.blockedByColliders(from, to)).toBe(true);
+      expect(open.blockedByColliders(from, to)).toBe(false);
+    }
+  }, 60_000);
 
   it("bodyBlock refuses no 0.25 m step along any verified edge", async () => {
     const world = await buildWorld();
@@ -65,12 +122,13 @@ describe("verified polylines clear the walker's body (#227)", () => {
       const nearEnd = (p: THREE.Vector3) => ends.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < END_ALLOW);
       for (let i = 1; i < feet.length; i++) {
         steps++;
-        if (bodyBlock(feet[i - 1]!, feet[i]!, nearEnd(feet[i]!) ? castOpen : cast, RADIUS)) {
+        if (bodyBlock(feet[i - 1]!, feet[i]!, e.id !== "ne_j__x25" && e.id !== "n_20c__x20cf" && nearEnd(feet[i]!) ? castOpen : cast, RADIUS)) {
           const [x, y, z] = [feet[i]!.x, -feet[i]!.z, feet[i]!.y].map((v) => v.toFixed(2));
           blocked.push(`${e.id} step ${i} at ENU (${x}, ${y}, ${z})`);
         }
       }
     }
+    expect(edges.map((e) => e.id)).toContain("ne_j__x25"); // full fenced sweep even at the last tread
     expect(edges.map((e) => e.id)).toContain("ne_j__x26"); // the stair head whose wall top is the street edge
     expect(steps).toBeGreaterThan(6000);
     expect(blocked).toEqual([]);

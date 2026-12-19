@@ -1,20 +1,24 @@
 // gteki.scene/0.1 hook discovered by the shared explorer; implementation lives in ../scene/.
 import { buildScene as baseScene } from "../scene/scene.ts";
 import type { BuildScene } from "@gteki/scene-api";
-import type { PreviewOpeningPose } from "../../../apps/web/src/explorer/followCamera.ts";
 import type { buildDepatoInterior } from "../scene/depato/interior.ts";
 export { generatedSignageFromGraph } from "../scene/scene.ts";
 
-// ISP South Hall frontage, viewed along the public B1 passage.
-export const nextOpeningPoses = {
-  c_g2: {
-    position: { x: 83.7, y: 107.4, z: 28.45 },
-    framing: {
-      desktop: { heading: 243, distance: 1.7, height: 1.18, pitch: -8, fov: 72, shoulder: 0.06 },
-      phone: { heading: 243, distance: 1.4, height: 1.03, pitch: -4, fov: 97, shoulder: 0.06 },
+/** Separate PLATEAU survey. Download geometry only after an explicit preview request. */
+export async function surveySection() {
+  const [{ buildUndergroundSection, surveyEnvelope }, { default: data }] = await Promise.all([
+    import("../../shared/undergroundSection.ts"),
+    import("../data/plateau-section.json", { with: { type: "json" } }),
+  ]);
+  const source = data as unknown as import("../../shared/undergroundSection.ts").SectionData;
+  return {
+    ...buildUndergroundSection(source, "ikebukuro"),
+    async loadEnvelope() {
+      const { default: sidecar } = await import("../data/plateau-envelope.json", { with: { type: "json" } });
+      return surveyEnvelope(sidecar as unknown as Parameters<typeof surveyEnvelope>[0], source, "ikebukuro");
     },
-  },
-} satisfies Record<string, PreviewOpeningPose>;
+  };
+}
 
 export const previewBundle = async (bundle: import("@gteki/schema").StationBundle) => {
   const pilot = await import("../scene/depato/pilot.ts");

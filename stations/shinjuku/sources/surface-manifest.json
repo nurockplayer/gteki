@@ -25,7 +25,7 @@
     "lon": 139.6994,
     "h": 0
   },
-  "note": "API fileSize estimates differ from acquired bytes; actual hashes and bytes below pin the input. Four 3rd-mesh tiles surround the exits, including adjacent context; only geometry within 300 m of a ground-level exit is retained. Render-only context, not routing.",
+  "note": "API fileSize estimates differ from acquired bytes; actual hashes and bytes below pin the input. The E27 street layer uses a 300 m exit selection. The detached survey view also selects LOD1 parts from the same four bldg tiles within 130 m of the horizontal projection of the surveyed floors, excluding the E27 parts by ID. Both are visual context only.",
   "files": [
     {
       "path": "53394525_bldg_6697_op.gml",

@@ -31191,6 +31191,832 @@
         "ordinal": 1,
         "side": "right"
       }
+    ],
+    "odakyu-shinjuku-1F": [
+      {
+        "name": "アストロン",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "アナ スイ",
+        "run": "main-entry-accessories-right",
+        "ordinal": 2,
+        "side": "right"
+      },
+      {
+        "name": "有賀園ゴルフ eStand+",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "オメガ",
+        "run": "inner-watch-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "カルティエ",
+        "run": "front-boutiques-left",
+        "ordinal": 2,
+        "side": "left"
+      },
+      {
+        "name": "キングセイコー",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ギャラリーレア",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "クレドール",
+        "run": "rear-boutiques-right",
+        "ordinal": 6,
+        "side": "right"
+      },
+      {
+        "name": "グッチ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "グッチ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "グランドセイコー",
+        "run": "rear-boutiques-right",
+        "ordinal": 7,
+        "side": "right"
+      },
+      {
+        "name": "ココシュニック",
+        "run": "rear-boutiques-right",
+        "ordinal": 2,
+        "side": "right"
+      },
+      {
+        "name": "ゴールディ アッシュ・ペー・フランス",
+        "run": "main-entry-accessories-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "サブウェイ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "サムソナイト",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "サムソナイト・ブラックレーベル",
+        "run": "front-boutiques-right",
+        "ordinal": 2,
+        "side": "right"
+      },
+      {
+        "name": "サンローラン",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "サンローラン",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "シャネル",
+        "run": "front-boutiques-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "スワロフスキー",
+        "run": "rear-boutiques-right",
+        "ordinal": 3,
+        "side": "right"
+      },
+      {
+        "name": "セイコーウオッチサロン",
+        "run": "rear-boutiques-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "ダミアーニ",
+        "run": "rear-boutiques-left",
+        "ordinal": 2,
+        "side": "left"
+      },
+      {
+        "name": "ハートマン",
+        "run": "front-boutiques-right",
+        "ordinal": 3,
+        "side": "right"
+      },
+      {
+        "name": "パンドラ",
+        "run": "rear-boutiques-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "フランク ミュラー",
+        "run": "inner-watch-left",
+        "ordinal": 2,
+        "side": "left"
+      },
+      {
+        "name": "プレザージュ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "プロスペックス",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ミキモト",
+        "run": "rear-boutiques-right",
+        "ordinal": 5,
+        "side": "right"
+      },
+      {
+        "name": "ムーンレーベル",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "モンブラン",
+        "run": "front-boutiques-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "モーブッサン",
+        "run": "rear-boutiques-right",
+        "ordinal": 4,
+        "side": "right"
+      },
+      {
+        "name": "４℃",
+        "run": "main-entry-accessories-right",
+        "ordinal": 5,
+        "side": "right"
+      },
+      {
+        "name": "ヴァンドーム青山",
+        "run": "main-entry-accessories-right",
+        "ordinal": 4,
+        "side": "right"
+      },
+      {
+        "name": "ヴァンドームブティック",
+        "run": "main-entry-accessories-right",
+        "ordinal": 3,
+        "side": "right"
+      },
+      {
+        "name": "天兼",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "時屋",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "喫茶ピース",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      }
+    ],
+    "keio-shinjuku-1階": [
+      {
+        "name": "サボン",
+        "run": "main-cosmetics-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "アトリエ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ボンステップ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "フィールアフィール",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "MBT",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "H.P.S",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ペダラ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "アシックス",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ベティ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "グレースアベニュー",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "カルテットハーモニー",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ラウナレア",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "コスメクリニック",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "キーン",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "アカイシ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ラ・プレリー",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ABCマート グランドステージ",
+        "run": "main-shoe-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "ジェイアンドエムデヴィッドソン",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "コンポジション ブロウ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "コンポジションナイン",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "マッキントッシュ ロンドン",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "マッキントッシュ フィロソフィー",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ランバン コレクション",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ランバン オン ブルー",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "アンリーフ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ユニティ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "アンテプリマ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "メルモ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ジルスチュアート シュー",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ツモリチサトウォーク",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "コロンブス",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "リバティハウス",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ビューフォート",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "エスト（花王ソフィーナ）",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "カネボウ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "サービスカウンター",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "正面案内所",
+        "run": "front-entry-information-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "ミスターミニット",
+        "run": "lift-side-shoes-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "フローレット",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "紳士傘",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ロレックス ブティック",
+        "run": "front-entry-watch-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "アルティザン・アンド・アーティスト",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "楽歩堂",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "SK-Ⅱ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ピドックス",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "トップドライ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "クシュー",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "メディカルウォーク",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "アクシージア",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "イング",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "エンチャンテッド",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ビューウォーク",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "コンフォートクリニック",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "フェスタ ザ ショップ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "t.イナバ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "リズラフィーネ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "マーガレット・ハウエル アイデア",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ディッシィ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ハンカチ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ストッキング・靴下・タイツ・レギンス",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "婦人傘",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "婦人ベルト",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ポーチ・エコバッグ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "スカーフ・ストール",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "婦人帽子",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "銀座ヨシノヤ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ヴィタノーヴァ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "銀座かねまつ",
+        "run": "main-shoe-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "エステダム",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ポーラ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ハーバー",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "クリニーク",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ジバンシイ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "イヴ・サンローラン・ボーテ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "シュウ ウエムラ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "イプサ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "RMK",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ロクシタン",
+        "run": "main-cosmetics-right",
+        "ordinal": 3,
+        "side": "right"
+      },
+      {
+        "name": "シャネル",
+        "run": "main-cosmetics-right",
+        "ordinal": 2,
+        "side": "right"
+      },
+      {
+        "name": "ランコム",
+        "run": "main-cosmetics-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "ディオール",
+        "run": "outer-cosmetics-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "ファンケル",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "資生堂",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "クレ・ド・ポー ボーテ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "CAC",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "カバーマーク",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "アクセーヌ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "エスティ ローダー",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "クラランス",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ボビイ ブラウン",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ゲラン",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ヘレナ ルビンスタイン",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "エコー",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "コスメデコルテ（コーセー）",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "CA4LA",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ロアリブ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ラ・メール",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "ジョーマローン ロンドン",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "アテニア",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "卑弥呼",
+        "run": "main-shoe-left",
+        "ordinal": 2,
+        "side": "left"
+      }
     ]
   }
 }

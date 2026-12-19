@@ -25,6 +25,11 @@ const REPO = path.resolve(STATION, "../..");
 const GTEKI = path.join(STATION, "gteki");
 const kit = kitManifest as KitManifest;
 const fences = accessFences as AccessFences;
+// Orange Road splits the two old end stretches (8 rail modules) into three
+// shorter marks (5 modules and a board) and adds two long side runs (30 each).
+// These are coverage limits, not evidence of physical barriers at the station.
+// Count the resulting module centres in 16/32 m tiles; the worst tile is unchanged.
+const FENCE_COUNTS = { segments: 136, marks: 115, railed: 93, boards: 22, modules: 410, highTiles: 83, lowTiles: 40, peak: 13 } as const;
 const RAIL = "gteki_barrier_rail_2400_solid";
 const GATE = "gteki_gate_array_2";
 const GATE_NODES = ["g_jr_c1", "g_jr_c2", "g_jr_s"];
@@ -121,10 +126,11 @@ describe("rail placements are derived from the existing fence label stretches", 
   const placed = railPlacements(marks, pitch);
   const railedMarks = new Set(placed.map((p) => p.mark));
 
-  it("pins the counts: 84 stretches, 64 get rails (261 modules), 20 shorter than 1.8 m keep the board", () => {
-    expect(marks.length).toBe(84);
-    expect(railedMarks.size).toBe(64);
-    expect(placed.length).toBe(261);
+  it("pins the extended access boundary and keeps every stretch under 1.8 m as a board", () => {
+    expect(fences.fences).toHaveLength(FENCE_COUNTS.segments);
+    expect(marks.length).toBe(FENCE_COUNTS.marks);
+    expect(railedMarks.size).toBe(FENCE_COUNTS.railed);
+    expect(placed.length).toBe(FENCE_COUNTS.modules);
     const len = (m: (typeof marks)[number]) => Math.hypot(m.b[0]! - m.a[0]!, m.b[1]! - m.a[1]!);
     marks.forEach((m, i) => expect(railedMarks.has(i), `mark ${i}`).toBe(len(m) >= MIN_RAIL_M));
   });
@@ -168,7 +174,8 @@ describe("rail placements are derived from the existing fence label stretches", 
     const centres = placed.map((p) => toRenderer(p.x, p.y, p.z));
     const high = tileGroups(centres, tileSize(false));
     const low = tileGroups(centres, tileSize(true));
-    expect(high.size).toBe(60);
+    expect(high.size).toBe(FENCE_COUNTS.highTiles);
+    expect(low.size).toBe(FENCE_COUNTS.lowTiles);
     expect(low.size).toBeLessThan(high.size);
     for (const g of [high, low]) expect([...g.values()].reduce((n, v) => n + v.length, 0)).toBe(placed.length);
   });
@@ -238,8 +245,8 @@ describe("loadKit", () => {
       const h = host([`kit/high/${RAIL}.glb`, `kit/low/${RAIL}.glb`]);
       const loaded = await loadKit(THREE, h, kit, fences.marks, low);
       expect(h.loadGlb.mock.calls.map((c) => c[0])).toEqual(low ? [] : [`kit/high/${RAIL}.glb`]);
-      expect(loaded.placements.length).toBe(low ? 0 : 261);
-      expect(loaded.railed.size).toBe(low ? 0 : 64);
+      expect(loaded.placements.length).toBe(low ? 0 : FENCE_COUNTS.modules);
+      expect(loaded.railed.size).toBe(low ? 0 : FENCE_COUNTS.railed);
     }
   });
 
@@ -265,9 +272,13 @@ describe("loadKit", () => {
     const { group, stats } = loaded.build(THREE, env, toRenderer);
     const meshes = group.children as THREE.InstancedMesh[];
     expect(meshes.every((m) => m.isInstancedMesh && m.userData.gteki_role === "kit_fence_rail")).toBe(true);
-    expect(meshes.length).toBe(60 * 2); // 60 tiles x 2 visible meshes; COL_ and SOCKET_ are not drawn
-    expect(meshes.reduce((n, m) => n + m.count, 0)).toBe(261 * 2);
-    expect(stats).toMatchObject({ modules: 261, tiles: 60, drawCallsAllTiles: 120, trianglesAllTiles: 261 * 2 * 12 });
+    const { highTiles, modules, peak } = FENCE_COUNTS;
+    expect(meshes.length).toBe(highTiles * 2); // two visible meshes per tile, no COL_ or SOCKET_
+    expect(meshes.reduce((n, m) => n + m.count, 0)).toBe(modules * 2);
+    expect(stats).toMatchObject({
+      modules, tiles: highTiles, drawCallsAllTiles: highTiles * 2,
+      trianglesAllTiles: modules * 2 * 12, trianglesWorstTile: peak * 2 * 12,
+    });
     expect(stats.trianglesWorstTile).toBeLessThanOrEqual(stats.trianglesAllTiles);
     // Visual only: nothing here is a walker collider or a floor.
     expect(group.userData.gteki_role).toBe("kit");
@@ -370,8 +381,8 @@ describe("the access fences: labels move onto the rails, the collider does not c
       // vertex 2 is the top end: the same 0.6 m panel as a free-standing board, low on the rail
       expect(pa[lo + 7]! - pb[lo + 7]!).toBeCloseTo(0, 4);
     });
-    expect(moved).toBe(64);
-    expect(kept).toBe(20);
+    expect(moved).toBe(FENCE_COUNTS.railed);
+    expect(kept).toBe(FENCE_COUNTS.boards);
     // the two faces of a railed stretch are pushed to opposite sides
     const i = [...railed][0]!;
     const off = (face: number) => [pb[i * 36 + face * 18]! - pa[i * 36 + face * 18]!, pb[i * 36 + face * 18 + 2]! - pa[i * 36 + face * 18 + 2]!];
@@ -582,7 +593,7 @@ describe("representative gate arrays: what loadKit builds", () => {
       // phones load the gate array only (rails are desktop only)
       expect(h.loadGlb.mock.calls.map((c) => c[0]).sort()).toEqual(low ? [`kit/low/${GATE}.glb`] : [`kit/high/${GATE}.glb`, `kit/high/${RAIL}.glb`].sort());
       expect(loaded.gates.map((g) => g.node)).toEqual(GATE_NODES);
-      expect(loaded.placements.length).toBe(low ? 0 : 261); // the rails are unchanged on desktop
+      expect(loaded.placements.length).toBe(low ? 0 : FENCE_COUNTS.modules); // the rails are unchanged on desktop
     }
     const h = host();
     const noGraph = await loadKit(THREE, h, kit, fences.marks, false);
@@ -693,7 +704,7 @@ describe("representative gate arrays: what loadKit builds", () => {
     for (const h of cases) {
       const loaded = await loadKit(THREE, h, kit, fences.marks, false, graph);
       expect(loaded.gates).toEqual([]);
-      expect(loaded.placements.length).toBe(261);
+      expect(loaded.placements.length).toBe(FENCE_COUNTS.modules);
       expect(gateGroup(loaded.build(THREE, env, toRenderer).group)).toBeUndefined();
     }
     expect(warn).toHaveBeenCalledTimes(3);
@@ -788,7 +799,7 @@ describe("camera-only JR gate metadata (#1378)", () => {
         expect(metadata.cabinets[0]!.getCenter(new THREE.Vector3()).distanceTo(new THREE.Vector3(-.82, .46, -.95))).toBeLessThan(1e-12);
       }
     });
-    expect(fences.marks).toHaveLength(84);
+    expect(fences.marks).toHaveLength(FENCE_COUNTS.marks);
     loaded.dispose();
   });
 });

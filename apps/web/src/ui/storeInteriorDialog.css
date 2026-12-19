@@ -24,12 +24,23 @@
   top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right));
   margin-inline: auto; max-width: 760px; padding: 6px 6px 6px 14px; border-radius: 14px;
 }
-.atlas-interior-id { flex: 0 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.atlas-interior-id { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; }
 .atlas-interior-store { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 800; letter-spacing: .01em; }
+.atlas-interior-levels {
+  flex: none; display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.atlas-interior .atlas-interior-levels button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 54px; min-height: 38px; padding: 0 6px;
+  border: 0; border-radius: 999px; background: transparent; color: #dee7eb; font: inherit; font-size: 12px; font-weight: 650;
+}
+.atlas-interior .atlas-interior-levels button:hover:enabled { background: #ffffff17; color: #fff; }
+.atlas-interior .atlas-interior-levels button:disabled { opacity: .42; cursor: default; }
+.atlas-interior-levels .atlas-interior-next { flex-direction: row-reverse; }
 .atlas-interior-level {
-  flex: none; padding: 1px 8px; border-radius: 999px; background: var(--ai-lime); color: #10180c;
+  flex: none; min-width: 40px; box-sizing: border-box; text-align: center; padding: 3px 7px; border-radius: 999px; background: var(--ai-lime); color: #10180c;
   font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums;
 }
+.atlas-interior:not([data-state="ready"]) .atlas-interior-level { background: #ffffff17; color: var(--ai-muted); }
 .atlas-interior-note {
   flex: 0 1 auto; min-width: 0; margin: 0 0 0 auto; padding: 2px 9px; border-radius: 999px; border: 1px solid #ffb34766;
   color: #ffd9a3; font-size: 11px; font-weight: 600; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -75,8 +86,11 @@
 .atlas-interior :is(button):focus-visible { outline: 2px solid var(--ai-lime); outline-offset: 2px; }
 
 @media (max-width: 560px) {
-  .atlas-interior-bar { flex-wrap: wrap; row-gap: 4px; padding: 6px 6px 8px 12px; }
-  .atlas-interior-id { flex: 1 1 0; }
+  .atlas-interior-bar { flex-wrap: wrap; gap: 4px 6px; padding: 6px 6px 8px 12px; }
+  .atlas-interior-id { flex: 1 1 0; gap: 4px; }
+  .atlas-interior-store { font-size: 14px; }
+  .atlas-interior-levels { margin-left: auto; }
+  .atlas-interior .atlas-interior-levels button { min-height: 42px; min-width: 50px; padding: 0 3px; }
   .atlas-interior-note { order: 3; flex-basis: 100%; margin: 0; text-align: center; }
   .atlas-interior .atlas-viewpoint { min-width: 0; padding: 0 12px; }
 }
@@ -86,3 +100,16 @@
 @media (prefers-reduced-motion: reduce) {
   .atlas-interior-spinner { animation: none; }
 }
+
+/* Exhibit floors (2026-12-17 JST): the note turns into a dashed amber warning that may wrap (never truncated), and the
+   level pill and any arrow that leads to an exhibit plate carry the same diamond as the atlas chips. */
+.atlas-interior[data-exhibit] .atlas-interior-note {
+  white-space: normal; text-overflow: clip; line-height: 1.25; padding: 3px 9px; border-radius: 10px;
+  border-style: dashed; border-color: #ffb347aa; background: #ffb34714;
+}
+.atlas-interior :is(.atlas-interior-level, .atlas-interior-levels button).is-exhibit::after {
+  content: ""; flex: none; display: inline-block; width: 5px; height: 5px; margin-left: 4px; border-radius: 1px;
+  transform: rotate(45deg) translateY(-1px); background: #ffc46b;
+}
+.atlas-interior[data-state="ready"] .atlas-interior-level.is-exhibit::after { background: #7a4c0f; }
+.atlas-interior .atlas-interior-levels .atlas-interior-next.is-exhibit::after { margin: 0 4px 0 0; }

@@ -3,7 +3,7 @@
 /**
  * Eye-level inspection of one modeled department-store floor, in its own canvas and renderer.
  *
- * The floor is the station's own preview interior (`buildDepatoInterior`, or `buildTobuInterior` for Tobu) built
+ * The floor is the station's own preview interior (`buildShinjukuInterior`, `buildDepatoInterior` or `buildTobuInterior`) built
  * from the station's exact layout provider (`ikebukuroDepatoLayouts`, Shinjuku `layouts`) against a private clone
  * of the station bundle with the preview store nodes composed in. Nothing here touches the live explorer: not its
  * bundle, scene, avatar, renderer or route. Dressing reuses the explorer's Astra kit (`dressDepato`, `AstraSkin`,
@@ -14,9 +14,13 @@
  * plan and are validated by rays against the floor's collision, framed from each counter's shopper side as its
  * display boards show it (storeInteriorViews.ts).
  *
- * Renders on demand: a frame only for a gesture, a camera move, a resize or a context restore.
+ * Renders on demand: a frame only for a gesture, a camera move, a resize or a context restore. The one exception is a
+ * visible `ikebukuro_crowd` (active instances > 0): it keeps drawing at a capped rate (storeInteriorMotion.ts), and stops
+ * when hidden, detached, context-lost, reduced-motion or disposed.
  * QA: the canvas carries `data-store`, `data-level`, `data-viewpoint`, `data-frames`, `data-draw-calls`,
- * `data-triangles`, `data-goods`, `data-counters` and `data-viewpoints` after the first frame.
+ * `data-triangles`, `data-goods`, `data-counters` and `data-viewpoints` after the first frame, and `data-exhibit`
+ * for a preview exhibit hall (2026-12-17 JST): a level the ordinary layout lacks, renderable only when storeAtlas's
+ * `loadExhibitPlan` accepts it over the given preview bundle; it is one standalone room with no door, flight or route.
  */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -24,6 +28,7 @@ import { enuToRenderer } from "@gteki/geo";
 import type { SceneContext } from "@gteki/scene-api";
 import type { StationBundle } from "@gteki/schema";
 import { AstraSkin, astraStationFrame, createAstraFilm, toneKeptMaterials } from "./astraSkin.ts";
+import { AMBIENT_FPS, activeCrowd, createFrameLoop, findCrowd, type CrowdNode, type MotionMode } from "./storeInteriorMotion.ts";
 import { planViewpoints, yawOf, type CounterBox, type FlightBox, type PieceBox, type ViewPose, type ViewpointId, type Vec3 } from "./storeInteriorViews.ts";
 import { buildContactShadows, buildGoods, goodsFor, planGoods, scanCounterTops } from "./storeInteriorGoods.ts";
 
@@ -78,15 +83,12 @@ async function stationSource(stationKey: string): Promise<StationSource | null> 
     };
   }
   if (stationKey === "shinjuku") {
-    const [depato, interior] = await Promise.all([
-      import("../../../../stations/shinjuku/scene/depato.ts"),
-      import("../../../../stations/ikebukuro/scene/depato/interior.ts"),
-    ]);
-    type Plan = Parameters<typeof interior.buildDepatoInterior>[1];
+    const depato = await import("../../../../stations/shinjuku/scene/depato.ts");
+    type Plan = Parameters<typeof depato.buildShinjukuInterior>[1];
     return {
       layouts: depato.layouts,
       preview: depato.depatoPreviewBundle,
-      build: (ctx, layout, env) => interior.buildDepatoInterior(ctx, layout as Plan, env) as InteriorBuild,
+      build: (ctx, layout, env) => depato.buildShinjukuInterior(ctx, layout as Plan, env) as InteriorBuild,
       day: false,
     };
   }
@@ -125,9 +127,15 @@ export async function mountStoreInterior(
     const source = await stationSource(stationKey);
     checkpoint();
     if (!source) throw new Error(`No modeled store interiors for ${stationKey}`);
-    const layout = source.layouts.find(l => l.input.store.id === storeId);
-    if (!layout) throw new Error(`No modeled interior for ${storeId}`);
-    if (!layout.floors.some(f => f.level === level)) throw new Error(`No modeled ${level} in ${storeId}`);
+    const ordinary = source.layouts.find(l => l.input.store.id === storeId);
+    if (!ordinary) throw new Error(`No modeled interior for ${storeId}`);
+    // A level the ordinary preview does not model opens only as the atlas's validated exhibit hall: one standalone room
+    // from `upper-gallery.ts`, accepted only over this same preview bundle (storeAtlas `loadExhibitPlan`), else refused.
+    const exhibit = !ordinary.floors.some(f => f.level === level);
+    const layout: LayoutLike | null = exhibit
+      ? await import("./storeAtlas.ts").then(m => m.loadExhibitPlan(stationKey, bundle, storeId, level)) : ordinary;
+    checkpoint();
+    if (!layout) throw new Error(`No modeled ${level} in ${storeId}`);
     const y = layout.height(level);
     if (!Number.isFinite(y)) throw new Error(`No elevation for ${storeId} ${level}`);
 
@@ -161,6 +169,7 @@ export async function mountStoreInterior(
     canvas.tabIndex = 0;
     canvas.dataset.store = storeId;
     canvas.dataset.level = level;
+    if (exhibit) canvas.dataset.exhibit = "true";
     host.append(canvas);
 
     const scene = new THREE.Scene();
@@ -244,12 +253,13 @@ export async function mountStoreInterior(
       if (Math.min(w, d) < 0.7 || Math.min(w, d) > 2.4 || Math.max(w, d) < 0.8 || Math.max(w, d) > 8) continue;
       counters.push({ x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, w, d, top: b.max.y });
     }
-    const flights: FlightBox[] = interior.connectorRoot.children.flatMap(o => {
+    // An exhibit hall has no flight or door, so it never offers a landing or entrance view.
+    const flights: FlightBox[] = exhibit ? [] : interior.connectorRoot.children.flatMap(o => {
       if (!(o instanceof THREE.Mesh)) return [];
       const b = boxOf(o);
       return [{ x: (b.min.x + b.max.x) / 2, zMin: b.min.z, zMax: b.max.z, yMin: b.min.y, yMax: b.max.y }];
     });
-    const entrances = layout.input.entrances.filter(e => e.level === level).flatMap(e => {
+    const entrances = layout.input.entrances.filter(e => !exhibit && e.level === level).flatMap(e => {
       let [nx, nz] = (e.inward ?? [0, 0]) as readonly [number, number];
       if (!e.inward) {
         const n = nodes.get(e.outsideNode)!;
@@ -320,7 +330,8 @@ export async function mountStoreInterior(
     const film = createAstraFilm(renderer, camera, source.day, low);
 
     // Camera state: position, yaw, pitch and a zoom factor over the viewpoint's lens.
-    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const motionQuery = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+    let reduced = !!motionQuery?.matches;
     const state = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, zoom: 1, fov: 60 };
     const poseView = (p: ViewPose) => {
       const dx = p.target[0] - p.eye[0], dy = p.target[1] - p.eye[1], dz = p.target[2] - p.eye[2];
@@ -341,13 +352,28 @@ export async function mountStoreInterior(
       return THREE.MathUtils.radToDeg(2 * Math.atan(Math.min(keep, Math.tan(THREE.MathUtils.degToRad(84) / 2)) * state.zoom));
     };
 
-    let frame = 0, frames = 0, last = 0, elapsed = 0, lost = false;
+    let frames = 0, elapsed = 0, lost = false, dragging = false;
     const ease = (t: number) => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
-    const render = (now: number) => {
-      frame = 0;
+    // The shoppers' floor crowd, found again whenever the scene can have changed (never per frame).
+    let crowd: CrowdNode | null = null;
+    const findCrowdNow = () => { crowd = findCrowd(scene); };
+    findCrowdNow();
+    // One frame owner. Still scene: demand only. Gesture or tween: native rate. Visible crowd: capped ambient rate.
+    const mode = (): MotionMode => {
+      if (disposed || lost || !width || !height || !host.isConnected || (typeof document !== "undefined" && document.visibilityState === "hidden")) return "off";
+      if (tween || dragging) return "native";
+      return !reduced && activeCrowd(crowd, scene) > 0 ? "ambient" : "idle";
+    };
+    const loop = createFrameLoop({
+      raf: cb => requestAnimationFrame(cb), caf: id => cancelAnimationFrame(id), mode,
+      fps: () => (low || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData ? AMBIENT_FPS.low : AMBIENT_FPS.desktop),
+      draw: (now, dt) => render(now, dt),
+    });
+    const render = (now: number, dt: number) => {
       if (disposed || lost || !width || !height) return;
-      const dt = last ? Math.min((now - last) / 1000, 0.05) : 0;
-      last = now; elapsed += dt;
+      // Reduced motion: the crowd holds its pose (dt 0, clock stopped); the camera still follows gestures.
+      const step = reduced ? 0 : dt;
+      elapsed += step;
       if (tween) {
         const t = Math.min(1, (now - tween.start) / tween.ms), k = ease(t);
         state.eye.lerpVectors(tween.from.eye, tween.to.eye, k);
@@ -362,25 +388,39 @@ export async function mountStoreInterior(
       camera.fov = lens();
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
-      interior.update(camera, dt, elapsed, true);
+      interior.update(camera, step, elapsed, true);
+      // Floor groups are toggled by update(): look for the visible floor's crowd once, after the first update has settled them.
+      if (!frames) findCrowdNow();
       renderer.info.reset();
       if (film) film(scene); else renderer.render(scene, camera);
       frames++;
-      if (frames === 1 || frames % 15 === 0 || !tween) {
+      if (frames === 1 || frames % 15 === 0 || mode() === "idle") {
         canvas.dataset.frames = String(frames);
         canvas.dataset.drawCalls = String(renderer.info.render.calls);
         canvas.dataset.triangles = String(renderer.info.render.triangles);
       }
-      if (tween || dragging) invalidate();
     };
-    const invalidate = () => { if (!frame && !disposed) frame = requestAnimationFrame(render); };
-    cleanups.push(() => { if (frame) cancelAnimationFrame(frame); frame = 0; });
+    const invalidate = () => loop.kick();
+    cleanups.push(() => { loop.stop(); crowd = null; });
+    // Live reduced-motion: settle any tween on the spot, then redraw once (idle) or resume the crowd (not reduced).
+    const onMotion = (e: MediaQueryListEvent) => {
+      reduced = e.matches;
+      if (reduced && tween) { applyPose(tween.to); tween = null; }
+      invalidate();
+    };
+    motionQuery?.addEventListener?.("change", onMotion);
+    cleanups.push(() => motionQuery?.removeEventListener?.("change", onMotion));
+    // A hidden tab drops its frame and clock (no catch-up step on return); showing it draws again.
+    const onVisibility = () => { if (document.visibilityState === "hidden") loop.cancel(); else invalidate(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    cleanups.push(() => document.removeEventListener("visibilitychange", onVisibility));
 
     const resize = () => {
       const w = host.clientWidth, h = host.clientHeight;
       if (w === width && h === height) return;
       width = w; height = h;
       if (w && h) renderer.setSize(w, h, false);
+      findCrowdNow();
       invalidate();
     };
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
@@ -389,7 +429,7 @@ export async function mountStoreInterior(
 
     // Look around: drag (mouse, pen, one finger), pinch or wheel to zoom, arrow keys and +/- when focused.
     const pointers = new Map<number, { x: number; y: number }>();
-    let dragging = false, pinch = 0;
+    let pinch = 0;
     const PITCH = THREE.MathUtils.degToRad(58);
     const turn = (dx: number, dy: number) => {
       const perPixel = THREE.MathUtils.degToRad(camera.fov) / Math.max(1, height);
@@ -445,8 +485,8 @@ export async function mountStoreInterior(
       }
       e.preventDefault();
     };
-    const onLost = (e: Event) => { e.preventDefault(); lost = true; };
-    const onRestored = () => { lost = false; invalidate(); };
+    const onLost = (e: Event) => { e.preventDefault(); lost = true; loop.cancel(); };
+    const onRestored = () => { lost = false; findCrowdNow(); invalidate(); };
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerup", onUp);
@@ -493,11 +533,11 @@ export async function mountStoreInterior(
     checkpoint();
     width = 0; height = 0;
     resize();
-    if (frame) { cancelAnimationFrame(frame); frame = 0; }
-    if (width && height) render(performance.now());
+    loop.cancel();
+    if (width && height) { render(performance.now(), 0); loop.poke(); }
     else await new Promise<void>(resolve => {
       // Hidden host: wait for a size (the observer schedules the first frame), or abort.
-      const poll = () => { if (signal.aborted || frames > 0) resolve(); else requestAnimationFrame(poll); };
+      const poll = () => { if (signal.aborted || disposed || lost || frames > 0) resolve(); else requestAnimationFrame(poll); };
       requestAnimationFrame(poll);
     });
     checkpoint();

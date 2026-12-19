@@ -201,8 +201,10 @@ const PLATFORM_ALIASES: Record<string, string> = {
   "ja-Latn:oedo sen platform": "romaji of 大江戸線 ホーム (previous display name)",
   "en:E27": "station.json codes[toei] = E27",
   "zh-Hant:大江戶線 月台": "zh-Hant of the previous display name; line name as in station.json zh-Hant",
-  "ja:都庁前・光が丘方面": "pre-existing alias (fe8d3b6): Toei Oedo Line direction names, public timetable fact; no track or side assignment is claimed (evidence note)",
-  "ja:六本木・両国方面": "Toei Oedo Line direction, cited public fact (as above)",
+  "ja:都庁前・光が丘方面": "pre-existing alias (fe8d3b6), confirmed on Toei E27 timetable pages E27BD/E27BH 2026-12-17 JST; no track or side assignment is claimed (evidence note)",
+  "ja:六本木・大門方面": "Toei E27 timetable pages E27AD/E27AH (kotsu.metro.tokyo.jp/subway/timetable/oedo/), checked 2026-12-17 JST; replaces the wrong 六本木・両国方面",
+  "en:Tochomae / Hikarigaoka": "English printed with 都庁前・光が丘方面 on Toei E27BD/E27BH",
+  "en:Roppongi / Daimon": "English printed with 六本木・大門方面 on Toei E27AD/E27AH",
   "ja:新宿": STATION_RECORD,
   "ja:新宿駅": STATION_RECORD,
   "ja:都営大江戸線": STATION_RECORD + " (operator + line)",
@@ -327,6 +329,16 @@ describe("POI aliases", () => {
 
   it("never says PDL covers E27", () => {
     expect(JSON.stringify(pois)).not.toMatch(/PDL/i);
+  });
+
+  it("names the two Toei E27 directions as printed, bilingual, with no side, track or time (2026-12-17 JST)", () => {
+    const platform = pois.find((p) => p.id === "poi:platform:oedo")!;
+    const dirs = platform.aliases.filter((a) => /方面$| \/ /.test(a.text)).map((a) => `${a.lang}:${a.text}`);
+    expect(dirs).toEqual(["ja:都庁前・光が丘方面", "ja:六本木・大門方面", "en:Tochomae / Hikarigaoka", "en:Roppongi / Daimon"]);
+    const gap = bundle.coverage.gaps.find((g) => g.id === "gap:platform-sides")!;
+    expect(JSON.stringify([platform, gap])).not.toMatch(/両国/);
+    expect((gap.missingFact as { text: string }[]).map((t) => t.text)).toEqual(["Which side serves which direction (Tochomae / Hikarigaoka or Roppongi / Daimon)", "どちら側のホームがどの方面か（都庁前・光が丘方面 / 六本木・大門方面）"]);
+    expect(platform.evidence.note).toMatch(/not in source/);
   });
 });
 
@@ -467,6 +479,8 @@ describe("expected search results (docs/stations/shinjuku/search-expected.md)", 
     ["電梯", ["poi:elevator:1", "poi:elevator:2", "poi:elevator:3"]],
     ["改札", ["poi:gate:1", "poi:gate:2", "poi:gate:3"]], ["剪票口", ["poi:gate:1", "poi:gate:2", "poi:gate:3"]],
     ["ホーム", [P]], ["月台", [P]],
+    // Toei E27 timetable direction labels (2026-12-17 JST)
+    ["都庁前・光が丘方面", [P]], ["六本木・大門方面", [P]], ["Tochomae / Hikarigaoka", [P]], ["Roppongi / Daimon", [P]],
   ] as [string, string[]][])("%s → top hit(s) %j", (query, expected) => {
     expect(top(query)).toEqual([...expected].sort());
   });

@@ -34,7 +34,7 @@ export function discoverRailLanes(lanes: Record<string, RailLane>, builders: Rec
 export function mountRailChunks(
   ctx: SceneContext,
   scene: StationScene,
-  queued: { anchors: Vector3[]; lane: RailLane; load: () => Promise<RailBuilder> }[],
+  queued: { anchors: Vector3[]; onWalk?: (position: Vector3) => boolean; lane: RailLane; load: () => Promise<RailBuilder> }[],
   distanceM: number,
 ): StationScene {
   const chunks: RailChunk[] = [];
@@ -51,7 +51,8 @@ export function mountRailChunks(
     },
     approach(position) {
       scene.approach?.(position);
-      const index = queued.findIndex(entry => entry.anchors.some(anchor => anchor.distanceToSquared(position) <= distanceM ** 2));
+      const index = queued.findIndex(entry =>
+        entry.anchors.some(anchor => anchor.distanceToSquared(position) <= distanceM ** 2) || entry.onWalk?.(position) === true);
       if (index < 0) return;
       const { lane, load } = queued.splice(index, 1)[0]!;
       void load().then(async build => {

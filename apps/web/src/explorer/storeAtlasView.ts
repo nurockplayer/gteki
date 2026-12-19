@@ -32,6 +32,11 @@ export type StoreAtlasView = {
   /** Highlight `level` of `storeId`; returns the world box framing that store's full height (same for every level). */
   select(storeId: string, level: string): THREE.Box3;
   /**
+   * The chosen floor's own plate as a world box (its footprint, from the slab's visual underside up to the authored
+   * floor surface): what the directory's close-up frames. Pure: nothing drawn changes, and `select` keeps the whole store.
+   */
+  floorBox(storeId: string, level: string): THREE.Box3;
+  /**
    * A screen label the badge's pill must stay clear of: its world anchor (where it is centred on screen) and its
    * box in CSS pixels. The pin keeps its exact anchor on the plate; only the pill moves (below, or to one side on
    * a short leader). Null clears it. Positions are compared per draw from matrices alone, never read from the DOM.
@@ -399,6 +404,12 @@ function storeBox(store: AtlasStore): THREE.Box3 {
   return box;
 }
 
+/** Slab and gauge scale of a store: they stay a few pixels wide at the whole-store framing. */
+function slabScale(box: THREE.Box3): number {
+  const size = box.getSize(new THREE.Vector3());
+  return THREE.MathUtils.clamp(Math.max(size.x, size.z) / 60, 0.6, 2.5);
+}
+
 export function mountStoreAtlas(scene: THREE.Scene, stores: readonly AtlasStore[]): StoreAtlasView {
   const root = new THREE.Group();
   root.name = "store-atlas";
@@ -480,6 +491,13 @@ export function mountStoreAtlas(scene: THREE.Scene, stores: readonly AtlasStore[
   };
 
   const byId = new Map(stores.map((s) => [s.id, s]));
+  const find = (storeId: string, level: string): { store: AtlasStore; at: number } => {
+    const store = byId.get(storeId);
+    if (!store) throw new Error(`store atlas: unknown store ${storeId}`);
+    const at = store.floors.findIndex((f) => f.level === level);
+    if (at < 0) throw new Error(`store atlas: ${storeId} has no level ${level}`);
+    return { store, at };
+  };
   const replace = (o: THREE.Mesh | THREE.LineSegments, g: THREE.BufferGeometry): void => {
     o.geometry.dispose();
     o.geometry = g;
@@ -503,15 +521,11 @@ export function mountStoreAtlas(scene: THREE.Scene, stores: readonly AtlasStore[
 
   return {
     select(storeId, level) {
-      const store = byId.get(storeId);
-      if (!store) throw new Error(`store atlas: unknown store ${storeId}`);
-      const at = store.floors.findIndex((f) => f.level === level);
-      if (at < 0) throw new Error(`store atlas: ${storeId} has no level ${level}`);
+      const { store, at } = find(storeId, level);
       const floor = store.floors[at]!;
       const box = storeBox(store);
-      const size = box.getSize(new THREE.Vector3());
       // Gauge and slab scale with the building so they stay a few pixels wide at the framed distance.
-      const k = THREE.MathUtils.clamp(Math.max(size.x, size.z) / 60, 0.6, 2.5);
+      const k = slabScale(box);
 
       // Lower floors: loops, storey posts up to the chosen plate, and faint slabs.
       const lowerPos: number[] = [];
@@ -558,6 +572,15 @@ export function mountStoreAtlas(scene: THREE.Scene, stores: readonly AtlasStore[
       replace(spine, colorGeometry(spinePos, spineCol));
       setBadge(floor.level, c.set(cx, floor.elevation, cz));
 
+      return box;
+    },
+    floorBox(storeId, level) {
+      const { store, at } = find(storeId, level);
+      const floor = store.floors[at]!;
+      const box = new THREE.Box3();
+      const p = new THREE.Vector3();
+      for (const [x, z] of floor.footprint) box.expandByPoint(p.set(x, floor.elevation, z));
+      box.min.y -= SLAB_DEPTH_M * slabScale(storeBox(store));
       return box;
     },
     avoid(label) {

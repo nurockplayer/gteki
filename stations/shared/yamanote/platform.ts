@@ -382,7 +382,7 @@ function stampDesk(b: Kit, blocks: Block[]) {
  * and platform number, nothing it cannot know (no times, cars, arrivals or direction).
  */
 export function kitGuide(spec: Platform): LineGuide {
-  const [ja, , en, code] = nameOf({ day: spec.station === "ikebukuro" } as Kit);
+  const [ja, , en, code] = nameOf({ day: spec.station === "ikebukuro", spec });
   return {
     station: { ja: ja.replace(/\s+/g, ""), en },
     rows: [{ number: String(spec.number), line: { ja: "山手線", en: "Yamanote Line" }, code: `JY${code}`, color: "#82c737" }],

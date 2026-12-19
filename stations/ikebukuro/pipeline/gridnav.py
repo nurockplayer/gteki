@@ -147,7 +147,13 @@ class Grid:
                 return True
         return False
 
-    def astar(self, a, b, allow_stairs=True, max_ratio=1.8):
+    def astar(self, a, b, allow_stairs=True, max_ratio=1.8, max_offset=None):
+        """A straight surveyed lane can be narrower than the connected floor.
+        Limit that search to cells near the endpoint segment. No second search
+        outside the band if the selected lane is blocked.
+        """
+        if max_offset is not None and (not math.isfinite(max_offset) or max_offset <= 0):
+            raise ValueError("max_offset must be a positive distance in metres")
         ax, ay = self.xy(a[0], a[1])
         bx, by = self.xy(b[0], b[1])
         straight = math.hypot(bx - ax, by - ay)
@@ -168,9 +174,11 @@ class Grid:
                     continue
                 ng = gc + cost
                 if ng < g.get(nb, 1e18):
+                    nx, ny = self.xy(nb[0], nb[1])
+                    if max_offset is not None and _seg_dist(nx, ny, ax, ay, bx, by) > max_offset:
+                        continue
                     g[nb] = ng
                     prev[nb] = cur
-                    nx, ny = self.xy(nb[0], nb[1])
                     heapq.heappush(openq, (ng + math.hypot(bx - nx, by - ny), ng, nb))
         if b not in g:
             return None

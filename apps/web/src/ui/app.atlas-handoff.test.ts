@@ -8,6 +8,7 @@ import { URL as NodeURL } from "node:url";
 import { parseStationFiles, type Poi, type StationBundle } from "@gteki/schema";
 import { createRouter } from "@gteki/navigation";
 import type { AtlasStore } from "../explorer/storeAtlas.ts";
+import { storeGateAccess } from "../explorer/storeGates.ts";
 
 vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
 vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
@@ -16,10 +17,10 @@ import { App } from "./app.ts";
 type Origin = { kind: "poi"; poi: Poi } | { kind: "node"; nodeId: string; label: string };
 type Harness = {
   s: {
-    lang: "ja" | "en"; loaded: { bundle: StationBundle } | null; router: unknown; origin: Origin | null; destination: Poi | null;
+    lang: "ja" | "en"; loaded: { key?: string; bundle: StationBundle; baseBundle?: StationBundle } | null; router: unknown; origin: Origin | null; destination: Poi | null;
     profile: { stepFree: boolean; unpaidOnly: boolean; strictHours: boolean }; route: unknown;
   };
-  ui: { sheet: HTMLElement; toAtlas: HTMLElement; fromInput: HTMLInputElement; minimap: unknown; live: unknown };
+  ui: { sheet: HTMLElement; hud: HTMLElement; toAtlas: HTMLElement; fromInput: HTMLInputElement; minimap: unknown; live: unknown };
   root: HTMLElement;
   stationReady: boolean;
   explorer: unknown;
@@ -29,7 +30,8 @@ type Harness = {
   toast: (msg: string, ms?: number) => void;
   selectAtlas: (generation: number, storeId: string, level: string) => void;
   routeToAtlasExit: (generation: number, exitPoiId: string) => void;
-  routeToAtlasGate: (generation: number, storeId: string) => void;
+  routeToAtlasGate: (generation: number, storeId: string, poiId?: string) => void;
+  atlasGateOptions: (generation: number, storeId: string) => { poiId: string }[];
   atlasGate: (generation: number, storeId: string) => { name: { ja: string; en: string } } | null;
   closeAtlas: (opts?: { focus?: boolean; reframe?: boolean }) => void;
   showAtlasDoor: (a: unknown, index: number, full?: boolean) => void;
@@ -40,6 +42,8 @@ type Harness = {
   reverseRoute: () => void;
   computeRoute: () => void;
   refreshAll: (languageChanged?: boolean) => void;
+  renderHud: () => void;
+  onGuideProgress: (p: { s: number; stepIndex: number; done: boolean }) => void;
 };
 
 const read = (file: string) => JSON.parse(readFileSync(new NodeURL(`../../../../stations/ikebukuro/gteki/${file}.json`, import.meta.url), "utf8"));
@@ -104,6 +108,34 @@ const platesVisible = (a: Harness) => (a.explorer as { scene: THREE.Scene }).sce
 const marked = (a: Harness) => [...a.root.querySelectorAll<HTMLElement>(".gteki-labels .atlas-exit-target")].map((l) => l.dataset.poi);
 
 describe("store atlas exit label mark", () => {
+  it("clears exit emphasis and declines stale gate and exit actions on isolated exhibit floors", () => {
+    const a = app();
+    const shop: AtlasStore = { ...store, id: "lumine-ikebukuro", floors: [
+      { level: "2F", label: store.name, elevation: 36, footprint: [[0, 0], [1, 0], [0, 1]], tenants: [], exhibit: true },
+    ] };
+    const current = { storeId: shop.id, level: "1F" };
+    const g = openAtlas(a, current, [shop]);
+    a.selectAtlas(g, shop.id, current.level);
+    expect(marked(a)).toEqual([exitA!.id]);
+    expect(a.atlasGate(g, shop.id)).not.toBeNull();
+    const session = a.atlas, dest = a.s.destination, route = a.s.route;
+    current.level = "2F";
+    a.selectAtlas(g, shop.id, current.level);
+    expect(marked(a)).toEqual([]);
+    expect(a.atlasGateOptions(g, shop.id)).toEqual([]);
+    expect(a.atlasGate(g, shop.id)).toBeNull();
+    a.routeToAtlasGate(g, shop.id, "jr-south-gate");
+    a.routeToAtlasExit(g, exitA!.id);
+    expect(a.atlas).toBe(session);
+    expect(a.s.destination).toBe(dest);
+    expect(a.s.route).toBe(route);
+    current.level = "1F";
+    a.selectAtlas(g, shop.id, current.level);
+    expect(a.atlasGate(g, shop.id)).not.toBeNull();
+    expect(marked(a)).toEqual([exitA!.id]);
+    a.closeAtlas({ focus: false, reframe: false });
+  });
+
   it("marks only the selected store's mapped exit, clears for an unmapped store and on close", () => {
     const a = app();
     const g = openAtlas(a, { storeId: store.id, level: "1F" });
@@ -405,6 +437,25 @@ describe("store atlas gate handoff", () => {
   const card = (a: Harness) => a.ui.sheet.querySelector(".card.route .atlas-handoff")?.textContent ?? null;
   const openStores = (a: Harness, storeId: string) => openAtlas(a, { storeId, level: "1F" }, [seibu, parco, store]);
 
+  it("keeps the selected official Tobu gate all the way to the route card, and never substitutes another", () => {
+    const tobu: AtlasStore = { ...seibu, id: "tobu-ikebukuro", name: { ja: "東武百貨店", en: "Tobu" } };
+    const a = app();
+    a.s.origin = { kind: "poi", poi: exitB! };
+    const g = openAtlas(a, { storeId: tobu.id, level: "15F" }, [tobu]);
+    const ids = a.atlasGateOptions(g, tobu.id).map((hit) => hit.poiId);
+    expect(ids).toEqual(["jr-central-gate-2", "jr-central-gate-1", "jr-north-gate", "jr-south-gate"]);
+    expect(a.atlasGateOptions(g - 1, tobu.id)).toEqual([]);
+    a.routeToAtlasGate(g, tobu.id, "tobu-central-gate-2");
+    expect(a.atlas).not.toBeNull();
+    expect(a.s.destination).toBeNull();
+    a.routeToAtlasGate(g, tobu.id, "jr-north-gate");
+    expect(a.s.destination?.id).toBe("jr-north-gate");
+    expect(card(a)).toBe("東武百貨店 15F · 改札まで（店舗内は案内なし）");
+    a.s.lang = "en";
+    a.refreshAll(true);
+    expect(a.ui.toAtlas.textContent).toContain("Tobu 15F");
+  });
+
   it("routes from the visitor's own origin to the real gate, says gate only, and closes the directory", () => {
     const a = app();
     a.s.origin = { kind: "poi", poi: exitB! };
@@ -471,5 +522,206 @@ describe("store atlas gate handoff", () => {
     a.routeToAtlasExit(openAtlas(a, { storeId: store.id, level: "14F" }), exitA!.id);
     expect(card(a)).toBe("テスト百貨店 14F · 駅の出口まで");
     expect(card(a)).not.toContain("改札まで");
+  });
+});
+
+// Arrival at the official gate (2026-12-16 JST): the arrival card keeps the store (and floor) as context, says the guide
+// ends at the gate and adds the operator's own onward directions as text, only on the handed-off route to that gate.
+describe("store atlas gate arrival card", () => {
+  const southGate = poi("jr-south-gate");
+  const seibu: AtlasStore = { id: "seibu-ikebukuro", poiId: "fixture-seibu", name: { ja: "西武池袋本店", en: "Seibu Ikebukuro" }, floors: [], exitPoiId: null };
+  const esola: AtlasStore = { ...seibu, id: "esola-ikebukuro", name: { ja: "エソラ池袋", en: "Esola Ikebukuro" } };
+  const official = (storeId: string) => storeGateAccess("ikebukuro", bundle, storeId)!.advice;
+  const notes = (a: Harness) => [...a.ui.hud.querySelectorAll(".atlas-gate-arrival, .atlas-gate-advice")].map((n) => n.textContent);
+  const line = (a: Harness) => a.ui.hud.querySelector(".guide-card-line")?.textContent ?? "";
+
+  /** Guide mode on the computed route, as the explorer reports it; the guide itself is the test's to drive. */
+  function guide(a: Harness) {
+    vi.spyOn(window, "requestAnimationFrame").mockReturnValue(0);
+    Object.assign(a.explorer as object, { guideTier: "run", guidePaused: false, setArrivalBeacon: vi.fn(), setRouteQuiet: vi.fn(), currentMode: "guide" });
+    a.renderHud();
+  }
+  const arrive = (a: Harness) => a.onGuideProgress({ s: 1e4, stepIndex: 0, done: true });
+  const handOff = (a: Harness, storeId: string, level: string | null) => {
+    a.s.origin = { kind: "poi", poi: exitB! };
+    a.routeToAtlasGate(openAtlas(a, { storeId, level }, [seibu, esola, store]), storeId);
+  };
+
+  it("shows nothing before arrival or while paused, then gate-only arrival with the store floor and official directions in ja and en", () => {
+    const a = app();
+    handOff(a, seibu.id, "1F");
+    // Nothing starts walking on the handoff itself: the planner only shows the route.
+    expect((a.explorer as { currentMode: string }).currentMode).toBe("overview");
+    expect(a.s.destination?.id).toBe(southGate.id);
+    guide(a);
+    expect(notes(a)).toEqual([]);
+    (a.explorer as { guidePaused: boolean }).guidePaused = true;
+    a.renderHud();
+    expect(notes(a)).toEqual([]);
+    (a.explorer as { guidePaused: boolean }).guidePaused = false;
+
+    arrive(a);
+    expect(line(a)).toContain("JR 南改札");
+    expect(line(a)).not.toContain("西武");
+    expect(notes(a)).toEqual(["西武池袋本店 1F · 案内はこの改札まで（店舗内は案内なし）", `店舗公式の案内：${official(seibu.id).ja}`]);
+    // Pausing at arrival changes nothing about it.
+    (a.explorer as { guidePaused: boolean }).guidePaused = true;
+    a.renderHud();
+    expect(notes(a)).toHaveLength(2);
+
+    // The language button: planner refresh, then the HUD.
+    a.s.lang = "en";
+    a.refreshAll(true);
+    a.renderHud();
+    expect(notes(a)).toEqual(["Seibu Ikebukuro 1F · The guide ends at this gate (no in-store directions)", `Store's official directions: ${official(seibu.id).en}`]);
+    a.s.lang = "ja";
+    a.refreshAll(true);
+    a.renderHud();
+    expect(notes(a)[0]).toBe("西武池袋本店 1F · 案内はこの改札まで（店舗内は案内なし）");
+  });
+
+  it("supports a handoff with no floor picked and keeps the operator's written distance as text only", () => {
+    const a = app();
+    handOff(a, esola.id, null);
+    expect(a.s.destination?.id).toBe(southGate.id);
+    expect(a.ui.toAtlas.textContent).toBe("エソラ池袋 · 改札まで（店舗内は案内なし）");
+    guide(a);
+    arrive(a);
+    expect(notes(a)).toEqual(["エソラ池袋 · 案内はこの改札まで（店舗内は案内なし）", `店舗公式の案内：${official(esola.id).ja}`]);
+    expect(notes(a)[1]).toContain("約70m");
+    expect(line(a)).not.toContain("70");
+  });
+
+  it("never shows on a route to the same gate that did not come from the handoff, nor after swap or reverse", () => {
+    const plain = app();
+    plain.s.origin = { kind: "poi", poi: exitB! };
+    plain.setDestination(southGate);
+    guide(plain);
+    arrive(plain);
+    expect(line(plain)).toContain("JR 南改札");
+    expect(notes(plain)).toEqual([]);
+
+    for (const action of ["swap", "reverseRoute"] as const) {
+      const a = app();
+      handOff(a, seibu.id, "1F");
+      a[action]();
+      a.swap();
+      expect(a.s.destination?.id).toBe(southGate.id);
+      guide(a);
+      arrive(a);
+      expect(notes(a)).toEqual([]);
+    }
+  });
+
+  it("drops the note once the station, the gate or the base bundle no longer checks out", () => {
+    // A different loaded station object (a reload or station switch) leaves the old handoff stale.
+    const stale = app();
+    handOff(stale, seibu.id, "1F");
+    guide(stale);
+    arrive(stale);
+    expect(notes(stale)).toHaveLength(2);
+    stale.s.loaded = { ...stale.s.loaded! };
+    stale.renderHud();
+    expect(notes(stale)).toEqual([]);
+
+    // The live gate fails the official rule after the handoff.
+    const own = structuredClone(bundle);
+    const a = app();
+    a.s.loaded = { key: "ikebukuro", bundle: own };
+    a.s.router = createRouter(own);
+    a.s.origin = { kind: "poi", poi: own.pois.find((p) => p.id === exitB!.id)! };
+    a.routeToAtlasGate(openAtlas(a, { storeId: seibu.id, level: "1F" }, [seibu]), seibu.id);
+    guide(a);
+    arrive(a);
+    expect(notes(a)).toHaveLength(2);
+    own.pois.find((p) => p.id === southGate.id)!.paid = true;
+    a.renderHud();
+    expect(notes(a)).toEqual([]);
+    a.refreshAll();
+    expect(a.ui.toAtlas.hidden).toBe(true);
+
+    // The public base bundle decides, not a preview expansion layered over it; and the routed gate must be that same
+    // public gate on the same connector node.
+    const cloneWith = (mutate: (x: StationBundle) => void) => { const x = structuredClone(bundle); mutate(x); return x; };
+    for (const [live, base] of [
+      [bundle, cloneWith((x) => { x.pois.find((p) => p.id === southGate.id)!.category = "exit"; })],
+      [bundle, cloneWith((x) => { x.station.synthetic = true; })],
+      [cloneWith((x) => { x.pois.find((p) => p.id === southGate.id)!.connectorNodeIds = ["g_jr_c2"]; }), bundle],
+      [cloneWith((x) => { x.pois.push(structuredClone(x.pois.find((p) => p.id === southGate.id)!)); }), bundle],
+    ] as const) {
+      const b = app();
+      b.s.loaded = { key: "ikebukuro", bundle: live, baseBundle: base };
+      b.s.origin = { kind: "poi", poi: exitB! };
+      const g = openAtlas(b, { storeId: seibu.id, level: "1F" }, [seibu]);
+      expect(b.atlasGate(g, seibu.id)).toBeNull();
+      b.routeToAtlasGate(g, seibu.id);
+      expect(b.s.destination).toBeNull();
+    }
+  });
+
+  it("does not carry over an origin the live bundle no longer has", () => {
+    const a = app();
+    const toast = vi.spyOn(a, "toast");
+    a.root.append(a.ui.fromInput);
+    a.s.origin = { kind: "poi", poi: structuredClone(exitB!) };
+    a.routeToAtlasGate(openAtlas(a, { storeId: seibu.id, level: null }, [seibu]), seibu.id);
+    expect(a.s.origin).toBeNull();
+    expect(a.s.destination?.id).toBe(southGate.id);
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining("JR 南改札"), 6000);
+    a.root.remove();
+  });
+
+  it("groups the two notes in one panel and names the official gate in English on the arrival line", () => {
+    const a = app();
+    handOff(a, seibu.id, "1F");
+    guide(a);
+    arrive(a);
+    const panels = a.ui.hud.querySelectorAll(".atlas-gate-notes");
+    expect(panels).toHaveLength(1);
+    expect(panels[0]!.querySelectorAll(".atlas-gate-arrival, .atlas-gate-advice")).toHaveLength(2);
+    expect(line(a)).toContain("JR 南改札");
+    a.s.lang = "en";
+    a.refreshAll(true);
+    a.renderHud();
+    const name = storeGateAccess("ikebukuro", bundle, seibu.id)!.name.en;
+    expect(name).toBe("JR South Gate");
+    expect(line(a)).toContain(name);
+    expect(line(a)).not.toContain("南改札");
+    expect(a.ui.hud.querySelector(".guide-more")?.textContent).toBe("…");
+    // A route to the same gate that is not the handoff keeps the station's own label.
+    const plain = app();
+    plain.s.lang = "en";
+    plain.s.origin = { kind: "poi", poi: exitB! };
+    plain.setDestination(southGate);
+    guide(plain);
+    arrive(plain);
+    expect(plain.ui.hud.querySelector(".atlas-gate-notes")).toBeNull();
+  });
+
+  it("retires only its own origin prompt once an origin is picked, and leaves other messages alone", () => {
+    const shown = (a: Harness) => (a.ui as unknown as { toast: HTMLElement }).toast;
+    const a = app();
+    a.root.append(a.ui.fromInput);
+    // No origin: handOff() would set one, so open the directory session directly.
+    a.routeToAtlasGate(openAtlas(a, { storeId: seibu.id, level: null }, [seibu, esola, store]), seibu.id);
+    expect(shown(a).classList.contains("show")).toBe(true);
+    a.setOrigin({ kind: "poi", poi: exitB! });
+    expect(shown(a).classList.contains("show")).toBe(false);
+
+    // Another message replaced the prompt: picking an origin leaves it up.
+    const b = app();
+    b.root.append(b.ui.fromInput);
+    b.routeToAtlasGate(openAtlas(b, { storeId: seibu.id, level: null }, [seibu, esola, store]), seibu.id);
+    b.toast("other message", 6000);
+    b.setOrigin({ kind: "poi", poi: exitB! });
+    expect(shown(b).classList.contains("show")).toBe(true);
+    expect(shown(b).textContent).toBe("other message");
+  });
+
+  it("keeps the exit handoff working with no floor picked", () => {
+    const a = app();
+    a.s.origin = { kind: "poi", poi: gate };
+    a.routeToAtlasExit(openAtlas(a, { storeId: store.id, level: null }), exitA!.id);
+    expect(a.ui.toAtlas.textContent).toBe("テスト百貨店 · 駅の出口まで");
   });
 });

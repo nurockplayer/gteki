@@ -8,8 +8,12 @@ import { baselineForAudit } from "./navmesh-clip-baseline.ts";
 type Failure = { edgeId:string; mode:string; reason:string|null; connectivity:string; gaps:{class:string}[] };
 export type FallbackEntry = {edgeId:string; mode:string; reason:string};
 
-/** The bake options every measurement uses; the committed navmesh paths carry them as their header. */
-export const NAVMESH_BAKE = { cellSizeM:0.10, agentRadiusM:0.30, walkableClimbM:0.40, tileSize:256, withGreybox:true };
+const BASE_BAKE = { cellSizeM:0.10, agentRadiusM:0.30, walkableClimbM:0.40, tileSize:256, withGreybox:true };
+/** The bake options every official public measurement uses; the committed navmesh paths carry them as their header.
+ * minRegionArea is Recast's island side in cells, squared: 3 keeps already-eroded islands of 9+ cells (0.09 m²), such as
+ * Shinjuku's E27 B022 lift car and Ikebukuro's ne_j__x26 landing. 2026-12-16 JST sweep: 4 loses ne_j__x26, 7 loses both
+ * B022 lift edges; Recast's default is 8. Tune this one shared value here; private overlay runs keep BASE_BAKE. */
+export const NAVMESH_BAKE = { ...BASE_BAKE, minRegionArea:3 };
 
 export type NavEdgePaths = { forward?: number[][]; reverse?: number[][]; suspectPolyline?:true };
 export type NavPaths = Record<string, NavEdgePaths>;
@@ -53,13 +57,14 @@ export function fallbackDestination(file:string, privateDir?:string):string {
 /** Bake and audit in a disposable .qa directory, retaining only aggregate results. */
 export function measureFallbacks(station:string, fallbackList?:string, includeFallbackSites=false) {
   if (!/^(ikebukuro|shinjuku)$/.test(station)) throw new Error("unsupported station");
+  const bake:typeof BASE_BAKE & {minRegionArea?:number}=process.env.GTEKI_PRIVATE_DIR ? BASE_BAKE : NAVMESH_BAKE;
   const dir=fs.mkdtempSync(path.join(qaDirectory(path.join(qaRoot(),"navmesh")),"fallback-")), start=performance.now();
   const run=(script:string,args:string[])=>{
     const child=spawnSync("pnpm",["tsx",`packages/godot/src/${script}`,...args],{encoding:"utf8",maxBuffer:32*1024*1024,timeout:900_000});
     if (child.status!==0) throw new Error(`${script} failed: ${child.error?.message ?? `exit ${child.status}`}`);
   };
   try {
-    run("navmesh-bake.ts",["--station",station,...(NAVMESH_BAKE.withGreybox ? ["--with-greybox"] : []),"--cell-size",String(NAVMESH_BAKE.cellSizeM),"--agent-radius",String(NAVMESH_BAKE.agentRadiusM),"--walkable-climb",String(NAVMESH_BAKE.walkableClimbM),"--tile-size",String(NAVMESH_BAKE.tileSize),"--out",dir]);
+    run("navmesh-bake.ts",["--station",station,...(bake.withGreybox ? ["--with-greybox"] : []),"--cell-size",String(bake.cellSizeM),"--agent-radius",String(bake.agentRadiusM),"--walkable-climb",String(bake.walkableClimbM),"--tile-size",String(bake.tileSize),...(bake.minRegionArea!==undefined ? ["--min-region-area",String(bake.minRegionArea)] : []),"--out",dir]);
     const json=path.join(dir,"audit.json");
     run("navmesh-audit.ts",["--station",station,"--with-greybox","--navmesh",path.join(dir,`${station}.bin`),"--json",json,...(fallbackList ? ["--fallback-list",fallbackList] : [])]);
     let audit=JSON.parse(fs.readFileSync(json,"utf8"));
@@ -69,7 +74,7 @@ export function measureFallbacks(station:string, fallbackList?:string, includeFa
       run("navmesh-audit.ts",["--station",station,"--with-greybox","--navmesh",path.join(dir,`${station}.bin`),"--json",json,"--fallback-list",list]);
       audit=JSON.parse(fs.readFileSync(json,"utf8"));
     }
-    return {entries,audit,elapsedMs:performance.now()-start};
+    return {entries,audit,elapsedMs:performance.now()-start,bake};
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 }
 
@@ -96,7 +101,7 @@ function main() {
   if(dest) publish(dest,result.entries);
   if(baselineDest) publish(baselineDest,baselineForAudit(result.audit));
   if(suspectDest) publish(suspectDest,(result.audit.bakeProvenance.suspectEdges as {edgeId:string;mode:string;reason:string}[]).map(({edgeId,mode,reason})=>({edgeId,mode,reason})).sort((a,b)=>a.edgeId.localeCompare(b.edgeId)));
-  if(pathsDest) publish(pathsDest,{version:1,station,frame:"ENU",bake:NAVMESH_BAKE,edges:result.audit.navPaths as NavPaths,joins:result.audit.navJoins,detours:result.audit.navPathsDetours as string[]});
+  if(pathsDest) publish(pathsDest,{version:1,station,frame:"ENU",bake:result.bake,edges:result.audit.navPaths as NavPaths,joins:result.audit.navJoins,detours:result.audit.navPathsDetours as string[]});
   console.log(JSON.stringify({station,edges:result.entries.length,bakeMs:result.audit.bakeProvenance.bakeMs,elapsedMs:result.elapsedMs}));
 }
 if (process.argv[1] && import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href) main();

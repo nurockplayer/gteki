@@ -118,7 +118,7 @@
         "Go ~11 m",
         "Turn right, ~11 m",
         "Turn right, ~72 m. After ~55 m, continue straight through the junction.",
-        "Turn left, ~82 m",
+        "Turn left, ~82 m. After ~76 m, keep right at the junction.",
         "Take the stairs up to street level",
         "Arrive at destination"
       ],
@@ -143,18 +143,18 @@
     "note": "South Gate to West Exit hall U-stair",
     "result": {
       "ok": true,
-      "lengthM": 288.2,
+      "lengthM": 288.6,
       "seconds": 270,
       "floorChanges": 1,
       "crossesFareBoundary": false,
       "synthetic": false,
       "unknowns": [
-        "hours×6",
-        "wheelchair×5"
+        "hours×7",
+        "wheelchair×6"
       ],
       "stale": true,
       "sources": 3,
-      "nodes": 7,
+      "nodes": 8,
       "modes": [
         "walk",
         "stairs"
@@ -162,7 +162,7 @@
       "instructions": [
         "Start",
         "Go ~10 m",
-        "Turn right, ~49 m",
+        "Turn right, ~49 m. After ~30 m, continue straight through the junction.",
         "Turn right, ~152 m",
         "Turn right, ~20 m",
         "Turn left, ~32 m",
@@ -171,7 +171,8 @@
       ],
       "steps": [
         "<sp_m__g_jr_s",
-        ">sp_m__sw_h",
+        ">sp_m__or_s",
+        ">or_s__sw_h",
         ">sw_h__w_cj",
         "<w_c__w_cj",
         ">w_c__w_n",
@@ -240,18 +241,18 @@
     "note": "West stair foot across the station to the east",
     "result": {
       "ok": true,
-      "lengthM": 345.4,
+      "lengthM": 345.8,
       "seconds": 307,
       "floorChanges": 1,
       "crossesFareBoundary": false,
       "synthetic": false,
       "unknowns": [
-        "hours×15",
-        "wheelchair×14"
+        "hours×16",
+        "wheelchair×15"
       ],
       "stale": true,
       "sources": 3,
-      "nodes": 16,
+      "nodes": 17,
       "modes": [
         "walk",
         "stairs"
@@ -260,7 +261,8 @@
         "Start at the foot of the 13番出口 stairs (the stairs are not part of this route)",
         "Go ~7 m",
         "Turn left, ~33 m. After ~13 m, continue straight through the junction.",
-        "Turn right, ~112 m. After ~100 m, keep left at the junction.",
+        "Turn right, ~101 m. After ~63 m, continue straight past 東武東上線 中央改札2. After ~77 m, continue straight through the junction.",
+        "Turn left, ~11 m",
         "Turn right, ~72 m. After ~55 m, continue straight through the junction.",
         "Turn right, ~16 m",
         "Turn left, ~34 m. After ~20 m, continue straight through the junction.",
@@ -273,7 +275,8 @@
         "<w_cj__w_13j",
         "<w_c__w_cj",
         "<c_w__w_c",
-        ">c_w__c_mid",
+        ">c_w__or_n",
+        ">or_n__c_mid",
         ">c_mid__c_g2",
         ">c_g2__c_c",
         ">c_c__c_e1",
@@ -296,18 +299,18 @@
     "note": "North-east to north-west, longest cross-station",
     "result": {
       "ok": true,
-      "lengthM": 421.3,
+      "lengthM": 412.1,
       "seconds": 409,
       "floorChanges": 2,
       "crossesFareBoundary": false,
       "synthetic": false,
       "unknowns": [
-        "hours×14",
-        "wheelchair×11"
+        "hours×13",
+        "wheelchair×9"
       ],
       "stale": true,
       "sources": 3,
-      "nodes": 15,
+      "nodes": 14,
       "modes": [
         "stairs",
         "walk"
@@ -317,9 +320,12 @@
         "Take the stairs down to B1 passages",
         "Turn left, then take the stairs up",
         "Continue ~28 m",
-        "Turn left, ~82 m",
-        "Turn right, ~72 m. After ~18 m, continue straight through the junction.",
-        "Turn left, ~144 m. After ~11 m, continue straight through the junction. After ~112 m, continue straight through the junction.",
+        "Turn left, ~7 m",
+        "Turn right, ~18 m",
+        "Take the stairs down",
+        "Continue ~73 m. After ~48 m, continue straight through the junction.",
+        "Turn left, ~91 m",
+        "Turn right, ~95 m. After ~63 m, continue straight through the junction.",
         "Turn left, ~46 m",
         "Turn left, then take the stairs up to street level",
         "Arrive at destination"
@@ -329,12 +335,11 @@
         "<n_e__ne_j",
         "<n_c__n_e",
         "<n_h__n_c",
-        "<c_n__n_h",
-        "<c_e1__c_n",
-        "<c_c__c_e1",
-        "<c_g2__c_c",
-        "<c_mid__c_g2",
-        "<c_w__c_mid",
+        ">n_h__n_top",
+        ">n_top__n_low",
+        ">n_low__n_jr",
+        ">n_jr__n_west",
+        ">n_west__c_w",
         ">c_w__w_c",
         ">w_c__w_n",
         "<w_nw__w_n",

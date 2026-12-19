@@ -6,6 +6,8 @@
  * (food hall, restaurants, cosmetics …); no brands, tenants or text. Each item sits only where a scan of the floor's
  * own rendered geometry finds the bare counter top with nothing over it, so nothing floats or cuts through fittings.
  * Each item stands on a display fixture of its kind (glass case, tray or plinth) inside that same scanned footprint.
+ * Restaurant floors get a sample window instead: one shopper-facing row of fewer, larger sets (set meals on lacquer
+ * trays, a plated main, tea, raised menu cards with abstract ink and no text) on timber plinths, no two neighbours alike.
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -13,12 +15,17 @@ import type { CounterBox, Vec3 } from "./storeInteriorViews.ts";
 
 export type GoodsKind =
   | "cake" | "puffs" | "bento" | "sushi" | "deli" | "fruit" | "macarons" | "wagashi"
-  | "plated" | "teaset" | "perfume" | "lipstick" | "watch" | "bag" | "knits" | "vase";
+  | "plated" | "teaset" | "perfume" | "lipstick" | "watch" | "bag" | "knits" | "vase"
+  | "trayset" | "bowlset" | "teatray" | "menucard";
+
+/** A restaurant floor's sample-window sets: set meals on lacquer trays, a plated main, tea, and raised menu cards. */
+const DINING: readonly GoodsKind[] = ["trayset", "bowlset", "plated", "teatray", "menucard"];
 
 /** Item kinds shown on a floor of the given directory category (depato-floors.json `category`). */
 export function goodsFor(category: string): readonly GoodsKind[] {
+  if (category === "sweets") return ["cake", "puffs", "macarons", "wagashi"];
   if (/food|食品|菓子|deli|grocer/i.test(category)) return ["cake", "puffs", "bento", "sushi", "deli", "fruit", "macarons", "wagashi"];
-  if (/restaurant|dining|cafe|レストラン|飲食/i.test(category)) return ["plated", "bento", "sushi", "teaset", "wagashi"];
+  if (/restaurant|dining|cafe|レストラン|飲食/i.test(category)) return DINING;
   if (/cosmetic|beauty|化粧/i.test(category)) return ["perfume", "lipstick", "watch"];
   if (/accessor|jewel|雑貨/i.test(category)) return ["bag", "watch", "perfume"];
   if (/women|men|kids|fashion|服/i.test(category)) return ["knits", "bag"];
@@ -26,7 +33,7 @@ export function goodsFor(category: string): readonly GoodsKind[] {
   return ["vase", "knits"];
 }
 
-const MATTE: ReadonlySet<GoodsKind> = new Set(["bag", "knits", "deli", "fruit"]);
+const MATTE: ReadonlySet<GoodsKind> = new Set(["bag", "knits", "deli", "fruit", "menucard"]);
 const TINTED: Partial<Record<GoodsKind, readonly string[]>> = {
   bag: ["#7b2d26", "#c49a6c", "#2a2523", "#e8dccb", "#3a4a6b", "#5e6b4a"],
   knits: ["#ffffff", "#f3e6d4", "#dfe4ea", "#f6dede"],
@@ -62,6 +69,36 @@ const cyl = (r: number, h: number, x = 0, y = 0, z = 0, seg = 20, rTop = r) =>
 const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
 const ball = (r: number, x: number, y: number, z: number, sy = 1, seg = 12) =>
   new THREE.SphereGeometry(r, seg, Math.max(6, seg * 0.6 | 0)).scale(1, sy, 1).translate(x, y, z);
+const egg = (rx: number, ry: number, rz: number, x: number, y: number, z: number, seg = 10) =>
+  new THREE.SphereGeometry(1, seg, Math.max(6, seg * 0.6 | 0)).scale(rx, ry, rz).translate(x, y, z);
+const turned = (pts: readonly (readonly [number, number])[], seg: number) => new THREE.LatheGeometry(pts.map(([u, v]) => new THREE.Vector2(u, v)), seg);
+
+// Restaurant samples. Their diner sits on +z (the aisle) facing -z, so the diner's left is -x.
+type Part = Parameters<Builder>[0];
+/**
+ * A turned bowl of rim radius r and height h standing at (x, y, z): foot, wall, rim, back down inside to its fill
+ * line (share of h, at least 0.4) and closed there. Returns the fill's top and radius for what lies in it.
+ */
+function vessel(part: Part, hex: string, r: number, h: number, x: number, y: number, z: number, fill = 0.72, seg = 14) {
+  const t = Math.min(0.004, r * 0.08), fr = r * (0.8 + (fill - 0.4) / 3) - t;
+  part(turned([[0, 0], [r * 0.5, 0], [r * 0.8, h * 0.4], [r, h], [r - t, h], [fr, h * fill], [0, h * fill]], seg).translate(x, y, z), hex);
+  return { y: y + h * fill, r: fr };
+}
+/** A lacquer tray (l × w, rim 22 mm) with its floor in a second lacquer; returns the floor height. */
+function lacquerTray(part: Part, l: number, w: number, rim: string, floor: string) {
+  part(box(l, 0.012, w), rim);
+  part(box(l - 0.02, 0.001, w - 0.02, 0, 0.012), floor);
+  for (const s of [1, -1]) {
+    part(box(l, 0.01, 0.01, 0, 0.012, s * (w / 2 - 0.005)), rim);
+    part(box(0.01, 0.01, w - 0.02, s * (l / 2 - 0.005), 0.012, 0), rim);
+  }
+  return 0.013;
+}
+/** Plain wooden chopsticks along the front of a tray at depth z, their left ends on a ceramic rest. */
+function chopsticks(part: Part, y: number, z: number) {
+  part(box(0.028, 0.008, 0.012, -0.12, y, z), "#e4ddcf");
+  for (const dz of [-0.005, 0.005]) part(new THREE.BoxGeometry(0.21, 0.006, 0.0065).rotateZ(-0.035).translate(-0.02, y + 0.0068, z + dz), "#c9a26b");
+}
 
 const BUILDERS: Record<GoodsKind, Builder> = {
   cake(part) {
@@ -164,15 +201,77 @@ const BUILDERS: Record<GoodsKind, Builder> = {
     });
   },
   plated(part) {
-    part(cyl(0.11, 0.012, 0, 0, 0, 28), "#f7f5f0");
-    part(new THREE.TorusGeometry(0.1, 0.006, 6, 28).rotateX(Math.PI / 2).translate(0, 0.014, 0), "#efe9dd");
-    part(cyl(0.06, 0.002, 0.015, 0.012, 0.005, 20), "#6e2a17");
-    part(ball(0.045, 0.015, 0.03, 0.005, 0.45, 14).scale(1.2, 1, 0.9), "#8a4a24");
-    part(ball(0.02, 0.02, 0.054, 0.0, 0.35, 10), "#e9c46a");
-    part(ball(0.03, -0.058, 0.026, 0.03, 0.75, 12), "#f4f1ea");
-    for (let i = 0; i < 4; i++) part(ball(0.011, -0.05 + i * 0.012, 0.022, -0.06, 0.8, 8), i % 2 ? "#5c9a3a" : "#d2382c");
-    part(cyl(0.032, 0.04, 0.095, 0, -0.075, 18), "#2a1f1a");
-    part(cyl(0.028, 0.003, 0.095, 0.036, -0.075, 18), "#c98a3b");
+    // A plated main: rimmed white plate, a glazed main on its sauce, greens, carrot and a potato wedge; knife and fork
+    // lie on the plinth either side.
+    part(turned([[0, 0], [0.07, 0], [0.076, 0.007], [0.125, 0.018], [0.122, 0.021], [0.082, 0.013], [0, 0.013]], 20), "#f6f3ed");
+    part(cyl(0.06, 0.002, 0.012, 0.013, -0.008, 16), "#4a1a10");
+    part(egg(0.05, 0.02, 0.038, 0.012, 0.034, -0.008, 12), "#6b3a1f");
+    part(egg(0.016, 0.014, 0.016, -0.058, 0.026, 0.032, 8), "#4f8a36");
+    part(egg(0.015, 0.013, 0.015, -0.068, 0.025, -0.006, 8), "#3f7a2e");
+    part(egg(0.02, 0.008, 0.01, -0.04, 0.02, 0.056, 8), "#e07a2e");
+    part(box(0.035, 0.014, 0.02, 0.058, 0.013, 0.045), "#e6c060");
+    part(box(0.012, 0.003, 0.2, -0.152, 0, 0), "#cfcfca");
+    part(box(0.014, 0.003, 0.2, 0.152, 0, 0), "#cfcfca");
+  },
+  trayset(part) {
+    // Set meal on a black lacquer tray: rice front left, soup front right, a grilled main on a long plate back right,
+    // a small dish back left, chopsticks on a rest along the front.
+    const f = lacquerTray(part, 0.36, 0.27, "#1b1412", "#2a1d19");
+    const rice = vessel(part, "#cdd6cf", 0.056, 0.062, -0.09, f, 0.035);
+    part(egg(rice.r * 0.96, 0.017, rice.r * 0.96, -0.09, rice.y, 0.035), "#f6f3ea");
+    const soup = vessel(part, "#8c2219", 0.054, 0.066, 0.09, f, 0.035, 0.8);
+    part(cyl(soup.r - 0.001, 0.002, 0.09, soup.y, 0.035, 14), "#a5713a");
+    part(box(0.014, 0.008, 0.014, 0.078, soup.y, 0.03), "#efe8d8");
+    part(box(0.012, 0.007, 0.012, 0.1, soup.y, 0.05), "#efe8d8");
+    part(box(0.17, 0.012, 0.08, 0.06, f, -0.075), "#d3ccbf");
+    part(egg(0.058, 0.016, 0.026, 0.05, f + 0.012, -0.075), "#b8783f");
+    for (const x of [0.035, 0.065]) part(box(0.006, 0.003, 0.02, x, f + 0.0255, -0.075), "#5b3420");
+    part(egg(0.014, 0.012, 0.014, 0.123, f + 0.012, -0.062, 8), "#f2efe8");
+    part(box(0.032, 0.002, 0.02, 0.123, f + 0.012, -0.095), "#4f7a33");
+    const side = vessel(part, "#2f3d60", 0.04, 0.034, -0.11, f, -0.075, 0.7, 12);
+    part(egg(side.r * 0.85, 0.012, side.r * 0.85, -0.11, side.y, -0.075, 8), "#a8652f");
+    part(box(0.018, 0.003, 0.01, -0.105, side.y + 0.009, -0.075), "#5c8a3a");
+    chopsticks(part, f, 0.108);
+  },
+  bowlset(part) {
+    // Vermilion tray with a large noodle bowl: amber broth, two sliced rounds, a halved egg, scallion and a standing
+    // dark sheet that lifts its silhouette; pickles in a small dish, chopsticks on a rest.
+    const f = lacquerTray(part, 0.36, 0.27, "#7a1b14", "#5e1510");
+    const bx = 0.025, bz = -0.02, b = vessel(part, "#1f1b1b", 0.095, 0.085, bx, f, bz, 0.78, 20);
+    part(cyl(b.r - 0.001, 0.002, bx, b.y, bz, 20), "#c48a45");
+    const top = b.y + 0.002;
+    [[0.035, -0.012], [0.022, 0.03]].forEach(([dx, dz], i) => part(cyl(0.027, 0.005, bx + dx!, top + i * 0.004, bz + dz!, 12), "#b07a52"));
+    part(egg(0.022, 0.012, 0.016, bx - 0.04, top, bz + 0.005), "#f3eee2");
+    part(egg(0.011, 0.006, 0.008, bx - 0.04, top + 0.009, bz + 0.005, 8), "#e39a2c");
+    for (const [dx, dz] of [[-0.012, -0.035], [0.002, -0.05], [-0.025, -0.045], [-0.03, 0.035]]) part(box(0.008, 0.004, 0.008, bx + dx!, top, bz + dz!), "#6aa33f");
+    part(new THREE.BoxGeometry(0.05, 0.06, 0.003).translate(0, 0.03, 0).rotateX(-0.35).translate(bx, b.y, bz - 0.055), "#142019");
+    const dish = vessel(part, "#e8e2d6", 0.038, 0.022, -0.128, f, -0.07, 0.6, 12);
+    part(egg(dish.r * 0.8, 0.01, dish.r * 0.8, -0.128, dish.y, -0.07, 8), "#e3bf4f");
+    chopsticks(part, f, 0.108);
+  },
+  teatray(part) {
+    // Tea on a small black tray: a pale-glazed bowl of whisked green tea, and a pink sweet with a pick on a
+    // paper-lined plate.
+    const f = lacquerTray(part, 0.3, 0.22, "#1b1412", "#3a1c14");
+    const bowl = vessel(part, "#d9cdb5", 0.06, 0.072, -0.065, f, 0, 0.7, 16);
+    part(cyl(bowl.r - 0.001, 0.002, -0.065, bowl.y, 0, 16), "#6f9234");
+    part(cyl(0.05, 0.008, 0.075, f, 0.01, 16), "#e6ded0");
+    part(new THREE.BoxGeometry(0.06, 0.0015, 0.06).rotateY(0.3).translate(0.075, f + 0.00875, 0.01), "#f4f1ea");
+    part(egg(0.026, 0.02, 0.022, 0.07, f + 0.029, 0.005, 12), "#c76d7e");
+    part(new THREE.BoxGeometry(0.065, 0.003, 0.004).rotateY(-0.2).translate(0.08, f + 0.011, 0.042), "#8a6a45");
+  },
+  menucard(part) {
+    // A raised menu card in a walnut foot, leaning back from the aisle: cream paper, a lacquer-red heading bar and
+    // abstract ink rows with a short mark at each row's end (no text).
+    part(box(0.17, 0.02, 0.07, 0, 0, -0.012), "#3b2618");
+    const lean = (g: THREE.BufferGeometry) => g.rotateX(-0.22).translate(0, 0.012, 0);
+    part(lean(new THREE.BoxGeometry(0.15, 0.2, 0.004).translate(0, 0.1, 0)), "#e2d5bb");
+    const ink = (w: number, h: number, x: number, y: number, hex: string) => part(lean(new THREE.BoxGeometry(w, h, 0.0012).translate(x, y, 0.0028)), hex);
+    ink(0.07, 0.014, 0, 0.172, "#8b2b1d");
+    [0.085, 0.07, 0.09, 0.06].forEach((w, i) => {
+      ink(w, 0.007, -0.06 + w / 2, 0.135 - i * 0.03, "#2c2420");
+      ink(0.018, 0.007, 0.052, 0.135 - i * 0.03, "#2c2420");
+    });
   },
   teaset(part) {
     part(box(0.28, 0.012, 0.16), "#3b2418");
@@ -249,17 +348,19 @@ const BUILDERS: Record<GoodsKind, Builder> = {
 const SIZE: Record<GoodsKind, readonly [number, number, number]> = {
   cake: [0.23, 0.23, 0.15], puffs: [0.27, 0.2, 0.07], bento: [0.25, 0.18, 0.06], sushi: [0.25, 0.25, 0.04],
   deli: [0.26, 0.18, 0.07], fruit: [0.23, 0.23, 0.21], macarons: [0.28, 0.1, 0.035], wagashi: [0.26, 0.16, 0.05],
-  plated: [0.23, 0.23, 0.06], teaset: [0.28, 0.16, 0.1], perfume: [0.24, 0.11, 0.11], lipstick: [0.27, 0.08, 0.08],
+  plated: [0.32, 0.25, 0.04], teaset: [0.28, 0.16, 0.1], perfume: [0.24, 0.11, 0.11], lipstick: [0.27, 0.08, 0.08],
   watch: [0.27, 0.12, 0.1], bag: [0.17, 0.08, 0.17], knits: [0.22, 0.16, 0.09], vase: [0.11, 0.11, 0.33],
+  trayset: [0.36, 0.27, 0.08], bowlset: [0.36, 0.27, 0.14], teatray: [0.3, 0.22, 0.09], menucard: [0.17, 0.1, 0.21],
 };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Display fixtures under the goods, as a Japanese department store presents them: low glass cases with a thin
 // champagne cap and a warm strip light for sweets, deli and restaurant samples; hinoki trays for bento and sushi;
 // polished plinths with a lit toe for fragrance and beauty; stone or oak risers for fashion and living. Blank
-// folded cards only (no text). Same local frame as the goods; `pad` is the margin the fixture adds on each side.
+// folded cards only (no text); restaurant samples on warm timber plinths of varied height over a dark recessed toe,
+// with no metal or glass. Same local frame as the goods; `pad` is the margin the fixture adds on each side.
 
-type Stand = "case" | "tray" | "mirror" | "plinth";
+type Stand = "case" | "tray" | "mirror" | "plinth" | "wood";
 interface Display {
   stand: Stand; base: string; pad: number; baseH: number;
   /** Extra height under the goods inside the fixture (a cake stand). */
@@ -274,7 +375,11 @@ const DISPLAY: Record<GoodsKind, Display> = {
   macarons: { stand: "case", base: "#f1ebe1", pad: 0.02, baseH: 0.016, card: true },
   wagashi: { stand: "case", base: "#e2cfa6", pad: 0.02, baseH: 0.016, card: true },
   deli: { stand: "case", base: "#2b2a28", pad: 0.02, baseH: 0.016, card: true },
-  plated: { stand: "case", base: "#4a3324", pad: 0.02, baseH: 0.016, card: true },
+  plated: { stand: "wood", base: "#5a3a26", pad: 0.02, baseH: 0.1 },
+  trayset: { stand: "wood", base: "#b88a55", pad: 0.015, baseH: 0.04 },
+  bowlset: { stand: "wood", base: "#d6b386", pad: 0.015, baseH: 0.075 },
+  teatray: { stand: "wood", base: "#c49a64", pad: 0.03, baseH: 0.055 },
+  menucard: { stand: "wood", base: "#4a3020", pad: 0.01, baseH: 0.022 },
   watch: { stand: "case", base: "#171615", pad: 0.02, baseH: 0.016 },
   sushi: { stand: "tray", base: "#dcc49a", pad: 0.015, baseH: 0.014, card: [0.095, 0.113] },
   bento: { stand: "tray", base: "#dcc49a", pad: 0.015, baseH: 0.014 },
@@ -352,6 +457,11 @@ function fixtureParts(kind: GoodsKind, highQuality: boolean, part: FixturePart) 
       part(box(L + 0.004, 0.004, W + 0.004), "metal", CHAMPAGNE);
       part(box(L, H, W), "base", spec.base);
       part(box(L + 0.002, 0.002, W + 0.002, 0, H - 0.006), "metal", CHAMPAGNE);
+      return;
+    }
+    case "wood": {
+      part(box(L - 0.03, 0.01, W - 0.03), "base", "#1e140e");
+      part(box(L, H - 0.01, W, 0, 0.01), "base", spec.base);
       return;
     }
   }
@@ -471,13 +581,15 @@ export interface Placement { kind: GoodsKind; x: number; y: number; z: number; y
 
 /**
  * Candidate spots along both long edges and the middle of each counter, nearest counters to the focus points
- * first. `accept` decides which survive (the counter-top scan).
+ * first. `accept` decides which survive (the counter-top scan). Restaurant sample kinds take one shopper-side row
+ * instead (planSamples).
  */
 export function planGoods(counters: readonly CounterBox[], kinds: readonly GoodsKind[], focus: readonly Vec3[],
   opts: { maxCounters: number; maxItems: number; accept: (queries: SurfaceQuery[]) => boolean[] }): Placement[] {
   if (!kinds.length) return [];
   const near = (c: CounterBox) => Math.min(...focus.map(f => Math.hypot(c.x - f[0], c.z - f[2])));
   const chosen = counters.filter(c => near(c) < 24).sort((p, q) => near(p) - near(q)).slice(0, opts.maxCounters);
+  if (kinds.every(k => DINING.includes(k))) return planSamples(chosen, kinds, focus, opts);
   type Candidate = Placement & { probes: SurfaceQuery[] };
   const candidates: Candidate[] = [];
   chosen.forEach(c => {
@@ -518,6 +630,63 @@ export function planGoods(counters: readonly CounterBox[], kinds: readonly Goods
     // Two spots on one counter must not overlap (middle row against the edge rows).
     if (!fine || placed.some(p => Math.hypot(p.x - c.x, p.z - c.z) < 0.5 * (reach(p.kind) + reach(c.kind)))) continue;
     placed.push({ kind: c.kind, x: c.x, y: c.y, z: c.z, yaw: c.yaw });
+    if (placed.length >= opts.maxItems) break;
+  }
+  return placed;
+}
+
+/** A restaurant sample slot, [along, across] metres: every dining set with its plinth fits inside it. */
+const SLOT = [0.4, 0.3] as const;
+
+/** ±1 along a counter's short axis toward its shopper side: the caller's `front`, else the nearest focus point beyond its long edge. */
+function shopperSide(c: CounterBox, longZ: boolean, half: number, focus: readonly Vec3[]) {
+  const given = c.front ? Math.sign(longZ ? c.front[0] : c.front[1]) : 0;
+  if (given) return given;
+  let best = Infinity, side = 1;
+  for (const f of focus) {
+    const o = longZ ? f[0] - c.x : f[2] - c.z, d = Math.hypot(f[0] - c.x, f[2] - c.z);
+    if (Math.abs(o) > half && d < best) { best = d; side = Math.sign(o); }
+  }
+  return side;
+}
+
+/**
+ * A restaurant floor's sample window: one row of equal slots along each counter's shopper side, about 2.3 a metre,
+ * each set facing the aisle. The row keeps 15 cm in from the front edge, clear of the fascia posts a dining counter
+ * stands there (frontage-display.ts), which the top scan cannot see; a 5 × 8 probe grid per slot (4 cm across)
+ * catches thin boards standing on the top. Kinds go to the surviving slots in order, so no set repeats either of the
+ * two before it and a menu card follows at least three sets, however sparse the scan.
+ */
+function planSamples(chosen: readonly CounterBox[], kinds: readonly GoodsKind[], focus: readonly Vec3[],
+  opts: { maxItems: number; accept: (queries: SurfaceQuery[]) => boolean[] }): Placement[] {
+  const [SL, SD] = SLOT, pu = SL / 2 * 0.94, pv = SD / 2 * 0.94;
+  const slots: (Omit<Placement, "kind"> & { ci: number; seed: number; probes: SurfaceQuery[] })[] = [];
+  chosen.forEach((c, ci) => {
+    const longZ = c.d >= c.w, length = longZ ? c.d : c.w, half = (longZ ? c.w : c.d) / 2;
+    const side = shopperSide(c, longZ, half, focus), lateral = side * Math.max(0, half - SD / 2 - 0.15);
+    const seed = Math.abs(Math.round(c.x * 7.13 + c.z * 3.71)), rand = rng(seed + 23);
+    const yaw = (longZ ? Math.PI / 2 : 0) + (side < 0 ? Math.PI : 0);
+    const at = (u: number, v: number) => longZ ? { x: c.x + v, z: c.z + u } : { x: c.x + u, z: c.z + v };
+    for (let u = -length / 2 + 0.06 + SL / 2; u + SL / 2 <= length / 2 - 0.06; u += SL + 0.01 + rand() * 0.03) {
+      const probes: SurfaceQuery[] = [];
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 8; j++) probes.push({ ...at(u + (i / 2 - 1) * pu, lateral + (j / 3.5 - 1) * pv), top: c.top });
+      slots.push({ ...at(u, lateral), y: c.top, yaw: yaw + (rand() - 0.5) * 0.06, ci, seed, probes });
+    }
+  });
+  const ok = opts.accept(slots.flatMap(s => s.probes));
+  const sets = kinds.filter(k => k !== "menucard"), card = kinds.includes("menucard");
+  const placed: Placement[] = [];
+  let q = 0, counter = -1, row: GoodsKind[] = [], rand = rng(1);
+  for (const { probes, ci, seed, ...spot } of slots) {
+    const fine = probes.every((_, i) => ok[q + i]);
+    q += probes.length;
+    if (!fine || placed.some(p => Math.hypot(p.x - spot.x, p.z - spot.z) < SL)) continue;
+    if (ci !== counter) { counter = ci; row = []; rand = rng(seed + 47); }
+    const last = row.slice(-3), pick = (list: GoodsKind[]) => list[Math.floor(rand() * list.length)];
+    const kind = card && row.length && !last.includes("menucard") && rand() < 0.4 ? "menucard"
+      : pick(sets.filter(k => !last.slice(-2).includes(k))) ?? pick(sets.filter(k => k !== last[last.length - 1])) ?? kinds[0]!;
+    row.push(kind);
+    placed.push({ kind, ...spot });
     if (placed.length >= opts.maxItems) break;
   }
   return placed;

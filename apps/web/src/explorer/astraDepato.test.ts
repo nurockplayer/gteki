@@ -33,10 +33,16 @@ it.each([["keio-shinjuku", "1F"], ["odakyu-shinjuku", "1F"], ["keio-shinjuku", "
     loadTexture: async () => new THREE.Texture(),
     renderer: {} as THREE.WebGLRenderer,
   };
+  // A 2D context with every call the real sign painters make (tenant plates and keio-arrival.ts's directory sheet).
+  const painted: string[] = [];
   vi.stubGlobal("document", {
     fonts: { load: async () => [] },
     createElement() {
-      const paint = { font: "", measureText: (v: string) => ({ width: v.length * 20 }), fillRect() {}, fillText() {} };
+      const paint = {
+        font: "", measureText: (v: string) => ({ width: v.length * 20 }), fillRect() {}, save() {}, restore() {}, translate() {},
+        beginPath() {}, closePath() {}, roundRect() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, bezierCurveTo() {},
+        fill() {}, stroke() {}, fillText(v: string) { painted.push(v); },
+      };
       return { width: 1, height: 1, getContext: () => paint };
     },
   });
@@ -65,6 +71,15 @@ it.each([["keio-shinjuku", "1F"], ["odakyu-shinjuku", "1F"], ["keio-shinjuku", "
       });
       return { triangles, draws };
     };
+    if (id === "keio-shinjuku" && level === "1F") {
+      // The whole south-door arrival (inlays, suspended rig, painted faces) is inside the counted store.
+      for (const name of ["keio-south-door-sections-1F", "keio-south-suspension-1F", "keio-south-directory-1F"]) {
+        let shown = false;
+        store.traverseVisible(o => { if (o.name === name) shown = true; });
+        expect(shown, name).toBe(true);
+      }
+      expect(painted).toEqual(expect.arrayContaining(["化粧品", "Cosmetics", "婦人靴", "Women’s Shoes"]));
+    }
     const before = budget();
     const floor = store.getObjectByName(`retail-floor-${level}`) as THREE.Mesh;
     const original = floor.material;

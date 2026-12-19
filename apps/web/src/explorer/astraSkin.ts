@@ -196,6 +196,13 @@ function fragmentShader(finish: AstraFinish) {
         vec2 q = vec2(mod(p.x,3.6)-1.8, mod(p.y,3.)-1.5);
         float spots = exp(-dot(q,q)*1.2);
       #endif
+      #ifdef ASTRA_B1_FLOOR
+        // Shinjuku's walking plane only. Break up the broad grey fill beneath the existing lamp field.
+        float hall = 1.-smoothstep(.02,.08,abs(world.y-ASTRA_B1_FLOOR));
+        float slab = hash(tileId)-.5;
+        floorCol *= 1.+hall*(-.12+.16*slab-.26*grout+.1*arris);
+        floorCol += hall*vec3(1.,.88,.68)*spots*(.055+.12*fres)*(1.-grout);
+      #endif
       floorCol += indoor*cove*spots*(.035+.26*fres);
       // Honed sheen: a broad glancing lift that follows the station's own lamps (the grout stays matt).
       floorCol += indoor*cove*fres*(.02+.08*lampPool)*(1.-.8*grout);
@@ -298,6 +305,23 @@ function fragmentShader(finish: AstraFinish) {
         float panel = (.955+.07*hash(floor(pg)))*(1.+bow+.035*(stipple-.5))*(1.-.09*ease.y*sign(ps.y)+.04*ease.x)*(1.-.4*seam);
         inside *= mix(1., panel, vert);
         inside += white*.035*strip*vert*(1.-seam)*(1.-bandMetal);
+      #endif
+      #ifdef ASTRA_CENTRAL_PIER
+        // Only the Central skirt box. A fluted bronze dado, a recessed jade inlay and a narrow brass return.
+        vec4 bounds = bandBox[0];
+        vec2 margin = min(p.xz-bounds.xy, bounds.zw-p.xz);
+        float h = p.y-bandY[0].y;
+        float face = vert*smoothstep(0.,.35,min(margin.x,margin.y))*smoothstep(-.46,-.41,h)*(1.-smoothstep(1.9,2.5,h));
+        float u = dot(p.xz,vec2(-N.z,N.x));
+        float reed = cos(u*157.08)*(1.-smoothstep(.008,.025,fwidth(u)));
+        float dado = smoothstep(-hAa,hAa,h)-smoothstep(.38-hAa,.38+hAa,h);
+        float inlay = smoothstep(.38-hAa,.38+hAa,h)-smoothstep(.46-hAa,.46+hAa,h);
+        float rim = 1.-smoothstep(.009-hAa,.009+hAa,min(abs(h),abs(h-.46)));
+        vec3 clad = inside*(.84+.16*smoothstep(.46,1.6,h)+.13*N.x);
+        clad = mix(clad, vec3(.30,.245,.175)*(.81+.16*reed+.22*strip+.18*lampPool), dado);
+        clad = mix(clad, vec3(.032,.132,.115)+.045*strip, inlay);
+        clad = mix(clad, vec3(.76,.54,.25)*(.72+.35*strip), rim*min(1.,.018/hAa));
+        inside = mix(inside,clad,face);
       #endif
       // Kick skirts: brushed satin alloy (grain along the wall) and a bright eased lip on the top edge.
       vec2 kAlong = vec2(-N.z,N.x);
@@ -495,6 +519,7 @@ function convert(material: THREE.Material, finish: AstraFinish, env: Record<stri
   const bands = mark?.bands?.slice(0, 2) ?? [];
   if (bands.length) {
     defines.ASTRA_BANDS = bands.length;
+    if (m.userData.astraCentralPier) defines.ASTRA_CENTRAL_PIER = 1;
     uniforms.bandColor = { value: bands.map((b) => new THREE.Color(b.color)) };
     uniforms.bandY = { value: bands.map((b) => new THREE.Vector2(...b.y)) };
     uniforms.bandBox = { value: bands.map((b) => new THREE.Vector4(...b.box)) };
@@ -562,6 +587,15 @@ export class AstraSkin {
           this.twins.set(m, finish ? convert(m, finish, this.env) : null);
         }
         const twin = this.twins.get(m);
+        if (twin && m.name.startsWith("mat.floor") && !twin.defines.ASTRA_B1_FLOOR) {
+          for (let owner: THREE.Object3D | null = object; owner; owner = owner.parent) {
+            const b1 = owner.userData.astraB1;
+            if (b1) {
+              twin.defines.ASTRA_B1_FLOOR = b1.floorY.toFixed(3);
+              break;
+            }
+          }
+        }
         if (twin) swap = true;
         return twin ?? m;
       });

@@ -1,3 +1,4 @@
+import { jyDirection } from "../../../../stations/shared/yamanote/service.ts";
 import * as T from "three";
 import { Kit, pavement, type Platform } from "../../../../stations/shared/yamanote/kit.ts";
 import { ink, poster } from "../../../../stations/shared/yamanote/graphics.ts";
@@ -45,7 +46,7 @@ function sign(b: Kit, z: number, y: number, back: boolean, kind: "gate" | "rail"
       g.fillRect(0, 0, 1000, 184);
       const color = rail ? "white" : "#111820";
       ink(g, "↑", 72, 83, 120, color, "center");
-      ink(g, rail ? "山手線" : street ? "地下街" : b.day ? "中央1改札" : "西口改札", 156, 68, 71, color, "left", 430);
+      ink(g, rail ? "山手線" : street ? "地下街" : b.day ? "中央1改札" : "西改札", 156, 68, 71, color, "left", 430);
       ink(
         g,
         rail ? "Yamanote Line" : street ? "Shopping Arcade" : b.day ? "Central Gate 1" : "West Gate",
@@ -318,8 +319,8 @@ function canopy(b: Kit) {
       g.fillStyle = "#66756e";
       g.fillRect(66, 136, 860, 3);
       ink(g, String(b.spec.number), 172, 265, 152, "#ffbe5d", "center");
-      ink(g, b.day ? "新宿・渋谷方面" : "渋谷・品川方面", 320, 236, 69, "#ffc568", "left", 622);
-      ink(g, b.day ? "for Shinjuku & Shibuya" : "for Shibuya & Shinagawa", 326, 334, 41, "#fff9e6", "left", 576);
+      ink(g, jyDirection(b.spec).ja + "方面", 320, 236, 69, "#ffc568", "left", 622);
+      ink(g, "for " + jyDirection(b.spec).en, 326, 334, 41, "#fff9e6", "left", 576);
     });
     b.box(s * 6.95, 1.542, -7.166, 0.226, 3.31, 14.41, ivory);
     for (const y of [0.19, 2.291]) {

@@ -1,93 +1,23 @@
 {
   "version": 1,
   "station": "shinjuku",
-  "date": "2026-11-04",
-  "ruling": "gteki-lead ruling 2026-11-04 15:2x JST: coverage — 8 routes previously skipped as suspect, 4 pre-existing missing paths, #826",
+  "date": "2026-12-16",
+  "ruling": "2026-12-16 JST · A10 (gteki-lead, #2255 comment 7769776176). Exclude fare-gate shortcuts between unpaid endpoints. Reviewed 240 ordered public pairs, both untimed and Monday 12:00 JST. The 50 new refusals are exactly both directions between exits 1/2/5 and gates 1/2 on one side and exits 3/4/6, gate 3 and lift 1 on the other (internal POI IDs). Four walks reroute legally. The same two co-located pairs remain. No wall hits, off-floor samples, unvalidated joins, new fallbacks, suspect paths or detours. Revisit on evidence of an unpaid link.",
   "followUps": [
-    "#826"
+    "#2255"
   ],
   "before": {
     "fallback": [
       "e:65edd7ca50844b609d4dcb25bd296936",
-      "e:6ac033af77914fe5a9786676088b952c",
-      "e:82c9a2c2cd704a348fbeb423d07cb125",
-      "e:ed7e56a8e6234197be06280fcb24aecc"
-    ],
-    "suspect": [
-      "e:4038cecf024c417a87310ab9859a7404",
-      "e:45ebdab487134925b3b47cd29bffb99c",
-      "e:bdcdf9229c9f49dc9bc02bec79c4a8fe",
-      "e:c2c4ebb36e374e1da3dde94d3a5257d6",
-      "e:c3fe6342f158400ab602dd610f636329",
-      "e:c690df6cad7b48bba7b3b30fee65eda2",
-      "e:c7fa5f74d72f43498ef2cb3b1dbea7e4",
-      "e:dcbc1a258ceb41b09ab50e417aabc8b4"
-    ],
-    "detours": [],
-    "clipBaseline": {
-      "e:6ac033af77914fe5a9786676088b952c": {
-        "connectorWallHits": 0,
-        "fallbackWallHits": 2,
-        "navmeshWallHits": 0,
-        "offFloor": 0
-      },
-      "e:82c9a2c2cd704a348fbeb423d07cb125": {
-        "connectorWallHits": 0,
-        "fallbackWallHits": 2,
-        "navmeshWallHits": 0,
-        "offFloor": 0
-      },
-      "e:ed7e56a8e6234197be06280fcb24aecc": {
-        "connectorWallHits": 0,
-        "fallbackWallHits": 2,
-        "navmeshWallHits": 0,
-        "offFloor": 0
-      },
-      "total": {
-        "connectorWallHits": 0,
-        "fallbackWallHits": 6,
-        "navmeshWallHits": 0,
-        "offFloor": 0,
-        "unvalidatedJoins": 48,
-        "suspectPolyline": 58,
-        "suspectPolylineEdges": 6,
-        "invalidJoins": 0,
-        "routablePairs": 238,
-        "failedRoutePairs": 2
-      }
-    }
-  },
-  "after": {
-    "fallback": [
-      "e:65edd7ca50844b609d4dcb25bd296936",
-      "e:6ac033af77914fe5a9786676088b952c",
       "e:82c9a2c2cd704a348fbeb423d07cb125",
       "e:ed7e56a8e6234197be06280fcb24aecc"
     ],
     "suspect": [],
     "detours": [],
     "clipBaseline": {
-      "e:6ac033af77914fe5a9786676088b952c": {
-        "connectorWallHits": 0,
-        "fallbackWallHits": 2,
-        "navmeshWallHits": 0,
-        "offFloor": 0
-      },
-      "e:82c9a2c2cd704a348fbeb423d07cb125": {
-        "connectorWallHits": 0,
-        "fallbackWallHits": 2,
-        "navmeshWallHits": 0,
-        "offFloor": 0
-      },
-      "e:ed7e56a8e6234197be06280fcb24aecc": {
-        "connectorWallHits": 0,
-        "fallbackWallHits": 2,
-        "navmeshWallHits": 0,
-        "offFloor": 0
-      },
       "total": {
         "connectorWallHits": 0,
-        "fallbackWallHits": 6,
+        "fallbackWallHits": 0,
         "navmeshWallHits": 0,
         "offFloor": 0,
         "unvalidatedJoins": 56,
@@ -96,6 +26,25 @@
         "invalidJoins": 0,
         "routablePairs": 238,
         "failedRoutePairs": 2
+      }
+    }
+  },
+  "after": {
+    "fallback": [],
+    "suspect": [],
+    "detours": [],
+    "clipBaseline": {
+      "total": {
+        "connectorWallHits": 0,
+        "fallbackWallHits": 0,
+        "navmeshWallHits": 0,
+        "offFloor": 0,
+        "unvalidatedJoins": 0,
+        "suspectPolyline": 0,
+        "suspectPolylineEdges": 0,
+        "invalidJoins": 0,
+        "routablePairs": 188,
+        "failedRoutePairs": 52
       }
     }
   }

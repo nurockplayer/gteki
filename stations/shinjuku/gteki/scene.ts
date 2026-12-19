@@ -19,6 +19,9 @@ import { surfaceEntrances, surfaceRoofs, withSurfaceMemo } from "../scene/surfac
 import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
 import { b1HeroZone } from "../scene/b1-lightmap.ts";
+import { mountGateLintel } from "../scene/gate-lintel.ts";
+import { mountSwitchbackCasing } from "../scene/switchback-casing.ts";
+import { mountSwitchbackReturns } from "../scene/switchback.ts";
 import { stairProfile } from "../scene/stairProfile.ts";
 import { stableHypot } from "../scene/stable-hypot.ts";
 import plan from "../data/plan.json" with { type: "json" };
@@ -27,7 +30,7 @@ import { loadShopKit, type LoadedShopKit, type Opening, type Shop } from "../../
 import type { KitManifest } from "../../ikebukuro/scene/kit.ts";
 import { createTrainSound } from "./train-sound.ts";
 import { createEscalatorSound } from "./escalator-sound.ts";
-import { crowdEdges, EXIT_1_OPENING_WALK } from "./explorer-crowd.ts";
+import { crowdEdges, EXIT_1_OPENING_WALK, previewStreetCrowd } from "./explorer-crowd.ts";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import { createAmbience } from "../../ikebukuro/scene/ambience.ts";
 import { createStreetAmbience } from "../../ikebukuro/scene/street-ambience.ts";
@@ -38,6 +41,51 @@ import { shinjukuShopfronts } from "../scene/opening-shops.ts";
 import wallPropPlacements from "../scene/wall-props.ts";
 
 const markScene = (name: string) => { if (typeof performance !== "undefined") performance.mark(`gteki:scene:${name}`); };
+
+type CrowdArrival = NonNullable<Parameters<typeof buildCrowd>[14]>[number];
+const GT_STAIR_FOOT = "e:6a10e255bd8c4d798a1b8ded66adcc4b";
+const GT_HALL_E = "e:fcd499174c514ccabf4a43f0dfe0f5c3";
+const GT_HALL_N = "e:61081e327be94b0e9ccd4da188a43dfd";
+const GT_HALL_W = "e:7ecbc688a66e48b9b53e9fdacb081e10";
+const GT_HALL_S = "e:d6b0f7a8422a4e2cb2ecc2fd2aedcc00";
+const GT_APPROACH = "e:ef8f83872c854175880bcd5df168109e";
+/** Preferred start positions for existing agents on verified B1 walk edges just past the Exit 1 stairs,
+ * a staggered two-way meeting. Time-band shaped and ordered so a prefix (phone) stays balanced; not live
+ * ridership. Fractions run from each edge's geometry start; offsets in metres. The stair foot edge stays
+ * well clear of its stair end (fraction <= 0.4). */
+const GT_ARRIVALS: Record<"morning" | "midday" | "evening", readonly CrowdArrival[]> = {
+  morning: [
+    { id: GT_HALL_E, fraction: 0.30, forward: false, offset: 0.40 },
+    { id: GT_HALL_N, fraction: 0.55, forward: true, offset: -0.35 },
+    { id: GT_HALL_S, fraction: 0.18, forward: true, offset: 0.30 },
+    { id: GT_HALL_E, fraction: 0.62, forward: true, offset: -0.45 },
+    { id: GT_HALL_W, fraction: 0.35, forward: false, offset: 0.50 },
+    { id: GT_STAIR_FOOT, fraction: 0.30, forward: false, offset: -0.25 },
+    { id: GT_APPROACH, fraction: 0.85, forward: false, offset: 0.35 },
+    { id: GT_HALL_S, fraction: 0.50, forward: false, offset: -0.40 },
+    { id: GT_HALL_E, fraction: 0.82, forward: false, offset: 0.10 },
+    { id: GT_HALL_N, fraction: 0.20, forward: false, offset: 0.45 },
+  ],
+  midday: [
+    { id: GT_HALL_E, fraction: 0.38, forward: false, offset: 0.35 },
+    { id: GT_HALL_S, fraction: 0.30, forward: true, offset: -0.30 },
+    { id: GT_HALL_N, fraction: 0.60, forward: true, offset: 0.30 },
+    { id: GT_APPROACH, fraction: 0.80, forward: false, offset: -0.20 },
+    { id: GT_HALL_W, fraction: 0.45, forward: false, offset: -0.35 },
+  ],
+  evening: [
+    { id: GT_HALL_E, fraction: 0.34, forward: false, offset: -0.40 },
+    { id: GT_HALL_S, fraction: 0.22, forward: true, offset: 0.35 },
+    { id: GT_HALL_N, fraction: 0.58, forward: true, offset: 0.25 },
+    { id: GT_HALL_E, fraction: 0.70, forward: true, offset: 0.45 },
+    { id: GT_HALL_W, fraction: 0.40, forward: false, offset: 0.30 },
+    { id: GT_APPROACH, fraction: 0.82, forward: false, offset: -0.35 },
+    { id: GT_HALL_S, fraction: 0.55, forward: false, offset: -0.30 },
+  ],
+};
+/** Phone gets a smaller prefix of the same list. */
+const gtArrivals = (band: "morning" | "midday" | "evening", phone: boolean): readonly CrowdArrival[] =>
+  GT_ARRIVALS[band].slice(0, phone ? Math.ceil(GT_ARRIVALS[band].length * 0.6) : undefined);
 
 /** Supplement the existing attributed cap only for a camera looking above
  * the walker. The default follow boom and every horizontal walking ray retain
@@ -449,6 +497,22 @@ export const stairwellRecipeUrl = async (tier: "high" | "low", look?: Parameters
   return (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
 };
 
+/** Separate PLATEAU survey. Download geometry only after an explicit preview request. */
+export async function surveySection() {
+  const [{ buildUndergroundSection, surveyEnvelope }, { default: data }] = await Promise.all([
+    import("../../shared/undergroundSection.ts"),
+    import("../data/plateau-section.json", { with: { type: "json" } }),
+  ]);
+  const source = data as unknown as import("../../shared/undergroundSection.ts").SectionData;
+  return {
+    ...buildUndergroundSection(source, "shinjuku"),
+    async loadEnvelope() {
+      const { default: sidecar } = await import("../data/plateau-envelope.json", { with: { type: "json" } });
+      return surveyEnvelope(sidecar as unknown as Parameters<typeof surveyEnvelope>[0], source, "shinjuku");
+    },
+  };
+}
+
 export async function previewBundle(bundle: Parameters<BuildScene>[0]["bundle"]) {
   const [{ depatoPreviewBundle }, { mergeRailBundle }] = await Promise.all([
     import("../scene/depato.ts"),
@@ -789,6 +853,11 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     addCameraTarget(m);
   });
   if (nosingTarget) addCameraTarget(nosingTarget);
+  // GTEki gate 1 identification lightbox: render only, on the B1 level group, outside every list above. Real renderers only,
+  // so headless builds and their digests stay as they were; mounted before the environment map so its metal picks it up.
+  const gateLintel = ctx.renderer ? mountGateLintel(built, sceneBundle, ctx.quality, [options.exitLook?.architecture.getObjectByName("B1-interior")]) : null;
+  const switchback = ctx.renderer ? mountSwitchbackReturns(built) : null;
+  const casing = ctx.renderer ? mountSwitchbackCasing(built) : null;
   // Underground station: it owns its lighting, as in the lane app. The explorer's default sun cast hard
   // pillar shadows across B1 floors through no opening at all. Same hemisphere and image-based light as
   // the lane app (app/src/main.ts), applied to the station's own materials only.
@@ -809,7 +878,15 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   // Commuters (#938): the shared instanced crowd over Shinjuku's verified walk ways. Not the standalone
   // createCrowd, which builds one object per agent. Its materials take the scene's environment map, so a
   // headless build (no renderer, no env map) gets none; nothing renders there anyway.
-  const adapted = crowdEdges(sceneBundle, (id) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ ?? 0);
+  const knownNodeZ = (id: string) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ;
+  const adapted = crowdEdges(sceneBundle, (id) => knownNodeZ(id) ?? 0);
+  // `?next=1` only: the same pool also walks the authored preview pavements from Exit 1 (explorer-crowd.ts). A street run
+  // starts only from a node with a known height (a known 0 included), never from the stand-in 0 above.
+  if (ctx.previewNext && ctx.baseBundle) {
+    const street = previewStreetCrowd(ctx.bundle, ctx.baseBundle, knownNodeZ);
+    adapted.edges.push(...street.edges);
+    Object.assign(adapted.lanes, street.lanes);
+  }
   const interior = built.interior;
   const crowdInterior = ctx.previewNext ? undefined : interior;
   let forEachCommuterUpperBody: StationScene["forEachCommuterUpperBody"];
@@ -819,7 +896,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       options.exitLook || ctx.previewNext ? exitDressing(built.escalators, ctx.previewNext) : undefined, ctx.previewNext,
       crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined,
       source => { forEachCommuterUpperBody = source; },
-      ctx.previewNext ? EXIT_1_OPENING_WALK : undefined)
+      ctx.previewNext ? EXIT_1_OPENING_WALK : undefined,
+      timeBand && !ctx.previewNext && crowdSeed === null ? gtArrivals(timeBand, low) : undefined)
     : null;
   if (crowd) {
     if (crowdInterior) {
@@ -885,6 +963,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   const b1 = ctx.previewNext ? b1HeroZone(ctx, built.levelGroups.get("toei-nwd-m1")!) : null;
   let scene: StationScene = {
     root: built.root,
+    ...(ctx.previewNext ? { surveyCity: async () => (await import("../scene/surveyCity.ts")).surveyCity() } : {}),
     interactables,
     walkable,
     colliders,
@@ -908,7 +987,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       setCameraNearFade: crowdNearCull(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),
-    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), ...(b1 ? [b1] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
+    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), ...(b1 ? [b1] : []), ...(gateLintel ? [gateLintel] : []), ...(switchback ? [switchback] : []), ...(casing ? [casing] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
   };
   markScene("assemble-end");
   if (ctx.previewNext && crowd && envTarget) {

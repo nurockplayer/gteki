@@ -80,8 +80,13 @@ export function samplePolyline(points: readonly { x: number; y: number; z: numbe
   const b = points[i] ?? a;
   const segLen = (cumulative[i] ?? 0) - (cumulative[i - 1] ?? 0);
   const t = segLen > 0 ? (clamped - cumulative[i - 1]!) / segLen : 0;
-  let tx = b.x - a.x;
-  let tz = b.z - a.z;
+  // A POI and its first route node may coincide. Keep the original step index,
+  // but face down the first nonzero segment even on the very first guide frame.
+  let ahead = i;
+  while (ahead < points.length - 1 && cumulative[ahead] === 0) ahead++;
+  const toward = points[ahead] ?? a;
+  let tx = toward.x - a.x;
+  let tz = toward.z - a.z;
   const h = Math.hypot(tx, tz);
   if (h > 1e-6) { tx /= h; tz /= h; } else { tx = 0; tz = 0; }
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, tx, tz, segment: i - 1 };

@@ -1,0 +1,175 @@
+/* The viewport is its own stacking context. Fold just the map controls while the
+   survey camera is active. Keep the shell's station, language, preview and credits. */
+.app:has(.survey-eye:not([hidden])) > :is(.station-levels, .station-levels-entry, .store-atlas-entry, .panel, .panel-entry, .sheet, .hud, .hint, .minimap, .station-identity-card, .greybox-legend),
+.viewport:has(.survey-eye:not([hidden])) > :is(.survey-labels, .survey-roofs, .overview-compass, .joystick, .cat-verbs) {
+  display: none !important;
+}
+.survey-eye {
+  --eye-top: calc(var(--topbar-bottom, 58px + env(safe-area-inset-top)) + 6px);
+  --eye-plot-size: 172px;
+  --eye-plate: #0a1b23e6;
+  --eye-line: #deefef42;
+  --eye-left: max(12px, env(safe-area-inset-left));
+  --eye-right: max(12px, env(safe-area-inset-right));
+  --eye-bottom: calc(12px + var(--credit-extra, 0px) + env(safe-area-inset-bottom));
+  position: absolute; z-index: 3; inset: 0; overflow: hidden;
+  padding: var(--eye-top) var(--eye-right) 0 var(--eye-left);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  cursor: grab; color: #f1f6f6; font-size: 13px; font-weight: 500; line-height: 1.35;
+}
+.survey-eye:active { cursor: grabbing; }
+.survey-eye:focus-visible { outline: 2px solid #a4e9e0; outline-offset: -3px; }
+.survey-eye :is(button, a):focus-visible { outline: 2px solid #a4e9e0; outline-offset: 2px; }
+.survey-eye-bar, .survey-eye-tip, .survey-eye-boundary:not(:empty), .survey-eye > a {
+  width: fit-content; max-width: 100%; margin-inline: auto; border-radius: 28px;
+  background: var(--eye-plate); border: 1px solid var(--eye-line); box-shadow: 0 3px 14px #02131b33;
+}
+.survey-eye-bar {
+  display: flex; align-items: center; gap: 12px; padding: 4px 10px 4px 4px;
+  font-size: 12px; pointer-events: none;
+}
+.survey-eye-bar button {
+  flex: none; min-height: 44px; padding: 0 14px; border: 0; border-radius: 24px;
+  color: #bef2ea; background: #a4e9e015; cursor: pointer; pointer-events: auto;
+  font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+.survey-eye-bar button:hover { background: #a4e9e02a; }
+.survey-eye-note { min-width: 0; font-weight: 650; }
+.survey-eye-note span { color: #cee0e2; font-weight: 500; }
+.survey-eye-note span::before { content: " · "; }
+.survey-eye-tp { white-space: nowrap; color: #a4e9e0; font-variant-numeric: tabular-nums; font-weight: 650; }
+.survey-eye-compass {
+  --north: 0deg; flex: none; position: relative; width: 36px; height: 36px;
+  display: grid; place-items: center; border: 1px solid var(--eye-line); border-radius: 50%;
+}
+.survey-eye-compass::before {
+  content: ""; position: absolute; inset: 4px 12px;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  background: linear-gradient(#ff7462 50%, #d6e4e7 50%); transform: rotate(var(--north));
+}
+.survey-eye-compass span {
+  position: absolute; line-height: 1; font-size: 9px; font-weight: 750;
+  text-shadow: 0 0 2px #061219, 0 0 3px #061219;
+  transform: rotate(var(--north)) translateY(-15px) rotate(calc(-1 * var(--north)));
+}
+.survey-eye-plot {
+  position: absolute; top: var(--eye-top); right: var(--eye-right);
+  display: grid; justify-items: end; gap: 3px; pointer-events: none;
+}
+.survey-eye-plot canvas {
+  width: var(--eye-plot-size); height: auto;
+  border-radius: 6%; box-shadow: 0 3px 14px #02131b33;
+}
+.survey-eye-plot button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+  padding: 0 12px; cursor: pointer; pointer-events: auto;
+  font-size: 12px; font-weight: 650; white-space: nowrap;
+  border-radius: 24px; background: var(--eye-plate); border: 1px solid var(--eye-line);
+}
+.survey-eye-plot button[aria-pressed="true"] { color: #bef2ea; border-color: #a4e9e071; }
+.survey-eye-plot button:hover { background: #17343d; }
+.survey-eye-plot svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.survey-eye:has(.survey-eye-plot) :is(.survey-eye-bar, .survey-eye-boundary) {
+  max-width: calc(100% - 2 * (var(--eye-plot-size) + 8px));
+}
+.survey-eye-boundary:not(:empty) {
+  margin-top: 8px; padding: 6px 14px; color: #ffdb9b; font-size: 12px; text-align: center; pointer-events: none;
+}
+.survey-eye > a {
+  position: absolute; right: var(--eye-right); bottom: var(--eye-bottom); padding: 9px 12px;
+  color: #d0e4e8; font-size: 11px; cursor: pointer; text-underline-offset: 2px;
+}
+.survey-eye-tip {
+  position: absolute; left: var(--eye-left); bottom: var(--eye-bottom); padding: 8px 13px;
+  max-width: calc(100% - var(--eye-left) - var(--eye-right) - 160px); font-size: 12px; pointer-events: none;
+}
+.survey-eye.engaged .survey-eye-tip, .survey-eye-tip span + span, .survey-eye-stick { display: none; }
+@media (any-pointer: coarse), (max-width: 720px) {
+  .survey-eye-stick {
+    position: absolute; left: calc(var(--eye-left) + 10px); bottom: calc(var(--eye-bottom) + 6px);
+    width: clamp(88px, 24vmin, 106px); aspect-ratio: 1; display: grid; place-items: center;
+    border-radius: 50%; border: 1px solid #f5ffff99; background: #08192369;
+    box-shadow: inset 0 0 0 5px #091e2826, 0 2px 10px #05101835;
+  }
+  .survey-eye-stick span {
+    width: 32%; aspect-ratio: 1; border-radius: 50%; pointer-events: none;
+    background: #e1f4f3dc; box-shadow: 0 2px 8px #07161cc2;
+  }
+  .survey-eye-tip {
+    left: auto; right: var(--eye-right); bottom: calc(var(--eye-bottom) + 45px);
+    max-width: calc(100% - var(--eye-left) - var(--eye-right) - 126px);
+    text-align: center; font-size: 11px; line-height: 1.4;
+  }
+  .survey-eye-tip span:first-child { display: none; }
+  .survey-eye-tip span + span { display: inline; }
+}
+@media (max-width: 590px) {
+  .survey-eye-bar { gap: 7px; padding-right: 6px; }
+  .survey-eye-bar button { padding-inline: 9px; font-size: 12px; }
+  .survey-eye-note { font-size: 11px; }
+  .survey-eye-note span { display: block; }
+  .survey-eye-note span::before { content: none; }
+  .survey-eye-tp { font-size: 11px; }
+}
+@media (max-width: 960px), (max-height: 540px) {
+  .survey-eye { --eye-plot-size: clamp(110px, 32vmin, 128px); }
+}
+@media (max-width: 800px) {
+  /* On narrow screens the inset starts below the header, alongside any boundary notice. */
+  .survey-eye-plot { position: static; float: right; margin: 8px 0 0 8px; }
+  .survey-eye:has(.survey-eye-plot) .survey-eye-bar { max-width: 100%; }
+  .survey-eye:has(.survey-eye-plot) .survey-eye-boundary:not(:empty) {
+    margin-left: 0; max-width: calc(100% - var(--eye-plot-size) - 8px);
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .survey-eye-plot { position: absolute; margin: 0; }
+  .survey-eye:has(.survey-eye-plot) .survey-eye-tip {
+    left: calc(var(--eye-left) + 124px); right: auto;
+    max-width: calc(100% - var(--eye-left) - var(--eye-right) - 132px - var(--eye-plot-size));
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 800px) {
+  .survey-eye:has(.survey-eye-plot) .survey-eye-bar {
+    margin-left: 0; max-width: calc(100% - var(--eye-plot-size) - 8px);
+  }
+}
+@media (orientation: landscape) and (max-height: 375px) {
+  .survey-eye:has(.survey-eye-plot canvas:not([hidden])) > a {
+    right: calc(var(--eye-right) + var(--eye-plot-size) + 8px);
+  }
+}
+@media (forced-colors: active) {
+  .survey-eye-compass::before, .survey-eye-stick span { forced-color-adjust: none; background: Highlight; }
+  .survey-eye:focus-visible, .survey-eye :is(button, a):focus-visible { outline-color: Highlight; }
+}
+/* Optional human-scale switch: its own row under the bar, never part of the floor plan inset. */
+.survey-eye-figures {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px;
+  width: fit-content; max-width: 100%; margin: 6px auto 0; padding: 0 12px 0 4px; border-radius: 24px;
+  background: var(--eye-plate); border: 1px solid var(--eye-line); box-shadow: 0 3px 14px #02131b33; pointer-events: none;
+}
+.survey-eye-figures button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 22px;
+  color: inherit; background: none; cursor: pointer; pointer-events: auto; font: inherit; font-size: 12px; font-weight: 650; white-space: nowrap;
+}
+.survey-eye-figures button:hover { background: #a4e9e02a; }
+.survey-eye-figures svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.survey-eye-figures i {
+  position: relative; flex: none; width: 28px; height: 16px; border-radius: 8px; border: 1px solid currentColor; opacity: .75;
+}
+.survey-eye-figures i::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: currentColor; transition: transform .15s;
+}
+.survey-eye-figures button[aria-pressed="true"] { color: #bef2ea; }
+.survey-eye-figures button[aria-pressed="true"] i { opacity: 1; background: #a4e9e033; }
+.survey-eye-figures button[aria-pressed="true"] i::after { transform: translateX(12px); }
+.survey-eye-figures button[aria-busy="true"] { cursor: progress; opacity: .7; }
+.survey-eye-figures-note { min-width: 0; color: #cee0e2; font-size: 11px; line-height: 1.3; }
+.survey-eye-figures-status { flex-basis: 100%; padding: 0 0 6px 8px; color: #ffdb9b; font-size: 11px; text-align: center; }
+.survey-eye-figures-status:empty { display: none; }
+@media (max-width: 590px) { .survey-eye-figures-note { flex-basis: 100%; padding: 0 0 6px 8px; } }
+.survey-eye:has(.survey-eye-plot) .survey-eye-figures { max-width: calc(100% - 2 * (var(--eye-plot-size) + 8px)); }
+@media (max-width: 800px) { .survey-eye:has(.survey-eye-plot) .survey-eye-figures { max-width: calc(100% - var(--eye-plot-size) - 8px); margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { .survey-eye-figures i::after { transition: none; } }
+@media (forced-colors: active) { .survey-eye-figures i::after { forced-color-adjust: none; background: ButtonText; } .survey-eye-figures button[aria-pressed="true"] i { border-width: 2px; } }

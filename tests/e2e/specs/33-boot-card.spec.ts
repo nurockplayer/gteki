@@ -43,7 +43,10 @@ test("home covers the entire game and blocks input until the cat loads @phone", 
   await expect(page.locator("#curtain")).toHaveClass(/ready/, { timeout: 120_000 });
   await expect(page.locator("#world")).not.toHaveAttribute("inert", "");
   await page.locator("#explore").click({ timeout: 60_000 });
+  await expect(page.locator("#world")).toHaveAttribute("data-guiding", "true", { timeout: 60_000 });
+  await page.locator("#cross-gate").click({ timeout: 60_000 });
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
+  await expect(page.locator(".jy-crossing")).toBeVisible();
   expect(await page.locator(".station-select").inputValue()).toBe("ikebukuro");
   expect(await page.evaluate(() => (window as any).__gteki.mode())).toBe("walk");
   // Explorer URL normalization and a language change must retain the temporary stamp book.
@@ -132,7 +135,10 @@ test(`${url}: loading card blocks early taps and lifts to the route @phone`, asy
   });
   expect(state.mode).toBe("walk");
   expect(state.route.ok).toBe(true);
-  expect(state.endpoints).toMatchObject({ from: "poi:exit:1", to: "poi:platform:oedo" });
+  expect(state.endpoints).toMatchObject({
+    from: "poi:gate:1", to: "poi:platform:oedo",
+    first: { x: -45.93, y: 178.07, z: -7.8, floorId: "toei-nwd-m1", zKnown: false },
+  });
   expect(state.flag).toBeNull();
   await page.evaluate(() => (window as any).__gteki.holdFrames(true));
   try {
