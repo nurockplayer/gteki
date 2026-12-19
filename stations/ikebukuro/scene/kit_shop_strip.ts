@@ -76,13 +76,18 @@ export function buildShopStrip(
   const keepers: ShopkeeperPlacement[] = [];
   const yaw = strip.yawDeg * DEG;
   const matrix = new THREE.Matrix4().makeRotationY(yaw).setPosition(toRenderer(...strip.start));
-  const add = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, slot: SignSlot, batch = parts) => {
+  const add = (geometry: THREE_NS.BufferGeometry, x: number, y: number, z: number, slot: SignSlot, batch = parts, cabinet = false) => {
     geometry.translate(x, y, z);
     const uv = geometry.getAttribute("uv");
+    // Keep the joinery's original face coordinates through atlas packing and the world-space merge.
+    // Negative U distinguishes the goods, cards and translucent panes from the cabinet base.
+    const panel = new THREE.BufferAttribute(new Float32Array(uv.count * 2), 2);
     for (let i = 0; i < uv.count; i++) {
+      panel.setXY(i, cabinet ? uv.getX(i) : -1, uv.getY(i));
       uv.setXY(i, (slot.x + uv.getX(i) * slot.w) / canvas.width,
         1 - (slot.y + (1 - uv.getY(i)) * slot.h) / canvas.height);
     }
+    geometry.setAttribute("uv1", panel);
     batch.push({ geometry, material, matrix });
   };
   const swatches = new Map<string, SignSlot>();
@@ -150,7 +155,7 @@ export function buildShopStrip(
         const rear = staffed ? 0.61 : backZ;
         const depth = front(faceZ) - rear;
         box(centre, kick / 2, rear + (depth - 0.045) / 2, width - 0.034, kick, depth - 0.045, "#867060");
-        box(centre, (top + kick) / 2, rear + depth / 2, width, top - kick, depth, colour);
+        add(new THREE.BoxGeometry(width, top - kick, depth), centre, (top + kick) / 2, rear + depth / 2, swatch(colour), parts, true);
       };
 
       if (counter.display === "bakery") {

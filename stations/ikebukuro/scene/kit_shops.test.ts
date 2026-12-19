@@ -100,7 +100,8 @@ describe("placement maths", () => {
     expect(placed.find((p) => p.row === "r-win")!.yawDeg).toBe(90);
   });
 
-  it("puts one sign per shop on its widest placed row's fascia, 0.148 m in front, fitting the fascia", () => {
+  it("puts one sign per shop on its widest placed row's fascia, clear of the projecting 140 mm stiles", () => {
+    expect(SIGN_OFFSET_M).toBeGreaterThan(0.01 + 0.14);
     const [sign, ...rest] = shopSigns([shop], [door, windowRow, lowRow], pieces);
     expect(rest).toEqual([]);
     expect(sign).toMatchObject({ shop: "s", ja: "店", en: "Shop", width: 3.9, height: SIGN_HEIGHT_M * 1.15, yawDeg: 90 });

@@ -548,20 +548,42 @@ function hideOldFixtures(mesh: THREE.Mesh, hide: (centre: THREE.Vector3) => bool
 /**
  * The fake continuation the station paints behind its portals (materials.ts beyondMaterial: dark ceiling,
  * bare tubes, near-black depth) in the hall's palette instead, inside the rect: off-white panels with soft
- * cased luminaires, the grey stone, and a lit haze in the distance. Same draw, same mesh; only the colour
+ * cased luminaires, grey stone, and a softly lit opaque backdrop. Same draw, same mesh; only the colour
  * the station's shader settles on is replaced, so the collider is untouched.
  */
 const BEYOND_ASTRA = /* glsl */ `
         {
-          float lit = .55+.45*exp(-t/12.);
+          // A shallow stage behind the access fence. Intersect a parallel backing
+          // plane, so the end wall stays put as the eye moves. No doors or signs.
+          vec3 face = cross(dFdx(vWorldP),dFdy(vWorldP));
+          vec2 axis = vec2(face.z,-face.x)/max(length(face.xz),1e-10);
+          float reach = 9.6/max(abs(dot(rd.xz,vec2(-axis.y,axis.x))),.22);
+          float u = dot(vWorldP.xz+reach*rd.xz,axis);
+          float backY = (vWorldP.y-vBand.x+rd.y*reach)/H;
+          float blur = max(.015,fwidth(u));
+          float bay = abs(mod(u+2.4,4.8)-2.4);
+          float joint = gtPulse(u/.8,.012,blur/.8);
+          float pilaster = 1.-smoothstep(.33,.39+blur,bay);
+          float crown = smoothstep(.78,.81,backY);
+          float sconce = exp(-3.24*(bay-1.85)*(bay-1.85));
+          vec3 glow = vec3(1.,.76,.46);
+          vec3 back = mix(vec3(.19,.165,.144),vec3(.33,.31,.274),pilaster);
+          back *= (1.-.34*joint)*(.51+.42*clamp(backY,0.,1.)+.14*cos(u*1.309));
+          back *= .37+.63*smoothstep(.09,.11,backY);
+          back *= 1.-.44*crown;
+          back += glow*(.35*sconce+.08)*exp(-abs(backY-.76)*3.6);
+          back += glow*(.45+1.12*sconce)*(1.-pilaster)*exp(-abs(backY-.803)*95.);
+          back += vec3(.06,.11,.115)*(1.-smoothstep(.015,.021,abs(backY-.425)));
+          float lit = .56+.44*exp(-t/12.);
           vec3 aCeil = mix(vec3(.60,.588,.556), vec3(.52,.51,.48), seam*exp(-tC/5.))*lit;
           float housing = gtPulse(qL.x, lampX+.035, wL.x)*gtPulse(qL.y, lampY+.025, wL.y);
           aCeil = mix(aCeil, vec3(.46,.455,.44)*lit, housing);
-          aCeil = mix(aCeil, vec3(.86,.85,.82), lamp*(.6+.4*res));
+          aCeil = mix(aCeil, vec3(1.5,1.34,1.08), lamp*(.52+.48*res));
           vec3 aFloor = mix(vec3(.25,.24,.226), vec3(.215,.207,.195), grout*exp(-tF/5.))*lit;
-          aFloor += vec3(.75)*refl*fres*.35*(1.-smoothstep(2.,14.,tF+.5*tc));
-          vec3 aFar = vec3(.2,.197,.19)*(.8+.2*exp(-ady*22.));
-          vec3 aCol = mix(aFar*vig, down ? aFloor : aCeil, vis);
+          aFloor += glow*(.41*refl*fres+.09*sconce*exp(-abs(backY+.45)*2.6));
+          float wall = smoothstep(-.014,.014,backY)*(1.-smoothstep(.98,1.02,backY));
+          vec3 aCol = mix(down ? aFloor : aCeil, back*vig, wall);
+          aCol = mix(aCol,vec3(.205,.189,.165),.38*smoothstep(6.,24.,min(reach,t)));
           col = mix(col, aCol, astraFade(vWorldP.xz));
         }
         vec4 diffuseColor = vec4(col * diffuse, opacity);`;
@@ -886,6 +908,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   }
 
   root.userData.astraIkebukuro = {
+    polishY: highQuality && stoneTris.length && new URLSearchParams(search).get("floor") !== "sheen" ? floorY : undefined,
     floorTris: stoneTris.length / 9, hallFloorTris: hallStone.length / 9, ceilingTris, fixtures: spots.length,
     hiddenFixtures: fixturesMesh?.userData.astraIkbHiddenFixtures ?? 0, skirts: swapped.length, stripTris,
     orangeFloorTris: orangeFloor.length / 9, orangeCeilingTris: orangeCeiling.length / 9, orangePools: orangeCeiling.length ? pools.length : 0,

@@ -408,7 +408,7 @@ export function luminaireGrid(box: THREE.Box3, axis: THREE.Vector2, ceilingAt: (
  * `strength` scales the reflection and the darkening it brings; `fade` fades both out at a hall edge.
  */
 export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-b1-mirror",
-  opts: { strength?: number; fade?: PlanFade; neutral?: number; blur?: number } = {}) {
+  opts: { strength?: number; fade?: PlanFade; neutral?: number; blur?: number; silhouettes?: boolean } = {}) {
   const { fade, neutral, blur } = opts;
   // `blur` widens the smear (1 = default footprint); `neutral` (0–1) takes the reflection toward grey, so warm lamps leave no tint.
   const tap = (step: string) => blur === undefined ? step : (Number(step) * blur).toFixed(4).replace(/^0/, "");
@@ -467,7 +467,9 @@ export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-
         // reflection back and printed a dark stain (the platform blotch under the departures board), so both
         // the reflection and the lowering follow how bright the reflected view is.
         float lit = smoothstep(.04, .5, dot(r, vec3(.299,.587,.114)));
-        f *= lit;
+        ${opts.silhouettes ? `// At the B1 gates pick up dark coats against the bright wall too.
+        // Only a short grazing reflection. Don't lower the stone under dark objects.
+        f *= mix(.42+.35*fres,1.,lit);` : "f *= lit;"}
         // Blend: floor*alpha + rgb. The old stone sits a stop lower, like the rally's indoor tile,
         // then takes the blurred mirror plus the rally's highlight lift on bright lamps.
         float keep = mix(1., .7*(.92+.16*mottling), ${S}*lit);
@@ -696,6 +698,15 @@ export function claddingTwin(material: THREE.MeshStandardMaterial, opts: Claddin
       float lift = smoothstep(.35,1.95,astraH0);
       vec3 key = mix(vec3(.41,.52,.63),vec3(1.,.96,.86),.5+.5*dot(astraWN.xz,vec2(.86,.51)));
       diffuseColor.rgb *= key*(.57+.51*lift)*(1.-.32*smoothstep(2.22,3.08,astraH0));
+      // The long B1 walls return a soft pool of light over each four-panel bay.
+      // Leave the Oedo band legible through the wash and key the recessed toe rail.
+      float bayU = mod(astraU,4.8)-2.4;
+      float distDown = max(0.,2.72-astraH0);
+      float rake = bayU/(.42+.44*distDown);
+      float wash = exp(-rake*rake-1.05*distDown);
+      float panelLight = (1.-astraOnPier)*step(.35,astraH0)*(1.-smoothstep(2.68,3.1,astraH0));
+      diffuseColor.rgb *= mix(vec3(1.),vec3(.83,.85,.9)+vec3(1.04,.72,.38)*wash,panelLight);
+      diffuseColor.rgb += vec3(.26,.18,.09)*astraLip*(.45+.55*gleam);
       diffuseColor.rgb *= 1.-.24*astraGuardOn*exp(-9.*max(0.,astraEd-.04));
       diffuseColor.rgb += vec3(.38,.41,.42)*gleam*(astraGuard+.12*astraOnPier);
       diffuseColor.rgb *= 1.-.25*astraOnPier*${band(0.428, 2.012)}*(1.-smoothstep(.43,.72,astraH0));`}

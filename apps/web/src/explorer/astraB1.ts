@@ -82,7 +82,8 @@ export function dressAstraB1(root: THREE.Object3D, camera: THREE.Camera, search:
   }
 
   if (mirror && new URLSearchParams(search).get("floor") !== "sheen") {
-    const mirror = eyeLevelMirror(mirrorFloor(floors, floorY), camera, floorY - 0.5, floorY + CEILING_BAND[1]);
+    const surface = mirrorFloor(floors, floorY, "astra-b1-mirror", { silhouettes: true, blur: .66 });
+    const mirror = eyeLevelMirror(surface, camera, floorY - 0.5, floorY + CEILING_BAND[1]);
     level.attach(mirror);
     added.push(mirror);
   }

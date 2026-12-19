@@ -108,7 +108,7 @@ const REPLY_CLEARANCE_M = 0.72;
 /* appearance palettes (sRGB hex; albedos kept realistic so nothing washes out to grey)        */
 /* ------------------------------------------------------------------------------------------ */
 
-const SUIT = [0x1a1f2b, 0x222838, 0x14161b, 0x2b2e36, 0x1b2740, 0x30343c, 0x202a38];
+const SUIT = [0x26364b, 0x38435a, 0x21242b, 0x50433c, 0x1b3151, 0x48555e, 0x234344];
 const CASUAL = [0x3a4a3a, 0x54402f, 0x1f2a3a, 0x666a72, 0x76282c, 0x2c4a63, 0x82724f, 0x2b2c30, 0xada791, 0x3a4252];
 const KNIT = [0x82858c, 0x2b3a55, 0x6a3835, 0x33503d, 0xcfc8ba, 0x1b1b1e, 0x45506b, 0x8a6a4a, 0x5b4660];
 const TRENCH = [0xbfa882, 0xad9670, 0x8a8372, 0xd0c6b0, 0x474c54, 0x2a2f3a, 0x6d5a45];
@@ -119,7 +119,7 @@ const SKIRT = [0x1b1d22, 0x2a3350, 0x6a5a48, 0x80858f, 0xc2b69c, 0x4a2f3a, 0x303
 const SKIN = [0xe0bfa3, 0xd5ad8c, 0xc99b7a, 0xe8cdb5, 0xdcb596, 0xc79a79];
 const HAIR = [0x16130f, 0x16130f, 0x221b15, 0x2a1f16, 0x3a2b1f, 0x5a4636, 0x8f8f8f, 0x6b4a2e];
 const SHOE = [0x14141a, 0x14141a, 0x14141a, 0x3a2a20, 0xdcdcd8, 0x70747b, 0x1f2a44, 0x5a3b2a];
-const BAG = [0x15171a, 0x15171a, 0x3d2f25, 0x2f3a4a, 0x5a5f66, 0x7b6a52];
+const BAG = [0x292329, 0x25555a, 0x7e4a2b, 0x344864, 0x804139, 0xab895a];
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -726,8 +726,9 @@ export function buildShopkeepers(THREE: typeof THREE_NS, stretches: readonly (re
         const normals = part.getAttribute("normal");
         tint.set(colour);
         for (let v = 0; v < colors.count; v++) {
-          const shade = 0.85 + 0.15 * normals.getY(v);
-          colors.setXYZ(v, colors.getX(v) * tint.r * shade, colors.getY(v) * tint.g * shade, colors.getZ(v) * tint.b * shade);
+          // Warm light from the canopy, cool fill from the aisle. Bake both into the same batch.
+          const key = Math.max(0, .75 * normals.getY(v) + .64 * (Math.sin(yaw - .42) * normals.getX(v) + Math.cos(yaw - .42) * normals.getZ(v)));
+          colors.setXYZ(v, colors.getX(v) * tint.r * (.54 + key * .88), colors.getY(v) * tint.g * (.55 + key * .67), colors.getZ(v) * tint.b * (.62 + key * .43));
         }
         parts.push(part);
       };
@@ -956,6 +957,7 @@ export function buildCrowd(
   const dressingLook = rng(0x71b7);
   const pick = <T,>(a: readonly T[]) => a[Math.floor(vr() * a.length)]!;
   const looks: Look[] = [];
+  const suits = new Set<number>();
   const cols: Record<string, number[]> = {};
   const colorOf = (key: string, i: number, hex: number) => { (cols[key] ??= [])[i] = hex; };
   const jitter = (hex: number, amt: number) => new THREE.Color(hex).multiplyScalar(1 - amt + vr() * 2 * amt).getHex();
@@ -976,6 +978,7 @@ export function buildCrowd(
       : male ? (o < 0.36 ? 0 : o < 0.68 ? 1 : o < 0.85 ? 2 : 3) : o < 0.1 ? 0 : o < 0.28 ? 1 : o < 0.42 ? 2 : o < 0.64 ? 3 : 4;
     let coat: number, shirtHex = 0, open = false, tail = 0, leg: number;
     if (outfit === 0) {
+      suits.add(i);
       coat = pick(SUIT); open = vr() < 0.88; shirtHex = pick(SHIRT);
       leg = vr() < 0.7 ? jitter(coat, 0.1) : pick(PANTS.slice(0, 5));
     } else if (outfit === 1) {
@@ -1045,6 +1048,9 @@ export function buildCrowd(
       for (let i = 0; i < count; i++) if (has(looks[i]!, i)) slots[i] = people++;
     }
     const n = people * per;
+    // Keep the garment coordinate in the bind pose. The shirt is a compacted
+    // subset of the torsos, so carry the wearer's tie colour across the remap.
+    const trim = !low && m === M.cloth ? new Float32Array(Math.max(1, people)) : null;
     g.setAttribute("openingFade", new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, people)).fill(1), 1, false, per).setUsage(THREE.DynamicDrawUsage));
     const mesh = new THREE.InstancedMesh(g, m, Math.max(1, n));
     mesh.count = n;
@@ -1053,9 +1059,11 @@ export function buildCrowd(
       for (let s = 0; s < per; s++) {
         const who = slots ? slots[i]! : i;
         if (who < 0) continue;
+        if (trim) trim[who] = name === "torso" ? 1 : name === "shirt" ? (suits.has(i) ? 3 + i % 3 : 2) : 0;
         mesh.setColorAt(who * per + s, c.setHex(cols[colorKey]![i]!));
       }
     }
+    if (trim) g.setAttribute("tailoring", new THREE.InstancedBufferAttribute(trim, 1, false, per));
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.userData.gteki_role = "ambient_crowd";
@@ -1285,6 +1293,41 @@ export function buildCrowd(
     material.onBeforeCompile = (shader, renderer) => {
       previous.call(material, shader, renderer);
       shader.uniforms.uNearFade = nearFade;
+      if (material === M.cloth) {
+        // Phone already packs every part into one draw. Use its slot, never another attribute.
+        const panel = low ? `vec4(position,part.x == 1. ? 2. : (part.x == 0. && part.w == 0. ? 1. : 0.))`
+          : `vec4(position.x,position.y+${CHEST_Y},position.z,tailoring)`;
+        shader.vertexShader = shader.vertexShader.replace("void main() {", `
+          ${low ? "" : "attribute float tailoring;"}
+          varying vec4 vPanel;
+          void main() {
+            vPanel = ${panel};`);
+        shader.fragmentShader = shader.fragmentShader
+          .replace("void main() {", "varying vec4 vPanel;\nvoid main() {")
+          .replace("#include <color_fragment>", `#include <color_fragment>
+            float x = vPanel.x, y = vPanel.y, ax = abs(x);
+            float px = clamp(fwidth(x)+fwidth(y),.002,.05);
+            if (vPanel.w == 1.) {
+              float front = smoothstep(.04,.085,vPanel.z);
+              float notch = abs(ax-.027-.22*clamp(y-1.07,0.,.36));
+              float lapel = (1.-smoothstep(.005,.012+px,notch))*smoothstep(1.01,1.15,y);
+              float welt = (1.-smoothstep(.002,.006+px,abs(y-.978-.14*ax)))*smoothstep(.04,.06,ax);
+              float placket = 1.-smoothstep(.001,.004+px,ax);
+              float yoke = 1.-smoothstep(.001,.005+px,abs(y-1.33-.23*ax));
+              float seam = mix(yoke+placket,welt+placket+lapel,front);
+              float button = 1.-smoothstep(.005,.008+px,length(vec2(x-.013,mod(y-.966,.081)-.04)));
+              diffuseColor.rgb *= 1.-min(.58,seam*.44)*(.003/px+.33);
+              diffuseColor.rgb += vec3(.21,.153,.098)*button*front*(1.-smoothstep(1.16,1.20,y))*min(1.,.009/px);
+              diffuseColor.rgb += vec3(.025,.023,.021)*front*lapel;
+            } else if (vPanel.w >= 2. && vPanel.z > .058) {
+              float collar = 1.-smoothstep(.003,.008+px,abs(y-1.369-.96*ax));
+              float width = .012+.008*(1.-smoothstep(1.12,1.32,y))+.006*smoothstep(1.36,1.40,y);
+              float tie = (1.-smoothstep(width-.003,width+px*.55,ax))*(1.-smoothstep(1.39,1.425,y));
+              vec3 silk = vPanel.w < 3.5 ? vec3(.19,.025,.037) : vPanel.w < 4.5 ? vec3(.024,.086,.123) : vec3(.093,.059,.034);
+              diffuseColor.rgb *= 1.-.36*collar;
+              if (vPanel.w > 2.5) diffuseColor.rgb = mix(diffuseColor.rgb,silk,tie);
+            }`);
+      }
       shader.vertexShader = shader.vertexShader
         .replace("void main() {", "attribute float openingFade;\nvarying float vOpeningFade;\nvoid main() {\nvOpeningFade = openingFade;");
       shader.fragmentShader = shader.fragmentShader
@@ -1310,10 +1353,21 @@ export function buildCrowd(
         .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
           #if defined( USE_ENVMAP ) && defined( STANDARD ) && defined( ENVMAP_TYPE_CUBE_UV )
             iblIrradiance += 0.25 * clamp(0.5 - 0.5 * crowdKey, 0.0, 1.0) * (0.4 + 0.6 * crowdDark) * getIBLIrradiance(crowdUp);
-          #endif`);
+          #endif`)
+        .replace("#include <opaque_fragment>", `
+          // The diffuse station probes alone lose shape under a dim ceiling.
+          // A broad side key, warm shoulder light and soft return from the floor.
+          vec3 windowDir = mat3(viewMatrix)*vec3(-.58,.68,.45);
+          float faceLight = max(0.,dot(normal,windowDir));
+          float rim = crowdRim*crowdRim*(.6+.4*crowdKey);
+          vec3 clothLight = vec3(.17,.18,.215)+vec3(.55,.405,.25)*faceLight;
+          outgoingLight = outgoingLight*.85+diffuseColor.rgb*clothLight;
+          outgoingLight += (vec3(.075,.062,.047)+.14*diffuseColor.rgb)*rim;
+          #include <opaque_fragment>`);
     };
     material.customProgramCacheKey = () => low && material === M.cloth
-      ? (catReactions ? "crowd-near-fade-low-cat-g4" : "crowd-near-fade-low-g4") : "crowd-near-fade";
+      ? (catReactions ? "crowd-near-fade-low-cat-g4" : "crowd-near-fade-low-g4")
+      : material === M.cloth ? "crowd-near-fade-tailored" : "crowd-near-fade";
   }
 
   // GTAO draws the scene with one override material, which would ignore that discard and put the whole person

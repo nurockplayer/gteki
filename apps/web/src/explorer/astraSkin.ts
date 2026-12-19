@@ -829,11 +829,13 @@ export function createAstraFilm(renderer: THREE.WebGLRenderer, camera: THREE.Per
   const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   const view = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth, type: THREE.HalfFloatType, samples: 2 });
   const pixel = new THREE.Vector2();
+  const lens = new THREE.Vector4(), plane = new THREE.Vector4();
   const quad = new FullScreenQuad(new THREE.ShaderMaterial({
     uniforms: {
       frame: { value: view.texture },
       depth: { value: depth },
       pixel: { value: pixel },
+      lens: { value: lens }, plane: { value: plane },
       near: { get value() { return camera.near; } },
       far: { get value() { return camera.far; } },
     },
@@ -844,10 +846,59 @@ export function createAstraFilm(renderer: THREE.WebGLRenderer, camera: THREE.Per
       uniform sampler2D frame, depth;
       uniform float near, far;
       uniform vec2 pixel;
+      uniform vec4 lens, plane;
       float metres(vec2 uv){
         float d=texture2D(depth,uv).r;
         return near*far/(far-d*(far-near));
       }
+      ${day ? `
+      // Ikebukuro's flat B1 datum only. Trace in the current frame's depth
+      // buffer: no second camera, no rear views of hidden people or shops.
+      vec3 polished(vec3 base, float z, float jitter){
+        vec3 ray=vec3((2.*v-1.+lens.zw)/lens.xy,-1.);
+        vec3 origin=z*ray;
+        float h=dot(origin,plane.xyz)+plane.w;
+        if (plane.w<.18 || plane.w>2.95 || z>18. || abs(h)>.012) return base;
+        vec3 dir=reflect(ray,plane.xyz);
+        float rake=clamp(1.-plane.w/length(origin),0.,1.);
+        // Quadratic travel samples favour the feet. Do not carry a
+        // foreground silhouette across a gap or clamp at the screen edge.
+        float travel=0.;
+        for(int i=0;i<14;i++){
+          float k=float(i)+.63+.47*jitter;
+          float nextZ=(.034*k*k+.076*k)*min(1.,.23*z);
+          vec3 sampleP=origin+dir*nextZ;
+          if(sampleP.z>-.01) break;
+          vec2 uv=.5+.5*(lens.xy*sampleP.xy/-sampleP.z-lens.zw);
+          if(any(lessThan(uv,vec2(.002))) || any(greaterThan(uv,vec2(.998)))) break;
+          float gap=-sampleP.z-metres(uv);
+          if (gap>0.) {
+            // The first sample behind a wall can be a metre too deep. Resolve
+            // its edge before taking colour or each step prints a horizontal band.
+            float lo=travel, hi=nextZ;
+            for(int j=0;j<3;j++){
+              float mid=.5*(lo+hi);
+              vec3 q=origin+dir*mid;
+              vec2 at=.5+.5*(lens.xy*q.xy/-q.z-lens.zw);
+              float test=-q.z-metres(at);
+              if(test>0.){ hi=mid; gap=test; uv=at; }
+              else lo=mid;
+            }
+            float fit=1.-smoothstep(.035+(hi-lo)*abs(dir.z),.19+(hi-lo)*abs(dir.z),gap);
+            vec2 margin=min(uv,1.-uv);
+            float edge=smoothstep(.0,.065,min(margin.x,margin.y));
+            vec2 smear=vec2(.0019,.005)*(.45+min(hi,2.));
+            uv.y+=(jitter-.5)*smear.y;
+            vec3 colour=texture2D(frame,uv).rgb*.5+
+              .25*(texture2D(frame,uv+smear).rgb+texture2D(frame,uv-smear).rgb);
+            float gloss=(.18+.26*rake*rake)*fit*edge*(1.-smoothstep(10.,18.,z));
+            gloss*=1.-smoothstep(4.,7.3,hi/min(1.,.23*z));
+            return mix(base,min(colour,vec3(.95)),gloss);
+          }
+          travel=nextZ;
+        }
+        return base;
+      }` : ""}
       void main(){
         vec3 c=texture2D(frame,v).rgb;
         float here=metres(v);
@@ -855,6 +906,7 @@ export function createAstraFilm(renderer: THREE.WebGLRenderer, camera: THREE.Per
         float ao=0.;
         vec3 bloom=vec3(0.);
         float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        ${day ? "c=polished(c,here,jitter);" : ""}
         float turn=jitter*1.0472;
         vec2 rotation=vec2(cos(turn),sin(turn));
         float spread=.7+.6*jitter;
@@ -881,12 +933,17 @@ export function createAstraFilm(renderer: THREE.WebGLRenderer, camera: THREE.Per
     depthTest: false,
     depthWrite: false,
   }));
-  return (scene: THREE.Scene) => {
+  return (scene: THREE.Scene, polishY?: number) => {
     const { width, height } = renderer.domElement;
     view.setSize(width, height);
     pixel.set(1 / width, 1 / height);
     renderer.setRenderTarget(view);
     renderer.render(scene, camera);
+    if (day) {
+      const p = camera.projectionMatrix.elements, w = camera.matrixWorld.elements;
+      lens.set(p[0], p[5], p[8], p[9]);
+      plane.set(w[1], w[5], w[9], polishY === undefined ? 0 : w[13] - polishY);
+    }
     renderer.setRenderTarget(null);
     quad.render(renderer);
   };

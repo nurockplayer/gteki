@@ -76,8 +76,8 @@ export const SHOP_USE = {
 export const MIN_SHOP_ROW_M = 1.8;
 /** The piece's back plane stands this far in front of the opening plane (m). */
 export const SHOP_BACK_OFFSET_M = 0.01;
-/** The sign quad stands this far in front of the opening plane (m; the fascia face is at 0.128). */
-export const SIGN_OFFSET_M = 0.148;
+/** Clear the centre stile too: the 140 mm kit sits 10 mm proud of the wall. */
+export const SIGN_OFFSET_M = SHOP_BACK_OFFSET_M + 0.14 + 0.006;
 export const SIGN_HEIGHT_M = 0.5;
 export const SIGN_MAX_WIDTH_M = 4.8;
 /** Height of the fascia band above the glass top (m), in the piece's own frame. */
@@ -206,7 +206,7 @@ export function shopPlacements(
 
 /**
  * Pure: one sign per shop with non-empty `sign.ja`, on the fascia of its widest placed row (max 4.8 m wide less 0.1 m, 0.5 × sy m
- * tall, centred in the 0.6 m band above the glass top), 0.148 m in front of the opening plane.
+ * tall, centred in the 0.6 m band above the glass top), just beyond the projecting stiles.
  */
 export function shopSigns(
   shops: readonly Shop[],
@@ -606,6 +606,20 @@ export async function loadShopKit(
           } else if (index === shutterCell) {
             // Neutral grey, tinted to each bay's wall colour per vertex.
             paintShutter(g, 0, 0, 512, 512, SHUTTER_BASE, Math.round(2.1 / SHUTTER_SLAT_M));
+            // Rolled enamel in the shade of the hood and side channels. No light behind the shutter.
+            const recess = g.createLinearGradient(0, 0, 512, 0);
+            for (const s of [0, 1]) {
+              recess.addColorStop(s, "rgba(28,26,24,.48)");
+              recess.addColorStop(.04 + s * .92, "rgba(34,30,26,.18)");
+              recess.addColorStop(.16 + s * .68, "rgba(34,30,26,0)");
+            }
+            rect(0, 0, 512, 512, recess);
+            const hood = g.createLinearGradient(0, 512 * SHUTTER_HOOD, 0, 512);
+            hood.addColorStop(0, "rgba(40,33,25,.34)");
+            hood.addColorStop(.13, "rgba(40,33,25,.02)");
+            hood.addColorStop(.68, "rgba(40,33,25,.08)");
+            hood.addColorStop(1, "rgba(28,26,24,.46)");
+            rect(0, 512 * SHUTTER_HOOD, 512, 512 * (1 - SHUTTER_HOOD), hood);
           } else if (index >= posterStart) {
             const [title, subtitle, colour] = ([
               ["珈琲", "FRESH COFFEE", "#254d54"], ["焼きたて", "FRESH BAKES", "#9b4e32"],
@@ -679,12 +693,44 @@ export async function loadShopKit(
             poly([0,512,110,350,402,350,512,512], dim ? "#48443e" : "#c89a6a");
             rect(110, 30, 292, 20, dim ? "#8b8270" : "#fffdf3");
             let seed = 71 + index * 193; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-            if (["books", "pharmacy", "bakery", "homeware"].includes(display)) {
+            if (display === "books") {
+              // Recessed cases with lit shelf returns and groups of bound volumes.
+              rect(0, 0, 512, 512, "#764c38");
+              poly([0,0,512,0,412,73,100,73], "#a57a54");
+              poly([0,512,100,370,412,370,512,512], "#cb9e79");
+              for (const x of [44, 248, 452]) rect(x - 34, 24, 68, 9, "#fff3c9");
+              const covers = ["#2b4b55","#e0b77a","#943f2a","#e8d5b1","#767e68","#46465e","#ae684c"];
+              for (let y = 129; y <= 369; y += 60) {
+                const shade = g.createLinearGradient(0, y - 56, 0, y);
+                shade.addColorStop(0, "#b4804a");
+                shade.addColorStop(1, "#3a221c");
+                rect(100, y - 56, 312, 60, shade);
+                rect(98, y - 55, 316, 4, "#ffdc8d");
+                for (let x = 106; x < 399;) {
+                  const w = 6 + Math.floor(rnd() * 7), h = 27 + Math.floor(rnd() * 19);
+                  rect(x, y - h, w, h, covers[Math.floor(rnd() * covers.length)]!);
+                  rect(x, y - h, 2, h, "rgba(255,227,186,.3)");
+                  rect(x, y - h + 5, w, 3, "#edd7a1");
+                  if (rnd() > .55) rect(x, y - 9, w, 5, "#d6cbb8");
+                  x += w + 1;
+                }
+                rect(94, y, 324, 5, "#ba8151");
+                for (const x of [100,202,306,408]) rect(x - 4, y - 55, 8, 60, "#5f3726");
+              }
+              for (const x of [5, 28, 51, 74, 428, 451, 474, 497]) rect(x, 72, 7, 298, "#915e3b");
+              for (const x of [167, 345]) {
+                rect(x - 2, 0, 4, 52, "#48382d");
+                poly([x-25,72,x-12,48,x+12,48,x+25,72], "#38362f");
+                rect(x-23,72,46,6,"#ffecaf");
+              }
+              rect(99, 374, 314, 9, "#573931");
+              rect(126, 383, 260, 12, "rgba(62,35,23,.28)");
+            } else if (["pharmacy", "bakery", "homeware"].includes(display)) {
               for (let y = 145; y <= 355; y += 70) {
                 rect(115,y,282,8,"#806b59");
-                for (let x = 120; x < 390; x += display === "books" ? 12 : 27) {
+                for (let x = 120; x < 390; x += 27) {
                   const colors = display === "pharmacy" ? ["#f6f8f5", "#a6c5ca", "#e6b8ad"] : display === "bakery" ? ["#b56d30", "#dfa85a", "#efc37c"] : ["#a36e5d", "#d9bd91", "#879995", "#e0d5c4"];
-                  rect(x,y - 25 - rnd() * 22, display === "books" ? 9 : 19, 25 + rnd() * 20, colors[Math.floor(rnd() * colors.length)]!);
+                  rect(x,y - 25 - rnd() * 22, 19, 25 + rnd() * 20, colors[Math.floor(rnd() * colors.length)]!);
                 }
               }
             } else if (display === "fashion") {
@@ -697,7 +743,6 @@ export async function loadShopKit(
             if (display === "bakery") for (let y = 135; y <= 345; y += 70) for (let x = 135; x < 390; x += 45) { g.fillStyle = "#d99a4d"; g.beginPath(); g.ellipse(x, y, 19, 10, 0, 0, Math.PI * 2); g.fill(); }
             if (display === "cafe") for (let x = 145; x < 380; x += 55) { rect(x, 255, 25, 25, "#fffaf1"); g.strokeStyle = "#fffaf1"; g.lineWidth = 5; g.beginPath(); g.arc(x+25,267,8,-Math.PI/2,Math.PI/2); g.stroke(); }
             if (display === "sweets" || display === "deli") { rect(105, 260, 302, 8, "#e7f3f3"); rect(105, 260, 8, 100, "#e7f3f3"); rect(399, 260, 8, 100, "#e7f3f3"); for (let x = 125; x < 390; x += 34) for (let y = 300; y < 355; y += 25) rect(x,y,22,12,display === "sweets" ? ["#efaeb7","#f7e5c7","#b7d0b0"][Math.floor(rnd()*3)]! : ["#ad7654","#d7b068","#82a073"][Math.floor(rnd()*3)]!); }
-            if (display === "books") { rect(160,390,190,12,"#ad8f72"); for (let x=175; x<335; x+=40) { rect(x,374,32,6,"#a87060"); rect(x,367,30,6,"#e1d1a9"); } }
             if (display === "homeware") for (let x=145; x<380; x+=55) { g.fillStyle = "#e8d8c0"; g.beginPath(); g.ellipse(x, 325, 18, 10, 0, 0, Math.PI); g.fill(); rect(x-8,280,16,30,"#aeb5a4"); }
             if (display === "fashion") { g.fillStyle = "#c9b7a5"; g.beginPath(); g.arc(270,135,16,0,Math.PI*2); g.fill(); poly([258,153,282,153,293,230,247,230],"#d9c8b6"); for (const x of [170,270,370]) { g.fillStyle="rgba(255,248,216,0.35)"; g.beginPath(); g.ellipse(x,450,55,20,0,0,Math.PI*2); g.fill(); } }
             if (display === "department") { rect(130, 320, 105, 45, "#f8f5ef"); rect(275, 320, 105, 45, "#f8f5ef"); for (let x=150; x<375; x+=25) rect(x,300,10,20,"#d8b6ae"); }

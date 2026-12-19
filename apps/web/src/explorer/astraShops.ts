@@ -387,27 +387,32 @@ interface RowStats { rows: number; signs: number; counters: number; noren: numbe
 
 function dressRows(group: THREE.Object3D, d: ShopData, parts: Parts, stats: RowStats) {
   const bays = group.userData.shopBays as Bay[];
+  const removed: Set<Bay> | undefined = group.userData.cutShopBays;
   const rows = new Map<string, Array<{ bay: Bay; p: ShopPlacement }>>();
   for (const hit of matchBays(bays, d)) {
     if (!hit) continue;
-    const list = rows.get(hit.p.row) ?? [];
+    // A PLATEAU room can reuse one opening_id for every door or window.
+    // Only the polygon identifies one physical row and its own shop.
+    const list = rows.get(hit.p.polygon) ?? [];
     list.push(hit);
-    rows.set(hit.p.row, list);
+    rows.set(hit.p.polygon, list);
   }
   // The sign sits on each shop's widest placed row (kit_shops.ts shopSigns()).
   const signRow = new Map<string, Opening>();
   for (const shop of d.shops) {
     for (const polygon of shop.openings) {
       const row = d.openings.find((o) => o.polygon_ids[0] === polygon);
-      if (!row || !rows.has(row.opening_id)) continue;
+      if (!row || !rows.has(polygon)) continue;
       const best = signRow.get(shop.id);
       if (!best || row.width > best.width) signRow.set(shop.id, row);
     }
   }
   const centre = new THREE.Vector3(), at = new THREE.Vector3();
-  for (const [rowId, list] of rows) {
+  for (const [polygon, list] of rows) {
+    // Never bridge a missing bay with a continuous fascia or counter.
+    if (removed && list.some(({ bay }) => removed.has(bay))) continue;
     const { p } = list[0]!;
-    const shop = d.shops.find((s) => s.id === p.shop)!, opening = d.openings.find((o) => o.opening_id === rowId)!;
+    const shop = d.shops.find((s) => s.id === p.shop)!, opening = d.openings.find((o) => o.polygon_ids[0] === polygon)!;
     // Shuttered bays (kit_shops.ts `shutter`) stay closed: no lit lip, casing, counter, pendant or curtain.
     if (shop.display === "none" || shop.front === "shutter_half" || shop.shutter) continue;
     const spec = d.pieces[p.piece]!, sy = p.sy, glassTop = spec.glass_top_m * sy, lipBottom = glassTop - 0.034;
@@ -473,6 +478,75 @@ function dressRows(group: THREE.Object3D, d: ShopData, parts: Parts, stats: RowS
 
 const STRIP_FASCIA_Z = 0.184;
 
+// The strip is one atlas draw, including the glass. Light it in the original
+// shop frame so the downlight rake and woodwork follow every bend of the row.
+function finishStrip(mesh: THREE.Mesh): (() => void) | null {
+  const source = mesh.material;
+  if (!(source instanceof THREE.MeshBasicMaterial) || !mesh.geometry.hasAttribute("uv1")) return null;
+  const bay = (mesh.userData.shopBays as Bay[])[0]!;
+  const material = source.clone();
+  material.onBeforeCompile = shader => {
+    shader.uniforms.shopFrame = { value: bay.matrixWorld.clone().invert() };
+    const vary = "varying vec2 panel; varying vec3 shopP, shopN, shopV;";
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>
+        ${vary}
+        uniform mat4 shopFrame;
+        #ifndef USE_UV1
+          attribute vec2 uv1;
+        #endif`)
+      .replace("#include <project_vertex>", `#include <project_vertex>
+        panel = uv1;
+        shopP = (shopFrame*vec4(position,1.)).xyz;
+        shopN = mat3(shopFrame)*normal;
+        shopV = -mat3(shopFrame)*transpose(mat3(modelViewMatrix))*mvPosition.xyz;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+        ${vary}`)
+      .replace("#include <opaque_fragment>", `
+        vec3 N = normalize(shopN), V = normalize(shopV);
+        float h = shopP.y, x = shopP.x;
+        float light = max(0.,dot(N,normalize(vec3(-.38, .85, .5))));
+        float edge = pow(1.-clamp(dot(N,V),0.,1.),3.);
+        float fw = max(fwidth(x),.001);
+        float groove = abs(fract(x/.048)-.5);
+        float cut = 1.-smoothstep(.035, .105+fw*10.,groove);
+        float flutes = (.23*cos(x*130.9)-.5*cut)*(1.-smoothstep(.006,.03,fw));
+        vec3 key = vec3(1.30,1.08,.83);
+        vec3 stock = outgoingLight*(vec3(.43,.45,.49)+key*light*1.14);
+        stock += (.04*edge+.12*pow(light,12.))*key;
+        // A shaded plinth, fluted lacquer, champagne inlay and a continuous under-counter LED.
+        if (panel.x >= 0. && abs(N.y)<.5) {
+          float y = panel.y;
+          float rim = min(panel.x,1.-panel.x);
+          float cove = exp(-abs(y-.94)*22.);
+          float bead = 1.-smoothstep(.004,.015,abs(y-.94));
+          float brass = max(1.-smoothstep(.006,.013,abs(y-.055)),1.-smoothstep(.003,.009,abs(rim-.026)));
+          stock *= (.54+.39*y+flutes)*(.52+.48*smoothstep(.0,.05,rim));
+          stock = mix(stock,vec3(.5,.30,.135)*(.62+light+.6*edge),brass);
+          stock += (cove*.25+bead*.83)*vec3(1.,.63,.26);
+        } else if (h<.085) {
+          stock *= .26;
+        } else if (h>1.7 && N.z>.9) {
+          stock = outgoingLight*(.94+.15*cos((h-1.97)*10.));
+        } else if (diffuseColor.a < .95) {
+          vec3 R = reflect(-V,N);
+          float gleam = exp(-abs(R.y-.42)*25.)+.42*exp(-abs(R.y-.55)*58.);
+          stock = mix(vec3(.55,.75,.81),key,gleam);
+          diffuseColor.a = min(.62,.075+.29*edge+.29*gleam);
+        } else {
+          float glow = exp(-abs(h-1.62)*5.);
+          stock *= vec3(.94,.91,.86)+glow*key*.55;
+          stock *= .83+.17*smoothstep(.18,.38,shopP.z);
+        }
+        outgoingLight = stock;
+        #include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => "astra-counter-joinery";
+  mesh.material = material;
+  return () => { mesh.material = source; material.dispose(); };
+}
+
 /** Each counter's fascia rectangle in the strip frame, read from the strip's own geometry. */
 export function stripFascias(mesh: THREE.Mesh, bays: readonly Bay[]): Array<{ l: number; r: number; b: number; t: number } | null> {
   const position = mesh.geometry.getAttribute("position");
@@ -504,6 +578,13 @@ function dressStrip(mesh: THREE.Mesh, parts: Parts): number {
     for (const s of [-1, 1]) parts.box(s < 0 ? l - 0.012 : r, s < 0 ? l : r + 0.012, b - 0.026, t + 0.022, z0, z1, C.casing);
     parts.box(l - 0.012, r + 0.012, b - 0.026, b, z0, 0.33, C.casing);
     parts.box(l + 0.04, r - 0.04, b - 0.038, b - 0.026, 0.2, 0.31, C.line, "lit");
+    // Bronze jambs with a slim lit return and a deep head reveal over each pair of cabinets.
+    for (const x of [l + .012, r - .012]) {
+      parts.box(x - .018, x + .018, .02, b - .026, .19, .365, C.bronze);
+      parts.box(x - .007, x + .007, .13, b - .04, .365, .37, C.reveal, "lit");
+    }
+    parts.box(l, r, t - .009, t + .018, .205, .34, C.bronze);
+    parts.box(l + .025, r - .025, t - .01, t, .315, .334, C.line, "lit");
     dressed++;
   });
   return dressed;
@@ -525,6 +606,7 @@ export function dressShops(root: THREE.Object3D, d: ShopData | undefined): (() =
   });
   if (!groups.length && !strips.length) return null;
   const added: THREE.InstancedMesh[] = [], marked: THREE.Object3D[] = [];
+  const restoreStrips: Array<() => void> = [];
   const stats: RowStats & { strips: number; fascias: number; instances: number; draws: number } = { rows: 0, signs: 0, counters: 0, noren: 0, pendants: 0, vitrines: 0, reveals: 0, strips: 0, fascias: 0, instances: 0, draws: 0 };
   const attach = (parent: THREE.Object3D, parts: Parts, name: string) => {
     stats.instances += parts.count;
@@ -544,6 +626,8 @@ export function dressShops(root: THREE.Object3D, d: ShopData | undefined): (() =
     const parts = new Parts();
     for (const strip of list) {
       strip.updateMatrix();
+      const restore = finishStrip(strip);
+      if (restore) restoreStrips.push(restore);
       stats.fascias += dressStrip(strip, parts);
       strip.userData.astraShops = true;
       marked.push(strip);
@@ -560,6 +644,7 @@ export function dressShops(root: THREE.Object3D, d: ShopData | undefined): (() =
       (mesh.material as THREE.Material).dispose();
       mesh.dispose();
     }
+    for (const restore of restoreStrips) restore();
     for (const o of marked) delete o.userData.astraShops;
     delete root.userData.astraShops;
   };
