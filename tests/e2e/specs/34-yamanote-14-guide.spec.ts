@@ -15,4 +15,5 @@ test("Shinjuku next shows Yamanote platform 14 as unverified, with no route @pho
   await expect(card).toContainText("Representative preview. Placement and access have not been surveyed.");
   await expect(page.getByRole("button", { name: "Start guide", exact: true })).toHaveCount(0);
   expect(diagnostics.pageErrors).toEqual([]);
+  expect(diagnostics.console.filter(message => message.startsWith("[error]"))).toEqual([]);
 });
