@@ -25,7 +25,7 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await expect(signs).toContainText("Central Passage · West Gate");
   await expect(choose.locator(".cp-signs :is(a,button,[data-stop])")).toHaveCount(0);
   await choose.locator('[data-line="M25"] .cp-atlas').click();
-  await expect(page.locator(".platform-view canvas")).toBeVisible();
+  await expect(page.locator('.platform-view canvas[data-rendered="M25"]')).toBeVisible();
   await page.locator(".platform-room header button").click();
   await expect(page.locator(".platform-room")).toHaveCount(0);
   expect(await hooks.avatar(page)).toEqual(origin);

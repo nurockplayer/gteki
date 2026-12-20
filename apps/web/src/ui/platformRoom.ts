@@ -24,7 +24,14 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
   note.textContent = t("駅・車両の参考模型 · 経路未確認・乗車不可", "Illustration · Access unverified · No boarding");
   const close = document.createElement("button");
   close.textContent = t("戻る", "Back");
-  close.onclick = () => dialog.close();
+  // Native close events run in a later frame. A busy WebGL frame must not
+  // keep the previous room attached while the picker is already interactive.
+  function dismiss() {
+    dialog.close();
+    release();
+  }
+  close.onclick = dismiss;
+  dialog.oncancel = e => { e.preventDefault(); dismiss(); };
   head.append(title, note, close);
   const control = document.createElement("div");
   control.className = "platform-pad";
@@ -52,6 +59,10 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
   let frame = 0, last = 0;
   const stop = () => { held.clear(); touches.clear(); };
   const release = () => {
+    dialog.onclose = null;
+    dialog.oncancel = null;
+    close.onclick = null;
+    dialog.remove();
     cancelAnimationFrame(frame);
     resize.disconnect();
     window.removeEventListener("blur", stop);
@@ -59,7 +70,6 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
     model?.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
-    dialog.remove();
   };
   function draw() {
     renderer.render(scene, camera);
@@ -72,6 +82,7 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
     draw();
+    canvas.dataset.rendered = code;
   });
   function tick(now: number) {
     frame = 0;
