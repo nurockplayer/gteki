@@ -172,7 +172,7 @@ const exhibitRow = (store: AtlasStore, row: number): boolean => {
   return level !== undefined && plateRow(store, level) === row && isExhibit(store.floors.find((f) => f.level === level));
 };
 
-function rowTitle(store: AtlasStore, row: number, lang: AtlasLang): string {
+export function rowTitle(store: AtlasStore, row: number, lang: AtlasLang): string {
   const floors = directory(store), floor = floors[row]!;
   // Name a wing only when the source does. For other repeats use their position within the level.
   if (isAnnex(floor)) return `${STR[lang].annex} ${floor.level}`;
@@ -193,7 +193,7 @@ export function foldQuery(text: string): string {
     .replace(/[\s・･·.\-‐－’'&＆|｜]/g, "");
 }
 
-export type TenantHit = { level: string; row: number; index: number; tenant: AtlasTenant };
+export type TenantHit = { storeId: string; source?: string; level: string; row: number; index: number; tenant: AtlasTenant };
 
 /** Tenants of this one store whose ja or en name or directory zone contains the query, floor order then list order. */
 export function findTenants(store: AtlasStore, query: string): TenantHit[] {
@@ -202,7 +202,9 @@ export function findTenants(store: AtlasStore, query: string): TenantHit[] {
   const hits: TenantHit[] = [];
   for (const [row, floor] of directory(store).entries()) {
     floor.tenants.forEach((tenant, index) => {
-      if (foldQuery(tenant.ja).includes(q) || foldQuery(tenant.en).includes(q) || (tenant.zone && foldQuery(tenant.zone).includes(q))) hits.push({ level: floor.level, row, index, tenant });
+      if (foldQuery(tenant.ja).includes(q) || foldQuery(tenant.en).includes(q) || (tenant.zone && foldQuery(tenant.zone).includes(q))) {
+        hits.push({ storeId: store.id, source: floor.source, level: floor.level, row, index, tenant });
+      }
     });
   }
   return hits;
@@ -486,14 +488,14 @@ export class StoreAtlasPanel {
   setLoading(): void { this.state = "loading"; this.access = null; this.render(); }
   setError(): void { this.state = "error"; this.access = null; this.render(); }
 
-  /** Show the loaded stores and select the first one at its default floor (which notifies onSelect). */
-  setStores(stores: readonly AtlasStore[], initialStore?: string): void {
+  /** A directory result can open its exact row without briefly framing the default floor. */
+  setStores(stores: readonly AtlasStore[], initialStore?: string, hit?: TenantHit): void {
     this.stores = stores;
     this.access = null;
     this.state = stores.length ? "ready" : "empty";
     this.storeId = null;
     this.render();
-    if (stores[0]) this.chooseStore(stores.find(s => s.id === initialStore)?.id ?? stores[0].id);
+    if (stores[0]) this.chooseStore(stores.find(s => s.id === initialStore)?.id ?? stores[0].id, hit);
   }
 
   /** The current selection (for tests and the shell's QA hook). */
@@ -505,7 +507,7 @@ export class StoreAtlasPanel {
     return this.stores.find((s) => s.id === this.storeId) ?? null;
   }
 
-  private chooseStore(storeId: string): void {
+  private chooseStore(storeId: string, hit?: TenantHit): void {
     const store = this.stores.find((s) => s.id === storeId);
     if (!store) return;
     this.storeId = store.id;
@@ -515,6 +517,17 @@ export class StoreAtlasPanel {
     this.row = -1;
     this.zoomed = false;
     this.render();
+    if (hit?.storeId === store.id) {
+      // The panel reloads the atlas with the preview plates. An annex and the
+      // main building can share a floor number, so recheck the guide and listing.
+      const floor = directory(store)[hit.row], tenant = floor?.tenants[hit.index];
+      if (floor?.level === hit.level && floor.source === hit.source && tenant &&
+        tenant.ja === hit.tenant.ja && tenant.en === hit.tenant.en &&
+        tenant.zone === hit.tenant.zone && tenant.paid === hit.tenant.paid) {
+        this.chooseRow(hit.row, hit.index);
+        return;
+      }
+    }
     const level = defaultLevel(store.floors) ?? defaultLevel(directory(store));
     if (level !== null) {
       const plate = plateRow(store, level);

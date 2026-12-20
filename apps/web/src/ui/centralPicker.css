@@ -18,6 +18,14 @@
 .cp-tabs button { flex: 1; text-align: center; font-weight: 600; color: #bfd0df; background: transparent; border: 0; }
 .cp-tabs button[aria-pressed="true"] { color: #132716; background: #c2ea86; border-radius: 10px; }
 .cp-list { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; min-height: 0; }
+.cp-find { min-width: 0; width: 100%; flex-shrink: 0; color: #fff; color-scheme: dark; background: #071420; border: 1px solid #647786; border-radius: 11px; padding: 11px; font: inherit; font-size: 16px; margin: 0 0 9px; }
+.cp-find::placeholder { color: #b3c5d1; font-size: 14px; }
+.cp-count:empty { display: none; }
+.central-picker .cp-hit, .central-picker .cp-more { display: block; width: 100%; background: transparent; border: 0; border-radius: 0; border-bottom: 1px solid #ffffff24; color: #f7fcff; padding: 12px 6px; overflow-wrap: anywhere; }
+.central-picker .cp-hit:hover, .central-picker .cp-hit:focus-visible { background: #233745; }
+.cp-hit small { display: block; margin-top: 3px; color: #c0d2df; font-size: 13px; }
+.cp-hit .cp-ja { display: inline-block; margin-left: 8px; color: #dbe8f1; font-size: 13px; }
+.central-picker .cp-more { color: #c2ea86; text-align: center; }
 .cp-row { border-bottom: 1px solid #ffffff20; padding: 0 3px; }
 .cp-row summary { list-style: none; padding: 8px 0; min-height: 55px; }
 .cp-row summary::-webkit-details-marker { display: none; }

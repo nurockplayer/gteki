@@ -360,6 +360,20 @@ describe("StoreAtlasPanel", () => {
     expect(panel.el.querySelector(".atlas-none")?.textContent).toContain("掲載テナント情報はありません");
   });
 
+  it("opens a cross-store match once, without showing another floor or routing", () => {
+    const hit = findTenants(stores[0]!, "brand b men")[0]!;
+    panel.setStores(stores, "store-a", hit);
+    expect(opts.onSelect).toHaveBeenCalledExactlyOnceWith("store-a", "3F");
+    expect(panel.el.querySelector(".atlas-tenant.is-hit")?.textContent).toContain("ブランドビー 紳士");
+    expect(opts.onRoute).not.toHaveBeenCalled();
+    for (const stale of [{ source: "different" }, { index: 1 }, { tenant: { ...hit.tenant, paid: true } },
+      { storeId: "store-b" }, { level: "1F" }]) {
+      panel.setStores(stores, "store-a", { ...hit, ...stale });
+      expect(panel.selection).toEqual({ storeId: "store-a", level: "1F" });
+      expect(panel.el.querySelector(".atlas-tenant.is-hit")).toBeNull();
+    }
+  });
+
   it("a search result selects its floor and marks the tenant, never routing", () => {
     panel.setStores(stores);
     const find = panel.el.querySelector<HTMLInputElement>(".atlas-find")!;

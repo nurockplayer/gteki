@@ -10,6 +10,8 @@ import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
 import { navmeshPaths, previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
 import { planCentralWalk } from "./centralWalk.ts";
+import { findTenants, rowTitle } from "./storeAtlasPanel.ts";
+import { loadStoreAtlas } from "../explorer/storeAtlas.ts";
 
 const parsed = parseStationFiles(manifest, graph, pois, tenants);
 if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
@@ -45,7 +47,10 @@ it("keeps 14 public sign names separate from paid transfers and navigation endpo
   expect(signs("SI01").map(s => s.ja)).toEqual(["1F改札口", "B1F改札口", "西武南口改札"]);
   expect(signs("TJ01").map(s => s.en)).toEqual(["Central Gate 1", "Central Gate 2", "North Gate", "South Gate"]);
   for (const line of lines.filter(l => l.signs.length)) {
-    for (const sign of line.signs) expect(Object.keys(sign).sort()).toEqual(["en", "ja"]);
+    for (const sign of line.signs) {
+      expect(Object.keys(sign).sort()).toEqual(["en", "ja"]);
+      expect(sign.en.trim().length).toBeGreaterThan(0);
+    }
     expect(line.approaches.map(a => a.poiId)).toEqual(line.code === "TJ01" ? ["tobu-central-gate-2"] : []);
   }
 });
@@ -58,6 +63,27 @@ it("matches the public handoffs and never treats the preview sidewalks as public
   expect(ids("esola-ikebukuro")).toEqual(["exit-4", "jr-south-gate"]);
   expect(ids("tobu-ikebukuro")).toEqual(["jr-central-gate-1", "jr-central-gate-2", "jr-north-gate", "jr-south-gate"]);
   for (const id of ["seibu-ikebukuro", "lumine-ikebukuro"]) expect(ids(id)).toEqual(["jr-south-gate"]);
+});
+
+it("can reopen the same directory rows in the preview, including the unmodeled Seibu annex", async () => {
+  const preview = await loadStoreAtlas("ikebukuro", bundle, true);
+  const search = (query: string) => stores.flatMap(({ atlas }) => findTenants(atlas, query));
+  const listings = stores.flatMap(({ atlas }) => (atlas.directoryFloors ?? atlas.floors).flatMap(f => f.tenants));
+  // The same GAP counter appears twice on the Tobu 2F source row.
+  expect(search("gap").filter(h => h.storeId === "tobu-ikebukuro" && h.tenant.zone === "11番地" && h.level === "2F")).toHaveLength(1);
+  expect(listings).toHaveLength(1564);
+  for (const { atlas } of stores) {
+    const target = preview.find(s => s.id === atlas.id)!;
+    const rows = (s: typeof atlas) => (s.directoryFloors ?? s.floors).map(({ level, source, tenants }) => ({ level, source, tenants }));
+    expect(rows(atlas)).toEqual(rows(target));
+  }
+  expect(search("ＳｔａｒＢｕｃｋｓ").map(h => h.storeId + "/" + h.level).sort()).toEqual([
+    "lumine-ikebukuro/2F", "lumine-ikebukuro/9F", "tobu-ikebukuro/7F",
+  ]);
+  const muji = search("無印良品").find(h => h.storeId === "seibu-ikebukuro")!;
+  expect(muji.level).toBe("1F");
+  expect(rowTitle(preview.find(a => a.id === muji.storeId)!, muji.row, "en")).toBe("Annex 1F");
+  expect(search(" 　 ").length).toBe(0);
 });
 
 it("routes every offered stop both ways, respecting ticket, hours and access restrictions", () => {

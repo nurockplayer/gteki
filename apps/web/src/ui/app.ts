@@ -45,7 +45,7 @@ import { journalLabel, openWalkJournal, walkMilestone } from "./walkJournal.ts";
 import { spawnHeading } from "./spawnHeading.ts";
 import { StationIdentityView } from "./identityCard.ts";
 import type { RailRideDemo } from "./railRideDemo.ts";
-import type { AtlasGate, StoreAtlasPanel } from "./storeAtlasPanel.ts";
+import type { AtlasGate, StoreAtlasPanel, TenantHit } from "./storeAtlasPanel.ts";
 import type { AtlasStore, AtlasText } from "../explorer/storeAtlas.ts";
 import type { LevelPlace, LevelPlaceKind, LevelRouteHint, StationLevelPanel } from "./stationLevelPanel.ts";
 import type { StationLevel } from "../explorer/stationLevels.ts";
@@ -78,6 +78,7 @@ type AtlasSession = {
   station: LoadedStation;
   opener: HTMLElement | null;
   initialStore?: string;
+  initialListing?: TenantHit;
   /** A Central 2 trip paused at its destination while the visitor browses. */
   parkedWalk?: Exit35Walk;
   panel: StoreAtlasPanel | null;
@@ -1177,7 +1178,7 @@ export class App {
     try {
       const { centralPicker } = await import("./centralPicker.ts");
       await centralPicker(this.root, station.baseBundle ?? station.bundle, station.bundle, lang, current,
-        stop => this.beginExitWalk(true, stop), id => this.openAtlas(this.ui.atlasEntry, id));
+        stop => this.beginExitWalk(true, stop), (id, hit) => this.openAtlas(this.ui.atlasEntry, id, hit));
     } catch (error) {
       if (current()) {
         console.warn("Station directory unavailable", error);
@@ -1238,7 +1239,7 @@ export class App {
    * closed, as the dock's map button leaves it). The panel, the floor data and the overlay meshes load here,
    * on this click; a close, station change or second open before they arrive drops the stale load.
    */
-  private openAtlas(opener: HTMLElement, initialStore?: string): void {
+  private openAtlas(opener: HTMLElement, initialStore?: string, initialListing?: TenantHit): void {
     if (this.atlas) { this.atlas.panel?.focus(); return; }
     const station = this.s.loaded;
     if (!this.stationReady || !station || this.railRide) return;
@@ -1251,7 +1252,7 @@ export class App {
       this.endExitWalk();
       this.explorer.stopGuide();
     }
-    this.atlas = { generation: ++this.atlasGeneration, station, opener, initialStore, parkedWalk,
+    this.atlas = { generation: ++this.atlasGeneration, station, opener, initialStore, initialListing, parkedWalk,
       panel: null, view: null, stores: [], exitPoiId: null, access: null, interior: null };
     this.root.classList.add("atlas-open");
     this.panelFold.fold();
@@ -1327,7 +1328,7 @@ export class App {
       const moveFocus = document.activeElement === document.body || a.panel.el.querySelector(".atlas-close") === document.activeElement;
       a.stores = stores;
       this.markAtlasExit(a, null);
-      a.panel.setStores(stores, a.initialStore);
+      a.panel.setStores(stores, a.initialStore, a.initialListing);
       if (moveFocus) a.panel.focus();
     } catch (error) {
       a = this.liveAtlas(generation);

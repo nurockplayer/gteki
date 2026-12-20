@@ -36,8 +36,7 @@ function gateSigns(lane: Lane): Label[] {
     const name = g.label ?? g.name;
     if (!name) return [];
     if (typeof name !== "string") return [text(name.ja, name.en)];
-    const en = gateEnglish.get(name);
-    return en ? [text(name, en)] : [];
+    return [text(name, gateEnglish.get(name) ?? "")];
   });
 }
 
@@ -107,7 +106,7 @@ export async function ikebukuroTrips(base: StationBundle, live: StationBundle) {
       const id = base.pois.find(p => p.id === poiId)!.connectorNodeIds[0]!;
       if (sameStop(poiId, id, "ticket_gate")) approaches.push({ poiId, label: name });
     }
-    return { id: store.id, name: store.name, approaches, levels: [...new Set((store.directoryFloors ?? store.floors).map(f => f.level))] };
+    return { id: store.id, name: store.name, atlas: store, approaches, levels: [...new Set((store.directoryFloors ?? store.floors).map(f => f.level))] };
   });
   return { lines, stores };
 }

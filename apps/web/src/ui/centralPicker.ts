@@ -4,6 +4,7 @@ import type { StationBundle } from "@gteki/schema";
 import type { Lang } from "../i18n.ts";
 import type { CentralStop } from "./centralWalk.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
+import { atlasText, findTenants, foldQuery, rowTitle, type TenantHit } from "./storeAtlasPanel.ts";
 import "./centralPicker.css";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") => {
@@ -14,7 +15,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "
 };
 
 export async function centralPicker(root: HTMLElement, base: StationBundle, live: StationBundle, lang: Lang,
-  current: () => boolean, take: (stop: CentralStop) => boolean, directory: (id: string) => void) {
+  current: () => boolean, take: (stop: CentralStop) => boolean, directory: (id: string, hit?: TenantHit) => void) {
   const { lines, stores } = await ikebukuroTrips(base, live);
   if (!current()) return;
   const t = (ja: string, en: string) => lang === "ja" ? ja : en;
@@ -32,7 +33,13 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   status.setAttribute("role", "status");
   const train = el("button", "", t("電車", "Trains")), shop = el("button", "", t("百貨店・商業施設", "Shopping"));
   tabs.append(train, shop);
-  modal.append(top, el("p", "cp-sub", t("出発　B1 JR 中央2改札外", "From B1 · Outside JR Central 2")), tabs, list, status);
+  const search = el("input", "cp-find");
+  search.type = "search";
+  search.placeholder = t("全館から店名・ブランドを探す", "Search all buildings for a shop or brand");
+  search.setAttribute("aria-label", search.placeholder);
+  const count = el("p", "cp-count");
+  count.setAttribute("role", "status");
+  modal.append(top, el("p", "cp-sub", t("出発　B1 JR 中央2改札外", "From B1 · Outside JR Central 2")), tabs, search, count, list, status);
   const walk = (to: CentralStop, paid = false) => {
     const b = el("button", "cp-go", to.label[lang] + "  →");
     b.dataset.stop = to.poiId;
@@ -68,6 +75,41 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
     list.replaceChildren();
     list.scrollTop = 0;
     status.textContent = "";
+    search.hidden = !retail;
+    count.textContent = "";
+    if (retail && foldQuery(search.value)) {
+      const matches = stores.flatMap(({ atlas }) => findTenants(atlas, search.value).map(hit => ({ atlas, hit })));
+      const n = matches.length;
+      count.textContent = n
+        ? t(`${n}件 · 掲載階を表示`, `${n} ${n === 1 ? "listing" : "listings"} · Select to see the floor guide`)
+        : t("該当する掲載がありません。", "No matching listings in these guides.");
+      let shown = 0;
+      const more = el("button", "cp-more", t("さらに表示", "Show more"));
+      const page = () => {
+        const first = shown, end = Math.min(n, first + 20);
+        for (; shown < end; shown++) {
+          const { atlas, hit } = matches[shown]!;
+          const button = el("button", "cp-hit");
+          const floor = rowTitle(atlas, hit.row, lang);
+          const paid = hit.tenant.paid ? t(" · 改札内", " · Inside gates") : "";
+          const zone = hit.tenant.zone ? " · " + hit.tenant.zone : "";
+          button.append(el("strong", "", atlasText(hit.tenant, lang)));
+          if (lang === "en" && hit.tenant.ja && hit.tenant.en && foldQuery(hit.tenant.ja) !== foldQuery(hit.tenant.en)) {
+            const sign = el("span", "cp-ja", hit.tenant.ja);
+            sign.lang = "ja";
+            button.append(sign);
+          }
+          button.append(el("small", "", atlasText(atlas.name, lang) + " · " + floor + zone + paid));
+          button.onclick = () => { modal.close(); if (current()) directory(atlas.id, hit); };
+          list.append(button);
+        }
+        if (shown < n) list.append(more);
+        if (first) (list.children[first] as HTMLElement).focus();
+      };
+      more.onclick = () => { more.remove(); page(); };
+      page();
+      return;
+    }
     if (retail) {
       for (const { name, id, approaches, levels } of stores) {
         const d = row(name[lang], levels.length + t("フロア", " floors"));
@@ -109,7 +151,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
             const item = el("li", ""), ja = el("span", "", sign.ja);
             ja.lang = "ja";
             item.append(ja);
-            if (lang === "en") item.append(el("small", "", sign.en));
+            if (lang === "en" && sign.en) item.append(el("small", "", sign.en));
             group.append(item);
           }
         }
@@ -118,6 +160,14 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   };
   train.onclick = () => show(false);
   shop.onclick = () => show(true);
+  search.oninput = () => { if (!search.hidden) show(true); };
+  search.onkeydown = e => {
+    if (e.key === "Escape" && search.value) {
+      e.preventDefault();
+      search.value = "";
+      show(true);
+    }
+  };
   show(false);
   modal.addEventListener("keydown", e => e.stopPropagation());
   modal.onclose = () => modal.remove();
