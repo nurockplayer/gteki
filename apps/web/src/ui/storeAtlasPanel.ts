@@ -154,6 +154,10 @@ export function atlasText(text: AtlasText, lang: AtlasLang): string {
   return (lang === "en" ? text.en || text.ja : text.ja || text.en).trim();
 }
 
+export function atlasZone(zone: string, lang: AtlasLang) {
+  return { text: STR[lang].zone(zone), title: STR[lang].zoneTitle(zone) };
+}
+
 const directory = (store: AtlasStore) => store.directoryFloors ?? store.floors;
 // A row the source names as the annex (Seibu's 別館). Entrance, gate and exit data describe the main building only.
 const isAnnex = (f: AtlasDirectoryFloor) => /^別館/u.test(f.label.ja) || /^Annex\b/i.test(f.label.en);
@@ -1044,8 +1048,9 @@ export class StoreAtlasPanel {
     }
     const t = STR[this.lang];
     if (tenant.zone) {
-      const zone = el("span", "atlas-zone", t.zone(tenant.zone));
-      zone.title = t.zoneTitle(tenant.zone);
+      const { text, title } = atlasZone(tenant.zone, this.lang);
+      const zone = el("span", "atlas-zone", text);
+      zone.title = title;
       name.append(zone);
     }
     if (tenant.paid) name.append(el("span", "atlas-paid", t.paid));

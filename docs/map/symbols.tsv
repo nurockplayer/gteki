@@ -1108,6 +1108,7 @@ StoreAtlasPanel	class	apps/web/src/ui/storeAtlasPanel.ts
 StoreAtlasPanelOptions	interface	apps/web/src/ui/storeAtlasPanel.ts
 TenantHit	type	apps/web/src/ui/storeAtlasPanel.ts
 atlasText	function	apps/web/src/ui/storeAtlasPanel.ts
+atlasZone	function	apps/web/src/ui/storeAtlasPanel.ts
 defaultLevel	function	apps/web/src/ui/storeAtlasPanel.ts
 findTenants	function	apps/web/src/ui/storeAtlasPanel.ts
 foldQuery	function	apps/web/src/ui/storeAtlasPanel.ts

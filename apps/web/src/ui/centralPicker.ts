@@ -4,7 +4,7 @@ import type { StationBundle } from "@gteki/schema";
 import type { Lang } from "../i18n.ts";
 import type { CentralStop } from "./centralWalk.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
-import { atlasText, findTenants, foldQuery, rowTitle, type TenantHit } from "./storeAtlasPanel.ts";
+import { atlasText, atlasZone, findTenants, foldQuery, rowTitle, type TenantHit } from "./storeAtlasPanel.ts";
 import "./centralPicker.css";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") => {
@@ -35,6 +35,8 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   tabs.append(train, shop);
   const search = el("input", "cp-find");
   search.type = "search";
+  search.autocomplete = "off";
+  search.spellcheck = false;
   search.placeholder = t("全館から店名・ブランドを探す", "Search all buildings for a shop or brand");
   search.setAttribute("aria-label", search.placeholder);
   const count = el("p", "cp-count");
@@ -92,14 +94,16 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
           const button = el("button", "cp-hit");
           const floor = rowTitle(atlas, hit.row, lang);
           const paid = hit.tenant.paid ? t(" · 改札内", " · Inside gates") : "";
-          const zone = hit.tenant.zone ? " · " + hit.tenant.zone : "";
+          const zone = hit.tenant.zone ? atlasZone(hit.tenant.zone, lang) : null;
           button.append(el("strong", "", atlasText(hit.tenant, lang)));
           if (lang === "en" && hit.tenant.ja && hit.tenant.en && foldQuery(hit.tenant.ja) !== foldQuery(hit.tenant.en)) {
             const sign = el("span", "cp-ja", hit.tenant.ja);
             sign.lang = "ja";
             button.append(sign);
           }
-          button.append(el("small", "", atlasText(atlas.name, lang) + " · " + floor + zone + paid));
+          const detail = el("small", "", atlasText(atlas.name, lang) + " · " + floor + (zone ? " · " + zone.text : "") + paid);
+          if (zone) detail.title = zone.title;
+          button.append(detail);
           button.onclick = () => { modal.close(); if (current()) directory(atlas.id, hit); };
           list.append(button);
         }
@@ -162,7 +166,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   shop.onclick = () => show(true);
   search.oninput = () => { if (!search.hidden) show(true); };
   search.onkeydown = e => {
-    if (e.key === "Escape" && search.value) {
+    if (e.key === "Escape" && search.value && !e.isComposing) {
       e.preventDefault();
       search.value = "";
       show(true);

@@ -55,6 +55,12 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await choose.getByRole("button", { name: "Shopping" }).click();
   await expect(choose.locator("[data-store]")).toHaveCount(6);
   const search = choose.locator(".cp-find");
+  await search.fill("Timberland");
+  await expect(choose.locator(".cp-hit").filter({ hasText: "Dir. no. 001" })).toHaveCount(1);
+  await search.dispatchEvent("keydown", { key: "Escape", isComposing: true });
+  await expect(search).toHaveValue("Timberland");
+  await search.press("Escape");
+  await expect(choose.locator("[data-store]")).toHaveCount(6);
   await search.fill("ＳｔａｒＢｕｃｋｓ");
   await expect(choose.locator(".cp-hit")).toHaveCount(3);
   await search.fill("無印良品");
