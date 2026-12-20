@@ -1,6 +1,7 @@
 /** A walk between two points outside the paid area never taps in at one gate and out at another (#2255 A10). */
 import { describe, expect, it } from "vitest";
-import { createRouter, DEFAULT_PROFILE } from "@gteki/navigation";
+import { createRouter, DEFAULT_PROFILE, type RouteProfile } from "@gteki/navigation";
+import { nodeSides } from "../../../packages/navigation/src/fareState.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 
 const { bundle } = loadShinjukuBundle();
@@ -64,5 +65,28 @@ describe("Shinjuku public fare regression", () => {
         else refused.push(`${from}→${to}`);
       }
     expect(refused.sort()).toEqual(expected);
+  });
+  it("never sends a paid start out of Toei's paid area and back in while an inside route exists (#2259 REENTRY)", () => {
+    // Ticketed: every paid node to every POI with a paid connector. Measured 113 such routes on 4ae2ca236 before the fix.
+    // Step-free: 30 routes still go out and back in, because no step-free inside route exists; those stay allowed.
+    const inside = createRouter({ ...bundle, edges: bundle.edges.filter((e) => !(e.crossesFareBoundary === true || e.mode === "gate")) });
+    const sides = nodeSides(bundle.edges, () => true);
+    const paidNodes = [...sides].filter(([, side]) => side === true).map(([id]) => id);
+    const paidPois = bundle.pois.filter((p) => p.connectorNodeIds.some((n) => sides.get(n) === true));
+    const crossings = (edgeIds: string[]) => edgeIds.filter((id) => edges.get(id)!.accessEvidence !== null && edges.get(id)!.crossesFareBoundary === true).length;
+    const reentries = (profile: RouteProfile) => {
+      const found: string[] = [];
+      for (const from of paidNodes)
+        for (const p of paidPois) {
+          if (p.connectorNodeIds.includes(from)) continue;
+          const r = router.route(from, p.connectorNodeIds, profile);
+          if (r.ok && crossings(r.steps.map((s) => s.edgeId)) >= 2) found.push(`${from}→${p.id}${inside.route(from, p.connectorNodeIds, profile).ok ? " (inside route exists)" : ""}`);
+        }
+      return found;
+    };
+    expect(reentries({ fare: "ticketed", stepFree: false })).toEqual([]);
+    const stepFree = reentries({ fare: "ticketed", stepFree: true });
+    expect(stepFree).toHaveLength(30);
+    expect(stepFree.filter((r) => r.endsWith("(inside route exists)"))).toEqual([]);
   });
 });

@@ -12,10 +12,21 @@ export type FareSide = boolean | null;
 export interface FareState {
   side: FareSide;
   entered: boolean;
+  /**
+   * The operator whose paid area a paid start left through a boundary (#2259 REENTRY), tracked by strict searches only
+   * (null otherwise): leaving voids the ticket, so walking back into that operator's paid area is not a way round.
+   */
+  left: string | null;
+}
+
+/** Operators on both ends of a traversal (their floors'); passed to `fareStep` only by a strict search. */
+export interface FareOperators {
+  from: string | null;
+  to: string | null;
 }
 
 /** The state of a route that never tracks fares (unpaid_only, or a bundle without an evidenced boundary). */
-export const NO_FARE_STATE: FareState = { side: null, entered: false };
+export const NO_FARE_STATE: FareState = { side: null, entered: false, left: null };
 
 /** Stable discriminant on a `no_path` whose only routes enter the paid area and leave it again. */
 export const FARE_PASS_THROUGH = "fare_pass_through" as const;
@@ -52,18 +63,31 @@ export function nodeSides(edges: readonly Edge[], usable: (edge: Edge) => boolea
  * carries over a known non-crossing and is otherwise UNKNOWN; a paid walk alone never counts as entering. On a boundary,
  * an UNKNOWN side on either end is read as the opposite of the known one (two crossings around a gate-only landing are
  * in, then out); with both UNKNOWN nothing is decided. Known paid→paid (transfer) and unpaid→unpaid crossings keep the
- * state; leaving from a paid start, or between two entries (paid→unpaid→paid), stays allowed.
+ * state; leaving from a paid start, or between two entries (paid→unpaid→paid), stays allowed. Strict (`ops` given): a
+ * paid start that left records the operator, and entering that same operator's paid area again is refused; another
+ * operator's (a true transfer) stays allowed.
  */
-export function fareStep(s: FareState, edge: Edge, to: FareSide | undefined): FareState | null {
+export function fareStep(s: FareState, edge: Edge, to: FareSide | undefined, ops?: FareOperators): FareState | null {
   if (!crossesBoundary(edge)) {
     const side = to ?? sideVote(edge) ?? (edge.accessEvidence !== null && edge.crossesFareBoundary === false ? s.side : null);
-    return side === s.side ? s : { side, entered: s.entered };
+    return side === s.side ? s : { ...s, side };
   }
   const before = s.side ?? (to == null ? null : !to);
   const after = to ?? (s.side === null ? null : !s.side);
-  if (before === true && after === false) return s.entered ? null : { side: false, entered: false };
-  return { side: after, entered: s.entered || (before === false && after === true) };
+  if (before === true && after === false) return s.entered ? null : { side: false, entered: false, left: ops ? s.left ?? ops.from : null };
+  const entering = before === false && after === true;
+  if (entering && ops && s.left !== null && s.left === ops.to) return null;
+  return { side: after, entered: s.entered || entering, left: s.left };
 }
 
-/** `x` can do whatever `y` can: same side, and `x` entered only if `y` did. */
-export const fareCovers = (x: FareState, y: FareState): boolean => x.side === y.side && (!x.entered || y.entered);
+/** `x` can do whatever `y` can: same side, `x` entered only if `y` did, and `x` left an operator only if `y` left the same. */
+export const fareCovers = (x: FareState, y: FareState): boolean =>
+  x.side === y.side && (!x.entered || y.entered) && (x.left === null || x.left === y.left);
+
+/** Untimed best-cost keys of every state that covers `fare` (itself first). */
+export const fareCoverKeys = (nodeId: string, fare: FareState): string[] => {
+  const keys: string[] = [];
+  for (const entered of fare.entered ? [true, false] : [false])
+    for (const left of fare.left === null ? [null] : [fare.left, null]) keys.push(`${nodeId}|${fare.side}|${entered}|${left}`);
+  return keys;
+};
