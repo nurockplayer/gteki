@@ -13,6 +13,8 @@ Read this first, then open the note for your area, then open exactly the files a
 
 ## Areas
 
+- Ikebukuro Central 2 round trips and the train and shopping directory (2026-12-21 JST) · `apps/web/src/ui/centralPicker.ts`, `apps/web/src/ui/centralWalk.ts` · [[web-ui]], [[ikebukuro-rail]], [[depato-interior]]
+
 One line per area: what it owns · where it lives · its note. "no note yet" means the owning lead hasn't written one.
 
 ### Repo root

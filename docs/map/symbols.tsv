@@ -482,6 +482,7 @@ LOOK_PITCH	const	apps/web/src/explorer/identityFraming.ts
 MAX_NAME_HEIGHT_NDC	const	apps/web/src/explorer/identityFraming.ts
 NdcRect	interface	apps/web/src/explorer/identityFraming.ts
 identityFraming	function	apps/web/src/explorer/identityFraming.ts
+buildMetroIsland	function	apps/web/src/explorer/ikebukuroMetro.ts
 Input	class	apps/web/src/explorer/input.ts
 BUTTON_SELECTOR	const	apps/web/src/explorer/inputGuard.ts
 ClosestLike	interface	apps/web/src/explorer/inputGuard.ts
@@ -947,6 +948,9 @@ FrameReadiness	class	apps/web/src/ui/bootCard.ts
 bootProgress	function	apps/web/src/ui/bootCard.ts
 CATEGORY_ORDER	const	apps/web/src/ui/categoryFilter.ts
 categoriesIn	function	apps/web/src/ui/categoryFilter.ts
+centralPicker	function	apps/web/src/ui/centralPicker.ts
+CentralStop	type	apps/web/src/ui/centralWalk.ts
+planCentralWalk	function	apps/web/src/ui/centralWalk.ts
 AriaAttrs	type	apps/web/src/ui/combobox.ts
 COMBO_CLOSED	const	apps/web/src/ui/combobox.ts
 ComboOutcome	interface	apps/web/src/ui/combobox.ts
@@ -990,6 +994,7 @@ HudIcon	type	apps/web/src/ui/hudIcons.ts
 hudIcon	function	apps/web/src/ui/hudIcons.ts
 StationIdentityView	class	apps/web/src/ui/identityCard.ts
 identityNamesOf	function	apps/web/src/ui/identityCard.ts
+ikebukuroTrips	function	apps/web/src/ui/ikebukuroTrips.ts
 InteractionPrompt	class	apps/web/src/ui/interactionPrompt.ts
 nodeLabel	function	apps/web/src/ui/labels.ts
 poiLabel	function	apps/web/src/ui/labels.ts
@@ -1044,6 +1049,7 @@ isUnlocatedShop	function	apps/web/src/ui/noRouteText.ts
 noRouteText	function	apps/web/src/ui/noRouteText.ts
 poiNoteText	function	apps/web/src/ui/noRouteText.ts
 PanelFold	class	apps/web/src/ui/panelFold.ts
+platformRoom	function	apps/web/src/ui/platformRoom.ts
 WalkKeyEventLike	interface	apps/web/src/ui/railKeyGuard.ts
 shouldHandleGuideKey	function	apps/web/src/ui/railKeyGuard.ts
 swallowBackgroundWalkKey	function	apps/web/src/ui/railKeyGuard.ts

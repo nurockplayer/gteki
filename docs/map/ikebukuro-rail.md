@@ -5,6 +5,10 @@ updated: 2026-11-28 JST
 ---
 # Ikebukuro rail preview
 
+Central 2 (2026-12-21 JST). The preview offers a ticketed walk to eight JR faces only. It requires a single Central 2 fare crossing and the loaded geometry to support the full walk. The unpaid bake ends at the gates. The added JR leg uses the lane edges, swept against ground, walls and colliders every 25 cm or less. Both the JR geometry and in-scene distances are illustrative. The public routes and default station graph are unchanged.
+
+`apps/web/src/ui/platformRoom.ts` loads an independent eye-level scene on request. `apps/web/src/explorer/ikebukuroMetro.ts` draws three island models with the six faces from the line data. Local dimensions, sides, doors, pillars and finishes are illustrations. These scenes supply no station positions, routes, transfers or boarding permission.
+
 `stations/ikebukuro/gteki/scene.ts` applies the rail bundle after the department-store pilot when the web registry loads `?next=1`. Each `stations/ikebukuro/data/rail/<lane>.json` with a matching `stations/ikebukuro/scene/rail/<lane>.ts` contributes floors, graph edges and paid platform POIs. Lane identifiers must be unique across the station. A public gate with a routable POI uses its first connector node. Unplaced endpoints and platforms stay out of routing. For positioned gates, set `level` or match a level's elevation. Use `waypoints` for intermediate nodes and `via` for bends between nodes, in station ENU.
 
 Ikebukuro and Shinjuku share the lane schema, filename matching and chunk lifecycle in `packages/scene-api/src/rail-registry.ts`. The scene module's default builder receives the context, lane data and base scene. It returns a root, walkable meshes, optional colliders and camera blockers, and a disposer. In Ikebukuro the registry loads the chunk when the walker comes within 12 m of a lane node. The explorer generates the public seam to North Gate with the existing concourse and uses the lane's walkable meshes for the rest of the JR extension.

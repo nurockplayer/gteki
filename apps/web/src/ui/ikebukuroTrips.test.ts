@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+import { expect, it } from "vitest";
+import { parseStationFiles } from "@gteki/schema";
+import { createRouter, type RouteProfile } from "@gteki/navigation";
+import manifest from "../../../../stations/ikebukuro/gteki/station.json";
+import graph from "../../../../stations/ikebukuro/gteki/graph.json";
+import pois from "../../../../stations/ikebukuro/gteki/pois.json";
+import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
+import { navmeshPaths, previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
+import { ikebukuroTrips } from "./ikebukuroTrips.ts";
+import { planCentralWalk } from "./centralWalk.ts";
+
+const parsed = parseStationFiles(manifest, graph, pois, tenants);
+if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
+const base = parsed.bundle, bundle = await previewBundle(base), router = createRouter(bundle);
+const { lines, stores } = await ikebukuroTrips(base, bundle);
+const faces = lines.flatMap(l => l.faces);
+const publicStops = [...lines, ...stores].flatMap(l => l.approaches);
+const profile: RouteProfile = { fare: "ticketed", stepFree: false };
+const nav = await navmeshPaths();
+const scene = {
+  navmeshRoutePaths: () => nav, connectorRoutePaths: () => new Map(),
+  previewWalkLeg: (_start: import("@gteki/navigation").PolylinePoint, path: readonly import("@gteki/navigation").PolylinePoint[]) => path.slice(),
+};
+const plan = (id: string, back = false, options = profile) => planCentralWalk(bundle, router, options, id, back, scene);
+
+it("keeps every platform face visible but separates illustrated paid access from missing coordinates", () => {
+  expect(lines.map(l => l.code).sort()).toEqual(["F09", "JA12", "JS21", "JY13", "M25", "SI01", "TJ01", "Y09"]);
+  expect(faces).toHaveLength(27);
+  expect(new Set(faces.map(f => f.id)).size).toBe(27);
+  expect(faces.filter(f => f.poiId).map(f => f.poiId).sort()).toEqual(Array.from({length: 8}, (_, i) => "jr-platform-" + (i+1)));
+  expect(faces.filter(f => f.label.en.includes("Alighting only")).map(f => f.id)).toEqual(["seibu-platform-1", "seibu-platform-4", "seibu-platform-6"]);
+  expect(faces.find(f => f.id === "tobu-tj-platform-5")?.label.en).toContain("TJ Liner");
+  expect(faces.find(f => f.id === "metro-f09-platform-5")?.label.en).toContain("Shibuya");
+  expect(lines.find(l => l.code === "TJ01")!.approaches[0]?.label.en).toContain("Passage");
+});
+
+it("matches the public handoffs and never treats the preview sidewalks as public routes", () => {
+  const ids = (id: string) => stores.find(s => s.id === id)!.approaches.map(a => a.poiId).sort();
+  expect(stores).toHaveLength(6);
+  expect(ids("ikebukuro-parco")).toEqual(["exit-22"]);
+  expect(ids("ikebukuro-pparco")).toEqual(["exit-22"]);
+  expect(ids("esola-ikebukuro")).toEqual(["exit-4", "jr-south-gate"]);
+  expect(ids("tobu-ikebukuro")).toEqual(["jr-central-gate-1", "jr-central-gate-2", "jr-north-gate", "jr-south-gate"]);
+  for (const id of ["seibu-ikebukuro", "lumine-ikebukuro"]) expect(ids(id)).toEqual(["jr-south-gate"]);
+});
+
+it("routes every offered stop both ways, respecting ticket, hours and access restrictions", () => {
+  const ids = new Set([...publicStops.map(s => s.poiId), "exit-35", ...faces.flatMap(f => f.poiId ?? [])]);
+  for (const id of ids) {
+    const paid = id.startsWith("jr-platform-");
+    const out = plan(id), back = plan(id, true);
+    for (const trip of [out, back]) {
+      expect(trip, id).not.toBeNull();
+      expect(trip!.route.steps.filter(s => s.mode === "gate"), id).toHaveLength(paid ? 1 : 0);
+      expect(trip!.route.profile.fare).toBe(paid ? "ticketed" : "unpaid_only");
+      expect(trip!.points.every(p => !p.sceneGap && !p.suspectPolyline)).toBe(true);
+    }
+    // Baked ground heights are in centimetres, while graph coordinates include millimetres.
+    const end = out!.points.at(-1)!, target = bundle.nodes.find(n => n.id === back!.route.nodeIds[0])!.position;
+    // Exit 35's baked landing is inset from the source anchor at the street edge.
+    if (id === "exit-35") expect(end).toMatchObject({ x: 153.85, y: 18.62, z: 31.27 });
+    else expect(end).toMatchObject({ x: target.x, y: target.y });
+    expect(end.z).toBeCloseTo(target.z!, 2);
+    expect(back!.points[0]).toMatchObject({ x: end.x, y: end.y, z: end.z });
+    expect(out!.points[0]).toMatchObject({ x: -14, y: 70.2, z: 27.91 });
+    expect(back!.points.at(-1)).toMatchObject({ x: -14, y: 70.2, z: 27.91 });
+    if (paid) expect(plan(id, false, { ...profile, fare: "unpaid_only" })).toBeNull();
+    expect(plan(id, false, { ...profile, hours: "require_known" })).toBeNull();
+  }
+  expect(plan("exit-35", false, { ...profile, stepFree: true })).toBeNull();
+  expect(plan("metro-m25-platform-1")).toBeNull();
+  expect(plan("shop-ikb-parco")).toBeNull();
+});
+
+it("rejects missing public paths and a blocked or unbuilt JR leg", () => {
+  const face = "jr-platform-6";
+  expect(planCentralWalk(bundle, router, profile, face, false, { ...scene, previewWalkLeg: () => null })).toBeNull();
+  expect(planCentralWalk(bundle, router, profile, face, true, {
+    ...scene, navmeshRoutePaths: () => ({ ...nav!, edges: {} }),
+  })).toBeNull();
+});
