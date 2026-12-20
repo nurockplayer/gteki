@@ -109,6 +109,7 @@ export function buildLiveScene(options: LiveSceneOptions): LiveScene {
   prepareRayTrees(originalTargets.ground);
   const connectors = buildConnectors(bundle, traversable, {
     hasFloor, nearMesh: sceneMeshProbe([root]), envMap: options.envMap ?? null,
+    joinedStairRailEdge: root.userData.joinedStairRailEdge,
     visuallyModelled: new Set<string>(root.userData.modelledStairEdges),
     physicallyModelled: new Set<string>(root.userData.modelledStairCollisionEdges),
     liftDoorApproaches: root.userData.liftDoorApproaches ?? [],

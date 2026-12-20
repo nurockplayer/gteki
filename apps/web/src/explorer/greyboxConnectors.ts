@@ -285,7 +285,7 @@ export interface LiftDoorApproachHint { edgeId: string; from: string; to: string
  * on instead, all station ENU. Only the rides move; the shaft, its doors, walls, stop squares and car keep the centroid.
  */
 export interface LiftRideAxisHint { edgeIds: readonly string[]; nodeIds: readonly string[]; centre: { x: number; y: number }; ride: { x: number; y: number } }
-export interface ConnectorScope { hasFloor: (p: V3) => boolean; nearMesh: (p: THREE.Vector3, radius: number) => boolean; envMap?: THREE.Texture | null; visuallyModelled?: ReadonlySet<string>; physicallyModelled?: ReadonlySet<string>; liftDoorApproaches?: readonly LiftDoorApproachHint[]; liftRideAxes?: readonly LiftRideAxisHint[] }
+export interface ConnectorScope { hasFloor: (p: V3) => boolean; nearMesh: (p: THREE.Vector3, radius: number) => boolean; envMap?: THREE.Texture | null; joinedStairRailEdge?: string; visuallyModelled?: ReadonlySet<string>; physicallyModelled?: ReadonlySet<string>; liftDoorApproaches?: readonly LiftDoorApproachHint[]; liftRideAxes?: readonly LiftRideAxisHint[] }
 
 function meshFor(parts: readonly ConnectorPart[], material: THREE.Material | THREE.Material[]): THREE.Mesh {
   const materialIndex = (p: ConnectorPart) => p.material === "lampOk" ? 1 : p.material === "lampNo" ? 2 : 0;
@@ -967,7 +967,7 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
     const parts: ConnectorPart[] = [];
     const edgePath: THREE.Vector3[] = [];
     let edgeOmitted = 0;
-    const eastHall = edge.id === "e_hall_stair_top__e_hall_stair_foot" && points.length === 4;
+    const eastHall = edge.id === scope.joinedStairRailEdge && edge.mode === "stairs" && points.length === 4;
     if (eastHall) eastHallRails(parts, points[1]!, points[2]!, points[3]!, halfWidth);
     for (let i = 1; i < points.length; i++) {
       const from = points[i - 1]!, to = points[i]!;
