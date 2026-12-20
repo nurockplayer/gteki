@@ -29,9 +29,18 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   // renderer.render submits work. Capture the composited frame before closing
   // its WebGL context, especially on the software renderer used in CI.
   await page.screenshot({ path: info.outputPath("M25-platform.png"), timeout: 60_000 });
+  // Observe after the room's own handler, before a deferred native close can
+  // mask a missing synchronous dismissal. The Back click bubbles to the room.
+  const dismissal = await page.locator(".platform-room").evaluateHandle((room, event) => {
+    const result = { detached: false };
+    room.addEventListener(event, () => { result.detached = !room.isConnected; }, { once: true });
+    return result;
+  }, info.project.use.isMobile ? "click" : "cancel");
   if (info.project.use.isMobile) await page.locator(".platform-room header button").click();
   else await page.keyboard.press("Escape");
   await expect(page.locator(".platform-room")).toHaveCount(0);
+  expect(await dismissal.jsonValue()).toEqual({ detached: true });
+  await dismissal.dispose();
   expect(await hooks.avatar(page)).toEqual(origin);
   await choose.locator('[data-line="JY13"] summary').click();
   await choose.locator('[data-stop="jr-platform-6"]').click();
