@@ -753,12 +753,13 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
         }
         return end.limited ? workLimit() : exhausted(end.horizon);
       };
-      // Only a paid start can leave and come back.
-      if (fareAware && starts.some((id) => sides.get(id) === true)) {
+      // Only a start that may stand in or walk onto the paid area (side paid or UNKNOWN) can leave and come back. Only a
+      // proven no_path falls back; an inconclusive strict search (search_limit) stays UNKNOWN rather than re-entering.
+      if (fareAware && starts.some((id) => sides.get(id) !== false)) {
         strict = true;
         const first = run();
         strict = false;
-        if (first.ok) return first;
+        if (first.ok || first.reason !== "no_path") return first;
       }
       return run();
     },
