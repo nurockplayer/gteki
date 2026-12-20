@@ -135,6 +135,9 @@ describe("upper exhibit halls: gating and source", () => {
 
   it("refuses every other store, level, alias and key", () => {
     const yes = new Set(CASES.map(([id, level]) => `${id} ${level}`));
+    for (let n = 2; n <= 7; n++) yes.add(`seibu-ikebukuro ${n}F`);
+    for (const wing of ["ikebukuro-parco", "ikebukuro-pparco"])
+      for (let n = 2; n <= 8; n++) yes.add(`${wing} ${n}F`);
     for (const store of floorData.stores) for (const level of [...new Set(store.floors.map(f => f.level))]) {
       expect(upperGalleryPlan(store.id, level) !== null, `${store.id} ${level}`).toBe(yes.has(`${store.id} ${level}`));
     }
@@ -142,8 +145,8 @@ describe("upper exhibit halls: gating and source", () => {
       ["esola-ikebukuro", "9F"], ["esola-ikebukuro", "1F"], ["esola-ikebukuro", "B1"], ["lumine-ikebukuro", "1F"], ["lumine-ikebukuro", "B1"],
       ["lumine-ikebukuro", "11F"], ["lumine-ikebukuro", "RF"], ["lumine-ikebukuro", "2f"], ["lumine-ikebukuro", " 2F"], ["lumine-ikebukuro", "２F"],
       ["lumine-ikebukuro", "F2"], ["lumine-ikebukuro", "02F"], ["lumine-ikebukuro", "2"], ["lumine-ikebukuro", ""], ["lumine", "2F"], ["esola", "2F"],
-      ["LUMINE-IKEBUKURO", "2F"], ["lumine-ikebukuro ", "2F"], ["shop-ikb-lumine", "2F"], ["lumine-est-shinjuku", "2F"], ["seibu-ikebukuro", "2F"],
-      ["tobu-ikebukuro", "2F"], ["ikebukuro-parco", "2F"], ["__proto__", "2F"], ["lumine-ikebukuro", "__proto__"], ["constructor", "2F"],
+      ["LUMINE-IKEBUKURO", "2F"], ["lumine-ikebukuro ", "2F"], ["shop-ikb-lumine", "2F"], ["lumine-est-shinjuku", "2F"], ["seibu-ikebukuro", "8F"],
+      ["tobu-ikebukuro", "2F"], ["ikebukuro-parco", "M2F"], ["ikebukuro-pparco", "9F"], ["__proto__", "2F"], ["lumine-ikebukuro", "__proto__"], ["constructor", "2F"],
       ["lumine-ikebukuro", "toString"], ["hasOwnProperty", "hasOwnProperty"],
     ];
     for (const [id, level] of refused) expect(upperGalleryPlan(id, level), `${id} ${level}`).toBeNull();

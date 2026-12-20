@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+import { expect, test } from "@playwright/test";
+import { hooks, watch } from "../lib/gteki.ts";
+
+test.use({ trace: "off", video: "off" });
+
+test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phone", async ({ page }) => {
+  const diagnostics = watch(page);
+  await page.goto("/?station=ikebukuro&next=1&lang=en");
+  const open = page.locator(".central-open"), choose = page.locator(".central-picker");
+  await expect(open).toBeVisible({ timeout: 150_000 });
+  await expect(page.locator(".boot-card")).toBeHidden({ timeout: 90_000 });
+  const origin = await hooks.avatar(page);
+  expect(origin).toMatchObject({ x: -14, y: 70.2 });
+  // The same fixed 60 Hz simulation used by QA. No seeks or avatar placement.
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  await open.click();
+  await expect(choose.locator("[data-line]")).toHaveCount(8);
+  await choose.locator('[data-line="M25"] summary').click();
+  await expect(choose.locator('[data-line="M25"] .cp-go')).toHaveCount(0);
+  await choose.locator('[data-line="M25"] .cp-atlas').click();
+  await expect(page.locator(".platform-view canvas")).toBeVisible();
+  await page.locator(".platform-room header button").click();
+  await expect(page.locator(".platform-room")).toHaveCount(0);
+  expect(await hooks.avatar(page)).toEqual(origin);
+  await choose.locator('[data-line="JY13"] summary').click();
+  await choose.locator('[data-stop="jr-platform-6"]').click();
+  await expect(page.locator(".exit35-note")).toContainText("Ticket required");
+  const action = page.locator(".exit35-action");
+  const advance = async (target: string) => {
+    const cues: string[] = [];
+    for (let i = 0; i < 10 && await action.textContent() !== target; i++) {
+      await hooks.simulate(page, 6);
+      cues.push(await page.locator(".exit35-cue").innerText());
+    }
+    const returning = target === "Go again";
+    expect(cues).toContain(returning ? "Take the stairs down ↓" : "Take the stairs up ↑");
+    expect(cues).not.toContain(returning ? "Take the stairs up ↑" : "Take the stairs down ↓");
+    await expect(action).toHaveText(target);
+  };
+  await advance("Return to Central 2");
+  const platform = await hooks.avatar(page);
+  expect(platform.z).toBeCloseTo(32.21, 1);
+  await action.click();
+  await advance("Go again");
+  const returned = await hooks.avatar(page);
+  expect(Math.hypot(returned.x-origin.x, returned.y-origin.y, returned.z-origin.z)).toBeLessThan(.1);
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "Shopping" }).click();
+  await expect(choose.locator("[data-store]")).toHaveCount(6);
+  const esola = choose.locator('[data-store="esola-ikebukuro"]');
+  await esola.locator("summary").click();
+  await expect(esola.locator('[data-stop="exit-4"]')).toContainText("B1 stair foot");
+  await expect(esola.locator('[data-stop="exit-15"]')).toHaveCount(0);
+  await esola.locator(".cp-atlas").click();
+  await expect(page.locator(".atlas-store")).toHaveValue("esola-ikebukuro");
+  await page.locator(".atlas-close").click();
+  await expect(page.locator(".exit35-more")).toBeVisible();
+  expect(await hooks.avatar(page)).toEqual(returned);
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "Shopping" }).click();
+  await esola.locator("summary").click();
+  await esola.locator('[data-stop="exit-4"]').click();
+  await expect(page.locator(".exit35-label")).toContainText("B1 stair foot");
+  await expect(page.locator(".exit35-note")).not.toContainText("Ticket required");
+  for (let i = 0; i < 12 && await action.textContent() !== "Return to Central 2"; i++) await hooks.simulate(page, 6);
+  await expect(action).toHaveText("Return to Central 2");
+  const stairFoot = await hooks.avatar(page);
+  expect(stairFoot).toMatchObject({ x: -121, y: -42.5 });
+  await page.locator(".exit35-more").click();
+  await expect(page.locator(".atlas-store")).toHaveValue("esola-ikebukuro");
+  await page.locator(".atlas-close").click();
+  await expect(action).toHaveText("Return to Central 2");
+  expect(await hooks.avatar(page)).toEqual(stairFoot);
+  expect(diagnostics.pageErrors).toEqual([]);
+});

@@ -1,0 +1,22 @@
+# Ikebukuro delivery
+
+Updated 2026-12-21 JST. Begin at `?station=ikebukuro&next=1&lang=en`. Maintain one playable journey through Central 2 across changes. The standard station and the opt-in illustration have separate access rules.
+
+## Work in parallel
+
+- **Antigravity** checks one proposed connection against the operator, the dated directory and georeferenced station surfaces. Record the URLs, read dates with zones, floor, paid side, uncertainty and contradicting observations. A diagram alone cannot establish an ENU coordinate.
+- **Codex** owns integration. Give each builder one geometry or UI area with its paired tests. Keep one writer per branch. Build the full trip before polishing individual meshes. Test on the public side and through each permitted gate in both directions.
+- **Claude** reviews the candidate commit independently. Try a missing floor, a closed gate, a blocked return and a repeated annex label. Cite the affected line and a way to reproduce each finding. Recheck the changed commit after fixes.
+
+Every lane hands back the exact scope, tests run, evidence, uncertainties and remaining work. Start the draft PR while development continues. The public PR runs root, GIS, licensing and desktop and phone browser checks. Review the latest head before merging. After deployment compare the production version with the merge commit and exercise the release URL. Never publish credentials, scratch logs or licensed raw imagery.
+
+## What can move into navigation
+
+| Connection | What is available | Evidence needed to go further |
+| --- | --- | --- |
+| JR Central 2 to platforms 1–8 | Ticketed preview with swept ground and body clearance | Surveyed platform approaches and paid-side alignment for real directions |
+| Tobu, Seibu and Metro | Separate platform illustrations. Public guidance toward Tobu stops in Central Passage | Operator gate identity tied to the public floor, paid boundary, accessible link, rail floor and a continuous measured path |
+| Department stores | Six directories and selected 3D rooms. Guidance ends at the named exit or gate | Identified entrance, opening state and floor connection. Keep guide order separate from shop coordinates |
+| Missing store coverage | PARCO M2F, Esola 9F and Seibu annex remain directory entries | Mezzanine envelope, complete tenant row or wing-specific geometry respectively |
+
+Run the fast Ikebukuro checks in the root workflow before treating an area as covered. The browser job additionally walks from Central 2 to Yamanote 6 and back, verifies boarding warnings and checks shopping at the Exit 4 stair foot. Verify the actual sightlines and movement on both viewport sizes, then compare timings on the same renderer. A diagram, isolated room or camera cut cannot count as a through walk. Record gaps explicitly and continue an independent area when evidence is missing.

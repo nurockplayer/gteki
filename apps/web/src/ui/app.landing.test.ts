@@ -141,6 +141,10 @@ describe("first-screen HUD", () => {
     action.click();
     walk.update();
     expect($(root, ".exit35-cue").textContent).toContain("No route");
+    actor.avatarEnu = { ...out.at(-1)!, x: exit.x + .25 };
+    walk.update();
+    expect($(root, ".exit35-cue").textContent).not.toContain("No route");
+    actor.avatarEnu = out.at(-1);
     expect(startGuide).toHaveBeenCalledOnce();
     actor.previewWalkLeg.mockReturnValueOnce(null);
     action.click();

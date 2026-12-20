@@ -487,13 +487,13 @@ export class StoreAtlasPanel {
   setError(): void { this.state = "error"; this.access = null; this.render(); }
 
   /** Show the loaded stores and select the first one at its default floor (which notifies onSelect). */
-  setStores(stores: readonly AtlasStore[]): void {
+  setStores(stores: readonly AtlasStore[], initialStore?: string): void {
     this.stores = stores;
     this.access = null;
     this.state = stores.length ? "ready" : "empty";
     this.storeId = null;
     this.render();
-    if (stores[0]) this.chooseStore(stores[0].id);
+    if (stores[0]) this.chooseStore(stores.find(s => s.id === initialStore)?.id ?? stores[0].id);
   }
 
   /** The current selection (for tests and the shell's QA hook). */

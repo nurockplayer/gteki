@@ -4,6 +4,7 @@ import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Box3, Vector3 } from "three";
+import { planCentralWalk, type CentralStop } from "./centralWalk.ts";
 import { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { R } from "../explorer/geometry.ts";
@@ -76,6 +77,9 @@ type AtlasSession = {
   generation: number;
   station: LoadedStation;
   opener: HTMLElement | null;
+  initialStore?: string;
+  /** A Central 2 trip paused at its destination while the visitor browses. */
+  parkedWalk?: Exit35Walk;
   panel: StoreAtlasPanel | null;
   view: ReturnType<typeof import("../explorer/storeAtlasView.ts").mountStoreAtlas> | null;
   /** The loaded stores, as handed to the panel (empty until they arrive). */
@@ -679,9 +683,15 @@ export class App {
       auto.onclick = () => this.beginExitWalk(true);
       free.onclick = () => this.beginExitWalk(false);
       entry.append(auto, free);
-      cold.append(entry);
+      const trips = el("button", "central-open");
+      trips.type = "button";
+      trips.onclick = () => void this.openCentralPicker(trips);
+      const secondary = el("div", "central-choices");
+      secondary.append(trips, search);
+      cold.append(entry, secondary);
     }
-    cold.append(search, coldActions, coldHint);
+    if (!search.parentElement) cold.append(search);
+    cold.append(coldActions, coldHint);
     cold.hidden = true;
     this.root.classList.toggle("cold-opening", this.coldOpen);
     guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
@@ -811,6 +821,7 @@ export class App {
       if (entry) {
         const ja = this.s.lang === "ja";
         cold.querySelector(".cold-open-title")!.textContent = ja ? "B1 · JR 中央2改札外" : "B1 · Outside JR Central 2";
+        cold.querySelector(".central-open")!.textContent = ja ? "電車・百貨店" : "Trains & shopping";
         entry.querySelector(".exit35-auto")!.textContent = ja ? "35番出口へ案内 →" : "Guide to Exit 35 →";
         entry.querySelector(".exit35-free")!.textContent = ja ? "自由に歩く" : "Walk freely";
       }
@@ -1156,34 +1167,48 @@ export class App {
     }
   }
 
-  private beginExitWalk(auto: boolean): void {
+  private async openCentralPicker(button: HTMLButtonElement): Promise<void> {
+    const station = this.s.loaded, walk = this.exitWalk, lang = this.s.lang;
+    if (!station || station.key !== "ikebukuro" || !this.stationReady || button.disabled) return;
+    const current = () => this.s.loaded === station && this.stationReady && this.s.lang === lang &&
+      (walk ? this.exitWalk === walk && walk.atCentral : this.coldOpen);
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    try {
+      const { centralPicker } = await import("./centralPicker.ts");
+      await centralPicker(this.root, station.baseBundle ?? station.bundle, station.bundle, lang, current,
+        stop => this.beginExitWalk(true, stop), id => this.openAtlas(this.ui.atlasEntry, id));
+    } catch (error) {
+      if (current()) {
+        console.warn("Station directory unavailable", error);
+        this.toast(this.t.storeAtlas.failed, 5000);
+      }
+    } finally {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+    }
+  }
+
+  private beginExitWalk(auto: boolean, stop?: CentralStop): boolean {
     const { loaded, router } = this.s;
-    if (!loaded || loaded.key !== "ikebukuro" || !router || !this.coldOpen || !this.stationReady) return;
-    const plan = (back: boolean) => {
-      const route = router.route(back ? "x35" : "c_g2", back ? "c_g2" : "x35", { ...this.profile(), fare: "unpaid_only" });
-      if (!route.ok || route.steps.some(s => s.waitSeconds || (s.mode !== "stairs" && s.mode !== "walk"))) return null;
-      const nav = this.explorer.navmeshRoutePaths();
-      const points = routePolyline(loaded.bundle, route, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins);
-      if (points.length < 2 || points.some(p => p.sceneGap || p.suspectPolyline)) return null;
-      // The opening camera stands on the public side, 1.3 m south of the junction.
-      const gate = loaded.bundle.nodes.find(n => n.id === "c_g2")!;
-      const at = back ? points.length - 1 : 0;
-      points[at] = { ...points[at]!, x: gate.position.x, y: gate.position.y - 1.3 };
-      return { points, route };
-    };
+    if (!loaded || loaded.key !== "ikebukuro" || !router || !(this.coldOpen || this.exitWalk?.atCentral) || !this.stationReady) return false;
+    const plan = (back: boolean) => planCentralWalk(loaded.bundle, router, this.profile(), stop?.poiId ?? "exit-35", back, this.explorer);
     const leg = plan(false);
     if (!leg) {
-      this.toast(this.s.lang === "ja" ? "この条件では案内できません" : "No verified route with these settings", 4200);
-      return;
+      if (!stop) this.toast(this.s.lang === "ja" ? "この条件では案内できません" : "No verified route with these settings", 4200);
+      return false;
     }
+    this.endExitWalk();
     this.dismissColdOpen();
     this.panelFold.fold();
     this.exitWalk = new Exit35Walk(this.root, this.explorer, leg, () => this.s.lang, plan,
       ({ points, route }) => {
         this.explorer.showRoute(points);
         this.ui.minimap.setRoute({ points, steps: route.steps }, null);
-      }, () => this.endExitWalk());
+      }, () => this.endExitWalk(), stop, button => void this.openCentralPicker(button),
+      store => this.openAtlas(this.ui.atlasEntry, store));
     this.exitWalk.open(auto);
+    return true;
   }
 
   private endExitWalk(): void {
@@ -1213,13 +1238,21 @@ export class App {
    * closed, as the dock's map button leaves it). The panel, the floor data and the overlay meshes load here,
    * on this click; a close, station change or second open before they arrive drops the stale load.
    */
-  private openAtlas(opener: HTMLElement): void {
+  private openAtlas(opener: HTMLElement, initialStore?: string): void {
     if (this.atlas) { this.atlas.panel?.focus(); return; }
     const station = this.s.loaded;
     if (!this.stationReady || !station || this.railRide) return;
     // One overview layer at a time: the directory frames the whole station itself.
     this.closeLevels({ focus: false, reframe: false });
-    this.atlas = { generation: ++this.atlasGeneration, station, opener, panel: null, view: null, stores: [], exitPoiId: null, access: null, interior: null };
+    const parkedWalk = initialStore && this.exitWalk || undefined;
+    if (parkedWalk) {
+      // stopGuide emits walk mode synchronously, which would close a just-created atlas.
+      // Detach the HUD and line first. A planner handoff discards the parked trip.
+      this.endExitWalk();
+      this.explorer.stopGuide();
+    }
+    this.atlas = { generation: ++this.atlasGeneration, station, opener, initialStore, parkedWalk,
+      panel: null, view: null, stores: [], exitPoiId: null, access: null, interior: null };
     this.root.classList.add("atlas-open");
     this.panelFold.fold();
     this.ui.sheet.classList.remove("open");
@@ -1294,7 +1327,7 @@ export class App {
       const moveFocus = document.activeElement === document.body || a.panel.el.querySelector(".atlas-close") === document.activeElement;
       a.stores = stores;
       this.markAtlasExit(a, null);
-      a.panel.setStores(stores);
+      a.panel.setStores(stores, a.initialStore);
       if (moveFocus) a.panel.focus();
     } catch (error) {
       a = this.liveAtlas(generation);
@@ -1580,8 +1613,26 @@ export class App {
     this.explorer.setPanel(this.ui.panel);
     this.root.classList.remove("atlas-open");
     // Still set while framing: the overview mode callback must not unfold the planner.
-    if (reframe) this.explorer.frameAll();
+    const resume = focus && reframe && a.initialStore && this.stationReady && this.s.loaded === a.station;
+    if (reframe && !resume) this.explorer.frameAll();
     this.atlas = null;
+    if (resume) {
+      // The atlas changes only the camera. Return to the same feet, with no spawn or snap.
+      this.explorer.setMode("walk");
+      if (a.parkedWalk) {
+        this.exitWalk = a.parkedWalk;
+        this.exitWalk.open(false);
+        this.root.querySelector<HTMLElement>(".exit35-more")?.focus({ preventScroll: true });
+      } else {
+        this.coldOpen = true;
+        this.root.classList.add("cold-opening");
+        this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
+        this.explorer.setOpeningShot("c_g2");
+        this.root.querySelector<HTMLElement>(".central-open")?.focus({ preventScroll: true });
+        this.updateUrl();
+      }
+      return;
+    }
     if (!focus) return;
     const opener = a.opener?.isConnected && a.opener.getClientRects().length > 0 ? a.opener : this.ui.atlasEntry;
     opener.focus({ preventScroll: true });
