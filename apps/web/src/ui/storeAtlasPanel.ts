@@ -455,7 +455,10 @@ export class StoreAtlasPanel {
     const refocus = this.card.contains(document.activeElement) || document.activeElement === document.body;
     this.access = null;
     this.render();
-    if (refocus) this.accessBtn.focus({ preventScroll: true });
+    if (refocus) {
+      this.details.scrollTop = 0;
+      this.accessBtn.focus({ preventScroll: true });
+    }
     this.opts.onAccessClose();
   }
 
@@ -972,11 +975,13 @@ export class StoreAtlasPanel {
     if (marked) {
       const target: HTMLElement = marked;
       requestAnimationFrame(() => {
-        if (!target.isConnected) return;
+        if (!target.isConnected || this.access) return;
         // The positioned list is the row's offset parent. Keep the result
         // below the sticky floor heading, even in the short phone panel.
         const room = this.body.clientHeight - head.offsetHeight - target.offsetHeight;
         this.body.scrollTop = Math.max(0, target.offsetTop - head.offsetHeight - Math.max(0, room / 2));
+        // Returning from Entrances restores keyboard focus to that control.
+        if (this.actions.contains(document.activeElement)) return;
         // Short landscape screens also need to reveal the list in the details pane.
         const pane = this.details.getBoundingClientRect(), list = this.body.getBoundingClientRect();
         if (list.bottom > pane.bottom) this.details.scrollTop += list.bottom - pane.bottom + 2;
