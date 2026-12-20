@@ -1528,11 +1528,13 @@ explainNoPath	function	packages/navigation/src/explain.ts
 explainNoPathBetween	function	packages/navigation/src/explain.ts
 explainNoPathWith	function	packages/navigation/src/explain.ts
 FARE_PASS_THROUGH	const	packages/navigation/src/fareState.ts
+FareOperators	interface	packages/navigation/src/fareState.ts
 FarePassThroughFailure	type	packages/navigation/src/fareState.ts
 FareSide	type	packages/navigation/src/fareState.ts
 FareState	interface	packages/navigation/src/fareState.ts
 NO_FARE_STATE	const	packages/navigation/src/fareState.ts
 crossesBoundary	const	packages/navigation/src/fareState.ts
+fareCoverKeys	const	packages/navigation/src/fareState.ts
 fareCovers	const	packages/navigation/src/fareState.ts
 farePassThroughFailure	const	packages/navigation/src/fareState.ts
 fareStep	function	packages/navigation/src/fareState.ts
