@@ -163,6 +163,23 @@ describe("ticketed routes never pass through the paid area", () => {
     expect(ids(route(stairs, "pp", "p2"))).toEqual(["pp-p2"]);
   });
 
+  it("REENTRY: a start of UNKNOWN side that walks onto the paid area is held to the same rule (#2265)", () => {
+    // c has only an unevidenced link to pp, so its side is UNKNOWN.
+    expect(ids(route([...REENTRY, E("c-pp", "c", "pp", NOEV)], "c", "p2"))).toEqual(["c-pp", "pp-p2"]);
+  });
+
+  it("REENTRY: an inconclusive strict search stays UNKNOWN instead of falling back to the re-entry (#2265)", () => {
+    // The only inside route is 54 weekly passages, so it ends past the 366-day horizon; out at o1 and in at i1 is always open.
+    const chain = Array.from({ length: 54 }, (_, i) =>
+      P(`w${i}`, i === 0 ? "pp" : `w${i}`, i === 53 ? "p2" : `w${i + 1}`, { direction: "forward", lengthM: 60, hours: win("00:00", "00:01", ["mon"]) }));
+    const b = createSyntheticBundle([...REENTRY.filter((e) => e.id !== "pp-p2"), ...chain]);
+    const node = b.nodes.find((n) => n.id === "a")!;
+    for (const id of [...EXTRA, ...Array.from({ length: 53 }, (_, i) => `w${i + 1}`)]) b.nodes.push({ ...node, id });
+    expect(validateBundle(b).filter((issue) => issue.level === "error")).toEqual([]);
+    const r = createRouter(b).route("pp", "p2", { ...T, at: { weekday: "mon", minutes: 0 } });
+    expect(r).toMatchObject({ ok: false, reason: "search_limit" });
+  });
+
   it("REENTRY: re-entering another operator's paid area stays allowed", () => {
     // `other` sits on operator B's concourse; the paid walk to it costs 50, out at o1 and in at i-other 20.
     const edges = [...REENTRY, P("pp-other", "pp", "other", { lengthM: 50 }), P("other-q", "other", "q")];
