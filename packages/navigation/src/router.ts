@@ -753,9 +753,10 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
         }
         return end.limited ? workLimit() : exhausted(end.horizon);
       };
-      // Only a start that may stand in or walk onto the paid area (side paid or UNKNOWN) can leave and come back. Only a
-      // proven no_path falls back; an inconclusive strict search (search_limit) stays UNKNOWN rather than re-entering.
-      if (fareAware && starts.some((id) => sides.get(id) !== false)) {
+      // Any start may reach the paid area without a counted entry (an unevidenced gate or link) and then leave, so every
+      // fare-tracking query runs strict first. Only a proven no_path falls back; an inconclusive strict search
+      // (search_limit) stays UNKNOWN rather than re-entering.
+      if (fareAware) {
         strict = true;
         const first = run();
         strict = false;
