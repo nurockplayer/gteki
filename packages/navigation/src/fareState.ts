@@ -64,20 +64,21 @@ export function nodeSides(edges: readonly Edge[], usable: (edge: Edge) => boolea
  * an UNKNOWN side on either end is read as the opposite of the known one (two crossings around a gate-only landing are
  * in, then out); with both UNKNOWN nothing is decided. Known paid→paid (transfer) and unpaid→unpaid crossings keep the
  * state; leaving from a paid start, or between two entries (paid→unpaid→paid), stays allowed. Strict (`ops` given): a
- * paid start that left records the operator, and entering that same operator's paid area again is refused; another
- * operator's (a true transfer) stays allowed.
+ * paid start that left records the operator, and standing in that same operator's paid area again is refused, whether
+ * through its gate or by way of another operator's paid area; another operator's (a true transfer) stays allowed.
  */
 export function fareStep(s: FareState, edge: Edge, to: FareSide | undefined, ops?: FareOperators): FareState | null {
+  const back = (side: FareSide) => side === true && ops !== undefined && s.left !== null && s.left === ops.to;
   if (!crossesBoundary(edge)) {
     const side = to ?? sideVote(edge) ?? (edge.accessEvidence !== null && edge.crossesFareBoundary === false ? s.side : null);
+    if (back(side)) return null;
     return side === s.side ? s : { ...s, side };
   }
   const before = s.side ?? (to == null ? null : !to);
   const after = to ?? (s.side === null ? null : !s.side);
   if (before === true && after === false) return s.entered ? null : { side: false, entered: false, left: ops ? s.left ?? ops.from : null };
-  const entering = before === false && after === true;
-  if (entering && ops && s.left !== null && s.left === ops.to) return null;
-  return { side: after, entered: s.entered || entering, left: s.left };
+  if (back(after)) return null;
+  return { side: after, entered: s.entered || (before === false && after === true), left: s.left };
 }
 
 /** `x` can do whatever `y` can: same side, `x` entered only if `y` did, and `x` left an operator only if `y` left the same. */

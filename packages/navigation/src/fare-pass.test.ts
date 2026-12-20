@@ -185,6 +185,11 @@ describe("ticketed routes never pass through the paid area", () => {
     expect(r).toMatchObject({ ok: false, reason: "search_limit" });
   });
 
+  it("REENTRY: nor walks back into the operator it left by way of another operator's paid area (#2265 item 3)", () => {
+    // Out at o1, in at operator B's i-other, then B's paid link into p2 (operator A) costs 25; the inside walk 50.
+    expect(ids(route([...REENTRY, P("other-p2", "other", "p2", { lengthM: 5 })], "pp", "p2"))).toEqual(["pp-p2"]);
+  });
+
   it("REENTRY: re-entering another operator's paid area stays allowed", () => {
     // `other` sits on operator B's concourse; the paid walk to it costs 50, out at o1 and in at i-other 20.
     const edges = [...REENTRY, P("pp-other", "pp", "other", { lengthM: 50 }), P("other-q", "other", "q")];
