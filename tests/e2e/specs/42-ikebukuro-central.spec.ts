@@ -5,7 +5,7 @@ import { hooks, watch } from "../lib/gteki.ts";
 
 test.use({ trace: "off", video: "off" });
 
-test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phone", async ({ page }) => {
+test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phone", async ({ page }, info) => {
   const diagnostics = watch(page);
   await page.goto("/?station=ikebukuro&next=1&lang=en");
   const open = page.locator(".central-open"), choose = page.locator(".central-picker");
@@ -19,10 +19,28 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await expect(choose.locator("[data-line]")).toHaveCount(8);
   await choose.locator('[data-line="M25"] summary').click();
   await expect(choose.locator('[data-line="M25"] .cp-go')).toHaveCount(0);
+  const signs = choose.locator('[data-line="M25"] .cp-signs');
+  await expect(signs.locator("li")).toHaveCount(3);
+  await expect(signs).toContainText("中央通路西改札");
+  await expect(signs).toContainText("Central Passage · West Gate");
+  await expect(choose.locator(".cp-signs :is(a,button,[data-stop])")).toHaveCount(0);
   await choose.locator('[data-line="M25"] .cp-atlas').click();
-  await expect(page.locator(".platform-view canvas")).toBeVisible();
-  await page.locator(".platform-room header button").click();
+  await expect(page.locator('.platform-view canvas[data-rendered="M25"]')).toBeVisible();
+  // renderer.render submits work. Capture the composited frame before closing
+  // its WebGL context, especially on the software renderer used in CI.
+  await page.screenshot({ path: info.outputPath("M25-platform.png"), timeout: 60_000 });
+  // Observe after the room's own handler, before a deferred native close can
+  // mask a missing synchronous dismissal. The Back click bubbles to the room.
+  const dismissal = await page.locator(".platform-room").evaluateHandle((room, event) => {
+    const result = { detached: false };
+    room.addEventListener(event, () => { result.detached = !room.isConnected; }, { once: true });
+    return result;
+  }, info.project.use.isMobile ? "click" : "cancel");
+  if (info.project.use.isMobile) await page.locator(".platform-room header button").click();
+  else await page.keyboard.press("Escape");
   await expect(page.locator(".platform-room")).toHaveCount(0);
+  expect(await dismissal.jsonValue()).toEqual({ detached: true });
+  await dismissal.dispose();
   expect(await hooks.avatar(page)).toEqual(origin);
   await choose.locator('[data-line="JY13"] summary').click();
   await choose.locator('[data-stop="jr-platform-6"]').click();
@@ -49,6 +67,65 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await page.locator(".exit35-more").click();
   await choose.getByRole("button", { name: "Shopping" }).click();
   await expect(choose.locator("[data-store]")).toHaveCount(6);
+  const search = choose.locator(".cp-find");
+  await search.fill("Timberland");
+  await expect(choose.locator(".cp-hit").filter({ hasText: "Dir. no. 001" })).toHaveCount(1);
+  await search.dispatchEvent("keydown", { key: "Escape", isComposing: true });
+  await expect(search).toHaveValue("Timberland");
+  await search.press("Escape");
+  await expect(choose.locator("[data-store]")).toHaveCount(6);
+  await search.fill("ＳｔａｒＢｕｃｋｓ");
+  await expect(choose.locator(".cp-hit")).toHaveCount(3);
+  await search.fill("無印良品");
+  await choose.locator(".cp-hit").filter({ hasText: "Annex 1F" }).click();
+  await expect(page.locator(".atlas-store")).toHaveValue("seibu-ikebukuro");
+  await expect(page.locator(".atlas-chip.active")).toContainText("Annex 1F");
+  await expect(page.locator(".atlas-tenant.is-hit")).toContainText("MUJI");
+  await expect(page.locator(".atlas-inside")).toBeDisabled();
+  await page.locator(".atlas-close").click();
+  expect(await hooks.avatar(page)).toEqual(returned);
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "Shopping" }).click();
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize(viewport.width < 720 ? { width: 667, height: 375 } : { width: 844, height: 390 });
+  await search.fill("DIOR BEAUTY");
+  await choose.locator(".cp-hit").click();
+  const marked = page.locator(".atlas-tenant.is-hit");
+  await expect(marked).toContainText("DIOR BEAUTY");
+  await expect(page.locator(".atlas-chip.active")).toContainText("3F");
+  await expect(page.locator(".atlas-inside")).toBeEnabled();
+  await expect.poll(() => marked.evaluate(el => {
+    const row = el.getBoundingClientRect();
+    const head = document.querySelector(".atlas-floor-head")!.getBoundingClientRect();
+    const list = document.querySelector(".atlas-body")!.getBoundingClientRect();
+    const pane = document.querySelector(".atlas-details")!.getBoundingClientRect();
+    const exposed = (node: Element) => {
+      const r = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    };
+    return row.top >= Math.max(head.bottom, pane.top, 0) && row.bottom <= Math.min(list.bottom, pane.bottom, innerHeight)
+      && exposed(el) && exposed(document.querySelector(".atlas-close")!) && exposed(document.querySelector(".atlas-chip.active")!);
+  })).toBe(true);
+  await page.locator(".atlas-close").click();
+  // The Entrances card is available on a mapped floor, unlike the exhibit
+  // above. Back must keep the hit and put focus on a reachable control.
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "Shopping" }).click();
+  await search.fill("Timberland");
+  await choose.locator(".cp-hit").click();
+  await expect(marked).toContainText("Timberland");
+  const access = page.locator(".atlas-access");
+  await access.click();
+  await expect(page.locator(".atlas-access-close")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(access).toBeFocused();
+  await expect(access).toBeInViewport({ ratio: .95 });
+  await expect(marked).toContainText("Timberland");
+  await page.locator(".atlas-close").click();
+  await page.setViewportSize(viewport);
+  expect(await hooks.avatar(page)).toEqual(returned);
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "Shopping" }).click();
   const esola = choose.locator('[data-store="esola-ikebukuro"]');
   await esola.locator("summary").click();
   await expect(esola.locator('[data-stop="exit-4"]')).toContainText("B1 stair foot");

@@ -483,6 +483,7 @@ MAX_NAME_HEIGHT_NDC	const	apps/web/src/explorer/identityFraming.ts
 NdcRect	interface	apps/web/src/explorer/identityFraming.ts
 identityFraming	function	apps/web/src/explorer/identityFraming.ts
 buildMetroIsland	function	apps/web/src/explorer/ikebukuroMetro.ts
+buildPlatformStock	function	apps/web/src/explorer/ikebukuroStock.ts
 buildTerminal	function	apps/web/src/explorer/ikebukuroTerminals.ts
 Input	class	apps/web/src/explorer/input.ts
 BUTTON_SELECTOR	const	apps/web/src/explorer/inputGuard.ts
@@ -1107,11 +1108,13 @@ StoreAtlasPanel	class	apps/web/src/ui/storeAtlasPanel.ts
 StoreAtlasPanelOptions	interface	apps/web/src/ui/storeAtlasPanel.ts
 TenantHit	type	apps/web/src/ui/storeAtlasPanel.ts
 atlasText	function	apps/web/src/ui/storeAtlasPanel.ts
+atlasZone	function	apps/web/src/ui/storeAtlasPanel.ts
 defaultLevel	function	apps/web/src/ui/storeAtlasPanel.ts
 findTenants	function	apps/web/src/ui/storeAtlasPanel.ts
 foldQuery	function	apps/web/src/ui/storeAtlasPanel.ts
 icon	function	apps/web/src/ui/storeAtlasPanel.ts
 isExhibit	const	apps/web/src/ui/storeAtlasPanel.ts
+rowTitle	function	apps/web/src/ui/storeAtlasPanel.ts
 InteriorHandle	type	apps/web/src/ui/storeInteriorDialog.ts
 MountInterior	type	apps/web/src/ui/storeInteriorDialog.ts
 StoreInteriorOptions	interface	apps/web/src/ui/storeInteriorDialog.ts

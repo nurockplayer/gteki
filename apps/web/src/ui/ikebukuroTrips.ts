@@ -14,11 +14,31 @@ import seibu from "../../../../stations/ikebukuro/data/rail/seibu.json";
 const text = (ja: string, en: string) => ({ ja, en });
 type Label = ReturnType<typeof text>;
 type Face = { id: string; number: number | null; services: string[]; direction?: Label };
-type Lane = { platforms: Face[] };
+type Lane = { platforms: Face[]; gates: { side: string; name?: string | Label; label?: string }[] };
 const metro = new Map([
   ["荻窪方面", "Toward Ogikubo"], ["新木場方面", "Toward Shin-kiba"],
   ["和光市方面", "Toward Wakoshi"], ["渋谷方面", "Toward Shibuya"],
 ]);
+
+// Translations for matching the Japanese names in the rail inventories. A sign is
+// deliberately just a pair of strings. It cannot supply a route endpoint or ticket.
+const gateEnglish = new Map([
+  ["中央通路西改札", "Central Passage · West Gate"], ["中央通路中央改札", "Central Passage · Central Gate"],
+  ["中央通路東改札", "Central Passage · East Gate"], ["南通路西改札", "South Passage · West Gate"],
+  ["南通路東改札", "South Passage · East Gate"], ["西通路西改札", "West Passage · West Gate"],
+  ["西通路東改札", "West Passage · East Gate"], ["1F改札口", "1F Gate"], ["B1F改札口", "B1 Gate"],
+  ["西武南口改札", "Seibu South Gate"],
+]);
+
+function gateSigns(lane: Lane): Label[] {
+  return lane.gates.flatMap(g => {
+    if (g.side !== "public") return [];
+    const name = g.label ?? g.name;
+    if (!name) return [];
+    if (typeof name !== "string") return [text(name.ja, name.en)];
+    return [text(name, gateEnglish.get(name) ?? "")];
+  });
+}
 
 function faceLabel(lane: Lane, face: Face): Label {
   const n = face.number, service = face.services[0] ?? "";
@@ -63,7 +83,7 @@ export async function ikebukuroTrips(base: StationBundle, live: StationBundle) {
         poi.connectorNodeIds[0] === face.id && live.nodes.some(n => n.id === face.id && n.kind === "platform");
       return { id: face.id, label: faceLabel(lane, face), poiId: placed ? face.id : null };
     });
-    return { name, code, faces, approaches };
+    return { name, code, faces, approaches, signs: gateSigns(lane) };
   }
   const lines = [
     ...Object.entries(jr.serviceNames).map(([id, name]) => line(jr, name.stationCode, name, jrGates, id)),
@@ -86,7 +106,7 @@ export async function ikebukuroTrips(base: StationBundle, live: StationBundle) {
       const id = base.pois.find(p => p.id === poiId)!.connectorNodeIds[0]!;
       if (sameStop(poiId, id, "ticket_gate")) approaches.push({ poiId, label: name });
     }
-    return { id: store.id, name: store.name, approaches, levels: [...new Set((store.directoryFloors ?? store.floors).map(f => f.level))] };
+    return { id: store.id, name: store.name, atlas: store, approaches, levels: [...new Set((store.directoryFloors ?? store.floors).map(f => f.level))] };
   });
   return { lines, stores };
 }

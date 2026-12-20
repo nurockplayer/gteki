@@ -154,6 +154,10 @@ export function atlasText(text: AtlasText, lang: AtlasLang): string {
   return (lang === "en" ? text.en || text.ja : text.ja || text.en).trim();
 }
 
+export function atlasZone(zone: string, lang: AtlasLang) {
+  return { text: STR[lang].zone(zone), title: STR[lang].zoneTitle(zone) };
+}
+
 const directory = (store: AtlasStore) => store.directoryFloors ?? store.floors;
 // A row the source names as the annex (Seibu's 別館). Entrance, gate and exit data describe the main building only.
 const isAnnex = (f: AtlasDirectoryFloor) => /^別館/u.test(f.label.ja) || /^Annex\b/i.test(f.label.en);
@@ -172,7 +176,7 @@ const exhibitRow = (store: AtlasStore, row: number): boolean => {
   return level !== undefined && plateRow(store, level) === row && isExhibit(store.floors.find((f) => f.level === level));
 };
 
-function rowTitle(store: AtlasStore, row: number, lang: AtlasLang): string {
+export function rowTitle(store: AtlasStore, row: number, lang: AtlasLang): string {
   const floors = directory(store), floor = floors[row]!;
   // Name a wing only when the source does. For other repeats use their position within the level.
   if (isAnnex(floor)) return `${STR[lang].annex} ${floor.level}`;
@@ -193,7 +197,7 @@ export function foldQuery(text: string): string {
     .replace(/[\s・･·.\-‐－’'&＆|｜]/g, "");
 }
 
-export type TenantHit = { level: string; row: number; index: number; tenant: AtlasTenant };
+export type TenantHit = { storeId: string; source?: string; level: string; row: number; index: number; tenant: AtlasTenant };
 
 /** Tenants of this one store whose ja or en name or directory zone contains the query, floor order then list order. */
 export function findTenants(store: AtlasStore, query: string): TenantHit[] {
@@ -202,7 +206,9 @@ export function findTenants(store: AtlasStore, query: string): TenantHit[] {
   const hits: TenantHit[] = [];
   for (const [row, floor] of directory(store).entries()) {
     floor.tenants.forEach((tenant, index) => {
-      if (foldQuery(tenant.ja).includes(q) || foldQuery(tenant.en).includes(q) || (tenant.zone && foldQuery(tenant.zone).includes(q))) hits.push({ level: floor.level, row, index, tenant });
+      if (foldQuery(tenant.ja).includes(q) || foldQuery(tenant.en).includes(q) || (tenant.zone && foldQuery(tenant.zone).includes(q))) {
+        hits.push({ storeId: store.id, source: floor.source, level: floor.level, row, index, tenant });
+      }
     });
   }
   return hits;
@@ -292,6 +298,7 @@ export class StoreAtlasPanel {
   private readonly find = el("input", "atlas-find");
   private readonly body = el("div", "atlas-body");
   private readonly status = el("div", "atlas-status");
+  private readonly details = el("div", "atlas-details");
   private readonly disclosure = el("p", "atlas-disclosure");
   private readonly route = el("button", "atlas-route");
   private readonly exitNote = el("p", "atlas-exit-note");
@@ -394,13 +401,16 @@ export class StoreAtlasPanel {
         else this.opts.onClose();
       }
     });
-    this.el.append(head, storeRow, this.chips, this.exhibitKey, this.actions, search, this.body, this.card, this.status, foot, this.live);
+    // Keep the close control, building and active floor outside the scroller.
+    this.details.append(this.exhibitKey, this.actions, search, this.body, this.card, this.status, foot);
+    this.el.append(head, storeRow, this.chips, this.details, this.live);
     this.render();
   }
 
-  /** Focus the first useful control: the store choice once ready, else the close button. */
+  /** Focus the selected listing, the building choice, or the close button while loading. */
   focus(): void {
-    (this.state === "ready" ? this.select : this.close).focus({ preventScroll: true });
+    const match = this.body.querySelector<HTMLElement>(".atlas-tenant.is-hit");
+    (this.state === "ready" ? match ?? this.select : this.close).focus({ preventScroll: true });
   }
 
   /** Whether the chosen floor is framed close up instead of the whole store (off on open and on every store change). */
@@ -445,7 +455,10 @@ export class StoreAtlasPanel {
     const refocus = this.card.contains(document.activeElement) || document.activeElement === document.body;
     this.access = null;
     this.render();
-    if (refocus) this.accessBtn.focus({ preventScroll: true });
+    if (refocus) {
+      this.details.scrollTop = 0;
+      this.accessBtn.focus({ preventScroll: true });
+    }
     this.opts.onAccessClose();
   }
 
@@ -486,14 +499,14 @@ export class StoreAtlasPanel {
   setLoading(): void { this.state = "loading"; this.access = null; this.render(); }
   setError(): void { this.state = "error"; this.access = null; this.render(); }
 
-  /** Show the loaded stores and select the first one at its default floor (which notifies onSelect). */
-  setStores(stores: readonly AtlasStore[], initialStore?: string): void {
+  /** A directory result can open its exact row without briefly framing the default floor. */
+  setStores(stores: readonly AtlasStore[], initialStore?: string, hit?: TenantHit): void {
     this.stores = stores;
     this.access = null;
     this.state = stores.length ? "ready" : "empty";
     this.storeId = null;
     this.render();
-    if (stores[0]) this.chooseStore(stores.find(s => s.id === initialStore)?.id ?? stores[0].id);
+    if (stores[0]) this.chooseStore(stores.find(s => s.id === initialStore)?.id ?? stores[0].id, hit);
   }
 
   /** The current selection (for tests and the shell's QA hook). */
@@ -505,7 +518,7 @@ export class StoreAtlasPanel {
     return this.stores.find((s) => s.id === this.storeId) ?? null;
   }
 
-  private chooseStore(storeId: string): void {
+  private chooseStore(storeId: string, hit?: TenantHit): void {
     const store = this.stores.find((s) => s.id === storeId);
     if (!store) return;
     this.storeId = store.id;
@@ -515,6 +528,17 @@ export class StoreAtlasPanel {
     this.row = -1;
     this.zoomed = false;
     this.render();
+    if (hit?.storeId === store.id) {
+      // The panel reloads the atlas with the preview plates. An annex and the
+      // main building can share a floor number, so recheck the guide and listing.
+      const floor = directory(store)[hit.row], tenant = floor?.tenants[hit.index];
+      if (floor?.level === hit.level && floor.source === hit.source && tenant &&
+        tenant.ja === hit.tenant.ja && tenant.en === hit.tenant.en &&
+        tenant.zone === hit.tenant.zone && tenant.paid === hit.tenant.paid) {
+        this.chooseRow(hit.row, hit.index);
+        return;
+      }
+    }
     const level = defaultLevel(store.floors) ?? defaultLevel(directory(store));
     if (level !== null) {
       const plate = plateRow(store, level);
@@ -940,6 +964,7 @@ export class StoreAtlasPanel {
       const li = this.tenantItem(tenant);
       if (this.mark === index) {
         li.classList.add("is-hit");
+        li.tabIndex = -1;
         li.setAttribute("aria-current", "true");
         marked = li;
       }
@@ -950,10 +975,19 @@ export class StoreAtlasPanel {
     if (marked) {
       const target: HTMLElement = marked;
       requestAnimationFrame(() => {
-        if (!target.isConnected) return;
-        this.body.scrollTop = Math.max(0, target.offsetTop - this.body.offsetTop - this.body.clientHeight / 3);
+        if (!target.isConnected || this.access) return;
+        // The positioned list is the row's offset parent. Keep the result
+        // below the sticky floor heading, even in the short phone panel.
+        const room = this.body.clientHeight - head.offsetHeight - target.offsetHeight;
+        this.body.scrollTop = Math.max(0, target.offsetTop - head.offsetHeight - Math.max(0, room / 2));
+        // Returning from Entrances restores keyboard focus to that control.
+        if (this.actions.contains(document.activeElement)) return;
+        // Short landscape screens also need to reveal the list in the details pane.
+        const pane = this.details.getBoundingClientRect(), list = this.body.getBoundingClientRect();
+        if (list.bottom > pane.bottom) this.details.scrollTop += list.bottom - pane.bottom + 2;
+        else if (list.top < pane.top) this.details.scrollTop += list.top - pane.top - 2;
       });
-    } else this.body.scrollTop = 0;
+    } else this.body.scrollTop = this.details.scrollTop = 0;
   }
 
   private renderHits(store: AtlasStore): void {
@@ -1031,8 +1065,9 @@ export class StoreAtlasPanel {
     }
     const t = STR[this.lang];
     if (tenant.zone) {
-      const zone = el("span", "atlas-zone", t.zone(tenant.zone));
-      zone.title = t.zoneTitle(tenant.zone);
+      const { text, title } = atlasZone(tenant.zone, this.lang);
+      const zone = el("span", "atlas-zone", text);
+      zone.title = title;
       name.append(zone);
     }
     if (tenant.paid) name.append(el("span", "atlas-paid", t.paid));

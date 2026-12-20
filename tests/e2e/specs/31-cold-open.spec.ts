@@ -256,9 +256,18 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
   expect(await page.evaluate(() => (window as any).__gteki.routeEndpoints())).toMatchObject({
     from: "poi:exit:1", to: "poi:platform:oedo",
   });
-  await page.locator(".sheet .card.route button.primary").click({ timeout: 60_000 });
-  await page.waitForFunction(() => (window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner"));
+  // The first guide frame requests the episode. Render that real frame once,
+  // then let the import settle without a queue of full SwiftShader draws.
+  // The preceding test covers automatic startup through first control.
   await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  await page.locator(".sheet .card.route button.primary").click({ timeout: 60_000 });
+  expect(await page.evaluate(() => {
+    const g = (window as any).__gteki;
+    g.goldenFrame();
+    return g.mode();
+  })).toBe("guide");
+  await page.waitForFunction(() => !!(window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner"),
+    null, { polling: 100 });
 
   const readFruit = () => {
     const e = (window as any).__gteki.scanProbe().explorer;
