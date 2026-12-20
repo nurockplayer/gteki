@@ -4,6 +4,7 @@ import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Box3, Vector3 } from "three";
+import { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { R } from "../explorer/geometry.ts";
 import { configureOpeningShot, OPENING_SHOTS } from "../explorer/followCamera.ts";
@@ -346,6 +347,7 @@ export class App {
   private coldStation: LandingStation | null = null;
   private shopRowApproach: Omit<Instruction, "text"> | undefined;
   private seibuGuide = false;
+  private exitWalk: Exit35Walk | null = null;
   private bootValue = 0;
   private bootWalkAt: number | null = null;
   private bootFrames = new FrameReadiness();
@@ -378,16 +380,18 @@ export class App {
     this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, {
       onMode: (mode) => this.onMode(mode),
       onWalkPosition: (x, y, z) => {
+        this.exitWalk?.update();
         const show = this.crossing?.near({ x, y, z }) ?? false;
         if (this.toRally.hidden === show) this.toRally.hidden = !show;
       },
       onWalkStart: () => {
+        if (this.coldOpen && this.root.querySelector(".exit35-entry")) this.beginExitWalk(false);
         this.ui.hint.hidden = false;
         this.panelFold.fold(true);
       },
       onInteraction: (state) => this.interactionPrompt.render(state),
       onGreyboxLegend: (visible) => { this.ui.greyboxLegend.hidden = !visible; },
-      onGuideProgress: (p) => this.onGuideProgress(p),
+      onGuideProgress: (p) => this.exitWalk ? this.exitWalk.update(p.done) : this.onGuideProgress(p),
       onGuideStop: (index) => this.onGuideStop(index),
       onPoiClick: (id) => {
         // The store directory owns the overview while open: a label click never changes the planner behind it.
@@ -669,6 +673,14 @@ export class App {
       heading.append(title, journalLink());
       cold.append(heading);
     } else cold.append(title);
+    if (previewNext && this.coldStation === "ikebukuro" && !PRIVATE_BUILD) {
+      const entry = el("div", "exit35-entry");
+      const auto = el("button", "exit35-auto"), free = el("button", "exit35-free");
+      auto.onclick = () => this.beginExitWalk(true);
+      free.onclick = () => this.beginExitWalk(false);
+      entry.append(auto, free);
+      cold.append(entry);
+    }
     cold.append(search, coldActions, coldHint);
     cold.hidden = true;
     this.root.classList.toggle("cold-opening", this.coldOpen);
@@ -795,6 +807,13 @@ export class App {
     const cold = this.root.querySelector<HTMLElement>(".cold-open");
     if (cold) {
       cold.querySelector<HTMLElement>(".cold-open-title")!.textContent = this.coldStation === "ikebukuro" ? t.coldOpen.titleIkebukuro : t.coldOpen.title;
+      const entry = cold.querySelector(".exit35-entry");
+      if (entry) {
+        const ja = this.s.lang === "ja";
+        cold.querySelector(".cold-open-title")!.textContent = ja ? "B1 · JR 中央2改札外" : "B1 · Outside JR Central 2";
+        entry.querySelector(".exit35-auto")!.textContent = ja ? "35番出口へ案内 →" : "Guide to Exit 35 →";
+        entry.querySelector(".exit35-free")!.textContent = ja ? "自由に歩く" : "Walk freely";
+      }
       // Short screens show the short copy (CSS, from data-short); the full text stays the text and the name.
       for (const [selector, text, short] of [
         [".primary", t.coldOpen.guide, t.coldOpen.guideShort],
@@ -979,6 +998,7 @@ export class App {
     this.ui.railBtn.hidden = true;
     this.crossing = null;
     this.toRally.hidden = true;
+    this.endExitWalk();
     this.ui.hint.hidden = Boolean(jump);
     // A later selection supersedes this one: never let a slow station overwrite the one now selected.
     const generation = ++this.openGeneration;
@@ -1134,6 +1154,44 @@ export class App {
       // the map and the Search / Stores / Levels chips show, the planner folded. A refused route keeps it open.
       if (from && to && !jump && !landing) this.foldForLevelRoute(false);
     }
+  }
+
+  private beginExitWalk(auto: boolean): void {
+    const { loaded, router } = this.s;
+    if (!loaded || loaded.key !== "ikebukuro" || !router || !this.coldOpen || !this.stationReady) return;
+    const plan = (back: boolean) => {
+      const route = router.route(back ? "x35" : "c_g2", back ? "c_g2" : "x35", { ...this.profile(), fare: "unpaid_only" });
+      if (!route.ok || route.steps.some(s => s.waitSeconds || (s.mode !== "stairs" && s.mode !== "walk"))) return null;
+      const nav = this.explorer.navmeshRoutePaths();
+      const points = routePolyline(loaded.bundle, route, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins);
+      if (points.length < 2 || points.some(p => p.sceneGap || p.suspectPolyline)) return null;
+      // The opening camera stands on the public side, 1.3 m south of the junction.
+      const gate = loaded.bundle.nodes.find(n => n.id === "c_g2")!;
+      const at = back ? points.length - 1 : 0;
+      points[at] = { ...points[at]!, x: gate.position.x, y: gate.position.y - 1.3 };
+      return { points, route };
+    };
+    const leg = plan(false);
+    if (!leg) {
+      this.toast(this.s.lang === "ja" ? "この条件では案内できません" : "No verified route with these settings", 4200);
+      return;
+    }
+    this.dismissColdOpen();
+    this.panelFold.fold();
+    this.exitWalk = new Exit35Walk(this.root, this.explorer, leg, () => this.s.lang, plan,
+      ({ points, route }) => {
+        this.explorer.showRoute(points);
+        this.ui.minimap.setRoute({ points, steps: route.steps }, null);
+      }, () => this.endExitWalk());
+    this.exitWalk.open(auto);
+  }
+
+  private endExitWalk(): void {
+    const walk = this.exitWalk;
+    if (!walk) return;
+    this.exitWalk = null;
+    walk.dispose();
+    this.ui.minimap.setRoute(null, null);
   }
 
   private dismissColdOpen(startWalk = false): void {
@@ -2163,7 +2221,8 @@ export class App {
     this.renderAtlasHandoff();
     if (b) this.showPoiLabels(b);
     const route = this.s.route;
-    if (languageChanged && this.shopRowApproach && b && route?.ok) {
+    if (languageChanged && this.exitWalk) this.exitWalk.update();
+    else if (languageChanged && this.shopRowApproach && b && route?.ok) {
       // The opening flag is gone once the guide starts. Keep the B1 path and translate its instructions in place.
       this.s.instructions = this.routeInstructions(b, route, this.s.destination ?? undefined);
       this.renderSheet();
@@ -2853,6 +2912,7 @@ export class App {
   }
 
   private computeRoute(keepLevel = false): void {
+    this.endExitWalk();
     const { router, loaded, origin, destination } = this.s;
     this.s.route = null;
     this.s.noPath = null;
@@ -3200,6 +3260,7 @@ export class App {
   private syncTopMenu: () => void = () => {};
 
   private onMode(mode: "overview" | "walk" | "guide"): void {
+    if (mode === "overview") this.endExitWalk();
     this.root.dataset.mode = mode;
     if (mode !== "guide") { this.root.classList.remove("arrival", "arrival-left", "arrival-bottom"); this.explorer.setArrivalBeacon(false); }
     this.syncTopMenu();
@@ -3686,6 +3747,10 @@ export class App {
     // non-input target. Track the end of composition document-wide so no guide shortcut fires from it.
     document.addEventListener("compositionend", () => { this.compositionEndMs = performance.now(); }, true);
     window.addEventListener("keydown", (e) => {
+      if (this.exitWalk && !document.querySelector("dialog[open]")) {
+        if (e.key === "Escape" || e.key === "/") this.endExitWalk();
+        else return;
+      }
       if (this.book && (e.key === "?" || e.key.toLowerCase() === "j") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey &&
           !isImeKeydown(e, this.compositionEndMs, performance.now(), true) &&
           shouldHandleGuideKey("next", e.target as HTMLElement | null, !!document.querySelector("dialog[open]"), this.railRide !== null)) {

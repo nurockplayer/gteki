@@ -428,7 +428,19 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
 
   const bands: number[] = [];
   // No band hangs into the head band of a level walk link passing beneath (a switchback landing, #2255).
-  const underWalk = (level: number) => (options.walkLinks ?? []).flatMap((rect) => {
+  // At the east hall's last tread the two flights turn 45 degrees. Their square
+  // ends meet only at the centreline, leaving a slab fascia across the walker.
+  // Trim just that internal seam, not the floor cut, outside rails or walls.
+  const bandClearances = [...(options.walkLinks ?? [])];
+  const bend = cutWells.find(w => w.edgeId === "e_hall_stair_top__e_hall_stair_foot")?.rects;
+  if (bend?.length === 2) {
+    const lower = bend[0]!;
+    const half = WALKER_BODY.radiusM + 0.15;
+    const center = lower.center.clone().addScaledVector(lower.along, lower.halfLength);
+    center.y += lower.rise / 2;
+    bandClearances.push({ ...lower, center, halfLength: half, halfWidth: half, rise: 0 });
+  }
+  const underWalk = (level: number) => bandClearances.flatMap((rect) => {
     const reach = depthInterval(rect, level, WALKER_BODY.stepUpM, WALKER_BODY.bodyTopM + BAND_DEPTH_M);
     return reach ? [{ rect, from: reach.from, to: reach.to }] : [];
   });

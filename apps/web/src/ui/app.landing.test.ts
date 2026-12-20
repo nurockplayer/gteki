@@ -66,7 +66,7 @@ function mount(url: string, landing: "shinjuku" | "ikebukuro" | null, lang: "ja"
     setOpeningShot: vi.fn(), frameAll: vi.fn(), setArrivalBeacon: vi.fn(), setRouteQuiet: vi.fn(), startPlayablePresentation: vi.fn(),
   };
   app.explorer = explorer;
-  app.layout();
+  app.layout(new URL(location.href).searchParams.get("next") === "1");
   for (const name of ["refreshAll", "renderIdentity", "renderCredit", "renderSpawnChips", "positionSearchFilters"])
     vi.spyOn(app as unknown as Record<string, () => void>, name).mockImplementation(() => {});
   vi.spyOn(app.ui.minimap, "setStation").mockImplementation(() => {});
@@ -100,6 +100,66 @@ function liftBootCard(raf: { mock: { calls: [FrameRequestCallback][] } }): void 
 }
 
 describe("first-screen HUD", () => {
+  it("guides from the actual Central 2 public-side pose to Exit 35 and replans back without a respawn", async () => {
+    const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&next=1&lang=en", "ikebukuro", "en");
+    explorer.previewNext = true;
+    await app.openStation(entries[1]!, null, null, false, "central");
+    liftBootCard(raf);
+    const start = explorer.walkFrom.mock.calls[0]![0];
+    const exit = bundles.ikebukuro.nodes.find(n => n.id === "x35")!.position;
+    const startGuide = vi.fn();
+    const actor = Object.assign(explorer, {
+      avatarEnu: start, startGuide, showRoute: vi.fn(), clearRoute: vi.fn(),
+      connectorRoutePaths: () => undefined, navmeshRoutePaths: () => undefined, previewWalkLeg: vi.fn((): unknown[] | null => []),
+    });
+    $<HTMLButtonElement>(root, ".exit35-free").click();
+    expect(startGuide).not.toHaveBeenCalled();
+    const walk = (app as unknown as { exitWalk: { update(done?: boolean): void } }).exitWalk;
+    const action = $<HTMLButtonElement>(root, ".exit35-action");
+    for (let i = 1; i <= 12; i++) {
+      actor.avatarEnu = { ...start, x: start.x - i * .2 };
+      walk.update();
+    }
+    expect(action.textContent).toBe("Guide me back");
+    actor.previewWalkLeg.mockReturnValueOnce(null);
+    action.click();
+    expect(startGuide).not.toHaveBeenCalled();
+    expect($(root, ".exit35-cue").textContent).toContain("Path unclear");
+    action.click();
+    const [out, , , , nodes] = startGuide.mock.calls[0]!;
+    expect(out[0]).toMatchObject(actor.avatarEnu);
+    expect(out.at(-1)).toMatchObject({ x: exit.x, y: exit.y, z: exit.z });
+    expect(nodes[0]).toBe("c_g2");
+    expect(nodes.at(-1)).toBe("x35");
+    expect(nodes).not.toContain("g_jr_c2");
+    actor.currentMode = "guide";
+    actor.avatarEnu = out.at(-1);
+    walk.update(true);
+    expect(action.textContent).toBe("Return to Central 2");
+    const route = vi.spyOn((app.s as unknown as { router: { route(): unknown } }).router, "route");
+    route.mockReturnValueOnce({ ok: false });
+    action.click();
+    walk.update();
+    expect($(root, ".exit35-cue").textContent).toContain("No route");
+    expect(startGuide).toHaveBeenCalledOnce();
+    actor.previewWalkLeg.mockReturnValueOnce(null);
+    action.click();
+    walk.update();
+    expect($(root, ".exit35-cue").textContent).toContain("Path unclear");
+    expect(action.textContent).toBe("Return to Central 2");
+    expect(startGuide).toHaveBeenCalledOnce();
+    action.click();
+    const [back, , , , reverse] = startGuide.mock.calls[1]!;
+    expect(back[0]).toMatchObject({ x: exit.x, y: exit.y, z: exit.z });
+    expect(back.at(-1)).toMatchObject(start);
+    expect(reverse[0]).toBe("x35");
+    expect(reverse.at(-1)).toBe("c_g2");
+    expect(explorer.walkFrom).toHaveBeenCalledOnce();
+    $<HTMLButtonElement>(root, ".exit35-close").click();
+    expect(root.querySelector(".exit35")).toBeNull();
+    expect(actor.clearRoute).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ["verified", "/?station=ikebukuro&jump=central&lang=en", false],
     ["preview", "/?station=ikebukuro&next=1&jump=central&lang=en", true],
@@ -150,7 +210,8 @@ describe("first-screen HUD", () => {
 
     expect(dock.dataset.station).toBe("ikebukuro");
     expect(dock.getAttribute("role")).toBe("group");
-    expect(document.getElementById(dock.getAttribute("aria-labelledby")!)?.textContent).toBe("Ikebukuro Station · Central Passage");
+    expect(document.getElementById(dock.getAttribute("aria-labelledby")!)?.textContent).toBe(previewNext ? "B1 · Outside JR Central 2" : "Ikebukuro Station · Central Passage");
+    expect(!!dock.querySelector(".exit35-entry")).toBe(previewNext);
     expect($(dock, ".primary").hidden).toBe(true);
     expect($(dock, ".cold-open-overview").textContent).toBe("Full station 3D map");
     expect($(dock, ".cold-open-search").textContent).toBe("Search & route");
