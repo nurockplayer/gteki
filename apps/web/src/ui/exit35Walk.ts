@@ -48,7 +48,7 @@ export class Exit35Walk {
   private back = false;
   private trail: Point[] = [];
   private arrived = false;
-  private error = false;
+  private error: "route" | "path" | null = null;
   private last = "";
   private leg: Leg;
   private meters: number[];
@@ -65,14 +65,16 @@ export class Exit35Walk {
     this.action.onclick = () => {
       if (this.arrived) {
         const reverse = this.plan(!this.back);
-        if (!reverse) { this.error = true; this.update(); return; }
+        if (!reverse) { this.error = "route"; this.update(); return; }
+        const path = this.rejoin(reverse, []);
+        if (!path) { this.update(); return; }
         this.leg = reverse;
         this.meters = remaining(reverse.points);
         this.back = !this.back;
         this.arrived = false;
         this.trail = [];
         this.draw(reverse);
-        this.follow();
+        this.start(path);
       } else if (this.explorer.currentMode === "walk") this.follow();
       else this.explorer.setGuidePaused(!this.explorer.guidePaused);
       this.update();
@@ -96,18 +98,26 @@ export class Exit35Walk {
   }
 
   private follow() {
+    const path = this.rejoin(this.leg, this.trail);
+    if (path) this.start(path);
+  }
+
+  private rejoin({ points }: Leg, trail: Point[]) {
     // Rejoin at the current feet. A detour around a corner must unwind along
     // walked ground, never jump to a nearby graph node through a partition.
-    const { points, route } = this.leg;
     const here = this.explorer.avatarEnu;
-    const trace = this.trail.slice().reverse();
+    const trace = trail.slice().reverse();
     const join = nearest(points, trace.at(-1) ?? here);
     const first = { ...join.point, ...here, stepIndex: -1 };
     const lead = [...trace, join.point].filter((p, i, a) => distance(p, a[i-1] ?? first) > .001);
-    this.error = join.gap > 1.5 || !this.explorer.previewWalkLeg(first, lead);
-    if (this.error) return;
+    this.error = join.gap > 1.5 || !this.explorer.previewWalkLeg(first, lead) ? "path" : null;
+    if (this.error) return null;
     const next = distance(join.point, points[join.index]!) < .001 ? join.index + 1 : join.index;
-    const path = [first, ...lead, ...points.slice(next)];
+    return [first, ...lead, ...points.slice(next)];
+  }
+
+  private start(path: Point[]) {
+    const { route } = this.leg;
     // Keep the trail until we reach the line, even if the user takes over midway.
     this.explorer.startGuide(path, 0, [], guidePaceSpans(path, route.steps, []), route.nodeIds);
   }
@@ -118,7 +128,10 @@ export class Exit35Walk {
     const { gap, point, index } = nearest(points, here);
     const end = points.at(-1)!;
     this.arrived = done || (walking ? distance(here, end) < .4 : this.arrived);
-    if (gap < .35) { this.trail.length = 0; this.error = false; }
+    if (gap < .35) {
+      if (this.trail.length && this.error === "path") this.error = null;
+      this.trail.length = 0;
+    }
     else if (walking && (!this.trail.length || distance(here, this.trail.at(-1)!) > .18)) {
       this.trail.push({ ...point, ...here });
     } else if (!walking && this.trail.length && distance(here, this.trail.at(-1)!) < .15) {
@@ -141,7 +154,8 @@ export class Exit35Walk {
     const up = step?.toNodeId === "x35" || step?.toNodeId === "e_hall_stair_top";
     const east = [ "c_g2", "c_c", "c_e1", "c_n", "c_e2" ].includes(step?.fromNodeId ?? "");
     this.label.textContent = this.arrived ? dest : dest + (off ? "" : "   ·   " + meters + " m");
-    this.cue.textContent = this.error ? (ja ? "通行未確認 · 線まで戻ってください" : "Path unclear · walk back to the line")
+    this.cue.textContent = this.error === "route" ? (ja ? "現在の条件では経路がありません" : "No route with the current settings")
+      : this.error === "path" ? (ja ? "通行未確認 · 線まで戻ってください" : "Path unclear · walk back to the line")
       : this.arrived ? this.back ? (ja ? "B1 · 改札の外に到着" : "B1 · Outside the ticket gates")
         : (ja ? "地上に到着 · サンシャインシティはこの先" : "Street level · Sunshine City is further on")
       : off ? (ja ? "ルートを外れました" : "Off route · retrace your steps")

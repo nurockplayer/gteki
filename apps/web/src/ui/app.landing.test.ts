@@ -136,6 +136,18 @@ describe("first-screen HUD", () => {
     actor.avatarEnu = out.at(-1);
     walk.update(true);
     expect(action.textContent).toBe("Return to Central 2");
+    const route = vi.spyOn((app.s as unknown as { router: { route(): unknown } }).router, "route");
+    route.mockReturnValueOnce({ ok: false });
+    action.click();
+    walk.update();
+    expect($(root, ".exit35-cue").textContent).toContain("No route");
+    expect(startGuide).toHaveBeenCalledOnce();
+    actor.previewWalkLeg.mockReturnValueOnce(null);
+    action.click();
+    walk.update();
+    expect($(root, ".exit35-cue").textContent).toContain("Path unclear");
+    expect(action.textContent).toBe("Return to Central 2");
+    expect(startGuide).toHaveBeenCalledOnce();
     action.click();
     const [back, , , , reverse] = startGuide.mock.calls[1]!;
     expect(back[0]).toMatchObject({ x: exit.x, y: exit.y, z: exit.z });
