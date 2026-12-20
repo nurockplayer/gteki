@@ -968,7 +968,10 @@ export class StoreAtlasPanel {
       const target: HTMLElement = marked;
       requestAnimationFrame(() => {
         if (!target.isConnected) return;
-        this.body.scrollTop = Math.max(0, target.offsetTop - this.body.offsetTop - this.body.clientHeight / 3);
+        // The positioned list is the row's offset parent. Keep the result
+        // below the sticky floor heading, even in the short phone panel.
+        const room = this.body.clientHeight - head.offsetHeight - target.offsetHeight;
+        this.body.scrollTop = Math.max(0, target.offsetTop - head.offsetHeight - Math.max(0, room / 2));
       });
     } else this.body.scrollTop = 0;
   }

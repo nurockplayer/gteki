@@ -73,6 +73,22 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   expect(await hooks.avatar(page)).toEqual(returned);
   await page.locator(".exit35-more").click();
   await choose.getByRole("button", { name: "Shopping" }).click();
+  await search.fill("DIOR BEAUTY");
+  await choose.locator(".cp-hit").click();
+  const marked = page.locator(".atlas-tenant.is-hit");
+  await expect(marked).toContainText("DIOR BEAUTY");
+  await expect(page.locator(".atlas-chip.active")).toContainText("3F");
+  await expect(page.locator(".atlas-inside")).toBeEnabled();
+  await expect.poll(() => marked.evaluate(el => {
+    const row = el.getBoundingClientRect();
+    const head = document.querySelector(".atlas-floor-head")!.getBoundingClientRect();
+    const list = document.querySelector(".atlas-body")!.getBoundingClientRect();
+    return row.top >= head.bottom && row.bottom <= list.bottom;
+  })).toBe(true);
+  await page.locator(".atlas-close").click();
+  expect(await hooks.avatar(page)).toEqual(returned);
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "Shopping" }).click();
   const esola = choose.locator('[data-store="esola-ikebukuro"]');
   await esola.locator("summary").click();
   await expect(esola.locator('[data-stop="exit-4"]')).toContainText("B1 stair foot");
