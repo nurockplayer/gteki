@@ -82,14 +82,25 @@ describe("store atlas exhibit halls: the Ikebukuro preview, opted in", () => {
       expect(bundle.nodes.some(n => n.id.startsWith(`depato-${store.id}-${floor.level}-`))).toBe(false);
       // The guide's own row, once, complete, sourced; listed exactly as the directory already lists it.
       const seibu = store.id === "seibu-ikebukuro";
-      const main = (r: { source?: string }) => !seibu || r.source === "https://www.sogo-seibu.jp/ikebukuro/floor-guide";
-      const [src, ...more] = sourceRows(store.id, floor.level).filter(main);
-      expect(more).toEqual([]);
+      const hasAnnex = seibu && ["2F", "3F", "4F", "5F", "6F"].includes(floor.level);
+      const all = sourceRows(store.id, floor.level);
+      const [src, annex] = all;
+      // Account for *every* row, including an unknown or wrongly labelled extra wing.
+      expect(all).toHaveLength(hasAnnex ? 2 : 1);
+      if (seibu) expect(src!.source).toBe("https://www.sogo-seibu.jp/ikebukuro/floor-guide");
+      if (hasAnnex) expect(annex).toMatchObject({
+        source: "https://www.sogo-seibu.jp/ikebukuro/floor-guide/annex-bookstore",
+        label: { ja: expect.stringMatching(/^別館/), en: expect.stringMatching(/^Annex\b/) },
+        tenant_coverage: "unknown", tenants: [],
+      });
       expect(src!.tenant_coverage).toBe("complete");
       expect(floor).toMatchObject({ label: { ja: src!.label.ja, en: src!.label.en || src!.label.ja }, source: src!.source, read: src!.read, coverage: "complete" });
       expect(new Set(floor.tenants.map(t => `${t.ja}\u0000${t.en}`))).toEqual(new Set(src!.tenants.map(t => `${t.ja}\u0000${t.en || t.ja}`)));
-      const rows = store.directoryFloors!.filter(r => r.level === floor.level && main(r));
-      expect(rows).toEqual([listing(floor)]);
+      const rows = store.directoryFloors!.filter(r => r.level === floor.level);
+      expect(rows).toEqual(hasAnnex ? [listing(floor), {
+        level: floor.level, label: annex!.label, source: annex!.source, read: annex!.read,
+        coverage: "unknown", tenants: [],
+      }] : [listing(floor)]);
       expect(floor.footprint.length).toBeGreaterThanOrEqual(3);
       expect(floor.footprint.flat().every(Number.isFinite)).toBe(true);
     }
@@ -119,6 +130,13 @@ describe("store atlas exhibit halls: the Ikebukuro preview, opted in", () => {
       expect(plan!.input.entrances).toEqual([]);
       expect([plan!.input.lift, plan!.input.lifts?.length || undefined, plan!.input.tobuLift, plan!.input.upperBank]).toEqual([undefined, undefined, undefined, undefined]);
       expect(plan!.height(floor.level)).toBe(floor.elevation);
+    }
+    // Both former refusal cases now have rooms only in the opted-in preview.
+    for (const id of ["seibu-ikebukuro", "ikebukuro-parco"]) {
+      expect(await loadExhibitPlan("ikebukuro", ikebukuro(), id, "2F")).toBeNull();
+      const room = await loadExhibitPlan("ikebukuro", bundle, id, "2F");
+      expect(room?.input.store.id).toBe(id);
+      expect(room?.floors).toEqual([sourceRows(id, "2F")[0]]);
     }
     const refused: [string, string, string][] = [
       ["ikebukuro", "esola-ikebukuro", "9F"], ["ikebukuro", "esola-ikebukuro", "1F"], ["ikebukuro", "lumine-ikebukuro", "B1"],

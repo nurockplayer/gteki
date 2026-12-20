@@ -107,7 +107,8 @@ it("ignores only the documented annex, never substitutes it for a missing, ambig
   guide.push(structuredClone(main("3F")));
   main("4F").tenant_coverage = "partial";
   main("5F").tenant_coverage = "unknown";
-  main("7F").source += "/unknown";
+  // A row that looks like an annex but has a different source is ambiguous.
+  guide.push({ ...structuredClone(annex), level: "7F", order: 7, source: source + "/unknown" });
   const sixth = guide.find(f => f.level === "6F" && f.source !== source)!;
   guide.unshift(guide.splice(guide.indexOf(sixth), 1)[0]!);
   vi.resetModules();
