@@ -1,0 +1,166 @@
+import type { PolylinePoint, RouteResult } from "@gteki/navigation";
+import type { Explorer } from "../explorer/explorer.ts";
+import { guidePaceSpans } from "../explorer/guidePace.ts";
+import { strings, type Lang } from "../i18n.ts";
+
+type Point = PolylinePoint;
+type Position = Pick<Point, "x" | "y" | "z">;
+type Leg = { points: Point[]; route: RouteResult };
+const distance = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+function remaining(points: Point[]) {
+  const meters = new Array<number>(points.length).fill(0);
+  for (let i = points.length - 2; i >= 0; i--)
+    meters[i] = meters[i + 1]! + distance(points[i]!, points[i + 1]!);
+  return meters;
+}
+
+function nearest(points: Point[], here: Position) {
+  let gap = Infinity, index = 0, fraction = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!, b = points[i]!;
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((here.x-a.x)*dx + (here.y-a.y)*dy + (here.z-a.z)*dz) / (dx*dx + dy*dy + dz*dz || 1)));
+    const x = a.x + dx*t, y = a.y + dy*t, z = a.z + dz*t;
+    const d = (here.x-x)**2 + (here.y-y)**2 + (here.z-z)**2;
+    if (d < gap) { gap = d; index = i; fraction = t; }
+  }
+  const a = points[index - 1]!, b = points[index]!;
+  const point = { ...b, x: a.x + fraction * (b.x-a.x), y: a.y + fraction * (b.y-a.y), z: a.z + fraction * (b.z-a.z) };
+  return { gap: Math.sqrt(gap), index, point };
+}
+
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, name: string) {
+  const e = document.createElement(tag);
+  e.className = name;
+  return e;
+}
+
+/** An opt-in walk from the actual opening pose, never the ticket gate inside the scene. */
+export class Exit35Walk {
+  private card = element("section", "exit35");
+  private label = element("div", "exit35-label");
+  private cue = element("strong", "exit35-cue");
+  private meter = element("progress", "exit35-meter");
+  private action = element("button", "exit35-action");
+  private manual = element("button", "exit35-manual");
+  private close = element("button", "exit35-close");
+  private back = false;
+  private trail: Point[] = [];
+  private arrived = false;
+  private error = false;
+  private last = "";
+  private leg: Leg;
+  private meters: number[];
+  private note = element("small", "exit35-note");
+
+  constructor(private root: HTMLElement, private explorer: Explorer, leg: Leg,
+    private lang: () => Lang, private plan: (back: boolean) => Leg | null,
+    private draw: (leg: Leg) => void, private leave: () => void) {
+    this.leg = leg;
+    this.meters = remaining(leg.points);
+    this.cue.setAttribute("role", "status");
+    this.close.textContent = "×";
+    this.card.append(this.label, this.close, this.cue, this.meter, this.note, this.action, this.manual);
+    this.action.onclick = () => {
+      if (this.arrived) {
+        const reverse = this.plan(!this.back);
+        if (!reverse) { this.error = true; this.update(); return; }
+        this.leg = reverse;
+        this.meters = remaining(reverse.points);
+        this.back = !this.back;
+        this.arrived = false;
+        this.trail = [];
+        this.draw(reverse);
+        this.follow();
+      } else if (this.explorer.currentMode === "walk") this.follow();
+      else this.explorer.setGuidePaused(!this.explorer.guidePaused);
+      this.update();
+    };
+    this.manual.onclick = () => { this.explorer.stopGuide(); this.update(); };
+    this.close.onclick = leave;
+  }
+
+  open(auto: boolean) {
+    this.root.classList.add("on-exit35");
+    this.root.append(this.card);
+    this.draw(this.leg);
+    if (auto) this.follow();
+    this.update();
+  }
+
+  dispose() {
+    this.card.remove();
+    this.root.classList.remove("on-exit35");
+    this.explorer.clearRoute();
+  }
+
+  private follow() {
+    // Rejoin at the current feet. A detour around a corner must unwind along
+    // walked ground, never jump to a nearby graph node through a partition.
+    const { points, route } = this.leg;
+    const here = this.explorer.avatarEnu;
+    const trace = this.trail.slice().reverse();
+    const join = nearest(points, trace.at(-1) ?? here);
+    const first = { ...join.point, ...here, stepIndex: -1 };
+    const lead = [...trace, join.point].filter((p, i, a) => distance(p, a[i-1] ?? first) > .001);
+    this.error = join.gap > 1.5 || !this.explorer.previewWalkLeg(first, lead);
+    if (this.error) return;
+    const next = distance(join.point, points[join.index]!) < .001 ? join.index + 1 : join.index;
+    const path = [first, ...lead, ...points.slice(next)];
+    // Keep the trail until we reach the line, even if the user takes over midway.
+    this.explorer.startGuide(path, 0, [], guidePaceSpans(path, route.steps, []), route.nodeIds);
+  }
+
+  update(done = false) {
+    const { points, route } = this.leg;
+    const here = this.explorer.avatarEnu, walking = this.explorer.currentMode === "walk";
+    const { gap, point, index } = nearest(points, here);
+    const end = points.at(-1)!;
+    this.arrived = done || (walking ? distance(here, end) < .4 : this.arrived);
+    if (gap < .35) { this.trail.length = 0; this.error = false; }
+    else if (walking && (!this.trail.length || distance(here, this.trail.at(-1)!) > .18)) {
+      this.trail.push({ ...point, ...here });
+    } else if (!walking && this.trail.length && distance(here, this.trail.at(-1)!) < .15) {
+      this.trail.pop();
+    }
+    const ja = this.lang() === "ja", paused = this.explorer.guidePaused;
+    const step = route.steps[point.stepIndex];
+    const off = gap > 1.5;
+    const meters = Math.ceil(distance(point, points[index]!) + this.meters[index]!);
+    // The graph includes the approach hall in the Exit 35 stair edge.
+    // Keep the cue on the actual flight and its immediate approach.
+    const exitFlight = step?.toNodeId === "x35" || step?.fromNodeId === "x35";
+    const stairs = step?.mode === "stairs" && (!exitFlight || point.z > 26.9 || (!this.back && meters <= 16));
+    const key = [ja, walking, paused, this.arrived, this.back, this.error, off, stairs, meters, point.stepIndex].join();
+    if (this.last === key) return;
+    this.last = key;
+    const gate = ja ? "JR 中央2改札外" : "JR Central 2 · 中央2改札";
+    const exit = ja ? "35番出口" : "Exit 35 · 35番出口";
+    const dest = this.back ? gate : exit;
+    const up = step?.toNodeId === "x35" || step?.toNodeId === "e_hall_stair_top";
+    const east = [ "c_g2", "c_c", "c_e1", "c_n", "c_e2" ].includes(step?.fromNodeId ?? "");
+    this.label.textContent = this.arrived ? dest : dest + (off ? "" : "   ·   " + meters + " m");
+    this.cue.textContent = this.error ? (ja ? "通行未確認 · 線まで戻ってください" : "Path unclear · walk back to the line")
+      : this.arrived ? this.back ? (ja ? "B1 · 改札の外に到着" : "B1 · Outside the ticket gates")
+        : (ja ? "地上に到着 · サンシャインシティはこの先" : "Street level · Sunshine City is further on")
+      : off ? (ja ? "ルートを外れました" : "Off route · retrace your steps")
+      : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")
+      : this.back ? (ja ? "B1 · 中央通路へ" : "B1 · Follow the line to Central Passage")
+      : east ? (ja ? "B1 · 東口方面へ" : "B1 · Follow the line to East Exit 東口")
+      : (ja ? "B1 · 35番出口方面へ" : "B1 · Look for yellow Exit 35 signs");
+    const tips = strings(this.lang()).coldOpen;
+    this.note.textContent = walking && !this.arrived
+      ? (matchMedia("(pointer: coarse)").matches ? tips.hintTouch : tips.hintKeys)
+      : (ja ? "経路プレビュー · 通行時間未確認" : "Route preview · Access hours unverified");
+    this.action.textContent = this.arrived ? (this.back ? (ja ? "再び35番出口へ" : "Go to Exit 35") : (ja ? "中央2改札に戻る" : "Return to Central 2"))
+      : walking ? (off ? (ja ? "ルートに戻る" : "Guide me back") : (ja ? "案内開始" : "Guide me"))
+      : paused ? (ja ? "再開" : "Resume") : (ja ? "一時停止" : "Pause");
+    this.manual.hidden = walking || this.arrived;
+    this.manual.textContent = ja ? "自由に歩く" : "Walk freely";
+    this.close.setAttribute("aria-label", ja ? "コースを終了" : "Leave route");
+    this.meter.max = Math.ceil(this.meters[0]!);
+    this.meter.value = this.arrived ? this.meter.max : Math.max(0, this.meter.max - meters);
+    this.meter.setAttribute("aria-label", dest);
+  }
+}

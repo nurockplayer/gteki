@@ -971,6 +971,7 @@ pushRecent	function	apps/web/src/ui/emptySuggestions.ts
 readRecent	function	apps/web/src/ui/emptySuggestions.ts
 writeRecent	function	apps/web/src/ui/emptySuggestions.ts
 escalatorEtaSuffix	function	apps/web/src/ui/escalatorEta.ts
+Exit35Walk	class	apps/web/src/ui/exit35Walk.ts
 farePassThroughView	function	apps/web/src/ui/farePassThroughText.ts
 buildFeedbackPayload	function	apps/web/src/ui/feedback.ts
 openFeedback	function	apps/web/src/ui/feedback.ts

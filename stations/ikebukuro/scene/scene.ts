@@ -1239,7 +1239,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // probe, walk-support and barrier geometry (including the high-tier glass), suppress only their visuals.
   // x25 likewise (exit25_finish.ts): its graph rectangles hung slab bands and 2.2 m rails across the 3.05 m opening.
   // At x27 the two slab ends at the turn float across the descending treads. Keep the full camera probe and rails.
-  root.userData.stairwellProbeOnlyBandEdges = ["w_n__x18", "ne_k__x32", "ne_j__x25", "e_27j__x27"];
+  // The east hall's short turning stair also has exposed fascia ends over the treads.
+  root.userData.stairwellProbeOnlyBandEdges = ["w_n__x18", "ne_k__x32", "ne_j__x25", "e_27j__x27", "e_hall_stair_top__e_hall_stair_foot"];
   root.userData.stairwellProbeOnlyRailEdges = ["ne_k__x32", "ne_j__x25"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
   const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls } =

@@ -1179,3 +1179,37 @@ button.ghost:hover { background: #ffffff1c; }
   box-shadow: 0 3px 16px #06120942;
 }
 .jy-crossing[hidden] { display: none; }
+
+/* Central 2 to Exit 35. Keep the canvas clear for left-thumb steering. */
+.cold-open:has(.exit35-entry) .cold-open-title {
+  position: static; clip-path: none; width: auto; height: auto; color: white;
+  font-size: 13px; font-weight: 650; padding: 5px;
+}
+.cold-open:has(.exit35-entry) .walk-heading { align-items: center; justify-content: space-between; }
+.exit35-entry, .exit35 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 6px; }
+.cold-open .exit35-auto, .exit35 .exit35-action { background: #c2ea86; color: #142617; font-weight: 700; }
+.cold-open .exit35-auto:hover, .exit35 .exit35-action:hover { background: #dafcaf; }
+.cold-open:has(.exit35-entry) .cold-open-search { background: #ffffff0c; color: white; box-shadow: none; min-height: 40px; }
+.on-exit35 :is(.hud,.panel-entry,.hint,.cat-verbs,.atlas-entry) { display: none !important; }
+.exit35 {
+  position: absolute; z-index: 5; left: max(16px, env(safe-area-inset-left));
+  bottom: calc(16px + env(safe-area-inset-bottom) + var(--credit-extra)); padding: 13px;
+  width: min(355px, calc(100% - 32px)); border-radius: 18px; color: #f5fbff;
+  background: #0a1825ed; border: 1px solid #ffffff2b; box-shadow: 0 5px 20px #07142333;
+}
+.exit35-note { color: #c5d1dc; font-size: 12px; }
+.exit35-label,.exit35-cue,.exit35-meter,.exit35-note { grid-column: 1 / -1; }
+.exit35-label { font-size: 13px; font-weight: 650; color: #c2ea86; padding-right: 32px; }
+.exit35-cue { font-size: 15px; line-height: 1.35; padding-right: 22px; }
+.exit35-meter { height: 5px; width: 100%; margin: 2px 0; accent-color: #c2ea86; }
+.exit35 button { min-height: 44px; font-size: 14px; }
+.exit35 .exit35-close { position: absolute; right: 2px; top: 1px; width: 40px; padding: 0; font-size: 21px; border: none; background: transparent; color: #fff; }
+.exit35-action:has(+ [hidden]) { grid-column: span 2; }
+@media (max-width: 720px) {
+  .exit35 { top: calc(var(--topbar-bottom, 85px) + 6px); bottom: auto; left: 10px; width: calc(100% - 20px); padding: 10px; }
+  .on-exit35 .minimap { display: none !important; }
+}
+@media (max-height: 650px) {
+  .cold-open:has(.exit35-entry) { display: grid; grid-template-columns: 1fr 1fr 1fr; width: min(390px,calc(100% - 20px)); }
+  .cold-open:has(.exit35-entry) .cold-open-title,.exit35-entry { grid-column: 1 / -1; }
+}

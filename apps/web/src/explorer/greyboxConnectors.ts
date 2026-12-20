@@ -117,6 +117,30 @@ function box(parts: ConnectorPart[], material: ConnectorMaterial, f: THREE.Matri
   parts.push({ material, position, normal, colour, role });
 }
 
+// The single lower riser in Ikebukuro's east hall turns 45 degrees. Independent
+// straight trim pieces end in mid-air there. Join the rails at the intersection
+// of the two offsets. This is a visual approximation, never a walking surface.
+function eastHallRails(parts: ConnectorPart[], a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, half: number) {
+  const up = new THREE.Vector3(0, 1, 0);
+  const first = planDir(a, b).cross(up), last = planDir(b, c).cross(up);
+  const bisector = first.clone().add(last).multiplyScalar(1 / (1 + first.dot(last)));
+  const tube = (from: THREE.Vector3, to: THREE.Vector3, r: number) => {
+    const delta = to.clone().sub(from);
+    const cylinder = new THREE.CylinderGeometry(r, r, delta.length() + .008, 8);
+    const turn = new THREE.Quaternion().setFromUnitVectors(up, delta.normalize());
+    const matrix = new THREE.Matrix4().makeRotationFromQuaternion(turn).setPosition(from.clone().lerp(to, .5));
+    parts.push(part(cylinder, "steel", matrix));
+  };
+  for (const side of [-half, half]) {
+    const top = a.clone().addScaledVector(first, side).addScaledVector(up, .93);
+    const corner = b.clone().addScaledVector(bisector, side).addScaledVector(up, .93);
+    const foot = c.clone().addScaledVector(last, side).addScaledVector(up, .93);
+    tube(top, corner, .026);
+    tube(corner, foot, .026);
+    for (const post of [top, top.clone().lerp(corner, .5), foot]) tube(post, post.clone().addScaledVector(up, -1.1), .018);
+  }
+}
+
 /** Build stairs from the lower landing to the upper landing in renderer space. */
 export function buildStairs(from: THREE.Vector3, to: THREE.Vector3, widthM: number, tier: "high" | "low"): ConnectorPart[] {
   const f = frame(from, to), parts: ConnectorPart[] = [];
@@ -943,6 +967,8 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
     const parts: ConnectorPart[] = [];
     const edgePath: THREE.Vector3[] = [];
     let edgeOmitted = 0;
+    const eastHall = edge.id === "e_hall_stair_top__e_hall_stair_foot" && points.length === 4;
+    if (eastHall) eastHallRails(parts, points[1]!, points[2]!, points[3]!, halfWidth);
     for (let i = 1; i < points.length; i++) {
       const from = points[i - 1]!, to = points[i]!;
       const [flightFrom, flightTo] = edge.mode === "stairs" ? flightEnds(points, i, width, isTurn) : [from, to];
@@ -954,7 +980,8 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
           for (const p of flight) if (p.role === "walkable" && p.material === "tread") p.role = undefined;
           flightPath = stairWalk(flightFrom, flightTo, width, parts);
         } else flightPath = escalatorWalk(from, to);
-        parts.push(...flight);
+        // Keep the treads, risers and light. The kit already marks the tread noses.
+        parts.push(...(eastHall ? flight.filter(p => p.material !== "steel" && p.material !== "nosing") : flight));
       }
       else {
         flightPath = [flightFrom.clone(), flightTo.clone()];
