@@ -5,7 +5,7 @@ import { hooks, watch } from "../lib/gteki.ts";
 
 test.use({ trace: "off", video: "off" });
 
-test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phone", async ({ page }) => {
+test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phone", async ({ page }, info) => {
   const diagnostics = watch(page);
   await page.goto("/?station=ikebukuro&next=1&lang=en");
   const open = page.locator(".central-open"), choose = page.locator(".central-picker");
@@ -26,7 +26,11 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await expect(choose.locator(".cp-signs :is(a,button,[data-stop])")).toHaveCount(0);
   await choose.locator('[data-line="M25"] .cp-atlas').click();
   await expect(page.locator('.platform-view canvas[data-rendered="M25"]')).toBeVisible();
-  await page.locator(".platform-room header button").click();
+  // renderer.render submits work. Capture the composited frame before closing
+  // its WebGL context, especially on the software renderer used in CI.
+  await page.screenshot({ path: info.outputPath("M25-platform.png"), timeout: 60_000 });
+  if (info.project.use.isMobile) await page.locator(".platform-room header button").click();
+  else await page.keyboard.press("Escape");
   await expect(page.locator(".platform-room")).toHaveCount(0);
   expect(await hooks.avatar(page)).toEqual(origin);
   await choose.locator('[data-line="JY13"] summary').click();
@@ -93,6 +97,21 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
     return row.top >= Math.max(head.bottom, pane.top, 0) && row.bottom <= Math.min(list.bottom, pane.bottom, innerHeight)
       && exposed(el) && exposed(document.querySelector(".atlas-close")!) && exposed(document.querySelector(".atlas-chip.active")!);
   })).toBe(true);
+  await page.locator(".atlas-close").click();
+  // The Entrances card is available on a mapped floor, unlike the exhibit
+  // above. Back must keep the hit and put focus on a reachable control.
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "Shopping" }).click();
+  await search.fill("Timberland");
+  await choose.locator(".cp-hit").click();
+  await expect(marked).toContainText("Timberland");
+  const access = page.locator(".atlas-access");
+  await access.click();
+  await expect(page.locator(".atlas-access-close")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(access).toBeFocused();
+  await expect(access).toBeInViewport({ ratio: .95 });
+  await expect(marked).toContainText("Timberland");
   await page.locator(".atlas-close").click();
   await page.setViewportSize(viewport);
   expect(await hooks.avatar(page)).toEqual(returned);
