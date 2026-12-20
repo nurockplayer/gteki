@@ -1241,6 +1241,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // At x27 the two slab ends at the turn float across the descending treads. Keep the full camera probe and rails.
   root.userData.stairwellProbeOnlyBandEdges = ["w_n__x18", "ne_k__x32", "ne_j__x25", "e_27j__x27"];
   if (ctx.previewNext) {
+    // The transverse slab ends at these joints run across the walking line
+    // when the camera bands are merged into the solid shell.
+    root.userData.stairwellCameraSeams = ["e_27j__x27", "ne_j__x26", "n_e__ne_j"];
     // The joined rail replaces the exposed trim at the short east hall bend in the preview.
     const bend = "e_hall_stair_top__e_hall_stair_foot";
     root.userData.stairwellProbeOnlyBandEdges.push(bend);

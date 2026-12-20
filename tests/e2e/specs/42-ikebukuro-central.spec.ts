@@ -19,13 +19,17 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await expect(choose.locator("[data-line]")).toHaveCount(8);
   await choose.getByRole("button", { name: "Exits" }).click();
   await expect(choose.locator(".cp-exit")).toHaveCount(57);
-  await expect(choose.locator(".cp-exit[data-stop]")).toHaveCount(20);
+  await expect(choose.locator(".cp-exit[data-stop]")).toHaveCount(26);
   const exitNumber = choose.locator(".cp-exit-find");
   await exitNumber.fill("Ｃ４");
   await expect(choose.locator(".cp-unavailable")).toContainText("Location unverified");
   await expect(choose.locator("[data-stop]")).toHaveCount(0);
   await exitNumber.fill("出口２６");
-  await expect(choose.locator(".cp-unavailable")).toContainText("No round trip");
+  await expect(choose.locator('[data-stop="exit-26"]')).toContainText("Top of stairs");
+  await exitNumber.fill("３５番");
+  await expect(choose.locator('[data-stop="exit-35"]')).toContainText("Top of stairs");
+  await exitNumber.fill("27番出口");
+  await expect(choose.locator('[data-stop="exit-27"]')).toContainText("Top of stairs");
   await exitNumber.fill("13號出口");
   await expect(choose.locator('[data-stop="exit-13"]')).toContainText("B1 stair foot only");
   await exitNumber.press("Escape");
@@ -34,7 +38,7 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await choose.locator('[data-stop="exit-13"]').click();
   const action = page.locator(".exit35-action");
   const follow = async (target: string) => {
-    for (let i = 0; i < 15 && await action.textContent() !== target; i++) await hooks.simulate(page, 6);
+    for (let i = 0; i < 10 && await action.textContent() !== target; i++) await hooks.simulate(page, 10);
     await expect(action).toHaveText(target);
   };
   await follow("Return to Central 2");
@@ -186,5 +190,25 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await follow("Go again");
   const finish = await hooks.avatar(page);
   expect(Math.hypot(finish.x-origin.x, finish.y-origin.y, finish.z-origin.z)).toBeLessThan(.1);
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "Exits" }).click();
+  await choose.locator('[data-stop="exit-26"]').click();
+  // Check free-walk ground and body clearance separately from guided motion.
+  // This passes the PARCO partition, both stair joints and the last tread.
+  const sweep = () => page.evaluate(() => {
+    const scene = (window as any).__gteki.scanProbe().explorer;
+    const points = scene.guide.pts.map((p: { x: number; y: number; z: number }) => ({ x: p.x, y: -p.z, z: p.y }));
+    return scene.previewWalkLeg(points[0], points.slice(1))?.at(-1)?.z ?? null;
+  });
+  expect(await sweep()).toBeCloseTo(32.246, 2);
+  await follow("Return to Central 2");
+  await expect(page.locator(".exit35-cue")).toContainText("Top of the stairs");
+  expect((await hooks.avatar(page)).z).toBeCloseTo(32.246, 2);
+  await page.screenshot({ path: info.outputPath("exit-26.png"), timeout: 60_000 });
+  await action.click();
+  expect(await sweep()).toBeCloseTo(origin.z, 2);
+  await follow("Go again");
+  const back = await hooks.avatar(page);
+  expect(Math.hypot(back.x-origin.x, back.y-origin.y, back.z-origin.z)).toBeLessThan(.1);
   expect(diagnostics.pageErrors).toEqual([]);
 });

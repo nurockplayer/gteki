@@ -16,6 +16,8 @@ const turns: Record<string, { from: XYZ; to: XYZ; via: XYZ[] }[]> = {
   ],
   // Keep both directions on the level strip beside the JR approach to 20a and 20c.
   n_west__c_w: [{ from: [-44.17,97.1,27.91], to: [-58.37,82.3,27.91], via: [[-50.3525,85.25,27.91]] }],
+  // Stay on the flat public passage south of the preview escalator well.
+  n_c__n_e: [{ from: [85.43,109.8,28.45], to: [97,111,28.45], via: [[86,108,28.45],[92,108,28.45]] }],
   // Follow the rendered incline at 22. The baked stair profile starts rising
   // before the foot and would carry the walker up to 41 cm above the floor.
   n_c__x22: [{ from: [72.5,118,28.45], to: [75.52,116.59,30.07], via: [[73.18,117.68,28.45]] }],
@@ -37,6 +39,16 @@ const turns: Record<string, { from: XYZ; to: XYZ; via: XYZ[] }[]> = {
 export function fitCentralExit(edges: NavmeshPaths["edges"], id: string): boolean {
   const edge = edges[id];
   if (!edge?.forward || !edge.reverse || edge.suspectPolyline) return false;
+  // Exit 26's bake climbs the final joint and doubles back two samples
+  // below the top. Preserve the climb and finish on the measured top tread.
+  if (id === "ne_j__x26") {
+    const end: XYZ[] = [[101.5,92.5,31.73],[101.33,92.33,31.9],[101.17,92.17,32.07],
+      [101.47,92.52,31.73],[101.63,92.7,31.73]];
+    if (!end.every((p, i) => p.every((v, k) =>
+      edge.forward!.at(i - end.length)?.[k] === v && edge.reverse![end.length - 1 - i]?.[k] === v))) return false;
+    const top: XYZ = [101,92,32.246];
+    edges[id] = { forward: [...edge.forward.slice(0, -2), top], reverse: [top, ...edge.reverse.slice(2)] };
+  }
   for (const turn of turns[id] ?? []) {
     const same = (p: XYZ) => (q: XYZ) => p.every((v, i) => q[i] === v);
     for (const dir of ["forward", "reverse"] as const) {

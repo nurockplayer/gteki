@@ -34,9 +34,6 @@ export function planCentralWalk(bundle: StationBundle, router: Router, profile: 
     // The additional walks require both directions of the public bake.
     if (!edges && poi.id !== "exit-35") return null;
     for (const step of route.steps) {
-      // PARCO B1 crosses the north-east passage. Exit 27 still clips the
-      // surveyed wall. A graph connection alone cannot admit either crossing.
-      if (step.edgeId === "n_c__n_e" || step.edgeId === "e_27j__x27") return null;
       if (edges && !fitCentralExit(edges, step.edgeId)) return null;
     }
   }

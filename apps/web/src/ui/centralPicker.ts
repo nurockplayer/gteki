@@ -91,7 +91,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
     if (input && !input.isConnected) tabs.after(input);
     count.textContent = "";
     if (tab === exit) {
-      const q = foldQuery(number.value).replace(/^exit|^出口|[番号號]?出口$/gu, "");
+      const q = foldQuery(number.value).replace(/^(?:exit|出口)/u, "").replace(/出口$/u, "").replace(/[番号號]$/u, "");
       const rows = exits.filter(e => e.code.toLowerCase().startsWith(q)).map(({ code, stop }) => {
         if (stop && !distances.has(stop.poiId)) distances.set(stop.poiId, tripMeters(stop));
         return { code, stop, meters: stop ? distances.get(stop.poiId) : null };

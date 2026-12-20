@@ -32,19 +32,19 @@ it("keeps the numbered directory separate from the swept, unpaid round trips", (
   expect(exits.filter(e => !e.stop)).toHaveLength(31);
   expect(exits.find(e => e.code === "C4")?.stop).toBeNull();
   expect(exits.filter(e => e.stop?.exit === "foot").map(e => e.code)).toEqual(["4", "13", "20c", "36"]);
-  const blocked = ["25", "26", "27", "28", "32", "33"];
   const original = JSON.stringify(nav);
   for (const { code, stop } of exits) {
     if (!stop) continue;
     const out = plan(stop.poiId), back = plan(stop.poiId, true);
-    if (blocked.includes(code)) {
-      expect([out, back], code).toEqual([null, null]);
-      continue;
-    }
     expect(out && back, code).toBeTruthy();
     expect(out!.route.profile.fare).toBe("unpaid_only");
     expect(back!.route.profile.fare).toBe("unpaid_only");
     const end = out!.points.at(-1)!, node = base.nodes.find(n => n.id === back!.route.nodeIds[0])!;
+    if (code === "26") {
+      expect(end).toMatchObject(node.position);
+      const last = out!.points.slice(-4).map(p => p.z);
+      expect(last).toEqual([31.73,31.9,32.07,32.246]);
+    }
     expect(node.floorId).toBe(stop.exit === "foot" ? "b1" : "street");
     expect(Math.hypot(end.x-node.position.x, end.y-node.position.y, end.z-node.position.z!), code).toBeLessThan(.35);
     expect(back!.points[0]).toMatchObject({ x: end.x, y: end.y, z: end.z });
@@ -66,6 +66,12 @@ it("rejects drift in the landing, connector, return bake or fitted window", asyn
     { ...original, suspectPolyline: true as const }]) {
     const changed = { ...nav!, edges: { ...nav!.edges, [id]: edge } };
     expect(planCentralWalk(bundle, router, profile, "exit-4", false, { ...scene, navmeshRoutePaths: () => changed })).toBeNull();
+  }
+  const next = structuredClone(nav!);
+  const approach = next.edges.ne_j__x26!;
+  approach.forward!.at(-2)![0] = approach.reverse![1]![0] = 102;
+  for (const back of [false, true]) {
+    expect(planCentralWalk(bundle, router, profile, "exit-26", back, { ...scene, navmeshRoutePaths: () => next })).toBeNull();
   }
 });
 

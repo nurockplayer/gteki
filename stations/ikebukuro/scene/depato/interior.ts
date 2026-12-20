@@ -183,6 +183,30 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }
         continue;
       }
+      // PARCO's exterior building outline is illustrative at B1. Its east
+      // partition crosses the existing public stair at (102.537,111.654)
+      // ENU. Reserve just the stair width, in both the drawn and solid walls.
+      // No store entrance, graph link or change to the street facade.
+      if (parcoMain && level === "B1" && ctx.previewNext) {
+        const stair = ctx.bundle.edges.find(e => e.id === "n_e__ne_j" && e.mode === "stairs" &&
+          e.verification === "verified" && !e.paid && !e.closed)?.geometry;
+        const p = stair?.[1], q = stair?.[2];
+        if (p && q) {
+          const dx = q.x-p.x, dz = p.y-q.y;
+          const along = (p.x-a[0])*here.u[0] + (-p.y-a[1])*here.u[1];
+          const across = (p.x-a[0])*here.n[0] + (-p.y-a[1])*here.n[1];
+          const normal = dx*here.n[0] + dz*here.n[1];
+          const t = Math.abs(normal) > 1e-6 ? -across/normal : -1;
+          const center = along + t*(dx*here.u[0] + dz*here.u[1]);
+          const half = 1.1 * Math.hypot(dx,dz) / Math.max(1e-6, Math.abs(normal));
+          if (t > 0 && t < 1 && center > half && center + half < length && !cuts.length) {
+            part(0, center-half);
+            part(center-half, center+half, y+2.8, clear-2.8);
+            part(center+half, length);
+            continue;
+          }
+        }
+      }
       let start=0;
       for(const door of cuts){part(start,door-2);part(door-2,door+2,y+2.8,clear-2.8);start=door+2;}
       part(start,length);
