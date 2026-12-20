@@ -73,6 +73,8 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   expect(await hooks.avatar(page)).toEqual(returned);
   await page.locator(".exit35-more").click();
   await choose.getByRole("button", { name: "Shopping" }).click();
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize(viewport.width < 720 ? { width: 667, height: 375 } : { width: 844, height: 390 });
   await search.fill("DIOR BEAUTY");
   await choose.locator(".cp-hit").click();
   const marked = page.locator(".atlas-tenant.is-hit");
@@ -83,10 +85,16 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
     const row = el.getBoundingClientRect();
     const head = document.querySelector(".atlas-floor-head")!.getBoundingClientRect();
     const list = document.querySelector(".atlas-body")!.getBoundingClientRect();
-    const panel = document.querySelector(".store-atlas")!.getBoundingClientRect();
-    return row.top >= Math.max(head.bottom, panel.top, 0) && row.bottom <= Math.min(list.bottom, panel.bottom, innerHeight);
+    const pane = document.querySelector(".atlas-details")!.getBoundingClientRect();
+    const exposed = (node: Element) => {
+      const r = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    };
+    return row.top >= Math.max(head.bottom, pane.top, 0) && row.bottom <= Math.min(list.bottom, pane.bottom, innerHeight)
+      && exposed(el) && exposed(document.querySelector(".atlas-close")!) && exposed(document.querySelector(".atlas-chip.active")!);
   })).toBe(true);
   await page.locator(".atlas-close").click();
+  await page.setViewportSize(viewport);
   expect(await hooks.avatar(page)).toEqual(returned);
   await page.locator(".exit35-more").click();
   await choose.getByRole("button", { name: "Shopping" }).click();

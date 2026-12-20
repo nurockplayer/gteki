@@ -298,6 +298,7 @@ export class StoreAtlasPanel {
   private readonly find = el("input", "atlas-find");
   private readonly body = el("div", "atlas-body");
   private readonly status = el("div", "atlas-status");
+  private readonly details = el("div", "atlas-details");
   private readonly disclosure = el("p", "atlas-disclosure");
   private readonly route = el("button", "atlas-route");
   private readonly exitNote = el("p", "atlas-exit-note");
@@ -400,11 +401,13 @@ export class StoreAtlasPanel {
         else this.opts.onClose();
       }
     });
-    this.el.append(head, storeRow, this.chips, this.exhibitKey, this.actions, search, this.body, this.card, this.status, foot, this.live);
+    // Keep the close control, building and active floor outside the scroller.
+    this.details.append(this.exhibitKey, this.actions, search, this.body, this.card, this.status, foot);
+    this.el.append(head, storeRow, this.chips, this.details, this.live);
     this.render();
   }
 
-  /** Focus the first useful control: the store choice once ready, else the close button. */
+  /** Focus the selected listing, the building choice, or the close button while loading. */
   focus(): void {
     const match = this.body.querySelector<HTMLElement>(".atlas-tenant.is-hit");
     (this.state === "ready" ? match ?? this.select : this.close).focus({ preventScroll: true });
@@ -974,13 +977,12 @@ export class StoreAtlasPanel {
         // below the sticky floor heading, even in the short phone panel.
         const room = this.body.clientHeight - head.offsetHeight - target.offsetHeight;
         this.body.scrollTop = Math.max(0, target.offsetTop - head.offsetHeight - Math.max(0, room / 2));
-        // In landscape the whole panel can also scroll. Reveal the list
-        // within it without scrolling the page or moving the station camera.
-        const panel = this.el.getBoundingClientRect(), list = this.body.getBoundingClientRect();
-        if (list.bottom > panel.bottom) this.el.scrollTop += list.bottom - panel.bottom + 6;
-        else if (list.top < panel.top) this.el.scrollTop += list.top - panel.top - 6;
+        // Short landscape screens also need to reveal the list in the details pane.
+        const pane = this.details.getBoundingClientRect(), list = this.body.getBoundingClientRect();
+        if (list.bottom > pane.bottom) this.details.scrollTop += list.bottom - pane.bottom + 2;
+        else if (list.top < pane.top) this.details.scrollTop += list.top - pane.top - 2;
       });
-    } else this.body.scrollTop = 0;
+    } else this.body.scrollTop = this.details.scrollTop = 0;
   }
 
   private renderHits(store: AtlasStore): void {

@@ -20,6 +20,10 @@
   overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
 }
 .store-atlas [hidden] { display: none !important; }
+.atlas-details {
+  display: flex; flex-direction: column; gap: inherit; flex: 1 1 auto; min-height: 0;
+  margin: 0 -4px; padding: 0 4px; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain;
+}
 
 .atlas-head { display: flex; align-items: center; gap: 8px; }
 .atlas-title { flex: 1 1 auto; min-width: 0; margin: 0; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--atlas-muted); }
@@ -129,7 +133,6 @@
 /* Short landscape screens keep the column but tighten it. */
 @media (max-height: 520px) and (min-width: 721px) {
   .store-atlas { gap: 5px; padding: 8px 10px; }
-  .atlas-head { position: sticky; top: -8px; z-index: 2; background: #161e22; }
   .atlas-store-caption { display: none; }
   .atlas-foot { grid-template-columns: auto 1fr; align-items: center; column-gap: 10px; }
   .atlas-foot .atlas-exit-note { grid-column: 1 / -1; }
