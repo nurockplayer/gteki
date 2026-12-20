@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { Lang } from "../i18n.ts";
 import { buildTerminal } from "../explorer/ikebukuroTerminals.ts";
 import { buildMetroIsland } from "../explorer/ikebukuroMetro.ts";
+import { buildPlatformStock } from "../explorer/ikebukuroStock.ts";
 
 type Code = Parameters<typeof buildMetroIsland>[0] | "TJ01" | "SI01";
 
@@ -20,7 +21,7 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
   const title = document.createElement("strong");
   title.textContent = code + "  " + line;
   const note = document.createElement("small");
-  note.textContent = t("参考模型 · 実際の位置・通行経路は未確認", "Illustration · Location and access unverified");
+  note.textContent = t("駅・車両の参考模型 · 経路未確認・乗車不可", "Illustration · Access unverified · No boarding");
   const close = document.createElement("button");
   close.textContent = t("戻る", "Back");
   close.onclick = () => dialog.close();
@@ -47,12 +48,14 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
   const camera = new THREE.PerspectiveCamera(65, 1, .05, 260);
   const held = new Set<string>(), touches = new Map<number, string>();
   let model: ReturnType<typeof buildMetroIsland | typeof buildTerminal> | undefined;
+  let train: ReturnType<typeof buildPlatformStock> | undefined;
   let frame = 0, last = 0;
   const stop = () => { held.clear(); touches.clear(); };
   const release = () => {
     cancelAnimationFrame(frame);
     resize.disconnect();
     window.removeEventListener("blur", stop);
+    train?.dispose();
     model?.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
@@ -128,6 +131,8 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
   try {
     model = terminal ? buildTerminal(code) : buildMetroIsland(code);
     scene.add(model.root);
+    train = buildPlatformStock(code, matchMedia("(max-width: 720px)").matches);
+    scene.add(train.root);
     camera.position.set(model.spawn.x, 1.58, model.spawn.z);
     camera.rotation.set(.035, 0, 0, "YXZ");
     parent.append(dialog);

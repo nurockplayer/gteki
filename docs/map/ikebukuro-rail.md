@@ -1,9 +1,11 @@
 ---
 area: ikebukuro-rail
 owner: rail-scaffold-ikebukuro
-updated: 2026-11-28 JST
+updated: 2026-12-21 JST
 ---
 # Ikebukuro rail preview
+
+The five non-JR models share `apps/web/src/explorer/ikebukuroStock.ts`. Each room adds one static train on its own track, built only when the model opens and disposed on close. Car counts, positions, paint and fittings are illustrations. The train never supplies a destination, schedule, collision surface or boarding action. The sign list in `ikebukuroTrips.ts` takes Japanese names from public-side rail records and adds English translations for comparison. Its rows contain text only. Check the separate station connectors before offering a walk.
 
 Central 2 (2026-12-21 JST). The preview offers a ticketed walk to eight JR faces only. It requires a single Central 2 fare crossing and the loaded geometry to support the full walk. The unpaid bake ends at the gates. The added JR leg uses the lane edges, swept against ground, walls and colliders every 25 cm or less. Both the JR geometry and in-scene distances are illustrative. The public routes and default station graph are unchanged.
 

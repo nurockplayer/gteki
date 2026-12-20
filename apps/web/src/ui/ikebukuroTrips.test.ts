@@ -36,6 +36,20 @@ it("keeps every platform face visible but separates illustrated paid access from
   expect(lines.find(l => l.code === "TJ01")!.approaches[0]?.label.en).toContain("Passage");
 });
 
+it("keeps 14 public sign names separate from paid transfers and navigation endpoints", () => {
+  const signs = (code: string) => lines.find(l => l.code === code)!.signs;
+  expect(lines.flatMap(l => l.signs)).toHaveLength(14);
+  expect(signs("M25").map(s => s.ja)).toEqual(["中央通路西改札", "中央通路中央改札", "中央通路東改札"]);
+  expect(signs("Y09").map(s => s.en)).toEqual(["South Passage · West Gate", "South Passage · East Gate"]);
+  expect(signs("F09").map(s => s.en)).toEqual(["West Passage · West Gate", "West Passage · East Gate"]);
+  expect(signs("SI01").map(s => s.ja)).toEqual(["1F改札口", "B1F改札口", "西武南口改札"]);
+  expect(signs("TJ01").map(s => s.en)).toEqual(["Central Gate 1", "Central Gate 2", "North Gate", "South Gate"]);
+  for (const line of lines.filter(l => l.signs.length)) {
+    for (const sign of line.signs) expect(Object.keys(sign).sort()).toEqual(["en", "ja"]);
+    expect(line.approaches.map(a => a.poiId)).toEqual(line.code === "TJ01" ? ["tobu-central-gate-2"] : []);
+  }
+});
+
 it("matches the public handoffs and never treats the preview sidewalks as public routes", () => {
   const ids = (id: string) => stores.find(s => s.id === id)!.approaches.map(a => a.poiId).sort();
   expect(stores).toHaveLength(6);

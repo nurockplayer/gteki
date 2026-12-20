@@ -60,6 +60,7 @@ jobs:
             apps/web/src/ui/ikebukuroTrips.test.ts \
             apps/web/src/explorer/ikebukuroMetro.test.ts \
             apps/web/src/explorer/ikebukuroTerminals.test.ts \
+            apps/web/src/explorer/ikebukuroStock.test.ts \
             apps/web/src/explorer/storeAtlas.parco.test.ts \
             apps/web/src/explorer/storeAtlas.seibu.test.ts \
             stations/ikebukuro/scene/depato/upper-gallery-envelope.test.ts

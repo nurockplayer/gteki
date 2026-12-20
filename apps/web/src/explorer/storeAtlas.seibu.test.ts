@@ -117,6 +117,11 @@ it("ignores only the documented annex, never substitutes it for a missing, ambig
     const { upperGalleryPlan: plan } = await import("../../../../stations/ikebukuro/scene/depato/upper-gallery.ts");
     for (const level of ["2F", "3F", "4F", "5F", "7F"]) expect(plan(id, level), level).toBeNull();
     expect(plan(id, "6F")?.floors).toEqual([main("6F")]);
+    // With only one 7F row left, its provenance alone must prevent admission.
+    guide.pop();
+    expect(plan(id, "7F")?.floors).toEqual([main("7F")]);
+    main("7F").source = source + "/unknown";
+    expect(plan(id, "7F")).toBeNull();
   } finally {
     vi.doUnmock("../../../../stations/ikebukuro/data/depato-floors.json");
     vi.resetModules();

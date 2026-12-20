@@ -38,6 +38,10 @@
 .cp-row .cp-atlas { color: #c2ea86; }
 .cp-face { font-size: 14px; background: #ffffff08; border-radius: 9px; }
 .cp-row p { margin: 8px 0; }
+.cp-signs { list-style: none; margin: 0 0 14px; padding: 0 0 0 12px; border-left: 2px solid #a1bad65e; }
+.cp-signs li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 12px; font-size: 14px; line-height: 1.55; }
+.cp-signs li + li { margin-top: 7px; }
+.cp-signs small { color: #c3d4e2; font-size: 13px; }
 .central-picker .cp-status { color: #ffd991; margin: 6px 0 0; }
 .cp-status:empty { display: none; }
 @media (max-height: 480px) {

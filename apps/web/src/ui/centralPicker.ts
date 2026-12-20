@@ -80,7 +80,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
         for (const a of approaches) d.append(walk({ ...a, store: { name, id } }));
       }
     } else {
-      for (const { code, name, faces, approaches } of lines) {
+      for (const { code, name, faces, approaches, signs } of lines) {
         const paid = faces.some(f => f.poiId);
         const d = row(name[lang], paid ? t("改札内", "Ticketed") : t("案内図", "Guide"), code);
         if (paid) d.append(el("p", "", t("要乗車券 · 改札内は参考配置です。", "Ticket required · Illustrative layout inside JR gates.")));
@@ -102,6 +102,17 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
         for (const f of faces) d.append(f.poiId ? walk({ poiId: f.poiId, label: f.label }, true) : el("div", "cp-face", f.label[lang]));
         if (approaches.length) d.append(el("p", "", t("改札外の経路", "Outside the gates")));
         for (const a of approaches) d.append(walk(a));
+        if (signs.length) {
+          const group = el("ul", "cp-signs");
+          d.append(el("p", "", t("改札名の照合用 · 経路未確認", "Match the gate signs · No route verified")), group);
+          for (const sign of signs) {
+            const item = el("li", ""), ja = el("span", "", sign.ja);
+            ja.lang = "ja";
+            item.append(ja);
+            if (lang === "en") item.append(el("small", "", sign.en));
+            group.append(item);
+          }
+        }
       }
     }
   };
