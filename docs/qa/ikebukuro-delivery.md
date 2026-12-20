@@ -12,6 +12,10 @@ Every lane hands back the exact scope, tests run, evidence, uncertainties and re
 
 ## What can move into navigation
 
+The Central 2 exit directory (2026-12-21 JST) has 57 numbered entries. Of these, 31 have no verified position. The preview offers 16 upper stair landings and four B1 stair feet (4, 13, 20c and 36) subject to the selected profile. A landing does not establish an outdoor route or current opening hours. Check both walking directions using `Explorer.previewWalkLeg` on high and low with the actual preview loaded. The public path bake alone misses the additional store and railway structures.
+
+Keep 25, 26, 28, 32 and 33 out of the Central 2 picker until the PARCO B1 overlap at `n_c__n_e` and the following stairs are resolved. The end of 26 also doubles back below the measured top. The wall and stair shell at 27 still obstruct the last flight. Retain all six numbers for lookup without a guidance action.
+
 | Connection | What is available | Evidence needed to go further |
 | --- | --- | --- |
 | JR Central 2 to platforms 1–8 | Ticketed preview with swept ground and body clearance | Surveyed platform approaches and paid-side alignment for real directions |

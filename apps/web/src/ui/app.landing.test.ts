@@ -133,6 +133,8 @@ describe("first-screen HUD", () => {
     expect(nodes.at(-1)).toBe("x35");
     expect(nodes).not.toContain("g_jr_c2");
     actor.currentMode = "guide";
+    walk.update(true);
+    expect(action.textContent).not.toBe("Return to Central 2");
     actor.avatarEnu = out.at(-1);
     walk.update(true);
     expect(action.textContent).toBe("Return to Central 2");

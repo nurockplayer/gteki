@@ -10,13 +10,13 @@ import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
 import { navmeshPaths, previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
 import { planCentralWalk } from "./centralWalk.ts";
-import { findTenants, rowTitle } from "./storeAtlasPanel.ts";
+import { canGuideListing, findTenants, rowTitle } from "./storeAtlasPanel.ts";
 import { loadStoreAtlas } from "../explorer/storeAtlas.ts";
 
 const parsed = parseStationFiles(manifest, graph, pois, tenants);
 if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
 const base = parsed.bundle, bundle = await previewBundle(base), router = createRouter(bundle);
-const { lines, stores } = await ikebukuroTrips(base, bundle);
+const { lines, stores, exits } = await ikebukuroTrips(base, bundle);
 const faces = lines.flatMap(l => l.faces);
 const publicStops = [...lines, ...stores].flatMap(l => l.approaches);
 const profile: RouteProfile = { fare: "ticketed", stepFree: false };
@@ -26,6 +26,65 @@ const scene = {
   previewWalkLeg: (_start: import("@gteki/navigation").PolylinePoint, path: readonly import("@gteki/navigation").PolylinePoint[]) => path.slice(),
 };
 const plan = (id: string, back = false, options = profile) => planCentralWalk(bundle, router, options, id, back, scene);
+
+it("keeps the numbered directory separate from the swept, unpaid round trips", () => {
+  expect(new Set(exits.map(e => e.code)).size).toBe(57);
+  expect(exits.filter(e => !e.stop)).toHaveLength(31);
+  expect(exits.find(e => e.code === "C4")?.stop).toBeNull();
+  expect(exits.filter(e => e.stop?.exit === "foot").map(e => e.code)).toEqual(["4", "13", "20c", "36"]);
+  const blocked = ["25", "26", "27", "28", "32", "33"];
+  const original = JSON.stringify(nav);
+  for (const { code, stop } of exits) {
+    if (!stop) continue;
+    const out = plan(stop.poiId), back = plan(stop.poiId, true);
+    if (blocked.includes(code)) {
+      expect([out, back], code).toEqual([null, null]);
+      continue;
+    }
+    expect(out && back, code).toBeTruthy();
+    expect(out!.route.profile.fare).toBe("unpaid_only");
+    expect(back!.route.profile.fare).toBe("unpaid_only");
+    const end = out!.points.at(-1)!, node = base.nodes.find(n => n.id === back!.route.nodeIds[0])!;
+    expect(node.floorId).toBe(stop.exit === "foot" ? "b1" : "street");
+    expect(Math.hypot(end.x-node.position.x, end.y-node.position.y, end.z-node.position.z!), code).toBeLessThan(.35);
+    expect(back!.points[0]).toMatchObject({ x: end.x, y: end.y, z: end.z });
+    expect(back!.points.at(-1)).toMatchObject({ x: -14, y: 70.2, z: 27.91 });
+    expect(plan(stop.poiId, false, { ...profile, hours: "require_known" })).toBeNull();
+    if (stop.exit === "top") expect(plan(stop.poiId, false, { ...profile, stepFree: true })).toBeNull();
+  }
+  expect(JSON.stringify(nav)).toBe(original);
+});
+
+it("rejects drift in the landing, connector, return bake or fitted window", async () => {
+  const moved = { ...bundle, nodes: bundle.nodes.map(n => n.id === "x13f" ? { ...n, position: { ...n.position, z: 32 } } : n) };
+  const misaligned = await ikebukuroTrips(base, moved);
+  expect(misaligned.exits.find(e => e.code === "13")?.stop).toBeNull();
+  expect(planCentralWalk(moved, router, profile, "exit-13", false, scene)).toBeNull();
+  const id = "or_s__or_n";
+  const original = nav!.edges[id]!;
+  for (const edge of [{ forward: original.forward }, { ...original, reverse: original.reverse!.slice(1) },
+    { ...original, suspectPolyline: true as const }]) {
+    const changed = { ...nav!, edges: { ...nav!.edges, [id]: edge } };
+    expect(planCentralWalk(bundle, router, profile, "exit-4", false, { ...scene, navmeshRoutePaths: () => changed })).toBeNull();
+  }
+});
+
+it("only offers station directions from a matched, public main-building listing on a modeled floor", async () => {
+  const preview = await loadStoreAtlas("ikebukuro", bundle, true);
+  const esola = stores.find(s => s.id === "esola-ikebukuro")!.atlas;
+  const hit = findTenants(esola, "Timberland")[0]!;
+  expect(canGuideListing(esola, hit)).toBe(true);
+  expect(canGuideListing(esola, { ...hit, index: -1 })).toBe(false);
+  expect(canGuideListing(esola, { ...hit, source: "other" })).toBe(false);
+  const seibu = preview.find(a => a.id === "seibu-ikebukuro")!;
+  for (const q of ["無印良品", "DIOR BEAUTY"]) {
+    expect(canGuideListing(seibu, findTenants(seibu, q)[0]!)).toBe(false);
+  }
+  const restricted = structuredClone(esola);
+  const inside = findTenants(restricted, "Timberland")[0]!;
+  inside.tenant.paid = true;
+  expect(canGuideListing(restricted, inside)).toBe(false);
+});
 
 it("keeps every platform face visible but separates illustrated paid access from missing coordinates", () => {
   expect(lines.map(l => l.code).sort()).toEqual(["F09", "JA12", "JS21", "JY13", "M25", "SI01", "TJ01", "Y09"]);
