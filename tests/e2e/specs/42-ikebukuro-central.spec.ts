@@ -55,5 +55,14 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await expect(esola.locator('[data-stop="exit-15"]')).toHaveCount(0);
   await esola.locator(".cp-atlas").click();
   await expect(page.locator(".atlas-store")).toHaveValue("esola-ikebukuro");
+  await page.locator(".atlas-close").click();
+  await expect(page.locator(".exit35-more")).toBeVisible();
+  expect(await hooks.avatar(page)).toEqual(returned);
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "Shopping" }).click();
+  await esola.locator("summary").click();
+  await esola.locator('[data-stop="exit-4"]').click();
+  await expect(page.locator(".exit35-label")).toContainText("B1 stair foot");
+  await expect(page.locator(".exit35-note")).not.toContainText("Ticket required");
   expect(diagnostics.pageErrors).toEqual([]);
 });

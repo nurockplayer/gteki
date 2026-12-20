@@ -85,7 +85,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
         const d = row(name[lang], paid ? t("改札内", "Ticketed") : t("案内図", "Guide"), code);
         if (paid) d.append(el("p", "", t("要乗車券 · 改札内は参考配置です。", "Ticket required · Illustrative layout inside JR gates.")));
         else d.append(el("p", "", t("ホームまでの経路は未確認です。", "Routes to these platforms are unverified.")));
-        if (code === "M25" || code === "Y09" || code === "F09") {
+        if (code === "M25" || code === "Y09" || code === "F09" || code === "SI01" || code === "TJ01") {
           const visit = el("button", "cp-atlas", t("ホームの3D参考模型を歩く", "Explore platform model"));
           visit.onclick = async () => {
             visit.disabled = true;

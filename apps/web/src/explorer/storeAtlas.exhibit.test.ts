@@ -18,6 +18,8 @@ type Gallery = Upper["upperGalleryPlan"];
 type Plan = NonNullable<ReturnType<Gallery>>;
 const UPPER = "../../../../stations/ikebukuro/scene/depato/upper-gallery.ts";
 const CANDIDATES: Record<string, readonly string[]> = {
+  "ikebukuro-parco": ["2F", "3F", "4F", "5F", "6F", "7F", "8F"],
+  "ikebukuro-pparco": ["2F", "3F", "4F", "5F", "6F", "7F", "8F"],
   "esola-ikebukuro": ["2F", "3F", "4F", "5F", "6F", "7F", "8F"],
   "lumine-ikebukuro": ["2F", "3F", "4F", "5F", "6F", "7F", "8F", "9F", "10F"],
 };
@@ -62,7 +64,7 @@ describe("store atlas exhibit halls: default and gating", () => {
 });
 
 describe("store atlas exhibit halls: the Ikebukuro preview, opted in", () => {
-  it("adds only complete upper guide floors of Esola and LUMINE, from the real directory, above the modeled plates", async () => {
+  it("adds only complete upper guide floors of Esola, LUMINE and both PARCO buildings, from the real directory, above the modeled plates", async () => {
     const bundle = previewBundle(ikebukuro());
     const before = json(bundle);
     const ordinary = await loadStoreAtlas("ikebukuro", bundle);
@@ -117,7 +119,7 @@ describe("store atlas exhibit halls: the Ikebukuro preview, opted in", () => {
     }
     const refused: [string, string, string][] = [
       ["ikebukuro", "esola-ikebukuro", "9F"], ["ikebukuro", "esola-ikebukuro", "1F"], ["ikebukuro", "lumine-ikebukuro", "B1"],
-      ["ikebukuro", "seibu-ikebukuro", "2F"], ["ikebukuro", "tobu-ikebukuro", "2F"], ["ikebukuro", "ikebukuro-parco", "2F"], ["shinjuku", "esola-ikebukuro", "2F"],
+      ["ikebukuro", "seibu-ikebukuro", "2F"], ["ikebukuro", "tobu-ikebukuro", "2F"], ["ikebukuro", "ikebukuro-parco", "M2F"], ["ikebukuro", "ikebukuro-pparco", "9F"], ["shinjuku", "esola-ikebukuro", "2F"],
     ];
     for (const [key, id, level] of refused) expect(await loadExhibitPlan(key, bundle, id, level)).toBeNull();
     expect(json(bundle)).toBe(json(previewBundle(ikebukuro())));

@@ -2,12 +2,14 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import * as THREE from "three";
 import type { Lang } from "../i18n.ts";
+import { buildTerminal } from "../explorer/ikebukuroTerminals.ts";
 import { buildMetroIsland } from "../explorer/ikebukuroMetro.ts";
 
-type Code = Parameters<typeof buildMetroIsland>[0];
+type Code = Parameters<typeof buildMetroIsland>[0] | "TJ01" | "SI01";
 
 /** Isolated illustration. The Explorer, its camera, avatar and route are never repositioned. */
 export function platformRoom(parent: HTMLDialogElement, code: Code, line: string, lang: Lang) {
+  const terminal = code === "SI01" || code === "TJ01";
   const t = (ja: string, en: string) => lang === "ja" ? ja : en;
   const dialog = document.createElement("dialog");
   dialog.className = "platform-room";
@@ -42,9 +44,9 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
   scene.add(key, fill, new THREE.HemisphereLight(0xfff5e6, 0xbacbe3, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-  const camera = new THREE.PerspectiveCamera(65, 1, .05, 135);
+  const camera = new THREE.PerspectiveCamera(65, 1, .05, 260);
   const held = new Set<string>(), touches = new Map<number, string>();
-  let model: ReturnType<typeof buildMetroIsland> | undefined;
+  let model: ReturnType<typeof buildMetroIsland | typeof buildTerminal> | undefined;
   let frame = 0, last = 0;
   const stop = () => { held.clear(); touches.clear(); };
   const release = () => {
@@ -63,7 +65,7 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
     const w = stage.clientWidth, h = stage.clientHeight;
     if (!w || !h) return;
     camera.aspect = w / h;
-    camera.fov = Math.max(65, THREE.MathUtils.radToDeg(2 * Math.atan(.52 / camera.aspect)));
+    camera.fov = Math.max(65, THREE.MathUtils.radToDeg(2 * Math.atan((terminal ? .74 : .52) / camera.aspect)));
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
     draw();
@@ -124,7 +126,7 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
     draw();
   };
   try {
-    model = buildMetroIsland(code);
+    model = terminal ? buildTerminal(code) : buildMetroIsland(code);
     scene.add(model.root);
     camera.position.set(model.spawn.x, 1.58, model.spawn.z);
     camera.rotation.set(.035, 0, 0, "YXZ");

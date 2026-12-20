@@ -78,6 +78,8 @@ type AtlasSession = {
   station: LoadedStation;
   opener: HTMLElement | null;
   initialStore?: string;
+  /** A Central 2 trip paused at its destination while the visitor browses. */
+  parkedWalk?: Exit35Walk;
   panel: StoreAtlasPanel | null;
   view: ReturnType<typeof import("../explorer/storeAtlasView.ts").mountStoreAtlas> | null;
   /** The loaded stores, as handed to the panel (empty until they arrive). */
@@ -1243,6 +1245,13 @@ export class App {
     // One overview layer at a time: the directory frames the whole station itself.
     this.closeLevels({ focus: false, reframe: false });
     this.atlas = { generation: ++this.atlasGeneration, station, opener, ...(initialStore && { initialStore }), panel: null, view: null, stores: [], exitPoiId: null, access: null, interior: null };
+    if (initialStore && this.exitWalk) {
+      // The atlas temporarily owns the overview. Keep the leg, including its return action,
+      // but detach its HUD and line. A planner handoff discards the parked trip.
+      this.atlas.parkedWalk = this.exitWalk;
+      this.endExitWalk();
+      this.explorer.stopGuide();
+    }
     this.root.classList.add("atlas-open");
     this.panelFold.fold();
     this.ui.sheet.classList.remove("open");
@@ -1603,8 +1612,26 @@ export class App {
     this.explorer.setPanel(this.ui.panel);
     this.root.classList.remove("atlas-open");
     // Still set while framing: the overview mode callback must not unfold the planner.
-    if (reframe) this.explorer.frameAll();
+    const resume = focus && reframe && a.initialStore && this.stationReady && this.s.loaded === a.station;
+    if (reframe && !resume) this.explorer.frameAll();
     this.atlas = null;
+    if (resume) {
+      // The atlas changes only the camera. Return to the same feet, with no spawn or snap.
+      this.explorer.setMode("walk");
+      if (a.parkedWalk) {
+        this.exitWalk = a.parkedWalk;
+        this.exitWalk.open(false);
+        this.root.querySelector<HTMLElement>(".exit35-more")?.focus({ preventScroll: true });
+      } else {
+        this.coldOpen = true;
+        this.root.classList.add("cold-opening");
+        this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
+        this.explorer.setOpeningShot("c_g2");
+        this.root.querySelector<HTMLElement>(".central-open")?.focus({ preventScroll: true });
+        this.updateUrl();
+      }
+      return;
+    }
     if (!focus) return;
     const opener = a.opener?.isConnected && a.opener.getClientRects().length > 0 ? a.opener : this.ui.atlasEntry;
     opener.focus({ preventScroll: true });

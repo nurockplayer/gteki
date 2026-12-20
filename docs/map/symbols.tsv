@@ -483,6 +483,7 @@ MAX_NAME_HEIGHT_NDC	const	apps/web/src/explorer/identityFraming.ts
 NdcRect	interface	apps/web/src/explorer/identityFraming.ts
 identityFraming	function	apps/web/src/explorer/identityFraming.ts
 buildMetroIsland	function	apps/web/src/explorer/ikebukuroMetro.ts
+buildTerminal	function	apps/web/src/explorer/ikebukuroTerminals.ts
 Input	class	apps/web/src/explorer/input.ts
 BUTTON_SELECTOR	const	apps/web/src/explorer/inputGuard.ts
 ClosestLike	interface	apps/web/src/explorer/inputGuard.ts

@@ -110,9 +110,12 @@ export async function loadExhibitPlan(stationKey: string, bundle: StationBundle,
   return (await withExhibits(stationKey, source, stores, bundle)).plans.get(`${storeId}\u0000${level}`) ?? null;
 }
 
-// Upper guide floors a preview may show as isolated halls (2026-12-17 JST): Esola 2F–8F (its 9F guide is partial) and
-// LUMINE 2F–10F; no other store or annex. `upper-gallery.ts` decides which of them have a PLATEAU-bounded hall.
+// Only detached, PLATEAU-bounded upper halls. Esola 9F is partial. The main PARCO mezzanine
+// cannot fit between 1F and 2F at the preview storey height and remains directory-only.
+const parcoLevels = ["2F", "3F", "4F", "5F", "6F", "7F", "8F"];
 const EXHIBIT_LEVELS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["ikebukuro-parco", parcoLevels],
+  ["ikebukuro-pparco", parcoLevels],
   ["esola-ikebukuro", ["2F", "3F", "4F", "5F", "6F", "7F", "8F"]],
   ["lumine-ikebukuro", ["2F", "3F", "4F", "5F", "6F", "7F", "8F", "9F", "10F"]],
 ]);

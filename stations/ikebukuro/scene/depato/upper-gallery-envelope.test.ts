@@ -12,7 +12,7 @@ import type { PlanPoint } from "./layout.ts";
 import { ikebukuroDepatoLayouts } from "./pilot.ts";
 import { upperGalleryPlan } from "./upper-gallery.ts";
 
-async function shell(names: readonly ("lumine" | "tobu" | "esola")[]) {
+async function shell(names: readonly ("lumine" | "tobu" | "esola" | "parco" | "seibu" | "pparco")[]) {
   const bytes = readFileSync(new URL("../../gteki/assets/ikebukuro_landmarks_next.glb", import.meta.url));
   expect(createHash("sha256").update(bytes).digest("hex")).toBe(source.outputSha256);
   expect([source.frame, source.lod, source.navigationUse]).toEqual(["ikebukuro-station-enu-v0", "LOD2", "NOT_FOR_ROUTING"]);
@@ -97,6 +97,9 @@ for (const { id, names, last } of [
   // The west building is split by triangle centroid for materials only.
   { id: "lumine-ikebukuro", names: ["lumine", "tobu"], last: 10 },
   { id: "esola-ikebukuro", names: ["esola"], last: 8 },
+  // Likewise the east building is split by material, while P’PARCO is a separate solid.
+  { id: "ikebukuro-parco", names: ["parco", "seibu"], last: 8 },
+  { id: "ikebukuro-pparco", names: ["pparco"], last: 8 },
 ] as const) {
   it(`${id} encloses each whole upper gallery and its 3.8 m clear height`, async () => {
     const model = await shell(names);
@@ -105,7 +108,7 @@ for (const { id, names, last } of [
       const level = n + "F", plan = upperGalleryPlan(id, level);
       if (!plan) throw new Error("Missing gallery " + level);
       const ring = plan.plate(level).footprint, tp = plan.height(level);
-      expect(tp).toBeCloseTo(base.height("1F") + (n - 1) * 4.5, 8);
+      expect(tp).toBeCloseTo(base.height("1F") + (n - 1) * (id === "ikebukuro-parco" ? 4.25 : 4.5), 8);
       expect(fits(model, ring, tp), level).toBe(true);
       if (n === last) {
         expect(fits(model, base.plate("1F").footprint, tp), "uncut street plate at upper TP").toBe(false);
