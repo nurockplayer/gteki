@@ -146,6 +146,29 @@ describe("ticketed routes never pass through the paid area", () => {
     expect(ids(createRouter(never).route("start", "goal", at))).toBe(PASS);
   });
 
+  // #2259 REENTRY: from paid pp, out at o1 and back in at i1 reaches p2 for 20; the inside walk costs 50.
+  const REENTRY = [E("start-a", "start", "a"), G("o1", "pp", "a"), G("i1", "a", "p2"), G("i-other", "a", "other"), P("pp-p2", "pp", "p2", { lengthM: 50 })];
+  it("REENTRY: a paid start never leaves and re-enters the same operator's paid area while an inside route exists", () => {
+    expect(ids(route(REENTRY, "pp", "p2"))).toEqual(["pp-p2"]);
+    const b = bundleOf([...REENTRY, E("goal-c", "goal", "c", { hours: win("00:00", "24:00") })]);
+    const at: RouteProfile = { ...T, at: { weekday: "mon", minutes: 0 } };
+    const timed = createRouter(b).route("pp", "p2", at);
+    expect(ids(timed)).toEqual(["pp-p2"]);
+    expect(createRouterForTest(b, { unpruned: true }).route("pp", "p2", at)).toEqual(timed);
+  });
+
+  it("REENTRY: without an inside route under the profile, today's out-and-back-in stays (step-free, true transfer)", () => {
+    const stairs = REENTRY.map((e) => (e.id === "pp-p2" ? P("pp-p2", "pp", "p2", { lengthM: 50, mode: "stairs" }) : e));
+    expect(ids(route(stairs, "pp", "p2", TS))).toEqual(["o1", "i1"]);
+    expect(ids(route(stairs, "pp", "p2"))).toEqual(["pp-p2"]);
+  });
+
+  it("REENTRY: re-entering another operator's paid area stays allowed", () => {
+    // `other` sits on operator B's concourse; the paid walk to it costs 50, out at o1 and in at i-other 20.
+    const edges = [...REENTRY, P("pp-other", "pp", "other", { lengthM: 50 }), P("other-q", "other", "q")];
+    expect(ids(route(edges, "pp", "other"))).toEqual(["o1", "i-other"]);
+  });
+
   it("an entered label never stands in for a dearer, later one that has not entered (untimed and timed)", () => {
     // From paid pp: out at o1 and back in at i1 reaches p2 for 20 (entered); the paid walk gets there for 50 (not entered).
     // Only the latter may leave at gate-out.
