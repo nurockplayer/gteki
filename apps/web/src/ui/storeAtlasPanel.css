@@ -129,6 +129,7 @@
 /* Short landscape screens keep the column but tighten it. */
 @media (max-height: 520px) and (min-width: 721px) {
   .store-atlas { gap: 5px; padding: 8px 10px; }
+  .atlas-head { position: sticky; top: -8px; z-index: 2; background: #161e22; }
   .atlas-store-caption { display: none; }
   .atlas-foot { grid-template-columns: auto 1fr; align-items: center; column-gap: 10px; }
   .atlas-foot .atlas-exit-note { grid-column: 1 / -1; }

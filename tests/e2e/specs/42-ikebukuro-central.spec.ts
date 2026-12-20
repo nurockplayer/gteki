@@ -83,7 +83,8 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
     const row = el.getBoundingClientRect();
     const head = document.querySelector(".atlas-floor-head")!.getBoundingClientRect();
     const list = document.querySelector(".atlas-body")!.getBoundingClientRect();
-    return row.top >= head.bottom && row.bottom <= list.bottom;
+    const panel = document.querySelector(".store-atlas")!.getBoundingClientRect();
+    return row.top >= Math.max(head.bottom, panel.top, 0) && row.bottom <= Math.min(list.bottom, panel.bottom, innerHeight);
   })).toBe(true);
   await page.locator(".atlas-close").click();
   expect(await hooks.avatar(page)).toEqual(returned);

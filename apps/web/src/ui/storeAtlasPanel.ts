@@ -406,7 +406,8 @@ export class StoreAtlasPanel {
 
   /** Focus the first useful control: the store choice once ready, else the close button. */
   focus(): void {
-    (this.state === "ready" ? this.select : this.close).focus({ preventScroll: true });
+    const match = this.body.querySelector<HTMLElement>(".atlas-tenant.is-hit");
+    (this.state === "ready" ? match ?? this.select : this.close).focus({ preventScroll: true });
   }
 
   /** Whether the chosen floor is framed close up instead of the whole store (off on open and on every store change). */
@@ -957,6 +958,7 @@ export class StoreAtlasPanel {
       const li = this.tenantItem(tenant);
       if (this.mark === index) {
         li.classList.add("is-hit");
+        li.tabIndex = -1;
         li.setAttribute("aria-current", "true");
         marked = li;
       }
@@ -972,6 +974,11 @@ export class StoreAtlasPanel {
         // below the sticky floor heading, even in the short phone panel.
         const room = this.body.clientHeight - head.offsetHeight - target.offsetHeight;
         this.body.scrollTop = Math.max(0, target.offsetTop - head.offsetHeight - Math.max(0, room / 2));
+        // In landscape the whole panel can also scroll. Reveal the list
+        // within it without scrolling the page or moving the station camera.
+        const panel = this.el.getBoundingClientRect(), list = this.body.getBoundingClientRect();
+        if (list.bottom > panel.bottom) this.el.scrollTop += list.bottom - panel.bottom + 6;
+        else if (list.top < panel.top) this.el.scrollTop += list.top - panel.top - 6;
       });
     } else this.body.scrollTop = 0;
   }
