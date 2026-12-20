@@ -79,8 +79,50 @@ export function explorerTargets(walkable: readonly THREE.Object3D[], colliders: 
   const blockers = castTargets(cameraBlockers, [...walkable, ...colliders]).filter((o) => !o.userData.gtekiStairWalkSupport);
   // A mesh listed both as a wall and as a camera blocker is tested once.
   const camera = [...new Set([...sky, ...blockers])].filter((o) => !o.userData.gtekiStairWalkSupport);
+  for (const targets of [ground, collider, sky, camera]) indexStores(targets);
   // Ordinary camera-only surfaces reuse this list but retain the normal boom minimum.
   return { ground, collider, sky, camera, blockers: new Set(blockers.filter((o) => !o.userData.gtekiCameraTargetOnly)) };
+}
+
+// Ikebukuro's preview has over 2,000 detached store proxies. A single step casts
+// dozens of short rays. Skip whole consecutive runs before testing individual
+// meshes or swapping camera materials. Each refreshed target list gets its own
+// index, preserving the original order even for coincident surfaces.
+type StoreRun = { start: number; end: number; offset: number; box: THREE.Box3 };
+const storeIndex = new WeakMap<readonly THREE.Object3D[], { runs: StoreRun[]; common: THREE.Object3D[] }>();
+
+function indexStores(targets: THREE.Object3D[]): void {
+  if (!targets.some(o => o.userData.gtekiStaticStore !== undefined)) return;
+  const runs: StoreRun[] = [];
+  const common: THREE.Object3D[] = [];
+  for (let i = 0; i < targets.length;) {
+    const start = i, store = targets[i]!.userData.gtekiStaticStore;
+    if (store === undefined) { common.push(targets[i++]!); continue; }
+    const box = new THREE.Box3();
+    while (i < targets.length && targets[i]!.userData.gtekiStaticStore === store) {
+      box.expandByObject(targets[i++]!);
+    }
+    runs.push({ start, end: i, offset: common.length, box: box.expandByScalar(0.001) });
+  }
+  storeIndex.set(targets, { runs, common });
+}
+
+function rayCandidates(ray: THREE.Raycaster, targets: readonly THREE.Object3D[]): readonly THREE.Object3D[] {
+  const index = storeIndex.get(targets);
+  if (!index) return targets;
+  // Most rays around JR miss every store. Reuse that list without copying it.
+  const { runs, common } = index;
+  let kept: THREE.Object3D[] | undefined;
+  let next = 0;
+  for (const { start, end, offset, box } of runs) {
+    if (box.distanceToPoint(ray.ray.origin) > ray.far || !ray.ray.intersectsBox(box)) continue;
+    kept ??= [];
+    for (; next < offset; next++) kept.push(common[next]!);
+    for (let i = start; i < end; i++) kept.push(targets[i]!);
+  }
+  if (!kept) return common;
+  for (; next < common.length; next++) kept.push(common[next]!);
+  return kept;
 }
 
 /**
@@ -89,7 +131,7 @@ export function explorerTargets(walkable: readonly THREE.Object3D[], colliders: 
  */
 export function castAll(ray: THREE.Raycaster, targets: readonly THREE.Object3D[]): THREE.Intersection[] {
   const hits: THREE.Intersection[] = [];
-  for (const object of targets) if (object.layers.test(ray.layers)) raycastObject(object, ray, hits);
+  for (const object of rayCandidates(ray, targets)) if (object.layers.test(ray.layers)) raycastObject(object, ray, hits);
   return hits.filter(hit => !portalPassable(hit)).sort((a, b) => a.distance - b.distance);
 }
 
@@ -153,6 +195,7 @@ const TWO_SIDED = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
  */
 export function castCamera(ray: THREE.Raycaster, targets: readonly THREE.Object3D[], twoSided: ReadonlySet<THREE.Object3D>): THREE.Intersection[] {
   if (twoSided.size === 0) return castAll(ray, targets);
+  targets = rayCandidates(ray, targets);
   const saved = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   for (const object of targets) {
     if (!twoSided.has(object)) continue;
