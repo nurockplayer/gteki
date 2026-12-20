@@ -64,5 +64,14 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await esola.locator('[data-stop="exit-4"]').click();
   await expect(page.locator(".exit35-label")).toContainText("B1 stair foot");
   await expect(page.locator(".exit35-note")).not.toContainText("Ticket required");
+  for (let i = 0; i < 12 && await action.textContent() !== "Return to Central 2"; i++) await hooks.simulate(page, 6);
+  await expect(action).toHaveText("Return to Central 2");
+  const stairFoot = await hooks.avatar(page);
+  expect(stairFoot).toMatchObject({ x: -121, y: -42.5 });
+  await page.locator(".exit35-more").click();
+  await expect(page.locator(".atlas-store")).toHaveValue("esola-ikebukuro");
+  await page.locator(".atlas-close").click();
+  await expect(action).toHaveText("Return to Central 2");
+  expect(await hooks.avatar(page)).toEqual(stairFoot);
   expect(diagnostics.pageErrors).toEqual([]);
 });

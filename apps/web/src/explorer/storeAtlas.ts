@@ -22,8 +22,8 @@ export type AtlasStore = {
   id: string; poiId: string; name: AtlasText; floors: readonly AtlasFloor[]; exitPoiId: string | null; directoryFloors?: readonly AtlasDirectoryFloor[];
 };
 
-type SourceTenant = AtlasText & { zone_text?: string };
-type SourceFloor = { level: string; label: AtlasText; tenants: readonly SourceTenant[]; tenant_coverage?: string; source?: string; read?: string; order?: number };
+type SourceTenant = AtlasText & { zone_text?: string; category?: string };
+type SourceFloor = { level: string; label: AtlasText; tenants: readonly SourceTenant[]; tenant_coverage?: string; source?: string; read?: string; order?: number; category?: string };
 
 /** The parts of a department-store preview layout the atlas reads. `DepatoLayout` satisfies it. */
 interface AtlasLayoutSource {
@@ -113,7 +113,9 @@ export async function loadExhibitPlan(stationKey: string, bundle: StationBundle,
 // Only detached, PLATEAU-bounded upper halls. Esola 9F is partial. The main PARCO mezzanine
 // cannot fit between 1F and 2F at the preview storey height and remains directory-only.
 const parcoLevels = ["2F", "3F", "4F", "5F", "6F", "7F", "8F"];
+const SEIBU_MAIN = "https://www.sogo-seibu.jp/ikebukuro/floor-guide";
 const EXHIBIT_LEVELS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["seibu-ikebukuro", ["2F", "3F", "4F", "5F", "6F", "7F"]],
   ["ikebukuro-parco", parcoLevels],
   ["ikebukuro-pparco", parcoLevels],
   ["esola-ikebukuro", ["2F", "3F", "4F", "5F", "6F", "7F", "8F"]],
@@ -136,7 +138,7 @@ async function withExhibits(stationKey: string, source: StationAtlasSource, stor
   const out = stores.map(store => {
     const levels = EXHIBIT_LEVELS.get(store.id), layout = source.layouts.find(l => l.input.store.id === store.id), guide = source.guides!.get(store.id);
     if (!levels || !layout || !guide || !store.directoryFloors) return store;
-    const orderOf = (level: string) => guide.find(g => g.level === level)?.order ?? NaN;
+    const orderOf = (level: string) => guide.find(g => g.level === level && (store.id !== "seibu-ikebukuro" || g.source === SEIBU_MAIN))?.order ?? NaN;
     let top = Math.max(...store.floors.map(f => f.elevation)), order = Math.max(...store.floors.map(f => orderOf(f.level)));
     if (!Number.isFinite(top) || !Number.isFinite(order)) return store;
     const added: AtlasFloor[] = [];
@@ -156,9 +158,16 @@ async function withExhibits(stationKey: string, source: StationAtlasSource, stor
 
 /** One exhibit floor, or null for a missing, repeated, partial, wrong-store, mismatched, connected or unbounded plan. */
 function exhibitFloor(store: AtlasStore, layout: AtlasLayoutSource, guide: readonly SourceFloor[], level: string, plan: DepatoLayout): AtlasFloor | null {
-  const rows = guide.filter(g => g.level === level), listed = store.directoryFloors!.filter(f => f.level === level);
+  // Only the separately sourced, explicitly labelled Seibu annex repeats levels.
+  // Ignore it for plate ownership only. Other repeats still veto the exhibit.
+  const seibu = store.id === "seibu-ikebukuro";
+  const candidate = (r: Pick<SourceFloor, "level" | "source" | "label">) => r.level === level &&
+    !(seibu && r.source === SEIBU_MAIN + "/annex-bookstore" && /^別館/u.test(r.label.ja) && /^Annex\b/i.test(r.label.en));
+  const rows = guide.filter(candidate), listed = store.directoryFloors!.filter(candidate);
   const { input } = plan, only = plan.floors[0], src = rows[0];
   if (!src || rows.length !== 1 || listed.length !== 1 || coverageOf(src.tenant_coverage) !== "complete") return null;
+  if (seibu && (src.source !== SEIBU_MAIN || /^別館/u.test(src.label.ja) || /^Annex\b/i.test(src.label.en) ||
+    !src.read || !src.tenants.length || src.tenants.length !== listed[0]!.tenants.length || input.flights)) return null;
   if (input.store.id !== store.id || input.poiId !== store.poiId || plan.floors.length !== 1 || only?.level !== level) return null;
   if (input.entrances.length || input.lift || input.lifts?.length || input.tobuLift || input.upperBank || guideKey(only) !== guideKey(src)) return null;
   const elevation = plan.height(level), footprint = plan.plate(level).footprint;
@@ -169,8 +178,8 @@ function exhibitFloor(store: AtlasStore, layout: AtlasLayoutSource, guide: reado
   return { ...row, elevation, footprint: footprint.map(([x, z]) => [x, z] as const), exhibit: true };
 }
 
-const guideKey = (f: SourceFloor) => JSON.stringify([f.level, f.label.ja, f.label.en, f.source ?? null, f.read ?? null,
-  coverageOf(f.tenant_coverage) ?? null, f.tenants.map(t => [t.ja, t.en, t.zone_text ?? null])]);
+const guideKey = (f: SourceFloor) => JSON.stringify([f.level, f.order, f.category, f.label.ja, f.label.en, f.source ?? null, f.read ?? null,
+  coverageOf(f.tenant_coverage) ?? null, f.tenants.map(t => [t.ja, t.en, t.zone_text ?? null, t.category])]);
 
 /** Builds the atlas from layouts. Exported for tests; the app calls `loadStoreAtlas`. */
 export function atlasStores(layouts: readonly AtlasLayoutSource[], exits: ApproachExits, flagships: readonly string[], bundle: StationBundle, sections: FloorSections = new Map(), guides: FloorGuides = new Map()): AtlasStore[] {

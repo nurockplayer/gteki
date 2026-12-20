@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-// One standalone illustration per complete guide row of LUMINE 2F–10F, Esola 2F–8F and the two PARCO buildings
-// 2F–8F, inside conservative PLATEAU-derived interior shells (renderer x east, z south, m).
+// Standalone illustrations of LUMINE 2F–10F, Esola 2F–8F, both PARCO buildings 2F–8F and Seibu main
+// 2F–7F, inside conservative PLATEAU-derived interior shells (renderer x east, z south, m).
 // Elevation is the preview 1F plus 4.25 m per storey at PARCO main and 4.5 m elsewhere, illustrated rather than surveyed. There is no door, flight, lift,
 // graph node or bundle change (never `depatoBundle`), so nothing here is routable. Bays are authored preview positions:
 // one 4 m frontage per listing, in guide order, styled by its listed category; listings beyond the bays stay directory-only.
@@ -82,7 +82,37 @@ const sportsHall: Hall = {
 };
 
 const floors = (halls: [string[], Hall][]) => new Map(halls.flatMap(([levels, hall]) => levels.map(level => [level, hall] as const)));
+// In the south wing, the 61.822 m roof clears 6F but cuts through the illustrated 7F.
+// Fit the two shorter fashion aisles west of it, south of the open edge at z 116.605.
+// All six rooms leave cross-aisles for the framed directories and free-standing displays.
+const seibuHalls = floors([
+  [["2F"], {
+    shell: rectangle(20.5, 32.5, 106, 132), aisleX: 26.5, from: 110, to: 128,
+    runs: pair(21, 32, [117, 121.2, 112.8, 125.4]),
+  }],
+  [["3F"], {
+    shell: rectangle(14.5, 35.5, 99, 145), aisleX: 25, from: 103, to: 141,
+    runs: [15, 21.75, 28.5].flatMap(x => pair(x, x + 6.5, [117.6, 126.4, 113.4, 130.6, 109.2, 134.8, 105, 139])),
+  }],
+  [["4F"], {
+    shell: rectangle(15, 35, 106, 136), aisleX: 20.2, from: 110, to: 132,
+    runs: [15.5, 25.1].flatMap(x => pair(x, x + 9.4, [121, 116.8, 125.2, 129.4, 112.6])),
+  }],
+  [["5F"], {
+    shell: rectangle(12, 39, 108, 134), aisleX: 25.5, from: 112, to: 130,
+    runs: [12.5, 21.25, 30].flatMap(x => pair(x, x + 8.5, [119, 123.2, 114.8, 127.4])),
+  }],
+  [["6F"], {
+    shell: rectangle(13, 37, 106, 137), aisleX: 30.8, from: 110, to: 133,
+    runs: [13.5, 25.1].flatMap(x => pair(x, x + 11.4, [121.5, 125.7, 117.3, 129.9, 113.1])),
+  }],
+  [["7F"], {
+    shell: rectangle(0.8, 19, 117.4, 135.1), aisleX: 5.5, from: 121, to: 131.5,
+    runs: [...pair(1.3, 9.8, [126.1, 121.9, 130.3]), ...pair(10.05, 18.5, [124.2, 128.4, 120, 132.6])],
+  }],
+]);
 const HALLS: ReadonlyMap<string, ReadonlyMap<string, Hall>> = new Map([
+  ["seibu-ikebukuro", seibuHalls],
   ["ikebukuro-parco", floors([
     [["2F"], fashionHall],
     [["3F"], { ...fashionHall, shell: rectangle(86.5, 98.5, -140, -112), from: -136, runs: pair(87, 98, [-129.5, -133.6, -125.4, -121.3]) }],
@@ -120,6 +150,28 @@ function parcoDisplay(category: string, level: string, main: boolean): Display {
   return "neutral";
 }
 
+// Seibu labels both its international boutiques and its jewellery/watch/crystal
+// boutiques プレステージブティック. Only the latter floor calls for cases.
+function seibuDisplay(category: string, floorCategory: string): Display {
+  if (category === "プレステージブティック") return floorCategory === "accessories" ? "accessories" : "fashion";
+  if (category === "ファッション") return "fashion";
+  if (category === "コスメ＆ビューティー") return "beauty";
+  if (category.startsWith("カフェ＆レストラン")) return "dining";
+  return "neutral";
+}
+
+function seibuFixtures(level: string): Pick<Treatment, "palette" | "racks" | "tables" | "figures" | "seating"> {
+  const palette = { accent: "#304b73", band: "#faf8f3", floor: "warm-grey" } as const;
+  switch (level) {
+    case "2F": return { palette, figures: [[26.5, 114], [26.5, 124]], tables: [[26.5, 119]] };
+    case "3F": return { palette: { ...palette, accent: "#a07b72", floor: "taupe" }, seating: [[21.6, 122], [28.4, 122]] };
+    case "4F": return { palette, racks: [[21.8, 109.1]], seating: [[28, 133.7], [30, 133.7]] };
+    case "5F": return { palette: { ...palette, accent: "#967647", floor: "concrete" }, seating: [[21, 132], [30, 132]] };
+    case "6F": return { palette, racks: [[19.2, 117], [19.2, 126]], figures: [[19.2, 121.5]], seating: [[31, 134]] };
+    default: return { palette, tables: [[8.4, 119], [8.4, 133.5]] };
+  }
+}
+
 function fixtures(main: boolean, level: string): Pick<Treatment, "racks" | "tables" | "figures" | "seating"> {
   if (main) {
     if (level === "2F") return { tables: [[92.5, -134], [92.5, -123]], figures: [[92.5, -136]] };
@@ -148,18 +200,24 @@ export function upperGalleryPlan(storeId: string, level: string): DepatoLayout |
   if (!hall) return null;
   let stores: ReturnType<typeof readDepatoFloors>;
   try { stores = readDepatoFloors(floorData).filter(s => s.id === storeId); } catch { return null; }
-  const rows = stores.length === 1 ? stores[0]!.floors.filter(f => f.level === level) : [];
+  const seibu = storeId === "seibu-ikebukuro";
+  const guide = "https://www.sogo-seibu.jp/ikebukuro/floor-guide";
+  const rows = stores.length === 1 ? stores[0]!.floors.filter(f => f.level === level &&
+    !(seibu && f.source === guide + "/annex-bookstore" && /^別館/u.test(f.label.ja) && /^Annex\b/i.test(f.label.en))) : [];
   const base = (bases ??= ikebukuroDepatoLayouts()).filter(l => l.input.store.id === storeId);
   if (rows.length !== 1 || base.length !== 1 || rows[0]!.tenant_coverage !== "complete" || !rows[0]!.tenants.length) return null;
   const { floors: _, ...store } = structuredClone(stores[0]!), row = structuredClone(rows[0]!), { input } = base[0]!;
   const main = storeId === "ikebukuro-parco", parco = main || storeId === "ikebukuro-pparco";
   if (parco && row.source !== `https://ikebukuro.parco.jp/floor/detail/?f=${level.toLowerCase()}&ft=${main ? "type1" : "type2"}`) return null;
   const slots = hall.runs.flatMap((run, r) => run.z.map((z, k) => ({ run, z, k, r }))).sort((a, b) => a.k - b.k || a.r - b.r);
+  if (seibu && (row.source !== guide || !row.read || row.order + "F" !== level ||
+    /^別館/u.test(row.label.ja) || /^Annex\b/i.test(row.label.en) || row.tenants.length > slots.length ||
+    row.tenants.some(t => !t.ja.trim() || !t.category?.trim()))) return null;
   const features = row.tenants.slice(0, slots.length).map((tenant, listing) => {
     const { run: { back, facing }, z } = slots[listing]!, category = tenant.category ?? "";
-    const display = parco ? parcoDisplay(category, level, main) : displayOf(category, row.category);
+    const display = seibu ? seibuDisplay(category, row.category) : parco ? parcoDisplay(category, level, main) : displayOf(category, row.category);
     // The kit's shoe shelves and jewellery cases require explicit stock tones.
-    const goods = parco && /^(Shoes|Jewelry)/u.test(category)
+    const goods = (parco && /^(Shoes|Jewelry)/u.test(category)) || (seibu && display === "accessories")
       ? (["#eee5d8", "#a85a42", "#343843"] as const) : undefined;
     return { point: [back + facing * rear(display), z] as PlanPoint, listing, facing, display, ...(goods ? { goods } : {}) };
   });
@@ -173,7 +231,7 @@ export function upperGalleryPlan(storeId: string, level: string): DepatoLayout |
     circulation: { aisleX: hall.aisleX, from: hall.from, to: hall.to },
     floorTreatments: { [level]: {
       ...(palette ? { palette: { ...palette } } : {}),
-      ...(parco ? fixtures(main, level) : {}),
+      ...(seibu ? seibuFixtures(level) : parco ? fixtures(main, level) : {}),
       display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true, features,
     } },
     entrances: [],

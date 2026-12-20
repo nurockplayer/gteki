@@ -29,7 +29,7 @@ import type { SceneContext } from "@gteki/scene-api";
 import type { StationBundle } from "@gteki/schema";
 import { AstraSkin, astraStationFrame, createAstraFilm, toneKeptMaterials } from "./astraSkin.ts";
 import { AMBIENT_FPS, activeCrowd, createFrameLoop, findCrowd, type CrowdNode, type MotionMode } from "./storeInteriorMotion.ts";
-import { planViewpoints, yawOf, type CounterBox, type FlightBox, type PieceBox, type ViewPose, type ViewpointId, type Vec3 } from "./storeInteriorViews.ts";
+import { EYE_HEIGHT, planViewpoints, yawOf, type CounterBox, type FlightBox, type PieceBox, type ViewPose, type ViewProbe, type ViewpointId, type Vec3 } from "./storeInteriorViews.ts";
 import { buildContactShadows, buildGoods, goodsFor, planGoods, scanCounterTops } from "./storeInteriorGoods.ts";
 
 export type InteriorViewpoint = ViewpointId;
@@ -137,6 +137,7 @@ export async function mountStoreInterior(
     const layout: LayoutLike | null = exhibit ? gallery : ordinary;
     const parco = storeId === "ikebukuro-parco" || storeId === "ikebukuro-pparco"
       ? gallery?.input.floorTreatments?.[level] : undefined;
+    const seibu = storeId === "seibu-ikebukuro" ? gallery?.input.floorTreatments?.[level] : undefined;
     checkpoint();
     if (!layout) throw new Error(`No modeled ${level} in ${storeId}`);
     const y = layout.height(level);
@@ -199,7 +200,14 @@ export async function mountStoreInterior(
       loadTexture: () => Promise.reject(new Error("store interior: no station assets")),
       mountChunk: () => {},
     };
-    const interior = source.build(ctx, layout, envTarget.texture);
+    // The kit calls its glazed jewellery vitrine "Jewelry". Select that prop for
+    // 5F's boutique displays on a render copy only. Keep the guide, names and
+    // service counters intact. Individual brands' inventories are unknown.
+    const renderLayout = seibu && gallery && level === "5F" ? { ...gallery,
+      floors: gallery.floors.map(f => ({ ...f, tenants: f.tenants.map((t, i) =>
+        seibu.features[i]?.display === "accessories" ? { ...t, category: "Jewelry" } : t) })),
+    } : layout;
+    const interior = source.build(ctx, renderLayout, envTarget.texture);
     cleanups.push(() => interior.dispose());
     const holder = new THREE.Group();
     holder.name = "store-interior";
@@ -298,12 +306,12 @@ export async function mountStoreInterior(
     const o = new THREE.Vector3(), dir = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
     // A boutique has a back and two returns, no waist-high counter collider. Frame its
     // actual 2.08 m deep portal too, even on all-boutique floors. Never stock its void.
-    const fronts = parco?.features.map(({ point: [x, z], facing, display }): CounterBox => {
+    const fronts = (parco ?? seibu)?.features.map(({ point: [x, z], facing, display }): CounterBox => {
       const portal = display === "fashion" || display === "accessories";
       return { x: portal ? x - facing! * 0.53 : x, z, w: portal ? 2.08 : 1.1, d: 4,
-        top: y + (portal ? 2.34 : 0.95), front: [facing!, 0] };
+        top: y + (portal ? 2.34 : display === "beauty" ? 1.1 : 0.95), front: [facing!, 0] };
     }) ?? counters;
-    const poses = planViewpoints({ y, clear, footprint: plate.footprint, aisleX: bank.x, counters: fronts, flights, entrances, pieces }, {
+    const probe: ViewProbe = {
       floorAt(x, z, at) {
         ray.set(o.set(x, at + 1, z), DOWN); ray.near = 0; ray.far = 1.4;
         for (const hit of ray.intersectObjects(walk, false)) if (Math.abs(hit.point.y - at) < 0.35) return hit.point.y;
@@ -313,7 +321,24 @@ export async function mountStoreInterior(
         ray.set(o.set(...origin), dir.set(...d)); ray.near = 0; ray.far = max;
         return ray.intersectObjects(blockers, false)[0]?.distance ?? max;
       },
-    });
+    };
+    const poses = planViewpoints({ y, clear, footprint: plate.footprint, aisleX: bank.x, counters: fronts, flights, entrances, pieces }, probe);
+    // A single oblique counter view cannot show the labels in all three aisles.
+    // Each Seibu frontage reserves a 2.4 m clear strip. Inspect its sign straight
+    // on, including the tall portals the counter-top planner omits.
+    const closeups = seibu ? fronts.map(({ x, z, w, front }): ViewPose => {
+      const facing = front![0], ex = x + facing * (w / 2 + 2.4);
+      const eye: Vec3 = [ex, y + EYE_HEIGHT, z];
+      if (probe.floorAt(ex, z, y) === null || probe.distance(eye, [-facing, 0, 0], 2.4) < 2.39) {
+        throw new Error(`Blocked Seibu display on ${level}`);
+      }
+      return { id: "display", eye, target: [x, y + 1.42, z], fov: 55, score: 0 };
+    }) : [];
+    if (closeups.length) {
+      const index = poses.findIndex(p => p.id === "display");
+      if (index < 0) poses.push(closeups[0]!);
+      else poses[index] = closeups[0]!;
+    }
     if (!poses.length) throw new Error(`No clear viewpoint on ${storeId} ${level}`);
     const byId = new Map(poses.map(p => [p.id, p] as const));
 
@@ -325,12 +350,12 @@ export async function mountStoreInterior(
     // PARCO mixes services, collectibles and restaurants on one guide row. Only
     // supplement dining and homeware counters. Other displays carry their own stock.
     const listings = gallery?.floors[0]?.tenants;
-    const stock = parco ? fronts.filter((_, i) => {
+    const stock = seibu ? fronts.filter((_, i) => seibu.features[i]!.display === "dining") : parco ? fronts.filter((_, i) => {
       const f = parco.features[i]!;
       return f.display === "dining" || /Interior|Daily necessities/u.test(listings![f.listing]!.category ?? "");
     }) : counters;
     const assortment = parco ? (parco.features.some(f => f.display === "dining") ? "restaurants" : "living") : category;
-    const placements = planGoods(stock, goodsFor(assortment), focus, {
+    const placements = planGoods(stock, seibu ? ["teatray", "menucard"] : goodsFor(assortment), focus, {
       maxCounters: low ? 12 : 30, maxItems: low ? 120 : 420,
       accept: queries => scanCounterTops(rendered, queries),
     });
@@ -377,7 +402,9 @@ export async function mountStoreInterior(
       const aspect = width && height ? width / height : 16 / 9;
       const t = Math.tan(THREE.MathUtils.degToRad(state.fov) / 2);
       const keep = aspect < 16 / 9 ? t * (16 / 9) / aspect : t;
-      return THREE.MathUtils.radToDeg(2 * Math.atan(Math.min(keep, Math.tan(THREE.MathUtils.degToRad(84) / 2)) * state.zoom));
+      // Allow the whole 4 m fascia to fit in portrait for the straight-on close-ups.
+      const limit = closeups.length && current.id === "display" ? 128 : 84;
+      return THREE.MathUtils.radToDeg(2 * Math.atan(Math.min(keep, Math.tan(THREE.MathUtils.degToRad(limit) / 2)) * state.zoom));
     };
 
     let frames = 0, elapsed = 0, lost = false, dragging = false;
@@ -534,14 +561,33 @@ export async function mountStoreInterior(
       canvas.removeEventListener("webglcontextrestored", onRestored);
     });
 
+    // The existing Display button reveals this floor's guide in source order.
+    // The select keeps the published text legible even on a narrow screen.
+    const selector = closeups.length ? document.createElement("select") : null;
+    if (selector && listings) {
+      selector.setAttribute("aria-label", `${level} · ${layout.floors[0]!.label.ja} / ${layout.floors[0]!.label.en}`);
+      Object.assign(selector.style, {
+        position: "absolute", left: "50%", transform: "translateX(-50%)", bottom: "calc(96px + env(safe-area-inset-bottom))",
+        maxWidth: "calc(100% - 24px)", padding: "8px 12px", fontSize: "16px", color: "var(--ai-ink)",
+        background: "#161e23f2", colorScheme: "dark", border: "1px solid var(--ai-line)", borderRadius: "10px", cursor: "pointer",
+      });
+      for (const t of listings) selector.add(new Option(t.ja === t.en ? t.ja : `${t.ja} · ${t.en}`));
+      selector.hidden = current.id !== "display";
+      selector.onchange = () => look("display");
+      host.append(selector);
+      cleanups.push(() => selector.remove());
+    }
+
     function look(id: InteriorViewpoint) {
-      const pose = byId.get(id);
+      const pose = selector && id === "display" ? closeups[selector.selectedIndex] : byId.get(id);
       if (!pose || disposed) return;
+      if (selector) selector.hidden = id !== "display";
       current = pose;
       canvas.dataset.viewpoint = id;
       aimLights(pose.eye);
       const to = poseView(pose);
-      if (reduced) { applyPose(to); tween = null; }
+      // Cut between separate aisles without flying through the intervening walls.
+      if (reduced || selector) { applyPose(to); tween = null; }
       else {
         const travel = state.eye.distanceTo(to.eye);
         tween = { from: { ...state, eye: state.eye.clone() }, to, start: performance.now(), ms: THREE.MathUtils.clamp(500 + travel * 45, 600, 1400) };
@@ -552,7 +598,7 @@ export async function mountStoreInterior(
     canvas.dataset.viewpoint = current.id;
     canvas.dataset.viewpoints = poses.map(p => p.id).join(" ");
     canvas.dataset.goods = String(goods.count);
-    canvas.dataset.counters = String(counters.length);
+    canvas.dataset.counters = String(seibu ? fronts.length : counters.length);
 
     // Compile before the first frame so the reveal does not hitch, then draw it.
     camera.position.copy(state.eye);

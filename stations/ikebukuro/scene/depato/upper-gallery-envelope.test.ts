@@ -99,6 +99,7 @@ for (const { id, names, last } of [
   { id: "esola-ikebukuro", names: ["esola"], last: 8 },
   // Likewise the east building is split by material, while P’PARCO is a separate solid.
   { id: "ikebukuro-parco", names: ["parco", "seibu"], last: 8 },
+  { id: "seibu-ikebukuro", names: ["seibu", "parco"], last: 7 },
   { id: "ikebukuro-pparco", names: ["pparco"], last: 8 },
 ] as const) {
   it(`${id} encloses each whole upper gallery and its 3.8 m clear height`, async () => {
@@ -111,6 +112,10 @@ for (const { id, names, last } of [
       expect(tp).toBeCloseTo(base.height("1F") + (n - 1) * (id === "ikebukuro-parco" ? 4.25 : 4.5), 8);
       expect(fits(model, ring, tp), level).toBe(true);
       if (n === last) {
+        if (id === "seibu-ikebukuro") {
+          const lower = upperGalleryPlan(id, "6F")!;
+          expect(fits(model, lower.plate("6F").footprint, tp), "6F plate crosses the lower roof at 7F").toBe(false);
+        }
         expect(fits(model, base.plate("1F").footprint, tp), "uncut street plate at upper TP").toBe(false);
         expect(fits(model, ring, 1 + Math.max(...names.map(name => source.bounds[name].max[1]!))), "above roof").toBe(false);
       }

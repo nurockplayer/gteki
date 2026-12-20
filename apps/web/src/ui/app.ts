@@ -1244,14 +1244,15 @@ export class App {
     if (!this.stationReady || !station || this.railRide) return;
     // One overview layer at a time: the directory frames the whole station itself.
     this.closeLevels({ focus: false, reframe: false });
-    this.atlas = { generation: ++this.atlasGeneration, station, opener, ...(initialStore && { initialStore }), panel: null, view: null, stores: [], exitPoiId: null, access: null, interior: null };
-    if (initialStore && this.exitWalk) {
-      // The atlas temporarily owns the overview. Keep the leg, including its return action,
-      // but detach its HUD and line. A planner handoff discards the parked trip.
-      this.atlas.parkedWalk = this.exitWalk;
+    const parkedWalk = initialStore && this.exitWalk || undefined;
+    if (parkedWalk) {
+      // stopGuide emits walk mode synchronously, which would close a just-created atlas.
+      // Detach the HUD and line first. A planner handoff discards the parked trip.
       this.endExitWalk();
       this.explorer.stopGuide();
     }
+    this.atlas = { generation: ++this.atlasGeneration, station, opener, initialStore, parkedWalk,
+      panel: null, view: null, stores: [], exitPoiId: null, access: null, interior: null };
     this.root.classList.add("atlas-open");
     this.panelFold.fold();
     this.ui.sheet.classList.remove("open");

@@ -5,6 +5,13 @@ updated: 2026-11-23 JST
 ---
 # Department-store interior preview
 
+## Central 2 shopping directory · 2026-12-21 JST
+
+The next preview adds 20 detached rooms, with 238 guide listings. `stations/ikebukuro/scene/depato/upper-gallery.ts` uses the complete main building rows for Seibu 2F–7F and the two PARCO guides for 2F–8F. Both the source URL and the wing label must distinguish Seibu’s annex. Its repeated levels stay in the directory. PARCO M2F lacks a measured mezzanine and Esola 9F has partial coverage. The guide snapshot is dated, and layouts, fixture choices and heights are estimates.
+
+Keep all 3.8 m of each room inside its PLATEAU shell. PARCO main uses a 4.25 m storey estimate so the 7F ceiling clears the sloping cap and 8F stays in the taller part. The other halls retain 4.5 m. `stations/ikebukuro/scene/depato/upper-gallery-envelope.test.ts` clips the entire plate against the original mesh. `apps/web/src/explorer/storeAtlas.parco.test.ts` and `apps/web/src/explorer/storeAtlas.seibu.test.ts` check listings and sightlines. These rooms have no live graph entries or floor links.
+
+
 `tools/depato/import-tenants.mjs` imports the tenant-directory TSVs. Relative slot-order TSVs are stored in `stations/ikebukuro/data/depato-slot-order/` and `stations/shinjuku/data/depato-slot-order/`. Updated 2026-12-12 JST.
 
 `stations/ikebukuro/scene/depato/layout.ts` generates circulation, counter positions and a preview bundle from a store, renderer-space footprint, known elevations and entrances. It accepts any number of floors, uses 4.5 m spacing when elevations are absent, and connects successive floors by paired station-family escalators. Aisles, counter placements and entrance ties are authored preview geometry, not surveyed navigation.
