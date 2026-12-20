@@ -35,6 +35,13 @@ export const buildScene: BuildScene = async ctx => {
   const stores: Store[] = [];
   const scene = await rail.buildRailScene(ctx, context => sunshine.buildSunshineScene(context,
     context => pilot.buildPilotScene(context, baseScene, stores), stores));
+  // The interiors stream their visuals, but these detached, station-space proxies
+  // never move. Keep each store's floors, counters and blockers together for rays.
+  for (const store of stores) {
+    for (const mesh of [...store.walkable, ...store.colliders, ...store.cameraBlockers]) {
+      if (!mesh.parent) mesh.userData.gtekiStaticStore = store.root.id;
+    }
+  }
   let avatar: { x: number; y: number; z: number } | null = null;
   let active: Store | undefined;
   const cameraPoint = new ctx.THREE.Vector3();

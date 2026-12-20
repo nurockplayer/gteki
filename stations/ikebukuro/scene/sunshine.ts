@@ -743,6 +743,9 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const arcade = buildObservatoryArcade(ctx, arcadePlan, tower.height("B1"));
   const lobby = buildSunshineLobby(ctx, tower.height("B1"));
   const fountain = buildFountainPlaza(ctx, point, alpa);
+  // The enclosed plaza is over 650 m from JR. Allow the whole approach
+  // (including the arcade and surrounding streets) before showing its interior.
+  let showPlaza = true;
   detailStores.push(...interiors);
   const lifts: InteractableSpec[] = layouts.flatMap(plan =>
     plan.input.lifts!.flatMap((lift, i) => ([[lift.from, lift.to], [lift.to, lift.from]] as const).map(([from, to]) => {
@@ -762,9 +765,17 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     walkable: [...scene.walkable, street, ...fountain.walkable, ...arcade.walkable, ...interiors.flatMap(interior => interior.walkable)],
     colliders: [...(scene.colliders ?? []), ...facades, ...fountain.colliders, ...arcade.colliders, lobby.collider, ...interiors.flatMap(interior => interior.colliders)],
     cameraBlockers: [...(scene.cameraBlockers ?? []), ...fountain.cameraBlockers, ...arcade.cameraBlockers, lobby.collider, ...interiors.flatMap(interior => interior.cameraBlockers)],
+    approach(position) {
+      scene.approach?.(position);
+      showPlaza = position.distanceToSquared(fountain.root.position) <= 240 ** 2;
+    },
     update(dt, elapsed, camera) {
       scene.update?.(dt, elapsed, camera);
-      fountain.update(dt, elapsed);
+      // Only walking and guiding send an approach each frame. Keep the full
+      // overview, and resume the jets at the current absolute time on return.
+      fountain.root.visible = showPlaza;
+      showPlaza = true;
+      if (fountain.root.visible) fountain.update(dt, elapsed);
       if (camera) {
         streetDressing.update(dt, elapsed, camera);
         lobby.update(camera);

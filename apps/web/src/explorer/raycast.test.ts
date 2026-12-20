@@ -130,6 +130,45 @@ const glb = (json: object, bin: Float32Array): ArrayBuffer => {
   return out;
 };
 
+it("skips unreachable stores without losing nearby floors, tied hits, or camera back faces", () => {
+  const storePlane = (id: number, x: number, y: number) => {
+    const mesh = plane(y);
+    mesh.userData.gtekiStaticStore = id;
+    mesh.position.x = x;
+    mesh.updateMatrixWorld(true);
+    return mesh;
+  };
+  const far = storePlane(1, 600, 0), below = storePlane(2, 0, -12);
+  const near = storePlane(3, 0, 1), floor = storePlane(3, 0, 0), moving = plane(1);
+  moving.position.x = 40;
+  moving.updateMatrixWorld(true);
+  const targets = explorerTargets([far, moving, below, near, floor], []);
+  let tested = 0;
+  for (const mesh of [far, below]) {
+    const cast = mesh.raycast.bind(mesh);
+    mesh.raycast = (ray, hits) => { tested++; cast(ray, hits); };
+  }
+  const ray = down();
+  ray.far = 5;
+  ray.ray.origin.x = 40.5;
+  expect(castAll(ray, targets.ground).map(hit => hit.object)).toEqual([moving]);
+  moving.position.x = 0;
+  moving.updateMatrixWorld(true);
+  ray.ray.origin.x = 0.5;
+  expect(castAll(ray, targets.ground).map(hit => hit.object)).toEqual([moving, near, floor]);
+  expect(tested).toBe(0);
+  ray.ray.origin.set(600.5, -1, 0);
+  ray.ray.direction.y = 1;
+  const material = far.material;
+  expect(castCamera(ray, targets.camera, new Set(targets.camera)).map(hit => hit.object)).toEqual([far]);
+  expect(far.material).toBe(material);
+  expect(tested).toBe(1);
+  ray.ray.origin.set(0.5, 5, 0);
+  ray.ray.direction.y = -1;
+  ray.far = Infinity;
+  expect(castAll(ray, targets.sky).map(hit => hit.object)).toEqual([moving, near, floor, below]);
+});
+
 describe("camera-only blockers", () => {
   const ceiling = (y: number) => {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));

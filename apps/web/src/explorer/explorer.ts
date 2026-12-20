@@ -3380,8 +3380,9 @@ export class Explorer {
     const box = new THREE.Box3();
     for (const o of this.occluders) {
       const proxy = this.proxies.has(o.mesh);
-      // The renderer only updates attached objects; a detached proxy keeps its own transform current here.
-      if (proxy && !inScene(o.mesh, this.scene)) o.mesh.updateWorldMatrix(true, false);
+      // Detached store proxies already have their final station-space transform.
+      // Other detached proxies need an explicit update outside the renderer.
+      if (proxy && o.mesh.userData.gtekiStaticStore === undefined && !inScene(o.mesh, this.scene)) o.mesh.updateWorldMatrix(true, false);
       const inst = o.mesh as THREE.InstancedMesh;
       const instancedOut = inst.isInstancedMesh && !proxy && (inst.count > MAX_OCCLUDER_INSTANCES || inst.instanceMatrix.usage === THREE.DynamicDrawUsage);
       if (o.mesh.geometry !== o.geometry || !currentBvh(o.geometry) || !o.geometry.boundingBox || instancedOut) {
