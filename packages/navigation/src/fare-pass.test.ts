@@ -168,6 +168,11 @@ describe("ticketed routes never pass through the paid area", () => {
     expect(ids(route([...REENTRY, E("c-pp", "c", "pp", NOEV)], "c", "p2"))).toEqual(["c-pp", "pp-p2"]);
   });
 
+  it("REENTRY: a known-unpaid start that reaches the paid area by an unevidenced gate is held to it too (#2265, #2268)", () => {
+    // q is unpaid (q-m), u-in has no access evidence so it is not a counted entry; from pp, out at o1 and back in at i1 is cheaper.
+    expect(ids(route([...REENTRY, E("q-m", "q", "m"), G("u-in", "q", "pp", NOEV)], "q", "p2"))).toEqual(["u-in", "pp-p2"]);
+  });
+
   it("REENTRY: an inconclusive strict search stays UNKNOWN instead of falling back to the re-entry (#2265)", () => {
     // The only inside route is 54 weekly passages, so it ends past the 366-day horizon; out at o1 and in at i1 is always open.
     const chain = Array.from({ length: 54 }, (_, i) =>
