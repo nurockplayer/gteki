@@ -4,7 +4,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { describe, expect, it } from "vitest";
 import { CONTEXT_GLB } from "./context.ts";
 import type { buildCrowd } from "./crowd.ts";
-import { greenWalkers } from "./exit35-walkers.ts";
+import { fivewayWalkers, greenWalkers } from "./exit35-walkers.ts";
 
 /** Plan frame of the Exit 35 stair top: outbound and lateral metres of a renderer point. */
 const plan = (p: THREE.Vector3) => {
@@ -19,6 +19,24 @@ const at = (person: Dressing[number], time: number) => {
   return { position, direction };
 };
 const DT = 1 / 60;
+
+it("keeps the five-way turns clear of one another and of the walk to the entrance", () => {
+  const { pedestrians, crossing } = fivewayWalkers(31.6, Math.atan(.36));
+  const path = new THREE.Line3(new THREE.Vector3(231, 31.6, 24), new THREE.Vector3(255, 31.6, 17));
+  const nearest = new THREE.Vector3();
+  let clearance = Infinity, separation = Infinity;
+  // Includes the two former near misses at the arrival and at the far kerb (125.5 s).
+  for (let i = 0; i <= 1300; i++) {
+    const loop = crossing.map(person => at(person, i / 10).position);
+    for (const person of pedestrians) {
+      const { position } = at(person, i / 10);
+      clearance = Math.min(clearance, position.distanceTo(path.closestPointToPoint(position, true, nearest)));
+      for (const other of loop) separation = Math.min(separation, position.distanceTo(other));
+    }
+  }
+  expect(clearance).toBeGreaterThan(1);
+  expect(separation).toBeGreaterThan(1);
+});
 
 describe("Exit 35 pavement walkers", () => {
   it("is a small mixed group: walkers at different paces, some stopping, some standing at the windows", () => {

@@ -45,6 +45,8 @@ AstraStation	type	apps/web/src/explorer/astraDressers.ts
 loadAstraDressers	function	apps/web/src/explorer/astraDressers.ts
 runAstraDressers	function	apps/web/src/explorer/astraDressers.ts
 exit35PavingGLSL	const	apps/web/src/explorer/astraExit35Paving.ts
+fivewayGLSL	const	apps/web/src/explorer/astraFiveway.ts
+paintFiveway	function	apps/web/src/explorer/astraFiveway.ts
 FootwearIsland	interface	apps/web/src/explorer/astraFootwear.ts
 HEELS	const	apps/web/src/explorer/astraFootwear.ts
 SHOE_TRIANGLES	const	apps/web/src/explorer/astraFootwear.ts
@@ -965,6 +967,8 @@ centralHalls	function	apps/web/src/ui/centralWalk.ts
 centralStart	const	apps/web/src/ui/centralWalk.ts
 jrWalkGates	const	apps/web/src/ui/centralWalk.ts
 planCentralWalk	function	apps/web/src/ui/centralWalk.ts
+planSunshineWalk	function	apps/web/src/ui/centralWalk.ts
+sunshineEntry	const	apps/web/src/ui/centralWalk.ts
 AriaAttrs	type	apps/web/src/ui/combobox.ts
 COMBO_CLOSED	const	apps/web/src/ui/combobox.ts
 ComboOutcome	interface	apps/web/src/ui/combobox.ts
@@ -1891,6 +1895,7 @@ EXIT35_IDENTITY	const	stations/ikebukuro/scene/exit35-finish.ts
 buildExit35Finish	function	stations/ikebukuro/scene/exit35-finish.ts
 exit35Enu	const	stations/ikebukuro/scene/exit35-finish.ts
 buildExit35Street	function	stations/ikebukuro/scene/exit35-street.ts
+fivewayWalkers	function	stations/ikebukuro/scene/exit35-walkers.ts
 greenWalkers	function	stations/ikebukuro/scene/exit35-walkers.ts
 finishExit39	function	stations/ikebukuro/scene/exit39_finish.ts
 EXIT_KIOSKS	const	stations/ikebukuro/scene/exitKiosks.ts
@@ -1908,6 +1913,7 @@ FinishRole	type	stations/ikebukuro/scene/finishes.ts
 LoadedFinishes	interface	stations/ikebukuro/scene/finishes.ts
 MAX_LOW_PX	const	stations/ikebukuro/scene/finishes.ts
 loadFinishPacks	function	stations/ikebukuro/scene/finishes.ts
+buildFivewayCorners	function	stations/ikebukuro/scene/fiveway-corners.ts
 FloorIndex	interface	stations/ikebukuro/scene/geomattrs.ts
 NO_FLOOR	const	stations/ikebukuro/scene/geomattrs.ts
 NO_NOSE	const	stations/ikebukuro/scene/geomattrs.ts

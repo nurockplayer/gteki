@@ -14,7 +14,8 @@ import floorData from "../data/depato-floors.json";
 import { contextVisibleAt, createContextMaterial } from "./context.ts";
 import { buildCrowd, buildShopkeepers } from "./crowd.ts";
 import { buildExit35Street } from "./exit35-street.ts";
-import { greenWalkers } from "./exit35-walkers.ts";
+import { fivewayWalkers, greenWalkers } from "./exit35-walkers.ts";
+import { buildFivewayCorners } from "./fiveway-corners.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
 import { wireIkebukuroFilmGrade } from "./film-grade-wiring.ts";
@@ -251,7 +252,7 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   root.name = "sunshine-60-dori-street-dressing";
   root.visible = false;
   // The straight ground-floor faces on either side of the block share this axis.
-  const yaw = Math.atan(0.36), cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const yaw = Math.atan(0.36);
   const near = -44, far = 27, drain = 4.8;
   const block = new THREE.Group();
   block.position.set(260, grade, 16.6);
@@ -323,18 +324,44 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
       }
       pave(slab, 0xffffff, 1.6, 1.6);
     }
-    add(flat(far - near, 0.19), 0x827b70, middle, 0.005, z);
-    for (let x = near + 0.2; x < far; x += 0.40) add(flat(0.038, 0.14), 0x514d47, x, 0.009, z);
-    const lamp = side < 0 ? 5 : -22;
+    // The cross-street occupies the first part of the slab. Start the
+    // longitudinal drains past the far gutter, clear of the zebra.
+    const start = -17.2;
+    add(flat(far - start, 0.19), 0x827b70, (far + start) / 2, 0.005, z);
+    for (let x = start + 0.2; x < far; x += 0.40) add(flat(0.038, 0.14), 0x514d47, x, 0.009, z);
+    const lamp = side < 0 ? 5 : -10;
     post(lamp, 1.93, z + side * 0.47, 0.068, 3.86, 0x535d5b);
     box(lamp, 3.81, z + side * 0.07, 0.09, 0.08, 0.89, 0x535d5b);
     box(lamp, 3.76, z - side * 0.41, 0.32, 0.12, 0.28, 0xcac7ba);
   }
-  for (const x of [near + 1.3, far - 1.3]) {
-    for (const z of [-4.3, -2.9, -1.45, 0.65, 2.45, 4.25]) {
-      post(x, 0.39, z, 0.095, 0.78, 0x4d5957);
-      post(x, 0.69, z, 0.098, 0.07, 0xd6c7a2);
+  for (const z of [-4.3, -2.9, -1.45, 0.65, 2.45, 4.25]) {
+    post(far - 1.3, 0.39, z, 0.095, 0.78, 0x4d5957);
+    post(far - 1.3, 0.69, z, 0.098, 0.07, 0xd6c7a2);
+  }
+  // Signal housings and short guard rails at the two waiting areas.
+  // Unlit lenses: this illustration cannot tell a visitor when to cross.
+  for (const [x, z, sign] of [[-43.2, 3.8, 1], [-16.5, -8, -1], [-16.5, 3.8, -1]] as const) {
+    const steel = 0x394048;
+    post(x, 2.97, z, .086, 5.94, steel);
+    post(x, .43, z, .139, .86, 0x555754);
+    for (const h of [.24, .77, 2.78, 3.41, 5.17, 5.75]) post(x, h, z, .109, .066, 0xb8b8ad);
+    box(x, 3.07, z, .15, .74, .95, steel);
+    const side = z < 0 ? 1 : -1;
+    for (const y of [2.89, 3.25]) {
+      box(x + sign * .095, y, z + side * .38, .23, .35, .36, 0x222831);
+      box(x + sign * .25, y + .14, z + side * .38, .24, .045, .36, steel);
+      add(new THREE.CylinderGeometry(.123, .123, .025, 12).rotateZ(Math.PI / 2),
+        0x38424a, x + sign * .22, y, z + side * .38);
     }
+    if (z < 0) continue;
+    box(x + sign * 2, 5.23, z, 4.08, .11, .107, steel);
+    add(new THREE.BoxGeometry(3.33, .06, .06).rotateZ(-sign * .16), steel, x + sign * 1.64, 5.5, z);
+    box(x + sign * 3.29, 5.05, z, 1.39, .45, .27, steel);
+    for (const d of [2.85, 3.29, 3.73]) {
+      add(new THREE.CylinderGeometry(.143, .143, .14, 12).rotateX(Math.PI / 2), 0x272f37, x + sign * d, 5.05, z - .18);
+    }
+    for (const a of [0, 1.45, 2.90, 4.35]) post(x, .46, z + a, .048, .92, steel);
+    for (const y of [.34, .88]) box(x, y, z + 2.175, .055, .06, 4.35, steel);
   }
   const tube = (from: [number, number, number], to: [number, number, number], radius: number, colour: number) => {
     const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
@@ -392,28 +419,9 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   block.add(new THREE.Mesh(furniture, furnitureMaterial), new THREE.Mesh(slabs, pavingMaterial));
   for (const part of [...furnitureParts, ...pavingParts]) part.dispose();
 
-  const coats = [0xb46149, 0x508887, 0xd1a54f, 0x557da7, 0xad7892, 0x668456,
-    0x6d839e, 0xca8c57, 0x8f719a, 0x599994, 0xcdab83, 0xa4565b];
-  const lanes = [-5.65, -3.45, -1.3, 1.4, 3.5, 5.65];
-  const pedestrians = coats.map((coat, i) => {
-    const lane = i % lanes.length;
-    const offset = lanes[lane]!;
-    const nearHalf = i < lanes.length;
-    const start = nearHalf ? -28 - lane * 0.58 : -3 + lane * 0.64;
-    const length = nearHalf ? 22 : 24 - lane * 0.64;
-    const speed = 1.05 + (i % 4) * 0.11;
-    const phase = lane * 2.9 + (i % 2 === 0 ? 3 : length);
-    return { coat, speed, sample(elapsed: number, position: Vector3, direction: Vector3) {
-      const t = (elapsed * speed + phase) % (2 * length);
-      const forward = t < length ? 1 : -1;
-      const x = start + (forward === 1 ? t : 2 * length - t);
-      position.set(260 + x * cos + offset * sin, grade, 16.6 - x * sin + offset * cos);
-      direction.set(forward * cos, 0, -forward * sin);
-      return true;
-    } };
-  });
+  const { pedestrians, crossing } = fivewayWalkers(grade, yaw);
   const crowd = buildCrowd(THREE, [], (x, y, z) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z })),
-    0, env ?? null, {}, "midday", [], contactShadow(0.38, 0.36), [...pedestrians, ...greenWalkers()]);
+    0, env ?? null, {}, "midday", [], contactShadow(0.38, 0.36), [...pedestrians, ...greenWalkers(), ...crossing]);
   root.add(crowd.group);
   return {
     root,
@@ -681,14 +689,18 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
   const streetShops = buildStreetFrontage(ctx);
   const green = buildExit35Street(THREE, low);
+  const corners = buildFivewayCorners(THREE, low);
   const streetFloors = new Set(["street"]);
   // Walking back, labels across the tracks used to sit directly over the "35" sign.
-  // Limit the filter to the first two outdoor legs. Include the exit even from the far end.
+  // Keep distant labels off the two corner buildings and the crossing.
   const near35 = (p: Vector3) => {
+    if (p.y <= 31.15 || p.y >= 31.8) return null;
     const dx = p.x - 154, dz = p.z + 18.5;
     const along = .792 * dx + .611 * dz;
-    return along >= -.5 && along <= 53 && Math.abs(.611 * dx - .792 * dz) <= 3.2 &&
-      p.y > 31.15 && p.y < 31.8 ? along + 15 : null;
+    if (along >= -.5 && along <= 53 && Math.abs(.611 * dx - .792 * dz) <= 3.2) return along + 15;
+    if (p.x >= 192 && p.x <= 221 && Math.abs(p.z - 12 - (p.x - 195) * 15/23) < 4 ||
+        p.x >= 215 && p.x <= 264 && Math.abs(p.z - 24 + (p.x - 231) * 7/24) < 4.5) return 68;
+    return null;
   };
   const streetDressing = buildStreetDressing(ctx, scene.generatedMeshEnvMap);
   const [alpaX, alpaZ] = point(-5, 85.5);
@@ -704,7 +716,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   }, toRenderer, low);
   // The 60-dori bays are shuttered, so no shopkeeper stands at them; the Alpa counters keep theirs.
   const keepers = buildShopkeepers(THREE, [alpaShops.keepers]);
-  group.add(streetShops.mesh, streetDressing.root, green.group);
+  group.add(streetShops.mesh, streetDressing.root, green.group, corners.group);
   const alpaFrontage = new THREE.Group();
   alpaFrontage.name = "alpa-b1-approach-frontage";
   alpaFrontage.visible = false;
@@ -804,6 +816,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       arcade.dispose();
       lobby.dispose();
       green.dispose();
+      corners.dispose();
       streetShops.dispose();
       streetDressing.dispose();
       alpaShops.dispose();

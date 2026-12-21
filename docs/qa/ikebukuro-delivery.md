@@ -38,6 +38,14 @@ Evidence read 2026-12-21 JST:
 
 At the stair top, use the existing canopy axis and measure outbound from renderer (154, −18.5). Both PLATEAU context tiers have shop-side wall spans about 6.3–18.4, 18.6–22.7 and 22.9–32.6 m along this axis. Assigning the three frontages to those spans is an interpretation. The graphics, dimensions, interiors behind glazing, trees, people, lamps and portal finish are illustrative. The two small roadside structures have unknown uses. No new shop entrance, destination, crossing, through route or change in access is implied. The photos are references only.
 
+## East five-way and Sunshine 60-dori entrance (2026-12-21 JST)
+
+In the Ikebukuro preview select **Guide to Exit 35** and then **Continue to Sunshine 60 St**. Take over on Green-dori, resume from the same feet and follow the bend across the first intersection. The route preview ends between the two corner buildings. Choose **Back to Exit 35**, then **Return to Central 2**. Repeat the street leg on foot in both directions, with the guide dismissed.
+
+The [Sunshine City access photos and map](https://sunshinecity.jp/file/official/barrierfree/access.html) identify 東口五差路 and the diagonal left turn. The map pin represents the junction, not a surveyed kerb. The [Prince Hotel directions](https://www.princehotels.co.jp/file.jsp?id=394873) show the approach from 35 but use the older Lotteria name. [ZETTERIA's directory](https://maps.zetteria.jp/shop/shop2313.html) and the [March 2026 reopening photos](https://ikebukuro-times.com/archives/zetteria-open.html) place the new shop at the left corner. [Milky Way](https://milkyway-cafe.sakura.ne.jp/access.html) identifies the second-floor glass frontage on the right. Read 2026-12-21 JST. No photographs or logos are shipped.
+
+The preview uses the same unpaid links from x35. The node at renderer (231, 24) is still in the crossing. The displayed walk ends one fifth along the next link at (255, 17), within the first block. Both directions require a permitted route and continuous ground. The street scene is illustrative. The stripe count, signal housings, façades, interior lighting, waiting areas and simulated people are inferred. The lights do not show a live phase. This adds no shop access, measured kerb positions, step-free claim or new graph link.
+
 ## What can move into navigation
 
 From any reached stop, choose the next destination. The new leg starts at the current feet. The reverse action returns to the preceding stop, and B1 halls offers a direct route back to the Central 2 opening. The same choice is available after closing a shop guide. This tracks the simulated walker only.

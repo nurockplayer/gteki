@@ -59,6 +59,35 @@ export const centralStart: CentralStop = {
   poiId: "c_g2", label: { ja: "JR 中央2改札外", en: "Outside JR Central 2" },
 };
 
+// A view along an existing preview edge, never a public POI or a new access point.
+export const sunshineEntry: CentralStop = {
+  poiId: "sunshine-60-entry-view", label: { ja: "サンシャイン60通り入口", en: "Sunshine 60 St entrance" },
+};
+
+export function planSunshineWalk(bundle: StationBundle, router: Router, profile: RouteProfile,
+  back: boolean, scene: Pick<Explorer, "previewWalkLeg">) {
+  const nodes = ["x35", "sunshine-exit-apron", "sunshine-green-street", "sunshine-green-street-turn",
+    "sunshine-60-street", "sunshine-60-street-mid"];
+  if (back) nodes.reverse();
+  const route = router.route(nodes[0]!, nodes.at(-1)!, { ...profile, fare: "unpaid_only" });
+  if (!route.ok || route.crossesFareBoundary !== false || route.nodeIds.length !== nodes.length ||
+      route.nodeIds.some((id, i) => id !== nodes[i]) ||
+      route.steps.some(s => s.mode !== "walk" || s.waitSeconds || s.fromFloorId !== "street" || s.toFloorId !== "street")) return null;
+  const path = routePolyline(bundle, route);
+  if (path.length !== nodes.length || path.some(p => p.sceneGap || p.suspectPolyline || !p.zKnown)) return null;
+  // The 231 m east node is still in the road. End the displayed line between
+  // the two corner buildings, one fifth along the next straight (255, -17 ENU).
+  // Keep the router's full edge for checking closures in both directions.
+  const tip = back ? path[0]! : path.at(-1)!, crossing = back ? path[1]! : path.at(-2)!;
+  tip.x = crossing.x + .2 * (tip.x - crossing.x);
+  tip.y = crossing.y + .2 * (tip.y - crossing.y);
+  tip.z = crossing.z + .2 * (tip.z - crossing.z);
+  const sampled = scene.previewWalkLeg(path[0]!, path.slice(1));
+  const end = sampled?.at(-1);
+  if (!sampled || !end || Math.abs(end.z - path.at(-1)!.z) > .2) return null;
+  return { route, points: [path[0]!, ...sampled] };
+}
+
 function endpoint(bundle: StationBundle, id: string) {
   if (id === centralStart.poiId) return { id, node: id, paid: false };
   const poi = bundle.pois.find(p => p.id === id);

@@ -100,6 +100,54 @@ function liftBootCard(raf: { mock: { calls: [FrameRequestCallback][] } }): void 
 }
 
 describe("first-screen HUD", () => {
+  it("distinguishes a manual reversal from guided retracing and explains a blocked return from 35", async () => {
+    const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&next=1&lang=en", "ikebukuro", "en");
+    const { sunshineBundle } = await import("../../../../stations/ikebukuro/scene/sunshine.ts");
+    const entry = entries[1]!;
+    const load = vi.mocked(entry.load);
+    load.mockResolvedValueOnce({ ...await load(), bundle: sunshineBundle(bundles.ikebukuro) });
+    explorer.previewNext = true;
+    await app.openStation(entry, null, null, false, "central");
+    liftBootCard(raf);
+    const actor = Object.assign(explorer, {
+      avatarEnu: explorer.walkFrom.mock.calls[0]![0], startGuide: vi.fn(), showRoute: vi.fn(), clearRoute: vi.fn(),
+      connectorRoutePaths: () => undefined, navmeshRoutePaths: () => undefined,
+      previewWalkLeg: (_: unknown, path: unknown[]) => path,
+    });
+    const update = () => (app as unknown as { exitWalk: { update(done?: boolean): void } }).exitWalk.update();
+    const click = (name: string) => $<HTMLButtonElement>(root, ".exit35-" + name).click();
+    const cue = () => $(root, ".exit35-cue").textContent;
+    click("free");
+    const exit = bundles.ikebukuro.nodes.find(n => n.id === "x35")!.position;
+    actor.avatarEnu = { x: exit.x, y: exit.y, z: exit.z! };
+    update();
+    click("onward");
+    // Walk alongside the line, turn around, then have the guide retrace that detour.
+    const stand = (x: number) => {
+      actor.avatarEnu = { x, y: 13 - (x - 161) * 25 / 34 + 1, z: 31.6 };
+      update();
+    };
+    stand(166);
+    stand(176);
+    stand(173);
+    expect(cue()).toContain("Moving away");
+    click("action");
+    actor.currentMode = "guide";
+    stand(171);
+    expect(cue()).toBe("Returning to the route");
+    actor.currentMode = "walk";
+    actor.avatarEnu = { x: 255, y: -17, z: 31.6 };
+    update();
+    click("action");
+    actor.avatarEnu = { x: exit.x, y: exit.y, z: exit.z! };
+    update();
+    expect($(root, ".exit35-onward").textContent).toBe("Return to Central 2");
+    vi.spyOn((app.s as unknown as { router: { route(): unknown } }).router, "route").mockReturnValueOnce({ ok: false });
+    click("onward");
+    expect($(root, ".toast.show").textContent).toContain("No verified route");
+    expect($(root, ".exit35-action").textContent).toBe("Go again");
+  });
+
   it("guides from the actual Central 2 public-side pose to Exit 35 and replans back without a respawn", async () => {
     const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&next=1&lang=en", "ikebukuro", "en");
     explorer.previewNext = true;
