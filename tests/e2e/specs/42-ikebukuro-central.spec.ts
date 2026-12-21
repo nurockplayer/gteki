@@ -497,6 +497,14 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass an
     expect(bridge.y).toBeCloseTo(56.51, 1);
     expect(bridge.z).toBeCloseTo(31.6, 1);
     await expect(page.locator(".exit35-cue")).toContainText("Station side");
+    // The original direct return still works without entering the passage.
+    await action.click();
+    expect(await hooks.avatar(page)).toEqual(bridge);
+    await reach("Go again", 25);
+    expect(await hooks.avatar(page)).toEqual(reentered);
+    await action.click();
+    await reach("Back to Sunshine 60 St entrance", 25);
+    expect(await hooks.avatar(page)).toEqual(bridge);
     await expect(next).toContainText("Preview Sunshine City passage");
     await next.click();
     expect(await hooks.avatar(page)).toEqual(bridge);
@@ -512,6 +520,10 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass an
     });
     expect(trace.some(p => p.z < 31 && p.z > 28)).toBe(true);
     expect(trace.at(-1)!.z).toBeCloseTo(27.1, 1);
+    expect(await page.evaluate(() => {
+      const root = (window as any).__gteki.scanProbe().explorer.stationScene.root;
+      return [root.getObjectByName("sunshine-passage").visible, root.getObjectByName("sunshine-fountain-plaza").visible];
+    })).toEqual([true, false]);
     for (const [i,p] of trace.entries()) if (i > 0) {
       const prev = trace[i-1]!;
       expect(Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z)).toBeLessThan(3.5);

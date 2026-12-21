@@ -30,19 +30,35 @@ export function buildSunshinePassage(ctx: Pick<SceneContext, "THREE" | "quality"
   const T = ctx.THREE, low = ctx.quality === "low";
   const root = new T.Group();
   root.name = "sunshine-passage";
-  const entry = buildSunshineEntry(T, low), gallery = buildSunshineGallery(T, low);
+  let entry: ReturnType<typeof buildSunshineEntry> | undefined;
+  let gallery: ReturnType<typeof buildSunshineGallery> | undefined;
   const [x,z] = at(0,0);
-  entry.root.position.set(x,grade,z);
-  entry.root.rotation.y = Math.atan(1/3);
-  gallery.root.position.set(galleryX,level,galleryZ);
-  root.add(entry.root, gallery.root);
+  // Keep the physics available for path checks. Paint the two large
+  // atlases on separate approaches, well before each opening is in view.
+  function approach(eye: {x: number; y: number; z: number}) {
+    root.visible = eye.x > 335 && eye.x < 680 && eye.z > -140 && eye.z < 95 && eye.y < grade+21;
+    if (!root.visible) return;
+    if (!entry) {
+      entry = buildSunshineEntry(T, low);
+      entry.root.position.set(x,grade,z);
+      entry.root.rotation.y = Math.atan(1/3);
+      root.add(entry.root);
+    }
+    if (!gallery && eye.x > 425) {
+      gallery = buildSunshineGallery(T, low);
+      gallery.root.position.set(galleryX,level,galleryZ);
+      root.add(gallery.root);
+    }
+    daylight.visible = passage.byFlight(eye.x,eye.y,eye.z);
+    if (gallery) gallery.root.visible = daylight.visible || eye.y < grade;
+  }
   // The outdoor sky fades to black below grade. Keep a patch of daylight
   // beyond the elevated road when looking back out of the passage.
   const daylight = new T.Mesh(new T.PlaneGeometry(130,75),
     new T.MeshBasicMaterial({ color: 0xffe0b9, fog: false, toneMapped: false }));
   const [dx,dz] = at(0,-56);
   daylight.position.set(dx,grade+31,dz);
-  daylight.rotation.y = entry.root.rotation.y;
+  daylight.rotation.y = Math.atan(1/3);
   daylight.visible = false;
   root.add(daylight);
 
@@ -193,12 +209,12 @@ export function buildSunshinePassage(ctx: Pick<SceneContext, "THREE" | "quality"
   plaque.scale.setScalar(.46);
   plaque.position.set(end+1.015,level+.59,galleryZ);
   root.add(sign,plaque);
-  return { root, daylight, walkable:[floor], colliders:[collider], cameraBlockers:[roof],
+  return { root, approach, walkable:[floor], colliders:[collider], cameraBlockers:[roof],
     dispose() {
       root.removeFromParent();
       for (const m of [floor,collider,roof,finish,sign,daylight]) { m.geometry.dispose(); m.material.dispose(); }
       tex.dispose();
-      gallery.dispose();
-      entry.dispose();
+      gallery?.dispose();
+      entry?.dispose();
     } };
 }

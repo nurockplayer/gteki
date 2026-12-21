@@ -808,7 +808,12 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     cameraBlockers: [...(scene.cameraBlockers ?? []), ...passage.cameraBlockers, ...fountain.cameraBlockers, ...arcade.cameraBlockers, lobby.collider, ...interiors.flatMap(interior => interior.cameraBlockers)],
     approach(position) {
       scene.approach?.(position);
-      showPlaza = position.distanceToSquared(fountain.root.position) <= 240 ** 2;
+      // The closed gallery is close to the fountain in plan. Its ceiling
+      // and end wall completely occlude the plaza and the animated jets.
+      const { x, y, z } = position;
+      const inPassage = y < grade - .15 && x >= 474 && x <= passageLayout.galleryX + passageLayout.length + 1 &&
+        z > -48 && z < passageLayout.galleryZ + 5.2;
+      showPlaza = !inPassage && position.distanceToSquared(fountain.root.position) <= 240 ** 2;
     },
     update(dt, elapsed, camera) {
       scene.update?.(dt, elapsed, camera);
@@ -818,9 +823,8 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       showPlaza = true;
       if (fountain.root.visible) fountain.update(dt, elapsed);
       if (camera) {
-        const { x, y, z } = camera.position;
-        passage.root.visible = x > 335 && x < 680 && z > -140 && z < 95 && y < grade+21;
-        passage.daylight.visible = passageLayout.byFlight(x,y,z);
+        const { x, y } = camera.position;
+        passage.approach(camera.position);
         streetDressing.update(dt, elapsed, camera);
         lobby.update(camera);
         alpaFrontage.visible = x > alpa.stair.x && y >= alpaY && y < grade - 1;

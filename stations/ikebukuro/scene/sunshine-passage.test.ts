@@ -14,6 +14,13 @@ it.each(["low", "high"] as const)("keeps a clear, supported walking lane from th
   const down = new THREE.Vector3(0,-1,0), up = new THREE.Vector3(0,1,0);
   const ray = new THREE.Raycaster();
   try {
+    scene.approach(new THREE.Vector3(-14,29,-70));
+    expect(scene.root.getObjectByName("sunshine-entry")).toBeUndefined();
+    scene.approach(new THREE.Vector3(360,33,-14));
+    expect(scene.root.getObjectByName("sunshine-entry")).toBeDefined();
+    expect(scene.root.getObjectByName("ikebukuro-sunshine-gallery")).toBeUndefined();
+    scene.approach(new THREE.Vector3(515,29,-29));
+    expect(scene.root.getObjectByName("ikebukuro-sunshine-gallery")?.visible).toBe(true);
     scene.root.updateMatrixWorld();
     // The first link from the underpass belongs to the existing street.
     for (let i = 1; i < nodes.length-1; i++) {
