@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [smoke, cold-open-desktop, cold-open-desktop-2, cold-open-phone, cold-open-phone-2, walk-hud, boot-card, ikebukuro-overview, ikebukuro-central-phone]
+        group: [smoke, cold-open-desktop, cold-open-desktop-2, cold-open-phone, cold-open-phone-2, walk-hud, boot-card, ikebukuro-overview, ikebukuro-central-desktop-2, ikebukuro-central-phone, ikebukuro-central-phone-2]
     steps:
       - uses: actions/checkout@v4
 
@@ -154,16 +154,18 @@ jobs:
           GTEKI_ROOT: ${{ github.workspace }}
         run: pnpm exec playwright test specs/11-overview.spec.ts --project=desktop-chromium --project=phone-chromium --grep 'ikebukuro:' --trace=off
 
-      # Run the two full journeys in parallel. Keep the overview checks and
-      # both overview viewports on their original runner.
+      # Four round trips exceeded 12 min on one runner after #2286.
+      # Split by test like cold open, retaining one WebGL worker per runner.
+      # The original overview runner still covers both overview viewports.
       - name: Ikebukuro Central 2 round trip
-        if: matrix.group == 'ikebukuro-overview' || matrix.group == 'ikebukuro-central-phone'
+        if: matrix.group == 'ikebukuro-overview' || startsWith(matrix.group, 'ikebukuro-central-')
         timeout-minutes: 12
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
-          CENTRAL_PROJECT: ${{ matrix.group == 'ikebukuro-overview' && 'desktop-chromium' || 'phone-chromium' }}
-        run: pnpm exec playwright test specs/42-ikebukuro-central.spec.ts --project="$CENTRAL_PROJECT" --trace=off
+          CENTRAL_PROJECT: ${{ startsWith(matrix.group, 'ikebukuro-central-phone') && 'phone-chromium' || 'desktop-chromium' }}
+          CENTRAL_SHARD: ${{ endsWith(matrix.group, '-2') && '2/2' || '1/2' }}
+        run: pnpm exec playwright test specs/42-ikebukuro-central.spec.ts --project="$CENTRAL_PROJECT" --fully-parallel --shard="$CENTRAL_SHARD" --trace=off
 
       - name: Upload Ikebukuro evidence
         if: startsWith(matrix.group, 'ikebukuro-') && !cancelled()
