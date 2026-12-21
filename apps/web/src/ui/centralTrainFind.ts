@@ -78,6 +78,35 @@ function term(line: TrainLine, q: string, alone = true): TrainMatch {
 
 const found = (m: TrainMatch) => m.whole || m.faces.length + m.signs.length + m.approaches.length > 0;
 
+// Consume complete line and operator names in either order. In particular
+// "Shonan Shinjuku" qualifies a line, but "Shinjuku" alone selects a direction.
+function withoutLine(line: TrainLine, words: string[]) {
+  const en = foldTrain(line.name.en), ja = foldTrain(line.name.ja), code = foldTrain(line.code);
+  const aliases = new Set([en, en.replace(/line$/, ""), ja, code, code.replace(/\d+$/, "")]);
+  const operator = line.code === "TJ01" || line.code === "SI01" ? ja.slice(0, 2) : "";
+  if (operator) {
+    aliases.add(foldTrain(line.name.en.split(" ")[0]!));
+    aliases.add(operator);
+  } else if (line.approaches.some(a => a.poiId.startsWith("jr-"))) aliases.add("jr");
+  // A Japanese sign need not have spaces around the line name.
+  const rest = words.map(word => {
+    if (aliases.has("jr")) word = word.replace(/^jr(?=[^a-z])/, "");
+    word = word.replace(ja, "");
+    // Keep the operator when it is part of the destination (西武秩父).
+    if (operator && word.startsWith(operator) && !line.faces.some(f => inside(foldTrain(f.label.ja), word))) {
+      word = word.slice(operator.length);
+    }
+    return word;
+  }).filter(Boolean);
+  for (let i = 0; i < rest.length;) {
+    let end = rest.length;
+    while (end > i && !aliases.has(rest.slice(i, end).join(""))) end--;
+    if (end > i) rest.splice(i, end - i);
+    else i++;
+  }
+  return rest;
+}
+
 /**
  * Lines matching a line name, station code, direction, gate name or platform number, in
  * listing order. Null for an empty query. After a line qualifier, keep gate names
@@ -90,15 +119,8 @@ export function findTrains(lines: readonly TrainLine[], query: string): TrainMat
   const direct = lines.map(line => term(line, q)).filter(found);
   if (direct.length || !words.length) return direct;
   return lines.flatMap(line => {
-    // "Seibu" is both an operator and part of Seibu-Chichibu. "Shinjuku"
-    // alone is a direction, while "Shonan Shinjuku" identifies a line.
-    let start = 0;
-    for (let i = words.length - 1; i > 0; i--) {
-      const prefix = words.slice(0, i).join("");
-      const match = term(line, prefix, false);
-      if (match.whole && !match.faces.length) { start = i; break; }
-    }
-    const rest = words.slice(start);
+    const rest = withoutLine(line, words);
+    if (!rest.length) return [term(line, foldTrain(line.code))];
     const phrase = term(line, rest.join(""), false);
     if (found(phrase)) return [phrase];
     if (rest.length < 2) return [];

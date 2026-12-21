@@ -182,6 +182,19 @@ it("combines words that each match the same line", () => {
   expect(hits("Yamanote Shibuya")).toEqual([]);
 });
 
+it("recognises a line before or after a destination, including Japanese without spaces", () => {
+  for (const q of ["JR Yamanote Ueno", "Ueno Yamanote", "上野 山手線", "上野山手線", "JR山手線上野"]) {
+    expect(hits(q), q).toEqual(["JY13:7,8"]);
+  }
+  for (const q of ["JR Yamanote 5", "Platform 5 Yamanote", "山手線5番線"]) expect(hits(q), q).toEqual(["JY13:5"]);
+  expect(hits("Shinjuku Yamanote")).toEqual(["JY13:5,6"]);
+  expect(hits("山手線内回り")).toEqual(["JY13:5,6"]);
+  expect(hits("西武秩父 3")).toEqual(["SI01:3"]);
+  expect(find("東武中央1改札")).toMatchObject([{ signs: [{ ja: "中央1改札口" }], approaches: [], faces: [] }]);
+  expect(hits("3 Shinjuku")).toEqual([]);
+  expect(hits("JR Yamanote 13")).toEqual([]);
+});
+
 it("returns nothing for text the inventories do not contain", () => {
   for (const q of ["Narita", "新幹線", "Tokyo", "zzz", "100", "Exit 35", "池袋駅前"]) expect(codes(q), q).toEqual([]);
 });

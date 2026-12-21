@@ -5,12 +5,13 @@ import { hooks, watch } from "../lib/gteki.ts";
 
 test.use({ trace: "off", video: "off" });
 
-async function startAtCentral2(page: Page) {
+async function startAtCentral2(page: Page, tier?: "high" | "low") {
   const diagnostics = watch(page);
-  await page.goto("/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1");
+  await page.goto("/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1" + (tier ? "&quality=" + tier : ""));
   const open = page.locator(".central-open"), choose = page.locator(".central-picker");
   await expect(open).toBeVisible({ timeout: 150_000 });
   await expect(page.locator(".boot-card")).toBeHidden({ timeout: 90_000 });
+  if (tier) expect(await hooks.quality(page)).toBe(tier);
   const origin = await hooks.avatar(page);
   expect(origin).toMatchObject({ x: -14, y: 70.2 });
   // The same fixed 60 Hz simulation used by QA. No seeks or avatar placement.
@@ -262,21 +263,29 @@ async function sweepOnwardWalks(page: Page, choose: Locator) {
     // The incoming grounded height, direction and target all matter. Cache
     // only identical segments within this scene, never across loads or tiers.
     const heights = new Map<string, number>();
-    let pairs = 0, peak = 0;
+    let pairs = 0, peak = 0, along = 0;
     for (const from of stops) for (const to of stops) {
       if (from === to) continue;
       const leg = probe.centralWalkPlan(from, to);
       if (!leg || leg.points.length < 2) throw Error(`No walk from ${from} to ${to}`);
       let a = leg.points[0];
       for (let i = 1; i < leg.points.length; i++) {
-        const b = leg.points[i];
-        const key = [a.x, a.y, a.z, b.x, b.y, b.z].join();
+        const b = leg.points[i], plannedZ = leg.points[i - 1].z;
+        const key = [a.x, a.y, a.z, plannedZ, b.x, b.y, b.z].join();
         let z = heights.get(key);
         if (z === undefined) {
           const samples = probe.explorer.previewWalkLeg(a, [b]);
           if (!samples) {
             const edge = leg.route.steps[b.stepIndex]?.edgeId;
             throw Error(`${from} → ${to} blocked at ${edge}, segment ${i} [${key}]`);
+          }
+          // A wrong floor can disappear at the next landing. Compare each
+          // quarter-metre sample with the authored segment, including stairs.
+          for (let j = 0; j < samples.length; j++) {
+            const expected = plannedZ + (b.z - plannedZ) * (j + 1) / samples.length;
+            const drift = Math.abs(samples[j].z - expected);
+            if (!(drift < .18)) throw Error(`${from} → ${to} off level by ${drift} m at segment ${i}, sample ${j} [${key}]`);
+            along = Math.max(along, drift);
           }
           const grounded: number = samples.at(-1)?.z ?? a.z;
           heights.set(key, grounded);
@@ -289,14 +298,14 @@ async function sweepOnwardWalks(page: Page, choose: Locator) {
       peak = Math.max(peak, drift);
       pairs++;
     }
-    return { tier: api.quality(), pairs, segments: heights.size, maxArrivalDriftM: peak };
+    return { tier: api.quality(), pairs, segments: heights.size, maxPathDriftM: along, maxArrivalDriftM: peak };
   }, [...ids]);
   console.log("[ikebukuro-walks]", JSON.stringify(result));
   expect(result.pairs).toBe(ids.size * (ids.size - 1));
 }
 
-test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP and the East Exit hall @phone", async ({ page }) => {
-  const { diagnostics, choose, action, origin } = await startAtCentral2(page);
+test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP and the East Exit hall @phone", async ({ page }, info) => {
+  const { diagnostics, choose, action, origin } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high");
   await test.step("Sweep enabled stops and return to Trains without moving", async () => {
     await sweepOnwardWalks(page, choose);
     expect(await hooks.avatar(page)).toEqual(origin);
@@ -320,6 +329,12 @@ test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP an
   await train.fill("Tobu Central 1");
   await expect(choose.locator(".cp-match")).toContainText("中央1改札口");
   await expect(choose.locator("[data-stop]")).toHaveCount(0);
+  await train.fill("JR Yamanote Ueno");
+  await expect(choose.locator("[data-ticket]")).toHaveCount(2);
+  await expect(choose.locator('[data-stop="jr-platform-7"]')).toBeVisible();
+  await train.fill("山手線内回り");
+  await expect(choose.locator("[data-ticket]")).toHaveCount(2);
+  await expect(choose.locator('[data-stop="jr-platform-5"]')).toBeVisible();
   await train.press("Escape");
   await expect(choose.locator("[data-line]")).toHaveCount(8);
   await train.fill("ＪＹ１３");
