@@ -449,9 +449,14 @@ it("hangs the North board square to the measured opening, under its head, with t
   const portal = role("portals");
   portal.userData.gteki_role = "portal_beyond";
   const fence = buildFenceCollider(THREE, accessFences.fences, at);
-  const boundary = [portal, fence];
+  const panel = new THREE.InstancedMesh(new THREE.BoxGeometry(6, 1.3, 0.04), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 1);
+  panel.userData.gteki_role = "kit_fence_rail";
+  panel.setMatrixAt(0, new THREE.Matrix4().makeRotationY(Math.atan2(t[1], t[0]))
+    .setPosition(at(px + 0.4 * n[0], py + 0.4 * n[1], o.floorZ + 0.65)));
+  root.add(panel);
+  const boundary = [portal, fence, panel];
   for (const mesh of boundary) expect(across(0, 1).intersectObject(mesh).length).toBeGreaterThan(0);
-  const chunk = buildJr(ctx, jr as unknown as Parameters<typeof buildJr>[1], { root, walkable: [floor!], colliders: boundary });
+  const chunk = buildJr(ctx, jr as unknown as Parameters<typeof buildJr>[1], { root, walkable: [floor!], colliders: [portal, fence] });
   try {
     chunk.root.updateMatrixWorld(true);
     // The temporary fence and portal open only inside the paid deck's width, including the oblique margins.
@@ -511,6 +516,9 @@ it("hangs the North board square to the measured opening, under its head, with t
   } finally {
     chunk.dispose();
     for (const mesh of boundary) expect(across(0, 1).intersectObject(mesh).length).toBeGreaterThan(0);
+    panel.geometry.dispose();
+    panel.material.dispose();
+    panel.dispose();
     fence.geometry.dispose();
     fence.material.dispose();
   }

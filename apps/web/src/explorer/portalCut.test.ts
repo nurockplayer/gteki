@@ -293,15 +293,17 @@ describe("portal cuts", () => {
   });
   it("extracts and cuts intersecting instances, then restores them on disposal", () => {
     const root = new THREE.Group(), geometry = new THREE.BoxGeometry(6, 3, 0.2);
+    root.position.set(21, 0, -34);
     const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 2);
     const first = new THREE.Matrix4().makeTranslation(0, 1.5, 0), second = new THREE.Matrix4().makeTranslation(10, 1.5, 0);
     mesh.setMatrixAt(0, first); mesh.setMatrixAt(1, second);
     const source = mesh.material as THREE.MeshBasicMaterial;
     source.color.setRGB(0.8, 0.6, 0.4); mesh.setColorAt(0, new THREE.Color(0.5, 0.25, 1));
     mesh.setColorAt(1, new THREE.Color(1, 1, 1)); root.add(mesh);
-    const owned = resources(); const result = cutPortals(root, [opening], owned);
+    const owned = resources(); const result = cutPortals(root, [{ ...opening, center: root.position.clone() }], owned);
     expect(result.cutMeshes).toBe(1); expect(owned.instances).toHaveLength(1);
     const copy = owned.instances[0]!.copy, current = new THREE.Matrix4();
+    expect(new THREE.Vector3().setFromMatrixPosition(copy.matrixWorld).toArray()).toEqual([21, 1.5, -34]);
     const tinted = copy.material as THREE.MeshBasicMaterial;
     expect(tinted).not.toBe(source); expect(tinted.color.r).toBeCloseTo(0.4); expect(tinted.color.g).toBeCloseTo(0.15); expect(tinted.color.b).toBeCloseTo(0.4);
     expect(source.color.r).toBeCloseTo(0.8);
@@ -309,8 +311,8 @@ describe("portal cuts", () => {
     mesh.getMatrixAt(0, current); expect(current.determinant()).toBe(0);
     mesh.getMatrixAt(1, current); expect(current.equals(second)).toBe(true);
     prepareRayTrees(castTargets([mesh]));
-    expect(castCamera(new THREE.Raycaster(new THREE.Vector3(0, 1, 3), new THREE.Vector3(0, 0, -1)), castTargets([mesh]), new Set(castTargets([mesh])))).toHaveLength(0);
-    expect(ray(copy, 2, 1).length).toBeGreaterThan(0);
+    expect(castCamera(new THREE.Raycaster(new THREE.Vector3(21, 1, -31), new THREE.Vector3(0, 0, -1)), castTargets([mesh]), new Set(castTargets([mesh])))).toHaveLength(0);
+    expect(ray(copy, 23, 1).length).toBeGreaterThan(0);
     disposePortalCuts(owned); expect(disposed).toHaveBeenCalledOnce(); mesh.getMatrixAt(0, current); expect(current.equals(first)).toBe(true);
     mesh.getMatrixAt(1, current); expect(current.equals(second)).toBe(true); expect(mesh.children).not.toContain(copy);
   });
