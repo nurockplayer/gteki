@@ -475,10 +475,22 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass an
     expect(end.x).toBeCloseTo(255, 1);
     expect(end.y).toBeCloseTo(-17, 1);
     expect(end.z).toBeCloseTo(31.6, 1);
+    // The original shortcut is independent of returning via the overpass.
+    await action.click();
+    expect(await hooks.avatar(page)).toEqual(end);
+    await reach("Go again");
+    await expect(page.locator(".exit35-onward")).toHaveText("Return to Central 2");
+    const again = await hooks.avatar(page);
+    expect(again.x).toBeCloseTo(154, 1);
+    await action.click();
+    expect(await hooks.avatar(page)).toEqual(again);
+    await reach("Back to Exit 35", 7);
+    const reentered = await hooks.avatar(page);
+    expect(reentered.x).toBeCloseTo(end.x, 1);
     const next = page.locator(".exit35-onward");
     await expect(next).toContainText("Continue to the overpass");
     await next.click();
-    expect(await hooks.avatar(page)).toEqual(end);
+    expect(await hooks.avatar(page)).toEqual(reentered);
     await reach("Back to Sunshine 60 St entrance", 25);
     const bridge = await hooks.avatar(page);
     expect(bridge.x).toBeCloseTo(480.53, 1);
@@ -488,6 +500,13 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass an
     await expect(next).toBeHidden();
     await action.click();
     expect(await hooks.avatar(page)).toEqual(bridge);
+    await hooks.simulate(page, 20);
+    expect((await hooks.avatar(page)).x).toBeGreaterThan(325);
+    expect(await page.evaluate(() => {
+      const scene = (window as any).__gteki.scanProbe().explorer.stationScene;
+      const entrance = scene.root.getObjectByName("sunshine-60-entrance-paving");
+      return entrance.visible && entrance.parent.visible;
+    })).toBe(true);
     await reach("Go again", 25);
     await expect(page.locator(".exit35-cue")).toContainText("on the left");
     await expect(next).toHaveText("Back to Exit 35");

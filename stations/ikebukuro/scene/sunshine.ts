@@ -255,6 +255,7 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   const yaw = Math.atan(0.36);
   const near = -44, far = 27, drain = 4.8;
   const block = new THREE.Group();
+  block.name = "sunshine-60-entrance-paving";
   block.position.set(260, grade, 16.6);
   block.rotation.y = yaw;
   root.add(block);
@@ -428,9 +429,10 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
     root,
     update(dt: number, elapsed: number, camera: Camera) {
       const { x, y, z } = camera.position;
-      block.visible = x > 185 && x < 325;
-      root.visible = (block.visible || (x > 130 && x <= 185 && z > -44 && z < 38) ||
-        (x >= 325 && x < 510 && Math.abs(z + 11 + (x - 351) * 42/119) < 32)) && contextVisibleAt(y, grade);
+      // On the return the entrance slabs are in front of the camera
+      // all the way from the overpass. Culling them exposes the ground below.
+      block.visible = x > 185 && (x < 325 || (x < 510 && Math.abs(z + 11 + (x - 351) * 42/119) < 32));
+      root.visible = (block.visible || (x > 130 && x <= 185 && z > -44 && z < 38)) && contextVisibleAt(y, grade);
       eye.copy(camera.position);
       if (root.visible) crowd.update(dt, elapsed, camera.position);
     },

@@ -155,6 +155,12 @@ describe("Ikebukuro street slice 6 (#2231)", () => {
       try {
         const undo = dressIkebukuroStreet(root)!;
         const vision = mesh(root, "sun60-vision"), shops = mesh(root, "astra-sun60-shops");
+        const asphalt = tris(mesh(root, "astra-ikb-street-60dori-paving")).filter(t => t.getNormal(new THREE.Vector3()).y > .99);
+        for (const v of [-44,-29,-10,10,29,44]) {
+          const ys = heightsAt(asphalt, 489.5 + v / Math.sqrt(10), -59.5 + 3*v / Math.sqrt(10));
+          expect(ys).toHaveLength(1);
+          expect(ys[0]).toBeCloseTo(GRADE + .004, 3);
+        }
         expect(root.userData.astraIkbStreet.draws).toBe(7);
         expect(shops.geometry.index!.count / 3).toBeLessThan(20000);
         const pos = vision.geometry.attributes.position!;

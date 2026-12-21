@@ -602,8 +602,10 @@ function corridor(paved: Batch, frontage: Batch, preview: boolean, occupied: (x:
     // Extend the under-deck road surface to each pier row. The portion
     // across the walk uses the corridor slab itself (paintFiveway).
     for (const side of [-1, 1]) {
-      const v = side * FRONTAGE, end = side * 45;
-      paved.quad(slab(-10,v), slab(10,v), slab(10,end), slab(-10,end), outer);
+      // The slabs are front-sided. Reverse across the axis as well as
+      // along it so the road faces up on both sides of the walk.
+      const v = side * FRONTAGE, end = side * 45, x = side * 10;
+      paved.quad(slab(x,v), slab(-x,v), slab(-x,end), slab(x,end), outer);
       for (const a of [-8.45, 8.45]) {
         for (let i = 0; i <= 18; i++) {
           const o = side * (6 + i * 2);
@@ -623,6 +625,25 @@ function corridor(paved: Batch, frontage: Batch, preview: boolean, occupied: (x:
       const corners = [[517,z],[525,z],[525,z+w],[517,z+w]].map(([x,y]) => new THREE.Vector2(x,y));
       if (!corners.some(p => occupied(p.x,p.y))) {
         frontage.prism(corners, GRADE-.7, GRADE+h, new THREE.Color(0xb3afab), seed);
+        runs.push({ a: new THREE.Vector2(517-FRONTAGE,z), b: new THREE.Vector2(517-FRONTAGE,z+w), side: -1, height: h });
+      }
+    }
+    // Street trees at the end of the shopping street, beyond the two
+    // walking loops. Keep the approach to the screen clear on the right.
+    for (const side of [-1,1]) {
+      const v = side * 6.4, a = -19.7;
+      const at = point(a,v);
+      frontage.prism([point(a-.66,v-.55),point(a+.66,v-.55),point(a+.66,v+.55),point(a-.66,v+.55)],
+        GRADE, GRADE+.075, new THREE.Color(0x72675a), -1);
+      const trunk = new THREE.CylinderGeometry(.091,.157,3.9,8).translate(at.x,GRADE+1.96,at.y);
+      frontage.solid(trunk, new THREE.Color(0x67594c), -1);
+      trunk.dispose();
+      for (let j = 0; j < 9; j++) {
+        const angle = 2.4*j, r = .95 - .08*j;
+        const crown = new THREE.IcosahedronGeometry(1, 1).scale(.86,.74,.8)
+          .translate(at.x+r*Math.cos(angle),GRADE+3.4+j*.29,at.y+r*Math.sin(angle));
+        frontage.solid(crown,new THREE.Color([0x627447,0x78834c,0x889557][j%3]!),-1);
+        crown.dispose();
       }
     }
     for (const [a,b] of segments.slice(0,-1)) {
