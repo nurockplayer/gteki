@@ -606,14 +606,40 @@ function corridor(paved: Batch, frontage: Batch, preview: boolean, occupied: (x:
       // along it so the road faces up on both sides of the walk.
       const v = side * FRONTAGE, end = side * 45, x = side * 10;
       paved.quad(slab(x,v), slab(-x,v), slab(-x,end), slab(x,end), outer);
+      // Finish the near sidewalk against the returns of the last block.
+      // Distant silhouettes continue the roofline when looking along the deck.
+      // Keep the existing cross-street walk, east pavement and plaza clear.
+      const box = (a: number, b: number, lo: number, hi: number, y: number, top: number, tint: number, seed = -1) => {
+        const l = side * lo, h = side * hi;
+        frontage.prism([point(a,l),point(b,l),point(b,h),point(a,h)], GRADE+y,GRADE+top,new THREE.Color(tint),seed);
+      };
+      const left = side > 0 ? -10 : -23, right = side > 0 ? -23 : -10;
+      paved.quad(slab(left,v),slab(right,v),slab(right,side*86),slab(left,side*86),outer);
+      box(-10.7,10.7,45,106,10.35,11.2,0xa59d91);
+      for (const a of [-10.7,10.7]) box(a-.2,a+.2,45,106,11.2,13.2,0x9ba6a4);
+      for (const a of [-7.5,-2.5,2.5,7.5]) box(a-.19,a+.19,45,106,9.44,10.35,0x8f9691);
+      // The existing path beyond the bridge turns south under this span.
+      for (const d of side > 0 ? [51, 94] : [54, 77, 99]) {
+        box(-1.35,1.35,d-1,d+1,-.8,8,0x9d978d);
+        box(-8.4,8.4,d-1,d+1,8,9.5,0xa59d91);
+      }
+      for (const [lo,hi,h] of [[31,44,17],[45,62,29],[63,74,23],[75,92,36],[93,119,21]] as const) {
+        const c = point(-24,side*(lo+hi)/2);
+        if (!occupied(c.x,c.y)) box(-38,-21.5,lo,hi,-.8,h,0xb7b1a6,h*.02);
+      }
+      box(-33,-15,115,128,-.8,18,0xb8b6ae,.51);
+      box(-14,-6,123,134,-.8,27,0xb0b5b6,.67);
       for (const a of [-8.45, 8.45]) {
-        for (let i = 0; i <= 18; i++) {
-          const o = side * (6 + i * 2);
+        // The existing southbound walk cuts back under the far side of
+        // the deck. End that rail before the full 4.2 m strip meets it.
+        const limit = a > 0 && side > 0 ? 30 : 42;
+        for (let d = 6; d <= limit; d += 2) {
+          const o = side * d;
           frontage.prism([point(a-.045,o-.045),point(a+.045,o-.045),point(a+.045,o+.045),point(a-.045,o+.045)],
             GRADE, GRADE+.89, new THREE.Color(0xb6b2a4), -1);
         }
         for (const h of [.4,.8]) {
-          const o = side * 6, e = side * 42;
+          const o = side * 6, e = side * limit;
           frontage.prism([point(a-.04,o),point(a+.04,o),point(a+.04,e),point(a-.04,e)],
             GRADE+h, GRADE+h+.07, new THREE.Color(0xd9d9cf), -1);
         }

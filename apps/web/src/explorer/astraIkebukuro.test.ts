@@ -161,6 +161,17 @@ describe("Ikebukuro street slice 6 (#2231)", () => {
           expect(ys).toHaveLength(1);
           expect(ys[0]).toBeCloseTo(GRADE + .004, 3);
         }
+        // Also check the rail returns and distant piers, outside the
+        // detailed bridge module. Include the square ends of the walk strip.
+        const street = tris(mesh(root, "astra-ikb-street-frontage"));
+        for (const [x,z,dx,dz] of [[470,-53,39,-13],[509,-66,3,91],[512,25,16,-1]] as const) {
+          const length = Math.hypot(dx,dz);
+          const local = (v: THREE.Vector3) => new THREE.Vector3(((v.x-x)*dx+(v.z-z)*dz)/length,
+            v.y-GRADE, ((v.z-z)*dx-(v.x-x)*dz)/length);
+          const strip = new THREE.Box3(new THREE.Vector3(-2.1,.01,-2.1),new THREE.Vector3(length+2.1,2.4,2.1));
+          const intrusion = street.find(t => strip.intersectsTriangle(new THREE.Triangle(local(t.a),local(t.b),local(t.c))));
+          expect(intrusion).toBeUndefined();
+        }
         expect(root.userData.astraIkbStreet.draws).toBe(7);
         expect(shops.geometry.index!.count / 3).toBeLessThan(20000);
         const pos = vision.geometry.attributes.position!;
