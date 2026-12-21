@@ -54,7 +54,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   const home = origin.poiId === centralStart.poiId;
   const fromJR = origin.poiId.startsWith("jr-platform-");
   const start = home ? t("出発　B1 JR 中央2改札外", "From B1 · Outside JR Central 2")
-    : t("出発　", "From ") + origin.label[lang].split(" · ")[0] +
+    : t("出発　", "From ") + (fromJR ? origin.label[lang].split(" · ")[0] : origin.label[lang]) +
       (fromJR ? t(" · 要乗車券・参考配置", " · Ticket required · Illustrative") : "");
   modal.append(top, el("p", "cp-sub", start), tabs, count, list, status);
   const distances = new Map<string, number | null>();
@@ -174,9 +174,11 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
       const more = el("button", "cp-more", t("さらに表示", "Show more"));
       const page = () => {
         const first = shown, end = Math.min(n, first + 20);
+        let firstHit: HTMLButtonElement | undefined;
         for (; shown < end; shown++) {
           const { atlas, approaches, hit } = matches[shown]!;
           const button = el("button", "cp-hit");
+          firstHit ??= button;
           const floor = rowTitle(atlas, hit.row, lang);
           const paid = hit.tenant.paid ? t(" · 改札内", " · Inside gates") : "";
           const zone = hit.tenant.zone ? atlasZone(hit.tenant.zone, lang) : null;
@@ -204,7 +206,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
           list.append(item);
         }
         if (shown < n) list.append(more);
-        if (first) list.children[first]?.querySelector("button")?.focus();
+        if (first) firstHit?.focus();
       };
       more.onclick = () => { more.remove(); page(); };
       page();

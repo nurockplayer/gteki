@@ -46,7 +46,15 @@ export function centralHalls(base: StationBundle, live: StationBundle): CentralS
   });
 }
 
+// Only the four B1 seams between a public approach and a JR preview
+// landing have been swept. The Metropolitan approach remains separate.
 const jrGate = "rail:jr:g_jr_c2__jr-central-2-paid";
+export const jrWalkGates = new Map([
+  [jrGate, { ja: "中央2改札", en: "Central 2" }],
+  ["rail:jr:g_jr_c1__jr-central-1-paid", { ja: "中央1改札", en: "Central 1" }],
+  ["rail:jr:g_jr_n__jr-north-paid", { ja: "北改札", en: "North Gate" }],
+  ["rail:jr:g_jr_s__jr-south-paid", { ja: "南改札", en: "South Gate" }],
+]);
 export const centralStart: CentralStop = {
   poiId: "c_g2", label: { ja: "JR 中央2改札外", en: "Outside JR Central 2" },
 };
@@ -73,15 +81,17 @@ export function planCentralWalk(bundle: StationBundle, router: Router, profile: 
   if (!from || !to || from.node === to.node) return null;
   const paid = from.paid || to.paid, crossing = from.paid !== to.paid;
   if (paid && profile.fare !== "ticketed") return null;
-  // Only the Central 2 crossing has been checked for these guided walks.
-  // A closed gate stays closed even if it's the only link to the destination.
+  // Keep the dedicated opening journey at Central 2. Elsewhere let the
+  // router select a B1 crossing without relaxing any closure or restriction.
+  const opening = from.id === centralStart.poiId || to.id === centralStart.poiId;
+  const allowedGate = (id: string) => crossing && (opening ? id === jrGate : jrWalkGates.has(id));
   const route = router.route(from.node, to.node, paid ? {
     ...profile, avoidModes: [...(profile.avoidModes ?? []), "elevator", "escalator"],
     extraClosedEdgeIds: [...(profile.extraClosedEdgeIds ?? []),
-      ...bundle.edges.filter(e => e.mode === "gate" && e.id !== jrGate).map(e => e.id)],
+      ...bundle.edges.filter(e => e.mode === "gate" && !allowedGate(e.id)).map(e => e.id)],
   } : { ...profile, fare: "unpaid_only" });
   if (!route.ok || route.steps.some(s => s.waitSeconds || !["stairs", "walk", "gate"].includes(s.mode) ||
-      (s.mode === "gate" && s.edgeId !== jrGate)) ||
+      (s.mode === "gate" && !allowedGate(s.edgeId))) ||
       route.steps.filter(s => s.mode === "gate").length !== Number(crossing) || route.crossesFareBoundary !== crossing) return null;
   const nav = scene.navmeshRoutePaths();
   const edges = nav && { ...nav.edges };
@@ -112,7 +122,8 @@ export function planCentralWalk(bundle: StationBundle, router: Router, profile: 
   if (!measureOnly && paid) {
     const isApproach = (i: number) => {
       const id = route.steps[points[i]!.stepIndex]?.edgeId;
-      return id?.startsWith("rail:jr:") || id === "g_jr_c2__c_g2";
+      return id?.startsWith("rail:jr:") || id === "g_jr_c2__c_g2" || id === "c_mid__g_jr_c1" ||
+        id === "g_jr_n__n_jr" || id === "sp_m__g_jr_s";
     };
     let start = 0, end = points.length - 1;
     while (start < end && !isApproach(start + 1)) start++;

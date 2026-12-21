@@ -133,6 +133,10 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await choose.getByRole("button", { name: "Shopping" }).click();
   await expect(choose.locator("[data-store]")).toHaveCount(6);
   const search = choose.locator(".cp-find");
+  await search.fill("s");
+  await expect(choose.locator('[data-stop="exit-36"]')).toHaveCount(1);
+  await choose.locator(".cp-more").click();
+  await expect(choose.locator(".cp-hit").nth(20)).toBeFocused();
   await search.fill("Timberland");
   await expect(choose.locator(".cp-hit").filter({ hasText: "Dir. no. 001" })).toHaveCount(1);
   await search.dispatchEvent("keydown", { key: "Escape", isComposing: true });
@@ -251,6 +255,7 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   };
   await onward("Back to previous stop");
   await expect(page.locator(".exit35-cue")).toContainText("Top of the stairs");
+  await expect(page.locator(".exit35-note")).toContainText("re-enter JR");
   const top = await hooks.avatar(page);
   expect(top.x).toBeCloseTo(153.85, 1);
   expect(top.z).toBeCloseTo(31.27, 1);
@@ -265,5 +270,12 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await choose.locator('[data-stop="exit-36"]').click();
   await onward("Back to previous stop");
   await expect(page.locator(".exit35-cue")).toContainText("池袋ショッピングパーク");
+  // A public-to-public continuation must not inherit the previous ticket.
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "B1 halls" }).click();
+  await choose.locator('[data-stop="east-exit-b1"]').click();
+  await onward("Back to previous stop");
+  await expect(page.locator(".exit35-note")).not.toContainText("Ticket required");
+  expect(await hooks.avatar(page)).toMatchObject({ x: 60, y: 34 });
   expect(diagnostics.pageErrors).toEqual([]);
 });

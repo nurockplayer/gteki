@@ -24,7 +24,7 @@ For 25, 26, 28, 32 and 33, follow the level strip south of the PARCO escalator a
 
 | Connection | What is available | Evidence needed to go further |
 | --- | --- | --- |
-| JR Central 2 to platforms 1–8 | Ticketed preview with swept ground and body clearance | Surveyed platform approaches and paid-side alignment for real directions |
+| JR platforms 1–8 | Ticketed preview with four B1 gate approaches and transfers inside JR. The dedicated opening uses Central 2 | Surveyed platform approaches and paid-side alignment for real directions |
 | Tobu, Seibu and Metro | Separate platform illustrations. Public guidance toward Tobu stops in Central Passage | Operator gate identity tied to the public floor, paid boundary, accessible link, rail floor and a continuous measured path |
 | Department stores | Six directories and selected 3D rooms. Guidance ends at the named exit or gate | Identified entrance, opening state and floor connection. Keep guide order separate from shop coordinates |
 | Missing store coverage | PARCO M2F, Esola 9F and Seibu annex remain directory entries | Mezzanine envelope, complete tenant row or wing-specific geometry respectively |

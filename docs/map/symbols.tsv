@@ -955,6 +955,7 @@ centralPicker	function	apps/web/src/ui/centralPicker.ts
 CentralStop	type	apps/web/src/ui/centralWalk.ts
 centralHalls	function	apps/web/src/ui/centralWalk.ts
 centralStart	const	apps/web/src/ui/centralWalk.ts
+jrWalkGates	const	apps/web/src/ui/centralWalk.ts
 planCentralWalk	function	apps/web/src/ui/centralWalk.ts
 AriaAttrs	type	apps/web/src/ui/combobox.ts
 COMBO_CLOSED	const	apps/web/src/ui/combobox.ts

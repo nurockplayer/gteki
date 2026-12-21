@@ -1,5 +1,5 @@
 import type { PolylinePoint, RouteResult } from "@gteki/navigation";
-import { centralStart, type CentralStop } from "./centralWalk.ts";
+import { centralStart, jrWalkGates, type CentralStop } from "./centralWalk.ts";
 import type { TenantHit } from "./storeAtlasPanel.ts";
 import type { Explorer } from "../explorer/explorer.ts";
 import { guidePaceSpans } from "../explorer/guidePace.ts";
@@ -166,6 +166,7 @@ export class Exit35Walk {
     this.last = key;
     const target = this.destination, dest = target.label[this.lang()];
     const ticket = route.profile.fare === "ticketed";
+    const gate = jrWalkGates.get(route.steps.find(s => s.mode === "gate")?.edgeId ?? "");
     const shop = target.store;
     const arrival = target.poiId.startsWith("jr-platform-") ? (ja ? "ホームに到着 · 参考配置" : "Platform · Illustrative layout")
       : shop ? (ja ? "駅構内の案内はここまで · " : "Station guidance ends here · ") + shop.name[this.lang()]
@@ -197,7 +198,10 @@ export class Exit35Walk {
       : east ? (ja ? "B1 · 東口方面へ" : "B1 · Follow the line to East Exit 東口")
       : (ja ? "B1 · 35番出口方面へ" : "B1 · Look for yellow Exit 35 signs");
     const tips = strings(this.lang()).coldOpen;
-    this.note.textContent = ticket ? (ja ? "要乗車券 · 参考配置 · 通行時間未確認" : "Ticket required · Illustrative · Hours unverified")
+    this.note.textContent = ticket && this.arrived && !target.poiId.startsWith("jr-platform-")
+      ? (ja ? "JRへの再入場は要乗車券 · 通行時間未確認" : "Ticket required to re-enter JR · Hours unverified")
+      : ticket ? (gate ? gate[this.lang()] + " · " : "") +
+      (ja ? "要乗車券 · 参考配置 · 通行時間未確認" : "Ticket required · Illustrative · Hours unverified")
       : walking && !this.arrived
       ? (matchMedia("(pointer: coarse)").matches ? tips.hintTouch : tips.hintKeys)
       : (ja ? "経路プレビュー · 通行時間未確認" : "Route preview · Access hours unverified");

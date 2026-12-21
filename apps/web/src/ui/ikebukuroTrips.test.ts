@@ -9,7 +9,7 @@ import pois from "../../../../stations/ikebukuro/gteki/pois.json";
 import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
 import { navmeshPaths, previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
-import { centralHalls, planCentralWalk } from "./centralWalk.ts";
+import { centralHalls, jrWalkGates, planCentralWalk } from "./centralWalk.ts";
 import { canGuideListing, findTenants, rowTitle } from "./storeAtlasPanel.ts";
 import { loadStoreAtlas } from "../explorer/storeAtlas.ts";
 
@@ -234,8 +234,9 @@ it("routes between arrivals in both directions without a fare shortcut or a deto
     const crossing = jr(a) !== jr(b);
     expect(used.fare).toBe(jr(a) || jr(b) ? "ticketed" : "unpaid_only");
     expect(crossesFareBoundary).toBe(crossing);
-    expect(steps.filter(s => s.mode === "gate").map(s => s.edgeId))
-      .toEqual(crossing ? ["rail:jr:g_jr_c2__jr-central-2-paid"] : []);
+    const gates = steps.filter(s => s.mode === "gate");
+    expect(gates).toHaveLength(crossing ? 1 : 0);
+    if (crossing) expect(jrWalkGates.has(gates[0]!.edgeId)).toBe(true);
     for (const [id, point] of [[a, leg.points[0]!], [b, leg.points.at(-1)!]] as const) {
       const pos = [point.x, point.y, point.z];
       if (starts.has(id)) expect(pos, id).toEqual(starts.get(id));
@@ -247,10 +248,24 @@ it("routes between arrivals in both directions without a fare shortcut or a deto
   expect(direct.route.nodeIds[0]).toBe("c_e2");
 }, 20_000);
 
+it("uses the nearer JR gate for an onward journey and reroutes when it closes", () => {
+  for (const [id, gate] of [["exit-22", "jr-north-paid"], ["exit-4", "jr-south-paid"],
+    ["jr-central-gate-1", "jr-central-1-paid"], ["exit-35", "jr-central-2-paid"]] as const) {
+    for (const back of [false, true]) {
+      const trip = (p: RouteProfile) => planCentralWalk(bundle, router, p, id, back, scene, "jr-platform-6");
+      const crossing = trip(profile)!.route.steps.find(s => s.mode === "gate")!;
+      expect(crossing.edgeId).toMatch(new RegExp("__" + gate + "$"));
+      const detour = trip({ ...profile, extraClosedEdgeIds: [crossing.edgeId] })!;
+      expect(detour.route.steps.some(s => s.edgeId === crossing.edgeId)).toBe(false);
+      expect(detour.route.steps.filter(s => s.mode === "gate")).toHaveLength(1);
+    }
+  }
+});
+
 it("fails closed on a changed profile, inaccessible crossing, blocked floor or unsupported starting point", () => {
   const from = "jr-platform-6", to = "exit-35";
   for (const p of [{ fare: "unpaid_only" }, { stepFree: true }, { hours: "require_known" },
-    { avoidModes: ["stairs"] }, { extraClosedEdgeIds: ["rail:jr:g_jr_c2__jr-central-2-paid"] }] as const) {
+    { avoidModes: ["stairs"] }, { extraClosedEdgeIds: [...jrWalkGates.keys()] }] as const) {
     for (const back of [false,true]) {
       expect(planCentralWalk(bundle, router, { ...profile, ...p } as RouteProfile, to, back, scene, from)).toBeNull();
     }
