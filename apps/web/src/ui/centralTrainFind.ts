@@ -24,6 +24,7 @@ const digit = (c: string | undefined) => c !== undefined && c >= "0" && c <= "9"
 // A number in the query stands for the whole number on the sign: `中央1` is not `中央12`.
 function inside(text: string, q: string): boolean {
   for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + 1)) {
+    if (text[i - 1] === "b" && /^\d+f/.test(q)) continue;
     if (!(digit(q[0]) && digit(text[i - 1])) && !(digit(q.at(-1)) && digit(text[i + q.length]))) return true;
   }
   return false;
@@ -41,7 +42,13 @@ function fromWord(en: string, q: string): boolean {
   });
 }
 
-const says = (label: TrainLine["name"], q: string) => inside(foldTrain(label.ja), q) || fromWord(label.en, q);
+function says(label: TrainLine["name"], q: string): boolean {
+  // JR prints "Central 2", Tobu "Central Gate 2". Keep the number attached
+  // even when the traveller puts "gate" after the number.
+  const gate = /^central(?:gate)?(\d+)(?:gate)?$/.exec(q);
+  if (gate) return fromWord(label.en, "central" + gate[1]) || fromWord(label.en, "centralgate" + gate[1]);
+  return inside(foldTrain(label.ja), q) || fromWord(label.en, q);
+}
 
 const numbered = /^(?:platforms?|tracks?|ほーむ|のりば|乗り場)?(\d+)(?:番線|番ほーむ|番のりば|番|号線)?$/u;
 
@@ -59,6 +66,8 @@ function term(line: TrainLine, q: string, alone = true): TrainMatch {
   }
   const code = foldTrain(line.code).startsWith(q);
   if (/^[a-z]$/.test(q)) return { ...none, whole: code };
+  if (q === "jr") return { ...none, whole: line.approaches.some(a => a.poiId.startsWith("jr-")) };
+  if (foldTrain(line.name.en).startsWith(q) || foldTrain(line.name.ja).startsWith(q)) return { ...none, whole: true };
   return {
     line, whole: code || says(line.name, q),
     faces: line.faces.filter(f => says(f.label, q)),
@@ -71,26 +80,30 @@ const found = (m: TrainMatch) => m.whole || m.faces.length + m.signs.length + m.
 
 /**
  * Lines matching a line name, station code, direction, gate name or platform number, in
- * listing order. Null for an empty query. The whole query is tried first. Several words
- * that match nothing together must then each match the same line (`Yamanote Ueno`).
+ * listing order. Null for an empty query. After a line qualifier, keep gate names
+ * intact and require any separate direction and number to refer to the same face.
  */
 export function findTrains(lines: readonly TrainLine[], query: string): TrainMatch[] | null {
   const q = foldTrain(query);
   if (!q) return null;
+  const words = plain(query).trim().split(/\s+/).map(foldTrain).filter(w => w && !filler.has(w));
   const direct = lines.map(line => term(line, q)).filter(found);
-  const words = plain(query).trim().split(/\s+/).map(foldTrain).filter(Boolean);
-  if (direct.length || words.length < 2) return direct;
+  if (direct.length || !words.length) return direct;
   return lines.flatMap(line => {
-    const parts = words.map(w => term(line, w, false));
-    if (!parts.every(found)) return [];
-    // "Shinjuku" is also part of a line name. Never use that coincidence
-    // to suggest the opposite direction for a requested platform.
-    const selectors = parts.filter(p => p.faces.length);
-    const faces = selectors.length ? line.faces.filter(f => selectors.every(p => p.faces.includes(f))) : [];
-    if (selectors.length && !faces.length) return [];
-    return [{
-      line, whole: parts.some(p => p.whole), faces,
-      signs: [...new Set(parts.flatMap(p => p.signs))], approaches: [...new Set(parts.flatMap(p => p.approaches))],
-    }];
+    // "Seibu" is both an operator and part of Seibu-Chichibu. "Shinjuku"
+    // alone is a direction, while "Shonan Shinjuku" identifies a line.
+    let start = 0;
+    for (let i = words.length - 1; i > 0; i--) {
+      const prefix = words.slice(0, i).join("");
+      const match = term(line, prefix, false);
+      if (match.whole && !match.faces.length) { start = i; break; }
+    }
+    const rest = words.slice(start);
+    const phrase = term(line, rest.join(""), false);
+    if (found(phrase)) return [phrase];
+    if (rest.length < 2) return [];
+    const parts = rest.map(w => term(line, w, false));
+    const faces = line.faces.filter(f => parts.every(p => p.faces.includes(f)));
+    return faces.length ? [{ line, whole: false, faces, signs: [], approaches: [] }] : [];
   });
 }

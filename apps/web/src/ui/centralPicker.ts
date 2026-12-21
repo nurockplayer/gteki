@@ -53,6 +53,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   // Trains: one box for line names, station codes, directions, gate names and platform numbers.
   const rail = el("input", "cp-find");
   rail.type = "search";
+  rail.maxLength = 100;
   rail.autocomplete = "off";
   rail.spellcheck = false;
   rail.enterKeyHint = "search";
@@ -330,7 +331,10 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
     box.oninput = () => { if (box.isConnected) show(tab); };
     box.onkeydown = e => {
       // Enter moves to the first result, which also puts a phone keyboard away.
-      if (box === rail && e.key === "Enter" && !e.isComposing) list.querySelector<HTMLElement>("summary, .cp-try")?.focus();
+      if (box === rail && e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        list.querySelector<HTMLElement>("summary, .cp-try")?.focus();
+      }
       if (e.key === "Escape" && box.value && !e.isComposing) {
         e.preventDefault();
         box.value = "";

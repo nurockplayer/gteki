@@ -45,6 +45,7 @@ it("finds a line by its English or Japanese name", () => {
   expect(codes("Tobu")).toEqual(["TJ01"]);
   expect(codes("東武東上線")).toEqual(["TJ01"]);
   expect(codes("Seibu Ikebukuro")).toEqual(["SI01"]);
+  expect(find("Seibu")).toMatchObject([{ whole: true, faces: [] }]);
   expect(codes("西武")).toEqual(["SI01"]);
   // A name match keeps every platform of the line.
   expect(find("Yamanote")[0]).toMatchObject({ whole: true, faces: [] });
@@ -120,6 +121,18 @@ it("finds a line by a gate name printed on its signs", () => {
   }
 });
 
+it("keeps gate numbers with the operator, and street gates separate from basement gates", () => {
+  for (const q of ["Tobu Central 1", "Tobu Central Gate 1", "Tobu Central 1 Gate", "東武 中央１"]) {
+    expect(find(q), q).toMatchObject([{ line: { code: "TJ01" }, signs: [{ ja: "中央1改札口" }], approaches: [], faces: [] }]);
+  }
+  expect(find("Tobu Central 3")).toEqual([]);
+  expect(find("Tobu North Gate")).toMatchObject([{ signs: [{ ja: "北改札口" }], approaches: [], faces: [] }]);
+  expect(find("Central 2 Gate")).toEqual(find("Central 2"));
+  expect(codes("JR Central 1")).toEqual(JR);
+  expect(find("1F")).toMatchObject([{ signs: [{ ja: "1F改札口" }] }]);
+  expect(find("B1F")).toMatchObject([{ signs: [{ ja: "B1F改札口" }] }]);
+});
+
 it("reads a number as a whole platform number, never as part of a station code or gate name", () => {
   for (const q of ["5", "５", "5番線", "５番線", "5番", "Platform 5", "platform5", "ホーム5", "5番ホーム", "track 5"]) {
     expect(hits(q), q).toEqual(["JY13:5", "TJ01:5", "SI01:5", "F09:5"]);
@@ -148,6 +161,12 @@ it("reads a number as a whole platform number, never as part of a station code o
 });
 
 it("combines words that each match the same line", () => {
+  expect(hits("Seibu 1")).toEqual(["SI01:1"]);
+  expect(find("Seibu Limited Express")).toMatchObject([{ faces: [{ id: "seibu-platform-limited-express" }] }]);
+  expect(hits("Shonan Shinjuku 3")).toEqual(["JS21:3"]);
+  expect(hits("Toward Shibuya")).toEqual(["F09:5"]);
+  expect(hits("Toward Ogikubo")).toEqual(["M25:1,2"]);
+  expect(hits("Yamanote to Ueno")).toEqual(["JY13:7,8"]);
   expect(hits("Yamanote Ueno")).toEqual(["JY13:7,8"]);
   expect(hits("山手線 上野")).toEqual(["JY13:7,8"]);
   expect(hits("Saikyo 1")).toEqual(["JA12:1"]);

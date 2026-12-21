@@ -18,6 +18,8 @@ Give each owner the relevant test file and a type check in the brief. For this p
 
 The root test checks fares and endpoints across all ordered pairs. The browser test in `tests/e2e/specs/42-ikebukuro-central.spec.ts` collects enabled stops from the picker, adds the opening pose and checks each direction against the loaded scene. It reuses a sweep only for the same start, incoming height and destination in that frozen scene. Inspect the `[ikebukuro-walks]` line for the renderer tier, pair count, distinct segments and worst landing error. A failure identifies the endpoints and the obstructed segment. Select `--grep 'sweep onward'` to run that check and the platform 6 journey together without loading a second station. CI may render both viewports on low. Check high separately. A geometric sweep does not evaluate camera views, legibility or real-world access.
 
+Before handoff, check a pair of nearby names with different permissions. For example, search for `Tobu Central 1` and verify that the button toward Central 2 is absent. Repeat with the operator omitted and with the number after “Gate”. Press Enter on a single match and on an empty result. Focus may move, but the query and route must not change. Use the same cases in the independent review.
+
 ## What can move into navigation
 
 From any reached stop, choose the next destination. The new leg starts at the current feet. The reverse action returns to the preceding stop, and B1 halls offers a direct route back to the Central 2 opening. The same choice is available after closing a shop guide. This tracks the simulated walker only.
