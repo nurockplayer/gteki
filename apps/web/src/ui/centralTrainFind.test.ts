@@ -211,9 +211,11 @@ it("keeps short line names usable with a destination or a platform", () => {
   expect(hits("JY13上野")).toEqual(["JY13:7,8"]);
   expect(hits("湘南 新宿 3")).toEqual(["JS21:3"]);
   expect(hits("湘南 新宿 大宮")).toEqual(["JS21:3"]);
+  for (const q of ["JR湘南 新宿 3", "湘南 新宿3番線", "JR湘南 新宿3番線"]) expect(hits(q), q).toEqual(["JS21:3"]);
 });
 
 it("does not turn the station name into a Seibu qualifier", () => {
+  for (const q of ["To Ikebukuro", "Toward Ikebukuro", "to Ikebukuro Station"]) expect(hits(q), q).toEqual(ALL);
   for (const station of ["池袋", "池袋駅", "Ikebukuro", "Ikebukuro Station"]) {
     expect(codes(station)).toEqual(ALL);
     for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {

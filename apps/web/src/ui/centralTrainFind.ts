@@ -129,10 +129,13 @@ export function findTrains(lines: readonly TrainLine[], query: string): TrainMat
   if (!foldTrain(query)) return null;
   // Ikebukuro is common to all eight lines. Only keep the station name as
   // a qualifier when it explicitly names the Ikebukuro Line (池袋線).
-  const local = plain(query).replace(/\bikebukuro(?:\s+station)?\b(?!\s+line\b)|池袋(?!\s*線)駅?/gu, " ");
+  // Spaces between kanji can split a name even with an attached prefix
+  // or platform number, for example JR湘南 新宿3番線.
+  const input = plain(query).replace(/(\p{Script=Han})\s+(?=\p{Script=Han})/gu, "$1");
+  const local = input.replace(/\bikebukuro(?:\s+station)?\b(?!\s+line\b)|池袋(?!\s*線)駅?/gu, " ");
   const q = foldTrain(local);
-  if (!q) return lines.map(line => term(line, foldTrain(line.code)));
   const words = local.trim().split(/\s+/).map(foldTrain).filter(w => w && !filler.has(w));
+  if (!words.length && local !== input) return lines.map(line => term(line, foldTrain(line.code)));
   const direct = lines.map(line => term(line, q)).filter(found);
   if (direct.length || !words.length) return direct;
   return lines.flatMap(line => {
