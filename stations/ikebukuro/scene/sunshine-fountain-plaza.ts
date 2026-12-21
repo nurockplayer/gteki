@@ -75,9 +75,15 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   root.scale.set(-scale, 1, scale);
 
   const materials: T.Material[] = [], textures: T.Texture[] = [];
+  // Draw budget: the plaza is authored as ~2400 small meshes. Only collision objects, named
+  // landmarks, the animated water and the basin glass stay separate. The rest is baked into
+  // root space at the end: one vertex-coloured mesh for the plain opaque colours and one mesh
+  // per textured or transparent material.
+  const plain = new Set<T.Material>(), keep = new Set<T.Object3D>();
   const mat = (color: number, opacity = 1) => {
     const material = new THREE.MeshBasicMaterial({ color, fog: false, toneMapped: false, side: THREE.DoubleSide, opacity, transparent: opacity < 1, depthWrite: opacity === 1 });
     materials.push(material);
+    if (opacity === 1) plain.add(material);
     return material;
   };
   const time = { value: 0 };
@@ -121,6 +127,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     textures.push(texture);
     const material = mat(0xffffff);
     material.map = texture;
+    plain.delete(material);
     return material;
   };
   const stone = mat(0xf0e8d8), wall = mat(0xf4ede0), trim = mat(0x797e7d);
@@ -171,6 +178,21 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
       box(a[0] + (b[0] - a[0]) * t, y + 0.56, a[1] + (b[1] - a[1]) * t, 0.049, 1.05, 0.049, trim);
     }
     return pane;
+  };
+  // A part's geometry in root space, without an index, so parts of any primitive type merge.
+  const local = (part: T.Mesh) => {
+    part.updateMatrix();
+    const source = part.geometry;
+    const g = source.index ? source.toNonIndexed() : source;
+    if (g !== source) source.dispose();
+    return g.applyMatrix4(part.matrix);
+  };
+  const fuse = (parts: T.Mesh[], material: T.Material) => {
+    const baked = parts.map(local);
+    root.remove(...parts);
+    const merged = mesh(mergeGeometries(baked), material);
+    for (const g of baked) g.dispose();
+    return { merged, baked };
   };
 
   // SOURCED envelope: 14.56 × 4.86 m, with a curved front and straight rear.
@@ -237,6 +259,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   ];
   const jets = nozzles.map(([a, d, height, radius]) => {
     const jet = mesh(new THREE.CylinderGeometry(radius * 0.38, radius * 1.5, 1, 12, 1, true), stream);
+    keep.add(jet);
     return { jet, a, d, height, radius };
   });
 
@@ -294,7 +317,8 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   update(0, 0);
   rim.forEach((p, i) => {
     const next = rim[(i + 1) % rim.length]!;
-    bar(p, next, 1.015, 0.15, 0.035, glass);
+    // Each strip sorts against the jets on its own: one side of the basin is in front of them, the other behind.
+    keep.add(bar(p, next, 1.015, 0.15, 0.035, glass));
     bar(p, next, 1.09, 0.035, 0.055, trim);
   });
 
@@ -697,7 +721,12 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     const gallery = plate(footprint, y - 0.52, [downlight, galleryEdge], well, 0.52);
     gallery.name = `fountain-plaza-gallery-${level}`;
     cameraBlockers.push(gallery);
-    well.forEach((p, j) => cameraBlockers.push(rail(p, well[(j + 1) % well.length]!, y)));
+    // One camera blocker per level with the same panes. The water stays inside the well and the
+    // B1 camera under the first gallery, so no pane comes between them: draw the panes first.
+    const panes = fuse(well.map((p, j) => rail(p, well[(j + 1) % well.length]!, y)), glass).merged;
+    panes.name = `fountain-plaza-well-rail-${level}`;
+    panes.renderOrder = -1;
+    cameraBlockers.push(panes);
     const shopHeight = i === 2 ? 1.62 : 3.2;
     for (const side of [-1, 1]) {
       for (const d of [-11, -6.6, -2.2, 2.2, 6.6, 11]) lamps.push([side * 11, y - 0.537, d]);
@@ -730,8 +759,9 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   }
   const escalator = mat(0xffffff);
   escalator.vertexColors = true;
+  plain.delete(escalator);
   mesh(mergeGeometries(solids), escalator).name = "fountain-plaza-rear-escalators";
-  mesh(mergeGeometries(glazing), glass);
+  keep.add(mesh(mergeGeometries(glazing), glass));
   for (const g of [...solids, ...glazing]) g.dispose();
   const downlights = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.095, 0.095, 0.033, 12), warmLight, lamps.length);
   const placement = new THREE.Matrix4();
@@ -743,6 +773,36 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     goods.setColorAt(i, color);
   });
   root.add(goods);
+
+  for (const object of [...walkable, ...colliders, ...cameraBlockers]) keep.add(object);
+  const batches = new Map<T.Material, T.Mesh[]>();
+  for (const part of root.children as T.Mesh[]) {
+    if (!part.isMesh || (part as T.InstancedMesh).isInstancedMesh || part.name || keep.has(part) || Array.isArray(part.material)) continue;
+    const material = plain.has(part.material) ? escalator : part.material;
+    const parts = batches.get(material) ?? [];
+    parts.push(part);
+    batches.set(material, parts);
+  }
+  for (const [material, parts] of batches) {
+    const { merged, baked } = fuse(parts, material);
+    if (material === escalator) {
+      // The plain colours share the escalators' white vertex-coloured material.
+      const colors = new Float32Array(merged.geometry.getAttribute("position").count * 3);
+      let offset = 0;
+      parts.forEach((part, i) => {
+        const { r, g, b } = (part.material as T.MeshBasicMaterial).color;
+        for (const end = offset + baked[i]!.getAttribute("position").count * 3; offset < end; offset += 3) {
+          colors[offset] = r;
+          colors[offset + 1] = g;
+          colors[offset + 2] = b;
+        }
+      });
+      merged.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      merged.name = "fountain-plaza-solids";
+    }
+    // Shop glazing on the galleries, also behind the water from B1.
+    if (material.transparent) merged.renderOrder = -1;
+  }
 
   const localPosition = new THREE.Vector3();
   return {

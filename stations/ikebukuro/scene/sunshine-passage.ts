@@ -4,7 +4,7 @@ import type { SceneContext } from "@gteki/scene-api";
 import type { CutRegion } from "../../../apps/web/src/explorer/portalCut.ts";
 import { buildSunshineEntry } from "./sunshine-entry.ts";
 import { buildSunshineGallery } from "./sunshine-gallery.ts";
-import { passage } from "./sunshine-passage-plan.ts";
+import { passage, westDoor } from "./sunshine-passage-plan.ts";
 
 type XZ = [number, number];
 type XYZ = [number, number, number];
@@ -126,8 +126,9 @@ export function buildSunshinePassage(ctx: Pick<SceneContext, "THREE" | "quality"
   slab(roofs,galleryX,end+5,left,right,ceiling);
   for (const s of [-1,1]) {
     const side = galleryZ+2.64*s;
-    plane(walls,[galleryX,side],[end+1,side],level,level+1.1);
-    plane(roofs,[galleryX,galleryZ+5.19*s],[end+5,galleryZ+5.19*s],level,ceiling);
+    const stop = s < 0 ? end-4 : end+1;
+    plane(walls,[galleryX,side],[stop,side],level,level+1.1);
+    plane(roofs,[galleryX,galleryZ+5.19*s],[s < 0 ? stop : end+5,galleryZ+5.19*s],level,ceiling);
   }
   plane(walls,[end+1,left],[end+1,right],level,ceiling);
   slab(positions,end,end+5,left,right,level,0xc4bdad);
@@ -143,8 +144,52 @@ export function buildSunshinePassage(ctx: Pick<SceneContext, "THREE" | "quality"
     }
   }
 
-  // B1 west information counter. The route stops on the near side, with
-  // no implied door through the wall or shortcut to the plaza.
+  // Open only the last left bay, beyond the final moving-walk comb.
+  // A mitred return meets the 4 m opening in the rotated Alpa perimeter.
+  slab(ground,end-4,end,left,galleryZ-2.65,level);
+  // Close the return beside the counter. Its last metre was visible
+  // beyond the walking slab and had no side wall to stop the walker.
+  panel([end,galleryZ-2.64],[end+1,galleryZ-2.64]);
+  for (const x of [end-4,end]) panel([x,left],[x,galleryZ-2.64]);
+  const [wx,wz] = westDoor;
+  // Ground-only lip under the Alpa floor. The two independently rounded
+  // mesh edges cannot leave a gap, even off centre at the jambs.
+  const lip: XZ = [.835*.05,.55*.05];
+  const l: XZ = [wx+1.1,wz-1.67], r: XZ = [wx-1.1,wz+1.67];
+  quad(ground,p(l,level),p([l[0]+lip[0],l[1]+lip[1]],level),
+    p([r[0]+lip[0],r[1]+lip[1]],level),p(r,level));
+  const sections: [XZ,XZ][] = [
+    [[582,left],[586,left]], [[582,-39.5],[586,-35.5]],
+    [[595.415,-39.5],[594.215,-35.5]],
+    [l,r],
+  ];
+  for (let i=1;i<sections.length;i++) {
+    const [a,b]=sections[i-1]!, [c,d]=sections[i]!;
+    panel(a,c);
+    panel(d,b);
+    for (const [dst,y,tint] of [[ground,level,undefined],[roofs,ceiling,undefined],
+      [positions,level,0xc8bbaa],[positions,ceiling,0xf5e9d7]] as const)
+      quad(dst,p(a,y),p(c,y),p(d,y),p(b,y),tint);
+    const span = (u:number,v:number):XZ => [
+      (a[0]*(1-v)+c[0]*v)*(1-u)+(b[0]*(1-v)+d[0]*v)*u,
+      (a[1]*(1-v)+c[1]*v)*(1-u)+(b[1]*(1-v)+d[1]*v)*u,
+    ];
+    // Continuous bronze borders, lit coffers and a fine tile grid.
+    const stripe=(u:number,w:number,v:number,l:number,h:number,tint:number) =>
+      quad(positions,p(span(u,v),h),p(span(u,v+l),h),p(span(u+w,v+l),h),p(span(u+w,v),h),tint);
+    const count = [0,4,9,17][i]!;
+    for (const u of [.04,.925]) {
+      stripe(u,.035,0,1,level+.003,0x847264);
+      stripe(u,.035,0,1,ceiling-.012,0xfffdec);
+    }
+    for (let j=1;j<5;j++) stripe(j/5,.002,0,1,level+.002,0xa69b8a);
+    for (let j=0;j<count;j++) {
+      stripe(0,1,j/count,.01/count,level+.0025,0xab9e8c);
+      stripe(.08,.84,j/count,.06/count,ceiling-.01,0x9c876f);
+      for (const u of [.23,.69]) stripe(u,.08,(j+.32)/count,.33/count,ceiling-.014,0xfffef3);
+    }
+  }
+  // The desk remains a solid end stop in the forward direction.
   const box = (x0: number,x1: number,w: number,lo: number,hi: number,front: number,top: number) => {
     const a=galleryZ-w,b=galleryZ+w;
     plane(positions,[x0,a],[x0,b],level+lo,level+hi,front,top);

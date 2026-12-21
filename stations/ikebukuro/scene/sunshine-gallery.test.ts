@@ -57,24 +57,15 @@ describe.each([["high", false], ["low", true]] as const)("Sunshine gallery, %s t
 
   it("fits the corridor envelope with finite, non-degenerate faces", () => {
     const b = buildSunshineGallery(THREE, low);
-    for (const t of triangles(b)) {
-      for (const p of t.p) {
-        expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
-        expect(p.x).toBeGreaterThanOrEqual(-EPS);
-        expect(p.x).toBeLessThanOrEqual(G.length + EPS);
-        expect(Math.abs(p.z)).toBeLessThanOrEqual(G.halfWidth + EPS);
-        expect(p.y).toBeGreaterThanOrEqual(-EPS);
-        expect(p.y).toBeLessThanOrEqual(G.ceiling + EPS);
-      }
-      expect(t.normal.length()).toBeCloseTo(1, 6);
-      for (const uv of t.uv) {
-        expect(uv.x).toBeGreaterThan(0);
-        expect(uv.x).toBeLessThan(1);
-        expect(uv.y).toBeGreaterThan(0);
-        expect(uv.y).toBeLessThan(1);
-      }
-    }
+    // Keep the first bad triangle for diagnostics without constructing
+    // thirty-one matchers per face on the full-resolution gallery.
+    const invalid = triangles(b).find(t =>
+      !t.p.every(p => Number.isFinite(p.x+p.y+p.z) && p.x >= -EPS && p.x <= G.length+EPS &&
+        Math.abs(p.z) <= G.halfWidth+EPS && p.y >= -EPS && p.y <= G.ceiling+EPS) ||
+      !(Math.abs(t.normal.length()-1) < .5e-6) ||
+      !t.uv.every(uv => uv.x > 0 && uv.x < 1 && uv.y > 0 && uv.y < 1));
     b.dispose();
+    expect(invalid).toBeUndefined();
   });
 
   it("keeps the walking zone clear from the floor to 2.65 m, with its floor at exactly y = 0", () => {
@@ -96,7 +87,7 @@ describe.each([["high", false], ["low", true]] as const)("Sunshine gallery, %s t
     b.dispose();
   });
 
-  it("turns the floor up, the ceiling down and both walls inward along the whole length", () => {
+  it("faces inward and leaves exactly the last left bay open for the turn at the desk", () => {
     const b = buildSunshineGallery(THREE, low);
     const shell = triangles(b).filter((t) => t.mesh === "sunshine-gallery-shell");
     let ceiling = 0;
@@ -113,9 +104,14 @@ describe.each([["high", false], ["low", true]] as const)("Sunshine gallery, %s t
         wall[`${s}`] += area;
       }
     }
-    // Ribs hang below the ceiling plane, so it and both walls are unbroken.
+    // Ribs hang below the ceiling plane. No poster or glass across the turn.
     expect(ceiling).toBeGreaterThan(G.length * 2 * G.halfWidth * 0.9);
-    expect(wall["-1"]).toBeCloseTo(G.length * G.ceiling, 3);
+    expect(wall["-1"]).toBeCloseTo((G.length-G.bay) * G.ceiling, 3);
+    for (const t of triangles(b)) {
+      const [x0,x1] = range(t,"x"), [y0,y1] = range(t,"y");
+      if (x1 > G.length-G.bay+.16 && x0 < G.length-.16 && y1 > .01 && y0 < 2.65)
+        expect(range(t,"z")[0]).toBeGreaterThan(-G.halfWidth+.1);
+    }
     expect(wall["1"]).toBeCloseTo(G.length * G.ceiling, 3);
     b.dispose();
   });

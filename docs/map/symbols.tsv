@@ -975,6 +975,7 @@ planPassage	function	apps/web/src/ui/centralWalk.ts
 planSunshineWalk	function	apps/web/src/ui/centralWalk.ts
 sunshineBridge	const	apps/web/src/ui/centralWalk.ts
 sunshineEntry	const	apps/web/src/ui/centralWalk.ts
+sunshineFountain	const	apps/web/src/ui/centralWalk.ts
 sunshineWest	const	apps/web/src/ui/centralWalk.ts
 AriaAttrs	type	apps/web/src/ui/combobox.ts
 COMBO_CLOSED	const	apps/web/src/ui/combobox.ts
@@ -2146,6 +2147,9 @@ webSpeechPort	function	stations/ikebukuro/scene/station-sound.ts
 createStreetAmbience	function	stations/ikebukuro/scene/street-ambience.ts
 streetLevel	function	stations/ikebukuro/scene/street-ambience.ts
 addStreetMatte	function	stations/ikebukuro/scene/street-matte.ts
+ALPA_WINDOWS	const	stations/ikebukuro/scene/sunshine-alpa-windows.ts
+buildAlpaWindows	function	stations/ikebukuro/scene/sunshine-alpa-windows.ts
+buildAlpaWay	function	stations/ikebukuro/scene/sunshine-alpa.ts
 buildSunshineEntry	function	stations/ikebukuro/scene/sunshine-entry.ts
 buildFountainPlaza	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
 fountainPlazaBundle	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
@@ -2159,9 +2163,11 @@ observatoryArcadePlan	function	stations/ikebukuro/scene/sunshine-observatory-arc
 observatoryLanding	const	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
 sunshineGrade	const	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
 sunshinePoint	const	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
+alpaPlan	function	stations/ikebukuro/scene/sunshine-passage-plan.ts
 passage	const	stations/ikebukuro/scene/sunshine-passage-plan.ts
 passageMap	function	stations/ikebukuro/scene/sunshine-passage-plan.ts
 passagePlan	function	stations/ikebukuro/scene/sunshine-passage-plan.ts
+westDoor	const	stations/ikebukuro/scene/sunshine-passage-plan.ts
 buildSunshinePassage	function	stations/ikebukuro/scene/sunshine-passage.ts
 passageCut	function	stations/ikebukuro/scene/sunshine-passage.ts
 STREET_FRONTAGE	const	stations/ikebukuro/scene/sunshine.ts

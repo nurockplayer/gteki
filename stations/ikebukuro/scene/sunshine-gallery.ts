@@ -449,6 +449,8 @@ export function buildSunshineGallery(THREE: typeof Three, low: boolean): { root:
     quad([x0, H, -C], [x1, H, -C], [x1, H, C], [x0, H, C], DOWN, 0xffffff, CELL.ceil);
     for (const s of [-1, 1] as const) {
       quad([x0, 0, s * W], [x1, 0, s * W], [x1, 0, s * C], [x0, 0, s * C], UP, 0xffffff, CELL.side, drift);
+      // The last bay on the left opens into Alpa before the west desk.
+      if (s < 0 && k === bays-1) continue;
       quad([x0, 0, s * W], [x1, 0, s * W], [x1, H, s * W], [x0, H, s * W], [0, 0, -s], 0xffffff, CELL.wall, drift);
 
       // Lightbox: bronze frame proud of the wall and a lit face. Viewer's left is +x on the +z wall.
@@ -581,7 +583,7 @@ export function buildSunshineGallery(THREE: typeof Three, low: boolean): { root:
     local: {
       walkable: [{ x: [0, L], z: [-C, C], y: 0, slope: 0 }],
       walls: [
-        { x: [0, L], z: -W }, { x: [0, L], z: W },
+        { x: [0, L-G.bay], z: -W }, { x: [0, L], z: W },
         ...G.walkRuns.flatMap(([a, b]) => [{ x: [a, b], z: -walkIn }, { x: [a, b], z: walkIn }]),
       ],
       cameraBlockers: [

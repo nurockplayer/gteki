@@ -61,6 +61,7 @@ function mannequinGeometry(THREE: typeof T) {
 /** AD 2026-11-22 JST: one neutral retail kit, baked pools, no scene lights. */
 export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMap?: T.Texture, plaza?: {
   cutout: PlanPoint[];
+  westDoor?: PlanPoint;
   clearsCounter: (point: PlanPoint) => boolean;
 }, signs?: {
   accent: string;
@@ -149,6 +150,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const here=edge(i),pullStart=pull(here.n,here.u,edge(i-1).n,-1),pullEnd=pull(here.n,here.u,edge(i+1).n,1);
       const doors=plan.input.entrances.filter(e=>e.level===level).map(e=>e.point);
       if(level==="B1" && b1Opening) doors.push(b1Opening);
+      if(level==="B1" && plaza?.westDoor) doors.push(plaza.westDoor);
       const cuts=doors.flatMap(([x,z])=>{
         const t=((x-a[0])*(b[0]-a[0])+(z-a[1])*(b[1]-a[1]))/length**2;
         return t>=0 && t<=1 && Math.hypot(x-a[0]-t*(b[0]-a[0]),z-a[1]-t*(b[1]-a[1]))<0.1 ? [t*length] : [];

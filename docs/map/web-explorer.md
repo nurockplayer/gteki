@@ -5,6 +5,8 @@ updated: 2026-11-08 JST
 ---
 # Web explorer (3D station view)
 
+Sunshine City ALPA (2026-12-22 JST) · The last left bay of `stations/ikebukuro/scene/sunshine-gallery.ts` opens into the B1 return in `sunshine-passage.ts`. `sunshine-alpa.ts` mounts the bilingual blades, display colliders and `sunshine-alpa-windows.ts` on the existing concourse. The arcade leaves the Ōdōri junction open. `sunshine-fountain-plaza.ts` batches static trim separately from the water.
+
 Sunshine City passage (2026-12-22 JST) · `stations/ikebukuro/scene/sunshine-passage.ts` joins the entry and gallery batches to a single supported descent, turning hall and B1 west desk. `astraIkebukuroStreet.ts` and `sunshine.ts` leave the aperture open. The camera keeps the street in view through the mouth on the way up.
 
 Sunshine 60-dori (2026-12-21 JST) · `apps/web/src/explorer/astraIkebukuroStreet.ts` fits `astraSun60Shops.ts` and `astraSun60Vision.ts` to the filler runs, with `astraSun60Bridge.ts` in the existing frontage batch. `astraFiveway.ts` shades the road below the deck. `stations/ikebukuro/scene/exit35-walkers.ts` supplies the two shopping street loops on each side of the bend to `sunshine.ts`. These decorations have no routing or collision role.
