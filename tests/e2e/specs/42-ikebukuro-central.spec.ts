@@ -511,23 +511,42 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass an
     await expect(page.locator(".exit35-note")).toContainText("Simulation");
     const trace = await page.evaluate(() => {
       const g = (window as any).__gteki;
-      const positions = [g.avatar()];
-      for (let i = 0; i < 80 && positions.at(-1).x < 515; i++) {
-        g.simulate(1);
-        positions.push(g.avatar());
+      // The scene gets the feet before every 60 Hz step. Observe that
+      // callback so SwiftShader only has to draw once per ten seconds.
+      const scene = g.scanProbe().explorer.stationScene;
+      const approach = scene.approach;
+      let prev = g.avatar(), maxStep = 0, descending = false, samples = 0, seconds = 0;
+      const sample = () => {
+        const p = g.avatar();
+        maxStep = Math.max(maxStep, Math.hypot(p.x-prev.x, p.y-prev.y, p.z-prev.z));
+        descending ||= p.z < 31 && p.z > 28;
+        prev = p;
+      };
+      try {
+        scene.approach = (position: unknown) => {
+          approach.call(scene, position);
+          sample();
+          samples++;
+        };
+        while (seconds < 80 && g.avatar().x < 515) {
+          g.simulate(10);
+          seconds += 10;
+        }
+        sample(); // final step has no subsequent approach callback
+      } finally {
+        scene.approach = approach;
       }
-      return positions as { x: number; y: number; z: number }[];
+      return { maxStep, descending, samples, seconds, end: prev };
     });
-    expect(trace.some(p => p.z < 31 && p.z > 28)).toBe(true);
-    expect(trace.at(-1)!.z).toBeCloseTo(27.1, 1);
+    expect(trace.samples).toBe(trace.seconds * 60);
+    expect(trace.maxStep).toBeLessThan(3.5 / 60);
+    expect(trace.descending).toBe(true);
+    expect(trace.end.x).toBeGreaterThanOrEqual(515);
+    expect(trace.end.z).toBeCloseTo(27.1, 1);
     expect(await page.evaluate(() => {
       const root = (window as any).__gteki.scanProbe().explorer.stationScene.root;
       return [root.getObjectByName("sunshine-passage").visible, root.getObjectByName("sunshine-fountain-plaza").visible];
     })).toEqual([true, false]);
-    for (const [i,p] of trace.entries()) if (i > 0) {
-      const prev = trace[i-1]!;
-      expect(Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z)).toBeLessThan(3.5);
-    }
     await page.locator(".exit35-manual").click();
     const inPassage = await hooks.avatar(page);
     await action.click();
