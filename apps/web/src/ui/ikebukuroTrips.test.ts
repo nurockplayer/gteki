@@ -262,6 +262,19 @@ it("uses the nearer JR gate for an onward journey and reroutes when it closes", 
   }
 });
 
+it("keeps the opening journey at Central 2 even when a different gate would still work", () => {
+  const crossing = "rail:jr:g_jr_c2__jr-central-2-paid";
+  const closed = { ...profile, extraClosedEdgeIds: [crossing] };
+  for (const { poiId } of faces) {
+    if (!poiId) continue;
+    for (const back of [false, true]) {
+      expect(plan(poiId, back)!.route.steps.find(s => s.mode === "gate")?.edgeId).toBe(crossing);
+      expect(plan(poiId, back, closed)).toBeNull();
+      expect(planCentralWalk(bundle, router, closed, poiId, back, scene, "north-passage")).not.toBeNull();
+    }
+  }
+});
+
 it("fails closed on a changed profile, inaccessible crossing, blocked floor or unsupported starting point", () => {
   const from = "jr-platform-6", to = "exit-35";
   for (const p of [{ fare: "unpaid_only" }, { stepFree: true }, { hours: "require_known" },
