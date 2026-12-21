@@ -136,6 +136,8 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     }
   };
   const edges = bundle.edges.filter(edge => edge.id.startsWith("rail:jr:"));
+  const height = bundle.floors.find(floor => floor.id === "jr-1f")!.renderElevationM;
+  const liftWalks: import("three").Box3[] = [];
   const liftHalf = 1.15;
   const liftEdges = edges.filter(edge => edge.mode === "elevator");
   const liftStops = new Set(liftEdges.flatMap(edge => [edge.from, edge.to]));
@@ -207,7 +209,13 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       const axis = b.clone().sub(a).normalize().multiplyScalar(liftHalf + 0.08);
       if (i === 1 && liftStops.has(edge.from)) a.add(axis);
       if (i === edge.geometry.length - 1 && liftStops.has(edge.to)) b.sub(axis);
-      if (edge.attributes?.deferredScene !== false) beam(a, b, 2.6, 0.16, deck, "ground");
+      if (edge.attributes?.deferredScene !== false) {
+        beam(a, b, 2.6, 0.16, deck, "ground");
+        // The four straight N-S walks extend beyond the southern island ends.
+        if (a.y === height && b.y === height && a.x === b.x && (liftStops.has(edge.from) || liftStops.has(edge.to))) {
+          liftWalks.push(new THREE.Box3().setFromPoints([a, b]).expandByVector(new THREE.Vector3(1.3, 0.08, 0.12)));
+        }
+      }
       if (northWalk || Math.min(a.y, b.y) > 30) continue;
       const min = a.clone().min(b).add(new THREE.Vector3(-1.3, 0.03, -1.3));
       const max = a.clone().max(b).add(new THREE.Vector3(1.3, 2.65, 1.3));
@@ -219,6 +227,33 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     }
   }
 
+  // Enclose the two exposed edges beside Central 2. The oblique floor lip
+  // comes from ikebukuro_b1_lit.glb (floor triangle edge, EN metres).
+  // These plain returns are preview scenery. Do not bridge the void with
+  // another floor or cut the public side of the gate.
+  const central = bundle.nodes.find(node => node.id === "jr-central-2-paid")!.position;
+  const lip = (x: number) => 77.557 - (x + 7.423) * (83.321 - 77.557) / (20.823 - 7.423);
+  const jamb = 1.3, corner = central.y - jamb, floor = central.z!;
+  const westTip = -7.423 - (corner - 77.557) * (20.823 - 7.423) / (83.321 - 77.557);
+  const lastStair = bundle.nodes.find(node => node.id === "jr-island-7-8-central-2-bottom")!.position;
+  for (const side of [-1, 1]) {
+    const x = central.x + side * jamb;
+    const start = lip(x), end = side < 0 ? westTip : lastStair.x;
+    const returnPanel = (s: number, t: number, inset: number, top: number, depth: number, material: MeshBasicMaterial, solid = false) => {
+      const outer = x + side * .12, inner = x + side * inset;
+      box(Math.min(inner, outer), Math.max(inner, outer), s, t, floor + top, depth, material, solid ? "wall" : "detail");
+    };
+    returnPanel(start, corner, 0, 2.45, 2.48, canopy, true);
+    // Recessed kick plate, a brushed rail and the narrow panel joints.
+    returnPanel(start, corner, -.012, .17, .17, steel);
+    returnPanel(start, corner, -.015, 1.06, .045, steel);
+    for (let n = corner - .9; n > start; n -= .9) returnPanel(n, n + .012, -.006, 2.45, 2.28, steps);
+    const a = Math.min(x, end), b = Math.max(x, end);
+    box(a, b, corner - .12, corner, floor + 2.45, 2.48, canopy, "wall");
+    box(a, b, corner, corner + .012, floor + .17, .17, steel);
+    box(a, b, corner, corner + .015, floor + 1.06, .045, steel);
+    for (let u = a + .9; u < b - .012; u += .9) box(u, u + .012, corner, corner + .006, floor + 2.45, 2.28, steps);
+  }
   // Beyond the surveyed South Gate shell, enclose the paid passage up to its east turn.
   const southHall = bundle.nodes.find(node => node.id === "jr-south-paid-hall")!.position;
   const west = southHall.x - 1.3, east = southHall.x + 1.3;
@@ -318,7 +353,6 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       box(threshold - 0.18, threshold + 0.18, side - 0.16, side + 0.16, z + 2.1, 2.1, steel, "wall");
     }
   }
-  const height = bundle.floors.find(floor => floor.id === "jr-1f")!.renderElevationM;
   const roof = height + 3.65;
   const labels = (lane as RailLane & { serviceNames: Record<string, RailLane["line"] & { stationCode?: string }> }).serviceNames;
   const accent: Record<string, string> = { JA: "#69c4ab", JS: "#f39b73", JY: "#91c934" };
@@ -724,8 +758,35 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     riderGuards(edges, bundle.nodes, scene.spawnPoints ?? [], height, "jr-1f")));
   root.add(riders.group);
 
+  const jrFloors = new Set(lane.levels.map(level => level.id));
   return {
     root, walkable, colliders,
+    labelFloorsAt(position: Vector3) {
+      // The platforms and unrelated street exits share the same height band.
+      const x = position.x, y = -position.z;
+      // Keep the same labels through the upper treads and lift approach.
+      // Limit a flight to its actual rise, rather than the air above its well.
+      for (const { low, high, width } of flights) {
+        if (Math.abs(x - low.x) > width / 2 || high.y === low.y) continue;
+        const t = (y - low.y) / (high.y - low.y);
+        if (t < 0 || t > 1) continue;
+        const rise = position.y - THREE.MathUtils.lerp(low.z!, high.z!, t);
+        if (rise >= -0.08 && rise <= 0.18 + 0.08) return jrFloors;
+      }
+      for (const { high, low } of cars) {
+        if (Math.abs(x - high.x) <= liftHalf && Math.abs(position.z - high.z) <= liftHalf &&
+            position.y >= low.y - 0.08 && position.y <= high.y + 0.08) return jrFloors;
+      }
+      if (Math.abs(position.y - height) > 0.08) return null;
+      for (const walk of liftWalks) if (walk.containsPoint(position)) return jrFloors;
+      for (const island of riderIslands) {
+        if (x < island.left || x > island.right || y < island.south || y > island.north) continue;
+        const inWell = island.wells.some(w => Math.abs(x - w.x) < w.width / 2 &&
+          y > Math.min(w.low, w.high) && y < Math.max(w.low, w.high));
+        if (!inWell) return jrFloors;
+      }
+      return null;
+    },
     update(dt: number, elapsed: number, camera?: Camera) {
       detail?.update(elapsed);
       riders.update(dt, elapsed, camera);

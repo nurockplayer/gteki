@@ -1353,6 +1353,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const streetFloors = new Set(ctx.bundle.floors.filter((f) => f.ordinal === 0 && !f.intermediate).map((f) => f.id));
   const streetNodes = ctx.bundle.nodes.filter(n => streetFloors.has(n.floorId));
   const streetPoints = streetNodes.map(n => toRenderer(n.position.x, n.position.y, n.position.z ?? 0));
+  // Shops also have ordinal-zero floors. Only a street exit tread resolves
+  // the overlap with the JR platforms, never a nearby shop entrance.
+  const streetExitTops = streetPoints.filter((_, i) => streetNodes[i]!.kind === "exit" && streetNodes[i]!.floorId === "street");
   const contextBlockers = createContextBlockers(THREE, streetPoints);
   let context: THREE_NS.Object3D | null = null;
   let contextMaterial: THREE_NS.Material | null = null;
@@ -1648,6 +1651,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     root,
     ...(ctx.previewNext && {
       shopBays: collectShopBays(root),
+      labelFloorsAt: (position: THREE_NS.Vector3) => atStreetTop(position, streetExitTops) ? streetFloors : null,
     }),
     interactables,
     walkable: [...walkTiles, threshold],

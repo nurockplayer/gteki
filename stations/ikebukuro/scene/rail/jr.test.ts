@@ -45,6 +45,30 @@ it("keeps the surveyed B1 ceiling over the JR South and Central 2 gate openings"
     chunk.root.updateMatrixWorld(true);
     const intoPaidCeiling = new THREE.Raycaster(new THREE.Vector3(-69.5, 28.58, 24), new THREE.Vector3(0, 1, 0), 0, 2);
     expect(intoPaidCeiling.intersectObject(chunk.root).length).toBeGreaterThan(0);
+    // From the foot of the 5/6 stair the lane is open, but neither turn
+    // exposes the gap between the paid walk and the oblique public slab.
+    const ray = new THREE.Raycaster();
+    const hit = (x: number, north: number, dx: number, dn: number, reach: number) => {
+      ray.set(new THREE.Vector3(x, 28.65, -north), new THREE.Vector3(dx, 0, -dn));
+      ray.far = reach;
+      return ray.intersectObjects(chunk.colliders)[0]?.distance;
+    };
+    for (const side of [-1, 1]) {
+      expect(hit(-14, 81.5, side, 0, 2)).toBeCloseTo(1.3, 3);
+      expect(hit(-14 + side * 2.5, 84, 0, -1, 2)).toBeCloseTo(1.3, 3);
+      expect(hit(-14 + side, 84, 0, -1, 6)).toBeUndefined();
+      expect(hit(-14, 84, side, 0, 4)).toBeUndefined();
+      // Compare the end of each return to the GLB floor, independently of
+      // the builder's two source vertices. The west and east lips differ.
+      const x = -14 + side * 1.31;
+      const lip = 78 + hit(x, 78, 0, 1, 4)!;
+      for (const delta of [-.05, .05]) {
+        ray.set(new THREE.Vector3(x, 28.65, -lip - delta), new THREE.Vector3(0, -1, 0));
+        expect(ray.intersectObject(root.getObjectByName("floor")!).length > 0).toBe(delta < 0);
+      }
+      ray.set(new THREE.Vector3(-14 + side * 2.5, 28.65, -82), new THREE.Vector3(0, -1, 0));
+      expect(ray.intersectObjects(chunk.walkable)).toHaveLength(0);
+    }
   } finally {
     chunk.dispose();
   }
@@ -396,6 +420,46 @@ it("routes g_jr_n to all eight faces across the North threshold once, then on pa
       expect(paidSide.some(id => id.includes("-central-2-top__") && id.endsWith("-north-join"))).toBe(true);
       expect(paidSide.some(id => id.includes("-north-join__"))).toBe(false);
     }
+  }
+});
+
+it("keeps the JR labels through all four decks, southern lifts and flights, excluding tracks and open wells", async () => {
+  stubCanvas();
+  const bundle = stationBundle();
+  const ctx = { THREE, bundle, enuToRenderer: ({ x, y, z }) => [x, z, -y] } as SceneContext;
+  const scene = await buildRailScene(ctx, () => ({ root: new THREE.Group(), walkable: [], dispose() {} }));
+  try {
+    const at = (x: number, north: number, height = 32.21) => new THREE.Vector3(x, height, -north);
+    const here = at(-13.65, 65);
+    expect(scene.labelFloorsAt?.(here)).toBeNull();
+    const loaded = new Promise<void>(resolve => { ctx.mountChunk = () => resolve(); });
+    scene.approach!(here);
+    await loaded;
+    for (const platform of jr.platforms) {
+      const p = bundle.nodes.find(n => n.id === platform.id)!.position;
+      expect(scene.labelFloorsAt?.(at(p.x, p.y, p.z!))?.has("jr-1f"), platform.id).toBe(true);
+    }
+    const lifts = jr.waypoints.filter(w => w.id.endsWith("-south-lift-top"));
+    expect(lifts).toHaveLength(4);
+    for (const { position: [x, y] } of lifts) {
+      for (const north of [y!, y! + 1.2, 32, 34.99]) {
+        expect(scene.labelFloorsAt?.(at(x!, north))?.has("jr-1f")).toBe(true);
+      }
+      expect(scene.labelFloorsAt?.(at(x! + 1.4, 32))).toBeNull();
+    }
+    expect(scene.labelFloorsAt?.(at(-9, 65))).toBeNull();
+    expect(scene.labelFloorsAt?.(at(-14, 70.2, 27.91))).toBeNull();
+    expect(scene.labelFloorsAt?.(at(-14, 105))).toBeNull();
+    const flight = bundle.edges.find(e => e.mode === "stairs" && e.id.startsWith("rail:jr:") &&
+      e.geometry?.some(p => p.z === 32.21) && e.geometry.some(p => p.z! < 32))!.geometry!;
+    const a = flight[0]!, b = flight.at(-1)!;
+    const mid = at((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z! + b.z!) / 2);
+    expect(scene.labelFloorsAt?.(mid)?.has("jr-1f")).toBe(true);
+    expect(scene.labelFloorsAt?.(mid)?.has("b1")).toBe(true);
+    expect(scene.labelFloorsAt?.(mid)?.has("street")).toBe(false);
+    expect(scene.labelFloorsAt?.(at((a.x + b.x) / 2, (a.y + b.y) / 2))).toBeNull();
+  } finally {
+    scene.dispose();
   }
 });
 
