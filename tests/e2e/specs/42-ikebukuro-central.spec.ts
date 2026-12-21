@@ -263,12 +263,17 @@ test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall
   await expect(choose.locator(".cp-sub")).toContainText("From Platform 6");
   await choose.locator('[data-stop="exit-35"]').click();
   expect(await hooks.avatar(page)).toEqual(platform);
+  // At this bend Exit 11 used to float over the opposite track.
+  await hooks.simulate(page, 34 / 12);
+  expect((await hooks.avatar(page)).z).toBeCloseTo(platform.z, 1);
+  await expect(page.locator('.poi-label[data-poi^="exit-"]:visible')).toHaveCount(0);
   await onward("Back to previous stop");
   await expect(page.locator(".exit35-cue")).toContainText("Top of the stairs");
   await expect(page.locator(".exit35-note")).toContainText("re-enter JR");
   const top = await hooks.avatar(page);
   expect(top.x).toBeCloseTo(153.85, 1);
   expect(top.z).toBeCloseTo(31.27, 1);
+  await expect(page.locator('.poi-label[data-poi^="jr-platform-"]:visible')).toHaveCount(0);
   await action.click();
   await onward("Go again");
   await expect(page.locator(".exit35-cue")).toContainText("Platform · Illustrative");

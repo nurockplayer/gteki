@@ -1353,7 +1353,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const streetFloors = new Set(ctx.bundle.floors.filter((f) => f.ordinal === 0 && !f.intermediate).map((f) => f.id));
   const streetNodes = ctx.bundle.nodes.filter(n => streetFloors.has(n.floorId));
   const streetPoints = streetNodes.map(n => toRenderer(n.position.x, n.position.y, n.position.z ?? 0));
-  const exitTops = streetPoints.filter((_, i) => streetNodes[i]!.kind === "exit");
+  // Shops also have ordinal-zero floors. Only a street exit tread resolves
+  // the overlap with the JR platforms, never a nearby shop entrance.
+  const streetExitTops = streetPoints.filter((_, i) => streetNodes[i]!.kind === "exit" && streetNodes[i]!.floorId === "street");
   const contextBlockers = createContextBlockers(THREE, streetPoints);
   let context: THREE_NS.Object3D | null = null;
   let contextMaterial: THREE_NS.Material | null = null;
@@ -1369,7 +1371,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       if (ctx.previewNext) roadMaterial.fog = false;
       dressContext(loaded.scene, material, roadMaterial);
       const releaseDressing = ctx.previewNext ? await addLandmarks(ctx, loaded.scene, roadMaterial)
-        : addStreetMatte(THREE, loaded.scene, exitTops);
+        : addStreetMatte(THREE, loaded.scene, streetPoints.filter((_, i) => streetNodes[i]!.kind === "exit"));
       await cutContextStairOpenings(THREE, loaded.scene, ctx.bundle);
       if (disposed) {
         releaseDressing?.();
@@ -1393,7 +1395,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Camera-less hosts can still fall back to the last floor draw.
   const probe = meshesByRole.get("floor")?.[0] ?? [...meshesByRole.values()].flat()[0] ?? null;
   const cameraTrack = probe ? trackCamera(probe) : null;
-  const streetGate = createStreetContextGate(root, exitTops, cameraTrack);
+  const streetGate = createStreetContextGate(root, streetPoints.filter((_, i) => streetNodes[i]!.kind === "exit"), cameraTrack);
   let jrContextCut = false;
   const setContext = (show: boolean) => {
     n02Overlay?.setVisible(show && context !== null);
@@ -1649,8 +1651,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     root,
     ...(ctx.previewNext && {
       shopBays: collectShopBays(root),
-      labelFloorAt: (position: THREE_NS.Vector3) =>
-        streetFloors.size === 1 && streetFloors.has("street") && atStreetTop(position, exitTops) ? "street" : null,
+      labelFloorAt: (position: THREE_NS.Vector3) => atStreetTop(position, streetExitTops) ? "street" : null,
     }),
     interactables,
     walkable: [...walkTiles, threshold],
