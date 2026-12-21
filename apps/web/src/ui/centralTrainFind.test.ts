@@ -209,6 +209,23 @@ it("keeps short line names usable with a destination or a platform", () => {
   expect(hits("Yamano Ueno")).toEqual(["JY13:7,8"]);
   expect(hits("JY 13 Ueno")).toEqual(["JY13:7,8"]);
   expect(hits("JY13上野")).toEqual(["JY13:7,8"]);
+  expect(hits("湘南 新宿 3")).toEqual(["JS21:3"]);
+  expect(hits("湘南 新宿 大宮")).toEqual(["JS21:3"]);
+});
+
+it("does not turn the station name into a Seibu qualifier", () => {
+  for (const station of ["池袋", "池袋駅", "Ikebukuro", "Ikebukuro Station"]) {
+    expect(codes(station)).toEqual(ALL);
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      expect(hits(station + " " + n + "番線")).toEqual(hits(String(n)));
+      expect(hits("Platform " + n + " " + station)).toEqual(hits(String(n)));
+    }
+  }
+  expect(hits("池袋5番線")).toEqual(hits("5番線"));
+  expect(hits("Ikebukuro Platform 5")).toEqual(hits("5番線"));
+  expect(hits("JR 池袋 5番線")).toEqual(["JY13:5"]);
+  expect(hits("池袋線 5番線")).toEqual(["SI01:5"]);
+  expect(hits("Ikebukuro Line 5")).toEqual(["SI01:5"]);
 });
 
 it("round-trips every numbered face under its own code and both displayed line names", () => {

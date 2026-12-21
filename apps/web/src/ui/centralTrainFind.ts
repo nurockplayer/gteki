@@ -88,7 +88,20 @@ function withoutLine(line: TrainLine, words: string[]) {
   // longest form first so that the line suffix does not get left behind.
   const name = ja.slice(operator.length);
   const names = [ja, name, ja.replace(/(線|らいん)$/, ""), name.replace(/(線|らいん)$/, "")];
-  const rest = words.map(word => {
+  // Resolve compound names before stripping any of their components. The
+  // second half of 湘南 新宿 would otherwise become a direction selector.
+  const compounds = new Set([en, en.replace(/line$/, ""), code, ...names]);
+  const tokens = [...words];
+  for (let i = 0; i < tokens.length; i++) {
+    for (let end = Math.min(tokens.length, i + 3); end > i + 1; end--) {
+      const part = tokens.slice(i, end).join("");
+      if (compounds.has(part)) {
+        tokens.splice(i, end - i, part);
+        break;
+      }
+    }
+  }
+  const rest = tokens.map(word => {
     if (jr) word = word.replace(/^jr(?=[^a-z])/, "");
     if (word.startsWith(code) && !digit(word[code.length])) word = word.slice(code.length);
     const label = names.find(n => word.includes(n));
@@ -99,16 +112,6 @@ function withoutLine(line: TrainLine, words: string[]) {
     }
     return word;
   }).filter(Boolean);
-  // Match a compound name before testing its individual words.
-  for (let i = 0; i < rest.length; i++) {
-    for (let end = Math.min(rest.length, i + 3); end > i + 1; end--) {
-      const part = rest.slice(i, end).join("");
-      if (part === en || part === en.replace(/line$/, "") || part === code) {
-        rest.splice(i, end - i, part);
-        break;
-      }
-    }
-  }
   // Reuse the single-term matcher for abbreviations and station codes.
   // A token that also selects platforms remains a direction constraint.
   return rest.filter(word => {
@@ -123,9 +126,13 @@ function withoutLine(line: TrainLine, words: string[]) {
  * intact and require any separate direction and number to refer to the same face.
  */
 export function findTrains(lines: readonly TrainLine[], query: string): TrainMatch[] | null {
-  const q = foldTrain(query);
-  if (!q) return null;
-  const words = plain(query).trim().split(/\s+/).map(foldTrain).filter(w => w && !filler.has(w));
+  if (!foldTrain(query)) return null;
+  // Ikebukuro is common to all eight lines. Only keep the station name as
+  // a qualifier when it explicitly names the Ikebukuro Line (池袋線).
+  const local = plain(query).replace(/\bikebukuro(?:\s+station)?\b(?!\s+line\b)|池袋(?!\s*線)駅?/gu, " ");
+  const q = foldTrain(local);
+  if (!q) return lines.map(line => term(line, foldTrain(line.code)));
+  const words = local.trim().split(/\s+/).map(foldTrain).filter(w => w && !filler.has(w));
   const direct = lines.map(line => term(line, q)).filter(found);
   if (direct.length || !words.length) return direct;
   return lines.flatMap(line => {
