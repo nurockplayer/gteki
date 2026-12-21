@@ -7,7 +7,13 @@ test.use({ trace: "off", video: "off" });
 
 async function startAtCentral2(page: Page, tier?: "high" | "low") {
   const diagnostics = watch(page);
-  await page.goto("/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1" + (tier ? "&quality=" + tier : ""));
+  // The CI desktop screen is 960 × 600, which otherwise picks the phone
+  // renderer. Keep that small drawing buffer but exercise the desktop assets.
+  if (tier === "high") await page.addInitScript(() => {
+    Object.defineProperty(screen, "width", { get: () => 1280 });
+    Object.defineProperty(screen, "height", { get: () => 720 });
+  });
+  await page.goto("/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1");
   const open = page.locator(".central-open"), choose = page.locator(".central-picker");
   await expect(open).toBeVisible({ timeout: 150_000 });
   await expect(page.locator(".boot-card")).toBeHidden({ timeout: 90_000 });

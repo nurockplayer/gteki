@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [smoke, cold-open-desktop, cold-open-phone, walk-hud, boot-card, ikebukuro-overview]
+        group: [smoke, cold-open-desktop, cold-open-phone, walk-hud, boot-card, ikebukuro-overview, ikebukuro-central-phone]
     steps:
       - uses: actions/checkout@v4
 
@@ -151,19 +151,22 @@ jobs:
           GTEKI_ROOT: ${{ github.workspace }}
         run: pnpm exec playwright test specs/11-overview.spec.ts --project=desktop-chromium --project=phone-chromium --grep 'ikebukuro:' --trace=off
 
-      - name: Ikebukuro Central 2 round trip (desktop + phone)
-        if: matrix.group == 'ikebukuro-overview'
+      # Run the two full journeys in parallel. Keep the overview checks and
+      # both overview viewports on their original runner.
+      - name: Ikebukuro Central 2 round trip
+        if: matrix.group == 'ikebukuro-overview' || matrix.group == 'ikebukuro-central-phone'
         timeout-minutes: 12
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
-        run: pnpm exec playwright test specs/42-ikebukuro-central.spec.ts --project=desktop-chromium --project=phone-chromium --trace=off
+          CENTRAL_PROJECT: ${{ matrix.group == 'ikebukuro-overview' && 'desktop-chromium' || 'phone-chromium' }}
+        run: pnpm exec playwright test specs/42-ikebukuro-central.spec.ts --project="$CENTRAL_PROJECT" --trace=off
 
-      - name: Upload Ikebukuro overview evidence
-        if: matrix.group == 'ikebukuro-overview' && !cancelled()
+      - name: Upload Ikebukuro evidence
+        if: startsWith(matrix.group, 'ikebukuro-') && !cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: ikebukuro-overview
+          name: ${{ matrix.group }}
           path: |
             tests/e2e/artifacts/evidence/
             tests/e2e/artifacts/test-results/
@@ -173,7 +176,7 @@ jobs:
       # Failure only, and small: per-test evidence JSON (records the quality path), screenshots and error
       # context; no HTML report, no traces.
       - name: Upload failure artifacts
-        if: failure() && matrix.group != 'ikebukuro-overview'
+        if: failure() && !startsWith(matrix.group, 'ikebukuro-')
         uses: actions/upload-artifact@v4
         with:
           name: e2e-smoke-results-${{ matrix.group }}
