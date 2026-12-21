@@ -158,12 +158,13 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   const barriers = new Set(["access_fences", "portal_beyond", "wall", "barriers", "ceiling", "transport"]);
   type Opening = { floorEdge: [[number, number], [number, number]]; floorZ: number; headZ: number; publicNormal: [number, number] };
   const north = lane.gates.find(gate => gate.id === "jr-north-public") as (RailLane["gates"][number] & { opening?: Opening }) | undefined;
-  const northRails: Object3D[] = [];
+  const fenceRails: Object3D[] = [];
+  const railOpenings = [];
   const northRuns = new Set<string>();
   const targets = [...(scene.colliders ?? [])];
   scene.root.traverse(object => {
     if (barriers.has(object.userData.gteki_role)) targets.push(object);
-    if (object.userData.gteki_role === "kit_fence_rail") northRails.push(object);
+    if (object.userData.gteki_role === "kit_fence_rail") fenceRails.push(object);
   });
   const openings = [];
   for (const edge of edges) {
@@ -189,7 +190,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
         v => v.dot(normal) - threshold.dot(normal), v => approach.dot(normal) - v.dot(normal));
       const boundary = new Set(["access_fences", "access_fences_collider", "portal_beyond"]);
       openings.push({ ...mouth, rejectsMesh: (mesh: Object3D) => !boundary.has(mesh.userData.gteki_role) });
-      if (northRails.length) cutRegions(northRails, [mouth], cuts);
+      railOpenings.push(mouth);
       continue;
     }
     // The 1F junction splits two overlapping walks on an existing island deck. No second floor.
@@ -212,6 +213,9 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       const max = a.clone().max(b).add(new THREE.Vector3(1.3, 2.65, 1.3));
       // Walk and gate links open partitions below the surveyed ceiling.
       openings.push({ ...cutBox(min, max), rejectsMesh: (mesh: Object3D) => mesh.userData.gteki_role === "ceiling" });
+      // The freestanding enamel panels are a separate visual batch. Match only the
+      // gate apertures, including the panel feet just below the passage floor.
+      if (edge.mode === "gate") railOpenings.push(cutBox(min.clone().setY(Math.min(a.y, b.y) - 0.12), max));
     }
   }
 
@@ -624,6 +628,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     new THREE.Vector3(streetBounds.min.x, height - 0.03, streetBounds.min.z),
     new THREE.Vector3(streetBounds.max.x, streetBounds.max.y, streetBounds.max.z),
   ));
+  if (fenceRails.length) cutRegions(fenceRails, railOpenings, cuts);
   cutRegions(targets, openings, cuts);
   prepareRayTrees([...cuts.originals.keys()]);
 

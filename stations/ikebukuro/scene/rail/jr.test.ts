@@ -50,6 +50,36 @@ it("keeps the surveyed B1 ceiling over the JR South and Central 2 gate openings"
   }
 });
 
+it("opens the visual fence at the B1 gate lanes only and restores the instances on unloading JR", () => {
+  stubCanvas();
+  const ctx = { THREE, bundle: stationBundle(), enuToRenderer: ({ x, y, z }) => [x, z, -y] } as SceneContext;
+  const root = new THREE.Group();
+  // A continuous panel across each lane, with both ends outside its aperture.
+  const lanes = [[-14, 79.72, 27.91], [-23.74, 56.75, 27.91], [-69.5, -28.89, 27.58]] as const;
+  const panels = new THREE.InstancedMesh(new THREE.BoxGeometry(6, 1.4, 0.06), new THREE.MeshBasicMaterial(), lanes.length);
+  panels.userData.gteki_role = "kit_fence_rail";
+  lanes.forEach(([x, y, z], i) => panels.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, z + 0.65, -y)));
+  root.add(panels);
+  const blocked = (offset: number, rise: number) => lanes.map(([x, y, z]) =>
+    new THREE.Raycaster(new THREE.Vector3(x + offset, z + rise, -y - 1), new THREE.Vector3(0, 0, 1), 0, 2)
+      .intersectObject(panels, true).length > 0);
+  expect(blocked(0, 0.73)).toEqual([true, true, true]);
+  const chunk = buildJr(ctx, jr as unknown as Parameters<typeof buildJr>[1], { root, walkable: [] });
+  try {
+    for (const x of [-1.2, 0, 1.2]) for (const rise of [0.01, 0.73, 1.3]) {
+      expect(blocked(x, rise)).toEqual([false, false, false]);
+    }
+    for (const x of [-1.7, 1.7]) expect(blocked(x, 0.73)).toEqual([true, true, true]);
+  } finally {
+    chunk.dispose();
+  }
+  expect(panels.children).toHaveLength(0);
+  expect(blocked(0, 0.73)).toEqual([true, true, true]);
+  panels.geometry.dispose();
+  panels.material.dispose();
+  panels.dispose();
+});
+
 it("dresses each bare island in one extra batch, above a 3 m datum or at deck level, clear of the stair wells", () => {
   const bundle = stationBundle();
   stubCanvas();
