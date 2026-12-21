@@ -300,7 +300,7 @@ const inBox = (x: number, z: number, [x0, z0, x1, z1]: [number, number, number, 
  * granite kerb 0.12 m proud with a white edge line 0.5 m into the carriageway and, where the road is wide, a dashed
  * lane line 3.25 m out (decorative, like the Shinjuku street's; not a sourced lane plan).
  */
-function roadKerbs(roads: Float32Array[], paint: Batch, owned: (x: number, z: number) => boolean): number {
+function roadKerbs(roads: Float32Array[], paint: Batch, owned: (x: number, z: number, a: THREE.Vector3, b: THREE.Vector3) => boolean): number {
   const roadAt = planIndex(roads);
   const kerbColor = new THREE.Color(KERB), lineColor = new THREE.Color(LINE);
   const edges: Array<{ a: THREE.Vector3; b: THREE.Vector3; into: THREE.Vector2 }> = [];
@@ -325,7 +325,7 @@ function roadKerbs(roads: Float32Array[], paint: Batch, owned: (x: number, z: nu
     let into = new THREE.Vector2(-u.y, u.x);
     if (into.dot(new THREE.Vector2(c.x - a.x, c.z - a.z)) < 0) into = into.negate();
     const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
-    if (!inBox(mx, mz, KERB_BOX) || EXITS.some(([x, z]) => Math.hypot(mx - x, mz - z) < EXIT_CLEAR) || owned(mx, mz)) continue;
+    if (!inBox(mx, mz, KERB_BOX) || EXITS.some(([x, z]) => Math.hypot(mx - x, mz - z) < EXIT_CLEAR) || owned(mx, mz, a, b)) continue;
     // Road on both sides: a seam between tiles or polygons, not a kerb.
     if (roadAt(mx - into.x * 0.4, mz - into.y * 0.4) !== null) continue;
     edges.push({ a, b, into });
@@ -686,14 +686,15 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
     const [u, v] = blockLocal(x, z);
     return u > BLOCK.near - 3 && u < BLOCK.far + 6 && Math.abs(v) < 10;
   };
-  const kerbs = roadKerbs(roadTris, paint, (x, z) => {
-    if (inBlock(x, z) || x > CORRIDOR[0]![0] - 4) return true;
-    if (!exit35) return false;
-    // A PLATEAU road edge may be the line of the shops. Keep its 3.32 m
-    // carriageway markings off the Green-dori pavement on either context tier.
+  // The PLATEAU side road near the shops has 17 m edges. An end can cross
+  // the pavement even when the midpoint and its 3.32 m markings are clear.
+  const nearPavement = (x: number, z: number) => {
     const dx = x - 154, dz = z + 18.5, o = .792 * dx + .611 * dz, l = .611 * dx - .792 * dz;
     return o > -4 && o < 57 && l > -8.6 && l < 15;
-  });
+  };
+  const kerbs = roadKerbs(roadTris, paint, (x, z, a, b) =>
+    inBlock(x, z) || x > CORRIDOR[0]![0] - 4 ||
+    exit35 && (nearPavement(x, z) || nearPavement(a.x, a.z) || nearPavement(b.x, b.z)));
   // Context buildings near 60-dori, for the frontage to stand clear of.
   const near = buildings.map(worldTriangles).map((t) => {
     const keep: number[] = [];
