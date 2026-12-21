@@ -24,6 +24,8 @@ Before handoff, check a pair of nearby names with different permissions. For exa
 
 For station changes add `pnpm -C stations/ikebukuro typecheck` and `pnpm -C stations/shinjuku typecheck` to that same run. The workspace check alone misses type errors in station test fixtures.
 
+If the change touches `packages/scene-api/src/index.ts`, run `pnpm --filter ./stations/shinjuku bake:layout --check` early. Shinjuku fingerprints the entire file, including optional fields used only by Ikebukuro. For a type-only edit, rebuild with `bake:layout` if needed and compare the decompressed snapshots. Only the source key should change. Preserve the cold-start size by recompressing the decoded file with `zopfli --gzip --i5` as in 5d7b8f4ec. Check decoded byte equality and rerun `bake:layout --check`.
+
 ## Exit 35 and the first Green-dori frontage (2026-12-21 JST)
 
 In the preview, walk from Central 2 to the top of Exit 35 and leave the guide. Walk on to the apron and along Green-dori, turn round and return to the stairs. Check that the number on the portal stays legible without distant exits or JR platforms superimposed. Repeat on desktop and phone. This is a visual continuation on the existing preview strip. The guided endpoint remains the top tread.
