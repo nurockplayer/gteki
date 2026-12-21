@@ -310,7 +310,10 @@ function rectPlanes(rect: StairwellRect, upperY: number): Plane[] {
 }
 
 const horizontal = (normal: THREE.Vector3): boolean => Math.abs(normal.y) > 0.9;
-const stairModel = (mesh: THREE.Object3D): boolean => mesh.userData.gteki_role === "stairs_ramps" || mesh.userData.goldenRole === "stairs_ramps";
+// Ikebukuro's kit_catalog dresses the surveyed stairs and escalators. Cutting
+// a rail or nosing as a slab would build a solid fascia across the flight.
+const stairModel = (mesh: THREE.Object3D): boolean => mesh.userData.gteki_role === "stairs_ramps" ||
+  mesh.userData.goldenRole === "stairs_ramps" || mesh.userData.gteki_role === "kit_catalog";
 
 function rectCorners(rect: StairwellRect, height: number, from = -rect.halfLength, to = rect.halfLength): THREE.Vector3[] {
   return [[from, -1], [to, -1], [to, 1], [from, 1]].map(([l, w]) => rect.center.clone()

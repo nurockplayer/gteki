@@ -1012,10 +1012,10 @@ describe("stairwell cuts", () => {
     result.dispose();
   });
 
-  it("never cuts a stairs_ramps flight that passes above the footprint, but still cuts a ceiling there", () => {
+  it.each(["stairs_ramps", "kit_catalog"])("keeps %s above the flight intact but still cuts a ceiling there", (role) => {
     const s = scene();
     const flightAbove = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.8, 4, 4).rotateX(-Math.PI / 2).translate(2, 3, 0), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-    flightAbove.userData.gteki_role = "stairs_ramps";
+    flightAbove.userData.gteki_role = role;
     const ceilingAbove = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.8, 4, 4).rotateX(-Math.PI / 2).translate(7, 3, 0), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
     ceilingAbove.userData.gteki_role = "ceiling";
     s.root.add(flightAbove, ceilingAbove); s.root.updateMatrixWorld(true);
