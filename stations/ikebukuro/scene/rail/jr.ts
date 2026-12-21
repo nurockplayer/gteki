@@ -158,12 +158,13 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   const barriers = new Set(["access_fences", "portal_beyond", "wall", "barriers", "ceiling", "transport"]);
   type Opening = { floorEdge: [[number, number], [number, number]]; floorZ: number; headZ: number; publicNormal: [number, number] };
   const north = lane.gates.find(gate => gate.id === "jr-north-public") as (RailLane["gates"][number] & { opening?: Opening }) | undefined;
-  const northRails: Object3D[] = [];
+  const fenceRails: Object3D[] = [];
+  const railOpenings: ReturnType<typeof cutBox>[] = [];
   const northRuns = new Set<string>();
   const targets = [...(scene.colliders ?? [])];
   scene.root.traverse(object => {
     if (barriers.has(object.userData.gteki_role)) targets.push(object);
-    if (object.userData.gteki_role === "kit_fence_rail") northRails.push(object);
+    if (object.userData.gteki_role === "kit_fence_rail") fenceRails.push(object);
   });
   const openings = [];
   for (const edge of edges) {
@@ -189,7 +190,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
         v => v.dot(normal) - threshold.dot(normal), v => approach.dot(normal) - v.dot(normal));
       const boundary = new Set(["access_fences", "access_fences_collider", "portal_beyond"]);
       openings.push({ ...mouth, rejectsMesh: (mesh: Object3D) => !boundary.has(mesh.userData.gteki_role) });
-      if (northRails.length) cutRegions(northRails, [mouth], cuts);
+      railOpenings.push(mouth);
       continue;
     }
     // The 1F junction splits two overlapping walks on an existing island deck. No second floor.
@@ -212,6 +213,9 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       const max = a.clone().max(b).add(new THREE.Vector3(1.3, 2.65, 1.3));
       // Walk and gate links open partitions below the surveyed ceiling.
       openings.push({ ...cutBox(min, max), rejectsMesh: (mesh: Object3D) => mesh.userData.gteki_role === "ceiling" });
+      // The freestanding enamel panels are a separate visual batch. Match only the
+      // gate apertures, including the panel feet just below the passage floor.
+      if (edge.mode === "gate") railOpenings.push(cutBox(min.clone().setY(Math.min(a.y, b.y) - 0.12), max));
     }
   }
 
@@ -624,6 +628,46 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     new THREE.Vector3(streetBounds.min.x, height - 0.03, streetBounds.min.z),
     new THREE.Vector3(streetBounds.max.x, streetBounds.max.y, streetBounds.max.z),
   ));
+  // Each kit part has a single material and hundreds of static placements.
+  // Bake only the placements touching a gate into the owner's local frame.
+  // This keeps the remaining panel ends at one draw per part, even at North.
+  const panels: Object3D[] = [];
+  for (const rail of fenceRails) {
+    if (!(rail instanceof THREE.InstancedMesh)) { panels.push(rail); continue; }
+    rail.updateWorldMatrix(true, false);
+    const geometry = rail.geometry as BufferGeometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const local = new THREE.Matrix4(), world = new THREE.Matrix4(), bounds = new THREE.Box3();
+    const parts: BufferGeometry[] = [];
+    const placements = [];
+    for (let i = 0; i < rail.count; i++) {
+      rail.getMatrixAt(i, local);
+      bounds.copy(geometry.boundingBox!).applyMatrix4(world.multiplyMatrices(rail.matrixWorld, local));
+      if (!railOpenings.some(region => region.bounds.intersectsBox(bounds))) continue;
+      parts.push(geometry.clone().applyMatrix4(local));
+      placements.push({ owner: rail, index: i, matrix: local.clone() });
+    }
+    if (!parts.length) continue;
+    const batch = mergeGeometries(parts)!;
+    for (const part of parts) part.dispose();
+    cuts.geometries.push(batch);
+    const copy = new THREE.Mesh(batch, rail.material);
+    copy.name = rail.name;
+    copy.userData = { ...rail.userData, portalInstanceCopy: true };
+    copy.castShadow = rail.castShadow;
+    copy.receiveShadow = rail.receiveShadow;
+    copy.layers.mask = rail.layers.mask;
+    rail.add(copy);
+    panels.push(copy);
+    const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const placement of placements) {
+      cuts.instances.push({ ...placement, copy });
+      rail.setMatrixAt(placement.index, hidden);
+    }
+    rail.instanceMatrix.needsUpdate = true;
+    rail.boundingBox = rail.boundingSphere = null;
+  }
+  if (panels.length) cutRegions(panels, railOpenings, cuts);
   cutRegions(targets, openings, cuts);
   prepareRayTrees([...cuts.originals.keys()]);
 

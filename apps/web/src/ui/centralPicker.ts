@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import type { StationBundle } from "@gteki/schema";
 import type { Lang } from "../i18n.ts";
-import { centralHalls, type CentralStop } from "./centralWalk.ts";
+import { centralHalls, centralStart, type CentralStop } from "./centralWalk.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
 import { atlasText, atlasZone, canGuideListing, findTenants, foldQuery, rowTitle, type TenantHit } from "./storeAtlasPanel.ts";
 import "./centralPicker.css";
@@ -16,8 +16,8 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "
 
 export async function centralPicker(root: HTMLElement, base: StationBundle, live: StationBundle, lang: Lang,
   current: () => boolean, take: (stop: CentralStop) => boolean, directory: (id: string, hit?: TenantHit) => void,
-  tripMeters: (stop: CentralStop) => number | null) {
-  const { lines, stores, exits } = await ikebukuroTrips(base, live);
+  tripMeters: (stop: CentralStop) => number | null, origin: CentralStop = centralStart) {
+  const { lines, stores, exits, isp } = await ikebukuroTrips(base, live);
   if (!current()) return;
   const t = (ja: string, en: string) => lang === "ja" ? ja : en;
   const modal = el("dialog", "central-picker");
@@ -51,11 +51,27 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   number.setAttribute("aria-label", number.placeholder);
   const count = el("p", "cp-count");
   count.setAttribute("role", "status");
-  modal.append(top, el("p", "cp-sub", t("出発　B1 JR 中央2改札外", "From B1 · Outside JR Central 2")), tabs, count, list, status);
+  const home = origin.poiId === centralStart.poiId;
+  const fromJR = origin.poiId.startsWith("jr-platform-");
+  const start = home ? t("出発　B1 JR 中央2改札外", "From B1 · Outside JR Central 2")
+    : t("出発　", "From ") + (fromJR ? origin.label[lang].split(" · ")[0] : origin.label[lang]) +
+      (fromJR ? t(" · 要乗車券・参考配置", " · Ticket required · Illustrative") : "");
+  modal.append(top, el("p", "cp-sub", start), tabs, count, list, status);
+  const distances = new Map<string, number | null>();
+  const distance = (to: CentralStop) => {
+    if (!distances.has(to.poiId)) distances.set(to.poiId, tripMeters(to));
+    return distances.get(to.poiId);
+  };
+  const unavailable = (to: CentralStop) => to.poiId === origin.poiId ? t("現在地", "You are here")
+    : t("往復経路なし", "No round trip available");
   const walk = (to: CentralStop, paid = false) => {
     const b = el("button", "cp-go", to.label[lang] + "  →");
     b.dataset.stop = to.poiId;
     if (paid) b.dataset.ticket = "true";
+    if (distance(to) == null) {
+      b.disabled = true;
+      b.textContent = to.label[lang] + " · " + unavailable(to);
+    }
     b.onclick = () => {
       if (!current()) { modal.close(); return; }
       if (take(to)) modal.close();
@@ -81,7 +97,6 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
     };
     return d;
   };
-  const distances = new Map<string, number | null>();
   const show = (tab: HTMLButtonElement) => {
     for (const button of sections) button.setAttribute("aria-pressed", String(tab === button));
     const retail = tab === shop;
@@ -95,16 +110,20 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
     if (tab === hall) {
       const places = centralHalls(base, live);
       count.textContent = places.length
-        ? t("改札外の地下1階で案内が終わります。", "Stay on B1 · Outside the ticket gates")
+        ? t("改札外の地下1階で案内が終わります。", "Arrive on B1 · Outside the ticket gates")
         : t("現在、案内できる通路はありません。", "No verified B1 destinations");
+      if (!home) {
+        const back = walk(centralStart);
+        back.className = "cp-exit cp-home";
+        list.append(back);
+      }
       for (const stop of places) {
-        if (!distances.has(stop.poiId)) distances.set(stop.poiId, tripMeters(stop));
-        const meters = distances.get(stop.poiId);
+        const meters = distance(stop);
         const item = meters == null ? el("div", "") : walk(stop);
         item.className = "cp-exit cp-hall" + (meters == null ? " cp-unavailable" : "");
         const label = el("span", "", stop.label[lang]);
         label.append(el("small", "", lang === "ja" ? stop.label.en : stop.label.ja));
-        if (meters == null) label.append(el("small", "", t("往復経路なし", "No round trip available")));
+        if (meters == null) label.append(el("small", "", unavailable(stop)));
         item.replaceChildren(el("strong", "cp-code", "B1"), label);
         if (meters != null) item.append(el("span", "cp-distance", `${meters} m  →`));
         list.append(item);
@@ -114,8 +133,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
     if (tab === exit) {
       const q = foldQuery(number.value).replace(/^(?:exit|出口)/u, "").replace(/出口$/u, "").replace(/[番号號]$/u, "");
       const rows = exits.filter(e => e.code.toLowerCase().startsWith(q)).map(({ code, stop }) => {
-        if (stop && !distances.has(stop.poiId)) distances.set(stop.poiId, tripMeters(stop));
-        return { code, stop, meters: stop ? distances.get(stop.poiId) : null };
+        return { code, stop, meters: stop ? distance(stop) : null };
       });
       const ready = rows.filter(r => r.meters != null);
       count.textContent = rows.length
@@ -132,26 +150,35 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
           list.append(button);
         } else {
           const item = el("div", "cp-exit cp-unavailable");
-          item.append(badge, el("span", "", stop ? t("往復経路なし", "No round trip available")
+          item.append(badge, el("span", "", stop ? unavailable(stop)
             : t("番号のみ · 位置未確認", "Number only · Location unverified")));
           list.append(item);
         }
       }
       return;
     }
-    if (retail && foldQuery(search.value)) {
+    const query = foldQuery(search.value);
+    const showISP = retail && isp && ["ISP", "Ikebukuro Shopping Park", "池袋ショッピングパーク"].some(s => foldQuery(s).includes(query));
+    if (showISP) {
+      const d = row(t("池袋ショッピングパーク", "Ikebukuro Shopping Park"), "ISP");
+      d.append(el("p", "", t("36番階段下まで。メトロ口の位置は未確認です。",
+        "To the B1 foot of stair 36. The mall entrance has not been mapped.")), walk(isp));
+    }
+    if (retail && query) {
       const matches = stores.flatMap(({ atlas, approaches }) => findTenants(atlas, search.value).map(hit => ({ atlas, approaches, hit })));
       const n = matches.length;
       count.textContent = n
         ? t(`${n}件 · 掲載階を表示`, `${n} ${n === 1 ? "listing" : "listings"} · Select to see the floor guide`)
-        : t("該当する掲載がありません。", "No matching listings in these guides.");
+        : showISP ? t("駅構内の道案内", "Station directions") : t("該当する掲載がありません。", "No matching listings in these guides.");
       let shown = 0;
       const more = el("button", "cp-more", t("さらに表示", "Show more"));
       const page = () => {
         const first = shown, end = Math.min(n, first + 20);
+        let firstHit: HTMLButtonElement | undefined;
         for (; shown < end; shown++) {
           const { atlas, approaches, hit } = matches[shown]!;
           const button = el("button", "cp-hit");
+          firstHit ??= button;
           const floor = rowTitle(atlas, hit.row, lang);
           const paid = hit.tenant.paid ? t(" · 改札内", " · Inside gates") : "";
           const zone = hit.tenant.zone ? atlasZone(hit.tenant.zone, lang) : null;
@@ -179,7 +206,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
           list.append(item);
         }
         if (shown < n) list.append(more);
-        if (first) list.children[first]?.querySelector("button")?.focus();
+        if (first) firstHit?.focus();
       };
       more.onclick = () => { more.remove(); page(); };
       page();
@@ -244,7 +271,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
       }
     };
   }
-  show(train);
+  show(fromJR ? exit : train);
   modal.addEventListener("keydown", e => e.stopPropagation());
   modal.onclose = () => modal.remove();
   root.append(modal);

@@ -9,7 +9,7 @@ import pois from "../../../../stations/ikebukuro/gteki/pois.json";
 import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
 import { navmeshPaths, previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
-import { centralHalls, planCentralWalk } from "./centralWalk.ts";
+import { centralHalls, jrWalkGates, planCentralWalk } from "./centralWalk.ts";
 import { canGuideListing, findTenants, rowTitle } from "./storeAtlasPanel.ts";
 import { loadStoreAtlas } from "../explorer/storeAtlas.ts";
 
@@ -217,4 +217,85 @@ it("rejects missing public paths and a blocked or unbuilt JR leg", () => {
   expect(planCentralWalk(bundle, router, profile, face, true, {
     ...scene, navmeshRoutePaths: () => ({ ...nav!, edges: {} }),
   })).toBeNull();
+});
+
+it("routes between arrivals in both directions without a fare shortcut or a detour to the opening pose", () => {
+  const ids = [...new Set(["c_g2", ...centralHalls(base, bundle).map(h => h.poiId),
+    ...exits.flatMap(e => e.stop ? [e.stop.poiId] : []), ...lines.flatMap(l => l.approaches.map(a => a.poiId)),
+    ...faces.flatMap(f => f.poiId ? [f.poiId] : [])])];
+  expect(ids).toHaveLength(46);
+  const jr = (id: string) => id.startsWith("jr-platform-");
+  const starts = new Map<string, number[]>();
+  for (const a of ids) for (const b of ids) {
+    const leg = planCentralWalk(bundle, router, profile, b, false, scene, a);
+    if (a === b) { expect(leg).toBeNull(); continue; }
+    if (!leg) throw new Error(a + " → " + b);
+    const { steps, crossesFareBoundary, profile: used } = leg.route;
+    const crossing = jr(a) !== jr(b);
+    expect(used.fare).toBe(jr(a) || jr(b) ? "ticketed" : "unpaid_only");
+    expect(crossesFareBoundary).toBe(crossing);
+    const gates = steps.filter(s => s.mode === "gate");
+    expect(gates).toHaveLength(crossing ? 1 : 0);
+    if (crossing) expect(jrWalkGates.has(gates[0]!.edgeId)).toBe(true);
+    for (const [id, point] of [[a, leg.points[0]!], [b, leg.points.at(-1)!]] as const) {
+      const pos = [point.x, point.y, point.z];
+      if (starts.has(id)) expect(pos, id).toEqual(starts.get(id));
+      else starts.set(id, pos);
+    }
+  }
+  const direct = planCentralWalk(bundle, router, profile, "exit-35", false, scene, "east-exit-b1")!;
+  expect(direct.route.nodeIds).not.toContain("c_g2");
+  expect(direct.route.nodeIds[0]).toBe("c_e2");
+}, 20_000);
+
+it("uses the nearer JR gate for an onward journey and reroutes when it closes", () => {
+  for (const [id, gate] of [["exit-22", "jr-north-paid"], ["exit-4", "jr-south-paid"],
+    ["jr-central-gate-1", "jr-central-1-paid"], ["exit-35", "jr-central-2-paid"]] as const) {
+    for (const back of [false, true]) {
+      const trip = (p: RouteProfile) => planCentralWalk(bundle, router, p, id, back, scene, "jr-platform-6");
+      const crossing = trip(profile)!.route.steps.find(s => s.mode === "gate")!;
+      expect(crossing.edgeId).toMatch(new RegExp("__" + gate + "$"));
+      const detour = trip({ ...profile, extraClosedEdgeIds: [crossing.edgeId] })!;
+      expect(detour.route.steps.some(s => s.edgeId === crossing.edgeId)).toBe(false);
+      expect(detour.route.steps.filter(s => s.mode === "gate")).toHaveLength(1);
+    }
+  }
+});
+
+it("keeps the opening journey at Central 2 even when a different gate would still work", () => {
+  const crossing = "rail:jr:g_jr_c2__jr-central-2-paid";
+  const closed = { ...profile, extraClosedEdgeIds: [crossing] };
+  for (const { poiId } of faces) {
+    if (!poiId) continue;
+    for (const back of [false, true]) {
+      expect(plan(poiId, back)!.route.steps.find(s => s.mode === "gate")?.edgeId).toBe(crossing);
+      expect(plan(poiId, back, closed)).toBeNull();
+      expect(planCentralWalk(bundle, router, closed, poiId, back, scene, "north-passage")).not.toBeNull();
+    }
+  }
+});
+
+it("fails closed on a changed profile, inaccessible crossing, blocked floor or unsupported starting point", () => {
+  const from = "jr-platform-6", to = "exit-35";
+  for (const p of [{ fare: "unpaid_only" }, { stepFree: true }, { hours: "require_known" },
+    { avoidModes: ["stairs"] }, { extraClosedEdgeIds: [...jrWalkGates.keys()] }] as const) {
+    for (const back of [false,true]) {
+      expect(planCentralWalk(bundle, router, { ...profile, ...p } as RouteProfile, to, back, scene, from)).toBeNull();
+    }
+  }
+  for (const id of ["exit-C4", "shop-ikb-isp", "metro-m25-platform-1", "x35"]) {
+    expect(planCentralWalk(bundle, router, profile, to, false, scene, id)).toBeNull();
+  }
+  const blocked = { ...scene, previewWalkLeg: () => null };
+  expect(planCentralWalk(bundle, router, profile, to, false, blocked, "exit-4")).not.toBeNull();
+  expect(planCentralWalk(bundle, router, profile, to, false, blocked, from)).toBeNull();
+  expect(planCentralWalk(bundle, router, profile, to, false, blocked, from, true)).not.toBeNull();
+});
+
+it("offers ISP only at the common B1 stair foot with its documented station tie", async () => {
+  expect((await ikebukuroTrips(base, bundle)).isp).toMatchObject({ poiId: "exit-36", exit: "foot" });
+  for (const change of [{ connectorNodeIds: ["x4f"] }, { floorId: "street" }, { paid: true }, { evidence: { ...base.pois[0]!.evidence, sourceIds: [] } }]) {
+    const moved = { ...bundle, pois: bundle.pois.map(p => p.id === "shop-ikb-isp" ? { ...p, ...change } : p) };
+    expect((await ikebukuroTrips(base, moved)).isp).toBeNull();
+  }
 });

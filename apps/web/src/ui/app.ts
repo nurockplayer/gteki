@@ -1171,8 +1171,9 @@ export class App {
   private async openCentralPicker(button: HTMLButtonElement): Promise<void> {
     const station = this.s.loaded, walk = this.exitWalk, lang = this.s.lang;
     if (!station || station.key !== "ikebukuro" || !this.stationReady || button.disabled) return;
+    const origin = walk?.location;
     const current = () => this.s.loaded === station && this.stationReady && this.s.lang === lang &&
-      (walk ? this.exitWalk === walk && walk.atCentral : this.coldOpen);
+      (walk ? this.exitWalk === walk && !!origin && walk.location === origin : this.coldOpen);
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
     try {
@@ -1182,14 +1183,14 @@ export class App {
           const router = this.s.router;
           if (!router || !current()) return null;
           const profile = this.profile();
-          const plan = (back: boolean) => planCentralWalk(station.bundle, router, profile, stop.poiId, back, this.explorer);
+          const plan = (back: boolean) => planCentralWalk(station.bundle, router, profile, stop.poiId, back, this.explorer, origin?.poiId, true);
           const out = plan(false);
           if (!out || !plan(true)) return null;
           return Math.ceil(out.points.reduce((m, p, i, points) => {
             const q = points[i - 1];
             return q ? m + Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) : m;
           }, 0));
-        });
+        }, origin);
     } catch (error) {
       if (current()) {
         console.warn("Station directory unavailable", error);
@@ -1203,10 +1204,11 @@ export class App {
 
   private beginExitWalk(auto: boolean, stop?: CentralStop): boolean {
     const { loaded, router } = this.s;
-    if (!loaded || loaded.key !== "ikebukuro" || !router || !(this.coldOpen || this.exitWalk?.atCentral) || !this.stationReady) return false;
-    const plan = (back: boolean) => planCentralWalk(loaded.bundle, router, this.profile(), stop?.poiId ?? "exit-35", back, this.explorer);
+    const origin = this.exitWalk?.location;
+    if (!loaded || loaded.key !== "ikebukuro" || !router || !(this.coldOpen || origin) || !this.stationReady) return false;
+    const plan = (back: boolean) => planCentralWalk(loaded.bundle, router, this.profile(), stop?.poiId ?? "exit-35", back, this.explorer, origin?.poiId);
     const leg = plan(false);
-    if (!leg || ((stop?.exit || stop?.hall) && !plan(true))) {
+    if (!leg || (stop && !plan(true))) {
       if (!stop) this.toast(this.s.lang === "ja" ? "この条件では案内できません" : "No verified route with these settings", 4200);
       return false;
     }
@@ -1218,7 +1220,7 @@ export class App {
         this.explorer.showRoute(points);
         this.ui.minimap.setRoute({ points, steps: route.steps }, null);
       }, () => this.endExitWalk(), stop, button => void this.openCentralPicker(button),
-      (store, hit) => this.openAtlas(this.ui.atlasEntry, store, hit));
+      (store, hit) => this.openAtlas(this.ui.atlasEntry, store, hit), origin);
     this.exitWalk.open(auto);
     return true;
   }

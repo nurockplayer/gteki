@@ -50,6 +50,39 @@ it("keeps the surveyed B1 ceiling over the JR South and Central 2 gate openings"
   }
 });
 
+it("opens the visual fence at the B1 gate lanes only and restores the instances on unloading JR", () => {
+  stubCanvas();
+  const ctx = { THREE, bundle: stationBundle(), enuToRenderer: ({ x, y, z }) => [x, z, -y] } as SceneContext;
+  const root = new THREE.Group();
+  // A continuous panel across each lane, with both ends outside its aperture.
+  const lanes = [[-14, 79.72, 27.91], [-23.74, 56.75, 27.91], [-69.5, -28.89, 27.58]] as const;
+  const panels = new THREE.InstancedMesh(new THREE.BoxGeometry(6, 1.4, 0.06), new THREE.MeshBasicMaterial(), lanes.length);
+  panels.userData.gteki_role = "kit_fence_rail";
+  panels.position.x = 8;
+  lanes.forEach(([x, y, z], i) => panels.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x - panels.position.x, z + 0.65, -y)));
+  root.add(panels);
+  root.updateMatrixWorld();
+  const blocked = (offset: number, rise: number) => lanes.map(([x, y, z]) =>
+    new THREE.Raycaster(new THREE.Vector3(x + offset, z + rise, -y - 1), new THREE.Vector3(0, 0, 1), 0, 2)
+      .intersectObject(panels, true).length > 0);
+  expect(blocked(0, 0.73)).toEqual([true, true, true]);
+  const chunk = buildJr(ctx, jr as unknown as Parameters<typeof buildJr>[1], { root, walkable: [] });
+  try {
+    expect(panels.children).toHaveLength(1);
+    for (const x of [-1.2, 0, 1.2]) for (const rise of [0.01, 0.73, 1.3]) {
+      expect(blocked(x, rise)).toEqual([false, false, false]);
+    }
+    for (const x of [-1.7, 1.7]) expect(blocked(x, 0.73)).toEqual([true, true, true]);
+  } finally {
+    chunk.dispose();
+  }
+  expect(panels.children).toHaveLength(0);
+  expect(blocked(0, 0.73)).toEqual([true, true, true]);
+  panels.geometry.dispose();
+  panels.material.dispose();
+  panels.dispose();
+});
+
 it("dresses each bare island in one extra batch, above a 3 m datum or at deck level, clear of the stair wells", () => {
   const bundle = stationBundle();
   stubCanvas();
@@ -419,9 +452,14 @@ it("hangs the North board square to the measured opening, under its head, with t
   const portal = role("portals");
   portal.userData.gteki_role = "portal_beyond";
   const fence = buildFenceCollider(THREE, accessFences.fences, at);
-  const boundary = [portal, fence];
+  const panel = new THREE.InstancedMesh(new THREE.BoxGeometry(6, 1.3, 0.04), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 1);
+  panel.userData.gteki_role = "kit_fence_rail";
+  panel.setMatrixAt(0, new THREE.Matrix4().makeRotationY(Math.atan2(t[1], t[0]))
+    .setPosition(at(px + 0.4 * n[0], py + 0.4 * n[1], o.floorZ + 0.65)));
+  root.add(panel);
+  const boundary = [portal, fence, panel];
   for (const mesh of boundary) expect(across(0, 1).intersectObject(mesh).length).toBeGreaterThan(0);
-  const chunk = buildJr(ctx, jr as unknown as Parameters<typeof buildJr>[1], { root, walkable: [floor!], colliders: boundary });
+  const chunk = buildJr(ctx, jr as unknown as Parameters<typeof buildJr>[1], { root, walkable: [floor!], colliders: [portal, fence] });
   try {
     chunk.root.updateMatrixWorld(true);
     // The temporary fence and portal open only inside the paid deck's width, including the oblique margins.
@@ -481,6 +519,9 @@ it("hangs the North board square to the measured opening, under its head, with t
   } finally {
     chunk.dispose();
     for (const mesh of boundary) expect(across(0, 1).intersectObject(mesh).length).toBeGreaterThan(0);
+    panel.geometry.dispose();
+    panel.material.dispose();
+    panel.dispose();
     fence.geometry.dispose();
     fence.material.dispose();
   }

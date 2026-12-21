@@ -112,6 +112,8 @@ const hit = await page.evaluate(() => {
 
 Crowd sightlines (#1087): `Explorer.placeCamera()` sends the follow look target and, when within 12 m and in front of the camera, the upcoming generated route sign anchor through optional `StationScene.setCameraFocus()`. First person and overview clear it. Both station scenes forward the renderer-space point to `buildCrowd()`, which hides bodies on the rendered-camera-to-focus segment using its existing instance hide path.
 
+Ikebukuro JR preview (2026-12-21 JST). `stations/ikebukuro/scene/rail/jr.ts` clips the separate `kit_fence_rail` panels at the B1 gate apertures, retaining the oblique North opening. Unloading JR restores the original instances. Check the view crossing Central 2 and South as well as the collision sweep.
+
 Ikebukuro JR gates (#1378): `followCamera.ts:cameraGateConstraint()` uses camera-only scene metadata for cabinet/near-plane clearance. `solveRaisedBoom()` holds an overhead pose and permits up to +75 degrees locally until the nominal boom clears the cabinets; `placeCamera()` validates the smoothed endpoint against that envelope. Other camera paths retain the ordinary solver. CPU replay in `apps/web/src/explorer/test-fixtures/gateCameraReplay.ts` extracts the production walker/camera methods against committed station and gate GLBs.
 
 Escalator crest guard (2026-12-16 JST): in `apps/web/src/explorer/explorer.ts`, `ESCALATOR_CREST`, `escalatorCrest` and `crestRidePose` (and the preview version of the camera) hold the trailing camera over the rails on a guided descending escalator and release it for the shaft. Covered by `apps/web/src/explorer/explorerCamera.test.ts` and its guard controls. Camera only; geometry, graph and routing are unchanged.

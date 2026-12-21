@@ -122,5 +122,16 @@ export async function ikebukuroTrips(base: StationBundle, live: StationBundle) {
     }
     return { id: store.id, name: store.name, atlas: store, approaches, levels: [...new Set((store.directoryFloors ?? store.floors).map(f => f.level))] };
   });
-  return { lines, stores, exits };
+  // ISP describes the Metro entrance from the bottom of stair 36, looking
+  // down the flight. A station arrival has a different heading. Refer to the
+  // overhead sign rather than copying that turn or inventing a shop doorway.
+  // https://www.web-isp.co.jp/access/ (2026-12-21 JST)
+  const isp: CentralStop | null = exits.some(e => e.stop?.poiId === "exit-36" && e.stop.exit === "foot") &&
+    sameStop("exit-36", "x36f", "exit") && [base, live].every(bundle => {
+      const p = bundle.pois.find(p => p.id === "shop-ikb-isp");
+      return p?.category === "shop" && p.floorId === "b1" && p.paid === false &&
+        p.connectorNodeIds.length === 1 && p.connectorNodeIds[0] === "x36f" &&
+        p.evidence?.sourceIds.includes("isp-access-2026-10");
+    }) ? { poiId: "exit-36", exit: "foot", isp: true, label: text("ISP方面 · 36番階段下", "ISP · Exit 36 stair foot") } : null;
+  return { lines, stores, exits, isp };
 }
