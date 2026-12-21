@@ -445,12 +445,14 @@ test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP an
       const green = scene.root.getObjectByName("exit35-green-dori");
       return {
         steps, at: g.avatar(), street: green.parent.parent.visible,
+        pastTurn: scene.labelRangeAt({ x: 218, y: 31.6, z: 27 }),
         daylight: scene.root.getObjectByName("ikebukuro-x35-daylight").visible,
       };
     });
     for (const walk of street.steps) expect(walk).toMatchObject({ done: true, stuck: false, timedOut: false });
     expect(street.at.x).toBeCloseTo(161, 1);
-    expect(street).toMatchObject({ street: true, daylight: false });
+    expect(street).toMatchObject({ street: true, daylight: false, pastTurn: null });
+    await expect(page.locator('.poi-label[data-poi="exit-35"]')).toBeVisible();
     await expect(page.locator('.poi-label[data-poi^="jr-platform-"]:visible, .poi-label[data-poi^="exit-"]:not([data-poi="exit-35"]):visible')).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("exit35-return.png"), timeout: 60_000 });
     const back = await page.evaluate(() => (window as any).__gteki.walkPath([{ x: 154, z: -18.5 }]));

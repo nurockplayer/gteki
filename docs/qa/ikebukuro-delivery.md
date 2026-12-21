@@ -22,6 +22,8 @@ CI runs the Central 2 journeys in parallel. Look for the desktop sweep on high i
 
 Before handoff, check a pair of nearby names with different permissions. For example, search for `Tobu Central 1` and verify that the button toward Central 2 is absent. Repeat with the operator omitted and with the number after “Gate”. Press Enter on a single match and on an empty result. Focus may move, but the query and route must not change. Use the same cases in the independent review.
 
+For station changes add `pnpm -C stations/ikebukuro typecheck` and `pnpm -C stations/shinjuku typecheck` to that same run. The workspace check alone misses type errors in station test fixtures.
+
 ## Exit 35 and the first Green-dori frontage (2026-12-21 JST)
 
 In the preview, walk from Central 2 to the top of Exit 35 and leave the guide. Walk on to the apron and along Green-dori, turn round and return to the stairs. Check that the number on the portal stays legible without distant exits or JR platforms superimposed. Repeat on desktop and phone. This is a visual continuation on the existing preview strip. The guided endpoint remains the top tread.

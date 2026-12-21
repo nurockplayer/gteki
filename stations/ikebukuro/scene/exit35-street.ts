@@ -216,12 +216,14 @@ export function buildExit35Street(THREE: typeof Three, low: boolean) {
   }
   // Finish the existing pair of narrow masses. Their use is unknown, so no access signs or openings.
   for (const [x, l, end, height] of [[39.91,-1.68,44.51,2.68],[65.41,-1.65,69.98,2.48]] as const) {
-    const w = end-x;
-    box(x+w/2,-.23,l,w,height+.23,.18,0x535a5b);
-    box(x+.06,-.23,l-.88,.16,height+.23,1.84,0x626968);
-    box(x+w/2,height,l-.89,w+.08,.095,1.95,0xb0ada3);
-    for(let n=0;n<4;n++) box(x+(n+.5)*w/4,.16,l+.035,w/4-.04,height-.38,.06,0x858a85);
-    for(let n=0;n<9;n++) box(x-.024,.9+n*.14,l-.78,.04,.065,1.46,0x393f41);
+    // Relative to the pedestrian face l the mass extends AWAY from the walk.
+    // box starts at the road-side edge and extrudes toward increasing l.
+    const w = end-x, rear = l-1.8;
+    box(x+w/2,-.23,l,w,height+.23,.012,0x535a5b);
+    box(x+.06,-.23,rear,.16,height+.23,1.81,0x626968);
+    box(x+w/2,height,rear-.04,w+.08,.095,1.88,0xb0ada3);
+    for (let n=0;n<4;n++) box(x+(n+.5)*w/4,.16,l+.015,w/4-.04,height-.38,.012,0x858a85);
+    for (let n=0;n<9;n++) box(x-.024,.9+n*.14,rear+.17,.04,.065,1.46,0x393f41);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));

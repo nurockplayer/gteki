@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildExit35Finish, EXIT35_FINISH, EXIT35_FRAME, EXIT35_IDENTITY, exit35Enu } from "./exit35-finish.ts";
+import { buildExit35Street } from "./exit35-street.ts";
 
 const F = EXIT35_FRAME, S = EXIT35_FINISH, MM = 0.001;
 type Built = ReturnType<typeof buildExit35Finish>;
@@ -21,7 +22,7 @@ function triangles(b: Built): Tri[] {
     for (let i = 0; i < pos.count; i += 3) out.push({
       mesh: mesh.name,
       p: [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, i + k)),
-      uv: [0, 1, 2].map((k) => new THREE.Vector2().fromBufferAttribute(uv, i + k)),
+      uv: [0, 1, 2].map((k) => new THREE.Vector2(uv.getX(i + k), uv.getY(i + k))),
     });
   }
   return out;
@@ -131,7 +132,7 @@ describe.each([["high", false], ["low", true]] as const)("Exit 35 finish, %s tie
     b.dispose();
   });
 
-  it("paints only the identity", () => {
+  function stubCanvas() {
     const texts: string[] = [], sizes: { width: number; height: number }[] = [];
     vi.stubGlobal("document", {
       createElement: () => {
@@ -148,6 +149,34 @@ describe.each([["high", false], ["low", true]] as const)("Exit 35 finish, %s tie
         return el;
       },
     });
+    return { texts, sizes };
+  }
+
+  it("keeps the roadside panels, trees and storefronts clear of both sides of the walk", () => {
+    stubCanvas();
+    const b = buildExit35Street(THREE, low);
+    const street = b.group.getObjectByName("exit35-green-dori") as THREE.Mesh;
+    const pos = street.geometry.getAttribute("position");
+    // Three existing Sunshine approach legs, extended at the joins as in streetSurface.
+    const path = [[154, -18.5], [161, -13], [195, 12], [218, 27]] as const;
+    let nearest = Infinity;
+    for (let i = 1; i < path.length; i++) {
+      const [x, z] = path[i - 1]!, [u, v] = path[i]!;
+      const len = Math.hypot(u - x, v - z), dx = (u - x) / len, dz = (v - z) / len;
+      for (let k = 0; k < pos.count; k++) {
+        if (pos.getY(k) > 33.6) continue;
+        const a = pos.getX(k) - x, c = pos.getZ(k) - z, along = a * dx + c * dz;
+        if (along < -2.1 || along > len + 2.1) continue;
+        nearest = Math.min(nearest, Math.abs(a * dz - c * dx));
+      }
+    }
+    expect(nearest).toBeGreaterThan(2.1);
+    expect(nearest).toBeLessThan(3);
+    b.dispose();
+  });
+
+  it("paints only the identity", () => {
+    const { texts, sizes } = stubCanvas();
     const b = buildExit35Finish(THREE, low);
     expect(texts).toEqual([EXIT35_IDENTITY.number, EXIT35_IDENTITY.ja, EXIT35_IDENTITY.en]);
     expect(texts).toEqual(["35", "池袋駅", "Ikebukuro"]);
