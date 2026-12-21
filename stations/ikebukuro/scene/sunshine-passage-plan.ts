@@ -56,8 +56,52 @@ export function passagePlan() {
   return { b1, nodes, edges };
 }
 
+// B1 rehearsal meets the existing Alpa bypass. Keep its original links,
+// directions and closures all the way to the audience side of the stage.
+export const westDoor: [number, number] = [611.37, -26.595]; // sunshinePoint(-17, 12)
+export function alpaPlan(bundle: StationBundle) {
+  const prefix = "depato-sunshine-city-alpa-B1-";
+  const ids = ["bypass","odori-west","odori-turn","odori-east","fountain-entry","fountain-audience"].map(k => prefix+k);
+  const hall: Node[] = [], links: Edge[] = [];
+  for (const id of ids) {
+    const n = bundle.nodes.find(n => n.id === id);
+    if (!n || n.floorId !== prefix+"floor" || n.position.z !== passage.level) return null;
+    const prev = hall.at(-1);
+    if (prev) {
+      const edge = bundle.edges.find(e => e.from === prev.id && e.to === id);
+      if (!edge || edge.mode !== "walk" || edge.paid || edge.crossesFareBoundary) return null;
+      links.push(edge);
+    }
+    hall.push(n);
+  }
+  const { galleryX, galleryZ, length, level } = passage;
+  const stop = (key: string, [x,z]: [number,number]): Node => ({
+    id: "alpa-"+key, position: { x, y: -z, z: level }, floorId: prefix+"floor",
+    kind: "junction", inOut: "inside", sourceRefs: [],
+  });
+  const entry = [
+    stop("west", [galleryX+length-2,galleryZ]), stop("left", [584,-37.5]),
+    stop("bend", [594.815,-37.5]), stop("door", westDoor),
+  ];
+  const nodes = [...entry,...hall];
+  const edges = entry.map((start, i): Edge => {
+    const end = nodes[i+1]!, a = start.position, b = end.position;
+    return { id: start.id+"__"+end.id, from: start.id, to: end.id,
+      mode: "walk", direction: "both", geometry: [a,b], geometryZ: "symbolic",
+      lengthM: Math.hypot(b.x-a.x,b.y-a.y), verification: "synthetic",
+      hours: null, paid: false, closed: false, crossesFareBoundary: false, steps: false, wheelchair: null,
+      accessEvidence: { checkedDate: "2026-12-22", sourceIds: ["sunshine-city-en-access-2026-11"],
+        method: "Operator B1 visitor map. No rail fare gate in this simulation. On-site access and hours unverified." },
+      geometryEvidence: { checkedDate: "2026-12-22", sourceIds: [],
+        method: "B1 west desk to Alpa in the rehearsal only. Dimensions and access are unverified." } };
+  });
+  return { nodes, edges: [...edges,...links], entry, entryEdges: edges };
+}
+
 export function passageMap(bundle: StationBundle) {
   if (!bundle.nodes.some(n => n.id === "sunshine-expressway-west")) return bundle;
   const { b1, nodes, edges } = passagePlan();
-  return { ...bundle, floors: [...bundle.floors, b1], nodes: [...bundle.nodes, ...nodes], edges: [...bundle.edges, ...edges] };
+  const alpa = alpaPlan(bundle);
+  return { ...bundle, floors: [...bundle.floors, b1], nodes: [...bundle.nodes, ...nodes, ...alpa?.entry ?? []],
+    edges: [...bundle.edges, ...edges, ...alpa?.entryEdges ?? []] };
 }

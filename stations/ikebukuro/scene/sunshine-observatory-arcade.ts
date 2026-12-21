@@ -159,7 +159,10 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
     const roof = slab(a, b, c, d, ceiling);
     roofs.push(roof);
     paint.push(colors(roof.clone(), 0xf2e9d6));
-    for (const [start, end] of [[a, d], [b, c]] as const) {
+    // Leave the west side open across Ōdōri, v=92..96. This is where
+    // the B1 path turns into the plaza, opposite the observatory arcade.
+    const west = i === 0 ? b.clone().lerp(c, .5) : b;
+    for (const [start, end] of [[a, d], [west, c]] as const) {
       const wall = quad(vertex(start, 0), vertex(end, 0), vertex(end, ceiling), vertex(start, ceiling));
       walls.push(wall);
       bar(start, end, 0.10, 0.20, 0.10, 0x766458);

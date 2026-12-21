@@ -96,7 +96,7 @@ describe.each([["high", false], ["low", true]] as const)("Sunshine gallery, %s t
     b.dispose();
   });
 
-  it("turns the floor up, the ceiling down and both walls inward along the whole length", () => {
+  it("faces inward and leaves exactly the last left bay open for the turn at the desk", () => {
     const b = buildSunshineGallery(THREE, low);
     const shell = triangles(b).filter((t) => t.mesh === "sunshine-gallery-shell");
     let ceiling = 0;
@@ -113,9 +113,14 @@ describe.each([["high", false], ["low", true]] as const)("Sunshine gallery, %s t
         wall[`${s}`] += area;
       }
     }
-    // Ribs hang below the ceiling plane, so it and both walls are unbroken.
+    // Ribs hang below the ceiling plane. No poster or glass across the turn.
     expect(ceiling).toBeGreaterThan(G.length * 2 * G.halfWidth * 0.9);
-    expect(wall["-1"]).toBeCloseTo(G.length * G.ceiling, 3);
+    expect(wall["-1"]).toBeCloseTo((G.length-G.bay) * G.ceiling, 3);
+    for (const t of triangles(b)) {
+      const [x0,x1] = range(t,"x"), [y0,y1] = range(t,"y");
+      if (x1 > G.length-G.bay+.16 && x0 < G.length-.16 && y1 > .01 && y0 < 2.65)
+        expect(range(t,"z")[0]).toBeGreaterThan(-G.halfWidth+.1);
+    }
     expect(wall["1"]).toBeCloseTo(G.length * G.ceiling, 3);
     b.dispose();
   });

@@ -25,7 +25,8 @@ import { LANDMARK_FACADE, LANDMARK_SIGN } from "./landmark-style.ts";
 import { buildObservatoryArcade, observatoryArcadeBundle, observatoryArcadePlan, observatoryLanding, sunshineGrade as grade, sunshinePoint as point } from "./sunshine-observatory-arcade.ts";
 import { buildFountainPlaza, fountainPlazaBundle, fountainPlazaShell } from "./sunshine-fountain-plaza.ts";
 import { buildSunshinePassage, passageCut } from "./sunshine-passage.ts";
-import { passage as passageLayout } from "./sunshine-passage-plan.ts";
+import { buildAlpaWay } from "./sunshine-alpa.ts";
+import { passage as passageLayout, westDoor } from "./sunshine-passage-plan.ts";
 
 type Point = readonly [number, number];
 const stores = [
@@ -733,7 +734,13 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   alpaFrontage.add(alpaShops.mesh, keepers.meshes[0]!);
   scene.root.add(alpaFrontage);
   const arcadePlan = observatoryArcadePlan();
-  const plazaShell = alpa.plaza!;
+  const plazaShell = {
+    ...alpa.plaza!, westDoor,
+    // Leave a clear diagonal through the generated counter rows to the
+    // B1 bypass. Do not move the stair, directory or any route anchor.
+    clearsCounter: (p: PlanPoint) => alpa.plaza!.clearsCounter(p) ||
+      (p[0] >= 620 && p[0] < 630 && Math.abs(p[1]+6-(p[0]-629)*1.168) < 3.8),
+  };
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
   const cutout = plazaShell.cutout;
   const atriumCut = (y: number): CutRegion => ({
@@ -780,7 +787,8 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const lobby = buildSunshineLobby(ctx, tower.height("B1"));
   const fountain = buildFountainPlaza(ctx, point, alpa);
   const passage = buildSunshinePassage(ctx);
-  scene.root.add(passage.root);
+  const mall = buildAlpaWay(THREE,low);
+  scene.root.add(passage.root,mall.root);
   passage.root.visible = false;
   // The enclosed plaza is over 650 m from JR. Allow the whole approach
   // (including the arcade and surrounding streets) before showing its interior.
@@ -804,12 +812,11 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     labelFloorsAt: p => near35(p) != null ? streetFloors : scene.labelFloorsAt?.(p) ?? null,
     interactables: [...(scene.interactables ?? []), ...lifts],
     walkable: [...scene.walkable, street, ...passage.walkable, ...fountain.walkable, ...arcade.walkable, ...interiors.flatMap(interior => interior.walkable)],
-    colliders: [...(scene.colliders ?? []), ...facades, ...passage.colliders, ...fountain.colliders, ...arcade.colliders, lobby.collider, ...interiors.flatMap(interior => interior.colliders)],
-    cameraBlockers: [...(scene.cameraBlockers ?? []), ...passage.cameraBlockers, ...fountain.cameraBlockers, ...arcade.cameraBlockers, lobby.collider, ...interiors.flatMap(interior => interior.cameraBlockers)],
+    colliders: [...(scene.colliders ?? []), ...facades, ...passage.colliders, mall.collider, ...fountain.colliders, ...arcade.colliders, lobby.collider, ...interiors.flatMap(interior => interior.colliders)],
+    cameraBlockers: [...(scene.cameraBlockers ?? []), ...passage.cameraBlockers, mall.collider, ...fountain.cameraBlockers, ...arcade.cameraBlockers, lobby.collider, ...interiors.flatMap(interior => interior.cameraBlockers)],
     approach(position) {
       scene.approach?.(position);
-      // The closed gallery is close to the fountain in plan. Its ceiling
-      // and end wall completely occlude the plaza and the animated jets.
+      // The gallery's return before Alpa fully occludes the plaza.
       const { x, y, z } = position;
       const inPassage = y < grade - .15 && x >= 474 && x <= passageLayout.galleryX + passageLayout.length + 1 &&
         z > -48 && z < passageLayout.galleryZ + 5.2;
@@ -825,6 +832,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       if (camera) {
         const { x, y } = camera.position;
         passage.approach(camera.position);
+        mall.approach(camera.position);
         streetDressing.update(dt, elapsed, camera);
         lobby.update(camera);
         alpaFrontage.visible = x > alpa.stair.x && y >= alpaY && y < grade - 1;
@@ -833,6 +841,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     dispose() {
       disposePortalCuts(resources);
       passage.dispose();
+      mall.dispose();
       fountain.dispose();
       arcade.dispose();
       lobby.dispose();

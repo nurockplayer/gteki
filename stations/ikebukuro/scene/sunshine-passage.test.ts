@@ -48,10 +48,16 @@ it.each(["low", "high"] as const)("keeps a clear, supported walking lane from th
     const [x,z] = passage.at(0,18);
     expect(passage.byFlight(x,29,z)).toBe(true);
     expect(passage.byFlight(515,29,-29)).toBe(false);
-    for (const dir of [new THREE.Vector3(0,0,1),new THREE.Vector3(0,0,-1),new THREE.Vector3(1,0,0)]) {
+    for (const dir of [new THREE.Vector3(0,0,1),new THREE.Vector3(1,0,0)]) {
       ray.set(new THREE.Vector3(584,passage.level+.45,-29), dir);
       ray.far = 3.05;
       expect(ray.intersectObjects(scene.colliders)[0]?.distance).toBeGreaterThan(2.6);
+    }
+    // Walk around the desk, never through the counter or the moving walk.
+    for (const [x0,limit] of [[584,10.5],[581,2.64],[586.5,2.64]] as const) {
+      ray.set(new THREE.Vector3(x0,passage.level+.45,-29), new THREE.Vector3(0,0,-1));
+      ray.far = 11;
+      expect(ray.intersectObjects(scene.colliders)[0]?.distance).toBeCloseTo(limit,2);
     }
   } finally {
     scene.dispose();

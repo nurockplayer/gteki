@@ -436,6 +436,71 @@ test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP an
 
 // A fresh load exercises the opening shortcut and gives the free walk its own
 // timeout, independent of the exhaustive pair sweep on software-rendered CI.
+test("ikebukuro: through the B1 west entrance to Fountain Plaza and back @phone", async ({ page }, info) => {
+  const { diagnostics, action } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high", "guide");
+  const next = page.locator(".exit35-onward");
+  const onward = async (label: string) => {
+    await expect(next).toContainText(label);
+    const before = await hooks.avatar(page);
+    await next.click();
+    expect(await hooks.avatar(page)).toEqual(before);
+    await expect(action).toHaveText("Pause");
+  };
+  // Advance normal guide steps. Keep the original test for the direct
+  // return from the desk and the full sequence of earlier detours.
+  for (const label of ["Continue to Sunshine 60 St","Continue to the overpass","Preview Sunshine City passage","Continue to Fountain Plaza"]) {
+    for (let i=0;i<5 && await next.isHidden();i++) await hooks.simulate(page,25);
+    await onward(label);
+  }
+  const west = await hooks.avatar(page);
+  expect(west.x).toBeCloseTo(584,1);
+  await expect(page.locator(".exit35-cue")).toContainText("left before the information desk");
+  await hooks.simulate(page,2);
+  expect((await hooks.avatar(page)).y).toBeGreaterThan(west.y+2);
+  await page.locator(".exit35-manual").click();
+  const onFoot = await hooks.avatar(page);
+  await action.click();
+  expect(await hooks.avatar(page)).toEqual(onFoot);
+  const cross = async (label: string) => {
+    const trace = await page.evaluate(() => {
+      const g = (window as any).__gteki, scene = g.scanProbe().explorer.stationScene;
+      const approach = scene.approach;
+      let last = g.avatar(), stride = 0, heightError = 0, count = 0;
+      const record = () => {
+        const p = g.avatar();
+        stride = Math.max(stride, Math.hypot(p.x-last.x,p.y-last.y,p.z-last.z));
+        heightError = Math.max(heightError, Math.abs(p.z-27.1));
+        last = p;
+      };
+      try {
+        scene.approach = (p: unknown) => { approach.call(scene,p); record(); count++; };
+        g.simulate(60);
+        record();
+      } finally { scene.approach = approach; }
+      return { stride, heightError, count };
+    });
+    expect(trace.count).toBe(3600);
+    expect(trace.stride).toBeLessThan(3.5/60);
+    expect(trace.heightError).toBeLessThan(.025);
+    await expect(action).toHaveText(label);
+  };
+  await cross("Back to West Entrance");
+  const plaza = await hooks.avatar(page);
+  expect(plaza.x).toBeCloseTo(678.655,1);
+  expect(plaza.y).toBeCloseTo(-54.84,1);
+  await expect(page.locator(".exit35-cue")).toContainText("Facing the stage");
+  await page.screenshot({ path: info.outputPath("fountain-b1.png"), timeout: 60_000 });
+  await action.click();
+  expect(await hooks.avatar(page)).toEqual(plaza);
+  await cross("Visit Fountain Plaza again");
+  expect(await hooks.avatar(page)).toEqual(west);
+  await onward("Back to the overpass");
+  await hooks.simulate(page,65);
+  await expect(next).toHaveText("Back to Sunshine 60 St entrance");
+  expect((await hooks.avatar(page)).x).toBeCloseTo(480.53,1);
+  expect(diagnostics.pageErrors).toEqual([]);
+});
+
 test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass and back @phone", async ({ page }, info) => {
   const { diagnostics, action } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high", "guide");
   const arrived = "Return to Central 2";

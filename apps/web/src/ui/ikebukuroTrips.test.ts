@@ -87,6 +87,26 @@ it("rehearses the B1 passage both ways on a separate model, with the same street
   }
 });
 
+it("continues at the desk onto the existing B1 plaza walk without adding a station shortcut", () => {
+  const west = planPassage(bundle, router, profile, false, scene)!.points.at(-1)!;
+  const out = planPassage(bundle, router, profile, false, scene, true)!;
+  const xyz = ({ x, y, z }: { x: number; y: number; z: number }) => [x,y,z];
+  expect(xyz(out.points[0]!)).toEqual(xyz(west));
+  expect(out.route).toMatchObject({ synthetic: true, floorChanges: 0, crossesFareBoundary: false });
+  expect(out.route.nodeIds.at(-1)).toBe("depato-sunshine-city-alpa-B1-fountain-audience");
+  expect(out.points.every(p => p.floorId === "depato-sunshine-city-alpa-B1-floor" && p.z === 27.1)).toBe(true);
+  expect(planPassage(bundle,router,profile,true,scene,true)!.points.map(xyz)).toEqual(out.points.map(xyz).reverse());
+  expect(bundle.nodes.some(n => n.id === "alpa-west")).toBe(false);
+  expect(currentFloorId(passageMap(bundle),27.1,584,37.5)).toBe("depato-sunshine-city-alpa-B1-floor");
+  for (const back of [true,false]) {
+    expect(planPassage(base,createRouter(base),profile,back,scene,true)).toBeNull();
+    expect(planPassage(bundle,router,profile,back,{previewWalkLeg:()=>null},true)).toBeNull();
+    for (const p of [{stepFree:true},{hours:"require_known" as const},{avoidModes:["walk" as const]},
+      ...out.route.steps.map(s=>({extraClosedEdgeIds:[s.edgeId]}))])
+      expect(planPassage(bundle,router,{...profile,...p},back,scene,true)).toBeNull();
+  }
+});
+
 it("keeps the six named B1 areas on public walking links, in both directions", () => {
   const places = centralHalls(base, bundle);
   expect(places.map(p => p.label.ja)).toEqual(["中央通路","北通路","南通路","東口（地下）","西口（地下）","西口（南）（地下）"]);

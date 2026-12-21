@@ -52,7 +52,13 @@ From the stop under the expressway, choose **Preview Sunshine City passage**. St
 
 - [Sunshine City access](https://sunshinecity.jp/information/access_train.html) and [English directions](https://sunshinecity.jp/en/information/access.html) identify the entrance next to the screen. Usual passage hours are 07:00–23:30 JST. The [escalator renewal notice](https://sunshinecity.jp/news/entry-32868.html) gives a planned end in late December 2026 JST. Check the actual service on site.
 - The [operator's illustrated directions](https://co.sunshinecity.co.jp/file/pdf/conference/access-conference-road_i.pdf) show the descent, moving sidewalks and west desk. The [hotel directions](https://www.princehotels.co.jp/file.jsp?id=394873) show the turn after descending. These references establish the sequence only.
-- The connecting offsets, grade change, length, lane choice, signs, artwork and fixtures are illustrative. The guide rehearses one lane in both directions, with no claim about which escalators operate. The moving sidewalks are static scenery. The preview ends at the counter. It grants no connection to the plaza, public routes or step-free network. The separate existing surface route is unchanged.
+- The connecting offsets, grade change, length, lane choice, signs, artwork and fixtures are illustrative. The guide rehearses one lane in both directions, with no claim about which escalators operate. The moving sidewalks are static scenery. The separate existing surface route is unchanged.
+
+## West Entrance to Fountain Plaza (2026-12-22 JST)
+
+At the desk choose **Continue to Fountain Plaza**. Turn left before the counter, then follow the B1 shopping aisle. Pass the window displays and turn toward the opening at the stage. Stop on the audience floor. Use **Back to West Entrance**, then **Back to the overpass**. Check free walking and recovery on both sides of the entrance. The direct return at the desk remains available.
+
+The [operator's illustrated visitor route](https://co.sunshinecity.co.jp/file/pdf/conference/access-conference-road_i.pdf) shows the turn before the west information desk. The [B1 floor map](https://sunshinecity.jp/information/floor_map/b1f.html) shows the aisle and fountain relative to the information counters. The [venue page](https://sunshinecity.jp/facility/fountain.html) identifies the destination. Read 2026-12-22 JST. Dimensions, door placement, signs, displays and turn distances are illustrative. Tenant positions, current event barriers, opening hours and step-free access are unverified. Only the rehearsal and its minimap have the additional approach. Check on-site signs before travelling.
 
 ## Sunshine 60-dori to the Shuto Expressway (2026-12-21 JST)
 
