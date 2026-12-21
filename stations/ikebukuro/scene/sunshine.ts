@@ -13,6 +13,8 @@ import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources 
 import floorData from "../data/depato-floors.json";
 import { contextVisibleAt, createContextMaterial } from "./context.ts";
 import { buildCrowd, buildShopkeepers } from "./crowd.ts";
+import { buildExit35Street } from "./exit35-street.ts";
+import { greenWalkers } from "./exit35-walkers.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
 import { wireIkebukuroFilmGrade } from "./film-grade-wiring.ts";
@@ -411,13 +413,14 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
     } };
   });
   const crowd = buildCrowd(THREE, [], (x, y, z) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z })),
-    0, env ?? null, {}, "midday", [], contactShadow(0.38, 0.36), pedestrians);
+    0, env ?? null, {}, "midday", [], contactShadow(0.38, 0.36), [...pedestrians, ...greenWalkers()]);
   root.add(crowd.group);
   return {
     root,
     update(dt: number, elapsed: number, camera: Camera) {
-      const { x, y } = camera.position;
-      root.visible = x > 185 && x < 325 && contextVisibleAt(y, grade);
+      const { x, y, z } = camera.position;
+      block.visible = x > 185 && x < 325;
+      root.visible = (block.visible || (x > 130 && x <= 185 && z > -44 && z < 38)) && contextVisibleAt(y, grade);
       if (root.visible) crowd.update(dt, elapsed, camera.position);
     },
     dispose() {
@@ -677,6 +680,16 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const low = ctx.quality === "low";
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
   const streetShops = buildStreetFrontage(ctx);
+  const green = buildExit35Street(THREE, low);
+  const streetFloors = new Set(["street"]);
+  // Walking back, labels across the tracks used to sit directly over the "35" sign.
+  // Limit the filter to the first two outdoor legs. Include the exit even from the far end.
+  const near35 = (p: Vector3) => {
+    const dx = p.x - 154, dz = p.z + 18.5;
+    const along = .792 * dx + .611 * dz;
+    return along >= -.5 && along <= 53 && Math.abs(.611 * dx - .792 * dz) <= 3.2 &&
+      p.y > 31.15 && p.y < 31.8 ? along + 15 : null;
+  };
   const streetDressing = buildStreetDressing(ctx, scene.generatedMeshEnvMap);
   const [alpaX, alpaZ] = point(-5, 85.5);
   const alpaY = alpa.height("B1");
@@ -691,7 +704,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   }, toRenderer, low);
   // The 60-dori bays are shuttered, so no shopkeeper stands at them; the Alpa counters keep theirs.
   const keepers = buildShopkeepers(THREE, [alpaShops.keepers]);
-  group.add(streetShops.mesh, streetDressing.root);
+  group.add(streetShops.mesh, streetDressing.root, green.group);
   const alpaFrontage = new THREE.Group();
   alpaFrontage.name = "alpa-b1-approach-frontage";
   alpaFrontage.visible = false;
@@ -761,6 +774,8 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   scene.root.add(fountain.root, arcade.root, lobby.root, ...interiors.flatMap(interior => [interior.root, interior.connectorRoot]));
   return wireIkebukuroFilmGrade({
     ...scene,
+    labelRangeAt: near35,
+    labelFloorsAt: p => near35(p) != null ? streetFloors : scene.labelFloorsAt?.(p) ?? null,
     interactables: [...(scene.interactables ?? []), ...lifts],
     walkable: [...scene.walkable, street, ...fountain.walkable, ...arcade.walkable, ...interiors.flatMap(interior => interior.walkable)],
     colliders: [...(scene.colliders ?? []), ...facades, ...fountain.colliders, ...arcade.colliders, lobby.collider, ...interiors.flatMap(interior => interior.colliders)],
@@ -788,6 +803,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       fountain.dispose();
       arcade.dispose();
       lobby.dispose();
+      green.dispose();
       streetShops.dispose();
       streetDressing.dispose();
       alpaShops.dispose();

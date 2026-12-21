@@ -1,0 +1,98 @@
+import * as THREE from "three";
+import { readFileSync } from "node:fs";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { describe, expect, it } from "vitest";
+import { CONTEXT_GLB } from "./context.ts";
+import type { buildCrowd } from "./crowd.ts";
+import { greenWalkers } from "./exit35-walkers.ts";
+
+/** Plan frame of the Exit 35 stair top: outbound and lateral metres of a renderer point. */
+const plan = (p: THREE.Vector3) => {
+  const x = p.x - 154, z = p.z + 18.5;
+  return { o: x * 0.792 + z * 0.611, l: x * 0.611 - z * 0.792 };
+};
+type Dressing = NonNullable<Parameters<typeof buildCrowd>[9]>;
+const people: Dressing = greenWalkers();
+const at = (person: Dressing[number], time: number) => {
+  const position = new THREE.Vector3(), direction = new THREE.Vector3();
+  if (!person.sample(time, position, direction)) throw new Error(`hidden at ${time} s`);
+  return { position, direction };
+};
+const DT = 1 / 60;
+
+describe("Exit 35 pavement walkers", () => {
+  it("is a small mixed group: walkers at different paces, some stopping, some standing at the windows", () => {
+    expect(people.length).toBeGreaterThanOrEqual(8);
+    expect(people.length).toBeLessThanOrEqual(11);
+    const paces = people.map((p) => p.speed).filter((v) => v > 0);
+    expect(Math.min(...paces)).toBeGreaterThan(0.85);
+    expect(Math.max(...paces)).toBeLessThan(1.35);
+    expect(Math.max(...paces) - Math.min(...paces)).toBeGreaterThan(0.15);
+    expect(people.some((p) => p.speed === 0)).toBe(true);
+  });
+
+  it("stays on the shop side, off the walk strip, with nobody within 0.9 m of anyone else", () => {
+    let closest = Infinity;
+    for (let time = 0; time < 840; time += 0.25) {
+      const points = people.map((p) => plan(at(p, time).position));
+      for (const [i, a] of points.entries()) {
+        if (a.o < 9 || a.o > 44 || a.l < 3.6 || a.l > 8.8) expect.fail(`person ${i} at o ${a.o}, l ${a.l}, ${time} s`);
+        for (let j = 0; j < i; j++) closest = Math.min(closest, Math.hypot(a.o - points[j]!.o, a.l - points[j]!.l));
+      }
+    }
+    // The standing pair are 0.9 m apart.
+    expect(closest).toBeGreaterThan(0.89);
+  });
+
+  it("never jumps, spins or slides: each frame moves along the facing at no more than the walking pace", () => {
+    for (const person of people) {
+      let last = at(person, 0);
+      for (let time = DT; time < 80; time += DT) {
+        const next = at(person, time);
+        const move = next.position.clone().sub(last.position).setY(0), distance = move.length();
+        const turn = last.direction.angleTo(next.direction);
+        if (distance > person.speed * DT * 1.01 + 1e-6) expect.fail(`moved ${distance} m in a frame at ${time} s`);
+        if (turn > 1.7 * DT) expect.fail(`turned ${turn / DT} rad/s at ${time} s`);
+        if (distance > 1e-4 && move.normalize().dot(next.direction) < 0.999) expect.fail(`walked sideways at ${time} s`);
+        last = next;
+      }
+    }
+  });
+
+  it("steps match the ground covered, and a stop has both feet planted", () => {
+    const step = 0.63;
+    let stops = 0;
+    for (const person of people.filter((p) => p.steps)) {
+      let standing = false;
+      for (let time = 0.25; time < 80; time += 0.25) {
+        const metres = at(person, time).position.setY(0).distanceTo(at(person, time - 0.25).position.setY(0));
+        const steps = person.steps!(time, step), taken = steps - person.steps!(time - 0.25, step);
+        // A turn's chord is a little shorter than its arc.
+        expect(Math.abs(taken * step - metres)).toBeLessThan(0.008);
+        if (metres < 1e-9) {
+          expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-6);
+          if (!standing) stops++;
+          standing = true;
+        } else standing = false;
+      }
+    }
+    expect(stops).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(["low","high"] as const)("keeps feet and contact shadows on the PLATEAU road (%s)", async tier => {
+    const data = readFileSync(new URL("../gteki/" + CONTEXT_GLB[tier], import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(new Uint8Array(data).buffer, "");
+    scene.updateMatrixWorld(true);
+    const roads: THREE.Mesh[] = [];
+    scene.traverse(m => { if (m instanceof THREE.Mesh && m.name.startsWith("ctx_road_")) roads.push(m); });
+    const ray = new THREE.Raycaster();
+    ray.ray.direction.set(0,-1,0);
+    for (let time = 0; time < 80; time += 4) for (const person of people) {
+      const { position } = at(person, time);
+      ray.ray.origin.copy(position).y = 34;
+      const hit = ray.intersectObjects(roads, false)[0]!;
+      expect(Math.abs(position.y - hit.point.y)).toBeLessThan(.003);
+      expect(person.contactY).toBe(position.y);
+    }
+  });
+});

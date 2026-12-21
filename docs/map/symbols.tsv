@@ -44,6 +44,7 @@ AstraDresser	interface	apps/web/src/explorer/astraDressers.ts
 AstraStation	type	apps/web/src/explorer/astraDressers.ts
 loadAstraDressers	function	apps/web/src/explorer/astraDressers.ts
 runAstraDressers	function	apps/web/src/explorer/astraDressers.ts
+exit35PavingGLSL	const	apps/web/src/explorer/astraExit35Paving.ts
 FootwearIsland	interface	apps/web/src/explorer/astraFootwear.ts
 HEELS	const	apps/web/src/explorer/astraFootwear.ts
 SHOE_TRIANGLES	const	apps/web/src/explorer/astraFootwear.ts
@@ -1884,6 +1885,13 @@ EnuXY	type	stations/ikebukuro/scene/exit32_mouth.ts
 X32_MOUTH	const	stations/ikebukuro/scene/exit32_mouth.ts
 ringDistance	const	stations/ikebukuro/scene/exit32_mouth.ts
 ringSides	function	stations/ikebukuro/scene/exit32_mouth.ts
+EXIT35_FINISH	const	stations/ikebukuro/scene/exit35-finish.ts
+EXIT35_FRAME	const	stations/ikebukuro/scene/exit35-finish.ts
+EXIT35_IDENTITY	const	stations/ikebukuro/scene/exit35-finish.ts
+buildExit35Finish	function	stations/ikebukuro/scene/exit35-finish.ts
+exit35Enu	const	stations/ikebukuro/scene/exit35-finish.ts
+buildExit35Street	function	stations/ikebukuro/scene/exit35-street.ts
+greenWalkers	function	stations/ikebukuro/scene/exit35-walkers.ts
 finishExit39	function	stations/ikebukuro/scene/exit39_finish.ts
 EXIT_KIOSKS	const	stations/ikebukuro/scene/exitKiosks.ts
 AccessFences	interface	stations/ikebukuro/scene/fences.ts

@@ -29,6 +29,8 @@ const hit = await page.evaluate(() => {
 
 ## Main files and functions
 
+- Ikebukuro Exit 35 (2026-12-21 JST). In the Sunshine preview, `stations/ikebukuro/scene/sunshine.ts` attaches `exit35-street.ts` and `exit35-finish.ts` to the street context and feeds `exit35-walkers.ts` into its existing crowd. `apps/web/src/explorer/astraIkebukuroStreet.ts` applies `astraExit35Paving.ts` when those fronts are present. `labelRangeAt` limits incidental labels on the first two outdoor legs. For sources and the return walk see `docs/qa/ikebukuro-delivery.md`.
+
 - Ikebukuro north-east passage and Exits 26 and 27 (2026-12-21 JST). `stairwellCut.ts` keeps the last joint's hidden transverse trim in a separate camera probe when the shell also blocks walking. The station preview opts in with `stairwellCameraSeams` in `scene.ts` for `n_e__ne_j`, `ne_j__x26` and `e_27j__x27`. Side strips and rails remain solid. In `stations/ikebukuro/scene/depato/interior.ts` the illustrative PARCO B1 perimeter leaves the public stair clear.
 - Ikebukuro street (2026-12-17 JST) · `stations/ikebukuro/scene/exitKiosks.ts` supplies PLATEAU openings for exits 11, 15, 17 and 26 to `stations/ikebukuro/scene/context.ts`. The near interior wall finish in `stations/ikebukuro/scene/kiosk-lining.ts` also covers 25. `stations/ikebukuro/scene/street-matte.ts` fills gaps in the public backdrop only where depth is clear. All three are visual only. The openings give no evidence of a street door or route.
 - `stations/ikebukuro/scene/scene.ts` and `exit18_mouth.ts` (2026-12-16 JST) open the measured door planes and line the stair mouth at Exit 18. The frame provides no walking surface. `exit18_doorways.test.ts` and `exit18_mouth.test.ts` exercise the two openings and the surveyed rim.

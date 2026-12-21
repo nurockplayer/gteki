@@ -3443,6 +3443,7 @@ export class Explorer {
     const overview = this.mode === "overview";
     const focusY = overview ? null : this.pos.y;
     const focusFloor = overview ? null : this.stationScene?.labelFloorsAt?.(this.pos);
+    const labelRange = overview ? null : this.stationScene?.labelRangeAt?.(this.pos);
     const interval = this.labelSweepDirty ? LABEL_MOVING_RECHECK_MS : LABEL_RECHECK_MS;
     const recheck = modeChanged || (overview && camMoved) || (!this.labelSweep.pending && now - this.labelSweepDoneAt >= interval);
     if (recheck) {
@@ -3485,7 +3486,8 @@ export class Explorer {
       const focused = onFocusFloor(l.groundY, focusY, l.floorId, focusFloor);
       const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
       const modeledEnd = this.previewNext && this.mode === "guide" && l.poiId === this.guide?.modeledEndDestination;
-      const state = l.identityHidden || arrivalDestination ? "hidden" : holdFade ? "faded"
+      const distant = labelRange != null && !l.selected && distance > labelRange;
+      const state = l.identityHidden || arrivalDestination || distant ? "hidden" : holdFade ? "faded"
         : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd });
       if (state === l.state) continue;
       l.state = state;
