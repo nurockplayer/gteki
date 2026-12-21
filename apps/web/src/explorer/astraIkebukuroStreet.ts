@@ -686,7 +686,14 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
     const [u, v] = blockLocal(x, z);
     return u > BLOCK.near - 3 && u < BLOCK.far + 6 && Math.abs(v) < 10;
   };
-  const kerbs = roadKerbs(roadTris, paint, (x, z) => inBlock(x, z) || x > CORRIDOR[0]![0] - 4);
+  const kerbs = roadKerbs(roadTris, paint, (x, z) => {
+    if (inBlock(x, z) || x > CORRIDOR[0]![0] - 4) return true;
+    if (!exit35) return false;
+    // A PLATEAU road edge may be the line of the shops. Keep its 3.32 m
+    // carriageway markings off the Green-dori pavement on either context tier.
+    const dx = x - 154, dz = z + 18.5, o = .792 * dx + .611 * dz, l = .611 * dx - .792 * dz;
+    return o > -4 && o < 57 && l > -8.6 && l < 15;
+  });
   // Context buildings near 60-dori, for the frontage to stand clear of.
   const near = buildings.map(worldTriangles).map((t) => {
     const keep: number[] = [];
