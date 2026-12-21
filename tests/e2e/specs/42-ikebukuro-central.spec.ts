@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { hooks, watch } from "../lib/gteki.ts";
 
 test.use({ trace: "off", video: "off" });
 
-test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phone", async ({ page }, info) => {
+async function startAtCentral2(page: Page) {
   const diagnostics = watch(page);
   await page.goto("/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1");
   const open = page.locator(".central-open"), choose = page.locator(".central-picker");
@@ -16,6 +16,11 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   // The same fixed 60 Hz simulation used by QA. No seeks or avatar placement.
   await page.evaluate(() => (window as any).__gteki.holdFrames(true));
   await open.click();
+  return { diagnostics, choose, origin, action: page.locator(".exit35-action") };
+}
+
+test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phone", async ({ page }, info) => {
+  const { diagnostics, choose, origin, action } = await startAtCentral2(page);
   await expect(choose.locator("[data-line]")).toHaveCount(8);
   await choose.getByRole("button", { name: "B1 halls" }).click();
   await expect(choose.locator(".cp-hall[data-stop]")).toHaveCount(6);
@@ -67,7 +72,6 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await expect(choose.locator(".cp-exit")).toHaveCount(57);
   await page.screenshot({ path: info.outputPath("central-exits.png"), timeout: 60_000 });
   await choose.locator('[data-stop="exit-13"]').click();
-  const action = page.locator(".exit35-action");
   const follow = async (target: string, exit: 4 | 13 | 26) => {
     // Keep the original Exit 4 limit. The new 26 journey also descends
     // and climbs the north-east stair before the final flight.
@@ -239,20 +243,26 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await follow("Go again", 26);
   const back = await hooks.avatar(page);
   expect(Math.hypot(back.x-origin.x, back.y-origin.y, back.z-origin.z)).toBeLessThan(.1);
-  // Continue from a platform to an exit without a stop, reset or planner
-  // handoff at Central 2. Reversing this leg must lead to the same platform.
-  await page.locator(".exit35-more").click();
-  await choose.locator('[data-line="JY13"] summary').click();
-  await choose.locator('[data-stop="jr-platform-6"]').click();
-  await advance("Return to Central 2");
-  await page.locator(".exit35-more").click();
-  await expect(choose.locator(".cp-sub")).toContainText("From Platform 6");
-  await choose.locator('[data-stop="exit-35"]').click();
-  expect(await hooks.avatar(page)).toEqual(platform);
+  expect(diagnostics.pageErrors).toEqual([]);
+});
+
+test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall @phone", async ({ page }) => {
+  const { diagnostics, choose, action } = await startAtCentral2(page);
   const onward = async (text: string) => {
     for (let i = 0; i < 14 && await action.textContent() !== text; i++) await hooks.simulate(page, 10);
     await expect(action).toHaveText(text);
   };
+  await choose.locator('[data-line="JY13"] summary').click();
+  await choose.locator('[data-stop="jr-platform-6"]').click();
+  await onward("Return to Central 2");
+  const platform = await hooks.avatar(page);
+  expect(platform.z).toBeCloseTo(32.21, 1);
+  // Continue from a platform to an exit without a stop, reset or planner
+  // handoff at Central 2. Reversing this leg must lead to the same platform.
+  await page.locator(".exit35-more").click();
+  await expect(choose.locator(".cp-sub")).toContainText("From Platform 6");
+  await choose.locator('[data-stop="exit-35"]').click();
+  expect(await hooks.avatar(page)).toEqual(platform);
   await onward("Back to previous stop");
   await expect(page.locator(".exit35-cue")).toContainText("Top of the stairs");
   await expect(page.locator(".exit35-note")).toContainText("re-enter JR");
@@ -262,10 +272,11 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await action.click();
   await onward("Go again");
   await expect(page.locator(".exit35-cue")).toContainText("Platform · Illustrative");
-  expect((await hooks.avatar(page)).z).toBeCloseTo(platform.z, 1);
+  const returned = await hooks.avatar(page);
+  expect(Math.hypot(returned.x-platform.x, returned.y-platform.y, returned.z-platform.z)).toBeLessThan(.1);
   await page.locator(".exit35-more").click();
   await choose.getByRole("button", { name: "Shopping" }).click();
-  await search.fill("ＩＳＰ");
+  await choose.locator(".cp-find").fill("ＩＳＰ");
   await choose.locator(".cp-row summary").click();
   await choose.locator('[data-stop="exit-36"]').click();
   await onward("Back to previous stop");
