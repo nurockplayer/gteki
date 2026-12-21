@@ -145,6 +145,27 @@ describe("Ikebukuro street slice 6 (#2231)", () => {
   const site = (x: number, z: number) => [-0.55 * (x - 592) + 0.835 * (z + 19), 0.835 * (x - 592) + 0.55 * (z + 19)] as const;
 
   for (const quality of ["low", "high"] as const) {
+    it(`continues the preview pavement onto the 35 landing, never the stair flight (${quality})`, async () => {
+      const root = await streetRoot(quality);
+      const road = ctxRoads(root)[0]!, original = road.material;
+      const fragment = () => (road.material as THREE.ShaderMaterial).fragmentShader;
+      const plain = dressIkebukuroStreet(root)!;
+      expect(fragment()).not.toContain("float o = dx*.792+dz*.611");
+      plain();
+      expect(road.material).toBe(original);
+      const group = new THREE.Group();
+      group.name = "ikebukuro-x35-street";
+      root.getObjectByName("street-context")!.add(group);
+      const restore = dressIkebukuroStreet(root)!;
+      expect(fragment()).toContain("float o = dx*.792+dz*.611");
+      const panels = tris(mesh(root, "astra-ikb-street-carriageway"));
+      const at = (o: number) => heightsAt(panels, 154 + .792 * o, -18.5 + .611 * o);
+      expect(at(1)[0]).toBeCloseTo(31.269, 3);
+      expect(at(-.1)).toHaveLength(0);
+      restore();
+      expect(road.material).toBe(original);
+    });
+
     it(`drops the PLATEAU road wherever 60-dori is paved, so no asphalt stands above the paving (${quality})`, async () => {
       const root = await streetRoot(quality);
       const restore = dressIkebukuroStreet(root)!;

@@ -1400,6 +1400,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const setContext = (show: boolean) => {
     n02Overlay?.setVisible(show && context !== null);
     if (!context) return;
+    // Keep the fallback sky until the preview actually has a street to look at.
+    if (ctx.previewNext) x35Daylight.visible = !show;
     if (ctx.previewNext && show && !jrContextCut) {
       const cut = root.getObjectByName("jr-platform-preview")?.userData.cutStreetContext;
       if (cut) {

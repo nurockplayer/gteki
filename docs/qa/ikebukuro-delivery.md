@@ -22,6 +22,18 @@ CI runs the Central 2 journeys in parallel. Look for the desktop sweep on high i
 
 Before handoff, check a pair of nearby names with different permissions. For example, search for `Tobu Central 1` and verify that the button toward Central 2 is absent. Repeat with the operator omitted and with the number after “Gate”. Press Enter on a single match and on an empty result. Focus may move, but the query and route must not change. Use the same cases in the independent review.
 
+## Exit 35 and the first Green-dori frontage (2026-12-21 JST)
+
+In the preview, walk from Central 2 to the top of Exit 35 and leave the guide. Walk on to the apron and along Green-dori, turn round and return to the stairs. Check that the number on the portal stays legible without distant exits or JR platforms superimposed. Repeat on desktop and phone. This is a visual continuation on the existing preview strip. The guided endpoint remains the top tread.
+
+Evidence read 2026-12-21 JST:
+
+- [Sunshine City's access photographs](https://sunshinecity.jp/file/official/barrierfree/access.html) show the paved sidewalk, shops and street trees. That itinerary uses an elevator. It does not establish step-free access through the staircase or the exact location of each tree.
+- [Daikokuya's directions](https://kaitori.e-daikoku.com/jewelry/shop/ikebukuro-kaitori/) put the shop on the left by Exit 35, next to GiGO. The [street photo](https://shichi.e-daikoku.com/images/shop/ikebukuro-kaitori/route/jr7.jpg) shows their relative order with the Denny’s sign. [GiGO’s directory](https://www.gigo.co.jp/shops/ikebukuro3) and its [opening announcement](https://prtimes.jp/main/html/rd/p/000000367.000034930.html) differ on the building number. We omit it.
+- [Denny’s](https://shop.dennys.jp/map/21964/) and [Gusto](https://store-info.skylark.co.jp/gusto/map/018994/) list Takamura Building, floors 3 and 7 respectively. These are upper-floor directory signs only.
+
+At the stair top, use the existing canopy axis and measure outbound from renderer (154, −18.5). Both PLATEAU context tiers have shop-side wall spans about 6.3–18.4, 18.6–22.7 and 22.9–32.6 m along this axis. Assigning the three frontages to those spans is an interpretation. The graphics, dimensions, interiors behind glazing, trees, people, lamps and portal finish are illustrative. The two small roadside structures have unknown uses. No new shop entrance, destination, crossing, through route or change in access is implied. The photos are references only.
+
 ## What can move into navigation
 
 From any reached stop, choose the next destination. The new leg starts at the current feet. The reverse action returns to the preceding stop, and B1 halls offers a direct route back to the Central 2 opening. The same choice is available after closing a shop guide. This tracks the simulated walker only.

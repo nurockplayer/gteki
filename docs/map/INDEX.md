@@ -50,6 +50,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Department-store interiors: reusable footprint/floor/entrance generator, near-store instanced kit and Ikebukuro B1/1F next preview · `stations/ikebukuro/scene/depato/` · [[depato-interior]] (2026-11-22 JST)
 - Department-store tenant import and relative slot-order data · [[depato-interior]] (2026-12-12 JST)
 - Shinjuku: E27-derived station data (`stations/shinjuku/gteki/`), scene build (`stations/shinjuku/scene/`), importers (`stations/shinjuku/tools/`), fare/replay tests (`stations/shinjuku/test/`) · data generation and raw-data runs: [[data-stations]]; vertical kit and shared stair profile: [[shinjuku-kit]]; prepared-layout bake and explorer integration: [[web-explorer]]; other scene areas: no note yet (station lead)
+- Ikebukuro Exit 35 preview (2026-12-21 JST) · Green-dori storefronts, portal, pavement and walkers in `stations/ikebukuro/scene/exit35-street.ts` and [[web-explorer]]. Source limits in `docs/qa/ikebukuro-delivery.md`.
 - Shinjuku rail preview (`?next=1`, 2026-11-26 JST): graph registry and approach-loaded lane scene modules in `stations/shinjuku/scene/rail-registry.ts` · [[web-explorer]]
 - Shinjuku episode preview (`?next=1`, 2026-12-01 JST): the Exit 1 commuter and mat in `stations/shinjuku/gteki/shinjuku-episode.ts` load after first control · [[web-explorer]]
 - Hero-zone lightmaps (2026-12-03 JST): approach-loaded preview GLBs and UV1 lightmaps · [streaming contract](../assets/hero-zone-streaming.md) · [[pkg-scene-api]]

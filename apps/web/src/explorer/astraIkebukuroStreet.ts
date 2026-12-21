@@ -12,6 +12,7 @@
 // and ALPA podiums and street trees replace the bare ground plane and the grey podium faces.
 import * as THREE from "three";
 import { astraNoiseGLSL } from "./astraSkin.ts";
+import { exit35PavingGLSL } from "./astraExit35Paving.ts";
 
 /** Sunshine 60-dori's walk grade (sunshine-observatory-arcade.ts sunshineGrade). */
 const GRADE = 31.6;
@@ -152,13 +153,14 @@ function shader(name: string, body: string, opts: { vertexColors?: boolean; offs
  * blotches, and the grazing sheen is soft and neutral, never a reflection. `clip` (the context roads) drops road
  * standing over the grade where the street is paved (pavedAt), after the derivatives are taken.
  */
-const asphalt = (offset = 0, clip = false) => shader("astra-ikb-street-road", /* glsl */ `
+const asphalt = (offset = 0, clip = false, exit35 = false) => shader("astra-ikb-street-road", /* glsl */ `
         vec2 p = world.xz;
         float chips = mix(hash(floor(p*128.)),.5,smoothstep(.004,.022,length(fwidth(p))));
         float grain = .06*noise(p*1.6)+.12*noise(p*13.);
         vec3 albedo = vec3(.098,.124,.150)*(.80+grain+.34*chips-.22*smoothstep(.93,1.,chips));
         vec3 c = duskLight(albedo, vec3(0.,1.,0.));
         c += vec3(.80,.79,.78)*fres*.05*(1.-smoothstep(40.,160.,dist));
+        ${exit35 ? exit35PavingGLSL : ""}
         ${clip ? `if (world.y > ${ROAD_CLIP_Y.toFixed(3)} && astraIkbPaved(world.xz)) discard;` : ""}`, { offset, prelude: clip ? pavedGLSL() : "" });
 
 /** Pavement: the rally's granite slabs (0.60 × 0.90 m) in warm dusk stone, lightly damp. */
@@ -661,7 +663,8 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
 
   const owned: Array<{ dispose(): void }> = [];
   const own = <T extends { dispose(): void }>(r: T) => (owned.push(r), r);
-  const roadMaterial = own(asphalt(0, true));
+  const exit35 = !!context.getObjectByName("ikebukuro-x35-street");
+  const roadMaterial = own(asphalt(0, true, exit35));
   roadMaterials.set(root, roadMaterial);
   const unswap = swapRoads(root, roadMaterial);
   // The block's slab material (its own canvas paving, as #2138 left it), for the corridor to carry on.
@@ -671,6 +674,12 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
   });
 
   const road = new Batch(), walks = new Batch(), paint = new Batch(), frontage = new Batch(), paved = new Batch();
+  if (exit35) {
+    // Match the existing landing panel in scene.ts on both sides of the walk strip.
+    // Stop at the lip above the stairs. This is a finish, outside the walk mesh.
+    const sill = (o: number, l: number) => new THREE.Vector3(154 + .792 * o + .611 * l, 31.269, -18.5 + .611 * o - .792 * l);
+    road.quad(sill(.035, -4.15), sill(3.4, -4.15), sill(3.4, 1.7), sill(.035, 1.7), new THREE.Color(0xffffff));
+  }
   const roadTris = roads.map(worldTriangles);
   // 60-dori, the block and on past it, is a shared street: no kerbs there.
   const inBlock = (x: number, z: number) => {
@@ -702,7 +711,7 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
 
   const added = [
     corridorPaving,
-    road.mesh(own(asphalt(2)), "astra-ikb-street-carriageway"),
+    road.mesh(own(asphalt(2, false, exit35)), "astra-ikb-street-carriageway"),
     walks.mesh(own(paving()), "astra-ikb-street-pavement"),
     paint.mesh(own(painted(3)), "astra-ikb-street-kerbs"),
     frontage.mesh(own(facade()), "astra-ikb-street-frontage"),
