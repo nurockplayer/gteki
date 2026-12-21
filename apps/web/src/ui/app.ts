@@ -4139,6 +4139,13 @@ export class App {
       version: "gteki.web/0.1",
       scanProbe: () => ({ explorer: this.explorer, castAll, prepareRayTrees, ...(sceneQuery && {
         sceneQuery,
+        // Read-only plan for the loaded-scene sweep. The browser test grounds
+        // the entire polyline itself, including the baked public sections.
+        centralWalkPlan: (from: string, to: string) => {
+          const { loaded, router } = this.s;
+          if (loaded?.key !== "ikebukuro" || !router || !this.stationReady || !this.explorer.previewNext) return null;
+          return planCentralWalk(loaded.bundle, router, this.profile(), to, false, this.explorer, from, true);
+        },
         centralExitPath: (id: string, back: boolean) => {
           const { loaded, router } = this.s;
           if (loaded?.key !== "ikebukuro" || !router || !this.stationReady ||

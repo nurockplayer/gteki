@@ -10,6 +10,12 @@ Updated 2026-12-21 JST. Begin at `?station=ikebukuro&next=1&lang=en`. Maintain o
 
 Every lane hands back the exact scope, tests run, evidence, uncertainties and remaining work. Start the draft PR while development continues. The public PR runs root, GIS, licensing and desktop and phone browser checks. Review the latest head before merging. After deployment compare the production version with the merge commit and exercise the release URL. Never publish credentials, scratch logs or licensed raw imagery.
 
+### Shorten the feedback loop
+
+Start route cues and destination search from the same main commit in separate worktrees. The cue owner changes the walking card and its tests. The search owner changes the picker and its tests. One integrator owns the browser journey, generated map and release. Each handoff includes a failing example, a passing example and one change that would shorten the next cycle. Combine the two features before the last full run so both exercise the same browser build. Use an independent reviewer who wrote neither change.
+
+The root test checks fares and endpoints across all ordered pairs. The browser test in `tests/e2e/specs/42-ikebukuro-central.spec.ts` collects enabled stops from the picker, adds the opening pose and checks each direction against the loaded scene. It reuses a sweep only for the same start, incoming height and destination in that frozen scene. Inspect the `[ikebukuro-walks]` line for the renderer tier, pair count, distinct segments and worst landing error. A failure identifies the endpoints and the obstructed segment. Run the named sweep first when editing a wall, floor or stair, then play the affected journey. A geometric sweep does not evaluate camera views, legibility or real-world access.
+
 ## What can move into navigation
 
 From any reached stop, choose the next destination. The new leg starts at the current feet. The reverse action returns to the preceding stop, and B1 halls offers a direct route back to the Central 2 opening. The same choice is available after closing a shop guide. This tracks the simulated walker only.

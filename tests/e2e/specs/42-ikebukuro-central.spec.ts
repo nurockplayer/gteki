@@ -246,6 +246,58 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   expect(diagnostics.pageErrors).toEqual([]);
 });
 
+// Run on one loaded, paused scene per viewport. A planner-only test cannot
+// see a store wall or rail platform obstructing a previously baked walk.
+test("ikebukuro: sweep every onward journey against the loaded station @phone", async ({ page }) => {
+  const { diagnostics, choose, origin } = await startAtCentral2(page);
+  const ids = new Set(["c_g2"]);
+  for (const tab of ["Trains", "Shopping", "B1 halls", "Exits"]) {
+    await choose.getByRole("button", { name: tab, exact: true }).click();
+    const offered = await choose.locator("button[data-stop]:enabled").evaluateAll(
+      buttons => buttons.map(b => b.getAttribute("data-stop")!));
+    for (const id of offered) ids.add(id);
+  }
+  expect(ids.size).toBe(46);
+  const result = await page.evaluate(stops => {
+    const api = (window as any).__gteki, probe = api.scanProbe();
+    // The incoming grounded height, direction and target all matter. Cache
+    // only identical segments within this scene, never across loads or tiers.
+    const heights = new Map<string, number>();
+    let pairs = 0, peak = 0;
+    for (const from of stops) for (const to of stops) {
+      if (from === to) continue;
+      const leg = probe.centralWalkPlan(from, to);
+      if (!leg || leg.points.length < 2) throw Error(`No walk from ${from} to ${to}`);
+      let a = leg.points[0];
+      for (let i = 1; i < leg.points.length; i++) {
+        const b = leg.points[i];
+        const key = [a.x, a.y, a.z, b.x, b.y, b.z].join();
+        let z = heights.get(key);
+        if (z === undefined) {
+          const samples = probe.explorer.previewWalkLeg(a, [b]);
+          if (!samples) {
+            const edge = leg.route.steps[b.stepIndex]?.edgeId;
+            throw Error(`${from} → ${to} blocked at ${edge}, segment ${i} [${key}]`);
+          }
+          const grounded: number = samples.at(-1)?.z ?? a.z;
+          heights.set(key, grounded);
+          z = grounded;
+        }
+        a = { x: b.x, y: b.y, z };
+      }
+      const drift = Math.abs(a.z - leg.points.at(-1).z);
+      if (!(drift < .18)) throw Error(`${from} → ${to} landed ${drift} m off level`);
+      peak = Math.max(peak, drift);
+      pairs++;
+    }
+    return { tier: api.quality(), pairs, segments: heights.size, maxArrivalDriftM: peak };
+  }, [...ids]);
+  console.log("[ikebukuro-walks]", JSON.stringify(result));
+  expect(result.pairs).toBe(ids.size * (ids.size - 1));
+  expect(await hooks.avatar(page)).toEqual(origin);
+  expect(diagnostics.pageErrors).toEqual([]);
+});
+
 test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall @phone", async ({ page }) => {
   const { diagnostics, choose, action } = await startAtCentral2(page);
   const onward = async (text: string) => {
