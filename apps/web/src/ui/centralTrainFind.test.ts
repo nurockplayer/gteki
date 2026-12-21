@@ -195,6 +195,33 @@ it("recognises a line before or after a destination, including Japanese without 
   expect(hits("JR Yamanote 13")).toEqual([]);
 });
 
+it("keeps short line names usable with a destination or a platform", () => {
+  for (const [name, place, full] of [
+    ["山手", "上野", "Yamanote"], ["埼京", "1", "Saikyo"], ["副都心", "渋谷", "Fukutoshin"],
+    ["東上線", "川越", "Tobu"], ["有楽町", "和光市", "Yurakucho"], ["丸の内", "荻窪", "Marunouchi"],
+    ["湘南新宿", "3番線", "Shonan Shinjuku"], ["西武", "飯能", "Seibu"],
+  ] as const) {
+    const expected = hits(full + " " + place);
+    expect(expected, name).toHaveLength(1);
+    for (const q of [name + " " + place, place + " " + name, name + place]) expect(hits(q), q).toEqual(expected);
+  }
+  expect(hits("Tojo Kawagoe")).toEqual(["TJ01:1,2"]);
+  expect(hits("Yamano Ueno")).toEqual(["JY13:7,8"]);
+  expect(hits("JY 13 Ueno")).toEqual(["JY13:7,8"]);
+  expect(hits("JY13上野")).toEqual(["JY13:7,8"]);
+});
+
+it("round-trips every numbered face under its own code and both displayed line names", () => {
+  for (const { name, code, faces } of lines) for (const face of faces) {
+    if (face.number === null) continue;
+    const n = face.number;
+    for (const query of [code + " " + n, name.en + " " + n, "Platform " + n + " " + name.en,
+      name.ja + n + "番線", n + "番線 " + name.ja]) {
+      expect(hits(query), query).toEqual([code + ":" + n]);
+    }
+  }
+});
+
 it("returns nothing for text the inventories do not contain", () => {
   for (const q of ["Narita", "新幹線", "Tokyo", "zzz", "100", "Exit 35", "池袋駅前"]) expect(codes(q), q).toEqual([]);
 });

@@ -78,33 +78,43 @@ function term(line: TrainLine, q: string, alone = true): TrainMatch {
 
 const found = (m: TrainMatch) => m.whole || m.faces.length + m.signs.length + m.approaches.length > 0;
 
-// Consume complete line and operator names in either order. In particular
+// Consume line and operator names in either order. In particular
 // "Shonan Shinjuku" qualifies a line, but "Shinjuku" alone selects a direction.
 function withoutLine(line: TrainLine, words: string[]) {
   const en = foldTrain(line.name.en), ja = foldTrain(line.name.ja), code = foldTrain(line.code);
-  const aliases = new Set([en, en.replace(/line$/, ""), ja, code, code.replace(/\d+$/, "")]);
   const operator = line.code === "TJ01" || line.code === "SI01" ? ja.slice(0, 2) : "";
-  if (operator) {
-    aliases.add(foldTrain(line.name.en.split(" ")[0]!));
-    aliases.add(operator);
-  } else if (line.approaches.some(a => a.poiId.startsWith("jr-"))) aliases.add("jr");
-  // A Japanese sign need not have spaces around the line name.
+  const jr = line.approaches.some(a => a.poiId.startsWith("jr-"));
+  // A Japanese sign need not have spaces around the line name. Use the
+  // longest form first so that the line suffix does not get left behind.
+  const name = ja.slice(operator.length);
+  const names = [ja, name, ja.replace(/(線|らいん)$/, ""), name.replace(/(線|らいん)$/, "")];
   const rest = words.map(word => {
-    if (aliases.has("jr")) word = word.replace(/^jr(?=[^a-z])/, "");
-    word = word.replace(ja, "");
+    if (jr) word = word.replace(/^jr(?=[^a-z])/, "");
+    if (word.startsWith(code) && !digit(word[code.length])) word = word.slice(code.length);
+    const label = names.find(n => word.includes(n));
+    if (label) word = word.replace(label, "");
     // Keep the operator when it is part of the destination (西武秩父).
     if (operator && word.startsWith(operator) && !line.faces.some(f => inside(foldTrain(f.label.ja), word))) {
       word = word.slice(operator.length);
     }
     return word;
   }).filter(Boolean);
-  for (let i = 0; i < rest.length;) {
-    let end = rest.length;
-    while (end > i && !aliases.has(rest.slice(i, end).join(""))) end--;
-    if (end > i) rest.splice(i, end - i);
-    else i++;
+  // Match a compound name before testing its individual words.
+  for (let i = 0; i < rest.length; i++) {
+    for (let end = Math.min(rest.length, i + 3); end > i + 1; end--) {
+      const part = rest.slice(i, end).join("");
+      if (part === en || part === en.replace(/line$/, "") || part === code) {
+        rest.splice(i, end - i, part);
+        break;
+      }
+    }
   }
-  return rest;
+  // Reuse the single-term matcher for abbreviations and station codes.
+  // A token that also selects platforms remains a direction constraint.
+  return rest.filter(word => {
+    const m = term(line, word, false);
+    return !m.whole || m.faces.length > 0;
+  });
 }
 
 /**
