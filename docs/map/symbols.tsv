@@ -971,9 +971,11 @@ centralHalls	function	apps/web/src/ui/centralWalk.ts
 centralStart	const	apps/web/src/ui/centralWalk.ts
 jrWalkGates	const	apps/web/src/ui/centralWalk.ts
 planCentralWalk	function	apps/web/src/ui/centralWalk.ts
+planPassage	function	apps/web/src/ui/centralWalk.ts
 planSunshineWalk	function	apps/web/src/ui/centralWalk.ts
 sunshineBridge	const	apps/web/src/ui/centralWalk.ts
 sunshineEntry	const	apps/web/src/ui/centralWalk.ts
+sunshineWest	const	apps/web/src/ui/centralWalk.ts
 AriaAttrs	type	apps/web/src/ui/combobox.ts
 COMBO_CLOSED	const	apps/web/src/ui/combobox.ts
 ComboOutcome	interface	apps/web/src/ui/combobox.ts
@@ -2144,9 +2146,12 @@ webSpeechPort	function	stations/ikebukuro/scene/station-sound.ts
 createStreetAmbience	function	stations/ikebukuro/scene/street-ambience.ts
 streetLevel	function	stations/ikebukuro/scene/street-ambience.ts
 addStreetMatte	function	stations/ikebukuro/scene/street-matte.ts
+buildSunshineEntry	function	stations/ikebukuro/scene/sunshine-entry.ts
 buildFountainPlaza	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
 fountainPlazaBundle	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
 fountainPlazaShell	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
+SUNSHINE_GALLERY	const	stations/ikebukuro/scene/sunshine-gallery.ts
+buildSunshineGallery	function	stations/ikebukuro/scene/sunshine-gallery.ts
 buildObservatoryArcade	function	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
 observatoryArcadeBundle	function	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
 observatoryArcadeGuidePaths	function	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
@@ -2154,6 +2159,11 @@ observatoryArcadePlan	function	stations/ikebukuro/scene/sunshine-observatory-arc
 observatoryLanding	const	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
 sunshineGrade	const	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
 sunshinePoint	const	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
+passage	const	stations/ikebukuro/scene/sunshine-passage-plan.ts
+passageMap	function	stations/ikebukuro/scene/sunshine-passage-plan.ts
+passagePlan	function	stations/ikebukuro/scene/sunshine-passage-plan.ts
+buildSunshinePassage	function	stations/ikebukuro/scene/sunshine-passage.ts
+passageCut	function	stations/ikebukuro/scene/sunshine-passage.ts
 STREET_FRONTAGE	const	stations/ikebukuro/scene/sunshine.ts
 buildSunshineScene	function	stations/ikebukuro/scene/sunshine.ts
 sunshineBundle	function	stations/ikebukuro/scene/sunshine.ts

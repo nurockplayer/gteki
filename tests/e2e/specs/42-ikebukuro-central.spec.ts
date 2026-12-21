@@ -497,8 +497,40 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass an
     expect(bridge.y).toBeCloseTo(56.51, 1);
     expect(bridge.z).toBeCloseTo(31.6, 1);
     await expect(page.locator(".exit35-cue")).toContainText("Station side");
-    await expect(next).toBeHidden();
+    await expect(next).toContainText("Preview Sunshine City passage");
+    await next.click();
+    expect(await hooks.avatar(page)).toEqual(bridge);
+    await expect(page.locator(".exit35-note")).toContainText("Simulation");
+    const trace = await page.evaluate(() => {
+      const g = (window as any).__gteki;
+      const positions = [g.avatar()];
+      for (let i = 0; i < 80 && positions.at(-1).x < 515; i++) {
+        g.simulate(1);
+        positions.push(g.avatar());
+      }
+      return positions as { x: number; y: number; z: number }[];
+    });
+    expect(trace.some(p => p.z < 31 && p.z > 28)).toBe(true);
+    expect(trace.at(-1)!.z).toBeCloseTo(27.1, 1);
+    for (const [i,p] of trace.entries()) if (i > 0) {
+      const prev = trace[i-1]!;
+      expect(Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z)).toBeLessThan(3.5);
+    }
+    await page.locator(".exit35-manual").click();
+    const inPassage = await hooks.avatar(page);
     await action.click();
+    expect(await hooks.avatar(page)).toEqual(inPassage);
+    await reach("Back to the overpass");
+    await expect(page.locator(".exit35-cue")).toContainText("West Entrance information");
+    const west = await hooks.avatar(page);
+    expect(west.x).toBeCloseTo(584, 1);
+    expect(west.z).toBeCloseTo(27.1, 1);
+    await action.click();
+    expect(await hooks.avatar(page)).toEqual(west);
+    await reach("Go again");
+    expect(await hooks.avatar(page)).toEqual(bridge);
+    await expect(next).toHaveText("Back to Sunshine 60 St entrance");
+    await next.click();
     expect(await hooks.avatar(page)).toEqual(bridge);
     await hooks.simulate(page, 20);
     expect((await hooks.avatar(page)).x).toBeGreaterThan(325);
@@ -507,7 +539,7 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass an
       const entrance = scene.root.getObjectByName("sunshine-60-entrance-paving");
       return entrance.visible && entrance.parent.visible;
     })).toBe(true);
-    await reach("Go again", 25);
+    await reach("Return to the overpass", 25);
     await expect(page.locator(".exit35-cue")).toContainText("on the left");
     await expect(next).toHaveText("Back to Exit 35");
     const back = await hooks.avatar(page);

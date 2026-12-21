@@ -7,6 +7,8 @@ updated: 2026-10-26 JST
 
 ## What it does
 
+- Ikebukuro B1 west (2026-12-22 JST). `centralWalk.ts` checks the street handoff and plans the passage separately. `exit35Walk.ts` keeps the simulation and works note visible on both legs. Only the preview minimap receives the extra level from `sunshine-passage-plan.ts`.
+
 - Ikebukuro Sunshine 60-dori (2026-12-21 JST). `apps/web/src/ui/centralWalk.ts` checks the full preview edges for the shopping street and clips both directions to the same entrance and station-side stop under the expressway. `app.ts` hands over from the current feet. `exit35Walk.ts` offers the return via the entrance, Exit 35 and Central 2.
 
 - Ikebukuro East five-way (2026-12-21 JST). At Exit 35, `apps/web/src/ui/exit35Walk.ts` offers a separate street preview. `planSunshineWalk` in `apps/web/src/ui/centralWalk.ts` checks the five outdoor links in each direction, trims the displayed walk to the first pair of buildings and sweeps it against the loaded scene. The entrance view is not a public search destination.

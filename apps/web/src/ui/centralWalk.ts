@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { routePolyline, type Router, type RouteProfile } from "@gteki/navigation";
+import { createRouter, routePolyline, type Router, type RouteProfile } from "@gteki/navigation";
+import { passagePlan } from "../../../../stations/ikebukuro/scene/sunshine-passage-plan.ts";
 import type { StationBundle } from "@gteki/schema";
 import type { Explorer } from "../explorer/explorer.ts";
 import type { TenantHit } from "./storeAtlasPanel.ts";
@@ -66,6 +67,41 @@ export const sunshineEntry: CentralStop = {
 export const sunshineBridge: CentralStop = {
   poiId: "sunshine-60-bridge-view", label: { ja: "首都高の高架下", en: "Under the Shuto Expressway" },
 };
+export const sunshineWest: CentralStop = {
+  poiId: "sunshine-west-view", label: { ja: "サンシャインシティ B1 西入口", en: "Sunshine City · B1 West Entrance" },
+};
+
+/** Rehearse a single, unconnected model. The street handoff must still
+ * be permitted under the traveller's actual profile in either direction. */
+export function planPassage(bundle: StationBundle, router: Router, profile: RouteProfile,
+  back: boolean, scene: Pick<Explorer, "previewWalkLeg">) {
+  const ends = ["sunshine-expressway-west", "sunshine-expressway-east"];
+  if (!back) ends.reverse();
+  const unpaid = { ...profile, fare: "unpaid_only" as const };
+  const street = router.route(ends[0]!, ends[1]!, unpaid);
+  if (!street.ok || street.steps.length !== 1 || street.steps[0]!.mode !== "walk" ||
+      street.steps[0]!.waitSeconds || street.crossesFareBoundary !== false) return null;
+  const { b1, nodes, edges } = passagePlan();
+  const model = { ...bundle, station: { ...bundle.station, synthetic: true },
+    nodes, edges, floors: [...bundle.floors, b1], pois: [] };
+  const from = nodes[0]!.id, to = nodes.at(-1)!.id;
+  const route = createRouter(model).route(back ? to : from, back ? from : to, unpaid);
+  if (!route.ok || !route.synthetic || route.steps.length !== edges.length) return null;
+  const path = routePolyline(model, route);
+  if (path.length !== nodes.length) return null;
+  const sampled = scene.previewWalkLeg(path[0]!, path.slice(1));
+  if (!sampled?.length) return null;
+  // A continuous surface overhead must never be mistaken for the B1 floor.
+  const points = [path[0]!, ...sampled];
+  for (const [i, step] of route.steps.entries()) {
+    const end = sampled.findLast(p => p.stepIndex === i), target = path[i + 1]!;
+    if (!end || Math.hypot(end.x-target.x, end.y-target.y, end.z-target.z) > .05) return null;
+    if (step.mode === "escalator") for (const p of sampled) {
+      if (p.stepIndex === i && p.z > 27.15 && p.z < 31.55) p.floorId = step.fromFloorId;
+    }
+  }
+  return { route, points };
+}
 
 export function planSunshineWalk(bundle: StationBundle, router: Router, profile: RouteProfile,
   back: boolean, scene: Pick<Explorer, "previewWalkLeg">, section: "fiveway" | "shops" = "fiveway") {

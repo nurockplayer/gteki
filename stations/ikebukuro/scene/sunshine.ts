@@ -24,6 +24,8 @@ import { buildShopStrip } from "./kit_shop_strip.ts";
 import { LANDMARK_FACADE, LANDMARK_SIGN } from "./landmark-style.ts";
 import { buildObservatoryArcade, observatoryArcadeBundle, observatoryArcadePlan, observatoryLanding, sunshineGrade as grade, sunshinePoint as point } from "./sunshine-observatory-arcade.ts";
 import { buildFountainPlaza, fountainPlazaBundle, fountainPlazaShell } from "./sunshine-fountain-plaza.ts";
+import { buildSunshinePassage, passageCut } from "./sunshine-passage.ts";
+import { passage as passageLayout } from "./sunshine-passage-plan.ts";
 
 type Point = readonly [number, number];
 const stores = [
@@ -432,7 +434,8 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
       // On the return the entrance slabs are in front of the camera
       // all the way from the overpass. Culling them exposes the ground below.
       block.visible = x > 185 && (x < 325 || (x < 510 && Math.abs(z + 11 + (x - 351) * 42/119) < 32));
-      root.visible = (block.visible || (x > 130 && x <= 185 && z > -44 && z < 38)) && contextVisibleAt(y, grade);
+      root.visible = (block.visible || (x > 130 && x <= 185 && z > -44 && z < 38)) &&
+        (contextVisibleAt(y, grade) || passageLayout.byFlight(x,y,z));
       eye.copy(camera.position);
       if (root.visible) crowd.update(dt, elapsed, camera.position);
     },
@@ -748,6 +751,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   });
   // The street backing is visible from the upper atrium and would cover the B1 stage.
   cutRegions(landmarks.getObjectByName("ctx_road_landmark_ring")!, [atriumCut(31)], resources);
+  cutRegions(landmarks.parent ?? landmarks, [passageCut(THREE)], resources);
   layouts.forEach((plan, i) => {
     const site = stores[i]!;
     const [x, z] = doorPoint(site, 0), [nx, nz] = site.outward;
@@ -775,6 +779,9 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const arcade = buildObservatoryArcade(ctx, arcadePlan, tower.height("B1"));
   const lobby = buildSunshineLobby(ctx, tower.height("B1"));
   const fountain = buildFountainPlaza(ctx, point, alpa);
+  const passage = buildSunshinePassage(ctx);
+  scene.root.add(passage.root);
+  passage.root.visible = false;
   // The enclosed plaza is over 650 m from JR. Allow the whole approach
   // (including the arcade and surrounding streets) before showing its interior.
   let showPlaza = true;
@@ -796,9 +803,9 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     labelRangeAt: near35,
     labelFloorsAt: p => near35(p) != null ? streetFloors : scene.labelFloorsAt?.(p) ?? null,
     interactables: [...(scene.interactables ?? []), ...lifts],
-    walkable: [...scene.walkable, street, ...fountain.walkable, ...arcade.walkable, ...interiors.flatMap(interior => interior.walkable)],
-    colliders: [...(scene.colliders ?? []), ...facades, ...fountain.colliders, ...arcade.colliders, lobby.collider, ...interiors.flatMap(interior => interior.colliders)],
-    cameraBlockers: [...(scene.cameraBlockers ?? []), ...fountain.cameraBlockers, ...arcade.cameraBlockers, lobby.collider, ...interiors.flatMap(interior => interior.cameraBlockers)],
+    walkable: [...scene.walkable, street, ...passage.walkable, ...fountain.walkable, ...arcade.walkable, ...interiors.flatMap(interior => interior.walkable)],
+    colliders: [...(scene.colliders ?? []), ...facades, ...passage.colliders, ...fountain.colliders, ...arcade.colliders, lobby.collider, ...interiors.flatMap(interior => interior.colliders)],
+    cameraBlockers: [...(scene.cameraBlockers ?? []), ...passage.cameraBlockers, ...fountain.cameraBlockers, ...arcade.cameraBlockers, lobby.collider, ...interiors.flatMap(interior => interior.cameraBlockers)],
     approach(position) {
       scene.approach?.(position);
       showPlaza = position.distanceToSquared(fountain.root.position) <= 240 ** 2;
@@ -811,14 +818,17 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       showPlaza = true;
       if (fountain.root.visible) fountain.update(dt, elapsed);
       if (camera) {
+        const { x, y, z } = camera.position;
+        passage.root.visible = x > 335 && x < 680 && z > -140 && z < 95 && y < grade+21;
+        passage.daylight.visible = passageLayout.byFlight(x,y,z);
         streetDressing.update(dt, elapsed, camera);
         lobby.update(camera);
-        const { x, y } = camera.position;
         alpaFrontage.visible = x > alpa.stair.x && y >= alpaY && y < grade - 1;
       }
     },
     dispose() {
       disposePortalCuts(resources);
+      passage.dispose();
       fountain.dispose();
       arcade.dispose();
       lobby.dispose();

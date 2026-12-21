@@ -9,7 +9,9 @@ import pois from "../../../../stations/ikebukuro/gteki/pois.json";
 import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
 import { navmeshPaths, previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
-import { centralHalls, jrWalkGates, planCentralWalk, planSunshineWalk, sunshineBridge, sunshineEntry } from "./centralWalk.ts";
+import { centralHalls, jrWalkGates, planCentralWalk, planPassage, planSunshineWalk, sunshineBridge, sunshineEntry, sunshineWest } from "./centralWalk.ts";
+import { passageMap } from "../../../../stations/ikebukuro/scene/sunshine-passage-plan.ts";
+import { currentFloorId } from "./minimapGeometry.ts";
 import { canGuideListing, findTenants, rowTitle } from "./storeAtlasPanel.ts";
 import { loadStoreAtlas } from "../explorer/storeAtlas.ts";
 
@@ -59,6 +61,29 @@ it("hands off on the same feet, stops under the west lip and respects every stre
       expect(planSunshineWalk(bundle, router, { ...profile, extraClosedEdgeIds: [step.edgeId] }, back, scene, "shops")).toBeNull();
     }
     expect(planSunshineWalk(bundle, router, { ...profile, hours: "require_known" }, back, scene, "shops")).toBeNull();
+  }
+});
+
+it("rehearses the B1 passage both ways on a separate model, with the same street handoff and restricted access", () => {
+  const street = planSunshineWalk(bundle, router, profile, false, scene, "shops")!;
+  const out = planPassage(bundle, router, profile, false, scene)!;
+  const xyz = ({ x, y, z }: { x: number; y: number; z: number }) => [x, y, z];
+  expect(xyz(out.points[0]!)).toEqual(xyz(street.points.at(-1)!));
+  expect(out.points.at(-1)).toMatchObject({ x: 584, y: 29, z: 27.1, floorId: "sunshine-passage-b1" });
+  expect(out.route).toMatchObject({ synthetic: true, floorChanges: 1, crossesFareBoundary: false });
+  expect(out.route.steps.filter(s => s.mode === "escalator")).toHaveLength(1);
+  expect(planPassage(bundle, router, profile, true, scene)!.points.map(xyz)).toEqual(out.points.map(xyz).reverse());
+  expect(passageMap(base)).toBe(base);
+  expect(currentFloorId(passageMap(bundle), 27.1, 512, 29)).toBe("sunshine-passage-b1");
+  expect(currentFloorId(passageMap(bundle), 31.6, 512, 29)).toBe("street");
+  expect(bundle.nodes.some(n => out.route.nodeIds.includes(n.id))).toBe(false);
+  expect(plan(sunshineWest.poiId)).toBeNull();
+  for (const back of [true, false]) {
+    expect(planPassage(base, createRouter(base), profile, back, scene)).toBeNull();
+    expect(planPassage(bundle, router, profile, back, { previewWalkLeg: () => null })).toBeNull();
+    for (const p of [{ stepFree: true }, { hours: "require_known" as const }, { avoidModes: ["escalator" as const] },
+      ...[...out.route.steps, street.route.steps.at(-1)!].map(s => ({ extraClosedEdgeIds: [s.edgeId] }))])
+      expect(planPassage(bundle, router, { ...profile, ...p }, back, scene)).toBeNull();
   }
 });
 
