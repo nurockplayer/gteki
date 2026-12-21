@@ -5,7 +5,7 @@ import { hooks, watch } from "../lib/gteki.ts";
 
 test.use({ trace: "off", video: "off" });
 
-async function startAtCentral2(page: Page, tier?: "high" | "low") {
+async function startAtCentral2(page: Page, tier?: "high" | "low", entry: "picker" | "guide" = "picker") {
   const diagnostics = watch(page);
   // The CI desktop screen is 960 × 600, which otherwise picks the phone
   // renderer. Keep that small drawing buffer but exercise the desktop assets.
@@ -22,7 +22,8 @@ async function startAtCentral2(page: Page, tier?: "high" | "low") {
   expect(origin).toMatchObject({ x: -14, y: 70.2 });
   // The same fixed 60 Hz simulation used by QA. No seeks or avatar placement.
   await page.evaluate(() => (window as any).__gteki.holdFrames(true));
-  await open.click();
+  if (entry === "guide") await page.getByRole("button", { name: "Guide to Exit 35" }).click();
+  else await open.click();
   return { diagnostics, choose, origin, action: page.locator(".exit35-action") };
 }
 
@@ -430,11 +431,19 @@ test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP an
     throw Error("No visible commuter to test camera clearance");
   });
   expect(visibility).toEqual([false, true]);
+  expect(diagnostics.pageErrors).toEqual([]);
+});
+
+// A fresh load exercises the opening shortcut and gives the free walk its own
+// timeout, independent of the exhaustive pair sweep on software-rendered CI.
+test("ikebukuro: walk onto Green-dori and return to the Exit 35 stairs @phone", async ({ page }, info) => {
+  const { diagnostics, action } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high", "guide");
+  const arrived = "Return to Central 2";
+  for (let i = 0; i < 14 && await action.textContent() !== arrived; i++) await hooks.simulate(page, 10);
+  await expect(action).toHaveText(arrived);
+  await expect(page.locator(".exit35-cue")).toContainText("Top of the stairs");
+  expect((await hooks.avatar(page)).z).toBeCloseTo(31.27, 1);
   await test.step("Leave 35 on foot and recognise the entrance on the way back", async () => {
-    await page.locator(".exit35-more").click();
-    await choose.getByRole("button", { name: "Exits" }).click();
-    await choose.locator('[data-stop="exit-35"]').click();
-    await onward("Back to previous stop");
     await page.locator(".exit35-close").click();
     const street = await page.evaluate(async () => {
       const g = (window as any).__gteki, scene = g.scanProbe().explorer.stationScene;

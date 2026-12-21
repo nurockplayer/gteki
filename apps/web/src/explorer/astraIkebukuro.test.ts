@@ -165,7 +165,7 @@ describe("Ikebukuro street slice 6 (#2231)", () => {
       const paint = tris(mesh(root, "astra-ikb-street-kerbs"));
       const onPavement = (p: THREE.Vector3) => {
         const x = p.x - 154, z = p.z + 18.5, o = .792 * x + .611 * z, l = .611 * x - .792 * z;
-        return o > 0 && o < 53 && l > -5.2 && l < 11.6;
+        return o > 0 && o < 76 && l > -5.2 && l < 11.6;
       };
       expect(paint.filter(t => samples(t).some(onPavement))).toHaveLength(0);
       restore();
