@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { hooks, watch } from "../lib/gteki.ts";
 
 test.use({ trace: "off", video: "off" });
@@ -248,10 +248,9 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
 
 // Run on one loaded, paused scene per viewport. A planner-only test cannot
 // see a store wall or rail platform obstructing a previously baked walk.
-test("ikebukuro: sweep every onward journey against the loaded station @phone", async ({ page }) => {
-  const { diagnostics, choose, origin } = await startAtCentral2(page);
+async function sweepOnwardWalks(page: Page, choose: Locator) {
   const ids = new Set(["c_g2"]);
-  for (const tab of ["Trains", "Shopping", "B1 halls", "Exits"]) {
+  for (const tab of ["Shopping", "B1 halls", "Exits", "Trains"]) {
     await choose.getByRole("button", { name: tab, exact: true }).click();
     const offered = await choose.locator("button[data-stop]:enabled").evaluateAll(
       buttons => buttons.map(b => b.getAttribute("data-stop")!));
@@ -294,17 +293,33 @@ test("ikebukuro: sweep every onward journey against the loaded station @phone", 
   }, [...ids]);
   console.log("[ikebukuro-walks]", JSON.stringify(result));
   expect(result.pairs).toBe(ids.size * (ids.size - 1));
-  expect(await hooks.avatar(page)).toEqual(origin);
-  expect(diagnostics.pageErrors).toEqual([]);
-});
+}
 
-test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall @phone", async ({ page }) => {
-  const { diagnostics, choose, action } = await startAtCentral2(page);
+test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP and the East Exit hall @phone", async ({ page }) => {
+  const { diagnostics, choose, action, origin } = await startAtCentral2(page);
+  await test.step("Sweep enabled stops and return to Trains without moving", async () => {
+    await sweepOnwardWalks(page, choose);
+    expect(await hooks.avatar(page)).toEqual(origin);
+  });
   const onward = async (text: string) => {
     for (let i = 0; i < 14 && await action.textContent() !== text; i++) await hooks.simulate(page, 10);
     await expect(action).toHaveText(text);
   };
-  await choose.locator('[data-line="JY13"] summary').click();
+  const train = choose.locator(".cp-train-find input");
+  await train.fill("Platform 13");
+  await expect(choose.locator("[data-line]")).toHaveCount(0);
+  await train.fill("中央通路西改札");
+  await expect(choose.locator('[data-line="M25"]')).toBeVisible();
+  await expect(choose.locator("[data-stop]")).toHaveCount(0);
+  await train.fill("Central Gate 1");
+  await expect(choose.locator('[data-line="TJ01"] .cp-match')).toContainText("中央1改札口");
+  await expect(choose.locator('[data-stop="tobu-central-gate-2"]')).toHaveCount(0);
+  await train.press("Escape");
+  await expect(choose.locator("[data-line]")).toHaveCount(8);
+  await train.fill("ＪＹ１３");
+  await expect(train).toBeFocused();
+  await expect(choose.locator("[data-line]")).toHaveCount(1);
+  await expect(choose.locator('[data-line="JY13"]')).toContainText("Ticket required");
   await choose.locator('[data-stop="jr-platform-6"]').click();
   await onward("Return to Central 2");
   const platform = await hooks.avatar(page);
@@ -319,6 +334,12 @@ test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall
   await hooks.simulate(page, 34 / 12);
   expect((await hooks.avatar(page)).z).toBeCloseTo(platform.z, 1);
   await expect(page.locator('.poi-label[data-poi^="exit-"]:visible')).toHaveCount(0);
+  // Northbound on the JR deck the route turns east toward the stairs.
+  // The turn must yield to the stair instruction before the descent.
+  await hooks.simulate(page, 7);
+  await expect(page.locator(".exit35-cue")).toContainText("Turn right");
+  await hooks.simulate(page, 9);
+  await expect(page.locator(".exit35-cue")).toContainText("stairs down");
   await onward("Back to previous stop");
   await expect(page.locator(".exit35-cue")).toContainText("Top of the stairs");
   await expect(page.locator(".exit35-note")).toContainText("re-enter JR");
