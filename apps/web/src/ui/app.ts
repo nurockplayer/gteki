@@ -4135,7 +4135,15 @@ export class App {
       : undefined;
     (window as unknown as { __gteki: unknown }).__gteki = {
       version: "gteki.web/0.1",
-      scanProbe: () => ({ explorer: this.explorer, castAll, prepareRayTrees, ...(sceneQuery && { sceneQuery }) }),
+      scanProbe: () => ({ explorer: this.explorer, castAll, prepareRayTrees, ...(sceneQuery && {
+        sceneQuery,
+        centralExitPath: (id: string, back: boolean) => {
+          const { loaded, router } = this.s;
+          if (loaded?.key !== "ikebukuro" || !router || !this.stationReady ||
+              !loaded.bundle.pois.some(p => p.id === id && p.category === "exit")) return null;
+          return planCentralWalk(loaded.bundle, router, this.profile(), id, back, this.explorer)?.points ?? null;
+        },
+      }) }),
       ...(sceneQuery && { sceneQuery: { player: sceneQuery.player, pick: sceneQuery.pick, near: sceneQuery.near } }),
       stations: () => this.s.entries.map((e) => ({ key: e.key, label: e.label, synthetic: e.synthetic })),
       openStation: (key: string) => { const e = this.s.entries.find((x) => x.key === key); return e ? this.openStation(e) : Promise.reject(new Error(`no station ${key}`)); },
