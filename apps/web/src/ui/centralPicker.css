@@ -21,6 +21,19 @@
 .cp-find { min-width: 0; width: 100%; flex-shrink: 0; color: #fff; color-scheme: dark; background: #071420; border: 1px solid #647786; border-radius: 11px; padding: 11px; font: inherit; font-size: 16px; margin: 0 0 9px; }
 .cp-find::placeholder { color: #b3c5d1; font-size: 14px; }
 .cp-count:empty { display: none; }
+.cp-train-find { position: relative; flex-shrink: 0; }
+.cp-train-find .cp-find { padding-right: 50px; }
+.cp-train-find .cp-find::-webkit-search-cancel-button { display: none; }
+.central-picker .cp-clear { position: absolute; top: 0; right: 0; width: 46px; height: 46px; padding: 0; text-align: center; font-size: 20px; color: #dbe8f1; background: transparent; border: 0; }
+.central-picker .cp-clear[hidden] { display: none; }
+.cp-name { display: flex; flex-direction: column; min-width: 0; }
+.cp-why { font-size: 12px; line-height: 1.35; color: #c2ea86; overflow-wrap: anywhere; }
+.central-picker .cp-narrowed { font-size: 12px; }
+.cp-signs .cp-match span { color: #c2ea86; font-weight: 700; }
+.cp-none { padding: 4px 3px 0; }
+.cp-tries { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.central-picker .cp-try { padding: 0 14px; color: #f6fcff; background: #1d3546; border: 1px solid #ffffff2e; border-radius: 22px; }
+.central-picker .cp-all { display: block; width: 100%; padding: 0 12px; text-align: center; font-weight: 600; color: #132716; background: #c2ea86; border: 0; border-radius: 11px; }
 .central-picker .cp-hit, .central-picker .cp-more { display: block; width: 100%; background: transparent; border: 0; border-radius: 0; border-bottom: 1px solid #ffffff24; color: #f7fcff; padding: 12px 6px; overflow-wrap: anywhere; }
 .central-picker .cp-hit:hover, .central-picker .cp-hit:focus-visible { background: #233745; }
 .cp-hit small { display: block; margin-top: 3px; color: #c0d2df; font-size: 13px; }

@@ -952,6 +952,13 @@ CATEGORY_ORDER	const	apps/web/src/ui/categoryFilter.ts
 categoriesIn	function	apps/web/src/ui/categoryFilter.ts
 fitCentralExit	function	apps/web/src/ui/centralExitPaths.ts
 centralPicker	function	apps/web/src/ui/centralPicker.ts
+TrainMatch	type	apps/web/src/ui/centralTrainFind.ts
+findTrains	function	apps/web/src/ui/centralTrainFind.ts
+foldTrain	function	apps/web/src/ui/centralTrainFind.ts
+CentralTurn	type	apps/web/src/ui/centralTurns.ts
+centralTurns	function	apps/web/src/ui/centralTurns.ts
+turnAhead	function	apps/web/src/ui/centralTurns.ts
+turnText	function	apps/web/src/ui/centralTurns.ts
 CentralStop	type	apps/web/src/ui/centralWalk.ts
 centralHalls	function	apps/web/src/ui/centralWalk.ts
 centralStart	const	apps/web/src/ui/centralWalk.ts

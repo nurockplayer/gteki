@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { hooks, watch } from "../lib/gteki.ts";
 
 test.use({ trace: "off", video: "off" });
 
-async function startAtCentral2(page: Page) {
+async function startAtCentral2(page: Page, tier?: "high" | "low") {
   const diagnostics = watch(page);
+  // The CI desktop screen is 960 × 600, which otherwise picks the phone
+  // renderer. Keep that small drawing buffer but exercise the desktop assets.
+  if (tier === "high") await page.addInitScript(() => {
+    Object.defineProperty(screen, "width", { get: () => 1280 });
+    Object.defineProperty(screen, "height", { get: () => 720 });
+  });
   await page.goto("/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1");
   const open = page.locator(".central-open"), choose = page.locator(".central-picker");
   await expect(open).toBeVisible({ timeout: 150_000 });
   await expect(page.locator(".boot-card")).toBeHidden({ timeout: 90_000 });
+  if (tier) expect(await hooks.quality(page)).toBe(tier);
   const origin = await hooks.avatar(page);
   expect(origin).toMatchObject({ x: -14, y: 70.2 });
   // The same fixed 60 Hz simulation used by QA. No seeks or avatar placement.
@@ -246,13 +253,103 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   expect(diagnostics.pageErrors).toEqual([]);
 });
 
-test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall @phone", async ({ page }) => {
-  const { diagnostics, choose, action } = await startAtCentral2(page);
+// Run on one loaded, paused scene per viewport. A planner-only test cannot
+// see a store wall or rail platform obstructing a previously baked walk.
+async function sweepOnwardWalks(page: Page, choose: Locator) {
+  const ids = new Set(["c_g2"]);
+  for (const tab of ["Shopping", "B1 halls", "Exits", "Trains"]) {
+    await choose.getByRole("button", { name: tab, exact: true }).click();
+    const offered = await choose.locator("button[data-stop]:enabled").evaluateAll(
+      buttons => buttons.map(b => b.getAttribute("data-stop")!));
+    for (const id of offered) ids.add(id);
+  }
+  expect(ids.size).toBe(46);
+  const result = await page.evaluate(stops => {
+    const api = (window as any).__gteki, probe = api.scanProbe();
+    // The incoming grounded height, direction and target all matter. Cache
+    // only identical segments within this scene, never across loads or tiers.
+    const heights = new Map<string, number>();
+    let pairs = 0, peak = 0, along = 0;
+    for (const from of stops) for (const to of stops) {
+      if (from === to) continue;
+      const leg = probe.centralWalkPlan(from, to);
+      if (!leg || leg.points.length < 2) throw Error(`No walk from ${from} to ${to}`);
+      let a = leg.points[0];
+      for (let i = 1; i < leg.points.length; i++) {
+        const b = leg.points[i], plannedZ = leg.points[i - 1].z;
+        const key = [a.x, a.y, a.z, plannedZ, b.x, b.y, b.z].join();
+        let z = heights.get(key);
+        if (z === undefined) {
+          const samples = probe.explorer.previewWalkLeg(a, [b]);
+          if (!samples) {
+            const edge = leg.route.steps[b.stepIndex]?.edgeId;
+            throw Error(`${from} → ${to} blocked at ${edge}, segment ${i} [${key}]`);
+          }
+          // A wrong floor can disappear at the next landing. Compare each
+          // quarter-metre sample with the authored segment, including stairs.
+          for (let j = 0; j < samples.length; j++) {
+            const expected = plannedZ + (b.z - plannedZ) * (j + 1) / samples.length;
+            const drift = Math.abs(samples[j].z - expected);
+            if (!(drift < .18)) throw Error(`${from} → ${to} off level by ${drift} m at segment ${i}, sample ${j} [${key}]`);
+            along = Math.max(along, drift);
+          }
+          const grounded: number = samples.at(-1)?.z ?? a.z;
+          heights.set(key, grounded);
+          z = grounded;
+        }
+        a = { x: b.x, y: b.y, z };
+      }
+      const drift = Math.abs(a.z - leg.points.at(-1).z);
+      if (!(drift < .18)) throw Error(`${from} → ${to} landed ${drift} m off level`);
+      peak = Math.max(peak, drift);
+      pairs++;
+    }
+    return { tier: api.quality(), pairs, segments: heights.size, maxPathDriftM: along, maxArrivalDriftM: peak };
+  }, [...ids]);
+  console.log("[ikebukuro-walks]", JSON.stringify(result));
+  expect(result.pairs).toBe(ids.size * (ids.size - 1));
+}
+
+test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP and the East Exit hall @phone", async ({ page }, info) => {
+  const { diagnostics, choose, action, origin } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high");
+  await test.step("Sweep enabled stops and return to Trains without moving", async () => {
+    await sweepOnwardWalks(page, choose);
+    expect(await hooks.avatar(page)).toEqual(origin);
+  });
   const onward = async (text: string) => {
     for (let i = 0; i < 14 && await action.textContent() !== text; i++) await hooks.simulate(page, 10);
     await expect(action).toHaveText(text);
   };
-  await choose.locator('[data-line="JY13"] summary').click();
+  const train = choose.locator(".cp-train-find input");
+  await train.fill("Platform 13");
+  await expect(choose.locator("[data-line]")).toHaveCount(0);
+  await train.press("Enter");
+  await expect(choose.locator(".cp-try").first()).toBeFocused();
+  await expect(train).toHaveValue("Platform 13");
+  await train.fill("中央通路西改札");
+  await expect(choose.locator('[data-line="M25"]')).toBeVisible();
+  await expect(choose.locator("[data-stop]")).toHaveCount(0);
+  await train.fill("Central Gate 1");
+  await expect(choose.locator('[data-line="TJ01"] .cp-match')).toContainText("中央1改札口");
+  await expect(choose.locator('[data-stop="tobu-central-gate-2"]')).toHaveCount(0);
+  await train.fill("Tobu Central 1");
+  await expect(choose.locator(".cp-match")).toContainText("中央1改札口");
+  await expect(choose.locator("[data-stop]")).toHaveCount(0);
+  await train.fill("JR Yamanote Ueno");
+  await expect(choose.locator("[data-ticket]")).toHaveCount(2);
+  await expect(choose.locator('[data-stop="jr-platform-7"]')).toBeVisible();
+  await train.fill("山手線内回り");
+  await expect(choose.locator("[data-ticket]")).toHaveCount(2);
+  await expect(choose.locator('[data-stop="jr-platform-5"]')).toBeVisible();
+  await train.press("Escape");
+  await expect(choose.locator("[data-line]")).toHaveCount(8);
+  await train.fill("ＪＹ１３");
+  await expect(train).toBeFocused();
+  await expect(choose.locator("[data-line]")).toHaveCount(1);
+  await expect(choose.locator('[data-line="JY13"]')).toContainText("Ticket required");
+  await train.press("Enter");
+  await expect(choose.locator('[data-line="JY13"] summary')).toBeFocused();
+  await expect(choose.locator('[data-line="JY13"][open]')).toBeVisible();
   await choose.locator('[data-stop="jr-platform-6"]').click();
   await onward("Return to Central 2");
   const platform = await hooks.avatar(page);
@@ -267,6 +364,12 @@ test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall
   await hooks.simulate(page, 34 / 12);
   expect((await hooks.avatar(page)).z).toBeCloseTo(platform.z, 1);
   await expect(page.locator('.poi-label[data-poi^="exit-"]:visible')).toHaveCount(0);
+  // Northbound on the JR deck the route turns east toward the stairs.
+  // The turn must yield to the stair instruction before the descent.
+  await hooks.simulate(page, 7);
+  await expect(page.locator(".exit35-cue")).toContainText("Turn right");
+  await hooks.simulate(page, 9);
+  await expect(page.locator(".exit35-cue")).toContainText("stairs down");
   await onward("Back to previous stop");
   await expect(page.locator(".exit35-cue")).toContainText("Top of the stairs");
   await expect(page.locator(".exit35-note")).toContainText("re-enter JR");

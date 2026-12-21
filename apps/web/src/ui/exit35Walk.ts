@@ -1,5 +1,6 @@
 import type { PolylinePoint, RouteResult } from "@gteki/navigation";
 import { centralStart, jrWalkGates, type CentralStop } from "./centralWalk.ts";
+import { centralTurns, turnAhead, turnText, type CentralTurn } from "./centralTurns.ts";
 import type { TenantHit } from "./storeAtlasPanel.ts";
 import type { Explorer } from "../explorer/explorer.ts";
 import { guidePaceSpans } from "../explorer/guidePace.ts";
@@ -59,6 +60,10 @@ export class Exit35Walk {
   private last = "";
   private leg: Leg;
   private meters: number[];
+  private turns: CentralTurn[];
+  /** Metres left when the walker last made headway, to notice someone walking back along the line. */
+  private mark = Infinity;
+  private backwards = false;
   private note = element("small", "exit35-note");
 
   constructor(private root: HTMLElement, private explorer: Explorer, leg: Leg,
@@ -68,6 +73,7 @@ export class Exit35Walk {
     private origin: CentralStop = centralStart) {
     this.leg = leg;
     this.meters = remaining(leg.points);
+    this.turns = centralTurns(leg.points, leg.route.steps, this.meters);
     this.cue.setAttribute("role", "status");
     this.close.textContent = "×";
     this.card.append(this.label, this.close, this.cue, this.meter, this.note, this.action, this.manual, this.more, this.onward);
@@ -85,6 +91,8 @@ export class Exit35Walk {
         if (!path) { this.update(); return; }
         this.leg = reverse;
         this.meters = remaining(reverse.points);
+        this.turns = centralTurns(reverse.points, reverse.route.steps, this.meters);
+        this.mark = Infinity;
         this.back = !this.back;
         this.arrived = false;
         this.trail = [];
@@ -156,12 +164,18 @@ export class Exit35Walk {
     const ja = this.lang() === "ja", paused = this.explorer.guidePaused;
     const step = route.steps[point.stepIndex];
     const off = gap > 1.5;
-    const meters = Math.ceil(distance(point, points[index]!) + this.meters[index]!);
+    const left = distance(point, points[index]!) + this.meters[index]!, meters = Math.ceil(left);
+    // Left and right only hold in the direction of the leg. Off it, the nearest point can jump either way.
+    if (off) { this.mark = Infinity; this.backwards = false; }
+    else if (left < this.mark - .5) { this.mark = left; this.backwards = false; }
+    else if (left > this.mark + 1.5) { this.mark = left; this.backwards = true; }
+    const corner = off || this.backwards ? undefined : turnAhead(this.turns, left);
+    const turn = corner && turnText(corner, left, ja);
     // The graph includes the approach hall in the Exit 35 stair edge.
     // Keep the cue on the actual flight and its immediate approach.
     const exitFlight = step?.toNodeId === "x35" || step?.fromNodeId === "x35";
     const stairs = step?.mode === "stairs" && (!exitFlight || point.z > 26.9 || (step.toNodeId === "x35" && meters <= 16));
-    const key = [ja, walking, paused, this.arrived, this.back, this.error, off, stairs, meters, point.stepIndex].join();
+    const key = [ja, walking, paused, this.arrived, this.back, this.error, off, stairs, meters, point.stepIndex, turn].join();
     if (this.last === key) return;
     this.last = key;
     const target = this.destination, dest = target.label[this.lang()];
@@ -192,6 +206,7 @@ export class Exit35Walk {
       : off ? (ja ? "ルートを外れました" : "Off route · retrace your steps")
       : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")
       : step?.mode === "gate" ? (ja ? "JR 改札 · 乗車券が必要です" : "JR gates · Ticket required")
+      : turn ? turn
       : target.hall && !ticket && !route.steps.some(s => s.mode === "stairs") ? (ja ? "地下1階の案内線に沿って進む" : "B1 · " + target.label.ja)
       : this.stop ? (ja ? "案内線に沿って進む" : "Follow the highlighted path")
       : this.back ? (ja ? "B1 · 中央通路へ" : "B1 · Follow the line to Central Passage")

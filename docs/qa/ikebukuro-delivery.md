@@ -10,6 +10,18 @@ Updated 2026-12-21 JST. Begin at `?station=ikebukuro&next=1&lang=en`. Maintain o
 
 Every lane hands back the exact scope, tests run, evidence, uncertainties and remaining work. Start the draft PR while development continues. The public PR runs root, GIS, licensing and desktop and phone browser checks. Review the latest head before merging. After deployment compare the production version with the merge commit and exercise the release URL. Never publish credentials, scratch logs or licensed raw imagery.
 
+### Shorten the feedback loop
+
+Start route cues and destination search from the same main commit in separate worktrees. The cue owner changes the walking card and its tests. The search owner changes the picker and its tests. One integrator owns the browser journey, generated map and release. Each handoff includes a failing example, a passing example and one change that would shorten the next cycle. Combine the two features before the last full run so both exercise the same browser build. Use an independent reviewer who wrote neither change.
+
+Give each owner the relevant test file and a type check in the brief. For this pair of changes, run `pnpm exec vitest run apps/web/src/ui/centralTrainFind.test.ts apps/web/src/ui/centralTurns.test.ts apps/web/src/ui/ikebukuroTrips.test.ts` and `pnpm typecheck` in the test container. On a snapshot without Git metadata, pass the source commit in `GITHUB_SHA` for the web build. Keep the worktree clean when recording a candidate. A tool installation failure calls for checking the runner log before making a product change.
+
+The root test checks fares and endpoints across all ordered pairs. The browser test in `tests/e2e/specs/42-ikebukuro-central.spec.ts` collects enabled stops from the picker, adds the opening pose and checks each direction against the loaded scene. It reuses a sweep only for the same start, incoming height, planned heights and destination in that frozen scene. Inspect the `[ikebukuro-walks]` line for the renderer tier, pair count, distinct segments and maximum height differences along the path and at the landing. A failure identifies the endpoints and segment. Select `--grep 'sweep onward'` to run that check and the platform 6 journey together without loading a second station.
+
+CI runs the Central 2 journeys in parallel. Look for the desktop sweep on high in `ikebukuro-overview` and the phone sweep on low in `ikebukuro-central-phone`. Each checks the actual tier before measuring the scene. The first journey still exercises the default quality on each device. A geometric sweep does not evaluate camera views, legibility or real-world access. Use a GPU for visual checks and performance measurements.
+
+Before handoff, check a pair of nearby names with different permissions. For example, search for `Tobu Central 1` and verify that the button toward Central 2 is absent. Repeat with the operator omitted and with the number after “Gate”. Press Enter on a single match and on an empty result. Focus may move, but the query and route must not change. Use the same cases in the independent review.
+
 ## What can move into navigation
 
 From any reached stop, choose the next destination. The new leg starts at the current feet. The reverse action returns to the preceding stop, and B1 halls offers a direct route back to the Central 2 opening. The same choice is available after closing a shop guide. This tracks the simulated walker only.

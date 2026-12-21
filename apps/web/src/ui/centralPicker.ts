@@ -4,6 +4,7 @@ import type { StationBundle } from "@gteki/schema";
 import type { Lang } from "../i18n.ts";
 import { centralHalls, centralStart, type CentralStop } from "./centralWalk.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
+import { findTrains, type TrainMatch } from "./centralTrainFind.ts";
 import { atlasText, atlasZone, canGuideListing, findTenants, foldQuery, rowTitle, type TenantHit } from "./storeAtlasPanel.ts";
 import "./centralPicker.css";
 
@@ -49,6 +50,20 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   number.spellcheck = false;
   number.placeholder = t("出口番号で検索　例 35、20c、C4", "Find an exit · 35, 20c, C4");
   number.setAttribute("aria-label", number.placeholder);
+  // Trains: one box for line names, station codes, directions, gate names and platform numbers.
+  const rail = el("input", "cp-find");
+  rail.type = "search";
+  rail.maxLength = 100;
+  rail.autocomplete = "off";
+  rail.spellcheck = false;
+  rail.enterKeyHint = "search";
+  rail.placeholder = t("路線・行き先・番線　例 JY13、上野、5", "Line, place or platform · JY13, Ueno, 5");
+  rail.setAttribute("aria-label", t("路線名・駅番号・行き先・改札名・番線で電車を探す",
+    "Find a train by line, station code, destination, gate name or platform number"));
+  const railBox = el("div", "cp-train-find"), railClear = el("button", "cp-clear", "×");
+  railClear.type = "button";
+  railClear.setAttribute("aria-label", t("検索を消して全路線を表示", "Clear search and show all lines"));
+  railBox.append(rail, railClear);
   const count = el("p", "cp-count");
   count.setAttribute("role", "status");
   const home = origin.poiId === centralStart.poiId;
@@ -65,7 +80,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   const unavailable = (to: CentralStop) => to.poiId === origin.poiId ? t("現在地", "You are here")
     : t("往復経路なし", "No round trip available");
   const walk = (to: CentralStop, paid = false) => {
-    const b = el("button", "cp-go", to.label[lang] + "  →");
+    const b = el("button", "cp-go", to.label[lang] + "\u00a0→");
     b.dataset.stop = to.poiId;
     if (paid) b.dataset.ticket = "true";
     if (distance(to) == null) {
@@ -79,14 +94,19 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
     };
     return b;
   };
-  const row = (name: string, sub: string, code?: string) => {
+  const row = (name: string, sub: string, code?: string, why = "") => {
     const d = el("details", "cp-row"), label = el("summary", "");
     d.name = "ikb-destination";
     if (code) {
       d.dataset.line = code;
       label.append(el("span", "cp-code", code));
     }
-    label.append(el("strong", "", name), el("small", "", sub));
+    const title = el("strong", "", name);
+    if (why) {
+      const box = el("span", "cp-name");
+      box.append(title, el("span", "cp-why", why));
+      label.append(box, el("small", "", sub));
+    } else label.append(title, el("small", "", sub));
     d.append(label);
     list.append(d);
     d.ontoggle = () => {
@@ -103,8 +123,8 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
     list.replaceChildren();
     list.scrollTop = 0;
     status.textContent = "";
-    const input = tab === exit ? number : retail ? search : null;
-    for (const box of [search, number]) if (box !== input) box.remove();
+    const input = tab === exit ? number : retail ? search : tab === train ? railBox : null;
+    for (const box of [search, number, railBox]) if (box !== input) box.remove();
     if (input && !input.isConnected) tabs.after(input);
     count.textContent = "";
     if (tab === hall) {
@@ -224,9 +244,52 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
         for (const a of approaches) d.append(walk({ ...a, store: { name, id } }));
       }
     } else {
-      for (const { code, name, faces, approaches, signs } of lines) {
+      const matches = findTrains(lines, rail.value);
+      railClear.hidden = !rail.value;
+      const reset = (focus: () => void) => {
+        rail.value = "";
+        show(train);
+        focus();
+      };
+      railClear.onclick = () => reset(() => rail.focus());
+      if (matches) {
+        const n = matches.length, faces = matches.reduce((sum, m) => sum + m.faces.length, 0);
+        count.textContent = !n ? t("一致する電車がありません。", "No trains match.")
+          : t(`${n}路線`, `${n} ${n === 1 ? "line" : "lines"}`) + (faces ? t(` · ${faces}ホームが一致`,
+            ` · ${faces} matching ${faces === 1 ? "platform" : "platforms"}`) : t("が一致", n === 1 ? " matches" : " match"));
+      }
+      if (matches && !matches.length) {
+        const help = el("div", "cp-none");
+        help.append(el("p", "", t("路線名、駅番号、行き先、改札名、番線の数字で探せます。例：",
+          "Try a line name, a station code, a destination, a gate name or a platform number. For example:")));
+        const tries = el("div", "cp-tries");
+        for (const [ja, en] of [["JY13", "JY13"], ["新宿", "Shinjuku"], ["丸ノ内線", "Marunouchi"], ["5番線", "Platform 5"]] as const) {
+          const again = el("button", "cp-try", t(ja, en));
+          again.onclick = () => {
+            rail.value = t(ja, en);
+            show(train);
+            list.querySelector<HTMLElement>("summary")?.focus();
+          };
+          tries.append(again);
+        }
+        const all = el("button", "cp-all", t(`検索を消して全${lines.length}路線を表示`, `Clear search · show all ${lines.length} lines`));
+        all.onclick = () => reset(() => list.querySelector<HTMLElement>("summary")?.focus());
+        help.append(tries, all);
+        list.append(help);
+        return;
+      }
+      const shown: TrainMatch[] = matches ?? lines.map(line => ({ line, whole: true, faces: [], signs: [], approaches: [] }));
+      for (const m of shown) {
+        const { code, name, faces, signs } = m.line;
+        // An unlocated gate sign must not offer a walk toward a different gate.
+        const approaches = m.signs.length || m.approaches.length ? m.approaches : m.line.approaches;
         const paid = faces.some(f => f.poiId);
-        const d = row(name[lang], paid ? t("改札内", "Ticketed") : t("案内図", "Guide"), code);
+        // Say what matched when it was not the line itself, in both languages for a gate sign.
+        const part = m.faces.length ? m.faces : m.whole ? [] : [...m.signs, ...m.approaches];
+        const why = part.slice(0, 2).map(p => "label" in p ? p.label[lang] : lang === "en" && p.en ? p.ja + " " + p.en : p.ja)
+          .join(" / ") + (part.length > 2 ? ` +${part.length - 2}` : "");
+        const d = row(name[lang], paid ? t("改札内", "Ticketed") : t("案内図", "Guide"), code, why);
+        if (matches?.length === 1) d.open = true;
         if (paid) d.append(el("p", "", t("要乗車券 · 改札内は参考配置です。", "Ticket required · Illustrative layout inside JR gates.")));
         else d.append(el("p", "", t("ホームまでの経路は未確認です。", "Routes to these platforms are unverified.")));
         if (code === "M25" || code === "Y09" || code === "F09" || code === "SI01" || code === "TJ01") {
@@ -243,14 +306,17 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
           };
           d.append(visit);
         }
-        for (const f of faces) d.append(f.poiId ? walk({ poiId: f.poiId, label: f.label }, true) : el("div", "cp-face", f.label[lang]));
+        const some = m.faces.length > 0 && m.faces.length < faces.length;
+        for (const f of some ? m.faces : faces) d.append(f.poiId ? walk({ poiId: f.poiId, label: f.label }, true) : el("div", "cp-face", f.label[lang]));
+        if (some) d.append(el("p", "cp-narrowed", t(`一致する${m.faces.length}ホームのみ表示（全${faces.length}ホーム）。検索を消すとすべて表示します。`,
+          `Showing ${m.faces.length} of ${faces.length} platforms. Clear the search to see them all.`)));
         if (approaches.length) d.append(el("p", "", t("改札外の経路", "Outside the gates")));
         for (const a of approaches) d.append(walk(a));
         if (signs.length) {
           const group = el("ul", "cp-signs");
           d.append(el("p", "", t("改札名の照合用 · 経路未確認", "Match the gate signs · No route verified")), group);
           for (const sign of signs) {
-            const item = el("li", ""), ja = el("span", "", sign.ja);
+            const item = el("li", m.signs.includes(sign) ? "cp-match" : ""), ja = el("span", "", sign.ja);
             ja.lang = "ja";
             item.append(ja);
             if (lang === "en" && sign.en) item.append(el("small", "", sign.en));
@@ -261,9 +327,14 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
     }
   };
   for (const button of sections) button.onclick = () => show(button);
-  for (const [box, tab] of [[search, shop], [number, exit]] as const) {
+  for (const [box, tab] of [[search, shop], [number, exit], [rail, train]] as const) {
     box.oninput = () => { if (box.isConnected) show(tab); };
     box.onkeydown = e => {
+      // Enter moves to the first result, which also puts a phone keyboard away.
+      if (box === rail && e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        list.querySelector<HTMLElement>("summary, .cp-try")?.focus();
+      }
       if (e.key === "Escape" && box.value && !e.isComposing) {
         e.preventDefault();
         box.value = "";
