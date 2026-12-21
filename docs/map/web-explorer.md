@@ -5,6 +5,8 @@ updated: 2026-11-08 JST
 ---
 # Web explorer (3D station view)
 
+Sunshine 60-dori (2026-12-21 JST) · `apps/web/src/explorer/astraIkebukuroStreet.ts` fits `astraSun60Shops.ts` and `astraSun60Vision.ts` to the filler runs, with `astraSun60Bridge.ts` in the existing frontage batch. `astraFiveway.ts` shades the road below the deck. `stations/ikebukuro/scene/exit35-walkers.ts` supplies the two shopping street loops on each side of the bend to `sunshine.ts`. These decorations have no routing or collision role.
+
 Ikebukuro East five-way (2026-12-21 JST) · `apps/web/src/explorer/astraFiveway.ts` paints the western part of the existing Sunshine slab at the crossing. `stations/ikebukuro/scene/sunshine.ts` keeps the signal housings, guard rails and pedestrians in the street batches. `exit35-walkers.ts` separates the crossing loop from the arrival and the first block. `stations/ikebukuro/scene/fiveway-corners.ts` fits one atlas to the upper café and opposite corner. See `docs/qa/ikebukuro-delivery.md` for the reference photos and the limits of the reconstruction.
 
 ## What it does

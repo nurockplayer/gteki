@@ -14,7 +14,7 @@ import floorData from "../data/depato-floors.json";
 import { contextVisibleAt, createContextMaterial } from "./context.ts";
 import { buildCrowd, buildShopkeepers } from "./crowd.ts";
 import { buildExit35Street } from "./exit35-street.ts";
-import { fivewayWalkers, greenWalkers } from "./exit35-walkers.ts";
+import { fivewayWalkers, greenWalkers, sun60Walkers } from "./exit35-walkers.ts";
 import { buildFivewayCorners } from "./fiveway-corners.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
@@ -420,15 +420,18 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   for (const part of [...furnitureParts, ...pavingParts]) part.dispose();
 
   const { pedestrians, crossing } = fivewayWalkers(grade, yaw);
+  const eye = new THREE.Vector3();
   const crowd = buildCrowd(THREE, [], (x, y, z) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z })),
-    0, env ?? null, {}, "midday", [], contactShadow(0.38, 0.36), [...pedestrians, ...greenWalkers(), ...crossing]);
+    0, env ?? null, {}, "midday", [], contactShadow(0.38, 0.36), [...pedestrians, ...greenWalkers(), ...crossing, ...sun60Walkers(grade, eye)]);
   root.add(crowd.group);
   return {
     root,
     update(dt: number, elapsed: number, camera: Camera) {
       const { x, y, z } = camera.position;
       block.visible = x > 185 && x < 325;
-      root.visible = (block.visible || (x > 130 && x <= 185 && z > -44 && z < 38)) && contextVisibleAt(y, grade);
+      root.visible = (block.visible || (x > 130 && x <= 185 && z > -44 && z < 38) ||
+        (x >= 325 && x < 510 && Math.abs(z + 11 + (x - 351) * 42/119) < 32)) && contextVisibleAt(y, grade);
+      eye.copy(camera.position);
       if (root.visible) crowd.update(dt, elapsed, camera.position);
     },
     dispose() {
@@ -692,14 +695,16 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const corners = buildFivewayCorners(THREE, low);
   const streetFloors = new Set(["street"]);
   // Walking back, labels across the tracks used to sit directly over the "35" sign.
-  // Keep distant labels off the two corner buildings and the crossing.
+  // Keep distant labels off the corner buildings and the shopping street.
   const near35 = (p: Vector3) => {
     if (p.y <= 31.15 || p.y >= 31.8) return null;
     const dx = p.x - 154, dz = p.z + 18.5;
     const along = .792 * dx + .611 * dz;
     if (along >= -.5 && along <= 53 && Math.abs(.611 * dx - .792 * dz) <= 3.2) return along + 15;
     if (p.x >= 192 && p.x <= 221 && Math.abs(p.z - 12 - (p.x - 195) * 15/23) < 4 ||
-        p.x >= 215 && p.x <= 264 && Math.abs(p.z - 24 + (p.x - 231) * 7/24) < 4.5) return 68;
+        p.x >= 215 && p.x <= 351 && Math.abs(p.z - 24 + (p.x - 231) * 7/24) < 4.5 ||
+        p.x > 351 && p.x <= 470 && Math.abs(p.z + 11 + (p.x - 351) * 42/119) < 4.5 ||
+        p.x > 470 && p.x <= 481 && Math.abs(p.z + 53 + (p.x - 470) / 3) < 4.5) return 68;
     return null;
   };
   const streetDressing = buildStreetDressing(ctx, scene.generatedMeshEnvMap);

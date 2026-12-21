@@ -13,6 +13,9 @@
 import * as THREE from "three";
 import { astraNoiseGLSL } from "./astraSkin.ts";
 import { exit35PavingGLSL } from "./astraExit35Paving.ts";
+import { sun60Bridge } from "./astraSun60Bridge.ts";
+import { sun60Shops, type Sun60Run } from "./astraSun60Shops.ts";
+import { sun60Vision } from "./astraSun60Vision.ts";
 import { paintFiveway } from "./astraFiveway.ts";
 
 /** Sunshine 60-dori's walk grade (sunshine-observatory-arcade.ts sunshineGrade). */
@@ -546,7 +549,7 @@ function sunshineFront(walks: Batch, frontage: Batch) {
  * both sides (skipped wherever the context already has a building) and the expressway deck the walk passes under
  * before Sunshine City. `paved` takes the block's paving material: seed 0 inner slabs, 1 outer slabs.
  */
-function corridor(paved: Batch, frontage: Batch, occupied: (x: number, z: number) => boolean) {
+function corridor(paved: Batch, frontage: Batch, preview: boolean, occupied: (x: number, z: number) => boolean) {
   const line = CORRIDOR.map(([x, z]) => new THREE.Vector2(x, z));
   const inner = new THREE.Color(0xdcd9d4), outer = new THREE.Color(0xffffff), drain = new THREE.Color(0xa79f93);
   ribbon(paved, line, -BLOCK.drain, BLOCK.drain, GRADE + 0.004, inner, fromBlockEnd);
@@ -562,7 +565,7 @@ function corridor(paved: Batch, frontage: Batch, occupied: (x: number, z: number
     const ab = b.clone().sub(a), t = THREE.MathUtils.clamp(p.clone().sub(a).dot(ab) / ab.lengthSq(), 0, 1);
     return a.clone().addScaledVector(ab, t).distanceTo(p);
   }));
-  let buildings = 0;
+  const runs: Sun60Run[] = [];
   for (const [i, [a, b]] of segments.entries()) {
     // The walk passes under the expressway on the last segment: the deck, not shops.
     if (i === segments.length - 1) continue;
@@ -580,7 +583,7 @@ function corridor(paved: Batch, frontage: Batch, occupied: (x: number, z: number
         const clear = corners.every((p) => distToLine(p) > FRONTAGE - 0.3) && distToLine(centre) > FRONTAGE;
         if (clear && ![...corners, centre].some((p) => occupied(p.x, p.y))) {
           frontage.prism(corners, GRADE - 0.3, GRADE + height, new THREE.Color(BODIES[Math.floor(rand() * BODIES.length)]!), rand());
-          buildings++;
+          runs.push({ a: s0, b: s1, side, height });
         }
         d += width + gap;
       }
@@ -588,20 +591,60 @@ function corridor(paved: Batch, frontage: Batch, occupied: (x: number, z: number
   }
   // Shuto Route 5 over the last segment: a deck across the street on two pier rows clear of the walk.
   const [ea, eb] = segments[segments.length - 1]!;
-  const mid = ea.clone().lerp(eb, 0.5), u = eb.clone().sub(ea).normalize(), across = new THREE.Vector2(-u.y, u.x);
-  const deck = (along: number, half: number, width: number, y0: number, y1: number) => {
-    const c = mid.clone().addScaledVector(u, along);
-    const corners = [c.clone().addScaledVector(u, -width / 2).addScaledVector(across, -half), c.clone().addScaledVector(u, width / 2).addScaledVector(across, -half),
-      c.clone().addScaledVector(u, width / 2).addScaledVector(across, half), c.clone().addScaledVector(u, -width / 2).addScaledVector(across, half)];
-    frontage.prism(corners, y0, y1, new THREE.Color(0x9a958d), -1);
-  };
-  deck(0, 45, 22, GRADE + 9.5, GRADE + 11.2);
-  for (const along of [-13, 13]) for (const off of [-24, -12, 12, 24]) {
-    const c = mid.clone().addScaledVector(u, along).addScaledVector(across, off);
-    frontage.prism([new THREE.Vector2(-0.9, -0.9), new THREE.Vector2(0.9, -0.9), new THREE.Vector2(0.9, 0.9), new THREE.Vector2(-0.9, 0.9)].map((p) => p.add(c)),
-      GRADE - 0.3, GRADE + 9.5, new THREE.Color(0x8f8a83), -1);
+  sun60Bridge(frontage, ea, eb, GRADE);
+  if (preview) {
+    const mid = ea.clone().lerp(eb, .5), axis = eb.clone().sub(ea).normalize(), n = new THREE.Vector2(-axis.y, axis.x);
+    const point = (a: number, v: number) => mid.clone().addScaledVector(axis, a).addScaledVector(n, v);
+    const slab = (a: number, v: number) => {
+      const p = point(a, v);
+      return new THREE.Vector3(p.x, GRADE + PAVE, p.y);
+    };
+    // Extend the under-deck road surface to each pier row. The portion
+    // across the walk uses the corridor slab itself (paintFiveway).
+    for (const side of [-1, 1]) {
+      const v = side * FRONTAGE, end = side * 45;
+      paved.quad(slab(-10,v), slab(10,v), slab(10,end), slab(-10,end), outer);
+      for (const a of [-8.45, 8.45]) {
+        for (let i = 0; i <= 18; i++) {
+          const o = side * (6 + i * 2);
+          frontage.prism([point(a-.045,o-.045),point(a+.045,o-.045),point(a+.045,o+.045),point(a-.045,o+.045)],
+            GRADE, GRADE+.89, new THREE.Color(0xb6b2a4), -1);
+        }
+        for (const h of [.4,.8]) {
+          const o = side * 6, e = side * 42;
+          frontage.prism([point(a-.04,o),point(a+.04,o),point(a+.04,e),point(a-.04,e)],
+            GRADE+h, GRADE+h+.07, new THREE.Color(0xd9d9cf), -1);
+        }
+      }
+    }
+    // Distant, unnamed infill behind the elevated road. Leave the bend
+    // onto the next walk unobstructed. No doorway or implied through route.
+    for (const [z, w, h, seed] of [[-111,17,29,.16],[-93,12,38,.68],[-80,21,21,.81],[-58,15,30,.43],[-42,17,22,.19]] as const) {
+      const corners = [[517,z],[525,z],[525,z+w],[517,z+w]].map(([x,y]) => new THREE.Vector2(x,y));
+      if (!corners.some(p => occupied(p.x,p.y))) {
+        frontage.prism(corners, GRADE-.7, GRADE+h, new THREE.Color(0xb3afab), seed);
+      }
+    }
+    for (const [a,b] of segments.slice(0,-1)) {
+      const u = b.clone().sub(a).normalize(), n = new THREE.Vector2(-u.y,u.x);
+      for (const side of [-1,1]) for (let d = 12; d < a.distanceTo(b) - 4; d += 19) {
+        const c = a.clone().addScaledVector(u,d).addScaledVector(n,side * 6.13);
+        const post = (r: number, y: number, h: number, color: THREE.Color) => {
+          const corners = Array.from({ length: 8 }, (_, i) => c.clone().add(new THREE.Vector2(r*Math.cos(i*Math.PI/4), r*Math.sin(i*Math.PI/4))));
+          frontage.prism(corners, GRADE+y, GRADE+y+h, color, -1);
+        };
+        const bronze = new THREE.Color(0x424645);
+        post(.185,0,.24,bronze);
+        post(.115,.23,.8,bronze);
+        post(.075,1,3.75,bronze);
+        post(.28,4.72,.12,bronze);
+        post(.25,4.84,.51,new THREE.Color(3.5,2.4,1.35));
+        post(.33,5.35,.08,bronze);
+        post(.18,5.43,.09,bronze);
+      }
+    }
   }
-  return buildings;
+  return runs;
 }
 
 /**
@@ -704,7 +747,16 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
     return new Float32Array(keep);
   });
   const footprintAt = planIndex(near, 6);
-  const built = corridor(paved, frontage, (x, z) => footprintAt(x, z) !== null);
+  const runs = corridor(paved, frontage, exit35, (x, z) => footprintAt(x, z) !== null);
+  const extra: Array<{ mesh: THREE.Mesh; dispose(): void }> = [];
+  if (exit35 && typeof document !== "undefined") {
+    const corner = runs.filter(r => r.side > 0 && r.a.x > 432);
+    const vision = sun60Vision(frontage, corner, GRADE);
+    const shops = sun60Shops(vision ? runs.filter(r => !corner.includes(r)) : runs, GRADE, FRONTAGE);
+    if (vision) extra.push(vision);
+    if (shops) extra.push(shops);
+    for (const art of extra) context.add(art.mesh);
+  }
   sunshineCrossing(road, walks, paint);
   const sunshine = sunshineFront(walks, frontage);
   const corridorPaving = slabs[0] ? paved.mesh(slabs[0], "astra-ikb-street-60dori-paving") : null;
@@ -728,8 +780,9 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
   ].filter((m): m is THREE.Mesh => m !== null);
   for (const mesh of added) context.add(mesh);
 
-  root.userData.astraIkbStreet = { roads: roads.length, kerbs, buildings: built, ...sunshine, draws: added.length };
+  root.userData.astraIkbStreet = { roads: roads.length, kerbs, buildings: runs.length, ...sunshine, draws: added.length + extra.length };
   return () => {
+    for (const art of extra) art.dispose();
     for (const mesh of added) { mesh.removeFromParent(); mesh.geometry.dispose(); }
     restoreCrossing?.();
     unswap?.();

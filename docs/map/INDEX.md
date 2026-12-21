@@ -46,6 +46,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - godot: Godot HQ client fed by exported GLB + sidecar snapshots; routes/searches by calling the TS CLIs. `src/*.test.ts` runs in root vitest, the GDScript suites in `packages/godot/tests/` run in no CI · `packages/godot/` · [[pkg-godot]]
 
 ### Stations (`stations/`)
+- Ikebukuro Sunshine 60-dori (2026-12-21 JST) · Shopping street from the five-way entrance to the station side of the expressway and back · [[web-ui]], [[web-explorer]], `docs/qa/ikebukuro-delivery.md`
 - Ikebukuro East five-way (2026-12-21 JST) · Exit 35 preview continuation to the Sunshine 60-dori entrance, corner buildings and crossing · [[web-ui]], [[web-explorer]], `docs/qa/ikebukuro-delivery.md`
 - Shared acoustic zones (2026-12-06 JST) · reverb profiles, spatial crossfades and emitter gain in `stations/shared/acoustic-zones.ts`.
 - Department-store interiors: reusable footprint/floor/entrance generator, near-store instanced kit and Ikebukuro B1/1F next preview · `stations/ikebukuro/scene/depato/` · [[depato-interior]] (2026-11-22 JST)

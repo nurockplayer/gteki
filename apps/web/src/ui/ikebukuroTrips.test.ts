@@ -9,7 +9,7 @@ import pois from "../../../../stations/ikebukuro/gteki/pois.json";
 import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
 import { navmeshPaths, previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
-import { centralHalls, jrWalkGates, planCentralWalk, planSunshineWalk, sunshineEntry } from "./centralWalk.ts";
+import { centralHalls, jrWalkGates, planCentralWalk, planSunshineWalk, sunshineBridge, sunshineEntry } from "./centralWalk.ts";
 import { canGuideListing, findTenants, rowTitle } from "./storeAtlasPanel.ts";
 import { loadStoreAtlas } from "../explorer/storeAtlas.ts";
 
@@ -41,6 +41,24 @@ it("stops beyond the five-way crossing and retraces the same preview street with
       expect(planSunshineWalk(bundle, router, { ...profile, extraClosedEdgeIds: [step.edgeId] }, back, scene)).toBeNull();
     }
     expect(planSunshineWalk(bundle, router, { ...profile, hours: "require_known" }, back, scene)).toBeNull();
+  }
+});
+
+it("hands off on the same feet, stops under the west lip and respects every street restriction on return", () => {
+  const entry = planSunshineWalk(bundle, router, profile, false, scene)!.points.at(-1)!;
+  const out = planSunshineWalk(bundle, router, profile, false, scene, "shops")!;
+  const xyz = ({ x, y, z }: { x: number; y: number; z: number }) => [x, y, z];
+  expect(out.points.map(xyz)).toEqual([xyz(entry), [351, 11, 31.6], [470, 53, 31.6], [480.53, 56.51, 31.6]]);
+  expect(out.route.profile.fare).toBe("unpaid_only");
+  expect(planSunshineWalk(bundle, router, profile, true, scene, "shops")!.points.map(xyz)).toEqual(out.points.map(xyz).reverse());
+  expect(plan(sunshineBridge.poiId)).toBeNull();
+  for (const back of [true, false]) {
+    expect(planSunshineWalk(base, createRouter(base), profile, back, scene, "shops")).toBeNull();
+    expect(planSunshineWalk(bundle, router, profile, back, { previewWalkLeg: () => null }, "shops")).toBeNull();
+    for (const step of out.route.steps) {
+      expect(planSunshineWalk(bundle, router, { ...profile, extraClosedEdgeIds: [step.edgeId] }, back, scene, "shops")).toBeNull();
+    }
+    expect(planSunshineWalk(bundle, router, { ...profile, hours: "require_known" }, back, scene, "shops")).toBeNull();
   }
 });
 

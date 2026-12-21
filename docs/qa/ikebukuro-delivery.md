@@ -46,6 +46,18 @@ The [Sunshine City access photos and map](https://sunshinecity.jp/file/official/
 
 The preview uses the same unpaid links from x35. The node at renderer (231, 24) is still in the crossing. The displayed walk ends one fifth along the next link at (255, 17), within the first block. Both directions require a permitted route and continuous ground. The street scene is illustrative. The stripe count, signal housings, façades, interior lighting, waiting areas and simulated people are inferred. The lights do not show a live phase. This adds no shop access, measured kerb positions, step-free claim or new graph link.
 
+## Sunshine 60-dori to the Shuto Expressway (2026-12-21 JST)
+
+At the entrance choose **Continue to the overpass**. Walk freely or use the guide. Take over at the bend and rejoin. Look for the screen on the right, then stop under the near edge of the elevated road. Return via the entrance, Exit 35 and Central 2. Check the side of the corner landmark on the way back. The Japanese and English cues end before the road. This preview gives no instruction to cross or to descend.
+
+Evidence consulted 2026-12-21 JST
+
+- [Sunshine City's directions](https://sunshinecity.jp/information/access_train.html) identify the large Sunshine Vision screen on the right. The [photo sequence and map](https://sunshinecity.jp/file/official/barrierfree/access.html) show the screen, blue lettering and the approach. A point where a photo was taken cannot establish a building corner or a kerb.
+- [Nitori's store directory](https://shop.nitori-net.jp/nitori/spot/detail?code=0000005754) identifies the Sunshine 60-dori location. The [walking photographs](https://tabidan.tokyo/ikebukuro-station-to-sunshine/) help place the shop in relation to the screen. The old Tokyu Hands signage in the access photos is historical.
+- The [shopping street listing](https://omise.info/street/31ec6411ec594569) places the end of the street at the intersection under the elevated expressway. Deck dimensions, piers, lights, kerbs, unnamed building fronts, the exact screen and shop positions, display artwork and passer-by movements are illustrative. No third-party photo, video or artwork is included.
+
+The entrance at renderer (255, 17) and the stop at (480.53, −56.51) are cuts along existing preview links at the authored 31.6 m grade. The latter is 27% of the way from the west to east expressway nodes, about 1.55 m inside the modelled deck. It is neither a surveyed waiting area nor an access point. Check the entire links in both directions for policy and the displayed section against the scene before starting. Keep the public graph, fare boundaries, hours, accessibility and POIs unchanged.
+
 ## What can move into navigation
 
 From any reached stop, choose the next destination. The new leg starts at the current feet. The reverse action returns to the preceding stop, and B1 halls offers a direct route back to the Central 2 opening. The same choice is available after closing a shop guide. This tracks the simulated walker only.

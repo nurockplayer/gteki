@@ -1,7 +1,7 @@
 import fs, { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { glbPrimitivePlugin } from "@gteki/scene-api";
 import { sunshineGrade, sunshinePoint } from "../../../../stations/ikebukuro/scene/sunshine-observatory-arcade.ts";
 import { gatePlacements, mergeByMaterial, visibleParts, type KitGraph, type KitManifest } from "../../../../stations/ikebukuro/scene/kit.ts";
@@ -145,6 +145,37 @@ describe("Ikebukuro street slice 6 (#2231)", () => {
   const site = (x: number, z: number) => [-0.55 * (x - 592) + 0.835 * (z + 19), 0.835 * (x - 592) + 0.55 * (z + 19)] as const;
 
   for (const quality of ["low", "high"] as const) {
+    it(`fits the screen to the right bank of real filler runs and releases both street atlases (${quality})`, async () => {
+      const root = await streetRoot(quality);
+      const marker = new THREE.Group();
+      marker.name = "ikebukuro-x35-street";
+      root.getObjectByName("street-context")!.add(marker);
+      const ink = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
+      vi.stubGlobal("document", { createElement: () => ({ getContext: () => ink }) });
+      try {
+        const undo = dressIkebukuroStreet(root)!;
+        const vision = mesh(root, "sun60-vision"), shops = mesh(root, "astra-sun60-shops");
+        expect(root.userData.astraIkbStreet.draws).toBe(7);
+        expect(shops.geometry.index!.count / 3).toBeLessThan(20000);
+        const pos = vision.geometry.attributes.position!;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i), z = pos.getZ(i);
+          const right = ((x-470)*42 + (z+53)*119) / Math.hypot(119,42);
+          expect(right).toBeGreaterThan(6.9);
+          expect(right).toBeLessThan(9);
+          expect(x).toBeGreaterThan(432);
+          expect(x).toBeLessThan(474);
+        }
+        const release = vi.fn();
+        (vision.material as THREE.MeshBasicMaterial).map!.addEventListener("dispose", release);
+        (shops.material as THREE.ShaderMaterial).uniforms.map!.value.addEventListener("dispose", release);
+        undo();
+        expect(release).toHaveBeenCalledTimes(2);
+        expect(vision.parent).toBeNull();
+        expect(shops.parent).toBeNull();
+      } finally { vi.unstubAllGlobals(); }
+    });
+
     it(`continues the preview pavement onto the 35 landing, never the stair flight (${quality})`, async () => {
       const root = await streetRoot(quality);
       const road = ctxRoads(root)[0]!, original = road.material;

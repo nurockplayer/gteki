@@ -1,5 +1,5 @@
 import type { PolylinePoint, RouteResult } from "@gteki/navigation";
-import { centralStart, jrWalkGates, sunshineEntry, type CentralStop } from "./centralWalk.ts";
+import { centralStart, jrWalkGates, sunshineBridge, sunshineEntry, type CentralStop } from "./centralWalk.ts";
 import { centralTurns, turnAhead, turnText, type CentralTurn } from "./centralTurns.ts";
 import type { TenantHit } from "./storeAtlasPanel.ts";
 import type { Explorer } from "../explorer/explorer.ts";
@@ -78,8 +78,10 @@ export class Exit35Walk {
     this.close.textContent = "×";
     this.card.append(this.label, this.close, this.cue, this.meter, this.note, this.action, this.manual, this.more, this.onward);
     this.onward.onclick = () => {
-      if (this.location?.poiId === "exit-35" && !this.location.store) {
-        proceed?.(this.stop === sunshineEntry ? centralStart : sunshineEntry);
+      if (this.location === sunshineEntry) {
+        proceed?.(this.stop === sunshineBridge ? exit35 : sunshineBridge);
+      } else if (this.location?.poiId === "exit-35" && !this.location.store) {
+        proceed?.(this.stop === sunshineEntry || this.origin === sunshineEntry ? centralStart : sunshineEntry);
       } else pick(this.onward);
     };
     this.more.onclick = () => {
@@ -187,8 +189,12 @@ export class Exit35Walk {
     const ticket = route.profile.fare === "ticketed";
     const gate = jrWalkGates.get(route.steps.find(s => s.mode === "gate")?.edgeId ?? "");
     const shop = target.store;
-    const street = this.stop === sunshineEntry;
-    const arrival = target === sunshineEntry ? (ja ? "入口に到着 · 右手2階にミルキーウェイ" : "At the entrance · Milky Way upstairs on the right")
+    const shops = this.stop === sunshineBridge;
+    const street = this.stop === sunshineEntry || this.origin === sunshineEntry;
+    const atEntry = target === sunshineEntry;
+    const arrival = target === sunshineBridge ? (ja ? "高架下の駅側に到着 · 案内はここまで" : "Station side of the overpass · Guide ends here")
+      : atEntry && shops ? (ja ? "入口に到着 · 左手2階にミルキーウェイ" : "At the entrance · Milky Way upstairs on the left")
+      : atEntry ? (ja ? "入口に到着 · 右手2階にミルキーウェイ" : "At the entrance · Milky Way upstairs on the right")
       : target.poiId.startsWith("jr-platform-") ? (ja ? "ホームに到着 · 参考配置" : "Platform · Illustrative layout")
       : shop ? (ja ? "駅構内の案内はここまで · " : "Station guidance ends here · ") + shop.name[this.lang()]
       : target.isp ? (ja ? "B1 · 階段下。池袋ショッピングパークの天井看板を確認" : "B1 stair foot · Look for the overhead 池袋ショッピングパーク sign")
@@ -215,12 +221,16 @@ export class Exit35Walk {
       : street && walking && this.backwards ? (ja ? "目的地から離れています" : "Moving away from your destination")
       : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")
       : step?.mode === "gate" ? (ja ? "JR 改札 · 乗車券が必要です" : "JR gates · Ticket required")
+      : shops && this.back ? (ja ? "60通りを東口五差路の方へ" : "Follow Sunshine 60 St toward the five-way crossing")
+      : shops && meters <= 27 ? (ja ? "高架下の手前側まで · 道路は渡りません" : "Stop on this side · Do not cross the road")
+      : shops && meters <= 95 ? (ja ? "右手のサンシャインビジョンが目印" : "Look for Sunshine Vision on the right")
+      : shops ? (ja ? "サンシャイン60通りを高架の方へ" : "Follow Sunshine 60 St toward the overpass")
       : turn ? (street ? "東口五差路 · " + turn : turn)
-      : street && !this.back && step?.toNodeId === "sunshine-green-street-turn"
+      : atEntry && step?.toNodeId === "sunshine-green-street-turn"
         ? (ja ? "東口五差路 · 左斜め前が60通り" : "At 東口五差路 · Sunshine 60 St is diagonally left")
-      : street && !this.back && (step?.fromNodeId === "sunshine-green-street-turn" || step?.fromNodeId === "sunshine-60-street")
+      : atEntry && (step?.fromNodeId === "sunshine-green-street-turn" || step?.fromNodeId === "sunshine-60-street")
         ? (ja ? "そのまま直進 · 左手にゼッテリア" : "Straight ahead · ZETTERIA on the left")
-      : street && !this.back ? (ja ? "グリーン大通りを最初の信号へ" : "Follow Green-dori to the first lights")
+      : atEntry ? (ja ? "グリーン大通りを最初の信号へ" : "Follow Green-dori to the first lights")
       : street ? (ja ? "35番出口の黄色い看板へ" : "Look for the yellow Exit 35 sign")
       : target.hall && !ticket && !route.steps.some(s => s.mode === "stairs") ? (ja ? "地下1階の案内線に沿って進む" : "B1 · " + target.label.ja)
       : this.stop ? (ja ? "案内線に沿って進む" : "Follow the highlighted path")
@@ -236,17 +246,20 @@ export class Exit35Walk {
       : walking && !this.arrived
       ? (matchMedia("(pointer: coarse)").matches ? tips.hintTouch : tips.hintKeys)
       : (ja ? "経路プレビュー · 通行時間未確認" : "Route preview · Access hours unverified");
-    this.action.textContent = this.arrived ? (this.back ? this.stop ? (ja ? "もう一度" : "Go again") : (ja ? "再び35番出口へ" : "Go to Exit 35")
-      : street ? (ja ? "35番出口に戻る" : "Back to Exit 35")
+    const back35 = ja ? "35番出口に戻る" : "Back to Exit 35";
+    this.action.textContent = this.arrived ? (this.origin === sunshineEntry && !this.back ? (ja ? "60通り入口に戻る" : "Back to Sunshine 60 St entrance")
+      : atEntry && !shops ? back35
+      : this.back ? this.stop ? (ja ? "もう一度" : "Go again") : (ja ? "再び35番出口へ" : "Go to Exit 35")
       : this.origin.poiId === centralStart.poiId ? (ja ? "中央2改札に戻る" : "Return to Central 2")
       : (ja ? "前の地点に戻る" : "Back to previous stop"))
       : walking ? (off ? (ja ? "ルートに戻る" : "Guide me back") : (ja ? "案内開始" : "Guide me"))
       : paused ? (ja ? "再開" : "Resume") : (ja ? "一時停止" : "Pause");
-    this.more.hidden = !this.arrived || target === sunshineEntry;
+    this.more.hidden = !this.arrived || atEntry || target === sunshineBridge;
     const at35 = target.poiId === "exit-35" && !shop && this.explorer.previewNext;
-    this.onward.hidden = !this.arrived || !(shop || at35);
+    this.onward.hidden = !this.arrived || !(shop || at35 || atEntry);
     const next = ja ? "次の目的地" : "Next destination";
-    this.onward.textContent = !at35 ? next : street ? (ja ? "中央2改札に戻る" : "Return to Central 2")
+    this.onward.textContent = atEntry ? (shops ? back35 : (ja ? "首都高の高架下へ →" : "Continue to the overpass →"))
+      : !at35 ? next : street ? (ja ? "中央2改札に戻る" : "Return to Central 2")
       : (ja ? "サンシャイン60通り入口へ →" : "Continue to Sunshine 60 St →");
     this.more.textContent = shop ? (ja ? "フロアガイド" : "Floor guide")
       : target.poiId === centralStart.poiId ? (ja ? "電車・お店・出口" : "Trains · Shops · Exits") : next;
