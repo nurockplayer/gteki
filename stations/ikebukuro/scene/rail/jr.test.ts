@@ -399,6 +399,34 @@ it("routes g_jr_n to all eight faces across the North threshold once, then on pa
   }
 });
 
+it("limits the JR label floor to the four loaded decks, excluding the tracks, stairs and B1", async () => {
+  stubCanvas();
+  const bundle = stationBundle();
+  const ctx = { THREE, bundle, enuToRenderer: ({ x, y, z }) => [x, z, -y] } as SceneContext;
+  const scene = await buildRailScene(ctx, () => ({ root: new THREE.Group(), walkable: [], dispose() {} }));
+  try {
+    const at = (x: number, north: number, height = 32.21) => new THREE.Vector3(x, height, -north);
+    const here = at(-13.65, 65);
+    expect(scene.labelFloorAt?.(here)).toBeNull();
+    const loaded = new Promise<void>(resolve => { ctx.mountChunk = () => resolve(); });
+    scene.approach!(here);
+    await loaded;
+    for (const platform of jr.platforms) {
+      const p = bundle.nodes.find(n => n.id === platform.id)!.position;
+      expect(scene.labelFloorAt?.(at(p.x, p.y, p.z!)), platform.id).toBe("jr-1f");
+    }
+    expect(scene.labelFloorAt?.(at(-9, 65))).toBeNull();
+    expect(scene.labelFloorAt?.(at(-14, 70.2, 27.91))).toBeNull();
+    expect(scene.labelFloorAt?.(at(-14, 105))).toBeNull();
+    const flight = bundle.edges.find(e => e.mode === "stairs" && e.id.startsWith("rail:jr:") &&
+      e.geometry?.some(p => p.z === 32.21) && e.geometry.some(p => p.z! < 32))!.geometry!;
+    const a = flight[0]!, b = flight.at(-1)!;
+    expect(scene.labelFloorAt?.(at((a.x + b.x) / 2, (a.y + b.y) / 2))).toBeNull();
+  } finally {
+    scene.dispose();
+  }
+});
+
 it("mounts on the surveyed North alias with no eager patch on the public concourse", async () => {
   const bundle = stationBundle(), root = new THREE.Group(), dispose = vi.fn();
   const ctx = { THREE, bundle, enuToRenderer: ({ x, y, z }) => [x, z, -y] } as SceneContext;

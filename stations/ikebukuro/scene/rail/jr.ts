@@ -726,6 +726,19 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
 
   return {
     root, walkable, colliders,
+    labelFloorAt(position: Vector3) {
+      // The platforms and unrelated street exits share the same height band.
+      // Use the actual island footprints, leaving tracks and open wells unclassified.
+      if (Math.abs(position.y - height) > 0.08) return null;
+      const x = position.x, y = -position.z;
+      for (const island of riderIslands) {
+        if (x < island.left || x > island.right || y < island.south || y > island.north) continue;
+        const inWell = island.wells.some(w => Math.abs(x - w.x) < w.width / 2 &&
+          y > Math.min(w.low, w.high) && y < Math.max(w.low, w.high));
+        if (!inWell) return "jr-1f";
+      }
+      return null;
+    },
     update(dt: number, elapsed: number, camera?: Camera) {
       detail?.update(elapsed);
       riders.update(dt, elapsed, camera);

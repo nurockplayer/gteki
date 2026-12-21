@@ -231,6 +231,7 @@ function deforming(mesh: THREE.Mesh): boolean {
 
 interface PoiLabel {
   poiId: string;
+  floorId: string | null;
   connectorNodeIds: readonly string[];
   obj: CSS2DObject;
   /** Floor height under the label (renderer Y). */
@@ -3315,7 +3316,7 @@ export class Explorer {
       obj.position.y += LABEL_LIFT;
       this.poiGroup.add(obj);
       const modeledEnd = poi.notes?.some(note => note.at === "modeled_end") ?? false;
-      this.poiLabels.push({ poiId: poi.id, connectorNodeIds: poi.connectorNodeIds, obj, groundY: at.y, selected: isSelected, modeledEnd, occluded: wasOccluded.get(poi.id) ?? "none", state: "shown", decluttered: false, reshownUntil: null, klass: labelClass(isSelected, poi.category), routable: Boolean(node), size: null, measureTries: 0, identityHidden: false, identityOffsetY: 0 });
+      this.poiLabels.push({ poiId: poi.id, floorId: node?.floorId ?? poi.floorId ?? null, connectorNodeIds: poi.connectorNodeIds, obj, groundY: at.y, selected: isSelected, modeledEnd, occluded: wasOccluded.get(poi.id) ?? "none", state: "shown", decluttered: false, reshownUntil: null, klass: labelClass(isSelected, poi.category), routable: Boolean(node), size: null, measureTries: 0, identityHidden: false, identityOffsetY: 0 });
     }
     this.poiGroup.updateMatrixWorld(true);
     this.identityLabelsDirty = true;
@@ -3441,6 +3442,7 @@ export class Explorer {
     const now = performance.now();
     const overview = this.mode === "overview";
     const focusY = overview ? null : this.pos.y;
+    const focusFloor = overview ? null : this.stationScene?.labelFloorAt?.(this.pos);
     const interval = this.labelSweepDirty ? LABEL_MOVING_RECHECK_MS : LABEL_RECHECK_MS;
     const recheck = modeChanged || (overview && camMoved) || (!this.labelSweep.pending && now - this.labelSweepDoneAt >= interval);
     if (recheck) {
@@ -3461,7 +3463,7 @@ export class Explorer {
         const l = labels[this.labelSweep.take(labels.length)]!;
         if (l.selected) { l.occluded = "none"; continue; }
         if (!overview) {
-          if (!onFocusFloor(l.groundY, focusY)) continue;
+          if (!onFocusFloor(l.groundY, focusY, l.floorId, focusFloor)) continue;
           const p = this.labelAt.setFromMatrixPosition(l.obj.matrixWorld).project(cam);
           const { w, h } = l.size ?? estimateLabelBox(l.obj.element.textContent ?? "");
           const y = (1 - p.y) * vh / 2 + l.identityOffsetY;
@@ -3480,7 +3482,7 @@ export class Explorer {
       }
       const distance = this.labelAt.setFromMatrixPosition(l.obj.matrixWorld).distanceTo(cam.position);
       const arrivalDestination = (this.previewNext || this.arrivalState === "active") && this.mode === "guide" && this.arrivalBeaconTime !== null && l.poiId === this.arrivalDestination;
-      const focused = onFocusFloor(l.groundY, focusY);
+      const focused = onFocusFloor(l.groundY, focusY, l.floorId, focusFloor);
       const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
       const modeledEnd = this.previewNext && this.mode === "guide" && l.poiId === this.guide?.modeledEndDestination;
       const state = l.identityHidden || arrivalDestination ? "hidden" : holdFade ? "faded"

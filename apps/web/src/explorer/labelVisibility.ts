@@ -13,8 +13,10 @@ export type LabelState = "shown" | "faded" | "hidden";
 export const FLOOR_BAND_M = 2.5;
 
 /** `focusY` null (overview) puts every floor in focus. */
-export function onFocusFloor(groundY: number, focusY: number | null): boolean {
-  return focusY === null || Math.abs(groundY - focusY) <= FLOOR_BAND_M;
+export function onFocusFloor(groundY: number, focusY: number | null, labelFloor?: string | null, focusFloor?: string | null): boolean {
+  if (focusY === null) return true;
+  if (focusFloor && labelFloor && focusFloor !== labelFloor) return false;
+  return Math.abs(groundY - focusY) <= FLOOR_BAND_M;
 }
 
 /** What stands between the camera and a label: nothing, scene geometry (walls, floors) or a sign. */
