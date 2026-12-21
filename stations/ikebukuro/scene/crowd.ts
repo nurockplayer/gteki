@@ -2215,7 +2215,10 @@ export function buildCrowd(
     let signMinX = Infinity, signMaxX = -Infinity, signMinY = Infinity, signMaxY = -Infinity;
     const sign = cameraSignFocus;
     const softenFocus = !openingZone && !sign;
-    const focusDepthSq = softenFocus && avatarPosition ? avatarPosition.distanceToSquared(cam) : Infinity;
+    // Between renders the walker camera keeps moving. Sign and opening tests
+    // still use the eye that belongs to their cached projection.
+    const focusEye = softenFocus ? nearCamera : cam;
+    const focusDepthSq = softenFocus && avatarPosition ? avatarPosition.distanceToSquared(focusEye) : Infinity;
     if (sign) for (let x = -1; x <= 1; x += 2) for (let y = -1; y <= 1; y += 2) {
       projected.set(sign.x + x * sign.halfWidthX, sign.y + y * sign.halfHeight, sign.z + x * sign.halfWidthZ).applyMatrix4(viewProj);
       signMinX = Math.min(signMinX, projected.x); signMaxX = Math.max(signMaxX, projected.x);
@@ -2619,10 +2622,10 @@ export function buildCrowd(
       const insideReply = (obstacle || staged) && clearanceSq(pos, obstacle, staged) < REPLY_CLEARANCE_M ** 2;
       let blocksFocus = false;
       if (cameraFocus && !answer) {
-        focusBody.set(pos.x, floorY + 0.9, pos.z).sub(cam);
+        focusBody.set(pos.x, floorY + 0.9, pos.z).sub(focusEye);
         // A guide can aim beyond the cat, where a commuter cannot occlude it.
         if (focusBody.lengthSq() < focusDepthSq) {
-          focusSegment.copy(cameraFocus).sub(cam);
+          focusSegment.copy(cameraFocus).sub(focusEye);
           const lengthSq = focusSegment.lengthSq();
           const t = lengthSq > 0 ? focusBody.dot(focusSegment) / lengthSq : -1;
           blocksFocus = t >= 0 && t <= 1 && focusBody.addScaledVector(focusSegment, -t).lengthSq() <= 0.45 * 0.45;

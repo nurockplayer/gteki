@@ -1682,7 +1682,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         // Keep the South Passage fixtures out of the opening and the West Exit (South) golden view.
         southDressing.visible = camera.position.z > southApproach.z && camera.position.x > southApproach.x;
       }
-      crowd.update(dt, elapsed);
+      crowd.update(dt, elapsed, ctx.previewNext ? camera?.position : undefined);
       shopkeepers?.update(dt);
       westKeepers?.update(dt);
       southKeepers?.update(dt);
