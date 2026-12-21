@@ -45,6 +45,30 @@ it("keeps the surveyed B1 ceiling over the JR South and Central 2 gate openings"
     chunk.root.updateMatrixWorld(true);
     const intoPaidCeiling = new THREE.Raycaster(new THREE.Vector3(-69.5, 28.58, 24), new THREE.Vector3(0, 1, 0), 0, 2);
     expect(intoPaidCeiling.intersectObject(chunk.root).length).toBeGreaterThan(0);
+    // From the foot of the 5/6 stair the lane is open, but neither turn
+    // exposes the gap between the paid walk and the oblique public slab.
+    const ray = new THREE.Raycaster();
+    const hit = (x: number, north: number, dx: number, dn: number, reach: number) => {
+      ray.set(new THREE.Vector3(x, 28.65, -north), new THREE.Vector3(dx, 0, -dn));
+      ray.far = reach;
+      return ray.intersectObjects(chunk.colliders)[0]?.distance;
+    };
+    for (const side of [-1, 1]) {
+      expect(hit(-14, 81.5, side, 0, 2)).toBeCloseTo(1.3, 3);
+      expect(hit(-14 + side * 2.5, 84, 0, -1, 2)).toBeCloseTo(1.3, 3);
+      expect(hit(-14 + side, 84, 0, -1, 6)).toBeUndefined();
+      expect(hit(-14, 84, side, 0, 4)).toBeUndefined();
+      // Compare the end of each return to the GLB floor, independently of
+      // the builder's two source vertices. The west and east lips differ.
+      const x = -14 + side * 1.31;
+      const lip = 78 + hit(x, 78, 0, 1, 4)!;
+      for (const delta of [-.05, .05]) {
+        ray.set(new THREE.Vector3(x, 28.65, -lip - delta), new THREE.Vector3(0, -1, 0));
+        expect(ray.intersectObject(root.getObjectByName("floor")!).length > 0).toBe(delta < 0);
+      }
+      ray.set(new THREE.Vector3(-14 + side * 2.5, 28.65, -82), new THREE.Vector3(0, -1, 0));
+      expect(ray.intersectObjects(chunk.walkable)).toHaveLength(0);
+    }
   } finally {
     chunk.dispose();
   }
@@ -431,6 +455,7 @@ it("keeps the JR labels through all four decks, southern lifts and flights, excl
     const a = flight[0]!, b = flight.at(-1)!;
     const mid = at((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z! + b.z!) / 2);
     expect(scene.labelFloorsAt?.(mid)?.has("jr-1f")).toBe(true);
+    expect(scene.labelFloorsAt?.(mid)?.has("b1")).toBe(true);
     expect(scene.labelFloorsAt?.(mid)?.has("street")).toBe(false);
     expect(scene.labelFloorsAt?.(at((a.x + b.x) / 2, (a.y + b.y) / 2))).toBeNull();
   } finally {

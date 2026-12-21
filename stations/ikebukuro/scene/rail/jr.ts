@@ -227,6 +227,33 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     }
   }
 
+  // Enclose the two exposed edges beside Central 2. The oblique floor lip
+  // comes from ikebukuro_b1_lit.glb (floor triangle edge, EN metres).
+  // These plain returns are preview scenery. Do not bridge the void with
+  // another floor or cut the public side of the gate.
+  const central = bundle.nodes.find(node => node.id === "jr-central-2-paid")!.position;
+  const lip = (x: number) => 77.557 - (x + 7.423) * (83.321 - 77.557) / (20.823 - 7.423);
+  const jamb = 1.3, corner = central.y - jamb, floor = central.z!;
+  const westTip = -7.423 - (corner - 77.557) * (20.823 - 7.423) / (83.321 - 77.557);
+  const lastStair = bundle.nodes.find(node => node.id === "jr-island-7-8-central-2-bottom")!.position;
+  for (const side of [-1, 1]) {
+    const x = central.x + side * jamb;
+    const start = lip(x), end = side < 0 ? westTip : lastStair.x;
+    const returnPanel = (s: number, t: number, inset: number, top: number, depth: number, material: MeshBasicMaterial, solid = false) => {
+      const outer = x + side * .12, inner = x + side * inset;
+      box(Math.min(inner, outer), Math.max(inner, outer), s, t, floor + top, depth, material, solid ? "wall" : "detail");
+    };
+    returnPanel(start, corner, 0, 2.45, 2.48, canopy, true);
+    // Recessed kick plate, a brushed rail and the narrow panel joints.
+    returnPanel(start, corner, -.012, .17, .17, steel);
+    returnPanel(start, corner, -.015, 1.06, .045, steel);
+    for (let n = corner - .9; n > start; n -= .9) returnPanel(n, n + .012, -.006, 2.45, 2.28, steps);
+    const a = Math.min(x, end), b = Math.max(x, end);
+    box(a, b, corner - .12, corner, floor + 2.45, 2.48, canopy, "wall");
+    box(a, b, corner, corner + .012, floor + .17, .17, steel);
+    box(a, b, corner, corner + .015, floor + 1.06, .045, steel);
+    for (let u = a + .9; u < b - .012; u += .9) box(u, u + .012, corner, corner + .006, floor + 2.45, 2.28, steps);
+  }
   // Beyond the surveyed South Gate shell, enclose the paid passage up to its east turn.
   const southHall = bundle.nodes.find(node => node.id === "jr-south-paid-hall")!.position;
   const west = southHall.x - 1.3, east = southHall.x + 1.3;

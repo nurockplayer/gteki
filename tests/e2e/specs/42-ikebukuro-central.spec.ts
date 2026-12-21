@@ -274,6 +274,12 @@ test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall
   expect(top.x).toBeCloseTo(153.85, 1);
   expect(top.z).toBeCloseTo(31.27, 1);
   await expect(page.locator('.poi-label[data-poi^="jr-platform-"]:visible')).toHaveCount(0);
+  const streetLabels = await page.evaluate(() => {
+    const explorer = (window as any).__gteki.scanProbe().explorer;
+    return [...explorer.stationScene.labelFloorsAt(explorer.pos)];
+  });
+  expect(streetLabels).toContain("street");
+  expect(streetLabels).not.toContain("jr-1f");
   await action.click();
   await onward("Go again");
   await expect(page.locator(".exit35-cue")).toContainText("Platform · Illustrative");
