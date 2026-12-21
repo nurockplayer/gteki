@@ -13,9 +13,9 @@ export type LabelState = "shown" | "faded" | "hidden";
 export const FLOOR_BAND_M = 2.5;
 
 /** `focusY` null (overview) puts every floor in focus. */
-export function onFocusFloor(groundY: number, focusY: number | null, labelFloor?: string | null, focusFloor?: string | null): boolean {
+export function onFocusFloor(groundY: number, focusY: number | null, labelFloor?: string | null, focusFloors?: ReadonlySet<string> | null): boolean {
   if (focusY === null) return true;
-  if (focusFloor && labelFloor && focusFloor !== labelFloor) return false;
+  if (focusFloors && labelFloor && !focusFloors.has(labelFloor)) return false;
   return Math.abs(groundY - focusY) <= FLOOR_BAND_M;
 }
 

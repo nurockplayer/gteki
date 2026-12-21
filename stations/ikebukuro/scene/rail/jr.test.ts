@@ -399,7 +399,7 @@ it("routes g_jr_n to all eight faces across the North threshold once, then on pa
   }
 });
 
-it("limits the JR label floor to the four loaded decks, excluding the tracks, stairs and B1", async () => {
+it("keeps the JR labels through all four decks, southern lifts and flights, excluding tracks and open wells", async () => {
   stubCanvas();
   const bundle = stationBundle();
   const ctx = { THREE, bundle, enuToRenderer: ({ x, y, z }) => [x, z, -y] } as SceneContext;
@@ -407,21 +407,32 @@ it("limits the JR label floor to the four loaded decks, excluding the tracks, st
   try {
     const at = (x: number, north: number, height = 32.21) => new THREE.Vector3(x, height, -north);
     const here = at(-13.65, 65);
-    expect(scene.labelFloorAt?.(here)).toBeNull();
+    expect(scene.labelFloorsAt?.(here)).toBeNull();
     const loaded = new Promise<void>(resolve => { ctx.mountChunk = () => resolve(); });
     scene.approach!(here);
     await loaded;
     for (const platform of jr.platforms) {
       const p = bundle.nodes.find(n => n.id === platform.id)!.position;
-      expect(scene.labelFloorAt?.(at(p.x, p.y, p.z!)), platform.id).toBe("jr-1f");
+      expect(scene.labelFloorsAt?.(at(p.x, p.y, p.z!))?.has("jr-1f"), platform.id).toBe(true);
     }
-    expect(scene.labelFloorAt?.(at(-9, 65))).toBeNull();
-    expect(scene.labelFloorAt?.(at(-14, 70.2, 27.91))).toBeNull();
-    expect(scene.labelFloorAt?.(at(-14, 105))).toBeNull();
+    const lifts = jr.waypoints.filter(w => w.id.endsWith("-south-lift-top"));
+    expect(lifts).toHaveLength(4);
+    for (const { position: [x, y] } of lifts) {
+      for (const north of [y!, y! + 1.2, 32, 34.99]) {
+        expect(scene.labelFloorsAt?.(at(x!, north))?.has("jr-1f")).toBe(true);
+      }
+      expect(scene.labelFloorsAt?.(at(x! + 1.4, 32))).toBeNull();
+    }
+    expect(scene.labelFloorsAt?.(at(-9, 65))).toBeNull();
+    expect(scene.labelFloorsAt?.(at(-14, 70.2, 27.91))).toBeNull();
+    expect(scene.labelFloorsAt?.(at(-14, 105))).toBeNull();
     const flight = bundle.edges.find(e => e.mode === "stairs" && e.id.startsWith("rail:jr:") &&
       e.geometry?.some(p => p.z === 32.21) && e.geometry.some(p => p.z! < 32))!.geometry!;
     const a = flight[0]!, b = flight.at(-1)!;
-    expect(scene.labelFloorAt?.(at((a.x + b.x) / 2, (a.y + b.y) / 2))).toBeNull();
+    const mid = at((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z! + b.z!) / 2);
+    expect(scene.labelFloorsAt?.(mid)?.has("jr-1f")).toBe(true);
+    expect(scene.labelFloorsAt?.(mid)?.has("street")).toBe(false);
+    expect(scene.labelFloorsAt?.(at((a.x + b.x) / 2, (a.y + b.y) / 2))).toBeNull();
   } finally {
     scene.dispose();
   }

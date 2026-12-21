@@ -1651,7 +1651,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     root,
     ...(ctx.previewNext && {
       shopBays: collectShopBays(root),
-      labelFloorAt: (position: THREE_NS.Vector3) => atStreetTop(position, streetExitTops) ? "street" : null,
+      labelFloorsAt: (position: THREE_NS.Vector3) => atStreetTop(position, streetExitTops) ? streetFloors : null,
     }),
     interactables,
     walkable: [...walkTiles, threshold],

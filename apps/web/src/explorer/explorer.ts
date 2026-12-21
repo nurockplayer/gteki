@@ -3442,7 +3442,7 @@ export class Explorer {
     const now = performance.now();
     const overview = this.mode === "overview";
     const focusY = overview ? null : this.pos.y;
-    const focusFloor = overview ? null : this.stationScene?.labelFloorAt?.(this.pos);
+    const focusFloor = overview ? null : this.stationScene?.labelFloorsAt?.(this.pos);
     const interval = this.labelSweepDirty ? LABEL_MOVING_RECHECK_MS : LABEL_RECHECK_MS;
     const recheck = modeChanged || (overview && camMoved) || (!this.labelSweep.pending && now - this.labelSweepDoneAt >= interval);
     if (recheck) {
