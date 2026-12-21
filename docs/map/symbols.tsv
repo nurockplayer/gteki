@@ -953,6 +953,7 @@ categoriesIn	function	apps/web/src/ui/categoryFilter.ts
 fitCentralExit	function	apps/web/src/ui/centralExitPaths.ts
 centralPicker	function	apps/web/src/ui/centralPicker.ts
 CentralStop	type	apps/web/src/ui/centralWalk.ts
+centralHalls	function	apps/web/src/ui/centralWalk.ts
 planCentralWalk	function	apps/web/src/ui/centralWalk.ts
 AriaAttrs	type	apps/web/src/ui/combobox.ts
 COMBO_CLOSED	const	apps/web/src/ui/combobox.ts

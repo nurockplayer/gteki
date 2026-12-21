@@ -165,6 +165,7 @@ export class Exit35Walk {
       : shop ? (ja ? "駅構内の案内はここまで · " : "Station guidance ends here · ") + shop.name[this.lang()]
       : this.stop?.exit === "foot" ? (ja ? "B1 · 階段下までの案内です" : "B1 · At the foot of the stairs")
       : this.stop?.exit === "top" ? (ja ? "階段上 · 現地の案内をご確認ください" : "Top of the stairs · Check local signs")
+      : this.stop?.hall ? (ja ? "B1 · 改札外に到着" : "Arrived on B1 · " + this.stop.label.ja)
       : this.stop?.poiId === "tobu-central-gate-2" ? (ja ? "中央通路 · 改札位置は未確認" : "Central Passage · Gate location unverified")
       : this.stop ? (ja ? "改札の外に到着" : "Outside the ticket gates")
       : (ja ? "地上に到着 · サンシャインシティはこの先" : "Street level · Sunshine City is further on");
@@ -186,6 +187,7 @@ export class Exit35Walk {
       : off ? (ja ? "ルートを外れました" : "Off route · retrace your steps")
       : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")
       : step?.mode === "gate" ? (ja ? "JR 改札 · 乗車券が必要です" : "JR gates · Ticket required")
+      : this.stop?.hall && !this.back ? (ja ? "地下1階の案内線に沿って進む" : "B1 · " + this.stop.label.ja)
       : this.stop ? (ja ? "案内線に沿って進む" : "Follow the highlighted path")
       : this.back ? (ja ? "B1 · 中央通路へ" : "B1 · Follow the line to Central Passage")
       : east ? (ja ? "B1 · 東口方面へ" : "B1 · Follow the line to East Exit 東口")

@@ -9,7 +9,7 @@ import pois from "../../../../stations/ikebukuro/gteki/pois.json";
 import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
 import { navmeshPaths, previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
-import { planCentralWalk } from "./centralWalk.ts";
+import { centralHalls, planCentralWalk } from "./centralWalk.ts";
 import { canGuideListing, findTenants, rowTitle } from "./storeAtlasPanel.ts";
 import { loadStoreAtlas } from "../explorer/storeAtlas.ts";
 
@@ -26,6 +26,38 @@ const scene = {
   previewWalkLeg: (_start: import("@gteki/navigation").PolylinePoint, path: readonly import("@gteki/navigation").PolylinePoint[]) => path.slice(),
 };
 const plan = (id: string, back = false, options = profile) => planCentralWalk(bundle, router, options, id, back, scene);
+
+it("keeps the six named B1 areas on public walking links, in both directions", () => {
+  const places = centralHalls(base, bundle);
+  expect(places.map(p => p.label.ja)).toEqual(["中央通路","北通路","南通路","東口（地下）","西口（地下）","西口（南）（地下）"]);
+  for (const { poiId } of places) {
+    const poi = base.pois.find(p => p.id === poiId)!;
+    const target = base.nodes.find(n => n.id === poi.connectorNodeIds[0])!.position;
+    const out = plan(poiId)!, back = plan(poiId, true)!;
+    for (const leg of [out, back]) {
+      expect(leg.route.profile.fare).toBe("unpaid_only");
+      expect(leg.route.steps.every(s => s.mode === "walk" && !s.waitSeconds)).toBe(true);
+    }
+    expect(out.points.at(-1)).toMatchObject(target);
+    expect(back.points[0]).toMatchObject(target);
+    expect(back.points.at(-1)).toMatchObject({ x: -14, y: 70.2, z: 27.91 });
+    expect(plan(poiId, false, { ...profile, hours: "require_known" })).toBeNull();
+    expect(planCentralWalk(bundle, router, profile, poiId, true, { ...scene, navmeshRoutePaths: () => null })).toBeNull();
+  }
+});
+
+it("rejects a different B1 junction, floor, location, paid side or unrelated area", () => {
+  const id = "west-exit-b1";
+  for (const change of [{ connectorNodeIds: ["sw_h"] }, { floorId: "street" }, { paid: true }]) {
+    const moved = { ...bundle, pois: bundle.pois.map(p => p.id === id ? { ...p, ...change } : p) };
+    expect(centralHalls(base, moved).some(p => p.poiId === id)).toBe(false);
+    expect(planCentralWalk(moved, router, profile, id, false, scene)).toBeNull();
+  }
+  const drift = { ...bundle, nodes: bundle.nodes.map(n => n.id === "w_c" ? { ...n, position: { ...n.position, x: -108 } } : n) };
+  expect(centralHalls(base, drift)).toHaveLength(5);
+  const other = { ...bundle, pois: bundle.pois.map(p => p.id === id ? { ...p, id: "another-area" } : p) };
+  expect(planCentralWalk(other, router, profile, "another-area", false, scene)).toBeNull();
+});
 
 it("keeps the numbered directory separate from the swept, unpaid round trips", () => {
   expect(new Set(exits.map(e => e.code)).size).toBe(57);

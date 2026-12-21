@@ -1206,7 +1206,7 @@ export class App {
     if (!loaded || loaded.key !== "ikebukuro" || !router || !(this.coldOpen || this.exitWalk?.atCentral) || !this.stationReady) return false;
     const plan = (back: boolean) => planCentralWalk(loaded.bundle, router, this.profile(), stop?.poiId ?? "exit-35", back, this.explorer);
     const leg = plan(false);
-    if (!leg || (stop?.exit && !plan(true))) {
+    if (!leg || ((stop?.exit || stop?.hall) && !plan(true))) {
       if (!stop) this.toast(this.s.lang === "ja" ? "この条件では案内できません" : "No verified route with these settings", 4200);
       return false;
     }
