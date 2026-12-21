@@ -261,9 +261,7 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
         copy.userData = { ...instance.userData, portalInstanceCopy: true };
         copy.castShadow = instance.castShadow; copy.receiveShadow = instance.receiveShadow; copy.layers.mask = instance.layers.mask;
         if (walkable.has(instance)) walkableCopies.add(copy);
-        // The manual local matrix does not mark matrixWorld dirty. Clip in the
-        // same world frame we just used for this instance's bounds.
-        instance.add(copy); copy.matrixWorld.copy(world);
+        instance.add(copy); copy.updateWorldMatrix(false, false);
         // Track before visiting so a stale recipe can dispose this provisional copy too.
         opts.instances.push({ owner: instance, index: i, matrix: matrix.clone(), copy });
         // Bounds overlap alone does not mean a fixture was cut. Keep unchanged instances

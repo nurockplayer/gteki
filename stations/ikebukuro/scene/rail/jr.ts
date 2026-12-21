@@ -159,7 +159,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   type Opening = { floorEdge: [[number, number], [number, number]]; floorZ: number; headZ: number; publicNormal: [number, number] };
   const north = lane.gates.find(gate => gate.id === "jr-north-public") as (RailLane["gates"][number] & { opening?: Opening }) | undefined;
   const fenceRails: Object3D[] = [];
-  const railOpenings = [];
+  const railOpenings: ReturnType<typeof cutBox>[] = [];
   const northRuns = new Set<string>();
   const targets = [...(scene.colliders ?? [])];
   scene.root.traverse(object => {
@@ -628,7 +628,46 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     new THREE.Vector3(streetBounds.min.x, height - 0.03, streetBounds.min.z),
     new THREE.Vector3(streetBounds.max.x, streetBounds.max.y, streetBounds.max.z),
   ));
-  if (fenceRails.length) cutRegions(fenceRails, railOpenings, cuts);
+  // Each kit part has a single material and hundreds of static placements.
+  // Bake only the placements touching a gate into the owner's local frame.
+  // This keeps the remaining panel ends at one draw per part, even at North.
+  const panels: Object3D[] = [];
+  for (const rail of fenceRails) {
+    if (!(rail instanceof THREE.InstancedMesh)) { panels.push(rail); continue; }
+    rail.updateWorldMatrix(true, false);
+    const geometry = rail.geometry as BufferGeometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const local = new THREE.Matrix4(), world = new THREE.Matrix4(), bounds = new THREE.Box3();
+    const parts: BufferGeometry[] = [];
+    const placements = [];
+    for (let i = 0; i < rail.count; i++) {
+      rail.getMatrixAt(i, local);
+      bounds.copy(geometry.boundingBox!).applyMatrix4(world.multiplyMatrices(rail.matrixWorld, local));
+      if (!railOpenings.some(region => region.bounds.intersectsBox(bounds))) continue;
+      parts.push(geometry.clone().applyMatrix4(local));
+      placements.push({ owner: rail, index: i, matrix: local.clone() });
+    }
+    if (!parts.length) continue;
+    const batch = mergeGeometries(parts)!;
+    for (const part of parts) part.dispose();
+    cuts.geometries.push(batch);
+    const copy = new THREE.Mesh(batch, rail.material);
+    copy.name = rail.name;
+    copy.userData = { ...rail.userData, portalInstanceCopy: true };
+    copy.castShadow = rail.castShadow;
+    copy.receiveShadow = rail.receiveShadow;
+    copy.layers.mask = rail.layers.mask;
+    rail.add(copy);
+    panels.push(copy);
+    const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const placement of placements) {
+      cuts.instances.push({ ...placement, copy });
+      rail.setMatrixAt(placement.index, hidden);
+    }
+    rail.instanceMatrix.needsUpdate = true;
+    rail.boundingBox = rail.boundingSphere = null;
+  }
+  if (panels.length) cutRegions(panels, railOpenings, cuts);
   cutRegions(targets, openings, cuts);
   prepareRayTrees([...cuts.originals.keys()]);
 

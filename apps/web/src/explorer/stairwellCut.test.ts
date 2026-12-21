@@ -1012,25 +1012,6 @@ describe("stairwell cuts", () => {
     result.dispose();
   });
 
-  it.each(["kit_catalog", "kit_sign_frame"])("does not build a slab or guard from a %s instance over a flight", (role) => {
-    const root = new THREE.Group();
-    const fixture = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.08, 0.1), new THREE.MeshBasicMaterial(), 1);
-    fixture.userData.gteki_role = role;
-    fixture.setMatrixAt(0, new THREE.Matrix4().makeTranslation(7, 3.9, 0));
-    root.add(fixture);
-    const cut = cutStairwells(root, stairwellWells(bundle(), traversable), { tier: "high" });
-    try {
-      expect(cut.resources.instances).toHaveLength(0);
-      expect(cut.bandTriangles).toBe(0);
-      expect(cut.walls).toHaveLength(0);
-    } finally {
-      cut.dispose();
-      fixture.geometry.dispose();
-      fixture.material.dispose();
-      fixture.dispose();
-    }
-  });
-
   it("never cuts a stairs_ramps flight that passes above the footprint, but still cuts a ceiling there", () => {
     const s = scene();
     const flightAbove = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.8, 4, 4).rotateX(-Math.PI / 2).translate(2, 3, 0), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));

@@ -58,14 +58,17 @@ it("opens the visual fence at the B1 gate lanes only and restores the instances 
   const lanes = [[-14, 79.72, 27.91], [-23.74, 56.75, 27.91], [-69.5, -28.89, 27.58]] as const;
   const panels = new THREE.InstancedMesh(new THREE.BoxGeometry(6, 1.4, 0.06), new THREE.MeshBasicMaterial(), lanes.length);
   panels.userData.gteki_role = "kit_fence_rail";
-  lanes.forEach(([x, y, z], i) => panels.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, z + 0.65, -y)));
+  panels.position.x = 8;
+  lanes.forEach(([x, y, z], i) => panels.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x - panels.position.x, z + 0.65, -y)));
   root.add(panels);
+  root.updateMatrixWorld();
   const blocked = (offset: number, rise: number) => lanes.map(([x, y, z]) =>
     new THREE.Raycaster(new THREE.Vector3(x + offset, z + rise, -y - 1), new THREE.Vector3(0, 0, 1), 0, 2)
       .intersectObject(panels, true).length > 0);
   expect(blocked(0, 0.73)).toEqual([true, true, true]);
   const chunk = buildJr(ctx, jr as unknown as Parameters<typeof buildJr>[1], { root, walkable: [] });
   try {
+    expect(panels.children).toHaveLength(1);
     for (const x of [-1.2, 0, 1.2]) for (const rise of [0.01, 0.73, 1.3]) {
       expect(blocked(x, rise)).toEqual([false, false, false]);
     }
