@@ -7,7 +7,7 @@ test.use({ trace: "off", video: "off" });
 
 test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phone", async ({ page }, info) => {
   const diagnostics = watch(page);
-  await page.goto("/?station=ikebukuro&next=1&lang=en");
+  await page.goto("/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1");
   const open = page.locator(".central-open"), choose = page.locator(".central-picker");
   await expect(open).toBeVisible({ timeout: 150_000 });
   await expect(page.locator(".boot-card")).toBeHidden({ timeout: 90_000 });
@@ -17,6 +17,72 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await page.evaluate(() => (window as any).__gteki.holdFrames(true));
   await open.click();
   await expect(choose.locator("[data-line]")).toHaveCount(8);
+  await choose.getByRole("button", { name: "B1 halls" }).click();
+  await expect(choose.locator(".cp-hall[data-stop]")).toHaveCount(6);
+  await expect(choose.locator('[data-stop="west-exit-south-b1"]')).toContainText("西口（南）（地下）");
+  await expect(choose.locator(".cp-count")).toContainText("Outside the ticket gates");
+  expect(await choose.locator(".cp-tabs").evaluate(tabs => tabs.scrollWidth <= tabs.clientWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath("central-halls.png"), timeout: 60_000 });
+  await choose.locator('[data-stop="central-passage"]').click();
+  await hooks.simulate(page, 6);
+  await expect(page.locator(".exit35-cue")).toHaveText("Arrived on B1 · 中央通路");
+  expect(await hooks.avatar(page)).toMatchObject({ x: -25, y: 70 });
+  await page.locator(".exit35-action").click();
+  await hooks.simulate(page, 6);
+  await expect(page.locator(".exit35-action")).toHaveText("Go again");
+  expect(await hooks.avatar(page)).toMatchObject({ x: -14, y: 70.2 });
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "Exits" }).click();
+  await expect(choose.locator(".cp-exit")).toHaveCount(57);
+  await expect(choose.locator(".cp-exit[data-stop]")).toHaveCount(26);
+  // A route on the graph alone cannot certify the PARCO wall and six final
+  // flights. Check ground, walls and body clearance on the loaded scene.
+  for (const code of [25, 26, 27, 28, 32, 33]) {
+    const id = "exit-" + code;
+    await expect(choose.locator(`[data-stop="${id}"]`)).toHaveCount(1);
+    const clear = await page.evaluate(id => {
+      const probe = (window as any).__gteki.scanProbe();
+      return [false, true].map(back => {
+        const path = probe.centralExitPath(id, back);
+        if (!path?.length) return false;
+        const end = probe.explorer.previewWalkLeg(path[0], path.slice(1))?.at(-1);
+        return !!end && Math.abs(end.z - path.at(-1).z) < .18;
+      });
+    }, id);
+    expect(clear, id).toEqual([true, true]);
+  }
+  const exitNumber = choose.locator(".cp-exit-find");
+  await exitNumber.fill("Ｃ４");
+  await expect(choose.locator(".cp-unavailable")).toContainText("Location unverified");
+  await expect(choose.locator("[data-stop]")).toHaveCount(0);
+  await exitNumber.fill("出口２６");
+  await expect(choose.locator('[data-stop="exit-26"]')).toContainText("Top of stairs");
+  await exitNumber.fill("３５番");
+  await expect(choose.locator('[data-stop="exit-35"]')).toContainText("Top of stairs");
+  await exitNumber.fill("27番出口");
+  await expect(choose.locator('[data-stop="exit-27"]')).toContainText("Top of stairs");
+  await exitNumber.fill("13號出口");
+  await expect(choose.locator('[data-stop="exit-13"]')).toContainText("B1 stair foot only");
+  await exitNumber.press("Escape");
+  await expect(choose.locator(".cp-exit")).toHaveCount(57);
+  await page.screenshot({ path: info.outputPath("central-exits.png"), timeout: 60_000 });
+  await choose.locator('[data-stop="exit-13"]').click();
+  const action = page.locator(".exit35-action");
+  const follow = async (target: string, exit: 4 | 13 | 26) => {
+    // Keep the original Exit 4 limit. The new 26 journey also descends
+    // and climbs the north-east stair before the final flight.
+    const [calls, seconds] = exit === 26 ? [10, 10] : [12, 6];
+    for (let i = 0; i < calls && await action.textContent() !== target; i++) await hooks.simulate(page, seconds);
+    await expect(action).toHaveText(target);
+  };
+  await follow("Return to Central 2", 13);
+  await expect(page.locator(".exit35-cue")).toContainText("B1 · At the foot of the stairs");
+  expect(await hooks.avatar(page)).toMatchObject({ x: -139.5, y: 129.5 });
+  await action.click();
+  await follow("Go again", 13);
+  const fromExit = await hooks.avatar(page);
+  expect(Math.hypot(fromExit.x-origin.x, fromExit.y-origin.y, fromExit.z-origin.z)).toBeLessThan(.1);
+  await page.locator(".exit35-more").click();
   await choose.locator('[data-line="M25"] summary').click();
   await expect(choose.locator('[data-line="M25"] .cp-go')).toHaveCount(0);
   const signs = choose.locator('[data-line="M25"] .cp-signs');
@@ -41,11 +107,10 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await expect(page.locator(".platform-room")).toHaveCount(0);
   expect(await dismissal.jsonValue()).toEqual({ detached: true });
   await dismissal.dispose();
-  expect(await hooks.avatar(page)).toEqual(origin);
+  expect(await hooks.avatar(page)).toEqual(fromExit);
   await choose.locator('[data-line="JY13"] summary').click();
   await choose.locator('[data-stop="jr-platform-6"]').click();
   await expect(page.locator(".exit35-note")).toContainText("Ticket required");
-  const action = page.locator(".exit35-action");
   const advance = async (target: string) => {
     const cues: string[] = [];
     for (let i = 0; i < 10 && await action.textContent() !== target; i++) {
@@ -77,6 +142,7 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await search.fill("ＳｔａｒＢｕｃｋｓ");
   await expect(choose.locator(".cp-hit")).toHaveCount(3);
   await search.fill("無印良品");
+  await expect(choose.locator(".cp-listing").filter({ hasText: "Annex 1F" }).locator(".cp-directions")).toHaveCount(0);
   await choose.locator(".cp-hit").filter({ hasText: "Annex 1F" }).click();
   await expect(page.locator(".atlas-store")).toHaveValue("seibu-ikebukuro");
   await expect(page.locator(".atlas-chip.active")).toContainText("Annex 1F");
@@ -89,6 +155,7 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   const viewport = page.viewportSize()!;
   await page.setViewportSize(viewport.width < 720 ? { width: 667, height: 375 } : { width: 844, height: 390 });
   await search.fill("DIOR BEAUTY");
+  await expect(choose.locator(".cp-directions")).toHaveCount(0);
   await choose.locator(".cp-hit").click();
   const marked = page.locator(".atlas-tenant.is-hit");
   await expect(marked).toContainText("DIOR BEAUTY");
@@ -137,18 +204,36 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   expect(await hooks.avatar(page)).toEqual(returned);
   await page.locator(".exit35-more").click();
   await choose.getByRole("button", { name: "Shopping" }).click();
-  await esola.locator("summary").click();
-  await esola.locator('[data-stop="exit-4"]').click();
+  await search.fill("Timberland");
+  await choose.locator(".cp-directions summary").click();
+  await expect(choose.locator(".cp-directions")).toContainText("Guidance ends at the exit or gate");
+  await page.screenshot({ path: info.outputPath("central-shopping.png"), timeout: 60_000 });
+  await choose.locator('[data-stop="exit-4"]').click();
   await expect(page.locator(".exit35-label")).toContainText("B1 stair foot");
   await expect(page.locator(".exit35-note")).not.toContainText("Ticket required");
-  for (let i = 0; i < 12 && await action.textContent() !== "Return to Central 2"; i++) await hooks.simulate(page, 6);
-  await expect(action).toHaveText("Return to Central 2");
+  await follow("Return to Central 2", 4);
   const stairFoot = await hooks.avatar(page);
   expect(stairFoot).toMatchObject({ x: -121, y: -42.5 });
   await page.locator(".exit35-more").click();
   await expect(page.locator(".atlas-store")).toHaveValue("esola-ikebukuro");
+  await expect(marked).toContainText("Timberland");
   await page.locator(".atlas-close").click();
   await expect(action).toHaveText("Return to Central 2");
   expect(await hooks.avatar(page)).toEqual(stairFoot);
+  await action.click();
+  await follow("Go again", 4);
+  const finish = await hooks.avatar(page);
+  expect(Math.hypot(finish.x-origin.x, finish.y-origin.y, finish.z-origin.z)).toBeLessThan(.1);
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "Exits" }).click();
+  await choose.locator('[data-stop="exit-26"]').click();
+  await follow("Return to Central 2", 26);
+  await expect(page.locator(".exit35-cue")).toContainText("Top of the stairs");
+  expect((await hooks.avatar(page)).z).toBeCloseTo(32.246, 2);
+  await page.screenshot({ path: info.outputPath("exit-26.png"), timeout: 60_000 });
+  await action.click();
+  await follow("Go again", 26);
+  const back = await hooks.avatar(page);
+  expect(Math.hypot(back.x-origin.x, back.y-origin.y, back.z-origin.z)).toBeLessThan(.1);
   expect(diagnostics.pageErrors).toEqual([]);
 });

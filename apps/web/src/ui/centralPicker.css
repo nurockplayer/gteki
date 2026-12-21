@@ -15,7 +15,7 @@
 .central-picker .cp-close { font-size: 22px; padding: 0; width: 44px; text-align: center; background: transparent; border: none; }
 .central-picker p { font-size: 13px; line-height: 1.45; color: #bfced9; margin: 0 0 12px; }
 .cp-tabs { gap: 4px; background: #06101a; border-radius: 13px; padding: 4px; margin-bottom: 10px; }
-.cp-tabs button { flex: 1; text-align: center; font-weight: 600; color: #bfd0df; background: transparent; border: 0; }
+.cp-tabs button { flex: 1 0 auto; padding-inline: 4px; text-align: center; font-weight: 600; color: #bfd0df; background: transparent; border: 0; }
 .cp-tabs button[aria-pressed="true"] { color: #132716; background: #c2ea86; border-radius: 10px; }
 .cp-list { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; min-height: 0; }
 .cp-find { min-width: 0; width: 100%; flex-shrink: 0; color: #fff; color-scheme: dark; background: #071420; border: 1px solid #647786; border-radius: 11px; padding: 11px; font: inherit; font-size: 16px; margin: 0 0 9px; }
@@ -26,6 +26,21 @@
 .cp-hit small { display: block; margin-top: 3px; color: #c0d2df; font-size: 13px; }
 .cp-hit .cp-ja { display: inline-block; margin-left: 8px; color: #dbe8f1; font-size: 13px; }
 .central-picker .cp-more { color: #c2ea86; text-align: center; }
+.cp-listing { border-bottom: 1px solid #ffffff24; }
+.central-picker .cp-listing .cp-hit { border: 0; }
+.cp-listing .cp-directions { border: 0; padding: 0 6px; }
+.cp-listing .cp-directions summary { min-height: 44px; color: #c2ea86; padding-top: 0; }
+.central-picker .cp-exit {
+  display: flex; align-items: center; gap: 12px; width: 100%; color: #f5f8fa;
+  background: transparent; border: 0; border-bottom: 1px solid #ffffff24; border-radius: 0; padding: 10px 4px;
+}
+.central-picker button.cp-exit:is(:hover,:focus-visible) { background: #233745; }
+.cp-exit .cp-code { background: #ffda58; font-size: 16px; }
+.cp-hall .cp-code { background: #a9dfdd; }
+.cp-exit small { display: block; font-size: 12px; margin-top: 2px; color: #c0d2df; }
+.cp-exit .cp-distance { color: #c2ea86; margin-left: auto; white-space: nowrap; font-size: 13px; }
+.central-picker .cp-unavailable { font-size: 13px; color: #bfced9; }
+.cp-unavailable .cp-code { background: #293c4c; color: #d3deeb; }
 .cp-row { border-bottom: 1px solid #ffffff20; padding: 0 3px; }
 .cp-row summary { list-style: none; padding: 8px 0; min-height: 55px; }
 .cp-row summary::-webkit-details-marker { display: none; }
@@ -56,6 +71,11 @@
   .central-picker { padding: 8px 14px; }
   .central-picker .cp-sub { display: none; }
   .cp-top h2 { font-size: 18px; }
+}
+@media (max-width: 370px) {
+  .central-picker { padding: 10px; }
+  .cp-tabs button { padding-inline: 4px; }
+  .central-picker .cp-exit { gap: 8px; }
 }
 
 .platform-room[open] {

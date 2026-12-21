@@ -61,6 +61,20 @@ export async function ikebukuroTrips(base: StationBundle, live: StationBundle) {
     return poi?.category === kind && poi.paid === false && poi.connectorNodeIds.length === 1 &&
       poi.connectorNodeIds[0] === nodeId && bundle.nodes.some(n => n.id === nodeId);
   });
+  const exits = base.pois.filter(p => p.category === "exit").map(poi => {
+    const ja = poi.names.find(n => n.lang === "ja")!.text;
+    const code = ja.replace(/番出口$/u, "");
+    const node = base.nodes.find(n => n.id === poi.connectorNodeIds[0]);
+    const other = live.nodes.find(n => n.id === node?.id);
+    const placed = node && other && sameStop(poi.id, node.id, "exit") && node.floorId === poi.floorId &&
+      live.pois.find(p => p.id === poi.id)?.floorId === node.floorId && other.floorId === node.floorId &&
+      other.kind === node.kind && node.position.z !== null && node.position.z === other.position.z &&
+      node.position.x === other.position.x && node.position.y === other.position.y;
+    const exit = placed && node.kind === "stair_end" && node.floorId === "b1" ? "foot"
+      : placed && node.kind === "exit" && node.floorId === "street" ? "top" : undefined;
+    const stop: CentralStop | null = exit ? { poiId: poi.id, label: text(ja, "Exit " + code), exit } : null;
+    return { code, stop };
+  }).sort((a, b) => a.code.localeCompare(b.code, "en", { numeric: true }));
   const jrNames = new Map([
     ["jr-central-gate-1", text("JR 中央1改札外", "JR Central 1")],
     ["jr-central-gate-2", text("JR 中央2改札外", "JR Central 2")],
@@ -96,11 +110,11 @@ export async function ikebukuroTrips(base: StationBundle, live: StationBundle) {
     // Esola is at Exit 4, whose surveyed route ends at the B1 foot. Never inherit a preview sidewalk.
     // https://www.tokyometro.jp/station/ikebukuro/yardmap/index_print.html
     // https://www.tokyometro.jp/station/ikebukuro/accessibility/index.html (2026-12-21 JST)
-    if (store.id === "esola-ikebukuro" && sameStop("exit-4", "x4f", "exit")) {
-      approaches.push({ poiId: "exit-4", label: text("4番出口・B1階段下まで", "Exit 4 · B1 stair foot only") });
+    if (store.id === "esola-ikebukuro" && exits.some(e => e.stop?.poiId === "exit-4" && e.stop.exit === "foot") && sameStop("exit-4", "x4f", "exit")) {
+      approaches.push({ poiId: "exit-4", exit: "foot", label: text("4番出口・B1階段下まで", "Exit 4 · B1 stair foot only") });
     }
-    if (["ikebukuro-parco", "ikebukuro-pparco"].includes(store.id) && sameStop("exit-22", "x22", "exit")) {
-      approaches.push({ poiId: "exit-22", label: text("パルコ方面・22番出口まで", "Exit 22 · PARCO area") });
+    if (["ikebukuro-parco", "ikebukuro-pparco"].includes(store.id) && exits.some(e => e.stop?.poiId === "exit-22" && e.stop.exit === "top") && sameStop("exit-22", "x22", "exit")) {
+      approaches.push({ poiId: "exit-22", exit: "top", label: text("パルコ方面・22番出口まで", "Exit 22 · PARCO area") });
     }
     for (const { poiId, name } of storeGateOptions("ikebukuro", base, store.id)) {
       const id = base.pois.find(p => p.id === poiId)!.connectorNodeIds[0]!;
@@ -108,5 +122,5 @@ export async function ikebukuroTrips(base: StationBundle, live: StationBundle) {
     }
     return { id: store.id, name: store.name, atlas: store, approaches, levels: [...new Set((store.directoryFloors ?? store.floors).map(f => f.level))] };
   });
-  return { lines, stores };
+  return { lines, stores, exits };
 }

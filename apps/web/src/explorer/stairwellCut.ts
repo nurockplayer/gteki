@@ -446,6 +446,9 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
   });
   const modelledSlabEdges: string[] | undefined = root.userData.modelledStairwellSlabEdges;
   const probeOnlyEdges: string[] | undefined = root.userData.stairwellProbeOnlyBandEdges;
+  const cameraSeams: string[] | undefined = root.userData.stairwellCameraSeams;
+  const cameraBands: number[] = [];
+  const bandTarget = options.greyboxRoot?.getObjectByName("greybox-shell") as THREE.Mesh | undefined;
   const probeOnly: [number, number][] = [];
   for (const well of cutWells) {
     // The authored slab finishes this well. A generic band can cross its surveyed switchback landing.
@@ -479,6 +482,18 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
         }
       }
     }
+    // At nominated joints, keep only the transverse caps in the camera
+    // probe. The standalone probe already serves this role.
+    // Each quad starts with its two upper corners. Side strips, the surrounding
+    // slab, the rail and every station collider keep their original roles.
+    if (bandTarget && cameraSeams?.includes(well.edgeId) && well.rects.length > 1) {
+      const last = well.rects.at(-1)!;
+      const joint = last.center.clone().addScaledVector(last.along, -last.halfLength);
+      const atJoint = (i: number) => Math.hypot(bands[i]! - joint.x, bands[i+2]! - joint.z) < .001;
+      for (let i = bands.length - 18; i >= first * 3; i -= 18) {
+        if (atJoint(i) || atJoint(i+3)) cameraBands.push(...bands.splice(i, 18));
+      }
+    }
     if (probeOnlyEdges?.includes(well.edgeId) && bands.length / 3 > first) probeOnly.push([first, bands.length / 3]);
   }
 
@@ -506,7 +521,6 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
   const finish = new THREE.Group();
   finish.name = "greybox-stairwell";
   const colliders: THREE.Object3D[] = [], cameraBlockers: THREE.Object3D[] = [];
-  const bandTarget = options.greyboxRoot ? (options.greyboxRoot.getObjectByName("greybox-shell") as THREE.Mesh | undefined) : undefined;
   let bandTriangles = 0;
   if (bands.length) {
     if (bandTarget) bandTriangles = appendShellQuads(bandTarget, bands, shellShade(new THREE.Color(0x8a8c88)));
@@ -522,6 +536,17 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
       bandTriangles = bands.length / 9;
     }
     if (probeOnly.length && bandTriangles) finishView(bandTarget ?? (cameraBlockers[0] as THREE.Mesh), probeOnly);
+  }
+  if (cameraBands.length) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(cameraBands, 3));
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    mesh.name = "greybox-stairwell-seam";
+    mesh.visible = false;
+    mesh.userData = { greybox: true, approximate: true, stairwellBandFaceStart: 0, gtekiCameraTargetOnly: true };
+    finish.add(mesh);
+    cameraBlockers.push(mesh);
+    bandTriangles += cameraBands.length / 9;
   }
   if (railPositions.length) {
     const rail = colorMesh("greybox-stairwell-rail", railPositions, railColors, options.envMap ?? null);

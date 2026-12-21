@@ -199,6 +199,15 @@ export function foldQuery(text: string): string {
 
 export type TenantHit = { storeId: string; source?: string; level: string; row: number; index: number; tenant: AtlasTenant };
 
+// A station approach belongs to the main building. Directory-only floors, illustrated
+// exhibits and annexes may share a floor number, but cannot inherit its directions.
+export function canGuideListing(store: AtlasStore, hit: TenantHit): boolean {
+  const floor = directory(store)[hit.row];
+  return store.id === hit.storeId && !!floor && floor.level === hit.level && floor.source === hit.source &&
+    floor.tenants[hit.index] === hit.tenant && !hit.tenant.paid && !isAnnex(floor) &&
+    plateRow(store, hit.level) === hit.row && !exhibitRow(store, hit.row);
+}
+
 /** Tenants of this one store whose ja or en name or directory zone contains the query, floor order then list order. */
 export function findTenants(store: AtlasStore, query: string): TenantHit[] {
   const q = foldQuery(query);

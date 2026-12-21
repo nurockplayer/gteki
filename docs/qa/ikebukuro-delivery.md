@@ -12,6 +12,12 @@ Every lane hands back the exact scope, tests run, evidence, uncertainties and re
 
 ## What can move into navigation
 
+The B1 halls tab uses six named public areas from the existing station bundle. Walk to the junction inside Central, North or South Passage, or the underground East, West or West (South) exit hall. Check both directions against the real scene. The hall names do not locate a fare gate, storefront or street entrance.
+
+The Central 2 exit directory (2026-12-21 JST) has 57 numbered entries. Of these, 31 have no verified position. The preview offers 22 upper stair landings and four B1 stair feet (4, 13, 20c and 36) subject to the selected profile. A landing does not establish an outdoor route or current opening hours. Check both walking directions using `Explorer.previewWalkLeg` on high and low with the actual preview loaded. The public path bake alone misses the additional store and railway structures.
+
+For 25, 26, 28, 32 and 33, follow the level strip south of the PARCO escalator at `n_c__n_e`. The illustrative B1 perimeter leaves the existing public stair clear at `n_e__ne_j`. It supplies no shop entrance. Check 26 against the top tread at 32.246 m TP, since the final two public bake samples double back below it. At the shared stair and at 26 and 27, check the merged shell as well as the standalone camera probe at each joint.
+
 | Connection | What is available | Evidence needed to go further |
 | --- | --- | --- |
 | JR Central 2 to platforms 1–8 | Ticketed preview with swept ground and body clearance | Surveyed platform approaches and paid-side alignment for real directions |

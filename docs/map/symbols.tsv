@@ -950,8 +950,10 @@ FrameReadiness	class	apps/web/src/ui/bootCard.ts
 bootProgress	function	apps/web/src/ui/bootCard.ts
 CATEGORY_ORDER	const	apps/web/src/ui/categoryFilter.ts
 categoriesIn	function	apps/web/src/ui/categoryFilter.ts
+fitCentralExit	function	apps/web/src/ui/centralExitPaths.ts
 centralPicker	function	apps/web/src/ui/centralPicker.ts
 CentralStop	type	apps/web/src/ui/centralWalk.ts
+centralHalls	function	apps/web/src/ui/centralWalk.ts
 planCentralWalk	function	apps/web/src/ui/centralWalk.ts
 AriaAttrs	type	apps/web/src/ui/combobox.ts
 COMBO_CLOSED	const	apps/web/src/ui/combobox.ts
@@ -1109,6 +1111,7 @@ StoreAtlasPanelOptions	interface	apps/web/src/ui/storeAtlasPanel.ts
 TenantHit	type	apps/web/src/ui/storeAtlasPanel.ts
 atlasText	function	apps/web/src/ui/storeAtlasPanel.ts
 atlasZone	function	apps/web/src/ui/storeAtlasPanel.ts
+canGuideListing	function	apps/web/src/ui/storeAtlasPanel.ts
 defaultLevel	function	apps/web/src/ui/storeAtlasPanel.ts
 findTenants	function	apps/web/src/ui/storeAtlasPanel.ts
 foldQuery	function	apps/web/src/ui/storeAtlasPanel.ts

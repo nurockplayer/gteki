@@ -822,7 +822,7 @@ export class App {
       if (entry) {
         const ja = this.s.lang === "ja";
         cold.querySelector(".cold-open-title")!.textContent = ja ? "B1 · JR 中央2改札外" : "B1 · Outside JR Central 2";
-        cold.querySelector(".central-open")!.textContent = ja ? "電車・百貨店" : "Trains & shopping";
+        cold.querySelector(".central-open")!.textContent = ja ? "電車・お店・出口" : "Trains · Shops · Exits";
         entry.querySelector(".exit35-auto")!.textContent = ja ? "35番出口へ案内 →" : "Guide to Exit 35 →";
         entry.querySelector(".exit35-free")!.textContent = ja ? "自由に歩く" : "Walk freely";
       }
@@ -1178,7 +1178,18 @@ export class App {
     try {
       const { centralPicker } = await import("./centralPicker.ts");
       await centralPicker(this.root, station.baseBundle ?? station.bundle, station.bundle, lang, current,
-        stop => this.beginExitWalk(true, stop), (id, hit) => this.openAtlas(this.ui.atlasEntry, id, hit));
+        stop => this.beginExitWalk(true, stop), (id, hit) => this.openAtlas(this.ui.atlasEntry, id, hit), stop => {
+          const router = this.s.router;
+          if (!router || !current()) return null;
+          const profile = this.profile();
+          const plan = (back: boolean) => planCentralWalk(station.bundle, router, profile, stop.poiId, back, this.explorer);
+          const out = plan(false);
+          if (!out || !plan(true)) return null;
+          return Math.ceil(out.points.reduce((m, p, i, points) => {
+            const q = points[i - 1];
+            return q ? m + Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) : m;
+          }, 0));
+        });
     } catch (error) {
       if (current()) {
         console.warn("Station directory unavailable", error);
@@ -1195,7 +1206,7 @@ export class App {
     if (!loaded || loaded.key !== "ikebukuro" || !router || !(this.coldOpen || this.exitWalk?.atCentral) || !this.stationReady) return false;
     const plan = (back: boolean) => planCentralWalk(loaded.bundle, router, this.profile(), stop?.poiId ?? "exit-35", back, this.explorer);
     const leg = plan(false);
-    if (!leg) {
+    if (!leg || ((stop?.exit || stop?.hall) && !plan(true))) {
       if (!stop) this.toast(this.s.lang === "ja" ? "この条件では案内できません" : "No verified route with these settings", 4200);
       return false;
     }
@@ -1207,7 +1218,7 @@ export class App {
         this.explorer.showRoute(points);
         this.ui.minimap.setRoute({ points, steps: route.steps }, null);
       }, () => this.endExitWalk(), stop, button => void this.openCentralPicker(button),
-      store => this.openAtlas(this.ui.atlasEntry, store));
+      (store, hit) => this.openAtlas(this.ui.atlasEntry, store, hit));
     this.exitWalk.open(auto);
     return true;
   }
@@ -4124,7 +4135,15 @@ export class App {
       : undefined;
     (window as unknown as { __gteki: unknown }).__gteki = {
       version: "gteki.web/0.1",
-      scanProbe: () => ({ explorer: this.explorer, castAll, prepareRayTrees, ...(sceneQuery && { sceneQuery }) }),
+      scanProbe: () => ({ explorer: this.explorer, castAll, prepareRayTrees, ...(sceneQuery && {
+        sceneQuery,
+        centralExitPath: (id: string, back: boolean) => {
+          const { loaded, router } = this.s;
+          if (loaded?.key !== "ikebukuro" || !router || !this.stationReady ||
+              !loaded.bundle.pois.some(p => p.id === id && p.category === "exit")) return null;
+          return planCentralWalk(loaded.bundle, router, this.profile(), id, back, this.explorer)?.points ?? null;
+        },
+      }) }),
       ...(sceneQuery && { sceneQuery: { player: sceneQuery.player, pick: sceneQuery.pick, near: sceneQuery.near } }),
       stations: () => this.s.entries.map((e) => ({ key: e.key, label: e.label, synthetic: e.synthetic })),
       openStation: (key: string) => { const e = this.s.entries.find((x) => x.key === key); return e ? this.openStation(e) : Promise.reject(new Error(`no station ${key}`)); },

@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import type { StationBundle } from "@gteki/schema";
 import type { Lang } from "../i18n.ts";
-import type { CentralStop } from "./centralWalk.ts";
+import { centralHalls, type CentralStop } from "./centralWalk.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
-import { atlasText, atlasZone, findTenants, foldQuery, rowTitle, type TenantHit } from "./storeAtlasPanel.ts";
+import { atlasText, atlasZone, canGuideListing, findTenants, foldQuery, rowTitle, type TenantHit } from "./storeAtlasPanel.ts";
 import "./centralPicker.css";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") => {
@@ -15,8 +15,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "
 };
 
 export async function centralPicker(root: HTMLElement, base: StationBundle, live: StationBundle, lang: Lang,
-  current: () => boolean, take: (stop: CentralStop) => boolean, directory: (id: string, hit?: TenantHit) => void) {
-  const { lines, stores } = await ikebukuroTrips(base, live);
+  current: () => boolean, take: (stop: CentralStop) => boolean, directory: (id: string, hit?: TenantHit) => void,
+  tripMeters: (stop: CentralStop) => number | null) {
+  const { lines, stores, exits } = await ikebukuroTrips(base, live);
   if (!current()) return;
   const t = (ja: string, en: string) => lang === "ja" ? ja : en;
   const modal = el("dialog", "central-picker");
@@ -31,17 +32,26 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   const tabs = el("div", "cp-tabs"), list = el("div", "cp-list");
   const status = el("p", "cp-status");
   status.setAttribute("role", "status");
-  const train = el("button", "", t("電車", "Trains")), shop = el("button", "", t("百貨店・商業施設", "Shopping"));
-  tabs.append(train, shop);
+  const train = el("button", "", t("電車", "Trains")), shop = el("button", "", t("お店", "Shopping"));
+  const exit = el("button", "", t("出口", "Exits"));
+  const hall = el("button", "", t("B1 通路", "B1 halls"));
+  const sections = [train, shop, hall, exit];
+  tabs.append(...sections);
   const search = el("input", "cp-find");
   search.type = "search";
   search.autocomplete = "off";
   search.spellcheck = false;
   search.placeholder = t("全館から店名・ブランドを探す", "Search all buildings for a shop or brand");
   search.setAttribute("aria-label", search.placeholder);
+  const number = el("input", "cp-find cp-exit-find");
+  number.type = "search";
+  number.autocomplete = "off";
+  number.spellcheck = false;
+  number.placeholder = t("出口番号で検索　例 35、20c、C4", "Find an exit · 35, 20c, C4");
+  number.setAttribute("aria-label", number.placeholder);
   const count = el("p", "cp-count");
   count.setAttribute("role", "status");
-  modal.append(top, el("p", "cp-sub", t("出発　B1 JR 中央2改札外", "From B1 · Outside JR Central 2")), tabs, search, count, list, status);
+  modal.append(top, el("p", "cp-sub", t("出発　B1 JR 中央2改札外", "From B1 · Outside JR Central 2")), tabs, count, list, status);
   const walk = (to: CentralStop, paid = false) => {
     const b = el("button", "cp-go", to.label[lang] + "  →");
     b.dataset.stop = to.poiId;
@@ -71,16 +81,66 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
     };
     return d;
   };
-  const show = (retail: boolean) => {
-    train.setAttribute("aria-pressed", String(!retail));
-    shop.setAttribute("aria-pressed", String(retail));
+  const distances = new Map<string, number | null>();
+  const show = (tab: HTMLButtonElement) => {
+    for (const button of sections) button.setAttribute("aria-pressed", String(tab === button));
+    const retail = tab === shop;
     list.replaceChildren();
     list.scrollTop = 0;
     status.textContent = "";
-    search.hidden = !retail;
+    const input = tab === exit ? number : retail ? search : null;
+    for (const box of [search, number]) if (box !== input) box.remove();
+    if (input && !input.isConnected) tabs.after(input);
     count.textContent = "";
+    if (tab === hall) {
+      const places = centralHalls(base, live);
+      count.textContent = places.length
+        ? t("改札外の地下1階で案内が終わります。", "Stay on B1 · Outside the ticket gates")
+        : t("現在、案内できる通路はありません。", "No verified B1 destinations");
+      for (const stop of places) {
+        if (!distances.has(stop.poiId)) distances.set(stop.poiId, tripMeters(stop));
+        const meters = distances.get(stop.poiId);
+        const item = meters == null ? el("div", "") : walk(stop);
+        item.className = "cp-exit cp-hall" + (meters == null ? " cp-unavailable" : "");
+        const label = el("span", "", stop.label[lang]);
+        label.append(el("small", "", lang === "ja" ? stop.label.en : stop.label.ja));
+        if (meters == null) label.append(el("small", "", t("往復経路なし", "No round trip available")));
+        item.replaceChildren(el("strong", "cp-code", "B1"), label);
+        if (meters != null) item.append(el("span", "cp-distance", `${meters} m  →`));
+        list.append(item);
+      }
+      return;
+    }
+    if (tab === exit) {
+      const q = foldQuery(number.value).replace(/^(?:exit|出口)/u, "").replace(/出口$/u, "").replace(/[番号號]$/u, "");
+      const rows = exits.filter(e => e.code.toLowerCase().startsWith(q)).map(({ code, stop }) => {
+        if (stop && !distances.has(stop.poiId)) distances.set(stop.poiId, tripMeters(stop));
+        return { code, stop, meters: stop ? distances.get(stop.poiId) : null };
+      });
+      const ready = rows.filter(r => r.meters != null);
+      count.textContent = rows.length
+        ? t(`${rows.length}件中 ${ready.length}件は往復案内できます`, `${ready.length} of ${rows.length} exits with round-trip guidance`)
+        : t("一致する出口番号がありません", "No matching exit numbers");
+      for (const { code, stop, meters } of [...ready, ...rows.filter(r => r.meters == null)]) {
+        const badge = el("strong", "cp-code", code);
+        if (stop && meters != null) {
+          const button = walk(stop);
+          button.className = "cp-exit";
+          const label = el("span", "", stop.label[lang]);
+          label.append(el("small", "", stop.exit === "foot" ? t("B1 階段下まで", "B1 stair foot only") : t("階段上まで", "Top of stairs")));
+          button.replaceChildren(badge, label, el("span", "cp-distance", `${meters} m  →`));
+          list.append(button);
+        } else {
+          const item = el("div", "cp-exit cp-unavailable");
+          item.append(badge, el("span", "", stop ? t("往復経路なし", "No round trip available")
+            : t("番号のみ · 位置未確認", "Number only · Location unverified")));
+          list.append(item);
+        }
+      }
+      return;
+    }
     if (retail && foldQuery(search.value)) {
-      const matches = stores.flatMap(({ atlas }) => findTenants(atlas, search.value).map(hit => ({ atlas, hit })));
+      const matches = stores.flatMap(({ atlas, approaches }) => findTenants(atlas, search.value).map(hit => ({ atlas, approaches, hit })));
       const n = matches.length;
       count.textContent = n
         ? t(`${n}件 · 掲載階を表示`, `${n} ${n === 1 ? "listing" : "listings"} · Select to see the floor guide`)
@@ -90,7 +150,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
       const page = () => {
         const first = shown, end = Math.min(n, first + 20);
         for (; shown < end; shown++) {
-          const { atlas, hit } = matches[shown]!;
+          const { atlas, approaches, hit } = matches[shown]!;
           const button = el("button", "cp-hit");
           const floor = rowTitle(atlas, hit.row, lang);
           const paid = hit.tenant.paid ? t(" · 改札内", " · Inside gates") : "";
@@ -105,10 +165,21 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
           if (zone) detail.title = zone.title;
           button.append(detail);
           button.onclick = () => { modal.close(); if (current()) directory(atlas.id, hit); };
-          list.append(button);
+          const item = el("div", "cp-listing");
+          item.append(button);
+          if (approaches.length && canGuideListing(atlas, hit)) {
+            const directions = el("details", "cp-row cp-directions");
+            const summary = el("summary", "", t("駅構内の道案内", "Station directions"));
+            summary.setAttribute("aria-label", summary.textContent + " · " + atlasText(hit.tenant, lang) + " · " + floor);
+            directions.append(summary, el("p", "", t("出口・改札まで案内します。店舗へは現地の案内をご確認ください。",
+              "Guidance ends at the exit or gate. Follow local signs to the shop.")));
+            for (const a of approaches) directions.append(walk({ ...a, store: { id: atlas.id, name: atlas.name, hit } }));
+            item.append(directions);
+          }
+          list.append(item);
         }
         if (shown < n) list.append(more);
-        if (first) (list.children[first] as HTMLElement).focus();
+        if (first) list.children[first]?.querySelector("button")?.focus();
       };
       more.onclick = () => { more.remove(); page(); };
       page();
@@ -162,17 +233,18 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
       }
     }
   };
-  train.onclick = () => show(false);
-  shop.onclick = () => show(true);
-  search.oninput = () => { if (!search.hidden) show(true); };
-  search.onkeydown = e => {
-    if (e.key === "Escape" && search.value && !e.isComposing) {
-      e.preventDefault();
-      search.value = "";
-      show(true);
-    }
-  };
-  show(false);
+  for (const button of sections) button.onclick = () => show(button);
+  for (const [box, tab] of [[search, shop], [number, exit]] as const) {
+    box.oninput = () => { if (box.isConnected) show(tab); };
+    box.onkeydown = e => {
+      if (e.key === "Escape" && box.value && !e.isComposing) {
+        e.preventDefault();
+        box.value = "";
+        show(tab);
+      }
+    };
+  }
+  show(train);
   modal.addEventListener("keydown", e => e.stopPropagation());
   modal.onclose = () => modal.remove();
   root.append(modal);
