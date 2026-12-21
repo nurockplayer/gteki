@@ -15,7 +15,9 @@ type Rect = readonly [x: number, y: number, width: number, height: number];
 export const ALPA_WINDOWS = {
   floor: 27.1,
   top: 30.25,
-  v: [55, 76],
+  // At v=55 the diagonal from the escalator clips the right-hand corner.
+  // Keep both islands farther along the aisle, clear of the arriving walker.
+  v: [62, 83],
   left: [-26, -21.6],
   right: [-12.4, -8],
 } as const;
@@ -967,7 +969,7 @@ function dresser(T: Kit, low: boolean) {
   }
 
   function island(k: 0 | 1, origin: readonly [number, number]): void {
-    /** s along the hall from v = 55, d from the hall front back into the island. */
+    /** s along the hall from the first bay, d from the hall front back into the island. */
     const place = (s: number, y: number, d: number): readonly [number, number, number] => {
       const [x, z] = sunshinePoint(k ? ALPA_WINDOWS.right[0] + d : ALPA_WINDOWS.left[1] - d, ALPA_WINDOWS.v[0] + s);
       return [x - origin[0], y, z - origin[1]];

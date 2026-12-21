@@ -153,9 +153,12 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
   for (const [jamb, outer] of [[jambA, outerA], [jambB, outerB]] as const) {
     bar(jamb, jamb.clone().lerp(outer, 0.10), ceiling / 2, ceiling, 0.14, 0xad8a67);
   }
+  const threshold = path[0]!.clone().sub(path[1]!).setLength(.05);
   for (let i = 0; i < normals.length; i++) {
     const a = sides[0]![i]!, b = sides[1]![i]!, c = sides[1]![i + 1]!, d = sides[0]![i + 1]!;
-    floorParts.push(slab(a, b, c, d, 0.018));
+    // The plaza floor and the arcade use separate float buffers. Overlap
+    // the raised threshold by 5 cm so the v=96 seam always supports a foot.
+    floorParts.push(i === 0 ? slab(a.clone().add(threshold), b.clone().add(threshold), c, d, .018) : slab(a, b, c, d, .018));
     const roof = slab(a, b, c, d, ceiling);
     roofs.push(roof);
     paint.push(colors(roof.clone(), 0xf2e9d6));

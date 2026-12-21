@@ -65,17 +65,17 @@ export function buildAlpaWay(T: SceneContext["THREE"], low: boolean) {
   board([584,-33.95],Math.PI,0,3,3.36);
   board([592.55,-37.5],Math.PI/2,0,4,3.36);
   board(point(-17,10.5),plusV,0,3,3.36);
-  board(point(-17,59),plusV,0,3);
+  board(point(-17,windows.v[0]+4),plusV,0,3);
   board(point(-17,88),plusV,2,3);
   board(point(-6,94),plusU,0,4);
   board(point(8,94),plusU,1,3);
   // A timber halo over the shop run, with two lines of recessed light.
   for (const side of [-1,1]) {
-    const [x,z]=point(-17+side*4.28,65.5);
+    const [x,z]=point(-17+side*4.28,(windows.v[0]+windows.v[1])/2);
     block(x,z,3.44,1.02,.64,21.1,plusV,0xb38d66);
     block(x,z,3.112,.82,.025,21.1,plusV,0xffedc7);
     for (let k=0;k<42;k++) {
-      const [a,b]=point(-17+side*4.28,55.25+k*.5);
+      const [a,b]=point(-17+side*4.28,windows.v[0]+.25+k*.5);
       block(a,b,3.08,1.04,.06,.12,plusV,0x956f52);
     }
   }
