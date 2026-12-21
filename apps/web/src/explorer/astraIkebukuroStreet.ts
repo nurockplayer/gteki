@@ -631,7 +631,9 @@ function corridor(paved: Batch, frontage: Batch, preview: boolean, occupied: (x:
     // Street trees at the end of the shopping street, beyond the two
     // walking loops. Keep the approach to the screen clear on the right.
     for (const side of [-1,1]) {
-      const v = side * 6.4, a = -19.7;
+      // Leave the entire crown beyond the vertical lettering, including
+      // the bough reaching 1.5 m back towards the shop at sill height.
+      const v = side * 6.4, a = -17.1;
       const at = point(a,v);
       frontage.prism([point(a-.66,v-.55),point(a+.66,v-.55),point(a+.66,v+.55),point(a-.66,v+.55)],
         GRADE, GRADE+.075, new THREE.Color(0x72675a), -1);
