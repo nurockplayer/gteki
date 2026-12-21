@@ -170,7 +170,7 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
       walls.push(wall);
       bar(start, end, 0.10, 0.20, 0.10, 0x766458);
       bar(start, end, ceiling - 0.10, 0.20, 0.36, 0xd1bbaa);
-      const sideOffset = path[i]!.clone().sub(start).normalize().multiplyScalar(0.18);
+      const sideOffset = normals[i]!.clone().multiplyScalar(start === a ? .18 : -.18);
       bar(start.clone().add(sideOffset), end.clone().add(sideOffset), ceiling - 0.125, 0.035, 0.11, 0xffedba, emitters);
       const span = start.distanceTo(end);
       const bayCount = i < 3 ? 0 : Math.ceil(span / 4);

@@ -57,24 +57,15 @@ describe.each([["high", false], ["low", true]] as const)("Sunshine gallery, %s t
 
   it("fits the corridor envelope with finite, non-degenerate faces", () => {
     const b = buildSunshineGallery(THREE, low);
-    for (const t of triangles(b)) {
-      for (const p of t.p) {
-        expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
-        expect(p.x).toBeGreaterThanOrEqual(-EPS);
-        expect(p.x).toBeLessThanOrEqual(G.length + EPS);
-        expect(Math.abs(p.z)).toBeLessThanOrEqual(G.halfWidth + EPS);
-        expect(p.y).toBeGreaterThanOrEqual(-EPS);
-        expect(p.y).toBeLessThanOrEqual(G.ceiling + EPS);
-      }
-      expect(t.normal.length()).toBeCloseTo(1, 6);
-      for (const uv of t.uv) {
-        expect(uv.x).toBeGreaterThan(0);
-        expect(uv.x).toBeLessThan(1);
-        expect(uv.y).toBeGreaterThan(0);
-        expect(uv.y).toBeLessThan(1);
-      }
-    }
+    // Keep the first bad triangle for diagnostics without constructing
+    // thirty-one matchers per face on the full-resolution gallery.
+    const invalid = triangles(b).find(t =>
+      !t.p.every(p => Number.isFinite(p.x+p.y+p.z) && p.x >= -EPS && p.x <= G.length+EPS &&
+        Math.abs(p.z) <= G.halfWidth+EPS && p.y >= -EPS && p.y <= G.ceiling+EPS) ||
+      !(Math.abs(t.normal.length()-1) < .5e-6) ||
+      !t.uv.every(uv => uv.x > 0 && uv.x < 1 && uv.y > 0 && uv.y < 1));
     b.dispose();
+    expect(invalid).toBeUndefined();
   });
 
   it("keeps the walking zone clear from the floor to 2.65 m, with its floor at exactly y = 0", () => {

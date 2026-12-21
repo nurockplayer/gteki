@@ -152,10 +152,16 @@ export function buildSunshinePassage(ctx: Pick<SceneContext, "THREE" | "quality"
   panel([end,galleryZ-2.64],[end+1,galleryZ-2.64]);
   for (const x of [end-4,end]) panel([x,left],[x,galleryZ-2.64]);
   const [wx,wz] = westDoor;
+  // Ground-only lip under the Alpa floor. The two independently rounded
+  // mesh edges cannot leave a gap, even off centre at the jambs.
+  const lip: XZ = [.835*.05,.55*.05];
+  const l: XZ = [wx+1.1,wz-1.67], r: XZ = [wx-1.1,wz+1.67];
+  quad(ground,p(l,level),p([l[0]+lip[0],l[1]+lip[1]],level),
+    p([r[0]+lip[0],r[1]+lip[1]],level),p(r,level));
   const sections: [XZ,XZ][] = [
     [[582,left],[586,left]], [[582,-39.5],[586,-35.5]],
     [[595.415,-39.5],[594.215,-35.5]],
-    [[wx+1.1,wz-1.67],[wx-1.1,wz+1.67]],
+    [l,r],
   ];
   for (let i=1;i<sections.length;i++) {
     const [a,b]=sections[i-1]!, [c,d]=sections[i]!;

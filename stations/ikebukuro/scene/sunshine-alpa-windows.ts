@@ -15,11 +15,11 @@ type Rect = readonly [x: number, y: number, width: number, height: number];
 export const ALPA_WINDOWS = {
   floor: 27.1,
   top: 30.25,
-  // At v=55 the diagonal from the escalator clips the right-hand corner.
-  // Keep both islands farther along the aisle, clear of the arriving walker.
-  v: [62, 83],
+  // Finish before the existing counters at v=78.7..85.5. Set the right
+  // island farther back from the diagonal arrival from the escalator.
+  v: [54, 75],
   left: [-26, -21.6],
-  right: [-12.4, -8],
+  right: [-10.5, -6.1],
 } as const;
 
 const LEN = 21, DEEP = 4.4, TALL = 3.15;
