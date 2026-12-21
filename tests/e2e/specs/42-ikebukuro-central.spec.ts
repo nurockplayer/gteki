@@ -436,7 +436,7 @@ test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP an
 
 // A fresh load exercises the opening shortcut and gives the free walk its own
 // timeout, independent of the exhaustive pair sweep on software-rendered CI.
-test("ikebukuro: Green-dori, East five-way and Sunshine 60 St back to the Exit 35 stairs @phone", async ({ page }, info) => {
+test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass and back @phone", async ({ page }, info) => {
   const { diagnostics, action } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high", "guide");
   const arrived = "Return to Central 2";
   for (let i = 0; i < 14 && await action.textContent() !== arrived; i++) await hooks.simulate(page, 10);
@@ -455,10 +455,10 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St back to the Exit 3
     expect(onFoot.x).toBeGreaterThan(from.x);
     await action.click();
     expect(await hooks.avatar(page)).toEqual(onFoot);
-    const reach = async (label: string) => {
+    const reach = async (label: string, seconds = 10) => {
       let sawCrossing = false;
       for (let i = 0; i < 12 && await action.textContent() !== label; i++) {
-        await hooks.simulate(page, 10);
+        await hooks.simulate(page, seconds);
         if (label !== "Back to Exit 35" || sawCrossing) continue;
         const { x } = await hooks.avatar(page);
         if (x > 220 && x < 254) {
@@ -475,9 +475,46 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St back to the Exit 3
     expect(end.x).toBeCloseTo(255, 1);
     expect(end.y).toBeCloseTo(-17, 1);
     expect(end.z).toBeCloseTo(31.6, 1);
+    // The original shortcut is independent of returning via the overpass.
     await action.click();
     expect(await hooks.avatar(page)).toEqual(end);
     await reach("Go again");
+    await expect(page.locator(".exit35-onward")).toHaveText("Return to Central 2");
+    const again = await hooks.avatar(page);
+    expect(again.x).toBeCloseTo(154, 1);
+    await action.click();
+    expect(await hooks.avatar(page)).toEqual(again);
+    await reach("Back to Exit 35", 7);
+    const reentered = await hooks.avatar(page);
+    expect(reentered.x).toBeCloseTo(end.x, 1);
+    const next = page.locator(".exit35-onward");
+    await expect(next).toContainText("Continue to the overpass");
+    await next.click();
+    expect(await hooks.avatar(page)).toEqual(reentered);
+    await reach("Back to Sunshine 60 St entrance", 25);
+    const bridge = await hooks.avatar(page);
+    expect(bridge.x).toBeCloseTo(480.53, 1);
+    expect(bridge.y).toBeCloseTo(56.51, 1);
+    expect(bridge.z).toBeCloseTo(31.6, 1);
+    await expect(page.locator(".exit35-cue")).toContainText("Station side");
+    await expect(next).toBeHidden();
+    await action.click();
+    expect(await hooks.avatar(page)).toEqual(bridge);
+    await hooks.simulate(page, 20);
+    expect((await hooks.avatar(page)).x).toBeGreaterThan(325);
+    expect(await page.evaluate(() => {
+      const scene = (window as any).__gteki.scanProbe().explorer.stationScene;
+      const entrance = scene.root.getObjectByName("sunshine-60-entrance-paving");
+      return entrance.visible && entrance.parent.visible;
+    })).toBe(true);
+    await reach("Go again", 25);
+    await expect(page.locator(".exit35-cue")).toContainText("on the left");
+    await expect(next).toHaveText("Back to Exit 35");
+    const back = await hooks.avatar(page);
+    expect(back.x).toBeCloseTo(end.x, 1);
+    await next.click();
+    expect(await hooks.avatar(page)).toEqual(back);
+    await reach("Back to Sunshine 60 St entrance");
     await expect(page.locator(".exit35-onward")).toHaveText("Return to Central 2");
     expect((await hooks.avatar(page)).x).toBeCloseTo(154, 1);
   });
@@ -495,13 +532,14 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St back to the Exit 3
         steps, at: g.avatar(), street: green.parent.parent.visible,
         crossing: scene.labelRangeAt({ x: 218, y: 31.6, z: 27 }),
         pastTurn: scene.labelRangeAt({ x: 280, y: 31.6, z: 10 }),
+        beyond: scene.labelRangeAt({ x: 510, y: 31.6, z: -66 }),
         corners: scene.root.getObjectByName("fiveway-storefronts").parent.visible,
         daylight: scene.root.getObjectByName("ikebukuro-x35-daylight").visible,
       };
     });
     for (const walk of street.steps) expect(walk).toMatchObject({ done: true, stuck: false, timedOut: false });
     expect(street.at.x).toBeCloseTo(161, 1);
-    expect(street).toMatchObject({ street: true, daylight: false, crossing: 68, pastTurn: null, corners: true });
+    expect(street).toMatchObject({ street: true, daylight: false, crossing: 68, pastTurn: 68, beyond: null, corners: true });
     await expect(page.locator('.poi-label[data-poi="exit-35"]')).toBeVisible();
     await expect(page.locator('.poi-label[data-poi^="jr-platform-"]:visible, .poi-label[data-poi^="exit-"]:not([data-poi="exit-35"]):visible')).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("exit35-return.png"), timeout: 60_000 });

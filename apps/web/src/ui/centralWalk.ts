@@ -63,11 +63,15 @@ export const centralStart: CentralStop = {
 export const sunshineEntry: CentralStop = {
   poiId: "sunshine-60-entry-view", label: { ja: "サンシャイン60通り入口", en: "Sunshine 60 St entrance" },
 };
+export const sunshineBridge: CentralStop = {
+  poiId: "sunshine-60-bridge-view", label: { ja: "首都高の高架下", en: "Under the Shuto Expressway" },
+};
 
 export function planSunshineWalk(bundle: StationBundle, router: Router, profile: RouteProfile,
-  back: boolean, scene: Pick<Explorer, "previewWalkLeg">) {
-  const nodes = ["x35", "sunshine-exit-apron", "sunshine-green-street", "sunshine-green-street-turn",
-    "sunshine-60-street", "sunshine-60-street-mid"];
+  back: boolean, scene: Pick<Explorer, "previewWalkLeg">, section: "fiveway" | "shops" = "fiveway") {
+  const shared = ["sunshine-60-street", "sunshine-60-street-mid"];
+  const nodes = section === "shops" ? [...shared, "sunshine-expressway-west", "sunshine-expressway-east"]
+    : ["x35", "sunshine-exit-apron", "sunshine-green-street", "sunshine-green-street-turn", ...shared];
   if (back) nodes.reverse();
   const route = router.route(nodes[0]!, nodes.at(-1)!, { ...profile, fare: "unpaid_only" });
   if (!route.ok || route.crossesFareBoundary !== false || route.nodeIds.length !== nodes.length ||
@@ -75,13 +79,18 @@ export function planSunshineWalk(bundle: StationBundle, router: Router, profile:
       route.steps.some(s => s.mode !== "walk" || s.waitSeconds || s.fromFloorId !== "street" || s.toFloorId !== "street")) return null;
   const path = routePolyline(bundle, route);
   if (path.length !== nodes.length || path.some(p => p.sceneGap || p.suspectPolyline || !p.zKnown)) return null;
-  // The 231 m east node is still in the road. End the displayed line between
-  // the two corner buildings, one fifth along the next straight (255, -17 ENU).
-  // Keep the router's full edge for checking closures in both directions.
-  const tip = back ? path[0]! : path.at(-1)!, crossing = back ? path[1]! : path.at(-2)!;
-  tip.x = crossing.x + .2 * (tip.x - crossing.x);
-  tip.y = crossing.y + .2 * (tip.y - crossing.y);
-  tip.z = crossing.z + .2 * (tip.z - crossing.z);
+  // Both legs meet one fifth along the same edge (255, -17 ENU). Clip the
+  // display only, preserving the direction and the router's full closure checks.
+  const at = (i: number) => path[back ? path.length - 1 - i : i]!;
+  const clip = (i: number, fraction: number, endpoint: 0 | 1) => {
+    const a = at(i), b = at(i + 1), tip = at(i + endpoint);
+    for (const k of ["x", "y", "z"] as const) tip[k] = a[k] + fraction * (b[k] - a[k]);
+  };
+  if (section === "shops") {
+    clip(0, .2, 0);
+    // Stop under the west lip of the modelled deck, short of the carriageway.
+    clip(2, .27, 1);
+  } else clip(nodes.length - 2, .2, 1);
   const sampled = scene.previewWalkLeg(path[0]!, path.slice(1));
   const end = sampled?.at(-1);
   if (!sampled || !end || Math.abs(end.z - path.at(-1)!.z) > .2) return null;

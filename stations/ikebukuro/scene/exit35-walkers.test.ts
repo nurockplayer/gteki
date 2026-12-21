@@ -4,7 +4,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { describe, expect, it } from "vitest";
 import { CONTEXT_GLB } from "./context.ts";
 import type { buildCrowd } from "./crowd.ts";
-import { fivewayWalkers, greenWalkers } from "./exit35-walkers.ts";
+import { fivewayWalkers, greenWalkers, sun60Walkers } from "./exit35-walkers.ts";
 
 /** Plan frame of the Exit 35 stair top: outbound and lateral metres of a renderer point. */
 const plan = (p: THREE.Vector3) => {
@@ -19,6 +19,34 @@ const at = (person: Dressing[number], time: number) => {
   return { position, direction };
 };
 const DT = 1 / 60;
+
+it("keeps people on the two paved stretches off the guided line and out of the lamps and road", () => {
+  const eye = new THREE.Vector3(), p = new THREE.Vector3(), dir = new THREE.Vector3();
+  const people: Dressing = sun60Walkers(31.6, eye);
+  const feet = people.map(() => new THREE.Vector3());
+  let inner = Infinity, outer = 0, separation = Infinity, east = 0, error = 0;
+  for (let t = 0; t < 220; t += .25) {
+    people.forEach((person, i) => {
+      person.sample(t, p, dir);
+      const m = p.x < 351 ? 7/24 : 42/119;
+      const across = Math.abs(p.z + 11 + (p.x - 351) * m) / Math.hypot(1, m);
+      inner = Math.min(inner, across);
+      outer = Math.max(outer, across);
+      east = Math.max(east, p.x);
+      error = Math.max(error, Math.abs(dir.length() - 1), Math.abs(p.y - 31.6));
+      for (let j = 0; j < i; j++) separation = Math.min(separation, p.distanceTo(feet[j]!));
+      feet[i]!.copy(p);
+    });
+  }
+  expect(inner).toBeGreaterThan(2.1);
+  expect(outer).toBeLessThan(4.8);
+  expect(east).toBeLessThan(470);
+  expect(error).toBeLessThan(1e-6);
+  expect(separation).toBeGreaterThan(.8);
+  expect(people[0]!.sample(0, p, dir)).toBe(false);
+  eye.copy(p);
+  expect(people[0]!.sample(0, p, dir)).toBe(true);
+});
 
 it("keeps the five-way turns clear of one another and of the walk to the entrance", () => {
   const { pedestrians, crossing } = fivewayWalkers(31.6, Math.atan(.36));

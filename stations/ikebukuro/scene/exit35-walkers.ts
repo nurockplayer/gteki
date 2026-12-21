@@ -37,6 +37,34 @@ const worldX = (o: number, l: number) => 154 + 0.792 * o + 0.611 * l;
 const worldZ = (o: number, l: number) => -18.5 + 0.611 * o - 0.792 * l;
 const ease = (t: number) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
 
+// Beyond the first block, two pairs of long loops follow the bend. People
+// turn on the paving, outside the guided line, clear of the lamp and shop rows.
+export function sun60Walkers(grade: number, eye: Vector3) {
+  const coats = [0x283d55, 0x904948, 0xd9c9aa, 0x59605f, 0x4a746e, 0xb88a60, 0x52516a, 0xa7b4b7];
+  const stretches = [[290, 346, 351, -11, -7/24, 9], [357, 465, 470, -53, -42/119, 17]] as const;
+  return stretches.flatMap(([start, end, x, z, slope, count], i) => [-1, 1].flatMap(side => {
+    const c = 1 / Math.hypot(1, slope), s = slope * c;
+    const radius = 1.23, straight = (end - start) / c, half = straight + Math.PI * radius;
+    const speed = 1.19 + .09 * side + .05 * i;
+    return Array.from({ length: count }, (_, k) => {
+      // Uneven spacing, including a few pairs. A common speed on each loop
+      // keeps their separation constant through every turn.
+      const offset = (k + (k % 5 === 2 ? -.83 : k % 5 === 1 ? .05 : .12 * Math.sin(7 * k)) + .31 * side + .48) * (2 * half / count);
+      return { coat: coats[(k * 3 + i + 3 * side + coats.length) % coats.length]!, speed, contactY: grade,
+        sample(t: number, p: Vector3, dir: Vector3) {
+          const phase = (offset + t * speed) % (2 * half), sign = phase < half ? 1 : -1;
+          const d = phase % half, angle = Math.max(0, d - straight) / radius;
+          const u = ((start + end) / 2 - x) / c + sign * (Math.min(straight, d) - straight / 2 + radius * Math.sin(angle));
+          const v = side * (3.4 + sign * radius * Math.cos(angle));
+          p.set(x + c * u - s * v, grade, z + s * u + c * v);
+          const a = Math.cos(angle) * sign, b = -side * Math.sin(angle) * sign;
+          dir.set(c * a - s * b, 0, s * a + c * b);
+          return p.distanceToSquared(eye) < 78 ** 2;
+        } };
+    });
+  }));
+}
+
 // The two PLATEAU road tiers agree here. Fit the shallow grade within this strip only,
 // including the slight change of slope beside the first shop. See the real-mesh ray test.
 const ground = (o: number, l: number) => 31.258 - .00144 * o + .0012 * l + .00029 * Math.max(15 - o, 0);

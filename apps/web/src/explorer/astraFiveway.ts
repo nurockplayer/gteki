@@ -72,9 +72,36 @@ export function paintFiveway(material: THREE.MeshBasicMaterial, dusk: string): (
         vec3 V = normalize(cameraPosition-world);
         float fres = pow(1.-abs(V.y),3.);
         ${fivewayGLSL}
-        if (fiveway > 0.) gl_FragColor.rgb = linearToOutputTexel(vec4(duskHaze(c, dist),1.)).rgb;`);
+        if (fiveway > 0.) gl_FragColor.rgb = linearToOutputTexel(vec4(duskHaze(c, dist),1.)).rgb;
+        vec2 d = world.xz - vec2(489.5,-59.5);
+        float a = abs(dot(d, vec2(.9486833,-.3162278)));
+        float o = abs(dot(d, vec2(.3162278,.9486833)));
+        float w = clamp(fwidth(a),.004,1.);
+        if (world.x > 282.) {
+          // The last 22 m lie under the deck. Its road runs across the
+          // walk, between flush gutters. No zebra or signal phase is inferred.
+          if (a < 16. && o < 45.1) {
+            float shade = 1.-smoothstep(8.5,16.,a);
+            float road = 1.-smoothstep(7.65-w,7.65+w,a);
+            float channel = 1.-smoothstep(.09,.09+w,abs(a-7.79));
+            float line = 1.-smoothstep(.055,.055+w,abs(a-7.19));
+            float patina = .07*noise(world.xz*6.)+.05*noise(world.xz*31.);
+            float lamp = (1.-smoothstep(.5,3.8,abs(mod(o+4.5,9.)-4.5)))*(1.-smoothstep(.3,3.6,abs(a-5.)));
+            vec3 tar = vec3(.23,.24,.25) + patina + vec3(.09,.069,.045)*lamp + .29*line;
+            gl_FragColor.rgb = mix(gl_FragColor.rgb*(1.-.33*shade),tar,road);
+            gl_FragColor.rgb *= 1.-.36*channel;
+          } else if (world.x < 470.) {
+            vec2 axis = world.x < 351. ? vec2(.96,-.28) : normalize(vec2(119.,-42.));
+            vec2 rel = world.xz - (world.x < 351. ? vec2(280.,9.7) : vec2(351.,-11.));
+            float across = abs(dot(rel,vec2(-axis.y,axis.x)));
+            float along = dot(rel,axis);
+            float pole = length(vec2(mod(along-2.5,19.)-9.5,across-6.13));
+            float edge = smoothstep(4.5,9.,across);
+            gl_FragColor.rgb *= 1.-.25*edge-.28*(1.-smoothstep(.06,.74,pole));
+          }
+        }`);
   };
-  material.customProgramCacheKey = () => "astra-ikb-fiveway";
+  material.customProgramCacheKey = () => "astra-ikb-fiveway-sun60";
   material.needsUpdate = true;
   return () => {
     material.onBeforeCompile = onBeforeCompile;

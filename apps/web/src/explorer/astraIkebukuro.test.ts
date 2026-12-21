@@ -1,7 +1,7 @@
 import fs, { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { glbPrimitivePlugin } from "@gteki/scene-api";
 import { sunshineGrade, sunshinePoint } from "../../../../stations/ikebukuro/scene/sunshine-observatory-arcade.ts";
 import { gatePlacements, mergeByMaterial, visibleParts, type KitGraph, type KitManifest } from "../../../../stations/ikebukuro/scene/kit.ts";
@@ -145,6 +145,54 @@ describe("Ikebukuro street slice 6 (#2231)", () => {
   const site = (x: number, z: number) => [-0.55 * (x - 592) + 0.835 * (z + 19), 0.835 * (x - 592) + 0.55 * (z + 19)] as const;
 
   for (const quality of ["low", "high"] as const) {
+    it(`fits the screen to the right bank of real filler runs and releases both street atlases (${quality})`, async () => {
+      const root = await streetRoot(quality);
+      const marker = new THREE.Group();
+      marker.name = "ikebukuro-x35-street";
+      root.getObjectByName("street-context")!.add(marker);
+      const ink = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
+      vi.stubGlobal("document", { createElement: () => ({ getContext: () => ink }) });
+      try {
+        const undo = dressIkebukuroStreet(root)!;
+        const vision = mesh(root, "sun60-vision"), shops = mesh(root, "astra-sun60-shops");
+        const asphalt = tris(mesh(root, "astra-ikb-street-60dori-paving")).filter(t => t.getNormal(new THREE.Vector3()).y > .99);
+        for (const v of [-44,-29,-10,10,29,44]) {
+          const ys = heightsAt(asphalt, 489.5 + v / Math.sqrt(10), -59.5 + 3*v / Math.sqrt(10));
+          expect(ys).toHaveLength(1);
+          expect(ys[0]).toBeCloseTo(GRADE + .004, 3);
+        }
+        // Also check the rail returns and distant piers, outside the
+        // detailed bridge module. Include the square ends of the walk strip.
+        const street = tris(mesh(root, "astra-ikb-street-frontage"));
+        for (const [x,z,dx,dz] of [[470,-53,39,-13],[509,-66,3,91],[512,25,16,-1]] as const) {
+          const length = Math.hypot(dx,dz);
+          const local = (v: THREE.Vector3) => new THREE.Vector3(((v.x-x)*dx+(v.z-z)*dz)/length,
+            v.y-GRADE, ((v.z-z)*dx-(v.x-x)*dz)/length);
+          const strip = new THREE.Box3(new THREE.Vector3(-2.1,.01,-2.1),new THREE.Vector3(length+2.1,2.4,2.1));
+          const intrusion = street.find(t => strip.intersectsTriangle(new THREE.Triangle(local(t.a),local(t.b),local(t.c))));
+          expect(intrusion).toBeUndefined();
+        }
+        expect(root.userData.astraIkbStreet.draws).toBe(7);
+        expect(shops.geometry.index!.count / 3).toBeLessThan(20000);
+        const pos = vision.geometry.attributes.position!;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i), z = pos.getZ(i);
+          const right = ((x-470)*42 + (z+53)*119) / Math.hypot(119,42);
+          expect(right).toBeGreaterThan(6.9);
+          expect(right).toBeLessThan(9);
+          expect(x).toBeGreaterThan(432);
+          expect(x).toBeLessThan(474);
+        }
+        const release = vi.fn();
+        (vision.material as THREE.MeshBasicMaterial).map!.addEventListener("dispose", release);
+        (shops.material as THREE.ShaderMaterial).uniforms.map!.value.addEventListener("dispose", release);
+        undo();
+        expect(release).toHaveBeenCalledTimes(2);
+        expect(vision.parent).toBeNull();
+        expect(shops.parent).toBeNull();
+      } finally { vi.unstubAllGlobals(); }
+    });
+
     it(`continues the preview pavement onto the 35 landing, never the stair flight (${quality})`, async () => {
       const root = await streetRoot(quality);
       const road = ctxRoads(root)[0]!, original = road.material;

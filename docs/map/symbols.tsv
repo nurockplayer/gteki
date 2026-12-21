@@ -206,6 +206,10 @@ astraSteelGLSL	const	apps/web/src/explorer/astraSkin.ts
 bindHallLights	function	apps/web/src/explorer/astraSkin.ts
 createAstraFilm	function	apps/web/src/explorer/astraSkin.ts
 toneKeptMaterials	function	apps/web/src/explorer/astraSkin.ts
+sun60Bridge	function	apps/web/src/explorer/astraSun60Bridge.ts
+Sun60Run	type	apps/web/src/explorer/astraSun60Shops.ts
+sun60Shops	function	apps/web/src/explorer/astraSun60Shops.ts
+sun60Vision	function	apps/web/src/explorer/astraSun60Vision.ts
 AvatarRig	interface	apps/web/src/explorer/avatar.ts
 createAvatar	function	apps/web/src/explorer/avatar.ts
 AVATAR_DITHER_ACTIVE_BELOW	const	apps/web/src/explorer/avatarDither.ts
@@ -968,6 +972,7 @@ centralStart	const	apps/web/src/ui/centralWalk.ts
 jrWalkGates	const	apps/web/src/ui/centralWalk.ts
 planCentralWalk	function	apps/web/src/ui/centralWalk.ts
 planSunshineWalk	function	apps/web/src/ui/centralWalk.ts
+sunshineBridge	const	apps/web/src/ui/centralWalk.ts
 sunshineEntry	const	apps/web/src/ui/centralWalk.ts
 AriaAttrs	type	apps/web/src/ui/combobox.ts
 COMBO_CLOSED	const	apps/web/src/ui/combobox.ts
@@ -1897,6 +1902,7 @@ exit35Enu	const	stations/ikebukuro/scene/exit35-finish.ts
 buildExit35Street	function	stations/ikebukuro/scene/exit35-street.ts
 fivewayWalkers	function	stations/ikebukuro/scene/exit35-walkers.ts
 greenWalkers	function	stations/ikebukuro/scene/exit35-walkers.ts
+sun60Walkers	function	stations/ikebukuro/scene/exit35-walkers.ts
 finishExit39	function	stations/ikebukuro/scene/exit39_finish.ts
 EXIT_KIOSKS	const	stations/ikebukuro/scene/exitKiosks.ts
 AccessFences	interface	stations/ikebukuro/scene/fences.ts

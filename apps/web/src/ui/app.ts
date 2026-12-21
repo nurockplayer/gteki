@@ -4,7 +4,7 @@ import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Box3, Vector3 } from "three";
-import { centralStart, planCentralWalk, planSunshineWalk, sunshineEntry, type CentralStop } from "./centralWalk.ts";
+import { centralStart, planCentralWalk, planSunshineWalk, sunshineBridge, sunshineEntry, type CentralStop } from "./centralWalk.ts";
 import { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { R } from "../explorer/geometry.ts";
@@ -1206,10 +1206,12 @@ export class App {
     const { loaded, router } = this.s;
     const origin = this.exitWalk?.location;
     if (!loaded || loaded.key !== "ikebukuro" || !router || !(this.coldOpen || origin) || !this.stationReady) return false;
-    const street = stop === sunshineEntry;
-    if (street && (!this.explorer.previewNext || origin?.poiId !== "exit-35")) return false;
+    const to35 = origin === sunshineEntry && stop?.poiId === "exit-35";
+    const shops = stop === sunshineBridge;
+    const street = stop === sunshineEntry || shops || to35;
+    if (street && (!this.explorer.previewNext || (shops || to35 ? origin !== sunshineEntry : origin?.poiId !== "exit-35"))) return false;
     const plan = (back: boolean) => street
-      ? planSunshineWalk(loaded.bundle, router, this.profile(), back, this.explorer)
+      ? planSunshineWalk(loaded.bundle, router, this.profile(), back !== to35, this.explorer, shops ? "shops" : "fiveway")
       : planCentralWalk(loaded.bundle, router, this.profile(), stop?.poiId ?? "exit-35", back, this.explorer, origin?.poiId);
     const leg = plan(false);
     if (!leg || (stop && !plan(true))) {
