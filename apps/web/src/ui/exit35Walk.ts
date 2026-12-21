@@ -179,7 +179,8 @@ export class Exit35Walk {
     // Keep the cue on the actual flight and its immediate approach.
     const exitFlight = step?.toNodeId === "x35" || step?.fromNodeId === "x35";
     const stairs = step?.mode === "stairs" && (!exitFlight || point.z > 26.9 || (step.toNodeId === "x35" && meters <= 16));
-    const key = [ja, walking, paused, this.arrived, this.back, this.backwards, this.error, off, stairs, meters, point.stepIndex, turn].join();
+    const rejoining = !walking && (this.trail.length > 0 || off || this.backwards);
+    const key = [ja, walking, paused, this.arrived, this.back, this.backwards, rejoining, this.error, off, stairs, meters, point.stepIndex, turn].join();
     if (this.last === key) return;
     this.last = key;
     const target = this.destination, dest = target.label[this.lang()];
@@ -209,8 +210,9 @@ export class Exit35Walk {
     this.cue.textContent = this.error === "route" ? (ja ? "現在の条件では経路がありません" : "No route with the current settings")
       : this.error === "path" ? (ja ? "通行未確認 · 線まで戻ってください" : "Path unclear · walk back to the line")
       : this.arrived ? arrival
+      : street && rejoining ? (ja ? "案内線に戻っています" : "Returning to the route")
       : off ? (ja ? "ルートを外れました" : "Off route · retrace your steps")
-      : street && this.backwards ? (ja ? "目的地から離れています" : "Moving away from your destination")
+      : street && walking && this.backwards ? (ja ? "目的地から離れています" : "Moving away from your destination")
       : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")
       : step?.mode === "gate" ? (ja ? "JR 改札 · 乗車券が必要です" : "JR gates · Ticket required")
       : turn ? (street ? "東口五差路 · " + turn : turn)
