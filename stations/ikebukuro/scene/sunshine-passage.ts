@@ -147,7 +147,10 @@ export function buildSunshinePassage(ctx: Pick<SceneContext, "THREE" | "quality"
   // Open only the last left bay, beyond the final moving-walk comb.
   // A mitred return meets the 4 m opening in the rotated Alpa perimeter.
   slab(ground,end-4,end,left,galleryZ-2.65,level);
-  for (const x of [end-4,end]) plane(walls,[x,left],[x,galleryZ-2.64],level,ceiling);
+  // Close the return beside the counter. Its last metre was visible
+  // beyond the walking slab and had no side wall to stop the walker.
+  panel([end,galleryZ-2.64],[end+1,galleryZ-2.64]);
+  for (const x of [end-4,end]) panel([x,left],[x,galleryZ-2.64]);
   const [wx,wz] = westDoor;
   const sections: [XZ,XZ][] = [
     [[582,left],[586,left]], [[582,-39.5],[586,-35.5]],

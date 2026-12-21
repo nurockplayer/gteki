@@ -246,7 +246,8 @@ export class Exit35Walk {
       : street && walking && this.backwards ? (ja ? "目的地から離れています" : "Moving away from your destination")
       : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")
       : step?.mode === "gate" ? (ja ? "JR 改札 · 乗車券が必要です" : "JR gates · Ticket required")
-      : mall && step?.fromNodeId === "alpa-west" ? (ja ? "西入口案内所の手前で左へ" : "Turn left before the information desk")
+      : mall && step?.fromNodeId === "alpa-west" && distance(here,points[0]!) < 3
+        ? (ja ? "西入口案内所の手前で左へ" : "Turn left before the information desk")
       : mall && turn ? turn
       : mall && atWest ? (ja ? "西入口案内所へ · 池袋駅方面" : "Follow 西入口 toward Ikebukuro Station")
       : mall && meters < 20 ? (ja ? "噴水広場へ · ステージの手前まで" : "Approach the fountain · Stop before the stage")
