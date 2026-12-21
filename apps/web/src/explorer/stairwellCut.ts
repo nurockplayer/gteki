@@ -310,10 +310,14 @@ function rectPlanes(rect: StairwellRect, upperY: number): Plane[] {
 }
 
 const horizontal = (normal: THREE.Vector3): boolean => Math.abs(normal.y) > 0.9;
-// Ikebukuro's kit_catalog dresses the surveyed stairs and escalators. Cutting
-// a rail or nosing as a slab would build a solid fascia across the flight.
-const stairModel = (mesh: THREE.Object3D): boolean => mesh.userData.gteki_role === "stairs_ramps" ||
-  mesh.userData.goldenRole === "stairs_ramps" || mesh.userData.gteki_role === "kit_catalog";
+function stairFixture(mesh: THREE.Object3D): boolean {
+  const { gteki_role: role, goldenRole, portalInstanceCopy } = mesh.userData;
+  // The station's instanced rails, escalator dress and sign frames are fixtures.
+  // A horizontal face on one cannot supply a slab level or a guard across the
+  // flight. Keep the separate, merged nosing geometry in the landing cut.
+  return role === "stairs_ramps" || goldenRole === "stairs_ramps" ||
+    (portalInstanceCopy === true && (role === "kit_catalog" || role === "kit_sign_frame"));
+}
 
 function rectCorners(rect: StairwellRect, height: number, from = -rect.halfLength, to = rect.halfLength): THREE.Vector3[] {
   return [[from, -1], [to, -1], [to, 1], [from, 1]].map(([l, w]) => rect.center.clone()
@@ -342,8 +346,7 @@ export function stairwellRegions(wells: readonly StairwellWell[]): CutRegion[] {
       regions.push({
         key: rect, bounds: new THREE.Box3().setFromPoints(corners), planes: rectPlanes(rect, well.upperY), clip: null, accepts: horizontal,
         finishIncline: true,
-        // Stair models tagged by either role field are never cut, even where another flight passes above the footprint.
-        rejectsMesh: stairModel,
+        rejectsMesh: stairFixture,
         admits: (piece, mesh, triangle) => !onWalkingSurface(piece, triangle, well),
       });
       // The upper slab opens only where the flight runs less than HOLE_DEPTH_M under it; deeper, the floor carries on.
@@ -368,7 +371,7 @@ export function stairwellRegions(wells: readonly StairwellWell[]): CutRegion[] {
         accepts: (normal) => horizontal(normal) || Math.abs(normal.y) < VERTICAL_NORMAL_M,
         // A collision proxy (the merged ceiling caps) is cut by its own slab levels, as an untagged mesh is, so it opens
         // with the visible ceiling it stands in for; other tagged roles are never band slabs.
-        rejectsMesh: (mesh) => { if (stairModel(mesh)) return true; const role = mesh.userData.gteki_role; return role !== undefined && role !== "collider" && !SLAB_ROLES.has(role); },
+        rejectsMesh: (mesh) => { if (stairFixture(mesh)) return true; const role = mesh.userData.gteki_role; return role !== undefined && role !== "collider" && !SLAB_ROLES.has(role); },
         admits: (piece, mesh, triangle) => {
           const role = mesh.userData.gteki_role;
           if (onWalkingSurface(piece, triangle, well)) return false;
