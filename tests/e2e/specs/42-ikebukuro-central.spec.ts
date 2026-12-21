@@ -402,5 +402,33 @@ test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP an
   await onward("Back to previous stop");
   await expect(page.locator(".exit35-note")).not.toContainText("Ticket required");
   expect(await hooks.avatar(page)).toMatchObject({ x: 60, y: 34 });
+  // With automatic frames held, offer the station a camera at a drawn commuter,
+  // then the original eye. No render callback or player movement between them.
+  // If the scene drops the camera, the commuter stays visible for both updates.
+  const visibility = await page.evaluate(() => {
+    const explorer = (window as any).__gteki.scanProbe().explorer;
+    const scene = explorer.stationScene;
+    const crowd = scene.root.getObjectByName("ikebukuro_crowd");
+    const body = crowd.getObjectByName("crowd_low") ?? crowd.getObjectByName("crowd_torso");
+    const eye = explorer.camera.clone(), matrix = eye.matrix.clone();
+    const drawn = (i: number) => {
+      body.getMatrixAt(i, matrix);
+      return matrix.determinant() !== 0;
+    };
+    const t = explorer.timer.getElapsed();
+    scene.update(0, t, explorer.camera);
+    for (let i = 0; i < body.count; i++) {
+      if (!drawn(i)) continue;
+      eye.position.setFromMatrixPosition(matrix);
+      if (eye.position.distanceTo(explorer.camera.position) < 8) continue;
+      eye.updateMatrixWorld(true);
+      scene.update(0, t, eye);
+      const close = drawn(i);
+      scene.update(0, t, explorer.camera);
+      return [close, drawn(i)];
+    }
+    throw Error("No visible commuter to test camera clearance");
+  });
+  expect(visibility).toEqual([false, true]);
   expect(diagnostics.pageErrors).toEqual([]);
 });
