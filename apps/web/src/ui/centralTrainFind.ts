@@ -91,18 +91,20 @@ function withoutLine(line: TrainLine, words: string[]) {
   // Resolve compound names before stripping any of their components. The
   // second half of 湘南 新宿 would otherwise become a direction selector.
   const compounds = new Set([en, en.replace(/line$/, ""), code, ...names]);
-  const tokens = [...words];
+  const tokens = words.map(word => jr ? word.replace(/^jr(?=[^a-z])/, "") : word);
   for (let i = 0; i < tokens.length; i++) {
     for (let end = Math.min(tokens.length, i + 3); end > i + 1; end--) {
       const part = tokens.slice(i, end).join("");
-      if (compounds.has(part)) {
+      // Join only a known split name (湘南 新宿3番線). Preserve the space
+      // between independent constraints such as 7番線 and 上野.
+      const splitName = end === i + 2 && names.some(n => n.length > tokens[i]!.length && part.startsWith(n));
+      if (compounds.has(part) || splitName) {
         tokens.splice(i, end - i, part);
         break;
       }
     }
   }
   const rest = tokens.map(word => {
-    if (jr) word = word.replace(/^jr(?=[^a-z])/, "");
     if (word.startsWith(code) && !digit(word[code.length])) word = word.slice(code.length);
     const label = names.find(n => word.includes(n));
     if (label) word = word.replace(label, "");
@@ -129,9 +131,7 @@ export function findTrains(lines: readonly TrainLine[], query: string): TrainMat
   if (!foldTrain(query)) return null;
   // Ikebukuro is common to all eight lines. Only keep the station name as
   // a qualifier when it explicitly names the Ikebukuro Line (池袋線).
-  // Spaces between kanji can split a name even with an attached prefix
-  // or platform number, for example JR湘南 新宿3番線.
-  const input = plain(query).replace(/(\p{Script=Han})\s+(?=\p{Script=Han})/gu, "$1");
+  const input = plain(query);
   const local = input.replace(/\bikebukuro(?:\s+station)?\b(?!\s+line\b)|池袋(?!\s*線)駅?/gu, " ");
   const q = foldTrain(local);
   const words = local.trim().split(/\s+/).map(foldTrain).filter(w => w && !filler.has(w));

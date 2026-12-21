@@ -241,6 +241,28 @@ it("round-trips every numbered face under its own code and both displayed line n
   }
 });
 
+it("intersects independent Japanese platform and direction terms in either order", () => {
+  for (const [a, b, expected] of [
+    ["7番線", "上野", ["JY13:7"]], ["5番線", "新宿", ["JY13:5"]], ["4番線", "大宮", ["JA12:4"]],
+    ["上野", "外回り", ["JY13:7,8"]], ["大宮", "赤羽", ["JA12:4", "JS21:3"]],
+    ["所沢", "西武", ["SI01:2,3,5,7"]], ["3番線", "新宿", []], ["上野", "内回り", []],
+  ] as const) {
+    for (const query of [a + " " + b, b + "　" + a]) expect(hits(query), query).toEqual(expected);
+  }
+  for (const { code, faces } of lines) for (const face of faces) {
+    if (face.number === null) continue;
+    const number = face.number + "番線";
+    const detail = face.label.ja.split(" · ")[1];
+    for (const word of detail?.split("・") ?? []) {
+      for (const q of [number + " " + word, word + " " + number]) {
+        const results = find(q);
+        expect(results.find(m => m.line.code === code)?.faces, q).toContain(face);
+        for (const result of results) expect(result.faces.every(f => f.number === face.number), q).toBe(true);
+      }
+    }
+  }
+});
+
 it("returns nothing for text the inventories do not contain", () => {
   for (const q of ["Narita", "新幹線", "Tokyo", "zzz", "100", "Exit 35", "池袋駅前"]) expect(codes(q), q).toEqual([]);
 });
