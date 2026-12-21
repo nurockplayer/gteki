@@ -179,7 +179,7 @@ export class Exit35Walk {
     // Keep the cue on the actual flight and its immediate approach.
     const exitFlight = step?.toNodeId === "x35" || step?.fromNodeId === "x35";
     const stairs = step?.mode === "stairs" && (!exitFlight || point.z > 26.9 || (step.toNodeId === "x35" && meters <= 16));
-    const key = [ja, walking, paused, this.arrived, this.back, this.error, off, stairs, meters, point.stepIndex, turn].join();
+    const key = [ja, walking, paused, this.arrived, this.back, this.backwards, this.error, off, stairs, meters, point.stepIndex, turn].join();
     if (this.last === key) return;
     this.last = key;
     const target = this.destination, dest = target.label[this.lang()];
@@ -210,12 +210,15 @@ export class Exit35Walk {
       : this.error === "path" ? (ja ? "通行未確認 · 線まで戻ってください" : "Path unclear · walk back to the line")
       : this.arrived ? arrival
       : off ? (ja ? "ルートを外れました" : "Off route · retrace your steps")
+      : street && this.backwards ? (ja ? "目的地から離れています" : "Moving away from your destination")
       : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")
       : step?.mode === "gate" ? (ja ? "JR 改札 · 乗車券が必要です" : "JR gates · Ticket required")
-      : turn ? turn
-      : street && !this.back ? (meters > 63 ? (ja ? "グリーン大通りを直進" : "Follow Green-dori to the first lights")
-        : meters > 12 ? (ja ? "東口五差路 · 左斜め前が60通り" : "At 東口五差路 · Sunshine 60 St is diagonally left")
-        : (ja ? "左手にゼッテリア" : "Look for ZETTERIA on the left"))
+      : turn ? (street ? "東口五差路 · " + turn : turn)
+      : street && !this.back && step?.toNodeId === "sunshine-green-street-turn"
+        ? (ja ? "東口五差路 · 左斜め前が60通り" : "At 東口五差路 · Sunshine 60 St is diagonally left")
+      : street && !this.back && (step?.fromNodeId === "sunshine-green-street-turn" || step?.fromNodeId === "sunshine-60-street")
+        ? (ja ? "そのまま直進 · 左手にゼッテリア" : "Straight ahead · ZETTERIA on the left")
+      : street && !this.back ? (ja ? "グリーン大通りを最初の信号へ" : "Follow Green-dori to the first lights")
       : street ? (ja ? "35番出口の黄色い看板へ" : "Look for the yellow Exit 35 sign")
       : target.hall && !ticket && !route.steps.some(s => s.mode === "stairs") ? (ja ? "地下1階の案内線に沿って進む" : "B1 · " + target.label.ja)
       : this.stop ? (ja ? "案内線に沿って進む" : "Follow the highlighted path")
@@ -242,7 +245,7 @@ export class Exit35Walk {
     this.onward.hidden = !this.arrived || !(shop || at35);
     const next = ja ? "次の目的地" : "Next destination";
     this.onward.textContent = !at35 ? next : street ? (ja ? "中央2改札に戻る" : "Return to Central 2")
-      : (ja ? "街歩き · サンシャイン60通り入口へ →" : "Street preview · Continue to Sunshine 60 St →");
+      : (ja ? "サンシャイン60通り入口へ →" : "Continue to Sunshine 60 St →");
     this.more.textContent = shop ? (ja ? "フロアガイド" : "Floor guide")
       : target.poiId === centralStart.poiId ? (ja ? "電車・お店・出口" : "Trains · Shops · Exits") : next;
     this.manual.hidden = walking || this.arrived;

@@ -9,8 +9,8 @@ type Rect = readonly [x: number, y: number, width: number, height: number];
 const cafe = [[250.901, 35.273], [251.209, 33.552], [254.642, 27.378], [267.617, 22.611]] as const;
 /** Renderer y of the dressing: clear of the 35.9 frontage top and of grade 31.6 + 4.1. */
 const Y = { base: 35.95, sill: 37.05, head: 39.45, top: 40.25 } as const;
-/** Window bays per edge segment; the 1.7 m return at the corner stays plain ceramic. */
 const north = [[259.648, 7.920], [254.567, 7.626], [250.443, 4.761], [250.712, -4.820]] as const;
+/** Window bays per edge segment. The 1.7 m return at the corner stays plain ceramic. */
 const BAYS = [0, 3, 6] as const;
 
 // Atlas cells in 512 units.
@@ -271,7 +271,7 @@ export function buildFivewayCorners(THREE: typeof Three, low: boolean): { group:
   for (let k = 0; k < 3; k++) {
     const w = left.lengths[k]!, bays = Math.round(w / 1.55);
     // Recessed bays behind an amber drip edge and broad panel piers.
-    left.slab(k, 0, w, 31.49, 35.92, .055, 0x382c29);
+    left.slab(k, 0, w, 30.8, 35.92, .055, 0x382c29);
     left.slab(k, 0, w, 34.73, 35.92, .38, 0x372e2d);
     left.slab(k, 0, w, 34.77, 34.86, .402, 0xf1a347);
     left.slab(k, 0, w, 35.9, 36.01, .42, 0x524c48);

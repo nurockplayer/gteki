@@ -456,7 +456,17 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St back to the Exit 3
     await action.click();
     expect(await hooks.avatar(page)).toEqual(onFoot);
     const reach = async (label: string) => {
-      for (let i = 0; i < 12 && await action.textContent() !== label; i++) await hooks.simulate(page, 10);
+      let sawCrossing = false;
+      for (let i = 0; i < 12 && await action.textContent() !== label; i++) {
+        await hooks.simulate(page, 10);
+        if (label !== "Back to Exit 35" || sawCrossing) continue;
+        const { x } = await hooks.avatar(page);
+        if (x > 220 && x < 254) {
+          await expect(page.locator(".exit35-cue")).toContainText("Straight ahead");
+          sawCrossing = true;
+        }
+      }
+      if (label === "Back to Exit 35") expect(sawCrossing).toBe(true);
       await expect(action).toHaveText(label);
     };
     await reach("Back to Exit 35");

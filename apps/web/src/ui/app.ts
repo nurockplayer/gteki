@@ -4,7 +4,7 @@ import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Box3, Vector3 } from "three";
-import { planCentralWalk, planSunshineWalk, sunshineEntry, type CentralStop } from "./centralWalk.ts";
+import { centralStart, planCentralWalk, planSunshineWalk, sunshineEntry, type CentralStop } from "./centralWalk.ts";
 import { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { R } from "../explorer/geometry.ts";
@@ -1213,7 +1213,7 @@ export class App {
       : planCentralWalk(loaded.bundle, router, this.profile(), stop?.poiId ?? "exit-35", back, this.explorer, origin?.poiId);
     const leg = plan(false);
     if (!leg || (stop && !plan(true))) {
-      if (!stop || street) this.toast(this.s.lang === "ja" ? "この条件では案内できません" : "No verified route with these settings", 4200);
+      if (!stop || street || stop === centralStart) this.toast(this.s.lang === "ja" ? "この条件では案内できません" : "No verified route with these settings", 4200);
       return false;
     }
     this.endExitWalk();

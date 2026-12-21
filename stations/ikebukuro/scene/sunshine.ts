@@ -14,7 +14,7 @@ import floorData from "../data/depato-floors.json";
 import { contextVisibleAt, createContextMaterial } from "./context.ts";
 import { buildCrowd, buildShopkeepers } from "./crowd.ts";
 import { buildExit35Street } from "./exit35-street.ts";
-import { greenWalkers } from "./exit35-walkers.ts";
+import { fivewayWalkers, greenWalkers } from "./exit35-walkers.ts";
 import { buildFivewayCorners } from "./fiveway-corners.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
@@ -252,7 +252,7 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   root.name = "sunshine-60-dori-street-dressing";
   root.visible = false;
   // The straight ground-floor faces on either side of the block share this axis.
-  const yaw = Math.atan(0.36), cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const yaw = Math.atan(0.36);
   const near = -44, far = 27, drain = 4.8;
   const block = new THREE.Group();
   block.position.set(260, grade, 16.6);
@@ -419,41 +419,7 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   block.add(new THREE.Mesh(furniture, furnitureMaterial), new THREE.Mesh(slabs, pavingMaterial));
   for (const part of [...furnitureParts, ...pavingParts]) part.dispose();
 
-  const coats = [0xb46149, 0x508887, 0xd1a54f, 0x557da7, 0xad7892, 0x668456,
-    0x6d839e, 0xca8c57, 0x8f719a, 0x599994, 0xcdab83, 0xa4565b];
-  const lanes = [-5.65, -3.45, -1.3, 1.4, 3.5, 5.65];
-  const pedestrians = coats.map((coat, i) => {
-    const lane = i % lanes.length;
-    const offset = lanes[lane]!;
-    const nearHalf = i < lanes.length;
-    const start = nearHalf ? -15 - lane * 0.24 : -3 + lane * 0.64;
-    const length = nearHalf ? -5 - start : 24 - lane * 0.64;
-    const speed = 1.05 + (i % 4) * 0.11;
-    const phase = lane * 2.9 + (i % 2 === 0 ? 3 : length);
-    return { coat, speed, sample(elapsed: number, position: Vector3, direction: Vector3) {
-      const t = (elapsed * speed + phase) % (2 * length);
-      const forward = t < length ? 1 : -1;
-      const x = start + (forward === 1 ? t : 2 * length - t);
-      position.set(260 + x * cos + offset * sin, grade, 16.6 - x * sin + offset * cos);
-      direction.set(forward * cos, 0, -forward * sin);
-      return true;
-    } };
-  });
-  // One continuous loop on the right of the diagonal walk. Both U-turns
-  // take place beyond the kerbs, not in front of an approaching walker.
-  const crossing = [0x675547, 0x687e96, 0xad5652, 0x405262, 0x477973, 0xc8a176, 0x454758].map((coat, i) => {
-    const speed = 1.21, radius = .67, straight = 27, half = straight + Math.PI * radius;
-    return { coat, speed, contactY: grade, sample(t: number, p: Vector3, dir: Vector3) {
-      const s = (t * speed + [0, 5.5, 16, 19, 33, 42, 51][i]!) % (2 * half);
-      const way = s < half ? 1 : -1, d = s < half ? s : s - half;
-      const a = Math.max(0, d - straight) / radius;
-      const u = -29.5 + way * (Math.min(d, straight) - straight / 2 + radius * Math.sin(a));
-      const v = 1.65 + way * radius * Math.cos(a);
-      p.set(260 + u * cos + v * sin, grade, 16.6 - u * sin + v * cos);
-      dir.set(way * Math.cos(yaw + a), 0, -way * Math.sin(yaw + a));
-      return true;
-    } };
-  });
+  const { pedestrians, crossing } = fivewayWalkers(grade, yaw);
   const crowd = buildCrowd(THREE, [], (x, y, z) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z })),
     0, env ?? null, {}, "midday", [], contactShadow(0.38, 0.36), [...pedestrians, ...greenWalkers(), ...crossing]);
   root.add(crowd.group);
