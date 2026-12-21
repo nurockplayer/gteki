@@ -13,6 +13,7 @@
 import * as THREE from "three";
 import { astraNoiseGLSL } from "./astraSkin.ts";
 import { exit35PavingGLSL } from "./astraExit35Paving.ts";
+import { paintFiveway } from "./astraFiveway.ts";
 
 /** Sunshine 60-dori's walk grade (sunshine-observatory-arcade.ts sunshineGrade). */
 const GRADE = 31.6;
@@ -672,6 +673,7 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
   root.getObjectByName("sunshine-60-dori-street-dressing")?.traverse((o) => {
     if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial && o.material.map) slabs.push(o.material);
   });
+  const restoreCrossing = exit35 && slabs[0] ? paintFiveway(slabs[0], duskGLSL) : null;
 
   const road = new Batch(), walks = new Batch(), paint = new Batch(), frontage = new Batch(), paved = new Batch();
   if (exit35) {
@@ -729,6 +731,7 @@ export function dressIkebukuroStreet(root: THREE.Object3D): (() => void) | null 
   root.userData.astraIkbStreet = { roads: roads.length, kerbs, buildings: built, ...sunshine, draws: added.length };
   return () => {
     for (const mesh of added) { mesh.removeFromParent(); mesh.geometry.dispose(); }
+    restoreCrossing?.();
     unswap?.();
     for (const resource of owned) resource.dispose();
     roadMaterials.delete(root);

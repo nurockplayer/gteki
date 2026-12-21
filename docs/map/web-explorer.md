@@ -5,6 +5,8 @@ updated: 2026-11-08 JST
 ---
 # Web explorer (3D station view)
 
+Ikebukuro East five-way (2026-12-21 JST) · `apps/web/src/explorer/astraFiveway.ts` paints the western part of the existing Sunshine slab at the crossing. `stations/ikebukuro/scene/sunshine.ts` keeps the signal housings, guard rails and pedestrians in the street batches. `stations/ikebukuro/scene/fiveway-corners.ts` fits one atlas to the upper café and opposite corner. See `docs/qa/ikebukuro-delivery.md` for the reference photos and the limits of the reconstruction.
+
 ## What it does
 The 3D station explorer in the web app. One `Explorer` class (a single file, `apps/web/src/explorer/explorer.ts`, about 2300 lines) owns a three.js renderer, a CSS2D label layer, and three camera modes: overview (orbit), walk (follow camera on the avatar), and guide (paced walk along a route). It loads one station at a time: the station's scene module if it has one, otherwise the L0 graph view built from the routing data. Route ribbons, POI chips, identity boards and the minimap all hang off this one object.
 Most helpers in the folder are small pure modules with their own tests (camera math, label declutter, occlusion, guide pacing), so the class mostly wires them together.

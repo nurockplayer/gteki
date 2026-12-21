@@ -436,31 +436,62 @@ test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP an
 
 // A fresh load exercises the opening shortcut and gives the free walk its own
 // timeout, independent of the exhaustive pair sweep on software-rendered CI.
-test("ikebukuro: walk onto Green-dori and return to the Exit 35 stairs @phone", async ({ page }, info) => {
+test("ikebukuro: Green-dori, East five-way and Sunshine 60 St back to the Exit 35 stairs @phone", async ({ page }, info) => {
   const { diagnostics, action } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high", "guide");
   const arrived = "Return to Central 2";
   for (let i = 0; i < 14 && await action.textContent() !== arrived; i++) await hooks.simulate(page, 10);
   await expect(action).toHaveText(arrived);
   await expect(page.locator(".exit35-cue")).toContainText("Top of the stairs");
   expect((await hooks.avatar(page)).z).toBeCloseTo(31.27, 1);
+  await test.step("Continue from the current feet, take over on Green-dori and return from beyond the crossing", async () => {
+    const onward = page.getByRole("button", { name: /Continue to Sunshine 60 St/ });
+    const from = await hooks.avatar(page);
+    await onward.click();
+    expect(await hooks.avatar(page)).toEqual(from);
+    await expect(page.locator(".exit35-note")).toContainText("Check signals on site");
+    await hooks.simulate(page, 6);
+    await page.locator(".exit35-manual").click();
+    const onFoot = await hooks.avatar(page);
+    expect(onFoot.x).toBeGreaterThan(from.x);
+    await action.click();
+    expect(await hooks.avatar(page)).toEqual(onFoot);
+    const reach = async (label: string) => {
+      for (let i = 0; i < 12 && await action.textContent() !== label; i++) await hooks.simulate(page, 10);
+      await expect(action).toHaveText(label);
+    };
+    await reach("Back to Exit 35");
+    await expect(page.locator(".exit35-cue")).toContainText("Milky Way");
+    const end = await hooks.avatar(page);
+    expect(end.x).toBeCloseTo(255, 1);
+    expect(end.y).toBeCloseTo(-17, 1);
+    expect(end.z).toBeCloseTo(31.6, 1);
+    await action.click();
+    expect(await hooks.avatar(page)).toEqual(end);
+    await reach("Go again");
+    await expect(page.locator(".exit35-onward")).toHaveText("Return to Central 2");
+    expect((await hooks.avatar(page)).x).toBeCloseTo(154, 1);
+  });
   await test.step("Leave 35 on foot and recognise the entrance on the way back", async () => {
     await page.locator(".exit35-close").click();
     const street = await page.evaluate(async () => {
       const g = (window as any).__gteki, scene = g.scanProbe().explorer.stationScene;
       await scene.settled();
-      const steps = [[161, -13], [195, 12], [161, -13]].map(([x, z]) => g.walkPath([{ x, z }]));
+      const steps = [[161,-13], [195,12], [218,27], [231,24], [255,17], [231,24],
+        [218,27], [195,12], [161,-13]].map(([x, z]) => g.walkPath([{ x, z }]));
       g.setCamera({ yaw: .91, pitch: -.02, distance: 2.7 });
       g.simulate(.35);
       const green = scene.root.getObjectByName("exit35-green-dori");
       return {
         steps, at: g.avatar(), street: green.parent.parent.visible,
-        pastTurn: scene.labelRangeAt({ x: 218, y: 31.6, z: 27 }),
+        crossing: scene.labelRangeAt({ x: 218, y: 31.6, z: 27 }),
+        pastTurn: scene.labelRangeAt({ x: 280, y: 31.6, z: 10 }),
+        corners: scene.root.getObjectByName("fiveway-storefronts").parent.visible,
         daylight: scene.root.getObjectByName("ikebukuro-x35-daylight").visible,
       };
     });
     for (const walk of street.steps) expect(walk).toMatchObject({ done: true, stuck: false, timedOut: false });
     expect(street.at.x).toBeCloseTo(161, 1);
-    expect(street).toMatchObject({ street: true, daylight: false, pastTurn: null });
+    expect(street).toMatchObject({ street: true, daylight: false, crossing: 68, pastTurn: null, corners: true });
     await expect(page.locator('.poi-label[data-poi="exit-35"]')).toBeVisible();
     await expect(page.locator('.poi-label[data-poi^="jr-platform-"]:visible, .poi-label[data-poi^="exit-"]:not([data-poi="exit-35"]):visible')).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("exit35-return.png"), timeout: 60_000 });

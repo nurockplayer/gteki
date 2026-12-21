@@ -9,7 +9,7 @@ import pois from "../../../../stations/ikebukuro/gteki/pois.json";
 import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
 import { navmeshPaths, previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
-import { centralHalls, jrWalkGates, planCentralWalk } from "./centralWalk.ts";
+import { centralHalls, jrWalkGates, planCentralWalk, planSunshineWalk, sunshineEntry } from "./centralWalk.ts";
 import { canGuideListing, findTenants, rowTitle } from "./storeAtlasPanel.ts";
 import { loadStoreAtlas } from "../explorer/storeAtlas.ts";
 
@@ -26,6 +26,23 @@ const scene = {
   previewWalkLeg: (_start: import("@gteki/navigation").PolylinePoint, path: readonly import("@gteki/navigation").PolylinePoint[]) => path.slice(),
 };
 const plan = (id: string, back = false, options = profile) => planCentralWalk(bundle, router, options, id, back, scene);
+
+it("stops beyond the five-way crossing and retraces the same preview street without opening public access", () => {
+  const out = planSunshineWalk(bundle, router, profile, false, scene)!;
+  const xyz = ({ x, y, z }: { x: number; y: number; z: number }) => [x, y, z];
+  expect(out.points.at(-1)).toMatchObject({ x: 255, y: -17, z: 31.6 });
+  expect(out.points.map(xyz)).toContainEqual([218, -27, 31.6]);
+  expect(planSunshineWalk(bundle, router, profile, true, scene)!.points.map(xyz)).toEqual(out.points.map(xyz).reverse());
+  expect(plan(sunshineEntry.poiId)).toBeNull();
+  for (const back of [true, false]) {
+    expect(planSunshineWalk(base, createRouter(base), profile, back, scene)).toBeNull();
+    expect(planSunshineWalk(bundle, router, profile, back, { previewWalkLeg: () => null })).toBeNull();
+    for (const step of out.route.steps) {
+      expect(planSunshineWalk(bundle, router, { ...profile, extraClosedEdgeIds: [step.edgeId] }, back, scene)).toBeNull();
+    }
+    expect(planSunshineWalk(bundle, router, { ...profile, hours: "require_known" }, back, scene)).toBeNull();
+  }
+});
 
 it("keeps the six named B1 areas on public walking links, in both directions", () => {
   const places = centralHalls(base, bundle);

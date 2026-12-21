@@ -7,6 +7,8 @@ updated: 2026-10-26 JST
 
 ## What it does
 
+- Ikebukuro East five-way (2026-12-21 JST). At Exit 35, `apps/web/src/ui/exit35Walk.ts` offers a separate street preview. `planSunshineWalk` in `apps/web/src/ui/centralWalk.ts` checks the five outdoor links in each direction, trims the displayed walk to the first pair of buildings and sweeps it against the loaded scene. The entrance view is not a public search destination.
+
 - Ikebukuro train search and turns (2026-12-21 JST). `apps/web/src/ui/centralTrainFind.ts` filters the existing train directory by bilingual labels, service codes and inventory platform numbers. Matching an unplaced gate sign never grants a route. `apps/web/src/ui/centralTurns.ts` computes left and right from the selected ENU polyline once per direction. The walk card gives gate, stair, off-route and arrival messages priority over the next bend. See `tests/e2e/specs/42-ikebukuro-central.spec.ts` for the loaded-scene sweep and train-to-exit journey.
 
 - Ikebukuro onward journeys (2026-12-21 JST). `apps/web/src/ui/exit35Walk.ts` keeps both endpoint selections. `apps/web/src/ui/centralPicker.ts` starts the next trip at the current arrival. `apps/web/src/ui/centralWalk.ts` routes each direction independently, keeps public walks unpaid and checks JR preview geometry in the scene. JR transfers stay inside the gates. The opening uses Central 2. Other mixed journeys may cross once at North, South, Central 1 or Central 2 in the preview. ISP ends at the B1 foot of stair 36.
