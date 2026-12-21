@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [smoke, cold-open-desktop, cold-open-phone, walk-hud, boot-card, ikebukuro-overview, ikebukuro-central-phone]
+        group: [smoke, cold-open-desktop, cold-open-desktop-2, cold-open-phone, cold-open-phone-2, walk-hud, boot-card, ikebukuro-overview, ikebukuro-central-phone]
     steps:
       - uses: actions/checkout@v4
 
@@ -99,14 +99,17 @@ jobs:
           GTEKI_GUIDE_FLOW_ONLY: "1"
         run: pnpm exec playwright test specs/01-smoke.spec.ts specs/03-guided-walkthrough.spec.ts --project=desktop-chromium --trace=off --grep-invert "station switching"
 
+      # Divide this single spec by test, keeping one WebGL worker per runner.
+      # Without --fully-parallel Playwright assigns the whole file to one shard.
       - name: Cold open (${{ matrix.group }})
         if: startsWith(matrix.group, 'cold-open-')
         timeout-minutes: 48
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
-          COLD_OPEN_PROJECT: ${{ matrix.group == 'cold-open-desktop' && 'desktop-chromium' || 'phone-chromium' }}
-        run: pnpm exec playwright test specs/31-cold-open.spec.ts --project="$COLD_OPEN_PROJECT" --trace=off
+          COLD_OPEN_PROJECT: ${{ startsWith(matrix.group, 'cold-open-desktop') && 'desktop-chromium' || 'phone-chromium' }}
+          COLD_OPEN_SHARD: ${{ endsWith(matrix.group, '-2') && '2/2' || '1/2' }}
+        run: pnpm exec playwright test specs/31-cold-open.spec.ts --project="$COLD_OPEN_PROJECT" --fully-parallel --shard="$COLD_OPEN_SHARD" --trace=off
 
       - name: Walk HUD (desktop + phone)
         if: matrix.group == 'walk-hud'
