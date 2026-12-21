@@ -40,6 +40,8 @@
 .cp-exit small { display: block; font-size: 12px; margin-top: 2px; color: #c0d2df; }
 .cp-exit .cp-distance { color: #c2ea86; margin-left: auto; white-space: nowrap; font-size: 13px; }
 .central-picker .cp-unavailable { font-size: 13px; color: #bfced9; }
+.central-picker button:disabled { opacity: .65; cursor: default; }
+.central-picker .cp-home { color: #c2ea86; }
 .cp-unavailable .cp-code { background: #293c4c; color: #d3deeb; }
 .cp-row { border-bottom: 1px solid #ffffff20; padding: 0 3px; }
 .cp-row summary { list-style: none; padding: 8px 0; min-height: 55px; }
@@ -69,7 +71,7 @@
 .cp-status:empty { display: none; }
 @media (max-height: 480px) {
   .central-picker { padding: 8px 14px; }
-  .central-picker .cp-sub { display: none; }
+  .central-picker .cp-sub { margin-bottom: 4px; font-size: 12px; }
   .cp-top h2 { font-size: 18px; }
 }
 @media (max-width: 370px) {

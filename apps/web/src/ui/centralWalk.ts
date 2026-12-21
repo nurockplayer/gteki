@@ -11,6 +11,7 @@ export type CentralStop = {
   label: { ja: string; en: string };
   exit?: "foot" | "top";
   hall?: true;
+  isp?: true;
   store?: { id: string; name: { ja: string; en: string }; hit?: TenantHit };
 };
 
@@ -45,59 +46,82 @@ export function centralHalls(base: StationBundle, live: StationBundle): CentralS
   });
 }
 
-/** Start at the public-side camera, never the gate. Only explicit platform picks can enter paid space. */
-export function planCentralWalk(bundle: StationBundle, router: Router, profile: RouteProfile,
-  poiId: string, back: boolean, scene: Pick<Explorer, "connectorRoutePaths" | "navmeshRoutePaths" | "previewWalkLeg">) {
-  const poi = bundle.pois.find(p => p.id === poiId);
+const jrGate = "rail:jr:g_jr_c2__jr-central-2-paid";
+export const centralStart: CentralStop = {
+  poiId: "c_g2", label: { ja: "JR 中央2改札外", en: "Outside JR Central 2" },
+};
+
+function endpoint(bundle: StationBundle, id: string) {
+  if (id === centralStart.poiId) return { id, node: id, paid: false };
+  const poi = bundle.pois.find(p => p.id === id);
   if (!poi || poi.connectorNodeIds.length !== 1) return null;
-  const hall = hallNode(bundle, poiId);
-  if (!hall && !["exit", "ticket_gate", "platform"].includes(poi.category)) return null;
-  const paid = poi.category === "platform", node = poi.connectorNodeIds[0]!;
-  if (poi.paid !== paid || (paid && (profile.fare !== "ticketed" || !/^jr-platform-[1-8]$/.test(node) || node !== poiId))) return null;
-  const route = router.route(back ? node : "c_g2", back ? "c_g2" : node, {
-    ...profile, fare: paid ? "ticketed" : "unpaid_only",
-  });
-  if (!route.ok || route.steps.some(s => s.waitSeconds || !["stairs", "walk", "gate"].includes(s.mode)) ||
-    route.steps.filter(s => s.mode === "gate").length !== Number(paid) || route.crossesFareBoundary !== paid) return null;
-  const nav = scene.navmeshRoutePaths();
-  // The public bake ends at the gates. Only the explicit Central 2 lane can
-  // extend it here, and only on a loaded deck that passes a full body sweep.
-  const edges = nav && { ...nav.edges };
-  if (poi.category === "exit" || hall) {
-    if (hall && route.steps.some(step => step.mode !== "walk")) return null;
-    // Keep the original Exit 35 landing available in the graph-only viewer.
-    // The additional walks require both directions of the public bake.
-    if (!edges && poi.id !== "exit-35") return null;
-    for (const step of route.steps) {
-      if (edges && !fitCentralExit(edges, step.edgeId)) return null;
-    }
-  }
+  const node = poi.connectorNodeIds[0]!;
+  const paid = poi.category === "platform";
+  if (poi.paid !== paid) return null;
   if (paid) {
-    if (!edges || !route.steps.some(s => s.edgeId === "rail:jr:g_jr_c2__jr-central-2-paid")) return null;
-    for (const step of route.steps) {
-      if (!step.edgeId.startsWith("rail:jr:") || edges[step.edgeId]) continue;
-      const edge = bundle.edges.find(e => e.id === step.edgeId);
-      if (!edge?.geometry || edge.geometry.some(p => p.z === null)) return null;
-      const forward = edge.geometry.map((p): [number, number, number] => [p.x, p.y, p.z!]);
-      edges[step.edgeId] = { forward, reverse: forward.slice().reverse() };
+    if (node !== id || !/^jr-platform-[1-8]$/.test(node) ||
+        !bundle.nodes.some(n => n.id === node && n.kind === "platform" && n.floorId === poi.floorId)) return null;
+  } else if (poi.category !== "exit" && poi.category !== "ticket_gate" && !hallNode(bundle, id)) return null;
+  return { id, node, paid };
+}
+
+/** Route from the last arrival. Never stitch two tickets or use a public gate as a transfer. */
+export function planCentralWalk(bundle: StationBundle, router: Router, profile: RouteProfile,
+  poiId: string, back: boolean, scene: Pick<Explorer, "connectorRoutePaths" | "navmeshRoutePaths" | "previewWalkLeg">,
+  origin = centralStart.poiId, measureOnly = false) {
+  const from = endpoint(bundle, back ? poiId : origin), to = endpoint(bundle, back ? origin : poiId);
+  if (!from || !to || from.node === to.node) return null;
+  const paid = from.paid || to.paid, crossing = from.paid !== to.paid;
+  if (paid && profile.fare !== "ticketed") return null;
+  // Only the Central 2 crossing has been checked for these guided walks.
+  // A closed gate stays closed even if it's the only link to the destination.
+  const route = router.route(from.node, to.node, paid ? {
+    ...profile, avoidModes: [...(profile.avoidModes ?? []), "elevator", "escalator"],
+    extraClosedEdgeIds: [...(profile.extraClosedEdgeIds ?? []),
+      ...bundle.edges.filter(e => e.mode === "gate" && e.id !== jrGate).map(e => e.id)],
+  } : { ...profile, fare: "unpaid_only" });
+  if (!route.ok || route.steps.some(s => s.waitSeconds || !["stairs", "walk", "gate"].includes(s.mode) ||
+      (s.mode === "gate" && s.edgeId !== jrGate)) ||
+      route.steps.filter(s => s.mode === "gate").length !== Number(crossing) || route.crossesFareBoundary !== crossing) return null;
+  const nav = scene.navmeshRoutePaths();
+  const edges = nav && { ...nav.edges };
+  if (!edges && !(origin === centralStart.poiId && poiId === "exit-35")) return null;
+  for (const step of route.steps) {
+    if (!edges) break;
+    if (!step.edgeId.startsWith("rail:jr:")) {
+      if (!fitCentralExit(edges, step.edgeId)) return null;
+      continue;
     }
+    if (!paid) return null;
+    if (edges[step.edgeId]) continue;
+    const edge = bundle.edges.find(e => e.id === step.edgeId);
+    if (!edge?.geometry || edge.geometry.some(p => p.z === null)) return null;
+    const forward = edge.geometry.map((p): [number, number, number] => [p.x, p.y, p.z!]);
+    edges[step.edgeId] = { forward, reverse: forward.slice().reverse() };
   }
   const points = routePolyline(bundle, route, scene.connectorRoutePaths(), edges, nav?.joins);
   if (points.length < 2 || points.some(p => p.sceneGap || p.suspectPolyline)) return null;
-  if (poi.category === "exit" || hall) {
-    const anchor = bundle.nodes.find(n => n.id === node)?.position;
-    const end = back ? points[0]! : points.at(-1)!;
+  for (const [stop, i] of [[from, 0], [to, points.length - 1]] as const) {
+    const anchor = bundle.nodes.find(n => n.id === stop.node)?.position, end = points[i]!;
     if (!anchor || anchor.z === null || Math.hypot(end.x - anchor.x, end.y - anchor.y) > .3 ||
         Math.abs(end.z - anchor.z) > .2) return null;
+    if (stop.id === centralStart.poiId) points[i] = { ...end, x: anchor.x, y: anchor.y - 1.3 };
   }
-  const gate = bundle.nodes.find(n => n.id === "c_g2")!;
-  const at = back ? points.length - 1 : 0;
-  points[at] = { ...points[at]!, x: gate.position.x, y: gate.position.y - 1.3 };
-  if (paid) {
-    const sampled = scene.previewWalkLeg(points[0]!, points.slice(1));
+  // Keep the swept public bake. Sample only the unbaked JR section and
+  // its public approach at runtime, never every exit while listing distances.
+  if (!measureOnly && paid) {
+    const isApproach = (i: number) => {
+      const id = route.steps[points[i]!.stepIndex]?.edgeId;
+      return id?.startsWith("rail:jr:") || id === "g_jr_c2__c_g2";
+    };
+    let start = 0, end = points.length - 1;
+    while (start < end && !isApproach(start + 1)) start++;
+    while (end > start && !isApproach(end)) end--;
+    if (start === end) return null;
+    const sampled = scene.previewWalkLeg(points[start]!, points.slice(start + 1, end + 1));
     const last = sampled?.at(-1);
-    if (!sampled || !last || Math.abs(last.z - points.at(-1)!.z) > .25) return null;
-    return { points: [points[0]!, ...sampled], route };
+    if (!sampled || !last || Math.abs(last.z - points[end]!.z) > .25) return null;
+    return { points: [...points.slice(0, start + 1), ...sampled, ...points.slice(end + 1)], route };
   }
   return { points, route };
 }

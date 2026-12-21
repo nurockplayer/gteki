@@ -12,6 +12,10 @@ Every lane hands back the exact scope, tests run, evidence, uncertainties and re
 
 ## What can move into navigation
 
+From any reached stop, choose the next destination. The new leg starts at the current feet. The reverse action returns to the preceding stop, and B1 halls offers a direct route back to the Central 2 opening. The same choice is available after closing a shop guide. This tracks the simulated walker only.
+
+Check the opening, six public halls, five gate approaches, 26 stair endpoints and eight JR platform faces in both directions. Count the Tobu approach as a passage point. Keep the printed [ISP access instructions](https://www.web-isp.co.jp/access/) separate from the 3D route. They describe a turn after descending stair 36. A visitor arriving along B1 faces a different direction, so use the overhead mall sign as the landmark and stop at the stair foot (2026-12-21 JST).
+
 The B1 halls tab uses six named public areas from the existing station bundle. Walk to the junction inside Central, North or South Passage, or the underground East, West or West (South) exit hall. Check both directions against the real scene. The hall names do not locate a fare gate, storefront or street entrance.
 
 The Central 2 exit directory (2026-12-21 JST) has 57 numbered entries. Of these, 31 have no verified position. The preview offers 22 upper stair landings and four B1 stair feet (4, 13, 20c and 36) subject to the selected profile. A landing does not establish an outdoor route or current opening hours. Check both walking directions using `Explorer.previewWalkLeg` on high and low with the actual preview loaded. The public path bake alone misses the additional store and railway structures.

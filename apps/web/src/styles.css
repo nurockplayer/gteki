@@ -1218,6 +1218,7 @@ button.ghost:hover { background: #ffffff1c; }
 .central-choices .central-open { color: #c2ea86; border-color: #c2ea8650; }
 .exit35-action:has(~ .exit35-more:not([hidden])) { grid-column: span 1; }
 .exit35-more { font-size: 13px; line-height: 1.24; }
+.exit35 .exit35-onward { grid-column: 1 / -1; color: #c2ea86; }
 @media (max-height: 650px) {
   .cold-open:has(.central-choices) { grid-template-columns: 1fr 1fr; }
 }

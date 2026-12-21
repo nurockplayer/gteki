@@ -235,5 +235,35 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await follow("Go again", 26);
   const back = await hooks.avatar(page);
   expect(Math.hypot(back.x-origin.x, back.y-origin.y, back.z-origin.z)).toBeLessThan(.1);
+  // Continue from a platform to an exit without a stop, reset or planner
+  // handoff at Central 2. Reversing this leg must lead to the same platform.
+  await page.locator(".exit35-more").click();
+  await choose.locator('[data-line="JY13"] summary').click();
+  await choose.locator('[data-stop="jr-platform-6"]').click();
+  await advance("Return to Central 2");
+  await page.locator(".exit35-more").click();
+  await expect(choose.locator(".cp-sub")).toContainText("From Platform 6");
+  await choose.locator('[data-stop="exit-35"]').click();
+  expect(await hooks.avatar(page)).toEqual(platform);
+  const onward = async (text: string) => {
+    for (let i = 0; i < 14 && await action.textContent() !== text; i++) await hooks.simulate(page, 10);
+    await expect(action).toHaveText(text);
+  };
+  await onward("Back to previous stop");
+  await expect(page.locator(".exit35-cue")).toContainText("Top of the stairs");
+  const top = await hooks.avatar(page);
+  expect(top.x).toBeCloseTo(153.85, 1);
+  expect(top.z).toBeCloseTo(31.27, 1);
+  await action.click();
+  await onward("Go again");
+  await expect(page.locator(".exit35-cue")).toContainText("Platform · Illustrative");
+  expect((await hooks.avatar(page)).z).toBeCloseTo(platform.z, 1);
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "Shopping" }).click();
+  await search.fill("ＩＳＰ");
+  await choose.locator(".cp-row summary").click();
+  await choose.locator('[data-stop="exit-36"]').click();
+  await onward("Back to previous stop");
+  await expect(page.locator(".exit35-cue")).toContainText("池袋ショッピングパーク");
   expect(diagnostics.pageErrors).toEqual([]);
 });
