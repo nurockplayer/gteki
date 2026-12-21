@@ -861,6 +861,29 @@ describe("ikebukuro crowd near-camera hiding", () => {
     return m.determinant() === 0;
   };
 
+  it.each(["rendered", "stepped", "unchanged"])("uses the current camera for the cat sightline (%s)", mode => {
+    const { s } = firstWalker();
+    const c = buildCrowd(THREE, LONG, toRenderer, 1, new THREE.Texture(), {});
+    try {
+      const cat = { x: s, y: .2, z: -2 };
+      const eye = new THREE.Vector3(s, EYE, 3);
+      c.setCameraNearFade(1.4, 2.6, true);
+      c.setCameraFocus(s, cat.y, cat.z, null, null, cat);
+      renderFrom(c, s + 10, 3);
+      c.update(0, 0);
+      expect(hidden(c)).toBe(false);
+      // The new sightline crosses the walker outside the near-cull radius.
+      // simulate() advances the camera many times before drawing again.
+      for (let i = 1; i <= 13; i++) {
+        if (mode === "rendered") renderFrom(c, s, 3);
+        c.update(1 / 60, i / 60, mode === "stepped" ? eye : undefined);
+      }
+      expect(hidden(c)).toBe(mode !== "unchanged");
+    } finally {
+      c.dispose();
+    }
+  });
+
   it("dithers bodies on the focus segment only when nearer than the cat and restores them with null focus", () => {
     const w = firstWalker();
     const c = buildCrowd(THREE, LONG, toRenderer, 1, new THREE.Texture(), {});
