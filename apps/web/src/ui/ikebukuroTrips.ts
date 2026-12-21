@@ -95,7 +95,7 @@ export async function ikebukuroTrips(base: StationBundle, live: StationBundle) {
       const poi = live.pois.find(p => p.id === face.id);
       const placed = lane === jr && poi?.category === "platform" && poi.paid && poi.connectorNodeIds.length === 1 &&
         poi.connectorNodeIds[0] === face.id && live.nodes.some(n => n.id === face.id && n.kind === "platform");
-      return { id: face.id, label: faceLabel(lane, face), poiId: placed ? face.id : null };
+      return { id: face.id, number: face.number, label: faceLabel(lane, face), poiId: placed ? face.id : null };
     });
     return { name, code, faces, approaches, signs: gateSigns(lane) };
   }

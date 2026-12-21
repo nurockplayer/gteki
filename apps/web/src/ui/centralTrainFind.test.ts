@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+import { expect, it } from "vitest";
+import { parseStationFiles } from "@gteki/schema";
+import manifest from "../../../../stations/ikebukuro/gteki/station.json";
+import graph from "../../../../stations/ikebukuro/gteki/graph.json";
+import pois from "../../../../stations/ikebukuro/gteki/pois.json";
+import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
+import { previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
+import { ikebukuroTrips } from "./ikebukuroTrips.ts";
+import { findTrains, foldTrain } from "./centralTrainFind.ts";
+
+// The lines the Trains tab really lists, from the current Ikebukuro rail inventories.
+const parsed = parseStationFiles(manifest, graph, pois, tenants);
+if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
+const { lines } = await ikebukuroTrips(parsed.bundle, await previewBundle(parsed.bundle));
+const JR = ["JA12", "JS21", "JY13"], ALL = [...JR, "TJ01", "SI01", "M25", "Y09", "F09"];
+
+const find = (q: string) => findTrains(lines, q)!;
+const codes = (q: string) => find(q).map(m => m.line.code);
+/** `JY13:5,6` for narrowed platforms, `JS21` when the whole line is shown. */
+const hits = (q: string) => find(q).map(m => m.line.code + (m.faces.length ? ":" + m.faces.map(f => f.number).join(",") : ""));
+
+it("leaves the tab's own listing alone for an empty query", () => {
+  expect(lines.map(l => l.code)).toEqual(ALL);
+  for (const q of ["", "   ", "　", "・", "-"]) expect(findTrains(lines, q)).toBeNull();
+});
+
+it("finds a line by its English or Japanese name", () => {
+  expect(codes("Yamanote")).toEqual(["JY13"]);
+  expect(codes("yamanote line")).toEqual(["JY13"]);
+  expect(codes("山手線")).toEqual(["JY13"]);
+  expect(codes("埼京")).toEqual(["JA12"]);
+  expect(codes("Saikyo")).toEqual(["JA12"]);
+  expect(codes("shonan-shinjuku")).toEqual(["JS21"]);
+  expect(codes("Shonan Shinjuku")).toEqual(["JS21"]);
+  expect(codes("湘南新宿ライン")).toEqual(["JS21"]);
+  expect(codes("Marunouchi")).toEqual(["M25"]);
+  expect(codes("丸ノ内")).toEqual(["M25"]);
+  expect(codes("丸の内線")).toEqual(["M25"]);
+  expect(codes("yurakucho")).toEqual(["Y09"]);
+  expect(codes("有楽町線")).toEqual(["Y09"]);
+  expect(codes("Fukutoshin")).toEqual(["F09"]);
+  expect(codes("副都心")).toEqual(["F09"]);
+  expect(codes("Tobu")).toEqual(["TJ01"]);
+  expect(codes("東武東上線")).toEqual(["TJ01"]);
+  expect(codes("Seibu Ikebukuro")).toEqual(["SI01"]);
+  expect(codes("西武")).toEqual(["SI01"]);
+  // A name match keeps every platform of the line.
+  expect(find("Yamanote")[0]).toMatchObject({ whole: true, faces: [] });
+});
+
+it("finds a line by station code in any width, case or spacing, and by its line letters", () => {
+  for (const q of ["JY13", "jy13", "ＪＹ１３", "ｊｙ１３", "JY 13", "JY-13", "ＪＹ－１３", "jy1", "JY"]) expect(codes(q), q).toEqual(["JY13"]);
+  expect(codes("Ｍ２５")).toEqual(["M25"]);
+  expect(codes("ＴＪ０１")).toEqual(["TJ01"]);
+  expect(codes("si01")).toEqual(["SI01"]);
+  expect(codes("J")).toEqual(JR);
+  expect(codes("M")).toEqual(["M25"]);
+  expect(codes("y")).toEqual(["Y09"]);
+  expect(codes("f")).toEqual(["F09"]);
+  expect(codes("T")).toEqual(["TJ01"]);
+  // A code is read from its first character: Y09 is not found inside JY13, nor A12 inside JA12.
+  expect(codes("Y1")).toEqual([]);
+  expect(codes("a12")).toEqual([]);
+  expect(codes("jy14")).toEqual([]);
+});
+
+it("finds the platforms for a direction in either language", () => {
+  expect(hits("Shinjuku")).toEqual(["JA12:1", "JS21:2", "JY13:5,6"]);
+  expect(hits("新宿")).toEqual(["JA12:1", "JS21:2", "JY13:5,6"]);
+  expect(hits("新宿方面")).toEqual(["JA12:1", "JS21:2", "JY13:5,6"]);
+  expect(hits("Ueno")).toEqual(["JY13:7,8"]);
+  expect(hits("上野")).toEqual(["JY13:7,8"]);
+  expect(hits("outer loop")).toEqual(["JY13:7,8"]);
+  expect(hits("内回り")).toEqual(["JY13:5,6"]);
+  for (const q of ["Omiya", "Ōmiya", "ōmiya", "大宮", "Akabane", "赤羽"]) expect(hits(q), q).toEqual(["JA12:4", "JS21:3"]);
+  expect(hits("Shibuya")).toEqual(["F09:5"]);
+  expect(hits("渋谷")).toEqual(["F09:5"]);
+  expect(hits("Wakoshi")).toEqual(["Y09:4", "F09:6"]);
+  expect(hits("和光市")).toEqual(["Y09:4", "F09:6"]);
+  expect(hits("Shin-kiba")).toEqual(["Y09:3"]);
+  expect(hits("shinkiba")).toEqual(["Y09:3"]);
+  expect(hits("Ogikubo")).toEqual(["M25:1,2"]);
+  expect(hits("荻窪")).toEqual(["M25:1,2"]);
+  expect(hits("Kawagoe")).toEqual(["TJ01:1,2"]);
+  expect(hits("川越")).toEqual(["TJ01:1,2"]);
+  expect(hits("Tokorozawa")).toEqual(["SI01:2,3,5,7"]);
+  expect(hits("飯能")).toEqual(["SI01:2,3,5,7"]);
+  expect(hits("TJ Liner")).toEqual(["TJ01:5"]);
+  expect(hits("TJライナー")).toEqual(["TJ01:5"]);
+  // English starts at a word, and "toward" is not a place.
+  expect(codes("toward")).toEqual([]);
+  expect(codes("juku")).toEqual([]);
+  expect(codes("ine")).toEqual([]);
+});
+
+it("finds a line by a gate name printed on its signs", () => {
+  expect(codes("中央通路西改札")).toEqual(["M25"]);
+  expect(codes("Central Passage West Gate")).toEqual(["M25"]);
+  expect(find("中央通路西改札")[0]).toMatchObject({ whole: false, faces: [], signs: [{ ja: "中央通路西改札", en: "Central Passage · West Gate" }] });
+  expect(codes("南通路")).toEqual(["Y09"]);
+  expect(codes("South Passage")).toEqual(["Y09"]);
+  expect(codes("西通路東改札")).toEqual(["F09"]);
+  expect(codes("West Passage")).toEqual(["F09"]);
+  expect(codes("西武南口")).toEqual(["SI01"]);
+  expect(codes("Seibu South Gate")).toEqual(["SI01"]);
+  expect(codes("B1F改札口")).toEqual(["SI01"]);
+  expect(codes("北改札")).toEqual([...JR, "TJ01"]);
+  expect(codes("North Gate")).toEqual([...JR, "TJ01"]);
+  // Central 2 is the JR opening and the Tobu gate of that number. Central 1 stays out.
+  for (const q of ["Central 2", "central2", "中央2", "中央２"]) {
+    const found = find(q);
+    expect(found.map(m => m.line.code), q).toEqual([...JR, "TJ01"]);
+    for (const m of found) {
+      const names = [...m.signs, ...m.approaches.map(a => a.label)].flatMap(l => [l.ja, l.en]).join(" ");
+      expect(names).toMatch(/2/);
+      expect(names).not.toMatch(/1/);
+    }
+  }
+});
+
+it("reads a number as a whole platform number, never as part of a station code or gate name", () => {
+  for (const q of ["5", "５", "5番線", "５番線", "5番", "Platform 5", "platform5", "ホーム5", "5番ホーム", "track 5"]) {
+    expect(hits(q), q).toEqual(["JY13:5", "TJ01:5", "SI01:5", "F09:5"]);
+  }
+  // Not JY13, SI01, TJ01, "Central 1", "1F" or "B1".
+  expect(hits("1")).toEqual(["JA12:1", "TJ01:1", "SI01:1", "M25:1"]);
+  expect(hits("2")).toEqual(["JS21:2", "TJ01:2", "SI01:2", "M25:2"]);
+  expect(hits("8")).toEqual(["JY13:8"]);
+  expect(hits("9")).toEqual([]);
+  expect(hits("0")).toEqual([]);
+  // The full number of a station code finds that line. There is no platform 13.
+  expect(hits("13")).toEqual(["JY13"]);
+  expect(hits("25")).toEqual(["M25"]);
+  expect(hits("12")).toEqual(["JA12"]);
+  expect(hits("21")).toEqual(["JS21"]);
+  expect(hits("09")).toEqual(["Y09", "F09"]);
+  expect(hits("01")).toEqual(["TJ01", "SI01"]);
+  expect(hits("Platform 13")).toEqual([]);
+  expect(hits("13番線")).toEqual([]);
+  expect(hits("3")).toEqual(["JS21:3", "TJ01:3", "SI01:3", "Y09:3"]);
+  // A change to the display language must not change a platform number.
+  for (const face of lines.flatMap(l => l.faces)) {
+    if (face.id === "seibu-platform-limited-express") expect(face.number).toBeNull();
+    else expect(face.id.endsWith("-" + face.number)).toBe(true);
+  }
+});
+
+it("combines words that each match the same line", () => {
+  expect(hits("Yamanote Ueno")).toEqual(["JY13:7,8"]);
+  expect(hits("山手線 上野")).toEqual(["JY13:7,8"]);
+  expect(hits("Saikyo 1")).toEqual(["JA12:1"]);
+  expect(hits("JY 5")).toEqual(["JY13:5"]);
+  expect(hits("Shinjuku 5")).toEqual(["JY13:5"]);
+  expect(hits("Shinjuku 3")).toEqual([]);
+  expect(hits("JS21 3")).toEqual(["JS21:3"]);
+  expect(hits("Omiya 3")).toEqual(["JS21:3"]);
+  expect(hits("JR 7")).toEqual(["JY13:7"]);
+  expect(hits("Yamanote 3")).toEqual([]);
+  expect(hits("Yamanote 13")).toEqual([]);
+  expect(hits("line 25")).toEqual([]);
+  expect(hits("Yamanote Shibuya")).toEqual([]);
+});
+
+it("returns nothing for text the inventories do not contain", () => {
+  for (const q of ["Narita", "新幹線", "Tokyo", "zzz", "100", "Exit 35", "池袋駅前"]) expect(codes(q), q).toEqual([]);
+});
+
+it("adds no stop: every result is the listed line with a subset of its own platforms, signs and approaches", () => {
+  for (const q of ["Shinjuku", "5", "中央2", "North Gate", "JY13", "Yamanote Ueno", "J", "改札", "線", "platform"]) {
+    for (const m of find(q)) {
+      expect(lines).toContain(m.line);
+      for (const f of m.faces) expect(m.line.faces).toContain(f);
+      for (const s of m.signs) expect(m.line.signs).toContain(s);
+      for (const a of m.approaches) expect(m.line.approaches).toContain(a);
+    }
+  }
+  // Only JR faces can be walked to. The five other operators stay previews under any query.
+  for (const m of find("platform")) {
+    expect(m.line.faces.some(f => f.poiId !== null)).toBe(JR.includes(m.line.code));
+    if (!JR.includes(m.line.code)) expect(m.line.approaches.length).toBe(m.line.code === "TJ01" ? 1 : 0);
+  }
+  expect(codes("platform")).toEqual(ALL);
+});
+
+it("folds width, case, macrons, katakana and separators", () => {
+  expect(foldTrain("ＪＹ－１３")).toBe("jy13");
+  expect(foldTrain(" Ōmiya ")).toBe("omiya");
+  expect(foldTrain("丸ノ内線")).toBe("丸の内線");
+  expect(foldTrain("Shonan–Shinjuku Line")).toBe("shonanshinjukuline");
+  expect(foldTrain("ガード")).toBe("がーど");
+});
