@@ -614,7 +614,14 @@ function corridor(paved: Batch, frontage: Batch, preview: boolean, occupied: (x:
         frontage.prism([point(a,l),point(b,l),point(b,h),point(a,h)], GRADE+y,GRADE+top,new THREE.Color(tint),seed);
       };
       const left = side > 0 ? -10 : -23, right = side > 0 ? -23 : -10;
-      paved.quad(slab(left,v),slab(right,v),slab(right,side*86),slab(left,side*86),outer);
+      if (side > 0) {
+        // Leave the escalator well open. In the bridge frame the street
+        // origin is half a span behind the midpoint and the bank is 6.9 m wide.
+        const center = 4.8 - ea.distanceTo(eb) / 2;
+        for (const [x0,x1,near,far] of [[left,right,v,9.05],[left,center+3.45,9.05,23],
+          [center-3.45,right,9.05,23],[left,right,23,86]] as const)
+          paved.quad(slab(x0,near), slab(x1,near), slab(x1,far), slab(x0,far), outer);
+      } else paved.quad(slab(left,v),slab(right,v),slab(right,side*86),slab(left,side*86),outer);
       box(-10.7,10.7,45,106,10.35,11.2,0xa59d91);
       for (const a of [-10.7,10.7]) box(a-.2,a+.2,45,106,11.2,13.2,0x9ba6a4);
       for (const a of [-7.5,-2.5,2.5,7.5]) box(a-.19,a+.19,45,106,9.44,10.35,0x8f9691);
@@ -659,7 +666,7 @@ function corridor(paved: Batch, frontage: Batch, preview: boolean, occupied: (x:
     for (const side of [-1,1]) {
       // Leave the entire crown beyond the vertical lettering, including
       // the bough reaching 1.5 m back towards the shop at sill height.
-      const v = side * 6.4, a = -17.1;
+      const v = side * 6.4, a = side > 0 ? -11.15 : -17.1;
       const at = point(a,v);
       frontage.prism([point(a-.66,v-.55),point(a+.66,v-.55),point(a+.66,v+.55),point(a-.66,v+.55)],
         GRADE, GRADE+.075, new THREE.Color(0x72675a), -1);

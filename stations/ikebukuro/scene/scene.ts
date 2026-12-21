@@ -29,6 +29,7 @@ import { createStreetAmbience } from "./street-ambience.ts";
 import { createZoneAcoustics, ZONE_ACOUSTICS } from "./zone-acoustics.ts";
 import { createStationSound } from "./station-sound.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
+import { passage } from "./sunshine-passage-plan.ts";
 import { addLandmarks } from "./landmarks.ts";
 import { addStreetMatte } from "./street-matte.ts";
 import { loadN02Overlay } from "./n02_overlay.ts";
@@ -1695,7 +1696,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       const grade = ctx.previewNext && camera && sunshineStreet && sunshineWestPlaza &&
         camera.position.x >= sunshineStreet.x && camera.position.x <= sunshineWestPlaza.x
         ? sunshineStreet.z! : streetY;
-      const showStreet = streetGate.visible(camera, grade);
+      const eye = camera?.position;
+      const showStreet = streetGate.visible(camera, grade) ||
+        !!(ctx.previewNext && sunshineWestPlaza && eye && passage.byFlight(eye.x, eye.y, eye.z));
       if (context) setContext(showStreet);
       const full = propMarkers.some((o) => o.visible);
       if (full !== propFull) {

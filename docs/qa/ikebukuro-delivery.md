@@ -46,9 +46,17 @@ The [Sunshine City access photos and map](https://sunshinecity.jp/file/official/
 
 The preview uses the same unpaid links from x35. The node at renderer (231, 24) is still in the crossing. The displayed walk ends one fifth along the next link at (255, 17), within the first block. Both directions require a permitted route and continuous ground. The street scene is illustrative. The stripe count, signal housings, façades, interior lighting, waiting areas and simulated people are inferred. The lights do not show a live phase. This adds no shop access, measured kerb positions, step-free claim or new graph link.
 
+## Sunshine City underground passage (2026-12-22 JST)
+
+From the stop under the expressway, choose **Preview Sunshine City passage**. Stay on the station side, enter beside Sunshine Vision, descend to B1 and turn left. Walk between the moving sidewalks to the West Entrance information desk. Take over, leave the guide line and use **Guide me back**. Reverse at the desk, go up and return via the shopping street entrance and Exit 35 to Central 2. Check both quality levels and verify that the avatar stays at the same coordinates when handing off.
+
+- [Sunshine City access](https://sunshinecity.jp/information/access_train.html) and [English directions](https://sunshinecity.jp/en/information/access.html) identify the entrance next to the screen. Usual passage hours are 07:00–23:30 JST. The [escalator renewal notice](https://sunshinecity.jp/news/entry-32868.html) gives a planned end in late December 2026 JST. Check the actual service on site.
+- The [operator's illustrated directions](https://co.sunshinecity.co.jp/file/pdf/conference/access-conference-road_i.pdf) show the descent, moving sidewalks and west desk. The [hotel directions](https://www.princehotels.co.jp/file.jsp?id=394873) show the turn after descending. These references establish the sequence only.
+- The connecting offsets, grade change, length, lane choice, signs, artwork and fixtures are illustrative. The guide rehearses one lane in both directions, with no claim about which escalators operate. The moving sidewalks are static scenery. The preview ends at the counter. It grants no connection to the plaza, public routes or step-free network. The separate existing surface route is unchanged.
+
 ## Sunshine 60-dori to the Shuto Expressway (2026-12-21 JST)
 
-At the entrance choose **Continue to the overpass**. Walk freely or use the guide. Take over at the bend and rejoin. Look for the screen on the right, then stop under the near edge of the elevated road. Return via the entrance, Exit 35 and Central 2. Check the side of the corner landmark on the way back. The Japanese and English cues end before the road. This preview gives no instruction to cross or to descend.
+At the entrance choose **Continue to the overpass**. Walk freely or use the guide. Take over at the bend and rejoin. Look for the screen on the right, then stop under the near edge of the elevated road. Return via the entrance, Exit 35 and Central 2. Check the side of the corner landmark on the way back. The Japanese and English cues end before the road. The underground rehearsal is a separate choice here.
 
 Evidence consulted 2026-12-21 JST
 
