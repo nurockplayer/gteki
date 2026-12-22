@@ -6,6 +6,7 @@ import { centralJunctions } from "./centralJunctions.ts";
 import { centralHalls, centralStart, type CentralStop } from "./centralWalk.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
 import { findTrains, type TrainMatch } from "./centralTrainFind.ts";
+import { centralTransfer, transferCard } from "./centralTransfer.ts";
 import { atlasText, atlasZone, canGuideListing, findTenants, foldQuery, rowTitle, type TenantHit } from "./storeAtlasPanel.ts";
 import { arcadeBrowser, arcadeResults, centralArcades, findArcadeShops } from "./centralArcades.ts";
 import { centralServices } from "./centralServices.ts";
@@ -48,6 +49,11 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   passage.placeholder = t("通路名・出口番号　例 オレンジ、35", "Passage or exit number · Orange, 35");
   passage.setAttribute("aria-label", passage.placeholder);
   const junctions = centralJunctions(base, live);
+  // Hope Center directs arrivals from JR, Tobu and Marunouchi toward
+  // 西口. Only the station hall is placed. No tenant inherits this route.
+  // https://tobuhopecenter.jp/info/access/ (2026-12-22 JST)
+  const hope = arcades.find(a => a.id === "hope");
+  const westHall = centralHalls(base, live).find(s => s.poiId === "west-exit-b1");
   const sections = [train, shop, hall, exit];
   tabs.append(...sections);
   const search = el("input", "cp-find");
@@ -215,12 +221,20 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
       d.append(el("p", "", t("36番階段下まで。メトロ口の位置は未確認です。",
         "To the B1 foot of stair 36. The mall entrance has not been mapped.")), walk(isp));
     }
+    const showHope = retail && hope && westHall && hope.terms.some(term => foldQuery(term).includes(query));
+    if (showHope) {
+      const d = row(hope.name[lang], t("西口方面", "West Exit"));
+      d.dataset.approach = "hope";
+      d.append(el("p", "", t("西口方面の地下通路まで。店舗入口の位置は未確認です。",
+        "Follow 西口 toward the West Exit. Guidance ends in the B1 hall. Shop entrances are unmapped.")),
+        walk({ ...westHall, hope: true }));
+    }
     if (retail && query) {
       const matches = stores.flatMap(({ atlas, approaches }) => findTenants(atlas, search.value).map(hit => ({ atlas, approaches, hit })));
       const n = matches.length, unplaced = findArcadeShops(arcades, search.value), u = unplaced.length;
       count.textContent = [
         n ? t(`${n}件 · 掲載階を表示`, `${n} ${n === 1 ? "listing" : "listings"} · Select to see the floor guide`)
-          : showISP ? t("駅構内の道案内", "Station directions") : "",
+          : showISP || showHope ? t("駅構内の道案内", "Station directions") : "",
         u ? t(`駅の店舗一覧 ${u}件（位置未確認）`, `${u} station ${u === 1 ? "listing" : "listings"}, location unverified`) : "",
       ].filter(Boolean).join(" · ") || t("該当する掲載がありません。", "No matching listings in these guides.");
       const guides = el("div", "cp-guides"), others = u ? arcadeResults(unplaced, lang) : null;
@@ -328,7 +342,10 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
       for (const m of shown) {
         const { code, name, faces, signs } = m.line;
         // An unlocated gate sign must not offer a walk toward a different gate.
-        const approaches = m.signs.length || m.approaches.length ? m.approaches : m.line.approaches;
+        // M25 and TJ01 put their one passage walk first, in the transfer guide, and nowhere else.
+        const guide = centralTransfer(m, junctions);
+        const approaches = code === "TJ01" || code === "M25" ? []
+          : m.signs.length || m.approaches.length ? m.approaches : m.line.approaches;
         const paid = faces.some(f => f.poiId);
         // Say what matched when it was not the line itself, in both languages for a gate sign.
         const part = m.faces.length ? m.faces : m.whole ? [] : [...m.signs, ...m.approaches];
@@ -336,6 +353,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
           .join(" / ") + (part.length > 2 ? ` +${part.length - 2}` : "");
         const d = row(name[lang], paid ? t("改札内", "Ticketed") : t("案内図", "Guide"), code, why);
         if (matches?.length === 1) d.open = true;
+        if (guide) d.append(transferCard(guide, lang, walk({ ...guide.stop, transfer: guide.code })));
         if (paid) d.append(el("p", "", t("要乗車券 · 改札内は参考配置です。", "Ticket required · Illustrative layout inside JR gates.")));
         else d.append(el("p", "", t("ホームまでの経路は未確認です。", "Routes to these platforms are unverified.")));
         if (code === "M25" || code === "Y09" || code === "F09" || code === "SI01" || code === "TJ01") {

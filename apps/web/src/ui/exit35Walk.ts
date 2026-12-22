@@ -234,6 +234,8 @@ export class Exit35Walk {
     const ticket = route.profile.fare === "ticketed";
     const gate = jrWalkGates.get(route.steps.find(s => s.mode === "gate")?.edgeId ?? "");
     const shop = target.store;
+    const sign = target.transfer === "M25" ? "丸ノ内線 中央通路西改札"
+      : target.transfer === "TJ01" ? "東武東上線 中央2改札口" : null;
     const aquarium = this.stop === sunshineAquarium;
     const mall = this.stop === sunshineFountain || (this.origin === sunshineFountain && !aquarium);
     const passage = this.stop === sunshineWest || (this.origin === sunshineWest && !mall);
@@ -252,11 +254,12 @@ export class Exit35Walk {
       : atEntry ? (ja ? "入口に到着 · 右手2階にミルキーウェイ" : "At the entrance · Milky Way upstairs on the right")
       : target.poiId.startsWith("jr-platform-") ? (ja ? "ホームに到着 · 参考配置" : "Platform · Illustrative layout")
       : shop ? (ja ? "駅構内の案内はここまで · " : "Station guidance ends here · ") + shop.name[this.lang()]
+      : target.hope ? (ja ? "西口地下 · 東武ホープセンターの表示を確認" : "B1 · Look for 東武ホープセンター")
       : target.isp ? (ja ? "B1 · 階段下。池袋ショッピングパークの天井看板を確認" : "B1 stair foot · Look for the overhead 池袋ショッピングパーク sign")
       : target.exit === "foot" ? (ja ? "B1 · 階段下までの案内です" : "B1 · At the foot of the stairs")
       : target.exit === "top" ? (ja ? "階段上 · 現地の案内をご確認ください" : "Top of the stairs · Check local signs")
+      : sign ? target.transfer + " · " + sign
       : target.hall ? (ja ? "B1 · 改札外に到着" : "Arrived on B1 · " + target.label.ja)
-      : target.poiId === "tobu-central-gate-2" ? (ja ? "中央通路 · 改札位置は未確認" : "Central Passage · Gate location unverified")
       : (ja ? "B1 · 改札の外に到着" : "B1 · Outside the ticket gates");
     // The samples on a single stair tread are level. Compare the entire flight
     // so the instruction stays stable at every footfall and on the return.
@@ -302,6 +305,7 @@ export class Exit35Walk {
         ? (ja ? "そのまま直進 · 左手にゼッテリア" : "Straight ahead · ZETTERIA on the left")
       : atEntry ? (ja ? "グリーン大通りを最初の信号へ" : "Follow Green-dori to the first lights")
       : street ? (ja ? "35番出口の黄色い看板へ" : "Look for the yellow Exit 35 sign")
+      : sign && !ticket ? (ja ? "B1 · 中央通路の西側へ" : "B1 · Follow the line to west Central Passage")
       : target.hall && !ticket && !route.steps.some(s => s.mode === "stairs") ? (ja ? "地下1階の案内線に沿って進む" : "B1 · " + target.label.ja)
       : this.stop ? (ja ? "案内線に沿って進む" : "Follow the highlighted path")
       : this.back ? (ja ? "B1 · 中央通路へ" : "B1 · Follow the line to Central Passage")
@@ -318,6 +322,7 @@ export class Exit35Walk {
       ? (ja ? "JRへの再入場は要乗車券 · 通行時間未確認" : "Ticket required to re-enter JR · Hours unverified")
       : ticket ? (gate ? gate[this.lang()] + " · " : "") +
       (ja ? "要乗車券 · 参考配置 · 通行時間未確認" : "Ticket required · Illustrative · Hours unverified")
+      : sign && this.arrived ? (ja ? "案内表示を確認 · 改札位置は未確認" : "Check signs · Gate location unverified")
       : walking && !this.arrived
       ? (matchMedia("(pointer: coarse)").matches ? tips.hintTouch : tips.hintKeys)
       : (ja ? "経路プレビュー · 通行時間未確認" : "Route preview · Access hours unverified");

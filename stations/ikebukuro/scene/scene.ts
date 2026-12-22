@@ -1474,6 +1474,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const shopkeepers = ctx.previewNext ? buildShopkeepers(THREE, shopStrips.map(strip => strip.keepers)) : null;
   for (const mesh of shopkeepers?.meshes ?? []) root.add(mesh);
   const westStrips = ctx.previewNext ? westShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
+  // The station-side west concourse counters (c_w → w_c → w_w): the explorer's shopfront spill dresses only these.
+  for (const strip of westStrips) strip.mesh.userData.gteki_west_arcade = true;
   const westKeepers = ctx.previewNext ? buildShopkeepers(THREE, westStrips.map(strip => strip.keepers)) : null;
   const westDressing = new THREE.Group();
   // The opening camera's frustum reaches past the Central walls. Submit the west frontage only on approach.

@@ -13,7 +13,9 @@ export type CentralStop = {
   label: { ja: string; en: string };
   exit?: "foot" | "top";
   hall?: true;
+  transfer?: "M25" | "TJ01";
   isp?: true;
+  hope?: true;
   store?: { id: string; name: { ja: string; en: string }; hit?: TenantHit };
 };
 

@@ -16,6 +16,7 @@ import {
   type PlanFade,
 } from "./astraKit.ts";
 import { ORANGE_ROAD, orangeCoords, orangeCut, orangeFade, orangeRect, orangeStone, orangeWash, type StoneField } from "./astraIkebukuroOrange.ts";
+import { dressWestSpill } from "./astraIkebukuroWest.ts";
 
 /** The hall runs 20° off east (central-look.ts alongX/alongY), i.e. (cos 20°, sin 20°) in renderer x/z. */
 const AXIS = new THREE.Vector2(Math.cos(Math.PI / 9), Math.sin(Math.PI / 9));
@@ -127,10 +128,20 @@ export const B1_HALLS: B1Hall[] = [
   hall("north-link-vaults", AXIS, [-76.8, -64.3], [-114.8, -76.5], [27.85, 27.97], [30.11, 31.25], CROSS, true),
 ];
 /**
+ * The west concourse from c_w past w_c (the Tobu concourse) to w_w (the West Hall): counter strips standing in it
+ * spill warm light onto its floor and walls (astraIkebukuroWest.ts).
+ */
+export const WEST_ARCADE: HallRect[] = [TOBU_B1, B1_HALLS.find((h) => h.name === "west-hall")!.rect];
+/**
  * The portals' painted continuation is recoloured from Central B1's west end to past Exit 36's stair foot at the
  * East concourse's far end (along ≈ 85).
  */
 const BEYOND_B1: HallRect = { axis: AXIS, along: [-100, 92], across: [-78, -40] };
+/**
+ * Where the portals take the hall palette: Central B1 to the East concourse, the Tobu concourse west of c_w toward
+ * w_c (a dressed zone, not one of B1_HALLS, whose portals otherwise sank to the station's dark), and slice 7's halls.
+ */
+export const BEYOND_RECTS: HallRect[] = [BEYOND_B1, TOBU_B1, ...B1_HALLS.map((h) => h.rect)];
 /**
  * Skirt colours for the added strips and sleeves (sRGB): unlit, so each tier takes the colour that lands on the
  * skin's band as drawn on Central B1's piers (sampled in frames: desktop under the film grade, phone tone-mapped).
@@ -783,6 +794,11 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     root.attach(stone);
     added.push(stone);
   }
+  // West concourse: the counter strips' warm spill and kick seam on the stone, and a graze on the wall over their
+  // fascias, each on the strip's own (approach-gated) group.
+  const west = dressWestSpill(root, floor, byRole.get("wall"), WEST_ARCADE, hallTriangles, highQuality);
+  added.push(...west.meshes);
+  owned.push(...west.materials);
 
   // Soffit: the level ceilings over the concourses, 3 mm below the old surface, in the kit's off-white panel
   // finish (a hair warm), fading into the old ceiling at the hall edge. Cased luminaires on the rally grid along
@@ -877,7 +893,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   if (restoreFixtures) undo.push(restoreFixtures);
 
   const beyond = byRole.get("portal_beyond");
-  const restoreBeyond = beyond ? astraBeyond(beyond, [BEYOND_B1, ...halls]) : null;
+  const restoreBeyond = beyond ? astraBeyond(beyond, BEYOND_RECTS) : null;
   if (restoreBeyond) undo.push(restoreBeyond);
 
   // Piers and walls: ivory on a dark skirt (rally pier skirt 0.41 m, wall skirt 0.3 m) inside the hall.
@@ -928,6 +944,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     floorTris: stoneTris.length / 9, hallFloorTris: hallStone.length / 9, ceilingTris, fixtures: spots.length,
     hiddenFixtures: fixturesMesh?.userData.astraIkbHiddenFixtures ?? 0, skirts: swapped.length, stripTris,
     orangeFloorTris: orangeFloor.length / 9, orangeCeilingTris: orangeCeiling.length / 9, orangePools: orangeCeiling.length ? pools.length : 0,
+    westSpill: west.stats,
   };
 
   return () => {

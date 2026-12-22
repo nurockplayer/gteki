@@ -142,7 +142,7 @@ it("rejects a different B1 junction, floor, location, paid side or unrelated are
 
 it("lets the walker stop inside B1 before every mapped upper exit and cross Orange Road both ways", () => {
   const stops = centralJunctions(base, bundle);
-  expect(stops).toHaveLength(18);
+  expect(stops).toHaveLength(22);
   expect(stops.flatMap(s => s.codes).sort()).toEqual(exits.filter(e => e.stop?.exit === "top").map(e => e.code).sort());
   for (const { poiId, codes } of stops) {
     const node = poiId.slice(3);
@@ -271,7 +271,7 @@ it("keeps 14 public sign names separate from paid transfers and navigation endpo
       expect(Object.keys(sign).sort()).toEqual(["en", "ja"]);
       expect(sign.en.trim().length).toBeGreaterThan(0);
     }
-    expect(line.approaches.map(a => a.poiId)).toEqual(line.code === "TJ01" ? ["tobu-central-gate-2"] : []);
+    expect(line.approaches.map(a => a.poiId)).toEqual(line.code === "TJ01" ? ["b1:c_w"] : []);
   }
 });
 
@@ -347,7 +347,7 @@ it("routes between arrivals in both directions without a fare shortcut or a deto
     ...centralJunctions(base, bundle).map(h => h.poiId),
     ...exits.flatMap(e => e.stop ? [e.stop.poiId] : []), ...lines.flatMap(l => l.approaches.map(a => a.poiId)),
     ...faces.flatMap(f => f.poiId ? [f.poiId] : [])])];
-  expect(ids).toHaveLength(64);
+  expect(ids).toHaveLength(67);
   const jr = (id: string) => id.startsWith("jr-platform-");
   const starts = new Map<string, number[]>();
   for (const a of ids) for (const b of ids) {
