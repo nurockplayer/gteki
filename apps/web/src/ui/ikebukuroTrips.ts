@@ -3,6 +3,7 @@
 import type { StationBundle } from "@gteki/schema";
 import { loadStoreAtlas } from "../explorer/storeAtlas.ts";
 import { storeGateOptions } from "../explorer/storeGates.ts";
+import { centralJunctions } from "./centralJunctions.ts";
 import type { CentralStop } from "./centralWalk.ts";
 import jr from "../../../../stations/ikebukuro/data/rail/jr.json";
 import m25 from "../../../../stations/ikebukuro/data/rail/metro-m25.json";
@@ -86,9 +87,13 @@ export async function ikebukuroTrips(base: StationBundle, live: StationBundle) {
     return g.side === "public" && label && g.approachNodeId && sameStop(g.poiId, g.approachNodeId, "ticket_gate")
       ? [{ poiId: g.poiId, label }] : [];
   });
-  const tobuTie = tobu.gates.flatMap(g => g.side === "public" && g.poiId && g.publicApproach?.nodeId === "c_w" &&
+  // Both operators share a printed passage approach. Keep one walking
+  // identity so changing train rows never starts a trip to the same feet.
+  const west = centralJunctions(base, live).find(s => s.poiId === "b1:c_w");
+  const tobuTie = tobu.gates.flatMap(g => west && g.side === "public" &&
+    g.poiId === "tobu-central-gate-2" && g.publicApproach?.nodeId === "c_w" &&
     sameStop(g.poiId, "c_w", "ticket_gate") ? [{
-      poiId: g.poiId, label: text("中央改札2方面・中央通路まで", "Central Passage only · toward Tobu Central 2"),
+      ...west, label: text("中央改札2方面・中央通路まで", "Central Passage only · toward Tobu Central 2"),
     }] : []);
   function line(lane: Lane, code: string, name: Label, approaches: CentralStop[] = [], service?: string) {
     const faces = lane.platforms.filter(p => !service || p.services.includes(service)).map(face => {

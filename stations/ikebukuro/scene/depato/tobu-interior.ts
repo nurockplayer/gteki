@@ -11,6 +11,7 @@ import { guardDepatoLoad } from "./load-interior.ts";
 import { TOBU_JR_LEVEL, tobuJrReservation } from "./tobu-jr-reservation.ts";
 import { finishTobuCore } from "./tobu-core.ts";
 import { tobuZonePlaques } from "./tobu-arrival.ts";
+import { buildTobuDisplay, tobuDisplayMaterial } from "./tobu-display.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
 
 /** Tobu’s accepted tower plates, transfer and directory rendering (2026-11-28 JST). */
@@ -216,6 +217,10 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     const pool=new THREE.DataTexture(pixels,64,64);pool.colorSpace=THREE.SRGBColorSpace;pool.wrapS=pool.wrapT=THREE.RepeatWrapping;pool.repeat.set(1/4.4,1/4.4);pool.offset.set(0.5,0.5);pool.needsUpdate=true;textures.push(pool);
     const counterMat=basic("#e6ddcd"), glassMat=glass(), bronze=standard(LANDMARK_FACADE.F4_darkBronze,0.5,0.12), glow=basic(LANDMARK_STREET_BAND.glow);
     counterMat.color.multiplyScalar(0.9);
+    // Tobu's food-hall kiosks carry merchandise by their own directory category (tobu-display.ts): one more draw
+    // on a food floor, off the phone tier, whose arrival budget stays as it was.
+    const goodsMat=tobu&&!compactFoodCounters&&levels.some(l=>l.food)?tobuDisplayMaterial(THREE,envMap):null;
+    if(goodsMat)materials.push(goodsMat);
     const boards=levels.map(l=>({ja:`${plan.input.store.name.ja} ${l.floor.level}`,en:l.floor.label.en}));
     const directoryStart=boards.length;
     boards.push(...levels.map(({floor:f,capacity:{gap,incomplete}})=>({
@@ -316,6 +321,9 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       if(counters.length){
         const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,counterWidth,counters,Boolean(l.palette)&&compactFoodCounters,l.palette);
         retain(display.geometry);materials.push(display.material);display.name=`retail-display-${l.floor.level}`;group.add(display);
+        // Only the plain food counters (no palette, showcase or bay treatment) have the top and back board it stocks.
+        const stock=goodsMat&&l.food&&!l.palette?buildTobuDisplay(THREE,goodsMat,l.floor.level,l.floor.tenants,l.y,counterWidth,counters):null;
+        if(stock){retain(stock.geometry);group.add(stock);}
       }
       const accents:T.BufferGeometry[]=[], detail:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], signs:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
       // Repeated shallow bays and a warm cove frame the main aisle without runtime lights.
