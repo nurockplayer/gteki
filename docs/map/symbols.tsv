@@ -957,7 +957,14 @@ FrameReadiness	class	apps/web/src/ui/bootCard.ts
 bootProgress	function	apps/web/src/ui/bootCard.ts
 CATEGORY_ORDER	const	apps/web/src/ui/categoryFilter.ts
 categoriesIn	function	apps/web/src/ui/categoryFilter.ts
+arcadeBrowser	function	apps/web/src/ui/centralArcades.ts
+arcadeResults	function	apps/web/src/ui/centralArcades.ts
+centralArcades	function	apps/web/src/ui/centralArcades.ts
+findArcadeShops	function	apps/web/src/ui/centralArcades.ts
+readTime	function	apps/web/src/ui/centralArcades.ts
 fitCentralExit	function	apps/web/src/ui/centralExitPaths.ts
+centralJunctions	function	apps/web/src/ui/centralJunctions.ts
+junctionNode	function	apps/web/src/ui/centralJunctions.ts
 centralPicker	function	apps/web/src/ui/centralPicker.ts
 TrainMatch	type	apps/web/src/ui/centralTrainFind.ts
 findTrains	function	apps/web/src/ui/centralTrainFind.ts
@@ -1077,6 +1084,7 @@ isUnlocatedShop	function	apps/web/src/ui/noRouteText.ts
 noRouteText	function	apps/web/src/ui/noRouteText.ts
 poiNoteText	function	apps/web/src/ui/noRouteText.ts
 PanelFold	class	apps/web/src/ui/panelFold.ts
+platformPassengers	function	apps/web/src/ui/platformPassengers.ts
 platformRoom	function	apps/web/src/ui/platformRoom.ts
 WalkKeyEventLike	interface	apps/web/src/ui/railKeyGuard.ts
 shouldHandleGuideKey	function	apps/web/src/ui/railKeyGuard.ts

@@ -1,6 +1,6 @@
 # Ikebukuro delivery
 
-Updated 2026-12-21 JST. Begin at `?station=ikebukuro&next=1&lang=en`. Maintain one playable journey through Central 2 across changes. The standard station and the opt-in illustration have separate access rules.
+Updated 2026-12-22 JST. Begin at `?station=ikebukuro&next=1&lang=en`. Maintain one playable journey through Central 2 across changes. The standard station and the opt-in illustration have separate access rules.
 
 ## Work in parallel
 
@@ -84,9 +84,13 @@ The entrance at renderer (255, 17) and the stop at (480.53, −56.51) are cuts a
 
 From any reached stop, choose the next destination. The new leg starts at the current feet. The reverse action returns to the preceding stop, and B1 halls offers a direct route back to the Central 2 opening. The same choice is available after closing a shop guide. This tracks the simulated walker only.
 
-Check the opening, six public halls, five gate approaches, 26 stair endpoints and eight JR platform faces in both directions. Count the Tobu approach as a passage point. Keep the printed [ISP access instructions](https://www.web-isp.co.jp/access/) separate from the 3D route. They describe a turn after descending stair 36. A visitor arriving along B1 faces a different direction, so use the overhead mall sign as the landmark and stop at the stair foot (2026-12-21 JST).
+Check the opening, six public halls, two ends of Orange Road, 16 B1 exit junctions, five gate approaches, 26 stair endpoints and eight JR platform faces in both directions. With the default preview profile this gives 64 distinct stops and 4,032 ordered trips per quality tier. Count the Tobu approach as a passage point. Keep the printed [ISP access instructions](https://www.web-isp.co.jp/access/) separate from the 3D route. They describe a turn after descending stair 36. A visitor arriving along B1 faces a different direction, so use the overhead mall sign as the landmark and stop at the stair foot (2026-12-21 JST).
 
 The B1 halls tab uses six named public areas from the existing station bundle. Walk to the junction inside Central, North or South Passage, or the underground East, West or West (South) exit hall. Check both directions against the real scene. The hall names do not locate a fare gate, storefront or street entrance.
+
+Search for 35 in both B1 halls and Exits. Check the shared 34/35 junction and the separate 35 stair top, then walk back down. Search for Orange Road and walk from the Central Passage end to the South Passage end. The North Passage floor treatment follows the existing sloping floor to 20a and 20c. Check the overhead fixtures at the vaults. Keep the public graph unchanged.
+
+Shopping adds 139 unplaced listings from seven station directories alongside the six building guides. Use the published hall or zone when available and keep the Japanese wording visible. ISP’s separately mapped approach still ends at stair 36. No tenant in this list gains a location or route.
 
 The Central 2 exit directory (2026-12-21 JST) has 57 numbered entries. Of these, 31 have no verified position. The preview offers 22 upper stair landings and four B1 stair feet (4, 13, 20c and 36) subject to the selected profile. A landing does not establish an outdoor route or current opening hours. Check both walking directions using `Explorer.previewWalkLeg` on high and low with the actual preview loaded. The public path bake alone misses the additional store and railway structures.
 

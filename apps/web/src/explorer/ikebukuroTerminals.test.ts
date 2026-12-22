@@ -132,14 +132,91 @@ for (const layout of [
       dispose();
     }
   });
+
+  it(code + " keeps its roof inside the shell and clear of the trains and walkways", () => {
+    const { root, spawn, move, dispose } = preview(code);
+    try {
+      const half = code === "SI01" ? 25 : 16, roof = code === "SI01" ? 7.2 : 5.9;
+      const shell = new THREE.Box3().setFromObject(root);
+      // Existing end posts and contact shadows overhang the walls by up to 0.25 m.
+      expect(shell.min.x).toBeGreaterThan(-half - 0.3);
+      expect(shell.max.x).toBeLessThan(half + 0.3);
+      expect(shell.min.z).toBeGreaterThan(-200.3);
+      expect(shell.max.z).toBeLessThan(12.01);
+      expect(shell.max.y).toBeLessThan(roof + 0.25);
+
+      const envelopes = tracks.map(x => new THREE.Box3(
+        new THREE.Vector3(x - 1.42, -0.9, -196), new THREE.Vector3(x + 1.42, 4.41, -3.95)));
+      const unit = new THREE.Box3(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5));
+      const m = new THREE.Matrix4(), part = new THREE.Box3();
+      for (const name of ["terminal-structure", "terminal-hardware", "terminal-lamps"]) {
+        const mesh = root.getObjectByName(name) as THREE.InstancedMesh;
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, m);
+          part.copy(unit).applyMatrix4(m);
+          expect(envelopes.some(e => e.intersectsBox(part)), name + " " + i).toBe(false);
+        }
+      }
+
+      // Beside a pillar, between frames, and in the hall.
+      for (const center of islands) {
+        for (const z of [5, -8.6, -10, -15, -30]) {
+          const p = move(center + 1.2, spawn.z, 0, z - spawn.z);
+          expect(p.z).toBeCloseTo(z);
+          const up = new THREE.Raycaster(new THREE.Vector3(p.x, 1.58, p.z), new THREE.Vector3(0, 1, 0));
+          expect(up.intersectObject(root)[0]!.point.y).toBeGreaterThan(4.8);
+        }
+      }
+    } finally {
+      dispose();
+    }
+  });
+
+  it(code + " frames each track with posts that stay behind the end rail", () => {
+    const { root, spawn, move, dispose } = preview(code);
+    try {
+      for (const track of tracks) {
+        for (const side of [-1, 1]) {
+          const x = track + side * 1.84;
+          if (Math.abs(x) > 15.5 && code === "TJ01") continue; // carried by the wall pier
+          const eye = new THREE.Vector3(x, 1.58, spawn.z);
+          const hit = new THREE.Raycaster(eye, new THREE.Vector3(0, 0, -1)).intersectObject(root)[0]!;
+          expect(hit.object.name).toBe("terminal-hardware");
+          expect(hit.point.z).toBeCloseTo(-0.22);
+          expect(move(x, spawn.z, 0, -50).z).toBeGreaterThan(0.5);
+        }
+      }
+    } finally {
+      dispose();
+    }
+  });
 }
 
-it("batches the full terminal and frees each owned GPU resource exactly once", () => {
-  const { root, dispose } = preview("SI01");
+it("lights the tracks from skylights at Seibu and the platforms from slatted trays at Tobu", () => {
+  for (const [code, open, solid, low, high] of [
+    ["SI01", -6, 0, 6.5, 7.14], ["TJ01", -8, -2, 5.3, 5.68],
+  ] as const) {
+    const { root, dispose } = preview(code);
+    try {
+      const above = (x: number) => new THREE.Raycaster(
+        new THREE.Vector3(x, 1.58, 7.3), new THREE.Vector3(0, 1, 0)).intersectObject(root)[0]!;
+      const hit = above(open + 0.8);
+      expect(hit.object.name).toBe("terminal-canopy");
+      expect(hit.point.y).toBeGreaterThan(low);
+      expect(hit.point.y).toBeLessThan(high + 0.001);
+      expect(above(solid + 0.8).object.name).toBe("terminal-structure");
+    } finally {
+      dispose();
+    }
+  }
+});
+
+it.each(["TJ01", "SI01"] as const)("batches the full %s terminal and frees each owned GPU resource exactly once", code => {
+  const { root, dispose } = preview(code);
   const host = new THREE.Group();
   host.add(root);
   const owned = new Set<{ dispose(): void }>();
-  let draws = 0;
+  let draws = 0, triangles = 0;
   root.traverse(node => {
     expect(node).not.toBeInstanceOf(THREE.Light);
     if (!(node instanceof THREE.Mesh)) return;
@@ -148,10 +225,12 @@ it("batches the full terminal and frees each owned GPU resource exactly once", (
     const material = node.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial;
     expect(Array.isArray(material)).toBe(false);
     draws++;
+    triangles += (node instanceof THREE.InstancedMesh ? node.count : 1) * node.geometry.index!.count / 3;
     owned.add(material);
     if (material.map) owned.add(material.map);
   });
   expect(draws).toBeLessThanOrEqual(30);
+  expect(triangles).toBeLessThan(72_000);
   const calls = [...owned].map(resource => vi.spyOn(resource, "dispose"));
   dispose();
   dispose();

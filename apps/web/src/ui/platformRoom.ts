@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import * as THREE from "three";
+import { platformPassengers } from "./platformPassengers.ts";
 import type { Lang } from "../i18n.ts";
 import { buildTerminal } from "../explorer/ikebukuroTerminals.ts";
 import { buildMetroIsland } from "../explorer/ikebukuroMetro.ts";
@@ -56,6 +57,21 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
   const held = new Set<string>(), touches = new Map<number, string>();
   let model: ReturnType<typeof buildMetroIsland | typeof buildTerminal> | undefined;
   let train: ReturnType<typeof buildPlatformStock> | undefined;
+  let passengers: ReturnType<typeof platformPassengers> | undefined;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const motion = document.createElement("button");
+  motion.className = "platform-motion";
+  let moving = !reduced.matches;
+  function setMotion(on: boolean) {
+    moving = on;
+    motion.textContent = on ? "Ⅱ" : "▶";
+    const label = on ? t("人の動きを止める", "Pause passengers") : t("人の動きを再開", "Resume passengers");
+    motion.setAttribute("aria-label", label);
+    motion.title = label;
+    if (moving) start();
+  }
+  motion.onclick = () => setMotion(!moving);
+  const preference = () => setMotion(!reduced.matches);
   let frame = 0, last = 0;
   const stop = () => { held.clear(); touches.clear(); };
   const release = () => {
@@ -66,6 +82,8 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
     cancelAnimationFrame(frame);
     resize.disconnect();
     window.removeEventListener("blur", stop);
+    reduced.removeEventListener("change", preference);
+    passengers?.dispose();
     train?.dispose();
     model?.dispose();
     renderer.dispose();
@@ -87,7 +105,12 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
   function tick(now: number) {
     frame = 0;
     const keys = new Set([...held, ...touches.values()]);
-    if (!keys.size || !model) return;
+    if (!model || (!keys.size && !moving)) return;
+    // At rest, cap the ambient animation without limiting walking or panning.
+    if (!keys.size && now - last < 1000 / 25) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
     const dt = Math.min(.05, Math.max(0, (now - last) / 1000));
     last = now;
     const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b));
@@ -98,6 +121,7 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
     const p = model.move(camera.position.x, camera.position.z,
       (c * side - s * forward) * speed, (-s * side - c * forward) * speed);
     camera.position.set(p.x, 1.58, p.z);
+    passengers?.update(moving ? dt : 0, camera.position);
     draw();
     frame = requestAnimationFrame(tick);
   }
@@ -130,6 +154,7 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
     b.onlostpointercapture = b.onpointerup = b.onpointercancel = e => touches.delete(e.pointerId);
     control.append(b);
   }
+  control.append(motion);
   let xx = 0, yy = 0;
   canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); xx = e.clientX; yy = e.clientY; };
   canvas.onpointermove = e => {
@@ -142,15 +167,21 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
   try {
     model = terminal ? buildTerminal(code) : buildMetroIsland(code);
     scene.add(model.root);
-    train = buildPlatformStock(code, matchMedia("(max-width: 720px)").matches);
+    const low = matchMedia("(max-width: 720px)").matches;
+    train = buildPlatformStock(code, low);
     scene.add(train.root);
     camera.position.set(model.spawn.x, 1.58, model.spawn.z);
     camera.rotation.set(.035, 0, 0, "YXZ");
+    passengers = platformPassengers(code, low);
+    scene.add(passengers.group);
+    passengers.update(0, camera.position);
     parent.append(dialog);
     dialog.showModal();
     dialog.onclose = release;
     window.addEventListener("blur", stop);
     resize.observe(stage);
+    reduced.addEventListener("change", preference);
+    preference();
   } catch (e) {
     release();
     throw e;

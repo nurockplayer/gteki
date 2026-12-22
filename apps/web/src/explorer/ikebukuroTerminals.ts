@@ -267,6 +267,14 @@ function wallSkin(si: boolean) {
       g.fillRect(x, 235, 94, 229);
       g.fillStyle = "#f4ede4";
       g.fillRect(x, 235, 2, 229);
+      // Soft return along each cassette joint, with a fine horizontal seam.
+      const fold = g.createLinearGradient(x + 66, 0, x + 94, 0);
+      fold.addColorStop(0, "#26333f00");
+      fold.addColorStop(1, "#26333f66");
+      g.fillStyle = fold;
+      g.fillRect(x + 66, 235, 28, 229);
+      g.fillStyle = "#3b4a5673";
+      g.fillRect(x, 290, 94, 2);
     }
     g.fillStyle = si ? "#0a659f" : "#283f70";
     g.fillRect(0, 346, 768, 32);
@@ -287,6 +295,52 @@ function wallSkin(si: boolean) {
   });
 }
 
+// One 10 m bay of one skylight slope at Seibu, u running from the eave to the ridge.
+function skylight() {
+  return paint(256, 512, g => {
+    const sky = g.createLinearGradient(0, 0, 256, 0);
+    sky.addColorStop(0, "#86afc8");
+    sky.addColorStop(0.45, "#c3dfec");
+    sky.addColorStop(1, "#f0faff");
+    g.fillStyle = sky;
+    g.fillRect(0, 0, 256, 512);
+    for (let y = 0; y <= 512; y += 128) {
+      g.fillStyle = "#6f94ad70";
+      g.fillRect(0, y - 9, 256, 18);
+      g.fillStyle = "#4b687e";
+      g.fillRect(0, y - 4, 256, 8);
+    }
+  });
+}
+
+// One 5 m bay of half a Tobu tray, u running from the track side to the crown.
+// The slats run with the platform and brighten where the suspended fixtures wash them.
+function slats() {
+  return paint(512, 512, g => {
+    const wash = g.createLinearGradient(0, 0, 512, 0);
+    wash.addColorStop(0, "#8d8374");
+    wash.addColorStop(0.3, "#c9bda6");
+    wash.addColorStop(0.56, "#eee3cb");
+    wash.addColorStop(1, "#c6baa4");
+    g.fillStyle = wash;
+    g.fillRect(0, 0, 512, 512);
+    for (let x = 0; x < 512; x += 32) {
+      g.fillStyle = "#4a423a9c";
+      g.fillRect(x, 0, 4, 512);
+      g.fillStyle = "#fff8e64a";
+      g.fillRect(x + 4, 0, 3, 512);
+    }
+    // Occlusion where each bay meets its ribs.
+    const bay = g.createLinearGradient(0, 0, 0, 512);
+    bay.addColorStop(0, "#241d1a9c");
+    bay.addColorStop(0.17, "#241d1a00");
+    bay.addColorStop(0.83, "#241d1a00");
+    bay.addColorStop(1, "#241d1a9c");
+    g.fillStyle = bay;
+    g.fillRect(0, 0, 512, 512);
+  });
+}
+
 // One draw per finish, irrespective of platform length. All resources are model-local.
 function solids(root: THREE.Group, name: string, material: THREE.Material) {
   const transforms: THREE.Matrix4[] = [], colors: THREE.Color[] = [];
@@ -297,6 +351,10 @@ function solids(root: THREE.Group, name: string, material: THREE.Material) {
     transforms.push(m);
     colors.push(new THREE.Color(color));
   };
+  // A straight member between two points of one transverse frame.
+  const bar = (x1: number, y1: number, x2: number, y2: number, z: number, h: number, d: number, color: number) => {
+    put((x1 + x2) / 2, (y1 + y2) / 2, z, Math.hypot(x2 - x1, y2 - y1), h, d, color, Math.atan2(y2 - y1, x2 - x1));
+  };
   const finish = () => {
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, transforms.length);
     mesh.name = name;
@@ -306,7 +364,7 @@ function solids(root: THREE.Group, name: string, material: THREE.Material) {
     }
     root.add(mesh);
   };
-  return { put, finish };
+  return { put, bar, finish };
 }
 
 // Vertical panels have an explicit outward normal so reverse faces read left to right.
@@ -325,6 +383,14 @@ function panels(root: THREE.Group, name: string, material: THREE.Material) {
     }
     indices.push(start, start + 1, start + 2, start + 2, start + 1, start + 3);
   };
+  // A ceiling plane facing down, extruded along the hall. x1 must be less than x2.
+  const ceiling = (x1: number, y1: number, u1: number, x2: number, y2: number, u2: number,
+    front: number, back: number, v0: number, v1: number) => {
+    const start = points.length / 3;
+    points.push(x2, y2, front, x1, y1, front, x2, y2, back, x1, y1, back);
+    coords.push(u2, v0, u1, v0, u2, v1, u1, v1);
+    indices.push(start, start + 1, start + 2, start + 2, start + 1, start + 3);
+  };
   const finish = () => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
@@ -335,7 +401,7 @@ function panels(root: THREE.Group, name: string, material: THREE.Material) {
     mesh.name = name;
     root.add(mesh);
   };
-  return { put, finish };
+  return { put, ceiling, finish };
 }
 
 /** Dynamically import from the preview only. Eye at y=1.58, looking down -Z. */
@@ -389,6 +455,26 @@ export function buildTerminal(code: Code) {
     side: THREE.DoubleSide, transparent: true, depthWrite: false, toneMapped: false,
   }));
 
+  const shade = panels(root, "terminal-edge-shadow", new THREE.MeshBasicMaterial({
+    map: paint(128, 8, g => {
+      const fade = g.createLinearGradient(0, 0, 128, 0);
+      fade.addColorStop(0, "#10182500");
+      fade.addColorStop(0.75, "#10182566");
+      fade.addColorStop(1, "#101825cc");
+      g.fillStyle = fade;
+      g.fillRect(0, 0, 128, 8);
+    }),
+    transparent: true, depthWrite: false, toneMapped: false,
+  }));
+  const canopy = panels(root, "terminal-canopy", new THREE.MeshBasicMaterial({
+    map: si ? skylight() : slats(), toneMapped: false,
+  }));
+  // Baked spill from lamps and skylights. The scene itself casts no light or shadow.
+  const pools = panels(root, "terminal-pools", new THREE.MeshBasicMaterial({
+    map: paint(128, 128, g => glow(g, 64, 64, 64, si ? "#e2f5ff80" : "#ffeac270")),
+    transparent: true, depthWrite: false, toneMapped: false,
+  }));
+
   function label(slot: number, x: number, y: number, z: number, w: number, h: number, nx: number, nz: number) {
     // Leave four texels of dark gutter inside each panel.
     signs.put(x, y, z, w, h, (slot === postPanel ? 100 : 1016) / 2048, 272 / 1680, nx, nz,
@@ -427,17 +513,40 @@ export function buildTerminal(code: Code) {
   }
 
   // Common head concourse, with a single level change down to the ballast.
-  floor.put(0, 0, hall / 2, half * 2, hall, half / 4, hall / 20);
+  // Offset the paving so its baked pools sit below the hall fixtures.
+  floor.put(0, 0, hall / 2, half * 2, hall, half / 4, hall / 20, 0, 0, si ? 0.375 : 0.5, 0.15);
   box(0, -0.68, hall / 2, half * 2, 1.34, hall, 0x585861);
   warnings.put(0, 0.005, 2, half * 2 - 1.6, 0.32, (half * 2 - 1.6) / 0.32, 1);
   walls.put(0, roof / 2, hall, half * 2, roof, half / 5, 1, 0, -1);
+  // The sill sits just below the window band painted on each wall.
+  const backSill = roof * (1 - 227 / 512), sideSill = roof - (roof + 1.3) * 227 / 512;
+  box(0, backSill, hall - 0.11, half * 2, 0.12, 0.22, si ? steel : dark);
+  trim(0, 0.21, hall - 0.08, half * 2, 0.42, 0.16, dark);
+  contact.put(0, 0.008, hall - 0.6, half * 2, 1.2);
+  for (const x of tracks) {
+    // Paired piers and shallow slatted cladding opposite each track. A solid wall, not a doorway.
+    for (const side of sides) {
+      if (Math.abs(x + side * 1.9) + 0.7 > half) continue; // the side wall closes this corner
+      box(x + side * 1.9, roof / 2, hall - 0.15, 0.34, roof, 0.3, si ? paper : dark);
+      contact.put(x + side * 1.9, 0.009, hall - 0.5, 1.4, 1);
+    }
+    for (let i = -3; i <= 3; i++) {
+      box(x + i * 0.43, (backSill + 0.42) / 2, hall - 0.07, 0.14, backSill - 0.42, 0.14, si ? 0x7797ad : 0xd8ccb5);
+    }
+    pools.put(x, 0.011, si ? 5.8 : 1.8, si ? 5 : 3.8, si ? 10 : 2.4);
+  }
   for (const side of sides) {
     walls.put(side * half, roof / 2 - 0.65, (hall - depth) / 2, hall + depth, roof + 1.3,
       (hall + depth) / 10, 1, -side, 0);
     trim(side * (half - 0.09), 0.21, (hall - depth) / 2, 0.18, 0.42, hall + depth, dark);
-    for (let z = 9; z > -depth; z -= 10) {
-      box(side * (half - 0.09), roof / 2, z, 0.18, roof, 0.26, 0x566c79);
-      lit(side * (half - 0.19), roof * 0.74, z, 0.04, 1.08, 0.1, lamp);
+    box(side * (half - 0.1), sideSill, (hall - depth) / 2, 0.2, 0.1, hall + depth, si ? steel : dark);
+    shade.put(side * (half - 0.5), 0.003, hall / 2, 1, hall, side, 1);
+    // Wall piers line up with the roof frames and carry their ends.
+    for (let z = 10; z > -depth; z -= 10) {
+      box(side * (half - 0.14), (roof - 1.19) / 2, z, 0.28, roof + 1.19, 0.4, si ? paper : 0x3a4858);
+      trim(side * (half - 0.29), roof * 0.74, z, 0.03, 1.3, 0.2, dark);
+      lit(side * (half - 0.315), roof * 0.74, z, 0.03, 1.08, 0.1, lamp);
+      pools.put(side * (half - 0.012), roof * 0.7, z, z === 10 ? 4 : 4.4, 3.4, 1, 1, -side, 0);
     }
   }
   for (const x of tracks) {
@@ -459,19 +568,19 @@ export function buildTerminal(code: Code) {
     for (let z = -0.33; z > -9; z -= 2 / 3) box(x, -1.173, z, 2.35, 0.075, 0.23, 0x71665a);
     // A high station lightbox frames the head-on view between neighbouring face boards.
     hang(stationPanel, x, -0.68, 3.24, 4.29);
+    // Head-frame posts stand in the pit behind the end rail, inside its blocked footprint.
+    // They fall between the station lightbox and the platform boards when seen from the hall.
+    const top = si ? 5.62 : 5.1;
+    for (const side of sides) {
+      const px = x + side * 1.84;
+      if (Math.abs(px) > half - 0.5) continue; // The wall pier takes this end.
+      trim(px, (top - 1.19) / 2, -0.32, 0.2, top + 1.19, 0.2, si ? 0xdce6ea : 0x34415a);
+      trim(px, 0.08, -0.32, 0.22, 0.3, 0.3, dark);
+      trim(px, top - 0.1, -0.32, 0.22, 0.16, 0.34, si ? blue : steel);
+    }
+    // Slim downlight on the underside of the head frame.
+    lit(x, top - (si ? 0.07 : 0.04), -0.32, 3.1, 0.04, 0.08, lamp);
   }
-
-  const shade = panels(root, "terminal-edge-shadow", new THREE.MeshBasicMaterial({
-    map: paint(128, 8, g => {
-      const fade = g.createLinearGradient(0, 0, 128, 0);
-      fade.addColorStop(0, "#10182500");
-      fade.addColorStop(0.75, "#10182566");
-      fade.addColorStop(1, "#101825cc");
-      g.fillStyle = fade;
-      g.fillRect(0, 0, 128, 8);
-    }),
-    transparent: true, depthWrite: false, toneMapped: false,
-  }));
 
   function platformEdge(edge: number, side: number, length: number) {
     const z = -length / 2;
@@ -483,6 +592,8 @@ export function buildTerminal(code: Code) {
     trim(railX, 1.13, z, 0.072, 0.075, length, steel);
     trim(railX, 0.17, z, 0.085, 0.18, length, 0x627581);
     box(railX, 0.85, z, 0.06, 0.081, length, blue);
+    // Cable tray under the coping, clear of the train body.
+    trim(edge + side * 0.05, -0.52, z, 0.1, 0.13, length, 0x4a5661);
     glass.put(railX, 0.65, z, length, 0.88, length / 2, 1, -side, 0);
     for (let i = 0; i <= length; i += 4) {
       const pz = THREE.MathUtils.clamp(-i, -length + 0.09, -0.09);
@@ -491,7 +602,7 @@ export function buildTerminal(code: Code) {
     }
   }
 
-  function pillar(x: number, z: number) {
+  function pillar(x: number, z: number, left: number, right: number) {
     // 0.74 m shoe plus 0.28 m of clearance on each side.
     block(x - 0.65, x + 0.65, z - 0.65, z + 0.65);
     contact.put(x, 0.008, z, 3.5, 3.5);
@@ -504,15 +615,53 @@ export function buildTerminal(code: Code) {
     for (const s of sides) {
       trim(x + s * 0.3, 1.5, z, 0.034, 2.78, 0.621, steel);
       label(postPanel, x, 1.507, z + s * 0.304, 0.392, 1.06, 0, s);
-      // Splayed truss knees at Seibu, deeper boxed brackets at Tobu.
-      if (si) trim(x + s * 0.91, roof - 1.03, z, 1.59, 0.144, 0.22, 0x8498a7, s * 0.684);
-      else box(x + s * 0.57, roof - 0.87, z, 0.94, 0.29, 0.55, 0x526680, s * 0.47);
+      const reach = s < 0 ? x - left : right - x;
+      if (si) {
+        // Four-way branching arms. Short ones stop inside the fixture beside an outer eave.
+        const short = reach < 2;
+        metal.bar(x + s * 0.28, 4.86, x + s * (short ? 1 : reach), short ? 6.4 : 6.36, z, 0.15, 0.2, 0xdce6ea);
+        trim(x, 5.68, z + s * 1.58, 0.17, 0.15, Math.hypot(2.6, 1.64), 0xdce6ea, 0, -s * Math.atan2(1.64, 2.6));
+      } else {
+        // Dark corner angles and a single raked bracket below the rib.
+        for (const t of sides) trim(x + s * 0.285, roof / 2, z + t * 0.285, 0.07, roof, 0.07, 0x34415a);
+        metal.bar(x + s * 0.28, 4.42, x + s * (reach < 3 ? 0.74 : 1.66), 5.48, z, 0.16, 0.3, 0x34415a);
+      }
+    }
+  }
+
+  const span = hall + depth, centerZ = (hall - depth) / 2;
+  // Seibu carries a flat pale soffit between skylights. Tobu has a shallow slatted
+  // tray, ribbed at 5 m, so the platforms stay bright and the tracks read dark.
+  function islandRoof(left: number, right: number) {
+    const x = (left + right) / 2, w = right - left;
+    if (si) {
+      box(x, roof - 0.3, centerZ, w, 0.6, span, 0x8b9da9);
+      trim(x, roof - 0.65, centerZ, 0.26, 0.14, span, 0x5b7487);
+      for (let z = 10; z > -depth; z -= 10) box(x, roof - 0.7, z, w, 0.24, 0.3, paper);
+      return;
+    }
+    const cove = Math.min(1.5, w * 0.17), low = roof - 0.6, high = roof - 0.22;
+    const v0 = 0.6, v1 = v0 + span / 5;
+    canopy.ceiling(left, low, 0, left + cove, high, 0.35, hall, -depth, v0, v1);
+    canopy.ceiling(left + cove, high, 0.35, x, high, 1, hall, -depth, v0, v1);
+    canopy.ceiling(x, high, 1, right - cove, high, 0.35, hall, -depth, v0, v1);
+    canopy.ceiling(right - cove, high, 0.35, right, low, 0, hall, -depth, v0, v1);
+    for (let z = 10; z > -depth; z -= 5) {
+      const major = z % 10 === 0, h = major ? 0.26 : 0.17, d = major ? 0.24 : 0.12;
+      structure.bar(left, low - 0.02, left + cove, high - 0.06, z, h, d, 0x34415a);
+      structure.bar(right - cove, high - 0.06, right, low - 0.02, z, h, d, 0x34415a);
+      box(x, high - 0.06, z, w - cove * 2, h, d, 0x34415a);
+      if (major) trim(x, high - 0.2, z, w - cove * 2, 0.035, 0.32, 0x8a95a0);
     }
   }
 
   for (const { center, width, faces } of decks) {
     const length = faces[0] === null ? 160 : depth;
     const mid = -length / 2, left = center - width / 2, right = center + width / 2;
+    // The ceiling over an island stops at its eave beams, or at the outer wall.
+    const inset = si ? 1 : -0.4;
+    const roofLeft = left === -half ? left : left + inset, roofRight = right === half ? right : right - inset;
+    islandRoof(roofLeft, roofRight);
     floor.put(center, 0, mid, width, length, 1, length / 20);
     box(center, -0.68, mid, width, 1.34, length, 0x56565d);
     for (const side of sides) {
@@ -523,11 +672,13 @@ export function buildTerminal(code: Code) {
       const lx = center + side * width / 4;
       box(lx, roof - 0.91, mid, 0.32, 0.16, length, dark);
       trim(lx + 0.15 * side, roof - 0.99, mid, 0.046, 0.076, length, steel);
+      // Tobu's fixtures hang clear of the ribs. Seibu's sit directly under the cross beams.
+      if (!si) for (let z = 10; z > -length; z -= 10) trim(lx, roof - 0.62, z, 0.035, 0.44, 0.035, dark);
       for (let z = -2.5; z > -length; z -= 5) {
         lit(lx, roof - 1.006, z, 0.19, 0.044, 3.64, lamp);
       }
     }
-    for (let z = -10; z > -length; z -= 20) pillar(center, z);
+    for (let z = -10; z > -length; z -= 20) pillar(center, z, roofLeft, roofRight);
     for (const [index, face] of faces.entries()) {
       const x = faces.length === 1 ? center : center + (index === 0 ? -2 : 2);
       for (let z = -1.2; z > -length; z -= 40) hang(face === null ? 7 : face - 1, x, z, 3.52);
@@ -544,6 +695,7 @@ export function buildTerminal(code: Code) {
       }
     }
     // Hall-side name boards and a narrow pool of light over the return view.
+    pools.put(center, 2.9, hall - 0.012, width, 4.2, 1, 1, 0, -1);
     box(center, 2.54, hall - 0.12, 3.72, 1.06, 0.16, dark);
     label(linePanel, center, 2.54, hall - 0.205, 3.61, 0.975, 0, -1);
     for (const side of sides) {
@@ -553,20 +705,25 @@ export function buildTerminal(code: Code) {
     }
   }
 
-  // Dark service ceiling and exposed transverse members. The tracks read as deep
-  // recesses between the pools of light on the islands, even without scene shadows.
-  const span = hall + depth, centerZ = (hall - depth) / 2;
-  box(0, roof + 0.12, centerZ, half * 2, 0.24, span, si ? 0x627583 : 0x4c515a);
-  for (let z = 10; z >= -depth; z -= 10) {
-    box(0, roof - 0.27, z, half * 2, 0.52, 0.23, si ? 0x536b80 : 0x34415a);
-    trim(0, roof - 0.54, z, half * 2, 0.066, 0.44, si ? steel : 0x7c8794);
-    if (z < -depth + 10) continue;
+  // Transverse frames over the tracks, all above the existing contact wire.
+  box(0, roof + 0.12, centerZ, half * 2, 0.24, span, si ? 0x627583 : 0x35393f);
+  const truss = 0x54718a, tie = 0xd3dfe4;
+  const eave = roof - 0.7, ridge = roof - 0.06;
+  for (let z = 10; z > -depth; z -= 10) {
     for (const x of tracks) {
       if (si) {
-        lit(x, roof - 0.045, z - 5, 2.65, 0.07, 9.36, 0xb6d9ec);
-        for (let i = 1; i <= 3; i++) trim(x, roof - 0.13, z - i * 2.5, 2.85, 0.1, 0.09, 0x66798b);
+        // Pitched rafters, a raised tie and an open web below the glazing.
+        for (const s of sides) {
+          metal.bar(x + s * 3, eave - 0.07, x, ridge - 0.07, z, 0.13, 0.16, truss);
+          metal.bar(x + s * 3, eave - 0.1, x + s * 1.5, roof - 1.15, z, 0.09, 0.12, tie);
+          metal.bar(x + s * 1.5, roof - 1.15, x, ridge - 0.12, z, 0.065, 0.08, tie);
+          trim(x + s * 1.5, roof - 0.8, z, 0.065, 0.7, 0.08, tie);
+          metal.bar(x + s * 3, eave - 0.05, x, ridge - 0.05, z - 5, 0.08, 0.09, truss);
+        }
+        trim(x, roof - 1.15, z, 3, 0.09, 0.12, tie);
       } else {
-        box(x, roof - 0.12, z - 5, 3.36, 0.2, 9.38, 0x272e3c);
+        box(x, roof - 0.34, z, 3.2, 0.36, 0.24, 0x34415a);
+        box(x, roof - 0.12, z - 5, 3.36, 0.2, 9.38, 0x20262f);
         lit(x, roof - 0.24, z - 5, 0.16, 0.06, 4.85, 0xdfd6c5);
       }
       if (z <= 0) {
@@ -576,10 +733,37 @@ export function buildTerminal(code: Code) {
     }
   }
   for (const x of tracks) {
+    if (si) {
+      const v0 = 0.8, v1 = v0 + span / 10;
+      canopy.ceiling(x - 3, eave, 0, x, ridge, 1, hall, -depth, v0, v1);
+      canopy.ceiling(x, ridge, 1, x + 3, eave, 0, hall, -depth, v0, v1);
+      trim(x, ridge - 0.05, centerZ, 0.15, 0.1, span, truss);
+    }
     for (const s of sides) {
-      box(x + s * 1.6, roof - 0.3, centerZ, 0.15, 0.6, span, si ? 0x3d5d78 : dark);
+      if (si) {
+        box(x + s * 3, roof - 0.6, centerZ, 0.16, 0.5, span, 0x2f6288);
+        trim(x + s * 3, roof - 0.86, centerZ, 0.22, 0.04, span, steel);
+        trim(x + s * 1.5, (eave + ridge) / 2 - 0.05, centerZ, 0.07, 0.09, span, truss);
+      } else {
+        box(x + s * 1.6, roof - 0.3, centerZ, 0.15, 0.6, span, dark);
+      }
       trim(x + s * 0.25, roof - 1.47, -depth / 2 - 2, 0.033, 0.036, depth - 4, 0x3c3738);
     }
+  }
+  // The head frame spans the hall mouth, picked up by the pit posts and wall piers.
+  if (si) {
+    // An open box girder, kept below the fixtures and above every sign.
+    for (const z of [-0.32, 0.58]) {
+      for (const y of [5.62, 6.06]) trim(0, y, z, half * 2, 0.1, 0.1, 0xdce6ea);
+      for (let i = 0; i < 25; i++) {
+        const x = -half + i * 2;
+        metal.bar(x, i % 2 ? 6.06 : 5.62, x + 2, i % 2 ? 5.62 : 6.06, z, 0.06, 0.06, tie);
+      }
+    }
+    for (let x = -half + 2; x < half; x += 2) trim(x, 5.62, 0.13, 0.06, 0.06, 0.8, tie);
+  } else {
+    box(0, 5.28, -0.1, half * 2, 0.4, 0.6, 0x34415a);
+    box(0, 5.28, 0.22, half * 2, 0.23, 0.05, paper);
   }
   // Backlit end beyond the far fences. No exit or onward connection.
   const daylight = panels(root, "terminal-daylight", new THREE.MeshBasicMaterial({
@@ -596,7 +780,8 @@ export function buildTerminal(code: Code) {
   }));
   daylight.put(0, roof / 2 - 0.65, -depth, half * 2, roof + 1.3, 1, 1, 0, 1);
 
-  for (const batch of [structure, metal, lights, floor, warnings, bed, walls, signs, glass, contact, shade, daylight]) {
+  for (const batch of [structure, metal, lights, floor, warnings, bed, walls, signs, glass, contact, shade,
+    canopy, pools, daylight]) {
     batch.finish();
   }
 

@@ -72,10 +72,12 @@ const ZONES: Array<{ rect: HallRect; floor: [number, number]; rows: THREE.Vector
 const SOUTH = new THREE.Vector2(0, 1);
 /** The deep passage from Exit 41's stair foot to Exit 39 runs 35.5° off east. */
 const DEEP = new THREE.Vector2(Math.cos((35.5 * Math.PI) / 180), Math.sin((35.5 * Math.PI) / 180));
-/** A hall dressed by slice 7: its rect, the floor heights it tints, the ceiling heights it panels, the luminaire rows. */
-export type B1Hall = { name: string; rect: HallRect; floor: [number, number]; ceiling: [number, number]; rows: THREE.Vector2 };
+/** A hall dressed by slice 7: its rect, the floor heights it tints, the ceiling heights it panels, the luminaire rows; with
+ * `stationLamps` no cased luminaire fits under its ceiling, so the station's own fixtures stay. */
+export type B1Hall = { name: string; rect: HallRect; floor: [number, number]; ceiling: [number, number]; rows: THREE.Vector2; stationLamps?: boolean };
 const hall = (name: string, axis: THREE.Vector2, along: [number, number], across: [number, number], floor: [number, number],
-  ceiling: [number, number], rows: THREE.Vector2): B1Hall => ({ name, rect: { axis, along, across }, floor, ceiling, rows });
+  ceiling: [number, number], rows: THREE.Vector2, stationLamps = false): B1Hall =>
+  ({ name, rect: { axis, along, across }, floor, ceiling, rows, stationLamps });
 /**
  * Slice 7 (2026-12-14 JST): the rest of the B1 halls and passages round the graph nodes the gap audit found outside
  * every hall above. Unlike the halls above these draw as one stone overlay and one soffit per luminaire row
@@ -110,6 +112,19 @@ export const B1_HALLS: B1Hall[] = [
   hall("deep-north", AXIS, [83, 101], [44.5, 66], [25.8, 25.92], [28, 29.4], CROSS),
   hall("deep", DEEP, [100, 205], [29, 44], [25.8, 26.12], [28, 29.4], DEEP),
   hall("deep-south", AXIS, [180, 194.5], [78, 104], [25.8, 26.12], [28, 29.4], AXIS),
+  // The North Passage's lower corridor (2026-12-22 JST): from the foot of the short stair (n_low) past the JR North gate
+  // (n_jr, g_jr_n), up its ramp from 27.58 to 27.91 m, then past n_20 to the feet of Exits 20a and 20c. Bounds are the
+  // PLATEAU walls plus FADE_M; where the floor runs on behind an access fence they stop there. It crosses over to the
+  // ISP South Hall at along 6 … 7.5.
+  hall("north-corridor", AXIS, [-66, 7.5], [-151.5, -134.5], [27.52, 27.97], [29.94, 31.25], AXIS),
+  hall("north-corridor-west", AXIS, [-112, -71.5], [-153, -141], [27.85, 27.97], [30.11, 31.25], AXIS),
+  // The stair's top landing (n_top): its slabs rise past 28.59 m, the highest floor the ISP South Hall takes.
+  hall("north-landing", AXIS, [6.5, 14], [-147, -133.5], [28.59, 28.72], [30.05, 32.91], AXIS),
+  // From the corridor (n_west) south to Central B1 (c_w). The passage leans 3.4° off CROSS, so two rects follow it. The
+  // second is barrel vaulted (across −111.8 … −83.3): the curve is no level soffit and no housing fits it, so the
+  // vaults keep the station's finish and lamps (crowns are above 31.25 m) and only their flat margins and ribs are panelled.
+  hall("north-link", AXIS, [-74.5, -63], [-152, -111.8], [27.85, 27.97], [30.11, 31.25], CROSS),
+  hall("north-link-vaults", AXIS, [-76.8, -64.3], [-114.8, -76.5], [27.85, 27.97], [30.11, 31.25], CROSS, true),
 ];
 /**
  * The portals' painted continuation is recoloured from Central B1's west end to past Exit 36's stair foot at the
@@ -829,7 +844,8 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   }
   // Slice 7's halls, each on its own axis; where halls overlap the first one (or a hall above) hangs them.
   const dressed = [rect, ...ZONES.map((z) => z.rect)];
-  B1_HALLS.forEach(({ rect: region, rows, ceiling: [bottom, top] }, i) => {
+  B1_HALLS.forEach(({ rect: region, rows, ceiling: [bottom, top], stationLamps }, i) => {
+    if (stationLamps) return;
     const box = new THREE.Box3(), { x: ax, y: az } = region.axis;
     for (const a of region.along) for (const c of region.across) box.expandByPoint(new THREE.Vector3(a * ax - c * az, floorY, a * az + c * ax));
     spots.push(...luminaireGrid(box, rows, bridged(ceilingIndex([ceiling], bottom, top), rows), (x, z) =>
@@ -857,7 +873,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   const fixturesMesh = byRole.get("light_fixtures");
   const restoreFixtures = fixturesMesh ? hideOldFixtures(fixturesMesh, (c) =>
     (dressed.some((r) => inHall(r, c.x, c.z)) && c.y > lowest - 0.6 && c.y < high) ||
-    B1_HALLS.some((h) => inHall(h.rect, c.x, c.z) && c.y > h.ceiling[0] - 0.6 && c.y < h.ceiling[1])) : null;
+    B1_HALLS.some((h) => !h.stationLamps && inHall(h.rect, c.x, c.z) && c.y > h.ceiling[0] - 0.6 && c.y < h.ceiling[1])) : null;
   if (restoreFixtures) undo.push(restoreFixtures);
 
   const beyond = byRole.get("portal_beyond");

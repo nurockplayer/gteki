@@ -31,7 +31,15 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   const { diagnostics, choose, origin, action } = await startAtCentral2(page);
   await expect(choose.locator("[data-line]")).toHaveCount(8);
   await choose.getByRole("button", { name: "B1 halls" }).click();
-  await expect(choose.locator(".cp-hall[data-stop]")).toHaveCount(6);
+  await expect(choose.locator(".cp-hall[data-stop]")).toHaveCount(24);
+  const passage = choose.locator(".cp-passage-find");
+  await passage.fill("おれんじ");
+  await expect(choose.locator(".cp-hall")).toHaveCount(2);
+  await expect(choose.locator('[data-stop="b1:or_s"]')).toContainText("South Passage end");
+  await passage.fill("35番出口");
+  await expect(choose.locator(".cp-hall")).toHaveCount(1);
+  await expect(choose.locator('[data-stop="b1:e_low"]')).toContainText("34 / 35");
+  await passage.press("Escape");
   await expect(choose.locator('[data-stop="west-exit-south-b1"]')).toContainText("西口（南）（地下）");
   await expect(choose.locator(".cp-count")).toContainText("Outside the ticket gates");
   expect(await choose.locator(".cp-tabs").evaluate(tabs => tabs.scrollWidth <= tabs.clientWidth)).toBe(true);
@@ -72,6 +80,7 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await expect(choose.locator('[data-stop="exit-26"]')).toContainText("Top of stairs");
   await exitNumber.fill("３５番");
   await expect(choose.locator('[data-stop="exit-35"]')).toContainText("Top of stairs");
+  await expect(choose.locator('[data-stop="b1:e_low"]')).toContainText("Junction for Exits 34 / 35");
   await exitNumber.fill("27番出口");
   await expect(choose.locator('[data-stop="exit-27"]')).toContainText("Top of stairs");
   await exitNumber.fill("13號出口");
@@ -264,7 +273,7 @@ async function sweepOnwardWalks(page: Page, choose: Locator) {
       buttons => buttons.map(b => b.getAttribute("data-stop")!));
     for (const id of offered) ids.add(id);
   }
-  expect(ids.size).toBe(46);
+  expect(ids.size).toBe(64);
   const result = await page.evaluate(stops => {
     const api = (window as any).__gteki, probe = api.scanProbe();
     // The incoming grounded height, direction and target all matter. Cache

@@ -9,6 +9,7 @@ import pois from "../../../../stations/ikebukuro/gteki/pois.json";
 import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
 import { navmeshPaths, previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
+import { centralJunctions } from "./centralJunctions.ts";
 import { centralHalls, jrWalkGates, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineBridge, sunshineEntry, sunshineWest } from "./centralWalk.ts";
 import { passageMap } from "../../../../stations/ikebukuro/scene/sunshine-passage-plan.ts";
 import { currentFloorId } from "./minimapGeometry.ts";
@@ -137,6 +138,48 @@ it("rejects a different B1 junction, floor, location, paid side or unrelated are
   expect(centralHalls(base, drift)).toHaveLength(5);
   const other = { ...bundle, pois: bundle.pois.map(p => p.id === id ? { ...p, id: "another-area" } : p) };
   expect(planCentralWalk(other, router, profile, "another-area", false, scene)).toBeNull();
+});
+
+it("lets the walker stop inside B1 before every mapped upper exit and cross Orange Road both ways", () => {
+  const stops = centralJunctions(base, bundle);
+  expect(stops).toHaveLength(18);
+  expect(stops.flatMap(s => s.codes).sort()).toEqual(exits.filter(e => e.stop?.exit === "top").map(e => e.code).sort());
+  for (const { poiId, codes } of stops) {
+    const node = poiId.slice(3);
+    const out = plan(poiId)!, back = plan(poiId, true)!;
+    expect(out.route.nodeIds.at(-1)).toBe(node);
+    expect(back.route.nodeIds[0]).toBe(node);
+    expect(out.route.crossesFareBoundary).toBe(false);
+    expect(plan(poiId, false, { ...profile, hours: "require_known" })).toBeNull();
+    for (const code of codes) {
+      const leg = planCentralWalk(bundle, router, profile, "exit-" + code, false, scene, poiId)!;
+      expect(leg.route.nodeIds).toEqual([node, "x" + code]);
+      expect(leg.points[0]).toMatchObject({ x: out.points.at(-1)!.x, y: out.points.at(-1)!.y, z: out.points.at(-1)!.z });
+      expect(planCentralWalk(bundle, router, { ...profile, stepFree: true }, "exit-" + code, false, scene, poiId)).toBeNull();
+    }
+  }
+  for (const back of [false,true]) {
+    const trip = planCentralWalk(bundle, router, profile, "b1:or_s", back, scene, "b1:or_n")!;
+    expect(trip.route.steps.map(s => s.edgeId)).toEqual(["or_s__or_n"]);
+    const detour = planCentralWalk(bundle, router, { ...profile, extraClosedEdgeIds: ["or_s__or_n"] }, "b1:or_s", back, scene, "b1:or_n");
+    expect(detour?.route.steps.some(s => s.edgeId === "or_s__or_n")).not.toBe(true);
+  }
+});
+
+it("hides a mismatched branch and refuses unverified, closed or reclassified landmark links", () => {
+  for (const id of ["or_n", "b1:c_g2", "b1:jr-platform-6", "b1:x35", "b1:constructor"]) expect(plan(id)).toBeNull();
+  for (const change of [{ paid: true }, { closed: true }, { verification: "unverified" as const },
+    { crossesFareBoundary: true }, { to: "x26" }, { direction: "forward" as const }]) {
+    const broken = { ...bundle, edges: bundle.edges.map(e => e.id === "e_low__x35" ? { ...e, ...change } : e) } as typeof bundle;
+    expect(centralJunctions(base, broken).some(p => p.codes.includes("34"))).toBe(false);
+    expect(planCentralWalk(broken, router, profile, "b1:e_low", false, scene)).toBeNull();
+  }
+  const shifted = { ...bundle, nodes: bundle.nodes.map(n => n.id === "or_n" ? { ...n, position: { ...n.position, x: 9 } } : n) };
+  expect(centralJunctions(base, shifted).filter(p => p.poiId.startsWith("b1:or_"))).toHaveLength(0);
+  for (const id of ["ne_j","x25"]) {
+    const drift = { ...bundle, nodes: bundle.nodes.map(n => n.id === id ? { ...n, position: { ...n.position, x: 9 } } : n) };
+    expect(centralJunctions(base, drift).some(p => p.codes.includes("26"))).toBe(false);
+  }
 });
 
 it("keeps the numbered directory separate from the swept, unpaid round trips", () => {
@@ -301,9 +344,10 @@ it("rejects missing public paths and a blocked or unbuilt JR leg", () => {
 
 it("routes between arrivals in both directions without a fare shortcut or a detour to the opening pose", () => {
   const ids = [...new Set(["c_g2", ...centralHalls(base, bundle).map(h => h.poiId),
+    ...centralJunctions(base, bundle).map(h => h.poiId),
     ...exits.flatMap(e => e.stop ? [e.stop.poiId] : []), ...lines.flatMap(l => l.approaches.map(a => a.poiId)),
     ...faces.flatMap(f => f.poiId ? [f.poiId] : [])])];
-  expect(ids).toHaveLength(46);
+  expect(ids).toHaveLength(64);
   const jr = (id: string) => id.startsWith("jr-platform-");
   const starts = new Map<string, number[]>();
   for (const a of ids) for (const b of ids) {

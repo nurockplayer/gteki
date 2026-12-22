@@ -438,6 +438,128 @@ describe("Ikebukuro B1 slice 7 halls", () => {
   });
 });
 
+describe("Ikebukuro North Passage lower corridor (2026-12-22 JST)", () => {
+  const NORTH_NODES: Record<string, string> = {
+    n_top: "north-landing", n_low: "north-corridor", n_jr: "north-corridor", g_jr_n: "north-corridor", n_west: "north-link",
+    n_20: "north-corridor-west", n_20a: "north-corridor-west", n_20c: "north-corridor-west", x20cf: "north-corridor-west",
+  };
+  const NORTH_WALKS = ["n_low__n_jr", "g_jr_n__n_jr", "n_jr__n_west", "n_west__n_20", "n_20__n_20a", "n_20a__n_20c", "n_20c__x20cf", "n_west__c_w"];
+  const halls = B1_HALLS.map((h) => h.rect);
+  const rectOf = (name: string) => B1_HALLS.find((h) => h.name === name)!.rect;
+  /** Points every 2 m at most along a public walk edge (renderer x, z, floor height), a hair off any shared triangle edge. */
+  const walk = (id: string) => {
+    const line = (graph as unknown as { edges: Array<{ id: string; geometry: GraphNode["position"][] }> }).edges.find((e) => e.id === id)!.geometry;
+    return line.slice(1).flatMap((b, i) => {
+      const a = line[i]!, steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2);
+      return Array.from({ length: steps + 1 }, (_, k) => {
+        const t = k / steps;
+        return { x: a.x + (b.x - a.x) * t + 0.0123, z: -(a.y + (b.y - a.y) * t) + 0.0071, y: a.z + (b.z - a.z) * t };
+      });
+    });
+  };
+  /** Hall coordinate across of a point (every north rect lies on the hall axis). */
+  const across = (x: number, z: number) => { const { axis } = CENTRAL_B1; return -x * axis.y + z * axis.x; };
+
+  it("covers every north node once, fully faded in, at the measured floor under it", async () => {
+    const floor = (await loadStation()).getObjectByName("floor") as THREE.Mesh;
+    const stone = b1HallTriangles(floor, "floor").flat();
+    for (const [id, name] of Object.entries(NORTH_NODES)) {
+      const { x, y, z } = at(id), hall = B1_HALLS.find((h) => h.name === name)!;
+      expect(inHall(hall.rect, x, z), id).toBe(true);
+      expect(y > hall.floor[0] && y < hall.floor[1], id).toBe(true);
+      expect(unionFade(halls, x, z), id).toBeGreaterThan(0.999);
+      const ys = overlayAt(stone, x + 0.0123, z + 0.0071);
+      expect(ys, id).toHaveLength(1);
+      expect(Math.abs(ys[0]! - y), id).toBeLessThan(0.02);
+    }
+    // c_w itself stays Central B1's.
+    const c = at("c_w");
+    expect(overlayAt(stone, c.x + 0.0123, c.z + 0.0071)).toHaveLength(0);
+  });
+
+  it("applies the stone gain exactly once all along the public walks, on the grade, and keeps lamps over the vaults", async () => {
+    const root = new THREE.Group();
+    root.add(await loadStation());
+    root.updateMatrixWorld(true);
+    const fixtures = root.getObjectByName("light_fixtures") as THREE.Mesh;
+    /** Station fixtures (12-triangle boxes) whose centre passes `keep`. */
+    const lamps = (keep: (x: number, z: number, y: number) => boolean) => {
+      const pos = fixtures.geometry.attributes.position!, index = fixtures.geometry.index!, p = new THREE.Vector3(), c = new THREE.Vector3();
+      let n = 0;
+      for (let o = 0; o < index.count; o += 36) {
+        c.set(0, 0, 0);
+        for (let k = o; k < o + 36; k++) c.add(p.fromBufferAttribute(pos, index.getX(k)));
+        c.multiplyScalar(1 / 36).applyMatrix4(fixtures.matrixWorld);
+        if (keep(c.x, c.z, c.y)) n++;
+      }
+      return n;
+    };
+    const inVaults = (x: number, z: number, y: number) => inHall(rectOf("north-link-vaults"), x, z) && across(x, z) > -110 && across(x, z) < -84 && y > 29.5 && y < 32;
+    const inCorridor = (x: number, z: number, y: number) => inHall(rectOf("north-corridor"), x, z, 1) && y > 29.5 && y < 31;
+    const vaultLamps = lamps(inVaults);
+    expect(vaultLamps).toBeGreaterThan(0);
+    expect(lamps(inCorridor)).toBeGreaterThan(0);
+
+    const before = root.children.length;
+    const dispose = dressIkebukuroCentral(root, new THREE.PerspectiveCamera(), "", false)!;
+    const added = root.children.slice(before) as THREE.Mesh[];
+    // Each stone draw with the fade its shader applies: its own rect, or the union of B1_HALLS.
+    const stones = added.filter((m) => m.name === "astra-ikb-stone").map((m) => {
+      const rect = (m.material as THREE.ShaderMaterial).uniforms.astraFadeRect?.value as THREE.Vector4 | undefined;
+      const rects: HallRect[] = rect ? [{ axis: CENTRAL_B1.axis, along: [rect.x, rect.z], across: [rect.y, rect.w] }] : halls;
+      return { positions: Array.from(m.geometry.attributes.position!.array), rects };
+    });
+    for (const id of NORTH_WALKS) for (const { x, y, z } of walk(id)) {
+      const label = `${id} ${x.toFixed(1)},${z.toFixed(1)}`;
+      let gain = 0, layers = 0;
+      for (const { positions, rects } of stones) for (const h of overlayAt(positions, x, z)) {
+        // The walk's height is interpolated between its vertices, up to 9 cm off the floor beside the ramp's ends.
+        expect(Math.abs(h - y), label).toBeLessThan(0.12);
+        gain += unionFade(rects, x, z);
+        layers++;
+      }
+      expect(gain, label).toBeCloseTo(1, 3);
+      // Two layers only where the passage crosses over to Central B1.
+      const c = across(x, z);
+      if (c < -78 || c > -76.5) expect(layers, label).toBe(1);
+    }
+
+    expect(lamps(inVaults)).toBe(vaultLamps);
+    expect(lamps(inCorridor)).toBe(0);
+    const luminaires = root.getObjectByName("astra-ikb-luminaires") as THREE.InstancedMesh;
+    const m = new THREE.Matrix4(), v = new THREE.Vector3();
+    let hung = 0;
+    for (let i = 0; i < luminaires.count; i++) {
+      luminaires.getMatrixAt(i, m);
+      v.setFromMatrixPosition(m).applyMatrix4(luminaires.matrixWorld);
+      expect(inVaults(v.x, v.z, v.y)).toBe(false);
+      const hall = B1_HALLS.find((h) => /^north-(corridor|corridor-west|link)$/.test(h.name) && inHall(h.rect, v.x, v.z) && v.y > h.ceiling[0] && v.y < h.ceiling[1]);
+      if (!hall) continue;
+      hung++;
+      // Housing and diffuser reach 0.143 m below the ceiling: clear headroom over the walk.
+      const floorY = hall.name === "north-corridor" ? at("n_jr").y : at("n_west").y;
+      expect(v.y - 0.143 - floorY).toBeGreaterThan(2.3);
+    }
+    expect(hung).toBeGreaterThan(0);
+    dispose();
+    expect(lamps(inCorridor)).toBeGreaterThan(0);
+  }, 20_000);
+
+  it("panels the level soffits over the corridor once and leaves the vault crowns alone", async () => {
+    const ceiling = (await loadStation()).getObjectByName("ceiling") as THREE.Mesh;
+    const lists = b1HallTriangles(ceiling, "ceiling");
+    const soffit = lists.flat();
+    for (const id of ["n_low", "n_jr", "n_20", "n_20a", "n_20c"]) {
+      const { x, y, z } = at(id), ys = overlayAt(soffit, x + 0.0123, z + 0.0071);
+      expect(ys, id).toHaveLength(1);
+      expect(ys[0]! - y, id).toBeGreaterThan(2.4);
+    }
+    const vaults = lists[B1_HALLS.findIndex((h) => h.name === "north-link-vaults")]!;
+    expect(vaults.length).toBeGreaterThan(0);
+    for (let i = 1; i < vaults.length; i += 3) expect(vaults[i]!).toBeLessThan(31.25);
+  });
+});
+
 describe("Ikebukuro JR Central gate landmark (2026-12-15 JST)", () => {
   /** The kit's gate arrays as kit.ts builds them: the real piece, merged per material, at the graph's gate nodes. */
   const gateGroup = async (tier: "high" | "low") => {

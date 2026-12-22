@@ -175,10 +175,12 @@ function paving(code: Code) {
       g.fillStyle = i % 2 ? "#34373938" : "#fffff966";
       g.fillRect(random() * 1024, random() * 1920, 1 + random() * 2, 1.5);
     }
+    // The lamp reflections pick up a little of each ceiling's own tone.
+    const warm = { M25: "#fff8e695", Y09: "#ffe7b095", F09: "#ffd8a88c" }[code];
     for (const s of sides) {
       const x = 512 + 225 * s;
       for (const y of [320, 960, 1600]) {
-        pool(g, x, y, 285, 318, "#fff3ca95");
+        pool(g, x, y, 285, 318, warm);
         pool(g, x + 4 * s, y, 42, 240, "#fffef960");
         pool(g, 512 + 386 * s, y, 100, 300, "#c4ecff76");
       }
@@ -288,6 +290,142 @@ function lettering(root: THREE.Group, map: THREE.CanvasTexture) {
   return { put, finish };
 }
 
+// Half a ceiling section, from the centreline out to the springing at x = 2.54.
+// Tones are baked reflected light, so the ceiling needs no extra lamps or passes.
+type Section = { x: number; y: number; color: THREE.Color }[];
+
+function section(points: readonly (readonly [x: number, y: number])[], stops: readonly number[]): Section {
+  return points.map(([x, y], i) => {
+    const t = i / (points.length - 1) * (stops.length - 1), k = Math.min(Math.floor(t), stops.length - 2);
+    return { x, y, color: new THREE.Color(stops[k]!).lerp(new THREE.Color(stops[k + 1]!), t - k) };
+  });
+}
+
+// Every surface is a mirrored strip between two sections: a sweep when z differs,
+// a rib face when only the section differs. All of them share one draw.
+function canopy(root: THREE.Group) {
+  const positions: number[] = [], colors: number[] = [], indices: number[] = [];
+  const strip = (a: Section, za: number, b: Section, zb: number, shadeA = 1, shadeB = shadeA) => {
+    for (const s of sides) {
+      for (let i = 1; i < a.length; i++) {
+        const start = positions.length / 3;
+        for (const [p, z, shade] of [
+          [a[i - 1]!, za, shadeA], [a[i]!, za, shadeA], [b[i - 1]!, zb, shadeB], [b[i]!, zb, shadeB],
+        ] as const) {
+          positions.push(s * p.x, p.y, z);
+          colors.push(p.color.r * shade, p.color.g * shade, p.color.b * shade);
+        }
+        indices.push(start, start + 1, start + 2, start + 2, start + 1, start + 3);
+      }
+    }
+  };
+  const finish = () => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+      vertexColors: true, toneMapped: false, side: THREE.DoubleSide,
+    }));
+    mesh.name = "metro-canopy";
+    root.add(mesh);
+  };
+  return { strip, finish };
+}
+
+type Strip = ReturnType<typeof canopy>["strip"];
+type Rib = { z: number; half: number };
+
+// Glazed portal frames: twin rounded bays either side of a keel that lands on the pillars.
+function ceramicArcade(strip: Strip, ribs: Rib[], end: number) {
+  const inner = [[0, 3.34], [0.3, 3.34], [0.36, 3.46], [0.5, 3.58], [0.72, 3.65], [1.1, 3.68],
+    [1.75, 3.68], [2.08, 3.64], [2.28, 3.54], [2.38, 3.38], [2.42, 3.13]] as const;
+  const outer = [[0, 3.46], [0.2, 3.46], [0.24, 3.6], [0.38, 3.74], [0.62, 3.83], [1.05, 3.87],
+    [1.8, 3.87], [2.2, 3.82], [2.42, 3.7], [2.5, 3.5], [2.52, 3.13]] as const;
+  const edge = inner.map(([x, y], i) => [x + (outer[i]![0] - x) * 0.26, y + (outer[i]![1] - y) * 0.26] as const);
+  const shell = section(outer, [0x99988f, 0xbbb8ad, 0xcbc6b8, 0xe6dcc4, 0xbdb8ab]);
+  const root = section(outer, [0x9a988f, 0xaaa79d, 0xc2baa8]);
+  const face = section(edge, [0xe7e4d9, 0xf1ede1, 0xf6efdd]);
+  const glazeOuter = section(edge, [0xfffdf4, 0xfffdf4]);
+  const glazeInner = section(inner, [0xf4f1e6, 0xfff8e6]);
+  const under = section(inner, [0xc4c1b7, 0xcecabe, 0xdbd3c1]);
+  let from = -end;
+  for (const { z, half } of [...ribs, { z: end, half: 0 }]) {
+    const to = z - half, span = to - from;
+    if (span > 3) {
+      // Three broad tiles with two quiet joints. Fine grout would only shimmer.
+      const a = from + span / 3, b = to - span / 3, gap = 0.012;
+      strip(shell, from, shell, a - gap, 0.7, 1);
+      strip(shell, a - gap, shell, a + gap, 0.62);
+      strip(shell, a + gap, shell, b - gap, 1.04);
+      strip(shell, b - gap, shell, b + gap, 0.62);
+      strip(shell, b + gap, shell, to, 1, 0.7);
+    } else {
+      const middle = (from + to) / 2;
+      strip(shell, from, shell, middle, 0.7, 0.95);
+      strip(shell, middle, shell, to, 0.95, 0.7);
+    }
+    from = z + half;
+    if (!half) continue;
+    for (const s of sides) {
+      strip(root, z + s * half, face, z + s * half);
+      strip(glazeOuter, z + s * half, glazeInner, z + s * (half - 0.05));
+    }
+    strip(under, z - half + 0.05, under, z + half - 0.05);
+  }
+}
+
+// Long champagne blades step down towards the aisles. Each hides the glow above the next.
+function louveredCoves(strip: Strip, posts: number[], end: number) {
+  const louvres: Section = [];
+  const add = (x: number, y: number, color: number) => louvres.push({ x, y, color: new THREE.Color(color) });
+  add(0, 3.88, 0xb0935f);
+  for (const [x, drop] of [[0.4, 3.62], [0.86, 3.53], [1.34, 3.44], [2.06, 3.3], [2.4, 3.12]] as const) {
+    add(x, 3.88, 0xffe8ba);
+    add(x + 0.035, 3.88 + (drop - 3.88) * 0.6, 0xd2b075);
+    add(x + 0.1, drop, 0x8b6c40);
+    add(x + 0.14, drop, 0xe8cc97);
+    add(x + 0.14, 3.86, 0x4c3e2b);
+  }
+  const shade = (z: number) => posts.includes(z) ? 0.68 : z % 5 ? 1 : 0.86;
+  for (let z = -end; z < end; z += 2.5) strip(louvres, z, louvres, z + 2.5, shade(z), shade(z + 2.5));
+}
+
+// A faceted barrel. Panels stop short of each rib so a warm reveal outlines the arch.
+function ribbedVault(strip: Strip, ribs: Rib[], end: number) {
+  const arc = (width: number, rise: number) => Array.from({ length: 8 }, (_, i) => {
+    const a = i / 7 * Math.PI / 2;
+    return [width * Math.sin(a), 3.13 + rise * Math.cos(a)] as const;
+  });
+  const outer = arc(2.5, 0.83), middle = arc(2.46, 0.79), inner = arc(2.38, 0.69);
+  const glow = section(outer, [0xf3bd7e, 0xffd49a, 0xffe9c4]);
+  const spill = section(middle, [0xb77f4d, 0xd79c62, 0xf3c48d]);
+  const panel = section(middle, [0x414c5d, 0x505967, 0x7d7470, 0xd3a377]);
+  const root = section(outer, [0xc6986a, 0xdcaf80, 0xf0c99c]);
+  const face = section(inner, [0x8f8b87, 0xa59b8f, 0xcab49a]);
+  const under = section(inner, [0x77797d, 0x928d87, 0xbcaa95]);
+  let from = -end;
+  for (const { z, half } of [...ribs, { z: end, half: 0 }]) {
+    const to = z - half;
+    strip(glow, from, spill, from + 0.1);
+    strip(panel, from + 0.1, panel, from + 0.65, 1.3, 0.92);
+    strip(panel, from + 0.65, panel, to - 0.65, 0.92);
+    strip(panel, to - 0.65, panel, to - 0.1, 0.92, 1.3);
+    strip(spill, to - 0.1, glow, to);
+    from = z + half;
+    if (!half) continue;
+    for (const s of sides) strip(root, z + s * half, face, z + s * half);
+    strip(under, z - half, under, z + half);
+  }
+}
+
+// Heights where hangers meet each ceiling, and the pillar head that belongs to it.
+const heads = {
+  M25: { lamp: 3.7, board: 3.7, pillar: 3.654, cap: 3.3, head: 0xe9e6da, housing: 0x9da5a5 },
+  Y09: { lamp: 3.885, board: 3.4415, pillar: 3.654, cap: 3.475, head: 0x9b8054, housing: 0xa58d62 },
+  F09: { lamp: 3.62, board: 3.8, pillar: 3.86, cap: 3.475, head: 0x455164, housing: 0x687482 },
+} as const;
+
 /** Standalone local space, y up, deck at 0, look along -Z from (0, 1.58, 0). */
 export function buildMetroIsland(code: Code) {
   const line = islands[code], length = line.length, end = length / 2;
@@ -303,6 +441,7 @@ export function buildMetroIsland(code: Code) {
     color: 0x9bd9ed, transparent: true, opacity: 0.21, depthWrite: false,
   }));
   const print = lettering(root, signSheet(code));
+  const ceiling = canopy(root), head = heads[code];
   const box = solids.put, metal = trim.put, lit = emitters.put;
   const surface = (name: string, map: THREE.CanvasTexture, w: number, h: number, u: number, v: number,
     xs: readonly number[], y: number, vertical = false) => {
@@ -362,9 +501,14 @@ export function buildMetroIsland(code: Code) {
       print.put(station, s * 7.274, 1.86, z, 4.25, 1.075, -s, 0);
     }
 
-    // Contrast exposed services over the tracks with a warm, ribbed central soffit.
-    box(1.24 * s, 3.84, 0, 2.48, 0.18, length, 0xa4a398);
-    for (let i = 1; i <= 10; i++) metal(i * 0.24 * s, 3.744, 0, 0.025, 0.032, length, 0x5e6367);
+    // Close the central ceiling against the exposed services over the tracks.
+    // The champagne section ends in its own outer blade.
+    if (code !== "Y09") {
+      box(s * 2.535, 3.5425, 0, 0.02, 0.885, length, code === "M25" ? 0xc9c6bb : 0x4d5868);
+      metal(s * 2.44, 3.13, 0, 0.2, 0.06, length, code === "M25" ? 0xe9e6da : 0x7c6a5c);
+      if (code === "M25") box(s * 2.337, 3.13, 0, 0.008, 0.028, length, line.band);
+      else lit(s * 2.337, 3.13, 0, 0.008, 0.024, length, 0xffc98c);
+    }
     box(s * 3.32, 3.75, 0, 0.42, 0.19, length, frame);
     metal(s * 3.32, 3.648, 0, 0.49, 0.028, length, 0x8595a3);
     for (const [x, y, r, color] of [
@@ -390,7 +534,7 @@ export function buildMetroIsland(code: Code) {
 
       // The two narrow fluorescent rows share one luminous batch. Their light
       // is also picked up by the two bands of warm and cool floor reflections.
-      metal(s * 1.76, 3.27, z, 0.348, 0.125, 4.69, 0x8b989c);
+      metal(s * 1.76, 3.27, z, 0.348, 0.125, 4.69, head.housing);
       box(s * 1.76, 3.199, z, 0.311, 0.035, 4.62, shadow);
       for (const d of sides) lit(s * 1.76 + d * 0.074, 3.166, z, 0.116, 0.041, 4.49, 0xfff5d8);
       metal(s * 3.48, 3.306, z, 0.208, 0.125, 4.77, line.steel);
@@ -412,12 +556,12 @@ export function buildMetroIsland(code: Code) {
 
   for (let z = -end + 5; z < end; z += 5) {
     // Web, flanges and service saddles behind the lamp housings.
-    box(0, 3.757, z, 15.2, 0.47, 0.13, line.steel);
-    metal(0, 3.961, z, 15.2, 0.048, 0.3, frame);
-    metal(0, 3.52, z, 15.2, 0.063, 0.265, 0x83919b);
+    // They stop at the canopy, whose hidden centre and top flange are omitted.
     for (const s of sides) {
-      for (const x of [1.76, 3.48]) {
-        metal(x * s, 3.408, z, 0.072, 0.213, 0.074, nickel);
+      box(s * 5.065, 3.757, z, 5.07, 0.47, 0.13, line.steel);
+      metal(s * 5.065, 3.52, z, 5.07, 0.063, 0.265, 0x83919b);
+      for (const [x, top] of [[1.76, head.lamp], [3.48, 3.5145]] as const) {
+        metal(x * s, (3.3015 + top) / 2, z, 0.072, top - 3.3015, 0.074, nickel);
         metal(x * s, 3.294, z, 0.148, 0.063, 0.41, frame);
       }
       box(5.8 * s, 3.35, z, 0.085, 0.36, 0.092, 0x485663);
@@ -436,19 +580,32 @@ export function buildMetroIsland(code: Code) {
     metal(0, 0.501, z, 0.65, 0.034, 0.65, nickel);
     box(0, 2.5, z, 0.618, 0.194, 0.618, line.band);
     metal(0, 2.641, z, 0.635, 0.047, 0.635, nickel);
-    box(0, 3.159, z, 0.645, 0.99, 0.645, line.steel);
-    metal(0, 3.475, z, 0.864, 0.103, 0.864, nickel);
-    box(0, 3.603, z, 8, 0.227, 0.2, line.steel);
-    metal(0, 3.465, z, 8, 0.065, 0.32, frame);
+    box(0, (2.664 + head.pillar) / 2, z, 0.645, head.pillar - 2.664, 0.645, head.head);
+    metal(0, head.cap, z, 0.864, 0.103, 0.864, code === "Y09" ? 0xcdb27c : nickel);
+    if (code === "Y09") {
+      box(0, 3.603, z, 8, 0.227, 0.2, head.head);
+      metal(0, 3.465, z, 8, 0.065, 0.32, 0x65543a);
+    } else if (code === "M25") {
+      for (const y of [2.86, 3.06]) box(0, y, z, 0.653, 0.014, 0.653, 0xa19e94);
+    }
     for (const s of sides) {
-      metal(s * 0.657, 3.162, z, 0.966, 0.105, 0.143, line.steel, s * 0.664);
+      if (code !== "Y09") {
+        box(s * 3.265, 3.603, z, 1.47, 0.227, 0.2, line.steel);
+        metal(s * 3.265, 3.465, z, 1.47, 0.065, 0.32, frame);
+      }
+      // Brackets start above the sign heads and end inside their beam or rib.
+      if (code === "Y09") metal(s * 0.52, 3.305, z, 0.494, 0.09, 0.143, 0xb99c66, s * 0.627);
+      if (code === "F09") metal(s * 0.76, 3.46, z, 1.022, 0.09, 0.143, 0x8d8780, s * 0.534);
       metal(s * 0.305, 1.536, z, 0.026, 2.055, 0.629, 0xacb8bd);
       print.put(pillar, 0, 1.523, z + s * 0.307, 0.51, 1.53, 0, s);
       print.put(pillar, s * 0.323, 1.523, z, 0.51, 1.53, s, 0);
       // Two-sided light boxes. A passenger in either aisle sees the same
       // number on the same physical side when turning around.
       const x = 1.964 * s;
-      for (const d of sides) metal(x + d * 1.202, 3.222, z, 0.044, 0.439, 0.055, nickel);
+      for (const d of sides) {
+        const top = d === s ? 3.4415 : head.board;
+        metal(x + d * 1.202, (3.0025 + top) / 2, z, 0.044, top - 3.0025, 0.055, nickel);
+      }
       metal(x, 2.574, z, 3.192, 0.928, 0.13, frame);
       metal(x, 3.048, z, 3.203, 0.038, 0.142, nickel);
       lit(x, 2.106, z, 3.05, 0.013, 0.05, 0xffefcd);
@@ -458,7 +615,16 @@ export function buildMetroIsland(code: Code) {
     }
   }
 
-  for (const part of [solids, trim, conduits, emitters, glass, print]) part.finish();
+  if (code === "Y09") louveredCoves(ceiling.strip, posts, end);
+  else {
+    const [slim, broad] = code === "M25" ? [0.2, 0.36] : [0.13, 0.34];
+    const ribs = posts.map(z => ({ z, half: broad }));
+    for (let z = -end + 5; z < end; z += 5) ribs.push({ z, half: slim });
+    ribs.sort((a, b) => a.z - b.z);
+    (code === "M25" ? ceramicArcade : ribbedVault)(ceiling.strip, ribs, end);
+  }
+
+  for (const part of [solids, trim, conduits, emitters, ceiling, glass, print]) part.finish();
   const meshes = root.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial | THREE.MeshStandardMaterial>[];
   const geometry = new Set(meshes.map(m => m.geometry));
   const materials = new Set(meshes.map(m => m.material));
