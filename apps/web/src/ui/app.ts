@@ -2747,7 +2747,13 @@ export class App {
       if (h.station) b.dataset.station = h.station.key;
       const dot = el("span", "dot");
       dot.setAttribute("aria-hidden", "true");
-      const name = el("span", "result-name", this.poiName(h.poi));
+      // All three M25 signs match “Marunouchi”. Keep the printed Japanese and
+      // distinguish them with their indexed English names, even for a line-only search.
+      const m25 = this.s.lang === "en" && this.s.entry?.key === "ikebukuro" && !h.station &&
+        !h.routable && h.poi.category === "ticket_gate" && h.poi.aliases?.some(a => a.text === "M25")
+        ? h.poi.aliases.find(a => a.lang === "en" && /^Marunouchi Line Central Passage (East|Central|West) Gate$/.test(a.text))?.text
+        : undefined;
+      const name = el("span", "result-name", m25 ? "M25 · " + m25 : this.poiName(h.poi));
       const meta = el("span", "result-meta");
       const floor = this.floorLabel(h.poi);
       const searchOnly = isUnlocatedShop(h.poi) ? this.t.shopSearchOnly : this.t.searchOnly;
@@ -2755,6 +2761,7 @@ export class App {
       const description = h.poi.descriptions?.find((d) => d.lang === this.s.lang)?.text;
       const tags = h.tenant
         ? tenantResultTags(h, this.s.lang, this.t)
+        : m25 ? [this.poiName(h.poi), ...(floor ? [floor] : [])]
         : [floor, h.matched && h.matched !== name.textContent && h.matched !== description ? `“${h.matched}”` : null].filter(Boolean) as string[];
       const distance = nearby?.[i];
       if (distance) {

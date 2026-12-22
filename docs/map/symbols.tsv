@@ -103,6 +103,17 @@ orangeMean	function	apps/web/src/explorer/astraIkebukuroOrange.ts
 orangeRect	function	apps/web/src/explorer/astraIkebukuroOrange.ts
 orangeStone	function	apps/web/src/explorer/astraIkebukuroOrange.ts
 orangeWash	function	apps/web/src/explorer/astraIkebukuroOrange.ts
+PIER	const	apps/web/src/explorer/astraIkebukuroPier.ts
+Pier	type	apps/web/src/explorer/astraIkebukuroPier.ts
+PierEnamel	type	apps/web/src/explorer/astraIkebukuroPier.ts
+capSkirt	function	apps/web/src/explorer/astraIkebukuroPier.ts
+findPiers	function	apps/web/src/explorer/astraIkebukuroPier.ts
+kitColumnFeet	function	apps/web/src/explorer/astraIkebukuroPier.ts
+onPier	function	apps/web/src/explorer/astraIkebukuroPier.ts
+pierEnamel	function	apps/web/src/explorer/astraIkebukuroPier.ts
+pierGeometry	function	apps/web/src/explorer/astraIkebukuroPier.ts
+pierMaterial	function	apps/web/src/explorer/astraIkebukuroPier.ts
+withinPier	function	apps/web/src/explorer/astraIkebukuroPier.ts
 BOARD	const	apps/web/src/explorer/astraIkebukuroRail.ts
 COLUMN_FOOT	const	apps/web/src/explorer/astraIkebukuroRail.ts
 COLUMN_IVORY	const	apps/web/src/explorer/astraIkebukuroRail.ts
@@ -292,6 +303,7 @@ playCatGesture	function	apps/web/src/explorer/catSound.ts
 playCatMeow	function	apps/web/src/explorer/catSound.ts
 playEscalatorAccent	function	apps/web/src/explorer/catSound.ts
 playPawStep	function	apps/web/src/explorer/catSound.ts
+centralFootprints	function	apps/web/src/explorer/centralFootprints.ts
 contactShadow	function	apps/web/src/explorer/contactShadow.ts
 pawShadowState	function	apps/web/src/explorer/contactShadow.ts
 placePawShadows	function	apps/web/src/explorer/contactShadow.ts
@@ -978,7 +990,10 @@ fitCentralExit	function	apps/web/src/ui/centralExitPaths.ts
 centralJunctions	function	apps/web/src/ui/centralJunctions.ts
 junctionNode	function	apps/web/src/ui/centralJunctions.ts
 centralPicker	function	apps/web/src/ui/centralPicker.ts
+RetraceMode	type	apps/web/src/ui/centralRetrace.ts
+centralRetrace	function	apps/web/src/ui/centralRetrace.ts
 centralServices	function	apps/web/src/ui/centralServices.ts
+CentralTrail	class	apps/web/src/ui/centralTrail.ts
 TrainMatch	type	apps/web/src/ui/centralTrainFind.ts
 findTrains	function	apps/web/src/ui/centralTrainFind.ts
 foldTrain	function	apps/web/src/ui/centralTrainFind.ts
