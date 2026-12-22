@@ -320,6 +320,7 @@ export class App {
     greyboxLegend: el("div", "greybox-legend"),
     panel: el("section", "panel"),
     panelEntry: el("button", "panel-entry"),
+    centralBack: el("button", "central-back"),
     atlasEntry: el("button", "store-atlas-open store-atlas-entry"),
     levelsEntry: el("button", "station-levels-entry"),
     more: el("button", "ghost more", "⋯"),
@@ -391,6 +392,7 @@ export class App {
         if (this.toRally.hidden === show) this.toRally.hidden = !show;
       },
       onWalkStart: () => {
+        this.ui.centralBack.hidden = true;
         if (this.coldOpen && this.root.querySelector(".exit35-entry")) this.beginExitWalk(false);
         this.ui.hint.hidden = false;
         this.panelFold.fold(true);
@@ -689,6 +691,22 @@ export class App {
       trips.type = "button";
       trips.onclick = () => void this.openCentralPicker(trips);
       const secondary = el("div", "central-choices");
+      // A visitor searching for a gate can still reach its approach walk.
+      // A search-only result must never become a route to a guessed gate.
+      const back = this.ui.centralBack;
+      back.type = "button";
+      back.hidden = true;
+      fields.before(back);
+      back.onclick = () => {
+        if (back.hidden) return;
+        back.hidden = true;
+        if (!this.atCentralLanding()) return;
+        this.closeResults("from");
+        this.closeResults("to");
+        this.panelFold.fold();
+        this.resumeCentralLanding();
+        void this.openCentralPicker(trips);
+      };
       secondary.append(trips, search);
       cold.append(entry, secondary);
     }
@@ -705,7 +723,11 @@ export class App {
       this.explorer.frameAll();
       this.dismissColdOpen();
     });
-    search.addEventListener("click", () => { this.dismissColdOpen(); this.panelFold.open(true); });
+    search.addEventListener("click", () => {
+      this.ui.centralBack.hidden = !(this.coldOpen && this.ui.centralBack.isConnected && this.atCentralLanding());
+      this.dismissColdOpen();
+      this.panelFold.open(true);
+    });
     atlasOpen.addEventListener("click", () => this.openAtlas(atlasOpen));
     this.ui.atlasEntry.type = "button";
     this.ui.atlasEntry.append(hudIcon("floors"), el("span", "hud-label"));
@@ -824,6 +846,7 @@ export class App {
         const ja = this.s.lang === "ja";
         cold.querySelector(".cold-open-title")!.textContent = ja ? "B1 · JR 中央2改札外" : "B1 · Outside JR Central 2";
         cold.querySelector(".central-open")!.textContent = ja ? "電車・お店・出口" : "Trains · Shops · Exits";
+        this.ui.centralBack.textContent = "← " + cold.querySelector(".central-open")!.textContent;
         entry.querySelector(".exit35-auto")!.textContent = ja ? "35番出口へ案内 →" : "Guide to Exit 35 →";
         entry.querySelector(".exit35-free")!.textContent = ja ? "自由に歩く" : "Walk freely";
       }
@@ -1024,6 +1047,7 @@ export class App {
     // Drop the previous station's services now, not after the await: nothing may search or route
     // against the old bundle while the new one loads.
     this.stationReady = false;
+    this.ui.centralBack.hidden = true;
     this.s.loaded = null;
     this.ui.minimap.setStation(null, this.s.lang);
     this.s.router = null;
@@ -1201,6 +1225,24 @@ export class App {
     } finally {
       button.disabled = false;
     }
+  }
+
+  private atCentralLanding(): boolean {
+    const { loaded, origin, destination } = this.s;
+    if (!this.stationReady || loaded?.key !== "ikebukuro" || origin || destination ||
+        this.exitWalk || this.atlas || this.explorer.currentMode !== "walk") return false;
+    const gate = loaded.bundle.nodes.find(n => n.id === "c_g2")?.position;
+    const feet = this.explorer.avatarEnu;
+    return !!feet && gate?.z != null && Math.hypot(feet.x - gate.x, feet.y - (gate.y - 1.3), feet.z - gate.z) < 0.1;
+  }
+
+  private resumeCentralLanding(): void {
+    this.coldOpen = true;
+    this.root.classList.add("cold-opening");
+    this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
+    this.explorer.setOpeningShot("c_g2");
+    this.root.querySelector<HTMLElement>(".central-open")?.focus({ preventScroll: true });
+    this.updateUrl();
   }
 
   private async openCentralPicker(button: HTMLButtonElement): Promise<void> {
@@ -1685,12 +1727,7 @@ export class App {
         this.exitWalk.open(false);
         this.root.querySelector<HTMLElement>(".exit35-more")?.focus({ preventScroll: true });
       } else {
-        this.coldOpen = true;
-        this.root.classList.add("cold-opening");
-        this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
-        this.explorer.setOpeningShot("c_g2");
-        this.root.querySelector<HTMLElement>(".central-open")?.focus({ preventScroll: true });
-        this.updateUrl();
+        this.resumeCentralLanding();
       }
       return;
     }
@@ -2310,6 +2347,7 @@ export class App {
   }
 
   private refreshAll(languageChanged = false): void {
+    if (this.s.origin || this.s.destination) this.ui.centralBack.hidden = true;
     // The level handoff asked for this end: once it is filled (search, chip, swap, anything), the prompt goes.
     const hint = this.levelHint;
     if (hint && (hint.missing === "from" ? this.s.origin : this.s.destination)) this.retireLevelHint();
@@ -3379,6 +3417,7 @@ export class App {
   private syncTopMenu: () => void = () => {};
 
   private onMode(mode: "overview" | "walk" | "guide"): void {
+    if (mode !== "walk") this.ui.centralBack.hidden = true;
     if (mode === "overview") this.endExitWalk();
     this.root.dataset.mode = mode;
     if (mode !== "guide") { this.root.classList.remove("arrival", "arrival-left", "arrival-bottom"); this.explorer.setArrivalBeacon(false); }

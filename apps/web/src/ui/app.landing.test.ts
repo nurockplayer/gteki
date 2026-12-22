@@ -279,6 +279,25 @@ describe("first-screen HUD", () => {
     expect(explorer.coldOpenStreetEnding).toBe(false);
   });
 
+  it.each([0, 1])("offers the directory after a gate search only at the original feet (moved %i m)", async moved => {
+    const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&next=1&lang=en", "ikebukuro", "en");
+    await app.openStation(entries[1]!, null, null, false, "central");
+    liftBootCard(raf);
+    const feet = { ...explorer.walkFrom.mock.calls[0]![0] };
+    Object.assign(explorer, { avatarEnu: feet });
+    const picker = vi.spyOn(app as unknown as { openCentralPicker: () => Promise<void> }, "openCentralPicker").mockResolvedValue();
+    $<HTMLButtonElement>(root, ".cold-open-search").click();
+    const back = $<HTMLButtonElement>(root, ".central-back");
+    expect(back.hidden).toBe(false);
+    feet.x += moved;
+    back.click();
+    expect(picker).toHaveBeenCalledTimes(moved ? 0 : 1);
+    expect($(root, ".cold-open").hidden).toBe(!!moved);
+    expect(root.dataset.panel).toBe(moved ? "open" : "folded");
+    expect(explorer.walkFrom).toHaveBeenCalledTimes(1);
+    expect(app.s.route).toBeNull();
+  });
+
   it("distinguishes the three M25 signs in English search without enabling gate routes", async () => {
     const { app, root, entries, raf } = mount("/?station=ikebukuro&next=1&lang=en", "ikebukuro", "en");
     await app.openStation(entries[1]!, null, null, false, "central");

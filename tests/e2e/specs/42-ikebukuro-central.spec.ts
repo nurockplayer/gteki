@@ -5,7 +5,7 @@ import { hooks, watch } from "../lib/gteki.ts";
 
 test.use({ trace: "off", video: "off" });
 
-async function startAtCentral2(page: Page, tier?: "high" | "low", entry: "picker" | "guide" = "picker") {
+async function startAtCentral2(page: Page, tier?: "high" | "low", entry: "picker" | "guide" | "search" = "picker") {
   const diagnostics = watch(page);
   // The CI desktop screen is 960 × 600, which otherwise picks the phone
   // renderer. Keep that small drawing buffer but exercise the desktop assets.
@@ -23,7 +23,13 @@ async function startAtCentral2(page: Page, tier?: "high" | "low", entry: "picker
   // The same fixed 60 Hz simulation used by QA. No seeks or avatar placement.
   await page.evaluate(() => (window as any).__gteki.holdFrames(true));
   if (entry === "guide") await page.getByRole("button", { name: "Guide to Exit 35" }).click();
-  else await open.click();
+  else if (entry === "search") {
+    await page.locator(".cold-open-search").click();
+    await page.locator("#gteki-to").fill("Marunouchi");
+    await expect(page.locator('.result[data-poi="metro-m-central-west-gate"]')).toHaveClass(/disabled/);
+    await page.locator(".central-back").click();
+    expect(await hooks.avatar(page)).toEqual(origin);
+  } else await open.click();
   return { diagnostics, choose, origin, action: page.locator(".exit35-action") };
 }
 
@@ -348,7 +354,7 @@ function waitForArrival(page: Page, action: Locator) {
 }
 
 test("ikebukuro: Central Passage West Gate approach to Hope Center and back to JR @phone", async ({ page }, info) => {
-  const { diagnostics, choose, action, origin } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high");
+  const { diagnostics, choose, action, origin } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high", "search");
   const train = choose.locator(".cp-train-find input");
   const onward = waitForArrival(page, action);
   await train.fill("中央通路西改札");

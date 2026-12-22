@@ -5,7 +5,7 @@ updated: 2026-10-26 JST
 ---
 # Web UI (app shell, search, minimap, cards, rail)
 
-West concourse (2026-12-22 JST). `apps/web/src/ui/centralWest.ts` checks the public B1 run against both bundles. `apps/web/src/ui/westSheet.ts` lists walking distances from the current stop and repeats the selected transfer sign at Central Passage. Open it from B1 halls at JR Central 2 or from the western arrival card.
+West concourse (2026-12-22 JST). `apps/web/src/ui/centralWest.ts` checks the public B1 run against both bundles. `apps/web/src/ui/westSheet.ts` lists walking distances from the current stop and repeats the selected transfer sign at Central Passage. Open it from B1 halls at JR Central 2 or from the western arrival card. In the preview, Search & route can also reopen the directory before the visitor moves or selects an endpoint at Central 2.
 
 ## What it does
 

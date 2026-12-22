@@ -227,6 +227,8 @@ describe("West concourse shopfront spill (2026-12-22 JST)", () => {
     expect(at(-0.2, 0.5)).toEqual({ satin: 0, shade: 0 });
     expect(at(-0.5, 0.01)).toEqual({ satin: 0, shade: 0 });
     expect(at(1, 0.01, 1)).toEqual({ satin: 0, shade: 0 });
+    // Each bay describes the same strip-wide base. Repeating it must not brighten the wall.
+    expect(wallBase([...bays, ...bays], origin.x, origin.y + 0.1, origin.z)).toEqual(at(0, 0.1));
     // No dip at the bays' joint.
     expect(at(1.51, 0.1).satin).toBeCloseTo(at(0.75, 0.1).satin, 9);
     expect(at(-0.2, 0.1, 0, 20).shade).toBeGreaterThan(0);
@@ -240,6 +242,8 @@ describe("West concourse shopfront spill (2026-12-22 JST)", () => {
       expect([m.blending, m.blendSrc, m.blendDst, m.depthWrite, m.transparent, m.polygonOffsetFactor])
         .toEqual([THREE.CustomBlending, THREE.OneFactor, THREE.OneMinusSrcAlphaFactor, false, true, -3]);
       expect(m.fragmentShader).not.toMatch(/sampler2D|texture2D|uniform float time/);
+      expect(m.fragmentShader).toContain("satin = max(satin, base*");
+      expect(m.fragmentShader).toContain("min(add + satin, 1.2)");
       expect(Object.keys(m.uniforms).sort()).toEqual(["bayA", "bayB", "bayC", "bayD", "bayE", "warm"]);
       for (const v of [JOIN.floorDark, JOIN.dark, JOIN.catch, JOIN.widen])
         expect(m.fragmentShader, String(v)).toContain(v.toFixed(5));

@@ -14,7 +14,7 @@ Every lane hands back the exact scope, tests run, evidence, uncertainties and re
 
 On an English-language cold start, ask the independent visitor to reach the M25 west approach, explore away from the line and return to Central 2. Give them only the rendered site and normal controls. Record where they stopped, what they believed they reached and any ambiguous wording. An `agy-exec` visual review can cover this step. A screenshot review alone does not demonstrate a walk.
 
-Replay the West Gate journey in `42-ikebukuro-central.spec.ts` on desktop and phone. Confirm a pause and manual takeover keep the avatar in place, the return distance falls and the prompt disappears on rejoining. The endpoint remains the public passage, with the gate position unverified.
+Replay the West Gate journey in `42-ikebukuro-central.spec.ts` on desktop and phone. Start with Search & route. Search for Marunouchi, confirm the gate is search-only and return to the directory without moving. Confirm a pause and manual takeover keep the avatar in place, the return distance falls and the prompt disappears on rejoining. The endpoint remains the public passage, with the gate position unverified.
 
 From JR Central 2 choose B1 halls and Explore B1 west. Use the West Exit hall, Exit 13 stair foot, west end and JR return in sequence. Check the current row, focus after Escape, and no jump on each selection. The spur at Exit 13 ends below ground. The Hope Center approach ends in the station hall. After a train approach match the Japanese question to the selected operator. No gate coordinates are inferred.
 

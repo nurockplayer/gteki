@@ -239,7 +239,7 @@ export function spillMaterial(bays: readonly SpillBay[], highQuality: boolean): 
       ${highQuality ? astraNoiseGLSL : ""}
       float ends(vec4 d, float u, float pad){ return smoothstep(d.x-pad, d.x, u)*(1.-smoothstep(d.y, d.y+pad, u)); }
       void main(){
-        float add = 0., shade = 0., glint = 0.;
+        float add = 0., shade = 0., glint = 0., satin = 0.;
         bool wall = abs(nrm.y) < .5;
         vec3 eye = cameraPosition;
         float dist = length(eye-world), crease = ${f(JOIN.crease)}+${f(JOIN.widen)}*dist;
@@ -278,7 +278,7 @@ export function spillMaterial(bays: readonly SpillBay[], highQuality: boolean): 
             add += s*near*v;
             // The wall base: a satin warm catch just above a fine contact crease.
             float base = ends(bayD[i], u, ${f(SPILL.halo)})*near;
-            add += base*smoothstep(crease*.5, crease, h)*(1.-smoothstep(crease, crease+${f(JOIN.satin)}, h))*${f(JOIN.catch)};
+            satin = max(satin, base*smoothstep(crease*.5, crease, h)*(1.-smoothstep(crease, crease+${f(JOIN.satin)}, h))*${f(JOIN.catch)});
             shade = max(shade, base*smoothstep(-.02, 0., h)*(1.-smoothstep(0., crease, h))*${f(JOIN.dark)});
           }
         }
@@ -288,7 +288,7 @@ export function spillMaterial(bays: readonly SpillBay[], highQuality: boolean): 
         float m = noise(world.xz*1.6)*.65+noise(world.xz*4.1)*.35;
         glint *= 1.-${f(GLINT.broken)}*mix(1.-m, .5, smoothstep(${f(GLINT.calm[0])}, ${f(GLINT.calm[1])}, dist));
         ` : ""}
-        gl_FragColor = vec4(warm*(min(add, 1.2)+glint), shade);
+        gl_FragColor = vec4(warm*(min(add + satin, 1.2)+glint), shade);
       }`,
   });
 }
