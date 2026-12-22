@@ -25,10 +25,10 @@ const SHELLS: Record<string, P[]> = {
   esmid: [[-172.75, -8], [-166.45, -8.75], [-166.99, -14.05], [-146.96, -16.09], [-146.32, -9.98], [-136.12, -11], [-135.32, -2.68], [-133.78, -2.8], [-133.55, -0.31], [-144.58, 0.68], [-146.93, 3.56], [-171.22, 6.48]],
   eshigh: [[-172.75, -8], [-166.45, -8.75], [-166.99, -14.05], [-146.96, -16.09], [-146.32, -9.98], [-136.12, -11], [-135.45, -3.9], [-146.78, -2.84], [-146.32, 2.62], [-146.93, 3.56], [-171.22, 6.48]],
 };
-// [store, level, shell, bays placed]; LUMINE 10F lists 11 and keeps one directory-only.
+// [store, level, shell, bays placed]; every listing has a bay.
 const CASES: [string, string, string, number][] = [
   ...[["2F", 13], ["3F", 21], ["4F", 23], ["5F", 20], ["6F", 13], ["7F", 17], ["8F", 24]].map(([l, n]) => ["lumine-ikebukuro", l, "lower", n] as [string, string, string, number]),
-  ["lumine-ikebukuro", "9F", "upper", 8], ["lumine-ikebukuro", "10F", "upper", 10],
+  ["lumine-ikebukuro", "9F", "upper", 8], ["lumine-ikebukuro", "10F", "upper", 11],
   ...[["2F", 3], ["3F", 1]].map(([l, n]) => ["esola-ikebukuro", l, "eslow", n] as [string, string, string, number]),
   ["esola-ikebukuro", "4F", "esmid", 2],
   ...[["5F", 5], ["6F", 6], ["7F", 3], ["8F", 3]].map(([l, n]) => ["esola-ikebukuro", l, "eshigh", n] as [string, string, string, number]),
@@ -210,6 +210,13 @@ describe("upper exhibit halls: floor geometry and counters", () => {
     // The interior viewer's first standing seed (plate centre) lies in the shell.
     const xs = poly.map(q => q[0]), zs = poly.map(q => q[1]);
     expect(p.contains([(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2])).toBe(true);
+  });
+
+  it("LUMINE 10F adds its eleventh bay clear on all four sides", () => {
+    const p = plan("lumine-ikebukuro", "10F");
+    const feet = depatoFrontages(p, p.floors[0]!, bundle, [], () => true).counters.map(footprint), last = feet[10]!;
+    expect(rectFits(SHELLS.upper!, last, 1.4)).toBe(true);
+    for (const f of feet.slice(0, 10)) expect(gap(last, f)).toBeGreaterThanOrEqual(2);
   });
 
   it.each(CASES)("%s %s builds one walled room with no connector and a standable eye before every counter", (id, level) => {

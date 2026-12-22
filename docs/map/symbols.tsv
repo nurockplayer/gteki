@@ -844,6 +844,7 @@ forward	const	apps/web/src/explorer/storeInteriorViews.ts
 insidePolygon	function	apps/web/src/explorer/storeInteriorViews.ts
 planViewpoints	function	apps/web/src/explorer/storeInteriorViews.ts
 yawOf	const	apps/web/src/explorer/storeInteriorViews.ts
+musicDisplay	function	apps/web/src/explorer/storeMusic.ts
 STREET	const	apps/web/src/explorer/streetBackdrop.ts
 STREET_RESCAN_S	const	apps/web/src/explorer/streetBackdrop.ts
 STREET_SURFACE_FLAG	const	apps/web/src/explorer/streetBackdrop.ts

@@ -272,9 +272,9 @@ test("Ikebukuro upper galleries redraw each restaurant and keep service listings
   await tobu.locator(".cp-atlas").click();
   const store = page.locator("select.atlas-store");
   await expect(store).toBeVisible({ timeout: 60_000 });
-  for (const [id, level, detail, last] of [
-    ["ikebukuro-parco", "8F", "gallery-screen", "和食・酒 えん"],
-    ["lumine-ikebukuro", "10F", "gallery-reception", "池袋メトロポリタンクリニック"],
+  for (const [id, level, detail, count, last] of [
+    ["ikebukuro-parco", "8F", "gallery-screen", 10, "和食・酒 えん"],
+    ["lumine-ikebukuro", "10F", "gallery-reception", 11, "エステティックサロン ソシエ"],
   ] as const) {
     await store.selectOption(id);
     await page.locator(`.atlas-chip[data-level="${level}"]`).first().click();
@@ -284,13 +284,13 @@ test("Ikebukuro upper galleries redraw each restaurant and keep service listings
     await expect(canvas).toHaveAttribute("data-level", level, { timeout: 120_000 });
     await expect(canvas).toHaveAttribute("data-store", id);
     await expect(canvas).toHaveAttribute("data-detail", detail);
-    await expect(canvas).toHaveAttribute("data-detail-bays", "10");
+    await expect(canvas).toHaveAttribute("data-detail-bays", String(count));
     const frames = async () => Number(await canvas.getAttribute("data-frames"));
     const aisleFrame = await frames();
     await page.locator('.atlas-viewpoint[data-viewpoint="display"]').click();
     await expect.poll(frames).toBeGreaterThan(aisleFrame);
-    await expect(selector.locator("option")).toHaveCount(10);
-    for (let index = 1; index < 10; index++) {
+    await expect(selector.locator("option")).toHaveCount(count);
+    for (let index = 1; index < count; index++) {
       const frame = await frames();
       await selector.selectOption({ index });
       await expect.poll(frames).toBeGreaterThan(frame);

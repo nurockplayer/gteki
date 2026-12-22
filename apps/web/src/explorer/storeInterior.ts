@@ -430,8 +430,11 @@ export async function mountStoreInterior(
       accept: queries => scanCounterTops(rendered, queries),
     });
     const single = parco && listings?.length === 1 ? listings[0]!.category : undefined;
-    const goods = single === "Music／CD／DVD" || single === "Musical instrument"
-      ? musicDisplay(fronts[0]!, single === "Musical instrument") : buildGoods(placements, !low, envTarget.texture);
+    const music = single === "Music／CD／DVD" || single === "Musical instrument"
+      ? await import("./storeMusic.ts") : null;
+    checkpoint();
+    const goods = music ? music.musicDisplay(fronts[0]!, single === "Musical instrument")
+      : buildGoods(placements, !low, envTarget.texture);
     holder.add(goods.group);
     cleanups.push(() => goods.dispose());
     const pools = buildContactShadows(counters, y);
@@ -740,51 +743,4 @@ function angleBetween(a: number, b: number) {
   if (d > Math.PI) d -= Math.PI * 2;
   if (d < -Math.PI) d += Math.PI * 2;
   return d;
-}
-
-// P’PARCO's two single-tenant music floors. Free-standing CD browsers and acoustic
-// guitars on the neutral 4 m counter. These props depict categories, not inventory.
-function musicDisplay(counter: CounterBox, instruments: boolean) {
-  const group = new THREE.Group();
-  group.name = instruments ? "parco-instruments" : "parco-records";
-  group.position.set(counter.x, counter.top, counter.z);
-  group.rotation.y = counter.front![0] < 0 ? Math.PI : 0;
-  type Part = [number, number, number, number, number, number, number];
-  const boxes: Part[] = [], discs: Part[] = [];
-  const inks = [0xc04c38, 0x24636e, 0xe6b44b, 0x474966, 0xefe3cb];
-  const count = instruments ? 5 : 9;
-  for (let i = 0; i < count; i++) {
-    const z = (i - (count - 1) / 2) * (instruments ? 0.64 : 0.36);
-    if (instruments) {
-      const wood = [0xc27a39, 0x90422b, 0xe4b96e][i % 3]!;
-      boxes.push([0, 0.02, z, 0.33, 0.04, 0.36, 0x28232a], [-0.09, 0.26, z, 0.035, 0.48, 0.05, 0x28232a]);
-      discs.push([0, 0.216, z, 0.128, 0.352, 0.37, wood], [0, 0.406, z, 0.126, 0.275, 0.288, wood],
-        [0.066, 0.371, z, 0.012, 0.104, 0.104, 0x34251e]);
-      boxes.push([0.034, 0.669, z, 0.058, 0.47, 0.064, 0x432f26], [0.03, 0.961, z, 0.058, 0.132, 0.088, wood],
-        [0.069, 0.206, z, 0.018, 0.037, 0.138, 0x493429]);
-      for (const offset of [-0.018, 0, 0.018]) boxes.push([0.076, 0.55, z + offset, 0.003, 0.68, 0.003, 0xe5d9bc]);
-      for (const h of [0.92, 0.96, 1]) boxes.push([0.03, h, z, 0.017, 0.016, 0.125, 0xe5d9bc]);
-    } else {
-      boxes.push([0, 0.05, z, 0.78, 0.10, 0.345, 0x302e37], [-0.25, 0.27, z, 0.06, 0.34, 0.33, 0x484750]);
-      for (let j = 0; j < 10; j++) boxes.push([0.32 - j * 0.05, 0.20, z, 0.035, 0.20, 0.218, inks[(i + j) % inks.length]!]);
-      boxes.push([-0.20, 0.366, z, 0.04, 0.29, 0.29, inks[(i + 2) % inks.length]!]);
-      discs.push([-0.172, 0.386, z, 0.018, 0.218, 0.218, 0x191b24], [-0.16, 0.386, z, 0.01, 0.076, 0.076, inks[i % inks.length]!]);
-    }
-  }
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.46 });
-  const batch = (shape: THREE.BufferGeometry, parts: Part[]) => {
-    const mesh = new THREE.InstancedMesh(shape, material, parts.length);
-    parts.forEach(([x, y, z, w, h, d, color], i) => {
-      mesh.setMatrixAt(i, new THREE.Matrix4().makeScale(w, h, d).setPosition(x, y, z));
-      mesh.setColorAt(i, new THREE.Color(color));
-    });
-    group.add(mesh);
-    return mesh;
-  };
-  const meshes = [batch(new THREE.BoxGeometry(), boxes), batch(new THREE.CylinderGeometry(0.5, 0.5, 1, 24).rotateZ(Math.PI / 2), discs)];
-  return { group, count, dispose() {
-    group.removeFromParent();
-    for (const mesh of meshes) { mesh.geometry.dispose(); mesh.dispose(); }
-    material.dispose();
-  } };
 }

@@ -11,8 +11,9 @@ import { ikebukuroDepatoLayouts } from "./pilot.ts";
 
 type Treatment = NonNullable<DepatoInput["floorTreatments"]>[string];
 type Display = NonNullable<Treatment["features"][number]["display"]>;
-// A line of bays sharing a back line, fronts facing ±x; z lists bay centres in fill priority.
-type Run = { back: number; facing: 1 | -1; z: readonly number[] };
+// A line of bays sharing a back line, fronts facing ±x; z lists bay centres in fill priority,
+// starting at rank `fill` (default 0) so an added bay can follow the existing ones.
+type Run = { back: number; facing: 1 | -1; z: readonly number[]; fill?: number };
 type Hall = { shell: readonly (readonly [number, number])[]; runs: readonly Run[]; aisleX: number; from: number; to: number };
 
 const SHELL = {
@@ -42,6 +43,8 @@ const UPPER: Hall = { shell: SHELL.upper, aisleX: -175.7, from: 98.955, to: 106.
   { back: -188.2, facing: 1, z: [101.45, 97.35] },
   { back: -192, facing: 1, z: [107] }, // south-west bay
 ] };
+// 10F lists 11. Its last bay stands free in the 6.35 m west aisle, facing the island across 3.55 m, open on all four sides.
+const UPPER_10F: Hall = { ...UPPER, runs: [...UPPER.runs, { back: -185.4, facing: 1, z: [107], fill: 3 }] };
 // The three Esola shells share their west part; one facing pair there fits all of them and every listing (≤ 6).
 const esola = (shell: Hall["shell"]): Hall => ({ shell, aisleX: -156.15, from: -10.945, to: 0.85, runs: [
   { back: -160, facing: 1, z: [-5.3, -9.4, -1.2] }, { back: -152.3, facing: -1, z: [-5.3, -9.4, -1.2] },
@@ -129,7 +132,7 @@ const HALLS: ReadonlyMap<string, ReadonlyMap<string, Hall>> = new Map([
     [["7F"], shop([{ back: 91.2, facing: -1, z: [-214.5] }])],
     [["8F"], sportsHall],
   ])],
-  ["lumine-ikebukuro", floors([[["2F", "3F", "4F", "5F", "6F", "7F", "8F"], LOWER], [["9F", "10F"], UPPER]])],
+  ["lumine-ikebukuro", floors([[["2F", "3F", "4F", "5F", "6F", "7F", "8F"], LOWER], [["9F"], UPPER], [["10F"], UPPER_10F]])],
   ["esola-ikebukuro", floors([[["2F", "3F"], esola(SHELL.eslow)], [["4F"], esola(SHELL.esmid)], [["5F", "6F", "7F", "8F"], esola(SHELL.eshigh)]])],
 ]);
 
@@ -209,7 +212,7 @@ export function upperGalleryPlan(storeId: string, level: string): DepatoLayout |
   const { floors: _, ...store } = structuredClone(stores[0]!), row = structuredClone(rows[0]!), { input } = base[0]!;
   const main = storeId === "ikebukuro-parco", parco = main || storeId === "ikebukuro-pparco";
   if (parco && row.source !== `https://ikebukuro.parco.jp/floor/detail/?f=${level.toLowerCase()}&ft=${main ? "type1" : "type2"}`) return null;
-  const slots = hall.runs.flatMap((run, r) => run.z.map((z, k) => ({ run, z, k, r }))).sort((a, b) => a.k - b.k || a.r - b.r);
+  const slots = hall.runs.flatMap((run, r) => run.z.map((z, k) => ({ run, z, k: k + (run.fill ?? 0), r }))).sort((a, b) => a.k - b.k || a.r - b.r);
   if (seibu && (row.source !== guide || !row.read || row.order + "F" !== level ||
     /^別館/u.test(row.label.ja) || /^Annex\b/i.test(row.label.en) || row.tenants.length > slots.length ||
     row.tenants.some(t => !t.ja.trim() || !t.category?.trim()))) return null;
