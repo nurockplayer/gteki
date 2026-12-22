@@ -17,6 +17,7 @@ import {
 } from "./astraKit.ts";
 import { ORANGE_ROAD, orangeCoords, orangeCut, orangeFade, orangeRect, orangeStone, orangeWash, type StoneField } from "./astraIkebukuroOrange.ts";
 import { dressWestSpill } from "./astraIkebukuroWest.ts";
+import { capSkirt, kitColumnFeet, pierEnamel, PIER, type PierEnamel } from "./astraIkebukuroPier.ts";
 
 /** The hall runs 20° off east (central-look.ts alongX/alongY), i.e. (cos 20°, sin 20°) in renderer x/z. */
 const AXIS = new THREE.Vector2(Math.cos(Math.PI / 9), Math.sin(Math.PI / 9));
@@ -132,6 +133,8 @@ export const B1_HALLS: B1Hall[] = [
  * spill warm light onto its floor and walls (astraIkebukuroWest.ts).
  */
 export const WEST_ARCADE: HallRect[] = [TOBU_B1, B1_HALLS.find((h) => h.name === "west-hall")!.rect];
+/** The west concourse's floor: every column in WEST_ARCADE stands at 27.91 m (scene/columns.json base_z); the B1 floor band round it. */
+const WEST_FLOOR = { y: 27.91, band: [27.79, 28.03] as [number, number] };
 /**
  * The portals' painted continuation is recoloured from Central B1's west end to past Exit 36's stair foot at the
  * East concourse's far end (along ≈ 85).
@@ -932,6 +935,8 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     if (!positions.length) continue;
     // Unlit, like the skin's band: the station's light rig leaves a lit strip near black.
     const material = new THREE.MeshBasicMaterial({ color: stripColor[role], side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    // Phone: no pier enamel draw (dressWestPiers); the west piers' dado takes a nickel cap in this same draw instead.
+    if (!highQuality && role === "barriers") capSkirt(material, unionFadeGLSL(WEST_ARCADE), WEST_FLOOR.y);
     owned.push(material);
     const strip = overlay(positions, material, `astra-ikb-skirt-${role}`, 0);
     stripTris += positions.length / 9;
@@ -964,12 +969,52 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
  * Kit columns in the dressed halls (ikebukuro_kit_columns, built after the scene) take the same dark skirt as a
  * sleeve: one unlit open cylinder (round) or box (square) per column, 0.41 m from the floor it stands on, just
  * proud of the steel plinth, so the plinth's ribs and the body above it read as one skirt. Runs on every dresser
- * pass; meshes already dressed are skipped. Returns null when nothing changed.
+ * pass; meshes already dressed are skipped. On desktop the west concourse's bare piers also take their enamel
+ * (dressWestPiers). Returns null when nothing changed.
  */
 export function dressIkebukuroPiers(root: THREE.Object3D, highQuality: boolean): (() => void) | null {
   // The Central JR gate landmark rides on this every-pass hook: the kit's gate arrays join with the kit columns.
-  const restores = [dressPierSleeves(root, highQuality), dressIkebukuroGates(root, highQuality)].filter((f): f is () => void => !!f);
+  const restores = [dressPierSleeves(root, highQuality), dressIkebukuroGates(root, highQuality), dressWestPiers(root, highQuality)]
+    .filter((f): f is () => void => !!f);
   return restores.length ? () => { for (const f of restores.reverse()) f(); } : null;
+}
+
+/** Each root's west pier enamel once built (null: its barriers hold no pier there), so later passes only update the kit sleeves. */
+const westEnamel = new WeakMap<THREE.Object3D, PierEnamel | null>();
+/**
+ * Desktop: the bare PLATEAU piers of the west concourse (WEST_ARCADE, out of Central B1 so the JR Central gates' pier
+ * graze is untouched) in vitreous enamel, one draw (astraIkebukuroPier.ts). Built on the first pass with the barriers;
+ * every pass leaves out the piers a kit column sleeve now covers (the kit joins after load). Phone: nothing here.
+ */
+function dressWestPiers(root: THREE.Object3D, highQuality: boolean): (() => void) | null {
+  if (!highQuality) return null;
+  if (westEnamel.has(root)) {
+    const enamel = westEnamel.get(root);
+    if (enamel) root.userData.astraIkbPierEnamel.hidden = enamel.hide(kitColumnFeet(root));
+    return null;
+  }
+  const byRole = new Map<string, THREE.Mesh>();
+  root.traverse((o) => {
+    const role = o.userData.gteki_role as string | undefined;
+    if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && o.visible && role && !byRole.has(role)) byRole.set(role, o);
+  });
+  const barriers = byRole.get("barriers"), floor = byRole.get("floor"), ceiling = byRole.get("ceiling");
+  if (!barriers) return null;
+  const [low, high] = WEST_FLOOR.band;
+  const enamel = pierEnamel(barriers, (x, z) => WEST_ARCADE.some((r) => inHall(r, x, z)) && !inHall(CENTRAL_B1, x, z), WEST_FLOOR.band, {
+    floorAt: floor ? ceilingIndex([floor], low, high) : undefined,
+    ceilingAt: ceiling ? ceilingIndex([ceiling], low + PIER.minTop, high + CEILING_BAND[1]) : undefined,
+  });
+  westEnamel.set(root, enamel);
+  if (!enamel) return () => { westEnamel.delete(root); };
+  root.attach(enamel.mesh);
+  root.userData.astraIkbPierEnamel = { piers: enamel.piers.length, faceTris: enamel.faceTris, floorQuads: enamel.floorQuads, hidden: enamel.hide(kitColumnFeet(root)), draws: 1 };
+  return () => {
+    enamel.mesh.removeFromParent();
+    enamel.dispose();
+    westEnamel.delete(root);
+    delete root.userData.astraIkbPierEnamel;
+  };
 }
 
 function dressPierSleeves(root: THREE.Object3D, highQuality: boolean): (() => void) | null {

@@ -16,6 +16,8 @@ updated: 2026-10-26 JST
 
 - Ikebukuro East five-way (2026-12-21 JST). At Exit 35, `apps/web/src/ui/exit35Walk.ts` offers a separate street preview. `planSunshineWalk` in `apps/web/src/ui/centralWalk.ts` checks the five outdoor links in each direction, trims the displayed walk to the first pair of buildings and sweeps it against the loaded scene. The entrance view is not a public search destination.
 
+- B1 recovery (2026-12-22 JST). `exit35Walk.ts` records public hall detours in `centralTrail.ts` and checks the walked return with `previewWalkLeg`. `centralRetrace.ts` shows the distance back to the route separately from the distance to the destination.
+
 - West transfers (2026-12-22 JST). `apps/web/src/ui/centralTransfer.ts` pairs M25 West and TJ01 Central 2 sign cards with the shared public stop checked by `centralJunctions.ts`. The picker offers a separate West Exit hall walk for Hope Center. See [[ikebukuro-rail]] for the limits on paid access.
 
 - Ikebukuro train search and turns (2026-12-21 JST). `apps/web/src/ui/centralTrainFind.ts` filters the existing train directory by bilingual labels, service codes and inventory platform numbers. Matching an unplaced gate sign never grants a route. `apps/web/src/ui/centralTurns.ts` computes left and right from the selected ENU polyline once per direction. The walk card gives gate, stair, off-route and arrival messages priority over the next bend. See `tests/e2e/specs/42-ikebukuro-central.spec.ts` for the loaded-scene sweep and train-to-exit journey.

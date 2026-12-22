@@ -1,5 +1,8 @@
 import type { PolylinePoint, RouteResult } from "@gteki/navigation";
 import { centralStart, jrWalkGates, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
+import { CentralTrail } from "./centralTrail.ts";
+import { centralRetrace } from "./centralRetrace.ts";
+import { centralFootprints } from "../explorer/centralFootprints.ts";
 import { centralTurns, turnAhead, turnText, type CentralTurn } from "./centralTurns.ts";
 import type { TenantHit } from "./storeAtlasPanel.ts";
 import type { Explorer } from "../explorer/explorer.ts";
@@ -68,6 +71,9 @@ export class Exit35Walk {
   private back = false;
   private resumeAfterRide = false;
   private trail: Point[] = [];
+  private hallTrail?: CentralTrail;
+  private recovery = centralRetrace();
+  private prints?: ReturnType<typeof centralFootprints>;
   private arrived = false;
   private error: "route" | "path" | null = null;
   private failedAt?: Position;
@@ -88,11 +94,12 @@ export class Exit35Walk {
     pick: (button: HTMLButtonElement) => void, directory: (store: string, hit?: TenantHit) => void,
     private origin: CentralStop = centralStart, proceed?: (stop: CentralStop) => void) {
     this.leg = leg;
+    this.resetTrail();
     this.meters = remaining(leg.points);
     this.turns = centralTurns(leg.points, leg.route.steps, this.meters);
     this.cue.setAttribute("role", "status");
     this.close.textContent = "×";
-    this.card.append(this.label, this.close, this.cue, this.meter, this.note, this.action, this.manual, this.more, this.onward);
+    this.card.append(this.label, this.close, this.cue, this.recovery.el, this.meter, this.note, this.action, this.manual, this.more, this.onward);
     this.onward.onclick = () => {
       if (this.location === sunshineFountain) {
         proceed?.(this.stop === sunshineAquarium ? sunshineWest : sunshineAquarium);
@@ -129,7 +136,7 @@ export class Exit35Walk {
         this.mark = Infinity;
         this.back = !this.back;
         this.arrived = false;
-        this.trail = [];
+        this.resetTrail();
         this.draw(reverse);
         this.start(path);
       } else if (this.explorer.currentMode === "walk") this.follow();
@@ -152,22 +159,39 @@ export class Exit35Walk {
     this.update();
   }
 
+  private clearPrints() {
+    this.prints?.dispose();
+    this.prints = undefined;
+  }
+
+  private resetTrail() {
+    this.clearPrints();
+    this.trail = [];
+    const { route, points } = this.leg;
+    // Only public B1 hall walks. An entrance, ticket barrier or platform can
+    // be very close to a different route when viewed from above.
+    this.hallTrail = (this.stop?.hall || this.origin.hall) && route.profile.fare === "unpaid_only"
+      && !route.crossesFareBoundary && route.steps.every(s => s.mode === "walk")
+      && points.every(p => p.floorId === "b1" && !p.sceneGap && !p.suspectPolyline)
+      ? new CentralTrail() : undefined;
+  }
+
   dispose() {
+    this.clearPrints();
     this.card.remove();
     this.root.classList.remove("on-exit35");
     this.explorer.clearRoute();
   }
 
   private follow() {
-    const path = this.rejoin(this.leg, this.trail);
+    const path = this.rejoin(this.leg, this.hallTrail?.reverse() ?? this.trail.slice().reverse());
     if (path) this.start(path);
   }
 
-  private rejoin({ points }: Leg, trail: Point[]) {
+  private rejoin({ points }: Leg, trace: Point[]) {
     // Rejoin at the current feet. A detour around a corner must unwind along
     // walked ground, never jump to a nearby graph node through a partition.
     const here = this.explorer.avatarEnu;
-    const trace = trail.slice().reverse();
     const join = nearest(points, trace.at(-1) ?? here);
     const first = { ...join.point, ...here, stepIndex: -1 };
     const lead = [...trace, join.point].filter((p, i, a) => distance(p, a[i-1] ?? first) > .001);
@@ -192,7 +216,7 @@ export class Exit35Walk {
       this.leg = {route:this.leg.route,points:beyond};
       this.meters = remaining(beyond);
       this.turns = centralTurns(beyond,this.leg.route.steps,this.meters);
-      this.trail = [];
+      this.resetTrail();
       this.arrived = this.backwards = false;
       this.mark = Infinity;
       this.last = "";
@@ -206,7 +230,9 @@ export class Exit35Walk {
     const end = points.at(-1)!;
     this.arrived = (done || walking || this.arrived) && distance(here, end) < .4;
     if (this.error && this.failedAt && distance(here, this.failedAt) > .2) this.error = null;
-    if (gap < .35) this.trail.length = 0;
+    const track = this.hallTrail;
+    if (track) track.update(here, point, gap, walking);
+    else if (gap < .35) this.trail.length = 0;
     else if (walking && (!this.trail.length || distance(here, this.trail.at(-1)!) > .18)) {
       this.trail.push({ ...point, ...here });
     } else if (!walking && this.trail.length && distance(here, this.trail.at(-1)!) < .15) {
@@ -226,8 +252,16 @@ export class Exit35Walk {
     // Keep the cue on the actual flight and its immediate approach.
     const exitFlight = step?.toNodeId === "x35" || step?.fromNodeId === "x35";
     const stairs = step?.mode === "stairs" && (!exitFlight || point.z > 26.9 || (step.toNodeId === "x35" && meters <= 16));
-    const rejoining = !walking && (this.trail.length > 0 || off || this.backwards);
-    const key = [ja, walking, paused, this.arrived, this.back, this.backwards, rejoining, this.error, off, stairs, meters, point.stepIndex, turn].join();
+    const rejoining = !walking && ((track?.length ?? this.trail.length) > 0 || off || this.backwards);
+    const retracing = track && !this.arrived && !this.error && track.length > 0 && (off || !walking);
+    const mode = track && this.error === "path" && !this.arrived ? "blocked" : retracing ? (walking ? "off" : paused ? "paused" : "return")
+      : track && walking && !this.arrived && !this.error && this.backwards ? "away" : null;
+    this.recovery.update(mode, retracing ? track.meters(here) : 0, this.lang());
+    if (retracing && this.explorer.scene) {
+      this.prints ??= centralFootprints(this.explorer.scene);
+      this.prints.update(track);
+    } else if (this.prints) this.clearPrints();
+    const key = [ja, walking, paused, mode, this.arrived, this.back, this.backwards, rejoining, this.error, off, stairs, meters, point.stepIndex, turn].join();
     if (this.last === key) return;
     this.last = key;
     const target = this.destination, dest = target.label[this.lang()];
@@ -270,11 +304,12 @@ export class Exit35Walk {
     }
     const up = points[high]!.z > points[low]!.z;
     const east = [ "c_g2", "c_c", "c_e1", "c_n", "c_e2" ].includes(step?.fromNodeId ?? "");
-    this.label.textContent = this.arrived ? dest : dest + (off ? "" : "   ·   " + meters + " m");
+    this.label.textContent = this.arrived ? dest : dest + (off || retracing ? "" : "   ·   " + meters + " m");
     this.cue.textContent = this.error === "route" ? (ja ? "現在の条件では経路がありません" : "No route with the current settings")
       : this.error === "path" ? (ja ? "通行未確認 · 線まで戻ってください" : "Path unclear · walk back to the line")
       : this.arrived ? arrival
-      : street && rejoining ? (ja ? "案内線に戻っています" : "Returning to the route")
+      : mode === "paused" ? (ja ? "ルートへの復帰を一時停止中" : "Return paused")
+      : mode === "return" || (street && rejoining) ? (ja ? "案内線に戻っています" : "Returning to the route")
       : off ? (ja ? "ルートを外れました" : "Off route · retrace your steps")
       : street && walking && this.backwards ? (ja ? "目的地から離れています" : "Moving away from your destination")
       : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")

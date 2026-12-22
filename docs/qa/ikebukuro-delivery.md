@@ -10,6 +10,12 @@ Updated 2026-12-22 JST. Begin at `?station=ikebukuro&next=1&lang=en`. Maintain o
 
 Every lane hands back the exact scope, tests run, evidence, uncertainties and remaining work. Start the draft PR while development continues. The public PR runs root, GIS, licensing and desktop and phone browser checks. Review the latest head before merging. After deployment compare the production version with the merge commit and exercise the release URL. Never publish credentials, scratch logs or licensed raw imagery.
 
+### Visitor walk and recorded replay
+
+On an English-language cold start, ask the independent visitor to reach the M25 west approach, explore away from the line and return to Central 2. Give them only the rendered site and normal controls. Record where they stopped, what they believed they reached and any ambiguous wording. An `agy-exec` visual review can cover this step. A screenshot review alone does not demonstrate a walk.
+
+Replay the West Gate journey in `42-ikebukuro-central.spec.ts` on desktop and phone. Confirm a pause and manual takeover keep the avatar in place, the return distance falls and the prompt disappears on rejoining. The endpoint remains the public passage, with the gate position unverified.
+
 ### Shorten the feedback loop
 
 Start route cues and destination search from the same main commit in separate worktrees. The cue owner changes the walking card and its tests. The search owner changes the picker and its tests. One integrator owns the browser journey, generated map and release. Each handoff includes a failing example, a passing example and one change that would shorten the next cycle. Combine the two features before the last full run so both exercise the same browser build. Use an independent reviewer who wrote neither change.

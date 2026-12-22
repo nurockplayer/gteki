@@ -355,7 +355,36 @@ test("ikebukuro: Central Passage West Gate approach to Hope Center and back to J
   await expect(choose.locator('[data-line="M25"]')).toBeVisible();
   await expect(choose.locator("[data-stop]")).toHaveAttribute("data-stop", "b1:c_w");
   await choose.locator('[data-stop="b1:c_w"]').click();
+
+  // Leave the public passage line, round a corner, then interrupt the return.
+  // All movement goes through the actual controls and collision integrator.
+  const manual = page.locator(".exit35-manual"), recovery = page.locator(".central-retrace");
+  await hooks.simulate(page, 7);
+  await manual.click();
+  await hooks.simulate(page, 1.4, ["KeyA"]);
+  const lost = await hooks.simulate(page, .9, ["KeyW"]);
+  await expect(recovery).toBeVisible();
+  await expect(recovery).toHaveAttribute("data-mode", "off");
+  await expect(recovery.locator("strong")).toHaveText("4 m");
+  await expect(action).toHaveText("Guide me back");
+  await action.click();
+  expect(await hooks.avatar(page)).toEqual(lost);
+  await expect(recovery).toHaveAttribute("data-mode", "return");
+  const pauseAt = await hooks.simulate(page, .25);
+  await action.click();
+  await expect(recovery).toHaveAttribute("data-mode", "paused");
+  await expect(recovery.locator("strong")).toHaveText("3 m");
+  expect(await hooks.simulate(page, .25)).toEqual(pauseAt);
+  await action.click();
+  await hooks.simulate(page, .15);
+  await manual.click();
+  const takeover = await hooks.avatar(page);
+  await expect(action).toHaveText("Guide me back");
+  await action.click();
+  expect(await hooks.avatar(page)).toEqual(takeover);
+  await expect(recovery.locator("strong")).toHaveText("2 m");
   await onward("Return to Central 2");
+  await expect(recovery).toBeHidden();
   await expect(page.locator(".exit35-cue")).toContainText("丸ノ内線 中央通路西改札");
   const west = await hooks.avatar(page);
   expect(west.x).toBeCloseTo(-60, 1);
