@@ -95,7 +95,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   const distances = new Map<string, number | null>();
   const distance = (to: CentralStop) => {
     if (!distances.has(to.poiId)) distances.set(to.poiId, tripMeters(to));
-    return distances.get(to.poiId);
+    return distances.get(to.poiId) ?? null;
   };
   const unavailable = (to: CentralStop) => to.poiId === origin.poiId ? t("現在地", "You are here")
     : t("往復経路なし", "No round trip available");

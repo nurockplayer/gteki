@@ -410,7 +410,7 @@ export class Exit35Walk {
       this.card.insertBefore(this.onward, lead ? this.action : null);
     const next = ja ? "次の目的地" : "Next destination";
     this.onward.textContent = west ? (sign ? (ja ? "改札名を確認・西口地下を歩く" : "Gate signs · Explore B1 west")
-      : (ja ? "西口地下の案内・JRへ" : "B1 west stops · JR Central 2"))
+      : (ja ? "西口地下の案内・JRへ" : "Explore B1 west · JR Central 2"))
       : target === sunshineFountain ? (aquarium ? (ja ? "西入口に戻る" : "Back to West Entrance")
       : (ja ? "サンシャイン水族館入口へ →" : "Continue to Sunshine Aquarium →"))
       : atWest ? (mall ? toOverpass : (ja ? "噴水広場へ →" : "Continue to Fountain Plaza →"))
