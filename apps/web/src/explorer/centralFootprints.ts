@@ -39,6 +39,8 @@ export function centralFootprints(scene: THREE.Scene) {
   }), 40);
   prints.name = "central-walked-footprints";
   prints.raycast = () => {};
+  // Above the vaulted North Link's floor (astraIkebukuroVault.ts, 0.5) in the same floor-overlay layer; the ribbon is 5.
+  prints.renderOrder = 1;
   prints.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   prints.frustumCulled = false;
   prints.visible = false;

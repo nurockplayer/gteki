@@ -12,6 +12,7 @@ import { TOBU_JR_LEVEL, tobuJrReservation } from "./tobu-jr-reservation.ts";
 import { finishTobuCore } from "./tobu-core.ts";
 import { tobuZonePlaques } from "./tobu-arrival.ts";
 import { buildTobuDisplay, tobuDisplayMaterial } from "./tobu-display.ts";
+import { buildTobuJewels } from "./tobu-jewels.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
 
 /** Tobu’s accepted tower plates, transfer and directory rendering (2026-11-28 JST). */
@@ -324,6 +325,11 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
         // Only the plain food counters (no palette, showcase or bay treatment) have the top and back board it stocks.
         const stock=goodsMat&&l.food&&!l.palette?buildTobuDisplay(THREE,goodsMat,l.floor.level,l.floor.tenants,l.y,counterWidth,counters):null;
         if(stock){retain(stock.geometry);group.add(stock);}
+        if(tobu&&compactFoodCounters&&l.floor.level==="1F")display.userData.phoneCases={counters};
+        // The 1F jewellery bays take busts, ring trays and lit cases over their low vitrines (tobu-jewels.ts): two draws.
+        if(tobu&&!compactFoodCounters&&l.floor.level==="1F")for(const mesh of buildTobuJewels(THREE,l.floor.level,l.floor.tenants,l.y,counters,envMap)){
+          retain(mesh.geometry);materials.push(mesh.material);group.add(mesh);
+        }
       }
       const accents:T.BufferGeometry[]=[], detail:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], signs:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
       // Repeated shallow bays and a warm cove frame the main aisle without runtime lights.

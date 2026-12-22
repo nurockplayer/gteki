@@ -35,6 +35,10 @@ const json = (v: unknown) => JSON.stringify(v);
 const ordinaryOf = (stores: readonly AtlasStore[]) => stores.map(s => ({ ...s, floors: s.floors.filter(f => !f.exhibit) }));
 const exhibitsOf = (stores: readonly AtlasStore[]) => stores.flatMap(store => store.floors.filter(f => f.exhibit).map(floor => ({ store, floor })));
 const listing = ({ elevation: _e, footprint: _f, exhibit: _x, ...row }: AtlasFloor) => row;
+// Of the exhibit levels, the annex guide has tenants on 2F only; its 3F–6F rows are parking.
+const ANNEX_2F = { coverage: "partial", tenants: [
+  { ja: "無印良品", en: "MUJI" }, { ja: "同仁堂薬局", en: "DOJINDO-PHARMACY" }, { ja: "免税手続きのご案内", en: "TAX REFUND COUNTER" },
+] };
 const sourceRows = (id: string, level: string) => ikbFloors.stores.find(s => s.id === id)!.floors.filter(f => f.level === level);
 
 describe("store atlas exhibit halls: default and gating", () => {
@@ -88,10 +92,11 @@ describe("store atlas exhibit halls: the Ikebukuro preview, opted in", () => {
       // Account for *every* row, including an unknown or wrongly labelled extra wing.
       expect(all).toHaveLength(hasAnnex ? 2 : 1);
       if (seibu) expect(src!.source).toBe("https://www.sogo-seibu.jp/ikebukuro/floor-guide");
+      const side = floor.level === "2F" ? ANNEX_2F : { coverage: "unknown", tenants: [] };
       if (hasAnnex) expect(annex).toMatchObject({
         source: "https://www.sogo-seibu.jp/ikebukuro/floor-guide/annex-bookstore",
         label: { ja: expect.stringMatching(/^別館/), en: expect.stringMatching(/^Annex\b/) },
-        tenant_coverage: "unknown", tenants: [],
+        tenant_coverage: side.coverage, tenants: side.tenants,
       });
       expect(src!.tenant_coverage).toBe("complete");
       expect(floor).toMatchObject({ label: { ja: src!.label.ja, en: src!.label.en || src!.label.ja }, source: src!.source, read: src!.read, coverage: "complete" });
@@ -99,7 +104,7 @@ describe("store atlas exhibit halls: the Ikebukuro preview, opted in", () => {
       const rows = store.directoryFloors!.filter(r => r.level === floor.level);
       expect(rows).toEqual(hasAnnex ? [listing(floor), {
         level: floor.level, label: annex!.label, source: annex!.source, read: annex!.read,
-        coverage: "unknown", tenants: [],
+        coverage: side.coverage, tenants: side.tenants,
       }] : [listing(floor)]);
       expect(floor.footprint.length).toBeGreaterThanOrEqual(3);
       expect(floor.footprint.flat().every(Number.isFinite)).toBe(true);

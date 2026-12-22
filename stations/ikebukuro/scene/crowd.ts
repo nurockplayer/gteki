@@ -103,6 +103,8 @@ const PASSING_GAP_M = 0.40;
 const STALL_RECOVERY_S = 4.0;
 const ARRIVAL_GAP_M = 1.0;
 const REPLY_CLEARANCE_M = 0.72;
+/** Camera distances between which a staged person with a body of their own (`wear`) thins out: gone, whole. */
+const WEAR_NEAR_M = 0.9, WEAR_WHOLE_M = 1.4;
 
 /* ------------------------------------------------------------------------------------------ */
 /* appearance palettes (sRGB hex; albedos kept realistic so nothing washes out to grey)        */
@@ -921,6 +923,13 @@ export function buildCrowd(
      * walked over the last GAIT_WINDOW_S, read from this clock. Without it a walker steps at `speed` and never stops.
      */
     steps?(time: number, step: number): number;
+    /**
+     * Opt-in body of their own (2026-12-23 JST, north-link-people.ts): called instead of the shared rig's pose with the scene
+     * clock and how solid they are (0 hidden .. 1). Position, clearance, contact shadow and hiding stay here, with two
+     * differences from other staged people: made to be seen close, they stay until WEAR_NEAR_M from the camera, and they thin
+     * out (there, and across the focus line) instead of leaving outright.
+     */
+    wear?(time: number, shown: number): void;
   }[] = [],
   catReactions = false,
   walkSeed = 7,
@@ -1839,6 +1848,7 @@ export function buildCrowd(
   };
   const hide = (i: number) => {
     shadows?.setMatrixAt(i, hidden);
+    dressing[i - ambientCount]?.wear?.(clock, 0);
     if (lowMesh) { lowMesh.setMatrixAt(i, hidden); return; }
     for (const part of parts) {
       if (part.per === 2) { put(part, i, 0, hidden); put(part, i, 1, hidden); } else put(part, i, 0, hidden);
@@ -2672,12 +2682,12 @@ export function buildCrowd(
       // The opening hold keeps its half-second return. A moving focus line fades over 0.2 s
       // in either direction so a single update across a commuter cannot erase their body.
       // Staged people remain opaque and leave the view outright if they get too close or cross the cat.
-      if (person && (excluded || blocksFocus || nearDistanceSq < (nearFade.value.y + 1.2) ** 2)) {
+      if (person && !person.wear && (excluded || blocksFocus || nearDistanceSq < (nearFade.value.y + 1.2) ** 2)) {
         hide(i);
         continue;
       }
       const openingFade = excluded ? 0 : Math.min(1, openingFades[i]! + dt / 0.5);
-      const focusFade = !person && softenFocus ? clamp(focusFades[i]! + (blocksFocus ? -dt : dt) / 0.2, 0, 1) : 1;
+      const focusFade = (!person || person.wear) && softenFocus ? clamp(focusFades[i]! + (blocksFocus ? -dt : dt) / 0.2, 0, 1) : 1;
       const fade = Math.min(openingFade, focusFade);
       // A value above one keeps the answering commuter solid through the near-camera dither.
       const renderFade = answer && !excluded ? 2 : Math.fround(fade);
@@ -2696,7 +2706,7 @@ export function buildCrowd(
       openingFades[i] = openingFade;
       focusFades[i] = focusFade;
       const hideFocus = blocksFocus && (!softenFocus || focusFade === 0);
-      if (excluded || !shown || hideFocus || insideReply || (!answer && nearDistanceSq < hideRadius * hideRadius)) {
+      if (excluded || !shown || hideFocus || insideReply || (!answer && nearDistanceSq < (person?.wear ? WEAR_NEAR_M : hideRadius) ** 2)) {
         hide(i);
         continue;
       }
@@ -2706,6 +2716,10 @@ export function buildCrowd(
         lowPhase!.setX(i, a.phase);
         lowReaction?.setXY(i, glanceDown, crouch);
         lowGesture!.setXYZ(i, pace[i]!, seeds[i]!, life);
+      } else if (person?.wear) {
+        // The shared parts stay collapsed.
+        hide(i);
+        person.wear(elapsed, fade * smoothstep(WEAR_NEAR_M, WEAR_WHOLE_M, Math.sqrt(nearDistanceSq)));
       } else pose(i, a, L, base, paused, glanceDown, crouch, life, !person && p.sloped ? p : null);
       if (shadows) {
         // Shinjuku's street is at zero. Ikebukuro uses absolute elevations, including its indoor B1. Staged people

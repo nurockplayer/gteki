@@ -5,6 +5,10 @@ updated: 2026-11-23 JST
 ---
 # Department-store interior preview
 
+Counter close-ups (2026-12-23 JST). `tobu-jewels.ts` and `seibu-patisserie.ts` dress matching 1F and B1 cases respectively. `apps/web/src/explorer/storeInterior.ts` pairs each safe camera with its own directory row. On phones, `phone-case.ts` dresses just the selected case inside the separate viewer.
+
+Upper-floor displays (2026-12-23 JST). `storeGalleryViews.ts` checks room for the viewer and rays to each facade before adding a Display choice in PARCO, P’PARCO, Esola and LUMINE. On a selected beauty bay, `gallery-beauty.ts` replaces the matching shelf stock and restores it on leaving the view. Esola 4F and LUMINE 6F optical shelves use `gallery-eyewear.ts`. PARCO main 8F uses the directory categories to choose sample dishes in `gallery-dining.ts`. Each floor shares a single mesh for its special stock. The detached viewer loads one extra batch on PARCO main 8F (`gallery-screen.ts`, behind the sample dishes) or LUMINE 10F (`gallery-reception.ts`, above service counters). P’PARCO loads `storeMusic.ts` only for the record and instrument cases on 6F and 7F. These fittings leave the collision and navigation models unchanged. All remain detached illustrations.
+
 ## Central 2 shopping directory · 2026-12-21 JST
 
 The next preview adds 20 detached rooms, with 238 guide listings. `stations/ikebukuro/scene/depato/upper-gallery.ts` uses the complete main building rows for Seibu 2F–7F and the two PARCO guides for 2F–8F. Both the source URL and the wing label must distinguish Seibu’s annex. Its repeated levels stay in the directory. PARCO M2F lacks a measured mezzanine and Esola 9F has partial coverage. The guide snapshot is dated, and layouts, fixture choices and heights are estimates.

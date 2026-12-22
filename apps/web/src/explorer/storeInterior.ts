@@ -31,6 +31,7 @@ import { AstraSkin, astraStationFrame, createAstraFilm, toneKeptMaterials } from
 import { AMBIENT_FPS, activeCrowd, createFrameLoop, findCrowd, type CrowdNode, type MotionMode } from "./storeInteriorMotion.ts";
 import { EYE_HEIGHT, planViewpoints, yawOf, type CounterBox, type FlightBox, type PieceBox, type ViewPose, type ViewProbe, type ViewpointId, type Vec3 } from "./storeInteriorViews.ts";
 import { buildContactShadows, buildGoods, goodsFor, planGoods, scanCounterTops } from "./storeInteriorGoods.ts";
+import { GALLERY_STORES, planGalleryViews } from "./storeGalleryViews.ts";
 
 export type InteriorViewpoint = ViewpointId;
 export interface StoreInteriorHandle {
@@ -306,7 +307,8 @@ export async function mountStoreInterior(
     const o = new THREE.Vector3(), dir = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
     // A boutique has a back and two returns, no waist-high counter collider. Frame its
     // actual 2.08 m deep portal too, even on all-boutique floors. Never stock its void.
-    const fronts = (parco ?? seibu)?.features.map(({ point: [x, z], facing, display }): CounterBox => {
+    const upper = GALLERY_STORES.has(storeId) ? gallery?.input.floorTreatments?.[level] : undefined;
+    const fronts = (upper ?? seibu)?.features.map(({ point: [x, z], facing, display }): CounterBox => {
       const portal = display === "fashion" || display === "accessories";
       return { x: portal ? x - facing! * 0.53 : x, z, w: portal ? 2.08 : 1.1, d: 4,
         top: y + (portal ? 2.34 : display === "beauty" ? 1.1 : 0.95), front: [facing!, 0] };
@@ -334,6 +336,51 @@ export async function mountStoreInterior(
       }
       return { id: "display", eye, target: [x, y + 1.42, z], fov: 55, score: 0 };
     }) : [];
+    // Only frame a showcase that the room actually built. The directory includes
+    // service desks, blank slots and annex rows that have no such camera.
+    const floor = layout.floors.find(f => f.level === level)!;
+    const displayRows = seibu?.features.map(f => f.listing) ?? [];
+    const visibleDisplay = interior.root.getObjectByName(`astra-depato-display-${level}`) ?? display;
+    const jewels = interior.root.getObjectByName(`tobu-jewels-${level}`)?.userData.tobuJewels;
+    const sweets = interior.root.getObjectByName(`seibu-patisserie-${level}`)?.userData.seibuPatisserie;
+    // Only the separate phone inspector loads a single detailed case. The
+    // station keeps its original low-tier batches and pays no per-frame cost.
+    const cases = display?.userData.phoneCases;
+    let selectedCase: ReturnType<typeof import("../../../../stations/ikebukuro/scene/depato/phone-case.ts").phoneCase> | undefined;
+    if (low && !exhibit && cases && visibleDisplay instanceof THREE.InstancedMesh) {
+      const { phoneCase } = await import("../../../../stations/ikebukuro/scene/depato/phone-case.ts");
+      checkpoint();
+      selectedCase = phoneCase(THREE, visibleDisplay, floor.tenants, y, cases.counters, envTarget.texture, cases.seibu);
+      cleanups.push(selectedCase.dispose);
+    }
+    // PARCO, P'PARCO, LUMINE and Esola upper galleries: one checked pose per frontage, named by its own listing index.
+    for (const { listing, pose } of upper ? planGalleryViews({ y, aisleX: bank.x, features: upper.features, pieces }, probe) : []) {
+      const tenant = floor.tenants[listing];
+      if (!tenant) continue;
+      closeups.push(pose);
+      displayRows.push(listing);
+    }
+    const stockViews = jewels ?? sweets ?? selectedCase;
+    if (!exhibit && stockViews) {
+      const jewelry = storeId === "tobu-ikebukuro";
+      const bays: { x: number; z: number; facing: number; listing: number }[] = stockViews.bays;
+      for (const { x, z, facing, listing } of bays) {
+        const tenant = floor.tenants[listing];
+        if (!tenant) continue;
+        // Stand outside the case on the shopper side. Reject a void, another
+        // fixture in front or a viewpoint backed into a parallel counter.
+        for (const distance of [1.95, 1.65, 1.35]) {
+          const ex = x + facing * distance;
+          const eye: Vec3 = [ex, y + EYE_HEIGHT, z];
+          if (probe.floorAt(ex, z, y) === null ||
+              probe.distance(eye, [-facing, 0, 0], distance) < distance - .6 ||
+              probe.distance([ex, y + .6, z], [facing, 0, 0], .35) < .35) continue;
+          closeups.push({ id: "display", eye, target: [x, y + (jewelry ? 1.32 : .76), z], fov: jewelry ? 46 : 38, score: 0 });
+          displayRows.push(listing);
+          break;
+        }
+      }
+    }
     if (closeups.length) {
       const index = poses.findIndex(p => p.id === "display");
       if (index < 0) poses.push(closeups[0]!);
@@ -343,25 +390,51 @@ export async function mountStoreInterior(
     const byId = new Map(poses.map(p => [p.id, p] as const));
 
     // Goods on bare counter tops near what the viewpoints show, and soft pools under the counters.
-    const category = layout.floors.find(f => f.level === level)?.category ?? "";
+    const category = floor.category ?? "";
     const rendered: THREE.Mesh[] = [];
     interior.root.traverse(obj => { if (obj instanceof THREE.Mesh && !(obj instanceof THREE.SkinnedMesh) && visibleChain(obj)) rendered.push(obj); });
     const focus: Vec3[] = poses.flatMap(p => [p.eye, p.target]);
-    // PARCO mixes services, collectibles and restaurants on one guide row. Only
-    // supplement dining and homeware counters. Other displays carry their own stock.
+    // A floor can mix a clinic, a cafe and a shop. Only supplement a bare
+    // counter if its individual listing supports those goods.
     const listings = gallery?.floors[0]?.tenants;
+    // Decorative backdrops and reception desks live only in the detached room.
+    // Never load their geometry on a station visit, or pair stock by menu order.
+    const diningHall = storeId === "ikebukuro-parco" && level === "8F";
+    const services = storeId === "lumine-ikebukuro" && level === "10F";
+    if (upper && listings && (diningHall || services)) {
+      const bays = upper.features.flatMap(({ listing, facing, display, point: [x, z] }) => {
+        const category = listings[listing]?.category;
+        return facing && category && display === (diningHall ? "dining" : "neutral")
+          ? [{ x, z, facing, category }] : [];
+      });
+      if (bays.length) {
+        const make = diningHall
+          ? (await import("../../../../stations/ikebukuro/scene/depato/gallery-screen.ts")).galleryScreen
+          : (await import("../../../../stations/ikebukuro/scene/depato/gallery-reception.ts")).galleryReception;
+        checkpoint();
+        const detail = make(THREE, y, bays);
+        holder.add(detail);
+        canvas.dataset.detail = detail.name;
+        canvas.dataset.detailBays = String(bays.length);
+        cleanups.push(() => { detail.removeFromParent(); detail.geometry.dispose(); detail.material.dispose(); });
+      }
+    }
     const stock = seibu ? fronts.filter((_, i) => seibu.features[i]!.display === "dining") : parco ? fronts.filter((_, i) => {
       const f = parco.features[i]!;
+      if (diningHall) return false;
       return f.display === "dining" || /Interior|Daily necessities/u.test(listings![f.listing]!.category ?? "");
-    }) : counters;
+    }) : upper ? fronts.filter((_, i) => upper.features[i]!.display === "dining") : counters;
     const assortment = parco ? (parco.features.some(f => f.display === "dining") ? "restaurants" : "living") : category;
-    const placements = planGoods(stock, seibu ? ["teatray", "menucard"] : goodsFor(assortment), focus, {
+    const placements = planGoods(stock, seibu || (upper && !parco) ? ["teatray", "menucard"] : goodsFor(assortment), focus, {
       maxCounters: low ? 12 : 30, maxItems: low ? 120 : 420,
       accept: queries => scanCounterTops(rendered, queries),
     });
     const single = parco && listings?.length === 1 ? listings[0]!.category : undefined;
-    const goods = single === "Music／CD／DVD" || single === "Musical instrument"
-      ? musicDisplay(fronts[0]!, single === "Musical instrument") : buildGoods(placements, !low, envTarget.texture);
+    const music = single === "Music／CD／DVD" || single === "Musical instrument"
+      ? await import("./storeMusic.ts") : null;
+    checkpoint();
+    const goods = music ? music.musicDisplay(fronts[0]!, single === "Musical instrument")
+      : buildGoods(placements, !low, envTarget.texture);
     holder.add(goods.group);
     cleanups.push(() => goods.dispose());
     const pools = buildContactShadows(counters, y);
@@ -412,7 +485,14 @@ export async function mountStoreInterior(
     // The shoppers' floor crowd, found again whenever the scene can have changed (never per frame).
     let crowd: CrowdNode | null = null;
     const findCrowdNow = () => { crowd = findCrowd(scene); };
-    findCrowdNow();
+    // Shoppers pace the lanes where the gallery close-ups stand, so they step out of the room for those views only.
+    const shoppers = upper && closeups.length ? interior.root.getObjectByName("ikebukuro_crowd") : undefined;
+    const shoppersShown = shoppers?.visible ?? false;
+    const settleShoppers = () => {
+      if (shoppers) shoppers.visible = shoppersShown && current.id !== "display";
+      findCrowdNow();
+    };
+    settleShoppers();
     // One frame owner. Still scene: demand only. Gesture or tween: native rate. Visible crowd: capped ambient rate.
     const mode = (): MotionMode => {
       if (disposed || lost || !width || !height || !host.isConnected || (typeof document !== "undefined" && document.visibilityState === "hidden")) return "off";
@@ -561,19 +641,46 @@ export async function mountStoreInterior(
       canvas.removeEventListener("webglcontextrestored", onRestored);
     });
 
-    // The existing Display button reveals this floor's guide in source order.
+    // A close-up replaces only its own stock. The slot index may differ
+    // from the directory index when a camera has been ruled out.
+    const beautyBays = (upper ?? seibu)?.features.filter(f => f.display === "beauty");
+    const beauty = beautyBays?.length ? await import("../../../../stations/ikebukuro/scene/depato/gallery-beauty.ts") : null;
+    checkpoint();
+    let vignette: { dispose(): void } | null = null;
+    cleanups.push(() => vignette?.dispose());
+    function stockDisplay(index: number) {
+      const listing = displayRows[index] ?? null;
+      selectedCase?.show(listing);
+      vignette?.dispose();
+      vignette = null;
+      const bay = beautyBays?.find(f => f.listing === listing);
+      if (beauty && bay?.facing && visibleDisplay instanceof THREE.InstancedMesh) {
+        const [x, z] = bay.point;
+        vignette = beauty.buildGalleryBeauty(THREE, visibleDisplay, y, { x, z, facing: bay.facing }, bay.listing, envTarget.texture);
+      }
+      // These two meshes were added after the room's first tone pass. Apply
+      // its highlight roll-off to new materials only, once on selection.
+      if ((vignette || selectedCase && listing !== null) && visibleDisplay?.parent) toneKeptMaterials(visibleDisplay.parent);
+      canvas.toggleAttribute("data-beauty", !!vignette);
+    }
+
+    // The Display button reveals the directory entries paired with these poses.
     // The select keeps the published text legible even on a narrow screen.
     const selector = closeups.length ? document.createElement("select") : null;
-    if (selector && listings) {
-      selector.setAttribute("aria-label", `${level} · ${layout.floors[0]!.label.ja} / ${layout.floors[0]!.label.en}`);
+    if (selector) {
+      selector.setAttribute("aria-label", `${level} · ${floor.label.ja} / ${floor.label.en}`);
       Object.assign(selector.style, {
         position: "absolute", left: "50%", transform: "translateX(-50%)", bottom: "calc(96px + env(safe-area-inset-bottom))",
         maxWidth: "calc(100% - 24px)", padding: "8px 12px", fontSize: "16px", color: "var(--ai-ink)",
         background: "#161e23f2", colorScheme: "dark", border: "1px solid var(--ai-line)", borderRadius: "10px", cursor: "pointer",
       });
-      for (const t of listings) selector.add(new Option(t.ja === t.en ? t.ja : `${t.ja} · ${t.en}`));
+      for (const row of displayRows) {
+        const t = floor.tenants[row]!;
+        selector.add(new Option(t.ja === t.en ? t.ja : `${t.ja} · ${t.en}`));
+      }
       selector.hidden = current.id !== "display";
       selector.onchange = () => look("display");
+      if (!selector.hidden) stockDisplay(0);
       host.append(selector);
       cleanups.push(() => selector.remove());
     }
@@ -582,7 +689,9 @@ export async function mountStoreInterior(
       const pose = selector && id === "display" ? closeups[selector.selectedIndex] : byId.get(id);
       if (!pose || disposed) return;
       if (selector) selector.hidden = id !== "display";
+      if (selector) stockDisplay(id === "display" ? selector.selectedIndex : -1);
       current = pose;
+      if (shoppers) settleShoppers();
       canvas.dataset.viewpoint = id;
       aimLights(pose.eye);
       const to = poseView(pose);
@@ -634,51 +743,4 @@ function angleBetween(a: number, b: number) {
   if (d > Math.PI) d -= Math.PI * 2;
   if (d < -Math.PI) d += Math.PI * 2;
   return d;
-}
-
-// P’PARCO's two single-tenant music floors. Free-standing CD browsers and acoustic
-// guitars on the neutral 4 m counter. These props depict categories, not inventory.
-function musicDisplay(counter: CounterBox, instruments: boolean) {
-  const group = new THREE.Group();
-  group.name = instruments ? "parco-instruments" : "parco-records";
-  group.position.set(counter.x, counter.top, counter.z);
-  group.rotation.y = counter.front![0] < 0 ? Math.PI : 0;
-  type Part = [number, number, number, number, number, number, number];
-  const boxes: Part[] = [], discs: Part[] = [];
-  const inks = [0xc04c38, 0x24636e, 0xe6b44b, 0x474966, 0xefe3cb];
-  const count = instruments ? 5 : 9;
-  for (let i = 0; i < count; i++) {
-    const z = (i - (count - 1) / 2) * (instruments ? 0.64 : 0.36);
-    if (instruments) {
-      const wood = [0xc27a39, 0x90422b, 0xe4b96e][i % 3]!;
-      boxes.push([0, 0.02, z, 0.33, 0.04, 0.36, 0x28232a], [-0.09, 0.26, z, 0.035, 0.48, 0.05, 0x28232a]);
-      discs.push([0, 0.216, z, 0.128, 0.352, 0.37, wood], [0, 0.406, z, 0.126, 0.275, 0.288, wood],
-        [0.066, 0.371, z, 0.012, 0.104, 0.104, 0x34251e]);
-      boxes.push([0.034, 0.669, z, 0.058, 0.47, 0.064, 0x432f26], [0.03, 0.961, z, 0.058, 0.132, 0.088, wood],
-        [0.069, 0.206, z, 0.018, 0.037, 0.138, 0x493429]);
-      for (const offset of [-0.018, 0, 0.018]) boxes.push([0.076, 0.55, z + offset, 0.003, 0.68, 0.003, 0xe5d9bc]);
-      for (const h of [0.92, 0.96, 1]) boxes.push([0.03, h, z, 0.017, 0.016, 0.125, 0xe5d9bc]);
-    } else {
-      boxes.push([0, 0.05, z, 0.78, 0.10, 0.345, 0x302e37], [-0.25, 0.27, z, 0.06, 0.34, 0.33, 0x484750]);
-      for (let j = 0; j < 10; j++) boxes.push([0.32 - j * 0.05, 0.20, z, 0.035, 0.20, 0.218, inks[(i + j) % inks.length]!]);
-      boxes.push([-0.20, 0.366, z, 0.04, 0.29, 0.29, inks[(i + 2) % inks.length]!]);
-      discs.push([-0.172, 0.386, z, 0.018, 0.218, 0.218, 0x191b24], [-0.16, 0.386, z, 0.01, 0.076, 0.076, inks[i % inks.length]!]);
-    }
-  }
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.46 });
-  const batch = (shape: THREE.BufferGeometry, parts: Part[]) => {
-    const mesh = new THREE.InstancedMesh(shape, material, parts.length);
-    parts.forEach(([x, y, z, w, h, d, color], i) => {
-      mesh.setMatrixAt(i, new THREE.Matrix4().makeScale(w, h, d).setPosition(x, y, z));
-      mesh.setColorAt(i, new THREE.Color(color));
-    });
-    group.add(mesh);
-    return mesh;
-  };
-  const meshes = [batch(new THREE.BoxGeometry(), boxes), batch(new THREE.CylinderGeometry(0.5, 0.5, 1, 24).rotateZ(Math.PI / 2), discs)];
-  return { group, count, dispose() {
-    group.removeFromParent();
-    for (const mesh of meshes) { mesh.geometry.dispose(); mesh.dispose(); }
-    material.dispose();
-  } };
 }

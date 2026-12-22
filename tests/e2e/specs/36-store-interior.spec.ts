@@ -231,3 +231,77 @@ test("store interior: Seibu access via JR South Gate, no mapped-exit route, atla
 test("store interior: LUMINE Ikebukuro access via JR South Gate, no mapped-exit route @phone", async ({ page }, info) => {
   await gateAccessFlow(page, info, /lumine/i, "button", false);
 });
+
+test("Ikebukuro case selector follows the mounted floor and leaves the station in place @phone", async ({ page }, info) => {
+  await open(page, "/?station=ikebukuro&jump=central&lang=en", info);
+  const before = await snapshot(page);
+  const store = await openAtlas(page, /tobu/i);
+  for (const [level, count] of [["1F", 22], ["B1", 98]] as const) {
+    if (level === "B1") await pickStore(store, /seibu/i);
+    await selectLevel(page, level);
+    await page.locator(".atlas-inside").click();
+    const stage = page.locator('.atlas-interior[data-state="ready"] .atlas-interior-stage');
+    await expect(stage.locator("canvas")).toHaveAttribute("data-level", level, { timeout: 120_000 });
+    await page.locator('.atlas-viewpoint[data-viewpoint="display"]').click();
+    const cases = stage.locator("select");
+    await expect(cases).toBeVisible();
+    await expect(cases.locator("option")).toHaveCount(count);
+    const first = await cases.inputValue();
+    await cases.selectOption({ index: count - 1 });
+    await expect(cases).not.toHaveValue(first);
+    await expect(stage.locator("canvas")).toHaveAttribute("data-viewpoint", "display");
+    await expect.poll(() => noHorizontalOverflow(page)).toBe(true);
+    await page.locator('.atlas-viewpoint[data-viewpoint="aisle"]').click();
+    await expect(cases).toBeHidden();
+    await page.locator(".atlas-inside-close").click();
+    await expect(stage).not.toBeVisible();
+  }
+  const after = await snapshot(page);
+  expect(after.route).toEqual(before.route);
+  expect(after.avatar).toEqual(before.avatar);
+});
+
+test("Ikebukuro upper galleries redraw each restaurant and keep service listings on the right floor @phone", async ({ page }, info) => {
+  await open(page, "/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1", info);
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  const before = await snapshot(page);
+  await page.locator(".central-open").click({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Shopping", exact: true }).click();
+  const tobu = page.locator('.central-picker [data-store="tobu-ikebukuro"]');
+  await tobu.locator("summary").click();
+  await tobu.locator(".cp-atlas").click();
+  const store = page.locator("select.atlas-store");
+  await expect(store).toBeVisible({ timeout: 60_000 });
+  for (const [id, level, detail, count, last] of [
+    ["ikebukuro-parco", "8F", "gallery-screen", 10, "和食・酒 えん"],
+    ["lumine-ikebukuro", "10F", "gallery-reception", 11, "エステティックサロン ソシエ"],
+  ] as const) {
+    await store.selectOption(id);
+    await page.locator(`.atlas-chip[data-level="${level}"]`).first().click();
+    await page.locator(".atlas-inside").click();
+    const stage = page.locator('.atlas-interior[data-state="ready"] .atlas-interior-stage');
+    const canvas = stage.locator("canvas"), selector = stage.locator("select");
+    await expect(canvas).toHaveAttribute("data-level", level, { timeout: 120_000 });
+    await expect(canvas).toHaveAttribute("data-store", id);
+    await expect(canvas).toHaveAttribute("data-detail", detail);
+    await expect(canvas).toHaveAttribute("data-detail-bays", String(count));
+    const frames = async () => Number(await canvas.getAttribute("data-frames"));
+    const aisleFrame = await frames();
+    await page.locator('.atlas-viewpoint[data-viewpoint="display"]').click();
+    await expect.poll(frames).toBeGreaterThan(aisleFrame);
+    await expect(selector.locator("option")).toHaveCount(count);
+    for (let index = 1; index < count; index++) {
+      const frame = await frames();
+      await selector.selectOption({ index });
+      await expect.poll(frames).toBeGreaterThan(frame);
+    }
+    await expect(selector).toHaveValue(last);
+    await expect.poll(() => noHorizontalOverflow(page)).toBe(true);
+    await page.locator('.atlas-viewpoint[data-viewpoint="aisle"]').click();
+    await expect(selector).toBeHidden();
+    await page.locator(".atlas-inside-close").click();
+    await expect(stage).not.toBeVisible();
+  }
+  expect(await snapshot(page)).toEqual(before);
+  expect(diag.get(page)!.pageErrors).toEqual([]);
+});

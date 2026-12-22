@@ -33,7 +33,11 @@ it("offers only the six complete main-building rows in the opted-in preview and 
   expect(preview.directoryFloors).toEqual(ordinary.directoryFloors);
   const annex = preview.directoryFloors!.filter(f => f.source === source + "/annex-bookstore" && levels.includes(f.level));
   expect(annex.map(f => f.level)).toEqual(levels.slice(0, 5));
-  for (const f of annex) expect(f).toMatchObject({ coverage: "unknown", tenants: [] });
+  expect(annex[0]).toMatchObject({ coverage: "partial", read: "2026-12-23" });
+  expect(annex[0]!.tenants).toEqual([
+    { ja: "無印良品", en: "MUJI" }, { ja: "同仁堂薬局", en: "DOJINDO-PHARMACY" }, { ja: "免税手続きのご案内", en: "TAX REFUND COUNTER" },
+  ]);
+  for (const f of annex.slice(1)) expect(f).toMatchObject({ coverage: "unknown", tenants: [] });
   expect(await loadExhibitPlan("ikebukuro", station.bundle, id, "2F")).toBeNull();
   for (const level of ["B2", "B1", "1F", "8F", "9F", "RF", "2f"]) expect(upperGalleryPlan(id, level)).toBeNull();
 
