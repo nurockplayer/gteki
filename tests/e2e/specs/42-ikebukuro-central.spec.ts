@@ -338,22 +338,19 @@ async function sweepOnwardWalks(page: Page, choose: Locator) {
   expect(result.pairs).toBe(ids.size * (ids.size - 1));
 }
 
-test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP and the East Exit hall @phone", async ({ page }, info) => {
-  const { diagnostics, choose, action, origin } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high");
-  await test.step("Sweep enabled stops and return to Trains without moving", async () => {
-    await sweepOnwardWalks(page, choose);
-    expect(await hooks.avatar(page)).toEqual(origin);
-  });
-  const onward = async (text: string) => {
-    for (let i = 0; i < 14 && await action.textContent() !== text; i++) await hooks.simulate(page, 10);
+// Keep the 140 s walk budget for each leg. Only draw at batch boundaries
+// when there is no intermediate assertion on the SwiftShader frame.
+function waitForArrival(page: Page, action: Locator) {
+  return async (text: string) => {
+    for (let t = 0; t < 140 && await action.textContent() !== text; t += 35) await hooks.simulate(page, 35);
     await expect(action).toHaveText(text);
   };
+}
+
+test("ikebukuro: Central Passage West Gate approach to Hope Center and back to JR @phone", async ({ page }, info) => {
+  const { diagnostics, choose, action, origin } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high");
   const train = choose.locator(".cp-train-find input");
-  await train.fill("Platform 13");
-  await expect(choose.locator("[data-line]")).toHaveCount(0);
-  await train.press("Enter");
-  await expect(choose.locator(".cp-try").first()).toBeFocused();
-  await expect(train).toHaveValue("Platform 13");
+  const onward = waitForArrival(page, action);
   await train.fill("中央通路西改札");
   await expect(choose.locator('[data-line="M25"]')).toBeVisible();
   await expect(choose.locator("[data-stop]")).toHaveAttribute("data-stop", "b1:c_w");
@@ -388,6 +385,25 @@ test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP an
   await choose.getByRole("button", { name: "Trains", exact: true }).click();
   await train.fill("中央通路東改札");
   await expect(choose.locator("[data-stop]")).toHaveCount(0);
+  expect(diagnostics.pageErrors).toEqual([]);
+});
+
+test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP and the East Exit hall @phone", async ({ page }, info) => {
+  const { diagnostics, choose, action, origin } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high");
+  await test.step("Sweep enabled stops and return to Trains without moving", async () => {
+    await sweepOnwardWalks(page, choose);
+    expect(await hooks.avatar(page)).toEqual(origin);
+  });
+  const onward = waitForArrival(page, action);
+  const train = choose.locator(".cp-train-find input");
+  await train.fill("Platform 13");
+  await expect(choose.locator("[data-line]")).toHaveCount(0);
+  await train.press("Enter");
+  await expect(choose.locator(".cp-try").first()).toBeFocused();
+  await expect(train).toHaveValue("Platform 13");
+  await train.fill("中央通路西改札");
+  await expect(choose.locator('[data-line="M25"]')).toBeVisible();
+  await expect(choose.locator("[data-stop]")).toHaveAttribute("data-stop", "b1:c_w");
   await train.fill("Central Gate 1");
   await expect(choose.locator('[data-line="TJ01"] .cp-match')).toContainText("中央1改札口");
   await expect(choose.locator('[data-stop="b1:c_w"]')).toHaveCount(0);
