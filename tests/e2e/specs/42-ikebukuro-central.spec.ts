@@ -602,6 +602,10 @@ test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall
 // A fresh load exercises the opening shortcut and gives the free walk its own
 // timeout, independent of the exhaustive pair sweep on software-rendered CI.
 test("ikebukuro: through the B1 west entrance to Fountain Plaza and back @phone", async ({ page }, info) => {
+  // Desktop SwiftShader reached the final return leg at the four-minute
+  // limit. Allow one more minute of wall time for this continuous trip only.
+  // Keep the 60 Hz sampling, travel budgets and both lift rides unchanged.
+  if (process.env.CI && !info.project.use.isMobile) test.setTimeout(300_000);
   const { diagnostics, action } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high", "guide");
   const next = page.locator(".exit35-onward");
   const onward = async (label: string) => {

@@ -414,6 +414,8 @@ export async function mountStoreInterior(
         checkpoint();
         const detail = make(THREE, y, bays);
         holder.add(detail);
+        canvas.dataset.detail = detail.name;
+        canvas.dataset.detailBays = String(bays.length);
         cleanups.push(() => { detail.removeFromParent(); detail.geometry.dispose(); detail.material.dispose(); });
       }
     }
