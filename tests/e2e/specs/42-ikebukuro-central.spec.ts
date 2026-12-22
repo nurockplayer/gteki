@@ -46,11 +46,14 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await expect(choose.locator("[data-stop]")).toHaveCount(0);
   expect(await hooks.avatar(page)).toEqual(origin);
   await choose.getByRole("button", { name: "B1 halls" }).click();
-  const westIds = ["b1:c_w", "b1:w_cj", "b1:w_13j", "b1:w_w"];
+  const westIds = ["b1:n_west", "b1:c_w", "b1:w_cj", "b1:w_13j", "b1:w_w"];
   for (const id of westIds) await expect(choose.locator(`.cp-hall[data-stop="${id}"]`)).toHaveCount(1);
   await expect(choose.locator(".cp-hall[data-stop]" + westIds.map(id => `:not([data-stop="${id}"])`).join(""))).toHaveCount(24);
-  await expect(choose.locator(".cp-hall[data-stop]")).toHaveCount(28);
+  await expect(choose.locator(".cp-hall[data-stop]")).toHaveCount(29);
   const passage = choose.locator(".cp-passage-find");
+  await passage.fill("あっぷる");
+  await expect(choose.locator(".cp-hall")).toHaveCount(1);
+  await expect(choose.locator('[data-stop="b1:n_west"]')).toContainText("North Passage end");
   await passage.fill("おれんじ");
   await expect(choose.locator(".cp-hall")).toHaveCount(2);
   await expect(choose.locator('[data-stop="b1:or_s"]')).toContainText("South Passage end");
@@ -300,7 +303,7 @@ async function sweepOnwardWalks(page: Page, choose: Locator) {
       buttons => buttons.map(b => b.getAttribute("data-stop")!));
     for (const id of offered) ids.add(id);
   }
-  expect(ids.size).toBe(67);
+  expect(ids.size).toBe(68);
   const result = await page.evaluate(stops => {
     const api = (window as any).__gteki, probe = api.scanProbe();
     // The incoming grounded height, direction and target all matter. Cache

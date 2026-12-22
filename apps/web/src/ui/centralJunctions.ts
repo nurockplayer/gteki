@@ -29,6 +29,10 @@ const orange = new Map([
 type Link = readonly [from: string, to: string, sources: readonly string[]];
 type West = { ja: string; en: string; links: readonly Link[]; foot?: { poi: string; node: string } };
 const west = new Map<string, West>([
+  // Toshima's underground map names Apple Road. The endpoint is the surveyed
+  // junction with the North Passage, not an assumed store door or gate.
+  ["n_west", { ja: "アップルロード・北通路側", en: "Apple Road · North Passage end",
+    links: [["n_west", "c_w", [guide]], ["n_jr", "n_west", [guide]], ["n_west", "n_20", [guide]]] }],
   ["c_w", { ja: "中央通路・西側", en: "Central Passage · west side",
     links: [["c_w", "or_n", [guide, yardmap]], ["c_w", "w_c", [guide]]] }],
   ["w_cj", { ja: "西口（地下）・南側の分岐", en: "West Exit hall · south junction",

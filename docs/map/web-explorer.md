@@ -5,6 +5,8 @@ updated: 2026-11-08 JST
 ---
 # Web explorer (3D station view)
 
+Apple Road (2026-12-23 JST). `astraDressers.ts` loads the preview finish by tier. `astraIkebukuroVault.ts` fits the desktop arches, shopfronts and `astraIkebukuroGallery.ts` windows. `stations/ikebukuro/scene/north-link-people.ts` shares the crowd clock. `astraIkebukuroLinkLow.ts` keeps the phone lining in one batch below the station ceiling.
+
 Ikebukuro B1 (2026-12-22 JST). `apps/web/src/explorer/centralFootprints.ts` renders up to 40 paw prints in one batch on the recent walked samples. The overlay has no walkable or raycast surface.
 
 Ikebukuro preview barriers (2026-12-22 JST). `stations/ikebukuro/scene/fences.ts` uses the same bilingual plaques and panel layout in both views. The preview keeps its hatched top stripe. The fence collision mesh and rail offsets are unchanged.

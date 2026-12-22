@@ -1859,7 +1859,7 @@ export class Explorer {
     const navmeshPaths = station.scene?.navmeshPaths?.().catch((err) => { console.warn("[gteki] navmesh paths failed to load", err); return null; }) ?? Promise.resolve(null);
     // The station's own Astra dresser code (Ikebukuro's) loads alongside too; the first skin pass below needs it.
     const dressers = this.astraSkin && (station.key === "shinjuku" || station.key === "ikebukuro")
-      ? loadAstraDressers(station.key, station.bundle.nodes.some((n) => n.id.startsWith("depato-"))).catch((err) => { console.warn("[gteki] Astra dressers failed to load", err); })
+      ? loadAstraDressers(station.key, station.bundle.nodes.some((n) => n.id.startsWith("depato-")), this.previewNext ? this.quality : undefined).catch((err) => { console.warn("[gteki] Astra dressers failed to load", err); })
       : null;
     let built: StationScene | null = null;
     let sceneError: string | null = null;
@@ -4257,7 +4257,7 @@ export class Explorer {
     this.sectionFixtureCache = null;
     try {
       if (skinned.length && (station === "shinjuku" || station === "ikebukuro")) {
-        this.astraRestore.push(...runAstraDressers({ root, camera: this.camera, station, search: location.search, highQuality: this.qualityLevel !== "low" }));
+        this.astraRestore.push(...runAstraDressers({ root, camera: this.camera, station, search: location.search, previewNext: this.previewNext, highQuality: this.qualityLevel !== "low" }));
       }
       if (first) {
         this.astraState = new AstraSkin({ day: station === "ikebukuro", ...astraStationFrame(this.station.bundle) });

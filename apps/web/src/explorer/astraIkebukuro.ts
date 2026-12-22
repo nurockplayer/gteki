@@ -17,6 +17,7 @@ import {
 } from "./astraKit.ts";
 import { ORANGE_ROAD, orangeCoords, orangeCut, orangeFade, orangeRect, orangeStone, orangeWash, type StoneField } from "./astraIkebukuroOrange.ts";
 import { dressWestSpill } from "./astraIkebukuroWest.ts";
+import type { vaultCut } from "./astraIkebukuroVault.ts";
 import { capSkirt, kitColumnFeet, pierEnamel, PIER, type PierEnamel } from "./astraIkebukuroPier.ts";
 
 /** The hall runs 20° off east (central-look.ts alongX/alongY), i.e. (cos 20°, sin 20°) in renderer x/z. */
@@ -728,7 +729,7 @@ function overlay(positions: number[], material: THREE.Material, name: string, re
 }
 
 /** Dress Ikebukuro Central B1 and the East concourse. Returns a disposer that restores every material and fixture and removes what it added. */
-export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera, search: string, highQuality: boolean): (() => void) | null {
+export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera, search: string, highQuality: boolean, cutVault?: typeof vaultCut): (() => void) | null {
   const byRole = new Map<string, THREE.Mesh>();
   for (const child of root.children) child.traverse((o) => {
     const role = o.userData.gteki_role as string | undefined;
@@ -782,7 +783,8 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   const hallsFade = { glsl: unionFadeGLSL(halls), uniforms: {} };
   const hallStone = b1HallTriangles(floor, "floor").flat();
   if (hallStone.length) {
-    const material = stoneTint(cut(hallsFade), gain, null, null);
+    // Desktop: the vaulted North Link lays its own terrazzo (astraIkebukuroVault.ts), so the stone hands over to it.
+    const material = stoneTint(cutVault ? cutVault(cut(hallsFade)) : cut(hallsFade), gain, null, null);
     owned.push(material);
     const stone = overlay(hallStone, material, "astra-ikb-stone", 0.9);
     root.attach(stone);

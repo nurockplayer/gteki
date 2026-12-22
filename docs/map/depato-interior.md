@@ -5,6 +5,8 @@ updated: 2026-11-23 JST
 ---
 # Department-store interior preview
 
+Counter close-ups (2026-12-23 JST). `tobu-jewels.ts` and `seibu-patisserie.ts` dress matching 1F and B1 cases respectively. `apps/web/src/explorer/storeInterior.ts` pairs each safe camera with its own directory row. On phones, `phone-case.ts` dresses just the selected case inside the separate viewer.
+
 ## Central 2 shopping directory · 2026-12-21 JST
 
 The next preview adds 20 detached rooms, with 238 guide listings. `stations/ikebukuro/scene/depato/upper-gallery.ts` uses the complete main building rows for Seibu 2F–7F and the two PARCO guides for 2F–8F. Both the source URL and the wing label must distinguish Seibu’s annex. Its repeated levels stay in the directory. PARCO M2F lacks a measured mezzanine and Esola 9F has partial coverage. The guide snapshot is dated, and layouts, fixture choices and heights are estimates.

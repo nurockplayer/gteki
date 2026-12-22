@@ -8,6 +8,7 @@ import { buildRetailShoppers, colliderBoxes, boxOf, inBox, retailReservations, r
 import { depatoDirectories, depatoFrontages, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
+import { buildSeibuPatisserie, clearCaseBlocks } from "./seibu-patisserie.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
 
@@ -543,6 +544,16 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const menuPanels = newoman || (plan.input.store.id === "esola-ikebukuro" && l.floor.level === "1F");
         const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.aisleEnd?[]:l.figures,lumine,l.seating,menuPanels,l.aisleEnd);
         retain(display.geometry);materials.push(display.material);display.name=`retail-display-${l.floor.level}`;group.add(display);
+        if(phone&&plan.input.store.id==="seibu-ikebukuro"&&l.floor.level==="B1"){
+          display.userData.phoneCases={counters:l.counters,seibu:{rows:plan.input.slotOrders?.B1?.rows??[],width:l.counterWidth}};
+        }
+        // Seibu B1's cases carry sculpted sweets by the guide's category and row (seibu-patisserie.ts), off the phone tier.
+        const sweets=!phone&&plan.input.store.id==="seibu-ikebukuro"&&l.floor.level==="B1"
+          ?buildSeibuPatisserie(THREE,l.floor.level,l.floor.tenants,plan.input.slotOrders?.B1?.rows??[],l.y,l.counterWidth,l.counters,envMap):null;
+        if(sweets){
+          clearCaseBlocks(THREE,display,l.y,sweets.bays);
+          for(const mesh of sweets.meshes){retain(mesh.geometry);materials.push(mesh.material);group.add(mesh);}
+        }
       }
       if(l.aisleEnd)for(const [x,z] of l.figures){
         const figure=new THREE.Group();figure.name=`retail-mannequin-${l.floor.level}`;

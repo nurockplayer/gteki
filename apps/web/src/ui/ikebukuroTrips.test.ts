@@ -142,7 +142,7 @@ it("rejects a different B1 junction, floor, location, paid side or unrelated are
 
 it("lets the walker stop inside B1 before every mapped upper exit and cross Orange Road both ways", () => {
   const stops = centralJunctions(base, bundle);
-  expect(stops).toHaveLength(22);
+  expect(stops).toHaveLength(23);
   expect(stops.flatMap(s => s.codes).sort()).toEqual(exits.filter(e => e.stop?.exit === "top").map(e => e.code).sort());
   for (const { poiId, codes } of stops) {
     const node = poiId.slice(3);
@@ -159,6 +159,9 @@ it("lets the walker stop inside B1 before every mapped upper exit and cross Oran
     }
   }
   for (const back of [false,true]) {
+    const apple = plan("b1:n_west", back)!;
+    expect(apple.route.steps.map(s => s.edgeId)).toContain("n_west__c_w");
+    expect(apple.route.steps.every(s => s.mode === "walk")).toBe(true);
     const trip = planCentralWalk(bundle, router, profile, "b1:or_s", back, scene, "b1:or_n")!;
     expect(trip.route.steps.map(s => s.edgeId)).toEqual(["or_s__or_n"]);
     const detour = planCentralWalk(bundle, router, { ...profile, extraClosedEdgeIds: ["or_s__or_n"] }, "b1:or_s", back, scene, "b1:or_n");
@@ -347,7 +350,7 @@ it("routes between arrivals in both directions without a fare shortcut or a deto
     ...centralJunctions(base, bundle).map(h => h.poiId),
     ...exits.flatMap(e => e.stop ? [e.stop.poiId] : []), ...lines.flatMap(l => l.approaches.map(a => a.poiId)),
     ...faces.flatMap(f => f.poiId ? [f.poiId] : [])])];
-  expect(ids).toHaveLength(67);
+  expect(ids).toHaveLength(68);
   const jr = (id: string) => id.startsWith("jr-platform-");
   const starts = new Map<string, number[]>();
   for (const a of ids) for (const b of ids) {

@@ -13,7 +13,7 @@ const parsed = parseStationFiles(manifest, graph, pois, tenants);
 if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
 const base = parsed.bundle, live = await previewBundle(base);
 
-const westStops = ["b1:c_w", "b1:w_cj", "b1:w_13j", "b1:w_w"];
+const westStops = ["b1:n_west", "b1:c_w", "b1:w_cj", "b1:w_13j", "b1:w_w"];
 type Edge = StationBundle["edges"][number];
 type Node = StationBundle["nodes"][number];
 const edge = (b: StationBundle, id: string, f: (e: Edge) => Edge) =>
@@ -26,8 +26,11 @@ const without = (hidden: string[]) => shown.filter(id => !hidden.includes(id));
 const dropSource = (source: string) => (e: Edge) =>
   ({ ...e, accessEvidence: { ...e.accessEvidence!, sourceIds: e.accessEvidence!.sourceIds.filter(s => s !== source) } });
 
-// Which of the four stops rely on each public walk edge.
+// Which of the five stops rely on each public walk edge.
 const links: [string, string[]][] = [
+  ["n_west__c_w", ["b1:n_west"]],
+  ["n_jr__n_west", ["b1:n_west"]],
+  ["n_west__n_20", ["b1:n_west"]],
   ["c_w__or_n", ["b1:c_w"]],
   ["c_w__w_c", ["b1:c_w"]],
   ["w_c__w_cj", ["b1:w_cj"]],
@@ -39,15 +42,15 @@ const links: [string, string[]][] = [
 ];
 
 describe("west B1 junction stops", () => {
-  it("lists the four neutral stops on the measured anchors in both bundles", () => {
+  it("lists the five neutral stops on the measured anchors in both bundles", () => {
     const stops = centralJunctions(base, live).filter(s => westStops.includes(s.poiId));
     expect(stops.map(s => s.poiId)).toEqual(westStops);
     expect(stops.map(s => s.label.en)).toEqual([
-      "Central Passage · west side", "West Exit hall · south junction",
+      "Apple Road · North Passage end", "Central Passage · west side", "West Exit hall · south junction",
       "West Exit hall · junction for Exit 13", "West Exit hall · west side",
     ]);
     expect(stops.map(s => s.label.ja)).toEqual([
-      "中央通路・西側", "西口（地下）・南側の分岐", "西口（地下）・13番出口方面の分岐", "西口（地下）・西側",
+      "アップルロード・北通路側", "中央通路・西側", "西口（地下）・南側の分岐", "西口（地下）・13番出口方面の分岐", "西口（地下）・西側",
     ]);
     for (const stop of stops) {
       expect(stop).toMatchObject({ hall: true, codes: [] });
@@ -102,7 +105,10 @@ describe("west B1 junction stops", () => {
   it("hides a stop when any adjacent anchor moves, changes floor or kind in either bundle", () => {
     const anchors: [string, string[]][] = [
       ["or_n", ["b1:or_n", "b1:or_s", "b1:c_w"]],
-      ["c_w", ["b1:c_w"]],
+      ["c_w", ["b1:c_w", "b1:n_west"]],
+      ["n_west", ["b1:n_west"]],
+      ["n_jr", ["b1:n_west"]],
+      ["n_20", ["b1:n_west"]],
       ["w_c", ["b1:c_w", "b1:w_cj"]],
       ["sw_h", ["b1:w_cj"]],
       ["w_cj", ["b1:w_cj", "b1:w_13j"]],

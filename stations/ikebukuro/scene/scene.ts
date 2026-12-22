@@ -1212,6 +1212,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const low = ctx.quality === "low";
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
   // Kit finish packs (scene/finishes.json, empty today): a role without one keeps its procedural texture.
+  const northCast = ctx.previewNext && !low ? import("./north-link-people.ts").catch(error => {
+    console.warn("[ikebukuro] North Link crowd unavailable", error);
+    return null;
+  }) : null;
   const finishes = await loadFinishPacks(THREE, ctx, finishManifest as FinishManifest, low);
   const mats = createMaterials(THREE, low, finishes.packs, ctx.previewNext);
   if (ctx.previewNext) {
@@ -1531,8 +1535,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const gateIds = (graph as { nodes: { id: string; kind?: string }[] }).nodes.filter((n) => n.kind === "ticket_gate").map((n) => n.id);
   const crowdBand = currentTimeBand(globalThis.location?.search, new Date());
   const crowdContact = crowdContactShadow(ctx.renderer);
+  // Apple Road, B1: decorative walkers with bodies of their own (high tier preview only).
+  const linkPeople = baked ? (await northCast)?.northLinkPeople(THREE, crowdBand) : null;
   const crowd = buildCrowd(THREE, (graph as { edges: Parameters<typeof buildCrowd>[1] }).edges, toRenderer, low ? 56 : 150, env, (crowdLanes as { lanes: Record<string, Lane> }).lanes, crowdBand, gateIds,
-    crowdContact, undefined, undefined, undefined, undefined, undefined, centralArrivals(globalThis.location?.search, ctx.previewNext, crowdBand, low));
+    crowdContact, linkPeople?.dressing,
+    undefined, undefined, undefined, undefined, centralArrivals(globalThis.location?.search, ctx.previewNext, crowdBand, low));
+  if (linkPeople) crowd.group.add(linkPeople.mesh);
   root.add(crowd.group);
 
   let zone: AcousticZone = "passage";
@@ -1743,6 +1751,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         contextRoadMaterial?.dispose();
       }
       crowd.dispose();
+      linkPeople?.dispose();
       crowdContact?.geometry.dispose();
       crowdContact?.material.map?.dispose();
       crowdContact?.material.dispose();

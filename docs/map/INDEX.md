@@ -13,6 +13,8 @@ Read this first, then open the note for your area, then open exactly the files a
 
 ## Areas
 
+- Ikebukuro Apple Road, Tobu 1F and Seibu B1 displays (2026-12-23 JST) · [[web-ui]], [[web-explorer]], [[depato-interior]]
+
 - Ikebukuro Central 2 round trips, B1 junctions, trains and shopping (2026-12-22 JST) · `docs/qa/ikebukuro-delivery.md`, `apps/web/src/ui/centralPicker.ts`, `apps/web/src/ui/centralWalk.ts` · [[web-ui]], [[ikebukuro-rail]], [[depato-interior]]
 
 One line per area: what it owns · where it lives · its note. "no note yet" means the owning lead hasn't written one.

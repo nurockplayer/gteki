@@ -231,3 +231,32 @@ test("store interior: Seibu access via JR South Gate, no mapped-exit route, atla
 test("store interior: LUMINE Ikebukuro access via JR South Gate, no mapped-exit route @phone", async ({ page }, info) => {
   await gateAccessFlow(page, info, /lumine/i, "button", false);
 });
+
+test("Ikebukuro case selector follows the mounted floor and leaves the station in place @phone", async ({ page }, info) => {
+  await open(page, "/?station=ikebukuro&jump=central&lang=en", info);
+  const before = await snapshot(page);
+  const store = await openAtlas(page, /tobu/i);
+  for (const [level, count] of [["1F", 22], ["B1", 98]] as const) {
+    if (level === "B1") await pickStore(store, /seibu/i);
+    await selectLevel(page, level);
+    await page.locator(".atlas-inside").click();
+    const stage = page.locator('.atlas-interior[data-state="ready"] .atlas-interior-stage');
+    await expect(stage.locator("canvas")).toHaveAttribute("data-level", level, { timeout: 120_000 });
+    await page.locator('.atlas-viewpoint[data-viewpoint="display"]').click();
+    const cases = stage.locator("select");
+    await expect(cases).toBeVisible();
+    await expect(cases.locator("option")).toHaveCount(count);
+    const first = await cases.inputValue();
+    await cases.selectOption({ index: count - 1 });
+    await expect(cases).not.toHaveValue(first);
+    await expect(stage.locator("canvas")).toHaveAttribute("data-viewpoint", "display");
+    await expect.poll(() => noHorizontalOverflow(page)).toBe(true);
+    await page.locator('.atlas-viewpoint[data-viewpoint="aisle"]').click();
+    await expect(cases).toBeHidden();
+    await page.locator(".atlas-inside-close").click();
+    await expect(stage).not.toBeVisible();
+  }
+  const after = await snapshot(page);
+  expect(after.route).toEqual(before.route);
+  expect(after.avatar).toEqual(before.avatar);
+});

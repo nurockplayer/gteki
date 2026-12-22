@@ -334,6 +334,48 @@ export async function mountStoreInterior(
       }
       return { id: "display", eye, target: [x, y + 1.42, z], fov: 55, score: 0 };
     }) : [];
+    // Only frame a showcase that the room actually built. The directory includes
+    // service desks, blank slots and annex rows that have no such camera.
+    const floor = layout.floors.find(f => f.level === level)!;
+    const displayListings = seibu ? [...floor.tenants] : [];
+    const jewels = interior.root.getObjectByName(`tobu-jewels-${level}`)?.userData.tobuJewels;
+    const sweets = interior.root.getObjectByName(`seibu-patisserie-${level}`)?.userData.seibuPatisserie;
+    // Only the separate phone inspector loads a single detailed case. The
+    // station keeps its original low-tier batches and pays no per-frame cost.
+    const cases = display?.userData.phoneCases;
+    const phoneListings: number[] = [];
+    let selectedCase: ReturnType<typeof import("../../../../stations/ikebukuro/scene/depato/phone-case.ts").phoneCase> | undefined;
+    if (low && !exhibit && cases && display instanceof THREE.InstancedMesh) {
+      const { phoneCase } = await import("../../../../stations/ikebukuro/scene/depato/phone-case.ts");
+      checkpoint();
+      const visible = interior.root.getObjectByName(`astra-depato-display-${level}`) ?? display;
+      if (visible instanceof THREE.InstancedMesh) {
+        selectedCase = phoneCase(THREE, visible, floor.tenants, y, cases.counters, envTarget.texture, cases.seibu);
+        cleanups.push(selectedCase.dispose);
+      }
+    }
+    const stockViews = jewels ?? sweets ?? selectedCase;
+    if (!exhibit && stockViews) {
+      const jewelry = storeId === "tobu-ikebukuro";
+      const bays: { x: number; z: number; facing: number; listing: number }[] = stockViews.bays;
+      for (const { x, z, facing, listing } of bays) {
+        const tenant = floor.tenants[listing];
+        if (!tenant) continue;
+        // Stand outside the case on the shopper side. Reject a void, another
+        // fixture in front or a viewpoint backed into a parallel counter.
+        for (const distance of [1.95, 1.65, 1.35]) {
+          const ex = x + facing * distance;
+          const eye: Vec3 = [ex, y + EYE_HEIGHT, z];
+          if (probe.floorAt(ex, z, y) === null ||
+              probe.distance(eye, [-facing, 0, 0], distance) < distance - .6 ||
+              probe.distance([ex, y + .6, z], [facing, 0, 0], .35) < .35) continue;
+          closeups.push({ id: "display", eye, target: [x, y + (jewelry ? 1.32 : .76), z], fov: jewelry ? 46 : 38, score: 0 });
+          displayListings.push(tenant);
+          phoneListings.push(listing);
+          break;
+        }
+      }
+    }
     if (closeups.length) {
       const index = poses.findIndex(p => p.id === "display");
       if (index < 0) poses.push(closeups[0]!);
@@ -343,7 +385,7 @@ export async function mountStoreInterior(
     const byId = new Map(poses.map(p => [p.id, p] as const));
 
     // Goods on bare counter tops near what the viewpoints show, and soft pools under the counters.
-    const category = layout.floors.find(f => f.level === level)?.category ?? "";
+    const category = floor.category ?? "";
     const rendered: THREE.Mesh[] = [];
     interior.root.traverse(obj => { if (obj instanceof THREE.Mesh && !(obj instanceof THREE.SkinnedMesh) && visibleChain(obj)) rendered.push(obj); });
     const focus: Vec3[] = poses.flatMap(p => [p.eye, p.target]);
@@ -561,19 +603,20 @@ export async function mountStoreInterior(
       canvas.removeEventListener("webglcontextrestored", onRestored);
     });
 
-    // The existing Display button reveals this floor's guide in source order.
+    // The Display button reveals the directory entries paired with these poses.
     // The select keeps the published text legible even on a narrow screen.
     const selector = closeups.length ? document.createElement("select") : null;
-    if (selector && listings) {
-      selector.setAttribute("aria-label", `${level} · ${layout.floors[0]!.label.ja} / ${layout.floors[0]!.label.en}`);
+    if (selector) {
+      selector.setAttribute("aria-label", `${level} · ${floor.label.ja} / ${floor.label.en}`);
       Object.assign(selector.style, {
         position: "absolute", left: "50%", transform: "translateX(-50%)", bottom: "calc(96px + env(safe-area-inset-bottom))",
         maxWidth: "calc(100% - 24px)", padding: "8px 12px", fontSize: "16px", color: "var(--ai-ink)",
         background: "#161e23f2", colorScheme: "dark", border: "1px solid var(--ai-line)", borderRadius: "10px", cursor: "pointer",
       });
-      for (const t of listings) selector.add(new Option(t.ja === t.en ? t.ja : `${t.ja} · ${t.en}`));
+      for (const t of displayListings) selector.add(new Option(t.ja === t.en ? t.ja : `${t.ja} · ${t.en}`));
       selector.hidden = current.id !== "display";
       selector.onchange = () => look("display");
+      if (!selector.hidden) selectedCase?.show(phoneListings[0] ?? null);
       host.append(selector);
       cleanups.push(() => selector.remove());
     }
@@ -582,6 +625,7 @@ export async function mountStoreInterior(
       const pose = selector && id === "display" ? closeups[selector.selectedIndex] : byId.get(id);
       if (!pose || disposed) return;
       if (selector) selector.hidden = id !== "display";
+      selectedCase?.show(selector && id === "display" ? phoneListings[selector.selectedIndex] ?? null : null);
       current = pose;
       canvas.dataset.viewpoint = id;
       aimLights(pose.eye);

@@ -1,6 +1,12 @@
 # Ikebukuro delivery
 
-Updated 2026-12-22 JST. Begin at `?station=ikebukuro&next=1&lang=en`. Maintain one playable journey through Central 2 across changes. The standard station and the opt-in illustration have separate access rules.
+Updated 2026-12-23 JST. Begin at `?station=ikebukuro&next=1&lang=en`. Maintain one playable journey through Central 2 across changes. The standard station and the opt-in illustration have separate access rules.
+
+## Apple Road and department stores · 2026-12-23 JST
+
+From outside JR Central 2, choose B1 halls → Apple Road · North Passage end. Follow the 142 m preview to the junction and return to Central 2. The [Toshima underground map](https://www.city.toshima.lg.jp/documents/55769/1_toshimafun_ja.pdf) supplies the passage name. The destination uses the existing public B1 junction at `n_west`. Keep the three adjoining links open in both bundles or withhold the choice. The length is the model path. The vaulted stretch follows the station geometry. Display cases, pictures, colours and passers-by are interpretations. They establish no shops, doors or opening hours.
+
+Open Shopping → Floor guide & interiors → Look inside → Display. Select a different case, look around, return to Aisle and close the guide. Check [Tobu 1F](https://www.tobu-dept.jp/ikebukuro/search/floor/1F) and [Seibu B1](https://www.sogo-seibu.jp/ikebukuro/floor-guide) separately. Only listings with matching cases get a close-up. The directories inform the categories. Neither the merchandise nor the counter positions are verified against current store displays. No choice here moves the station avatar.
 
 ## Work in parallel
 
@@ -92,7 +98,7 @@ The entrance at renderer (255, 17) and the stop at (480.53, −56.51) are cuts a
 
 From any reached stop, choose the next destination. The new leg starts at the current feet. The reverse action returns to the preceding stop, and B1 halls offers a direct route back to the Central 2 opening. The same choice is available after closing a shop guide. This tracks the simulated walker only.
 
-Check the opening, six public halls, two ends of Orange Road, 16 B1 exit junctions, four west passage points, four JR gate approaches, 26 stair endpoints and eight JR platform faces in both directions. With the default preview profile this gives 67 distinct stops and 4,422 ordered trips per quality tier. Count both transfer directions at the same west passage point. Keep the printed [ISP access instructions](https://www.web-isp.co.jp/access/) separate from the 3D route. They describe a turn after descending stair 36. A visitor arriving along B1 faces a different direction, so use the overhead mall sign as the landmark and stop at the stair foot (2026-12-21 JST).
+Check the opening, six public halls, two ends of Orange Road, 16 B1 exit junctions, five west passage points, four JR gate approaches, 26 stair endpoints and eight JR platform faces in both directions. With the default preview profile this gives 68 distinct stops and 4,556 ordered trips per quality tier. Count both transfer directions at the same west passage point. Keep the printed [ISP access instructions](https://www.web-isp.co.jp/access/) separate from the 3D route. They describe a turn after descending stair 36. A visitor arriving along B1 faces a different direction, so use the overhead mall sign as the landmark and stop at the stair foot (2026-12-21 JST).
 
 On B1 (2026-12-22 JST), search Trains for M25 or TJ01. The [Toshima plan, page 2](https://www.city.toshima.lg.jp/documents/17300/undergroundmap_202201.pdf#page=2) places the Marunouchi Central Passage West Gate beside Tobu Central Gate 2. Both walks stop at the existing public junction `c_w`. Compare the [Tokyo Metro map](https://www.tokyometro.jp/station/ikebukuro/yardmap/index_print.html) and [Tobu station guide](https://www.tobu.co.jp/railway/guide/station/info/7105.html) to the Japanese sign names. Neither opening nor the paid paths are measured. Check that the other line shows the current position here. Choose Shopping and Hope Center, follow the [mall's westward approach](https://tobuhopecenter.jp/info/access/) to the West Exit hall, then reverse. The directory, food hall and platform models do not establish doors, floor changes or fare access.
 
