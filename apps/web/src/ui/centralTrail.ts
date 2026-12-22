@@ -39,6 +39,7 @@ export class CentralTrail {
   /** Metres on foot since the newest crumb, so doubling back still leaves a crumb near the tip. */
   private walked = 0;
 
+  get active() { return this.home !== undefined; }
   get length() { return this.crumbs.length; }
 
   sample(index: number): Readonly<Position> | undefined { return this.crumbs.at(index)?.point; }

@@ -279,6 +279,24 @@ describe("first-screen HUD", () => {
     expect(explorer.coldOpenStreetEnding).toBe(false);
   });
 
+  it("distinguishes the three M25 signs in English search without enabling gate routes", async () => {
+    const { app, root, entries, raf } = mount("/?station=ikebukuro&next=1&lang=en", "ikebukuro", "en");
+    await app.openStation(entries[1]!, null, null, false, "central");
+    liftBootCard(raf);
+    $<HTMLButtonElement>(root, ".cold-open-search").click();
+    const input = $<HTMLInputElement>(root, "#gteki-to");
+    input.value = "Marunouchi";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    for (const [id, en, ja] of [["east-", "East", "東"], ["", "Central", "中央"], ["west-", "West", "西"]]) {
+      const row = $(root, `[data-poi="metro-m-central-${id}gate"]`);
+      expect(row.classList.contains("disabled")).toBe(true);
+      expect($(row, ".result-name").textContent).toBe(`M25 · Marunouchi Line Central Passage ${en} Gate`);
+      expect($(row, ".result-meta").textContent).toContain(`丸ノ内線 中央通路${ja}改札`);
+      expect(row.getAttribute("aria-label")).toContain("Search only");
+    }
+    expect(app.s.route).toBeNull();
+  });
+
   it("frames the whole Ikebukuro station from its landing", async () => {
     const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&jump=central&lang=ja", "ikebukuro");
     await app.openStation(entries[1]!, null, null, false, "central");

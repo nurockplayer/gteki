@@ -167,6 +167,20 @@ describe("the way back from a detour on a public B1 hall leg", () => {
     expect(routed).not.toHaveBeenCalled();
   });
 
+  it("keeps the last metre visible when the visitor takes over just before the line", () => {
+    const { action, stand, steps, s } = strayed();
+    action.click();
+    for (const point of steps.slice(1).reverse()) stand(point);
+    button(".exit35-manual").click();
+    expect(shown()).toBe(true);
+    expect(action.textContent).toBe("Guide me back");
+    stand(steps[0]!);
+    expect(shown()).toBe(true);
+    stand(s);
+    expect(shown()).toBe(false);
+    expect(action.textContent).toBe("Guide me");
+  });
+
   it("keeps the row through pause and resume, and after taking over, guides again from where they stand", () => {
     const { explorer, plans, routed, stand, action, walk, steps } = strayed();
     action.click();

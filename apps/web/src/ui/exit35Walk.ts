@@ -72,6 +72,7 @@ export class Exit35Walk {
   private resumeAfterRide = false;
   private trail: Point[] = [];
   private hallTrail?: CentralTrail;
+  private recovering = false;
   private recovery = centralRetrace();
   private prints?: ReturnType<typeof centralFootprints>;
   private arrived = false;
@@ -167,6 +168,7 @@ export class Exit35Walk {
   private resetTrail() {
     this.clearPrints();
     this.trail = [];
+    this.recovering = false;
     const { route, points } = this.leg;
     // Only public B1 hall walks. An entrance, ticket barrier or platform can
     // be very close to a different route when viewed from above.
@@ -240,7 +242,10 @@ export class Exit35Walk {
     }
     const ja = this.lang() === "ja", paused = this.explorer.guidePaused;
     const step = route.steps[point.stepIndex];
-    const off = gap > 1.5;
+    // Do not drop the prompt on manual takeover in the last 1.5 m.
+    // A new detour still needs to cross the normal threshold to trigger it.
+    this.recovering = !!track?.active && (this.recovering || gap > 1.5 || !walking);
+    const off = gap > 1.5 || this.recovering;
     const left = distance(point, points[index]!) + this.meters[index]!, meters = Math.ceil(left);
     // Left and right only hold in the direction of the leg. Off it, the nearest point can jump either way.
     if (off) { this.mark = Infinity; this.backwards = false; }
@@ -253,7 +258,7 @@ export class Exit35Walk {
     const exitFlight = step?.toNodeId === "x35" || step?.fromNodeId === "x35";
     const stairs = step?.mode === "stairs" && (!exitFlight || point.z > 26.9 || (step.toNodeId === "x35" && meters <= 16));
     const rejoining = !walking && ((track?.length ?? this.trail.length) > 0 || off || this.backwards);
-    const retracing = track && !this.arrived && !this.error && track.length > 0 && (off || !walking);
+    const retracing = track && this.recovering && !this.arrived && !this.error;
     const mode = track && this.error === "path" && !this.arrived ? "blocked" : retracing ? (walking ? "off" : paused ? "paused" : "return")
       : track && walking && !this.arrived && !this.error && this.backwards ? "away" : null;
     this.recovery.update(mode, retracing ? track.meters(here) : 0, this.lang());

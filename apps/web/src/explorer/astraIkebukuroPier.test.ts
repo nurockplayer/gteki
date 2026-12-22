@@ -21,11 +21,14 @@ const H = 31.428 - FLOOR;
 
 /** Barriers: the two piers, a Central B1 pier, a wall, a low barrier and an open three-sided run, all in one mesh. */
 function barriers() {
-  const [cx, cz] = hall(-60, -60), [wx, wz] = hall(-150, -100), [lx, lz] = hall(-140, -90), [ux, uz] = hall(-130, -100);
+  const [wx, wz] = hall(-150, -100), [lx, lz] = hall(-140, -90), [ux, uz] = hall(-130, -100);
   const side = (yaw: number, dx: number, dz: number) =>
     new THREE.PlaneGeometry(1, 3).applyMatrix4(new THREE.Matrix4().makeRotationY(yaw * DEG).setPosition(ux + dx, FLOOR + 1.5, uz + dz));
   const mesh = new THREE.Mesh(mergeGeometries([
-    prism(A.x, A.z, A.w, A.d, H, A.yaw), prism(B.x, B.z, B.w, B.d, H, B.yaw), prism(cx, cz, 1.8, 1.8, 3.5, 20),
+    prism(A.x, A.z, A.w, A.d, H, A.yaw), prism(B.x, B.z, B.w, B.d, H, B.yaw),
+    // The Central B1 control is col_122. Also include a closed west rectangle
+    // with no column record, formerly misidentified from its shape alone.
+    prism(-38.712, -75.196, 1.008, .956, 2.39, 66.74), prism(-114.66, -120, 1.837, 1.337, 3.52, 66.7),
     prism(wx, wz, 10, 0.3, 3.5, -20), prism(lx, lz, 1.2, 0.1, 1.1, -20),
     side(0, 0, 0.5), side(90, 0.5, 0), side(-90, -0.5, 0),
   ])!, new THREE.MeshBasicMaterial());
