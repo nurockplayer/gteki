@@ -7,6 +7,8 @@ updated: 2026-10-26 JST
 
 ## What it does
 
+- Aquarium walk (2026-12-22 JST). `planAquarium` in `apps/web/src/ui/centralWalk.ts` joins the illustrative B1 and rooftop paths to the Mart's existing directed escalators and dedicated 1F lift. `exit35Walk.ts` stops the walking guide at the lift and continues from the destination landing. Only the preview minimap receives the two additional paths.
+
 - ALPA B1 (2026-12-22 JST). `planPassage` checks the illustrated entry and original plaza links in both directions. `exit35Walk.ts` continues from the west desk to the audience floor, then returns to the desk and underground passage. The rehearsal adds nothing to public search.
 - Ikebukuro B1 west (2026-12-22 JST). `centralWalk.ts` checks the street handoff and plans the passage separately. `exit35Walk.ts` keeps the simulation and works note visible on both legs. Only the preview minimap receives the extra level from `sunshine-passage-plan.ts`.
 

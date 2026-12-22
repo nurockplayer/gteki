@@ -4570,6 +4570,28 @@ export class Explorer {
 
   get interaction(): InteractionState { return this.interactionController.state; }
 
+  get expressRiding(): boolean { return !!this.liftRide?.plan?.shaft.express; }
+
+  /** A rehearsal and a free walker use the same cabin, only in reach of its door. */
+  rideExpress(id: string): boolean {
+    const spec = this.stationScene?.interactables?.find(item => item.id === id);
+    const lift = spec?.lift;
+    if (!spec || !lift?.express || this.liftRide.plan || this.mode === "overview" ||
+        Math.hypot(this.pos.x-spec.anchor.x,this.pos.y-spec.anchor.y,this.pos.z-spec.anchor.z) > spec.radiusM) return false;
+    const {x,y,z} = lift.arrival;
+    const stops = lift.express.map(s=>({y:s.y,names:[{lang:"en" as const,text:s.level},{lang:"ja" as const,text:s.level}]}));
+    const from = stops.find(s=>s.y===spec.anchor.y), to = stops.find(s=>s.y===y);
+    if (!from || !to || this.blockedByColliders(this.pos,new THREE.Vector3(x,this.pos.y,z))) return false;
+    this.stopGuide();
+    const trip = {from,to};
+    this.liftRide.start(planLiftRide({x,z,stops,trips:[trip],express:true},trip,this.pos,y));
+    this.moving = false;
+    this.catPose = null;
+    this.publishInteraction(this.interactionController.update(0,{position:this.pos,moving:false,mode:"ride"}));
+    this.updateLiftPrompt();
+    return true;
+  }
+
   interact(): void {
     // Inside a generated lift car E rides its one offered floor, or moves focus to the floor buttons; nothing mid-ride.
     if (this.liftRide?.plan) return;
@@ -4580,6 +4602,7 @@ export class Explorer {
     }
     const near = this.interactionController.state.nearId;
     const lift = this.stationScene?.interactables?.find(spec => spec.id === near)?.lift;
+    if (lift?.express && near) { this.rideExpress(near); return; }
     if (lift) {
       const { x, y, z } = lift.arrival;
       this.pos.set(x, y, z);
@@ -4803,9 +4826,14 @@ export class Explorer {
   private stepWalk(dt: number): void {
     if (this.liftRide?.plan) {
       // Riding: look still turns the camera; movement waits for the landing, where the ride frees the walker.
+      const express = this.expressRiding;
       this.applyWalkLook(this.input.consumeLook());
       const at = this.liftRide.step(dt);
       if (at) this.pos.set(at.x, at.y, at.z);
+      if (express && !this.liftRide.plan) {
+        this.yaw = this.bodyYaw = this.pitch = 0;
+        this.teleported = true; // Reset the camera boom as the doors open, not the feet.
+      }
       this.moving = false;
       return;
     }
@@ -4908,7 +4936,7 @@ export class Explorer {
     const ride = this.liftRide?.plan;
     if (ride) {
       this.liftOffered = null;
-      this.liftPrompt.show({ kind: "ride", at: nearestStop(ride.shaft, this.pos.y).names, to: ride.trip.to.names, up: ride.trip.to.y > ride.trip.from.y, progress: this.liftRide.progress });
+      this.liftPrompt.show({ kind: "ride", at: nearestStop(ride.shaft, this.pos.y).names, to: ride.trip.to.names, up: ride.trip.to.y > ride.trip.from.y, progress: this.liftRide.progress, express: ride.shaft.express });
       return;
     }
     const offer = this.liftOffered = this.findLiftOffer();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { createRouter, routePolyline, type Router, type RouteProfile } from "@gteki/navigation";
-import { alpaPlan, passagePlan } from "../../../../stations/ikebukuro/scene/sunshine-passage-plan.ts";
+import { alpaPlan, aquariumPlan, aquariumWay, passagePlan } from "../../../../stations/ikebukuro/scene/sunshine-passage-plan.ts";
 import type { StationBundle } from "@gteki/schema";
 import type { Explorer } from "../explorer/explorer.ts";
 import type { TenantHit } from "./storeAtlasPanel.ts";
@@ -73,6 +73,47 @@ export const sunshineWest: CentralStop = {
 export const sunshineFountain: CentralStop = {
   poiId: "sunshine-fountain-view", label: { ja: "アルパ B1 噴水広場", en: "ALPA B1 · Fountain Plaza" },
 };
+export const sunshineAquarium: CentralStop = {
+  poiId: "sunshine-aquarium-view", label: { ja: "サンシャイン水族館 入口", en: "Sunshine Aquarium entrance" },
+};
+
+/** Only connect the mall rehearsal to the two actual escalator lanes and
+ * the dedicated 1F lift. Test both walking surfaces separately. The car
+ * travels between them, so there is no walkable ribbon up the shaft. */
+export function planAquarium(bundle: StationBundle, profile: RouteProfile, back: boolean,
+  scene: Pick<Explorer, "previewWalkLeg">) {
+  const extension = aquariumPlan(bundle);
+  if (!extension || profile.stepFree) return null;
+  const { mart } = aquariumWay;
+  const allowed = new Set(["B1-aisle","B1-lower","B1-bypass","B1-upper","B1-takeoff","B1-down-end",
+    "1F-landing","1F-upper","1F-bypass","1F-aisle","1F-lower","1F-down-start","1F-lift-1",
+    "10F-lift-1","10F-roof"].map(s => mart+s));
+  const nodes = [extension.start,...extension.nodes,...bundle.nodes.filter(n => allowed.has(n.id))];
+  const edges = [...extension.edges,...bundle.edges.filter(e => allowed.has(e.from) && allowed.has(e.to) &&
+    !e.paid && !e.crossesFareBoundary)];
+  const model = { ...bundle, station:{...bundle.station,synthetic:true}, nodes,edges,pois:[] };
+  const a = extension.start.id, b = extension.end.id;
+  const route = createRouter(model).route(back ? b : a,back ? a : b,{...profile,fare:"unpaid_only"});
+  if (!route.ok || !route.synthetic || route.crossesFareBoundary || route.steps.some(s=>s.waitSeconds) ||
+      route.steps.filter(s=>s.mode==="escalator").length !== 1 || route.steps.filter(s=>s.mode==="elevator").length !== 1) return null;
+  const lift = route.steps.findIndex(s=>s.mode==="elevator");
+  const step = route.steps[lift]!;
+  if (step.fromNodeId !== mart+(back ? "10F" : "1F")+"-lift-1" ||
+      step.toNodeId !== mart+(back ? "1F" : "10F")+"-lift-1") return null;
+  const path = routePolyline(model, route);
+  if (path.length !== route.steps.length + 1) return null;
+  const floorWalk = (part: typeof path) => {
+    const samples = scene.previewWalkLeg(part[0]!,part.slice(1));
+    if (!samples?.length) return null;
+    for (const p of part.slice(1)) {
+      const end = samples.findLast(s=>s.stepIndex===p.stepIndex);
+      if (!end || Math.hypot(end.x-p.x,end.y-p.y,end.z-p.z)>.05) return null;
+    }
+    return [part[0]!,...samples];
+  };
+  const points = floorWalk(path.slice(0,lift+1)), beyond = floorWalk(path.slice(lift+1));
+  return points && beyond ? {route,points,ride:{id:step.fromNodeId,beyond}} : null;
+}
 
 /** Rehearse a single, unconnected model. The street handoff must still
  * be permitted under the traveller's actual profile in either direction. */

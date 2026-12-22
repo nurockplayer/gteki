@@ -4,7 +4,7 @@ import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Box3, Vector3 } from "three";
-import { centralStart, planCentralWalk, planPassage, planSunshineWalk, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
+import { centralStart, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
 import { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { R } from "../explorer/geometry.ts";
@@ -1209,18 +1209,22 @@ export class App {
     const to35 = origin === sunshineEntry && stop?.poiId === "exit-35";
     const toEntry = origin === sunshineBridge && stop === sunshineEntry;
     const toBridge = origin === sunshineWest && stop === sunshineBridge;
-    const mall = stop === sunshineFountain;
+    const aquarium = stop === sunshineAquarium;
+    const toWest = origin === sunshineFountain && stop === sunshineWest;
+    const mall = stop === sunshineFountain || toWest;
     const passage = stop === sunshineWest || toBridge || mall;
     const shops = stop === sunshineBridge || toEntry;
-    const street = stop === sunshineEntry || shops || to35 || passage;
+    const street = stop === sunshineEntry || shops || to35 || passage || aquarium;
     if (street && !this.explorer.previewNext) return false;
-    if (mall || toBridge) {
+    if (aquarium || toWest) {
+      if (origin !== sunshineFountain) return false;
+    } else if (mall || toBridge) {
       if (origin !== sunshineWest) return false;
     } else if (passage || toEntry) {
       if (origin !== sunshineBridge) return false;
     } else if (street && (shops || to35 ? origin !== sunshineEntry : origin?.poiId !== "exit-35")) return false;
-    const plan = (back: boolean) => passage
-      ? planPassage(loaded.bundle, router, this.profile(), back !== toBridge, this.explorer, mall)
+    const plan = (back: boolean) => aquarium ? planAquarium(loaded.bundle, this.profile(), back, this.explorer)
+      : passage ? planPassage(loaded.bundle, router, this.profile(), back !== (toBridge || toWest), this.explorer, mall)
       : street ? planSunshineWalk(loaded.bundle, router, this.profile(), back !== (to35 || toEntry), this.explorer, shops ? "shops" : "fiveway")
       : planCentralWalk(loaded.bundle, router, this.profile(), stop?.poiId ?? "exit-35", back, this.explorer, origin?.poiId);
     const leg = plan(false);

@@ -3,11 +3,10 @@ import { markPostFxEmitter, type NavmeshPaths, type SceneContext } from "@gteki/
 import type * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { PlanPoint } from "./depato/layout.ts";
+import { sunshinePoint } from "./sunshine-passage-plan.ts";
+export { sunshinePoint };
 
 export const sunshineGrade = 31.6;
-// Local plan axes: u along the west frontage, v into the site, in metres.
-export const sunshinePoint = (u: number, v: number): readonly [number, number] =>
-  [592 - 0.55 * u + 0.835 * v, -19 + 0.835 * u + 0.55 * v];
 // Use the hall side of the lift, at the same setback as its return arrival.
 export const observatoryLanding = { x: 602, z: 22, walkZ: 19.4 };
 

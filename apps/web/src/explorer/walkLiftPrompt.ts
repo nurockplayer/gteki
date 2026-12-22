@@ -11,7 +11,7 @@ import { pick, type Lang } from "../i18n.ts";
 type Names = readonly LocalizedText[];
 export type LiftPromptState =
   | { kind: "choose"; here: Names; floors: { names: Names; up: boolean }[] }
-  | { kind: "ride"; at: Names; to: Names; up: boolean; progress: number };
+  | { kind: "ride"; at: Names; to: Names; up: boolean; progress: number; express?: boolean };
 
 const TEXT = {
   ja: { title: "エレベーター", to: (floor: string) => `${floor}へ`, toward: (floor: string) => `${floor}へ移動中` },
@@ -67,10 +67,11 @@ export class LiftPrompt {
     }
     const lang: Lang = document.documentElement.lang === "ja" ? "ja" : "en", text = TEXT[lang];
     const name = (names: Names) => pick([...names], lang);
-    const key = JSON.stringify(s.kind === "choose" ? [lang, s.kind, name(s.here), s.floors.map((f) => [name(f.names), f.up])] : [lang, s.kind, name(s.to), s.up]);
+    const key = JSON.stringify(s.kind === "choose" ? [lang, s.kind, name(s.here), s.floors.map((f) => [name(f.names), f.up])] : [lang, s.kind, name(s.to), s.up, s.express]);
     if (key !== this.key) {
       this.key = key;
       el.dataset.state = s.kind;
+      el.classList.toggle("express-cabin",s.kind === "ride" && !!s.express);
       el.lang = lang;
       el.setAttribute("aria-label", text.title);
       if (s.kind === "choose") {

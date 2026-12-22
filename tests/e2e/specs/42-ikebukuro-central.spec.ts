@@ -490,7 +490,41 @@ test("ikebukuro: through the B1 west entrance to Fountain Plaza and back @phone"
   expect(plaza.y).toBeCloseTo(-54.84,1);
   await expect(page.locator(".exit35-cue")).toContainText("Facing the stage");
   await page.screenshot({ path: info.outputPath("fountain-b1.png"), timeout: 60_000 });
+  const reach = async (label: string) => {
+    for (let i = 0; i < 6 && await action.textContent() !== label; i++) await hooks.simulate(page, 20);
+    await expect(action).toHaveText(label);
+  };
+  await onward("Continue to Sunshine Aquarium");
+  await reach("Ride to RF · 10F");
+  const lobby = await hooks.avatar(page);
+  expect(lobby.x).toBeCloseTo(795, 1);
+  expect(lobby.z).toBeCloseTo(31.6, 1);
   await action.click();
+  const cabin = page.locator(".walk-lift.express-cabin");
+  await hooks.simulate(page, 4);
+  await expect(cabin).toBeVisible();
+  const mid = await hooks.avatar(page);
+  expect(mid.x).toBeCloseTo(lobby.x, 1);
+  expect(mid.y).toBeCloseTo(lobby.y, 1);
+  expect(mid.z).toBeGreaterThan(lobby.z);
+  expect(mid.z).toBeLessThan(79.6);
+  await reach("Back to Fountain Plaza");
+  await expect(cabin).toBeHidden();
+  const entrance = await hooks.avatar(page);
+  expect(entrance.x).toBeCloseTo(795, 1);
+  expect(entrance.y).toBeCloseTo(-40, 1);
+  expect(entrance.z).toBeCloseTo(79.6, 1);
+  await page.screenshot({ path: info.outputPath("aquarium-entrance.png"), timeout: 60_000 });
+  await action.click();
+  expect(await hooks.avatar(page)).toEqual(entrance);
+  await reach("Ride down to 1F");
+  await action.click();
+  await reach("Visit the Aquarium again");
+  expect(await hooks.avatar(page)).toEqual(plaza);
+  // Three reports failed shaders without raising a page error.
+  expect(await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.renderer.info.programs
+    .filter((program: any) => program.diagnostics?.runnable === false).length)).toBe(0);
+  await onward("Back to West Entrance");
   expect(await hooks.avatar(page)).toEqual(plaza);
   await cross("Visit Fountain Plaza again");
   expect(await hooks.avatar(page)).toEqual(west);

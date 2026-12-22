@@ -136,7 +136,9 @@ export interface InteractableSpec {
   steps: { id: string; seconds: number }[];
   reward?: string;
   once?: boolean;
-  lift?: { level: string; arrival: { x: number; y: number; z: number } };
+  lift?: { level: string; arrival: { x: number; y: number; z: number };
+    /** Authored express ride. Intermediate floors are readouts, never stops. */
+    express?: { level: string; y: number }[] };
 }
 
 /** Gate-local camera metadata; never walker ground or collision targets. Bounds are asset-local. */

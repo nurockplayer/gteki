@@ -62,13 +62,14 @@ function mannequinGeometry(THREE: typeof T) {
 export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMap?: T.Texture, plaza?: {
   cutout: PlanPoint[];
   westDoor?: PlanPoint;
+  eastDoor?: PlanPoint;
   clearsCounter: (point: PlanPoint) => boolean;
 }, signs?: {
   accent: string;
   doorZ: number;
   zone: { text: string; z: number };
   landmark: string;
-}, b1Opening?: PlanPoint) {
+}, b1Opening?: PlanPoint, portalView?: T.Group) {
   const THREE = ctx.THREE, root = new THREE.Group(), connectorRoot = new THREE.Group(); root.name = `depato-interior:${plan.input.store.id}`;
   const sunshine = plan.input.flights !== undefined;
   const fullIsetan = plan.input.store.id.startsWith("isetan-shinjuku-");
@@ -151,6 +152,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const doors=plan.input.entrances.filter(e=>e.level===level).map(e=>e.point);
       if(level==="B1" && b1Opening) doors.push(b1Opening);
       if(level==="B1" && plaza?.westDoor) doors.push(plaza.westDoor);
+      if(level==="B1" && plaza?.eastDoor) doors.push(plaza.eastDoor);
       const cuts=doors.flatMap(([x,z])=>{
         const t=((x-a[0])*(b[0]-a[0])+(z-a[1])*(b[1]-a[1]))/length**2;
         return t>=0 && t<=1 && Math.hypot(x-a[0]-t*(b[0]-a[0]),z-a[1]-t*(b[1]-a[1]))<0.1 ? [t*length] : [];
@@ -343,6 +345,22 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   }
   let geometries:T.BufferGeometry[]=[], materials:T.Material[]=[], textures:T.Texture[]=[];
   let groups:T.Group[]=[], shellGroups:T.Group[]=[], landingGroups:T.Group[]=[], flightGroups:T.Group[]=[], loaded=false;
+  // The two B1 halls can see each other through a shared opening. Only
+  // one shop streams at a time. Keep the far shell (no fixtures or new
+  // walkable surfaces) behind the doorway until that interior takes over.
+  const backdrop = new THREE.Group();
+  const finishes: T.Material[] = [];
+  if (portalView) {
+    const b1 = levels.find(l => l.floor.level === "B1")!;
+    for (const [g, color] of [[b1.floorG,0xada496],[b1.wallG,0xe2d7c5],[b1.ceilingG,0xe8decc]] as const) {
+      if (!g) continue;
+      const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, fog: false });
+      finishes.push(mat);
+      backdrop.add(new THREE.Mesh(g, mat));
+    }
+    backdrop.name = "b1-through-" + plan.input.store.id;
+    portalView.add(backdrop);
+  }
   let avatar:{x:number;y:number;z:number}|null=null;
   let crowds:(ReturnType<typeof buildCrowd>|null)[]=[];
   const retailContact=storeContact();
@@ -751,6 +769,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       for(const lift of plan.input.lifts??[]){
         if(l.floor.level!==lift.from && l.floor.level!==lift.to)continue;
+        // The aquarium has its own two lift fronts. The generic marker
+        // would stand across the path out of the rooftop lobby.
+        if(roof && lift.x>roof.edgeX && plan.input.store.id==="sunshine-city-world-import-mart")continue;
         const destination=l.floor.level===lift.from?lift.to:lift.from;
         const level=roof && destination===roof.level && lift.x>roof.edgeX?"RF":destination;
         for(const side of [-1,1])frames.push(cube(lift.x+side*0.46,l.y+1.1,lift.z+0.85,0.88,2.2,0.1));
@@ -865,7 +886,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+flightGroups.slice(Math.max(i-1,0),i+1).reduce((n,flight)=>n+flight.children.length,0)),font:'GTEki Sign JP',jaCapHeightM:0.15,
       capacity:levels.map(l=>l.capacity)};
   };
-  const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];retailContact.dispose();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
+  const unload=()=>{backdrop.visible=true;depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];retailContact.dispose();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
   const loadVisuals=guardDepatoLoad(root.name,load,unload);
   const occupies = ({ x, y, z }: NonNullable<typeof avatar>) =>
     plan.contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;
@@ -877,7 +898,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const cameraP=camera.getWorldPosition(new THREE.Vector3()),p=avatar??{x:cameraP.x,y:cameraP.y-2,z:cameraP.z};
       const near=occupies(p) || entranceDistance(p)<40;
       if(!near){if(loaded)unload();return;}
-      if(!loaded){loaded=loadVisuals();if(!loaded)return;}
+      if(!loaded){loaded=loadVisuals();if(!loaded)return;backdrop.visible=false;}
       let floor=0;for(const l of levels)if(l.y<=p.y+0.2)floor=l.index;
       groups.forEach((g,i)=>{g.visible=i===floor;if(g.visible)crowds[i]?.update(dt,elapsed);});landingGroups.forEach(g=>g.visible=false);
       if(sunshine){
@@ -888,6 +909,6 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       if(riding)landingGroups[floor+1]!.visible=true;
       flightGroups.forEach((g,i)=>g.visible=i===floor || i+1===floor);
     },
-    dispose(){unload();for(const g of physicalGeometry)g.dispose();for(const l of levels){l.floorG.dispose();l.ceilingG?.dispose();l.wallG.dispose();l.rails.forEach(g=>g.dispose());}bridges.forEach(g=>g.dispose());collisionMaterial.dispose();},
+    dispose(){unload();backdrop.removeFromParent();finishes.forEach(m=>m.dispose());for(const g of physicalGeometry)g.dispose();for(const l of levels){l.floorG.dispose();l.ceilingG?.dispose();l.wallG.dispose();l.rails.forEach(g=>g.dispose());}bridges.forEach(g=>g.dispose());collisionMaterial.dispose();},
   };
 }

@@ -9,7 +9,7 @@ import pois from "../../../../stations/ikebukuro/gteki/pois.json";
 import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
 import { navmeshPaths, previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
-import { centralHalls, jrWalkGates, planCentralWalk, planPassage, planSunshineWalk, sunshineBridge, sunshineEntry, sunshineWest } from "./centralWalk.ts";
+import { centralHalls, jrWalkGates, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineBridge, sunshineEntry, sunshineWest } from "./centralWalk.ts";
 import { passageMap } from "../../../../stations/ikebukuro/scene/sunshine-passage-plan.ts";
 import { currentFloorId } from "./minimapGeometry.ts";
 import { canGuideListing, findTenants, rowTitle } from "./storeAtlasPanel.ts";
@@ -378,4 +378,30 @@ it("offers ISP only at the common B1 stair foot with its documented station tie"
     const moved = { ...bundle, pois: bundle.pois.map(p => p.id === "shop-ikb-isp" ? { ...p, ...change } : p) };
     expect((await ikebukuroTrips(base, moved)).isp).toBeNull();
   }
+});
+
+it("keeps the Aquarium rehearsal on opposite escalators, the dedicated 1F car and the pre-admission side", () => {
+  const out = planAquarium(bundle, profile, false, scene)!;
+  const back = planAquarium(bundle, profile, true, scene)!;
+  expect(out.points[0]).toMatchObject({x:678.655,y:-54.84,z:27.1});
+  expect(back.ride.beyond.at(-1)).toMatchObject({x:678.655,y:-54.84,z:27.1});
+  expect(out.ride.beyond.at(-1)).toMatchObject({x:795,y:-40,z:79.6});
+  expect(back.points[0]).toMatchObject({x:795,y:-40,z:79.6});
+  expect(out.ride.id).toMatch(/-1F-lift-1$/);
+  expect(back.ride.id).toMatch(/-10F-lift-1$/);
+  expect(out.route.steps.find(s=>s.mode==="escalator")?.fromNodeId).toMatch(/-B1-takeoff$/);
+  expect(back.route.steps.find(s=>s.mode==="escalator")?.fromNodeId).toMatch(/-1F-down-start$/);
+  for (const [reverse,leg] of [[false,out],[true,back]] as const) {
+    expect(leg.route).toMatchObject({synthetic:true,crossesFareBoundary:false});
+    for (const step of leg.route.steps) {
+      expect(planAquarium(bundle,{...profile,extraClosedEdgeIds:[step.edgeId]},reverse,scene)).toBeNull();
+    }
+    expect(planAquarium(base,profile,reverse,scene)).toBeNull();
+    expect(planAquarium(bundle,{...profile,stepFree:true},reverse,scene)).toBeNull();
+    expect(planAquarium(bundle,{...profile,hours:"require_known"},reverse,scene)).toBeNull();
+    expect(planAquarium(bundle,profile,reverse,{previewWalkLeg:()=>null})).toBeNull();
+    expect(planAquarium(bundle,profile,reverse,{previewWalkLeg:(p,rest)=>p.z===79.6 ? null : rest.slice()})).toBeNull();
+  }
+  expect(bundle.nodes.some(n=>n.id==="aquarium-entrance")).toBe(false);
+  expect(currentFloorId(passageMap(bundle),79.6,795,-40)).toMatch(/-10F-floor$/);
 });

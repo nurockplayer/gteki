@@ -2,6 +2,10 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import type { Edge, Floor, Node, StationBundle } from "@gteki/schema";
 
+// Local plan axes: u along the west frontage, v into the site, in metres.
+export const sunshinePoint = (u: number, v: number): readonly [number, number] =>
+  [592 - 0.55 * u + 0.835 * v, -19 + 0.835 * u + 0.55 * v];
+
 // Preview dimensions, in renderer metres. The portal faces the existing
 // shopping street just beyond Sunshine Vision. See docs/qa/ikebukuro-delivery.md.
 const unit = 1 / Math.sqrt(10);
@@ -98,10 +102,47 @@ export function alpaPlan(bundle: StationBundle) {
   return { nodes, edges: [...edges,...links], entry, entryEdges: edges };
 }
 
+// The illustrated links stop at the existing floor circulation. Use the actual
+// pair of one-way escalators and lift 1, never the B1 planetarium lift.
+export const aquariumWay = {
+  portal: sunshinePoint(-17,163),
+  aisle: [sunshinePoint(4.3,113), sunshinePoint(4.3,124), sunshinePoint(-17,124),
+    sunshinePoint(-17,158), sunshinePoint(-17,163), sunshinePoint(-17,168),
+    [754,50], [768,34], [781.5,34], [781.5,36]] as const,
+  plaza: "depato-sunshine-city-alpa-B1-fountain-audience",
+  mart: "depato-sunshine-city-world-import-mart-",
+};
+
+export function aquariumPlan(bundle: StationBundle) {
+  const { plaza, mart, aisle } = aquariumWay;
+  const at = (id: string) => bundle.nodes.find(n => n.id === id);
+  const start = at(plaza), join = at(mart+"B1-aisle"), roof = at(mart+"10F-roof");
+  if (!start || !join || !roof || start.position.z !== passage.level || join.position.z !== passage.level) return null;
+  const nodes: Node[] = [], edges: Edge[] = [];
+  const stop = (like: Node, id: string, [x,z]: readonly [number,number]): Node => {
+    const n: Node = { ...like, id: "aquarium-"+id, kind:"junction", position: { x, y:-z, z:like.position.z }, sourceRefs:[] };
+    nodes.push(n);
+    return n;
+  };
+  const connect = (path: Node[]) => path.slice(1).forEach((to,i) => {
+    const from = path[i]!, a = from.position, b = to.position;
+    edges.push({ id:from.id+"__"+to.id, from:from.id, to:to.id, mode:"walk", direction:"both",
+      lengthM:Math.hypot(a.x-b.x,a.y-b.y), geometry:[a,b], geometryZ:"symbolic", verification:"synthetic",
+      hours:null, paid:false, closed:false, crossesFareBoundary:false, steps:false, wheelchair:null,
+      accessEvidence:{checkedDate:"2026-12-22",sourceIds:[],method:"Operator aquarium access diagram. Check service and local signs."},
+      geometryEvidence:{checkedDate:"2026-12-22",sourceIds:[],method:"Illustrative mall rehearsal only. No surveyed path."} });
+  });
+  connect([start,...aisle.map((point,i) => stop(i<4 ? start : join, "b1-"+i, point)),join]);
+  const end = stop(roof,"entrance",[795,40]);
+  connect([roof,end]);
+  return { nodes, edges, start, end };
+}
+
 export function passageMap(bundle: StationBundle) {
   if (!bundle.nodes.some(n => n.id === "sunshine-expressway-west")) return bundle;
   const { b1, nodes, edges } = passagePlan();
   const alpa = alpaPlan(bundle);
-  return { ...bundle, floors: [...bundle.floors, b1], nodes: [...bundle.nodes, ...nodes, ...alpa?.entry ?? []],
-    edges: [...bundle.edges, ...edges, ...alpa?.entryEdges ?? []] };
+  const aquarium = aquariumPlan(bundle);
+  return { ...bundle, floors: [...bundle.floors, b1], nodes: [...bundle.nodes, ...nodes, ...alpa?.entry ?? [], ...aquarium?.nodes ?? []],
+    edges: [...bundle.edges, ...edges, ...alpa?.entryEdges ?? [], ...aquarium?.edges ?? []] };
 }

@@ -63,10 +63,11 @@ describe.each(["high", "low"] as const)("Fountain Plaza, %s tier", (quality) => 
       expect(named(name)?.isMesh, name).toBe(true);
       expect(named(name).parent, name).toBe(plaza.root);
     }
-    expect(named("fountain-plaza-led").position.toArray()).toEqual([0, expect.closeTo(4.14, 6), expect.closeTo(10.473, 6)]);
+    // Operator elevation, p. 17. The lower edge sits at 3.67 m above B1.
+    expect(named("fountain-plaza-led").position.toArray()).toEqual([0, expect.closeTo(3.67 + 4.32 / 2, 6), expect.closeTo(10.473, 6)]);
     expect(named("fountain-plaza-entry-sign").position.toArray()).toEqual([0, 2.93, expect.closeTo(-16.1, 6)]);
     expect(named("fountain-plaza-basin-guard").position.toArray()).toEqual([0, expect.closeTo(1.26, 6), 4.8]);
-    expect((named("fountain-plaza-led").geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: expect.closeTo(16.09, 6), height: expect.closeTo(4.21, 6) });
+    expect((named("fountain-plaza-led").geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: expect.closeTo(15.36, 6), height: expect.closeTo(4.32, 6) });
     expect(named("fountain-plaza-stage").material).toHaveLength(2);
     expect(plaza.walkable[0]).toBe(named("fountain-plaza-B1-floor"));
     expect(plaza.walkable[1]).toBe(named("fountain-plaza-stage"));
@@ -179,7 +180,31 @@ describe.each(["high", "low"] as const)("Fountain Plaza, %s tier", (quality) => 
     plaza.dispose();
   });
 
-  it("animates the jets, the spray and the shader clock as before", () => {
+  it("keeps the three high plumes and their side fans inside the pool and under the truss", () => {
+    const plaza = build(quality);
+    const jets = jetsOf(plaza);
+    const limits = jets.map(jet => bounds(jet).clone().translate(new THREE.Vector3(jet.position.x, 0, jet.position.z)));
+    for (const box of limits) {
+      // Inner curved coping, including the end nozzles in the narrow part.
+      const x = Math.max(Math.abs(box.min.x), Math.abs(box.max.x));
+      expect(box.min.z).toBeGreaterThan(9.78 - 4.5 * (1 - (x / 7.1) ** 2) ** 0.35);
+      expect(box.max.z).toBeLessThan(9.78);
+    }
+    const peak = jets.map(() => 0);
+    for (let frame = 0; frame < 60; frame++) {
+      plaza.update(0.1, frame / 10);
+      jets.forEach((jet, i) => {
+        const box = limits[i]!;
+        peak[i] = Math.max(peak[i]!, jet.position.y + jet.scale.y * box.max.y);
+        expect(jet.position.y + jet.scale.y * box.min.y).toBeGreaterThan(0.79);
+      });
+    }
+    expect(peak.filter(y => y > 9.15)).toHaveLength(3);
+    expect(Math.max(...peak)).toBeLessThan(14.2);
+    plaza.dispose();
+  });
+
+  it("animates the jets, the spray and the shader clock", () => {
     const plaza = build(quality);
     const jets = jetsOf(plaza);
     const spray = plaza.root.children.find((o) => (o as THREE.Points).isPoints) as THREE.Points;
@@ -187,7 +212,7 @@ describe.each(["high", "low"] as const)("Fountain Plaza, %s tier", (quality) => 
     expect(drops.count).toBe(9 * 52);
     const version = drops.version, elapsed = 1.3;
     plaza.update(0.016, elapsed);
-    for (const [i, [a, d, height]] of ([[-6.05, 7.8, 3.0], [-4.55, 7.5, 5.3], [-3.05, 7.1, 3.95]] as const).entries()) {
+    for (const [i, [a, d, height]] of ([[-6.05, 7.8, 1.55], [-4.55, 7.5, 2.50], [-3.05, 7.1, 10.2]] as const).entries()) {
       const h = height * (0.87 + 0.13 * Math.sin(elapsed * (2.1 + i % 3 * 0.32) + i * 1.7));
       expect(jets[i]!.scale.y).toBeCloseTo(h, 9);
       expect(jets[i]!.position.toArray()).toEqual([a, expect.closeTo(0.82 + h / 2, 9), d]);
