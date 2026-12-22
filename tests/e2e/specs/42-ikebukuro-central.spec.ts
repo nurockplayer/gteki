@@ -472,12 +472,18 @@ test("ikebukuro: Central Passage West Gate approach to Hope Center and back to J
   expect(diagnostics.pageErrors).toEqual([]);
 });
 
-test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP and the East Exit hall @phone", async ({ page }, info) => {
-  const { diagnostics, choose, action, origin } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high");
-  await test.step("Sweep enabled stops and return to Trains without moving", async () => {
-    await sweepOnwardWalks(page, choose);
-    expect(await hooks.avatar(page)).toEqual(origin);
-  });
+// The 4,556 directed walks and the multi-stop trip each need their own
+// four-minute budget on software WebGL. Keep both tiers and every assertion.
+test("ikebukuro: sweep onward walks and return to Trains without moving @phone", async ({ page }, info) => {
+  const { diagnostics, choose, origin } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high");
+  await sweepOnwardWalks(page, choose);
+  expect(await hooks.avatar(page)).toEqual(origin);
+  await expect(choose.locator(".cp-train-find input")).toBeVisible();
+  expect(diagnostics.pageErrors).toEqual([]);
+});
+
+test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall @phone", async ({ page }, info) => {
+  const { diagnostics, choose, action } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high");
   const onward = waitForArrival(page, action);
   const train = choose.locator(".cp-train-find input");
   await train.fill("Platform 13");

@@ -8,6 +8,8 @@ import { buildRetailShoppers, colliderBoxes, boxOf, inBox, retailReservations, r
 import { depatoDirectories, depatoFrontages, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
+import { galleryDining } from "./gallery-dining.ts";
+import { galleryEyewear } from "./gallery-eyewear.ts";
 import { buildSeibuPatisserie, clearCaseBlocks } from "./seibu-patisserie.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
@@ -542,7 +544,26 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       if(l.counters.length){
         const menuPanels = newoman || (plan.input.store.id === "esola-ikebukuro" && l.floor.level === "1F");
-        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.aisleEnd?[]:l.figures,lumine,l.seating,menuPanels,l.aisleEnd);
+        // Keep shelves and glass in the original kit. Only these category-matched
+        // upper-gallery listings get a separate batch in place of the generic stock.
+        const dining = parcoMain && l.floor.level === "8F";
+        const optics = (lumine && l.floor.level === "6F") || (plan.input.store.id === "esola-ikebukuro" && l.floor.level === "4F");
+        const separate = new Set<number>();
+        if ((dining || optics) && treatment?.replaceStock && !plan.input.entrances.length) {
+          const bays = l.counters.flatMap(b => {
+            if (b.listing === undefined || b.showcaseWidth !== 4) return [];
+            const category = l.floor.tenants[b.listing]?.category;
+            if (!category || (dining ? !palette || !b.dressed || b.display !== "dining"
+              : b.kind !== "accessories" || !/^メガネ(?:・サングラス)?$/u.test(category))) return [];
+            separate.add(b.listing);
+            return [{ x: b.x, z: b.z, facing: b.facing, category }];
+          });
+          if (bays.length) {
+            const stock = dining ? galleryDining(THREE, l.y, bays) : galleryEyewear(THREE, l.y, bays);
+            retain(stock.geometry); materials.push(stock.material); group.add(stock);
+          }
+        }
+        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.aisleEnd?[]:l.figures,lumine,l.seating,menuPanels,l.aisleEnd,separate);
         retain(display.geometry);materials.push(display.material);display.name=`retail-display-${l.floor.level}`;group.add(display);
         if(phone&&plan.input.store.id==="seibu-ikebukuro"&&l.floor.level==="B1"){
           display.userData.phoneCases={counters:l.counters,seibu:{rows:plan.input.slotOrders?.B1?.rows??[],width:l.counterWidth}};

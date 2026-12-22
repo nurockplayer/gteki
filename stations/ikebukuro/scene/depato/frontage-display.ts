@@ -49,7 +49,7 @@ export function buildFrontageDisplay(
   THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
   bays: ReturnType<typeof depatoFrontages>["counters"], phone = false, palette?: DepatoLayout["input"]["palette"],
   parcoMain = false, tables: PlanPoint[] = [], racks: PlanPoint[] = [], figures: PlanPoint[] = [], lumine = false, seating: PlanPoint[] = [],
-  menuPanels = false, aisleEnd?: PlanPoint,
+  menuPanels = false, aisleEnd?: PlanPoint, separateStock?: ReadonlySet<number>,
 ) {
   const [legacyAccent, legacyCounter, legacyTrim, signature] = style;
   const trim = palette?.accent ?? legacyTrim;
@@ -326,6 +326,7 @@ export function buildFrontageDisplay(
         } else {
           for (const shelf of [0.62, 1.26]) {
             box(-0.94, shelf, 0, 0.7, 0.065, span - 0.5, brass);
+            if (listing !== undefined && separateStock?.has(listing)) continue;
             for (const [dz, color] of [[-1.05, "#654738"], [0, "#68536c"], [1.05, "#aa7953"]] as const) {
               bag(-0.86, shelf + 0.1525, dz, color, brass);
             }
@@ -393,6 +394,7 @@ export function buildFrontageDisplay(
           return;
         }
         box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, retailShell.floors[palette.floor]);
+        if (listing !== undefined && separateStock?.has(listing)) return;
         const items = phone ? 5 : 9;
         for (const [dx, shelfY] of [[0.29, 0.59], [-0.16, 0.71]] as const) {
           for (let j = 0; j < items; j++) {

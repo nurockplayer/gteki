@@ -8,6 +8,8 @@ From outside JR Central 2, choose B1 halls → Apple Road · North Passage end. 
 
 Open Shopping → Floor guide & interiors → Look inside → Display. Select a different case, look around, return to Aisle and close the guide. Check [Tobu 1F](https://www.tobu-dept.jp/ikebukuro/search/floor/1F) and [Seibu B1](https://www.sogo-seibu.jp/ikebukuro/floor-guide) separately. Only listings with matching cases get a close-up. The directories inform the categories. Neither the merchandise nor the counter positions are verified against current store displays. No choice here moves the station avatar.
 
+In the upper galleries, compare PARCO main 8F with P’PARCO 6F. Look for dishes in the first and records in the second. Select the opticians on Esola 4F and LUMINE 6F. Check that both shelves have glasses. On LUMINE 2F move between a fragrance shop and a different category, then return to the aisle. Check that the shoppers return and the detail disappears. Leave unplaced tenants in the directory.
+
 ## Work in parallel
 
 - **Antigravity** checks one proposed connection against the operator, the dated directory and georeferenced station surfaces. Record the URLs, read dates with zones, floor, paid side, uncertainty and contradicting observations. A diagram alone cannot establish an ENU coordinate.

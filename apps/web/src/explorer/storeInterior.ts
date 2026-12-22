@@ -31,6 +31,7 @@ import { AstraSkin, astraStationFrame, createAstraFilm, toneKeptMaterials } from
 import { AMBIENT_FPS, activeCrowd, createFrameLoop, findCrowd, type CrowdNode, type MotionMode } from "./storeInteriorMotion.ts";
 import { EYE_HEIGHT, planViewpoints, yawOf, type CounterBox, type FlightBox, type PieceBox, type ViewPose, type ViewProbe, type ViewpointId, type Vec3 } from "./storeInteriorViews.ts";
 import { buildContactShadows, buildGoods, goodsFor, planGoods, scanCounterTops } from "./storeInteriorGoods.ts";
+import { GALLERY_STORES, planGalleryViews } from "./storeGalleryViews.ts";
 
 export type InteriorViewpoint = ViewpointId;
 export interface StoreInteriorHandle {
@@ -306,7 +307,8 @@ export async function mountStoreInterior(
     const o = new THREE.Vector3(), dir = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
     // A boutique has a back and two returns, no waist-high counter collider. Frame its
     // actual 2.08 m deep portal too, even on all-boutique floors. Never stock its void.
-    const fronts = (parco ?? seibu)?.features.map(({ point: [x, z], facing, display }): CounterBox => {
+    const upper = GALLERY_STORES.has(storeId) ? gallery?.input.floorTreatments?.[level] : undefined;
+    const fronts = (upper ?? seibu)?.features.map(({ point: [x, z], facing, display }): CounterBox => {
       const portal = display === "fashion" || display === "accessories";
       return { x: portal ? x - facing! * 0.53 : x, z, w: portal ? 2.08 : 1.1, d: 4,
         top: y + (portal ? 2.34 : display === "beauty" ? 1.1 : 0.95), front: [facing!, 0] };
@@ -337,22 +339,26 @@ export async function mountStoreInterior(
     // Only frame a showcase that the room actually built. The directory includes
     // service desks, blank slots and annex rows that have no such camera.
     const floor = layout.floors.find(f => f.level === level)!;
-    const displayListings = seibu ? [...floor.tenants] : [];
+    const displayRows = seibu?.features.map(f => f.listing) ?? [];
+    const visibleDisplay = interior.root.getObjectByName(`astra-depato-display-${level}`) ?? display;
     const jewels = interior.root.getObjectByName(`tobu-jewels-${level}`)?.userData.tobuJewels;
     const sweets = interior.root.getObjectByName(`seibu-patisserie-${level}`)?.userData.seibuPatisserie;
     // Only the separate phone inspector loads a single detailed case. The
     // station keeps its original low-tier batches and pays no per-frame cost.
     const cases = display?.userData.phoneCases;
-    const phoneListings: number[] = [];
     let selectedCase: ReturnType<typeof import("../../../../stations/ikebukuro/scene/depato/phone-case.ts").phoneCase> | undefined;
-    if (low && !exhibit && cases && display instanceof THREE.InstancedMesh) {
+    if (low && !exhibit && cases && visibleDisplay instanceof THREE.InstancedMesh) {
       const { phoneCase } = await import("../../../../stations/ikebukuro/scene/depato/phone-case.ts");
       checkpoint();
-      const visible = interior.root.getObjectByName(`astra-depato-display-${level}`) ?? display;
-      if (visible instanceof THREE.InstancedMesh) {
-        selectedCase = phoneCase(THREE, visible, floor.tenants, y, cases.counters, envTarget.texture, cases.seibu);
-        cleanups.push(selectedCase.dispose);
-      }
+      selectedCase = phoneCase(THREE, visibleDisplay, floor.tenants, y, cases.counters, envTarget.texture, cases.seibu);
+      cleanups.push(selectedCase.dispose);
+    }
+    // PARCO, P'PARCO, LUMINE and Esola upper galleries: one checked pose per frontage, named by its own listing index.
+    for (const { listing, pose } of upper ? planGalleryViews({ y, aisleX: bank.x, features: upper.features, pieces }, probe) : []) {
+      const tenant = floor.tenants[listing];
+      if (!tenant) continue;
+      closeups.push(pose);
+      displayRows.push(listing);
     }
     const stockViews = jewels ?? sweets ?? selectedCase;
     if (!exhibit && stockViews) {
@@ -370,8 +376,7 @@ export async function mountStoreInterior(
               probe.distance(eye, [-facing, 0, 0], distance) < distance - .6 ||
               probe.distance([ex, y + .6, z], [facing, 0, 0], .35) < .35) continue;
           closeups.push({ id: "display", eye, target: [x, y + (jewelry ? 1.32 : .76), z], fov: jewelry ? 46 : 38, score: 0 });
-          displayListings.push(tenant);
-          phoneListings.push(listing);
+          displayRows.push(listing);
           break;
         }
       }
@@ -389,15 +394,16 @@ export async function mountStoreInterior(
     const rendered: THREE.Mesh[] = [];
     interior.root.traverse(obj => { if (obj instanceof THREE.Mesh && !(obj instanceof THREE.SkinnedMesh) && visibleChain(obj)) rendered.push(obj); });
     const focus: Vec3[] = poses.flatMap(p => [p.eye, p.target]);
-    // PARCO mixes services, collectibles and restaurants on one guide row. Only
-    // supplement dining and homeware counters. Other displays carry their own stock.
+    // A floor can mix a clinic, a cafe and a shop. Only supplement a bare
+    // counter if its individual listing supports those goods.
     const listings = gallery?.floors[0]?.tenants;
     const stock = seibu ? fronts.filter((_, i) => seibu.features[i]!.display === "dining") : parco ? fronts.filter((_, i) => {
       const f = parco.features[i]!;
+      if (storeId === "ikebukuro-parco" && level === "8F") return false;
       return f.display === "dining" || /Interior|Daily necessities/u.test(listings![f.listing]!.category ?? "");
-    }) : counters;
+    }) : upper ? fronts.filter((_, i) => upper.features[i]!.display === "dining") : counters;
     const assortment = parco ? (parco.features.some(f => f.display === "dining") ? "restaurants" : "living") : category;
-    const placements = planGoods(stock, seibu ? ["teatray", "menucard"] : goodsFor(assortment), focus, {
+    const placements = planGoods(stock, seibu || (upper && !parco) ? ["teatray", "menucard"] : goodsFor(assortment), focus, {
       maxCounters: low ? 12 : 30, maxItems: low ? 120 : 420,
       accept: queries => scanCounterTops(rendered, queries),
     });
@@ -454,7 +460,14 @@ export async function mountStoreInterior(
     // The shoppers' floor crowd, found again whenever the scene can have changed (never per frame).
     let crowd: CrowdNode | null = null;
     const findCrowdNow = () => { crowd = findCrowd(scene); };
-    findCrowdNow();
+    // Shoppers pace the lanes where the gallery close-ups stand, so they step out of the room for those views only.
+    const shoppers = upper && closeups.length ? interior.root.getObjectByName("ikebukuro_crowd") : undefined;
+    const shoppersShown = shoppers?.visible ?? false;
+    const settleShoppers = () => {
+      if (shoppers) shoppers.visible = shoppersShown && current.id !== "display";
+      findCrowdNow();
+    };
+    settleShoppers();
     // One frame owner. Still scene: demand only. Gesture or tween: native rate. Visible crowd: capped ambient rate.
     const mode = (): MotionMode => {
       if (disposed || lost || !width || !height || !host.isConnected || (typeof document !== "undefined" && document.visibilityState === "hidden")) return "off";
@@ -603,6 +616,29 @@ export async function mountStoreInterior(
       canvas.removeEventListener("webglcontextrestored", onRestored);
     });
 
+    // A close-up replaces only its own stock. The slot index may differ
+    // from the directory index when a camera has been ruled out.
+    const beautyBays = (upper ?? seibu)?.features.filter(f => f.display === "beauty");
+    const beauty = beautyBays?.length ? await import("../../../../stations/ikebukuro/scene/depato/gallery-beauty.ts") : null;
+    checkpoint();
+    let vignette: { dispose(): void } | null = null;
+    cleanups.push(() => vignette?.dispose());
+    function stockDisplay(index: number) {
+      const listing = displayRows[index] ?? null;
+      selectedCase?.show(listing);
+      vignette?.dispose();
+      vignette = null;
+      const bay = beautyBays?.find(f => f.listing === listing);
+      if (beauty && bay?.facing && visibleDisplay instanceof THREE.InstancedMesh) {
+        const [x, z] = bay.point;
+        vignette = beauty.buildGalleryBeauty(THREE, visibleDisplay, y, { x, z, facing: bay.facing }, bay.listing, envTarget.texture);
+      }
+      // These two meshes were added after the room's first tone pass. Apply
+      // its highlight roll-off to new materials only, once on selection.
+      if ((vignette || selectedCase && listing !== null) && visibleDisplay?.parent) toneKeptMaterials(visibleDisplay.parent);
+      canvas.toggleAttribute("data-beauty", !!vignette);
+    }
+
     // The Display button reveals the directory entries paired with these poses.
     // The select keeps the published text legible even on a narrow screen.
     const selector = closeups.length ? document.createElement("select") : null;
@@ -613,10 +649,13 @@ export async function mountStoreInterior(
         maxWidth: "calc(100% - 24px)", padding: "8px 12px", fontSize: "16px", color: "var(--ai-ink)",
         background: "#161e23f2", colorScheme: "dark", border: "1px solid var(--ai-line)", borderRadius: "10px", cursor: "pointer",
       });
-      for (const t of displayListings) selector.add(new Option(t.ja === t.en ? t.ja : `${t.ja} · ${t.en}`));
+      for (const row of displayRows) {
+        const t = floor.tenants[row]!;
+        selector.add(new Option(t.ja === t.en ? t.ja : `${t.ja} · ${t.en}`));
+      }
       selector.hidden = current.id !== "display";
       selector.onchange = () => look("display");
-      if (!selector.hidden) selectedCase?.show(phoneListings[0] ?? null);
+      if (!selector.hidden) stockDisplay(0);
       host.append(selector);
       cleanups.push(() => selector.remove());
     }
@@ -625,8 +664,9 @@ export async function mountStoreInterior(
       const pose = selector && id === "display" ? closeups[selector.selectedIndex] : byId.get(id);
       if (!pose || disposed) return;
       if (selector) selector.hidden = id !== "display";
-      selectedCase?.show(selector && id === "display" ? phoneListings[selector.selectedIndex] ?? null : null);
+      if (selector) stockDisplay(id === "display" ? selector.selectedIndex : -1);
       current = pose;
+      if (shoppers) settleShoppers();
       canvas.dataset.viewpoint = id;
       aimLights(pose.eye);
       const to = poseView(pose);

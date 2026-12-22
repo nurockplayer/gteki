@@ -801,6 +801,10 @@ loadStoreAtlas	function	apps/web/src/explorer/storeAtlas.ts
 STORE_ATLAS_RENDER_ORDER	const	apps/web/src/explorer/storeAtlasView.ts
 StoreAtlasView	type	apps/web/src/explorer/storeAtlasView.ts
 mountStoreAtlas	function	apps/web/src/explorer/storeAtlasView.ts
+GALLERY_STORES	const	apps/web/src/explorer/storeGalleryViews.ts
+GalleryFeature	interface	apps/web/src/explorer/storeGalleryViews.ts
+GalleryView	interface	apps/web/src/explorer/storeGalleryViews.ts
+planGalleryViews	function	apps/web/src/explorer/storeGalleryViews.ts
 storeGateAccess	function	apps/web/src/explorer/storeGates.ts
 storeGateOptions	function	apps/web/src/explorer/storeGates.ts
 InteriorViewpoint	type	apps/web/src/explorer/storeInterior.ts
@@ -1938,6 +1942,15 @@ foodSeed	function	stations/ikebukuro/scene/depato/case-food.ts
 buildFrontageDisplay	function	stations/ikebukuro/scene/depato/frontage-display.ts
 fasciaHeight	function	stations/ikebukuro/scene/depato/frontage-display.ts
 retailStyle	function	stations/ikebukuro/scene/depato/frontage-display.ts
+GALLERY_BEAUTY_BUDGET	const	stations/ikebukuro/scene/depato/gallery-beauty.ts
+GALLERY_BEAUTY_ENVELOPE	const	stations/ikebukuro/scene/depato/gallery-beauty.ts
+GalleryBeautyBay	interface	stations/ikebukuro/scene/depato/gallery-beauty.ts
+buildGalleryBeauty	function	stations/ikebukuro/scene/depato/gallery-beauty.ts
+DiningBay	type	stations/ikebukuro/scene/depato/gallery-dining.ts
+DiningFamily	type	stations/ikebukuro/scene/depato/gallery-dining.ts
+diningFamily	const	stations/ikebukuro/scene/depato/gallery-dining.ts
+galleryDining	function	stations/ikebukuro/scene/depato/gallery-dining.ts
+galleryEyewear	function	stations/ikebukuro/scene/depato/gallery-eyewear.ts
 buildDepatoInterior	function	stations/ikebukuro/scene/depato/interior.ts
 DepatoInput	interface	stations/ikebukuro/scene/depato/layout.ts
 DepatoLayout	type	stations/ikebukuro/scene/depato/layout.ts
