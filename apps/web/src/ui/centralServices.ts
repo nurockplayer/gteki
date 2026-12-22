@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import type { Poi, StationBundle } from "@gteki/schema";
-import type { Lang } from "../i18n.ts";
+import { HOURS_STALE_DAYS, hoursStale, printedHours } from "../hours.ts";
+import { strings, type Lang } from "../i18n.ts";
 import { foldTrain } from "./centralTrainFind.ts";
 import "./centralServices.css";
 
@@ -299,14 +300,20 @@ export function centralServices(base: StationBundle, lang: Lang): HTMLElement {
     const own = f.poi.hours?.status === "OK" ? f.poi.hours : undefined;
     // Escalator times sit in a note, with the day the page was read.
     const noted = (f.poi.notes ?? []).map(n => /^出典に記載の時刻[:：]\s*(.+?)（(\d{4})年(\d{1,2})月(\d{1,2})日/u.exec(n.text)).find(Boolean);
-    const text = own?.text ?? noted?.[1];
-    if (!text) return null;
-    const read = own?.retrievedAt ?? (noted ? `${noted[2]}-${noted[3]!.padStart(2, "0")}-${noted[4]!.padStart(2, "0")}` : "");
+    const reading = own ?? (noted && {
+      text: noted[1]!, status: "OK" as const,
+      retrievedAt: `${noted[2]}-${noted[3]!.padStart(2, "0")}-${noted[4]!.padStart(2, "0")}`,
+    });
+    const now = new Date();
+    const text = printedHours(reading, now);
+    if (!reading || !text) return null;
+    const read = reading.retrievedAt;
     const p = el("p", "cs-hours", t("記載時間　", "Printed hours: "));
     const en = text === "ご利用時間は営業時間に準ずる" ? "Follows store opening hours" : text.replace("始発", "First train");
     if (lang === "en" && en !== text) p.append(en + " · ");
     p.append(ja("span", "", text));
-    if (read) p.append(t(`（${read} JST 閲覧）`, ` (read ${read} JST)`));
+    p.append(t(`（${read} JST 閲覧）`, ` (read ${read} JST)`));
+    if (hoursStale(reading, now)) p.append(el("span", "cs-date", strings(lang).hoursStale(HOURS_STALE_DAYS)));
     return p;
   };
 

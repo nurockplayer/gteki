@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
 import manifest from "../../../../stations/ikebukuro/gteki/station.json";
 import graph from "../../../../stations/ikebukuro/gteki/graph.json";
@@ -98,12 +98,36 @@ it("shows the side of the gates only where the source prints it", () => {
   for (const id of ["metro-m-escalator-1", "tobu-tj-toilet-1", "atm-ikb-metro-007"]) expect(gate(id)).toBe("");
 });
 
+afterEach(() => { vi.useRealTimers(); });
+
 it("shows printed hours with the day they were read", () => {
+  vi.useFakeTimers({ toFake: ["Date"] }).setSystemTime(new Date("2026-11-01T00:00:00Z"));
   const listed = open().everything();
   const hours = (id: string) => text(listed.find(e => e.dataset.facility === id)!, ".cs-hours");
   expect(hours("service-ikb-seibu-003")).toBe("Printed hours: 7:00～22:30 (read 2026-10-25 JST)");
   expect(hours("metro-f-escalator-4")).toBe("Printed hours: First train～24：15 · 始発～24：15 (read 2026-10-24 JST)");
   expect(listed.filter(e => e.querySelector(".cs-hours"))).toHaveLength(6);
+});
+
+it.each(["en", "ja"] as const)("ages structured and escalator readings independently in %s", lang => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const ids = ["metro-f-escalator-4", "service-ikb-seibu-003"];
+  const base = { ...bundle, pois: records.filter(p => ids.includes(p.id)) };
+  const shown = (utc: string) => {
+    vi.setSystemTime(new Date(utc));
+    const rows = open(base, lang).everything();
+    return ids.map(id => {
+      const row = rows.find(e => e.dataset.facility === id)!;
+      expect(row.querySelector(".cs-source")).toBeTruthy();
+      return row.querySelector(".cs-hours")?.textContent ?? null;
+    });
+  };
+  expect(shown("2026-10-23T23:59:59Z")).toEqual([null, null]);
+  expect(shown("2026-10-24T00:00:00Z")).toEqual([expect.stringContaining("始発"), null]);
+  const warning = expect.stringContaining(lang === "ja" ? "90日" : "90 days");
+  expect(shown("2027-04-22T00:00:00Z")).toEqual([warning, warning]);
+  expect(shown("2027-04-22T00:00:01Z")).toEqual([null, warning]);
+  expect(shown("2027-04-23T00:00:01Z")).toEqual([null, null]);
 });
 
 it("finds facilities by English, Japanese, line, exit and full-width text", () => {
