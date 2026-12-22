@@ -397,9 +397,29 @@ export async function mountStoreInterior(
     // A floor can mix a clinic, a cafe and a shop. Only supplement a bare
     // counter if its individual listing supports those goods.
     const listings = gallery?.floors[0]?.tenants;
+    // Decorative backdrops and reception desks live only in the detached room.
+    // Never load their geometry on a station visit, or pair stock by menu order.
+    const diningHall = storeId === "ikebukuro-parco" && level === "8F";
+    const services = storeId === "lumine-ikebukuro" && level === "10F";
+    if (upper && listings && (diningHall || services)) {
+      const bays = upper.features.flatMap(({ listing, facing, display, point: [x, z] }) => {
+        const category = listings[listing]?.category;
+        return facing && category && display === (diningHall ? "dining" : "neutral")
+          ? [{ x, z, facing, category }] : [];
+      });
+      if (bays.length) {
+        const make = diningHall
+          ? (await import("../../../../stations/ikebukuro/scene/depato/gallery-screen.ts")).galleryScreen
+          : (await import("../../../../stations/ikebukuro/scene/depato/gallery-reception.ts")).galleryReception;
+        checkpoint();
+        const detail = make(THREE, y, bays);
+        holder.add(detail);
+        cleanups.push(() => { detail.removeFromParent(); detail.geometry.dispose(); detail.material.dispose(); });
+      }
+    }
     const stock = seibu ? fronts.filter((_, i) => seibu.features[i]!.display === "dining") : parco ? fronts.filter((_, i) => {
       const f = parco.features[i]!;
-      if (storeId === "ikebukuro-parco" && level === "8F") return false;
+      if (diningHall) return false;
       return f.display === "dining" || /Interior|Daily necessities/u.test(listings![f.listing]!.category ?? "");
     }) : upper ? fronts.filter((_, i) => upper.features[i]!.display === "dining") : counters;
     const assortment = parco ? (parco.features.some(f => f.display === "dining") ? "restaurants" : "living") : category;

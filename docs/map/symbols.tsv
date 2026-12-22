@@ -1951,6 +1951,8 @@ DiningFamily	type	stations/ikebukuro/scene/depato/gallery-dining.ts
 diningFamily	const	stations/ikebukuro/scene/depato/gallery-dining.ts
 galleryDining	function	stations/ikebukuro/scene/depato/gallery-dining.ts
 galleryEyewear	function	stations/ikebukuro/scene/depato/gallery-eyewear.ts
+galleryReception	function	stations/ikebukuro/scene/depato/gallery-reception.ts
+galleryScreen	function	stations/ikebukuro/scene/depato/gallery-screen.ts
 buildDepatoInterior	function	stations/ikebukuro/scene/depato/interior.ts
 DepatoInput	interface	stations/ikebukuro/scene/depato/layout.ts
 DepatoLayout	type	stations/ikebukuro/scene/depato/layout.ts

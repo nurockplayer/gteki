@@ -7,7 +7,7 @@ updated: 2026-11-23 JST
 
 Counter close-ups (2026-12-23 JST). `tobu-jewels.ts` and `seibu-patisserie.ts` dress matching 1F and B1 cases respectively. `apps/web/src/explorer/storeInterior.ts` pairs each safe camera with its own directory row. On phones, `phone-case.ts` dresses just the selected case inside the separate viewer.
 
-Upper-floor displays (2026-12-23 JST). `storeGalleryViews.ts` checks room for the viewer and rays to each facade before adding a Display choice in PARCO, P’PARCO, Esola and LUMINE. On a selected beauty bay, `gallery-beauty.ts` replaces the matching shelf stock and restores it on leaving the view. Esola 4F and LUMINE 6F optical shelves use `gallery-eyewear.ts`. PARCO main 8F uses the directory categories to choose sample dishes in `gallery-dining.ts`. Each floor shares a single mesh for its special stock. All remain detached illustrations.
+Upper-floor displays (2026-12-23 JST). `storeGalleryViews.ts` checks room for the viewer and rays to each facade before adding a Display choice in PARCO, P’PARCO, Esola and LUMINE. On a selected beauty bay, `gallery-beauty.ts` replaces the matching shelf stock and restores it on leaving the view. Esola 4F and LUMINE 6F optical shelves use `gallery-eyewear.ts`. PARCO main 8F uses the directory categories to choose sample dishes in `gallery-dining.ts`. Each floor shares a single mesh for its special stock. The detached viewer loads one extra batch on PARCO main 8F (`gallery-screen.ts`, behind the sample dishes) or LUMINE 10F (`gallery-reception.ts`, above service counters). Neither changes the collision or navigation model. All remain detached illustrations.
 
 ## Central 2 shopping directory · 2026-12-21 JST
 
