@@ -313,7 +313,7 @@ export function centralServices(base: StationBundle, lang: Lang): HTMLElement {
     if (lang === "en" && en !== text) p.append(en + " · ");
     p.append(ja("span", "", text));
     p.append(t(`（${read} JST 閲覧）`, ` (read ${read} JST)`));
-    if (hoursStale(reading, now)) p.append(el("span", "cs-date", strings(lang).hoursStale(HOURS_STALE_DAYS)));
+    if (hoursStale(reading, now)) p.append(document.createElement("br"), strings(lang).hoursStale(HOURS_STALE_DAYS));
     return p;
   };
 

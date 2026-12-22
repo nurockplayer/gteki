@@ -118,13 +118,17 @@ it.each(["en", "ja"] as const)("ages structured and escalator readings independe
     const rows = open(base, lang).everything();
     return ids.map(id => {
       const row = rows.find(e => e.dataset.facility === id)!;
-      expect(row.querySelector(".cs-source")).toBeTruthy();
+      const date = row.querySelector(".cs-source .cs-date");
+      expect(date).toBeTruthy();
+      expect([...row.querySelectorAll(".cs-date")]).toEqual([date]);
       return row.querySelector(".cs-hours")?.textContent ?? null;
     });
   };
   expect(shown("2026-10-23T23:59:59Z")).toEqual([null, null]);
   expect(shown("2026-10-24T00:00:00Z")).toEqual([expect.stringContaining("始発"), null]);
-  const warning = expect.stringContaining(lang === "ja" ? "90日" : "90 days");
+  const stale = lang === "ja" ? "90日" : "90 days";
+  const warning = expect.stringContaining(stale);
+  expect(shown("2027-01-23T00:00:00Z")).toEqual([warning, expect.not.stringContaining(stale)]);
   expect(shown("2027-04-22T00:00:00Z")).toEqual([warning, warning]);
   expect(shown("2027-04-22T00:00:01Z")).toEqual([null, warning]);
   expect(shown("2027-04-23T00:00:01Z")).toEqual([null, null]);
