@@ -449,7 +449,10 @@ test("ikebukuro: through the B1 west entrance to Fountain Plaza and back @phone"
   // Advance normal guide steps. Keep the original test for the direct
   // return from the desk and the full sequence of earlier detours.
   for (const label of ["Continue to Sunshine 60 St","Continue to the overpass","Preview Sunshine City passage","Continue to Fountain Plaza"]) {
-    for (let i=0;i<5 && await next.isHidden();i++) await hooks.simulate(page,25);
+    for (const seconds of [50, 50, 25]) {
+      if (await next.isVisible()) break;
+      await hooks.simulate(page, seconds);
+    }
     await onward(label);
   }
   const west = await hooks.avatar(page);
@@ -499,12 +502,12 @@ test("ikebukuro: through the B1 west entrance to Fountain Plaza and back @phone"
   expect(await hooks.avatar(page)).toEqual(west);
   await cross("Back to West Entrance");
   expect(await hooks.avatar(page)).toEqual(plaza);
-  const reach = async (label: string) => {
-    for (let i = 0; i < 6 && await action.textContent() !== label; i++) await hooks.simulate(page, 20);
+  const reach = async (label: string, batch = 20) => {
+    for (let t = 0; t < 120 && await action.textContent() !== label; t += batch) await hooks.simulate(page, batch);
     await expect(action).toHaveText(label);
   };
   await onward("Continue to Sunshine Aquarium");
-  await reach("Ride to RF · 10F");
+  await reach("Ride to RF · 10F", 40);
   const lobby = await hooks.avatar(page);
   expect(lobby.x).toBeCloseTo(795, 1);
   expect(lobby.z).toBeCloseTo(31.6, 1);
@@ -539,7 +542,7 @@ test("ikebukuro: through the B1 west entrance to Fountain Plaza and back @phone"
   expect(free.z).toBeCloseTo(lobby.z, 1);
   await action.click();
   expect(await hooks.avatar(page)).toEqual(free);
-  await reach("Visit the Aquarium again");
+  await reach("Visit the Aquarium again", 40);
   expect(await hooks.avatar(page)).toEqual(plaza);
   // Three reports failed shaders without raising a page error.
   expect(await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.renderer.info.programs
@@ -558,7 +561,9 @@ test("ikebukuro: through the B1 west entrance to Fountain Plaza and back @phone"
 test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass and back @phone", async ({ page }, info) => {
   const { diagnostics, action } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high", "guide");
   const arrived = "Return to Central 2";
-  for (let i = 0; i < 14 && await action.textContent() !== arrived; i++) await hooks.simulate(page, 10);
+  // simulate steps at 60 Hz but draws only at the end of a batch. Keep the
+  // same travel budgets without rendering unobserved frames on SwiftShader.
+  for (let t = 0; t < 140 && await action.textContent() !== arrived; t += 70) await hooks.simulate(page, 70);
   await expect(action).toHaveText(arrived);
   await expect(page.locator(".exit35-cue")).toContainText("Top of the stairs");
   expect((await hooks.avatar(page)).z).toBeCloseTo(31.27, 1);
@@ -576,8 +581,10 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass an
     expect(await hooks.avatar(page)).toEqual(onFoot);
     const reach = async (label: string, seconds = 10) => {
       let sawCrossing = false;
-      for (let i = 0; i < 12 && await action.textContent() !== label; i++) {
-        await hooks.simulate(page, seconds);
+      // Sample both approaches to the crossing at their original cadence.
+      const batch = label === "Back to Exit 35" ? seconds : 4 * seconds;
+      for (let t = 0; t < 12 * seconds && await action.textContent() !== label; t += batch) {
+        await hooks.simulate(page, batch);
         if (label !== "Back to Exit 35" || sawCrossing) continue;
         const { x } = await hooks.avatar(page);
         if (x > 220 && x < 254) {
