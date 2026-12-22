@@ -11,7 +11,7 @@ import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
 import { navmeshPaths, previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
 import type { Explorer } from "../explorer/explorer.ts";
 import { centralTurns, turnAhead, turnText } from "./centralTurns.ts";
-import { planCentralWalk, type CentralStop } from "./centralWalk.ts";
+import { planCentralWalk, sunshineAquarium, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
 import { Exit35Walk } from "./exit35Walk.ts";
 
 const parsed = parseStationFiles(manifest, graph, pois, tenants);
@@ -139,13 +139,14 @@ describe("corners from Central 2", () => {
 
 describe("the walk card", () => {
   afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals(); });
-  function mount(id: string, stop?: CentralStop) {
+  function mount(id: string, stop?: CentralStop, origin?: CentralStop) {
+    const proceed = vi.fn();
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     const lang = { now: "en" as "en" | "ja" }, legs = { out: plan(id), back: plan(id, true) };
     const explorer = { currentMode: "walk", guidePaused: false, avatarEnu: legs.out.points[0]!, startGuide: vi.fn(),
       stopGuide: vi.fn(), clearRoute: vi.fn(), previewWalkLeg: (_: unknown, path: unknown[]) => path };
     const walk = new Exit35Walk(document.body, explorer as unknown as Explorer, legs.out, () => lang.now,
-      back => back ? legs.back : legs.out, vi.fn(), vi.fn(), stop, vi.fn(), vi.fn());
+      back => back ? legs.back : legs.out, vi.fn(), vi.fn(), stop, vi.fn(), vi.fn(), origin, proceed);
     walk.open(false);
     /** Stand `walked` metres along a leg, `aside` metres north of it. */
     const at = (leg: { points: PolylinePoint[]; route: RouteResult }, walked: number, aside = 0) => {
@@ -156,8 +157,12 @@ describe("the walk card", () => {
       walk.update();
       return document.querySelector(".exit35-cue")!.textContent;
     };
-    return { at, legs, lang, action: document.querySelector<HTMLButtonElement>(".exit35-action")! };
+    return { at, legs, lang, proceed, action: document.querySelector<HTMLButtonElement>(".exit35-action")!,
+      onward: document.querySelector<HTMLButtonElement>(".exit35-onward")! };
   }
+  /** Journey buttons in keyboard order. */
+  const choices = () => [...document.querySelectorAll<HTMLButtonElement>(".exit35 button:not([hidden], .exit35-close)")]
+    .map(b => b.textContent);
   const hall: CentralStop = { poiId: "north-passage", hall: true, label: { ja: "北通路", en: "North Passage" } };
 
   it("announces each corner ahead, clears it once passed, and works on the way back", () => {
@@ -187,6 +192,40 @@ describe("the walk card", () => {
     expect(at(legs.out, 58)).toBe("B1 · 北通路");
     expect(at(legs.out, 50)).toBe("B1 · 北通路");
     expect(at(legs.out, 52)).toBe("Turn left in about 20 m ←");
+  });
+
+  // The plaza card depends on its two stops, so any drawn line will do here.
+  it("leads with the Aquarium on reaching Fountain Plaza, and only there", () => {
+    const { at, legs, lang, proceed, action, onward } = mount("north-passage", sunshineFountain, sunshineWest);
+    action.focus();
+    at(legs.out, 1000);
+    expect(choices()).toEqual(["Continue to Sunshine Aquarium →", "Back to West Entrance"]);
+    expect(document.activeElement).toBe(action);
+    onward.focus();
+    const moves = new MutationObserver(() => {});
+    moves.observe(action.parentElement!, { childList: true });
+    lang.now = "ja";
+    at(legs.out, 1000);
+    expect(choices()).toEqual(["サンシャイン水族館入口へ →", "西入口に戻る"]);
+    expect(moves.takeRecords()).toEqual([]);
+    expect(document.activeElement).toBe(onward);
+    lang.now = "en";
+    onward.click();
+    expect(proceed).toHaveBeenCalledExactlyOnceWith(sunshineAquarium);
+    action.click();
+    at(legs.back, 1000);
+    expect(choices()).toEqual(["Visit Fountain Plaza again", "Back to the overpass"]);
+  });
+
+  it("leads with the West Entrance on returning to Fountain Plaza from the Aquarium", () => {
+    const { at, legs, proceed, action, onward } = mount("north-passage", sunshineAquarium, sunshineFountain);
+    at(legs.out, 1000);
+    expect(choices()).toEqual(["Back to Fountain Plaza"]);
+    action.click();
+    at(legs.back, 1000);
+    expect(choices()).toEqual(["Back to West Entrance", "Visit the Aquarium again"]);
+    onward.click();
+    expect(proceed).toHaveBeenCalledExactlyOnceWith(sunshineWest);
   });
 
   it("leaves the gate and stair cues in charge", () => {

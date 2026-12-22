@@ -343,6 +343,11 @@ export class Exit35Walk {
     this.more.hidden = !this.arrived || atEntry || atBridge || passage || mall || aquarium;
     const at35 = target.poiId === "exit-35" && !shop && this.explorer.previewNext;
     this.onward.hidden = !this.arrived || this.boarding || !(shop || at35 || atEntry || atBridge || atWest || target === sunshineFountain);
+    // At the plaza, the way onward leads. Only this button moves, and only as it
+    // appears or hides, so focus stays put. The styles follow the DOM order.
+    const lead = this.location === sunshineFountain;
+    if (lead !== (this.onward.nextElementSibling === this.action))
+      this.card.insertBefore(this.onward, lead ? this.action : null);
     const next = ja ? "次の目的地" : "Next destination";
     this.onward.textContent = target === sunshineFountain ? (aquarium ? (ja ? "西入口に戻る" : "Back to West Entrance")
       : (ja ? "サンシャイン水族館入口へ →" : "Continue to Sunshine Aquarium →"))

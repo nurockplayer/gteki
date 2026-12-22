@@ -1187,8 +1187,8 @@ button.ghost:hover { background: #ffffff1c; }
 }
 .cold-open:has(.exit35-entry) .walk-heading { align-items: center; justify-content: space-between; }
 .exit35-entry, .exit35 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 6px; }
-.cold-open .exit35-auto, .exit35 .exit35-action { background: #c2ea86; color: #142617; font-weight: 700; }
-.cold-open .exit35-auto:hover, .exit35 .exit35-action:hover { background: #dafcaf; }
+.cold-open .exit35-auto, .exit35 .exit35-action:not(.exit35-onward + *) { background: #c2ea86; color: #142617; font-weight: 700; }
+.cold-open .exit35-auto:hover, .exit35 .exit35-action:not(.exit35-onward + *):hover { background: #dafcaf; }
 .cold-open:has(.exit35-entry) .cold-open-search { background: #ffffff0c; color: white; box-shadow: none; min-height: 40px; }
 .on-exit35 :is(.hud,.panel-entry,.hint,.cat-verbs,.atlas-entry) { display: none !important; }
 .exit35 {
@@ -1219,6 +1219,9 @@ button.ghost:hover { background: #ffffff1c; }
 .exit35-action:has(~ .exit35-more:not([hidden])) { grid-column: span 1; }
 .exit35-more { font-size: 13px; line-height: 1.24; }
 .exit35 .exit35-onward { grid-column: 1 / -1; color: #c2ea86; }
+/* Fountain Plaza puts the onward choice before the action, which then keeps the plain button look. */
+.exit35 .exit35-onward:has(+ .exit35-action) { background: #c2ea86; color: #142617; font-weight: 700; }
+.exit35 .exit35-onward:has(+ .exit35-action):hover { background: #dafcaf; }
 @media (max-height: 650px) {
   .cold-open:has(.central-choices) { grid-template-columns: 1fr 1fr; }
 }
