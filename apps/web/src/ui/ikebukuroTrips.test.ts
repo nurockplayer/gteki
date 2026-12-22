@@ -244,6 +244,11 @@ it("only offers station directions from a matched, public main-building listing 
   for (const q of ["無印良品", "DIOR BEAUTY"]) {
     expect(canGuideListing(seibu, findTenants(seibu, q)[0]!)).toBe(false);
   }
+  for (const [name, level] of [["書籍館", "1F"], ["DOJINDO-PHARMACY", "2F"], ["TAX REFUND COUNTER", "2F"], ["IKEBUKURO COMMUNITY COLLEGE", "8F"]] as const) {
+    const hits = findTenants(seibu, name).filter(h => h.source?.endsWith("/annex-bookstore"));
+    expect(hits.map(h => h.level), name).toEqual([level]);
+    expect(canGuideListing(seibu, hits[0]!)).toBe(false);
+  }
   const restricted = structuredClone(esola);
   const inside = findTenants(restricted, "Timberland")[0]!;
   inside.tenant.paid = true;
@@ -294,7 +299,7 @@ it("can reopen the same directory rows in the preview, including the unmodeled S
   const listings = stores.flatMap(({ atlas }) => (atlas.directoryFloors ?? atlas.floors).flatMap(f => f.tenants));
   // The same GAP counter appears twice on the Tobu 2F source row.
   expect(search("gap").filter(h => h.storeId === "tobu-ikebukuro" && h.tenant.zone === "11番地" && h.level === "2F")).toHaveLength(1);
-  expect(listings).toHaveLength(1564);
+  expect(listings).toHaveLength(1569);
   for (const { atlas } of stores) {
     const target = preview.find(s => s.id === atlas.id)!;
     const rows = (s: typeof atlas) => (s.directoryFloors ?? s.floors).map(({ level, source, tenants }) => ({ level, source, tenants }));

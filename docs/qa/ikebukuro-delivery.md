@@ -4,6 +4,8 @@ Updated 2026-12-23 JST. Begin at `?station=ikebukuro&next=1&lang=en`. Maintain o
 
 ## Apple Road and department stores · 2026-12-23 JST
 
+Check the [Seibu annex and book wing guide](https://www.sogo-seibu.jp/ikebukuro/floor-guide/annex-bookstore) (read 2026-12-23 JST). Try 書籍館 for the 1F bookshop, DOJINDO-PHARMACY or TAX REFUND COUNTER on 2F and IKEBUKURO COMMUNITY COLLEGE on 8F. These directory rows must not open a main-building model or borrow its route. The guide establishes the floor only.
+
 From outside JR Central 2, choose B1 halls → Apple Road · North Passage end. Follow the 142 m preview to the junction and return to Central 2. The [Toshima underground map](https://www.city.toshima.lg.jp/documents/55769/1_toshimafun_ja.pdf) supplies the passage name. The destination uses the existing public B1 junction at `n_west`. Keep the three adjoining links open in both bundles or withhold the choice. The length is the model path. The vaulted stretch follows the station geometry. Display cases, pictures, colours and passers-by are interpretations. They establish no shops, doors or opening hours.
 
 Open Shopping → Floor guide & interiors → Look inside → Display. Select a different case, look around, return to Aisle and close the guide. Check [Tobu 1F](https://www.tobu-dept.jp/ikebukuro/search/floor/1F) and [Seibu B1](https://www.sogo-seibu.jp/ikebukuro/floor-guide) separately. Only listings with matching cases get a close-up. The directories inform the categories. Neither the merchandise nor the counter positions are verified against current store displays. No choice here moves the station avatar.

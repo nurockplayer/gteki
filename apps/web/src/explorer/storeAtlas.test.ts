@@ -184,20 +184,20 @@ describe("Ikebukuro floor directory", () => {
     }
   });
 
-  it("adds 49 unmodeled rows and 419 searchable listings across the five stores", async () => {
+  it("adds 49 unmodeled rows and 424 searchable listings across the five stores", async () => {
     const stores = await loadStoreAtlas("ikebukuro", ikebukuro());
     const extra = Object.fromEntries(dirStores.map(id => {
       const s = byId(stores, id);
       return [id, [s.directoryFloors!.length - s.floors.length, listings(s.directoryFloors!) - listings(s.floors)] as [number, number]] as const;
     }));
     expect(extra).toEqual({
-      "seibu-ikebukuro": [17, 131], "esola-ikebukuro": [8, 24], "lumine-ikebukuro": [9, 150],
+      "seibu-ikebukuro": [17, 136], "esola-ikebukuro": [8, 24], "lumine-ikebukuro": [9, 150],
       "ikebukuro-parco": [8, 95], "ikebukuro-pparco": [7, 19],
     });
-    expect(Object.values(extra).reduce(([a, b], [c, d]) => [a + c, b + d], [0, 0])).toEqual([49, 419]);
+    expect(Object.values(extra).reduce(([a, b], [c, d]) => [a + c, b + d], [0, 0])).toEqual([49, 424]);
   });
 
-  it("finds Esola 7F 利久, Lumine 7F 無印良品, PARCO M2F, P'PARCO 8F and Seibu's annex B, 1F and RF rows as sourced", async () => {
+  it("finds Esola 7F 利久, Lumine 7F 無印良品, PARCO M2F, P'PARCO 8F and Seibu's annex B, 1F, 2F, 8F, 9F and RF rows as sourced", async () => {
     const stores = await loadStoreAtlas("ikebukuro", ikebukuro());
     const dir = (id: string, level: string) => byId(stores, id).directoryFloors!.filter(f => f.level === level);
     const [esola7] = dir("esola-ikebukuro", "7F");
@@ -222,9 +222,24 @@ describe("Ikebukuro floor directory", () => {
       expect(side!.source, level).toBe(annex);
     }
     expect(dir("seibu-ikebukuro", "B2")[1]).toEqual({ level: "B2", label: { ja: "別館・書籍館 駐車場", en: "Annex and bookstore parking" }, tenants: [], coverage: "unknown", source: annex, read: "2026-11-22" });
-    expect(dir("seibu-ikebukuro", "1F")[1]).toMatchObject({ label: { ja: "別館 無印良品・駐車場" }, tenants: [{ ja: "無印良品", en: "MUJI" }], coverage: "partial" });
+    expect(dir("seibu-ikebukuro", "1F")[1]).toEqual({
+      level: "1F", label: { ja: "別館 無印良品・駐車場／書籍館 三省堂書店", en: "Annex MUJI and parking · Book Wing BOOKS SANSEIDO" },
+      tenants: [{ ja: "無印良品", en: "MUJI" }, { ja: "三省堂書店", en: "BOOKS SANSEIDO", zone: "書籍館" }], coverage: "partial", source: annex, read: "2026-12-23",
+    });
+    expect(dir("seibu-ikebukuro", "2F")[1]).toEqual({
+      level: "2F", label: { ja: "別館 無印良品・薬局・駐車場", en: "Annex MUJI, pharmacy and parking" },
+      tenants: [{ ja: "無印良品", en: "MUJI" }, { ja: "同仁堂薬局", en: "DOJINDO-PHARMACY" }, { ja: "免税手続きのご案内", en: "TAX REFUND COUNTER" }],
+      coverage: "partial", source: annex, read: "2026-12-23",
+    });
     expect(dir("seibu-ikebukuro", "7F")).toHaveLength(1);
-    expect(dir("seibu-ikebukuro", "8F")[0]!.source).toBe(annex);
+    expect(dir("seibu-ikebukuro", "8F")).toEqual([{
+      level: "8F", label: { ja: "別館 池袋コミュニティ・カレッジ", en: "Annex Ikebukuro Community College" },
+      tenants: [{ ja: "池袋コミュニティ・カレッジ", en: "IKEBUKURO COMMUNITY COLLEGE" }], coverage: "partial", source: annex, read: "2026-12-23",
+    }]);
+    expect(dir("seibu-ikebukuro", "9F")).toEqual([{
+      level: "9F", label: { ja: "別館 池袋コミュニティ・カレッジ", en: "Annex Ikebukuro Community College" },
+      tenants: [], coverage: "unknown", source: annex, read: "2026-11-22",
+    }]);
     expect(seibu.directoryFloors!.at(-1)).toMatchObject({ level: "RF", label: { en: "Annex rooftop tennis courts" }, tenants: [], coverage: "unknown" });
     // The 3D side is untouched.
     expect(levels(seibu)).toEqual(["B2", "B1", "1F"]);
