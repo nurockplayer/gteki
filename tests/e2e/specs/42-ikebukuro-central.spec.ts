@@ -27,7 +27,10 @@ async function startAtCentral2(page: Page, tier?: "high" | "low", entry: "picker
     await page.locator(".cold-open-search").click();
     await page.locator("#gteki-to").fill("Marunouchi");
     await expect(page.locator('.result[data-poi="metro-m-central-west-gate"]')).toHaveClass(/disabled/);
-    await page.locator(".central-back").click();
+    await page.locator('.result[data-poi="metro-m-central-west-gate"]').click();
+    await expect(choose.locator(".ct-ask")).toContainText("丸ノ内線の中央通路西改札");
+    await expect(choose.locator(".ct-ends")).toContainText("does not reach the gate");
+    await expect(choose.locator(".cp-train-find input")).toHaveValue("M25");
     expect(await hooks.avatar(page)).toEqual(origin);
   } else await open.click();
   return { diagnostics, choose, origin, action: page.locator(".exit35-action") };

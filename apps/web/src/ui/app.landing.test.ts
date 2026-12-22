@@ -298,6 +298,22 @@ describe("first-screen HUD", () => {
     expect(app.s.route).toBeNull();
   });
 
+  it("opens the west sign card from a destination search without routing to the gate", async () => {
+    const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&next=1&lang=en", "ikebukuro", "en");
+    await app.openStation(entries[1]!, null, null, false, "central");
+    liftBootCard(raf);
+    Object.assign(explorer, { avatarEnu: explorer.walkFrom.mock.calls[0]![0] });
+    const picker = vi.spyOn(app as unknown as { openCentralPicker: () => Promise<void> }, "openCentralPicker").mockResolvedValue();
+    $<HTMLButtonElement>(root, ".cold-open-search").click();
+    const input = $<HTMLInputElement>(root, "#gteki-to");
+    input.value = "Marunouchi";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    $<HTMLButtonElement>(root, '[data-poi="metro-m-central-west-gate"]').click();
+    expect(picker).toHaveBeenCalledWith($(root, ".central-open"), "M25");
+    expect(app.s.route).toBeNull();
+    expect(explorer.walkFrom).toHaveBeenCalledTimes(1);
+  });
+
   it("distinguishes the three M25 signs in English search without enabling gate routes", async () => {
     const { app, root, entries, raf } = mount("/?station=ikebukuro&next=1&lang=en", "ikebukuro", "en");
     await app.openStation(entries[1]!, null, null, false, "central");

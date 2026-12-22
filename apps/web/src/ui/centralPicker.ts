@@ -23,7 +23,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "
 
 export async function centralPicker(root: HTMLElement, base: StationBundle, live: StationBundle, lang: Lang,
   current: () => boolean, take: (stop: CentralStop) => boolean, directory: (id: string, hit?: TenantHit) => void,
-  tripMeters: (stop: CentralStop) => number | null, origin: CentralStop = centralStart) {
+  tripMeters: (stop: CentralStop) => number | null, origin: CentralStop = centralStart, line?: CentralStop["transfer"]) {
   const { lines, stores, exits, isp } = await ikebukuroTrips(base, live);
   if (!current()) return;
   const arcades = centralArcades(base);
@@ -423,6 +423,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
       }
     };
   }
+  if (line) rail.value = line;
   show(fromJR ? exit : train);
   modal.addEventListener("keydown", e => e.stopPropagation());
   modal.onclose = () => modal.remove();

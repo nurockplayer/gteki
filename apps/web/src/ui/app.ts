@@ -697,16 +697,7 @@ export class App {
       back.type = "button";
       back.hidden = true;
       fields.before(back);
-      back.onclick = () => {
-        if (back.hidden) return;
-        back.hidden = true;
-        if (!this.atCentralLanding()) return;
-        this.closeResults("from");
-        this.closeResults("to");
-        this.panelFold.fold();
-        this.resumeCentralLanding();
-        void this.openCentralPicker(trips);
-      };
+      back.onclick = () => { this.directoryFromSearch(); };
       secondary.append(trips, search);
       cold.append(entry, secondary);
     }
@@ -1236,6 +1227,19 @@ export class App {
     return !!feet && gate?.z != null && Math.hypot(feet.x - gate.x, feet.y - (gate.y - 1.3), feet.z - gate.z) < 0.1;
   }
 
+  /** Never replace an existing planner choice or move someone who left the landing. */
+  private directoryFromSearch(line?: CentralStop["transfer"]): boolean {
+    const trips = this.root.querySelector<HTMLButtonElement>(".central-open");
+    if (!trips || this.ui.centralBack.hidden || !this.atCentralLanding()) return false;
+    this.ui.centralBack.hidden = true;
+    this.closeResults("from");
+    this.closeResults("to");
+    this.panelFold.fold();
+    this.resumeCentralLanding();
+    void this.openCentralPicker(trips, line);
+    return true;
+  }
+
   private resumeCentralLanding(): void {
     this.coldOpen = true;
     this.root.classList.add("cold-opening");
@@ -1245,7 +1249,7 @@ export class App {
     this.updateUrl();
   }
 
-  private async openCentralPicker(button: HTMLButtonElement): Promise<void> {
+  private async openCentralPicker(button: HTMLButtonElement, line?: CentralStop["transfer"]): Promise<void> {
     const station = this.s.loaded, walk = this.exitWalk, lang = this.s.lang;
     if (!station || station.key !== "ikebukuro" || !this.stationReady || button.disabled) return;
     const origin = walk?.location;
@@ -1257,7 +1261,7 @@ export class App {
       const { centralPicker } = await import("./centralPicker.ts");
       await centralPicker(this.root, station.baseBundle ?? station.bundle, station.bundle, lang, current,
         stop => this.beginExitWalk(true, stop), (id, hit) => this.openAtlas(this.ui.atlasEntry, id, hit),
-        stop => current() ? this.centralMeters(stop, origin) : null, origin);
+        stop => current() ? this.centralMeters(stop, origin) : null, origin, line);
     } catch (error) {
       if (current()) {
         console.warn("Station directory unavailable", error);
@@ -2875,6 +2879,10 @@ export class App {
         }
         const key = this.s.entry?.key;
         if (key) writeRecent(safeStorage(), key, pushRecent(readRecent(safeStorage(), key), h.poi.id));
+        // Only this unlocated Metro gate has a checked western approach.
+        // Open the sign and question, leaving the passage walk an explicit choice.
+        if (which === "to" && !h.routable && h.poi.id === "metro-m-central-west-gate" &&
+            this.ownsPoi(h.poi) && this.directoryFromSearch("M25")) return;
         // A brand is not a destination of its own: the store carries the route (#419).
         if (which === "from") this.setOrigin({ kind: "poi", poi: h.poi });
         else this.setDestination(h.poi, h.tenant ? this.findTenant(h.tenant.id) : null);
