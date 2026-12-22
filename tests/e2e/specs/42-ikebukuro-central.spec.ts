@@ -6,6 +6,9 @@ import { hooks, watch } from "../lib/gteki.ts";
 test.use({ trace: "off", video: "off" });
 
 async function startAtCentral2(page: Page, tier?: "high" | "low", entry: "picker" | "guide" | "search" = "picker") {
+  // Both extended street journeys have reached their last leg at the four-minute
+  // limit on desktop SwiftShader. Their walking budgets and 60 Hz cadence stay fixed.
+  if (process.env.CI && tier === "high" && entry === "guide") test.setTimeout(300_000);
   const diagnostics = watch(page);
   // The CI desktop screen is 960 × 600, which otherwise picks the phone
   // renderer. Keep that small drawing buffer but exercise the desktop assets.
@@ -22,7 +25,9 @@ async function startAtCentral2(page: Page, tier?: "high" | "low", entry: "picker
   expect(origin).toMatchObject({ x: -14, y: 70.2 });
   // The same fixed 60 Hz simulation used by QA. No seeks or avatar placement.
   await page.evaluate(() => (window as any).__gteki.holdFrames(true));
-  if (entry === "guide") await page.getByRole("button", { name: "Guide to Exit 35" }).click();
+  // On software WebGL the first station draw can outlast the default 15 s
+  // action limit after the boot card closes. Still require a real, stable click.
+  if (entry === "guide") await page.getByRole("button", { name: "Guide to Exit 35" }).click({ timeout: 60_000 });
   else if (entry === "search") {
     await page.locator(".cold-open-search").click();
     await page.locator("#gteki-to").fill("Marunouchi");
@@ -602,10 +607,6 @@ test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall
 // A fresh load exercises the opening shortcut and gives the free walk its own
 // timeout, independent of the exhaustive pair sweep on software-rendered CI.
 test("ikebukuro: through the B1 west entrance to Fountain Plaza and back @phone", async ({ page }, info) => {
-  // Desktop SwiftShader reached the final return leg at the four-minute
-  // limit. Allow one more minute of wall time for this continuous trip only.
-  // Keep the 60 Hz sampling, travel budgets and both lift rides unchanged.
-  if (process.env.CI && !info.project.use.isMobile) test.setTimeout(300_000);
   const { diagnostics, action } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high", "guide");
   const next = page.locator(".exit35-onward");
   const onward = async (label: string) => {
@@ -881,13 +882,25 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass an
     const street = await page.evaluate(async () => {
       const g = (window as any).__gteki, scene = g.scanProbe().explorer.stationScene;
       await scene.settled();
-      const steps = [[161,-13], [195,12], [218,27], [231,24], [255,17], [231,24],
-        [218,27], [195,12], [161,-13]].map(([x, z]) => g.walkPath([{ x, z }]));
+      // Walk continuously. Check each turn at 60 Hz without making SwiftShader
+      // draw eight intermediate frames that nobody observes. Each leg retains
+      // the original 60 s limit and 5 cm tolerance, including the return.
+      const points = [[161,-13], [195,12], [218,27], [231,24], [255,17], [231,24],
+        [218,27], [195,12], [161,-13]].map(([x, z]) => ({ x: x!, z: z! }));
+      const legs: number[] = [];
+      let last = 0;
+      const walk = g.walkPath(points, { maxSeconds: 60 * points.length, onStep(i: number) {
+        const target = points[legs.length]!, at = g.avatar();
+        if (Math.hypot(at.x - target.x, -at.y - target.z) <= .05) {
+          legs.push(i + 1 - last);
+          last = i + 1;
+        }
+      } });
       g.setCamera({ yaw: .91, pitch: -.02, distance: 2.7 });
       g.simulate(.35);
       const green = scene.root.getObjectByName("exit35-green-dori");
       return {
-        steps, at: g.avatar(), street: green.parent.parent.visible,
+        walk, legs, at: g.avatar(), street: green.parent.parent.visible,
         crossing: scene.labelRangeAt({ x: 218, y: 31.6, z: 27 }),
         pastTurn: scene.labelRangeAt({ x: 280, y: 31.6, z: 10 }),
         beyond: scene.labelRangeAt({ x: 510, y: 31.6, z: -66 }),
@@ -895,7 +908,9 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass an
         daylight: scene.root.getObjectByName("ikebukuro-x35-daylight").visible,
       };
     });
-    for (const walk of street.steps) expect(walk).toMatchObject({ done: true, stuck: false, timedOut: false });
+    expect(street.walk).toMatchObject({ done: true, stuck: false, timedOut: false });
+    expect(street.legs).toHaveLength(9);
+    expect(Math.max(...street.legs)).toBeLessThanOrEqual(60 * 60);
     expect(street.at.x).toBeCloseTo(161, 1);
     expect(street).toMatchObject({ street: true, daylight: false, crossing: 68, pastTurn: 68, beyond: null, corners: true });
     await expect(page.locator('.poi-label[data-poi="exit-35"]')).toBeVisible();

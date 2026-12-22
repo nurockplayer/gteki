@@ -1893,8 +1893,23 @@ export function northLinkPeople(THREE: ThreeNS, band: TimeBand): NorthLinkPeople
   mesh.bind(skeleton, new THREE.Matrix4());
   // The cast never leaves the passage, so the whole draw drops out with it.
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(OX + 14.4 * SX - 0.6 * TX, FLOOR_Y + 1, OZ + 14.4 * SZ - 0.6 * TZ), 15.5);
+  // The trajectory and fades run at every step. Bones, clothing and expressions
+  // are sampled at an absolute time, once across the colour and depth passes.
+  const due: number[] = [], posed: number[] = [];
+  const poses = Array.from({ length: count }, (_, i) => poser(THREE, i));
+  mesh.onBeforeRender = () => {
+    let changed = false;
+    for (let i = 0; i < count; i++) {
+      const time = due[i];
+      if (time === undefined || time === posed[i]) continue;
+      poses[i]!(time, skeleton.boneMatrices!, i * BONES * 16, mood[i]!, mien[i]!, knack);
+      posed[i] = time;
+      changed = true;
+    }
+    if (changed) skeleton.boneTexture!.needsUpdate = true;
+  };
   const dressing = Array.from({ length: count }, (_, i): NorthLinkPeople["dressing"][number] => {
-    const at = newStance(), walkAt = planWalk(i), pose = poser(THREE, i), route = ROUTES[i]!;
+    const at = newStance(), walkAt = planWalk(i), route = ROUTES[i]!;
     return {
       speed: "radius" in route ? route.step * route.cadence : 0, contactY: FLOOR_Y,
       sample(time, position, direction) {
@@ -1905,9 +1920,7 @@ export function northLinkPeople(THREE: ThreeNS, band: TimeBand): NorthLinkPeople
       },
       wear(time, shown) {
         mood[i]!.w = shown;
-        if (shown <= 0) return;
-        pose(time, skeleton.boneMatrices!, i * BONES * 16, mood[i]!, mien[i]!, knack);
-        skeleton.boneTexture!.needsUpdate = true;
+        if (shown > 0) due[i] = time;
       },
     };
   });
