@@ -33,4 +33,4 @@ it("keeps every wall at Exit 2's upper landing standing on its floor and on its 
     }
   }
   expect(bad).toEqual([]);
-});
+}, 15_000); // Rebuilding the complete station layout took over 5 s on hosted CI (#2295).
