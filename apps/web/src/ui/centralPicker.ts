@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import type { StationBundle } from "@gteki/schema";
 import type { Lang } from "../i18n.ts";
+import { westStops } from "./centralWest.ts";
+import { openWestSheet } from "./westSheet.ts";
 import { centralJunctions } from "./centralJunctions.ts";
 import { centralHalls, centralStart, type CentralStop } from "./centralWalk.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
@@ -21,7 +23,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "
 
 export async function centralPicker(root: HTMLElement, base: StationBundle, live: StationBundle, lang: Lang,
   current: () => boolean, take: (stop: CentralStop) => boolean, directory: (id: string, hit?: TenantHit) => void,
-  tripMeters: (stop: CentralStop) => number | null, origin: CentralStop = centralStart) {
+  tripMeters: (stop: CentralStop) => number | null, origin: CentralStop = centralStart, line?: CentralStop["transfer"]) {
   const { lines, stores, exits, isp } = await ikebukuroTrips(base, live);
   if (!current()) return;
   const arcades = centralArcades(base);
@@ -93,7 +95,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   const distances = new Map<string, number | null>();
   const distance = (to: CentralStop) => {
     if (!distances.has(to.poiId)) distances.set(to.poiId, tripMeters(to));
-    return distances.get(to.poiId);
+    return distances.get(to.poiId) ?? null;
   };
   const unavailable = (to: CentralStop) => to.poiId === origin.poiId ? t("現在地", "You are here")
     : t("往復経路なし", "No round trip available");
@@ -170,6 +172,21 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
       count.textContent = halls.length + paths.length + exits.length
         ? t("改札外の地下1階で案内が終わります。", "Arrive on B1 · Outside the ticket gates")
         : t("一致する通路がありません。", "No matching B1 destinations");
+      if (home && !q) {
+        const west = westStops(base, live);
+        if (west.length) {
+          const explore = el("button", "cp-exit cp-home", t("西口地下を歩く · 13番階段下まで", "Explore B1 west · Exit 13 stair foot"));
+          explore.onclick = () => {
+            if (!current()) { modal.close(); return; }
+            openWestSheet(root, lang, origin, west.map(stop => ({ stop, meters: distance(stop) })), stop => {
+              if (!current() || !take(stop)) return false;
+              modal.close();
+              return true;
+            }, explore);
+          };
+          list.append(explore);
+        }
+      }
       if (!home && !q) {
         const back = walk(centralStart);
         back.className = "cp-exit cp-home";
@@ -406,6 +423,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
       }
     };
   }
+  if (line) rail.value = line;
   show(fromJR ? exit : train);
   modal.addEventListener("keydown", e => e.stopPropagation());
   modal.onclose = () => modal.remove();

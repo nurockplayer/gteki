@@ -5,6 +5,7 @@ import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Box3, Vector3 } from "three";
 import { centralStart, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
+import { westStops } from "./centralWest.ts";
 import { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { R } from "../explorer/geometry.ts";
@@ -319,6 +320,7 @@ export class App {
     greyboxLegend: el("div", "greybox-legend"),
     panel: el("section", "panel"),
     panelEntry: el("button", "panel-entry"),
+    centralBack: el("button", "central-back"),
     atlasEntry: el("button", "store-atlas-open store-atlas-entry"),
     levelsEntry: el("button", "station-levels-entry"),
     more: el("button", "ghost more", "⋯"),
@@ -390,6 +392,7 @@ export class App {
         if (this.toRally.hidden === show) this.toRally.hidden = !show;
       },
       onWalkStart: () => {
+        this.ui.centralBack.hidden = true;
         if (this.coldOpen && this.root.querySelector(".exit35-entry")) this.beginExitWalk(false);
         this.ui.hint.hidden = false;
         this.panelFold.fold(true);
@@ -688,6 +691,13 @@ export class App {
       trips.type = "button";
       trips.onclick = () => void this.openCentralPicker(trips);
       const secondary = el("div", "central-choices");
+      // A visitor searching for a gate can still reach its approach walk.
+      // A search-only result must never become a route to a guessed gate.
+      const back = this.ui.centralBack;
+      back.type = "button";
+      back.hidden = true;
+      fields.before(back);
+      back.onclick = () => { this.directoryFromSearch(); };
       secondary.append(trips, search);
       cold.append(entry, secondary);
     }
@@ -704,7 +714,11 @@ export class App {
       this.explorer.frameAll();
       this.dismissColdOpen();
     });
-    search.addEventListener("click", () => { this.dismissColdOpen(); this.panelFold.open(true); });
+    search.addEventListener("click", () => {
+      this.ui.centralBack.hidden = !(this.coldOpen && this.ui.centralBack.isConnected && this.atCentralLanding());
+      this.dismissColdOpen();
+      this.panelFold.open(true);
+    });
     atlasOpen.addEventListener("click", () => this.openAtlas(atlasOpen));
     this.ui.atlasEntry.type = "button";
     this.ui.atlasEntry.append(hudIcon("floors"), el("span", "hud-label"));
@@ -823,6 +837,7 @@ export class App {
         const ja = this.s.lang === "ja";
         cold.querySelector(".cold-open-title")!.textContent = ja ? "B1 · JR 中央2改札外" : "B1 · Outside JR Central 2";
         cold.querySelector(".central-open")!.textContent = ja ? "電車・お店・出口" : "Trains · Shops · Exits";
+        this.ui.centralBack.textContent = "← " + cold.querySelector(".central-open")!.textContent;
         entry.querySelector(".exit35-auto")!.textContent = ja ? "35番出口へ案内 →" : "Guide to Exit 35 →";
         entry.querySelector(".exit35-free")!.textContent = ja ? "自由に歩く" : "Walk freely";
       }
@@ -1023,6 +1038,7 @@ export class App {
     // Drop the previous station's services now, not after the await: nothing may search or route
     // against the old bundle while the new one loads.
     this.stationReady = false;
+    this.ui.centralBack.hidden = true;
     this.s.loaded = null;
     this.ui.minimap.setStation(null, this.s.lang);
     this.s.router = null;
@@ -1168,7 +1184,72 @@ export class App {
     }
   }
 
-  private async openCentralPicker(button: HTMLButtonElement): Promise<void> {
+  /** Measure the same round trip for the full directory and the west passage sheet. */
+  private centralMeters(stop: CentralStop, origin?: CentralStop): number | null {
+    const { loaded, router } = this.s;
+    if (!loaded || !router || stop.poiId === (origin ?? centralStart).poiId) return null;
+    const profile = this.profile();
+    const plan = (back: boolean) => planCentralWalk(loaded.bundle, router, profile, stop.poiId, back, this.explorer, origin?.poiId, true);
+    const out = plan(false);
+    if (!out || !plan(true)) return null;
+    return Math.ceil(out.points.reduce((m, p, i, points) => {
+      const q = points[i - 1];
+      return q ? m + Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) : m;
+    }, 0));
+  }
+
+  private async openWest(button: HTMLButtonElement, stops: CentralStop[]) {
+    const walk = this.exitWalk, origin = walk?.location, lang = this.s.lang;
+    if (!walk || !origin || button.disabled) return;
+    const current = () => this.exitWalk === walk && walk.location === origin && this.stationReady && this.s.lang === lang;
+    button.disabled = true;
+    try {
+      const { openWestSheet } = await import("./westSheet.ts");
+      if (!current()) return;
+      const options = stops.map(stop => ({ stop, meters: this.centralMeters(stop, origin) }));
+      openWestSheet(this.root, lang, origin, options, stop => current() && this.beginExitWalk(true, stop), button);
+    } catch (error) {
+      if (current()) {
+        console.warn("West passage unavailable", error);
+        this.toast(this.t.storeAtlas.failed, 5000);
+      }
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  private atCentralLanding(): boolean {
+    const { loaded, origin, destination } = this.s;
+    if (!this.stationReady || loaded?.key !== "ikebukuro" || origin || destination ||
+        this.exitWalk || this.atlas || this.explorer.currentMode !== "walk") return false;
+    const gate = loaded.bundle.nodes.find(n => n.id === "c_g2")?.position;
+    const feet = this.explorer.avatarEnu;
+    return !!feet && gate?.z != null && Math.hypot(feet.x - gate.x, feet.y - (gate.y - 1.3), feet.z - gate.z) < 0.1;
+  }
+
+  /** Never replace an existing planner choice or move someone who left the landing. */
+  private directoryFromSearch(line?: CentralStop["transfer"]): boolean {
+    const trips = this.root.querySelector<HTMLButtonElement>(".central-open");
+    if (!trips || this.ui.centralBack.hidden || !this.atCentralLanding()) return false;
+    this.ui.centralBack.hidden = true;
+    this.closeResults("from");
+    this.closeResults("to");
+    this.panelFold.fold();
+    this.resumeCentralLanding();
+    void this.openCentralPicker(trips, line);
+    return true;
+  }
+
+  private resumeCentralLanding(): void {
+    this.coldOpen = true;
+    this.root.classList.add("cold-opening");
+    this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
+    this.explorer.setOpeningShot("c_g2");
+    this.root.querySelector<HTMLElement>(".central-open")?.focus({ preventScroll: true });
+    this.updateUrl();
+  }
+
+  private async openCentralPicker(button: HTMLButtonElement, line?: CentralStop["transfer"]): Promise<void> {
     const station = this.s.loaded, walk = this.exitWalk, lang = this.s.lang;
     if (!station || station.key !== "ikebukuro" || !this.stationReady || button.disabled) return;
     const origin = walk?.location;
@@ -1179,18 +1260,8 @@ export class App {
     try {
       const { centralPicker } = await import("./centralPicker.ts");
       await centralPicker(this.root, station.baseBundle ?? station.bundle, station.bundle, lang, current,
-        stop => this.beginExitWalk(true, stop), (id, hit) => this.openAtlas(this.ui.atlasEntry, id, hit), stop => {
-          const router = this.s.router;
-          if (!router || !current()) return null;
-          const profile = this.profile();
-          const plan = (back: boolean) => planCentralWalk(station.bundle, router, profile, stop.poiId, back, this.explorer, origin?.poiId, true);
-          const out = plan(false);
-          if (!out || !plan(true)) return null;
-          return Math.ceil(out.points.reduce((m, p, i, points) => {
-            const q = points[i - 1];
-            return q ? m + Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) : m;
-          }, 0));
-        }, origin);
+        stop => this.beginExitWalk(true, stop), (id, hit) => this.openAtlas(this.ui.atlasEntry, id, hit),
+        stop => current() ? this.centralMeters(stop, origin) : null, origin, line);
     } catch (error) {
       if (current()) {
         console.warn("Station directory unavailable", error);
@@ -1235,12 +1306,14 @@ export class App {
     this.endExitWalk();
     this.dismissColdOpen();
     this.panelFold.fold();
+    const west = street ? [] : westStops(loaded.baseBundle ?? loaded.bundle, loaded.bundle);
     this.exitWalk = new Exit35Walk(this.root, this.explorer, leg, () => this.s.lang, plan,
       ({ points, route }) => {
         this.explorer.showRoute(points);
         this.ui.minimap.setRoute({ points, steps: route.steps }, null);
       }, () => this.endExitWalk(), stop, button => void this.openCentralPicker(button),
-      (store, hit) => this.openAtlas(this.ui.atlasEntry, store, hit), origin, next => this.beginExitWalk(true, next));
+      (store, hit) => this.openAtlas(this.ui.atlasEntry, store, hit), origin, next => this.beginExitWalk(true, next),
+      { stops: west, open: button => void this.openWest(button, west) });
     this.exitWalk.open(auto);
     return true;
   }
@@ -1658,12 +1731,7 @@ export class App {
         this.exitWalk.open(false);
         this.root.querySelector<HTMLElement>(".exit35-more")?.focus({ preventScroll: true });
       } else {
-        this.coldOpen = true;
-        this.root.classList.add("cold-opening");
-        this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
-        this.explorer.setOpeningShot("c_g2");
-        this.root.querySelector<HTMLElement>(".central-open")?.focus({ preventScroll: true });
-        this.updateUrl();
+        this.resumeCentralLanding();
       }
       return;
     }
@@ -2283,6 +2351,7 @@ export class App {
   }
 
   private refreshAll(languageChanged = false): void {
+    if (this.s.origin || this.s.destination) this.ui.centralBack.hidden = true;
     // The level handoff asked for this end: once it is filled (search, chip, swap, anything), the prompt goes.
     const hint = this.levelHint;
     if (hint && (hint.missing === "from" ? this.s.origin : this.s.destination)) this.retireLevelHint();
@@ -2810,6 +2879,10 @@ export class App {
         }
         const key = this.s.entry?.key;
         if (key) writeRecent(safeStorage(), key, pushRecent(readRecent(safeStorage(), key), h.poi.id));
+        // Only this unlocated Metro gate has a checked western approach.
+        // Open the sign and question, leaving the passage walk an explicit choice.
+        if (which === "to" && !h.routable && h.poi.id === "metro-m-central-west-gate" &&
+            this.ownsPoi(h.poi) && this.directoryFromSearch("M25")) return;
         // A brand is not a destination of its own: the store carries the route (#419).
         if (which === "from") this.setOrigin({ kind: "poi", poi: h.poi });
         else this.setDestination(h.poi, h.tenant ? this.findTenant(h.tenant.id) : null);
@@ -3352,6 +3425,7 @@ export class App {
   private syncTopMenu: () => void = () => {};
 
   private onMode(mode: "overview" | "walk" | "guide"): void {
+    if (mode !== "walk") this.ui.centralBack.hidden = true;
     if (mode === "overview") this.endExitWalk();
     this.root.dataset.mode = mode;
     if (mode !== "guide") { this.root.classList.remove("arrival", "arrival-left", "arrival-bottom"); this.explorer.setArrivalBeacon(false); }

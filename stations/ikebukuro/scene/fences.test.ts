@@ -336,27 +336,17 @@ describe("access fences: long runs on the original texture", () => {
 });
 
 describe("access fences: the ?next=1 preview hoarding", () => {
-  it("keeps the preview hoarding's paint, phase and faces exactly", () => {
+  it("keeps the temporary cap over the same whole bilingual plaques, rail faces and colliders", () => {
     const { built, ops } = build(fences, railed, true);
-    const fills = ops.filter((o) => o.op === "fillRect");
-    expect(fills[0]).toMatchObject({ args: [0, 0, W, H], fillStyle: "#62676c" });
-    expect(fills[1]).toMatchObject({ args: [0, 0, W, 14], fillStyle: "#38352d" });
+    const { built: panel, ops: standard } = build(fences, railed);
+    expect(ops).toContainEqual(expect.objectContaining({ op: "fillRect", args: [0, 0, W, 14], fillStyle: "#38352d" }));
     expect(ops.filter((o) => o.op === "fill" && o.fillStyle === "#ba9d55").length).toBe(10);
-    expect(texts(ops).map((o) => ({ args: o.args, font: o.font, fillStyle: o.fillStyle }))).toEqual([
-      { args: [fences.label.ja, W / 2, 106], font: `700 58px ${FONT}`, fillStyle: "#ffffff" },
-      { args: [fences.label.en, W / 2, 166], font: `700 42px ${FONT}`, fillStyle: "#ffffff" },
-    ]);
-    fences.marks.forEach((m, i) => {
-      for (const f of [0, 1]) {
-        const uv = faceUv(built.visual, i, f);
-        expect(uv.u0).toBe(0);
-        expect(uv.u1).toBeCloseTo(len(m) / TILE_W, 5);
-      }
-    });
-    const { built: panel } = build(fences, railed);
+    expect(texts(ops)).toEqual(texts(standard));
+    expectModules(built.visual, fences.marks, labelHalf(ops));
     expect(positions(built.visual)).toEqual(positions(panel.visual));
-    expect(built.visual.geometry.getAttribute("fenceLong")).toBeUndefined(); // the hoarding's shader is three's own
-    expect(compile(built.visual.material as THREE.MeshBasicMaterial).fragmentShader).toBe(THREE.ShaderLib.basic.fragmentShader);
+    expect(positions(built.collider)).toEqual(positions(panel.collider));
+    expect(compile(built.visual.material as THREE.MeshBasicMaterial).fragmentShader)
+      .toEqual(compile(panel.visual.material as THREE.MeshBasicMaterial).fragmentShader);
     for (const mesh of [built.visual, panel.visual]) {
       expect(mesh.material).toMatchObject({ transparent: true, depthWrite: false, side: THREE.FrontSide, toneMapped: false });
     }
