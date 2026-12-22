@@ -17,7 +17,7 @@ export interface LiftTrip { from: LiftStop; to: LiftStop }
  * is the passenger's riding line when a station moved it off the car centre (greyboxConnectors `liftRideAxes`); the
  * ride settles, travels and lands there, while occupancy and framing keep the car centre.
  */
-export interface LiftShaft { x: number; z: number; stops: LiftStop[]; trips: LiftTrip[]; ride?: { x: number; z: number } }
+export interface LiftShaft { x: number; z: number; stops: LiftStop[]; trips: LiftTrip[]; ride?: { x: number; z: number }; express?: boolean }
 
 /** A same-floor car-to-hall stub rises at most this much; a real ride rises more (greyboxConnectors' own rule). */
 const RISE_M = 0.5;
@@ -173,7 +173,8 @@ export function planLiftRide(shaft: LiftShaft, trip: LiftTrip, start: LiftPoint,
   const axis = liftRideAxis(shaft), offset = Math.hypot(axis.x - start.x, axis.z - start.z);
   const settleS = offset > 0.01 ? Math.min(1.2, Math.max(0.35, offset / 0.9)) : 0;
   const rise = Math.abs(landingY - start.y);
-  let mps = CONNECTOR_MPS.elevator ?? 1.5;
+  // Compress the long, non-stop preview ride. This is a simulation speed.
+  let mps = shaft.express ? 6 : CONNECTOR_MPS.elevator ?? 1.5;
   let cruiseS = rise / mps - rampS;
   if (cruiseS < 0) { cruiseS = 0; mps = rise / rampS; }
   return { shaft, trip, start: { x: start.x, y: start.y, z: start.z }, landingY, settleS, rampS, cruiseS, mps, totalS: settleS + 2 * rampS + cruiseS };

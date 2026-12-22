@@ -46,6 +46,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - godot: Godot HQ client fed by exported GLB + sidecar snapshots; routes/searches by calling the TS CLIs. `src/*.test.ts` runs in root vitest, the GDScript suites in `packages/godot/tests/` run in no CI · `packages/godot/` · [[pkg-godot]]
 
 ### Stations (`stations/`)
+- Sunshine Aquarium (2026-12-22 JST) · B1 side gallery, World Import Mart, 1F express lift and rooftop entrance rehearsal · [[web-ui]], [[web-explorer]], [[e2e]], `docs/qa/ikebukuro-delivery.md`
 
 - Ikebukuro ALPA B1 (2026-12-22 JST) · West Entrance to Fountain Plaza and back · [[web-ui]], [[web-explorer]], `docs/qa/ikebukuro-delivery.md`
 - Ikebukuro Sunshine City passage (2026-12-22 JST) · Underpass entrance, B1 west desk and guided return · [[web-ui]], [[web-explorer]], `docs/qa/ikebukuro-delivery.md`

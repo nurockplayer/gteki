@@ -54,3 +54,24 @@
    so it stood over the car. It is hidden while the floor buttons or the ride readout are shown, and back when they close.
    The landing state itself (.cold-opening, the URL, focus order) is left as it is. */
 .app:has(.walk-lift:not([hidden])) .cold-open { display: none; }
+
+/* Non-stop preview lifts have authored landing fronts but no generated cab.
+   Frame the floor display against the closed doors for the complete ride. */
+.app .walk-lift.express-cabin:not([hidden]) {
+  inset: 0; max-width: none; padding: 0; transform: none; z-index: 12;
+  grid-auto-flow: row; grid-template-columns: min(78vw,340px);
+  place-content: center; justify-items: center; align-items: center;
+  border-radius: 0; border: none; gap: 0;
+  background:
+    linear-gradient(90deg,transparent calc(50% - 2px), #141e23 calc(50% - 1px), #060a0d 50%, #b6c6c7 calc(50% + 1px), transparent calc(50% + 2px)),
+    linear-gradient(180deg,#11242c 0 4%,#fcfae1 4.2% 5%,#d3ccba 5.4%,#717d80 5.6%,transparent 14% 85%,#192329 95%,#acb5af 95.3%,#111c21 96%),
+    repeating-linear-gradient(0deg,#ddece804 0 1px,#03182005 1px 3px),
+    linear-gradient(90deg,#263b46,#b7bcba 12%,#637479 24%,#394952 48%,#738187 52%,#b7bab3 75%,#5b686c 93%,#192b35);
+}
+.express-cabin > * { width:100%; background:#071820; justify-content:center; text-align:center; }
+.express-cabin .walk-lift-head { padding:18px 0 0; border-radius:16px 16px 0 0; font-size:16px; }
+.express-cabin .walk-lift-readout { font:600 clamp(30px,8vw,54px) system-ui; padding:8px 0; color:#ecfffb; }
+.express-cabin .walk-lift-arrow { width:20px; height:16px; margin-right:10px; }
+.express-cabin .walk-lift-dest { padding:0 0 20px; font-size:16px; }
+.express-cabin .walk-lift-track { margin:0; height:5px; background:#21515a; }
+.app:has(.express-cabin:not([hidden])) :is(.exit35,.hud,.minimap,.cat-verbs,.hint,.panel-entry) {display:none!important}

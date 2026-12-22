@@ -1,5 +1,5 @@
 import type { PolylinePoint, RouteResult } from "@gteki/navigation";
-import { centralStart, jrWalkGates, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
+import { centralStart, jrWalkGates, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
 import { centralTurns, turnAhead, turnText, type CentralTurn } from "./centralTurns.ts";
 import type { TenantHit } from "./storeAtlasPanel.ts";
 import type { Explorer } from "../explorer/explorer.ts";
@@ -8,7 +8,7 @@ import { strings, type Lang } from "../i18n.ts";
 
 type Point = PolylinePoint;
 type Position = Pick<Point, "x" | "y" | "z">;
-type Leg = { points: Point[]; route: RouteResult };
+type Leg = { points: Point[]; route: RouteResult; ride?: { id: string; beyond: Point[] } };
 const distance = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 function remaining(points: Point[]) {
@@ -66,6 +66,7 @@ export class Exit35Walk {
   private manual = element("button", "exit35-manual");
   private close = element("button", "exit35-close");
   private back = false;
+  private resumeAfterRide = false;
   private trail: Point[] = [];
   private arrived = false;
   private error: "route" | "path" | null = null;
@@ -93,8 +94,10 @@ export class Exit35Walk {
     this.close.textContent = "×";
     this.card.append(this.label, this.close, this.cue, this.meter, this.note, this.action, this.manual, this.more, this.onward);
     this.onward.onclick = () => {
-      if (this.location === sunshineWest) {
-        proceed?.(this.stop === sunshineFountain ? sunshineBridge : sunshineFountain);
+      if (this.location === sunshineFountain) {
+        proceed?.(this.stop === sunshineAquarium ? sunshineWest : sunshineAquarium);
+      } else if (this.location === sunshineWest) {
+        proceed?.(this.stop === sunshineFountain || this.origin === sunshineFountain ? sunshineBridge : sunshineFountain);
       } else if (this.location === sunshineBridge) {
         proceed?.(this.stop === sunshineWest || this.origin === sunshineWest ? sunshineEntry : sunshineWest);
       } else if (this.location === sunshineEntry) {
@@ -109,7 +112,13 @@ export class Exit35Walk {
       else if (stop) pick(this.more);
     };
     this.action.onclick = () => {
-      if (this.arrived) {
+      if (this.boarding) {
+        // The car temporarily switches a guide into walk mode. A free walker
+        // keeps control at the landing, including when boarding with E.
+        const guided = this.explorer.currentMode === "guide";
+        if (this.explorer.rideExpress(this.leg.ride!.id)) this.resumeAfterRide = guided;
+        else { this.failedAt = this.explorer.avatarEnu; this.error = "route"; }
+      } else if (this.arrived) {
         const reverse = this.plan(!this.back);
         if (!reverse) { this.failedAt = this.explorer.avatarEnu; this.error = "route"; this.update(); return; }
         const path = this.rejoin(reverse, []);
@@ -132,7 +141,8 @@ export class Exit35Walk {
   }
 
   private get destination() { return this.back ? this.origin : this.stop ?? exit35; }
-  get location() { return this.arrived ? this.destination : undefined; }
+  private get boarding() { return this.arrived && !!this.leg.ride; }
+  get location() { return this.arrived && !this.boarding ? this.destination : undefined; }
 
   open(auto: boolean) {
     this.root.classList.add("on-exit35");
@@ -170,10 +180,26 @@ export class Exit35Walk {
   private start(path: Point[]) {
     const { route } = this.leg;
     // Keep the trail until we reach the line, even if the user takes over midway.
-    this.explorer.startGuide(path, 0, [], guidePaceSpans(path, route.steps, []), route.nodeIds);
+    const view = !this.leg.ride && (this.destination === sunshineFountain || this.destination === sunshineAquarium)
+      ? this.destination.poiId : null;
+    this.explorer.startGuide(path, 0, [], guidePaceSpans(path, route.steps, []), route.nodeIds, view);
   }
 
   update(done = false) {
+    if (this.explorer.expressRiding) return;
+    const beyond = this.leg.ride?.beyond;
+    if (beyond && distance(this.explorer.avatarEnu,beyond[0]!) < .05) {
+      this.leg = {route:this.leg.route,points:beyond};
+      this.meters = remaining(beyond);
+      this.turns = centralTurns(beyond,this.leg.route.steps,this.meters);
+      this.trail = [];
+      this.arrived = this.backwards = false;
+      this.mark = Infinity;
+      this.last = "";
+      this.draw(this.leg);
+      if (this.resumeAfterRide) this.follow();
+      this.resumeAfterRide = false;
+    }
     const { points, route } = this.leg;
     const here = this.explorer.avatarEnu, walking = this.explorer.currentMode === "walk";
     const { gap, point, index } = nearest(points, here);
@@ -208,14 +234,18 @@ export class Exit35Walk {
     const ticket = route.profile.fare === "ticketed";
     const gate = jrWalkGates.get(route.steps.find(s => s.mode === "gate")?.edgeId ?? "");
     const shop = target.store;
-    const mall = this.stop === sunshineFountain;
+    const aquarium = this.stop === sunshineAquarium;
+    const mall = this.stop === sunshineFountain || (this.origin === sunshineFountain && !aquarium);
     const passage = this.stop === sunshineWest || (this.origin === sunshineWest && !mall);
     const shops = !passage && (this.stop === sunshineBridge || this.origin === sunshineBridge);
-    const street = mall || passage || this.stop === sunshineEntry || this.origin === sunshineEntry;
+    const street = aquarium || mall || passage || this.stop === sunshineEntry || this.origin === sunshineEntry;
     const atEntry = target === sunshineEntry;
     const atBridge = target === sunshineBridge;
     const atWest = target === sunshineWest;
-    const arrival = target === sunshineFountain ? (ja ? "噴水広場に到着 · ステージ手前" : "Fountain Plaza · Facing the stage")
+    const arrival = this.boarding ? (this.back ? (ja ? "屋上 · 水族館エレベーター" : "Rooftop · Aquarium lift")
+      : (ja ? "1F · 水族館行きエレベーター" : "1F · Aquarium lift 水族館行き"))
+      : target === sunshineAquarium ? (ja ? "屋上 10F · 入場口手前で案内終了" : "RF · 10F · Stop before admission")
+      : target === sunshineFountain ? (ja ? "噴水広場に到着 · ステージ手前" : "Fountain Plaza · Facing the stage")
       : atWest ? (ja ? "B1 西入口案内所前" : "B1 · West Entrance information desk")
       : atBridge ? (ja ? "高架下の駅側 · 道路は渡りません" : "Station side of the overpass · Do not cross")
       : atEntry && shops ? (ja ? "入口に到着 · 左手2階にミルキーウェイ" : "At the entrance · Milky Way upstairs on the left")
@@ -246,6 +276,14 @@ export class Exit35Walk {
       : street && walking && this.backwards ? (ja ? "目的地から離れています" : "Moving away from your destination")
       : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")
       : step?.mode === "gate" ? (ja ? "JR 改札 · 乗車券が必要です" : "JR gates · Ticket required")
+      : aquarium && step?.mode === "escalator" ? (this.back ? (ja ? "B1へ下る" : "Ride down to B1") : (ja ? "1Fへ上る" : "Ride up to 1F"))
+      : aquarium && turn ? turn
+      : aquarium && here.z > 79 ? (this.back ? (ja ? "屋上 · 水族館エレベーターへ" : "RF · Return to the Aquarium lift")
+        : (ja ? "水族館入口へ · 右手にチケットカウンター" : "Entrance ahead · Tickets on your right"))
+      : aquarium && here.z > 31.55 ? (this.back ? (ja ? "1F · 下りエスカレーターへ" : "1F · Find the down escalator")
+        : (ja ? "1F · 水族館行きエレベーターへ" : "1F · Follow 水族館 to the Aquarium lift"))
+      : aquarium ? (this.back ? (ja ? "B1 · アルパ噴水広場へ" : "B1 · Return to Fountain Plaza")
+        : (ja ? "B1 · 案内所側の上りエスカレーターへ" : "B1 · Follow 水族館 to the escalator by Information"))
       : mall && step?.fromNodeId === "alpa-west" && distance(here,points[0]!) < 3
         ? (ja ? "西入口案内所の手前で左へ" : "Turn left before the information desk")
       : mall && turn ? turn
@@ -270,7 +308,8 @@ export class Exit35Walk {
       : east ? (ja ? "B1 · 東口方面へ" : "B1 · Follow the line to East Exit 東口")
       : (ja ? "B1 · 35番出口方面へ" : "B1 · Look for yellow Exit 35 signs");
     const tips = strings(this.lang()).coldOpen;
-    this.note.textContent = mall ? (ja ? "館内は参考再現 · 現地の案内と規制を確認" : "Illustrative layout · Check local signs and restrictions")
+    this.note.textContent = aquarium ? (ja ? "参考再現 · 運転状況と入場条件は現地で確認" : "Simulation · Check service and admission on site")
+      : mall ? (ja ? "館内は参考再現 · 現地の案内と規制を確認" : "Illustrative layout · Check local signs and restrictions")
       : passage || (atBridge && this.arrived)
       ? (ja ? "参考再現 · 通常 7:00–23:30 JST · 工事中の運転状況は現地で確認"
         : "Simulation · Usually 07:00–23:30 JST · Check service on site during works")
@@ -285,7 +324,10 @@ export class Exit35Walk {
     const back35 = ja ? "35番出口に戻る" : "Back to Exit 35";
     const toEntry = ja ? "60通り入口に戻る" : "Back to Sunshine 60 St entrance";
     const toOverpass = ja ? "高架下に戻る" : "Back to the overpass";
-    this.action.textContent = this.arrived ? (target === sunshineFountain ? (ja ? "西入口に戻る" : "Back to West Entrance")
+    this.action.textContent = this.arrived ? (this.boarding ? (this.back ? (ja ? "1Fへ降りる" : "Ride down to 1F") : (ja ? "屋上（10F）へ上る" : "Ride to RF · 10F"))
+      : target === sunshineAquarium ? (ja ? "噴水広場に戻る" : "Back to Fountain Plaza")
+      : aquarium ? (ja ? "もう一度水族館へ" : "Visit the Aquarium again")
+      : target === sunshineFountain ? (ja ? "西入口に戻る" : "Back to West Entrance")
       : mall && atWest ? (ja ? "もう一度噴水広場へ" : "Visit Fountain Plaza again")
       : atWest ? toOverpass
       : atBridge && this.origin === sunshineWest ? (ja ? "西入口に戻る" : "Back to West Entrance")
@@ -298,11 +340,13 @@ export class Exit35Walk {
       : (ja ? "前の地点に戻る" : "Back to previous stop"))
       : walking ? (off ? (ja ? "ルートに戻る" : "Guide me back") : (ja ? "案内開始" : "Guide me"))
       : paused ? (ja ? "再開" : "Resume") : (ja ? "一時停止" : "Pause");
-    this.more.hidden = !this.arrived || atEntry || atBridge || passage || mall;
+    this.more.hidden = !this.arrived || atEntry || atBridge || passage || mall || aquarium;
     const at35 = target.poiId === "exit-35" && !shop && this.explorer.previewNext;
-    this.onward.hidden = !this.arrived || !(shop || at35 || atEntry || atBridge || atWest);
+    this.onward.hidden = !this.arrived || this.boarding || !(shop || at35 || atEntry || atBridge || atWest || target === sunshineFountain);
     const next = ja ? "次の目的地" : "Next destination";
-    this.onward.textContent = atWest ? (mall ? toOverpass : (ja ? "噴水広場へ →" : "Continue to Fountain Plaza →"))
+    this.onward.textContent = target === sunshineFountain ? (aquarium ? (ja ? "西入口に戻る" : "Back to West Entrance")
+      : (ja ? "サンシャイン水族館入口へ →" : "Continue to Sunshine Aquarium →"))
+      : atWest ? (mall ? toOverpass : (ja ? "噴水広場へ →" : "Continue to Fountain Plaza →"))
       : atBridge ? (passage ? toEntry : (ja ? "サンシャインシティ地下道を体験 →" : "Preview Sunshine City passage →"))
       : atEntry ? (shops ? back35 : (ja ? "首都高の高架下へ →" : "Continue to the overpass →"))
       : !at35 ? next : street ? (ja ? "中央2改札に戻る" : "Return to Central 2")

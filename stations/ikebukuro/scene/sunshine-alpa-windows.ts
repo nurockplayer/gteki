@@ -47,6 +47,7 @@ const CELL = {
   glass: [778, 798, 120, 120],
   knit: [910, 798, 108, 120],
   ceiling: [2, 926, 496, 72],
+  fascia: [506, 926, 484, 68],
 } as const satisfies Record<string, Rect>;
 
 function paintAtlas(ctx: CanvasRenderingContext2D, random: () => number): void {
@@ -129,32 +130,82 @@ function paintAtlas(ctx: CanvasRenderingContext2D, random: () => number): void {
       rect(x, y + 98 + j * 21, w, 24, fade(0, y + 98 + j * 21, 0, y + 122 + j * 21, "#fbeedb00", "#fbeedb38"));
     });
   });
-  within(art(1), (x, y, w, h) => {
-    rect(x, y, w, h, "#ece4d2");
-    for (let j = 0; j < 17; j++) {
-      const lx = x + (j * 71) % w, ly = y + 16 + (j * 53) % (h - 20), long = 34 + random() * 26;
-      ctx.save();
-      ctx.translate(lx, ly);
-      ctx.rotate(random() * Math.PI * 2);
-      ctx.fillStyle = ["#7f9478", "#c98a63", "#4f6d5c", "#d8b26a", "#a9b89a"][j % 5]!;
-      ctx.beginPath();
-      ctx.moveTo(-long, 0);
-      ctx.quadraticCurveTo(0, -long * 0.55, long, 0);
-      ctx.quadraticCurveTo(0, long * 0.55, -long, 0);
-      ctx.fill();
-      line([[-long, 0], [long, 0]], "#fbf5e6c0", 1.2);
-      for (let k = -3; k <= 3; k++) for (const s of [-1, 1]) line([[k * long / 5, 0], [(k + 1) * long / 5, s * long * 0.17]], "#fbf5e680", 0.7);
-      ctx.restore();
+  // The rear stock is painted in the three existing atlas cells. The rails and
+  // edge-lit shelves in front of them stand proud at the same heights in 3D.
+  const stock = (cell: Rect, kind: "apparel" | "leather" | "beauty") => within(cell, (x, y, w, h) => {
+    ctx.translate(x, y);
+    const fashion = kind === "apparel", bags = kind === "leather";
+    const shades = fashion ? ["#ebe3d0", "#f7f1e5", "#af997c", "#b67756", "#38435a", "#33333a", "#544c53", "#c5cdd2"]
+      : bags ? ["#2b3935", "#975638", "#b7947b", "#7c3832", "#e0c098", "#423a3f"]
+      : ["#d8a665", "#dca99e", "#a4bab9", "#815051", "#ccbcad", "#ffe6cf"];
+    rect(0, 0, w, h, fade(0, 0, 0, h, "#baa58e", fashion ? "#5a443a" : "#8c6546"));
+    for (let i = 0; i < 3; i++) {
+      const left = i * 110;
+      rect(left + 2, 0, 106, h, fade(0, 0, 0, h, "#fff7e1", "#a3886c"));
+      halo(left + 55, 13, 68, "#fffef7", "#fff8e100");
+      if (fashion) {
+        // Hanging shoulders, staggered lengths and a rolled cuff. Keep the fabric
+        // colours grouped by rack so the rails remain readable from the aisle.
+        rect(left + 2, 44, 106, 3, "#403029");
+        for (let k = 0; k < 9; k++) {
+          const a = left + 10 + k * 10.4, base = 53 + (k % 3);
+          const hem = 121 + 10 * i + 5 * Math.sin(k * 7.2) + random() * 5;
+          const cloth = shades[(2 * i + Math.floor(k / 3)) % shades.length]!;
+          line([[a + 3, 46], [a + 1, 43], [a - 1, 44], [a, base], [a + 9, base + 5]], "#806646", 1.3);
+          ctx.fillStyle = fade(a - 5, 0, a + 12, 0, cloth, "#2f2527");
+          ctx.beginPath();
+          ctx.moveTo(a - 2, base);
+          ctx.lineTo(a + 3, base - 1);
+          ctx.lineTo(a + 10, base + 5);
+          ctx.lineTo(a + 14, hem + 1);
+          ctx.lineTo(a - 4, hem);
+          ctx.fill();
+          line([[a - 1, base + 3], [a - 3, hem - 18], [a + 3, hem - 17], [a + 5, base + 13]], "#fff5da45", 1.6);
+        }
+        for (let j = 0; j < 3; j++) for (let k = 0; k < 4; k++) {
+          const a = left + 9 + j * 32, top = 30 - k * 5;
+          rect(a, top, 27, 5, fade(0, top, 0, top + 5, shades[(i + j + k) % 8]!, "#594136"));
+        }
+      } else for (let row = 0; row < 3; row++) {
+        const foot = 47 + row * 55;
+        rect(left + 2, foot - 44, 106, 44, fade(0, foot - 44, 0, foot, "#fff4d6", "#b59573"));
+        const count = bags ? 3 : 7;
+        for (let k = 0; k < count; k++) {
+          const a = left + 5 + (k + 0.5) * 100 / count, width = bags ? 12 : 5;
+          const top = foot - (bags ? 16 : 22) - random() * 9, color = shades[(i + row + (bags ? k : Math.floor(k / 3))) % shades.length]!;
+          rect(a - width, foot - 2, width * 2 + 3, 3, "#3b241ea0");
+          if (bags) {
+            ctx.strokeStyle = "#4d342d";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(a, top + 1, 7, Math.PI, 2 * Math.PI);
+            ctx.stroke();
+            rect(a - width, top, width * 2, foot - top, fade(a - width, 0, a + width, 0, color, "#503a34"));
+            rect(a - width, top, width * 2, 7, color);
+            rect(a - 2, top + 6, 4, 2, "#ffe4a3");
+          } else {
+            rect(a - 3, top - 6, 6, 7, "#443a34");
+            rect(a - width, top, width * 2, foot - top, fade(a - width, 0, a + width, 0, color, "#906651"));
+            rect(a - 4, top + 5, 8, 9, "#f8f0dc");
+            rect(a - 3, top + 8, 6, 1, "#876657");
+          }
+        }
+      }
+      for (const shelf of fashion ? [35, 157] : [47, 102, 157]) {
+        rect(left + 1, shelf, 108, 4, "#62442f");
+        rect(left + 3, shelf + 3, 104, 1.5, "#ffedbf");
+      }
+      rect(left + 2, 163, 106, 13, "#805e4a");
+      rect(left + 54, 163, 1, 13, "#493524");
     }
   });
+  stock(art(1), "apparel");
+  stock(art(3), "leather");
+  stock(art(5), "beauty");
   within(art(2), (x, y, w, h) => {
     rect(x, y, w, h, "#f2ddd0");
     scales(x, y + 20, w, h, 33, ["#c98873", "#f2d9c9", "#d9a18c", "#fbeee2", "#b9705c", "#f6e2d4"]);
     rect(x, y, w, h, fade(0, y, 0, y + h, "#fff4e450", "#7a3f3020"));
-  });
-  within(art(3), (x, y, w, h) => {
-    rect(x, y, w, h, fade(x, y, x + w, y + h, "#2f6a67", "#1f4c50"));
-    hemp(x, y, w, h, 44, "#d8bd7ecc", 1.3);
   });
   within(art(4), (x, y, w, h) => {
     rect(x, y, w, h, fade(0, y, 0, y + h, "#2d4038", "#1f2f2b"));
@@ -175,19 +226,6 @@ function paintAtlas(ctx: CanvasRenderingContext2D, random: () => number): void {
       ctx.restore();
     }
   });
-  within(art(5), (x, y, w, h) => {
-    rect(x, y, w, h, "#ded2bd");
-    for (let j = 0; j < h; j += 5) line([[x, y + j], [x + w, y + j]], "#bfb096", 1.1);
-    for (const [sx, sy, r] of [[0.24, 0.62, 21], [0.66, 0.36, 29], [0.87, 0.8, 14]] as const) {
-      for (let k = 6; k >= 0; k--) {
-        disc(x + w * sx, y + h * sy, r + k * 5 + 2.5, "#bfb096");
-        disc(x + w * sx, y + h * sy, r + k * 5 + 1.2, "#e2d7c3");
-      }
-      disc(x + w * sx, y + h * sy, r, "#5f625e");
-      halo(x + w * sx - r * 0.3, y + h * sy - r * 0.35, r * 0.6, "#a8aca390", "#a8aca300");
-    }
-  });
-
   // ---- Printed silks.
   within(silk(0), (x, y, w, h) => {
     rect(x, y, w, h, "#28456e");
@@ -298,21 +336,34 @@ function paintAtlas(ctx: CanvasRenderingContext2D, random: () => number): void {
     }
   });
 
+  // Recessed spots washing down over a continuous fascia. The dark slot at
+  // the foot lines up with the track just inside the display glass.
+  within(CELL.fascia, (x, y, w, h) => {
+    rect(x, y, w, h, fade(0, y, 0, y + h, "#b8b4b0", "#706d6b"));
+    for (let i = 0; i < 4; i++) {
+      const cx = x + (i + 0.5) * w / 4;
+      halo(cx, y + 9, 60, "#fffbea", "#fff4df00");
+      disc(cx, y + 3, 5, "#3a3934");
+      disc(cx, y + 4, 3, "#fffeed");
+    }
+    rect(x, y + h - 6, w, 6, "#342e2b");
+  });
+
   // Transparent cells: a soft round falloff, used for light and contact shadow alike, and the shop glass.
   ctx.clearRect(642, 794, 260, 128);
   halo(CELL.glow[0] + 60, CELL.glow[1] + 60, 60, "#ffffffff", "#ffffff00");
   within(CELL.glass, (x, y, w, h) => {
-    rect(x, y, w, h, "rgba(226,238,238,0.05)");
-    for (const [u, wide, alpha] of [[8, 20, 0.1], [36, 7, 0.08], [82, 13, 0.06]] as const) {
-      ctx.fillStyle = `rgba(255,255,255,${alpha})`;
-      ctx.beginPath();
-      ctx.moveTo(x + u + 28, y);
-      ctx.lineTo(x + u + 28 + wide, y);
-      ctx.lineTo(x + u + wide, y + h);
-      ctx.lineTo(x + u, y + h);
-      ctx.fill();
+    // Reflect the light wells and mall sill softly. Keep the shop contents
+    // visible at shallow angles rather than painting broad white streaks.
+    rect(x, y, w, h, fade(0, y, 0, y + h, "#abd1e01a", "#82afbb05"));
+    rect(x, y, w, 24, fade(0, y, 0, y + 24, "#fff5df35", "#fff5df00"));
+    for (let i = 0; i < 3; i++) {
+      const a = x + i * 40;
+      rect(a + 2, y + 9, 28, 1.5, "#fffff459");
+      rect(a + 2, y + 11, 28, 5, fade(0, y + 11, 0, y + 16, "#fffff42a", "#fffff400"));
+      rect(a, y + 16, 3, h - 16, "#d8f3f918");
     }
-    rect(x, y, w, 26, fade(0, y, 0, y + 26, "rgba(255,240,208,0.2)", "rgba(255,240,208,0)"));
+    rect(x, y + h - 14, w, 14, fade(0, y + h - 14, 0, y + h, "#f0dbc100", "#f0dbc128"));
   });
 }
 
@@ -897,26 +948,72 @@ function dresser(T: Kit, low: boolean) {
   };
 
   // ---- Assembly
-  type Back = { art: number } | { linen: number } | "slats";
+  // Visual cues from the operator's B1 photos of INGNI, Lattice and niko and ...
+  // (sunshinecity.jp/shop/shop_list/entry-{497,558,606}.html, 2026-12-22 JST).
+  // These are merchandise types, with no tenant names or location claims.
+  type Back = "apparel" | "bags" | "beauty" | "slats" | { art: number };
   interface Shop { wall: number; deck: number; deckCell: Rect; accent: number; back: Back; display: Display }
   const shop = (wall: number, deck: number, deckCell: Rect, accent: number, back: Back, display: Display): Shop => ({ wall, deck, deckCell, accent, back, display });
   const ISLANDS: readonly (readonly Shop[])[] = [
     [
-      shop(0xe7c3b0, 0xf0dccb, CELL.stone, 0x9a5a48, { art: 2 }, leather),
-      shop(0xc9cdb9, 0xffffff, CELL.oak, 0x4d6a5c, { art: 1 }, wardrobe),
-      shop(0x9fae9c, 0xeadfcd, CELL.stone, 0x35574f, { art: 4 }, lanterns),
-      shop(0xf0e2cc, 0xffffff, CELL.oak, 0x2f6f73, "slats", silks),
-      shop(0xdccfb8, 0xe9dfd0, CELL.stone, 0x6f6455, { art: 5 }, ceramics),
+      shop(0xe7c3b0, 0xf0dccb, CELL.stone, 0xb37a52, "bags", leather),
+      shop(0xc9cdb9, 0xffffff, CELL.oak, 0x2a4240, "apparel", wardrobe),
+      shop(0x9fae9c, 0xeadfcd, CELL.stone, 0x2a4240, { art: 4 }, lanterns),
+      shop(0xf0e2cc, 0xffffff, CELL.oak, 0xf7ede2, "apparel", silks),
+      shop(0xdccfb8, 0xe9dfd0, CELL.stone, 0xf7ede2, "slats", ceramics),
     ],
     [
-      shop(0xd9d3bd, 0xeae0cd, CELL.stone, 0x7a2f33, "slats", tea),
-      shop(0xc2ccd4, 0xeee7dd, CELL.stone, 0x3f5878, { art: 0 }, scent),
-      shop(0xefdfc6, 0xffffff, CELL.oak, 0xb8713f, { linen: 0xe6d5b8 }, parasols),
-      shop(0xd9c2bd, 0xeadccf, CELL.stone, 0x7c3140, { linen: 0xc7a3a0 }, evening),
-      shop(0xa9c2bb, 0xffffff, CELL.oak, 0x2f6a67, { art: 3 }, presents),
+      shop(0xd9d3bd, 0xeae0cd, CELL.stone, 0x593b35, "slats", tea),
+      shop(0xc2ccd4, 0xeee7dd, CELL.stone, 0x354358, "beauty", scent),
+      shop(0xefdfc6, 0xffffff, CELL.oak, 0xe3b986, "bags", parasols),
+      shop(0xd9c2bd, 0xeadccf, CELL.stone, 0xeae6dc, "apparel", evening),
+      shop(0xa9c2bb, 0xffffff, CELL.oak, 0x394340, { art: 2 }, presents),
     ],
   ];
 
+  /** Three banks of clothes on a common rail. The half sections face the
+   * corridor, ending against the painted stock. Separate hems and shoulders
+   * give a shifting silhouette as the viewer passes the end of a rack. */
+  function hangers(f: Face, c: number, wall: number, rail: number, eveningWear: boolean): void {
+    const tones = eveningWear ? [0x442530, 0x943e4a, 0xceb3a8, 0xf7eadd, 0xa0acbc, 0x313851, 0x232334]
+      : [0xdaddcf, 0xf6ecda, 0xbc885c, 0xa85935, 0x424b61, 0x454456, 0x332d32];
+    const b = wall - 0.115;
+    rod(f, [c - 1.8, rail, b], [c + 1.8, rail, b], 0.014, BRONZE, { gloss: 0.3 });
+    for (let bank = 0; bank < 3; bank++) for (let i = 0; i < 9; i++) {
+      const a = c + (bank - 1) * 1.2 + (i - 4) * 0.115;
+      const y = rail - 0.091, hem = 1.12 - bank * 0.1 + 0.055 * Math.cos(7.2 * i + bank);
+      const tint = tones[2 * bank + Math.floor(i / 3)]!;
+      flat(f, a - 0.007, a + 0.007, y - 0.018, rail, b, BRASS, { lit: true });
+      sheet(f, low ? 4 : 8, 3, (u, v) => {
+        const x = 2 * u - 1, drape = 1 - v, shoulder = v === 1;
+        const pleat = 0.024 * Math.cos(2 * Math.PI * x + drape * 0.55 + i);
+        const reach = shoulder ? 0.135 : 0.235 + drape * (0.035 + pleat);
+        return [a + x * (shoulder ? 0.023 : 0.052) + 0.012 * drape * Math.sin(i),
+          hem + v * (y - hem) - (shoulder ? 0.028 : 0.008) * x * x,
+          wall - 0.009 - reach * Math.sqrt(1 - x * x)];
+      }, tint, { cell: CELL.knit, dim: 1.14, ao: [hem, 0.31] });
+    }
+  }
+
+  /** Insets on both returns remain visible along the walking line where
+   * the head-on display is nearly edge-on. */
+  function stockWall(f: Face, a0: number, a1: number, type: "apparel" | "bags" | "beauty", display: Display): void {
+    const cell = art(type === "apparel" ? 1 : type === "bags" ? 3 : 5);
+    const y0 = 0.58, y1 = 2.36, b = NICHE - 0.035;
+    flat(f, a0, a1, y0, y1, b, 0xffffff, { cell, lit: true, shade: [0.72, 0.72, 1.12, 1.12] });
+    for (const s of [-1, 1]) {
+      const x = s < 0 ? a0 + 0.012 : a1 - 0.012;
+      const side: Rect = [cell[0] + (s < 0 ? 0 : 220), cell[1], 110, cell[3]];
+      quad(f, [x, y0, 0.52], [x, y0, b], [x, y1, b], [x, y1, 0.52], [-s, 0, 0], 0xffffff,
+        { cell: side, lit: true, shade: [0.72, 0.4, 0.65, 1.14] });
+    }
+    if (type === "apparel") hangers(f, (a0 + a1) / 2, b, y1 - (y1 - y0) * 44 / cell[3], display === evening);
+    for (const row of type === "apparel" ? [35, 157] : [47, 102, 157]) {
+      const y = y1 - (y1 - y0) * row / cell[3];
+      box(f, a0 + 0.015, a1 - 0.015, y - 0.038, y, b - 0.12, b, 0x846347, { cell: CELL.oak, turn: true }, "aA");
+      flat(f, a0 + 0.02, a1 - 0.02, y - 0.035, y - 0.024, b - 0.123, 0xffedc2, { lit: true });
+    }
+  }
   function front(f: Face, shops: readonly Shop[]): void {
     surround(f, LEN);
     pier(f, FACE, WINDOWS[0]![0]);
@@ -925,11 +1022,20 @@ function dresser(T: Kit, low: boolean) {
       pier(f, a1, WINDOWS[i + 1]?.[0] ?? LEN - FACE);
       niche(f, a0, a1, NICHE, s.wall, s.deck, s.deckCell);
       if (s.back === "slats") slats(f, a0 + 0.02, a1 - 0.02, NICHE);
-      else panel(f, a0 + 0.3, a1 - 0.3, 0.76, 2.28, NICHE, 0.08, "art" in s.back ? art(s.back.art) : CELL.linen, "art" in s.back ? 0xffffff : s.back.linen);
+      else if (typeof s.back === "object") panel(f, a0 + 0.3, a1 - 0.3, 0.76, 2.28, NICHE, 0.08, art(s.back.art));
+      else stockWall(f, a0, a1, s.back, s.display);
       s.display(f, c);
-      // Blank colour inlay on the fascia: a shop's tone, no name.
-      flat(f, c - 1.3, c + 1.3, 2.62, 2.77, 0.044, s.accent, { cell: CELL.linen, dim: 1.2, shade: [0.92, 0.92, 1.2, 1.2] });
-      trim(f, c - 1.32, c + 1.32, 2.6, 2.79, 0.032, 0.05, 0.014);
+      // Dark tracks and a lit fascia carried across the fluted jambs. Keep
+      // a slim reveal wherever two different finishes meet.
+      flat(f, c - 1.99, c + 1.99, 2.53, 2.86, 0.015, s.accent, { cell: CELL.fascia, lit: true, dim: 1.28 });
+      level(f, c - 1.99, c + 1.99, 2.53, 0.015, 0.05, -1, 0x372f29);
+      flat(f, a0, a1, Y1 - 0.08, Y1, 0.15, 0x393331);
+      for (const shift of [-1.35, -0.45, 0.45, 1.35]) {
+        const a = c + shift;
+        quad(f, [a - 0.07, 2.39, 0.21], [a + 0.07, 2.39, 0.21], [a + 0.07, 2.43, 0.15], [a - 0.07, 2.43, 0.15],
+          [0, -0.83, -0.55], 0xfff9dd, { lit: true });
+        bloom(f, a, 2.41, 0.138, 0.19, 0.16, 0.45);
+      }
     });
   }
   /** Short elevations: a shallow lit cabinet with two shelves, read while walking the hall either way. */
