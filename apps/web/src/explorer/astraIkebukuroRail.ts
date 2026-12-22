@@ -731,36 +731,42 @@ function nosings(treads: FlatBox[]): T.Matrix4[] {
   return out;
 }
 
-/** The rally passage dado, gold line, accent band and a luminaire row inside the South paid-hall shell (rallyPassage()). */
+/** The rally passage dado, gold line, accent band and luminaire rows inside the paid-hall shells (rallyPassage()). */
 function passage(shell: FlatBox[]): Kit | null {
-  const roof = shell.find((b) => b.size.y < 0.2);
+  const roofs = shell.filter((b) => b.size.y < 0.2);
+  const roof = roofs[0];
   if (!roof) return null;
   const walls = shell.filter((b) => b.size.y > 1);
   if (!walls.length) return null;
   const floorY = Math.min(...walls.map((w) => w.center.y - w.size.y / 2));
   const o = new T.Vector3(roof.center.x, floorY, roof.center.z);
   const k = new Kit({ station: "ikebukuro", width: roof.size.x, length: roof.size.z, number: 0 }, true);
-  const height = roof.center.y - roof.size.y / 2 - floorY;
   for (const w of walls) {
+    const ceiling = roofs.reduce((best, b) => b.center.distanceToSquared(w.center) < best.center.distanceToSquared(w.center) ? b : best);
+    const base = w.center.y - w.size.y / 2 - floorY;
     const alongZ = w.size.z > w.size.x;
     const len = alongZ ? w.size.z : w.size.x;
     // Inner face: the wall side facing the hall centre.
-    const toward = alongZ ? Math.sign(o.x - w.center.x) : Math.sign(o.z - w.center.z);
+    const toward = alongZ ? Math.sign(ceiling.center.x - w.center.x) : Math.sign(ceiling.center.z - w.center.z);
     const face = (alongZ ? w.center.x + toward * w.size.x / 2 : w.center.z + toward * w.size.z / 2) + toward * 0.016;
     const at = (y: number, h: number, color: number, finish: Finish = "paint") => alongZ
-      ? k.box(face - o.x, y, w.center.z - o.z, 0.03, h, len, color, finish)
-      : k.box(w.center.x - o.x, y, face - o.z, len, h, 0.03, color, finish);
+      ? k.box(face - o.x, y + base, w.center.z - o.z, 0.03, h, len, color, finish)
+      : k.box(w.center.x - o.x, y + base, face - o.z, len, h, 0.03, color, finish);
     at(0.205, 0.41, 0x425159, "alloy");
     at(0.42, 0.02, 0xc0c8c8, "alloy");
     at(2.034, 0.045, 0xe3ad49);
     at(2.259, 0.344, 0x3b6794);
   }
-  const along = roof.size.z > roof.size.x;
-  const len = along ? roof.size.z : roof.size.x;
-  for (let s = -len / 2 + 2; s + 1.9 <= len / 2 + 0.01; s += 4) {
-    const [x, z] = along ? [0, s] : [s, 0], [w, d] = along ? [0.294, 3.796] : [3.796, 0.294];
-    k.box(x, height - 0.06, z, w, 0.113, d, 0x3a4248, "alloy");
-    k.box(x, height - 0.13, z, w * 0.77, 0.03, d * 0.977, 0xe3f5ff, "lit");
+  for (const panel of roofs) {
+    const height = panel.center.y - panel.size.y / 2 - floorY;
+    const along = panel.size.z > panel.size.x;
+    const len = along ? panel.size.z : panel.size.x;
+    for (let s = -len / 2 + 2; s + 1.9 <= len / 2 + 0.01; s += 4) {
+      const x = panel.center.x - o.x + (along ? 0 : s), z = panel.center.z - o.z + (along ? s : 0);
+      const [w, d] = along ? [0.294, 3.796] : [3.796, 0.294];
+      k.box(x, height - 0.06, z, w, 0.113, d, 0x3a4248, "alloy");
+      k.box(x, height - 0.13, z, w * 0.77, 0.03, d * 0.977, 0xe3f5ff, "lit");
+    }
   }
   k.root.position.copy(o);
   return k;

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { SceneContext } from "@gteki/scene-api";
+import { WALKER_BODY, type SceneContext } from "@gteki/scene-api";
 import { parseStationFiles } from "@gteki/schema";
 import { createRouter } from "../../../../packages/navigation/src/index.ts";
 import * as THREE from "three";
@@ -54,6 +54,34 @@ it("keeps the surveyed B1 ceiling over the JR South and Central 2 gate openings"
       ray.far = reach;
       return ray.intersectObjects(chunk.colliders)[0]?.distance;
     };
+    // The outer lip meets a different surveyed floor triangle from the gate.
+    for (const dx of [-.02, .02]) {
+      ray.set(new THREE.Vector3(-27.399 + dx, 28.65, -85.3), new THREE.Vector3(0, -1, 0));
+      ray.far = 1;
+      expect(ray.intersectObject(root.getObjectByName("floor")!).length > 0).toBe(dx < 0);
+    }
+    for (const x of [-27.38, -26, -21, -15.4, -12.6, -7, 0, 5.6]) {
+      expect(hit(x, 84, 0, 1, 2)).toBeCloseTo(1.3, 3);
+      ray.set(new THREE.Vector3(x, 28.65, -84), new THREE.Vector3(0, 1, 0));
+      expect(ray.intersectObjects(chunk.colliders)[0]?.distance).toBeCloseTo(1.71, 3);
+    }
+    for (const x of [-14, 7]) {
+      expect(hit(x, 84, 0, 1, 8)).toBeUndefined();
+      for (const dx of [-1, 1]) {
+        // The existing 80 mm handrail projects 40 mm into the flight.
+        expect(hit(x, 86, dx, 0, 2)).toBeCloseTo(1.26, 3);
+        expect(hit(x, 89, dx, 0, 2)).toBeCloseTo(1.3, 3);
+      }
+    }
+    // Approach and leave the 7/8 turn in both directions, including
+    // the walker's shoulders at the end of the paid passage.
+    for (const dy of [-WALKER_BODY.radiusM, 0, WALKER_BODY.radiusM]) {
+      expect(hit(-14, 84 + dy, 1, 0, 21 + WALKER_BODY.radiusM)).toBeUndefined();
+      expect(hit(7, 84 + dy, -1, 0, 21)).toBeUndefined();
+      expect(hit(7 + dy, 84, 0, 1, 8)).toBeUndefined();
+      expect(hit(7 + dy, 92, 0, -1, 8)).toBeUndefined();
+    }
+    expect(hit(-14, 83.7, 1, 0, 22)).toBeCloseTo(21.46, 3);
     for (const side of [-1, 1]) {
       expect(hit(-14, 81.5, side, 0, 2)).toBeCloseTo(1.3, 3);
       expect(hit(-14 + side * 2.5, 84, 0, -1, 2)).toBeCloseTo(1.3, 3);

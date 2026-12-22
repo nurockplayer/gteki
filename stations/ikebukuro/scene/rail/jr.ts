@@ -260,6 +260,41 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     box(a, b, corner, corner + .015, floor + 1.06, .045, steel);
     for (let u = a + .9; u < b - .012; u += .9) box(u, u + .012, corner, corner + .006, floor + 2.45, 2.28, steps);
   }
+  // North side of the same 2.6 m paid walk. Without a return here a walker
+  // looking towards 5/6 sees under the entire platform deck. Follow the
+  // existing beam to the oblique B1 floor edge, leaving both flights open.
+  // All finishes are illustrative. No floor infill or changes to the walk.
+  const far = central.y + jamb, rim = lastStair.x + .46;
+  // The other side meets a different floor edge. The GLB turns at
+  // (-27.405, 85.286) towards (-26.884, 86.496), not along lip(x).
+  const lipEnd = -27.405 + (far - 85.286) * (.521 / 1.21);
+  const cap = floor + 2.45;
+  for (const [a, b] of [[lipEnd, central.x - jamb], [central.x + jamb, lastStair.x - jamb]] as const) {
+    box(a, b, far, far + .12, cap, 2.48, canopy, "wall");
+    box(a, b, far - .016, far, floor + 1.06, .045, steel);
+    for (let u = a + .9; u < b - .012; u += .9) box(u, u + .012, far - .006, far, cap, 2.28, steps);
+    box(a, b, corner, far, cap + .12, .12, canopy, "wall");
+  }
+  // The stairs start on the walk's centreline. Stop the headers at the
+  // first riser and line the exposed cheeks up to the underside of 1F.
+  for (const start of [central, lastStair]) {
+    const top = flights.find(f => f.low.x === start.x && f.low.y === start.y && f.low.z === start.z)?.high;
+    if (!top) continue;
+    const east = start === lastStair;
+    box(start.x - jamb, east ? rim : start.x + jamb, corner, central.y, cap + .12, .12, canopy, "wall");
+    for (const side of [-1, 1]) {
+      const x = start.x + side * jamb, outer = x + side * .12;
+      box(Math.min(x, outer), Math.max(x, outer), east && side > 0 ? start.y : far,
+        top.y, top.z! - .12, top.z! - floor - .09, canopy, "wall");
+    }
+  }
+  // Leave the walker room to turn on the last centreline. A recessed
+  // steel plinth covers the beam end (.12 m overlap), without adding ground.
+  box(lastStair.x + .11, rim, corner, central.y, floor + .17, .20, steel);
+  box(rim, rim + .12, corner - .12, central.y, cap, 2.48, canopy, "wall");
+  box(rim + .12, lastStair.x + jamb + .12, central.y - .12, central.y, cap, 2.48, canopy, "wall");
+  box(lastStair.x, rim, corner - .12, corner, cap, 2.48, canopy, "wall");
+
   // Beyond the surveyed South Gate shell, enclose the paid passage up to its east turn.
   const southHall = bundle.nodes.find(node => node.id === "jr-south-paid-hall")!.position;
   const west = southHall.x - 1.3, east = southHall.x + 1.3;
