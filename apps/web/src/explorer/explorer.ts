@@ -327,7 +327,7 @@ export class Explorer {
   private strayCamera: CatCameraState | null = null;
   /** prefers-reduced-motion: the follow camera and orbit damping cut instead of gliding, and decorative route motion stops. */
   private reducedMotion = false;
-  private readonly streetProbe = { at: new THREE.Vector3(Infinity, 0, 0), wait: 0, outdoors: false, level: true };
+  private readonly streetProbe = { at: new THREE.Vector3(Infinity, 0, 0), wait: 0, outdoors: false, daylight: false, level: true };
   coldOpenStreet = false;
   coldOpenStreetEnding = false;
   private readonly probeDown = new THREE.Vector3(0, -1, 0);
@@ -4497,7 +4497,7 @@ export class Explorer {
       if (snap) this.streetProbe.at.set(Infinity, 0, 0);
       this.updateStreetProbe(dt);
       this.classify(snap || zoneSnap);
-      if (!this.look) this.street.update(this.scene, this.camera, this.pos, backdropOutdoors(this.streetProbe.outdoors, this.zone), dt, this.streetProbe.level, snap);
+      if (!this.look) this.street.update(this.scene, this.camera, this.pos, this.streetProbe.daylight || backdropOutdoors(this.streetProbe.outdoors, this.zone), dt, this.streetProbe.level, snap);
       this.updateZone(dt, snap || zoneSnap);
     }
     // Signs between the follow camera and the avatar (or inside its near distance) are cut, never collided with.
@@ -5119,7 +5119,15 @@ export class Explorer {
    */
   private updateStreetProbe(dt: number): void {
     const p = this.streetProbe;
-    if (this.streetY === null || this.pos.y < this.streetY - STREET.maxBelowStreet || !this.skyTargets.length) {
+    const below = this.streetY !== null && this.pos.y < this.streetY - STREET.maxBelowStreet;
+    // The JR platform well is already in view before the cat reaches street height.
+    // Probe from eye level inside this mounted flight, without bringing street
+    // pavement, exterior acoustics or the street zone down into the concourse.
+    const well = below && this.previewNext && this.station?.key === "ikebukuro" &&
+      this.pos.y + EYE >= this.streetY! - STREET.maxBelowStreet &&
+      this.stationScene?.labelFloorsAt?.(this.pos)?.has("jr-1f");
+    if (this.streetY === null || (below && !well) || !this.skyTargets.length) {
+      p.daylight = false;
       p.outdoors = false;
       p.level = false;
       p.at.set(Infinity, 0, 0);
@@ -5135,7 +5143,10 @@ export class Explorer {
     p.wait = 0.25;
     this.ray.set(this.probeOrigin.set(this.pos.x, this.pos.y + EYE, this.pos.z), this.probeUp);
     this.ray.far = STREET.skyClearance;
-    p.outdoors = isOutdoors(this.pos.y, this.streetY, castAll(this.ray, this.skyTargets).length > 0);
+    const covered = castAll(this.ray, this.skyTargets).length > 0;
+    p.outdoors = isOutdoors(this.pos.y, this.streetY, covered);
+    p.daylight = !!well && !covered;
+    if (well) { p.level = false; return; }
     this.ray.set(this.probeOrigin.set(this.pos.x, this.pos.y + 0.4, this.pos.z), this.probeDown);
     this.ray.far = 1.2;
     const hit = castAll(this.ray, this.groundTargets)[0];

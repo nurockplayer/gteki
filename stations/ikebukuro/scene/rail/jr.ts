@@ -163,9 +163,15 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   const fenceRails: Object3D[] = [];
   const railOpenings: ReturnType<typeof cutBox>[] = [];
   const northRuns = new Set<string>();
+  // JR loads after the hall finish has copied the ceiling. Those non-pickable
+  // panels and lamps must follow the stair cuts, never the gate or walk cuts.
+  const ceilingTrim: Object3D[] = [], stairCuts: ReturnType<typeof cutBox>[] = [];
   const targets = [...(scene.colliders ?? [])];
   scene.root.traverse(object => {
     if (barriers.has(object.userData.gteki_role)) targets.push(object);
+    if (object.userData.gteki_role === "light_fixtures" || object.name === "astra-ikb-soffit" ||
+        object.name === "astra-ikb-orange-wash" ||
+        object.name === "astra-ikb-luminaires") ceilingTrim.push(object);
     if (object.userData.gteki_role === "kit_fence_rail") fenceRails.push(object);
   });
   const openings = [];
@@ -297,7 +303,9 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     if (start.y < 30) {
       const min = start.clone().min(end).add(new THREE.Vector3(-width / 2, 0.03, -0.16));
       const max = start.clone().max(end).add(new THREE.Vector3(width / 2, 2.65, 0.16));
-      openings.push(cutBox(min, max));
+      const stair = cutBox(min, max);
+      stairCuts.push(stair);
+      openings.push(stair);
     }
   }
   const sign = (number: string, ja: string, en: string, accent: string) => {
@@ -704,6 +712,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   if (panels.length) cutRegions(panels, railOpenings, cuts);
   cutRegions(targets, openings, cuts);
   prepareRayTrees([...cuts.originals.keys()]);
+  if (ceilingTrim.length) cutRegions(ceilingTrim, stairCuts, cuts);
 
   root.userData.cutStreetContext = (context: Object3D, blockers: Object3D[]) => {
     const southernAccess = cutBox(new THREE.Vector3(-107, 30.8, -35), new THREE.Vector3(10, 39.8, 9));

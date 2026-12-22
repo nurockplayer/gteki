@@ -8,6 +8,7 @@ import { ikebukuroTrips } from "./ikebukuroTrips.ts";
 import { findTrains, type TrainMatch } from "./centralTrainFind.ts";
 import { atlasText, atlasZone, canGuideListing, findTenants, foldQuery, rowTitle, type TenantHit } from "./storeAtlasPanel.ts";
 import { arcadeBrowser, arcadeResults, centralArcades, findArcadeShops } from "./centralArcades.ts";
+import { centralServices } from "./centralServices.ts";
 import "./centralPicker.css";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") => {
@@ -32,7 +33,8 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   const close = el("button", "cp-close", "×");
   close.setAttribute("aria-label", t("閉じる", "Close"));
   close.onclick = () => modal.close();
-  top.append(title, close);
+  const facilities = el("button", "cp-facilities", t("設備", "Facilities"));
+  top.append(title, facilities, close);
   const tabs = el("div", "cp-tabs"), list = el("div", "cp-list");
   const status = el("p", "cp-status");
   status.setAttribute("role", "status");
@@ -140,7 +142,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
   };
   const exitCode = (q: string) => foldQuery(q).replace(/^(?:exits?|出口)/u, "").replace(/出口$/u, "").replace(/[番号號]$/u, "");
   const show = (tab: HTMLButtonElement) => {
-    for (const button of sections) button.setAttribute("aria-pressed", String(tab === button));
+    for (const button of [...sections, facilities]) button.setAttribute("aria-pressed", String(tab === button));
     const retail = tab === shop;
     list.replaceChildren();
     list.scrollTop = 0;
@@ -149,6 +151,10 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
     for (const box of [search, number, railBox, passage]) if (box !== input) box.remove();
     if (input && !input.isConnected) tabs.after(input);
     count.textContent = "";
+    if (tab === facilities) {
+      list.append(centralServices(base, lang));
+      return;
+    }
     if (tab === hall) {
       const q = foldQuery(passage.value), code = exitCode(q);
       const named = (stop: CentralStop) => [stop.label.en, stop.label.ja].some(name => foldQuery(name).includes(q));
@@ -366,7 +372,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
       }
     }
   };
-  for (const button of sections) button.onclick = () => show(button);
+  for (const button of [...sections, facilities]) button.onclick = () => show(button);
   for (const [box, tab] of [[search, shop], [number, exit], [passage, hall], [rail, train]] as const) {
     box.oninput = () => { if (box.isConnected) show(tab); };
     box.onkeydown = e => {

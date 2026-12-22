@@ -11,6 +11,8 @@
 .central-picker button, .cp-row summary { cursor: pointer; min-height: 44px; text-align: left; font-size: 14px; }
 .cp-top, .cp-row summary, .cp-tabs { display: flex; align-items: center; gap: 10px; }
 .cp-top { justify-content: space-between; }
+.central-picker .cp-facilities { margin-left: auto; color: #c2ea86; border: 1px solid #c2ea865e; border-radius: 13px; padding: 0 10px; background: transparent; font-weight: 600; }
+.central-picker .cp-facilities[aria-pressed="true"] { background: #c2ea86; color: #132716; }
 .cp-top h2 { font-size: 23px; letter-spacing: -.02em; margin: 0; }
 .central-picker .cp-close { font-size: 22px; padding: 0; width: 44px; text-align: center; background: transparent; border: none; }
 .central-picker p { font-size: 13px; line-height: 1.45; color: #bfced9; margin: 0 0 12px; }

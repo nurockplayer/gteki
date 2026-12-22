@@ -138,5 +138,10 @@ export async function buildRailScene(ctx: SceneContext, base: BuildScene): Promi
     ] as ApproachSegment);
     return [{ anchors, onWalk: walkProximity(ctx.THREE, segments), lane, load }];
   });
-  return mountRailChunks(ctx, scene, queued, 12);
+  const mounted = mountRailChunks(ctx, scene, queued, 12);
+  // On the JR stairs both B1 and platform labels are valid. Keep incidental
+  // labels local so Exit 20c, some 85 m away, cannot float on the steps.
+  // Explorer retains the selected destination, and the street keeps its own range.
+  mounted.labelRangeAt = p => scene.labelRangeAt?.(p) ?? (mounted.labelFloorsAt?.(p)?.has("jr-1f") ? 28 : null);
+  return mounted;
 }

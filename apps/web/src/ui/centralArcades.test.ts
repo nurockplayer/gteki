@@ -61,6 +61,7 @@ describe("station shop search", () => {
     expect(starbucks).toHaveLength(4);
     expect(new Set(find("スターバックス").map(h => h.arcade.id))).toEqual(new Set(["isp", "echika", "emio"]));
     expect(ids("ｽﾀｰﾊﾞｯｸｽ")).toEqual(starbucks);
+    expect(ids("Starbucks")).toEqual(starbucks);
   });
 
   it("ignores case and Latin accents but keeps kana voicing", () => {

@@ -77,7 +77,7 @@ export function centralArcades(base: StationBundle, now = new Date()): Arcade[] 
   const note = (poi: Poi, lang: string) => poi.notes?.find(n => n.lang === lang)?.text ?? "";
   return RULES.flatMap(rule => {
     const shops = base.pois.flatMap((poi): ArcadeShop[] => {
-      if (poi.category !== "shop" || poi.connectorNodeIds.length || poi.displayPosition) return [];
+      if (poi.category !== "shop" || poi.connectorNodeIds.length || poi.displayPosition || poi.approximatePosition) return [];
       if (!poi.evidence.sourceIds.some(id => rule.sources.includes(id))) return [];
       const ja = note(poi, "ja"), en = note(poi, "en"), jaLabel = rule.ja.exec(ja)?.[0], enLabel = rule.en.exec(en)?.[0];
       const printed = poi.names.find(n => n.lang === "ja")?.text ?? poi.names[0]?.text;
@@ -89,7 +89,9 @@ export function centralArcades(base: StationBundle, now = new Date()): Arcade[] 
         id: poi.id,
         name: { ja: printed, en: words.find(n => n.lang === "en")?.text ?? printed },
         reading: poi.aliases.find(a => a.lang === "ja-Hrkt")?.text ?? null,
-        terms: words.map(n => n.text),
+        // The four listings print the brand in kana only. Keep their exact
+        // Japanese branch names on screen and accept a Latin search as well.
+        terms: words.map(n => n.text).concat(printed.startsWith("スターバックス") ? ["Starbucks Coffee"] : []),
         zone: area && areaEn ? { ja: area, en: AREA_EN.get(areaEn) ?? areaEn } : null,
         reads: reads(poi),
       }];

@@ -90,6 +90,8 @@ The B1 halls tab uses six named public areas from the existing station bundle. W
 
 Search for 35 in both B1 halls and Exits. Check the shared 34/35 junction and the separate 35 stair top, then walk back down. Search for Orange Road and walk from the Central Passage end to the South Passage end. The North Passage floor treatment follows the existing sloping floor to 20a and 20c. Check the overhead fixtures at the vaults. Keep the public graph unchanged.
 
+Facilities lists 95 unlocated records across six categories. Search for lost property or an exit number, then open a listing to show the original Japanese to staff. Keep printed hours, dates and operator wording separate from current availability, step-free routing and measured positions.
+
 Shopping adds 139 unplaced listings from seven station directories alongside the six building guides. Use the published hall or zone when available and keep the Japanese wording visible. ISP’s separately mapped approach still ends at stair 36. No tenant in this list gains a location or route.
 
 The Central 2 exit directory (2026-12-21 JST) has 57 numbered entries. Of these, 31 have no verified position. The preview offers 22 upper stair landings and four B1 stair feet (4, 13, 20c and 36) subject to the selected profile. A landing does not establish an outdoor route or current opening hours. Check both walking directions using `Explorer.previewWalkLeg` on high and low with the actual preview loaded. The public path bake alone misses the additional store and railway structures.
