@@ -37,6 +37,9 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await expect(choose.locator("[data-stop]")).toHaveCount(0);
   expect(await hooks.avatar(page)).toEqual(origin);
   await choose.getByRole("button", { name: "B1 halls" }).click();
+  const westIds = ["b1:c_w", "b1:w_cj", "b1:w_13j", "b1:w_w"];
+  for (const id of westIds) await expect(choose.locator(`.cp-hall[data-stop="${id}"]`)).toHaveCount(1);
+  await expect(choose.locator(".cp-hall[data-stop]" + westIds.map(id => `:not([data-stop="${id}"])`).join(""))).toHaveCount(24);
   await expect(choose.locator(".cp-hall[data-stop]")).toHaveCount(28);
   const passage = choose.locator(".cp-passage-find");
   await passage.fill("おれんじ");
@@ -111,6 +114,7 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   expect(Math.hypot(fromExit.x-origin.x, fromExit.y-origin.y, fromExit.z-origin.z)).toBeLessThan(.1);
   await page.locator(".exit35-more").click();
   await choose.locator('[data-line="M25"] summary').click();
+  await expect(choose.locator('[data-line="M25"] .cp-go:not([data-stop="b1:c_w"])')).toHaveCount(0);
   await expect(choose.locator('[data-line="M25"] .cp-go')).toHaveAttribute("data-stop", "b1:c_w");
   const signs = choose.locator('[data-line="M25"] .cp-signs');
   await expect(signs.locator("li")).toHaveCount(3);
@@ -387,6 +391,7 @@ test("ikebukuro: sweep onward walks, platform 6 to Exit 35 and back, then ISP an
   await train.fill("Central Gate 1");
   await expect(choose.locator('[data-line="TJ01"] .cp-match')).toContainText("中央1改札口");
   await expect(choose.locator('[data-stop="b1:c_w"]')).toHaveCount(0);
+  await expect(choose.locator('[data-stop="tobu-central-gate-2"]')).toHaveCount(0);
   await train.fill("Tobu Central 1");
   await expect(choose.locator(".cp-match")).toContainText("中央1改札口");
   await expect(choose.locator("[data-stop]")).toHaveCount(0);

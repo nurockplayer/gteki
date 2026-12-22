@@ -56,7 +56,7 @@ describe("tobuGoods", () => {
     const service = new Set(["イートイン", "カタログギフト", "催事場", "特設会場", "化粧品", "喫茶・軽食", "グラス", "エスプレッソマシーン", "フルーツ", "軽食（ホットケーキ、スイーツ等）"]);
     for (const { category } of sourced("B2")) {
       if (tobuGoods(category)) continue;
-      for (const token of category.split(" / ")) expect(service, `${category}: ${token}`).toContain(token);
+      for (const token of (category ?? "").split(" / ")) expect(service, `${category}: ${token}`).toContain(token);
     }
   });
 });
@@ -204,6 +204,19 @@ describe("Tobu interior", () => {
       expect(scanCounterTops(rendered, trays).some(Boolean)).toBe(false);
       const bare = scanCounterTops(rendered.filter(mesh => mesh !== goods), trays).filter(Boolean).length;
       expect(bare).toBeGreaterThan(trays.length * 0.8);
+
+      // Change floors in the same loaded interior. Only the active floor submits its batch.
+      const lower = plan.bank("B2");
+      interior.setAvatar({ x: lower.x, z: lower.from - 2, y: plan.height("B2") });
+      interior.update(camera);
+      const visible: string[] = [];
+      interior.root.traverseVisible(o => { if (o.name.startsWith("tobu-goods-")) visible.push(o.name); });
+      expect(visible).toEqual(["tobu-goods-B2"]);
+      const b2 = interior.root.getObjectByName("tobu-goods-B2") as THREE.Mesh;
+      expect(b2.material).toBe(goods.material);
+      expect(b2.userData.tobuGoods.bays.length).toBeGreaterThan(0);
+      expect(b2.userData.tobuGoods.triangles).toBeLessThanOrEqual(b2.userData.tobuGoods.bays.length * TOBU_DISPLAY_BUDGET);
+      interior.setAvatar(stand);
 
       // Unloading frees the floor's buffers and the shared material; walking back in builds them again.
       let freed = 0;

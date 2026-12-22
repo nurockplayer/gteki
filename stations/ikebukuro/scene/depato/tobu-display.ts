@@ -5,7 +5,7 @@
  *
  * Each kiosk is frontage-display.ts's legacy food counter: a 1.04 m deep body with its top at 0.95 m, two fascia
  * posts at the shopper edge, a back board on the staff edge (1.08–1.80 m) and two plain goods blocks on the top.
- * This module stocks the room that counter leaves: two shelves on the back board, a slim tray row at the shopper
+ * This module stocks the room that counter leaves: two shelves on the back board, a low display step at the shopper
  * edge, a small feature in front of the tall block and a hero piece beside the low one. Nothing is moved, hidden
  * or widened, and nothing leaves the counter's own footprint, so collisions, lanes and routes are untouched.
  *
@@ -54,7 +54,10 @@ type Tenant = { ja: string; category?: string | null };
 /** Counter top above the floor, and the back board's top (frontage-display.ts legacy food counter). */
 export const TOBU_COUNTER_TOP = 0.95, TOBU_BOARD_TOP = 1.8;
 const SHELVES = [1.3, 1.56] as const, SHELF_X = -0.325, SHELF_DEPTH = 0.15, BOARD = 0.018;
-const TRAY_X = 0.335, TRAY_DEPTH = 0.12, TRAY = 0.012;
+// The shopper-edge row stands on a low step rather than a thin tray: at 6 cm it is a surface over the counter top,
+// so the store preview's goods planner (storeInteriorGoods.ts scanCounterTops, 5 cm tolerance) reads the whole strip
+// as taken and never sets one of its own vignettes among these pieces.
+const TRAY_X = 0.335, TRAY_DEPTH = 0.12, TRAY = 0.06;
 
 /**
  * The legacy counter's own pieces in its frame (dx toward the shopper, dz along the counter, heights above the
@@ -149,7 +152,7 @@ const along = (n: number, length: number) => Array.from({ length: n }, (_, i) =>
 // Families -----------------------------------------------------------------------------------------------------
 
 type Frame = ReturnType<typeof tobuCounterFrame>;
-/** Shelf rows low then high (item base heights), the tray's top, the feature and hero spots. */
+/** Shelf rows low then high (item base heights) and the top of the shopper-edge step. */
 type Stock = (k: Kit, f: Frame, shelf: readonly [number, number], tray: number) => void;
 
 const PASTEL = ["#e9c9cf", "#cfe0d2", "#f1e2bd", "#c9d6e8", "#e8d5c0", "#b9495a"] as const;
@@ -388,7 +391,7 @@ export function tobuDisplayMaterial(THREE: typeof T, envMap?: T.Texture | null) 
   material.name = "tobu-goods";
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>",
-      "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.22;");
+      "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.14;");
   };
   material.customProgramCacheKey = () => "tobu-goods-accent";
   return material;
