@@ -490,6 +490,15 @@ test("ikebukuro: through the B1 west entrance to Fountain Plaza and back @phone"
   expect(plaza.y).toBeCloseTo(-54.84,1);
   await expect(page.locator(".exit35-cue")).toContainText("Facing the stage");
   await page.screenshot({ path: info.outputPath("fountain-b1.png"), timeout: 60_000 });
+  // Retain the original one-button return from the audience floor.
+  await action.click();
+  expect(await hooks.avatar(page)).toEqual(plaza);
+  await cross("Visit Fountain Plaza again");
+  expect(await hooks.avatar(page)).toEqual(west);
+  await action.click();
+  expect(await hooks.avatar(page)).toEqual(west);
+  await cross("Back to West Entrance");
+  expect(await hooks.avatar(page)).toEqual(plaza);
   const reach = async (label: string) => {
     for (let i = 0; i < 6 && await action.textContent() !== label; i++) await hooks.simulate(page, 20);
     await expect(action).toHaveText(label);
@@ -518,7 +527,18 @@ test("ikebukuro: through the B1 west entrance to Fountain Plaza and back @phone"
   await action.click();
   expect(await hooks.avatar(page)).toEqual(entrance);
   await reach("Ride down to 1F");
+  // Take over on the landing. The car must not restart the guide on 1F.
+  await hooks.simulate(page, .05, ["KeyA"]);
+  await expect(action).toHaveText("Ride down to 1F");
   await action.click();
+  await hooks.simulate(page, 14);
+  await expect(action).toHaveText("Guide me");
+  const free = await hooks.avatar(page);
+  expect(free.x).toBeCloseTo(lobby.x, 1);
+  expect(free.y).toBeCloseTo(lobby.y, 1);
+  expect(free.z).toBeCloseTo(lobby.z, 1);
+  await action.click();
+  expect(await hooks.avatar(page)).toEqual(free);
   await reach("Visit the Aquarium again");
   expect(await hooks.avatar(page)).toEqual(plaza);
   // Three reports failed shaders without raising a page error.

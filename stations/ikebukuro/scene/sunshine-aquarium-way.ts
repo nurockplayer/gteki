@@ -109,6 +109,7 @@ export function buildAquariumWay(T: SceneContext["THREE"], low: boolean) {
   const cross=run(sunshinePoint(-.2,124),sunshinePoint(-13,124));
   cross.cases(3,3.6);
   cross.blade(9.7,2,5);
+  const nearCount=pieces.reduce((n,g)=>n+g.index!.count,0);
   const south=run(sunshinePoint(-17,128),sunshinePoint(-17,161));
   south.cases(7,4);
   south.blade(5,0,4);
@@ -160,11 +161,20 @@ export function buildAquariumWay(T: SceneContext["THREE"], low: boolean) {
   const blocker=new T.Mesh(combine(solids),new T.MeshBasicMaterial({side:T.DoubleSide}));
   blocker.visible=false;
   fit.userData.astraSkin=signs.userData.astraSkin=false;
-  root.add(fit,signs,blocker);
+  const portalView=new T.Group();
+  root.add(fit,signs,blocker,portalView);
+  // An opaque right-angle turn hides the second aisle and the Mart from
+  // the centre of the plaza. Keep the near cases and the blades in view.
+  const [bendX,bendZ]=sunshinePoint(7,124);
+  const [ux,uz]=sunshinePoint(8,124);
   let painted=false;
-  return {root,blocker,approach({x,y,z}:{x:number;y:number;z:number}){
+  return {root,blocker,portalView,approach({x,y,z}:{x:number;y:number;z:number}){
     root.visible=x>632 && x<845 && y<32.5 && z>0 && z<115;
-    if(!root.visible||painted)return;
+    if(!root.visible)return;
+    const pastBend=(x-bendX)*(ux-bendX)+(z-bendZ)*(uz-bendZ)<0 || x>710;
+    fit.geometry.setDrawRange(0,pastBend?Infinity:nearCount);
+    portalView.visible=pastBend;
+    if(painted)return;
     const c=canvas.getContext("2d");
     if(!c)return;
     c.scale(canvas.width/1536,canvas.height/1536);

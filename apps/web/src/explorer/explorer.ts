@@ -4826,12 +4826,15 @@ export class Explorer {
   private stepWalk(dt: number): void {
     if (this.liftRide?.plan) {
       // Riding: look still turns the camera; movement waits for the landing, where the ride frees the walker.
-      const express = this.expressRiding;
+      const express = this.liftRide.plan.shaft.express && this.liftRide.plan.trip;
       this.applyWalkLook(this.input.consumeLook());
       const at = this.liftRide.step(dt);
       if (at) this.pos.set(at.x, at.y, at.z);
       if (express && !this.liftRide.plan) {
-        this.yaw = this.bodyYaw = this.pitch = 0;
+        // The roof entrance is straight ahead. Downstairs the return
+        // aisle is on the left, clear of the door behind the walker.
+        this.yaw = this.bodyYaw = express.to.y > express.from.y ? 0 : Math.PI / 2;
+        this.pitch = 0;
         this.teleported = true; // Reset the camera boom as the doors open, not the feet.
       }
       this.moving = false;
@@ -5608,7 +5611,9 @@ export class Explorer {
     }
     const t = shot ? this.arrivalElapsed / 1.2 : 0;
     const weight = t * t * (3 - 2 * t);
-    const catScaleArrival = catScale && shot ? (this.camera.aspect < 1 ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop) : undefined;
+    // Only Oedo needs the second framing authored for a smaller avatar.
+    const catScaleArrival = catScale && shot && this.arrivalDestination === "poi:platform:oedo"
+      ? (this.camera.aspect < 1 ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop) : undefined;
     const yaw = shot ? this.arrivalStart.yaw + angleDelta(this.arrivalStart.yaw, -THREE.MathUtils.degToRad(catScaleArrival?.heading ?? shot.heading)) * weight : this.yaw;
     const pitch = shot ? THREE.MathUtils.lerp(this.arrivalStart.pitch, THREE.MathUtils.degToRad(catScaleArrival?.pitch ?? shot.pitch), weight) : this.pitch;
     if (this.catAvatar && !this.firstPerson && !this.previewNext && !shot && this.walkable?.length > 0 && this.escalatorWeight === 0) {
@@ -5707,7 +5712,7 @@ export class Explorer {
         }
       }
       this.walkStartShot = walkStart > 0;
-      this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight),
+      this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? shot?.fov ?? fov, weight),
         stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight) * (1 - walkStart), walkStart, longRide, lockOn);
       return;
     }

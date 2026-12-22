@@ -788,7 +788,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const gallery = buildAquariumWay(THREE,low);
   const interiors = layouts.map(plan => buildDepatoInterior(ctx, plan, scene.generatedMeshEnvMap,
     plan === alpa ? plazaShell : undefined, undefined, plan === alpa ? arcadePlan.alpaOpening : plan === tower ? arcadePlan.towerOpening : eastDoor,
-    plan === tower ? undefined : gallery.root));
+    plan === tower ? undefined : gallery.portalView));
   const arcade = buildObservatoryArcade(ctx, arcadePlan, tower.height("B1"));
   const lobby = buildSunshineLobby(ctx, tower.height("B1"));
   const fountain = buildFountainPlaza(ctx, point, alpa);

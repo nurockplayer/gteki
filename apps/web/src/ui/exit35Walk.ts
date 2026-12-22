@@ -66,6 +66,7 @@ export class Exit35Walk {
   private manual = element("button", "exit35-manual");
   private close = element("button", "exit35-close");
   private back = false;
+  private resumeAfterRide = false;
   private trail: Point[] = [];
   private arrived = false;
   private error: "route" | "path" | null = null;
@@ -112,7 +113,11 @@ export class Exit35Walk {
     };
     this.action.onclick = () => {
       if (this.boarding) {
-        if (!this.explorer.rideExpress(this.leg.ride!.id)) { this.failedAt = this.explorer.avatarEnu; this.error = "route"; }
+        // The car temporarily switches a guide into walk mode. A free walker
+        // keeps control at the landing, including when boarding with E.
+        const guided = this.explorer.currentMode === "guide";
+        if (this.explorer.rideExpress(this.leg.ride!.id)) this.resumeAfterRide = guided;
+        else { this.failedAt = this.explorer.avatarEnu; this.error = "route"; }
       } else if (this.arrived) {
         const reverse = this.plan(!this.back);
         if (!reverse) { this.failedAt = this.explorer.avatarEnu; this.error = "route"; this.update(); return; }
@@ -175,7 +180,9 @@ export class Exit35Walk {
   private start(path: Point[]) {
     const { route } = this.leg;
     // Keep the trail until we reach the line, even if the user takes over midway.
-    this.explorer.startGuide(path, 0, [], guidePaceSpans(path, route.steps, []), route.nodeIds);
+    const view = !this.leg.ride && (this.destination === sunshineFountain || this.destination === sunshineAquarium)
+      ? this.destination.poiId : null;
+    this.explorer.startGuide(path, 0, [], guidePaceSpans(path, route.steps, []), route.nodeIds, view);
   }
 
   update(done = false) {
@@ -190,7 +197,8 @@ export class Exit35Walk {
       this.mark = Infinity;
       this.last = "";
       this.draw(this.leg);
-      this.follow();
+      if (this.resumeAfterRide) this.follow();
+      this.resumeAfterRide = false;
     }
     const { points, route } = this.leg;
     const here = this.explorer.avatarEnu, walking = this.explorer.currentMode === "walk";
