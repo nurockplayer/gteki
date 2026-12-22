@@ -389,6 +389,19 @@ test("ikebukuro: Central Passage West Gate approach to Hope Center and back to J
   const west = await hooks.avatar(page);
   expect(west.x).toBeCloseTo(-60, 1);
   expect(west.z).toBeCloseTo(27.91, 1);
+  const sheet = page.locator(".west-sheet");
+  const westMenu = page.locator(".exit35-onward");
+  const here = sheet.locator('[aria-current="location"]');
+  await westMenu.click();
+  await expect(here).toHaveAttribute("data-stop", "b1:c_w");
+  await expect(sheet.locator(".ws-ask")).toContainText("丸ノ内線の中央通路西改札");
+  await expect(sheet.locator(".ws-limit")).toContainText("outside the gates");
+  await expect(sheet.locator('button[data-stop]')).toHaveCount(6);
+  await expect(sheet.locator('[data-stop="west-exit-b1"]')).toContainText("Toward Hope Center");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(westMenu).toBeFocused();
+  expect(await hooks.avatar(page)).toEqual(west);
   await page.locator(".exit35-more").click();
   await choose.getByRole("button", { name: "Trains", exact: true }).click();
   await train.fill("TJ01");
@@ -410,6 +423,36 @@ test("ikebukuro: Central Passage West Gate approach to Hope Center and back to J
   await onward("Back to previous stop");
   const home = await hooks.avatar(page);
   expect(Math.hypot(home.x-origin.x, home.y-origin.y, home.z-origin.z)).toBeLessThan(.1);
+
+  // Take the west passage from the starting directory, follow the short spur
+  // only to the foot, then visit the far side of the hall and walk back to JR.
+  await page.locator(".exit35-more").click();
+  await choose.getByRole("button", { name: "B1 halls" }).click();
+  await choose.getByRole("button", { name: /Explore B1 west/ }).click();
+  await expect(here).toHaveAttribute("data-stop", "c_g2");
+  for (const [id, x, y, label] of [
+    ["west-exit-b1", -107, 122, "Return to Central 2"],
+    ["exit-13", -139.5, 129.5, "Back to previous stop"],
+    ["b1:w_w", -152, 126, "Back to previous stop"],
+    ["c_g2", -14, 70.2, "Back to previous stop"],
+  ] as const) {
+    const at = await hooks.avatar(page);
+    const target = sheet.locator(`button[data-stop="${id}"]`);
+    await expect(target.locator(".ws-meters")).toHaveText(/^\d+ m/);
+    await target.click();
+    await expect(sheet).toHaveCount(0);
+    await expect(choose).toHaveCount(0);
+    expect(await hooks.avatar(page)).toEqual(at);
+    await onward(label);
+    const end = await hooks.avatar(page);
+    expect(Math.hypot(end.x - x, end.y - y, end.z - 27.91), id).toBeLessThan(.1);
+    if (id === "exit-13") await expect(page.locator(".exit35-cue")).toContainText("foot of the stairs");
+    if (id === "c_g2") break;
+    await westMenu.click();
+    await expect(here).toHaveAttribute("data-stop", id);
+    await expect(sheet.locator(".ws-sign")).toHaveCount(0);
+    expect(await sheet.locator(".ws-body").evaluate(b => b.scrollWidth <= b.clientWidth)).toBe(true);
+  }
   await page.locator(".exit35-more").click();
   await choose.getByRole("button", { name: "Trains", exact: true }).click();
   await train.fill("中央通路東改札");

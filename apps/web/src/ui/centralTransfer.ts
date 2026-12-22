@@ -14,7 +14,7 @@ type Match = {
 // The Marunouchi Line West Gate and Tobu Central Gate 2 are printed on the public
 // west part of Central Passage (stations/ikebukuro/docs/tobu-central-printed-tie.md).
 // Neither gate opening is located, so each walk stops on the passage at `c_w`.
-const guides = {
+export const transferSigns = {
   M25: {
     sign: "中央通路西改札", at: "b1:c_w",
     go: { ja: "中央通路西改札方面・中央通路まで", en: "Central Passage only · toward Marunouchi West Gate" },
@@ -35,9 +35,9 @@ const guides = {
   },
 } as const;
 
-type Code = keyof typeof guides;
+type Code = keyof typeof transferSigns;
 /** `stop` is the walk's endpoint. The guide's own `at` is only the id it was found by. */
-export type CentralTransfer = (typeof guides)[Code] & { code: Code; stop: CentralStop };
+export type CentralTransfer = (typeof transferSigns)[Code] & { code: Code; stop: CentralStop };
 
 /**
  * The passage walk for one train row, or null. M25 takes only the free B1 junction
@@ -47,7 +47,7 @@ export type CentralTransfer = (typeof guides)[Code] & { code: Code; stop: Centra
 export function centralTransfer(match: Match, junctions: readonly CentralStop[]): CentralTransfer | null {
   const { code, signs, approaches } = match.line;
   if (code !== "M25" && code !== "TJ01") return null;
-  const guide = guides[code];
+  const guide = transferSigns[code];
   if (!signs.some(s => s.ja === guide.sign)) return null;
   const source = code === "M25" ? junctions : approaches;
   const stop = source.find(j => j.poiId === guide.at && j.hall === true && !j.exit);

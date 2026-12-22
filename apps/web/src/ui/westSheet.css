@@ -1,0 +1,68 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: GTEki contributors */
+.west-sheet {
+  width: min(438px, calc(100vw - 24px)); max-height: min(720px, calc(100dvh - 24px)); padding: 0;
+  color: #f5f8fa; background: #0c1b29; border: 1px solid #ffffff29; border-radius: 22px;
+  box-shadow: 0 24px 80px #0008; text-align: left; overflow: hidden; overflow-wrap: anywhere;
+}
+.west-sheet[open] { display: flex; flex-direction: column; }
+.west-sheet::backdrop { background: #040c155e; backdrop-filter: blur(4px); }
+.west-sheet p { margin: 0; }
+.west-sheet .ws-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 8px 6px 18px; }
+.west-sheet h2 { margin: 0; font-size: 21px; line-height: 1.25; letter-spacing: -.02em; }
+.west-sheet .ws-close { flex: none; width: 44px; height: 44px; padding: 0; font-size: 22px; text-align: center; color: inherit; background: transparent; border: 0; }
+.west-sheet :is(.ws-close, button.ws-stop):focus-visible { outline: 2px solid #c2ea86; outline-offset: -2px; }
+.west-sheet .ws-status { flex: none; padding: 0 18px 8px; font-size: 13px; line-height: 1.45; color: #ffd991; }
+.west-sheet .ws-status:empty { display: none; }
+/* The one scrolling area: the sign, the list and the note move together under the title. */
+.west-sheet .ws-body { min-height: 0; padding: 0 18px 16px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+
+.west-sheet .ws-sign { margin-bottom: 16px; }
+.west-sheet .ws-look { margin-bottom: 8px; padding-left: 12px; border-left: 3px solid #c2ea86; }
+.west-sheet .ws-label { font-size: 12px; color: #bfced9; }
+.west-sheet .ws-gate { font-size: 20px; font-weight: 700; line-height: 1.35; color: #fff; }
+.west-sheet .ws-en { font-size: 15px; font-weight: 600; line-height: 1.4; color: #e4edf3; }
+.west-sheet .ws-near { margin-top: 3px; font-size: 13px; line-height: 1.45; color: #bfced9; }
+.west-sheet .ws-staff { padding: 10px 12px; color: #10212e; background: #f3f7f4; border-radius: 10px; user-select: text; -webkit-user-select: text; }
+.west-sheet .ws-staff :is(.ws-label, .ws-en) { color: #33464f; }
+.west-sheet .ws-ask { font-size: 17px; font-weight: 700; line-height: 1.5; }
+.west-sheet .ws-limit { margin-top: 8px; font-size: 12.5px; line-height: 1.45; color: #ffd991; }
+
+.west-sheet .ws-cols { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 0 4px 5px; font-size: 12px; color: #bfced9; }
+.west-sheet .ws-cols h3 { margin: 0; font-size: 13px; color: #a9dfdd; }
+.west-sheet .ws-cols span { flex: none; }
+.west-sheet .ws-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid #ffffff24; }
+.west-sheet .ws-list li { display: flex; align-items: center; border-bottom: 1px solid #ffffff24; }
+.west-sheet .ws-branch::before { content: "↳"; flex: none; width: 24px; text-align: center; color: #8fa5b5; }
+.west-sheet .ws-stop {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 4px;
+  font-size: 14px; line-height: 1.35; color: inherit; text-align: left; background: transparent; border: 0; border-radius: 0;
+}
+.west-sheet button.ws-stop { cursor: pointer; }
+.west-sheet button.ws-stop:is(:hover, :focus-visible) { background: #233745; }
+.west-sheet .ws-code { flex: none; display: grid; place-content: center; min-width: 44px; height: 30px; color: #061623; background: #a9dfdd; border-radius: 7px; font: bold 13px system-ui; }
+.west-sheet [data-kind="jr"] .ws-code { background: #a2d36b; }
+.west-sheet [data-kind="exit"] .ws-code { background: #ffda58; font-size: 16px; }
+.west-sheet .ws-name { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.west-sheet .ws-name strong { font-weight: 600; }
+.west-sheet .ws-name small { font-size: 12px; color: #c0d2df; }
+.west-sheet .ws-name .ws-note { color: #c2ea86; }
+.west-sheet .ws-meters { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; color: #c2ea86; }
+.west-sheet .ws-here { background: #c2ea8614; }
+.west-sheet .ws-here .ws-meters { padding: 3px 9px; font-size: 12px; font-weight: 700; color: #132716; background: #c2ea86; border-radius: 22px; }
+.west-sheet .ws-none .ws-meters { color: #bfced9; }
+.west-sheet .ws-none .ws-code { color: #d3deeb; background: #293c4c; }
+.west-sheet .ws-foot { margin: 10px 4px 0; font-size: 12px; line-height: 1.45; color: #bfced9; }
+
+@media (max-width: 370px) {
+  .west-sheet .ws-top { padding-left: 12px; }
+  .west-sheet .ws-status { padding-inline: 12px; }
+  .west-sheet .ws-body { padding-inline: 10px; }
+  .west-sheet .ws-stop { gap: 8px; }
+  .west-sheet h2 { font-size: 19px; }
+}
+@media (max-height: 480px) {
+  .west-sheet .ws-top { padding-block: 2px; }
+  .west-sheet h2 { font-size: 18px; }
+  .west-sheet .ws-stop { min-height: 48px; padding-block: 5px; }
+}

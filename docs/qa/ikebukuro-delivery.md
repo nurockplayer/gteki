@@ -16,6 +16,8 @@ On an English-language cold start, ask the independent visitor to reach the M25 
 
 Replay the West Gate journey in `42-ikebukuro-central.spec.ts` on desktop and phone. Confirm a pause and manual takeover keep the avatar in place, the return distance falls and the prompt disappears on rejoining. The endpoint remains the public passage, with the gate position unverified.
 
+From JR Central 2 choose B1 halls and Explore B1 west. Use the West Exit hall, Exit 13 stair foot, west end and JR return in sequence. Check the current row, focus after Escape, and no jump on each selection. The spur at Exit 13 ends below ground. The Hope Center approach ends in the station hall. After a train approach match the Japanese question to the selected operator. No gate coordinates are inferred.
+
 ### Shorten the feedback loop
 
 Start route cues and destination search from the same main commit in separate worktrees. The cue owner changes the walking card and its tests. The search owner changes the picker and its tests. One integrator owns the browser journey, generated map and release. Each handoff includes a failing example, a passing example and one change that would shorten the next cycle. Combine the two features before the last full run so both exercise the same browser build. Use an independent reviewer who wrote neither change.

@@ -40,7 +40,7 @@ const west = new Map<string, West>([
     links: [["w_13j", "w_w", [guide]], ["w_w", "w_nw", [guide]]] }],
 ]);
 
-function publicLink(bundle: StationBundle, from: string, to: string, mode: "walk" | "stairs", sources: readonly string[]) {
+export function publicLink(bundle: StationBundle, from: string, to: string, mode: "walk" | "stairs", sources: readonly string[]) {
   const edge = bundle.edges.find(e => e.id === from + "__" + to);
   return edge?.from === from && edge.to === to && edge.mode === mode && edge.direction === "both" &&
     edge.verification === "verified" && !edge.closed && edge.paid === false && edge.crossesFareBoundary === false &&

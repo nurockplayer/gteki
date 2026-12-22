@@ -5,6 +5,7 @@ import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Box3, Vector3 } from "three";
 import { centralStart, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
+import { westStops } from "./centralWest.ts";
 import { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { R } from "../explorer/geometry.ts";
@@ -1168,6 +1169,40 @@ export class App {
     }
   }
 
+  /** Measure the same round trip for the full directory and the west passage sheet. */
+  private centralMeters(stop: CentralStop, origin?: CentralStop): number | null {
+    const { loaded, router } = this.s;
+    if (!loaded || !router || stop.poiId === (origin ?? centralStart).poiId) return null;
+    const profile = this.profile();
+    const plan = (back: boolean) => planCentralWalk(loaded.bundle, router, profile, stop.poiId, back, this.explorer, origin?.poiId, true);
+    const out = plan(false);
+    if (!out || !plan(true)) return null;
+    return Math.ceil(out.points.reduce((m, p, i, points) => {
+      const q = points[i - 1];
+      return q ? m + Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) : m;
+    }, 0));
+  }
+
+  private async openWest(button: HTMLButtonElement, stops: CentralStop[]) {
+    const walk = this.exitWalk, origin = walk?.location, lang = this.s.lang;
+    if (!walk || !origin || button.disabled) return;
+    const current = () => this.exitWalk === walk && walk.location === origin && this.stationReady && this.s.lang === lang;
+    button.disabled = true;
+    try {
+      const { openWestSheet } = await import("./westSheet.ts");
+      if (!current()) return;
+      const options = stops.map(stop => ({ stop, meters: this.centralMeters(stop, origin) }));
+      openWestSheet(this.root, lang, origin, options, stop => current() && this.beginExitWalk(true, stop), button);
+    } catch (error) {
+      if (current()) {
+        console.warn("West passage unavailable", error);
+        this.toast(this.t.storeAtlas.failed, 5000);
+      }
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   private async openCentralPicker(button: HTMLButtonElement): Promise<void> {
     const station = this.s.loaded, walk = this.exitWalk, lang = this.s.lang;
     if (!station || station.key !== "ikebukuro" || !this.stationReady || button.disabled) return;
@@ -1179,18 +1214,8 @@ export class App {
     try {
       const { centralPicker } = await import("./centralPicker.ts");
       await centralPicker(this.root, station.baseBundle ?? station.bundle, station.bundle, lang, current,
-        stop => this.beginExitWalk(true, stop), (id, hit) => this.openAtlas(this.ui.atlasEntry, id, hit), stop => {
-          const router = this.s.router;
-          if (!router || !current()) return null;
-          const profile = this.profile();
-          const plan = (back: boolean) => planCentralWalk(station.bundle, router, profile, stop.poiId, back, this.explorer, origin?.poiId, true);
-          const out = plan(false);
-          if (!out || !plan(true)) return null;
-          return Math.ceil(out.points.reduce((m, p, i, points) => {
-            const q = points[i - 1];
-            return q ? m + Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) : m;
-          }, 0));
-        }, origin);
+        stop => this.beginExitWalk(true, stop), (id, hit) => this.openAtlas(this.ui.atlasEntry, id, hit),
+        stop => current() ? this.centralMeters(stop, origin) : null, origin);
     } catch (error) {
       if (current()) {
         console.warn("Station directory unavailable", error);
@@ -1235,12 +1260,14 @@ export class App {
     this.endExitWalk();
     this.dismissColdOpen();
     this.panelFold.fold();
+    const west = street ? [] : westStops(loaded.baseBundle ?? loaded.bundle, loaded.bundle);
     this.exitWalk = new Exit35Walk(this.root, this.explorer, leg, () => this.s.lang, plan,
       ({ points, route }) => {
         this.explorer.showRoute(points);
         this.ui.minimap.setRoute({ points, steps: route.steps }, null);
       }, () => this.endExitWalk(), stop, button => void this.openCentralPicker(button),
-      (store, hit) => this.openAtlas(this.ui.atlasEntry, store, hit), origin, next => this.beginExitWalk(true, next));
+      (store, hit) => this.openAtlas(this.ui.atlasEntry, store, hit), origin, next => this.beginExitWalk(true, next),
+      { stops: west, open: button => void this.openWest(button, west) });
     this.exitWalk.open(auto);
     return true;
   }
