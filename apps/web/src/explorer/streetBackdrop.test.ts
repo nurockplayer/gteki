@@ -11,6 +11,34 @@ describe("street backdrop", () => {
     expect(isOutdoors(31.3, null, false)).toBe(false); // no street floor
   });
 
+  it("lights only the open JR well before the street threshold and never raises a pavement there", () => {
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(6, .1, 6));
+    const pos = new THREE.Vector3(-55.15, 29.88, -89);
+    const probe = Object.assign(Object.create(Explorer.prototype), {
+      pos, streetY: 32.95, station: { key: "ikebukuro" }, previewNext: true,
+      stationScene: { labelFloorsAt: () => new Set(["b1", "jr-1f"]) },
+      streetProbe: { at: new THREE.Vector3(Infinity, 0, 0), level: true, outdoors: false, wait: 0 },
+      skyTargets: [roof], ray: new THREE.Raycaster(), probeOrigin: new THREE.Vector3(), probeUp: new THREE.Vector3(0, 1, 0),
+    });
+    const check = (daylight: boolean) => {
+      probe.streetProbe.at.set(Infinity, 0, 0);
+      probe.updateStreetProbe(1 / 60);
+      expect(probe.streetProbe).toMatchObject({ daylight, outdoors: false, level: false });
+    };
+    check(true);
+    roof.position.copy(pos).y = 34;
+    roof.updateMatrixWorld(true);
+    check(false);
+    roof.position.set(0, 0, 0);
+    roof.updateMatrixWorld(true);
+    probe.stationScene.labelFloorsAt = () => new Set(["b1"]);
+    check(false);
+    probe.stationScene.labelFloorsAt = () => new Set(["jr-1f"]);
+    pos.y = 27.91;
+    check(false);
+    roof.geometry.dispose();
+  });
+
   it("keeps pavement down on stair-top teleport but raises it immediately on level street", () => {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
     const pos = new THREE.Vector3(0, 32.646, 0);

@@ -71,6 +71,49 @@ for (const [code, lane, destinations] of [
   });
 }
 
+it("gives each line its own ceiling, clear of the signs and lamps and within the lane budget", () => {
+  const profiles = (["M25", "Y09", "F09"] as const).map(code => {
+    const { root, dispose } = preview(code);
+    try {
+      const ceiling = root.getObjectByName("metro-canopy")!;
+      const metal = root.getObjectByName("metro-metal")!;
+      const bounds = new THREE.Box3().setFromObject(ceiling);
+      // Sign housings end at 3.067, the slab starts at 3.99 and the services at x = 2.548.
+      expect(bounds.min.y).toBeGreaterThan(3.09);
+      expect(bounds.max.y).toBeLessThan(3.99);
+      expect(bounds.max.x).toBeLessThan(2.548);
+      expect(bounds.min.x).toBeCloseTo(-bounds.max.x);
+      const up = new THREE.Vector3(0, 1, 0);
+      const height = (x: number, z: number) =>
+        new THREE.Raycaster(new THREE.Vector3(x, 1.58, z), up).intersectObject(ceiling)[0]!.point.y;
+      for (const s of [-1, 1]) {
+        for (const d of [-1, 1]) {
+          const lamp = new THREE.Raycaster(new THREE.Vector3(1.834 * s, 1.58, 2 * d), up).intersectObject(root)[0]!;
+          expect(lamp.object.name).toBe("metro-diffusers");
+          // The lamp hanger must reach the ceiling it hangs from, not stop in the air.
+          const joint = new THREE.Vector3(1.5 * s, height(1.76 * s, 5 * d) - 0.01, 5 * d);
+          expect(new THREE.Raycaster(joint, new THREE.Vector3(s, 0, 0), 0, 0.4).intersectObject(metal)).not.toHaveLength(0);
+        }
+      }
+      let draws = 0, triangles = 0;
+      root.traverse(node => {
+        if (!(node instanceof THREE.Mesh)) return;
+        const geometry = node.geometry as THREE.BufferGeometry;
+        draws++;
+        triangles += (node instanceof THREE.InstancedMesh ? node.count : 1) * geometry.index!.count / 3;
+      });
+      expect(draws).toBeLessThanOrEqual(30);
+      expect(triangles).toBeLessThanOrEqual(60000);
+      return [0.1, 1.2, 2.25].map(x => height(x, 2));
+    } finally {
+      dispose();
+    }
+  });
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]] as const) {
+    expect(Math.max(...profiles[a]!.map((y, i) => Math.abs(y - profiles[b]![i]!)))).toBeGreaterThan(0.15);
+  }
+});
+
 it("sweeps long strides against the first plinth, slides, and keeps the eye inside the doors", () => {
   const { move, dispose } = preview("F09");
   try {

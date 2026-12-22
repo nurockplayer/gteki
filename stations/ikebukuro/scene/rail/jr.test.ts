@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { SceneContext } from "@gteki/scene-api";
+import { WALKER_BODY, type SceneContext } from "@gteki/scene-api";
 import { parseStationFiles } from "@gteki/schema";
 import { createRouter } from "../../../../packages/navigation/src/index.ts";
 import * as THREE from "three";
@@ -10,6 +10,7 @@ import { buildRailScene, railBundle } from "../rail.ts";
 import { buildFenceCollider } from "../fences.ts";
 import accessFences from "../access_fences.json";
 import buildJr from "./jr.ts";
+import { dressIkebukuroCentral } from "../../../../apps/web/src/explorer/astraIkebukuro.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -53,6 +54,34 @@ it("keeps the surveyed B1 ceiling over the JR South and Central 2 gate openings"
       ray.far = reach;
       return ray.intersectObjects(chunk.colliders)[0]?.distance;
     };
+    // The outer lip meets a different surveyed floor triangle from the gate.
+    for (const dx of [-.02, .02]) {
+      ray.set(new THREE.Vector3(-27.399 + dx, 28.65, -85.3), new THREE.Vector3(0, -1, 0));
+      ray.far = 1;
+      expect(ray.intersectObject(root.getObjectByName("floor")!).length > 0).toBe(dx < 0);
+    }
+    for (const x of [-27.38, -26, -21, -15.4, -12.6, -7, 0, 5.6]) {
+      expect(hit(x, 84, 0, 1, 2)).toBeCloseTo(1.3, 3);
+      ray.set(new THREE.Vector3(x, 28.65, -84), new THREE.Vector3(0, 1, 0));
+      expect(ray.intersectObjects(chunk.colliders)[0]?.distance).toBeCloseTo(1.71, 3);
+    }
+    for (const x of [-14, 7]) {
+      expect(hit(x, 84, 0, 1, 8)).toBeUndefined();
+      for (const dx of [-1, 1]) {
+        // The existing 80 mm handrail projects 40 mm into the flight.
+        expect(hit(x, 86, dx, 0, 2)).toBeCloseTo(1.26, 3);
+        expect(hit(x, 89, dx, 0, 2)).toBeCloseTo(1.3, 3);
+      }
+    }
+    // Approach and leave the 7/8 turn in both directions, including
+    // the walker's shoulders at the end of the paid passage.
+    for (const dy of [-WALKER_BODY.radiusM, 0, WALKER_BODY.radiusM]) {
+      expect(hit(-14, 84 + dy, 1, 0, 21 + WALKER_BODY.radiusM)).toBeUndefined();
+      expect(hit(7, 84 + dy, -1, 0, 21)).toBeUndefined();
+      expect(hit(7 + dy, 84, 0, 1, 8)).toBeUndefined();
+      expect(hit(7 + dy, 92, 0, -1, 8)).toBeUndefined();
+    }
+    expect(hit(-14, 83.7, 1, 0, 22)).toBeCloseTo(21.46, 3);
     for (const side of [-1, 1]) {
       expect(hit(-14, 81.5, side, 0, 2)).toBeCloseTo(1.3, 3);
       expect(hit(-14 + side * 2.5, 84, 0, -1, 2)).toBeCloseTo(1.3, 3);
@@ -73,6 +102,51 @@ it("keeps the surveyed B1 ceiling over the JR South and Central 2 gate openings"
     chunk.dispose();
   }
 });
+
+it("opens the B1 finish over the JR stairs with the slab and restores it on unload", async () => {
+  const loader = new GLTFLoader().register(() => ({ name: "headless-textures", loadTexture: async () => new THREE.Texture() }));
+  const bytes = readFileSync(new URL("../../gteki/assets/ikebukuro_b1_lit.glb", import.meta.url));
+  const root = new THREE.Group();
+  root.add((await loader.parseAsync(new Uint8Array(bytes).buffer, "")).scene);
+  root.updateMatrixWorld(true);
+  // A live cut can leave triangle soup instead of 36 indices per lamp.
+  // The hall dresser cannot hide these by fixture centre, so the JR cut must.
+  const fixtures = root.getObjectByName("light_fixtures") as THREE.Mesh;
+  fixtures.geometry = fixtures.geometry.toNonIndexed();
+  const undo = dressIkebukuroCentral(root, new THREE.PerspectiveCamera(), "", true)!;
+  const panels = root.children.filter(o => o.name === "astra-ikb-soffit") as THREE.Mesh[];
+  const covered = (x: number, north: number) => {
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, 31.95, -north), new THREE.Vector3(0, -1, 0), 0, 2.5);
+    // The visible skin deliberately opts out of picking. Intersect the geometry itself.
+    const hits: THREE.Intersection[] = [];
+    for (const mesh of panels) THREE.Mesh.prototype.raycast.call(mesh, ray, hits);
+    return hits.length > 0;
+  };
+  const stair = () => covered(-55.12, 90.12);
+  const lamp = () => new THREE.Raycaster(new THREE.Vector3(-54.5, 31.95, -90), new THREE.Vector3(0, -1, 0), 0, 2.5)
+    .intersectObject(fixtures).length > 0;
+  expect(lamp()).toBe(true);
+  expect(stair()).toBe(true);
+  stubCanvas();
+  const ctx = { THREE, bundle: stationBundle(), enuToRenderer: ({ x, y, z }) => [x, z, -y] } as SceneContext;
+  const chunk = buildJr(ctx, jr as unknown as Parameters<typeof buildJr>[1], { root, walkable: [] });
+  try {
+    expect(stair()).toBe(false);
+    expect(lamp()).toBe(false);
+    expect(covered(-14, 80)).toBe(true);
+    for (const edge of ctx.bundle.edges) {
+      if (!edge.id.startsWith("rail:jr:") || edge.mode !== "stairs") continue;
+      const a = edge.geometry[0]!, b = edge.geometry.at(-1)!;
+      if (Math.min(a.z!, b.z!) >= 30) continue;
+      for (const dx of [-1, 0, 1]) for (let i = 1; i < 20; i++) {
+        expect(covered(a.x + dx, a.y + (b.y - a.y) * i / 20), edge.id).toBe(false);
+      }
+    }
+  } finally {
+    chunk.dispose();
+    try { expect([stair(), lamp()]).toEqual([true, true]); } finally { undo(); }
+  }
+}, 20_000);
 
 it("opens the visual fence at the B1 gate lanes only and restores the instances on unloading JR", () => {
   stubCanvas();
@@ -432,6 +506,7 @@ it("keeps the JR labels through all four decks, southern lifts and flights, excl
     const at = (x: number, north: number, height = 32.21) => new THREE.Vector3(x, height, -north);
     const here = at(-13.65, 65);
     expect(scene.labelFloorsAt?.(here)).toBeNull();
+    expect(scene.labelRangeAt?.(here)).toBeNull();
     const loaded = new Promise<void>(resolve => { ctx.mountChunk = () => resolve(); });
     scene.approach!(here);
     await loaded;
@@ -457,6 +532,9 @@ it("keeps the JR labels through all four decks, southern lifts and flights, excl
     expect(scene.labelFloorsAt?.(mid)?.has("jr-1f")).toBe(true);
     expect(scene.labelFloorsAt?.(mid)?.has("b1")).toBe(true);
     expect(scene.labelFloorsAt?.(mid)?.has("street")).toBe(false);
+    expect(scene.labelRangeAt?.(mid)).toBe(28);
+    expect(scene.labelRangeAt?.(at(-55.15, 90, 30.42))).toBe(28);
+    expect(scene.labelRangeAt?.(at(-14, 70.2, 27.91))).toBeNull();
     expect(scene.labelFloorsAt?.(at((a.x + b.x) / 2, (a.y + b.y) / 2))).toBeNull();
   } finally {
     scene.dispose();

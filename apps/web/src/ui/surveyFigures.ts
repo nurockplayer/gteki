@@ -6,7 +6,7 @@ import { contactShadow } from "../explorer/contactShadow.ts";
 
 type Span = { a: THREE.Vector3; b: THREE.Vector3 };
 
-export function surveyFigures(spans: readonly Span[], low: boolean, seat?: (point: THREE.Vector3) => boolean) {
+export function surveyFigures(spans: readonly Span[], low: boolean, seat?: (point: THREE.Vector3) => boolean, addLights = true) {
   const group = new THREE.Group();
   group.name = "survey-figures";
   if (!spans.length) return { group, update(_dt: number, _eye: THREE.Vector3) {}, dispose() { group.removeFromParent(); } };
@@ -108,7 +108,8 @@ export function surveyFigures(spans: readonly Span[], low: boolean, seat?: (poin
   const fill = new THREE.HemisphereLight(0xfff8ef, 0xbcc8da, 2.25);
   const key = new THREE.DirectionalLight(0xfff5e5, 1.75);
   key.position.set(3, 6, 2);
-  group.add(crowd.group, fill, key);
+  group.add(crowd.group);
+  if (addLights) group.add(fill, key);
   return {
     group,
     update(dt: number, camera: THREE.Vector3) {

@@ -5,6 +5,7 @@ import { alpaPlan, aquariumPlan, aquariumWay, passagePlan } from "../../../../st
 import type { StationBundle } from "@gteki/schema";
 import type { Explorer } from "../explorer/explorer.ts";
 import type { TenantHit } from "./storeAtlasPanel.ts";
+import { junctionNode } from "./centralJunctions.ts";
 import { fitCentralExit } from "./centralExitPaths.ts";
 
 export type CentralStop = {
@@ -183,6 +184,10 @@ export function planSunshineWalk(bundle: StationBundle, router: Router, profile:
 
 function endpoint(bundle: StationBundle, id: string) {
   if (id === centralStart.poiId) return { id, node: id, paid: false };
+  if (id.startsWith("b1:")) {
+    const node = junctionNode(bundle, id);
+    return node ? { id, node: node.id, paid: false } : null;
+  }
   const poi = bundle.pois.find(p => p.id === id);
   if (!poi || poi.connectorNodeIds.length !== 1) return null;
   const node = poi.connectorNodeIds[0]!;
