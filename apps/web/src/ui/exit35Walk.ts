@@ -93,7 +93,8 @@ export class Exit35Walk {
     private lang: () => Lang, private plan: (back: boolean) => Leg | null,
     private draw: (leg: Leg) => void, private leave: () => void, private stop: CentralStop | undefined,
     pick: (button: HTMLButtonElement) => void, directory: (store: string, hit?: TenantHit) => void,
-    private origin: CentralStop = centralStart, proceed?: (stop: CentralStop) => void) {
+    private origin: CentralStop = centralStart, proceed?: (stop: CentralStop) => void,
+    private west?: { stops: CentralStop[]; open: (button: HTMLButtonElement) => void }) {
     this.leg = leg;
     this.resetTrail();
     this.meters = remaining(leg.points);
@@ -102,7 +103,9 @@ export class Exit35Walk {
     this.close.textContent = "×";
     this.card.append(this.label, this.close, this.cue, this.recovery.el, this.meter, this.note, this.action, this.manual, this.more, this.onward);
     this.onward.onclick = () => {
-      if (this.location === sunshineFountain) {
+      if (this.atWestStop()) {
+        this.west?.open(this.onward);
+      } else if (this.location === sunshineFountain) {
         proceed?.(this.stop === sunshineAquarium ? sunshineWest : sunshineAquarium);
       } else if (this.location === sunshineWest) {
         proceed?.(this.stop === sunshineFountain || this.origin === sunshineFountain ? sunshineBridge : sunshineFountain);
@@ -151,6 +154,11 @@ export class Exit35Walk {
   private get destination() { return this.back ? this.origin : this.stop ?? exit35; }
   private get boarding() { return this.arrived && !!this.leg.ride; }
   get location() { return this.arrived && !this.boarding ? this.destination : undefined; }
+
+  private atWestStop() {
+    const here = this.location;
+    return here && !here.store && here.poiId !== centralStart.poiId && this.west?.stops.some(s => s.poiId === here.poiId);
+  }
 
   open(auto: boolean) {
     this.root.classList.add("on-exit35");
@@ -346,6 +354,12 @@ export class Exit35Walk {
       : atEntry ? (ja ? "グリーン大通りを最初の信号へ" : "Follow Green-dori to the first lights")
       : street ? (ja ? "35番出口の黄色い看板へ" : "Look for the yellow Exit 35 sign")
       : sign && !ticket ? (ja ? "B1 · 中央通路の西側へ" : "B1 · Follow the line to west Central Passage")
+      : step?.edgeId === "w_13j__x13f" ? (step.toNodeId === "x13f"
+        ? (ja ? "13番出口の階段下まで · 地上には出ません" : "Exit 13 · Stay on B1 at the stairs")
+        : (ja ? "階段から離れ、西口地下へ" : "Leave the stairs for the West Exit hall"))
+      : step?.edgeId === "c_w__w_c" ? (step.toNodeId === "w_c"
+        ? (ja ? "改札外のまま西口方面へ" : "Stay outside the gates · Follow 西口 West Exit")
+        : (ja ? "中央通路へ · 改札外を進む" : "Central Passage 中央通路 · Stay outside the gates"))
       : target.hall && !ticket && !route.steps.some(s => s.mode === "stairs") ? (ja ? "地下1階の案内線に沿って進む" : "B1 · " + target.label.ja)
       : this.stop ? (ja ? "案内線に沿って進む" : "Follow the highlighted path")
       : this.back ? (ja ? "B1 · 中央通路へ" : "B1 · Follow the line to Central Passage")
@@ -362,7 +376,7 @@ export class Exit35Walk {
       ? (ja ? "JRへの再入場は要乗車券 · 通行時間未確認" : "Ticket required to re-enter JR · Hours unverified")
       : ticket ? (gate ? gate[this.lang()] + " · " : "") +
       (ja ? "要乗車券 · 参考配置 · 通行時間未確認" : "Ticket required · Illustrative · Hours unverified")
-      : sign && this.arrived ? (ja ? "案内表示を確認 · 改札位置は未確認" : "Check signs · Gate location unverified")
+      : sign && this.arrived ? (ja ? "案内表示を確認 · 改札位置は未確認" : "B1 outside gates · Gate location unverified")
       : walking && !this.arrived
       ? (matchMedia("(pointer: coarse)").matches ? tips.hintTouch : tips.hintKeys)
       : (ja ? "経路プレビュー · 通行時間未確認" : "Route preview · Access hours unverified");
@@ -387,14 +401,17 @@ export class Exit35Walk {
       : paused ? (ja ? "再開" : "Resume") : (ja ? "一時停止" : "Pause");
     this.more.hidden = !this.arrived || atEntry || atBridge || passage || mall || aquarium;
     const at35 = target.poiId === "exit-35" && !shop && this.explorer.previewNext;
-    this.onward.hidden = !this.arrived || this.boarding || !(shop || at35 || atEntry || atBridge || atWest || target === sunshineFountain);
-    // At the plaza, the way onward leads. Only this button moves, and only as it
+    const west = this.atWestStop();
+    this.onward.hidden = !this.arrived || this.boarding || !(west || shop || at35 || atEntry || atBridge || atWest || target === sunshineFountain);
+    // At the plaza and west passage stops, the way onward leads. Only this button moves, and only as it
     // appears or hides, so focus stays put. The styles follow the DOM order.
-    const lead = this.location === sunshineFountain;
+    const lead = !!west || this.location === sunshineFountain;
     if (lead !== (this.onward.nextElementSibling === this.action))
       this.card.insertBefore(this.onward, lead ? this.action : null);
     const next = ja ? "次の目的地" : "Next destination";
-    this.onward.textContent = target === sunshineFountain ? (aquarium ? (ja ? "西入口に戻る" : "Back to West Entrance")
+    this.onward.textContent = west ? (sign ? (ja ? "改札名を確認・西口地下を歩く" : "Gate signs · Explore B1 west")
+      : (ja ? "西口地下の案内・JRへ" : "Explore B1 west · JR Central 2"))
+      : target === sunshineFountain ? (aquarium ? (ja ? "西入口に戻る" : "Back to West Entrance")
       : (ja ? "サンシャイン水族館入口へ →" : "Continue to Sunshine Aquarium →"))
       : atWest ? (mall ? toOverpass : (ja ? "噴水広場へ →" : "Continue to Fountain Plaza →"))
       : atBridge ? (passage ? toEntry : (ja ? "サンシャインシティ地下道を体験 →" : "Preview Sunshine City passage →"))

@@ -5,7 +5,8 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { B1_HALLS, BEYOND_RECTS, hallTriangles, inHall, TOBU_B1, unionFade, WEST_ARCADE } from "./astraIkebukuro.ts";
 import {
-  dressWestSpill, floorSpill, SPILL, spillMaterial, spillRect, wallSpill, WEST_ARCADE_TAG, westStrips, type SpillBay,
+  dressWestSpill, floorGlint, floorSpill, GLINT, JOIN, measureJoin, SPILL, spillMaterial, spillRect, wallBase, wallSpill, WEST_ARCADE_TAG,
+  westStrips, type SpillBay,
 } from "./astraIkebukuroWest.ts";
 
 const DEG = Math.PI / 180;
@@ -153,6 +154,104 @@ describe("West concourse shopfront spill (2026-12-22 JST)", () => {
     const phone = spillMaterial(westStrips(root, WEST_ARCADE)[0]!.bays, false);
     expect((phone.uniforms.warm!.value as THREE.Vector3).x).toBeLessThan((material.uniforms.warm!.value as THREE.Vector3).x);
     expect(SPILL.dark).toBeLessThan(0.5);
+  });
+
+  it("reflects each bay's fascia band where the mirror ray from the eye meets it over the counter, one pool across bays", () => {
+    const { root } = scene();
+    const bays = westStrips(root, WEST_ARCADE)[0]!.bays;
+    const { origin, along, out } = bays[0]!;
+    const world = (u: number, w: number, h = 0) => new THREE.Vector3(origin.x + along.x * u + out.x * w, origin.y + h, origin.z + along.y * u + out.y * w);
+    const at = (u: number, w: number, eye: THREE.Vector3) => { const p = world(u, w); return floorGlint(bays, p.x, p.z, eye); };
+    // Eye 1.6 m up, 4 m out: the mirror ray off w ≈ 2.38 rises to ~2.16 m on the fascia plane (back + inset), inside
+    // the fascia band (top 2.4 − 0.45 … 2.4) and clear of the counters.
+    const w = 2.383;
+    expect(bays[0]!.back + GLINT.inset).toBeCloseTo(0.2, 6);
+    expect(at(1.5, w, world(1.5, 4, 1.6))).toBeGreaterThan(0.25);
+    expect(at(0.75, w, world(0.75, 4, 1.6))).toBeGreaterThan(0.25);
+    // Continuous across the joint between the two bays (the across windows sum to one).
+    expect(Math.abs(at(1.51, w, world(1.51, 4, 1.6)) - at(0.75, w, world(0.75, 4, 1.6)))).toBeLessThan(0.01);
+    // Close to the counter the ray meets the counters below the fascia: nothing.
+    expect(at(1.5, 1.3, world(1.5, 4, 1.6))).toBeLessThan(0.01);
+    // Never between the eye and the bay's back side, behind the eye, past the strip's ends or at the overlay's far edge.
+    expect(at(1.5, 4.5, world(1.5, 4, 1.6))).toBe(0);
+    expect(at(1.5, 0.1, world(1.5, 4, 1.6))).toBe(0);
+    for (const u of [-0.5, 3.45]) expect(at(u, w, world(u, 4, 1.6)), `u ${u}`).toBe(0);
+    expect(at(1.5, bays[0]!.front + SPILL.reach * 6, world(1.5, 9, 1.6))).toBe(0);
+    // Gone with camera distance, before the stone mottle could shimmer far off.
+    expect(at(1.5, w, world(1.5, 40, 1.6))).toBe(0);
+    // View dependent: the same spot from a much higher eye mirrors the wall above the band.
+    expect(at(1.5, w, world(1.5, 4, 3.4))).toBeLessThan(0.01);
+  });
+
+  it("measures the wall join from the faces on the strip's back plane that reach the floor, and creases only there", () => {
+    const { root, floor, wall } = scene();
+    const { stats } = dressWestSpill(root, floor, wall, WEST_ARCADE, hallTriangles, true);
+    expect(stats.joins).toBe(1);
+    const bays = westStrips(root, WEST_ARCADE)[0]!.bays;
+    const { origin, along, out } = bays[0]!;
+    const world = (u: number, w: number, h = 0): [number, number, number] =>
+      [origin.x + along.x * u + out.x * w, origin.y + h, origin.z + along.y * u + out.y * w];
+    const tri = (pts: Array<[number, number, number]>) => pts.flatMap(([u, w, h]) => world(u, w, h));
+    // The test wall stands on the strip frame's z = 0 from the floor up, across the spill rect.
+    const join = measureJoin(bays, tri([[-0.5, 0, 0], [3.45, 0, 0], [3.45, 0, 4], [-0.5, 0, 0], [3.45, 0, 4], [-0.5, 0, 4]]))!;
+    expect(join.w).toBeCloseTo(0, 6);
+    expect(join.u).toEqual([expect.closeTo(-0.5, 6), expect.closeTo(3.45, 6)]);
+    // A face out in the aisle, or one that stops short of the floor, is no join.
+    expect(measureJoin(bays, tri([[0, 2, 0], [1, 2, 0], [1, 2, 3]]))).toBeNull();
+    expect(measureJoin(bays, tri([[0, 0, 1], [1, 0, 1], [1, 0, 3]]))).toBeNull();
+    expect(measureJoin(bays, [])).toBeNull();
+
+    // Without a join the floor beside the strip end is bare; with it, a fine crease along the wall line only.
+    const floorAt = (u: number, w: number, list: readonly SpillBay[], distance = 0) => { const [x, , z] = world(u, w); return floorSpill(list, x, z, distance); };
+    expect(floorAt(-0.1, 0.01, bays).shade).toBe(0);
+    const joined = bays.map((b) => ({ ...b, join }));
+    expect(floorAt(-0.1, 0.01, joined).shade).toBeGreaterThan(0.08);
+    expect(floorAt(-0.1, 0.01, joined).shade).toBeLessThanOrEqual(JOIN.floorDark);
+    expect(floorAt(-0.1, 0.2, joined).shade).toBe(0);
+    expect(floorAt(-0.1, -0.1, joined).shade).toBe(0);
+    expect(floorAt(-0.5, 0.01, joined).shade).toBe(0);
+    // It widens with distance (no sub-pixel line to shimmer).
+    expect(floorAt(-0.1, 0.1, joined, 20).shade).toBeGreaterThan(floorAt(-0.1, 0.1, joined, 0).shade);
+  });
+
+  it("sets a satin catch over a fine crease at the wall base, even along the strip and gone past the halo", () => {
+    const { root } = scene();
+    const bays = westStrips(root, WEST_ARCADE)[0]!.bays;
+    const { origin, along, out } = bays[0]!;
+    const at = (u: number, h: number, w = 0, distance = 0) =>
+      wallBase(bays, origin.x + along.x * u + out.x * w, origin.y + h, origin.z + along.y * u + out.y * w, distance);
+    expect(at(-0.2, 0.01).shade).toBeGreaterThan(0.05);
+    expect(at(-0.2, 0.01).satin).toBe(0);
+    expect(at(-0.2, 0.1).satin).toBeGreaterThan(0.05);
+    expect(at(-0.2, 0.1).shade).toBe(0);
+    expect(at(-0.2, 0.5)).toEqual({ satin: 0, shade: 0 });
+    expect(at(-0.5, 0.01)).toEqual({ satin: 0, shade: 0 });
+    expect(at(1, 0.01, 1)).toEqual({ satin: 0, shade: 0 });
+    // Each bay describes the same strip-wide base. Repeating it must not brighten the wall.
+    expect(wallBase([...bays, ...bays], origin.x, origin.y + 0.1, origin.z)).toEqual(at(0, 0.1));
+    // No dip at the bays' joint.
+    expect(at(1.51, 0.1).satin).toBeCloseTo(at(0.75, 0.1).satin, 9);
+    expect(at(-0.2, 0.1, 0, 20).shade).toBeGreaterThan(0);
+  });
+
+  it("keeps one premultiplied, untextured draw whose shader mirrors the math; the mottle only on desktop, world anchored", () => {
+    const { root } = scene();
+    const bays = westStrips(root, WEST_ARCADE)[0]!.bays;
+    const desk = spillMaterial(bays, true), phone = spillMaterial(bays, false);
+    for (const m of [desk, phone]) {
+      expect([m.blending, m.blendSrc, m.blendDst, m.depthWrite, m.transparent, m.polygonOffsetFactor])
+        .toEqual([THREE.CustomBlending, THREE.OneFactor, THREE.OneMinusSrcAlphaFactor, false, true, -3]);
+      expect(m.fragmentShader).not.toMatch(/sampler2D|texture2D|uniform float time/);
+      expect(m.fragmentShader).toContain("satin = max(satin, base*");
+      expect(m.fragmentShader).toContain("min(add + satin, 1.2)");
+      expect(Object.keys(m.uniforms).sort()).toEqual(["bayA", "bayB", "bayC", "bayD", "bayE", "warm"]);
+      for (const v of [JOIN.floorDark, JOIN.dark, JOIN.catch, JOIN.widen])
+        expect(m.fragmentShader, String(v)).toContain(v.toFixed(5));
+      expect((m.uniforms.bayC!.value as THREE.Vector4[])[0]!.w).toBeCloseTo(bays[0]!.back + GLINT.inset, 6);
+    }
+    for (const v of [GLINT.rough, GLINT.band, GLINT.gain]) expect(desk.fragmentShader).toContain(v.toFixed(5));
+    expect(desk.fragmentShader).toMatch(/noise\(world\.xz\*1\.6\)/);
+    expect(phone.fragmentShader).not.toMatch(/glint \+=|noise\(/);
   });
 
   it("adds nothing when no counter strip stands in the west halls", () => {

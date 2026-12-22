@@ -148,14 +148,20 @@ skirtsOf	function	apps/web/src/explorer/astraIkebukuroRail.ts
 topSink	function	apps/web/src/explorer/astraIkebukuroRail.ts
 dressIkebukuroStreet	function	apps/web/src/explorer/astraIkebukuroStreet.ts
 pavedAt	function	apps/web/src/explorer/astraIkebukuroStreet.ts
+GLINT	const	apps/web/src/explorer/astraIkebukuroWest.ts
+JOIN	const	apps/web/src/explorer/astraIkebukuroWest.ts
 SPILL	const	apps/web/src/explorer/astraIkebukuroWest.ts
 SpillBay	type	apps/web/src/explorer/astraIkebukuroWest.ts
 StripBay	type	apps/web/src/explorer/astraIkebukuroWest.ts
 WEST_ARCADE_TAG	const	apps/web/src/explorer/astraIkebukuroWest.ts
+WallJoin	type	apps/web/src/explorer/astraIkebukuroWest.ts
 dressWestSpill	function	apps/web/src/explorer/astraIkebukuroWest.ts
+floorGlint	function	apps/web/src/explorer/astraIkebukuroWest.ts
 floorSpill	function	apps/web/src/explorer/astraIkebukuroWest.ts
+measureJoin	function	apps/web/src/explorer/astraIkebukuroWest.ts
 spillMaterial	function	apps/web/src/explorer/astraIkebukuroWest.ts
 spillRect	function	apps/web/src/explorer/astraIkebukuroWest.ts
+wallBase	function	apps/web/src/explorer/astraIkebukuroWest.ts
 wallSpill	function	apps/web/src/explorer/astraIkebukuroWest.ts
 westStrips	function	apps/web/src/explorer/astraIkebukuroWest.ts
 AxisField	interface	apps/web/src/explorer/astraKit.ts
@@ -989,6 +995,7 @@ readTime	function	apps/web/src/ui/centralArcades.ts
 fitCentralExit	function	apps/web/src/ui/centralExitPaths.ts
 centralJunctions	function	apps/web/src/ui/centralJunctions.ts
 junctionNode	function	apps/web/src/ui/centralJunctions.ts
+publicLink	function	apps/web/src/ui/centralJunctions.ts
 centralPicker	function	apps/web/src/ui/centralPicker.ts
 RetraceMode	type	apps/web/src/ui/centralRetrace.ts
 centralRetrace	function	apps/web/src/ui/centralRetrace.ts
@@ -1000,6 +1007,7 @@ foldTrain	function	apps/web/src/ui/centralTrainFind.ts
 CentralTransfer	type	apps/web/src/ui/centralTransfer.ts
 centralTransfer	function	apps/web/src/ui/centralTransfer.ts
 transferCard	function	apps/web/src/ui/centralTransfer.ts
+transferSigns	const	apps/web/src/ui/centralTransfer.ts
 CentralTurn	type	apps/web/src/ui/centralTurns.ts
 centralTurns	function	apps/web/src/ui/centralTurns.ts
 turnAhead	function	apps/web/src/ui/centralTurns.ts
@@ -1017,6 +1025,7 @@ sunshineBridge	const	apps/web/src/ui/centralWalk.ts
 sunshineEntry	const	apps/web/src/ui/centralWalk.ts
 sunshineFountain	const	apps/web/src/ui/centralWalk.ts
 sunshineWest	const	apps/web/src/ui/centralWalk.ts
+westStops	function	apps/web/src/ui/centralWest.ts
 AriaAttrs	type	apps/web/src/ui/combobox.ts
 COMBO_CLOSED	const	apps/web/src/ui/combobox.ts
 ComboOutcome	interface	apps/web/src/ui/combobox.ts
@@ -1263,6 +1272,7 @@ unverifiedSources	function	apps/web/src/ui/unverifiedSteps.ts
 journalLabel	function	apps/web/src/ui/walkJournal.ts
 openWalkJournal	function	apps/web/src/ui/walkJournal.ts
 walkMilestone	function	apps/web/src/ui/walkJournal.ts
+openWestSheet	function	apps/web/src/ui/westSheet.ts
 arcade	function	apps/web/src/yamanote/arcade.ts
 shopName	function	apps/web/src/yamanote/arcade.ts
 Draw	type	apps/web/src/yamanote/arrivalSquare.ts

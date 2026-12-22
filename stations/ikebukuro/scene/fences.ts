@@ -1,7 +1,7 @@
 // "Access unverified" fences from scene/access_fences.json (pipeline/build_access.py). They run along
 // the outline of the routable areas, so free walking stays on floor whose access is verified. Invisible
 // collision all round, plus a labelled panel where floor carries on outside. No route data. The panel is painted
-// as a station barrier panel (the `?next=1` preview keeps its temporary hoarding); one texture, one draw. Runs of
+// as a station barrier panel (the `?next=1` preview marks it with a temporary hatched cap); one texture, one draw. Runs of
 // LONG_M or more show the same texture through a shader patch: light satin enamel, one dark warning plaque per P modules.
 import type * as THREE_NS from "three";
 import { FONT } from "./signs.ts";
@@ -131,10 +131,8 @@ function paintPanel(g: CanvasRenderingContext2D, label: { ja: string; en: string
   });
 }
 
-/** The `?next=1` preview's temporary hoarding, unchanged: grey field, a thin hatched top band, one line per language. */
-function paintHoarding(g: CanvasRenderingContext2D, label: { ja: string; en: string }) {
-  g.fillStyle = "#62676c";
-  g.fillRect(0, 0, W, H);
+/** Keep the temporary warning stripe above both short panels and long runs of plaques. */
+function paintHoardingCap(g: CanvasRenderingContext2D) {
   const bandHeight = 14;
   g.fillStyle = "#38352d";
   g.fillRect(0, 0, W, bandHeight);
@@ -153,13 +151,6 @@ function paintHoarding(g: CanvasRenderingContext2D, label: { ja: string; en: str
     g.fill();
   }
   g.restore();
-  g.fillStyle = "#ffffff";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.font = `700 58px ${FONT}`;
-  g.fillText(label.ja, W / 2, 106);
-  g.font = `700 42px ${FONT}`;
-  g.fillText(label.en, W / 2, 166);
 }
 
 function paintLabel(label: { ja: string; en: string }, hoarding: boolean): HTMLCanvasElement {
@@ -167,8 +158,8 @@ function paintLabel(label: { ja: string; en: string }, hoarding: boolean): HTMLC
   c.width = W;
   c.height = H;
   const g = c.getContext("2d", { willReadFrequently: true })!;
-  if (hoarding) paintHoarding(g, label);
-  else paintPanel(g, label);
+  paintPanel(g, label);
+  if (hoarding) paintHoardingCap(g);
   return c;
 }
 
@@ -282,9 +273,9 @@ export function buildAccessFences(
   const quad = (out: number[], a: number[], b: number[], z0: number, z1: number, off = 0) => pushQuad(out, toRenderer, a, b, z0, z1, off);
   data.marks.forEach((m, i) => {
     const len = Math.hypot(m.b[0]! - m.a[0]!, m.b[1]! - m.a[1]!);
-    // The preview hoarding keeps its phase from `a`; the barrier panel is laid out symmetric, so both faces match.
-    const long = !hoarding && len >= LONG_M;
-    const [u0, u1] = hoarding ? [0, len / TILE_W] : long ? span(len, P, PLAQUE_SPAN / 2) : span(len, 1, LABEL_SPAN / 2);
+    // Both sides show whole warnings even when the run ends part way through a module.
+    const long = len >= LONG_M;
+    const [u0, u1] = long ? span(len, P, PLAQUE_SPAN / 2) : span(len, 1, LABEL_SPAN / 2);
     const onRail = railed.has(i);
     // One single-sided face per side, each with its own UVs, so the label never reads mirrored.
     for (const [a, b] of [[m.a, m.b], [m.b, m.a]] as const) {
@@ -301,10 +292,8 @@ export function buildAccessFences(
   visGeo.setAttribute("position", new THREE.Float32BufferAttribute(vis, 3));
   visGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   const visMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.FrontSide, depthWrite: false, toneMapped: false });
-  if (!hoarding) {
-    visGeo.setAttribute("fenceLong", new THREE.Float32BufferAttribute(longs, 1));
-    satinPatch(THREE, visMat);
-  }
+  visGeo.setAttribute("fenceLong", new THREE.Float32BufferAttribute(longs, 1));
+  satinPatch(THREE, visMat);
   const visual = new THREE.Mesh(visGeo, visMat);
   visual.name = "access_fences";
   visual.userData.gteki_role = "access_fences";

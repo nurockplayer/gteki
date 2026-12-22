@@ -7,9 +7,11 @@ updated: 2026-11-08 JST
 
 Ikebukuro B1 (2026-12-22 JST). `apps/web/src/explorer/centralFootprints.ts` renders up to 40 paw prints in one batch on the recent walked samples. The overlay has no walkable or raycast surface.
 
+Ikebukuro preview barriers (2026-12-22 JST). `stations/ikebukuro/scene/fences.ts` uses the same bilingual plaques and panel layout in both views. The preview keeps its hatched top stripe. The fence collision mesh and rail offsets are unchanged.
+
 West piers (2026-12-22 JST). `astraIkebukuroPier.ts` matches closed barrier outlines to the surveyed column centres, floor and footprint in `stations/ikebukuro/scene/columns.json`. Desktop shares a finish batch and skips sleeved piers. Phone reuses the existing skirt draw.
 
-West Ikebukuro B1 (2026-12-22 JST). `apps/web/src/explorer/astraIkebukuroWest.ts` clips warm counter light to existing floor and wall faces by the tagged west shops. The overlay follows the visibility of the shop group and does not receive walk or camera hits.
+West Ikebukuro B1 (2026-12-22 JST). `apps/web/src/explorer/astraIkebukuroWest.ts` clips warm counter light to existing floor and wall faces by the tagged west shops. The same pass darkens the floor along the measured wall base. High quality also reflects the fascia bands in the stone, using the camera and each counter frame. The overlay follows the visibility of the shop group and does not receive walk or camera hits.
 
 Sunshine Aquarium (2026-12-22 JST) · The B1 gallery in `stations/ikebukuro/scene/sunshine-aquarium-way.ts` opens the atrium side aisle and joins the matching edges of the two store floors. The lift hall in `sunshine-aquarium-lobby.ts` and entrance in `sunshine-aquarium-entrance.ts` use the World Import Mart decks. `rideExpress` in `apps/web/src/explorer/explorer.ts` feeds the same eased `LiftRide` and live floor readout from the two authored landings. Intermediate levels only appear on the indicator.
 

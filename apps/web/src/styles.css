@@ -1214,7 +1214,8 @@ button.ghost:hover { background: #ffffff1c; }
   .cold-open:has(.exit35-entry) .cold-open-title,.exit35-entry { grid-column: 1 / -1; }
 }
 .central-choices { display: grid; grid-template-columns: 1.4fr 1fr; gap: 6px; grid-column: 1 / -1; }
-.central-choices button { min-width: 0; }
+.central-choices button { min-width: 0; padding-inline: 8px; gap: 5px; }
+.central-back { min-height: 44px; margin-bottom: 6px; color: var(--accent); font-size: 13px; }
 .central-choices .central-open { color: #c2ea86; border-color: #c2ea8650; }
 .exit35-action:has(~ .exit35-more:not([hidden])) { grid-column: span 1; }
 .exit35-more { font-size: 13px; line-height: 1.24; }
