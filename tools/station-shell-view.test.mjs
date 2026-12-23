@@ -3,9 +3,11 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
@@ -60,7 +62,8 @@ const PARTS = [
   sheets("floor", [[-9, -4.3, 0], [-4, 0, 0], [1.8, 6, 1.05]]),
   sheets("fitment", Array.from({ length: 6 }, (_, i) => [0.3 * i, 0.3 * (i + 1), 0.15 * (i + 1)])),
 ];
-const TOWERS = [block("bldg_1a", [-90, 4, -70], [-40, 31, -30]), block("bldg_2b", [30, 4, 20], [80, 243, 60])];
+// three.js drops the "." of the second id from its own object name.
+const TOWERS = [block("bldg_1a", [-90, 4, -70], [-40, 31, -30]), block("bldg_2.b", [30, 4, 20], [80, 243, 60])];
 const UNSAFE = '</script><img src=x onerror="document.title=1"><!--';
 const STATION = glb(PARTS), SHELLS = glb(TOWERS);
 const FRAME = { crs: "EPSG:6697", origin: [35.7, 139.7, 0], gltfAxes: ["east", "height", "-north"], units: "m" };
@@ -133,30 +136,35 @@ it.each([
   expect(pages).toEqual([false, false]);
 }, 20_000);
 
-/** A WebGL 2 context that draws nothing and notes, for each draw call, its size and the matrices it used. */
+/** A WebGL 2 context that draws nothing and notes, for each draw call, its size, the matrices and the colour it used. */
 function fakeWebGL(draws) {
-  const uniforms = ["projectionMatrix", "modelViewMatrix"];
+  const uniforms = ["projectionMatrix", "modelViewMatrix", "diffuse"];
   let program = null;
   const calls = {
     getContextAttributes: () => ({}), getExtension: () => null, getShaderPrecisionFormat: () => ({ precision: 23 }),
     getParameter: (name) => ({ VERSION: "WebGL 2.0", SCISSOR_BOX: [0, 0, 1, 1], VIEWPORT: [0, 0, 1, 1] })[name] ?? 16,
     getProgramParameter: (_, name) => (name === "ACTIVE_UNIFORMS" ? uniforms.length : name === "ACTIVE_ATTRIBUTES" ? 0 : true),
-    getActiveUniform: (_, i) => ({ name: uniforms[i], size: 1, type: 0x8b5c }), getUniformLocation: (_, name) => name,
+    getActiveUniform: (_, i) => ({ name: uniforms[i], size: 1, type: uniforms[i] === "diffuse" ? 0x8b51 : 0x8b5c }),
+    getUniformLocation: (_, name) => name,
     getShaderParameter: () => true, getProgramInfoLog: () => "", getShaderInfoLog: () => "",
     checkFramebufferStatus: () => "FRAMEBUFFER_COMPLETE", createProgram: () => ({}),
     useProgram: (next) => { program = next; }, uniformMatrix4fv: (name, _, value) => { program[name] = Array.from(value); },
-    drawElements: (_, count) => draws.push({ count, ...program }), drawArrays: (_, first, count) => draws.push({ count, ...program }),
+    uniform3f: (name, ...value) => { program[name] = value; },
+    drawElements: (_, count) => draws.push({ count, ...program }), drawArrays: (_, first, count) => draws.push({ first, count, ...program }),
   };
   return new Proxy({}, { get: (_, name) => calls[name] ?? (/^[A-Z]/.test(name) ? name : () => ({})) });
 }
 
-/** Run a built page. `frame()` runs animation frames until the page asks for no more and returns the last one's draws. */
-async function open(html, [width, height]) {
+/**
+ * Run a built page, at `url` when its address matters. `frame()` runs animation frames until the page asks for no
+ * more and returns the last one's draws.
+ */
+async function open(html, [width, height], url) {
   const draws = [], frames = [], errors = [];
   const virtualConsole = new VirtualConsole();
   for (const kind of ["error", "jsdomError"]) virtualConsole.on(kind, (error) => errors.push(error));
   const { window } = new JSDOM(html, {
-    runScripts: "dangerously", virtualConsole,
+    runScripts: "dangerously", virtualConsole, url,
     beforeParse(page) {
       const gl = fakeWebGL(draws);
       page.HTMLCanvasElement.prototype.getContext = (kind) => (kind === "2d" ? { fillRect() {} } : gl);
@@ -297,4 +305,132 @@ it.each([["desktop", [1280, 800]], ["phone", [390, 844]]])("shows the buildings 
   expect(shellDraw(before, frame())).toBeDefined();
   expect(document.querySelector(".sv-facts").textContent).toBe(facts);
   expect(errors).toEqual([]);
+}, 40_000);
+
+const PAGE = "file:///collection/stations/testville/index.html";
+/** The draws of one building alone: which stretch of the shells' shared buffer, and its colour. */
+const picks = (draws) => draws.filter(({ first, count }) => first !== undefined && count === 36);
+const label = (document) => [...document.querySelectorAll(".sv-pick")].filter((node) => !node.closest("[hidden]")).map((node) => node.textContent).join();
+
+it.each([
+  ["desktop", [1280, 800], 0], ["desktop", [1280, 800], 1], ["phone", [390, 844], 0], ["phone", [390, 844], 1],
+])("picks out the building its address names among the others (%s %j, building %i)", async (_, size, n) => {
+  const { dirs } = await buildCombined();
+  const { kind: id } = TOWERS[n];
+  const { window, document, errors, frame, find } =
+    await open(await readFile(join(dirs[1], "index.html"), "utf8"), size, `${PAGE}#building=${encodeURIComponent(id)}`);
+  const toggle = find("周辺の建物");
+  const pressed = () => toggle.getAttribute("aria-pressed");
+  /** One building is drawn by itself, after all of them and in a colour of its own, over a complete overview. */
+  const expectPick = (draws, building) => {
+    const all = draws.findIndex(({ count }) => count === 72);
+    const [pick, ...more] = picks(draws);
+    expect(more).toEqual([]);
+    expect(pick.first).toBe(36 * building);
+    expect(draws.indexOf(pick)).toBeGreaterThan(all);
+    expect(pick.diffuse).not.toEqual(draws[all].diffuse);
+    for (const name of ["projectionMatrix", "modelViewMatrix"]) expect(pick[name]).toEqual(draws[all][name]);
+    expect(Math.max(...onScreen(pick))).toBeLessThanOrEqual(1);
+    expect(label(document)).toContain(TOWERS[building].kind);
+    expect(label(document)).toMatch(/外観の参考.*入口・経路・店舗の位置ではありません/);
+  };
+  const expectNoPick = (draws) => {
+    expect(picks(draws)).toEqual([]);
+    expect(label(document)).toBe("");
+  };
+
+  const arrival = frame();
+  expect(pressed()).toBe("true");
+  expectPick(arrival, n);
+
+  // Putting the buildings away leaves the station alone. They come back with the same one picked out.
+  toggle.click();
+  const station = frame();
+  expect(pressed()).toBe("false");
+  expectNoPick(station);
+  // The station is drawn in full under the buildings.
+  expect(arrival.slice(0, station.length).map(({ count }) => count)).toEqual(station.map(({ count }) => count));
+  toggle.click();
+  expectPick(frame(), n);
+
+  const analysis = document.querySelector(".sv-analysis");
+  analysis.open = true;
+  await vi.waitFor(() => expect(toggle.disabled).toBe(true));
+  expectNoPick(frame());
+  analysis.open = false;
+  await vi.waitFor(() => expect(toggle.disabled).toBe(false));
+  expectNoPick(frame());
+  toggle.click();
+  expectPick(frame(), n);
+
+  find("一人称で歩く").click();
+  await vi.waitFor(() => expect(document.body.dataset.walk).toBe("1"));
+  expectNoPick(frame());
+  document.querySelector(".sv-exit").click();
+  expectPick(frame(), n);
+
+  // Another address in the same page moves the selection, and an empty one drops it.
+  const go = async (hash) => {
+    window.location.hash = hash;
+    await new Promise((done) => window.addEventListener("hashchange", () => setTimeout(done), { once: true }));
+    return frame();
+  };
+  expectPick(await go(`#building=${encodeURIComponent(TOWERS[1 - n].kind)}`), 1 - n);
+  expectNoPick(await go(""));
+  expect(errors).toEqual([]);
+}, 40_000);
+
+/** What the page draws without an address, before and after the surroundings are asked for. Opened once. */
+let plain;
+const drawPlain = () => (plain ??= (async () => {
+  const { dirs } = await buildCombined();
+  const { frame, find } = await open(await readFile(join(dirs[1], "index.html"), "utf8"), [390, 844], PAGE);
+  const start = frame();
+  find("周辺の建物").click();
+  return { start, shown: frame() };
+})());
+
+it.each([
+  "#", "#building", "#building=", "#building=bldg_9z", "#building=BLDG_1A", "#building=bldg_2b", "#building=bldg_1a%20", "#building=%E0%A4%A",
+  "#bldg_1a", "#store=bldg_1a", `#building=${encodeURIComponent(UNSAFE)}`,
+])("opens as the plain station for %s, which names no building", async (hash) => {
+  const { dirs } = await buildCombined();
+  const plain = await drawPlain();
+  const { document, errors, frame, find } = await open(await readFile(join(dirs[1], "index.html"), "utf8"), [390, 844], PAGE + hash);
+  expect(frame()).toEqual(plain.start);
+  expect(find("周辺の建物").getAttribute("aria-pressed")).toBe("false");
+  // The surroundings can still be shown, with nothing picked out.
+  find("周辺の建物").click();
+  const shown = frame();
+  expect(shown).toEqual(plain.shown);
+  expect(shown.some(({ count }) => count === 72)).toBe(true);
+  expect(picks(shown)).toEqual([]);
+  expect(label(document)).toBe("");
+  expect(document.querySelectorAll("img")).toHaveLength(0);
+  expect(errors).toEqual([]);
+}, 40_000);
+
+it("opens from a listing in the private directory at that listing's building", async () => {
+  const { dirs } = await buildCombined();
+  const work = await mkdtemp(join(home, "directory-")), out = join(work, "out");
+  const stores = [["架空百貨店", TOWERS[1].kind], ["未記録館", null]];
+  await writeFile(join(work, "manifest.json"), JSON.stringify(stores.map(([store, buildingId]) => (
+    { station: "試験駅", store, buildingId, file: "guide.tsv", sourceTier: "S" }))));
+  await writeFile(join(work, "guide.tsv"), "floor_label\tname_ja\tname_latin\tcategory\tzone_text\tsource_url\tfetched_jst\n" +
+    "1F\t見本堂\t\t\t\thttps://example.test/1f\t2026-12-01\n");
+  await writeFile(join(home, "collection.json"), JSON.stringify({ stations: [{ station: "試験駅", id: "testville", dir: relative(home, dirs[1]) }] }));
+  await run(process.execPath, [resolve("tools/depato/station-directory.mjs"), join(work, "manifest.json"), out, join(home, "collection.json")]);
+
+  const index = pathToFileURL(join(out, "index.html")).href;
+  const { document } = new JSDOM(await readFile(join(out, "index.html"), "utf8"), { runScripts: "dangerously", url: index }).window;
+  const follow = (link) => open(readFileSync(fileURLToPath(link.href.split("#")[0]), "utf8"), [390, 844], link.href);
+  const [listed, unrecorded] = [...document.querySelectorAll("#results > li")].map((card) => [...card.querySelectorAll('a[href^="stations"]')]);
+  expect(unrecorded).toEqual([]);
+  expect(listed).toHaveLength(1);
+  const building = await follow(listed[0]);
+  expect(picks(building.frame()).map(({ first }) => first)).toEqual([36]);
+  expect(label(building.document)).toContain(TOWERS[1].kind);
+  const station = await follow(document.querySelector("nav a"));
+  expect(picks(station.frame())).toEqual([]);
+  expect(label(station.document)).toBe("");
 }, 40_000);

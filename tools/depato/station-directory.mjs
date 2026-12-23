@@ -4,7 +4,7 @@
 // Private offline directory of what each store's own floor guide lists, for finding a listing and
 // checking it against the source building shell.
 //
-//   node tools/depato/station-directory.mjs <manifest.json> <new-output-dir>
+//   node tools/depato/station-directory.mjs <manifest.json> <new-output-dir> [collection.json]
 //
 // The manifest is an array of { station, store, buildingId, file, sourceTier }. Station and store are
 // display names, buildingId is the recorded source building or null, file is a depato-tenants TSV
@@ -21,9 +21,19 @@
 // address unchanged and the page names only its host, with a warning. It is never linked, fetched or
 // upgraded to https.
 //
-// Every problem is listed as file:line and stops the run before anything is written.
+// The optional collection adds offline 3D pages: { "stations": [{ station, id, dir }], "train": "page.html" }.
+// Station is a station of the manifest, id its stationId in shells.json, and dir holds shells.json,
+// shells.glb and the index.html that apps/web/tools/station-view-build.mjs made from them. Paths are
+// relative to the collection file and stay inside its folder. Only the pages are copied, to
+// stations/<id>/index.html and train/index.html. A listing links to a building when its own station's
+// shells hold exactly that buildingId. The link shows the outside of the building, never a shop.
+//
+// Every problem in a listing is reported as file:line. Any problem, also in the collection, stops the run
+// before anything is written.
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 const HEADER = "floor_label\tname_ja\tname_latin\tcategory\tzone_text\tsource_url\tfetched_jst";
 const NOTICE = "只供本機私人查閱，請勿公開。店名、樓層與分類照各館公布的網頁抄錄，未經現場查證，來源與讀取日列在每筆紀錄下。"
@@ -104,12 +114,71 @@ function readDirectory(manifestPath) {
   return { navigation_use: "NOT_FOR_ROUTING", notice: NOTICE, stores: [...stores.values()], records: [...records.values()] };
 }
 
+const check = (ok, problem) => { if (!ok) throw new Error(problem); };
+/** Runs one step and names its place when it fails. */
+const at = (place, step) => {
+  try {
+    return step();
+  } catch (error) {
+    throw new Error(`${place}: ${error.message}`);
+  }
+};
+const sha256 = data => createHash("sha256").update(data).digest("hex");
+
+/**
+ * The page of each station and what the directory may link to in it. A page has to carry exactly the two
+ * models its shells.json describes, or a building link could open at another building or at none.
+ */
+function readCollection(path, stores) {
+  const { stations, train } = JSON.parse(readFileSync(path, "utf8"));
+  const home = realpathSync(dirname(path));
+  const read = (...names) => {
+    const file = realpathSync(join(home, ...names));
+    check(relative(home, file).split(sep)[0] !== "..", `${join(...names)} is outside the folder of the collection`);
+    return readFileSync(file);
+  };
+  const pages = {};
+  check(Array.isArray(stations) && stations.length, "stations must list at least one station model");
+  const models = stations.map(({ station, id, dir }, index) => at(`stations[${index}]`, () => {
+    check(stores.some(s => s.station === station), `the manifest has no station "${station}"`);
+    check(/^[a-z0-9][a-z0-9-]*$/.test(id), `id must be lower-case letters, digits and hyphens, found "${id}"`);
+    check(stations.findIndex(s => s.station === station || s.id === id) === index, `"${station}" or its id ${id} is listed before`);
+
+    const manifest = JSON.parse(read(dir, "shells.json"));
+    check(manifest.schema === "gteki.station-shells/1" && manifest.stationId === id, `shells.json was not made for ${id}`);
+    check(manifest.navigation_use === "NOT_FOR_ROUTING" && manifest.geometry_status === "UNVERIFIED",
+      "shells.json must say NOT_FOR_ROUTING and UNVERIFIED");
+    const shells = read(dir, "shells.glb");
+    check(manifest.model.file === "shells.glb" && manifest.model.sha256 === sha256(shells), "shells.glb SHA-256 mismatch");
+    // The JSON chunk starts at byte 20 of a GLB, after its length at byte 12.
+    const { nodes } = JSON.parse(shells.toString("utf8", 20, 20 + shells.readUInt32LE(12)));
+    const buildings = manifest.buildings.map(building => building.id);
+    check(buildings.length && new Set(buildings).size === buildings.length
+      && isDeepStrictEqual(nodes.map(node => node.name).sort(), buildings.toSorted()), "shells.glb and the building list differ");
+
+    const page = read(dir, "index.html");
+    const html = page.toString("utf8");
+    const [, payload] = /window\.STATION=(.*?);document\.title=/s.exec(html) ?? [];
+    check(payload, "index.html is not a station page");
+    const shown = JSON.parse(payload);
+    check(shown.id === id && shown.shells?.data === shells.toString("base64")
+      && sha256(Buffer.from(shown.data, "base64")) === manifest.stationSha256, "index.html was not built from these shells and their station");
+    // Pages built before building links ignore the address.
+    check(html.includes("hashchange"), "index.html cannot open at a building, build it again with station-view-build.mjs");
+
+    pages[`stations/${id}/index.html`] = page;
+    return { station, id, buildings: buildings.filter(b => stores.some(s => s.station === station && s.buildingId === b)) };
+  }));
+  if (train !== undefined) pages["train/index.html"] = at("train", () => read(train));
+  return { pages, collection: { stations: models, train: train !== undefined } };
+}
+
 /** The page's own script. Listing text only becomes text and properties here, never markup. */
 function browse() {
   const PAGE = 50;
   const [data, search, station, store, count, results, more] =
     ["data", "search", "station", "store", "count", "results", "more"].map(id => document.getElementById(id));
-  const { stores, records } = JSON.parse(data.textContent);
+  const { stores, records, collection } = JSON.parse(data.textContent);
   const element = (tag, properties, ...children) => {
     const node = Object.assign(document.createElement(tag), properties);
     node.append(...children);
@@ -133,6 +202,19 @@ function browse() {
     if (protocol !== "https:") return element("p", {}, `${hostname}${read}，`, element("strong", { textContent: "歷史來源，僅供核對" }));
     return element("p", {}, element("a", { href: s.source_url, target: "_blank", rel: "noopener noreferrer", textContent: hostname }), read);
   };
+  // The browser loads this page again on the way back from a model, so the link keeps the filters.
+  const modelLink = (href, textContent) => element("a", {
+    className: "model", href, textContent,
+    onclick: () => history.replaceState({ search: search.value, station: station.value, store: store.value }, ""),
+  });
+  const shellRow = r => {
+    const model = collection?.stations.find(s => s.station === r.station);
+    return !model?.buildings.includes(r.buildingId) ? [] : [
+      element("dt", { textContent: "3D 模型" }),
+      element("dd", {},
+        modelLink(`stations/${model.id}/index.html#building=${encodeURIComponent(r.buildingId)}`, "標示這棟建物外殼"),
+        element("p", { textContent: "外觀參考，不是門口、路線或店面位置" }))];
+  };
   const card = r => element("li", {},
     element("p", { className: "floor", lang: "ja", textContent: r.floor_label }),
     element("div", {},
@@ -144,6 +226,7 @@ function browse() {
         element("dd", { lang: "ja", textContent: r.categories.join("、") || "—" }),
         element("dt", { textContent: "建物 ID" }),
         element("dd", { textContent: r.buildingId ?? "未定位（沒有記錄建物 ID）" }),
+        ...shellRow(r),
         element("dt", { textContent: "來源" }),
         element("dd", {}, ...r.sources.map(sourceLine)))));
 
@@ -170,6 +253,17 @@ function browse() {
       element("optgroup", { label: name }, ...facilities.flatMap((f, i) => f.station === name ? [new Option(`${f.store}（${f.records} 筆）`, i)] : []))));
   }
 
+  if (collection) {
+    document.querySelector(".filters").before(element("nav", {},
+      element("h2", { textContent: "車站 3D 模型" }),
+      element("p", { textContent: "整站的地下空間與周邊建物外殼，未經驗證，不標示任何店家的位置。" }),
+      element("p", {}, ...collection.stations.map(s => modelLink(`stations/${s.id}/index.html`, `${s.station} 整站模型`))),
+      ...(collection.train ? [
+        element("h2", { textContent: "列車參考" }),
+        element("p", { textContent: "獨立的外觀參考，不表示車站的軌道、列車或營運狀況。" }),
+        element("p", {}, modelLink("train/index.html", "列車參考模型")),
+      ] : [])));
+  }
   station.append(...stations.map(name => new Option(name, name)));
   search.addEventListener("input", refresh);
   store.addEventListener("change", refresh);
@@ -178,12 +272,15 @@ function browse() {
     refresh();
   });
   more.addEventListener("click", showMore);
+  const kept = history.state;
+  if (kept) [search.value, station.value] = [kept.search, kept.station];
   listFacilities();
+  if (kept) store.value = kept.store;
   refresh();
 }
 
 // The data block has no "<", so no listing text can close it or open another element.
-const page = directory => `<!doctype html>
+const page = (directory, collection) => `<!doctype html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
@@ -208,6 +305,8 @@ ul { margin: 1rem 0; padding: 0; list-style: none }
 li { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--line) }
 .floor { font-size: 1.125rem; font-weight: 700; line-height: 1.4 }
 .latin, dt { color: var(--dim) }
+nav { margin: 1.25rem 0 }
+.model { display: inline-flex; align-items: center; min-height: 2.75rem; margin-right: 1.25rem; font-weight: 600 }
 dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .125rem .75rem; margin: .5rem 0 0; font-size: .875rem }
 @media (min-width: 40rem) { .filters { grid-template-columns: 2fr 1fr 1fr } }
 </style>
@@ -225,14 +324,14 @@ dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .125rem .75
 <ul id="results"></ul>
 <button id="more" type="button"></button>
 </main>
-<script id="data" type="application/json">${JSON.stringify(directory).replaceAll("<", "\\u003c")}</script>
+<script id="data" type="application/json">${JSON.stringify({ ...directory, collection }).replaceAll("<", "\\u003c")}</script>
 <script>(${browse})()</script>
 </body>
 </html>
 `;
 
-function main([manifestPath, target, ...rest]) {
-  if (!target || rest.length) throw new Error("usage: node tools/depato/station-directory.mjs <manifest.json> <new-output-dir>");
+function main([manifestPath, target, collectionPath, ...rest]) {
+  if (!target || rest.length) throw new Error("usage: node tools/depato/station-directory.mjs <manifest.json> <new-output-dir> [collection.json]");
   const out = resolve(target);
   if (existsSync(out)) throw new Error(`output folder already exists: ${out}`);
   for (let folder = realpathSync(dirname(out)); ; folder = dirname(folder)) {
@@ -240,9 +339,13 @@ function main([manifestPath, target, ...rest]) {
     if (folder === dirname(folder)) break;
   }
   const directory = readDirectory(manifestPath);
-  const files = { "directory.json": JSON.stringify(directory, null, 2) + "\n", "index.html": page(directory) };
+  const { pages, collection } = collectionPath === undefined ? {} : at("collection", () => readCollection(collectionPath, directory.stores));
+  const files = { "directory.json": JSON.stringify(directory, null, 2) + "\n", "index.html": page(directory, collection), ...pages };
   mkdirSync(out, { mode: 0o700 });
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(out, name), text, { mode: 0o600 });
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(out, name)), { recursive: true, mode: 0o700 });
+    writeFileSync(join(out, name), content, { mode: 0o600 });
+  }
   console.log(`${directory.records.length} directory records, ${directory.stores.length} store buildings: ${join(out, "index.html")}`);
 }
 

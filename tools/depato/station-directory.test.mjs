@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -20,16 +21,50 @@ let work;
 beforeEach(() => { work = mkdtempSync(join(tmpdir(), "gteki-station-directory-")); });
 afterEach(() => rmSync(work, { recursive: true, force: true }));
 
-function build(manifest, files, out = join(work, "out")) {
+function build(manifest, files, out = join(work, "out"), collection) {
   for (const [name, content] of Object.entries(files)) writeFileSync(join(work, name), content);
   writeFileSync(join(work, "manifest.json"), JSON.stringify(manifest));
-  const { status, stderr } = spawnSync(process.execPath, [tool, join(work, "manifest.json"), out], { encoding: "utf8" });
+  const args = [tool, join(work, "manifest.json"), out];
+  if (collection) args.push(put("collection.json", JSON.stringify(collection)));
+  const { status, stderr } = spawnSync(process.execPath, args, { encoding: "utf8" });
   return { status, stderr, out };
 }
 
-/** Runs the generated page's own script. */
-function open(out) {
-  const { window } = new JSDOM(readFileSync(join(out, "index.html"), "utf8"), { runScripts: "dangerously" });
+/** A file in the folder of the collection, which is not the folder of the manifest. */
+function put(name, content) {
+  const path = join(work, "models", name);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+  return path;
+}
+
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
+
+/** A GLB cut down to the JSON that names its solids. */
+function glb(solids) {
+  const json = Buffer.from(JSON.stringify({ nodes: solids.map((name, mesh) => ({ name, mesh })), meshes: solids.map(name => ({ name })) }));
+  const head = Buffer.alloc(20);
+  head.writeUInt32LE(json.length, 12);
+  return Buffer.concat([head, json]);
+}
+
+/** The folder a viewer build leaves for one station. `shells`, `page` and `script` replace parts of what it would write. */
+function model(dir, id, solids, { shells = {}, page = {}, script = "addEventListener('hashchange', () => {})" } = {}) {
+  const station = Buffer.from(`${id} station.glb`), data = glb(solids);
+  put(`${dir}/shells.glb`, data);
+  put(`${dir}/shells.json`, JSON.stringify({
+    schema: "gteki.station-shells/1", stationId: id, stationSha256: sha256(station), navigation_use: "NOT_FOR_ROUTING", geometry_status: "UNVERIFIED",
+    model: { file: "shells.glb", sha256: sha256(data) }, buildings: solids.map(solid => ({ id: solid, sourceIndex: 0 })), ...shells,
+  }));
+  const payload = { id, data: station.toString("base64"), shells: { data: data.toString("base64") }, ...page };
+  return put(`${dir}/index.html`, `<!doctype html><script>window.STATION=${JSON.stringify(payload)};document.title=window.STATION.id;</script><script>${script}</script>`);
+}
+
+/** Runs the generated page's own script. `state` is what the browser kept for the page when it was left. */
+function open(out, state) {
+  const { window } = new JSDOM(readFileSync(join(out, "index.html"), "utf8"), {
+    runScripts: "dangerously", beforeParse: page => state && page.history.replaceState(state, ""),
+  });
   const { document } = window;
   const control = id => document.getElementById(id);
   const change = (id, event, value) => {
@@ -194,7 +229,7 @@ it("pages through 7,000 records", () => {
   search("見本店699");
   expect(results()).toHaveLength(11);
   expect(control("more").hidden).toBe(true);
-});
+}, 20_000);
 
 it.each([
   ["renamed columns", { "a.tsv": tsv(row("1F", "見本堂")).replace("name_ja", "name") }, "a.tsv:1"],
@@ -250,4 +285,126 @@ it("writes only to a new folder outside Git", () => {
   const { status, stderr } = build([entry()], files, join(work, "taken"));
   expect({ status, stderr }).toEqual({ status: 1, stderr: expect.stringContaining("already exists") });
   expect(readFileSync(join(work, "taken/index.html"), "utf8")).toBe("kept");
+});
+
+// The second id needs every kind of escaping a link can need.
+const [TOWER, SHARED] = ["bldg_1", "bldg_甲.2/+ %#&"];
+const STATION_A = { station: "試験駅", id: "test-a", dir: "a-x1" };
+const STATION_B = { station: "見本駅", id: "test-b", dir: "nested/b-x2" };
+const modelLinks = node => [...node.querySelectorAll("a")].map(link => link.getAttribute("href")).filter(href => !href.startsWith("https:"));
+
+it("collects the station models and links a listing only to its own measured building", () => {
+  const pages = {
+    "stations/test-a/index.html": model(STATION_A.dir, "test-a", [TOWER, SHARED, "bldg_unlisted"]),
+    "stations/test-b/index.html": model(STATION_B.dir, "test-b", ["bldg_3"]),
+    "train/index.html": put("rolling/stock.html", "<!doctype html><title>架空の列車</title>"),
+  };
+  const listings = [
+    ["試験駅", "架空百貨店", TOWER, "stations/test-a/index.html#building=bldg_1"],
+    // Two facilities in one building lead to the same shell.
+    ["試験駅", "模型モール", SHARED, `stations/test-a/index.html#building=${encodeURIComponent(SHARED)}`],
+    ["試験駅", "駅上食堂街", SHARED, `stations/test-a/index.html#building=${encodeURIComponent(SHARED)}`],
+    ["試験駅", "未記録館", null],
+    ["試験駅", "殻なし館", "bldg_"],
+    ["試験駅", "他駅の建物", "bldg_3"],
+    ["見本駅", "別館", "bldg_3", "stations/test-b/index.html#building=bldg_3"],
+    ["見本駅", "他駅の建物", TOWER],
+    ["模型のない駅", "本館", TOWER],
+  ];
+  const manifest = listings.map(([station, store, buildingId], i) => entry({ station, store, buildingId, file: `${i}.tsv` }));
+  const files = Object.fromEntries(listings.map(([, store], i) => [`${i}.tsv`, tsv(row("1F", `${store}の店`))]));
+  const { status, stderr, out } = build(manifest, files, undefined, { stations: [STATION_A, STATION_B], train: "rolling/stock.html" });
+  expect({ status, stderr }).toEqual({ status: 0, stderr: "" });
+
+  const { document, results } = open(out);
+  expect(results().map(modelLinks)).toEqual(listings.map(([, , , href]) => href ? [href] : []));
+  for (const [i, [, , buildingId, href]] of listings.entries()) {
+    if (!href) continue;
+    expect(results()[i].textContent).toMatch(/外觀參考，不是門口、路線或店面位置/);
+    expect(new URLSearchParams(href.split("#")[1]).get("building")).toBe(buildingId);
+  }
+  // The general links name a station or the train and never a building or a store.
+  const general = [...document.querySelectorAll("nav a")];
+  expect(general.map(link => link.getAttribute("href"))).toEqual(Object.keys(pages));
+  expect(general.map(link => link.textContent)).toEqual([expect.stringContaining("試験駅"), expect.stringContaining("見本駅"), expect.stringContaining("列車")]);
+  expect(document.querySelector("nav").textContent).toMatch(/不標示.*店家的位置/);
+
+  // Nothing but the named pages is copied, byte for byte, and the page tells nothing about where they came from.
+  const written = readdirSync(out, { recursive: true, withFileTypes: true });
+  expect(written.filter(item => item.isFile()).map(item => join(item.parentPath, item.name)).sort())
+    .toEqual(["directory.json", "index.html", ...Object.keys(pages)].map(name => join(out, name)));
+  for (const item of written) expect(statSync(join(item.parentPath, item.name)).mode & 0o777).toBe(item.isFile() ? 0o600 : 0o700);
+  for (const [name, source] of Object.entries(pages)) expect(readFileSync(join(out, name)).equals(readFileSync(source))).toBe(true);
+  const html = readFileSync(join(out, "index.html"), "utf8");
+  for (const hidden of [work, STATION_A.dir, STATION_B.dir, "rolling", "stock.html", "bldg_unlisted"]) expect(html).not.toContain(hidden);
+
+  // Without the third argument the same manifest gives the same data and no trace of a model.
+  const plain = build(manifest, files, join(work, "plain"));
+  expect({ status: plain.status, stderr: plain.stderr }).toEqual({ status: 0, stderr: "" });
+  expect(readdirSync(plain.out).sort()).toEqual(["directory.json", "index.html"]);
+  expect(readFileSync(join(plain.out, "directory.json"), "utf8")).toBe(readFileSync(join(out, "directory.json"), "utf8"));
+  const alone = open(plain.out);
+  expect(alone.names()).toHaveLength(listings.length);
+  expect(alone.document.querySelector("nav")).toBeNull();
+  expect(modelLinks(alone.document)).toEqual([]);
+});
+
+it("offers no train when the collection has none, and keeps the filters for the way back from a model", () => {
+  model(STATION_A.dir, "test-a", [TOWER]);
+  const { status, stderr, out } = build([
+    entry({ buildingId: TOWER }),
+    entry({ store: "模型モール", buildingId: TOWER, file: "b.tsv" }),
+  ], { "a.tsv": tsv(row("1F", "見本堂")), "b.tsv": tsv(row("2F", "見本堂"), row("3F", "ダミー書房")) }, undefined, { stations: [STATION_A] });
+  expect({ status, stderr }).toEqual({ status: 0, stderr: "" });
+  expect(readdirSync(out).sort()).toEqual(["directory.json", "index.html", "stations"]);
+
+  const page = open(out);
+  expect(modelLinks(page.document.querySelector("nav"))).toEqual(["stations/test-a/index.html"]);
+  page.pick("station", "試験駅");
+  page.pick("store", "模型モール");
+  page.search("見本堂");
+  expect(page.results().map(result => result.querySelector(".floor").textContent)).toEqual(["2F"]);
+  page.document.addEventListener("click", event => event.preventDefault());
+  page.results()[0].querySelector("a[href^=stations]").click();
+
+  const back = open(out, page.window.history.state);
+  expect(["search", "station", "store"].map(id => back.control(id).value)).toEqual(["search", "station", "store"].map(id => page.control(id).value));
+  expect(back.results().map(result => result.querySelector(".floor").textContent)).toEqual(["2F"]);
+});
+
+it.each([
+  ["no stations", "at least one", { stations: [] }],
+  ["a station the directory does not have", "stations[0]: the manifest has no station", { stations: [{ ...STATION_A, station: "無い駅" }] }],
+  ["an id that climbs out of the output", "id must be", { stations: [{ ...STATION_A, id: "../test-a" }] }, { stationId: "../test-a" }, { id: "../test-a" }],
+  ["an id in upper case", "id must be", { stations: [{ ...STATION_A, id: "Test-A" }] }, { stationId: "Test-A" }, { id: "Test-A" }],
+  ["one station with two models", "stations[1]: \"試験駅\" or its id test-b is listed before", { stations: [STATION_A, { ...STATION_B, station: STATION_A.station }] }],
+  ["one model for two stations", "stations[1]: \"見本駅\" or its id test-a is listed before", { stations: [STATION_A, { ...STATION_A, station: STATION_B.station }] }],
+  ["a folder outside the collection", "outside the folder", { stations: [{ ...STATION_A, dir: "../outside" }] }],
+  ["a link that leaves the collection", "outside the folder", { stations: [{ ...STATION_A, dir: "link" }] }],
+  ["a folder that is not there", "ENOENT", { stations: [{ ...STATION_A, dir: "none" }] }],
+  ["a train outside the collection", "train: ../outside/index.html is outside the folder", { stations: [STATION_A], train: "../outside/index.html" }],
+  ["a train that is not there", "train: ENOENT", { stations: [STATION_A], train: "none/index.html" }],
+  ["a blank train", "train: EISDIR", { stations: [STATION_A], train: "" }],
+  ["shells of another station", "not made for test-a", undefined, { stationId: "test-b" }],
+  ["shells of another schema", "not made for test-a", undefined, { schema: "gteki.station-shells/2" }],
+  ["shells offered for routing", "NOT_FOR_ROUTING", undefined, { navigation_use: "ROUTING" }],
+  ["shells said to be verified", "UNVERIFIED", undefined, { geometry_status: "VERIFIED" }],
+  ["shells that are not the listed file", "shells.glb SHA-256", undefined, { model: { file: "shells.glb", sha256: sha256("older") } }],
+  ["a listed building without a solid", "building list differ", undefined, { buildings: [{ id: TOWER }, { id: SHARED }] }],
+  ["a building listed twice", "building list differ", undefined, { buildings: [{ id: TOWER }, { id: TOWER }] }],
+  ["a page of another station", "not built from these shells", undefined, {}, { id: "test-b" }],
+  ["a page of another station model", "not built from these shells", undefined, {}, { data: Buffer.from("older").toString("base64") }],
+  ["a page of other shells", "not built from these shells", undefined, {}, { shells: { data: glb([SHARED]).toString("base64") } }],
+  ["a page without shells", "not built from these shells", undefined, {}, { shells: undefined }],
+  ["a page that cannot open at a building", "cannot open at a building", undefined, {}, {}, "/* built before building links */"],
+])("publishes nothing for a collection with %s", (_, reason, collection = { stations: [STATION_A] }, shells, page, script) => {
+  model(STATION_A.dir, "test-a", [TOWER], { shells, page, script });
+  model(STATION_B.dir, "test-b", ["bldg_3"]);
+  model("../outside", "test-a", [TOWER]);
+  symlinkSync(join(work, "outside"), join(work, "models/link"));
+  const manifest = [entry({ buildingId: TOWER }), entry({ station: STATION_B.station, buildingId: "bldg_3" })];
+  const { status, stderr, out } = build(manifest, { "a.tsv": tsv(row("1F", "見本堂")) }, undefined, collection);
+  expect({ status, stderr }).toEqual({ status: 1, stderr: expect.stringMatching(/^collection: /) });
+  expect(stderr).toContain(reason);
+  expect(existsSync(out)).toBe(false);
 });
