@@ -22,6 +22,7 @@ Keep inputs and outputs outside Git.
 | Profile in `tools/gis/sources/stations/` | Input | Scope |
 | --- | --- | --- |
 | `tokyo.json` | [UC23-05 sample ZIP](https://assets.cms.plateau.reearth.io/assets/f9/3d8356-9c45-4096-96b5-b52b02a166a4/13101_chiyoda-ku_ubld-mlit_2023_citygml_1_op.zip) | Tokyo Station area, including surrounding underground spaces and provisional features |
+| `tokyo-b1.json` | [2025 Chuo catalogue](https://www.geospatial.jp/ckan/dataset/plateau-13102-chuo-ku-2025) | Tokyo Station B1 passage, `udx/ubld/53394611_ubld_6697_op.gml`. Its frame is independent of the UC23-05 sample. |
 | `shinjuku.json` | [Shinjuku member](../../stations/shinjuku/sources/underground-section.md) | Underground structures from the 2025 release |
 | `ikebukuro.json` | [Toshima member](../../stations/ikebukuro/docs/underground-section.md) | Partial underground concourses from the 2025 release |
 | `shibuya.json` | [2025 Shibuya catalogue](https://www.geospatial.jp/ckan/dataset/plateau-13113-shibuya-ku-2025) | Underground Shibuya Station area, B1–B3, from the 2025 release |
