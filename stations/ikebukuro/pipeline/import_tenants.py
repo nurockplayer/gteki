@@ -4,7 +4,7 @@
     python3 -I stations/ikebukuro/pipeline/import_tenants.py --check   # fails if outputs would change
 
 Input:  docs/research/merchants/ikebukuro-tobu-dept-tenants.json (860 brands; OD-34 facts-only)
-        docs/research/merchants/ikebukuro-seibu-honten-tenants.json (307 brands; OD-35 S facts-only, recheck-at-C)
+        docs/research/merchants/ikebukuro-seibu-honten-tenants.json (320 brands; OD-35 S facts-only, recheck-at-C)
         docs/research/merchants/ikebukuro-parco-tenants.json (148 brands; OD-35 S facts-only)
 Output: stations/ikebukuro/gteki/tenants.json (gteki.tenants/0.1)
         the floor pages the input cites registered in stations/ikebukuro/data/graph.src.json
@@ -18,6 +18,8 @@ The evidence cites the floor page the input names, so those pages must be regist
 facts-only sources. The converter adds any that are missing after the store's existing
 directory source, reusing its publisher, decision record (#377, OD-34) and retrieval time.
 A research file whose sources are full records (with a title, e.g. Seibu) has them appended as written.
+Rows read from those pages after the file's own retrievedAt sit in its laterReads, and each row's
+checkedDate is the date of the read it came from.
 """
 import json
 import os
@@ -115,9 +117,10 @@ def main():
         if not any(p["id"] == poi_id and p["category"] == "shop" for p in pois):
             sys.exit(f"FAIL: store POI {poi_id} is not a shop POI in pois.json")
 
-        checked = research["retrievedAt"][:10]
-        rows += len(research["tenants"])
-        for row in research["tenants"]:
+        dated = [(row, read["retrievedAt"][:10])
+                 for read in (research, *research.get("laterReads", [])) for row in read["tenants"]]
+        rows += len(dated)
+        for row, checked in dated:
             if not (row.get("name") or "").strip() or not (row.get("floorLabel") or "").strip():
                 skipped.append((row.get("id"), "no printed name or floor"))
             elif row.get("sourceId") not in source_ids:
