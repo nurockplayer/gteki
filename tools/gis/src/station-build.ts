@@ -69,9 +69,11 @@ export async function buildStation(profilePath: string, input: string, viewer = 
       frame: { crs: 'EPSG:6697', origin: [lat, lon, 0], gltfAxes: ['east', 'height', '-north'], units: 'm' },
     };
     const mesh = stationMesh(provenance);
-    const inventory = await readStation(file, { lat, lon }, face => mesh.add(face));
+    const unlocated: { type: string; id: string | null; name: string | null }[] = [];
+    const inventory = await readStation(file, { lat, lon }, face => mesh.add(face),
+      ({ type, id: gmlId, name }) => unlocated.push({ type, id: gmlId, name }));
     await unlink(file);
-    const { glb, parts, stats } = await mesh.finish();
+    const { glb, parts, stats, spans, features } = await mesh.finish();
     if (!stats.floor) throw new Error("No usable floor geometry for " + id);
     const digest = createHash('sha256').update(glb).digest('hex');
     const report = {
@@ -81,6 +83,10 @@ export async function buildStation(profilePath: string, input: string, viewer = 
     };
     await writeFile(join(dir, report.model.file), glb);
     await writeJson(join(dir, 'report.json'), report);
+    // Source names stay in this one private file. The CLI prints what this function returns, and the viewer embeds the report.
+    await writeJson(join(dir, 'features.json'), {
+      schema: 'gteki.station-features/1', id, ...provenance, verification: 'UNVERIFIED', model: report.model, spans, features, unlocated,
+    });
     if (viewer) {
       await promisify(execFile)(process.execPath, [join(repoRoot, 'apps/web/tools/station-view-build.mjs'), dir]);
     }

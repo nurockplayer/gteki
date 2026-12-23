@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readStation } from '../src/station-reader.js';
 import type { Face } from '../src/station-types.js';
 
+type Feature = NonNullable<Face['feature']>;
 const origin = { lat: 35.7, lon: 139.7 };
 const CRS = 'http://www.opengis.net/def/crs/EPSG/0/6697';
 const dirs: string[] = [];
@@ -16,10 +17,16 @@ async function read(xml: string) {
   const dir = await mkdtemp(join(tmpdir(), 'gteki-station-reader-')); dirs.push(dir);
   const path = join(dir, 'station.gml');
   await writeFile(path, xml);
-  const faces: Face[] = [];
-  const counts = await readStation(path, origin, (face) => faces.push(face));
-  return { faces, counts };
+  const faces: Face[] = [], unlocated: Feature[] = [];
+  const counts = await readStation(path, origin, (face) => faces.push(face), (feature) => unlocated.push(feature));
+  return { faces, counts, unlocated };
 }
+/** Type, id and name of the object that owns a face, then of each object around it. */
+const owners = ({ feature }: Face): unknown[] => {
+  const chain: unknown[] = [];
+  for (let object: Feature | null = feature ?? null; object; object = object.parent) chain.push([object.type, object.id, object.name]);
+  return chain;
+};
 
 /** A closed square at height h; offsets are in 1e-4 degrees from the origin (about 11.1 m north, 9.05 m east). */
 const square = (from: number, to: number, h: number): string =>
@@ -103,6 +110,46 @@ describe('readStation', () => {
     const plain = await read(model(building(bounded('FloorSurface', surface(polygon(1))))));
     const flipped = await read(model(building(bounded('FloorSurface', surface(`<gml:OrientableSurface orientation="-"><gml:baseSurface>${polygon(1)}</gml:baseSurface></gml:OrientableSurface>`)))));
     expect(flipped.faces[0]!.rings[0]).toEqual(plain.faces[0]!.rings[0]!.toReversed());
+  });
+
+  it('gives each face its owner and the objects around it, each with its own id and name only', async () => {
+    const named = (type: string, id: string, name: string, content: string): string =>
+      `<bldg:${type} gml:id="${id}"><gml:name>${name}</gml:name>${content}</bldg:${type}>`;
+    // None of these names or ids belongs to the wall: they are an ADE's, another vocabulary's, the geometry's and in no namespace.
+    const wall = `<bldg:boundedBy><bldg:WallSurface id="plain"><uro:name>ADE</uro:name><x:name xmlns:x="urn:x">Other</x:name>
+      ${surface(polygon(2)).replace('<gml:MultiSurface>', '<gml:MultiSurface gml:id="shape"><gml:name>Shape</gml:name>')}</bldg:WallSurface></bldg:boundedBy>`;
+    const stair = `<bldg:roomInstallation>${named('IntBuildingInstallation', 'stair', 'Stair &lt;1&gt; &amp;<![CDATA[ "2" & up]]>', wall)}</bldg:roomInstallation>`;
+    const { faces } = await read(model(`<gml:name>Whole dataset</gml:name>${building(
+      `<bldg:interiorRoom>${named('Room', 'a', 'Room A', bounded('FloorSurface', surface(polygon(1))) + stair)}</bldg:interiorRoom>
+      <bldg:interiorRoom>${named('Room', 'b', ' Room B ', `<bldg:boundedBy>${named('FloorSurface', 'a', 'Floor B', surface(polygon(3)))}</bldg:boundedBy>`)}</bldg:interiorRoom>
+      ${bounded('WallSurface', surface(polygon(4)))}`,
+    )}`));
+    const station = ['UndergroundBuilding', null, null];
+    expect(faces.map((face) => [face.rings[0]![0]![2], ...owners(face)])).toEqual([
+      [1, ['FloorSurface', null, null], ['Room', 'a', 'Room A'], station],
+      [2, ['WallSurface', null, null], ['IntBuildingInstallation', 'stair', 'Stair <1> & "2" & up'], ['Room', 'a', 'Room A'], station],
+      [3, ['FloorSurface', 'a', 'Floor B'], ['Room', 'b', 'Room B'], station],
+      [4, ['WallSurface', null, null], station],
+    ]);
+  });
+
+  it('reports named objects without geometry apart from every face, whatever they say they contain', async () => {
+    const member = '<grp:groupMember xmlns:grp="http://www.opengis.net/citygml/cityobjectgroup/2.0" xlink:href="#room"/>';
+    const storey = building(`<gml:name>B1F</gml:name>${member}<uro:ifcBuildingStoreyAttribute><uro:IfcBuildingStorey><uro:name>Level</uro:name></uro:IfcBuildingStorey></uro:ifcBuildingStoreyAttribute>`);
+    const group = `<core:cityObjectMember><grp:CityObjectGroup xmlns:grp="http://www.opengis.net/citygml/cityobjectgroup/2.0" gml:id="group"><gml:name>B2F</gml:name>${member}</grp:CityObjectGroup></core:cityObjectMember>`;
+    // The closure surface is not converted, but it has geometry. The second building has no name.
+    const closure = bounded('ClosureSurface', `<gml:name>Virtual</gml:name>${surface(polygon(1))}`);
+    const station = building(`<gml:name>Station</gml:name><bldg:interiorRoom><bldg:Room gml:id="room">${closure}${bounded('FloorSurface', surface(polygon(2)))}</bldg:Room></bldg:interiorRoom>`);
+    const { faces, unlocated, counts } = await read(model(storey + building('') + group + station));
+    expect(unlocated).toEqual([
+      { type: 'UndergroundBuilding', id: null, name: 'B1F', parent: null },
+      { type: 'CityObjectGroup', id: 'group', name: 'B2F', parent: null },
+    ]);
+    expect(faces.map(owners)).toEqual([[['FloorSurface', null, null], ['Room', 'room', null], ['UndergroundBuilding', null, 'Station']]]);
+    expect(counts).toEqual({
+      rooms: 1, buildings: 3, faces: 1, faces_floor: 1, unclassified_polygons: 1, unclassified_ClosureSurface: 1, unsupported_polygons: 0,
+      references_skipped: 0, references_to_emitted: 0, references_not_emitted: 0,
+    });
   });
 
   it('accepts EPSG:6697 declared on the geometry and rejects a missing or different CRS', async () => {
