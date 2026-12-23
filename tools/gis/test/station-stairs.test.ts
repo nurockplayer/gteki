@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Part, Vec } from '../src/station-ground.js';
 import { stationStairs, type Flight } from '../src/station-stairs.js';
+import { triangulate } from '../src/triangulate.js';
 
 /** Horizontal rectangle; at angle 0 its width runs along x and its depth along z. */
 interface Rect { at: Vec; angle: number; width: number; depth: number }
@@ -42,6 +43,29 @@ function part(rects: Rect[], kind: Part['kind'] = 'fitment', halves = [0, 1]): P
     });
   }
   return { kind, positions: new Float32Array(positions), indices: Uint32Array.from({ length: positions.length / 3 }, (_, i) => i) };
+}
+
+/** Rings of points on a 2.4 x 0.3 m tread, in metres along its width and depth from one end of the front edge. */
+type Polygon = [number, number][][];
+const FRONT: Polygon = [[[0, 0], [0.01, 0], [2.39, 0], [2.4, 0], [2.4, 0.3], [0, 0.3]]];
+const sides = (from: number, to: number): Polygon => [[[from, 0], [to, 0], [to, 0.05], [to, 0.3], [from, 0.3], [from, 0.05]]];
+const strip = (from: number, to: number): Polygon => [[[0, from], [2.4, from], [2.4, to], [0, to]]];
+
+/** Treads drawn as polygons and cut by the generator's own triangulation. Every polygon has its own mm-rounded vertices. */
+function drawn(rects: Rect[], shape: (i: number) => Polygon[]): Part {
+  const positions: number[] = [], indices: number[] = [];
+  rects.forEach(({ at: [x, y, z], angle }, i) => {
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    for (const polygon of shape(i)) {
+      const cut = triangulate(polygon.map((ring) => [...ring, ring[0]!].map(([w, d]): Vec => {
+        const a = w - 1.2, b = d - 0.15;
+        return [mm(x + a * cos - b * sin), mm(y), mm(z + a * sin + b * cos)];
+      })))!;
+      indices.push(...cut.indices.map((v) => positions.length / 3 + v));
+      positions.push(...cut.positions.flat());
+    }
+  });
+  return { kind: 'fitment', positions: new Float32Array(positions), indices: new Uint32Array(indices) };
 }
 
 function expectFlight(flight: Flight | undefined, rects: Rect[], rise = RISERS) {
@@ -105,8 +129,9 @@ describe('stationStairs', () => {
   });
 
   it.each([0.04, RISERS])('ignores the underside of steps %s m thick', (thickness) => {
-    const rects = stair({ angle: 1.1 });
-    expectFlights(stationStairs([part([...moved(rects, 0, -thickness, 0), ...rects])]), rects);
+    const rects = stair({ angle: 1.1 }), solid = [...moved(rects, 0, -thickness, 0), ...rects];
+    expectFlights(stationStairs([part(solid)]), rects);
+    expectFlights(stationStairs([drawn(solid, () => [sides(0, 2.4)])]), rects);
   });
 
   it.each<[string, Rect[]]>([
@@ -123,6 +148,36 @@ describe('stationStairs', () => {
     ['narrow ledges', stair({ width: 0.4 })],
   ])('rejects %s', (_, rects) => {
     expect(stationStairs([part(rects)])).toEqual([]);
+  });
+
+  it.each<[string, Polygon[]]>([
+    ['two points on the front edge', [FRONT]],
+    ['a front strip joined to the rest', [strip(0, 0.1), strip(0.1, 0.3)]],
+  ])('finds treads cut into four triangles by %s', (_, tread) => {
+    const rects = stair({ angle: 0.4 }), treads = drawn(rects, () => tread);
+    expect(treads.indices).toHaveLength(rects.length * 4 * 3);
+    expectFlights(stationStairs([treads]), rects);
+  });
+
+  it.each<[string, Polygon[]]>([
+    ['a missing patch', [[[[0, 0], [1, 0], [1, 0.1], [1.4, 0.1], [1.4, 0], [2.4, 0], [2.4, 0.3], [0, 0.3]]]]],
+    ['a hole', [[...strip(0, 0.3), [[1, 0.1], [1, 0.2], [1.4, 0.2], [1.4, 0.1]]]]],
+    ['a 5 mm slit', [strip(0, 0.1), strip(0.105, 0.3)]],
+  ])('does not count a tread with %s', (_, broken) => {
+    const rects = stair({ angle: 0.4, count: 7 });
+    expect(stationStairs([drawn(rects, (i) => i === 3 ? broken : [FRONT])])).toEqual([]);
+  });
+
+  it('keeps the flights of plain treads as they are and adds each longer one once', () => {
+    const angle = 0.4, left = stair({ angle, count: 8 });
+    const right = moved(left, 2.4 * Math.cos(angle), 0, 2.4 * Math.sin(angle)); // every tread shares an edge with left
+    const plain = part([...left.slice(0, 5), ...right.slice(0, 5)]);
+    const flights = stationStairs([plain, drawn([...left.slice(5), ...right.slice(5)], () => [FRONT])]);
+    expect(flights.slice(0, 2)).toEqual(stationStairs([plain]));
+    expectFlights(flights.slice(2), left, right);
+    expectFlights(stationStairs([part(left), drawn(left, () => [FRONT])]), left);
+    // Only the lower treads are divided, so neither half is a flight of its own.
+    expectFlights(stationStairs([drawn(left, (i) => i < 5 ? [sides(0, 1.2), sides(1.2, 2.4)] : [FRONT])]), left);
   });
 
   it('rejects half treads and sloped treads', () => {
