@@ -5175,7 +5175,10 @@ export class Explorer {
   }
 
   private setCameraFocus(p: THREE.Vector3 | null, sign: (THREE.Vector3 & { halfWidthX: number; halfWidthZ: number; halfHeight: number }) | null = null): void {
-    const avatar = this.catAvatar ? this.catWorldBox().getCenter(new THREE.Vector3()) : null;
+    // In first person the hidden cat has an empty box centred at the origin.
+    // Stream the interior at the walker's feet, retaining a snapshot for the movement check.
+    const avatar = this.firstPerson && this.mode !== "overview" ? this.pos.clone()
+      : this.catAvatar ? this.catWorldBox().getCenter(new THREE.Vector3()) : null;
     const changed = (a: THREE.Vector3 | null | undefined, b: THREE.Vector3 | null) =>
       a == null || b == null ? (a ?? null) !== b : a.distanceToSquared(b) > 0.05 * 0.05;
     const opening = this.openingState === "active" || (this.look != null && this.openingRelease !== null);

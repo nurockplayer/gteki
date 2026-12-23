@@ -354,6 +354,22 @@ describe("Explorer wall fallback and QA controls", () => {
     expect(state.fadeStale).toBe(false);
   });
 
+  it("keeps streaming Seibu B1 at the walker's position while the first-person cat is hidden", () => {
+    const setCameraFocus = vi.fn();
+    const state = Object.assign(cameraStand(), {
+      previewNext: true, catAvatar: true, firstPerson: true, stationScene: { setCameraFocus },
+    });
+    state.avatar.visible = false;
+    state.pos.set(22.9055, 27.7, 89);
+    place(state, true);
+    state.pos.z += 1;
+    place(state);
+    expect(setCameraFocus.mock.calls.map(call => call[3].toArray())).toEqual([
+      [22.9055, 27.7, 89], [22.9055, 27.7, 90],
+    ]);
+    expect(setCameraFocus.mock.lastCall![0]).toBeNull();
+  });
+
   it("fades immediately on entry to first person", () => {
     const state = cameraStand();
     place(state, true);
