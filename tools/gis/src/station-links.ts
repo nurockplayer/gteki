@@ -8,7 +8,7 @@
 // the lower to the upper standing point, one body wide, is cut into a cell per landing and tread and a narrow
 // cell at each riser. In every cell the source triangles must cover the plan at the step height, and none may
 // enter the space from just above the step to the body's head. Both tests clip whole triangles; nothing is sampled.
-// Where the centreline of a broad flight fails, lines parallel to it get the same check.
+// Where the centreline of a flight on broad steps fails, lines parallel to it get the same check.
 // Two flights in line that meet at a platform instead of a floor are checked as one corridor, platform included.
 
 import type { stationGround, Part, Vec } from './station-ground.ts';
@@ -258,20 +258,23 @@ export function stationLinks(parts: Part[], ground: ReturnType<typeof stationGro
   }
 
   const centre = survey(flights.map((_, flight) => ({ flight, offset: 0 })));
-  // Lines beside each failed centreline, nearest first, that keep the body on the treads. The two sides alternate,
+  // Lines beside each failed centreline, nearest first, as far out as its steps are measured. The two sides alternate,
   // so the next line out on the same side comes two places later.
-  const beside = flights.flatMap(({ width }, flight) => {
-    const lines: Line[] = [], widest = typeof centre[flight] === 'string' ? width / 2 - RADIUS - SLACK : 0;
+  const beside = flights.flatMap(({ width, sides = [width / 2, width / 2] }, flight) => {
+    const lines: Line[] = [], widest = typeof centre[flight] === 'string' ? Math.max(...sides) - RADIUS - SLACK : 0;
     for (let offset = ASIDE; offset <= widest; offset += ASIDE) lines.push({ flight, offset }, { flight, offset: -offset });
     return lines;
   });
-  const sides = survey(beside);
-  const results = centre.map((result, flight) => {
+  const tried = survey(beside);
+  /** The first of those lines that is clear and keeps the body on steps that reach so far to the left and right. */
+  function aside(flight: number, left: number, right: number) {
+    const clear = (i: number) => beside[i]?.flight === flight && typeof tried[i] !== 'string' &&
+      Math.abs(beside[i].offset) <= (beside[i].offset < 0 ? left : right) - RADIUS - SLACK;
     // A line counts only if the next one out is clear too: a slot that just fits the body is no way up the stairs.
-    const n = beside.findIndex((line, i) => line.flight === flight && beside[i + 2]?.flight === flight &&
-      typeof sides[i] !== 'string' && typeof sides[i + 2] !== 'string');
-    return n < 0 ? result : sides[n];
-  });
+    const n = beside.findIndex((_, i) => clear(i) && clear(i + 2));
+    return n < 0 ? null : tried[n];
+  }
+  const results = centre.map((result, flight) => aside(flight, flights[flight].width / 2, flights[flight].width / 2) ?? result);
 
   // Flights that miss only the floor between them, where the upper one carries on along the lower one's own line.
   const pairs = flights.flatMap((lower, flight) => results[flight] !== NO_HIGH ? [] : flights.flatMap((next, upper) => {
@@ -286,6 +289,20 @@ export function stationLinks(parts: Part[], ground: ReturnType<typeof stationGro
     if (typeof result === 'string' || results[flight] !== NO_HIGH || joined.has(upper)) return;
     results[flight] = { ...result, flights: [flight, upper] };
     joined.add(upper);
+  });
+
+  // Steps that go on beside a flight are tried last, and only if no flight on them has a link: one crossing is enough.
+  flights.forEach(({ treads, sides }, flight) => {
+    if (!sides || typeof results[flight] !== 'string' || joined.has(flight)) return;
+    const link = aside(flight, ...sides);
+    if (!link) return;
+    const { local, stations } = lane([flights[flight]], 0)!;
+    const crossed = flights.some((other, n) => (typeof results[n] !== 'string' || joined.has(n)) && other.treads.some((tread) => {
+      const [s, y, t] = local(...tread);
+      return t > -sides[0] && t < sides[1] &&
+        treads.some(([, h], i) => Math.abs(stations[i] - s) <= SLACK && Math.abs(h - y) <= SLACK);
+    }));
+    if (!crossed) results[flight] = link;
   });
 
   results.forEach((result, flight) => {
