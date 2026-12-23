@@ -43,7 +43,7 @@ async function stageInput(input: string, file: string, profile: Profile) {
 }
 
 /** Produce an isolated geometry package. It never registers a station or grants passage. */
-export async function buildStation(profilePath: string, input: string, viewer = false) {
+export async function buildStation(profilePath: string, input: string, viewer = false, repairBatches?: number) {
   const p = await readJson<Profile>(profilePath);
   if (typeof p.id !== 'string' || !/^[a-f0-9]{64}$/.test(p.sha256) ||
       ![p.title, p.member, p.source, p.license, p.credit].every(v => typeof v === 'string' && v.trim())) {
@@ -76,7 +76,7 @@ export async function buildStation(profilePath: string, input: string, viewer = 
     const digest = createHash('sha256').update(glb).digest('hex');
     const report = {
       schema: 'gteki.station-build/1', id, title: p.title,
-      ...provenance, inventory, stats, walk: stationWalk(parts),
+      ...provenance, inventory, stats, walk: stationWalk(parts, repairBatches),
       model: { file: 'station.glb', bytes: glb.byteLength, sha256: digest },
     };
     await writeFile(join(dir, report.model.file), glb);

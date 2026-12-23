@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { NodeIO } from '@gltf-transform/core';
 import { expect, it, vi } from 'vitest';
 import { buildStation } from '../src/station-build.js';
@@ -14,6 +17,11 @@ const xml = `<b:Room xmlns:b="http://www.opengis.net/citygml/building/2.0" xmlns
   <b:FloorSurface><g:Polygon srsName="EPSG:6697"><g:exterior><g:LinearRing><g:posList>
   35.7 139.7 -4 35.7 139.7001 -4 35.7001 139.7001 -4 35.7001 139.7 -4 35.7 139.7 -4
   </g:posList></g:LinearRing></g:exterior></g:Polygon></b:FloorSurface></b:Room>`;
+
+const cwd = fileURLToPath(new URL('..', import.meta.url));
+/** What the real command prints, or its error output when it fails. */
+const gis = (...args: string[]) => promisify(execFile)(join(cwd, 'node_modules/.bin/tsx'), ['src/cli.ts', ...args], { cwd })
+  .then(({ stdout }) => stdout, ({ stderr }) => String(stderr));
 
 it('publishes only reproducible private packages with provenance and a usable floor', async () => {
   const temp = await mkdtemp(join(tmpdir(), 'station-build-'));
@@ -53,9 +61,23 @@ it('publishes only reproducible private packages with provenance and a usable fl
     expect(root.getExtras()).toMatchObject({
       sourceSha256: digest(xml), navigation_use: 'NOT_FOR_ROUTING', geometry_status: 'UNVERIFIED_RAW_CONVERSION',
     });
+
+    // Asking for repair batches adds their receipt and changes nothing else.
+    const { walk } = JSON.parse(await gis('station-build', profile, input, '--repair-batches', '2'));
+    const { repairBatches, ...reach } = walk.analysis.reach;
+    expect(repairBatches).toEqual([{ tried: 0, merges: 0, probes: 0, remaining: 0 }]);
+    expect(reach).toEqual(report.walk.analysis.reach);
   } finally {
     process.umask(mask);
     vi.unstubAllEnvs();
     await rm(temp, { recursive: true, force: true });
   }
-});
+}, 60_000);
+
+it('takes --repair-batches for station-build only, as a whole number from 1 to 16', async () => {
+  const refusal = '--repair-batches is for station-build and takes a whole number from 1 to 16';
+  for (const value of ['0', '17', '2.5', '1e1']) {
+    expect(await gis('station-build', 'none.json', 'none.gml', '--repair-batches', value)).toContain(refusal);
+  }
+  expect(await gis('sources', '--repair-batches', '2')).toContain(refusal);
+}, 60_000);

@@ -11,7 +11,8 @@
 //
 // Repairs: a second pass looks for short bent or oblique ways between components that lie close together, on a finer
 // lattice of sweeps checked in both directions. Its waypoints are not samples. A probe budget bounds the pass, and the
-// merges that could recover the most floor are tried first.
+// merges that could recover the most floor are tried first. More batches, on request, each get the same budget again and
+// take up the same queue where the last one stopped.
 //
 // Limits: every reported connection is a checked sweep, but a missing one is not proof of a barrier.
 // Passages with less than about PITCH / 6 of free width beyond the body, or with more than REPAIR_SPAN between the
@@ -36,7 +37,7 @@ const BREAK_MERGE = 3; // steps; breaks to the same component this close togethe
 const REPAIR_STEP = FINE / 2; // the lattice samples lie on this finer lattice too
 const REPAIR_SPAN = 2.5; // metres, the longest plan distance between two samples a repair may connect
 const REPAIR_SLACK = 1; // metres a repair may be longer than that distance
-const REPAIR_PROBES = 600_000; // no further search starts once the repairs have used this many probes
+const REPAIR_PROBES = 600_000; // no further search starts in a batch of repairs that has used this many probes
 const WALL_HEIGHTS = [0.5, 1.2]; // metres above the floor at which geometry between two samples counts as a wall
 const WALL_CELL = 2;
 const DETAILS = 200; // longest detail array; the totals are always complete
@@ -45,7 +46,9 @@ type Layer = { y: number; at: (number | undefined)[] };
 type Sample = { foot: Vec; cell?: { i: number; j: number; u: number; v: number; at: Layer['at'] } };
 type Gap = { a: number; b: number };
 
-export function stationReach(parts: Part[], ground: ReturnType<typeof stationGround>, spawn: Vec | null, links: Link[]) {
+/** `repairBatches` is the total number of repair batches; giving it adds their receipt. Tests lower `repairProbes`. */
+export function stationReach(parts: Part[], ground: ReturnType<typeof stationGround>, spawn: Vec | null, links: Link[],
+  repairBatches?: number, repairProbes = REPAIR_PROBES) {
   let probes = 0;
   /** Whether the body can walk straight from p to q and back, staying on one surface. */
   function sweeps(p: Vec, q: Vec) {
@@ -337,24 +340,32 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
       while (parent[c] !== c) c = parent[c] = parent[parent[c]];
       return c;
     };
-    const repairs: { path: Vec[]; sizes: [number, number] }[] = [], limit = probes + REPAIR_PROBES;
-    let untried = 0;
-    for (const { a, b } of queue) {
-      const ca = component[a], cb = component[b];
-      if (root(ca) === root(cb)) continue;
-      if (probes >= limit) {
-        untried++;
-        continue;
+    const repairs: { path: Vec[]; sizes: [number, number] }[] = [];
+    const batches: { tried: number; merges: number; probes: number; remaining: number }[] = [];
+    let untried = queue;
+    do {
+      const before = probes, merged = repairs.length, left: typeof queue = [];
+      let tried = 0;
+      for (const pair of untried) {
+        const { a, b } = pair, ca = component[a], cb = component[b];
+        if (root(ca) === root(cb)) continue;
+        if (probes - before >= repairProbes) {
+          left.push(pair);
+          continue;
+        }
+        tried++;
+        const path = detour(samples[a].foot, samples[b].foot);
+        if (!path) continue;
+        parent[root(ca)] = root(cb);
+        join(a, b);
+        repairs.push({ path, sizes: [size(ca), size(cb)] });
       }
-      const path = detour(samples[a].foot, samples[b].foot);
-      if (!path) continue;
-      parent[root(ca)] = root(cb);
-      join(a, b);
-      repairs.push({ path, sizes: [size(ca), size(cb)] });
-    }
-    return { repairs, untried };
+      untried = left;
+      batches.push({ tried, merges: repairs.length - merged, probes: probes - before, remaining: left.length });
+    } while (untried.length && batches.length < (repairBatches ?? 1));
+    return { repairs, batches, untried: untried.length };
   }
-  const { repairs, untried } = repair();
+  const { repairs, batches, untried } = repair();
   if (repairs.length) label();
   // Include recovered approaches, excluding each flight's own vertical edge.
   const grounded = ends.map(pair => pair.map((id, i) =>
@@ -491,6 +502,8 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
     isolatedSamples: isolated.slice(0, DETAILS).map(group => group.length),
     /** Every pair of components joined by the second pass: the checked polyline, and both sizes before any repair. */
     repairs,
+    /** On request, for each batch: pairs searched, components merged, probes used, and pairs left unsearched. */
+    ...(repairBatches === undefined ? {} : { repairBatches: batches }),
     /** `low` and `high`: that end stands on its landing and connects to other samples there. */
     links: links.map(({ flight }, n) => ({
       flight, low: grounded[n][0], high: grounded[n][1],

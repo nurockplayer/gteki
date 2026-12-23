@@ -94,7 +94,7 @@ The report stores the following under `walk.analysis`, in the same GLB metre fra
   in path order. These counts can recur across paths and must not be summed.
   The search prioritises large groups and possible connections through small
   intermediate ones. `totals.untriedRepairs` counts candidate pairs skipped
-  when the search runs out of probes.
+  when the search runs out of probes. See `--repair-batches` below.
 - `deadEnds` are narrow spur tips across all sampled groups. `breaks` are nearby positions
   with a failed direct crossing and no short detour, excluding likely walls.
   `fromStart` counts the findings on the start side, listed first.
@@ -108,6 +108,15 @@ The report stores the following under `walk.analysis`, in the same GLB metre fra
   examples. See `totals` for full counts. Narrow passages, diagonal openings, missing
   geometry and intentional closures can all look disconnected. No finding repairs
   a gap, grants access or certifies a real-world route.
+
+When `totals.untriedRepairs` is not zero, `station-build ... --repair-batches N` searches
+further in the same run. N is the total number of batches, from 1 to 16, counting the
+default first one. Each batch has the same probe budget and can take as long as the default
+search. It takes up the queue where the last batch stopped, keeps the connections already
+found and repeats no search. The run stops early when no pair is left.
+`reach.repairBatches` then lists the pairs `tried`, the `merges`, the `probes` and the
+pairs `remaining` for each batch. More batches only find further passages the body can
+already walk. They never cross a wall, step or gap.
 
 Only inline semantic polygons are built. References are counted without reconstructing
 missing geometry. Virtual closures and unclassified solids are omitted. Coincident triangles
