@@ -12,6 +12,7 @@ import {
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { diagnostics } from "./station-diagnostics.js";
 import { createWalk } from "./station-walk.js";
 
 const PAPER = "#f4eedf";
@@ -75,6 +76,26 @@ html,body{margin:0;height:100%;overflow:hidden;background:${PAPER}}
   margin:2px 0 0;padding:10px 14px;background:rgb(244 238 223/.93);border:1px solid var(--rule);border-radius:4px}
 .sv-facts dt{color:var(--soft)}
 .sv-facts dd{margin:0;text-align:right;font-weight:600}
+.sv-analysis{display:inline-block;vertical-align:top;pointer-events:auto;position:relative;margin:6px 12px 0 0}
+.sv-analysis summary{padding:7px 12px;background:var(--paper);color:var(--ink);font-weight:600;
+  border:1px solid var(--ink);border-radius:4px;cursor:pointer}
+.sv-analysis section{position:absolute;z-index:2;margin-top:4px;padding:12px;width:min(284px,100vw - 32px);
+  background:#fffaf0;border:1px solid var(--rule);border-radius:4px;box-shadow:0 5px 16px #123f4920;
+  max-height:calc(100dvh - 205px);overflow:auto}
+.sv-analysis p{font-size:15px;margin:2px 0 10px}
+.sv-analysis select{width:100%;font:inherit;color:inherit;background:var(--paper);height:40px;border:1px solid var(--rule)}
+.sv-analysis div{display:flex;align-items:center;justify-content:space-between;margin-top:4px;font-weight:600}
+.sv-analysis button{min-width:44px;min-height:44px;font-size:18px}
+.sv-analysis button:disabled{opacity:.4}
+.sv-analysis section>button{width:100%;color:white;background:var(--ink);font-size:14px;border-radius:4px;margin-top:6px}
+.sv-analysis small{display:block;font-size:11px;color:var(--soft);overflow-wrap:anywhere}
+.sv-analysis small:last-child{margin-top:8px}
+.sv-pin{position:absolute;transform:translate(-50%,-100%);padding:2px 7px;color:white;background:#93351d;
+  border:2px solid white;border-radius:100% 100% 100% 0;box-shadow:0 2px 4px #0003;pointer-events:none}
+.sv-pin:first-child{background:var(--ink);transform:translate(-50%,0);border-radius:100% 0 100% 100%}
+.sv-analysis+.sv-facts{display:inline-block;vertical-align:top}
+.sv-analysis+.sv-facts dl{position:absolute;left:0}
+@media (max-height:480px){.sv-analysis section{max-height:calc(100dvh - 165px)}}
 .sv-foot{grid-area:foot;align-self:end;display:flex;align-items:flex-end;gap:16px}
 .sv-compass{pointer-events:auto!important;width:44px;height:44px;border-radius:50%;
   background:rgb(244 238 223/.9)!important;border:1px solid var(--rule)!important}
@@ -369,7 +390,7 @@ function fail(status, message) {
 
 /** Height ruler: two grips bound the visible section in T.P. metres. */
 function buildRuler(panel, bins, range, low, high, onChange) {
-  const section = { lower: low, upper: high };
+  const section = { lower: low, upper: high, set };
   const percent = (value) => `${((high - value) / (high - low)) * 100}%`;
 
   const track = el("div", "sv-track");
@@ -599,14 +620,18 @@ async function start(station, view) {
   }
   dock.append(modes, layers, whole, credit);
 
+  let tryFlight;
   if (station.walk) {
     const label = "一人称で歩く";
-    const enter = button(label, () => {
+    const enter = button(label, () => startWalk());
+    tryFlight = startWalk;
+    function startWalk(link) {
+      if (enter.disabled) return;
       enter.disabled = true;
       enter.textContent = "歩行の準備中…";
       // Let the label paint before the ground index blocks the page.
       setTimeout(() => {
-        if (!walk.enter()) {
+        if (!walk.enter(link)) {
           enter.textContent = "安全に立てる床を確認できません";
           return;
         }
@@ -616,7 +641,7 @@ async function start(station, view) {
         ui.hidden = true;
         resize();
       }, 50);
-    });
+    }
     enter.className = "sv-enter";
     head.querySelector(".sv-note").after(enter);
     walk = createWalk({
@@ -636,6 +661,24 @@ async function start(station, view) {
     planes[1].constant = upper === high ? high + 1 : upper;
     shared.uCut.value = upper === high ? 1e6 : upper;
     requestRender();
+  });
+
+  const project = station.analysis && diagnostics({
+    analysis: station.analysis, head, ui, tryFlight,
+    focus(a, b) {
+      framed = false;
+      const from = new Vector3(...a), to = new Vector3(...b);
+      const span = Math.max(8, from.distanceTo(to) * 2.3) * Math.max(1, height / width);
+      section.set(Math.max(low, Math.min(a[1], b[1]) - .35), Math.min(high, Math.max(a[1], b[1]) + 1.2));
+      setMode("plan");
+      const target = from.lerp(to, .5);
+      if (width < 700) target.z -= span * .16;
+      aim(target, span, 0, 1e-4);
+    },
+    reset() {
+      section.set(low, high);
+      fit();
+    },
   });
 
   function visibleHeight() {
@@ -778,6 +821,7 @@ async function start(station, view) {
     shapeCameras();
     paint(scene, camera, camera === ortho ? visibleHeight() : 2 * tan, 0);
     updateMarks();
+    project?.(camera, section);
   }
 
   // Frames run only on request; while damping settles, controls.update() asks for the next one.

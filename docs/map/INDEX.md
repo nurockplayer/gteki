@@ -13,6 +13,8 @@ Read this first, then open the note for your area, then open exactly the files a
 
 ## Areas
 
+- Offline stair and connectivity diagnostics for generated underground models (2026-12-23 JST) · [[gis]]
+
 - Seibu Annex floor simulation (2026-12-23 JST) · `apps/web/src/ui/annexVisit.ts`, `apps/web/src/explorer/annexView.ts` · [[depato-interior]]
 
 - Seibu Main B1 → Annex rehearsal · `stations/ikebukuro/scene/depato/seibuLink.ts`, `apps/web/src/ui/centralWalk.ts` · [[depato-interior]]

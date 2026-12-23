@@ -60,9 +60,37 @@ in the inspector never removes its collision geometry.
 The automatic search tries up to 48 standable points, preferring broad floor triangles.
 It requires at least two metres of reversible movement. If the search finds no such
 point, `walk.entry` is null and the viewer stays in inspection mode. A valid entry
-only demonstrates local support in this model. There is no stair traversal, door
-opening, or assumption of access to a paid or private area. Missing walls can leave
+only demonstrates local support in this model. The viewer does not open doors or
+assume access to a paid or private area. Missing walls can leave
 openings and unmatched seams can stop movement on a visually continuous floor.
+
+### Stair and connectivity diagnostics
+
+Open **接続を調べる** to review a location in plan. Select a category and use the arrows
+to step through observations. A and B mark the actual ends of a flight or a failed
+crossing. **階段下から試す** starts a separate preview on the lower landing. Use
+**階段を上る** or **階段を下りる** beside a checked landing to cross along the centreline.
+This can show a flight even if it is disconnected from the default start.
+
+The report stores the following under `walk.analysis`, in the same GLB metre frame.
+
+- `flights` lists straight runs of four or more matching rectangular treads in floor
+  and fitment meshes. Irregular or curved stairs and ramps represented without steps
+  may be missed. Repeated steps alone cannot distinguish stairs from escalators.
+- `links` indexes flights with two standable floor landings and a supported, clear
+  corridor between them. `rejected` records the first failed check per other flight.
+  Height is a measured elevation, never an inferred storey number.
+- `reach` samples one point per metre cell per level where possible, plus the
+  starting point and stair ends. Horizontal edges require reversible swept movement.
+  `components` counts sampled groups, `reachable` counts samples connected to the start,
+  and `links` records which ends join other samples and which flights the start reaches.
+  A missing start has zero reachable samples.
+- `deadEnds` are narrow spur tips in the start group. `breaks` are nearby positions
+  with a failed direct crossing and no short detour, excluding likely walls.
+  `isolated` identifies other groups, largest first. Each list shows at most 200
+  examples. See `totals` for full counts. Narrow passages, diagonal openings, missing
+  geometry and intentional closures can all look disconnected. No finding repairs
+  a gap, grants access or certifies a real-world route.
 
 Only inline semantic polygons are built. References are counted without reconstructing
 missing geometry. Virtual closures and unclassified solids are omitted. Coincident triangles
