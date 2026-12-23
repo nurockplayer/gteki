@@ -304,14 +304,20 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
     // A small component between two large ones may be the way from one to the other, so it counts for as much as
     // the smaller of those. Each further try at the same pair of components counts for less.
     const origin = start === null ? -1 : component[start];
+    // Candidate pairs are stored smaller-side first. The spawn room can be
+    // on either side, so collect its neighbours in both directions.
+    const besideStart = new Set(around.get(origin));
+    for (const [c, neighbours] of around) if (neighbours.has(origin)) besideStart.add(c);
     const gain = (ca: number, cb: number) => {
-      if (ca === origin) return size(cb);
+      if (ca === origin || cb === origin) {
+        const next = ca === origin ? cb : ca;
+        let best = size(next);
+        for (const c of around.get(next) ?? []) if (c !== origin) best = Math.max(best, size(c));
+        return best;
+      }
+      if (besideStart.has(ca)) return size(cb);
       let other = 0;
       for (const c of around.get(ca)!) if (c !== cb) other = Math.max(other, size(c));
-      // Both sides of a small vestibule beside the spawn can unlock the same
-      // large hall. Do not cap their priority at the size of the spawn room.
-      if (cb === origin) return Math.max(size(ca), other);
-      if (around.get(ca)!.has(origin)) return size(cb);
       return Math.max(size(ca), Math.min(size(cb), other));
     };
     const blocked = walled(parts, tries.map(({ a, b }) => [samples[a].foot, samples[b].foot]));
