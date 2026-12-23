@@ -11,7 +11,7 @@ const dir = process.argv[2];
 const { id, title, credit, source, license, inventory, stats, walk } = JSON.parse(await readFile(join(dir, "report.json"), "utf8"));
 const notice = await readFile(join(import.meta.dirname, "../node_modules/three/LICENSE"), "utf8");
 const model = await readFile(join(dir, "station.glb"));
-const station = { walk: walk?.entry, id, title, credit, source, license, rooms: inventory.rooms, triangles: stats.triangles, data: model.toString("base64") };
+const station = { walk: walk?.entry, analysis: walk?.analysis, id, title, credit, source, license, rooms: inventory.rooms, triangles: stats.triangles, data: model.toString("base64") };
 const built = await build({
   configFile: false, publicDir: false, logLevel: "error", root: import.meta.dirname,
   build: { write: false, lib: { entry: join(import.meta.dirname, "station-view.js"), formats: ["iife"], name: "StationView" } },

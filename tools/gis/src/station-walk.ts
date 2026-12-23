@@ -2,6 +2,9 @@
 // SPDX-FileCopyrightText: GTEki contributors
 
 import { stationGround, type Part, type Vec } from './station-ground.js';
+import { stationStairs } from './station-stairs.js';
+import { stationLinks } from './station-links.js';
+import { stationReach } from './station-reach.js';
 
 type Heading = [number, number];
 type Entry = { spawn: Vec; direction: Heading; clearMetres: number };
@@ -62,5 +65,8 @@ export function stationWalk(parts: Part[]) {
       }
     }
   }
-  return { stats: ground.stats, entry };
+  const flights = stationStairs(parts);
+  const { links, rejected } = stationLinks(parts, ground, flights);
+  const reach = stationReach(parts, ground, entry?.spawn ?? null, links);
+  return { stats: ground.stats, entry, analysis: { flights, links, rejected, reach } };
 }
