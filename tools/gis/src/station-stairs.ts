@@ -9,11 +9,15 @@
 // 3. Maximal chains of links with an even riser are the flights.
 // 4. The source may cut a tread in other ways. Level triangles joined edge to edge into one whole rectangle are cut in
 //    two and go through the same steps. That only appends flights: those of step 3 stay, even inside a longer one.
+// 5. A flight can cover part of its steps' width. The widest whole rectangle around each tread tells how far they go on.
 
 import type { Part, Vec } from './station-ground.ts';
 
-/** `treads` are rectangle centres, low to high. `run` is the centre spacing and `rise` one riser. */
-export type Flight = { treads: Vec[]; width: number; run: number; rise: number };
+/**
+ * `treads` are rectangle centres, low to high. `run` is the centre spacing and `rise` one riser. Where the steps are wider
+ * than `width`, `sides` is how far all of them reach to the left and right of the centres, seen going up.
+ */
+export type Flight = { treads: Vec[]; width: number; run: number; rise: number; sides?: [number, number] };
 
 const MIN_TREADS = 4;
 const MIN_DEPTH = 0.2, MAX_DEPTH = 0.5, MIN_WIDTH = 0.6; // width always exceeds depth, which fixes the uphill axis
@@ -31,8 +35,9 @@ type Tread = { at: Vec; ux: number; uz: number; width: number; depth: number };
 type Step = { from: Tread; to: Tread; rise: number; ux: number; uz: number };
 type Run = { first: Step; treads: Tread[] };
 
-const alike = (a: Tread, b: Tread) => Math.abs(a.width - b.width) <= TOL && Math.abs(a.depth - b.depth) <= TOL &&
+const sameDepth = (a: Tread, b: Tread) => Math.abs(a.depth - b.depth) <= TOL &&
   Math.abs(a.ux * b.uz - a.uz * b.ux) <= SKEW;
+const alike = (a: Tread, b: Tread) => Math.abs(a.width - b.width) <= TOL && sameDepth(a, b);
 const sameWay = (a: Step, b: Step) => a.ux * b.ux + a.uz * b.uz > 0;
 
 /** Treads bucketed by plan position. */
@@ -278,6 +283,24 @@ const holds = ({ at, ux, uz, width, depth }: Tread, x: number, z: number) => {
   return Math.abs(dx * ux + dz * uz) <= depth / 2 + TOL && Math.abs(dx * uz - dz * ux) <= width / 2 + TOL;
 };
 
+/** How far all steps of a flight reach to the left and right of its centreline, each in the widest of these cuts of it. */
+function reach({ first: { ux, uz }, treads }: Run, cuts: Tread[]): [number, number] {
+  let left = Infinity, right = Infinity;
+  for (const tread of treads) {
+    const [x, y, z] = tread.at;
+    let l = 0, r = 0;
+    for (const cut of cuts) {
+      if (Math.abs(cut.at[1] - y) > TOL || !sameDepth(cut, tread) || !holds(cut, x, z)) continue;
+      const t = (cut.at[2] - z) * ux - (cut.at[0] - x) * uz; // to the right
+      l = Math.max(l, cut.width / 2 - t);
+      r = Math.max(r, cut.width / 2 + t);
+    }
+    left = Math.min(left, l);
+    right = Math.min(right, r);
+  }
+  return [left, right];
+}
+
 /** Straight flights of at least four matching, touching, evenly rising treads. Each is reported once. */
 export function stationStairs(parts: Part[]): Flight[] {
   const halves = findTreads(parts), flights = climbs(halves);
@@ -295,13 +318,15 @@ export function stationStairs(parts: Part[]): Flight[] {
       treads.some((tread) => tread.at[1] - y > -TOL && tread.at[1] - y < UNDER && holds(tread, x, z))));
     if (!listed) flights.push(climb);
   }
-  return flights.map(({ treads: chain }) => {
-    const a = chain[0]!.at, b = chain.at(-1)!.at, n = chain.length - 1;
+  return flights.map((flight) => {
+    const chain = flight.treads, a = chain[0]!.at, b = chain.at(-1)!.at, n = chain.length - 1;
+    const width = chain.reduce((sum, tread) => sum + tread.width, 0) / chain.length, sides = reach(flight, all.treads);
     return {
       treads: chain.map(({ at }) => at),
-      width: chain.reduce((sum, { width }) => sum + width, 0) / chain.length,
+      width,
       run: Math.hypot(b[0] - a[0], b[2] - a[2]) / n,
       rise: (b[1] - a[1]) / n,
+      ...(Math.max(...sides) > width / 2 + TOL ? { sides } : {}),
     };
   });
 }

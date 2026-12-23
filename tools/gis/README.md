@@ -51,6 +51,12 @@ Each successful run creates a new directory with:
   skipped references, unclassified features, rejected geometry and triangle counts.
   The `walk` field records collision statistics and a tested preview entry in GLB metres.
   Its `clearMetres` is a horizontal sweep length, capped at 24 m. It is not a destination distance.
+- `features.json` (`gteki.station-features/1`), an index from drawn triangles to source objects.
+  Each `spans` row gives a `category`, the `first` triangle and `count` in that category's GLB
+  primitive, and a `feature` row number. `features` rows hold the source class, `gml:id`,
+  `gml:name` and `parent` row. `unlocated` lists named objects that contain no geometry,
+  such as storeys. No triangle is assigned to them. Names are source text and UNVERIFIED. They do
+  not identify a shop or a floor. Only this file holds them, so keep it private.
 - With `--viewer`, open `index.html` directly in a WebGL2 browser. Rotate, zoom, switch to a
   north-up plan, toggle the ceiling or cut a height range with the two sliders. Colour encodes
   floor height. Materials are illustrative.
@@ -104,6 +110,11 @@ The report stores the following under `walk.analysis`, in the same GLB metre fra
   Height is a measured elevation, never an inferred storey number.
 - `reach` samples one point per metre cell per level where possible, plus the
   starting point and stair ends. Horizontal edges require reversible swept movement.
+  An edge that bends along a side lane must also pass a continuous walk of its whole path,
+  there and back: steps of at most 5 cm, each from where the last one ended, within 1 mm of
+  the height of every waypoint. Every repair passes the same walk. It starts on the stored
+  sample at either end and covers that one connection, never several edges in a row.
+  A straight edge is only swept whole.
   `components` counts sampled groups, `reachable` counts samples connected to the start,
   and `links` records which ends join other samples and which flights the start reaches.
   A missing start has zero reachable samples.
@@ -143,6 +154,83 @@ are drawn once, keeping the first category. A mismatched digest, unsupported CRS
 usable floors stops the build. Review the inventory and source coverage before reuse.
 Room counts are source object counts. No store identity, floor number, walkable connection,
 fare boundary or accessible route can be inferred from this model alone.
+
+### Stair replay
+
+`station-replay` checks that a body can walk in small steps to the stairs that a finished build
+calls reachable. Pass one `station-build` output as an absolute path:
+
+```sh
+pnpm --dir tools/gis --silent station-replay /path/to/station-output
+```
+
+It works offline, reads only `report.json` and `station.glb`, and writes no file. First it runs
+the reachability analysis again. The model must have the reported SHA-256 and the result must
+equal the report exactly, so an output from before a change to the analysis may have to be built again.
+
+Then it walks from the start over each reachable stair link and back. Steps are at most 5 cm,
+each from where the last one ended, and the body must come within 1 mm of every sample on the
+way, height included. This also covers what `reach` does not walk: straight edges, and all edges
+of the way in a row. Stairs are crossed with the same code as in the viewer.
+
+The JSON on standard output has one `routes` row per link, counted by `status` in `totals`:
+
+- `verified`: the body got there and back.
+- `failed`: `failure` gives the `reason`, the `trip` (`out` or `back`), the last position `at`
+  and the point it was walking `toward`.
+- `unreachable`: the report does not connect the link to the start.
+- `skipped`: the model has no start.
+
+`rejected` counts flights without a link, which are not walked. A failed route or an error exits
+with 1. Unreachable and skipped links do not.
+
+`verified` covers one way, the one with the fewest samples, through an UNVERIFIED model. It says
+nothing about other ways or the floor beside it. The result is `NOT_FOR_ROUTING` and grants no
+passage.
+
+### Surrounding building outlines
+
+`station-shells` takes chosen buildings from local PLATEAU `bldg` files and writes their LOD1
+solids in the frame of one finished `station-build` output. It downloads nothing.
+Write a manifest outside Git. It is an array with one entry per extracted `.gml` file (no ZIP):
+
+```json
+[
+  {
+    "file": "EXAMPLE_bldg_6697_op.gml",
+    "member": "udx/bldg/EXAMPLE_bldg_6697_op.gml",
+    "sha256": "<64 lowercase hex digits>",
+    "source": "https://example.org/dataset",
+    "license": "https://example.org/terms",
+    "credit": "Example City, 2025",
+    "ids": ["bldg_EXAMPLE-1"]
+  }
+]
+```
+
+`file` is relative to the manifest, or absolute. `sha256` pins the GML bytes (`shasum -a 256 <file>`).
+`ids` are the exact `gml:id` values of `bldg:Building` objects, each listed once in the whole
+manifest. The command does not search by name or distance.
+
+```sh
+pnpm --dir tools/gis gis station-shells /path/to/station-output /path/outside/repo/shells.json
+node apps/web/tools/station-view-build.mjs /path/to/station-output /path/to/shells-output
+```
+
+Use absolute paths. The first command prints a receipt whose `output` is a new directory under
+`$GTEKI_GIS_STORE/out/station-shells/`. It holds `shells.glb` and `shells.json` with the frame,
+sources, building ids and the digests of both models. A changed station model, wrong digest,
+missing or repeated building, or solid that is not closed stops the run.
+
+The second command is optional and needs the root dependencies. It writes `index.html` to the
+shells directory and leaves the station directory unchanged. **周辺の建物** shows the outlines
+over the overview. They are off at first, while **接続を調べる** is open and during a walk.
+They never enter collision, stair or connectivity checks.
+
+Outlines are `NOT_FOR_ROUTING` and `UNVERIFIED`. They show the extent of a whole building at LOD1,
+not a tenant, door, storey or connection to the station. The digest proves which bytes were read.
+`credit`, `source`, `license` and `member` are copied as declared. The tool only checks that the
+two links use HTTPS, so check the rights yourself. Nothing here is added to a public station or route.
 
 ## Install and checks
 

@@ -221,6 +221,94 @@ it('connects two surveyed floors in the generated analysis only when their stair
   expect(blocked.reach.isolated).toHaveLength(1);
 });
 
+describe('a 4 m stair of which only a strip is cut into plain treads', () => {
+  /** The rest of step i on one side: two slanted pieces, which make a rectangle only together with the strip. */
+  const slanted = (i: number, [inner, outer]: Range): Quad[] => {
+    const at = (end: number, part: number): Vec => [(i + end) * RUN, height(i), inner + part * (outer - inner)];
+    return [[at(0, 0), at(1, 0), at(1, 0.4), at(0, 0.6)], [at(0, 0.6), at(1, 0.4), at(1, 1), at(0, 1)]]
+      .map((corners) => ({ kind: 'fitment', corners }));
+  };
+  const mixed = (i: number, [from, to]: Range = [-0.4, 0.4]) =>
+    [tread(i, [from, to]), ...slanted(i, [from, -2]), ...slanted(i, [to, 2])];
+  const analyse = (step: (i: number) => Quad[], barriers: Range[], frame = HOME) => stationWalk(partsOf([
+    lower(), ...steps.flatMap((i) => step(i)), upper(), ...barriers.map((z) => across('wall', 1.6, z, [0, 4]))], frame)).analysis;
+
+  it('is crossed once beside equipment that blocks the strip', () => {
+    const { flights, links, rejected, reach } = analyse(mixed, [[-0.6, 0.6]]);
+    expect(flights).toHaveLength(1);
+    expect(flights[0].treads).toEqual(analyse((i) => [tread(i, [-0.4, 0.4])], []).flights[0].treads);
+    expect(flights[0].width).toBeCloseTo(0.8, 3);
+    expect(rejected).toEqual([]);
+    expect(links).toHaveLength(1);
+    expect(links[0].flight).toBe(0);
+    expectAt(links[0].low, [-0.35, 0, 1]);
+    expectAt(links[0].high, [END + 0.35, height(STEPS), 1]);
+    expect(reach.components).toBe(1);
+  });
+
+  it('is crossed once along a clear strip', () => {
+    const { links, rejected } = analyse(mixed, [[0.5, 2]]);
+    expect(rejected).toEqual([]);
+    expect(links).toHaveLength(1);
+    expectAt(links[0].low, [-0.35, 0, 0]);
+  });
+
+  it.each<[string, Range[]]>([
+    ['a barrier from side to side', [[-2, 2]]],
+    ['barriers on the strip and on both sides', [[-0.6, 0.6], [-2, -1], [1, 2]]],
+    ['slots that just fit the body', [[-1.4, 1.4]]],
+  ])('is not crossed past %s', (_, barriers) => {
+    const { flights, links, rejected } = analyse(mixed, barriers);
+    expect(flights).toHaveLength(1);
+    expect(links).toEqual([]);
+    expect(rejected).toEqual([{ flight: 0, reason: 'blocked at tread 5' }]);
+  });
+
+  it('is crossed only where every step reaches', () => {
+    const broken = (...sections: Range[]) => (i: number) =>
+      i === 7 ? [tread(i, [-0.4, 0.4]), ...sections.flatMap((section) => slanted(i, section))] : mixed(i);
+    const { links } = analyse(broken([-0.4, -2]), [[-0.6, 0.6]]);
+    expect(links).toHaveLength(1);
+    expectAt(links[0].low, [-0.35, 0, -1]);
+    expect(analyse(broken(), [[-0.6, 0.6]]).links).toEqual([]);
+    expect(analyse(broken([-0.4, -1.3], [0.4, 1.3]), [[-0.6, 0.6]]).links).toEqual([]);
+  });
+
+  it('does not reach over a gap beside the strip, or over the underside of its steps', () => {
+    // Sections apart from the strip are flights of their own.
+    const apart = analyse((i) => [tread(i, [-0.4, 0.4]), ...slanted(i, [-0.41, -2]), ...slanted(i, [0.41, 2])], [[-0.6, 0.6]]);
+    expect(apart.flights).toHaveLength(3);
+    expect(apart.links.map(({ flight }) => flight)).toEqual([1, 2]);
+    expect(apart.rejected).toEqual([{ flight: 0, reason: 'blocked at tread 5' }]);
+    const under = (i: number) => mixed(i).map(({ kind, corners }): Quad =>
+      ({ kind, corners: corners.map(([x, y, z]): Vec => [x, y - 0.1, z]) }));
+    const raised = analyse((i) => [tread(i, [-0.4, 0.4]), ...under(i)], [[-0.6, 0.6]]);
+    expect(raised.flights).toHaveLength(1);
+    expect(raised.links).toEqual([]);
+  });
+
+  it('is not crossed again where a plain section beside the strip has a crossing', () => {
+    const sections = (i: number) => [tread(i, [-2, -0.4]), tread(i, [-0.4, 0.4]), ...slanted(i, [0.4, 2])];
+    const { flights, links, rejected } = analyse(sections, [[-0.6, 0.6]]);
+    expect(flights.map(({ width }) => Math.round(width * 10))).toEqual([16, 8]);
+    expect(links.map(({ flight }) => flight)).toEqual([0]);
+    expectAt(links[0].low, [-0.35, 0, -1.2]);
+    expect(rejected.map(({ flight }) => flight)).toEqual([1]);
+    // With that section blocked as well, the one crossing keeps the body on the open side.
+    const other = analyse(sections, [[-2, 0.6]]).links;
+    expect(other).toHaveLength(1);
+    expect(other[0].low[2]).toBeGreaterThan(0.6 + 0.22);
+    expect(other[0].low[2]).toBeLessThan(2 - 0.22);
+  });
+
+  it.each<Frame>([HOME, { yaw: 0.7, origin: [120, -14, -340] }])('measures both sides from a strip off the middle at yaw $yaw', (frame) => {
+    const { flights, links } = analyse((i) => mixed(i, [-0.1, 0.7]), [[-0.9, 2]], frame);
+    expect(flights).toHaveLength(1);
+    expect(links).toHaveLength(1);
+    expectAt(links[0].low, place([-0.35, 0, -1.2], frame));
+  });
+});
+
 describe('two flights in line', () => {
   // Four 0.23 m treads, a 2.8 m platform level with the fourth and six 0.3 m treads. No floor lies between them.
   const DECK = 4 * RISE, TOP = DECK + 6 * RISE, FAR = 0.92 + 2.8;
