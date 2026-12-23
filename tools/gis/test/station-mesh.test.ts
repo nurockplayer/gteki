@@ -3,8 +3,11 @@
 
 import { NodeIO, type Document } from '@gltf-transform/core';
 import { expect, it } from 'vitest';
+import { stationGround } from '../src/station-ground.js';
 import { stationMesh } from '../src/station-mesh.js';
+import { stationStairs } from '../src/station-stairs.js';
 import type { Category, Face, Point } from '../src/station-types.js';
+import { triangulate } from '../src/triangulate.js';
 
 const KINDS: Category[] = ['floor', 'wall', 'ceiling', 'door', 'window', 'fitment'];
 const close = (...points: Point[]): Point[] => [...points, points[0]];
@@ -15,8 +18,8 @@ const floor: Face = { kind: 'floor', rings: [square(0, 0)] };
 async function build(faces: Face[]) {
   const mesh = stationMesh();
   for (const face of faces) mesh.add(face);
-  const { glb, stats } = await mesh.finish();
-  return { document: await new NodeIO().readBinary(glb), stats };
+  const { glb, stats, parts } = await mesh.finish();
+  return { document: await new NodeIO().readBinary(glb), stats, parts };
 }
 
 /** Triangles of one category as [corners, stored normal of the first corner], in glTF axes. */
@@ -108,4 +111,95 @@ it('writes no scene without a valid floor', async () => {
   expect(document.getRoot().listScenes()).toHaveLength(0);
   expect(document.getRoot().listNodes()).toHaveLength(0);
   expect(stats).toMatchObject({ triangles: 1, floor: 0, wall: 1 });
+});
+
+/** Every start corner and both windings of a ring: earcut's diagonals depend on them. */
+const variants = (...corners: Point[]): Point[][] => [corners, [...corners].reverse()]
+  .flatMap((ring) => ring.map((_, i) => close(...ring.slice(i), ...ring.slice(0, i))));
+/** Steepest triangle of the plain cut, as rise over plan distance. */
+const steepest = (rings: Point[][]) => {
+  const { positions, indices } = triangulate(rings)!;
+  return Math.max(...Array.from({ length: indices.length / 3 }, (_, i) => {
+    const [a, b, c] = indices.slice(3 * i, 3 * i + 3).map((index) => positions[index]);
+    const u = b.map((value, k) => value - a[k]), v = c.map((value, k) => value - a[k]);
+    return Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2]) / Math.abs(u[0] * v[1] - u[1] * v[0]);
+  }));
+};
+
+it('walks both ways past a false steep needle, and keeps every corner, ring edge and hole', async () => {
+  // The plate fills the south half of the opening. One corner of their seam is 0.2 mm out of line and 2 mm high.
+  const outline = close([0, 0, 4.998], [9, 0, 4.998], [9, 5, 5], [0, 5, 5]), bent: Point = [4.5, 1.0002, 5.002];
+  const plate: Face = { kind: 'floor', rings: [close([2, 1, 5], bent, [7, 1, 5], [7, 2, 5], [2, 2, 5])] };
+  let needles = 0;
+  for (const opening of variants([2, 1, 5], bent, [7, 1, 5], [7, 3, 5], [2, 3, 5])) {
+    const rings = [outline, opening], corners = rings.flatMap((ring) => ring.slice(0, -1));
+    if (steepest(rings) > 9) needles++;
+    const { parts: [{ positions, indices }], parts } = await build([{ kind: 'floor', rings }, plate]);
+    const ground = stationGround(parts);
+    for (const x of [2.5, 4.5, 6.5]) {
+      const there = ground.move([x, 5, -0.5], 0, -1), back = there && ground.move(there, 0, 1);
+      expect(there?.[1]).toBeCloseTo(5, 2);
+      expect(back?.[1]).toBeCloseTo(5, 2);
+      // The north half of the opening is still a hole.
+      expect(ground.stand([x, 5, -2.5])).toBeNull();
+      expect(ground.move(there!, 0, -1.9)).toBeNull();
+      expect(ground.move([x, 5, -3.4], 0, 1.9)).toBeNull();
+    }
+
+    expect(positions.slice(0, 3 * corners.length)).toEqual(new Float32Array(corners.flatMap(([e, n, h]) => [e, h, -n])));
+    const uses = new Map<string, number>();
+    let area = 0;
+    for (let i = 0; i < 3 * corners.length; i += 3) { // nine corners and one hole make nine triangles
+      const [a, b, c] = indices.subarray(i, i + 3);
+      for (const edge of [[a, b], [b, c], [c, a]]) {
+        const key = edge.sort((p, q) => p - q).join('-');
+        uses.set(key, (uses.get(key) ?? 0) + 1);
+      }
+      area += Math.abs((corners[b][0] - corners[a][0]) * (corners[c][1] - corners[a][1]) -
+        (corners[b][1] - corners[a][1]) * (corners[c][0] - corners[a][0])) / 2;
+    }
+    expect(area).toBeCloseTo(45 - 10 + 2.5 * 0.0002, 9);
+    expect([...uses].filter(([, count]) => count === 1).map(([key]) => key).sort())
+      .toEqual(['0-1', '1-2', '2-3', '0-3', '4-5', '5-6', '6-7', '7-8', '4-8'].sort());
+  }
+  expect(needles).toBeGreaterThan(0);
+});
+
+it('leaves every other steep triangle exactly as it was cut', async () => {
+  const seam: Point[] = [[0, 0, 5], [4.7, -0.0002, 5.002], [9.6, 0, 5], [9.6, 4, 4.998], [0, 4, 4.998]];
+  const cases: [Category, Point[]][] = [
+    // A source triangle 12 m long, up to 0.4 m wide and 0.12 m high: 30%.
+    ['floor', [[0, 0, 5.12], [12, 0, 5.12], [12.1, -0.4, 5]]],
+    // A 2 cm lip across the room. Its short source edges rise 100%, so no cut avoids a steep face.
+    ['floor', [[0, 0, 4.998], [4, 0, 4.998], [4.3, 2, 5], [4.3, 2.02, 5.02], [4, 4, 5.022], [0, 4, 5.022], [0, 2.02, 5.02], [0, 2, 5]]],
+    // A shallow bay, 31% over 8 cm: no needle.
+    ['floor', [[0, 0, 5], [1, 0, 5], [2.5, -0.08, 5.025], [4, 0, 5], [5, 0, 5], [5, 4, 4.998], [0, 4, 4.998]]],
+    // A needle, but the floor's corners are up to 10 cm out of level.
+    ['floor', seam.map(([e, n, h]): Point => e && n > 0 ? [e, n, h + 0.1] : [e, n, h])],
+    // A needle beside exactly level floor, which other level floors may overlap.
+    ['floor', seam.map(([e, n, h]): Point => [e, n, n > 0 ? 5 : h])],
+    // A needle that is not in a floor.
+    ['ceiling', seam],
+  ];
+  for (const [kind, corners] of cases) {
+    let steep = 0;
+    for (const ring of variants(...corners)) {
+      if (steepest([ring]) > 0.25) steep++;
+      const { indices } = triangulate([ring])!, { parts } = await build([{ kind, rings: [ring] }, floor]);
+      expect(Array.from(parts.find((part) => part.kind === kind)!.indices.subarray(0, indices.length))).toEqual(indices);
+    }
+    expect(steep).toBeGreaterThan(0);
+  }
+});
+
+it('leaves stair treads in the two halves that flights are found by', async () => {
+  // Each front edge has the same bent corner, which earcut cuts off from this start, and the back is 1 mm higher.
+  const treads = Array.from({ length: 5 }, (_, i): Face => {
+    const north = 0.3 * i, height = 5 + 0.15 * i;
+    return { kind: 'floor', rings: [close([1.2, north, height], [1.2, north + 0.3, height + 0.001], [0, north + 0.3, height + 0.001],
+      [0, north, height], [0.6, north - 0.0002, height + 0.002])] };
+  });
+  expect(steepest(treads[0].rings)).toBeGreaterThan(9);
+  const flights = stationStairs((await build(treads)).parts);
+  expect(flights.map((flight) => flight.treads.length)).toEqual([5]);
 });

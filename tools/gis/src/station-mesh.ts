@@ -53,7 +53,7 @@ export function stationMesh(provenance: Record<string, unknown> = {}): { add(fac
 
   return {
     add({ kind, rings }) {
-      const mesh = triangulate(rings);
+      const mesh = triangulate(rings, kind === 'floor');
       if (!mesh) { rejected++; return; }
       const ids = mesh.positions.map(vertexId);
 
