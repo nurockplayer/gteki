@@ -1,7 +1,7 @@
 ---
 area: gis
 owner: gteki-fa
-updated: 2026-12-23 JST
+updated: 2026-12-24 JST
 ---
 # GIS data factory (tools/gis)
 
@@ -11,6 +11,10 @@ Isolated TypeScript/ESM package with its own pnpm workspace (Node 26). It acquir
 ## Private underground models
 
 `station-build` uses pinned profiles in `tools/gis/sources/stations/`. The CLI passes a local GML or ZIP to `tools/gis/src/station-build.ts`. The streaming reader (`station-reader.ts`) sends closed ENU rings to the GLB writer (`station-mesh.ts`). The optional viewer is bundled by `apps/web/tools/station-view-build.mjs` from `station-view.js`. Artifacts stay outside the repository. See `tools/gis/README.md` for inputs and limits.
+
+Each build also writes a private `features.json` that maps triangle spans in the GLB to source objects. `station-reader.ts` supplies the objects and `station-mesh.ts` the spans. Source names stay out of the report and viewer.
+
+`station-shells` (`tools/gis/src/station-shells.ts`) writes the LOD1 solids of explicitly listed buildings as a separate model, bound by SHA-256 to one `station-build` output and to pinned local GML files. Pass its output as the second argument of `station-view-build.mjs` to add optional outlines (`apps/web/tools/station-shells.js`), which are hidden during a walk. They are `NOT_FOR_ROUTING`, locate no tenant and reach no public station. Credits are declared in the manifest, not verified. Tests: `tools/gis/test/station-shells.test.ts`, `tools/station-shell-view.test.mjs`.
 
 The GLB buffers also feed `tools/gis/src/station-ground.ts` for continuous floor and clearance checks. `tools/gis/src/station-walk.ts` selects a reversible preview start. The offline viewer shares the kernel and connects controls in `apps/web/tools/station-walk.js`. The preview supplies no navigation edges.
 

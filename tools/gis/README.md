@@ -51,6 +51,12 @@ Each successful run creates a new directory with:
   skipped references, unclassified features, rejected geometry and triangle counts.
   The `walk` field records collision statistics and a tested preview entry in GLB metres.
   Its `clearMetres` is a horizontal sweep length, capped at 24 m. It is not a destination distance.
+- `features.json` (`gteki.station-features/1`), an index from drawn triangles to source objects.
+  Each `spans` row gives a `category`, the `first` triangle and `count` in that category's GLB
+  primitive, and a `feature` row number. `features` rows hold the source class, `gml:id`,
+  `gml:name` and `parent` row. `unlocated` lists named objects that contain no geometry,
+  such as storeys. No triangle is assigned to them. Names are source text and UNVERIFIED. They do
+  not identify a shop or a floor. Only this file holds them, so keep it private.
 - With `--viewer`, open `index.html` directly in a WebGL2 browser. Rotate, zoom, switch to a
   north-up plan, toggle the ceiling or cut a height range with the two sliders. Colour encodes
   floor height. Materials are illustrative.
@@ -143,6 +149,50 @@ are drawn once, keeping the first category. A mismatched digest, unsupported CRS
 usable floors stops the build. Review the inventory and source coverage before reuse.
 Room counts are source object counts. No store identity, floor number, walkable connection,
 fare boundary or accessible route can be inferred from this model alone.
+
+### Surrounding building outlines
+
+`station-shells` takes chosen buildings from local PLATEAU `bldg` files and writes their LOD1
+solids in the frame of one finished `station-build` output. It downloads nothing.
+Write a manifest outside Git. It is an array with one entry per extracted `.gml` file (no ZIP):
+
+```json
+[
+  {
+    "file": "EXAMPLE_bldg_6697_op.gml",
+    "member": "udx/bldg/EXAMPLE_bldg_6697_op.gml",
+    "sha256": "<64 lowercase hex digits>",
+    "source": "https://example.org/dataset",
+    "license": "https://example.org/terms",
+    "credit": "Example City, 2025",
+    "ids": ["bldg_EXAMPLE-1"]
+  }
+]
+```
+
+`file` is relative to the manifest, or absolute. `sha256` pins the GML bytes (`shasum -a 256 <file>`).
+`ids` are the exact `gml:id` values of `bldg:Building` objects, each listed once in the whole
+manifest. The command does not search by name or distance.
+
+```sh
+pnpm --dir tools/gis gis station-shells /path/to/station-output /path/outside/repo/shells.json
+node apps/web/tools/station-view-build.mjs /path/to/station-output /path/to/shells-output
+```
+
+Use absolute paths. The first command prints a receipt whose `output` is a new directory under
+`$GTEKI_GIS_STORE/out/station-shells/`. It holds `shells.glb` and `shells.json` with the frame,
+sources, building ids and the digests of both models. A changed station model, wrong digest,
+missing or repeated building, or solid that is not closed stops the run.
+
+The second command is optional and needs the root dependencies. It writes `index.html` to the
+shells directory and leaves the station directory unchanged. **周辺の建物** shows the outlines
+over the overview. They are off at first, while **接続を調べる** is open and during a walk.
+They never enter collision, stair or connectivity checks.
+
+Outlines are `NOT_FOR_ROUTING` and `UNVERIFIED`. They show the extent of a whole building at LOD1,
+not a tenant, door, storey or connection to the station. The digest proves which bytes were read.
+`credit`, `source`, `license` and `member` are copied as declared. The tool only checks that the
+two links use HTTPS, so check the rights yourself. Nothing here is added to a public station or route.
 
 ## Install and checks
 
