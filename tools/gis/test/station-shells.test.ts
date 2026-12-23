@@ -184,3 +184,43 @@ it('refuses a station package whose model or axes do not match its report', asyn
   expect(await outputs()).toEqual(before);
   expect(await gis('station-shells', station)).toContain('station-shells <station-build-output-dir> <manifest.json>');
 }, 60_000);
+
+/** The built package again with this model and these report edits. The report always has the digest of its model. */
+async function repackage(glb: Buffer, edits: object = {}) {
+  const dir = await mkdtemp(join(temp, 'package-'));
+  const report = JSON.parse(await readFile(join(station, 'report.json'), 'utf8'));
+  await writeFile(join(dir, 'station.glb'), glb);
+  await writeFile(join(dir, 'report.json'), JSON.stringify({ ...report, model: { ...report.model, sha256: digest(glb) }, ...edits }));
+  return dir;
+}
+
+it.each(Object.entries({
+  // Valid by itself, but it would put the shells over a kilometre from where the model was built.
+  frame: { crs: 'EPSG:6697', origin: [35.71, 139.71, 0], gltfAxes: ['east', 'height', '-north'], units: 'm' },
+  source: 'https://example.org/other',
+  member: 'udx/bldg/other.gml',
+  sourceSha256: digest('other'),
+  license: 'https://example.org/other-terms',
+  credit: 'Other City',
+  navigation_use: 'ROUTABLE',
+  geometry_status: 'VERIFIED',
+}))('refuses a report whose %s is not the one embedded in its unchanged station.glb', async (field, value) => {
+  const before = await outputs();
+  const path = await manifest(await source('hall.gml', HALL, ['bldg_hall']));
+  const dir = await repackage(await readFile(join(station, 'station.glb')), { [field]: value });
+  await expect(stationShells(dir, path)).rejects.toThrow(/station\.glb does not embed/);
+  expect(await outputs()).toEqual(before);
+}, 60_000);
+
+it('accepts a station.glb with everything its build embedded and refuses the same model without its frame', async () => {
+  const path = await manifest(await source('hall.gml', HALL, ['bldg_hall']));
+  const io = new NodeIO(), model = await io.readBinary(await readFile(join(station, 'station.glb'))), root = model.getRoot();
+  const shells = async () => stationShells(await repackage(Buffer.from(await io.writeBinary(model))), path);
+  const { frame, ...others } = root.getExtras();
+  expect((await shells()).frame).toEqual(frame);
+
+  const before = await outputs();
+  root.setExtras(others);
+  await expect(shells()).rejects.toThrow(/station\.glb does not embed/);
+  expect(await outputs()).toEqual(before);
+}, 60_000);
