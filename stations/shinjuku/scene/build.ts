@@ -56,6 +56,25 @@ function platformCladding(panels: WallSeg[], edge: WallSeg[], z: number): WallSe
     trackward(w.a) && trackward(w.b) && trackward({ x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 })));
 }
 
+/**
+ * Illustrative guide line past a platform end (`edge`'s last point), nearest vertex first; nothing on it is surveyed.
+ * It leaves along the end's own tangent, taken over at least 6 m because the last smoothed segments can be a few
+ * centimetres long or empty, then eases over 60 m onto the platform's overall direction: the island platform narrows
+ * towards its ends, so two straight extensions would run through each other's tunnel.
+ */
+function approachLine(edge: XY[], length: number): XY[] {
+  const end = edge[edge.length - 1]!, heading = (p: XY) => Math.atan2(end.y - p.y, end.x - p.x);
+  let i = edge.length - 2;
+  while (i > 0 && stableHypot(end.x - edge[i]!.x, end.y - edge[i]!.y) < 6) i--;
+  const tangent = heading(edge[i]!), d = heading(edge[0]!) - tangent, turn = Math.atan2(Math.sin(d), Math.cos(d));
+  const line: XY[] = [];
+  let p = end;
+  const go = (angle: number, metres: number) => line.push(p = { x: p.x + Math.cos(angle) * metres, y: p.y + Math.sin(angle) * metres });
+  for (let k = 0; k < 6; k++) go(tangent + turn * (k + 0.5) / 6, 10);
+  go(tangent + turn, length - 60);
+  return line;
+}
+
 const v3 = (p: XYZ) => new THREE.Vector3(p.x, p.z, -p.y);
 const markScene = (name: string) => { if (typeof performance !== "undefined") performance.mark(`gteki:scene:${name}`); };
 
@@ -1701,14 +1720,18 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           const l = stableHypot(b.x - a.x, b.y - a.y) || 1;
           return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
         };
-        const t0 = dirAt(edge[0]!, edge[1]!);
-        const tn = dirAt(edge[edge.length - 2]!, edge[edge.length - 1]!);
-        const line = [{ x: edge[0]!.x - t0.x * EXT, y: edge[0]!.y - t0.y * EXT }, ...edge, { x: edge[edge.length - 1]!.x + tn.x * EXT, y: edge[edge.length - 1]!.y + tn.y * EXT }];
-        const cum = [0];
-        for (let i = 1; i < line.length; i++) cum.push(cum[i - 1]! + stableHypot(line[i]!.x - line[i - 1]!.x, line[i]!.y - line[i - 1]!.y));
+        const before = approachLine([...edge].reverse(), EXT).reverse();
+        const line = [...before, ...edge, ...approachLine(edge, EXT)];
+        const first = before.length, last = first + edge.length - 1; // the platform's own vertices
+        // Arc length, counted both ways from the platform start. That start keeps the value a straight extension gave
+        // it, to the last bit, so nothing placed along the platform (doors, markings, collision walls) moves by an ulp.
+        const cum = line.map(() => 199.99999999999997);
+        const segment = (i: number) => stableHypot(line[i]!.x - line[i - 1]!.x, line[i]!.y - line[i - 1]!.y);
+        for (let i = first + 1; i < line.length; i++) cum[i] = cum[i - 1]! + segment(i);
+        for (let i = first; i > 0; i--) cum[i - 1] = cum[i]! - segment(i);
         const total = cum[cum.length - 1]!;
-        const platA = cum[1]!;
-        const platB = cum[cum.length - 2]!;
+        const platA = cum[first]!;
+        const platB = cum[last]!;
         const sgn = (() => {
           const t = dirAt(line[0]!, line[1]!);
           return t.y * grp.out.x - t.x * grp.out.y > 0 ? 1 : -1;
@@ -1752,7 +1775,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           tunnel.push(wallQuad(at(sa, trackOff + 1.75), at(sb, trackOff + 1.75), z - 1.25, z + 3.9));
           tunnel.push(slabGeometry([[at(sa, 0), at(sb, 0), at(sb, trackOff + 1.8), at(sa, trackOff + 1.8)]], z + 3.9, 4, true));
           // beyond the platform the near side is tunnel wall too
-          if (i === 1 || i === line.length - 1) tunnel.push(wallQuad(at(sa, 0.02), at(sb, 0.02), z - 1.25, z + 3.9));
+          if (i <= first || i > last) tunnel.push(wallQuad(at(sa, 0.02), at(sb, 0.02), z - 1.25, z + 3.9));
         }
         for (let s = 0; s < total; s += 0.9) bed.push(boxAlong(P(at(s, trackOff - 1.1), z - 1.13), P(at(s, trackOff + 1.1), z - 1.13), 0.22, 0.05));
         for (let s = 6; s < total; s += 12) {

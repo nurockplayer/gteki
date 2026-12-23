@@ -361,6 +361,70 @@ describe("E27 train cars in the built station", () => {
     built!.update(0, 0);
   });
 
+  /** Drives track k through its whole drawn motion, the 14 s arrival and the 14 s departure, `rate` times a second. */
+  const sweep = (k: number, rate: number, visit: (cars: THREE.Matrix4[], tt: number) => void) => {
+    built!.update(0, 0);
+    built!.root.updateMatrixWorld(true);
+    const { tt: phase, headway } = built!.trainAudio()[k]!, body = trains[k * 5]!;
+    let drawn = 0;
+    for (const start of [0, 40]) for (let i = 0; i < 14 * rate; i++) {
+      const tt = start + (i + 0.5) / rate;
+      built!.update(0, ((tt - phase) % headway + headway) % headway);
+      if (body.visible && body.count === PUBLISHED.cars) drawn++;
+      visit(Array.from({ length: PUBLISHED.cars }, (_, j) => { const m = new THREE.Matrix4(); body.getMatrixAt(j, m); return m.premultiply(body.matrixWorld); }), tt);
+    }
+    built!.update(0, 0);
+    expect(drawn).toBe(28 * rate);
+  };
+
+  it.each([0, 1])("keeps coupled cars apart through the whole arrival and departure on track %i", (k) => {
+    const worst = { gap: Infinity, drift: 0, at: "" }, a = new THREE.Vector3(), b = new THREE.Vector3();
+    sweep(k, 400, (cars, tt) => { // at most 5 cm of travel per step where couplings pass a platform end
+      for (let i = 1; i < cars.length; i++) {
+        const back = cars[i - 1]!.clone().invert();
+        for (const s of [-1, 1]) {
+          const gap = a.set(s * CAR.w / 2, FLOOR, -CAR.len / 2).applyMatrix4(cars[i]!).applyMatrix4(back).z - CAR.len / 2;
+          if (gap < worst.gap) Object.assign(worst, { gap, at: `cars ${i - 1}-${i} at ${tt.toFixed(2)} s` });
+        }
+        const spacing = a.setFromMatrixPosition(cars[i]!).distanceTo(b.setFromMatrixPosition(cars[i - 1]!));
+        worst.drift = Math.max(worst.drift, Math.abs(spacing - PUBLISHED.carLength));
+      }
+    });
+    // The shells stand 0.2 m apart on straight track; a curve may close the inner corners by at most half of that.
+    expect(worst.gap, worst.at).toBeGreaterThan(0.1);
+    // Centres run 1.6 m outside the line they are spaced along, so the platform's own bends spread them by up to 0.1 m.
+    expect(worst.drift).toBeLessThan(0.15);
+  }, 60_000);
+
+  it.each([0, 1])("keeps moving cars on their own rails and clear of every tunnel wall on track %i", (k) => {
+    const { side } = atStop(k), solid = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const named = (name: string) => {
+      const found: THREE.Mesh[] = [];
+      built!.root.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || (o.material as THREE.Material).name !== name) return;
+        const copy = new THREE.Mesh(o.geometry, solid);
+        copy.matrixWorld.copy(o.matrixWorld);
+        found.push(copy);
+      });
+      return found;
+    };
+    const rails = named("mat.rail"), tunnel = named("mat.tunnel");
+    const hit = (meshes: THREE.Mesh[], from: THREE.Vector3, to: THREE.Vector3) => {
+      const d = to.clone().sub(from);
+      return new THREE.Raycaster(from, d.clone().normalize(), 0, d.length()).intersectObjects(meshes, false)[0]?.distance ?? Infinity;
+    };
+    sweep(k, 2, (cars, tt) => {
+      if (tt < 2 || tt > 52) return; // the drawn tunnel stops 200 m past the platform; the train starts and ends beyond it
+      for (const [i, car] of cars.entries()) {
+        const p = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(car), at = `car ${i} at ${tt} s`;
+        for (const s of [-1, 1]) expect(Math.abs(hit(rails, p(0, FLOOR - 1.04, 0), p(s * 1.5, FLOOR - 1.04, 0)) - PUBLISHED.gauge / 2), at).toBeLessThan(0.1); // a rail on each side
+        expect(Math.abs(hit(tunnel, p(0, 1.5, 0), p(-side * 3, 1.5, 0)) - 1.75), at).toBeLessThan(0.1); // its own far wall
+        for (const s of [-1, 1]) expect(hit(tunnel, p(-s * CAR.w / 2, 1.5, -CAR.len / 2), p(s * CAR.w / 2, 1.5, CAR.len / 2)), at).toBe(Infinity);
+      }
+    });
+    solid.dispose();
+  }, 60_000);
+
   it("keeps leaf bounds valid at full travel and frees train geometry with the station", () => {
     built!.update(0, 0);
     const tracks = built!.trainStatus().length, phases = built!.trainAudio().map((a) => a.tt), headway = built!.trainAudio()[0]!.headway;
