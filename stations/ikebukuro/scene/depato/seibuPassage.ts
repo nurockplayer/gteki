@@ -19,7 +19,7 @@ const BACK = 0.01, GLASS = 0.252, FACE = 0.26, TRIM = 0.285;
 /** Heights of the display opening, and half a pilaster's width along the walk. */
 const SILL = 0.66, HEAD = 2.42, PIER = 0.28;
 const WARM: V = [1, 0.945, 0.86];
-const STONE = "#efe2cd", PLASTER = "#f8f0e4", OAK = "#c1925f", BRONZE = "#6b4c34", BRASS = "#dcb36c", CREAM = "#fbf1df";
+const STONE = "#e2d8c8", PLASTER = "#efe7db", OAK = "#c3a37e", BRONZE = "#4a382c", BRASS = "#785a3f", CREAM = "#fbf1df";
 
 const linear = (hex: string): V => {
   const c = [1, 3, 5].map(i => {
@@ -88,21 +88,20 @@ function noise(u: number, v: number, px: number, py: number, seed: number) {
   const low = cell(ix, iy) * (1 - fx) + cell(ix + 1, iy) * fx, high = cell(ix, iy + 1) * (1 - fx) + cell(ix + 1, iy + 1) * fx;
   return low * (1 - fy) + high * fy;
 }
-/** Two by two polished slabs, each with its own tone and vein, and a fine joint. */
+/** Honed slabs in running bond, two courses to a tile: a fine grain, faint clouding and a hairline joint. */
 const slabs = (u: number, v: number, texel: number) => {
-  const a = Math.floor(u * 2), b = Math.floor(v * 2), s = u + a * 0.37 + b * 0.61, t = v + b * 0.23 + a * 0.43;
-  const cloud = noise(s, t, 3, 3, 1) * 0.6 + noise(s, t, 9, 9, 2) * 0.4;
-  const vein = (1 - Math.abs(2 * noise(s + cloud * 0.18, t, 4, 3, 3) - 1)) ** 12;
-  const edge = Math.min(u * 2 - a, v * 2 - b) / 2;
-  return (0.93 + 0.05 * noise(a / 2, b / 2, 2, 2, 7) + 0.05 * (cloud - 0.5) - 0.09 * vein) * (edge < texel ? 0.8 : 1);
+  const row = Math.floor(v * 2), along = u * 2 + (row % 2) / 2, slab = Math.floor(along) % 2;
+  const tone = noise((slab + 0.5) / 2, (row + 0.5) / 2, 8, 8, 7), cloud = noise(u, v, 5, 7, 1) * 0.6 + noise(u, v, 13, 17, 2) * 0.4;
+  const edge = Math.min((along - Math.floor(along)) / 2, (v * 2 - row) / 2);
+  return (0.935 + 0.04 * tone + 0.035 * (cloud - 0.5) + 0.03 * (noise(u, v, 90, 90, 3) - 0.5)) * (edge < texel ? 0.86 : 1);
 };
 const travertine = (u: number, v: number) => {
   const bed = v + 0.03 * noise(u, v, 3, 3, 4);
-  return 0.97 - 0.09 * noise(u, bed, 2, 22, 5) - 0.05 * noise(u, bed, 7, 64, 6) - (noise(u, bed, 26, 70, 8) > 0.9 ? 0.07 : 0);
+  return 0.98 - 0.05 * noise(u, bed, 2, 14, 5) - 0.03 * noise(u, bed, 7, 48, 6);
 };
 const veneer = (u: number, v: number) => {
-  const drift = u + 0.035 * noise(u, v, 3, 2, 9);
-  return 0.99 - 0.17 * noise(drift, v, 14, 1, 10) - 0.12 * noise(drift, v, 72, 3, 11);
+  const drift = u + 0.025 * noise(u, v, 3, 2, 9);
+  return 0.98 - 0.08 * noise(drift, v, 14, 1, 10) - 0.08 * noise(drift, v, 72, 3, 11);
 };
 export function seibuPassage(T: typeof import("three"), length: number, low: boolean): Three.Group {
   const bays = Math.max(1, Math.round(length / 3.7)), pitch = length / bays;
@@ -123,53 +122,52 @@ export function seibuPassage(T: typeof import("three"), length: number, low: boo
       }
     }
     let e = 0.44 + 3.2 * panel + 1.9 * spot;
-    if (n[1] < -0.5) e += 0.36 + (p[1] > 3.2 ? 0.5 * Math.exp((ax - TRAY) / 0.32) : 0);
+    if (n[1] < -0.5) e += 0.26 + (p[1] > 3.2 ? 0.36 * Math.exp((ax - TRAY) / 0.32) : 0);
     if (Math.abs(n[1]) < 0.5) e *= 1 - 0.3 * Math.exp(-p[1] / 0.12);
-    else if (n[1] > 0.5 && p[1] < 0.05) e *= 1 - 0.34 * Math.exp(-Math.max(0, 2.35 - ax) / 0.13);
     return e;
   };
   const bake = (hex: string): Paint => { const c = linear(hex); return (p, n) => tint(c, light(p, n)); };
   const plain = (hex: string, e = 1): Paint => { const c = tint(linear(hex), e); return () => c; };
-  // Floor: a pale field between brass lines and darker borders, with the panels and windows mirrored softly in the polish.
-  const polished = (hex: string, gloss: number): Paint => {
+  // Floor: honed stone inside a continuous bronze inlay. Each bay's lamp and lit windows leave a soft pool on it.
+  const honed = (hex: string, gloss: number): Paint => {
     const c = linear(hex);
-    return (p, n) => {
+    return p => {
       const ax = Math.abs(p[0]), off = Math.abs(p[2] / pitch - Math.floor(p[2] / pitch) - 0.5);
-      const mirrored = 0.17 * ramp(0.95, 0.2, ax) * ramp(0.48, 0.16, off) + 0.13 * ramp(1.2, 2.25, ax) * ramp(0.5, 0.3, off);
-      return tint(c, light(p, n) * 0.92, mirrored * gloss);
+      const pool = Math.exp(-((ax / 1.05) ** 2) - (off / 0.24) ** 2), wash = ramp(0.9, 2.1, ax) * ramp(0.5, 0.2, off);
+      const foot = 1 - 0.4 * Math.exp(-Math.max(0, 2.35 - ax) / 0.13);
+      return tint(c, (0.64 + 0.42 * pool + 0.28 * wash) * foot, (0.09 * pool + 0.07 * wash) * gloss);
     };
   };
-  const strip = (x0: number, x1: number, nx: number, paint: Paint) => {
-    const nz = bays * q(10, 5);
+  const strip = (x0: number, x1: number, nx: number, paint: Paint, nz = bays * q(8, 4)) =>
     floor.grid(nx, nz, (i, j) => [x0 + (x1 - x0) * i / nx, 0, length * j / nz], [0, 1, 0], paint);
-  };
-  strip(-1.86, 1.86, q(10, 6), polished("#ecdfcb", 1));
+  strip(-1.78, 1.78, q(10, 6), honed("#ddd2c1", 1));
   for (const s of [-1, 1]) {
-    strip(s * 1.86, s * 1.885, 1, polished(BRASS, 0.8));
-    strip(s * 1.885, s * HALF, q(3, 2), polished("#b8977a", 0.75));
+    strip(s * 1.78, s * 1.85, 1, honed(BRONZE, 0.5), bays * 4);
+    strip(s * 1.85, s * 1.87, 1, honed("#c9a677", 0.8), bays * 4);
+    strip(s * 1.87, s * HALF, q(3, 2), honed("#a89581", 0.8));
   }
-  // Ceiling: a raised plaster tray washed by its cove, side soffits, oak ribs, a luminous panel and downlights in each bay.
+  // Ceiling: a raised plaster tray washed by its cove, side soffits, oak ribs and downlights. Lamps alternate between a halo and a slim bar.
   {
     const nz = bays * q(6, 4), nx = q(10, 6), plaster = bake(PLASTER), cove = linear("#fff0d2");
     painted.grid(nx, nz, (i, j) => [TRAY * (2 * i / nx - 1), TOP, length * j / nz], [0, -1, 0], plaster);
     for (const s of [-1, 1]) {
       const along = bays * q(8, 4), across = q(4, 2);
       painted.grid(across, along, (i, j) => [s * (TRAY + (HALF - TRAY) * i / across), SOFFIT, length * j / along], [0, -1, 0], plaster);
-      painted.grid(1, 2, (i, j) => [s * TRAY, SOFFIT + (TOP - SOFFIT) * j / 2, length * i], [-s, 0, 0], (_p, _n, _i, j) => tint(cove, 0.86 + 0.32 * j));
+      painted.grid(1, 2, (i, j) => [s * TRAY, SOFFIT + (TOP - SOFFIT) * j / 2, length * i], [-s, 0, 0], (_p, _n, _i, j) => tint(cove, 0.7 + 0.26 * j));
       painted.grid(1, 1, (i, j) => [s * (TRAY + 0.028 * i), SOFFIT - 0.003, length * j], [0, -1, 0], plain(BRASS, 0.95));
       painted.grid(1, 1, (i, j) => [s * (1.16 + 0.012 * i), TOP - 0.003, length * j], [0, -1, 0], plain("#c9b596", 0.9));
       for (const end of [0, 1]) painted.grid(1, 1, (i, j) => [s * (TRAY + (HALF - TRAY) * i), SOFFIT + (TOP - SOFFIT) * j, length * end], [0, 0, end * 2 - 1], plain(PLASTER, 0.82));
     }
     const rim = q(24, 12), dots = q(10, 6);
-    const oval = (i: number, k: number, z: number, y: number): V => {
+    const oval = (i: number, k: number, z: number, y: number, wide: number): V => {
       const a = i / rim * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-      return [0.5 * k * Math.sign(c) * Math.sqrt(Math.abs(c)), y, z + 0.3 * pitch * k * Math.sign(s) * Math.sqrt(Math.abs(s))];
+      return [wide * k * Math.sign(c) * Math.sqrt(Math.abs(c)), y, z + 0.3 * pitch * k * Math.sign(s) * Math.sqrt(Math.abs(s))];
     };
     for (let b = 0; b < bays; b++) {
       const z = (b + 0.5) * pitch;
-      painted.grid(rim, 1, (i, j) => oval(i, j * 0.94, z, 3.284), [0, -1, 0], (_p, _n, _i, j) => (j ? [0.97, 0.88, 0.71] : [1, 0.97, 0.89]));
-      painted.grid(rim, 1, (i, j) => oval(i, 0.94 + 0.06 * j, z, 3.28), [0, -1, 0], plain(BRASS, 0.9));
-      painted.grid(rim, 1, (i, j) => oval(i, 1, z, 3.28 + 0.065 * j), i => { const p = oval(i, 1, 0, 0); return unit(p[0], 0, p[2]); }, plain("#e6c78f", 1.05));
+      const wide = b % 2 ? 0.075 : 0.46, inner = b % 2 ? 0 : 0.88;
+      painted.grid(rim, 1, (i, j) => oval(i, inner + (1 - inner) * j, z, 3.28, wide), [0, -1, 0], plain("#fff3dc", 1.1));
+      painted.grid(rim, 1, (i, j) => oval(i, 1, z, 3.28 + 0.065 * j, wide), i => { const p = oval(i, 1, 0, 0, wide); return unit(p[0], 0, p[2]); }, plain(BRASS, 0.9));
       for (const x of [-1.97, 1.97]) for (const along of [-0.24, 0.24]) {
         const spot = (i: number, r: number, y: number): V => [x + r * Math.cos(i / dots * Math.PI * 2), y, z + along * pitch + r * Math.sin(i / dots * Math.PI * 2)];
         painted.grid(dots, 1, (i, j) => spot(i, 0.052 * j, SOFFIT - 0.004), [0, -1, 0], (_p, _n, _i, j) => (j ? [1, 0.86, 0.62] : [1, 0.99, 0.93]));
@@ -188,7 +186,15 @@ export function seibuPassage(T: typeof import("three"), length: number, low: boo
   }
   /** One wall, worked in (depth out from the wall plane, height, z). */
   function side(s: number) {
-    const at = (d: number, y: number, z: number): V => [s * (HALF - d), y, z];
+    /** Goods are modelled small. `scaled` enlarges one about its foot, with less depth where the niche is shallow. */
+    let zoom = { k: 1, deep: 1, y: 0, z: 0 };
+    const at = (d: number, y: number, z: number): V => zoom.k === 1 ? [s * (HALF - d), y, z]
+      : [s * (HALF - Math.min(GLASS - 0.008, Math.max(BACK + 0.004, 0.128 + (d - 0.128) * zoom.deep))), zoom.y + (y - zoom.y) * zoom.k, zoom.z + (z - zoom.z) * zoom.k];
+    const scaled = (k: number, z: number, y: number, make: () => void, deep = 1.08) => {
+      zoom = { k, deep, y, z };
+      make();
+      zoom = { k: 1, deep: 1, y: 0, z: 0 };
+    };
     const dir = (d: number, y: number, z: number): V => [-s * d, y, z];
     /** A flat patch from corner `a` to `b` one way and to `c` the other. */
     const patch = (to: Sheet, a: V, b: V, c: V, n: V, nu: number, nv: number, paint: Paint) => to.grid(nu, nv, (i, j) => {
@@ -309,7 +315,7 @@ export function seibuPassage(T: typeof import("three"), length: number, low: boo
       const base = ware(pick(rand, CLOTH), y), sun = pick(rand, ["#f1c56b", "#f3e6cd", "#dd7f5a"]), w = 0.095;
       bar(0.09, 0.115, y, y + 0.27, z - w, z + w, base, false);
       patch(painted, [0.118, y + 0.02, z - w + 0.014], [0.118, y + 0.02, z + w - 0.014], [0.118, y + 0.1, z - w + 0.014], [1, 0, 0], 1, 1, ware(pick(rand, CLOTH), y - 0.1));
-      painted.grid(q(10, 6), 1, (i, j) => at(0.118, y + 0.175 + j * 0.042 * Math.sin(i / q(5, 3) * Math.PI), z + j * 0.042 * Math.cos(i / q(5, 3) * Math.PI)), dir(1, 0, 0), ware(sun, y - 0.1));
+      painted.grid(q(10, 8), 1, (i, j) => at(0.118, y + 0.175 + j * 0.042 * Math.sin(i / q(5, 4) * Math.PI), z + j * 0.042 * Math.cos(i / q(5, 4) * Math.PI)), dir(1, 0, 0), ware(sun, y - 0.1));
       ground(z, y, 0.13, 0.08);
     };
     const openBook = (z: number, y: number) => {
@@ -336,54 +342,83 @@ export function seibuPassage(T: typeof import("three"), length: number, low: boo
     /** Niche surfaces glow under the nearest light strip above them. */
     const inside = (hex: string, strips: readonly number[]): Paint => {
       const c = linear(hex);
-      return p => tint(c, 0.62 + 0.62 * strips.reduce((most, y) => (p[1] <= y + 1e-3 ? Math.max(most, Math.exp((p[1] - y) / 0.24)) : most), 0));
+      return p => tint(c, 0.5 + 0.7 * strips.reduce((most, y) => (p[1] <= y + 1e-3 ? Math.max(most, Math.exp((p[1] - y) / 0.24)) : most), 0));
     };
     const pane = (y0: number, y1: number, z0: number, z1: number) =>
-      patch(glass, [GLASS, y0, z0], [GLASS, y0, z1], [GLASS, y1, z0], [1, 0, 0], q(8, 4), q(2, 1), p =>
-        [1, 0.96, 0.88, 0.025 + 0.13 * Math.max(0, Math.sin(p[2] * 2.3 + p[1] * 1.4)) ** 3]);
-    /** Three shelves of sweets or books. Detailed pieces go in while the window's triangle share lasts. */
+      patch(glass, [GLASS, y0, z0], [GLASS, y0, z1], [GLASS, y1, z0], [1, 0, 0], q(8, 4), 1, p =>
+        [1, 0.96, 0.88, 0.015 + 0.07 * Math.max(0, Math.sin(p[2] * 2.3 + p[1] * 1.4)) ** 3]);
+    /** A framed picture in three layers of relief: a sun over two hills, with no lettering. */
+    const relief = (z: number, y0: number, y1: number, books: boolean, rand: Rand) => {
+      const w = 0.4, n = q(12, 6), round = q(16, 10), h = y1 - y0;
+      const [sky, sun, far, near] = pick<readonly [string, string, string, string]>(rand, books
+        ? [["#e6dcc6", "#c9774f", "#6f8a80", "#2f4a4d"], ["#31475a", "#ecd6a4", "#7690a0", "#d9cbb0"]]
+        : [["#f3e2d0", "#c7705a", "#dda58c", "#8a4a3c"], ["#e9ddc3", "#d99a4e", "#b9b48c", "#6f7355"]]);
+      bar(BACK, 0.04, y0 - 0.02, y1 + 0.02, z - w - 0.02, z + w + 0.02, plain(BRONZE, 1.1));
+      patch(painted, [0.042, y0, z - w], [0.042, y0, z + w], [0.042, y1, z - w], [1, 0, 0], 1, 2, (_p, _n, _i, j) => tint(linear(sky), 0.82 + 0.13 * j));
+      painted.grid(round, 1, (i, j) => at(0.05, y0 + h * 0.68 + j * 0.13 * Math.sin(i / round * Math.PI * 2), z - 0.1 + j * 0.13 * Math.cos(i / round * Math.PI * 2)), dir(1, 0, 0), plain(sun, 0.98));
+      for (const [d, hex, high, phase] of [[0.058, far, 0.46, 0.5], [0.07, near, 0.28, 2.6]] as const)
+        painted.grid(n, 1, (i, j) => at(d, y0 + j * h * (high + 0.13 * Math.sin(phase + i / n * 4)), z - w + 2 * w * i / n), dir(1, 0, 0), (_p, _n, _i, j) => tint(linear(hex), 0.74 + 0.24 * j));
+    };
+    /** A picture over a stepped plinth, between two stacks of shelves. Detailed pieces go in while the window's triangle share lasts. */
     const shelves = (z0: number, z1: number, books: boolean, rand: Rand, spare: () => number) => {
-      const levels = [1.26, SILL + 0.012, 1.84], strips = [1.24, 1.82, HEAD], a = z0 + 0.035, b = z1 - 0.035;
-      const lining = inside(books ? pick(rand, ["#7a5138", "#51645c", "#84604a"]) : pick(rand, ["#f2ddcb", "#ecd2c6", "#e6e0c6"]), strips);
-      const brass = bake(BRASS);
+      const levels = [1.26, SILL + 0.012, 1.84], a = z0 + 0.035, b = z1 - 0.035, mid = (a + b) / 2, half = 0.52;
+      const lining = inside(books ? pick(rand, ["#6a4c39", "#4b5d56", "#6d5846"]) : pick(rand, ["#a98270", "#8f8b74", "#a3796c"]), [1.24, 1.82, HEAD]);
+      const brass = bake(BRASS), board = plain(books ? OAK : "#e8dcc8", 0.9);
       bar(0, TRIM, SILL - 0.04, SILL, z0, z1, brass); bar(0, TRIM, HEAD, HEAD + 0.04, z0, z1, brass);
       bar(FACE - 0.01, TRIM, SILL, HEAD, z0, a, brass); bar(FACE - 0.01, TRIM, SILL, HEAD, b, z1, brass);
       patch(painted, [BACK, SILL, a], [BACK, SILL, b], [BACK, HEAD, a], [1, 0, 0], 2, q(12, 6), lining);
       for (const [z, f] of [[a, 1], [b, -1]] as const) patch(painted, [BACK, SILL, z], [FACE, SILL, z], [BACK, HEAD, z], [0, 0, f], 1, q(6, 3), lining);
-      patch(painted, [BACK, SILL + 0.012, a], [BACK, SILL + 0.012, b], [FACE, SILL + 0.012, a], [0, 1, 0], 1, 1, plain(books ? OAK : "#f4e8d8", 0.86));
+      patch(painted, [BACK, SILL + 0.012, a], [BACK, SILL + 0.012, b], [FACE, SILL + 0.012, a], [0, 1, 0], 1, 1, board);
       patch(painted, [BACK, HEAD - 0.004, a], [BACK, HEAD - 0.004, b], [FACE, HEAD - 0.004, a], [0, -1, 0], 1, 1, plain("#fff2d8", 1.15));
-      for (const y of [1.26, 1.84]) {
-        bar(BACK, 0.232, y - 0.016, y, a, b, plain(books ? "#b98a5c" : "#e8d3b0", 0.95));
-        patch(painted, [0.2, y - 0.018, a], [0.2, y - 0.018, b], [0.226, y - 0.018, a], [0, -1, 0], 1, 1, plain("#fff2d8", 1.2));
+      const stacks = [[a, mid - half], [mid + half, b]] as const;
+      for (const [from, to] of stacks) {
+        for (const y of [1.26, 1.84]) {
+          bar(BACK, 0.232, y - 0.018, y, from, to, board);
+          patch(painted, [0.2, y - 0.02, from], [0.2, y - 0.02, to], [0.226, y - 0.02, from], [0, -1, 0], 1, 1, plain("#fff2d8", 1.2));
+        }
+        const post = from === a ? to : from;
+        bar(BACK, 0.11, SILL, HEAD, post - 0.008, post + 0.008, plain(BRASS, 0.85), false);
       }
-      const across = Math.max(3, Math.floor((b - a) / q(0.5, 0.6))), gap = (b - a) / across;
-      const reserve = books ? q(60, 45) : q(36, 30);
-      let left = across * 3;
-      levels.forEach((y, level) => { // eye level first, so it gets the detailed pieces
+      const base = SILL + 0.012, step = base + 0.1, top = base + 0.24, tier = ware(books ? "#b7946d" : "#eadfce", base);
+      relief(mid, 1.24, 2.26, books, rand);
+      bar(0.02, 0.236, base, step, mid - 0.46, mid + 0.46, tier, false);
+      bar(0.02, 0.215, step, top, mid - 0.2, mid + 0.2, tier, false);
+      if (books) {
+        scaled(1.75, mid, top, () => cover(mid, top, rand));
+        scaled(1.05, mid - 0.335, step, () => pile(mid - 0.335, step, rand));
+        scaled(1.3, mid + 0.335, step, () => vase(mid + 0.335, step, rand));
+      } else {
+        scaled(1.75, mid, top, () => cake(mid, top, rand));
+        for (const f of [-1, 1]) scaled(1.15, mid + f * 0.335, step, () => gift(mid + f * 0.335, step, rand));
+      }
+      const across = 2, reserve = books ? q(84, 60) : q(40, 32);
+      let left = across * 6;
+      levels.forEach((y, level) => stacks.forEach(([from, to], stack) => { // eye level first, so it gets the detailed pieces
+        const gap = (to - from) / across;
         for (let i = 0; i < across; i++) {
           left--;
-          const z = a + gap * (i + 0.5), turn = (i * 2 + level * 3) % 7, fits = (cost: number) => spare() > cost + left * reserve;
+          const z = from + gap * (i + 0.5), turn = (i * 2 + stack * 4 + level * 3) % 7, fits = (cost: number) => spare() > cost + left * reserve;
+          const put = (k: number, make: () => void, deep?: number) => scaled(k, z, y, make, deep);
           if (books) {
-            if (turn === 3 && fits(q(120, 84))) vase(z, y, rand);
-            else if (turn === 1) cover(z, y, rand);
-            else if (turn === 4) pile(z, y, rand);
-            else if (turn === 6 && !level) openBook(z, y);
-            else spines(z, y, rand, Math.min(gap, 0.46));
-          } else if (turn === 0 && fits(q(248, 132))) cake(z, y, rand);
-          else if (turn === 2 && fits(q(176, 94))) macarons(z, y, rand);
-          else if (turn === 5 && fits(q(118, 70))) tart(z, y, rand);
-          else if (turn === 3 && fits(q(130, 90))) { parfait(z - 0.055, y, rand); parfait(z + 0.055, y, rand); }
-          else if (turn % 2) eclairs(z, y, rand);
-          else gift(z, y, rand);
+            if (turn === 1 || turn === 5) put(1.5, () => cover(z, y, rand));
+            else if (turn === 4) put(1.35, () => pile(z, y, rand));
+            else if (turn === 6) put(1.25, () => openBook(z, y));
+            else put(1.35, () => spines(z, y, rand, gap / 1.35));
+          } else if (turn === 0 && fits(q(248, 132))) put(1.5, () => cake(z, y, rand));
+          else if (turn === 2 && fits(q(176, 94))) put(2.3, () => macarons(z, y, rand), 2);
+          else if (turn === 5 && fits(q(118, 70))) put(1.7, () => tart(z, y, rand));
+          else if (turn === 3 && fits(q(130, 90))) put(1.9, () => { parfait(z - 0.055, y, rand); parfait(z + 0.055, y, rand); }, 1.9);
+          else if (turn === 4 && fits(q(60, 50))) put(1.45, () => eclairs(z, y, rand));
+          else put(1.6, () => gift(z, y, rand));
         }
-      });
+      }));
       pane(SILL, HEAD, a, b);
     };
     /** Three arched vitrines, one piece on a plinth in each. */
     const arches = (z0: number, z1: number, books: boolean, rand: Rand) => {
       const width = (z1 - z0) / 3, half = Math.min(0.34, width * 0.36), sill = 0.98, spring = 1.82, arc = q(14, 8);
       const face = bake(STONE), panel = books ? wood : stone, skin = books ? bake(OAK) : face;
-      const lining = inside(pick(rand, books ? ["#5b6d66", "#7a5138"] : ["#e9c9bb", "#e6d3ae", "#d3d6bd"]), [spring + half * 0.8]);
+      const lining = inside(pick(rand, books ? ["#4b5d56", "#6a4c39"] : ["#a98270", "#9c8a68", "#8f8b74"]), [spring + half * 0.8]);
       patch(panel, [FACE, SILL - 0.04, z0], [FACE, SILL - 0.04, z1], [FACE, sill, z0], [1, 0, 0], q(6, 3), 1, skin);
       for (let n = 0; n < 3; n++) {
         const left = z0 + width * n, mid = left + width / 2;
@@ -403,19 +438,19 @@ export function seibuPassage(T: typeof import("three"), length: number, low: boo
         patch(painted, [BACK, sill, mid - half], [BACK, sill, mid + half], [BACK, spring + half, mid - half], [1, 0, 0], 2, q(8, 4), lining);
         patch(painted, [BACK, sill, mid - half], [BACK, sill, mid + half], [FACE + 0.006, sill, mid - half], [0, 1, 0], 1, 1, plain("#f4e8d8", 0.9));
         const top = sill + 0.26;
-        bar(0.02, 0.24, sill, top, mid - 0.17, mid + 0.17, ware(books ? "#c8a27a" : "#f5ebdc", sill), false);
+        bar(0.02, 0.24, sill, top, mid - 0.2, mid + 0.2, ware(books ? "#b7946d" : "#eadfce", sill), false);
         ground(mid, sill, 0.27, 0.12);
-        if (n === 1) vase(mid, top, rand);
-        else if (!books) (n ? macarons : cake)(mid, top, rand);
-        else if (n) openBook(mid, top);
-        else cover(mid, pile(mid, top, rand), rand);
+        if (n === 1) scaled(1.65, mid, top, () => vase(mid, top, rand));
+        else if (!books) scaled(n ? 2.4 : 1.8, mid, top, () => (n ? macarons : cake)(mid, top, rand), n ? 2 : 1.08);
+        else if (n) scaled(1.35, mid, top, () => openBook(mid, top));
+        else scaled(1.4, mid, top, () => cover(mid, pile(mid, top, rand), rand));
         pane(sill, spring + half, mid - half, mid + half);
       }
     };
     return {
       /** Reeded oak between bays; an end one closes the wall's thickness. */
       pier(z0: number, z1: number) {
-        const reeds = Math.max(2, Math.round((z1 - z0) / q(0.093, 0.14))), arc = q(3, 2), tall = q(5, 3), w = (z1 - z0) / reeds, oak = bake(OAK);
+        const reeds = Math.max(2, Math.round((z1 - z0) / q(0.093, 0.14))), arc = q(3, 2), tall = q(5, 3), w = (z1 - z0) / reeds, oak = bake("#a98863");
         for (let r = 0; r < reeds; r++) wood.grid(arc, tall, (i, j) =>
           at(0.262 + 0.03 * Math.sin(Math.PI * i / arc), 0.13 + (SOFFIT - 0.13) * j / tall, z0 + w * (r + i / arc)),
         i => { const n = unit(0.35 + Math.sin(Math.PI * i / arc), 0, -Math.cos(Math.PI * i / arc)); return dir(n[0], n[1], n[2]); }, oak);
@@ -429,10 +464,10 @@ export function seibuPassage(T: typeof import("three"), length: number, low: boo
         // Sweets thin out and books take over along the walk; every third window is a set of arches.
         const books = (slot * 0.618034 + 0.5) % 1 <= (b + 0.5) / bays, arched = (b + (s > 0 ? 1 : 0)) % 3 === 2;
         const start = triangles(), spare = () => q(1500, 860) - (triangles() - start);
-        const dado = books ? wood : stone, frieze = books ? stone : wood, joint = plain(BRONZE, 0.7);
+        const dado = books ? wood : stone, joint = plain(BRONZE, 0.7);
         patch(painted, [0.235, 0, z0], [0.235, 0, z1], [0.235, 0.14, z0], [1, 0, 0], 1, 1, bake(BRONZE));
         patch(dado, [FACE, 0.13, z0], [FACE, 0.13, z1], [FACE, SILL - 0.04, z0], [1, 0, 0], q(8, 4), q(3, 2), bake(books ? OAK : STONE));
-        patch(frieze, [FACE, HEAD + 0.04, z0], [FACE, HEAD + 0.04, z1], [FACE, SOFFIT, z0], [1, 0, 0], q(10, 5), q(4, 2), bake(books ? STONE : OAK));
+        patch(wood, [FACE, HEAD + 0.04, z0], [FACE, HEAD + 0.04, z1], [FACE, SOFFIT, z0], [1, 0, 0], q(10, 5), q(4, 2), bake(OAK));
         for (const k of [1 / 3, 2 / 3]) for (const [y0, y1] of [[0.13, SILL - 0.04], [HEAD + 0.04, SOFFIT]] as const) {
           const z = z0 + (z1 - z0) * k;
           patch(painted, [FACE + 0.002, y0, z - 0.003], [FACE + 0.002, y0, z + 0.003], [FACE + 0.002, y1, z - 0.003], [1, 0, 0], 1, 1, joint);

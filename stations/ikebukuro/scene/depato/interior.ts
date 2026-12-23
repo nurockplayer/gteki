@@ -726,7 +726,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           cube(x+facing*0.52,l.y+0.745,z,0.014,0.35,showcaseWidth-0.16),
           ...[-1,1].map(side=>cube(x,l.y+0.745,z+side*(showcaseWidth-0.18)/2,1.04,0.35,0.014)),
         ]);
-        const glazing=basic("#e9f6f3");glazing.transparent=true;glazing.opacity=0.12;glazing.depthWrite=false;glazing.forceSinglePass=true;
+        const glazing=basic("#e9f6f3");glazing.transparent=true;glazing.opacity=sweets?0.055:0.12;glazing.depthWrite=false;glazing.forceSinglePass=true;
         group.add(new THREE.Mesh(retain(mergeGeometries(panels)),glazing));
         panels.forEach(g=>g.dispose());
       }
@@ -844,7 +844,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
             quad(backing,x-Math.sin(yaw)*offset,l.y+0.98,z-Math.cos(yaw)*offset,
               side===1?yaw:yaw+Math.PI,width,1.96);
           }
-          if(pparco)quad(directorySlot,x-Math.sin(yaw)*0.1,l.y+1.35,z-Math.cos(yaw)*0.1,yaw+Math.PI,width-0.11,height);
+          if(pparco || (link && l.floor.level==="B1"))quad(directorySlot,x-Math.sin(yaw)*0.1,l.y+1.35,z-Math.cos(yaw)*0.1,yaw+Math.PI,width-0.11,height);
         }
       };
       for (const { x, z, yaw } of l.directories) directory(x, z, yaw);
