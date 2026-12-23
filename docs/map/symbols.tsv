@@ -728,6 +728,13 @@ routeGroundCounts	function	apps/web/src/explorer/routeGroundQa.ts
 sceneMeshNear	function	apps/web/src/explorer/routeGroundQa.ts
 sceneMeshProbe	function	apps/web/src/explorer/routeGroundQa.ts
 SceneQuery	class	apps/web/src/explorer/sceneQuery.ts
+seibuBooks	function	apps/web/src/explorer/seibuBooks.ts
+seibuCollege	function	apps/web/src/explorer/seibuCollege.ts
+seibuGarage	function	apps/web/src/explorer/seibuGarage.ts
+buildSeibuRoom	function	apps/web/src/explorer/seibuInterior.ts
+disposeSeibuRoom	function	apps/web/src/explorer/seibuInterior.ts
+seibuRenderer	function	apps/web/src/explorer/seibuInterior.ts
+seibuLiving	function	apps/web/src/explorer/seibuLiving.ts
 CAST_HEADROOM_M	const	apps/web/src/explorer/shadows.ts
 CAST_RETUNE_M	const	apps/web/src/explorer/shadows.ts
 MeshShadowFlags	interface	apps/web/src/explorer/shadows.ts
@@ -844,6 +851,7 @@ forward	const	apps/web/src/explorer/storeInteriorViews.ts
 insidePolygon	function	apps/web/src/explorer/storeInteriorViews.ts
 planViewpoints	function	apps/web/src/explorer/storeInteriorViews.ts
 yawOf	const	apps/web/src/explorer/storeInteriorViews.ts
+bindStoreLook	function	apps/web/src/explorer/storeLook.ts
 musicDisplay	function	apps/web/src/explorer/storeMusic.ts
 STREET	const	apps/web/src/explorer/streetBackdrop.ts
 STREET_RESCAN_S	const	apps/web/src/explorer/streetBackdrop.ts
@@ -1206,6 +1214,11 @@ approxArea	function	apps/web/src/ui/searchPosition.ts
 drawApproxArea	function	apps/web/src/ui/searchPosition.ts
 insetView	const	apps/web/src/ui/searchPosition.ts
 mountApproxArea	function	apps/web/src/ui/searchPosition.ts
+SeibuWing	type	apps/web/src/ui/seibuAnnex.ts
+annexGuide	const	apps/web/src/ui/seibuAnnex.ts
+bookNotice	const	apps/web/src/ui/seibuAnnex.ts
+seibuLevels	function	apps/web/src/ui/seibuAnnex.ts
+wingCaption	function	apps/web/src/ui/seibuAnnex.ts
 shortStationLabel	function	apps/web/src/ui/shortStationLabel.ts
 SpawnOrigin	type	apps/web/src/ui/spawnHeading.ts
 spawnHeading	function	apps/web/src/ui/spawnHeading.ts

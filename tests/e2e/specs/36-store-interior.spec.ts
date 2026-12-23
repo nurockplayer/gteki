@@ -305,3 +305,42 @@ test("Ikebukuro upper galleries redraw each restaurant and keep service listings
   expect(await snapshot(page)).toEqual(before);
   expect(diag.get(page)!.pageErrors).toEqual([]);
 });
+
+test("Seibu Annex and the closed Book Wing stay separate from the station and each other @phone", async ({ page }, info) => {
+  await open(page, "/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1", info);
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  const before = await snapshot(page);
+  await page.locator(".central-open").click({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Shopping", exact: true }).click();
+  const seibu = page.locator('.central-picker [data-store="seibu-ikebukuro"]');
+  await seibu.locator("summary").click();
+  await seibu.locator(".cp-atlas").click();
+  await page.locator('.atlas-chip[data-level="1F"].is-directory').click({ timeout: 60_000 });
+  await expect(page.locator(".atlas-access")).toBeHidden();
+  await expect(page.locator(".atlas-inside")).toBeHidden();
+  const ready = page.locator('.atlas-interior[data-state="ready"] canvas');
+  const assertView = async (wing: string, level: string) => {
+    await expect(ready).toHaveAttribute("data-level", level, { timeout: 60_000 });
+    await expect(ready).toHaveAttribute("data-wing", wing);
+    await expect(ready).toHaveAttribute("data-triangles", /^[1-9]\d+$/);
+    await expect.poll(() => noHorizontalOverflow(page)).toBe(true);
+  };
+  await page.locator(".atlas-books").click();
+  await assertView("books", "1F");
+  await expect(page.locator(".atlas-interior-note")).toContainText("closed 4 Oct 2026");
+  await expect(page.locator(".atlas-interior-next")).toBeDisabled();
+  await page.locator(".atlas-interior-prev").click();
+  await assertView("books", "B1");
+  await page.locator('.atlas-viewpoint[data-viewpoint="display"]').click();
+  await expect(ready).toHaveAttribute("data-viewpoint", "display");
+  await page.locator(".atlas-inside-close").click();
+  await expect(page.locator(".atlas-books")).toBeFocused();
+  await page.locator(".atlas-annex").click();
+  await assertView("annex", "1F");
+  await page.locator(".atlas-interior-prev").click();
+  await assertView("annex", "B1");
+  await expect(page.locator(".atlas-interior-note")).toContainText("final day 31 Dec 2026");
+  await page.locator(".atlas-inside-close").click();
+  await expect(page.locator(".atlas-annex")).toBeFocused();
+  expect(await snapshot(page)).toEqual(before);
+});

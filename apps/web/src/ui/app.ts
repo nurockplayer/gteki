@@ -46,6 +46,7 @@ import { journalLabel, openWalkJournal, walkMilestone } from "./walkJournal.ts";
 import { spawnHeading } from "./spawnHeading.ts";
 import { StationIdentityView } from "./identityCard.ts";
 import type { RailRideDemo } from "./railRideDemo.ts";
+import type { SeibuWing } from "./seibuAnnex.ts";
 import type { AtlasGate, StoreAtlasPanel, TenantHit } from "./storeAtlasPanel.ts";
 import type { AtlasStore, AtlasText } from "../explorer/storeAtlas.ts";
 import type { LevelPlace, LevelPlaceKind, LevelRouteHint, StationLevelPanel } from "./stationLevelPanel.ts";
@@ -1401,6 +1402,8 @@ export class App {
         onRoute: (exitPoiId) => this.routeToAtlasExit(generation, exitPoiId),
         onClose: () => this.closeAtlas(),
         onRetry: () => { const live = this.liveAtlas(generation); if (live?.panel) { live.panel.setLoading(); void this.loadAtlas(generation); } },
+        onAnnex: this.explorer.previewNext && station.key === "ikebukuro"
+          ? (wing, level) => this.openAtlasInterior(generation, "seibu-ikebukuro", level, wing) : undefined,
         onInside: (storeId, level) => this.openAtlasInterior(generation, storeId, level),
         onCloseUp: () => { const sel = this.liveAtlas(generation)?.panel?.selection; if (sel?.storeId && sel.level !== null) this.selectAtlas(generation, sel.storeId, sel.level); },
         onAccess: (storeId) => void this.openAtlasAccess(generation, storeId),
@@ -1554,24 +1557,25 @@ export class App {
   }
 
   /** The full-screen illustrative interior of one floor; its dialog and renderer load on this click. */
-  private openAtlasInterior(generation: number, storeId: string, level: string): void {
+  private openAtlasInterior(generation: number, storeId: string, level: string, wing?: SeibuWing): void {
     const a = this.liveAtlas(generation);
     const store = a?.stores.find((s) => s.id === storeId);
-    if (!a || !store || a.interior || a.panel?.directoryOnly) return;
+    if (!a || !store || a.interior) return;
+    if (wing ? !this.explorer.previewNext || a.station.key !== "ikebukuro" || a.panel?.annexLevel(wing) !== level : a.panel?.directoryOnly) return;
     const slot: { close(): void } = { close: () => { if (a.interior === slot) a.interior = null; } };
     a.interior = slot;
     import("./storeInteriorDialog.ts").then(({ openStoreInterior }) => {
       if (a.interior !== slot || !this.liveAtlas(generation)) return;
       let lastReady = level;
       const view = openStoreInterior(this.root, {
-        lang: this.s.lang, stationKey: a.station.key, bundle: a.station.bundle, store, level,
+        lang: this.s.lang, stationKey: a.station.key, bundle: a.station.bundle, store, level, wing,
         onLevelReady: (ready) => { lastReady = ready; },
         onClose: (byUser) => {
           if (a.interior !== slot) return;
           a.interior = null;
           if (!this.liveAtlas(generation)) return;
-          if (byUser && lastReady !== level) a.panel?.returnFromInterior(storeId, lastReady);
-          if (byUser) a.panel?.el.querySelector<HTMLElement>(".atlas-inside")?.focus({ preventScroll: true });
+          if (byUser && !wing && lastReady !== level) a.panel?.returnFromInterior(storeId, lastReady);
+          if (byUser) a.panel?.el.querySelector<HTMLElement>(wing ? `.atlas-${wing}` : ".atlas-inside")?.focus({ preventScroll: true });
         },
       });
       slot.close = () => view.close();

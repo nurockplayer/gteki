@@ -6,6 +6,7 @@
 import type { StationBundle } from "@gteki/schema";
 import type { AtlasStore } from "../explorer/storeAtlas.ts";
 import { atlasText, icon, isExhibit, type AtlasLang } from "./storeAtlasPanel.ts";
+import { seibuLevels, wingCaption, type SeibuWing } from "./seibuAnnex.ts";
 import "./storeInteriorDialog.css";
 
 export type Viewpoint = "aisle" | "display" | "landing" | "entrance";
@@ -63,6 +64,7 @@ export interface StoreInteriorOptions {
   stationKey: string;
   bundle: StationBundle;
   store: AtlasStore;
+  wing?: SeibuWing;
   level: string;
   /** Called once when the view closes; `byUser` is false when the shell closed it (station or directory gone). */
   onClose: (byUser: boolean) => void;
@@ -93,17 +95,20 @@ let seq = 0;
 export function openStoreInterior(root: HTMLElement, opts: StoreInteriorOptions): { close(): void } {
   const t = STR[opts.lang];
   const id = `atlas-interior-${++seq}`;
-  const store = atlasText(opts.store.name, opts.lang);
+  const { wing } = opts, ja = opts.lang === "ja";
+  const store = wing === "books" ? (ja ? "旧書籍館" : "Book Wing")
+    : wing === "annex" ? (ja ? "西武別館" : "Seibu Annex") : atlasText(opts.store.name, opts.lang);
   const dialog = el("dialog", "atlas-interior");
   dialog.lang = opts.lang;
+  if (wing) dialog.dataset.wing = wing;
   dialog.setAttribute("aria-label", t.label(store, opts.level));
   dialog.setAttribute("aria-describedby", `${id}-note`);
 
   let stage = el("div", "atlas-interior-stage");
   const bar = el("header", "atlas-interior-bar");
   const name = el("h2", "atlas-interior-store", store);
-  // Only the elevation-sorted 3D plates belong here. A directory may also have an annex with the same levels.
-  const floors = opts.store.floors;
+  // Never cross into a namesake floor in a different building.
+  const floors = wing ? seibuLevels(opts.store, wing) : opts.store.floors;
   let index = floors.findIndex((floor) => floor.level === opts.level);
   const levels = el("div", "atlas-interior-levels");
   levels.setAttribute("role", "group");
@@ -157,7 +162,7 @@ export function openStoreInterior(root: HTMLElement, opts: StoreInteriorOptions)
     level.classList.toggle("is-exhibit", ex);
     level.replaceChildren(current(), ...(ex ? [el("span", "sr-only", ` ${t.exhibitTag}`)] : []));
     dialog.setAttribute("aria-label", `${t.label(store, current())}${ex ? ` · ${t.exhibit}` : ""}`);
-    noteShort.textContent = ex ? t.exhibit : t.note;
+    noteShort.textContent = wing ? wingCaption(wing, current(), opts.lang) : ex ? t.exhibit : t.note;
     noteLong.textContent = ` ${ex ? t.exhibitLong : t.noteLong}`;
     note.title = ex ? t.exhibitLong : t.noteLong;
     for (const [b, delta, describe, path] of [
@@ -198,7 +203,8 @@ export function openStoreInterior(root: HTMLElement, opts: StoreInteriorOptions)
 
   const renderViews = (list: readonly Viewpoint[], active: Viewpoint | undefined) => {
     views.replaceChildren(...list.map((v) => {
-      const b = button("atlas-viewpoint", t.view[v]);
+      const title = v === "aisle" ? (ja ? "全景" : "Overview") : (ja ? "近景" : "Detail");
+      const b = button("atlas-viewpoint", wing ? title : t.view[v]);
       b.dataset.viewpoint = v;
       b.setAttribute("aria-pressed", String(v === active));
       b.addEventListener("click", () => {
@@ -235,7 +241,8 @@ export function openStoreInterior(root: HTMLElement, opts: StoreInteriorOptions)
     const c = (ctrl = new AbortController());
     setState("loading");
     try {
-      const mount = await (opts.load ?? loadRenderer)();
+      const mount = opts.load ? await opts.load() : wing
+        ? (await import("../explorer/seibuInterior.ts")).seibuRenderer(wing) : await loadRenderer();
       if (c.signal.aborted) return;
       const h = await mount(fresh, opts.stationKey, opts.bundle, opts.store.id, floor.level, c.signal);
       if (c.signal.aborted) { h.dispose(); return; }
