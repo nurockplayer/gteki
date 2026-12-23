@@ -85,11 +85,18 @@ describe('stationLinks', () => {
     expect(links[0].high[1]).toBeCloseTo(height(STEPS - 1), 3);
   });
 
-  it('stands further out when an unwelded floor seam is next to the nearest standing point', () => {
-    // The seam at x = -0.3 has no gap, but station-ground needs shared vertices under the whole footprint.
+  it('uses the nearer landing where two floor edges meet without matching endpoints', () => {
     const { links } = run(partsOf([lower(0, -0.3), sheet('floor', [-0.3, 0], [-1, 1], 0), ...stairs, upper()]));
     expect(links).toHaveLength(1);
+    expectAt(links[0].low, [-0.35, 0, 0]);
+  });
+
+  it('stands further out when only the stair assembly supports the end of the approach', () => {
+    // Fitments can support a checked stair crossing, but never a free-standing foot.
+    const { links } = run(partsOf([lower(0, -0.3), sheet('fitment', [-0.3, 0], [-1, 1], 0), ...stairs, upper()]));
+    expect(links).toHaveLength(1);
     expectAt(links[0].low, [-0.6, 0, 0]);
+    expectRejected([lower(0, -0.3), ...stairs, upper()], /unsupported at the lower landing/);
   });
 
   it.each<[string, Quad[]]>([

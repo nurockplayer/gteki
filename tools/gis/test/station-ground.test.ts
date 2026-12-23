@@ -114,6 +114,124 @@ describe.each<{ frame: string; origin: Vec }>([
     expectBlockedBetween(step, [-0.8, 0, 0], [0.8, 0.12, 0]);
   });
 
+  it('crosses a seam whose two sides are divided at different points', () => {
+    for (const flip of [false, true]) {
+      const scene = world(origin,
+        sheet('floor', [-3, 0], [-3, 3], 0, flip),
+        sheet('floor', [0, 3], [-3, 0.5]), sheet('floor', [0, 3], [0.5, 3], 0, true));
+      expectAt(scene.stand(0, 0, 0.5), [0, 0, 0.5]);
+      expectAt(scene.move([-0.8, 0, 0.5], 1.6, 0), [0.8, 0, 0.5]);
+      expectAt(scene.move([0.8, 0, 0.5], -1.6, 0), [-0.8, 0, 0.5]);
+      expectAt(scene.move([0, 0, -0.5], 0, 1.8), [0, 0, 1.3]);
+    }
+    const staggered = world(origin,
+      sheet('floor', [-3, 0], [-3, -0.25]), sheet('floor', [-3, 0], [-0.25, 3]),
+      sheet('floor', [0, 3], [-3, 0.25]), sheet('floor', [0, 3], [0.25, 3]));
+    expectAt(staggered.move([-0.8, 0, -0.5], 1.6, 1), [0.8, 0, 0.5]);
+    expectAt(staggered.move([0.8, 0, 0.5], -1.6, -1), [-0.8, 0, -0.5]);
+  });
+
+  it('crosses a divided seam that is diagonal in plan and sloped', () => {
+    // u runs along the seam and v across it, on a 3-4-5 basis whose corners are exact in float32.
+    const tile = ([u0, u1]: Range, [v0, v1]: Range): Quad => ({
+      kind: 'floor', flip: false,
+      corners: ([[u0, v0], [u0, v1], [u1, v1], [u1, v0]] as const)
+        .map(([u, v]): Vec => [3 * u - 4 * v, 0.25 * u, 4 * u + 3 * v]),
+    });
+    const scene = world(origin, tile([-1, 1], [-0.5, 0]), tile([-1, 0], [0, 0.5]), tile([0, 1], [0, 0.5]));
+    expectAt(scene.stand(0, 0, 0), [0, 0, 0]);
+    expectAt(scene.move([0.8, 0, -0.6], -1.6, 1.2), [-0.8, 0, 0.6]);
+    expectAt(scene.move([-0.8, 0, 0.6], 1.6, -1.2), [0.8, 0, -0.6]);
+  });
+
+  it('crosses only the opposed part of a divided seam', () => {
+    const scene = world(origin, sheet('floor', [-3, 0], [-3, 3]),
+      sheet('floor', [0, 3], [-3, -0.5]), sheet('floor', [0, 3], [0.5, 3]));
+    expectAt(scene.move([-0.8, 0, 1.5], 1.6, 0), [0.8, 0, 1.5]);
+    expectAt(scene.move([-0.8, 0, -1.5], 1.6, 0), [0.8, 0, -1.5]);
+    expectBlockedBetween(scene, [-0.8, 0, 0.6], [0.8, 0, 0.8]);
+    expect(scene.stand(0, 0, 0.65)).toBeNull();
+    expect(scene.stand(-0.1, 0, 0)).toBeNull();
+  });
+
+  it('crosses a divided seam where level floors overlap, but not past their common edge', () => {
+    const long = sheet('floor', [-3, 0], [-3, 3]);
+    const tiles = [sheet('floor', [0, 3], [-3, 0.5]), sheet('floor', [0, 3], [0.5, 3])];
+    for (const extra of [sheet('floor', [0, 3], [-1, 1]), sheet('floor', [-3, 0], [-1, 1])]) {
+      const scene = world(origin, long, ...tiles, extra);
+      expectAt(scene.move([-0.8, 0, 0], 1.6, 0), [0.8, 0, 0]);
+      expectAt(scene.move([0.8, 0, 0], -1.6, 0), [-0.8, 0, 0]);
+    }
+    // Both floors lie on the same side of the seam.
+    const sameSide = world(origin, long, sheet('floor', [-2, 0], [-1, 1]));
+    expect(sameSide.stand(0, 0, 0)).toBeNull();
+    expect(sameSide.move([-0.8, 0, 0], 0.8, 0)).toBeNull();
+  });
+
+  /** The same quad divided along its other diagonal. */
+  const recut = (quad: Quad): Quad => ({ ...quad, corners: [...quad.corners.slice(1), quad.corners[0]!] });
+  /** Two differently divided floors that overlap for x in -0.5..0.5 and share no edge. */
+  const overlap = (height: number | ((x: number) => number) = 0) => [
+    sheet('floor', [-3, 0.5], [-3, 3], height), recut(sheet('floor', [-0.5, 3], [-2.5, 2.5], height, true))];
+
+  it('crosses partly overlapping level floors in any direction', () => {
+    const scene = world(origin, ...overlap());
+    for (const [x, z] of [[0, 0], [0.5, 0.25], [-0.5, -1]] as const) expectAt(scene.stand(x, 0, z), [x, 0, z]);
+    for (const [x, z] of [[0.8, 0], [0.7, 0.7], [0.6, -0.75], [0, 0.9]] as const) {
+      expectAt(scene.move([-x, 0, -z], 2 * x, 2 * z), [x, 0, z]);
+      expectAt(scene.move([x, 0, z], -2 * x, -2 * z), [-x, 0, -z]);
+    }
+    // Past z = 2.5 only the first floor remains, so its edge at x = 0.5 is an outer edge again.
+    expect(scene.move([0, 0, 2.7], 0.8, 0)).toBeNull();
+    expect(scene.stand(0.4, 0, 2.4)).toBeNull();
+    expect(scene.stand(2.9, 0, 0)).toBeNull();
+  });
+
+  it('crosses overlapping level floors turned against each other', () => {
+    // A 5 m square on a 3-4-5 basis, laid over the end of a straight floor.
+    const turned: Quad = { kind: 'floor', flip: false, corners: [[0, 0, -3], [-3, 0, 1], [1, 0, 4], [4, 0, 0]] };
+    const scene = world(origin, sheet('floor', [-4, 0], [-3, 3]), turned);
+    // Each end is on one of the floors only.
+    expectAt(scene.move([-1.4, 0, -1.5], 1.8, 0), [0.4, 0, -1.5]);
+    expectAt(scene.move([0.4, 0, -1.5], -1.8, 0), [-1.4, 0, -1.5]);
+    // Nearer the turned corner at 0, -3 the body leaves the straight floor beside it.
+    expect(scene.move([-1.4, 0, -2.6], 1.8, 0)).toBeNull();
+  });
+
+  it('never joins overlapping floors that are sloped or at other heights', () => {
+    expectBlockedBetween(world(origin, ...overlap((x) => 0.125 * x)), [-0.8, -0.1, 0], [0.8, 0.1, 0]);
+    const [first, second] = [sheet('floor', [-3, 0.5], [-3, 3]), sheet('floor', [-0.5, 3], [-3, 3], 0.005)];
+    expectBlockedBetween(world(origin, first, second), [-0.8, 0, 0], [0.8, 0.005, 0]);
+  });
+
+  it.each(BLOCKERS)('keeps clearance from a %s over overlapping level floors', (kind) => {
+    for (const heights of [[0, 2.5], [0.1, 0.2], [1.5, 1.65]] as Range[]) {
+      expectBlockedBetween(world(origin, ...overlap(), panel(kind, 0, [-3, 3], heights)), [-0.8, 0, 0], [0.8, 0, 0]);
+    }
+    expectBlockedBetween(world(origin, ...overlap(), sheet(kind, [-0.1, 0.1], [-3, 3], 1.5)), [-0.8, 0, 0], [0.8, 0, 0]);
+    expectAt(world(origin, ...overlap(), sheet(kind, [-3, 3], [-3, 3], 2.25)).move([-0.8, 0, 0], 1.6, 0), [0.8, 0, 0]);
+  });
+
+  it('is blocked by a higher floor over overlapping level floors', () => {
+    for (const y of [0.05, 1]) {
+      const scene = world(origin, ...overlap(), sheet('floor', [-0.1, 0.1], [-3, 3], y));
+      expectBlockedBetween(scene, [-0.8, 0, 0], [0.8, 0, 0]);
+    }
+  });
+
+  it('keeps clearance and grade limits at a divided seam', () => {
+    const tiles = (height: (x: number) => number = () => 0) => [sheet('floor', [-3, 0], [-3, 3], (x) => height(x)),
+      sheet('floor', [0, 3], [-3, 0.5], (x) => height(x)), sheet('floor', [0, 3], [0.5, 3], (x) => height(x))];
+    for (const x of [0, 0.4]) {
+      expectBlockedBetween(world(origin, ...tiles(), panel('wall', x, [-3, 3], [0, 2.5])), [-0.8, 0, 0.5], [0.8, 0, 0.5]);
+    }
+    expectBlockedBetween(world(origin, ...tiles(), sheet('ceiling', [0.2, 0.4], [-3, 3], 1.5)), [-0.8, 0, 0.5], [0.8, 0, 0.5]);
+    expectAt(world(origin, ...tiles((x) => Math.max(0, 0.125 * x))).move([-0.8, 0, 0.5], 1.6, 0), [0.8, 0.1, 0.5]);
+    const steep = world(origin, ...tiles((x) => Math.max(0, 0.5 * x)));
+    expectAt(steep.stand(-0.8, 0, 0.5), [-0.8, 0, 0.5]);
+    expect(steep.move([-0.8, 0, 0.5], 1.6, 0)).toBeNull();
+  });
+
   it('keeps stacked levels apart', () => {
     const scene = world(origin, floor(), floor(-4), panel('wall', 0.5, [-3, 3], [-4, -1]));
     expectAt(scene.stand(0, 0, 0), [0, 0, 0]);
@@ -224,6 +342,67 @@ describe('stationGround input geometry', () => {
     const ground = stationGround([]);
     expect(ground.stand([0, 0, 0])).toBeNull();
     expect(ground.move([0, 0, 0], 1, 0)).toBeNull();
+  });
+
+  /** One long floor edge at x = 0 facing two tiles that meet at z = 0.5. */
+  const divided = (edit: (corner: Vec, tile: number) => Vec) => stationGround([
+    sheet('floor', [-3, 0], [-3, 3]), sheet('floor', [0, 3], [-3, 0.5]), sheet('floor', [0, 3], [0.5, 3]),
+  ].map((quad, tile) => part({ ...quad, corners: quad.corners.map((corner) => edit(corner, tile)) })));
+
+  it('crosses a divided seam rotated off the axes, within float32 rounding', () => {
+    const cos = Math.cos(0.4), sin = Math.sin(0.4);
+    const turn = ([x, y, z]: Vec): Vec => [x * cos - z * sin, y, x * sin + z * cos];
+    const [from, to] = [turn([-0.8, 0, 0.5]), turn([0.8, 0, 0.5])];
+    expectAt(divided(turn).move(from, to[0] - from[0], to[2] - from[2]), to);
+  });
+
+  it('reports divided seams apart from whole ones', () => {
+    // Whole seams: three quad diagonals and the edge between the two tiles.
+    expect(divided((corner) => corner).stats).toMatchObject({
+      floorTriangles: 6, floorSeams: 4, openFloorEdges: 10, partialSeamEdges: 3, closedSeamEdges: 3,
+    });
+  });
+
+  it.each<{ defect: string; edit: (corner: Vec, tile: number) => Vec }>([
+    { defect: 'a 0.1 mm slit', edit: ([x, y, z], tile) => [tile && x === 0 ? 1e-4 : x, y, z] },
+    { defect: 'a 0.1 mm step', edit: ([x, y, z], tile) => [x, tile ? 1e-4 : y, z] },
+    { defect: 'a middle vertex 0.1 mm off the line', edit: ([x, y, z], tile) => [tile && x === 0 && z === 0.5 ? 1e-4 : x, y, z] },
+    { defect: 'a 0.1 mm gap between the tiles', edit: ([x, y, z], tile) => [x, y, tile === 2 && z === 0.5 ? 0.5001 : z] },
+  ])('blocks a divided seam with $defect', ({ edit }) => {
+    const ground = divided(edit);
+    expect(ground.stand([-0.8, 0, 0.5])).not.toBeNull();
+    expect(ground.move([-0.8, 0, 0.5], 1.6, 0)).toBeNull();
+    expect(ground.move([0.8, 0, 0.5], -1.6, 0)).toBeNull();
+  });
+
+  it('crosses a divided seam whose tiles overlap by 0.1 mm', () => {
+    const ground = divided(([x, y, z], tile) => [x, y, tile === 2 && z === 0.5 ? 0.4999 : z]);
+    expectAt(ground.move([-0.8, 0, 0.5], 1.6, 0), [0.8, 0, 0.5]);
+    expectAt(ground.move([0.8, 0, 0.5], -1.6, 0), [-0.8, 0, 0.5]);
+  });
+
+  it('finds a 0.1 mm slit or pinhole that overlapping level floors leave bare', () => {
+    const sides = [sheet('floor', [-3, 0], [-3, 3]), sheet('floor', [1e-4, 3], [-3, 3])];
+    const before = sheet('floor', [-1, 1], [-3, 0]), after = sheet('floor', [-1, 1], [1e-4, 3]);
+    const slit = stationGround([...sides, before].map((quad) => part(quad)));
+    const pinhole = stationGround([...sides, before, after].map((quad) => part(quad)));
+    for (const ground of [slit, pinhole]) {
+      expectAt(ground.move([-0.8, 0, -1], 1.6, 0), [0.8, 0, -1]);
+      for (const z of [0, 0.2, -0.2]) {
+        expect(ground.stand([0.05, 0, z])).toBeNull();
+        expect(ground.move([-0.8, 0, z], 1.6, 0)).toBeNull();
+        expect(ground.move([0.8, 0, z], -1.6, 0)).toBeNull();
+      }
+    }
+    expect(slit.move([-0.8, 0, 1], 1.6, 0)).toBeNull();
+    expectAt(pinhole.move([-0.8, 0, 1], 1.6, 0), [0.8, 0, 1]);
+  });
+
+  it.each([1e-4, -1e-4])('does not bridge a gap with a floor %d m off its height', (y) => {
+    const scene = (height: number) => stationGround([sheet('floor', [-3, -0.1], [-3, 3]), sheet('floor', [0.1, 3], [-3, 3]),
+      sheet('floor', [-0.5, 0.5], [-3, 3], height)].map((quad) => part(quad)));
+    expectAt(scene(0).move([-0.8, 0, 0], 1.6, 0), [0.8, 0, 0]);
+    expect(scene(y).move([-0.8, 0, 0], 1.6, 0)).toBeNull();
   });
 
   const wall = part(panel('wall', 2.5, [-3, 3], [0, 2]));

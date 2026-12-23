@@ -46,6 +46,7 @@ it("inspects a broken passage separately and walks a generated stair up and down
   expect(preview.hidden).toBe(true);
   const gap = analysis.reach.breaks[0];
   expect(focus).toHaveBeenCalledWith(gap.a, gap.b);
+  expect(head.querySelector("section small").textContent).toContain(`未接続区画 #1（${gap.targetSamples} 点）`);
   choose(0);
   expect(preview.hidden).toBe(false);
   let pending, time = 0;

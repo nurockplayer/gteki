@@ -7,6 +7,7 @@ import { Vector3 } from "three";
 export function diagnostics({ analysis, head, ui, focus, reset, tryFlight }) {
   const { flights, links, rejected, reach } = analysis;
   const origin = (i, count) => i < count ? "起点側" : "別区画";
+  const fmt = n => n.toLocaleString("ja-JP");
   const categories = [
     ["両端を確認した階段", links.map((link, i) => ({
       a: link.low, b: link.high, link,
@@ -21,7 +22,12 @@ export function diagnostics({ analysis, head, ui, focus, reset, tryFlight }) {
         : reason.startsWith("unsupported") ? "足元の支持不足" : "段の並びが不規則";
       return { a: treads[0], b: treads.at(-1), reason: issue };
     })],
-    ["通路の切れ目候補", reach.breaks.map(({a, b}, i) => ({ a, b, reason: origin(i, reach.fromStart.breaks) })), reach.totals.breaks],
+    ["通路の切れ目候補", reach.breaks.map(({a, b, target, targetSamples}, i) => {
+      const area = origin(i, reach.fromStart.breaks);
+      const detail = target === null ? "同じ区画内に迂回路あり"
+        : target ? `B は未接続区画 #${target}（${fmt(targetSamples)} 点）` : "";
+      return { a, b, reason: [area, detail].filter(Boolean).join(" · ") };
+    }), reach.totals.breaks],
     ["行き止まり候補", reach.deadEnds.map((a, i) => ({ a, reason: origin(i, reach.fromStart.deadEnds) })), reach.totals.deadEnds],
     ["起点と未接続の区画", reach.isolated.map(a => ({ a })), reach.totals.isolated],
   ];
@@ -43,7 +49,6 @@ export function diagnostics({ analysis, head, ui, focus, reset, tryFlight }) {
   const [prev, next, preview] = details.querySelectorAll("button");
   const count = details.querySelector("output");
   const note = details.querySelector("small");
-  const fmt = n => n.toLocaleString("ja-JP");
   details.querySelector("p").textContent = `${fmt(reach.reachable)} / ${fmt(reach.samples)} 点　·　${fmt(reach.components)} 区画`;
   categories.forEach(([title, rows, total = rows.length], i) => {
     const option = new Option(`${title}　${fmt(total)}${total > rows.length ? "（一部）" : ""}`, String(i));

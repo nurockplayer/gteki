@@ -69,6 +69,21 @@ it('separates rooms at a solid wall without listing the wall as a break', () => 
   expect(report.totals.walledGaps).toBeGreaterThan(0);
 });
 
+it('prioritises distinct target rooms by sample count before repeated gaps and detours', () => {
+  const parts = [tiles([0, 3, 3.2, 8, 8.2, 14], [0, 12], 0, x => x !== 3 && x !== 8)];
+  const report = reach(parts, [6, 0, 6]);
+  expect(report.isolatedSamples).toEqual([72, 36]);
+  expect(report.fromStart).toMatchObject({ targets: 2, targetSamples: 108 });
+  expect(report.fromStart.breaks).toBeGreaterThan(2);
+  expect(report.breaks.slice(0, 2).map(g => [g.target, g.targetSamples])).toEqual([[1, 72], [2, 36]]);
+  expect(reach(parts, null).fromStart).toMatchObject({ targets: 0, targetSamples: 0 });
+
+  const detour = reach([tiles([0, 5, 5.2, 10], [0, 10, 14], 0, (x, z) => x !== 5 || z === 10)], [2, 0, 2]);
+  expect(detour.breaks.length).toBeGreaterThan(0);
+  expect(detour.breaks.every(g => g.target === null && !g.targetSamples)).toBe(true);
+  expect(detour.fromStart.targets).toBe(0);
+});
+
 it('finds a door that lies beside the lattice centre line', () => {
   // The body clears this door only for z between 2.62 and 3.08; the sample rows run at 2.5 and 3.5.
   const report = reach([tiles(range(10), range(6)), wall(5, 0, 2.4), wall(5, 3.3, 6)], [2, 0, 3]);
@@ -127,4 +142,72 @@ it('reaches nothing without a usable spawn', () => {
     });
     expect(reach(parts, spawn).isolated).toHaveLength(1);
   }
+});
+
+/** Walk every repair both ways on a fresh index, standing at each waypoint. */
+function replay(parts: Part[], { repairs }: ReturnType<typeof reach>) {
+  const ground = stationGround(parts);
+  for (const { path } of repairs) {
+    for (const point of path) expect(ground.stand(point)![1]).toBeCloseTo(point[1], 6);
+    for (let i = 1; i < path.length; i++) {
+      for (const [p, q] of [[path[i - 1], path[i]], [path[i], path[i - 1]]]) {
+        expect(ground.move(p, q[0] - p[0], q[2] - p[2])![1]).toBeCloseTo(q[1], 2);
+      }
+    }
+  }
+}
+
+it('repairs a door between the lattice lanes with a bent path, without adding samples', () => {
+  // The body clears this door only for z between 2.55 and 2.80; the lanes run at 2.5 and 2.83.
+  const parts = [tiles(range(10), range(6)), wall(5, 0, 2.33), wall(5, 3.02, 6)];
+  const report = reach(parts, [2, 0, 3]);
+  expect(report).toMatchObject({ ...all(60), isolated: [], breaks: [] });
+  expect(report.repairs).toHaveLength(1);
+  expect(report.repairs[0].sizes).toEqual([30, 31]);
+  expect(report.repairs[0].path.length).toBeGreaterThan(2);
+  replay(parts, report);
+  expect(reach(parts, [2, 0, 3])).toEqual(report);
+});
+
+it('repairs a diagonal passage between two rooms that only meet at a corner', () => {
+  const lines = [0, 1, 2, 3, 4, 4.65, 5, 5.35, 6, 7, 8, 9, 10], middle = (v: number) => v >= 4.65 && v < 5.35;
+  const parts = [tiles(lines, lines, 0, (x, z) => x < 5 === z < 5 || (middle(x) && middle(z)))];
+  const report = reach(parts, null);
+  expect(report).toMatchObject({ samples: 50, components: 1 });
+  expect(report.repairs).toHaveLength(1);
+  expect(report.repairs[0].sizes).toEqual([25, 25]);
+  expect(report.repairs[0].path.flat().map(v => Math.round(v * 100) / 100)).toEqual([4.5, 0, 4.5, 5.5, 0, 5.5]);
+  replay(parts, report);
+});
+
+it('reports each merge of a chain of offset doors with the sizes before any repair', () => {
+  const parts = [
+    tiles(range(10), range(6)), wall(5, 0, 2.33), wall(5, 3.02, 6), wall(6, 0, 3.33), wall(6, 4.02, 6),
+  ];
+  const report = reach(parts, [2, 0, 3]);
+  expect(report).toMatchObject(all(60));
+  expect(report.repairs.map(({ sizes }) => sizes).sort((p, q) => p[1] - q[1])).toEqual([[6, 24], [6, 31]]);
+  replay(parts, report);
+});
+
+it.each([[4, 1], [1, 2]])('prioritises a large hall through a vestibule (start width %i, vestibule %i)', (start, width) => {
+  const door = (x: number) => [wall(x, 0, 2.33), wall(x, 3.02, 6)];
+  const far = [tiles(range(12), range(6)), ...door(6)];
+  for (const part of far) for (let i = 1; i < part.positions.length; i += 3) part.positions[i] += 5;
+  const length = start + width + 12;
+  // Keep the exact spawn out of sight of the doorway, so its initial
+  // attachment cannot connect the first two rooms before the repair pass.
+  const report = reach([tiles(range(length), range(6)), ...door(start), ...door(start + width), ...far], [0.5, 0, 0.5]);
+  expect(report.reachable).toBe(length * 6 + 1);
+  expect(report.repairs).toHaveLength(3);
+  expect(report.repairs[2].sizes).toEqual([36, 36]);
+});
+
+it.each<[string, Part[]]>([
+  ['a door narrower than the body', [tiles(range(10), range(6)), wall(5, 0, 2.46), wall(5, 2.86, 6)]],
+  ['a solid wall', [tiles(range(10), range(6)), wall(5, 0, 6)]],
+  ['a narrow floor gap', [tiles(range(5), range(6)), tiles([5.05, 6, 7, 8, 9, 10], range(6))]],
+  ['a step', [tiles(range(5), range(6)), tiles([5, 6, 7, 8, 9, 10], range(6), 0.1)]],
+])('never repairs across %s', (_, parts) => {
+  expect(reach(parts, [2, 0, 3])).toMatchObject({ components: 2, reachable: 31, repairs: [] });
 });
