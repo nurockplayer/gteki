@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import * as THREE from "three";
+import { metroScale, railCentre, railHead } from "./ikebukuroMetroScale.ts";
 
 // Only the display facts and representative island sizes from data/rail/metro-*.json.
 // Local -X / +X are presentation slots. Neither the centreline nor the doors are surveyed.
@@ -429,6 +430,7 @@ const heads = {
 /** Standalone local space, y up, deck at 0, look along -Z from (0, 1.58, 0). */
 export function buildMetroIsland(code: Code) {
   const line = islands[code], length = line.length, end = length / 2;
+  const { first, cars, pitch, doors } = metroScale[code], rail = railCentre(code);
   const root = new THREE.Group();
   root.name = "ikebukuro-metro-" + code;
   const posts: number[] = [];
@@ -458,6 +460,19 @@ export function buildMetroIsland(code: Code) {
       root.add(face);
     }
   };
+  // M25 opens at the doors of its own train and nowhere else. The long islands keep an
+  // even row, which every door of their 20 m cars meets. The enamel between two openings,
+  // or out to a closed end panel, never runs more than 3.9 m without a post.
+  const openings = code === "M25"
+    ? Array.from({ length: cars }, (_, i) => doors.map(d => first - pitch * (cars - 1 - i) + d)).flat()
+    : Array.from({ length: length / 5 - 1 }, (_, i) => 5 * (i + 1) - end);
+  const edges = [1.1 - end, ...openings.flatMap(z => [z - 1.1, z + 1.1]), end - 1.1];
+  const pockets: { z: number; w: number }[] = [];
+  for (let i = 0; i < edges.length; i += 2) {
+    const from = edges[i]!, run = edges[i + 1]! - from, count = Math.ceil(run / 3.95), w = run / count;
+    for (let j = 0; j < count; j++) pockets.push({ z: from + w * (j + 0.5), w });
+  }
+
   box(0, -0.53, 0, 8, 1.05, length, 0x494e54);
   surface("metro-deck", paving(code), 8, length, 1, length / bay, [0], 0);
   surface("metro-tactile", warningTiles(), 0.44, length, 1, Math.round(length / 0.44), [-3.04, 3.04], 0.032);
@@ -486,10 +501,10 @@ export function buildMetroIsland(code: Code) {
       box(s * 5.8, -0.85, z, 2.64, 0.142, 0.232, 0x676260);
     }
     for (const sign of sides) {
-      const x = s * 5.8 + sign * 0.625;
+      const x = s * 5.8 + sign * rail;
       box(x, -0.762, 0, 0.183, 0.04, length, 0x493e3a);
       box(x, -0.687, 0, 0.065, 0.119, length, 0x865d49);
-      metal(x, -0.61, 0, 0.101, 0.046, length, 0xd5d9d8);
+      metal(x, -0.61, 0, railHead, 0.046, length, 0xd5d9d8);
       metal(x - s * 0.043, -0.59, 0, 0.014, 0.013, length, 0xf5eee4);
     }
     box(s * 7.53, 1.83, 0, 0.16, 0.248, length, line.band);
@@ -518,20 +533,21 @@ export function buildMetroIsland(code: Code) {
     ] as const) conduits.put(s * x, y, 0, r, length, r, color);
 
     const face = direction[s < 0 ? 0 : 1];
-    for (let z = -end + 2.5; z < end; z += 5) {
+    for (const { z, w } of pockets) {
       // Enamel door pocket, kick plate, dark reveal and brushed lid.
-      box(s * 3.81, 0.643, z, 0.25, 1.22, 2.8, porcelain);
-      box(s * 3.67, 0.141, z, 0.043, 0.21, 2.8, 0x53616d);
-      metal(s * 3.673, 0.27, z, 0.032, 0.037, 2.8, nickel);
-      box(s * 3.676, 1.07, z, 0.027, 0.112, 2.8, line.band);
-      metal(s * 3.81, 1.25, z, 0.32, 0.073, 2.84, nickel);
-      box(s * 3.67, 1.187, z, 0.05, 0.041, 2.81, frame);
-      lit(s * 3.64, 1.187, z + 1.16, 0.02, 0.025, 0.24, 0xffbb5c);
+      box(s * 3.81, 0.643, z, 0.25, 1.22, w, porcelain);
+      box(s * 3.67, 0.141, z, 0.043, 0.21, w, 0x53616d);
+      metal(s * 3.673, 0.27, z, 0.032, 0.037, w, nickel);
+      box(s * 3.676, 1.07, z, 0.027, 0.112, w, line.band);
+      metal(s * 3.81, 1.25, z, 0.32, 0.073, w + 0.04, nickel);
+      box(s * 3.67, 1.187, z, 0.05, 0.041, w + 0.01, frame);
+      lit(s * 3.64, 1.187, z + w / 2 - 0.24, 0.02, 0.025, 0.24, 0xffbb5c);
       print.put(face, s * 3.678, 0.652, z, 1.94, 0.526, -s, 0);
       for (const d of sides) {
-        metal(s * 3.803, 0.65, z + 1.377 * d, 0.295, 1.213, 0.064, 0x82919b);
+        metal(s * 3.803, 0.65, z + d * (w / 2 - 0.023), 0.295, 1.213, 0.064, 0x82919b);
       }
-
+    }
+    for (let z = -end + 2.5; z < end; z += 5) {
       // The two narrow fluorescent rows share one luminous batch. Their light
       // is also picked up by the two bands of warm and cool floor reflections.
       metal(s * 1.76, 3.27, z, 0.348, 0.125, 4.69, head.housing);
@@ -542,15 +558,15 @@ export function buildMetroIsland(code: Code) {
       box(s * 7.27, 3.36, z, 0.41, 0.14, 3.38, frame);
       lit(s * 7.29, 3.267, z, 0.26, 0.065, 3.25, 0xcceeff);
     }
-    for (let z = -end + 5; z < end; z += 5) {
+    for (const z of openings) {
       glass.put(s * 3.82, 0.68, z, 0.045, 0.977, 2.2, 0xffffff);
       metal(s * 3.82, 0.127, z, 0.099, 0.178, 2.2, 0x88939b);
       metal(s * 3.82, 1.153, z, 0.125, 0.073, 2.2, nickel);
       box(s * 3.82, 0.942, z, 0.057, 0.066, 2.2, line.band);
       box(s * 3.82, 0.647, z, 0.111, 1.118, 0.082, frame);
       metal(s * 3.757, 0.647, z, 0.018, 1.092, 0.02, nickel);
-      metal(s * 7.387, 1.83, z + 2.5, 0.211, 3.02, 0.123, line.steel);
     }
+    for (let z = -end + 7.5; z < end; z += 5) metal(s * 7.387, 1.83, z, 0.211, 3.02, 0.123, line.steel);
     for (const d of sides) box(s * 3.81, 0.64, (end - 0.55) * d, 0.25, 1.22, 1.1, line.steel);
   }
 
