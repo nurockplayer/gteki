@@ -54,7 +54,8 @@ describe("station geometry lifetime", () => {
     // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column: +4,226 B (17,458,086 -> 17,462,312).
     // Real door/window apertures, cabin and leaf attributes add 334,944 B across the two trains.
     // The two B6 sightlines retire 51 pieces of doubled cladding (-204 triangles).
-    expect(result.bytes).toBe(17782976);
+    // 2026-12-24 JST: eased E27 guide lines and the second track's missing south end: +291,556 B (17,782,976 -> 18,074,532).
+    expect(result.bytes).toBe(18074532);
     // #49 retains two clipped render-only shell batches: +217,498 B and +5,055 triangles
     // after #316 stopped letting surfaces below the runs suppress the shell.
     // #789 updates the expected buffers for the repaired display heights; the
@@ -73,7 +74,8 @@ describe("station geometry lifetime", () => {
     // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column. tachi-run: retired 66744, retained 0, live 128 (previous hash e8fb584a…).
     // 2026-12-24 JST: 16.5 m car spacing and 1435 mm rail gauge move train, screen door, door threshold and rail vertices;
     // bytes and live count stay unchanged (previous hash 2f5d4a56…). scene-digest.json records which materials changed.
-    expect(result.geometryHash).toBe("f531f3813e36bc4086e39452dfec8764a155d9e630b9428f06dd0fe587bf8b15");
+    // 2026-12-24 JST: the guide lines above change the rails, track bed, tunnel and lamps past the platform ends (previous hash f531f381…).
+    expect(result.geometryHash).toBe("cd0b1208bdaa9d771f1dc9dccd76d5dc738484cbd6d39376d98b55b25f0e5514");
   }, 60_000);
 
   // #968: no closure defined inside assembleScene is reachable from the returned scene, so its scope (the
