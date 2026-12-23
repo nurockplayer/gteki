@@ -132,6 +132,22 @@ describe('stationLinks', () => {
     expectRejected([lower(), ...stairs, upper(), barrier], /^blocked at tread [4-6]$/);
   });
 
+  it('passes an obstacle on the centreline of a broad flight only where two lines side by side are clear', () => {
+    const climb = (...barriers: Range[]) => run(partsOf([lower(), ...steps.map((i) => tread(i, [-2, 2])), upper(),
+      ...barriers.map((z) => across('wall', 1.6, z, [0, 4]))]), [{ ...flightAt(HOME), width: 4 }]);
+    const { links, rejected } = climb([-1.4, 0.8]);
+    expect(rejected).toEqual([]);
+    expect(links).toHaveLength(1);
+    expectAt(links[0].low, [-0.35, 0, 1.25]);
+    expectAt(links[0].high, [END + 0.35, height(STEPS), 1.25]);
+    // A clear centreline stays in use.
+    expectAt(climb([0.5, 2]).links[0].low, [-0.35, 0, 0]);
+    // From side to side, and with a slot that only one line fits.
+    for (const barriers of [[[-2, 2]], [[-1.4, 0.8], [1.5, 2]]] as Range[][]) {
+      expect(climb(...barriers)).toEqual({ links: [], rejected: [{ flight: 0, reason: 'blocked at tread 5' }] });
+    }
+  });
+
   it('rejects a door between the standing point and the first step', () => {
     expectRejected([lower(), ...stairs, upper(), across('door', -0.1, [-0.6, 0.6], [0, 2])], /^blocked at the lower landing$/);
   });
