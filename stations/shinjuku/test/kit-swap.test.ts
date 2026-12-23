@@ -98,15 +98,20 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // 2026-12-17 JST: the instanced car interiors, frames, leaves and bogie skirts
 // change the scene materials and nodes (+334,944 B). Removing 204 B6 wall
 // triangles behind the PSDs recovers 14,280 B. All explorer lists are identical.
+// 2026-12-24 JST: the E27 trains use the published 16.5 m car spacing, the rails the 1435 mm gauge, and the guide lines
+// past the platform ends are eased, with the second track's missing south end drawn. Measured on 86a77832 and 007391ad
+// (low tier, kit off): of 173 nodes only the 8 car groups moved and 15 meshes changed attributes, so geometryDigest
+// (e9441fbe…), nodesDigest (774460d1…) and bytes (17,784,104 -> 18,075,660) below are updated; appearance, textures,
+// meshes, explorer lists and every count are unchanged.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "e9441fbe06512c8171d227ace05d8cc48c61b97b334f21b4bd246dbd5ed0a916",
+    "geometryDigest": "fcd5b4444c7a86302b78bce73827722593dfb34f69932a2441d4abbac1738a6c",
     "appearanceDigest": "d72ba8cac649be79f0772582dbcdd598721dd1cafd95d6532dbfac93d93d8666",
     // The root records the unpaid lift riding line separately from its stationary cabin centre.
-    "nodesDigest": "774460d15751dfc1a04d64c6b8dcce4a43340cf84e861c6e363b680cf882601e",
+    "nodesDigest": "ae86f8380bad3c6d9cc2654a56e68b8ea48fa36d4ee32a1796484d97f0893d98",
     "texturesDigest": "9824c75d2760c49c757c363ecf984f7efb727cb7b76a84514ceb56e46b331313",
     "meshes": 108,
-    "bytes": 17784104
+    "bytes": 18075660
   },
   "lists": {
     "listsDigest": "cee8120173e644191a5bc909ccc28e048a13a5faa79152d85dfa1f0c069d826e",
