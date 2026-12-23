@@ -172,6 +172,17 @@ jobs:
                 matrix.group == 'ikebukuro-central-desktop-3' && '3/3' || '1/3' }}
         run: pnpm exec playwright test specs/42-ikebukuro-central.spec.ts --project="$CENTRAL_PROJECT" --fully-parallel --shard="$CENTRAL_SHARD" --trace=off
 
+      # Continue past the boarding prompt. Exercise each leg on its own runner.
+      - name: Board JR at Central 2 and walk on in Shinjuku
+        if: matrix.group == 'ikebukuro-central-desktop-3' || matrix.group == 'ikebukuro-central-phone-2'
+        timeout-minutes: 7
+        working-directory: tests/e2e
+        env:
+          GTEKI_ROOT: ${{ github.workspace }}
+          RIDE_PROJECT: ${{ matrix.group == 'ikebukuro-central-phone-2' && 'phone-chromium' || 'desktop-chromium' }}
+          RIDE_FACE: ${{ matrix.group == 'ikebukuro-central-phone-2' && '6' || '1' }}
+        run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "Central 2 walk to platform $RIDE_FACE," --trace=off
+
       - name: Upload Ikebukuro evidence
         if: startsWith(matrix.group, 'ikebukuro-') && !cancelled()
         uses: actions/upload-artifact@v4

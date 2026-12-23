@@ -346,7 +346,6 @@ export function buildJrTrains(ctx: SceneContext, trains: readonly JrTrain[], dec
   const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "jr-trains";
-  mesh.userData.astraSkin = false; // Retain the RGBA window opacity when the global RGB skin runs.
   // Opaque bodies share this transparent draw, so it must come before the station's other glass and glows.
   mesh.renderOrder = -1;
   mesh.raycast = () => {};
