@@ -29967,41 +29967,6 @@
    }
   },
   {
-   "id": "tenant-ikb-seibuhonten-books-sanseido-1f",
-   "poiId": "shop-ikb-seibu-honten",
-   "names": [
-    {
-     "lang": "ja",
-     "text": "BOOKS SANSEIDO"
-    }
-   ],
-   "aliases": [
-    {
-     "lang": "ja",
-     "text": "三省堂書店"
-    }
-   ],
-   "floorLabel": [
-    {
-     "lang": "ja",
-     "text": "別館・書籍館 1F"
-    }
-   ],
-   "category": [
-    {
-     "lang": "ja",
-     "text": "サービス・その他"
-    }
-   ],
-   "evidence": {
-    "sourceIds": [
-     "sogo-seibu-ikebukuro-annex-2026-10"
-    ],
-    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
-    "checkedDate": "2026-10-27"
-   }
-  },
-  {
    "id": "tenant-ikb-seibuhonten-bvlgarifragrance",
    "poiId": "shop-ikb-seibu-honten",
    "names": [
@@ -40649,6 +40614,496 @@
     ],
     "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
     "checkedDate": "2026-10-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-calvin-klein",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "CALVIN KLEIN"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "カルバン・クライン"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-kate-spade-new-york",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "KATE SPADE NEW YORK"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "ケイト・スペード ニューヨーク"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-coach",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "COACH"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "コーチ"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-cole-haan",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "COLE HAAN"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "コール ハーン"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-theory",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "THEORY"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "セオリー"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-charmy",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "CHARMY"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "チャーミー"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-tommy-hilfiger",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "TOMMY HILFIGER"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "トミー ヒルフィガー"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-four-nines",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "999.9 ［FOUR NINES］"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "フォーナインズ"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-bonaventura",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "BONAVENTURA"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "ボナベンチュラ"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-ponte-vecchio",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "PONTE VECCHIO"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "ポンテヴェキオ"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-paul-smith",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "PAUL SMITH"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "ポール・スミス"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-lacoste",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "LACOSTE"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "ラコステ"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-lesportsac",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "LESPORTSAC"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "レスポートサック"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
+   }
+  },
+  {
+   "id": "tenant-ikb-seibuhonten-vendome-aoyama",
+   "poiId": "shop-ikb-seibu-honten",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "VENDOME AOYAMA"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja",
+     "text": "ヴァンドーム青山"
+    }
+   ],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "7F"
+    }
+   ],
+   "category": [
+    {
+     "lang": "ja",
+     "text": "ファッション"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "sogo-seibu-ikebukuro-floorguide-2026-10"
+    ],
+    "method": "facts-only tenant directory listing (OD-34), UNVERIFIED",
+    "checkedDate": "2026-11-27"
    }
   },
   {
