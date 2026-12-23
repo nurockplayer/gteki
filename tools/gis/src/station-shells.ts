@@ -4,7 +4,7 @@
 /** Measured LOD1 building shells around one station-build model: spatial context only, never walkable or routable. */
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, rename, rm, unlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { Document, NodeIO } from '@gltf-transform/core';
@@ -19,6 +19,8 @@ interface ShellSource { file: string; source: string; license: string; credit: s
 interface StationReport {
   schema: string; id: string;
   frame: { crs: string; origin: [number, number, number]; gltfAxes: string[]; units: string };
+  source: string; member: string; sourceSha256: string; license: string; credit: string;
+  navigation_use: string; geometry_status: string;
   model: { file: string; sha256: string };
 }
 interface Shell { positions: number[]; normals: number[]; indices: number[] }
@@ -39,7 +41,14 @@ export async function readStationReport(dir: string): Promise<StationReport> {
     throw new Error('Unsupported station frame ' + JSON.stringify(report.frame));
   }
   assertAxis([lat, lon, 0]);
-  if (report.model?.sha256 !== await sha256(join(dir, 'station.glb'))) throw new Error('station.glb does not match the SHA-256 in its report');
+  const glb = await readFile(join(dir, 'station.glb'));
+  if (report.model?.sha256 !== createHash('sha256').update(glb).digest('hex')) throw new Error('station.glb does not match the SHA-256 in its report');
+  // station-build writes these fields into both files. The digest covers the model only, so an edited report could move or relabel it.
+  const { source, member, sourceSha256, license, credit, navigation_use, geometry_status, frame } = report;
+  const embedded = (await new NodeIO().readBinary(glb)).getRoot().getExtras();
+  if (!isDeepStrictEqual(embedded, { source, member, sourceSha256, license, credit, navigation_use, geometry_status, frame })) {
+    throw new Error('station.glb does not embed the frame and provenance in its report: ' + JSON.stringify(embedded));
+  }
   return report;
 }
 
