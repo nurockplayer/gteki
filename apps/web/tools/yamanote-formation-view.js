@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 //
-// Offline viewer for the reference train of yamanote-formation.mjs. The host page sets
-// window.FORMATION = { receipt, data } with `data` the base64 GLB, whose cars are the children of "formation".
+// Offline viewer for the reference trains of yamanote-formation.mjs and train-formation.mjs. The host page sets
+// window.FORMATION = { receipt, data, words } with `data` the base64 GLB, whose cars are the children of "formation".
+// `words` is what the page says: { label, heading, note, rows: [term, text][], captions: [whole train, car 1, ...] }.
+// The Yamanote page has none. Its own words below stand in, and its build drops the choice.
 import { Box3, Color, DirectionalLight, HemisphereLight, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -10,6 +12,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 const PAPER = "#f4eedf";
 const FOV = 30;
 const DEGREE = Math.PI / 180;
+const words = window.FORMATION.words;
 
 const CSS = `
 html,body{margin:0;height:100%;overflow:hidden;background:${PAPER}}
@@ -89,7 +92,7 @@ function buildInterface({ published, sources, lengths }) {
   document.head.append(el("style", "", CSS));
   const canvas = el("canvas");
   canvas.tabIndex = 0;
-  canvas.setAttribute("aria-label", "E235系 11両編成の立体図。ドラッグで回転、二本指または右ドラッグで移動、ホイールまたはピンチで拡大縮小");
+  canvas.setAttribute("aria-label", words ? words.label : "E235系 11両編成の立体図。ドラッグで回転、二本指または右ドラッグで移動、ホイールまたはピンチで拡大縮小");
   const status = el("p", "fv-status", "車両モデルを読み込んでいます…");
   status.setAttribute("role", "status");
   const caption = el("p", "fv-caption");
@@ -99,7 +102,7 @@ function buildInterface({ published, sources, lengths }) {
   cars.setAttribute("aria-label", "表示する車両");
 
   const facts = el("dl", "");
-  for (const [term, text] of [
+  for (const [term, text] of words ? words.rows : [
     ["公表値", `車体長 中間車 ${metres(size.bodyLengthIntermediate)}・先頭車 ${metres(size.bodyLengthCab)}、車体幅 ${metres(size.bodyWidth)}、軌間 ${metres(size.gauge)}（レールの内側）、1両の公称長 ${size.nominalCarLength} m、${size.cars}両、ドア 片側${size.doorsPerSide}か所`],
     ["計算値", `編成の公称長 ${lengths.nominal} m、車体の端から端まで ${metres(lengths.bodyEnvelope)}`],
     ["図示用", "レール上面からの高さ、台車と車輪、両開きのドアと窓の位置と大きさ、屋根と床下の機器、先頭部、車両の間隔、線路、塗装。10号車も、ほかの中間車と同じ車体で近似しています。"],
@@ -118,8 +121,8 @@ function buildInterface({ published, sources, lengths }) {
     el("span", "touch", "ドラッグで回転・ピンチで拡大・二本指で移動"));
   const stage = el("div", "fv-stage", canvas, hint, status);
   document.body.append(el("main", "fv",
-    el("header", "", el("h1", "", "山手線 E235系0番台 11両編成"), el("p", "fv-note",
-      "縮尺の参考モデルです。車体の長さと幅、軌間は公表値で、高さや台車、ドアと窓の位置、屋根、先頭部は図示用です。駅での停車位置や経路案内には使えません。")),
+    el("header", "", el("h1", "", words ? words.heading : "山手線 E235系0番台 11両編成"), el("p", "fv-note",
+      words ? words.note : "縮尺の参考モデルです。車体の長さと幅、軌間は公表値で、高さや台車、ドアと窓の位置、屋根、先頭部は図示用です。駅での停車位置や経路案内には使えません。")),
     stage, el("footer", "", caption, cars, el("details", "fv-facts", el("summary", "", "寸法と根拠"), facts), credit)));
   return { canvas, status, caption, cars, stage };
 }
@@ -206,7 +209,7 @@ async function start({ receipt, data }, { canvas, status, caption, cars, stage }
     train.forEach((car, i) => { car.visible = !n || i + 1 === n; });
     buttons.forEach((node, i) => node.setAttribute("aria-pressed", String(i === n)));
     const car = receipt.cars[n - 1];
-    caption.replaceChildren(el("strong", "", car ? `${n}号車` : "編成全体"), car
+    caption.replaceChildren(el("strong", "", car ? `${n}号車` : "編成全体"), words ? words.captions[n] : car
       ? `${car.type === "cab" ? "先頭車" : "中間車"}・車体長 ${metres(car.bodyLength)}・片側${receipt.published.find(({ id }) => id === "doorsPerSide").value}ドア`
       : `公称長 ${receipt.lengths.nominal} m・車体の端から端まで ${metres(receipt.lengths.bodyEnvelope)}`);
     frame();
