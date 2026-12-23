@@ -72,7 +72,7 @@ openings and unmatched seams can stop movement on a visually continuous floor.
 Open **接続を調べる** to review a location in plan. Select a category and use the arrows
 to step through observations. A and B mark the actual ends of a flight or a failed
 crossing. **階段下から試す** starts a separate preview on the lower landing. Use
-**階段を上る** or **階段を下りる** beside a checked landing to cross along the centreline.
+**階段を上る** or **階段を下りる** beside a checked landing to cross along the checked line.
 This can show a flight even if it is disconnected from the default start.
 
 The report stores the following under `walk.analysis`, in the same GLB metre frame.
@@ -81,7 +81,10 @@ The report stores the following under `walk.analysis`, in the same GLB metre fra
   and fitment meshes. Irregular or curved stairs and ramps represented without steps
   may be missed. Repeated steps alone cannot distinguish stairs from escalators.
 - `links` indexes flights with two standable floor landings and a supported, clear
-  corridor between them. `rejected` records the first failed check per other flight.
+  corridor between them. The corridor follows the centreline. If that fails on a broad
+  flight, parallel lines 0.25 m apart within its width get the same check, nearest first.
+  One is used only if the next line out on that side is clear too. `low` and `high` lie on
+  the line used. `rejected` records the first failed centreline check per other flight.
   Height is a measured elevation, never an inferred storey number.
 - `reach` samples one point per metre cell per level where possible, plus the
   starting point and stair ends. Horizontal edges require reversible swept movement.
