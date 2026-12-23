@@ -287,7 +287,7 @@ it("counts the preview leg's distance down in place, back up on rewind, and not 
     const hud = app as unknown as {
       explorer: Explorer;
       ui: { hud: HTMLElement; live: { announce(text: string): void } };
-      s: { instructions: Instruction[]; activeInstruction: number };
+      s: { lang: string; instructions: Instruction[]; activeInstruction: number };
       guidePace: { totalM: number; spans: [] };
       guideStarts: number[];
       guideS: number;
@@ -299,6 +299,7 @@ it("counts the preview leg's distance down in place, back up on rewind, and not 
     // The card swaps in its compact button only while connected.
     mounted = hud.ui.hud;
     document.body.append(mounted);
+    hud.s.lang = "en";
     // Ikebukuro Exit 35 → Sunshine 60: "~306 m" stated, drawn from 85 m to 374 m of the guide, then a right turn.
     hud.s.instructions = [
       { kind: "start", stepIndexes: [], distanceM: 0, vertical: null, toFloorId: "B1", text: "Start" },

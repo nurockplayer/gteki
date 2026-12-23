@@ -11,7 +11,7 @@ function boot(search: string) {
   const props: Record<string, string> = {};
   const style = { setProperty(key: string, value: string) { props[key] = value; } };
   const documentElement = { dataset, style, lang: "" };
-  new Function("location", "navigator", "document", script)({ search }, { language: "ja-JP" }, { documentElement });
+  new Function("location", "navigator", "document", script)({ search }, { language: "en-US" }, { documentElement });
   return {
     platform: dataset.platform === "1", poster: dataset.coldOpen === "1", lang: documentElement.lang,
     station: dataset.coldStation, desktopPoster: props["--boot-desktop"], phonePoster: props["--boot-phone"],
@@ -20,23 +20,19 @@ function boot(search: string) {
 
 describe("home entry", () => {
   it.each(["", "?lang=en", "?lang=ja", "?utm_source=news&utm_medium=x", "?gclid=1", "?fbclid=2&lang=en"])(
-    "%s opens the Explorer on the Shinjuku landing", (search) => {
-      expect(boot(search)).toMatchObject({ platform: false, poster: true });
+    "%s opens the Explorer on the Ikebukuro landing", (search) => {
+      expect(boot(search)).toMatchObject({ platform: false, poster: true, station: "ikebukuro" });
     });
 
-  it.each(["?station=shinjuku", "?next=1", "?station=shinjuku&lang=en"])("%s keeps the Shinjuku poster", (search) => {
-    expect(boot(search)).toMatchObject({ platform: false, poster: true });
-  });
-
-  it.each(["", "?station=shinjuku", "?next=1"])("%s uses a Shinjuku poster, never the Ikebukuro one", (search) => {
+  it.each(["?station=shinjuku", "?station=shinjuku&next=1", "?station=shinjuku&lang=en", "?open=world"])("%s uses a Shinjuku poster, never the Ikebukuro one", (search) => {
     const entry = boot(search);
-    expect(entry.station).toBe("shinjuku");
+    expect(entry).toMatchObject({ platform: false, poster: true, station: "shinjuku" });
     expect(entry.desktopPoster).toMatch(/cold-open\/poster-(?!ikebukuro)/);
     expect(entry.phonePoster).toMatch(/cold-open\/poster-(?!ikebukuro)/);
   });
 
   // Bare Ikebukuro and jump=central are the same Central 2 Gate landing with the Ikebukuro poster.
-  it.each(["?station=ikebukuro", "?station=ikebukuro&jump=central", "?station=ikebukuro&lang=en", "?station=ikebukuro&next=1"])(
+  it.each(["", "?next=1", "?station=ikebukuro", "?station=ikebukuro&jump=central", "?station=ikebukuro&lang=en", "?station=ikebukuro&next=1"])(
     "%s opens the Ikebukuro Central landing with its own poster", (search) => {
       const entry = boot(search);
       expect(entry).toMatchObject({ platform: false, poster: true, station: "ikebukuro" });

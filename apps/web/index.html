@@ -6,17 +6,14 @@
     <meta name="theme-color" content="#0b1018" />
     <script>
       const params = new URLSearchParams(location.search);
-      const lang = params.get("lang");
-      document.documentElement.lang = lang === "ja" || lang === "en"
-        ? lang : navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en";
+      document.documentElement.lang = params.get("lang") === "en" ? "en" : "ja";
       // Home, language and tracking-only links open the real station Explorer; only an explicit
       // play= or tour= link opens the rally. Station, route and explorer links keep their own starting pose.
       const platform = !["from", "to", "open", "jump"].some(key => params.has(key)) &&
         (params.has("play") || params.has("tour"));
       if (platform) document.documentElement.dataset.platform = "1";
-      // The Explorer's own landings: Shinjuku's B1 Oedo gate unless a route or search was asked for, and Ikebukuro's
-      // Central 2 Gate on jump=central or a plain station link (no jump, no open). Deep links keep their own pose.
-      const station = params.get("station") ?? "shinjuku";
+      // Match landingFor before the app loads so the poster shows the arrival station.
+      const station = params.get("station") ?? (params.get("open") === "world" || params.has("look") ? "shinjuku" : "ikebukuro");
       const coldStation = platform || params.get("jump") === "e27" || params.get("open") === "search" || params.has("from") || params.has("to") ? null
         : station === "shinjuku" ? "shinjuku"
         : station === "ikebukuro" && (params.get("jump") === "central" || (!params.has("jump") && !params.has("open"))) ? "ikebukuro"
@@ -75,8 +72,8 @@
   <body>
     <div id="cold-open-poster">
       <div class="boot-brand logo">GTEki</div>
-      <div class="boot-title">新宿</div>
-      <div class="boot-sub">都営大江戸線</div>
+      <div class="boot-title">池袋</div>
+      <div class="boot-sub">中央2改札</div>
       <div class="boot-track" role="progressbar" aria-label="読み込み中…" aria-valuemin="0" aria-valuemax="100" aria-valuenow="4"><div class="boot-fill"></div></div>
       <div class="boot-status">読み込み中…</div>
     </div>

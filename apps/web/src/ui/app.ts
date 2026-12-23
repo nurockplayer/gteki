@@ -492,7 +492,7 @@ export class App {
       matchMedia("(max-width: 600px)").addEventListener("change", () => this.renderStationSelect());
       matchMedia("(max-width: 720px)").addEventListener("change", () => this.positionSearchFilters());
     }
-    const wanted = params.get("station") ?? (this.coldOpen ? "shinjuku" : null);
+    const wanted = params.get("station") ?? this.coldStation;
     const entry = this.s.entries.find((e) => e.key === wanted) ?? this.s.entries.find((e) => !e.synthetic) ?? this.s.entries[0]!;
     const from = params.get("from");
     const to = params.get("to");
@@ -547,6 +547,9 @@ export class App {
     layer.append(hudIcon("layers"), layerLabel, knob);
     this.ui.langBtn.addEventListener("click", () => {
       this.s.lang = this.s.lang === "ja" ? "en" : "ja";
+      const url = new URL(location.href);
+      url.searchParams.set("lang", this.s.lang);
+      history.replaceState(history.state, "", url);
       this.renderStationSelect();
       this.ui.minimap.setLang(this.s.lang);
       this.layoutText();

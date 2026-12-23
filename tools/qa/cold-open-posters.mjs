@@ -20,7 +20,7 @@ const serverName = `gteki-posters-${process.pid}`;
 // Each actual cold landing (the URLs the Explorer links to) and the gate its opening shot must stand at:
 // Shinjuku's B1 Toei Oedo gate 1 (COLD_OPEN_PAIRS), Ikebukuro's JR Central 2 Gate. A frame anywhere else is rejected.
 const landings = [
-  { station: "shinjuku", prefix: "poster-", root: "shinjuku-e27", query: {},
+  { station: "shinjuku", prefix: "poster-", root: "shinjuku-e27", query: { station: "shinjuku" },
     gate: { poiIds: ["poi:gate:1"], floorId: "toei-nwd-m1" } },
   { station: "ikebukuro", prefix: "poster-ikebukuro-", root: "ikebukuro", query: { station: "ikebukuro", jump: "central" },
     gate: { poiIds: ["jr-central-gate-2"], floorId: "b1" } },

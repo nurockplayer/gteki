@@ -66,7 +66,7 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   }
   frame = undefined;
   const start = Date.now();
-  await page.goto(reelMode === "next" ? "/?next=1&qaTimeBand=morning" : "/?qaTimeBand=morning", { waitUntil: "commit" });
+  await page.goto(reelMode === "next" ? "/?station=shinjuku&next=1&qaTimeBand=morning" : "/?station=shinjuku&qaTimeBand=morning", { waitUntil: "commit" });
   const committed = Date.now();
   frameDeadline = committed + 1000;
   await page.waitForTimeout(Math.max(0, frameDeadline - Date.now()));
@@ -256,7 +256,7 @@ test("guided walk @phone", async ({ page }, info) => {
   page.on("response", response => { if (response.status() >= 400 && failedRequests.size < 20) failedRequests.add(`${response.status()} ${response.url()}`); });
   const out = outDir(info.project.name); fs.mkdirSync(out, { recursive: true });
   await page.addInitScript(PROBE_SCRIPT);
-  await page.goto(reelMode === "next" ? "/?next=1&qaTimeBand=morning&qaSceneQuery=1" : "/?qaTimeBand=morning&qaSceneQuery=1");
+  await page.goto(reelMode === "next" ? "/?station=shinjuku&next=1&qaTimeBand=morning&qaSceneQuery=1" : "/?station=shinjuku&qaTimeBand=morning&qaSceneQuery=1");
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready" && (window as any).__gteki.route()?.ok, null, { timeout: 120_000, polling: 250 });
   const timeBand = new URL(page.url()).searchParams.get("qaTimeBand");
   expect(timeBand).toBe("morning");

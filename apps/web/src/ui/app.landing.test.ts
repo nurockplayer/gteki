@@ -366,8 +366,8 @@ describe("first-screen HUD", () => {
   });
 
   it.each([
-    ["ja", "/?lang=ja", "新宿", "池袋", "JR・百貨店 3D (プレビュー)", "百貨店フロア", "百貨店"],
-    ["en", "/?lang=en", "Shinjuku", "Ikebukuro", "JR & stores · Preview", "Store floors", "Stores"],
+    ["ja", "/?station=shinjuku&lang=ja", "新宿", "池袋", "JR・百貨店 3D (プレビュー)", "百貨店フロア", "百貨店"],
+    ["en", "/?station=shinjuku&lang=en", "Shinjuku", "Ikebukuro", "JR & stores · Preview", "Store floors", "Stores"],
   ] as const)("offers both station landings and the preview layer in %s", (lang, url, shinjuku, ikebukuro, layer, storeLabel, storeShort) => {
     const { root } = mount(url, "shinjuku", lang);
     const links = [...root.querySelectorAll<HTMLAnchorElement>(".topbar .station-switch a.station-switch-link")];

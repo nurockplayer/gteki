@@ -5,11 +5,13 @@ const q = (search: string) => new URLSearchParams(search);
 
 describe("first-screen landings", () => {
   it.each([
-    ["", "shinjuku"],
-    ["?lang=en", "shinjuku"],
-    ["?utm_source=x&gclid=1", "shinjuku"],
+    ["", "ikebukuro"],
+    ["?lang=en", "ikebukuro"],
+    ["?utm_source=x&gclid=1", "ikebukuro"],
     ["?station=shinjuku", "shinjuku"],
-    ["?next=1", "shinjuku"],
+    ["?open=world", "shinjuku"],
+    ["?look=night", "shinjuku"],
+    ["?next=1", "ikebukuro"],
     ["?station=ikebukuro&jump=central", "ikebukuro"],
     ["?station=ikebukuro&next=1&jump=central&lang=en", "ikebukuro"],
     // A fresh bare Ikebukuro visit lands at Central 2 like jump=central, in the preview too.

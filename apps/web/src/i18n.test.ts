@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { coverageText, strings } from "./i18n.ts";
+import { coverageText, initialLang, strings } from "./i18n.ts";
 import type { Lang } from "./i18n.ts";
 
 vi.mock("./explorer/explorer.ts", () => ({ Explorer: class {} }));
@@ -16,7 +16,7 @@ function paths(o: unknown, prefix = ""): string[] {
 describe("i18n", () => {
   it.each(["en", "ja"] as const)("updates HUD buttons loaded in %s after a runtime language switch", (lang) => {
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-    history.replaceState(null, "", `?lang=${lang}`);
+    history.replaceState(null, "", lang === "ja" ? "/?station=ikebukuro" : "/?station=ikebukuro&lang=en");
     const root = document.createElement("div");
     document.body.append(root);
     const app = new App(root);
@@ -55,6 +55,8 @@ describe("i18n", () => {
       root.querySelector<HTMLButtonElement>(".lang")!.click();
       const switched = lang === "en" ? "ja" : "en";
       expectLabels(switched, true);
+      expect(initialLang()).toBe(switched);
+      expect(new URL(location.href).searchParams.get("station")).toBe("ikebukuro");
       expect(buttons().slice(0, 2).every((b) => b.classList.contains("on"))).toBe(true);
       toggle();
       expectLabels(switched, false);
@@ -63,6 +65,7 @@ describe("i18n", () => {
       expect(explorer.frameAll).toHaveBeenCalledOnce();
       root.querySelector<HTMLButtonElement>(".lang")!.click();
       expectLabels(lang, false);
+      expect(initialLang()).toBe(lang);
     } finally {
       app.dispose();
       root.remove();

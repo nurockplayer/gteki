@@ -74,7 +74,7 @@ async function assertStationExitRoute(page: Page, key: StationKey, exit: string)
 
 const cases: { name: string; url: string; key: StationKey; store: RegExp; level: string; exit: string }[] = [
   { name: "Ikebukuro Tobu B1", url: "/?station=ikebukuro&jump=central&lang=ja", key: "ikebukuro", store: /tobu/i, level: "B1", exit: "exit-18" },
-  { name: "Shinjuku Takashimaya 14F", url: "/?lang=ja", key: "shinjuku", store: /takashimaya/i, level: "14F", exit: "poi:exit:4" },
+  { name: "Shinjuku Takashimaya 14F", url: "/?station=shinjuku&lang=ja", key: "shinjuku", store: /takashimaya/i, level: "14F", exit: "poi:exit:4" },
 ];
 
 for (const c of cases)
