@@ -6,7 +6,7 @@ import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Box3, Vector3 } from "three";
 import { centralStart, planSeibuWalk, seibuAnnex, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
 import { westStops } from "./centralWest.ts";
-import { Exit35Walk } from "./exit35Walk.ts";
+import type { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { R } from "../explorer/geometry.ts";
 import { configureOpeningShot, OPENING_SHOTS } from "../explorer/followCamera.ts";
@@ -355,6 +355,7 @@ export class App {
   private coldStation: LandingStation | null = null;
   private shopRowApproach: Omit<Instruction, "text"> | undefined;
   private seibuGuide = false;
+  private exitGuide?: typeof Exit35Walk;
   private exitWalk: Exit35Walk | null = null;
   private bootValue = 0;
   private bootWalkAt: number | null = null;
@@ -1070,8 +1071,14 @@ export class App {
     const names = this.identityView.showCard(entry.identity, entry.label, this.s.lang);
     this.ui.live.announce(`${names.ja} ${names.kana} ${names.en} · ${this.t.loading}`);
     try {
-      const loaded = await entry.load(this.explorer.previewNext, this.explorer.requestedLook);
+      // Keep the Central 2 guide out of the Shinjuku opening. Load it alongside
+      // Ikebukuro so its buttons are synchronous as soon as the station is ready.
+      const [loaded, guide] = await Promise.all([
+        entry.load(this.explorer.previewNext, this.explorer.requestedLook),
+        entry.key === "ikebukuro" ? import("./exit35Walk.ts") : undefined,
+      ]);
       if (!current()) { this.removeBootCard(); return; }
+      this.exitGuide = guide?.Exit35Walk;
       this.setBootStage("data");
       this.identityView.showCard(loaded.bundle.station.identity, entry.label, this.s.lang);
       this.s.loaded = loaded;
@@ -1282,7 +1289,8 @@ export class App {
   private beginExitWalk(auto: boolean, stop?: CentralStop): boolean {
     const { loaded, router } = this.s;
     const origin = this.exitWalk?.location;
-    if (!loaded || loaded.key !== "ikebukuro" || !router || !(this.coldOpen || origin) || !this.stationReady) return false;
+    const Exit35Walk = this.exitGuide;
+    if (!Exit35Walk || !loaded || loaded.key !== "ikebukuro" || !router || !(this.coldOpen || origin) || !this.stationReady) return false;
     const seibu = stop === seibuAnnex;
     if (seibu && (!this.canPreviewSeibu() || origin?.poiId !== "south-passage")) return false;
     const to35 = origin === sunshineEntry && stop?.poiId === "exit-35";

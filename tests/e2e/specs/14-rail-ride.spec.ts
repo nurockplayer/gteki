@@ -79,7 +79,7 @@ for (const reduced of [false, true]) {
   });
 }
 
-test("Central 2 walk to platform 1, cancel in place, board and explore Shinjuku @phone", async ({ page }) => {
+for (const face of [1, 6]) test(`Central 2 walk to platform ${face}, cancel in place, board and explore Shinjuku @phone`, async ({ page }) => {
   test.setTimeout(350_000);
   const diag = watch(page);
   await page.goto("/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1");
@@ -88,7 +88,8 @@ test("Central 2 walk to platform 1, cancel in place, board and explore Shinjuku 
   await page.evaluate(() => (window as any).__gteki.holdFrames(true));
   await page.locator(".central-open").click();
   await page.locator(".cp-shinjuku").click();
-  await page.locator('[data-stop="jr-platform-1"]').click();
+  if (face === 6) await page.locator('[data-line="JY13"] summary').click();
+  await page.locator(`[data-stop="jr-platform-${face}"]`).click();
   const board = page.locator(".exit35-onward");
   await expect(board).toBeHidden();
   for (let i = 0; i < 15 && !await board.isVisible(); i++) await hooks.simulate(page, 6);
@@ -97,7 +98,7 @@ test("Central 2 walk to platform 1, cancel in place, board and explore Shinjuku 
   expect(platform.z).toBeCloseTo(32.21, 1);
   await board.click();
   await expect(ride(page)).toHaveAttribute("data-stage", "boarding");
-  await expect(ride(page)).toContainText("JR Saikyo Line");
+  await expect(ride(page)).toContainText(face === 6 ? "JR Yamanote Line" : "JR Saikyo Line");
   await page.keyboard.press("/");
   await page.locator(".rail-ride-cancel").click();
   await expect(board).toBeVisible();
@@ -105,6 +106,15 @@ test("Central 2 walk to platform 1, cancel in place, board and explore Shinjuku 
   await board.click();
   await action(page).click();
   await expect(ride(page)).toHaveAttribute("data-stage", "moving");
+  if (face === 6) {
+    const stage = page.locator(".rail-ride-stage");
+    for (const stop of ["Mejiro", "Takadanobaba", "Shin-Okubo"]) {
+      await expect(stage).toHaveText("Next stop: " + stop, { timeout: 30_000 });
+      await expect(stage).toHaveText("At " + stop, { timeout: 90_000 });
+      await expect(page).toHaveURL(/station=ikebukuro/);
+    }
+    await expect(stage).toHaveText("Next stop: Shinjuku", { timeout: 30_000 });
+  }
   await expect(ride(page)).toHaveAttribute("data-stage", "arrived", { timeout: 150_000 });
   await expect(ride(page)).toContainText("Toei Oedo B1");
   await action(page).click();
