@@ -1,7 +1,7 @@
 ---
 area: depato-interior
 owner: depato-interior-pilot
-updated: 2026-11-23 JST
+updated: 2026-12-24 JST
 ---
 # Department-store interior preview
 
@@ -26,6 +26,18 @@ Keep all 3.8 m of each room inside its PLATEAU shell. PARCO main uses a 4.25 m s
 
 
 `tools/depato/import-tenants.mjs` imports the tenant-directory TSVs. Relative slot-order TSVs are stored in `stations/ikebukuro/data/depato-slot-order/` and `stations/shinjuku/data/depato-slot-order/`. Updated 2026-12-12 JST.
+
+Private store directory (2026-12-24 JST). `tools/depato/station-directory.mjs` turns tenant-directory TSVs into a standalone offline page and `directory.json`, in a new folder outside Git:
+
+```sh
+node tools/depato/station-directory.mjs /path/outside/repo/manifest.json /path/outside/repo/new-folder
+```
+
+```json
+[{ "station": "Example Station", "store": "Example Store", "buildingId": null, "file": "example.tsv", "sourceTier": "S" }]
+```
+
+`file` is relative to the manifest, `buildingId` is a recorded source building or null, and `sourceTier` is `S` or `P`. The page is in Traditional Chinese and searches station, store, Japanese and Latin names. HTTPS sources are links. HTTP sources keep their exact address in `directory.json` as unlinked, unverified history, and the page shows only the host with a warning. The tool fetches nothing. Records are `NOT_FOR_ROUTING` guide listings. They verify no shop, position, door, route or opening status, and a building ID names the shell, not a tenant location. The app does not load this output. Test: `tools/depato/station-directory.test.mjs`.
 
 `stations/ikebukuro/scene/depato/layout.ts` generates circulation, counter positions and a preview bundle from a store, renderer-space footprint, known elevations and entrances. It accepts any number of floors, uses 4.5 m spacing when elevations are absent, and connects successive floors by paired station-family escalators. Aisles, counter placements and entrance ties are authored preview geometry, not surveyed navigation.
 

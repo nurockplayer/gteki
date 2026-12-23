@@ -3890,6 +3890,7 @@ stationLinks	function	tools/gis/src/station-links.ts
 stationMesh	function	tools/gis/src/station-mesh.ts
 stationReach	function	tools/gis/src/station-reach.ts
 readStation	function	tools/gis/src/station-reader.ts
+stationShells	function	tools/gis/src/station-shells.ts
 Flight	type	tools/gis/src/station-stairs.ts
 stationStairs	function	tools/gis/src/station-stairs.ts
 Category	type	tools/gis/src/station-types.ts

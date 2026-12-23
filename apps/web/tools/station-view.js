@@ -5,6 +5,8 @@
 // window.STATION = { id, title, credit, triangles, rooms, data, walk } with `data` a base64 GLB:
 // metres, Y up (T.P. height), +X east, -Z north, meshes named by semantic kind. `walk` is
 // { spawn: [x, y, z], direction: [dx, dz] }, or absent when the survey has no safe place to stand.
+// `shells`, when present, is { data, sources: [{ credit, source, license }] }: buildings in the same frame,
+// shown over the overview on request and never part of the station.
 import {
   Box3, BufferAttribute, Color, DepthTexture, DirectionalLight, DoubleSide, HalfFloatType, HemisphereLight, MOUSE,
   Mesh, MeshLambertMaterial, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Scene, ShaderMaterial,
@@ -13,6 +15,7 @@ import {
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { diagnostics } from "./station-diagnostics.js";
+import { createShells } from "./station-shells.js";
 import { createWalk } from "./station-walk.js";
 
 const PAPER = "#f4eedf";
@@ -138,6 +141,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:${PAPER}}
   border:1.5px solid var(--soft);border-radius:2px}
 .sv-layers button[aria-pressed=true]::before{background:var(--amber);border-color:var(--amber)}
 .sv-layers button[aria-pressed=false]{color:var(--soft)}
+.sv-layers button:disabled{opacity:.45;cursor:default}
 .sv-credit{pointer-events:auto;flex-basis:100%;margin:0;text-align:center;font-size:11.5px;line-height:1.45;color:var(--ink);
   overflow-wrap:anywhere;text-shadow:0 0 4px var(--paper),0 0 2px var(--paper)}
 .sv-status{position:absolute;inset:0;display:grid;place-content:center;padding:24px;text-align:center;
@@ -494,7 +498,9 @@ async function start(station, view) {
 
   const box = new Box3().setFromObject(model);
   const size = box.getSize(new Vector3());
-  const { center, radius } = box.getBoundingSphere(new Sphere());
+  const sphere = box.getBoundingSphere(new Sphere());
+  /** What the camera has to hold: the station, or its surroundings too while they are shown. */
+  let { center, radius } = sphere;
   const low = Math.floor(box.min.y * 10) / 10;
   const high = Math.max(low + 1, Math.ceil(box.max.y * 10) / 10);
 
@@ -535,6 +541,10 @@ async function start(station, view) {
   const sheetScene = new Scene();
   sheetScene.add(sheet);
 
+  const shells = station.shells &&
+    createShells((await new GLTFLoader().parseAsync(decode(station.shells.data), "")).scene, ink);
+  if (shells) station.shells.data = "";
+
   const ortho = new OrthographicCamera();
   const perspective = new PerspectiveCamera(FOV);
   const tan = Math.tan((FOV * Math.PI) / 360);
@@ -547,6 +557,8 @@ async function start(station, view) {
   let framed = true;
   let queued = false;
   let walk = null;
+  /** The view to go back to while the surroundings are shown; null while they are away. */
+  let returnTo = null;
 
   const controls = new OrbitControls(ortho, canvas);
   controls.enableDamping = true;
@@ -609,16 +621,21 @@ async function start(station, view) {
   }
   const whole = el("div", "sv-set");
   whole.append(button("全体表示", fit));
-  const credit = el("p", "sv-credit", station.credit);
-  for (const [label, url] of [["出典", station.source], ["利用条件", station.license]]) {
-    const link = el("a", "", label);
-    link.href = url;
-    link.style.color = "inherit";
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    credit.append(" · ", link);
-  }
+  const credit = el("p", "sv-credit");
+  cite(credit, station);
   dock.append(modes, layers, whole, credit);
+
+  function cite(line, { credit, source, license }) {
+    line.append(credit);
+    for (const [label, url] of [["出典", source], ["利用条件", license]]) {
+      const link = el("a", "", label);
+      link.href = url;
+      link.style.color = "inherit";
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      line.append(" · ", link);
+    }
+  }
 
   let tryFlight;
   if (station.walk) {
@@ -681,6 +698,53 @@ async function start(station, view) {
     },
   });
 
+  if (shells) {
+    const toggle = button("周辺の建物", () => surround(!returnTo));
+    toggle.setAttribute("aria-pressed", "false");
+    const set = el("div", "sv-set sv-layers");
+    set.append(toggle);
+    modes.after(set);
+    const caution = el("span", "", "周辺の建物は位置の目安です。地下との接続は示しません。");
+    caution.hidden = true;
+    const line = el("p", "sv-credit");
+    line.append(caution, "周辺の建物（未検証）：");
+    station.shells.sources.forEach((entry, i) => {
+      if (i) line.append("／");
+      cite(line, entry);
+    });
+    dock.append(line);
+
+    // Capture, so the buildings are away before the inspector aims the camera at its first finding.
+    const inspector = head.querySelector(".sv-analysis");
+    inspector?.addEventListener("toggle", () => {
+      if (returnTo && inspector.open) surround(false);
+      toggle.disabled = inspector.open;
+    }, true);
+
+    /** Show the buildings in a view that holds their full height, or put them away and go back to the view before. */
+    function surround(on) {
+      // Finish a flick first, or its momentum would carry over into the other view.
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = true;
+      const back = returnTo;
+      returnTo = on ? {
+        mode, framed, aspect: width / height, at: controls.target.clone(), span: visibleHeight(),
+        azimuth: controls.getAzimuthalAngle(), polar: controls.getPolarAngle(),
+      } : null;
+      ({ center, radius } = on ? new Box3().setFromPoints(shells.corners).union(box).getBoundingSphere(new Sphere()) : sphere);
+      controls.maxDistance = radius * 16;
+      toggle.setAttribute("aria-pressed", String(on));
+      caution.hidden = !on;
+      framed = true;
+      setMode(on ? mode : back.mode);
+      // An automatic framing whose window has changed shape since keeps the fresh fit.
+      if (on || (back.framed && back.aspect !== width / height)) return;
+      aim(back.at, back.span, back.azimuth, back.polar);
+      framed = back.framed;
+    }
+  }
+
   function visibleHeight() {
     return camera === ortho ? orthoHeight / ortho.zoom : 2 * tan * camera.position.distanceTo(controls.target);
   }
@@ -729,7 +793,7 @@ async function start(station, view) {
     const inside = points.filter((p) => p.y >= section.lower && p.y <= section.upper);
     const bounds = new Box3();
     const local = new Vector3();
-    const visible = inside.length ? inside : points;
+    const visible = (inside.length ? inside : points).concat(returnTo ? shells.corners : []);
     for (const p of visible) bounds.expandByPoint(local.set(p.dot(right), p.dot(up), p.dot(back)));
     const middle = bounds.getCenter(new Vector3());
 
@@ -803,8 +867,11 @@ async function start(station, view) {
     scaleBar.style.width = `${length / pixel}px`;
   }
 
-  /** `span` is the metres visible from top to bottom; for a perspective lens, at one metre. */
-  function paint(world, lens, span, haze) {
+  /**
+   * `span` is the metres visible from top to bottom; for a perspective lens, at one metre.
+   * `overlay` lays the world over what the canvas already shows, instead of the ink sheet that replaces it.
+   */
+  function paint(world, lens, span, haze, overlay) {
     const { uniforms } = ink;
     uniforms.uNear.value = lens.near;
     uniforms.uFar.value = lens.far;
@@ -814,12 +881,16 @@ async function start(station, view) {
     renderer.setRenderTarget(target);
     renderer.render(world, lens);
     renderer.setRenderTarget(null);
-    renderer.render(sheetScene, lens);
+    renderer.autoClear = !overlay;
+    renderer.render(overlay ?? sheetScene, lens);
+    renderer.autoClear = true;
   }
 
   function render() {
     shapeCameras();
-    paint(scene, camera, camera === ortho ? visibleHeight() : 2 * tan, 0);
+    const span = camera === ortho ? visibleHeight() : 2 * tan;
+    paint(scene, camera, span, 0);
+    if (returnTo) paint(shells.scene, camera, span, 0, shells.sheet);
     updateMarks();
     project?.(camera, section);
   }
