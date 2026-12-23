@@ -190,6 +190,15 @@ it('reports each merge of a chain of offset doors with the sizes before any repa
   replay(parts, report);
 });
 
+it('tries both doors to a large hall before an unrelated pair of medium rooms', () => {
+  const door = (x: number) => [wall(x, 0, 2.33), wall(x, 3.02, 6)];
+  const far = [tiles(range(12), range(6)), ...door(6)];
+  for (const part of far) for (let i = 1; i < part.positions.length; i += 3) part.positions[i] += 5;
+  const report = reach([tiles(range(17), range(6)), ...door(4), ...door(5), ...far], [2, 0, 3]);
+  expect(report.reachable).toBe(103);
+  expect(report.repairs.map(r => r.sizes[0])).toEqual([6, 6, 36]);
+});
+
 it.each<[string, Part[]]>([
   ['a door narrower than the body', [tiles(range(10), range(6)), wall(5, 0, 2.46), wall(5, 2.86, 6)]],
   ['a solid wall', [tiles(range(10), range(6)), wall(5, 0, 6)]],

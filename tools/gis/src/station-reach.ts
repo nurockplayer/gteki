@@ -308,6 +308,10 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
       if (ca === origin) return size(cb);
       let other = 0;
       for (const c of around.get(ca)!) if (c !== cb) other = Math.max(other, size(c));
+      // Both sides of a small vestibule beside the spawn can unlock the same
+      // large hall. Do not cap their priority at the size of the spawn room.
+      if (cb === origin) return Math.max(size(ca), other);
+      if (around.get(ca)!.has(origin)) return size(cb);
       return Math.max(size(ca), Math.min(size(cb), other));
     };
     const blocked = walled(parts, tries.map(({ a, b }) => [samples[a].foot, samples[b].foot]));
