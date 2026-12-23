@@ -110,6 +110,11 @@ The report stores the following under `walk.analysis`, in the same GLB metre fra
   Height is a measured elevation, never an inferred storey number.
 - `reach` samples one point per metre cell per level where possible, plus the
   starting point and stair ends. Horizontal edges require reversible swept movement.
+  An edge that bends along a side lane must also pass a continuous walk of its whole path,
+  there and back: steps of at most 5 cm, each from where the last one ended, within 1 mm of
+  the height of every waypoint. Every repair passes the same walk. It starts on the stored
+  sample at either end and covers that one connection, never several edges in a row.
+  A straight edge is only swept whole.
   `components` counts sampled groups, `reachable` counts samples connected to the start,
   and `links` records which ends join other samples and which flights the start reaches.
   A missing start has zero reachable samples.
@@ -149,6 +154,39 @@ are drawn once, keeping the first category. A mismatched digest, unsupported CRS
 usable floors stops the build. Review the inventory and source coverage before reuse.
 Room counts are source object counts. No store identity, floor number, walkable connection,
 fare boundary or accessible route can be inferred from this model alone.
+
+### Stair replay
+
+`station-replay` checks that a body can walk in small steps to the stairs that a finished build
+calls reachable. Pass one `station-build` output as an absolute path:
+
+```sh
+pnpm --dir tools/gis --silent station-replay /path/to/station-output
+```
+
+It works offline, reads only `report.json` and `station.glb`, and writes no file. First it runs
+the reachability analysis again. The model must have the reported SHA-256 and the result must
+equal the report exactly, so an output from before a change to the analysis may have to be built again.
+
+Then it walks from the start over each reachable stair link and back. Steps are at most 5 cm,
+each from where the last one ended, and the body must come within 1 mm of every sample on the
+way, height included. This also covers what `reach` does not walk: straight edges, and all edges
+of the way in a row. Stairs are crossed with the same code as in the viewer.
+
+The JSON on standard output has one `routes` row per link, counted by `status` in `totals`:
+
+- `verified`: the body got there and back.
+- `failed`: `failure` gives the `reason`, the `trip` (`out` or `back`), the last position `at`
+  and the point it was walking `toward`.
+- `unreachable`: the report does not connect the link to the start.
+- `skipped`: the model has no start.
+
+`rejected` counts flights without a link, which are not walked. A failed route or an error exits
+with 1. Unreachable and skipped links do not.
+
+`verified` covers one way, the one with the fewest samples, through an UNVERIFIED model. It says
+nothing about other ways or the floor beside it. The result is `NOT_FOR_ROUTING` and grants no
+passage.
 
 ### Surrounding building outlines
 
