@@ -144,6 +144,29 @@ it("finds listings by station, facility and either name, whatever their width", 
   expect(page.names()).toEqual(["ミホン珈琲", "ミホン珈琲"]);
 });
 
+it("keeps a historical http source unchanged in the data and never links to it", () => {
+  const http = "http://old-guide.example/brand/?page=2&floor=%EF%BC%91%E9%9A%8E&q=";
+  const { status, stderr, out } = build([entry({ sourceTier: "P" })], {
+    "a.tsv": tsv(
+      row("1階", "見本堂", { url: http, fetched: "2026-11-27 01:53 JST" }),
+      row("1階", "見本堂", { url: "https://guide.example/1f", fetched: "2026-12-01" }),
+    ),
+  });
+  expect({ status, stderr }).toEqual({ status: 0, stderr: "" });
+  const [record] = JSON.parse(readFileSync(join(out, "directory.json"), "utf8")).records;
+  expect(record.sources).toEqual([
+    { source_url: http, fetched_jst: "2026-11-27", sourceTier: "P" },
+    { source_url: "https://guide.example/1f", fetched_jst: "2026-12-01", sourceTier: "P" },
+  ]);
+
+  const { document, results } = open(out);
+  const [historical, current] = results()[0].querySelectorAll("dd p");
+  expect(historical.textContent).toMatch(/^old-guide\.example 2026-11-27 JST .*歷史來源，僅供核對$/);
+  expect(current.textContent).toMatch(/^guide\.example 2026-12-01 JST /);
+  expect(current.textContent).not.toContain("歷史來源");
+  expect([...document.querySelectorAll("a, area, form")].map(link => link.href)).toEqual(["https://guide.example/1f"]);
+});
+
 it("shows hostile text as text and loads nothing", () => {
   const name = "</script><script>window.injected = 1</script><!--<script>";
   const latin = "<img src=x onerror=\"window.injected = 2\">";
@@ -179,7 +202,13 @@ it.each([
   ["a missing column", { "a.tsv": tsv(row("1F", "見本堂"), "1F\t見本堂\thttps://guide.example/1f\t2026-12-01") }, "a.tsv:3"],
   ["a blank floor", { "a.tsv": tsv(row("1F", "見本堂"), row(" ", "見本堂")) }, "a.tsv:3"],
   ["a blank name", { "a.tsv": tsv(row("1F", "", { latin: "MIHONDO" })) }, "a.tsv:2"],
-  ["a source without HTTPS", { "a.tsv": tsv(row("1F", "見本堂", { url: "http://guide.example/1f" })) }, "a.tsv:2"],
+  ["a source on another protocol", { "a.tsv": tsv(row("1F", "見本堂", { url: "ftp://guide.example/1f" })) }, "a.tsv:2"],
+  ["a script as a source", { "a.tsv": tsv(row("1F", "見本堂", { url: "javascript:alert('https://guide.example')" })) }, "a.tsv:2"],
+  ["an https source with a sign-in", { "a.tsv": tsv(row("1F", "見本堂", { url: "https://user:secret@guide.example/1f" })) }, "a.tsv:2"],
+  ["an http source with a sign-in", { "a.tsv": tsv(row("1F", "見本堂", { url: "http://user@guide.example/1f" })) }, "a.tsv:2"],
+  ["an http source without a host", { "a.tsv": tsv(row("1F", "見本堂", { url: "http:///1f" })) }, "a.tsv:2"],
+  ["an undated http source", { "a.tsv": tsv(row("1F", "見本堂", { url: "http://guide.example/1f", fetched: "" })) }, "a.tsv:2"],
+  ["a malformed address", { "a.tsv": tsv(row("1F", "見本堂", { url: "https:/guide.example/1f" })) }, "a.tsv:2"],
   ["a source that is no address", { "a.tsv": tsv(row("1F", "見本堂", { url: "館内案内" })) }, "a.tsv:2"],
   ["an undated row", { "a.tsv": tsv(row("1F", "見本堂", { fetched: "" })) }, "a.tsv:2"],
   ["an impossible date", { "a.tsv": tsv(row("1F", "見本堂", { fetched: "2026-02-30" })) }, "a.tsv:2"],

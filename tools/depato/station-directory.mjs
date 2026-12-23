@@ -17,6 +17,10 @@
 // and zone_text is never written. A record is a directory entry, not a verified shop, and says
 // nothing about position, doors, routes or opening.
 //
+// An https source is a link. An http source is historical provenance: directory.json keeps its
+// address unchanged and the page names only its host, with a warning. It is never linked, fetched or
+// upgraded to https.
+//
 // Every problem is listed as file:line and stops the run before anything is written.
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -33,6 +37,9 @@ function jstDate(text) {
   const read = new Date(`${date}T${time}Z`);
   return !Number.isNaN(read.getTime()) && read.toISOString().startsWith(date) ? date : null;
 }
+
+/** An http or https address without a sign-in. URL parsing alone would repair a malformed "https:/host". */
+const isSource = text => /^https?:\/\/[^\s\\/?#@]+(?:[/?#][^\s\\]*)?$/i.test(text) && URL.canParse(text);
 
 function readListing(path, file, problems) {
   let text;
@@ -58,7 +65,7 @@ function readListing(path, file, problems) {
     const [floor_label, name_ja, name_latin, category, , source_url, fetched] = cells;
     const fetched_jst = jstDate(fetched);
     if (!floor_label || !name_ja) return reject("floor_label and name_ja must be filled");
-    if (URL.parse(source_url)?.protocol !== "https:") return reject(`source_url must be an https address, found "${source_url}"`);
+    if (!isSource(source_url)) return reject("source_url must be a complete http or https address without a sign-in");
     if (!fetched_jst) return reject(`fetched_jst must be a JST date, found "${fetched}"`);
     return [{ floor_label, name_ja, name_latin, category: category.replace("[kind=shop]", "").trim(), source_url, fetched_jst }];
   });
@@ -120,6 +127,12 @@ function browse() {
     else facilities.push({ ...s });
   }
 
+  const sourceLine = s => {
+    const { protocol, hostname } = new URL(s.source_url);
+    const read = ` ${s.fetched_jst} JST 讀取，來源層級 ${s.sourceTier}`;
+    if (protocol !== "https:") return element("p", {}, `${hostname}${read}，`, element("strong", { textContent: "歷史來源，僅供核對" }));
+    return element("p", {}, element("a", { href: s.source_url, target: "_blank", rel: "noopener noreferrer", textContent: hostname }), read);
+  };
   const card = r => element("li", {},
     element("p", { className: "floor", lang: "ja", textContent: r.floor_label }),
     element("div", {},
@@ -132,9 +145,7 @@ function browse() {
         element("dt", { textContent: "建物 ID" }),
         element("dd", { textContent: r.buildingId ?? "未定位（沒有記錄建物 ID）" }),
         element("dt", { textContent: "來源" }),
-        element("dd", {}, ...r.sources.map(s => element("p", {},
-          element("a", { href: s.source_url, target: "_blank", rel: "noopener noreferrer", textContent: new URL(s.source_url).hostname }),
-          ` ${s.fetched_jst} JST 讀取，來源層級 ${s.sourceTier}`))))));
+        element("dd", {}, ...r.sources.map(sourceLine)))));
 
   let matches = [];
   function showMore() {
