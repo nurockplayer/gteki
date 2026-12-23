@@ -252,7 +252,9 @@ describe('two flights in line', () => {
     ['a barrier on the platform', [deck([0.92, FAR]), ...second(), across('door', 2.3, [-0.6, 0.6], [DECK, DECK + 2])]],
     ['a low beam over the platform', [deck([0.92, FAR]), ...second(), sheet('ceiling', [2.2, 2.5], [-1, 1], DECK + 1.7)]],
     ['no floor at the top', [deck([0.92, FAR]), ...second(FAR, undefined, 'fitment')]],
-    ['one step the detector missed', [deck([0.92, 1.22], [-0.6, 0]), deck([0.92, 1.22], [0, 0.6]), ...second(1.22)]],
+    // A 10 mm slit down the middle keeps the detector from finding this step.
+    ['one step the detector missed',
+      [deck([0.92, 1.22], [-0.6, -0.005]), deck([0.92, 1.22], [0.005, 0.6]), ...second(1.22)]],
     ['a sideways offset', [deck([0.92, FAR]), ...second(FAR, [-0.54, 0.66])]],
   ])('stay apart with %s', (_, rest) => {
     const { analysis } = stationWalk(partsOf([...first, ...rest]));
@@ -260,6 +262,22 @@ describe('two flights in line', () => {
     expect(analysis.links).toEqual([]);
     expect(analysis.rejected).toEqual([
       { flight: 0, reason: 'no standable floor at the upper end' }, { flight: 1, reason: 'no standable floor at the lower end' },
+    ]);
+  });
+
+  it('stay apart beside the longer flight that a step of two joined halves makes', () => {
+    const analyse = (...step: Quad[]) => stationWalk(partsOf([...first, ...step, ...second(1.22)])).analysis;
+    const { flights, links, rejected } = analyse(deck([0.92, 1.22], [-0.6, 0]), deck([0.92, 1.22], [0, 0.6]));
+    expect(flights.map(({ treads }) => treads.length)).toEqual([4, 6, 7]);
+    // The first two are the flights found without the step. The third is the step and then the upper flight.
+    expect(flights.slice(0, 2)).toEqual(analyse().flights);
+    expectAt(flights[2].treads[0], [0.92 + 0.15, DECK, 0]);
+    expect(flights[2].treads.slice(1)).toEqual(flights[1].treads);
+    expect(links).toEqual([]);
+    expect(rejected).toEqual([
+      { flight: 0, reason: 'no standable floor at the upper end' },
+      { flight: 1, reason: 'no standable floor at the lower end' },
+      { flight: 2, reason: 'no standable floor at the lower end' },
     ]);
   });
 });
