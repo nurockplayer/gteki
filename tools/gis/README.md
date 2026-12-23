@@ -84,7 +84,11 @@ The report stores the following under `walk.analysis`, in the same GLB metre fra
   corridor between them. The corridor follows the centreline. If that fails on a broad
   flight, parallel lines 0.25 m apart within its width get the same check, nearest first.
   One is used only if the next line out on that side is clear too. `low` and `high` lie on
-  the line used. `rejected` records the first failed centreline check per other flight.
+  the line used. Two flights in one line can meet at a platform that is not floor. If the
+  whole way over both and the measured platform passes the same check, they form one link
+  under the lower `flight`. `flights` then lists both, and `landing` gives the foot positions
+  between which the crossing is level. The platform itself never becomes floor.
+  `rejected` records the first failed centreline check per other flight.
   Height is a measured elevation, never an inferred storey number.
 - `reach` samples one point per metre cell per level where possible, plus the
   starting point and stair ends. Horizontal edges require reversible swept movement.
