@@ -150,7 +150,8 @@ export function astraStationFrame(bundle: StationBundle): { streetY: number; flo
 }
 
 const vertexShader = /* glsl */ `
-  varying vec3 col, n, world;
+  varying vec3 n, world;
+  varying vec4 col;
   #if defined(ASTRA_UV1) && !defined(USE_UV1)
     attribute vec2 uv1;
   #endif
@@ -178,12 +179,14 @@ const vertexShader = /* glsl */ `
       local = instanceMatrix*local;
       nrm = mat3(instanceMatrix)*nrm;
     #endif
-    col = vec3(1.);
-    #ifdef USE_COLOR
-      col *= color.rgb;
+    col = vec4(1.);
+    #ifdef USE_COLOR_ALPHA
+      col = color;
+    #elif defined(USE_COLOR)
+      col.rgb = color.rgb;
     #endif
     #ifdef USE_INSTANCING_COLOR
-      col *= instanceColor;
+      col.rgb *= instanceColor;
     #endif
     #ifdef ASTRA_MAP
       vMapUv = (mapTransform*vec3(ASTRA_MAP_UV,1.)).xy;
@@ -208,7 +211,8 @@ const vertexShader = /* glsl */ `
 function fragmentShader(finish: AstraFinish) {
   const glass = finish === "glass";
   return /* glsl */ `
-    varying vec3 col, n, world;
+    varying vec3 n, world;
+    varying vec4 col;
     uniform vec3 base, glow;
     uniform float day, opacity, alphaCut, streetY;
     uniform float floors[${FLOOR_SLOTS}];
@@ -328,7 +332,9 @@ function fragmentShader(finish: AstraFinish) {
         texel = texture2D(map, vMapUv);
         if (texel.a < alphaCut) discard;
       #endif
-      vec3 albedo = base*col*texel.rgb;
+      // RGBA batches such as JR bodywork and glass share a single material.
+      texel.a *= col.a;
+      vec3 albedo = base*col.rgb*texel.rgb;
       vec3 N = normalize(n);
       if (!gl_FrontFacing) N = -N;
       // Dark bands (kick skirts) take a brushed satin finish and every band an eased steel lip along its top.

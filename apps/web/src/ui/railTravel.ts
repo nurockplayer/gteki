@@ -4,8 +4,10 @@ export type RailStationKey = "ikebukuro" | "shinjuku";
 export interface RailDemoLink {
   readonly from: RailStationKey;
   readonly to: RailStationKey;
-  readonly lineId: "jr-saikyo";
-  readonly lineJa: "JR 埼京線";
+  readonly lineId: "jr-saikyo" | "jr-shonan-shinjuku" | "jr-yamanote";
+  readonly lineJa: string;
+  readonly lineEn: string;
+  readonly via?: readonly { ja: string; en: string }[];
   /** Platform numbers are JR East's published information, not a survey of this scene; say so in both languages. */
   readonly platformJa: string;
   readonly platformEn: string;
@@ -21,13 +23,13 @@ export interface RailDemoLink {
 const LINKS: Record<RailStationKey, RailDemoLink> = {
   ikebukuro: {
     from: "ikebukuro", to: "shinjuku", lineId: "jr-saikyo",
-    lineJa: "JR 埼京線",
+    lineJa: "JR 埼京線", lineEn: "JR Saikyo Line",
     platformJa: "JR 池袋駅 1 番線（新宿方面）、JR 東日本公表（未調査）",
     platformEn: "JR Ikebukuro Station platform 1 (toward Shinjuku), per JR East, not surveyed",
   },
   shinjuku: {
     from: "shinjuku", to: "ikebukuro", lineId: "jr-saikyo",
-    lineJa: "JR 埼京線",
+    lineJa: "JR 埼京線", lineEn: "JR Saikyo Line",
     platformJa: "JR 新宿駅 1–4 番線（列車により異なる）、JR 東日本公表（未調査）",
     platformEn: "JR Shinjuku Station platforms 1–4 (varies by train), per JR East, not surveyed",
   },
@@ -42,4 +44,27 @@ export function railStationName(station: RailStationKey, lang: "ja" | "en"): str
   return lang === "ja"
     ? (station === "ikebukuro" ? "池袋" : "新宿")
     : (station === "ikebukuro" ? "Ikebukuro" : "Shinjuku");
+}
+
+// Only the four Shinjuku-bound faces in stations/ikebukuro/data/rail/jr.json.
+// JR East inner-loop order: https://media.jreast.co.jp/articles/1214
+const inner = [
+  { ja: "目白", en: "Mejiro" },
+  { ja: "高田馬場", en: "Takadanobaba" },
+  { ja: "新大久保", en: "Shin-Okubo" },
+] as const;
+
+export function platformRide(poiId: string): RailDemoLink | null {
+  if (poiId === "jr-platform-1") return LINKS.ikebukuro;
+  const shonan = poiId === "jr-platform-2";
+  if (!shonan && poiId !== "jr-platform-5" && poiId !== "jr-platform-6") return null;
+  const n = poiId.slice(-1);
+  return {
+    from: "ikebukuro", to: "shinjuku",
+    ...(shonan
+      ? { lineId: "jr-shonan-shinjuku", lineJa: "JR 湘南新宿ライン", lineEn: "JR Shonan–Shinjuku Line" } as const
+      : { lineId: "jr-yamanote", lineJa: "JR 山手線内回り", lineEn: "JR Yamanote Line · Inner loop", via: inner } as const),
+    platformJa: `JR 池袋駅 ${n} 番線（新宿方面）· 参考配置（未調査）`,
+    platformEn: `JR Ikebukuro Station platform ${n} · Illustrative, not surveyed`,
+  };
 }

@@ -18,11 +18,11 @@ const pathQueryHash = (href: string) => { const u = new URL(href); return u.path
 test("home covers the entire game and blocks input until the cat loads @phone", async ({ page }) => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/avatars/cat-ginger.glb*", async (route) => {
+  await page.route("**/avatars/cat.glb*", async (route) => {
     await held;
     await route.continue();
   });
-  const cat = page.waitForRequest("**/avatars/cat-ginger.glb*", { timeout: 120_000 });
+  const cat = page.waitForRequest("**/avatars/cat.glb*", { timeout: 120_000 });
   await page.goto(START, { waitUntil: "domcontentloaded" });
   await cat;
   try {

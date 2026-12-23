@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import type * as T from "three";
 import { caseFood, caseFoodBoxes, foodSeed } from "./case-food.ts";
+import { galleryFixture, galleryStock, type GalleryBox } from "./gallery-stock.ts";
 import { retailShell, type depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
 
 type Style = readonly [accent: string, counter: string, trim: string, signature?: "cosmetics" | "arcade" | "concourse" | "attractions" | "observatory" | "accessories", landmarks?: readonly string[]];
@@ -27,6 +28,10 @@ const styles: Record<string, Style> = {
   "ikebukuro-parco": ["#387675", "#e5e3da", "#3d514f"],
   "ikebukuro-pparco": ["#675898", "#e6e1ea", "#49405d"],
 };
+
+/** The stores whose 2F and up exist only as detached rooms (upper-gallery.ts). */
+const galleryStyles: ReadonlySet<Style | undefined> = new Set(
+  ["seibu-ikebukuro", "ikebukuro-parco", "ikebukuro-pparco", "esola-ikebukuro", "lumine-ikebukuro"].map(id => styles[id]));
 
 const goodsFamilies = [
   ["#633b2b", "#875238", "#a36c4d"],
@@ -63,6 +68,10 @@ export function buildFrontageDisplay(
   const placeBox = (x: number, z: number, facing = 1) =>
     (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string, brightness = 1, tilt = 0, yaw?: number) =>
       boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color, brightness, tilt, yaw });
+  const gallery = palette !== undefined && galleryStyles.has(style) && /^(?:[2-9]|10)F$/u.test(floor.level);
+  const lay = (box: ReturnType<typeof placeBox>, pieces: readonly GalleryBox[]) => {
+    for (const p of pieces) box(p.dx, p.dy, p.dz, p.w, p.h, p.d, p.color, p.brightness, p.tilt, p.yaw);
+  };
   const apparelVariant = (tenant: string) => {
     let hash = 0;
     // Stable by sourced name, independent of roster position.
@@ -132,6 +141,11 @@ export function buildFrontageDisplay(
     };
     const tenant = listing === undefined ? undefined : floor.tenants[listing];
     const tenantCategory = tenant?.category ?? "";
+    // LUMINE 10F's service counters get their own fittings in the viewer (gallery-reception.ts).
+    const stock = gallery && tenant && display && !separateStock?.has(listing!) && !(lumine && floor.level === "10F") ? galleryStock({
+      category: tenantCategory, display, listing: listing!, seed: foodSeed(tenant.ja), phone, metal: trim,
+      riser: lumine ? 0.74 : 0.71, canopy: fasciaHeight(clear, true) - (lumine ? 0.28 : fasciaDepth) / 2,
+    }) : null;
     if (kind === "island") {
       const signY = fasciaHeight(clear, true, true);
       const band = palette!.band;
@@ -221,6 +235,7 @@ export function buildFrontageDisplay(
           box(0.18, 0.73 + h / 2, dz, 0.15, h, w, tones[(i + j) % tones.length]!);
           box(0.18, 0.749 + h, dz, 0.083, 0.038, 0.081, "#49413b");
         }
+        if (stock) lay(box, stock);
       } else {
         const aisleFacing = aisleEnd && facing === -1;
         const signY = fasciaHeight(clear, true);
@@ -239,7 +254,8 @@ export function buildFrontageDisplay(
         } else if (!lumine) {
           box(-0.63, signY, -span / 2 + 0.06, 1.62, fasciaDepth, 0.12, band, panelBrightness);
         }
-        if (kind === "boutique" && palette) {
+        if (stock) lay(box, stock);
+        else if (kind === "boutique" && palette) {
           const variant = apparelVariant(tenant!.ja);
           apparel(box, aisleFacing ? 0.12 : lumine ? -0.18 : -0.58, span,
             lumine || aisleFacing || illustrated === "accessories" ? 0 : aisleEnd ? variant % 2 : variant, caseTones);
@@ -372,6 +388,10 @@ export function buildFrontageDisplay(
           for (const side of [-1, 1]) {
             box(-0.22, 0.654, side * (caseSpan / 2 - 0.09), 0.38, 0.12, 0.04, "#ded7cc");
           }
+          if (stock) {
+            lay(box, stock);
+            return;
+          }
           const items = phone ? 8 : 11;
           for (const [dx, shelfY, height, stagger] of [[0.29, 0.59, 0.21, 0.2], [-0.17, 0.74, 0.16, -0.2]] as const) {
             for (let j = 0; j < items; j++) {
@@ -395,6 +415,10 @@ export function buildFrontageDisplay(
         }
         box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, retailShell.floors[palette.floor]);
         if (listing !== undefined && separateStock?.has(listing)) return;
+        if (stock) {
+          lay(box, stock);
+          return;
+        }
         const items = phone ? 5 : 9;
         for (const [dx, shelfY] of [[0.29, 0.59], [-0.16, 0.71]] as const) {
           for (let j = 0; j < items; j++) {
@@ -471,7 +495,8 @@ export function buildFrontageDisplay(
     for (const dz of [-column, column]) {
       box(0.43, (0.95 + fasciaY) / 2, dz, 0.06, fasciaY - 0.95, 0.045, trim);
     }
-    if (food) {
+    if (stock) lay(box, stock);
+    else if (food) {
       box(-0.43, 1.44, 0, 0.05, 0.72, fasciaSpan * 0.83, "#ffe2af");
       box(0.07, 1.018, -span * 0.23, 0.35, 0.14, fasciaSpan * 0.31, goods[(i + 1) % goods.length]!);
       box(-0.11, 1.07, span * 0.19, 0.4, 0.24, fasciaSpan * 0.36, goods[(i + 2) % goods.length]!);
@@ -540,11 +565,19 @@ export function buildFrontageDisplay(
   }
   for (const [i, [x, z]] of racks.entries()) {
     const box = placeBox(x, z);
+    if (gallery) {
+      lay(box, galleryFixture("rack", i, phone, trim));
+      continue;
+    }
     apparel(box, 0, 3, 0, lumine ? ["#a5adb3", "#b9a796", "#c3b9b0"] : goodsFamilies[i % goodsFamilies.length]!);
     for (const side of [-1, 1]) box(0, 0.035, side * 1.22, 0.68, 0.07, 0.06, trim);
   }
   for (const [i, [x, z]] of figures.entries()) {
     const facing = i % 2 ? -1 : 1;
+    if (gallery) {
+      lay(placeBox(x, z, facing), galleryFixture("figure", i, phone, trim));
+      continue;
+    }
     apparel(placeBox(x, z - 0.48, facing), 0, 3, 2, goodsFamilies[(i + 2) % goodsFamilies.length]!);
   }
   for (const [i, [x, z]] of tables.entries()) {

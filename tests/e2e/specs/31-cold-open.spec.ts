@@ -98,8 +98,8 @@ test("home starts the Yamanote rally and offers both stations @phone", async ({ 
   await expect(page.locator("#takeover")).toBeHidden();
   await page.locator("#menu").click({ timeout: 60_000 });
   await page.locator("#credits summary").click({ timeout: 60_000 });
-  await expect(page.locator("#attribution")).toContainText("Tencent Hunyuan");
-  for (const label of ["Sphynx Cat gait source", "Animal Animator", "Gaits: CC BY 4.0"]) {
+  await expect(page.locator("#attribution")).toContainText("Fripouille");
+  for (const label of ["3d modelling my cat: Fripouille", "guillaume bolis", "CC BY 4.0"]) {
     await expect(page.getByRole("link", { name: label })).toHaveAttribute("href", /^https:\/\//);
   }
   const current = await page.locator("html").getAttribute("lang");

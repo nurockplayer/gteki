@@ -15,6 +15,10 @@
  *
  * One indexed mesh per floor (one draw), vertex colours, no textures, bottoms omitted, at most
  * TOBU_DISPLAY_BUDGET triangles a kiosk. The phone tier does not build it (tobu-interior.ts).
+ *
+ * 2026-12-23 JST: a finish per vertex (glazed, metal, matte, lit) on the same draw, a contact shade where a piece
+ * stands on a board, a lit lip under each shelf and a champagne nose on the step. tobu-wares.ts stocks 2F-10F
+ * through the same emitter.
  */
 import type * as T from "three";
 import { foodSeed } from "./case-food.ts";
@@ -49,7 +53,7 @@ export function tobuGoods(category: string | null | undefined): TobuGoods | null
 
 /** A kiosk as tobu-interior.ts holds it (layout.ts Counter): plan centre, shopper side (±1 along x) and listing. */
 export interface TobuBay { x: number; z: number; facing: number; listing?: number; dressed?: boolean; kind?: string }
-type Tenant = { ja: string; category?: string | null };
+export type TobuTenant = { ja: string; category?: string | null };
 
 /** Counter top above the floor, and the back board's top (frontage-display.ts legacy food counter). */
 export const TOBU_COUNTER_TOP = 0.95, TOBU_BOARD_TOP = 1.8;
@@ -79,10 +83,18 @@ export function tobuCounterFrame(width: number) {
   };
 }
 
-const linear = (hex: string) => [1, 3, 5].map(i => {
-  const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}) as [number, number, number];
+const tones = new Map<string, readonly [number, number, number]>();
+/** A palette colour in linear space, worked out once: every vertex asks for it. */
+function linear(hex: string) {
+  const known = tones.get(hex);
+  if (known) return known;
+  const tone = [1, 3, 5].map(i => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  tones.set(hex, tone);
+  return tone;
+}
 
 function mulberry(seed: number) {
   let a = seed >>> 0;
@@ -94,12 +106,17 @@ function mulberry(seed: number) {
   };
 }
 
-const WALNUT = "#5a3b2a", CHAMPAGNE = "#b39b76", LACQUER = "#3a261c", TIMBER = "#a9824f", SLATE = "#262422", CREAM = "#efe6d4";
+export const WALNUT = "#5a3b2a", CHAMPAGNE = "#b39b76", LACQUER = "#3a261c", GOLD = "#c8a867", LAMP = "#ffe3b3";
+const TIMBER = "#a9824f", SLATE = "#262422", CREAM = "#efe6d4";
 
 /** Primitives in one kiosk's frame; every call spends from that kiosk's triangle budget and returns false once it is gone. */
-interface Kit {
+export interface Kit {
   /** Axis-aligned box standing on `y` (above the floor): w toward the shopper, d along the counter. No bottom face. */
   box(dx: number, y: number, dz: number, w: number, h: number, d: number, hex: string): boolean;
+  /** A box whose top face is `tw` × `td`, centred over its foot. No bottom face. */
+  taper(dx: number, y: number, dz: number, w: number, h: number, d: number, tw: number, td: number, hex: string): boolean;
+  /** One upright face looking at the shopper (two triangles): a lit lip or an edge trim. */
+  strip(dx: number, y: number, dz: number, h: number, d: number, hex: string): boolean;
   /** Upright frustum standing on `y`, radius r0 at the foot and r1 at the top; `cap` closes the top. No bottom face. */
   cyl(dx: number, y: number, dz: number, r0: number, r1: number, h: number, hex: string, seg?: number, cap?: boolean): boolean;
   pick<V>(list: readonly V[]): V;
@@ -147,7 +164,7 @@ function loaf(k: Kit, dx: number, y: number, dz: number, w: number, h: number, d
 }
 
 /** n evenly spaced centres along a run `length` long. */
-const along = (n: number, length: number) => Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * length / n);
+export const along = (n: number, length: number) => Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * length / n);
 
 // Families -----------------------------------------------------------------------------------------------------
 
@@ -156,15 +173,30 @@ type Frame = ReturnType<typeof tobuCounterFrame>;
 type Stock = (k: Kit, f: Frame, shelf: readonly [number, number], tray: number) => void;
 
 const PASTEL = ["#e9c9cf", "#cfe0d2", "#f1e2bd", "#c9d6e8", "#e8d5c0", "#b9495a"] as const;
-const PAPER = ["#7d2f33", "#2f4a3f", "#313c5c", "#b89a62", "#5a4660", "#d8ccb2"] as const;
+export const PAPER = ["#7d2f33", "#2f4a3f", "#313c5c", "#b89a62", "#5a4660", "#d8ccb2"] as const;
 const CRUST = ["#b5793d", "#9a5f2e", "#c89254", "#d8b07a"] as const;
 const GLASS = ["#2f4a2c", "#4a2a1c", "#1f2f3f", "#cfcab6", "#3a5a50"] as const;
 const FOIL = ["#c8a867", "#7a1f25", "#1c1c1c", "#e6e1d5"] as const;
 const CADDY = ["#2f4a3f", "#7d2f33", "#c8a867", "#1f2f3f", "#d8ccb2", "#3a261c"] as const;
 const SAVOURY = ["#c98f4f", "#7f8f4e", "#b5553a", "#e2d3b0", "#8b5a3a", "#d9a441"] as const;
+export const GLAZE = ["#ece6da", "#8fa3a0", "#34506b", "#a65f3f", "#d9cdb4"] as const;
+export const SCENT = ["#d9b48c", "#c98f8f", "#9fb0a2", "#a99bb8", "#e2cfc0"] as const;
+export const LEATHER = ["#6b3f2a", "#2b2422", "#8a2f35", "#b58a5e", "#3b4a5c", "#d6c3a5"] as const;
 const HARVEST = ["#c0392b", "#e08a2c", "#d8c13a", "#6f9a3e", "#7b3f6e", "#d9643a"] as const;
 const PANTRY = ["#c98a2b", "#7a2f25", "#5e6b2f", "#d9c48a", "#4a2f1f"] as const;
 const TOP = TOBU_COUNTER_TOP;
+
+/** Finish by colour: roughness, metalness, glow. Anything not listed is matte paper, crumb or cloth. */
+const MATTE = [0.72, 0, 0] as const;
+const FINISH = new Map<string, readonly [number, number, number]>([
+  ...[...LEATHER, WALNUT].map(hex => [hex, [0.4, 0, 0]] as const),
+  ...[...GLAZE, CREAM, LACQUER].map(hex => [hex, [0.2, 0, 0]] as const),
+  ...[...GLASS, ...SCENT].map(hex => [hex, [0.12, 0, 0]] as const),
+  ...[CHAMPAGNE, GOLD].map(hex => [hex, [0.32, 0.55, 0]] as const),
+  [LAMP, [1, 0, 1]],
+]);
+/** Boards goods stand on, and how dark a piece's foot is where it meets one. */
+const BOARDS = [TOP, TOP + TRAY, ...SHELVES], CONTACT = 0.7;
 
 const STOCK: Record<TobuGoods, Stock> = {
   // Boxed assortments and tins behind; petits fours on a metal tray; a whole cake on a stand; a tiered centrepiece.
@@ -295,14 +327,35 @@ const STOCK: Record<TobuGoods, Stock> = {
 
 // Batch --------------------------------------------------------------------------------------------------------
 
-export interface TobuDisplayBatch {
+export interface TobuDisplayBatch<G extends string = TobuGoods> {
   position: Float32Array; normal: Float32Array; color: Float32Array; index: Uint32Array;
+  /** Roughness, metalness and glow per vertex, 0-255 (the fourth byte pads). */
+  finish: Uint8Array;
   /** One entry per stocked kiosk, in counter order: its vertex and index ranges in the buffers above. */
   bays: {
-    bay: TobuBay; goods: TobuGoods; triangles: number; vertices: [first: number, count: number]; indices: [first: number, count: number];
+    bay: TobuBay; goods: G; triangles: number; vertices: [first: number, count: number]; indices: [first: number, count: number];
     /** Pieces the triangle budget refused: 0 for every family as authored. */
     dropped: number;
   }[];
+}
+
+/** What one kiosk shows: its family, the sourced name its picks come from, its triangle budget and its pieces. */
+export interface TobuStock<G extends string> { goods: G; seed: string; budget: number; draw(kit: Kit): void }
+
+/** A food kiosk's stock, or null when its category names no merchandise or its counter is too short for the shelves. */
+export function tobuFoodStock(tenant: TobuTenant, width: number): TobuStock<TobuGoods> | null {
+  const frame = tobuCounterFrame(width), goods = tobuGoods(tenant.category);
+  // A counter too short for two shelf rows of three keeps its legacy top.
+  if (!goods || frame.shelf < 0.7 || frame.tray < 0.7 || frame.feature.length < 0.3) return null;
+  return { goods, seed: tenant.ja, budget: TOBU_DISPLAY_BUDGET, draw(kit) {
+    // The shelf boards with their lit lips and the step's nose first: the display's structure never falls to the budget.
+    for (const shelf of SHELVES) {
+      kit.box(SHELF_X, shelf - BOARD, 0, SHELF_DEPTH, BOARD, frame.shelf, WALNUT);
+      kit.strip(SHELF_X + SHELF_DEPTH / 2 + 0.0015, shelf - BOARD, 0, 0.008, frame.shelf, LAMP);
+    }
+    kit.strip(TRAY_X + TRAY_DEPTH / 2 + 0.0015, TOP + TRAY - 0.014, 0, 0.012, frame.tray, CHAMPAGNE);
+    STOCK[goods](kit, frame, SHELVES, TOP + TRAY);
+  } };
 }
 
 /**
@@ -310,110 +363,136 @@ export interface TobuDisplayBatch {
  * island treatment) whose listing's category names a family, standing on the counter top at `y` + 0.95 m.
  * Deterministic: a kiosk's picks come from its listing's sourced name, not from its position in the roster.
  */
-export function tobuDisplayBatch(tenants: readonly Tenant[], y: number, width: number, counters: readonly TobuBay[]): TobuDisplayBatch | null {
-  const frame = tobuCounterFrame(width);
-  // A counter too short for two shelf rows of three keeps its legacy top.
-  if (frame.shelf < 0.7 || frame.tray < 0.7 || frame.feature.length < 0.3) return null;
-  const position: number[] = [], normal: number[] = [], color: number[] = [], index: number[] = [];
-  const bays: TobuDisplayBatch["bays"] = [];
+export const tobuDisplayBatch = (tenants: readonly TobuTenant[], y: number, width: number, counters: readonly TobuBay[]) =>
+  tobuStockBatch(tenants, y, counters, tenant => tobuFoodStock(tenant, width));
+
+/** The emitter behind every Tobu kiosk: `stock` says what a plain listed counter shows, or null to leave it bare. */
+export function tobuStockBatch<G extends string>(
+  tenants: readonly TobuTenant[], y: number, counters: readonly TobuBay[], stock: (tenant: TobuTenant) => TobuStock<G> | null,
+): TobuDisplayBatch<G> | null {
+  const position: number[] = [], normal: number[] = [], color: number[] = [], finish: number[] = [], index: number[] = [];
+  const bays: TobuDisplayBatch<G>["bays"] = [];
   for (const bay of counters) {
     const tenant = bay.listing === undefined || bay.dressed || bay.kind ? undefined : tenants[bay.listing];
-    const goods = tenant && tobuGoods(tenant.category);
-    if (!tenant || !goods) continue;
+    const plan = tenant && stock(tenant);
+    if (!plan) continue;
     const facing = bay.facing < 0 ? -1 : 1, firstVertex = position.length / 3, firstIndex = index.length;
-    let left = TOBU_DISPLAY_BUDGET, dropped = 0;
-    const rand = mulberry(foodSeed(tenant.ja));
-    const vertex = (dx: number, py: number, dz: number, nx: number, ny: number, nz: number, c: readonly number[]) => {
+    let left = plan.budget, dropped = 0;
+    const rand = mulberry(foodSeed(plan.seed));
+    const vertex = (dx: number, py: number, dz: number, nx: number, ny: number, nz: number, hex: string, shade = 1) => {
+      const c = linear(hex), [rough, metal, glow] = FINISH.get(hex) ?? MATTE;
       position.push(bay.x + facing * dx, y + py, bay.z + dz);
       normal.push(facing * nx, ny, nz);
-      color.push(c[0]!, c[1]!, c[2]!);
+      color.push(c[0] * shade, c[1] * shade, c[2] * shade);
+      finish.push(rough * 255, metal * 255, glow * 255, 255);
       return position.length / 3 - 1;
+    };
+    const contact = (py: number) => BOARDS.some(board => Math.abs(py - board) < 1e-6) ? CONTACT : 1;
+    // A planar quad with its flat normal; corners run anticlockwise seen from outside.
+    type Corner = readonly [number, number, number];
+    const quad = (hex: string, foot: number, shade: number, a: Corner, b: Corner, c: Corner, e: Corner) => {
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const, v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
+      const nx = u[1] * v[2] - u[2] * v[1], ny = u[2] * v[0] - u[0] * v[2], nz = u[0] * v[1] - u[1] * v[0], unit = 1 / Math.hypot(nx, ny, nz);
+      const at = (p: Corner) => vertex(p[0], p[1], p[2], nx * unit, ny * unit, nz * unit, hex, p[1] === foot ? shade : 1);
+      const i = at(a), j = at(b), k = at(c), l = at(e);
+      tri(i, j, k); tri(i, k, l);
     };
     // Mirroring a shopper side of −1 reverses the winding, so the corners are emitted the other way round.
     const tri = (a: number, b: number, c: number) => facing > 0 ? index.push(a, b, c) : index.push(a, c, b);
     const kit: Kit = {
       rand,
       pick: list => list[Math.floor(rand() * list.length)]!,
-      box(dx, py, dz, w, h, d, hex) {
+      box: (dx, py, dz, w, h, d, hex) => kit.taper(dx, py, dz, w, h, d, w, d, hex),
+      taper(dx, py, dz, w, h, d, tw, td, hex) {
         if (left < 10) { dropped++; return false; }
         left -= 10;
-        const c = linear(hex), x0 = dx - w / 2, x1 = dx + w / 2, z0 = dz - d / 2, z1 = dz + d / 2, y1 = py + h;
-        const face = (n: readonly [number, number, number], corners: readonly (readonly [number, number, number])[]) => {
-          const [a, b, cc, e] = corners.map(p => vertex(p[0], p[1], p[2], n[0], n[1], n[2], c)) as [number, number, number, number];
-          tri(a, b, cc); tri(a, cc, e);
-        };
-        face([0, 1, 0], [[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]]);
-        face([1, 0, 0], [[x1, py, z0], [x1, y1, z0], [x1, y1, z1], [x1, py, z1]]);
-        face([-1, 0, 0], [[x0, py, z1], [x0, y1, z1], [x0, y1, z0], [x0, py, z0]]);
-        face([0, 0, 1], [[x1, py, z1], [x1, y1, z1], [x0, y1, z1], [x0, py, z1]]);
-        face([0, 0, -1], [[x0, py, z0], [x0, y1, z0], [x1, y1, z0], [x1, py, z0]]);
+        const x0 = dx - w / 2, x1 = dx + w / 2, z0 = dz - d / 2, z1 = dz + d / 2, y1 = py + h, shade = contact(py);
+        const X0 = dx - tw / 2, X1 = dx + tw / 2, Z0 = dz - td / 2, Z1 = dz + td / 2;
+        quad(hex, py, 1, [X0, y1, Z0], [X0, y1, Z1], [X1, y1, Z1], [X1, y1, Z0]);
+        quad(hex, py, shade, [x1, py, z0], [X1, y1, Z0], [X1, y1, Z1], [x1, py, z1]);
+        quad(hex, py, shade, [x0, py, z1], [X0, y1, Z1], [X0, y1, Z0], [x0, py, z0]);
+        quad(hex, py, shade, [x1, py, z1], [X1, y1, Z1], [X0, y1, Z1], [x0, py, z1]);
+        quad(hex, py, shade, [x0, py, z0], [X0, y1, Z0], [X1, y1, Z0], [x1, py, z0]);
+        return true;
+      },
+      strip(dx, py, dz, h, d, hex) {
+        if (left < 2) { dropped++; return false; }
+        left -= 2;
+        quad(hex, py, 1, [dx, py, dz - d / 2], [dx, py + h, dz - d / 2], [dx, py + h, dz + d / 2], [dx, py, dz + d / 2]);
         return true;
       },
       cyl(dx, py, dz, r0, r1, h, hex, seg = 6, cap = true) {
         const cost = seg * (cap ? 3 : 2);
         if (left < cost) { dropped++; return false; }
         left -= cost;
-        const c = linear(hex), slope = (r0 - r1) / h, unit = 1 / Math.hypot(1, slope), y1 = py + h;
+        const shade = contact(py), slope = (r0 - r1) / h, unit = 1 / Math.hypot(1, slope), y1 = py + h;
         const foot: number[] = [], head: number[] = [];
         for (let i = 0; i <= seg; i++) {
           const a = i / seg * Math.PI * 2, cos = Math.cos(a), sin = Math.sin(a);
-          foot.push(vertex(dx + r0 * cos, py, dz + r0 * sin, cos * unit, slope * unit, sin * unit, c));
-          head.push(vertex(dx + r1 * cos, y1, dz + r1 * sin, cos * unit, slope * unit, sin * unit, c));
+          foot.push(vertex(dx + r0 * cos, py, dz + r0 * sin, cos * unit, slope * unit, sin * unit, hex, shade));
+          head.push(vertex(dx + r1 * cos, y1, dz + r1 * sin, cos * unit, slope * unit, sin * unit, hex));
         }
         for (let i = 0; i < seg; i++) { tri(foot[i]!, head[i]!, head[i + 1]!); tri(foot[i]!, head[i + 1]!, foot[i + 1]!); }
         if (cap) {
-          const centre = vertex(dx, y1, dz, 0, 1, 0, c), rim: number[] = [];
+          const centre = vertex(dx, y1, dz, 0, 1, 0, hex), rim: number[] = [];
           for (let i = 0; i <= seg; i++) {
             const a = i / seg * Math.PI * 2;
-            rim.push(vertex(dx + r1 * Math.cos(a), y1, dz + r1 * Math.sin(a), 0, 1, 0, c));
+            rim.push(vertex(dx + r1 * Math.cos(a), y1, dz + r1 * Math.sin(a), 0, 1, 0, hex));
           }
           for (let i = 0; i < seg; i++) tri(centre, rim[i + 1]!, rim[i]!);
         }
         return true;
       },
     };
-    // The two shelf boards first: they are the display's structure and never fall to the budget.
-    for (const shelf of SHELVES) kit.box(SHELF_X, shelf - BOARD, 0, SHELF_DEPTH, BOARD, frame.shelf, WALNUT);
-    STOCK[goods](kit, frame, SHELVES, TOBU_COUNTER_TOP + TRAY);
-    bays.push({ bay, goods, dropped, triangles: (index.length - firstIndex) / 3,
+    plan.draw(kit);
+    bays.push({ bay, goods: plan.goods, dropped, triangles: (index.length - firstIndex) / 3,
       vertices: [firstVertex, position.length / 3 - firstVertex], indices: [firstIndex, index.length - firstIndex] });
   }
   if (!bays.length) return null;
-  return { position: new Float32Array(position), normal: new Float32Array(normal), color: new Float32Array(color), index: new Uint32Array(index), bays };
+  return { position: new Float32Array(position), normal: new Float32Array(normal), color: new Float32Array(color), finish: new Uint8Array(finish), index: new Uint32Array(index), bays };
 }
 
 /**
- * The goods' one lit material, shared by every floor of a load: vertex colours, a soft sheen from the room's
- * environment, and a share of each piece's own colour as emission so the shelves read where no lamp reaches them.
+ * The goods' one lit material, shared by every floor of a load: vertex colours, each piece's own roughness, metalness
+ * and glow (the `tobuFinish` attribute), and a share of its colour as emission so shelves read where no lamp reaches.
  */
 export function tobuDisplayMaterial(THREE: typeof T, envMap?: T.Texture | null) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, envMap: envMap ?? null, envMapIntensity: 0.55, fog: false });
   material.name = "tobu-goods";
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>",
-      "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.14;");
+    shader.vertexShader = "attribute vec4 tobuFinish;\nvarying vec4 vTobuFinish;\n" +
+      shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvTobuFinish = tobuFinish;");
+    shader.fragmentShader = "varying vec4 vTobuFinish;\n" + shader.fragmentShader
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n\troughnessFactor = vTobuFinish.x;")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n\tmetalnessFactor = vTobuFinish.y;")
+      .replace("#include <emissivemap_fragment>",
+        "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * (0.14 + 1.1 * vTobuFinish.z);");
   };
-  material.customProgramCacheKey = () => "tobu-goods-accent";
+  material.customProgramCacheKey = () => "tobu-goods-finish";
   return material;
 }
 
 /** One mesh (one draw) of the floor's merchandise, or null when no kiosk on it is stocked. The caller owns the geometry. */
 export function buildTobuDisplay(
-  THREE: typeof T, material: T.Material, level: string, tenants: readonly Tenant[], y: number, width: number, counters: readonly TobuBay[],
+  THREE: typeof T, material: T.Material, level: string, tenants: readonly TobuTenant[], y: number, width: number, counters: readonly TobuBay[],
 ) {
   const batch = tobuDisplayBatch(tenants, y, width, counters);
-  if (!batch) return null;
+  return batch && tobuDisplayMesh(THREE, material, "tobuGoods", `tobu-goods-${level}`, batch);
+}
+
+/** A batch as its one mesh. `userData[key]` holds, for inspection and tests, what the floor spends and which kiosks it stocks. */
+export function tobuDisplayMesh(THREE: typeof T, material: T.Material, key: string, name: string, batch: TobuDisplayBatch<string>) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(batch.position, 3));
   geometry.setAttribute("normal", new THREE.BufferAttribute(batch.normal, 3));
   geometry.setAttribute("color", new THREE.BufferAttribute(batch.color, 3));
+  geometry.setAttribute("tobuFinish", new THREE.BufferAttribute(batch.finish, 4, true));
   const vertices = batch.position.length / 3;
   geometry.setIndex(new THREE.BufferAttribute(vertices > 65535 ? batch.index : new Uint16Array(batch.index), 1));
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = `tobu-goods-${level}`;
-  // For inspection and tests: how much the floor spends, and which kiosks (plan centre, shopper side) it stocks.
-  mesh.userData.tobuGoods = { triangles: batch.index.length / 3, bays: batch.bays.map(({ bay, goods }) => ({ x: bay.x, z: bay.z, facing: bay.facing < 0 ? -1 : 1, goods })) };
+  mesh.name = name;
+  mesh.userData[key] = { triangles: batch.index.length / 3, bays: batch.bays.map(({ bay, goods }) => ({ x: bay.x, z: bay.z, facing: bay.facing < 0 ? -1 : 1, goods })) };
   return mesh;
 }

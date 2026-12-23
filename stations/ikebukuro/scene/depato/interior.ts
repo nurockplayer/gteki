@@ -11,6 +11,7 @@ import { buildTenantSigns } from "./tenant-signs.ts";
 import { galleryDining } from "./gallery-dining.ts";
 import { galleryEyewear } from "./gallery-eyewear.ts";
 import { buildSeibuPatisserie, clearCaseBlocks } from "./seibu-patisserie.ts";
+import { buildLowerWares } from "./lower-wares.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
 
@@ -569,8 +570,12 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
             retain(stock.geometry); materials.push(stock.material); group.add(stock);
           }
         }
+        // Sculpted stock for the Ikebukuro lower floors, in place of or beside the plain goods (lower-wares.ts).
+        const wares=phone?null:buildLowerWares(THREE,plan.input.store.id,l.floor,l.y,l.counterWidth,l.counters,palette!==undefined,envMap);
+        wares?.restocked.forEach(listing=>separate.add(listing));
         const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.aisleEnd?[]:l.figures,lumine,l.seating,menuPanels,l.aisleEnd,separate);
         retain(display.geometry);materials.push(display.material);display.name=`retail-display-${l.floor.level}`;group.add(display);
+        if(wares){wares.settle(display);retain(wares.mesh.geometry);materials.push(wares.mesh.material);group.add(wares.mesh);}
         if(phone&&plan.input.store.id==="seibu-ikebukuro"&&l.floor.level==="B1"){
           display.userData.phoneCases={counters:l.counters,seibu:{rows:plan.input.slotOrders?.B1?.rows??[],width:l.counterWidth}};
         }

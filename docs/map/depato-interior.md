@@ -5,6 +5,9 @@ updated: 2026-11-23 JST
 ---
 # Department-store interior preview
 
+Ikebukuro sales floors (2026-12-23 JST). `gallery-stock.ts` supplies merchandise and fittings for selected display categories in the detached upper galleries of Seibu Main, PARCO, P’PARCO, Esola and LUMINE. The counter batch in `frontage-display.ts` skips separately stocked displays. On the lower floors of those five buildings, `lower-wares.ts` adds high-detail goods inside existing counter and back-wall volumes. Seibu B1 retains its own cases. Tobu’s full-detail counters use `tobu-display.ts` on B1/B2 and `tobu-wares.ts` on 2F–10F. Display choices illustrate a directory category. They do not verify a tenant location, stock or hours.
+
+
 Annex floor simulation (2026-12-23 JST). The B1 walk at the bookshop and the Annex interior viewer both open `apps/web/src/ui/annexVisit.ts`. The dialog owns its renderer in `apps/web/src/explorer/annexView.ts`. The local section joins the B1 aisle to two retail floors using `stations/ikebukuro/scene/depato/seibuFlight.ts` and `stations/ikebukuro/scene/depato/seibuRetailWalk.ts`. The camera follows `apps/web/src/explorer/annexRide.ts`. The lift in `stations/ikebukuro/scene/depato/seibuCab.ts` switches rooms behind closed doors. See [source limits and walk checks](../qa/ikebukuro-delivery.md).
 
 Seibu B1 walk (2026-12-23 JST). Only the live pilot passes `seibuLink.ts` into the main hall. `seibuLinkPlan.ts` locates the aperture on its south wall. The door and fixed collision shell outlive the lazy `seibuPassage.ts` and `seibuArrival.ts` visuals. `centralWalk.ts` checks both directions with the explorer in an isolated synthetic model. The station graph, detached rooms and plate stay unchanged. See [walk checks](../qa/ikebukuro-delivery.md).

@@ -769,7 +769,12 @@ export class Explorer {
     this.defaultEnvironment();
     this.applyLighting();
 
-    new ResizeObserver(() => this.resize()).observe(host);
+    // Read client sizes and update the canvas outside WebKit's resize
+    // delivery, after the station header and planner have settled.
+    new ResizeObserver(() => requestAnimationFrame(() => {
+      if (this.disposed) return;
+      if ((host.clientWidth || 1) !== this.viewSize.w || (host.clientHeight || 1) !== this.viewSize.h) this.resize();
+    })).observe(host);
     this.resize();
     this.audioUnlock = () => {
       if (this.ensureAudio()) void this.audio!.context.resume();

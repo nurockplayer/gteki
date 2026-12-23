@@ -1,5 +1,6 @@
 import type { PolylinePoint, RouteResult } from "@gteki/navigation";
 import { centralStart, jrWalkGates, seibuAnnex, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
+import { platformRide } from "./railTravel.ts";
 import { CentralTrail } from "./centralTrail.ts";
 import { centralRetrace } from "./centralRetrace.ts";
 import { centralFootprints } from "../explorer/centralFootprints.ts";
@@ -96,7 +97,7 @@ export class Exit35Walk {
     pick: (button: HTMLButtonElement) => void, directory: (store: string, hit?: TenantHit) => void,
     private origin: CentralStop = centralStart, proceed?: (stop: CentralStop) => void,
     private west?: { stops: CentralStop[]; open: (button: HTMLButtonElement) => void }, private seibuPreview = false,
-    private annexBundle?: import("@gteki/schema").StationBundle) {
+    private annexBundle?: import("@gteki/schema").StationBundle, private rideTrain?: () => void) {
     this.leg = leg;
     this.resetTrail();
     this.meters = remaining(leg.points);
@@ -105,7 +106,9 @@ export class Exit35Walk {
     this.close.textContent = "×";
     this.card.append(this.label, this.close, this.cue, this.recovery.el, this.meter, this.note, this.action, this.manual, this.more, this.onward);
     this.onward.onclick = () => {
-      if (this.location === seibuAnnex && this.seibuPreview && this.annexBundle) {
+      if (this.canBoardTrain()) {
+        this.rideTrain?.();
+      } else if (this.location === seibuAnnex && this.seibuPreview && this.annexBundle) {
         void this.visitAnnex(this.annexBundle);
       } else if (this.atWestStop()) {
         this.west?.open(this.onward);
@@ -155,6 +158,10 @@ export class Exit35Walk {
     };
     this.manual.onclick = () => { this.explorer.stopGuide(); this.update(); };
     this.close.onclick = leave;
+  }
+
+  private canBoardTrain() {
+    return !!this.rideTrain && !!platformRide(this.location?.poiId ?? "") && this.leg.route.profile.fare === "ticketed";
   }
 
   private get destination() { return this.back ? this.origin : this.stop ?? exit35; }
@@ -440,14 +447,16 @@ export class Exit35Walk {
     const at35 = target.poiId === "exit-35" && !shop && this.explorer.previewNext;
     const west = this.atWestStop();
     const annex = target === seibuAnnex && this.seibuPreview && !!this.annexBundle;
-    this.onward.hidden = !this.arrived || this.boarding || !(annex || south || west || shop || at35 || atEntry || atBridge || atWest || target === sunshineFountain);
+    const train = this.canBoardTrain();
+    this.onward.hidden = !this.arrived || this.boarding || !(train || annex || south || west || shop || at35 || atEntry || atBridge || atWest || target === sunshineFountain);
     // At the plaza and west passage stops, the way onward leads. Only this button moves, and only as it
     // appears or hides, so focus stays put. The styles follow the DOM order.
-    const lead = annex || !!west || this.location === sunshineFountain;
+    const lead = train || annex || !!west || this.location === sunshineFountain;
     if (lead !== (this.onward.nextElementSibling === this.action))
       this.card.insertBefore(this.onward, lead ? this.action : null);
     const next = ja ? "次の目的地" : "Next destination";
-    this.onward.textContent = annex ? (ja ? "別館の各階・エスカレーター体験" : "Explore floors · Ride escalators")
+    this.onward.textContent = train ? (ja ? "新宿まで乗車体験" : "Ride to Shinjuku · Preview")
+      : annex ? (ja ? "別館の各階・エスカレーター体験" : "Explore floors · Ride escalators")
       : south ? (seibu ? (ja ? "中央2改札に戻る" : "Return to Central 2")
       : (ja ? "西武本館から別館へ · 参考再現 →" : "Preview Seibu Main → Annex"))
       : west ? (sign ? (ja ? "改札名を確認・西口地下を歩く" : "Gate signs · Explore B1 west")

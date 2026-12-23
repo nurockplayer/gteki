@@ -116,6 +116,15 @@ describe("tobuDisplayBatch", () => {
     }
   });
 
+  it("finishes each piece on the one draw: lit shelf lips, metal trims and a shaded foot", () => {
+    expect(batch.finish).toHaveLength(batch.position.length / 3 * 4);
+    for (const { goods, vertices: [first, count] } of batch.bays) {
+      const at = (channel: number) => Array.from({ length: count }, (_, i) => batch.finish[(first + i) * 4 + channel]!);
+      expect(at(2).filter(glow => glow === 255), `${goods} lit lips`).toHaveLength(8);
+      expect(at(1).some(metal => metal > 0), `${goods} metal`).toBe(true);
+    }
+  });
+
   it("picks by the listing's sourced name, not by its place in the roster", () => {
     const alone = tobuDisplayBatch(listings, FLOOR, WIDTH, [bays[6]!])!;
     const { vertices: [first, count] } = batch.bays[6]!;
@@ -234,7 +243,7 @@ describe("Tobu interior", () => {
     expect(named(interior.root)).toEqual([]);
   }, 60_000);
 
-  it("leaves the phone tier and the non-food floors as they were", () => {
+  it("leaves the phone tier as it was", () => {
     const phone = buildTobuInterior({ THREE, bundle, enuToRenderer, quality: "low", previewNext: true } as SceneContext, plan);
     try {
       phone.setAvatar(stand);

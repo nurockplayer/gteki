@@ -6,6 +6,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { cutRegions, disposePortalCuts, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { prepareRayTrees } from "../../../../apps/web/src/explorer/meshBvh.ts";
 import { buildJrPassengers, planJrPassengers, riderGuards, type RiderIsland } from "./jr-passengers.ts";
+import { buildJrTrains, planJrTrains, type JrFace } from "./jr-trains.ts";
 import { buildMetropolitanDeck } from "./metropolitan-deck.ts";
 
 /** Box corners are x + 2y + 4z; quads wind outward in ENU. The last value fakes overhead light (as metropolitan-deck). */
@@ -410,6 +411,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   const up = new THREE.Vector3(...ctx.enuToRenderer({ x: 0, y: 0, z: 1 }))
     .sub(new THREE.Vector3(...ctx.enuToRenderer({ x: 0, y: 0, z: 0 }))).normalize();
   const riderIslands: RiderIsland[] = [];
+  const trainFaces: JrFace[] = [];
   for (let i = 0; i < lane.platforms.length; i += 2) {
     const [west, east] = [lane.platforms[i]!, lane.platforms[i + 1]!];
     const [[westFace, south], [, north]] = west.centerline!;
@@ -452,6 +454,15 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     const yamanote = ctx.previewNext && east.number === 6;
     const columnYs = [47, 58, 82, 90];
     const middle = (south + north) / 2;
+    // The kit island runs its own Yamanote train. Track centres are midway between the rails laid above.
+    if (!yamanote) {
+      for (const [platform, trackX] of [[west, left - 1.4475], [east, right + 1.4475]] as const) {
+        trainFaces.push({
+          number: platform.number, service: platform.services[0] ?? "", trackX, south, north,
+          arrivalY: bundle.nodes.find(node => node.id === platform.id)?.position.y ?? middle,
+        });
+      }
+    }
     if (yamanote) {
       detail = buildPlatform({station: "ikebukuro", number: 6, width: right - left, length: north - south}, true, false,
         { x: 1.4, zs: columnYs.map(y => middle - y) });
@@ -801,6 +812,9 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   const riders = buildJrPassengers(ctx, scene, planJrPassengers(riderIslands,
     riderGuards(edges, bundle.nodes, scene.spawnPoints ?? [], height, "jr-1f")));
   root.add(riders.group);
+  // Standing trains (jr-trains.ts): one static draw, never walkable or solid.
+  const trains = buildJrTrains(ctx, planJrTrains(trainFaces), height);
+  root.add(trains.group);
 
   const jrFloors = new Set(lane.levels.map(level => level.id));
   return {
@@ -886,8 +900,9 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       return riding;
     },
     dispose() {
-      // First: it detaches the riders' group, which is not a mesh, before the loop below disposes direct children.
+      // First: these detach the riders' and trains' groups, which are not meshes, before the loop below disposes direct children.
       riders.dispose();
+      trains.dispose();
       detail?.dispose();
       disposePortalCuts(cuts);
       root.removeFromParent();

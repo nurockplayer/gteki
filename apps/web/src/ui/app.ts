@@ -6,7 +6,7 @@ import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Box3, Vector3 } from "three";
 import { centralStart, planSeibuWalk, seibuAnnex, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
 import { westStops } from "./centralWest.ts";
-import { Exit35Walk } from "./exit35Walk.ts";
+import type { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { R } from "../explorer/geometry.ts";
 import { configureOpeningShot, OPENING_SHOTS } from "../explorer/followCamera.ts";
@@ -40,7 +40,7 @@ import { tenantAsOfNote, tenantCheckedDate, tenantDestinationTitle, tenantLabel,
 import { LiveRegion, freshnessReason, routeLiveMessage, searchLiveMessage, unknownLabel } from "./live.ts";
 import { MascotSlot, type MascotEvent } from "./mascot.ts";
 import { watchReducedMotion } from "./motion.ts";
-import { railDemoLink } from "./railTravel.ts";
+import { platformRide, railDemoLink } from "./railTravel.ts";
 import { matchingWalk, type StationWalk, WalkBook } from "./stationWalks.ts";
 import { journalLabel, openWalkJournal, walkMilestone } from "./walkJournal.ts";
 import { spawnHeading } from "./spawnHeading.ts";
@@ -355,6 +355,7 @@ export class App {
   private coldStation: LandingStation | null = null;
   private shopRowApproach: Omit<Instruction, "text"> | undefined;
   private seibuGuide = false;
+  private exitGuide?: typeof Exit35Walk;
   private exitWalk: Exit35Walk | null = null;
   private bootValue = 0;
   private bootWalkAt: number | null = null;
@@ -420,9 +421,7 @@ export class App {
     this.explorer.setPanel(this.ui.panel);
     this.explorer.setMinimap(this.ui.minimap.el);
     this.explorer.setLegend(this.ui.greyboxLegend);
-    if (typeof ResizeObserver !== "undefined") {
-      new ResizeObserver(() => this.root.style.setProperty("--hud-height", `${this.ui.hud.offsetHeight}px`)).observe(this.ui.hud);
-    }
+    const updateHudHeight = () => this.root.style.setProperty("--hud-height", `${this.ui.hud.offsetHeight}px`);
     // The open planner's measured bottom: on a desktop the route sheet below it ends there, so the two never overlap
     // and the sheet's time and actions stay reachable. A folded (hidden) planner clears it.
     const updatePanelBottom = () => {
@@ -430,19 +429,16 @@ export class App {
       if (r.height > 0) this.root.style.setProperty("--panel-bottom", `${Math.ceil(r.bottom - this.root.getBoundingClientRect().top)}px`);
       else this.root.style.removeProperty("--panel-bottom");
     };
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(updatePanelBottom).observe(this.ui.panel);
     // The planner hangs from the top bar: it moves, without resizing, when the bar does.
     const updateTopbarBottom = () => {
       this.root.style.setProperty("--topbar-bottom", `${Math.round(this.ui.topbar.getBoundingClientRect().bottom)}px`);
       updatePanelBottom();
     };
     updateTopbarBottom();
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(updateTopbarBottom).observe(this.ui.topbar);
     window.addEventListener("resize", updateTopbarBottom);
     const brand = this.ui.topbar.querySelector(".brand")!;
     const updateBrandRight = () => this.root.style.setProperty("--brand-right", `${Math.ceil(brand.getBoundingClientRect().right)}px`);
     updateBrandRight();
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(updateBrandRight).observe(brand);
     window.addEventListener("resize", updateBrandRight);
     // The overview's store floors button sits just right of the folded Search button, whatever its label width; its
     // height (--entry-h) is the entry row a folded short-landscape sheet stops under (styles.css).
@@ -451,7 +447,6 @@ export class App {
       if (r.width > 0) this.root.style.setProperty("--panel-entry-right", `${Math.ceil(r.right - this.root.getBoundingClientRect().left)}px`);
       if (r.height > 0) this.root.style.setProperty("--entry-h", `${Math.ceil(r.height)}px`);
     };
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(updateEntryRight).observe(this.ui.panelEntry);
     window.addEventListener("resize", updateEntryRight);
     // The levels button follows the store floors button the same way (its label width differs by language). That
     // button moves without resizing when the planner folds or opens, so the planner's own size changes re-measure too.
@@ -460,9 +455,25 @@ export class App {
       if (r.width > 0) this.root.style.setProperty("--atlas-entry-right", `${Math.ceil(r.right - this.root.getBoundingClientRect().left)}px`);
     };
     if (typeof ResizeObserver !== "undefined") {
-      const atlasEntryWatch = new ResizeObserver(updateAtlasEntryRight);
-      atlasEntryWatch.observe(this.ui.atlasEntry);
-      atlasEntryWatch.observe(this.ui.panel);
+      // CSS offsets can reflow siblings during the initial WebKit resize.
+      // Commit them once, in dependency order, outside observer delivery.
+      let pending = false;
+      const sizes = new ResizeObserver(() => {
+        if (pending) return;
+        pending = true;
+        requestAnimationFrame(() => {
+          pending = false;
+          updateHudHeight();
+          updateTopbarBottom();
+          updateBrandRight();
+          updateEntryRight();
+          updateAtlasEntryRight();
+          // The expanded header moves the phone planner without resizing
+          // it. Fit the map to the final gap above the route sheet.
+          this.explorer.refitOverview();
+        });
+      });
+      for (const el of [this.ui.hud, this.ui.panel, this.ui.topbar, brand, this.ui.panelEntry, this.ui.atlasEntry]) sizes.observe(el);
     }
     window.addEventListener("resize", updateAtlasEntryRight);
     // On a phone the open route sheet is a bottom occluder of the same kind (#385).
@@ -1070,8 +1081,14 @@ export class App {
     const names = this.identityView.showCard(entry.identity, entry.label, this.s.lang);
     this.ui.live.announce(`${names.ja} ${names.kana} ${names.en} · ${this.t.loading}`);
     try {
-      const loaded = await entry.load(this.explorer.previewNext, this.explorer.requestedLook);
+      // Keep the Central 2 guide out of the Shinjuku opening. Load it alongside
+      // Ikebukuro so its buttons are synchronous as soon as the station is ready.
+      const [loaded, guide] = await Promise.all([
+        entry.load(this.explorer.previewNext, this.explorer.requestedLook),
+        entry.key === "ikebukuro" ? import("./exit35Walk.ts") : undefined,
+      ]);
       if (!current()) { this.removeBootCard(); return; }
+      this.exitGuide = guide?.Exit35Walk;
       this.setBootStage("data");
       this.identityView.showCard(loaded.bundle.station.identity, entry.label, this.s.lang);
       this.s.loaded = loaded;
@@ -1282,7 +1299,8 @@ export class App {
   private beginExitWalk(auto: boolean, stop?: CentralStop): boolean {
     const { loaded, router } = this.s;
     const origin = this.exitWalk?.location;
-    if (!loaded || loaded.key !== "ikebukuro" || !router || !(this.coldOpen || origin) || !this.stationReady) return false;
+    const Exit35Walk = this.exitGuide;
+    if (!Exit35Walk || !loaded || loaded.key !== "ikebukuro" || !router || !(this.coldOpen || origin) || !this.stationReady) return false;
     const seibu = stop === seibuAnnex;
     if (seibu && (!this.canPreviewSeibu() || origin?.poiId !== "south-passage")) return false;
     const to35 = origin === sunshineEntry && stop?.poiId === "exit-35";
@@ -1322,7 +1340,8 @@ export class App {
         this.ui.minimap.setRoute({ points, steps: route.steps }, null);
       }, () => this.endExitWalk(), stop, button => void this.openCentralPicker(button),
       (store, hit) => this.openAtlas(this.ui.atlasEntry, store, hit), origin, next => this.beginExitWalk(true, next),
-      { stops: west, open: button => void this.openWest(button, west) }, this.canPreviewSeibu(), seibu ? loaded.bundle : undefined);
+      { stops: west, open: button => void this.openWest(button, west) }, this.canPreviewSeibu(), seibu ? loaded.bundle : undefined,
+      this.s.entries.some(e => e.key === "shinjuku") ? () => void this.startRailRide(this.exitWalk) : undefined);
     this.exitWalk.open(auto);
     return true;
   }
@@ -2271,17 +2290,20 @@ export class App {
     this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, book); });
   }
 
-  /** Short playable JR Saikyo demo: a ride scene, not a surveyed station-to-platform path. */
-  private async startRailRide(): Promise<void> {
+  /** Short playable JR ride: a ride scene, not a surveyed station-to-platform path. */
+  private async startRailRide(walk?: typeof this.exitWalk): Promise<void> {
+    const generation = this.openGeneration;
     if (!this.stationReady || this.railRide || this.railRideLoading) return;
-    const link = railDemoLink(this.s.entry?.key ?? "");
+    const face = walk?.location?.poiId;
+    const link = walk ? platformRide(face ?? "") : railDemoLink(this.s.entry?.key ?? "");
     const destination = this.s.entries.find((e) => e.key === link?.to);
     if (!link || !destination) return;
     try {
       this.railRideLoading = true;
       let RailRideDemo: typeof import("./railRideDemo.ts").RailRideDemo;
       try { ({ RailRideDemo } = await import("./railRideDemo.ts")); } finally { this.railRideLoading = false; }
-      if (!this.stationReady || this.railRide || this.s.entry?.key !== link.from) return;
+      if (!this.stationReady || this.railRide || this.s.entry?.key !== link.from || generation !== this.openGeneration) return;
+      if (walk && (walk !== this.exitWalk || walk.location?.poiId !== face)) return;
       this.closeLevels({ focus: false, reframe: false });
       this.railRide = new RailRideDemo(
         this.root, link, this.s.lang,
@@ -2290,10 +2312,13 @@ export class App {
           if (!this.stationReady || this.s.entry?.key !== destination.key || !this.s.loaded) return false;
           // Arrive at a known playable station spawn, NOT at an invented JR platform coordinate.
           const node = this.s.loaded.bundle.spawnNodeIds?.[0];
-          if (node) this.explorer.walkFromNode(this.s.loaded.bundle, node, spawnHeading(this.s.loaded.bundle, { kind: "node", nodeId: node }, []));
+          if (!node || !this.explorer.walkFromNode(this.s.loaded.bundle, node,
+            spawnHeading(this.s.loaded.bundle, { kind: "node", nodeId: node }, []))) return false;
+          this.panelFold.fold();
           return true;
         },
         () => { this.railRide = null; },
+        this.explorer.qualityLevel === "low",
       );
     } catch (error) {
       this.railRide?.dispose();
@@ -3925,6 +3950,7 @@ export class App {
     // non-input target. Track the end of composition document-wide so no guide shortcut fires from it.
     document.addEventListener("compositionend", () => { this.compositionEndMs = performance.now(); }, true);
     window.addEventListener("keydown", (e) => {
+      if (this.railRide) return;
       if (this.exitWalk && !document.querySelector("dialog[open]")) {
         if (e.key === "Escape" || e.key === "/") this.endExitWalk();
         else return;

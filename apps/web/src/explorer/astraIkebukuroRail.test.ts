@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import jr from "../../../../stations/ikebukuro/data/rail/jr.json";
 import { railBundle } from "../../../../stations/ikebukuro/scene/rail.ts";
 import type { RailLane } from "@gteki/scene-api/rail-registry";
+import { AstraSkin } from "./astraSkin.ts";
 import { buildPlatform } from "../../../../stations/shared/yamanote/platform.ts";
 import {
   BOARD, canopyTruss, dressIkebukuroRail, findIslands, guideSpot, islandRows, JR_FLAT, lightRowX, readBoxes, TRUSS_CLEAR, type Slab,
@@ -194,6 +195,17 @@ describe("Ikebukuro JR lane in the rally look", () => {
       const hall = after.filter((m) => m.name.startsWith("astra-jr-"));
       expect(hall.map((m) => m.name).sort()).toEqual(expect.arrayContaining(["astra-jr-floor", "astra-jr-tread", "astra-jr-nosing", "astra-jr-steel", "astra-jr-shell"]));
       expect(hall.every((m) => m.material instanceof THREE.MeshStandardMaterial)).toBe(true);
+      // The train needs the station shader for light, with RGBA for the glass.
+      const train = chunk.root.getObjectByName("jr-trains") as THREE.Mesh;
+      const skin = new AstraSkin({ day: true, streetY: 32.5, floors: [32.21] });
+      const paint = train.material;
+      expect(skin.apply(train)).toBe(1);
+      const shader = train.material as THREE.ShaderMaterial;
+      expect(shader).toMatchObject({ vertexColors: true, transparent: true });
+      expect(shader.vertexShader).toContain("USE_COLOR_ALPHA");
+      expect(shader.fragmentShader).toContain("texel.a *= col.a");
+      skin.restore();
+      expect(train.material).toBe(paint);
       // Phone budget: draw calls added in the lane (all islands at once; a platform view sees fewer).
       console.info(`[astraIkebukuroRail] previewNext=${previewNext} lane draws ${drawsBefore} -> ${after.length}`);
       expect(after.length - drawsBefore).toBeLessThanOrEqual(22);
