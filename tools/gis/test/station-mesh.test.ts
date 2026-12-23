@@ -18,8 +18,8 @@ const floor: Face = { kind: 'floor', rings: [square(0, 0)] };
 async function build(faces: Face[]) {
   const mesh = stationMesh();
   for (const face of faces) mesh.add(face);
-  const { glb, stats, parts } = await mesh.finish();
-  return { document: await new NodeIO().readBinary(glb), stats, parts };
+  const { glb, ...rest } = await mesh.finish();
+  return { document: await new NodeIO().readBinary(glb), ...rest };
 }
 
 /** Triangles of one category as [corners, stored normal of the first corner], in glTF axes. */
@@ -83,6 +83,45 @@ it('drops coincident faces whatever their winding, start vertex or category', as
     { kind: 'wall', rings: [close([0, 0, 3], [4, 0, 0], [0, 0, 0])] },
   ]);
   expect(stats).toMatchObject({ triangles: 3, floor: 2, ceiling: 0, wall: 1, duplicates: 5, rejected: 0 });
+});
+
+it('gives every kept triangle to the object of its polygon, through partial and total duplicates', async () => {
+  const [a, b, c, d] = square(0, 0);
+  // The ids are all the same: they are source data and identify nothing here.
+  const room = { type: 'Room', id: '__proto__', name: 'room', parent: null };
+  const object = (name: string | null) => ({ type: 'Surface', id: '__proto__', name, parent: room });
+  const corners = object('corners'), wall = object('wall'), partial = object('partial'), unnamed = object(null);
+  const faces: Face[] = [
+    { kind: 'floor', rings: [close(a, b, c)], feature: corners },
+    { kind: 'wall', rings: [close([0, 0, 0], [4, 0, 0], [4, 0, 3], [0, 0, 3])], feature: wall },
+    { kind: 'floor', rings: [close(b, c, d)], feature: corners },
+    // Whichever way this square is cut, one of its halves is a corner above.
+    { kind: 'floor', rings: [close(a, b, c, d)], feature: partial },
+    { kind: 'ceiling', rings: [close(d, c, b, a)], feature: object('copy of the square') },
+    { kind: 'floor', rings: [close(c, a, b)], feature: object('copy of a corner') },
+    { kind: 'floor', rings: [close([0, 0, 0], [1, 0, 0], [2, 0, 0])], feature: object('no area') },
+    { kind: 'floor', rings: [square(10, 0)] },
+    { kind: 'floor', rings: [square(20, 0)], feature: unnamed },
+  ];
+  const { document, stats, spans, features } = await build(faces);
+  expect(stats).toMatchObject({ triangles: 9, floor: 7, wall: 2, ceiling: 0, duplicates: 4, rejected: 1 });
+  expect(spans).toEqual([
+    { category: 'floor', first: 0, count: 2, feature: 1 },
+    { category: 'floor', first: 2, count: 1, feature: 2 },
+    { category: 'floor', first: 3, count: 2, feature: null },
+    { category: 'floor', first: 5, count: 2, feature: 3 },
+    { category: 'wall', first: 0, count: 2, feature: 4 },
+  ]);
+  expect(features).toEqual([{ ...room, parent: null }, ...[corners, partial, unnamed, wall].map((feature) => ({ ...feature, parent: 0 }))]);
+  // The corners of the GLB triangles themselves, not only their number, are those of the named object's polygons.
+  const sources = [corners, partial, undefined, unnamed, wall];
+  spans.forEach(({ category, first, count }, i) => {
+    const owned = faces.filter(({ feature }) => feature === sources[i]).map(({ rings }) => rings[0].map(([east, north, height]) => `${east},${height},${-north}`));
+    for (const triangle of triangles(document, category).slice(first, first + count)) {
+      const keys = triangle.corners.map(([x, y, z]) => `${x},${y},${z}`);
+      expect(owned.some((polygon) => keys.every((key) => polygon.includes(key)))).toBe(true);
+    }
+  });
 });
 
 it('rejects unclosed, zero-area, non-finite and float32-collapsed faces and keeps the rest', async () => {
