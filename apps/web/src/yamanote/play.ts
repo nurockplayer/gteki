@@ -77,7 +77,7 @@ import { variants } from "../../../../tools/blender/character/commuter-variants.
 const el = (id: string) => document.getElementById(id)!;
 document.body.innerHTML = stage;
 const params = new URLSearchParams(location.search);
-const locale = (params.get("lang") ?? navigator.language).toLowerCase();
+const locale = (params.get("lang") ?? "ja").toLowerCase();
 const language = locale.startsWith("zh") ? "zh" : initialLang();
 const t = (zh: string, ja: string, en: string) => (language === "zh" ? zh : language === "ja" ? ja : en);
 document.documentElement.lang = language === "zh" ? "zh-Hant" : language;

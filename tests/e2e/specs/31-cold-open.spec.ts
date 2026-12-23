@@ -226,7 +226,7 @@ test("Shinjuku episode starts loading after first control @phone", async ({ page
     });
     observer.observe(document, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
   });
-  await ready(page, "/?next=1", info);
+  await ready(page, "/?station=shinjuku&next=1", info);
   const bytes = await page.evaluate(() => {
     const control = performance.getEntriesByName("first-control")[0]!.startTime;
     return (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
@@ -409,7 +409,7 @@ function expectGateOne(first: { x: number; y: number; z: number }) {
   expect(first.z).toBeCloseTo(-7.8, 1);
 }
 
-for (const url of ["/?station=shinjuku", "/?next=1", "/?open=world"])
+for (const url of ["/?station=shinjuku", "/?station=shinjuku&next=1", "/?open=world"])
 test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info) => {
   await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
   await page.addInitScript(() => {
@@ -455,7 +455,7 @@ test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info)
 });
 
 
-for (const url of ["/?station=shinjuku", "/?next=1"])
+for (const url of ["/?station=shinjuku", "/?station=shinjuku&next=1"])
 test(`${url}: search opens the destination field @phone`, async ({ page }, info) => {
   await page.addInitScript(() => {
     const attach = setInterval(() => {
@@ -511,8 +511,7 @@ test("other stations and deep links retain their state @phone", async ({ page },
   }
 });
 
-// Default home is the real Explorer (MLIT-derived Shinjuku B1 gate 1 → Oedo guide), not the rally.
-// Bare / and language/tracking-only roots must behave identically; explicit ?play= stays the rally.
+// Both station landings use the real Explorer. Explicit ?play= stays the rally.
 async function expectRealExplorerHome(page: Page) {
   await expect(page.locator("#world")).toHaveCount(0);
   await expect(page.locator("#curtain")).toHaveCount(0);
@@ -522,8 +521,8 @@ async function expectRealExplorerHome(page: Page) {
   await expect(page.locator(".panel")).toBeHidden();
 }
 
-for (const url of ["/", "/?lang=en&utm_source=qa"])
-test(`${url}: default home is the real Explorer with the B1 gate 1 → Oedo guide @phone`, async ({ page }, info) => {
+test("Shinjuku opens the real Explorer with the B1 gate 1 → Oedo guide @phone", async ({ page }, info) => {
+  const url = "/?station=shinjuku&lang=en";
   await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
   await ready(page, url, info);
   await expectRealExplorerHome(page);
@@ -571,9 +570,11 @@ test("real Explorer home: search button opens the real planner @phone", async ({
 });
 
 // Bare Ikebukuro (no jump, no open) opens c_g2 exactly like jump=central, each with the Ikebukuro poster.
-for (const url of ["/?station=ikebukuro&lang=en", "/?station=ikebukuro&jump=central&lang=en"])
+for (const url of ["/", "/?lang=en&utm_source=qa", "/?station=ikebukuro&lang=en", "/?station=ikebukuro&jump=central&lang=en"])
 test(`${url}: Ikebukuro Central landing without a sample route @phone`, async ({ page }, info) => {
   await ready(page, url, info);
+  await expectRealExplorerHome(page);
+  await expect(page.locator("html")).toHaveAttribute("lang", url === "/" ? "ja" : "en");
   expect(await page.locator(".station-select").inputValue()).toBe("ikebukuro");
   expect(await page.locator("html").getAttribute("data-cold-station")).toBe("ikebukuro");
   expect(await page.locator("html").evaluate(el => el.style.getPropertyValue("--boot-desktop"))).toContain("cold-open/poster-ikebukuro-");

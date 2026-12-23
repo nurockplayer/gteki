@@ -28,7 +28,7 @@ function paint(search: string, { language = "ja-JP", at = "2026-12-16T12:00:00+0
 const file = (name: string) => `url("./cold-open/${name}.webp")`;
 
 describe("first-paint landing poster", () => {
-  const stations = [["shinjuku", "", "poster-"], ["ikebukuro", "station=ikebukuro&jump=central&", "poster-ikebukuro-"]] as const;
+  const stations = [["shinjuku", "station=shinjuku&", "poster-"], ["ikebukuro", "station=ikebukuro&jump=central&", "poster-ikebukuro-"]] as const;
   for (const [station, query, prefix] of stations) {
     for (const next of [false, true]) {
       for (const [band, light] of [["midday", ""], ["evening", "-night"]] as const) {
@@ -48,9 +48,9 @@ describe("first-paint landing poster", () => {
     ["?station=ikebukuro", "2026-12-16T21:00:00+09:00", "poster-ikebukuro-desktop-night"],
     ["?station=ikebukuro&next=1", "2026-12-16T06:59:00+09:00", "poster-ikebukuro-desktop-next-night"],
     ["?station=ikebukuro&jump=central", "2026-12-16T07:00:00+09:00", "poster-ikebukuro-desktop"],
-    ["", "2026-12-16T17:59:00+09:00", "poster-desktop"],
-    ["", "2026-12-16T18:00:00+09:00", "poster-desktop-night"],
-    ["?next=1", "2026-12-16T20:59:00+09:00", "poster-desktop-next"],
+    ["?station=shinjuku", "2026-12-16T17:59:00+09:00", "poster-desktop"],
+    ["?station=shinjuku", "2026-12-16T18:00:00+09:00", "poster-desktop-night"],
+    ["?station=shinjuku&next=1", "2026-12-16T20:59:00+09:00", "poster-desktop-next"],
     ["?look=night", "2026-12-16T12:00:00+09:00", "poster-desktop-night"],
   ])("%s at %s follows the station's time of day", (search, at, name) => {
     expect(paint(search, { at }).desktop).toBe(file(name));
@@ -78,10 +78,11 @@ describe("first-paint landing poster", () => {
   });
 
   it.each([
-    ["", "ja-JP", "新宿", "都営大江戸線"],
-    ["?lang=en", "ja-JP", "Shinjuku", "Toei Oedo Line"],
+    ["", "en-US", "池袋", "中央2改札"],
+    ["?station=shinjuku", "ja-JP", "新宿", "都営大江戸線"],
+    ["?lang=en", "ja-JP", "Ikebukuro", "Central 2 Gate"],
     ["?station=ikebukuro&jump=central", "ja-JP", "池袋", "中央2改札"],
-    ["?station=ikebukuro", "en-US", "Ikebukuro", "Central 2 Gate"],
+    ["?station=ikebukuro", "en-US", "池袋", "中央2改札"],
     ["?station=ikebukuro&lang=ja", "en-US", "池袋", "中央2改札"],
   ])("%s (%s) names the landing on first paint", (search, language, title, sub) => {
     expect(paint(search, { language })).toMatchObject({ title, sub });

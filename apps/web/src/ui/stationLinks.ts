@@ -15,7 +15,8 @@ export function isLandingStation(key: string | null | undefined): key is Landing
  */
 export function landingFor(params: URLSearchParams): LandingStation | null {
   if (crossingRequest(params) || params.get("open") === "search" || params.has("from") || params.has("to")) return null;
-  const station = params.get("station") ?? "shinjuku";
+  // Stationless world and exterior-look links predate the Ikebukuro home.
+  const station = params.get("station") ?? (params.get("open") === "world" || params.has("look") ? "shinjuku" : "ikebukuro");
   if (station === "shinjuku") return "shinjuku";
   if (station !== "ikebukuro") return null;
   const jump = params.get("jump");
@@ -32,7 +33,7 @@ export function landingHref(station: LandingStation, lang: string, preview: bool
   return `?${p}${hash}`;
 }
 
-/** The Explorer home: the default Shinjuku landing in the current language. Never the rally. */
+/** The Explorer home: the default Ikebukuro landing in the current language. Never the rally. */
 export function homeHref(lang: string): string {
   return `./?${new URLSearchParams({ lang })}`;
 }

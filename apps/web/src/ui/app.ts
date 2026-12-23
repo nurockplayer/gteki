@@ -492,7 +492,7 @@ export class App {
       matchMedia("(max-width: 600px)").addEventListener("change", () => this.renderStationSelect());
       matchMedia("(max-width: 720px)").addEventListener("change", () => this.positionSearchFilters());
     }
-    const wanted = params.get("station") ?? (this.coldOpen ? "shinjuku" : null);
+    const wanted = params.get("station") ?? this.coldStation;
     const entry = this.s.entries.find((e) => e.key === wanted) ?? this.s.entries.find((e) => !e.synthetic) ?? this.s.entries[0]!;
     const from = params.get("from");
     const to = params.get("to");
