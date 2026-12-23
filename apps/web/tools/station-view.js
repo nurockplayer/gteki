@@ -6,7 +6,8 @@
 // metres, Y up (T.P. height), +X east, -Z north, meshes named by semantic kind. `walk` is
 // { spawn: [x, y, z], direction: [dx, dz] }, or absent when the survey has no safe place to stand.
 // `shells`, when present, is { data, sources: [{ credit, source, license }] }: buildings in the same frame,
-// shown over the overview on request and never part of the station.
+// shown over the overview on request and never part of the station. The address "#building=<id>", with the
+// building's exact id percent-encoded, opens the page with them shown and that one picked out.
 import {
   Box3, BufferAttribute, Color, DepthTexture, DirectionalLight, DoubleSide, HalfFloatType, HemisphereLight, MOUSE,
   Mesh, MeshLambertMaterial, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Scene, ShaderMaterial,
@@ -15,7 +16,7 @@ import {
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { diagnostics } from "./station-diagnostics.js";
-import { createShells } from "./station-shells.js";
+import { createShells, PICKED } from "./station-shells.js";
 import { createWalk } from "./station-walk.js";
 
 const PAPER = "#f4eedf";
@@ -68,6 +69,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:${PAPER}}
   letter-spacing:.03em;overflow-wrap:anywhere;text-shadow:0 0 6px var(--paper),0 0 2px var(--paper)}
 .sv-note{display:inline-block;margin:6px 0 0;padding:2px 0 2px 10px;border-left:3px solid var(--amber);
   background:rgb(244 238 223/.85)}
+.sv-pick{display:block;width:fit-content;font-size:12px;border-left:12px solid ${PICKED};overflow-wrap:anywhere}
+.sv-pick b{display:inline-block}
+.sv-pick span{display:block}
 .sv .sv-enter{display:block;min-height:44px;margin-top:10px;padding:0 20px;pointer-events:auto;font-size:15px;font-weight:600;
   color:#fffaf0;background:var(--ink);border-bottom:3px solid var(--amber);border-radius:4px}
 .sv .sv-enter:disabled{color:var(--ink);background:rgb(244 238 223/.94);cursor:default}
@@ -559,6 +563,8 @@ async function start(station, view) {
   let walk = null;
   /** The view to go back to while the surroundings are shown; null while they are away. */
   let returnTo = null;
+  /** The layer of the one building the address names, drawn while the surroundings are shown. */
+  let picked;
 
   const controls = new OrbitControls(ortho, canvas);
   controls.enableDamping = true;
@@ -698,6 +704,7 @@ async function start(station, view) {
     },
   });
 
+  let arrive;
   if (shells) {
     const toggle = button("周辺の建物", () => surround(!returnTo));
     toggle.setAttribute("aria-pressed", "false");
@@ -713,6 +720,23 @@ async function start(station, view) {
       cite(line, entry);
     });
     dock.append(line);
+
+    const label = el("p", "sv-note sv-pick");
+    label.hidden = true;
+    const name = el("b");
+    label.append("選択中の建物（赤）：", name, el("span", "", "外観の参考です。入口・経路・店舗の位置ではありません。"));
+    head.querySelector(".sv-note").after(label);
+
+    /** Pick out the building the address names. One without a building's exact id picks none. */
+    arrive = () => {
+      const id = new URLSearchParams(location.hash.slice(1)).get("building");
+      picked = shells.pick(id);
+      name.textContent = picked ? id : "";
+      if (picked && !returnTo && !toggle.disabled) return surround(true);
+      label.hidden = !(picked && returnTo);
+      requestRender();
+    };
+    window.addEventListener("hashchange", arrive);
 
     // Capture, so the buildings are away before the inspector aims the camera at its first finding.
     const inspector = head.querySelector(".sv-analysis");
@@ -736,6 +760,7 @@ async function start(station, view) {
       controls.maxDistance = radius * 16;
       toggle.setAttribute("aria-pressed", String(on));
       caution.hidden = !on;
+      label.hidden = !(on && picked);
       framed = true;
       setMode(on ? mode : back.mode);
       // An automatic framing whose window has changed shape since keeps the fresh fit.
@@ -890,7 +915,10 @@ async function start(station, view) {
     shapeCameras();
     const span = camera === ortho ? visibleHeight() : 2 * tan;
     paint(scene, camera, span, 0);
-    if (returnTo) paint(shells.scene, camera, span, 0, shells.sheet);
+    if (returnTo) {
+      paint(shells.scene, camera, span, 0, shells.sheet);
+      if (picked) paint(picked.scene, camera, span, 0, picked.sheet);
+    }
     updateMarks();
     project?.(camera, section);
   }
@@ -926,6 +954,7 @@ async function start(station, view) {
   // Light from the upper left of the opening view, as on a printed relief map.
   sun.position.copy(direction(homeAngles().azimuth - 0.9, 0.7));
   setMode("solid");
+  arrive?.();
   resize();
   const layout = new ResizeObserver(resize);
   layout.observe(root);
