@@ -195,7 +195,9 @@ it.each([[4, 1], [1, 2]])('prioritises a large hall through a vestibule (start w
   const far = [tiles(range(12), range(6)), ...door(6)];
   for (const part of far) for (let i = 1; i < part.positions.length; i += 3) part.positions[i] += 5;
   const length = start + width + 12;
-  const report = reach([tiles(range(length), range(6)), ...door(start), ...door(start + width), ...far], [0.5, 0, 3]);
+  // Keep the exact spawn out of sight of the doorway, so its initial
+  // attachment cannot connect the first two rooms before the repair pass.
+  const report = reach([tiles(range(length), range(6)), ...door(start), ...door(start + width), ...far], [0.5, 0, 0.5]);
   expect(report.reachable).toBe(length * 6 + 1);
   expect(report.repairs).toHaveLength(3);
   expect(report.repairs[2].sizes).toEqual([36, 36]);
