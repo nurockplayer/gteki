@@ -839,15 +839,20 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       const directory=(x:number,z:number,yaw:number)=>{
         const width=1.56,height=Math.max(0.78,Math.min(1.73,width*directoryHeight/directoryWidth));
-        quad(directorySlot,x,l.y+1.35,z,yaw,framedDirectory?width-0.11:width,height);
+        // The linked hall is walked in both directions. Its solid stand is
+        // centred on (x,z), so put both lists outside the 42.5 mm half-depth.
+        const twoSided=framedDirectory && link && l.floor.level==="B1";
+        if(!twoSided)quad(directorySlot,x,l.y+1.35,z,yaw,framedDirectory?width-0.11:width,height);
         if(framedDirectory){
           const backing={...directorySlot,x:bodyX,width:bodyWidth,height:bodyHeight};
           for(const side of [1,-1]){
-            const offset=0.055-side*0.043;
+            const offset=twoSided?-side*0.05:0.055-side*0.043;
+            const face=side===1?yaw:yaw+Math.PI;
             quad(backing,x-Math.sin(yaw)*offset,l.y+0.98,z-Math.cos(yaw)*offset,
-              side===1?yaw:yaw+Math.PI,width,1.96);
+              face,width,1.96);
+            if(twoSided)quad(directorySlot,x+Math.sin(face)*0.055,l.y+1.35,z+Math.cos(face)*0.055,face,width-0.11,height);
           }
-          if(pparco || (link && l.floor.level==="B1"))quad(directorySlot,x-Math.sin(yaw)*0.1,l.y+1.35,z-Math.cos(yaw)*0.1,yaw+Math.PI,width-0.11,height);
+          if(pparco)quad(directorySlot,x-Math.sin(yaw)*0.1,l.y+1.35,z-Math.cos(yaw)*0.1,yaw+Math.PI,width-0.11,height);
         }
       };
       for (const { x, z, yaw } of l.directories) directory(x, z, yaw);
