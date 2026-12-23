@@ -227,6 +227,46 @@ it('never repairs a way that whole sweeps pass but small steps cannot follow', (
   expect(reach(parts, [8, 0, 3])).toMatchObject({ components: 2, reachable: 31, repairs: [] });
 });
 
+it.each<[string, number]>([
+  ['there', 1], ['back', -1],
+])('never joins samples along a side lane that small steps cannot follow %s, but tries the next one', (_, way) => {
+  // A post closes the centre line of the only open row, which leaves the lanes on either side of it. The floors are
+  // those of the case above. Mirrored, the first sample of the pair is on the low side, so only the way back is blocked.
+  const rooms = (depth: number) => {
+    const long = tiles(range(10), range(6));
+    for (let i = 0; i < long.positions.length; i += 3) long.positions[i + 1] = Math.min(0, 5 - long.positions[i]) / 1000;
+    const parts = [long, tiles([0, 5.4], [0, depth]), wall(5, 0, 1.9), wall(5, 2.45, 2.55), wall(5, 3.1, 6)];
+    if (way < 0) for (const { positions: p } of parts) for (let i = 0; i < p.length; i += 3) p[i] = 10 - p[i];
+    return parts;
+  };
+  const ground = stationGround(rooms(6));
+  const height = (foot: Vec | null, dx: number, steps: number) => {
+    for (let n = 0; n < steps && foot; n++) foot = ground.move(foot, dx / steps, 0);
+    return foot && foot[1];
+  };
+  for (const lane of [13 / 6, 17 / 6]) {
+    const level: Vec = [5 - way / 2, 0, lane], low: Vec = [5 + way / 2, -0.0005, lane];
+    expect(height(level, way, 1)).toBeCloseTo(-0.0005, 6);
+    expect(height(low, -way, 1)).toBeCloseTo(0, 6);
+    expect(height(low, -way, 20)).toBeCloseTo(0, 6);
+    expect(height(level, way, 20)).toBeNull();
+  }
+  expect(reach(rooms(6), [2, 0, 3])).toMatchObject({ components: 2, reachable: 31, repairs: [] });
+  // With the short floor under the first lane only, the second lane joins the rooms, without a repair.
+  expect(reach(rooms(2.5), [2, 0, 3])).toMatchObject({ ...all(60), repairs: [] });
+});
+
+it('never joins samples along a side lane that small steps leave on another floor', () => {
+  // A level and a tilted floor cross just past a door beside the centre line, so the upper one differs on either side.
+  // Whole sweeps end 4 mm from the sample's floor, close enough for a sweep. A body in small steps stays that far off.
+  const tilted = tiles(range(10), range(6));
+  for (let i = 0; i < tilted.positions.length; i += 3) tilted.positions[i + 1] = (tilted.positions[i] - 5.02) / 125;
+  const parts = [tiles(range(10), range(6)), tilted, wall(5, 0, 2.4), wall(5, 3.3, 6)];
+  expect(stationGround(parts).move([4.5, 0, 17 / 6], 1, 0)).toEqual([5.5, 0, 17 / 6]);
+  expect(stationGround(parts).stand([5.5, 0.004, 17 / 6])![1]).toBeCloseTo(0.00384, 6);
+  expect(reach(parts, [2, 0, 3])).toMatchObject({ samples: 61, components: 2, reachable: 31, repairs: [] });
+});
+
 it('continues the same repair queue in later batches and searches each pair once', () => {
   // A 5 cm floor gap parts the medium room from the hall. The small room has a door between the lattice lanes, and
   // its turn in the queue comes second. A budget of one probe makes every batch a single search.
