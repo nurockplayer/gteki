@@ -111,9 +111,9 @@ function compatibleRecords(records: readonly MeshRecord[], live: Iterable<THREE.
     // Equal geometry has an equal vertex count, so most meshes need no hash here.
     if (new Set(meshes.map(roleOf)).size < 2) continue;
     for (const mesh of meshes) {
-      const key = meshKey(mesh, mesh.geometry, mesh.geometry.getAttribute("position")), role = roleOf(mesh);
+      const key = meshKey(mesh, mesh.geometry, mesh.geometry.getAttribute("position")), role = roleOf(mesh), geometry = `${key.count}:${key.hash}:`;
       // A batch's own matrix does not place its instances: it may share any key of its geometry.
-      const keys = (mesh as THREE.InstancedMesh).isInstancedMesh ? [...found.keys()].filter((text) => text.startsWith(`${key.count}:${key.hash}:`)) : [keyText(key)];
+      const keys = (mesh as THREE.InstancedMesh).isInstancedMesh ? [...found.keys()].filter((text) => text.startsWith(geometry)) : [keyText(key)];
       for (const text of keys) {
         if ((roles.get(text) ?? role) !== role) found.delete(text);
         roles.set(text, role);
