@@ -203,3 +203,42 @@ it('leaves stair treads in the two halves that flights are found by', async () =
   const flights = stationStairs((await build(treads)).parts);
   expect(flights.map((flight) => flight.treads.length)).toEqual([5]);
 });
+
+/** The walker over floors added in the given order, or in reverse. */
+async function groundOver(reverse: boolean, ...rings: Point[][]) {
+  const faces = rings.map((ring): Face => ({ kind: 'floor', rings: [ring] }));
+  return stationGround((await build(reverse ? faces.reverse() : faces)).parts);
+}
+
+it.each([false, true])('walks both ways off a plate level with the room under it (plate added first: %s)', async (plateFirst) => {
+  // The room is cut exactly level under the plate. Past the plate's edge it falls towards its one low corner.
+  const room = close([2.3, -0.0002, 5], [0, 0, 5], [0, 5.2, 5], [8.6, 5.2, 5], [8.6, 0, 5], [8, 0, 4.9935]);
+  const plate = close([-0.6, 1.5, 5], [0.51, 1.5, 5], [0.51, 3.6, 5], [-0.6, 3.6, 5]);
+  const ground = await groundOver(plateFirst, room, plate);
+  // At 3.55 the falling part is already under the standing body.
+  for (const [height, north] of [[5, 3.5], [4.98, 3.5], [5, 3.55]]) {
+    const foot = ground.stand([0.5, height, -north]);
+    expect(foot).toEqual([0.5, 5, -north]);
+    const there = ground.move(foot!, 1, 0);
+    expect(there?.[1]).toBeCloseTo(4.999, 3);
+    expect(ground.move(there!, -1, 0)).toEqual(foot);
+  }
+});
+
+it.each([false, true])('is stopped both ways by a plate 11 mm above the room under it (plate added first: %s)', async (plateFirst) => {
+  const room = close([0, 6, 5], [10, 0, 5], [10.0001, 0.3, 4.9835], [9.9999, 4.5, 4.9977], [10, 6, 5]);
+  const plate = close([9.5, 1, 5], [10.6, 1, 5], [10.6, 3, 5], [9.5, 3, 5]);
+  const ground = await groundOver(plateFirst, room, plate);
+  for (const height of [5, 4.98]) {
+    const foot = ground.stand([8.5, height, -2]);
+    expect(foot?.[1]).toBeCloseTo(4.9888, 4);
+    expect(ground.move(foot!, 1, 0)).toBeNull();
+    expect(ground.move([9.5, height, -2], -1, 0)).toBeNull();
+  }
+});
+
+it.each([false, true])('stays on one of two floors 4 mm apart (higher added first: %s)', async (higherFirst) => {
+  // The foot is exactly as near to both. Each floor goes on one way only, so a way out on both sides changes level.
+  const ground = await groundOver(higherFirst, square(0, 0), square(2, 2 ** -8));
+  expect([-2, 2].filter((east) => ground.move([3, 2 ** -9, -2], east, 0))).toHaveLength(1);
+});
