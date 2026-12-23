@@ -16,6 +16,14 @@ import { stairImpact, stationImpact } from '../src/station-impact.js';
 import type { Link } from '../src/station-links.js';
 import { stationReach, type Graph } from '../src/station-reach.js';
 
+// The real analysis, with less to spend on each repair batch, so that a small model can need a second one.
+vi.mock('../src/station-reach.js', async (original) => {
+  const real = await original<typeof import('../src/station-reach.js')>();
+  const reach: typeof stationReach = (parts, ground, spawn, links, batches, probes = 8_000, observe) =>
+    real.stationReach(parts, ground, spawn, links, batches, probes, observe);
+  return { stationReach: reach };
+});
+
 // Hand-made graphs.
 
 /**
@@ -229,10 +237,10 @@ it('tells floor that a new stair opens from the mere landings of one more stair'
   // One that had not found the only stair to the top floor, compared both ways round.
   const short = await version(station, { links: (link) => !from(12, 0)(link) });
   expect((await stationImpact(station, short)).comparison).toMatchObject({
-    ...same, gainedCells: 16, lostCells: 0, landings: { added: 2, removed: 0 }, grid: { cells: 184, reachable: 128 },
+    ...same, gainedCells: 16, lostCells: 0, landings: { added: 2, removed: 0 }, baseline: { grid: { cells: 184, reachable: 128 } },
   });
   expect((await stationImpact(short, station)).comparison).toMatchObject({
-    ...same, gainedCells: 0, lostCells: 16, landings: { added: 0, removed: 2 }, grid: { cells: 184, reachable: 144 },
+    ...same, gainedCells: 0, lostCells: 16, landings: { added: 0, removed: 2 }, baseline: { grid: { cells: 184, reachable: 144 } },
   });
 }, 60_000);
 
@@ -258,12 +266,12 @@ it('compares no builds of another source, frame or spawn, and none that this cod
 }, 60_000);
 
 it('compares no search for repairs that stopped short with a longer one', async () => {
-  // Walled lanes of 160 m, each with a stair to one upper floor. Without the stairs, the search for ways between the
-  // lanes takes a second batch.
-  const lanes = Array.from({ length: 16 }, (_, n) => 2 * n);
+  // Walled lanes, each with a stair to one upper floor. Without the stairs, the search for ways between the lanes takes
+  // a second batch.
+  const lanes = [0, 2, 4, 6];
   const dir = await build([
-    floor([-160, 0], [0, 32]), floor([1.8, 6], [0, 32], 1.05), ...lanes.flatMap((z) => steps(0, z + 1)),
-    ...lanes.slice(1).map((z): Quad => ({ surface: 'InteriorWallSurface', corners: [[-160, 0, z], [0, 0, z], [0, 3, z], [-160, 3, z]] })),
+    floor([-10, 0], [0, 8]), floor([1.8, 6], [0, 8], 1.05), ...lanes.flatMap((z) => steps(0, z + 1)),
+    ...lanes.slice(1).map((z): Quad => ({ surface: 'InteriorWallSurface', corners: [[-10, 0, z], [0, 0, z], [0, 3, z], [-10, 3, z]] })),
   ]);
   const none = () => false, batches = async (from: string) => (await read(from)).walk.analysis.reach.repairBatches.length;
   const short = await version(dir, { links: none, batches: 1 }), whole = await version(dir, { links: none, batches: 3 });
@@ -272,5 +280,5 @@ it('compares no search for repairs that stopped short with a longer one', async 
   // With its stairs the same model leaves nothing to search. Its single batch is as good as three.
   const joined = await version(dir, { batches: 3 });
   expect(await batches(joined)).toBe(1);
-  expect((await stationImpact(joined, whole)).comparison).toMatchObject({ lostCells: 0, landings: { added: 32, removed: 0 } });
+  expect((await stationImpact(joined, whole)).comparison).toMatchObject({ lostCells: 0, landings: { added: 8, removed: 0 } });
 }, 60_000);

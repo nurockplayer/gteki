@@ -163,9 +163,10 @@ function compare(before: Survey, now: Survey) {
     reachable: count(one.cells, (reached, at) => reached && !other.cells.has(at)),
   });
   return {
-    /** The baseline itself. */
-    modelSha256: before.modelSha256, ...before.settings,
-    grid: { cells: before.cells.size, reachable: count(before.cells, (reached) => reached) },
+    baseline: {
+      modelSha256: before.modelSha256, ...before.settings,
+      grid: { cells: before.cells.size, reachable: count(before.cells, (reached) => reached) },
+    },
     /** Cells at exactly the same place in both builds, and those of them that the body gets to in only one. */
     keptCells: count(now.cells, (_, at) => before.cells.has(at)),
     gainedCells: count(now.cells, (reached, at) => reached && before.cells.get(at) === false),
