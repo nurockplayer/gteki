@@ -327,6 +327,7 @@ test("Seibu Annex and the closed Book Wing stay separate from the station and ea
   };
   await page.locator(".atlas-books").click();
   await assertView("books", "1F");
+  await expect(page.locator(".atlas-ride")).toHaveCount(0);
   await expect(page.locator(".atlas-interior-note")).toContainText("closed 4 Oct 2026");
   await expect(page.locator(".atlas-interior-next")).toBeDisabled();
   await page.locator(".atlas-interior-prev").click();
@@ -337,6 +338,14 @@ test("Seibu Annex and the closed Book Wing stay separate from the station and ea
   await expect(page.locator(".atlas-books")).toBeFocused();
   await page.locator(".atlas-annex").click();
   await assertView("annex", "1F");
+  await page.locator('.atlas-viewpoint[data-viewpoint="display"]').click();
+  const ride = page.locator(".atlas-ride");
+  await expect(ride).not.toHaveAttribute("aria-pressed", /.+/);
+  await ride.click();
+  await expect(page.locator('.annex-visit[data-level="1F"]')).toHaveAttribute("data-state", "ready", { timeout: 60_000 });
+  await page.keyboard.press("Escape");
+  await expect(ride).toBeFocused();
+  await expect(ready).toHaveAttribute("data-viewpoint", "display");
   await page.locator(".atlas-interior-prev").click();
   await assertView("annex", "B1");
   await expect(page.locator(".atlas-interior-note")).toContainText("final day 31 Dec 2026");

@@ -55,14 +55,20 @@ function endScreen(level: "B1" | "2F", low: boolean) {
   return screen;
 }
 
-function shops(low: boolean) {
-  const group = new T.Group(), flights = [seibuFlight(T, low), seibuFlight(T, low)];
+async function shops(low: boolean, group: T.Group, signal: AbortSignal) {
+  // Let the loading state paint, then give the browser a turn between floors.
+  const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+  const flights: ReturnType<typeof seibuFlight>[] = [];
+  await frame();
   for (const [i, level] of retail.entries()) {
+    await frame();
+    signal.throwIfAborted();
     const room = level === "B1" ? seibuArrival(T, low, true) : seibuRetailWalk(T, level, low);
     room.position.set(0, i * 4.2, aisles[i]!.start);
     group.add(room);
-    const flight = flights[i];
-    if (flight) {
+    if (i < retail.length - 1) {
+      const flight = seibuFlight(T, low);
+      flights.push(flight);
       flight.group.position.set(0, i * 4.2, aisles[i]!.end);
       group.add(flight.group);
     }
@@ -89,7 +95,7 @@ export function annexView(host: HTMLElement, initial: string, levels: string[], 
   scene.add(new T.HemisphereLight(0xfff5e4, 0xc9c4ba, 1.95), light);
   const camera = new T.PerspectiveCamera(62, 1, .035, 110);
   const cabinEye = camera.clone();
-  let stack: ReturnType<typeof shops> | undefined, car: ReturnType<typeof seibuCab> | undefined;
+  let stack: Awaited<ReturnType<typeof shops>> | undefined, car: ReturnType<typeof seibuCab> | undefined;
   let room: Awaited<ReturnType<typeof buildSeibuRoom>> | undefined;
   let level = initial, elapsed = 0, zoom = 1, speed = 1, paused = false, frame = 0;
   let dirty = true, last = 0, busy = true, walk = 0, detail = false;
@@ -128,8 +134,15 @@ export function annexView(host: HTMLElement, initial: string, levels: string[], 
   async function enter(next: string) {
     const retailFloor = index(next) >= 0;
     if (retailFloor && !stack) {
-      stack = shops(low);
-      scene.add(stack.group);
+      const group = new T.Group();
+      try {
+        stack = await shops(low, group, signal);
+        signal.throwIfAborted();
+        scene.add(group);
+      } catch (error) {
+        disposeSeibuRoom(group);
+        throw error;
+      }
     }
     const fresh = retailFloor ? undefined : await buildSeibuRoom("annex", next, low, signal);
     if (signal.aborted) {

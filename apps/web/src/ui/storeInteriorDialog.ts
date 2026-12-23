@@ -212,13 +212,14 @@ export function openStoreInterior(root: HTMLElement, opts: StoreInteriorOptions)
         if (!handle || !b.isConnected || views.hidden) return;
         preferred = v;
         handle.look(v);
-        for (const other of views.querySelectorAll<HTMLElement>(".atlas-viewpoint")) other.setAttribute("aria-pressed", String(other === b));
+        for (const other of views.querySelectorAll<HTMLElement>("[data-viewpoint]")) other.setAttribute("aria-pressed", String(other === b));
       });
       return b;
     }));
     if (wing === "annex" && opts.stationKey === "ikebukuro" &&
         ["B1", "1F", "2F"].every(id => floors.some(f => f.level === id))) {
       const ride = button("atlas-viewpoint atlas-ride", ja ? "各階へ" : "Ride floors");
+      ride.setAttribute("aria-haspopup", "dialog");
       ride.onclick = async () => {
         if (ride.disabled || visit) return;
         ride.disabled = true;
