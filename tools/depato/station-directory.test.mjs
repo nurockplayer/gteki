@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,12 @@ const row = (floor, ja, { latin = "", category = "", zone = "", url = "https://g
   [floor, ja, latin, category, zone, url, fetched].join("\t");
 const tsv = (...rows) => [HEADER, ...rows, ""].join("\n");
 const entry = (fields = {}) => ({ station: "試験駅", store: "架空百貨店", buildingId: null, file: "a.tsv", sourceTier: "S", ...fields });
+
+// The building check reads the PARCO guide's real host and ft field. The shops listed on it here are invented too.
+const MAIN = { url: "https://ikebukuro.parco.jp/floor/detail/?f=1f&ft=type1" };
+const PPARCO = { url: "https://ikebukuro.parco.jp/floor/detail/?f=1f&ft=type2" };
+const SHOP_PAGE = { url: "https://ikebukuro.parco.jp/shop/detail/?id=1" };
+const TENANT_PAGE = { url: "https://tenant.example/branch" };
 
 let work;
 beforeEach(() => { work = mkdtempSync(join(tmpdir(), "gteki-station-directory-")); });
@@ -232,6 +238,79 @@ it.each([
   expect(status).toBe(1);
   expect(stderr).toMatch(/^manifest/m);
   expect(existsSync(out)).toBe(false);
+});
+
+it.each([
+  ["PARCO and P'PARCO in one table", [entry()], {
+    "a.tsv": tsv(row("1F", "見本堂", MAIN), row("1F", "模型屋", PPARCO), row("2F", "模型屋", PPARCO)),
+  }, "a.tsv:3", "a.tsv:2"],
+  ["a PARCO shop page without ft in a P'PARCO table", [entry()], {
+    "a.tsv": tsv(row("1F", "模型屋", PPARCO), row("B2F", "見本堂", SHOP_PAGE)),
+  }, "a.tsv:3", "a.tsv:2"],
+  ["PARCO and P'PARCO tables for one store", [entry(), entry({ file: "b.tsv" })], {
+    "a.tsv": tsv(row("1F", "見本堂", MAIN)),
+    "b.tsv": tsv(row("1F", "模型屋", PPARCO)),
+  }, "b.tsv:2", "a.tsv:2"],
+  ["PARCO and P'PARCO stores on one building ID", [
+    entry({ buildingId: "bldg-0001" }),
+    entry({ store: "白紙ビル", buildingId: "bldg-0001", file: "b.tsv" }),
+  ], {
+    "a.tsv": tsv(row("1F", "見本堂", MAIN)),
+    "b.tsv": tsv(row("1F", "模型屋", PPARCO)),
+  }, "b.tsv:2", "a.tsv:2"],
+  ["南館 floors in the table of another building", [entry()], {
+    "a.tsv": tsv(row("12F", "見本堂"), row("南館 1F～5F", "模型屋", TENANT_PAGE)),
+  }, "a.tsv:3", "a.tsv:2"],
+])("publishes nothing for %s", (_, manifest, files, where, other) => {
+  const { status, stderr, out } = build(manifest, files);
+  expect(status).toBe(1);
+  expect(stderr).toMatch(new RegExp(`^${where}: .*${other} .*Split by verified building`, "m"));
+  expect(stderr).toContain("problems found: 1\n");
+  expect(existsSync(out)).toBe(false);
+});
+
+it.each([
+  ["another station", "a.tsv", { station: "見本駅" }],
+  ["another store by another path", "./a.tsv", { store: "白紙ビル" }],
+  ["another building by a symbolic link", "symbolic.tsv", { buildingId: "bldg-0002" }],
+  ["an unrecorded building by a hard link", "hard.tsv", { buildingId: null }],
+])("publishes nothing when one TSV is listed again for %s", (_, file, other) => {
+  const listing = tsv(row("1F", "見本堂"));
+  writeFileSync(join(work, "a.tsv"), listing);
+  symlinkSync("a.tsv", join(work, "symbolic.tsv"));
+  linkSync(join(work, "a.tsv"), join(work, "hard.tsv"));
+  const { status, stderr, out } = build([entry({ buildingId: "bldg-0001" }), entry({ buildingId: "bldg-0001", file, ...other })], { "a.tsv": listing });
+  expect(status).toBe(1);
+  expect(stderr).toMatch(/^manifest\[1\]: .*same file as.*manifest\[0\].*Split by verified building/m);
+  expect(existsSync(out)).toBe(false);
+});
+
+it("keeps tables that are split by building and reads no other field as a building", () => {
+  const { status, stderr, out } = build([
+    entry({ store: "模型モール", buildingId: "bldg-0001", file: "main.tsv" }),
+    entry({ store: "模型モール", buildingId: "bldg-0002", file: "second.tsv" }),
+    entry({ station: "見本駅", file: "tower.tsv" }),
+    entry({ station: "見本駅", store: "架空百貨店 南館", file: "south.tsv" }),
+    entry({ station: "見本駅", store: "白紙ビル", file: "areas.tsv" }),
+    entry({ station: "見本駅", store: "白紙ビル", file: "areas.tsv", sourceTier: "P" }),
+  ], {
+    "main.tsv": tsv(row("1F", "見本堂", MAIN), row("B2F", "期間限定店", SHOP_PAGE)),
+    "second.tsv": tsv(row("1F", "見本堂", PPARCO), row("2F", "模型屋", TENANT_PAGE)),
+    "tower.tsv": tsv(row("1階", "見本堂"), row("12F", "模型屋", TENANT_PAGE)),
+    "south.tsv": tsv(row("南館 1F～5F", "見本堂"), row("南館 6F", "模型屋", TENANT_PAGE)),
+    "areas.tsv": tsv(
+      row("1F", "見本堂", { url: "https://guide.example/?area=area01&floor=1f&ft=type1" }),
+      row("エキソト", "模型屋", { url: "https://guide.example/?area=area02&floor=101f&ft=type2" }),
+    ),
+  });
+  expect({ status, stderr }).toEqual({ status: 0, stderr: "" });
+  expect(JSON.parse(readFileSync(join(out, "directory.json"), "utf8")).stores).toEqual([
+    { station: "試験駅", store: "模型モール", buildingId: "bldg-0001", records: 2 },
+    { station: "試験駅", store: "模型モール", buildingId: "bldg-0002", records: 2 },
+    { station: "見本駅", store: "架空百貨店", buildingId: null, records: 2 },
+    { station: "見本駅", store: "架空百貨店 南館", buildingId: null, records: 2 },
+    { station: "見本駅", store: "白紙ビル", buildingId: null, records: 2 },
+  ]);
 });
 
 it("writes only to a new folder outside Git", () => {
