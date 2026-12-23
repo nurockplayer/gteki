@@ -468,6 +468,9 @@ export class App {
           updateBrandRight();
           updateEntryRight();
           updateAtlasEntryRight();
+          // The expanded header moves the phone planner without resizing
+          // it. Fit the map to the final gap above the route sheet.
+          this.explorer.refitOverview();
         });
       });
       for (const el of [this.ui.hud, this.ui.panel, this.ui.topbar, brand, this.ui.panelEntry, this.ui.atlasEntry]) sizes.observe(el);
