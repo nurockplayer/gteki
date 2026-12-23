@@ -24,6 +24,10 @@ Continuous evidence in `station-reach.ts` covers bent connections only. A side l
 
 `pnpm --dir tools/gis --silent station-replay <output directory>` (`tools/gis/src/station-replay.ts`, a package script outside `pnpm gis`) walks whole ways. It repeats the analysis of a finished build, requires the reported result exactly, then walks from the start over each reachable stair link and back in the same small steps. It writes no file and exits with 1 on a failed route. The viewer and the replay share `tools/gis/src/station-crossing.ts` for stairs. `verified` covers one way through the unverified model, never a public route. Tests: `tools/gis/test/station-reach.test.ts`, `tools/gis/test/station-replay.test.ts`.
 
+Two more tools read a finished build. Run them with `tsx` as shown in `tools/gis/README.md`: they have neither a `pnpm gis` command nor a package script. `tools/gis/src/station-sections.ts` measures what stops the body at each failed crossing in `reach.breaks` and writes a private page (`tools/gis/src/station-sections-html.ts`) and `sections.json` to the store. It checks the package with `readStationReport` from `tools/gis/src/station-shells.ts`. `tools/gis/src/station-impact.ts` closes reachable stair links alone, in pairs or as a group and counts the grid cells lost. With an earlier build of the same source it also compares the two. It prints JSON only and shares `loadStation` with the replay. A replay walks one build in small steps, a comparison walks nothing. Findings, cells and alternatives are inferred from the model's faces. They say nothing about access, real position or parts the source leaves out. Tests: `tools/gis/test/station-sections.test.ts`, `tools/gis/test/station-impact.test.ts`.
+
+The finished station pages can be collected with private store listings, see [[depato-interior]].
+
 ## Main files and functions
 - `tools/gis/src/cli.ts:44-139` — command switch; S03 cases at 102-115 (s03-nav-graph, route at 106-110, publish at 111-115).
 - `tools/gis/src/common.ts:78-80` — getStoreRoot(): private store location.

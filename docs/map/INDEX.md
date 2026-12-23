@@ -13,7 +13,9 @@ Read this first, then open the note for your area, then open exactly the files a
 
 ## Areas
 
-- Offline stair and connectivity diagnostics for generated underground models (2026-12-23 JST) · [[gis]]
+- Offline stair and connectivity diagnostics, crossing sections and stair impact for generated underground models (2026-12-24 JST) · [[gis]]
+
+- Private store directory with optional offline station pages and a train reference (2026-12-24 JST) · `tools/depato/station-directory.mjs`, `apps/web/tools/yamanote-formation.mjs` · [[depato-interior]]
 
 - Seibu Annex floor simulation (2026-12-23 JST) · `apps/web/src/ui/annexVisit.ts`, `apps/web/src/explorer/annexView.ts` · [[depato-interior]]
 
