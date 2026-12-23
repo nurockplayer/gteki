@@ -3209,6 +3209,7 @@ repoRoot	const	tools/fonts/sign-glyphs.mjs
 requiredGlyphs	function	tools/fonts/sign-glyphs.mjs
 generate	function	tools/fonts/subset-sign-font.mjs
 @gteki/gis-tools:gis	script	tools/gis/package.json
+@gteki/gis-tools:station-replay	script	tools/gis/package.json
 @gteki/gis-tools:test	script	tools/gis/package.json
 @gteki/gis-tools:test:real	script	tools/gis/package.json
 @gteki/gis-tools:typecheck	script	tools/gis/package.json
@@ -3867,6 +3868,10 @@ sourceDefectRecords	function	tools/gis/src/s03-transform.ts
 transformS03	function	tools/gis/src/s03-transform.ts
 smallestRoom	function	tools/gis/src/selection.ts
 buildStation	function	tools/gis/src/station-build.ts
+Crossing	type	tools/gis/src/station-crossing.ts
+advanceCrossing	function	tools/gis/src/station-crossing.ts
+nearbyLink	function	tools/gis/src/station-crossing.ts
+startCrossing	function	tools/gis/src/station-crossing.ts
 PER_FEATURE_GROUND_HORIZONTAL	const	tools/gis/src/station-enu.ts
 PER_FEATURE_GROUND_VERTICAL	const	tools/gis/src/station-enu.ts
 STATION_ENU_FRAME_ID_PATTERN	const	tools/gis/src/station-enu.ts
@@ -3888,8 +3893,10 @@ stationGround	function	tools/gis/src/station-ground.ts
 Link	type	tools/gis/src/station-links.ts
 stationLinks	function	tools/gis/src/station-links.ts
 stationMesh	function	tools/gis/src/station-mesh.ts
+Graph	type	tools/gis/src/station-reach.ts
 stationReach	function	tools/gis/src/station-reach.ts
 readStation	function	tools/gis/src/station-reader.ts
+replayStation	function	tools/gis/src/station-replay.ts
 stationShells	function	tools/gis/src/station-shells.ts
 Flight	type	tools/gis/src/station-stairs.ts
 stationStairs	function	tools/gis/src/station-stairs.ts

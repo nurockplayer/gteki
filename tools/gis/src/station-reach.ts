@@ -49,9 +49,24 @@ type Layer = { y: number; at: (number | undefined)[] };
 type Sample = { foot: Vec; cell?: { i: number; j: number; u: number; v: number; at: Layer['at'] } };
 type Gap = { a: number; b: number };
 
-/** `repairBatches` is the total number of repair batches; giving it adds their receipt. Tests lower `repairProbes`. */
+/** The sampled graph behind a report. The id of a sample is its index in `feet`. */
+export type Graph = {
+  feet: Vec[];
+  /** The samples each one connects to, in the order the connections were found. */
+  adjacent: number[][];
+  start: number | null;
+  /** The samples at the low and high end of each link, null where the body does not fit. */
+  ends: [number | null, number | null][];
+  /** Every connection that is not one straight sweep: its checked waypoints, both samples included, under `from:to` each way. */
+  bends: Map<string, Vec[]>;
+};
+
+/**
+ * `repairBatches` is the total number of repair batches; giving it adds their receipt. Tests lower `repairProbes`.
+ * `observe` gets the finished graph, for station-replay. It changes nothing in the report, and without it no graph is kept.
+ */
 export function stationReach(parts: Part[], ground: ReturnType<typeof stationGround>, spawn: Vec | null, links: Link[],
-  repairBatches?: number, repairProbes = REPAIR_PROBES) {
+  repairBatches?: number, repairProbes = REPAIR_PROBES, observe?: (graph: Graph) => void) {
   let probes = 0;
   /** Whether the body can walk straight from p to q and back, staying on one surface. */
   function sweeps(p: Vec, q: Vec) {
@@ -143,10 +158,11 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
     }
   }
   const gridSamples = samples.length;
+  const bends: Graph['bends'] | undefined = observe && new Map();
 
   /** Connect samples of neighbouring cells directly, or side-step to a lane, cross, and side-step back. */
-  function connected(p: Sample, q: Sample) {
-    const a = p.cell!, b = q.cell!, alongX = a.i !== b.i;
+  function connected(id: number, other: number) {
+    const p = samples[id], q = samples[other], a = p.cell!, b = q.cell!, alongX = a.i !== b.i;
     const dy = Math.abs(p.foot[1] - q.foot[1]);
     if (dy > GRADE * Math.hypot(p.foot[0] - q.foot[0], p.foot[2] - q.foot[2]) + LANDED) return false;
     if (sweeps(p.foot, q.foot)) return true;
@@ -158,14 +174,16 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
       const from = candidate(a.i, a.j, au, av, ya), to = candidate(b.i, b.j, bu, bv, yb);
       if (!sweeps(from, to) || !sweeps(p.foot, from) || !sweeps(to, q.foot)) return false;
       // Each sweep starts at a stored height. A body carries its own along the bend, so walk all of it like a repair.
-      const path = [p.foot, from, to, q.foot];
-      return walks(path) && walks([...path].reverse());
+      const path = [p.foot, from, to, q.foot], back = [...path].reverse();
+      if (!walks(path) || !walks(back)) return false;
+      bends?.set(`${id}:${other}`, path).set(`${other}:${id}`, back);
+      return true;
     });
   }
   for (let id = 0; id < gridSamples; id++) {
     const { i, j } = samples[id].cell!;
     for (const k of [key(i + 1, j), key(i, j + 1)]) {
-      for (const other of at.get(k) ?? []) if (connected(samples[id], samples[other])) join(id, other);
+      for (const other of at.get(k) ?? []) if (connected(id, other)) join(id, other);
     }
   }
 
@@ -189,7 +207,7 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
     return id;
   }
   const start = spawn && attach(spawn);
-  const ends = links.map(({ low, high }) => [attach(low), attach(high)]);
+  const ends = links.map(({ low, high }): Graph['ends'][number] => [attach(low), attach(high)]);
   const stair = new Set<number>();
   for (const [low, high] of ends) {
     if (low === null || high === null) continue;
@@ -380,6 +398,7 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
         if (!path || !walks(path) || !walks([...path].reverse())) continue;
         parent[root(ca)] = root(cb);
         join(a, b);
+        bends?.set(`${a}:${b}`, path).set(`${b}:${a}`, [...path].reverse());
         repairs.push({ path, sizes: [size(ca), size(cb)] });
       }
       untried = left;
@@ -389,6 +408,7 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
   }
   const { repairs, batches, untried } = repair();
   if (repairs.length) label();
+  observe?.({ feet: samples.map(({ foot }) => foot), adjacent, start, ends, bends: bends! });
   // Include recovered approaches, excluding each flight's own vertical edge.
   const grounded = ends.map(pair => pair.map((id, i) =>
     id !== null && adjacent[id].some(other => other !== pair[1 - i])));

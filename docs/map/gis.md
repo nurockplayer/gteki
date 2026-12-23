@@ -20,6 +20,10 @@ The GLB buffers also feed `tools/gis/src/station-ground.ts` for continuous floor
 
 The same build detects straight flights in `tools/gis/src/station-stairs.ts`, checks the landings and body corridor in `tools/gis/src/station-links.ts` and samples bidirectional floor connectivity in `tools/gis/src/station-reach.ts`. The report's `walk.analysis` feeds the offline inspector in `apps/web/tools/station-diagnostics.js`. Only checked flights offer a first-person crossing. Findings are model diagnostics, never station routing or accessibility data.
 
+Continuous evidence in `station-reach.ts` covers bent connections only. A side lane or a repair joins two samples after a walk of its whole path, there and back, in steps of at most 5 cm that each start where the last one ended. Straight connections are swept whole, and no chain of connections is walked. The report lists repairs but not side lanes. The waypoints of both go to the optional `observe` callback of `stationReach`.
+
+`pnpm --dir tools/gis --silent station-replay <output directory>` (`tools/gis/src/station-replay.ts`, a package script outside `pnpm gis`) walks whole ways. It repeats the analysis of a finished build, requires the reported result exactly, then walks from the start over each reachable stair link and back in the same small steps. It writes no file and exits with 1 on a failed route. The viewer and the replay share `tools/gis/src/station-crossing.ts` for stairs. `verified` covers one way through the unverified model, never a public route. Tests: `tools/gis/test/station-reach.test.ts`, `tools/gis/test/station-replay.test.ts`.
+
 ## Main files and functions
 - `tools/gis/src/cli.ts:44-139` — command switch; S03 cases at 102-115 (s03-nav-graph, route at 106-110, publish at 111-115).
 - `tools/gis/src/common.ts:78-80` — getStoreRoot(): private store location.
