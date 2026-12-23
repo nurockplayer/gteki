@@ -189,6 +189,8 @@ export interface StairwellStats {
   skippedWells: number;
   /** How the cut was made: replayed from a recipe, cut live, or live after a recipe was refused (stale). */
   recipe: "replayed" | "live" | "stale";
+  /** Meshes that took their cut from the recipe. A compatible replay says "replayed" even when it cut the others live. */
+  replayedMeshes: number;
 }
 
 export interface StairwellCut {
@@ -572,7 +574,7 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
   });
   finishTriangles = Math.round(finishTriangles);
   return {
-    stats: { wells: cutWells.length, cutTriangles: cut.cutTriangles, skippedMeshes: cut.skipped.length, railM, cutMeshes: cut.cutMeshes, cutMs: cut.cutMs, skippedWells: wells.length - live.length, recipe },
+    stats: { wells: cutWells.length, cutTriangles: cut.cutTriangles, skippedMeshes: cut.skipped.length, railM, cutMeshes: cut.cutMeshes, cutMs: cut.cutMs, skippedWells: wells.length - live.length, recipe, replayedMeshes: cut.replayedMeshes },
     meshKeysHash: cut.meshKeysHash,
     walls, colliders, cameraBlockers, finish: finish.children.length ? finish : null, bandTriangles, finishTriangles, skipped: cut.skipped,
     resources, dispose: () => {
