@@ -26,6 +26,8 @@ const beside = (z: number, [x0, x1]: Range, [y0, y1]: Range): Quad =>
 const height = (i: number) => (i + 1) * RISE;
 const tread = (i: number, z: Range = [-0.6, 0.6]) => sheet('fitment', [i * RUN, (i + 1) * RUN], z, height(i));
 const riser = (i: number) => across('fitment', i * RUN, [-0.6, 0.6], [i * RISE, height(i)]);
+/** The top of a finish laid over the whole of tread i. */
+const finish = (i: number, thickness: number) => sheet('fitment', [i * RUN, (i + 1) * RUN], [-0.6, 0.6], height(i) + thickness);
 const lower = (y = 0, end = 0) => sheet('floor', [-3, end], [-2, 2], y);
 const upper = (y = height(STEPS), start = END) => sheet('floor', [start, END + 3], [-2, 2], y);
 const steps = Array.from({ length: STEPS }, (_, i) => i);
@@ -107,6 +109,17 @@ describe('stationLinks', () => {
     expect(run(partsOf([lower(), ...stairs, upper(), ...extra])).links).toHaveLength(1);
   });
 
+  it.each([0, -21.35, -40])('accepts a 30 mm finish that float32 stores slightly high, on stairs up from y = %d', (y) => {
+    const frame: Frame = { yaw: 0, origin: [0, y, 0] }, exact = flightAt(frame);
+    // Tread heights are measured from the same float32 vertices.
+    const treads = exact.treads.map(([x, h, z]): Vec => [x, Math.fround(h), z]);
+    expect(treads.some(([, h], i) => Math.fround(y + (height(i) + 0.03)) - h > 0.03)).toBe(true);
+    const parts = partsOf([lower(), ...stairs, upper(), ...steps.map((i) => finish(i, 0.03))], frame);
+    const { links, rejected } = run(parts, [{ ...exact, treads }]);
+    expect(rejected).toEqual([]);
+    expect(links).toHaveLength(1);
+  });
+
   it.each<[string, Quad]>([
     ['a barrier across a tread', across('wall', 1.62, [-0.6, 0.6], [0, 4])],
     ['a thin post between tread centres', across('fitment', 1.52, [0.1, 0.11], [height(5), height(5) + 1])],
@@ -114,6 +127,7 @@ describe('stationLinks', () => {
     ['a rail across at chest height', across('fitment', 2, [-0.6, 0.6], [height(6) + 1, height(6) + 1.05])],
     ['a low beam', sheet('ceiling', [1.5, 1.8], [-1, 1], height(5) + 1.6)],
     ['a kerb on a tread', across('fitment', 1.6, [-0.1, 0.1], [height(5), height(5) + 0.06])],
+    ['a 31 mm finish on a tread', finish(5, 0.031)],
   ])('rejects %s', (_, barrier) => {
     expectRejected([lower(), ...stairs, upper(), barrier], /^blocked at tread [4-6]$/);
   });

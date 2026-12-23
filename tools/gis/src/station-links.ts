@@ -18,6 +18,7 @@ const RADIUS = 0.22, BODY = 1.75; // the station-ground body
 const STAND = [0.35, 0.6, 0.9]; // standing distances outside the outer risers, nearest first
 const SLACK = 0.05; // spacing, height and alignment error of a measured tread or end riser
 const CONTACT = 0.03; // height error of a supporting surface; anything higher is an obstacle
+const CONTACT_EPS = 1e-5; // Float32 rounding of a surface built at exactly CONTACT
 const NOSE = 0.04; // plan error of a riser, or a nosing overhang
 const HOLE = 0.002; // m2 of a cell that may stay uncovered: a slit of about 5 mm across the body
 const SEAM = 1e-4, TINY = 1e-9;
@@ -204,7 +205,7 @@ export function stationLinks(parts: Part[], ground: ReturnType<typeof stationGro
         .flatMap(({ poly }) => steps.map(y => alongY(poly, y - CONTACT, y + CONTACT)));
       if (uncovered(s0, s1, covers) > HOLE) return 'unsupported';
       // The centre can be RADIUS further up than the far end of the cell while the body still overlaps it.
-      const floor = Math.max(...steps) + CONTACT, head = foot(s1 + RADIUS) + BODY;
+      const floor = Math.max(...steps) + CONTACT + CONTACT_EPS, head = foot(s1 + RADIUS) + BODY;
       return here.some(({ poly }) => alongY(poly, floor, head).length) ? 'blocked' : null;
     }
     for (let k = 0; k <= top; k++) {
