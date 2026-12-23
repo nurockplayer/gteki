@@ -547,6 +547,9 @@ export class App {
     layer.append(hudIcon("layers"), layerLabel, knob);
     this.ui.langBtn.addEventListener("click", () => {
       this.s.lang = this.s.lang === "ja" ? "en" : "ja";
+      const url = new URL(location.href);
+      url.searchParams.set("lang", this.s.lang);
+      history.replaceState(history.state, "", url);
       this.renderStationSelect();
       this.ui.minimap.setLang(this.s.lang);
       this.layoutText();
