@@ -414,9 +414,9 @@ it("opens from a listing in the private directory at that listing's building", a
   const { dirs } = await buildCombined();
   const work = await mkdtemp(join(home, "directory-")), out = join(work, "out");
   const stores = [["架空百貨店", TOWERS[1].kind], ["未記録館", null]];
-  await writeFile(join(work, "manifest.json"), JSON.stringify(stores.map(([store, buildingId]) => (
-    { station: "試験駅", store, buildingId, file: "guide.tsv", sourceTier: "S" }))));
-  await writeFile(join(work, "guide.tsv"), "floor_label\tname_ja\tname_latin\tcategory\tzone_text\tsource_url\tfetched_jst\n" +
+  await writeFile(join(work, "manifest.json"), JSON.stringify(stores.map(([store, buildingId], i) => (
+    { station: "試験駅", store, buildingId, file: `${i}.tsv`, sourceTier: "S" }))));
+  for (const i of stores.keys()) await writeFile(join(work, `${i}.tsv`), "floor_label\tname_ja\tname_latin\tcategory\tzone_text\tsource_url\tfetched_jst\n" +
     "1F\t見本堂\t\t\t\thttps://example.test/1f\t2026-12-01\n");
   await writeFile(join(home, "collection.json"), JSON.stringify({ stations: [{ station: "試験駅", id: "testville", dir: relative(home, dirs[1]) }] }));
   await run(process.execPath, [resolve("tools/depato/station-directory.mjs"), join(work, "manifest.json"), out, join(home, "collection.json")]);
