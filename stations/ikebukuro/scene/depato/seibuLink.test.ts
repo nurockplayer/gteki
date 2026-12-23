@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import * as T from "three";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { seibuLink } from "./seibuLink.ts";
 import { alongLink, hallDepth, linkYaw, passageLength } from "./seibuLinkPlan.ts";
 
@@ -21,7 +21,7 @@ it.each([true,false])("keeps the B1 spine clear, supported and enclosed in both 
       const [x,z] = alongLink(m), point = new T.Vector3(x,27.7,z);
       expect(link.contains(point)).toBe(true);
       expect(link.contains(point.clone().addScaledVector(down,4.5))).toBe(false);
-      const ray = new T.Raycaster(point.addScaledVector(down,-1.5),down);
+      const ray = new T.Raycaster(point.addScaledVector(down,-1.5),down.clone());
       expect(ray.intersectObjects(physical)[0]!.distance).toBeCloseTo(1.5,4);
       expect(ray.intersectObject(view)[0]!.distance).toBeCloseTo(1.5,2);
       ray.ray.direction.set(along.z,0,-along.x);
@@ -35,7 +35,20 @@ it.each([true,false])("keeps the B1 spine clear, supported and enclosed in both 
       ray.ray.direction.negate();
       expect(ray.intersectObject(view)).toHaveLength(0);
     }
+    const resources = new Set<T.BufferGeometry | T.Material | T.Texture>();
+    view.traverse(o => {
+      if (!(o instanceof T.Mesh)) return;
+      resources.add(o.geometry);
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        resources.add(m);
+        if (m.map) resources.add(m.map);
+      }
+    });
+    expect([...resources].some(r => r instanceof T.Texture)).toBe(true);
+    const disposed = [...resources].map(r => vi.spyOn(r,"dispose"));
     link.unload();
+    link.unload();
+    for (const dispose of disposed) expect(dispose).toHaveBeenCalledTimes(1);
     expect(root.children).toHaveLength(0);
     link.update(root,185);
     expect(root.children[0]).not.toBe(view);
