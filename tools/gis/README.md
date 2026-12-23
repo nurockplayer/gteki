@@ -24,6 +24,17 @@ Keep inputs and outputs outside Git.
 | `tokyo.json` | [UC23-05 sample ZIP](https://assets.cms.plateau.reearth.io/assets/f9/3d8356-9c45-4096-96b5-b52b02a166a4/13101_chiyoda-ku_ubld-mlit_2023_citygml_1_op.zip) | Tokyo Station area, including surrounding underground spaces and provisional features |
 | `shinjuku.json` | [Shinjuku member](../../stations/shinjuku/sources/underground-section.md) | Underground structures from the 2025 release |
 | `ikebukuro.json` | [Toshima member](../../stations/ikebukuro/docs/underground-section.md) | Partial underground concourses from the 2025 release |
+| `shibuya.json` | [2025 Shibuya catalogue](https://www.geospatial.jp/ckan/dataset/plateau-13113-shibuya-ku-2025) | Underground Shibuya Station area, B1–B3, from the 2025 release |
+
+For `shibuya.json`, extract `udx/ubld/53393596_ubld_6697_op.gml` from the catalogue's CityGML
+archive to a folder outside Git and pass that file:
+
+```sh
+pnpm --dir tools/gis gis station-build sources/stations/shibuya.json /path/outside/repo/53393596_ubld_6697_op.gml --viewer --repair-batches 8
+```
+
+The source groups B1–B3 as one storey. It does not cover the entire railway or all shop
+interiors. The origin is a rounded reference inside the source envelope, not a station pin.
 
 For another PLATEAU underground tile, copy a profile, check its rights and attribution,
 pin the source member and digest, and choose a local origin (latitude, longitude).
