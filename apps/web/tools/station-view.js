@@ -2,15 +2,17 @@
 // SPDX-FileCopyrightText: GTEki contributors
 //
 // Offline survey viewer for one generated underground station. The host page sets
-// window.STATION = { id, title, credit, triangles, rooms, data } with `data` a base64 GLB:
-// metres, Y up (T.P. height), +X east, -Z north, meshes named by semantic kind.
+// window.STATION = { id, title, credit, triangles, rooms, data, walk } with `data` a base64 GLB:
+// metres, Y up (T.P. height), +X east, -Z north, meshes named by semantic kind. `walk` is
+// { spawn: [x, y, z], direction: [dx, dz] }, or absent when the survey has no safe place to stand.
 import {
-  Box3, Color, DepthTexture, DirectionalLight, DoubleSide, HalfFloatType, HemisphereLight, MOUSE, Mesh,
-  MeshLambertMaterial, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Scene, ShaderMaterial,
+  Box3, BufferAttribute, Color, DepthTexture, DirectionalLight, DoubleSide, HalfFloatType, HemisphereLight, MOUSE,
+  Mesh, MeshLambertMaterial, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Scene, ShaderMaterial,
   Sphere, TOUCH, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { createWalk } from "./station-walk.js";
 
 const PAPER = "#f4eedf";
 const PETROL = "#123f49";
@@ -62,6 +64,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:${PAPER}}
   letter-spacing:.03em;overflow-wrap:anywhere;text-shadow:0 0 6px var(--paper),0 0 2px var(--paper)}
 .sv-note{display:inline-block;margin:6px 0 0;padding:2px 0 2px 10px;border-left:3px solid var(--amber);
   background:rgb(244 238 223/.85)}
+.sv .sv-enter{display:block;min-height:44px;margin-top:10px;padding:0 20px;pointer-events:auto;font-size:15px;font-weight:600;
+  color:#fffaf0;background:var(--ink);border-bottom:3px solid var(--amber);border-radius:4px}
+.sv .sv-enter:disabled{color:var(--ink);background:rgb(244 238 223/.94);cursor:default}
 .sv-facts{margin-top:8px;pointer-events:auto}
 .sv-facts summary{display:inline-block;padding:6px 0;cursor:pointer;color:var(--soft);
   text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--rule);list-style:none}
@@ -174,6 +179,18 @@ function kindOf(object) {
   return "fitment";
 }
 
+/** Positions on their own: the GLB interleaves them with normals this viewer does not use. */
+function packed({ data: { array, stride }, offset, count }) {
+  const out = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const from = i * stride + offset;
+    out[i * 3] = array[from];
+    out[i * 3 + 1] = array[from + 1];
+    out[i * 3 + 2] = array[from + 2];
+  }
+  return new BufferAttribute(out, 3);
+}
+
 /** Horizontal floor area per height bin. It shows where the levels are without naming them. */
 function floorProfile(meshes, low, high) {
   const bins = new Float64Array(Math.max(1, Math.ceil((high - low) / BIN)));
@@ -270,6 +287,7 @@ function inkMaterial(target) {
       uFar: { value: 1 },
       uOrtho: { value: true },
       uPixel: { value: 1 },
+      uHaze: { value: 0 },
       uInk: { value: new Color(PETROL) },
     },
     vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
@@ -282,6 +300,7 @@ uniform float uNear;
 uniform float uFar;
 uniform bool uOrtho;
 uniform float uPixel;
+uniform float uHaze;
 uniform vec3 uInk;
 float bend(float d, vec2 offset) {
   return 2.0 * d - texture2D(tDepth, vUv + offset * uTexel).r - texture2D(tDepth, vUv - offset * uTexel).r;
@@ -293,6 +312,7 @@ void main() {
     float z = uNear * uFar / (uFar - d * (uFar - uNear));
     float metres = uOrtho ? uFar - uNear : z * z * (uFar - uNear) / (uNear * uFar);
     float pixel = uOrtho ? uPixel : uPixel * z;
+    float clear = exp(-uHaze * uHaze * z * z);
     float radius = clamp(1.8 / pixel, 3.0, 26.0);
     float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 0.5236;
     float shade = 0.0;
@@ -302,10 +322,10 @@ void main() {
       float rise = bend(d, vec2(cos(angle), sin(angle)) * reach) * metres / (reach * pixel);
       shade += smoothstep(0.1, 1.2, rise) * (1.0 - smoothstep(4.0, 10.0, rise));
     }
-    color *= 1.0 - 0.6 * shade / 12.0;
+    color *= 1.0 - 0.6 * clear * shade / 12.0;
     float edge = max(abs(bend(d, vec2(1.0, 0.0))), abs(bend(d, vec2(0.0, 1.0)))) * metres / pixel;
     float weight = mix(0.5, 0.16, smoothstep(0.15, 1.0, pixel));
-    color = mix(color, uInk, smoothstep(1.3, 3.5, edge) * weight);
+    color = mix(color, uInk, smoothstep(1.3, 3.5, edge) * weight * clear);
   }
   gl_FragColor = vec4(color, 1.0);
   #include <colorspace_fragment>
@@ -477,6 +497,8 @@ async function start(station, view) {
       for (const name of Object.keys(mesh.geometry.attributes)) {
         if (name !== "position") mesh.geometry.deleteAttribute(name);
       }
+      const { position } = mesh.geometry.attributes;
+      if (position.isInterleavedBufferAttribute) mesh.geometry.setAttribute("position", packed(position));
     }
   }
 
@@ -503,6 +525,7 @@ async function start(station, view) {
   /** True until the user moves the view: a resize or mode change then frames the whole station again. */
   let framed = true;
   let queued = false;
+  let walk = null;
 
   const controls = new OrbitControls(ortho, canvas);
   controls.enableDamping = true;
@@ -575,6 +598,38 @@ async function start(station, view) {
     credit.append(" · ", link);
   }
   dock.append(modes, layers, whole, credit);
+
+  if (station.walk) {
+    const label = "一人称で歩く";
+    const enter = button(label, () => {
+      enter.disabled = true;
+      enter.textContent = "歩行の準備中…";
+      // Let the label paint before the ground index blocks the page.
+      setTimeout(() => {
+        if (!walk.enter()) {
+          enter.textContent = "安全に立てる床を確認できません";
+          return;
+        }
+        enter.disabled = false;
+        enter.textContent = label;
+        controls.enabled = false;
+        ui.hidden = true;
+        resize();
+      }, 50);
+    });
+    enter.className = "sv-enter";
+    head.querySelector(".sv-note").after(enter);
+    walk = createWalk({
+      root, station, byKind,
+      paint: (world, lens, haze) => paint(world, lens, 2 * Math.tan((lens.fov * Math.PI) / 360), haze),
+      onExit() {
+        controls.enabled = true;
+        ui.hidden = false;
+        resize();
+        enter.focus();
+      },
+    });
+  }
 
   const section = buildRuler(ruler, bins, range, low, high, ({ lower, upper }) => {
     planes[0].constant = lower === low ? 1 - low : -lower;
@@ -705,17 +760,23 @@ async function start(station, view) {
     scaleBar.style.width = `${length / pixel}px`;
   }
 
+  /** `span` is the metres visible from top to bottom; for a perspective lens, at one metre. */
+  function paint(world, lens, span, haze) {
+    const { uniforms } = ink;
+    uniforms.uNear.value = lens.near;
+    uniforms.uFar.value = lens.far;
+    uniforms.uOrtho.value = lens === ortho;
+    uniforms.uPixel.value = span / target.height;
+    uniforms.uHaze.value = haze;
+    renderer.setRenderTarget(target);
+    renderer.render(world, lens);
+    renderer.setRenderTarget(null);
+    renderer.render(sheetScene, lens);
+  }
+
   function render() {
     shapeCameras();
-    const { uniforms } = ink;
-    uniforms.uNear.value = camera.near;
-    uniforms.uFar.value = camera.far;
-    uniforms.uOrtho.value = camera === ortho;
-    uniforms.uPixel.value = (camera === ortho ? visibleHeight() : 2 * tan) / target.height;
-    renderer.setRenderTarget(target);
-    renderer.render(scene, camera);
-    renderer.setRenderTarget(null);
-    renderer.render(sheetScene, camera);
+    paint(scene, camera, camera === ortho ? visibleHeight() : 2 * tan, 0);
     updateMarks();
   }
 
@@ -725,6 +786,7 @@ async function start(station, view) {
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
+      if (walk?.active) return walk.wake();
       controls.update();
       render();
     });
@@ -738,6 +800,7 @@ async function start(station, view) {
     const pixels = renderer.getDrawingBufferSize(new Vector2());
     target.setSize(pixels.x, pixels.y);
     ink.uniforms.uTexel.value.set(1 / pixels.x, 1 / pixels.y);
+    if (walk?.active) return walk.resize(width, height);
     if (framed) fit();
     render();
   }

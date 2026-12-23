@@ -11,6 +11,7 @@ import { assertPathWithinStore, ensurePrivateStore, readJson, repoRoot, safeSour
 import { assertAxis } from './crs.js';
 import { readStation } from './station-reader.js';
 import { stationMesh } from './station-mesh.js';
+import { stationWalk } from './station-walk.js';
 import { readZip } from './zip.js';
 
 interface Profile {
@@ -70,12 +71,12 @@ export async function buildStation(profilePath: string, input: string, viewer = 
     const mesh = stationMesh(provenance);
     const inventory = await readStation(file, { lat, lon }, face => mesh.add(face));
     await unlink(file);
-    const { glb, stats } = await mesh.finish();
+    const { glb, parts, stats } = await mesh.finish();
     if (!stats.floor) throw new Error("No usable floor geometry for " + id);
     const digest = createHash('sha256').update(glb).digest('hex');
     const report = {
       schema: 'gteki.station-build/1', id, title: p.title,
-      ...provenance, inventory, stats,
+      ...provenance, inventory, stats, walk: stationWalk(parts),
       model: { file: 'station.glb', bytes: glb.byteLength, sha256: digest },
     };
     await writeFile(join(dir, report.model.file), glb);

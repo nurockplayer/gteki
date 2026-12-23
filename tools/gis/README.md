@@ -37,9 +37,32 @@ Each successful run creates a new directory with:
 - `station.glb` with separate meshes for available semantic categories and source metadata.
 - `report.json` with attribution, frame, source and model digests, Room and polygon inventory,
   skipped references, unclassified features, rejected geometry and triangle counts.
+  The `walk` field records collision statistics and a tested preview entry in GLB metres.
+  Its `clearMetres` is a horizontal sweep length, capped at 24 m. It is not a destination distance.
 - With `--viewer`, open `index.html` directly in a WebGL2 browser. Rotate, zoom, switch to a
   north-up plan, toggle the ceiling or cut a height range with the two sliders. Colour encodes
   floor height. Materials are illustrative.
+
+### First-person preview
+
+Choose **一人称で歩く** in the offline viewer. Move with WASD and drag to look, or use
+the on-screen stick and drag with another finger. Esc or **歩行を終了** restores the
+inspector. The floor grid shows one-metre intervals. Both lighting and colours are
+illustrative. The camera is 1.58 m above the selected floor.
+
+The builder and browser index the same GLB triangle buffers. Only floor faces with a
+rise/run of at most 0.25 can support footsteps. The kernel checks a 0.22 m radius
+footprint and 1.75 m body along the entire move. An abrupt step, unjoined edge, steep
+surface or missing floor interrupts the sweep. Other levels, walls (both exterior and
+interior), doors, windows, ceilings and fittings can block the body. Hiding a layer
+in the inspector never removes its collision geometry.
+
+The automatic search tries up to 48 standable points, preferring broad floor triangles.
+It requires at least two metres of reversible movement. If the search finds no such
+point, `walk.entry` is null and the viewer stays in inspection mode. A valid entry
+only demonstrates local support in this model. There is no stair traversal, door
+opening, or assumption of access to a paid or private area. Missing walls can leave
+openings and unmatched seams can stop movement on a visually continuous floor.
 
 Only inline semantic polygons are built. References are counted without reconstructing
 missing geometry. Virtual closures and unclassified solids are omitted. Coincident triangles

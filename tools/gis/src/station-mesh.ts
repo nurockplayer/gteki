@@ -4,6 +4,7 @@
 /** Streams semantic station faces into one GLB: one node, mesh, primitive and material per category. */
 import { Document, NodeIO } from '@gltf-transform/core';
 import { toGltf, type Point3 } from './crs.js';
+import type { Part } from './station-ground.js';
 import type { Category, Face } from './station-types.js';
 import { triangulate } from './triangulate.js';
 
@@ -30,7 +31,7 @@ function reserve<T extends Floats | Uints>(column: T, length: number): T {
   return grown;
 }
 
-export function stationMesh(provenance: Record<string, unknown> = {}): { add(face: Face): void; finish(): Promise<{ glb: Uint8Array; stats: Record<string, number> }> } {
+export function stationMesh(provenance: Record<string, unknown> = {}): { add(face: Face): void; finish(): Promise<{ glb: Uint8Array; parts: Part[]; stats: Record<string, number> }> } {
   const batches = Object.fromEntries(CATEGORIES.map((kind) => [kind, {
     positions: new Float32Array(3072), normals: new Float32Array(3072), indices: new Uint32Array(1024), vertexCount: 0, indexCount: 0,
   }])) as Record<Category, Batch>;
@@ -100,6 +101,7 @@ export function stationMesh(provenance: Record<string, unknown> = {}): { add(fac
         stats[kind] = batches[kind].indexCount / 3;
         stats.triangles += stats[kind];
       }
+      const parts: Part[] = [];
       const document = new Document();
       if (stats.floor > 0) {
         const buffer = document.createBuffer(), scene = document.createScene('station');
@@ -107,6 +109,9 @@ export function stationMesh(provenance: Record<string, unknown> = {}): { add(fac
         for (const kind of CATEGORIES) {
           const batch = batches[kind];
           if (!batch.indexCount) continue;
+          // Collision uses the same float32 vertices and triangle order as the GLB.
+          parts.push({ kind, positions: batch.positions.subarray(0, batch.vertexCount * 3),
+            indices: batch.indices.subarray(0, batch.indexCount) });
           const { color, roughness } = MATERIALS[kind];
           const material = document.createMaterial(kind).setBaseColorFactor(color).setMetallicFactor(0).setRoughnessFactor(roughness)
             .setDoubleSided(true).setAlphaMode(color[3] < 1 ? 'BLEND' : 'OPAQUE');
@@ -117,7 +122,7 @@ export function stationMesh(provenance: Record<string, unknown> = {}): { add(fac
           scene.addChild(document.createNode(kind).setMesh(document.createMesh(kind).addPrimitive(primitive)));
         }
       }
-      return { glb: await new NodeIO().writeBinary(document), stats };
+      return { glb: await new NodeIO().writeBinary(document), parts, stats };
     },
   };
 }

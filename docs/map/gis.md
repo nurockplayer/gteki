@@ -12,6 +12,8 @@ Isolated TypeScript/ESM package with its own pnpm workspace (Node 26). It acquir
 
 `station-build` uses pinned profiles in `tools/gis/sources/stations/`. The CLI passes a local GML or ZIP to `tools/gis/src/station-build.ts`. The streaming reader (`station-reader.ts`) sends closed ENU rings to the GLB writer (`station-mesh.ts`). The optional viewer is bundled by `apps/web/tools/station-view-build.mjs` from `station-view.js`. Artifacts stay outside the repository. See `tools/gis/README.md` for inputs and limits.
 
+The GLB buffers also feed `tools/gis/src/station-ground.ts` for continuous floor and clearance checks. `tools/gis/src/station-walk.ts` selects a reversible preview start. The offline viewer shares the kernel and connects controls in `apps/web/tools/station-walk.js`. The preview supplies no navigation edges.
+
 ## Main files and functions
 - `tools/gis/src/cli.ts:44-139` — command switch; S03 cases at 102-115 (s03-nav-graph, route at 106-110, publish at 111-115).
 - `tools/gis/src/common.ts:78-80` — getStoreRoot(): private store location.
