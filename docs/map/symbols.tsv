@@ -3882,11 +3882,15 @@ stationEnuProjector	function	tools/gis/src/station-enu.ts
 stationHorizontal	function	tools/gis/src/station-enu.ts
 stationLocal	function	tools/gis/src/station-enu.ts
 stationOriginSha256	function	tools/gis/src/station-enu.ts
+Part	type	tools/gis/src/station-ground.ts
+Vec	type	tools/gis/src/station-ground.ts
+stationGround	function	tools/gis/src/station-ground.ts
 stationMesh	function	tools/gis/src/station-mesh.ts
 readStation	function	tools/gis/src/station-reader.ts
 Category	type	tools/gis/src/station-types.ts
 Face	interface	tools/gis/src/station-types.ts
 Point	type	tools/gis/src/station-types.ts
+stationWalk	function	tools/gis/src/station-walk.ts
 Triangulation	interface	tools/gis/src/triangulate.ts
 triangulate	function	tools/gis/src/triangulate.ts
 decimalNumber	function	tools/gis/src/values.ts
