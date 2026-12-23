@@ -92,7 +92,7 @@ diffuseColor.rgb *= 1.0 - 0.2 * max(gridLine.x, gridLine.y) * (1.0 - smoothstep(
 // Illustrative metal nosings with a recessed dark grip. The two strips share one
 // draw call and never enter the survey buffers, collision checks or connectivity.
 function stairEdges(analysis) {
-  const steps = analysis.links.flatMap(({ flight }) => {
+  const steps = analysis.links.flatMap(({ flight, flights = [flight] }) => flights).flatMap((flight) => {
     const { treads, run, width } = analysis.flights[flight];
     const a = treads[0], b = treads.at(-1);
     const angle = Math.atan2(b[0] - a[0], b[2] - a[2]);
@@ -183,7 +183,9 @@ export function createWalk({ root, station, byKind, paint, onExit }) {
     const { link, up } = choice;
     // Use the same straight axis as the clearance check, even on mm-rounded treads.
     const [x, , z] = link.low, dx = link.high[0] - x, dz = link.high[2] - z;
-    const centres = station.analysis.flights[link.flight].treads.map(([tx, ty, tz]) => {
+    // Between two flights the path stays level from one end of the measured landing to the other.
+    const [lower, upper = []] = (link.flights ?? [link.flight]).map((n) => station.analysis.flights[n].treads);
+    const centres = [...lower, ...(link.landing ?? []), ...upper].map(([tx, ty, tz]) => {
       const t = ((tx - x) * dx + (tz - z) * dz) / (dx * dx + dz * dz);
       return [x + dx * t, ty, z + dz * t];
     });
@@ -195,8 +197,8 @@ export function createWalk({ root, station, byKind, paint, onExit }) {
     wake();
   }
 
-  // Approach on the current ground first. Follow the checked centreline through each
-  // measured tread at constant speed, ending on the opposite standable landing.
+  // Approach on the current ground first. Follow the checked line through each measured
+  // tread and landing at constant speed, ending on the opposite standable landing.
   function advance(distance) {
     while (crossing && distance > 0) {
       const to = crossing.path[0];

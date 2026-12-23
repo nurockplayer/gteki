@@ -9,13 +9,15 @@
 // cell at each riser. In every cell the source triangles must cover the plan at the step height, and none may
 // enter the space from just above the step to the body's head. Both tests clip whole triangles; nothing is sampled.
 // Where the centreline of a broad flight fails, lines parallel to it get the same check.
+// Two flights in line that meet at a platform instead of a floor are checked as one corridor, platform included.
 
 import type { stationGround, Part, Vec } from './station-ground.ts';
 import type { Flight } from './station-stairs.ts';
 
-export type Link = { flight: number; low: Vec; high: Vec };
+/** A link over two flights is listed under the lower one. `landing` is where the foot enters and leaves the platform. */
+export type Link = { flight: number; low: Vec; high: Vec; flights?: [number, number]; landing?: [Vec, Vec] };
 type Crossing = Omit<Link, 'flight'>;
-type Line = { flight: number; offset: number }; // offset in t from the centreline
+type Line = { flight: number; upper?: number; offset: number }; // offset in t from the centreline
 
 const RADIUS = 0.22, BODY = 1.75; // the station-ground body
 const STAND = [0.35, 0.6, 0.9]; // standing distances outside the outer risers, nearest first
@@ -24,16 +26,18 @@ const CONTACT = 0.03; // height error of a supporting surface; anything higher i
 const CONTACT_EPS = 1e-5; // Float32 rounding of a surface built at exactly CONTACT
 const NOSE = 0.04; // plan error of a riser, or a nosing overhang
 const ASIDE = 0.25; // spacing of the lines tried beside a centreline; less than the body's width, so they overlap
+const LANDING = [0.6, 5]; // length of a landing between two flights: deeper than any tread, shorter than a passage
 const HOLE = 0.002; // m2 of a cell that may stay uncovered: a slit of about 5 mm across the body
 const SEAM = 1e-4, TINY = 1e-9;
 const GRID = 4;
+const NO_LOW = 'no standable floor at the lower end', NO_HIGH = 'no standable floor at the upper end';
 
 type Polygon = number[]; // convex, flat s, y, t
 type Piece = { kind: Part['kind']; poly: Polygon };
 type Lane = {
   at(s: number, y: number): Vec;
   local(x: number, y: number, z: number): Vec;
-  stations: number[]; // s of each tread centre
+  stations: number[]; // s of each tread centre, and of the two stops on a landing between flights
   start: number; end: number; // s of the outer risers
   box: [number, number, number, number, number, number]; // x, y, z minima, then maxima
 };
@@ -90,24 +94,31 @@ function uncovered(s0: number, s1: number, covers: Polygon[]) {
   return open.reduce((sum, poly) => sum + Math.abs(area(poly)), 0);
 }
 
-/** The straight frame of a line up a flight, or null when its treads are not evenly spaced along one line. */
-function lane({ treads, run, rise }: Flight, offset: number): Lane | null {
-  if (treads.length < 2) return null;
-  const [x0, oy, z0] = treads[0], last = treads[treads.length - 1];
+/** The straight frame of a line up one flight or two, or null when the treads of each are not evenly spaced along it. */
+function lane(runs: Flight[], offset: number): Lane | null {
+  if (runs.some(({ treads }) => treads.length < 2)) return null;
+  const lower = runs[0], upper = runs[runs.length - 1];
+  const [x0, oy, z0] = lower.treads[0], last = upper.treads[upper.treads.length - 1];
   const length = Math.hypot(last[0] - x0, last[2] - z0), ux = (last[0] - x0) / length, uz = (last[2] - z0) / length;
   const ox = x0 - offset * uz, oz = z0 + offset * ux;
   const local = (x: number, y: number, z: number): Vec =>
     [(x - ox) * ux + (z - oz) * uz, y, (z - oz) * ux - (x - ox) * uz];
   const at = (s: number, y: number): Vec => [ox + s * ux, y, oz + s * uz];
-  const points = treads.map(tread => local(...tread));
-  const even = points.every(([s, y, t], i) => Math.abs(t + offset) <= SLACK && (!i ||
-    (Math.abs(s - points[i - 1][0] - run) <= SLACK && Math.abs(y - points[i - 1][1] - rise) <= SLACK)));
-  if (!even) return null;
-  const start = -run / 2, end = length + run / 2, reach = STAND[STAND.length - 1] + RADIUS;
+  const stations: number[] = [];
+  for (const { treads, run, rise } of runs) {
+    const points = treads.map(tread => local(...tread));
+    const even = points.every(([s, y, t], i) => Math.abs(t + offset) <= SLACK && (!i ||
+      (Math.abs(s - points[i - 1][0] - run) <= SLACK && Math.abs(y - points[i - 1][1] - rise) <= SLACK)));
+    if (!even) return null;
+    // The body comes level half a step onto a landing and leaves it half a step before the next riser.
+    if (stations.length) stations.push(stations[stations.length - 1] + lower.run, points[0][0] - run);
+    stations.push(...points.map(([s]) => s));
+  }
+  const start = -lower.run / 2, end = length + upper.run / 2, reach = STAND[STAND.length - 1] + RADIUS;
   const a = at(start - reach, 0), b = at(end + reach, 0);
-  return { at, local, stations: points.map(([s]) => s), start, end, box: [
-    Math.min(a[0], b[0]) - RADIUS, oy - rise - 2 * SLACK, Math.min(a[2], b[2]) - RADIUS,
-    Math.max(a[0], b[0]) + RADIUS, last[1] + rise + 2 * SLACK + BODY, Math.max(a[2], b[2]) + RADIUS,
+  return { at, local, stations, start, end, box: [
+    Math.min(a[0], b[0]) - RADIUS, oy - lower.rise - 2 * SLACK, Math.min(a[2], b[2]) - RADIUS,
+    Math.max(a[0], b[0]) + RADIUS, last[1] + upper.rise + 2 * SLACK + BODY, Math.max(a[2], b[2]) + RADIUS,
   ] };
 }
 
@@ -161,8 +172,9 @@ export function stationLinks(parts: Part[], ground: ReturnType<typeof stationGro
 } {
   const links: Link[] = [], rejected: { flight: number; reason: string }[] = [];
 
-  function check({ treads, rise }: Flight, l: Lane | null, pieces: Piece[]): Crossing | string {
+  function check(runs: Flight[], l: Lane | null, pieces: Piece[]): Crossing | string {
     if (!l) return 'treads are not one straight, even flight';
+    const [lower, second] = runs, upper = second ?? lower, steps = lower.treads.length;
 
     /** The topmost floor within reach of the end step, at the nearest distance where the body can stand. */
     function landing(edge: number, out: number, lo: number, hi: number) {
@@ -179,16 +191,33 @@ export function stationLinks(parts: Part[], ground: ReturnType<typeof stationGro
       }
       return null;
     }
-    const first = treads[0][1], last = treads[treads.length - 1][1];
-    const low = landing(l.start, -1, first - rise - SLACK, first + CONTACT);
-    if (!low) return 'no standable floor at the lower end';
-    const high = landing(l.end, 1, last - CONTACT, last + rise + SLACK);
-    if (!high) return 'no standable floor at the upper end';
+    const first = lower.treads[0][1], last = upper.treads[upper.treads.length - 1][1];
+    const low = landing(l.start, -1, first - lower.rise - SLACK, first + CONTACT);
+    if (!low) return NO_LOW;
+    const high = landing(l.end, 1, last - CONTACT, last + upper.rise + SLACK);
+    if (!high) return NO_HIGH;
 
-    // Level k runs from riser k-1 to riser k. Levels 0 and top are the landings.
-    const levels = [low.foot[1], ...treads.map(tread => tread[1]), high.foot[1]], top = levels.length - 1;
+    // Level k runs from riser k-1 to riser k. Levels 0 and top are the landings. One between two flights counts as two
+    // equal levels, parted where the body starts to need headroom for the next step.
+    const risers = [l.start, ...l.stations.slice(1).map((s, i) =>
+      i === steps ? s - RADIUS - NOSE : (s + l.stations[i]) / 2), l.end];
+    const heights = lower.treads.map(tread => tread[1]);
+    if (second) {
+      // The platform is measured: its topmost surface, no further from either flight than an outer floor may be.
+      const below = heights[steps - 1], above = second.treads[0][1];
+      const lo = Math.max(below - CONTACT, above - second.rise - SLACK);
+      const hi = Math.min(below + lower.rise + SLACK, above + CONTACT);
+      let y = -Infinity;
+      for (const { kind, poly } of pieces) {
+        if (kind !== 'floor' && kind !== 'fitment') continue;
+        const part = alongY(alongS(poly, risers[steps] + NOSE, risers[steps + 2] - NOSE), lo, hi);
+        for (let i = 1; i < part.length; i += 3) y = Math.max(y, part[i]);
+      }
+      if (y === -Infinity) return 'no landing between the flights';
+      heights.push(y, y, ...second.treads.map(tread => tread[1]));
+    }
+    const levels = [low.foot[1], ...heights, high.foot[1]], top = levels.length - 1;
     const centres = [low.s, ...l.stations, high.s];
-    const risers = [l.start, ...l.stations.slice(1).map((s, i) => (s + l.stations[i]) / 2), l.end];
 
     /** Highest foot with the body centre at s, for a body that steps at each riser or glides between tread centres. */
     function foot(s: number) {
@@ -217,11 +246,15 @@ export function stationLinks(parts: Part[], ground: ReturnType<typeof stationGro
         (k < top ? fault(risers[k] - NOSE, risers[k] + NOSE, [levels[k], levels[k + 1]]) : null);
       if (problem) return `${problem} at ${!k ? 'the lower landing' : k === top ? 'the upper landing' : `tread ${k - 1}`}`;
     }
-    return { low: low.foot, high: high.foot };
+    if (!second) return { low: low.foot, high: high.foot };
+    const stop = (n: number) => l.at(l.stations[n], heights[n]);
+    return { low: low.foot, high: high.foot, landing: [stop(steps), stop(steps + 1)] };
   }
   function survey(lines: Line[]) {
-    const lanes = lines.map(({ flight, offset }) => lane(flights[flight], offset)), gathered = gather(parts, lanes);
-    return lines.map(({ flight }, n) => check(flights[flight], lanes[n], gathered[n]));
+    const runs = lines.map(({ flight, upper }) =>
+      upper === undefined ? [flights[flight]] : [flights[flight], flights[upper]]);
+    const lanes = lines.map(({ offset }, n) => lane(runs[n], offset)), gathered = gather(parts, lanes);
+    return runs.map((run, n) => check(run, lanes[n], gathered[n]));
   }
 
   const centre = survey(flights.map((_, flight) => ({ flight, offset: 0 })));
@@ -233,13 +266,31 @@ export function stationLinks(parts: Part[], ground: ReturnType<typeof stationGro
     return lines;
   });
   const sides = survey(beside);
-  flights.forEach((_, flight) => {
+  const results = centre.map((result, flight) => {
     // A line counts only if the next one out is clear too: a slot that just fits the body is no way up the stairs.
     const n = beside.findIndex((line, i) => line.flight === flight && beside[i + 2]?.flight === flight &&
       typeof sides[i] !== 'string' && typeof sides[i + 2] !== 'string');
-    const result = n < 0 ? centre[flight] : sides[n];
-    if (typeof result === 'string') rejected.push({ flight, reason: result });
-    else links.push({ flight, ...result });
+    return n < 0 ? result : sides[n];
+  });
+
+  // Flights that miss only the floor between them, where the upper one carries on along the lower one's own line.
+  const pairs = flights.flatMap((lower, flight) => results[flight] !== NO_HIGH ? [] : flights.flatMap((next, upper) => {
+    if (results[upper] !== NO_LOW) return [];
+    const { local, end } = lane([lower], 0)!, length = local(...next.treads[0])[0] - next.run / 2 - end;
+    const inLine = next.treads.every(tread => Math.abs(local(...tread)[2]) <= SLACK);
+    return inLine && length >= LANDING[0] && length <= LANDING[1] ? [{ flight, upper, offset: 0 }] : [];
+  }));
+  const joined = new Set<number>(); // upper flights that a link already takes
+  survey(pairs).forEach((result, n) => {
+    const { flight, upper } = pairs[n];
+    if (typeof result === 'string' || results[flight] !== NO_HIGH || joined.has(upper)) return;
+    results[flight] = { ...result, flights: [flight, upper] };
+    joined.add(upper);
+  });
+
+  results.forEach((result, flight) => {
+    if (typeof result !== 'string') links.push({ flight, ...result });
+    else if (!joined.has(flight)) rejected.push({ flight, reason: result });
   });
   return { links, rejected };
 }
