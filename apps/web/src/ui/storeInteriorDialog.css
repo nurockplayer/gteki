@@ -103,7 +103,7 @@
 
 /* Exhibit floors (2026-12-17 JST): the note turns into a dashed amber warning that may wrap (never truncated), and the
    level pill and any arrow that leads to an exhibit plate carry the same diamond as the atlas chips. */
-.atlas-interior[data-exhibit] .atlas-interior-note {
+.atlas-interior:is([data-exhibit], [data-wing]) .atlas-interior-note {
   white-space: normal; text-overflow: clip; line-height: 1.25; padding: 3px 9px; border-radius: 10px;
   border-style: dashed; border-color: #ffb347aa; background: #ffb34714;
 }

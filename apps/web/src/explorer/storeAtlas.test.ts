@@ -223,8 +223,8 @@ describe("Ikebukuro floor directory", () => {
     }
     expect(dir("seibu-ikebukuro", "B2")[1]).toEqual({ level: "B2", label: { ja: "別館・書籍館 駐車場", en: "Annex and bookstore parking" }, tenants: [], coverage: "unknown", source: annex, read: "2026-11-22" });
     expect(dir("seibu-ikebukuro", "1F")[1]).toEqual({
-      level: "1F", label: { ja: "別館 無印良品・駐車場／書籍館 三省堂書店", en: "Annex MUJI and parking · Book Wing BOOKS SANSEIDO" },
-      tenants: [{ ja: "無印良品", en: "MUJI" }, { ja: "三省堂書店", en: "BOOKS SANSEIDO", zone: "書籍館" }], coverage: "partial", source: annex, read: "2026-12-23",
+      level: "1F", label: { ja: "別館 無印良品・駐車場／旧書籍館", en: "Annex MUJI and parking · Former Book Wing" },
+      tenants: [{ ja: "無印良品", en: "MUJI" }, { ja: "三省堂書店（2026年10月4日閉鎖）", en: "BOOKS SANSEIDO · closed 4 Oct 2026", zone: "書籍館" }], coverage: "partial", source: annex, read: "2026-12-23",
     });
     expect(dir("seibu-ikebukuro", "2F")[1]).toEqual({
       level: "2F", label: { ja: "別館 無印良品・薬局・駐車場", en: "Annex MUJI, pharmacy and parking" },

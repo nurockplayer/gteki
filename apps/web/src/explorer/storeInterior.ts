@@ -22,6 +22,7 @@
  * for a preview exhibit hall (2026-12-17 JST): a level the ordinary layout lacks, renderable only when storeAtlas's
  * `loadExhibitPlan` accepts it over the given preview bundle; it is one standalone room with no door, flight or route.
  */
+import { bindStoreLook } from "./storeLook.ts";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { enuToRenderer } from "@gteki/geo";
@@ -562,9 +563,6 @@ export async function mountStoreInterior(
     observer?.observe(host);
     cleanups.push(() => observer?.disconnect());
 
-    // Look around: drag (mouse, pen, one finger), pinch or wheel to zoom, arrow keys and +/- when focused.
-    const pointers = new Map<number, { x: number; y: number }>();
-    let pinch = 0;
     const PITCH = THREE.MathUtils.degToRad(58);
     const turn = (dx: number, dy: number) => {
       const perPixel = THREE.MathUtils.degToRad(camera.fov) / Math.max(1, height);
@@ -574,69 +572,13 @@ export async function mountStoreInterior(
       invalidate();
     };
     const zoomBy = (factor: number) => { state.zoom = THREE.MathUtils.clamp(state.zoom * factor, 0.42, 1.2); tween = null; invalidate(); };
-    const spread = () => { const [a, b] = [...pointers.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
-    const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 && e.pointerType === "mouse") return;
-      canvas.setPointerCapture?.(e.pointerId);
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      dragging = true; pinch = spread();
-      canvas.style.cursor = "grabbing";
-      invalidate();
-    };
-    const onMove = (e: PointerEvent) => {
-      const prev = pointers.get(e.pointerId);
-      if (!prev) return;
-      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
-      prev.x = e.clientX; prev.y = e.clientY;
-      if (pointers.size >= 2) {
-        const s = spread();
-        if (pinch > 0 && s > 0) zoomBy(pinch / s);
-        pinch = s;
-        return;
-      }
-      turn(dx, dy);
-    };
-    const onUp = (e: PointerEvent) => {
-      pointers.delete(e.pointerId);
-      canvas.releasePointerCapture?.(e.pointerId);
-      pinch = spread();
-      if (!pointers.size) { dragging = false; canvas.style.cursor = "grab"; invalidate(); }
-    };
-    const onWheel = (e: WheelEvent) => { e.preventDefault(); zoomBy(Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.04 : 0.0012))); };
-    const STEP = THREE.MathUtils.degToRad(4);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
-      const perPixel = THREE.MathUtils.degToRad(camera.fov) / Math.max(1, height);
-      const px = STEP / perPixel;
-      switch (e.key) {
-        case "ArrowLeft": turn(px, 0); break;
-        case "ArrowRight": turn(-px, 0); break;
-        case "ArrowUp": turn(0, px); break;
-        case "ArrowDown": turn(0, -px); break;
-        case "+": case "=": zoomBy(0.88); break;
-        case "-": case "_": zoomBy(1 / 0.88); break;
-        case "Home": look(current.id); break;
-        default: return;
-      }
-      e.preventDefault();
-    };
+    cleanups.push(bindStoreLook(canvas, turn, zoomBy, active => { dragging = active; invalidate(); },
+      () => look(current.id), () => 4 * Math.max(1, height) / camera.fov));
     const onLost = (e: Event) => { e.preventDefault(); lost = true; loop.cancel(); };
     const onRestored = () => { lost = false; findCrowdNow(); invalidate(); };
-    canvas.addEventListener("pointerdown", onDown);
-    canvas.addEventListener("pointermove", onMove);
-    canvas.addEventListener("pointerup", onUp);
-    canvas.addEventListener("pointercancel", onUp);
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-    canvas.addEventListener("keydown", onKey);
     canvas.addEventListener("webglcontextlost", onLost);
     canvas.addEventListener("webglcontextrestored", onRestored);
     cleanups.push(() => {
-      canvas.removeEventListener("pointerdown", onDown);
-      canvas.removeEventListener("pointermove", onMove);
-      canvas.removeEventListener("pointerup", onUp);
-      canvas.removeEventListener("pointercancel", onUp);
-      canvas.removeEventListener("wheel", onWheel);
-      canvas.removeEventListener("keydown", onKey);
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onRestored);
     });

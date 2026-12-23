@@ -1703,8 +1703,8 @@
           },
           "tenants": [
             {
-              "ja": "三省堂書店",
-              "en": "BOOKS SANSEIDO"
+              "ja": "三省堂書店（2026年12月31日営業終了）",
+              "en": "BOOKS SANSEIDO · final day 31 Dec 2026"
             },
             {
               "ja": "イー・エー・グラン",
@@ -1712,7 +1712,7 @@
             }
           ],
           "source": "https://www.sogo-seibu.jp/ikebukuro/floor-guide/annex-bookstore",
-          "read": "2026-11-22",
+          "read": "2026-12-23",
           "tenant_coverage": "partial"
         },
         {
@@ -1720,8 +1720,8 @@
           "order": 1,
           "category": "living",
           "label": {
-            "ja": "別館 無印良品・駐車場／書籍館 三省堂書店",
-            "en": "Annex MUJI and parking · Book Wing BOOKS SANSEIDO"
+            "ja": "別館 無印良品・駐車場／旧書籍館",
+            "en": "Annex MUJI and parking · Former Book Wing"
           },
           "tenants": [
             {
@@ -1729,8 +1729,8 @@
               "en": "MUJI"
             },
             {
-              "ja": "三省堂書店",
-              "en": "BOOKS SANSEIDO",
+              "ja": "三省堂書店（2026年10月4日閉鎖）",
+              "en": "BOOKS SANSEIDO · closed 4 Oct 2026",
               "zone_text": "書籍館"
             }
           ],

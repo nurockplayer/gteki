@@ -257,3 +257,10 @@
   .atlas-exhibit-key { font-size: 10.5px; }
   .atlas-exhibit-note { padding: 2px 6px; font-size: 11px; }
 }
+
+.store-atlas .atlas-actions :is(.atlas-annex, .atlas-books) {
+  min-height: 40px; padding: 4px 10px; font-size: 12px; font-weight: 700;
+  color: var(--atlas-ink); background: #c6ec8414; border: 1px solid #c6ec8466; border-radius: 10px;
+}
+.store-atlas .atlas-actions .atlas-books { background: #ffb34710; border-color: #ffb34780; color: #ffd9a3; }
+.store-atlas .atlas-actions :is(.atlas-annex, .atlas-books):hover { background: #ffffff24; }

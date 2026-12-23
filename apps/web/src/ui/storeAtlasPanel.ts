@@ -4,6 +4,7 @@
  * is placed or routed to; the one route it offers ends at the real station exit the data links to a store.
  */
 import type { AtlasDirectoryFloor, AtlasStore, AtlasTenant, AtlasText } from "../explorer/storeAtlas.ts";
+import { annexGuide, bookNotice, seibuLevels, type SeibuWing } from "./seibuAnnex.ts";
 import "./storeAtlasPanel.css";
 
 export type AtlasLang = "ja" | "en";
@@ -247,6 +248,7 @@ export interface StoreAtlasPanelOptions {
   onClose: () => void;
   onRetry: () => void;
   /** Open the illustrative 3D view of a store floor. */
+  onAnnex?: (wing: SeibuWing, level: string) => void;
   onInside: (storeId: string, level: string) => void;
   /** The floor close-up was toggled: re-frame the current selection, reading `closeUp`. A store change turns it off. */
   onCloseUp?: (closeUp: boolean) => void;
@@ -316,6 +318,7 @@ export class StoreAtlasPanel {
   private readonly directoryNote = el("span", "atlas-directory-only");
   private readonly exhibitNote = el("span", "atlas-exhibit-note");
   private readonly exhibitKey = el("p", "atlas-exhibit-key");
+  private readonly wingButtons = { annex: el("button", "atlas-annex"), books: el("button", "atlas-books") };
   private readonly inside = el("button", "atlas-inside");
   private readonly accessBtn = el("button", "atlas-access");
   private readonly zoom = el("button", "atlas-zoom");
@@ -397,6 +400,15 @@ export class StoreAtlasPanel {
       this.opts.onCloseUp?.(this.zoomed);
     });
     this.actions.append(this.inside, this.accessBtn, this.zoom);
+    for (const wing of ["annex", "books"] as const) {
+      const button = this.wingButtons[wing];
+      button.type = "button";
+      button.addEventListener("click", () => {
+        const level = this.annexLevel(wing);
+        if (level) this.opts.onAnnex?.(wing, level);
+      });
+      if (opts.onAnnex) this.actions.append(button);
+    }
     this.exhibitKey.id = `${id}-exhibit`;
     this.card.id = `${id}-access`;
     this.card.setAttribute("aria-labelledby", `${id}-access-title`);
@@ -438,6 +450,19 @@ export class StoreAtlasPanel {
   get exhibit(): boolean {
     const store = this.store();
     return !!store && exhibitRow(store, this.row);
+  }
+
+  annexLevel(wing: SeibuWing): string | null {
+    const store = this.store();
+    if (!store || !this.opts.onAnnex || this.state !== "ready" || this.access || !this.directoryOnly) return null;
+    const floor = directory(store)[this.row];
+    return floor && seibuLevels(store, wing).includes(floor) ? floor.level : null;
+  }
+
+  private floorBadge(store: AtlasStore, row: number): string {
+    const floor = directory(store)[row];
+    return this.opts.onAnnex && floor && seibuLevels(store, "annex").includes(floor)
+      ? (this.lang === "ja" ? "別館 3Dイメージ" : "Annex · 3D preview") : STR[this.lang].directoryOnly;
   }
 
   /** An annex row: the main building's entrances, gate and exit are not offered for it. */
@@ -569,7 +594,7 @@ export class StoreAtlasPanel {
     this.renderRoute();
     const t = STR[this.lang];
     const selected = t.selected(atlasText(store.name, this.lang), rowTitle(store, row, this.lang), floor.tenants.length);
-    this.live.textContent = this.directoryOnly ? `${selected} · ${t.directoryOnly}${this.annex ? ` · ${t.annexAccess}` : ""}`
+    this.live.textContent = this.directoryOnly ? `${selected} · ${this.floorBadge(store, row)}${this.annex ? ` · ${t.annexAccess}` : ""}`
       : this.exhibit ? `${selected} · ${t.exhibit}` : selected;
     if (this.directoryOnly) this.opts.onDirectoryOnly?.(store.id);
     else this.opts.onSelect(store.id, floor.level);
@@ -609,7 +634,12 @@ export class StoreAtlasPanel {
     const only = this.directoryOnly;
     this.actions.classList.toggle("is-directory", only);
     this.directoryNote.textContent = t.directoryOnly;
-    if (only) this.actions.prepend(this.directoryNote);
+    const ja = this.lang === "ja";
+    this.wingButtons.annex.textContent = ja ? "別館 3D" : "Annex · 3D";
+    this.wingButtons.books.textContent = ja ? "旧書籍館 3D（閉鎖）" : "Book Wing · 3D archive";
+    this.wingButtons.annex.hidden = !this.annexLevel("annex");
+    this.wingButtons.books.hidden = !this.annexLevel("books");
+    if (only && this.wingButtons.annex.hidden) this.actions.prepend(this.directoryNote);
     else this.directoryNote.remove();
     // An exhibit floor keeps Inside and Zoom; its short warning takes the Entrances slot.
     const ex = this.exhibit;
@@ -870,7 +900,7 @@ export class StoreAtlasPanel {
       const name = label && label !== floor.level ? `${title} ${label}` : title;
       if (plateRow(store!, floor.level) !== index) {
         chip.classList.add("is-directory");
-        chip.title = STR[this.lang].directoryOnly;
+        chip.title = this.floorBadge(store!, index);
       } else if (exhibitRow(store!, index)) {
         chip.classList.add("is-exhibit");
         chip.title = STR[this.lang].exhibit;
@@ -1017,7 +1047,7 @@ export class StoreAtlasPanel {
       button.dataset.level = hit.level;
       button.dataset.row = String(hit.row);
       const name = this.tenantName(hit.tenant);
-      if (plateRow(store, hit.level) !== hit.row) name.append(el("span", "atlas-directory-only", t.directoryOnly));
+      if (plateRow(store, hit.level) !== hit.row) name.append(el("span", "atlas-directory-only", this.floorBadge(store, hit.row)));
       else if (exhibitRow(store, hit.row)) name.append(Object.assign(el("span", "atlas-exhibit-tag", t.exhibitTag), { title: t.exhibit }));
       button.append(el("span", "atlas-hit-level", rowTitle(store, hit.row, this.lang)), name);
       button.addEventListener("click", () => {
@@ -1038,6 +1068,9 @@ export class StoreAtlasPanel {
     const t = STR[this.lang];
     const refs = floor.refs?.length ? floor.refs.map((r) => ({ label: atlasText(r.label, this.lang), source: r.source }))
       : floor.source ? [{ label: "", source: floor.source }] : [];
+    if (floor.source === annexGuide && (floor.level === "B1" || floor.level === "1F")) {
+      refs.push({ label: this.lang === "ja" ? "三省堂書店 閉鎖のお知らせ" : "Sanseido closure notice", source: bookNotice });
+    }
     const links = refs.filter((r) => isHttps(r.source));
     if (!links.length && !floor.read) return;
     const row = el("p", "atlas-source");
