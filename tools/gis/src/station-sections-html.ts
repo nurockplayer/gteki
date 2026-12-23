@@ -144,7 +144,7 @@ const label = ({ between, walks }: SectionsDocument['sections'][number]) =>
 
 const STYLE = `
 :root{color-scheme:light;font:15px/1.6 system-ui,sans-serif;color:#191919;background:#fff}
-body{margin:0 auto;max-width:1500px;padding:16px 20px}
+body{margin:0 auto;max-width:1500px;padding:16px 20px;overflow-wrap:anywhere}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:19px;margin:0 0 6px}h3{font-size:15px;margin:14px 0 2px}
 p{margin:4px 0}ul{margin:4px 0;padding-left:20px}.tags,figcaption,caption,dt{color:#666}
 main{display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px;margin-top:16px;border-top:1px solid #e7e7e7;padding-top:16px}
