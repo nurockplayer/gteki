@@ -172,8 +172,11 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
       const ya = a.at[3 * av + au], yb = b.at[3 * bv + bu];
       if (ya === undefined || yb === undefined) return false;
       const from = candidate(a.i, a.j, au, av, ya), to = candidate(b.i, b.j, bu, bv, yb);
-      if (!(sweeps(from, to) && sweeps(p.foot, from) && sweeps(to, q.foot))) return false;
-      bends?.set(`${id}:${other}`, [p.foot, from, to, q.foot]).set(`${other}:${id}`, [q.foot, to, from, p.foot]);
+      if (!sweeps(from, to) || !sweeps(p.foot, from) || !sweeps(to, q.foot)) return false;
+      // Each sweep starts at a stored height. A body carries its own along the bend, so walk all of it like a repair.
+      const path = [p.foot, from, to, q.foot], back = [...path].reverse();
+      if (!walks(path) || !walks(back)) return false;
+      bends?.set(`${id}:${other}`, path).set(`${other}:${id}`, back);
       return true;
     });
   }
