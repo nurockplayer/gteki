@@ -344,14 +344,14 @@ function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh, ginger: boolea
   // The ginger body still uses its original +Z mesh coordinates under the baked half-turn.
   const [lipLow, lipHigh, closedY, openY, lipZ, width, height, depth] = ginger
     ? [0.502, 0.518, 0.508, 0.483, 0.450, 0.046, 0.036, 0.019]
-    : [0.249, 0.259, 0.252, 0.226, -0.286, 0.029, 0.031, 0.014];
+    : [0.237, 0.244, 0.241, 0.235, -0.179, 0.013, 0.009, 0.007];
   const positions = skin.geometry.getAttribute("position");
   const jaw = new Float32Array(positions.count * 3);
   for (let i = 0; i < positions.count; i++) {
     const belowLip = 1 - THREE.MathUtils.smoothstep(positions.getY(i), lipLow, lipHigh);
     const muzzle = ginger ? THREE.MathUtils.smoothstep(positions.getZ(i), 0.398, lipZ)
-      : 1 - THREE.MathUtils.smoothstep(positions.getZ(i), lipZ, -0.235);
-    jaw[i * 3 + 1] = -0.057 * belowLip * muzzle;
+      : 1 - THREE.MathUtils.smoothstep(positions.getZ(i), lipZ, -0.159);
+    jaw[i * 3 + 1] = (ginger ? -0.057 : -0.017) * belowLip * muzzle;
   }
   skin.geometry.morphAttributes.position = [new THREE.BufferAttribute(jaw, 3)];
   skin.geometry.morphTargetsRelative = true;

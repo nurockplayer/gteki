@@ -1,19 +1,24 @@
 {
   "file": "apps/web/public/avatars/cat.glb",
   "issue": "#854",
-  "sha256": "4aa2db005e8dc8b8352d3e5e144208f2c41b614af3515e543bfe0d0cbb161851",
-  "bytes": 726232,
+  "sha256": "94a2cec9662591e0d14a331a4931f596162d2de1fad33deed2a82521669a45ae",
+  "bytes": 976696,
   "license_spdx": "CC-BY-4.0",
   "attribution": "This work is based on \"3d modelling my cat: Fripouille\" (https://sketchfab.com/3d-models/3d-modelling-my-cat-fripouille-0ab14bf98e754f8d90fe1bf1c84ca66c) by guillaume bolis (https://sketchfab.com/guillaume.bolis.neko) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
-  "base_mesh": "assets/library/source/cat-fripouille/ (Sketchfab download of \"3d modelling my cat: Fripouille\", CC-BY-4.0)",
+  "rig_source": {
+    "path": "apps/web/public/avatars/cat.glb",
+    "commit": "374627c94",
+    "sha256": "4aa2db005e8dc8b8352d3e5e144208f2c41b614af3515e543bfe0d0cbb161851",
+    "origin": "Skeleton adapted from the Fripouille model under assets/library/source/cat-fripouille/ with tools/blender/character/build_cat_fripouille.py."
+  },
   "edits": [
-    "Modified by GTEki contributors: whiskers removed, mesh decimated, silver-tabby fur and collar authored, bones renamed, ear bones added and reweighted, animation clips authored.",
-    "Source repair: 0.01 unit fix and canonical axis map, yawed nose onto +Y, centred on the spine, scaled to 0.345 m bind height, feet on z = 0; the source joints are a posed skeleton inconsistent with the bind mesh, so joint positions were re-derived from the weighted mesh regions, and the eyes were re-placed by similarity onto the head",
-    "Silver-tabby coat with a cream bib and socks, amber eyes based on SHD_eye_baseColor.png, and a neck-skinned Oedo-magenta collar and brass bell. One UV atlas with base colour, tangent-space normal, and packed roughness and metallic maps."
+    "Reduced the procedural Astra XV torso to game resolution and baked its silver tabby markings into UV space.",
+    "Built the head, cupped ears, pupils and highlights from the project’s original AI-generated silver tabby concept sheets. No geometry or textures from the offline Hunyuan3D reconstruction are included.",
+    "Refitted the 30 joints and all 13 GTEki clips, rebuilt skin weights and adjusted the muzzle for the new bind pose. The character stands 0.345 m tall."
   ],
   "clip_authorship": "Authored by GTEki contributors in Blender from code (no motion capture, no third-party clips): idle, run, run_a, run_b, sit, start, stop, trot, trot_a, trot_b, turn_l, turn_r, walk",
-  "generator": "tools/blender/character/build_cat_fripouille.py, Blender 5.3.0 (headless, -b) with the bundled glTF 2.0 exporter",
-  "triangles": 4968,
-  "texture_bytes": 29151,
+  "generator": "GTEki contributors, procedural mesh and coat, xatlas UVs and glTF 2.0 skin. The shipped GLB is the game master.",
+  "triangles": 4952,
+  "texture_bytes": 276740,
   "budget": "one mesh, one primitive, one material, 30 joints, <=5000 triangles, <=1.2 MB GLB, <=300 KB embedded texture data"
 }
