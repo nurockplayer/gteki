@@ -40,7 +40,7 @@ import { tenantAsOfNote, tenantCheckedDate, tenantDestinationTitle, tenantLabel,
 import { LiveRegion, freshnessReason, routeLiveMessage, searchLiveMessage, unknownLabel } from "./live.ts";
 import { MascotSlot, type MascotEvent } from "./mascot.ts";
 import { watchReducedMotion } from "./motion.ts";
-import { railDemoLink } from "./railTravel.ts";
+import { platformRide, railDemoLink } from "./railTravel.ts";
 import { matchingWalk, type StationWalk, WalkBook } from "./stationWalks.ts";
 import { journalLabel, openWalkJournal, walkMilestone } from "./walkJournal.ts";
 import { spawnHeading } from "./spawnHeading.ts";
@@ -1322,7 +1322,8 @@ export class App {
         this.ui.minimap.setRoute({ points, steps: route.steps }, null);
       }, () => this.endExitWalk(), stop, button => void this.openCentralPicker(button),
       (store, hit) => this.openAtlas(this.ui.atlasEntry, store, hit), origin, next => this.beginExitWalk(true, next),
-      { stops: west, open: button => void this.openWest(button, west) }, this.canPreviewSeibu(), seibu ? loaded.bundle : undefined);
+      { stops: west, open: button => void this.openWest(button, west) }, this.canPreviewSeibu(), seibu ? loaded.bundle : undefined,
+      this.s.entries.some(e => e.key === "shinjuku") ? () => void this.startRailRide(this.exitWalk) : undefined);
     this.exitWalk.open(auto);
     return true;
   }
@@ -2271,17 +2272,20 @@ export class App {
     this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, book); });
   }
 
-  /** Short playable JR Saikyo demo: a ride scene, not a surveyed station-to-platform path. */
-  private async startRailRide(): Promise<void> {
+  /** Short playable JR ride: a ride scene, not a surveyed station-to-platform path. */
+  private async startRailRide(walk?: typeof this.exitWalk): Promise<void> {
+    const generation = this.openGeneration;
     if (!this.stationReady || this.railRide || this.railRideLoading) return;
-    const link = railDemoLink(this.s.entry?.key ?? "");
+    const face = walk?.location?.poiId;
+    const link = walk ? platformRide(face ?? "") : railDemoLink(this.s.entry?.key ?? "");
     const destination = this.s.entries.find((e) => e.key === link?.to);
     if (!link || !destination) return;
     try {
       this.railRideLoading = true;
       let RailRideDemo: typeof import("./railRideDemo.ts").RailRideDemo;
       try { ({ RailRideDemo } = await import("./railRideDemo.ts")); } finally { this.railRideLoading = false; }
-      if (!this.stationReady || this.railRide || this.s.entry?.key !== link.from) return;
+      if (!this.stationReady || this.railRide || this.s.entry?.key !== link.from || generation !== this.openGeneration) return;
+      if (walk && (walk !== this.exitWalk || walk.location?.poiId !== face)) return;
       this.closeLevels({ focus: false, reframe: false });
       this.railRide = new RailRideDemo(
         this.root, link, this.s.lang,
@@ -2290,7 +2294,9 @@ export class App {
           if (!this.stationReady || this.s.entry?.key !== destination.key || !this.s.loaded) return false;
           // Arrive at a known playable station spawn, NOT at an invented JR platform coordinate.
           const node = this.s.loaded.bundle.spawnNodeIds?.[0];
-          if (node) this.explorer.walkFromNode(this.s.loaded.bundle, node, spawnHeading(this.s.loaded.bundle, { kind: "node", nodeId: node }, []));
+          if (!node || !this.explorer.walkFromNode(this.s.loaded.bundle, node,
+            spawnHeading(this.s.loaded.bundle, { kind: "node", nodeId: node }, []))) return false;
+          this.panelFold.fold();
           return true;
         },
         () => { this.railRide = null; },

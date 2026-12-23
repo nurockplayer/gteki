@@ -7,6 +7,7 @@ import { openWestSheet } from "./westSheet.ts";
 import { centralJunctions } from "./centralJunctions.ts";
 import { centralHalls, centralStart, type CentralStop } from "./centralWalk.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
+import { platformRide } from "./railTravel.ts";
 import { findTrains, type TrainMatch } from "./centralTrainFind.ts";
 import { centralTransfer, transferCard } from "./centralTransfer.ts";
 import { atlasText, atlasZone, canGuideListing, findTenants, foldQuery, rowTitle, type TenantHit } from "./storeAtlasPanel.ts";
@@ -337,6 +338,16 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
         focus();
       };
       railClear.onclick = () => reset(() => rail.focus());
+      if (!matches && home) {
+        const shinjuku = el("button", "cp-shinjuku", t("新宿までの乗車体験　→", "Ride to Shinjuku · Preview →"));
+        shinjuku.onclick = () => {
+          rail.value = t("新宿", "Shinjuku");
+          show(train);
+          const first = list.querySelector<HTMLDetailsElement>('[data-line="JA12"]');
+          if (first) { first.open = true; first.querySelector("summary")?.focus(); }
+        };
+        list.append(shinjuku);
+      }
       if (matches) {
         const n = matches.length, faces = matches.reduce((sum, m) => sum + m.faces.length, 0);
         count.textContent = !n ? t("一致する電車がありません。", "No trains match.")
@@ -396,7 +407,13 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
           d.append(visit);
         }
         const some = m.faces.length > 0 && m.faces.length < faces.length;
-        for (const f of some ? m.faces : faces) d.append(f.poiId ? walk({ poiId: f.poiId, label: f.label }, true) : el("div", "cp-face", f.label[lang]));
+        for (const f of some ? m.faces : faces) {
+          if (!f.poiId) { d.append(el("div", "cp-face", f.label[lang])); continue; }
+          const button = walk({ poiId: f.poiId, label: f.label }, true);
+          d.append(button);
+          if (!button.disabled && platformRide(f.poiId))
+            button.append(el("small", "cp-ride", t("到着後に新宿まで乗車体験", "Ride to Shinjuku after the walk")));
+        }
         if (some) d.append(el("p", "cp-narrowed", t(`一致する${m.faces.length}ホームのみ表示（全${faces.length}ホーム）。検索を消すとすべて表示します。`,
           `Showing ${m.faces.length} of ${faces.length} platforms. Clear the search to see them all.`)));
         if (approaches.length) d.append(el("p", "", t("改札外の経路", "Outside the gates")));

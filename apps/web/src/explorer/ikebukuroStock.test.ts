@@ -124,6 +124,7 @@ for (const [code, track, back, front] of [
       expect(draws).toBeLessThanOrEqual(16);
       expect(triangles).toBeGreaterThan(0);
       expect(triangles).toBeLessThan(previous);
+      expect(triangles).toBeLessThanOrEqual(low ? 18_000 : 28_000);
       previous = triangles;
       const release = [...resources].map(resource => vi.spyOn(resource, "dispose"));
       dispose();
@@ -134,3 +135,42 @@ for (const [code, track, back, front] of [
     }
   });
 }
+
+// Points on each cab's own lamp, read from in front of the leading car.
+const lamps = {
+  M25: [.81, .72], Y09: [.95, .775], F09: [.8, .74], TJ01: [.75, .7], SI01: [.8, .835],
+} as const;
+
+it("gives the five cabs different noses, proud lamps and recessed windscreens on both tiers", () => {
+  const codes = ["M25", "Y09", "F09", "TJ01", "SI01"] as const;
+  for (const low of [false, true]) {
+    const noses = new Set<string>();
+    for (const code of codes) {
+      const { root, dispose } = buildPlatformStock(code, low);
+      try {
+        root.updateMatrixWorld(true);
+        const front = new THREE.Box3().setFromObject(root).max.z + 1;
+        const look = (u: number, y: number) => {
+          const from = new THREE.Vector3(root.position.x + u, y, front);
+          return new THREE.Raycaster(from, new THREE.Vector3(0, 0, -1)).intersectObject(root)[0];
+        };
+        for (const s of [-1, 1]) {
+          const [u, y] = lamps[code];
+          expect(look(s * u, y)?.object.name).toBe("stock-lamps");
+          const glass = look(s * .66, 1.59), sill = look(s * .66, .95);
+          expect(glass?.object.name).toBe("stock-windscreens");
+          expect(sill?.object.name).toBe("stock-cabs");
+          expect(sill!.point.z - glass!.point.z).toBeGreaterThan(.07);
+        }
+        // Tip and corner measured from the coupler, so parking position is irrelevant.
+        const centre = look(0, .86), corner = look(1.08, .3);
+        expect(centre?.object.name).toBe("stock-cabs");
+        expect(corner?.object.name).toBe("stock-cabs");
+        noses.add((centre!.point.z - corner!.point.z).toFixed(2));
+      } finally {
+        dispose();
+      }
+    }
+    expect(noses.size).toBe(codes.length);
+  }
+});

@@ -135,6 +135,12 @@ For 25, 26, 28, 32 and 33, follow the level strip south of the PARCO escalator a
 | JR platforms 1–8 | Ticketed preview with four B1 gate approaches and transfers inside JR. The dedicated opening uses Central 2 | Surveyed platform approaches and paid-side alignment for real directions |
 | Tobu, Seibu and Metro | Separate platform illustrations. Public guidance toward Tobu stops in Central Passage | Operator gate identity tied to the public floor, paid boundary, accessible link, rail floor and a continuous measured path |
 | Department stores | Six directories and selected 3D rooms. Guidance ends at the named exit or gate | Identified entrance, opening state and floor connection. Keep guide order separate from shop coordinates |
-| Missing store coverage | PARCO M2F, Esola 9F and Seibu annex remain directory entries | Mezzanine envelope, complete tenant row or wing-specific geometry respectively |
+| Missing store coverage | PARCO M2F and Esola 9F remain directory entries. Seibu Annex has a separate illustrative visit | Mezzanine envelope, complete tenant row or surveyed wing connections respectively |
 
 Run the fast Ikebukuro checks in the root workflow before treating an area as covered. The browser job additionally walks from Central 2 to Yamanote 6 and back, verifies boarding warnings and checks shopping at the Exit 4 stair foot. Verify the actual sightlines and movement on both viewport sizes, then compare timings on the same renderer. A diagram, isolated room or camera cut cannot count as a through walk. Record gaps explicitly and continue an independent area when evidence is missing.
+
+### Shinjuku ride and return · 2026-12-23 JST
+
+Start at `/?station=ikebukuro&next=1&lang=en`. Choose Trains · Shops · Exits, then Ride to Shinjuku. The directory keeps the fare warning and offers three lines. Only platforms 1, 2, 5 and 6 can offer the ride after a guided arrival. Test the other direction on each island. Cancel once before departure and compare the avatar coordinates. On 5 or 6 verify all three intermediate stops in order and no early station change. Check that Exit train places the avatar in a playable Shinjuku walk, that movement works, and that the separate Saikyo demo returns to Ikebukuro. The switch is not an indoor route between the JR and Toei platforms.
+
+Check the silver-grey cat and credits in both modes. Compare desktop and phone framing, door opening and window visibility. The five non-JR platform rooms remain independent previews. Look for distinct cab profiles, interior seats and handrails without adding any station paths.

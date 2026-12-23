@@ -155,3 +155,6 @@
 @media (max-width: 345px) { .platform-room .platform-pad button { width: 46px; } }
 .platform-room button:active { background: #c2ea86; color: #0b1d24; }
 @media (max-height: 460px) { .platform-hint { display: none; } }
+
+.central-picker .cp-shinjuku { width: 100%; margin-bottom: 10px; color: #c2ea86; background: #163632; border: 1px solid #68937b; }
+.central-picker .cp-ride { display: block; margin-top: .25em; color: #c2ea86; }

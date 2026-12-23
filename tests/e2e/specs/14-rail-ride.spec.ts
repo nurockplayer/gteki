@@ -78,3 +78,39 @@ for (const reduced of [false, true]) {
     expect.soft(diag.pageErrors, "uncaught page errors").toEqual([]);
   });
 }
+
+test("Central 2 walk to platform 1, cancel in place, board and explore Shinjuku @phone", async ({ page }) => {
+  test.setTimeout(350_000);
+  const diag = watch(page);
+  await page.goto("/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1");
+  await expect(page.locator(".central-open")).toBeVisible({ timeout: 150_000 });
+  await expect(page.locator(".boot-card")).toBeHidden({ timeout: 90_000 });
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  await page.locator(".central-open").click();
+  await page.locator(".cp-shinjuku").click();
+  await page.locator('[data-stop="jr-platform-1"]').click();
+  const board = page.locator(".exit35-onward");
+  await expect(board).toBeHidden();
+  for (let i = 0; i < 15 && !await board.isVisible(); i++) await hooks.simulate(page, 6);
+  await expect(board).toContainText("Ride to Shinjuku");
+  const platform = await hooks.avatar(page);
+  expect(platform.z).toBeCloseTo(32.21, 1);
+  await board.click();
+  await expect(ride(page)).toHaveAttribute("data-stage", "boarding");
+  await expect(ride(page)).toContainText("JR Saikyo Line");
+  await page.locator(".rail-ride-cancel").click();
+  expect(await hooks.avatar(page)).toEqual(platform);
+  await board.click();
+  await action(page).click();
+  await expect(ride(page)).toHaveAttribute("data-stage", "moving");
+  await expect(ride(page)).toHaveAttribute("data-stage", "arrived", { timeout: 150_000 });
+  await expect(ride(page)).toContainText("Toei Oedo B1");
+  await action(page).click();
+  await expect(page).toHaveURL(/station=shinjuku/);
+  expect(await hooks.mode(page)).toBe("walk");
+  const start = await hooks.avatar(page), moved = await hooks.simulate(page, 1.1, ["KeyW"]);
+  expect(Math.hypot(moved.x - start.x, moved.y - start.y)).toBeGreaterThan(.5);
+  await expect(page.locator(".exit35")).toHaveCount(0);
+  await expect(page.locator(".rail-launch")).toBeVisible();
+  expect(diag.pageErrors).toEqual([]);
+});

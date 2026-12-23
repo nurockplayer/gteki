@@ -73,7 +73,7 @@ const shown = () => { const r = row(); return !!r && !r.hidden; };
 
 afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-function mount(id: string, stop: CentralStop) {
+function mount(id: string, stop: CentralStop, ride?: () => void) {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   const legs = { out: plan(id), back: plan(id, true) };
   const routed = vi.spyOn(router, "route");
@@ -85,7 +85,7 @@ function mount(id: string, stop: CentralStop) {
   explorer.setGuidePaused.mockImplementation((paused: boolean) => { explorer.guidePaused = paused; });
   const plans = vi.fn((back: boolean) => back ? legs.back : legs.out);
   const walk = new Exit35Walk(document.body, explorer as unknown as Explorer, legs.out, () => "en", plans,
-    vi.fn(), vi.fn(), stop, vi.fn(), vi.fn());
+    vi.fn(), vi.fn(), stop, vi.fn(), vi.fn(), centralStart, undefined, undefined, false, undefined, ride);
   walk.open(false);
   const stand = (p: P, done = false) => { explorer.avatarEnu = { x: p.x, y: p.y, z: p.z }; walk.update(done); };
   return { explorer, legs, plans, routed, walk, stand, action: button(".exit35-action") };
@@ -249,6 +249,24 @@ describe("the way back from a detour on a public B1 hall leg", () => {
 });
 
 describe("a ticketed leg", () => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])("only boards after arrival on a Shinjuku-bound face (platform %i)", n => {
+    const ride = vi.fn(), poiId = "jr-platform-" + n;
+    const { legs, stand, action } = mount(poiId, { ...platform, poiId }, ride);
+    const board = button(".exit35-onward");
+    expect(board.hidden).toBe(true);
+    stand(legs.out.points.at(-1)!, true);
+    const southbound = [1, 2, 5, 6].includes(n);
+    expect(board.hidden).toBe(!southbound);
+    if (southbound) {
+      expect(board.textContent).toContain("Shinjuku");
+      board.click();
+      expect(ride).toHaveBeenCalledOnce();
+      action.click();
+      expect(board.hidden).toBe(true);
+    }
+    expect(ride).toHaveBeenCalledTimes(southbound ? 1 : 0);
+  });
+
   it("never shows the retrace row: off the line, on a guided return, or walking backwards", () => {
     const { explorer, legs, stand, action } = mount("jr-platform-1", platform);
     expect(legs.out.route.profile.fare).toBe("ticketed");

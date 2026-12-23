@@ -5,6 +5,11 @@ updated: 2026-12-22 JST
 ---
 # Ikebukuro rail preview
 
+JR trips to Shinjuku (2026-12-23 JST). From the public preview at Central 2, the Shinjuku filter in `centralPicker.ts` narrows the existing eight lines. A ticketed arrival at a southbound face can open `railRideDemo.ts`. The binding in `railTravel.ts` follows the JA, JS and JY directions in `data/rail/jr.json`. See the [JR East Ikebukuro guide](https://www.jreast.co.jp/estation/stations/108.html) and [Yamanote station order](https://media.jreast.co.jp/articles/1214). The four-hop inner loop pauses at Mejiro, Takadanobaba and Shin-Okubo. Intermediate platforms are scenery only. The generic car, seated figures, motion and daylight city in `railRideScene.ts` are compressed illustrations. The station switch uses the destination's existing exploration spawn. There is no JR walking link from the arrival platform to Shinjuku's Oedo concourse. The HUD ride uses the Saikyo preview in both directions.
+
+`stations/ikebukuro/scene/rail/jr-trains.ts` dresses 1, 3 and 8 in one visual batch. Keep the Metropolitan walk clear of train bodies and leave the animated Yamanote kit on 6. Track occupancy does not imply a boarding point or live service.
+
+
 The five non-JR models share `apps/web/src/explorer/ikebukuroStock.ts`. Each room adds one static train on its own track, built only when the model opens and disposed on close. Car counts, positions, paint and fittings are illustrations. The train never supplies a destination, schedule, collision surface or boarding action. The sign list in `ikebukuroTrips.ts` takes Japanese names from public-side rail records and adds English translations for comparison. Its rows contain text only. Check the separate station connectors before offering a walk.
 
 West Central Passage (2026-12-22 JST). The M25 West and TJ01 Central 2 cards in `apps/web/src/ui/centralTransfer.ts` resolve to one public B1 junction. See `stations/ikebukuro/docs/tobu-central-printed-tie.md` for the printed relationship. They confer no gate or platform access. The train room remains a separate model.

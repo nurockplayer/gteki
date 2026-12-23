@@ -491,6 +491,10 @@ test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall
   const { diagnostics, choose, action } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high");
   const onward = waitForArrival(page, action);
   const train = choose.locator(".cp-train-find input");
+  await choose.locator(".cp-shinjuku").click();
+  await expect(train).toHaveValue("Shinjuku");
+  await expect(choose.locator(".cp-ride")).toHaveCount(4);
+  await expect(choose.locator('[data-stop="jr-platform-1"]')).toBeVisible();
   await train.fill("Platform 13");
   await expect(choose.locator("[data-line]")).toHaveCount(0);
   await train.press("Enter");
@@ -523,6 +527,7 @@ test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall
   await expect(choose.locator('[data-line="JY13"][open]')).toBeVisible();
   await choose.locator('[data-stop="jr-platform-6"]').click();
   await onward("Return to Central 2");
+  await expect(page.locator(".exit35-onward")).toContainText("Ride to Shinjuku");
   const platform = await hooks.avatar(page);
   expect(platform.z).toBeCloseTo(32.21, 1);
   // Continue from a platform to an exit without a stop, reset or planner
