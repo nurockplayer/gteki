@@ -24,7 +24,7 @@ describe("Department store brand search (#419)", () => {
 
   it("loads the brand directories with no validation errors", () => {
     expect(issues.filter((i) => i.level === "error")).toEqual([]);
-    expect(bundle.tenants).toHaveLength(3016);
+    expect(bundle.tenants).toHaveLength(3017);
     expect(new Set(bundle.tenants!.map((t) => t.poiId))).toEqual(
       new Set([
         "shop-sjk-odakyudept",
@@ -85,6 +85,58 @@ describe("Department store brand search (#419)", () => {
       poi: { id: poiId },
       matched: brand,
       tenant: { name: brand, floorLabel: floor },
+    });
+  });
+
+  it.each([
+    ["うなぎ つきじ宮川本廛", "つきじ宮川本廛"],
+    ["すき焼 浅草今半 きらく亭", "浅草今半きらく亭"],
+    ["とんかつ　とんかつ和幸 匠庵", "とんかつ和幸"],
+    ["カジュアルフレンチ メロワール 海と大地のめぐみ", "メロワール"],
+    ["カジュアルレストラン　イセタンダイニング", "イセタンダイニング"],
+    ["ステーキと洋食 西櫻亭", "西櫻亭"],
+    ["中国料理 純中華 南国酒家", "南国酒家"],
+    ["中国料理 銀座アスター", "銀座アスター"],
+    ["京懐石 正月屋𠮷兆", "京懐石 正月屋𠮷兆"],
+    ["南欧料理 マーケットレストラン AGIO", "アジオ"],
+    ["天ぷら 銀座天一", "銀座天一"],
+    ["日本そば おらがそば信州", "おらがそば信州"],
+    ["板前割烹 分とく山", "分とく山"],
+    ["江戸前寿司 鮨 魯山", "鮨魯山"],
+    ["自然派イタリアン グリーンイタリアン トルチャ", "グリーンイタリアントルチャ"],
+    ["韓国料理 韓食　古家", "古家"],
+  ])("finds the 伊勢丹 本館 7F restaurant under its restaurant-list name %s", (name, listing) => {
+    expect(search(name)[0]).toMatchObject({
+      poi: { id: "shop-sjk-isetan-honkan" },
+      matched: name,
+      tenant: { name: listing, floorLabel: "本館7階", category: "イートパラダイス" },
+    });
+  });
+
+  it("dates each Isetan reading of the 7F restaurants separately and lists none twice", () => {
+    const [brands, list] = ["isetan-shinjuku-brands-2026-11", "isetan-shinjuku-restaurants-2026-12"];
+    const honkan = bundle.tenants!.filter((tenant) => tenant.poiId === "shop-sjk-isetan-honkan");
+    const restaurants = honkan.filter((tenant) => tenant.category?.[0]?.text === "イートパラダイス");
+    const named = (name: string) => restaurants.filter((tenant) => tenant.names[0]!.text === name);
+    // 16 Brand Search rows, 15 of them also on the restaurant list, and the one restaurant only that list prints.
+    expect(restaurants).toHaveLength(17);
+    expect(new Set(restaurants.map((tenant) => tenant.names[0]!.text)).size).toBe(17);
+    const paired = restaurants.filter((tenant) => tenant.aliases.length > 0);
+    expect(paired).toHaveLength(15);
+    for (const tenant of paired) {
+      expect(tenant.evidence).toMatchObject({ sourceIds: [brands, list], checkedDate: "2026-11-02" });
+      expect(tenant.evidence.note).toBe(`alias as printed by ${list}, checked 2026-12-24`);
+    }
+    expect(named("京懐石 正月屋𠮷兆")).toEqual([expect.objectContaining({
+      aliases: [], evidence: expect.objectContaining({ sourceIds: [list], checkedDate: "2026-12-24" }),
+    })]);
+    // No source says 東京吉兆 and 正月屋𠮷兆 are one restaurant, so the Brand Search row stays as it was read.
+    expect(named("東京吉兆")).toEqual([expect.objectContaining({
+      aliases: [], evidence: expect.objectContaining({ sourceIds: [brands], checkedDate: "2026-11-02" }),
+    })]);
+    const card = merchantCardModel(bundle.pois.find((poi) => poi.id === "shop-sjk-isetan-honkan")!, bundle.sources, "ja", null, honkan);
+    expect(card.floors.find((floor) => floor.label === "本館7階")).toMatchObject({
+      sourceIds: [brands, list], checkedDate: "2026-11-02, 2026-12-24",
     });
   });
 
