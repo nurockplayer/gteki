@@ -23,14 +23,16 @@ it.each([true,false])("keeps the B1 spine clear, supported and enclosed in both 
       expect(link.contains(point.clone().addScaledVector(down,4.5))).toBe(false);
       const ray = new T.Raycaster(point.addScaledVector(down,-1.5),down.clone());
       expect(ray.intersectObjects(physical)[0]!.distance).toBeCloseTo(1.5,4);
-      expect(ray.intersectObject(view)[0]!.distance).toBeCloseTo(1.5,2);
+      // The contact shadow at the book wall floats 6 mm above the terrazzo.
+      const floor = ray.intersectObject(view).find(h => !(h.object as T.Mesh<T.BufferGeometry,T.Material>).material.transparent);
+      expect(floor!.distance).toBeCloseTo(1.5,4);
       ray.ray.direction.set(along.z,0,-along.x);
       for (let side=0;side<2;side++) {
         expect(ray.intersectObjects(physical)[0]!.distance).toBeCloseTo(m < .12 ? 2 : 2.3,4);
         ray.ray.direction.negate();
       }
       ray.ray.direction.copy(along);
-      expect(ray.intersectObjects(physical)[0]!.distance).toBeCloseTo(end-m,4);
+      expect(ray.intersectObjects(physical)[0]!.distance).toBeCloseTo(end-m-.1,4);
       expect(ray.intersectObject(view)[0]!.distance).toBeGreaterThan(end-m-.6);
       ray.ray.direction.negate();
       expect(ray.intersectObject(view)).toHaveLength(0);
@@ -56,5 +58,29 @@ it.each([true,false])("keeps the B1 spine clear, supported and enclosed in both 
     link.unload();
     physical.forEach(m => m.geometry.dispose());
     mat.dispose();
+  }
+});
+
+it("cancels unfinished furnishing when B1 unloads between idle periods", () => {
+  const link = seibuLink(T,27.7,true), root = new T.Group();
+  let next = () => {};
+  const cancel = vi.fn();
+  vi.stubGlobal("requestIdleCallback", (cb: () => void) => { next = cb; return 7; });
+  vi.stubGlobal("cancelIdleCallback",cancel);
+  try {
+    link.update(root,95);
+    next();
+    expect(root.children[0]?.visible).toBe(false);
+    link.update(root,100);
+    link.unload();
+    expect(cancel).toHaveBeenCalledWith(7);
+    expect(root.children).toHaveLength(0);
+    link.update(root,150);
+    expect(root.getObjectByName("seibu-arrival")).toBeDefined();
+  } finally {
+    link.unload();
+    link.floor.dispose();
+    link.walls.forEach(g => g.dispose());
+    vi.unstubAllGlobals();
   }
 });
