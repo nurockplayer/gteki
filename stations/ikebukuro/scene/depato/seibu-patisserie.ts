@@ -143,7 +143,7 @@ function kitFor(goods: Surface, glow: Surface, bay: { x: number; y: number; z: n
         low += h;
       }
     },
-    /** A slice on its base, point to the glass: strata on the two cut sides. The riser hides the third. */
+    /** A slice on its base, point to the glass: two layered cuts and a frosted back visible over the riser. */
     slice(dx: number, y: number, dz: number, length: number, width: number, layers: readonly (readonly [h: number, hex: string])[]) {
       const plan: readonly (readonly [number, number])[] = [[dx + length * 0.55, dz], [dx - length * 0.45, dz + width / 2], [dx - length * 0.45, dz - width / 2]];
       let low = y;
@@ -155,7 +155,10 @@ function kitFor(goods: Surface, glow: Surface, bay: { x: number; y: number; z: n
         }
         low += h;
       }
-      flat(plan.map(p => [p[0], low, p[1]] as const), [0, 1, 0], linear(layers.at(-1)![1]));
+      const icing = linear(layers.at(-1)![1]), back = plan[1]![0];
+      flat([[back, y, dz - width / 2], [back, low, dz - width / 2],
+        [back, low, dz + width / 2], [back, y, dz + width / 2]], [-1, 0, 0], icing);
+      flat(plan.map(p => [p[0], low, p[1]] as const), [0, 1, 0], icing);
       return low;
     },
     /** A cut fruit round, pale at the heart and saturated at the rim, tipped by `tilt` toward plan angle `a`. */
@@ -267,7 +270,7 @@ const cakes: Section = (k, s, riser, glass) => {
 const fruit: Section = (k, s, riser, glass) => {
   const dz = s + 0.25, lead = k.pick(FRUIT), other = FRUIT[(FRUIT.indexOf(lead) + 1) % FRUIT.length]!;
   k.pool(BACK_X, riser + 0.002, dz, 0.235, 0.25, "shadow");
-  k.lathe(BACK_X, riser, dz, [[0.15, 0], [0.182, 0.046], [0, 0.056]], [CRUST, CREAM], 8);
+  k.lathe(BACK_X, riser, dz, [[0.15, 0], [0.182, 0.046], [0, 0.056]], [CRUST, CREAM], 7);
   for (let i = 0; i < 6; i++) {
     const a = i / 6 * Math.PI * 2, f = i % 2 ? other : lead;
     k.round(BACK_X + 0.105 * Math.cos(a), riser + 0.078, dz + 0.105 * Math.sin(a), 0.054, a, 0.42, f.rim, f.heart, 5);
