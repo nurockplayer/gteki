@@ -180,6 +180,26 @@ describe('stationStairs', () => {
     expectFlights(stationStairs([drawn(left, (i) => i < 5 ? [sides(0, 1.2), sides(1.2, 2.4)] : [FRONT])]), left);
   });
 
+  it('measures how far the steps go on beside a flight that covers part of their width', () => {
+    // A plain strip between two slanted pieces: only all three together make another rectangle.
+    const whole: Polygon[] = [
+      [[[1, 0], [1.8, 0], [1.8, 0.3], [1, 0.3]]],
+      [[[0, 0], [1, 0], [1, 0.3], [0.4, 0.3]]], [[[0, 0], [0.4, 0.3], [0, 0.3]]],
+      [[[1.8, 0], [2.4, 0], [2.2, 0.3], [1.8, 0.3]]], [[[2.4, 0], [2.4, 0.3], [2.2, 0.3]]],
+    ];
+    const rects = stair({ angle: 0.4 }), [flight, ...others] = stationStairs([drawn(rects, () => whole)]);
+    expect(others).toEqual([]);
+    expect(flight!.width).toBeCloseTo(0.8, 2);
+    // The width runs from right to left, seen going up.
+    expect(flight!.sides![0]).toBeCloseTo(1, 2);
+    expect(flight!.sides![1]).toBeCloseTo(1.4, 2);
+    // The shortest step counts, and a flight over the whole width has nothing beside it.
+    const [short] = stationStairs([drawn(rects, (i) => i === 2 ? whole.slice(0, 3) : whole)]);
+    expect(short!.sides![0]).toBeCloseTo(0.4, 2);
+    expect(short!.sides![1]).toBeCloseTo(1.4, 2);
+    expect(stationStairs([part(rects)])[0]!.sides).toBeUndefined();
+  });
+
   it('rejects half treads and sloped treads', () => {
     expect(stationStairs([part(stair(), 'fitment', [0])])).toEqual([]);
     const sloped = part(stair());
