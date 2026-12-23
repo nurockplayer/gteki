@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [smoke, cold-open-desktop, cold-open-desktop-2, cold-open-phone, cold-open-phone-2, walk-hud, boot-card, ikebukuro-overview, ikebukuro-central-desktop-2, ikebukuro-central-phone, ikebukuro-central-phone-2]
+        group: [smoke, cold-open-desktop, cold-open-desktop-2, cold-open-phone, cold-open-phone-2, walk-hud, boot-card, ikebukuro-overview, ikebukuro-central-desktop-2, ikebukuro-central-desktop-3, ikebukuro-central-phone, ikebukuro-central-phone-2]
     steps:
       - uses: actions/checkout@v4
 
@@ -164,7 +164,12 @@ jobs:
         env:
           GTEKI_ROOT: ${{ github.workspace }}
           CENTRAL_PROJECT: ${{ startsWith(matrix.group, 'ikebukuro-central-phone') && 'phone-chromium' || 'desktop-chromium' }}
-          CENTRAL_SHARD: ${{ endsWith(matrix.group, '-2') && '2/2' || '1/2' }}
+          # Four desktop walks can still overrun the step on two shards.
+          CENTRAL_SHARD: >-
+            ${{ matrix.group == 'ikebukuro-central-phone' && '1/2' ||
+                matrix.group == 'ikebukuro-central-phone-2' && '2/2' ||
+                matrix.group == 'ikebukuro-central-desktop-2' && '2/3' ||
+                matrix.group == 'ikebukuro-central-desktop-3' && '3/3' || '1/3' }}
         run: pnpm exec playwright test specs/42-ikebukuro-central.spec.ts --project="$CENTRAL_PROJECT" --fully-parallel --shard="$CENTRAL_SHARD" --trace=off
 
       - name: Upload Ikebukuro evidence

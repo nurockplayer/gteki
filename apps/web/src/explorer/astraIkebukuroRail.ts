@@ -999,6 +999,25 @@ export function dressIkebukuroRail(root: T.Object3D): (() => void) | null {
   const dress = lightVertexDress(lane, added);
   stats.litDress = dress.lit;
 
+  // The cars use RGBA per face, including the glass. Keep their index order
+  // and window opacity while the rally lights shade the brushed bodywork.
+  let cleanTrain: (() => void) | undefined;
+  const train = lane.getObjectByName("jr-trains");
+  if (train instanceof T.Mesh && train.material instanceof T.MeshBasicMaterial) {
+    const original = train.material;
+    const paint = new T.MeshStandardMaterial({
+      name: "JR train alloy", vertexColors: true, transparent: true, roughness: 0.52, metalness: 0.16,
+    });
+    const normals = train.geometry.hasAttribute("normal");
+    if (!normals) train.geometry.computeVertexNormals();
+    train.material = paint;
+    cleanTrain = () => {
+      train.material = original;
+      if (!normals) train.geometry.deleteAttribute("normal");
+      paint.dispose();
+    };
+  }
+
   const was = flat.map((m) => m.visible);
   for (const m of flat) m.visible = false;
   const carMaterial = cars.length ? new T.MeshStandardMaterial({ color: 0xa9b2bc, name: "rally lift car floor alloy", roughness: 0.5, metalness: 0.6 }) : null;
@@ -1013,6 +1032,7 @@ export function dressIkebukuroRail(root: T.Object3D): (() => void) | null {
     cars.forEach((c, i) => { c.material = carWas[i]!; });
     carMaterial?.dispose();
     flat.forEach((m, i) => { m.visible = was[i]!; });
+    cleanTrain?.();
     dress.restore();
     for (const o of added) release(o);
     delete lane.userData.astraIkebukuroRail;

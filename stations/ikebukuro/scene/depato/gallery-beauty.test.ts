@@ -34,6 +34,11 @@ for (const [id, level] of FLOORS) for (const phone of [false, true]) {
   it(`dresses and restores each beauty frontage of ${id} ${level} (${phone ? "phone" : "desktop"})`, () => {
     const { display, group, y, bays } = gallery(id, level, phone);
     const matrices = display.instanceMatrix.array.slice(), colours = display.instanceColor!.array.slice();
+    // Compare every byte after every restoration without recursively matching
+    // tens of thousands of individual array indexes for each counter on 3F.
+    const matrixBytes = Buffer.from(matrices.buffer, matrices.byteOffset, matrices.byteLength);
+    const colourBytes = Buffer.from(colours.buffer, colours.byteOffset, colours.byteLength);
+    const liveMatrices = display.instanceMatrix.array, liveColours = display.instanceColor!.array;
     expect(bays.length).toBeGreaterThan(0);
     for (const [seed, bay] of bays.entries()) {
       const dressed = buildGalleryBeauty(THREE, display, y, bay, seed, null);
@@ -76,8 +81,10 @@ for (const [id, level] of FLOORS) for (const phone of [false, true]) {
       dressed!.dispose();
       expect(freed).toBe(4);
       expect(group.children).toEqual([display]);
-      expect(display.instanceMatrix.array).toEqual(matrices);
-      expect(display.instanceColor!.array).toEqual(colours);
+      expect(display.instanceMatrix.array).toBe(liveMatrices);
+      expect(display.instanceColor!.array).toBe(liveColours);
+      expect(matrixBytes.equals(Buffer.from(liveMatrices.buffer, liveMatrices.byteOffset, liveMatrices.byteLength))).toBe(true);
+      expect(colourBytes.equals(Buffer.from(liveColours.buffer, liveColours.byteOffset, liveColours.byteLength))).toBe(true);
     }
   });
 }
