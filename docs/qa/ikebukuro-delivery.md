@@ -10,6 +10,8 @@ At the B1 bookshop choose Explore floors. Hold the walk buttons or W/S, drag to 
 
 ## South Passage to Seibu Annex · 2026-12-23 JST
 
+Inspect B1 from both sides of the escalator bank, at the central display cases, through the bronze frame and halfway along the gallery. Check the directory in both directions, keep the blue route visible and look for flicker as the camera passes the case edges. The [Seibu sweets guide](https://www.sogo-seibu.jp/ikebukuro/topics/gourmet-depachika-sweets) and [department store announcement](https://www.sogo-seibu.co.jp/pdf/20250819_01.pdf) support the assortment. The pastries, wrapping, gallery displays, lights and finishes are original illustrations. They do not identify stock or establish distances or routes.
+
 Choose Shopping → Seibu → South Passage. At the station stop choose Preview Seibu Main → Annex. Walk past the food counters, beside the escalators, through the display gallery and into the bookshop. Take over manually in the passage and resume. Return via the same floor to South Passage and Central 2. Check both directions on phone and desktop. The [access diagram, page 2](https://www.tjk.gr.jp/app/uploads/golftirasi.pdf#page=2) supports the connection order. [Sanseido](https://ikebukuro.books-sanseido.co.jp/shop) identifies the B1 bookshop. The simulation represents December 2026. The door location, alignment, length, decoration, hours and accessibility are unverified. No continuation to the closed Book Wing. Do not offer the model under strict hours or step-free requirements.
 
 ## Apple Road and department stores · 2026-12-23 JST

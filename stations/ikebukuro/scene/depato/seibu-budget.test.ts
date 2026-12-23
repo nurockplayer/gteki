@@ -10,6 +10,7 @@ import pois from "../../gteki/pois.json";
 import manifest from "../../gteki/station.json";
 import tenants from "../../gteki/tenants.json";
 import { buildDepatoInterior } from "./interior.ts";
+import { seibuLink } from "./seibuLink.ts";
 import { depatoFrontages } from "./layout.ts";
 import { ikebukuroDepatoLayouts, previewBundle } from "./pilot.ts";
 
@@ -117,4 +118,40 @@ it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names
   } finally {
     dispose();
   }
+});
+
+it("keeps the Annex sign clear of the cove lights and the B1 floor lists visible from both approaches", () => {
+  const station = parseStationFiles(manifest, graph, pois, tenants);
+  if (!station.ok) throw new Error("Ikebukuro station files failed validation");
+  const ctx = { THREE, bundle: previewBundle(station.bundle), enuToRenderer, quality: "low", previewNext: true } as SceneContext;
+  const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "seibu-ikebukuro")!;
+  const y = plan.height("B1"), link = seibuLink(THREE, y, true);
+  const hall = buildDepatoInterior(ctx, plan, undefined, undefined, undefined, link);
+  try {
+    hall.setAvatar({ x: plan.aisleX, y, z: plan.stair.to + 2 });
+    hall.update(new THREE.PerspectiveCamera());
+    const lamps = hall.root.getObjectByName("retail-lit-B1") as THREE.Mesh;
+    const bounds = new THREE.Box3().setFromObject(lamps);
+    expect(bounds.max.z).toBeGreaterThan(plan.stair.to);
+    expect(bounds.max.z).toBeLessThan(link.door[1] - .17);
+    hall.root.updateMatrixWorld(true);
+    const panels = hall.root.getObjectsByProperty("name", "retail-signs-B1");
+    panels.push(hall.root.getObjectByName("retail-frames-B1")!);
+    let stands = 0;
+    for (const body of hall.colliders) {
+      const box = new THREE.Box3().setFromObject(body), size = box.getSize(new THREE.Vector3());
+      if (Math.abs(box.min.y - y) > .001 || size.distanceTo(new THREE.Vector3(1.56, 1.96, .085)) > .001) continue;
+      stands++;
+      for (const side of [-1, 1]) {
+        const eye = box.getCenter(new THREE.Vector3());
+        eye.y = y + 1.35;
+        eye.z += side;
+        const ray = new THREE.Raycaster(eye, new THREE.Vector3(0, 0, -side));
+        const [hit] = ray.intersectObjects(panels);
+        expect(hit?.object.name).toBe("retail-signs-B1");
+        expect(hit!.distance).toBeCloseTo(1 - .055, 3);
+      }
+    }
+    expect(stands).toBe(2);
+  } finally { hall.dispose(); }
 });

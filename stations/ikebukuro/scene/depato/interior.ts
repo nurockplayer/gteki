@@ -630,7 +630,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }
       }
       }
-      if(squareDoors)for(const side of [-1,1])for(const [from,to] of [[plan.bounds.front+0.5,plan.stair.from],[plan.stair.to,plan.bounds.back-0.5]]){
+      // The south wing extends past the B1 doorway. Stop both cove runs
+      // before the lintel so the Main and Annex signs stay readable.
+      const coveEnd=link && l.floor.level==="B1"?link.door[1]-0.5:plan.bounds.back-0.5;
+      if(squareDoors)for(const side of [-1,1])for(const [from,to] of [[plan.bounds.front+0.5,plan.stair.from],[plan.stair.to,coveEnd]]){
         bays.push(cube(plan.aisleX+side*1.6,l.y+l.clear-0.18,(from!+to!)/2,0.18,0.36,to!-from!));
         lit.push(cube(plan.aisleX+side*1.48,l.y+l.clear-0.13,(from!+to!)/2,0.08,0.05,to!-from!));
       }
@@ -726,7 +729,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           cube(x+facing*0.52,l.y+0.745,z,0.014,0.35,showcaseWidth-0.16),
           ...[-1,1].map(side=>cube(x,l.y+0.745,z+side*(showcaseWidth-0.18)/2,1.04,0.35,0.014)),
         ]);
-        const glazing=basic("#e9f6f3");glazing.transparent=true;glazing.opacity=0.12;glazing.depthWrite=false;glazing.forceSinglePass=true;
+        const glazing=basic("#e9f6f3");glazing.transparent=true;glazing.opacity=link && l.floor.level==="B1"?0.055:0.12;glazing.depthWrite=false;glazing.forceSinglePass=true;
         group.add(new THREE.Mesh(retain(mergeGeometries(panels)),glazing));
         panels.forEach(g=>g.dispose());
       }
@@ -836,13 +839,18 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       const directory=(x:number,z:number,yaw:number)=>{
         const width=1.56,height=Math.max(0.78,Math.min(1.73,width*directoryHeight/directoryWidth));
-        quad(directorySlot,x,l.y+1.35,z,yaw,framedDirectory?width-0.11:width,height);
+        // The linked hall is walked in both directions. Its solid stand is
+        // centred on (x,z), so put both lists outside the 42.5 mm half-depth.
+        const twoSided=framedDirectory && link && l.floor.level==="B1";
+        if(!twoSided)quad(directorySlot,x,l.y+1.35,z,yaw,framedDirectory?width-0.11:width,height);
         if(framedDirectory){
           const backing={...directorySlot,x:bodyX,width:bodyWidth,height:bodyHeight};
           for(const side of [1,-1]){
-            const offset=0.055-side*0.043;
+            const offset=twoSided?-side*0.05:0.055-side*0.043;
+            const face=side===1?yaw:yaw+Math.PI;
             quad(backing,x-Math.sin(yaw)*offset,l.y+0.98,z-Math.cos(yaw)*offset,
-              side===1?yaw:yaw+Math.PI,width,1.96);
+              face,width,1.96);
+            if(twoSided)quad(directorySlot,x+Math.sin(face)*0.055,l.y+1.35,z+Math.cos(face)*0.055,face,width-0.11,height);
           }
           if(pparco)quad(directorySlot,x-Math.sin(yaw)*0.1,l.y+1.35,z-Math.cos(yaw)*0.1,yaw+Math.PI,width-0.11,height);
         }

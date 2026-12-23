@@ -4,9 +4,10 @@
  * 2026-12-23 JST. Sculpted sweets for Seibu Ikebukuro B1's existing glazed cases, high tier only.
  *
  * frontage-display.ts fills each case with plain blocks (case-food.ts). Here those blocks give way, in the same two
- * lanes (the tray at the glass, the riser behind it), to modelled pieces: a cut cake on a stand, layered slices, a
- * tart and tartlets under sliced fruit, layered cups, a box of rolled wafers, wrapped gifts. The case, sign, glass,
- * collider and bay stay as they are, and nothing leaves the case.
+ * lanes (the tray at the glass, the riser behind it), to modelled pieces: a cut cake and a cream roll under berries,
+ * rows of slices and tartlets, a fruit tart, bonbons and Japanese sweets on trays, rolled wafers, ribboned gifts. Rows
+ * repeat one piece in one strong colour on dark lacquer, so they read from across the aisle under the bright wash.
+ * The case, sign, glass, collider and bay stay as they are, and nothing leaves the case.
  *
  * Which set a case shows comes from the frozen guide only: a listing needs a food category (caseFood), and its row's
  * run decides the rest. The guide's sweets rows get the patisserie set. Rows by the gates mix bakeries and other
@@ -142,19 +143,22 @@ function kitFor(goods: Surface, glow: Surface, bay: { x: number; y: number; z: n
         low += h;
       }
     },
-    /** A slice on its base, point to the glass: strata on all three sides. */
+    /** A slice on its base, point to the glass: two layered cuts and a frosted back visible over the riser. */
     slice(dx: number, y: number, dz: number, length: number, width: number, layers: readonly (readonly [h: number, hex: string])[]) {
       const plan: readonly (readonly [number, number])[] = [[dx + length * 0.55, dz], [dx - length * 0.45, dz + width / 2], [dx - length * 0.45, dz - width / 2]];
       let low = y;
       for (const [h, hex] of layers) {
         const c = linear(hex);
-        plan.forEach((p, i) => {
-          const q = plan[(i + 1) % 3]!, nx = q[1] - p[1], nz = p[0] - q[0], l = Math.hypot(nx, nz);
+        for (const i of [0, 2]) {
+          const p = plan[i]!, q = plan[(i + 1) % 3]!, nx = q[1] - p[1], nz = p[0] - q[0], l = Math.hypot(nx, nz);
           flat([[p[0], low, p[1]], [q[0], low, q[1]], [q[0], low + h, q[1]], [p[0], low + h, p[1]]], [nx / l, 0, nz / l], c);
-        });
+        }
         low += h;
       }
-      flat(plan.map(p => [p[0], low, p[1]] as const), [0, 1, 0], linear(layers.at(-1)![1]));
+      const icing = linear(layers.at(-1)![1]), back = plan[1]![0];
+      flat([[back, y, dz - width / 2], [back, low, dz - width / 2],
+        [back, low, dz + width / 2], [back, y, dz + width / 2]], [-1, 0, 0], icing);
+      flat(plan.map(p => [p[0], low, p[1]] as const), [0, 1, 0], icing);
       return low;
     },
     /** A cut fruit round, pale at the heart and saturated at the rim, tipped by `tilt` toward plan angle `a`. */
@@ -196,29 +200,33 @@ function kitFor(goods: Surface, glow: Surface, bay: { x: number; y: number; z: n
 }
 type Kit = ReturnType<typeof kitFor>;
 
-// Palettes: muted, food-true tones; no colour stands for a brand.
-const LACQUER = "#2e1d16", STONE = "#d9d2c4", BRASS = "#b08d57", CREAM = "#f4ead6", CRUST = "#bd8344", COCOA = "#4a2a1d";
+// Palettes: clear, food-true tones kept apart in lightness, so the wash does not level them; no colour stands for a brand.
+const LACQUER = ["#2a1410", "#48140f"] as const, VERMILION = "#9c2218", IVORY = "#fbecd0", GOLD = "#dba94c";
+const CREAM = "#fff5e4", CRUST = "#d98f3a", COCOA = "#3d1a0e", STRAWBERRY = "#d81e30";
+/** `coat` is the side, `top` the lit bevel and top; the first is the shortcake, the second the ganache. */
 const CAKES = [
-  { coat: "#f3e6cf", top: "#fbf3e3", sponge: "#e2b86f", fill: "#b8394a" },
-  { coat: "#4a281c", top: "#5f3524", sponge: "#6d4029", fill: "#e8cfa6" },
-  { coat: "#b9c38a", top: "#cdd49f", sponge: "#8b9a55", fill: "#f4ead6" },
-  { coat: "#e7b9ac", top: "#f1cdc0", sponge: "#e6c48a", fill: "#f7efe0" },
+  { coat: "#fbeacb", top: "#fffaf0", sponge: "#f2c46c", fill: "#dc2a3a", berry: STRAWBERRY },
+  { coat: COCOA, top: "#6e351c", sponge: "#8a4a26", fill: "#fbe4ba", berry: STRAWBERRY },
+  { coat: "#9dbb3e", top: "#c5db70", sponge: "#f0d184", fill: CREAM, berry: CREAM },
+  { coat: "#f0959c", top: "#fcc5c3", sponge: "#f4cd82", fill: CREAM, berry: "#b8152f" },
 ] as const;
 const FRUIT = [
-  { rim: "#6d9a32", heart: "#e6ebb4" }, { rim: "#df7a1f", heart: "#f8d07a" },
-  { rim: "#b9202f", heart: "#f3b5a4" }, { rim: "#e3a52c", heart: "#fbe6a4" },
+  { rim: STRAWBERRY, heart: "#ff9a84" }, { rim: "#f59a12", heart: "#ffe58c" },
+  { rim: "#7db526", heart: "#eff6ac" }, { rim: "#f06f10", heart: "#ffcb62" },
 ] as const;
-const BERRY = ["#a51d2d", "#3d3266", "#c23648", "#5b1f3a"] as const;
-const PAPER = ["#7a2f35", "#274439", "#2f3b58", "#c7b48f", "#61475f", "#e4dac5"] as const;
-const BAND = ["#c9a563", "#efe5d0", "#8d2e36"] as const;
+const WAGASHI = ["#f59db0", CREAM, "#9fc040"] as const;
+/** Paper and ribbon, one light and one dark in every pair. */
+const WRAPS = [
+  { paper: "#b01c2c", band: "#fdeac6" }, { paper: "#fbecd2", band: "#c81d31" }, { paper: "#1d3b74", band: "#eebd58" },
+  { paper: "#f3a6ae", band: "#8c1732" }, { paper: "#17604a", band: "#f6d588" },
+] as const;
 
 const TRAY = 0.014, RISER = 0.71, GLASS = 0.57, BACK_X = -0.205, FRONT_X = 0.29;
-const berry = (k: Kit, dx: number, y: number, dz: number, r: number) =>
-  k.lathe(dx, y, dz, [[r * 0.75, 0], [r, r * 0.8], [0, r * 1.9]], [k.pick(BERRY)], 4);
+/** A berry, tip up, seated on `y`. */
+const berry = (k: Kit, dx: number, y: number, dz: number, r: number, hex: string) => k.lathe(dx, y, dz, [[r, 0], [0, r * 1.5]], [hex], 5);
 
-/** A lidded box with one or two bands and, if asked, a bow. Its height includes the lid, not the bow. */
-function gift(k: Kit, dx: number, y: number, dz: number, w: number, h: number, d: number, bands: 1 | 2, bow: boolean) {
-  const paper = k.pick(PAPER), band = k.pick(BAND);
+/** A box with one or two bands and, if asked, a bow. Its height leaves out the bow. */
+function gift(k: Kit, dx: number, y: number, dz: number, w: number, h: number, d: number, bands: 1 | 2, bow: boolean, { paper, band } = k.pick(WRAPS)) {
   k.box(dx, y, dz, w, h, d, paper);
   k.strap(dx, y, dz, w, h, d, band, true);
   if (bands === 2) k.strap(dx, y, dz, w, h + 0.001, d, band, false);
@@ -227,82 +235,88 @@ function gift(k: Kit, dx: number, y: number, dz: number, w: number, h: number, d
 
 /** One section of a case: `s` is its centre along the case, `y` the riser and glass surfaces. */
 type Section = (k: Kit, s: number, riser: number, glass: number) => void;
+/** Four places in a row at the glass. */
+const ROW = [-0.405, -0.135, 0.135, 0.405] as const;
 
 const cakes: Section = (k, s, riser, glass) => {
-  const cake = k.pick(CAKES), r = 0.15, gap = 0.95, dz = s - 0.27, base = riser + 0.014, h = 0.1;
+  const cake = k.pick(CAKES), r = 0.155, gap = 0.95, dz = s - 0.27, base = riser + 0.014, h = 0.1;
   k.pool(BACK_X, riser + 0.002, dz, 0.225, 0.24, "shadow");
-  k.box(BACK_X, riser, dz, 0.35, 0.014, 0.35, BRASS);
+  k.box(BACK_X, riser, dz, 0.35, 0.014, 0.35, GOLD);
   // The opening faces the shopper, so the strata read from the aisle.
   k.lathe(BACK_X, base, dz, [[r, 0], [r, h - 0.014], [r - 0.016, h], [0, h + 0.0001]], [cake.coat, cake.top, cake.top], 8, gap / 2, Math.PI * 2 - gap);
-  const strata = [[0.036, cake.sponge], [0.018, cake.fill], [0.046, cake.sponge]] as const;
+  const strata = [[0.034, cake.sponge], [0.02, cake.fill], [0.046, cake.top]] as const;
   k.cut(BACK_X, base, dz, r - 0.004, gap / 2, -1, strata);
   k.cut(BACK_X, base, dz, r - 0.004, -gap / 2, 1, strata);
-  for (const a of [1.35, 3.14, 4.93]) berry(k, BACK_X + 0.095 * Math.cos(a), base + h, dz + 0.095 * Math.sin(a), 0.022);
-  // Layered cups beside the cake.
-  for (const [i, side] of [0.12, 0.3].entries()) {
-    const fruit = FRUIT[(i + Math.floor(s + 2)) % FRUIT.length]!, dx = BACK_X + (i % 2 ? 0.1 : -0.06);
-    k.lathe(dx, riser, s + side, [[0.034, 0], [0.041, 0.06], [0.045, 0.1], [0, 0.112]], [CREAM, fruit.rim, fruit.heart], 5);
+  for (let i = 0; i < 5; i++) {
+    const a = 0.95 + i * 1.096;
+    berry(k, BACK_X + 0.1 * Math.cos(a), base + h, dz + 0.1 * Math.sin(a), 0.027, cake.berry);
   }
-  for (const i of [-1, 0, 1]) {
-    const kind = CAKES[(i + 1 + Math.floor(s + 2)) % CAKES.length]!, z = s + i * 0.33;
-    k.pool(FRONT_X, glass + 0.002, z, 0.115, 0.1, "shadow");
-    const top = k.slice(FRONT_X, glass, z, 0.17, 0.12, [[0.03, kind.sponge], [0.016, kind.fill], [0.034, kind.top]]);
-    const f = FRUIT[(i + 2 + Math.floor(s + 2)) % FRUIT.length]!;
-    k.round(FRONT_X - 0.03, top + 0.012, z, 0.028, 0, 0.35, f.rim, f.heart, 4);
+  // A roll beside it, dark by a pale cake and pale by any other.
+  const roll = cake === CAKES[0] ? CAKES[1] : CAKES[0], z = s + 0.27;
+  k.pool(BACK_X, riser + 0.002, z, 0.17, 0.25, "shadow");
+  k.box(BACK_X, riser, z, 0.23, 0.012, 0.4, GOLD);
+  k.bar(BACK_X, riser + 0.012, z, 0.34, 0.085, 0.09, roll.top, roll.sponge, false, 4);
+  for (const i of [-1, 0, 1]) berry(k, BACK_X, riser + 0.1, z + i * 0.1, 0.027, roll.berry);
+  // Two shortcakes, then two of another kind.
+  const other = k.pick(CAKES.slice(1));
+  k.pool(FRONT_X, glass + 0.002, s, 0.16, 0.54, "shadow");
+  for (const [i, at] of ROW.entries()) {
+    const kind = i < 2 ? CAKES[0] : other;
+    const top = k.slice(FRONT_X, glass, s + at, 0.21, 0.15, [[0.032, kind.sponge], [0.016, kind.fill], [0.04, kind.top]]);
+    berry(k, FRONT_X - 0.035, top, s + at, 0.029, kind.berry);
   }
 };
 
 const fruit: Section = (k, s, riser, glass) => {
-  const dz = s + 0.24, lead = k.pick(FRUIT), other = FRUIT[(FRUIT.indexOf(lead) + 1) % FRUIT.length]!;
+  const dz = s + 0.25, lead = k.pick(FRUIT), other = FRUIT[(FRUIT.indexOf(lead) + 1) % FRUIT.length]!;
   k.pool(BACK_X, riser + 0.002, dz, 0.235, 0.25, "shadow");
-  k.lathe(BACK_X, riser, dz, [[0.15, 0], [0.18, 0.045], [0, 0.05]], [CRUST, CREAM], 8);
+  k.lathe(BACK_X, riser, dz, [[0.15, 0], [0.182, 0.046], [0, 0.056]], [CRUST, CREAM], 7);
   for (let i = 0; i < 6; i++) {
     const a = i / 6 * Math.PI * 2, f = i % 2 ? other : lead;
-    k.round(BACK_X + 0.105 * Math.cos(a), riser + 0.075, dz + 0.105 * Math.sin(a), 0.056, a, 0.42, f.rim, f.heart, 5);
+    k.round(BACK_X + 0.105 * Math.cos(a), riser + 0.078, dz + 0.105 * Math.sin(a), 0.054, a, 0.42, f.rim, f.heart, 5);
   }
-  k.lathe(BACK_X, riser + 0.048, dz, [[0.055, 0], [0.05, 0.035], [0, 0.062]], [k.pick(BERRY)], 5);
-  gift(k, BACK_X, riser, s - 0.27, 0.2, 0.075, 0.26, 2, false);
-  k.pool(BACK_X, riser + 0.002, s - 0.27, 0.17, 0.2, "shadow");
-  // Tartlets either side of a small box.
-  k.box(FRONT_X, glass, s, 0.17, 0.05, 0.2, k.pick(PAPER));
-  for (const i of [-1, 1]) {
-    const z = s + i * 0.33, f = FRUIT[(i + 1 + Math.floor(s + 2)) % FRUIT.length]!;
-    k.pool(FRONT_X, glass + 0.002, z, 0.115, 0.115, "shadow");
-    k.lathe(FRONT_X, glass, z, [[0.052, 0], [0.072, 0.036], [0, 0.04]], [CRUST, CREAM], 6);
-    for (const j of [0, 1, 2]) {
-      const a = j / 3 * Math.PI * 2 + 0.5;
-      k.round(FRONT_X + 0.032 * Math.cos(a), glass + 0.058, z + 0.032 * Math.sin(a), 0.036, a, 0.5, f.rim, f.heart, 4);
-    }
+  berry(k, BACK_X, riser + 0.05, dz, 0.055, CREAM);
+  gift(k, BACK_X, riser, s - 0.27, 0.24, 0.08, 0.34, 1, false);
+  k.pool(BACK_X, riser + 0.002, s - 0.27, 0.19, 0.24, "shadow");
+  // Tartlets in flared crusts, a glazed dome in each and a dot of cream on it: two of a colour, then two of the next.
+  k.pool(FRONT_X, glass + 0.002, s, 0.15, 0.54, "shadow");
+  for (const [i, at] of ROW.entries()) {
+    k.lathe(FRONT_X, glass, s + at, [[0.062, 0], [0.088, 0.036], [0, 0.066]], [CRUST, (i < 2 ? lead : other).rim], 6);
+    berry(k, FRONT_X, glass + 0.058, s + at, 0.024, CREAM);
   }
 };
 
 const wafers: Section = (k, s, riser, glass) => {
-  const paper = k.pick(PAPER), dz = s - 0.2;
+  const { paper } = k.pick(WRAPS), dz = s - 0.22;
   // An open box, its lid leaning behind it, rolled wafers standing proud of the paper edge.
   k.box(BACK_X + 0.03, riser, dz, 0.26, 0.05, 0.4, paper);
   k.box(BACK_X - 0.14, riser, dz, 0.016, 0.15, 0.4, paper, 0, 0.24);
   k.pool(BACK_X + 0.03, riser + 0.002, dz, 0.2, 0.29, "shadow");
-  for (let i = 0; i < 4; i++) k.bar(BACK_X + 0.03, riser + 0.049, dz + (i - 1.5) * 0.092, 0.225, 0.041, 0.042, i % 2 ? "#d9a45c" : "#c98d47", COCOA, true);
-  gift(k, BACK_X, riser, s + 0.28, 0.22, 0.1, 0.26, 1, true);
-  k.pool(BACK_X, riser + 0.002, s + 0.28, 0.17, 0.19, "shadow");
-  // Two shallow boxes of small confections at the glass.
-  for (const side of [-0.24, 0.24]) {
-    k.box(FRONT_X, glass, s + side, 0.21, 0.022, 0.38, k.pick([LACQUER, BRASS]));
-    k.pool(FRONT_X, glass + 0.002, s + side, 0.15, 0.25, "shadow");
-    for (const i of [-1, 1]) k.lathe(FRONT_X, glass + 0.022, s + side + i * 0.09, [[0.058, 0], [0.05, 0.036], [0, 0.054]], [k.pick([COCOA, "#8a4a2f", CREAM, "#93a262", "#c98a94"])], 5);
+  for (let i = 0; i < 4; i++) k.bar(BACK_X + 0.03, riser + 0.049, dz + (i - 1.5) * 0.092, 0.225, 0.041, 0.042, i % 2 ? "#f0b65a" : "#d98e36", COCOA, true);
+  gift(k, BACK_X, riser, s + 0.28, 0.22, 0.09, 0.28, 1, true);
+  k.pool(BACK_X, riser + 0.002, s + 0.28, 0.17, 0.2, "shadow");
+  // At the glass, Japanese sweets on red lacquer and bevelled bonbons on a pale board.
+  k.pool(FRONT_X, glass + 0.002, s, 0.17, 0.54, "shadow");
+  k.box(FRONT_X, glass, s - 0.25, 0.23, 0.02, 0.45, VERMILION);
+  k.box(FRONT_X, glass, s + 0.25, 0.23, 0.02, 0.45, IVORY);
+  for (const [i, sweet] of WAGASHI.entries()) {
+    const at = (i - 1) * 0.145;
+    k.lathe(FRONT_X, glass + 0.02, s - 0.25 + at, [[0.056, 0], [0.05, 0.034], [0, 0.056]], [sweet], 6);
+    k.lathe(FRONT_X, glass + 0.02, s + 0.25 + at, [[0.076, 0], [0.056, 0.04], [0, 0.0402]], [COCOA, "#84431f"], 4, Math.PI / 4);
   }
 };
 
 const wrapped: Section = (k, s, riser, glass) => {
-  gift(k, BACK_X, riser, s - 0.27, 0.27, 0.075, 0.38, 2, false);
-  gift(k, BACK_X, riser + 0.079, s - 0.27, 0.19, 0.055, 0.27, 1, true);
+  // Neighbours take the next pair, so no two boxes side by side match.
+  const lead = WRAPS.indexOf(k.pick(WRAPS)), wrap = (i: number) => WRAPS[(lead + i) % WRAPS.length]!;
+  gift(k, BACK_X, riser, s - 0.27, 0.27, 0.075, 0.38, 2, false, wrap(0));
+  gift(k, BACK_X, riser + 0.079, s - 0.27, 0.19, 0.055, 0.27, 1, true, wrap(1));
   k.pool(BACK_X, riser + 0.002, s - 0.27, 0.21, 0.27, "shadow");
   // A cloth-wrapped box: four gathered sides, a waist and a flared knot.
-  const cloth = k.pick(PAPER);
-  k.lathe(BACK_X, riser, s + 0.25, [[0.17, 0], [0.165, 0.075], [0.03, 0.11], [0.065, 0.15], [0, 0.135]], [cloth], 4, Math.PI / 4);
+  k.lathe(BACK_X, riser, s + 0.25, [[0.17, 0], [0.165, 0.075], [0.03, 0.11], [0.065, 0.15], [0, 0.135]], [wrap(2).paper], 4, Math.PI / 4);
   k.pool(BACK_X, riser + 0.002, s + 0.25, 0.2, 0.2, "shadow");
   for (const i of [-1, 0, 1]) {
-    gift(k, FRONT_X, glass, s + i * 0.35, 0.2, 0.05 + (i + 1) * 0.012, 0.25, 1, false);
+    gift(k, FRONT_X, glass, s + i * 0.35, 0.22, 0.055 + (i + 1) * 0.012, 0.27, 1, false, wrap(i + 4));
   }
   k.pool(FRONT_X, glass + 0.002, s, 0.15, 0.6, "shadow");
 };
@@ -326,7 +340,7 @@ export function patisserieBatch(
     const seed = foodSeed(tenant.ja), span = (bay.showcaseWidth ?? width) - 0.16, run = span - 2 * PATISSERIE_CASE.endGap - 0.02;
     const first = [goods.position.length / 3, glow.position.length / 3, goods.index.length + glow.index.length] as const;
     const k = kitFor(goods, glow, { x: bay.x, y, z: bay.z, facing: bay.facing < 0 ? -1 : 1 }, mulberry(seed));
-    const tray = set === "gifts" ? LACQUER : k.pick([STONE, LACQUER, STONE]);
+    const tray = k.pick(LACQUER);
     k.box(BACK_X, RISER, 0, 0.46, TRAY, run, tray);
     k.box(FRONT_X, GLASS, 0, 0.36, TRAY, run, tray);
     // The case light falls between the riser's pieces, warmest at its middle.
@@ -393,7 +407,7 @@ export function buildSeibuPatisserie(
   sheen.name = "seibu-patisserie";
   sheen.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>",
-      "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * vec3(0.22, 0.19, 0.15);");
+      "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.54, 0.45);");
   };
   sheen.customProgramCacheKey = () => "seibu-patisserie-case-light";
   const blend = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false });

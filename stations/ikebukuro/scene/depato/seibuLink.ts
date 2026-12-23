@@ -22,14 +22,26 @@ export function seibuLink(T: typeof THREE, level: number, low: boolean) {
       view.applyMatrix4(placement);
       // The gallery is wider and taller than the 4 × 2.8 m aperture.
       // Finish its north face, including the return past the plate corner.
-      const bronze = new T.MeshBasicMaterial({color:0x71503c});
-      const trim = (w:number,h:number,a:number,b:number) => {
-        const m = new T.Mesh(new T.BoxGeometry(w,h,.12), bronze);
-        m.position.set(a,b,.06);
-        view!.add(m);
-      };
-      trim(5.2,.55,0,3.075);
-      for (const side of [-1,1]) trim(.6,2.8,side*2.3,1.4);
+      // The same three returns, with the frame, reveals and inlaid strips
+      // batched in one draw. Keep the clear 4 m opening and both signs free.
+      const parts: [number, number, number, number, number, number, number][] = [
+        [5.2,.55,.12,0,3.075,.06,0x51352a],
+        [4.34,.08,.24,0,2.85,-.01,0x71503c],
+        [4.32,.018,.25,0,2.818,-.01,0xffda98],
+      ];
+      for (const side of [-1,1]) {
+        parts.push([.6,2.8,.12,side*2.3,1.4,.06,0x574233],
+          [.165,2.8,.24,side*2.085,1.4,-.01,0x543a2b],
+          [.02,2.8,.25,side*2.02,1.4,-.01,0xe0b97e],
+          [.02,2.8,.25,side*2.15,1.4,-.01,0xc69c61],
+          [.17,.16,.27,side*2.09,.08,-.01,0x372c24]);
+      }
+      const trim = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), parts.length);
+      parts.forEach(([w,h,d,a,b,c,color],i) => {
+        trim.setMatrixAt(i,new T.Matrix4().makeScale(w,h,d).setPosition(a,b,c));
+        trim.setColorAt(i,new T.Color(color));
+      });
+      view.add(trim);
       view.add(passage);
       view.visible = false;
       parent.add(view);
