@@ -7,6 +7,7 @@ import {
   BoxGeometry, Color, DirectionalLight, DoubleSide, FogExp2, HemisphereLight, InstancedMesh, Mesh, Object3D, MeshLambertMaterial, PerspectiveCamera,
   PointLight, Scene,
 } from "three";
+import { advanceCrossing, nearbyLink, startCrossing } from "../../../tools/gis/src/station-crossing.ts";
 import { stationGround } from "../../../tools/gis/src/station-ground.ts";
 
 const EYE = 1.58;
@@ -159,65 +160,22 @@ export function createWalk({ root, station, byKind, paint, onExit }) {
   const stairs = panel.querySelector(".sv-stairs");
   let crossing = null;
 
-  // A landing in reach in plan may be behind glass, across a narrow gap or on another storey.
   function nearby() {
-    let best = .85, choice = null;
-    for (const link of station.analysis?.links ?? []) {
-      for (const end of [link.low, link.high]) {
-        const dx = end[0] - foot[0], dz = end[2] - foot[2];
-        const distance = Math.hypot(dx, dz);
-        if (distance >= best || Math.abs(end[1] - foot[1]) > .25) continue;
-        const at = ground.move(foot, dx, dz);
-        if (!at || Math.abs(at[1] - end[1]) > .001) continue;
-        choice = { link, up: end === link.low };
-        best = distance;
-      }
-    }
-    return choice;
+    return nearbyLink(ground, station.analysis?.links ?? [], foot);
   }
 
   function climb() {
     if (crossing) return;
     const choice = nearby();
     if (!choice) return;
-    const { link, up } = choice;
-    // Use the same straight axis as the clearance check, even on mm-rounded treads.
-    const [x, , z] = link.low, dx = link.high[0] - x, dz = link.high[2] - z;
-    // Between two flights the path stays level from one end of the measured landing to the other.
-    const [lower, upper = []] = (link.flights ?? [link.flight]).map((n) => station.analysis.flights[n].treads);
-    const centres = [...lower, ...(link.landing ?? []), ...upper].map(([tx, ty, tz]) => {
-      const t = ((tx - x) * dx + (tz - z) * dz) / (dx * dx + dz * dz);
-      return [x + dx * t, ty, z + dz * t];
-    });
-    const path = [link.low, ...centres, link.high];
-    if (!up) path.reverse();
-    crossing = { path, approaching: true };
+    crossing = startCrossing(station.analysis.flights, choice.link, choice.up);
     blocked = false;
     surface.focus();
     wake();
   }
 
-  // Approach on the current ground first. Follow the checked line through each measured
-  // tread and landing at constant speed, ending on the opposite standable landing.
   function advance(distance) {
-    while (crossing && distance > 0) {
-      const to = crossing.path[0];
-      const delta = to.map((value, i) => value - foot[i]);
-      const length = Math.hypot(...delta);
-      if (distance < length) {
-        const next = foot.map((value, i) => value + delta[i] * distance / length);
-        if (crossing.approaching) {
-          const at = ground.move(foot, next[0] - foot[0], next[2] - foot[2]);
-          if (!at) { crossing = null; blocked = true; return; }
-          foot = at;
-        } else foot = next;
-        return;
-      }
-      foot = crossing.path.shift();
-      crossing.approaching = false;
-      distance -= length;
-      if (!crossing.path.length) crossing = null;
-    }
+    ({ foot, crossing, blocked } = advanceCrossing(ground, foot, crossing, distance));
   }
   title.textContent = station.title;
   source.textContent = station.credit;
