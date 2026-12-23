@@ -28,6 +28,7 @@ export class RailRideDemo {
   private doors = 1;
   private frameId = 0;
   private lastTime = 0;
+  private needsPaint = true;
   private rideTime = 0;
   private leg = 0;
   private stopped = false;
@@ -124,6 +125,7 @@ export class RailRideDemo {
   }
 
   private setStage(stage: Stage): void {
+    this.needsPaint = true;
     this.stage = stage;
     this.root.dataset.stage = stage;
     const ja = this.lang === "ja";
@@ -163,6 +165,7 @@ export class RailRideDemo {
   private beginRide(): void {
     if (this.stage !== "boarding") return;
     this.rideTime = 0;
+    this.lastTime = performance.now();
     this.setStage("moving");
   }
 
@@ -179,7 +182,9 @@ export class RailRideDemo {
 
   private readonly animate = (now: number): void => {
     if (this.closed) return;
-    const delta = Math.min(this.lastTime ? (now - this.lastTime) / 1000 : 0, 0.05);
+    // Let a slow phone keep time down to 5 fps. Still bound the first
+    // frame after a hidden tab so it cannot skip a stop or a door cycle.
+    const delta = Math.min(this.lastTime ? Math.max(0, now - this.lastTime) / 1000 : 0, 0.2);
     this.lastTime = now;
     if (this.stage === "moving") {
       this.rideTime += delta;
@@ -197,14 +202,18 @@ export class RailRideDemo {
         this.stopped = true;
         this.setStage("moving");
       }
-    } else if (this.stage === "arrived") {
-      this.progress.style.width = "100%";
     }
-    this.pose(delta, now);
-    this.renderer.clear();
-    this.renderer.render(this.ride.world, this.camera);
-    this.renderer.clearDepth();
-    this.renderer.render(this.ride.cabin, this.camera);
+    // Both passes are static at boarding and while the destination loads.
+    // In reduced motion only a stage change or resize needs a fresh image.
+    const moving = this.stage === "moving" || (this.stage === "arrived" && this.doors < 1);
+    if (this.needsPaint || (moving && !this.reduceMotion)) {
+      this.needsPaint = false;
+      this.pose(delta, now);
+      this.renderer.clear();
+      this.renderer.render(this.ride.world, this.camera);
+      this.renderer.clearDepth();
+      this.renderer.render(this.ride.cabin, this.camera);
+    }
     this.frameId = requestAnimationFrame(this.animate);
   };
 
@@ -232,10 +241,12 @@ export class RailRideDemo {
     const h = Math.max(200, this.root.clientHeight);
     frameRideCamera(this.camera, w / h);
     this.renderer.setSize(w, h);
+    this.needsPaint = true;
   };
 
   private readonly onMotionChange = (e: MediaQueryListEvent): void => {
     this.reduceMotion = e.matches;
+    this.needsPaint = true;
   };
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {

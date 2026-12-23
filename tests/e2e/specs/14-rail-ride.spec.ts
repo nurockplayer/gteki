@@ -100,7 +100,9 @@ for (const face of [1, 6]) test(`Central 2 walk to platform ${face}, cancel in p
   await expect(ride(page)).toHaveAttribute("data-stage", "boarding");
   await expect(ride(page)).toContainText(face === 6 ? "JR Yamanote Line" : "JR Saikyo Line");
   await page.keyboard.press("/");
-  await page.locator(".rail-ride-cancel").click();
+  // On SwiftShader the first cabin draw and disposal can block a click
+  // longer than the default action timeout. Still require a real click.
+  await page.locator(".rail-ride-cancel").click({ timeout: 60_000 });
   await expect(board).toBeVisible();
   expect(await hooks.avatar(page)).toEqual(platform);
   await board.click();

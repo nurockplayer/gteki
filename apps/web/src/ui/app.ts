@@ -421,9 +421,7 @@ export class App {
     this.explorer.setPanel(this.ui.panel);
     this.explorer.setMinimap(this.ui.minimap.el);
     this.explorer.setLegend(this.ui.greyboxLegend);
-    if (typeof ResizeObserver !== "undefined") {
-      new ResizeObserver(() => this.root.style.setProperty("--hud-height", `${this.ui.hud.offsetHeight}px`)).observe(this.ui.hud);
-    }
+    const updateHudHeight = () => this.root.style.setProperty("--hud-height", `${this.ui.hud.offsetHeight}px`);
     // The open planner's measured bottom: on a desktop the route sheet below it ends there, so the two never overlap
     // and the sheet's time and actions stay reachable. A folded (hidden) planner clears it.
     const updatePanelBottom = () => {
@@ -431,19 +429,16 @@ export class App {
       if (r.height > 0) this.root.style.setProperty("--panel-bottom", `${Math.ceil(r.bottom - this.root.getBoundingClientRect().top)}px`);
       else this.root.style.removeProperty("--panel-bottom");
     };
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(updatePanelBottom).observe(this.ui.panel);
     // The planner hangs from the top bar: it moves, without resizing, when the bar does.
     const updateTopbarBottom = () => {
       this.root.style.setProperty("--topbar-bottom", `${Math.round(this.ui.topbar.getBoundingClientRect().bottom)}px`);
       updatePanelBottom();
     };
     updateTopbarBottom();
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(updateTopbarBottom).observe(this.ui.topbar);
     window.addEventListener("resize", updateTopbarBottom);
     const brand = this.ui.topbar.querySelector(".brand")!;
     const updateBrandRight = () => this.root.style.setProperty("--brand-right", `${Math.ceil(brand.getBoundingClientRect().right)}px`);
     updateBrandRight();
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(updateBrandRight).observe(brand);
     window.addEventListener("resize", updateBrandRight);
     // The overview's store floors button sits just right of the folded Search button, whatever its label width; its
     // height (--entry-h) is the entry row a folded short-landscape sheet stops under (styles.css).
@@ -452,7 +447,6 @@ export class App {
       if (r.width > 0) this.root.style.setProperty("--panel-entry-right", `${Math.ceil(r.right - this.root.getBoundingClientRect().left)}px`);
       if (r.height > 0) this.root.style.setProperty("--entry-h", `${Math.ceil(r.height)}px`);
     };
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(updateEntryRight).observe(this.ui.panelEntry);
     window.addEventListener("resize", updateEntryRight);
     // The levels button follows the store floors button the same way (its label width differs by language). That
     // button moves without resizing when the planner folds or opens, so the planner's own size changes re-measure too.
@@ -461,9 +455,22 @@ export class App {
       if (r.width > 0) this.root.style.setProperty("--atlas-entry-right", `${Math.ceil(r.right - this.root.getBoundingClientRect().left)}px`);
     };
     if (typeof ResizeObserver !== "undefined") {
-      const atlasEntryWatch = new ResizeObserver(updateAtlasEntryRight);
-      atlasEntryWatch.observe(this.ui.atlasEntry);
-      atlasEntryWatch.observe(this.ui.panel);
+      // CSS offsets can reflow siblings during the initial WebKit resize.
+      // Commit them once, in dependency order, outside observer delivery.
+      let pending = false;
+      const sizes = new ResizeObserver(() => {
+        if (pending) return;
+        pending = true;
+        requestAnimationFrame(() => {
+          pending = false;
+          updateHudHeight();
+          updateTopbarBottom();
+          updateBrandRight();
+          updateEntryRight();
+          updateAtlasEntryRight();
+        });
+      });
+      for (const el of [this.ui.hud, this.ui.panel, this.ui.topbar, brand, this.ui.panelEntry, this.ui.atlasEntry]) sizes.observe(el);
     }
     window.addEventListener("resize", updateAtlasEntryRight);
     // On a phone the open route sheet is a bottom occluder of the same kind (#385).
