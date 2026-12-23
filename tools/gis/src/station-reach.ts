@@ -10,9 +10,10 @@
 // Different levels connect only through the given stair links.
 //
 // Repairs: a second pass looks for short bent or oblique ways between components that lie close together, on a finer
-// lattice of sweeps checked in both directions. Its waypoints are not samples. A probe budget bounds the pass, and the
-// merges that could recover the most floor are tried first. More batches, on request, each get the same budget again and
-// take up the same queue where the last one stopped.
+// lattice of sweeps checked in both directions. Its waypoints are not samples. A way counts only if a body can also walk
+// all of it in small steps, there and back. A probe budget bounds the pass, and the merges that could recover the most
+// floor are tried first. More batches, on request, each get the same budget again and take up the same queue where the
+// last one stopped.
 //
 // Limits: every reported connection is a checked sweep, but a missing one is not proof of a barrier.
 // Passages with less than about PITCH / 6 of free width beyond the body, or with more than REPAIR_SPAN between the
@@ -37,6 +38,8 @@ const BREAK_MERGE = 3; // steps; breaks to the same component this close togethe
 const REPAIR_STEP = FINE / 2; // the lattice samples lie on this finer lattice too
 const REPAIR_SPAN = 2.5; // metres, the longest plan distance between two samples a repair may connect
 const REPAIR_SLACK = 1; // metres a repair may be longer than that distance
+const WALK_STEP = 0.05; // metres, the longest step when a whole repair is walked
+const WALK_LANDED = 0.001; // that walk must pass each waypoint this close to its height, so it cannot change floors
 const REPAIR_PROBES = 600_000; // no further search starts in a batch of repairs that has used this many probes
 const WALL_HEIGHTS = [0.5, 1.2]; // metres above the floor at which geometry between two samples counts as a wall
 const WALL_CELL = 2;
@@ -270,6 +273,22 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
     return path;
   }
 
+  /** Whether a body can walk the whole path in small steps, each from where the last one ended, not from a waypoint. */
+  function walks(path: Vec[]) {
+    let foot = path[0];
+    for (const to of path.slice(1)) {
+      const steps = Math.max(1, Math.ceil(Math.hypot(to[0] - foot[0], to[2] - foot[2]) / WALK_STEP));
+      for (let left = steps; left > 0; left--) {
+        probes++;
+        const next = ground.move(foot, (to[0] - foot[0]) / left, (to[2] - foot[2]) / left);
+        if (!next) return false;
+        foot = next;
+      }
+      if (Math.abs(foot[1] - to[1]) > WALK_LANDED) return false;
+    }
+    return true;
+  }
+
   /** Join components that a short checked detour connects. Sizes are those before any repair, in path order. */
   function repair() {
     const size = (c: number) => groups[c].length;
@@ -355,7 +374,7 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
         }
         tried++;
         const path = detour(samples[a].foot, samples[b].foot);
-        if (!path) continue;
+        if (!path || !walks(path) || !walks([...path].reverse())) continue;
         parent[root(ca)] = root(cb);
         join(a, b);
         repairs.push({ path, sizes: [size(ca), size(cb)] });
