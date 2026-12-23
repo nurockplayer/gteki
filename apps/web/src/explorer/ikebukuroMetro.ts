@@ -431,6 +431,10 @@ const heads = {
 export function buildMetroIsland(code: Code) {
   const line = islands[code], length = line.length, end = length / 2;
   const { first, cars, pitch, doors } = metroScale[code], rail = railCentre(code);
+  // Tokyo Metro feeds the Marunouchi Line at 600 V DC from a third rail, not from overhead:
+  // https://www.tokyometro.jp/corporate/business/procurement/pdf/overview_rolling_stock_fleet_jp.pdf
+  // https://www.tokyometro.jp/corporate/newsletter/metroNews20200601_l78.pdf
+  const thirdRail = code === "M25";
   const root = new THREE.Group();
   root.name = "ikebukuro-metro-" + code;
   const posts: number[] = [];
@@ -460,12 +464,13 @@ export function buildMetroIsland(code: Code) {
       root.add(face);
     }
   };
-  // M25 opens at the doors of its own train and nowhere else. The long islands keep an
-  // even row, which every door of their 20 m cars meets. The enamel between two openings,
-  // or out to a closed end panel, never runs more than 3.9 m without a post.
-  const openings = code === "M25"
-    ? Array.from({ length: cars }, (_, i) => doors.map(d => first - pitch * (cars - 1 - i) + d)).flat()
-    : Array.from({ length: length / 5 - 1 }, (_, i) => 5 * (i + 1) - end);
+  // M25 and Y09 open at the doors of their own trains and nowhere else. F09 keeps the even
+  // row of a ten-car platform, which its eight cars share with longer through trains. This
+  // describes the model, not which gates open at the real station. The enamel between two
+  // openings, or out to a closed end panel, never runs more than 3.9 m without a post.
+  const openings = code === "F09"
+    ? Array.from({ length: length / 5 - 1 }, (_, i) => 5 * (i + 1) - end)
+    : Array.from({ length: cars }, (_, i) => doors.map(d => first - pitch * (cars - 1 - i) + d)).flat();
   const edges = [1.1 - end, ...openings.flatMap(z => [z - 1.1, z + 1.1]), end - 1.1];
   const pockets: { z: number; w: number }[] = [];
   for (let i = 0; i < edges.length; i += 2) {
@@ -506,6 +511,15 @@ export function buildMetroIsland(code: Code) {
       box(x, -0.687, 0, 0.065, 0.119, length, 0x865d49);
       metal(x, -0.61, 0, railHead, 0.046, length, 0xd5d9d8);
       metal(x - s * 0.043, -0.59, 0, 0.014, 0.013, length, 0xf5eee4);
+    }
+    if (thirdRail) {
+      // An illustrative conductor rail: its side, offset, height and guard are not surveyed.
+      // It stands past the running rail on the tunnel side, clear of the bogies and below the
+      // body, on insulators over every fourth sleeper. Boards guard it from above and behind.
+      metal(s * 7.08, -0.59, 0, 0.075, 0.14, length, 0x8f8984);
+      box(s * 7.095, -0.425, 0, 0.25, 0.03, length, 0xc8bb98);
+      box(s * 7.205, -0.68, 0, 0.03, 0.48, length, 0xc8bb98);
+      for (let z = -end + 0.375; z < end; z += 3) box(s * 7.08, -0.7195, z, 0.08, 0.119, 0.16, porcelain);
     }
     box(s * 7.53, 1.83, 0, 0.16, 0.248, length, line.band);
     metal(s * 7.5, 1.65, 0, 0.21, 0.048, length, nickel);
@@ -580,11 +594,12 @@ export function buildMetroIsland(code: Code) {
         metal(x * s, (3.3015 + top) / 2, z, 0.072, top - 3.3015, 0.074, nickel);
         metal(x * s, 3.294, z, 0.148, 0.063, 0.41, frame);
       }
+      if (thirdRail) continue;
       box(5.8 * s, 3.35, z, 0.085, 0.36, 0.092, 0x485663);
       metal(5.8 * s, 3.18, z, 0.79, 0.071, 0.135, 0x788996);
     }
   }
-  for (const s of sides) {
+  if (!thirdRail) for (const s of sides) {
     for (const x of [5.54, 6.06]) conduits.put(s * x, 3.255, 0, 0.038, length, 0.038, 0xa88e76);
   }
 

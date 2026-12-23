@@ -152,9 +152,10 @@ it.each(lines)("$code lines up its train doors with openings in an unbroken plat
         return x > 3.6 && x < 4 && box.min.y < .3 && box.max.y > 1.1 && box.max.z - box.min.z > .1;
       }));
       const openings = glazed!.map(box => round(middle(box))).sort((a, b) => a - b);
-      // The six cars of M25 leave no spare opening. The long islands keep an even row.
-      if (code === "M25") expect(openings).toEqual(stops);
-      else expect(openings).toEqual(expect.arrayContaining(stops));
+      // M25 and Y09 open only at the doors of the parked train. F09 keeps the even
+      // ten-car row that its eight cars share with longer through trains.
+      expect(openings).toEqual(code === "F09" ? Array.from({ length: 41 }, (_, i) => 5 * i - 100) : stops);
+      expect(openings).toEqual(expect.arrayContaining(stops));
       for (const box of glazed!) expect(box.max.z - box.min.z).toBeCloseTo(2.2, 4);
       // Panels and leaves tile the platform from one end wall to the other.
       let reach = -end;
@@ -163,6 +164,76 @@ it.each(lines)("$code lines up its train doors with openings in an unbroken plat
         reach = box.max.z;
       }
       expect(reach).toBeCloseTo(end, 4);
+    }
+  } finally {
+    room.dispose();
+  }
+});
+
+// Published by Tokyo Metro: the Marunouchi Line is fed from a third rail, not from overhead.
+it.each(lines)("$code carries only its own kind of conductor, clear of the train", ({ code, track, end }) => {
+  const room = island(code);
+  try {
+    const parts = (name: string) => copies(room.root, name).map(box => ({
+      box, side: Math.sign(box.min.x + box.max.x), out: Math.abs(Math.abs(box.min.x + box.max.x) / 2 - 5.8),
+    }));
+    const pipes = parts("metro-conduits"), solids = [...parts("metro-structure"), ...parts("metro-metal")];
+    // Over each track, two hanger parts every 5 m and a pair of wires. M25 has none of them.
+    const hung = [...solids, ...pipes].filter(({ box, out }) =>
+      out < .5 && box.max.x - box.min.x < 1 && box.min.y > 3 && box.max.y < 3.6);
+    expect(hung).toHaveLength(code === "M25" ? 0 : 2 * (2 * (end / 2.5 - 1) + 2));
+    for (const s of sides) {
+      const overhead = look(room.root, [s * 5.8, 3, 5], [0, 1, 0])!.point.y;
+      if (code === "M25") expect(overhead).toBeGreaterThan(3.48);
+      else expect(overhead).toBeCloseTo(3.1445, 4);
+    }
+    expect(pipes.filter(({ out }) => out > .5)).toHaveLength(20); // the service conduits stay
+
+    const third = solids.filter(({ box, out }) => out > 1 && out < 1.6 && box.max.y < -.3);
+    if (code !== "M25") {
+      expect(third).toHaveLength(0);
+      return;
+    }
+    for (const s of sides) {
+      const shape = new THREE.Box3();
+      for (const { box, side } of third) if (side === s) shape.union(box);
+      expect(shape.max.z - shape.min.z).toBeCloseTo(2 * end, 3);
+      // Bare towards its train, guarded from above and from behind.
+      const d = Math.sign((shape.min.x + shape.max.x) / 2 - s * 5.8);
+      const bare = look(room.root, [s * 5.8 + d, -.6, 4.9], [d, 0, 0])!;
+      const lid = look(room.root, [bare.point.x + d * .03, -.2, 4.9], [0, -1, 0])!;
+      const back = look(room.root, [s * 5.8 + d * 1.6, -.6, 4.9], [-d, 0, 0])!;
+      expect([bare, lid, back].map(hit => hit.object.name)).toEqual(["metro-metal", "metro-structure", "metro-structure"]);
+      expect(lid.point.y).toBeGreaterThan(-.5835);
+    }
+    // Everything below the car floor stops short of the guard, which stays below the body.
+    const inner = Math.min(...third.flatMap(({ box }) => [box.min.x, box.max.x].map(x => Math.abs(Math.abs(x) - 5.8))));
+    const top = Math.max(...third.map(({ box }) => box.max.y));
+    for (const low of tiers) {
+      const { root, dispose } = train(code, low);
+      try {
+        let reach = 0, hull = Infinity;
+        const matrix = new THREE.Matrix4(), p = new THREE.Vector3();
+        root.traverse(mesh => {
+          if (!(mesh instanceof THREE.InstancedMesh)) return;
+          const points = mesh.geometry.getAttribute("position");
+          for (let i = 0; i < mesh.count; i++) {
+            mesh.getMatrixAt(i, matrix);
+            matrix.premultiply(mesh.matrixWorld);
+            for (let j = 0; j < points.count; j++) {
+              p.fromBufferAttribute(points, j).applyMatrix4(matrix);
+              const out = Math.abs(p.x - track);
+              if (p.y < -.1) reach = Math.max(reach, out);
+              if (out > inner) hull = Math.min(hull, p.y);
+            }
+          }
+        });
+        expect(reach).toBeGreaterThan(1); // the bogies were measured
+        expect(inner).toBeGreaterThan(reach + .05);
+        expect(top).toBeLessThan(hull - .05);
+      } finally {
+        dispose();
+      }
     }
   } finally {
     room.dispose();
