@@ -119,7 +119,12 @@ for (const face of [1, 6]) test(`Central 2 walk to platform ${face}, cancel in p
   }
   await expect(ride(page)).toHaveAttribute("data-stage", "arrived", { timeout: 150_000 });
   await expect(ride(page)).toContainText("Toei Oedo B1");
-  await action(page).click();
+  // Automatic station frames are held. Draw Shinjuku behind the car now so
+  // even the first exposed frame belongs to the destination. Like cancelling,
+  // exiting releases the entire ride context on the software renderer.
+  await hooks.simulate(page, 1 / 60);
+  await action(page).click({ timeout: 60_000 });
+  await expect(ride(page)).toHaveCount(0);
   await expect(page).toHaveURL(/station=shinjuku/);
   expect(await hooks.mode(page)).toBe("walk");
   const start = await hooks.avatar(page), moved = await hooks.simulate(page, 1.1, ["KeyW"]);
