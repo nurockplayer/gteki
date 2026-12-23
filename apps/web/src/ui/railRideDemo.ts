@@ -44,8 +44,9 @@ export class RailRideDemo {
     private readonly lang: "ja" | "en",
     private readonly onArrival: () => Promise<boolean>,
     private readonly onClose: () => void,
+    low = false,
   ) {
-    this.ride = buildRailRideScene(link);
+    this.ride = buildRailRideScene(link, low);
     const ja = lang === "ja";
     const from = railStationName(link.from, lang);
     const to = railStationName(link.to, lang);
@@ -55,7 +56,7 @@ export class RailRideDemo {
     this.root.setAttribute("aria-label", ja ? link.lineJa + " 乗車体験" : link.lineEn + " ride preview");
     this.root.tabIndex = -1;
     this.camera.position.copy(RIDE_EYE);
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, low ? 1 : 1.5));
     this.renderer.setSize(800, 500);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;

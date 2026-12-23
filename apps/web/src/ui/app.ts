@@ -2300,6 +2300,7 @@ export class App {
           return true;
         },
         () => { this.railRide = null; },
+        this.explorer.qualityLevel === "low",
       );
     } catch (error) {
       this.railRide?.dispose();
@@ -3931,6 +3932,7 @@ export class App {
     // non-input target. Track the end of composition document-wide so no guide shortcut fires from it.
     document.addEventListener("compositionend", () => { this.compositionEndMs = performance.now(); }, true);
     window.addEventListener("keydown", (e) => {
+      if (this.railRide) return;
       if (this.exitWalk && !document.querySelector("dialog[open]")) {
         if (e.key === "Escape" || e.key === "/") this.endExitWalk();
         else return;

@@ -98,7 +98,9 @@ test("Central 2 walk to platform 1, cancel in place, board and explore Shinjuku 
   await board.click();
   await expect(ride(page)).toHaveAttribute("data-stage", "boarding");
   await expect(ride(page)).toContainText("JR Saikyo Line");
+  await page.keyboard.press("/");
   await page.locator(".rail-ride-cancel").click();
+  await expect(board).toBeVisible();
   expect(await hooks.avatar(page)).toEqual(platform);
   await board.click();
   await action(page).click();

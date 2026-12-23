@@ -34,6 +34,21 @@ describe("rail ride scene", () => {
     expect(triangles).toBeLessThan(400_000);
   });
 
+  it("reduces submitted triangles on the low tier without removing a scene batch", () => {
+    const low = buildRailRideScene(undefined, true);
+    const count = (scene: THREE.Scene) => meshes(scene).reduce((sum, mesh) => {
+      const g = mesh.geometry as THREE.BufferGeometry;
+      return sum + (g.index?.count ?? g.getAttribute("position").count) / 3 * (mesh instanceof THREE.InstancedMesh ? mesh.count : 1);
+    }, 0);
+    try {
+      const full = count(ride.cabin) + count(ride.world), light = count(low.cabin) + count(low.world);
+      console.info("Ride triangles", { full, light });
+      expect(meshes(low.cabin).map(m => m.name)).toEqual(meshes(ride.cabin).map(m => m.name));
+      expect(count(low.world)).toBeLessThan(count(ride.world));
+      expect(light).toBeLessThan(full * 0.8);
+    } finally { low.dispose(); }
+  });
+
   it.each([["phone", 390 / 844], ["desktop", 16 / 9]])("frames a clear window across the aisle on %s", (_name, aspect) => {
     pose(0);
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);

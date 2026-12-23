@@ -62,6 +62,7 @@ const SUN = new THREE.Vector3(0.7, 0.9, 0.35);
 
 /** Collects coloured parts and merges them into one draw call. */
 class Batch {
+  constructor(readonly low = false) {}
   private readonly parts: THREE.BufferGeometry[] = [];
   add(source: THREE.BufferGeometry, color: THREE.ColorRepresentation, x = 0, y = 0, z = 0): this {
     const g = source.index ? source.toNonIndexed() : source;
@@ -79,7 +80,7 @@ class Batch {
     return this.add(new THREE.BoxGeometry(w, h, d), color, x, y, z);
   }
   soft(color: THREE.ColorRepresentation, w: number, h: number, d: number, x: number, y: number, z: number, r = 0.015): this {
-    return this.add(new RoundedBoxGeometry(w, h, d, 2, r), color, x, y, z);
+    return this.add(new RoundedBoxGeometry(w, h, d, this.low ? 1 : 2, r), color, x, y, z);
   }
   merge(occlusion?: (x: number, y: number, z: number) => number): THREE.BufferGeometry {
     const g = mergeGeometries(this.parts);
@@ -257,7 +258,7 @@ function addSide(p: CabinParts, side: number): void {
       const z = bay.bench + (i - (count - 1) / 2) * 0.4;
       p.straps.box("#d9d6cb", 0.008, 0.1, 0.03, side * BAR_X, BAR_Y - 0.04, z);
       p.straps.soft("#f0f0eb", 0.026, 0.06, 0.042, side * BAR_X, BAR_Y - 0.105, z, 0.01);
-      p.straps.add(LOOP, "#f3f3ee", side * BAR_X, BAR_Y - 0.195, z);
+      p.straps.add(p.straps.low ? LOW_LOOP : LOOP, "#f3f3ee", side * BAR_X, BAR_Y - 0.195, z);
     }
   }
 
@@ -278,13 +279,14 @@ function addSide(p: CabinParts, side: number): void {
   }
 }
 
-const LOOP = (() => {
+function strapLoop(low: boolean) {
   const points = Array.from({ length: 18 }, (_, i) => {
     const a = i / 18 * Math.PI * 2, r = 0.056 * (1 + 0.17 * Math.cos(3 * (a - Math.PI / 2)));
     return new THREE.Vector3(0, r * Math.sin(a), r * Math.cos(a));
   });
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, true), 26, 0.0075, 6, true);
-})();
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, true), low ? 12 : 26, 0.0075, low ? 4 : 6, true);
+}
+const LOOP = strapLoop(false), LOW_LOOP = strapLoop(true);
 
 /** A seated commuter. The seat decides the person: face, hair, clothes, pose and what they carry. */
 function addPassenger(matte: Batch, side: number, z: number, coat: string, trousers: string, hair: string): void {
@@ -322,7 +324,7 @@ function addPassenger(matte: Batch, side: number, z: number, coat: string, trous
   const headAt = root.clone().multiply(headLocal);
   const put = (g: THREE.BufferGeometry, color: THREE.ColorRepresentation, frame = root) => { matte.add(g.applyMatrix4(frame), color); };
   const blob = (size: P3, p: P3, color: THREE.ColorRepresentation, frame = root, w = 10, h = 7) =>
-    put(new THREE.SphereGeometry(1, w, h).scale(...size).translate(...p), color, frame);
+    put(new THREE.SphereGeometry(1, matte.low ? 6 : w, matte.low ? 4 : h).scale(...size).translate(...p), color, frame);
 
   /** Ring: centre x, y, z, then half-width and half-depth. */
   type Ring = readonly [number, number, number, number, number];
@@ -339,6 +341,7 @@ function addPassenger(matte: Batch, side: number, z: number, coat: string, trous
   };
   /** One closed skin through a run of rings, so bends and joints have no gaps. `square` below 1 makes the section boxier. */
   const sweep = (rings: readonly Ring[], cols: number, axis?: THREE.Vector3, square = 1) => {
+    if (matte.low) cols = Math.max(6, Math.ceil(cols / 2));
     const n = rings.length, mid = rings.map(r => new THREE.Vector3(r[0], r[1], r[2]));
     const bulge = (t: number) => Math.sign(t) * Math.abs(t) ** square;
     return weld(grid(n + 2, cols + 1, (row, col) => {
@@ -457,7 +460,7 @@ function addPassenger(matte: Batch, side: number, z: number, coat: string, trous
       if (shoe === "boot") {
         put(sweep([[0, 0.05, -0.002, 0.041, 0.047], [0, 0.13, -0.004, 0.043, 0.047], [0, 0.215, -0.002, 0.049, 0.053]], 12), leather, step);
         put(sweep([[0, 0.207, -0.002, 0.051, 0.055], [0, 0.22, -0.002, 0.051, 0.055]], 12), tone(leather, 1.5), step);
-      } else for (let n = 0; n < 3; n++) {
+      } else if (!matte.low) for (let n = 0; n < 3; n++) {
         const q = 0.052 + n * 0.018, y = slice(shell.map(r => [0, r[2], r[1], r[3], r[4]]), q);
         put(limb([-0.016, y.mid + y.deep * 0.93, q], [0.016, y.mid + y.deep * 0.93, q + 0.005], 0.0028), sneaker ? "#f0eee8" : tone(leather, 0.5), step);
       }
@@ -568,15 +571,16 @@ function addPassenger(matte: Batch, side: number, z: number, coat: string, trous
 
   // Hair: an outer and an inner sheet meeting at the cut line, combed into locks. Lengths below the ears hang straight.
   const [fringe, sides, napeCut, thick] = cut, hangs = sides < -0.03, crown = 0.112 + thick;
-  put(weld(grid(13, 45, (row, col) => {
-    const a = (-0.25 - col / 44) * Math.PI * 2, ahead = Math.sin(a), c = col % 44;
+  const locks = matte.low ? 20 : 44;
+  put(weld(grid(13, locks + 1, (row, col) => {
+    const a = (-0.25 - col / locks) * Math.PI * 2, ahead = Math.sin(a), c = col % locks;
     const lock = 0.5 + 0.28 * Math.sin(c * 1.9 + seat) + 0.22 * Math.sin(c * 0.83 + seat * 2);
     const edge = (ahead > 0 ? sides + (fringe - sides) * smooth((ahead - 0.5) / 0.22) : sides + (napeCut - sides) * smooth(-ahead / 0.6)) + 0.009 * (lock - 0.5);
     const t = Math.min(1, row / 10), y = row <= 10 ? crown - (crown - edge) * t * t : row === 11 ? edge + 0.003 : Math.max(edge, hangs ? 0 : edge) + 0.008;
     const s = slice(skull, y > 0 ? y * 0.112 / crown : hangs ? 0 : y);
     const out = row === 0 ? 0 : row <= 10 ? thick * (0.72 + 0.4 * lock * t) : row === 11 ? thick * 0.2 : -0.012, open = row === 0 ? 0 : 1;
-    return [Math.cos(a) * (s.wide + out) * open, y, s.mid + ahead * (s.deep + out) * open, col / 44, t, (0.72 + 0.4 * lock) * (row > 10 ? 0.6 : 1)];
-  }), 45), hair, headAt);
+    return [Math.cos(a) * (s.wide + out) * open, y, s.mid + ahead * (s.deep + out) * open, col / locks, t, (0.72 + 0.4 * lock) * (row > 10 ? 0.6 : 1)];
+  }), locks + 1), hair, headAt);
   if (look.extra === "tail") {
     put(sweep([[0, 0.035, -0.1, 0.018, 0.018], [0, 0.03, -0.122, 0.022, 0.021], [0.004, -0.01, -0.132, 0.025, 0.02], [0.008, -0.06, -0.124, 0.021, 0.016], [0.01, -0.105, -0.118, 0.007, 0.006]], 10), hair, headAt);
     blob([0.02, 0.02, 0.009], [0, 0.034, -0.11], accent, headAt);
@@ -593,8 +597,8 @@ function addPassenger(matte: Batch, side: number, z: number, coat: string, trous
   }
 }
 
-function buildCabin(scene: THREE.Scene, line: RailDemoLink["lineId"]) {
-  const p: CabinParts = { paint: new Batch(), steel: new Batch(), matte: new Batch(), seat: new Batch(), glow: new Batch(), glass: new Batch(), straps: new Batch() };
+function buildCabin(scene: THREE.Scene, line: RailDemoLink["lineId"], low: boolean) {
+  const p: CabinParts = { paint: new Batch(low), steel: new Batch(low), matte: new Batch(low), seat: new Batch(low), glow: new Batch(low), glass: new Batch(low), straps: new Batch(low) };
   addSide(p, -1);
   addSide(p, 1);
 
@@ -633,7 +637,7 @@ function buildCabin(scene: THREE.Scene, line: RailDemoLink["lineId"]) {
 
   // Only the -x doors open; the far side stays shut. All leaves moving the same way share a mesh.
   const sliding = [-1, 1].map(dir => {
-    const solid = new Batch(), pane = new Batch();
+    const solid = new Batch(low), pane = new Batch(low);
     for (const z of DOORS) {
       addDoorLeaf(solid, pane, -1, z, dir);
       addDoorLeaf(p.paint, p.glass, 1, z, dir);
@@ -761,7 +765,7 @@ function addCitySide(side: number, homes: Batch, offices: Batch, props: Batch): 
     const x = side * (22.5 + rnd() * 1.5), size = 1.5 + rnd() * 0.8;
     props.add(new THREE.CylinderGeometry(0.13, 0.2, 4.5, 7), "#5f4f41", x, STREET_Y + 2.2, z);
     for (const [dx, dy, dz, k] of [[0, 5.6, 0, 1], [0.9, 4.9, 0.7, 0.72], [-0.8, 5, -0.8, 0.76]] as const) {
-      props.add(new THREE.IcosahedronGeometry(size * k, 2), pick(["#5f7a4c", "#6b8552", "#51704a"]), x + dx, STREET_Y + dy, z + dz);
+      props.add(new THREE.IcosahedronGeometry(size * k, props.low ? 0 : 2), pick(["#5f7a4c", "#6b8552", "#51704a"]), x + dx, STREET_Y + dy, z + dz);
     }
   }
   // Viaduct parapet, its coping and electrification masts.
@@ -787,7 +791,7 @@ function platform(): THREE.BufferGeometry {
   return b.merge((_x, y) => y < 3 ? 0.72 : 0.85);
 }
 
-function buildWorld(scene: THREE.Scene, legs: number) {
+function buildWorld(scene: THREE.Scene, legs: number, low: boolean) {
   const haze = new THREE.Color("#d9e4ea");
   scene.fog = new THREE.Fog(haze, 45, 225);
   scene.add(new THREE.HemisphereLight("#dcebff", "#a09a8c", 1.7));
@@ -801,7 +805,7 @@ function buildWorld(scene: THREE.Scene, legs: number) {
   dome.setAttribute("color", new THREE.BufferAttribute(tint, 3));
   scene.add(new THREE.Mesh(dome, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })));
 
-  const homes = new Batch(), offices = new Batch(), props = new Batch();
+  const homes = new Batch(), offices = new Batch(), props = new Batch(low);
   props.box("#a9a69b", 520, 0.1, BLOCK, 0, STREET_Y - 0.05, BLOCK / 2);
   for (const side of [-1, 1]) {
     props.box("#63676a", 3.4, 0.1, BLOCK, side * 8.9, STREET_Y + 0.05, BLOCK / 2);
@@ -860,9 +864,9 @@ export interface RailRideScene {
   dispose(): void;
 }
 
-export function buildRailRideScene(link?: RailDemoLink): RailRideScene {
+export function buildRailRideScene(link?: RailDemoLink, low = false): RailRideScene {
   const cabin = new THREE.Scene(), world = new THREE.Scene();
-  const car = buildCabin(cabin, link?.lineId ?? "jr-saikyo"), city = buildWorld(world, (link?.via?.length ?? 0) + 1);
+  const car = buildCabin(cabin, link?.lineId ?? "jr-saikyo", low), city = buildWorld(world, (link?.via?.length ?? 0) + 1, low);
   const soft = texture(64, (x, y) => {
     const edge = (n: number) => smooth(Math.min(n, 63 - n) / 9);
     return grey(255 * edge(x) * edge(y));
