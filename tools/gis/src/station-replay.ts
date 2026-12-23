@@ -38,18 +38,23 @@ type Route = { flight: number; status: 'verified' | 'failed' | 'unreachable' | '
 
 const gap = (a: Vec, b: Vec) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-/** The geometry of a station.glb, as station-mesh handed it to the analysis. */
-async function readParts(glb: Uint8Array) {
-  return (await new NodeIO().readBinary(glb)).getRoot().listMeshes().map((mesh) => {
+/** The source notes in a station.glb, and its geometry as station-mesh handed it to the analysis. */
+async function readModel(glb: Uint8Array) {
+  const root = (await new NodeIO().readBinary(glb)).getRoot();
+  const parts = root.listMeshes().map((mesh) => {
     const [primitive] = mesh.listPrimitives();
     return {
       kind: mesh.getName(), positions: primitive.getAttribute('POSITION')!.getArray(), indices: primitive.getIndices()!.getArray(),
     } as Part;
   });
+  return { provenance: root.getExtras(), parts };
 }
 
-/** Replay one station-build output directory. Throws when its report and model do not belong together or to this code. */
-export async function replayStation(dir: string) {
+/**
+ * A station-build output directory and the graph behind its report. Throws when its report and model do not belong
+ * together or to this code.
+ */
+export async function loadStation(dir: string) {
   const report = await readJson<Report>(join(dir, 'report.json')), glb = await readFile(join(dir, 'station.glb'));
   if (report.schema !== 'gteki.station-build/1' || !report.walk?.analysis?.reach) {
     throw new Error('report.json is not from a station build with a walk analysis');
@@ -57,16 +62,23 @@ export async function replayStation(dir: string) {
   const modelSha256 = createHash('sha256').update(glb).digest('hex');
   if (modelSha256 !== report.model.sha256) throw new Error('station.glb does not have the SHA-256 in report.json');
 
-  const { entry, analysis: { flights, links, rejected, reach } } = report.walk, spawn = entry?.spawn ?? null;
-  const parts = await readParts(glb), ground = stationGround(parts);
+  const { entry, analysis: { links, reach } } = report.walk, spawn = entry?.spawn ?? null;
+  const { provenance, parts } = await readModel(glb), ground = stationGround(parts);
   let graph!: Graph;
   // The report has one receipt per repair batch that ran, so as many batches search exactly as far again.
   const again = stationReach(parts, ground, spawn, links, reach.repairBatches?.length, undefined, (found) => { graph = found; });
-  const { feet, adjacent, start, ends, bends } = graph;
+  const { feet, start } = graph;
   const reproduced = JSON.parse(JSON.stringify({ reach: again, spawn: start === null ? null : feet[start] }));
   if (!isDeepStrictEqual(reproduced, { reach, spawn })) {
     throw new Error('This code does not reproduce the analysis in report.json: build the station again');
   }
+  return { report, provenance, modelSha256, ground, again, graph };
+}
+
+/** Replay one station-build output directory. */
+export async function replayStation(dir: string) {
+  const { report, modelSha256, ground, again, graph } = await loadStation(dir);
+  const { flights, links, rejected, reach } = report.walk.analysis, { feet, adjacent, start, ends, bends } = graph;
 
   // Breadth first: reading the map also visits the samples added on the way. Each sample leads to the one before it.
   const before = new Map<number, number | null>(start === null ? [] : [[start, null]]);

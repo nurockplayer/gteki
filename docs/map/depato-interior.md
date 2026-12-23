@@ -27,17 +27,41 @@ Keep all 3.8 m of each room inside its PLATEAU shell. PARCO main uses a 4.25 m s
 
 `tools/depato/import-tenants.mjs` imports the tenant-directory TSVs. Relative slot-order TSVs are stored in `stations/ikebukuro/data/depato-slot-order/` and `stations/shinjuku/data/depato-slot-order/`. Updated 2026-12-12 JST.
 
-Private store directory (2026-12-24 JST). `tools/depato/station-directory.mjs` turns tenant-directory TSVs into a standalone offline page and `directory.json`, in a new folder outside Git:
+Private store directory (2026-12-24 JST). `tools/depato/station-directory.mjs` turns tenant-directory TSVs into a standalone offline page and `directory.json`, in a new folder outside Git. The optional third argument adds offline station pages:
 
 ```sh
 node tools/depato/station-directory.mjs /path/outside/repo/manifest.json /path/outside/repo/new-folder
+node tools/depato/station-directory.mjs /path/outside/repo/manifest.json /path/outside/repo/new-folder /path/outside/repo/collection.json
 ```
 
 ```json
-[{ "station": "Example Station", "store": "Example Store", "buildingId": null, "file": "example.tsv", "sourceTier": "S" }]
+[
+  { "station": "Example Station", "store": "Example Store", "buildingId": "bldg_EXAMPLE-1", "file": "main.tsv", "sourceTier": "S" },
+  { "station": "Example Station", "store": "Example Store", "buildingId": "bldg_EXAMPLE-2", "file": "annex.tsv", "sourceTier": "S" },
+  { "station": "Other Station", "store": "Other Store", "buildingId": null, "file": "other.tsv", "sourceTier": "P" }
+]
 ```
 
 `file` is relative to the manifest, `buildingId` is a recorded source building or null, and `sourceTier` is `S` or `P`. The page is in Traditional Chinese and searches station, store, Japanese and Latin names. HTTPS sources are links. HTTP sources keep their exact address in `directory.json` as unlinked, unverified history, and the page shows only the host with a warning. The tool fetches nothing. Records are `NOT_FOR_ROUTING` guide listings. They verify no shop, position, door, route or opening status, and a building ID names the shell, not a tenant location. The app does not load this output. Test: `tools/depato/station-directory.test.mjs`.
+
+One TSV lists one building, because all of its rows go to the `buildingId` of its entry. Split a table that covers two buildings first. Two tables need it: in `stations/ikebukuro/data/depato-tenants/ikebukuro-parco.tsv`, rows whose guide address has `ft=type2` are P’PARCO, and in `stations/shinjuku/data/depato-tenants/takashimaya-shinjuku.tsv`, floors starting with `南館` are the south building. The run stops when either pair shares a building, or when one TSV is listed for two buildings. It notices no other mix and no wrong `buildingId`. Problems in a listing are reported as `file:line`. Any problem, also in the collection, stops the run before anything is written.
+
+A record is one name on one floor of one building, as the guide writes it. Rows marked `[kind=brand]` are left out, so a brand sold at a counter has no record, and a count of records is no count of shops.
+
+The collection copies finished pages into the new folder. Its paths are relative to the collection file and must stay inside its folder, also through links. `$GTEKI_GIS_STORE/out` already holds the `station-shells` outputs, so the file can go there:
+
+```json
+{
+  "stations": [{ "station": "Example Station", "id": "example", "dir": "station-shells/example-AbC123" }],
+  "train": "yamanote/index.html"
+}
+```
+
+- `station` is a station of the manifest and `id` the `stationId` in `shells.json`. `dir` is a `station-shells` output whose `index.html` was made by `apps/web/tools/station-view-build.mjs`, see `tools/gis/README.md`. List each station once. The page must hold exactly the models that `shells.json` names. A page from before building links has to be built again.
+- A listing links to a building only when the shells of its own station hold exactly its `buildingId`. The same ID under another station gives no link. The link opens the station page at `#building=<id>` and marks that building in red. It shows the outside of a whole building, never a shop, door or route. No link means no recorded ID, no page for the station or a building that was not put in its shells. It does not mean that the shop is missing.
+- `train` is optional. `node apps/web/tools/yamanote-formation.mjs /path/outside/repo/yamanote` writes the page into a new folder, with `formation.glb` and `formation.json`. It is one reference train of the Yamanote Line, tied to no station, track, stopping position or service. `formation.json` keeps the published sizes apart from the assumptions and omissions.
+
+The copied pages embed whole station models, so keep the new folder private.
 
 `stations/ikebukuro/scene/depato/layout.ts` generates circulation, counter positions and a preview bundle from a store, renderer-space footprint, known elevations and entrances. It accepts any number of floors, uses 4.5 m spacing when elevations are absent, and connects successive floors by paired station-family escalators. Aisles, counter placements and entrance ties are authored preview geometry, not surveyed navigation.
 
