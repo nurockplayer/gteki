@@ -78,6 +78,7 @@ export class Exit35Walk {
   private arrived = false;
   private error: "route" | "path" | null = null;
   private failedAt?: Position;
+  private annexVisit?: { close(): void };
   private more = element("button", "exit35-more");
   private onward = element("button", "exit35-onward");
   private last = "";
@@ -94,7 +95,8 @@ export class Exit35Walk {
     private draw: (leg: Leg) => void, private leave: () => void, private stop: CentralStop | undefined,
     pick: (button: HTMLButtonElement) => void, directory: (store: string, hit?: TenantHit) => void,
     private origin: CentralStop = centralStart, proceed?: (stop: CentralStop) => void,
-    private west?: { stops: CentralStop[]; open: (button: HTMLButtonElement) => void }, private seibuPreview = false) {
+    private west?: { stops: CentralStop[]; open: (button: HTMLButtonElement) => void }, private seibuPreview = false,
+    private annexBundle?: import("@gteki/schema").StationBundle) {
     this.leg = leg;
     this.resetTrail();
     this.meters = remaining(leg.points);
@@ -103,7 +105,9 @@ export class Exit35Walk {
     this.close.textContent = "×";
     this.card.append(this.label, this.close, this.cue, this.recovery.el, this.meter, this.note, this.action, this.manual, this.more, this.onward);
     this.onward.onclick = () => {
-      if (this.atWestStop()) {
+      if (this.location === seibuAnnex && this.seibuPreview && this.annexBundle) {
+        void this.visitAnnex(this.annexBundle);
+      } else if (this.atWestStop()) {
         this.west?.open(this.onward);
       } else if (this.location?.poiId === "south-passage" && this.seibuPreview) {
         proceed?.(this.stop === seibuAnnex ? centralStart : seibuAnnex);
@@ -188,7 +192,29 @@ export class Exit35Walk {
       ? new CentralTrail() : undefined;
   }
 
+  private async visitAnnex(bundle: import("@gteki/schema").StationBundle) {
+    const button = this.onward;
+    if (button.disabled || this.annexVisit) return;
+    button.disabled = true;
+    try {
+      const [{ openAnnexVisit }, { loadStoreAtlas }] = await Promise.all([
+        import("./annexVisit.ts"), import("../explorer/storeAtlas.ts"),
+      ]);
+      const store = (await loadStoreAtlas("ikebukuro", bundle, true)).find(s => s.id === "seibu-ikebukuro");
+      if (!button.isConnected || this.location !== seibuAnnex) return;
+      if (!store) throw new Error("Missing Annex guide");
+      this.annexVisit = openAnnexVisit(this.root, store, "B1", this.lang(), () => {
+        this.annexVisit = undefined;
+        button.focus({ preventScroll: true });
+      });
+    } catch (error) {
+      console.warn("Annex preview unavailable", error);
+      if (this.location === seibuAnnex) this.note.textContent = this.lang() === "ja" ? "再度お試しください" : "Could not load floors · Try again";
+    } finally { button.disabled = false; }
+  }
+
   dispose() {
+    this.annexVisit?.close();
     this.clearPrints();
     this.card.remove();
     this.root.classList.remove("on-exit35");
@@ -413,14 +439,16 @@ export class Exit35Walk {
     this.more.hidden = !this.arrived || target === seibuAnnex || atEntry || atBridge || passage || mall || aquarium;
     const at35 = target.poiId === "exit-35" && !shop && this.explorer.previewNext;
     const west = this.atWestStop();
-    this.onward.hidden = !this.arrived || this.boarding || !(south || west || shop || at35 || atEntry || atBridge || atWest || target === sunshineFountain);
+    const annex = target === seibuAnnex && this.seibuPreview && !!this.annexBundle;
+    this.onward.hidden = !this.arrived || this.boarding || !(annex || south || west || shop || at35 || atEntry || atBridge || atWest || target === sunshineFountain);
     // At the plaza and west passage stops, the way onward leads. Only this button moves, and only as it
     // appears or hides, so focus stays put. The styles follow the DOM order.
-    const lead = !!west || this.location === sunshineFountain;
+    const lead = annex || !!west || this.location === sunshineFountain;
     if (lead !== (this.onward.nextElementSibling === this.action))
       this.card.insertBefore(this.onward, lead ? this.action : null);
     const next = ja ? "次の目的地" : "Next destination";
-    this.onward.textContent = south ? (seibu ? (ja ? "中央2改札に戻る" : "Return to Central 2")
+    this.onward.textContent = annex ? (ja ? "別館の各階・エスカレーター体験" : "Explore floors · Ride escalators")
+      : south ? (seibu ? (ja ? "中央2改札に戻る" : "Return to Central 2")
       : (ja ? "西武本館から別館へ · 参考再現 →" : "Preview Seibu Main → Annex"))
       : west ? (sign ? (ja ? "改札名を確認・西口地下を歩く" : "Gate signs · Explore B1 west")
       : (ja ? "西口地下の案内・JRへ" : "Explore B1 west · JR Central 2"))

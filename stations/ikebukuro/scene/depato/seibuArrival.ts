@@ -720,14 +720,14 @@ function shell(k: Kit, low: boolean): void {
   for (let z = 0.5; z < L; z += 0.5) for (let i = 0; i < cuts; i++) k.box("wood", -AISLE + i * span, -AISLE + (i + 1) * span, 3.16, H, z - 0.022, z + 0.022, OAK, "tlr", 0.95, 0.7);
 }
 
-export function seibuArrival(T: Three, low: boolean): THREE.Group {
+export function seibuArrival(T: Three, low: boolean, openToFlight = false): THREE.Group {
   const paint = seeded(2312), art = drawArt(T, low, paint), k = modeller(T, low, art, seeded(2311));
   /** Runs fn with local z = 0 on the edge of the aisle, facing it, and x along it between z0 and z1. */
   const along = (side: -1 | 1, z0: number, z1: number, fn: (w: number) => void): void =>
     k.at(side * AISLE, 0, (z0 + z1) / 2, (-side * Math.PI) / 2, () => fn(z1 - z0));
 
   shell(k, low);
-  k.at(0, 0, L, Math.PI, () => heroWall(k));
+  if (!openToFlight) k.at(0, 0, L, Math.PI, () => heroWall(k));
   // Everything with a fixed cost goes first; the bookcases then spend what is left on separate spines.
   along(-1, 5, 8.4, (w) => newArrivals(k, w));
   along(1, 3.4, 6.4, (w) => pictureBooks(k, low, w));

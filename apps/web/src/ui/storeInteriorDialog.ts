@@ -147,6 +147,7 @@ export function openStoreInterior(root: HTMLElement, opts: StoreInteriorOptions)
   let ctrl: AbortController | null = null;
   let closed = false;
   let preferred: Viewpoint | undefined;
+  let visit: { close(): void } | undefined;
 
   function step(delta: -1 | 1): void {
     if (closed || dialog.dataset.state === "loading" || index < 0 || !floors[index + delta]) return;
@@ -211,13 +212,36 @@ export function openStoreInterior(root: HTMLElement, opts: StoreInteriorOptions)
         if (!handle || !b.isConnected || views.hidden) return;
         preferred = v;
         handle.look(v);
-        for (const other of views.querySelectorAll<HTMLElement>(".atlas-viewpoint")) other.setAttribute("aria-pressed", String(other === b));
+        for (const other of views.querySelectorAll<HTMLElement>("[data-viewpoint]")) other.setAttribute("aria-pressed", String(other === b));
       });
       return b;
     }));
+    if (wing === "annex" && opts.stationKey === "ikebukuro" &&
+        ["B1", "1F", "2F"].every(id => floors.some(f => f.level === id))) {
+      const ride = button("atlas-viewpoint atlas-ride", ja ? "各階へ" : "Ride floors");
+      ride.setAttribute("aria-haspopup", "dialog");
+      ride.onclick = async () => {
+        if (ride.disabled || visit) return;
+        ride.disabled = true;
+        try {
+          const { openAnnexVisit } = await import("./annexVisit.ts");
+          if (!ride.isConnected || closed || views.hidden) return;
+          visit = openAnnexVisit(root, opts.store, current(), opts.lang, () => {
+            visit = undefined;
+            ride.focus({ preventScroll: true });
+          });
+        } catch (error) {
+          console.warn("Annex preview unavailable", error);
+          ride.textContent = t.retry;
+        } finally { ride.disabled = false; }
+      };
+      views.append(ride);
+    }
   };
 
   const release = () => {
+    visit?.close();
+    visit = undefined;
     ctrl?.abort();
     ctrl = null;
     const h = handle;

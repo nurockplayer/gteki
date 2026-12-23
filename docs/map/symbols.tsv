@@ -29,6 +29,12 @@ rightsLabel	function	apps/web/src/credits.ts
 safeHref	function	apps/web/src/credits.ts
 sourceCredit	function	apps/web/src/credits.ts
 createDemoFiles	function	apps/web/src/demo.ts
+aisles	const	apps/web/src/explorer/annexRide.ts
+ease	function	apps/web/src/explorer/annexRide.ts
+flightPath	function	apps/web/src/explorer/annexRide.ts
+retail	const	apps/web/src/explorer/annexRide.ts
+unit	const	apps/web/src/explorer/annexRide.ts
+annexView	function	apps/web/src/explorer/annexView.ts
 ASSET_SCHEME	const	apps/web/src/explorer/assetFence.ts
 BLOCKED_URL	const	apps/web/src/explorer/assetFence.ts
 fencedUrlResolver	function	apps/web/src/explorer/assetFence.ts
@@ -1045,6 +1051,7 @@ SIGN_FONT_TIMEOUT_MS	const	apps/web/src/signFont.ts
 loadSignFont	function	apps/web/src/signFont.ts
 StationClock	interface	apps/web/src/stationClock.ts
 stationClock	function	apps/web/src/stationClock.ts
+openAnnexVisit	function	apps/web/src/ui/annexVisit.ts
 App	class	apps/web/src/ui/app.ts
 barrierFreeResults	function	apps/web/src/ui/barrierFree.ts
 isAccessibleToilet	function	apps/web/src/ui/barrierFree.ts
@@ -2012,6 +2019,8 @@ clearCaseBlocks	function	stations/ikebukuro/scene/depato/seibu-patisserie.ts
 patisserieBatch	function	stations/ikebukuro/scene/depato/seibu-patisserie.ts
 patisserieSet	function	stations/ikebukuro/scene/depato/seibu-patisserie.ts
 seibuArrival	function	stations/ikebukuro/scene/depato/seibuArrival.ts
+seibuCab	function	stations/ikebukuro/scene/depato/seibuCab.ts
+seibuFlight	function	stations/ikebukuro/scene/depato/seibuFlight.ts
 seibuLink	function	stations/ikebukuro/scene/depato/seibuLink.ts
 alongLink	function	stations/ikebukuro/scene/depato/seibuLinkPlan.ts
 hallDepth	const	stations/ikebukuro/scene/depato/seibuLinkPlan.ts
@@ -2019,6 +2028,7 @@ linkDoor	const	stations/ikebukuro/scene/depato/seibuLinkPlan.ts
 linkYaw	const	stations/ikebukuro/scene/depato/seibuLinkPlan.ts
 passageLength	const	stations/ikebukuro/scene/depato/seibuLinkPlan.ts
 seibuPassage	function	stations/ikebukuro/scene/depato/seibuPassage.ts
+seibuRetailWalk	function	stations/ikebukuro/scene/depato/seibuRetailWalk.ts
 buildTenantSigns	function	stations/ikebukuro/scene/depato/tenant-signs.ts
 tobuArrivalBays	function	stations/ikebukuro/scene/depato/tobu-arrival.ts
 tobuArrivalTreatment	const	stations/ikebukuro/scene/depato/tobu-arrival.ts
