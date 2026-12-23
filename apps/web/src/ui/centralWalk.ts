@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { createRouter, routePolyline, type Router, type RouteProfile } from "@gteki/navigation";
 import { alpaPlan, aquariumPlan, aquariumWay, passagePlan } from "../../../../stations/ikebukuro/scene/sunshine-passage-plan.ts";
-import type { StationBundle } from "@gteki/schema";
+import { alongLink, linkDoor, passageLength } from "../../../../stations/ikebukuro/scene/depato/seibuLinkPlan.ts";
+import type { Edge, Node, StationBundle } from "@gteki/schema";
 import type { Explorer } from "../explorer/explorer.ts";
 import type { TenantHit } from "./storeAtlasPanel.ts";
 import { junctionNode } from "./centralJunctions.ts";
@@ -116,6 +117,64 @@ export function planAquarium(bundle: StationBundle, profile: RouteProfile, back:
   };
   const points = floorWalk(path.slice(0,lift+1)), beyond = floorWalk(path.slice(lift+1));
   return points && beyond ? {route,points,ride:{id:step.fromNodeId,beyond}} : null;
+}
+
+export const seibuAnnex: CentralStop = {
+  poiId: "preview:seibu-annex", label: { ja: "西武別館 · B1 書店", en: "Seibu Annex · B1 bookshop" },
+};
+
+// A one-leg rehearsal. Never publish these edges to the station router, POI
+// index or step-free search. Recheck the actual store approach on both runs.
+export function planSeibuWalk(bundle: StationBundle, profile: RouteProfile, back: boolean,
+  scene: Pick<Explorer, "previewWalkLeg">) {
+  const start = hallNode(bundle, "south-passage");
+  if (!start || profile.stepFree || profile.hours === "require_known") return null;
+  const prefix = "depato-seibu-ikebukuro-B1-";
+  const nodes: Node[] = [start];
+  for (const key of ["door0","inside0","approach0","bypass","upper"]) {
+    const node = bundle.nodes.find(n => n.id === prefix + key);
+    const edge = bundle.edges.find(e => e.from === nodes.at(-1)!.id && e.to === node?.id);
+    if (!node || node.floorId !== prefix+"floor" || node.position.z === null ||
+        !edge || edge.mode !== "walk" || edge.closed || edge.paid !== false || edge.crossesFareBoundary !== false ||
+        edge.direction !== "both" || edge.hours !== null || edge.verification !== "geometry_only" ||
+        profile.extraClosedEdgeIds?.includes(edge.id)) return null;
+    nodes.push(node);
+  }
+  const aisle = nodes.at(-1)!;
+  const way = [[aisle.position.x,162],linkDoor,alongLink(passageLength),alongLink(passageLength+15)] as const;
+  for (const [i,[x,z]] of way.entries()) nodes.push({
+    ...aisle, id: "preview-seibu-"+i, position: {x,y:-z,z:aisle.position.z}, sourceRefs: [],
+  });
+  const edges = nodes.slice(1).map((b,i): Edge => {
+    const a = nodes[i]!, p = a.position, q = b.position;
+    return { id: a.id+"__"+b.id, from:a.id, to:b.id, mode:"walk", direction:"both",
+      geometry:[p,q], geometryZ:"symbolic", lengthM:Math.hypot(q.x-p.x,q.y-p.y,q.z!-p.z!),
+      verification:"synthetic", hours:null, paid:false, closed:false, crossesFareBoundary:false,
+      steps:false, wheelchair:null, accessEvidence:{
+        checkedDate:"2026-12-23", sourceIds:[], method:"No fare gate in the model. Not evidence of real-world access.",
+      }, geometryEvidence:{
+        checkedDate:"2026-12-23", sourceIds:[], method:"Illustrative Seibu B1 connection. Door, alignment and hours unverified.",
+      } };
+  });
+  const model = { ...bundle, station: { ...bundle.station, synthetic:true }, nodes, edges, pois:[] };
+  const end = nodes.at(-1)!.id;
+  const route = createRouter(model).route(back ? end : start.id, back ? start.id : end, { ...profile, fare:"unpaid_only" });
+  if (!route.ok || !route.synthetic || route.steps.length !== edges.length || route.crossesFareBoundary) return null;
+  const path = routePolyline(model,route);
+  if (path.length !== nodes.length) return null;
+  // As in the existing food-hall preview, turn onto the door centreline
+  // four metres before the threshold, on the station side of the jamb.
+  const door = path[back ? path.length-2 : 1]!;
+  const approach = { ...door, y: door.y+4, stepIndex:back ? edges.length-1 : 0 };
+  const walk = path.slice();
+  walk.splice(back ? walk.length-1 : 1,0,approach);
+  const samples = scene.previewWalkLeg(walk[0]!,walk.slice(1));
+  if (!samples?.length || samples.some(p => !(Math.abs(p.z-aisle.position.z!) < .18))) return null;
+  for (const [i,target] of path.slice(1).entries()) {
+    const p = samples.findLast(p => p.stepIndex === i);
+    if (!p || Math.hypot(p.x-target.x,p.y-target.y,p.z-target.z) > .05) return null;
+  }
+  return { route, points: [path[0]!, ...samples] };
 }
 
 /** Rehearse a single, unconnected model. The street handoff must still

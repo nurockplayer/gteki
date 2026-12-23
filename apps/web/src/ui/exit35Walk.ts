@@ -1,5 +1,5 @@
 import type { PolylinePoint, RouteResult } from "@gteki/navigation";
-import { centralStart, jrWalkGates, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
+import { centralStart, jrWalkGates, seibuAnnex, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
 import { CentralTrail } from "./centralTrail.ts";
 import { centralRetrace } from "./centralRetrace.ts";
 import { centralFootprints } from "../explorer/centralFootprints.ts";
@@ -94,7 +94,7 @@ export class Exit35Walk {
     private draw: (leg: Leg) => void, private leave: () => void, private stop: CentralStop | undefined,
     pick: (button: HTMLButtonElement) => void, directory: (store: string, hit?: TenantHit) => void,
     private origin: CentralStop = centralStart, proceed?: (stop: CentralStop) => void,
-    private west?: { stops: CentralStop[]; open: (button: HTMLButtonElement) => void }) {
+    private west?: { stops: CentralStop[]; open: (button: HTMLButtonElement) => void }, private seibuPreview = false) {
     this.leg = leg;
     this.resetTrail();
     this.meters = remaining(leg.points);
@@ -105,6 +105,8 @@ export class Exit35Walk {
     this.onward.onclick = () => {
       if (this.atWestStop()) {
         this.west?.open(this.onward);
+      } else if (this.location?.poiId === "south-passage" && this.seibuPreview) {
+        proceed?.(this.stop === seibuAnnex ? centralStart : seibuAnnex);
       } else if (this.location === sunshineFountain) {
         proceed?.(this.stop === sunshineAquarium ? sunshineWest : sunshineAquarium);
       } else if (this.location === sunshineWest) {
@@ -283,6 +285,8 @@ export class Exit35Walk {
     const shop = target.store;
     const sign = target.transfer === "M25" ? "丸ノ内線 中央通路西改札"
       : target.transfer === "TJ01" ? "東武東上線 中央2改札口" : null;
+    const seibu = this.stop === seibuAnnex;
+    const south = target.poiId === "south-passage" && this.seibuPreview;
     const aquarium = this.stop === sunshineAquarium;
     const mall = this.stop === sunshineFountain || (this.origin === sunshineFountain && !aquarium);
     const passage = this.stop === sunshineWest || (this.origin === sunshineWest && !mall);
@@ -293,6 +297,7 @@ export class Exit35Walk {
     const atWest = target === sunshineWest;
     const arrival = this.boarding ? (this.back ? (ja ? "屋上 · 水族館エレベーター" : "Rooftop · Aquarium lift")
       : (ja ? "1F · 水族館行きエレベーター" : "1F · Aquarium lift 水族館行き"))
+      : target === seibuAnnex ? (ja ? "西武別館 · 書店内に到着" : "Inside the Annex bookshop")
       : target === sunshineAquarium ? (ja ? "屋上 10F · 入場口手前で案内終了" : "RF · 10F · Stop before admission")
       : target === sunshineFountain ? (ja ? "噴水広場に到着 · ステージ手前" : "Fountain Plaza · Facing the stage")
       : atWest ? (ja ? "B1 西入口案内所前" : "B1 · West Entrance information desk")
@@ -328,7 +333,11 @@ export class Exit35Walk {
       : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")
       : step?.mode === "gate" ? (ja ? "JR 改札 · 乗車券が必要です" : "JR gates · Ticket required")
       : aquarium && step?.mode === "escalator" ? (this.back ? (ja ? "B1へ下る" : "Ride down to B1") : (ja ? "1Fへ上る" : "Ride up to 1F"))
-      : aquarium && turn ? turn
+      : (seibu || aquarium) && turn ? turn
+      : seibu && here.y < -207 ? (this.back ? (ja ? "連絡通路へ" : "Back to the passage") : (ja ? "別館 · 書店の奥へ" : "Annex · Continue into the bookshop"))
+      : seibu && here.y < -167 ? (this.back ? (ja ? "本館への連絡通路" : "Passage to Main Building") : (ja ? "別館への連絡通路" : "Passage to Annex"))
+      : seibu ? (this.back ? (ja ? "本館 B1 · 南通路へ" : "Main B1 · Follow the line to South Passage")
+        : (ja ? "本館 B1 · 食品売場を通って別館へ" : "Main B1 · Through the food hall to the Annex"))
       : aquarium && here.z > 79 ? (this.back ? (ja ? "屋上 · 水族館エレベーターへ" : "RF · Return to the Aquarium lift")
         : (ja ? "水族館入口へ · 右手にチケットカウンター" : "Entrance ahead · Tickets on your right"))
       : aquarium && here.z > 31.55 ? (this.back ? (ja ? "1F · 下りエスカレーターへ" : "1F · Find the down escalator")
@@ -366,7 +375,8 @@ export class Exit35Walk {
       : east ? (ja ? "B1 · 東口方面へ" : "B1 · Follow the line to East Exit 東口")
       : (ja ? "B1 · 35番出口方面へ" : "B1 · Look for yellow Exit 35 signs");
     const tips = strings(this.lang()).coldOpen;
-    this.note.textContent = aquarium ? (ja ? "参考再現 · 運転状況と入場条件は現地で確認" : "Simulation · Check service and admission on site")
+    this.note.textContent = seibu ? (ja ? "2026年12月の参考再現 · 出入口と時間は現地で確認" : "Dec 2026 model · Check doors and hours on site")
+      : aquarium ? (ja ? "参考再現 · 運転状況と入場条件は現地で確認" : "Simulation · Check service and admission on site")
       : mall ? (ja ? "館内は参考再現 · 現地の案内と規制を確認" : "Illustrative layout · Check local signs and restrictions")
       : passage || (atBridge && this.arrived)
       ? (ja ? "参考再現 · 通常 7:00–23:30 JST · 工事中の運転状況は現地で確認"
@@ -384,6 +394,7 @@ export class Exit35Walk {
     const toEntry = ja ? "60通り入口に戻る" : "Back to Sunshine 60 St entrance";
     const toOverpass = ja ? "高架下に戻る" : "Back to the overpass";
     this.action.textContent = this.arrived ? (this.boarding ? (this.back ? (ja ? "1Fへ降りる" : "Ride down to 1F") : (ja ? "屋上（10F）へ上る" : "Ride to RF · 10F"))
+      : target === seibuAnnex ? (ja ? "南通路に戻る" : "Back to South Passage")
       : target === sunshineAquarium ? (ja ? "噴水広場に戻る" : "Back to Fountain Plaza")
       : aquarium ? (ja ? "もう一度水族館へ" : "Visit the Aquarium again")
       : target === sunshineFountain ? (ja ? "西入口に戻る" : "Back to West Entrance")
@@ -399,17 +410,19 @@ export class Exit35Walk {
       : (ja ? "前の地点に戻る" : "Back to previous stop"))
       : walking ? (off ? (ja ? "ルートに戻る" : "Guide me back") : (ja ? "案内開始" : "Guide me"))
       : paused ? (ja ? "再開" : "Resume") : (ja ? "一時停止" : "Pause");
-    this.more.hidden = !this.arrived || atEntry || atBridge || passage || mall || aquarium;
+    this.more.hidden = !this.arrived || target === seibuAnnex || atEntry || atBridge || passage || mall || aquarium;
     const at35 = target.poiId === "exit-35" && !shop && this.explorer.previewNext;
     const west = this.atWestStop();
-    this.onward.hidden = !this.arrived || this.boarding || !(west || shop || at35 || atEntry || atBridge || atWest || target === sunshineFountain);
+    this.onward.hidden = !this.arrived || this.boarding || !(south || west || shop || at35 || atEntry || atBridge || atWest || target === sunshineFountain);
     // At the plaza and west passage stops, the way onward leads. Only this button moves, and only as it
     // appears or hides, so focus stays put. The styles follow the DOM order.
     const lead = !!west || this.location === sunshineFountain;
     if (lead !== (this.onward.nextElementSibling === this.action))
       this.card.insertBefore(this.onward, lead ? this.action : null);
     const next = ja ? "次の目的地" : "Next destination";
-    this.onward.textContent = west ? (sign ? (ja ? "改札名を確認・西口地下を歩く" : "Gate signs · Explore B1 west")
+    this.onward.textContent = south ? (seibu ? (ja ? "中央2改札に戻る" : "Return to Central 2")
+      : (ja ? "西武本館から別館へ · 参考再現 →" : "Preview Seibu Main → Annex"))
+      : west ? (sign ? (ja ? "改札名を確認・西口地下を歩く" : "Gate signs · Explore B1 west")
       : (ja ? "西口地下の案内・JRへ" : "Explore B1 west · JR Central 2"))
       : target === sunshineFountain ? (aquarium ? (ja ? "西入口に戻る" : "Back to West Entrance")
       : (ja ? "サンシャイン水族館入口へ →" : "Continue to Sunshine Aquarium →"))

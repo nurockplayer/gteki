@@ -5,6 +5,7 @@ import footprintData from "../../data/depato-footprint.json";
 import floorData from "../../data/depato-floors.json";
 import rolloutData from "../../data/depato-rollout.json";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./layout.ts";
+import { seibuLink } from "./seibuLink.ts";
 import { buildDepatoInterior } from "./interior.ts";
 import { removeLandmarkContext } from "../landmarks.ts";
 import { seibuB1SlotOrder } from "./seibu-b1-slots.ts";
@@ -430,6 +431,8 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     planes: [p => p.x-left, p => right-p.x, p => p.z-front, p => back-p.z, p => p.y-low, p => high-p.y], accepts: () => true,
   });
   const room = volume(0,54,69.9,180,27.6,36.1);
+  // Only clear the B1 band below the street, beyond the clipped store plate.
+  const annex = volume(13,30,179.9,228,27.6,31.15);
   const entrance = volume(13,17,60,72,27.6,30.8);
   const streetDoors=layout.input.entrances.filter(e=>ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!.inOut==="outside").map(e=>{
     const outside=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!,p=ctx.enuToRenderer({...outside.position,z:outside.position.z!});
@@ -561,7 +564,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       removeLandmarkContext(THREE, loaded.scene, ctx.quality);
       loaded.scene.updateMatrixWorld(true);
       cutRegions(loaded.scene.getObjectByName("ctx_bldg_t00_00")!, [esolaVestibule, esolaDoor], resources);
-      cutRegions(loaded.scene, [room, ...streetDoors, ...rolloutRooms, ...rolloutDoors], resources);
+      cutRegions(loaded.scene, [room, annex, ...streetDoors, ...rolloutRooms, ...rolloutDoors], resources);
       // Fill the missing visual pavement between Tobu's 32.41 m apron and the PLATEAU road.
       const tobuPavement = new THREE.BufferGeometry();
       tobuPavement.setAttribute("position", new THREE.Float32BufferAttribute([
@@ -582,7 +585,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   // The background catalog adds merged stair nosings; cut them after attachment too.
   await scene.settled?.();
   scene.root.updateMatrixWorld(true);
-  const stationCuts = [room, entrance, ...rolloutRooms, ...rolloutDoors, tobuLanding];
+  const stationCuts = [room, annex, entrance, ...rolloutRooms, ...rolloutDoors, tobuLanding];
   cutRegions([scene.root, ...scene.walkable, ...(scene.colliders ?? [])], stationCuts, resources);
   // The directory still needs the original bay order. Keep the subsequent
   // dresser from furnishing a front removed by the department store cut.
@@ -628,7 +631,8 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     return support;
   });
   await document.fonts.load('600 32px "GTEki Sign JP"', layouts.flatMap(p=>[p.input.store.name.ja,p.input.store.name.en,...p.floors.flatMap(f=>[f.label.ja,f.label.en,...f.tenants.flatMap(t=>[t.ja,t.en])])]).join(""));
-  const interiors = layouts.filter(p => p !== tobu).map(p=>buildDepatoInterior(ctx, p, scene.generatedMeshEnvMap));
+  const interiors = layouts.filter(p => p !== tobu).map(p=>buildDepatoInterior(ctx, p, scene.generatedMeshEnvMap,
+    undefined, undefined, p === layout ? seibuLink(THREE, p.height("B1"), ctx.quality === "low") : undefined));
   const road = new THREE.BufferGeometry();
   const roadNodes = ["x18", ...tobuApproach.map((_,i)=>`depato-tobu-approach-${i}`), "depato-tobu-street"]
     .map(id=>ctx.bundle.nodes.find(n=>n.id===id)!.position)

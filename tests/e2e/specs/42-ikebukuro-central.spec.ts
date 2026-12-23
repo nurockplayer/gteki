@@ -922,3 +922,55 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass an
   });
   expect(diagnostics.pageErrors).toEqual([]);
 });
+
+test("ikebukuro: Seibu Annex via the food hall and back to Central 2 @phone", async ({ page }, info) => {
+  const { diagnostics, choose, origin, action } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high");
+  await choose.getByRole("button", { name: "Shopping" }).click();
+  await choose.locator('[data-store="seibu-ikebukuro"] summary').click();
+  await choose.locator('[data-store="seibu-ikebukuro"] [data-stop="south-passage"]').click();
+  const onward = page.locator(".exit35-onward");
+  await hooks.simulate(page, 95);
+  await expect(onward).toHaveText("Preview Seibu Main → Annex");
+  const south = await hooks.avatar(page);
+  expect(south).toMatchObject({ x: 10, y: -63 });
+  const sameSpot = async (at: typeof south) => {
+    const here = await hooks.avatar(page);
+    expect(Math.hypot(here.x-at.x,here.y-at.y,here.z-at.z)).toBeLessThan(.001);
+  };
+  await onward.click();
+  await expect(page.locator(".exit35-note")).toContainText("Dec 2026 model");
+  await sameSpot(south);
+  const cross = async (back: boolean) => {
+    const positions = await page.evaluate(() => {
+      const g = (window as any).__gteki;
+      const points = [g.avatar()];
+      for (let i=0; i<24; i++) {
+        points.push(g.simulate(5));
+        if (document.querySelector(".exit35-action")?.textContent?.startsWith("Back to South") ||
+            document.querySelector(".exit35-action")?.textContent === "Go again") break;
+      }
+      return points as Array<{ x:number; y:number; z:number }>;
+    });
+    expect(positions.some(p => p.y < -170 && p.y > -205)).toBe(true);
+    for (const [i,p] of positions.entries()) {
+      expect(Math.abs(p.z-27.7)).toBeLessThan(.18);
+      if (!i) continue;
+      const q = positions[i-1]!;
+      expect(Math.hypot(p.x-q.x,p.y-q.y)).toBeLessThan(20);
+      expect((p.y-q.y)*(back ? 1 : -1)).toBeGreaterThanOrEqual(-.01);
+    }
+  };
+  await cross(false);
+  await expect(action).toHaveText("Back to South Passage");
+  const annex = await hooks.avatar(page);
+  expect(annex.y).toBeLessThan(-220);
+  await action.click();
+  await sameSpot(annex);
+  await cross(true);
+  await sameSpot(south);
+  await expect(onward).toHaveText("Return to Central 2");
+  await onward.click();
+  await hooks.simulate(page, 95);
+  await sameSpot(origin);
+  expect(diagnostics.pageErrors).toEqual([]);
+});

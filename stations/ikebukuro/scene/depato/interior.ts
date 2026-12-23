@@ -72,7 +72,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   doorZ: number;
   zone: { text: string; z: number };
   landmark: string;
-}, b1Opening?: PlanPoint, portalView?: T.Group) {
+}, opening?: PlanPoint | ReturnType<typeof import("./seibuLink.ts").seibuLink>, portalView?: T.Group) {
+  const link = Array.isArray(opening) ? undefined : opening;
+  const b1Opening = Array.isArray(opening) ? opening : link?.door;
   const THREE = ctx.THREE, root = new THREE.Group(), connectorRoot = new THREE.Group(); root.name = `depato-interior:${plan.input.store.id}`;
   const sunshine = plan.input.flights !== undefined;
   const fullIsetan = plan.input.store.id.startsWith("isetan-shinjuku-");
@@ -109,6 +111,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     if (support) mesh.userData.gtekiStairWalkSupport = true;
     physicalGeometry.push(g); target.push(mesh);
   };
+  if (link) {
+    physical(link.floor, walkable);
+    for (const wall of link.walls) physical(wall, colliders);
+  }
   const shape = (y: number, hole: boolean, ceiling = false, footprint = plan.input.footprint, plazaHole = false) => {
     const s = new THREE.Shape(footprint.map(([x,z]) => new THREE.Vector2(x,-z)));
     if (hole) {
@@ -704,7 +710,13 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const signFace=(s:ReturnType<typeof slot>,x:number,y:number,z:number,yaw:number)=>{
         quad(s,x,y,z,yaw,s.width/signScale,s.height/signScale);
       };
-      if(wallMarker){
+      if (link && l.floor.level === "B1") {
+        const [x,z] = link.door;
+        for (const [label,d] of [["B1  別館  ANNEX",-.17],["B1  本館  MAIN",.13]] as const) {
+          const marker=panel(-1,[{text:label,px:32}],accent,accentInk);
+          signFace(marker,x+d*Math.sin(link.yaw),l.y+2.95,z+d*Math.cos(link.yaw),link.yaw+(d<0?Math.PI:0));
+        }
+      } else if(wallMarker){
         const [x,z]=wallMarker;
         const marker=panel(-1,[{text:l.floor.level,px:48}],accent,accentInk);
         signFace(marker,x,l.y+2.2,z,Math.PI);
@@ -918,10 +930,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+flightGroups.slice(Math.max(i-1,0),i+1).reduce((n,flight)=>n+flight.children.length,0)),font:'GTEki Sign JP',jaCapHeightM:0.15,
       capacity:levels.map(l=>l.capacity)};
   };
-  const unload=()=>{backdrop.visible=true;depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];retailContact.dispose();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
+  const unload=()=>{link?.unload();backdrop.visible=true;depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];retailContact.dispose();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
   const loadVisuals=guardDepatoLoad(root.name,load,unload);
   const occupies = ({ x, y, z }: NonNullable<typeof avatar>) =>
-    plan.contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;
+    link?.contains({x,y,z}) || plan.contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;
   const entranceDistance = ({ x, y, z }: NonNullable<typeof avatar>) =>
     Math.min(...plan.input.entrances.map(e => Math.hypot(x - e.point[0], y - plan.height(e.level), z - e.point[1])));
   return {root,connectorRoot,walkable,colliders,cameraBlockers,occupies,entranceDistance,setAvatar(p:typeof avatar){avatar=p;},
@@ -932,6 +944,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       if(!near){if(loaded)unload();return;}
       if(!loaded){loaded=loadVisuals();if(!loaded)return;backdrop.visible=false;}
       let floor=0;for(const l of levels)if(l.y<=p.y+0.2)floor=l.index;
+      if (link && levels[floor]!.floor.level === "B1") link.update(groups[floor]!, p.z);
       groups.forEach((g,i)=>{g.visible=i===floor;if(g.visible)crowds[i]?.update(dt,elapsed);});landingGroups.forEach(g=>g.visible=false);
       if(sunshine){
         const current=levels[floor]!;

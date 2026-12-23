@@ -5,6 +5,8 @@ updated: 2026-11-23 JST
 ---
 # Department-store interior preview
 
+Seibu B1 walk (2026-12-23 JST). Only the live pilot passes `seibuLink.ts` into the main hall. `seibuLinkPlan.ts` locates the aperture on its south wall. The door and fixed collision shell outlive the lazy `seibuPassage.ts` and `seibuArrival.ts` visuals. `centralWalk.ts` checks both directions with the explorer in an isolated synthetic model. The station graph, detached rooms and plate stay unchanged. See [walk checks](../qa/ikebukuro-delivery.md).
+
 Seibu Annex and Book Wing (2026-12-23 JST). In the Ikebukuro next preview, `seibuAnnex.ts` takes only unique annex rows of the official guide. `seibuInterior.ts` lazily builds a detached room from `seibuBooks.ts`, `seibuLiving.ts`, `seibuGarage.ts` or `seibuCollege.ts`. Keep these outside the main building plates. The Book Wing is an archive on B1 and 1F only. The closure dates come from [Sanseido](https://ikebukuro.books-sanseido.co.jp/news/7510). Neither a camera nor an illustration establishes a door, address, opening hours, spatial connection or measured layout.
 
 Counter close-ups (2026-12-23 JST). `tobu-jewels.ts` and `seibu-patisserie.ts` dress matching 1F and B1 cases respectively. `apps/web/src/explorer/storeInterior.ts` pairs each safe camera with its own directory row. On phones, `phone-case.ts` dresses just the selected case inside the separate viewer.
