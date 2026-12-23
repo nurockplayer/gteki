@@ -132,14 +132,21 @@ export interface BuildOptions {
   sceneQuery?: boolean;
 }
 
-/** Car pitch along the platform (m). */
-export const CAR_PITCH = 16.6;
-/** Car door pitch (m): three door pairs per car. */
+/**
+ * The only sourced numbers behind the decorative trains: Toei's published table for the Oedo Line 12-000 and 12-600
+ * series (車両・規格・運転), https://www.kotsu.metro.tokyo.jp/about/service/subway.html, retrieved 2026-12-24 05:38 JST
+ * (OD-35, facts only). Metres; carLength is the nominal length per car, gauge is between the rails' inside faces.
+ * Not from that table, and illustrative: the drawn shell (CAR in train-geometry.ts), door offsets and stop position.
+ */
+const OEDO_STOCK = { carLength: 16.5, cars: 8, gauge: 1.435 } as const;
+/** Coupled car-centre spacing along the platform edge (m): the nominal car length, not the drawn shell's. */
+export const CAR_PITCH = OEDO_STOCK.carLength;
+/** Car door pitch (m): three door pairs per car, spaced equally as an illustration; no door offset is sourced. */
 export const DOOR_PITCH = CAR_PITCH / 3;
 /** Clear width of one platform door opening (m). */
 export const PLATFORM_DOOR_WIDTH = 2.4;
 /** Cars per decorative train. */
-export const TRAIN_CARS = 8;
+export const TRAIN_CARS = OEDO_STOCK.cars;
 
 function makeTrainAudio(tracks: { at: (s: number, off: number) => { x: number; y: number }; trackOff: number; stopS: number; z: number; phase: number; cars: THREE.Group[] }[], headway: number, clock: { value: number }): BuiltStation["trainAudio"] {
   return () => tracks.map((tr) => {
@@ -1726,6 +1733,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           g.add(new THREE.Mesh(track(geo), m));
         };
         const trackOff = TRACK_OFFSET;
+        const railW = 0.07, railOff = (OEDO_STOCK.gauge + railW) / 2; // rail centre from the track centre
         const bed: THREE.BufferGeometry[] = [];
         const rails: THREE.BufferGeometry[] = [];
         const tunnel: THREE.BufferGeometry[] = [];
@@ -1738,7 +1746,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           const ea = Math.max(0, sa - 0.15);
           const eb = Math.min(total, sb + 0.15);
           bed.push(boxAlong(P(at(ea, trackOff), z - 1.2), P(at(eb, trackOff), z - 1.2), 3.4, 0.1));
-          for (const off of [trackOff - 0.72, trackOff + 0.72]) rails.push(boxAlong(P(at(ea, off), z - 1.08), P(at(eb, off), z - 1.08), 0.07, 0.14));
+          for (const off of [trackOff - railOff, trackOff + railOff]) rails.push(boxAlong(P(at(ea, off), z - 1.08), P(at(eb, off), z - 1.08), railW, 0.14));
           // linear-motor reaction plate between the rails (small-profile linear-motor metro)
           rails.push(boxAlong(P(at(ea, trackOff), z - 1.11), P(at(eb, trackOff), z - 1.11), 0.32, 0.03));
           tunnel.push(wallQuad(at(sa, trackOff + 1.75), at(sb, trackOff + 1.75), z - 1.25, z + 3.9));
