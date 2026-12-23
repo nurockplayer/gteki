@@ -4,7 +4,7 @@
 // First-person walk through the offline survey. It draws the inspector's own geometry buffers with its own
 // materials and lens, so the inspector's section, layers and camera stay as they were.
 import {
-  Color, DirectionalLight, DoubleSide, FogExp2, HemisphereLight, Mesh, MeshLambertMaterial, PerspectiveCamera,
+  BoxGeometry, Color, DirectionalLight, DoubleSide, FogExp2, HemisphereLight, InstancedMesh, Mesh, Object3D, MeshLambertMaterial, PerspectiveCamera,
   PointLight, Scene,
 } from "three";
 import { stationGround } from "../../../tools/gis/src/station-ground.ts";
@@ -41,6 +41,8 @@ const CSS = `
 .sv-place p{margin:2px 0 0}
 .sv .sv-exit{flex:none;min-height:44px;padding:0 16px;pointer-events:auto;font-weight:600;color:#fffaf0;
   background:var(--ink);border-radius:4px}
+.sv .sv-stairs{position:absolute;left:50%;transform:translateX(-50%);bottom:25%;background:var(--ink);
+  color:white;min-height:44px;padding:0 20px;border-radius:4px;border-bottom:3px solid var(--amber)}
 .sv-blocked{position:absolute;left:50%;top:62%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);
   margin:0;padding:8px 16px;text-align:center;font-size:14px;font-weight:600;color:#fffaf0;background:rgb(18 63 73/.94);
   border-bottom:3px solid var(--amber);border-radius:4px;pointer-events:none}
@@ -63,10 +65,11 @@ const MARKUP = `
 <div class="sv-look" tabindex="0" role="application" aria-label="一人称の視界。W A S D で移動、左右の矢印キーかドラッグで見回す、Esc で終了"></div>
 <header><div class="sv-place"><h2></h2><p>未検証の地下モデルです。経路案内には使えません。</p></div>
 <button type="button" class="sv-exit">歩行を終了</button></header>
+<button type="button" class="sv-stairs" hidden></button>
 <p class="sv-blocked" role="status"></p>
 <footer><div class="sv-stick" aria-hidden="true"><i>移動</i></div>
 <p><span class="sv-desk">W A S D で移動　ドラッグで見回す　Esc で終了</span><span class="sv-touch">スティックで移動　画面をドラッグして見回す</span></p>
-<p>床の細線は 1 m 間隔の目盛りで、実際の模様ではありません。</p><p class="sv-source"></p></footer>`;
+<p>床の線は 1 m 間隔です。階段の縁取りは表示用です。</p><p class="sv-source"></p></footer>`;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -86,7 +89,37 @@ diffuseColor.rgb *= 1.0 - 0.2 * max(gridLine.x, gridLine.y) * (1.0 - smoothstep(
   return material;
 }
 
-function buildScene(byKind, lamp) {
+// Illustrative metal nosings with a recessed dark grip. The two strips share one
+// draw call and never enter the survey buffers, collision checks or connectivity.
+function stairEdges(analysis) {
+  const steps = analysis.links.flatMap(({ flight }) => {
+    const { treads, run, width } = analysis.flights[flight];
+    const a = treads[0], b = treads.at(-1);
+    const angle = Math.atan2(b[0] - a[0], b[2] - a[2]);
+    return treads.map(center => ({ center, angle, run, width }));
+  });
+  const edges = new InstancedMesh(new BoxGeometry(), new MeshLambertMaterial(), 2 * steps.length);
+  const pose = new Object3D();
+  steps.forEach(({ center, angle, run, width }, i) => {
+    pose.rotation.y = angle;
+    pose.position.fromArray(center);
+    // Leave the riser face exposed even when the surveyed nosing is slightly skewed.
+    pose.translateZ(.06 - run / 2);
+    pose.position.y += .002;
+    pose.scale.set(width - .09, .006, .078);
+    pose.updateMatrix();
+    edges.setMatrixAt(2 * i, pose.matrix);
+    edges.setColorAt(2 * i, new Color("#ded9bf"));
+    pose.position.y += .004;
+    pose.scale.set(width - .12, .003, .044);
+    pose.updateMatrix();
+    edges.setMatrixAt(2 * i + 1, pose.matrix);
+    edges.setColorAt(2 * i + 1, new Color("#43484a"));
+  });
+  return edges;
+}
+
+function buildScene(byKind, lamp, analysis) {
   const scene = new Scene();
   scene.background = new Color(HAZE);
   scene.fog = new FogExp2(HAZE, HAZE_DENSITY);
@@ -103,6 +136,7 @@ function buildScene(byKind, lamp) {
     if (kind === "floor") ruled(material);
     for (const mesh of meshes) scene.add(new Mesh(mesh.geometry, material));
   }
+  if (analysis?.links.length) scene.add(stairEdges(analysis));
   return scene;
 }
 
@@ -122,6 +156,67 @@ export function createWalk({ root, station, byKind, paint, onExit }) {
   const [surface, title, leave, notice, stick, source] =
     [".sv-look", "h2", ".sv-exit", ".sv-blocked", ".sv-stick", ".sv-source"].map((name) => panel.querySelector(name));
   const knob = stick.firstElementChild;
+  const stairs = panel.querySelector(".sv-stairs");
+  let crossing = null;
+
+  // A landing in reach in plan may be behind glass, across a narrow gap or on another storey.
+  function nearby() {
+    let best = .85, choice = null;
+    for (const link of station.analysis?.links ?? []) {
+      for (const end of [link.low, link.high]) {
+        const dx = end[0] - foot[0], dz = end[2] - foot[2];
+        const distance = Math.hypot(dx, dz);
+        if (distance >= best || Math.abs(end[1] - foot[1]) > .25) continue;
+        const at = ground.move(foot, dx, dz);
+        if (!at || Math.abs(at[1] - end[1]) > .001) continue;
+        choice = { link, up: end === link.low };
+        best = distance;
+      }
+    }
+    return choice;
+  }
+
+  function climb() {
+    if (crossing) return;
+    const choice = nearby();
+    if (!choice) return;
+    const { link, up } = choice;
+    // Use the same straight axis as the clearance check, even on mm-rounded treads.
+    const [x, , z] = link.low, dx = link.high[0] - x, dz = link.high[2] - z;
+    const centres = station.analysis.flights[link.flight].treads.map(([tx, ty, tz]) => {
+      const t = ((tx - x) * dx + (tz - z) * dz) / (dx * dx + dz * dz);
+      return [x + dx * t, ty, z + dz * t];
+    });
+    const path = [link.low, ...centres, link.high];
+    if (!up) path.reverse();
+    crossing = { path, approaching: true };
+    blocked = false;
+    surface.focus();
+    wake();
+  }
+
+  // Approach on the current ground first. Follow the checked centreline through each
+  // measured tread at constant speed, ending on the opposite standable landing.
+  function advance(distance) {
+    while (crossing && distance > 0) {
+      const to = crossing.path[0];
+      const delta = to.map((value, i) => value - foot[i]);
+      const length = Math.hypot(...delta);
+      if (distance < length) {
+        const next = foot.map((value, i) => value + delta[i] * distance / length);
+        if (crossing.approaching) {
+          const at = ground.move(foot, next[0] - foot[0], next[2] - foot[2]);
+          if (!at) { crossing = null; blocked = true; return; }
+          foot = at;
+        } else foot = next;
+        return;
+      }
+      foot = crossing.path.shift();
+      crossing.approaching = false;
+      distance -= length;
+      if (!crossing.path.length) crossing = null;
+    }
+  }
   title.textContent = station.title;
   source.textContent = station.credit;
   root.append(panel);
@@ -148,6 +243,9 @@ export function createWalk({ root, station, byKind, paint, onExit }) {
     camera.rotation.set(pitch, yaw, 0);
     camera.updateMatrixWorld();
     lamp.position.copy(camera.position);
+    const choice = !crossing && nearby();
+    stairs.hidden = !choice;
+    if (choice) stairs.textContent = choice.up ? "階段を上る" : "階段を下りる";
     const text = blocked ? "モデル上、この先へは進めません" : "";
     if (notice.textContent !== text) notice.textContent = text;
     document.body.dataset.foot = JSON.stringify(foot);
@@ -185,10 +283,11 @@ export function createWalk({ root, station, byKind, paint, onExit }) {
     yaw += turn * TURN * dt;
     const [right, ahead] = intent();
     const moving = right !== 0 || ahead !== 0;
-    if (!moving) blocked = false;
+    if (crossing) advance(dt * 1.05);
+    else if (!moving) blocked = false;
     else if (dt) blocked = !walk(right, ahead, dt);
     render();
-    if (turn || (moving && !(dt && blocked))) frame = requestAnimationFrame(tick);
+    if (crossing || turn || (moving && !(dt && blocked))) frame = requestAnimationFrame(tick);
     else last = 0;
   }
 
@@ -264,18 +363,20 @@ export function createWalk({ root, station, byKind, paint, onExit }) {
     });
     on(stick, "pointermove", moveStick);
     on(stick, "lostpointercapture", (event) => { if (event.pointerId === thumb) centreStick(); });
+    on(stairs, "click", climb);
     on(leave, "click", exit);
   }
 
-  function enter() {
+  function enter(link) {
     ground ??= stationGround(Object.entries(byKind).flatMap(([kind, meshes]) => meshes.map(({ geometry }) => (
       { kind, positions: geometry.attributes.position.array, indices: geometry.index.array }))));
-    foot = ground.stand(station.walk.spawn);
+    foot = ground.stand(link?.low ?? station.walk.spawn);
     if (!foot) return false;
-    scene ??= buildScene(byKind, lamp);
-    const [dx, dz] = station.walk.direction;
+    scene ??= buildScene(byKind, lamp, station.analysis);
+    crossing = null;
+    const [dx, dz] = link ? [link.high[0] - link.low[0], link.high[2] - link.low[2]] : station.walk.direction;
     yaw = Math.atan2(-dx, -dz);
-    pitch = 0;
+    pitch = link ? -.27 : 0;
     blocked = false;
     panel.hidden = false;
     document.body.dataset.walk = "1";

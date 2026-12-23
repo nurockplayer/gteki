@@ -14,6 +14,8 @@ Isolated TypeScript/ESM package with its own pnpm workspace (Node 26). It acquir
 
 The GLB buffers also feed `tools/gis/src/station-ground.ts` for continuous floor and clearance checks. `tools/gis/src/station-walk.ts` selects a reversible preview start. The offline viewer shares the kernel and connects controls in `apps/web/tools/station-walk.js`. The preview supplies no navigation edges.
 
+The same build detects straight flights in `tools/gis/src/station-stairs.ts`, checks the landings and body corridor in `tools/gis/src/station-links.ts` and samples bidirectional floor connectivity in `tools/gis/src/station-reach.ts`. The report's `walk.analysis` feeds the offline inspector in `apps/web/tools/station-diagnostics.js`. Only checked flights offer a first-person crossing. Findings are model diagnostics, never station routing or accessibility data.
+
 ## Main files and functions
 - `tools/gis/src/cli.ts:44-139` — command switch; S03 cases at 102-115 (s03-nav-graph, route at 106-110, publish at 111-115).
 - `tools/gis/src/common.ts:78-80` — getStoreRoot(): private store location.

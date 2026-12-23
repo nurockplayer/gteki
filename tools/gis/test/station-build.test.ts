@@ -46,6 +46,9 @@ it('publishes only reproducible private packages with provenance and a usable fl
     expect(report).toMatchObject({ inventory: { rooms: 1 }, stats: { floor: 2 }, model: second.model });
     expect(report.walk.entry.clearMetres).toBeGreaterThanOrEqual(2);
     expect(report.walk.entry.spawn[1]).toBeCloseTo(-4);
+    expect(report.walk.analysis).toEqual(second.walk.analysis);
+    expect(report.walk.analysis).toMatchObject({ flights: [], links: [], rejected: [], reach: { components: 1 } });
+    expect(report.walk.analysis.reach.reachable).toBeGreaterThan(0);
     const root = (await new NodeIO().readBinary(glb)).getRoot();
     expect(root.getExtras()).toMatchObject({
       sourceSha256: digest(xml), navigation_use: 'NOT_FOR_ROUTING', geometry_status: 'UNVERIFIED_RAW_CONVERSION',
