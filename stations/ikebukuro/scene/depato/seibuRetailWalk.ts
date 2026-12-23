@@ -24,7 +24,7 @@ interface Look { wood: V3; deep: V3; wall: V3; ceiling: V3; floor: V3; metal: V3
 
 const H = 3.35, L = 18, AISLE = 2.3, SIDE = 7, BACK = SIDE - AISLE, WALL = 0.12;
 /** Past this many triangles, whatever is built next is modelled as coarsely as in the low version. */
-const RICH = 42_000;
+const RICH = 23_000;
 
 /** sRGB hex to the linear values vertex colours use. */
 const hex = (c: number): V3 => {
@@ -204,7 +204,7 @@ function drawWeave(g: CanvasRenderingContext2D, rnd: () => number): void {
 function modeller(T: Three, low: boolean, look: Look, rnd: () => number) {
   const parts = new Map<Name, Part>(), p = new T.Vector3(), n = new T.Vector3();
   let frame = new T.Matrix4(), tris = 0, fronted = false;
-  const coarse = (): boolean => low || tris > RICH;
+  const coarse = (): boolean => low || (look === LOOKS["2F"] && tris > RICH);
 
   function at(x: number, y: number, z: number, yaw: number, fn: () => void, pitch = 0): void {
     const outer = frame;
@@ -310,7 +310,7 @@ function modeller(T: Three, low: boolean, look: Look, rnd: () => number) {
 
   /** Turned profile of [radius, height] pairs; travelling up the outside faces outwards. */
   function lathe(name: Name, x: number, y: number, z: number, profile: Profile, seg: number, tint: V3, lit = true, ao = 1): void {
-    const part = partOf(name), full = !coarse() ? seg : low && fronted ? Math.max(5, Math.round(seg * 0.45)) : Math.max(6, Math.round(seg * 0.6));
+    const part = partOf(name), full = !coarse() ? seg : low ? Math.max(5, Math.round(seg * (fronted ? 0.4 : 0.48))) : Math.max(6, Math.round(seg * 0.6));
     const high = fronted && p.set(x, y, z).applyMatrix4(frame).y > 1.55;
     const wide = Math.max(...profile.map(([r]) => r)), turns = Math.max(1, Math.round((wide * 6.28) / 0.3));
     let run = 0;
@@ -323,8 +323,12 @@ function modeller(T: Three, low: boolean, look: Look, rnd: () => number) {
         vertex(name, part, [x + r0 * c, y + h0, z + r0 * s], nrm, tint, ao, (k / count) * turns * sweep, run, lit);
         vertex(name, part, [x + r1 * c, y + h1, z + r1 * s], nrm, tint, ao, (k / count) * turns * sweep, next, lit);
       }
-      for (let k = 0; k < count; k++) { const a = first + k * 2; part.idx.push(a, a + 3, a + 2, a, a + 1, a + 3); }
-      tris += count * 2;
+      for (let k = 0; k < count; k++) {
+        const a = first + k * 2;
+        if (r0) part.idx.push(a, a + 3, a + 2);
+        if (r1) part.idx.push(a, a + 1, a + 3);
+      }
+      tris += count * (Number(!!r0) + Number(!!r1));
       run = next;
     }
   }
@@ -837,6 +841,16 @@ function setting(k: Kit, x: number, y: number, z: number, yaw: number, i: number
 function crockery(k: Kit, x: number, y: number, w: number, room: number, kind: number): void {
   const tint = POTS[kind % POTS.length]!, z = -0.2;
   const shift = (): V3 => mul(tint, 0.86 + k.rnd() * 0.24);
+  // At the back of a bay the band of glaze and the outline outlast individual rims.
+  if (k.low) {
+    for (const sign of [-1, 0, 1]) {
+      const r = Math.min(.115, w * .14), h = room * (.38 + .15 * ((kind + sign + 1) % 3));
+      k.lathe("plain", x + sign * w * .31, y, z, kind % 2
+        ? [[r * .55, 0], [r, h * .75], [r, h], [0, h * .8]]
+        : [[r * .65, 0], [r * .84, h * .55], [r * .45, h], [0, h]], 8, shift());
+    }
+    return;
+  }
   if (kind % 6 === 0) for (let i = 0; i < 3; i++) bowls(k, x + (i - 1) * w * 0.31, y, z, 0.105, 0.075, detail(k, 2, 4), shift());
   else if (kind % 6 === 1) for (let i = 0; i < 3; i++) plates(k, x + (i - 1) * w * 0.32, y, z, 0.13, detail(k, 3, 5), shift());
   else if (kind % 6 === 2) for (let i = 0; i < 3; i++) teapot(k, x + (i - 1) * w * 0.3, y, z, 0.5 - i * 0.3, shift());
@@ -851,6 +865,13 @@ function plateUpright(k: Kit, x: number, y: number, z: number, r: number, tint: 
 
 function pantry(k: Kit, x: number, y: number, w: number, room: number, kind: number): void {
   const goods = [hex(0xe0c48e), hex(0x6a3d24), hex(0xb9683a), hex(0xefe2c4), hex(0x7d8a4e), hex(0x3b2a20)];
+  if (k.low) {
+    for (const i of [-1, 0, 1]) {
+      const r = w * .115, h = room * (i ? .6 : .78);
+      k.lathe("plain", x + i * w * .3, y, -.18, [[r, 0], [r, h], [r * .75, h * 1.1], [0, h * 1.1]], 8, goods[(i + kind + 1) % goods.length]!);
+    }
+    return;
+  }
   if (kind % 4 === 3) { for (const s of [-1, 1]) basket(k, x + s * w * 0.25, y, -0.2, 0.17, room * 0.62); return; }
   if (kind % 4 === 2) { for (let i = 0; i < 5; i++) k.lathe("plain", x + (i - 2) * w * 0.18, y, -0.18, scaled(BOTTLE, room * 0.82, 0.17), 10, [PINE, hex(0xa8742c), CHAR][i % 3]!); return; }
   const count = kind % 4 ? 4 : 5;
@@ -1035,7 +1056,7 @@ function home(k: Kit): void {
   }
 
   beside(k, -1, 0.7, 6.1, (w) => {
-    onWall(k, 0.42, () => shelves(k, w, 2.5, few ? 4 : 5, 0.4, look.wood, look.deep, (x, y, cw, room, level, bay) => k.front(() => crockery(k, x, y, cw, room, bay * 7 + level * 5))));
+    onWall(k, 0.42, () => shelves(k, w, 2.5, few ? 3 : 5, 0.4, look.wood, look.deep, (x, y, cw, room, level, bay) => k.front(() => crockery(k, x, y, cw, room, bay * 7 + level * 5))));
     for (const x of [-1.35, 1.35]) {
       table(k, x, -0.8, 2.2, 1, 0.78, look.wood, true);
       drape(k, x, 0.78, -0.3, 0.5, 0.94, 0.28, x < 0 ? CLAY : MIST);
@@ -1056,7 +1077,7 @@ function home(k: Kit): void {
 
   beside(k, 1, 0.75, 6.2, (w) => kitchen(k, w));
   beside(k, 1, 6.6, 11.8, (w) => {
-    onWall(k, 0.42, () => shelves(k, w, 2.5, few ? 4 : 5, 0.4, look.deep, look.wood, (x, y, cw, room, level, bay) => k.front(() => pantry(k, x, y, cw, room, bay * 3 + level))));
+    onWall(k, 0.42, () => shelves(k, w, 2.5, few ? 3 : 5, 0.4, look.deep, look.wood, (x, y, cw, room, level, bay) => k.front(() => pantry(k, x, y, cw, room, bay * 3 + level))));
     table(k, 0, -0.95, 3.4, 1.05, 0.8, look.wood, true);
     drape(k, 0, 0.8, -0.425, 0.7, 1, 0.3, RUST);
     for (let i = 0; i < 9; i++) {
@@ -1073,7 +1094,7 @@ function home(k: Kit): void {
   });
   beside(k, 1, 12.2, 17.3, (w) => {
     const bays = Math.round(w / 0.95);
-    onWall(k, 0.42, () => shelves(k, w, 2.5, 5, 0.4, look.wood, look.deep, (x, y, cw, room, level, bay) => linens(k, x, y, cw, room, bay * 2 + level * 3, bay / bays)));
+    onWall(k, 0.42, () => shelves(k, w, 2.5, few ? 3 : 5, 0.4, look.wood, look.deep, (x, y, cw, room, level, bay) => linens(k, x, y, cw, room, bay * 2 + level * 3, bay / bays)));
     // A made day bed, its quilt falling to the floor side.
     k.shadow(-0.5, 0, -1.4, 2.9, 1.8, 0.55);
     k.box("wood", -1.75, 0.75, 0.14, 0.3, -2, -0.8, look.wood, "", 0.55, 0.95);
@@ -1096,6 +1117,7 @@ function home(k: Kit): void {
     for (let i = 0; i < 4; i++) k.box("wood", -1.86 + i * 0.94, -0.96 + i * 0.94, 0.08, 0.68, 0.42, 0.436, look.wood, "bk", 0.7, 1);
     k.box("wood", -1.9, 1.9, 1.34, 1.375, 0.01, 0.26, look.wood, "k", 0.75, 1);
     k.front(() => { for (let i = 0; i < 7; i++) {
+      if (few && i % 2) continue;
       const x = -1.7 + i * 0.56, tint = POTS[(i + e * 2) % POTS.length]!;
       k.lathe("plain", x, 0.72, 0.22, scaled([JAR, VASE, BOTTLE, VASE][(i + e) % 4]!, 0.24 + ((i * 3 + e) % 5) * 0.055, 0.28), 14, tint);
       if ((i + e) % 2) plateUpright(k, x, 1.375, 0.13, 0.14, tint); else bowls(k, x, 1.375, 0.14, 0.095, 0.07, 3, tint);

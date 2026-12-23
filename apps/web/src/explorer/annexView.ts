@@ -13,6 +13,48 @@ type Pose = { x: number; y: number; z: number; pitch: number; yaw: number };
 type Change = (floor: string, going: string, state: "ready" | "ride" | "lift" | "preview" | "error") => void;
 const index = (level: string) => retail.findIndex(l => l === level);
 
+// The two ends of the cutaway are deliberately solid. Add a floor mark to
+// the timber screens so a returning visitor can recognise either terminus.
+function endScreen(level: "B1" | "2F", low: boolean) {
+  const panel = document.createElement("canvas");
+  panel.width = low ? 768 : 1536;
+  panel.height = low ? 512 : 1024;
+  const ctx = panel.getContext("2d")!;
+  ctx.scale(panel.width / 768, panel.height / 512);
+  const upper = level === "2F";
+  const shade = ctx.createLinearGradient(0, 0, 0, 512);
+  shade.addColorStop(0, "#614732");
+  shade.addColorStop(.13, "#f6dfb6");
+  shade.addColorStop(.67, "#caa77f");
+  shade.addColorStop(1, "#7d5a42");
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, 768, 512);
+  for (let i = 0; i < 768; i += 12) {
+    ctx.fillStyle = "rgba(47,26,15,.5)";
+    ctx.fillRect(i, 0, 4, 512);
+    ctx.fillStyle = "rgba(255,245,200,.42)";
+    ctx.fillRect(i + 4, 0, 1, 512);
+  }
+  ctx.shadowBlur = 25;
+  ctx.shadowOffsetY = 8;
+  ctx.shadowColor = "#432716b0";
+  ctx.fillStyle = upper ? "#414c41" : "#504032";
+  ctx.fillRect(174, 95, 420, 284);
+  ctx.shadowColor = "transparent";
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#fef3d9";
+  ctx.font = "500 108px system-ui";
+  ctx.fillText(level, 384, 268);
+  ctx.fillRect(343, 298, 82, 2);
+  ctx.fillStyle = "#533925";
+  ctx.fillRect(0, 492, 768, 20);
+  const map = new T.CanvasTexture(panel);
+  map.colorSpace = T.SRGBColorSpace;
+  const screen = new T.Mesh(new T.PlaneGeometry(upper ? 4.6 : 5.2, 3.35), new T.MeshBasicMaterial({ map }));
+  if (upper) screen.rotation.y = Math.PI;
+  return screen;
+}
+
 function shops(low: boolean) {
   const group = new T.Group(), flights = [seibuFlight(T, low), seibuFlight(T, low)];
   for (const [i, level] of retail.entries()) {
@@ -27,8 +69,8 @@ function shops(low: boolean) {
   }
   // The station and the roof of the retail stack are outside this section.
   for (const [z, y] of [[0, 0], [76, 8.4]] as const) {
-    const cap = new T.Mesh(new T.BoxGeometry(5.2, 3.35, .1), new T.MeshBasicMaterial({ color: 0xbfa989 }));
-    cap.position.set(0, y + 1.675, z + (z ? .05 : -.05));
+    const cap = endScreen(z ? "2F" : "B1", low);
+    cap.position.set(0, y + 1.675, z);
     group.add(cap);
   }
   return { group, flights };
