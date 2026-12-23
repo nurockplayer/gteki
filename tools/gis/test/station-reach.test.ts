@@ -30,8 +30,8 @@ const wall = (x: number, z0: number, z1: number): Part => ({
   indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
 });
 
-const reach = (parts: Part[], spawn: Vec | null, links: { flight: number; low: Vec; high: Vec }[] = []) =>
-  stationReach(parts, stationGround(parts), spawn, links);
+const reach = (parts: Part[], spawn: Vec | null, links: { flight: number; low: Vec; high: Vec }[] = [],
+  batches?: number, probes?: number) => stationReach(parts, stationGround(parts), spawn, links, batches, probes);
 /** Every lattice sample plus the spawn. */
 const all = (cells: number) => ({ samples: cells + 1, components: 1, reachable: cells + 1 });
 
@@ -209,5 +209,32 @@ it.each<[string, Part[]]>([
   ['a narrow floor gap', [tiles(range(5), range(6)), tiles([5.05, 6, 7, 8, 9, 10], range(6))]],
   ['a step', [tiles(range(5), range(6)), tiles([5, 6, 7, 8, 9, 10], range(6), 0.1)]],
 ])('never repairs across %s', (_, parts) => {
-  expect(reach(parts, [2, 0, 3])).toMatchObject({ components: 2, reachable: 31, repairs: [] });
+  const blocked = { components: 2, reachable: 31, repairs: [] };
+  expect(reach(parts, [2, 0, 3])).toMatchObject(blocked);
+  const batched = reach(parts, [2, 0, 3], [], 16, 1);
+  expect(batched).toMatchObject(blocked);
+  expect(batched.repairBatches!.length).toBeGreaterThan(1);
+  expect(batched.repairBatches!.at(-1)).toMatchObject({ merges: 0, remaining: 0 });
+});
+
+it('continues the same repair queue in later batches and searches each pair once', () => {
+  // A 5 cm floor gap parts the medium room from the hall. The small room has a door between the lattice lanes, and
+  // its turn in the queue comes second. A budget of one probe makes every batch a single search.
+  const parts = [
+    tiles([...range(13), 13.05, 14.05, 15.05, 16.05, 17.05, 18.05], range(6), 0, x => x !== 13),
+    wall(3, 0, 2.33), wall(3, 3.02, 6),
+  ];
+  const [one, two, full] = [1, 2, 16].map(batches => reach(parts, null, [], batches, 1));
+  expect(one).toMatchObject({ components: 3, repairs: [], totals: { untriedRepairs: 23 } });
+  expect(two).toMatchObject({ components: 2, repairs: [{ sizes: [18, 60] }], totals: { untriedRepairs: 11 } });
+  expect(two.repairBatches).toMatchObject([
+    { tried: 1, merges: 0, remaining: 23 }, { tried: 1, merges: 1, remaining: 11 },
+  ]);
+  expect(one.repairBatches).toEqual(two.repairBatches!.slice(0, 1));
+  // It stops at the end of the queue, before the sixteenth batch, and never joins the medium room.
+  expect(full.repairBatches!.map(({ remaining }) => remaining)).toEqual([23, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+  replay(parts, full);
+  // A single pass within the default budget agrees down to the probe count: nothing was sampled or searched again.
+  const { repairBatches, ...rest } = full;
+  expect(rest).toEqual(reach(parts, null));
 });

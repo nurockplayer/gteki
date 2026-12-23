@@ -30,7 +30,7 @@ function seeds({ positions: p, indices: ix }: Part) {
 }
 
 /** Search only for a preview spawn. Never infer a route or connectivity between separate patches. */
-export function stationWalk(parts: Part[]) {
+export function stationWalk(parts: Part[], repairBatches?: number) {
   const ground = stationGround(parts);
   const floor = parts.find(part => part.kind === 'floor');
   let entry: Entry | null = null;
@@ -67,6 +67,6 @@ export function stationWalk(parts: Part[]) {
   }
   const flights = stationStairs(parts);
   const { links, rejected } = stationLinks(parts, ground, flights);
-  const reach = stationReach(parts, ground, entry?.spawn ?? null, links);
+  const reach = stationReach(parts, ground, entry?.spawn ?? null, links, repairBatches);
   return { stats: ground.stats, entry, analysis: { flights, links, rejected, reach } };
 }
