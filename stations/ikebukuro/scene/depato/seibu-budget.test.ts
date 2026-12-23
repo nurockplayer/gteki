@@ -10,6 +10,7 @@ import pois from "../../gteki/pois.json";
 import manifest from "../../gteki/station.json";
 import tenants from "../../gteki/tenants.json";
 import { buildDepatoInterior } from "./interior.ts";
+import { seibuLink } from "./seibuLink.ts";
 import { depatoFrontages } from "./layout.ts";
 import { ikebukuroDepatoLayouts, previewBundle } from "./pilot.ts";
 
@@ -117,4 +118,21 @@ it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names
   } finally {
     dispose();
   }
+});
+
+it("ends the two B1 cove lights on the Main side of the Annex sign", () => {
+  const station = parseStationFiles(manifest, graph, pois, tenants);
+  if (!station.ok) throw new Error("Ikebukuro station files failed validation");
+  const ctx = { THREE, bundle: previewBundle(station.bundle), enuToRenderer, quality: "low", previewNext: true } as SceneContext;
+  const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "seibu-ikebukuro")!;
+  const y = plan.height("B1"), link = seibuLink(THREE, y, true);
+  const hall = buildDepatoInterior(ctx, plan, undefined, undefined, undefined, link);
+  try {
+    hall.setAvatar({ x: plan.aisleX, y, z: plan.stair.to + 2 });
+    hall.update(new THREE.PerspectiveCamera());
+    const lamps = hall.root.getObjectByName("retail-lit-B1") as THREE.Mesh;
+    const bounds = new THREE.Box3().setFromObject(lamps);
+    expect(bounds.max.z).toBeGreaterThan(plan.stair.to);
+    expect(bounds.max.z).toBeLessThan(link.door[1] - .17);
+  } finally { hall.dispose(); }
 });

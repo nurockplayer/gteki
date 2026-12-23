@@ -630,7 +630,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }
       }
       }
-      if(squareDoors)for(const side of [-1,1])for(const [from,to] of [[plan.bounds.front+0.5,plan.stair.from],[plan.stair.to,plan.bounds.back-0.5]]){
+      // The south wing extends past the B1 doorway. Stop both cove runs
+      // before the lintel so the Main and Annex signs stay readable.
+      const coveEnd=link && l.floor.level==="B1"?link.door[1]-0.5:plan.bounds.back-0.5;
+      if(squareDoors)for(const side of [-1,1])for(const [from,to] of [[plan.bounds.front+0.5,plan.stair.from],[plan.stair.to,coveEnd]]){
         bays.push(cube(plan.aisleX+side*1.6,l.y+l.clear-0.18,(from!+to!)/2,0.18,0.36,to!-from!));
         lit.push(cube(plan.aisleX+side*1.48,l.y+l.clear-0.13,(from!+to!)/2,0.08,0.05,to!-from!));
       }

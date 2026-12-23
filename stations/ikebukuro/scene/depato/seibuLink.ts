@@ -27,14 +27,14 @@ export function seibuLink(T: typeof THREE, level: number, low: boolean) {
       const parts: [number, number, number, number, number, number, number][] = [
         [5.2,.55,.12,0,3.075,.06,0x51352a],
         [4.34,.08,.24,0,2.85,-.01,0x71503c],
-        [4.34,.018,.25,0,2.818,-.01,0xffda98],
+        [4.32,.018,.25,0,2.818,-.01,0xffda98],
       ];
       for (const side of [-1,1]) {
         parts.push([.6,2.8,.12,side*2.3,1.4,.06,0x574233],
           [.165,2.8,.24,side*2.085,1.4,-.01,0x543a2b],
           [.02,2.8,.25,side*2.02,1.4,-.01,0xe0b97e],
           [.02,2.8,.25,side*2.15,1.4,-.01,0xc69c61],
-          [.17,.16,.26,side*2.09,.08,-.01,0x372c24]);
+          [.17,.16,.27,side*2.09,.08,-.01,0x372c24]);
       }
       const trim = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), parts.length);
       parts.forEach(([w,h,d,a,b,c,color],i) => {
