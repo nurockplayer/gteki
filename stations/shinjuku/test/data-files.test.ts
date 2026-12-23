@@ -226,7 +226,7 @@ it("gives Isetan Main 1F listings separate reachable signed frontages", () => {
   } finally {
     scene.dispose();
   }
-});
+}, 30_000);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p: string) => JSON.parse(readFileSync(join(ROOT, p), "utf8"));

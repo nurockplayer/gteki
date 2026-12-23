@@ -163,6 +163,24 @@
       "retrievedAt": "2026-11-10T12:51:00+09:00",
       "datasetDate": null,
       "notes": "Shop-search JSON read with plain curl 2026-11-10 12:51 JST. Facts only; no images or descriptions reused."
+    },
+    {
+      "id": "isetan-shinjuku-restaurants-2026-12",
+      "title": "ショップ・レストラン検索 | 伊勢丹 新宿店 | 三越伊勢丹店舗情報",
+      "publisher": "株式会社三越伊勢丹ホールディングス",
+      "url": "https://www.mistore.jp/store/shinjuku/restaurant_search.html?genre_search%5B%5D=all&place_search%5B%5D=all",
+      "license": null,
+      "rights": "REFERENCE_ONLY",
+      "usage": "facts-only",
+      "decision": {
+        "url": "https://github.com/nurockplayer/gteki/blob/main/docs/research/use-tiers.md",
+        "date": "2026-11-02"
+      },
+      "attribution": "伊勢丹新宿店 ショップ・レストラン検索 (facts only, UNVERIFIED; not reproduced)",
+      "modified": false,
+      "retrievedAt": "2026-12-24T05:51:59.050+09:00",
+      "datasetDate": null,
+      "notes": "Class: sites allowing private use and quotation (use-tiers.md, OD-35; #522; the 2026-11-02 ruling recorded for isetan-shinjuku-brands-2026-11; registration of this page authorized by the lead 2026-12-24 JST). Facts only: the 16 restaurant names printed for 本館7階 イートパラダイス, with that floor and zone; no wording, images, logos or maps reproduced. Read read-only through ego-lite at 2026-12-23T20:51:59.050Z (2026-12-24 05:51:59 JST); the page prints 検索結果 32件 for the whole store. Record: docs/research/merchants/shinjuku-isetan-restaurants.json."
     }
   ],
   "pois": [
