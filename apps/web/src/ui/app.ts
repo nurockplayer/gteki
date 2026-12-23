@@ -1322,7 +1322,7 @@ export class App {
         this.ui.minimap.setRoute({ points, steps: route.steps }, null);
       }, () => this.endExitWalk(), stop, button => void this.openCentralPicker(button),
       (store, hit) => this.openAtlas(this.ui.atlasEntry, store, hit), origin, next => this.beginExitWalk(true, next),
-      { stops: west, open: button => void this.openWest(button, west) }, this.canPreviewSeibu());
+      { stops: west, open: button => void this.openWest(button, west) }, this.canPreviewSeibu(), seibu ? loaded.bundle : undefined);
     this.exitWalk.open(auto);
     return true;
   }

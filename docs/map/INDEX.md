@@ -13,6 +13,8 @@ Read this first, then open the note for your area, then open exactly the files a
 
 ## Areas
 
+- Seibu Annex floor simulation (2026-12-23 JST) · `apps/web/src/ui/annexVisit.ts`, `apps/web/src/explorer/annexView.ts` · [[depato-interior]]
+
 - Seibu Main B1 → Annex rehearsal · `stations/ikebukuro/scene/depato/seibuLink.ts`, `apps/web/src/ui/centralWalk.ts` · [[depato-interior]]
 - Seibu Annex and former Book Wing (2026-12-23 JST) · `apps/web/src/explorer/seibuInterior.ts`, `apps/web/src/ui/seibuAnnex.ts` · [[depato-interior]]
 

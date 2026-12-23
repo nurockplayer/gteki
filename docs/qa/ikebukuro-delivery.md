@@ -2,6 +2,12 @@
 
 Updated 2026-12-23 JST. Begin at `?station=ikebukuro&next=1&lang=en`. Maintain one playable journey through Central 2 across changes. The standard station and the opt-in illustration have separate access rules.
 
+## Seibu Annex floors · 2026-12-23 JST
+
+At the B1 bookshop choose Explore floors. Hold the walk buttons or W/S, drag to look, ascend to 1F and 2F and descend both flights. Pause and change speed. Try the model lift to 8F, 9F and the parking displays. Open the separate RF view from 9F, return to 9F and go back to B1. Close the simulation and return to the South Passage. Check that the station avatar stayed at the same B1 position. The same simulation opens from Ride floors in the Annex directory viewer. The closed Book Wing has no such control.
+
+[MUJI’s event directions](https://www.muji.com/jp/ja/shop/045649/articles/events-and-areainfo/events/293461) connect 1F to 2F. Its [display notes](https://www.muji.com/jp/ja/shop/045649/articles/mujisupport/interior-advisor/1399421) mention the 2F escalator. [An account of the B1 shop](https://www.ekirip.jp/note/ikebukuro-sanseido-closing-2026) describes descending from MUJI. [Tokyo’s training guide](https://hataraku.metro.tokyo.jp/kyushokusha-kunren/itaku/2024_01rishokusha.pdf#page=21) describes the lift to 9F. The simulation uses the December guide below. It assumes paired flights and a model lift between listed indoor rooms. The layout, dimensions, directions, exact stops, speed, operating status and accessibility are unverified. RF is a separate illustration. Keep all vertical movement out of the station graph.
+
 ## South Passage to Seibu Annex · 2026-12-23 JST
 
 Choose Shopping → Seibu → South Passage. At the station stop choose Preview Seibu Main → Annex. Walk past the food counters, beside the escalators, through the display gallery and into the bookshop. Take over manually in the passage and resume. Return via the same floor to South Passage and Central 2. Check both directions on phone and desktop. The [access diagram, page 2](https://www.tjk.gr.jp/app/uploads/golftirasi.pdf#page=2) supports the connection order. [Sanseido](https://ikebukuro.books-sanseido.co.jp/shop) identifies the B1 bookshop. The simulation represents December 2026. The door location, alignment, length, decoration, hours and accessibility are unverified. No continuation to the closed Book Wing. Do not offer the model under strict hours or step-free requirements.
