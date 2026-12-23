@@ -224,3 +224,93 @@ it('accepts a station.glb with everything its build embedded and refuses the sam
   await expect(shells()).rejects.toThrow(/station\.glb does not embed/);
   expect(await outputs()).toEqual(before);
 }, 60_000);
+
+const [south, middle, north, west, east] = [35.701, 35.7011, 35.7012, 139.7005, 139.7008];
+type Part = [kind: string, face: string];
+/** Eaves at 12 m and a ridge at 20 m over the plot of the hall: seven faces, all facing outwards. */
+const GABLE = ([
+  ['GroundSurface', [[south, west, 3.2], [north, west, 3.2], [north, east, 3.2], [south, east, 3.2]]],
+  ['RoofSurface', [[south, west, 12], [south, east, 12], [middle, east, 20], [middle, west, 20]]],
+  ['RoofSurface', [[north, east, 12], [north, west, 12], [middle, west, 20], [middle, east, 20]]],
+  ['WallSurface', [[south, west, 3.2], [south, east, 3.2], [south, east, 12], [south, west, 12]]],
+  ['WallSurface', [[north, east, 3.2], [north, west, 3.2], [north, west, 12], [north, east, 12]]],
+  ['WallSurface', [[south, east, 3.2], [north, east, 3.2], [north, east, 12], [middle, east, 20], [south, east, 12]]],
+  ['WallSurface', [[north, west, 3.2], [south, west, 3.2], [south, west, 12], [middle, west, 20], [north, west, 12]]],
+] as [string, number[][]][]).map(([kind, ring]): Part => [kind, polygon([ring])]);
+/** The hall with its light well, whose floor and roof have an interior ring. */
+const COURT = hall.map((face, i): Part => [['GroundSurface', 'RoofSurface'][i] ?? 'WallSurface', face]);
+
+const refer = (id: string) => `<g:surfaceMember x:href="#${id}"/>`;
+const declare = (kind: string, id: string, face: string) => `<b:boundedBy><b:${kind}><b:lod2MultiSurface><g:MultiSurface>${
+  face.replace('<g:Polygon>', `<g:Polygon g:id="${id}">`)}</g:MultiSurface></b:lod2MultiSurface></b:${kind}></b:boundedBy>`;
+/** As PLATEAU writes it: the solid holds references only, and the surfaces declare the polygons further on, here in another order. */
+const lod2 = (name: string, parts: Part[]) => lod1(parts.map((_, i) => refer(`${name}_${i}`))).replaceAll('lod1Solid', 'lod2Solid')
+  + parts.map(([kind, face], i) => declare(kind, `${name}_${i}`, face)).reverse().join('');
+/** The same plot as a plain box: what a silent fallback would draw. */
+const PLAIN = lod1(faces([box(south, west, north, east)], 3.2, 18));
+/** Polygons at 60 m that no solid refers to. */
+const UNUSED = ['RoofSurface', 'ClosureSurface', 'BuildingInstallation']
+  .map((kind, i) => declare(kind, `unused_${i}`, polygon([box(south, west, north, east).map(corner => [...corner, 60])]))).join('');
+
+it('draws exactly the faces a LOD2 solid refers to, and LOD1 for an entry without a lod', async () => {
+  const xml = city([
+    building('bldg_gable', PLAIN + lod2('gable', GABLE) + UNUSED), building('bldg_court', PLAIN + lod2('court', COURT)),
+    building('bldg_plain', PLAIN + lod2('plain', GABLE)),
+  ]);
+  const { output } = await stationShells(station, await manifest(
+    await source('detail.gml', xml, ['bldg_gable', 'bldg_court'], { lod: 2 }), await source('detail.gml', xml, ['bldg_plain'])));
+  const glb = await readFile(join(output, 'shells.glb')), shells = JSON.parse(await readFile(join(output, 'shells.json'), 'utf8'));
+  expect(shells.buildings).toEqual([
+    // Five quadrilaterals and two five-sided gable walls; the two capped rings and eight walls of the hall; a plain box.
+    { id: 'bldg_gable', sourceIndex: 0, triangles: 16, lod: 2, faces: 7 },
+    { id: 'bldg_court', sourceIndex: 0, triangles: 32, lod: 2, faces: 10 },
+    { id: 'bldg_plain', sourceIndex: 1, triangles: 12, lod: 1 },
+  ]);
+  const { frame, model } = JSON.parse(await readFile(join(station, 'report.json'), 'utf8'));
+  const provenance = { frame, navigation_use: 'NOT_FOR_ROUTING', geometry_status: 'UNVERIFIED', sources: Array(2).fill({ ...terms, sha256: digest(xml) }) };
+  expect(shells).toMatchObject({ ...provenance, schema: 'gteki.station-shells/1', stationSha256: model.sha256, model: { sha256: digest(glb) } });
+
+  const root = (await new NodeIO().readBinary(glb)).getRoot();
+  expect(root.getExtras()).toEqual(provenance);
+  expect(root.listMeshes().map(mesh => mesh.getName())).toEqual(['bldg_gable', 'bldg_court', 'bldg_plain']);
+  const [gable, court, plain] = root.listMeshes().map(corners);
+  const ends = [0, 1, 2].flatMap(axis => [Math.min(...gable.map(p => p[axis])), Math.max(...gable.map(p => p[axis]))]);
+  [0.0005 * EAST, 0.0008 * EAST, 3.2, 20, -0.0012 * NORTH, -0.001 * NORTH].forEach((value, i) => expect(ends[i]).toBeCloseTo(value, 2));
+  const plot = 0.0002 * NORTH * 0.0003 * EAST, well = 0.0001 * NORTH * 0.00014 * EAST;
+  expect(volume(gable) / (plot * (8.8 + 8 / 2))).toBeCloseTo(1, 3);
+  expect(volume(court) / ((plot - well) * 24.25)).toBeCloseTo(1, 3);
+  expect(volume(plain) / (plot * 14.8)).toBeCloseTo(1, 3);
+}, 60_000);
+
+const DETAIL = lod2('gable', GABLE), WALL = GABLE[3][1], DECLARED = declare('WallSurface', 'gable_3', WALL);
+it.each(Object.entries<[geometry: string, reason: RegExp]>({
+  'the building has LOD1 only': ['', /No LOD2 solid to draw: bldg_one/],
+  'its surfaces have no solid': [DETAIL.replace(/<b:lod2Solid>.*<\/b:lod2Solid>/, ''), /No LOD2 solid to draw: bldg_one/],
+  'the solid lacks a face': [DETAIL.replace(refer('gable_3'), ''), /LOD2 solid is not closed: bldg_one/],
+  'a face is in another file': [DETAIL.replace('"#gable_3"', '"elsewhere.gml#gable_3"'), /LOD2 solid is not closed: bldg_one/],
+  // The seven faces are closed without it, so only the reference itself shows that something is missing.
+  'one more face is in another file': [DETAIL.replace(refer('gable_3'), refer('gable_3') + '<g:surfaceMember x:href="elsewhere.gml#more"/>'), /other files.*bldg_one/],
+  'a target is missing': [DETAIL.replace(DECLARED, ''), /LOD2 solid of bldg_one .*gable_3/],
+  'a target belongs to another building': [DETAIL.replace(refer('gable_3'), refer('other_3')), /LOD2 solid of bldg_one .*other_3/],
+  'a target is a virtual closure': [DETAIL.replace(DECLARED, declare('ClosureSurface', 'gable_3', WALL)), /LOD2 solid of bldg_one .*gable_3/],
+  'a target is a face of another LOD': [DETAIL.replace(DECLARED, DECLARED.replaceAll('lod2', 'lod3')), /LOD2 solid of bldg_one .*gable_3/],
+  'two polygons have the id of a target': [DETAIL + DECLARED, /LOD2 solid of bldg_one .*gable_3/],
+  'the solid holds a face itself': [DETAIL.replace(refer('gable_3'), WALL), /LOD2 solid of bldg_one /],
+  'a target cannot be drawn': [DETAIL.replace(DECLARED, DECLARED.replace(/ [^ ]+ [^ ]+ [^ ]+<\/g:posList>/, '</g:posList>')), /LOD2 solid face cannot be drawn: bldg_one/],
+}))('never falls back to LOD1 or leaves a face out when %s', async (_, [geometry, reason]) => {
+  const before = await outputs();
+  const xml = city([building('bldg_one', PLAIN + geometry), building('bldg_other', PLAIN + lod2('other', GABLE))]);
+  await expect(stationShells(station, await manifest(await source('one.gml', xml, ['bldg_one'], { lod: 2 })))).rejects.toThrow(reason);
+  expect(await outputs()).toEqual(before);
+}, 60_000);
+
+it('takes an explicit lod 1 as the default and refuses any lod but 1 and 2', async () => {
+  const entry = await source('detail.gml', city([building('bldg_gable', PLAIN + lod2('gable', GABLE))]), ['bldg_gable']);
+  const drawn = async (patch: object) => stationShells(station, await manifest({ ...entry, ...patch }));
+  const [unset, one] = [await drawn({}), await drawn({ lod: 1 })];
+  expect(unset.buildings).toEqual([{ id: 'bldg_gable', sourceIndex: 0, triangles: 12, lod: 1 }]);
+  expect({ ...one, output: '' }).toEqual({ ...unset, output: '' });
+  const before = await outputs();
+  for (const lod of [0, 3, '2', null]) await expect(drawn({ lod })).rejects.toThrow(/lod/);
+  expect(await outputs()).toEqual(before);
+}, 60_000);

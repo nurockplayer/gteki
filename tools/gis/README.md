@@ -308,7 +308,7 @@ passage.
 ### Surrounding building outlines
 
 `station-shells` takes chosen buildings from local PLATEAU `bldg` files and writes their LOD1
-solids in the frame of one finished `station-build` output. It downloads nothing.
+solids, or LOD2 on request, in the frame of one finished `station-build` output. It downloads nothing.
 Write a manifest outside Git. It is an array with one entry per extracted `.gml` file (no ZIP):
 
 ```json
@@ -329,6 +329,12 @@ Write a manifest outside Git. It is an array with one entry per extracted `.gml`
 `ids` are the exact `gml:id` values of `bldg:Building` objects, each listed once in the whole
 manifest. The command does not search by name or distance.
 
+Add `"lod": 2` to an entry to draw the detailed LOD2 solids of all its buildings. To mix both,
+list the file in two entries. Each face of a LOD2 solid must be a reference to a roof, wall or
+ground polygon of the same building. Anything else stops the run, as does a building without a
+LOD2 solid: it never falls back to LOD1. Polygons outside the solid, such as installations, are
+not drawn. `shells.json` gives the `lod` of each building and the number of `faces` in a LOD2 solid.
+
 ```sh
 pnpm --dir tools/gis gis station-shells /path/to/station-output /path/outside/repo/shells.json
 node apps/web/tools/station-view-build.mjs /path/to/station-output /path/to/shells-output
@@ -344,8 +350,8 @@ shells directory and leaves the station directory unchanged. **周辺の建物**
 over the overview. They are off at first, while **接続を調べる** is open and during a walk.
 They never enter collision, stair or connectivity checks.
 
-Outlines are `NOT_FOR_ROUTING` and `UNVERIFIED`. They show the extent of a whole building at LOD1,
-not a tenant, door, storey or connection to the station. The digest proves which bytes were read.
+Outlines are `NOT_FOR_ROUTING` and `UNVERIFIED`. They show the outside of a whole building at LOD1
+or LOD2, not a tenant, door, storey or connection to the station. The digest proves which bytes were read.
 `credit`, `source`, `license` and `member` are copied as declared. The tool only checks that the
 two links use HTTPS, so check the rights yourself. Nothing here is added to a public station or route.
 
