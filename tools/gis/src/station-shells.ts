@@ -30,7 +30,7 @@ async function sha256(file: string): Promise<string> {
 }
 
 /** The report, once its model has the recorded digest and its frame is the one station-build writes. */
-async function readStationReport(dir: string): Promise<StationReport> {
+export async function readStationReport(dir: string): Promise<StationReport> {
   const report = await readJson<StationReport>(join(dir, 'report.json'));
   if (report?.schema !== 'gteki.station-build/1' || typeof report.id !== 'string') throw new Error('Not a station-build report: ' + dir);
   safeSourceId(report.id);
