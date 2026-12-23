@@ -7,6 +7,8 @@
 // 1. Two right triangles on one diagonal make a tread rectangle, so every tread is real surface.
 // 2. A tread links to a matching one exactly one depth ahead and one riser up.
 // 3. Maximal chains of links with an even riser are the flights.
+// 4. The source may cut a tread in other ways. Level triangles joined edge to edge into one whole rectangle are cut in
+//    two and go through the same steps. That only appends flights: those of step 3 stay, even inside a longer one.
 
 import type { Part, Vec } from './station-ground.ts';
 
@@ -17,8 +19,9 @@ const MIN_TREADS = 4;
 const MIN_DEPTH = 0.2, MAX_DEPTH = 0.5, MIN_WIDTH = 0.6; // width always exceeds depth, which fixes the uphill axis
 const MIN_RISE = 0.08, MAX_RISE = 0.23;
 const TOL = 0.01; // size and position mismatch, metres; mm-rounded corners need about 3 mm
-const FLAT = 0.005; // height spread within one tread triangle
+const FLAT = 0.005; // height spread within one tread triangle or patch
 const SKEW = 0.03; // sine of the angle error between edges
+const STRAIGHT = 0.002; // distance of a point on a straight side from that side
 const UNDER = 0.5; // a matching flight this close below another is its underside
 const CELL = 0.5;
 
@@ -26,6 +29,7 @@ const CELL = 0.5;
 type Tread = { at: Vec; ux: number; uz: number; width: number; depth: number };
 /** (ux, uz) points uphill. */
 type Step = { from: Tread; to: Tread; rise: number; ux: number; uz: number };
+type Run = { first: Step; treads: Tread[] };
 
 const alike = (a: Tread, b: Tread) => Math.abs(a.width - b.width) <= TOL && Math.abs(a.depth - b.depth) <= TOL &&
   Math.abs(a.ux * b.uz - a.uz * b.ux) <= SKEW;
@@ -96,6 +100,124 @@ function findTreads(parts: Part[]) {
   return index;
 }
 
+/** The first row equal to each row of `n` integers, found with a flat hash table: a station has millions of rows. */
+function firstEqual(rows: Int32Array, n: number) {
+  const first = new Int32Array(rows.length / n), mask = 2 ** Math.ceil(Math.log2(2 * first.length + 1)) - 1;
+  const table = new Int32Array(mask + 1).fill(-1);
+  for (let i = 0; i < first.length; i++) {
+    let slot = 0;
+    for (let k = 0; k < n; k++) {
+      slot = Math.imul(slot ^ rows[n * i + k]!, 0x9e3779b1);
+      slot ^= slot >>> 15;
+    }
+    for (slot &= mask; table[slot]! >= 0; slot = (slot + 1) & mask) {
+      let k = 0;
+      while (k < n && rows[n * table[slot]! + k] === rows[n * i + k]) k++;
+      if (k === n) break;
+    }
+    if (table[slot]! < 0) table[slot] = i;
+    first[i] = table[slot]!;
+  }
+  return first;
+}
+
+/**
+ * The outline, as a ring of vertices, of each patch of three or more level triangles joined edge to edge, unless it has
+ * a hole. Vertices with the same `vertex` entry count as one.
+ */
+function* outlines({ positions: P, indices }: Part, vertex: Int32Array) {
+  const corner = new Int32Array(indices.length); // the vertex where each edge of a level triangle starts
+  let size = 0;
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const a = indices[i]!, b = indices[i + 1]!, c = indices[i + 2]!;
+    const ya = P[3 * a + 1]!, yb = P[3 * b + 1]!, yc = P[3 * c + 1]!;
+    if (!(Math.max(ya, yb, yc) - Math.min(ya, yb, yc) <= FLAT)) continue;
+    corner[size++] = vertex[a]!;
+    corner[size++] = vertex[b]!;
+    corner[size++] = vertex[c]!;
+  }
+  const end = (e: number) => corner[e % 3 === 2 ? e - 2 : e + 1]!;
+
+  // Triangles join across an edge that exactly two of them have. The XOR of its two uses leads from one to the other.
+  const ends = new Int32Array(2 * size);
+  for (let e = 0; e < size; e++) {
+    ends[2 * e] = Math.min(corner[e]!, end(e));
+    ends[2 * e + 1] = Math.max(corner[e]!, end(e));
+  }
+  const edge = firstEqual(ends, 2), uses = new Int32Array(size), both = new Int32Array(size);
+  for (let e = 0; e < size; e++) {
+    uses[edge[e]!]!++;
+    both[edge[e]!]! ^= e;
+  }
+
+  const seen = new Uint8Array(size / 3);
+  for (let t = 0; t < seen.length; t++) {
+    if (seen[t]) continue;
+    seen[t] = 1;
+    const patch = [t], rim: number[] = [];
+    let low = Infinity, high = -Infinity;
+    for (const s of patch) {
+      for (let e = 3 * s; e < 3 * s + 3; e++) {
+        const y = P[3 * corner[e]! + 1]!;
+        low = Math.min(low, y);
+        high = Math.max(high, y);
+        if (uses[edge[e]!] !== 2) { rim.push(e); continue; }
+        const next = Math.floor((both[edge[e]!]! ^ e) / 3);
+        if (!seen[next]) { seen[next] = 1; patch.push(next); }
+      }
+    }
+    if (patch.length < 3 || high - low > FLAT) continue; // two triangles need no other cut
+
+    const beside = new Map<number, number[]>(); // rim vertex -> the rim vertices next to it
+    for (const e of rim) {
+      for (const [a, b] of [[corner[e]!, end(e)], [end(e), corner[e]!]] as const) {
+        const list = beside.get(a);
+        if (list) list.push(b);
+        else beside.set(a, [b]);
+      }
+    }
+    if ([...beside.values()].some((list) => list.length !== 2)) continue; // the rim touches itself
+    const outline: number[] = [];
+    for (let at = corner[rim[0]!]!, from = -1; at !== outline[0];) {
+      outline.push(at);
+      const [a, b] = beside.get(at)!;
+      [from, at] = [at, a === from ? b! : a!];
+    }
+    if (outline.length === beside.size) yield outline; // a hole has a rim of its own
+  }
+}
+
+/** The whole rectangles of a part, each cut in two. Points on their sides, or strips, gave them more triangles. */
+function recut(part: Part): Part {
+  const { kind, positions: P } = part, halves: number[] = [];
+  /** Plan distance from vertex v to the segment a-b. */
+  const off = (v: number, a: number, b: number) => {
+    const ax = P[3 * a]!, az = P[3 * a + 2]!, ux = P[3 * b]! - ax, uz = P[3 * b + 2]! - az;
+    const dx = P[3 * v]! - ax, dz = P[3 * v + 2]! - az;
+    const t = Math.min(1, Math.max(0, (dx * ux + dz * uz) / (ux * ux + uz * uz || 1)));
+    return Math.hypot(dx - t * ux, dz - t * uz);
+  };
+  // Every source polygon has its own vertices. Take each one alone first, as a tread can share an edge with a landing or
+  // with the underside of the next step. Then join polygons at equal positions (+ 0 turns -0 into 0).
+  const own = new Int32Array(P.length / 3).map((_, v) => v);
+  const welded = firstEqual(new Int32Array(P.map((v) => v + 0).buffer), 3);
+  for (const vertex of [own, welded]) for (const outline of outlines(part, vertex)) {
+    const corners = [...outline];
+    for (let n = 0; n !== corners.length;) {
+      n = corners.length;
+      for (let i = n - 1; i >= 0; i--) {
+        if (off(corners[i]!, corners.at(i - 1)!, corners[(i + 1) % corners.length]!) <= STRAIGHT) corners.splice(i, 1);
+      }
+    }
+    if (corners.length !== 4) continue;
+    // Dropping one point after another could straighten a curve, so measure every point against the sides that remain.
+    if (!outline.every((v) => corners.some((a, k) => off(v, a, corners[(k + 1) % 4]!) <= STRAIGHT))) continue;
+    const [a, b, c, d] = corners;
+    halves.push(a!, b!, c!, c!, d!, a!);
+  }
+  return { kind, positions: P, indices: Uint32Array.from(halves) };
+}
+
 /** Whether every tread sits on the evenly spaced line from the first to the last. */
 function even(chain: Tread[]) {
   const a = chain[0]!.at, b = chain.at(-1)!.at, n = chain.length - 1;
@@ -103,10 +225,8 @@ function even(chain: Tread[]) {
     Math.hypot(...at.map((v, k) => v - a[k]! - (b[k]! - a[k]!) * i / n)) <= TOL);
 }
 
-/** Straight flights of at least four matching, touching, evenly rising treads. Each is reported once. */
-export function stationStairs(parts: Part[]): Flight[] {
-  const { treads, near } = findTreads(parts);
-
+/** Straight runs of at least four matching, touching, evenly rising treads. Each is found once. */
+function climbs({ treads, near }: ReturnType<typeof treadIndex>) {
   const up = new Map<Tread, Step[]>(), down = new Map<Tread, Step[]>(), steps: Step[] = [];
   const push = (map: Map<Tread, Step[]>, tread: Tread, step: Step) => {
     const list = map.get(tread);
@@ -129,7 +249,7 @@ export function stationStairs(parts: Part[]): Flight[] {
 
   // A chain starts at a step that continues no other, and always climbs, so none is reversed or repeated.
   const continues = (a: Step, b: Step) => sameWay(a, b) && Math.abs(a.rise - b.rise) <= TOL;
-  const chains: { first: Step; treads: Tread[] }[] = [];
+  const chains: Run[] = [];
   const used = new Map<Tread, Step[]>(); // tread -> first step of each flight through it
   for (const first of steps) {
     if (down.get(first.from)?.some((step) => continues(step, first))) continue;
@@ -149,14 +269,39 @@ export function stationStairs(parts: Part[]): Flight[] {
     const above = over.at[1] - tread.at[1];
     return above > 0 && above < UNDER && used.get(over)?.some((other) => sameWay(other, first));
   });
-  return chains.filter(({ first, treads: chain }) => !chain.every((tread) => covered(tread, first)))
-    .map(({ treads: chain }) => {
-      const a = chain[0]!.at, b = chain.at(-1)!.at, n = chain.length - 1;
-      return {
-        treads: chain.map(({ at }) => at),
-        width: chain.reduce((sum, { width }) => sum + width, 0) / chain.length,
-        run: Math.hypot(b[0] - a[0], b[2] - a[2]) / n,
-        rise: (b[1] - a[1]) / n,
-      };
-    });
+  return chains.filter(({ first, treads: chain }) => !chain.every((tread) => covered(tread, first)));
+}
+
+/** Whether the plan point (x, z) is on a tread, give or take TOL. */
+const holds = ({ at, ux, uz, width, depth }: Tread, x: number, z: number) => {
+  const dx = x - at[0], dz = z - at[2];
+  return Math.abs(dx * ux + dz * uz) <= depth / 2 + TOL && Math.abs(dx * uz - dz * ux) <= width / 2 + TOL;
+};
+
+/** Straight flights of at least four matching, touching, evenly rising treads. Each is reported once. */
+export function stationStairs(parts: Part[]): Flight[] {
+  const halves = findTreads(parts), flights = climbs(halves);
+
+  // Look again with the recut treads. They go in first, because the index keeps the first of two matching treads and two
+  // triangles of a recut one can pass for a slightly smaller tread.
+  const all = findTreads(parts.filter(({ kind }) => kind === 'floor' || kind === 'fitment').map(recut));
+  for (const tread of halves.treads) all.add(tread);
+  // Longest first, as a shorter one can repeat a part of it. Then narrowest: the sections of a divided stair, which may
+  // have a rail between them, go before its whole width.
+  const longest = (a: Run, b: Run) => b.treads.length - a.treads.length || a.treads[0]!.width - b.treads[0]!.width;
+  for (const climb of climbs(all).sort(longest)) {
+    // Skip another width of a listed flight, or its underside: every tread centre is on that flight or just below it.
+    const listed = flights.some(({ first, treads }) => sameWay(first, climb.first) && climb.treads.every(({ at: [x, y, z] }) =>
+      treads.some((tread) => tread.at[1] - y > -TOL && tread.at[1] - y < UNDER && holds(tread, x, z))));
+    if (!listed) flights.push(climb);
+  }
+  return flights.map(({ treads: chain }) => {
+    const a = chain[0]!.at, b = chain.at(-1)!.at, n = chain.length - 1;
+    return {
+      treads: chain.map(({ at }) => at),
+      width: chain.reduce((sum, { width }) => sum + width, 0) / chain.length,
+      run: Math.hypot(b[0] - a[0], b[2] - a[2]) / n,
+      rise: (b[1] - a[1]) / n,
+    };
+  });
 }
