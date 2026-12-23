@@ -132,6 +132,22 @@ describe('stationLinks', () => {
     expectRejected([lower(), ...stairs, upper(), barrier], /^blocked at tread [4-6]$/);
   });
 
+  it('passes an obstacle on the centreline of a broad flight only where two lines side by side are clear', () => {
+    const climb = (...barriers: Range[]) => run(partsOf([lower(), ...steps.map((i) => tread(i, [-2, 2])), upper(),
+      ...barriers.map((z) => across('wall', 1.6, z, [0, 4]))]), [{ ...flightAt(HOME), width: 4 }]);
+    const { links, rejected } = climb([-1.4, 0.8]);
+    expect(rejected).toEqual([]);
+    expect(links).toHaveLength(1);
+    expectAt(links[0].low, [-0.35, 0, 1.25]);
+    expectAt(links[0].high, [END + 0.35, height(STEPS), 1.25]);
+    // A clear centreline stays in use.
+    expectAt(climb([0.5, 2]).links[0].low, [-0.35, 0, 0]);
+    // From side to side, and with a slot that only one line fits.
+    for (const barriers of [[[-2, 2]], [[-1.4, 0.8], [1.5, 2]]] as Range[][]) {
+      expect(climb(...barriers)).toEqual({ links: [], rejected: [{ flight: 0, reason: 'blocked at tread 5' }] });
+    }
+  });
+
   it('rejects a door between the standing point and the first step', () => {
     expectRejected([lower(), ...stairs, upper(), across('door', -0.1, [-0.6, 0.6], [0, 2])], /^blocked at the lower landing$/);
   });
@@ -203,4 +219,65 @@ it('connects two surveyed floors in the generated analysis only when their stair
   expect(blocked.rejected[0].reason).toMatch(/blocked/);
   expect(blocked.reach.components).toBe(2);
   expect(blocked.reach.isolated).toHaveLength(1);
+});
+
+describe('two flights in line', () => {
+  // Four 0.23 m treads, a 2.8 m platform level with the fourth and six 0.3 m treads. No floor lies between them.
+  const DECK = 4 * RISE, TOP = DECK + 6 * RISE, FAR = 0.92 + 2.8;
+  const climb = (x: number, y: number, count: number, depth: number, z: Range = [-0.6, 0.6]) =>
+    Array.from({ length: count }, (_, i) => sheet('fitment', [x + i * depth, x + (i + 1) * depth], z, y + (i + 1) * RISE));
+  const deck = (x: Range, z: Range = [-0.6, 0.6]) => sheet('fitment', x, z, DECK);
+  const first = [lower(), ...climb(0, 0, 4, 0.23)];
+  const second = (x = FAR, z?: Range, floor: Part['kind'] = 'floor') =>
+    [...climb(x, DECK, 6, 0.3, z), sheet(floor, [x + 1.8, x + 4.8], [-2, 2], TOP)];
+
+  it('are one crossing over the measured platform between them', () => {
+    const beam = sheet('ceiling', [1.2, 3.1], [-1, 1], DECK + 1.8);
+    const { analysis } = stationWalk(partsOf([...first, deck([0.92, FAR]), ...second(), beam]));
+    expect(analysis.flights.map(({ treads }) => treads.length)).toEqual([4, 6]);
+    expect(analysis.rejected).toEqual([]);
+    expect(analysis.links).toHaveLength(1);
+    const [{ flight, flights, low, high, landing }] = analysis.links;
+    expect({ flight, flights }).toEqual({ flight: 0, flights: [0, 1] });
+    expectAt(low, [-0.35, 0, 0]);
+    expectAt(landing![0], [0.92 + 0.115, DECK, 0]);
+    expectAt(landing![1], [FAR - 0.15, DECK, 0]);
+    expectAt(high, [FAR + 1.8 + 0.35, TOP, 0]);
+    expect(analysis.reach.components).toBe(1);
+    expect(analysis.reach.links).toEqual([{ flight: 0, low: true, high: true, reachable: true }]);
+  });
+
+  it.each<[string, Quad[]]>([
+    ['a gap in the platform', [deck([0.92, 2.2]), deck([2.3, FAR]), ...second()]],
+    ['a barrier on the platform', [deck([0.92, FAR]), ...second(), across('door', 2.3, [-0.6, 0.6], [DECK, DECK + 2])]],
+    ['a low beam over the platform', [deck([0.92, FAR]), ...second(), sheet('ceiling', [2.2, 2.5], [-1, 1], DECK + 1.7)]],
+    ['no floor at the top', [deck([0.92, FAR]), ...second(FAR, undefined, 'fitment')]],
+    // A 10 mm slit down the middle keeps the detector from finding this step.
+    ['one step the detector missed',
+      [deck([0.92, 1.22], [-0.6, -0.005]), deck([0.92, 1.22], [0.005, 0.6]), ...second(1.22)]],
+    ['a sideways offset', [deck([0.92, FAR]), ...second(FAR, [-0.54, 0.66])]],
+  ])('stay apart with %s', (_, rest) => {
+    const { analysis } = stationWalk(partsOf([...first, ...rest]));
+    expect(analysis.flights).toHaveLength(2);
+    expect(analysis.links).toEqual([]);
+    expect(analysis.rejected).toEqual([
+      { flight: 0, reason: 'no standable floor at the upper end' }, { flight: 1, reason: 'no standable floor at the lower end' },
+    ]);
+  });
+
+  it('stay apart beside the longer flight that a step of two joined halves makes', () => {
+    const analyse = (...step: Quad[]) => stationWalk(partsOf([...first, ...step, ...second(1.22)])).analysis;
+    const { flights, links, rejected } = analyse(deck([0.92, 1.22], [-0.6, 0]), deck([0.92, 1.22], [0, 0.6]));
+    expect(flights.map(({ treads }) => treads.length)).toEqual([4, 6, 7]);
+    // The first two are the flights found without the step. The third is the step and then the upper flight.
+    expect(flights.slice(0, 2)).toEqual(analyse().flights);
+    expectAt(flights[2].treads[0], [0.92 + 0.15, DECK, 0]);
+    expect(flights[2].treads.slice(1)).toEqual(flights[1].treads);
+    expect(links).toEqual([]);
+    expect(rejected).toEqual([
+      { flight: 0, reason: 'no standable floor at the upper end' },
+      { flight: 1, reason: 'no standable floor at the lower end' },
+      { flight: 2, reason: 'no standable floor at the lower end' },
+    ]);
+  });
 });

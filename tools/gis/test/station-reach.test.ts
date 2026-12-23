@@ -217,6 +217,16 @@ it.each<[string, Part[]]>([
   expect(batched.repairBatches!.at(-1)).toMatchObject({ merges: 0, remaining: 0 });
 });
 
+it('never repairs a way that whole sweeps pass but small steps cannot follow', () => {
+  // Beyond the door the long floor falls 1 mm per metre, and a short level floor on top of it ends after 0.4 m.
+  // A sweep from the door passes along the long floor. A body in small steps stays on the short one and is blocked.
+  const long = tiles(range(10), range(6));
+  for (let i = 0; i < long.positions.length; i += 3) long.positions[i + 1] = Math.min(0, 5 - long.positions[i]) / 1000;
+  const parts = [long, tiles([0, 5.4], [0, 6]), wall(5, 0, 2.33), wall(5, 3.02, 6)];
+  expect(stationGround(parts).move([5, 0, 8 / 3], 0.5, -1 / 6)![1]).toBeCloseTo(-0.0005, 6);
+  expect(reach(parts, [8, 0, 3])).toMatchObject({ components: 2, reachable: 31, repairs: [] });
+});
+
 it('continues the same repair queue in later batches and searches each pair once', () => {
   // A 5 cm floor gap parts the medium room from the hall. The small room has a door between the lattice lanes, and
   // its turn in the queue comes second. A budget of one probe makes every batch a single search.

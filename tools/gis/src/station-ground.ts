@@ -324,7 +324,21 @@ export function stationGround(parts: Part[]): {
       if (gap <= error && contains(f, x, z)) { seed = f; error = gap; }
     }
     if (seed < 0) return null;
+    let end = sweepFrom(seed, x, z, ex, ez, length);
+    // Floors that overlap at one height are equally near, and the one found last may end within the step. So before
+    // giving up, start on each of the others. Compare the floors' own heights here, not their distances from y:
+    // a floor above the foot and one as far below it are different levels.
+    const ground = height(seed, x, z);
+    for (let i = start[here]!; !end && i < start[here + 1]!; i++) {
+      const f = floorOf[refs[i]!]!;
+      if (f < 0 || f === seed || Math.abs(height(f, x, z) - ground) > EPS || !contains(f, x, z)) continue;
+      end = sweepFrom(f, x, z, ex, ez, length);
+    }
+    return end;
+  }
 
+  /** The end of the step from x, z to ex, ez for a body standing on the floor seed, or null. */
+  function sweepFrom(seed: number, x: number, z: number, ex: number, ez: number, length: number): Vec | null {
     // Iterating the set also visits the neighbours added on the way.
     const patch = new Set([seed]);
     let grade = 0, ey: number | undefined, open = -1; // open: the edge that stops the flood
