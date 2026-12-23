@@ -71,7 +71,9 @@ describe("station geometry lifetime", () => {
     // 2026-12-16 JST: gate-cabinet.ts replaces four rows of simple boxes: +117,600 B (17,311,646 -> 17,429,246),
     // independently measured +1,680 triangles across both tiers. tachi-run: retired 66679, retained 0, live 128.
     // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column. tachi-run: retired 66744, retained 0, live 128 (previous hash e8fb584a…).
-    expect(result.geometryHash).toBe("2f5d4a56ad1f34b73facfdc0021a27e78857e6b7779069755a05f4cfb0f0bb75");
+    // 2026-12-24 JST: 16.5 m car spacing and 1435 mm rail gauge move train, screen door, door threshold and rail vertices;
+    // bytes and live count stay unchanged (previous hash 2f5d4a56…). scene-digest.json records which materials changed.
+    expect(result.geometryHash).toBe("f531f3813e36bc4086e39452dfec8764a155d9e630b9428f06dd0fe587bf8b15");
   }, 60_000);
 
   // #968: no closure defined inside assembleScene is reachable from the returned scene, so its scope (the
