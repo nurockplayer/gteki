@@ -103,13 +103,14 @@ function stairEdges(analysis) {
   steps.forEach(({ center, angle, run, width }, i) => {
     pose.rotation.y = angle;
     pose.position.fromArray(center);
-    pose.translateZ(.037 - run / 2);
-    pose.position.y -= .008;
-    pose.scale.set(width - .09, .025, .078);
+    // Leave the riser face exposed even when the surveyed nosing is slightly skewed.
+    pose.translateZ(.06 - run / 2);
+    pose.position.y += .002;
+    pose.scale.set(width - .09, .006, .078);
     pose.updateMatrix();
     edges.setMatrixAt(2 * i, pose.matrix);
     edges.setColorAt(2 * i, new Color("#ded9bf"));
-    pose.position.y += .014;
+    pose.position.y += .004;
     pose.scale.set(width - .12, .003, .044);
     pose.updateMatrix();
     edges.setMatrixAt(2 * i + 1, pose.matrix);

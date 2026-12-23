@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createWalk } from "../apps/web/tools/station-walk.js";
 import { diagnostics } from "../apps/web/tools/station-diagnostics.js";
 import { stationWalk } from "./gis/src/station-walk.ts";
 
-const { BufferGeometry, Float32BufferAttribute, Mesh } = createRequire(new URL("../apps/web/package.json", import.meta.url))("three");
+const { BufferGeometry, Float32BufferAttribute, Mesh } = createRequire(resolve("apps/web/package.json"))("three");
 
 it("inspects a broken passage separately and walks a generated stair up and down without jumps", () => {
   // Two floors, six steps and a third floor separated by an unsupported gap.
