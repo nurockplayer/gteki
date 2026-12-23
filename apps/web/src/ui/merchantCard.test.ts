@@ -74,6 +74,24 @@ describe("merchant brands by printed floor", () => {
     }
   });
 
+  it("dates a floor with every distinct day its listings were checked, oldest first", () => {
+    const card = (lang: "ja" | "en", ...dates: string[]) => {
+      const rows = dates.map((checkedDate, i) => {
+        const row = tenant(`Shop ${i}`, "本館7階");
+        return { ...row, evidence: { ...row.evidence, checkedDate } };
+      });
+      const model = merchantCardModel(shop(), [source], lang, null, rows);
+      return { date: model.floors[0]!.checkedDate, text: merchantCardEl(model, strings(lang), [source], lang).querySelector(".merchant-floor-source")?.textContent };
+    };
+    for (const lang of ["ja", "en"] as const) {
+      const titled = `${strings(lang).merchant.source}: ${source.title}`;
+      for (const order of [["2026-11-02", "2026-12-24", "2026-11-02"], ["2026-12-24", "2026-11-02"]])
+        expect(card(lang, ...order)).toEqual({ date: "2026-11-02, 2026-12-24", text: `${titled} · ${strings(lang).tenantAsOf("2026-11-02, 2026-12-24")}` });
+      expect(card(lang, "2026-11-02", "2026-11-02")).toEqual({ date: "2026-11-02", text: `${titled} · ${strings(lang).tenantAsOf("2026-11-02")}` });
+      expect(card(lang, "")).toEqual({ date: null, text: titled });
+    }
+  });
+
   it("normalizes name searches, opens only matching floors and restores every floor on clearing", () => {
     const card = merchantCardEl(model(), strings("ja"), [source], "ja");
     const floors = [...card.querySelectorAll<HTMLDetailsElement>(".merchant-floor")];
