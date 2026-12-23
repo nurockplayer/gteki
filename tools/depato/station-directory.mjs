@@ -11,6 +11,14 @@
 // relative to the manifest, and sourceTier is "S" or "P". The output is a new folder outside Git
 // with index.html (standalone, no network) and directory.json. Station data is never changed.
 //
+// Each file lists one verified building, because all of its rows go to the entry's building. Split a
+// table that covers several buildings first, into one TSV and one entry per building. Two depato-tenants
+// tables need this, by the marks import-tenants.mjs reads:
+//   ikebukuro-parco.tsv       PARCO guide rows with ft=type2 are P'PARCO, its other rows PARCO main
+//   takashimaya-shinjuku.tsv  floors starting with "南館 " are the south building, the others the main one
+// Either pair in one building stops the run, and so does one TSV, under any path or link, listed for two
+// buildings. Nothing else in a row is read as a building, so no other mix or wrong buildingId is noticed.
+//
 // A record is one name_ja on one floor_label of one building, exactly as the guide writes them.
 // Repeated rows become one record with every source, read date, Latin name and category. The same
 // name on another floor or in another building stays separate. Rows marked [kind=brand] are left out
@@ -22,12 +30,16 @@
 // upgraded to https.
 //
 // Every problem is listed as file:line and stops the run before anything is written.
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const HEADER = "floor_label\tname_ja\tname_latin\tcategory\tzone_text\tsource_url\tfetched_jst";
 const NOTICE = "只供本機私人查閱，請勿公開。店名、樓層與分類照各館公布的網頁抄錄，未經現場查證，來源與讀取日列在每筆紀錄下。"
   + "紀錄不表示店面位置、門口、路線或營業狀況。建物 ID 指來源建物外殼，不是店面位置。不可用於導航（NOT_FOR_ROUTING）。";
+
+const USAGE = `usage: node tools/depato/station-directory.mjs <manifest.json> <new-output-dir>
+Each file in the manifest must list one verified building. Split a table that covers several buildings into one TSV per building first.`;
+const SPLIT = "Split by verified building, with one TSV and one manifest building for each";
 
 const filled = value => typeof value === "string" && value.trim() !== "";
 
@@ -67,7 +79,7 @@ function readListing(path, file, problems) {
     if (!floor_label || !name_ja) return reject("floor_label and name_ja must be filled");
     if (!isSource(source_url)) return reject("source_url must be a complete http or https address without a sign-in");
     if (!fetched_jst) return reject(`fetched_jst must be a JST date, found "${fetched}"`);
-    return [{ floor_label, name_ja, name_latin, category: category.replace("[kind=shop]", "").trim(), source_url, fetched_jst }];
+    return [{ at: `${file}:${index + 2}`, floor_label, name_ja, name_latin, category: category.replace("[kind=shop]", "").trim(), source_url, fetched_jst }];
   });
 }
 
@@ -77,6 +89,13 @@ function readDirectory(manifestPath) {
   const problems = [];
   const stores = new Map();
   const records = new Map();
+  const files = new Map();
+  const claims = new Map();
+  /** Notes the first row that puts each named part of a two-building table in one manifest building. */
+  const claim = (building, part, at) => {
+    if (!claims.has(building)) claims.set(building, new Map());
+    if (!claims.get(building).has(part)) claims.get(building).set(part, at);
+  };
   for (const [index, entry] of manifest.entries()) {
     const { station, store, buildingId, file, sourceTier } = entry ?? {};
     if (![station, store, file].every(filled) || (buildingId !== null && !filled(buildingId)) || !["S", "P"].includes(sourceTier)) {
@@ -84,9 +103,26 @@ function readDirectory(manifestPath) {
       continue;
     }
     const building = JSON.stringify([station, store, buildingId]);
+    const path = join(dirname(manifestPath), file);
+    if (existsSync(path)) {
+      // Device and inode name the file itself, so links and other spellings of its path are the same TSV.
+      const { dev, ino } = statSync(path, { bigint: true });
+      const first = files.get(`${dev}:${ino}`) ?? { index, building };
+      files.set(`${dev}:${ino}`, first);
+      if (first.building !== building) {
+        problems.push(`manifest[${index}]: ${file} is the same file as in manifest[${first.index}], listed there for another station, store or building. ${SPLIT}`);
+        continue;
+      }
+    }
     if (!stores.has(building)) stores.set(building, { station, store, buildingId, records: 0 });
-    for (const row of readListing(join(dirname(manifestPath), file), file, problems)) {
-      const { floor_label, name_ja, name_latin, category, source_url, fetched_jst } = row;
+    for (const row of readListing(path, file, problems)) {
+      const { at, floor_label, name_ja, name_latin, category, source_url, fetched_jst } = row;
+      const { hostname, searchParams } = new URL(source_url);
+      if (hostname === "ikebukuro.parco.jp") {
+        // PARCO main and P'PARCO are separate recorded shells, so they never share a buildingId, whatever the store name.
+        claim(`PARCO ${buildingId ?? building}`, searchParams.get("ft") === "type2" ? "P'PARCO (ft=type2)" : "PARCO main (not ft=type2)", at);
+      }
+      claim(building, floor_label.startsWith("南館 ") ? "on a 南館 floor" : "on a floor outside 南館", at);
       const key = JSON.stringify([building, floor_label, name_ja]);
       if (!records.has(key)) {
         records.set(key, { station, store, buildingId, floor_label, name_ja, latin_names: [], categories: [], sources: [] });
@@ -99,6 +135,9 @@ function readDirectory(manifestPath) {
         sources.push({ source_url, fetched_jst, sourceTier });
       }
     }
+  }
+  for (const [[part, at], other] of [...claims.values()].map(parts => [...parts])) {
+    if (other) problems.push(`${other[1]}: this row is ${other[0]}, but ${at} in the same building is ${part}. ${SPLIT}`);
   }
   if (problems.length) throw new Error(`nothing was written, problems found: ${problems.length}\n${problems.join("\n")}`);
   return { navigation_use: "NOT_FOR_ROUTING", notice: NOTICE, stores: [...stores.values()], records: [...records.values()] };
@@ -232,7 +271,7 @@ dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .125rem .75
 `;
 
 function main([manifestPath, target, ...rest]) {
-  if (!target || rest.length) throw new Error("usage: node tools/depato/station-directory.mjs <manifest.json> <new-output-dir>");
+  if (!target || rest.length) throw new Error(USAGE);
   const out = resolve(target);
   if (existsSync(out)) throw new Error(`output folder already exists: ${out}`);
   for (let folder = realpathSync(dirname(out)); ; folder = dirname(folder)) {
