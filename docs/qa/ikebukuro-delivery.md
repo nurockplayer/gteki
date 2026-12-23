@@ -2,6 +2,10 @@
 
 Updated 2026-12-23 JST. Begin at `?station=ikebukuro&next=1&lang=en`. Maintain one playable journey through Central 2 across changes. The standard station and the opt-in illustration have separate access rules.
 
+## South Passage to Seibu Annex · 2026-12-23 JST
+
+Choose Shopping → Seibu → South Passage. At the station stop choose Preview Seibu Main → Annex. Walk past the food counters, beside the escalators, through the display gallery and into the bookshop. Take over manually in the passage and resume. Return via the same floor to South Passage and Central 2. Check both directions on phone and desktop. The [access diagram, page 2](https://www.tjk.gr.jp/app/uploads/golftirasi.pdf#page=2) supports the connection order. [Sanseido](https://ikebukuro.books-sanseido.co.jp/shop) identifies the B1 bookshop. The simulation represents December 2026. The door location, alignment, length, decoration, hours and accessibility are unverified. No continuation to the closed Book Wing. Do not offer the model under strict hours or step-free requirements.
+
 ## Apple Road and department stores · 2026-12-23 JST
 
 Check the [Seibu annex and book wing guide](https://www.sogo-seibu.jp/ikebukuro/floor-guide/annex-bookstore) (read 2026-12-23 JST). The [Sanseido notice](https://ikebukuro.books-sanseido.co.jp/news/7510) takes precedence over the older directory. The Book Wing closed on 4 October 2026, with 31 December 2026 announced as the final day for the remaining Annex bookshop. Search 書籍館 and open the 1F archive. Page down to B1, switch to Detail, close and open Annex on the same 1F row. Confirm the independent sequence B2, B1, 1F–6F, 8F, 9F, RF. No 7F is listed. The illustration covers representative uses. Aisles, furnishings, cars, views and exact locations are unverified. Verify both desktop and phone in English and Japanese. Try DOJINDO-PHARMACY or TAX REFUND COUNTER on 2F and IKEBUKURO COMMUNITY COLLEGE on 8F. These directory rows must not open a main-building model or borrow its route. The guide establishes the floor only.

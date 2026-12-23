@@ -1085,7 +1085,9 @@ jrWalkGates	const	apps/web/src/ui/centralWalk.ts
 planAquarium	function	apps/web/src/ui/centralWalk.ts
 planCentralWalk	function	apps/web/src/ui/centralWalk.ts
 planPassage	function	apps/web/src/ui/centralWalk.ts
+planSeibuWalk	function	apps/web/src/ui/centralWalk.ts
 planSunshineWalk	function	apps/web/src/ui/centralWalk.ts
+seibuAnnex	const	apps/web/src/ui/centralWalk.ts
 sunshineAquarium	const	apps/web/src/ui/centralWalk.ts
 sunshineBridge	const	apps/web/src/ui/centralWalk.ts
 sunshineEntry	const	apps/web/src/ui/centralWalk.ts
@@ -2009,6 +2011,14 @@ buildSeibuPatisserie	function	stations/ikebukuro/scene/depato/seibu-patisserie.t
 clearCaseBlocks	function	stations/ikebukuro/scene/depato/seibu-patisserie.ts
 patisserieBatch	function	stations/ikebukuro/scene/depato/seibu-patisserie.ts
 patisserieSet	function	stations/ikebukuro/scene/depato/seibu-patisserie.ts
+seibuArrival	function	stations/ikebukuro/scene/depato/seibuArrival.ts
+seibuLink	function	stations/ikebukuro/scene/depato/seibuLink.ts
+alongLink	function	stations/ikebukuro/scene/depato/seibuLinkPlan.ts
+hallDepth	const	stations/ikebukuro/scene/depato/seibuLinkPlan.ts
+linkDoor	const	stations/ikebukuro/scene/depato/seibuLinkPlan.ts
+linkYaw	const	stations/ikebukuro/scene/depato/seibuLinkPlan.ts
+passageLength	const	stations/ikebukuro/scene/depato/seibuLinkPlan.ts
+seibuPassage	function	stations/ikebukuro/scene/depato/seibuPassage.ts
 buildTenantSigns	function	stations/ikebukuro/scene/depato/tenant-signs.ts
 tobuArrivalBays	function	stations/ikebukuro/scene/depato/tobu-arrival.ts
 tobuArrivalTreatment	const	stations/ikebukuro/scene/depato/tobu-arrival.ts

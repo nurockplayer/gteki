@@ -10,7 +10,7 @@ import tenants from "../../../../stations/ikebukuro/gteki/tenants.json";
 import { navmeshPaths, previewBundle } from "../../../../stations/ikebukuro/gteki/scene.ts";
 import { ikebukuroTrips } from "./ikebukuroTrips.ts";
 import { centralJunctions } from "./centralJunctions.ts";
-import { centralHalls, jrWalkGates, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineBridge, sunshineEntry, sunshineWest } from "./centralWalk.ts";
+import { centralHalls, jrWalkGates, planAquarium, planSeibuWalk, planCentralWalk, planPassage, planSunshineWalk, sunshineBridge, sunshineEntry, sunshineWest } from "./centralWalk.ts";
 import { passageMap } from "../../../../stations/ikebukuro/scene/sunshine-passage-plan.ts";
 import { currentFloorId } from "./minimapGeometry.ts";
 import { canGuideListing, findTenants, rowTitle } from "./storeAtlasPanel.ts";
@@ -456,4 +456,23 @@ it("keeps the Aquarium rehearsal on opposite escalators, the dedicated 1F car an
   }
   expect(bundle.nodes.some(n=>n.id==="aquarium-entrance")).toBe(false);
   expect(currentFloorId(passageMap(bundle),79.6,795,-40)).toMatch(/-10F-floor$/);
+});
+
+it("joins South Passage to the Seibu Annex only in a reversible B1 simulation", () => {
+  const to = planSeibuWalk(bundle, profile, false, scene);
+  const back = planSeibuWalk(bundle, profile, true, scene);
+  const at = plan("south-passage")!.points.at(-1)!;
+  expect(to?.points[0]).toMatchObject({x:at.x, y:at.y, z:at.z});
+  expect(to?.points.at(-1)?.y).toBeLessThan(-220);
+  expect(to?.route.synthetic).toBe(true);
+  expect(back?.route.nodeIds).toEqual(to!.route.nodeIds.slice().reverse());
+  expect(bundle.nodes.some(n => n.id === to!.route.nodeIds.at(-1))).toBe(false);
+  for (const reverse of [false,true]) {
+    expect(planSeibuWalk(base, profile, reverse, scene)).toBeNull();
+    expect(planSeibuWalk(bundle, {...profile, stepFree:true}, reverse, scene)).toBeNull();
+    expect(planSeibuWalk(bundle, {...profile, hours:"require_known"}, reverse, scene)).toBeNull();
+    expect(planSeibuWalk(bundle, {...profile, extraClosedEdgeIds:[to!.route.steps[0]!.edgeId]}, reverse, scene)).toBeNull();
+    expect(planSeibuWalk(bundle, profile, reverse, {previewWalkLeg:()=>null})).toBeNull();
+    expect(planSeibuWalk(bundle, profile, reverse, {previewWalkLeg:(_,path)=>path.map(p=>({...p,z:32.2}))})).toBeNull();
+  }
 });

@@ -4,7 +4,7 @@ import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Box3, Vector3 } from "three";
-import { centralStart, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
+import { centralStart, planSeibuWalk, seibuAnnex, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
 import { westStops } from "./centralWest.ts";
 import { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
@@ -1250,6 +1250,11 @@ export class App {
     this.updateUrl();
   }
 
+  private canPreviewSeibu() {
+    const { stepFree, strictHours } = this.s.profile;
+    return this.explorer.previewNext && !stepFree && !strictHours;
+  }
+
   private async openCentralPicker(button: HTMLButtonElement, line?: CentralStop["transfer"]): Promise<void> {
     const station = this.s.loaded, walk = this.exitWalk, lang = this.s.lang;
     if (!station || station.key !== "ikebukuro" || !this.stationReady || button.disabled) return;
@@ -1262,7 +1267,7 @@ export class App {
       const { centralPicker } = await import("./centralPicker.ts");
       await centralPicker(this.root, station.baseBundle ?? station.bundle, station.bundle, lang, current,
         stop => this.beginExitWalk(true, stop), (id, hit) => this.openAtlas(this.ui.atlasEntry, id, hit),
-        stop => current() ? this.centralMeters(stop, origin) : null, origin, line);
+        stop => current() ? this.centralMeters(stop, origin) : null, origin, line, this.canPreviewSeibu());
     } catch (error) {
       if (current()) {
         console.warn("Station directory unavailable", error);
@@ -1278,6 +1283,8 @@ export class App {
     const { loaded, router } = this.s;
     const origin = this.exitWalk?.location;
     if (!loaded || loaded.key !== "ikebukuro" || !router || !(this.coldOpen || origin) || !this.stationReady) return false;
+    const seibu = stop === seibuAnnex;
+    if (seibu && (!this.canPreviewSeibu() || origin?.poiId !== "south-passage")) return false;
     const to35 = origin === sunshineEntry && stop?.poiId === "exit-35";
     const toEntry = origin === sunshineBridge && stop === sunshineEntry;
     const toBridge = origin === sunshineWest && stop === sunshineBridge;
@@ -1295,13 +1302,14 @@ export class App {
     } else if (passage || toEntry) {
       if (origin !== sunshineBridge) return false;
     } else if (street && (shops || to35 ? origin !== sunshineEntry : origin?.poiId !== "exit-35")) return false;
-    const plan = (back: boolean) => aquarium ? planAquarium(loaded.bundle, this.profile(), back, this.explorer)
+    const plan = (back: boolean) => seibu ? planSeibuWalk(loaded.bundle, this.profile(), back, this.explorer)
+      : aquarium ? planAquarium(loaded.bundle, this.profile(), back, this.explorer)
       : passage ? planPassage(loaded.bundle, router, this.profile(), back !== (toBridge || toWest), this.explorer, mall)
       : street ? planSunshineWalk(loaded.bundle, router, this.profile(), back !== (to35 || toEntry), this.explorer, shops ? "shops" : "fiveway")
       : planCentralWalk(loaded.bundle, router, this.profile(), stop?.poiId ?? "exit-35", back, this.explorer, origin?.poiId);
     const leg = plan(false);
     if (!leg || (stop && !plan(true))) {
-      if (!stop || street || stop === centralStart) this.toast(this.s.lang === "ja" ? "この条件では案内できません" : "No verified route with these settings", 4200);
+      if (!stop || seibu || street || stop === centralStart) this.toast(this.s.lang === "ja" ? "この条件では案内できません" : "No verified route with these settings", 4200);
       return false;
     }
     this.endExitWalk();
@@ -1314,7 +1322,7 @@ export class App {
         this.ui.minimap.setRoute({ points, steps: route.steps }, null);
       }, () => this.endExitWalk(), stop, button => void this.openCentralPicker(button),
       (store, hit) => this.openAtlas(this.ui.atlasEntry, store, hit), origin, next => this.beginExitWalk(true, next),
-      { stops: west, open: button => void this.openWest(button, west) });
+      { stops: west, open: button => void this.openWest(button, west) }, this.canPreviewSeibu());
     this.exitWalk.open(auto);
     return true;
   }

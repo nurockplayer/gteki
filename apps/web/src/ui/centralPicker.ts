@@ -23,7 +23,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "
 
 export async function centralPicker(root: HTMLElement, base: StationBundle, live: StationBundle, lang: Lang,
   current: () => boolean, take: (stop: CentralStop) => boolean, directory: (id: string, hit?: TenantHit) => void,
-  tripMeters: (stop: CentralStop) => number | null, origin: CentralStop = centralStart, line?: CentralStop["transfer"]) {
+  tripMeters: (stop: CentralStop) => number | null, origin: CentralStop = centralStart, line?: CentralStop["transfer"], seibuPreview = false) {
   const { lines, stores, exits, isp } = await ikebukuroTrips(base, live);
   if (!current()) return;
   const arcades = centralArcades(base);
@@ -317,6 +317,14 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
         d.append(open, el("p", "", approaches.length
           ? t("案内は出口・改札まで。店舗入口ではありません。", "Guidance ends at the exit or gate. Follow signs to the store.")
           : t("店舗までの経路は未確認です。", "Store access has not been verified.")));
+        if (seibuPreview && id === "seibu-ikebukuro") {
+          const south = centralHalls(base, live).find(s => s.poiId === "south-passage");
+          if (south) {
+            const link = walk(south);
+            if (!link.disabled) link.textContent = t("南通路へ · 到着後に本館〜別館を体験 →", "South Passage · then preview Seibu Annex →");
+            d.append(link);
+          }
+        }
         for (const a of approaches) d.append(walk({ ...a, store: { name, id } }));
       }
       if (arcades.length) list.append(arcadeBrowser(arcades, lang));
