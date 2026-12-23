@@ -1,0 +1,10 @@
+{
+  "id": "tokyo",
+  "title": "東京駅周辺",
+  "origin": { "lat": 35.6756, "lon": 139.7749 },
+  "sha256": "afe15ade573e2b62917f70081540f04db24fb61c49bbc6dad60d27bdf4da5211",
+  "member": "udx/ubld/53394611_ubld_6697_op.gml",
+  "source": "https://www.geospatial.jp/ckan/dataset/plateau-uc23-05",
+  "license": "https://www.mlit.go.jp/plateau/site-policy/",
+  "credit": "国土交通省 Project PLATEAU · UC23-05 東京駅周辺地下街の3D都市モデル（2023年度）を加工 · 実証用サンプル"
+}

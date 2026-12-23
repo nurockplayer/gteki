@@ -1,12 +1,16 @@
 ---
 area: gis
 owner: gteki-fa
-updated: 2026-10-26 JST
+updated: 2026-12-23 JST
 ---
 # GIS data factory (tools/gis)
 
 ## What it does
 Isolated TypeScript/ESM package with its own pnpm workspace (Node 26). It acquires bounded public sources, inspects them, and converts them into private outputs: station-frame GLBs, candidate graphs, and public receipts under docs/gis. Every normalized object is UNVERIFIED; candidate graphs are `routable: false`. Nothing it produces reaches stations/** today: the app reads only the station JSON (station.json, graph.json, pois.json under stations/<id>/gteki), which GIS reads read-only and hashes. Entry point is `pnpm gis` (tools/gis/src/cli.ts). The private store is outside the repo (env GTEKI_GIS_STORE, default under the home directory).
+
+## Private underground models
+
+`station-build` uses pinned profiles in `tools/gis/sources/stations/`. The CLI passes a local GML or ZIP to `tools/gis/src/station-build.ts`. The streaming reader (`station-reader.ts`) sends closed ENU rings to the GLB writer (`station-mesh.ts`). The optional viewer is bundled by `apps/web/tools/station-view-build.mjs` from `station-view.js`. Artifacts stay outside the repository. See `tools/gis/README.md` for inputs and limits.
 
 ## Main files and functions
 - `tools/gis/src/cli.ts:44-139` — command switch; S03 cases at 102-115 (s03-nav-graph, route at 106-110, publish at 111-115).

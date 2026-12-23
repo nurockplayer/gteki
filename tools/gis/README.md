@@ -4,6 +4,50 @@ An isolated TypeScript/ESM package for acquiring, inspecting and converting the 
 
 Every normalized object is **UNVERIFIED**. Candidate graphs have `routable: false`; GLBs have `navigation_use: NOT_FOR_ROUTING` and `geometry_status: UNVERIFIED_RAW_CONVERSION`. File inspection, codelist labels and successful conversion do not establish public access, current conditions, floor alignment, accessibility or a passenger route. Source-native floor labels remain separate, and missing heights are never derived from a floor name.
 
+## Generate a private 3D station model
+
+From the repository root, install the GIS dependencies below. Install with
+`pnpm install --frozen-lockfile` at the root as well if you want the optional offline viewer.
+Give the factory a profile and a local source file. It never downloads data or registers a station.
+
+```sh
+pnpm --dir tools/gis gis station-build sources/stations/tokyo.json "$HOME/Downloads/13101_chiyoda-ku_ubld-mlit_2023_citygml_1_op.zip" --viewer
+```
+
+The profile's `member` selects the exact ZIP entry. The SHA-256 pins the **extracted GML**,
+so an already extracted file also works. Use the individual GML for large municipal
+archives. The ZIP reader checks all paths and enforces 512 MiB per entry and total.
+Keep inputs and outputs outside Git.
+
+| Profile in `tools/gis/sources/stations/` | Input | Scope |
+| --- | --- | --- |
+| `tokyo.json` | [UC23-05 sample ZIP](https://assets.cms.plateau.reearth.io/assets/f9/3d8356-9c45-4096-96b5-b52b02a166a4/13101_chiyoda-ku_ubld-mlit_2023_citygml_1_op.zip) | Tokyo Station area, including surrounding underground spaces and provisional features |
+| `shinjuku.json` | [Shinjuku member](../../stations/shinjuku/sources/underground-section.md) | Underground structures from the 2025 release |
+| `ikebukuro.json` | [Toshima member](../../stations/ikebukuro/docs/underground-section.md) | Partial underground concourses from the 2025 release |
+
+For another PLATEAU underground tile, copy a profile, check its rights and attribution,
+pin the source member and digest, and choose a local origin (latitude, longitude).
+The origin is a coordinate reference only. For alignment with an existing world,
+use its horizontal origin and account for its height datum. EPSG:6697 input uses
+latitude, longitude and T.P. height. The GLB uses metres, +X east, +Y height and −Z north.
+
+The command prints a JSON receipt with `output` under `$GTEKI_GIS_STORE/out/stations/`.
+Each successful run creates a new directory with:
+
+- `station.glb` with separate meshes for available semantic categories and source metadata.
+- `report.json` with attribution, frame, source and model digests, Room and polygon inventory,
+  skipped references, unclassified features, rejected geometry and triangle counts.
+- With `--viewer`, open `index.html` directly in a WebGL2 browser. Rotate, zoom, switch to a
+  north-up plan, toggle the ceiling or cut a height range with the two sliders. Colour encodes
+  floor height. Materials are illustrative.
+
+Only inline semantic polygons are built. References are counted without reconstructing
+missing geometry. Virtual closures and unclassified solids are omitted. Coincident triangles
+are drawn once, keeping the first category. A mismatched digest, unsupported CRS or lack of
+usable floors stops the build. Review the inventory and source coverage before reuse.
+Room counts are source object counts. No store identity, floor number, walkable connection,
+fare boundary or accessible route can be inferred from this model alone.
+
 ## Install and checks
 
 ```sh
