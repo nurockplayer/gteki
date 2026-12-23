@@ -53,7 +53,10 @@ illustrative. The camera is 1.58 m above the selected floor.
 The builder and browser index the same GLB triangle buffers. Only floor faces with a
 rise/run of at most 0.25 can support footsteps. The kernel checks a 0.22 m radius
 footprint and 1.75 m body along the entire move. An abrupt step, unjoined edge, steep
-surface or missing floor interrupts the sweep. Other levels, walls (both exterior and
+surface or missing floor interrupts the sweep. Differently subdivided edges can
+touch along only part of their length. Only the covered part counts. Where flat
+meshes overlap, the full swept footprint must have support at one exact elevation.
+Other levels, walls (both exterior and
 interior), doors, windows, ceilings and fittings can block the body. Hiding a layer
 in the inspector never removes its collision geometry.
 
@@ -85,9 +88,22 @@ The report stores the following under `walk.analysis`, in the same GLB metre fra
   `components` counts sampled groups, `reachable` counts samples connected to the start,
   and `links` records which ends join other samples and which flights the start reaches.
   A missing start has zero reachable samples.
+- `reach.repairs` records short, reversible paths found between separate sampled
+  groups on a finer local grid. Each `path` is a sequence of foot positions,
+  not a straight line between its ends. `sizes` lists the original group sizes
+  in path order. These counts can recur across paths and must not be summed.
+  The search prioritises large groups and possible connections through small
+  intermediate ones. `totals.untriedRepairs` counts candidate pairs skipped
+  when the search runs out of probes.
 - `deadEnds` are narrow spur tips across all sampled groups. `breaks` are nearby positions
   with a failed direct crossing and no short detour, excluding likely walls.
   `fromStart` counts the findings on the start side, listed first.
+  The first `fromStart.targets` breaks show one approach per distinct unreached
+  group, largest first, subject to the detail limit. `fromStart.targetSamples`
+  counts their samples once each. A break's `target` is the one-based index of
+  the B-side group in the full isolated list. A null target means A and B already
+  connect by a longer detour. `targetSamples` is zero for a detour. A high count
+  is a reason to inspect the geometry, never permission to cross it.
   `isolated` identifies other groups, largest first. Each list shows at most 200
   examples. See `totals` for full counts. Narrow passages, diagonal openings, missing
   geometry and intentional closures can all look disconnected. No finding repairs

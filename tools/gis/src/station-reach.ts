@@ -9,9 +9,13 @@
 // succeeds in both directions, directly or along one of three parallel lanes (this finds doors beside the centre line).
 // Different levels connect only through the given stair links.
 //
+// Repairs: a second pass looks for short bent or oblique ways between components that lie close together, on a finer
+// lattice of sweeps checked in both directions. Its waypoints are not samples. A probe budget bounds the pass, and the
+// merges that could recover the most floor are tried first.
+//
 // Limits: every reported connection is a checked sweep, but a missing one is not proof of a barrier.
-// Passages with less than about PITCH / 3 of free width beyond the body (about 0.8 m between walls), oblique doors
-// and the far side of a wall inside one cell can be missed. Time grows linearly with floor area.
+// Passages with less than about PITCH / 6 of free width beyond the body, or with more than REPAIR_SPAN between the
+// samples at their ends, can be missed. Time grows linearly with floor area.
 
 import type { stationGround, Part, Vec } from './station-ground.ts';
 import type { Link } from './station-links.ts';
@@ -29,6 +33,10 @@ const BREAK_REACH = 2; // metres, the longest sweep stationGround can test
 const BREAK_STEP = 0.35; // largest height difference across a reported break
 const DETOUR = 8; // steps; a shorter way round means an ordinary corner or pillar, not a break
 const BREAK_MERGE = 3; // steps; breaks to the same component this close together are reported once
+const REPAIR_STEP = FINE / 2; // the lattice samples lie on this finer lattice too
+const REPAIR_SPAN = 2.5; // metres, the longest plan distance between two samples a repair may connect
+const REPAIR_SLACK = 1; // metres a repair may be longer than that distance
+const REPAIR_PROBES = 600_000; // no further search starts once the repairs have used this many probes
 const WALL_HEIGHTS = [0.5, 1.2]; // metres above the floor at which geometry between two samples counts as a wall
 const WALL_CELL = 2;
 const DETAILS = 200; // longest detail array; the totals are always complete
@@ -173,8 +181,6 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
   }
   const start = spawn && attach(spawn);
   const ends = links.map(({ low, high }) => [attach(low), attach(high)]);
-  // Degree before the stair edges: whether each end meets sampled floor or another flight's end on its landing.
-  const grounded = ends.map(pair => pair.map(id => id !== null && adjacent[id].length > 0));
   const stair = new Set<number>();
   for (const [low, high] of ends) {
     if (low === null || high === null) continue;
@@ -182,21 +188,167 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
     stair.add(low).add(high);
   }
 
-  const component = new Int32Array(samples.length).fill(-1);
-  const groups: number[][] = [];
-  for (let id = 0; id < samples.length; id++) {
-    if (component[id] >= 0) continue;
-    const group = [id];
-    component[id] = groups.length;
-    for (const from of group) {
-      for (const to of adjacent[from]) {
-        if (component[to] >= 0) continue;
-        component[to] = groups.length;
-        group.push(to);
+  let component = new Int32Array(0), groups: number[][] = [];
+  function label() {
+    component = new Int32Array(samples.length).fill(-1);
+    groups = [];
+    for (let id = 0; id < samples.length; id++) {
+      if (component[id] >= 0) continue;
+      const group = [id];
+      component[id] = groups.length;
+      for (const from of group) {
+        for (const to of adjacent[from]) {
+          if (component[to] >= 0) continue;
+          component[to] = groups.length;
+          group.push(to);
+        }
+      }
+      groups.push(group);
+    }
+  }
+  label();
+
+  /** A short walkable polyline between two samples, every segment swept both ways as stored, or null. */
+  function detour(from: Vec, to: Vec) {
+    const left = (x: number, z: number) => Math.hypot(to[0] - x, to[2] - z);
+    const longest = left(from[0], from[2]) + REPAIR_SLACK;
+    const nodes = [{ foot: from, m: 0, n: 0, left: left(from[0], from[2]), back: -1 }];
+    const open = [0], taken = new Set(['0,0']);
+    let nearest = Infinity;
+    while (open.length) {
+      // Nearest to the target first. The ellipse of allowed points keeps the list short.
+      let pick = 0;
+      for (let k = 1; k < open.length; k++) if (nodes[open[k]].left < nodes[open[pick]].left) pick = k;
+      const [id] = open.splice(pick, 1), node = nodes[id];
+      if (node.left <= BREAK_REACH && node.left < nearest) {
+        nearest = node.left;
+        if (sweeps(node.foot, to)) {
+          const steps = [to];
+          for (let n = id; n >= 0; n = nodes[n].back) steps.unshift(nodes[n].foot);
+          return shortened(steps);
+        }
+      }
+      for (let dm = -1; dm <= 1; dm++) {
+        for (let dn = -1; dn <= 1; dn++) {
+          const m = node.m + dm, n = node.n + dn, spot = `${m},${n}`;
+          if (taken.has(spot)) continue;
+          const x = from[0] + m * REPAIR_STEP, z = from[2] + n * REPAIR_STEP;
+          if (Math.hypot(x - from[0], z - from[2]) + left(x, z) > longest) continue;
+          const dx = x - node.foot[0], dz = z - node.foot[2];
+          probes++;
+          const foot = ground.move(node.foot, dx, dz);
+          if (!foot) continue;
+          probes++;
+          const back = ground.move(foot, -dx, -dz);
+          if (!back || Math.abs(back[1] - node.foot[1]) > LANDED) continue;
+          taken.add(spot);
+          open.push(nodes.push({ foot, m, n, left: left(x, z), back: id }) - 1);
+        }
       }
     }
-    groups.push(group);
+    return null;
   }
+  function shortened(steps: Vec[]) {
+    const path = [steps[0]];
+    for (let i = 0; i < steps.length - 1;) {
+      let j = steps.length - 1;
+      while (j > i && !(Math.hypot(steps[j][0] - steps[i][0], steps[j][2] - steps[i][2]) <= BREAK_REACH &&
+        sweeps(steps[i], steps[j]))) j--;
+      if (j === i) return null;
+      path.push(steps[i = j]);
+    }
+    // A waypoint must also work as a stationary body, independent of the
+    // triangle from which we approached it.
+    for (const point of path) {
+      probes++;
+      const foot = ground.stand(point);
+      if (!foot || Math.abs(foot[1] - point[1]) > LANDED) return null;
+    }
+    return path;
+  }
+
+  /** Join components that a short checked detour connects. Sizes are those before any repair, in path order. */
+  function repair() {
+    const size = (c: number) => groups[c].length;
+    const largest = groups.reduce((best, group, c) => group.length >= size(best) ? c : best, 0); // the last, as ties go upwards
+    // For each sample, the nearest sample of each larger component around it. Searching from the smaller side
+    // exhausts pockets quickly.
+    const tries: { a: number; b: number; gap: number }[] = [];
+    const around = new Map<number, Set<number>>(); // component -> larger components beside it
+    for (let a = 0; a < samples.length; a++) {
+      const ca = component[a], { foot } = samples[a];
+      if (ca === largest) continue;
+      const i = Math.floor((foot[0] - x0) / PITCH), j = Math.floor((foot[2] - z0) / PITCH);
+      const best = new Map<number, { a: number; b: number; gap: number }>();
+      for (let di = -2; di <= 2; di++) {
+        for (let dj = -2; dj <= 2; dj++) {
+          if (j + dj < -1 || j + dj > rows - 2) continue; // outside the rows the cell keys cover
+          for (const b of at.get(key(i + di, j + dj)) ?? []) {
+            const cb = component[b], other = samples[b].foot;
+            if (ca === cb || size(cb) < size(ca) || (size(cb) === size(ca) && cb < ca)) continue;
+            const gap = Math.hypot(other[0] - foot[0], other[2] - foot[2]);
+            if (gap > REPAIR_SPAN || Math.abs(other[1] - foot[1]) > GRADE * gap + LANDED) continue;
+            if (gap < (best.get(cb)?.gap ?? Infinity)) best.set(cb, { a, b, gap });
+          }
+        }
+      }
+      if (!best.size) continue;
+      const beside = around.get(ca) ?? new Set<number>();
+      around.set(ca, beside);
+      for (const [cb, found] of best) {
+        beside.add(cb);
+        tries.push(found);
+      }
+    }
+
+    // A small component between two large ones may be the way from one to the other, so it counts for as much as
+    // the smaller of those. Each further try at the same pair of components counts for less.
+    const origin = start === null ? -1 : component[start];
+    const gain = (ca: number, cb: number) => {
+      if (ca === origin) return size(cb);
+      let other = 0;
+      for (const c of around.get(ca)!) if (c !== cb) other = Math.max(other, size(c));
+      return Math.max(size(ca), Math.min(size(cb), other));
+    };
+    const blocked = walled(parts, tries.map(({ a, b }) => [samples[a].foot, samples[b].foot]));
+    const count = new Map<number, number>(), gains = new Map<number, number>();
+    const queue = tries.map((t, n) => ({ ...t, blocked: Number(blocked[n]), worth: 0 }))
+      .sort((p, q) => p.blocked - q.blocked || p.gap - q.gap || p.a - q.a || p.b - q.b);
+    for (const t of queue) {
+      const ca = component[t.a], cb = component[t.b], pair = ca * groups.length + cb, n = (count.get(pair) ?? 0) + 1;
+      count.set(pair, n);
+      if (n === 1) gains.set(pair, gain(ca, cb));
+      t.worth = gains.get(pair)! / n;
+    }
+    queue.sort((p, q) => q.worth - p.worth); // stable, so ties keep the order above
+
+    const parent = groups.map((_, c) => c);
+    const root = (c: number) => {
+      while (parent[c] !== c) c = parent[c] = parent[parent[c]];
+      return c;
+    };
+    const repairs: { path: Vec[]; sizes: [number, number] }[] = [], limit = probes + REPAIR_PROBES;
+    let untried = 0;
+    for (const { a, b } of queue) {
+      const ca = component[a], cb = component[b];
+      if (root(ca) === root(cb)) continue;
+      if (probes >= limit) {
+        untried++;
+        continue;
+      }
+      const path = detour(samples[a].foot, samples[b].foot);
+      if (!path) continue;
+      parent[root(ca)] = root(cb);
+      join(a, b);
+      repairs.push({ path, sizes: [size(ca), size(cb)] });
+    }
+    return { repairs, untried };
+  }
+  const { repairs, untried } = repair();
+  if (repairs.length) label();
+  // Include recovered approaches, excluding each flight's own vertical edge.
+  const grounded = ends.map(pair => pair.map((id, i) =>
+    id !== null && adjacent[id].some(other => other !== pair[1 - i])));
   const home = start === null ? -1 : component[start];
   const reached = home < 0 ? [] : groups[home];
   const isolated = groups.filter((_, g) => g !== home).sort((a, b) => b.length - a.length);
@@ -278,7 +430,7 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
     }
   }
   const walls = walled(parts, gaps.map(({ a, b }) => [samples[a].foot, samples[b].foot]));
-  const size = ({ b }: Gap) => component[b] === home ? 0 : groups[component[b]].length;
+  const size = ({ a, b }: Gap) => component[b] === component[a] ? 0 : groups[component[b]].length;
   const merged = new Set<string>();
   // Breaks towards the largest unreached component first; both sides reached last.
   const breaks = gaps.filter((_, n) => !walls[n]).sort((p, q) => rank(p.a) - rank(q.a) || size(q) - size(p)).filter(({ a, b }) => {
@@ -286,6 +438,22 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
     for (const n of ball(a, BREAK_MERGE).found) merged.add(`${n}:${component[b]}`);
     return true;
   });
+
+  // Multiple failed crossings can face the very same island. Count it once, and
+  // put each distinct target ahead of repeated approaches and long detours.
+  const targets = new Set<number>();
+  const priority: Gap[] = [], alternatives: Gap[] = [], elsewhere: Gap[] = [];
+  let targetSamples = 0;
+  for (const gap of breaks) {
+    const { a, b } = gap;
+    if (component[a] !== home) elsewhere.push(gap);
+    else if (component[b] === home || targets.has(component[b])) alternatives.push(gap);
+    else {
+      targets.add(component[b]);
+      targetSamples += size(gap);
+      priority.push(gap);
+    }
+  }
 
   return {
     /** Lattice samples plus the spawn and the link ends where the body fits. */
@@ -299,13 +467,20 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
     /** Reachable observations lead each list, followed by other components. */
     fromStart: {
       deadEnds: deadEnds.filter(({ id }) => component[id] === home).length,
-      breaks: breaks.filter(({ a }) => component[a] === home).length,
+      breaks: priority.length + alternatives.length,
+      targets: targets.size, targetSamples,
     },
     deadEnds: deadEnds.slice(0, DETAILS).map(({ id }) => samples[id].foot),
     /** A and B are disconnected or separated by a detour. Never join across the gap. */
-    breaks: breaks.slice(0, DETAILS).map(({ a, b }) => ({ a: samples[a].foot, b: samples[b].foot })),
+    breaks: [...priority, ...alternatives, ...elsewhere].slice(0, DETAILS).map(gap => ({
+      a: samples[gap.a].foot, b: samples[gap.b].foot,
+      // One-based position in the full, size-sorted isolated list. Null means a detour.
+      target: size(gap) ? rank(gap.b) : null, targetSamples: size(gap),
+    })),
     /** Sample counts matching `isolated`; small ones are often pockets between fittings. */
     isolatedSamples: isolated.slice(0, DETAILS).map(group => group.length),
+    /** Every pair of components joined by the second pass: the checked polyline, and both sizes before any repair. */
+    repairs,
     /** `low` and `high`: that end stands on its landing and connects to other samples there. */
     links: links.map(({ flight }, n) => ({
       flight, low: grounded[n][0], high: grounded[n][1],
@@ -315,6 +490,7 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
     totals: {
       gridSamples, probes, isolated: isolated.length, deadEnds: deadEnds.length, breaks: breaks.length,
       walledGaps: walls.filter(Boolean).length, // sample pairs left out of `breaks` because a wall lies between them
+      untriedRepairs: untried, // sample pairs still apart that the probe budget left unsearched
     },
     limits: { pitchMetres: PITCH, details: DETAILS },
   };

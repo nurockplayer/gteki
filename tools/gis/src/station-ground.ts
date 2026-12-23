@@ -4,9 +4,11 @@
 // Floor support and collision for a walking body over station triangles. glTF metres, Y up. No imports:
 // the browser and the offline tools run this same file. No stairs, routing, sliding or snapping between areas.
 //
-// Support: the plan stadium (footprint disc swept along the step) is flooded over exactly welded floor edges.
-// An unwelded edge inside it is a hole, gap, T-junction, fold, step or steep face, and stops the body.
-// So on success the visited floor triangles cover the whole stadium.
+// Support: the plan stadium (footprint disc swept along the step) is flooded over floor seams: exactly
+// welded edges, and the parts of an edge that differently divided collinear edges oppose (T-junctions).
+// Any other part of an edge inside it is a hole, gap, overlap, step or steep face, and stops the flood.
+// So on success the visited floor triangles cover the whole stadium. A stopped flood still counts as supported in
+// one case: level floors at exactly the foot's height, however they overlap, leave no part of the stadium bare.
 // Clearance: above each visited floor triangle, every other triangle is clipped to the slab the body can occupy,
 // and must stay farther than RADIUS from the step. This is a continuous test, not a set of samples.
 
@@ -22,6 +24,7 @@ const SNAP = 0.03; // largest height error of a queried foot point
 const CONTACT = 0.01; // geometry this close above the supporting floor is contact, not an obstacle
 const EPS = 1e-6; // metres, absorbs rounding only
 const GRADE_EPS = 1e-5; // Float32 rounding of a ramp built at exactly GRADE
+const PIECES = 128; // most level floors, and most bare pieces between them, examined for one step
 const CELL = 2, STRIDE = 11; // floor record: corners a, b, c (xyz), then dy/dx and dy/dz
 
 /** Twice the signed plan area of a, b, p. */
@@ -124,7 +127,7 @@ export function stationGround(parts: Part[]): {
   });
   const F = Float64Array.from(records), floors = F.length / STRIDE;
 
-  // next[3f+k] is the floor across edge k, or -1. Only one pair of opposite, exactly equal edges is a seam;
+  // next[3f+k] is the floor across the whole of edge k, or -1. Only one pair of opposite, exactly equal edges is a seam;
   // since all floors wind the same way, that also puts the two triangles on opposite sides of it.
   const next = new Int32Array(floors * 3).fill(-1);
   let seams = 0;
@@ -191,6 +194,58 @@ export function stationGround(parts: Part[]): {
     eachCell(c => { refs[cursor[c]!++] = id; });
   }
 
+  // T-junctions. partial[3f+k] divides an edge without a whole twin into pieces: from, to (fractions of the edge)
+  // and the floor across, or -1. A piece has a floor only where exactly one other edge lies on it in 3D and runs
+  // the opposite way. EPS applies across the edge, never along it: pieces meet without any gap or overlap, as they
+  // do at a shared vertex, and an edge that overlaps another at all is unusable along its whole length here.
+  const partial = new Map<number, number[]>();
+  let closed = 0;
+  const seen = new Uint32Array(floors); // floor -> last edge + 1 that examined it
+  for (let e = 0; e < next.length; e++) {
+    if (next[e]! >= 0) continue;
+    const f = Math.floor(e / 3), a = f * STRIDE + (e % 3) * 3, b = f * STRIDE + ((e + 1) % 3) * 3;
+    const ax = F[a]!, ay = F[a + 1]!, az = F[a + 2]!;
+    const ux = F[b]! - ax, uy = F[b + 1]! - ay, uz = F[b + 2]! - az, l2 = ux * ux + uy * uy + uz * uz;
+    const along = (o: number) => ((F[o]! - ax) * ux + (F[o + 1]! - ay) * uy + (F[o + 2]! - az) * uz) / l2;
+    const spans: Vec[] = []; // from, to, opposing floor or -1 for an edge running the same way
+    T.set([ax, ay, az, F[b]!, F[b + 1]!, F[b + 2]!, ax, ay, az]);
+    eachCell(cellId => {
+      for (let i = start[cellId]!; i < start[cellId + 1]!; i++) {
+        const g = floorOf[refs[i]!]!;
+        if (g < 0 || g === f || seen[g] === e + 1) continue;
+        seen[g] = e + 1;
+        for (let k = 0; k < 3; k++) {
+          const c = g * STRIDE + k * 3, d = g * STRIDE + ((k + 1) % 3) * 3, s = along(c), t = along(d);
+          const from = Math.max(0, Math.min(s, t)), to = Math.min(1, Math.max(s, t));
+          if (!(from < to)) continue;
+          // Both edges are straight, so closeness at the two ends of the overlap holds all along it.
+          const apart = (r: number) => {
+            const w = (r - s) / (t - s);
+            return Math.hypot(F[c]! + w * (F[d]! - F[c]!) - ax - r * ux,
+              F[c + 1]! + w * (F[d + 1]! - F[c + 1]!) - ay - r * uy,
+              F[c + 2]! + w * (F[d + 2]! - F[c + 2]!) - az - r * uz);
+          };
+          if (apart(from) <= EPS && apart(to) <= EPS) spans.push([from, to, s > t ? g : -1]);
+        }
+      }
+    });
+    spans.sort((p, q) => p[0] - q[0]);
+    const pieces: number[] = [];
+    let covered = 0, reach = 0; // ends of the last usable span and of all spans so far
+    spans.forEach(([from, to, g], i) => {
+      const alone = from >= reach && (spans[i + 1]?.[0] ?? 1) >= to;
+      reach = Math.max(reach, to);
+      if (g < 0 || !alone) return;
+      if (from > covered) pieces.push(covered, from, -1);
+      pieces.push(from, to, g);
+      covered = to;
+    });
+    if (!pieces.length) continue;
+    if (covered < 1) pieces.push(covered, 1, -1);
+    partial.set(e, pieces);
+    if (pieces.every((g, i) => i % 3 < 2 || g >= 0)) closed++;
+  }
+
   const height = (f: number, x: number, z: number) => {
     const o = f * STRIDE;
     return F[o + 1]! + (x - F[o]!) * F[o + 9]! + (z - F[o + 2]!) * F[o + 10]!;
@@ -205,6 +260,55 @@ export function stationGround(parts: Part[]): {
     const [kx, kz, k0] = side(f, k);
     return kx * x + kz * z + k0 >= 0;
   });
+
+  /**
+   * Whether level floors at exactly the seed's height together cover the step's stadium, whatever their edges.
+   * Subtracts each of them, moved out by EPS as in side(), and accepts only if nothing left is under the body.
+   * open is the edge that stopped the flood; box bounds the stadium (min x, max x, min z, max z).
+   */
+  function paved(seed: number, open: number, x: number, z: number, ex: number, ez: number,
+    [minX, maxX, minZ, maxZ]: [number, number, number, number]) {
+    const base = seed * STRIDE, y = F[base + 1]!;
+    if (F[base + 4] !== y || F[base + 7] !== y) return false;
+    const level = new Map<number, Vec[]>(); // floor -> its sides
+    for (let r = row(minZ); r <= row(maxZ); r++) {
+      const from = start[r * cols + col(minX)]!, to = start[r * cols + col(maxX) + 1]!;
+      for (let i = from; i < to; i++) {
+        const f = floorOf[refs[i]!]!, o = f * STRIDE;
+        if (f < 0 || F[o + 1] !== y || F[o + 4] !== y || F[o + 7] !== y || level.has(f)) continue;
+        if (!polygonNear(Array.from(F.subarray(o, o + 9)), x, z, ex, ez)) continue;
+        if (level.size === PIECES) return false;
+        level.set(f, [side(f, 0), side(f, 1), side(f, 2)]);
+      }
+    }
+    /** Whether the level floors other than skip cover all of a convex region that is under the body. */
+    const covered = (region: number[], skip: number) => {
+      let bare = [region];
+      for (const [f, sides] of level) {
+        if (f === skip) continue;
+        const rest: number[][] = [];
+        for (const piece of bare) {
+          if (!sides.reduce((poly, [kx, kz, k0]) => clip(poly, kx, 0, kz, k0), piece).length) {
+            rest.push(piece);
+            continue;
+          }
+          let inside = piece;
+          for (const [kx, kz, k0] of sides) {
+            const outside = clip(inside, -kx, 0, -kz, -k0);
+            if (outside.length && polygonNear(outside, x, z, ex, ez)) rest.push(outside);
+            inside = clip(inside, kx, 0, kz, k0);
+          }
+        }
+        if (rest.length > PIECES) return false;
+        bare = rest;
+      }
+      return !bare.length;
+    };
+    // The edge is cheap to test and fails at once where nothing continues the floor, as at an ordinary outer edge.
+    const f = Math.floor(open / 3), a = f * STRIDE + (open % 3) * 3, b = f * STRIDE + ((open + 1) % 3) * 3;
+    return covered([F[a]!, 0, F[a + 2]!, F[b]!, 0, F[b + 2]!], f) &&
+      covered([minX, 0, minZ, minX, 0, maxZ, maxX, 0, maxZ, maxX, 0, minZ], -1);
+  }
 
   function sweep([x, y, z]: Vec, dx: number, dz: number): Vec | null {
     const ex = x + dx, ez = z + dz, length = Math.hypot(dx, dz);
@@ -223,8 +327,8 @@ export function stationGround(parts: Part[]): {
 
     // Iterating the set also visits the neighbours added on the way.
     const patch = new Set([seed]);
-    let grade = 0, ey: number | undefined;
-    for (const f of patch) {
+    let grade = 0, ey: number | undefined, open = -1; // open: the edge that stops the flood
+    flood: for (const f of patch) {
       const o = f * STRIDE;
       grade = Math.max(grade, Math.hypot(F[o + 9]!, F[o + 10]!));
       if (ey === undefined && contains(f, ex, ez)) ey = height(f, ex, ez);
@@ -232,17 +336,34 @@ export function stationGround(parts: Part[]): {
         const a = o + k * 3, b = o + ((k + 1) % 3) * 3;
         if (!near(x, z, ex, ez, F[a]!, F[a + 2]!, F[b]!, F[b + 2]!)) continue;
         const other = next[3 * f + k]!;
-        if (other < 0) return null;
-        patch.add(other);
+        if (other >= 0) { patch.add(other); continue; }
+        const pieces = partial.get(3 * f + k);
+        if (!pieces) { open = 3 * f + k; break flood; }
+        const ax = F[a]!, az = F[a + 2]!, ux = F[b]! - ax, uz = F[b + 2]! - az;
+        for (let i = 0; i < pieces.length; i += 3) {
+          const from = pieces[i]!, to = pieces[i + 1]!, across = pieces[i + 2]!;
+          if (!near(x, z, ex, ez, ax + from * ux, az + from * uz, ax + to * ux, az + to * uz)) continue;
+          if (across < 0) { open = 3 * f + k; break flood; }
+          patch.add(across);
+        }
       }
+    }
+    const minX = Math.min(x, ex) - RADIUS, maxX = Math.max(x, ex) + RADIUS;
+    const minZ = Math.min(z, ez) - RADIUS, maxZ = Math.max(z, ez) + RADIUS;
+    const level = open >= 0;
+    if (level) {
+      if (!paved(seed, open, x, z, ex, ez, [minX, maxX, minZ, maxZ])) return null;
+      // The whole stadium is at the seed's height, so the seed's plane stands in for the patch below.
+      patch.clear();
+      patch.add(seed);
+      grade = 0;
+      ey = F[seed * STRIDE + 1]!;
     }
     if (ey === undefined) return null;
 
     // Heights are measured from the local floor. Downhill of the foot that floor is up to grade*RADIUS lower,
     // so the head reaches that much further above it. drift bounds all floor heights in the stadium.
     const top = BODY + grade * RADIUS, drift = grade * (length + RADIUS) + EPS, ground = height(seed, x, z);
-    const minX = Math.min(x, ex) - RADIUS, maxX = Math.max(x, ex) + RADIUS;
-    const minZ = Math.min(z, ez) - RADIUS, maxZ = Math.max(z, ez) + RADIUS;
     for (let r = row(minZ); r <= row(maxZ); r++) {
       const from = start[r * cols + col(minX)]!, to = start[r * cols + col(maxX) + 1]!;
       for (let i = from; i < to; i++) {
@@ -255,7 +376,7 @@ export function stationGround(parts: Part[]): {
           let poly: number[] = [];
           for (let k = 0; k < 9; k += 3) poly.push(T[k]!, T[k + 1]! - height(f, T[k]!, T[k + 2]!), T[k + 2]!);
           poly = clip(clip(poly, 0, 1, 0, -CONTACT), 0, -1, 0, top);
-          for (let k = 0; k < 3 && poly.length; k++) {
+          for (let k = 0; k < 3 && poly.length && !level; k++) {
             const [kx, kz, k0] = side(f, k);
             poly = clip(poly, kx, 0, kz, k0);
           }
@@ -274,6 +395,8 @@ export function stationGround(parts: Part[]): {
     stats: {
       triangles: total, floorTriangles: floors, blockerTriangles: total - floors,
       floorSeams: seams, openFloorEdges: floors * 3 - seams * 2,
+      // Of the open edges: opposed along some of their length by T-junction seams, and along all of it.
+      partialSeamEdges: partial.size, closedSeamEdges: closed,
       gridCells: cols * rows, gridRefs: refs.length, cellMetres: cell,
     },
   };
