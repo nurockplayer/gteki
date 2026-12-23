@@ -85,8 +85,9 @@ The report stores the following under `walk.analysis`, in the same GLB metre fra
   `components` counts sampled groups, `reachable` counts samples connected to the start,
   and `links` records which ends join other samples and which flights the start reaches.
   A missing start has zero reachable samples.
-- `deadEnds` are narrow spur tips in the start group. `breaks` are nearby positions
+- `deadEnds` are narrow spur tips across all sampled groups. `breaks` are nearby positions
   with a failed direct crossing and no short detour, excluding likely walls.
+  `fromStart` counts the findings on the start side, listed first.
   `isolated` identifies other groups, largest first. Each list shows at most 200
   examples. See `totals` for full counts. Narrow passages, diagonal openings, missing
   geometry and intentional closures can all look disconnected. No finding repairs

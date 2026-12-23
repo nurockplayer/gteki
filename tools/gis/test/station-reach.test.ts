@@ -49,6 +49,10 @@ it('reports a narrow floor gap as a break and never crosses it', () => {
   expect(report.isolated).toHaveLength(1);
   expect(report.isolated[0][0]).toBeGreaterThan(6.3);
   expect(report.breaks.length).toBeGreaterThan(0);
+  expect(report.fromStart.breaks).toBe(report.breaks.length);
+  const noStart = reach(parts, null);
+  expect(noStart.breaks.length).toBeGreaterThan(0);
+  expect(noStart.fromStart.breaks).toBe(0);
   const ground = stationGround(parts);
   for (const { a, b } of report.breaks) {
     expect(a[0]).toBeLessThan(6);
@@ -108,6 +112,9 @@ it('marks the tip of a cul-de-sac once, unless a stair leaves from it', () => {
   const { deadEnds } = reach([lower, upper], spawn);
   expect(deadEnds).toHaveLength(1);
   expect(deadEnds[0][0]).toBeGreaterThan(22);
+  const elsewhere = reach([lower, upper], [5, 5, 5]);
+  expect(elsewhere.deadEnds).toHaveLength(1);
+  expect(elsewhere.fromStart.deadEnds).toBe(0);
   const link = { flight: 0, low: [23, 0, 6] as Vec, high: [5, 5, 5] as Vec };
   expect(reach([lower, upper], spawn, [link]).deadEnds).toEqual([]);
 });

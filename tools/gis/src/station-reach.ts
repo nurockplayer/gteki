@@ -201,6 +201,11 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
   const reached = home < 0 ? [] : groups[home];
   const isolated = groups.filter((_, g) => g !== home).sort((a, b) => b.length - a.length);
 
+  // Inspect every sampled island, even when the default spawn is in a small room.
+  // Keep its group first, then the largest unconnected areas, when details are capped.
+  const order = new Map([home, ...isolated.map(group => component[group[0]])].map((id, i) => [id, i]));
+  const rank = (id: number) => order.get(component[id])!;
+
   const seen = new Uint32Array(samples.length);
   let stamp = 0;
   /** Samples within a number of steps, nearest first; those at exactly `steps` start at index `ring`. */
@@ -224,7 +229,7 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
   // beyond it. The middle of a corridor has two ways out and a room corner a wide one. The smallest neighbourhood
   // of a spur is at its end. Ends near a stair link are not reported.
   const tips: { id: number; size: number }[] = [];
-  for (const id of reached) {
+  for (let id = 0; id < samples.length; id++) {
     const { found, ring } = ball(id, TIP_STEPS);
     if (ring === found.length || found.some(n => stair.has(n))) continue;
     let ax = Infinity, bx = -Infinity, az = Infinity, bz = -Infinity;
@@ -237,7 +242,7 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
     const far = ball(id, 2 * TIP_STEPS);
     if (far.ring < far.found.length) tips.push({ id, size: found.length });
   }
-  tips.sort((a, b) => a.size - b.size || a.id - b.id);
+  tips.sort((a, b) => rank(a.id) - rank(b.id) || a.size - b.size || a.id - b.id);
   const covered = new Set<number>();
   const deadEnds = tips.filter(({ id }) => {
     if (covered.has(id)) return false;
@@ -245,32 +250,38 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
     return true;
   });
 
-  // Breaks: from a reached sample, the nearest unconnected sample one or two cells away along an axis, at a similar
+  // Breaks: from a sample, the nearest unconnected sample one or two cells away along an axis, at a similar
   // height, where the direct sweep fails and there is no short way round.
   const gaps: Gap[] = [];
-  for (const a of reached) {
+  const pairs = new Set<string>();
+  for (let a = 0; a < gridSamples; a++) {
     const { foot, cell } = samples[a];
     if (!cell) continue;
     const facing: number[] = [];
     for (const [di, dj] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-      const level = (steps: number) => (at.get(key(cell.i + di * steps, cell.j + dj * steps)) ?? []).filter(n =>
+      const level = (steps: number): number[] => (at.get(key(cell.i + di * steps, cell.j + dj * steps)) ?? []).filter(n =>
         n < gridSamples && Math.abs(samples[n].foot[1] - foot[1]) <= BREAK_STEP);
       const beside = level(1);
       if (beside.some(n => adjacent[a].includes(n))) continue;
       const b = (beside.length ? beside : level(2)).find(n =>
         Math.hypot(samples[n].foot[0] - foot[0], samples[n].foot[2] - foot[2]) <= BREAK_REACH);
-      // Two reached samples see each other; keep the pair once.
-      if (b !== undefined && (component[b] !== home || di + dj > 0)) facing.push(b);
+      if (b !== undefined) facing.push(b);
     }
     if (!facing.length) continue;
     ball(a, DETOUR);
-    for (const b of facing) if (seen[b] !== stamp && !sweeps(foot, samples[b].foot)) gaps.push({ a, b });
+    for (const b of facing) {
+      if (seen[b] === stamp) continue;
+      const key = a < b ? a + ":" + b : b + ":" + a;
+      if (pairs.has(key)) continue;
+      pairs.add(key);
+      if (!sweeps(foot, samples[b].foot)) gaps.push(rank(a) <= rank(b) ? { a, b } : { a: b, b: a });
+    }
   }
   const walls = walled(parts, gaps.map(({ a, b }) => [samples[a].foot, samples[b].foot]));
   const size = ({ b }: Gap) => component[b] === home ? 0 : groups[component[b]].length;
   const merged = new Set<string>();
   // Breaks towards the largest unreached component first; both sides reached last.
-  const breaks = gaps.filter((_, n) => !walls[n]).sort((p, q) => size(q) - size(p)).filter(({ a, b }) => {
+  const breaks = gaps.filter((_, n) => !walls[n]).sort((p, q) => rank(p.a) - rank(q.a) || size(q) - size(p)).filter(({ a, b }) => {
     if (merged.has(`${a}:${component[b]}`)) return false;
     for (const n of ball(a, BREAK_MERGE).found) merged.add(`${n}:${component[b]}`);
     return true;
@@ -285,9 +296,13 @@ export function stationReach(parts: Part[], ground: ReturnType<typeof stationGro
     /** The best connected sample of each unreached component, largest component first. */
     isolated: isolated.slice(0, DETAILS).map(group =>
       samples[group.reduce((best, id) => adjacent[id].length > adjacent[best].length ? id : best)].foot),
-    /** Corridor tips in the spawn's component. */
+    /** Reachable observations lead each list, followed by other components. */
+    fromStart: {
+      deadEnds: deadEnds.filter(({ id }) => component[id] === home).length,
+      breaks: breaks.filter(({ a }) => component[a] === home).length,
+    },
     deadEnds: deadEnds.slice(0, DETAILS).map(({ id }) => samples[id].foot),
-    /** Places to inspect: `a` is reached, `b` is unreached or only reached the long way round. Not connections. */
+    /** A and B are disconnected or separated by a detour. Never join across the gap. */
     breaks: breaks.slice(0, DETAILS).map(({ a, b }) => ({ a: samples[a].foot, b: samples[b].foot })),
     /** Sample counts matching `isolated`; small ones are often pockets between fittings. */
     isolatedSamples: isolated.slice(0, DETAILS).map(group => group.length),
