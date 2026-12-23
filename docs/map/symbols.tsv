@@ -3866,6 +3866,7 @@ selfIntersectionCheck	function	tools/gis/src/s03-transform.ts
 sourceDefectRecords	function	tools/gis/src/s03-transform.ts
 transformS03	function	tools/gis/src/s03-transform.ts
 smallestRoom	function	tools/gis/src/selection.ts
+buildStation	function	tools/gis/src/station-build.ts
 PER_FEATURE_GROUND_HORIZONTAL	const	tools/gis/src/station-enu.ts
 PER_FEATURE_GROUND_VERTICAL	const	tools/gis/src/station-enu.ts
 STATION_ENU_FRAME_ID_PATTERN	const	tools/gis/src/station-enu.ts
@@ -3881,6 +3882,11 @@ stationEnuProjector	function	tools/gis/src/station-enu.ts
 stationHorizontal	function	tools/gis/src/station-enu.ts
 stationLocal	function	tools/gis/src/station-enu.ts
 stationOriginSha256	function	tools/gis/src/station-enu.ts
+stationMesh	function	tools/gis/src/station-mesh.ts
+readStation	function	tools/gis/src/station-reader.ts
+Category	type	tools/gis/src/station-types.ts
+Face	interface	tools/gis/src/station-types.ts
+Point	type	tools/gis/src/station-types.ts
 Triangulation	interface	tools/gis/src/triangulate.ts
 triangulate	function	tools/gis/src/triangulate.ts
 decimalNumber	function	tools/gis/src/values.ts
