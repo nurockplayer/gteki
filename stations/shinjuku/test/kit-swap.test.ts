@@ -100,13 +100,14 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // triangles behind the PSDs recovers 14,280 B. All explorer lists are identical.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "e9441fbe06512c8171d227ace05d8cc48c61b97b334f21b4bd246dbd5ed0a916",
-    "appearanceDigest": "d72ba8cac649be79f0772582dbcdd598721dd1cafd95d6532dbfac93d93d8666",
+    "geometryDigest": "fa70c87e998dd52d21f871411f420234aa5e5fb15f45ba7b45f8dda1307535e2",
+    "appearanceDigest": "24d157c3f251fbaceaeb7b02ed4431bd47776c2719770890bb69cfd2c696e4c7",
     // The root records the unpaid lift riding line separately from its stationary cabin centre.
-    "nodesDigest": "774460d15751dfc1a04d64c6b8dcce4a43340cf84e861c6e363b680cf882601e",
-    "texturesDigest": "9824c75d2760c49c757c363ecf984f7efb727cb7b76a84514ceb56e46b331313",
-    "meshes": 108,
-    "bytes": 17784104
+    "nodesDigest": "92540365a0013fe5dbec1313bb1631967b0e18287262aed9cc490d160a2240d8",
+    "texturesDigest": "ea5d6078d79a4d1ba1665e5b02f28ab5006394350394b1192899a3903bda2b9d",
+    // #2329: +1 platform-shaft-walls; the shell side panels carry the shaft's stripe.
+    "meshes": 109,
+    "bytes": 17815184
   },
   "lists": {
     "listsDigest": "cee8120173e644191a5bc909ccc28e048a13a5faa79152d85dfa1f0c069d826e",
