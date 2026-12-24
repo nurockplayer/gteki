@@ -38,7 +38,7 @@ To copy a link: open the explorer with `?inspect=1`, go to the view, click a sha
 
 ## What you get
 
-- `<view>/<device>-<commit>.jpg`: the frames, without the inspector, the minimap and the search panel. The walker stays in the picture. The outline of the selected shape is not drawn.
+- `frames/<view>/<device>--<commit>.jpg`: the frames, without the inspector, the minimap and the search panel. The walker stays in the picture. The outline of the selected shape is not drawn.
 - `sheet-<view>.jpg`: one contact sheet per view, commits side by side.
 - `manifest.tsv`: one row per view, device and commit, with the viewport, camera pose, walker, quality tier, renderer, time and, for a missing frame, the reason.
 

@@ -29,6 +29,9 @@ const TRIAL = "trial: not for judging";
 
 const slug = (text) => text.replace(/[^\w.-]+/g, "-");
 
+/** Under frames/, so that no view name can be the manifest or a sheet; `--` because `phone` and `phone-low` are both devices. */
+export const frameFile = (view, device, commit) => path.join("frames", slug(view), `${device}--${commit}.jpg`);
+
 /** Names become files and folders, and macOS ignores case in those. */
 function checkNames(names, what) {
   const files = names.map((n) => slug(n).toLowerCase());
@@ -281,7 +284,7 @@ async function captureCommit(plan, commit, out, trial, frames) {
   await withBrowser(trial, async (browser) => {
     for (const view of plan.views) for (const device of plan.devices) {
       const row = { view: view.name, device: device.name, commit: commit.label };
-      const file = path.join(slug(view.name), `${device.name}-${commit.label}.jpg`);
+      const file = frameFile(view.name, device.name, commit.label);
       try {
         const { jpeg, ...frame } = await capture(browser, base, view, device, trial, file);
         // A golden camera follows the walker, so the ground and walls of the commit can move it.

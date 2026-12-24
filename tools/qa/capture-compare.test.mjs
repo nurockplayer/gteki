@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { checkRenderer, exitCode, manifestRows, parseList } from "./capture-compare.mjs";
+import { checkRenderer, exitCode, frameFile, manifestRows, parseList } from "./capture-compare.mjs";
 
 const golden = JSON.parse(fs.readFileSync(new URL("../../tests/e2e/golden-cameras.json", import.meta.url), "utf8"));
 const list = (view) => ({ commits: ["main", "HEAD"], views: [view] });
@@ -34,6 +34,11 @@ describe("capture-compare", () => {
 
   it.each(["commits", "devices", "views"])("refuses a list with no %s", (key) => {
     expect(() => parseList({ ...list({ name: "x39", golden: "ike-x39" }), [key]: [] }, golden)).toThrow(key);
+  });
+
+  it("gives every frame a file of its own, away from the sheets and the manifest", () => {
+    expect(frameFile("x39", "phone", "low-x")).toBe("frames/x39/phone--low-x.jpg");
+    expect(frameFile("sheet-x39.jpg", "phone-low", "x")).toBe("frames/sheet-x39.jpg/phone-low--x.jpg");
   });
 
   it("refuses a software renderer without --trial", () => {
