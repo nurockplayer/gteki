@@ -1121,6 +1121,11 @@ export class Explorer {
     this.applyOpeningRouteVeil();
   }
 
+  /** The landing composition still held, or null once the guide or visitor took over. */
+  get openingShot(): string | OpeningPose | null {
+    return this.openingState === "active" ? this.openingOrigin : null;
+  }
+
   openingFrame() {
     this.camera.updateMatrixWorld(true);
     this.avatar.updateWorldMatrix(true, true);
