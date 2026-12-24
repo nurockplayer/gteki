@@ -195,11 +195,18 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
           }
         }
         glazing.push(quad(vertex(p, 0.38), vertex(q, 0.38), vertex(q, 2.16), vertex(p, 2.16)));
-        if (end !== corner && bay === bayCount - 1) {
-          // The shortened wall ends in plain view. One full-height return covers the base, shelves, glass, back and trim.
-          const face = recess(end, -0.25), back = recess(end, 0.70);
+        if (end === corner) continue;
+        // Visitors can walk behind the shortened wall, so its cabinet backs stop them and the camera too.
+        const solid = (from: T.Vector2, to: T.Vector2) =>
+          walls.push(quad(vertex(from, 0), vertex(to, 0), vertex(to, ceiling), vertex(from, ceiling)));
+        solid(recess(p, 0.70), recess(q, 0.70));
+        if (bay === bayCount - 1) {
+          // It also ends in plain view. One full-height return covers the base, shelves, glass, back, trim and light strip.
+          const face = recess(end, -0.32), back = recess(end, 0.70);
           bar(face, back, ceiling / 2, ceiling, 0.16, 0x856752);
-          walls.push(quad(vertex(end, 0), vertex(back, 0), vertex(back, ceiling), vertex(end, ceiling)));
+          const half = new THREE.Vector2(face.y - back.y, back.x - face.x).setLength(0.08);
+          const outline = [back.clone().add(half), face.clone().add(half), face.clone().sub(half), back.clone().sub(half)];
+          for (const [side, from] of outline.entries()) solid(from, outline[(side + 1) % 4]!);
         }
       }
     }
