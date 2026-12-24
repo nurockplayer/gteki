@@ -34,6 +34,7 @@ const LEVEL = 0.35; // metres; a floor further up or down than station-reach's l
 const UPRIGHT = 100; // a floor face steeper than this has no plan area to stand on
 const EPS = 1e-6; // metres, absorbs rounding only
 const TOUCH = RADIUS + 2 * EPS;
+const WELD = 2 * EPS; // station-ground joins edges within EPS
 const MARGIN = 1.2, BELOW = 0.6, ABOVE = 2.6; // metres shown around the line, below its lower and above its higher end
 const DETAILS = 400; // longest list of triangles in one section or of one stop; the totals are always complete
 
@@ -179,9 +180,22 @@ function examine(faces: Face[], foot: Vec, target: number) {
       if (touches(contact) && Math.min(...rises) <= SEAM && Math.max(...rises) >= -SEAM) joined.push(to);
     }
   }
-  // That surface may bend. Stay clear of it by its highest and lowest place, so that nothing is claimed too early.
+  // Downhill of the foot the floor is lower, so the head reaches further above it: as in station-ground, by the steepest floor
+  // under the body. Only floors that it can walk on to count, each on the other side of an edge it shares with the one before.
+  // The slope of a floor behind a seam, a step or an overlap does not raise the head.
+  const walked = [support];
+  for (const from of walked) {
+    for (const to of joined) {
+      if (walked.includes(to)) continue;
+      const edge = from.sides.reduce((poly, side) => keep(poly, p => side(p) + WELD), footprint(to.corners));
+      const flush = edge.every(p => Math.abs(p[1] - from.height(p[0], p[2])) <= WELD);
+      if (touches(edge) && flush && from.sides.some(side => edge.every(p => side(p) <= WELD))) walked.push(to);
+    }
+  }
+  const head = BODY + Math.max(...walked.map(({ grade }) => grade)) * RADIUS;
+  // The surface may bend. Stay clear of it by its highest and lowest place, so that nothing is claimed too early.
   const bend = joined.flatMap(({ corners }) => footprint(corners).map(above));
-  const lowest = CONTACT + Math.max(0, ...bend), highest = BODY + Math.min(0, ...bend);
+  const lowest = CONTACT + Math.max(0, ...bend), highest = head + Math.min(0, ...bend);
   // An edge just inside RADIUS stopped the body, and the bare floor beyond it must still show.
   const reach = TOUCH + EPS;
   const bare = outside([[[lo - reach, 0, -reach], [lo - reach, 0, reach], [hi + reach, 0, reach], [hi + reach, 0, -reach]]], joined).filter(touches);

@@ -160,6 +160,51 @@ describe.each(FRAMES)('crossSections $frame', ({ place, back }) => {
     expect(walks[0].stopped!.findings.map(({ kind, category }) => [kind, category])).toEqual([['obstacle', quad.kind]]);
   });
 
+  // Downhill of the foot a slope is lower, so in station-ground the head reaches grade * RADIUS further above it.
+  const SLOPE = 0.2, HEAD = BODY + SLOPE * RADIUS;
+  const ramp = (x: number) => SLOPE * x;
+  const rise = (x: number) => SLOPE * (Math.min(1.25, Math.max(0.625, x)) - 0.625);
+
+  it.each<{ floor: string; height: (x: number) => number; floors: Quad[] }>([
+    { floor: 'a ramp', height: ramp, floors: [sheet('floor', [-2, 4], ramp)] },
+    // At either end two strips of the ramp meet one long edge of a level floor. That is where the body meets the ceiling too.
+    { floor: 'a ramp between level floors', height: rise, floors: [
+      sheet('floor', [-2, 0.625], rise, [-2.5, 2.5]), sheet('floor', [1.25, 4], rise, [-2.5, 2.5]),
+      sheet('floor', [0.625, 1.25], rise, [-2.5, 0]), sheet('floor', [0.625, 1.25], rise, [0, 2.5]),
+    ] },
+  ])('proves a low ceiling over $floor inside the body as far up as the head reaches, from either end', ({ height, floors }) => {
+    const under = (clear: number) => inspect([...floors, sheet('ceiling', [0.625, 1.25], (x) => height(x) + clear)], [1.78, height(1.78), 0]);
+    for (const clear of [BODY + 0.002, HEAD - 0.002]) {
+      const { walks, between } = under(clear);
+      for (const { stopped } of walks) expect(stopped!.findings.map(({ kind, category }) => [kind, category])).toEqual([['obstacle', 'ceiling']]);
+      // This list assumes no floor, so no slope either.
+      expect(between).toEqual([]);
+    }
+    expect(() => under(HEAD + 0.002)).toThrow(/does not reproduce/);
+  });
+
+  it.each<{ floor: string; height: (x: number) => number; clear: number }>([
+    { floor: 'a ramp', height: ramp, clear: HEAD + 0.002 },
+    { floor: 'a level floor', height: () => 0, clear: BODY + 0.002 },
+  ])('blames only the wall when a ceiling over $floor is just above the head', ({ height, clear }) => {
+    const { walks } = inspect([sheet('floor', [-2, 4], height), sheet('ceiling', [-2, 4], (x) => height(x) + clear), across('wall', 1)], [1.78, height(1.78), 0]);
+    for (const walk of walks) {
+      expect(facts(walk)).toEqual([['obstacle', 'wall', [0, 1]]]);
+      expect(walk.stopped!.clearance!.category).toBe('wall');
+    }
+  });
+
+  it.each<{ joint: string; beyond: Quad[]; end: number; kind: string }>([
+    { joint: 'a slit of 1 mm', beyond: [sheet('floor', [0.901, 4], (x) => SLOPE * (x - 0.901))], end: SLOPE * (1.78 - 0.901), kind: 'seam' },
+    { joint: 'a step of 1 mm', beyond: [sheet('floor', [0.9, 4], (x) => SLOPE * (x - 0.9) + 0.001)], end: SLOPE * (1.78 - 0.9) + 0.001, kind: 'unresolved' },
+    { joint: 'floors that overlap', beyond: [sheet('floor', [0.8, 1]), sheet('floor', [1, 4], (x) => SLOPE * (x - 1))], end: SLOPE * (1.78 - 1), kind: 'unresolved' },
+  ])('keeps the head at its height on a level floor when the ramp ahead is behind $joint', ({ beyond, end, kind }) => {
+    // The body cannot walk on to that ramp, and it fits under this ceiling where it stands.
+    const { walks } = inspect([sheet('floor', [-2, 0.9]), ...beyond, sheet('ceiling', [0.4, 0.7], () => BODY + 0.02)], [1.78, end, 0]);
+    for (const { stopped } of walks) expect(stopped!.findings.map((finding) => finding.kind)).toEqual([kind]);
+    expect(left(walks[0], 0.7)[1]).toBeLessThan(RADIUS);
+  });
+
   it('calls a slit of 1 mm a seam of the model, not a gap', () => {
     const { walks } = inspect([sheet('floor', [-2, 1]), sheet('floor', [1.001, 4])]);
     for (const { stopped } of walks) {
