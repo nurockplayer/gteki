@@ -1,7 +1,7 @@
 ---
 area: pkg-godot
 owner: gteki-fa
-updated: 2026-10-26 JST
+updated: 2026-12-24 JST
 ---
 # pkg-godot: Godot 4.7 HQ client and its TypeScript bridge
 
@@ -24,6 +24,8 @@ The Godot client (`packages/godot`, project `project.godot`) loads both stations
 - `packages/godot/hq/hq_guide.gd:222-240` — `do_search()`; `:287-303` — `compute_route()`; `:304-324` — `apply_answer()` (ribbon or failure text).
 - `packages/godot/hq/hq_capture.gd:57-136` — `run()`: screenshot and performance captures; `:325-347` — `build_poses()`.
 - Scripts: `run-scenes.sh` (export both stations, then scene and look tests), `run-proof.sh` (fixture route proof), `run-guide.sh`, `run-walk.sh`, `run-evidence.sh`, `run-capture.sh`.
+
+- `packages/godot/src/geometry-defects.ts` — `scanGeometry()`: coplanar overlaps and detached parts in any built scene, with the thresholds and what was excluded. `tools/qa/geometry-scan.ts` feeds it the station, the Astra dressers and `makeGreybox()`. Run `tachi-run --host --cpu -- pnpm scan:geometry shinjuku --out <dir>` (a container writes nothing back; 2 to 6 minutes on a busy Mac).
 
 ## Data flow
 - Stations → `exportStationScene` → a gitignored per-station snapshot folder under the Godot package's cache directory (scene.glb plus scene.json) → `load_snapshot` → `hq.gd` → colliders and walker.

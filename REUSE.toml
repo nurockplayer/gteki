@@ -86,12 +86,6 @@ precedence = "override"
 SPDX-FileCopyrightText = "guillaume bolis; modifications GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
-[[annotations]]
-path = "apps/web/public/avatars/cat-ginger.glb"
-precedence = "override"
-SPDX-FileCopyrightText = ["Project owner (AI-generated with Tencent Hunyuan 3D Global)", "Sphynx Cat gaits by Animal Animator", "Export modifications by GTEki contributors"]
-SPDX-License-Identifier = "LicenseRef-cat-ginger-v8b-hunyuan AND CC-BY-4.0"
-
 # --- 3. AI-generated 2D images: CC0-1.0 ----------------------------------------------------
 # Generated 2026-10-20 with OpenAI image generation through Codex; prompts, hashes and the
 # "AI-generated" label are in assets/library/source/posters/provenance.json. Fictional only:
@@ -565,3 +559,10 @@ path = "apps/web/src/audio/youtube-cc/*.opus"
 precedence = "override"
 SPDX-FileCopyrightText = "YouTube channel authors credited in apps/web/src/audio/youtube-cc/SOURCES.md; modified by GTEki contributors (trimmed and re-encoded)"
 SPDX-License-Identifier = "LicenseRef-YouTube-CC-BY-4.0"
+
+# Vendored Blender reference skills; pin and local changes in .claude/skills/blender-SOURCE.md.
+[[annotations]]
+path = ".claude/skills/blender-*/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 EL4CTEO; modified by GTEki contributors"
+SPDX-License-Identifier = "MIT"
