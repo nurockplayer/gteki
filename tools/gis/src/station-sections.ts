@@ -12,6 +12,8 @@
 //   gap       the model has no floor under part of the body, over a measured length and width
 //   seam      the same, but narrower than SEAM: more likely two surveyed pieces that do not quite meet
 // More than one can hold. Where none does, the reason stays `unresolved`, whatever stands near.
+// On a slope the head reaches above BODY. There stationGround is asked again: a face up there is an obstacle if the body takes
+// the step on the floors alone, but not with that face added.
 // `between` holds the triangles that are inside the body somewhere on the line at every height that a walkable floor
 // from one end to the other could have, so they do not depend on the model having that floor.
 
@@ -34,7 +36,6 @@ const LEVEL = 0.35; // metres; a floor further up or down than station-reach's l
 const UPRIGHT = 100; // a floor face steeper than this has no plan area to stand on
 const EPS = 1e-6; // metres, absorbs rounding only
 const TOUCH = RADIUS + 2 * EPS;
-const WELD = 2 * EPS; // station-ground joins edges within EPS
 const MARGIN = 1.2, BELOW = 0.6, ABOVE = 2.6; // metres shown around the line, below its lower and above its higher end
 const DETAILS = 400; // longest list of triangles in one section or of one stop; the totals are always complete
 
@@ -159,8 +160,11 @@ function nearest(poly: Vec[], lo: number, hi: number, height: Face['height']) {
   return within && best.distance > EPS ? { distance: 0, point: [lo, height(lo, 0), 0] as Vec } : best;
 }
 
-/** Everything under or in the body on the step from an accepted foot to a rejected centre, both on the line. */
-function examine(faces: Face[], foot: Vec, target: number) {
+/**
+ * Everything under or in the body on the step from an accepted foot to a rejected centre, both on the line.
+ * `takes` tells whether station-ground accepts that step where the model has only the given faces.
+ */
+function examine(faces: Face[], foot: Vec, target: number, takes: (model: Face[]) => boolean) {
   const lo = Math.min(foot[0], target), hi = Math.max(foot[0], target);
   const footprint = (poly: Vec[]) => slab(slab(poly, 0, lo - TOUCH, hi + TOUCH), 2, -TOUCH, TOUCH);
   const flat = () => 0, touches = (poly: Vec[]) => poly.length > 0 && nearest(poly, lo, hi, flat).distance <= TOUCH;
@@ -180,22 +184,15 @@ function examine(faces: Face[], foot: Vec, target: number) {
       if (touches(contact) && Math.min(...rises) <= SEAM && Math.max(...rises) >= -SEAM) joined.push(to);
     }
   }
-  // Downhill of the foot the floor is lower, so the head reaches further above it: as in station-ground, by the steepest floor
-  // under the body. Only floors that it can walk on to count, each on the other side of an edge it shares with the one before.
-  // The slope of a floor behind a seam, a step or an overlap does not raise the head.
-  const walked = [support];
-  for (const from of walked) {
-    for (const to of joined) {
-      if (walked.includes(to)) continue;
-      const edge = from.sides.reduce((poly, side) => keep(poly, p => side(p) + WELD), footprint(to.corners));
-      const flush = edge.every(p => Math.abs(p[1] - from.height(p[0], p[2])) <= WELD);
-      if (touches(edge) && flush && from.sides.some(side => edge.every(p => side(p) <= WELD))) walked.push(to);
-    }
-  }
-  const head = BODY + Math.max(...walked.map(({ grade }) => grade)) * RADIUS;
-  // The surface may bend. Stay clear of it by its highest and lowest place, so that nothing is claimed too early.
+  // That surface may bend. Stay clear of it by its highest and lowest place, so that nothing is claimed too early.
   const bend = joined.flatMap(({ corners }) => footprint(corners).map(above));
-  const lowest = CONTACT + Math.max(0, ...bend), highest = head + Math.min(0, ...bend);
+  const lowest = CONTACT + Math.max(0, ...bend), highest = BODY + Math.min(0, ...bend);
+  // Downhill of the foot a slope is lower, so in station-ground the head reaches further above it, by the steepest floor that the
+  // body walks on there. Where floors meet, end or overlap, only station-ground can tell which those are. So a face higher than
+  // `highest` counts if it alone stops the step: the body takes it on the floors of this storey, but not with that face added.
+  const raised = highest + Math.max(...joined.map(({ grade }) => grade)) * RADIUS;
+  const storey = gentle.filter(({ corners }) => footprint(corners).every(p => above(p) <= LEVEL));
+  const stops = (face: Face) => takes(storey) && !takes([...storey, face]);
   // An edge just inside RADIUS stopped the body, and the bare floor beyond it must still show.
   const reach = TOUCH + EPS;
   const bare = outside([[[lo - reach, 0, -reach], [lo - reach, 0, reach], [hi + reach, 0, reach], [hi + reach, 0, -reach]]], joined).filter(touches);
@@ -223,7 +220,8 @@ function examine(faces: Face[], foot: Vec, target: number) {
         continue;
       }
     }
-    const part = keep(keep(corners, p => above(p) - lowest), p => highest - above(p));
+    const under = (top: number) => keep(keep(corners, p => above(p) - lowest), p => top - above(p));
+    const part = !touches(under(highest)) && touches(under(raised)) && stops(face) ? under(raised) : under(highest);
     if (!part.length) continue;
     const { distance, point } = nearest(part, lo, hi, height);
     if (!floor && distance < (clearance?.distance ?? Infinity)) clearance = { face, distance, point, part };
@@ -305,6 +303,11 @@ export function crossSections(parts: Part[], breaks: { a: Vec; b: Vec }[], owner
     }
   }
   const found = gather(parts, lines.map(({ box }) => box));
+  /** The body in a model of these triangles alone, exactly as the parts hold them. */
+  const only = (model: Face[]) => stationGround(model.map(({ category, triangle }): Part => {
+    const { positions, indices } = parts.find(({ kind }) => kind === category)!;
+    return { kind: category, positions, indices: indices.slice(3 * triangle, 3 * triangle + 3) };
+  }));
 
   return lines.map(({ a, b, length, local, world, low, high }, n) => {
     const faces = found[n].map(({ part: { kind, positions: p, indices }, triangle }) => faceOf(kind, triangle,
@@ -345,7 +348,8 @@ export function crossSections(parts: Part[], breaks: { a: Vec; b: Vec }[], owner
         const next = ground.move(foot, dx, dz);
         if (next) { foot = next; continue; }
         const target = local([foot[0] + dx, 0, foot[2] + dz])[0];
-        const { support, hits, clearance, centre } = examine(faces, local(foot), target), findings = report(hits);
+        const takes = (model: Face[]) => only(model).move(foot, dx, dz) !== null;
+        const { support, hits, clearance, centre } = examine(faces, local(foot), target, takes), findings = report(hits);
         plane(of, hits.length ? mean(hits[0].part)[0] : target, centre[1]);
         return { steps, foot: foot.map(micro) as Vec, stopped: {
           centre: world(centre), support: { ...source(support), grade: micro(support.grade) },
