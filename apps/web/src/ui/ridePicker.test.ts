@@ -1,8 +1,13 @@
-// @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { openRidePicker } from "./ridePicker.ts";
 import { railRides } from "./railTravel.ts";
 
+// jsdom has no modal dialogs; the picker needs only these two.
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; this.dispatchEvent(new Event("close")); };
+});
 afterEach(() => { document.body.innerHTML = ""; });
 
 it("offers the other three stations from each station and hands over the chosen ride once", () => {

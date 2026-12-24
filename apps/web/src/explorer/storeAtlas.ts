@@ -99,8 +99,8 @@ const adapters = new Map<string, () => Promise<StationAtlasSource>>([
   }],
   // Every building of the committed directory with a PLATEAU outline. None is tied to a station exit: no walking data covers them.
   ["tokyo", async () => {
-    const { tokyoLayouts } = await import("../../../../stations/tokyo/scene/depato.ts");
-    return { layouts: tokyoLayouts, exits: new Map(), flagships: ["daimaru-tokyo", "tokyo-ichibangai", "kitte-marunouchi"] };
+    const { tokyoAtlasLayouts } = await import("../../../../stations/tokyo/scene/depato.ts");
+    return { layouts: tokyoAtlasLayouts, exits: new Map(), flagships: ["daimaru-tokyo", "tokyo-ichibangai", "kitte-marunouchi"] };
   }],
 ]);
 

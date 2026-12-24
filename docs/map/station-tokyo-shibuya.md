@@ -14,14 +14,14 @@ Two stations built from PLATEAU 2025 buildings and underground passages, with ha
 
 | Path | Role |
 | --- | --- |
-| `stations/shared/plateau-city/build.py` | Reads CityGML tiles and the underground GLB named in a station's `pipeline/city.json`; writes `gteki/assets/{city,under}.glb`, `ground.png` and `data/city.json` (store outlines, doors, trees, wall runs). Raw inputs are not committed |
+| `stations/shared/plateau-city/build.py` | Reads CityGML tiles and the underground GLB named in a station's city config (`stations/tokyo/pipeline/city.json`, `stations/shibuya/pipeline/city.json`); writes the GLBs and ground picture under `gteki/assets/` and `stations/tokyo/data/city.json` or `stations/shibuya/data/city.json` (store outlines, doors, trees, wall runs). Raw inputs are not committed |
 | `stations/shared/plateau-city/contract.ts` | Shared writer for `station.json`, `graph.json`, `pois.json` |
 | `stations/shared/plateau-city/{city,chunks,parts,platforms,plan,station}.ts` | Scene kit: façades, merged blocks, shopfronts, gates, stairs, islands, hall outlines; `startStation()` is the entry |
 | `stations/{tokyo,shibuya}/pipeline/data.ts` | Station data generator: `pnpm exec tsx stations/<id>/pipeline/data.ts` |
 | `stations/{tokyo,shibuya}/scene/layout.ts` | Station-local plan: halls, gates, platforms, axis |
 | `stations/{tokyo,shibuya}/gteki/scene.ts` | `buildScene` and `openingPose` |
-| `stations/tokyo/data/shops.tsv` | Public shop rows (name, floor, category). `data.ts` turns it into `data/directory.json` and `gteki/tenants.json` |
-| `stations/tokyo/scene/depato.ts` | `tokyoLayouts`: store plans for the atlas and its interiors, on real outlines. Counter positions are illustrative |
+| `stations/tokyo/data/shops.tsv` | Public shop rows (name, floor, category). `data.ts` turns it into `stations/tokyo/data/directory.json` and `stations/tokyo/gteki/tenants.json` |
+| `stations/tokyo/scene/depato.ts` | `tokyoAtlasLayouts`: atlas floors on each building's real outline. `tokyoLayouts`: illustrative interiors, turned to the building's long side and sized to the number of shops |
 
 ## Rights
 

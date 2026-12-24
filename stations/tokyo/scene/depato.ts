@@ -41,6 +41,13 @@ export function storeOutline(ring: readonly (readonly number[])[]): PlanPoint[] 
   return out.map(([x, z]) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100]);
 }
 
+/** The part of an outline inside a rectangle. */
+function clipRect(ring: readonly PlanPoint[], [x0, z0, x1, z1]: readonly [number, number, number, number]): PlanPoint[] {
+  const flip = (r: readonly PlanPoint[]) => r.map(([x, z]): PlanPoint => [x, -z]), swap = (r: readonly PlanPoint[]) => r.map(([x, z]): PlanPoint => [z, x]);
+  const z = flip(clipFront(flip(clipFront(ring, z0)), -z1));
+  return swap(flip(clipFront(flip(clipFront(swap(z), x0)), -x1)));
+}
+
 /** A spot for the escalators with clear floor around them, nearest the middle of the front half. */
 function bank(ring: readonly PlanPoint[]): { x: number; from: number } {
   const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]), front = Math.min(...zs), back = Math.max(...zs);
@@ -53,6 +60,16 @@ function bank(ring: readonly PlanPoint[]): { x: number; from: number } {
   return best;
 }
 
+/** Adds the kit's own word for a trade, so a counter shows matching goods. First match wins; the printed trade stays in front. */
+const TRADES: readonly [RegExp, string][] = [
+  [/化粧|コスメ|フレグランス|香水/u, "コスメ＆ビューティー"],
+  [/靴|バッグ|カバン|かばん|アクセサリー|宝飾|ジュエリー|時計|メガネ|眼鏡|サングラス|財布|革小物|ケース|シューズ|鞄|帽子|ハンカチ/u, "ファッション雑貨"],
+  [/レストラン|カフェ|喫茶|料理|ラーメン|そば|うどん|寿司|和食|洋食|イタリアン|フレンチ|ビストロ|バル|焼|居酒屋|バー$|ホール|カレー|丼|とんかつ|牛タン|天ぷら|コーヒー|パーラー|蕎麦|バーガー|牛たん|ステーキ|メキシカン|サラダ|点心|スパゲッティ|パスタ|酒|ビア|ビール|ひつまぶし|おでん|ホルモン|バーベキュー|タンメン|すし|鮨|割烹|エスニック|スパニッシュ|チャイニーズ|ダイナー|ダイニング|お食事|ワイン|ラウンジ/u, "レストラン"],
+  [/菓子|惣菜|弁当|パン|食品|グロッサリー|チョコ|スイーツ|おかし|茶|ケーキ|クーヘン|スコーン|ラスク|おにぎり|果物|明太子|みやげ|フィナンシェ|シャ$|ロール|ティラミス|クリーム|あられ|ミルフィユ|土産|ドーナツ|最中|大福|まんじゅう|ベーカリー|ぱん|ブーランジェリ|ペイストリー|ショコラ|蜂蜜|ティー専門|スーパーマーケット|コンビニ/u, "食品"],
+  [/レディス|メンズ|婦人|紳士|ファッション|アパレル|ウェア|ブティック|ランジェリー|服|ゴルフ|セレクト|オーダー|スポーツ|アウトドア/u, "ファッション"],
+];
+export const trade = (category?: string) => { const kit = category && TRADES.find(([re]) => re.test(category))?.[1]; return kit ? `${category}／${kit}` : category; };
+
 const rings = city.stores as Record<string, { ring: number[][]; baseM: number }>;
 export const tokyoLayouts: readonly DepatoLayout[] = readDepatoFloors(directory).flatMap(store => {
   const row = directory.stores.find(s => s.id === store.id)!, place = rings[store.id];
@@ -60,8 +77,23 @@ export const tokyoLayouts: readonly DepatoLayout[] = readDepatoFloors(directory)
   const footprint = storeOutline(place.ring), at = bank(footprint), front = Math.min(...footprint.map(p => p[1])), edge = footprint.filter(p => p[1] === front).map(p => p[0]);
   const ground = store.floors.findIndex(f => f.level === "1F"), [accent, band] = PALETTES[store.id] ?? ["#4a5560", "#e8eaec"];
   const door = Math.max(Math.min(...edge) + 4, Math.min(Math.max(...edge) - 4, at.x));
-  return [depatoLayout({
-    store, footprint, poiId: row.poiId, sourceId: row.sourceId, elevations: Object.fromEntries(store.floors.map((f, i) => [f.level, 3.4 + (i - ground) * 4.5])),
+  const dressed = { ...store, floors: store.floors.map(f => ({ ...f, tenants: f.tenants.map(t => ({ ...t, ...(t.category && { category: trade(t.category) }) })) })) };
+  const plan = (footprint: PlanPoint[]) => depatoLayout({
+    store: dressed, footprint, poiId: row.poiId, sourceId: row.sourceId, elevations: Object.fromEntries(store.floors.map((f, i) => [f.level, 3.4 + (i - ground) * 4.5])),
     circulation: { aisleX: at.x, from: at.from, to: at.from + 12 }, palette: { accent, band, floor: "warm-grey" }, entrances: [{ level: "1F", point: [door, front], outsideNode: `door-${store.id}`, inward: [0, 1] }],
-  })];
+  });
+  // A tower's whole plate would leave a dozen shops lost among empty counters, so the hall grows from the escalators only as far as its
+  // fullest floor needs. No source says how much of a floor is shops.
+  const need = Math.max(...store.floors.map(f => f.tenants.length)) * 1.5;
+  for (let reach = 14; reach < 120; reach += 4) {
+    const hall = plan(clipRect(footprint, [Math.min(at.x - reach, door - 5), front, Math.max(at.x + reach, door + 5), at.from + 12 + reach]));
+    if (hall.counters.length >= need) return [hall];
+  }
+  return [plan(footprint)];
+});
+
+/** The same floors on the building's real outline (renderer x, z), for the atlas's cutaway over the station. */
+export const tokyoAtlasLayouts = tokyoLayouts.map(({ input, floors, height }) => {
+  const footprint = rings[input.store.id]!.ring.map(([x, y]): PlanPoint => [x!, -y!]);
+  return { input, floors, height, plate: () => ({ footprint }) };
 });

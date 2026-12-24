@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parseStationFiles, validateBundle, type StationBundle } from "@gteki/schema";
 import { createSearchIndex } from "../../../packages/search/src/index.ts";
 import directory from "../data/directory.json" with { type: "json" };
-import { tokyoLayouts } from "../scene/depato.ts";
+import { tokyoAtlasLayouts, tokyoLayouts, trade } from "../scene/depato.ts";
 
 const read = (f: string): unknown => JSON.parse(fs.readFileSync(new URL(`../gteki/${f}`, import.meta.url), "utf8"));
 const load = (): StationBundle => {
@@ -55,5 +55,21 @@ describe("Tokyo store plans", () => {
       for (const f of l.floors) expect(l.plate(f.level).counters.length, `${l.input.store.id} ${f.level}`).toBeGreaterThanOrEqual(f.tenants.length);
       for (const dx of [-2.1, 2.1]) for (const z of [l.stair.from, l.stair.to]) expect(l.contains([l.stair.x + dx, z]), l.input.store.id).toBe(true);
     }
+  });
+
+  it("draws each atlas floor at its building, not at the station origin", () => {
+    for (const l of tokyoAtlasLayouts) {
+      const ring = l.plate().footprint, poi = bundle.pois.find(p => p.id === l.input.poiId)!.displayPosition!;
+const xs = ring.map(p => p[0]), ns = ring.map(p => -p[1]), near = (v: number, side: number[]) => v > Math.min(...side) - 5 && v < Math.max(...side) + 5;
+      expect(near(poi.x, xs) && near(poi.y, ns), l.input.store.id).toBe(true);
+      const centre = [0, 1].map(i => ring.reduce((sum, p) => sum + p[i]!, 0) / ring.length);
+      expect(Math.hypot(centre[0]!, centre[1]!), l.input.store.id).toBeGreaterThan(40);
+    }
+  });
+
+  it("gives each trade its own kind of goods", () => {
+    expect(["洋菓子", "ラーメン", "婦人靴", "メンズファッション", "レディスコスメ"].map(trade)).toEqual(
+      ["洋菓子／食品", "ラーメン／レストラン", "婦人靴／ファッション雑貨", "メンズファッション／ファッション", "レディスコスメ／コスメ＆ビューティー"]);
+    expect(trade("ATM")).toBe("ATM");
   });
 });
