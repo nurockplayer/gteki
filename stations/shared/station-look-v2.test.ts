@@ -38,7 +38,9 @@ it("preserves Shinjuku's fixture fill and wall contact fields", () => {
     // #1876 (2026-12-10 JST): includes the relocated B3 sign.
     // B2 lift doorway (2026-12-16 JST): 63 joint-field bytes changed locally, troffer field unchanged.
     // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column; the wall contact field moves (previous hash a6dfe53a…).
-    expect(hash.digest("hex")).toBe("703da5516799c6901a5d3a93b93e50cc5b5d55d0f0d67db54535add98c163fb7");
+    // 2026-12-24 JST: the flights above exit 2's lower shafts cut those shafts' end walls (#2258): 115 joint-field bytes change
+    // inside that shaft, the troffer field is unchanged (previous hash 703da551…).
+    expect(hash.digest("hex")).toBe("19b1a21c1684d1780bf9e1a1dd43c09ec8ce61d96fa78950e55af287bfbafdb9");
   } finally {
     station.dispose();
   }

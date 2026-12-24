@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import type { AtlasFloor, AtlasStore } from "../explorer/storeAtlas.ts";
+import { parseStationFiles } from "@gteki/schema";
+import manifest from "../../../../stations/ikebukuro/gteki/station.json";
+import graph from "../../../../stations/ikebukuro/gteki/graph.json";
+import pois from "../../../../stations/ikebukuro/gteki/pois.json";
+import { loadStoreAtlas, type AtlasFloor, type AtlasStore } from "../explorer/storeAtlas.ts";
 import { defaultLevel, findTenants, foldQuery, StoreAtlasPanel, type StoreAtlasPanelOptions } from "./storeAtlasPanel.ts";
 
 const square = [[0, 0], [10, 0], [10, 10], [0, 10]] as const;
@@ -559,6 +563,20 @@ describe("official gate action in the entrance card", () => {
     select.value = "store-b";
     select.dispatchEvent(new Event("change"));
   };
+
+  it("shows Esola's Exit 5 line in the footer and the entrance card, beside the gate (#2361)", async () => {
+    const esola = (await loadStoreAtlas("ikebukuro", parseStationFiles(manifest, graph, pois).bundle!)).find((s) => s.id === "esola-ikebukuro")!;
+    withGate();
+    opts.gate = () => gate;
+    opts.exitName = (id, lang) => (id === "exit-5" ? (lang === "ja" ? "5番出口" : "Exit 5") : null);
+    panel.setStores([esola]);
+    const line = "出口は5番出口です。この出口は経路データにつながっていないため、出口までの経路はありません。";
+    expect(q(".atlas-route").hidden).toBe(true);
+    expect(q(".atlas-exit-note").textContent).toBe(`${line}「入口を確認」からJR 南改札までのルート（改札まで）を選べます。`);
+    q<HTMLButtonElement>(".atlas-access").click();
+    panel.setAccess({ doors: [] });
+    expect(all(".atlas-access-legend li").map((li) => li.textContent)).toContain(line);
+  });
 
   it("offers a gate-only action for an unmapped store, says so in JA/EN, and hands over only the store id", () => {
     withGate();

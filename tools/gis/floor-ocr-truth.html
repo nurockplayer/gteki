@@ -1,0 +1,1174 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: GTEki contributors -->
+<!-- Private page for `gis floor-ocr-score`. A person transcribes the printed lines of the PNG plan named in ocr.json, without
+     seeing any recognized text, and saves them as truth.json. Open this file in a browser. The page recognizes no text, takes no
+     OCR report, makes no request and stores nothing. -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>平面圖文字人工標註（本機私人）</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #15212b; --quiet: #4a5a66; --line: #b9c4cc; --desk: #e8ecef; --paper: #fff; --caution: #ffd33d;
+  --text: #0b4a8c; --listed: #0c6a4c; --unlisted: #9a4300; --alert: #b8270d;
+  --figures: "DIN Alternate", Bahnschrift, system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0 }
+[hidden] { display: none !important }
+body { background: var(--desk); color: var(--ink); font: 1rem/1.5 system-ui, "PingFang TC", "Hiragino Sans", "Noto Sans TC", sans-serif; overflow-wrap: anywhere }
+main, #work, .step, .pair, .work, .side, .column, .card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1.25rem }
+main { max-width: 100rem; margin: auto; padding: 1rem }
+.caution { padding: .625rem 1rem; background: var(--caution) }
+h1 { font-size: 1.25rem; line-height: 1.4 }
+h2 { font-size: 1.125rem }
+h3 { font-size: 1rem }
+dt { color: var(--quiet); font-size: .8125rem }
+.quiet, small { color: var(--quiet); font-size: .875rem }
+small { display: block; font-size: .8125rem; font-weight: 400 }
+label { font-weight: 600 }
+code { font-size: .875rem }
+a { color: inherit }
+
+input, button { font: inherit; color: inherit; accent-color: var(--ink) }
+input[type="file"] { display: block; width: 100%; padding: .25rem 0; font-weight: 400 }
+button, input::file-selector-button { min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--ink); background: var(--paper); color: inherit; font: inherit; cursor: pointer }
+input::file-selector-button { margin-right: .75rem }
+input[type="text"], input[type="search"], input[type="number"] { display: block; width: 100%; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--quiet); background: var(--paper); font-weight: 400 }
+input[type="number"] { padding: .5rem; appearance: textfield; font-variant-numeric: tabular-nums }
+input[type="radio"], input[type="checkbox"] { flex: none; width: 1.25rem; height: 1.25rem }
+input[type="file"]:disabled { color: var(--quiet) }
+button:disabled, input:disabled::file-selector-button { border-color: var(--line); color: var(--quiet); cursor: not-allowed }
+button.main:enabled, button[aria-pressed="true"] { background: var(--ink); color: #fff; font-weight: 600 }
+fieldset { min-width: 0; padding: 0; border: 0 }
+legend { float: left; width: 100%; padding: 0; font-weight: 600 }
+legend + * { clear: both }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+[role="status"] { min-height: 1.5em; white-space: pre-line }
+[data-state="ok"]::before { content: "✓ " }
+[data-state="error"], .alert { color: var(--alert); font-weight: 600 }
+[data-state="error"]::before { content: "✕ " }
+.alert:empty { display: none }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem }
+.card { gap: .75rem; padding: 1rem; border: 1px solid var(--line); background: var(--paper) }
+.card ol:not(#list), .card ul:not(#record-list) { display: grid; gap: .375rem; padding-left: 1.25rem }
+.consent { display: flex; gap: .625rem; padding: .75rem; border: 2px solid var(--ink); font-weight: 400 }
+.choice { display: flex; align-items: center; gap: .625rem; min-height: 2.75rem; padding: .375rem 0; font-weight: 400; cursor: pointer }
+.missing { color: var(--alert) }
+.missing:empty { display: none !important }
+#held { border: 2px solid var(--alert) }
+#held:not([hidden]) { display: grid }
+
+/* Four numbers of a box in original pixels. */
+.box { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem .5rem }
+.box legend { grid-column: 1 / -1 }
+.box label { font-size: .875rem; font-weight: 400 }
+
+/* The title block of the drawing: four narrow cells and two wide ones, so 2 and 4 columns both fill their rows. */
+#summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border: 2px solid var(--ink); background: var(--line) }
+#summary > div { padding: .5rem .75rem; background: var(--paper) }
+#summary .wide { grid-column: span 2 }
+#summary dd { font-size: .8125rem }
+#summary b { display: block; font: 700 1.125rem/1.4 var(--figures) }
+
+/* One tone per kind of line. A shop that the listing does not have is dashed as well. */
+[data-mode="text"] { --tone: var(--text) }
+[data-mode="listed"] { --tone: var(--listed) }
+[data-mode="unlisted"] { --tone: var(--unlisted) }
+.balloon { display: inline-grid; flex: none; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 .375rem; border-radius: 1rem; background: var(--tone, var(--ink)); color: #fff; font: 700 .9375rem/1 var(--figures) }
+.keys { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; font-size: .875rem }
+.keys span { display: inline-flex; align-items: center; gap: .5rem }
+.key { width: 1.25rem; height: 1rem; border: 2px solid var(--tone) }
+[data-mode="unlisted"] .key { border-style: dashed }
+
+figcaption { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; padding-bottom: .5rem; font-size: .875rem }
+.tools { display: flex; flex-wrap: wrap; gap: .5rem }
+.tools label { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: 0 .75rem; border: 1px solid var(--ink); background: var(--paper); font-weight: 400; cursor: pointer }
+.tools label:has(:checked) { background: var(--ink); color: #fff; font-weight: 600 }
+.tools :checked { accent-color: #fff }
+.zoom { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem }
+.zoom button { padding: 0 .875rem }
+#scale { min-width: 3.5rem; text-align: center; font: 700 1rem/1 var(--figures) }
+/* One line of fixed height, so nothing moves under the pointer while a box is drawn. */
+#readout { flex: 0 0 100%; height: 1.5rem; overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums }
+#hint { padding: .5rem 0; font-size: .875rem }
+
+/* The stage is exactly the picture, without border or padding, so its rectangle on screen maps straight to original pixels. */
+#viewport { position: relative; max-height: max(18rem, 100vh - 17rem); overflow: auto; border: 1px solid var(--quiet); background: #d9e0e5 }
+#sheet { display: grid; justify-content: center; align-items: start; width: max-content; min-width: 100%; padding: 2.25rem 1rem 1rem; overflow: clip; user-select: none; -webkit-user-select: none; cursor: crosshair; touch-action: none }
+#sheet[data-tool="pan"] { cursor: grab; touch-action: auto }
+#stage { position: relative; background: var(--paper); outline: 1px solid var(--line) }
+#stage > img, #stage > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+#stage > img { image-orientation: none }
+#shade { fill: rgb(21 33 43 / .45); fill-rule: evenodd }
+#rim { fill: none; stroke: var(--ink); stroke-width: 2px; stroke-dasharray: 8 5; vector-effect: non-scaling-stroke }
+
+/* Frames are drawn outside their box, so they never cover the letters. */
+.mark { position: absolute; min-width: 10px; min-height: 10px; transform: translate(-50%, -50%); cursor: pointer }
+.mark::before { content: ""; position: absolute; inset: -2px; border: 2px solid var(--tone); box-shadow: 0 0 0 1px rgb(255 255 255 / .8) }
+.mark[data-mode="unlisted"]::before { border-style: dashed }
+.mark .balloon { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); box-shadow: 0 0 0 2px #fff; pointer-events: none }
+.mark:not(.on, :hover) .balloon { display: none }
+.mark:hover { z-index: 1 }
+.mark.on { z-index: 2 }
+#frame { position: absolute; z-index: 3; pointer-events: none; outline: 3px solid var(--alert); box-shadow: 0 0 0 5px rgb(255 255 255 / .85) }
+#frame.area { outline: 3px dashed var(--ink) }
+
+#line-title { display: flex; align-items: center; gap: .5rem }
+#lens { overflow: clip; border: 1px solid var(--line); background: #d9e0e5 }
+#lens p { padding: 1rem }
+#lens svg { display: block; width: 100% }
+#lens image { image-orientation: none }
+#lens rect { fill: none; stroke: var(--alert); stroke-width: 2px; vector-effect: non-scaling-stroke }
+#records:not([hidden]) { display: grid; gap: .5rem; padding: .75rem; border: 1px solid var(--line) }
+#record-list { max-height: 18rem; padding: 0; overflow: auto; border: 1px solid var(--line); list-style: none }
+#record-list li { padding: 0 .75rem; border-bottom: 1px solid var(--line) }
+#record-list li:has(:checked) { background: #e3f1ec }
+#record-list small, #list small { unicode-bidi: isolate }
+#record-list .same { color: var(--unlisted); font-weight: 600 }
+
+#list { max-height: 30rem; padding: 0; overflow: auto; border: 1px solid var(--line); background: var(--paper); list-style: none }
+#list:empty { display: none }
+#list li + li { border-top: 1px solid var(--line) }
+#list button { display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 3.25rem; padding: .375rem .75rem; border: 0; background: none; color: inherit; font-weight: 400; text-align: left }
+#list button:focus-visible { outline-offset: -3px }
+#list span { flex: 1; min-width: 0 }
+#list strong { display: block; white-space: pre-wrap; unicode-bidi: isolate }
+#list .on { background: #fdece7; box-shadow: inset 4px 0 var(--alert) }
+#finish { border: 2px solid var(--ink) }
+
+@media (min-width: 40rem) {
+  #summary { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+}
+@media (min-width: 64rem) {
+  .pair { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .work { grid-template-columns: minmax(0, 1fr) 26rem; align-items: start }
+  #plan { position: sticky; top: 1rem }
+}
+@media (max-width: 63.99rem) {
+  #viewport { max-height: max(16rem, 60vh) }
+  #plan { margin: 0 -1rem }
+  figcaption, #hint, #keys { padding-inline: 1rem }
+}
+</style>
+</head>
+<body>
+<p class="caution"><strong>不可用於導航（NOT_FOR_ROUTING）。</strong>這一頁只記錄圖上印了什麼字、印在哪些像素，未經現場查證（UNVERIFIED）。框不是店面、門口或路線的位置。</p>
+<main>
+<header>
+  <h1>平面圖文字人工標註</h1>
+  <p class="quiet">看著原圖，把印在上面的每一行字框出來，照樣打成文字，存成 truth.json。之後用它替文字辨識（OCR）評分。檔案只在這個分頁裡讀取，不上傳也不儲存。</p>
+</header>
+
+<section class="card" aria-labelledby="files-title">
+  <h2 id="files-title">1. 選檔案</h2>
+  <div class="pair">
+    <div class="column">
+      <div>
+        <label for="manifest-file">設定檔（ocr.json）</label>
+        <input id="manifest-file" type="file" accept=".json,application/json" autocomplete="off" aria-describedby="manifest-message">
+        <p id="manifest-message" class="quiet" role="status"></p>
+      </div>
+      <div>
+        <label for="plan-file">平面圖原檔（PNG）</label>
+        <input id="plan-file" type="file" accept=".png,image/png" autocomplete="off" aria-describedby="plan-message">
+        <p id="plan-message" class="quiet" role="status"></p>
+      </div>
+      <div>
+        <label for="directory-file">店名名錄（directory.json，ocr.json 有用到才選）</label>
+        <input id="directory-file" type="file" accept=".json,application/json" autocomplete="off" aria-describedby="directory-message">
+        <p id="directory-message" class="quiet" role="status"></p>
+      </div>
+      <div>
+        <label for="truth-file">繼續先前的標註（truth-draft.json 或 truth.json，可以不選）</label>
+        <input id="truth-file" type="file" accept=".json,application/json" autocomplete="off" aria-describedby="truth-message">
+        <p id="truth-message" class="quiet" role="status"></p>
+      </div>
+      <div id="held" class="card" role="alert" hidden>
+        <p><strong>還有沒下載的標註。</strong>換檔會清空它們。要留下就先按「下載草稿」，再回來換檔。</p>
+        <div class="actions"><button id="discard" type="button">放棄這些標註，繼續換檔</button></div>
+      </div>
+    </div>
+    <div class="column">
+      <h3>開始之前</h3>
+      <ol>
+        <li>還沒有 ocr.json，就先用 <a href="floor-ocr-review.html" target="_blank" rel="noopener">floor-ocr-review.html</a> 的步驟 1 做一份。這時還不用執行辨識。</li>
+        <li>標註的人不能先看這張圖的 OCR 結果，也就是 ocr-report.json、reviewed-text.json 和核對畫面。看過了，就請沒看過的人來標。</li>
+        <li>PNG 和 directory.json 要是 ocr.json 指定的原檔，沒改過名，也沒重新存檔。</li>
+        <li>這些檔案只供本機私人使用。放在 repo 以外的資料夾，不要提交到 Git、上傳或公開。</li>
+      </ol>
+      <p class="quiet">換掉 ocr.json、PNG 或名錄，會清空下面的標註。重新整理或關閉分頁也會，請常下載草稿。</p>
+    </div>
+  </div>
+</section>
+
+<div id="work"></div>
+</main>
+
+<!-- Every new set of files starts again from this template, so nothing of an earlier set can stay on the page. -->
+<template id="blank">
+  <section class="step" aria-labelledby="about-title">
+    <h2 id="about-title">2. 確認來源，選評測範圍</h2>
+    <dl id="summary"></dl>
+    <div class="pair">
+      <div class="card">
+        <label class="consent"><input id="permission" type="checkbox" autocomplete="off"><span>我聲明：上面的授權允許從這張圖擷取幾何位置（usage: geometry）。</span></label>
+        <p class="quiet">這是你自己的聲明，不是查證結果。沒有勾選就不能下載草稿或定稿。</p>
+        <label>圖面版本或取得日期<input id="edition" type="text" autocomplete="off" spellcheck="false" aria-describedby="edition-help"></label>
+        <p id="edition-help" class="quiet">照圖上印的版本填，例如「2026年10月現在」。圖上沒印，就填取得日期，例如「2026-12-25 JST 取得」。草稿可以先留空。</p>
+      </div>
+      <form id="area" class="card" novalidate autocomplete="off">
+        <fieldset class="box"><legend>評測範圍（原圖像素，從左上角算起）</legend>
+          <label>x<input id="area-x" name="x" type="number" min="0" step="1"></label>
+          <label>y<input id="area-y" name="y" type="number" min="0" step="1"></label>
+          <label>寬<input id="area-w" name="w" type="number" min="1" step="1"></label>
+          <label>高<input id="area-h" name="h" type="number" min="1" step="1"></label>
+        </fieldset>
+        <div class="actions"><button id="area-apply" type="submit">套用數字</button><button id="area-whole" type="button">用整張圖</button></div>
+        <p id="area-note" role="status"></p>
+        <p class="quiet">只評這一個長方形，預設是整張圖。圖太大標不完，就選小一點的範圍，把裡面標完整。也可以在步驟 3 選「框評測範圍」後用拖曳的。已標的行不能落在範圍外。</p>
+      </form>
+    </div>
+  </section>
+
+  <section class="step" aria-labelledby="mark-title">
+    <h2 id="mark-title">3. 標出每一行字</h2>
+    <details class="card" open>
+      <summary><strong>哪些字要標，怎麼算一行</strong></summary>
+      <ul>
+        <li>評測範圍裡，看得清楚的字都要標：店名、出口、驗票口、樓層、圖例和編號都算。</li>
+        <li>印成一排的字是一行，直書的一直排也是一行。同一個名字印在三個地方，就標三行。</li>
+        <li>一家店的名字分兩排印，就標兩行，兩行可以選同一筆名錄紀錄。評分以印出來的行為單位，不會把它們合成一家店。</li>
+        <li>照圖上印的打。不改錯字，不補沒印的字，看不清楚的不要猜。</li>
+        <li>框貼著字的外緣，不包進旁邊的圖示和線條，而且整個在評測範圍裡。</li>
+      </ul>
+    </details>
+    <div class="work">
+      <figure id="plan">
+        <figcaption>
+          <div class="tools" role="radiogroup" aria-label="在圖上拖曳時">
+            <label><input id="tool-line" type="radio" name="tool" value="line" autocomplete="off" checked>框一行字</label>
+            <label><input id="tool-area" type="radio" name="tool" value="area" autocomplete="off">框評測範圍</label>
+            <label><input id="tool-pan" type="radio" name="tool" value="pan" autocomplete="off">移動圖面</label>
+          </div>
+          <div class="zoom">
+            <button id="zoom-out" type="button" aria-label="縮小">−</button>
+            <output id="scale" aria-label="目前縮放"></output>
+            <button id="zoom-in" type="button" aria-label="放大">＋</button>
+            <button id="zoom-fit" type="button">看整張</button>
+            <button id="zoom-full" type="button">原尺寸</button>
+          </div>
+          <p id="readout"></p>
+        </figcaption>
+        <div id="viewport" tabindex="0" role="region" aria-label="平面圖原圖，可捲動">
+          <div id="sheet" data-tool="line">
+            <div id="stage">
+              <svg id="cover" preserveAspectRatio="none" aria-hidden="true"><path id="shade"/><rect id="rim"/></svg>
+              <div id="marks" aria-hidden="true"></div>
+              <div id="frame" hidden></div>
+            </div>
+          </div>
+        </div>
+        <p id="hint" role="status"></p>
+        <div class="keys" id="keys"></div>
+      </figure>
+      <div class="side">
+        <form id="line" class="card" novalidate autocomplete="off" aria-labelledby="line-title">
+          <h3 id="line-title" tabindex="-1"></h3>
+          <div id="lens"></div>
+          <label>圖上印的字<input id="line-text" name="text" type="text" lang="ja" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <fieldset class="box"><legend>框（原圖像素）</legend>
+            <label>x<input id="line-x" name="x" type="number" min="0" step="1"></label>
+            <label>y<input id="line-y" name="y" type="number" min="0" step="1"></label>
+            <label>寬<input id="line-w" name="w" type="number" min="1" step="1"></label>
+            <label>高<input id="line-h" name="h" type="number" min="1" step="1"></label>
+          </fieldset>
+          <div class="actions"><button id="redraw" type="button" aria-pressed="false">重畫框</button><span class="quiet">或在數字格按上下鍵微調</span></div>
+          <fieldset><legend>這行字是什麼</legend>
+            <label class="choice"><input id="kind-text" type="radio" name="kind" value="text"><span>一般文字<small>出口、驗票口、樓層、圖例、說明等</small></span></label>
+            <label id="listed" class="choice"><input id="kind-listed" type="radio" name="kind" value="listed"><span>店名，選名錄紀錄</span></label>
+            <label class="choice"><input id="kind-unlisted" type="radio" name="kind" value="unlisted"><span id="unlisted-text"></span></label>
+          </fieldset>
+          <fieldset id="records" hidden><legend>名錄紀錄（可以選好幾筆）</legend>
+            <p class="quiet">只列出 ocr.json 指定範圍的紀錄。圖上的寫法和名錄不同也可以選。分不出是哪一筆，就把可能的都選起來。</p>
+            <label>搜尋<input id="record-find" type="search" autocomplete="off" placeholder="店名、英文名、分類或 #索引"></label>
+            <div class="actions"><button id="record-same" type="button">搜尋上面打的字</button></div>
+            <p id="record-count" class="quiet" role="status"></p>
+            <ul id="record-list"></ul>
+          </fieldset>
+          <p id="line-note" class="alert" role="alert"></p>
+          <div class="actions">
+            <button id="line-save" type="submit" class="main"></button>
+            <button id="line-cancel" type="button">取消</button>
+            <button id="line-delete" type="button">刪除這一行</button>
+          </div>
+        </form>
+        <section class="card" aria-labelledby="list-title">
+          <h3 id="list-title">已標的行</h3>
+          <p id="tally" role="status"></p>
+          <div class="actions">
+            <button id="save-draft" type="button">下載草稿</button>
+            <button id="undo" type="button">復原上一步</button>
+          </div>
+          <ul id="draft-missing" class="missing" aria-label="下載草稿前還缺"></ul>
+          <p id="draft-saved" class="quiet" role="status"></p>
+          <ol id="list"></ol>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section id="finish" class="card" aria-labelledby="finish-title">
+    <h2 id="finish-title">4. 確認並下載定稿</h2>
+    <div class="pair">
+      <div class="column">
+        <label class="consent"><input id="attest-blind" type="checkbox" autocomplete="off"><span>我標註時沒有看過這張圖的 OCR 結果（ocr-report.json、reviewed-text.json 和核對畫面）。</span></label>
+        <label class="consent"><input id="attest-complete" type="checkbox" autocomplete="off"><span id="complete-text"></span></label>
+        <p class="quiet">這兩項是你的聲明，程式沒有辦法查證。任何修改都會取消勾選，要重新確認。</p>
+        <p id="attest-note" class="alert" role="status"></p>
+        <ul id="final-missing" class="missing" aria-label="下載定稿前還缺"></ul>
+        <div class="actions"><button id="save-final" type="button" class="main" aria-describedby="final-missing">下載 truth.json</button></div>
+        <p id="final-saved" role="status"></p>
+      </div>
+      <div class="column">
+        <h3>下載之後</h3>
+        <ol>
+          <li>把 truth.json 放在 ocr.json 旁邊，不要進 repo。瀏覽器若把檔名改成 truth (1).json，請改回來，或在指令裡用實際檔名。</li>
+          <li>還沒辨識過，現在才在這台 Mac 的 repo 根目錄執行 <code>pnpm --dir tools/gis gis floor-ocr /絕對路徑/ocr.json</code>，取得 ocr-report.json。</li>
+          <li>評分：<code>pnpm --dir tools/gis gis floor-ocr-score /絕對路徑/ocr.json /絕對路徑/truth.json /絕對路徑/ocr-report.json</code>。全程在本機離線進行。</li>
+        </ol>
+        <p class="quiet">truth.json 綁定這一份 ocr.json 的 SHA-256。ocr.json 改了任何一個字，就要重新標註。分數只說明這張圖、這個範圍裡的文字辨識得如何，不能證明店的位置，也不能拿來規劃路線。</p>
+      </div>
+    </div>
+  </section>
+</template>
+
+<script>
+"use strict";
+// The page never guesses: text, kind, shop, rights and both confirmations start empty and come from a person.
+
+const FORMAT = "floor-ocr-truth/1";
+const SCOPE = ["station", "store", "buildingId", "floor_label"];
+const SIDES = ["x", "y", "w", "h"];
+const PIXELS = 40e6; // the largest plan floor-ocr reads
+const MAX = 8; // the largest zoom, in CSS pixels for one original pixel
+const SLIP = 3; // CSS pixels a pointer can move and still be a click
+const TOOLS = {
+  line: "按住拖曳，框出一行字。點已有的框可以修改。",
+  area: "按住拖曳，框出要評測的長方形。",
+  pan: "按住拖曳來移動圖面。點已有的框可以修改。",
+};
+const $ = (id) => document.getElementById(id);
+
+// Elements are built from attributes and text nodes only, so nothing typed or read can become markup.
+const builder = (namespace) => (tag, attributes, ...children) => {
+  const node = document.createElementNS(namespace, tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+};
+const html = builder("http://www.w3.org/1999/xhtml");
+const svg = builder("http://www.w3.org/2000/svg");
+
+const short = (sha256) => sha256.slice(0, 12) + "…";
+const size = ({ width, height }) => `${width} × ${height} px`;
+const building = (id) => id ?? "沒有記錄建物 ID（null）";
+const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const inside = ([x, y, w, h], [left, top, across, down]) => x >= left && y >= top && x + w <= left + across && y + h <= top + down;
+/** Whether two JSON values are the same text, number or null, or objects holding the same of these in any order. */
+const same = (a, b) => a === b || (isObject(a) && isObject(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(b).every((key) => a[key] === b[key]));
+
+/** Text for searching: full and half width, case and white space make no difference. */
+const fold = (text) => text.normalize("NFKC").replace(/\s+/g, "").toLowerCase().toUpperCase().toLowerCase();
+
+/** Whether text holds a folder of this computer, which must not travel on in a file. Web addresses are fine. */
+const hasLocalPath = (text) => /(?:^|[\s"'(（「:：=,，、])(?:file:\/\/|~[\\/]|[a-z]:[\\/]|\\\\|[\\/][^\\/\s]+[\\/])/i.test(text.replace(/https?:\/\/\S*/gi, ""));
+
+function save(name, data) {
+  const href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" }));
+  html("a", { href, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(href), 10_000);
+}
+
+// ---- Reading the files ----
+
+/** A message that may be shown, with the id of the field to correct if there is one. */
+class Problem extends Error {
+  constructor(message, field) { super(message); this.field = field; }
+}
+
+const digest = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+/** The digest of a JSON file and readers for its fields. A field is read by path, such as lines.2.box.0, and a problem names it so. */
+async function readJson(file, name) {
+  const bytes = await file.arrayBuffer();
+  let data;
+  // The command line does not accept a byte order mark either.
+  try { data = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)); } catch { throw new Problem("這不是有效的 JSON 檔。"); }
+  const at = (path) => path ? path.split(".").reduce((value, key) => value?.[key], data) : data;
+  const need = (ok, path, kind) => { if (!ok) throw new Problem(`這不是可用的 ${name}：${path || "整份內容"} 應為${kind}。`); };
+  const field = (test, kind) => (path) => { need(test(at(path)), path, kind); return at(path); };
+  return {
+    sha256: await digest(bytes), at, need,
+    words: field((value) => typeof value === "string" && value.trim() !== "", "文字"),
+    text: field((value) => typeof value === "string", "字串"),
+    hash: field((value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value), "小寫的 SHA-256"),
+    whole: field((value) => Number.isInteger(value) && value >= 0, "不小於 0 的整數"),
+    oneOf: (path, ...allowed) => field((value) => allowed.includes(value), " " + allowed.join(" 或 "))(path),
+    each: (path, read) => { need(Array.isArray(at(path)), path, "陣列"); return at(path).map((_, i) => read(`${path}.${i}`)); },
+    only: (path, ...names) => {
+      need(isObject(at(path)), path, "物件");
+      const extra = Object.keys(at(path)).find((key) => !names.includes(key));
+      if (extra !== undefined) throw new Problem(`這不是可用的 ${name}：${path && path + " 裡"}多了不認得的欄位「${extra}」。`);
+    },
+  };
+}
+
+/** ocr.json by the rules of floor-ocr, so what passes here also passes there. `plan` and `directory` come without their file. */
+async function readManifest(file) {
+  const { sha256, at, need, only, words, hash, whole } = await readJson(file, "ocr.json");
+  if (["lines", "engine", "report", "format"].some((key) => Object.hasOwn(Object(at("")), key))) throw new Problem("這是辨識結果或標註檔，不是 ocr.json。這一頁不讀辨識結果。");
+  only("", "floorId", "plan", "directory");
+  need(/^\s*[^\s:][^:]*:.*\S/s.test(words("floorId")), "floorId", "「業者:樓層」");
+  only("plan", "file", "sha256", "width", "height", "source", "credit", "license", "usage");
+  if (at("plan.usage") !== "geometry") throw new Problem("ocr.json 沒有宣告可以擷取幾何位置（plan.usage 應為 geometry），所以不能標註這張圖。");
+  for (const key of ["file", "source", "credit", "license"]) words(`plan.${key}`);
+  for (const key of ["width", "height"]) need(whole(`plan.${key}`) > 0, `plan.${key}`, "大於 0 的整數");
+  hash("plan.sha256");
+  const pinned = Object.hasOwn(at(""), "directory");
+  if (pinned) {
+    only("directory", "file", "sha256", ...SCOPE);
+    words("directory.file");
+    hash("directory.sha256");
+    for (const key of SCOPE) if (key !== "buildingId" || at("directory.buildingId") !== null) words(`directory.${key}`);
+  }
+  const { file: planFile, ...plan } = at("plan"), { file: directoryFile, ...directory } = at("directory") ?? {};
+  const copied = { floorId: at("floorId") };
+  for (const [name, part] of Object.entries({ plan, directory })) for (const key in part) copied[`${name}.${key}`] = part[key];
+  for (const [path, value] of Object.entries(copied)) {
+    if (typeof value === "string" && hasLocalPath(value)) throw new Problem(`ocr.json 的 ${path} 含有本機路徑。truth.json 會照抄這個欄位，請先改成不含路徑的說明，再重新選檔。`);
+  }
+  return { sha256, floorId: at("floorId"), plan, planFile, directory: pinned ? directory : null, directoryFile };
+}
+
+async function readPlan(file) {
+  const bytes = await file.arrayBuffer(), header = new DataView(bytes);
+  // A PNG opens with its signature, then IHDR with the stored width and height.
+  if (bytes.byteLength < 33 || [0x89504e47, 0x0d0a1a0a, 13, 0x49484452].some((word, i) => header.getUint32(4 * i) !== word)) throw new Problem("這不是 PNG 檔，請改選 PNG 原檔。");
+  const width = header.getUint32(16), height = header.getUint32(20);
+  if (width * height > PIXELS) throw new Problem(`這張圖是 ${size({ width, height })}，超過 floor-ocr 能讀的 ${PIXELS / 1e6} 百萬像素。`);
+  if (header.getUint8(28) !== 0) throw new Problem("這是交錯式（interlaced）PNG，floor-ocr 不能讀。請換成非交錯的原檔。");
+  const sha256 = await digest(bytes);
+  // The picture is made from the bytes just hashed, not read from disk a second time.
+  const image = new Image();
+  image.src = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+  try { await image.decode(); } catch {
+    URL.revokeObjectURL(image.src);
+    throw new Problem("這個 PNG 無法解碼，請換一個檔案。");
+  }
+  return { file: file.name, sha256, width, height, image, src: image.src };
+}
+
+async function readDirectory(file) {
+  const { sha256, at, words, oneOf, each } = await readJson(file, "directory.json");
+  oneOf("navigation_use", "NOT_FOR_ROUTING");
+  words("notice");
+  each("stores", at);
+  const records = each("records", (path) => {
+    each(`${path}.sources`, at);
+    return {
+      station: words(`${path}.station`), store: words(`${path}.store`),
+      buildingId: at(`${path}.buildingId`) === null ? null : words(`${path}.buildingId`),
+      floor_label: words(`${path}.floor_label`), name_ja: words(`${path}.name_ja`), latin_names: each(`${path}.latin_names`, words),
+      categories: each(`${path}.categories`, at).filter((category) => typeof category === "string"),
+    };
+  });
+  return { file: file.name, sha256, records };
+}
+
+/** An earlier draft or final file of exactly these inputs. Its confirmations are checked but not taken over. */
+async function readTruth(file, { manifest, shops }) {
+  const { at, need, only, words, text, whole, oneOf, each } = await readJson(file, "truth.json");
+  if (at("format") !== FORMAT) throw new Problem(`這不是這一頁產生的標註檔（format 應為 ${FORMAT}）。ocr-report.json 和 reviewed-text.json 來自辨識結果，不能當成標註。`);
+  only("", "format", "status", "floorId", "manifestSha256", "plan", "directory", "edition", "area", "lines", "attested", "geometry_status", "navigation_use", "routable");
+  for (const [path, value] of Object.entries({ manifestSha256: manifest.sha256, floorId: manifest.floorId, plan: manifest.plan, directory: manifest.directory })) {
+    if (!same(at(path), value)) throw new Problem(`這份標註屬於另一組檔案：${path} 和現在的 ocr.json 不同。請選它原本的 ocr.json，或換一份標註。`);
+  }
+  oneOf("geometry_status", "UNVERIFIED");
+  oneOf("navigation_use", "NOT_FOR_ROUTING");
+  oneOf("routable", false);
+  const final = oneOf("status", "draft", "final") === "final", edition = text("edition");
+  only("attested", "blind", "complete");
+  oneOf("attested.blind", final);
+  oneOf("attested.complete", final);
+  need(!final || edition.trim(), "edition", "文字，因為這是定稿");
+
+  const box = (path, within) => {
+    const value = each(path, whole);
+    need(value.length === 4 && value[2] > 0 && value[3] > 0 && inside(value, within), path, "範圍內的 [x, y, 寬, 高]");
+    return value;
+  };
+  const area = box("area", [0, 0, manifest.plan.width, manifest.plan.height]);
+  const lines = each("lines", (path) => {
+    only(path, "id", "text", "box", "records");
+    const records = at(`${path}.records`) === null ? null : each(`${path}.records`, whole);
+    need(!records || (records.every((index) => shops.has(index)) && new Set(records).size === records.length), `${path}.records`, " null，或名錄範圍內不重複的索引");
+    return { id: words(`${path}.id`), text: words(`${path}.text`), box: box(`${path}.box`, area), records };
+  });
+  need(new Set(lines.map(({ id }) => id)).size === lines.length, "lines", "不重複的 id");
+  need(new Set(lines.map((line) => line.box.join())).size === lines.length, "lines", "不重複的框");
+  return { final, edition, area, lines };
+}
+
+// ---- Choosing files ----
+
+const files = {
+  manifest: { read: readManifest, turn: 0, value: null }, plan: { read: readPlan, turn: 0, value: null },
+  directory: { read: readDirectory, turn: 0, value: null }, truth: { turn: 0 },
+};
+let session = null; // the work on one verified set of files
+
+async function load(name, file) {
+  const slot = files[name], turn = ++slot.turn;
+  if (slot.value?.src) URL.revokeObjectURL(slot.value.src);
+  Object.assign(slot, { value: null, problem: "", busy: Boolean(file) });
+  draw();
+  if (!file) return;
+  let value = null, problem = "";
+  try { value = await slot.read(file); } catch (error) { problem = error instanceof Problem ? error.message : "無法讀取這個檔案。"; }
+  if (turn !== slot.turn) { // a later choice has replaced this one
+    if (value?.src) URL.revokeObjectURL(value.src);
+    return;
+  }
+  Object.assign(slot, { value, problem, busy: false });
+  draw();
+}
+
+/** Opens an earlier truth.json in the running session. If it cannot be used, the work on the page stays as it is. */
+async function reopen(file) {
+  const slot = files.truth, turn = ++slot.turn, mine = session;
+  if (!mine) return;
+  Object.assign(slot, { problem: "", opened: "", busy: Boolean(file) });
+  mine.withdraw();
+  $("work").inert = slot.busy;
+  draw();
+  if (!file) return;
+  let truth = null, problem = "";
+  try { truth = await readTruth(file, mine); } catch (error) { problem = error instanceof Problem ? error.message : "無法讀取這個檔案。"; }
+  if (turn !== slot.turn) return; // a later choice, or other files, replaced this one
+  $("work").inert = false;
+  Object.assign(slot, { busy: false, problem: problem && `${problem}\n沒有開啟，目前的標註沒有變動。` });
+  if (truth) {
+    mine.open(truth);
+    slot.opened = `已開啟${truth.final ? "定稿" : "草稿"}，${truth.lines.length} 行。現在是未確認的工作副本，要輸出定稿，請重新勾選步驟 4 的兩項。`;
+  }
+  draw();
+}
+
+/** Why a chosen file is not the one ocr.json names, or an empty string. The command line looks it up by name, so the name counts too. */
+function mismatch(value, pinned, path) {
+  const name = path.split("/").at(-1);
+  if (value.sha256 !== pinned.sha256) return `這不是 ocr.json 指定的檔案。ocr.json 記的 SHA-256 是 ${short(pinned.sha256)}，選到的是 ${short(value.sha256)}。請選原檔「${name}」。`;
+  if (value.file.normalize("NFC") !== name.normalize("NFC")) return `內容相符，但檔名不同。ocr.json 記的是「${name}」，選到的是「${value.file}」。評分時會照 ocr.json 的檔名找檔案，請選那一個。`;
+  return "";
+}
+
+const inScope = (record, scope) => SCOPE.every((key) => record[key] === scope[key]);
+
+function say(name, state, text) {
+  const { busy, problem } = files[name], message = $(`${name}-message`);
+  message.dataset.state = problem ? "error" : busy ? "" : state;
+  message.textContent = problem || (busy ? "讀取中…" : text);
+}
+
+/** Checks the chosen files against each other. The work is shown only while all of them agree, and ends as soon as one is replaced. */
+function draw() {
+  const manifest = files.manifest.value, plan = files.plan.value, pinned = manifest?.directory ?? null;
+  if (manifest && !pinned && (files.directory.value || files.directory.problem || files.directory.busy)) {
+    $("directory-file").value = "";
+    files.directory.turn++;
+    Object.assign(files.directory, { value: null, problem: "", busy: false });
+  }
+  const directory = files.directory.value;
+
+  let wrongPlan = "", wrongDirectory = "", shops = new Map();
+  if (manifest && plan) {
+    wrongPlan = mismatch(plan, manifest.plan, manifest.planFile);
+    if (!wrongPlan && (plan.width !== manifest.plan.width || plan.height !== manifest.plan.height)) wrongPlan = `尺寸不符。ocr.json 記的是 ${size(manifest.plan)}，這張圖是 ${size(plan)}。請重新準備 ocr.json。`;
+  }
+  if (pinned && directory) {
+    wrongDirectory = mismatch(directory, pinned, manifest.directoryFile);
+    shops = new Map(directory.records.map((record, index) => [index, record]).filter(([, record]) => inScope(record, pinned)));
+    if (!wrongDirectory && !shops.size) wrongDirectory = "名錄裡沒有 ocr.json 指定範圍的紀錄。請重新準備 ocr.json。";
+  }
+
+  say("manifest", manifest ? "ok" : "", manifest ? `${manifest.floorId}，SHA-256 ${short(manifest.sha256)}` : "尚未選擇。先選這一個。");
+  say("plan", wrongPlan ? "error" : manifest && plan ? "ok" : "", wrongPlan
+    || (!plan ? "尚未選擇。" + (manifest ? `要選「${manifest.planFile.split("/").at(-1)}」。` : "")
+      : `${plan.file}，${size(plan)}。` + (manifest ? "檔名、SHA-256 和尺寸都和 ocr.json 相符。" : "選好 ocr.json 才會核對。")));
+  say("directory", wrongDirectory ? "error" : pinned && directory ? "ok" : "", wrongDirectory
+    || (manifest && !pinned ? "這份 ocr.json 沒有使用名錄，不用選。"
+      : !directory ? "尚未選擇。" + (pinned ? `這份 ocr.json 用到名錄，要選「${manifest.directoryFile.split("/").at(-1)}」。` : "")
+      : pinned ? `${directory.file}，指定範圍裡有 ${shops.size} 筆紀錄。檔名和 SHA-256 都相符。` : `${directory.file}，${directory.records.length} 筆紀錄。選好 ocr.json 才會核對。`));
+  $("directory-file").disabled = Boolean(manifest && !pinned);
+
+  const ready = manifest && plan && !wrongPlan && (!pinned || (directory && !wrongDirectory));
+  if (session && !(ready && session.manifest === manifest && session.plan === plan && session.directory === directory)) {
+    session = null;
+    $("work").replaceChildren();
+    $("work").inert = false;
+    $("held").hidden = true;
+    $("truth-file").value = "";
+    files.truth.turn++;
+    Object.assign(files.truth, { problem: "", opened: "", busy: false });
+  }
+  if (ready && !session) session = begin({ manifest, plan, directory, shops });
+  $("truth-file").disabled = !session;
+  say("truth", files.truth.opened ? "ok" : "", files.truth.opened || (session ? "沒有選，從空白開始。" : "上面的檔案都相符之後才能選。"));
+}
+
+let held = null; // the file input that waits for a decision about work that was not downloaded
+
+for (const name in files) {
+  const input = $(`${name}-file`);
+  let last;
+  /** Stops a change of files that would drop work without a word. */
+  const hold = (event) => {
+    if (!session?.unsaved() || session.released) return false;
+    event.preventDefault();
+    held = input;
+    $("held").hidden = false;
+    $("held").scrollIntoView({ block: "nearest" });
+    return true;
+  };
+  // Without this reset the browser reports no change when the file at the same path was rewritten. A cancelled dialog puts
+  // the name back, and the work stays.
+  input.addEventListener("click", (event) => {
+    if (hold(event)) return;
+    last = new DataTransfer();
+    for (const file of input.files) last.items.add(file);
+    input.value = "";
+  });
+  input.addEventListener("drop", hold);
+  input.addEventListener("cancel", () => { if (last) input.files = last.files; });
+  input.addEventListener("change", () => name === "truth" ? reopen(input.files[0]) : load(name, input.files[0]));
+}
+
+// The permission lasts for this one click, which opens the file dialog. Whatever comes of that choice, the next one asks again.
+$("discard").addEventListener("click", () => {
+  $("held").hidden = true;
+  session.released = true;
+  held.click();
+  session.released = false;
+});
+addEventListener("beforeunload", (event) => { if (session?.unsaved()) event.preventDefault(); });
+addEventListener("resize", () => session?.refit());
+
+// ---- The work on one set of files ----
+
+/** All state of the work lives in this call and in the cloned template. Both go when a file is replaced. */
+function begin({ manifest, plan, directory, shops }) {
+  const { width, height } = plan, whole = [0, 0, width, height], { image } = plan;
+  $("work").replaceChildren($("blank").content.cloneNode(true));
+  const viewport = $("viewport"), sheet = $("sheet"), stage = $("stage"), frame = $("frame");
+  const form = $("line"), fields = form.elements, areaForm = $("area"), edition = $("edition");
+  const blind = $("attest-blind"), complete = $("attest-complete");
+
+  let truth = { area: whole, lines: [] }, past = []; // never changed in place, so earlier ones can come back
+  let editing = null; // the id of the line in the form, or null for a new line
+  let opened = ""; // what the form held when it was filled
+  let redraw = false; // whether the next box replaces the one in the form
+  let changed = false, delivered = ""; // whether there is something to download, and the message below the last download
+  let press = null; // the pointer that is down: where on screen and in the picture, and what it will do
+  let scale = 1, fitted = true; // CSS pixels for one original pixel, and whether that shows the whole plan
+  let shown = ""; // the box in the close-up
+
+  const tell = (text) => { $("hint").textContent = text; };
+  const numberOf = (id) => truth.lines.findIndex((line) => line.id === id) + 1;
+  const modeOf = ({ records }) => records === null ? "text" : records.length ? "listed" : "unlisted";
+  const UNLISTED = directory ? "店名，名錄裡沒有" : "店名";
+
+  // ---- The two forms ----
+
+  /** What a number field holds. An entry that is no number counts as one, or it would look like an empty field. */
+  const raw = (input) => input.validity.badInput ? "?" : input.value;
+  const typedBox = ({ elements }) => SIDES.map((side) => raw(elements[side]));
+  function boxOf(owner) {
+    const typed = typedBox(owner), fault = (message, side) => new Problem(message, `${owner.id}-${side}`);
+    const wrong = typed.findIndex((value) => !/^\d+$/.test(value));
+    if (wrong >= 0) throw fault("還沒有完整的框。在圖上拖曳，或把 x、y、寬、高都填成不小於 0 的整數。", SIDES[wrong]);
+    const box = typed.map(Number);
+    if (!box[2] || !box[3]) throw fault("寬和高至少要 1 像素。", box[2] ? "h" : "w");
+    if (!inside(box, whole)) throw fault(`框超出圖面。這張圖是 ${size(plan)}。`, box[0] + box[2] > width ? "w" : "h");
+    return box;
+  }
+  const OUTSIDE = "這個框沒有整個落在評測範圍裡。請把框改小，或到步驟 2 放大範圍。";
+
+  const named = Map.groupBy(shops.values(), ({ name_ja }) => fold(name_ja));
+  const ticks = [...shops].map(([index, { name_ja, latin_names, categories }]) => {
+    const twins = named.get(fold(name_ja)).length;
+    const input = html("input", { type: "checkbox", name: "record", value: index, autocomplete: "off" });
+    const row = html("li", {}, html("label", { class: "choice" }, input, html("span", {}, html("span", { lang: "ja" }, name_ja),
+      html("small", {}, [`#${index}`, ...latin_names, ...categories].join("・")),
+      ...(twins > 1 ? [html("small", { class: "same" }, `有 ${twins} 筆同名，請用索引分辨`)] : []))));
+    return { index, input, row, words: fold([`#${index}`, name_ja, ...latin_names, ...categories].join("\n")) };
+  });
+  const picked = () => ticks.filter(({ input }) => input.checked).map(({ index }) => index);
+  const formState = () => JSON.stringify([fields.text.value, typedBox(form), fields.kind.value, picked()]);
+  const dirty = () => formState() !== opened;
+  const areaPending = () => typedBox(areaForm).join() !== truth.area.join();
+
+  /** Puts a line into the form, or empties it for a new one. */
+  function fill(line) {
+    editing = line?.id ?? null;
+    redraw = false;
+    fields.text.value = line?.text ?? "";
+    SIDES.forEach((side, i) => { fields[side].value = line ? line.box[i] : ""; });
+    for (const radio of fields.kind) radio.checked = Boolean(line) && radio.value === modeOf(line);
+    for (const { index, input } of ticks) input.checked = line?.records?.includes(index) ?? false;
+    $("record-find").value = "";
+    $("line-note").textContent = "";
+    opened = formState();
+    paint();
+    refresh();
+  }
+
+  function fillArea() {
+    SIDES.forEach((side, i) => { areaForm.elements[side].value = truth.area[i]; });
+  }
+
+  /** Any edit. A confirmation covers one state only, so it is withdrawn. */
+  function touched() {
+    $("held").hidden = true;
+    if (delivered) for (const id of ["draft-saved", "final-saved"]) $(id).textContent = "下載之後又有變更，先前下載的檔案已經過時。";
+    withdraw();
+    refresh();
+  }
+  function withdraw() {
+    if (blind.checked || complete.checked) $("attest-note").textContent = "內容有變動，已取消兩項確認。改完請重新勾選。";
+    blind.checked = complete.checked = false;
+    refresh();
+  }
+
+  /** Every change to the lines or the area goes through here, so every one can be undone. */
+  function change(next) {
+    past.push(truth);
+    truth = next;
+    changed = true;
+    touched();
+    paint();
+  }
+
+  /** Sets the area, or says why not. Lines are never dropped to make it fit. */
+  function setArea(box) {
+    const out = truth.lines.flatMap((line, i) => inside(line.box, box) ? [] : [i + 1]);
+    if (out.length) throw new Problem(`範圍沒有改，因為 ${out.slice(0, 8).join("、")} 號${out.length > 8 ? `等 ${out.length} 行` : ""}會落在外面。請先修改或刪除這些行，或把範圍放大。`);
+    if (box.join() !== truth.area.join()) change({ ...truth, area: box });
+    fillArea();
+    refresh();
+    return box.join() === whole.join() ? "評測範圍是整張圖。" : `評測範圍已設為 x ${box[0]}，y ${box[1]}，寬 ${box[2]}，高 ${box[3]} px。`;
+  }
+  function tryArea(read) {
+    let message, problem;
+    try { message = setArea(read()); } catch (error) {
+      if (!(error instanceof Problem)) throw error;
+      ({ message } = problem = error);
+      if (error.field) $(error.field).focus();
+    }
+    $("area-note").dataset.state = problem ? "error" : "ok";
+    $("area-note").textContent = message;
+    tell(message);
+    return !problem;
+  }
+
+  /** The line in the form, or a Problem that names the field to correct. */
+  function readForm() {
+    const box = boxOf(form), text = fields.text.value.trim(), kind = fields.kind.value;
+    if (!inside(box, truth.area)) throw new Problem(OUTSIDE, "line-x");
+    const twin = truth.lines.find((line) => line.id !== editing && line.box.join() === box.join());
+    if (twin) throw new Problem(`和 ${numberOf(twin.id)} 號的框完全一樣。每一行字要有自己的框。`, "line-x");
+    if (!text) throw new Problem("還沒打圖上印的字。", "line-text");
+    if (!kind) throw new Problem("請選這行字是一般文字還是店名。", "kind-text");
+    const records = kind === "text" ? null : kind === "listed" ? picked() : [];
+    if (kind === "listed" && !records.length) throw new Problem(`請至少選一筆名錄紀錄。名錄裡沒有這家店，就選「${UNLISTED}」。`, "record-find");
+    return { text, box, records };
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (editing && !dirty()) { tell("這一行沒有變更。"); return; }
+    let content;
+    try { content = readForm(); } catch (error) {
+      if (!(error instanceof Problem)) throw error;
+      $("line-note").textContent = error.message;
+      $(error.field).focus();
+      return;
+    }
+    const { lines } = truth;
+    let id = editing, next = lines.length + 1;
+    if (!id) do id = `truth-${next++}`; while (lines.some((line) => line.id === id));
+    const line = { id, ...content }, added = !editing;
+    change({ ...truth, lines: added ? [...lines, line] : lines.map((one) => one.id === id ? line : one) });
+    fill(null);
+    if (added) $("list").scrollTop = $("list").scrollHeight;
+    tell(`已儲存 ${numberOf(id)} 號「${line.text}」。可以框下一行。`);
+  });
+  form.addEventListener("input", ({ target }) => {
+    if (target.id === "record-find") { sift(); return; }
+    $("line-note").textContent = "";
+    touched();
+  });
+  $("record-find").addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault(); });
+  $("record-same").addEventListener("click", () => { $("record-find").value = fields.text.value.trim(); sift(); });
+  $("line-cancel").addEventListener("click", () => { fill(null); tell("已取消，沒有儲存。"); });
+  $("line-delete").addEventListener("click", () => {
+    const number = numberOf(editing);
+    change({ ...truth, lines: truth.lines.filter((line) => line.id !== editing) });
+    fill(null);
+    tell(`已刪除 ${number} 號，後面的號碼會往前移。按「復原上一步」可以救回。`);
+    $("undo").focus({ preventScroll: true });
+  });
+  $("redraw").addEventListener("click", () => {
+    redraw = !redraw;
+    if (redraw) pick("line");
+    tell(redraw ? "在圖上拖曳新的框，取代這一行現在的框。" : TOOLS.line);
+    refresh();
+  });
+  $("undo").addEventListener("click", () => {
+    if (dirty()) { refuse(); return; }
+    truth = past.pop();
+    changed = true;
+    fillArea();
+    fill(truth.lines.find((line) => line.id === editing));
+    touched();
+    tell("已復原上一步。");
+    if (!past.length) $("line-title").focus({ preventScroll: true });
+  });
+
+  areaForm.addEventListener("submit", (event) => { event.preventDefault(); tryArea(() => boxOf(areaForm)); });
+  areaForm.addEventListener("input", () => {
+    $("area-note").dataset.state = "";
+    $("area-note").textContent = areaPending() ? "數字還沒套用。" : "";
+    touched();
+  });
+  $("area-whole").addEventListener("click", () => tryArea(() => whole));
+  edition.addEventListener("input", () => { changed = true; touched(); });
+  $("permission").addEventListener("input", refresh);
+  for (const box of [blind, complete]) box.addEventListener("input", () => { $("attest-note").textContent = ""; refresh(); });
+
+  // ---- Selecting ----
+
+  /** Says that the line in the form must be settled first, so nothing typed is lost. */
+  function refuse() {
+    $("line-note").textContent = "這一行還沒儲存。請先按「儲存」或「取消」。只想換它的框，就按「重畫框」。";
+    tell($("line-note").textContent);
+  }
+  function select(line) {
+    if (dirty()) { refuse(); return; }
+    fill(line);
+    bring(line.box);
+    tell(`正在修改 ${numberOf(line.id)} 號「${line.text}」。`);
+    $("line-title").focus({ preventScroll: true });
+  }
+  $("list").addEventListener("click", ({ target }) => {
+    const row = target.closest("[data-number]");
+    if (!row) return;
+    select(truth.lines[row.dataset.number - 1]);
+    // On a narrow screen the form is far from the list.
+    const { top } = form.getBoundingClientRect();
+    if (top < 0 || top > innerHeight / 2) form.scrollIntoView();
+  });
+
+  // ---- From the screen to original pixels ----
+
+  /** The nearest pixel edge, whatever the zoom or scroll position. Outside the picture that is its border. */
+  const at = ({ clientX, clientY }) => {
+    const rect = stage.getBoundingClientRect();
+    const snap = (share, length) => Math.min(Math.max(Math.round(share * length), 0), length);
+    return [snap((clientX - rect.left) / rect.width, width), snap((clientY - rect.top) / rect.height, height)];
+  };
+  const span = ([x0, y0], [x1, y1]) => [Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)];
+  const share = (value, length) => `${100 * value / length}%`;
+
+  function outline(box, area = false) {
+    frame.hidden = !box;
+    frame.classList.toggle("area", area);
+    $("readout").textContent = box ? `x ${box[0]}，y ${box[1]}，寬 ${box[2]}，高 ${box[3]} px` : "";
+    if (box) frame.style.cssText = `left:${share(box[0], width)};top:${share(box[1], height)};width:${share(box[2], width)};height:${share(box[3], height)}`;
+  }
+
+  const tool = () => stage.closest("figure").querySelector("[name=tool]:checked").value;
+  function pick(name) {
+    $(`tool-${name}`).checked = true;
+    sheet.dataset.tool = name;
+  }
+  /** Whether a new box may go into the form without mixing up two lines. */
+  const free = () => redraw || !dirty() || (!editing && (typedBox(form).every((value) => !value) || !fields.text.value.trim()));
+
+  function drag() {
+    if (press.tool === "pan") {
+      viewport.scrollLeft = press.scroll[0] + press.clientX - press.last.clientX;
+      viewport.scrollTop = press.scroll[1] + press.clientY - press.last.clientY;
+    } else outline(span(press.from, at(press.last)), press.tool === "area");
+  }
+  sheet.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    const { pointerId: id, clientX, clientY } = event;
+    press = { id, clientX, clientY, tool: tool(), from: at(event), last: event, scroll: [viewport.scrollLeft, viewport.scrollTop], mark: event.target.closest(".mark"), moved: false };
+    sheet.setPointerCapture(id);
+  });
+  sheet.addEventListener("pointermove", (event) => {
+    if (press?.id !== event.pointerId) return;
+    if (!press.moved) {
+      if (Math.max(Math.abs(event.clientX - press.clientX), Math.abs(event.clientY - press.clientY)) <= SLIP) return;
+      if (press.tool === "line" && !free()) { press = null; refuse(); return; }
+      press.moved = true;
+    }
+    press.last = event;
+    drag();
+  });
+  viewport.addEventListener("scroll", () => { if (press?.moved && press.tool !== "pan") drag(); });
+  sheet.addEventListener("pointerup", (event) => {
+    if (press?.id !== event.pointerId) return;
+    const { moved, mark, from, tool: used } = press, box = span(from, at(event));
+    press = null;
+    if (!moved) { if (mark) select(truth.lines[mark.dataset.number - 1]); else tell(TOOLS[used]); return; }
+    if (used === "pan") return;
+    if (!box[2] || !box[3]) { refresh(); tell("這個框沒有面積，請重畫。"); return; }
+    if (used === "line") { setBox(box); return; }
+    refresh();
+    if (tryArea(() => box)) pick("line"); // or the next line drawn would change the area
+  });
+  const abandon = () => { if (press) { press = null; refresh(); tell("已取消這次拖曳。"); } };
+  sheet.addEventListener("pointercancel", () => { press = null; refresh(); });
+  $("work").querySelector(".work").addEventListener("keydown", (event) => { if (event.key === "Escape") abandon(); });
+
+  /** A drawn box starts a new line, unless the line in the form is waiting for one. */
+  function setBox(box) {
+    if (!redraw && !dirty()) fill(null);
+    redraw = false;
+    SIDES.forEach((side, i) => { fields[side].value = box[i]; });
+    touched();
+    $("line-note").textContent = inside(box, truth.area) ? "" : OUTSIDE;
+    tell("框好了。填上圖上印的字，選種類，再按「儲存」。");
+    // Beside the plan the text comes next. Below it, on a narrow screen, jumping away from the plan would only be in the way.
+    if (matchMedia("(min-width: 64rem)").matches) $("line-text").focus();
+  }
+
+  for (const radio of stage.closest("figure").querySelectorAll("[name=tool]")) radio.addEventListener("input", () => {
+    redraw = false;
+    pick(radio.value);
+    tell(TOOLS[radio.value]);
+    refresh();
+  });
+
+  // ---- Zoom ----
+
+  /** The scale that shows the whole plan. 34 and 54 CSS pixels are the borders and the padding around it. */
+  const fitting = () => Math.min((viewport.getBoundingClientRect().width - 34) / width, (parseFloat(getComputedStyle(viewport).maxHeight) - 54) / height);
+  const middle = () => {
+    const { left, top } = viewport.getBoundingClientRect();
+    return { clientX: left + viewport.clientWidth / 2, clientY: top + viewport.clientHeight / 2 };
+  };
+  /** Sets the scale, or fits the whole plan for 0. The point of the plan under `keep` on the screen stays there. */
+  function magnify(next, keep = middle()) {
+    const fit = fitting(), before = stage.getBoundingClientRect();
+    const x = (keep.clientX - before.left) / scale, y = (keep.clientY - before.top) / scale;
+    scale = next ? Math.min(Math.max(next, Math.min(fit, 1)), Math.max(fit, MAX)) : fit;
+    fitted = scale === fit;
+    stage.style.width = `${width * scale}px`;
+    stage.style.height = `${height * scale}px`;
+    const after = stage.getBoundingClientRect();
+    viewport.scrollLeft += after.left + x * scale - keep.clientX;
+    viewport.scrollTop += after.top + y * scale - keep.clientY;
+    $("scale").textContent = `${Math.round(100 * scale)}%`;
+    $("zoom-out").disabled = scale <= Math.min(fit, 1);
+    $("zoom-in").disabled = scale >= Math.max(fit, MAX);
+  }
+  /** Scrolls the middle of a box into the window if it is not there. */
+  function bring([x, y, w, h]) {
+    const { left, top } = stage.getBoundingClientRect(), centre = middle();
+    const right = left + (x + w / 2) * scale - centre.clientX, down = top + (y + h / 2) * scale - centre.clientY;
+    if (Math.abs(right) <= viewport.clientWidth / 2 && Math.abs(down) <= viewport.clientHeight / 2) return;
+    viewport.scrollLeft += right;
+    viewport.scrollTop += down;
+  }
+  /** Zooms on the box in the form while it is in the window, otherwise on the middle of the window. */
+  function step(next) {
+    const box = frame.getBoundingClientRect(), centre = middle(), spot = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+    const near = !frame.hidden && Math.abs(spot.clientX - centre.clientX) <= viewport.clientWidth / 2 && Math.abs(spot.clientY - centre.clientY) <= viewport.clientHeight / 2;
+    magnify(next, near ? spot : centre);
+  }
+  $("zoom-in").addEventListener("click", () => step(scale * 1.5));
+  $("zoom-out").addEventListener("click", () => step(scale / 1.5));
+  $("zoom-full").addEventListener("click", () => step(1));
+  $("zoom-fit").addEventListener("click", () => magnify(0));
+  // A pinch on a trackpad arrives as a wheel with the control key.
+  viewport.addEventListener("wheel", (event) => {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    magnify(scale * Math.exp(-Math.max(-25, Math.min(25, event.deltaY)) / 100), event);
+  }, { passive: false });
+
+  // ---- Drawing ----
+
+  /** The lines on the plan and in the list, and the area. */
+  function paint() {
+    const { area: [x, y, w, h], lines } = truth;
+    $("shade").setAttribute("d", `M0 0H${width}V${height}H0ZM${x} ${y}h${w}v${h}h${-w}Z`);
+    for (const [name, value] of Object.entries({ x, y, width: w, height: h })) $("rim").setAttribute(name, value);
+    const items = lines.map((line, i) => ({ line, number: i + 1, look: { "data-mode": modeOf(line), "data-number": i + 1, class: line.id === editing ? "on" : "" } }));
+    // Small boxes come last, on top of the large ones around them.
+    const marks = items.toSorted((a, b) => b.line.box[2] * b.line.box[3] - a.line.box[2] * a.line.box[3]).map(({ line: { box }, number, look }) => html("div", {
+      ...look, class: `mark ${look.class}`,
+      style: `left:${share(box[0] + box[2] / 2, width)};top:${share(box[1] + box[3] / 2, height)};width:${share(box[2], width)};height:${share(box[3], height)}`,
+    }, html("b", { class: "balloon" }, String(number))));
+    $("marks").replaceChildren(...marks);
+    const about = ({ records }) => records === null ? "一般文字" : records.length ? `店名：${records.map((index) => `#${index} ${shops.get(index).name_ja}`).join("、")}` : UNLISTED;
+    const top = $("list").scrollTop;
+    $("list").replaceChildren(...items.map(({ line, number, look }) => html("li", {}, html("button", { type: "button", ...look, "aria-pressed": line.id === editing },
+      html("b", { class: "balloon" }, String(number)),
+      html("span", {}, html("strong", { lang: "ja" }, line.text), html("small", {}, about(line)), html("small", {}, `${line.id}，[${line.box.join(", ")}]`))))));
+    $("list").scrollTop = top;
+  }
+
+  /** Shows the records that fit the search. A chosen one always stays in sight. */
+  function sift() {
+    const words = fold($("record-find").value);
+    let count = 0;
+    for (const { input, row, words: own } of ticks) {
+      const fits = own.includes(words);
+      row.hidden = !fits && !input.checked;
+      count += fits;
+    }
+    $("record-count").textContent = `符合搜尋 ${count}／${ticks.length} 筆，已選 ${picked().length} 筆。`;
+  }
+
+  /** The box in the form, enlarged and in original pixels, so that its letters can be read. */
+  function closeUp(box) {
+    if (shown === String(box)) return;
+    shown = String(box);
+    if (!box) { $("lens").replaceChildren(html("p", { class: "quiet" }, "在圖上按住拖曳，框出一行字。框好之後，這裡會放大給你看。")); return; }
+    const [x, y, w, h] = box, ratio = h > w ? 1 : 2.5, across = Math.max(1.25 * w, 1.25 * h * ratio, 80), down = across / ratio;
+    $("lens").replaceChildren(svg("svg", { viewBox: [x + w / 2 - across / 2, y + h / 2 - down / 2, across, down].join(" "), role: "img", "aria-label": "框裡的原圖" },
+      svg("image", { href: plan.src, width, height, preserveAspectRatio: "none" }), svg("rect", { x, y, width: w, height: h })));
+  }
+
+  /** What still keeps a download back. */
+  function missing(final) {
+    const problems = [];
+    if (!$("permission").checked) problems.push("步驟 2：還沒聲明可以擷取幾何位置");
+    if (hasLocalPath(edition.value)) problems.push("步驟 2：圖面版本含有本機路徑，請改成不含路徑的說明");
+    if (areaPending()) problems.push("步驟 2：評測範圍的數字還沒套用");
+    if (dirty()) problems.push("步驟 3：表單裡有一行還沒儲存，請按「儲存」或「取消」");
+    if (!final) return problems;
+    if (!edition.value.trim()) problems.push("步驟 2：還沒填圖面版本或取得日期");
+    if (!blind.checked) problems.push("還沒確認標註時沒看過 OCR 結果");
+    if (!complete.checked) problems.push("還沒確認範圍裡的字都標了");
+    return problems;
+  }
+
+  /** Everything that follows from the forms and the confirmations. */
+  function refresh() {
+    let box = null;
+    try { box = boxOf(form); } catch (error) { if (!(error instanceof Problem)) throw error; }
+    if (!press?.moved) outline(box);
+    closeUp(box);
+    $("line-title").replaceChildren(...(editing ? [html("b", { class: "balloon" }, String(numberOf(editing))), "修改這一行"] : ["新的一行"]));
+    $("line-save").textContent = editing ? "儲存修改" : "儲存這一行";
+    $("line-delete").hidden = !editing;
+    $("redraw").disabled = !box;
+    $("redraw").setAttribute("aria-pressed", redraw);
+    $("records").hidden = fields.kind.value !== "listed";
+    sift();
+
+    const { lines } = truth, count = (mode) => lines.filter((line) => modeOf(line) === mode).length;
+    $("tally").textContent = `共 ${lines.length} 行：一般文字 ${count("text")}，店名 ${count("listed") + count("unlisted")}${directory ? `（${count("listed")} 行有對應紀錄）` : ""}。\n`
+      + (api.unsaved() ? "有變更還沒下載。" : lines.length ? "沒有未下載的變更。" : "還沒有標註。");
+    $("complete-text").textContent = lines.length ? `評測範圍裡看得清楚的字都標了，共 ${lines.length} 行，每一行都和原圖對過。` : "評測範圍裡沒有任何看得清楚的字，所以是 0 行。";
+    $("undo").disabled = !past.length;
+    for (const [id, name, final] of [["draft-missing", "save-draft", false], ["final-missing", "save-final", true]]) {
+      const problems = missing(final);
+      $(id).replaceChildren(...problems.map((problem) => html("li", {}, problem)));
+      $(name).disabled = problems.length > 0;
+    }
+  }
+
+  function deliver(final) {
+    if (missing(final).length) return;
+    save(final ? "truth.json" : "truth-draft.json", {
+      format: FORMAT, status: final ? "final" : "draft",
+      floorId: manifest.floorId, manifestSha256: manifest.sha256, plan: manifest.plan, directory: manifest.directory,
+      edition: edition.value.trim(), area: truth.area, lines: truth.lines,
+      attested: { blind: final, complete: final },
+      geometry_status: "UNVERIFIED", navigation_use: "NOT_FOR_ROUTING", routable: false,
+    });
+    changed = false;
+    delivered = final ? `已產生 truth.json，${truth.lines.length} 行。接著照「下載之後」評分。` : `已產生 truth-draft.json，${truth.lines.length} 行。下次在步驟 1 選同一組檔案，再選這份草稿。`;
+    $("draft-saved").textContent = final ? "" : delivered;
+    $("final-saved").textContent = final ? delivered : "";
+    $("held").hidden = true;
+    refresh();
+  }
+  $("save-draft").addEventListener("click", () => deliver(false));
+  $("save-final").addEventListener("click", () => deliver(true));
+
+  const api = {
+    manifest, plan, directory, shops,
+    released: false, // true only during the click that a person allowed to drop work that was not downloaded
+    unsaved: () => changed || dirty() || areaPending(),
+    withdraw,
+    refit: () => { if (fitted) magnify(0); },
+    open(saved) {
+      truth = { area: saved.area, lines: saved.lines };
+      past = [];
+      edition.value = saved.edition;
+      changed = false;
+      delivered = "";
+      for (const id of ["draft-saved", "final-saved", "area-note", "attest-note"]) $(id).textContent = "";
+      $("area-note").dataset.state = "";
+      fillArea();
+      fill(null);
+      withdraw();
+      tell(TOOLS[tool()]);
+    },
+  };
+
+  // ---- The first drawing ----
+
+  const cell = (term, main, notes, name = "") => html("div", { class: name }, html("dt", {}, term), html("dd", {}, html("b", {}, main), ...notes.map((note) => html("div", {}, note))));
+  const scope = manifest.directory;
+  $("summary").append(
+    cell("樓層", manifest.floorId, ["業者與樓層"]),
+    cell("平面圖", `${width} × ${height}`, [`px，SHA-256 ${short(plan.sha256)}`]),
+    cell("平面圖來源", manifest.plan.credit, [`授權：${manifest.plan.license}`, `來源：${manifest.plan.source}`], "wide"),
+    cell("名錄範圍", scope ? `${scope.station}／${scope.store}／${scope.floor_label}` : "沒有使用名錄",
+      scope ? [`建物 ID：${building(scope.buildingId)}`, `${shops.size} 筆紀錄，名錄 SHA-256 ${short(scope.sha256)}`] : ["店名只標成店名，不對應紀錄"], "wide"),
+    cell("設定檔", "ocr.json", [`SHA-256 ${short(manifest.sha256)}`]),
+    cell("狀態", "未查證", ["UNVERIFIED", "NOT_FOR_ROUTING"]));
+
+  if (!directory) $("listed").remove();
+  $("unlisted-text").append(UNLISTED, html("small", {}, directory ? "確定是店名，但範圍內沒有這家店的紀錄" : "這份 ocr.json 沒有使用名錄，只記下它是店名"));
+  $("record-list").append(...ticks.map(({ row }) => row));
+  const key = (mode, text) => html("span", { "data-mode": mode }, html("i", { class: "key" }), text);
+  $("keys").append(key("text", "一般文字"), ...(directory ? [key("listed", "店名，有對應紀錄")] : []), key("unlisted", UNLISTED));
+  $("cover").setAttribute("viewBox", whole.join(" "));
+  image.alt = `${manifest.floorId} 平面圖`;
+  image.draggable = false;
+  stage.prepend(image);
+  fillArea();
+  fill(null);
+  magnify(0);
+  tell(TOOLS.line);
+  return api;
+}
+
+draw();
+</script>
+</body>
+</html>
