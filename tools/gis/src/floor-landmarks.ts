@@ -101,11 +101,12 @@ export async function floorLandmarks(manifestPath: string) {
   const image = await readFile(resolve(dirname(manifestPath), file));
   if (digest(image) !== plan.sha256) throw new Error('The plan image does not match its SHA-256. The file has ' + digest(image));
   const hits = findSymbols(readPlan(image, manifest.plan), samples, scales, [...samples.map(({ box }) => box), ...exclude]);
-  const candidates = hits.map(({ kind, box, score, alternative }) => {
+  const candidates = hits.map(({ kind, box, score, alternatives }) => {
     const [left, top, width, height] = box;
     return {
       id: `at-${left}-${top}-${width}x${height}`, kind, box, pixel: [left + width / 2, top + height / 2], score,
-      status: alternative ? 'ambiguous' as const : 'candidate' as const, alternative,
+      // `alternative` is the first of `alternatives`. Older reports have only that one.
+      ...(alternatives.length ? { status: 'ambiguous' as const, alternative: alternatives[0], alternatives } : { status: 'candidate' as const, alternative: null }),
     };
   });
   const store = ensurePrivateStore(), parent = join(store, 'out', 'floor-landmarks');

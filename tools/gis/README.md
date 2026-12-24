@@ -430,12 +430,23 @@ The summary counts three `candidates`, none of them `ambiguous`. `output` is a n
   from a scale, but many were missed at 9%. A hit has the size of its best scale.
 - `pixel` is the centre of the box. `score` compares brightness patterns, as a whole and in the worst
   ninth of the box. It runs from 0 to 1 and is a similarity, **not a probability**. Hits below 0.8 are left out.
-- `ambiguous` means that `alternative` scored within 0.05 at the same symbol. Treat neither kind as
-  settled. Two samples that differ only in colour, not in brightness, always end up here.
+- `ambiguous` means that other kinds scored within 0.05 at the same symbol. `alternatives` lists each of
+  them once with its best score, best first, and equal scores in the order of `samples`. `alternative`
+  repeats the first one. Treat none of the kinds as settled. Two samples that differ only in colour, not in
+  brightness, always end up here. So do stripes one pixel wide in different directions, which look like an
+  even grey. Only `ambiguous` candidates have `alternatives`. Older reports lack it and name no more than two
+  kinds. The review page opens them too, but run the search again to see every kind.
+
+  ```json
+  "status": "ambiguous", "alternative": { "kind": "ticket gate", "score": 0.9998 },
+  "alternatives": [{ "kind": "ticket gate", "score": 0.9998 }, { "kind": "fare gate", "score": 0.9741 }]
+  ```
 
 The search does not turn or mirror a sample. It can miss symbols that are turned, partly covered or very
 small, and it can find other drawings that look alike. An empty list means only that nothing passed the
-limits. A search that needs too much work stops with an error, without a partial result.
+limits. A search that needs too much work stops with an error, without a partial result. Samples such as
+stripes need more comparisons in its first, coarse step, because they are also searched between the cells of
+the reduced plan. For a 48-pixel crossing with stripes of four pixels there are sixteen times as many.
 
 Inspect the candidates on the plan with the offline review page [floor-landmarks-review.html](floor-landmarks-review.html).
 To register the floor afterwards:

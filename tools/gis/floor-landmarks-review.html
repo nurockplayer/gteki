@@ -299,7 +299,16 @@ async function readReport(file) {
     need(x >= left && y >= top && x <= left + width && y <= top + height, `${path}.pixel`, "框內的位置");
     const unsure = oneOf(`${path}.status`, "candidate", "ambiguous") === "ambiguous";
     need(unsure === (at(`${path}.alternative`) !== null), `${path}.alternative`, unsure ? "另一個相近的種類" : " null");
-    return { ...item, labels: [label(path), ...(unsure ? [label(`${path}.alternative`)] : [])] };
+    // `alternatives` holds every other kind, best first, and starts with `alternative`. Older reports have only the latter.
+    const every = `${path}.alternatives`, listed = at(every) !== undefined;
+    need(unsure || !listed, every, " ambiguous 才有的欄位");
+    const others = listed ? each(every, label) : unsure ? [label(`${path}.alternative`)] : [];
+    if (listed) {
+      const { kind, score } = at(`${path}.alternative`), kinds = [at(`${path}.kind`), ...at(every).map((other) => other.kind)];
+      need(kinds[1] === kind && at(`${every}.0.score`) === score, every, "以 alternative 開頭的陣列");
+      need(new Set(kinds).size === kinds.length, every, "不重複的其他種類");
+    }
+    return { ...item, labels: [label(path), ...others] };
   });
   need(new Set(items.map(({ id }) => id)).size === items.length, "candidates", "不重複的 id");
 
@@ -345,7 +354,7 @@ const pointOf = ({ entry }) => {
 const isOpen = (item) => Boolean(item) && !item.landmark && !item.excluded;
 const isBegun = (item) => isOpen(item) && Object.values(item.entry).some(Boolean);
 const modeOf = (item) => item.excluded ? "excluded" : item.landmark ? item.landmark.role : item.labels.length > 1 ? "ambiguous" : "open";
-/** An unresolved detection is always named by both of its kinds. */
+/** An unresolved detection is always named by all of its kinds. */
 const nameOf = ({ labels, landmark, entry }) => labels.length === 1 ? labels[0].kind
   : landmark ? `${entry.kind}（人工判定）` : labels.map(({ kind }) => kind).join(" 或 ");
 const stateOf = (item) => item.excluded ? "已排除" : item.landmark ? `已確認為${ROLES[item.landmark.role]}`
@@ -412,7 +421,7 @@ function drawDetail() {
 
   const form = html("fieldset", { id: "entry", ...(!open && { disabled: "" }) });
   if (labels.length > 1) {
-    form.append(group("圖示種類", "兩種圖例都很像。請對照圖例判定，不能判定就排除。",
+    form.append(group("圖示種類", `這 ${labels.length} 種圖例都很像，最像的在最前面。請對照圖例判定，不能判定就排除。`,
       ...labels.map(({ kind, score }) => choice("kind", kind, thumbs(kind), html("span", {}, kind, html("small", {}, `相似度 ${similarity(score)}`))))));
   }
   form.append(

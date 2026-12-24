@@ -101,7 +101,7 @@ async function save(sheet: Sheet, edit: (manifest: Manifest) => unknown = () => 
   return path;
 }
 const read = async (output: string) => JSON.parse(await readFile(join(output, 'candidates.json'), 'utf8'));
-interface Candidate { id: string; kind: string; box: Box; pixel: [number, number]; score: number; status: string; alternative: null | { kind: string; score: number } }
+interface Candidate { id: string; kind: string; box: Box; pixel: [number, number]; score: number; status: string; alternative: null | { kind: string; score: number }; alternatives?: { kind: string; score: number }[] }
 const find = async (sheet: Sheet, edit?: (manifest: Manifest) => unknown): Promise<Candidate[]> => (await read((await floorLandmarks(await save(sheet, edit))).output)).candidates;
 const outputs = () => readdir(join(temp, 'store', 'out', 'floor-landmarks')).catch(() => []);
 const near = ({ at: [left, top], size }: Icon) => ({ pixel: [x, y] }: Candidate) => Math.hypot(x - left - size / 2, y - top - size / 2) <= 2;
@@ -170,6 +170,97 @@ it('names both kinds of one drawing and calls it ambiguous', async () => {
   expect(found).toHaveLength(icons.length);
 });
 
+it('lists every kind of one drawing once, however often its samples repeat', async () => {
+  const icons = ICONS.filter(({ kind }) => kind === 'gate' || kind === 'stairs');
+  const found = await find(drawn(420, 300, icons), manifest => {
+    for (const kind of ['gate', 'gate', 'ticket gate', 'ticket gate', 'fare gate', 'gate', 'barrier']) manifest.samples.push({ kind, box: legendBox(3) });
+  });
+  expect(found).toHaveLength(icons.length);
+  for (const icon of icons) {
+    const [{ kind, score, status, alternative, ...rest }] = found.filter(near(icon));
+    if (icon.kind === 'stairs') {
+      expect({ kind, status, alternative }).toEqual({ kind: 'stairs', status: 'candidate', alternative: null });
+      expect(rest).not.toHaveProperty('alternatives');
+    } else {
+      expect({ kind, status, alternative }).toEqual({ kind: 'gate', status: 'ambiguous', alternative: { kind: 'ticket gate', score } });
+      expect(rest.alternatives).toEqual(['ticket gate', 'fare gate', 'barrier'].map(other => ({ kind: other, score })));
+    }
+  }
+});
+
+/** A sheet whose legend has a clean gate and two with a blot, listed from the worst to the best, and the gates on it. */
+async function blotted() {
+  const icons = ICONS.filter(({ kind, size }) => kind === 'gate' && size === 32), sheet = drawn(420, 300, icons);
+  const blots: [string, Box, Box][] = [['large blot', [200, 10, 32, 32], [214, 13, 3, 2]], ['small blot', [242, 10, 32, 32], [256, 13, 2, 2]]];
+  for (const [, box, blot] of blots) {
+    sheet.icon('gate', box, 32);
+    sheet.rect(blot, INK);
+  }
+  const path = await save(sheet, manifest => {
+    manifest.samples = [...blots, ...blots].map(([kind, box]) => ({ kind, box }));
+    manifest.samples.push({ kind: 'clean', box: legendBox(3) });
+  });
+  return { icons, report: await read((await floorLandmarks(path)).output) };
+}
+
+it('orders kinds that nearly tie from the best to the worst', async () => {
+  const { icons, report } = await blotted(), found: Candidate[] = report.candidates;
+  expect(icons.length).toBeGreaterThan(0);
+  expect(found).toHaveLength(icons.length);
+  for (const { kind, score, status, alternative, alternatives } of found) {
+    expect([kind, ...alternatives!.map(other => other.kind)]).toEqual(['clean', 'small blot', 'large blot']);
+    expect({ status, alternative }).toEqual({ status: 'ambiguous', alternative: alternatives![0] });
+    const [small, large] = alternatives!.map(other => other.score);
+    expect(score).toBeGreaterThan(small);
+    expect(small).toBeGreaterThan(large);
+    expect(large).toBeGreaterThanOrEqual(score - 0.05);
+  }
+});
+
+interface Entry { kind: string; x: string; y: string; east: string; north: string; role: string }
+interface Item { labels: { kind: string; score: number }[]; entry: Entry; landmark: null; excluded: boolean }
+interface Page {
+  readReport(file: { text(): Promise<string> }): Promise<{ plan: unknown; items: Omit<Item, 'entry' | 'landmark' | 'excluded'>[] }>;
+  blank(): Entry; gaps(item: Item): [field: string, reason: string][]; nameOf(item: Item): string;
+}
+/** The review page's own code up to its drawing. That part needs no browser. */
+async function reviewPage(shown: { plan?: unknown }): Promise<Page> {
+  const page = await readFile(new URL('../floor-landmarks-review.html', import.meta.url), 'utf8');
+  const code = page.slice(page.indexOf('"use strict";'), page.indexOf('// ---- Drawing ----'));
+  return new Function('shown', code + 'return { readReport, blank, gaps, nameOf };')(shown);
+}
+const asFile = (report: unknown) => ({ text: async () => JSON.stringify(report) });
+
+it('lets a person settle any of the tied kinds on the review page, and nothing before that', async () => {
+  const { report } = await blotted(), shown: { plan?: unknown } = {}, page = await reviewPage(shown);
+  const { plan, items } = await page.readReport(asFile(report)), kinds = ['clean', 'small blot', 'large blot'];
+  shown.plan = plan;
+  for (const { labels } of items) {
+    expect(labels.map(({ kind }) => kind)).toEqual(kinds);
+    const item: Item = { labels, entry: { ...page.blank(), x: '130', y: '90', east: '1.5', north: '-2', role: 'fit' }, landmark: null, excluded: false };
+    expect(page.nameOf(item)).toBe('clean 或 small blot 或 large blot');
+    expect(page.gaps(item).map(([field]) => field)).toEqual(['kind']);
+    for (const kind of kinds) expect(page.gaps({ ...item, entry: { ...item.entry, kind } })).toEqual([]);
+  }
+});
+
+it('opens reports that name two kinds only, and refuses kinds that contradict each other', async () => {
+  const { report } = await blotted(), page = await reviewPage({});
+  const edited = (edit: (candidate: Candidate) => unknown) => {
+    const copy = structuredClone(report);
+    edit(copy.candidates[0]);
+    return page.readReport(asFile(copy));
+  };
+  expect((await edited(candidate => { delete candidate.alternatives; })).items[0].labels.map(({ kind }) => kind)).toEqual(['clean', 'small blot']);
+  for (const edit of [
+    (candidate: Candidate) => candidate.alternatives!.shift(),
+    (candidate: Candidate) => candidate.alternatives!.push(candidate.alternatives![1]),
+    (candidate: Candidate) => candidate.alternatives!.push({ kind: candidate.kind, score: candidate.score }),
+    (candidate: Candidate) => { candidate.alternatives = []; },
+    (candidate: Candidate) => Object.assign(candidate, { status: 'candidate', alternative: null }),
+  ]) await expect(edited(edit)).rejects.toThrow(/candidates\.0\.alternatives/);
+});
+
 /** Numbers from 0 to 1 that are the same in every run. */
 function random(seed: number) {
   return () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -212,6 +303,44 @@ it('finds the icons of a crowded sheet of 1800 x 1280', async () => {
     if (icons.every(other => Math.max(Math.abs(at[0] - other.at[0]), Math.abs(at[1] - other.at[1])) > 44)) icons.push({ kind: KINDS[icons.length % 4], at, size });
   }
   expectIcons(await find(drawn(1800, 1280, icons, {}, sheet => clutter(sheet, 23))), icons);
+}, 60_000);
+
+/** A crossing of 48 x 48 pixels: stripes this wide, with three plain pixels around them. */
+function crossing(sheet: Sheet, [left, top]: number[], stripe: number, across: boolean) {
+  sheet.rect([left, top, 48, 48], TILE);
+  for (let i = 0; i < 42; i += 2 * stripe) {
+    const wide = Math.min(stripe, 42 - i);
+    sheet.rect(across ? [left + 3, top + 3 + i, 42, wide] : [left + 3 + i, top + 3, wide, 42], INK);
+  }
+}
+/** Sixteen places, one for each distance from the cells of an image at a quarter of its size. */
+const BETWEEN: [number, number][] = Array.from({ length: 16 }, (_, i) => [88 + 80 * (i % 4) + i % 4, 80 + 80 * (i >> 2) + (i >> 2)]);
+const CROSSING: Box = [10, 10, 48, 48];
+/** Finds the copies of one crossing in the legend and expects each of them once, at its very pixel. */
+async function expectCrossings(sheet: Sheet, at: number[][], stripe: number, across: boolean) {
+  sheet.rect([0, 0, 68, 68], [240, 240, 240]);
+  for (const place of [CROSSING, ...at]) crossing(sheet, place, stripe, across);
+  const found = await find(sheet, manifest => {
+    manifest.samples = [{ kind: 'crossing', box: CROSSING }];
+    manifest.exclude = [[0, 0, 68, 68]];
+  });
+  const boxes = (all: Box[]) => all.map(box => box.join()).sort();
+  expect(boxes(found.map(({ box }) => box))).toEqual(boxes(at.map(([left, top]) => [left, top, 48, 48])));
+  for (const { kind, box: [left, top], pixel, score, status } of found) {
+    expect({ kind, pixel, status }).toEqual({ kind: 'crossing', pixel: [left + 24, top + 24], status: 'candidate' });
+    expect(score).toBeGreaterThan(0.99);
+  }
+}
+
+it.each([1, 2, 3, 4, 6].flatMap(stripe => [['upright', stripe, false], ['level', stripe, true]] as const))('finds every copy of a crossing with %s stripes %i px wide, on and between the coarse cells', async (_, stripe, across) => {
+  await expectCrossings(new Sheet(420, 420), BETWEEN, stripe, across);
+  await expectCrossings(new Sheet(320, 200, [255, 255, 255]), [[176, 16], [175, 98]], stripe, across);
+}, 60_000);
+
+it('finds crossings among walls, lettering and plain tiles', async () => {
+  const sheet = new Sheet(900, 640);
+  clutter(sheet, 7);
+  await expectCrossings(sheet, BETWEEN, 4, false);
 }, 60_000);
 
 it('writes one private, reproducible report that places nothing', async () => {
