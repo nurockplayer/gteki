@@ -2672,6 +2672,7 @@ TRAIN_CARS	const	stations/shinjuku/scene/build.ts
 buildStation	function	stations/shinjuku/scene/build.ts
 carDoorCenters	function	stations/shinjuku/scene/build.ts
 cladWallGeometry	function	stations/shinjuku/scene/build.ts
+closeSampledCorners	function	stations/shinjuku/scene/build.ts
 coalesceWallPanels	function	stations/shinjuku/scene/build.ts
 deriveEscalatorShell	function	stations/shinjuku/scene/build.ts
 disposeRetiredGeometries	function	stations/shinjuku/scene/build.ts
@@ -2905,6 +2906,7 @@ checkLiftDoorApproaches	function	stations/shinjuku/scene/layout.ts
 clearSoffit	function	stations/shinjuku/scene/layout.ts
 cutStairwells	function	stations/shinjuku/scene/layout.ts
 cutWallsByVoids	function	stations/shinjuku/scene/layout.ts
+escalatorWallSurface	function	stations/shinjuku/scene/layout.ts
 liftDoorApproaches	function	stations/shinjuku/scene/layout.ts
 pointInRing	function	stations/shinjuku/scene/layout.ts
 pointInRings	function	stations/shinjuku/scene/layout.ts
