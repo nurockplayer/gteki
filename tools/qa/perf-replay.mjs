@@ -160,6 +160,7 @@ function recorder() {
       for (let i = 0; i < used; i++) if (rows[i * WIDTH] > from && Math.hypot(rows[i * WIDTH + 3] - x, rows[i * WIDTH + 4] - y) > 0.05) return rows[i * WIDTH];
       return null;
     },
+    drawn(from) { let n = 0; for (let i = used - 1; i >= 0 && rows[i * WIDTH] > from; i--) n++; return n; },
     cut(from, to) {
       if (hidden) throw new Error("the page was hidden, so its frames are not natural");
       const inside = (t) => t > from && t <= to, frames = [];
@@ -198,6 +199,12 @@ function hands(page, cdp, touch) {
       stick = await bare(0.2);
       await finger("touchStart", stick);
       await finger("touchMove", { x: stick.x, y: stick.y - 44 }); // 48 px is the full stick, and running
+    },
+    /** A clicked button keeps the focus and takes the walk keys, so a visitor with a keyboard has to click the 3D view first. */
+    async leaveButton() {
+      if (touch) return;
+      const { x, y } = await bare(0.75);
+      await page.mouse.click(x, y);
     },
     /** Four sweeps of a second each, about 45 degrees a sweep. */
     async turn() {
@@ -255,7 +262,11 @@ async function openShinjuku(run) {
 async function movement(run) {
   const { page, hand, size } = run, marks = [];
   await openShinjuku(run);
-  const mark = async (name) => { marks.push({ name, from: await now(run), heapBytes: await heap(run) }); };
+  const mark = async (name) => {
+    // A frame time needs two frames; only a very slow part has fewer by now.
+    if (marks.length) await until(run, `three frames of "${marks.at(-1).name}"`, (from) => window.__replay.drawn(from) >= 3, marks.at(-1).from);
+    marks.push({ name, from: await now(run), heapBytes: await heap(run) });
+  };
   const start = await walker(run);
   const route = await page.evaluate(() => { const r = window.__gteki.route(); return r?.ok ? r.steps.map((s) => s.edgeId).join(" ") : null; });
   if (!route) throw new Error("the landing has no route to guide");
@@ -295,6 +306,7 @@ async function changeStation(run, control, key, visit) {
     await page.locator(".field-to .results button.result").first().click();
     await page.locator(".card.route .actions button").nth(1).click();
     await until(run, "Walk freely starts a walk", () => window.__gteki.mode() === "walk");
+    await hand.leaveButton();
   }
   const stood = await walker(run), pressed = await now(run);
   await hand.walk(true);
