@@ -49,7 +49,7 @@ const anchors = JSON.parse(read("dressing_anchors.json")) as Anchors;
 const anchorsSha = createHash("sha256").update(readFileSync(join(HERE, "dressing_anchors.json"))).digest("hex");
 const catalog = JSON.parse(read("kit_catalog.json")) as { catalog: string; version: string; notes: string; assets: Entry[] };
 const placed = JSON.parse(read("kit_placements.json")) as {
-  source: { dressing_anchors_sha256: string; gml_sha256: string };
+  source: { dressing_anchors_sha256: string; gml_sha256: string; golden_routes_sha256: string; graph_sha256: string };
   summary: {
     unique_ids: number;
     skipped: Skipped[];
@@ -256,11 +256,42 @@ describe("kit_placements.json", () => {
 describe("per-tier dressing subsets", () => {
   const stairs = placed.placements.filter((p) => p.kind === "stair");
   const mainFlights = placed.summary.main_route.flights;
-  const goldens = JSON.parse(
-    readFileSync(join(STATION, "..", "..", "tests", "e2e", "specs", "__goldens__", "02-navigation.spec.ts", "ikebukuro-routes.json"), "utf8"),
-  ) as Record<string, { result?: { steps?: string[] } }>;
-  const graph = JSON.parse(readFileSync(join(STATION, "gteki", "graph.json"), "utf8")) as { edges: { id: string; mode: string }[] };
+  const goldenBytes = readFileSync(join(STATION, "..", "..", "tests", "e2e", "specs", "__goldens__", "02-navigation.spec.ts", "ikebukuro-routes.json"));
+  const graphBytes = readFileSync(join(STATION, "gteki", "graph.json"));
+  const goldens = JSON.parse(goldenBytes.toString("utf8")) as Record<string, { result: {
+    ok: boolean; steps?: string[]; nodes?: number; lengthM?: number;
+  } }>;
+  const graph = JSON.parse(graphBytes.toString("utf8")) as {
+    edges: { id: string; mode: string; from: string; to: string; verification: string; lengthM: number }[];
+  };
   const mode = new Map(graph.edges.map((e) => [e.id, e.mode]));
+
+  it("resolves each directed golden step against the exact graph that selected the rail placements", () => {
+    // A removed walk edge used to pass the stairs-only lookup below, then crash both Python checks.
+    const edges = new Map(graph.edges.map(e => [e.id, e]));
+    for (const [id, { result }] of Object.entries(goldens)) {
+      if (!result.ok) continue;
+      const steps = result.steps!;
+      expect(steps.length, id).toBeGreaterThan(0);
+      expect(steps.length + 1, id).toBe(result.nodes);
+      let previous: string | undefined;
+      let length = 0;
+      for (const step of steps) {
+        const where = `${id} ${step}`;
+        expect(step, where).toMatch(/^[<>].+/);
+        const edge = edges.get(step.slice(1))!;
+        expect(edge, where).toBeDefined();
+        expect(edge.verification, where).toBe("verified");
+        const reverse = step[0] === "<";
+        if (previous !== undefined) expect(reverse ? edge.to : edge.from, where).toBe(previous);
+        previous = reverse ? edge.from : edge.to;
+        length += edge.lengthM;
+      }
+      expect(Math.round(length * 10) / 10, id).toBe(result.lengthM);
+    }
+    expect(placed.source.golden_routes_sha256).toBe(createHash("sha256").update(goldenBytes).digest("hex"));
+    expect(placed.source.graph_sha256).toBe(createHash("sha256").update(graphBytes).digest("hex"));
+  });
 
   it("marks main-route flights among the covered ones, with nosings and escalators on both tiers and rails on high only", () => {
     const covered = new Set(stairs.map((p) => p.anchor));

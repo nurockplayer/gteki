@@ -1,5 +1,5 @@
 // Walker checks for scene/access_fences.json: from verified floor, the explorer's walker never reaches
-// floor outside the routable coverage areas.
+// floor outside the routable coverage areas and the JR South Gate threshold.
 //
 // checkOutline certifies the seal: wherever surveyed floor lies near the outline of the routable areas,
 // fence panels cover the outline with no gap, however narrow, at every height the walker's collision
@@ -84,9 +84,24 @@ export function heightsAt(mesh: THREE.Mesh, x: number, y: number, z0: number, z1
 export { bake, read, R };
 
 export const committed = (): Fence[] => read("scene/access_fences.json").fences;
-export const routable = (): XY[][] =>
-  (read("gteki/station.json").coverage.areas as { status: string; polygon?: XY[] }[])
-    .filter((a) => a.status === "routable" && a.polygon).map((a) => a.polygon!);
+export function routable(): XY[][] {
+  const { from, to, via } = read("scene/access_fences.json").southGateThreshold as {
+    from: [number, number]; to: [number, number]; via: [number, number][];
+  };
+  const areas = read("gteki/station.json").coverage.areas as { id: string; status: string; polygon?: XY[] }[];
+  return areas.filter((area) => area.status === "routable" && area.polygon).map((area) => {
+    const polygon = area.polygon!;
+    if (area.id !== "slice5") return polygon;
+    // The gate threshold replaces one edge with a short, fully fenced detour. Both seal checks
+    // certify that outline with their original distance and height checks.
+    const edge = polygon.findIndex((a, i) => {
+      const b = polygon[(i + 1) % polygon.length]!;
+      return a.x === from[0] && a.y === from[1] && b.x === to[0] && b.y === to[1];
+    });
+    if (edge < 0) throw new Error("JR South Gate threshold no longer matches the slice5 outline");
+    return [...polygon.slice(0, edge + 1), ...via.map(([x, y]) => ({ x, y })), ...polygon.slice(edge + 1)];
+  });
+}
 
 let walkable: Promise<THREE.Mesh> | undefined;
 /** Floor the walker can stand on: the GLB's floor and stairs plus the walk bridges. */

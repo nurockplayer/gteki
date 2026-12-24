@@ -39,6 +39,8 @@ export interface ContextFeatureRecord {
   /** Min/max source height of the polygons of each LOD digit (EPSG:6697 height, not station z). */
   height_range_by_lod: Partial<Record<LodDigit, [number, number]>>;
   refs: ContextRef[];
+  /** This feature's share of `external_href_count`: hrefs that name no id in this file. Counted, never resolved. */
+  external_hrefs_by_lod: Record<LodDigit, number>;
   /**
    * Only when `groundHeightAttributes` is configured and the feature carries one of those generic attributes directly: its own
    * ground height in metres (a source height, EPSG:6697 orthometric). Absent otherwise; never synthesised.
@@ -163,7 +165,7 @@ export async function scanContextFeatures(path: string, options: ContextScanOpti
         feature = {
           retained,
           lodProps: new Set(),
-          record: { gml_id: id, type: wanted.type, bbox: null, polygons_by_lod: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 }, lod_properties: [], height_range_by_lod: {}, refs: [], ...(retained ? { polygons: [] } : {}) },
+          record: { gml_id: id, type: wanted.type, bbox: null, polygons_by_lod: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 }, lod_properties: [], height_range_by_lod: {}, refs: [], external_hrefs_by_lod: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 }, ...(retained ? { polygons: [] } : {}) },
         };
       } else other[local] = (other[local] ?? 0) + 1;
     } else if (feature) {
@@ -184,7 +186,7 @@ export async function scanContextFeatures(path: string, options: ContextScanOpti
       const href = attrs.href;
       if (href !== undefined && isGml && lod) {
         if (href.startsWith('#') && href.length > 1) feature.record.refs.push({ lod: lod.digit, lod_property: lod.property, target: href.slice(1) });
-        else externalHrefs++;
+        else { externalHrefs++; feature.record.external_hrefs_by_lod[lod.digit]++; }
       }
     } else if (isGml && local === 'Envelope' && parent?.local === 'boundedBy' && stack.length === 2) {
       envelopeSeen++;

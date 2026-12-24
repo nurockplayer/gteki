@@ -1,7 +1,7 @@
 // CPU replay of Explorer.walkFromNode/placeCamera at rest, with the scene's real collision world.
 import * as THREE from "three";
 import { WALKER_BODY } from "@gteki/scene-api";
-import { FOLLOW, FOLLOW_CAT, aimAtRaisedCat, catShoulder, constrainedPitch, followDistance, followPose, raisedBack, solveRaisedBoom, targetFov } from "../../../apps/web/src/explorer/followCamera.ts";
+import { FOLLOW, FOLLOW_CAT, aimAtRaisedCat, catShoulder, constrainedPitch, followDistance, followLens, followPose, raisedBack, solveRaisedBoom } from "../../../apps/web/src/explorer/followCamera.ts";
 import { castAll } from "../../../apps/web/src/explorer/raycast.ts";
 import { CAMERA_FAR_M } from "../../../apps/web/src/explorer/overviewFraming.ts";
 import { ReplayWalker, type World } from "./walker_replay.ts";
@@ -61,7 +61,7 @@ export function spawnCamera(world: World, position: Point, w: number, h: number,
       distance = followDistance(wanted, cast(back));
     }
   }
-  const camera = new THREE.PerspectiveCamera(targetFov("walk", false, distance < FOLLOW.comfortDistance), w/h, 0.05, CAMERA_FAR_M);
+  const camera = new THREE.PerspectiveCamera(followLens("walk", false, distance < FOLLOW.comfortDistance, false, w/h, avatar === "cat"), w/h, 0.05, CAMERA_FAR_M);
   camera.position.copy(pose.pivot).addScaledVector(back, distance);
   camera.lookAt(pose.target);
   if (avatar === "cat") aimAtRaisedCat(pose.target, camera.position, walker.pos, raise, camera.fov, camera.aspect);

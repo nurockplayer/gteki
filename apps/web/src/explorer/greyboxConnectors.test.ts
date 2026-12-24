@@ -1583,6 +1583,161 @@ describe("turning landing guards", () => {
     }
   });
 
+  // A generated shaft showed an open void under the rider: one visible deck per shaft, at the actor's stop and under the
+  // ride, never a slab per stop. Stops at 0 and 4 m; a centred +x door at the bottom, a -z door 0.22 m off centre on top.
+  function deckStation() {
+    const station = liftStation();
+    station.nodes.find((n) => n.id === "start")!.position = { x: 0, y: 0, z: 0 };
+    station.nodes.find((n) => n.id === "upper")!.position = { x: 0, y: 0, z: 4 };
+    station.nodes.find((n) => n.id === "a")!.position = { x: 3, y: 0, z: 0 };
+    station.nodes.find((n) => n.id === "upper-2")!.position = { x: 0.6, y: 3, z: 4 };
+    return station;
+  }
+  const down = (objects: THREE.Object3D[], x: number, z: number, top: number, bottom: number) =>
+    new THREE.Raycaster(new THREE.Vector3(x, top, z), new THREE.Vector3(0, -1, 0), 0, top - bottom).intersectObjects(objects, false);
+  // Every upward-facing visible surface over the whole shaft height, clear of the corner posts, car corner drops and luminaire.
+  const surfaces = (result: ReturnType<typeof buildConnectors>) => {
+    result.root.updateMatrixWorld(true);
+    return down(result.root.children, 0.9, 0.9, 8, -2).filter((hit) => hit.face!.normal.y > 0.9).map((hit) => hit.point.y);
+  };
+  // The car's only upward surfaces: its roof top (2.32 m over the stop) above its one deck, both at height `y`; no slab between.
+  const car = (shown: number[], y: number, label: string) => {
+    expect(shown, label).toHaveLength(2);
+    expect(shown[0]! - y, label).toBeCloseTo(2.32, 4);
+    expect(shown[1]! - y, label).toBeCloseTo(0.003, 4);
+  };
+
+  it("shows one deck per shaft at the actor's stop and under the vertical ride, never a stack", () => {
+    for (const tier of ["high", "low"] as const) {
+      const result = buildConnectors(deckStation(), () => true, { hasFloor: () => false, nearMesh: () => false }, tier);
+      const decks = result.liftDecks!;
+      expect(decks.mesh.count, tier).toBe(1);
+      expect(result.stats.liftDecks, tier).toBe(1);
+      expect([...result.walkable, ...result.colliders], tier).not.toContain(decks.mesh);
+      // At the bottom door the one surface is the deck, flush with the walk-only stop square's top.
+      decks.update({ x: 2.5, y: 0, z: 0 });
+      const floor = down(result.walkable, 0.9, 0.9, 1, -1)[0]!.point.y;
+      expect(floor, tier).toBeCloseTo(0, 6);
+      let shown = surfaces(result);
+      car(shown, 0, tier);
+      expect(shown[1]! - floor, tier).toBeGreaterThanOrEqual(0);
+      expect(shown[1]! - floor, tier).toBeLessThanOrEqual(0.005);
+      // Riding up the shaft centre, the deck stays under the rider and the roof over them, the only surfaces in the shaft.
+      for (let y = 0; y <= 4 + 1e-9; y += 0.25) {
+        decks.update({ x: 0, y, z: 0 });
+        car(surfaces(result), y, `${tier} y=${y}`);
+      }
+      // Leaving at the top door, coming back in, and walking far away do not move it.
+      const version = decks.mesh.instanceMatrix.version;
+      for (const at of [{ x: 0.22, y: 4, z: -1.6 }, { x: 0.1, y: 4, z: -0.5 }, { x: 30, y: 0, z: 0 }, { x: 30, y: 0, z: 0 }]) decks.update(at);
+      expect(decks.mesh.instanceMatrix.version, tier).toBe(version);
+      car(surfaces(result), 4, tier);
+      // Back near the bottom hall, it rests at the bottom stop again.
+      decks.update({ x: 2.5, y: 0, z: 0 });
+      car(surfaces(result), 0, tier);
+    }
+  });
+
+  it("frames centred and offset doors over a flush threshold, with no raised sill and an open doorway", () => {
+    for (const tier of ["high", "low"] as const) {
+      const result = buildConnectors(deckStation(), () => true, { hasFloor: () => false, nearMesh: () => false }, tier);
+      result.root.updateMatrixWorld(true);
+      for (const { y, at, inward } of [
+        { y: 0, at: (s: number) => new THREE.Vector3(1.1, 0, s), inward: new THREE.Vector3(-1, 0, 0) },
+        { y: 4, at: (s: number) => new THREE.Vector3(0.22 + s, 0, -1.1), inward: new THREE.Vector3(0, 0, 1) },
+      ]) for (let s = -0.4; s <= 0.4 + 1e-9; s += 0.05) {
+        const p = at(s), top = down(result.root.children, p.x, p.z, y + 0.9, y - 0.5)[0];
+        expect(top, `${tier} y=${y} s=${s.toFixed(2)}`).toBeDefined();
+        expect(top!.point.y - y, `${tier} y=${y} s=${s.toFixed(2)}`).toBeGreaterThanOrEqual(-0.01);
+        expect(top!.point.y - y, `${tier} y=${y} s=${s.toFixed(2)}`).toBeLessThanOrEqual(0.0045);
+        // Nothing visible stands in the doorway between the hall and the shaft centre.
+        const origin = p.clone().addScaledVector(inward, -1.4).setY(y + 1);
+        const through = new THREE.Raycaster(origin, inward, 0, 1.4 + 1.1 - 0.3).intersectObjects(result.root.children, false);
+        expect(through, `${tier} doorway y=${y} s=${s.toFixed(2)}`).toHaveLength(0);
+      }
+    }
+  });
+
+  it("moves the whole open car with its deck, clear of every possible doorway and with no car left parked in the shaft", () => {
+    for (const tier of ["high", "low"] as const) {
+      // The shaft decoration keeps nothing inside its corner posts' inner faces at any stop: no stationary car or ceiling.
+      for (const face of [0, 1, 2, 3]) for (const offset of [0, 0.65, -0.65]) {
+        for (const part of buildElevator(new THREE.Vector3(), [{ y: 0, face, offset }, { y: 4, face: (face + 2) % 4, offset: -offset }], tier)) {
+          for (let i = 0; i < part.position.length; i += 3) expect(Math.max(Math.abs(part.position[i]!), Math.abs(part.position[i + 2]!)), `${tier} ${part.material} face=${face} offset=${offset}`).toBeGreaterThanOrEqual(1.0);
+        }
+      }
+      const result = buildConnectors(deckStation(), () => true, { hasFloor: () => false, nearMesh: () => false }, tier);
+      const decks = result.liftDecks!;
+      // One geometry on the shared shell material: deck, roof, luminaire and four corner drops, 12 triangles each.
+      expect(Array.isArray(decks.mesh.material), tier).toBe(false);
+      expect(result.root.children.some((o) => o !== decks.mesh && (o as THREE.Mesh).material === decks.mesh.material), tier).toBe(true);
+      expect(decks.mesh.geometry.getAttribute("position").count / 3, tier).toBe(84);
+      for (const y of [0, 1.7, 4]) {
+        decks.update({ x: 0, y, z: 0 });
+        result.root.updateMatrixWorld(true);
+        // Straight through the car on every face, at any door offset, from the deck to the 2.1 m door head: nothing of it.
+        for (const [nx, nz] of [[1, 0], [0, 1], [-1, 0], [0, -1]] as const) for (let u = -1.05; u <= 1.05 + 1e-9; u += 0.15) {
+          for (const h of [0.05, 0.6, 1.2, 1.8, 2.1]) {
+            const ray = new THREE.Raycaster(new THREE.Vector3(nx * 1.4 - nz * u, y + h, nz * 1.4 + nx * u), new THREE.Vector3(-nx, 0, -nz), 0, 2.8);
+            expect(ray.intersectObject(decks.mesh, false), `${tier} y=${y} n=${nx},${nz} u=${u.toFixed(2)} h=${h}`).toHaveLength(0);
+          }
+          // Its roof travels with it.
+          const roof = new THREE.Raycaster(new THREE.Vector3(nx * 1.4 - nz * u * 0.9, y + 2.29, nz * 1.4 + nx * u * 0.9), new THREE.Vector3(-nx, 0, -nz), 0, 2.8);
+          expect(roof.intersectObject(decks.mesh, false).length, `${tier} roof y=${y} n=${nx},${nz} u=${u.toFixed(2)}`).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it("puts the call points beside the door inside the shaft corners, and leaves them off the low tier", () => {
+    for (const offset of [0, 0.65, -0.65]) {
+      const stops = [{ y: 0, face: 0, offset }, { y: 4, face: 0, offset }];
+      const points = buildElevator(new THREE.Vector3(), stops, "high").filter((part) => part.material === "tread");
+      expect(points, `offset=${offset}`).toHaveLength(4);
+      for (const part of points) for (let i = 0; i < part.position.length; i += 3) {
+        // Face 0 faces +x: its points sit on the hall side of the glass, and its tangent is the renderer z axis.
+        expect(part.position[i]!, `offset=${offset}`).toBeGreaterThan(1.11);
+        expect(Math.abs(part.position[i + 2]!), `offset=${offset}`).toBeLessThanOrEqual(1.02);
+        const door = -offset;
+        expect(Math.abs(-part.position[i + 2]! - door), `offset=${offset}`).toBeGreaterThan(0.56);
+      }
+      expect(buildElevator(new THREE.Vector3(), stops, "low").some((part) => part.material === "tread"), `offset=${offset}`).toBe(false);
+    }
+  });
+
+  it("draws every shaft's deck in one instanced batch counted in the triangle stats", () => {
+    const station = deckStation();
+    const start = station.nodes.find((n) => n.id === "start")!, upper = station.nodes.find((n) => n.id === "upper")!;
+    station.nodes.push({ ...start, id: "far-low", position: { x: 40, y: 0, z: 0 } }, { ...upper, id: "far-high", position: { x: 40, y: 0, z: 4 } });
+    station.edges.push(syntheticEdge("far-lift", "far-low", "far-high", { mode: "elevator", attributes: { sceneGap: true } }));
+    for (const tier of ["high", "low"] as const) {
+      const result = buildConnectors(station, () => true, { hasFloor: () => false, nearMesh: () => false }, tier);
+      const decks = result.liftDecks!;
+      expect(result.stats.connectors.elevator, tier).toBe(2);
+      expect(decks.mesh.count, tier).toBe(2);
+      expect(result.root.children.filter((o) => (o as THREE.InstancedMesh).isInstancedMesh), tier).toEqual([decks.mesh]);
+      expect(result.stats.meshes, tier).toBe(result.root.children.length);
+      const triangles = result.root.children.reduce((sum, o) => {
+        const mesh = o as THREE.Mesh, count = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1;
+        return sum + mesh.geometry.getAttribute("position").count / 3 * count;
+      }, 0);
+      expect(result.stats.triangles, tier).toBe(triangles);
+      // A ride in the near shaft leaves the far shaft's deck at its own lowest stop.
+      for (const y of [0, 2, 4]) decks.update({ x: 0, y, z: 0 });
+      const matrix = new THREE.Matrix4(), at = new THREE.Vector3();
+      decks.mesh.getMatrixAt(0, matrix); expect(at.setFromMatrixPosition(matrix).y, tier).toBe(4);
+      decks.mesh.getMatrixAt(1, matrix); at.setFromMatrixPosition(matrix);
+      expect(at.x, tier).toBe(40); expect(at.y, tier).toBeCloseTo(0, 9); expect(at.z, tier).toBeCloseTo(0, 9);
+    }
+  });
+
+  it("adds no deck batch or deck stat to a station without generated lifts", () => {
+    const result = buildConnectors(bundle, () => true, { hasFloor: () => false, nearMesh: () => false }, "high");
+    expect(result.liftDecks).toBeNull();
+    expect("liftDecks" in result.stats).toBe(false);
+    expect(result.root.children.some((o) => (o as THREE.InstancedMesh).isInstancedMesh)).toBe(false);
+  });
+
   // A straight flight is built.
   it("builds a straight stair in both directions", () => {
     for (const direction of [-1, 1]) {

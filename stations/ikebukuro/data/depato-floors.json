@@ -1703,8 +1703,8 @@
           },
           "tenants": [
             {
-              "ja": "三省堂書店",
-              "en": "BOOKS SANSEIDO"
+              "ja": "三省堂書店（2026年12月31日営業終了）",
+              "en": "BOOKS SANSEIDO · final day 31 Dec 2026"
             },
             {
               "ja": "イー・エー・グラン",
@@ -1712,7 +1712,7 @@
             }
           ],
           "source": "https://www.sogo-seibu.jp/ikebukuro/floor-guide/annex-bookstore",
-          "read": "2026-11-22",
+          "read": "2026-12-23",
           "tenant_coverage": "partial"
         },
         {
@@ -1720,17 +1720,22 @@
           "order": 1,
           "category": "living",
           "label": {
-            "ja": "別館 無印良品・駐車場",
-            "en": "Annex MUJI and parking"
+            "ja": "別館 無印良品・駐車場／旧書籍館",
+            "en": "Annex MUJI and parking · Former Book Wing"
           },
           "tenants": [
             {
               "ja": "無印良品",
               "en": "MUJI"
+            },
+            {
+              "ja": "三省堂書店（2026年10月4日閉鎖）",
+              "en": "BOOKS SANSEIDO · closed 4 Oct 2026",
+              "zone_text": "書籍館"
             }
           ],
           "source": "https://www.sogo-seibu.jp/ikebukuro/floor-guide/annex-bookstore",
-          "read": "2026-11-22",
+          "read": "2026-12-23",
           "tenant_coverage": "partial"
         },
         {
@@ -1741,10 +1746,23 @@
             "ja": "別館 無印良品・薬局・駐車場",
             "en": "Annex MUJI, pharmacy and parking"
           },
-          "tenants": [],
+          "tenants": [
+            {
+              "ja": "無印良品",
+              "en": "MUJI"
+            },
+            {
+              "ja": "同仁堂薬局",
+              "en": "DOJINDO-PHARMACY"
+            },
+            {
+              "ja": "免税手続きのご案内",
+              "en": "TAX REFUND COUNTER"
+            }
+          ],
           "source": "https://www.sogo-seibu.jp/ikebukuro/floor-guide/annex-bookstore",
-          "read": "2026-11-22",
-          "tenant_coverage": "unknown"
+          "read": "2026-12-23",
+          "tenant_coverage": "partial"
         },
         {
           "level": "3F",
@@ -1806,10 +1824,15 @@
             "ja": "別館 池袋コミュニティ・カレッジ",
             "en": "Annex Ikebukuro Community College"
           },
-          "tenants": [],
+          "tenants": [
+            {
+              "ja": "池袋コミュニティ・カレッジ",
+              "en": "IKEBUKURO COMMUNITY COLLEGE"
+            }
+          ],
           "source": "https://www.sogo-seibu.jp/ikebukuro/floor-guide/annex-bookstore",
-          "read": "2026-11-22",
-          "tenant_coverage": "unknown"
+          "read": "2026-12-23",
+          "tenant_coverage": "partial"
         },
         {
           "level": "9F",
@@ -11448,7 +11471,8 @@
             },
             {
               "ja": "洋麺屋　五右衛門",
-              "en": "洋麺屋　五右衛門"
+              "en": "洋麺屋　五右衛門",
+              "category": "レストラン・喫茶"
             },
             {
               "ja": "ウィゴー トウキョウ【11/20オープン】",
@@ -12764,5 +12788,651 @@
         }
       ]
     }
-  ]
+  ],
+  "slotOrders": {
+    "seibu-ikebukuro-B1F": [
+      {
+        "name": "赤坂柿山",
+        "run": "sweets-middle-east-left",
+        "ordinal": 6,
+        "side": "left"
+      },
+      {
+        "name": "赤坂松葉屋",
+        "run": "sweets-inner-east-left",
+        "ordinal": 4,
+        "side": "left"
+      },
+      {
+        "name": "あげもちCocoro",
+        "run": "sweets-wall-west-left",
+        "ordinal": 3,
+        "side": "left"
+      },
+      {
+        "name": "浅草今半",
+        "run": "sweets-wall-east-right",
+        "ordinal": 7,
+        "side": "right"
+      },
+      {
+        "name": "浅草梅園",
+        "run": "sweets-inner-east-right",
+        "ordinal": 9,
+        "side": "right"
+      },
+      {
+        "name": "浅草満願堂",
+        "run": "sweets-inner-east-right",
+        "ordinal": 8,
+        "side": "right"
+      },
+      {
+        "name": "麻布かりんと",
+        "run": "sweets-wall-west-left",
+        "ordinal": 4,
+        "side": "left"
+      },
+      {
+        "name": "足立音衛門",
+        "run": "sweets-wall-east-left",
+        "ordinal": 2,
+        "side": "left"
+      },
+      {
+        "name": "アトリエ ドゥ ゴディバ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "新井園本店",
+        "run": "sweets-wall-east-right",
+        "ordinal": 4,
+        "side": "right"
+      },
+      {
+        "name": "アンリ・シャルパンティエ",
+        "run": "gate-to-yodobashi-left",
+        "ordinal": 3,
+        "side": "left"
+      },
+      {
+        "name": "一保堂茶舗",
+        "run": "sweets-wall-east-right",
+        "ordinal": 3,
+        "side": "right"
+      },
+      {
+        "name": "伊藤園",
+        "run": "sweets-wall-east-right",
+        "ordinal": 5,
+        "side": "right"
+      },
+      {
+        "name": "エシレ・パティスリー オ ブール",
+        "run": "gate-bakery-left",
+        "ordinal": 4,
+        "side": "left"
+      },
+      {
+        "name": "エール・エル ワッフルケーキ",
+        "run": "sweets-inner-east-right",
+        "ordinal": 3,
+        "side": "right"
+      },
+      {
+        "name": "小倉山荘",
+        "run": "sweets-middle-east-right",
+        "ordinal": 6,
+        "side": "right"
+      },
+      {
+        "name": "小布施堂",
+        "run": "sweets-wall-west-left",
+        "ordinal": 7,
+        "side": "left"
+      },
+      {
+        "name": "オードリー",
+        "run": "sweets-middle-west-right",
+        "ordinal": 5,
+        "side": "right"
+      },
+      {
+        "name": "かきたねキッチン",
+        "run": "sweets-inner-east-right",
+        "ordinal": 4,
+        "side": "right"
+      },
+      {
+        "name": "柿安本店",
+        "run": "sweets-wall-east-right",
+        "ordinal": 8,
+        "side": "right"
+      },
+      {
+        "name": "菓匠 清閑院",
+        "run": "sweets-wall-west-left",
+        "ordinal": 5,
+        "side": "left"
+      },
+      {
+        "name": "叶 匠壽庵",
+        "run": "sweets-wall-east-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "ガスタ",
+        "run": "sweets-middle-east-left",
+        "ordinal": 2,
+        "side": "left"
+      },
+      {
+        "name": "ガトーフェスタ ハラダ",
+        "run": "gate-to-yodobashi-left",
+        "ordinal": 4,
+        "side": "left"
+      },
+      {
+        "name": "木村屋総本店",
+        "run": "sweets-middle-east-right",
+        "ordinal": 5,
+        "side": "right"
+      },
+      {
+        "name": "キャラメル トーキョー ワラクベニヤ",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "京菓匠 鶴屋𠮷信",
+        "run": "sweets-wall-west-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "京衹をん ににぎ",
+        "run": "sweets-wall-west-left",
+        "ordinal": 6,
+        "side": "left"
+      },
+      {
+        "name": "崎陽軒",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "錦松梅",
+        "run": "sweets-inner-east-left",
+        "ordinal": 5,
+        "side": "left"
+      },
+      {
+        "name": "ギフトサロン",
+        "run": "sweets-wall-east-left",
+        "ordinal": 7,
+        "side": "left"
+      },
+      {
+        "name": "銀座あけぼの",
+        "run": "sweets-middle-east-left",
+        "ordinal": 5,
+        "side": "left"
+      },
+      {
+        "name": "銀座貝新",
+        "run": "sweets-wall-east-right",
+        "ordinal": 6,
+        "side": "right"
+      },
+      {
+        "name": "銀座に志かわ",
+        "run": "sweets-middle-east-right",
+        "ordinal": 4,
+        "side": "right"
+      },
+      {
+        "name": "KURAKICHI（くら吉）",
+        "run": "sweets-inner-east-left",
+        "ordinal": 3,
+        "side": "left"
+      },
+      {
+        "name": "黒船",
+        "run": "sweets-middle-east-left",
+        "ordinal": 4,
+        "side": "left"
+      },
+      {
+        "name": "グラマシーニューヨーク",
+        "run": "gate-to-yodobashi-left",
+        "ordinal": 2,
+        "side": "left"
+      },
+      {
+        "name": "桂新堂",
+        "run": "sweets-wall-west-right",
+        "ordinal": 3,
+        "side": "right"
+      },
+      {
+        "name": "香 仏具",
+        "run": "sweets-wall-east-left",
+        "ordinal": 8,
+        "side": "left"
+      },
+      {
+        "name": "KOBE 伍魚福",
+        "run": "sweets-wall-east-right",
+        "ordinal": 9,
+        "side": "right"
+      },
+      {
+        "name": "GODIVA Bakery ゴディパン",
+        "run": "gate-bakery-left",
+        "ordinal": 5,
+        "side": "left"
+      },
+      {
+        "name": "サブレミシェル",
+        "run": "sweets-middle-west-left",
+        "ordinal": 3,
+        "side": "left"
+      },
+      {
+        "name": "ザ・ロイヤル ベイク",
+        "run": "sweets-wall-east-left",
+        "ordinal": 3,
+        "side": "left"
+      },
+      {
+        "name": "シェ・シバタ",
+        "run": "sweets-middle-east-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "シュガーバターの木",
+        "run": "gate-to-yodobashi-right",
+        "ordinal": 4,
+        "side": "right"
+      },
+      {
+        "name": "旬果瞬菓 共楽堂",
+        "run": "sweets-inner-east-right",
+        "ordinal": 6,
+        "side": "right"
+      },
+      {
+        "name": "諸国銘菓「卯花墻」",
+        "run": "sweets-middle-east-right",
+        "ordinal": 7,
+        "side": "right"
+      },
+      {
+        "name": "諸国名産「味小路」",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "新宿高野",
+        "run": "gate-to-yodobashi-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "シーキューブ",
+        "run": "sweets-inner-east-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "CC's Cookie",
+        "run": "gate-to-yodobashi-right",
+        "ordinal": 3,
+        "side": "right"
+      },
+      {
+        "name": "西洋菓子 鹿鳴館",
+        "run": "sweets-inner-west-right",
+        "ordinal": 5,
+        "side": "right"
+      },
+      {
+        "name": "セバスチャン・ブイエ",
+        "run": "sweets-middle-west-left",
+        "ordinal": 2,
+        "side": "left"
+      },
+      {
+        "name": "太陽のガレット",
+        "run": "sweets-middle-west-right",
+        "ordinal": 4,
+        "side": "right"
+      },
+      {
+        "name": "たねや",
+        "run": "sweets-wall-west-right",
+        "ordinal": 4,
+        "side": "right"
+      },
+      {
+        "name": "鶴屋八幡",
+        "run": "sweets-wall-west-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "ディ クラッセ",
+        "run": "sweets-wall-east-left",
+        "ordinal": 6,
+        "side": "left"
+      },
+      {
+        "name": "デメル",
+        "run": "gate-to-yodobashi-right",
+        "ordinal": 2,
+        "side": "right"
+      },
+      {
+        "name": "TOKYOチューリップローズ",
+        "run": "sweets-middle-west-left",
+        "ordinal": 4,
+        "side": "left"
+      },
+      {
+        "name": "豊島屋",
+        "run": "sweets-inner-west-right",
+        "ordinal": 7,
+        "side": "right"
+      },
+      {
+        "name": "トップス",
+        "run": "sweets-middle-east-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "とらや",
+        "run": "sweets-wall-west-right",
+        "ordinal": 6,
+        "side": "right"
+      },
+      {
+        "name": "ドンク",
+        "run": "gate-bakery-left",
+        "ordinal": 2,
+        "side": "left"
+      },
+      {
+        "name": "新潟 加島屋",
+        "run": "sweets-wall-east-right",
+        "ordinal": 10,
+        "side": "right"
+      },
+      {
+        "name": "日本橋 千疋屋総本店",
+        "run": "sweets-middle-east-right",
+        "ordinal": 3,
+        "side": "right"
+      },
+      {
+        "name": "ねんりん家",
+        "run": "sweets-middle-east-right",
+        "ordinal": 2,
+        "side": "right"
+      },
+      {
+        "name": "花一会",
+        "run": "sweets-inner-east-left",
+        "ordinal": 6,
+        "side": "left"
+      },
+      {
+        "name": "バターステイツ by銀のぶどう",
+        "run": "gate-to-yodobashi-right",
+        "ordinal": 5,
+        "side": "right"
+      },
+      {
+        "name": "バニスタ",
+        "run": "gate-seibu-passage-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "パリバターショコラ",
+        "run": "sweets-inner-west-left",
+        "ordinal": 6,
+        "side": "left"
+      },
+      {
+        "name": "日比谷花壇",
+        "run": "gate-seibu-passage-right",
+        "ordinal": 2,
+        "side": "right"
+      },
+      {
+        "name": "ピエール マルコリーニ",
+        "run": "sweets-middle-west-right",
+        "ordinal": 3,
+        "side": "right"
+      },
+      {
+        "name": "ピエール・エルメ・パリ",
+        "run": "gate-to-yodobashi-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "フォートナム・アンド・メイソン",
+        "run": "sweets-wall-east-left",
+        "ordinal": 4,
+        "side": "left"
+      },
+      {
+        "name": "福砂屋",
+        "run": "sweets-wall-west-right",
+        "ordinal": 5,
+        "side": "right"
+      },
+      {
+        "name": "不二家 銀座",
+        "run": "sweets-wall-east-right",
+        "ordinal": 2,
+        "side": "right"
+      },
+      {
+        "name": "船橋屋",
+        "run": "sweets-middle-east-left",
+        "ordinal": 7,
+        "side": "left"
+      },
+      {
+        "name": "舟和",
+        "run": "sweets-middle-east-left",
+        "ordinal": 8,
+        "side": "left"
+      },
+      {
+        "name": "不室屋",
+        "run": "sweets-inner-east-left",
+        "ordinal": 7,
+        "side": "left"
+      },
+      {
+        "name": "フルーツピークス",
+        "run": "GAP",
+        "ordinal": 0,
+        "side": ""
+      },
+      {
+        "name": "フーシェ",
+        "run": "sweets-inner-west-right",
+        "ordinal": 4,
+        "side": "right"
+      },
+      {
+        "name": "ブノワ・ニアン",
+        "run": "sweets-inner-west-left",
+        "ordinal": 3,
+        "side": "left"
+      },
+      {
+        "name": "文明堂",
+        "run": "sweets-inner-east-right",
+        "ordinal": 5,
+        "side": "right"
+      },
+      {
+        "name": "ブールミッシュ",
+        "run": "sweets-inner-east-right",
+        "ordinal": 2,
+        "side": "right"
+      },
+      {
+        "name": "プレスバターサンド",
+        "run": "sweets-inner-west-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "ベル アメール",
+        "run": "sweets-inner-west-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "ベルプラージュ",
+        "run": "sweets-inner-west-left",
+        "ordinal": 2,
+        "side": "left"
+      },
+      {
+        "name": "ベルン",
+        "run": "sweets-inner-west-left",
+        "ordinal": 4,
+        "side": "left"
+      },
+      {
+        "name": "BENTO ステーション",
+        "run": "gate-seibu-passage-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "本髙砂屋",
+        "run": "sweets-inner-east-right",
+        "ordinal": 7,
+        "side": "right"
+      },
+      {
+        "name": "ボンシャペリー",
+        "run": "sweets-inner-west-right",
+        "ordinal": 6,
+        "side": "right"
+      },
+      {
+        "name": "マリアージュ フレール",
+        "run": "sweets-wall-east-left",
+        "ordinal": 5,
+        "side": "left"
+      },
+      {
+        "name": "ミニワン",
+        "run": "gate-bakery-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "メゾンカイザー",
+        "run": "gate-bakery-left",
+        "ordinal": 3,
+        "side": "left"
+      },
+      {
+        "name": "メゾン・ダーニ シロカネ",
+        "run": "sweets-middle-east-left",
+        "ordinal": 3,
+        "side": "left"
+      },
+      {
+        "name": "メリーチョコレート",
+        "run": "sweets-inner-east-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "森八",
+        "run": "sweets-wall-west-left",
+        "ordinal": 2,
+        "side": "left"
+      },
+      {
+        "name": "モロゾフ",
+        "run": "sweets-wall-east-right",
+        "ordinal": 1,
+        "side": "right"
+      },
+      {
+        "name": "モンロワール",
+        "run": "sweets-middle-west-right",
+        "ordinal": 2,
+        "side": "right"
+      },
+      {
+        "name": "ユーハイム",
+        "run": "sweets-inner-east-left",
+        "ordinal": 2,
+        "side": "left"
+      },
+      {
+        "name": "ヨックモック",
+        "run": "sweets-inner-west-left",
+        "ordinal": 5,
+        "side": "left"
+      },
+      {
+        "name": "ラ・メゾン・デュ・ショコラ",
+        "run": "sweets-middle-west-left",
+        "ordinal": 1,
+        "side": "left"
+      },
+      {
+        "name": "リビエール",
+        "run": "sweets-inner-west-right",
+        "ordinal": 2,
+        "side": "right"
+      },
+      {
+        "name": "両口屋是清",
+        "run": "sweets-wall-west-right",
+        "ordinal": 2,
+        "side": "right"
+      },
+      {
+        "name": "リンベルブティック",
+        "run": "sweets-wall-east-right",
+        "ordinal": 11,
+        "side": "right"
+      },
+      {
+        "name": "ル パティシエ タカギ",
+        "run": "sweets-inner-west-right",
+        "ordinal": 3,
+        "side": "right"
+      },
+      {
+        "name": "ルノートル",
+        "run": "sweets-middle-west-right",
+        "ordinal": 1,
+        "side": "right"
+      }
+    ]
+  }
 }

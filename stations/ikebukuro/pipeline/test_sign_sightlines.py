@@ -10,6 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_signage as placement
 from sign_sightlines import ROOT, EYE_M, DEFAULT_PITCH, FOLLOW_DISTANCE, FOLLOW_LIFT, FOLLOW_SHOULDER, Sightlines, follow_envelope, nominal_follow_envelope, hull_planes, dot, sign_edge
+from sign_sightlines import point_at, project
 from report_sign_sightlines import ROUND1_ORIGINAL
 
 
@@ -141,6 +142,31 @@ class CommittedSightlines(unittest.TestCase):
                 else:
                     self.assertNotEqual(sign['position'], old['position'])
                 self.assertEqual(self.bare.blocked(geom, sign, sides), [])
+
+    def test_orange_boards_stay_above_the_verified_east_aisle(self):
+        src = json.loads((ROOT / 'data/graph.src.json').read_text())
+        lane = next(a['polygon'] for a in src['coverage']['areas']
+                    if a['id'] == 'slice7-orange' and a['status'] == 'routable')
+        geom = self.edges['or_s__or_n']['geometry']
+        # The old full-hall midpoint was in the western aisle, behind the column row.
+        self.assertFalse(placement._in_poly(-79.895, 11.206, lane))
+        for kind, count in [('rep', 4), ('place', 5)]:
+            for i in range(1, count + 1):
+                sid = f'sign-{kind}-or_s__or_n-{i}'
+                with self.subTest(sign=sid):
+                    sign = self.signs[sid]
+                    p = sign['position']
+                    xy = (p['x'], p['y'])
+                    on_walk = point_at(geom, project(geom, xy))[:2]
+                    # The last board continues into the wider Central Passage.
+                    if placement._in_poly(*on_walk, lane):
+                        self.assertTrue(placement._in_poly(*xy, lane))
+                    self.assertLess(math.dist(on_walk, xy), 1.0)
+                    # A cap is not permission to shrink the text to clear the ray.
+                    # Only the first repeater has the narrow beam above it.
+                    if sid != 'sign-rep-or_s__or_n-1':
+                        self.assertGreaterEqual(sign['maxWidthM'], 3.0)
+                    self.assertEqual(self.rebaked.blocked(geom, sign, viewers=('eye',)), [])
 
     def test_moved_passage_board_is_clear_on_both_faces(self):
         self.assertEqual(self.rebaked.blocked(self.geom, self.signs['sign-place-sw_h__w_cj-5']), [])

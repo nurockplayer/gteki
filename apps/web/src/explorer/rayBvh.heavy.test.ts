@@ -1,7 +1,7 @@
 /**
  * Differential proof for the explorer's BVH ray tests on a real station: the Shinjuku scene module (whatever
  * version is checked out), ray-tested the way the explorer does (walk, ground, camera, sky), plus random
- * stress rays. Every hit list must equal three's brute-force intersectObjects exactly (objects, distances,
+ * stress rays. Every hit list must equal three's brute-force hits, including overhead roofs (objects, distances,
  * faces, order). Heavy: run with `pnpm test:heavy:box`. Writes its numbers to .qa/ray-bvh/shinjuku.json.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { WALKER_BODY, type StationScene } from "@gteki/scene-api";
 import { nodeDisplayZ } from "@gteki/navigation";
 import { loadShinjukuBundle } from "../../../../stations/shinjuku/data/bundle.ts";
+import { STREET_UNDERSIDE } from "../../../../stations/shinjuku/scene/build.ts";
 import { buildScene } from "../../../../stations/shinjuku/gteki/scene.ts";
 import { R } from "./geometry.ts";
 import { FOLLOW } from "./followCamera.ts";
@@ -29,20 +30,55 @@ function rng(seed: number): () => number {
 }
 
 const TWO_SIDED = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-/** castCamera's brute-force twin: blockers two-sided for the test, three's own intersectObjects. */
-function bruteCamera(ray: THREE.Raycaster, targets: THREE.Object3D[], twoSided: ReadonlySet<THREE.Object3D>): THREE.Intersection[] {
-  const saved = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
-  for (const o of targets) {
-    if (!twoSided.has(o)) continue;
-    const m = o as THREE.Mesh;
-    saved.set(m, m.material);
-    m.material = Array.isArray(m.material) ? m.material.map(() => TWO_SIDED) : TWO_SIDED;
-  }
-  try {
-    return ray.intersectObjects(targets, false);
-  } finally {
-    for (const [m, material] of saved) m.material = material;
-  }
+// The ceiling proxy also represents the visible roofs on steep upward rays. Build the
+// reference with native Three raycasts, independent of the proxy hook and its BVHs.
+function bruteForce(scene: StationScene) {
+  const cap = scene.cameraBlockers!.find(o => o.name === "ceiling collider (invisible)")!;
+  expect(cap).toBeDefined();
+  const roofs: THREE.Mesh[] = [];
+  scene.root.traverseVisible(o => {
+    if (o instanceof THREE.Mesh && !Array.isArray(o.material) && o.material.visible && o.material.name === "mat.ceiling") roofs.push(o);
+  });
+  expect(roofs.length).toBeGreaterThan(0);
+  return (ray: THREE.Raycaster, targets: THREE.Object3D[], twoSided?: ReadonlySet<THREE.Object3D>) => {
+    const hits: THREE.Intersection[] = [];
+    for (const object of targets) {
+      if (!object.layers.test(ray.layers)) continue;
+      // Insert these before the proxy's own hits to preserve tie order.
+      if (object === cap && ray.ray.direction.y > Math.SQRT1_2) {
+        for (const roof of roofs) {
+          const pitched = roof.name.startsWith("pitched-shaft:");
+          if (!pitched && ray.ray.origin.y > STREET_UNDERSIDE + 1e-4) continue;
+          const batch = roof instanceof THREE.InstancedMesh && roof.userData.tightCulling ? roof : null;
+          const count = batch?.count;
+          const surfaces: THREE.Intersection[] = [];
+          try {
+            if (batch) batch.count = batch.instanceMatrix.count;
+            roof.raycast(ray, surfaces);
+          } finally {
+            if (batch) batch.count = count!;
+          }
+          for (const hit of surfaces) {
+            if (!hit.face || (!pitched && hit.point.y > STREET_UNDERSIDE + 1e-4)) continue;
+            const normal = hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(roof.matrixWorld));
+            if (Math.abs(normal.y) >= 1e-6) hits.push({ ...hit, object: cap });
+          }
+        }
+      }
+      if (!twoSided?.has(object)) {
+        object.raycast(ray, hits);
+        continue;
+      }
+      const mesh = object as THREE.Mesh, material = mesh.material;
+      try {
+        mesh.material = Array.isArray(material) ? material.map(() => TWO_SIDED) : TWO_SIDED;
+        mesh.raycast(ray, hits);
+      } finally {
+        mesh.material = material;
+      }
+    }
+    return hits.sort((a, b) => a.distance - b.distance);
+  };
 }
 
 function differs(got: THREE.Intersection[], want: THREE.Intersection[]): string | null {
@@ -62,6 +98,7 @@ interface Mix { name: string; rays: number; hits: number; mismatches: string[]; 
 describe("BVH ray tests on the Shinjuku scene module equal brute force", () => {
   let scene: StationScene;
   let targets: ExplorerTargets;
+  let reference: ReturnType<typeof bruteForce>;
   let anchors: THREE.Vector3[];
   let bounds: THREE.Box3;
   let trees: ReturnType<typeof prepareRayTrees>;
@@ -74,6 +111,7 @@ describe("BVH ray tests on the Shinjuku scene module equal brute force", () => {
     const { bundle } = loadShinjukuBundle();
     scene = (await buildScene({ THREE, bundle, quality: "low" } as never)) as StationScene;
     scene.root.updateMatrixWorld(true);
+    reference = bruteForce(scene);
     targets = explorerTargets(scene.walkable, scene.colliders ?? [], scene.cameraBlockers ?? []);
     const floors = new Map(bundle.floors.map((f) => [f.id, f]));
     anchors = bundle.nodes.map((n) => R(n.position.x, n.position.y, nodeDisplayZ(n, floors.get(n.floorId)).z));
@@ -107,7 +145,7 @@ describe("BVH ray tests on the Shinjuku scene module equal brute force", () => {
     for (let i = 0; i < rays; i++) {
       const { list, camera } = aim(r, ray);
       let t = performance.now();
-      const want = camera ? bruteCamera(ray, list, targets.blockers) : ray.intersectObjects(list, false);
+      const want = reference(ray, list, camera ? targets.blockers : undefined);
       mix.bruteMs += performance.now() - t;
       t = performance.now();
       const got = camera ? castCamera(ray, list, targets.blockers) : castAll(ray, list);

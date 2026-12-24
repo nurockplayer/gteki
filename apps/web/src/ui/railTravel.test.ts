@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { railDemoLink, railStationName } from "./railTravel.ts";
+import { platformRide, railDemoLink, railStationName } from "./railTravel.ts";
 
 describe("JR Saikyo ride demo", () => {
   it("has explicit two-way direct station edges and no other destinations", () => {
@@ -30,4 +30,17 @@ describe("JR Saikyo ride demo", () => {
     expect(railStationName("shinjuku", "ja")).toBe("新宿");
     expect(railStationName("ikebukuro", "en")).toBe("Ikebukuro");
   });
+});
+
+it("keeps each Ikebukuro boarding face on its own service and the local stops in travel order", () => {
+  expect(platformRide("jr-platform-1")).toEqual(railDemoLink("ikebukuro"));
+  expect(platformRide("jr-platform-2")?.lineId).toBe("jr-shonan-shinjuku");
+  for (const n of [5, 6]) {
+    const ride = platformRide("jr-platform-" + n)!;
+    expect(ride.lineId).toBe("jr-yamanote");
+    expect(ride.platformEn).toContain("platform " + n);
+    expect(ride.via?.map(stop => stop.en)).toEqual(["Mejiro", "Takadanobaba", "Shin-Okubo"]);
+  }
+  for (const id of ["", "jr-platform-11", "jr-platform-3", "jr-platform-4", "jr-platform-7", "jr-platform-8", "exit-35"])
+    expect(platformRide(id)).toBeNull();
 });

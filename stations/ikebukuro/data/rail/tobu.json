@@ -35,7 +35,7 @@
       "side": "public",
       "level": "b1",
       "position": null,
-      "publicApproach": { "nodeId": "c_w", "edgeId": "c_w__c_mid", "source": "ikebukuro-public-graph" },
+      "publicApproach": { "nodeId": "c_w", "edgeId": "c_w__or_n", "source": "ikebukuro-public-graph" },
       "source": "tobu-map"
     },
     {

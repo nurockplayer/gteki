@@ -1,5 +1,18 @@
 # Shinjuku department-store tenant sources
 
+## Relative slot order
+
+The `*-slot-order.tsv` files in [depato-slot-order](../depato-slot-order/) use the [same columns and direction convention as Ikebukuro](../../../ikebukuro/data/depato-tenants/SOURCES.md#relative-slot-order).
+
+| Store floor | Ordered | GAPs | Guide checked 2026-12-11 JST |
+| --- | ---: | --- | --- |
+| Lumine Est Shinjuku 1F | 12 of 12 | 0 | [Official floor guide](https://www.lumine.ne.jp/est/floorguide/index_area-area01store01_floor-1f.html), [B1 station connection](https://www.lumine.ne.jp/est/floorguide/index_area-area01store01_floor-b1f.html) |
+| Lumine 1 Shinjuku 1F | 6 of 7 | 1. The guide leaves the narrow perfume kiosk's aisle frontage unclear. | [Official floor guide](https://www.lumine.ne.jp/shinjuku/floorguide/index_area-area01store01_floor-1f.html) |
+| Keio Shinjuku 1F | 11 of 100 | 89. Shared sales blocks lack individual order. The remaining gaps involve an unlabeled service counter, an ambiguous south-door frontage, and a listing with two mapped blocks. | [Official floor guide](https://www.keionet.com/info/shinjuku/floor/01.html) |
+| Odakyu Shinjuku 1F | 21 of 37 | 16. The guide leaves shared and ambiguous boutique frontages, and some directory listings are outside the main interior aisles. | [Official floor guide](https://www.odakyu-dept.co.jp/shinjuku/floorguide/01/index.html) |
+
+Lumine Est starts at the south landing near the route up from the JR Central East gate. Lumine 1 uses the marked Keio New Line approach for the central aisle, with separate runs for the main entrance and the Keio Line passage. Keio and Odakyu start at their signed main entrances (`正面入口`).
+
 ## Lumine and NEWoMan collection notes
 
 Counts come from the official floor-guide listing cards. The pages do not display a separate numeric total.
@@ -181,6 +194,18 @@ The [Brand Search](https://cp.mistore.jp/global/en/shinjuku/brand.html), [brand 
 | [8F](https://www.mistore.jp/store/shinjuku/shops/mensfloor8.html) | 3 | 2 | 1 | 0 | 3 | 37 | 40 | complete |
 | [RF](https://www.imn.jp/floorguide) | 1 | 0 | 0 | 1 | 1 | 0 | 1 | complete |
 | **Total** | | **15** | **1** | **1** | **17** | **719** | **736** | |
+
+### Category and rooftop name check (#1924)
+
+Fetched 2026-12-04 JST. The Brand Search CSV, floor data JSON and ISETAN MEN'S net brand index were available. The Japanese shop and restaurant list feeds timed out (GAP). The ISETAN MEN'S net floor guide prints the rooftop label `SWING ISETAN GOLF SCHOOL`. The Men's RF row uses that exact text in its primary name field.
+
+| Floor | TSV rows | TSV blanks before → after | Preview blanks before | Preview filled | Preview UNKNOWN after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Main B1F | 198 | 0 → 0 | 76 | 17 | 59 |
+| Main 1F | 264 | 0 → 0 | 83 | 32 | 51 |
+| Men's 1F | 192 | 0 → 0 | 36 | 24 | 12 |
+
+The importer retains earlier listings in `stations/shinjuku/data/depato-floors.json`. It fills a retained listing's blank category when same-floor TSV names match after normalizing spacing and punctuation and the matching rows agree on the printed category. UNKNOWN covers retained listings with no such source match or with conflicting categories. The importer also carries the Men's RF primary name from the TSV into the preview.
 
 ### Live comparison
 

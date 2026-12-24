@@ -75,9 +75,15 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   root.scale.set(-scale, 1, scale);
 
   const materials: T.Material[] = [], textures: T.Texture[] = [];
+  // Draw budget: the plaza is authored as ~2400 small meshes. Only collision objects, named
+  // landmarks, the animated water and the basin glass stay separate. The rest is baked into
+  // root space at the end: one vertex-coloured mesh for the plain opaque colours and one mesh
+  // per textured or transparent material.
+  const plain = new Set<T.Material>(), keep = new Set<T.Object3D>();
   const mat = (color: number, opacity = 1) => {
     const material = new THREE.MeshBasicMaterial({ color, fog: false, toneMapped: false, side: THREE.DoubleSide, opacity, transparent: opacity < 1, depthWrite: opacity === 1 });
     materials.push(material);
+    if (opacity === 1) plain.add(material);
     return material;
   };
   const time = { value: 0 };
@@ -121,6 +127,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     textures.push(texture);
     const material = mat(0xffffff);
     material.map = texture;
+    plain.delete(material);
     return material;
   };
   const stone = mat(0xf0e8d8), wall = mat(0xf4ede0), trim = mat(0x797e7d);
@@ -172,6 +179,21 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     }
     return pane;
   };
+  // A part's geometry in root space, without an index, so parts of any primitive type merge.
+  const local = (part: T.Mesh) => {
+    part.updateMatrix();
+    const source = part.geometry;
+    const g = source.index ? source.toNonIndexed() : source;
+    if (g !== source) source.dispose();
+    return g.applyMatrix4(part.matrix);
+  };
+  const fuse = (parts: T.Mesh[], material: T.Material) => {
+    const baked = parts.map(local);
+    root.remove(...parts);
+    const merged = mesh(mergeGeometries(baked), material);
+    for (const g of baked) g.dispose();
+    return { merged, baked };
+  };
 
   // SOURCED envelope: 14.56 × 4.86 m, with a curved front and straight rear.
   // https://co.sunshinecity.co.jp/file/pdf/fountain/fountain_202505.pdf#page=16
@@ -182,37 +204,87 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     return [a * (7.28 - inset), 9.96 - inset - (4.86 - 2 * inset) * Math.pow(1 - a * a, 0.35)];
   });
   const rim = basin(0);
-  const floor = plate(footprint, 0, mat(0xfbf5e9), rim);
+  const paving = painted(256, 256, paint => {
+    // Small, varied stone squares in the public area, as distinct from the stage's
+    // larger diamond pattern. Grout is much thinner than a typical joint in a street tile.
+    const tiles = ["#d6ccbb", "#e8ddcd", "#c7bbaa", "#bfb7aa", "#e6dcc9", "#d8cfbf", "#ded2be"];
+    paint.fillStyle = "#a69e90";
+    paint.fillRect(0, 0, 256, 256);
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const x = col * 32, y = row * 32;
+        paint.fillStyle = tiles[(col * 5 + row * 3 + (col * row) % 11) % tiles.length]!;
+        paint.fillRect(x + 0.4, y + 0.4, 31.5, 31.5);
+        const satin = paint.createLinearGradient(x, y, x + 32, y + 29);
+        satin.addColorStop(0, "rgba(255,252,245,0.33)");
+        satin.addColorStop(0.58, "rgba(255,255,255,0.1)");
+        satin.addColorStop(1, "rgba(99,84,67,0.07)");
+        paint.fillStyle = satin;
+        paint.fillRect(x + 0.5, y + 0.5, 31, 31);
+      }
+    }
+  }, [1 / 2.4, 1 / 2.4]);
+  // Desktop grades the whole frame, while the low tier displays this unlit material directly.
+  paving.color.setHex(ctx.quality === "low" ? 0xeaecef : 0xb5b5b5);
+  paving.map!.anisotropy = 16;
+  const floor = plate(footprint, 0, paving, rim);
   floor.name = "fountain-plaza-B1-floor";
   walkable.push(floor);
   colliders.push(plate(rim, 0, [fascia, trim], basin(0.18), 0.94));
   const water = animated(/* glsl */ `
-    float waves = sin(texel.x * 4.0 + texel.y * 6.0 - time * 1.6);
-    waves += 0.7 * sin(texel.y * 13.0 - texel.x * 2.8 + time * 2.0);
-    float ripple = smoothstep(0.18, 1.5, waves);
-    gl_FragColor = vec4(mix(vec3(0.055, 0.22, 0.25), vec3(0.20, 0.44, 0.47), ripple), 1.0);
+    vec2 p = vec2(texel.x, -texel.y);
+    vec2 nozzle = vec2(clamp(floor(p.x / 1.52 + 0.5), -4.0, 4.0) * 1.52, 6.9 + abs(p.x) * 0.15);
+    float r = distance(p, nozzle);
+    float rings = sin(r * 32.0 - time * 8.0) * exp(-1.25*r);
+    float waves = sin(p.x * 4.0 - p.y * 6.0 - time * 1.6) + 0.67*sin(p.y * 14.0 + p.x * 2.8 - time * 2.0);
+    float glint = smoothstep(0.69, 1.8, waves + rings*1.32);
+    vec3 pool = mix(vec3(0.025, 0.16, 0.19), vec3(0.18, 0.53, 0.58), 0.45 + 0.21*waves);
+    gl_FragColor = vec4(pool + vec3(0.62,0.74,0.77)*(glint + 0.55*exp(-r*r*4.5)), 1.0);
   `);
   const waterline = 0.82;
   plate(basin(0.16), waterline, water).name = "fountain-plaza-water";
   const stream = animated(/* glsl */ `
     float angle = texel.x * 6.2831853;
-    float rise = texel.y * 23.0 - time * 15.0;
-    float strands = sin(angle * 9.0 + 0.38 * sin(rise)) * sin(angle * 5.0 - rise * 0.31);
-    float streak = smoothstep(-0.25, 0.78, strands) * (0.65 + 0.35 * sin(rise + angle * 3.0));
-    float facing = abs(normalize(viewNormal).z);
-    float edge = smoothstep(0.13, 0.89, facing + strands * 0.13);
-    float breakup = 1.0 - smoothstep(0.69, 0.87, texel.y + 0.12 * strands);
-    float core = smoothstep(0.30, 0.83, facing);
-    vec3 water = mix(vec3(0.53, 0.78, 0.83), vec3(2.25, 2.28, 2.30) * (0.88 + 0.12 * streak), core);
-    gl_FragColor = vec4(water, breakup * mix(edge * 0.55, 0.98, core));
+    float travel = texel.y * 42.0 - time * 16.0;
+    float threads = sin(angle * 7.0 + 0.58 * sin(travel)) * sin(angle * 3.0 - travel * 0.31);
+    float glint = smoothstep(0.34, 0.96, sin(travel * 1.7 + 2.2*threads));
+    float core = abs(normalize(viewNormal).z);
+    float falloff = 1.0 - smoothstep(0.72, 1.04, texel.y + 0.07 * threads);
+    vec3 tint = mix(vec3(0.56,0.85,0.89), vec3(0.89,0.78,0.98), 0.5+0.5*sin(angle+time*0.7));
+    gl_FragColor = vec4(tint + vec3(0.33*core + 0.55*glint), (0.25+0.36*core+0.24*glint+0.11*threads)*falloff);
   `, true);
+  // The operator's photograph shows three high plumes, a much lower curtain,
+  // and fans from the sides. Jet locations, motion and light colours are illustrative.
+  // https://co.sunshinecity.co.jp/file/resource/fountain/images/index_visual_01.jpg
   const nozzles: [number, number, number, number][] = [
-    [-6.05, 7.8, 3.0, 0.17], [-4.55, 7.5, 5.3, 0.20], [-3.05, 7.1, 3.95, 0.17],
-    [-1.55, 6.8, 5.65, 0.20], [0, 7.1, 6.5, 0.23], [1.55, 6.8, 5.65, 0.20],
-    [3.05, 7.1, 3.95, 0.17], [4.55, 7.5, 5.3, 0.20], [6.05, 7.8, 3.0, 0.17],
+    [-6.05, 7.8, 1.55, 0.08], [-4.55, 7.5, 2.50, 0.09], [-3.05, 7.1, 10.2, 0.115],
+    [-1.55, 6.8, 3.25, 0.10], [0, 7.1, 11.8, 0.13], [1.55, 6.8, 3.25, 0.10],
+    [3.05, 7.1, 10.2, 0.115], [4.55, 7.5, 2.50, 0.09], [6.05, 7.8, 1.55, 0.08],
   ];
   const jets = nozzles.map(([a, d, height, radius]) => {
-    const jet = mesh(new THREE.CylinderGeometry(radius * 0.38, radius * 1.5, 1, 12, 1, true), stream);
+    // Author the ballistic streams in metres and pack each bank into its
+    // existing independently sorted draw. The nozzle stays at y = -0.5.
+    const bank: T.BufferGeometry[] = [new THREE.CylinderGeometry(radius * 1.32, radius * 0.65, 1, 10, 1, true)];
+    const count = ctx.quality === "low" ? 4 : 8;
+    const fan = Math.abs(a) > 5;
+    for (let j = 0; j < count; j++) {
+      const t = (j + 0.5) / count, offset = (t - 0.5) * (fan ? 0.66 : 1.24);
+      const reach = fan ? -Math.sign(a) * (2.2 + 3.4*t) : 0.35*Math.sin(j*5.2);
+      const peak = Math.min(height, 2.86) * (0.59 + 0.33*t + 0.10*Math.cos(2*j));
+      const arc = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(offset, 0, -0.38),
+        new THREE.Vector3(offset + reach/2, 2*peak, 0),
+        new THREE.Vector3(offset + reach, 0, 0.63),
+      );
+      const tube = new THREE.TubeGeometry(arc, ctx.quality === "low" ? 8 : 14, 0.024, 4, false);
+      tube.scale(1, 1/height, 1).translate(0, -0.5, 0);
+      const uv = tube.getAttribute("uv");
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k), uv.getX(k)*0.69 + 0.21*t);
+      bank.push(tube);
+    }
+    const jet = mesh(mergeGeometries(bank), stream);
+    for (const g of bank) g.dispose();
+    keep.add(jet);
     return { jet, a, d, height, radius };
   });
 
@@ -242,7 +314,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const dropColors = new THREE.BufferAttribute(new Float32Array(jets.length * dropsPerJet * 4).fill(1), 4).setUsage(THREE.DynamicDrawUsage);
   dropGeometry.setAttribute("position", dropPositions);
   dropGeometry.setAttribute("color", dropColors);
-  dropGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 5, 7.3), 8);
+  dropGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 6, 7.3), 9);
   const spray = new THREE.PointsMaterial({
     color: 0xf1fcff, map: dropTexture, size: 0.19, vertexColors: true,
     transparent: true, depthWrite: false, toneMapped: false, fog: false,
@@ -260,9 +332,10 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
         const cycle = elapsed * 1.48 + j / dropsPerJet + i * 0.37;
         const age = cycle - Math.floor(cycle);
         const index = i * dropsPerJet + j;
-        const y = waterline + h * (0.72 + (j % 4) * 0.025 + lift * age * (1.18 - age));
+        // A ballistic fall from the crown all the way back to the pool.
+        const y = waterline + h * lift * (1 - age) * (0.74 + 2.28 * age);
         dropPositions.setXYZ(index, a + x * radius * age, y, d + z * radius * age);
-        dropColors.setW(index, 0.72 * Math.sin(Math.PI * age));
+        dropColors.setW(index, 0.78 * Math.sin(Math.PI * age));
       });
     });
     dropPositions.needsUpdate = dropColors.needsUpdate = true;
@@ -270,7 +343,8 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   update(0, 0);
   rim.forEach((p, i) => {
     const next = rim[(i + 1) % rim.length]!;
-    bar(p, next, 1.015, 0.15, 0.035, glass);
+    // Each strip sorts against the jets on its own: one side of the basin is in front of them, the other behind.
+    keep.add(bar(p, next, 1.015, 0.15, 0.035, glass));
     bar(p, next, 1.09, 0.035, 0.055, trim);
   });
 
@@ -294,17 +368,27 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const stageTop = painted(128, 128, paint => {
     paint.fillStyle = "#fbf8ed";
     paint.fillRect(0, 0, 128, 128);
-    paint.fillStyle = "#5dabc8";
+    paint.fillStyle = "#657479";
     diamond(paint, 64, 64, 63, 63);
     paint.strokeStyle = "#d6d9ce";
     paint.stroke();
   }, [1 / 1.12, 1 / 1.12]);
-  const stageEdge = painted(128, 128, paint => {
-    paint.fillStyle = "#c8bdac";
-    paint.fillRect(0, 0, 128, 128);
-    paint.fillStyle = "#b6c9cb";
-    paint.fillRect(0, 82, 128, 8);
-  }, [1, 1]);
+  // Pale porcelain with a sliver of light on the nosing and a recessed
+  // shadow below. ExtrudeGeometry maps the side V to 1 minus height.
+  const stageEdge = painted(128, 64, paint => {
+    const reveal = paint.createLinearGradient(0, 0, 0, 64);
+    reveal.addColorStop(0, "#867769");
+    reveal.addColorStop(0.05, "#e5dac6");
+    reveal.addColorStop(0.25, "#d7cdbb");
+    reveal.addColorStop(0.86, "#baad9a");
+    reveal.addColorStop(0.92, "#71655c");
+    reveal.addColorStop(1, "#f7efda");
+    paint.fillStyle = reveal;
+    paint.fillRect(0, 0, 128, 64);
+    paint.fillStyle = "#857969";
+    paint.fillRect(0, 0, 1.2, 64);
+  }, [1 / 0.55, 1 / 0.14]);
+  stageEdge.map!.offset.y = -1 / 0.14;
   const stage = plate([...curve(0), [7, 4.8], [-7, 4.8]], 0, [stageTop, stageEdge], undefined, 0.7);
   stage.name = "fountain-plaza-stage";
   walkable.push(stage);
@@ -312,7 +396,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   guard.name = "fountain-plaza-basin-guard";
   colliders.push(guard);
   const treadDepth = 0.36;
-  const riser = mat(0xc8bdac);
+  const riser = stageEdge;
   for (let i = 0; i < 4; i++) {
     const tread = plate([...curve((4 - i) * treadDepth), ...curve((3 - i) * treadDepth).reverse()], 0,
       [stone, riser], undefined, 0.14 * (i + 1));
@@ -324,24 +408,41 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const meanFront = audienceEdge.slice(1).reduce((sum, p, i) => sum + (p[1] + audienceEdge[i]![1]) / 2, 0)
     / (audienceEdge.length - 1);
   const audienceBack = meanFront - 8;
-  const audienceTile = painted(192, 192, paint => {
-    const tiles = ["#e8dcc7", "#f5ebd8", "#e1d3bc", "#cdc5b5"];
-    for (let row = 0; row < 8; row++) {
-      for (let col = 0; col < 8; col++) {
-        const inlay = (row % 4 === 0 || row % 4 === 1) && col % 4 === 0;
-        paint.fillStyle = tiles[inlay ? 3 : (row * 29 + col * 13 + row * col) % 3]!;
-        paint.fillRect(col * 24, row * 24, 24, 24);
-        paint.strokeStyle = "#d6cbb6";
-        paint.strokeRect(col * 24, row * 24, 24, 24);
-      }
-    }
-  }, [1 / 1.84, 1 / 1.84]);
-  audienceTile.map!.anisotropy = 16;
+  const audienceTile = paving.clone();
+  audienceTile.color.setHex(0xf8f6f1).multiply(paving.color);
+  materials.push(audienceTile);
   plate([...audienceEdge, [6.5, audienceBack], [-6.5, audienceBack]], 0.008, audienceTile);
+  // Project a soft, view-dependent impression of the LED and skylight into
+  // the polished stone. Work in the local, mirrored well so the highlights
+  // move correctly with the camera even when the whole mall is rotated.
+  for (const material of [paving, audienceTile, stageTop]) material.onBeforeCompile = shader => {
+    shader.uniforms.plazaTime = time;
+    const varyings = "varying vec3 plazaPos, plazaView;\n";
+    shader.vertexShader = varyings + shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+      vec3 cx = modelMatrix[0].xyz, cy = modelMatrix[1].xyz, cz = modelMatrix[2].xyz;
+      vec3 eye = cameraPosition - modelMatrix[3].xyz;
+      plazaPos = position;
+      plazaView = vec3(dot(cx,eye)/dot(cx,cx), dot(cy,eye)/dot(cy,cy), dot(cz,eye)/dot(cz,cz)) - position;`);
+    shader.fragmentShader = varyings + "uniform float plazaTime;\n" + shader.fragmentShader.replace("#include <opaque_fragment>", `
+      float x = abs(plazaPos.x), z = plazaPos.z;
+      float riserDistance = max(abs(z + 3.64 - 0.03061*x*x), x - 7.0);
+      float flowerDistance = length((vec2(x,z) - vec2(7.35,-1.75))*vec2(1.0,0.606));
+      float toe = min(riserDistance, max(0.0, flowerDistance - 0.74));
+      float lightWell = (1.0 - smoothstep(7.0, 12.2, x)) * smoothstep(-17.0, -11.0, z);
+      float occlusion = (0.70 + 0.30*lightWell) * (0.66 + 0.34*smoothstep(0.0, 0.68, toe));
+      vec3 ray = normalize(vec3(-plazaView.x, plazaView.y, -plazaView.z));
+      vec3 ledHit = plazaPos + ray * ((10.47-z) / max(ray.z, 0.01));
+      float ledGlow = (1.0 - smoothstep(6.0, 9.2, abs(ledHit.x)))
+                    * smoothstep(2.1,4.7,ledHit.y) * (1.0-smoothstep(6.9,10.5,ledHit.y)) * smoothstep(0.0,0.25,ray.z);
+      float glint = 0.75 + 0.25*sin(ledHit.x*1.9 + plazaTime*0.68);
+      vec3 shine = vec3(0.075,0.145,0.19) * ledGlow * glint + vec3(0.065,0.08,0.09)*lightWell;
+      outgoingLight = (outgoingLight + shine*(1.0 - 0.60*ray.y))*occlusion;
+      #include <opaque_fragment>`);
+  };
 
-  const foliage = [0x203f32, 0x345d38, 0x4b743e, 0x729653];
-  const flowers = [0xe75149, 0xffc552, 0xffeee5, 0xdf708a, 0xffa84d, 0xf9dfae, 0xd54248, 0xf8e8ce, 0xffb644];
-  const leafClusters = 36;
+  const foliage = [0x1f412c, 0x2c5634, 0x3a6339, 0x526f39];
+  const flowers = [0xc6362d, 0x9f1513, 0xd0532a, 0xffeebb, 0xeab342];
+  const leafClusters = 36, blooms = 22;
   const planterStone = painted(256, 64, paint => {
     const cladding = ["#a79882", "#bcad96", "#d4c3a9", "#b6a38a"];
     for (let panel = 0; panel < 12; panel++) {
@@ -361,14 +462,14 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     { top: 0.84, height: 0.38, width: 0.62, length: 1.52, d: -1.49 },
     { top: 1.17, height: 0.33, width: 0.44, length: 1.30, d: -1.28 },
   ];
-  const planting = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 5), mat(0xffffff), (leafClusters + flowers.length * 6) * tiers.length * 2);
+  const planting = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4), mat(0xffffff), (leafClusters + blooms * 6) * tiers.length * 2);
   root.add(planting);
   const plant = new THREE.Object3D();
   let plantIndex = 0;
   const cluster = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => {
     plant.position.set(x, y, z);
     plant.scale.set(w, h, d);
-    plant.rotation.y = plantIndex * 2.4;
+    plant.rotation.set(0.48 * Math.cos(plantIndex * 1.2), plantIndex * 2.4, 0.60 * Math.sin(plantIndex));
     plant.updateMatrix();
     planting.setColorAt(plantIndex, new THREE.Color(color));
     planting.setMatrixAt(plantIndex++, plant.matrix);
@@ -383,20 +484,24 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
       const foliageStart = tier === 2 ? 0 : Math.PI;
       const foliageArc = tier === 2 ? 2 * Math.PI : Math.PI;
       for (let i = 0; i < leafClusters; i++) {
-        const angle = foliageStart + foliageArc * i / leafClusters;
-        const radius = (0.79 + 0.10 * Math.sin(i * 4.1)) * width;
-        cluster(a + radius * Math.cos(angle), top + 0.095 + 0.05 * Math.sin(i * 3.1),
-          d + radius * length * Math.sin(angle), 0.18, 0.15, 0.22, foliage[(i + tier) % foliage.length]!);
+        const angle = foliageStart + foliageArc * (i + 0.5) / leafClusters;
+        const trailing = i % 4 === 0;
+        const radius = (trailing ? 1.01 : 0.71 + 0.22 * Math.sin(i * 4.1)) * width;
+        cluster(a + radius * Math.cos(angle), top + (trailing ? -0.035 : 0.05 + 0.06 * Math.sin(i * 3.1)),
+          d + radius * length * Math.sin(angle), 0.15, trailing ? 0.19 : 0.09, 0.11, foliage[(i + tier) % foliage.length]!);
       }
-      for (const [i, color] of flowers.entries()) {
-        const angle = foliageStart + foliageArc * (i + 0.5) / flowers.length;
-        const bloomX = a + width * 0.76 * Math.cos(angle), bloomZ = d + width * length * 0.76 * Math.sin(angle);
-        const y = top + 0.24 + 0.04 * Math.sin(i * 3.3);
+      for (let i = 0; i < blooms; i++) {
+        const angle = foliageStart + foliageArc * (i + 0.5) / blooms;
+        const radius = width * (tier === 2 ? 0.44 + 0.40 * (i % 2) : 0.72 + 0.19 * (i % 2));
+        const bloomX = a + radius * Math.cos(angle), bloomZ = d + radius * length * Math.sin(angle);
+        const y = top + 0.13 + 0.02 * Math.sin(i * 3.3);
+        const color = flowers[(Math.floor(i / 3) + tier * 2 + (side === 1 ? 1 : 0)) % flowers.length]!;
         for (let petal = 0; petal < 5; petal++) {
-          const petalAngle = petal * 2 * Math.PI / 5;
-          cluster(bloomX + 0.074 * Math.cos(petalAngle), y, bloomZ + 0.074 * Math.sin(petalAngle), 0.066, 0.047, 0.066, color);
+          const petalAngle = petal * 2 * Math.PI / 5 + i * 2.4;
+          cluster(bloomX + 0.056 * Math.cos(petalAngle), y + 0.039 * Math.sin(petalAngle),
+            bloomZ + 0.052 * Math.sin(petalAngle), 0.054, 0.028, 0.051, color);
         }
-        cluster(bloomX, y + 0.035, bloomZ, 0.042, 0.03, 0.042, 0xf2bf59);
+        cluster(bloomX, y + 0.022, bloomZ, 0.030, 0.022, 0.032, 0xffdf69);
       }
     }
   }
@@ -404,43 +509,76 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   // SOURCED: 15.36 × 4.32 m LED in a pale architectural opening with support below.
   // https://co.sunshinecity.co.jp/file/pdf/fountain/fountain_202607.pdf#page=17
   // https://prtimes.jp/main/html/rd/p/000001144.000020364.html
-  // The 3.67 m opening is a guide, not a B1 datum. Lower the panel to just above the guard.
+  // Active area and lower edge from the front elevation, measured from B1F.
   const screen = 10.55;
-  const screenBottom = 1.98, screenHeight = 4.32, screenWidth = 16.2;
+  const screenBottom = 3.67, screenHeight = 4.32, screenWidth = 15.36;
   const screenY = screenBottom + screenHeight / 2;
-  box(0, screenY, screen, screenWidth, screenHeight, 0.15, mat(0x202b35));
+  const frame = mat(0x202b35);
+  box(0, screenY, screen, screenWidth + 0.14, screenHeight + 0.14, 0.15, frame);
+  // Original animated pigment rings. Keep the splash distinct from the water in front.
   const led = animated(/* glsl */ `
-    // Cue an expanding fan and a staggered diagonal sweep into the same beat.
-    vec2 p = (texel - vec2(0.5, 0.35)) * vec2(3.75, 1.0);
-    float beat = time * 0.85;
-    float radius = length(p);
-    float angle = atan(p.y, p.x + 0.001);
-    float fan = sin(angle * 14.0 + radius * 6.0 - beat * 1.5);
-    float sweep = fract(p.x * 0.54 - p.y * 1.65 - beat * 0.35 + 0.12 * sin(p.y * 9.0));
-    float pulse = pow(0.5 + 0.5 * cos((radius - beat * 0.42) * 14.0), 6.0);
-    vec3 blue = vec3(0.008, 0.22, 1.04);
-    vec3 aqua = vec3(0.015, 0.91, 1.08);
-    vec3 fuchsia = vec3(0.93, 0.008, 0.37);
-    vec3 gold = vec3(1.23, 0.72, 0.024);
-    vec3 hue = mix(blue, aqua, smoothstep(-0.34, 0.12, sin(p.x * 2.1 + p.y * 2.8 - beat)));
-    hue = mix(hue, mix(fuchsia, gold, smoothstep(0.35, 0.67, sweep)), smoothstep(0.26, 0.42, sweep));
-    float beams = smoothstep(-0.72, 0.10, fan);
-    float shutter = smoothstep(0.05, 0.23, sweep) * (1.0 - smoothstep(0.83, 0.97, sweep));
-    vec3 colour = hue * (0.10 + 0.95 * beams + 0.52 * shutter + 0.34 * pulse);
-    // The bright beam cores and their halos stop at the display boundary.
-    float cuts = exp(-abs(sweep - 0.40) * 18.0) + 0.7 * exp(-abs(sweep - 0.81) * 23.0);
-    colour += mix(hue, vec3(1.0, 0.94, 0.86), 0.68) * (cuts * (0.68 + 1.0 * beams) + pulse * beams * 0.78);
-    // HDR alpha above 1 carries emitter coverage for the shared selective post-FX.
-    gl_FragColor = vec4(colour, 2.0);
+    vec2 p = texel * vec2(${screenWidth / screenHeight}, 1.0);
+    float wash = 0.5 + 0.5 * sin(p.x * 4.7 + 2.1*sin(p.y*3.2 + time*0.33) - time*0.28);
+    float light = (0.14 + 0.86*smoothstep(0.05,0.94,p.y)) * (0.45 + 0.55*wash);
+    vec3 colour = mix(vec3(0.026,0.16,0.45), vec3(0.85,0.88,0.98), light);
+    colour += vec3(0.27,0.04,0.15) * (1.0-wash)*smoothstep(0.05,0.73,p.y);
+    for (int layer = 0; layer < 3; layer++) {
+      float nearLayer = float(layer);
+      float laneWidth = 0.23 + nearLayer * (0.055 + 0.050 * nearLayer);
+      float offset = nearLayer * 0.43;
+      float lane = floor(p.x / laneWidth + offset);
+      float seed = fract(sin(lane * 23.17 + nearLayer * 61.31 + 1.2) * 4871.31);
+      float phase = lane * 0.618034 + nearLayer * 0.37;
+      float rise = fract(phase + time * (0.09 + 0.02 * seed + nearLayer * 0.023));
+      float centreX = (lane + 0.5 - offset) * laneWidth;
+      centreX += (0.018 + 0.009 * nearLayer) * sin(time * 0.90 + lane * 1.95);
+      vec2 delta = p - vec2(centreX, rise * 1.38 - 0.19);
+      float radius = 0.033 + nearLayer * (0.020 + 0.010 * nearLayer) + (0.022 + 0.008 * nearLayer) * seed;
+      float fromCentre = length(delta) / radius;
+      float disc = 1.0 - smoothstep(0.90, 1.08, fromCentre);
+      float rim = 0.5 + 0.5*cos(18.0*fromCentre - 0.6*sin(phase+time*0.5));
+      vec3 hue = 0.47 + 0.45 * cos(6.2831853 * (seed + vec3(0.0, 0.67, 0.33)));
+      colour = mix(colour, hue, disc * (0.28 + 0.56*rim));
+      colour += 0.19 * hue * (1.0 - smoothstep(0.7,1.55,fromCentre));
+    }
+    vec2 cell = texel*vec2(32.0,9.0);
+    vec2 seam = 1.0-smoothstep(vec2(0.0),max(fwidth(cell),vec2(0.004)),abs(fract(cell-0.5)-0.5));
+    gl_FragColor = vec4(colour * (1.0-0.052*max(seam.x,seam.y)), 1.0);
   `);
-  const picture = mesh(new THREE.PlaneGeometry(screenWidth - 0.11, screenHeight - 0.11), led);
+  const picture = mesh(new THREE.PlaneGeometry(screenWidth, screenHeight), led);
   picture.position.set(0, screenY, screen - 0.077);
   picture.name = "fountain-plaza-led";
-  colliders.push(box(0, screenY, screen + 0.32, 16.4, 4.34, 0.54, trim));
-  box(0, screenBottom + screenHeight + 0.22, screen + 0.15, 16.65, 0.44, 0.86, fascia);
-  colliders.push(box(0, screenBottom - 0.39, screen + 0.15, 16.5, 0.78, 0.86, mat(0x363f42)));
+  // Keep the original support colliders behind the new cladding.
+  colliders.push(box(0, 4.14, screen + 0.32, 16.4, 4.34, 0.54, trim));
+  box(0, screenBottom + screenHeight + 0.25, screen + 0.15, 16.65, 0.36, 0.86, fascia);
+  colliders.push(box(0, 1.59, screen + 0.15, 16.5, 0.78, 0.86, mat(0x363f42)));
+  const silver = mat(0xced3cc), recess = mat(0x545e63);
   for (const side of [-1, 1]) {
     colliders.push(box(side * 8.54, 4.575, screen + 0.17, 0.62, 9.15, 0.88, fascia));
+    box(side * 8.0, screenY, screen + 0.13, 0.50, screenHeight + 0.16, 0.31, recess);
+    box(side * 8.28, 4.57, screen - 0.283, 0.058, 9.12, 0.034, silver);
+  }
+  // Brushed reflective panels below the vision and the lighting bridge
+  // from the operator photos. The reflection is an impression of the atrium.
+  const backdrop = animated(/* glsl */ `
+    vec2 p = texel*vec2(8.0,1.0);
+    float wash = sin(p.x * 2.4 + 0.08*sin(p.y*17.0 + time*1.4));
+    float spill = 1.0 - smoothstep(0.0,0.63,abs(p.y-0.82));
+    vec3 colour = mix(vec3(0.16,0.24,0.24), vec3(0.45,0.39,0.29), 0.5+0.5*wash);
+    colour += vec3(0.13,0.24,0.36)*spill + vec3(0.14,0.09,0.025)*smoothstep(0.42,0.89,wash);
+    gl_FragColor = vec4(colour*(1.0-0.42*smoothstep(0.91,1.0,p.y)),1.0);
+  `);
+  const panels = mesh(new THREE.PlaneGeometry(16.44, 2.77), backdrop);
+  panels.position.set(0, 1.92, screen - 0.34);
+  for (let i = -4; i <= 4; i++) box(i * 2.04, 2.08, screen - 0.35, 0.020, 2.43, 0.027, recess);
+  box(0, 2.83, screen - 0.35, 16.44, 0.028, 0.027, silver);
+  box(0, 3.45, screen - 0.18, 15.52, 0.34, 0.38, frame);
+  for (let i = -5; i <= 5; i++) {
+    const a = i * 1.45;
+    box(a, 3.43, screen - 0.38, 0.25, 0.24, 0.12, recess);
+    const lens = mesh(new THREE.CylinderGeometry(0.081, 0.091, 0.036, 10), i % 2 ? cap : warmLight);
+    lens.position.set(a, 3.43, screen - 0.448);
+    lens.rotation.x = -Math.PI / 2;
   }
 
   // SOURCED glazing and trusses, with an ESTIMATED 15 m height above B1.
@@ -487,10 +625,10 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     paint.fillRect(0, 0, 96, 96);
   });
   const shops = [
-    { name: "KISO PAPER", color: "#366a56", goods: ["#eee0b1", "#cc8a4a", "#567b6e"] },
-    { name: "MELLOW FIG", color: "#9a534d", goods: ["#f8dfb2", "#ab5a4d", "#dcaa64"] },
-    { name: "NAGI LOOM", color: "#405f84", goods: ["#f1d0b7", "#547591", "#a87764"] },
-    { name: "COPPER SEED", color: "#866342", goods: ["#e8bea1", "#b5783a", "#697a50"] },
+    { name: "書店", color: "#366a56", goods: ["#eee0b1", "#cc8a4a", "#567b6e"] },
+    { name: "カフェ", color: "#9a534d", goods: ["#f8dfb2", "#ab5a4d", "#dcaa64"] },
+    { name: "服飾", color: "#405f84", goods: ["#f1d0b7", "#547591", "#a87764"] },
+    { name: "雑貨", color: "#866342", goods: ["#e8bea1", "#b5783a", "#697a50"] },
   ].map(({ name, color, goods }) => ({
     goods: goods.map(hex => new THREE.Color(hex)),
     casework: mat(Number.parseInt(color.slice(1), 16)),
@@ -609,7 +747,18 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     for (const d of [-11.5, -6.5, -1.5, ...(side > 0 ? [4.5] : [])]) {
       colliders.push(storefront(side * 11.45, d, 0, 4.9, 3.4, 1.5, [0, 1], [side, 0])!);
     }
-    colliders.push(box(side * right, roof / 2, (front + back) / 2, 0.18, roof, shellDepth, wall));
+    // B1 side gallery to the Mart. Keep the rear service rooms and closed
+    // escalator bank separated. Only the blank bay at d=2..6 is open.
+    if (side > 0) colliders.push(box(right, roof / 2, (front + back) / 2, 0.18, roof, shellDepth, wall));
+    else {
+      const opening = fuse([
+        box(left,roof/2,(front+2)/2,.18,roof,2-front,wall),
+        box(left,roof/2,(back+6)/2,.18,roof,back-6,wall),
+        box(left,(roof+3)/2,4,.18,roof-3,4,wall),
+      ],wall);
+      opening.baked.forEach(g=>g.dispose());
+      colliders.push(opening.merged);
+    }
   }
   colliders.push(box(0, (openingHeight + arcadeHeight) / 2, lintel, 6, arcadeHeight - openingHeight, 0.18, trim));
   colliders.push(box(0, roof / 2, back, shellWidth, roof, 0.18, wall));
@@ -675,7 +824,12 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     const gallery = plate(footprint, y - 0.52, [downlight, galleryEdge], well, 0.52);
     gallery.name = `fountain-plaza-gallery-${level}`;
     cameraBlockers.push(gallery);
-    well.forEach((p, j) => cameraBlockers.push(rail(p, well[(j + 1) % well.length]!, y)));
+    // One camera blocker per level with the same panes. The water stays inside the well and the
+    // B1 camera under the first gallery, so no pane comes between them: draw the panes first.
+    const panes = fuse(well.map((p, j) => rail(p, well[(j + 1) % well.length]!, y)), glass).merged;
+    panes.name = `fountain-plaza-well-rail-${level}`;
+    panes.renderOrder = -1;
+    cameraBlockers.push(panes);
     const shopHeight = i === 2 ? 1.62 : 3.2;
     for (const side of [-1, 1]) {
       for (const d of [-11, -6.6, -2.2, 2.2, 6.6, 11]) lamps.push([side * 11, y - 0.537, d]);
@@ -708,8 +862,9 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   }
   const escalator = mat(0xffffff);
   escalator.vertexColors = true;
+  plain.delete(escalator);
   mesh(mergeGeometries(solids), escalator).name = "fountain-plaza-rear-escalators";
-  mesh(mergeGeometries(glazing), glass);
+  keep.add(mesh(mergeGeometries(glazing), glass));
   for (const g of [...solids, ...glazing]) g.dispose();
   const downlights = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.095, 0.095, 0.033, 12), warmLight, lamps.length);
   const placement = new THREE.Matrix4();
@@ -722,8 +877,43 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   });
   root.add(goods);
 
+  for (const object of [...walkable, ...colliders, ...cameraBlockers]) keep.add(object);
+  const batches = new Map<T.Material, T.Mesh[]>();
+  for (const part of root.children as T.Mesh[]) {
+    if (!part.isMesh || (part as T.InstancedMesh).isInstancedMesh || part.name || keep.has(part) || Array.isArray(part.material)) continue;
+    const material = plain.has(part.material) ? escalator : part.material;
+    const parts = batches.get(material) ?? [];
+    parts.push(part);
+    batches.set(material, parts);
+  }
+  for (const [material, parts] of batches) {
+    const { merged, baked } = fuse(parts, material);
+    if (material === escalator) {
+      // The plain colours share the escalators' white vertex-coloured material.
+      const colors = new Float32Array(merged.geometry.getAttribute("position").count * 3);
+      let offset = 0;
+      parts.forEach((part, i) => {
+        const { r, g, b } = (part.material as T.MeshBasicMaterial).color;
+        for (const end = offset + baked[i]!.getAttribute("position").count * 3; offset < end; offset += 3) {
+          colors[offset] = r;
+          colors[offset + 1] = g;
+          colors[offset + 2] = b;
+        }
+      });
+      merged.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      merged.name = "fountain-plaza-solids";
+    }
+    // Shop glazing on the galleries, also behind the water from B1.
+    if (material.transparent) merged.renderOrder = -1;
+  }
+
+  const localPosition = new THREE.Vector3();
   return {
     root, walkable, colliders, cameraBlockers, update,
+    occupies(position: T.Vector3) {
+      const { x, y, z } = root.worldToLocal(localPosition.copy(position));
+      return y >= -0.5 && y < layout.height("1F") - base && x >= left && x <= right && z >= front && z <= back;
+    },
     dispose() {
       root.removeFromParent();
       root.traverse(o => { if ((o as T.Mesh).isMesh) (o as T.Mesh).geometry.dispose(); });

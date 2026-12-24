@@ -4,7 +4,9 @@
 //
 // The two E27 resources are the only inputs to the NWD-derived parts; the street context comes from PLATEAU alone,
 // filtered by the E27 exit nodes' positions. No file below is generated from OSM or field notes.
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -25,6 +27,42 @@ import { readDepatoFloors, type DepatoLayout } from "../../ikebukuro/scene/depat
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import shinjukuFloors from "../data/depato-floors.json";
 import { depatoPreviewBundle, layouts as shinjukuDepatoLayouts } from "../scene/depato.ts";
+
+it("imports an Isetan 1F category for an alternate printed name and fills the RF primary name", () => {
+  const temp = mkdtempSync(join(tmpdir(), "gteki-depato-import-"));
+  try {
+    const storeIds = ["isetan-shinjuku-main", "isetan-shinjuku-mens"];
+    const stores = structuredClone(shinjukuFloors.stores.filter(store => storeIds.includes(store.id)));
+    const main1F = stores.find(store => store.id === storeIds[0])!.floors.find(floor => floor.level === "1F")!;
+    const legacy = main1F.tenants.find(tenant => tenant.ja === "イヴ・サンローラン")!;
+    Object.assign(legacy, { category: undefined });
+    const mensRF = stores.find(store => store.id === storeIds[1])!.floors.find(floor => floor.level === "RF")!;
+    const roof = mensRF.tenants.find(tenant => tenant.en === "SWING ISETAN GOLF SCHOOL")!;
+    roof.ja = "";
+
+    const data = join(temp, "stations/shinjuku/data");
+    const importer = join(temp, "tools/depato/import-tenants.mjs");
+    mkdirSync(join(data, "depato-tenants"), { recursive: true });
+    mkdirSync(dirname(importer), { recursive: true });
+    copyFileSync(join(ROOT, "../../tools/depato/import-tenants.mjs"), importer);
+    for (const id of storeIds) {
+      const path = `depato-tenants/${id}.tsv`;
+      copyFileSync(join(ROOT, "data", path), join(data, path));
+    }
+    const output = join(data, "depato-floors.json");
+    writeFileSync(output, JSON.stringify({ stores }));
+
+    execFileSync(process.execPath, [importer]);
+
+    const actual = JSON.parse(readFileSync(output, "utf8")) as typeof shinjukuFloors;
+    const actualMain = actual.stores.find(store => store.id === storeIds[0])!.floors.find(floor => floor.level === "1F")!;
+    expect(actualMain.tenants.find(tenant => tenant.ja === legacy.ja)).toMatchObject({ category: "化粧品" });
+    const actualRoof = actual.stores.find(store => store.id === storeIds[1])!.floors.find(floor => floor.level === "RF")!;
+    expect(actualRoof.tenants).toEqual([{ ...roof, ja: "SWING ISETAN GOLF SCHOOL" }]);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
 
 it("reads version-1 depato tenant metadata and prints the preview floor inventory", () => {
   const [store] = shinjukuFloors.stores;
@@ -62,7 +100,12 @@ it("reads version-1 depato tenant metadata and prints the preview floor inventor
       for (const { level, floorId, listings, bays, gap, reason } of scene.root.userData.depato.capacity) {
         const sourceFloors = floors.filter(f => f.level === level ||
           (id === "sunshine-city-world-import-mart" && level === "10F" && f.level === "RF"));
-        const count = id === "newoman-shinjuku" || (id === "sunshine-city-world-import-mart" && level === "10F")
+        // HALC 1F uses the directory, excluding three legacy spelling/split-name artifacts.
+        const count = id === "odakyu-shinjuku" && level === "1F"
+          ? readFileSync(new URL("../data/depato-tenants/odakyu-shinjuku.tsv", import.meta.url), "utf8")
+            .split(/\r?\n/).filter(line => line.startsWith("1F\t")).length
+          : id === "keio-shinjuku" && level === "1F" ? keio1F(plan).length
+          : id === "newoman-shinjuku" || (id === "sunshine-city-world-import-mart" && level === "10F")
           ? sourceFloors.reduce((sum, f) => sum + f.tenants.length, 0)
           : sourceFloors[0]?.tenants.length ?? 0;
         const signs = tenantSigns(scene.root, level);
@@ -81,6 +124,29 @@ it("reads version-1 depato tenant metadata and prints the preview floor inventor
   inventory.push(`| **Total** | | **${totalListings}** | **${totalSigns}** | **${totalGaps}** | | |`);
   console.log(inventory.join("\n"));
 }, 30_000);
+
+/**
+ * Keio 1F (2026-12-17 JST): the persisted ingest keeps all 113 rows; the preview shows the 100 directory names
+ * (keio-shinjuku.tsv 1階) plus the four persisted labels with no directory row, and drops the nine documented legacy
+ * spellings of directory rows (SK-II matches SK-Ⅱ by NFKC). Proves that set from the sources and returns it.
+ */
+function keio1F(plan: DepatoLayout) {
+  const directory = readFileSync(new URL("../data/depato-tenants/keio-shinjuku.tsv", import.meta.url), "utf8")
+    .split(/\r?\n/).filter(line => line.startsWith("1階\t")).map(line => line.split("\t")[1]!);
+  const unmatched = ["レインシューズ", "モード・エ・ジャコモ", "ベティクラブ", "ストロバー"];
+  const legacy = ["SABON", "ジョー マローン ロンドン", "コスメデコルテ", "エスト", "ツモリチサト ウォーク", "リズ ラフィーネ",
+    "H.P.S.", "ポンステップ", "フィール ア フィール"];
+  const persisted = shinjukuFloors.stores.find(s => s.id === "keio-shinjuku")!.floors.find(f => f.level === "1F")!.tenants.map(t => t.ja);
+  const shown = plan.input.store.floors.find(f => f.level === "1F")!.tenants.map(t => t.ja);
+  expect(new Set(directory).size).toBe(100);
+  expect(directory).toHaveLength(100);
+  expect(persisted).toHaveLength(113);
+  expect(new Set(shown).size).toBe(shown.length);
+  expect([...shown].sort()).toEqual([...directory, ...unmatched].sort());
+  const nfkc = new Set(shown.map(name => name.normalize("NFKC")));
+  expect(persisted.filter(name => !nfkc.has(name.normalize("NFKC"))).sort()).toEqual([...legacy].sort());
+  return shown;
+}
 
 function tenantSigns(root: THREE.Object3D, level: string) {
   const signs: { listing: number; x: number; z: number; facing: number }[] = [];
@@ -156,16 +222,18 @@ it("gives Isetan Main 1F listings separate reachable signed frontages", () => {
       return reachable.has(cell(standX + facing * (clearance + step), z).join(","));
     });
     expect(signedFrontages).toHaveLength(listings.length);
+    expect(listings).toHaveLength(347);
   } finally {
     scene.dispose();
   }
-});
+}, 30_000);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p: string) => JSON.parse(readFileSync(join(ROOT, p), "utf8"));
 const NWD = "mlit-hokonavi-e27-nwd";
 const MAP = "mlit-hokonavi-e27-stationmap";
 const PLATEAU = "plateau-13104-shinjuku-ku-2025";
+const UBLD = "plateau-13104-ubld-53394536";
 
 interface Evidence { sourceIds: string[] }
 interface Node { id: string; floorId: string; inOut: string; sourceRefs: { sourceId: string }[] }
@@ -205,8 +273,8 @@ const stairwellSources = (): string[] => {
   const cited = [
     ...graph.nodes.flatMap((n: Node) => n.sourceRefs.map((r) => r.sourceId)),
     ...graph.edges.flatMap((e: Edge) => [...(e.geometryEvidence?.sourceIds ?? []), ...(e.accessEvidence?.sourceIds ?? [])]),
-    // The Odakyu preview graph is loaded separately from the scene used for the cut.
-    ...(station.dataFiles as DataFile[]).filter((d) => !d.path.startsWith("scene/stairwell-cut.") && d.id !== "metro-m08" && d.path !== "data/rail/odakyu.json").flatMap((d) => d.sourceIds),
+    // The Odakyu graph and the disjoint TP survey are loaded separately from the scene used for this cut.
+    ...(station.dataFiles as DataFile[]).filter((d) => !d.path.startsWith("scene/stairwell-cut.") && d.id !== "metro-m08" && d.id !== "plateau-section" && d.id !== "plateau-envelope" && d.id !== "survey-city" && d.path !== "data/rail/odakyu.json").flatMap((d) => d.sourceIds),
   ];
   return [...new Set(cited)];
 };
@@ -228,6 +296,10 @@ const EXPECTED: Record<string, { script: string; sources: () => string[] }> = {
   "data/plan.json": { script: "tools/import-e27.ts", sources: () => [NWD, MAP] },
   "data/layout-bake-key.json": { script: "tools/bake-layout.ts", sources: () => [] },
   "data/layout-baked.bin": { script: "tools/bake-layout.ts", sources: () => [NWD, MAP] },
+  "data/plateau-section.json": { script: "stations/shared/build-plateau-section.mjs", sources: () => [UBLD] },
+  "data/plateau-envelope.json": { script: "stations/shared/build-plateau-section.mjs", sources: () => [UBLD] },
+  // The extension selects the ubld floor neighbourhood and removes the parts already selected by E27.
+  "data/survey-city.json": { script: "tools/import-survey-city.ts", sources: () => [UBLD, PLATEAU, ...surfaceExits()] },
   "data/surface.json": { script: "tools/import-surface.ts", sources: () => [PLATEAU, ...surfaceExits()] },
   "scene/fare-restricted.generated.json": { script: "test/helpers/generate-restricted-fences.ts", sources: () => [...planPolygons(), ...verifiedEdges()] },
   // #121: derived from surface.json, the bundle and the plan together.

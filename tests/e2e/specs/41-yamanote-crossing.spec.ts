@@ -1,0 +1,33 @@
+import { expect, test } from "@playwright/test";
+
+test("walk through the public gate and back to the rally with the stamp book @phone", async ({ page, isMobile }) => {
+  test.setTimeout(480_000);
+  const key = isMobile ? "shinjuku" : "ikebukuro";
+  const stamp = isMobile ? "13" : "17";
+  await page.goto("/?play=" + key + "&lang=zh#stamps=" + stamp);
+  const world = page.locator("#world");
+  await expect(world).toHaveAttribute("data-zone", "platform", { timeout: 120_000 });
+  await expect(page.locator("#track")).toContainText(isMobile ? "15 番線" : "6 番線");
+  await page.locator("#explore").click();
+  await expect(world).toHaveAttribute("data-guiding", "true");
+  await page.keyboard.press("w");
+  await expect(world).toHaveAttribute("data-guiding", "false");
+  await page.locator("#menu").click();
+  await page.locator("#continue-walk").click();
+  await expect(world).toHaveAttribute("data-zone", "stairs", { timeout: 120_000 });
+  const back = page.locator(".jy-crossing");
+  await expect(back).toBeVisible({ timeout: 190_000 });
+  const url = new URL(page.url());
+  expect(url.searchParams.get("jump")).toBe(isMobile ? "e27" : "central1");
+  expect(url.hash).toBe("#stamps=" + stamp);
+  const pos = await page.evaluate(() => (window as any).__gteki.avatar());
+  expect(pos.z).toBeCloseTo(isMobile ? -7.8 : 27.91, 1);
+  expect(pos.x).toBeCloseTo(isMobile ? -62.75 : -24.15, 1);
+  expect(pos.y).toBeCloseTo(isMobile ? 182.79 : 61.09, 1);
+  await back.click();
+  await expect(world).toHaveAttribute("data-guiding", "true", { timeout: 90_000 });
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hant");
+  await expect(page.locator("#count")).toHaveText("1 / 2");
+  await expect(world).toHaveAttribute("data-zone", "platform", { timeout: 160_000 });
+  await expect(world).toHaveAttribute("data-guiding", "false", { timeout: 40_000 });
+});

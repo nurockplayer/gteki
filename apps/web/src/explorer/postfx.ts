@@ -35,18 +35,18 @@ export const POSTFX_HIGH: PostFxSettings = {
 
 export const POSTFX_SHINJUKU_V2: PostFxSettings = {
   ...POSTFX_HIGH,
-  bloom: { ...POSTFX_HIGH.bloom, strength: 0 },
-  ao: { ...POSTFX_HIGH.ao, blend: 0.24, radius: 0.18 },
-  grade: { contrast: 1.02, saturation: 1.06, vignette: 0.025, lift: 0.004 },
-  reflections: false,
+  bloom: { ...POSTFX_HIGH.bloom, strength: 0.14 },
+  ao: { ...POSTFX_HIGH.ao, blend: 0.5, radius: 0.29 },
+  grade: { contrast: 1.09, saturation: 1.10, vignette: 0.08, lift: 0.012 },
+  reflectionSettings: { ...FLOOR_REFLECTION_DEFAULTS, gloss: 0.36, f0: 0.05, blur: 1.8 },
 };
 
 export const POSTFX_NEXT: PostFxSettings = {
   ...POSTFX_HIGH,
-  bloom: { strength: 0.16, radius: 0, threshold: 1.05, emittersOnly: true },
-  ao: { ...POSTFX_HIGH.ao, blend: 0.45, radius: 0.36 },
-  grade: { contrast: 1.06, saturation: 1.12, vignette: 0.06, lift: 0.036 },
-  reflectionSettings: { ...FLOOR_REFLECTION_DEFAULTS, blur: 2.2, emittersOnly: true },
+  bloom: { strength: 0.24, radius: 0, threshold: 1.05, emittersOnly: true },
+  ao: { ...POSTFX_HIGH.ao, blend: 0.65, radius: 0.42 },
+  grade: { contrast: 1.15, saturation: 1.16, vignette: 0.13, lift: 0.014 },
+  reflectionSettings: { ...FLOOR_REFLECTION_DEFAULTS, gloss: 0.64, f0: 0.10, blur: 1.43 },
 };
 
 const EmitterBloomShader = {
@@ -112,6 +112,8 @@ export const GradeShader = {
       // Contrast pivots around mid-grey in display space; highlights and blacks keep their ends.
       col = clamp((col - 0.5) * uContrast + 0.5, 0.0, 1.0);
       col = col + uLift * (1.0 - col);
+      // Cool steel in shadow, warm fluorescent highlights. Keep whites neutral for station signs.
+      col *= mix(vec3(.942,.987,1.042),vec3(1.046,1.009,.954),smoothstep(.20,.84,luma)) * (1.-smoothstep(.82,1.,luma)) + vec3(smoothstep(.82,1.,luma));
       vec2 d = (vUv - 0.5) * vec2(uAspect, 1.0);
       float v = smoothstep(0.35, 1.05, length(d) * 1.25);
       col *= 1.0 - uVignette * v;

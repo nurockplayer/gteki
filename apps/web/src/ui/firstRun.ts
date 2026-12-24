@@ -28,10 +28,11 @@ export function demoPair(stationKey: string, pois: readonly Poi[]): { from: Poi;
   return { from, to };
 }
 
-/** First-visit station route, only when both endpoints are routable. */
+/**
+ * First-visit station route, only when both endpoints are routable. Only Shinjuku has one, its demo pair: it opens
+ * inside the station at its real ticket gate 1 on B1 (the route's first point, framed by that gate's opening shot),
+ * never at the street or a scene-authored preview pose. Ikebukuro has no sample route: it lands at Central 2 without one.
+ */
 export function coldOpenPair(stationKey: string, pois: readonly Poi[]): { from: Poi; to: Poi } | null {
-  if (stationKey !== "shinjuku") return null;
-  const from = pois.find((poi) => poi.id === "poi:exit:1");
-  const to = pois.find((poi) => poi.id === "poi:platform:oedo");
-  return from?.connectorNodeIds.length && to?.connectorNodeIds.length ? { from, to } : null;
+  return stationKey === "shinjuku" ? demoPair(stationKey, pois) : null;
 }

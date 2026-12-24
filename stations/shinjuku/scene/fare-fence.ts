@@ -10,6 +10,7 @@ import { liftDoorClearance, liftRides, liftShafts, liftStopSquare } from "@gteki
 import {
   pointInRings,
   centroid,
+  liftDoorApproaches,
   railingWalls,
   type GateLine,
   type Layout,
@@ -110,7 +111,24 @@ export function restrictedDepth(p: XY, rs: XY[][]) {
   if (!pointInRings(p, rs)) return 0;
   return Math.min(...rs.flatMap(r => r.map((a, i) => distance(p, a, r[(i + 1) % r.length]!))));
 }
+/** The bundle read with each surveyed lift door approach (layout.ts liftDoorApproaches) as its stub's line: a read-only
+ * view, so the verified corridors, route clearance and scene-api lift door all follow the door rather than the stub's
+ * straight line through the shaft structure (B2 paid, e:7c3c). Nodes, ends, fare and every other edge are the source's own;
+ * a bundle without a holding receipt is returned as it is. */
+const doorViews = new WeakMap<StationBundle, { plan: Plan; view: StationBundle }>();
+export function withLiftDoorApproaches(bundle: StationBundle, plan: Plan): StationBundle {
+  const cached = doorViews.get(bundle);
+  if (cached?.plan === plan) return cached.view;
+  const approaches = liftDoorApproaches(bundle, plan);
+  const view = approaches.length ? { ...bundle, edges: bundle.edges.map(edge => {
+    const approach = approaches.find(a => a.edgeId === edge.id);
+    return approach ? { ...edge, geometry: approach.points.map(p => ({ x: p.x, y: p.y, z: null })) } : edge;
+  }) } : bundle;
+  doorViews.set(bundle, { plan, view }); doorViews.set(view, { plan, view });
+  return view;
+}
 export function verifiedFloorSegments(layout: Layout, plan: Plan, bundle: StationBundle): VerifiedFloorSegment[] {
+  bundle = withLiftDoorApproaches(bundle, plan);
   const nodes = new Map(bundle.nodes.map(n => [n.id, n])), out: VerifiedFloorSegment[] = [];
   for (const edge of bundle.edges) {
     if (edge.verification !== "verified") continue;
@@ -237,6 +255,7 @@ export function restrictionDigest(input: string) {
   return Array.from(state, n => n.toString(16).padStart(8, "0")).join("");
 }
 export function restrictedInputKey(layout: Layout, plan: Plan, bundle: StationBundle, base: Fence[]) {
+  bundle = withLiftDoorApproaches(bundle, plan);
   // Digest the complete source/graph/layout input; CI compares the fresh derivation
   // and separately requires review of every change to the conflict table.
   return restrictionDigest(JSON.stringify(["restricted-boundary-v20", VERIFIED_CORRIDOR_M, RESTRICTED_ALIGNMENT_M,
@@ -249,6 +268,7 @@ export function restrictedInputKey(layout: Layout, plan: Plan, bundle: StationBu
     layout.runWalls, railingWalls(layout), base]));
 }
 export function deriveRestrictedAccess(layout: Layout, plan: Plan, bundle: StationBundle, radius = VERIFIED_CORRIDOR_M) {
+  bundle = withLiftDoorApproaches(bundle, plan);
   const segments = verifiedFloorSegments(layout, plan, bundle), conflicts: RestrictedConflict[] = [], regions: RestrictedRegion[] = [];
   for (const level of plan.levels) for (const space of level.spaces.filter(s => s.restricted)) {
     const outer = space.rings[0]!, x0 = Math.min(...outer.map(p => p.x)), x1 = Math.max(...outer.map(p => p.x));
@@ -300,6 +320,7 @@ export function protectFareAndAccess(
     verifyGeneratedInput?: boolean;
   } = {},
 ): FareProtection {
+  bundle = withLiftDoorApproaches(bundle, plan);
   const fences: Fence[] = [],
     removedAccess: FareProtection["removedAccess"] = [],
     lifts = liftClearances(bundle, plan, layout);
@@ -580,6 +601,8 @@ const restrictedBoundaries = new WeakMap<Layout, { level: string; z: number; poi
  * Probe both sides of a fence: a shaft wall cannot replace a source boundary inside the car square.
  */
 export function liftClearances(bundle: StationBundle, plan: Plan, layout: Layout) {
+  // The surveyed door approach chooses the door face and offset, as it does for the explorer's runtime shaft.
+  bundle = withLiftDoorApproaches(bundle, plan);
   const nodes = new Map(bundle.nodes.map(n => [n.id, n])), floors = new Map(bundle.floors.map(f => [f.id, f]));
   const nodeZ = (id: string) => { const node = nodes.get(id)!; return nodeDisplayZ(node, floors.get(node.floorId)).z; };
   // Only the point classification is needed here, not the expensive clipped remainder polygons.

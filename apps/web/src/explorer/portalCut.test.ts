@@ -110,6 +110,31 @@ describe("portal cuts", () => {
     expect(() => cutRegions(root, [region], resources(), new Set(), false, Infinity, { keys: [opening], replay: recorded })).toThrow(StaleRecipe);
   });
 
+  it("cuts a mesh live in a compatible replay when a region its record opened no longer applies to it", () => {
+    const left = {}, right = {};
+    const region = (key: object, x: number, rejectsMesh?: (mesh: THREE.Object3D) => boolean) => ({
+      key, bounds: new THREE.Box3(new THREE.Vector3(x - 1, -1, -1), new THREE.Vector3(x + 1, 1, 1)),
+      planes: [(p: THREE.Vector3) => p.x - x + 1, (p: THREE.Vector3) => x + 1 - p.x, (p: THREE.Vector3) => p.z + 1, (p: THREE.Vector3) => 1 - p.z],
+      clip: null, accepts: () => true, ...(rejectsMesh ? { rejectsMesh } : {}),
+    });
+    const regions = [region(left, -3), region(right, 3, (mesh) => mesh.userData.gteki_role === "wall")];
+    const scene = (role?: string) => {
+      const root = new THREE.Group(), slab = new THREE.Mesh(new THREE.BoxGeometry(12, 0.2, 4)), other = new THREE.Mesh(new THREE.BoxGeometry(11, 0.4, 4));
+      if (role) slab.userData.gteki_role = role;
+      root.add(slab, other); return { root, slab, other };
+    };
+    const baked = scene(), preview = scene("wall"), live = scene("wall");
+    const recorded: MeshRecord[] = [], a = resources(), b = resources(), c = resources();
+    cutRegions(baked.root, regions, a, new Set(), false, Infinity, { keys: [left, right], record: recorded });
+    const replay = cutRegions(preview.root, regions, b, new Set(), false, Infinity, { keys: [left, right], replay: recorded, replayCompatibleMeshes: true });
+    const expected = cutRegions(live.root, regions, c, new Set(), false);
+    expect(replay.perRegion).toEqual(expected.perRegion);
+    for (const name of ["slab", "other"] as const) {
+      expect(Array.from(preview[name].geometry.getAttribute("position").array)).toEqual(Array.from(live[name].geometry.getAttribute("position").array));
+    }
+    for (const owned of [a, b, c]) disposePortalCuts(owned);
+  });
+
   it("tracks a provisional instance copy when recipe replay throws", () => {
     const root = new THREE.Group(), geometry = new THREE.BoxGeometry(6, 3, 0.2);
     const material = new THREE.MeshBasicMaterial(), mesh = new THREE.InstancedMesh(geometry, material, 1);

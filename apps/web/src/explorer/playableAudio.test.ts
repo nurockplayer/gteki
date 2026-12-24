@@ -33,3 +33,19 @@ it("starts station audio after the first ready overview frame on a non-cold-open
   explorer.frame();
   expect(startAudio).toHaveBeenCalledTimes(1);
 });
+
+it("waits for the landing controls before loading indoor actors and starts them only once", () => {
+  const start = vi.fn();
+  const explorer = Object.assign(Object.create(Explorer.prototype), {
+    presentationDeferred: true, coldOpenStreet: false, mode: "walk", phase: "ready",
+    stationScene: { startPlayablePresentation: start },
+    timer: { update() {}, getDelta: () => 0, getElapsed: () => 0 },
+    step() {}, render() {},
+  });
+  explorer.frame();
+  expect(start).not.toHaveBeenCalled();
+  explorer.startPlayablePresentation();
+  explorer.frame();
+  expect(start).toHaveBeenCalledOnce();
+  expect(explorer.presentationDeferred).toBe(false);
+});

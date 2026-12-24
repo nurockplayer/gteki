@@ -1,0 +1,1330 @@
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+:root {
+  font-family: "Hiragino Sans", "PingFang TC", system-ui, sans-serif;
+  color: #fbfcfc;
+  color-scheme: dark;
+  --accent: #baf468;
+  --ink: #0b151df0;
+  --pad: clamp(16px, 2.5vw, 40px);
+}
+body {
+  margin: 0;
+  background: #09141b;
+  overflow: hidden;
+}
+#world {
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  cursor: grab;
+  touch-action: none;
+}
+canvas:active {
+  cursor: grabbing;
+}
+#world::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(#04101e88, transparent 20%, transparent 74%, #02091680),
+    radial-gradient(ellipse at center, transparent 48%, #05102932);
+}
+header,
+nav,
+.identity,
+.mission,
+.badges,
+.links {
+  display: flex;
+  align-items: center;
+}
+header {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + var(--pad));
+  left: var(--pad);
+  right: var(--pad);
+  justify-content: space-between;
+  pointer-events: none;
+}
+nav {
+  gap: 9px;
+  pointer-events: auto;
+}
+button,
+a {
+  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
+  font: inherit;
+  border: 0;
+  border-radius: 12px;
+  touch-action: manipulation;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+nav button,
+#explore,
+.mission,
+dialog,
+.links a {
+  border: 1px solid #ebeef429;
+  background: linear-gradient(115deg, #18242dde, #08121cdb);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 7px 28px #04101a30;
+}
+nav button,
+#explore,
+#close {
+  display: grid;
+  place-items: center;
+  width: 45px;
+  height: 45px;
+  border-radius: 50%;
+}
+nav button:hover,
+#explore:hover,
+.links a:hover,
+#close:hover {
+  background: #394a54;
+}
+svg {
+  width: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+[aria-pressed="true"] #slash {
+  display: none;
+}
+.identity {
+  gap: 14px;
+  text-shadow: 0 2px 14px #000a;
+}
+.code {
+  display: grid;
+  align-content: center;
+  text-align: center;
+  width: 55px;
+  height: 55px;
+  border: 5px solid #8ed737;
+  border-radius: 11px;
+  background: #f5f8ef;
+  color: #0a2024;
+  font: 900 15px/0.99 Arial;
+  text-shadow: none;
+  box-shadow: 0 3px 16px #0002;
+}
+.code strong {
+  font: 900 27px/0.94 Arial;
+  letter-spacing: -1px;
+}
+h1 {
+  font-size: 30px;
+  line-height: 1.12;
+  margin: 0;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+}
+#en {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.platform {
+  border-left: 1px solid #fff8;
+  padding: 4px 0 4px 16px;
+  font-size: 14px;
+  letter-spacing: 0.055em;
+  font-weight: 600;
+}
+.mission {
+  position: absolute;
+  bottom: calc(46px + env(safe-area-inset-bottom));
+  left: var(--pad);
+  gap: 18px;
+  padding: 15px 16px 15px 19px;
+  border-radius: 18px;
+  line-height: 1.4;
+}
+.badges {
+  gap: 5px;
+}
+.badges div {
+  border: 1px dashed #fff7;
+  border-radius: 50%;
+  color: #bcc6cb;
+  width: 41px;
+  height: 41px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  transform: rotate(-12deg);
+}
+.badges .collected {
+  background: #ffe9c7;
+  color: #ae3028;
+  border: 3px double #b33f2b;
+  animation: stamp 0.35s ease-out;
+}
+@keyframes stamp {
+  from {
+    transform: rotate(3deg) scale(2.1);
+    opacity: 0.25;
+  }
+}
+small {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.13em;
+  font-weight: 700;
+  color: var(--accent);
+}
+#hint {
+  font-size: 15px;
+  white-space: nowrap;
+  display: block;
+  margin-top: 3px;
+}
+#action,
+.route {
+  display: block;
+  padding: 12px 17px;
+  color: #112111;
+  background: var(--accent);
+  font-size: 14px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+#action:hover,
+.route:hover {
+  background: #d6ff92;
+}
+.caption,
+#keys {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom) + 16px);
+  color: #ffffffe0;
+  font-size: 11px;
+  text-shadow: 1px 1px 4px #000;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+.caption {
+  left: var(--pad);
+}
+#keys {
+  right: var(--pad);
+}
+#target {
+  position: absolute;
+  left: 0;
+  top: 0;
+  text-align: center;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 5px #04101da6);
+}
+#target span {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid white;
+  background: #fd8155;
+  transform: rotate(45deg);
+  margin: 5px auto;
+  box-shadow: 0 0 0 3px #141b2344;
+}
+#target b {
+  font: 700 12px system-ui;
+}
+#toast {
+  position: absolute;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(560px, calc(100vw - 2 * var(--pad)));
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.35;
+  background: var(--ink);
+  border-radius: 22px;
+  font-weight: 600;
+  padding: 11px 22px;
+  pointer-events: none;
+}
+#toast:empty {
+  display: none;
+}
+/* On board the travel strip holds the top: the toast sits just under it. */
+.onboard #toast {
+  top: calc(env(safe-area-inset-top) + var(--pad) + 67px + 58px);
+}
+@media (max-width: 720px) {
+  .onboard #toast {
+    top: calc(env(safe-area-inset-top) + var(--pad) + 51px + 46px);
+  }
+  #toast {
+    font-size: 13px;
+    padding: 9px 16px;
+  }
+}
+#joy {
+  display: none;
+  position: absolute;
+  bottom: calc(137px + env(safe-area-inset-bottom));
+  left: 24px;
+  border: 1px solid #ffffff5e;
+  width: 100px;
+  height: 100px;
+  background: #0c18273a;
+  border-radius: 50%;
+  touch-action: none;
+}
+#joy div {
+  position: absolute;
+  inset: 28px;
+  border-radius: 50%;
+  background: #ffffffb8;
+  pointer-events: none;
+}
+dialog {
+  width: min(90vw, 390px);
+  padding: 30px;
+  border-radius: 22px;
+  color: inherit;
+  background: #101e28f5;
+  touch-action: pan-y;
+}
+dialog::backdrop {
+  background: #02091285;
+  backdrop-filter: blur(5px);
+}
+#close {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  background: #fff1;
+  font-size: 25px;
+  width: 36px;
+  height: 36px;
+}
+h2 {
+  margin: 12px 0;
+  font-size: 23px;
+}
+p {
+  font-size: 14px;
+  line-height: 1.75;
+  color: #d1dce0;
+}
+.links {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 9px;
+}
+.links a {
+  padding: 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+i {
+  float: right;
+  font-size: 12px;
+  font-style: normal;
+  color: #c5d5de;
+}
+.fine {
+  font-size: 11px;
+  margin-bottom: 0;
+  color: #a0b3c1;
+}
+#continue-walk,
+#stroll,
+#again {
+  padding: 11px;
+  margin-bottom: 10px;
+  width: 100%;
+  font-size: 14px;
+  background: #fff2;
+}
+.route {
+  text-align: center;
+}
+#credits {
+  border-top: 1px solid #ffffff26;
+  margin-top: 14px;
+  padding-top: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#credits summary {
+  cursor: pointer;
+}
+#sources {
+  display: grid;
+  gap: 8px;
+}
+#sources a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+#temporary[hidden] {
+  display: none;
+}
+#curtain {
+  position: absolute;
+  inset: 0;
+  background: #08121c;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  transition: opacity 0.58s;
+}
+#curtain div {
+  font-size: 44px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  color: var(--accent);
+}
+#curtain span {
+  font-size: 12px;
+  letter-spacing: 0.18em;
+}
+#curtain.ready {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (pointer: coarse), (max-width: 720px) {
+  #joy {
+    display: block;
+  }
+  #keys {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .code {
+    width: 42px;
+    height: 42px;
+    border-width: 4px;
+    font-size: 11px;
+  }
+  .code strong {
+    font-size: 22px;
+  }
+  h1 {
+    font-size: 21px;
+  }
+  #en {
+    font-size: 11px;
+  }
+  .platform {
+    display: none;
+  }
+  .identity {
+    gap: 9px;
+  }
+  nav {
+    gap: 5px;
+  }
+  nav button,
+  #explore {
+    width: 38px;
+    height: 38px;
+  }
+  .mission {
+    bottom: calc(37px + env(safe-area-inset-bottom));
+    right: var(--pad);
+    padding: 12px;
+    gap: 7px;
+    justify-content: space-between;
+  }
+  .badges {
+    gap: 2px;
+  }
+  .badges div {
+    width: 31px;
+    height: 31px;
+    font-size: 10px;
+  }
+  #action {
+    padding: 11px 12px;
+    font-size: 13px;
+  }
+  #hint {
+    font-size: 13px;
+  }
+  small {
+    font-size: 10px;
+  }
+  .caption {
+    bottom: calc(11px + env(safe-area-inset-bottom));
+    font-size: 10px;
+  }
+}
+@media (max-height: 510px) {
+  #joy {
+    bottom: 46px;
+  }
+  .mission {
+    left: auto;
+    right: 16px;
+    bottom: 17px;
+  }
+  #keys {
+    display: none;
+  }
+}
+@media (max-width: 355px) {
+  .badges {
+    display: none;
+  }
+}
+
+#world.strolling > :not(canvas, #curtain, #takeover) {
+  display: none;
+}
+#world.strolling::before {
+  background: none;
+}
+#takeover {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom) + 18px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: white;
+  background: #0a121a9c;
+  font-size: 13px;
+  padding: 10px 17px;
+  animation: disappear 4s forwards;
+}
+@keyframes disappear {
+  0%,
+  67% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+#passage {
+  width: auto;
+  border: none;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--accent);
+  color: #122215;
+  font-weight: 800;
+  font-size: 14px;
+  padding: 0 15px;
+  height: 44px;
+  border-radius: 22px;
+  box-shadow: 0 3px 16px #0004;
+  white-space: nowrap;
+}
+#directions {
+  position: absolute;
+  right: var(--pad);
+  top: calc(env(safe-area-inset-top) + var(--pad) + 63px);
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+#connections:not([hidden]),
+#circuit:not([hidden]),
+#exit:not([hidden]) {
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+  gap: 8px;
+  color: #fffaf0;
+  font-size: 14px;
+  font-weight: 700;
+  border: 1px solid #fff3;
+  background: var(--ink);
+  padding: 11px 10px 11px 14px;
+  border-radius: 24px;
+  box-shadow: 0 3px 16px #0003;
+}
+#connections:not([hidden]) {
+  padding-right: 14px;
+}
+#connections svg,
+#exit svg {
+  width: 18px;
+  color: #ffce44;
+}
+#exit:not([hidden]) {
+  padding-right: 14px;
+}
+#exit[hidden] {
+  display: none;
+}
+#travel,
+.onboard #joy,
+.onboard #passage,
+.onboard #directions {
+  display: none;
+}
+.onboard #keys {
+  display: none;
+}
+.subway .code {
+  border-color: var(--line);
+  border-radius: 50%;
+}
+.subway .mission {
+  border-color: color-mix(in srgb, var(--line) 60%, transparent);
+}
+.subway #action {
+  background: var(--line);
+}
+.onboard #travel {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  top: calc(env(safe-area-inset-top) + var(--pad) + 67px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(470px, 92vw);
+  padding: 13px 18px;
+  border: 1px solid #fff3;
+  border-radius: 15px;
+  background: var(--ink);
+  color: white;
+  font-size: 14px;
+  font-weight: 650;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+#travel div {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  background: #ffffff40;
+  border-radius: 5px;
+}
+#travel i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--line);
+  transform: scaleX(var(--done));
+  transform-origin: left;
+}
+#travel div::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(var(--done) * 100%);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 3px solid var(--line);
+  background: #fff;
+  transform: translate(-50%, -50%);
+}
+#next-station {
+  color: var(--line);
+}
+@media (max-width: 720px) {
+  .onboard #travel {
+    top: calc(env(safe-area-inset-top) + var(--pad) + 51px);
+    font-size: 12px;
+    gap: 11px;
+    padding: 10px;
+  }
+  .subway #en {
+    font-size: 10px;
+  }
+  .subway #hint {
+    white-space: normal;
+  }
+}
+@media (max-width: 450px) {
+  .subway h1 {
+    font-size: 17px;
+  }
+  .subway .identity {
+    gap: 5px;
+  }
+  .subway #explore {
+    display: none;
+  }
+  .subway #en {
+    font-size: 9px;
+  }
+  .subway .badges {
+    display: none;
+  }
+}
+#wayfinding {
+  position: fixed;
+  margin: 0;
+  inset: calc(env(safe-area-inset-top) + var(--pad) + 112px) var(--pad) auto auto;
+  width: min(280px, 88vw);
+  max-height: calc(100dvh - env(safe-area-inset-top) - var(--pad) - 132px);
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: 18px;
+  border: 1px solid #fff3;
+  background: var(--ink);
+  box-shadow: 0 8px 30px #040c1766;
+}
+#wayfinding button {
+  width: 100%;
+  padding: 11px 12px;
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  text-align: left;
+  font-weight: 650;
+  font-size: 14px;
+}
+#wayfinding button b {
+  color: #152129;
+  background: #ffe1a0;
+  padding: 4px 0;
+  text-align: center;
+  font-size: 12px;
+  border-radius: 5px;
+}
+#wayfinding button:hover {
+  background: #fff2;
+}
+#wayfinding button::after {
+  content: "›";
+  font-size: 20px;
+  color: #bed1cf;
+}
+#wayfinding button[aria-current]::after {
+  content: "●";
+  color: var(--accent);
+  font-size: 11px;
+}
+#circuit svg {
+  color: var(--accent);
+  width: 17px;
+  height: 17px;
+}
+@media (max-width: 720px) {
+  #directions {
+    left: var(--pad);
+    top: calc(env(safe-area-inset-top) + var(--pad) + 51px);
+    justify-content: space-between;
+  }
+  #connections:not([hidden]),
+  #circuit:not([hidden]),
+  #exit:not([hidden]) {
+    font-size: 13px;
+    gap: 5px;
+    padding: 11px;
+  }
+  #wayfinding {
+    inset: calc(env(safe-area-inset-top) + var(--pad) + 99px) auto auto var(--pad);
+  }
+}
+@media (max-width: 360px) {
+  #circuit svg:first-child {
+    display: none;
+  }
+}
+#map-name {
+  position: absolute;
+  clip-path: inset(50%);
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+}
+#continue-walk[hidden],
+#stroll[hidden] {
+  display: none;
+}
+#map {
+  max-height: min(92dvh, 780px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.languages {
+  display: flex;
+  gap: 16px;
+  font-size: 13px;
+  justify-content: center;
+  padding: 20px 0 6px;
+}
+.languages [aria-current] {
+  color: var(--accent);
+}
+.destinations {
+  margin-top: 10px;
+}
+#curtain[role="alert"] {
+  padding: 24px;
+  text-align: center;
+  overflow: auto;
+}
+#curtain[role="alert"] a {
+  color: var(--accent);
+}
+@media (max-width: 510px) {
+  #passage {
+    font-size: 12px;
+    height: 37px;
+    padding: 0 10px;
+    gap: 3px;
+  }
+  #map {
+    padding: 24px 20px;
+  }
+  #hint {
+    font-size: 12px;
+  }
+  #action {
+    padding: 11px 10px;
+  }
+  .mission {
+    padding: 11px 10px;
+  }
+}
+@media (max-width: 410px) {
+  nav {
+    gap: 4px;
+  }
+  nav button,
+  #explore {
+    width: 34px;
+    height: 34px;
+  }
+}
+@media (max-width: 375px) {
+  #en {
+    display: none;
+  }
+  .identity {
+    gap: 5px;
+  }
+  .code {
+    width: 37px;
+    height: 37px;
+  }
+  h1 {
+    font-size: 18px;
+  }
+  #hint {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 350px) {
+  .code {
+    display: none;
+  }
+}
+
+/* Metro line map: a compact route strip in the line colour. */
+#metro-map:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  color: #fffaf0;
+  font-size: 14px;
+  font-weight: 700;
+  border: 1px solid color-mix(in srgb, var(--line, #fff) 60%, transparent);
+  background: var(--ink);
+  padding: 7px 14px 7px 7px;
+  border-radius: 24px;
+  box-shadow: 0 3px 16px #0003;
+  white-space: nowrap;
+}
+#metro-map[hidden] {
+  display: none;
+}
+#metro-map .roundel,
+#metro-sheet .roundel {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 5px solid var(--line, #fff);
+  background: #fff;
+  color: #14232d;
+  font: 900 13px/1 Arial;
+  font-style: normal;
+}
+#metro-sheet {
+  position: fixed;
+  margin: 0;
+  inset: calc(env(safe-area-inset-top) + var(--pad) + 112px) var(--pad) auto auto;
+  width: min(400px, calc(100vw - 2 * var(--pad)));
+  max-height: calc(100dvh - env(safe-area-inset-top) - var(--pad) - 132px);
+  overflow-y: auto;
+  padding: 14px 12px 14px;
+  border-radius: 20px;
+  border: 1px solid #fff3;
+  color: #fbfcfc;
+  background: var(--ink);
+  box-shadow: 0 8px 30px #040c1766;
+}
+/* Undo the game's top-bar `header` rule: the sheet's header sits in flow and takes taps. */
+#metro-sheet header {
+  position: static;
+  inset: auto;
+  justify-content: flex-start;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 2px;
+}
+#metro-sheet header div {
+  flex: 1;
+  min-width: 0;
+}
+#metro-sheet header strong {
+  display: block;
+  font-size: 16px;
+  letter-spacing: 0.06em;
+}
+#metro-sheet header small {
+  color: #c9d4d8;
+  letter-spacing: 0.04em;
+}
+#metro-sheet .flip,
+#metro-sheet .dismiss {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #ffffff17;
+  font-size: 22px;
+  line-height: 1;
+}
+#metro-sheet .flip:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+#metro-sheet .bound {
+  margin: 12px 4px 4px;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  color: var(--line);
+}
+/* The network: one run per service, each a vertical route line in its own
+   colour, joined by the two junction rows. Scrolls inside the sheet. */
+#metro-sheet {
+  overscroll-behavior: contain;
+}
+#metro-sheet .run {
+  margin: 12px 0 2px;
+}
+#metro-sheet .run h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 6px 2px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--line);
+}
+#metro-sheet .run h3 .roundel {
+  width: 24px;
+  height: 24px;
+  border-width: 4px;
+  font-size: 11px;
+}
+#metro-sheet .line {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The route line: raised, with tactile dots, from the first to the last stop. */
+#metro-sheet .line::before {
+  content: "";
+  position: absolute;
+  left: 21px;
+  top: 22px;
+  bottom: 22px;
+  width: 7px;
+  border-radius: 4px;
+  background:
+    radial-gradient(circle, #ffffff66 1.2px, transparent 1.7px) 0 0 / 7px 7px,
+    var(--line);
+  box-shadow:
+    inset -2px 0 0 #0003,
+    1px 0 0 #fff2;
+}
+#metro-sheet .line li {
+  position: relative;
+}
+#metro-sheet .line li > button,
+#metro-sheet .line li.marker {
+  position: relative;
+  width: 100%;
+  min-height: 46px;
+  display: grid;
+  grid-template-columns: 30px 46px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
+  padding: 6px 10px 6px 10px;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+}
+#metro-sheet .line li > button:not(:disabled):hover {
+  background: #ffffff14;
+}
+#metro-sheet .line li > button:focus-visible {
+  outline: 2px solid var(--line);
+  outline-offset: -2px;
+}
+#metro-sheet .line i {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  justify-self: center;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  border: 5px solid var(--line);
+  box-shadow: 0 2px 6px #0007;
+}
+#metro-sheet .line b {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  font: 800 12px/1.2 Arial;
+  letter-spacing: 0.03em;
+  color: var(--line);
+}
+#metro-sheet .line span {
+  grid-column: 3;
+  grid-row: 1;
+  font-size: 14px;
+  font-weight: 750;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+#metro-sheet .line em {
+  grid-column: 3;
+  grid-row: 2;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.15;
+  color: #b9c6cb;
+  overflow-wrap: anywhere;
+}
+#metro-sheet .line small {
+  grid-column: 4;
+  grid-row: 1 / 3;
+  max-width: 8.5em;
+  font-size: 11px;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  text-align: right;
+  color: #dfe7ea;
+}
+/* Junction platforms wear a double ring; hubs carry the JR transfer. */
+#metro-sheet .line [data-junction] i {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px var(--line),
+    0 2px 6px #0007;
+}
+#metro-sheet .line [data-hub] b::after {
+  content: "JR";
+  display: block;
+  margin-top: 3px;
+  width: max-content;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  color: #fff;
+  background: #2a7a2e;
+}
+#metro-sheet .line li.marker {
+  opacity: 0.62;
+}
+#metro-sheet .line li.marker i {
+  border-style: dashed;
+}
+#metro-sheet .line [aria-current] {
+  cursor: default;
+  background: #ffffff10;
+}
+#metro-sheet .line [aria-current] i {
+  background: var(--line);
+  border-color: #fff;
+  animation: here 1.6s ease-in-out infinite;
+}
+#metro-sheet .line [aria-current] small {
+  color: var(--line);
+  font-weight: 800;
+}
+#metro-sheet .line .on-route i {
+  background: color-mix(in srgb, var(--line) 55%, #fff);
+}
+#metro-sheet .line .on-route small {
+  color: #fff;
+}
+#metro-sheet .line [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--line) 26%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+/* A junction between runs: walk at Iidabashi, platform change at Tochomae,
+   with the connecting platform offered directly when the cat is there. */
+#metro-sheet .via {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 8px 4px 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px dashed #ffffff4d;
+  background: #ffffff0f;
+  font-size: 12.5px;
+  font-weight: 750;
+  letter-spacing: 0.03em;
+}
+#metro-sheet .via i {
+  font-style: normal;
+  font-size: 17px;
+  line-height: 1;
+}
+#metro-sheet .via span {
+  flex: 1;
+  min-width: 11em;
+}
+#metro-sheet [data-change] {
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: 18px;
+  background: #ffffff2b;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+#metro-sheet [data-change][hidden] {
+  display: none;
+}
+@keyframes here {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--line) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--line) 8%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #metro-sheet .line [aria-current] i {
+    animation: none;
+  }
+}
+/* The trip under way: from and to, cancel, and every step in order. */
+#metro-sheet .trip:not([hidden]) {
+  display: block;
+  margin: 10px 2px 2px;
+  padding: 10px 10px 8px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  background: color-mix(in srgb, var(--line) 16%, transparent);
+}
+#metro-sheet .trip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+}
+#metro-sheet .steps {
+  display: grid;
+  gap: 5px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#metro-sheet .steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.25;
+  color: #dfe7ea;
+}
+#metro-sheet .steps .roundel {
+  width: 22px;
+  height: 22px;
+  border-width: 4px;
+  font-size: 10px;
+}
+#metro-sheet .steps li[data-kind="walk"] .roundel,
+#metro-sheet .steps li[data-kind="platform"] .roundel {
+  border-style: dashed;
+  font-size: 12px;
+}
+#metro-sheet .steps li.done {
+  opacity: 0.5;
+}
+#metro-sheet .steps li[aria-current] {
+  color: #fff;
+  font-weight: 800;
+}
+#metro-sheet [data-cancel] {
+  padding: 9px 14px;
+  border-radius: 18px;
+  background: #ffffff1f;
+  font-size: 13px;
+  font-weight: 700;
+}
+/* One tick for every stop between the ride's ends. */
+#travel b {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: #fff;
+  transform: translate(-50%, -50%);
+}
+@media (max-width: 720px) {
+  #metro-sheet {
+    inset: calc(env(safe-area-inset-top) + var(--pad) + 99px) var(--pad) auto var(--pad);
+    width: auto;
+  }
+  #metro-map:not([hidden]) {
+    font-size: 13px;
+    padding: 6px 12px 6px 6px;
+  }
+  /* On a phone's Metro platform, the line map takes the loop button's place. */
+  #world[data-district="9"] #circuit {
+    display: none;
+  }
+}
+@media (max-height: 510px) {
+  #metro-sheet {
+    inset: calc(env(safe-area-inset-top) + 10px) var(--pad) auto auto;
+    width: min(380px, calc(100vw - 2 * var(--pad)));
+    max-height: calc(100dvh - env(safe-area-inset-top) - 20px);
+  }
+}
+
+#cross-gate {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(25% + env(safe-area-inset-top));
+  white-space: nowrap;
+  border-radius: 24px;
+  min-height: 44px;
+  padding: 0 18px;
+  background: #baf468;
+  color: #132411;
+  font-weight: 750;
+}
+#cross-gate[hidden] { display: none; }
+#continue-walk {
+  background: var(--accent);
+  color: #122215;
+  font-weight: 750;
+}
+
+/* Alternate labels so Takadanobaba fits even on a narrow phone. */
+.jy-stops {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: 80px;
+  margin: 10px 0 18px;
+  padding: 0;
+  position: relative;
+  list-style: none;
+  font: 600 12px/1.3 system-ui, sans-serif;
+  color: #e6f0ec;
+}
+.jy-stops::before, #curtain .jy-stops::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 2px);
+  left: 10%;
+  right: 10%;
+  height: 4px;
+  background: #80bd45;
+}
+.jy-stops li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  white-space: nowrap;
+}
+.jy-stops li:nth-child(even) { flex-direction: column-reverse; }
+.jy-stops b {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 29px;
+  color: #162c21;
+  background: #edf8e9;
+  border: 3px solid #80bd45;
+  border-radius: 7px;
+  font: 800 11px/1 system-ui, sans-serif;
+}
+.jy-stops li:first-child b { background: var(--accent); }
+#curtain .jy-stops { width: min(80vw, 470px); margin-top: 30px; }
+#curtain .jy-stops::after {
+  right: auto;
+  width: 10px;
+  height: 10px;
+  margin: -3px 0 0 -5px;
+  background: #fff;
+  box-shadow: 0 0 9px #baf468;
+  border-radius: 50%;
+  animation: jy-ride 2.2s ease-in-out .4s both;
+}
+@keyframes jy-ride { to { left: 90%; } }
+@media (prefers-reduced-motion: reduce) { #curtain .jy-stops::after { display: none; } }

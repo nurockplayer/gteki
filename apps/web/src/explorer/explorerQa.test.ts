@@ -1,7 +1,29 @@
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
+import { createRouter, routePolyline } from "@gteki/navigation";
+import { createSyntheticBundle, syntheticEdge } from "../../../../packages/navigation/src/fixtures.ts";
 import { Explorer } from "./explorer.ts";
 import { InteractionController } from "./interaction.ts";
+
+it("uses the mounted survey's tread check for every guide validation and drops it on station change", () => {
+  const bundle = createSyntheticBundle([syntheticEdge("stairs", "start", "a", { mode: "stairs" })]);
+  const route = createRouter(bundle).route("start", "a");
+  if (!route.ok) throw new Error(route.reason);
+  const points = routePolyline(bundle, route);
+  const root = new THREE.Group(), check = vi.fn(() => true);
+  root.userData.surveyedStairChecks = new Map([["stairs", check]]);
+  const viewer = Object.assign(Object.create(Explorer.prototype), {
+    station: { bundle }, stationScene: { root }, groundAt: () => 0,
+  });
+  const count = () => viewer.routeGroundCheck(points, route.steps).verticalWithoutConnector;
+  expect(count()).toBe(0);
+  expect(check).toHaveBeenCalledWith(points.map(p => new THREE.Vector3(p.x, p.z, -p.y)), 1.5);
+  check.mockReturnValue(false);
+  expect(count()).toBe(1);
+  viewer.stationScene = { root: new THREE.Group() };
+  expect(count()).toBe(1);
+  expect(check).toHaveBeenCalledTimes(2);
+});
 
 function qaStand(mode = "walk") {
   const virtualKeys = new Set<string>();

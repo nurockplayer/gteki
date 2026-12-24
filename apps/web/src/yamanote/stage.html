@@ -1,0 +1,101 @@
+<main inert id="world" aria-label="山手線 3D 月台">
+  <header>
+    <div class="identity">
+      <div class="code"><span id="prefix">JY</span><strong id="code"></strong></div>
+      <div>
+        <h1 id="ja"></h1>
+        <span id="en"></span>
+      </div>
+      <span class="platform" id="track"></span>
+    </div>
+    <nav>
+      <button id="passage" type="button">↓ 地下街</button>
+      <a id="explore" href="./?open=world&amp;next=1"
+        ><span id="map-name">探索車站</span
+        ><svg viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3z M9 2v17 M15 5v17" /></svg
+      ></a>
+      <button id="camera" aria-label="切換第一人稱或貓咪視角" title="視角 C">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 6h4l2-3h6l2 3h4v14H3z" />
+          <circle cx="12" cy="13" r="4" />
+        </svg>
+      </button>
+      <button id="sound" aria-label="切換聲音" title="聲音 M" aria-pressed="false">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 9v6h4l5 4V5L7 9zM16 8q4 4 0 8M19 5q7 7 0 14" />
+          <path id="slash" d="M3 3l18 18" />
+        </svg>
+      </button>
+      <button id="menu" aria-label="車站選單" title="選單">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+      </button>
+    </nav>
+  </header>
+  <div id="directions">
+    <button type="button" id="connections" popovertarget="wayfinding" hidden>
+      <svg viewBox="0 0 24 24"><path d="M12 3v18M4 5h14l3 3-3 3H4zM20 14H6l-3 3 3 3h14z" /></svg>
+      <span></span>
+    </button>
+    <button type="button" id="circuit" hidden>
+      <svg viewBox="0 0 24 24">
+        <circle cx="6" cy="17" r="2.5" />
+        <path d="M8.5 17H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h10m-3-3 3 3-3 3" />
+      </svg>
+      <span></span><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+    </button>
+  </div>
+  <div id="travel"><span id="from-station"></span><div><i></i></div><strong id="next-station"></strong></div>
+  <div id="wayfinding" popover></div>
+  <button id="cross-gate" hidden></button>
+  <div id="target"><span></span><b></b></div>
+  <div id="joy"><div></div></div>
+  <div class="mission">
+    <div class="badges">
+      <div id="s17">新宿</div>
+      <div id="s13">池袋</div>
+    </div>
+    <div>
+      <small>駅スタンプ &nbsp; <span id="count"></span></small><strong id="hint"></strong
+      ><small id="temporary" hidden></small>
+    </div>
+    <button id="action"></button>
+  </div>
+  <div class="caption">GTEki &nbsp; / &nbsp; 山手線 &nbsp; · &nbsp; <span id="disclaimer"></span></div>
+  <div id="keys">WASD 移動　拖曳環視　C 視角　E 互動</div>
+  <div id="toast" role="status"></div>
+  <dialog id="map">
+    <button id="close" aria-label="關閉選單">×</button>
+    <small>GTEKI　/　YAMANOTE LINE</small>
+    <h2 id="title"></h2>
+    <p id="mission-text"></p>
+    <ol class="jy-stops"></ol>
+    <div class="links">
+      <a id="shinjuku">JY 17　新宿 <i id="night"></i></a>
+      <a id="ikebukuro">JY 13　池袋 <i id="dusk"></i></a>
+    </div>
+    <p id="controls"></p>
+    <button id="continue-walk" hidden></button>
+    <button id="stroll">第一人稱漫遊　▷　20 秒</button>
+    <button id="again" hidden>再玩一次集章</button>
+    <a class="route" id="route">開啟本站 3D 路線規劃 ↗</a>
+    <div class="links destinations">
+      <a id="cross"></a>
+      <a id="connect"></a>
+    </div>
+    <div class="languages" aria-label="Language">
+      <a lang="ja">日本語</a><a lang="en">English</a><a lang="zh-Hant">繁體中文</a>
+    </div>
+    <p id="notes" class="fine"></p>
+    <details id="credits">
+      <summary></summary>
+      <p id="attribution"></p>
+      <p id="motion"></p>
+      <div id="sources"></div>
+    </details>
+  </dialog>
+  <button id="takeover" hidden>輕觸畫面或按任一鍵接手</button>
+</main>
+<section id="curtain" role="status">
+  <div>GTEki</div>
+  <span>山手線　/　YAMANOTE LINE</span>
+</section>

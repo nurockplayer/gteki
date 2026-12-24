@@ -21,10 +21,20 @@ import { dataWidth, diagnoseGaps } from "./navmesh-gaps.ts";
 import { validateLinkSnap, verticalLinkCandidates } from "./navmesh-links.ts";
 import { makeFloorHeightNear, suspectVerticalEdges } from "./navmesh-suspect.ts";
 
+/** Recast's default `minRegionArea`: a side in cells that the generator squares (8 → 64 cells). */
+export const RECAST_MIN_REGION_AREA = 8;
+
+/** The opt-in may only lower Recast's isolated-island filter, never raise it; erosion still runs first. */
+export function checkMinRegionArea(value: number): number {
+  if (!Number.isSafeInteger(value) || value < 1 || value > RECAST_MIN_REGION_AREA) throw new Error(`min region area must be an integer from 1 to ${RECAST_MIN_REGION_AREA}`);
+  return value;
+}
+
 /** Positions are renderer coordinates; triangle indices must have upward-facing floors. */
-export async function bakeNavmesh(positions: readonly number[], indices: readonly number[], options: { radiusM?: number; rounding?: "up" | "down"; cellSizeM?: number; climbM?: number; tileSize?: number; offMeshConnections?: OffMeshConnectionParams[] } = {}) {
+export async function bakeNavmesh(positions: readonly number[], indices: readonly number[], options: { radiusM?: number; rounding?: "up" | "down"; cellSizeM?: number; climbM?: number; tileSize?: number; minRegionArea?: number; offMeshConnections?: OffMeshConnectionParams[] } = {}) {
   const cs = options.cellSizeM ?? 0.15, ch = 0.1, climb = options.climbM ?? 0.3;
   if (!Number.isFinite(cs) || cs <= 0 || !Number.isFinite(climb) || climb < 0) throw new Error("cell size must be positive and climb must be non-negative");
+  if (options.minRegionArea !== undefined) checkMinRegionArea(options.minRegionArea);
   const radius = options.radiusM ?? WALKER_BODY.radiusM;
   const radiusCells = options.rounding === "down" ? Math.floor(radius / cs + 1e-6) : Math.ceil(radius / cs - 1e-6);
   if (!Number.isFinite(radius) || radius <= 0 || radiusCells < 1) throw new Error("radius must produce at least one cell of erosion");
@@ -35,6 +45,8 @@ export async function bakeNavmesh(positions: readonly number[], indices: readonl
     walkableHeight: Math.ceil(1.7 / ch),
     walkableClimb: Math.floor(climb / ch + 1e-6),
     walkableSlopeAngle: 40,
+    // Absent means Recast's own default, so legacy bakes keep a byte-identical config.
+    ...(options.minRegionArea !== undefined ? { minRegionArea: options.minRegionArea } : {}),
     offMeshConnections: options.offMeshConnections,
   });
 }
@@ -150,7 +162,7 @@ export function appendMeshes(objects: readonly THREE.Object3D[], positions: numb
 
 async function main() {
   let station = "", out = "", withGreybox = false, snapFallback = false, bridgeGaps = false, radiusM: number = WALKER_BODY.radiusM, cellSizeM = 0.15, climbM = 0.3, tileSize = 256, rounding: "up" | "down" = "up", ignoreGates = false;
-  let floorIds: string[] | undefined, splitPlan = false;
+  let floorIds: string[] | undefined, splitPlan = false, minRegionArea: number | undefined;
   const args = process.argv.slice(2);
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--station" && args[i+1]) station = args[++i]!;
@@ -166,6 +178,7 @@ async function main() {
     else if (args[i] === "--tile-size" && args[i+1]) tileSize = Number(args[++i]);
     else if (args[i] === "--radius-rounding" && (args[i+1] === "up" || args[i+1] === "down")) rounding = args[++i] as "up" | "down";
     else if (args[i] === "--ignore-gate-obstacles") ignoreGates = true;
+    else if (args[i] === "--min-region-area" && args[i+1]) minRegionArea = checkMinRegionArea(Number(args[++i]));
     else throw new Error(`unknown or incomplete argument: ${args[i]}`);
   }
   if (splitPlan) {
@@ -179,6 +192,9 @@ async function main() {
   if (!out) throw new Error("use --station <station> --out <directory>");
   const output = qaDirectory(out);
   const { bundle, privateBuild, privateRegions, outOfSplit = [], sceneBundle = bundle } = await navmeshBundle(station, floorIds);
+  if (minRegionArea !== undefined && privateBuild) throw new Error("--min-region-area is limited to the official public bake");
+  // Initial, bridge and linked bakes share one recipe so the island filter cannot differ between them.
+  const bakeOptions = { radiusM, rounding, cellSizeM, climbM, tileSize, ...(minRegionArea !== undefined ? { minRegionArea } : {}) };
   const scene = floorScene(await loadScene(station, sceneBundle), bundle, floorIds);
   const probe = sceneProbe(scene);
   const grey = withGreybox ? makeGreybox(bundle, scene, privateBuild, privateRegions) : null;
@@ -216,7 +232,7 @@ async function main() {
   }
   console.log(`scene input: ${ground.length} ground meshes, ${collider.length} collider meshes, ${walls.length} wall segments, ${indices.length/3} triangles; greybox runs ${greyboxRuns ?? "not measured"}`);
   const start = performance.now();
-  let result = await bakeNavmesh(positions, indices, { radiusM, rounding, cellSizeM, climbM, tileSize });
+  let result = await bakeNavmesh(positions, indices, bakeOptions);
   if (!result.success) throw new Error(`bake failed: ${result.error}`);
   const nodes = new Map(bundle.nodes.map(n => [n.id, n]));
   const floors = new Map(bundle.floors.map(f => [f.id, f]));
@@ -265,7 +281,7 @@ async function main() {
     if (bridge.indices.length) {
       applyBridgeGeometry(positions,indices,bridge);
       initialQuery.destroy(); result.navMesh.destroy();
-      const rebakeStart=performance.now(); result=await bakeNavmesh(positions,indices,{radiusM,rounding,cellSizeM,climbM,tileSize}); bridgeRebakeMs=performance.now()-rebakeStart;
+      const rebakeStart=performance.now(); result=await bakeNavmesh(positions,indices,bakeOptions); bridgeRebakeMs=performance.now()-rebakeStart;
       if (!result.success) throw new Error(`bridge bake failed: ${result.error}`);
       initialQuery=new NavMeshQuery(result.navMesh);
     }
@@ -296,7 +312,7 @@ async function main() {
   const links = verticalLinkCandidates(bundle.edges.filter(e => !suspectIds.has(e.id) && router.isTraversable(e, DEFAULT_PROFILE)), id => { const n=nodes.get(id); return n ? point(n) : undefined; }, initialQuery,
     (_id, node, snapped) => { const reason=validateLinkSnap(bridgeProbe, node, snapped); if (reason) snapRejections[reason]++; return !reason; }, snapFallback ? fallback : undefined);
   initialQuery.destroy(); result.navMesh.destroy();
-  const linked = await bakeNavmesh(positions, indices, { radiusM, rounding, cellSizeM, climbM, tileSize, offMeshConnections:links.candidates.map(c => c.connection) });
+  const linked = await bakeNavmesh(positions, indices, { ...bakeOptions, offMeshConnections:links.candidates.map(c => c.connection) });
   if (!linked.success) throw new Error(`linked bake failed: ${linked.error}`);
   const bakeMs = performance.now() - start;
   const nav = linked.navMesh;
@@ -365,7 +381,7 @@ async function main() {
   const effectiveRadiusCells = rounding === "down" ? Math.floor(radiusM / cellSizeM + 1e-6) : Math.ceil(radiusM / cellSizeM - 1e-6);
   const gateTriangles = collider.reduce((n, mesh) => n + (mesh.userData.gtekiGateTriangles?.length ?? 0), 0);
   const regionHash = privateRegionsSha256(privateBuild && withGreybox ? privateRegions : undefined);
-  const metrics = { ...(floorIds ? { floors: floorIds, outOfSplit: outOfSplit.length, outOfSplitEdgeIds: outOfSplit } : {}), ...(regionHash ? { privateRegionsSha256: regionHash } : {}), station, withGreybox, privateBuild, snapFallback, bridgeGaps, bridgePolicy:bridgeGaps ? "no-exemptions-v1" : null, bridgedGaps, bridgedByClass, bridgeRebakeMs, unbridgeableGaps, linkPads, linkPadsWithoutNearbyPoly, linkPadsBlocked, linkPadsSteep, bridgeFloorTriangles:bridgeFloorData, bundleSha256:createHash("sha256").update(JSON.stringify(bundle)).digest("hex"), meshSha256: createHash("sha256").update(bytes).digest("hex"), radiusM, rounding, cellSizeM, climbM, tileSize, effectiveClimbM: Math.floor(climbM / 0.1 + 1e-6) * 0.1, effectiveRadiusCells, effectiveRadiusM: effectiveRadiusCells * cellSizeM, ignoreGates, gateWallCount, activeGateWalls, gateTriangles, excludedActiveGateWalls: ignoreGates ? activeGateWalls : 0, excludedGateTriangles: ignoreGates ? gateTriangles : 0, bakeMs, rawBytes: bytes.length, gzipBytes: gz.length, tiles, polygons, peakRssKiB: process.resourceUsage().maxRSS, suspectEdges: suspect, greyboxRuns, greyboxLandingPads:grey?.grey.stats.landingPads ?? null, vertical, links, emittedLinkIds:[...emittedLinkIds].sort((a,b)=>a-b), attachedLinkIds:[...attachedLinkIds].sort((a,b)=>a-b), linkAttachmentDiagnosis, fallbackRecovered:links.candidates.filter(c=>c.fallback && attachedLinkIds.has(c.connection.userId!)).length, snapRejections };
+  const metrics = { ...(floorIds ? { floors: floorIds, outOfSplit: outOfSplit.length, outOfSplitEdgeIds: outOfSplit } : {}), ...(regionHash ? { privateRegionsSha256: regionHash } : {}), station, withGreybox, privateBuild, snapFallback, bridgeGaps, bridgePolicy:bridgeGaps ? "no-exemptions-v1" : null, bridgedGaps, bridgedByClass, bridgeRebakeMs, unbridgeableGaps, linkPads, linkPadsWithoutNearbyPoly, linkPadsBlocked, linkPadsSteep, bridgeFloorTriangles:bridgeFloorData, bundleSha256:createHash("sha256").update(JSON.stringify(bundle)).digest("hex"), meshSha256: createHash("sha256").update(bytes).digest("hex"), radiusM, rounding, cellSizeM, climbM, tileSize, ...(minRegionArea !== undefined ? { minRegionArea } : {}), effectiveClimbM: Math.floor(climbM / 0.1 + 1e-6) * 0.1, effectiveRadiusCells, effectiveRadiusM: effectiveRadiusCells * cellSizeM, ignoreGates, gateWallCount, activeGateWalls, gateTriangles, excludedActiveGateWalls: ignoreGates ? activeGateWalls : 0, excludedGateTriangles: ignoreGates ? gateTriangles : 0, bakeMs, rawBytes: bytes.length, gzipBytes: gz.length, tiles, polygons, peakRssKiB: process.resourceUsage().maxRSS, suspectEdges: suspect, greyboxRuns, greyboxLandingPads:grey?.grey.stats.landingPads ?? null, vertical, links, emittedLinkIds:[...emittedLinkIds].sort((a,b)=>a-b), attachedLinkIds:[...attachedLinkIds].sort((a,b)=>a-b), linkAttachmentDiagnosis, fallbackRecovered:links.candidates.filter(c=>c.fallback && attachedLinkIds.has(c.connection.userId!)).length, snapRejections };
   fs.writeFileSync(qaFile(path.join(output, `${station}-bake.json`)), JSON.stringify(metrics, null, 2) + "\n");
   console.log(JSON.stringify({station,withGreybox,snapFallback,bridgeGaps,bridgedGaps,bridgedByClass,bridgeRebakeMs,unbridgeableGaps,linkPads,linkPadsWithoutNearbyPoly,linkPadsBlocked,linkPadsSteep,bakeMs,rawBytes:bytes.length,gzipBytes:gz.length,tiles,polygons,landingPads:metrics.greyboxLandingPads,linksAttached:attachedLinkIds.size,fallbackAttached:metrics.fallbackRecovered,linkAttachmentDiagnosis,snapRejections,peakRssKiB:metrics.peakRssKiB}));
   query.destroy(); nav.destroy(); bridgeFloorGeometry.dispose(); (bridgeFloor.material as THREE.Material).dispose(); scene.dispose();
