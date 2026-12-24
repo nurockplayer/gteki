@@ -15,8 +15,8 @@ vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
 vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
 import { App } from "./app.ts";
 
-const files = { ikebukuro: [ikbStation, ikbGraph, ikbPois], shinjuku: [sjkStation, sjkGraph, sjkPois] } as const;
-type Key = keyof typeof files;
+type Key = "ikebukuro" | "shinjuku";
+const files: Record<Key, [unknown, unknown, unknown]> = { ikebukuro: [ikbStation, ikbGraph, ikbPois], shinjuku: [sjkStation, sjkGraph, sjkPois] };
 type Mode = "overview" | "walk" | "guide";
 type Harness = {
   s: { lang: string; entries: StationEntry[] };
