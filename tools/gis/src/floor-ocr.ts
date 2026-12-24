@@ -141,7 +141,9 @@ export async function floorOcr(manifestPath: string, readText: ReadText = readTe
   await assertPathWithinStore(store, parent);
   const output = await mkdtemp(join(parent, 'plan-'));
   await writeJson(join(output, 'ocr-report.json'), {
-    floorId, plan, manifestSha256: digest(text), directory, engine,
+    floorId, plan, manifestSha256: digest(text), directory,
+    // Swift names the fields in another order each time. Reviews bind to the digest of this file, so the order is fixed here.
+    engine: Object.fromEntries(Object.entries(engine).sort(([a], [b]) => a < b ? -1 : 1)),
     geometry_status: 'UNVERIFIED', navigation_use: 'NOT_FOR_ROUTING', routable: false, lines,
   });
   const count = (status: string) => lines.filter(line => line.status === status).length;
