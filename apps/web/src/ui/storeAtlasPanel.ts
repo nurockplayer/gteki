@@ -73,6 +73,8 @@ const STR = {
     annexAccess: "別館の入口位置は未確認のため、入口・ルートは表示していません。",
     gatePick: "改札を選ぶ",
     gateAgain: "改札を選び直してください",
+    namedExit: (exit: string) => `出口は${exit}です。この出口は経路データにつながっていないため、出口までの経路はありません。`,
+    gateUnder: (gate: string) => `「入口を確認」から${gate}までのルート（改札まで）を選べます。`,
     gateManyNote: (n: number) => `駅出口とは結びついていません。「入口を確認」から改札（${n}か所）を選び、改札までのルートを出せます。`,
     exhibit: "展示図・階高と売場位置は推定",
     exhibitKey: "展示図の階（階高・売場位置は推定）",
@@ -142,6 +144,8 @@ const STR = {
     annexAccess: "Annex entrance locations are unverified, so no entrances or route are shown.",
     gatePick: "Choose a gate",
     gateAgain: "Choose the gate again",
+    namedExit: (exit: string) => `Use ${exit}. It isn't connected in the route data, so there is no walk to it.`,
+    gateUnder: (gate: string) => `Under Entrances you can route to the ${gate} (gate only).`,
     gateManyNote: (n: number) => `No station exit is linked to this store. Under Entrances you can pick one of ${n} gates and route to it (gate only).`,
     exhibit: "Illustration · estimated height and layout",
     exhibitKey: "Illustrated floor (estimated height and layout)",
@@ -154,6 +158,9 @@ const STR = {
 export function atlasText(text: AtlasText, lang: AtlasLang): string {
   return (lang === "en" ? text.en || text.ja : text.ja || text.en).trim();
 }
+
+/** A store's exit known by number only: names it and says why no walk leads there. The shopping list shows the same line. */
+export const namedExitNote = (exit: string, lang: AtlasLang) => STR[lang].namedExit(exit);
 
 export function atlasZone(zone: string, lang: AtlasLang) {
   return { text: STR[lang].zone(zone), title: STR[lang].zoneTitle(zone) };
@@ -700,7 +707,9 @@ export class StoreAtlasPanel {
     const legend = el("ul", "atlas-access-legend");
     if (exit) legend.append(el("li", "is-route", t.routeTo(exit)));
     if (gate) legend.append(el("li", "is-route is-gate", t.gateLegend(atlasText(gate.name, this.lang))));
-    if (!exit && !choice) legend.append(el("li", "is-route", t.routeNone));
+    const named = exit ? null : this.namedExit(store);
+    if (named) legend.append(el("li", "is-route", named));
+    if (!exit && !named && !choice) legend.append(el("li", "is-route", t.routeNone));
     legend.append(el("li", "is-illustrative", t.illustrative));
     this.card.append(legend);
     if (!focused) return;
@@ -709,6 +718,11 @@ export class StoreAtlasPanel {
       : focused.classList.contains("atlas-show-approach") ? this.card.querySelector<HTMLElement>(".atlas-show-approach")
       : focused.dataset.index !== undefined ? this.card.querySelector<HTMLElement>(`button.atlas-door[data-index="${focused.dataset.index}"]`) : null;
     (keep ?? back).focus({ preventScroll: true });
+  }
+
+  private namedExit(store: AtlasStore): string | null {
+    const name = store.namedExitPoiId ? this.opts.exitName(store.namedExitPoiId, this.lang) : null;
+    return name && namedExitNote(name, this.lang);
   }
 
   /** The store's validated official gate, asked fresh from the shell (null without a resolver or an association). */
@@ -1135,7 +1149,8 @@ export class StoreAtlasPanel {
     // A store whose official gate is known is not "without a route": the note points to the gate-only option.
     const choice = this.state === "ready" && store && !exit && !annex && !ex ? this.gateChoice(store.id) : null;
     const many = choice?.list && choice.list.length > 1 ? choice.list.length : 0;
-    this.exitNote.textContent = annex ? t.annexAccess : many ? t.gateManyNote(many) : choice?.gate ? t.gateExitNote(atlasText(choice.gate.name, this.lang)) : t.noExit;
+    const named = store && !annex ? this.namedExit(store) : null;
+    this.exitNote.textContent = named ? [named, choice?.gate && t.gateUnder(atlasText(choice.gate.name, this.lang))].filter(Boolean).join(this.lang === "ja" ? "" : " ") : annex ? t.annexAccess : many ? t.gateManyNote(many) : choice?.gate ? t.gateExitNote(atlasText(choice.gate.name, this.lang)) : t.noExit;
     if (exit) this.route.textContent = t.route(exit);
   }
 }

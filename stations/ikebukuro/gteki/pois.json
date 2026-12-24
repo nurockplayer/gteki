@@ -1929,7 +1929,7 @@
      "tokyometro-ikebukuro-accessibility-2026-10",
      "tokyometro-ikebukuro-station-en-2026-10"
     ],
-    "method": "gate name per the Toshima guide; a lift and escalator connection to Exit 4 (エソラ) outside the fare gates (改札外) per Tokyo Metro's accessibility page (facts only). Search-only: the gate machines sit inside surveyed floor with no gate-line opening (gap-south-west), so no node or edge is authored",
+    "method": "gate name per the Toshima guide; a lift and escalator connection to the Esola exit outside the fare gates (改札外) per Tokyo Metro's accessibility page (facts only), which prints its old number 4; it is Exit 5 on the station map as of 2026.10 (read 2026-12-24 JST, #2361). Search-only: the gate machines sit inside surveyed floor with no gate-line opening (gap-south-west), so no node or edge is authored",
     "checkedDate": "2026-10-25"
    }
   },
@@ -8187,7 +8187,7 @@
    "names": [
     {
      "lang": "ja",
-     "text": "有楽町線 エレベーター 南通路西改札～４番出入口（エソラ）"
+     "text": "有楽町線 エレベーター 南通路西改札～５番出入口（エソラ）"
     }
    ],
    "aliases": [
@@ -8207,19 +8207,20 @@
    "evidence": {
     "sourceIds": [
      "tokyometro-ikebukuro-accessibility-2026-10",
-     "tokyometro-ikebukuro-station-en-2026-10"
+     "tokyometro-ikebukuro-station-en-2026-10",
+     "tokyometro-ikebukuro-yardmap-print-2026-12"
     ],
-    "method": "facts-only バリアフリー設備 page (#26), UNVERIFIED, SEARCH_ONLY",
-    "checkedDate": "2026-10-25"
+    "method": "facts-only バリアフリー設備 page (#26), UNVERIFIED, SEARCH_ONLY; that page prints the old exit number, ４番出入口（エソラ）, and the name here uses the current number 5 from the station map as of 2026.10 (#2361)",
+    "checkedDate": "2026-12-24"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "改札外のエレベーター（出典の設備表で設置ありと表示）。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
+     "text": "改札外のエレベーター（出典の設備表で設置ありと表示）。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。出典の設備表は旧番号の「４番出入口（エソラ）」と表示しています。現在の番号は5番です（構内図・2026年10月現在、2026年12月24日確認）。"
     },
     {
      "lang": "en",
-     "text": "Outside the gates (as printed: 改札外 エレベーター, marked あり). Location and entrance not verified (search only, no route). Current status unknown."
+     "text": "Outside the gates (as printed: 改札外 エレベーター, marked あり). Location and entrance not verified (search only, no route). Current status unknown. The source page still prints the old number, Exit 4 (Esola); the current number is 5 (station map as of October 2026, checked 24 Dec 2026 JST)."
     }
    ]
   },
@@ -8523,7 +8524,7 @@
    "names": [
     {
      "lang": "ja",
-     "text": "有楽町線 エスカレーター（上り・下り） 南通路西改札～４番出入口（エソラ）"
+     "text": "有楽町線 エスカレーター（上り・下り） 南通路西改札～５番出入口（エソラ）"
     }
    ],
    "aliases": [
@@ -8543,19 +8544,20 @@
    "evidence": {
     "sourceIds": [
      "tokyometro-ikebukuro-accessibility-2026-10",
-     "tokyometro-ikebukuro-station-en-2026-10"
+     "tokyometro-ikebukuro-station-en-2026-10",
+     "tokyometro-ikebukuro-yardmap-print-2026-12"
     ],
-    "method": "facts-only バリアフリー設備 page (#26), UNVERIFIED, SEARCH_ONLY",
-    "checkedDate": "2026-10-25"
+    "method": "facts-only バリアフリー設備 page (#26), UNVERIFIED, SEARCH_ONLY; that page prints the old exit number, ４番出入口（エソラ）, and the name here uses the current number 5 from the station map as of 2026.10 (#2361)",
+    "checkedDate": "2026-12-24"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "改札内外の区分は出典に記載なし。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
+     "text": "改札内外の区分は出典に記載なし。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。出典の設備表は旧番号の「４番出入口（エソラ）」と表示しています。現在の番号は5番です（構内図・2026年10月現在、2026年12月24日確認）。"
     },
     {
      "lang": "en",
-     "text": "Inside/outside the gates is not stated on the page. Location and entrance not verified (search only, no route). Current status unknown."
+     "text": "Inside/outside the gates is not stated on the page. Location and entrance not verified (search only, no route). Current status unknown. The source page still prints the old number, Exit 4 (Esola); the current number is 5 (station map as of October 2026, checked 24 Dec 2026 JST)."
     }
    ]
   },
@@ -22141,24 +22143,26 @@
    "floorId": null,
    "displayPosition": null,
    "connectorNodeIds": [
-    "x15"
+    "g_jr_s"
    ],
-   "paid": null,
+   "paid": false,
    "evidence": {
     "sourceIds": [
-     "esola-ikebukuro-floorguide-2026-10"
+     "esola-ikebukuro-floorguide-2026-10",
+     "esola-ikebukuro-access-2026-12",
+     "tokyometro-ikebukuro-yardmap-print-2026-12"
     ],
-    "method": "Provisional nearest modeled exit: x15, by geometric distance to the PLATEAU footprint; official entrance coordinates and a wall-safe station-side door connection are not established. AREA_ONLY. Sources describe the store, not the modeled exit connection. Previous evidence (earlier routing superseded): facts-only directory listing (OD-23/OD-31/OD-33), UNVERIFIED, AREA_ONLY; alias source https://www.metropro-sc.jp/esola-ikebukuro/, read 2026-11-10 19:13 JST",
-    "checkedDate": "2026-10-24"
+    "method": "Printed gate tie: the store's access page prints 「JR線南改札から徒歩1分」; connector = the public (outside the fare gates) side of the JR South Gate, g_jr_s, the node the JR South Gate POI routes to (facts only). STATION_TIE: the store's own door is not verified and no door coordinate is claimed. Exit: Tokyo Metro's station map (as of 2026.10, read by eye 2026-12-24 JST) prints 5 beside the store; Tokyo Metro's accessibility page still prints the old number, 4番出入口（エソラ）. Exit 5 and the Yurakucho Line South Passage West Gate have no node, so neither is a connector. The earlier x15 tie was only the nearest modeled exit by distance to the PLATEAU footprint and is withdrawn (#2361). Store listing: facts-only directory (OD-23/OD-31/OD-33), UNVERIFIED; alias source https://www.metropro-sc.jp/esola-ikebukuro/, read 2026-11-10 19:13 JST",
+    "checkedDate": "2026-12-24"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "運営: 株式会社メトロプロパティーズ。掲載フロア: B1～8F（出典のフロアガイドに掲載のフロア）。位置・入口は未確認。現在の営業状況は未確認。 暫定案内はモデル内の最寄り出口 15 までです。PLATEAU建物形状との距離で選定した出口で、公式入口ではありません。入口と接続は未確認です。"
+     "text": "「JR線南改札から徒歩1分」（エソラ池袋アクセスページの表記）。案内は JR 南改札（改札外側）までです。店舗の入口そのものと店内の階は未確認。運営: 株式会社メトロプロパティーズ。掲載フロア: B1～8F（出典のフロアガイドに掲載のフロア）。現在の営業状況は未確認。出口は5番出口です（東京メトロ構内図・2026年10月現在、2026年12月24日確認）。5番出口と有楽町線 南通路西改札は経路データにつながっていないため、そこまでの経路はありません。"
     },
     {
      "lang": "en",
-     "text": "Operator: 株式会社メトロプロパティーズ. Floors: B1–8F as printed in the source floor guide. Location and entrance not verified . Current status unknown. Provisional route to nearest modeled exit 15, selected by distance to the PLATEAU footprint. This is not the official entrance; the entrance and station-side connection are not verified."
+     "text": "「JR線南改札から徒歩1分」 (the store's access page wording: 1 minute on foot from the JR South Gate). Directions end at the JR South Gate, outside the fare gates; the store's own entrance and the floors inside are not verified. Operator: 株式会社メトロプロパティーズ. Floors: B1–8F as printed in the source floor guide. Current status unknown. Its exit is Exit 5 (Tokyo Metro station map as of October 2026, checked 24 Dec 2026 JST). Exit 5 and the Yurakucho Line South Passage West Gate are not connected in the route data, so there is no route to them."
     }
    ],
    "hours": {
