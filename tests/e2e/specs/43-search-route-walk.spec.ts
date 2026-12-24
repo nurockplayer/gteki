@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 // #2365: a route chosen through "Search & route" in the walk view could not be started. Its sheet was invisible.
+import fs from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { chooseBySearch, hooks, installBootFrameProbe, PROBE_SCRIPT, settleFrames, shotPath, waitBootLift } from "../lib/gteki.ts";
 
@@ -24,7 +25,15 @@ async function openWalkSearch(page: Page, info: TestInfo, query: string) {
 
 async function shot(page: Page, info: TestInfo, name: string) {
   await hooks.simulate(page, 0.1); // Draws one frame.
-  await page.screenshot({ path: shotPath(info, name), timeout: 60_000 });
+  // Reading a pixel waits for the drawing still queued; page.screenshot times out behind it.
+  await page.evaluate(() => {
+    const gl = [...document.querySelectorAll("canvas")].map((c) => c.getContext("webgl2")).find(Boolean);
+    gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const png = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+  await cdp.detach();
+  fs.writeFileSync(shotPath(info, name), Buffer.from(png.data, "base64"));
 }
 
 /** The visitor can read the route and press all of it: visible, inside the screen and nothing on top. */
