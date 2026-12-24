@@ -692,9 +692,13 @@ export function skirtStrips(mesh: THREE.Mesh, rects: HallRect[], floorAt: (x: nu
     if (floorY === null || banded(c.x, c.z, floorY)) continue;
     // A level band on a sloped floor (the East concourse ramp) floats over its low end and steps from triangle
     // to triangle (#2218): faces whose floor beside them is not level end to end keep the plain wall.
-    const along = tri.map((v) => v.z * n.x - v.x * n.z), lo = Math.min(...along), hi = Math.max(...along);
-    const inset = Math.min(0.1, (hi - lo) / 4), out0 = c.x * n.x + c.z * n.z + 0.3 * side;
-    const ends = [lo + inset, hi - inset].map((t) => floorAt(-n.z * t + n.x * out0, n.x * t + n.z * out0));
+    const out0 = c.x * n.x + c.z * n.z + 0.3 * side;
+    const floorAtEnds = (points: THREE.Vector3[]) => {
+      const along = points.map((v) => v.z * n.x - v.x * n.z), lo = Math.min(...along), hi = Math.max(...along);
+      const inset = Math.min(0.1, (hi - lo) / 4);
+      return [lo + inset, hi - inset].map((t) => floorAt(-n.z * t + n.x * out0, n.x * t + n.z * out0));
+    };
+    const ends = floorAtEnds(tri);
     if (ends[0] !== null && ends[1] !== null && Math.abs(ends[0]! - ends[1]!) > 0.02) continue;
     let poly = tri;
     for (const [sign, at] of [[1, floorY - 0.05], [-1, floorY + height]] as const) {
@@ -709,6 +713,8 @@ export function skirtStrips(mesh: THREE.Mesh, rects: HallRect[], floorAt: (x: nu
       if (poly.length < 3) break;
     }
     if (poly.length < 3) continue;
+    // Past the hall's edge the floor has no height, so such a face is judged by the floor beside its band alone.
+    if (ends.includes(null) && floorAtEnds(poly).some((y) => y !== null && Math.abs(y - floorY!) > 0.02)) continue;
     // On the face itself (depth offset in the material): an offset off the face opens a slit at every corner.
     for (let k = 1; k + 1 < poly.length; k++) for (const v of [poly[0]!, poly[k]!, poly[k + 1]!]) out.push(v.x, v.y, v.z);
   }
