@@ -4049,5 +4049,10 @@ AvatarUnderTest	interface	tools/qa/avatar-baseline/procedural.ts
 Motion	interface	tools/qa/avatar-baseline/procedural.ts
 Obj	interface	tools/qa/avatar-baseline/procedural.ts
 procedural	const	tools/qa/avatar-baseline/procedural.ts
+checkRenderer	function	tools/qa/capture-compare.mjs
+exitCode	const	tools/qa/capture-compare.mjs
+frameFile	const	tools/qa/capture-compare.mjs
+manifestRows	function	tools/qa/capture-compare.mjs
+parseList	function	tools/qa/capture-compare.mjs
 buildScannedScene	function	tools/qa/geometry-scan.ts
 serializeMeasurements	function	tools/qa/seibu-slice-measurements.mjs
