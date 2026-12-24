@@ -280,6 +280,137 @@ export function runWidth(code: unknown, mode: string, a: XYZ, b: XYZ, walks: { a
   return width;
 }
 
+// ---------------------------------------------------------------- surveyed lift landing doors
+/**
+ * A lift stop whose source car-to-hall stub (a same-level `elevator` edge) runs straight through the measured shaft
+ * structure instead of out through its surveyed landing door. A receipt names everything the survey and the graph must
+ * agree on; `checkLiftDoorApproaches` derives the stub's line car → T → M → hall from that geometry and fails closed (no
+ * approach, so the door stays walled and every consumer keeps the source line) on any disagreement. Nothing here adds or
+ * moves a node, an edge or access: the stub, its two ends, its level and its fare stay as the source has them.
+ */
+interface LiftDoorReceipt {
+  sourceId: string;
+  edgeId: string;
+  level: string;
+  floorId: string;
+  car: { nodeId: string; at: XY };
+  hall: { nodeId: string; at: XY };
+  /** The car (B022), the shaft structure around it (B019, restricted) and the paid floor the door opens onto. */
+  carSpaceId: string;
+  structureSpaceId: string;
+  floorSpaceId: string;
+  /** The landing door line: an edge of both the car and the floor ring, the structure's gap between its two jambs. */
+  door: [XY, XY];
+}
+const LIFT_DOOR_RECEIPTS: readonly LiftDoorReceipt[] = [{
+  // MLIT hokonavi E27 (mlit-hokonavi-e27-nwd), B2 paid stop of the toei-nwd-m2 → m3 → m6 lift. Car B022 a0f34010
+  // (1.90 × 2.04 m) sits inside structure B019 d4523859 except for its north door (-7.62, 72.16)–(-6.83, 72.40), 0.826 m,
+  // which the paid B029 floor 0346988f shares (its ring vertices 18–22 are the reveal notch). Stub e:7c3c runs from car
+  // node n:84ae along the car's west wall and out through B019's NW corner to hall node n:0919, 0.6 m west of that door.
+  sourceId: "mlit-hokonavi-e27-nwd",
+  edgeId: "e:7c3c6af17f3a481183f183b36ba65291",
+  level: "B2",
+  floorId: "toei-nwd-m2",
+  car: { nodeId: "n:84ae033b5f6146ec9cc334da86d09612", at: { x: -7.62, y: 70.9 } },
+  hall: { nodeId: "n:0919a5249d6e4dc8b4899750baafa2b3", at: { x: -8, y: 72.35 } },
+  carSpaceId: "a0f340105d3145a3a05e87cef96a3106",
+  structureSpaceId: "d4523859711343eb8d35ee32580fb7ed",
+  floorSpaceId: "0346988f44d94ad0bbb8e3c9735f1741",
+  door: [{ x: -7.62, y: 72.16 }, { x: -6.83, y: 72.4 }],
+}];
+/**
+ * M lies this far out along the door's centre normal: one lift door half-width, 0.15 m past the 0.30 m reveal on B2. Nearer
+ * (under ~0.34 m) the hall leg's corridor would cut the west jamb; further out the leg from the snapped hall end
+ * (-7.86, 72.46) passes closer to that jamb (0.334 m at 0.45, 0.305 m at 0.60, for a 0.30 m body).
+ */
+export const LIFT_DOOR_STEP_OUT_M = 0.45;
+/** fare-fence's VERIFIED_CORRIDOR_M (a test pins the two): no leg's corridor may reach a door jamb toe. */
+export const LIFT_DOOR_JAMB_CLEAR_M = 0.32;
+
+export interface LiftDoorApproach {
+  edgeId: string;
+  from: string;
+  to: string;
+  level: string;
+  floorId: string;
+  fare: "paid";
+  sourceId: string;
+  carSpaceId: string;
+  structureSpaceId: string;
+  floorSpaceId: string;
+  door: [XY, XY];
+  /** Station ENU plan points from the stub's `from` (car) to its `to` (hall): car, T (door centre), M (step-out), hall. */
+  points: XY[];
+}
+export type LiftDoorCheck = { edgeId: string; approach: LiftDoorApproach; reason?: undefined } | { edgeId: string; approach?: undefined; reason: string };
+
+const samePoint = (p: XY, q: XY) => Math.abs(p.x - q.x) <= 1e-6 && Math.abs(p.y - q.y) <= 1e-6;
+const pointSegmentDistance = (p: XY, a: XY, b: XY) => {
+  const ab = sub(b, a), l2 = ab.x * ab.x + ab.y * ab.y;
+  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / l2)) : 0;
+  return len(sub(p, lerp(a, b, t)));
+};
+const ringHasEdge = (ring: XY[], a: XY, b: XY) => ring.some((p, i) => {
+  const q = ring[(i + 1) % ring.length]!;
+  return (samePoint(p, a) && samePoint(q, b)) || (samePoint(p, b) && samePoint(q, a));
+});
+const depthIn = (p: XY, rings: XY[][]) => pointInRings(p, rings)
+  ? Math.min(...rings.flatMap((r) => r.map((a, i) => pointSegmentDistance(p, a, r[(i + 1) % r.length]!)))) : 0;
+
+/** Every receipt with its derived approach, or the first disagreement that rejected it. */
+export function checkLiftDoorApproaches(bundle: StationBundle, plan: Plan): LiftDoorCheck[] {
+  return LIFT_DOOR_RECEIPTS.map((receipt): LiftDoorCheck => {
+    const fail = (reason: string): LiftDoorCheck => ({ edgeId: receipt.edgeId, reason });
+    const edge = bundle.edges.find((e) => e.id === receipt.edgeId);
+    if (!edge) return fail("stub missing");
+    if (edge.mode !== "elevator" || edge.verification !== "verified" || edge.closed || edge.paid !== true || edge.crossesFareBoundary !== false)
+      return fail("stub is not an open, verified, paid lift edge inside the fare line");
+    if (edge.from !== receipt.car.nodeId || edge.to !== receipt.hall.nodeId) return fail("stub ends differ");
+    if (!edge.geometryEvidence?.sourceIds.includes(receipt.sourceId)) return fail("stub geometry source differs");
+    const car = bundle.nodes.find((n) => n.id === receipt.car.nodeId), hall = bundle.nodes.find((n) => n.id === receipt.hall.nodeId);
+    if (!car || !hall || car.floorId !== receipt.floorId || hall.floorId !== receipt.floorId) return fail("stub ends are not on the receipt floor");
+    if (!samePoint(car.position, receipt.car.at) || !samePoint(hall.position, receipt.hall.at)) return fail("stub end positions differ");
+    const level = plan.levels.find((l) => l.floorId === receipt.floorId);
+    if (!level || level.label !== receipt.level) return fail("level differs");
+    if ([car.id, hall.id].some((id) => plan.nodeRenderZ[id] === undefined || Math.abs(plan.nodeRenderZ[id]! - level.renderElevationM) > 0.05))
+      return fail("stub is not level with its floor");
+    const space = (id: string) => level.spaces.find((s) => s.id === id);
+    const carSpace = space(receipt.carSpaceId), structure = space(receipt.structureSpaceId), floor = space(receipt.floorSpaceId);
+    if (!carSpace || carSpace.category !== "B022" || carSpace.restricted || carSpace.toll !== "paid") return fail("car space differs");
+    if (!structure || structure.category !== "B019" || !structure.restricted) return fail("shaft structure differs");
+    if (!floor || spaceRole(floor) !== "floor" || floor.restricted || floor.toll !== "paid") return fail("paid floor differs");
+    const [a, b] = receipt.door;
+    if (!carSpace.rings.some((r) => ringHasEdge(r, a, b)) || !floor.rings.some((r) => ringHasEdge(r, a, b))) return fail("door line is not shared by the car and the floor");
+    if (structure.rings.some((r) => ringHasEdge(r, a, b)) || ![a, b].every((p) => structure.rings.some((r) => r.some((q) => samePoint(p, q)))))
+      return fail("door line is not the structure's gap between its jambs");
+    const C = { x: car.position.x, y: car.position.y }, H = { x: hall.position.x, y: hall.position.y };
+    const T = lerp(a, b, 0.5), doorLength = len(sub(b, a));
+    let n = { x: -(b.y - a.y) / doorLength, y: (b.x - a.x) / doorLength };
+    if (pointInRings({ x: T.x + n.x * 0.01, y: T.y + n.y * 0.01 }, carSpace.rings)) n = { x: -n.x, y: -n.y };
+    const M = { x: T.x + n.x * LIFT_DOOR_STEP_OUT_M, y: T.y + n.y * LIFT_DOOR_STEP_OUT_M };
+    const points = [C, T, M, H];
+    // The source line, or (for a view that already carries it) exactly this approach; any other drawn line disagrees.
+    const g = edge.geometry ?? [];
+    if (g.length && !(g.length === 2 && samePoint(g[0]!, C) && samePoint(g[1]!, H)) && !(g.length === points.length && g.every((p, i) => samePoint(p, points[i]!))))
+      return fail("stub geometry is neither its source line nor this approach");
+    // Car leg: inside the car up to the threshold. Threshold leg: out of the car and clear of the structure, onto the paid floor.
+    if (!pointInRings(C, carSpace.rings) || [0.25, 0.5, 0.75, 0.99].some((t) => !pointInRings(lerp(C, T, t), carSpace.rings))) return fail("car leg leaves the car");
+    if (!pointInRings(M, floor.rings) || pointInRings(M, carSpace.rings) || pointInRings(M, structure.rings)) return fail("step-out is not on the paid floor");
+    if ([0.02, 0.25, 0.5, 0.75].some((t) => pointInRings(lerp(T, M, t), carSpace.rings) || pointInRings(lerp(T, M, t), structure.rings))) return fail("threshold leg crosses the car or the structure");
+    // No leg's verified corridor reaches a jamb toe, and the hall leg enters the structure no deeper than the hall node does.
+    for (const [p, q] of [[C, T], [T, M], [M, H]] as const) if ([a, b].some((toe) => pointSegmentDistance(toe, p, q) < LIFT_DOOR_JAMB_CLEAR_M)) return fail("a leg's corridor reaches a door jamb");
+    const hallDepth = depthIn(H, structure.rings);
+    for (let k = 0; k <= 100; k++) if (depthIn(lerp(M, H, k / 100), structure.rings) > hallDepth + 1e-3) return fail("hall leg cuts the shaft structure");
+    return { edgeId: receipt.edgeId, approach: { edgeId: edge.id, from: edge.from, to: edge.to, level: level.label, floorId: level.floorId, fare: "paid", sourceId: receipt.sourceId,
+      carSpaceId: carSpace.id, structureSpaceId: structure.id, floorSpaceId: floor.id, door: [{ ...a }, { ...b }], points } };
+  });
+}
+
+/** The receipts that hold, with their derived approaches (see checkLiftDoorApproaches). */
+export function liftDoorApproaches(bundle: StationBundle, plan: Plan): LiftDoorApproach[] {
+  return checkLiftDoorApproaches(bundle, plan).flatMap((check) => check.approach ? [check.approach] : []);
+}
+
 // ---------------------------------------------------------------- main
 const SUBSEG = 0.5;
 export const STREET_PAD = 8;
@@ -328,6 +459,7 @@ export function buildLayout(bundle: StationBundle, plan: Plan, options: { pitche
   const nodeZ = new Map<string, number>(Object.entries(plan.nodeRenderZ));
   const nodeById = new Map(bundle.nodes.map((n) => [n.id, n]));
   const zOf = (id: string) => nodeZ.get(id) ?? 0;
+  const liftDoors = liftDoorApproaches(bundle, plan);
 
   const flatWalks = bundle.edges.filter((e) => ["walk", "gate", "ramp"].includes(e.mode) && Math.abs(zOf(e.from) - zOf(e.to)) < 0.05).flatMap((e) => {
     const pts = e.geometry?.length ? e.geometry : [nodeById.get(e.from)!.position, nodeById.get(e.to)!.position];
@@ -434,6 +566,9 @@ export function buildLayout(bundle: StationBundle, plan: Plan, options: { pitche
           const dir = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
           // outward normal: right of travel for CCW rings
           const out = ccw ? { x: dir.y, y: -dir.x } : { x: -dir.y, y: dir.x };
+          // A surveyed landing door with a derived approach (liftDoorApproaches): this exact floor edge, toward its car only.
+          const liftDoor = liftDoors.find((d) => d.floorId === lv.floorId && d.floorSpaceId === s.id &&
+            ((samePoint(a, d.door[0]) && samePoint(b, d.door[1])) || (samePoint(a, d.door[1]) && samePoint(b, d.door[0]))));
           let runStart: XY | null = null;
           let runKind: WallSeg["kind"] | "rail" | null = null;
           const flush = (end: XY) => {
@@ -459,6 +594,7 @@ export function buildLayout(bundle: StationBundle, plan: Plan, options: { pitche
               kind = room ? (room.role === "room" ? (room.s.category === "B029" && isPlatform ? "trackside" : "room") : (room.role as WallSeg["kind"])) : "wall";
               if (isVoid) kind = "rail";
               else if (kind === "wall" && inMouth(mid)) kind = null;
+              else if (liftDoor && room?.s.id === liftDoor.carSpaceId) kind = null;
             }
             if (kind !== runKind) {
               flush(p0);
@@ -885,10 +1021,16 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
       }
     }
   };
-  const enclose = (lv: LevelLayout, rings: XY[][], bottom: (p: XY) => number, top: (p: XY) => number, finish: "shaft" | "fascia", skipExisting = false, cap?: (p: XY) => number, inside?: (p: XY) => boolean, surface = bottom) => {
+  const enclose = (lv: LevelLayout, rings: XY[][], bottom: (p: XY) => number, top: (p: XY) => number, finish: "shaft" | "fascia", skipExisting = false, cap?: (p: XY) => number, inside?: (p: XY) => boolean, surface = bottom, hallFace?: (a: XY, b: XY) => boolean) => {
     for (const ring of rings) for (let i = 0; i < ring.length; i++) {
       const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
-      if (len(sub(b, a)) > 0.01) addWall(lv, a, b, bottom, top, finish, skipExisting, cap, inside, surface);
+      if (len(sub(b, a)) <= 0.01) continue;
+      if (hallFace?.(a, b)) {
+        addWall(lv, a, b, (p) => Math.min(bottom(p), lv.z - 0.2), (p) => Math.max(top(p), lv.ceilingZ),
+          finish, skipExisting, cap, inside, () => lv.z);
+      } else {
+        addWall(lv, a, b, bottom, top, finish, skipExisting, cap, inside, surface);
+      }
     }
   };
 
@@ -921,8 +1063,13 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
   const streetPitchedRoofs = new Set<Soffit>();
   const shaftRoofCuts: { prefix: string; rings: XY[][] }[] = [];
   const ends = (r: Run) => r.a.z < r.b.z ? [r.a, r.b] as const : [r.b, r.a] as const;
+  // Which shaft (index, highest endpoint) left each void and end face. Only the stacked-landing trim
+  // below reads this; no shaft geometry depends on it.
+  const voidShaft = new Map<(typeof shaftVoids)[number], { si: number; high: number }>();
+  const faceShaft = new Map<Layout["shaftFascias"][number], number>();
   const shafts = stairShaftGroups(layout.runs);
   for (const [si, group] of shafts.entries()) {
+    const firstVoid = shaftVoids.length, firstFace = shaftEndFaces.length;
     const [lo, hi] = ends(group[0]!);
     const d = sub(hi, lo), l2 = d.x * d.x + d.y * d.y;
     const slope = { x: d.x * (hi.z - lo.z) / l2, y: d.y * (hi.z - lo.z) / l2 };
@@ -952,8 +1099,27 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
     const collarHalfLength = 0.85;
     const minN = Math.min(...corners), maxN = Math.max(...corners);
     const at = (s: number, c: number): XY => ({ x: lo.x + u.x * s + n.x * c, y: lo.y + u.y * s + n.y * c });
-    // One rectangular hull spans intermediate landings and parallel lanes without interior walls.
-    const envelope = [ [ [at(minS, minN), at(maxS, minN), at(maxS, maxN), at(minS, maxN), at(minS, minN)] ] ];
+    // Exit 1's generic stair shoulder projects into the B1 concourse. Its CAD
+    // partition (B019) bounds the shaft on this side and carries the level stripe.
+    const exit1 = group.some((r) => r.edgeId === "e:03bd24ff9bc0412b92016f57625f0ba5");
+    const partition = exit1 ? plan.levels.find((l) => l.floorId === lv.floorId)!.spaces
+      .find((s) => s.id === "7bb4b421d5e74e26ba168e239c06c8e9")!.rings[0]! : null;
+    const hallDirection = partition && sub(partition[1]!, partition[0]!);
+    const hallNormal = hallDirection && { x: -hallDirection.y / len(hallDirection), y: hallDirection.x / len(hallDirection) };
+    const hallSide = hallNormal && ((p: XY) => (p.x - partition![0]!.x) * hallNormal.x + (p.y - partition![0]!.y) * hallNormal.y);
+    const hallFace = hallSide ? (a: XY, b: XY) => Math.abs(hallSide(a)) < 1e-6 && Math.abs(hallSide(b)) < 1e-6 : undefined;
+    const fitShell = (rings: XY[][]) => hallSide && hallNormal ? affineMask(rings, hallSide).map((poly) => poly.map((ring) => ring.map((p) => {
+      // Polygon clipping snaps to millimetres. Put the cut edge back on the CAD wall plane.
+      const distance = hallSide(p);
+      return Math.abs(distance) < 0.001 ? { x: p.x - distance * hallNormal.x, y: p.y - distance * hallNormal.y } : p;
+    }))) : [rings];
+    const nearEnd = (s: number) => {
+      const p = at(s, minN);
+      if (!hallSide || hallSide(p) >= 0) return p;
+      return lerp(p, at(s, maxN), hallSide(p) / (hallSide(p) - hallSide(at(s, maxN))));
+    };
+    // One hull spans intermediate landings and parallel lanes without interior walls.
+    const envelope = fitShell([[at(minS, minN), at(maxS, minN), at(maxS, maxN), at(minS, maxN), at(minS, minN)]]);
     // Pairwise, undirected axes: a shared plane must accommodate every lane.
     const parallel = group.every((a) => a.mode === "escalator" && group.every((b) => {
       const da = sub(a.b, a.a), db = sub(b.b, b.a), la = len(da), lb = len(db);
@@ -1058,7 +1224,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
         z: lo.z + Math.min(...offsets) - 0.3 };
       shaftHulls.push(invert);
       for (const panel of cropUndergroundRoof(invert, streetUnderside)) layout.soffits.push(...clearSoffit(panel, passages, 0.025, 2.1));
-      enclose(lv, rings, bottom, (p) => base(p) + rise, "shaft", false, capToRoof ? (p) => Math.min(base(p) + rise, streetSurface) : undefined, capToRoof ? (p) => pointInRings(p, rings) : undefined, wallSurface);
+      enclose(lv, rings, bottom, (p) => base(p) + rise, "shaft", false, capToRoof ? (p) => Math.min(base(p) + rise, streetSurface) : undefined, capToRoof ? (p) => pointInRings(p, rings) : undefined, wallSurface, hallFace);
     }
     // Raised short collars bridge the clearance cut at the tangent change between an
     // inclined shaft and a flat hall. Without this step, two individually safe cut roofs
@@ -1078,7 +1244,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
       const L = Math.sqrt(l2), u = { x: d.x / L, y: d.y / L };
       const collars = union(mouths.map(({ p, width }) => {
         return [passageRing({ x: p.x - u.x * collarHalfLength, y: p.y - u.y * collarHalfLength }, { x: p.x + u.x * collarHalfLength, y: p.y + u.y * collarHalfLength }, width / 2 + wallMargin)];
-      }));
+      })).flatMap(fitShell);
       for (const [i, rings] of collars.entries()) {
         // The collar is the higher of the two roof surfaces. Keep its raised panel only
         // where it actually rises above the pitched shaft roof, then remove the hidden
@@ -1113,7 +1279,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
           shaftRoofCuts.push({ prefix: `shaft-roof:${si}:`, rings: panel });
           shaftVoids.push({ rings: panel, bottom: () => z - 0.18, top: () => z + collarClearance, ceilingTop: () => z + collarClearance });
           enclose(lv, panel, () => z - 0.18, () => z + collarClearance, "shaft", false, undefined, undefined,
-            () => group[0]!.mode === "stairs" ? z - 0.18 : z);
+            () => group[0]!.mode === "stairs" ? z - 0.18 : z, hallFace);
         }
       }
     }
@@ -1129,10 +1295,13 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
       for (const [bottom, top] of [[endBottom, endTop],
         [Math.min(...mouths.map((p) => p.z)) - 0.18, Math.max(...mouths.map((p) => p.z)) - 0.18]]) {
         if (top! - bottom! < 0.005) continue;
-        shaftEndFaces.push({ floorId: lv.floorId, wall: { a: at(s, minN), b: at(s, maxN), side: 1, kind: "wall",
+        shaftEndFaces.push({ floorId: lv.floorId, wall: { a: nearEnd(s), b: at(s, maxN), side: 1, kind: "wall",
           zMin: bottom!, zMax: top!, profile: { bottomA: bottom!, bottomB: bottom!, topA: top!, topB: top! } } });
       }
     }
+    const high = Math.max(...group.flatMap((r) => [r.a.z, r.b.z]));
+    for (const v of shaftVoids.slice(firstVoid)) voidShaft.set(v, { si, high });
+    for (const f of shaftEndFaces.slice(firstFace)) faceShaft.set(f, si);
   }
 
   // Preserve the legacy collar cuts in physical caps. The rendered per-flight
@@ -1143,6 +1312,130 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
       return polygonClipping.difference(clipPoly(s.rings), clipPoly(cut.rings)).map((poly, i) => ({ ...s, spaceId: `${s.spaceId}:collar${i}`, rings: xyRings(poly) }));
     });
   }
+
+  // #2258: a switchback landing can sit right over a lower flight of the same exit (Exit 2's -1.68 m landing
+  // over its -6.24 m one). That landing's slab closes the lower shaft. Inside the landing, and the 2 cm band
+  // where its sleeve stands, nothing of the lower shaft stays above the slab underside: its voids no longer
+  // cut the landing's walls there from below, and its walls, fins, caps and finishes end at the slab
+  // underside. The voids, collars and ceilings themselves are unchanged. Walls and sheets outside that
+  // column, and everything inside it below the slab underside, are cut exactly as before.
+  const boxOf = (rings: XY[][]) => {
+    const p = rings.flat();
+    return { minX: Math.min(...p.map((q) => q.x)), maxX: Math.max(...p.map((q) => q.x)), minY: Math.min(...p.map((q) => q.y)), maxY: Math.max(...p.map((q) => q.y)) };
+  };
+  const stackedColumns = landingZ.flatMap((z) => {
+    const cap = z - 0.18;
+    return union([...layout.pads, ...layout.linkStrips].filter((p) => Math.abs(p.z - z) < 0.1).map((p) => p.rings)).flatMap((rings) => {
+      const column = union([rings, ...rings.flatMap((r) => r.map((a, i) => [passageRing(a, r[(i + 1) % r.length]!, 0.02, 0.02)]))]);
+      const box = boxOf(column.flat());
+      const stacked = new Set(shaftVoids.filter((v) => {
+        const owner = voidShaft.get(v), b = boxOf(v.rings);
+        if (!owner || owner.high >= z - 0.5 || b.maxX < box.minX || b.minX > box.maxX || b.maxY < box.minY || b.minY > box.maxY) return false;
+        return column.some((c) => polygonClipping.intersection(clipPoly(v.rings), clipPoly(c))
+          .some((poly) => affineMask(xyRings(poly), (p) => v.top(p) - cap - 0.015).length > 0));
+      }));
+      if (!stacked.size) return [];
+      const fins = { rings, bottom: () => cap, top: () => streetSurface };
+      return [{ cap, rings, column, box, shafts: new Set([...stacked].map((v) => voidShaft.get(v)!.si)),
+        cutUpper: wallVoidCutter([...shaftVoids.filter((v) => !stacked.has(v)), fins]), cutFins: wallVoidCutter([fins]) }];
+    });
+  });
+  const cutShaftWalls = wallVoidCutter(shaftVoids);
+  const wallBand = (w: WallSeg) => w.profile ?? { bottomA: w.zMin, bottomB: w.zMin, topA: w.zMax, topB: w.zMax };
+  const sliceWall = (w: WallSeg, from: number, to: number): WallSeg => {
+    if (from <= 0 && to >= 1) return w;
+    const p = wallBand(w), at = (a: number, b: number, t: number) => a + (b - a) * t;
+    const s: WallSeg = { ...w, a: lerp(w.a, w.b, from), b: lerp(w.a, w.b, to) };
+    if (w.profile) s.profile = { bottomA: at(p.bottomA, p.bottomB, from), bottomB: at(p.bottomA, p.bottomB, to), topA: at(p.topA, p.topB, from), topB: at(p.topA, p.topB, to) };
+    if (w.surfaceBase) s.surfaceBase = { a: at(w.surfaceBase.a, w.surfaceBase.b, from), b: at(w.surfaceBase.a, w.surfaceBase.b, to) };
+    return s;
+  };
+  // Plan pieces of a wall that reaches above a column's slab underside, split at the column outline.
+  const splitByColumn = (w: WallSeg, c: (typeof stackedColumns)[number]) => {
+    const band = wallBand(w);
+    if (Math.max(band.topA, band.topB) <= c.cap || Math.max(w.a.x, w.b.x) < c.box.minX || Math.min(w.a.x, w.b.x) > c.box.maxX
+      || Math.max(w.a.y, w.b.y) < c.box.minY || Math.min(w.a.y, w.b.y) > c.box.maxY) return null;
+    const d = sub(w.b, w.a), ts = [0, 1];
+    for (const rings of c.column) for (const ring of rings) for (let i = 1; i < ring.length; i++) {
+      const e0 = ring[i - 1]!, e = sub(ring[i]!, e0), den = cross(d, e);
+      if (Math.abs(den) < 1e-12) continue;
+      const o = sub(e0, w.a), t = cross(o, e) / den, u = cross(o, d) / den;
+      if (t > 1e-9 && t < 1 - 1e-9 && u >= 0 && u <= 1) ts.push(t);
+    }
+    ts.sort((a, b) => a - b);
+    const parts: { from: number; to: number; inside: boolean }[] = [];
+    for (let i = 1; i < ts.length; i++) {
+      if (ts[i]! - ts[i - 1]! < 1e-9) continue;
+      const mid = lerp(w.a, w.b, (ts[i - 1]! + ts[i]!) / 2), inside = c.column.some((rings) => pointInRings(mid, rings));
+      const last = parts.at(-1);
+      if (last && last.inside === inside) last.to = ts[i]!;
+      else parts.push({ from: ts[i - 1]!, to: ts[i]!, inside });
+    }
+    return parts.some((part) => part.inside) ? parts.map((part) => ({ wall: sliceWall(w, part.from, part.to), inside: part.inside })) : null;
+  };
+  // Inside a column: below the slab underside every shaft void cuts as before; above it the lower shaft's
+  // voids do not, and the landing itself clears loose fins strictly inside its outline.
+  const cutInColumn = (w: WallSeg, c: (typeof stackedColumns)[number]): WallSeg[] => {
+    const band = wallBand(w);
+    if (Math.max(band.topA, band.topB) <= c.cap) return cutShaftWalls([w]);
+    if (Math.min(band.bottomA, band.bottomB) >= c.cap) return c.cutUpper([w]);
+    const ts = [0, 1];
+    for (const [a, b] of [[band.bottomA, band.bottomB], [band.topA, band.topB]] as const) {
+      if ((a - c.cap) * (b - c.cap) < 0) ts.push((a - c.cap) / (a - b));
+    }
+    ts.sort((a, b) => a - b);
+    const lower: WallSeg[] = [], upper: WallSeg[] = [];
+    for (let i = 1; i < ts.length; i++) {
+      if (ts[i]! - ts[i - 1]! < 1e-9) continue;
+      const s = sliceWall(w, ts[i - 1]!, ts[i]!), q = wallBand(s);
+      const keep = (out: WallSeg[], bottomA: number, bottomB: number, topA: number, topB: number) => {
+        if (topA < bottomA - 1e-9 || topB < bottomB - 1e-9 || Math.max(topA - bottomA, topB - bottomB) <= 1e-9) return;
+        out.push({ ...s, zMin: Math.min(bottomA, bottomB), zMax: Math.max(topA, topB), profile: { bottomA, bottomB, topA, topB } });
+      };
+      keep(lower, q.bottomA, q.bottomB, Math.min(q.topA, c.cap), Math.min(q.topB, c.cap));
+      keep(upper, Math.max(q.bottomA, c.cap), Math.max(q.bottomB, c.cap), q.topA, q.topB);
+    }
+    return [...cutShaftWalls(lower), ...c.cutUpper(upper)];
+  };
+  const cutStacked = (w: WallSeg, from = 0): WallSeg[] => {
+    for (let ci = from; ci < stackedColumns.length; ci++) {
+      const c = stackedColumns[ci]!, parts = splitByColumn(w, c);
+      if (parts) return parts.flatMap((part) => part.inside ? cutInColumn(part.wall, c) : cutStacked(part.wall, ci + 1));
+    }
+    return cutShaftWalls([w]);
+  };
+  // Render-only closures and sheets of a lower shaft get the same treatment inside the landing.
+  const shaftOf = (id: string) => {
+    const m = /^(?:shaft-(?:roof|invert|collar)|street-transition):(\d+):/.exec(id);
+    return m ? Number(m[1]) : undefined;
+  };
+  const stackedFins = (si: number | undefined, wall: WallSeg): WallSeg[] => si === undefined ? [wall]
+    : stackedColumns.reduce((parts, c) => c.shafts.has(si) ? c.cutFins(parts) : parts, [wall]);
+  // Pieces of a wall strictly inside a stacked landing's outline (inner) or not, split where it crosses the
+  // outline. Heights are interpolated (sliceWall), never re-evaluated, so a piece keeps its parent's profile.
+  const strictlyInside = (p: XY, rings: XY[][]) => pointInRings(p, rings) && rings.every((ring) => ring.every((a, i) => {
+    const b = ring[(i + 1) % ring.length]!, e = sub(b, a), t = Math.max(0, Math.min(1, ((p.x - a.x) * e.x + (p.y - a.y) * e.y) / (e.x * e.x + e.y * e.y || 1)));
+    return len(sub(p, lerp(a, b, t))) > 1e-5;
+  }));
+  const byOutline = (w: WallSeg, inner: boolean): WallSeg[] => {
+    const d = sub(w.b, w.a), ts = [0, 1], out: { from: number; to: number }[] = [];
+    for (const c of stackedColumns) for (const ring of c.rings) for (let i = 0; i < ring.length; i++) {
+      const e0 = ring[i]!, e = sub(ring[(i + 1) % ring.length]!, e0), den = cross(d, e);
+      if (Math.abs(den) < 1e-10) continue;
+      const o = sub(e0, w.a), t = cross(o, e) / den, u = cross(o, d) / den;
+      if (t > 1e-8 && t < 1 - 1e-8 && u >= -1e-8 && u <= 1 + 1e-8) ts.push(t);
+    }
+    ts.sort((a, b) => a - b);
+    for (let i = 1; i < ts.length; i++) {
+      if (ts[i]! - ts[i - 1]! < 1e-7) continue;
+      const mid = lerp(w.a, w.b, (ts[i - 1]! + ts[i]!) / 2);
+      if (stackedColumns.some((c) => strictlyInside(mid, c.rings)) !== inner) continue;
+      const last = out.at(-1);
+      if (last && ts[i - 1]! - last.to < 1e-7) last.to = ts[i]!;
+      else out.push({ from: ts[i - 1]!, to: ts[i]! });
+    }
+    return out.map((p) => sliceWall(w, p.from, p.to));
+  };
 
   // A shaft is a continuous open volume. Remove overhead source surfaces only where the
   // shaft volume crosses them; retain existing passage cuts elsewhere. A surface below the
@@ -1158,7 +1451,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
         .map((poly, i) => ({ ...s, spaceId: `${s.spaceId}:shaft${vi}-${i}`, rings: xyRings(poly) })));
     }
     lv.ceilings = ceilings;
-    lv.walls = cutWallsByVoids(lv.walls, shaftVoids);
+    lv.walls = stackedColumns.length ? lv.walls.flatMap((w) => cutStacked(w)) : cutWallsByVoids(lv.walls, shaftVoids);
   }
   trimInteriorRoofs(layout);
 
@@ -1235,7 +1528,15 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
   // occupied volume, including the signs and hangers above the walking band.
   const platformVoids = underground.flatMap((lv) => lv.slabs.filter((s) => s.category === "B029")
     .map((s) => ({ rings: s.rings, bottom: () => lv.z, top: () => lv.ceilingZ })));
-  const joins: Layout["shaftFascias"] = [...shaftEndFaces];
+  // Joins enter the fascia compaction uncut, so every span and its void cut stay as before. A lower shaft's
+  // join that its stacked landing clips (stackedFins) is recorded with its clipped pieces instead.
+  const joins: Layout["shaftFascias"] = [], finned = new Map<Layout["shaftFascias"][number], WallSeg[]>();
+  const addJoin = (f: Layout["shaftFascias"][number], si: number | undefined) => {
+    const parts = stackedFins(si, f.wall);
+    joins.push(f);
+    if (parts.length !== 1 || parts[0] !== f.wall) finned.set(f, parts);
+  };
+  for (const f of shaftEndFaces) addJoin(f, faceShaft.get(f));
   // A patch edge may end inside another finish's footprint, not only on
   // another polygon edge. Join every such height step to the unchanged hull
   // datum so T junctions and overlapping flight/shoulder planes stay closed.
@@ -1277,7 +1578,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
           const xa = soffitHeight(sheet, x), xb = ref(x), ya = soffitHeight(sheet, y), yb = ref(y);
           const wall: WallSeg = { a: x, b: y, side: 1, kind: "wall", zMin: Math.min(xa, xb, ya, yb), zMax: Math.max(xa, xb, ya, yb),
             profile: { bottomA: Math.min(xa, xb), bottomB: Math.min(ya, yb), topA: Math.max(xa, xb), topB: Math.max(ya, yb) } };
-          joins.push({ floorId: sheet.floorId, wall });
+          addJoin({ floorId: sheet.floorId, wall }, shaftOf(sheet.spaceId));
         }
       }
     }
@@ -1317,10 +1618,48 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
   // Union the repeated references before cutting: difference distributes over
   // this union, so the same openings survive without clipping each copy.
   const cutFasciaWalls = wallVoidCutter([...voids, ...platformVoids]);
-  for (const f of compactShaftFascias(joins)) for (const wall of cutFasciaWalls(fasciaSpans(f))) {
+  // A clipped join's plane takes its fascia outside the landing outline from the uncut pass and only the part
+  // strictly inside from a pass over that plane's joins with the clipped pieces. Splitting a span at the outline
+  // would re-evaluate the void cut there and move the fascia top outside the landing. Plane keys as in compactShaftFascias.
+  const planeKey = (u: XY, offset: number) => `${u.x.toFixed(5)},${u.y.toFixed(5)},${offset.toFixed(4)}`;
+  const planeOf = (w: WallSeg) => {
+    const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y, length = stableHypot(dx, dy), sign = (Math.abs(dx) > Math.abs(dy) ? dx : dy) >= 0 ? 1 : -1;
+    const u = { x: dx / length * sign, y: dy / length * sign };
+    return planeKey(u, -w.a.x * u.y + w.a.y * u.x);
+  };
+  const finPlanes = new Set([...finned.keys()].map((f) => planeOf(f.wall)));
+  const finJoins = joins.filter((f) => finPlanes.has(planeOf(f.wall))).flatMap((f) => finned.get(f)?.map((wall) => ({ floorId: f.floorId, wall })) ?? [f]);
+  for (const f of compactShaftFascias(joins)) {
+    const walls = cutFasciaWalls(fasciaSpans(f));
+    for (const wall of finPlanes.has(planeKey(f.polygon!.axis, f.polygon!.offset)) ? walls.flatMap((w) => byOutline(w, false)) : walls) {
+      layout.shaftFascias.push({ floorId: f.floorId, wall });
+    }
+  }
+  for (const f of compactShaftFascias(finJoins)) for (const wall of cutFasciaWalls(fasciaSpans(f)).flatMap((w) => byOutline(w, true))) {
     layout.shaftFascias.push({ floorId: f.floorId, wall });
   }
   layout.shaftFascias = compactShaftFascias(layout.shaftFascias, layout.levels.flatMap((lv) => lv.walls.filter((w) => w.kind !== "trackside" && w.finish !== "fascia")));
+  // A lower shaft's caps and finishes stop at the stacked landing's slab underside inside its outline. The
+  // landing's own slab underside already closes that shaft there. This runs after the closures above, so
+  // the cut adds no fascia of its own; the landing's sleeve stands on that outline.
+  if (stackedColumns.length) {
+    const trimStacked = <T extends Soffit>(sheet: T): T[] => {
+      const si = shaftOf(sheet.spaceId);
+      let pieces = [sheet];
+      for (const c of stackedColumns) {
+        if (si === undefined || !c.shafts.has(si)) continue;
+        pieces = pieces.flatMap((s) => {
+          const masks = affineMask(c.rings, (p) => soffitHeight(s, p) - c.cap - 0.005);
+          if (!masks.some((m) => polygonClipping.intersection(clipPoly(s.rings), clipPoly(m)).length)) return [s];
+          return polygonClipping.difference(clipPoly(s.rings), ...masks.map(clipPoly))
+            .map((poly, i) => ({ ...s, spaceId: `${s.spaceId}:stack${i}`, rings: xyRings(poly) }));
+        });
+      }
+      return pieces;
+    };
+    layout.soffits = layout.soffits.flatMap(trimStacked);
+    layout.shaftFinishes = layout.shaftFinishes.flatMap(trimStacked);
+  }
   if (pitchedRoofs.length) {
     // Clipping snaps flight corners to millimetres. Bound those final corners too,
     // so rounding cannot leave the preview plane below an existing flight roof.

@@ -2,7 +2,7 @@
  "generatedFrom": "gteki/graph.json + gteki/pois.json (verified edges only)",
  "signs": [
   {
-   "id": "sign-c_w-c_w__c_mid",
+   "id": "sign-c_w-c_w__or_n",
    "atNode": "c_w",
    "position": {
     "x": -56.541,
@@ -36,10 +36,10 @@
      "en": "Exit 27"
     },
     {
-     "id": "exit-22",
-     "label": "22",
-     "ja": "22番出口",
-     "en": "Exit 22"
+     "id": "exit-4",
+     "label": "4",
+     "ja": "4番出口",
+     "en": "Exit 4"
     },
     {
      "id": "exit-34",
@@ -88,19 +88,31 @@
        "label": "18",
        "ja": "18番出口",
        "en": "Exit 18"
-      },
-      {
-       "id": "exit-10",
-       "label": "10",
-       "ja": "10番出口",
-       "en": "Exit 10"
       }
      ],
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
+      }
+     ]
+    },
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
       }
      ]
     }
@@ -157,6 +169,24 @@
    "arrow": "up",
    "back": [
     {
+     "arrow": "left",
+     "exits": [
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      },
+      {
+       "id": "exit-20c",
+       "label": "20c",
+       "ja": "20c番出口",
+       "en": "Exit 20c"
+      }
+     ],
+     "gates": []
+    },
+    {
      "arrow": "up",
      "exits": [
       {
@@ -176,24 +206,12 @@
        "label": "27",
        "ja": "27番出口",
        "en": "Exit 27"
-      },
-      {
-       "id": "exit-22",
-       "label": "22",
-       "ja": "22番出口",
-       "en": "Exit 22"
-      },
-      {
-       "id": "exit-34",
-       "label": "34",
-       "ja": "34番出口",
-       "en": "Exit 34"
       }
      ],
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -202,6 +220,123 @@
        "en": "Central 1 Gate"
       }
      ]
+    }
+   ]
+  },
+  {
+   "id": "sign-c_w-n_west__c_w-r",
+   "atNode": "c_w",
+   "position": {
+    "x": -57.987,
+    "y": 84.777,
+    "z": 30.37
+   },
+   "maxWidthM": 6.0,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.6178,
+    "y": -0.7863
+   },
+   "ceilingZ": 30.69,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    },
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c"
+    },
+    {
+     "id": "exit-22",
+     "label": "22",
+     "ja": "22番出口",
+     "en": "Exit 22"
+    },
+    {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
+     "id": "exit-26",
+     "label": "26",
+     "ja": "26番出口",
+     "en": "Exit 26"
+    }
+   ],
+   "gates": [
+    {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "left",
+     "exits": [
+      {
+       "id": "exit-37",
+       "label": "37",
+       "ja": "37番出口",
+       "en": "Exit 37"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-central-gate-1",
+       "ja": "JR 中央1改札",
+       "en": "Central 1 Gate"
+      }
+     ]
+    },
+    {
+     "arrow": "up",
+     "exits": [],
+     "gates": [
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      }
+     ]
+    },
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-13",
+       "label": "13",
+       "ja": "13番出口",
+       "en": "Exit 13"
+      },
+      {
+       "id": "exit-17",
+       "label": "17",
+       "ja": "17番出口",
+       "en": "Exit 17"
+      },
+      {
+       "id": "exit-15",
+       "label": "15",
+       "ja": "15番出口",
+       "en": "Exit 15"
+      },
+      {
+       "id": "exit-18",
+       "label": "18",
+       "ja": "18番出口",
+       "en": "Exit 18"
+      }
+     ],
+     "gates": []
     }
    ]
   },
@@ -222,10 +357,22 @@
    "ceilingZ": 31.428,
    "exits": [
     {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    },
+    {
      "id": "exit-37",
      "label": "37",
      "ja": "37番出口",
      "en": "Exit 37"
+    },
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c"
     },
     {
      "id": "exit-36",
@@ -238,24 +385,12 @@
      "label": "27",
      "ja": "27番出口",
      "en": "Exit 27"
-    },
-    {
-     "id": "exit-22",
-     "label": "22",
-     "ja": "22番出口",
-     "en": "Exit 22"
-    },
-    {
-     "id": "exit-34",
-     "label": "34",
-     "ja": "34番出口",
-     "en": "Exit 34"
     }
    ],
    "gates": [
     {
      "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
+     "ja": "東武東上線 中央改札2",
      "en": "Central Gate 2"
     },
     {
@@ -370,28 +505,28 @@
      "arrow": "up",
      "exits": [
       {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      },
+      {
        "id": "exit-37",
        "label": "37",
        "ja": "37番出口",
        "en": "Exit 37"
       },
       {
-       "id": "exit-36",
-       "label": "36",
-       "ja": "36番出口",
-       "en": "Exit 36"
-      },
-      {
-       "id": "exit-27",
-       "label": "27",
-       "ja": "27番出口",
-       "en": "Exit 27"
+       "id": "exit-20c",
+       "label": "20c",
+       "ja": "20c番出口",
+       "en": "Exit 20c"
       }
      ],
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -501,7 +636,7 @@
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -542,28 +677,28 @@
      "en": "Exit 4"
     },
     {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    },
+    {
      "id": "exit-37",
      "label": "37",
      "ja": "37番出口",
      "en": "Exit 37"
     },
     {
-     "id": "exit-36",
-     "label": "36",
-     "ja": "36番出口",
-     "en": "Exit 36"
-    },
-    {
-     "id": "exit-27",
-     "label": "27",
-     "ja": "27番出口",
-     "en": "Exit 27"
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c"
     }
    ],
    "gates": [
     {
      "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
+     "ja": "東武東上線 中央改札2",
      "en": "Central Gate 2"
     },
     {
@@ -699,7 +834,7 @@
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -715,8 +850,8 @@
    "id": "sign-w_n-w_n__x15",
    "atNode": "w_n",
    "position": {
-    "x": -111.157,
-    "y": 148.544,
+    "x": -114.819,
+    "y": 149.18,
     "z": 30.15
    },
    "maxWidthM": 6.0,
@@ -725,7 +860,7 @@
     "x": 0.7894,
     "y": 0.6139
    },
-   "ceilingZ": 30.42,
+   "ceilingZ": 31.0,
    "exits": [
     {
      "id": "exit-15",
@@ -786,7 +921,7 @@
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -867,7 +1002,7 @@
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -918,7 +1053,7 @@
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -1016,7 +1151,7 @@
    "gates": [
     {
      "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
+     "ja": "東武東上線 中央改札2",
      "en": "Central Gate 2"
     },
     {
@@ -1116,7 +1251,7 @@
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -1169,16 +1304,16 @@
      "en": "Exit 4"
     },
     {
-     "id": "exit-37",
-     "label": "37",
-     "ja": "37番出口",
-     "en": "Exit 37"
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
     }
    ],
    "gates": [
     {
      "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
+     "ja": "東武東上線 中央改札2",
      "en": "Central Gate 2"
     },
     {
@@ -1296,7 +1431,7 @@
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -1359,7 +1494,7 @@
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -1488,7 +1623,7 @@
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -1535,22 +1670,22 @@
      "en": "Exit 18"
     },
     {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    },
+    {
      "id": "exit-37",
      "label": "37",
      "ja": "37番出口",
      "en": "Exit 37"
-    },
-    {
-     "id": "exit-36",
-     "label": "36",
-     "ja": "36番出口",
-     "en": "Exit 36"
     }
    ],
    "gates": [
     {
      "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
+     "ja": "東武東上線 中央改札2",
      "en": "Central Gate 2"
     },
     {
@@ -1680,7 +1815,7 @@
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -1749,7 +1884,7 @@
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -1808,22 +1943,22 @@
      "en": "Exit 18"
     },
     {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    },
+    {
      "id": "exit-37",
      "label": "37",
      "ja": "37番出口",
      "en": "Exit 37"
-    },
-    {
-     "id": "exit-36",
-     "label": "36",
-     "ja": "36番出口",
-     "en": "Exit 36"
     }
    ],
    "gates": [
     {
      "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
+     "ja": "東武東上線 中央改札2",
      "en": "Central Gate 2"
     },
     {
@@ -1944,16 +2079,16 @@
        "en": "Exit 18"
       },
       {
-       "id": "exit-37",
-       "label": "37",
-       "ja": "37番出口",
-       "en": "Exit 37"
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
       }
      ],
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -2076,7 +2211,7 @@
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       },
       {
@@ -2089,18 +2224,18 @@
    ]
   },
   {
-   "id": "sign-sw_h-sp_m__sw_h-r",
+   "id": "sign-sw_h-or_s__sw_h-r",
    "atNode": "sw_h",
    "position": {
-    "x": -111.375,
-    "y": -31.692,
+    "x": -102.962,
+    "y": -36.208,
     "z": 29.85
    },
    "maxWidthM": 6.0,
    "scale": 1.0,
    "facing": {
-    "x": -0.9062,
-    "y": 0.4229
+    "x": -0.9231,
+    "y": 0.3846
    },
    "ceilingZ": 30.17,
    "exits": [
@@ -2142,9 +2277,9 @@
      "en": "South Gate"
     },
     {
-     "id": "jr-central-gate-2",
-     "ja": "JR 中央2改札",
-     "en": "Central 2 Gate"
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2"
     }
    ],
    "arrow": "up",
@@ -2189,18 +2324,7 @@
        "en": "Exit 18"
       }
      ],
-     "gates": [
-      {
-       "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
-       "en": "Central Gate 2"
-      },
-      {
-       "id": "jr-central-gate-1",
-       "ja": "JR 中央1改札",
-       "en": "Central 1 Gate"
-      }
-     ]
+     "gates": []
     }
    ]
   },
@@ -2252,13 +2376,7 @@
        "en": "Exit 15"
       }
      ],
-     "gates": [
-      {
-       "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
-       "en": "Central Gate 2"
-      }
-     ]
+     "gates": []
     },
     {
      "arrow": "right",
@@ -2281,6 +2399,11 @@
        "id": "jr-south-gate",
        "ja": "JR 南改札",
        "en": "South Gate"
+      },
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
       }
      ]
     }
@@ -2340,18 +2463,7 @@
      "en": "Exit 10"
     }
    ],
-   "gates": [
-    {
-     "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
-     "en": "Central Gate 2"
-    },
-    {
-     "id": "jr-central-gate-1",
-     "ja": "JR 中央1改札",
-     "en": "Central 1 Gate"
-    }
-   ],
+   "gates": [],
    "arrow": "up",
    "back": [
     {
@@ -2389,9 +2501,9 @@
        "en": "South Gate"
       },
       {
-       "id": "jr-central-gate-2",
-       "ja": "JR 中央2改札",
-       "en": "Central 2 Gate"
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
       }
      ]
     },
@@ -2456,18 +2568,7 @@
      "en": "Exit 27"
     }
    ],
-   "gates": [
-    {
-     "id": "jr-central-gate-2",
-     "ja": "JR 中央2改札",
-     "en": "Central 2 Gate"
-    },
-    {
-     "id": "jr-central-gate-1",
-     "ja": "JR 中央1改札",
-     "en": "Central 1 Gate"
-    }
-   ],
+   "gates": [],
    "arrow": "up",
    "back": [
     {
@@ -2504,7 +2605,13 @@
        "en": "Exit 18"
       }
      ],
-     "gates": []
+     "gates": [
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      }
+     ]
     },
     {
      "arrow": "right",
@@ -2572,18 +2679,7 @@
        "en": "Exit 36"
       }
      ],
-     "gates": [
-      {
-       "id": "jr-central-gate-2",
-       "ja": "JR 中央2改札",
-       "en": "Central 2 Gate"
-      },
-      {
-       "id": "jr-central-gate-1",
-       "ja": "JR 中央1改札",
-       "en": "Central 1 Gate"
-      }
-     ]
+     "gates": []
     },
     {
      "arrow": "right",
@@ -2595,23 +2691,34 @@
        "en": "Exit 4"
       }
      ],
-     "gates": []
+     "gates": [
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      },
+      {
+       "id": "jr-central-gate-1",
+       "ja": "JR 中央1改札",
+       "en": "Central 1 Gate"
+      }
+     ]
     }
    ]
   },
   {
-   "id": "sign-sp_m-sp_m__sw_h",
+   "id": "sign-sp_m-sp_m__or_s",
    "atNode": "sp_m",
    "position": {
-    "x": -71.983,
-    "y": -39.627,
+    "x": -72.0,
+    "y": -40.0,
     "z": 29.85
    },
    "maxWidthM": 6.0,
    "scale": 1.0,
    "facing": {
-    "x": 0.9956,
-    "y": -0.0933
+    "x": 1.0,
+    "y": -0.0
    },
    "ceilingZ": 30.17,
    "exits": [
@@ -2646,7 +2753,18 @@
      "en": "Exit 18"
     }
    ],
-   "gates": [],
+   "gates": [
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2"
+    },
+    {
+     "id": "jr-central-gate-1",
+     "ja": "JR 中央1改札",
+     "en": "Central 1 Gate"
+    }
+   ],
    "arrow": "up",
    "back": [
     {
@@ -2694,29 +2812,23 @@
        "en": "Exit 27"
       }
      ],
-     "gates": [
-      {
-       "id": "jr-central-gate-2",
-       "ja": "JR 中央2改札",
-       "en": "Central 2 Gate"
-      }
-     ]
+     "gates": []
     }
    ]
   },
   {
-   "id": "sign-c_mid-c_w__c_mid-r",
+   "id": "sign-c_mid-or_n__c_mid-r",
    "atNode": "c_mid",
    "position": {
-    "x": -27.64,
-    "y": 73.793,
+    "x": -26.344,
+    "y": 73.073,
     "z": 30.18
    },
-   "maxWidthM": 4.87,
+   "maxWidthM": 4.78,
    "scale": 1.0,
    "facing": {
-    "x": 0.9138,
-    "y": -0.4061
+    "x": 0.7682,
+    "y": -0.6402
    },
    "ceilingZ": 30.5,
    "exits": [
@@ -2745,17 +2857,22 @@
      "en": "Exit 18"
     },
     {
-     "id": "exit-10",
-     "label": "10",
-     "ja": "10番出口",
-     "en": "Exit 10"
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
     }
    ],
    "gates": [
     {
      "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
+     "ja": "東武東上線 中央改札2",
      "en": "Central Gate 2"
+    },
+    {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
     }
    ],
    "arrow": "up",
@@ -2796,20 +2913,14 @@
      ],
      "gates": [
       {
-       "id": "jr-central-gate-2",
-       "ja": "JR 中央2改札",
-       "en": "Central 2 Gate"
-      }
-     ]
-    },
-    {
-     "arrow": "right",
-     "exits": [],
-     "gates": [
-      {
        "id": "jr-central-gate-1",
        "ja": "JR 中央1改札",
        "en": "Central 1 Gate"
+      },
+      {
+       "id": "jr-central-gate-2",
+       "ja": "JR 中央2改札",
+       "en": "Central 2 Gate"
       }
      ]
     }
@@ -2867,11 +2978,6 @@
      "id": "jr-central-gate-2",
      "ja": "JR 中央2改札",
      "en": "Central 2 Gate"
-    },
-    {
-     "id": "jr-south-gate",
-     "ja": "JR 南改札",
-     "en": "South Gate"
     }
    ],
    "arrow": "up",
@@ -2915,16 +3021,16 @@
        "en": "Exit 18"
       },
       {
-       "id": "exit-10",
-       "label": "10",
-       "ja": "10番出口",
-       "en": "Exit 10"
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
       }
      ],
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       }
      ]
@@ -2957,7 +3063,7 @@
    "arrow": "up",
    "back": [
     {
-     "arrow": "left",
+     "arrow": "up",
      "exits": [
       {
        "id": "exit-13",
@@ -2975,7 +3081,7 @@
      "gates": [
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       }
      ]
@@ -3085,7 +3191,7 @@
       },
       {
        "id": "tobu-central-gate-2",
-       "ja": "東武東上線 中央2改札",
+       "ja": "東武東上線 中央改札2",
        "en": "Central Gate 2"
       }
      ]
@@ -3133,10 +3239,10 @@
      "en": "Exit 18"
     },
     {
-     "id": "exit-10",
-     "label": "10",
-     "ja": "10番出口",
-     "en": "Exit 10"
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
     }
    ],
    "gates": [
@@ -3147,7 +3253,7 @@
     },
     {
      "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
+     "ja": "東武東上線 中央改札2",
      "en": "Central Gate 2"
     }
    ],
@@ -3198,13 +3304,7 @@
        "en": "Exit 34"
       }
      ],
-     "gates": [
-      {
-       "id": "jr-south-gate",
-       "ja": "JR 南改札",
-       "en": "South Gate"
-      }
-     ]
+     "gates": []
     }
    ]
   },
@@ -3255,13 +3355,7 @@
      "en": "Exit 34"
     }
    ],
-   "gates": [
-    {
-     "id": "jr-south-gate",
-     "ja": "JR 南改札",
-     "en": "South Gate"
-    }
-   ],
+   "gates": [],
    "arrow": "up",
    "back": [
     {
@@ -3292,10 +3386,10 @@
        "en": "Exit 18"
       },
       {
-       "id": "exit-10",
-       "label": "10",
-       "ja": "10番出口",
-       "en": "Exit 10"
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
       }
      ],
      "gates": [
@@ -3360,10 +3454,10 @@
      "en": "Exit 18"
     },
     {
-     "id": "exit-10",
-     "label": "10",
-     "ja": "10番出口",
-     "en": "Exit 10"
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
     }
    ],
    "gates": [
@@ -3508,10 +3602,10 @@
        "en": "Exit 18"
       },
       {
-       "id": "exit-10",
-       "label": "10",
-       "ja": "10番出口",
-       "en": "Exit 10"
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
       }
      ],
      "gates": [
@@ -3618,7 +3712,13 @@
        "en": "Exit 34"
       }
      ],
-     "gates": []
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      }
+     ]
     },
     {
      "arrow": "right",
@@ -3687,7 +3787,13 @@
      "en": "Exit 35"
     }
    ],
-   "gates": [],
+   "gates": [
+    {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    }
+   ],
    "arrow": "up",
    "back": [
     {
@@ -4223,7 +4329,13 @@
        "en": "Exit 22"
       }
      ],
-     "gates": []
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      }
+     ]
     },
     {
      "arrow": "right",
@@ -4340,6 +4452,12 @@
        "en": "Exit 22"
       },
       {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
        "id": "exit-26",
        "label": "26",
        "ja": "26番出口",
@@ -4350,12 +4468,6 @@
        "label": "28",
        "ja": "28番出口",
        "en": "Exit 28"
-      },
-      {
-       "id": "exit-33",
-       "label": "33",
-       "ja": "33番出口",
-       "en": "Exit 33"
       }
      ],
      "gates": []
@@ -4385,6 +4497,12 @@
      "en": "Exit 22"
     },
     {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
      "id": "exit-26",
      "label": "26",
      "ja": "26番出口",
@@ -4401,15 +4519,15 @@
      "label": "33",
      "ja": "33番出口",
      "en": "Exit 33"
-    },
-    {
-     "id": "exit-32",
-     "label": "32",
-     "ja": "32番出口",
-     "en": "Exit 32"
     }
    ],
-   "gates": [],
+   "gates": [
+    {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    }
+   ],
    "arrow": "up",
    "back": [
     {
@@ -4496,6 +4614,12 @@
      "en": "Exit 22"
     },
     {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
      "id": "exit-26",
      "label": "26",
      "ja": "26番出口",
@@ -4506,12 +4630,6 @@
      "label": "28",
      "ja": "28番出口",
      "en": "Exit 28"
-    },
-    {
-     "id": "exit-33",
-     "label": "33",
-     "ja": "33番出口",
-     "en": "Exit 33"
     }
    ],
    "gates": [
@@ -4731,16 +4849,16 @@
        "en": "Exit 22"
       },
       {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
        "id": "exit-26",
        "label": "26",
        "ja": "26番出口",
        "en": "Exit 26"
-      },
-      {
-       "id": "exit-28",
-       "label": "28",
-       "ja": "28番出口",
-       "en": "Exit 28"
       }
      ],
      "gates": [
@@ -4793,16 +4911,16 @@
      "en": "Exit 22"
     },
     {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
      "id": "exit-26",
      "label": "26",
      "ja": "26番出口",
      "en": "Exit 26"
-    },
-    {
-     "id": "exit-28",
-     "label": "28",
-     "ja": "28番出口",
-     "en": "Exit 28"
     }
    ],
    "gates": [
@@ -4929,10 +5047,10 @@
        "en": "Exit 22"
       },
       {
-       "id": "exit-26",
-       "label": "26",
-       "ja": "26番出口",
-       "en": "Exit 26"
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
       }
      ],
      "gates": [
@@ -5084,10 +5202,10 @@
      "en": "Exit 22"
     },
     {
-     "id": "exit-26",
-     "label": "26",
-     "ja": "26番出口",
-     "en": "Exit 26"
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
     }
    ],
    "gates": [
@@ -6359,6 +6477,12 @@
        "en": "Exit 22"
       },
       {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
        "id": "exit-26",
        "label": "26",
        "ja": "26番出口",
@@ -6375,15 +6499,20 @@
        "label": "33",
        "ja": "33番出口",
        "en": "Exit 33"
-      },
-      {
-       "id": "exit-32",
-       "label": "32",
-       "ja": "32番出口",
-       "en": "Exit 32"
       }
      ],
-     "gates": []
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      }
+     ]
     }
    ]
   },
@@ -6410,6 +6539,12 @@
      "en": "Exit 22"
     },
     {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
      "id": "exit-26",
      "label": "26",
      "ja": "26番出口",
@@ -6426,12 +6561,6 @@
      "label": "33",
      "ja": "33番出口",
      "en": "Exit 33"
-    },
-    {
-     "id": "exit-32",
-     "label": "32",
-     "ja": "32番出口",
-     "en": "Exit 32"
     }
    ],
    "gates": [],
@@ -6457,18 +6586,141 @@
        "label": "27",
        "ja": "27番出口",
        "en": "Exit 27"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-central-gate-2",
+       "ja": "JR 中央2改札",
+       "en": "Central 2 Gate"
+      }
+     ]
+    },
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
       },
       {
-       "id": "exit-34",
-       "label": "34",
-       "ja": "34番出口",
-       "en": "Exit 34"
+       "id": "exit-20c",
+       "label": "20c",
+       "ja": "20c番出口",
+       "en": "Exit 20c"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-n_h-n_h__n_top",
+   "atNode": "n_h",
+   "position": {
+    "x": 66.29,
+    "y": 117.177,
+    "z": 30.921
+   },
+   "maxWidthM": 5.47,
+   "scale": 1.0,
+   "facing": {
+    "x": 0.229,
+    "y": -0.9734
+   },
+   "ceilingZ": 31.241,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    },
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c"
+    },
+    {
+     "id": "exit-13",
+     "label": "13",
+     "ja": "13番出口",
+     "en": "Exit 13"
+    },
+    {
+     "id": "exit-17",
+     "label": "17",
+     "ja": "17番出口",
+     "en": "Exit 17"
+    },
+    {
+     "id": "exit-15",
+     "label": "15",
+     "ja": "15番出口",
+     "en": "Exit 15"
+    }
+   ],
+   "gates": [
+    {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    },
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "left",
+     "exits": [
+      {
+       "id": "exit-22",
+       "label": "22",
+       "ja": "22番出口",
+       "en": "Exit 22"
       },
       {
-       "id": "exit-35",
-       "label": "35",
-       "ja": "35番出口",
-       "en": "Exit 35"
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
+       "id": "exit-26",
+       "label": "26",
+       "ja": "26番出口",
+       "en": "Exit 26"
+      },
+      {
+       "id": "exit-28",
+       "label": "28",
+       "ja": "28番出口",
+       "en": "Exit 28"
+      }
+     ],
+     "gates": []
+    },
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-36",
+       "label": "36",
+       "ja": "36番出口",
+       "en": "Exit 36"
       }
      ],
      "gates": [
@@ -6521,28 +6773,28 @@
      "en": "Exit 27"
     },
     {
-     "id": "exit-34",
-     "label": "34",
-     "ja": "34番出口",
-     "en": "Exit 34"
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
     },
     {
-     "id": "exit-35",
-     "label": "35",
-     "ja": "35番出口",
-     "en": "Exit 35"
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c"
     }
    ],
    "gates": [
     {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    },
+    {
      "id": "jr-central-gate-2",
      "ja": "JR 中央2改札",
      "en": "Central 2 Gate"
-    },
-    {
-     "id": "jr-central-gate-1",
-     "ja": "JR 中央1改札",
-     "en": "Central 1 Gate"
     }
    ],
    "arrow": "up",
@@ -6563,6 +6815,12 @@
      "arrow": "right",
      "exits": [
       {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
        "id": "exit-26",
        "label": "26",
        "ja": "26番出口",
@@ -6579,12 +6837,6 @@
        "label": "33",
        "ja": "33番出口",
        "en": "Exit 33"
-      },
-      {
-       "id": "exit-32",
-       "label": "32",
-       "ja": "32番出口",
-       "en": "Exit 32"
       }
      ],
      "gates": []
@@ -6607,6 +6859,12 @@
    },
    "ceilingZ": 31.5,
    "exits": [
+    {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
     {
      "id": "exit-26",
      "label": "26",
@@ -6657,22 +6915,22 @@
        "en": "Exit 27"
       },
       {
-       "id": "exit-34",
-       "label": "34",
-       "ja": "34番出口",
-       "en": "Exit 34"
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
       }
      ],
      "gates": [
       {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
        "id": "jr-central-gate-2",
        "ja": "JR 中央2改札",
        "en": "Central 2 Gate"
-      },
-      {
-       "id": "jr-central-gate-1",
-       "ja": "JR 中央1改札",
-       "en": "Central 1 Gate"
       }
      ]
     },
@@ -6720,6 +6978,12 @@
      "arrow": "left",
      "exits": [
       {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
        "id": "exit-26",
        "label": "26",
        "ja": "26番出口",
@@ -6736,12 +7000,6 @@
        "label": "33",
        "ja": "33番出口",
        "en": "Exit 33"
-      },
-      {
-       "id": "exit-32",
-       "label": "32",
-       "ja": "32番出口",
-       "en": "Exit 32"
       }
      ],
      "gates": []
@@ -6758,14 +7016,14 @@
      ],
      "gates": [
       {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
        "id": "jr-central-gate-2",
        "ja": "JR 中央2改札",
        "en": "Central 2 Gate"
-      },
-      {
-       "id": "jr-central-gate-1",
-       "ja": "JR 中央1改札",
-       "en": "Central 1 Gate"
       }
      ]
     }
@@ -6812,22 +7070,22 @@
      "en": "Exit 27"
     },
     {
-     "id": "exit-34",
-     "label": "34",
-     "ja": "34番出口",
-     "en": "Exit 34"
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
     }
    ],
    "gates": [
     {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    },
+    {
      "id": "jr-central-gate-2",
      "ja": "JR 中央2改札",
      "en": "Central 2 Gate"
-    },
-    {
-     "id": "jr-central-gate-1",
-     "ja": "JR 中央1改札",
-     "en": "Central 1 Gate"
     }
    ],
    "arrow": "up",
@@ -6835,6 +7093,12 @@
     {
      "arrow": "up",
      "exits": [
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
       {
        "id": "exit-26",
        "label": "26",
@@ -6880,6 +7144,12 @@
    },
    "ceilingZ": 31.5,
    "exits": [
+    {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
     {
      "id": "exit-26",
      "label": "26",
@@ -6936,22 +7206,22 @@
        "en": "Exit 27"
       },
       {
-       "id": "exit-34",
-       "label": "34",
-       "ja": "34番出口",
-       "en": "Exit 34"
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
       }
      ],
      "gates": [
       {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
        "id": "jr-central-gate-2",
        "ja": "JR 中央2改札",
        "en": "Central 2 Gate"
-      },
-      {
-       "id": "jr-central-gate-1",
-       "ja": "JR 中央1改札",
-       "en": "Central 1 Gate"
       }
      ]
     }
@@ -6998,26 +7268,38 @@
      "en": "Exit 27"
     },
     {
-     "id": "exit-34",
-     "label": "34",
-     "ja": "34番出口",
-     "en": "Exit 34"
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
     }
    ],
    "gates": [
     {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    },
+    {
      "id": "jr-central-gate-2",
      "ja": "JR 中央2改札",
      "en": "Central 2 Gate"
-    },
-    {
-     "id": "jr-central-gate-1",
-     "ja": "JR 中央1改札",
-     "en": "Central 1 Gate"
     }
    ],
    "arrow": "up",
    "back": [
+    {
+     "arrow": "left",
+     "exits": [
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      }
+     ],
+     "gates": []
+    },
     {
      "arrow": "up",
      "exits": [
@@ -7090,26 +7372,32 @@
        "label": "22",
        "ja": "22番出口",
        "en": "Exit 22"
-      },
-      {
-       "id": "exit-36",
-       "label": "36",
-       "ja": "36番出口",
-       "en": "Exit 36"
       }
      ],
      "gates": [
       {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
        "id": "jr-central-gate-2",
        "ja": "JR 中央2改札",
        "en": "Central 2 Gate"
-      },
-      {
-       "id": "jr-central-gate-1",
-       "ja": "JR 中央1改札",
-       "en": "Central 1 Gate"
       }
      ]
+    },
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      }
+     ],
+     "gates": []
     },
     {
      "arrow": "right",
@@ -7207,24 +7495,117 @@
        "label": "37",
        "ja": "37番出口",
        "en": "Exit 37"
-      },
-      {
-       "id": "exit-27",
-       "label": "27",
-       "ja": "27番出口",
-       "en": "Exit 27"
       }
      ],
      "gates": [
       {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
        "id": "jr-central-gate-2",
        "ja": "JR 中央2改札",
        "en": "Central 2 Gate"
+      }
+     ]
+    },
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      }
+     ],
+     "gates": []
+    }
+   ]
+  },
+  {
+   "id": "sign-ne_j-ne_j__x25",
+   "atNode": "ne_j",
+   "position": {
+    "x": 108.5,
+    "y": 111.0,
+    "z": 28.73
+   },
+   "maxWidthM": 5.77,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.0,
+    "y": -1.0
+   },
+   "ceilingZ": 29.286,
+   "exits": [
+    {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    }
+   ],
+   "gates": [],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "left",
+     "exits": [
+      {
+       "id": "exit-28",
+       "label": "28",
+       "ja": "28番出口",
+       "en": "Exit 28"
       },
       {
-       "id": "jr-central-gate-1",
-       "ja": "JR 中央1改札",
-       "en": "Central 1 Gate"
+       "id": "exit-33",
+       "label": "33",
+       "ja": "33番出口",
+       "en": "Exit 33"
+      },
+      {
+       "id": "exit-32",
+       "label": "32",
+       "ja": "32番出口",
+       "en": "Exit 32"
+      }
+     ],
+     "gates": []
+    },
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-26",
+       "label": "26",
+       "ja": "26番出口",
+       "en": "Exit 26"
+      }
+     ],
+     "gates": []
+    },
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-22",
+       "label": "22",
+       "ja": "22番出口",
+       "en": "Exit 22"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
+       "id": "jr-central-gate-2",
+       "ja": "JR 中央2改札",
+       "en": "Central 2 Gate"
       }
      ]
     }
@@ -7246,6 +7627,12 @@
    },
    "ceilingZ": 29.23,
    "exits": [
+    {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
     {
      "id": "exit-26",
      "label": "26",
@@ -7269,24 +7656,18 @@
      "label": "37",
      "ja": "37番出口",
      "en": "Exit 37"
-    },
-    {
-     "id": "exit-27",
-     "label": "27",
-     "ja": "27番出口",
-     "en": "Exit 27"
     }
    ],
    "gates": [
     {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    },
+    {
      "id": "jr-central-gate-2",
      "ja": "JR 中央2改札",
      "en": "Central 2 Gate"
-    },
-    {
-     "id": "jr-central-gate-1",
-     "ja": "JR 中央1改札",
-     "en": "Central 1 Gate"
     }
    ],
    "arrow": "up",
@@ -7353,6 +7734,12 @@
      "arrow": "left",
      "exits": [
       {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
        "id": "exit-26",
        "label": "26",
        "ja": "26番出口",
@@ -7363,24 +7750,18 @@
        "label": "22",
        "ja": "22番出口",
        "en": "Exit 22"
-      },
-      {
-       "id": "exit-36",
-       "label": "36",
-       "ja": "36番出口",
-       "en": "Exit 36"
       }
      ],
      "gates": [
       {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
        "id": "jr-central-gate-2",
        "ja": "JR 中央2改札",
        "en": "Central 2 Gate"
-      },
-      {
-       "id": "jr-central-gate-1",
-       "ja": "JR 中央1改札",
-       "en": "Central 1 Gate"
       }
      ]
     },
@@ -7452,6 +7833,12 @@
      "arrow": "up",
      "exits": [
       {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
        "id": "exit-26",
        "label": "26",
        "ja": "26番出口",
@@ -7468,24 +7855,18 @@
        "label": "36",
        "ja": "36番出口",
        "en": "Exit 36"
-      },
-      {
-       "id": "exit-37",
-       "label": "37",
-       "ja": "37番出口",
-       "en": "Exit 37"
       }
      ],
      "gates": [
       {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
        "id": "jr-central-gate-2",
        "ja": "JR 中央2改札",
        "en": "Central 2 Gate"
-      },
-      {
-       "id": "jr-central-gate-1",
-       "ja": "JR 中央1改札",
-       "en": "Central 1 Gate"
       }
      ]
     }
@@ -7514,6 +7895,12 @@
      "en": "Exit 28"
     },
     {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
      "id": "exit-26",
      "label": "26",
      "ja": "26番出口",
@@ -7530,24 +7917,18 @@
      "label": "36",
      "ja": "36番出口",
      "en": "Exit 36"
-    },
-    {
-     "id": "exit-37",
-     "label": "37",
-     "ja": "37番出口",
-     "en": "Exit 37"
     }
    ],
    "gates": [
     {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    },
+    {
      "id": "jr-central-gate-2",
      "ja": "JR 中央2改札",
      "en": "Central 2 Gate"
-    },
-    {
-     "id": "jr-central-gate-1",
-     "ja": "JR 中央1改札",
-     "en": "Central 1 Gate"
     }
    ],
    "arrow": "up",
@@ -7626,6 +8007,12 @@
        "en": "Exit 28"
       },
       {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
        "id": "exit-26",
        "label": "26",
        "ja": "26番出口",
@@ -7636,24 +8023,18 @@
        "label": "22",
        "ja": "22番出口",
        "en": "Exit 22"
-      },
-      {
-       "id": "exit-36",
-       "label": "36",
-       "ja": "36番出口",
-       "en": "Exit 36"
       }
      ],
      "gates": [
       {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
        "id": "jr-central-gate-2",
        "ja": "JR 中央2改札",
        "en": "Central 2 Gate"
-      },
-      {
-       "id": "jr-central-gate-1",
-       "ja": "JR 中央1改札",
-       "en": "Central 1 Gate"
       }
      ]
     }
@@ -7695,6 +8076,12 @@
        "en": "Exit 28"
       },
       {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
        "id": "exit-26",
        "label": "26",
        "ja": "26番出口",
@@ -7705,24 +8092,18 @@
        "label": "22",
        "ja": "22番出口",
        "en": "Exit 22"
-      },
-      {
-       "id": "exit-36",
-       "label": "36",
-       "ja": "36番出口",
-       "en": "Exit 36"
       }
      ],
      "gates": [
       {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
        "id": "jr-central-gate-2",
        "ja": "JR 中央2改札",
        "en": "Central 2 Gate"
-      },
-      {
-       "id": "jr-central-gate-1",
-       "ja": "JR 中央1改札",
-       "en": "Central 1 Gate"
       }
      ]
     },
@@ -7769,6 +8150,12 @@
      "en": "Exit 28"
     },
     {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
      "id": "exit-26",
      "label": "26",
      "ja": "26番出口",
@@ -7779,24 +8166,18 @@
      "label": "22",
      "ja": "22番出口",
      "en": "Exit 22"
-    },
-    {
-     "id": "exit-36",
-     "label": "36",
-     "ja": "36番出口",
-     "en": "Exit 36"
     }
    ],
    "gates": [
     {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    },
+    {
      "id": "jr-central-gate-2",
      "ja": "JR 中央2改札",
      "en": "Central 2 Gate"
-    },
-    {
-     "id": "jr-central-gate-1",
-     "ja": "JR 中央1改札",
-     "en": "Central 1 Gate"
     }
    ],
    "arrow": "up",
@@ -7857,6 +8238,12 @@
        "en": "Exit 28"
       },
       {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
        "id": "exit-26",
        "label": "26",
        "ja": "26番出口",
@@ -7867,24 +8254,18 @@
        "label": "22",
        "ja": "22番出口",
        "en": "Exit 22"
-      },
-      {
-       "id": "exit-36",
-       "label": "36",
-       "ja": "36番出口",
-       "en": "Exit 36"
       }
      ],
      "gates": [
       {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
        "id": "jr-central-gate-2",
        "ja": "JR 中央2改札",
        "en": "Central 2 Gate"
-      },
-      {
-       "id": "jr-central-gate-1",
-       "ja": "JR 中央1改札",
-       "en": "Central 1 Gate"
       }
      ]
     }
@@ -9962,6 +10343,2771 @@
    ]
   },
   {
+   "id": "sign-n_top-n_h__n_top-r",
+   "atNode": "n_top",
+   "position": {
+    "x": 62.101,
+    "y": 126.944,
+    "z": 30.953
+   },
+   "maxWidthM": 6.0,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.7071,
+    "y": 0.7071
+   },
+   "ceilingZ": 31.273,
+   "exits": [
+    {
+     "id": "exit-22",
+     "label": "22",
+     "ja": "22番出口",
+     "en": "Exit 22"
+    },
+    {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
+     "id": "exit-26",
+     "label": "26",
+     "ja": "26番出口",
+     "en": "Exit 26"
+    },
+    {
+     "id": "exit-28",
+     "label": "28",
+     "ja": "28番出口",
+     "en": "Exit 28"
+    },
+    {
+     "id": "exit-36",
+     "label": "36",
+     "ja": "36番出口",
+     "en": "Exit 36"
+    }
+   ],
+   "gates": [
+    {
+     "id": "jr-central-gate-2",
+     "ja": "JR 中央2改札",
+     "en": "Central 2 Gate"
+    },
+    {
+     "id": "jr-central-gate-1",
+     "ja": "JR 中央1改札",
+     "en": "Central 1 Gate"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      },
+      {
+       "id": "exit-20c",
+       "label": "20c",
+       "ja": "20c番出口",
+       "en": "Exit 20c"
+      },
+      {
+       "id": "exit-13",
+       "label": "13",
+       "ja": "13番出口",
+       "en": "Exit 13"
+      },
+      {
+       "id": "exit-17",
+       "label": "17",
+       "ja": "17番出口",
+       "en": "Exit 17"
+      },
+      {
+       "id": "exit-15",
+       "label": "15",
+       "ja": "15番出口",
+       "en": "Exit 15"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-n_top-n_top__n_low",
+   "atNode": "n_top",
+   "position": {
+    "x": 54.924,
+    "y": 129.257,
+    "z": 30.396
+   },
+   "maxWidthM": 6.0,
+   "scale": 0.629,
+   "facing": {
+    "x": 0.8321,
+    "y": -0.5547
+   },
+   "ceilingZ": 30.567,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    },
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c"
+    },
+    {
+     "id": "exit-13",
+     "label": "13",
+     "ja": "13番出口",
+     "en": "Exit 13"
+    },
+    {
+     "id": "exit-17",
+     "label": "17",
+     "ja": "17番出口",
+     "en": "Exit 17"
+    },
+    {
+     "id": "exit-15",
+     "label": "15",
+     "ja": "15番出口",
+     "en": "Exit 15"
+    }
+   ],
+   "gates": [
+    {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    },
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-22",
+       "label": "22",
+       "ja": "22番出口",
+       "en": "Exit 22"
+      },
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
+       "id": "exit-26",
+       "label": "26",
+       "ja": "26番出口",
+       "en": "Exit 26"
+      },
+      {
+       "id": "exit-28",
+       "label": "28",
+       "ja": "28番出口",
+       "en": "Exit 28"
+      },
+      {
+       "id": "exit-36",
+       "label": "36",
+       "ja": "36番出口",
+       "en": "Exit 36"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-central-gate-2",
+       "ja": "JR 中央2改札",
+       "en": "Central 2 Gate"
+      },
+      {
+       "id": "jr-central-gate-1",
+       "ja": "JR 中央1改札",
+       "en": "Central 1 Gate"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-n_low-n_top__n_low-r",
+   "atNode": "n_low",
+   "position": {
+    "x": 55.413,
+    "y": 131.129,
+    "z": 30.234
+   },
+   "maxWidthM": 4.36,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.8321,
+    "y": 0.5547
+   },
+   "ceilingZ": 30.553,
+   "exits": [
+    {
+     "id": "exit-22",
+     "label": "22",
+     "ja": "22番出口",
+     "en": "Exit 22"
+    },
+    {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
+     "id": "exit-26",
+     "label": "26",
+     "ja": "26番出口",
+     "en": "Exit 26"
+    },
+    {
+     "id": "exit-28",
+     "label": "28",
+     "ja": "28番出口",
+     "en": "Exit 28"
+    },
+    {
+     "id": "exit-36",
+     "label": "36",
+     "ja": "36番出口",
+     "en": "Exit 36"
+    }
+   ],
+   "gates": [
+    {
+     "id": "jr-central-gate-2",
+     "ja": "JR 中央2改札",
+     "en": "Central 2 Gate"
+    },
+    {
+     "id": "jr-central-gate-1",
+     "ja": "JR 中央1改札",
+     "en": "Central 1 Gate"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      },
+      {
+       "id": "exit-20c",
+       "label": "20c",
+       "ja": "20c番出口",
+       "en": "Exit 20c"
+      },
+      {
+       "id": "exit-13",
+       "label": "13",
+       "ja": "13番出口",
+       "en": "Exit 13"
+      },
+      {
+       "id": "exit-17",
+       "label": "17",
+       "ja": "17番出口",
+       "en": "Exit 17"
+      },
+      {
+       "id": "exit-15",
+       "label": "15",
+       "ja": "15番出口",
+       "en": "Exit 15"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-n_low-n_low__n_jr",
+   "atNode": "n_low",
+   "position": {
+    "x": 49.38,
+    "y": 134.513,
+    "z": 29.93
+   },
+   "maxWidthM": 5.74,
+   "scale": 1.0,
+   "facing": {
+    "x": 0.9174,
+    "y": -0.3979
+   },
+   "ceilingZ": 30.25,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    },
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c"
+    },
+    {
+     "id": "exit-13",
+     "label": "13",
+     "ja": "13番出口",
+     "en": "Exit 13"
+    },
+    {
+     "id": "exit-17",
+     "label": "17",
+     "ja": "17番出口",
+     "en": "Exit 17"
+    },
+    {
+     "id": "exit-15",
+     "label": "15",
+     "ja": "15番出口",
+     "en": "Exit 15"
+    }
+   ],
+   "gates": [
+    {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    },
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-22",
+       "label": "22",
+       "ja": "22番出口",
+       "en": "Exit 22"
+      },
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
+       "id": "exit-26",
+       "label": "26",
+       "ja": "26番出口",
+       "en": "Exit 26"
+      },
+      {
+       "id": "exit-28",
+       "label": "28",
+       "ja": "28番出口",
+       "en": "Exit 28"
+      },
+      {
+       "id": "exit-36",
+       "label": "36",
+       "ja": "36番出口",
+       "en": "Exit 36"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-central-gate-2",
+       "ja": "JR 中央2改札",
+       "en": "Central 2 Gate"
+      },
+      {
+       "id": "jr-central-gate-1",
+       "ja": "JR 中央1改札",
+       "en": "Central 1 Gate"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-n_west-n_jr__n_west-r",
+   "atNode": "n_west",
+   "position": {
+    "x": -10.83,
+    "y": 160.197,
+    "z": 30.37
+   },
+   "maxWidthM": 5.2,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.9971,
+    "y": 0.0767
+   },
+   "ceilingZ": 30.69,
+   "exits": [
+    {
+     "id": "exit-22",
+     "label": "22",
+     "ja": "22番出口",
+     "en": "Exit 22"
+    },
+    {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
+     "id": "exit-26",
+     "label": "26",
+     "ja": "26番出口",
+     "en": "Exit 26"
+    },
+    {
+     "id": "exit-28",
+     "label": "28",
+     "ja": "28番出口",
+     "en": "Exit 28"
+    },
+    {
+     "id": "exit-36",
+     "label": "36",
+     "ja": "36番出口",
+     "en": "Exit 36"
+    }
+   ],
+   "gates": [
+    {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "left",
+     "exits": [
+      {
+       "id": "exit-13",
+       "label": "13",
+       "ja": "13番出口",
+       "en": "Exit 13"
+      },
+      {
+       "id": "exit-17",
+       "label": "17",
+       "ja": "17番出口",
+       "en": "Exit 17"
+      },
+      {
+       "id": "exit-15",
+       "label": "15",
+       "ja": "15番出口",
+       "en": "Exit 15"
+      }
+     ],
+     "gates": [
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      },
+      {
+       "id": "jr-central-gate-1",
+       "ja": "JR 中央1改札",
+       "en": "Central 1 Gate"
+      }
+     ]
+    },
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      },
+      {
+       "id": "exit-20c",
+       "label": "20c",
+       "ja": "20c番出口",
+       "en": "Exit 20c"
+      }
+     ],
+     "gates": []
+    }
+   ]
+  },
+  {
+   "id": "sign-n_west-n_west__n_20",
+   "atNode": "n_west",
+   "position": {
+    "x": -16.358,
+    "y": 161.897,
+    "z": 30.37
+   },
+   "maxWidthM": 6.0,
+   "scale": 1.0,
+   "facing": {
+    "x": 0.8638,
+    "y": -0.5039
+   },
+   "ceilingZ": 30.69,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    },
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c"
+    }
+   ],
+   "gates": [],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-22",
+       "label": "22",
+       "ja": "22番出口",
+       "en": "Exit 22"
+      },
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
+       "id": "exit-26",
+       "label": "26",
+       "ja": "26番出口",
+       "en": "Exit 26"
+      },
+      {
+       "id": "exit-28",
+       "label": "28",
+       "ja": "28番出口",
+       "en": "Exit 28"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      }
+     ]
+    },
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-13",
+       "label": "13",
+       "ja": "13番出口",
+       "en": "Exit 13"
+      }
+     ],
+     "gates": [
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-n_west-n_west__c_w",
+   "atNode": "n_west",
+   "position": {
+    "x": -16.106,
+    "y": 154.579,
+    "z": 30.37
+   },
+   "maxWidthM": 6.0,
+   "scale": 1.0,
+   "facing": {
+    "x": 0.4443,
+    "y": 0.8959
+   },
+   "ceilingZ": 30.69,
+   "exits": [
+    {
+     "id": "exit-13",
+     "label": "13",
+     "ja": "13番出口",
+     "en": "Exit 13"
+    },
+    {
+     "id": "exit-17",
+     "label": "17",
+     "ja": "17番出口",
+     "en": "Exit 17"
+    },
+    {
+     "id": "exit-15",
+     "label": "15",
+     "ja": "15番出口",
+     "en": "Exit 15"
+    },
+    {
+     "id": "exit-18",
+     "label": "18",
+     "ja": "18番出口",
+     "en": "Exit 18"
+    },
+    {
+     "id": "exit-10",
+     "label": "10",
+     "ja": "10番出口",
+     "en": "Exit 10"
+    }
+   ],
+   "gates": [
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2"
+    },
+    {
+     "id": "jr-central-gate-1",
+     "ja": "JR 中央1改札",
+     "en": "Central 1 Gate"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "left",
+     "exits": [
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      },
+      {
+       "id": "exit-20c",
+       "label": "20c",
+       "ja": "20c番出口",
+       "en": "Exit 20c"
+      }
+     ],
+     "gates": []
+    },
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-22",
+       "label": "22",
+       "ja": "22番出口",
+       "en": "Exit 22"
+      },
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
+       "id": "exit-26",
+       "label": "26",
+       "ja": "26番出口",
+       "en": "Exit 26"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-n_20-n_west__n_20-r",
+   "atNode": "n_20",
+   "position": {
+    "x": -22.84,
+    "y": 165.158,
+    "z": 30.18
+   },
+   "maxWidthM": 5.13,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.9333,
+    "y": 0.359
+   },
+   "ceilingZ": 30.5,
+   "exits": [
+    {
+     "id": "exit-22",
+     "label": "22",
+     "ja": "22番出口",
+     "en": "Exit 22"
+    },
+    {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
+     "id": "exit-26",
+     "label": "26",
+     "ja": "26番出口",
+     "en": "Exit 26"
+    },
+    {
+     "id": "exit-28",
+     "label": "28",
+     "ja": "28番出口",
+     "en": "Exit 28"
+    },
+    {
+     "id": "exit-13",
+     "label": "13",
+     "ja": "13番出口",
+     "en": "Exit 13"
+    }
+   ],
+   "gates": [
+    {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    },
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      },
+      {
+       "id": "exit-20c",
+       "label": "20c",
+       "ja": "20c番出口",
+       "en": "Exit 20c"
+      }
+     ],
+     "gates": []
+    }
+   ]
+  },
+  {
+   "id": "sign-n_20-n_20__n_20a",
+   "atNode": "n_20",
+   "position": {
+    "x": -29.408,
+    "y": 166.746,
+    "z": 30.18
+   },
+   "maxWidthM": 6.0,
+   "scale": 1.0,
+   "facing": {
+    "x": 0.727,
+    "y": -0.6866
+   },
+   "ceilingZ": 30.5,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    },
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c"
+    }
+   ],
+   "gates": [],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-22",
+       "label": "22",
+       "ja": "22番出口",
+       "en": "Exit 22"
+      },
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
+       "id": "exit-26",
+       "label": "26",
+       "ja": "26番出口",
+       "en": "Exit 26"
+      },
+      {
+       "id": "exit-28",
+       "label": "28",
+       "ja": "28番出口",
+       "en": "Exit 28"
+      },
+      {
+       "id": "exit-13",
+       "label": "13",
+       "ja": "13番出口",
+       "en": "Exit 13"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-n_20a-n_20__n_20a-r",
+   "atNode": "n_20a",
+   "position": {
+    "x": -32.592,
+    "y": 169.754,
+    "z": 30.18
+   },
+   "maxWidthM": 6.0,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.727,
+    "y": 0.6866
+   },
+   "ceilingZ": 30.5,
+   "exits": [
+    {
+     "id": "exit-22",
+     "label": "22",
+     "ja": "22番出口",
+     "en": "Exit 22"
+    },
+    {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
+     "id": "exit-26",
+     "label": "26",
+     "ja": "26番出口",
+     "en": "Exit 26"
+    },
+    {
+     "id": "exit-28",
+     "label": "28",
+     "ja": "28番出口",
+     "en": "Exit 28"
+    },
+    {
+     "id": "exit-13",
+     "label": "13",
+     "ja": "13番出口",
+     "en": "Exit 13"
+    }
+   ],
+   "gates": [
+    {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    },
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-20c",
+       "label": "20c",
+       "ja": "20c番出口",
+       "en": "Exit 20c"
+      }
+     ],
+     "gates": []
+    },
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      }
+     ],
+     "gates": []
+    }
+   ]
+  },
+  {
+   "id": "sign-n_20a-n_20a__x20a",
+   "atNode": "n_20a",
+   "position": {
+    "x": -34.312,
+    "y": 176.323,
+    "z": 31.22
+   },
+   "maxWidthM": 3.58,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.4657,
+    "y": -0.8849
+   },
+   "ceilingZ": 31.515,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    }
+   ],
+   "gates": [],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "left",
+     "exits": [
+      {
+       "id": "exit-22",
+       "label": "22",
+       "ja": "22番出口",
+       "en": "Exit 22"
+      },
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
+       "id": "exit-26",
+       "label": "26",
+       "ja": "26番出口",
+       "en": "Exit 26"
+      },
+      {
+       "id": "exit-28",
+       "label": "28",
+       "ja": "28番出口",
+       "en": "Exit 28"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      }
+     ]
+    },
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-20c",
+       "label": "20c",
+       "ja": "20c番出口",
+       "en": "Exit 20c"
+      }
+     ],
+     "gates": []
+    }
+   ]
+  },
+  {
+   "id": "sign-n_20a-n_20a__n_20c",
+   "atNode": "n_20a",
+   "position": {
+    "x": -40.917,
+    "y": 172.249,
+    "z": 30.14
+   },
+   "maxWidthM": 6.0,
+   "scale": 0.958,
+   "facing": {
+    "x": 0.9389,
+    "y": -0.3443
+   },
+   "ceilingZ": 30.39,
+   "exits": [
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c"
+    }
+   ],
+   "gates": [],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "left",
+     "exits": [
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      }
+     ],
+     "gates": []
+    },
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-22",
+       "label": "22",
+       "ja": "22番出口",
+       "en": "Exit 22"
+      },
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
+       "id": "exit-26",
+       "label": "26",
+       "ja": "26番出口",
+       "en": "Exit 26"
+      },
+      {
+       "id": "exit-28",
+       "label": "28",
+       "ja": "28番出口",
+       "en": "Exit 28"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-n_jr-n_low__n_jr-r",
+   "atNode": "n_jr",
+   "position": {
+    "x": 12.246,
+    "y": 150.116,
+    "z": 29.93
+   },
+   "maxWidthM": 5.07,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.9174,
+    "y": 0.3979
+   },
+   "ceilingZ": 30.25,
+   "exits": [
+    {
+     "id": "exit-22",
+     "label": "22",
+     "ja": "22番出口",
+     "en": "Exit 22"
+    },
+    {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
+     "id": "exit-26",
+     "label": "26",
+     "ja": "26番出口",
+     "en": "Exit 26"
+    },
+    {
+     "id": "exit-28",
+     "label": "28",
+     "ja": "28番出口",
+     "en": "Exit 28"
+    },
+    {
+     "id": "exit-36",
+     "label": "36",
+     "ja": "36番出口",
+     "en": "Exit 36"
+    }
+   ],
+   "gates": [],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "left",
+     "exits": [],
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      }
+     ]
+    },
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      },
+      {
+       "id": "exit-20c",
+       "label": "20c",
+       "ja": "20c番出口",
+       "en": "Exit 20c"
+      },
+      {
+       "id": "exit-13",
+       "label": "13",
+       "ja": "13番出口",
+       "en": "Exit 13"
+      },
+      {
+       "id": "exit-17",
+       "label": "17",
+       "ja": "17番出口",
+       "en": "Exit 17"
+      },
+      {
+       "id": "exit-15",
+       "label": "15",
+       "ja": "15番出口",
+       "en": "Exit 15"
+      }
+     ],
+     "gates": [
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-n_jr-n_jr__n_west",
+   "atNode": "n_jr",
+   "position": {
+    "x": 4.415,
+    "y": 151.509,
+    "z": 29.93
+   },
+   "maxWidthM": 6.0,
+   "scale": 1.0,
+   "facing": {
+    "x": 0.8437,
+    "y": -0.5369
+   },
+   "ceilingZ": 30.25,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    },
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c"
+    },
+    {
+     "id": "exit-13",
+     "label": "13",
+     "ja": "13番出口",
+     "en": "Exit 13"
+    },
+    {
+     "id": "exit-17",
+     "label": "17",
+     "ja": "17番出口",
+     "en": "Exit 17"
+    },
+    {
+     "id": "exit-15",
+     "label": "15",
+     "ja": "15番出口",
+     "en": "Exit 15"
+    }
+   ],
+   "gates": [
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2"
+    },
+    {
+     "id": "jr-central-gate-1",
+     "ja": "JR 中央1改札",
+     "en": "Central 1 Gate"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-22",
+       "label": "22",
+       "ja": "22番出口",
+       "en": "Exit 22"
+      },
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
+       "id": "exit-26",
+       "label": "26",
+       "ja": "26番出口",
+       "en": "Exit 26"
+      },
+      {
+       "id": "exit-28",
+       "label": "28",
+       "ja": "28番出口",
+       "en": "Exit 28"
+      },
+      {
+       "id": "exit-36",
+       "label": "36",
+       "ja": "36番出口",
+       "en": "Exit 36"
+      }
+     ],
+     "gates": []
+    },
+    {
+     "arrow": "right",
+     "exits": [],
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-n_jr-g_jr_n__n_jr-r",
+   "atNode": "n_jr",
+   "position": {
+    "x": 7.05,
+    "y": 146.975,
+    "z": 29.93
+   },
+   "maxWidthM": 6.0,
+   "scale": 1.0,
+   "facing": {
+    "x": 0.2169,
+    "y": 0.9762
+   },
+   "ceilingZ": 30.25,
+   "exits": [],
+   "gates": [
+    {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "left",
+     "exits": [
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      },
+      {
+       "id": "exit-20c",
+       "label": "20c",
+       "ja": "20c番出口",
+       "en": "Exit 20c"
+      }
+     ],
+     "gates": [
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      },
+      {
+       "id": "jr-central-gate-1",
+       "ja": "JR 中央1改札",
+       "en": "Central 1 Gate"
+      }
+     ]
+    },
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-22",
+       "label": "22",
+       "ja": "22番出口",
+       "en": "Exit 22"
+      },
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
+       "id": "exit-26",
+       "label": "26",
+       "ja": "26番出口",
+       "en": "Exit 26"
+      }
+     ],
+     "gates": []
+    }
+   ]
+  },
+  {
+   "id": "sign-n_20c-n_20a__n_20c-r",
+   "atNode": "n_20c",
+   "position": {
+    "x": -46.988,
+    "y": 175.959,
+    "z": 30.14
+   },
+   "maxWidthM": 6.0,
+   "scale": 0.958,
+   "facing": {
+    "x": -0.9389,
+    "y": 0.3443
+   },
+   "ceilingZ": 30.39,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    },
+    {
+     "id": "exit-22",
+     "label": "22",
+     "ja": "22番出口",
+     "en": "Exit 22"
+    },
+    {
+     "id": "exit-25",
+     "label": "25",
+     "ja": "25番出口",
+     "en": "Exit 25"
+    },
+    {
+     "id": "exit-26",
+     "label": "26",
+     "ja": "26番出口",
+     "en": "Exit 26"
+    },
+    {
+     "id": "exit-28",
+     "label": "28",
+     "ja": "28番出口",
+     "en": "Exit 28"
+    }
+   ],
+   "gates": [
+    {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    },
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "left",
+     "exits": [
+      {
+       "id": "exit-20c",
+       "label": "20c",
+       "ja": "20c番出口",
+       "en": "Exit 20c"
+      }
+     ],
+     "gates": []
+    }
+   ]
+  },
+  {
+   "id": "sign-n_20c-n_20c__x20cf",
+   "atNode": "n_20c",
+   "position": {
+    "x": -50.152,
+    "y": 175.818,
+    "z": 30.14
+   },
+   "maxWidthM": 4.97,
+   "scale": 0.958,
+   "facing": {
+    "x": 0.5547,
+    "y": 0.8321
+   },
+   "ceilingZ": 30.39,
+   "exits": [
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c"
+    }
+   ],
+   "gates": [],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      },
+      {
+       "id": "exit-22",
+       "label": "22",
+       "ja": "22番出口",
+       "en": "Exit 22"
+      },
+      {
+       "id": "exit-25",
+       "label": "25",
+       "ja": "25番出口",
+       "en": "Exit 25"
+      },
+      {
+       "id": "exit-26",
+       "label": "26",
+       "ja": "26番出口",
+       "en": "Exit 26"
+      },
+      {
+       "id": "exit-28",
+       "label": "28",
+       "ja": "28番出口",
+       "en": "Exit 28"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      },
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-or_s-sp_m__or_s-r",
+   "atNode": "or_s",
+   "position": {
+    "x": -93.422,
+    "y": -39.289,
+    "z": 29.85
+   },
+   "maxWidthM": 6.0,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.8944,
+    "y": 0.4472
+   },
+   "ceilingZ": 30.17,
+   "exits": [
+    {
+     "id": "exit-38",
+     "label": "38",
+     "ja": "38番出口",
+     "en": "Exit 38"
+    },
+    {
+     "id": "exit-37",
+     "label": "37",
+     "ja": "37番出口",
+     "en": "Exit 37"
+    },
+    {
+     "id": "exit-41",
+     "label": "41",
+     "ja": "41番出口",
+     "en": "Exit 41"
+    },
+    {
+     "id": "exit-36",
+     "label": "36",
+     "ja": "36番出口",
+     "en": "Exit 36"
+    },
+    {
+     "id": "exit-27",
+     "label": "27",
+     "ja": "27番出口",
+     "en": "Exit 27"
+    }
+   ],
+   "gates": [
+    {
+     "id": "jr-south-gate",
+     "ja": "JR 南改札",
+     "en": "South Gate"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-4",
+       "label": "4",
+       "ja": "4番出口",
+       "en": "Exit 4"
+      },
+      {
+       "id": "exit-13",
+       "label": "13",
+       "ja": "13番出口",
+       "en": "Exit 13"
+      },
+      {
+       "id": "exit-17",
+       "label": "17",
+       "ja": "17番出口",
+       "en": "Exit 17"
+      },
+      {
+       "id": "exit-15",
+       "label": "15",
+       "ja": "15番出口",
+       "en": "Exit 15"
+      },
+      {
+       "id": "exit-18",
+       "label": "18",
+       "ja": "18番出口",
+       "en": "Exit 18"
+      }
+     ],
+     "gates": []
+    },
+    {
+     "arrow": "right",
+     "exits": [],
+     "gates": [
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      },
+      {
+       "id": "jr-central-gate-1",
+       "ja": "JR 中央1改札",
+       "en": "Central 1 Gate"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-or_s-or_s__sw_h",
+   "atNode": "or_s",
+   "position": {
+    "x": -100.692,
+    "y": -35.962,
+    "z": 29.85
+   },
+   "maxWidthM": 6.0,
+   "scale": 1.0,
+   "facing": {
+    "x": 0.9231,
+    "y": -0.3846
+   },
+   "ceilingZ": 30.17,
+   "exits": [
+    {
+     "id": "exit-4",
+     "label": "4",
+     "ja": "4番出口",
+     "en": "Exit 4"
+    },
+    {
+     "id": "exit-13",
+     "label": "13",
+     "ja": "13番出口",
+     "en": "Exit 13"
+    },
+    {
+     "id": "exit-17",
+     "label": "17",
+     "ja": "17番出口",
+     "en": "Exit 17"
+    },
+    {
+     "id": "exit-15",
+     "label": "15",
+     "ja": "15番出口",
+     "en": "Exit 15"
+    },
+    {
+     "id": "exit-18",
+     "label": "18",
+     "ja": "18番出口",
+     "en": "Exit 18"
+    }
+   ],
+   "gates": [],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "left",
+     "exits": [],
+     "gates": [
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      }
+     ]
+    },
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-38",
+       "label": "38",
+       "ja": "38番出口",
+       "en": "Exit 38"
+      },
+      {
+       "id": "exit-37",
+       "label": "37",
+       "ja": "37番出口",
+       "en": "Exit 37"
+      },
+      {
+       "id": "exit-41",
+       "label": "41",
+       "ja": "41番出口",
+       "en": "Exit 41"
+      },
+      {
+       "id": "exit-36",
+       "label": "36",
+       "ja": "36番出口",
+       "en": "Exit 36"
+      },
+      {
+       "id": "exit-27",
+       "label": "27",
+       "ja": "27番出口",
+       "en": "Exit 27"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-south-gate",
+       "ja": "JR 南改札",
+       "en": "South Gate"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-or_s-or_s__or_n",
+   "atNode": "or_s",
+   "position": {
+    "x": -95.43,
+    "y": -33.821,
+    "z": 29.85
+   },
+   "maxWidthM": 6.0,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.3925,
+    "y": -0.9197
+   },
+   "ceilingZ": 30.17,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    },
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c"
+    }
+   ],
+   "gates": [
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2"
+    },
+    {
+     "id": "jr-central-gate-1",
+     "ja": "JR 中央1改札",
+     "en": "Central 1 Gate"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "left",
+     "exits": [
+      {
+       "id": "exit-38",
+       "label": "38",
+       "ja": "38番出口",
+       "en": "Exit 38"
+      },
+      {
+       "id": "exit-37",
+       "label": "37",
+       "ja": "37番出口",
+       "en": "Exit 37"
+      },
+      {
+       "id": "exit-41",
+       "label": "41",
+       "ja": "41番出口",
+       "en": "Exit 41"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-south-gate",
+       "ja": "JR 南改札",
+       "en": "South Gate"
+      }
+     ]
+    },
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-4",
+       "label": "4",
+       "ja": "4番出口",
+       "en": "Exit 4"
+      },
+      {
+       "id": "exit-13",
+       "label": "13",
+       "ja": "13番出口",
+       "en": "Exit 13"
+      }
+     ],
+     "gates": []
+    }
+   ]
+  },
+  {
+   "id": "sign-or_n-c_w__or_n-r",
+   "atNode": "or_n",
+   "position": {
+    "x": -50.93,
+    "y": 79.526,
+    "z": 30.202
+   },
+   "maxWidthM": 6.0,
+   "scale": 1.0,
+   "facing": {
+    "x": 0.9648,
+    "y": -0.2631
+   },
+   "ceilingZ": 30.522,
+   "exits": [
+    {
+     "id": "exit-13",
+     "label": "13",
+     "ja": "13番出口",
+     "en": "Exit 13"
+    },
+    {
+     "id": "exit-17",
+     "label": "17",
+     "ja": "17番出口",
+     "en": "Exit 17"
+    },
+    {
+     "id": "exit-15",
+     "label": "15",
+     "ja": "15番出口",
+     "en": "Exit 15"
+    },
+    {
+     "id": "exit-18",
+     "label": "18",
+     "ja": "18番出口",
+     "en": "Exit 18"
+    },
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a"
+    }
+   ],
+   "gates": [
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2"
+    },
+    {
+     "id": "jr-north-gate",
+     "ja": "JR 北改札",
+     "en": null
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-37",
+       "label": "37",
+       "ja": "37番出口",
+       "en": "Exit 37"
+      },
+      {
+       "id": "exit-36",
+       "label": "36",
+       "ja": "36番出口",
+       "en": "Exit 36"
+      },
+      {
+       "id": "exit-27",
+       "label": "27",
+       "ja": "27番出口",
+       "en": "Exit 27"
+      },
+      {
+       "id": "exit-22",
+       "label": "22",
+       "ja": "22番出口",
+       "en": "Exit 22"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-central-gate-1",
+       "ja": "JR 中央1改札",
+       "en": "Central 1 Gate"
+      },
+      {
+       "id": "jr-central-gate-2",
+       "ja": "JR 中央2改札",
+       "en": "Central 2 Gate"
+      }
+     ]
+    },
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-4",
+       "label": "4",
+       "ja": "4番出口",
+       "en": "Exit 4"
+      }
+     ],
+     "gates": []
+    }
+   ]
+  },
+  {
+   "id": "sign-or_n-or_n__c_mid",
+   "atNode": "or_n",
+   "position": {
+    "x": -43.312,
+    "y": 77.258,
+    "z": 30.072
+   },
+   "maxWidthM": 6.0,
+   "scale": 0.677,
+   "facing": {
+    "x": -0.9701,
+    "y": 0.2425
+   },
+   "ceilingZ": 30.255,
+   "exits": [
+    {
+     "id": "exit-37",
+     "label": "37",
+     "ja": "37番出口",
+     "en": "Exit 37"
+    },
+    {
+     "id": "exit-36",
+     "label": "36",
+     "ja": "36番出口",
+     "en": "Exit 36"
+    },
+    {
+     "id": "exit-27",
+     "label": "27",
+     "ja": "27番出口",
+     "en": "Exit 27"
+    },
+    {
+     "id": "exit-22",
+     "label": "22",
+     "ja": "22番出口",
+     "en": "Exit 22"
+    },
+    {
+     "id": "exit-34",
+     "label": "34",
+     "ja": "34番出口",
+     "en": "Exit 34"
+    }
+   ],
+   "gates": [
+    {
+     "id": "jr-central-gate-1",
+     "ja": "JR 中央1改札",
+     "en": "Central 1 Gate"
+    },
+    {
+     "id": "jr-central-gate-2",
+     "ja": "JR 中央2改札",
+     "en": "Central 2 Gate"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-13",
+       "label": "13",
+       "ja": "13番出口",
+       "en": "Exit 13"
+      },
+      {
+       "id": "exit-17",
+       "label": "17",
+       "ja": "17番出口",
+       "en": "Exit 17"
+      },
+      {
+       "id": "exit-15",
+       "label": "15",
+       "ja": "15番出口",
+       "en": "Exit 15"
+      },
+      {
+       "id": "exit-18",
+       "label": "18",
+       "ja": "18番出口",
+       "en": "Exit 18"
+      },
+      {
+       "id": "exit-20a",
+       "label": "20a",
+       "ja": "20a番出口",
+       "en": "Exit 20a"
+      }
+     ],
+     "gates": [
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      },
+      {
+       "id": "jr-north-gate",
+       "ja": "JR 北改札",
+       "en": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-or_n-or_s__or_n-r",
+   "atNode": "or_n",
+   "position": {
+    "x": -48.589,
+    "y": 75.329,
+    "z": 30.18
+   },
+   "maxWidthM": 6.0,
+   "scale": 1.0,
+   "facing": {
+    "x": 0.3972,
+    "y": 0.9177
+   },
+   "ceilingZ": 30.5,
+   "exits": [
+    {
+     "id": "exit-4",
+     "label": "4",
+     "ja": "4番出口",
+     "en": "Exit 4"
+    }
+   ],
+   "gates": [
+    {
+     "id": "jr-south-gate",
+     "ja": "JR 南改札",
+     "en": "South Gate"
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "left",
+     "exits": [
+      {
+       "id": "exit-13",
+       "label": "13",
+       "ja": "13番出口",
+       "en": "Exit 13"
+      },
+      {
+       "id": "exit-17",
+       "label": "17",
+       "ja": "17番出口",
+       "en": "Exit 17"
+      },
+      {
+       "id": "exit-15",
+       "label": "15",
+       "ja": "15番出口",
+       "en": "Exit 15"
+      }
+     ],
+     "gates": [
+      {
+       "id": "tobu-central-gate-2",
+       "ja": "東武東上線 中央改札2",
+       "en": "Central Gate 2"
+      }
+     ]
+    },
+    {
+     "arrow": "right",
+     "exits": [
+      {
+       "id": "exit-37",
+       "label": "37",
+       "ja": "37番出口",
+       "en": "Exit 37"
+      },
+      {
+       "id": "exit-36",
+       "label": "36",
+       "ja": "36番出口",
+       "en": "Exit 36"
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-central-gate-1",
+       "ja": "JR 中央1改札",
+       "en": "Central 1 Gate"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sign-rep-or_s__or_n-1",
+   "kind": "repeat",
+   "atNode": "or_s",
+   "position": {
+    "x": -85.368,
+    "y": -12.287,
+    "z": 30.07
+   },
+   "maxWidthM": 1.92,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.3925,
+    "y": -0.9197
+   },
+   "ceilingZ": 30.407,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a",
+     "distanceM": 245
+    },
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c",
+     "distanceM": 250
+    }
+   ],
+   "gates": [
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2",
+     "distanceM": 110
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-4",
+       "label": "4",
+       "ja": "4番出口",
+       "en": "Exit 4",
+       "distanceM": 60
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-south-gate",
+       "ja": "JR 南改札",
+       "en": "South Gate",
+       "distanceM": 65
+      }
+     ]
+    }
+   ],
+   "basis": [
+    "graph:or_s__or_n",
+    "poi:exit-20a",
+    "poi:exit-20c",
+    "poi:exit-4",
+    "poi:jr-south-gate",
+    "poi:tobu-central-gate-2",
+    "fact:af-orange-road"
+   ]
+  },
+  {
+   "id": "sign-rep-or_s__or_n-2",
+   "kind": "repeat",
+   "atNode": "or_s",
+   "position": {
+    "x": -76.782,
+    "y": 9.877,
+    "z": 30.07
+   },
+   "maxWidthM": 3.4000000000000004,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.3925,
+    "y": -0.9197
+   },
+   "ceilingZ": 30.407,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a",
+     "distanceM": 220
+    },
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c",
+     "distanceM": 225
+    }
+   ],
+   "gates": [
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2",
+     "distanceM": 90
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-4",
+       "label": "4",
+       "ja": "4番出口",
+       "en": "Exit 4",
+       "distanceM": 85
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-south-gate",
+       "ja": "JR 南改札",
+       "en": "South Gate",
+       "distanceM": 90
+      }
+     ]
+    }
+   ],
+   "basis": [
+    "graph:or_s__or_n",
+    "poi:exit-20a",
+    "poi:exit-20c",
+    "poi:exit-4",
+    "poi:jr-south-gate",
+    "poi:tobu-central-gate-2",
+    "fact:af-orange-road"
+   ]
+  },
+  {
+   "id": "sign-rep-or_s__or_n-3",
+   "kind": "repeat",
+   "atNode": "or_s",
+   "position": {
+    "x": -67.458,
+    "y": 31.726,
+    "z": 30.07
+   },
+   "maxWidthM": 3.4000000000000004,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.3925,
+    "y": -0.9197
+   },
+   "ceilingZ": 30.407,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a",
+     "distanceM": 195
+    },
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c",
+     "distanceM": 200
+    }
+   ],
+   "gates": [
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2",
+     "distanceM": 65
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-4",
+       "label": "4",
+       "ja": "4番出口",
+       "en": "Exit 4",
+       "distanceM": 110
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-south-gate",
+       "ja": "JR 南改札",
+       "en": "South Gate",
+       "distanceM": 115
+      }
+     ]
+    }
+   ],
+   "basis": [
+    "graph:or_s__or_n",
+    "poi:exit-20a",
+    "poi:exit-20c",
+    "poi:exit-4",
+    "poi:jr-south-gate",
+    "poi:tobu-central-gate-2",
+    "fact:af-orange-road"
+   ]
+  },
+  {
+   "id": "sign-rep-or_s__or_n-4",
+   "kind": "repeat",
+   "atNode": "or_s",
+   "position": {
+    "x": -58.025,
+    "y": 53.528,
+    "z": 30.149
+   },
+   "maxWidthM": 3.4000000000000004,
+   "scale": 0.994,
+   "facing": {
+    "x": -0.3972,
+    "y": -0.9177
+   },
+   "ceilingZ": 30.407,
+   "exits": [
+    {
+     "id": "exit-20a",
+     "label": "20a",
+     "ja": "20a番出口",
+     "en": "Exit 20a",
+     "distanceM": 170
+    },
+    {
+     "id": "exit-20c",
+     "label": "20c",
+     "ja": "20c番出口",
+     "en": "Exit 20c",
+     "distanceM": 180
+    }
+   ],
+   "gates": [
+    {
+     "id": "tobu-central-gate-2",
+     "ja": "東武東上線 中央改札2",
+     "en": "Central Gate 2",
+     "distanceM": 40
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [
+      {
+       "id": "exit-4",
+       "label": "4",
+       "ja": "4番出口",
+       "en": "Exit 4",
+       "distanceM": 135
+      }
+     ],
+     "gates": [
+      {
+       "id": "jr-south-gate",
+       "ja": "JR 南改札",
+       "en": "South Gate",
+       "distanceM": 140
+      }
+     ]
+    }
+   ],
+   "basis": [
+    "graph:or_s__or_n",
+    "poi:exit-20a",
+    "poi:exit-20c",
+    "poi:exit-4",
+    "poi:jr-south-gate",
+    "poi:tobu-central-gate-2",
+    "fact:af-orange-road"
+   ]
+  },
+  {
+   "id": "sign-place-or_s__or_n-1",
+   "kind": "place",
+   "atNode": "or_s",
+   "position": {
+    "x": -90.768,
+    "y": -22.896,
+    "z": 29.85
+   },
+   "maxWidthM": 3.4000000000000004,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.3925,
+    "y": -0.9197
+   },
+   "ceilingZ": 30.17,
+   "exits": [],
+   "gates": [],
+   "places": [
+    {
+     "id": "west-exit-b1",
+     "ja": "西口（地下）",
+     "en": "West Exit",
+     "distanceM": 185
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [],
+     "gates": [],
+     "places": [
+      {
+       "id": "west-exit-south-b1",
+       "ja": "西口（南）（地下）",
+       "en": "West Exit (S)",
+       "distanceM": 35
+      }
+     ]
+    }
+   ],
+   "basis": [
+    "graph:or_s__or_n",
+    "poi:west-exit-b1",
+    "poi:west-exit-south-b1",
+    "fact:af-orange-road"
+   ]
+  },
+  {
+   "id": "sign-place-or_s__or_n-2",
+   "kind": "place",
+   "atNode": "or_s",
+   "position": {
+    "x": -81.444,
+    "y": -1.047,
+    "z": 30.07
+   },
+   "maxWidthM": 3.4000000000000004,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.3925,
+    "y": -0.9197
+   },
+   "ceilingZ": 30.407,
+   "exits": [],
+   "gates": [],
+   "places": [
+    {
+     "id": "west-exit-b1",
+     "ja": "西口（地下）",
+     "en": "West Exit",
+     "distanceM": 165
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [],
+     "gates": [],
+     "places": [
+      {
+       "id": "west-exit-south-b1",
+       "ja": "西口（南）（地下）",
+       "en": "West Exit (S)",
+       "distanceM": 60
+      }
+     ]
+    }
+   ],
+   "basis": [
+    "graph:or_s__or_n",
+    "poi:west-exit-b1",
+    "poi:west-exit-south-b1",
+    "fact:af-orange-road"
+   ]
+  },
+  {
+   "id": "sign-place-or_s__or_n-3",
+   "kind": "place",
+   "atNode": "or_s",
+   "position": {
+    "x": -72.12,
+    "y": 20.802,
+    "z": 30.07
+   },
+   "maxWidthM": 3.4000000000000004,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.3925,
+    "y": -0.9197
+   },
+   "ceilingZ": 30.407,
+   "exits": [],
+   "gates": [],
+   "places": [
+    {
+     "id": "west-exit-b1",
+     "ja": "西口（地下）",
+     "en": "West Exit",
+     "distanceM": 140
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [],
+     "gates": [],
+     "places": [
+      {
+       "id": "west-exit-south-b1",
+       "ja": "西口（南）（地下）",
+       "en": "West Exit (S)",
+       "distanceM": 85
+      }
+     ]
+    }
+   ],
+   "basis": [
+    "graph:or_s__or_n",
+    "poi:west-exit-b1",
+    "poi:west-exit-south-b1",
+    "fact:af-orange-road"
+   ]
+  },
+  {
+   "id": "sign-place-or_s__or_n-4",
+   "kind": "place",
+   "atNode": "or_s",
+   "position": {
+    "x": -62.771,
+    "y": 42.64,
+    "z": 30.087
+   },
+   "maxWidthM": 3.4000000000000004,
+   "scale": 1.0,
+   "facing": {
+    "x": -0.4061,
+    "y": -0.9138
+   },
+   "ceilingZ": 30.407,
+   "exits": [],
+   "gates": [],
+   "places": [
+    {
+     "id": "west-exit-b1",
+     "ja": "西口（地下）",
+     "en": "West Exit",
+     "distanceM": 115
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [],
+     "gates": [],
+     "places": [
+      {
+       "id": "west-exit-south-b1",
+       "ja": "西口（南）（地下）",
+       "en": "West Exit (S)",
+       "distanceM": 105
+      }
+     ]
+    }
+   ],
+   "basis": [
+    "graph:or_s__or_n",
+    "poi:west-exit-b1",
+    "poi:west-exit-south-b1",
+    "fact:af-orange-road"
+   ]
+  },
+  {
+   "id": "sign-place-or_s__or_n-5",
+   "kind": "place",
+   "atNode": "or_s",
+   "position": {
+    "x": -53.307,
+    "y": 64.429,
+    "z": 30.149
+   },
+   "maxWidthM": 3.4000000000000004,
+   "scale": 0.994,
+   "facing": {
+    "x": -0.3972,
+    "y": -0.9177
+   },
+   "ceilingZ": 30.407,
+   "exits": [],
+   "gates": [],
+   "places": [
+    {
+     "id": "west-exit-b1",
+     "ja": "西口（地下）",
+     "en": "West Exit",
+     "distanceM": 90
+    }
+   ],
+   "arrow": "up",
+   "back": [
+    {
+     "arrow": "up",
+     "exits": [],
+     "gates": [],
+     "places": [
+      {
+       "id": "west-exit-south-b1",
+       "ja": "西口（南）（地下）",
+       "en": "West Exit (S)",
+       "distanceM": 130
+      }
+     ]
+    }
+   ],
+   "basis": [
+    "graph:or_s__or_n",
+    "poi:west-exit-b1",
+    "poi:west-exit-south-b1",
+    "fact:af-orange-road"
+   ]
+  },
+  {
    "id": "sign-rep-sw_h__w_cj-1",
    "kind": "repeat",
    "atNode": "sw_h",
@@ -10000,14 +13146,7 @@
      "distanceM": 195
     }
    ],
-   "gates": [
-    {
-     "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
-     "en": "Central Gate 2",
-     "distanceM": 205
-    }
-   ],
+   "gates": [],
    "arrow": "up",
    "back": [
     {
@@ -10040,7 +13179,7 @@
        "id": "jr-south-gate",
        "ja": "JR 南改札",
        "en": "South Gate",
-       "distanceM": 85
+       "distanceM": 90
       }
      ]
     }
@@ -10054,7 +13193,6 @@
     "poi:exit-4",
     "poi:exit-41",
     "poi:jr-south-gate",
-    "poi:tobu-central-gate-2",
     "fact:af-west-corridor"
    ]
   },
@@ -10097,14 +13235,7 @@
      "distanceM": 170
     }
    ],
-   "gates": [
-    {
-     "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
-     "en": "Central Gate 2",
-     "distanceM": 185
-    }
-   ],
+   "gates": [],
    "arrow": "up",
    "back": [
     {
@@ -10151,7 +13282,6 @@
     "poi:exit-4",
     "poi:exit-41",
     "poi:jr-south-gate",
-    "poi:tobu-central-gate-2",
     "fact:af-west-corridor"
    ]
   },
@@ -10194,14 +13324,7 @@
      "distanceM": 145
     }
    ],
-   "gates": [
-    {
-     "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
-     "en": "Central Gate 2",
-     "distanceM": 160
-    }
-   ],
+   "gates": [],
    "arrow": "up",
    "back": [
     {
@@ -10226,7 +13349,7 @@
        "label": "41",
        "ja": "41番出口",
        "en": "Exit 41",
-       "distanceM": 320
+       "distanceM": 325
       }
      ],
      "gates": [
@@ -10248,7 +13371,6 @@
     "poi:exit-4",
     "poi:exit-41",
     "poi:jr-south-gate",
-    "poi:tobu-central-gate-2",
     "fact:af-west-corridor"
    ]
   },
@@ -10291,14 +13413,7 @@
      "distanceM": 125
     }
    ],
-   "gates": [
-    {
-     "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
-     "en": "Central Gate 2",
-     "distanceM": 135
-    }
-   ],
+   "gates": [],
    "arrow": "up",
    "back": [
     {
@@ -10316,7 +13431,7 @@
        "label": "38",
        "ja": "38番出口",
        "en": "Exit 38",
-       "distanceM": 295
+       "distanceM": 300
       },
       {
        "id": "exit-41",
@@ -10345,7 +13460,6 @@
     "poi:exit-4",
     "poi:exit-41",
     "poi:jr-south-gate",
-    "poi:tobu-central-gate-2",
     "fact:af-west-corridor"
    ]
   },
@@ -10388,14 +13502,7 @@
      "distanceM": 100
     }
    ],
-   "gates": [
-    {
-     "id": "tobu-central-gate-2",
-     "ja": "東武東上線 中央2改札",
-     "en": "Central Gate 2",
-     "distanceM": 110
-    }
-   ],
+   "gates": [],
    "arrow": "up",
    "back": [
     {
@@ -10442,7 +13549,6 @@
     "poi:exit-4",
     "poi:exit-41",
     "poi:jr-south-gate",
-    "poi:tobu-central-gate-2",
     "fact:af-west-corridor"
    ]
   },

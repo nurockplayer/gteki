@@ -1,5 +1,10 @@
 import { readFileSync } from "node:fs";
+import { Box3, Texture, Vector3, type BufferAttribute, type SkinnedMesh } from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
+import { loadGlbAvatar } from "./avatarGlb.ts";
+import { avatarGlbUrl, CAT_AVATAR_GLB_URL, CAT_AVATAR_HEIGHT_M } from "./avatarSelection.ts";
 
 /**
  * The shipped cat GLB, parsed straight from its JSON chunk (no Three): the contract the build
@@ -9,8 +14,8 @@ interface GlbJson {
   meshes?: { primitives: { indices?: number; attributes?: Record<string, number> }[] }[];
   accessors?: { count: number; bufferView: number; byteOffset?: number; componentType: number; type: string; normalized?: boolean }[];
   bufferViews?: { byteOffset?: number; byteLength: number; byteStride?: number }[];
-  images?: unknown[];
-  nodes?: { name?: string; extras?: { gteki_cat?: { calib?: Record<string, number>; variants?: Record<string, { calib_mps: number; cycle_s: number }> } } }[];
+  images?: { bufferView: number }[];
+  nodes?: { name?: string; mesh?: number; skin?: number; extras?: { gteki_cat?: { calib?: Record<string, number>; variants?: Record<string, { calib_mps: number; cycle_s: number }> } } }[];
   skins?: { joints: number[] }[];
   animations?: { name?: string }[];
 }
@@ -57,29 +62,34 @@ const names = new Set(nodes.map((n) => n.name));
 const clips = (json.animations ?? []).map((a) => a.name);
 
 describe("cat.glb (#854)", () => {
-  it("stays inside the avatar budget: one mesh, one primitive, <= 5000 triangles, no images, <= 1.2 MB", () => {
+  it("stays inside the avatar geometry and embedded fur texture budgets", () => {
     expect(bytes).toBeLessThanOrEqual(1_200_000);
     expect(json.meshes).toHaveLength(1);
     expect(json.meshes![0]!.primitives).toHaveLength(1);
     const indices = json.meshes![0]!.primitives[0]!.indices;
     expect(indices).toBeDefined();
     expect(json.accessors![indices!]!.count / 3).toBeLessThanOrEqual(5_000);
-    expect(json.images ?? []).toHaveLength(0);
+    const images = json.images ?? [];
+    expect(images.length).toBeGreaterThanOrEqual(1);
+    expect(images.length).toBeLessThanOrEqual(3);
+    expect(images.reduce((total, image) => total + json.bufferViews![image.bufferView]!.byteLength, 0))
+      .toBeLessThanOrEqual(350_000);
+    expect(json.meshes![0]!.primitives[0]!.attributes?.TEXCOORD_0).toBeDefined();
   });
 
-  it("carries the node names the explorer and the clips address", () => {
-    for (const name of ["root", "neck", "head", "ear_L", "ear_R", "tail_01", "tail_02", "tail_03", "tail_04"]) {
-      expect(names.has(name), name).toBe(true);
-    }
-  });
-
-  it("skins every vertex to a named bone, with no exporter neutral_bone", () => {
+  it("retains exactly the 30 named skin joints", () => {
     expect(names.has("neutral_bone")).toBe(false);
     const skins = json.skins ?? [];
     expect(skins).toHaveLength(1);
     const joints = skins[0]!.joints.map((index) => nodes[index]?.name);
-    expect(joints).not.toContain("neutral_bone");
-    expect(joints).toContain("head");
+    expect(joints.sort()).toEqual([
+      "root", "spine_01", "spine_02", "spine_03", "neck", "head", "ear_L", "ear_R",
+      "tail_01", "tail_02", "tail_03", "tail_04", "tail_05", "tail_06",
+      ...["L", "R"].flatMap((side) => [
+        `foreleg_shoulder_${side}`, `foreleg_upper_${side}`, `foreleg_lower_${side}`, `forepaw_${side}`,
+        `hindleg_hip_${side}`, `hindleg_upper_${side}`, `hindleg_lower_${side}`, `hindpaw_${side}`,
+      ]),
+    ].sort());
   });
 
   it("weights every eye vertex to head (#1060)", () => {
@@ -89,7 +99,7 @@ describe("cat.glb (#854)", () => {
     const weights = readAccessor(json, bin, primitive.attributes!.WEIGHTS_0!);
     const skinJoints = json.skins![0]!.joints;
     const srgb = (channel: number): number => (channel <= 0.0031308 ? 12.92 * channel : 1.055 * channel ** (1 / 2.4) - 0.055) * 255;
-    const eyeColors = [[0xa3, 0x9a, 0x52], [0x14, 0x12, 0x10]];
+    const eyeColors = [[0xdf, 0xa5, 0x45], [0x14, 0x12, 0x10]];
     const eyeVertices = colors.flatMap((color, index) => {
       const rgb = color.slice(0, 3).map(srgb);
       return eyeColors.some((target) => rgb.every((channel, i) => Math.abs(channel - target[i]!) <= 2)) ? [index] : [];
@@ -122,6 +132,88 @@ describe("cat.glb (#854)", () => {
         expect(Number.isFinite(variants![name]![field]), `${name}.${field}`).toBe(true);
         expect(variants![name]![field], `${name}.${field}`).toBeGreaterThan(0);
       }
+    }
+  });
+});
+
+describe("cat-ginger.glb (#1830)", () => {
+  const url = new URL("../../public/avatars/cat-ginger.glb", import.meta.url);
+
+  it("keeps the fitted rig, corneas, budgets and normalized animation contract", async () => {
+    const { json, bytes } = readGlbJson(url);
+    expect(bytes).toBeLessThanOrEqual(1_850_000);
+    const skinned = json.nodes!.filter((node) => node.skin !== undefined);
+    const primitives = skinned.flatMap((node) => json.meshes![node.mesh!]!.primitives);
+    expect(primitives).toHaveLength(3);
+    expect(primitives.reduce((sum, primitive) => sum + json.accessors![primitive.indices!]!.count / 3, 0))
+      .toBeLessThanOrEqual(24_000);
+    expect(json.images!.length).toBeLessThanOrEqual(4);
+    expect(json.images!.reduce((sum, image) => sum + json.bufferViews![image.bufferView]!.byteLength, 0))
+      .toBeLessThanOrEqual(350_000);
+
+    expect(json.skins).toHaveLength(1);
+    const jointNames = json.skins![0]!.joints.map((index) => json.nodes![index]!.name);
+    expect(jointNames.sort()).toEqual([
+      "hips", "spine_01", "spine_02", "spine_03", "chest", "neck_01", "neck_02", "head",
+      ...Array.from({ length: 9 }, (_, i) => `tail_0${i + 1}`),
+      ...["L", "R"].flatMap((side) =>
+        ["scapula", "upperarm", "forearm", "hand", "thigh", "shin", "foot", "hind_paw"].map((name) => `${name}.${side}`)),
+    ].sort());
+
+    // Use the runtime decoder for geometry and clips. The browser exercises WebP decoding.
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+      .register(() => ({ name: "EXT_texture_webp", loadTexture: async () => new Texture() }));
+    const data = Uint8Array.from(readFileSync(url));
+    const asset = await loader.parseAsync(data.buffer, "");
+
+    const corneas = skinned.filter((node) => node.name?.startsWith("Amber cornea "));
+    expect(corneas).toHaveLength(2);
+    for (const cornea of corneas) {
+      const attributes = json.meshes![cornea.mesh!]!.primitives[0]!.attributes!;
+      const joints: BufferAttribute = await asset.parser.getDependency("accessor", attributes.JOINTS_0!);
+      const weights: BufferAttribute = await asset.parser.getDependency("accessor", attributes.WEIGHTS_0!);
+      const head = json.skins![cornea.skin!]!.joints.findIndex((index) => json.nodes![index]!.name === "head");
+      expect(Array.from({ length: weights.count }, (_, vertex) => [0, 1, 2, 3].reduce((sum, slot) =>
+        joints.getComponent(vertex, slot) === head ? sum + weights.getComponent(vertex, slot) : sum, 0))
+        .every((weight) => weight >= 0.999)).toBe(true);
+    }
+
+    asset.scene.updateMatrixWorld(true);
+    const head = asset.scene.getObjectByName("head")!.getWorldPosition(new Vector3());
+    const hips = asset.scene.getObjectByName("hips")!.getWorldPosition(new Vector3());
+    expect(head.z).toBeLessThan(hips.z);
+    expect(Math.abs(new Box3().setFromObject(asset.scene).min.y)).toBeLessThanOrEqual(0.002);
+    const rig = await loadGlbAvatar(url.href, { cat: true, quality: "high", heightM: CAT_AVATAR_HEIGHT_M, loader: {
+      loadAsync: async () => asset,
+    } });
+    try {
+      const bounds = new Box3();
+      rig.root.updateMatrixWorld(true);
+      rig.root.traverse((object) => {
+        if ((object as SkinnedMesh).isSkinnedMesh) bounds.expandByObject(object);
+      });
+      expect(bounds.max.y - bounds.min.y).toBeCloseTo(0.345, 5);
+    } finally {
+      rig.dispose();
+    }
+    for (const name of ["idle", "sit", "walk", "trot", "run"]) expect(asset.animations.map((clip) => clip.name)).toContain(name);
+    const calib = json.nodes!.find((node) => node.extras?.gteki_cat)?.extras?.gteki_cat?.calib;
+    // Median pace of backward-moving, grounded sole samples at 0.345 m.
+    for (const [name, measured] of Object.entries({ walk: 0.20149, trot: 0.33760, run: 0.93728 })) {
+      expect(Number.isFinite(calib?.[name]), name).toBe(true);
+      expect(calib![name]!, name).toBeGreaterThan(0);
+      expect(Math.abs(calib![name]! / measured - 1), name).toBeLessThanOrEqual(0.02);
+    }
+  });
+
+  it("defaults to silver-grey in both stations and keeps ginger opt-in separate from gait comparisons", () => {
+    const resolve = (query: string) => avatarGlbUrl(new URLSearchParams(query), "https://gteki.example/") ?? CAT_AVATAR_GLB_URL;
+    for (const query of ["", "station=shinjuku", "station=ikebukuro", "next=0", "next=1"]) {
+      expect(resolve(query), query).toBe("/avatars/cat.glb");
+      expect(resolve(query + "&catCoat=ginger"), query).toBe("/avatars/cat-ginger.glb");
+    }
+    for (const query of ["skin=legacy", "station=other", "catCoat=ginger&catGait=b", "catGait=legacy", "next=1&catGait=a", "next=1&catGait=b", "next=1&catGait=legacy"]) {
+      expect(resolve(query), query).toBe("/avatars/cat.glb");
     }
   });
 });

@@ -3,8 +3,8 @@
     python3 -I stations/ikebukuro/pipeline/build_access.py
 
 The explorer lets a walker roam any surveyed floor, but the graph only vouches for
-the routable coverage areas. Surveyed floor outside them, such as the JR-Tobu
-passage (`gap-tobu-jr-link`, possibly a fare-paid transfer concourse) or the
+the routable coverage areas. Surveyed floor outside them, such as the western
+slope beside the Orange Road walking lane (`gap-tobu-jr-link`) or the
 Yurakucho gate area (`gap-south-west`), has no established access, so the walker
 must not enter it, however short or dead-ended it is.
 
@@ -40,6 +40,13 @@ ROUTE_CLEAR = 0.35  # m: no fence this close (in plan, overlapping in height) to
 MIN_MARK = 0.5      # m: shorter open stretches get no label panel
 END_ALLOW = 0.6     # m around a dead-end node (gate, exit) where a fence may close in: the walker still arrives
 
+# The slice5 outline detours around the JR South Gate so the fence clears the cabinet array.
+SOUTH_GATE_THRESHOLD = {
+    "from": (-60.0, -35.5),
+    "to": (-72.0, -29.0),
+    "via": [(-67.34515, -31.52138), (-68.02642, -28.56921), (-70.87164, -29.2258), (-70.77, -29.66625)],
+}
+
 
 def main():
     src = json.load(open(SRC))
@@ -48,9 +55,23 @@ def main():
     inside = lambda x, y: any(_in_poly(x, y, p) for p in polys)  # noqa: E731
 
     fences, marks = [], []
+    threshold_written = False
     for poly in polys:
         ring = [(p["x"], p["y"]) for p in poly]
         for (ax, ay), (bx, by) in zip(ring, ring[1:] + ring[:1]):
+            if (ax, ay) == SOUTH_GATE_THRESHOLD["from"] and (bx, by) == SOUTH_GATE_THRESHOLD["to"]:
+                threshold = [(ax, ay), *SOUTH_GATE_THRESHOLD["via"], (bx, by)]
+                for a, b in zip(threshold, threshold[1:]):
+                    length = math.dist(a, b)
+                    dx, dy = ((b[i] - a[i]) * OVERLAP / length for i in range(2))
+                    fences.append({
+                        "a": [round(a[0] - dx, 5), round(a[1] - dy, 5)],
+                        "b": [round(b[0] + dx, 5), round(b[1] + dy, 5)],
+                        "z0": 27.53, "z1": 29.78,
+                    })
+                    marks.append({"a": a, "b": b, "z": 27.58})
+                threshold_written = True
+                continue
             L = math.dist((ax, ay), (bx, by))
             if L < 1e-6:
                 continue
@@ -59,17 +80,21 @@ def main():
             mx, my = (ax + bx) / 2, (ay + by) / 2
             if _in_poly(mx + nx * 0.05, my + ny * 0.05, poly):
                 nx, ny = -nx, -ny
-            n = max(1, math.ceil(L / STEP))
-            samples = []
-            for k in range(n + 1):
-                t = L * k / n
+            def sample(t):
                 x, y = ax + ux * t, ay + uy * t
                 if inside(x + nx * 0.05, y + ny * 0.05):
-                    samples.append(None)  # inner edge between two routable areas
-                    continue
+                    return None  # inner edge between two routable areas
                 ins = [h for d in PROBE for h, _ in surf.heights(x - nx * d, y - ny * d)]
                 outs = [h for d in PROBE for h, _ in surf.heights(x + nx * d, y + ny * d)]
-                samples.append((t, ins, outs))
+                return t, ins, outs
+
+            n = max(1, math.ceil(L / STEP))
+            samples = [sample(L * k / n) for k in range(n + 1)]
+            # A diagonal tread can graze the very start of an edge (west return at Exit 25).
+            # Confirm an apparently empty edge at 5 cm before leaving it without a panel.
+            if not any(s and (s[1] or s[2]) for s in samples):
+                fine = max(1, math.ceil(L / (STEP / 2)))
+                samples = [sample(L * k / fine) for k in range(fine + 1)]
             # Runs of outline samples with floor near them: one fence piece each.
             run = []
             for s in samples + [None]:
@@ -81,16 +106,19 @@ def main():
                     marks.extend(open_stretches(ax, ay, ux, uy, run))
                 run = []
 
+    if not threshold_written:
+        sys.exit("JR South Gate threshold no longer matches the slice5 outline; access_fences.json not written")
     problems = route_clearance(fences, json.load(open(os.path.join(ROOT, "gteki", "graph.json")))["edges"])
     if problems:
         print("\n".join(problems))
         print(f"FAIL: {len(problems)} problem(s); access_fences.json not written")
         sys.exit(1)
     write_json(os.path.join(ROOT, "scene", "access_fences.json"), {
-        "generatedFrom": "pipeline/build_access.py: outline of the routable coverage areas over PLATEAU floor",
+        "generatedFrom": "pipeline/build_access.py: outline of the routable coverage areas over PLATEAU floor; authored JR South Gate threshold",
         "label": {"ja": "通行可否 未確認", "en": "Access unverified"},
         "fences": fences,
         "marks": marks,
+        "southGateThreshold": SOUTH_GATE_THRESHOLD,
     }, indent=1)
     print(f"{len(fences)} fence piece(s), {sum(math.dist(f['a'], f['b']) for f in fences):.0f} m; "
           f"{len(marks)} label stretch(es), {sum(math.dist(m['a'], m['b']) for m in marks):.0f} m")

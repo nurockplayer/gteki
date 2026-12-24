@@ -7,8 +7,8 @@ import { buildConnectors } from "./greyboxConnectors.ts";
 import { buildGreybox, splitWallsAtOpenings, type Box } from "./greybox.ts";
 import { sceneMeshProbe } from "./routeGroundQa.ts";
 import { prepareRayTrees } from "./meshBvh.ts";
-import type { ExplorerTargets } from "./raycast.ts";
-import { cutStairwells, stairwellWells, type StairwellCut } from "./stairwellCut.ts";
+import { preferAuthoredGround, type ExplorerTargets } from "./raycast.ts";
+import { cutStairwells, stairwellWells, walkLinkRects, type StairwellCut } from "./stairwellCut.ts";
 import type { CutRecipe } from "./cutRecipe.ts";
 import type { Segment2 } from "./walker.ts";
 
@@ -37,6 +37,7 @@ export interface LiveSceneOptions {
   tier: "high" | "low";
   /** A baked stairwell recipe for this tier; null means the live cut. */
   recipe: CutRecipe | null;
+  replayCompatibleMeshes?: boolean;
   /**
    * The station's env map for its generated meshes (`StationScene.generatedMeshEnvMap`): supplied only by a
    * station lit through baked maps and env maps alone, so the connector shell and stairwell rail take it (#1008).
@@ -73,7 +74,8 @@ export function buildLiveScene(options: LiveSceneOptions): LiveScene {
     walkable: new Set(originalTargets.ground), tier, greyboxRoot: greybox.root,
     // Collision proxies may sit outside the station root: cut them with the visible slabs.
     collision: [...walkable, ...colliders, ...cameraBlockers],
-    recipe, envMap: options.envMap ?? null,
+    recipe, replayCompatibleMeshes: options.replayCompatibleMeshes, envMap: options.envMap ?? null,
+    walkLinks: walkLinkRects(bundle, traversable),
   });
   const cutMs = elapsed();
   // Instances pulled out of an InstancedMesh by either cut stand in for their owner in every target list.
@@ -105,8 +107,19 @@ export function buildLiveScene(options: LiveSceneOptions): LiveScene {
   const targetsMs = elapsed();
   // The cuts replace ground geometry. Refresh its ray trees before connector floor probes use it.
   prepareRayTrees(originalTargets.ground);
-  const connectors = buildConnectors(bundle, traversable, { hasFloor, nearMesh: sceneMeshProbe([root]), envMap: options.envMap ?? null, visuallyModelled: root.userData.modelledStairEdges ? new Set<string>(root.userData.modelledStairEdges) : undefined }, tier);
+  const connectors = buildConnectors(bundle, traversable, {
+    hasFloor, nearMesh: sceneMeshProbe([root]), envMap: options.envMap ?? null,
+    joinedStairRailEdge: root.userData.joinedStairRailEdge,
+    visuallyModelled: new Set<string>(root.userData.modelledStairEdges),
+    physicallyModelled: new Set<string>(root.userData.modelledStairCollisionEdges),
+    liftDoorApproaches: root.userData.liftDoorApproaches ?? [],
+    liftRideAxes: root.userData.liftRideAxes ?? [],
+  }, tier);
   const connectorsMs = elapsed();
+  // A station's modelledStairTreadEdges: that edge's own invisible walk support yields, on straight-down rays, to the station's
+  // ground up to one riser under it (raycast.ts preferAuthoredGround). Geometry, walls and every other mesh stay as built.
+  const treadOwned = new Set<string>(root.userData.modelledStairTreadEdges ?? []);
+  for (const o of connectors.walkable) if ((o as THREE.Mesh).isMesh && o.userData.gtekiStairWalkSupport === true && treadOwned.has(o.userData.edgeId)) preferAuthoredGround(o as THREE.Mesh, sceneGroundTargets);
   liveWalkable.push(...connectors.walkable);
   liveColliders.push(...connectors.colliders);
   const walls = splitWallsAtOpenings([...options.walls, ...greybox.wallSegments, ...stairwellCut.walls, ...connectors.wallSegments], openings);

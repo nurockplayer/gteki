@@ -34,7 +34,7 @@ export class SceneQuery {
     return castAll(this.ray, meshes).find(({ object, face }) => {
       const { material } = object as THREE.Mesh;
       const m = Array.isArray(material) ? material[face?.materialIndex ?? 0] : material;
-      return m?.visible !== false && !(m?.transparent && !m.depthWrite);
+      return m?.visible !== false && !m?.userData.routeFloorOverlay && !(m?.transparent && !m.depthWrite);
     });
   }
 
@@ -103,7 +103,7 @@ export class SceneQuery {
     const sphere = new THREE.Sphere(this.camera.position, radiusM);
     return meshes.flatMap(mesh => {
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      if (materials.every(m => !m.visible || (m.transparent && !m.depthWrite))) return [];
+      if (materials.every(m => !m.visible || m.userData.routeFloorOverlay || (m.transparent && !m.depthWrite))) return [];
       const instanced = mesh as THREE.InstancedMesh;
       const hits = [];
       for (let i = 0; i < (instanced.isInstancedMesh ? instanced.count : 1); i++) {

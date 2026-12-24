@@ -1,5 +1,59 @@
 # Ikebukuro: step-free (accessible) route coverage of the verified graph
 
+## Public graph, 2026-12-17 JST
+
+**Verified step-free coverage remains 0 of 82 edges (0 m of 2,141.8 m).** The graph
+has 79 nodes. Every edge is two-way, unpaid and desk-verified for ordinary routing,
+with no fare crossing and `hours: null`. None is field-verified. Neither `stepFree`
+nor `hours: "require_known"` admits a single edge under the
+[router rules](../../../packages/navigation/src/router.ts). Building hours do not
+supply passage hours. These counts exclude `?next=1` preview additions.
+
+| Public graph geometry | Edges | Metres | Share of length | `wheelchair` |
+|---|---:|---:|---:|---|
+| Steps (`stairs`) | 28 | 494.9 | 23.1% | `false` |
+| Walk, TP range ≥ 0.01 m | 15 | 778.2 | 36.3% | `null` |
+| Walk, TP range < 0.01 m | 39 | 868.7 | 40.6% | `null` |
+| **Total** | **82** | **2,141.8** | **100%** | **0 true** |
+
+[Orange Road's east lane](coverage-gaps.md#orange-road-east-lane-2026-12-17-jst)
+is a 126.8 m walk between B1 junctions. The model rises from TP 27.580 m at `or_s`
+to 27.910 m at `or_n`. This puts `or_s__or_n` in the second row. The four replacement
+edges at the two ends (`sp_m__or_s`, `or_s__sw_h`, `c_w__or_n`, `or_n__c_mid`) are
+in the third. On all five, `steps: false` describes the walk classification.
+No field evidence establishes gradients, thresholds, clear widths or opening hours.
+The west lane, its ramp and the exact gate lines still need verification.
+
+### Reproducing the counts
+
+Use the base bundle in `gteki/`. In [graph.json](../gteki/graph.json), count each edge
+once and sum `lengthM`. Group stairs first, then split the 54 walks (1,646.9 m) by
+the difference between the maximum and minimum `geometry[].z`. This measures the
+range over the whole polyline, including any rise and fall between endpoints.
+
+- [pois.json](../gteki/pois.json) has 546 records. Exactly 45 have a nonempty
+  `connectorNodeIds` array (26 exits, 5 gate approaches, 6 passages or halls and
+  8 shop or landmark ties). The other 501 have no graph anchor.
+- For the geometry-only comparison, remove all stair edges and follow walks from
+  `c_w` in either direction. That component has 43 nodes and 45 edges (1,396.8 m).
+  Seventeen POIs have a connector in it, including the five gate approaches, six
+  passages or halls, two shop ties and four stair feet (4, 13, 20c and 36).
+  No street-level exit is reachable this way. The other 22 connected exits
+  require stairs. See [station.json](../gteki/station.json) for the route limits.
+  The Tobu Central Gate 2 tie ends on the passage at `c_w`.
+
+## Archived report, 2026-10-22 JST
+
+The sections below preserve the October edge table, distances, source leads and
+field questions. They predate the North Passage extension, Exit 25, the Tobu
+Central Gate 2 tie and Orange Road. In particular, rows 1 and 65 refer to retired
+edges. The October conclusion about the entire JR–Tobu passage in section 5 no
+longer applies to the east lane. Use the figures and route limits above for the
+current graph.
+
+<details>
+<summary>October 2026 audit, including superseded graph and POI counts</summary>
+
 Read at `gteki/graph.json` (66 nodes, 67 edges, 1,745.3 m; updated for the #227 / #203 A1 rebuild: two stair edges split into walk + stairs + walk), `gteki/pois.json` and `gteki/station.json` on this branch, 2026-10-22. Desk analysis only: nothing here is field-verified, and **no graph, POI, accessFact or coverage text was changed**. This is a coverage report, not an acceptance and not a routing claim.
 
 ## Result in one paragraph
@@ -223,3 +277,5 @@ PLATEAU escalator geometry that no edge uses (`scene/dressing_anchors.json`, 3 b
 1. Desk (after the 19:30 freeze lifts): read the ODPT 駅情報 payload for lift and exit fields; re-read Metro's rendered exit list for 1a, 2b, C1b and C4; read the remaining pages of the committee 資料3. Each only adds facts; none can set `wheelchair`.
 2. One field visit, outside the gates, in the walking order of the checklist: I2 and I11 along the Central Passage and East Hall; I8 along the South Passage; I12 and I13 at the short flights; I9 and I10 are 15 minutes each.
 3. Only then author a lift or ramp edge, and only for a pair whose both ends and passage shape are observed. Until then the correct output of the step-free profile is "no path, access unknown".
+
+</details>

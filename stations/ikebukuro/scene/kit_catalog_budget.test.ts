@@ -163,7 +163,10 @@ it("estimates spec-13 catalog draws before/after distance culling at every defau
   const env = new THREE.Texture();
   try {
     const { group, stats } = kit.build(THREE, env, toRenderer);
-    expect(stats.parts).toBe(26);
+    // I7 now crosses stair025. Its desktop handrail is one additional part, not a phone draw.
+    expect(kit.placements.filter(p => p.placement.anchor === "stair025").map(p => p.id))
+      .toEqual(["gteki_ik_stair_n6_r180_t327_w6658_rails_post"]);
+    expect(stats.parts).toBe(27);
     expect(group.children.length).toBeGreaterThan(0);
     const nosingBuilt = nosing.build(THREE, env, toRenderer);
     expect(nosingBuilt.stats.parts).toBe(69);

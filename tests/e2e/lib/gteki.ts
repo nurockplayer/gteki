@@ -142,6 +142,13 @@ export async function settleFrames(page: Page, label: string, capMs = 60_000): P
 }
 
 /** Every toast text shown since page load (recorded by the probe's observer). */
+/** Legacy in-place station switch: the select lives in the "…" menu, so open it first when closed. */
+export async function chooseStation(page: Page, key: StationKey): Promise<void> {
+  const more = page.locator(".top-more");
+  if (!(await more.evaluate((d) => (d as HTMLDetailsElement).open))) await page.locator(".top-more > summary").click();
+  await page.locator(".station-select").selectOption(key);
+}
+
 export async function toasts(page: Page): Promise<string[]> {
   return page.evaluate(() => ((window as any).__qa?.toasts ?? []).map((x: { text: string }) => x.text));
 }
@@ -173,7 +180,7 @@ export const hooks = {
 };
 
 /** Pick an endpoint the way a user does: type into the field and click a search result by its visible text (name or its description subtitle, #595). */
-export async function chooseBySearch(page: Page, which: "from" | "to", query: string, resultName: string | RegExp): Promise<void> {
+export async function chooseBySearch(page: Page, which: "from" | "to", query: string, resultName: string | RegExp, capturePath?: string): Promise<void> {
   const entry = page.locator(".panel-entry");
   if (await entry.isVisible()) await entry.click();
   const input = page.locator(`#gteki-${which}`);
@@ -182,6 +189,7 @@ export async function chooseBySearch(page: Page, which: "from" | "to", query: st
   await input.pressSequentially(query, { delay: 40 });
   const result = page.locator(`.field-${which} .results button.result`).filter({ has: page.locator(".result-name, .result-note", { hasText: resultName }) }).first();
   await expect(result).toBeVisible();
+  if (capturePath) await page.screenshot({ path: capturePath });
   await result.click();
 }
 

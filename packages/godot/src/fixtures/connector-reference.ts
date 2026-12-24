@@ -239,7 +239,7 @@ function escalatorWalk(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[] 
   return from.y <= to.y ? path : path.reverse();
 }
 
-export interface ConnectorScope { hasFloor: (p: V3) => boolean; nearMesh: (p: THREE.Vector3, radius: number) => boolean; visuallyModelled?: ReadonlySet<string> }
+export interface ConnectorScope { hasFloor: (p: V3) => boolean; nearMesh: (p: THREE.Vector3, radius: number) => boolean; visuallyModelled?: ReadonlySet<string>; physicallyModelled?: ReadonlySet<string> }
 
 function meshFor(parts: readonly ConnectorPart[], material: THREE.Material | THREE.Material[]): THREE.Mesh {
   const materialIndex = (p: ConnectorPart) => p.material === "lampOk" ? 1 : p.material === "lampNo" ? 2 : 0;
@@ -928,7 +928,7 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
   for (const wall of modelWalls) {
     const owner = levels.get(wall.level);
     const parts = owner && partsByEdge.get(owner.edge.id);
-    if (!owner || !parts) continue;
+    if (!owner || !parts || scope.physicallyModelled?.has(owner.edge.id)) continue;
     const length = Math.hypot(wall.bx - wall.ax, wall.bz - wall.az);
     if (length < 1e-6) continue;
     const joined = junctionFloors.has(owner.edge.id), below = joined ? 0 : 0.12;
@@ -983,6 +983,8 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
     // The existing x18 stair model replaces its generated visual, while keeping walk support (#1562).
     const suppress = edge.mode === "stairs" && scope.visuallyModelled?.has(edge.id);
     if (suppress) visualSuppressed++;
+    // Keep the route path, but use the station's own treads, landings and guards for collision.
+    if (scope.physicallyModelled?.has(edge.id)) continue;
     for (const part of parts) { part.edgeId = edge.id; if (suppress) part.walkableOnly = true; }
     if (parts.some((p) => p.userData?.fit === "approximate")) approximateFits++;
     const key = tier === "low" ? "all" : nodes.get(edge.from)?.floorId ?? "";

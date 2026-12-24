@@ -1,0 +1,10 @@
+{
+  "id": "ikebukuro",
+  "title": "池袋駅地下通路",
+  "origin": { "lat": 35.7297, "lon": 139.7114 },
+  "sha256": "38f17964f0f6e2a41534aad8f6f5c83a3b083bc1d035946442fb52b1c901ac09",
+  "member": "udx/ubld/53394576_ubld_6697_op.gml",
+  "source": "https://www.geospatial.jp/ckan/dataset/plateau-13116-toshima-ku-2025",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "credit": "国土交通省 Project PLATEAU · 豊島区 3D都市モデル（2025年度）を加工 · CC BY 4.0"
+}

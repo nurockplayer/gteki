@@ -30,3 +30,21 @@ it("picks the mesh and its source data id at a viewport point", () => {
   camera.position.x = 2.25;
   expect(query.near(2.6)).toMatchObject([east]);
 });
+
+it("counts nearby station geometry through a route floor overlay", () => {
+  const scene = new THREE.Scene();
+  const overlay = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({
+    blending: THREE.CustomBlending, depthWrite: false, userData: { routeFloorOverlay: true },
+  }));
+  overlay.position.z = -0.15;
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
+  wall.position.z = -0.2;
+  scene.add(overlay, wall);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 50);
+  const query = new SceneQuery(scene, camera, new THREE.Group(), () => ({
+    left: 0, top: 0, width: 200, height: 200,
+  }));
+
+  expect(query.nearClip().hits.every(hit => hit.object === wall)).toBe(true);
+  expect(query.nearClip().ratio).toBe(1);
+});

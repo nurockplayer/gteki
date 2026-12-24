@@ -2,37 +2,90 @@
  * @gteki/scene-api hook for the shared explorer (apps/web). Reuses the Shinjuku lane's
  * renderer-neutral layout + Three.js builder. The separate rail registry adds preview-only routes.
  */
-import { WALKER_BODY, buildWallProps, wallPropDrawRanges, type AcousticZone, type BuildScene, type NavmeshPaths, type SpawnPoint, type StationScene, type WallSegment } from "@gteki/scene-api";
+import { WALKER_BODY, buildWallProps, wallPropDrawRanges, type AcousticZone, type BuildScene, type NavmeshPaths, type OpeningPose, type SpawnPoint, type StationScene, type WallSegment } from "@gteki/scene-api";
+import { streamHeroZones } from "@gteki/scene-api/hero-zones";
 import type * as THREE from "three";
+import { fencedUrlResolver } from "../../../apps/web/src/explorer/assetFence.ts";
 import { cacheBvh, raycastObject } from "../../../apps/web/src/explorer/meshBvh.ts";
+import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { OEDO_MAGENTA, STREET_UNDERSIDE, buildStation, slabGeometry, soffitGeometry, type BuiltStation } from "../scene/build.ts";
+import { OEDO_MAGENTA, STREET_UNDERSIDE, buildStation, slabGeometry, soffitGeometry, type BuildOptions, type BuiltStation } from "../scene/build.ts";
 import { installLightPreset, parseLightPreset } from "../scene/lightPreset.ts";
 import { kitSwapRequested, prepareKitSwap, type KitSwap } from "../scene/kit/index.ts";
 import { currentTimeBand } from "../../ikebukuro/scene/time-band.ts";
-import { railingWalls, type Plan } from "../scene/layout.ts";
+import { railingWalls, RUN_WALL_OFFSET, type Layout, type Plan, type Run, type WallSeg, type XY } from "../scene/layout.ts";
 import { surfaceEntrances, surfaceRoofs, withSurfaceMemo } from "../scene/surface-layout.ts";
 import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
+import { b1HeroZone } from "../scene/b1-lightmap.ts";
+import { mountGateLintel } from "../scene/gate-lintel.ts";
+import { mountSwitchbackCasing } from "../scene/switchback-casing.ts";
+import { mountSwitchbackReturns } from "../scene/switchback.ts";
 import { stairProfile } from "../scene/stairProfile.ts";
+import { stableHypot } from "../scene/stable-hypot.ts";
 import plan from "../data/plan.json" with { type: "json" };
+import type { loadExitLook } from "../scene/exit-look.ts";
 import { loadShopKit, type LoadedShopKit, type Opening, type Shop } from "../../ikebukuro/scene/kit_shops.ts";
 import type { KitManifest } from "../../ikebukuro/scene/kit.ts";
 import { createTrainSound } from "./train-sound.ts";
 import { createEscalatorSound } from "./escalator-sound.ts";
-import { crowdEdges } from "./explorer-crowd.ts";
+import { crowdEdges, EXIT_1_OPENING_WALK, previewStreetCrowd } from "./explorer-crowd.ts";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import { createAmbience } from "../../ikebukuro/scene/ambience.ts";
 import { createStreetAmbience } from "../../ikebukuro/scene/street-ambience.ts";
 import { createZoneAcoustics, ZONE_ACOUSTICS } from "../../ikebukuro/scene/zone-acoustics.ts";
 import { createStationSound, type V3 } from "../../ikebukuro/scene/station-sound.ts";
 import shopKitManifest from "../scene/shop_kit.json" with { type: "json" };
-import shopBays from "../scene/shop_bays.json" with { type: "json" };
-import shopPlacements from "../scene/shop_placements.json" with { type: "json" };
+import { shinjukuShopfronts } from "../scene/opening-shops.ts";
 import wallPropPlacements from "../scene/wall-props.ts";
 
 const markScene = (name: string) => { if (typeof performance !== "undefined") performance.mark(`gteki:scene:${name}`); };
+
+type CrowdArrival = NonNullable<Parameters<typeof buildCrowd>[14]>[number];
+const GT_STAIR_FOOT = "e:6a10e255bd8c4d798a1b8ded66adcc4b";
+const GT_HALL_E = "e:fcd499174c514ccabf4a43f0dfe0f5c3";
+const GT_HALL_N = "e:61081e327be94b0e9ccd4da188a43dfd";
+const GT_HALL_W = "e:7ecbc688a66e48b9b53e9fdacb081e10";
+const GT_HALL_S = "e:d6b0f7a8422a4e2cb2ecc2fd2aedcc00";
+const GT_APPROACH = "e:ef8f83872c854175880bcd5df168109e";
+/** Preferred start positions for existing agents on verified B1 walk edges just past the Exit 1 stairs,
+ * a staggered two-way meeting. Time-band shaped and ordered so a prefix (phone) stays balanced; not live
+ * ridership. Fractions run from each edge's geometry start; offsets in metres. The stair foot edge stays
+ * well clear of its stair end (fraction <= 0.4). */
+const GT_ARRIVALS: Record<"morning" | "midday" | "evening", readonly CrowdArrival[]> = {
+  morning: [
+    { id: GT_HALL_E, fraction: 0.30, forward: false, offset: 0.40 },
+    { id: GT_HALL_N, fraction: 0.55, forward: true, offset: -0.35 },
+    { id: GT_HALL_S, fraction: 0.18, forward: true, offset: 0.30 },
+    { id: GT_HALL_E, fraction: 0.62, forward: true, offset: -0.45 },
+    { id: GT_HALL_W, fraction: 0.35, forward: false, offset: 0.50 },
+    { id: GT_STAIR_FOOT, fraction: 0.30, forward: false, offset: -0.25 },
+    { id: GT_APPROACH, fraction: 0.85, forward: false, offset: 0.35 },
+    { id: GT_HALL_S, fraction: 0.50, forward: false, offset: -0.40 },
+    { id: GT_HALL_E, fraction: 0.82, forward: false, offset: 0.10 },
+    { id: GT_HALL_N, fraction: 0.20, forward: false, offset: 0.45 },
+  ],
+  midday: [
+    { id: GT_HALL_E, fraction: 0.38, forward: false, offset: 0.35 },
+    { id: GT_HALL_S, fraction: 0.30, forward: true, offset: -0.30 },
+    { id: GT_HALL_N, fraction: 0.60, forward: true, offset: 0.30 },
+    { id: GT_APPROACH, fraction: 0.80, forward: false, offset: -0.20 },
+    { id: GT_HALL_W, fraction: 0.45, forward: false, offset: -0.35 },
+  ],
+  evening: [
+    { id: GT_HALL_E, fraction: 0.34, forward: false, offset: -0.40 },
+    { id: GT_HALL_S, fraction: 0.22, forward: true, offset: 0.35 },
+    { id: GT_HALL_N, fraction: 0.58, forward: true, offset: 0.25 },
+    { id: GT_HALL_E, fraction: 0.70, forward: true, offset: 0.45 },
+    { id: GT_HALL_W, fraction: 0.40, forward: false, offset: 0.30 },
+    { id: GT_APPROACH, fraction: 0.82, forward: false, offset: -0.35 },
+    { id: GT_HALL_S, fraction: 0.55, forward: false, offset: -0.30 },
+  ],
+};
+/** Phone gets a smaller prefix of the same list. */
+const gtArrivals = (band: "morning" | "midday" | "evening", phone: boolean): readonly CrowdArrival[] =>
+  GT_ARRIVALS[band].slice(0, phone ? Math.ceil(GT_ARRIVALS[band].length * 0.6) : undefined);
 
 /** Supplement the existing attributed cap only for a camera looking above
  * the walker. The default follow boom and every horizontal walking ray retain
@@ -89,6 +142,51 @@ function rampCameraPivot(run: { a: V3; b: V3; width: number } | undefined) {
   };
 }
 
+// The Exit 1 landing sleeves have short transverse panels at the flight joins.
+// Open those panels for collision and carry the flight sidewalls across the flat landings.
+function openingStairCollision(layout: Layout) {
+  const flights = [
+    "e:b503c7d9461a4f239a60bbd4011022e9",
+    "e:cebac08a8d8b4de2a187fa543e1ccb5c",
+    "e:03bd24ff9bc0412b92016f57625f0ba5",
+  ].map(id => layout.runs.find(run => run.edgeId === id)!);
+  const sideOf = (run: Run, end: XY, side: number) => {
+    const dx = run.b.x - run.a.x, dy = run.b.y - run.a.y;
+    const offset = (run.width / 2 + RUN_WALL_OFFSET) * side / stableHypot(dx, dy);
+    return { x: end.x - dy * offset, y: end.y + dx * offset };
+  };
+  const joins = flights.slice(0, -1).map((upper, i) => ({ upper, lower: flights[i + 1]! }));
+  const crossesLandingMouth = (wall: WallSeg) => wall.finish === "shaft" && joins.some(({ upper, lower }) => {
+    const dx = lower.b.x - upper.a.x, dy = lower.b.y - upper.a.y;
+    const length = stableHypot(dx, dy);
+    const isMouthPoint = (p: XY, end: XY) => {
+      const x = p.x - end.x, y = p.y - end.y;
+      return Math.abs(x * dx + y * dy) < 0.01 * length && Math.abs(x * dy - y * dx) < 1.41 * length;
+    };
+    return wall.zMin <= upper.a.z + WALKER_BODY.bodyTopM && wall.zMax >= upper.a.z + WALKER_BODY.bodyBottomM &&
+      [upper.a, lower.b].some(end => isMouthPoint(wall.a, end) && isMouthPoint(wall.b, end));
+  });
+  const sides: WallSeg[] = joins.flatMap(({ upper, lower }) => [-1, 1].map(side => ({
+    a: sideOf(upper, upper.a, side), b: sideOf(lower, lower.b, side),
+    zMin: upper.a.z - 0.3, zMax: upper.a.z + 1.1, side: 1, kind: "wall",
+  })));
+
+  const { a, b, width } = flights[1]!;
+  const dx = b.x - a.x, dy = b.y - a.y, length = stableHypot(dx, dy);
+  const along = (p: XY) => ((p.x - a.x) * dx + (p.y - a.y) * dy) / length;
+  const withinFlight = (p: XY) => Math.abs((p.x - a.x) * dy - (p.y - a.y) * dx) <= (width / 2 + RUN_WALL_OFFSET) * length;
+  const fitWall = (wall: WallSeg) => {
+    if (crossesLandingMouth(wall)) return [];
+    // The B1 partition intersects the middle flight's west edge. Retain the collision below the stair invert.
+    if (wall.kind !== "wall" || wall.finish || wall.zMin !== flights[2]!.a.z) return [wall];
+    const s = along(wall.a), t = along(wall.b);
+    if (Math.min(s, t) < 0 || Math.max(s, t) > length || !withinFlight(wall.a) || !withinFlight(wall.b)) return [wall];
+    const invert = a.z + (b.z - a.z) * Math.min(s, t) / length - 0.3;
+    return [{ ...wall, zMax: Math.min(wall.zMax, invert) }];
+  };
+  return { fitWall, sides };
+}
+
 function viewerTracker(setViewer: ((pos: { x: number; y: number; z: number }) => void) | undefined) {
   let camera: THREE.Camera | null = null;
   const report = (cam: THREE.Camera) => setViewer?.({ x: cam.position.x, y: -cam.position.z, z: cam.position.y });
@@ -100,6 +198,48 @@ function viewerTracker(setViewer: ((pos: { x: number; y: number; z: number }) =>
 
 /** The shared crowd builder's handle (Ikebukuro's instanced commuters). */
 type Crowd = ReturnType<typeof buildCrowd>;
+
+function crowdNearCull(crowd: Crowd): NonNullable<StationScene["setCameraNearFade"]> {
+  // Cull whole commuters inside the near band so they cannot dither across the cat or another face.
+  return (_startM, endM) => crowd.setCameraNearFade(endM, endM);
+}
+
+function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, envMap: THREE.Texture, hallY: number) {
+  const { THREE: T } = ctx;
+  // Right shoulder of the Exit 1 landing, facing back up the approaching flight.
+  const feet = new T.Vector3(-58.35, -3.23, -204.75);
+  const yaw = -2.90;
+  let disposed = false;
+  let episode: ReturnType<typeof import("./shinjuku-episode.ts").default> | undefined;
+  return {
+    forEachCommuterUpperBody(visit: Parameters<NonNullable<StationScene["forEachCommuterUpperBody"]>>[0]) {
+      scene.forEachCommuterUpperBody?.(visit);
+      episode?.forEachCommuterUpperBody(visit);
+    },
+    startPlayablePresentation() {
+      void import("./shinjuku-episode.ts").then(({ default: buildEpisode }) => {
+        if (disposed) return;
+        episode = buildEpisode(T, crowd.commuterParts, envMap, feet, yaw, hallY);
+        scene.root.add(episode.root);
+        crowd.setStagedCommuter(feet);
+        crowd.setStagedCommuter(episode.fruitSellerFeet);
+      });
+    },
+    swatTarget(position: THREE.Vector3) { return episode?.swatTarget(position) ?? null; },
+    startSwat(position: THREE.Vector3, audio?: Parameters<NonNullable<StationScene["startAudio"]>>[0]) {
+      return episode!.startSwat(position, audio);
+    },
+    update(dt: number, t: number, camera?: THREE.Camera) {
+      scene.update?.(dt, t, camera);
+      episode?.update(dt);
+    },
+    dispose() {
+      disposed = true;
+      episode?.dispose();
+      scene.dispose();
+    },
+  };
+}
 
 /** update/dispose of the returned scene. They live out here, not inside buildScene, on purpose: a closure
  * keeps its entire defining scope alive, and buildScene's scope holds the layout, the built station and
@@ -123,6 +263,18 @@ function sceneLifecycle(stepBuilt: (dt: number, t: number) => void, disposeBuilt
   };
 }
 
+function styleGeneratedShell(T: typeof THREE, mountWayfindingSigns: BuiltStation["mountWayfindingSigns"], interior: BuiltStation["interior"], root: THREE.Object3D) {
+  // The explorer has finished its portal and stairwell cuts at this point.
+  mountWayfindingSigns();
+  if (!interior) return;
+  const materials = new Set<THREE.MeshLambertMaterial>();
+  root.traverse((o) => {
+    if (o instanceof T.Mesh && o.name === "greybox-shell" && o.material instanceof T.MeshLambertMaterial)
+      materials.add(o.material);
+  });
+  for (const material of materials) interior.shade(material, "fitting", "shell");
+}
+
 /** Wall props' own draw step (#946): the reaction range is drawn only while an interaction marker is visible. */
 function wallPropStepper(markers: THREE.Object3D[], mesh: THREE.Mesh, draws: { idle: number; full: number }) {
   let full = false;
@@ -144,11 +296,96 @@ function crowdVector(T: typeof THREE, enuToRenderer: (point: { x: number; y: num
   return (x: number, y: number, z: number) => new T.Vector3(...enuToRenderer({ x, y, z }));
 }
 
+function exitDressing(escalators: BuiltStation["escalators"], previewNext: boolean | undefined): NonNullable<Parameters<typeof buildCrowd>[9]> {
+  // Space the waiting passengers across each arrival shot, inside the platform's tactile strips.
+  const marks = previewNext
+    ? [[-15.7, -109.1], [-17.5, -110], [-19.25, -108.6], [-21, -110.4], [-22.2, -112.7]]
+    : [[-14.1, -108.5], [-16.8, -111.0], [-18.93, -109.71], [-19.5, -110.1]];
+  const waiting = marks.map(([x, z]) => ({
+    speed: 0,
+    sample(_time: number, position: THREE.Vector3, direction: THREE.Vector3) {
+      position.set(x!, -42.87, z!);
+      direction.set(1, 0, -0.15);
+      return true;
+    },
+  }));
+  if (previewNext) return waiting;
+  const { run, speed } = escalators.find(({ run }) => run.edgeId === "e:2768d162a2d648cf9df2fc76ca89257f")!;
+  const lo = run.a.z < run.b.z ? run.a : run.b;
+  const hi = lo === run.a ? run.b : run.a;
+  const dx = hi.x - lo.x, dy = hi.y - lo.y, dz = hi.z - lo.z;
+  const length = stableHypot(stableHypot(dx, dy) || 1, dz);
+  // Ride a physical tread on the adjacent flight at the same speed and phase as the machinery.
+  const belt = 0.4 * Math.ceil(length / 0.4);
+  const initial = 0.4 * Math.round((18 - 115 * speed) / 0.4);
+  return [
+    ...waiting,
+    {
+      speed: 0,
+      sample(time, position, direction) {
+        const s = ((time * speed + initial) % belt + belt) % belt;
+        if (s < 1 || s > length - 1) return false;
+        const f = s / length;
+        position.set(lo.x + dx * f, lo.z + dz * f - 0.03, -lo.y - dy * f);
+        direction.set(dx * speed, 0, -dy * speed);
+        return true;
+      },
+    },
+    {
+      speed: 1.25,
+      sample(time, position, direction) {
+        const s = (time * 1.25) % 18;
+        position.set(-63.8, 0, -202 + Math.min(s, 18 - s));
+        direction.set(0, 0, s < 9 ? 1 : -1);
+        return true;
+      },
+    },
+  ];
+}
+
 /**
  * Explorer ambience and station sound (#859/#863/#926), with the acoustic zone setter. Lives out here for the
  * same reason as sceneLifecycle: the closures keep only the audio nodes and the train-audio sampler, never the
  * build layout or the built station (#968). Conditions and order are unchanged.
  */
+// Blend the tail into the head, then loop after that head overlap (250 ms).
+function recordingLoop(context: AudioContext, buffer: AudioBuffer, start = 0, end = buffer.duration) {
+  const first = Math.round(start * buffer.sampleRate), last = Math.round(end * buffer.sampleRate);
+  const fade = Math.round(0.25 * buffer.sampleRate), length = last - first - fade;
+  const loop = context.createBuffer(buffer.numberOfChannels, length, buffer.sampleRate);
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const input = buffer.getChannelData(channel), output = loop.getChannelData(channel);
+    output.set(input.subarray(first + fade, last));
+    for (let i = 0; i < fade; i++) {
+      const mix = (i + 1) / fade, at = length - fade + i;
+      output[at] = output[at]! * (1 - mix) + input[first + i]! * mix;
+    }
+  }
+  return loop;
+}
+
+async function stationRecordings(context: AudioContext) {
+  const urls = [
+    new URL("../../../apps/web/src/audio/youtube-cc/shinjuku-street-walk-tokyolife.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/tokyo-station-shinkansen-concourse.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/ic-gate-hatchonawate.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/escalator-montreal-metro.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/subway-platform-white-noise.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/oedo-ushigome-yanagicho.opus", import.meta.url).href,
+  ];
+  const resolve = fencedUrlResolver(new Map(urls.map((url) => [url, url])));
+  const buffers = await Promise.all(urls.map(async (url) => {
+    const response = await fetch(resolve(url));
+    if (!response.ok) throw new Error(`J11 audio load failed: ${response.status} ${url}`);
+    return context.decodeAudioData(await response.arrayBuffer());
+  }));
+  return {
+    street: recordingLoop(context, buffers[0]!), concourse: recordingLoop(context, buffers[1]!),
+    gate: buffers[2]!, escalator: recordingLoop(context, buffers[3]!, 22, 52),
+    platform: recordingLoop(context, buffers[4]!), train: buffers[5]!,
+  };
+}
+
 function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext }: Parameters<BuildScene>[0], crowd: Crowd | null, trainAudio: BuiltStation["trainAudio"], escalatorRuns: { a: V3; b: V3 }[]) {
   let acoustics: ReturnType<typeof createZoneAcoustics> | null = null;
   let ambience: ReturnType<typeof createAmbience> | null = null;
@@ -156,32 +393,51 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
   let stationSound: ReturnType<typeof createStationSound> | null = null;
   let trainSound: ReturnType<typeof createTrainSound> | null = null;
   let escalatorSound: ReturnType<typeof createEscalatorSound> | null = null;
+  let disposed = false;
+  let retryRecordings: (() => void) | undefined;
+  let zone: AcousticZone = "passage";
+  let zoneChangedSinceLoadStarted = false;
   const startAudio: NonNullable<StationScene["startAudio"]> = (audio) => {
     if (acoustics) return;
     acoustics = createZoneAcoustics(audio.context, audio.destination);
-    ambience = createAmbience(audio.context, acoustics.input);
-    streetAmbience = createStreetAmbience(audio.context, acoustics.input);
-    const graphNodes = bundle.nodes;
-    const siteAt = (n: (typeof graphNodes)[number]): V3 => {
-      const [x, y, z] = enuToRenderer({ x: n.position.x, y: n.position.y, z: n.position.z ?? n.renderZ ?? 0 });
-      return { x, y, z };
+    const initialize = (recorded?: Awaited<ReturnType<typeof stationRecordings>>) => {
+      if (disposed) return;
+      ambience = createAmbience(audio.context, acoustics!.input, recorded);
+      streetAmbience = createStreetAmbience(audio.context, acoustics!.input, recorded?.street);
+      streetAmbience.setZone(zone);
+      const graphNodes = bundle.nodes;
+      const siteAt = (n: (typeof graphNodes)[number]): V3 => {
+        const [x, y, z] = enuToRenderer({ x: n.position.x, y: n.position.y, z: n.position.z ?? n.renderZ ?? 0 });
+        return { x, y, z };
+      };
+      stationSound = createStationSound({
+        context: audio.context,
+        destination: acoustics!.input,
+        isMuted: audio.isMuted,
+        stationNameJa: "新宿",
+        ...(recorded ? { gateBuffer: recorded.gate, speech: null } : {}),
+        sites: {
+          gates: graphNodes.filter((n) => n.kind === "ticket_gate").map(siteAt),
+          announce: graphNodes.filter((n) => n.kind === "ticket_gate" || n.kind === "escalator_end").map(siteAt),
+          chime: [],
+        },
+      });
+      trainSound = createTrainSound({ context: audio.context, destination: acoustics!.input, isMuted: audio.isMuted, chimeAt: stationSound.chimeAt, recorded: recorded?.train });
+      if (previewNext) escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded?.escalator });
     };
-    stationSound = createStationSound({
-      context: audio.context,
-      destination: acoustics.input,
-      isMuted: audio.isMuted,
-      stationNameJa: "新宿",
-      sites: {
-        gates: graphNodes.filter((n) => n.kind === "ticket_gate").map(siteAt),
-        announce: graphNodes.filter((n) => n.kind === "ticket_gate" || n.kind === "escalator_end").map(siteAt),
-        chime: [],
-      },
-    });
-    trainSound = createTrainSound({ context: audio.context, destination: acoustics.input, isMuted: audio.isMuted, chimeAt: stationSound.chimeAt });
-    if (previewNext) escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics.input, runs: escalatorRuns, isMuted: audio.isMuted });
+    if (!previewNext) return initialize();
+    zoneChangedSinceLoadStarted = false;
+    const loadRecordings = (retryOnFailure: boolean) => {
+      void stationRecordings(audio.context).then(initialize, (error: unknown) => {
+        console.error("J11 station audio failed", error);
+        if (!retryOnFailure || disposed) return;
+        if (zoneChangedSinceLoadStarted) loadRecordings(false);
+        else retryRecordings = () => loadRecordings(false);
+      });
+    };
+    loadRecordings(true);
   };
   if (initialAudio) startAudio(initialAudio);
-  let zone: AcousticZone = "passage";
   let trainAudioElapsed = 0.25;
   return {
     audioInfo: (): ReturnType<NonNullable<StationScene["audioInfo"]>> => ({
@@ -192,7 +448,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
     }),
     startAudio,
     stepAudio: (dt: number, camera?: THREE.Camera) => {
-      ambience?.update({ nearby: crowd?.nearby() ?? 6, openness: ZONE_ACOUSTICS[zone].openness });
+      ambience?.update({ nearby: crowd?.nearby() ?? 6, zone, openness: ZONE_ACOUSTICS[zone].openness });
       streetAmbience?.update();
       stationSound?.update(dt, camera);
       trainAudioElapsed += dt;
@@ -203,6 +459,8 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       }
     },
     disposeAudio: () => {
+      disposed = true;
+      retryRecordings = undefined;
       escalatorSound?.dispose();
       trainSound?.dispose();
       stationSound?.dispose();
@@ -210,7 +468,15 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       streetAmbience?.dispose();
       acoustics?.dispose();
     },
-    setAcousticZone: (next: AcousticZone) => { zone = next; acoustics?.setZone(next); streetAmbience?.setZone(next); },
+    setAcousticZone: (next: AcousticZone) => {
+      zoneChangedSinceLoadStarted ||= zone !== next;
+      zone = next;
+      acoustics?.setZone(next);
+      streetAmbience?.setZone(next);
+      const retry = retryRecordings;
+      retryRecordings = undefined;
+      retry?.();
+    },
   };
 }
 
@@ -226,8 +492,26 @@ export function releaseShinjukuCaches() {
 export const releaseCaches = releaseShinjukuCaches;
 
 /** Baked stairwell cut recipe for a tier (#650), as a data URL. Dynamic imports keep the bundled recipe text out of headless loads and load one tier only. */
-export const stairwellRecipeUrl = async (tier: "high" | "low"): Promise<string | null> =>
-  (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
+export const stairwellRecipeUrl = async (tier: "high" | "low", look?: Parameters<BuildScene>[0]["look"]): Promise<string> => {
+  if (look) return (tier === "high" ? await import("../scene/stairwell-recipe-v2-high.ts") : await import("../scene/stairwell-recipe-v2-low.ts")).default;
+  return (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
+};
+
+/** Separate PLATEAU survey. Download geometry only after an explicit preview request. */
+export async function surveySection() {
+  const [{ buildUndergroundSection, surveyEnvelope }, { default: data }] = await Promise.all([
+    import("../../shared/undergroundSection.ts"),
+    import("../data/plateau-section.json", { with: { type: "json" } }),
+  ]);
+  const source = data as unknown as import("../../shared/undergroundSection.ts").SectionData;
+  return {
+    ...buildUndergroundSection(source, "shinjuku"),
+    async loadEnvelope() {
+      const { default: sidecar } = await import("../data/plateau-envelope.json", { with: { type: "json" } });
+      return surveyEnvelope(sidecar as unknown as Parameters<typeof surveyEnvelope>[0], source, "shinjuku");
+    },
+  };
+}
 
 export async function previewBundle(bundle: Parameters<BuildScene>[0]["bundle"]) {
   const [{ depatoPreviewBundle }, { mergeRailBundle }] = await Promise.all([
@@ -243,24 +527,43 @@ export async function previewBundle(bundle: Parameters<BuildScene>[0]["bundle"])
  * keeps every placeholder. `?kit=1` (or `kit=mobile|full`) opts every hooked role in for QA; `?kit=0` turns the
  * swap off entirely, which is still the same synchronous build as before the kit.
  */
+export const openingPose: OpeningPose = {
+  position: { x: -55.1, y: 208.8, z: -7.8 },
+  desktop: { heading: 298, distance: 2, height: 0.78, pitch: -3, fov: 61, shoulder: 0.18 },
+  phone: { heading: 307, distance: 2.05, height: 0.65, pitch: -8, fov: 60, shoulder: 0.22 },
+};
+
 export const buildScene: BuildScene = (ctx) => {
   markScene("start");
   const layoutBake = fetchLayoutBake();
-  const request = kitSwapRequested(typeof location === "undefined" ? undefined : location.search);
+  const search = typeof location === "undefined" ? undefined : location.search;
+  const request = kitSwapRequested(search);
   const swap = request.enabled ? prepareKitSwap(ctx, { lineColour: OEDO_MAGENTA, ...(request.tier ? { tier: request.tier } : {}), ...(request.roles ? { roles: request.roles } : {}) }) : Promise.resolve(null);
+  const storefronts = shinjukuShopfronts(ctx.previewNext);
   const shops = loadShopKit(ctx.THREE, ctx, shopKitManifest as KitManifest,
-    [...shopPlacements.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
-    [...shopBays.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], ctx.quality === "low")
+    [...storefronts.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
+    [...storefronts.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], ctx.quality === "low")
     .catch((error: unknown) => { console.warn("[shinjuku] shop kit failed", error); return null; })
     .finally(() => markScene("shops"));
   const markedSwap = swap.finally(() => markScene("kit"));
   const rail = ctx.previewNext ? import("../scene/rail-registry.ts") : null;
-  return Promise.all([markedSwap, shops, layoutBake, rail]).then(async ([kit, shopKit, layoutBakeText, registry]) => {
+  const look = ctx.previewNext ? undefined : ctx.look;
+  const exit = look ? import("../scene/exit-look.ts").then((module) => module.loadExitLook(ctx, look)) : null;
+  const hero = ctx.previewNext ? import("../scene/exit-look.ts").then(async ({ buildB1Wayfinding, loadExitOpening, loadArrivalDoors, loadShaftLook }) => {
+    const params = new URLSearchParams(search);
+    const startsAtShopRow = search !== undefined && params.get("open") !== "search" && !params.has("from") && !params.has("to");
+    const [opening, doors] = await Promise.all([
+      loadExitOpening(ctx, currentTimeBand(search, new Date()) === "evening" ? "night" : "day", startsAtShopRow),
+      loadArrivalDoors(ctx),
+    ]);
+    return { opening, doors, shaft: () => loadShaftLook(ctx), b1Wayfinding: buildB1Wayfinding };
+  }) : null;
+  return Promise.all([markedSwap, shops, layoutBake, rail, exit, hero]).then(async ([kit, shopKit, layoutBakeText, registry, exitLook, previewLook]) => {
     markScene("assemble-start");
-    const scene = assembleScene(ctx, kit ?? undefined, shopKit ?? undefined, { layoutBakeText });
+    const scene = assembleScene(ctx, kit ?? undefined, shopKit ?? undefined, { layoutBakeText, ...(exitLook ? { exitLook } : {}), ...(previewLook ? { previewLook } : {}) });
     if (!registry) return scene;
     const { attachDepatoPreview } = await import("../scene/depato.ts");
-    return registry.attachRailScene(ctx, await attachDepatoPreview(ctx, scene));
+    return registry.attachRailScene(ctx, attachDepatoPreview(ctx, scene));
   });
 };
 
@@ -280,13 +583,14 @@ export function planBundle(bundle: Parameters<BuildScene>[0]["bundle"]): Paramet
 }
 
 /** The scene build itself, with an optional, already prepared kit swap. Exported for tests. */
-export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, shopKit?: LoadedShopKit, options: { pitchedCeilings?: boolean; layoutBakeText?: string | null } = {}): StationScene => {
+export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, shopKit?: LoadedShopKit, options: { pitchedCeilings?: boolean; layoutBakeText?: string | null; exitLook?: Awaited<ReturnType<typeof loadExitLook>>; previewLook?: BuildOptions["previewLook"] } = {}): StationScene => {
   const T = ctx.THREE;
   const low = ctx.quality === "low";
-  const sceneBundle = planBundle(ctx.bundle);
+  const sceneBundle = planBundle(ctx.baseBundle ?? ctx.bundle);
   // Decorative train rhythm (#870): the QA param, else the Tokyo clock, read once per build. Headless
   // builds (no `location`) get build.ts's "midday" default, so their output stays deterministic.
   const timeBand = typeof location === "undefined" ? undefined : currentTimeBand(location.search, new Date());
+  const crowdSeed = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("qaCrowdSeed");
   const sceneQuery = typeof location !== "undefined" && new URLSearchParams(location.search).get("qaSceneQuery") === "1";
   // The kit may remove nosing triangles. Retain that procedural placeholder for camera queries.
   let nosingProxy: THREE.Mesh | undefined;
@@ -303,9 +607,28 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     }
     return kit.apply(c);
   } };
-  const built = buildStation(sceneBundle, plan as unknown as Plan, { quality: ctx.quality, previewNext: ctx.previewNext, pitchedCeilings: options.pitchedCeilings, reuseLayout: true, layoutBakeText: options.layoutBakeText, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}) });
+  let envTarget: THREE.WebGLRenderTarget | null = null;
+  const applyEnvironment = (root: THREE.Object3D, tex: THREE.Texture) => {
+    root.traverse((o) => {
+      for (const m of [(o as THREE.Mesh).material].flat()) {
+        if (m instanceof T.MeshStandardMaterial && !m.envMap) {
+          m.envMap = tex;
+          m.envMapIntensity = m.userData.exitLook ? .25 : 0.55;
+          m.needsUpdate = true;
+        }
+      }
+    });
+  };
+  const previewLook = options.previewLook;
+  const built = buildStation(sceneBundle, plan as unknown as Plan, { ...options, quality: ctx.quality, previewNext: ctx.previewNext, reuseLayout: true, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}),
+    ...(previewLook ? { previewLook: { ...previewLook, async shaft() {
+      const shaft = await previewLook.shaft();
+      if (envTarget) applyEnvironment(shaft.root, envTarget.texture);
+      return shaft;
+    } } } : {}),
+  });
   if (sceneQuery) for (const [floorId, group] of built.levelGroups) group.userData.floorId = floorId;
-  installLightPreset(built.root, parseLightPreset(typeof location === "undefined" ? "" : location.search));
+  if (!options.exitLook) installLightPreset(built.root, parseLightPreset(typeof location === "undefined" ? "" : location.search));
   const { layout } = built;
 
   // Invisible walk proxies: the explorer raycasts these from above (non-recursive), so each is a Mesh.
@@ -392,7 +715,9 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
 
   // Level walls only block bodies near their own level (bodyMax); approximate that for the
   // explorer's height-band walker by capping the wall band at bodyMax + 1.7 m body height.
-  const walls: WallSegment[] = [...layout.levels.flatMap((lv) => lv.walls), ...layout.runWalls, ...railingWalls(layout), ...built.propWalls].map((w) => {
+  const { fitWall, sides: landingSides } = openingStairCollision(layout);
+  const levelWalls = layout.levels.flatMap((lv) => lv.walls.flatMap(fitWall));
+  const walls: WallSegment[] = [...levelWalls, ...layout.runWalls, ...landingSides, ...railingWalls(layout), ...built.propWalls].map((w) => {
     const fence = "reason" in w && (w.reason === "fare" || w.reason === "access");
     const gate = "gtekiGate" in w && w.gtekiGate === true;
     const wall: WallSegment = {
@@ -494,7 +819,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       addOverheadRoofQueries(T, m, built.root);
     }
   }
-  // Hanging wayfinding boxes and fence sign panels are signage (role "sign"): the explorer dithers them
+  // Hanging wayfinding boxes and fence sign panels are signage (role "sign"): the explorer fades them
   // where they come between the camera and the walker instead of stopping the camera in front of a dark
   // board (A/B/C explorer walk: blockers framed 0.16–0.25 near-black close-ups). The drawn street paving
   // and kerbs are camera-only blockers: nothing may look through the pavement from below.
@@ -528,13 +853,17 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     addCameraTarget(m);
   });
   if (nosingTarget) addCameraTarget(nosingTarget);
+  // GTEki gate 1 identification lightbox: render only, on the B1 level group, outside every list above. Real renderers only,
+  // so headless builds and their digests stay as they were; mounted before the environment map so its metal picks it up.
+  const gateLintel = ctx.renderer ? mountGateLintel(built, sceneBundle, ctx.quality, [options.exitLook?.architecture.getObjectByName("B1-interior")]) : null;
+  const switchback = ctx.renderer ? mountSwitchbackReturns(built) : null;
+  const casing = ctx.renderer ? mountSwitchbackCasing(built) : null;
   // Underground station: it owns its lighting, as in the lane app. The explorer's default sun cast hard
   // pillar shadows across B1 floors through no opening at all. Same hemisphere and image-based light as
   // the lane app (app/src/main.ts), applied to the station's own materials only.
   const hemi = new T.HemisphereLight("#fff6ea", "#4a4642", 0.85);
   hemi.name = "station hemisphere";
   built.root.add(hemi);
-  let envTarget: THREE.WebGLRenderTarget | null = null;
   if (ctx.renderer) {
     markScene("pmrem-start");
     const pmrem = new T.PMREMGenerator(ctx.renderer);
@@ -543,26 +872,43 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     pmrem.dispose();
     room.dispose(); // the capture scene's geometry/materials are throwaway
     markScene("pmrem-end");
-    const tex = envTarget.texture;
-    built.root.traverse((o) => {
-      for (const m of [(o as THREE.Mesh).material].flat()) {
-        if (m instanceof T.MeshStandardMaterial && !m.envMap) {
-          m.envMap = tex;
-          m.envMapIntensity = 0.55;
-          m.needsUpdate = true;
-        }
-      }
-    });
+    applyEnvironment(built.root, envTarget.texture);
   }
   const nodes = new Map(ctx.bundle.nodes.map((n) => [n.id, n]));
   // Commuters (#938): the shared instanced crowd over Shinjuku's verified walk ways. Not the standalone
   // createCrowd, which builds one object per agent. Its materials take the scene's environment map, so a
   // headless build (no renderer, no env map) gets none; nothing renders there anyway.
-  const adapted = crowdEdges(sceneBundle, (id) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ ?? 0);
+  const knownNodeZ = (id: string) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ;
+  const adapted = crowdEdges(sceneBundle, (id) => knownNodeZ(id) ?? 0);
+  // `?next=1` only: the same pool also walks the authored preview pavements from Exit 1 (explorer-crowd.ts). A street run
+  // starts only from a node with a known height (a known 0 included), never from the stand-in 0 above.
+  if (ctx.previewNext && ctx.baseBundle) {
+    const street = previewStreetCrowd(ctx.bundle, ctx.baseBundle, knownNodeZ);
+    adapted.edges.push(...street.edges);
+    Object.assign(adapted.lanes, street.lanes);
+  }
+  const interior = built.interior;
+  const crowdInterior = ctx.previewNext ? undefined : interior;
+  let forEachCommuterUpperBody: StationScene["forEachCommuterUpperBody"];
   const crowd = envTarget
-    ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes, timeBand)
+    ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
+      timeBand, [], crowdInterior && contactShadow(.43, .48),
+      options.exitLook || ctx.previewNext ? exitDressing(built.escalators, ctx.previewNext) : undefined, ctx.previewNext,
+      crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined,
+      source => { forEachCommuterUpperBody = source; },
+      ctx.previewNext ? EXIT_1_OPENING_WALK : undefined,
+      timeBand && !ctx.previewNext && crowdSeed === null ? gtArrivals(timeBand, low) : undefined)
     : null;
-  if (crowd) built.root.add(crowd.group);
+  if (crowd) {
+    if (crowdInterior) {
+      const materials = new Set<THREE.MeshStandardMaterial>();
+      crowd.group.traverse((o) => {
+        if (o instanceof T.Mesh && o.material instanceof T.MeshStandardMaterial) materials.add(o.material);
+      });
+      for (const material of materials) crowdInterior.shade(material, "pedestrian");
+    }
+    built.root.add(crowd.group);
+  }
   markScene("crowd");
   if (shopKit && !shopKit.placements.length) {
     shopKit.dispose();
@@ -606,8 +952,18 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   // #1435: this stair's raised nosing support puts the boom pivot above the adjacent
   // street wall's foot. Keep only its camera pivot on the original ramp datum.
   const cameraRun = layout.runs.find((r) => r.edgeId === "e:0564105d1e914395848a2b09c12368c5");
-  const scene: StationScene = {
+  if (options.exitLook) {
+    // The authored dressing shares floor visibility and lives outside the
+    // colliders, camera blockers, platform doors and walk proxies above.
+    for (const [name, floor] of [["B1-interior", "toei-nwd-m1"], ["B7-interior", "toei-nwd-m6"]] as const) {
+      const mesh = options.exitLook.architecture.getObjectByName(name)!;
+      built.levelGroups.get(floor)!.add(mesh);
+    }
+  }
+  const b1 = ctx.previewNext ? b1HeroZone(ctx, built.levelGroups.get("toei-nwd-m1")!) : null;
+  let scene: StationScene = {
     root: built.root,
+    ...(ctx.previewNext ? { surveyCity: async () => (await import("../scene/surveyCity.ts")).surveyCity() } : {}),
     interactables,
     walkable,
     colliders,
@@ -617,19 +973,28 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     spawnPoints,
     environment: { background: 0x0d0e10, exposure: 0.92, lighting: "scene" },
     ...(ctx.previewNext && envTarget ? { generatedMeshEnvMap: envTarget.texture } : {}),
+    styleGeneratedShell: styleGeneratedShell.bind(null, T, built.mountWayfindingSigns, interior),
     startAudio: audio.startAudio,
     setAcousticZone: audio.setAcousticZone,
     audioInfo: audio.audioInfo,
+    ...(built.approach ? { approach: built.approach } : {}),
     ...(built.beforeRender ? { beforeRender: built.beforeRender } : {}),
     ...(built.afterRender ? { afterRender: built.afterRender } : {}),
     ...(crowd ? {
-      setCameraNearFade: crowd.setCameraNearFade.bind(crowd),
+      reactToCat: crowd.reactToCat,
+      forEachCommuterUpperBody,
+      holdOpeningWalk: crowd.holdOpeningWalk,
+      setCameraNearFade: crowdNearCull(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),
-    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
+    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), ...(b1 ? [b1] : []), ...(gateLintel ? [gateLintel] : []), ...(switchback ? [switchback] : []), ...(casing ? [casing] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
   };
   markScene("assemble-end");
-  return scene;
+  if (ctx.previewNext && crowd && envTarget) {
+    const hallY = layout.nodeZ.get("n:1ecbdf77f58f423fa3142d1b71e078bf")!;
+    scene = { ...scene, ...attachExitEpisode(ctx, scene, crowd, envTarget.texture, hallY) };
+  }
+  return b1 ? streamHeroZones(ctx, scene, [b1]) : scene;
 };
 
 /** Baked navmesh walk paths for the guide (packages/godot/src/navmesh-fallback.ts --write-paths), loaded on demand. */

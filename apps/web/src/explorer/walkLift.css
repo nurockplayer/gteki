@@ -1,0 +1,77 @@
+/* Lift car controls (2026-12-16 JST): the floor buttons shown inside a generated lift car, and the floor readout while
+   riding. Left edge, vertically centred: clear of the top bar, the minimap and hint (top right), the walk HUD and cat
+   verbs (bottom right) and the credit strip (bottom left). Solid dark plate, white type, lime only for direction. */
+.walk-lift {
+  position: absolute; z-index: 5; left: max(12px, env(safe-area-inset-left)); top: 50%; transform: translateY(-50%);
+  display: grid; gap: 6px; min-width: 84px; max-width: min(148px, calc(50vw - 24px)); padding: 6px;
+  border-radius: 14px; border: 1px solid #ebeef440; background: #0b151df5; color: #fff;
+  box-shadow: 0 10px 32px #02080d80; font-size: 13px; line-height: 1.2;
+}
+.walk-lift[hidden] { display: none; }
+.walk-lift-head { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 4px 0; color: #d5dee3; font-size: 12px; font-weight: 600; }
+.walk-lift-icon { width: 18px; height: 18px; flex: none; }
+.walk-lift-icon rect { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.walk-lift-icon path { fill: #baf468; }
+.walk-lift-here { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; font-size: 13px; font-weight: 700; }
+.walk-lift-floors { display: grid; gap: 4px; }
+.walk-lift-floor {
+  display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px; padding: 6px 10px;
+  border-radius: 10px; border: 1px solid #ebeef466; background: #1a2730; color: #fff;
+  font: inherit; font-size: 15px; font-weight: 700; text-align: left; cursor: pointer; touch-action: manipulation;
+}
+.walk-lift-floor:hover { border-color: #baf468; background: #223440; }
+.walk-lift-floor:active { transform: translateY(1px); }
+.walk-lift-floor:focus-visible { outline: 2px solid #baf468; outline-offset: 2px; }
+.walk-lift-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.walk-lift-arrow { width: 10px; height: 8px; flex: none; background: #baf468; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.walk-lift-floor[data-dir="down"] .walk-lift-arrow, .walk-lift[data-dir="down"] .walk-lift-arrow { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.walk-lift-readout { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 6px; font-size: 20px; font-weight: 800; }
+.walk-lift-readout .walk-lift-arrow { width: 12px; height: 10px; animation: walk-lift-travel 1.2s ease-in-out infinite; }
+.walk-lift-at { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.walk-lift-dest { padding: 0 6px; color: #d5dee3; font-size: 12px; overflow-wrap: anywhere; }
+.walk-lift-track { height: 3px; margin: 0 6px 3px; border-radius: 2px; background: #ebeef42e; overflow: hidden; }
+.walk-lift-progress { display: block; height: 100%; background: #baf468; transform-origin: left; transform: scaleX(0); }
+@keyframes walk-lift-travel { 50% { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .walk-lift-readout .walk-lift-arrow { animation: none; } }
+/* Portrait phone: the ride status sits in the bottom safe zone so it never covers the car's panel at mid-frame. */
+@media (max-width: 720px) and (orientation: portrait) {
+  .walk-lift[data-state="ride"] { top: auto; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 24px); bottom: calc(10px + env(safe-area-inset-bottom) + var(--credit-extra, 0px)); }
+}
+@media (pointer: coarse) { .walk-lift-floor { min-height: 44px; } }
+/* Desktop walk with the planner panel open: sit right of its column. */
+@media (min-width: 721px) { .app:not([data-panel="folded"]) .walk-lift { left: calc(28px + min(400px, 100vw - 32px)); } }
+/* Short touch landscape: the cat-verb layout moves the minimap to the left column, so the controls sit in a row above the credit strip. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 720px) {
+  .walk-lift { top: auto; transform: none; bottom: calc(10px + env(safe-area-inset-bottom) + var(--credit-extra, 0px)); grid-auto-flow: column; align-items: center; max-width: calc(50vw - 24px); }
+  .walk-lift-floors { grid-auto-flow: column; }
+  .walk-lift-track { width: 48px; margin: 0 6px; }
+}
+/* The JR rail ride demo (.rail-launch, unsurveyed boarding) must not invite boarding from inside a subway lift car:
+   hidden while the car's floor buttons or ride readout are shown, back when they close. */
+.app:has(.walk-lift:not([hidden])) .rail-launch { display: none; }
+/* The landing's action dock (.cold-open: search & route, 3D map, walk to the platform, store floors, the WASD hint) stays
+   up while the walker walks on from Shinjuku gate 1 or Ikebukuro Central 2, until one of its own actions dismisses it,
+   so it stood over the car. It is hidden while the floor buttons or the ride readout are shown, and back when they close.
+   The landing state itself (.cold-opening, the URL, focus order) is left as it is. */
+.app:has(.walk-lift:not([hidden])) .cold-open { display: none; }
+
+/* Non-stop preview lifts have authored landing fronts but no generated cab.
+   Frame the floor display against the closed doors for the complete ride. */
+.app .walk-lift.express-cabin:not([hidden]) {
+  inset: 0; max-width: none; padding: 0; transform: none; z-index: 12;
+  grid-auto-flow: row; grid-template-columns: min(78vw,340px);
+  place-content: center; justify-items: center; align-items: center;
+  border-radius: 0; border: none; gap: 0;
+  background:
+    linear-gradient(90deg,transparent calc(50% - 2px), #141e23 calc(50% - 1px), #060a0d 50%, #b6c6c7 calc(50% + 1px), transparent calc(50% + 2px)),
+    linear-gradient(180deg,#11242c 0 4%,#fcfae1 4.2% 5%,#d3ccba 5.4%,#717d80 5.6%,transparent 14% 85%,#192329 95%,#acb5af 95.3%,#111c21 96%),
+    repeating-linear-gradient(0deg,#ddece804 0 1px,#03182005 1px 3px),
+    linear-gradient(90deg,#263b46,#b7bcba 12%,#637479 24%,#394952 48%,#738187 52%,#b7bab3 75%,#5b686c 93%,#192b35);
+}
+.express-cabin > * { width:100%; background:#071820; justify-content:center; text-align:center; }
+.express-cabin .walk-lift-head { padding:18px 0 0; border-radius:16px 16px 0 0; font-size:16px; }
+.express-cabin .walk-lift-readout { font:600 clamp(30px,8vw,54px) system-ui; padding:8px 0; color:#ecfffb; }
+.express-cabin .walk-lift-arrow { width:20px; height:16px; margin-right:10px; }
+.express-cabin .walk-lift-dest { padding:0 0 20px; font-size:16px; }
+.express-cabin .walk-lift-track { margin:0; height:5px; background:#21515a; }
+.app:has(.express-cabin:not([hidden])) :is(.exit35,.hud,.minimap,.cat-verbs,.hint,.panel-entry) {display:none!important}

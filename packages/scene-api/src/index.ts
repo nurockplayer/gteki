@@ -15,6 +15,67 @@ import type { StationBundle } from "@gteki/schema";
 
 export const SCENE_API_VERSION = "gteki.scene/0.1" as const;
 
+/** Opt an opaque emitter into selective post-FX. HDR alpha above 1 carries its coverage alongside the lit RGB. */
+export function markPostFxEmitter(material: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial, coverage = "1.0"): void {
+  const compile = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => `${key}-postfx-emitter-${coverage}`;
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
+      `#include <opaque_fragment>\n gl_FragColor.a = 1.0 + (${coverage});`);
+  };
+}
+
+export type AstraShellFinish = "paint" | "alloy" | "lit" | "glass";
+/** A painted line band the old hook drew in its shader (renderer frame): kept in the line colour by the skin. */
+export interface AstraShellBand {
+  color: number;
+  /** World height range (m). */
+  y: [number, number];
+  /** World x/z box the band is limited to: [minX, minZ, maxX, maxZ]. */
+  box: [number, number, number, number];
+}
+/** The station's luminaire pools as a 3D field in station metres (x, -z, y), as StationLookV2 builds it. */
+export interface AstraLampField {
+  texture: THREE.Data3DTexture;
+  base: THREE.Vector3;
+  scale: THREE.Vector3;
+}
+export interface AstraShellMark {
+  /** Overrides the skin's guess, e.g. "lit" for a diffuser that draws only its emission. */
+  finish?: AstraShellFinish;
+  /** At most two bands; vertical faces only. */
+  bands?: AstraShellBand[];
+  /** Where the real fixtures light the shell: the skin puts its lamp pools there instead of on a fixed grid. */
+  lamps?: AstraLampField;
+  /** Cladding panel grid (width, height in metres) the skin draws on vertical faces, height counted from the floor below. */
+  panels?: [number, number];
+}
+/** Lamp fields hold textures, so they stay out of userData (which clones and serialises as JSON). */
+const astraLamps = new WeakMap<THREE.Material, AstraLampField>();
+
+/**
+ * Explorer Astra skin (the default look; `?skin=legacy` opts out): declare that the shader hook just installed
+ * on `material` only draws the station's previous look, so the skin may replace the material with the Yamanote
+ * rally finish. Materials without the mark keep their own shader (rider animation, sign glow, cloth, route art).
+ * The mark records the program key, so a later wrapper (camera cut, post-FX emitter, a dresser's clone) opts the
+ * material back out. The mark is plain data in userData, so it survives clones but not a changed hook.
+ */
+export function markAstraShell(material: THREE.Material, { lamps, ...mark }: AstraShellMark = {}): void {
+  material.userData.astraShell = { key: material.customProgramCacheKey(), ...mark };
+  if (lamps) astraLamps.set(material, lamps);
+  else astraLamps.delete(material);
+}
+
+/** The mark from markAstraShell while it still matches the material's shader hook, else null. */
+export function astraShellMark(material: THREE.Material): AstraShellMark | null {
+  const mark = material.userData.astraShell as (AstraShellMark & { key: string }) | undefined;
+  if (!mark || mark.key !== material.customProgramCacheKey()) return null;
+  const lamps = astraLamps.get(material);
+  return lamps ? { ...mark, lamps } : mark;
+}
+
 /**
  * The explorer's walker body, part of the 0.1 contract so scenes can author walls/colliders against it.
  * Changing any value is a contract change (station leads are consulted first).
@@ -29,6 +90,9 @@ export const WALKER_BODY = { radiusM: 0.3, bodyBottomM: 0.2, bodyTopM: 1.7, eyeM
  * contract change.
  */
 export const WALKER_SPEED = { walkMps: 1.45, runMps: 3.4 } as const;
+
+/** Speed along the escalator incline, shared by the step band and guided riders (m/s). */
+export const ESCALATOR_MPS = 0.5;
 
 /** Vertical wall in station ENU metres; blocks the walker between zMin and zMax (see WALKER_BODY). */
 export interface WallSegment {
@@ -72,6 +136,9 @@ export interface InteractableSpec {
   steps: { id: string; seconds: number }[];
   reward?: string;
   once?: boolean;
+  lift?: { level: string; arrival: { x: number; y: number; z: number };
+    /** Authored express ride. Intermediate floors are readouts, never stops. */
+    express?: { level: string; y: number }[] };
 }
 
 /** Gate-local camera metadata; never walker ground or collision targets. Bounds are asset-local. */
@@ -86,7 +153,17 @@ export interface StationScene {
   /** Construct station sound when the host first enables audio; idempotent. */
   startAudio?(audio: NonNullable<SceneContext["audio"]>): void;
   root: THREE.Object3D;
+  /** Optional unpickable PLATEAU buildings in survey coordinates. Caller owns and disposes the copy. */
+  surveyCity?(): Promise<THREE.BufferGeometry | null>;
+  /** Shop bays from floor to fascia in renderer space. Local +Z faces the passage. */
+  shopBays?: readonly { box: THREE.Box3; matrixWorld: THREE.Matrix4 }[];
   interactables?: InteractableSpec[];
+  /** Whether a renderer-space position is inside a mounted illustrative interior. */
+  insideIllustrativeInterior?(position: THREE.Vector3): boolean;
+  /** Disambiguate overlapping floors for POI labels at the walker's feet in renderer space. Null keeps the height test. */
+  labelFloorsAt?(position: THREE.Vector3): ReadonlySet<string> | null;
+  /** Local clutter limit in metres for incidental labels. Selected endpoints and overview always remain available. */
+  labelRangeAt?(position: THREE.Vector3): number | null;
   /** Surfaces the walker can stand on (raycast from above). Empty = no free walking. */
   walkable: THREE.Object3D[];
   /** Meshes blocking horizontal movement. */
@@ -105,6 +182,15 @@ export interface StationScene {
   openings?: { center: THREE.Vector3; along: THREE.Vector3; across: THREE.Vector3; width: number; depth: number; height: number }[];
   /** Called with the walker position in renderer coordinates to load nearby extensions. */
   approach?(position: THREE.Vector3): void;
+  /** Start optional presentation downloads after the host renders its first controllable walk frame. */
+  startPlayablePresentation?(): void;
+  /** The reachable prop's world position; null outside its interaction window. */
+  swatTarget?(position: THREE.Vector3): THREE.Vector3 | null;
+  /** Returns the avatar's per-frame motion and the weight of the paw reach. */
+  startSwat?(position: THREE.Vector3, audio?: SceneContext["audio"]):
+    (avatar: THREE.Object3D, position: THREE.Vector3, seconds: number) => number;
+  /** Move a free walker with a station-owned moving platform. True while the ride takes over walking input. */
+  carryWalker?(position: THREE.Vector3, dtSeconds: number, guided?: boolean): boolean;
   spawnPoints?: SpawnPoint[];
   /** Fog/background/lighting preferences; the explorer applies sane defaults otherwise. */
   environment?: {
@@ -130,6 +216,8 @@ export interface StationScene {
    * take, so they would render near-black. Absent: they are lit by the scene's own lights (#1008).
    */
   generatedMeshEnvMap?: THREE.Texture;
+  /** Optional finish for visual fallback shell meshes assembled by the explorer. */
+  styleGeneratedShell?(root: THREE.Object3D): void;
   /** Host calls this when the walker's zone changes. */
   setAcousticZone?(zone: AcousticZone): void;
   /** Current station audio controls; renderer-space positions, phase in cycle seconds. */
@@ -150,8 +238,13 @@ export interface StationScene {
   afterRender?(): void;
   /** Fades scene-owned people out near the camera: fully gone inside startM, untouched beyond endM. 0, 0 turns it off. */
   setCameraNearFade?(startM: number, endM: number): void;
+  /** Visits each drawn commuter's posed head and torso in parts, with a shared instance id. */
+  forEachCommuterUpperBody?(visit: (vertices: readonly THREE.Vector3[], world: THREE.Matrix4, instance: number) => void): void;
+  /** Let a nearby visible passer-by answer a cat verb; returns their feet in renderer space. */
+  reactToCat?(verb: "meow" | "rub", cat: THREE.Vector3): THREE.Vector3 | null;
   /** Hides crowd bodies between the rendered camera and this renderer-space focus; null disables it. Avatar centre only gates cold-open crowd returns. */
   setCameraFocus?(p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null): void;
+  holdOpeningWalk?(): void;
   /**
    * Resolves once presentation content the scene loads in the background (after the first frame) is in place.
    * Renderers need not wait for it; hosts that export a snapshot instead of rendering await it first. Never rejects.
@@ -160,11 +253,16 @@ export interface StationScene {
   dispose(): void;
 }
 
+export type StationLook = "day" | "night";
+
 export interface SceneContext {
   THREE: typeof THREE;
   bundle: StationBundle;
+  /** Bundle before preview routes were composed, for scenes with a separately baked base layout. */
+  baseBundle?: StationBundle;
   /** Host's ?next=1 preview; absent keeps the shipping scene. */
   previewNext?: boolean;
+  look?: StationLook;
   /** Register the collision targets of a chunk attached after the station has loaded. */
   mountChunk?(chunk: Pick<StationScene, "walkable" | "colliders" | "cameraBlockers">): void;
   /** Extra curated shopfronts supplied only by a private overlay (OD-35). */
@@ -199,8 +297,41 @@ export interface SceneContext {
 
 export type BuildScene = (ctx: SceneContext) => StationScene | Promise<StationScene>;
 
+interface OpeningCameraFrame {
+  /** Compass heading in degrees clockwise from north. */
+  heading: number;
+  pitch: number;
+  distance: number;
+  height: number;
+  fov: number;
+  shoulder: number;
+}
+
+export interface OpeningPose {
+  /** Walker spawn in station ENU metres. */
+  position: Pick<SpawnPoint, "x" | "y" | "z">;
+  desktop: OpeningCameraFrame;
+  phone: OpeningCameraFrame;
+}
+
 export interface StationSceneModule {
+  /** Optional isolated, non-routable model. Its elevations are metres above Tokyo Peil, independent of graph levels. */
+  surveySection?: () => Promise<{
+    root: THREE.Group;
+    bounds: THREE.Box3;
+    slice(lowTP: number, highTP: number): void;
+    bandBounds(lowTP: number, highTP: number): THREE.Box3 | null;
+    /** Measured overhead and survey limits for inspection. No route or adjacency data. */
+    loadEnvelope?(): Promise<THREE.BufferGeometry>;
+    /** Conservative world-space outline for fitting a diagonal height slice on screen. */
+    bandOutline?(lowTP: number, highTP: number): THREE.Vector3[];
+    /** JGD2011 latitude, longitude and orthometric reference height (m). */
+    origin?: readonly [number, number, number];
+    dispose(): void;
+  }>;
   buildScene: BuildScene;
+  /** Optional framing for a fresh opening with `?next=1`. */
+  openingPose?: OpeningPose;
   /**
    * Called once when the explorer leaves this station for a different one (or the explorer is disposed);
    * never between reopens of the same station. Drop caches kept across opens (parsed geometry, baked
@@ -208,10 +339,10 @@ export interface StationSceneModule {
    */
   releaseCaches?: () => void;
   /**
-   * URL of the baked stairwell cut recipe for a quality tier (#650), or null when the station has none. The
+   * URL of the baked stairwell cut recipe for a quality tier and look (#650), or null when the station has none. The
    * explorer falls back to the live cut for a missing or failed fetch.
    */
-  stairwellRecipeUrl?: (tier: "high" | "low") => Promise<string | null>;
+  stairwellRecipeUrl?: (tier: "high" | "low", look?: StationLook) => Promise<string | null>;
   /**
    * Navmesh walk paths baked offline for this station's walk edges (`stations/<id>/navmesh-paths.json`), or null.
    * The guide walks these instead of the graph polylines; an edge without one is drawn as a fallback (dashed).

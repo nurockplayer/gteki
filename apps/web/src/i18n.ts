@@ -5,13 +5,20 @@ type PaceReadout = ReturnType<typeof paceReadout>;
 
 export type Lang = "ja" | "en";
 
+const MAPPED_AREA = { ja: "地図の表示範囲", en: "Mapped area", zh: "地圖涵蓋範圍" };
+
 const STRINGS = {
   ja: {
     feedback: { title: "フィードバック", message: "内容（1000文字まで）", detail: "送信すると、ゲームの状態・端末情報・ゲーム画面の画像が送られます。個人情報は入力しないでください。報告内容は開発者のみが確認し、ゲームの改善に利用します。90日以内に自動削除します。迷惑送信防止のため、IPアドレスを一時的に処理する場合があります。", send: "送信", close: "閉じる", sending: "送信中…", sent: "送信しました。ありがとうございます！", error: "送信できませんでした。もう一度お試しください。", rate: "少し待ってから、もう一度送信してください。" },
     interactionStart: "のぞく", interactionReceived: "もらいました",
+    interactionLift: (level: string) => `${level}へ エレベーター`,
     interactionSimulated: "模擬店（実在の店舗ではありません）", interactionSimulatedVending: "模擬の自動販売機（実在の設備ではありません）",
     interactionInterrupted: "中断しました", interactionBag: "持ち物：紙袋",
-    greyboxLegend: "示意，非實測",
+    greyboxLegend: "概略表示・非実測",
+    startupError: {
+      title: "GTEki を起動できませんでした",
+      hint: "ハードウェアアクセラレーションを有効にするか、別のブラウザーをお試しください。",
+    },
     minimap: "ミニマップ",
     minimapPlayerUp: "キャラクターの向きが上",
     minimapNorthUp: "北を上に固定",
@@ -36,7 +43,21 @@ const STRINGS = {
     station: "駅",
     searchEntry: "探す",
     boot: { title: "新宿", sub: "都営大江戸線" },
-    coldOpen: { title: "新宿 · 都営大江戸線", guide: "ホームまで歩く", search: "行き先をさがす" },
+    coldOpen: {
+      title: "新宿 · 都営大江戸線", titleIkebukuro: "池袋駅 · 中央通路", guide: "ホームまで歩く", overview: "駅全体 3D マップ", search: "検索・ルート",
+      // Short copy for the one-row dock on short screens; each button keeps the full text as its name.
+      guideShort: "ホームまで", overviewShort: "3D マップ", searchShort: "検索",
+      hintKeys: "WASD で歩く · ドラッグで見回す", hintTouch: "左で歩く · 右をドラッグで見回す",
+    },
+    storeAtlas: { open: "百貨店フロア", openShort: "百貨店", failed: "百貨店フロアを開けませんでした", interiorFailed: "店内表示を開けませんでした", chooseOrigin: (exit: string) => `${exit}を目的地にしました。出発地を選んでください` },
+    stationSwitch: { label: "駅を切り替え", shinjuku: "新宿", ikebukuro: "池袋", all: "すべての駅" },
+    layerPreview: { label: "JR・百貨店 3D (プレビュー)", name: "JR・百貨店 3D", sep: " ", tag: "(プレビュー)", leave: "終了して標準マップへ" },
+    landmarkPicker: {
+      title: "行き先を選ぶ",
+      shinjuku: "新宿・大江戸線1番出口",
+      central: "池袋駅・中央通路",
+      sunshine: "サンシャインシティ",
+    },
     from: "出発地",
     to: "目的地",
     fromPlaceholder: "出口・改札・地点を検索",
@@ -197,6 +218,7 @@ const STRINGS = {
     routeStairs: "階段あり",
     routeUnverified: "未検証の区間あり",
     unverifiedStep: (src: string) => src ? `未検証（${src}）` : "未検証",
+    b1ApproachLeg: (m: number) => `階段を回り込んで約${m}m 進む`,
     seibuApproachEnd: "南通路で案内終了",
     seibuPreviewLeg: "西武B1へ · 参考ルート（未確認）",
     seibuPreviewEnd: "西武B1 · 参考プレビュー",
@@ -221,7 +243,7 @@ const STRINGS = {
     dataFileDerivations: "データファイルの出典と加工",
     derivationDetails: "加工の詳細",
     symbolicHeight: "高さは表示用の推定です",
-    coverage: "カバー範囲",
+    coverage: MAPPED_AREA.ja,
     gaps: "未整備・要調査",
     /** #130: plain-language rights labels for the Coverage dialog (the internal rights enum is never shown). */
     rightsReusable: "条件付きで再利用可",
@@ -277,9 +299,14 @@ const STRINGS = {
   en: {
     feedback: { title: "Feedback", message: "Message (up to 1000 characters)", detail: "Your feedback will include game state, device details, and a game screenshot. Please do not include personal information. Reports are accessible only to the developer, are used to investigate and improve the game, and are automatically deleted within 90 days. Your IP may be processed temporarily to prevent spam.", send: "Send", close: "Close", sending: "Sending…", sent: "Sent. Thank you!", error: "Could not send. Please try again.", rate: "Please wait a minute before sending again." },
     interactionStart: "Look inside", interactionReceived: "Already received",
+    interactionLift: (level: string) => `Take lift to ${level}`,
     interactionSimulated: "Simulated shop (not a real store)", interactionSimulatedVending: "Simulated vending machine (not a real one)",
     interactionInterrupted: "Interrupted", interactionBag: "Held: paper bag",
     greyboxLegend: "Approximate, not surveyed",
+    startupError: {
+      title: "GTEki failed to start",
+      hint: "Enable hardware acceleration or try another browser.",
+    },
     minimap: "Minimap",
     minimapPlayerUp: "Player facing up",
     minimapNorthUp: "North up",
@@ -304,7 +331,20 @@ const STRINGS = {
     station: "Station",
     searchEntry: "Search",
     boot: { title: "Shinjuku", sub: "Toei Oedo Line" },
-    coldOpen: { title: "Shinjuku · Toei Oedo Line", guide: "Walk to the platform", search: "Search a destination" },
+    coldOpen: {
+      title: "Shinjuku · Toei Oedo Line", titleIkebukuro: "Ikebukuro Station · Central Passage", guide: "Walk to the platform", overview: "Full station 3D map", search: "Search & route",
+      guideShort: "Platform", overviewShort: "3D map", searchShort: "Search",
+      hintKeys: "WASD to walk · drag to look", hintTouch: "Left thumb walks · drag right to look",
+    },
+    storeAtlas: { open: "Store floors", openShort: "Stores", failed: "Couldn't open the store floors", interiorFailed: "Couldn't open the interior view", chooseOrigin: (exit: string) => `${exit} set as the destination. Choose where you start` },
+    stationSwitch: { label: "Switch station", shinjuku: "Shinjuku", ikebukuro: "Ikebukuro", all: "All stations" },
+    layerPreview: { label: "JR & stores · Preview", name: "JR & stores", sep: " · ", tag: "Preview", leave: "leave, back to verified map" },
+    landmarkPicker: {
+      title: "Choose a place",
+      shinjuku: "Shinjuku · Ōedo Line Exit 1",
+      central: "Ikebukuro Station · Central Passage",
+      sunshine: "Sunshine City",
+    },
     from: "From",
     to: "To",
     fromPlaceholder: "Search exits, gates, places",
@@ -459,6 +499,7 @@ const STRINGS = {
     routeStairs: "Stairs",
     routeUnverified: "Includes unverified sections",
     unverifiedStep: (src: string) => src ? `Unverified (${src})` : "Unverified",
+    b1ApproachLeg: (m: number) => `Go around the stairwell for ~${m} m`,
     seibuApproachEnd: "Guidance ends · South Passage",
     seibuPreviewLeg: "Illustrative leg into Seibu B1",
     seibuPreviewEnd: "Illustrative preview · Seibu B1",
@@ -479,7 +520,7 @@ const STRINGS = {
     dataFileDerivations: "Data files: sources and derivations",
     derivationDetails: "Derivation details",
     symbolicHeight: "Heights are display estimates",
-    coverage: "Coverage",
+    coverage: MAPPED_AREA.en,
     gaps: "Gaps & survey needs",
     /** #130: plain-language rights labels for the Coverage dialog (the internal rights enum is never shown). */
     rightsReusable: "Reusable with conditions",
@@ -564,7 +605,5 @@ export function coverageText(value: string | LocalizedText[] | undefined, lang: 
 }
 
 export function initialLang(): Lang {
-  const q = new URLSearchParams(location.search).get("lang");
-  if (q === "ja" || q === "en") return q;
-  return navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en";
+  return new URLSearchParams(location.search).get("lang") === "en" ? "en" : "ja";
 }

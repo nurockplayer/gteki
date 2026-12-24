@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
+import { createRouter, DEFAULT_PROFILE, describeRoute, routeBetween, routePolyline } from "@gteki/navigation";
+import { parseStationFiles } from "@gteki/schema";
+import shinjukuGraph from "../../../../stations/shinjuku/gteki/graph.json";
+import shinjukuPois from "../../../../stations/shinjuku/gteki/pois.json";
+import shinjukuStation from "../../../../stations/shinjuku/gteki/station.json";
+import { navmeshPaths, previewBundle } from "../../../../stations/shinjuku/gteki/scene.ts";
 import { buildCrowd } from "../../../../stations/ikebukuro/scene/crowd.ts";
-import { castAll } from "./raycast.ts";
-import { GUIDE_YAW, steerYaw, FOLLOW_CAT_NEXT, ESCALATOR_SHOT, escalatorPose, followLens, stepEscalatorLock, guideSignInView, CAT_RAISE_AIM, DESCENT, FOLLOW, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, clampDistance, descentAimDrop, fadeHold, constrainedPitch, easeRaise, followBoom, followDistance, followPose, patchCameraHold, raisedBack, solveRaisedBoom, stepAvatarFade, stepSlope, targetFov, viewDirection } from "./followCamera.ts";
+import { Explorer } from "./explorer.ts";
+import { guidePaceSpans } from "./guidePace.ts";
+import { castAll, castCamera } from "./raycast.ts";
+import { angleDelta, cumulativeLengths } from "./walker.ts";
+import { CAT_SCALE, FOLLOW_CAT } from "./followCamera.ts";
+import { GUIDE_YAW, steerYaw, FOLLOW_CAT_NEXT, ESCALATOR_SHOT, escalatorPose, followLens, stepEscalatorLock, guideSignInView, CAT_RAISE_AIM, DESCENT, FOLLOW, FOV, NO_SLOPE, SLOPE, STAIR_HEAD_DESCENT, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, clampDistance, descentAimDrop, fadeHold, constrainedPitch, easeRaise, followBoom, followDistance, followPose, patchCameraHold, raisedBack, solveRaisedBoom, stairDescentAim, stepAvatarFade, stepSlope, targetFov, viewDirection } from "./followCamera.ts";
 
 describe("guided yaw easing (#1331)", () => {
   const degrees = (radians: number) => radians * 180 / Math.PI;
@@ -51,6 +61,62 @@ describe("guided yaw easing (#1331)", () => {
 });
 
 describe("follow camera", () => {
+  it("looks down Shinjuku Exit 1's guided descent in Stray mode (#1775)", async () => {
+    const parsed = parseStationFiles(shinjukuStation, shinjukuGraph, shinjukuPois);
+    if (!parsed.ok) throw new Error("Shinjuku station data failed validation");
+    const bundle = await previewBundle(parsed.bundle);
+    const exit = bundle.pois.find((poi) => poi.id === "poi:exit:1")!;
+    const platform = bundle.pois.find((poi) => poi.id === "poi:platform:oedo")!;
+    const route = routeBetween(createRouter(bundle), { kind: "poi", poi: exit }, platform, DEFAULT_PROFILE);
+    if (!route.ok) throw new Error(route.message);
+    const nav = (await navmeshPaths())!;
+    const polyline = routePolyline(bundle, route, undefined, nav.edges, nav.joins);
+    const spans = guidePaceSpans(polyline, route.steps, describeRoute(bundle, route, "en", platform, exit));
+    // Exit 1 has three descending flights before the B1 concourse.
+    const stepIndexes = route.steps.flatMap((step, index) => step.mode === "stairs" ? [index] : []).slice(0, 3);
+    expect(stepIndexes).toHaveLength(3);
+    const routePoints = polyline.map((point) => new THREE.Vector3(point.x, point.z, -point.y));
+    const distances = cumulativeLengths(routePoints);
+    const flights = stepIndexes.map((index) => {
+      const first = polyline.findIndex((point) => point.stepIndex === index) - 1;
+      const last = polyline.findLastIndex((point) => point.stepIndex === index);
+      const a = routePoints[first]!, b = routePoints[last]!;
+      return { fromS: distances[first]!, toS: distances[last]!, heading: Math.atan2(a.x - b.x, a.z - b.z) };
+    });
+    const camera = new THREE.PerspectiveCamera(60, 2880 / 1800, 0.05);
+    const explorer = Object.assign(Object.create(Explorer.prototype) as {
+      startGuide: Explorer["startGuide"];
+      stepGuide(dt: number): void;
+      placeCamera(dt: number, snap?: boolean): void;
+      guide: { s: number };
+    }, {
+      camera, pos: new THREE.Vector3(), lastAvatarPos: new THREE.Vector3(), ray: new THREE.Raycaster(),
+      cameraSides: new Set(), cameraTargets: [], escalatorAxis: new THREE.Vector3(),
+      catAvatar: true, previewNext: true, mode: "guide", tier: "run", qaCamera: {},
+      slope: NO_SLOPE, slopeY: 0, descentDrop: 0, escalatorProgress: 0, stairsFraming: { progress: 0 },
+      pitch: CAT_SCALE.pitch, camDistance: CAT_SCALE.distance, events: {},
+      input: { consumeLook: () => ({ dx: 0, dy: 0, zoom: 0 }), move: () => ({ x: 0, y: 0 }) },
+      ensureAudio() {}, setOpeningShot() {}, setMode() {}, frameInitialIdentity() { return false; },
+      setCameraFocus() {}, applyAvatarFade() {},
+    });
+    // The CPU replay uses the real guide and camera solvers without rendered geometry or UI.
+    explorer.startGuide(polyline, 0, [], spans, route.nodeIds, platform.id);
+    explorer.placeCamera(0, true);
+    const end = flights.at(-1)!.toS;
+    let peak = 0;
+    for (let frame = 0; frame < 60 * 60 && explorer.guide.s < end; frame++) {
+      explorer.stepGuide(1 / 60);
+      explorer.placeCamera(1 / 60);
+      const flight = flights.find(({ fromS, toS }) => explorer.guide.s >= fromS && explorer.guide.s < toS);
+      if (!flight) continue;
+      const look = camera.getWorldDirection(new THREE.Vector3());
+      peak = Math.max(peak, Math.abs(angleDelta(flight.heading, Math.atan2(-look.x, -look.z))));
+    }
+    expect(explorer.guide.s).toBeGreaterThanOrEqual(end);
+    // A 30-degree bound keeps the descent near the center of the desktop view.
+    expect(THREE.MathUtils.radToDeg(peak)).toBeLessThanOrEqual(30);
+  });
+
   it("keeps the phone camera clear of commuters at Shinjuku's 74.48 m landing", () => {
     const crowd = buildCrowd(THREE, [{
       id: "e:b56c4b8d15ec46118120e3430388d9f0", from: "west", to: "east", verification: "verified",
@@ -390,6 +456,15 @@ describe("descent aim", () => {
 });
 
 describe("squeeze lens", () => {
+  it("releases the cat squeeze at its nominal 1.90 m boom", () => {
+    let squeezed = boomSqueezed(false, 1.5, FOLLOW_CAT.distance);
+    expect(squeezed).toBe(true);
+    expect(targetFov("walk", false, squeezed)).toBe(FOV.firstPerson);
+    squeezed = boomSqueezed(squeezed, FOLLOW_CAT.distance, FOLLOW_CAT.distance);
+    expect(squeezed).toBe(false);
+    expect(targetFov("walk", false, squeezed)).toBe(FOV.follow);
+  });
+
   it("uses hysteresis around the comfortable boom distance", () => {
     expect(boomSqueezed(false, FOLLOW.comfortDistance)).toBe(false);
     expect(boomSqueezed(false, 1.59)).toBe(true);
@@ -756,13 +831,13 @@ describe("QA camera holds", () => {
 
 describe("cat aim under a raised boom", () => {
   const cat = new THREE.Vector3(3, 10, -4);
-  const shot = (raise: number, boom: number, aspect = 16 / 10) => {
+  const shot = (raise: number, boom: number, aspect = 16 / 10, pitch = 0) => {
     const pivot = new THREE.Vector3(cat.x, cat.y + 0.42, cat.z);
     const camera = new THREE.PerspectiveCamera(FOV.follow, aspect, 0.05, 400);
     camera.position.set(pivot.x, pivot.y + Math.sin(raise) * boom, pivot.z + Math.cos(raise) * boom);
     const target = new THREE.Vector3(cat.x, pivot.y, cat.z - 2.5);
     const aimed = target.clone();
-    aimAtRaisedCat(aimed, camera.position, cat, raise, camera.fov, aspect);
+    aimAtRaisedCat(aimed, camera.position, cat, raise, camera.fov, aspect, undefined, pitch);
     camera.lookAt(aimed);
     camera.updateMatrixWorld(true);
     const y = (height: number) => new THREE.Vector3(cat.x, cat.y + height, cat.z).project(camera).y;
@@ -791,12 +866,19 @@ describe("cat aim under a raised boom", () => {
   it("holds the feet higher in portrait, clear of the phone's bottom controls", () => {
     expect(shot(0.87, 1.93, 9 / 19.5).feet).toBeCloseTo(-CAT_RAISE_AIM.feetNdcPortrait, 1);
   });
+
+  it("leaves deliberate upward sign look-ups untouched even when the boom is raised", () => {
+    const signLook = shot(0.87, 1.9, 16 / 10, 0.44);
+    expect(signLook.aimed.equals(signLook.target)).toBe(true);
+    const defaultFollow = shot(0.87, 1.9, 16 / 10, FOLLOW_CAT.pitch);
+    expect(defaultFollow.feet).toBeCloseTo(-CAT_RAISE_AIM.feetNdc, 1);
+  });
 });
 
-it("gates an upcoming sign by 12 m and the camera's forward direction", () => {
+it("protects an upcoming overhead sign at the 15 m approach", () => {
   const avatar = new THREE.Vector3(), camera = new THREE.Vector3(0, 0, 1), forward = new THREE.Vector3(0, 0, -1);
-  expect(guideSignInView(avatar, camera, forward, new THREE.Vector3(0, 0, -12))).toBe(true);
-  expect(guideSignInView(avatar, camera, forward, new THREE.Vector3(0, 0, -12.1))).toBe(false);
+  expect(guideSignInView(avatar, camera, forward, new THREE.Vector3(0, 2.5, -15))).toBe(true);
+  expect(guideSignInView(avatar, camera, forward, new THREE.Vector3(0, 0, -18.1))).toBe(false);
   expect(guideSignInView(avatar, camera, forward, new THREE.Vector3(0, 0, 2))).toBe(false);
 });
 
@@ -811,12 +893,51 @@ describe("D2 preview camera", () => {
     expect(followLens("overview", false, true, true, 1.6)).toBe(60);
   });
 
-  it("frames the level cat 0.90 m high and 2.20 m behind", () => {
-    const f = FOLLOW_CAT_NEXT;
+  it.each([["default", FOLLOW_CAT], ["preview", FOLLOW_CAT_NEXT]] as const)("keeps the %s cat follow boom at waist level", (_mode, f) => {
     const pose = followPose(new THREE.Vector3(0, f.pivotY, 0), 0, f.pitch, f.shoulder, f.lift, f.drop);
-    const camera = pose.pivot.addScaledVector(pose.back, f.distance);
-    expect(camera.y).toBeCloseTo(0.90, 2);
-    expect(camera.z).toBeCloseTo(2.20, 2);
+    const camera = pose.pivot.clone().addScaledVector(pose.back, f.distance);
+    expect(camera.y).toBeCloseTo(0.95, 2);
+    expect(camera.y).toBeLessThan(2.5);
+    expect(camera.distanceTo(pose.pivot)).toBeCloseTo(1.9);
+  });
+
+  it.each([["default", FOLLOW_CAT], ["preview", FOLLOW_CAT_NEXT]] as const)("keeps the cat's feet above the credit line in the %s level frame", (_mode, f) => {
+    const aspect = 390 / 844;
+    const feet = new THREE.Vector3();
+    const pose = followPose(new THREE.Vector3(0, f.pivotY, 0), 0, f.pitch, f.shoulder * aspect, f.lift, f.drop);
+    const camera = new THREE.PerspectiveCamera(FOV.follow, aspect, 0.05, 100);
+    camera.position.copy(pose.pivot).addScaledVector(pose.back, f.distance);
+    camera.lookAt(pose.target);
+    camera.updateMatrixWorld(true);
+    expect(feet.project(camera).y).toBeGreaterThan(-0.91);
+  });
+
+  it("keeps the effective look elevation at sj-sign-453ea111 (+0.44 rad pitch) without drop overshoot", () => {
+    const pose = followPose(new THREE.Vector3(0, FOLLOW_CAT.pivotY, 0), 0, 0.44, FOLLOW_CAT.shoulder, FOLLOW_CAT.lift, FOLLOW_CAT.drop);
+    const cameraPos = pose.pivot.clone().addScaledVector(pose.back, FOLLOW_CAT.distance);
+    const look = pose.target.clone().sub(cameraPos);
+    const elevationDeg = THREE.MathUtils.radToDeg(Math.atan2(look.y, Math.hypot(look.x, look.z)));
+    expect(FOLLOW_CAT.drop).toBe(0);
+    expect(elevationDeg).toBeCloseTo(23.13, 1);
+  });
+
+  it("tilts aim into a descending stair head while leaving level ground, cliffs, and deliberate sign/steep pitches untouched", () => {
+    expect(stairDescentAim([0, 0, 0], FOLLOW_CAT.pitch)).toEqual({ weight: 0, drop: 0 });
+    expect(stairDescentAim([0.1, 0.2, 0.3], FOLLOW_CAT.pitch)).toEqual({ weight: 0, drop: 0 });
+    expect(stairDescentAim([1.5, 1.5, 1.5], FOLLOW_CAT.pitch)).toEqual({ weight: 0, drop: 0 });
+    expect(stairDescentAim([0.4, 0.1, 0.8], FOLLOW_CAT.pitch)).toEqual({ weight: 0, drop: 0 });
+
+    const x35Drops = [0.41, 0.82, 1.22];
+    const atDefault = stairDescentAim(x35Drops, FOLLOW_CAT.pitch);
+    expect(atDefault.weight).toBe(1);
+    expect(atDefault.drop).toBeCloseTo(FOLLOW.aim * (Math.sin(FOLLOW_CAT.pitch) - Math.sin(FOLLOW_CAT.pitch - STAIR_HEAD_DESCENT.maxAimDownRad)), 6);
+
+    const atZero = stairDescentAim(x35Drops, 0);
+    expect(atZero.weight).toBe(1);
+    expect(atZero.drop).toBeCloseTo(FOLLOW.aim * Math.sin(STAIR_HEAD_DESCENT.maxAimDownRad), 6);
+
+    expect(stairDescentAim(x35Drops, 0.44)).toEqual({ weight: 0, drop: 0 });
+    expect(stairDescentAim(x35Drops, -0.68)).toEqual({ weight: 0, drop: 0 });
   });
 
   it.each([-30, 30, 0])("frames a %s degree escalator", (degrees) => {
@@ -887,11 +1008,13 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
   it("clears cabinets and the near plane, frames the cat, and preserves the ordinary camera", async () => {
     const { gateCameraReplay } = await import("./test-fixtures/gateCameraReplay.ts");
     const replay = await gateCameraReplay();
+    const shipped = replay.runShippedWalkingControl();
     const metrics = [];
     const checks = [];
+    const exits = (frames: ReturnType<typeof replay.run>) => frames.filter((f) => f.probes.some((p) => Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1)).length;
     for (const [heading, walking] of [[167, true], [167, false], [257, false], [347, true], [347, false]] as const) {
-      const before = replay.run(heading, walking, true), after = replay.run(heading, walking);
-      const exits = (frames: typeof after) => frames.filter((f) => f.probes.some((p) => Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1)).length;
+      const before = heading === 167 && walking ? shipped.frames : replay.run(heading, walking, true);
+      const after = replay.run(heading, walking);
       metrics.push({ heading, walking, beforeIntrusions: before.filter((f) => f.inside).length,
         afterIntrusions: after.filter((f) => f.inside).length, beforeFrameExits: exits(before), afterFrameExits: exits(after),
         beforeLowY: Math.min(...before.map((f) => f.probes[0]!.y)), afterLowY: Math.min(...after.map((f) => f.probes[0]!.y)),
@@ -905,10 +1028,18 @@ describe("Ikebukuro JR gate camera (#1378)", () => {
       if (heading === 347) expect(after).toEqual(before);
     }
     expect(replay.run(167, false, false, true)).toEqual(replay.run(167, false, true, true));
-    const fence = replay.targets.find((o) => o.userData.gteki_role === "access_fences_collider");
-    expect(fence, "authored fence remains in the camera targets").toBeDefined();
-    expect(metrics[0]!.beforeIntrusions).toBe(56);
-    expect(metrics[0]!.beforeFrameExits).toBe(5);
+    // Cast at camera height through the exit panel directly behind the South Gate aisle.
+    const exitRay = new THREE.Raycaster(new THREE.Vector3(-69.45, 28.5, 28.4), new THREE.Vector3(0, 0, 1), 0, 1);
+    const hits = castCamera(exitRay, replay.targets, new Set(replay.targets));
+    expect(hits.some(({ object }) => object.userData.gteki_role === "access_fences_collider"),
+      "the shipped South Gate exit panel blocks an ordinary camera cast").toBe(true);
+    expect(shipped.obliqueFenceHits, "the walking control casts obliquely through the shipped South Gate fence").toBeGreaterThan(0);
+    expect(shipped.missedFenceHits, "the camera casts detect every oblique South Gate fence intersection").toBe(0);
+    expect(metrics[0]!.beforeIntrusions).toBe(0);
+    expect(metrics[0]!.beforeFrameExits).toBe(2);
+    const historical = replay.runHistoricalControl();
+    expect(historical.filter((f) => f.inside)).toHaveLength(56);
+    expect(exits(historical)).toBe(5);
     // Cabinet geometry must trigger avoidance even when ordinary casts keep the full boom.
     const aisle = replay.built.cameraGateAisles.find((g) => g.node === "g_jr_s")!;
     const localToWorld = aisle.worldToLocal.clone().invert();

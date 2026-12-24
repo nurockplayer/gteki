@@ -1,0 +1,154 @@
+{
+  "schema": "gteki.research.tenants/0.1",
+  "note": "Facts-only list of the 16 restaurants that 伊勢丹新宿店's ショップ・レストラン検索 prints for 本館7階 イートパラダイス, read 2026-12-24 05:51:59 JST (2026-12-23T20:51:59.050Z) through ego-lite. The page prints 検索結果 32件 for the whole store; the other 16 results are not recorded here. OD-35: sites allowing private use and quotation (docs/research/use-tiers.md; #522). Names are kept as printed; each location line reads 「<genre> | 本館7階 イートパラダイス」, so floorLabel and category use the same wording as the Brand Search rows of that floor. A row with aliasOf is the same restaurant as that row of shinjuku-isetan-brands.json, paired by the Latin name recorded for both in stations/shinjuku/data/depato-tenants/isetan-shinjuku-main.tsv: the importer adds its name to that listing as an alias, cites this source beside the Brand Search and keeps the listing's own date. 京懐石 正月屋𠮷兆 has no such pair, so it is a listing of its own; Brand Search prints 東京吉兆 on the same floor, and no source says the two are one restaurant. No genres, hours, descriptions, images, logos or maps are kept. Not POIs: a restaurant search returns the building card with its printed floor. UNVERIFIED.",
+  "sourceId": "isetan-shinjuku-restaurants-2026-12",
+  "storePoiIds": [
+    "shop-sjk-isetan-honkan"
+  ],
+  "retrievedAt": "2026-12-24T05:51:59.050+09:00",
+  "tenants": [
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-000",
+      "name": "うなぎ つきじ宮川本廛",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000096880000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-001",
+      "name": "すき焼 浅草今半 きらく亭",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000591050000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-002",
+      "name": "とんかつ　とんかつ和幸 匠庵",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000065750000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-003",
+      "name": "カジュアルフレンチ メロワール 海と大地のめぐみ",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000749640000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-004",
+      "name": "カジュアルレストラン　イセタンダイニング",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000104090000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-005",
+      "name": "ステーキと洋食 西櫻亭",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000104100000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-006",
+      "name": "中国料理 純中華 南国酒家",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000104140000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-007",
+      "name": "中国料理 銀座アスター",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000059430000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-008",
+      "name": "京懐石 正月屋𠮷兆",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-009",
+      "name": "南欧料理 マーケットレストラン AGIO",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000055640000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-010",
+      "name": "天ぷら 銀座天一",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000059510000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-011",
+      "name": "日本そば おらがそば信州",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000104130000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-012",
+      "name": "板前割烹 分とく山",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000104120000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-013",
+      "name": "江戸前寿司 鮨 魯山",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000450960000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-014",
+      "name": "自然派イタリアン グリーンイタリアン トルチャ",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000566260000000000000000"
+    },
+    {
+      "id": "tenant-sjk-isetan-restaurant-honkan-015",
+      "name": "韓国料理 韓食　古家",
+      "aliases": [],
+      "floorLabel": "本館7階",
+      "category": "イートパラダイス",
+      "storePoiId": "shop-sjk-isetan-honkan",
+      "aliasOf": "tenant-sjk-isetan-brand-honkan-10101005000382980000000000000000"
+    }
+  ]
+}

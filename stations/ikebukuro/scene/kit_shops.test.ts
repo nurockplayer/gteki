@@ -7,12 +7,15 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import accessFences from "./access_fences.json";
+import { buildFenceCollider } from "./fences.ts";
 import kitJson from "./kit/kit.json";
 import openingsJson from "./shop_openings.json";
 import placementsJson from "./shop_placements.json";
 import { type KitManifest, pieceUri } from "./kit.ts";
+import { openingShops } from "./opening-shops.ts";
 import {
-  type Opening, type Shop, SHOP_USE, SIGN_HEIGHT_M, SIGN_MAX_WIDTH_M, SIGN_OFFSET_M, loadShopKit, relativeLuminance, shopPieces,
+  type Opening, type Shop, SHOP_USE, collectShopBays, SIGN_HEIGHT_M, SIGN_MAX_WIDTH_M, SIGN_OFFSET_M, loadShopKit, relativeLuminance, shopPieces,
   shopPlacements, shopSigns, shopBladeSigns, shopABoards, shopDirectoryBoards, signTextColour,
 } from "./kit_shops.ts";
 
@@ -97,7 +100,8 @@ describe("placement maths", () => {
     expect(placed.find((p) => p.row === "r-win")!.yawDeg).toBe(90);
   });
 
-  it("puts one sign per shop on its widest placed row's fascia, 0.148 m in front, fitting the fascia", () => {
+  it("puts one sign per shop on its widest placed row's fascia, clear of the projecting 140 mm stiles", () => {
+    expect(SIGN_OFFSET_M).toBeGreaterThan(0.01 + 0.14);
     const [sign, ...rest] = shopSigns([shop], [door, windowRow, lowRow], pieces);
     expect(rest).toEqual([]);
     expect(sign).toMatchObject({ shop: "s", ja: "店", en: "Shop", width: 3.9, height: SIGN_HEIGHT_M * 1.15, yawDeg: 90 });
@@ -143,6 +147,38 @@ describe("placement maths", () => {
 
 describe("committed shop data", () => {
   const byPolygon = new Map(openings.map((o) => [o.polygon_ids[0], o]));
+
+  it("shutters the six ISP South Hall bays and b1e-08, plated 01-07 west to east, with no sign or display", () => {
+    const row = openingShops(shops, openings);
+    const shuttered = row.shops.filter((shop) => shop.shutter);
+    expect(shuttered.map((shop) => [shop.id, shop.shutter!.plate])).toEqual([
+      ["ph-ikb-b1e-08", "07"], ...Array.from({ length: 6 }, (_, i) => [`ph-ikb-b1e-09-isp-${i}`, `0${i + 1}`]),
+    ]);
+    expect(shuttered.every((shop) => !shop.sign.ja && !shop.sign.en && shop.display === "none" && shop.openingStall === undefined)).toBe(true);
+    expect(row.shops.some((shop) => shop.id === "ph-ikb-b1e-09")).toBe(false);
+    // The bays keep the footprint of the opening they split.
+    const stalls = row.openings.filter((o) => o.opening_id.startsWith("ph-ikb-b1e-09-isp-"));
+    expect(stalls).toHaveLength(6);
+    expect(stalls.reduce((n, o) => n + o.width + 0.025, 0)).toBeCloseTo(byPolygon.get(shops.find((s) => s.id === "ph-ikb-b1e-09")!.openings[0])!.width, 6);
+  });
+
+  it("names no ISP South Hall bay unless a verified POI is the tenant at that bay", () => {
+    // 2026-12-16 JST (lead-decision #2255): the hall's unsourced stall names and the b1e-08 rename must not come back.
+    const removed = ["パールレディ", "PEARL LADIE", "さぽてん", "SAPOTEN", "魚日出屋", "UOHIDE", "鶏むら亭", "TORIMURA", "昇竜園", "SHORYUEN",
+      "フロ・プレステージョ", "PRESTEGIO", "元町ポンパドール", "PONPADOR", "SOUTH HALL"];
+    const data = JSON.parse(fs.readFileSync(path.join(GTEKI, "pois.json"), "utf8")) as { pois: { id: string; evidence: { method: string } }[] };
+    const verified = new Set(data.pois.filter((poi) => !/UNVERIFIED/i.test(poi.evidence.method)).map((poi) => poi.id));
+    const row = openingShops(shops, openings);
+    const touched = row.shops.filter((shop) => shop.id === "ph-ikb-b1e-08" || shop.id.startsWith("ph-ikb-b1e-09"));
+    expect(touched).toHaveLength(7);
+    expect(JSON.stringify(touched)).not.toMatch(new RegExp(removed.join("|")));
+    expect(fs.readFileSync(path.join(HERE, "opening-shops.ts"), "utf8")).not.toMatch(new RegExp(removed.join("|")));
+    for (const shop of touched) {
+      if (!shop.sign.ja && !shop.sign.en) continue;
+      expect(shop.kind, shop.id).toBe("real");
+      expect(verified.has(shop.poiId ?? ""), shop.id).toBe(true);
+    }
+  });
   const pois = new Set((JSON.parse(fs.readFileSync(path.join(GTEKI, "pois.json"), "utf8")) as { pois: { id: string }[] }).pois.map((p) => p.id));
 
   it("prints the 18 B1 names from the floor guide in source order", () => {
@@ -175,8 +211,8 @@ describe("committed shop data", () => {
     expect(directory.sourceIds).toEqual(["sogo-seibu-ikebukuro-floorguide-2026-10"]);
   });
 
-  it("lists 11 shops whose every opening id is a surveyed opening row", () => {
-    expect(shops).toHaveLength(11);
+  it("lists 10 shops whose every opening id is a surveyed opening row", () => {
+    expect(shops).toHaveLength(10);
     for (const shop of shops)
       for (const polygon of shop.openings) expect(byPolygon.get(polygon), `${shop.id} ${polygon}`).toBeTruthy();
   });
@@ -204,6 +240,31 @@ describe("committed shop data", () => {
 });
 
 describe("visual only", () => {
+  it("places café bays on the public side of Ikebukuro's access fences in both looks", () => {
+    const { edges } = JSON.parse(fs.readFileSync(path.join(GTEKI, "graph.json"), "utf8")) as {
+      edges: { id: string; geometry: { x: number; y: number; z: number }[] }[];
+    };
+    const fence = buildFenceCollider(THREE, accessFences.fences, toRenderer);
+    for (const retail of [{ shops, openings }, openingShops(shops, openings)]) {
+      const cafes = retail.shops.filter((shop) => shop.display === "cafe");
+      for (const bay of shopPlacements(cafes, retail.openings, pieces)) {
+        const opening = retail.openings.find((row) => row.polygon_ids[0] === bay.polygon)!;
+        const edge = edges.find((edge) => edge.id === opening.nearest_edge)!;
+        const target = toRenderer(bay.x, bay.y, bay.z + 1);
+        const closest = edge.geometry.slice(1).map((b, i) => {
+          const a = edge.geometry[i]!;
+          return new THREE.Line3(toRenderer(a.x, a.y, a.z + 1), toRenderer(b.x, b.y, b.z + 1))
+            .closestPointToPoint(target, true, new THREE.Vector3());
+        }).sort((a, b) => a.distanceToSquared(target) - b.distanceToSquared(target))[0]!;
+        const approach = target.clone().sub(closest);
+        const ray = new THREE.Raycaster(closest, approach.clone().normalize(), 0, approach.length());
+        expect(ray.intersectObject(fence), bay.shop).toHaveLength(0);
+      }
+    }
+    fence.geometry.dispose();
+    fence.material.dispose();
+  });
+
   it("stands every placed row at least 1.0 m off the nearest walk-graph edge", () => {
     const byId = new Map(openings.map((o) => [o.opening_id, o]));
     const placed = shopPlacements(shops, openings, pieces);
@@ -276,10 +337,10 @@ describe("visual only", () => {
       const loaded = await loadShopKit(THREE, host(all(low ? "low" : "high"), async (uri) => realShop(uri)), kit, shops, openings, low);
       const { group, stats } = loaded.build(THREE, env, toRenderer);
       console.log(`[shop stats] ${low ? "low" : "desktop"}: ${JSON.stringify(stats)}`);
-      expect(stats).toMatchObject({ shops: 11, modules: 24, tiles: 1,
-        drawCallsAllTiles: low ? 1 : 20, trianglesAllTiles: low ? 7544 : 8144,
-        trianglesWorstTile: low ? 7544 : 8144, signs: 10, signDrawCalls: low ? 0 : 1, signTriangles: 64,
-        interiorDrawCalls: low ? 0 : 1, interiorTriangles: 64, spillDrawCalls: 1, bladeSigns: 9, aBoards: 4, directoryBoards: 2 });
+      expect(stats).toMatchObject({ shops: 10, modules: 22, tiles: 1,
+        drawCallsAllTiles: low ? 1 : 20, trianglesAllTiles: low ? 7066 : 7668,
+        trianglesWorstTile: low ? 7066 : 7668, signs: 9, signDrawCalls: low ? 0 : 1, signTriangles: 58,
+        interiorDrawCalls: low ? 0 : 1, interiorTriangles: 56, spillDrawCalls: 1, bladeSigns: 8, aBoards: 3, directoryBoards: 2 });
       expect(group.children).toHaveLength(low ? 2 : 23);
       expect(((group.getObjectByName("kit_shop_spill") as THREE.Mesh).material as THREE.Material).forceSinglePass).toBe(low);
       if (low) {
@@ -361,6 +422,40 @@ describe("visual only", () => {
     loaded.dispose();
   });
 
+  it("closes shuttered bays: a wall-colour shutter and one plate each, with no sign, lit interior, spill or goods", async () => {
+    const rows: Opening[] = [
+      { ...openings[0]!, opening_id: "door", polygon_ids: ["door"], width: 4, height: 2.2, type: "Door" },
+      { ...openings[0]!, opening_id: "stall", polygon_ids: ["stall"], width: 0.8, height: 1.98, type: "Window" },
+    ];
+    const wall = "#cfc9bd";
+    const closed: Shop[] = [
+      { id: "ph-ikb-b1e-08", kind: "placeholder", openings: ["door"], front: "open", sign: { ja: "", en: "" }, accent: wall, display: "none", shutter: { plate: "07", wall } },
+      { id: "stall", kind: "placeholder", openings: ["stall"], front: "glazing", sign: { ja: "", en: "" }, accent: wall, display: "none", shutter: { plate: "01", wall } },
+    ];
+    for (const low of [false, true]) {
+      const loaded = await loadShopKit(THREE, { ...host(all(low ? "low" : "high")), previewNext: true }, kit, closed, rows, low);
+      const { group, stats } = loaded.build(THREE, env, toRenderer);
+      // Two door bays and one stall bay: three shutter quads, three fascia covers and two plates, nothing else.
+      expect(loaded.placements).toHaveLength(3);
+      expect(stats).toMatchObject({ signs: 0, bladeSigns: 0, aBoards: 0, directoryBoards: 0, spillDrawCalls: 0 });
+      if (!low) expect(stats.interiorTriangles).toBe(2 * (3 + 3 + 2));
+      expect(group.getObjectByName("kit_shop_spill")).toBeUndefined();
+      expect(group.getObjectByName("kit_shop_display_lamp")).toBeUndefined();
+      expect(group.getObjectByName("kit_shop_signs")).toBeUndefined();
+      if (!low) {
+        // The shutter takes the wall colour through its vertex tint; the plate stays untinted.
+        const interior = group.getObjectByName("kit_shop_interiors") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+        expect(interior.material.vertexColors).toBe(true);
+        const colour = interior.geometry.getAttribute("color");
+        const tint = new THREE.Color(wall).multiplyScalar(1 / new THREE.Color("#e6e6e6").r);
+        expect(colour.getX(0)).toBeCloseTo(tint.r, 5);
+        expect(colour.getZ(0)).toBeCloseTo(tint.b, 5);
+        expect(Array.from({ length: colour.count }, (_, i) => colour.getX(i)).filter((r) => r === 1)).toHaveLength(2 * 4);
+      }
+      loaded.dispose();
+    }
+  });
+
   it("bakes phone palette UVs and colours, releases PBR maps and disposes the replacement atlas", async () => {
     const albedo = new THREE.Texture({ width: 256, height: 256 } as HTMLImageElement); albedo.flipY = false;
     const normal = new THREE.Texture(), roughness = new THREE.Texture();
@@ -418,5 +513,17 @@ describe("visual only", () => {
     const spies = bays.map((m) => vi.spyOn(m.geometry, "dispose"));
     loaded.dispose();
     for (const s of spies) expect(s).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("collectShopBays", () => {
+  it("reports bays of strips nested in dressing groups, not only root children", () => {
+    const bay = (n: number) => ({ box: new THREE.Box3(), matrixWorld: new THREE.Matrix4().makeTranslation(n, 0, 0) });
+    const root = new THREE.Group(), dressing = new THREE.Group(), direct = new THREE.Mesh(), nested = new THREE.Mesh();
+    direct.userData.shopBays = [bay(1)];
+    nested.userData.shopBays = [bay(2), bay(3)];
+    dressing.add(nested);
+    root.add(direct, dressing);
+    expect(collectShopBays(root)).toHaveLength(3);
   });
 });

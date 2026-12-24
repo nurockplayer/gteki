@@ -65,6 +65,7 @@ export interface MerchantCardModel {
     label: string;
     brands: { name: string; category: string | null }[];
     sourceIds: string[];
+    /** Every distinct day the floor's listings were checked, oldest first and comma-separated, or null. */
     checkedDate: string | null;
   }[];
 }
@@ -73,16 +74,17 @@ export function merchantCardModel(poi: Poi, sources: readonly Source[], lang: La
   const source = poi.evidence.sourceIds
     .map((id) => sources.find((s) => s.id === id))
     .find((s): s is Source => s !== undefined) ?? null;
-  const floors = new Map<string, MerchantCardModel["floors"][number]>();
+  const floors = new Map<string, Omit<MerchantCardModel["floors"][number], "checkedDate"> & { dates: Set<string> }>();
   for (const tenant of tenants) {
     const { name, floorLabel } = tenantLabel(tenant, lang);
     let group = floors.get(floorLabel);
     if (!group) {
-      group = { label: floorLabel, brands: [], sourceIds: [], checkedDate: tenant.evidence.checkedDate || null };
+      group = { label: floorLabel, brands: [], sourceIds: [], dates: new Set() };
       floors.set(floorLabel, group);
     }
     group.brands.push({ name, category: tenant.category?.length ? pick(tenant.category, lang) : null });
     for (const id of tenant.evidence.sourceIds) if (!group.sourceIds.includes(id)) group.sourceIds.push(id);
+    if (tenant.evidence.checkedDate) group.dates.add(tenant.evidence.checkedDate);
   }
   return {
     id: poi.id,
@@ -96,7 +98,7 @@ export function merchantCardModel(poi: Poi, sources: readonly Source[], lang: La
     note: poiNoteText(poi, lang),
     routable: poi.connectorNodeIds.length > 0,
     stepFreeTie,
-    floors: [...floors.values()],
+    floors: [...floors.values()].map(({ dates, ...floor }) => ({ ...floor, checkedDate: [...dates].sort().join(", ") || null })),
   };
 }
 

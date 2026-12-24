@@ -72,7 +72,7 @@ function finish(c: HTMLCanvasElement, repeat: number, aniso = 8, color = true) {
 }
 
 /** Large-format porcelain tiles (grid of `n`×`n` per texture), subtle speckle + per-tile tone. */
-export function tileTextures(opts: { base: string; grout: string; n: number; seed: number; speckle?: number }) {
+export function tileTextures(opts: { base: string; grout: string; n: number; seed: number; speckle?: number; polished?: boolean }) {
   const S = 1024;
   const [c, g] = canvas(S, S);
   const [rc, rg] = canvas(S, S);
@@ -88,7 +88,7 @@ export function tileTextures(opts: { base: string; grout: string; n: number; see
       const col = base.clone().multiplyScalar(k);
       g.fillStyle = `#${col.getHexString()}`;
       g.fillRect(i * cell, j * cell, cell, cell);
-      const rough = 172 + r() * 26;
+      const rough = opts.polished ? 77 + r() * 19 : 172 + r() * 26;
       rg.fillStyle = `rgb(${rough},${rough},${rough})`;
       rg.fillRect(i * cell, j * cell, cell, cell);
     }
@@ -176,7 +176,7 @@ export function escalatorStepTexture() {
 }
 
 /** Wall cladding: enamel panels with vertical joints and an accent stripe band. */
-export function wallTexture(accent: string) {
+export function wallTexture(accent: string, bright = false) {
   const W = 512;
   const H = 512;
   const [c, g] = canvas(W, H);
@@ -190,7 +190,7 @@ export function wallTexture(accent: string) {
   g.fillStyle = "#e8e3d9";
   g.fillRect(0, 0, W, H);
   const lowerTop = H * (1 - 1.05 / 3.2);
-  g.fillStyle = "#63645e";
+  g.fillStyle = bright ? "#d4d1c9" : "#63645e";
   g.fillRect(0, lowerTop, W, H - lowerTop);
   // accent stripe ~2.35 m
   const stripeY = H * (1 - 2.35 / 3.2);

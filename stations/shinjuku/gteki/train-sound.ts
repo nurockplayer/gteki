@@ -19,7 +19,7 @@ export function rumbleLevel(tt: number): number {
 }
 export function rumbleCutoffHz(tt: number): number { return 180 + rumbleLevel(tt) * 1800; }
 
-export function createTrainSound({ context, destination, chimeAt, isMuted = () => false }: { context: AudioContext; destination: AudioNode; chimeAt: (at: V3) => void; isMuted?: () => boolean }) {
+export function createTrainSound({ context, destination, chimeAt, recorded, isMuted = () => false }: { context: AudioContext; destination: AudioNode; chimeAt: (at: V3) => void; recorded?: AudioBuffer; isMuted?: () => boolean }) {
   const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
   const data = buffer.getChannelData(0);
   let last = 0;
@@ -36,7 +36,17 @@ export function createTrainSound({ context, destination, chimeAt, isMuted = () =
   let disposed = false;
   let cues = 0;
   function position(p: PannerNode, at: V3) { if (p.positionX) { p.positionX.value = at.x; p.positionY.value = at.y; p.positionZ.value = at.z; } else p.setPosition(at.x, at.y, at.z); }
-  function oneShot(cue: Cue, at: V3) {
+  const arrivals = new Set<AudioBufferSourceNode>();
+  const playedArrival: boolean[] = [];
+  function oneShot(cue: Cue, at: V3, arrivalOffset: number) {
+    if (recorded) {
+      const pan = context.createPanner(); pan.panningModel = "equalpower"; pan.refDistance = 3;
+      position(pan, at); pan.connect(destination);
+      const arrival = context.createBufferSource(); arrival.buffer = recorded;
+      arrival.connect(pan); arrivals.add(arrival); arrival.start(0, arrivalOffset); cues++;
+      arrival.onended = () => { arrival.disconnect(); pan.disconnect(); arrivals.delete(arrival); };
+      return;
+    }
     if (cue === "approach") { chimeAt(at); cues++; return; }
     const pan = context.createPanner(); pan.panningModel = "equalpower"; pan.distanceModel = "inverse"; pan.refDistance = 3; position(pan, at); pan.connect(destination);
     const now = context.currentTime;
@@ -67,14 +77,25 @@ export function createTrainSound({ context, destination, chimeAt, isMuted = () =
       if (disposed) return;
       let nearest: Track | undefined; let distance = Infinity;
       tracks.forEach((track, i) => {
-        if (prev[i] !== undefined) for (const cue of trainSoundCues(prev[i]!, track.tt, track.headway)) {
+        const arrivalOffset = (track.tt + 22) % track.headway;
+        let cues: Cue[];
+        if (recorded) {
+          if (arrivalOffset >= recorded.duration) playedArrival[i] = false;
+          cues = arrivalOffset < recorded.duration && !playedArrival[i] ? ["approach"] : [];
+        } else {
+          cues = trainSoundCues(prev[i] ?? track.tt, track.tt, track.headway);
+        }
+        for (const cue of cues) {
           const offset = cue === "brake" && track.pos ? { x: track.pos.x - track.stop.x, y: track.pos.y - track.stop.y, z: track.pos.z - track.stop.z } : { x: 0, y: 0, z: 0 };
           const [a, b] = track.stopEnds;
           const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
           const lengthSquared = dx * dx + dy * dy + dz * dz;
           const along = lengthSquared ? Math.max(0, Math.min(1, ((listener.x - a.x - offset.x) * dx + (listener.y - a.y - offset.y) * dy + (listener.z - a.z - offset.z) * dz) / lengthSquared)) : 0;
           const at = { x: a.x + along * dx + offset.x, y: a.y + along * dy + offset.y, z: a.z + along * dz + offset.z };
-          if (context.state === "running" && !isMuted() && Math.hypot(at.x - listener.x, at.y - listener.y, at.z - listener.z) <= 40) oneShot(cue, at);
+          if (context.state === "running" && !isMuted() && Math.hypot(at.x - listener.x, at.y - listener.y, at.z - listener.z) <= 40) {
+            oneShot(cue, at, arrivalOffset);
+            if (recorded) playedArrival[i] = true;
+          }
         }
         prev[i] = track.tt;
         if (track.pos) { const d = Math.hypot(track.pos.x - listener.x, track.pos.y - listener.y, track.pos.z - listener.z); if (d < distance) { distance = d; nearest = track; } }
@@ -85,9 +106,9 @@ export function createTrainSound({ context, destination, chimeAt, isMuted = () =
         position(panner, nearest.pos);
         sourcePosition = { x: nearest.pos.x, y: nearest.pos.y, z: nearest.pos.z };
       }
-      gain.gain.setTargetAtTime(nearest ? rumbleLevel(nearest.tt) : 0, context.currentTime, 0.1);
+      gain.gain.setTargetAtTime(!recorded && nearest ? rumbleLevel(nearest.tt) : 0, context.currentTime, 0.1);
       filter.frequency.setTargetAtTime(nearest ? rumbleCutoffHz(nearest.tt) : 180, context.currentTime, 0.1);
     },
-    dispose() { if (disposed) return; disposed = true; source.stop(); source.disconnect(); filter.disconnect(); gain.disconnect(); panner.disconnect(); },
+    dispose() { if (disposed) return; disposed = true; for (const arrival of arrivals) arrival.stop(); source.stop(); source.disconnect(); filter.disconnect(); gain.disconnect(); panner.disconnect(); },
   };
 }

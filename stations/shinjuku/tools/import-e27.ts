@@ -947,8 +947,12 @@ pois.push({
     { lang: "ja-Latn", text: "oedo sen platform" },
     { lang: "en", text: "E27" },
     { lang: "zh-Hant", text: "大江戶線 月台" },
+    // Direction labels as printed on Toei's E27 timetable pages (E27AD/AH 六本木・大門方面, E27BD/BH 都庁前・光が丘方面;
+    // EN in the same pages' parentheses), checked 2026-12-17 JST. Facts only (#26); no side, track or time.
     { lang: "ja", text: "都庁前・光が丘方面" },
-    { lang: "ja", text: "六本木・両国方面" },
+    { lang: "ja", text: "六本木・大門方面" },
+    { lang: "en", text: "Tochomae / Hikarigaoka" },
+    { lang: "en", text: "Roppongi / Daimon" },
     { lang: "ja", text: "新宿" },
     { lang: "ja", text: "新宿駅" },
     { lang: "ja", text: "都営大江戸線" },
@@ -1157,9 +1161,35 @@ const sources: Source[] = [
     sha256: Object.fromEntries(data.map((f) => [f.path, f.sha256])),
     datasetDate: null,
     validUntil: null,
-    notes: "Render-only street context in data/surface.json: LOD1 building footprints/heights and road polygons, simplified; terrain flattened to the symbolic street level. Not used for routing; no datum registration to the underground floors is asserted.",
+    notes: "Render-only street context in data/surface.json: LOD1 building footprints/heights and road polygons, simplified; terrain flattened to the symbolic street level. Not used for routing; no datum registration to the underground floors is asserted. The separate survey view uses the TP bases in surface.json and survey-city.json for visual context only.",
   });
 }
+
+// Isolated ubld survey. See sources/underground-section.md for the ZIP member comparison.
+sources.push({
+  "id": "plateau-13104-ubld-53394536",
+  "title": "新宿駅周辺の地下空間（2023年測量・2025年度版）",
+  "publisher": "国土交通省 Project PLATEAU",
+  "url": "https://www.geospatial.jp/ckan/dataset/plateau-13104-shinjuku-ku-2025",
+  "downloadUrls": [
+    "https://assets.cms.plateau.reearth.io/assets/db/2866b9-e3c2-4bc4-83d3-b7b42e9b85a1/13104_shinjuku-ku_pref_2025_citygml_1_op.zip"
+  ],
+  "license": {
+    "name": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "rights": "REUSABLE_WITH_CONDITIONS",
+  "usage": "data",
+  "attribution": "出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成",
+  "modified": true,
+  "retrievedAt": "2026-10-21T00:13:52.478Z",
+  "sha256": {
+    "udx/ubld/53394536_ubld_6697_op.gml": "013e81b5798027387a2fdd4d4cac4d7cd25f9d0816afde2a40710c4bb7b6f977"
+  },
+  "datasetDate": null,
+  "validUntil": null,
+  "notes": "Underground survey, 2023. Reprojected and triangulated from the 2025 release. The standalone file matched the ZIP member byte for byte on 2026-12-17 JST. Isolated preview in ENU with TP heights, separate from E27 navigation."
+});
 
 const areas: CoverageArea[] = mapLevels.flatMap((ml) => {
   const nwdOrd = ml.ordinal === -5 ? -4.5 : ml.ordinal;
@@ -1183,7 +1213,7 @@ const gaps: CoverageGap[] = [
   { id: "gap:exit-numbers", floorId: null, zone: [{ lang: "en", text: "Exits" }, { lang: "ja", text: "出口" }], missingFact: [{ lang: "en", text: "Official exit numbers/names (A1, 3, 4 …) are not in the dataset" }, { lang: "ja", text: "正式な出口番号・名称（A1、3、4 など）はデータセットに含まれていない" }], sourceDate: null, fieldWorkNeeded: [{ lang: "en", text: "Operator confirmation or field check; OSM labels used only as flagged cross-check" }, { lang: "ja", text: "事業者による確認または現地確認。OSM のラベルは照合の参考にのみ使い、その旨を明示する" }] },
   { id: "gap:hours", floorId: null, zone: [{ lang: "en", text: "All links" }, { lang: "ja", text: "すべての経路" }], missingFact: [{ lang: "en", text: "Operating hours (start_time/end_time) not published" }, { lang: "ja", text: "出口・通路ごとの利用できる時間（開始・終了時刻）は公開されていない" }], sourceDate: null, fieldWorkNeeded: [{ lang: "en", text: "Operator hours per exit/passage" }, { lang: "ja", text: "事業者による、出口・通路ごとの利用できる時間" }] },
   { id: "gap:escalator-direction", floorId: null, zone: [{ lang: "en", text: "Escalators" }, { lang: "ja", text: "エスカレーター" }], missingFact: [{ lang: "en", text: "Escalator directions are a 2025-09 snapshot; time-of-day reversals unknown" }, { lang: "ja", text: "エスカレーターの運転方向（上り・下り）は 2025 年 9 月時点の情報で、時間帯によって切り替わるかどうかは不明" }], sourceDate: "2025-09-19", fieldWorkNeeded: [{ lang: "en", text: "Field check at peak/off-peak" }, { lang: "ja", text: "ピーク時と閑散時の現地確認" }] },
-  { id: "gap:platform-sides", floorId: floorId(-6), zone: [{ lang: "en", text: "Platform (地下7階)" }, { lang: "ja", text: "ホーム（地下7階）" }], missingFact: [{ lang: "en", text: "Which side serves which direction (都庁前 / 両国・六本木)" }, { lang: "ja", text: "どちら側のホームがどの方面か（都庁前 / 両国・六本木）" }], sourceDate: null, fieldWorkNeeded: [{ lang: "en", text: "Field check or licensed operator data" }, { lang: "ja", text: "現地確認、またはライセンスのある事業者データ" }] },
+  { id: "gap:platform-sides", floorId: floorId(-6), zone: [{ lang: "en", text: "Platform (地下7階)" }, { lang: "ja", text: "ホーム（地下7階）" }], missingFact: [{ lang: "en", text: "Which side serves which direction (Tochomae / Hikarigaoka or Roppongi / Daimon)" }, { lang: "ja", text: "どちら側のホームがどの方面か（都庁前・光が丘方面 / 六本木・大門方面）" }], sourceDate: null, fieldWorkNeeded: [{ lang: "en", text: "Field check or licensed operator data" }, { lang: "ja", text: "現地確認、またはライセンスのある事業者データ" }] },
   { id: "gap:reuse-after-publication", floorId: null, zone: [{ lang: "en", text: "All E27-derived data (graph, geometry, POIs)" }, { lang: "ja", text: "E27 由来の全データ（経路網、形状、施設情報）" }], missingFact: [{ lang: "en", text: `Provider confirmation that GTEki's derived Web 3D data may still be reused/distributed (incl. commercially) after the publication period ends ${PUBLICATION_PERIOD_END}. The licence basis for the E27 resources is unconfirmed (published under the Owner's override at #16; PDL 1.0 is not treated as covering them, #39 Q11 = No).` }, { lang: "ja", text: `公開提供期限（${PUBLICATION_PERIOD_END}）の経過後も GTEki の派生 Web 3D データを再利用・配布（商用を含む）してよいかは、提供者の確認待ち。E27 資料のライセンス根拠は未確認で、オーナー判断により公開している。PDL 1.0 の対象とはみなしていない。` }], sourceDate: "2026-09-17", fieldWorkNeeded: [{ lang: "en", text: "Written answer from MLIT ほこナビDP窓口; E27 itself ships under the Owner's #16 override; any other public release relying on it stays HOLD until confirmed" }, { lang: "ja", text: "MLIT ほこナビDP窓口からの書面での回答。E27 自体はオーナー判断により公開している。確認が取れるまで、これに依拠する他の公開は保留。" }] },
   { id: "gap:closures", floorId: null, zone: [{ lang: "en", text: "Construction areas around 新宿駅西口・南口" }, { lang: "ja", text: "新宿駅西口・南口周辺の工事区域" }], missingFact: [{ lang: "en", text: "Current closures (e.g. OSM notes exit 2 closed since 2024-03-30 for building demolition — outside E27 data)" }, { lang: "ja", text: "現在の通行止め（例: OSM のメモによると出口 2 は 2024-03-30 から建物解体のため閉鎖、E27 データの範囲外）" }], sourceDate: null, fieldWorkNeeded: [{ lang: "en", text: "Operator notices + field check before any real-world guidance" }, { lang: "ja", text: "実際の案内を出す前に、事業者からの告知の確認と現地確認" }] },
 ];
@@ -1327,11 +1357,9 @@ const MERCHANT_POI_FILES = ["shinjuku-merchants-batch1.json", "shinjuku-merchant
 const MERCHANT_CROSS_FILE_SOURCES: Record<string, readonly string[]> = {
   "shinjuku-dept-stores.json": ["lumine-shinjuku-floorguide-2026-10", "lumine-est-shinjuku-floorguide-2026-10", "newoman-shinjuku-floorguide-2026-10"],
 };
-const MERCHANT_SOURCE_IDS = new Set<string>();
 for (const file of MERCHANT_POI_FILES) {
   const m = JSON.parse(readFileSync(join(HERE, "../../../docs/research/merchants", file), "utf8")) as MerchantFile;
   for (const src of m.sources) {
-    MERCHANT_SOURCE_IDS.add(src.id);
     // The research hand-off writes `usage: null` for a reusable source; the schema's absent value means the same.
     const { usage, ...rest } = src;
     sources.push(usage == null ? (rest as Source) : { ...rest, usage });
@@ -1440,7 +1468,6 @@ for (const raw of wp4Imported) {
 
 // Separate-station connection facts (#603): search only, with no geometry or route.
 const separate = JSON.parse(readFileSync(join(HERE, "../../../docs/research/lines/sjk-separate-stations-pois.json"), "utf8")) as { sources: Source[]; pois: Poi[] };
-const SEPARATE_SOURCE_IDS = new Set(separate.sources.map((s) => s.id));
 for (const source of separate.sources) sources.push(source);
 for (const raw of separate.pois) {
   if (raw.floorId !== null || raw.displayPosition !== null || raw.paid !== null || raw.connectorNodeIds.length > 0) throw new Error(`Separate station import: ${raw.id} has location, paid status or connectors`);
@@ -1519,7 +1546,84 @@ const spawnHeadings = Object.fromEntries(spawnNodeIds.flatMap((id) => (id in SPA
 // source and rights gate as assets; each derivation names the script that writes the file.
 const departmentStores = JSON.parse(readFileSync(join(HERE, "../data/department-stores.json"), "utf8")) as { stores: { poiId: string }[] };
 const departmentStoreSources = [...new Set(["plateau-13104-shinjuku-ku-2025", ...departmentStores.stores.flatMap(s => pois.find(p => p.id === s.poiId)!.evidence.sourceIds)])].sort();
+const depatoSources = [...new Set([...departmentStoreSources, "keio-shinjuku-shopsearch-2026-11"])].sort();
+const m08References: Source[] = [
+  {
+    id: "metro-yardmap",
+    title: "Tokyo Metro Shinjuku M08 station diagram",
+    publisher: "Tokyo Metro",
+    url: "https://www.tokyometro.jp/lang_en/station/yardmap_img/figure_yardmap_shinjuku_all.jpg",
+    license: null,
+    rights: "REFERENCE_ONLY",
+    attribution: "Tokyo Metro Shinjuku station diagram (facts only)",
+    modified: false,
+    retrievedAt: "2026-11-26T02:30:00+09:00",
+    datasetDate: "2025-11",
+    usage: "facts-only",
+    decision: { url: "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", date: "2026-10-21" },
+  },
+  {
+    id: "metro-timetable-snapshot",
+    title: "Tokyo Metro Shinjuku M08 timetable, December 2024 revision",
+    publisher: "Tokyo Metro",
+    url: "https://www.tokyometro.jp/station/timetable/pdf/202503/M08.pdf",
+    license: null,
+    rights: "REFERENCE_ONLY",
+    attribution: "Tokyo Metro Shinjuku timetable (destination facts only)",
+    modified: false,
+    retrievedAt: "2026-11-26T02:30:00+09:00",
+    datasetDate: "2024-12",
+    usage: "facts-only",
+    decision: { url: "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", date: "2026-10-21" },
+  },
+];
+const m08ReferenceIds = new Set(m08References.map(source => source.id));
+sources.push(...m08References);
+const odakyuLane = JSON.parse(readFileSync(join(HERE, "../data/rail/odakyu.json"), "utf8")) as {
+  sources: { id: string; url: string; read_date: string; use: string }[];
+};
+const odakyuFacts = [
+  { id: "mlit-terminal", title: "Shinjuku terminal field experiment report", publisher: "国土交通省", datasetDate: "2014-02" },
+  { id: "tokyo-lifts", title: "Shinjuku terminal improvement examples", publisher: "東京都都市整備局", datasetDate: null },
+  { id: "tokyo-platforms", title: "Odakyu Shinjuku platform accessibility inventory", publisher: "東京都都市整備局", datasetDate: "2024-03" },
+].map(({ id, title, publisher, datasetDate }): Source => {
+  const { url, read_date, use } = odakyuLane.sources.find(source => source.id === id)!;
+  return {
+    id: `odakyu-${id}`, title, publisher, url, license: null, rights: "REFERENCE_ONLY",
+    usage: "facts-only",
+    decision: { url: "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", date: "2026-10-21" },
+    attribution: `${publisher} — ${title} (facts only)`, modified: false, retrievedAt: null, datasetDate,
+    notes: `Read ${read_date}. ${use}`,
+  };
+});
+sources.push(...odakyuFacts);
+const LOOK_SOURCE_ID = "gteki-shinjuku-exit1-look";
+const stairwellSources = [...new Set(["gteki-kit-0-1-0", SRC_NWD, SRC_MAP, S03_SOURCE_ID, ...depatoSources])].sort();
 const dataFiles: DataFile[] = [
+  {
+    "id": "plateau-section",
+    "path": "data/plateau-section.json",
+    "sourceIds": [
+      "plateau-13104-ubld-53394536"
+    ],
+    "modified": true,
+    "derivation": "stations/shared/build-plateau-section.mjs: CityGML floor, interior wall, installation, door and window triangles in Shinjuku ENU millimetres with original orthometric heights. Survey preview only."
+  },
+  {
+    "id": "plateau-envelope",
+    "path": "data/plateau-envelope.json",
+    "sourceIds": [
+      "plateau-13104-ubld-53394536"
+    ],
+    "modified": true,
+    "derivation": "stations/shared/build-plateau-section.mjs: CityGML ceiling and closure triangles in Shinjuku ENU millimetres with original orthometric heights. Survey preview only."
+  },
+  {
+    id: "survey-city", path: "data/survey-city.json",
+    sourceIds: [SRC_NWD, "plateau-13104-shinjuku-ku-2025", "plateau-13104-ubld-53394536"].sort(),
+    modified: true,
+    derivation: "tools/import-survey-city.ts: additional PLATEAU LOD1 building parts within 130 m of the projected underground survey floors, excluding the E27 exit selection in surface.json by part ID. TP bases, simplified footprints and flat roofs for visual context only. No measurement or routing.",
+  },
   {
     id: "jr-yamanote", path: "data/rail/jr-yamanote.json",
     sourceIds: [SRC_NWD, SRC_MAP, S03_SOURCE_ID].sort(),
@@ -1527,10 +1631,34 @@ const dataFiles: DataFile[] = [
     derivation: "data/rail/jr-yamanote.json: S03 gate and platform labels, E27 north concourse level, and authored illustrative geometry.",
   },
   {
+    id: "metro-m08", path: "data/rail/metro-m08.json",
+    sourceIds: [...m08ReferenceIds, S03_SOURCE_ID, "tokyometro-shinjuku-accessibility-2026-10"].sort(),
+    modified: true,
+    derivation: "data/rail/metro-m08.json: Tokyo Metro platform, destination and access facts, S03 candidate gate IDs and representative dimensions.",
+  },
+  {
+    id: "odakyu", path: "data/rail/odakyu.json",
+    sourceIds: [S03_SOURCE_ID, ...odakyuFacts.map(source => source.id)].sort(),
+    modified: true,
+    derivation: "data/rail/odakyu.json: S03-derived gate and platform context, government station facts, and authored representative preview geometry (2026-11-26 JST).",
+  },
+  {
     id: "department-stores", path: "data/department-stores.json",
     sourceIds: departmentStoreSources,
     modified: true,
     derivation: "tools/import-department-stores.ts: pinned PLATEAU LOD2 walls/roofs and LOD1 footprints, bases flattened to street level; facts-only names from the existing department-store POIs. Render-only, no entrance or routing claims (2026-11-22 JST).",
+  },
+  {
+    id: "depato-floors", path: "data/depato-floors.json",
+    sourceIds: depatoSources,
+    modified: true,
+    derivation: "data/depato-floors.json: Official store floor labels and tenant names for the preview, compiled 2026-11-25 JST.",
+  },
+  {
+    id: "depato-rollout", path: "data/depato-rollout.json",
+    sourceIds: depatoSources,
+    modified: true,
+    derivation: "data/depato-rollout.json: PLATEAU-fitted store footprints and authored preview entrances, circulation and street approaches, 2026-11-25 JST.",
   },
   { id: "shop-bays", path: "scene/shop_bays.json", sourceIds: [SRC_NWD, SRC_MAP].sort(), modified: true, derivation: "tools/shop-bays.ts: illustrative bays derived from the scene layout, visual only." },
   { id: "shop-placements", path: "scene/shop_placements.json", sourceIds: ["gteki-kit-0-1-0"], modified: true, derivation: "scene/shop_placements.json: original illustrative shop categories, visual only." },
@@ -1577,14 +1705,14 @@ const dataFiles: DataFile[] = [
   {
     id: "stairwell-cut-high",
     path: "scene/stairwell-cut.high.b64.txt",
-    sourceIds: [...new Set(["gteki-kit-0-1-0", SRC_NWD, SRC_MAP, S03_SOURCE_ID, ...departmentStoreSources])].sort(),
+    sourceIds: stairwellSources,
     modified: true,
     derivation: "packages/godot/src/stairwell-bake.ts: the stairwell cut recipe (#650) for both tiers, baked headless from this station's bundle, scene and greybox by the explorer's own cut inputs, stored as base64 text (one line) and bundled with ?raw; replayed at load, live when stale. Derived from the scene and graph sources.",
   },
   {
     id: "stairwell-cut-low",
     path: "scene/stairwell-cut.low.b64.txt",
-    sourceIds: [...new Set(["gteki-kit-0-1-0", SRC_NWD, SRC_MAP, S03_SOURCE_ID, ...departmentStoreSources])].sort(),
+    sourceIds: stairwellSources,
     modified: true,
     derivation: "packages/godot/src/stairwell-bake.ts: the stairwell cut recipe (#650) for both tiers, baked headless from this station's bundle, scene and greybox by the explorer's own cut inputs, stored as base64 text (one line) and bundled with ?raw; replayed at load, live when stale. Derived from the scene and graph sources.",
   },
@@ -1595,6 +1723,13 @@ const dataFiles: DataFile[] = [
     modified: true,
     derivation: "packages/godot/src/navmesh-fallback.ts --write-paths: navmesh walk paths baked from the public scene and greybox (#647 navmesh switch).",
   },
+  ...(["high", "low"] as const).map((tier) => ({
+    id: `stairwell-cut-v2-${tier}`,
+    path: `scene/stairwell-cut.v2.${tier}.b64.txt`,
+    sourceIds: [...stairwellSources, LOOK_SOURCE_ID].sort(),
+    modified: true,
+    derivation: "packages/godot/src/stairwell-bake.ts: stairwell cut recipe for the Shinjuku V2 day and night scene geometry.",
+  })),
 ];
 
 // ---------------------------------------------------------------- assets (Lane E kit, Issue #94 batch 2)
@@ -1642,6 +1777,111 @@ const assets: Asset[] = [{
 }];
 assets.push({ id: "shopfront-kit", uri: "kit/high/gteki_shopfront_door_w2000.glb", uriMobile: "kit/low/gteki_shopfront_door_w2000.glb", format: "glb", floorIds: kitFloorIds, role: "visual", sourceIds: ["gteki-kit-0-1-0"], derivationSummary: [{ lang: "ja", text: "GTEki オリジナルの店頭キットで、池袋と同じものを使っています。表示用で、実在の店の位置を示すものではありません。" }, { lang: "en", text: "Original GTEki shopfront kit, shared with Ikebukuro. Visual only; it does not mark a real shop's position." }], derivation: "Original GTEki shopfront kit, copied from Ikebukuro; visual only." });
 
+// Detached horizontal locator only. It has no E27 floor or geometry dependency.
+const n02 = JSON.parse(readFileSync(join(HERE, "../sources/ksj-n02-context.json"), "utf8")) as { source: Source; asset: Asset };
+const n02Hash = createHash("sha256").update(readFileSync(join(OUT_GTEKI, n02.asset.uri))).digest("hex");
+if (n02Hash !== n02.source.sha256?.[n02.asset.uri]) throw new Error("Shinjuku N02 overlay differs from the recorded asset");
+sources.push(n02.source);
+assets.push(n02.asset);
+
+sources.push({
+  id: LOOK_SOURCE_ID,
+  title: "GTEki Shinjuku V2 station kits",
+  publisher: "GTEki contributors",
+  url: "https://github.com/nurockplayer/gteki/blob/main/tools/blender/build_exit1_look.py",
+  license: {"name": "CC BY 4.0", "url": "https://creativecommons.org/licenses/by/4.0/"},
+  rights: "REUSABLE_WITH_CONDITIONS",
+  attribution: "GTEki contributors, CC BY 4.0. Original illustrative entrance, escalator and platform kits with baked lightmaps.",
+  modified: false,
+  retrievedAt: "2026-11-29T02:35:00+09:00",
+  datasetDate: "2026-11",
+});
+assets.push(
+  {
+    id: "exit1-look",
+    uri: "assets/look/gteki_shinjuku_exit1.glb",
+    format: "glb",
+    floorIds: ["toei-nwd-0"],
+    role: "visual",
+    sourceIds: [LOOK_SOURCE_ID],
+    files: ["assets/look/exit1-dusk.webp", "assets/look/exit1-anime.webp", "assets/look/gteki_shinjuku_exit1_preview.glb"],
+    derivation: "Original Blender canopy, glazing, and UV1 Cycles lightmaps fitted to the symbolic Exit 1 layout. Render-only, downloaded for dusk and anime looks.",
+  },
+  {
+    id: "escalator-look",
+    uri: "assets/look/gteki_shinjuku_escalator.glb",
+    format: "glb",
+    floorIds: ["toei-nwd-m3", "toei-nwd-m6"],
+    role: "visual",
+    sourceIds: [LOOK_SOURCE_ID],
+    files: ["assets/look/escalator-dusk.webp", "assets/look/escalator-anime.webp"],
+    derivation: "Original beveled stainless, clear glass and molded rubber escalator kit with UV1 Cycles lightmaps, fitted to the B3–B6 bank. Render-only; the animated treads and collision follow the station layout.",
+  },
+  {
+    id: "platform-look",
+    uri: "assets/look/gteki_shinjuku_platform.glb",
+    format: "glb",
+    floorIds: ["toei-nwd-m6"],
+    role: "visual",
+    sourceIds: [LOOK_SOURCE_ID],
+    files: ["assets/look/platform-dusk.webp", "assets/look/platform-anime.webp"],
+    derivation: "Original glazed screen doors and room skirting with UV1 Cycles lightmaps, fitted to the B7 platform. Visual modules follow the existing door animation.",
+  },
+);
+
+// The dressing and B1 bake are separate Blender outputs. Keep their own source records and
+// the shipped order: B1 opens the asset list, while the interior follows the platform kit.
+const INTERIOR_SOURCE_ID = "gteki-shinjuku-interior";
+const B1_LOOK_SOURCE_ID = "gteki-shinjuku-b1-look";
+sources.push(
+  {
+    id: INTERIOR_SOURCE_ID,
+    title: "GTEki Shinjuku B1 and B7 interior kit",
+    publisher: "GTEki contributors",
+    url: "https://github.com/nurockplayer/gteki/blob/main/tools/blender/build_shinjuku_interior.py",
+    license: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
+    rights: "REUSABLE_WITH_CONDITIONS",
+    attribution: "GTEki contributors, CC BY 4.0. Original illustrative station dressing.",
+    modified: false,
+    retrievedAt: "2026-11-29T11:26:42+09:00",
+    datasetDate: "2026-11",
+  },
+  {
+    id: B1_LOOK_SOURCE_ID,
+    title: "GTEki Shinjuku B1 concourse lightmap",
+    publisher: "GTEki contributors",
+    url: "https://github.com/nurockplayer/gteki/blob/main/tools/blender/build_shinjuku_b1_look.py",
+    license: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
+    rights: "REUSABLE_WITH_CONDITIONS",
+    attribution: "GTEki contributors, CC BY 4.0. Original Cycles lighting for the modeled B1 concourse.",
+    modified: false,
+    retrievedAt: "2026-12-03T10:22:41+09:00",
+    datasetDate: "2026-12-03",
+  },
+);
+// The published lightmap record explicitly discloses modification of both E27 inputs.
+const b1Look: Asset & { modified: true } = {
+  id: "b1-cycles-look",
+  uri: "assets/hero-zones/b1/gteki_shinjuku_b1.glb",
+  format: "glb",
+  floorIds: ["toei-nwd-m1"],
+  role: "visual",
+  sourceIds: [B1_LOOK_SOURCE_ID, SRC_NWD, SRC_MAP],
+  modified: true,
+  files: ["assets/hero-zones/b1/b1-lightmap.jpg"],
+  derivation: "Existing B1 shell and fixture positions exported to Blender for a Cycles UV1 lightmap. Render-only, streamed on B1 approach in the next preview.",
+};
+assets.unshift(b1Look);
+assets.push({
+  id: "interior-look",
+  uri: "assets/look/gteki_shinjuku_interior.glb",
+  format: "glb",
+  floorIds: ["toei-nwd-m1", "toei-nwd-m6"],
+  role: "visual",
+  sourceIds: [INTERIOR_SOURCE_ID],
+  derivation: "Original render-only Blender corridor and platform dressing. One mesh per level with vertex shading and a shared procedural graphics atlas.",
+});
+
 const bundle: StationBundle = {
   schema: SCHEMA_VERSION,
   station: {
@@ -1685,9 +1925,13 @@ if (fieldApplied.length) console.log(`field receipts: applied #533 items ${field
 // ---------------------------------------------------------------- plan (render geometry)
 const plan = {
   note: "Render-only geometry derived from 構内地図データ（都営地下鉄大江戸線 新宿駅）（国土交通省）, published under the Owner's #16 override; licence basis unconfirmed. Not routing truth. Heights are symbolic.",
-  // S03 (#411), the merchant sources (#214), the WP4 line sources (#501) and the kit catalog (nothing in the plan)
-  // supply POIs or art only, nothing in the plan, so their credit is not listed here.
-  attribution: sources.filter((s) => s.id !== S03_SOURCE_ID && s.id !== LINE_ALIAS_SOURCE && s.id !== SRC_CATALOG && s.id !== "toei-media-guide-2026-index21" && !MERCHANT_SOURCE_IDS.has(s.id) && !WP4_SOURCE_IDS.has(s.id) && !SEPARATE_SOURCE_IDS.has(s.id)).map((s) => s.attribution),
+  // Keep the E27 inputs and the plan's existing scene credits in order. Detached surveys, POIs
+  // and separately streamed art carry their credits in the station manifest, outside this plan.
+  attribution: [SRC_NWD, SRC_MAP, "plateau-13104-shinjuku-ku-2025", "gteki-kit-0-1-0"].map((id) => {
+    const source = sources.find((s) => s.id === id);
+    if (!source) throw new Error(`Missing plan credit: ${id}`);
+    return source.attribution;
+  }),
   levels: mapLevels.map((ml) => {
     const nwdOrd = ml.ordinal === -5 ? -4.5 : ml.ordinal;
     return {

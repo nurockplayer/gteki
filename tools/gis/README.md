@@ -4,6 +4,357 @@ An isolated TypeScript/ESM package for acquiring, inspecting and converting the 
 
 Every normalized object is **UNVERIFIED**. Candidate graphs have `routable: false`; GLBs have `navigation_use: NOT_FOR_ROUTING` and `geometry_status: UNVERIFIED_RAW_CONVERSION`. File inspection, codelist labels and successful conversion do not establish public access, current conditions, floor alignment, accessibility or a passenger route. Source-native floor labels remain separate, and missing heights are never derived from a floor name.
 
+## Generate a private 3D station model
+
+From the repository root, install the GIS dependencies below. Install with
+`pnpm install --frozen-lockfile` at the root as well if you want the optional offline viewer.
+Give the factory a profile and a local source file. It never downloads data or registers a station.
+
+```sh
+pnpm --dir tools/gis gis station-build sources/stations/tokyo.json "$HOME/Downloads/13101_chiyoda-ku_ubld-mlit_2023_citygml_1_op.zip" --viewer
+```
+
+The profile's `member` selects the exact ZIP entry. The SHA-256 pins the **extracted GML**,
+so an already extracted file also works. Use the individual GML for large municipal
+archives. The ZIP reader checks all paths and enforces 512 MiB per entry and total.
+Keep inputs and outputs outside Git.
+
+| Profile in `tools/gis/sources/stations/` | Input | Scope |
+| --- | --- | --- |
+| `tokyo.json` | [UC23-05 sample ZIP](https://assets.cms.plateau.reearth.io/assets/f9/3d8356-9c45-4096-96b5-b52b02a166a4/13101_chiyoda-ku_ubld-mlit_2023_citygml_1_op.zip) | Tokyo Station area, including surrounding underground spaces and provisional features |
+| `tokyo-b1.json` | [2025 Chuo catalogue](https://www.geospatial.jp/ckan/dataset/plateau-13102-chuo-ku-2025) | Tokyo Station B1 passage, `udx/ubld/53394611_ubld_6697_op.gml`. Its frame is independent of the UC23-05 sample. |
+| `shinjuku.json` | [Shinjuku member](../../stations/shinjuku/sources/underground-section.md) | Underground structures from the 2025 release |
+| `ikebukuro.json` | [Toshima member](../../stations/ikebukuro/docs/underground-section.md) | Partial underground concourses from the 2025 release |
+| `shibuya.json` | [2025 Shibuya catalogue](https://www.geospatial.jp/ckan/dataset/plateau-13113-shibuya-ku-2025) | Underground Shibuya Station area, B1–B3, from the 2025 release |
+
+For `shibuya.json`, extract `udx/ubld/53393596_ubld_6697_op.gml` from the catalogue's CityGML
+archive to a folder outside Git and pass that file:
+
+```sh
+pnpm --dir tools/gis gis station-build sources/stations/shibuya.json /path/outside/repo/53393596_ubld_6697_op.gml --viewer --repair-batches 8
+```
+
+The source groups B1–B3 as one storey. It does not cover the entire railway or all shop
+interiors. The origin is a rounded reference inside the source envelope, not a station pin.
+
+For another PLATEAU underground tile, copy a profile, check its rights and attribution,
+pin the source member and digest, and choose a local origin (latitude, longitude).
+The origin is a coordinate reference only. For alignment with an existing world,
+use its horizontal origin and account for its height datum. EPSG:6697 input uses
+latitude, longitude and T.P. height. The GLB uses metres, +X east, +Y height and −Z north.
+
+The command prints a JSON receipt with `output` under `$GTEKI_GIS_STORE/out/stations/`.
+Each successful run creates a new directory with:
+
+- `station.glb` with separate meshes for available semantic categories and source metadata.
+- `report.json` with attribution, frame, source and model digests, Room and polygon inventory,
+  skipped references, unclassified features, rejected geometry and triangle counts.
+  The `walk` field records collision statistics and a tested preview entry in GLB metres.
+  Its `clearMetres` is a horizontal sweep length, capped at 24 m. It is not a destination distance.
+- `features.json` (`gteki.station-features/1`), an index from drawn triangles to source objects.
+  Each `spans` row gives a `category`, the `first` triangle and `count` in that category's GLB
+  primitive, and a `feature` row number. `features` rows hold the source class, `gml:id`,
+  `gml:name` and `parent` row. `unlocated` lists named objects that contain no geometry,
+  such as storeys. No triangle is assigned to them. Names are source text and UNVERIFIED. They do
+  not identify a shop or a floor. Only this file holds them, so keep it private.
+- With `--viewer`, open `index.html` directly in a WebGL2 browser. Rotate, zoom, switch to a
+  north-up plan, toggle the ceiling or cut a height range with the two sliders. Colour encodes
+  floor height. Materials are illustrative.
+
+### First-person preview
+
+Choose **一人称で歩く** in the offline viewer. Move with WASD and drag to look, or use
+the on-screen stick and drag with another finger. Esc or **歩行を終了** restores the
+inspector. The floor grid shows one-metre intervals. Both lighting and colours are
+illustrative. The camera is 1.58 m above the selected floor.
+
+The builder and browser index the same GLB triangle buffers. Only floor faces with a
+rise/run of at most 0.25 can support footsteps. The kernel checks a 0.22 m radius
+footprint and 1.75 m body along the entire move. An abrupt step, unjoined edge, steep
+surface or missing floor interrupts the sweep. Differently subdivided edges can
+touch along only part of their length. Only the covered part counts. Where flat
+meshes overlap, the full swept footprint must have support at one exact elevation.
+Other levels, walls (both exterior and
+interior), doors, windows, ceilings and fittings can block the body. Hiding a layer
+in the inspector never removes its collision geometry.
+
+The automatic search tries up to 48 standable points, preferring broad floor triangles.
+It requires at least two metres of reversible movement. If the search finds no such
+point, `walk.entry` is null and the viewer stays in inspection mode. A valid entry
+only demonstrates local support in this model. The viewer does not open doors or
+assume access to a paid or private area. Missing walls can leave
+openings and unmatched seams can stop movement on a visually continuous floor.
+
+### Stair and connectivity diagnostics
+
+Open **接続を調べる** to review a location in plan. Select a category and use the arrows
+to step through observations. A and B mark the actual ends of a flight or a failed
+crossing. **階段下から試す** starts a separate preview on the lower landing. Use
+**階段を上る** or **階段を下りる** beside a checked landing to cross along the checked line.
+This can show a flight even if it is disconnected from the default start.
+
+The report stores the following under `walk.analysis`, in the same GLB metre frame.
+
+- `flights` lists straight runs of four or more matching rectangular treads in floor
+  and fitment meshes. Irregular or curved stairs and ramps represented without steps
+  may be missed. Repeated steps alone cannot distinguish stairs from escalators.
+- `links` indexes flights with two standable floor landings and a supported, clear
+  corridor between them. The corridor follows the centreline. If that fails on a broad
+  flight, parallel lines 0.25 m apart within its width get the same check, nearest first.
+  One is used only if the next line out on that side is clear too. `low` and `high` lie on
+  the line used. Two flights in one line can meet at a platform that is not floor. If the
+  whole way over both and the measured platform passes the same check, they form one link
+  under the lower `flight`. `flights` then lists both, and `landing` gives the foot positions
+  between which the crossing is level. The platform itself never becomes floor.
+  `rejected` records the first failed centreline check per other flight.
+  Height is a measured elevation, never an inferred storey number.
+- `reach` samples one point per metre cell per level where possible, plus the
+  starting point and stair ends. Horizontal edges require reversible swept movement.
+  An edge that bends along a side lane must also pass a continuous walk of its whole path,
+  there and back: steps of at most 5 cm, each from where the last one ended, within 1 mm of
+  the height of every waypoint. Every repair passes the same walk. It starts on the stored
+  sample at either end and covers that one connection, never several edges in a row.
+  A straight edge is only swept whole.
+  `components` counts sampled groups, `reachable` counts samples connected to the start,
+  and `links` records which ends join other samples and which flights the start reaches.
+  A missing start has zero reachable samples.
+- `reach.repairs` records short, reversible paths found between separate sampled
+  groups on a finer local grid. Each `path` is a sequence of foot positions,
+  not a straight line between its ends. `sizes` lists the original group sizes
+  in path order. These counts can recur across paths and must not be summed.
+  The search prioritises large groups and possible connections through small
+  intermediate ones. `totals.untriedRepairs` counts candidate pairs skipped
+  when the search runs out of probes. See `--repair-batches` below.
+- `deadEnds` are narrow spur tips across all sampled groups. `breaks` are nearby positions
+  with a failed direct crossing and no short detour, excluding likely walls.
+  `fromStart` counts the findings on the start side, listed first.
+  The first `fromStart.targets` breaks show one approach per distinct unreached
+  group, largest first, subject to the detail limit. `fromStart.targetSamples`
+  counts their samples once each. A break's `target` is the one-based index of
+  the B-side group in the full isolated list. A null target means A and B already
+  connect by a longer detour. `targetSamples` is zero for a detour. A high count
+  is a reason to inspect the geometry, never permission to cross it.
+  `isolated` identifies other groups, largest first. Each list shows at most 200
+  examples. See `totals` for full counts. Narrow passages, diagonal openings, missing
+  geometry and intentional closures can all look disconnected. No finding repairs
+  a gap, grants access or certifies a real-world route.
+
+When `totals.untriedRepairs` is not zero, `station-build ... --repair-batches N` searches
+further in the same run. N is the total number of batches, from 1 to 16, counting the
+default first one. Each batch has the same probe budget and can take as long as the default
+search. It takes up the queue where the last batch stopped, keeps the connections already
+found and repeats no search. The run stops early when no pair is left.
+`reach.repairBatches` then lists the pairs `tried`, the `merges`, the `probes` and the
+pairs `remaining` for each batch. More batches only find further passages the body can
+already walk. They never cross a wall, step or gap.
+
+Only inline semantic polygons are built. References are counted without reconstructing
+missing geometry. Virtual closures and unclassified solids are omitted. Coincident triangles
+are drawn once, keeping the first category. A mismatched digest, unsupported CRS or lack of
+usable floors stops the build. Review the inventory and source coverage before reuse.
+Room counts are source object counts. No store identity, floor number, walkable connection,
+fare boundary or accessible route can be inferred from this model alone.
+
+### Check a finished build
+
+Three tools read one finished `station-build` output. They work offline, take absolute paths and
+leave that output unchanged.
+
+| Question | Tool | Result |
+| --- | --- | --- |
+| What stops the body at a failed crossing? | `station-sections` | A new private folder |
+| Which floor depends on each stair, and what changed since an earlier build? | `station-impact` | JSON on standard output |
+| Can the body walk the whole way to each stair and back? | `station-replay` | JSON on standard output |
+
+Every result is `NOT_FOR_ROUTING`. Read all three with these limits:
+
+- **Access:** the tools infer everything from the faces of the model, for a body of 0.22 m radius
+  and 1.75 m height. A door face always stops that body. Opening, locks, fare gates, hours and
+  permission to pass are unknown, and lifts are not followed.
+- **Position:** matching digests, CRS, origin and axes show that files belong together and share
+  one frame. They do not show that the source lies where the real station does.
+- **Coverage:** a source can leave out railway areas, passages, stairs or shops. A gap, a flight
+  without a link or unreached floor can be missing data and is no proof of a barrier. Compare the
+  scope of the profile and `inventory` in `report.json`.
+- **Names:** no result identifies a shop, a brand or a floor number.
+
+### Sections through failed crossings
+
+`station-sections` cuts the model upright along each crossing in `walk.analysis.reach.breaks` and
+measures what stops the body there:
+
+```sh
+pnpm --dir tools/gis --silent exec tsx src/station-sections.ts /path/to/station-output
+pnpm --dir tools/gis --silent exec tsx src/station-sections.ts /path/to/station-output 0 2
+```
+
+The optional numbers are positions in that list, from 0. Without them all of it is drawn. The
+report keeps at most 200 breaks, so `retained` in the receipt can be lower than `total`.
+`report.json`, `station.glb` and `features.json` must come from the same build. An output without
+`features.json`, or with a break that this code does not reproduce, has to be built again.
+
+The receipt's `output` is a new directory under `$GTEKI_GIS_STORE/out/station-sections/`. It holds
+`index.html`, a Japanese page of drawings that loads nothing, and `sections.json` with the
+measurements. Both are extracts of the source with coordinates, `gml:id` values and the credit, so
+keep them private. Source names stay in `features.json`.
+
+The body walks the straight line from A and from B in steps of at most 5 cm. Each walk ends with
+the `findings` at the first place where it cannot stand:
+
+| `kind` | Measured in the model |
+| --- | --- |
+| `obstacle` | A face is inside the space of the body. `category` tells a wall from a door or a fitting. |
+| `steep` | The floor is steeper than a rise/run of 0.25. |
+| `step` | The floor changes height by `rise`, at most 0.35 m. |
+| `gap` | No face is classified as floor under part of the body, over the length `along` and width `across`. `null` means that no floor ends it nearby. |
+| `seam` | The same, but narrower than 5 mm. Two surveyed pieces may just not quite meet. |
+| `unresolved` | The body stops and none of these can be shown. |
+
+`between` lists the faces that the body meets on this line at any height a walkable floor from A
+to B could have. `clearance` is the nearest face other than floor. It is a distance, not a reason.
+The receipt counts walks, two per break, and one walk can count under several kinds. `passes`
+counts those that reach the other end in small steps.
+
+A `door` obstacle is a door drawn in the model, open or shut in reality. A `gap` can have a real
+floor: references, unclassified faces and unsurveyed places are not converted. Only the straight
+line is examined, not a way round. Triangle numbers are positions in exactly this `station.glb`,
+and `feature` is a row of its `features.json`.
+
+### Stair impact
+
+`station-impact` closes each reachable stair link, each pair of them and one optional group, and
+counts the floor that the body then no longer reaches from the start:
+
+```sh
+pnpm --dir tools/gis --silent exec tsx src/station-impact.ts /path/to/station-output
+pnpm --dir tools/gis --silent exec tsx src/station-impact.ts /path/to/station-output --group 0,2
+pnpm --dir tools/gis --silent exec tsx src/station-impact.ts /path/to/station-output /path/to/earlier-output
+```
+
+`--group` takes the `flight` of each link, which is its first flight. It also works with an earlier
+output. The command writes no file. A loss is a result, and only an error exits with 1.
+
+- **Cells** are the grid samples of `reach`, at most one per square metre and level. `grid` counts
+  all of them and those reachable from the start. They compare the extent of floor. They do not
+  measure an area, passengers or shops.
+- **Landings** and the start are samples but not cells, so `grid` is lower than `samples` and
+  `reachable` in the report. One more stair to floor that was already reached adds no cells.
+- `stairs` has the `lostCells` of each link closed alone. `bypassed` means that both its landings
+  stay reachable. `alternatives` then names the links that every other way round needs. The list is
+  empty when no single link decides that.
+- `pairs` closes two links at once. `incrementalCells` are lost only because both are closed. Links
+  that replace each other come first. `group` gives the same for `--group`.
+- `unreached` lists floor that nothing leads to from the start. `theoreticalCells` is what a way in
+  would add if there were one, not a sign that one exists.
+- `rejected` counts flights without a link. Nothing is known about where they lead.
+
+An alternative is conditional. In this synthetic result, closing link 0 loses nothing, but only
+while link 2 stays open:
+
+```json
+{
+  "stairs": [{ "flight": 0, "flights": [0, 1], "lostCells": 0, "bypassed": true, "alternatives": [2] }],
+  "pairs": [{ "links": [0, 2], "lostCells": 64, "incrementalCells": 64 }]
+}
+```
+
+It does not say that link 2 is open to passengers. Only walkable floor and detected straight
+flights connect the model, so a lift or a curved stair can be another way that is missing here.
+
+With an earlier output of the same source, `comparison` shows what changed since, such as newly
+detected stairs. Both builds need the same source digest, frame and start, and this code must
+reproduce both. They also need the same `--repair-batches`, unless the shorter search had nothing
+left to try. Cells are matched by exact position. `gainedCells` are in both builds but reachable
+only in the new one, `lostCells` only in the earlier one. `onlyHere` and `onlyBaseline` count
+cells without a counterpart. Added `landings` are no gain by themselves.
+
+The comparison sets two analysis results side by side and walks nothing. A replay takes one build
+and walks one way to each reachable link and back. Run it on the new build as well, because gained
+cells do not show that a body gets through in small steps.
+
+### Stair replay
+
+`station-replay` checks that a body can walk in small steps to the stairs that a finished build
+calls reachable. Pass one `station-build` output as an absolute path:
+
+```sh
+pnpm --dir tools/gis --silent station-replay /path/to/station-output
+```
+
+It works offline, reads only `report.json` and `station.glb`, and writes no file. First it runs
+the reachability analysis again. The model must have the reported SHA-256 and the result must
+equal the report exactly, so an output from before a change to the analysis may have to be built again.
+
+Then it walks from the start over each reachable stair link and back. Steps are at most 5 cm,
+each from where the last one ended, and the body must come within 1 mm of every sample on the
+way, height included. This also covers what `reach` does not walk: straight edges, and all edges
+of the way in a row. Stairs are crossed with the same code as in the viewer.
+
+The JSON on standard output has one `routes` row per link, counted by `status` in `totals`:
+
+- `verified`: the body got there and back.
+- `failed`: `failure` gives the `reason`, the `trip` (`out` or `back`), the last position `at`
+  and the point it was walking `toward`.
+- `unreachable`: the report does not connect the link to the start.
+- `skipped`: the model has no start.
+
+`rejected` counts flights without a link, which are not walked. A failed route or an error exits
+with 1. Unreachable and skipped links do not.
+
+`verified` covers one way, the one with the fewest samples, through an UNVERIFIED model. It says
+nothing about other ways or the floor beside it. The result is `NOT_FOR_ROUTING` and grants no
+passage.
+
+### Surrounding building outlines
+
+`station-shells` takes chosen buildings from local PLATEAU `bldg` files and writes their LOD1
+solids, or LOD2 on request, in the frame of one finished `station-build` output. It downloads nothing.
+Write a manifest outside Git. It is an array with one entry per extracted `.gml` file (no ZIP):
+
+```json
+[
+  {
+    "file": "EXAMPLE_bldg_6697_op.gml",
+    "member": "udx/bldg/EXAMPLE_bldg_6697_op.gml",
+    "sha256": "<64 lowercase hex digits>",
+    "source": "https://example.org/dataset",
+    "license": "https://example.org/terms",
+    "credit": "Example City, 2025",
+    "ids": ["bldg_EXAMPLE-1"]
+  }
+]
+```
+
+`file` is relative to the manifest, or absolute. `sha256` pins the GML bytes (`shasum -a 256 <file>`).
+`ids` are the exact `gml:id` values of `bldg:Building` objects, each listed once in the whole
+manifest. The command does not search by name or distance.
+
+Add `"lod": 2` to an entry to draw the detailed LOD2 solids of all its buildings. To mix both,
+list the file in two entries. Each face of a LOD2 solid must be a reference to a roof, wall or
+ground polygon of the same building. Anything else stops the run, as does a building without a
+LOD2 solid: it never falls back to LOD1. Polygons outside the solid, such as installations, are
+not drawn. `shells.json` gives the `lod` of each building and the number of `faces` in a LOD2 solid.
+
+```sh
+pnpm --dir tools/gis gis station-shells /path/to/station-output /path/outside/repo/shells.json
+node apps/web/tools/station-view-build.mjs /path/to/station-output /path/to/shells-output
+```
+
+Use absolute paths. The first command prints a receipt whose `output` is a new directory under
+`$GTEKI_GIS_STORE/out/station-shells/`. It holds `shells.glb` and `shells.json` with the frame,
+sources, building ids and the digests of both models. A changed station model, wrong digest,
+missing or repeated building, or solid that is not closed stops the run.
+
+The second command is optional and needs the root dependencies. It writes `index.html` to the
+shells directory and leaves the station directory unchanged. **周辺の建物** shows the outlines
+over the overview. They are off at first, while **接続を調べる** is open and during a walk.
+They never enter collision, stair or connectivity checks.
+
+Outlines are `NOT_FOR_ROUTING` and `UNVERIFIED`. They show the outside of a whole building at LOD1
+or LOD2, not a tenant, door, storey or connection to the station. The digest proves which bytes were read.
+`credit`, `source`, `license` and `member` are copied as declared. The tool only checks that the
+two links use HTTPS, so check the rights yourself. Nothing here is added to a public station or route.
+
 ## Install and checks
 
 ```sh

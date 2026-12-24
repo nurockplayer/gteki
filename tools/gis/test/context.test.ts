@@ -339,14 +339,14 @@ describe('window = union of discs', () => {
 });
 
 describe('graph-derived exit / street-level rule', () => {
-  it('reads the committed Ikebukuro graph: 20 exit connectors (kind exit), all on floor street, none other', async () => {
+  it('reads the committed Ikebukuro graph: 22 exit connectors (kind exit), all on floor street, none other', async () => {
     const graphPath = fileURLToPath(new URL('../../../stations/ikebukuro/gteki/graph.json', import.meta.url));
     const bytes = await readFile(graphPath).catch(() => null);
     if (bytes === null) return; // standalone checkout without stations/
     const { facts, nodes } = await readGraphWindowNodes(IKEBUKURO_RULE, { stationId: 'ikebukuro' });
     expect(facts.graph_sha256).toBe(createHash('sha256').update(bytes).digest('hex'));
-    expect(facts).toMatchObject({ graph_path: 'stations/ikebukuro/gteki/graph.json', nodes_total: 66, exit_connectors: 20, street_level_nodes: 20, matched_by_both: 20, selected_nodes: 20 });
-    expect(facts.kinds_by_floor).toEqual({ 'exit@street': 20, 'junction@b1': 40, 'stair_end@b1': 3, 'ticket_gate@b1': 3 });
+    expect(facts).toMatchObject({ graph_path: 'stations/ikebukuro/gteki/graph.json', nodes_total: 79, exit_connectors: 22, street_level_nodes: 22, matched_by_both: 22, selected_nodes: 22 });
+    expect(facts.kinds_by_floor).toEqual({ 'exit@street': 22, 'junction@b1': 49, 'stair_end@b1': 4, 'ticket_gate@b1': 4 });
     expect(nodes.every((n) => n.kind === 'exit' && n.floor_id === 'street')).toBe(true);
     expect(facts.max_selected_distance_m).toBeGreaterThan(248); expect(facts.max_selected_distance_m).toBeLessThan(249); // x39: the 249 m exit
   });
@@ -380,25 +380,31 @@ describe('graph-derived exit / street-level rule', () => {
 describe('exit_poi_connectors: graph nodes that exit POIs name as connectors', () => {
   const repoFile = (name: string): string => fileURLToPath(new URL(`../../../stations/ikebukuro/gteki/${name}`, import.meta.url));
 
-  it('Ikebukuro: exactly x36f, x4f and x13f join the 20 exit nodes (23 exit POIs with a connector), and pois.json sha256 is recorded', async () => {
+  it('Ikebukuro: four stair feet join the 22 street exits (26 exit POIs with a connector), and pois.json sha256 is recorded', async () => {
     const poisBytes = await readFile(repoFile('pois.json')).catch(() => null);
     if (poisBytes === null) return; // standalone checkout without stations/
     const base = await readGraphWindowNodes(IKEBUKURO_RULE, { stationId: 'ikebukuro' });
     const { facts, nodes } = await readGraphWindowNodes(POI_RULE, { stationId: 'ikebukuro' });
     expect(base.facts.pois).toBeNull(); // off unless configured
-    expect(facts.pois).toMatchObject({ pois_path: 'stations/ikebukuro/gteki/pois.json', categories: ['exit'], pois_total: 546, exit_pois: 57, exit_pois_with_connectors: 23, connector_nodes: 23, added_beyond_kind_and_floor: ['x13f', 'x36f', 'x4f'] });
+    expect(facts.pois).toMatchObject({ pois_path: 'stations/ikebukuro/gteki/pois.json', categories: ['exit'], pois_total: 546, exit_pois: 57, exit_pois_with_connectors: 26, connector_nodes: 26, added_beyond_kind_and_floor: ['x13f', 'x20cf', 'x36f', 'x4f'] });
     expect(facts.pois!.pois_sha256).toBe(createHash('sha256').update(poisBytes).digest('hex'));
     expect(facts.graph_sha256).toBe(base.facts.graph_sha256);
-    expect(facts).toMatchObject({ exit_connectors: 20, street_level_nodes: 20, selected_nodes: 23 }); // the kind/floor counts are unchanged
+    expect(facts).toMatchObject({ exit_connectors: 22, street_level_nodes: 22, selected_nodes: 26 }); // the kind/floor counts are unchanged
     const added = nodes.filter((n) => !base.nodes.some((b) => b.id === n.id));
     expect(added.map((n) => [n.id, n.kind, n.floor_id, n.matched_by, n.poi_ids]).sort()).toEqual([
-      ['x13f', 'stair_end', 'b1', ['exit_poi_connector'], ['exit-13']], ['x36f', 'stair_end', 'b1', ['exit_poi_connector'], ['exit-36']], ['x4f', 'stair_end', 'b1', ['exit_poi_connector'], ['exit-4']],
+      ['x13f', 'stair_end', 'b1', ['exit_poi_connector'], ['exit-13']],
+      ['x20cf', 'stair_end', 'b1', ['exit_poi_connector'], ['exit-20c']],
+      ['x36f', 'stair_end', 'b1', ['exit_poi_connector'], ['exit-36']], ['x4f', 'stair_end', 'b1', ['exit_poi_connector'], ['exit-4']],
     ]);
     expect(Math.round(added.find((n) => n.id === 'x13f')!.distance_from_origin_m)).toBe(190);
-    // The 20 exit nodes are all named by an exit POI too, so they carry both reasons.
-    expect(nodes.find((n) => n.id === 'x39')!.matched_by).toEqual(['exit_kind', 'street_floor', 'exit_poi_connector']);
+    // Each street exit must still be backed by the corresponding POI.
+    for (const { id } of base.nodes) {
+      expect(nodes.find(n => n.id === id)).toMatchObject({
+        matched_by: ['exit_kind', 'street_floor', 'exit_poi_connector'], poi_ids: [`exit-${id.slice(1)}`],
+      });
+    }
     const window = await buildContextWindow({ r_origin_m: 250, r_exit_m: 120, node_rule: POI_RULE }, { stationId: 'ikebukuro' });
-    expect(window.discs).toHaveLength(24);
+    expect(window.discs).toHaveLength(27);
   });
 
   it('adds only connectors of exit POIs: other stair_end nodes, and connectors of non-exit POIs, get no disc', async () => {
@@ -489,21 +495,22 @@ describe('JIS X 0410 3rd-level mesh codes and window coverage', () => {
     for (const margin of [0, 50]) for (const mesh of meshesTouchedByWindow(window.discs, frame, margin).meshes) { expect(catalog.meshes['13116-bldg']).toContain(mesh); expect(catalog.meshes['13116-tran']).toContain(mesh); }
   });
 
-  it('computes the cells a window touches: the Ikebukuro origin disc and exit discs need 53394576 and 53394577 only; far discs add cells', async () => {
+  it('computes the cells a window touches: Ikebukuro needs two cells until the 20a disc reaches the northern neighbour', async () => {
     const frame = await stationFrame();
     expect(meshesTouchedByWindow([{ x: 0, y: 0, r: 250, origin: 'origin', id: 'origin' }], frame).meshes).toEqual(['53394576', '53394577']);
     const graphPath = fileURLToPath(new URL('../../../stations/ikebukuro/gteki/graph.json', import.meta.url));
     if (await readFile(graphPath).then(() => true, () => false)) {
       const window = await buildContextWindow({ r_origin_m: 250, r_exit_m: 120, node_rule: IKEBUKURO_RULE }, { stationId: 'ikebukuro' });
-      expect(window.discs).toHaveLength(21);
-      expect(meshesTouchedByWindow(window.discs, frame, 0).meshes).toEqual(['53394576', '53394577']);
-      expect(meshesTouchedByWindow(window.discs, frame, 50).meshes).toEqual(['53394576', '53394577']);
-      expect(meshesTouchedByWindow(window.discs, frame, 110).meshes).toContain('53394586'); // 40 m of slack before the northern neighbour matters
-      // Adding the three stair-foot exit discs (x13f is 190 m out, its disc reaches 310 m) does not change the meshes.
+      expect(window.discs).toHaveLength(23);
+      // Adding the four stair-foot exit discs (x13f is 190 m out, its disc reaches 310 m) does not change the meshes.
       const withPois = await buildContextWindow({ r_origin_m: 250, r_exit_m: 120, node_rule: { ...IKEBUKURO_RULE, exit_poi_connectors: true } }, { stationId: 'ikebukuro' });
-      expect(withPois.discs).toHaveLength(24);
-      for (const margin of [0, 50, 100]) expect(meshesTouchedByWindow(withPois.discs, frame, margin).meshes).toEqual(['53394576', '53394577']);
-      expect(meshesTouchedByWindow(withPois.discs, frame, 110).meshes).toContain('53394586');
+      expect(withPois.discs).toHaveLength(27);
+      const base = ['53394576', '53394577'];
+      for (const { discs } of [window, withPois]) {
+        for (const margin of [0, 50, 99]) expect(meshesTouchedByWindow(discs, frame, margin).meshes).toEqual(base);
+        for (const margin of [100, 110]) expect(meshesTouchedByWindow(discs, frame, margin).meshes).toEqual([...base, '53394586']);
+        expect(meshesTouchedByWindow(discs.filter(d => d.id !== 'x20a'), frame, 100).meshes).toEqual(base);
+      }
     }
     // A disc 1 km west touches the western neighbour, a closed boundary counts, and a disc well inside one cell touches one cell.
     expect(meshesTouchedByWindow([{ x: -1000, y: 0, r: 120, origin: 'node', id: 'w' }], frame).meshes).toEqual(['53394575', '53394576']);

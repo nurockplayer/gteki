@@ -6,6 +6,10 @@ import { glbPrimitivePlugin } from "@gteki/scene-api";
 import type { StationBundle } from "@gteki/schema";
 import { stairwellWells } from "../../../apps/web/src/explorer/stairwellCut.ts";
 import { CONTEXT_GLB, cutContextStairOpenings } from "../scene/context.ts";
+import { X18_MOUTH } from "../scene/exit18_mouth.ts";
+import { EXIT_KIOSKS } from "../scene/exitKiosks.ts";
+import { X25_MOUTH } from "../scene/exit25_mouth.ts";
+import { ringDistance, X32_MOUTH } from "../scene/exit32_mouth.ts";
 
 type StairwellRect = ReturnType<typeof stairwellWells>[number]["rects"][number];
 
@@ -109,21 +113,53 @@ it("clips only opening portions of crossing context triangles and preserves outs
 
 it("leaves zero context surface area in every street-exit stair opening in both shipped tiers", async () => {
   const bundle = readBundle();
+  const inside25 = ringDistance(X25_MOUTH.inner);
   const base = new URL("../gteki/", import.meta.url);
   const streets = new Set(bundle.floors.filter(f => f.ordinal === 0 && !f.intermediate).map(f => f.id));
   const exits = bundle.nodes.filter(n => n.kind === "exit" && streets.has(n.floorId));
   const ids = new Set(exits.map(n => n.id));
   const wells = stairwellWells(bundle, e => !e.closed && (ids.has(e.from) || ids.has(e.to)));
-  expect(exits).toHaveLength(20);
-  expect(wells).toHaveLength(20);
+  expect(exits).toHaveLength(22);
+  expect(wells).toHaveLength(22);
+  expect(wells.find(w => w.edgeId === "ne_j__x25")).toMatchObject({ lowerY: 26.24, upperY: 32.323 });
+  expect(wells.map(w => w.edgeId)).toContain("ne_j__x26");
+  expect(wells.map(w => w.edgeId)).toContain("n_20a__x20a");
   for (const uri of Object.values(CONTEXT_GLB)) {
     const bytes = fs.readFileSync(new URL(uri, base));
     const gltf = await new GLTFLoader().register(glbPrimitivePlugin).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "");
     const originals = new Map<THREE.Mesh, THREE.BufferGeometry>();
     gltf.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) originals.set(o as THREE.Mesh, (o as THREE.Mesh).geometry); });
     expect(await cutContextStairOpenings(THREE, gltf.scene, bundle)).toBeGreaterThan(0);
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 7);
+    const meshes = [...originals.keys()];
+    for (const id of ["se_j__x42", "se_j__x43", "ne_j__x25"]) {
+      const edge = bundle.edges.find(edge => edge.id === id)!;
+      const exit = bundle.nodes.find(node => node.id === edge.to)!;
+      const rect = wells.find(well => well.edgeId === id)!.rects.at(-1)!;
+      // Keep the last-tread probe 5 cm inside the graph endpoint as well as the measured opening.
+      const inset = id === "ne_j__x25" ? 0.05 : 0;
+      const probes: [number, number][] = [[exit.position.x - inset * rect.along.x, -exit.position.y - inset * rect.along.z]];
+      for (const fraction of [-0.8, 0, 0.8]) probes.push([
+        rect.center.x + rect.along.x * rect.halfLength * fraction,
+        rect.center.z + rect.along.z * rect.halfLength * fraction,
+      ]);
+      for (const [x, z] of probes) {
+        ray.ray.origin.set(x, 33, z);
+        if (id === X25_MOUTH.edgeId && inside25(x, -z) < 0) {
+          // The lower graph flight runs under the intact street. Keep that surface and verify the flight below it.
+          const hits = ray.intersectObjects(meshes, false);
+          expect(hits.some(h => h.object.name.startsWith("ctx_road_") && h.point.y > X25_MOUTH.lowerCeiling),
+            `${uri}: missing street over ${id} at ${x}, ${z}`).toBe(true);
+          ray.ray.origin.y = X25_MOUTH.lowerCeiling;
+        }
+        expect.soft(ray.intersectObjects(meshes, false), `${uri}: ${id} context lid at ${x}, ${z}`).toHaveLength(0);
+      }
+    }
     const triangle = new THREE.Triangle(), local = new THREE.Triangle();
     for (const well of wells) {
+      // The real kiosk openings above the soffit are checked over their full
+      // area in scene/exitKiosks.test.ts, including the retained street and rim.
+      const kiosk = EXIT_KIOSKS.find(k => k.edgeId === well.edgeId);
       let intrusions = 0, maxArea = 0;
       for (const [mesh, original] of originals) {
         const positions = mesh.geometry.getAttribute("position"), index = mesh.geometry.index;
@@ -134,7 +170,14 @@ it("leaves zero context surface area in every street-exit stair opening in both 
               const point = [triangle.a, triangle.b, triangle.c][k]!, delta = point.clone().sub(rect.center);
               v.set(delta.dot(rect.along), point.y, delta.dot(rect.across));
             });
-            return Math.max(max, areaInsideBox(local, rect, well.lowerY, well.upperY));
+            // x18's graph flight runs under the surveyed street slab: clear below its underside here; the open closure
+            // above it is checked in scene/x18_street_cut.test.ts (2026-12-16 JST). Likewise, the measured
+            // x25 opening and x32 ring are checked in scene/x{25,32}_street_cut.test.ts (2026-12-17 JST).
+            const cap = well.edgeId === "w_n__x18" ? X18_MOUTH.lowerCeiling
+              : well.edgeId === X25_MOUTH.edgeId ? X25_MOUTH.lowerCeiling
+              : well.edgeId === X32_MOUTH.edgeId ? X32_MOUTH.lowerCeiling
+              : kiosk ? kiosk.lowerCeiling : well.upperY;
+            return Math.max(max, areaInsideBox(local, rect, well.lowerY, cap));
           }, 0);
           maxArea = Math.max(maxArea, overlap);
           if (overlap > 1e-4) intrusions++;
@@ -156,4 +199,13 @@ it("leaves zero context surface area in every street-exit stair opening in both 
     }
     for (const geometry of originals.values()) geometry.dispose();
   }
+}, 60_000);
+
+it("cuts the shipped high-tier context in under 1.5 s, since the preview load waits for it (#2165)", async () => {
+  const bundle = readBundle();
+  const bytes = fs.readFileSync(new URL(CONTEXT_GLB.high, new URL("../gteki/", import.meta.url)));
+  const gltf = await new GLTFLoader().register(glbPrimitivePlugin).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "");
+  const started = performance.now();
+  expect(await cutContextStairOpenings(THREE, gltf.scene, bundle)).toBeGreaterThan(0);
+  expect(performance.now() - started).toBeLessThan(1500);
 }, 60_000);
