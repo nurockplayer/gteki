@@ -237,6 +237,15 @@ export function mountSceneInspector(host: InspectorHost, root: HTMLElement, stat
   panel.append(title, status, list, actions, manual);
   root.append(panel);
   select([], 0, "Click a shape.");
+  // On a phone the panel ends above the Levels bar, whose height varies with the level (sceneInspector.css).
+  if (typeof ResizeObserver !== "undefined") {
+    const size = new ResizeObserver(([bar]) => panel.style.setProperty("--levels-height", `${(bar!.target as HTMLElement).offsetHeight}px`));
+    new MutationObserver(() => {
+      size.disconnect();
+      const bar = root.querySelector(":scope > .station-levels");
+      if (bar) size.observe(bar);
+    }).observe(root, { childList: true });
+  }
 
   onStillPress(host.canvas, (x, y) => {
     const surfaces = host.query.surfaces({ x, y });

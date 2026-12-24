@@ -55,6 +55,7 @@ const hit = await page.evaluate(() => {
 Add `inspect=1` to the explorer URL (it also turns on Shinjuku's source IDs, like `qaSceneQuery=1`) to click a shape and read its name, path, data ID, zone, building, floor, position and distance. "Next behind" steps along the same ray, and "Copy" gives issue text with a reproduction URL.
 
 - `apps/web/src/explorer/sceneInspector.ts` holds the panel, the outline and the URL format, and is loaded only with `inspect=1`. `SceneQuery.surfaces` does the picking. `Explorer.inspectorHost()` reads and restores the view. It also tells `SceneQuery` what a level section leaves out of the draw, so removed slabs, hidden luminaires and the hidden route are never picked.
+- `sceneInspector.css` keeps the panel clear of the Levels rail, phone bar and short-landscape rail at the breakpoints of `stationLevelPanel.css`. Change both together.
 - `view=` carries the camera pose and `pick=` the ray origin, the contact point and the mesh name. An inspector link with `view=` skips the station landing (`landingFor` and the matching script in `apps/web/index.html`). In walk mode the exact pose is held until the visitor walks, looks or changes mode. The overview pose includes the level section height. The restored cut has no level selected in the rail, so choose a level and then All floors to remove it.
 - Add a query parameter that changes what is drawn to `DRAWING_PARAMS`, or reproduction links will drop it.
 

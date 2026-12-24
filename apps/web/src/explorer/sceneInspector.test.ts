@@ -165,9 +165,12 @@ it("gives Shinjuku's tactile paving its source link and its level a floor only f
     const point = corner(last - 4).lerp(corner(last - 2), 0.4).applyMatrix4(inspected.paving!.matrixWorld);
     const shape = new SceneQuery(new THREE.Scene(), new THREE.PerspectiveCamera(), new THREE.Group(), () => ({ left: 0, top: 0, width: 1, height: 1 }))
       .describe({ object: inspected.paving!, point });
-    const link = bundle.edges.find((edge) => edge.id === shape.dataId)!;
-    expect(link.attributes?.brail_tile).toBe(2);
-    expect(shape.floorId).toBe(bundle.nodes.find((node) => node.id === link.from)!.floorId);
+    // The station's own tactile link under the point, which lies 0.4 along the link's last segment.
+    const links = bundle.edges.filter(({ attributes, geometry }) => {
+      const a = geometry?.at(-2), b = geometry?.at(-1);
+      return attributes?.brail_tile === 2 && a && b && Math.hypot(a.x + (b.x - a.x) * 0.4 - point.x, a.y + (b.y - a.y) * 0.4 + point.z) < 0.1;
+    });
+    expect(links.map((link) => [link.id, bundle.nodes.find((node) => node.id === link.from)!.floorId])).toEqual([[shape.dataId, shape.floorId]]);
     inspected.station.dispose();
 
     const plain = await build("?station=shinjuku");

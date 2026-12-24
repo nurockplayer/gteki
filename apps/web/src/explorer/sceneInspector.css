@@ -15,3 +15,31 @@
 .scene-inspector-actions { display: flex; gap: 6px; }
 .scene-inspector-actions button { padding: 5px 10px; font-size: 12px; }
 .scene-inspector textarea { width: 100%; height: 90px; margin-top: 8px; font: 11px/1.4 ui-monospace, monospace; }
+
+/* Phones: Levels is a bottom bar, so the panel hangs from the top bar and ends above it. The bar's offset repeats
+   stationLevelPanel.css; its height is measured (sceneInspector.ts). */
+@media (max-width: 720px) {
+  .app:has(> .station-levels)[data-mode="overview"] .scene-inspector {
+    --bar-bottom: calc(26px + env(safe-area-inset-bottom) + var(--credit-extra, 0px) + var(--hud-height, 0px));
+    --inspector-top: calc(var(--topbar-bottom, calc(58px + env(safe-area-inset-top))) + 8px);
+    top: var(--inspector-top); right: max(8px, env(safe-area-inset-right)); transform: none;
+    max-height: calc(100% - var(--inspector-top) - var(--bar-bottom) - var(--levels-height, 0px) - 8px);
+  }
+  .app[data-mode="overview"]:has(> .station-levels):has(.greybox-legend:not([hidden])) .scene-inspector {
+    --bar-bottom: calc(58px + env(safe-area-inset-bottom) + var(--credit-extra, 0px) + var(--hud-height, 0px));
+  }
+  .app[data-mode="overview"]:has(> .station-levels):has(.sheet.open) .scene-inspector {
+    --bar-bottom: max(calc(26px + env(safe-area-inset-bottom) + var(--credit-extra, 0px) + var(--hud-height, 0px)), calc(38vh + 8px + env(safe-area-inset-bottom) + var(--credit-extra, 0px)));
+  }
+}
+/* Short landscape: Levels is a narrow rail on the right, so the panel stands to its left. */
+@media (orientation: landscape) and (max-height: 500px),
+       (orientation: landscape) and (min-width: 568px) and (max-width: 720px) {
+  .app:has(> .station-levels)[data-mode="overview"] .scene-inspector {
+    --inspector-top: calc(var(--topbar-bottom, calc(58px + env(safe-area-inset-top))) + 8px);
+    top: var(--inspector-top); transform: none;
+    right: calc(max(8px, env(safe-area-inset-right)) + var(--levels-rail-w) + 8px);
+    width: min(300px, calc(100% - var(--levels-rail-w) - 32px));
+    max-height: calc(100% - var(--inspector-top) - 8px - env(safe-area-inset-bottom) - var(--credit-extra, 0px));
+  }
+}
