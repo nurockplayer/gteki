@@ -120,9 +120,6 @@ test("ikebukuro: closing Store floors from the first panel returns to the walk @
   expect(Math.hypot(back.x - start.x, back.y - start.y, back.z - start.z)).toBeLessThan(0.05);
   await heldShot(page, info, "atlas-close-2-after.png");
 
-  const walked = await hooks.simulate(page, 1, ["KeyW"]);
-  expect(Math.hypot(walked.x - back.x, walked.y - back.y)).toBeGreaterThan(0.5);
-
   // The first panel that came back still leads to a search that takes text.
   await page.locator(".cold-open-search").click({ timeout: 60_000 });
   await expect(page.locator(".panel")).toBeVisible();
@@ -131,6 +128,9 @@ test("ikebukuro: closing Store floors from the first panel returns to the walk @
   await search.fill("35");
   await expect(search).toHaveValue("35");
   await expect(page.locator(".field-to .results button.result").first()).toBeVisible();
+
+  const walked = await hooks.simulate(page, 1, ["KeyW"]);
+  expect(Math.hypot(walked.x - back.x, walked.y - back.y)).toBeGreaterThan(0.5);
 });
 
 test("ikebukuro: overview refits above the open route sheet @phone", async ({ page }, testInfo) => {
