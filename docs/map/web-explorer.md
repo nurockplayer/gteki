@@ -46,9 +46,18 @@ const hit = await page.evaluate(() => {
 ```
 
 - `player()` reports the station, current zone, nearest walk node and floor (nearest leg endpoint during a guide), guide leg, camera pose, and the journey's near-clip, void and near-black values.
-- `pick({ x, y })` takes viewport CSS pixels. `pick({ origin, direction })` takes a world ray. Both return the first mesh hit or `null`. `near(radiusM)` lists meshes or instances whose CPU geometry intersects the camera sphere.
+- `pick({ x, y })` takes viewport CSS pixels. `pick({ origin, direction })` takes a world ray. Both return the first mesh hit or `null`. The `SceneQuery` method takes a second argument, the number of surfaces to step behind the first. `near(radiusM)` lists meshes or instances whose CPU geometry intersects the camera sphere.
 - Positions and bounds use Three.js world metres. Mesh records include the name, ancestor path, source data ID and known zone, building and floor IDs. The Shinjuku tactile batch reports the source link and its floor at the contact point, or the source floor for platform trim. Missing metadata is `null`.
 - The journey records `sceneQuery` at J5/J6 failures, including intermediate J5 samples. `nearClipHits` and `catHits` are actual sampler hits. `centerHit` and `groundHit` show nearby geometry for cases such as voids or an offscreen cat.
+
+## Scene inspector overlay (2026-12-24 JST)
+
+Add `inspect=1` to the explorer URL (it also turns on Shinjuku's source IDs, like `qaSceneQuery=1`) to click a shape and read its name, path, data ID, zone, building, floor, position and distance. "Next behind" steps along the same ray, and "Copy" gives issue text with a reproduction URL.
+
+- `apps/web/src/explorer/sceneInspector.ts` holds the panel, the outline and the URL format, and is loaded only with `inspect=1`. `SceneQuery.surfaces` does the picking. `Explorer.inspectorHost()` reads and restores the view. It also tells `SceneQuery` what a level section leaves out of the draw, so removed slabs, hidden luminaires and the hidden route are never picked.
+- `sceneInspector.css` keeps the panel clear of the Levels rail, phone bar and short-landscape rail at the breakpoints of `stationLevelPanel.css`. Change both together.
+- `view=` carries the camera pose and `pick=` the ray origin, the contact point and the mesh name. An inspector link with `view=` skips the station landing (`landingFor` and the matching script in `apps/web/index.html`). In walk mode the exact pose is held until the visitor walks, looks or changes mode. The overview pose includes the level section height. The restored cut has no level selected in the rail, so choose a level and then All floors to remove it.
+- Add a query parameter that changes what is drawn to `DRAWING_PARAMS`, or reproduction links will drop it.
 
 ## Main files and functions
 
