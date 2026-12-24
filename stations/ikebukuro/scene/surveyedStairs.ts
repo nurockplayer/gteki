@@ -33,6 +33,21 @@ export const surveyedTreads: Readonly<Record<string, readonly Tread[]>> = {
     ["stair011", 27.82, 109.153, 114.193, 112.124, 113.488, 109.222, 114.486, 112.193, 113.782],
     ["stair052", 30.946, 110.675, 120.611, 113.646, 119.906, 110.745, 120.902, 113.715, 120.197],
   ],
+  e_hall_stair_top__e_hall_stair_foot: [
+    ["stair016", 27.487, 116.547, 30.448, 115.984, 32.995, 116.223, 30.376, 115.66, 32.924],
+  ],
+  s41_stair_foot__s41_stair_top: [
+    ["stair001", 26.358, 71.695, -68.756, 74.567, -68.992, 71.721, -68.432, 74.594, -68.668],
+  ],
+  s38_j__s41_j: [
+    ["stair002", 27.539, 58.09, -74.124, 58.446, -69.792, 57.763, -74.097, 58.119, -69.765],
+  ],
+  sp_e__s38_w: [
+    ["stair024", 28.462, 17.164, -60.379, 16.302, -70.867, 17.466, -60.404, 16.604, -70.891],
+  ],
+  n_top__n_low: [
+    ["stair025", 28.301, 55.944, 131.783, 53.321, 125.683, 56.23, 131.62, 53.622, 125.553],
+  ],
 };
 
 function attached(root: Three.Object3D, mesh: Three.Mesh): boolean {
@@ -93,7 +108,9 @@ export function surveyedStairChecks(THREE: typeof Three, root: Three.Object3D, s
           if (d2 < best) { best = d2; along = length + t * run; }
           length += run;
         }
-        if (!(along > previous && along < length && best <= radius * radius) || !hasTread(corners)) return false;
+        // The route may cross a very wide flight (stair024, 10.5 m) well off its centre.
+        const reach = radius * Math.max(1, corners[0]!.distanceTo(corners[1]!) / 5);
+        if (!(along > previous && along < length && best <= reach * reach) || !hasTread(corners)) return false;
         previous = along;
       }
       return flights.length > 0;

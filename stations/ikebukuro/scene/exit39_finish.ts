@@ -17,7 +17,7 @@ export function finishExit39(
   part.fill(4, sill, sill + 6);
   shell.geometry.setAttribute("x39Part", new THREE.BufferAttribute(part, 1));
   const vertex = "#include <begin_vertex>", color = "#include <color_fragment>";
-  shell.material.customProgramCacheKey = () => "gteki-ikebukuro-39-ceramic-1";
+  shell.material.customProgramCacheKey = () => "gteki-ikebukuro-39-ceramic-2";
   shell.material.onBeforeCompile = shader => {
     if (!shader.vertexShader.includes(vertex) || !shader.fragmentShader.includes(color)) return;
     shader.vertexShader = "attribute float x39Part;\nvarying vec4 vX39;\n" +
@@ -25,6 +25,9 @@ export function finishExit39(
     shader.fragmentShader = ceramic + shader.fragmentShader.replace(color, color + /* glsl */ `
       vec3 x39Pixel = max(fwidth(vX39.xyz), vec3(.0005));
       if (vX39.w > .5) diffuseColor.rgb = x39Finish(vX39.xyz, vX39.w, x39Pixel);
+      // The added parts of the lower landing continue the 600 mm paving of the surveyed floor beside them.
+      else if (vX39.x > 168. && abs(vX39.y-29.84) < .002)
+        diffuseColor.rgb = x39Modules(vec3(.215,.182,.153), vX39.xz, vec2(.6), x39Pixel.xz*.62, .003);
     `);
   };
 
@@ -72,7 +75,10 @@ const ceramic = /* glsl */ `
     vec3 stainless = vec3(.24,.29,.30), shine = vec3(.55,.55,.49);
     if (kind > 3.5) {
       // Just the original one-metre sill behind stair068. No added walking surface.
-      vec3 stone = x39Modules(vec3(.37,.335,.29), st, vec2(.45), aa.xz, .003);
+      // Whole slabs from the surveyed top nosing (skewed in the survey) to the parallel free edge.
+      vec2 lip = vec2(.3727,.9279), q = p.xz - vec2(172.431,178.354);
+      vec2 slabs = vec2(dot(q,vec2(lip.y,-lip.x)), dot(q,lip));
+      vec3 stone = x39Modules(vec3(.37,.335,.29), slabs, vec2(.4640,.5026), vec2(max(aa.x,aa.z)), .003);
       float foot = min(p.z-178.354,179.753-p.z);
       return stone * (.63+.37*smoothstep(.01,.22,foot));
     }

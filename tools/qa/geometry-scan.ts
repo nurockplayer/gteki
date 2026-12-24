@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { loadAstraDressers, runAstraDressers } from "../../apps/web/src/explorer/astraDressers.ts";
+import { AstraSkin, astraStationFrame } from "../../apps/web/src/explorer/astraSkin.ts";
 import { scanGeometry, THREE, type CoplanarRow, type DetachedRow, type ScanResult, type Vec3 } from "../../packages/godot/src/geometry-defects.ts";
 import { loadBundle } from "../../packages/godot/src/load-bundle.ts";
 import { makeGreybox } from "../../packages/godot/src/navmesh-greybox.ts";
@@ -27,12 +28,12 @@ const LIMITS = [
   "The portal cut is not applied, so a face may overlap inside an opening the explorer cuts away.",
   "The glass panels of the stairwell rails are missing: only the high tier builds them, and the headless greybox and stairwell cut are the low tier.",
   "The street backdrop (sky and far ground), the lift ride cab, the avatar and the route and label overlays are not included.",
-  "The global Astra skin is not applied (materials only); its dressers, which add and hide meshes, are.",
+  "The global Astra skin is taken off again before the scan (it only swaps materials); its dressers, which add and hide meshes, stay.",
   "Textures are blank, so a cut-out (alpha) shape counts as its whole quad.",
 ];
 
 /** The scene the explorer draws by default: station, Astra dressers, stairwell cut and rails, greybox and connectors. */
-async function buildScene(station: "shinjuku" | "ikebukuro") {
+export async function buildScannedScene(station: "shinjuku" | "ikebukuro") {
   const bundle = await loadBundle(`stations/${station}`);
   const scene = await loadScene(station, bundle, "high", true, station === "shinjuku" ? "day" : undefined);
   await loadAstraDressers(station, false);
@@ -42,7 +43,12 @@ async function buildScene(station: "shinjuku" | "ikebukuro") {
   live.grey.root.name ||= "greybox";
   // As Explorer.loadStation: the stairwell rails and bands join the greybox, then the station mounts what waits for the cuts.
   if (live.stairwellCut.finish) live.grey.root.add(live.stairwellCut.finish);
+  // The explorer calls this under the global skin: Shinjuku then leaves the rods the sign dresser hid alone, because it
+  // finds them by their own material. The skin comes off again so the scan compares the station's materials.
+  const skin = new AstraSkin({ day: station === "ikebukuro", ...astraStationFrame(bundle) });
+  skin.apply(scene.root);
   scene.styleGeneratedShell?.(live.grey.root);
+  skin.restore();
   live.connectors.root.name ||= "connectors";
   const viewpoints = bundle.edges.flatMap((edge) => resampleAudit(edgePolyline(bundle, edge)).filter((_, i) => i % SAMPLES_PER_VIEWPOINT === 0)
     .map((p) => new THREE.Vector3(...enuToRenderer({ x: p.x, y: p.y, z: p.z + EYE_M }))));
@@ -92,7 +98,7 @@ async function main() {
   const [station] = positionals;
   if (station !== "shinjuku" && station !== "ikebukuro") throw new Error("Usage: geometry-scan.ts <shinjuku|ikebukuro> [--out <dir>]");
   const started = performance.now();
-  const { roots, viewpoints } = await buildScene(station);
+  const { roots, viewpoints } = await buildScannedScene(station);
   const built = performance.now();
   const found = scanGeometry(roots, viewpoints), scan = { ...found, rows: found.rows.map(toEnu) };
   const seconds = (performance.now() - started) / 1000;

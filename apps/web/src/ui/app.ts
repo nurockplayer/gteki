@@ -384,7 +384,9 @@ export class App {
   async start(): Promise<void> {
     const params = new URLSearchParams(location.search);
     const previewNext = params.get("next") === "1";
-    const freshOpening = params.get("open") !== "search" && !params.has("from") && !params.has("to");
+    const inspecting = params.get("inspect") === "1";
+    const inspectedView = inspecting && params.has("view");
+    const freshOpening = params.get("open") !== "search" && !params.has("from") && !params.has("to") && !inspectedView;
     this.coldStation = landingFor(params);
     this.coldOpen = this.coldStation !== null;
     if (this.coldOpen) this.panelFold.fold();
@@ -508,6 +510,11 @@ export class App {
     const survey = previewNext && (entry.key === "shinjuku" || entry.key === "ikebukuro") && params.get("open") === "search" && jump === "section" && !from && !to;
     await this.openStation(entry, from, to, false, arrival, freshOpening && !arrival);
     if (survey && this.s.loaded?.key === entry.key && this.explorer.currentMode === "overview") this.toggleLevels(true);
+    if (inspecting) {
+      if (inspectedView) this.panelFold.fold();
+      const { mountSceneInspector } = await import("../explorer/sceneInspector.ts");
+      mountSceneInspector(this.explorer.inspectorHost(), this.root, () => this.s.entry?.key ?? "");
+    }
   }
 
   // ---- Layout ----------------------------------------------------------------------
@@ -3110,6 +3117,7 @@ export class App {
   private updateUrl(): void {
     const p = new URLSearchParams(location.search);
     if (p.get("station") !== this.s.entry?.key || this.s.origin || this.s.destination) p.delete("jump");
+    if (p.get("station") !== this.s.entry?.key) { p.delete("view"); p.delete("pick"); }
     if (this.s.entry) p.set("station", this.s.entry.key);
     if (!this.coldOpen && this.s.origin?.kind === "poi") p.set("from", this.s.origin.poi.id); else p.delete("from");
     if (!this.coldOpen && this.s.destination) p.set("to", this.s.destination.id); else p.delete("to");
@@ -3382,7 +3390,8 @@ export class App {
     const walk = el("button", undefined, t.walk);
     walk.addEventListener("click", () => {
       const first = this.s.polyline[0];
-      if (first) this.explorer.walkFrom(first, spawnHeading(this.s.loaded?.bundle ?? null, this.s.origin, this.s.polyline));
+      if (first && this.explorer.walkFrom(first, spawnHeading(this.s.loaded?.bundle ?? null, this.s.origin, this.s.polyline)))
+        this.panelFold.fold(); // The route sheet leaves the walk view with the panel (styles.css).
     });
     const overview = el("button", "ghost", t.overview);
     overview.addEventListener("click", () => this.explorer.focusPoints(this.s.polyline));
