@@ -54,7 +54,7 @@ const IKEBUKURO_APPROACH_EXITS: ApproachExits = new Map([
   // pilot.ts tobuRoute: preview sidewalk from the Exit 18 stair top to the 1F door; shop-ikb-tobudept's connector is x18.
   // The B1 station tie stays skipped (#2238), so no B1 shortcut is implied.
   ["tobu-ikebukuro", "x18"],
-  // At Exit 5, which has no node (NAMED_EXITS); the POI has no connector.
+  // At Exit 5, which has no node (NAMED_EXITS). shop-ikb-esola ties to the JR South Gate (g_jr_s); a gate tie is not an exit.
   ["esola-ikebukuro", null],
   // depato-rollout.json streetApproach.exit; shop-ikb-pparco's connector is x22.
   ["ikebukuro-pparco", "x22"],

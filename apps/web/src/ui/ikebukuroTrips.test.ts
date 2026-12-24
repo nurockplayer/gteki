@@ -300,9 +300,9 @@ it("names Exit 5 for Esola in the shopping list and the store atlas, and ends an
   for (const [live, next] of [[base, false], [bundle, true]] as const) {
     const atlas = (await loadStoreAtlas("ikebukuro", live, next)).find(s => s.id === "esola-ikebukuro")!;
     expect(atlas.namedExitPoiId).toBe(listed.namedExit!.poiId);
-    // No exit walk on either screen; the store itself is not a destination either.
+    // No exit walk on either screen; the store itself is tied to the JR South Gate, as LUMINE is.
     expect(atlas.exitPoiId).toBeNull();
-    expect(live.pois.find(p => p.id === atlas.poiId)!.connectorNodeIds).toEqual([]);
+    expect(live.pois.find(p => p.id === atlas.poiId)!.connectorNodeIds).toEqual(["g_jr_s"]);
     // The floor guide's gates are the shopping list's whole offer. The app reads them from the public bundle in both modes.
     const gates = storeGateOptions("ikebukuro", base, "esola-ikebukuro").map(g => g.poiId);
     expect(gates).toEqual(["jr-south-gate"]);

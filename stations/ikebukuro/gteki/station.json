@@ -1249,6 +1249,21 @@
    "notes": "Printed access statement only: the 電車 line for ルミネ池袋. Read in #529's store-entrance research (fetch log #12: 200, 23,957 bytes, 2026-10-25 13:05:34 UTC)."
   },
   {
+   "id": "esola-ikebukuro-access-2026-12",
+   "title": "交通アクセス｜エソラ池袋 | 東京メトロ有楽町線池袋駅直結の駅ビル",
+   "publisher": "株式会社メトロプロパティーズ",
+   "url": "https://www.metropro-sc.jp/esola-ikebukuro/shop/page.jsp?id=2",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "usage": "facts-only",
+   "decision": { "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382700098", "date": "2026-10-24" },
+   "attribution": "エソラ池袋 アクセス (facts only; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-24T23:10:00+09:00",
+   "datasetDate": null,
+   "notes": "Printed access statement only: 「JR線南改札から徒歩1分」. Read 2026-12-24 23:10 JST in #2361's source check. The page prints no exit number."
+  },
+  {
    "id": "jcsc-ikebukuro-links-open-sc",
    "title": "2026年オープンSC（一覧表） LINKS IKEBUKURO",
    "publisher": "一般社団法人日本ショッピングセンター協会",

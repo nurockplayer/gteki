@@ -401,7 +401,7 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   // #2241: the generated B2 aisle has no strict path, so Tobu keeps its public Exit 18 connector, evidence and notes;
   // only the preview display point and aliases stay.
   const tobuPoi = bundle.pois.find(p => p.id === rolloutData.stores.find(row => row.id === tobuId)!.poiId)!;
-  // #2361: Esola keeps its public record too: Exit 5 by name, and no connector.
+  // #2361: Esola keeps its public record too: Exit 5 by name, and the JR South Gate tie.
   const esolaPoi = bundle.pois.find(p => p.id === esola.poiId)!;
   const publicTies = new Map([tobuPoi, esolaPoi].map(p => [p.id, p]));
   return { ...preview, pois: [...preview.pois, ...tobuFloors].map(p => p.id === luminePoi.id ? { ...p, aliases: luminePoi.aliases } :

@@ -151,7 +151,7 @@ describe("no path / refusals", () => {
 
   it("a search-only POI (no verified connector) refuses to route rather than guessing an entrance", () => {
     const searchOnly = bundle.pois.filter((p) => p.connectorNodeIds.length === 0);
-    expect(searchOnly.length).toBe(502); // Esola is at Exit 5, which has no node (#2361). 20c reaches only its B1 stair foot. 20b, 24 and NewDays stay search-only.
+    expect(searchOnly.length).toBe(501); // 20c reaches only its B1 stair foot. 20b, 24 and NewDays stay search-only.
     expect(searchOnly.filter((p) => p.category === "exit")).toHaveLength(31);
     // Central Gate 2 now has a printed passage approach; Central Gate 1 remains search-only.
     const exit35 = bundle.pois.find((p) => p.id === "exit-35")!;
@@ -201,6 +201,24 @@ describe("store entrance: ルミネ池袋 (#529)", () => {
     const index = createSearchIndex(parsed.bundle);
     expect(index.search("ルミネ池袋")[0]?.poi.id).toBe("shop-ikb-lumine");
     expect(index.search("HARBS")[0]?.poi.id).toBe("shop-ikb-lumine-000539");
+  });
+});
+
+// #2361: エソラ池袋's access page prints 「JR線南改札から徒歩1分」, so it ties to the same gate node. Its Exit 5 has no node.
+describe("station-level tie: エソラ池袋 (#2361)", () => {
+  it("walks from search to the JR South Gate, says so, and names Exit 5 as unconnected", () => {
+    const bundle = load();
+    const store = createSearchIndex(bundle).search("エソラ池袋")[0]!.poi;
+    expect(store.id).toBe("shop-ikb-esola");
+    const exit22 = bundle.pois.find((p) => p.id === "exit-22")!;
+    const r = routeBetween(createRouter(bundle), { kind: "poi", poi: exit22 }, store, { fare: "unpaid_only", stepFree: false });
+    if (!r.ok) throw new Error(r.message);
+    expect(r.nodeIds.at(-1)).toBe("g_jr_s");
+    const text = (lang: "ja" | "en") => describeRoute(bundle, r, lang, store).at(-1)!.text;
+    expect(text("ja")).toContain("案内は JR 南改札（改札外側）までです。");
+    expect(text("ja")).toMatch(/出口は5番出口です.*経路はありません。/);
+    expect(text("en")).toContain("Directions end at the JR South Gate");
+    expect(text("en")).toMatch(/Its exit is Exit 5 .*there is no route to them\./);
   });
 });
 

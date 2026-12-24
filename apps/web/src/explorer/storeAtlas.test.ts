@@ -119,7 +119,7 @@ describe("Ikebukuro store atlas", () => {
     expect(pparco.streetApproach!.exit).toBe("x22");
     const connector = (id: string) => bundle.pois.find(p => p.id === id)!.connectorNodeIds;
     expect(connector("shop-ikb-tobudept")).toEqual(["x18"]);
-    expect(connector("shop-ikb-esola")).toEqual([]);
+    expect(connector("shop-ikb-esola")).toEqual(["g_jr_s"]); // a gate tie, as for LUMINE → null
     expect(connector("shop-ikb-pparco")).toEqual(["x22"]);
     expect(connector("shop-ikb-lumine")).toEqual(["g_jr_s"]); // a gate tie, not a street exit → null
   });

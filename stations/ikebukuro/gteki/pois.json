@@ -22142,24 +22142,27 @@
    ],
    "floorId": null,
    "displayPosition": null,
-   "connectorNodeIds": [],
-   "paid": null,
+   "connectorNodeIds": [
+    "g_jr_s"
+   ],
+   "paid": false,
    "evidence": {
     "sourceIds": [
      "esola-ikebukuro-floorguide-2026-10",
+     "esola-ikebukuro-access-2026-12",
      "tokyometro-ikebukuro-yardmap-print-2026-12"
     ],
-    "method": "SEARCH_ONLY. Tokyo Metro's station map (as of 2026.10, read by eye 2026-12-24 JST) prints 5 beside the store; Tokyo Metro's accessibility page still prints the old number, 4番出入口（エソラ）. Exit 5 and the Yurakucho Line South Passage West Gate have no node, so the store has no connector. The earlier x15 tie was only the nearest modeled exit by distance to the PLATEAU footprint and is withdrawn (#2361). Store listing: facts-only directory (OD-23/OD-31/OD-33), UNVERIFIED; alias source https://www.metropro-sc.jp/esola-ikebukuro/, read 2026-11-10 19:13 JST",
+    "method": "Printed gate tie: the store's access page prints 「JR線南改札から徒歩1分」; connector = the public (outside the fare gates) side of the JR South Gate, g_jr_s, the node the JR South Gate POI routes to (facts only). STATION_TIE: the store's own door is not verified and no door coordinate is claimed. Exit: Tokyo Metro's station map (as of 2026.10, read by eye 2026-12-24 JST) prints 5 beside the store; Tokyo Metro's accessibility page still prints the old number, 4番出入口（エソラ）. Exit 5 and the Yurakucho Line South Passage West Gate have no node, so neither is a connector. The earlier x15 tie was only the nearest modeled exit by distance to the PLATEAU footprint and is withdrawn (#2361). Store listing: facts-only directory (OD-23/OD-31/OD-33), UNVERIFIED; alias source https://www.metropro-sc.jp/esola-ikebukuro/, read 2026-11-10 19:13 JST",
     "checkedDate": "2026-12-24"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "運営: 株式会社メトロプロパティーズ。掲載フロア: B1～8F（出典のフロアガイドに掲載のフロア）。位置・入口は未確認。現在の営業状況は未確認。 出口は5番出口です（東京メトロ構内図・2026年10月現在、2026年12月24日確認）。5番出口と有楽町線 南通路西改札は経路データにつながっていないため、そこまでの経路はありません。"
+     "text": "「JR線南改札から徒歩1分」（エソラ池袋アクセスページの表記）。案内は JR 南改札（改札外側）までです。店舗の入口そのものと店内の階は未確認。運営: 株式会社メトロプロパティーズ。掲載フロア: B1～8F（出典のフロアガイドに掲載のフロア）。現在の営業状況は未確認。出口は5番出口です（東京メトロ構内図・2026年10月現在、2026年12月24日確認）。5番出口と有楽町線 南通路西改札は経路データにつながっていないため、そこまでの経路はありません。"
     },
     {
      "lang": "en",
-     "text": "Operator: 株式会社メトロプロパティーズ. Floors: B1–8F as printed in the source floor guide. Location and entrance not verified . Current status unknown. Its exit is Exit 5 (Tokyo Metro station map as of October 2026, checked 24 Dec 2026 JST). Exit 5 and the Yurakucho Line South Passage West Gate are not connected in the route data, so there is no route to them."
+     "text": "「JR線南改札から徒歩1分」 (the store's access page wording: 1 minute on foot from the JR South Gate). Directions end at the JR South Gate, outside the fare gates; the store's own entrance and the floors inside are not verified. Operator: 株式会社メトロプロパティーズ. Floors: B1–8F as printed in the source floor guide. Current status unknown. Its exit is Exit 5 (Tokyo Metro station map as of October 2026, checked 24 Dec 2026 JST). Exit 5 and the Yurakucho Line South Passage West Gate are not connected in the route data, so there is no route to them."
     }
    ],
    "hours": {
