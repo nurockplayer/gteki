@@ -14,7 +14,7 @@
       if (platform) document.documentElement.dataset.platform = "1";
       // Match landingFor before the app loads so the poster shows the arrival station.
       const station = params.get("station") ?? (params.get("open") === "world" || params.has("look") ? "shinjuku" : "ikebukuro");
-      const coldStation = platform || params.get("jump") === "e27" || params.get("open") === "search" || params.has("from") || params.has("to") ? null
+      const coldStation = platform || params.get("jump") === "e27" || params.get("open") === "search" || params.has("from") || params.has("to") || (params.get("inspect") === "1" && params.has("view")) ? null
         : station === "shinjuku" ? "shinjuku"
         : station === "ikebukuro" && (params.get("jump") === "central" || (!params.has("jump") && !params.has("open"))) ? "ikebukuro"
         : null;
