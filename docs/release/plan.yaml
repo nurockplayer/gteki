@@ -15,6 +15,7 @@ workstreams:
     current_phase: journey
     next_step: Work the earliest failing row (J5); independent art and Owner judgement remains required.
     context:
+      - 'Owner decision 2026-12-24 JST: J17 and J18 (the navy-mat story) leave this table while the story is paused; the work is recorded in [#2335](https://github.com/nurockplayer/gteki/issues/2335).'
       - 'Pass count 2026-12-01 15:28 JST: 10 / 14 default (J1–J6, J8, J12–J14); Stray rows in ?next=1: J15 PASS, J16 PASS, J17/J18 FAIL.'
     references:
       - label: Visual direction and hero targets
@@ -285,18 +286,6 @@ workstreams:
             url: https://github.com/nurockplayer/gteki/pull/1742
           - label: 'PR #1752'
             url: https://github.com/nurockplayer/gteki/pull/1752
-      - id: J17
-        requirement: 'Along the default walk, something a cat would stop for at least every ~15 s, with ≥ 1 optional detour and 1 comic chain (swat → reaction) (AD #2, research #5/#6).'
-        judge: art director
-        status: FAIL
-        context: along the default walk
-        status_detail: 'Not built yet; plan in [episode Shinjuku](../design/episode-shinjuku.md).'
-      - id: J18
-        requirement: 'A new player can say why they are going down; the platform resolves it (research #1).'
-        judge: art director
-        status: FAIL
-        context: journey purpose and arrival
-        status_detail: 'Not built yet; plan in [episode Shinjuku](../design/episode-shinjuku.md).'
   - id: STATIONS
     title: Reusable station acceptance
     outcome: The long-term goal is to reconstruct **Ikebukuro and Shinjuku** as genuinely searchable, reliably navigable, compelling 3D environments, expanding toward validated publicly traversable passages, POIs, exits, levels and access conditions. Both stations have **independent acceptance records**.
