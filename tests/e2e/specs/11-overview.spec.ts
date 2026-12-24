@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { pick } from "../../../apps/web/src/i18n.ts";
-import { chooseBySearch, hooks, imageStats, labelUiOverlaps, openStation, save, shotPath, stationData, STATIONS } from "../lib/gteki.ts";
+import { chooseBySearch, hooks, imageStats, installBootFrameProbe, labelUiOverlaps, openStation, PROBE_SCRIPT, save, settleFrames, shotPath, stationData, STATIONS, waitBootLift } from "../lib/gteki.ts";
 import { anchorSpread, labelBoxes, overlapPairs, settleLabels } from "../lib/overview.ts";
 // Long guided walks: a retained trace would fill the disk (see protocol.md, host limits).
 test.use({ trace: "off" });
@@ -74,6 +74,34 @@ test("ikebukuro: overview pressed at street level frames the station, not its st
   expect.soft(street.viewportShare, "framing band").toBeGreaterThanOrEqual(FRAMING.min - FRAMING_EPS);
   expect.soft(street.viewportShare, "framing band").toBeLessThanOrEqual(FRAMING.max + FRAMING_EPS);
   expect.soft(Math.abs(street.viewportShare - opening.viewportShare), "same framing as the opening overview").toBeLessThan(0.02);
+});
+
+// #2366: closing used to leave the visitor on the whole-station map, with no way shown to walk again.
+test("ikebukuro: closing Store floors from the first panel returns to the walk @phone", async ({ page }, info) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize(info.project.name.startsWith("phone") ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+  await installBootFrameProbe(page);
+  await page.addInitScript(PROBE_SCRIPT);
+  await page.goto("/?station=ikebukuro&next=1&lang=en");
+  await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
+  await waitBootLift(page, info);
+  await settleFrames(page, "store floors");
+  const start = await hooks.avatar(page);
+  await page.screenshot({ path: shotPath(info, "atlas-close-1-before.png"), timeout: 60_000 });
+
+  await page.locator(".cold-open .store-atlas-open").click({ timeout: 60_000 });
+  await expect(page.locator(".atlas-close")).toBeVisible({ timeout: 60_000 });
+  await page.locator(".atlas-close").click({ timeout: 60_000 });
+  await expect(page.locator(".atlas-close")).not.toBeVisible();
+  await expect.poll(() => hooks.mode(page)).toBe("walk");
+  await expect(page.locator(".cold-open")).toBeVisible();
+  const back = await hooks.avatar(page);
+  expect(Math.hypot(back.x - start.x, back.y - start.y, back.z - start.z)).toBeLessThan(0.05);
+  await settleFrames(page, "back in the walk");
+  await page.screenshot({ path: shotPath(info, "atlas-close-2-after.png"), timeout: 60_000 });
+
+  const walked = await hooks.simulate(page, 1, ["KeyW"]);
+  expect(Math.hypot(walked.x - back.x, walked.y - back.y)).toBeGreaterThan(0.5);
 });
 
 test("ikebukuro: overview refits above the open route sheet @phone", async ({ page }, testInfo) => {

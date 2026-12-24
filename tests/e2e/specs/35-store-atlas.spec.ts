@@ -129,12 +129,16 @@ test(`store atlas: ${c.name}, back to 1F, route goes to an exit @phone`, async (
   expect(diag.get(page)!.pageErrors).toEqual([]);
 });
 
-test("store atlas: normal close restores the folded map and search works @phone", async ({ page }, info) => {
+test("store atlas: closing over the overview the visitor chose restores the folded map and search works @phone", async ({ page }, info) => {
   await open(page, "/?lang=ja", info);
-  await page.locator(".cold-open .store-atlas-open").click({ timeout: 60_000 });
+  // From the first panel, closing returns to the walk instead (#2366; 11-overview.spec.ts).
+  await page.locator(".cold-open-overview").click({ timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => (window as any).__gteki.mode())).toBe("overview");
+  await page.locator(".store-atlas-entry").click({ timeout: 60_000 });
   await expect(page.locator(".atlas-close")).toBeVisible({ timeout: 60_000 });
   await page.locator(".atlas-close").click({ timeout: 60_000 });
   await expect(page.locator(".atlas-close")).not.toBeVisible();
+  expect(await page.evaluate(() => (window as any).__gteki.mode())).toBe("overview");
   await expect(page.locator(".panel")).not.toBeVisible();
   await expect(page.locator(".panel-entry")).toBeVisible();
   await page.locator(".panel-entry").click();
