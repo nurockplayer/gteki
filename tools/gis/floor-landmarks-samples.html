@@ -356,6 +356,7 @@ function start({ image, file, sha256, width, height }) {
     const samples = ofType("sample"), problems = [];
     if (!samples.length) problems.push("至少框一個符號樣本");
     samples.forEach((item, i) => {
+      if (Math.round(Math.min(item.box[2], item.box[3]) * Math.min(...SCALES)) < 8) problems.push(`樣本 ${i + 1} 縮小後不足 8 像素，請重新框選，原圖寬和高都要至少 10 像素`);
       if (!item.kind()) problems.push(`樣本 ${i + 1} 還沒填種類`);
       else if (hasLocalPath(item.kind())) problems.push(`樣本 ${i + 1} 的種類像本機路徑，請改掉`);
     });
