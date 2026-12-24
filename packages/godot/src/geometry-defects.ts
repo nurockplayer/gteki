@@ -66,7 +66,7 @@ export interface DetachedRow extends Ranked {
   gapM: number | null; nearest: MeshRef | null;
 }
 export interface Exclusion { kind: "coplanar" | "detached" | "mesh"; reason: string; count: number; areaM2: number; examples: string[] }
-export interface ScanResult { rows: (CoplanarRow | DetachedRow)[]; excluded: Exclusion[]; meshes: number; triangles: number }
+export interface ScanResult { rows: (CoplanarRow | DetachedRow)[]; excluded: Exclusion[]; meshes: number; triangles: number; /** Path of every scanned mesh. */ scanned: string[] }
 
 interface Surface { ref: MeshRef; mesh: THREE.Mesh; material: THREE.Material; colored: boolean; mapped: boolean }
 
@@ -460,5 +460,5 @@ export function scanGeometry(roots: readonly THREE.Object3D[], viewpoints: reado
   const rows = [...coplanarRows(soup, tree, excluded, see), ...detachedRows(soup, tree, excluded, see)];
   const size = (r: CoplanarRow | DetachedRow) => (r.kind === "coplanar" ? r.areaM2 : new THREE.Vector3(...r.max).distanceToSquared(new THREE.Vector3(...r.min)));
   rows.sort((a, b) => b.score - a.score || size(b) - size(a));
-  return { rows, excluded: excluded.list(), meshes: new Set(soup.surfaces.map((x) => x.mesh)).size, triangles: soup.count };
+  return { rows, excluded: excluded.list(), meshes: new Set(soup.surfaces.map((x) => x.mesh)).size, triangles: soup.count, scanned: [...new Set(soup.surfaces.map((x) => x.ref.path))].sort() };
 }

@@ -25,11 +25,13 @@ const LIMITS = [
   "The `?next=1` layer is not included: its rail modules load their data with Vite's import.meta.glob, which the headless path (Node) does not have.",
   "Content that loads as the player approaches is scanned only if it is already drawn when the scene has settled.",
   "The portal cut is not applied, so a face may overlap inside an opening the explorer cuts away.",
+  "The glass panels of the stairwell rails are missing: only the high tier builds them, and the headless greybox and stairwell cut are the low tier.",
+  "The street backdrop (sky and far ground), the lift ride cab, the avatar and the route and label overlays are not included.",
   "The global Astra skin is not applied (materials only); its dressers, which add and hide meshes, are.",
   "Textures are blank, so a cut-out (alpha) shape counts as its whole quad.",
 ];
 
-/** The scene the explorer draws by default: station, Astra dressers, stairwell cut, greybox and connectors. */
+/** The scene the explorer draws by default: station, Astra dressers, stairwell cut and rails, greybox and connectors. */
 async function buildScene(station: "shinjuku" | "ikebukuro") {
   const bundle = await loadBundle(`stations/${station}`);
   const scene = await loadScene(station, bundle, "high", true, station === "shinjuku" ? "day" : undefined);
@@ -38,6 +40,9 @@ async function buildScene(station: "shinjuku" | "ikebukuro") {
   scene.root.updateMatrixWorld(true);
   const live = makeGreybox(bundle, scene, false);
   live.grey.root.name ||= "greybox";
+  // As Explorer.loadStation: the stairwell rails and bands join the greybox, then the station mounts what waits for the cuts.
+  if (live.stairwellCut.finish) live.grey.root.add(live.stairwellCut.finish);
+  scene.styleGeneratedShell?.(live.grey.root);
   live.connectors.root.name ||= "connectors";
   const viewpoints = bundle.edges.flatMap((edge) => resampleAudit(edgePolyline(bundle, edge)).filter((_, i) => i % SAMPLES_PER_VIEWPOINT === 0)
     .map((p) => new THREE.Vector3(...enuToRenderer({ x: p.x, y: p.y, z: p.z + EYE_M }))));
