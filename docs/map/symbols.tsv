@@ -3471,6 +3471,17 @@ Hit	interface	tools/gis/src/floor-landmarks-match.ts
 Sample	interface	tools/gis/src/floor-landmarks-match.ts
 findSymbols	function	tools/gis/src/floor-landmarks-match.ts
 floorLandmarks	function	tools/gis/src/floor-landmarks.ts
+Box	type	tools/gis/src/floor-ocr-regions.ts
+Line	interface	tools/gis/src/floor-ocr-regions.ts
+Seen	interface	tools/gis/src/floor-ocr-regions.ts
+fold	const	tools/gis/src/floor-ocr-regions.ts
+joinRegions	function	tools/gis/src/floor-ocr-regions.ts
+regionsOf	function	tools/gis/src/floor-ocr-regions.ts
+readTextOffline	const	tools/gis/src/floor-ocr-vision.ts
+Pixels	interface	tools/gis/src/floor-ocr.ts
+ReadText	type	tools/gis/src/floor-ocr.ts
+Reading	interface	tools/gis/src/floor-ocr.ts
+floorOcr	function	tools/gis/src/floor-ocr.ts
 floorRegister	function	tools/gis/src/floor-register.ts
 GAP_STATION_IDS	const	tools/gis/src/gaps.ts
 gapPacket	function	tools/gis/src/gaps.ts

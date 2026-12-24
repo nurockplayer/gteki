@@ -462,6 +462,107 @@ Copy whole landmarks and leave it as it is. Plans of two floors often have the s
 landmarks pasted from the other floor still agree with each other, so their residuals would not
 show the mistake.
 
+### Floor plan text
+
+`floor-ocr` reads the Japanese and English text of one private floor plan: shop names, gates, exits and
+any other lettering. It works offline with Apple Vision, the text recognition of macOS, so the plan never
+leaves the Mac and no model is downloaded. A line is lettering on the image. It is not the position of a
+shop, gate or exit, and the tool never turns one into a station coordinate, door, route or store assignment.
+
+It needs macOS 13 or later with Japanese and English recognition, and the Xcode command line tools
+(`xcode-select --install`) for `/usr/bin/swift`. On any other host it stops with an error and writes nothing.
+
+This example draws its own plan, with letters built from bars, and a listing with one shop:
+
+```sh
+mkdir -p /tmp/floor-ocr-example
+pnpm --dir tools/gis exec node --input-type=module - <<'EOF'
+import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { PNG } from 'pngjs';
+const plan = new PNG({ width: 900, height: 600 });
+const bar = (left, top, width, height, grey) => {
+  for (let y = top; y < top + height; y++) for (let x = left; x < left + width; x++) plan.data.set([grey, grey, grey, 255], 4 * (y * 900 + x));
+};
+bar(0, 0, 900, 600, 245);
+const letters = {
+  出: [[27, 0, 6, 58], [8, 7, 6, 22], [46, 7, 6, 22], [8, 23, 44, 6], [4, 35, 6, 25], [50, 35, 6, 25], [4, 54, 52, 6]],
+  口: [[6, 6, 7, 54], [47, 6, 7, 54], [6, 6, 48, 6], [6, 50, 48, 6]],
+  H: [[3, 0, 7, 50], [28, 0, 7, 50], [3, 22, 32, 7]], O: [[3, 0, 7, 50], [28, 0, 7, 50], [3, 0, 32, 7], [3, 43, 32, 7]],
+  T: [[0, 0, 35, 7], [14, 0, 7, 50]], E: [[3, 0, 7, 50], [3, 0, 27, 7], [3, 22, 25, 7], [3, 43, 27, 7]], L: [[3, 0, 7, 50], [3, 43, 27, 7]],
+};
+const write = (text, left, top, step) => [...text].forEach((letter, i) => letters[letter].forEach(([x, y, w, h]) => bar(left + i * step + x, top + y, w, h, 40)));
+write('出口', 120, 90, 66); write('HOTEL', 500, 400, 43);
+const sha256 = data => createHash('sha256').update(data).digest('hex');
+const scope = { station: 'Example', store: 'Example Arcade', buildingId: null, floor_label: 'B1' };
+const image = PNG.sync.write(plan), listing = JSON.stringify({
+  navigation_use: 'NOT_FOR_ROUTING', notice: 'Synthetic listing', stores: [{ ...scope, records: 1 }],
+  records: [{ ...scope, name_ja: 'ホテル見本', latin_names: ['Hotel'], categories: [], sources: [] }],
+});
+writeFileSync('/tmp/floor-ocr-example/floor.png', image);
+writeFileSync('/tmp/floor-ocr-example/directory.json', listing);
+writeFileSync('/tmp/floor-ocr-example/ocr.json', JSON.stringify({
+  floorId: 'example-metro:B1',
+  plan: {
+    file: 'floor.png', sha256: sha256(image), width: 900, height: 600,
+    source: 'Synthetic drawing', credit: 'Example Metro', license: 'Own work', usage: 'geometry',
+  },
+  directory: { file: 'directory.json', sha256: sha256(listing), ...scope },
+}, null, 2));
+EOF
+pnpm --dir tools/gis gis floor-ocr /tmp/floor-ocr-example/ocr.json
+```
+
+The first run can take a minute while macOS prepares its model. The summary counts two `lines`, one of them
+`suggested`. `output` is a new private directory under `$GTEKI_GIS_STORE/out/floor-ocr/`. The second line in
+its `ocr-report.json` is:
+
+```json
+{
+  "id": "line-2", "text": "HOTEL", "box": [501, 399, 208, 52], "confidence": 1, "status": "suggested",
+  "matches": [{ "recordIndex": 0, "name_ja": "ホテル見本", "matchedName": "Hotel" }]
+}
+```
+
+Write one manifest per floor and keep it outside Git, next to its files. Pass its absolute path.
+
+- `floorId` and `plan` follow the rules of the [registration](#floor-plan-registration) below, with
+  `usage` `"geometry"`. Paths are relative to the manifest or absolute. The PNG can have up to 40
+  megapixels and must not be interlaced. Transparent parts count as white paper. An orientation note in
+  the file is ignored, so save the image upright.
+- `directory` is optional. Without it every line is plain `text`. `file` is a `directory.json` from
+  `tools/depato/station-directory.mjs`, and `station`, `store`, `buildingId` and `floor_label` must repeat
+  one scope of its records letter for letter. `null` for `buildingId` means the records without a building,
+  not all of them. You declare that this scope is the floor in `floorId`. The tool cannot check that.
+- Wrong digests, sizes, scopes or any field not shown here stop the run before the text is read.
+
+The report repeats the declarations without local paths, names the engine and lists the lines from the top:
+
+- `text` is what the engine read, unchanged, including its mistakes. `box` is `[left, top, width, height]`
+  in whole pixels of the original image, with y down. It can be some pixels wider than the letters.
+- `confidence` runs from 0 to 1. Vision uses a few coarse steps, and it can be sure of a wrong letter.
+- `status` is `suggested` if exactly one record of the scope has the name, `ambiguous` if several do, and
+  `text` otherwise. `matches` lists all of them, with `recordIndex` counting from 0 in `records`.
+- A name matches only as the whole line, in Japanese or as a Latin alias. Width, case and spaces do not
+  matter. One wrong letter or an added word such as 本店 leaves the line as `text`, on purpose.
+
+Check every line against the plan. These limits showed in tests with synthetic plans:
+
+- Letters should be at least 12 pixels high, better 20. Of 30 names each, 1 was misread at 12 to 14 pixels
+  and 4 at 9 to 11.
+- A plan of more than 2000 pixels on a side is read in overlapping regions and once as a whole. A line of
+  small text that is longer than about 350 pixels may only be read from the whole plan, which is less sharp.
+- Every printed row is its own line. A name that wraps onto two rows matches nothing.
+- Lines turned by 15, 45 or 90 degrees were read, with an upright box around them. Upside-down text was
+  missed. Vertical Japanese came out as single letters, some of them wrong.
+- A frame or symbol close to the text can be read as a bracket or letter, which prevents a match.
+- No scan was measured. Expect noise, blur, skew and compression to cost letters.
+- An empty list only means that nothing was read.
+
+Inspect and correct the lines on the original plan with the offline review page [floor-ocr-review.html](floor-ocr-review.html).
+A corrected line still names lettering, not a place. To place features on the station model, measure landmarks
+separately and use the registration below.
+
 ### Floor plan registration
 
 `floor-register` fits the plan image of one floor to the frame of one finished `station-build`
