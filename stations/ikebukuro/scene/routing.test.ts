@@ -204,6 +204,24 @@ describe("store entrance: ルミネ池袋 (#529)", () => {
   });
 });
 
+// #2361: エソラ池袋's access page prints 「JR線南改札から徒歩1分」, so it ties to the same gate node. Its Exit 5 has no node.
+describe("station-level tie: エソラ池袋 (#2361)", () => {
+  it("walks from search to the JR South Gate, says so, and names Exit 5 as unconnected", () => {
+    const bundle = load();
+    const store = createSearchIndex(bundle).search("エソラ池袋")[0]!.poi;
+    expect(store.id).toBe("shop-ikb-esola");
+    const exit22 = bundle.pois.find((p) => p.id === "exit-22")!;
+    const r = routeBetween(createRouter(bundle), { kind: "poi", poi: exit22 }, store, { fare: "unpaid_only", stepFree: false });
+    if (!r.ok) throw new Error(r.message);
+    expect(r.nodeIds.at(-1)).toBe("g_jr_s");
+    const text = (lang: "ja" | "en") => describeRoute(bundle, r, lang, store).at(-1)!.text;
+    expect(text("ja")).toContain("案内は JR 南改札（改札外側）までです。");
+    expect(text("ja")).toMatch(/出口は5番出口です.*経路はありません。/);
+    expect(text("en")).toContain("Directions end at the JR South Gate");
+    expect(text("en")).toMatch(/Its exit is Exit 5 .*there is no route to them\./);
+  });
+});
+
 // #213 station-level tie: 西武池袋本店 prints 「南改札口から徒歩すぐ」 and routes to the same public-side node; both
 // stores sit outside the fare gates, so 改札外のみ (unpaid_only) must still reach them.
 describe("station-level tie: 西武池袋本店 (#213)", () => {
@@ -321,10 +339,10 @@ describe("freshness (stale data)", () => {
     return r;
   };
 
-  it("reports its evidence dates: oldest source 2022-01 (Toshima guide), checked 2026-12-17, no undated or expired source", () => {
-    const r = at("2026-12-17");
+  it("reports its evidence dates: oldest source 2022-01 (Toshima guide), checked 2026-12-24, no undated or expired source", () => {
+    const r = at("2026-12-24");
     expect(r.oldestSourceDate).toBe("2022-01");
-    expect(r.evidenceCheckedDate).toBe("2026-12-17");
+    expect(r.evidenceCheckedDate).toBe("2026-12-24");
     expect(r.undatedSourceIds).toEqual([]);
     expect(r.expiredSourceIds).toEqual([]);
   });

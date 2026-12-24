@@ -20,6 +20,8 @@ export type AtlasDirectoryFloor = Omit<AtlasFloor, "elevation" | "footprint">;
  * floor once (as in `floors`), plus the guide's other sections, which may repeat a level (Seibu's annex). Absent when all are modeled. */
 export type AtlasStore = {
   id: string; poiId: string; name: AtlasText; floors: readonly AtlasFloor[]; exitPoiId: string | null; directoryFloors?: readonly AtlasDirectoryFloor[];
+  /** The exit official maps print beside the store when the walking graph does not reach it: a name to show, never a route. */
+  namedExitPoiId?: string;
 };
 
 type SourceTenant = AtlasText & { zone_text?: string; category?: string };
@@ -52,8 +54,8 @@ const IKEBUKURO_APPROACH_EXITS: ApproachExits = new Map([
   // pilot.ts tobuRoute: preview sidewalk from the Exit 18 stair top to the 1F door; shop-ikb-tobudept's connector is x18.
   // The B1 station tie stays skipped (#2238), so no B1 shortcut is implied.
   ["tobu-ikebukuro", "x18"],
-  // depato-rollout.json streetApproach.exitNode; shop-ikb-esola's connector is x15.
-  ["esola-ikebukuro", "x15"],
+  // At Exit 5, which has no node (NAMED_EXITS). shop-ikb-esola ties to the JR South Gate (g_jr_s); a gate tie is not an exit.
+  ["esola-ikebukuro", null],
   // depato-rollout.json streetApproach.exit; shop-ikb-pparco's connector is x22.
   ["ikebukuro-pparco", "x22"],
   // The station tie is the B1 South Passage junction sp_e; the POI's x38 is a geometric nearest-exit guess.
@@ -63,6 +65,13 @@ const IKEBUKURO_APPROACH_EXITS: ApproachExits = new Map([
   // shop-ikb-lumine ties to the JR South Gate (g_jr_s, the access page's wording); a gate tie is not an exit, and the
   // preview's x15 street approach is authored, not sourced.
   ["lumine-ikebukuro", null],
+]);
+
+/** Store id → the exit POI printed beside it on an official map, for a store whose exit is not in the walking graph. */
+const NAMED_EXITS: ReadonlyMap<string, string> = new Map([
+  // Tokyo Metro's station map, as of 2026.10, read by eye 2026-12-24 JST; its accessibility page still prints the old number 4.
+  // https://www.tokyometro.jp/station/ikebukuro/yardmap/index_print.html
+  ["esola-ikebukuro", "exit-5"],
 ]);
 
 const adapters = new Map<string, () => Promise<StationAtlasSource>>([
@@ -195,7 +204,9 @@ export function atlasStores(layouts: readonly AtlasLayoutSource[], exits: Approa
     if (!floors.length) continue;
     seen.add(store.id);
     const directoryFloors = guideFloors(layout, floors, guides.get(store.id));
-    stores.push({ id: store.id, poiId, name: text(store.name), floors, exitPoiId: approachExit(exits.get(store.id), poi, nodes, bundle.pois), ...(directoryFloors ? { directoryFloors } : {}) });
+    const named = NAMED_EXITS.get(store.id);
+    stores.push({ id: store.id, poiId, name: text(store.name), floors, exitPoiId: approachExit(exits.get(store.id), poi, nodes, bundle.pois), ...(directoryFloors ? { directoryFloors } : {}),
+      ...(named && pois.get(named)?.category === "exit" ? { namedExitPoiId: named } : {}) });
   }
   const rank = (id: string) => { const i = flagships.indexOf(id); return i < 0 ? flagships.length : i; };
   return stores.map((store, i) => ({ store, i })).sort((a, b) => rank(a.store.id) - rank(b.store.id) || a.i - b.i).map(({ store }) => store);

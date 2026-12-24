@@ -81,7 +81,8 @@ Method and limits of this audit:
   they are not among the 20. 南通路西改札 has since been added as a 21st search-only POI
   (`metro-y-south-west-gate`, 2026-10-22): Tokyo Metro's accessibility page (facts only) states a
   lift and escalator connection 南通路西改札～４番出入口（エソラ） outside the fare gates, but the gate
-  cannot be placed and the passage to Exit 4 is not modelled, so there is no node and no edge. The
+  cannot be placed and the passage to that exit is not modelled, so there is no node and no edge. The
+  page prints the old number: the station map as of 2026.10 (read 2026-12-24 JST) prints 5 beside Esola. The
   gates stay a gap for the same reason (the map's gate machines sit inside surveyed floor with
   no gate-line opening). `gap-tobu-jr-link` is a passage, not a POI; it touches only Tobu Central Gate 1.
 
