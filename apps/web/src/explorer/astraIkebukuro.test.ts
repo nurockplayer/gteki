@@ -69,6 +69,13 @@ describe("Ikebukuro skirt strips", () => {
     const ramp = (x: number) => 28.49 - 0.04 * x;
     expect(offBand(strips(ramp), ramp)).toEqual([]);
   });
+
+  it("keeps the plain wall when the hall starts 0.5 m along a sloped face, so one end has no floor height (#2218)", () => {
+    const ramp = (x: number) => 28.49 - 0.04 * x;
+    const cut: HallRect = { ...hall, along: [0.5, 10] };
+    const positions = skirtStrips(wall(ramp), [cut], (x, z) => (z < 0 && x < 7 && inHall(cut, x, z) ? ramp(x) : null), 0.3, () => false);
+    expect(offBand(positions, ramp)).toEqual([]);
+  });
 });
 
 describe("kit options used by the Ikebukuro overlays", () => {
