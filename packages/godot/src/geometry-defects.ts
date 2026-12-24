@@ -65,7 +65,7 @@ export interface DetachedRow extends Ranked {
   position: Vec3; min: Vec3; max: Vec3;
   gapM: number | null; nearest: MeshRef | null;
 }
-export interface Exclusion { kind: "coplanar" | "detached" | "mesh"; reason: string; count: number; areaM2: number; examples: string[] }
+export interface Exclusion { kind: "coplanar" | "detached" | "mesh" | "obstruction" | "floor-gap" | "void"; reason: string; count: number; areaM2: number; examples: string[] }
 export interface ScanResult { rows: (CoplanarRow | DetachedRow)[]; excluded: Exclusion[]; meshes: number; triangles: number; /** Path of every scanned mesh. */ scanned: string[] }
 
 interface Surface { ref: MeshRef; mesh: THREE.Mesh; material: THREE.Material; colored: boolean; mapped: boolean }
@@ -128,7 +128,7 @@ class Sets {
   join(a: number, b: number): void { this.parent[this.find(a)] = this.find(b); }
 }
 
-class Exclusions {
+export class Exclusions {
   private readonly byReason = new Map<string, Exclusion>();
   add(kind: Exclusion["kind"], reason: string, areaM2: number, example: string | (() => string)): void {
     const key = `${kind}|${reason}`, e = this.byReason.get(key) ?? { kind, reason, count: 0, areaM2: 0, examples: [] };
@@ -151,7 +151,7 @@ function refOf(mesh: THREE.Mesh, material: THREE.Material): MeshRef {
 }
 
 /** World-space triangles of everything drawn, wound as the renderer sees them. */
-class Soup {
+export class Soup {
   readonly surfaces: Surface[] = [];
   readonly targets: THREE.Object3D[] = [];
   readonly count: number;
