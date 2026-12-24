@@ -16,6 +16,9 @@ Read this first, then open the note for your area, then open exactly the files a
 - Scene inspector overlay, `?inspect=1` (2026-12-24 JST) · `apps/web/src/explorer/sceneInspector.ts` · [[web-explorer]]
 
 - Offline stair and connectivity diagnostics, crossing sections and stair impact for generated underground models (2026-12-24 JST) · [[gis]]
+- Symbols of a private floor plan found from legend samples, as unverified pixel candidates (2026-12-24 JST) · `tools/gis/src/floor-landmarks.ts` · [[gis]]
+- Text and shop names of a private floor plan read offline on a Mac, as unverified pixel lines (2026-12-24 JST) · `tools/gis/src/floor-ocr.ts` · [[gis]]
+- Private floor plans fitted to a generated station model from hand-matched landmarks (2026-12-24 JST) · `tools/gis/src/floor-register.ts` · [[gis]]
 
 - Private store directory with optional offline station pages and a train reference (2026-12-24 JST) · `tools/depato/station-directory.mjs`, `apps/web/tools/yamanote-formation.mjs` · [[depato-interior]]
 
@@ -99,6 +102,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Private overlay builder: `tools/private-overlay/build-overlay.ts` · builds station contract overlays from private additions for local builds/dev only
 - S03 private seam drape: `packages/godot/src/drape-edges.ts` · optional second generator stage snaps nodes and routes walk edges over the scene floor.
 - Route clip audit: `packages/godot/src/route-clip-audit.ts` · headless check of a private build's added edges against the real station scene (floor within ±0.3 m, no wall crossing); `--route <from> <to>` audits one route
+- Geometry scan (2026-12-24 JST): `tools/qa/geometry-scan.ts` (`pnpm scan:geometry <shinjuku|ikebukuro>`) · lists suspected coplanar overlaps and detached parts in the headless live scene, ranked by apparent size from the routes; diagnostic only, without the `?next=1` layer. Detector: `packages/godot/src/geometry-defects.ts` · [[pkg-godot]]
 - Navmesh floor splits: `packages/godot/src/navmesh-floors.ts` partitions bundle and physical scene inputs for `navmesh-bake.ts` / `navmesh-audit.ts`; `--split-plan` prints floor groups without baking · [[pkg-godot]]
 - Greybox stats: `packages/godot/src/greybox-stats.ts` · headless runtime passage statistics for public stations or local private overlays; JSON is printed to stdout.
 - QA: L2 acceptance pack, avatar baseline, recognition and Shinjuku B checks · `tools/qa/` · no note yet (visual lead); the protocol is in `docs/qa/protocol.md`
@@ -119,7 +123,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Research and source register: `docs/research/`; start at `docs/research/source-register.md` · lines, gap table, field run and receipts (#533): [[data-research-lines]]
 - Data rights: OD-34 precedents and per-source rights classes · `docs/research/owner-decisions-pending.md` · [[data-rights]]
 - Assets and visual: `docs/assets/`, `docs/visual/`, `assets/`
-- CI: `.github/workflows/root-test.yml` (typecheck + root vitest, the merge gate together with `test`), `.github/workflows/gis-test.yml`, `.github/workflows/e2e-smoke.yml`, `.github/workflows/reuse.yml`, `.github/workflows/deploy-pages.yml`
+- CI: `.github/workflows/root-test.yml` (typecheck + root vitest, the merge gate together with `test`), `.github/workflows/gis-test.yml`, `.github/workflows/e2e-smoke.yml` (browser jobs: all of them on ready PRs, drafts labelled `full-ci` and daily on `main` at about 04:30 JST; only the golden cameras on other drafts; none when no changed file can affect the site; chosen by `tools/ci-scope.mjs`, reported as `e2e-full`, see `docs/ci-limits.md`), `.github/workflows/e2e-full-start.yml` (starts the full set when a draft becomes ready or gets `full-ci`), `.github/workflows/reuse.yml`, `.github/workflows/deploy-pages.yml`
 - Deploy: `deploy/cloudflare-pages/`
 - Player feedback (J14): menu form, automatic game snapshot, Pages Function/KV and local triage command · `apps/web/src/ui/feedback.ts`, `functions/api/feedback.ts`, `tools/feedback/list.mjs` · setup: `deploy/cloudflare-pages/feedback.md`
 - Licensing: `REUSE.toml`, `LICENSES/`, `NOTICE`
