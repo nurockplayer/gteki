@@ -3183,6 +3183,13 @@ findOnPath	function	tools/box-idle.mjs
 isOrbStackContext	function	tools/box-idle.mjs
 isVmIdle	function	tools/box-idle.mjs
 parseIgnoreList	function	tools/box-idle.mjs
+CHECK	const	tools/ci-scope.mjs
+DRAFT	const	tools/ci-scope.mjs
+FULL_LABEL	const	tools/ci-scope.mjs
+WAITING	const	tools/ci-scope.mjs
+decideScope	function	tools/ci-scope.mjs
+needsFullRun	function	tools/ci-scope.mjs
+verdict	function	tools/ci-scope.mjs
 GuideCoverage	interface	tools/coverage-matrix/journeys.ts
 GuideGap	interface	tools/coverage-matrix/journeys.ts
 GuidePaths	interface	tools/coverage-matrix/journeys.ts

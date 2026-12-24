@@ -1,6 +1,6 @@
 # CI and review limits
 
-What limits the GitHub checks and the review bots put on a PR, and how to work within them. The review policy itself lives on Issue #6; this page records the hard limits behind it. Last checked 2026-10-22.
+What limits the GitHub checks and the review bots put on a PR, and how to work within them. The review policy itself lives on Issue #6; this page records the hard limits behind it. Last checked 2026-10-22; browser jobs updated 2026-12-24 JST.
 
 ## Rules for every PR
 
@@ -15,7 +15,8 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 | --- | --- | --- | --- | --- | --- |
 | `test` | `gis-test.yml` | every PR; push to `main` (paths) | 10 min | yes | GIS tools tests, Node 26 |
 | `root-test` | `root-test.yml` | every PR; push to `main` | 20 min | yes | frozen install, workspace typecheck, default vitest (`*.heavy.test.ts` excluded) |
-| `e2e-smoke` | `e2e-smoke.yml` | PRs | job 20 min, test step 10 min | no | see below |
+| browser jobs and `e2e-full` | `e2e-smoke.yml` | every PR; daily on `main` at about 04:30 JST; by hand | 8–50 min per job | no | see "Which browser jobs run" |
+| `start` | `e2e-full-start.yml` | PR marked ready; label `full-ci` on a draft | 15 min | no | re-runs the browser jobs in full |
 | `reuse` | `reuse.yml` | PRs; push | 10 min | no | REUSE licence lint |
 | deploy | `deploy-pages.yml` | push to `main` | — | — | Cloudflare Pages; every merge to `main` deploys |
 
@@ -26,6 +27,36 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
   - Guided walks run flow-only (`GTEKI_GUIDE_FLOW_ONLY=1`): no screenshots or image statistics inside the walk loop (#118). Screenshots under SwiftShader time out at 15 s.
   - Arrival, distance and visual checks belong to GPU runs (local Brave/WebKit), not CI.
   - It becomes a required check after a week without flakes from the #118 merge (#76, check about 2026-10-29).
+
+## Which browser jobs run
+
+The account has 20 concurrent GitHub jobs, and the full browser set takes 19 jobs and about 150 job-minutes. So `e2e-smoke.yml` runs the full set only when it is needed (since 2026-12-24 JST). `tools/ci-scope.mjs` decides, and `tools/ci-scope.test.mjs` tests it.
+
+| When | What runs |
+| --- | --- |
+| Daily on `main`, about 04:30 JST (19:30 UTC), or by hand with "Run workflow" | everything |
+| Push to `main` | nothing |
+| Draft PR | the golden cameras |
+| Draft PR with the label `full-ci` | everything |
+| Ready PR: when it is marked ready, and on every push | everything |
+| PR whose files are all on the list below, draft or ready | nothing |
+| PR that only touches `stations/ikebukuro/gteki/` or only `stations/shinjuku/` | as above, without the other station's golden cameras and journey |
+| Draft PR from a fork | everything, because a fork's token cannot start the full set later |
+
+- **Files that need no browser job:** `docs/`, `.claude/`, `LICENSES/`, `REUSE.toml`, `tools/gis/`, `stations/shinjuku/test/`, `stations/ikebukuro/test/`, and `*.test.ts` or `*.test.mjs` files that Vitest runs.
+- **Not on the list, although under `docs/`:** `docs/research/field/ikebukuro-route.md` and `docs/research/field/shinjuku-route.md` (built into the field recorder page) and `docs/assets/img/` (read by the look-compare spec). If the site starts to import something else from the list, take it off the list in the same PR.
+- An unknown path, an empty or incomplete file list, or an API error runs everything. A rename counts under both names.
+- **To test a draft in full,** add the label `full-ci`. Other labels do nothing. Removing `full-ci` takes effect at the next push.
+
+**`e2e-full` says whether the full set this commit needs has passed.** It is a commit status on every PR head:
+
+- green: the full set passed, or the files need no browser job;
+- pending: jobs are still running, the run was cancelled, or a draft ran only the golden cameras;
+- red: a needed job failed, was cancelled or timed out, or the list of changed files could not be read.
+
+On a PR from a fork a job named `e2e-full` reports the same thing, because a fork's token cannot write a status.
+
+Marking a draft ready, or adding `full-ci`, re-runs the browser run of the same commit. The new attempt replaces the draft's results, so an old failure does not block the merge. If the commit's full set already passed or is still running, nothing starts again. If `start` itself fails, re-run that job. GitHub allows a re-run for 30 days; after that, push a commit.
 
 ## CodeRabbit (free OSS plan)
 
