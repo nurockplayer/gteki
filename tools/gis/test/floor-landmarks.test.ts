@@ -286,6 +286,24 @@ it.each(Object.entries<[edit: (manifest: Manifest) => unknown, reason: RegExp]>(
   expect(await outputs()).toEqual(before);
 });
 
+const tenths = (from: number) => Array.from({ length: 20 }, (_, i) => (from + i) / 10);
+const hundred = (manifest: Manifest) => { manifest.samples = Array.from({ length: 100 }, (_, i) => manifest.samples[i % 4]); };
+it.each<[string, (manifest: Manifest) => unknown, RegExp]>([
+  ['refuses one huge sample', m => { m.samples = [{ kind: 'legend', box: [300, 100, 1200, 1000] }]; m.scales = [10]; }, /samples\[0\] is 12000 x 10000 pixels at scale 10\b.*smaller/],
+  ['refuses many samples that are huge together', m => { hundred(m); m.scales = tenths(81); }, /samples.*together.*fewer/],
+  ['allows a hundred icons at twenty scales', m => { hundred(m); m.scales = tenths(7); }, /^A pattern was allocated$/],
+])('%s before it allocates any pattern', async (_, edit, reason) => {
+  const path = await save(drawn(1800, 1280, []), edit), before = await outputs();
+  // Patterns are the only Float64Arrays here. None is ever made, so this test needs no memory even without the limits.
+  vi.stubGlobal('Float64Array', class { constructor() { throw new Error('A pattern was allocated'); } });
+  try {
+    await expect(floorLandmarks(path)).rejects.toThrow(reason);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(await outputs()).toEqual(before);
+});
+
 it('refuses a wrong command line', async () => {
   const run = await gis(['floor-landmarks']);
   expect(run).toMatchObject({ code: 1, stdout: '' });

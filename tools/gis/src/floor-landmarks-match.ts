@@ -19,6 +19,7 @@ const FLAT = 5; // of 255 grey levels, the standard deviation below which a samp
 const SHARED = 0.4; // of the smaller box; two hits that share more are one symbol
 const FEWEST = 8, COARSE = 12; // pixels across a sample at any scale, and across its copy on the halved image where the search starts
 const WORK = 60e9; // pixel comparisons, a minute or two
+const LARGEST = 4e6, TOGETHER = 24e6; // pixels of one scaled sample and of all; with their halved copies all patterns take at most 256 MB
 
 /** Averages a part of an image into cells of a new size, each over exactly the area that it covers. */
 function resized({ width, data }: Grey, [left, top, w, h]: Box, columns: number, rows: number): Grey {
@@ -69,9 +70,23 @@ function pattern({ width, height, data }: Grey): Pattern {
   return { width, height, cells: cells.map(value => (value - mean) / length), deviation: Math.sqrt(squares / count), least: squares * FAINT ** 2 };
 }
 
+/** Width and height of a sample at one scale. */
+const sized = ([, , width, height]: Box, scale: number) => [Math.round(width * scale), Math.round(height * scale)];
+
+/** Refuses samples that would take too much memory. This runs before any pattern is made. */
+function requireBounded(samples: Sample[], scales: number[]): void {
+  let together = 0;
+  samples.forEach(({ box }, i) => scales.forEach(scale => {
+    const [width, height] = sized(box, scale);
+    if (width * height > LARGEST) throw new Error(`samples[${i}] is ${width} x ${height} pixels at scale ${scale}, more than ${LARGEST / 1e6} million. Draw a smaller box around one symbol, or use a smaller scale`);
+    together += width * height;
+  }));
+  if (together > TOGETHER) throw new Error(`The samples have ${Math.ceil(together / 1e6)} million pixels together at all scales, more than ${TOGETHER / 1e6} million. Use fewer samples or scales, or smaller boxes`);
+}
+
 /** The same sample on the image itself, then on each halved copy that still shows it. */
 function patterns(image: Grey, { box }: Sample, scale: number, name: string): Pattern[] {
-  const width = Math.round(box[2] * scale), height = Math.round(box[3] * scale);
+  const [width, height] = sized(box, scale);
   if (Math.min(width, height) < FEWEST) throw new Error(`${name} is only ${width} x ${height} pixels at scale ${scale}. It needs at least ${FEWEST} each way`);
   let grey = softened(resized(image, box, width, height), new Float64Array(width * height));
   const result = [pattern(grey)];
@@ -176,6 +191,7 @@ export function findSymbols(grey: Grey, samples: Sample[], scales: number[], exc
   const spend = (more: number) => {
     if ((work += more) > WORK) throw new Error('This search takes too long. Use fewer samples or scales, a smaller plan, or samples with more detail');
   };
+  requireBounded(samples, scales);
   const shapes = samples.flatMap((sample, i) => scales.map(scale => ({ kind: sample.kind, levels: patterns(grey, sample, scale, `samples[${i}]`) })));
   const images = [softened(grey, new Uint16Array(grey.width * grey.height))];
   while (images.length < Math.max(...shapes.map(({ levels }) => levels.length))) images.push(halved(images.at(-1)!, length => new Uint16Array(length)));

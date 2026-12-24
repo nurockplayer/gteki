@@ -362,6 +362,8 @@ runs before the registration below, offline, on one private PNG. A candidate is 
 the kind it resembles, never a position in the station. Symbols are often drawn beside what they stand
 for, or point at something else, so the tool names no equipment, entrance, store, fare boundary or route.
 
+To box the samples of your own plan and download its `samples.json`, open the offline input page [floor-landmarks-samples.html](floor-landmarks-samples.html) in a browser.
+
 This example draws its own plan, with two samples in a legend at the top and three symbols below:
 
 ```sh
@@ -419,7 +421,8 @@ The summary counts three `candidates`, none of them `ambiguous`. `output` is a n
   pixels, without lettering or a neighbour. Stay on the tile of the symbol if it has one, up to its edge:
   what lies beyond differs across the plan, and a box that includes it misses many symbols. `kind` is your
   own name. Repeat a kind if the plan draws it in several ways. A flat box, or one that a scale shrinks
-  below 8 pixels, is refused.
+  below 8 pixels, is refused. So is one of more than 4 million pixels after scaling, and a run whose
+  samples have more than 24 million together at all scales.
 - `exclude` holds the rest of the legend. No candidate touches a sample or an excluded box, so keep these
   boxes clear of real symbols.
 - `scales` holds 1 to 20 sizes relative to the samples, from 0.1 to 10. List every size that the plan
@@ -434,7 +437,7 @@ The search does not turn or mirror a sample. It can miss symbols that are turned
 small, and it can find other drawings that look alike. An empty list means only that nothing passed the
 limits. A search that needs too much work stops with an error, without a partial result.
 
-Inspect the candidates on the plan with the offline review page `tools/gis/floor-landmarks-review.html`.
+Inspect the candidates on the plan with the offline review page [floor-landmarks-review.html](floor-landmarks-review.html).
 To register the floor afterwards:
 
 1. Choose candidates whose symbol marks a place you can identify beyond doubt. Drop the others.
