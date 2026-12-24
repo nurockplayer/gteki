@@ -1,4 +1,5 @@
 import { floorDisplayName } from "@gteki/navigation";
+import { passageMap } from "../../../../stations/ikebukuro/scene/sunshine-passage-plan.ts";
 import type { PolylinePoint, RouteStep } from "@gteki/navigation";
 import type { Poi, StationBundle } from "@gteki/schema";
 import type { ExplorerPose } from "../explorer/explorer.ts";
@@ -273,7 +274,7 @@ export class Minimap {
   }
 
   setStation(bundle: StationBundle | null, lang: Lang): void {
-    this.bundle = bundle;
+    this.bundle = bundle && this.previewNext() ? passageMap(bundle) : bundle;
     this.lang = lang;
     this.floorId = undefined;
     this.lastDisplayedFloorId = undefined;

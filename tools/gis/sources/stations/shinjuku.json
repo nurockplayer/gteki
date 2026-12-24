@@ -1,0 +1,10 @@
+{
+  "id": "shinjuku",
+  "title": "新宿駅周辺",
+  "origin": { "lat": 35.687, "lon": 139.6994 },
+  "sha256": "013e81b5798027387a2fdd4d4cac4d7cd25f9d0816afde2a40710c4bb7b6f977",
+  "member": "udx/ubld/53394536_ubld_6697_op.gml",
+  "source": "https://www.geospatial.jp/ckan/dataset/plateau-13104-shinjuku-ku-2025",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "credit": "国土交通省 Project PLATEAU · 新宿区 3D都市モデル（2025年度）を加工 · CC BY 4.0"
+}

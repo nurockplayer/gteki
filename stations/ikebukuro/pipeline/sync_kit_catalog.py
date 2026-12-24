@@ -11,7 +11,7 @@ the repo. Only the (id, tier) pairs some placement actually loads are copied:
     <src-mobile>/glb/<id>.glb   -> gteki/kit/catalog/low/<id>.glb    (phone, "low" tier)
 
 Batch A is `--kinds escalator`: the 5 escalator ids, on both tiers since #703 dressed them on the phone tier. Batch
-B adds `rails` (the 21 stair handrails, high only: rails are drawn on `main_route` flights only and that tier filter
+B adds `rails` (the 22 stair handrails, high only: rails are drawn on `main_route` flights only and that tier filter
 keeps them off phones); batch C adds `nosing` (the 61 nosing strips, drawn on low and high).
 BATCH_KINDS is the union the station ships, so plain `--check` covers all three. A kind is read from the catalog
 entry's generator (`escalator_dressing`) or the id's maker suffix (`_nosing`, `_rails_...`).

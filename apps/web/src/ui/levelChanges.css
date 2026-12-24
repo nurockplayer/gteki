@@ -1,0 +1,26 @@
+/* Level-change strip under the route actions: one row that scrolls sideways, never wraps or widens the page. */
+.level-changes {
+  display: flex; flex-wrap: nowrap; gap: 6px; min-width: 0; max-width: 100%;
+  margin: -4px 0 10px; padding: 1px 1px 3px;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity; scrollbar-width: thin; -webkit-overflow-scrolling: touch;
+}
+.level-changes::-webkit-scrollbar { height: 3px; }
+.level-changes::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 3px; }
+.level-change {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  min-height: 34px; padding: 4px 10px 4px 8px; border-radius: 999px;
+  font-size: 12px; line-height: 1.2; white-space: nowrap; scroll-snap-align: start;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.level-change:hover { background: rgba(255, 255, 255, 0.1); }
+.level-change.is-focused { border-color: var(--accent); background: rgba(186, 244, 104, 0.12); }
+.level-change-icon {
+  flex: none; width: 16px; height: 16px; color: var(--accent);
+  fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.level-change-floors { font-variant-numeric: tabular-nums; }
+.level-change-sense { color: var(--muted); font-size: 11px; }
+@media (prefers-reduced-motion: reduce) {
+  .level-change:active { transform: none; }
+}

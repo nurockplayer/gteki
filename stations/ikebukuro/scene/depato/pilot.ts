@@ -5,9 +5,13 @@ import footprintData from "../../data/depato-footprint.json";
 import floorData from "../../data/depato-floors.json";
 import rolloutData from "../../data/depato-rollout.json";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./layout.ts";
+import { seibuLink } from "./seibuLink.ts";
 import { buildDepatoInterior } from "./interior.ts";
 import { removeLandmarkContext } from "../landmarks.ts";
+import { seibuB1SlotOrder } from "./seibu-b1-slots.ts";
 import { buildTobuInterior } from "./tobu-interior.ts";
+import { tobuArrivalTreatment } from "./tobu-arrival.ts";
+import { tobuJrReservation } from "./tobu-jr-reservation.ts";
 
 // PLATEAU context low GLB, ctx_bldg_t01_00: southern store wing of the connected
 // station building, clipped at z=70/180 and x=0 (authored internal partitions).
@@ -18,6 +22,8 @@ const store = floorStores.find(s => s.id === "seibu-ikebukuro")!;
 const esola = rolloutData.stores.find(row => row.id === "esola-ikebukuro")!;
 const esolaApproach = esola.streetApproach!;
 const tobuId = "tobu-ikebukuro";
+// Keep the B1 hall around the internal escalators, east of the west passage
+// and between the Exit 18 stair approach and the central concourse.
 const tobuB1Plate: PlanPoint[] = [[-105.5, -147.5], [-65, -147.5], [-65, -124], [-105.5, -124]];
 const upperBank = { transfer: "8F", x: -70, from: -142, to: -130 };
 const towerPlate: PlanPoint[] = [[-78, -145], [-51, -145], [-52, -118], [-78, -118]];
@@ -30,6 +36,11 @@ const tobuApproach = [
   [-108, -155, 33.14], [-120, -150, 33.09], [-125, -122, 32.98],
   [-126, -81, 32.8], [-125, -49, 32.68],
 ];
+// 2F gives up the walled JR Metropolitan deck notch (tobu-jr-reservation.ts); every other level keeps its plate.
+const tobuFloorFootprint = (footprint: PlanPoint[]) => {
+  const jr = tobuJrReservation(footprint);
+  return (level: string) => level === "B1" ? tobuB1Plate : level === jr.level ? jr.plate : Number.parseInt(level) >= 9 ? towerPlate : footprint;
+};
 const seibuFirstFloor = store.floors.find(floor => floor.level === "1F")!;
 const seibuRetailBays = () => {
   const fragrance = ["バイレード", "ブルガリ", "ディプティック"];
@@ -60,13 +71,17 @@ const plan = () => depatoLayout({
   store: { ...store, floors: store.floors.filter((f,i,all) => ["B2", "B1", "1F"].includes(f.level) && all.findIndex(other => other.level === f.level) === i) },
   footprint, elevations: { "1F": 32.2 },
   poiId: "shop-ikb-seibu-honten", sourceId: "sogo-seibu-ikebukuro-floorguide-2026-10",
+  // Wide showcases are authored bays and anchor their B1 slot-order runs: デメル and CC's Cookie are
+  // gate-to-yodobashi-right 2 and 3 (facing east), ドンク and メゾンカイザー gate-bakery-left 2 and 3 (facing west).
+  // 花一会 (a left run) and ピエール・エルメ・パリ (a right run) left these bays because their sides oppose them.
   mainAisleShowcases: {
     level: "B1", width: 4,
     bays: [
       { point: [24.6055, 131], tenant: "デメル" }, { point: [29.2055, 131], tenant: "ドンク" },
-      { point: [24.6055, 138], tenant: "花一会" }, { point: [29.2055, 138], tenant: "ピエール・エルメ・パリ" },
+      { point: [24.6055, 138], tenant: "CC's Cookie" }, { point: [29.2055, 138], tenant: "メゾンカイザー" },
     ], wallMarker: [26.9055, 167.03],
   },
+  slotOrders: { B1: seibuB1SlotOrder(footprint) },
   retailBays: { level: "1F", bays: seibuRetailBays() },
   floorTreatments: {
     B1: {
@@ -178,7 +193,22 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   const parco = row.id === "ikebukuro-parco";
   const layout = depatoLayout({ ...row, footprint,
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
-    ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => level === "B1" ? tobuB1Plate : Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
+    ...(tobu ? { upperBank, tobuLift: lift, floorTreatments: tobuArrivalTreatment(store), floorFootprint: tobuFloorFootprint(footprint) } : {}),
+    ...(row.id === esola.id ? { floorTreatments: {
+      "1F": {
+        palette: { accent: "#905138", band: "#edcfb9", floor: "warm-grey" },
+        display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+        // Face the west arrival and leave its cross-aisle to the escalator bypass open.
+        features: [
+          { point: [-157.5, -2.55], listing: 0, facing: -1, display: "beauty" }, // エステプロ・ラボ
+          { point: [-161, -9.55], listing: 1, facing: -1, display: "dining", goods: ["#f5e5c8", "#d9bc92", "#b98156"] }, // 豆乳専科
+          { point: [-159.4, 1.8], listing: 2, facing: -1, display: "fashion" }, // BEARDSLEY
+          { point: [-156.5, -13.55], listing: 3, facing: -1, display: "food", goods: ["#ae867f", "#8567a0", "#e5ae64"] }, // Meet Fresh鮮芋仙
+        ],
+        racks: [[-158.35, 1.8]],
+        seating: [[-163.1, -11.4], [-162, -13.1]],
+      },
+    } satisfies NonNullable<DepatoInput["floorTreatments"]> } : {}),
     ...(parco ? { palette: { accent: "#34363d", band: "#fcfcfc", floor: "concrete" } satisfies DepatoInput["palette"], floorTreatments: {
       B2: {
         display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
@@ -195,6 +225,7 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
       },
       B1: {
         display: "categories", finish: "retail-tile", directory: "framed",
+        palette: { accent: "#34363d", band: "#f1e5d3", floor: "warm-grey" },
         // First sight from the station door. The two wider bays leave the public passage between them.
         features: [
           { point: [77.2, -108.1], listing: 1, facing: -1 }, // SNIDEL
@@ -323,11 +354,23 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   const tobu = floorStores.find(s=>s.id===tobuId)!;
   const tobuFloors: Poi[] = tobu.floors.map(floor=>{
     const goal = preview.nodes.find(n=>n.id===`depato-${tobuId}-${floor.level}-aisle`)!;
+    // #2238: no public Tobu page states the 1F–B1 link, so the B1 food hall is search-only instead of a route that never arrives.
+    // #2241: the Exit 18 approach, door, aisles and escalators to every other floor are authored preview (geometry_only) too.
+    const unverifiedB1 = floor.level === "B1";
     return {
-      id:`${tobuId}-${floor.level}`,category:"shop",floorId:goal.floorId,displayPosition:goal.position,connectorNodeIds:[goal.id],
+      id:`${tobuId}-${floor.level}`,category:"shop",floorId:goal.floorId,displayPosition:goal.position,connectorNodeIds:[],
       names:[{lang:"ja",text:`${tobu.name.ja} ${floor.level}`},{lang:"en",text:`${tobu.name.en} ${floor.level}`}],
       aliases:[{lang:"ja",text:floor.label.ja},{lang:"en",text:floor.label.en}],paid:false,
-      evidence:{sourceIds:[],method:`Public Tobu floor directory; preview circulation is illustrative. ${floor.source}`,checkedDate:floor.read},
+      evidence:{sourceIds:[],method:`Public Tobu floor directory; preview circulation is illustrative. ${floor.source}` + (unverifiedB1 ?
+        "; GAP (read 2026-12-14 17:47 JST): the 1F and B1F floor guides and the service pages (/ikebukuro/service/, /ikebukuro/information/detail/6, /ikebukuro/information/detail/8) state no 1F–B1 escalator or lift in text, so the in-store route is unverified" :
+        "; GAP (2026-12-14 JST): the Exit 18 approach, the store door and the preview aisles and escalators are authored geometry_only edges, not floor-guide facts, so the route is unverified"),checkedDate:floor.read},
+      notes: unverifiedB1 ? [
+        { lang: "ja", text: "地下1階への店内ルートは未確認です（公式フロアガイドに1階との接続の記載がありません）。" },
+        { lang: "en", text: "The in-store route to B1 is not verified (the official floor guide does not state its link to 1F)." },
+      ] : [
+        { lang: "ja", text: `${floor.level}への経路は未確認です（18番出口からの歩道・店舗入口・店内通路とエスカレーターはプレビュー用の作図で、公式フロアガイドの情報ではありません）。` },
+        { lang: "en", text: `The route to ${floor.level} is not verified (the Exit 18 approach, store door, aisles and escalators are preview drawings, not facts from the official floor guide).` },
+      ],
     };
   });
   const pparcoRoute = [...landing!, ...accessBay!, ...sidewalk!].map(([x, y, z]) => ({ x: x!, y: -z!, z: y! }));
@@ -355,7 +398,11 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   main.aliases.push({ lang: "ja", text: "池袋パルコ 本館" }, { lang: "ja", text: "PARCO 本館" });
   const luminePoi = bundle.pois.find(p => p.id === lumine.input.poiId)!;
   const original = bundle.pois.find(p => p.id === layout.input.poiId)!;
-  return { ...preview, pois: [...preview.pois, ...tobuFloors].map(p => p.id === luminePoi.id ? { ...p, aliases: luminePoi.aliases } : p.id !== layout.input.poiId ? p : {
+  // #2241: the generated B2 aisle has no strict path, so Tobu keeps its public Exit 18 connector, evidence and notes;
+  // only the preview display point and aliases stay.
+  const tobuPoi = bundle.pois.find(p => p.id === rolloutData.stores.find(row => row.id === tobuId)!.poiId)!;
+  return { ...preview, pois: [...preview.pois, ...tobuFloors].map(p => p.id === luminePoi.id ? { ...p, aliases: luminePoi.aliases } :
+    p.id === tobuPoi.id ? { ...p, connectorNodeIds: tobuPoi.connectorNodeIds, evidence: tobuPoi.evidence, notes: [...(tobuPoi.notes ?? []), ...(p.notes ?? [])] } : p.id !== layout.input.poiId ? p : {
     ...p, floorId: original.floorId, displayPosition: original.displayPosition, connectorNodeIds: [layout.input.entrances[0]!.outsideNode],
     evidence: {
       sourceIds: [...original.evidence.sourceIds, layout.input.sourceId, "toshima-underground-guide-2022"],
@@ -384,6 +431,8 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     planes: [p => p.x-left, p => right-p.x, p => p.z-front, p => back-p.z, p => p.y-low, p => high-p.y], accepts: () => true,
   });
   const room = volume(0,54,69.9,180,27.6,36.1);
+  // Only clear the B1 band below the street, beyond the clipped store plate.
+  const annex = volume(13,30,179.9,228,27.6,31.15);
   const entrance = volume(13,17,60,72,27.6,30.8);
   const streetDoors=layout.input.entrances.filter(e=>ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!.inOut==="outside").map(e=>{
     const outside=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!,p=ctx.enuToRenderer({...outside.position,z:outside.position.z!});
@@ -515,7 +564,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       removeLandmarkContext(THREE, loaded.scene, ctx.quality);
       loaded.scene.updateMatrixWorld(true);
       cutRegions(loaded.scene.getObjectByName("ctx_bldg_t00_00")!, [esolaVestibule, esolaDoor], resources);
-      cutRegions(loaded.scene, [room, ...streetDoors, ...rolloutRooms, ...rolloutDoors], resources);
+      cutRegions(loaded.scene, [room, annex, ...streetDoors, ...rolloutRooms, ...rolloutDoors], resources);
       // Fill the missing visual pavement between Tobu's 32.41 m apron and the PLATEAU road.
       const tobuPavement = new THREE.BufferGeometry();
       tobuPavement.setAttribute("position", new THREE.Float32BufferAttribute([
@@ -536,7 +585,19 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   // The background catalog adds merged stair nosings; cut them after attachment too.
   await scene.settled?.();
   scene.root.updateMatrixWorld(true);
-  cutRegions([scene.root, ...scene.walkable, ...(scene.colliders ?? [])], [room, entrance, ...rolloutRooms, ...rolloutDoors, tobuLanding], resources);
+  const stationCuts = [room, annex, entrance, ...rolloutRooms, ...rolloutDoors, tobuLanding];
+  cutRegions([scene.root, ...scene.walkable, ...(scene.colliders ?? [])], stationCuts, resources);
+  // The directory still needs the original bay order. Keep the subsequent
+  // dresser from furnishing a front removed by the department store cut.
+  const kit = scene.root.getObjectByName("ikebukuro_kit_shops");
+  if (kit?.userData.shopBays) {
+    const bays: NonNullable<typeof scene.shopBays> = kit.userData.shopBays;
+    const point = new THREE.Vector3();
+    kit.userData.cutShopBays = new Set(bays.filter(bay => [-.95, 0, .95].some(side => {
+      point.set(side * bay.box.max.x, 1, .025).applyMatrix4(bay.matrixWorld);
+      return stationCuts.some(cut => cut.bounds.containsPoint(point) && cut.planes.every(distance => distance(point) >= 0));
+    })));
+  }
   // The PLATEAU streets are visual. Give the Lumine and Esola approaches continuous walking support.
   const [esolaInwardX, esolaInwardZ] = esola.entrances[0]!.inward as PlanPoint;
   const pavementMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -570,7 +631,8 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     return support;
   });
   await document.fonts.load('600 32px "GTEki Sign JP"', layouts.flatMap(p=>[p.input.store.name.ja,p.input.store.name.en,...p.floors.flatMap(f=>[f.label.ja,f.label.en,...f.tenants.flatMap(t=>[t.ja,t.en])])]).join(""));
-  const interiors = layouts.filter(p => p !== tobu).map(p=>buildDepatoInterior(ctx, p, scene.generatedMeshEnvMap));
+  const interiors = layouts.filter(p => p !== tobu).map(p=>buildDepatoInterior(ctx, p, scene.generatedMeshEnvMap,
+    undefined, undefined, p === layout ? seibuLink(THREE, p.height("B1"), ctx.quality === "low") : undefined));
   const road = new THREE.BufferGeometry();
   const roadNodes = ["x18", ...tobuApproach.map((_,i)=>`depato-tobu-approach-${i}`), "depato-tobu-street"]
     .map(id=>ctx.bundle.nodes.find(n=>n.id===id)!.position)

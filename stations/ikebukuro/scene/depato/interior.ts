@@ -3,23 +3,79 @@ import type { SceneContext } from "@gteki/scene-api";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
-import { buildCrowd, type Lane } from "../crowd.ts";
+import type { buildCrowd } from "../crowd.ts";
+import { buildRetailShoppers, colliderBoxes, boxOf, inBox, retailReservations, retailStretches, storeContact } from "./retail-shoppers.ts";
 import { depatoDirectories, depatoFrontages, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
+import { galleryDining } from "./gallery-dining.ts";
+import { galleryEyewear } from "./gallery-eyewear.ts";
+import { buildSeibuPatisserie, clearCaseBlocks } from "./seibu-patisserie.ts";
+import { buildLowerWares } from "./lower-wares.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
+
+function mannequinGeometry(THREE: typeof T) {
+  const pieces: T.BufferGeometry[] = [];
+  const porcelain = "#e5d8ce", jacket = "#a46776", trousers = "#4d3f48";
+  const add = (geometry: T.BufferGeometry, hex: string) => {
+    const normals = geometry.getAttribute("normal"), color = new THREE.Color(hex);
+    const colors: number[] = [];
+    for (let i = 0; i < normals.count; i++) {
+      const shade = 0.82 + 0.13 * normals.getY(i) + 0.09 * normals.getZ(i);
+      colors.push(color.r * shade, color.g * shade, color.b * shade);
+    }
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    pieces.push(geometry);
+  };
+  const oval = (x: number, y: number, z: number, w: number, h: number, d: number, color: string) =>
+    add(new THREE.SphereGeometry(1, 12, 8).scale(w, h, d).translate(x, y, z), color);
+  const limb = (from: readonly [number, number, number], to: readonly [number, number, number], radius: number, color: string) => {
+    const start = new THREE.Vector3(...from), end = new THREE.Vector3(...to);
+    const direction = end.clone().sub(start);
+    const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.clone().normalize());
+    const center = start.lerp(end, 0.5);
+    add(new THREE.CapsuleGeometry(radius, direction.length(), 4, 8)
+      .applyQuaternion(rotation).translate(center.x, center.y, center.z), color);
+  };
+  add(new THREE.CylinderGeometry(0.34, 0.36, 0.09, 24).translate(0, 0.045, 0), "#817372");
+  const bodice = [[0, 0.87], [0.18, 0.88], [0.19, 0.96], [0.145, 1.13], [0.205, 1.34], [0.19, 1.42], [0.075, 1.46], [0, 1.46]] as const;
+  add(new THREE.LatheGeometry(bodice.map(([r, y]) => new THREE.Vector2(r, y)), 16).scale(1, 1, 0.67), jacket);
+  oval(0, 1.47, 0, 0.059, 0.085, 0.054, porcelain);
+  oval(0.015, 1.62, 0.026, 0.103, 0.137, 0.095, porcelain);
+  oval(0.015, 1.605, 0.113, 0.027, 0.036, 0.021, porcelain);
+  limb([-0.175, 1.36, 0], [-0.252, 1.13, 0.07], 0.066, jacket);
+  limb([-0.252, 1.13, 0.07], [-0.18, 1.025, 0.143], 0.047, jacket);
+  oval(-0.146, 1.014, 0.15, 0.054, 0.035, 0.026, porcelain);
+  limb([0.174, 1.36, 0], [0.247, 1.11, -0.036], 0.065, jacket);
+  limb([0.247, 1.11, -0.036], [0.253, 0.906, 0.005], 0.046, jacket);
+  oval(0.253, 0.851, 0.012, 0.037, 0.061, 0.027, porcelain);
+  for (const side of [-1, 1]) {
+    const knee = [side * 0.106, 0.52, side * 0.075] as const;
+    const ankle = [side * 0.12, 0.18, side * 0.125] as const;
+    limb([side * 0.086, 0.883, 0], knee, 0.087, trousers);
+    limb(knee, ankle, 0.061, trousers);
+    oval(ankle[0], 0.134, ankle[2] + 0.047, 0.068, 0.047, 0.113, "#352f33");
+  }
+  const geometry = mergeGeometries(pieces);
+  pieces.forEach(piece => piece.dispose());
+  return geometry;
+}
 
 /** AD 2026-11-22 JST: one neutral retail kit, baked pools, no scene lights. */
 export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMap?: T.Texture, plaza?: {
   cutout: PlanPoint[];
+  westDoor?: PlanPoint;
+  eastDoor?: PlanPoint;
   clearsCounter: (point: PlanPoint) => boolean;
 }, signs?: {
   accent: string;
   doorZ: number;
   zone: { text: string; z: number };
   landmark: string;
-}, b1Opening?: PlanPoint) {
+}, opening?: PlanPoint | ReturnType<typeof import("./seibuLink.ts").seibuLink>, portalView?: T.Group) {
+  const link = Array.isArray(opening) ? undefined : opening;
+  const b1Opening = Array.isArray(opening) ? opening : link?.door;
   const THREE = ctx.THREE, root = new THREE.Group(), connectorRoot = new THREE.Group(); root.name = `depato-interior:${plan.input.store.id}`;
   const sunshine = plan.input.flights !== undefined;
   const fullIsetan = plan.input.store.id.startsWith("isetan-shinjuku-");
@@ -36,6 +92,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const style=retailStyle(plan.input.store.id);
   const parcoMain=plan.input.store.id==="ikebukuro-parco";
   const pparco=plan.input.store.id==="ikebukuro-pparco";
+  const est=plan.input.store.id==="lumine-est-shinjuku";
   // Flank the cross-aisle beyond the directory.
   const parcoB1Tables:PlanPoint[]=[[82.15,-100.35],[86.1,-99.15]];
   const storePalette=plan.input.palette;
@@ -55,6 +112,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     if (support) mesh.userData.gtekiStairWalkSupport = true;
     physicalGeometry.push(g); target.push(mesh);
   };
+  if (link) {
+    physical(link.floor, walkable);
+    for (const wall of link.walls) physical(wall, colliders);
+  }
   const shape = (y: number, hole: boolean, ceiling = false, footprint = plan.input.footprint, plazaHole = false) => {
     const s = new THREE.Shape(footprint.map(([x,z]) => new THREE.Vector2(x,-z)));
     if (hole) {
@@ -86,20 +147,34 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const walls = (level:string, y:number, clear:number, deck:typeof roof) => {
     const pieces:T.BufferGeometry[]=[];
     const rails:T.BufferGeometry[]=[];
+    // Perimeter walls sit inside the outline (outer face on it), so they never poke through a building facade.
+    const winding=Math.sign(plan.input.footprint.reduce((sum,[x,z],i,f)=>{const [nx,nz]=f[(i+1)%f.length]!;return sum+x*nz-nx*z;},0));
+    const f=plan.input.footprint;
+    // Unit direction and outward normal of edge k.
+    const edge=(k:number)=>{const a=f[(k+f.length)%f.length]!,b=f[(k+1)%f.length]!,l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=[(b[0]-a[0])/l,(b[1]-a[1])/l] as const;return {u,n:[winding*u[1],-winding*u[0]] as const};};
+    const dot=(p:readonly number[],q:readonly number[])=>p[0]!*q[0]!+p[1]!*q[1]!;
+    // At a corner sharper than 90 degrees the box's inner corner would cross the neighbouring edge: pull that end back.
+    const pull=(n:readonly number[],u:readonly number[],other:readonly number[],sign:number)=>{const c=dot(n,other),s=sign*dot(u,other);return c<0&&s>0?-c/s:0;};
     for (let i=0;i<plan.input.footprint.length;i++) {
       const a=plan.input.footprint[i]!, b=plan.input.footprint[(i+1)%plan.input.footprint.length]!;
       const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      const here=edge(i),pullStart=pull(here.n,here.u,edge(i-1).n,-1),pullEnd=pull(here.n,here.u,edge(i+1).n,1);
       const doors=plan.input.entrances.filter(e=>e.level===level).map(e=>e.point);
       if(level==="B1" && b1Opening) doors.push(b1Opening);
+      if(level==="B1" && plaza?.westDoor) doors.push(plaza.westDoor);
+      if(level==="B1" && plaza?.eastDoor) doors.push(plaza.eastDoor);
       const cuts=doors.flatMap(([x,z])=>{
         const t=((x-a[0])*(b[0]-a[0])+(z-a[1])*(b[1]-a[1]))/length**2;
         return t>=0 && t<=1 && Math.hypot(x-a[0]-t*(b[0]-a[0]),z-a[1]-t*(b[1]-a[1]))<0.1 ? [t*length] : [];
       }).sort((a,b)=>a-b);
       const section=(from:number,to:number,bottom:number,height:number,depth=0.16)=>{
-        const t=(from+to)/2/length;
-        return cube(a[0]+(b[0]-a[0])*t,bottom+height/2,a[1]+(b[1]-a[1])*t,to-from,height,depth,-Math.atan2(b[1]-a[1],b[0]-a[0]));
+        from=Math.max(from,depth*pullStart);to=Math.min(to,length-depth*pullEnd);
+        const t=(from+to)/2/length, inset=winding*depth/2/length;
+        return cube(a[0]+(b[0]-a[0])*t-(b[1]-a[1])*inset,bottom+height/2,a[1]+(b[1]-a[1])*t+(b[0]-a[0])*inset,to-from,height,depth,-Math.atan2(b[1]-a[1],b[0]-a[0]));
       };
       const part=(from:number,to:number,bottom=y,height=clear)=>{
+        // A door near a corner, or a sliver edge between sharp corners, leaves nothing to build.
+        if(Math.min(to,length-0.16*pullEnd)-Math.max(from,0.16*pullStart)<0.01)return;
         pieces.push(section(from,to,bottom,height));
       };
       if(deck){
@@ -121,6 +196,30 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           }
         }
         continue;
+      }
+      // PARCO's exterior building outline is illustrative at B1. Its east
+      // partition crosses the existing public stair at (102.537,111.654)
+      // ENU. Reserve just the stair width, in both the drawn and solid walls.
+      // No store entrance, graph link or change to the street facade.
+      if (parcoMain && level === "B1" && ctx.previewNext) {
+        const stair = ctx.bundle.edges.find(e => e.id === "n_e__ne_j" && e.mode === "stairs" &&
+          e.verification === "verified" && !e.paid && !e.closed)?.geometry;
+        const p = stair?.[1], q = stair?.[2];
+        if (p && q) {
+          const dx = q.x-p.x, dz = p.y-q.y;
+          const along = (p.x-a[0])*here.u[0] + (-p.y-a[1])*here.u[1];
+          const across = (p.x-a[0])*here.n[0] + (-p.y-a[1])*here.n[1];
+          const normal = dx*here.n[0] + dz*here.n[1];
+          const t = Math.abs(normal) > 1e-6 ? -across/normal : -1;
+          const center = along + t*(dx*here.u[0] + dz*here.u[1]);
+          const half = 1.1 * Math.hypot(dx,dz) / Math.max(1e-6, Math.abs(normal));
+          if (t > 0 && t < 1 && center > half && center + half < length && !cuts.length) {
+            part(0, center-half);
+            part(center-half, center+half, y+2.8, clear-2.8);
+            part(center+half, length);
+            continue;
+          }
+        }
       }
       let start=0;
       for(const door of cuts){part(start,door-2);part(door-2,door+2,y+2.8,clear-2.8);start=door+2;}
@@ -181,11 +280,14 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const { width, counters, capacity } = depatoFrontages(plan, floor, ctx.bundle,
       odakyuOrKeio&&rooftop?[]:plan.counters, allows);
     const counterWidth=signs?1.5:width;
+    const aisleEnd:PlanPoint|undefined=est&&floor.level==="1F"?[161,plan.bounds.front+0.85]:undefined;
+    if(aisleEnd)physical(cube(aisleEnd[0],y+clear/2,aisleEnd[1]+0.24,4.5,clear,0.65),colliders);
     for(const {x,z,facing,showcaseWidth,kind} of counters){
       const span=showcaseWidth??counterWidth;
       if(kind==="boutique" || kind==="accessories"){
         physical(cube(x-facing*1.49,y+1.17,z,0.16,2.34,span-0.16),colliders);
         for(const side of [-1,1])physical(cube(x-facing*0.5,y+1.17,z+side*(span/2-0.135),2.02,2.34,0.11),colliders);
+        if(aisleEnd&&facing===-1)physical(cube(x-0.12,y+0.45,z,0.72,0.9,2.65),colliders);
       }else physical(cube(x,y+(kind==="fragrance"?0.55:0.475),z,1.1,kind==="fragrance"?1.1:0.95,span),colliders);
     }
     const treatment=plan.input.floorTreatments?.[floor.level];
@@ -205,8 +307,15 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     }
     const directoryFrames = directories.map(({ x, z, yaw }) => cube(x,y+0.98,z,1.56,1.96,0.085,yaw));
     for (const frame of directoryFrames) physical(frame, colliders);
-    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,directories,directoryFrames,tables,racks,figures,seating};
+    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,directories,directoryFrames,tables,racks,figures,seating,aisleEnd};
   });
+  // Astra dresser hook (apps/web/src/explorer/astraDepato.ts): the plan and each floor's display colours, look only.
+  root.userData.astraDepato={aisleX:plan.aisleX,stair:{...plan.stair},levels:levels.map(l=>{
+    const p=plan.input.floorTreatments?.[l.floor.level]?.palette??storePalette;
+    return {level:l.floor.level,y:l.y,clear:l.clear,rooftop:l.rooftop,colors:{accent:p?.accent??style[0],trim:p?.accent??style[2],band:p?.band??null,counter:p?retailShell.wall:style[1]},categories:l.floor.tenants.map(t=>t.category??null)};
+  }),
+  // Directory stands whose back is the bare frame (no framed backing): the dresser hangs a campaign poster there.
+  directories:levels.flatMap(l=>plan.input.floorTreatments?.[l.floor.level]?.directory==="framed"?[]:l.directories.map(({x,z,yaw})=>({level:l.floor.level,x,z,yaw})))};
   const flights=levels.slice(1).flatMap((upper,i)=>{
     if(!upper.down)return [];
     const lower=levels[i]!, {x,from,to}=plan.stair;
@@ -233,7 +342,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       return {lower:i,upper:i+1,a,b,parts,mode};
     });
   });
-  const bridges:T.BufferGeometry[]=[];
+  const bridges:T.BufferGeometry[]=[], outdoorBridges:boolean[]=[];
   for(const e of plan.input.entrances){
     const n=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!;
     const a=new THREE.Vector3(...ctx.enuToRenderer({...n.position,z:n.position.z!})), b=new THREE.Vector3(e.point[0],plan.height(e.level),e.point[1]);
@@ -242,12 +351,29 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const normal=new THREE.Vector3(b.z-a.z,0,a.x-b.x).normalize().multiplyScalar(2);
     const corners=[a.clone().add(normal),a.clone().sub(normal),b.clone().sub(normal),b.clone().add(normal)];
     const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute([0,1,2,0,2,3].flatMap(i=>corners[i]!.toArray()),3));g.computeVertexNormals();
-    physical(g.clone(),walkable);bridges.push(g);
+    physical(g.clone(),walkable);bridges.push(g);outdoorBridges.push(n.inOut==="outside");
   }
   let geometries:T.BufferGeometry[]=[], materials:T.Material[]=[], textures:T.Texture[]=[];
   let groups:T.Group[]=[], shellGroups:T.Group[]=[], landingGroups:T.Group[]=[], flightGroups:T.Group[]=[], loaded=false;
+  // The two B1 halls can see each other through a shared opening. Only
+  // one shop streams at a time. Keep the far shell (no fixtures or new
+  // walkable surfaces) behind the doorway until that interior takes over.
+  const backdrop = new THREE.Group();
+  const finishes: T.Material[] = [];
+  if (portalView) {
+    const b1 = levels.find(l => l.floor.level === "B1")!;
+    for (const [g, color] of [[b1.floorG,0xada496],[b1.wallG,0xe2d7c5],[b1.ceilingG,0xe8decc]] as const) {
+      if (!g) continue;
+      const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, fog: false });
+      finishes.push(mat);
+      backdrop.add(new THREE.Mesh(g, mat));
+    }
+    backdrop.name = "b1-through-" + plan.input.store.id;
+    portalView.add(backdrop);
+  }
   let avatar:{x:number;y:number;z:number}|null=null;
   let crowds:(ReturnType<typeof buildCrowd>|null)[]=[];
+  const retailContact=storeContact();
   const retain=<G extends T.BufferGeometry>(g:G)=>{geometries.push(g);return g;};
   const basic=(color:string)=>{const m=new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,fog:false});materials.push(m);return m;};
   const standard=(color:string,roughness:number,emissive=0)=>{
@@ -329,7 +455,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const lumine=plan.input.store.id==="lumine-ikebukuro";
       const newoman=plan.input.store.id==="newoman-shinjuku" && l.floor.level==="1F";
       const palette=treatment?.palette??storePalette;
-      const floorColor=palette&&retailShell.floors[palette.floor], wallColor=palette&&retailShell.wall;
+      const parcoB1=parcoMain && l.floor.level==="B1";
+      const floorColor=palette&&retailShell.floors[palette.floor];
+      const wallColor=parcoB1?"#dfd1be":palette&&retailShell.wall;
       const retailHall=treatment?.finish==="retail-tile";
       const wallMarker=treatment?.wallMarker;
       const framedDirectory=treatment?.directory==="framed";
@@ -345,8 +473,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const data=new Uint8Array(width*height*4);
         const aisleLeft=plan.aisleX-2;
         const groutDistance=(coordinate:number,tile:number)=>Math.abs(coordinate-Math.round(coordinate/tile)*tile);
-        // A 1.8 cm joint is narrower than one texel. Bake its coverage to avoid broken lines.
-        const jointCoverage=(distance:number,texel:number)=>Math.min(0.018/texel,Math.max(0,(0.009+texel/2-distance)/texel));
+        // Bake sub-texel grout coverage to avoid broken lines.
+        const joint=l.aisleEnd?0.028:0.018;
+        const jointCoverage=(distance:number,texel:number)=>Math.min(1,joint/texel,Math.max(0,(joint/2+texel/2-distance)/texel));
         for(let x=0;x<width;x++){
           const worldX=left+(x+0.5)*span/width, across=worldX-aisleLeft;
           const stone=palette?[255,255,255]:retailHall?[235,225,209]:across>=0&&across<4?[211,185,151]:[181,179,174];
@@ -355,11 +484,13 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           for(let z=0;z<height;z++){
             const worldZ=(z+0.5)*4.4/height, poolZ=groutDistance(worldZ,4.4)*64/4.4;
             const grout=retailHall
-              ? 1-(parcoMain?0.26:0.14)*Math.max(jointX,jointCoverage(groutDistance(worldZ+0.375,1.1),4.4/height))
+              ? 1-(l.aisleEnd?0.32:parcoMain?0.26:0.14)*Math.max(jointX,jointCoverage(groutDistance(worldZ+0.375,1.1),4.4/height))
               : groutDistance(across,1)<0.018 || groutDistance(worldZ,1.1)<0.018 ? 0.74 : 1;
             const softPools=lumine||luminePreview;
             const ambient=softPools?0.82:0.70;
-            const shade=(ambient+(softPools?0.18:0.30)*Math.exp(-(poolX**2+poolZ**2)/170))*grout;
+            // Tight highlights inside the baked downlight pools suggest satin tile.
+            const light=l.aisleEnd?0.12*Math.exp(-(poolX**2/12+poolZ**2/42)):0;
+            const shade=(ambient+(l.aisleEnd?0.06:softPools?0.18:0.30)*Math.exp(-(poolX**2+poolZ**2)/170)+light)*grout;
             const at=(z*width+x)*4;
             data[at]=stone[0]!*shade;data[at+1]=stone[1]!*shade;data[at+2]=stone[2]!*shade;data[at+3]=255;
           }
@@ -379,14 +510,18 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       // Preserve the floor contrast under the shared next grade.
       if(parcoMain||pparco||lumine)fm.color.multiplyScalar(0.7);
+      if(l.aisleEnd)fm.color.multiplyScalar(1.37);
       const shell=l.ceilingG?[l.ceilingG.clone(),l.wallG.clone()]:[l.wallG.clone()];
       shell.forEach((g,i)=>{
         const positions=g.getAttribute("position"), normals=g.getAttribute("normal"), colors:number[]=[];
+        // These unlit surfaces bake their finish into vertex colors. Give the soffit its own value.
+        const ceiling=i===0&&!l.rooftop;
+        const finish=ceiling&&parcoB1?"#f7eddf":wallColor;
         for(let v=0;v<positions.count;v++){
-          // Keep the concourse-facing portal wall at its original station value.
-          const stationSide=!newoman && (l.rooftop || i===1) && positions.getZ(v)<plan.bounds.front && normals.getZ(v)<-0.9;
+          // Keep the concourse-facing portal wall at its original station value (its outer face lies on bounds.front).
+          const stationSide=!newoman && (l.rooftop || i===1) && positions.getZ(v)<plan.bounds.front+0.08 && normals.getZ(v)<-0.9;
           const warmEnd=wallMarker && positions.getZ(v)>wallMarker[1]-1;
-          const c=new THREE.Color(stationSide?"#9daaa7":wallColor??(i===0&&!l.rooftop?retailHall?"#fffcf4":"#fff2dc":retailHall?"#d5c8b8":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60"));colors.push(c.r,c.g,c.b);
+          const c=new THREE.Color(stationSide?"#9daaa7":finish??(ceiling?retailHall?"#fffcf4":"#fff2dc":retailHall?"#d5c8b8":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60"));colors.push(c.r,c.g,c.b);
         }
         g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
       });
@@ -412,14 +547,60 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       if(!l.rooftop){
         const downlight=phone?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,fullIsetan?6:8);
-        instance(group,downlight,glow,discs);
+        instance(group,downlight,glow,discs).name=`retail-downlights-${l.floor.level}`;
       }
       if(l.counters.length){
-        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.figures,lumine,l.seating,newoman);
-        retain(display.geometry);materials.push(display.material);group.add(display);
+        const menuPanels = newoman || (plan.input.store.id === "esola-ikebukuro" && l.floor.level === "1F");
+        // Keep shelves and glass in the original kit. Only these category-matched
+        // upper-gallery listings get a separate batch in place of the generic stock.
+        const dining = parcoMain && l.floor.level === "8F";
+        const optics = (lumine && l.floor.level === "6F") || (plan.input.store.id === "esola-ikebukuro" && l.floor.level === "4F");
+        const separate = new Set<number>();
+        if ((dining || optics) && treatment?.replaceStock && !plan.input.entrances.length) {
+          const bays = l.counters.flatMap(b => {
+            if (b.listing === undefined || b.showcaseWidth !== 4) return [];
+            const category = l.floor.tenants[b.listing]?.category;
+            if (!category || (dining ? !palette || !b.dressed || b.display !== "dining"
+              : b.kind !== "accessories" || !/^メガネ(?:・サングラス)?$/u.test(category))) return [];
+            separate.add(b.listing);
+            return [{ x: b.x, z: b.z, facing: b.facing, category }];
+          });
+          if (bays.length) {
+            const stock = dining ? galleryDining(THREE, l.y, bays) : galleryEyewear(THREE, l.y, bays);
+            retain(stock.geometry); materials.push(stock.material); group.add(stock);
+          }
+        }
+        // Sculpted stock for the Ikebukuro lower floors, in place of or beside the plain goods (lower-wares.ts).
+        const wares=phone?null:buildLowerWares(THREE,plan.input.store.id,l.floor,l.y,l.counterWidth,l.counters,palette!==undefined,envMap);
+        wares?.restocked.forEach(listing=>separate.add(listing));
+        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.aisleEnd?[]:l.figures,lumine,l.seating,menuPanels,l.aisleEnd,separate);
+        retain(display.geometry);materials.push(display.material);display.name=`retail-display-${l.floor.level}`;group.add(display);
+        if(wares){wares.settle(display);retain(wares.mesh.geometry);materials.push(wares.mesh.material);group.add(wares.mesh);}
+        if(phone&&plan.input.store.id==="seibu-ikebukuro"&&l.floor.level==="B1"){
+          display.userData.phoneCases={counters:l.counters,seibu:{rows:plan.input.slotOrders?.B1?.rows??[],width:l.counterWidth}};
+        }
+        // Seibu B1's cases carry sculpted sweets by the guide's category and row (seibu-patisserie.ts), off the phone tier.
+        const sweets=!phone&&plan.input.store.id==="seibu-ikebukuro"&&l.floor.level==="B1"
+          ?buildSeibuPatisserie(THREE,l.floor.level,l.floor.tenants,plan.input.slotOrders?.B1?.rows??[],l.y,l.counterWidth,l.counters,envMap):null;
+        if(sweets){
+          clearCaseBlocks(THREE,display,l.y,sweets.bays);
+          for(const mesh of sweets.meshes){retain(mesh.geometry);materials.push(mesh.material);group.add(mesh);}
+        }
+      }
+      if(l.aisleEnd)for(const [x,z] of l.figures){
+        const figure=new THREE.Group();figure.name=`retail-mannequin-${l.floor.level}`;
+        figure.position.set(x,l.y,z);figure.rotation.y=-Math.PI/3;
+        const finish=basic("#ffffff");finish.vertexColors=true;
+        figure.add(new THREE.Mesh(retain(mannequinGeometry(THREE)),finish));group.add(figure);
       }
       const accents:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
-      for(const {x,z,facing,kind,showcaseWidth,listing,goods} of l.counters){
+      for(const {x,z,facing,kind,showcaseWidth,listing,goods,islandDisplay} of l.counters){
+        if(islandDisplay==="watch"||islandDisplay==="jewellery"){
+          const span=(showcaseWidth??l.counterWidth)-0.24;
+          glassPieces.push(cube(x,l.y+1.17,z,0.92,0.018,span));
+          glassPieces.push(cube(x+facing*0.45,l.y+1.055,z,0.018,0.23,span));
+          for(const side of [-1,1])glassPieces.push(cube(x,l.y+1.055,z+side*span/2,0.92,0.23,0.018));
+        }
         if(kind==="accessories" && goods && l.floor.tenants[listing!]!.category==="Jewelry"){
           const span=showcaseWidth!-0.66;
           glassPieces.push(cube(x-facing*0.44,l.y+0.94,z,1.16,0.018,span));
@@ -454,7 +635,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }
       }
       }
-      if(squareDoors)for(const side of [-1,1])for(const [from,to] of [[plan.bounds.front+0.5,plan.stair.from],[plan.stair.to,plan.bounds.back-0.5]]){
+      // The south wing extends past the B1 doorway. Stop both cove runs
+      // before the lintel so the Main and Annex signs stay readable.
+      const coveEnd=link && l.floor.level==="B1"?link.door[1]-0.5:plan.bounds.back-0.5;
+      if(squareDoors)for(const side of [-1,1])for(const [from,to] of [[plan.bounds.front+0.5,plan.stair.from],[plan.stair.to,coveEnd]]){
         bays.push(cube(plan.aisleX+side*1.6,l.y+l.clear-0.18,(from!+to!)/2,0.18,0.36,to!-from!));
         lit.push(cube(plan.aisleX+side*1.48,l.y+l.clear-0.13,(from!+to!)/2,0.08,0.05,to!-from!));
       }
@@ -534,7 +718,13 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const signFace=(s:ReturnType<typeof slot>,x:number,y:number,z:number,yaw:number)=>{
         quad(s,x,y,z,yaw,s.width/signScale,s.height/signScale);
       };
-      if(wallMarker){
+      if (link && l.floor.level === "B1") {
+        const [x,z] = link.door;
+        for (const [label,d] of [["B1  別館  ANNEX",-.17],["B1  本館  MAIN",.13]] as const) {
+          const marker=panel(-1,[{text:label,px:32}],accent,accentInk);
+          signFace(marker,x+d*Math.sin(link.yaw),l.y+2.95,z+d*Math.cos(link.yaw),link.yaw+(d<0?Math.PI:0));
+        }
+      } else if(wallMarker){
         const [x,z]=wallMarker;
         const marker=panel(-1,[{text:l.floor.level,px:48}],accent,accentInk);
         signFace(marker,x,l.y+2.2,z,Math.PI);
@@ -544,7 +734,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           cube(x+facing*0.52,l.y+0.745,z,0.014,0.35,showcaseWidth-0.16),
           ...[-1,1].map(side=>cube(x,l.y+0.745,z+side*(showcaseWidth-0.18)/2,1.04,0.35,0.014)),
         ]);
-        const glazing=basic("#e9f6f3");glazing.transparent=true;glazing.opacity=0.12;glazing.depthWrite=false;glazing.forceSinglePass=true;
+        const glazing=basic("#e9f6f3");glazing.transparent=true;glazing.opacity=link && l.floor.level==="B1"?0.055:0.12;glazing.depthWrite=false;glazing.forceSinglePass=true;
         group.add(new THREE.Mesh(retain(mergeGeometries(panels)),glazing));
         panels.forEach(g=>g.dispose());
       }
@@ -623,7 +813,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         // Glazed leaves stand open against the jambs, never across the walk line.
         for(const side of [-1,1])leaf(e.point[0]+(front?side*1.8:-0.65),e.point[1]+(front?0.65:side*1.8),front?Math.PI/2:0);
       }
-      if(leaves.length){const g=retain(mergeGeometries(leaves));leaves.forEach(leaf=>leaf.dispose());group.add(new THREE.Mesh(g,entranceGlass));}
+      if(leaves.length){const g=retain(mergeGeometries(leaves));leaves.forEach(leaf=>leaf.dispose());const m=new THREE.Mesh(g,entranceGlass);m.name=`retail-leaves-${l.floor.level}`;group.add(m);}
       if(firstSight==="concourse"){
         for(const {x,z,facing} of l.counters){
           glassPieces.push(cube(x-facing*0.34,l.y+1.58,z,0.032,1.22,l.counterWidth-0.2));
@@ -631,6 +821,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       for(const lift of plan.input.lifts??[]){
         if(l.floor.level!==lift.from && l.floor.level!==lift.to)continue;
+        // The aquarium has its own two lift fronts. The generic marker
+        // would stand across the path out of the rooftop lobby.
+        if(roof && lift.x>roof.edgeX && plan.input.store.id==="sunshine-city-world-import-mart")continue;
         const destination=l.floor.level===lift.from?lift.to:lift.from;
         const level=roof && destination===roof.level && lift.x>roof.edgeX?"RF":destination;
         for(const side of [-1,1])frames.push(cube(lift.x+side*0.46,l.y+1.1,lift.z+0.85,0.88,2.2,0.1));
@@ -651,13 +844,18 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       const directory=(x:number,z:number,yaw:number)=>{
         const width=1.56,height=Math.max(0.78,Math.min(1.73,width*directoryHeight/directoryWidth));
-        quad(directorySlot,x,l.y+1.35,z,yaw,framedDirectory?width-0.11:width,height);
+        // The linked hall is walked in both directions. Its solid stand is
+        // centred on (x,z), so put both lists outside the 42.5 mm half-depth.
+        const twoSided=framedDirectory && link && l.floor.level==="B1";
+        if(!twoSided)quad(directorySlot,x,l.y+1.35,z,yaw,framedDirectory?width-0.11:width,height);
         if(framedDirectory){
           const backing={...directorySlot,x:bodyX,width:bodyWidth,height:bodyHeight};
           for(const side of [1,-1]){
-            const offset=0.055-side*0.043;
+            const offset=twoSided?-side*0.05:0.055-side*0.043;
+            const face=side===1?yaw:yaw+Math.PI;
             quad(backing,x-Math.sin(yaw)*offset,l.y+0.98,z-Math.cos(yaw)*offset,
-              side===1?yaw:yaw+Math.PI,width,1.96);
+              face,width,1.96);
+            if(twoSided)quad(directorySlot,x+Math.sin(face)*0.055,l.y+1.35,z+Math.cos(face)*0.055,face,width-0.11,height);
           }
           if(pparco)quad(directorySlot,x-Math.sin(yaw)*0.1,l.y+1.35,z-Math.cos(yaw)*0.1,yaw+Math.PI,width-0.11,height);
         }
@@ -686,25 +884,20 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         if(keio&&l.floor.level==="8F")board(plan.aisleX-4,signY,plan.stair.to-4,headerSlot,0,3.4,0.45);
       }
       if(l.down)for(const side of [-1,1])glassPieces.push(cube(plan.aisleX+side*2.13,l.y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from));
-      if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(palette?retailShell.grid:"#e5d9c4")));}
-      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(palette?.accent??accent)));}
-      if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glow));}
+      if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());const m=new THREE.Mesh(g,basic(palette?retailShell.grid:"#e5d9c4"));m.name=`retail-bays-${l.floor.level}`;group.add(m);}
+      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());const m=new THREE.Mesh(g,basic(palette?.accent??accent));m.name=`retail-accents-${l.floor.level}`;group.add(m);}
+      if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());const m=new THREE.Mesh(g,glow);m.name=`retail-lit-${l.floor.level}`;group.add(m);}
       let crowd:ReturnType<typeof buildCrowd>|null=null;
       if(!phone){
-        // Station whole-body people use short, narrow counter-side paths, away from circulation.
-        const lanes:Record<string,Lane>={};
-        const paths=l.counters.filter(({x})=>Math.abs(x-plan.aisleX)>6).map(({x,z,facing},i)=>{
-          const id=`retail-${i}`,px=x+facing*1.3;
-          lanes[id]={stepM:3,left:[0.2],right:[0.2]};
-          return {id,from:`${id}-a`,to:`${id}-b`,verification:"verified",geometry:[{x:px,y:-z+1.3,z:l.y},{x:px,y:-z-1.3,z:l.y}]};
-        }).filter(p=>p.geometry.every(p=>plan.contains([p.x,-p.y])));
-        if(paths.length){
-          crowd=buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),8,envMap!,lanes);
-          group.add(crowd.group);
-        }
+        // Browsing shoppers on the counter-side lanes, one per safe stretch, spaced and clear of circulation (retail-shoppers.ts).
+        const supportPlate=plan.plate(l.floor.level),hole=plaza&&l.index<=3?boxOf(plaza.cutout,2):undefined;
+        crowd=buildRetailShoppers(THREE,retailStretches({counters:l.counters,aisleX:plan.aisleX,y:l.y,cap:8,contains:plan.contains,
+          supports:(x,z)=>supportPlate.contains([x,z])&&(!l.deck||x<l.deck.edgeX)&&!inBox(hole,x,z),
+          obstacles:colliderBoxes(colliders,l.y),...retailReservations(plan,l.floor.level,ctx.bundle)}),envMap??null,retailContact.get);
+        if(crowd)group.add(crowd.group);
       }
       crowds.push(crowd);
-      if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,treatment?.palette?standard(treatment.palette.accent,0.5,0.12):bronze));}
+      if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());const m=new THREE.Mesh(g,treatment?.palette?standard(treatment.palette.accent,0.5,0.12):bronze);m.name=`retail-frames-${l.floor.level}`;group.add(m);}
       if(glassPieces.length){const g=mergeGeometries(glassPieces);retain(g);glassPieces.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glassMat));}
       for(const page of pages){
         const g=retain(mergeGeometries(page.pieces));page.pieces.forEach(g=>g.dispose());
@@ -741,14 +934,19 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       group.add(finishMesh);
       if(glasses.length){const glassG=retain(mergeGeometries(glasses));glasses.forEach(g=>g.dispose());group.add(new THREE.Mesh(glassG,glassMat));}
     }
-    bridges.forEach((g,i)=>groups[levels.findIndex(l=>l.floor.level===plan.input.entrances[i]!.level)]!.add(new THREE.Mesh(g,basic("#bdb5a7"))));
+    bridges.forEach((g,i)=>{
+      const level=plan.input.entrances[i]!.level, apron=new THREE.Mesh(g,basic("#bdb5a7"));
+      // Named for the Astra skin, which lays street aprons in its own paving (astraDepato.ts).
+      apron.name=`retail-apron-${level}`;apron.userData.outdoor=outdoorBridges[i];
+      groups[levels.findIndex(l=>l.floor.level===level)]!.add(apron);
+    });
     root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+flightGroups.slice(Math.max(i-1,0),i+1).reduce((n,flight)=>n+flight.children.length,0)),font:'GTEki Sign JP',jaCapHeightM:0.15,
       capacity:levels.map(l=>l.capacity)};
   };
-  const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
+  const unload=()=>{link?.unload();backdrop.visible=true;depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];retailContact.dispose();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
   const loadVisuals=guardDepatoLoad(root.name,load,unload);
   const occupies = ({ x, y, z }: NonNullable<typeof avatar>) =>
-    plan.contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;
+    link?.contains({x,y,z}) || plan.contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;
   const entranceDistance = ({ x, y, z }: NonNullable<typeof avatar>) =>
     Math.min(...plan.input.entrances.map(e => Math.hypot(x - e.point[0], y - plan.height(e.level), z - e.point[1])));
   return {root,connectorRoot,walkable,colliders,cameraBlockers,occupies,entranceDistance,setAvatar(p:typeof avatar){avatar=p;},
@@ -757,8 +955,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const cameraP=camera.getWorldPosition(new THREE.Vector3()),p=avatar??{x:cameraP.x,y:cameraP.y-2,z:cameraP.z};
       const near=occupies(p) || entranceDistance(p)<40;
       if(!near){if(loaded)unload();return;}
-      if(!loaded){loaded=loadVisuals();if(!loaded)return;}
+      if(!loaded){loaded=loadVisuals();if(!loaded)return;backdrop.visible=false;}
       let floor=0;for(const l of levels)if(l.y<=p.y+0.2)floor=l.index;
+      if (link && levels[floor]!.floor.level === "B1") link.update(groups[floor]!, p.z);
       groups.forEach((g,i)=>{g.visible=i===floor;if(g.visible)crowds[i]?.update(dt,elapsed);});landingGroups.forEach(g=>g.visible=false);
       if(sunshine){
         const current=levels[floor]!;
@@ -768,6 +967,6 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       if(riding)landingGroups[floor+1]!.visible=true;
       flightGroups.forEach((g,i)=>g.visible=i===floor || i+1===floor);
     },
-    dispose(){unload();for(const g of physicalGeometry)g.dispose();for(const l of levels){l.floorG.dispose();l.ceilingG?.dispose();l.wallG.dispose();l.rails.forEach(g=>g.dispose());}bridges.forEach(g=>g.dispose());collisionMaterial.dispose();},
+    dispose(){unload();backdrop.removeFromParent();finishes.forEach(m=>m.dispose());for(const g of physicalGeometry)g.dispose();for(const l of levels){l.floorG.dispose();l.ceilingG?.dispose();l.wallG.dispose();l.rails.forEach(g=>g.dispose());}bridges.forEach(g=>g.dispose());collisionMaterial.dispose();},
   };
 }

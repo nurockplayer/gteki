@@ -378,6 +378,39 @@ def edge_clearance(grid, surf, pts):
     return round(best[0], 3), best[1], [{"zTop": excluded[s], "piece": [round(v, 2) for v in grid.segs[s][:4]]} for s in sorted(excluded)]
 
 
+def floor_profile(pts, surf):
+    """Recover grade breaks after XY simplification without widening a constrained walk.
+
+    A long flat run can inherit centimetres of ramp rise from the grid's next
+    vertex. Sample the same centreline at <= 25 mm and retain only bends needed
+    to track the millimetre-rounded survey within 1.5 mm. Subsequent clearance
+    and collision checks use the resulting polyline.
+    """
+    out = [pts[0]]
+    for a, b in zip(pts, pts[1:]):
+        n = max(1, math.ceil(math.dist(a[:2], b[:2]) / 0.025))
+        samples = [a]
+        for k in range(1, n):
+            x, y, z = (p + (q - p) * k / n for p, q in zip(a, b))
+            hit = surf.height_near(x, y, z, 0.1)
+            if not hit or hit[1] == "stairs":
+                raise ValueError(f"unverified walk profile at {x:.3f}, {y:.3f}")
+            samples.append([x, y, hit[0]])
+        samples.append(b)
+        pending = [(0, n)]
+        while pending:
+            i, j = pending.pop()
+            z = samples[i][2]
+            dz = (samples[j][2] - z) / (j - i)
+            err, k = max(((abs(samples[m][2] - (z + dz * (m - i))), m)
+                          for m in range(i + 1, j)), default=(0, i))
+            if err > 0.0015:
+                pending.extend(((k, j), (i, k)))
+            else:
+                out.append(samples[j])
+    return out
+
+
 def main():
     report_path = sys.argv[sys.argv.index("--report") + 1] if "--report" in sys.argv else None
     src = json.load(open(SRC))
@@ -410,7 +443,7 @@ def main():
             problems.append(f"edge {e['from']}->{e['to']}: missing node")
             continue
         path = grid.astar(a["cell"], b["cell"], allow_stairs=e.get("mode") != "walk",
-                          max_ratio=e.get("maxRatio", 1.5))
+                          max_ratio=e.get("maxRatio", 1.5), max_offset=e.get("maxOffsetM"))
         if path is None:
             problems.append(f"edge {e['from']}->{e['to']}: no walkable path on the PLATEAU grid")
             continue
@@ -418,6 +451,8 @@ def main():
             problems.append(f"edge {e['from']}->{e['to']}: path detour ratio {path['ratio']:.2f}")
         pts = [list(p) for p in grid.simplify(path["points"])]
         mode = e.get("mode") or ("stairs" if path["stairs"] else "walk")
+        if mode == "walk" and e.get("maxOffsetM") is not None:
+            pts = floor_profile(pts, surf)
         tol = STAIR_TOL if path["stairs"] else WALK_TOL
         fails = 0
         first_fail = None

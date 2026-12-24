@@ -1,30 +1,38 @@
-import { createRouter, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
+import { createRouter, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, nodeDisplayZ, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
 import type { Instruction, NoPathCause, PolylinePoint, RouteFailure, RouteProfile, RouteResult, Router } from "@gteki/navigation";
 import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
+import { Box3, Vector3 } from "three";
+import { centralStart, planSeibuWalk, seibuAnnex, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
+import { westStops } from "./centralWest.ts";
+import type { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
-import { OPENING_SHOTS } from "../explorer/followCamera.ts";
+import { R } from "../explorer/geometry.ts";
+import { configureOpeningShot, OPENING_SHOTS } from "../explorer/followCamera.ts";
 import { pixelRatioCap } from "../explorer/pixelRatio.ts";
 import { castAll } from "../explorer/raycast.ts";
 import { prepareRayTrees } from "../explorer/meshBvh.ts";
-import { avatarGlbUrl, avatarKind, catGait } from "../explorer/avatarSelection.ts";
+import { avatarGlbUrl, avatarKind, catGait, GINGER_CAT_GLB_URL } from "../explorer/avatarSelection.ts";
+import { catCameraEnabled } from "../explorer/catCameraWiring.ts";
 import { resolveStationLook } from "../explorer/station-look.ts";
 import { guideStops } from "../explorer/guideStops.ts";
 import { firstStopFor, guideKeyActionGuarded, instructionStartsM, jumpTarget, StepClock } from "../explorer/guideSteps.ts";
 import { DEFAULT_GUIDE_TIER, guidePaceSpans, guideTierSpeed, isGuideTier, nextGuideTier, paceReadout, polylineLengthM, type GuideTierId, type PaceSpan } from "../explorer/guidePace.ts";
 import { coverageText, initialLang, pick, strings, type Lang } from "../i18n.ts";
 import { HOURS_STALE_DAYS, hoursStale, printedHours } from "../hours.ts";
-import { openNow } from "../openNow.ts";
+import { loadHolidays, openNow } from "../openNow.ts";
 import { listStations, PRIVATE_BUILD, StationLoadError, type LoadedStation, type StationEntry } from "../registry.ts";
+import { farePassThroughView } from "./farePassThroughText.ts";
 import { noPathView } from "../noPath.ts";
 import { isUnlocatedShop, noRouteText, poiNoteText } from "./noRouteText.ts";
 import { unverifiedSources } from "./unverifiedSteps.ts";
+import { appendLevelChanges } from "./levelChanges.ts";
 import { categoriesIn } from "./categoryFilter.ts";
 import { barrierFreeResults } from "./barrierFree.ts";
 import { arrivalPrecision, merchantCardEl, merchantCardModel } from "./merchantCard.ts";
 import { stationClock } from "../stationClock.ts";
-import { assetDerivationPresentation, dataFileCredits, dataFileRowText, factsOnlyCredit, MODEL_CREDITS, overrideCredits, sourceCredit } from "../credits.ts";
+import { assetDerivationPresentation, dataFileCredits, dataFileRowText, factsOnlyCredit, GINGER_CAT_MODEL_CREDIT, MODEL_CREDITS, overrideCredits, sourceCredit } from "../credits.ts";
 import { creditEntries, creditLineFor, entryRightsLabels, groupLicenses } from "../creditLine.ts";
 import { applyAria, COMBO_CLOSED, comboboxKeys, inputAria, isImeKeydown, listboxRole, normalizeCombo, optionAria, type ComboState } from "./combobox.ts";
 import { nodeLabel, poiLabel } from "./labels.ts";
@@ -32,22 +40,166 @@ import { tenantAsOfNote, tenantCheckedDate, tenantDestinationTitle, tenantLabel,
 import { LiveRegion, freshnessReason, routeLiveMessage, searchLiveMessage, unknownLabel } from "./live.ts";
 import { MascotSlot, type MascotEvent } from "./mascot.ts";
 import { watchReducedMotion } from "./motion.ts";
-import { railDemoLink } from "./railTravel.ts";
+import { platformRide, railDemoLink } from "./railTravel.ts";
+import { matchingWalk, type StationWalk, WalkBook } from "./stationWalks.ts";
+import { journalLabel, openWalkJournal, walkMilestone } from "./walkJournal.ts";
 import { spawnHeading } from "./spawnHeading.ts";
 import { StationIdentityView } from "./identityCard.ts";
-import { RailRideDemo } from "./railRideDemo.ts";
+import type { RailRideDemo } from "./railRideDemo.ts";
+import type { SeibuWing } from "./seibuAnnex.ts";
+import type { AtlasGate, StoreAtlasPanel, TenantHit } from "./storeAtlasPanel.ts";
+import type { AtlasStore, AtlasText } from "../explorer/storeAtlas.ts";
+import type { LevelPlace, LevelPlaceKind, LevelRouteHint, StationLevelPanel } from "./stationLevelPanel.ts";
+import type { StationLevel } from "../explorer/stationLevels.ts";
+import { levelSectionY } from "../explorer/stationSection.ts";
+// Styles only (the entry button is on screen before the rail's code loads); the panel module itself loads on click.
+import "./stationLevelPanel.css";
+import { storeGateAccess, storeGateOptions } from "../explorer/storeGates.ts";
 import { shouldHandleGuideKey } from "./railKeyGuard.ts";
 import { Minimap } from "./minimap.ts";
+import { topStepInfo } from "./topStepInfo.ts";
 import { PanelFold } from "./panelFold.ts";
 import { InteractionPrompt } from "./interactionPrompt.ts";
 import { emptySuggestions, exampleQueries, pushRecent, readRecent, writeRecent } from "./emptySuggestions.ts";
 import { coldOpenPair, demoPair, markFirstRunDone, shouldShowFirstRun } from "./firstRun.ts";
-import { escalatorArrow, guideCardText } from "./guideCard.ts";
+import { countdownCard, escalatorArrow, guideCardText, type GuideCard } from "./guideCard.ts";
 import { escalatorEtaSuffix } from "./escalatorEta.ts";
 import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
+import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
+import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, LANDING_STATIONS, type LandingStation } from "./stationLinks.ts";
+import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
+import { approxArea, mountApproxArea } from "./searchPosition.ts";
+
+/** The open store floor directory (2026-12-15 JST); its modules load on the click that opens it. */
+type AtlasSession = {
+  /** Bumped on every open and close: a load that finishes after either is dropped. */
+  generation: number;
+  station: LoadedStation;
+  opener: HTMLElement | null;
+  initialStore?: string;
+  initialListing?: TenantHit;
+  /** A Central 2 trip paused at its destination while the visitor browses. */
+  parkedWalk?: Exit35Walk;
+  panel: StoreAtlasPanel | null;
+  view: ReturnType<typeof import("../explorer/storeAtlasView.ts").mountStoreAtlas> | null;
+  /** The loaded stores, as handed to the panel (empty until they arrive). */
+  stores: readonly AtlasStore[];
+  /** The selected store's mapped station exit, marked on its existing label; null when it has none. */
+  exitPoiId: string | null;
+  /** The open entrance card: its details and illustrative overlay, both loaded on its click. */
+  access: AtlasAccessSession | null;
+  /** The open (or opening) interior view; closing it disposes the renderer. */
+  interior: { close(): void } | null;
+};
+
+/** An isolated display floor has no connection to a station exit or a gate. Recheck even on a stale panel callback. */
+function onExhibit(a: AtlasSession, selection = a.panel?.selection): boolean {
+  if (!selection?.storeId || !selection.level) return false;
+  return a.stores.find(s => s.id === selection.storeId)?.floors.some(f => f.level === selection.level && f.exhibit === true) === true;
+}
+
+type AccessViewModule = typeof import("../explorer/storeAccessView.ts");
+type AtlasAccessSession = {
+  data: NonNullable<Awaited<ReturnType<typeof import("../explorer/storeAccess.ts").loadStoreAccess>>> | null;
+  mount: AccessViewModule["mountStoreAccess"] | null;
+  view: ReturnType<AccessViewModule["mountStoreAccess"]> | null;
+  door: number;
+  full: boolean;
+};
+
+/**
+ * The store (and floor, when one was picked) an explicit atlas handoff came from (2026-12-15 JST). It describes the
+ * destination only while that destination is still the handed-off POI of the same loaded station; the route itself
+ * always ends there: the store's mapped station exit (`exit`), or the ticket gate its official access page names
+ * (`gate`), never the store or its interior. A gate handoff is re-resolved by `storeId` through `storeGateAccess`
+ * on the station's public base bundle every time it is shown (2026-12-16 JST).
+ */
+type AtlasHandoff = { poiId: string; storeId: string; station: LoadedStation; store: AtlasText; level: string | null; kind: "exit" | "gate" };
+
+/**
+ * The phone layout for the level rail and its route handoff (2026-12-16 JST): the 720 px layout, or a short touch
+ * landscape (e.g. 844 x 390, the same query the sheet's CSS uses), where the folded planner leaves the route sheet
+ * only a sliver. A fine pointer above 720 px keeps the desktop planner and sheet.
+ */
+const compactPhone = (): boolean =>
+  typeof matchMedia === "function" && (matchMedia("(max-width: 720px)").matches || matchMedia("(pointer: coarse) and (max-height: 480px)").matches);
+
+/**
+ * The open station level rail (2026-12-16 JST): a view layer over the full overview, never a route or a move; only an
+ * explicit ここから / ここまで press hands a zoomed place to the planner (`useLevelPlace`). Its panel and the level
+ * data load on the click that opens it; a close, station change or mode change drops a stale load.
+ */
+type LevelsSession = {
+  /** Bumped on every open and close: a load or selection that lands after either is dropped. */
+  generation: number;
+  /** The live loaded station (identity only: a station change drops the session). */
+  station: LoadedStation;
+  /**
+   * The one bundle every level read uses (levels, highlight, places, connector, labels): the station's own parsed
+   * data (`baseBundle`), never a `?next=1` preview expansion layered over it; the plain bundle when nothing expanded.
+   * The router, search and full overview keep `station.bundle`.
+   */
+  bundle: StationBundle;
+  mod: typeof import("../explorer/stationLevels.ts") | null;
+  panel: StationLevelPanel | null;
+  /** The levels in the current language, highest first, as the panel lists them. */
+  levels: StationLevel[];
+  /** The selected level's highlight (at the close-up scale while a place is zoomed to); null while All floors is shown. */
+  mount: { bounds: import("three").Box3; dispose(): void; relabel?(lang: Lang): void } | null;
+  surveyEntry?: HTMLButtonElement;
+  surveyRequest?: object;
+  /** The POI labels on screen are the shown level's subset: leaving the level or the layer redraws them all. */
+  labelsFiltered: boolean;
+  /** The place zoomed to on the shown level (its label drawn as selected); null for the whole level. */
+  place: string | null;
+  /** The shown level's part of the explicit route (blue strokes, loaded on demand); dropped with the mount. */
+  ink: { dispose(): void } | null;
+  /** The explorer hides the full all-level route while a level is mounted (restored by the drop). */
+  routeHidden: boolean;
+  /** A route hint went to the panel and has not been cleared. */
+  hinted: boolean;
+};
+
+/**
+ * The level panel's place select lists only these POI categories (gates, platforms, exits, then lifts and toilets);
+ * a toilet is a reference area only, never a surveyed door or entry.
+ */
+const LEVEL_PLACE_KIND: Partial<Record<Poi["category"], LevelPlaceKind>> = { ticket_gate: "gate", platform: "platform", exit: "exit", elevator: "elevator", toilet: "toilet" };
+/** The only level places the planner may take as an endpoint (ここから / ここまで); never a lift or a toilet. */
+const LEVEL_ENDPOINT_CATEGORIES: ReadonlySet<Poi["category"]> = new Set<Poi["category"]>(["ticket_gate", "platform", "exit"]);
+/** Plan footprint (metres) and height of the box framed around a chosen place's connector. */
+const LEVEL_PLACE_FRAME_M = 22;
+const LEVEL_PLACE_FRAME_H_M = 4;
+
+/** The level rail's entry and failure text; the rail's own strings load with it. */
+const SURVEY_TITLE = { ja: "地下空間の3D断面 · 2023", en: "Underground survey · 2023" };
+const LEVELS_ENTRY = {
+  ja: { label: "階層", title: "駅の階層をひとつずつ表示", failed: "階層を開けませんでした" },
+  en: { label: "Levels", title: "Show the station one level at a time", failed: "Couldn't open the levels" },
+} as const;
+
+/** The Ikebukuro landing's boot card: the station and the gate it opens at (`c_g2`, JR Central 2 Gate). */
+const IKEBUKURO_BOOT = {
+  ja: { title: "池袋", sub: "中央2改札" },
+  en: { title: "Ikebukuro", sub: "Central 2 Gate" },
+} as const;
+
+/** The entry's glyph: two levels cut in section with an up/down shaft (the store button shows stacked plates). */
+function levelsIcon(): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.classList.add("levels-entry-icon");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", "M2.5 6.5h8M2.5 13.5h8M15 3.5v13M12.5 6 15 3.5 17.5 6M12.5 14 15 16.5 17.5 14");
+  svg.append(path);
+  return svg;
+}
 
 /** IANA time zone of the supported stations; routes are timed in it and waits name it. */
 const STATION_TIME_ZONE = "Asia/Tokyo";
@@ -66,6 +218,8 @@ interface State {
   destination: Poi | null;
   /** Set when the destination was picked through a store's brand directory (#419); routing still goes to the store. */
   destinationTenant: Tenant | null;
+  /** Set by the store atlas's route action; shown beside the destination only while it is that same exit. */
+  atlasHandoff: AtlasHandoff | null;
   profile: { stepFree: boolean; unpaidOnly: boolean; strictHours: boolean };
   route: RouteResult | RouteFailure | null;
   /** Which enabled option made the last `no_path` refuse (null = not a no_path). */
@@ -82,6 +236,11 @@ const GUIDE_TIER_KEY = "gteki.guideTier";
 
 function safeStorage(): Storage | null {
   try { return localStorage; } catch { return null; }
+}
+
+// Carry the stamp book through explorer URL rewrites when browser storage is unavailable.
+function rallyFragment(): string {
+  return /^#stamps=(?:(?:13|17)(?:,(?:13|17))?)?$/.test(location.hash) ? location.hash : "";
 }
 
 function readGuideTier(): GuideTierId {
@@ -116,14 +275,17 @@ const nearestModeledExits: Record<string, string> = {
 export class App {
   private readonly s: State = {
     lang: initialLang(), entries: [], entry: null, loaded: null, router: null, search: null,
-    origin: null, destination: null, destinationTenant: null, profile: { stepFree: false, unpaidOnly: false, strictHours: false },
+    origin: null, destination: null, destinationTenant: null, atlasHandoff: null, profile: { stepFree: false, unpaidOnly: false, strictHours: false },
     route: null, noPath: null, filter: null, openNow: false, polyline: [], instructions: [], activeInstruction: 0,
   };
   private explorer!: Explorer;
   private readonly editingSearch = { from: false, to: false };
   private panelFold!: PanelFold;
   private readonly identityView = new StationIdentityView();
+  private book: WalkBook | null = null;
   private railRide: RailRideDemo | null = null;
+  /** The ride scene's code loads on the click that starts it, never with the cold open. */
+  private railRideLoading = false;
   private readonly ui = {
     stationSelect: el("select", "station-select"),
     banner: el("div", "banner"),
@@ -131,6 +293,7 @@ export class App {
     toInput: el("input", "field-input"),
     fromNote: el("p", "field-note"),
     toNote: el("p", "field-note"),
+    toAtlas: el("p", "field-note atlas-handoff"),
     fromResults: el("div", "results"),
     toResults: el("div", "results"),
     fields: el("div", "fields"),
@@ -158,6 +321,9 @@ export class App {
     greyboxLegend: el("div", "greybox-legend"),
     panel: el("section", "panel"),
     panelEntry: el("button", "panel-entry"),
+    centralBack: el("button", "central-back"),
+    atlasEntry: el("button", "store-atlas-open store-atlas-entry"),
+    levelsEntry: el("button", "station-levels-entry"),
     more: el("button", "ghost more", "⋯"),
     live: new LiveRegion(() => this.t),
     mascot: new MascotSlot(() => this.t, (text) => this.ui.live.announce(text)),
@@ -167,11 +333,32 @@ export class App {
   /** Pending and failed directories stay null so a focus never starts a retry loop. */
   private readonly directories = new Map<string, { bundle: StationBundle; search: SearchIndex } | null>();
   private panelExpanded = false;
+  private atlas: AtlasSession | null = null;
+  private atlasGeneration = 0;
+  private levels: LevelsSession | null = null;
+  private levelsGeneration = 0;
+  /**
+   * The level handoff's own "choose the other end" prompt while it is still the toast on screen, with the end it asks
+   * for (2026-12-16 JST). Any later toast takes its place; reopening the levels or filling that end retires it.
+   */
+  private levelHint: { text: string; missing: "from" | "to" } | null = null;
+  /**
+   * The cold-open sample origin, by reference, while it is still the planner's untouched origin. It is not where the
+   * visitor is: the store atlas route handoff drops it and asks for a starting point. Any origin the visitor picks,
+   * the same POI included, is a new object and is kept.
+   */
+  private coldOpenSampleOrigin: Origin | null = null;
+  /** The cold-open sample destination while it is still untouched; any explicit destination pick clears it. */
+  private coldOpenSampleDestination: Poi | null = null;
   private coldOpen = false;
+  /** Which landing this page opened on; Shinjuku owns the poster, Exit 1 street and guide. */
+  private coldStation: LandingStation | null = null;
+  private shopRowApproach: Omit<Instruction, "text"> | undefined;
   private seibuGuide = false;
+  private exitGuide?: typeof Exit35Walk;
+  private exitWalk: Exit35Walk | null = null;
   private bootValue = 0;
   private bootWalkAt: number | null = null;
-  private warmExitDescentOnBoot = false;
   private bootFrames = new FrameReadiness();
   /** When the last IME composition ended anywhere on the page; the guide keys ignore its confirming keys. */
   private compositionEndMs = -Infinity;
@@ -182,6 +369,7 @@ export class App {
   }
 
   dispose(): void {
+    this.closeLevels({ focus: false, reframe: false });
     this.ui.minimap.dispose();
   }
 
@@ -191,26 +379,39 @@ export class App {
 
   async start(): Promise<void> {
     const params = new URLSearchParams(location.search);
-    this.coldOpen = params.get("open") !== "search" && !params.has("from") && !params.has("to") && (params.get("station") ?? "shinjuku") === "shinjuku";
+    const previewNext = params.get("next") === "1";
+    const freshOpening = params.get("open") !== "search" && !params.has("from") && !params.has("to");
+    this.coldStation = landingFor(params);
+    this.coldOpen = this.coldStation !== null;
     if (this.coldOpen) this.panelFold.fold();
-    this.layout();
+    this.layout(previewNext);
     const look = resolveStationLook(params);
     this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, {
       onMode: (mode) => this.onMode(mode),
+      onWalkPosition: (x, y, z) => {
+        this.exitWalk?.update();
+        const show = this.crossing?.near({ x, y, z }) ?? false;
+        if (this.toRally.hidden === show) this.toRally.hidden = !show;
+      },
       onWalkStart: () => {
+        this.ui.centralBack.hidden = true;
+        if (this.coldOpen && this.root.querySelector(".exit35-entry")) this.beginExitWalk(false);
         this.ui.hint.hidden = false;
         this.panelFold.fold(true);
       },
       onInteraction: (state) => this.interactionPrompt.render(state),
       onGreyboxLegend: (visible) => { this.ui.greyboxLegend.hidden = !visible; },
-      onGuideProgress: (p) => this.onGuideProgress(p),
+      onGuideProgress: (p) => this.exitWalk ? this.exitWalk.update(p.done) : this.onGuideProgress(p),
       onGuideStop: (index) => this.onGuideStop(index),
       onPoiClick: (id) => {
+        // The store directory owns the overview while open: a label click never changes the planner behind it.
+        if (this.atlas) return;
         const poi = this.s.loaded?.bundle.pois.find((p) => p.id === id);
         if (poi) this.setDestination(poi);
       },
-    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), maxPixelRatio: pixelRatioCap(params), previewNext: params.get("next") === "1", look });
-    this.explorer.coldOpenStreet = this.coldOpen;
+    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext, look });
+    // Both landings are indoors. Wait for the boot card to lift independently of the street backdrop.
+    this.explorer.presentationDeferred = this.coldOpen;
     // A hidden or back-forward-cached page gives its WebGL memory back; a restored one reloads (#1392).
     addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
     addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
@@ -220,18 +421,61 @@ export class App {
     this.explorer.setPanel(this.ui.panel);
     this.explorer.setMinimap(this.ui.minimap.el);
     this.explorer.setLegend(this.ui.greyboxLegend);
-    if (typeof ResizeObserver !== "undefined") {
-      new ResizeObserver(() => this.root.style.setProperty("--hud-height", `${this.ui.hud.offsetHeight}px`)).observe(this.ui.hud);
-    }
-    const updateTopbarBottom = () => this.root.style.setProperty("--topbar-bottom", `${Math.round(this.ui.topbar.getBoundingClientRect().bottom)}px`);
+    const updateHudHeight = () => this.root.style.setProperty("--hud-height", `${this.ui.hud.offsetHeight}px`);
+    // The open planner's measured bottom: on a desktop the route sheet below it ends there, so the two never overlap
+    // and the sheet's time and actions stay reachable. A folded (hidden) planner clears it.
+    const updatePanelBottom = () => {
+      const r = this.ui.panel.getBoundingClientRect();
+      if (r.height > 0) this.root.style.setProperty("--panel-bottom", `${Math.ceil(r.bottom - this.root.getBoundingClientRect().top)}px`);
+      else this.root.style.removeProperty("--panel-bottom");
+    };
+    // The planner hangs from the top bar: it moves, without resizing, when the bar does.
+    const updateTopbarBottom = () => {
+      this.root.style.setProperty("--topbar-bottom", `${Math.round(this.ui.topbar.getBoundingClientRect().bottom)}px`);
+      updatePanelBottom();
+    };
     updateTopbarBottom();
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(updateTopbarBottom).observe(this.ui.topbar);
     window.addEventListener("resize", updateTopbarBottom);
     const brand = this.ui.topbar.querySelector(".brand")!;
     const updateBrandRight = () => this.root.style.setProperty("--brand-right", `${Math.ceil(brand.getBoundingClientRect().right)}px`);
     updateBrandRight();
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(updateBrandRight).observe(brand);
     window.addEventListener("resize", updateBrandRight);
+    // The overview's store floors button sits just right of the folded Search button, whatever its label width; its
+    // height (--entry-h) is the entry row a folded short-landscape sheet stops under (styles.css).
+    const updateEntryRight = () => {
+      const r = this.ui.panelEntry.getBoundingClientRect();
+      if (r.width > 0) this.root.style.setProperty("--panel-entry-right", `${Math.ceil(r.right - this.root.getBoundingClientRect().left)}px`);
+      if (r.height > 0) this.root.style.setProperty("--entry-h", `${Math.ceil(r.height)}px`);
+    };
+    window.addEventListener("resize", updateEntryRight);
+    // The levels button follows the store floors button the same way (its label width differs by language). That
+    // button moves without resizing when the planner folds or opens, so the planner's own size changes re-measure too.
+    const updateAtlasEntryRight = () => {
+      const r = this.ui.atlasEntry.getBoundingClientRect();
+      if (r.width > 0) this.root.style.setProperty("--atlas-entry-right", `${Math.ceil(r.right - this.root.getBoundingClientRect().left)}px`);
+    };
+    if (typeof ResizeObserver !== "undefined") {
+      // CSS offsets can reflow siblings during the initial WebKit resize.
+      // Commit them once, in dependency order, outside observer delivery.
+      let pending = false;
+      const sizes = new ResizeObserver(() => {
+        if (pending) return;
+        pending = true;
+        requestAnimationFrame(() => {
+          pending = false;
+          updateHudHeight();
+          updateTopbarBottom();
+          updateBrandRight();
+          updateEntryRight();
+          updateAtlasEntryRight();
+          // The expanded header moves the phone planner without resizing
+          // it. Fit the map to the final gap above the route sheet.
+          this.explorer.refitOverview();
+        });
+      });
+      for (const el of [this.ui.hud, this.ui.panel, this.ui.topbar, brand, this.ui.panelEntry, this.ui.atlasEntry]) sizes.observe(el);
+    }
+    window.addEventListener("resize", updateAtlasEntryRight);
     // On a phone the open route sheet is a bottom occluder of the same kind (#385).
     this.explorer.setSheet(this.ui.sheet);
     this.explorer.setGuideTier(readGuideTier());
@@ -248,53 +492,105 @@ export class App {
       matchMedia("(max-width: 600px)").addEventListener("change", () => this.renderStationSelect());
       matchMedia("(max-width: 720px)").addEventListener("change", () => this.positionSearchFilters());
     }
-    const wanted = params.get("station") ?? (this.coldOpen ? "shinjuku" : null);
+    const wanted = params.get("station") ?? this.coldStation;
     const entry = this.s.entries.find((e) => e.key === wanted) ?? this.s.entries.find((e) => !e.synthetic) ?? this.s.entries[0]!;
     const from = params.get("from");
     const to = params.get("to");
     const jump = params.get("jump");
-    const arrival = wanted === "ikebukuro" && from === null && to === null &&
-      (jump === "central" || (jump === "sunshine" && this.explorer.previewNext)) ? jump : undefined;
-    await this.openStation(entry, from, to, false, arrival);
+    // A bare Ikebukuro landing (no jump, no open) arrives at Central 2 exactly like `jump=central`.
+    const arrival = crossingRequest(params) && wanted === entry.key ? "rally" : this.coldStation === "ikebukuro" ? "central"
+      : wanted === "ikebukuro" && from === null && to === null &&
+        (jump === "central" || (jump === "sunshine" && this.explorer.previewNext)) ? jump : undefined;
+    const survey = previewNext && (entry.key === "shinjuku" || entry.key === "ikebukuro") && params.get("open") === "search" && jump === "section" && !from && !to;
+    await this.openStation(entry, from, to, false, arrival, freshOpening && !arrival);
+    if (survey && this.s.loaded?.key === entry.key && this.explorer.currentMode === "overview") this.toggleLevels(true);
   }
 
   // ---- Layout ----------------------------------------------------------------------
 
-  private layout(): void {
+  private layout(previewNext = false): void {
+    this.book = previewNext ? new WalkBook(safeStorage()) : null;
     this.root.innerHTML = "";
     this.root.className = "app";
     this.root.dataset.mode = "overview";
     const viewport = el("div", "viewport");
     const top = this.ui.topbar;
     const brand = el("div", "brand");
-    brand.append(el("span", "logo", "GTEki"), el("span", "tagline", this.t.tagline));
+    const home = el("a", "logo", "GTEki");
+    home.href = "./";
+    brand.append(home, el("span", "tagline", this.t.tagline));
     if (PRIVATE_BUILD) {
       const badge = el("span", "private-badge", "PRIVATE");
       badge.title = "非公開ビルド（OD-35）";
       brand.append(badge);
     }
-    this.ui.stationSelect.setAttribute("aria-label", this.t.station);
     this.ui.stationSelect.addEventListener("change", () => {
       const entry = this.s.entries.find((e) => e.key === this.ui.stationSelect.value);
-      if (entry) { this.dismissColdOpen(); void this.openStation(entry); }
+      if (entry) { topMore.open = false; this.dismissColdOpen(); void this.openStation(entry); }
     });
+    // Each landing is a full page load: the same clean start as a fresh visit, and Back returns to the last one.
+    const switcher = el("nav", "station-switch");
+    for (const key of LANDING_STATIONS) {
+      const link = el("a", "station-switch-link");
+      link.dataset.station = key;
+      const line = el("span", "station-switch-line");
+      line.setAttribute("aria-hidden", "true");
+      link.append(line, el("span", "station-switch-name"));
+      switcher.append(link);
+    }
+    const layer = el("a", "layer-preview");
+    const knob = el("span", "layer-preview-state");
+    knob.setAttribute("aria-hidden", "true");
+    // Name, separator and tag: one line on wide screens, two short lines on phones (the separator hides).
+    const layerLabel = el("span", "layer-preview-label");
+    layerLabel.append(el("span", "layer-preview-name"), el("span", "layer-preview-sep"), el("span", "layer-preview-tag"));
+    layer.append(hudIcon("layers"), layerLabel, knob);
     this.ui.langBtn.addEventListener("click", () => {
       this.s.lang = this.s.lang === "ja" ? "en" : "ja";
+      const url = new URL(location.href);
+      url.searchParams.set("lang", this.s.lang);
+      history.replaceState(history.state, "", url);
       this.renderStationSelect();
       this.ui.minimap.setLang(this.s.lang);
       this.layoutText();
       this.interactionPrompt.refresh();
-      this.refreshAll();
+      // The level panel relabels first, so the refresh below redraws the POI labels once, for the level still shown.
+      this.relabelLevels();
+      this.refreshAll(true);
       this.renderHud();
+      const atlas = this.atlas;
+      atlas?.panel?.setLang(this.s.lang);
+      if (atlas) {
+        // Language-bound parts are rebuilt: the interior closes, the door overlay is remade in the new language.
+        atlas.interior?.close();
+        if (atlas.access?.view) this.showAtlasDoor(atlas, atlas.access.door, atlas.access.full);
+      }
     });
     this.ui.coverageBtn.addEventListener("click", () => this.openCoverage());
     this.ui.railBtn.hidden = true;
-    this.ui.railBtn.addEventListener("click", () => this.startRailRide());
+    this.ui.railBtn.addEventListener("click", () => void this.startRailRide());
     const actions = el("div", "top-actions");
     const topMore = el("details", "top-more");
     topMore.append(el("summary", "top-more-button", "…"));
     const menuItems = el("div", "top-more-items");
-    menuItems.append(el("nav", "landmark-picker"), this.ui.feedbackBtn);
+    const allStations = el("label", "top-more-station");
+    allStations.append(el("span", "top-more-station-label"), this.ui.stationSelect);
+    const journalLink = () => {
+      const button = el("button", "journal-link");
+      button.setAttribute("aria-haspopup", "dialog");
+      button.setAttribute("aria-keyshortcuts", "J");
+      button.onclick = () => { topMore.open = false; this.openJournal(); };
+      return button;
+    };
+    menuItems.append(el("nav", "landmark-picker"), allStations);
+    // The rally is offered only to a visit that came from it; home and station links stay in the Explorer.
+    if (hasGameContext(new URLSearchParams(location.search), location.hash)) {
+      const play = el("a", "jy-play");
+      play.href = "./";
+      menuItems.append(play);
+    }
+    if (this.book) menuItems.append(journalLink());
+    menuItems.append(this.ui.feedbackBtn);
     topMore.append(menuItems);
     this.ui.feedbackBtn.addEventListener("click", () => {
       topMore.open = false;
@@ -308,12 +604,17 @@ export class App {
     };
     this.root.addEventListener("transitionend", syncTop);
     this.syncTopMenu = syncTop;
-    top.append(brand, this.ui.stationSelect, actions);
+    top.append(brand, switcher, layer, actions);
 
     const panel = this.ui.panel;
     this.ui.more.addEventListener("click", () => { this.panelExpanded = !this.panelExpanded; this.updatePanelCollapse(); });
     const fromRow = this.field("from", this.ui.fromInput, this.ui.fromResults, this.ui.fromNote);
     const toRow = this.field("to", this.ui.toInput, this.ui.toResults, this.ui.toNote);
+    // The store floor an atlas handoff came from, under the exit it routes to (see renderAtlasHandoff).
+    this.ui.toAtlas.id = "gteki-to-atlas";
+    this.ui.toAtlas.hidden = true;
+    this.ui.toInput.setAttribute("aria-describedby", `${this.ui.toNote.id} ${this.ui.toAtlas.id}`);
+    toRow.append(this.ui.toAtlas);
     const swap = el("button", "swap", "⇅");
     swap.title = this.t.swap;
     swap.setAttribute("aria-label", this.t.swap);
@@ -339,6 +640,10 @@ export class App {
       this.s.openNow = this.ui.openNowFilter.checked;
       this.closeResults("to");
       this.closeResults("from");
+      // The holiday table loads on first use; a list opened before it arrives is redrawn with the real states.
+      if (this.s.openNow) void loadHolidays().then(() => {
+        for (const which of ["to", "from"] as const) if (this.s.openNow && this.combo[which].open) this.renderResults(which);
+      }).catch(() => {});
     });
     const openNowLabel = el("label");
     openNowLabel.append(this.ui.openNowFilter, this.ui.openNowLabel);
@@ -364,19 +669,94 @@ export class App {
     panel.append(this.identityView.overview, this.ui.banner, fields, filterRow, this.ui.firstRun, this.ui.spawnChips, this.ui.profile, this.ui.more);
 
     const cold = el("div", "cold-open");
+    cold.setAttribute("role", "group");
+    if (this.coldStation) cold.dataset.station = this.coldStation;
     const title = el("div", "cold-open-title");
-    const guide = el("button", "primary");
-    const search = el("button", "cold-open-search");
-    cold.append(title, guide, search);
+    title.id = "cold-open-title";
+    cold.setAttribute("aria-labelledby", title.id);
+    const action = (cls: string, icon: HudIcon) => {
+      const button = el("button", cls);
+      button.type = "button";
+      button.append(hudIcon(icon), el("span", "hud-label"));
+      return button;
+    };
+    // Search & route leads at both stations; the map and the guide follow as two shorter actions. DOM order is
+    // display order, so Tab reads the dock as it looks. Ikebukuro has no first-visit route: map and planner only.
+    const guide = action("primary", "walk");
+    guide.hidden = this.coldStation === "ikebukuro";
+    const overview = action("cold-open-overview", "overview");
+    const search = action("cold-open-search", "search");
+    const atlasOpen = action("store-atlas-open", "floors");
+    const coldActions = el("div", "cold-open-actions");
+    const coldHint = el("div", "cold-open-hint");
+    coldHint.setAttribute("aria-hidden", "true");
+    coldActions.append(overview, guide, atlasOpen);
+    if (this.book) {
+      const heading = el("div", "walk-heading");
+      heading.append(title, journalLink());
+      cold.append(heading);
+    } else cold.append(title);
+    if (previewNext && this.coldStation === "ikebukuro" && !PRIVATE_BUILD) {
+      const entry = el("div", "exit35-entry");
+      const auto = el("button", "exit35-auto"), free = el("button", "exit35-free");
+      auto.onclick = () => this.beginExitWalk(true);
+      free.onclick = () => this.beginExitWalk(false);
+      entry.append(auto, free);
+      const trips = el("button", "central-open");
+      trips.type = "button";
+      trips.onclick = () => void this.openCentralPicker(trips);
+      const secondary = el("div", "central-choices");
+      // A visitor searching for a gate can still reach its approach walk.
+      // A search-only result must never become a route to a guessed gate.
+      const back = this.ui.centralBack;
+      back.type = "button";
+      back.hidden = true;
+      fields.before(back);
+      back.onclick = () => { this.directoryFromSearch(); };
+      secondary.append(trips, search);
+      cold.append(entry, secondary);
+    }
+    if (!search.parentElement) cold.append(search);
+    cold.append(coldActions, coldHint);
     cold.hidden = true;
     this.root.classList.toggle("cold-opening", this.coldOpen);
     guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
-    search.addEventListener("click", () => { this.dismissColdOpen(); this.panelFold.open(true); });
-    this.ui.panelEntry.addEventListener("click", () => this.dismissColdOpen());
+    overview.addEventListener("click", () => {
+      // Phone and desktop alike: the full map owns the screen, so fold the planner and close the route sheet.
+      // Frame while cold open is active so the overview mode callback keeps the planner folded.
+      this.panelFold.fold();
+      this.ui.sheet.classList.remove("open");
+      this.explorer.frameAll();
+      this.dismissColdOpen();
+    });
+    search.addEventListener("click", () => {
+      this.ui.centralBack.hidden = !(this.coldOpen && this.ui.centralBack.isConnected && this.atCentralLanding());
+      this.dismissColdOpen();
+      this.panelFold.open(true);
+    });
+    atlasOpen.addEventListener("click", () => this.openAtlas(atlasOpen));
+    this.ui.atlasEntry.type = "button";
+    this.ui.atlasEntry.append(hudIcon("floors"), el("span", "hud-label"));
+    this.ui.atlasEntry.addEventListener("click", () => this.openAtlas(this.ui.atlasEntry));
+    // Station levels: a toggle on the overview only (CSS shows it there); nothing opens it on its own.
+    this.ui.levelsEntry.type = "button";
+    this.ui.levelsEntry.setAttribute("aria-expanded", "false");
+    this.ui.levelsEntry.append(levelsIcon(), el("span", "hud-label"));
+    this.ui.levelsEntry.addEventListener("click", () => this.toggleLevels());
+    // The planner (opened by PanelFold on this click) never stands over the level panel: search closes it.
+    this.ui.panelEntry.addEventListener("click", () => { this.dismissColdOpen(); this.closeLevels({ focus: false }); });
     this.root.append(cold);
     this.ui.hint.setAttribute("role", "note");
     this.ui.greyboxLegend.hidden = true;
-    this.root.append(viewport, top, panel, this.ui.panelEntry, this.ui.sheet, this.ui.hud, this.ui.minimap.el, this.ui.toast, this.identityView.card, this.ui.live.el, this.ui.coverage, this.ui.hint, this.ui.credit, this.ui.greyboxLegend);
+    this.root.append(viewport, top, panel, this.ui.panelEntry, this.ui.atlasEntry, this.ui.levelsEntry, this.ui.sheet, this.ui.hud, this.ui.minimap.el, this.ui.toast, this.identityView.card, this.ui.live.el, this.ui.coverage, this.ui.hint, this.ui.credit, this.ui.greyboxLegend);
+    // The first-paint poster belongs to a landing only: any other view hides one the page may have painted, so it
+    // never stays over (or takes focus from) the Explorer.
+    if (!this.coldOpen) {
+      const stale = document.getElementById("cold-open-poster");
+      if (stale) stale.hidden = true;
+    }
+    // Both landings (Shinjuku gate 1, Ikebukuro Central 2) keep one boot card up until the walk settles: the page's
+    // first-paint poster when it painted one, else a card of the same shape. Never both.
     if (this.coldOpen) {
       const poster = document.documentElement.dataset.coldOpen === "1" ? document.getElementById("cold-open-poster") : null;
       const boot = poster ?? el("div", "boot-card");
@@ -392,14 +772,11 @@ export class App {
       this.root.append(boot);
       this.setBootStage("start");
       let previous = 0;
-      const frame = async (now: number) => {
+      const frame = (now: number) => {
         if (boot.hidden || boot.classList.contains("lifting")) return;
         const phase = this.explorer?.phase;
         if (phase === "graph" || phase === "scene" || phase === "composer" || phase === "ready") this.setBootStage(phase);
         if (this.bootWalkAt !== null && previous && this.bootFrames.push(now - previous, now - this.bootWalkAt)) {
-          // Shader setup can block input on software WebGL. Keep the poster up until it finishes.
-          if (this.warmExitDescentOnBoot) await this.explorer.warmExitDescent();
-          if (boot.hidden) return;
           performance.mark("boot-lift");
           this.setBootStage("settled");
           boot.classList.add("lifting");
@@ -430,28 +807,72 @@ export class App {
     track.querySelector<HTMLElement>(".boot-fill")!.style.width = `${this.bootValue * 100}%`;
   }
 
+  /** Lift, failure and dismissal alike: the boot card (or the adopted first-paint poster) goes and never returns. */
   private removeBootCard(): void {
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
     if (boot) boot.hidden = true;
+    const poster = document.getElementById("cold-open-poster");
+    if (poster) poster.hidden = true;
+  }
+
+  /** A landing's boot card still on screen (not yet lifted or removed). */
+  private bootCardUp(): boolean {
+    const boot = this.root.querySelector<HTMLElement>(".boot-card");
+    return Boolean(boot && !boot.hidden);
   }
 
   private layoutText(): void {
     const t = this.t;
+    const book = this.book;
+    if (book) this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, book); });
     this.ui.greyboxLegend.textContent = t.greyboxLegend;
     this.root.querySelector<HTMLElement>(".tagline")!.textContent = t.tagline;
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
     if (boot) {
-      boot.querySelector<HTMLElement>(".boot-title")!.textContent = t.boot.title;
-      boot.querySelector<HTMLElement>(".boot-sub")!.textContent = t.boot.sub;
-      boot.querySelector<HTMLElement>(".boot-status")!.textContent = t.loading;
-      boot.querySelector<HTMLElement>(".boot-track")!.setAttribute("aria-label", t.loading);
+      // Each landing names the place it opens at; Ikebukuro's comes from IKEBUKURO_BOOT, not the Shinjuku strings.
+      const place = this.coldStation === "ikebukuro" ? IKEBUKURO_BOOT[this.s.lang] : t.boot;
+      const title = boot.querySelector<HTMLElement>(".boot-title");
+      if (title) title.textContent = place.title;
+      const sub = boot.querySelector<HTMLElement>(".boot-sub");
+      if (sub) sub.textContent = place.sub;
+      const status = boot.querySelector<HTMLElement>(".boot-status");
+      if (status) status.textContent = t.loading;
+      boot.querySelector<HTMLElement>(".boot-track")?.setAttribute("aria-label", t.loading);
+    }
+    this.setGameLinks();
+    this.updateCrossingLink();
+    for (const link of this.root.querySelectorAll(".jy-play")) {
+      link.textContent = this.s.lang === "ja" ? "山手線　駅スタンプの旅 →" : "Yamanote · Stamp Rally →";
     }
     const cold = this.root.querySelector<HTMLElement>(".cold-open");
     if (cold) {
-      cold.querySelector<HTMLElement>(".cold-open-title")!.textContent = t.coldOpen.title;
-      cold.querySelector<HTMLElement>(".primary")!.textContent = t.coldOpen.guide;
-      cold.querySelector<HTMLElement>(".cold-open-search")!.textContent = t.coldOpen.search;
+      cold.querySelector<HTMLElement>(".cold-open-title")!.textContent = this.coldStation === "ikebukuro" ? t.coldOpen.titleIkebukuro : t.coldOpen.title;
+      const entry = cold.querySelector(".exit35-entry");
+      if (entry) {
+        const ja = this.s.lang === "ja";
+        cold.querySelector(".cold-open-title")!.textContent = ja ? "B1 · JR 中央2改札外" : "B1 · Outside JR Central 2";
+        cold.querySelector(".central-open")!.textContent = ja ? "電車・お店・出口" : "Trains · Shops · Exits";
+        this.ui.centralBack.textContent = "← " + cold.querySelector(".central-open")!.textContent;
+        entry.querySelector(".exit35-auto")!.textContent = ja ? "35番出口へ案内 →" : "Guide to Exit 35 →";
+        entry.querySelector(".exit35-free")!.textContent = ja ? "自由に歩く" : "Walk freely";
+      }
+      // Short screens show the short copy (CSS, from data-short); the full text stays the text and the name.
+      for (const [selector, text, short] of [
+        [".primary", t.coldOpen.guide, t.coldOpen.guideShort],
+        [".cold-open-overview", t.coldOpen.overview, t.coldOpen.overviewShort],
+        [".cold-open-search", t.coldOpen.search, t.coldOpen.searchShort],
+        [".store-atlas-open", t.storeAtlas.open, t.storeAtlas.openShort],
+      ] as const) {
+        const button = cold.querySelector<HTMLElement>(selector)!;
+        const label = button.querySelector<HTMLElement>(".hud-label")!;
+        label.textContent = text;
+        label.dataset.short = short;
+        button.setAttribute("aria-label", text);
+      }
+      cold.querySelector<HTMLElement>(".cold-open-hint")!.textContent = matchMedia("(pointer: coarse)").matches ? t.coldOpen.hintTouch : t.coldOpen.hintKeys;
     }
+    this.ui.stationSelect.setAttribute("aria-label", t.stationSwitch.all);
+    this.root.querySelector<HTMLElement>(".top-more-station-label")!.textContent = t.stationSwitch.all;
     document.documentElement.lang = this.s.lang;
     const picker = this.root.querySelector<HTMLElement>(".landmark-picker")!;
     picker.setAttribute("aria-label", t.landmarkPicker.title);
@@ -465,7 +886,7 @@ export class App {
     }
     for (const [label, query] of places) {
       const link = el("a", undefined, label);
-      link.href = `?${query}&lang=${this.s.lang}`;
+      link.href = `?${query}&lang=${this.s.lang}${rallyFragment()}`;
       picker.append(link);
     }
     this.ui.langBtn.textContent = t.language;
@@ -473,6 +894,13 @@ export class App {
     this.ui.langBtn.dataset.short = this.s.lang === "ja" ? "EN" : "日本語";
     this.ui.coverageBtn.textContent = t.coverage;
     this.ui.panelEntry.textContent = t.searchEntry;
+    this.ui.atlasEntry.querySelector<HTMLElement>(".hud-label")!.textContent = t.storeAtlas.open;
+    this.ui.atlasEntry.setAttribute("aria-label", t.storeAtlas.open);
+    const levelsEntry = LEVELS_ENTRY[this.s.lang];
+    this.ui.levelsEntry.querySelector<HTMLElement>(".hud-label")!.textContent = levelsEntry.label;
+    this.ui.levelsEntry.title = levelsEntry.title;
+    // The narrowest phones show the glyph only; the name stays the accessible label.
+    this.ui.levelsEntry.setAttribute("aria-label", levelsEntry.label);
     this.ui.railBtn.textContent = this.s.lang === "ja" ? "電車に乗る（デモ・未調査）" : "Ride train (demo, not surveyed)";
     this.ui.railBtn.title = this.s.lang === "ja" ? "埼京線 乗車デモ（仮設ホーム）" : "JR Saikyo ride demo (temporary platform)";
     this.ui.more.setAttribute("aria-label", t.options);
@@ -521,7 +949,7 @@ export class App {
       else this.setCombo(which, out);
     });
     input.addEventListener("blur", () => setTimeout(() => this.closeResults(which), 160));
-    // A picked search-only POI keeps its note beside the field (the input holds only the searchable name).
+    // Keep endpoint limits beside the field so the input still holds its searchable label.
     note.id = `gteki-${which}-note`;
     note.hidden = true;
     input.setAttribute("aria-describedby", note.id);
@@ -530,6 +958,44 @@ export class App {
   }
 
   // ---- Station ---------------------------------------------------------------------
+
+  private setGameLinks() {
+    const play = this.ui.stationSelect.value === "ikebukuro" ? "ikebukuro" : "shinjuku";
+    const lang = new URLSearchParams(location.search).get("returnLang") === "zh" ? "zh" : this.s.lang;
+    for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.jy-play")) {
+      a.href = "./?" + new URLSearchParams({ play, lang }) + rallyFragment();
+    }
+    for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.logo")) a.href = homeHref(this.s.lang) + rallyFragment();
+    this.renderStationSwitch();
+  }
+
+  /** The station switch and the preview layer: both are landings, so language, preview and stamps carry over. */
+  private renderStationSwitch(): void {
+    const t = this.t;
+    const nav = this.root.querySelector<HTMLElement>(".station-switch");
+    const layer = this.root.querySelector<HTMLAnchorElement>(".layer-preview");
+    if (!nav || !layer) return;
+    const preview = new URLSearchParams(location.search).get("next") === "1";
+    const current = this.s.entry?.key ?? this.coldStation;
+    const hash = rallyFragment();
+    nav.setAttribute("aria-label", t.stationSwitch.label);
+    for (const link of nav.querySelectorAll<HTMLAnchorElement>(".station-switch-link")) {
+      const key = link.dataset.station as LandingStation;
+      link.href = landingHref(key, this.s.lang, preview, hash);
+      link.querySelector<HTMLElement>(".station-switch-name")!.textContent = t.stationSwitch[key];
+      if (key === current) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    // The preview's JR and store floors are never verified: the control always says so, on and off.
+    layer.hidden = !isLandingStation(current);
+    if (isLandingStation(current)) layer.href = landingHref(current, this.s.lang, !preview, hash);
+    layer.dataset.on = preview ? "1" : "0";
+    layer.querySelector<HTMLElement>(".layer-preview-name")!.textContent = t.layerPreview.name;
+    layer.querySelector<HTMLElement>(".layer-preview-sep")!.textContent = t.layerPreview.sep;
+    layer.querySelector<HTMLElement>(".layer-preview-tag")!.textContent = t.layerPreview.tag;
+    // The name never depends on how the label wraps: always the whole label, plus the way back when on.
+    layer.setAttribute("aria-label", preview ? `${t.layerPreview.label} — ${t.layerPreview.leave}` : t.layerPreview.label);
+  }
 
   private renderStationSelect(): void {
     const selected = this.ui.stationSelect.value;
@@ -551,30 +1017,53 @@ export class App {
   private openGeneration = 0;
   /** True only once the selected station's data and scene are both current; endpoint controls wait for it. */
   private stationReady = false;
+  private crossing: ReturnType<typeof stationCrossing> = null;
+  private readonly toRally = el("a", "jy-crossing");
 
-  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine"): Promise<void> {
+  private updateCrossingLink(): void {
+    const key = this.s.entry?.key;
+    if (!isLandingStation(key)) return;
+    const lang = new URLSearchParams(location.search).get("returnLang") === "zh" ? "zh" : this.s.lang;
+    this.toRally.href = "./?" + new URLSearchParams({ play: key, lang, entry: "gate" }) + rallyFragment();
+    this.toRally.textContent = lang === "zh" ? "山手線 · 走回月台 →"
+      : lang === "ja" ? "山手線 · ホームへ歩く →" : "Walk to Yamanote →";
+  }
+  /** #463: one optional approximate-area figure per endpoint note, keyed to the station load, the record and the language. */
+  private approxAreas = new Map<HTMLElement, { key: string; loaded: unknown; handle: { dispose(): void } }>();
+
+  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine" | "rally", freshOpening = false): Promise<void> {
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
+    // The directory and the level rail belong to the station they were opened on: drop them before the scene changes.
+    this.closeAtlas({ focus: false, reframe: false });
+    this.closeLevels({ focus: false, reframe: false });
     if (!this.coldOpen) this.panelFold.open();
     this.ui.railBtn.hidden = true;
+    this.crossing = null;
+    this.toRally.hidden = true;
+    this.endExitWalk();
     this.ui.hint.hidden = Boolean(jump);
     // A later selection supersedes this one: never let a slow station overwrite the one now selected.
     const generation = ++this.openGeneration;
     const current = () => generation === this.openGeneration;
     this.explorer.cancelPendingLoad(entry.key);
-    if (!this.coldOpen) this.explorer.coldOpenStreetEnding = false;
     this.s.entry = entry;
     this.positionSearchFilters();
     this.ui.stationSelect.value = entry.key;
+    this.setGameLinks();
     // Drop the previous station's services now, not after the await: nothing may search or route
     // against the old bundle while the new one loads.
     this.stationReady = false;
+    this.ui.centralBack.hidden = true;
     this.s.loaded = null;
     this.ui.minimap.setStation(null, this.s.lang);
     this.s.router = null;
     this.s.search = null;
     this.s.origin = null;
+    this.coldOpenSampleOrigin = null;
     this.s.destination = null;
+    this.coldOpenSampleDestination = null;
     this.s.destinationTenant = null;
+    this.s.atlasHandoff = null;
     // The filter names a category of the previous station's bundle: start the new station unfiltered.
     this.s.filter = null;
     this.s.route = null;
@@ -585,6 +1074,7 @@ export class App {
     this.ui.toInput.value = "";
     this.renderEndpointNote(this.ui.fromNote, null);
     this.renderEndpointNote(this.ui.toNote, null);
+    this.renderAtlasHandoff();
     this.closeResults("from");
     this.closeResults("to");
     this.ui.mascot.clear();
@@ -594,8 +1084,14 @@ export class App {
     const names = this.identityView.showCard(entry.identity, entry.label, this.s.lang);
     this.ui.live.announce(`${names.ja} ${names.kana} ${names.en} · ${this.t.loading}`);
     try {
-      const loaded = await entry.load(this.explorer.previewNext, this.explorer.requestedLook);
+      // Keep the Central 2 guide out of the Shinjuku opening. Load it alongside
+      // Ikebukuro so its buttons are synchronous as soon as the station is ready.
+      const [loaded, guide] = await Promise.all([
+        entry.load(this.explorer.previewNext, this.explorer.requestedLook),
+        entry.key === "ikebukuro" ? import("./exit35Walk.ts") : undefined,
+      ]);
       if (!current()) { this.removeBootCard(); return; }
+      this.exitGuide = guide?.Exit35Walk;
       this.setBootStage("data");
       this.identityView.showCard(loaded.bundle.station.identity, entry.label, this.s.lang);
       this.s.loaded = loaded;
@@ -620,6 +1116,10 @@ export class App {
       return;
     }
     this.stationReady = true;
+    if (!this.explorer.sceneError) {
+      this.crossing = stationCrossing(entry.key, this.s.loaded.baseBundle ?? this.s.loaded.bundle);
+      this.updateCrossingLink();
+    }
     this.ui.railBtn.hidden = railDemoLink(entry.key) === null;
     const pois = this.s.loaded.bundle.pois;
     const from = pois.find((p) => p.id === fromId);
@@ -628,23 +1128,49 @@ export class App {
     if (to) this.s.destination = to;
     const pair = this.coldOpen ? coldOpenPair(entry.key, pois) : null;
     if (pair) {
-      this.setOrigin({ kind: "poi", poi: pair.from });
+      const sample: Origin = { kind: "poi", poi: pair.from };
+      this.setOrigin(sample);
+      if (this.s.origin === sample) this.coldOpenSampleOrigin = sample;
       this.setDestination(pair.to, null, true);
+      if (this.s.destination === pair.to) this.coldOpenSampleDestination = pair.to;
+    }
+    // A landing's sample route owns the first frame: it starts exactly on the route's first point (Shinjuku: ticket
+    // gate 1 on B1) with that POI's own opening shot, in the preview too. The scene's preview pose is only for a fresh
+    // non-landing opening and never overrides the landing.
+    const opening = !pair && freshOpening && this.explorer.previewNext ? this.s.loaded.scene?.openingPose : undefined;
+    if (pair || opening) {
       const first = this.s.polyline[0];
-      if (first) {
-        const walking = this.explorer.walkFrom(first, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline));
-        if (walking) this.explorer.setOpeningShot(pair.from.id);
-        performance.mark("boot-walk");
-        this.warmExitDescentOnBoot = walking && pair.from.id === "poi:exit:1";
-        this.bootWalkAt = performance.now();
+      if (pair ? first : opening) {
+        const walking = pair
+          ? this.explorer.walkFrom(first!, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline))
+          : this.explorer.walkFrom(opening!.position, opening!.desktop.heading);
+        if (walking) this.explorer.setOpeningShot(pair ? pair.from.id : opening!);
+        if (pair) {
+          performance.mark("boot-walk");
+          this.bootWalkAt = performance.now();
+        }
+        this.panelFold.fold();
       } else { this.dismissColdOpen(); this.panelFold.open(); }
-      if (first) this.panelFold.fold();
+      if (!pair) {
+        this.refreshAll();
+        this.updateUrl();
+      }
     } else {
-      if (this.coldOpen) { this.dismissColdOpen(); this.panelFold.open(); }
-      if (jump) {
+      const landing = this.coldOpen && jump === "central" && entry.key === "ikebukuro";
+      if (this.coldOpen && !landing) { this.dismissColdOpen(); this.panelFold.open(); }
+      if (jump === "rally") {
+        const gate = this.crossing;
+        if (gate && this.explorer.walkFrom(gate.position, gate.heading)) {
+          this.panelFold.fold();
+        } else {
+          this.panelFold.open();
+          this.toast(this.s.lang === "ja" ? "改札の位置を確認できません" : "Gate unavailable", 4500);
+        }
+      } else if (jump) {
         const bundle = this.s.loaded.bundle;
         const nodeId = jump === "sunshine" ? "sunshine-city-west-plaza" : "c_g2";
         const position = bundle.nodes.find((node) => node.id === nodeId)!.position;
+        if (jump === "central") configureOpeningShot(nodeId);
         const heading = jump === "sunshine"
           ? spawnHeading(null, null, [
             position,
@@ -656,37 +1182,1132 @@ export class App {
           ? this.explorer.walkFrom({ x: position.x, y: position.y - 1.3, z: position.z! }, heading)
           : this.explorer.walkFromNode(bundle, nodeId, heading);
         if (!walking) {
+          if (landing) { this.dismissColdOpen(); this.panelFold.open(); }
           this.showLoadError(new Error(`Cannot start free walk at ${nodeId}`));
           return;
         }
         if (jump === "central") this.explorer.setOpeningShot(nodeId);
         this.panelFold.fold();
       }
+      if (landing) {
+        // The boot card lifts once the Central 2 walk settles and then shows the landing card (once); without a boot
+        // card up the landing card shows now.
+        if (this.bootCardUp()) {
+          performance.mark("boot-walk");
+          this.bootWalkAt = performance.now();
+        } else this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
+      }
       this.refreshAll();
       this.updateUrl();
+      // An explicit ?from and ?to that resolved to a drawn route (never a sample, never a jump): on a phone the route,
+      // the map and the Search / Stores / Levels chips show, the planner folded. A refused route keeps it open.
+      if (from && to && !jump && !landing) this.foldForLevelRoute(false);
     }
   }
 
+  /** Measure the same round trip for the full directory and the west passage sheet. */
+  private centralMeters(stop: CentralStop, origin?: CentralStop): number | null {
+    const { loaded, router } = this.s;
+    if (!loaded || !router || stop.poiId === (origin ?? centralStart).poiId) return null;
+    const profile = this.profile();
+    const plan = (back: boolean) => planCentralWalk(loaded.bundle, router, profile, stop.poiId, back, this.explorer, origin?.poiId, true);
+    const out = plan(false);
+    if (!out || !plan(true)) return null;
+    return Math.ceil(out.points.reduce((m, p, i, points) => {
+      const q = points[i - 1];
+      return q ? m + Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) : m;
+    }, 0));
+  }
+
+  private async openWest(button: HTMLButtonElement, stops: CentralStop[]) {
+    const walk = this.exitWalk, origin = walk?.location, lang = this.s.lang;
+    if (!walk || !origin || button.disabled) return;
+    const current = () => this.exitWalk === walk && walk.location === origin && this.stationReady && this.s.lang === lang;
+    button.disabled = true;
+    try {
+      const { openWestSheet } = await import("./westSheet.ts");
+      if (!current()) return;
+      const options = stops.map(stop => ({ stop, meters: this.centralMeters(stop, origin) }));
+      openWestSheet(this.root, lang, origin, options, stop => current() && this.beginExitWalk(true, stop), button);
+    } catch (error) {
+      if (current()) {
+        console.warn("West passage unavailable", error);
+        this.toast(this.t.storeAtlas.failed, 5000);
+      }
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  private atCentralLanding(): boolean {
+    const { loaded, origin, destination } = this.s;
+    if (!this.stationReady || loaded?.key !== "ikebukuro" || origin || destination ||
+        this.exitWalk || this.atlas || this.explorer.currentMode !== "walk") return false;
+    const gate = loaded.bundle.nodes.find(n => n.id === "c_g2")?.position;
+    const feet = this.explorer.avatarEnu;
+    return !!feet && gate?.z != null && Math.hypot(feet.x - gate.x, feet.y - (gate.y - 1.3), feet.z - gate.z) < 0.1;
+  }
+
+  /** Never replace an existing planner choice or move someone who left the landing. */
+  private directoryFromSearch(line?: CentralStop["transfer"]): boolean {
+    const trips = this.root.querySelector<HTMLButtonElement>(".central-open");
+    if (!trips || this.ui.centralBack.hidden || !this.atCentralLanding()) return false;
+    this.ui.centralBack.hidden = true;
+    this.closeResults("from");
+    this.closeResults("to");
+    this.panelFold.fold();
+    this.resumeCentralLanding();
+    void this.openCentralPicker(trips, line);
+    return true;
+  }
+
+  private resumeCentralLanding(): void {
+    this.coldOpen = true;
+    this.root.classList.add("cold-opening");
+    this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
+    this.explorer.setOpeningShot("c_g2");
+    this.root.querySelector<HTMLElement>(".central-open")?.focus({ preventScroll: true });
+    this.updateUrl();
+  }
+
+  private canPreviewSeibu() {
+    const { stepFree, strictHours } = this.s.profile;
+    return this.explorer.previewNext && !stepFree && !strictHours;
+  }
+
+  private async openCentralPicker(button: HTMLButtonElement, line?: CentralStop["transfer"]): Promise<void> {
+    const station = this.s.loaded, walk = this.exitWalk, lang = this.s.lang;
+    if (!station || station.key !== "ikebukuro" || !this.stationReady || button.disabled) return;
+    const origin = walk?.location;
+    const current = () => this.s.loaded === station && this.stationReady && this.s.lang === lang &&
+      (walk ? this.exitWalk === walk && !!origin && walk.location === origin : this.coldOpen);
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    try {
+      const { centralPicker } = await import("./centralPicker.ts");
+      await centralPicker(this.root, station.baseBundle ?? station.bundle, station.bundle, lang, current,
+        stop => this.beginExitWalk(true, stop), (id, hit) => this.openAtlas(this.ui.atlasEntry, id, hit),
+        stop => current() ? this.centralMeters(stop, origin) : null, origin, line, this.canPreviewSeibu());
+    } catch (error) {
+      if (current()) {
+        console.warn("Station directory unavailable", error);
+        this.toast(this.t.storeAtlas.failed, 5000);
+      }
+    } finally {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+    }
+  }
+
+  private beginExitWalk(auto: boolean, stop?: CentralStop): boolean {
+    const { loaded, router } = this.s;
+    const origin = this.exitWalk?.location;
+    const Exit35Walk = this.exitGuide;
+    if (!Exit35Walk || !loaded || loaded.key !== "ikebukuro" || !router || !(this.coldOpen || origin) || !this.stationReady) return false;
+    const seibu = stop === seibuAnnex;
+    if (seibu && (!this.canPreviewSeibu() || origin?.poiId !== "south-passage")) return false;
+    const to35 = origin === sunshineEntry && stop?.poiId === "exit-35";
+    const toEntry = origin === sunshineBridge && stop === sunshineEntry;
+    const toBridge = origin === sunshineWest && stop === sunshineBridge;
+    const aquarium = stop === sunshineAquarium;
+    const toWest = origin === sunshineFountain && stop === sunshineWest;
+    const mall = stop === sunshineFountain || toWest;
+    const passage = stop === sunshineWest || toBridge || mall;
+    const shops = stop === sunshineBridge || toEntry;
+    const street = stop === sunshineEntry || shops || to35 || passage || aquarium;
+    if (street && !this.explorer.previewNext) return false;
+    if (aquarium || toWest) {
+      if (origin !== sunshineFountain) return false;
+    } else if (mall || toBridge) {
+      if (origin !== sunshineWest) return false;
+    } else if (passage || toEntry) {
+      if (origin !== sunshineBridge) return false;
+    } else if (street && (shops || to35 ? origin !== sunshineEntry : origin?.poiId !== "exit-35")) return false;
+    const plan = (back: boolean) => seibu ? planSeibuWalk(loaded.bundle, this.profile(), back, this.explorer)
+      : aquarium ? planAquarium(loaded.bundle, this.profile(), back, this.explorer)
+      : passage ? planPassage(loaded.bundle, router, this.profile(), back !== (toBridge || toWest), this.explorer, mall)
+      : street ? planSunshineWalk(loaded.bundle, router, this.profile(), back !== (to35 || toEntry), this.explorer, shops ? "shops" : "fiveway")
+      : planCentralWalk(loaded.bundle, router, this.profile(), stop?.poiId ?? "exit-35", back, this.explorer, origin?.poiId);
+    const leg = plan(false);
+    if (!leg || (stop && !plan(true))) {
+      if (!stop || seibu || street || stop === centralStart) this.toast(this.s.lang === "ja" ? "この条件では案内できません" : "No verified route with these settings", 4200);
+      return false;
+    }
+    this.endExitWalk();
+    this.dismissColdOpen();
+    this.panelFold.fold();
+    const west = street ? [] : westStops(loaded.baseBundle ?? loaded.bundle, loaded.bundle);
+    this.exitWalk = new Exit35Walk(this.root, this.explorer, leg, () => this.s.lang, plan,
+      ({ points, route }) => {
+        this.explorer.showRoute(points);
+        this.ui.minimap.setRoute({ points, steps: route.steps }, null);
+      }, () => this.endExitWalk(), stop, button => void this.openCentralPicker(button),
+      (store, hit) => this.openAtlas(this.ui.atlasEntry, store, hit), origin, next => this.beginExitWalk(true, next),
+      { stops: west, open: button => void this.openWest(button, west) }, this.canPreviewSeibu(), seibu ? loaded.bundle : undefined,
+      this.s.entries.some(e => e.key === "shinjuku") ? () => void this.startRailRide(this.exitWalk) : undefined);
+    this.exitWalk.open(auto);
+    return true;
+  }
+
+  private endExitWalk(): void {
+    const walk = this.exitWalk;
+    if (!walk) return;
+    this.exitWalk = null;
+    walk.dispose();
+    this.ui.minimap.setRoute(null, null);
+  }
+
   private dismissColdOpen(startWalk = false): void {
+    this.explorer.presentationDeferred = false;
     this.explorer.setOpeningShot(null, startWalk);
     this.removeBootCard();
     if (!this.coldOpen) return;
     this.coldOpen = false;
-    this.explorer.coldOpenStreet = false;
-    this.explorer.coldOpenStreetEnding = true;
     this.root.classList.remove("cold-opening");
     const card = this.root.querySelector<HTMLElement>(".cold-open");
     if (card) card.hidden = true;
     this.updateUrl();
   }
 
-  /** Short playable JR Saikyo demo: a ride scene, not a surveyed station-to-platform path. */
-  private startRailRide(): void {
-    if (!this.stationReady || this.railRide) return;
-    const link = railDemoLink(this.s.entry?.key ?? "");
+  // ---- Store floors (2026-12-15 JST) -----------------------------------------------------
+
+  /**
+   * Open the department-store floor directory over the full station overview (planner folded, route sheet
+   * closed, as the dock's map button leaves it). The panel, the floor data and the overlay meshes load here,
+   * on this click; a close, station change or second open before they arrive drops the stale load.
+   */
+  private openAtlas(opener: HTMLElement, initialStore?: string, initialListing?: TenantHit): void {
+    if (this.atlas) { this.atlas.panel?.focus(); return; }
+    const station = this.s.loaded;
+    if (!this.stationReady || !station || this.railRide) return;
+    // One overview layer at a time: the directory frames the whole station itself.
+    this.closeLevels({ focus: false, reframe: false });
+    const parkedWalk = initialStore && this.exitWalk || undefined;
+    if (parkedWalk) {
+      // stopGuide emits walk mode synchronously, which would close a just-created atlas.
+      // Detach the HUD and line first. A planner handoff discards the parked trip.
+      this.endExitWalk();
+      this.explorer.stopGuide();
+    }
+    this.atlas = { generation: ++this.atlasGeneration, station, opener, initialStore, initialListing, parkedWalk,
+      panel: null, view: null, stores: [], exitPoiId: null, access: null, interior: null };
+    this.root.classList.add("atlas-open");
+    this.panelFold.fold();
+    this.ui.sheet.classList.remove("open");
+    this.closeResults("from");
+    this.closeResults("to");
+    // Framed while the directory is set, so the overview mode callback keeps the planner folded.
+    this.explorer.frameAll();
+    this.dismissColdOpen();
+    void this.loadAtlas(this.atlas.generation);
+  }
+
+  private liveAtlas(generation: number): AtlasSession | null {
+    const a = this.atlas;
+    return a && a.generation === generation && this.s.loaded === a.station ? a : null;
+  }
+
+  private async loadAtlas(generation: number): Promise<void> {
+    let a = this.liveAtlas(generation);
+    if (!a) return;
+    if (!a.panel) {
+      let mod: typeof import("./storeAtlasPanel.ts");
+      try {
+        mod = await import("./storeAtlasPanel.ts");
+      } catch (error) {
+        if (!this.liveAtlas(generation)) return;
+        console.warn("store atlas panel failed to load", error);
+        this.closeAtlas();
+        this.toast(this.t.storeAtlas.failed, 5000);
+        return;
+      }
+      a = this.liveAtlas(generation);
+      if (!a) return;
+      const station = a.station;
+      const panel = new mod.StoreAtlasPanel({
+        lang: this.s.lang,
+        exitName: (poiId, lang) => this.atlasExitName(station, poiId, lang),
+        onSelect: (storeId, level) => this.selectAtlas(generation, storeId, level),
+        onDirectoryOnly: storeId => this.selectAtlas(generation, storeId, null),
+        onRoute: (exitPoiId) => this.routeToAtlasExit(generation, exitPoiId),
+        onClose: () => this.closeAtlas(),
+        onRetry: () => { const live = this.liveAtlas(generation); if (live?.panel) { live.panel.setLoading(); void this.loadAtlas(generation); } },
+        onAnnex: this.explorer.previewNext && station.key === "ikebukuro"
+          ? (wing, level) => this.openAtlasInterior(generation, "seibu-ikebukuro", level, wing) : undefined,
+        onInside: (storeId, level) => this.openAtlasInterior(generation, storeId, level),
+        onCloseUp: () => { const sel = this.liveAtlas(generation)?.panel?.selection; if (sel?.storeId && sel.level !== null) this.selectAtlas(generation, sel.storeId, sel.level); },
+        onAccess: (storeId) => void this.openAtlasAccess(generation, storeId),
+        onDoor: (index) => { const live = this.liveAtlas(generation); if (live?.access) this.showAtlasDoor(live, index); },
+        onApproach: (full) => { const live = this.liveAtlas(generation); if (live?.access) this.showAtlasDoor(live, 0, full); },
+        onAccessClose: () => this.closeAtlasAccess(generation),
+        gate: (storeId) => this.atlasGate(generation, storeId),
+        gateOptions: (storeId) => this.atlasGateOptions(generation, storeId),
+        onGate: (storeId, poiId) => this.routeToAtlasGate(generation, storeId, poiId),
+      });
+      a.panel = panel;
+      // The panel takes the search panel's place as the overview's occluder: the map fits the area it leaves.
+      this.root.append(panel.el);
+      this.explorer.setPanel(panel.el);
+      panel.focus();
+    }
+    try {
+      const [{ loadStoreAtlas }, { mountStoreAtlas }] = await Promise.all([
+        import("../explorer/storeAtlas.ts"),
+        import("../explorer/storeAtlasView.ts"),
+      ]);
+      if (!this.liveAtlas(generation)) return;
+      this.dropAtlasAccess(a);
+      const stores = await loadStoreAtlas(a.station.key, a.station.bundle, this.explorer.previewNext);
+      a = this.liveAtlas(generation);
+      if (!a?.panel) return;
+      a.view?.dispose();
+      a.view = null;
+      if (stores.length) a.view = mountStoreAtlas(this.explorer.scene, stores);
+      // Only a focus the panel itself placed (its close button while loading) moves on to the store choice.
+      const moveFocus = document.activeElement === document.body || a.panel.el.querySelector(".atlas-close") === document.activeElement;
+      a.stores = stores;
+      this.markAtlasExit(a, null);
+      a.panel.setStores(stores, a.initialStore, a.initialListing);
+      if (moveFocus) a.panel.focus();
+    } catch (error) {
+      a = this.liveAtlas(generation);
+      if (!a?.panel) return;
+      console.warn("store atlas failed to load", error);
+      a.panel.setError();
+    }
+  }
+
+  /** Highlight one store floor and frame it; the avatar and the planner are untouched. */
+  private selectAtlas(generation: number, storeId: string, level: string | null): void {
+    const a = this.liveAtlas(generation);
+    if (!a) return;
+    const exitPoiId = onExhibit(a, { storeId, level }) ? null : a.stores.find((s) => s.id === storeId)?.exitPoiId ?? null;
+    this.markAtlasExit(a, exitPoiId && this.atlasExitName(a.station, exitPoiId, this.s.lang) ? exitPoiId : null);
+    // A directory-only listing has no plate. In particular the Seibu annex shares
+    // level names with the main building, so a matching name alone is insufficient.
+    if (level === null || a.panel?.directoryOnly) {
+      this.setAtlasPlatesVisible(false);
+      this.explorer.frameAll();
+      return;
+    }
+    if (!a.view) return;
+    this.setAtlasPlatesVisible(true);
+    const box = a.view.select(storeId, level);
+    // The whole store by default; the panel's close-up frames the chosen plate alone while every wire stays drawn.
+    const framed = a.panel?.closeUp ? a.view.floorBox(storeId, level) : box;
+    if (!framed.isEmpty()) this.explorer.frameAll(framed);
+  }
+
+  /**
+   * The entrance card: the store's access details and their illustrative overlay load on this click. A newer
+   * request, the card closing, a station change or the directory closing drops a slower one. Nothing here
+   * touches the planner, the avatar or the route; the station route still ends at the store's verified exit.
+   */
+  private async openAtlasAccess(generation: number, storeId: string): Promise<void> {
+    const a = this.liveAtlas(generation);
+    const store = a?.stores.find((s) => s.id === storeId);
+    if (!a || !store || onExhibit(a)) return;
+    this.dropAtlasAccess(a);
+    const access: AtlasAccessSession = { data: null, mount: null, view: null, door: 0, full: false };
+    a.access = access;
+    const live = () => { const l = this.liveAtlas(generation); return l?.access === access ? l : null; };
+    try {
+      const [{ loadStoreAccess }, { mountStoreAccess }] = await Promise.all([
+        import("../explorer/storeAccess.ts"),
+        import("../explorer/storeAccessView.ts"),
+      ]);
+      if (!live()) return;
+      const data = await loadStoreAccess(a.station.key, a.station.bundle, store);
+      const l = live();
+      if (!l) return;
+      access.data = data;
+      access.mount = mountStoreAccess;
+      l.panel?.setAccess(data);
+      if (data?.doors.length) this.showAtlasDoor(l, 0);
+    } catch (error) {
+      const l = live();
+      if (!l) return;
+      console.warn("store access failed to load", error);
+      l.panel?.setAccess("error");
+    }
+  }
+
+  /** Show one door's illustrative overlay in place of the previous one and frame it. */
+  private showAtlasDoor(a: AtlasSession, index: number, full = false): void {
+    const access = a.access;
+    if (!access?.data || !access.mount) return;
+    try { access.view?.dispose(); } catch (error) { console.warn("store access overlay dispose failed", error); }
+    finally { access.view = null; }
+    access.door = index;
+    // The whole authored approach (door 0 only, existing points only) joins the door close-up box.
+    const path = index === 0 && full ? access.data.approach : undefined;
+    access.full = !!path && path.length >= 2;
+    // Close up, the directory's plates and edges (drawn through the station shell) would cut across the door: they
+    // step aside until the card closes, the directory closes or the whole approach is shown.
+    this.setAtlasPlatesVisible(access.full);
+    try {
+      access.view = access.mount(this.explorer.scene, access.data, index, this.s.lang, access.full);
+      if (!access.view.box.isEmpty()) {
+        const box = access.view.box.clone();
+        if (access.full) for (const [x, y, z] of path!) box.expandByPoint(box.min.clone().set(x, y, z));
+        // A door alone is seen close up from outside it; the full approach keeps the standard overview look.
+        this.explorer.frameAll(box, access.full ? undefined : access.view.closeUp ?? undefined);
+      }
+    } catch (error) {
+      console.warn("store access overlay failed", error);
+      // A half-built overlay never stays (a language switch would restore it); the card shows its retry state.
+      const failed = access.view;
+      try { failed?.dispose(); } catch (disposeError) { console.warn("store access overlay dispose failed", disposeError); }
+      finally { access.view = null; }
+      this.setAtlasPlatesVisible(true);
+      a.panel?.setAccess("error");
+    }
+  }
+
+  private dropAtlasAccess(a: AtlasSession): void {
+    const access = a.access;
+    a.access = null;
+    this.setAtlasPlatesVisible(true);
+    try { access?.view?.dispose(); } catch (error) { console.warn("store access overlay dispose failed", error); }
+  }
+
+  /** Show or hide the directory's world overlay (by its scene name); only its visibility changes, never its content. */
+  private setAtlasPlatesVisible(visible: boolean): void {
+    const plates = this.explorer.scene.getObjectByName("store-atlas");
+    if (plates) plates.visible = visible && !this.atlas?.panel?.directoryOnly;
+  }
+
+  /** The card closed: its overlay goes and the still-selected floor is framed again. */
+  private closeAtlasAccess(generation: number): void {
+    const a = this.liveAtlas(generation);
+    if (!a) return;
+    this.dropAtlasAccess(a);
+    const sel = a.panel?.selection;
+    if (sel?.storeId && sel.level !== null) this.selectAtlas(generation, sel.storeId, sel.level);
+  }
+
+  /** The full-screen illustrative interior of one floor; its dialog and renderer load on this click. */
+  private openAtlasInterior(generation: number, storeId: string, level: string, wing?: SeibuWing): void {
+    const a = this.liveAtlas(generation);
+    const store = a?.stores.find((s) => s.id === storeId);
+    if (!a || !store || a.interior) return;
+    if (wing ? !this.explorer.previewNext || a.station.key !== "ikebukuro" || a.panel?.annexLevel(wing) !== level : a.panel?.directoryOnly) return;
+    const slot: { close(): void } = { close: () => { if (a.interior === slot) a.interior = null; } };
+    a.interior = slot;
+    import("./storeInteriorDialog.ts").then(({ openStoreInterior }) => {
+      if (a.interior !== slot || !this.liveAtlas(generation)) return;
+      let lastReady = level;
+      const view = openStoreInterior(this.root, {
+        lang: this.s.lang, stationKey: a.station.key, bundle: a.station.bundle, store, level, wing,
+        onLevelReady: (ready) => { lastReady = ready; },
+        onClose: (byUser) => {
+          if (a.interior !== slot) return;
+          a.interior = null;
+          if (!this.liveAtlas(generation)) return;
+          if (byUser && !wing && lastReady !== level) a.panel?.returnFromInterior(storeId, lastReady);
+          if (byUser) a.panel?.el.querySelector<HTMLElement>(wing ? `.atlas-${wing}` : ".atlas-inside")?.focus({ preventScroll: true });
+        },
+      });
+      slot.close = () => view.close();
+    }, (error) => {
+      if (a.interior !== slot) return;
+      a.interior = null;
+      console.warn("store interior failed to load", error);
+      this.toast(this.t.storeAtlas.interiorFailed, 5000);
+    });
+  }
+
+  /**
+   * Mark the selected store's mapped exit on its existing label and quiet the other exit labels (still legible).
+   * Only classes change: no label is added, moved or forced visible, and a decluttered or hidden label stays so.
+   * The explorer's own labels are marked even before CSS2D has attached them (the first selection on opening).
+   * The floor badge is told where that label sits so its pill keeps clear of it.
+   * Done on selection and after a label rebuild, never per frame; `null` clears the mark.
+   */
+  private markAtlasExit(a: AtlasSession | null, exitPoiId: string | null): void {
+    if (a) a.exitPoiId = exitPoiId;
+    const target = a ? exitPoiId : null;
+    this.root.classList.toggle("atlas-exit-mapped", target !== null);
+    const labels = new Set(this.explorer.poiLabelElements?.() ?? []);
+    for (const label of this.root.querySelectorAll<HTMLElement>(".gteki-labels .poi-label")) labels.add(label);
+    for (const label of labels) {
+      if (!label.classList.contains("cat-exit")) continue;
+      label.classList.toggle("atlas-exit-target", target !== null && label.dataset.poi === target);
+    }
+    a?.view?.avoid((target && this.explorer.poiLabelBox?.(target)) || null);
+  }
+
+  /** The localized name of a real exit POI of the station the directory was opened on; null for anything else. */
+  private atlasExitName(station: LoadedStation, poiId: string, lang: Lang): string | null {
+    const poi = station.bundle.pois.find((p) => p.id === poiId);
+    return poi?.category === "exit" ? poiLabel(station.bundle, poi, lang, strings(lang)) : null;
+  }
+
+  /**
+   * The footer action: the store's linked station exit becomes the planner's destination, with the current
+   * origin and route options. An origin that is that exit itself, or the untouched cold-open sample, is dropped and
+   * the traveller is asked for one.
+   * Nothing starts walking: the planner shows the route, or the prompt, as for any destination they pick.
+   */
+  private routeToAtlasExit(generation: number, exitPoiId: string): void {
+    const a = this.liveAtlas(generation);
+    if (!a || !this.stationReady || onExhibit(a)) return;
+    const exit = a.station.bundle.pois.find((p) => p.id === exitPoiId);
+    if (exit?.category !== "exit") return;
+    // The chosen store and floor, read before the panel goes: the planner keeps them as a reminder by the exit.
+    const sel = a.panel?.selection;
+    const store = a.stores.find((s) => s.id === sel?.storeId && s.exitPoiId === exit.id);
+    this.handOffAtlas(a, exit, store ? { poiId: exit.id, storeId: store.id, station: a.station, store: store.name, level: sel?.level ?? null, kind: "exit" } : null);
+  }
+
+  /**
+   * The official ticket gate of a store in the directory's own station, validated afresh against the live bundle
+   * (`storeGateAccess`); null for a stale directory, an unknown store or a gate that no longer checks out.
+   */
+  private atlasGateOptions(generation: number, storeId: string): (AtlasGate & { poiId: string })[] {
+    const a = this.liveAtlas(generation);
+    if (!a?.stores.some((s) => s.id === storeId) || onExhibit(a)) return [];
+    const { key, baseBundle, bundle } = a.station;
+    return storeGateOptions(key, baseBundle ?? bundle, storeId)
+      .filter((hit) => this.storeGate(a.station, storeId, hit.poiId) !== null);
+  }
+
+  private atlasGate(generation: number, storeId: string): AtlasGate | null {
+    const a = this.liveAtlas(generation);
+    if (!a?.stores.some((s) => s.id === storeId) || onExhibit(a)) return null;
+    const hit = this.storeGate(a.station, storeId)?.hit;
+    return hit ? { name: hit.name, source: hit.source, advice: hit.advice } : null;
+  }
+
+  /**
+   * A store's official gate on the loaded station: `storeGateAccess` over the station's public base bundle (never a
+   * `?next=1` expansion), and the routed bundle's own POI of that id, once, still the same unpaid ticket gate on the
+   * same connector node. Null for a station that is no longer the loaded one or anything that fails.
+   */
+  private storeGate(station: LoadedStation, storeId: string, poiId?: string): { hit: NonNullable<ReturnType<typeof storeGateAccess>>; gate: Poi } | null {
+    if (station !== this.s.loaded) return null;
+    const base = station.baseBundle ?? station.bundle;
+    const hit = storeGateAccess(station.key, base, storeId, poiId);
+    if (!hit) return null;
+    const node = base.pois.find((p) => p.id === hit.poiId)?.connectorNodeIds[0];
+    const live = station.bundle.pois.filter((p) => p.id === hit.poiId);
+    const gate = live[0];
+    if (live.length !== 1 || !gate || gate.category !== "ticket_gate" || gate.paid !== false || gate.connectorNodeIds.length !== 1 || gate.connectorNodeIds[0] !== node) return null;
+    return { hit, gate };
+  }
+
+  /**
+   * The access card's gate action: the gate the selected store's official access page names becomes the planner's
+   * destination. A requested id must resolve afresh for this store, live bundle and generation;
+   * the route ends at the gate, and the planner says so beside the store floor.
+   */
+  private routeToAtlasGate(generation: number, storeId: string, poiId?: string): void {
+    const a = this.liveAtlas(generation);
+    if (!a || !this.stationReady || onExhibit(a)) return;
+    const sel = a.panel?.selection;
+    const store = a.stores.find((s) => s.id === storeId);
+    if (!store || sel?.storeId !== store.id) return;
+    const gate = this.storeGate(a.station, store.id, poiId)?.gate;
+    if (!gate) return;
+    // The store and its floor (none picked is fine) always go along: the arrival card needs them to say "gate only".
+    this.handOffAtlas(a, gate, { poiId: gate.id, storeId: store.id, station: a.station, store: store.name, level: sel.level ?? null, kind: "gate" });
+  }
+
+  /**
+   * Shared atlas → planner handoff: the directory (and any access card) closes, the planner opens on the target
+   * with the current origin and route options. An origin that is the target itself, or the untouched cold-open
+   * sample, is dropped and the traveller is asked for one. Nothing starts walking.
+   */
+  private handOffAtlas(a: AtlasSession, target: Poi, handoff: AtlasHandoff | null): void {
+    this.closeAtlas({ focus: false });
+    const o = this.s.origin;
+    // The untouched cold-open sample is not the visitor's location: never route from it.
+    // Nor is an origin the live bundle no longer has (a carried-over POI or node): ask for one instead.
+    const stale = o && (o.kind === "poi" ? !a.station.bundle.pois.includes(o.poi) : !a.station.bundle.nodes.some((n) => n.id === o.nodeId));
+    if (o && (stale || o === this.coldOpenSampleOrigin || (o.kind === "poi" ? o.poi.id === target.id : target.connectorNodeIds.includes(o.nodeId)))) this.s.origin = null;
+    this.coldOpenSampleOrigin = null;
+    this.panelFold.open();
+    this.s.atlasHandoff = handoff;
+    this.setDestination(target);
+    if (!this.s.origin) {
+      this.ui.fromInput.focus();
+      const hint = this.t.storeAtlas.chooseOrigin(poiLabel(a.station.bundle, target, this.s.lang, this.t));
+      this.toast(hint, 6000);
+      // The same scoped prompt as the level handoff: only this exact toast goes once an origin fills the request.
+      this.levelHint = { text: hint, missing: "from" };
+    }
+  }
+
+  /**
+   * Close the directory: overlay and panel go, the search panel is the overview's occluder again and (unless the
+   * caller moves on elsewhere) the standard full-station frame returns with the planner still folded.
+   */
+  private closeAtlas({ focus = true, reframe = true }: { focus?: boolean; reframe?: boolean } = {}): void {
+    const a = this.atlas;
+    if (!a) return;
+    this.atlasGeneration++;
+    a.interior?.close();
+    this.dropAtlasAccess(a);
+    try { a.view?.dispose(); } catch (error) { console.warn("store atlas overlay dispose failed", error); }
+    a.panel?.el.remove();
+    this.markAtlasExit(null, null);
+    this.explorer.setPanel(this.ui.panel);
+    this.root.classList.remove("atlas-open");
+    // Still set while framing: the overview mode callback must not unfold the planner.
+    const resume = focus && reframe && a.initialStore && this.stationReady && this.s.loaded === a.station;
+    if (reframe && !resume) this.explorer.frameAll();
+    this.atlas = null;
+    if (resume) {
+      // The atlas changes only the camera. Return to the same feet, with no spawn or snap.
+      this.explorer.setMode("walk");
+      if (a.parkedWalk) {
+        this.exitWalk = a.parkedWalk;
+        this.exitWalk.open(false);
+        this.root.querySelector<HTMLElement>(".exit35-more")?.focus({ preventScroll: true });
+      } else {
+        this.resumeCentralLanding();
+      }
+      return;
+    }
+    if (!focus) return;
+    const opener = a.opener?.isConnected && a.opener.getClientRects().length > 0 ? a.opener : this.ui.atlasEntry;
+    opener.focus({ preventScroll: true });
+  }
+
+  // ---- Station levels (2026-12-16 JST) ---------------------------------------------------
+
+  /**
+   * Open the level panel over the current overview, or close it (the entry is a toggle). Like the store directory,
+   * the level view owns the map: the planner folds (and stays folded while levels are picked) and a phone's route
+   * sheet closes. The route and the endpoints stay as they are and the avatar does not move; the panel's code and
+   * the levels derived from the loaded bundle arrive on this click.
+   */
+  private toggleLevels(survey = false): void {
+    if (this.levels) { this.closeLevels(); return; }
+    const station = this.s.loaded;
+    if (!this.stationReady || !station || this.railRide || this.atlas) return;
+    this.retireLevelHint();
+    this.levels = { generation: ++this.levelsGeneration, station, bundle: station.baseBundle ?? station.bundle, mod: null, panel: null, levels: [], mount: null, labelsFiltered: false, place: null, ink: null, routeHidden: false, hinted: false };
+    this.panelFold.fold();
+    this.closeResults("from");
+    this.closeResults("to");
+    if (compactPhone()) this.ui.sheet.classList.remove("open");
+    this.ui.levelsEntry.setAttribute("aria-expanded", "true");
+    this.ui.levelsEntry.setAttribute("aria-busy", "true");
+    void this.loadLevels(this.levels.generation, survey);
+  }
+
+  private liveLevels(generation: number): LevelsSession | null {
+    const l = this.levels;
+    return l && l.generation === generation && this.s.loaded === l.station ? l : null;
+  }
+
+  private async loadLevels(generation: number, survey: boolean): Promise<void> {
+    let panelMod: typeof import("./stationLevelPanel.ts");
+    let levelMod: typeof import("../explorer/stationLevels.ts");
+    let levels: StationLevel[];
+    try {
+      [panelMod, levelMod] = await Promise.all([import("./stationLevelPanel.ts"), import("../explorer/stationLevels.ts")]);
+      const live = this.liveLevels(generation);
+      if (!live) return;
+      // The language of the moment the data lands: a switch while loading is already in it.
+      levels = levelMod.stationLevels(live.bundle, this.s.lang);
+    } catch (error) {
+      if (!this.liveLevels(generation)) return;
+      console.warn("station levels failed to load", error);
+      this.closeLevels({ reframe: false });
+      this.toast(LEVELS_ENTRY[this.s.lang].failed, 5000);
+      return;
+    }
+    const l = this.liveLevels(generation)!;
+    const panel = new panelMod.StationLevelPanel({
+      lang: this.s.lang,
+      levels,
+      privateBuild: PRIVATE_BUILD,
+      onSelect: (levelId) => this.selectLevel(generation, levelId),
+      onPlace: (poiId) => this.focusLevelPlace(generation, poiId),
+      onEndpoint: (poiId, end) => this.useLevelPlace(generation, poiId, end),
+      onClose: () => this.closeLevels(),
+    });
+    l.mod = levelMod;
+    l.levels = levels;
+    l.panel = panel;
+    if (this.explorer.previewNext && l.station.scene?.surveySection) {
+      const entry = el("button", "survey-entry", SURVEY_TITLE[this.s.lang]);
+      entry.type = "button";
+      entry.addEventListener("click", () => void this.openSurvey(l));
+      panel.el.querySelector(".levels-head")!.after(entry);
+      l.surveyEntry = entry;
+    }
+    this.ui.levelsEntry.removeAttribute("aria-busy");
+    this.ui.levelsEntry.setAttribute("aria-controls", panel.el.id);
+    this.root.append(panel.el);
+    // The panel is the overview's occluder while open (the folded planner is not), through the same free-area fit
+    // as the planner: the right rail leaves the map to its left, the phone's bottom bar leaves the map above it.
+    this.explorer.setPanel(panel.el);
+    // Focus moves in only from the entry (or from nowhere, as a tap on a phone or tablet leaves it); a visitor
+    // who moved on keeps theirs. Either way only the pill bar scrolls, never the page.
+    const active = document.activeElement;
+    if (!active || active === document.body || active === this.ui.levelsEntry) panel.focus();
+    else panel.revealSelected();
+    if (survey && l.surveyEntry) void this.openSurvey(l);
+  }
+
+  private async openSurvey(l: LevelsSession): Promise<void> {
+    const load = l.station.scene?.surveySection, panel = l.panel, entry = l.surveyEntry;
+    if (!load || !entry || !panel || !this.explorer.previewNext || l.surveyRequest) return;
+    this.selectLevel(l.generation, null);
+    const request = l.surveyRequest = {};
+    entry.disabled = true;
+    entry.setAttribute("aria-busy", "true");
+    const current = () => this.liveLevels(l.generation) === l && l.surveyRequest === request;
+    try {
+      const { mountSurveySection } = await import("./surveySection.ts");
+      if (!current()) return;
+      const model = await load();
+      if (!current()) { model.dispose(); return; }
+      try {
+        l.mount = mountSurveySection(panel.el, this.explorer, model, l.station.key, this.s.lang, () => {
+          this.selectLevel(l.generation, null);
+          entry.focus({ preventScroll: true });
+        }, l.bundle);
+      } catch (error) {
+        model.dispose();
+        this.explorer.setSurveyScene(null);
+        panel.el.classList.remove("survey-open");
+        panel.el.querySelector(".survey-tools")?.remove();
+        throw error;
+      }
+    } catch (error) {
+      if (!current()) return;
+      console.warn("station survey failed to load", error);
+      this.explorer.frameAll();
+      this.toast(LEVELS_ENTRY[this.s.lang].failed, 5000);
+    } finally {
+      if (current()) this.cancelSurveyRequest(l);
+    }
+  }
+
+  private cancelSurveyRequest(l: LevelsSession): void {
+    if (!l.surveyRequest) return;
+    l.surveyRequest = undefined;
+    if (l.surveyEntry) {
+      l.surveyEntry.disabled = false;
+      l.surveyEntry.removeAttribute("aria-busy");
+    }
+  }
+
+
+  /** Show one level (highlight, frame and label it) or, for null, All floors: the normal overview and every label. */
+  private selectLevel(generation: number, levelId: string | null): void {
+    const l = this.liveLevels(generation);
+    if (!l?.mod || !l.panel) return;
+    this.dropLevelMount(l);
+    l.place = null;
+    const level = levelId === null ? undefined : l.levels.find((x) => x.id === levelId);
+    const text = l.panel.text;
+    if (!level) {
+      l.panel.setSelected(null);
+      if (l.labelsFiltered) this.refreshPoiLabels();
+      this.explorer.frameAll();
+      this.ui.live.announce(text.showingAll);
+      return;
+    }
+    if (!this.mountLevel(l, level, false)) return;
+    l.panel.setPlaces(this.levelPlaces(l, level).map((p) => p.place));
+    this.refreshPoiLabels();
+    if (!l.mount!.bounds.isEmpty()) this.explorer.frameAll(l.mount!.bounds, { levelPoints: level.points });
+    this.ui.live.announce(text.showing(level.label));
+  }
+
+  /**
+   * (Re)draw the shown level's highlight, whole-floor or at the close-up scale of a zoomed place (same frame). On a
+   * failure nothing stays drawn or held: the panel falls back to All floors with every label, and a toast says so.
+   */
+  private mountLevel(l: LevelsSession, level: StationLevel, detail: boolean): boolean {
+    this.dropLevelMount(l);
+    try {
+      l.mount = l.mod!.mountStationLevel(this.explorer.scene, l.bundle, level, detail);
+      // An underground level is drawn in section (the storeys over it cut away); it goes with the highlight.
+      this.explorer.setLevelSection(levelSectionY(level, l.levels));
+      // Every shown level hides the full all-level route (the sample too); only an explicit route's own ink is drawn.
+      this.explorer.setLevelRouteHidden(true);
+      l.routeHidden = true;
+      this.startLevelInk(l, level, detail);
+      return true;
+    } catch (error) {
+      console.warn("station level overlay failed", error);
+      this.dropLevelMount(l);
+      l.place = null;
+      l.panel!.setSelected(null);
+      if (l.labelsFiltered) this.refreshPoiLabels();
+      this.toast(LEVELS_ENTRY[this.s.lang].failed, 5000);
+      return false;
+    }
+  }
+
+  /**
+   * The shown level's gates, platforms, exits, lifts and toilets for the place select: only POIs the level labels
+   * (`stationLevelPois`: public, tied to a connector the level anchors, never search-only), never one placed only by an
+   * approximate point, each once, named as their map label (`poiLabel` over the session's base bundle). The POI is
+   * the level's copy, so its first connector is on the level (a lift shared by several levels zooms on each level's own).
+   */
+  private levelPlaces(l: LevelsSession, level: StationLevel): { poi: Poi; place: LevelPlace }[] {
+    const b = l.bundle;
+    const seen = new Set<string>();
+    const out: { poi: Poi; place: LevelPlace }[] = [];
+    const endpoint = this.levelEndpointResolver(l, level);
+    for (const poi of l.mod!.stationLevelPois(b, level)) {
+      const kind = LEVEL_PLACE_KIND[poi.category];
+      if (!kind || !poi.connectorNodeIds.length || poi.approximatePosition || seen.has(poi.id)) continue;
+      seen.add(poi.id);
+      const place: LevelPlace = { id: poi.id, kind, label: poiLabel(b, poi, this.s.lang, this.t) };
+      if (endpoint(poi)) place.endpoint = true;
+      out.push({ poi, place });
+    }
+    return out;
+  }
+
+  /**
+   * The live planner POI a level place may hand over as an endpoint, or null (2026-12-16 JST). Only a gate, exit or
+   * platform the level shows whole: the level's entry is the session bundle's own object (every connector anchored
+   * on this level, so no id shared with another storey), and the loaded bundle holds exactly one POI of that id
+   * (`ownsPoi`) with the same category and floor, the same connectors in the same order, each on the same floor of
+   * this level at the same position. A `?next=1` overwrite, a changed node or a connector on another floor is
+   * refused rather than routed to; the planner never gets a level's label copy.
+   */
+  private levelEndpointResolver(l: LevelsSession, level: StationLevel): (entry: Poi) => Poi | null {
+    const loaded = this.s.loaded;
+    if (!this.stationReady || !loaded || loaded !== l.station) return () => null;
+    const members = new Set(level.id.split("+"));
+    let nodes: { base: Map<string, StationBundle["nodes"][number]>; live: Map<string, StationBundle["nodes"][number]> } | null = null;
+    return (entry) => {
+      if (!LEVEL_ENDPOINT_CATEGORIES.has(entry.category) || entry.approximatePosition) return null;
+      const base = l.bundle.pois.find((p) => p.id === entry.id);
+      if (!base || entry !== base) return null;
+      const matches = loaded.bundle.pois.filter((p) => p.id === entry.id);
+      const live = matches.length === 1 ? matches[0]! : null;
+      if (!live || !this.ownsPoi(live) || live.category !== base.category || live.floorId !== base.floorId || live.approximatePosition) return null;
+      const ids = live.connectorNodeIds;
+      if (!ids.length || ids.length !== base.connectorNodeIds.length) return null;
+      nodes ??= { base: new Map(l.bundle.nodes.map((n) => [n.id, n])), live: new Map(loaded.bundle.nodes.map((n) => [n.id, n])) };
+      const same = ids.every((id, i) => {
+        const a = nodes!.live.get(id);
+        const b = nodes!.base.get(id);
+        return id === base.connectorNodeIds[i] && !!a && !!b && members.has(a.floorId) && a.floorId === b.floorId
+          && a.position.x === b.position.x && a.position.y === b.position.y && a.position.z === b.position.z;
+      });
+      return same ? live : null;
+    };
+  }
+
+  /**
+   * ここから / ここまで on a zoomed level place (2026-12-16 JST), the planner handoff the store directory uses: resolved
+   * afresh from the live session, level, zoomed place and loaded bundle (a stale press after a relabel, a level or
+   * place change, a close or a station switch does nothing). The panel closes and the planner opens with the route
+   * options as they were. The other endpoint is kept when the visitor chose it; it is dropped when it is the
+   * untouched cold-open sample or the same place (same POI or a shared connector node), together with a dropped
+   * destination's brand and store floor. A missing field is focused and asked for. Nothing starts walking, and a
+   * refused route is shown as refused.
+   */
+  private useLevelPlace(generation: number, poiId: string, end: "from" | "to"): void {
+    const l = this.liveLevels(generation);
+    if (!l?.mod || !l.panel || !l.mount || !this.stationReady || this.atlas || this.railRide) return;
+    if (l.place !== poiId || l.panel.place !== poiId) return;
+    const level = l.levels.find((x) => x.id === l.panel!.selected);
+    const entry = level ? this.levelPlaces(l, level).find((p) => p.place.id === poiId) : undefined;
+    const poi = level && entry?.place.endpoint ? this.levelEndpointResolver(l, level)(entry.poi) : null;
+    if (!poi) return;
+    const text = l.panel.text;
+    const label = entry!.place.label;
+    const samePlace = (p: Poi) => p.id === poi.id || p.connectorNodeIds.some((id) => poi.connectorNodeIds.includes(id));
+    this.closeLevels();
+    this.panelFold.open();
+    if (end === "to") {
+      const o = this.s.origin;
+      if (o && (o === this.coldOpenSampleOrigin || (o.kind === "poi" ? samePlace(o.poi) : poi.connectorNodeIds.includes(o.nodeId)))) this.s.origin = null;
+      this.coldOpenSampleOrigin = null;
+      this.s.atlasHandoff = null;
+      this.setDestination(poi);
+      if (!this.s.origin) {
+        this.ui.fromInput.focus();
+        const hint = text.chooseOrigin(label);
+        this.toast(hint, 6000);
+        this.levelHint = { text: hint, missing: "from" };
+      } else this.foldForLevelRoute();
+      return;
+    }
+    const d = this.s.destination;
+    if (d && (d === this.coldOpenSampleDestination || samePlace(d))) {
+      this.s.destination = null;
+      this.s.destinationTenant = null;
+      this.s.atlasHandoff = null;
+    }
+    this.coldOpenSampleDestination = null;
+    this.setOrigin({ kind: "poi", poi });
+    if (!this.s.destination) {
+      this.ui.toInput.focus();
+      const hint = text.chooseDestination(label);
+      this.toast(hint, 6000);
+      this.levelHint = { text: hint, missing: "to" };
+    } else this.foldForLevelRoute();
+  }
+
+  /**
+   * Take down the level handoff's own prompt (only while it is still the toast shown; no other message, and no
+   * announcement). Called when the levels open again and when the end it asked for is filled, however that happens.
+   */
+  private retireLevelHint(): void {
+    const hint = this.levelHint;
+    this.levelHint = null;
+    if (!hint || this.ui.toast.textContent !== hint.text) return;
+    clearTimeout(this.toastTimer);
+    this.ui.toast.classList.remove("show");
+  }
+
+  /**
+   * A level handoff that completed a drawn route on a phone (the 720 px layout): the planner folds, so the open
+   * result sheet and the map stay in view, and the Search button reopens it with every choice kept. A missing end or
+   * a refused route keeps the planner open to edit; a wider screen keeps it as it is. Nothing starts walking.
+   */
+  private foldForLevelRoute(moveFocus = true): void {
+    if (!this.s.route?.ok || !this.s.origin || !this.s.destination) return;
+    if (!compactPhone()) return;
+    this.panelFold.fold();
+    if (this.root.dataset.panel !== "folded") return;
+    // Framed again for the map the folded planner frees, as the route itself frames it.
+    if (this.explorer.currentMode === "overview") this.explorer.focusPoints(this.s.polyline);
+    // An initial URL route never moves focus (nothing the visitor did); a handoff does, below.
+    if (!moveFocus) return;
+    // Focus never stays in the folded planner or on nothing: the Search button that reopens it takes it.
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || active === document.body || this.ui.panel.contains(active) || active.getClientRects().length === 0)
+      this.ui.panelEntry.focus({ preventScroll: true });
+  }
+
+  /**
+   * Zoom the overview to one place of the shown level (about 22 m around its first connector on the level, at the
+   * height the labels use; never a connector on another storey, even of a shared lift) and draw its label as
+   * selected; null frames the whole level again. A toilet is announced as the area around it, for reference only.
+   * The highlight is redrawn at the close-up scale on entering a place and whole-floor on leaving (never place to
+   * place). A view change only: no endpoint, route, avatar or graph change.
+   */
+  private focusLevelPlace(generation: number, poiId: string | null): void {
+    const l = this.liveLevels(generation);
+    if (!l?.mod || !l.panel || !l.mount) return;
+    const level = l.levels.find((x) => x.id === l.panel!.selected);
+    if (!level) return;
+    const b = l.bundle;
+    const chosen = poiId === null ? undefined : this.levelPlaces(l, level).find((p) => p.place.id === poiId);
+    const members = level.id.split("+");
+    const node = chosen && b.nodes.find((n) => n.id === chosen.poi.connectorNodeIds[0] && members.includes(n.floorId));
+    if (!chosen || !node) {
+      const wasPlace = l.place !== null;
+      l.place = null;
+      if (wasPlace && !this.mountLevel(l, level, false)) return;
+      l.panel.setPlaces(this.levelPlaces(l, level).map((p) => p.place));
+      this.refreshPoiLabels();
+      if (!l.mount!.bounds.isEmpty()) this.explorer.frameAll(l.mount!.bounds, { levelPoints: level.points });
+      this.ui.live.announce(l.panel.text.showing(level.label));
+      return;
+    }
+    if (l.place === null && !this.mountLevel(l, level, true)) return;
+    l.place = chosen.place.id;
+    this.refreshPoiLabels();
+    const at = R(node.position.x, node.position.y, nodeDisplayZ(node, b.floors.find((f) => f.id === node.floorId)).z);
+    this.explorer.frameAll(new Box3().setFromCenterAndSize(at, new Vector3(LEVEL_PLACE_FRAME_M, LEVEL_PLACE_FRAME_H_M, LEVEL_PLACE_FRAME_M)));
+    const text = l.panel.text;
+    this.ui.live.announce(text.showing(chosen.place.kind === "toilet" ? text.referenceArea(chosen.place.label) : chosen.place.label));
+  }
+
+  private dropLevelMount(l: LevelsSession): void {
+    this.cancelSurveyRequest(l);
+    const mount = l.mount;
+    l.mount = null;
+    this.dropLevelInk(l);
+    if (l.routeHidden) {
+      l.routeHidden = false;
+      this.explorer.setLevelRouteHidden(false);
+    }
+    if (mount) this.explorer.setLevelSection(null);
+    try { mount?.dispose(); } catch (error) { console.warn("station level overlay dispose failed", error); }
+  }
+
+  private sendRouteHint(l: LevelsSession, state: LevelRouteHint | null): void {
+    l.hinted = state !== null;
+    l.panel?.setRouteHint?.(state);
+  }
+
+  /** Take down the level's route strokes and tell the panel there is none. */
+  private dropLevelInk(l: LevelsSession): void {
+    const ink = l.ink;
+    l.ink = null;
+    try { ink?.dispose(); } catch (error) { console.warn("station level route dispose failed", error); }
+    if (l.hinted) this.sendRouteHint(l, null);
+  }
+
+  /**
+   * Draw the explicit route's part on the shown level (2026-12-16 JST): only a route both of whose ends the visitor
+   * chose (never the cold-open sample), over the public base bundle alone (no `?next=1` expansion, shop or Seibu
+   * approach legs, private build). The modules load on demand; a stale landing (level, route, station) is dropped.
+   */
+  private startLevelInk(l: LevelsSession, level: StationLevel, detail: boolean): void {
+    const { route, polyline, origin, destination, loaded } = this.s;
+    if (!route?.ok || !origin || !destination || loaded !== l.station
+      || origin === this.coldOpenSampleOrigin || destination === this.coldOpenSampleDestination) {
+      this.sendRouteHint(l, null);
+      return;
+    }
+    if (PRIVATE_BUILD || loaded.bundle !== l.bundle || this.shopRowApproach || this.seibuGuide) {
+      this.sendRouteHint(l, { visible: false, landings: [] });
+      return;
+    }
+    const mount = l.mount;
+    const live = () => this.levels === l && l.mount === mount && this.s.route === route && this.s.polyline === polyline && this.s.loaded === l.station;
+    void (async () => {
+      try {
+        const [routeMod, inkMod] = await Promise.all([import("../explorer/levelRoute.ts"), import("../explorer/levelInk.ts")]);
+        if (!live()) return;
+        const data = routeMod.levelRoute(l.bundle, level, route.steps, polyline);
+        // Nothing on this level at all: no strokes and no landing. A landing alone (a zero-length run, e.g. a street
+        // level whose last edge goes down to B1) still draws its dot and tells the panel its direction hint.
+        if (data.runs.length === 0 && data.landings.length === 0) { this.sendRouteHint(l, { visible: false, landings: [] }); return; }
+        const ink = inkMod.mountLevelInk(this.explorer.scene, data, detail);
+        if (!live()) { ink.dispose(); return; }
+        l.ink = ink;
+        this.sendRouteHint(l, { visible: true, landings: data.landings });
+      } catch (error) {
+        console.warn("station level route failed", error);
+        if (live()) this.sendRouteHint(l, { visible: false, landings: [] });
+      }
+    })();
+  }
+
+  /**
+   * A newly drawn route takes the overview camera: the panel goes back to All floors, the floor highlight goes and
+   * every label returns (the route's own ends among them).
+   */
+  private releaseLevelForRoute(): void {
+    const l = this.levels;
+    if (!l?.mount && !l?.surveyRequest) return;
+    this.dropLevelMount(l);
+    l.place = null;
+    l.panel?.setSelected(null);
+    if (l.labelsFiltered) this.refreshPoiLabels();
+  }
+
+  /**
+   * The language changed: relabel the panel in place (level names come from floorDisplayName in the new language).
+   * Called before the shell's own refresh, which redraws the labels once, for the level still shown.
+   */
+  private relabelLevels(): void {
+    const l = this.levels;
+    // A load in flight reads the language when it lands.
+    if (!l?.mod || !l.panel) return;
+    if (l.surveyEntry) l.surveyEntry.textContent = SURVEY_TITLE[this.s.lang];
+    l.mount?.relabel?.(this.s.lang);
+    l.levels = l.mod.stationLevels(l.bundle, this.s.lang);
+    if (!l.panel.setLevels(l.levels, this.s.lang)) {
+      l.place = null;
+      if (l.mount) {
+        this.dropLevelMount(l);
+        this.explorer.frameAll();
+      }
+      return;
+    }
+    // The place select in the new language; a place still listed stays chosen (and framed).
+    const level = l.mount ? l.levels.find((x) => x.id === l.panel!.selected) : undefined;
+    if (!level) return;
+    const places = this.levelPlaces(l, level).map((p) => p.place);
+    if (!places.some((p) => p.id === l.place)) l.place = null;
+    l.panel.setPlaces(places, l.place);
+  }
+
+  /**
+   * Close the panel: the highlight and panel go, every label returns and the planner is the occluder again (still
+   * folded, as the store directory leaves it). A level in view gives way to the normal overview (unless the caller
+   * moves the camera elsewhere); a camera the visitor moved stays.
+   */
+  private closeLevels({ focus = true, reframe = true }: { focus?: boolean; reframe?: boolean } = {}): void {
+    const l = this.levels;
+    if (!l) return;
+    this.levelsGeneration++;
+    this.levels = null;
+    const hadLevel = l.mount !== null;
+    const hadFocus = l.panel?.hasFocus ?? false;
+    this.dropLevelMount(l);
+    if (l.panel) {
+      l.panel.el.remove();
+      this.explorer.setPanel(this.ui.panel);
+    }
+    // Only the labels of the station the panel was on, and only when they were a level's subset.
+    if (l.labelsFiltered && this.s.loaded === l.station) this.refreshPoiLabels();
+    const entry = this.ui.levelsEntry;
+    entry.setAttribute("aria-expanded", "false");
+    entry.removeAttribute("aria-busy");
+    entry.removeAttribute("aria-controls");
+    if (reframe && hadLevel && this.explorer.currentMode === "overview") this.explorer.frameAll();
+    if (focus && (hadFocus || document.activeElement === document.body) && entry.getClientRects().length > 0) entry.focus({ preventScroll: true });
+  }
+
+  private openJournal(controls = false): void {
+    const { loaded, lang, destination, route } = this.s;
+    const book = this.book;
+    if (!book || !this.stationReady || !loaded) return;
+    const resume = this.explorer.currentMode === "guide" && !this.explorer.guidePaused && !this.arrived;
+    if (resume) this.explorer.setGuidePaused(true);
+    openWalkJournal(this.root, {
+      lang, book, station: loaded.key, bundle: loaded.bundle, destination, controls,
+      onClose: () => { if (resume && route === this.s.route) this.explorer.setGuidePaused(false); },
+      onWalk: walk => void this.startWalk(walk),
+      onPlace: poi => { this.dismissColdOpen(); this.leaveGuide(); this.setDestination(poi); },
+    });
+  }
+
+  private async startWalk(walk: StationWalk): Promise<void> {
+    const entry = this.s.entries.find(e => e.key === walk.station)!;
+    if (this.coldOpen && this.s.origin?.kind === "poi" && this.s.origin.poi.id === walk.from && this.s.destination?.id === walk.to) {
+      this.dismissColdOpen(true);
+    } else {
+      this.dismissColdOpen();
+      this.leaveGuide();
+      if (entry !== this.s.entry) {
+        await this.openStation(entry, walk.from, walk.to);
+        if (!this.stationReady || this.s.entry !== entry) return;
+      } else {
+        const pois = this.s.loaded!.bundle.pois;
+        this.s.origin = { kind: "poi", poi: pois.find(p => p.id === walk.from)! };
+        // A journal walk is its own route, not the store handoff's, even when it ends at the same gate.
+        this.s.atlasHandoff = null;
+        this.setDestination(pois.find(p => p.id === walk.to)!);
+      }
+    }
+    if (this.s.route?.ok) this.startGuide();
+  }
+
+  private recordArrival(): void {
+    const { loaded, origin, destination, instructions } = this.s;
+    const book = this.book;
+    if (!book || !loaded || !destination || this.endsOnConnector() || instructions.at(-1)?.modeledEnd || this.provisionalExit(destination)) return;
+    book.arrive(loaded.key, origin?.kind === "poi" ? origin.poi.id : undefined, destination.id);
+    this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, book); });
+  }
+
+  /** Short playable JR ride: a ride scene, not a surveyed station-to-platform path. */
+  private async startRailRide(walk?: typeof this.exitWalk): Promise<void> {
+    const generation = this.openGeneration;
+    if (!this.stationReady || this.railRide || this.railRideLoading) return;
+    const face = walk?.location?.poiId;
+    const link = walk ? platformRide(face ?? "") : railDemoLink(this.s.entry?.key ?? "");
     const destination = this.s.entries.find((e) => e.key === link?.to);
     if (!link || !destination) return;
     try {
+      this.railRideLoading = true;
+      let RailRideDemo: typeof import("./railRideDemo.ts").RailRideDemo;
+      try { ({ RailRideDemo } = await import("./railRideDemo.ts")); } finally { this.railRideLoading = false; }
+      if (!this.stationReady || this.railRide || this.s.entry?.key !== link.from || generation !== this.openGeneration) return;
+      if (walk && (walk !== this.exitWalk || walk.location?.poiId !== face)) return;
+      this.closeLevels({ focus: false, reframe: false });
       this.railRide = new RailRideDemo(
         this.root, link, this.s.lang,
         async () => {
@@ -694,10 +2315,13 @@ export class App {
           if (!this.stationReady || this.s.entry?.key !== destination.key || !this.s.loaded) return false;
           // Arrive at a known playable station spawn, NOT at an invented JR platform coordinate.
           const node = this.s.loaded.bundle.spawnNodeIds?.[0];
-          if (node) this.explorer.walkFromNode(this.s.loaded.bundle, node, spawnHeading(this.s.loaded.bundle, { kind: "node", nodeId: node }, []));
+          if (!node || !this.explorer.walkFromNode(this.s.loaded.bundle, node,
+            spawnHeading(this.s.loaded.bundle, { kind: "node", nodeId: node }, []))) return false;
+          this.panelFold.fold();
           return true;
         },
         () => { this.railRide = null; },
+        this.explorer.qualityLevel === "low",
       );
     } catch (error) {
       this.railRide?.dispose();
@@ -722,6 +2346,41 @@ export class App {
     this.mascotSay({ kind: "load_error" }, this.ui.sheet);
   }
 
+  /**
+   * The POI labels over the scene. While a station level is shown, only the labels that level anchors (its own
+   * copies, first connector on the level; `stationLevelPois`) are drawn; otherwise every label. Only the labels
+   * change: the bundle the router, the endpoints and the avatar use is never replaced or modified. A level's subset
+   * and its names come from the session's base bundle (no preview-only floor, POI or overwrite); All floors and
+   * every other view draw the loaded (possibly expanded) bundle as before.
+   */
+  private showPoiLabels(b: StationBundle): void {
+    const l = this.levels;
+    // Session identity is the live loaded station's own (expanded) bundle; the level data is its base.
+    const level = l?.mod && l.mount && l.station.bundle === b ? l.levels.find((x) => x.id === l.panel?.selected) : undefined;
+    let shown = b;
+    let named = b;
+    if (l && level) {
+      try {
+        shown = { ...l.bundle, pois: l.mod!.stationLevelPois(l.bundle, level) };
+        named = l.bundle;
+      } catch (error) {
+        console.warn("station level labels failed", error);
+      }
+    }
+    if (l) l.labelsFiltered = shown !== b;
+    // A place zoomed to on the shown level is drawn as selected (declutter keeps it) only while it is in view.
+    const place = l && shown !== b ? l.place ?? undefined : undefined;
+    this.explorer.showPois(shown, (p) => poiLabel(named, p, this.s.lang, this.t), [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined, place].filter(Boolean) as string[]);
+    // Rebuilt labels lose the directory's exit mark: put it back on the new ones.
+    if (this.atlas) this.markAtlasExit(this.atlas, this.atlas.exitPoiId);
+  }
+
+  /** Redraw the labels of the loaded station for the level now shown (or all of them). */
+  private refreshPoiLabels(): void {
+    const b = this.s.loaded?.bundle;
+    if (b && this.stationReady) this.showPoiLabels(b);
+  }
+
   /** Once both ends are chosen, fold options away (phone layout uses this to free the 3D view). */
   private updatePanelCollapse(): void {
     const ready = Boolean(this.s.origin && this.s.destination);
@@ -731,7 +2390,11 @@ export class App {
     this.ui.more.setAttribute("aria-expanded", String(this.panelExpanded));
   }
 
-  private refreshAll(): void {
+  private refreshAll(languageChanged = false): void {
+    if (this.s.origin || this.s.destination) this.ui.centralBack.hidden = true;
+    // The level handoff asked for this end: once it is filled (search, chip, swap, anything), the prompt goes.
+    const hint = this.levelHint;
+    if (hint && (hint.missing === "from" ? this.s.origin : this.s.destination)) this.retireLevelHint();
     this.updatePanelCollapse();
     this.renderIdentity();
     this.renderCredit();
@@ -746,10 +2409,21 @@ export class App {
     this.ui.fromInput.value = this.originLabel();
     this.ui.toInput.value = this.destinationLabel();
     this.editingSearch.from = this.editingSearch.to = false;
-    this.renderEndpointNote(this.ui.fromNote, this.s.origin?.kind === "poi" ? this.s.origin.poi : null);
+    const origin = this.originPoi();
+    this.renderEndpointNote(this.ui.fromNote, this.s.origin?.kind === "poi" || origin?.category === "exit" ? origin : null);
     this.renderEndpointNote(this.ui.toNote, this.s.destination);
-    if (b) this.explorer.showPois(b, (p) => poiLabel(b, p, this.s.lang, this.t), [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined].filter(Boolean) as string[]);
-    this.computeRoute();
+    this.renderAtlasHandoff();
+    if (b) this.showPoiLabels(b);
+    const route = this.s.route;
+    if (languageChanged && this.exitWalk) this.exitWalk.update();
+    else if (languageChanged && this.shopRowApproach && b && route?.ok) {
+      // The opening flag is gone once the guide starts. Keep the B1 path and translate its instructions in place.
+      this.s.instructions = this.routeInstructions(b, route, this.s.destination ?? undefined);
+      this.renderSheet();
+    } else {
+      this.computeRoute(languageChanged && !!this.levels);
+    }
+    if (languageChanged && this.levels && compactPhone()) this.ui.sheet.classList.remove("open");
     this.syncPanelMascot();
   }
 
@@ -855,12 +2529,115 @@ export class App {
     return this.s.loaded?.bundle.pois.find(p => p.id === exitId);
   }
 
+  /**
+   * "新宿髙島屋 14F · 駅の出口まで" or "西武池袋本店 1F · 改札まで（店舗内は案内なし）": the store floor an atlas handoff
+   * came from, while the destination is still that exit or gate. The route ends there; the store floor is context
+   * only, never a routed endpoint.
+   */
+  private atlasHandoffText(): string | null {
+    const h = this.liveAtlasHandoff();
+    if (!h) return null;
+    const store = this.atlasHandoffStore(h.handoff);
+    if (h.handoff.kind === "gate") return this.s.lang === "ja" ? `${store} · 改札まで（店舗内は案内なし）` : `${store} · To gate only (no in-store directions)`;
+    return this.s.lang === "ja" ? `${store} · 駅の出口まで` : `${store} · Station exit only`;
+  }
+
+  /** "西武池袋本店 1F", or the store alone when no floor was picked. */
+  private atlasHandoffStore(h: AtlasHandoff): string {
+    const name = (this.s.lang === "en" ? h.store.en || h.store.ja : h.store.ja || h.store.en).trim();
+    return h.level ? `${name} ${h.level}` : name;
+  }
+
+  /**
+   * The atlas handoff while it still describes the destination: same loaded station, destination still the handed-off
+   * POI and, for a gate, that store's official gate re-resolved now (`storeGate`), with its official advice.
+   */
+  private liveAtlasHandoff(): { handoff: AtlasHandoff; advice: AtlasText | null; gate: Poi | null; name: AtlasText | null } | null {
+    const h = this.s.atlasHandoff;
+    const d = this.s.destination;
+    if (!h || !d || h.poiId !== d.id || h.station !== this.s.loaded) return null;
+    if (h.kind === "exit") return { handoff: h, advice: null, gate: null, name: null };
+    const live = this.storeGate(h.station, h.storeId, h.poiId);
+    if (!live || live.gate !== d) return null;
+    return { handoff: h, advice: live.hit.advice, gate: live.gate, name: live.hit.name };
+  }
+
+  /**
+   * The arrival card's gate-only note (2026-12-16 JST): only once the guide has arrived at the very gate a store's
+   * official access page names, on the real graph route that ends on its connector (no synthetic route, preview
+   * approach, modeled end or connector stop). It says the guide ends at the gate, keeps the store and floor as
+   * context and adds the operator's own onward directions as text; nothing is drawn or measured past the gate.
+   */
+  private atlasGateArrival(): { context: string; advice: string; name: string | null } | null {
+    if (!this.arrived || this.explorer.currentMode !== "guide" || !this.stationReady) return null;
+    const h = this.liveAtlasHandoff();
+    const route = this.s.route;
+    const end = this.s.instructions.at(-1);
+    if (!h?.gate || !route?.ok || route.synthetic || route.nodeIds.at(-1) !== h.gate.connectorNodeIds[0]) return null;
+    if (end?.kind !== "arrive" || end.modeledEnd || end.connector || this.seibuGuide || this.shopRowApproach) return null;
+    const store = this.atlasHandoffStore(h.handoff);
+    const ja = this.s.lang === "ja";
+    return {
+      context: ja ? `${store} · 案内はこの改札まで（店舗内は案内なし）` : `${store} · The guide ends at this gate (no in-store directions)`,
+      advice: ja ? `店舗公式の案内：${h.advice!.ja}` : `Store's official directions: ${h.advice!.en}`,
+      // English headline: the official gate name just revalidated; Japanese keeps the station's own label.
+      name: ja ? null : h.name?.en.trim() || null,
+    };
+  }
+
+  private renderAtlasHandoff(): void {
+    const text = this.atlasHandoffText();
+    this.ui.toAtlas.textContent = text ?? "";
+    this.ui.toAtlas.hidden = text === null;
+  }
+
   private provisionalNote(): string {
     return this.s.lang === "ja" ? "暫定：最寄りのモデル内出口まで。店舗入口は未確認。" : "Provisional: nearest modeled exit; store entrance unverified.";
   }
 
+  /** Read public limits only at the same exit connector, even in the expanded preview. */
+  private publicExit(poi: Poi | null) {
+    const loaded = this.s.loaded;
+    if (!loaded || poi?.category !== "exit" || poi.connectorNodeIds.length !== 1 ||
+      loaded.bundle.station.id !== "ikebukuro" || !loaded.bundle.pois.includes(poi)) return null;
+    const id = poi.connectorNodeIds[0];
+    const node = loaded.bundle.nodes.find(n => n.id === id);
+    if (!node || node.floorId !== poi.floorId) return null;
+    // A preview may replace POIs or add doors. Only use public notes at the same public connector.
+    const base = loaded.baseBundle;
+    const source = base ? base.pois.find(p => p.id === poi.id) : poi;
+    if (!source || source.category !== "exit" || source.floorId !== node.floorId ||
+      source.connectorNodeIds.length !== 1 || source.connectorNodeIds[0] !== id) return null;
+    if (base && !base.nodes.some(n => n.id === id && n.kind === node.kind && n.floorId === node.floorId &&
+      n.inOut === node.inOut && n.position.x === node.position.x && n.position.y === node.position.y && n.position.z === node.position.z)) return null;
+
+    return { node, source };
+  }
+
+  /** Both the option and the picked field describe the same end of the walk, before any route exists. */
+  private exitLimit(poi: Poi | null, which: "from" | "to"): string | null {
+    const match = this.publicExit(poi);
+    if (!match) return null;
+    const { node, source } = match;
+    const lang = this.s.lang;
+    const start = poiNoteText(source, lang, "origin");
+    const modeled = poiNoteText(source, lang, "modeled_end");
+    if (modeled && node.kind === "exit" && node.floorId === "street") return which === "to" ? modeled : start;
+    if (node.kind !== "stair_end" || node.floorId !== "b1" || node.inOut !== "inside") return null;
+    if (which === "to") return poiNoteText(source, lang) ?? (lang === "ja"
+      ? "地下1階のここから先は階段です。階段と地上出口は経路に含まれません。"
+      : "The stairs start here on B1. The stairs and street exit are not included.");
+    if (start) return start;
+    const foot = lang === "ja" ? "地下1階の階段下から出発します。階段と地上出口は経路に含まれません。"
+      : "Start at the foot of the stairs on B1. The stairs and street exit are not included.";
+    return source.id !== "exit-20c" ? foot : foot + (lang === "ja"
+      ? "現在の通行可否と利用時間は未確認です。" : " Current access and hours are unconfirmed.");
+  }
+
   private renderEndpointNote(box: HTMLParagraphElement, poi: Poi | null): void {
-    const note = this.provisionalExit(poi) ? this.provisionalNote() : poi && poi.connectorNodeIds.length === 0 ? poiNoteText(poi, this.s.lang) : null;
+    const note = this.provisionalExit(poi) ? this.provisionalNote()
+      : poi && poi.connectorNodeIds.length === 0 ? poiNoteText(poi, this.s.lang)
+      : this.exitLimit(poi, box === this.ui.fromNote ? "from" : "to");
     // An approximate point says so beside the note: its floor is unverified and the ± radius is not for directions (#463).
     const floor = poi?.approximatePosition ? this.floorLabel(poi) : null;
     const approximate = poi ? this.approximateText(poi) : null;
@@ -868,6 +2645,20 @@ export class App {
     const text = [description, floor, note, approximate].filter(Boolean).join(" · ");
     box.textContent = text;
     box.hidden = text === "";
+    this.renderApproxArea(box, poi);
+  }
+
+  /** #463: the search-only "Approx. area" figure for an S03 approximate gate or transfer picked here; next preview only. */
+  private renderApproxArea(box: HTMLElement, poi: Poi | null): void {
+    const loaded = this.s.loaded, lang = this.s.lang;
+    const area = poi && loaded && this.stationReady && this.explorer?.previewNext && this.ownsPoi(poi) ? approxArea(loaded, poi, lang) : null;
+    const key = area ? `${area.id}|${lang}` : "", cur = this.approxAreas.get(box);
+    if (cur && area && cur.key === key && cur.loaded === loaded) return;
+    cur?.handle.dispose();
+    this.approxAreas.delete(box);
+    if (!area || !loaded) return;
+    const city = this.explorer.surveyCity;
+    this.approxAreas.set(box, { key, loaded, handle: mountApproxArea(box, area, lang, city ? () => city() : undefined) });
   }
 
   /**
@@ -1065,7 +2856,13 @@ export class App {
       if (h.station) b.dataset.station = h.station.key;
       const dot = el("span", "dot");
       dot.setAttribute("aria-hidden", "true");
-      const name = el("span", "result-name", this.poiName(h.poi));
+      // All three M25 signs match “Marunouchi”. Keep the printed Japanese and
+      // distinguish them with their indexed English names, even for a line-only search.
+      const m25 = this.s.lang === "en" && this.s.entry?.key === "ikebukuro" && !h.station &&
+        !h.routable && h.poi.category === "ticket_gate" && h.poi.aliases?.some(a => a.text === "M25")
+        ? h.poi.aliases.find(a => a.lang === "en" && /^Marunouchi Line Central Passage (East|Central|West) Gate$/.test(a.text))?.text
+        : undefined;
+      const name = el("span", "result-name", m25 ? "M25 · " + m25 : this.poiName(h.poi));
       const meta = el("span", "result-meta");
       const floor = this.floorLabel(h.poi);
       const searchOnly = isUnlocatedShop(h.poi) ? this.t.shopSearchOnly : this.t.searchOnly;
@@ -1073,6 +2870,7 @@ export class App {
       const description = h.poi.descriptions?.find((d) => d.lang === this.s.lang)?.text;
       const tags = h.tenant
         ? tenantResultTags(h, this.s.lang, this.t)
+        : m25 ? [this.poiName(h.poi), ...(floor ? [floor] : [])]
         : [floor, h.matched && h.matched !== name.textContent && h.matched !== description ? `“${h.matched}”` : null].filter(Boolean) as string[];
       const distance = nearby?.[i];
       if (distance) {
@@ -1097,7 +2895,8 @@ export class App {
       // A search-only POI's note (e.g. a 2020 status word in the copied name) is shown beside it, not only in routes.
       // A routable store whose route ends at a station gate says so, and carries its note too (#213).
       const arrival = h.routable ? arrivalPrecision(h.poi) : null;
-      const note = this.provisionalExit(h.poi) ? this.provisionalNote() : h.routable && !arrival ? null : poiNoteText(h.poi, this.s.lang);
+      const note = this.provisionalExit(h.poi) ? this.provisionalNote()
+        : h.routable && !arrival ? this.exitLimit(h.poi, which) : poiNoteText(h.poi, this.s.lang);
       const tie = arrival ? this.t.merchant.precision[arrival]
         : !h.routable && h.poi.category === "shop" ? this.t.merchant.precision.unverified : null;
       if (tie) b.append(el("span", "result-note", tie));
@@ -1120,6 +2919,10 @@ export class App {
         }
         const key = this.s.entry?.key;
         if (key) writeRecent(safeStorage(), key, pushRecent(readRecent(safeStorage(), key), h.poi.id));
+        // Only this unlocated Metro gate has a checked western approach.
+        // Open the sign and question, leaving the passage walk an explicit choice.
+        if (which === "to" && !h.routable && h.poi.id === "metro-m-central-west-gate" &&
+            this.ownsPoi(h.poi) && this.directoryFromSearch("M25")) return;
         // A brand is not a destination of its own: the store carries the route (#419).
         if (which === "from") this.setOrigin({ kind: "poi", poi: h.poi });
         else this.setDestination(h.poi, h.tenant ? this.findTenant(h.tenant.id) : null);
@@ -1204,6 +3007,8 @@ export class App {
     if (o.kind === "poi" && !this.ownsPoi(o.poi)) return;
     if (o.kind === "node" && !this.s.loaded?.bundle.nodes.some((n) => n.id === o.nodeId)) return;
     this.s.origin = o;
+    // An explicit choice replaces the sample (the cold-open seeding records its own origin after this call).
+    if (o !== this.coldOpenSampleOrigin) this.coldOpenSampleOrigin = null;
     this.refreshAll();
     this.updateUrl();
   }
@@ -1214,9 +3019,12 @@ export class App {
     if (!auto) {
       this.firstRunDismissed = true;
       markFirstRunDone(safeStorage());
+      this.coldOpenSampleDestination = null;
     }
     this.s.destination = p;
     this.s.destinationTenant = tenant;
+    // A different destination ends the atlas handoff's store context; the same exit picked again keeps it.
+    if (this.s.atlasHandoff?.poiId !== p.id) this.s.atlasHandoff = null;
     this.refreshAll();
     this.updateUrl();
   }
@@ -1225,8 +3033,10 @@ export class App {
     const o = this.s.origin;
     const d = this.s.destination;
     this.s.destination = o?.kind === "poi" ? o.poi : null;
-    // The previous destination's brand does not describe the new one.
+    this.coldOpenSampleDestination = null;
+    // The previous destination's brand, and store floor, do not describe the new one.
     this.s.destinationTenant = null;
+    this.s.atlasHandoff = null;
     this.s.origin = d ? { kind: "poi", poi: d } : null;
     this.refreshAll();
     this.updateUrl();
@@ -1247,7 +3057,9 @@ export class App {
     this.leaveGuide();
     this.s.origin = { kind: "poi", poi: to };
     this.s.destination = from;
+    this.coldOpenSampleDestination = null;
     this.s.destinationTenant = null;
+    this.s.atlasHandoff = null;
     this.refreshAll();
     this.updateUrl();
   }
@@ -1284,10 +3096,9 @@ export class App {
     const p = new URLSearchParams(location.search);
     if (p.get("station") !== this.s.entry?.key || this.s.origin || this.s.destination) p.delete("jump");
     if (this.s.entry) p.set("station", this.s.entry.key);
-    if (this.coldOpen) { p.delete("from"); p.delete("to"); history.replaceState(null, "", `${location.pathname}?${p.toString()}`); return; }
-    if (this.s.origin?.kind === "poi") p.set("from", this.s.origin.poi.id); else p.delete("from");
-    if (this.s.destination) p.set("to", this.s.destination.id); else p.delete("to");
-    history.replaceState(null, "", `${location.pathname}?${p.toString()}`);
+    if (!this.coldOpen && this.s.origin?.kind === "poi") p.set("from", this.s.origin.poi.id); else p.delete("from");
+    if (!this.coldOpen && this.s.destination) p.set("to", this.s.destination.id); else p.delete("to");
+    history.replaceState(null, "", `${location.pathname}?${p.toString()}${rallyFragment()}`);
   }
 
   // ---- Routing ---------------------------------------------------------------------
@@ -1305,14 +3116,18 @@ export class App {
     };
   }
 
-  private computeRoute(): void {
+  private computeRoute(keepLevel = false): void {
+    this.endExitWalk();
     const { router, loaded, origin, destination } = this.s;
     this.s.route = null;
     this.s.noPath = null;
     this.s.polyline = [];
     this.s.instructions = [];
+    this.shopRowApproach = undefined;
     this.seibuGuide = false;
     this.explorer.clearRoute();
+    // A shown level's strokes belong to the route just cleared; a new good route resets the level view below.
+    if (this.levels) this.dropLevelInk(this.levels);
     this.ui.minimap.setRoute(null, null);
     if (!router || !loaded || !origin || !destination) { this.renderSheet(); return; }
     // One multi-source query: the router ranks entrances by its own cost and keeps "already there";
@@ -1320,9 +3135,14 @@ export class App {
     const profile = this.profile();
     const originExit = origin.kind === "poi" ? this.provisionalExit(origin.poi) : undefined;
     const destinationExit = this.provisionalExit(destination);
-    const routeOrigin = originExit ? { kind: "poi" as const, poi: { ...originExit, connectorNodeIds: originExit.connectorNodeIds } } : origin;
+    const shopRow = this.coldOpen && this.explorer.previewNext && origin.kind === "poi"
+      && origin.poi.id === "poi:exit:1" && destination.id === "poi:platform:oedo"
+      ? loaded.scene?.openingPose?.position : undefined;
+    // The shop row is already below Exit 1. Join its platform route at the B1 junction south of the stairwell.
+    const routeOrigin = shopRow ? { kind: "node" as const, nodeId: "n:e764ee9de7834a9aae179ce41bbf2e9a" }
+      : originExit ? { kind: "poi" as const, poi: { ...originExit, connectorNodeIds: originExit.connectorNodeIds } } : origin;
     const routeDestination = destinationExit ? { ...destination, connectorNodeIds: destinationExit.connectorNodeIds } : destination;
-    const best: RouteResult | RouteFailure = routeBetween(router, routeOrigin, routeDestination, profile);
+    let best: RouteResult | RouteFailure = routeBetween(router, routeOrigin, routeDestination, profile);
     this.s.route = best;
     // Only after a no_path: re-ask with the user's own options relaxed to say which one refused.
     if (!best.ok && best.reason === "no_path") this.s.noPath = explainNoPathBetween(router, loaded.bundle, routeOrigin, routeDestination, profile);
@@ -1330,18 +3150,47 @@ export class App {
     const failureText = tieStatus && tieStatus !== "stepFreeTie" ? this.t.merchant[tieStatus]
       : this.s.noPath ? noPathView(this.t, this.s.noPath)?.text
       : !best.ok && best.reason === "unknown_goal" && isUnlocatedShop(destination) ? this.t.shopNoRoute : undefined;
-    this.ui.live.announce(routeLiveMessage(this.t, best, failureText));
     if (best.ok) {
       // Baked navmesh paths are public-graph data: the private build keeps its graph polylines (gteki-private#4).
       const nav = PRIVATE_BUILD ? null : this.explorer.navmeshRoutePaths();
       this.s.polyline = routePolyline(loaded.bundle, best, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins);
+      const first = this.s.polyline[0];
+      if (shopRow && first) {
+        // Give the preview approach its own instruction without renumbering the graph steps.
+        const stepIndex = best.steps.length;
+        const start = { ...first, ...shopRow, zKnown: false };
+        const aroundStairs = { ...start, y: 192.8, stepIndex };
+        const approach = this.explorer.previewWalkLeg(start, [aroundStairs, { ...first, stepIndex }]);
+        this.s.polyline = approach ? [start, ...approach, ...this.s.polyline.slice(1)] : [];
+        if (approach) {
+          const lengths = Array<number>(best.steps.length + 1).fill(0);
+          for (let i = 1; i < this.s.polyline.length; i++) {
+            const a = this.s.polyline[i - 1]!;
+            const b = this.s.polyline[i]!;
+            lengths[b.stepIndex] = lengths[b.stepIndex]! + Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+          }
+          const distanceM = lengths[stepIndex]!;
+          const estimatedSeconds = best.steps.reduce((seconds, step, i) => {
+            if (step.mode === "elevator") return seconds + ROUTE_PACE.elevatorSeconds;
+            const pace = step.mode === "stairs" ? ROUTE_PACE.stairsMps
+              : step.mode === "escalator" ? ROUTE_PACE.escalatorMps : ROUTE_PACE.walkMps;
+            return seconds + lengths[i]! / pace;
+          }, best.waitSeconds + distanceM / ROUTE_PACE.walkMps);
+          best = { ...best, totalLengthM: polylineLengthM(this.s.polyline), estimatedSeconds };
+          this.s.route = best;
+          this.shopRowApproach = {
+            kind: "walk", stepIndexes: [stepIndex], distanceM, vertical: null,
+            toFloorId: first.floorId,
+          };
+        }
+      }
       if (!this.s.polyline.length) {
         this.s.route = { ok:false, reason:"no_path", message:"No continuous navmesh guide path" };
         this.ui.live.announce(routeLiveMessage(this.t, this.s.route));
         this.renderSheet();
         return;
       }
-      this.s.instructions = describeRoute(loaded.bundle, best, this.s.lang, destinationExit ?? destination, origin.kind === "poi" ? origin.poi : undefined);
+      this.s.instructions = this.routeInstructions(loaded.bundle, best, destinationExit ?? destination, !shopRow && origin.kind === "poi" ? origin.poi : undefined);
       if (destinationExit) {
         const arrival = this.s.instructions.at(-1)!;
         const separator = this.s.lang === "ja" ? "。" : ". ";
@@ -1349,14 +3198,36 @@ export class App {
       }
       this.s.activeInstruction = 0;
       this.escalatorSpans = guidePaceSpans(this.s.polyline, best.steps, []).filter((span) => span.mode === "escalator");
-      this.explorer.showRoute(this.s.polyline, this.escalatorSpans);
+      if (!keepLevel) this.releaseLevelForRoute();
+      this.explorer.showRoute(this.s.polyline, this.escalatorSpans, Boolean(shopRow));
       this.ui.minimap.setRoute({ points: this.s.polyline, steps: best.steps }, destination);
-      if (this.explorer.currentMode === "overview") this.explorer.focusPoints(this.s.polyline);
+      if (!keepLevel && this.explorer.currentMode === "overview") this.explorer.focusPoints(this.s.polyline);
       if (loaded.key === "ikebukuro" && this.explorer.previewNext && destination.id === "shop-ikb-seibu-honten" && best.nodeIds.at(-1) === "sp_e") {
         this.addSeibuPreview(loaded.bundle, best);
       }
+      // Relabelling replaces the polyline, but the same level, place or survey still owns the view.
+      const l = this.levels;
+      if (keepLevel && l?.mount) {
+        const level = l.levels.find(x => x.id === l.panel?.selected);
+        if (level) this.startLevelInk(l, level, l.place !== null);
+      }
     }
+    this.ui.live.announce(routeLiveMessage(this.t, this.s.route, failureText));
     this.renderSheet();
+  }
+
+  private routeInstructions(bundle: StationBundle, route: RouteResult, destination?: Poi, origin?: Poi): Instruction[] {
+    // A preview can carry a different copy of the POI. Keep the verified top-step limit used by search.
+    const target = destination?.floorId === "street" && this.s.loaded?.baseBundle ? this.publicExit(destination)?.source : undefined;
+    const instructions = describeRoute(bundle, route, this.s.lang, target ?? destination, origin);
+    // The shared presenter uses a generic start for exits. Name the actual starting tread on this walk.
+    const from = origin ?? this.originPoi(), first = instructions[0];
+    if (first?.kind === "start" && from?.floorId === "street" && from.connectorNodeIds[0] === route.nodeIds[0]) {
+      first.text = this.exitLimit(from, "from") ?? first.text;
+    }
+    const approach = this.shopRowApproach;
+    if (approach) instructions.splice(1, 0, { ...approach, text: this.t.b1ApproachLeg(Math.round(approach.distanceM)) });
+    return instructions;
   }
 
   private addSeibuPreview(bundle: StationBundle, route: RouteResult): void {
@@ -1402,7 +3273,8 @@ export class App {
     const t = this.t;
     if (!r.ok) {
       const card = el("div", "card no-route");
-      const view = r.reason === "no_path" && this.s.noPath ? noPathView(t, this.s.noPath) : null;
+      const view = farePassThroughView(t, this.s.lang, r, this.s.noPath)
+        ?? (r.reason === "no_path" && this.s.noPath ? noPathView(t, this.s.noPath) : null);
       const tieStatus = this.stepFreeTieStatus();
       card.append(el("h2", undefined, t.noRoute), el("p", undefined, view?.text ?? noRouteText(t, r, this.s.destination)));
       if (tieStatus && tieStatus !== "stepFreeTie") card.append(el("p", "entrance-unverified", t.merchant[tieStatus]));
@@ -1444,6 +3316,9 @@ export class App {
     const destTenant = this.s.destinationTenant;
     // A tenant destination names the brand on the store's card; the route still ends at the store's entrances.
     if (destTenant) card.append(el("h2", "route-title", this.destinationLabel()));
+    // An atlas handoff names the store floor the exit was chosen for; the route still ends at the exit.
+    const handoff = this.atlasHandoffText();
+    if (handoff) card.append(el("p", "atlas-handoff", handoff));
     const head = el("div", "route-head");
     head.append(
       el("strong", "big", t.minutes(Math.max(1, Math.round(r.estimatedSeconds / 60)))),
@@ -1498,6 +3373,7 @@ export class App {
     overview.addEventListener("click", () => this.explorer.focusPoints(this.s.polyline));
     actions.append(guide, walk, overview);
     card.append(actions);
+    appendLevelChanges(card, b, r, this.s.polyline, this.s.instructions, this.s.lang, (points) => this.explorer.focusPoints(points));
 
     const list = el("ol", "instructions");
     this.s.instructions.forEach((ins, i) => {
@@ -1589,6 +3465,8 @@ export class App {
   private syncTopMenu: () => void = () => {};
 
   private onMode(mode: "overview" | "walk" | "guide"): void {
+    if (mode !== "walk") this.ui.centralBack.hidden = true;
+    if (mode === "overview") this.endExitWalk();
     this.root.dataset.mode = mode;
     if (mode !== "guide") { this.root.classList.remove("arrival", "arrival-left", "arrival-bottom"); this.explorer.setArrivalBeacon(false); }
     this.syncTopMenu();
@@ -1597,7 +3475,11 @@ export class App {
       this.root.classList.remove("escalator");
       this.explorer.setRouteQuiet(false);
     }
-    if (mode === "overview" && !this.coldOpen) this.panelFold.open();
+    // The directory is an overview view: walking or guiding ends it. While it is open the planner stays folded.
+    if (mode !== "overview" && this.atlas) this.closeAtlas({ focus: false, reframe: false });
+    // The level rail is an overview layer too: walking or guiding drops it (the walk camera is the explorer's own).
+    if (mode !== "overview") this.closeLevels({ focus: false, reframe: false });
+    if (mode === "overview" && !this.coldOpen && !this.atlas) this.panelFold.open();
     else if (mode === "guide" || (mode === "walk" && typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches)) this.panelFold.fold();
     this.renderIdentity(mode);
     this.renderSpawnChips(this.s.loaded?.bundle);
@@ -1626,6 +3508,7 @@ export class App {
     };
     this.root.classList.toggle("arrival", this.explorer.currentMode === "guide" && this.arrived);
     hud.innerHTML = "";
+    this.guideCountdown = null;
     hud.append(this.interactionPrompt.el);
     const mode = this.explorer.currentMode;
     this.announceInstruction();
@@ -1669,6 +3552,7 @@ export class App {
       return;
     }
     if (mode === "guide" && ins) hud.append(this.guideBox(ins));
+    if (mode === "walk") hud.append(this.toRally);
     if (mode !== "guide") placeRide(hud);
     const row = el("div", "hud-row");
     let modeButtons = row;
@@ -1800,7 +3684,7 @@ export class App {
 
   private placeArrivalCard(run: number): void {
     if (run !== this.arrivalPlacementRun || !this.root.classList.contains("arrival") || this.explorer.currentMode !== "guide") return;
-    const card = this.ui.hud.querySelector<HTMLElement>(".hud-instruction");
+    const card = this.ui.hud.querySelector<HTMLElement>(".top-step-info, .hud-instruction");
     const cat = this.explorer.catScreenBox();
     const key = card && cat ? [innerWidth, innerHeight, cat.left, cat.right, cat.top, cat.bottom, card.offsetWidth, card.offsetHeight, this.ui.hud.offsetHeight].join(",") : "";
     if (card && cat && key !== this.arrivalPlacementKey) {
@@ -1811,7 +3695,7 @@ export class App {
       for (const [left, bottom] of [[false, false], [true, false], [false, true], [true, true]]) {
         this.root.classList.toggle("arrival-left", left);
         this.root.classList.toggle("arrival-bottom", bottom);
-        const r = card.getBoundingClientRect();
+        const r = (card.parentElement?.querySelector(".walk-reward") ? card.parentElement : card).getBoundingClientRect();
         if (r.right <= cat.left || r.left >= cat.right || r.bottom <= cat.top || r.top >= cat.bottom) { fits = true; break; }
       }
       if (!fits) {
@@ -1846,7 +3730,7 @@ export class App {
     if (this.explorer.currentMode !== "guide" || !pause) { this.renderHud(); return; }
     const ins = this.guideHudInstruction();
     const cur = hud.querySelector(".hud-instruction");
-    if (!ins) hud.querySelector(".hud-line")?.remove();
+    if (!ins) { hud.querySelector(".hud-line")?.remove(); this.guideCountdown = null; }
     else if (cur) {
       const old = hud.querySelector(".hud-line");
       const replacement = this.guideBox(ins);
@@ -1861,6 +3745,15 @@ export class App {
 
   private spokenInstruction: Instruction | null = null;
   private guideMoreOpen = false;
+  /** Set by guideBox when its card states a distance: rewrites that figure for the guide's distance. */
+  private guideCountdown: ((s: number) => void) | null = null;
+
+  /** Where the displayed instruction starts and the next one does (guide metres); null outside a guide run. */
+  private guideSpan(ins: Instruction): { startM: number; endM: number } | null {
+    const i = this.s.instructions.indexOf(ins);
+    const startM = i < 0 ? undefined : this.guideStarts[i];
+    return startM === undefined ? null : { startM, endM: this.guideStarts[i + 1] ?? this.guidePace.totalM };
+  }
   private escalatorSpans: PaceSpan[] = [];
   private escalatorSpan: PaceSpan | undefined;
 
@@ -1889,7 +3782,11 @@ export class App {
 
   /** The guide's current step or arrival card. */
   private guideBox(ins: Instruction): HTMLElement {
+    this.guideCountdown = null;
     const box = el("div", "hud-line");
+    const { loaded, origin, destination, activeInstruction, instructions, lang } = this.s;
+    const walk = this.book && loaded && origin?.kind === "poi" && destination && matchingWalk(loaded.key, origin.poi.id, destination.id);
+    if (walk && this.book) box.append(walkMilestone(walk, lang, this.book, activeInstruction, instructions.length - 1, this.arrived, () => this.openJournal()));
     const exit = this.provisionalExit(this.s.destination);
     if (exit) box.append(el("p", "guide-provisional-note", this.provisionalNote()));
     if (this.escalatorSpan && !this.arrived) {
@@ -1907,25 +3804,55 @@ export class App {
       box.append(el("div", "hud-instruction", `${escalatorArrow(start!.z, end!.z)} ${floor}${suffix}`));
       return box;
     }
-    const card: ReturnType<typeof guideCardText> = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
+    // The last ten metres also display the limit. Only the completed guide can show a player-relative map.
+    if (this.arrived && this.stationReady && ins.kind === "arrive" && ins.modeledEnd && loaded && this.s.route?.ok) {
+      const match = this.publicExit(destination);
+      if (match?.node.kind === "exit" && match.node.id === this.s.route.nodeIds.at(-1)) {
+        const info = topStepInfo(loaded.baseBundle ?? loaded.bundle, match.source, lang, ins.text, () => this.explorer.getPose());
+        if (info) { box.append(info); return box; }
+      }
+    }
+    const gateArrival = this.atlasGateArrival();
+    const stated: GuideCard = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
-      : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name: this.destinationLabel(), t: this.t, lang: this.s.lang, next: true, keepDistance: this.explorer.previewNext });
+      : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(),
+        name: walk ? walk.compactArrivalName?.[lang] ?? poiLabel(loaded!.bundle, destination!, lang, this.t) : gateArrival?.name ?? this.destinationLabel(),
+        t: this.t, lang, next: true, keepDistance: this.explorer.previewNext });
+    const span = this.guideSpan(ins);
+    let card = countdownCard(stated, this.guideS, span);
     const instruction = el("div", "hud-instruction");
     const line = el("span", "guide-card-line", card.line);
     instruction.append(line);
     box.append(instruction);
+    // Secondary text after the gate arrival line (read in that order), grouped in one subtle full-width panel under the card.
+    if (gateArrival) {
+      const notes = el("div", "atlas-gate-notes");
+      notes.append(el("p", "guide-provisional-note atlas-gate-arrival", gateArrival.context), el("p", "guide-provisional-note atlas-gate-advice", gateArrival.advice));
+      box.append(notes);
+    }
+    let distanceText: HTMLElement | null = null;
+    // Progress rewrites only the figure, in place and only when it changes: no card or control rebuild, no announcement.
+    if (stated.distance !== undefined && span) this.guideCountdown = (s) => {
+      const next = countdownCard(stated, s, span);
+      if (next.distance === card.distance) return;
+      card = next;
+      line.textContent = card.line;
+      if (distanceText) distanceText.textContent = card.distance!;
+    };
     requestAnimationFrame(() => {
       if (!instruction.isConnected) return;
       const overflow = line.scrollWidth > line.clientWidth || line.scrollHeight > line.clientHeight;
-      if (!card.detail && !overflow) return;
+      const now = card;
+      if (!now.detail && !overflow) return;
       const button = el("button", "hud-instruction guide-card");
       button.setAttribute("aria-expanded", "false");
       const label = el("span", "guide-card-line");
-      const distanceIndex = card.distance === undefined ? -1 : card.line.indexOf(card.distance);
-      const compactLabel = card.distance === undefined ? [card.line] : [
-        el("span", "guide-card-action", card.line.slice(0, distanceIndex)),
-        el("span", "guide-card-distance", card.distance),
-        el("span", "guide-card-action", card.line.slice(distanceIndex + card.distance.length)),
+      const distanceIndex = now.distance === undefined ? -1 : now.line.indexOf(now.distance);
+      distanceText = now.distance === undefined ? null : el("span", "guide-card-distance", now.distance);
+      const compactLabel = now.distance === undefined ? [now.line] : [
+        el("span", "guide-card-action", now.line.slice(0, distanceIndex)),
+        distanceText!,
+        el("span", "guide-card-action", now.line.slice(distanceIndex + now.distance.length)),
       ];
       label.append(...compactLabel);
       const icon = el("span", "guide-card-icon", "ⓘ");
@@ -1978,8 +3905,10 @@ export class App {
     this.explorer.setArrivalBeacon(false);
     this.guideMoreOpen = false;
     this.guidePace = { totalM: polylineLengthM(this.s.polyline), spans };
-    const destination = this.s.instructions.at(-1)?.modeledEnd ? null : this.s.destination?.id ?? null;
-    this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [], destination);
+    const destination = this.s.destination?.id ?? null;
+    const modeledEnd = this.s.instructions.at(-1)?.modeledEnd;
+    this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [],
+      modeledEnd ? null : destination, modeledEnd ? destination : null);
   }
 
   /** Per guide run: where each instruction starts (m), the first one the guide shows, and how far the guide has got. */
@@ -2007,6 +3936,7 @@ export class App {
     this.jumpPin = j.s;
     const last = this.s.instructions.length - 1;
     this.arrived = j.index === last && this.s.instructions[last]?.kind === "arrive";
+    if (this.arrived) this.recordArrival();
     this.explorer.setArrivalBeacon(this.arrived);
     this.updateGuideHud();
     this.ui.sheet.querySelectorAll(".ins").forEach((n, i) => n.classList.toggle("active", i === j.index));
@@ -2023,8 +3953,38 @@ export class App {
     // non-input target. Track the end of composition document-wide so no guide shortcut fires from it.
     document.addEventListener("compositionend", () => { this.compositionEndMs = performance.now(); }, true);
     window.addEventListener("keydown", (e) => {
+      if (this.railRide) return;
+      if (this.exitWalk && !document.querySelector("dialog[open]")) {
+        if (e.key === "Escape" || e.key === "/") this.endExitWalk();
+        else return;
+      }
+      if (this.book && (e.key === "?" || e.key.toLowerCase() === "j") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey &&
+          !isImeKeydown(e, this.compositionEndMs, performance.now(), true) &&
+          shouldHandleGuideKey("next", e.target as HTMLElement | null, !!document.querySelector("dialog[open]"), this.railRide !== null)) {
+        e.preventDefault();
+        this.openJournal(e.key === "?");
+        return;
+      }
+      // Escape anywhere outside a dialog returns from the entrance card, else closes the store directory
+      // (inside the panel, the panel handles Escape itself).
+      if (e.key === "Escape" && this.atlas && !e.defaultPrevented && !e.isComposing && e.keyCode !== 229 && !document.querySelector("dialog[open]")) {
+        e.preventDefault();
+        if (this.atlas.panel?.accessOpen) this.atlas.panel.closeAccess();
+        else this.closeAtlas();
+        return;
+      }
+      // Escape on the map closes the level rail too (inside the rail, the rail handles it; fields keep theirs).
+      if (e.key === "Escape" && this.levels && !e.defaultPrevented && !e.isComposing && e.keyCode !== 229 &&
+          shouldHandleGuideKey("next", e.target as HTMLElement | null, !!document.querySelector("dialog[open]"), this.railRide !== null)) {
+        e.preventDefault();
+        this.closeLevels();
+        return;
+      }
       if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && shouldHandleGuideKey("next", e.target as HTMLElement | null, this.ui.coverage.open, this.railRide !== null)) {
         e.preventDefault();
+        this.closeAtlas({ focus: false });
+        // The planner never opens over the level panel: search takes the overview back from it.
+        this.closeLevels({ focus: false });
         this.panelFold.open(true);
         return;
       }
@@ -2086,12 +4046,14 @@ export class App {
       this.s.activeInstruction = next;
       this.insClock.reset();
       this.arrived = p.done;
+      if (this.arrived) this.recordArrival();
       this.explorer.setArrivalBeacon(this.arrived);
       this.updateGuideHud();
       this.ui.sheet.querySelectorAll(".ins").forEach((n, i) => n.classList.toggle("active", i === next));
     } else if (previousCue !== this.guideHudInstruction()) {
       this.updateGuideHud();
     }
+    this.guideCountdown?.(p.s);
   }
 
   /**
@@ -2225,7 +4187,10 @@ export class App {
         a.rel = "noopener noreferrer";
         return a;
       };
-      for (const m of MODEL_CREDITS) {
+      const params = new URLSearchParams(location.search);
+      const modelCredits = avatarKind(params) === "cat" && avatarGlbUrl(params, location.href) === GINGER_CAT_GLB_URL
+        ? [...MODEL_CREDITS, GINGER_CAT_MODEL_CREDIT] : MODEL_CREDITS;
+      for (const m of modelCredits) {
         const li = el("li", undefined, m.attribution);
         li.append(el("span", "muted", " · "), modelLink(m.source.label, m.source.href), el("span", "muted", " / "));
         li.append(modelLink(m.author.label, m.author.href), el("span", "muted", " / "), modelLink(m.license.label, m.license.href));
@@ -2298,6 +4263,8 @@ export class App {
   private toastTimer = 0;
 
   private toast(text: string, ms = 0): void {
+    // A newer message takes the toast: the level handoff's prompt is no longer what it shows.
+    this.levelHint = null;
     clearTimeout(this.toastTimer);
     this.ui.toast.textContent = text;
     this.ui.live.announce(text);
@@ -2312,7 +4279,22 @@ export class App {
       : undefined;
     (window as unknown as { __gteki: unknown }).__gteki = {
       version: "gteki.web/0.1",
-      scanProbe: () => ({ explorer: this.explorer, castAll, prepareRayTrees, ...(sceneQuery && { sceneQuery }) }),
+      scanProbe: () => ({ explorer: this.explorer, castAll, prepareRayTrees, ...(sceneQuery && {
+        sceneQuery,
+        // Read-only plan for the loaded-scene sweep. The browser test grounds
+        // the entire polyline itself, including the baked public sections.
+        centralWalkPlan: (from: string, to: string) => {
+          const { loaded, router } = this.s;
+          if (loaded?.key !== "ikebukuro" || !router || !this.stationReady || !this.explorer.previewNext) return null;
+          return planCentralWalk(loaded.bundle, router, this.profile(), to, false, this.explorer, from, true);
+        },
+        centralExitPath: (id: string, back: boolean) => {
+          const { loaded, router } = this.s;
+          if (loaded?.key !== "ikebukuro" || !router || !this.stationReady ||
+              !loaded.bundle.pois.some(p => p.id === id && p.category === "exit")) return null;
+          return planCentralWalk(loaded.bundle, router, this.profile(), id, back, this.explorer)?.points ?? null;
+        },
+      }) }),
       ...(sceneQuery && { sceneQuery: { player: sceneQuery.player, pick: sceneQuery.pick, near: sceneQuery.near } }),
       stations: () => this.s.entries.map((e) => ({ key: e.key, label: e.label, synthetic: e.synthetic })),
       openStation: (key: string) => { const e = this.s.entries.find((x) => x.key === key); return e ? this.openStation(e) : Promise.reject(new Error(`no station ${key}`)); },
@@ -2367,6 +4349,12 @@ export class App {
       simulate: (seconds: number, keys: string[] = []) => this.explorer.simulate(seconds, keys),
       walkPath: (points: { x: number; z: number; y?: number }[], opts?: { speed?: "walk" | "run"; dt?: number; maxSeconds?: number; onStep?: (i: number) => void }) => this.explorer.walkPath(points, opts),
       signClearance: (radiusM?: number) => this.explorer.signClearance(radiusM),
+      storeAtlas: () => this.atlas
+        ? { open: true, state: this.atlas.panel?.el.dataset.state ?? "loading", ...(this.atlas.panel?.selection ?? { storeId: null, level: null }), exitPoiId: this.atlas.exitPoiId, access: this.atlas.access !== null, interior: this.atlas.interior !== null }
+        : { open: false },
+      stationLevels: () => this.levels
+        ? { open: true, loaded: this.levels.panel !== null, levels: this.levels.levels.map((l) => ({ id: l.id, label: l.label, exits: l.exits, gates: l.gates, vertical: l.vertical, hasPaid: l.hasPaid ?? false, hasUnpaid: l.hasUnpaid ?? false })), selected: this.levels.panel?.selected ?? null, highlighted: this.levels.mount !== null, labelsFiltered: this.levels.labelsFiltered }
+        : { open: false },
     };
   }
 }

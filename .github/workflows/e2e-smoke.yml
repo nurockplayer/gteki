@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [smoke, cold-open-desktop, cold-open-phone, walk-hud, boot-card, ikebukuro-overview]
+        group: [smoke, cold-open-desktop, cold-open-desktop-2, cold-open-phone, cold-open-phone-2, walk-hud, boot-card, ikebukuro-overview, ikebukuro-central-desktop-2, ikebukuro-central-desktop-3, ikebukuro-central-phone, ikebukuro-central-phone-2]
     steps:
       - uses: actions/checkout@v4
 
@@ -99,14 +99,17 @@ jobs:
           GTEKI_GUIDE_FLOW_ONLY: "1"
         run: pnpm exec playwright test specs/01-smoke.spec.ts specs/03-guided-walkthrough.spec.ts --project=desktop-chromium --trace=off --grep-invert "station switching"
 
+      # Divide this single spec by test, keeping one WebGL worker per runner.
+      # Without --fully-parallel Playwright assigns the whole file to one shard.
       - name: Cold open (${{ matrix.group }})
         if: startsWith(matrix.group, 'cold-open-')
         timeout-minutes: 48
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
-          COLD_OPEN_PROJECT: ${{ matrix.group == 'cold-open-desktop' && 'desktop-chromium' || 'phone-chromium' }}
-        run: pnpm exec playwright test specs/31-cold-open.spec.ts --project="$COLD_OPEN_PROJECT" --trace=off
+          COLD_OPEN_PROJECT: ${{ startsWith(matrix.group, 'cold-open-desktop') && 'desktop-chromium' || 'phone-chromium' }}
+          COLD_OPEN_SHARD: ${{ endsWith(matrix.group, '-2') && '2/2' || '1/2' }}
+        run: pnpm exec playwright test specs/31-cold-open.spec.ts --project="$COLD_OPEN_PROJECT" --fully-parallel --shard="$COLD_OPEN_SHARD" --trace=off
 
       - name: Walk HUD (desktop + phone)
         if: matrix.group == 'walk-hud'
@@ -151,11 +154,40 @@ jobs:
           GTEKI_ROOT: ${{ github.workspace }}
         run: pnpm exec playwright test specs/11-overview.spec.ts --project=desktop-chromium --project=phone-chromium --grep 'ikebukuro:' --trace=off
 
-      - name: Upload Ikebukuro overview evidence
-        if: matrix.group == 'ikebukuro-overview' && !cancelled()
+      # Four round trips exceeded 12 min on one runner after #2286.
+      # Split by test like cold open, retaining one WebGL worker per runner.
+      # The original overview runner still covers both overview viewports.
+      - name: Ikebukuro Central 2 round trip
+        if: matrix.group == 'ikebukuro-overview' || startsWith(matrix.group, 'ikebukuro-central-')
+        timeout-minutes: 12
+        working-directory: tests/e2e
+        env:
+          GTEKI_ROOT: ${{ github.workspace }}
+          CENTRAL_PROJECT: ${{ startsWith(matrix.group, 'ikebukuro-central-phone') && 'phone-chromium' || 'desktop-chromium' }}
+          # Four desktop walks can still overrun the step on two shards.
+          CENTRAL_SHARD: >-
+            ${{ matrix.group == 'ikebukuro-central-phone' && '1/2' ||
+                matrix.group == 'ikebukuro-central-phone-2' && '2/2' ||
+                matrix.group == 'ikebukuro-central-desktop-2' && '2/3' ||
+                matrix.group == 'ikebukuro-central-desktop-3' && '3/3' || '1/3' }}
+        run: pnpm exec playwright test specs/42-ikebukuro-central.spec.ts --project="$CENTRAL_PROJECT" --fully-parallel --shard="$CENTRAL_SHARD" --trace=off
+
+      # Continue past the boarding prompt. Exercise each leg on its own runner.
+      - name: Board JR at Central 2 and walk on in Shinjuku
+        if: matrix.group == 'ikebukuro-central-desktop-3' || matrix.group == 'ikebukuro-central-phone-2'
+        timeout-minutes: 7
+        working-directory: tests/e2e
+        env:
+          GTEKI_ROOT: ${{ github.workspace }}
+          RIDE_PROJECT: ${{ matrix.group == 'ikebukuro-central-phone-2' && 'phone-chromium' || 'desktop-chromium' }}
+          RIDE_FACE: ${{ matrix.group == 'ikebukuro-central-phone-2' && '6' || '1' }}
+        run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "Central 2 walk to platform $RIDE_FACE," --trace=off
+
+      - name: Upload Ikebukuro evidence
+        if: startsWith(matrix.group, 'ikebukuro-') && !cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: ikebukuro-overview
+          name: ${{ matrix.group }}
           path: |
             tests/e2e/artifacts/evidence/
             tests/e2e/artifacts/test-results/
@@ -165,7 +197,7 @@ jobs:
       # Failure only, and small: per-test evidence JSON (records the quality path), screenshots and error
       # context; no HTML report, no traces.
       - name: Upload failure artifacts
-        if: failure() && matrix.group != 'ikebukuro-overview'
+        if: failure() && !startsWith(matrix.group, 'ikebukuro-')
         uses: actions/upload-artifact@v4
         with:
           name: e2e-smoke-results-${{ matrix.group }}

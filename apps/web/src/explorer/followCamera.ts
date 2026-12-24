@@ -1,4 +1,4 @@
-import type { CameraGateAisle } from "@gteki/scene-api";
+import type { CameraGateAisle, OpeningPose } from "@gteki/scene-api";
 import * as THREE from "three";
 import { angleDelta } from "./walker.ts";
 
@@ -63,16 +63,13 @@ export const FOLLOW = {
   bodyRaiseSpeed: (150 * Math.PI) / 180,
 } as const;
 
-/**
- * Cat camera sits ~0.7 m high with a near-level look, so the station fills the frame and the cat is small
- * and low. Overhead signs are visible by looking up; numbers chosen from runtime shots on #854.
- */
-export const FOLLOW_CAT = { pivotY: 0.42, shoulder: 0.2, distance: 2.4, lift: 0.12, drop: 0, pitch: 0 } as const;
+/** Waist-level cat follow framing with room for the cat's feet. */
+export const FOLLOW_CAT = { pivotY: 0.56, shoulder: 0.2, distance: 1.9, lift: 0.138, drop: 0, pitch: -0.069 } as const;
 
 /** D2 preview framing, in metres above/behind the cat's feet. */
-export const FOLLOW_CAT_NEXT = { pivotY: 0.42, shoulder: 0.2, distance: 2.25, lift: 0.218, drop: 0, pitch: 0 } as const;
+export const FOLLOW_CAT_NEXT = { pivotY: 0.56, shoulder: 0.2, distance: 1.9, lift: 0.138, drop: 0, pitch: -0.069 } as const;
 export const CAT_SCALE = {
-  distance: 1.16, pitch: 0.04, levelHeight: 0.33, downhillHeight: 0.59,
+  distance: 1.9, pitch: -0.05, levelHeight: 0.95, downhillHeight: 1.18,
   opening: {
     desktop: { heading: 174, distance: 1.30, height: 0.59, pitch: -12, fov: 65, shoulder: 0.20 },
     phone: { heading: 174, distance: 1.24, height: 0.59, pitch: -10, fov: 86, shoulder: 0.12 },
@@ -83,21 +80,72 @@ export const CAT_SCALE = {
   },
 } as const;
 
-/** Authored Oedo arrival framing, in metres and clockwise degrees from north. */
+/** Authored arrival framing, in metres and clockwise degrees from north. */
 export const ARRIVAL_SHOTS: Record<string, { desktop: { heading: number; distance: number; height: number; pitch: number; fov: number }; phone: { heading: number; distance: number; height: number; pitch: number; fov: number } }> = {
   "poi:platform:oedo": { desktop: { heading: 186, distance: 3.8, height: 1.1, pitch: -6, fov: 55 }, phone: { heading: 160, distance: 3.6, height: 1.4, pitch: -10, fov: 72 } },
+  // The stage is along the mall's +v axis. The return path approaches
+  // across it, so the last walking tangent would face a side shop.
+  "sunshine-fountain-view": {
+    desktop: { heading: 123.37, distance: 2.42, height: 0.59, pitch: 6, fov: 57 },
+    phone: { heading: 123.37, distance: 2.55, height: 0.59, pitch: 6, fov: 87 },
+  },
+  "sunshine-aquarium-view": {
+    desktop: { heading: 0, distance: 3.7, height: 0.59, pitch: 6, fov: 61 },
+    phone: { heading: 0, distance: 3.3, height: 0.59, pitch: 5, fov: 84 },
+  },
 };
 
 /** Authored landmark opening framing; shoulder places the cat just left of centre. */
-export const OPENING_SHOTS: Record<string, { desktop: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number }; phone: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number } }> = {
+export const OPENING_SHOTS: Record<string, Pick<OpeningPose, "desktop" | "phone">> = {
   "poi:exit:1": { desktop: { heading: 174, distance: 2.27, height: 1.61, pitch: -14, fov: 64, shoulder: 0.16 }, phone: { heading: 174, distance: 2.46, height: 1.55, pitch: -15, fov: 76, shoulder: 0.28 } },
   c_g2: { desktop: { heading: 0, distance: 1.54, height: 0.72, pitch: -6, fov: 60, shoulder: 0.08 }, phone: { heading: 0, distance: 1.54, height: 0.72, pitch: -6, fov: 64, shoulder: 0 } },
+  // From the public side of B1 gate 1, frame the cat below the readers and keep the Oedo direction in view.
+  "poi:gate:1": { desktop: { heading: 106, distance: 2.7, height: 1.12, pitch: -10, fov: 62, shoulder: 0.08 }, phone: { heading: 106, distance: 1.79, height: 0.71, pitch: -12, fov: 64, shoulder: 0.02 } },
 };
 
+const defaultOpeningShots = { ...OPENING_SHOTS };
+
+/**
+ * Handrails closer to the camera than this are clipped while an opening shot holds, so a rail at cat-camera height
+ * (the Exit 1 stair handrail is about 1.04 m, ~1 m in front of the lens) cannot cut across the cat in the first frame.
+ */
+export const OPENING_NEAR_CLIP_M = 1.6;
+const OPENING_CLIP_OFF = new THREE.Vector3(0, 1, 0);
+
+/** Clipping planes that a scene attached to a material as `userData.openingNearClip`. */
+export function collectOpeningClips(root: THREE.Object3D): THREE.Plane[] {
+  const planes = new Set<THREE.Plane>();
+  root.traverse((o) => {
+    for (const m of [(o as THREE.Mesh).material].flat()) {
+      const plane = m?.userData?.openingNearClip as THREE.Plane | undefined;
+      if (plane) planes.add(plane);
+    }
+  });
+  return [...planes];
+}
+
+/** Clip everything nearer than `OPENING_NEAR_CLIP_M` along the view axis, or pass `null` to restore it. */
+export function setOpeningNearClip(planes: readonly THREE.Plane[], camera: THREE.Camera | null): void {
+  const forward = camera?.getWorldDirection(new THREE.Vector3());
+  for (const plane of planes) {
+    if (camera && forward) plane.setFromNormalAndCoplanarPoint(forward, camera.position.clone().addScaledVector(forward, OPENING_NEAR_CLIP_M));
+    else plane.set(OPENING_CLIP_OFF, 1e6);
+  }
+}
+
+export interface PreviewOpeningPose {
+  position: { x: number; y: number; z: number };
+  framing: (typeof OPENING_SHOTS)[string];
+}
+
+export function configureOpeningShot(origin: string, preview?: PreviewOpeningPose): void {
+  OPENING_SHOTS[origin] = preview?.framing ?? defaultOpeningShots[origin]!;
+}
+
 /** Hold immediately in next mode, then release once on guide start or visitor input. */
-export function openingShotState(state: "waiting" | "active" | "ended", next: boolean, origin: string | null, release: boolean, input: boolean): "waiting" | "active" | "ended" {
+export function openingShotState(state: "waiting" | "active" | "ended", next: boolean, origin: string | OpeningPose | null, release: boolean, input: boolean): "waiting" | "active" | "ended" {
   if (state === "active" && (release || input)) return "ended";
-  if (state === "waiting" && next && origin && OPENING_SHOTS[origin] && !release && !input) return "active";
+  if (state === "waiting" && next && (typeof origin === "string" ? OPENING_SHOTS[origin] : origin) && !release && !input) return "active";
   return state;
 }
 
@@ -108,9 +156,13 @@ export function arrivalShotState(state: "waiting" | "active" | "ended", enabled:
   return state;
 }
 
-/** Preview lens; the legacy lens keeps its slope/squeeze behaviour. */
-export function followLens(mode: "overview" | "walk" | "guide", firstPerson: boolean, wide: boolean, next: boolean, aspect: number): number {
-  return next && mode !== "overview" && !firstPerson ? (aspect >= 1 ? 55 : 65) : targetFov(mode, firstPerson, wide);
+/** The wider desktop lens preserves Ikebukuro sign coverage with the shorter cat boom. */
+export function followLens(mode: "overview" | "walk" | "guide", firstPerson: boolean, wide: boolean, next: boolean, aspect: number, ikebukuroCat = false): number {
+  if (mode !== "overview" && !firstPerson) {
+    if (next) return aspect >= 1 ? 55 : 65;
+    if (ikebukuroCat && !wide && aspect >= 1) return 55;
+  }
+  return targetFov(mode, firstPerson, wide);
 }
 
 /** Linear progress gives a 0.9 second transition; composition uses its smoothstep weight. */
@@ -144,15 +196,17 @@ export function escalatorPose(feet: THREE.Vector3, axis: THREE.Vector3, shoulder
 export const CAT_RAISE_AIM = { start: 0.17, end: 0.35, feetNdc: 0.85, feetNdcPortrait: 0.6 } as const;
 
 /** Lowers `target` so the cat at `catPos` stays in frame from `cameraPos`, by how far the boom is raised. */
-export function aimAtRaisedCat(target: THREE.Vector3, cameraPos: THREE.Vector3, catPos: THREE.Vector3, raise: number, fovDeg: number, aspect: number, feetNdc: number = aspect < 1 ? CAT_RAISE_AIM.feetNdcPortrait : CAT_RAISE_AIM.feetNdc): void {
+export function aimAtRaisedCat(target: THREE.Vector3, cameraPos: THREE.Vector3, catPos: THREE.Vector3, raise: number, fovDeg: number, aspect: number, feetNdc: number = aspect < 1 ? CAT_RAISE_AIM.feetNdcPortrait : CAT_RAISE_AIM.feetNdc, pitch = 0): void {
   const t = Math.min(1, Math.max(0, (raise - CAT_RAISE_AIM.start) / (CAT_RAISE_AIM.end - CAT_RAISE_AIM.start)));
-  if (t === 0) return;
+  const lookUp = 1 - Math.min(1, Math.max(0, (pitch - 0.08) / (0.25 - 0.08)));
+  const weight = t * t * (3 - 2 * t) * lookUp * lookUp * (3 - 2 * lookUp);
+  if (weight === 0) return;
   const ahead = Math.hypot(target.x - cameraPos.x, target.z - cameraPos.z);
   const elevation = Math.atan2(target.y - cameraPos.y, ahead);
   const feet = Math.atan2(catPos.y - cameraPos.y, Math.hypot(catPos.x - cameraPos.x, catPos.z - cameraPos.z));
   const highest = feet + Math.atan(feetNdc * Math.tan(THREE.MathUtils.degToRad(fovDeg) / 2));
   if (elevation <= highest) return;
-  target.y = cameraPos.y + ahead * Math.tan(elevation + (highest - elevation) * t * t * (3 - 2 * t));
+  target.y = cameraPos.y + ahead * Math.tan(elevation + (highest - elevation) * weight);
 }
 
 /** NPCs dither out near the cat camera so they do not hide the cat: gone inside startM, untouched beyond endM. */
@@ -182,12 +236,13 @@ export function targetFov(mode: "overview" | "walk" | "guide", firstPerson: bool
   return firstPerson || wide ? FOV.firstPerson : FOV.follow;
 }
 
-/** Boom squeeze for the lens: on below FOLLOW.comfortDistance, off again only above comfortDistance + SQUEEZE.release. */
-export const SQUEEZE = { release: 0.3 } as const;
+/** Boom squeeze for the lens: release hysteresis stays below the nominal follow distance. */
+export const SQUEEZE = { release: 0.3, releaseMargin: 0.05 } as const;
 
-export function boomSqueezed(wasSqueezed: boolean, distance: number): boolean {
+export function boomSqueezed(wasSqueezed: boolean, distance: number, nominalDistance: number = FOLLOW.defaultDistance): boolean {
+  const releaseAt = Math.min(FOLLOW.comfortDistance + SQUEEZE.release, Math.max(FOLLOW.comfortDistance, nominalDistance - SQUEEZE.releaseMargin));
   return wasSqueezed
-    ? distance <= FOLLOW.comfortDistance + SQUEEZE.release
+    ? distance <= releaseAt
     : distance < FOLLOW.comfortDistance;
 }
 
@@ -240,6 +295,66 @@ export function descentAimDrop(s: SlopeState): number {
   if (!s.on || s.velocity >= 0) return 0;
   const t = Math.min(1, -s.velocity / DESCENT.fullSpeed);
   return DESCENT.maxDrop * t * t * (3 - 2 * t);
+}
+
+/**
+ * Stair-aware downward aim at descending stair heads and flights. Tilts the look target downward
+ * without changing the 1.90 m / 0.95 m waist-level boom, so the flight ahead and the cat's body
+ * both stay visible on narrow portrait screens while deliberate upward sign looks remain untouched.
+ */
+export const STAIR_HEAD_DESCENT = {
+  /** Forward walkable-ground probe distances (m) from the cat along the camera heading. */
+  probes: [0.9, 1.8, 2.7] as const,
+  /** Descending ground slope (rad) where stair-aware pitch begins (~10 deg) and peaks (~19 deg). */
+  minSlope: 0.18,
+  fullSlope: 0.34,
+  /** Per-probe drop above this (m) is a sheer edge (platform/cliff), not a staircase. */
+  maxStepDrop: 1.15,
+  /** Per-probe rise above this (m) breaks a monotonic descent. */
+  maxStepRise: 0.12,
+  /** Extra downward aim tilt (rad, ~16 deg) at full stair slope. */
+  maxAimDownRad: 0.28,
+  /** Fade out when deliberately looking up (e.g. signs) or already pitched steeply down. */
+  upFadeStart: 0.04,
+  upFadeEnd: 0.16,
+  downFadeStart: -0.35,
+  downFadeEnd: -0.5,
+} as const;
+
+function smooth01(x: number, edge0: number, edge1: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Pure stair-ahead aim drop from forward ground drops (pos.y - groundY) at STAIR_HEAD_DESCENT.probes. */
+export function stairDescentAim(drops: readonly (number | null)[], pitch: number, aimDist = FOLLOW.aim): { weight: number; drop: number } {
+  let prevDrop = 0;
+  let valid = 0;
+  let maxDrop = 0;
+  let maxDist = 0;
+  const count = Math.min(drops.length, STAIR_HEAD_DESCENT.probes.length);
+  for (let i = 0; i < count; i++) {
+    const d = drops[i];
+    if (d == null || !Number.isFinite(d)) break;
+    const step = d - prevDrop;
+    if (step > STAIR_HEAD_DESCENT.maxStepDrop || step < -STAIR_HEAD_DESCENT.maxStepRise) break;
+    prevDrop = d;
+    valid++;
+    if (d > maxDrop) {
+      maxDrop = d;
+      maxDist = STAIR_HEAD_DESCENT.probes[i]!;
+    }
+  }
+  if (valid < 2 || maxDrop <= 0 || maxDist <= 0) return { weight: 0, drop: 0 };
+  const slope = Math.atan2(maxDrop, maxDist);
+  const slopeW = smooth01(slope, STAIR_HEAD_DESCENT.minSlope, STAIR_HEAD_DESCENT.fullSlope);
+  if (slopeW <= 0) return { weight: 0, drop: 0 };
+  const upFade = 1 - smooth01(pitch, STAIR_HEAD_DESCENT.upFadeStart, STAIR_HEAD_DESCENT.upFadeEnd);
+  const downFade = smooth01(pitch, STAIR_HEAD_DESCENT.downFadeEnd, STAIR_HEAD_DESCENT.downFadeStart);
+  const weight = slopeW * upFade * downFade;
+  if (weight <= 0) return { weight: 0, drop: 0 };
+  const extraRad = weight * STAIR_HEAD_DESCENT.maxAimDownRad;
+  return { weight, drop: aimDist * (Math.sin(pitch) - Math.sin(pitch - extraRad)) };
 }
 
 /** One framerate-independent step of `current` toward `target` (exponential, time constant `FOV.settle`); lands exactly within 0.01 degrees. */

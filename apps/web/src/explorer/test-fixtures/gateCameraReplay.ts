@@ -43,7 +43,7 @@ export async function gateCameraReplay() {
   const declarations = parse(source, { sourceType: "module", plugins: ["typescript"] }).program.body
     .flatMap((node) => node.type === "ExportNamedDeclaration" && node.declaration?.type === "ClassDeclaration" ? [node.declaration] : []);
   const explorer = declarations.find((node) => node.id?.name === "Explorer")!;
-  const names = ["walkFrom", "stepWalk", "placeCamera", "followHead", "groundAt", "colliderCast", "blockedByColliders", "setFov", "applyAvatarFade"];
+  const names = ["walkFrom", "stepWalk", "applyWalkLook", "endLiftRide", "stepLiftFraming", "placeFollowCamera", "placeCamera", "followHead", "groundAt", "colliderCast", "blockedByColliders", "setFov", "applyAvatarFade"];
   const methods = explorer.body.body.filter((node) => node.type === "ClassMethod" && node.key.type === "Identifier" && names.includes(node.key.name))
     .map((node) => source.slice(node.start!, node.end!)).join("\n");
   const code = stripTypeScriptTypes(`class CpuExplorer { ${methods} }`);
@@ -51,9 +51,11 @@ export async function gateCameraReplay() {
     R: (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y), EYE: WALKER_BODY.eyeM, RADIUS: WALKER_BODY.radiusM,
     WALK: WALKER_SPEED.walkMps, RUN: WALKER_SPEED.runMps,
     STAIR_POSE: { lift: 0.218, desktop: { distance: 2.25, lens: 55 }, phone: { distance: 2.4, lens: 65 } } };
-  function run(heading: number, walking: boolean, before = false, away = false, replayWorld = world, cameraCast = castCamera) {
+  // Pre-#2103 FOLLOW_CAT baseline for #1378 before-solver negative controls; all "after" runs use current FOLLOW_CAT.
+  const HISTORICAL_FOLLOW_CAT = { pivotY: 0.42, shoulder: 0.2, distance: 2.4, lift: 0.12, drop: 0, pitch: 0 } as const;
+  function run(heading: number, walking: boolean, before = false, away = false, replayWorld = world, cameraCast = castCamera, followCat: typeof follow.FOLLOW_CAT | typeof HISTORICAL_FOLLOW_CAT = follow.FOLLOW_CAT) {
     const cameraTargets = [...replayWorld.ground, ...replayWorld.collider];
-    const deps = { ...dependencies, castCamera: cameraCast, solveRaisedBoom: before ? beforeSolver : follow.solveRaisedBoom };
+    const deps = { ...dependencies, FOLLOW_CAT: followCat, castCamera: cameraCast, solveRaisedBoom: before ? beforeSolver : follow.solveRaisedBoom };
     const Cpu = new Function(...Object.keys(deps), `${code}; return CpuExplorer;`)(...Object.values(deps));
     const e = new Cpu();
     Object.assign(e, {
@@ -61,10 +63,10 @@ export async function gateCameraReplay() {
       stationScene: { cameraGateAisles: before ? [] : built.cameraGateAisles },
       cameraTargets, cameraSides: new Set(cameraTargets), blockerTargets: new Set(), groundTargets: replayWorld.ground, colliderTargets: replayWorld.collider,
       walkable: replayWorld.ground, colliders: replayWorld.collider, walls: [], greyboxOpenings: [], sceneColliderTargets: new Set(), portalExemptions: 0,
-      catAvatar: true, previewNext: false, firstPerson: false, mode: "walk", guide: null, qaCamera: {}, qaCameraSnap: false,
+      ...(followCat === HISTORICAL_FOLLOW_CAT ? {} : { station: { key: "ikebukuro" } }), catAvatar: true, previewNext: false, firstPerson: false, mode: "walk", guide: null, qaCamera: {}, qaCameraSnap: false,
       openingState: "waiting", openingRelease: null, arrivalState: "waiting", arrivalElapsed: 0, arrivalRearm: false, arrivalStart: {},
       slope: { speed: 0, velocity: 0, on: false, level: 0 }, slopeY: centre.y, descentDrop: 0, escalatorProgress: 0, escalatorWeight: 0,
-      stairsFraming: { progress: 0, weight: 0 }, bodyRaiseHold: { seconds: 0, target: 0 }, camDistance: 2.4, pitch: 0, yaw: -heading * Math.PI / 180,
+      stairsFraming: { progress: 0, weight: 0 }, bodyRaiseHold: { seconds: 0, target: 0 }, camDistance: followCat.distance, pitch: followCat.pitch, yaw: -heading * Math.PI / 180,
       boomRaise: 0, boomActual: 0, squeezed: false, reducedMotion: false, cameraFade: 1, fadeStale: false, qaAvatarFade: null,
       events: {}, moving: false, lastAvatarPos: centre.clone(), bodyYaw: 0,
       input: { consumeLook: () => ({ dx: 0, dy: 0, zoom: 0 }), move: () => ({ x: 0, y: e.forward ? 1 : 0, run: false }) },
@@ -106,8 +108,8 @@ export async function gateCameraReplay() {
         }
       }
       return hits;
-    });
+    }, HISTORICAL_FOLLOW_CAT);
     return { frames, obliqueFenceHits, missedFenceHits };
   }
-  return { run, runShippedWalkingControl, runHistoricalControl: () => run(167, true, true, false, historicalWorld), built, targets, kit };
+  return { run, runShippedWalkingControl, runHistoricalControl: () => run(167, true, true, false, historicalWorld, castCamera, HISTORICAL_FOLLOW_CAT), built, targets, kit };
 }

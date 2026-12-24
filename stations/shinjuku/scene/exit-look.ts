@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { markPostFxEmitter } from "@gteki/scene-api";
+import { markAstraShell, markPostFxEmitter } from "@gteki/scene-api";
 import type { SceneContext, StationLook } from "@gteki/scene-api";
 import { OEDO_MAGENTA } from "./palette.ts";
 import { undergroundLook } from "./underground-look.ts";
@@ -116,6 +116,40 @@ function interiorGraphics() {
   return texture;
 }
 
+export function buildB1Wayfinding() {
+  const atlas = interiorGraphics();
+  const face = new THREE.MeshBasicMaterial({ map: atlas, toneMapped: false });
+  const caseMaterial = new THREE.MeshBasicMaterial({ color: "#3c4247", toneMapped: false });
+  const steel = new THREE.MeshBasicMaterial({ color: "#aab0ae", toneMapped: false });
+  const root = new THREE.Group();
+  root.name = "B1-Ōedo-wayfinding";
+  // Same hall axis and first sign mount as the authored B1 interior.
+  root.position.set(-43.12, -7.8, -194.92);
+  root.rotation.y = Math.atan2(-0.938, 0.347);
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.57, 0.095), caseMaterial);
+  housing.position.set(-0.42, 2.59, -6.35);
+  root.add(housing);
+  for (const side of [1, -1]) {
+    const geometry = new THREE.PlaneGeometry(2.52, 0.51);
+    const uv = geometry.getAttribute("uv");
+    const slot = side === 1 ? 1 : 2;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (slot * 256 + 4 + 248 * uv.getX(i)) / 1024, (4 + 248 * (1 - uv.getY(i))) / 768);
+    }
+    const panel = new THREE.Mesh(geometry, face);
+    panel.position.set(-0.42, 2.59, -6.35 + side * 0.049);
+    panel.rotation.y = side === 1 ? 0 : Math.PI;
+    const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.225, 0.022), steel);
+    hanger.position.set(-0.42 + side * 0.9072, 2.9875, -6.35);
+    root.add(panel, hanger);
+  }
+  return { root, dispose() {
+    for (const object of root.children as THREE.Mesh[]) object.geometry.dispose();
+    for (const material of [face, caseMaterial, steel]) material.dispose();
+    atlas.dispose();
+  } };
+}
+
 async function loadKit(ctx: SceneContext, kit: "exit1" | "escalator" | "platform", bake: "anime" | "dusk") {
   const model = ctx.previewNext && kit === "exit1" ? "exit1_preview" : kit;
   const [{ scene: root }, lightMap] = await Promise.all([
@@ -137,6 +171,7 @@ function diffuser(m: THREE.MeshStandardMaterial, color: string, strength: number
     shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
       "outgoingLight = totalEmissiveRadiance;\n#include <opaque_fragment>");
   };
+  markAstraShell(m, { finish: "lit" });
 }
 
 function indoorBake(m: THREE.MeshStandardMaterial, lightMap: THREE.Texture, intensity: number) {
@@ -152,11 +187,24 @@ function indoorBake(m: THREE.MeshStandardMaterial, lightMap: THREE.Texture, inte
         #include <opaque_fragment>
       `);
   };
+  markAstraShell(m);
 }
 
-export async function loadExitOpening(ctx: SceneContext, look: StationLook) {
+export async function loadExitOpening(ctx: SceneContext, look: StationLook, deferLightMap = false): Promise<{
+  look: StationLook;
+  root: THREE.Group;
+  prepareLightMap?(): void;
+  dispose(): void;
+}> {
   const night = look === "night";
-  const { root, lightMap } = await loadKit(ctx, "exit1", night ? "dusk" : "anime");
+  const bake = night ? "dusk" : "anime";
+  const { root, lightMap } = deferLightMap
+    ? { root: (await ctx.loadGlb("assets/look/gteki_shinjuku_exit1_preview.glb")).scene, lightMap: new THREE.Texture() }
+    : await loadKit(ctx, "exit1", bake);
+  lightMap.channel = 1;
+  lightMap.flipY = false;
+  lightMap.colorSpace = THREE.SRGBColorSpace;
+  lightMap.anisotropy = 4;
   const resources = new Set<{ dispose(): void }>([lightMap]);
   root.name = "exit1-baked-look";
   root.userData.gteki_street_surface = true;
@@ -180,7 +228,13 @@ export async function loadExitOpening(ctx: SceneContext, look: StationLook) {
       if (m.name === "gteki_exit1_led") diffuser(m, night ? "#ffe3ba" : "#fff0d9", 1.03);
       if (m.name === "gteki_exit1_stair_led") diffuser(m, "#f4e8d5", .86);
       if (m.name === "gteki_exit1_steel") m.color.set(night ? "#465975" : "#4a5454");
-      if (m.name === "gteki_exit1_trim") m.color.set(night ? "#6b8395" : "#657767");
+      if (m.name === "gteki_exit1_trim") {
+        m.color.set(night ? "#6b8395" : "#657767");
+        // The stair handrail: the explorer clips its near part while the opening shot holds (idle plane passes everything).
+        const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6);
+        m.clippingPlanes = [clip];
+        m.userData.openingNearClip = clip;
+      }
       if (!object.geometry.hasAttribute("uv1")) continue;
       const tiled = m.name === "gteki_exit1_landing" || m.name === "gteki_exit1_tread";
       if (tiled) { m.color.set(night ? "#515965" : "#89755d"); m.roughness = .76; }
@@ -235,6 +289,7 @@ export async function loadExitOpening(ctx: SceneContext, look: StationLook) {
           diffuseColor.rgb *= tileFinish;
         `);
       };
+      markAstraShell(m);
     }
   });
 
@@ -281,7 +336,22 @@ export async function loadExitOpening(ctx: SceneContext, look: StationLook) {
   sign.position.set(0, 2.23, 2.793);
   sign.rotation.y = Math.PI;
   root.add(sign);
-  return { look, root, dispose() { for (const resource of resources) resource.dispose(); } };
+  let lightMapRequested = !deferLightMap;
+  let disposed = false;
+  return { look, root, prepareLightMap() {
+    if (lightMapRequested) return;
+    lightMapRequested = true;
+    void ctx.loadTexture(`assets/look/exit1-${bake}.webp`, { flipY: false }).then((loaded) => {
+      if (!disposed) {
+        lightMap.image = loaded.image;
+        lightMap.needsUpdate = true;
+      }
+      loaded.dispose();
+    }).catch((error: unknown) => {
+      lightMapRequested = false;
+      console.warn("[shinjuku] Exit 1 lightmap load failed", error);
+    });
+  }, dispose() { disposed = true; for (const resource of resources) resource.dispose(); } };
 }
 
 export async function loadArrivalDoors(ctx: SceneContext) {
@@ -357,10 +427,11 @@ export async function loadShaftLook(ctx: SceneContext) {
       if (m.name.endsWith("_led")) diffuser(m, "#f1e6d3", .70);
       if (object.geometry.hasAttribute("uv1")) {
         const newel = m.name.endsWith("_newel");
-        m.color.set(newel ? "#3a4143" : "#919a99");
-        m.roughness = newel ? .68 : .55;
+        const previewNewel = newel && ctx.previewNext;
+        m.color.set(previewNewel ? "#767e80" : newel ? "#3a4143" : "#919a99");
+        m.roughness = previewNewel ? .58 : newel ? .68 : .55;
         m.envMapIntensity = newel ? .12 : .22;
-        indoorBake(m, shaft.lightMap, newel ? .70 : 1.36);
+        indoorBake(m, shaft.lightMap, previewNewel ? 1.02 : newel ? .70 : 1.36);
       }
       if (ctx.previewNext && ctx.quality === "high" && m.name.endsWith("_led")) markPostFxEmitter(m);
     }

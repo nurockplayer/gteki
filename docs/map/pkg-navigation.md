@@ -12,6 +12,7 @@ Fail-closed rules: an edge is usable only if `verification` is `verified` (or `s
 ## Main files and functions
 - `packages/navigation/src/index.ts:15-39` — `RouteProfile`: fare policy, stepFree, avoidModes, extraClosedEdgeIds, hours, at, timeZone, today, staleAfterDays.
 - `packages/navigation/src/index.ts:62-107` — `RouteResult`: nodeIds, steps (`RouteStep`), totalLengthM, estimatedSeconds, unknowns, source and freshness facts.
+- `packages/navigation/src/fareState.ts` (2026-12-16 JST) tracks which side of the gates a ticketed route occupies and whether it entered a paid area. A walk can leave a paid start and enter a paid destination. It cannot enter and exit again without a ride. `router.ts` compares compatible states in both timed and untimed searches. When allowing that shortcut alone would connect the endpoints, `no_path` carries `detail: "fare_pass_through"`. See `fare-pass.test.ts` and `stations/shinjuku/test/fare-no-passthrough.test.ts`.
 - `packages/navigation/src/index.ts:117-121` — `RouteFailure`: reason (`no_path`, `search_limit`, `unknown_start`, `unknown_goal`, `start_equals_goal`) and message.
 - `packages/navigation/src/index.ts:123-134` — `Router` interface: `route()` and `isTraversable()`.
 - `packages/navigation/src/router.ts:187-204` — `WAIT_COST_PER_SECOND`, `WORK_BUDGET` (2,000,000 units; past it the answer is `search_limit`, never `no_path`), `GUIDE_BUDGET`, `PRUNE_SLACK`.

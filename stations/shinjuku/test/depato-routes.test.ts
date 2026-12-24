@@ -44,16 +44,20 @@ it("guides from the station to public depato doors while keeping interior circul
   const bundle = await previewBundle(loadShinjukuBundle().bundle);
   const router = createRouter(bundle);
   const station = "n:9ff85d09ae4e40469ec227099d95c775";
+  // The mapped Oedo concourse has no public passage between its north half (exits 1/2/5, `station`) and its south
+  // half (exits 3/4/6), so south-side doors are reached from exit 6 rather than by tapping through the paid area (#2255 A10).
+  const south = bundle.pois.find(poi => poi.id === "poi:exit:6")!.connectorNodeIds;
   const stores = [
-    "lumine-1-shinjuku", "lumine-2-shinjuku", "newoman-shinjuku",
-    "keio-shinjuku", "odakyu-shinjuku", "takashimaya-shinjuku",
-  ];
+    ["lumine-1-shinjuku", [station]], ["lumine-2-shinjuku", [station]], ["newoman-shinjuku", south], ["lumine-est-shinjuku", [station]],
+    ["keio-shinjuku", [station]], ["odakyu-shinjuku", [station]], ["takashimaya-shinjuku", south],
+  ] as const;
+  expect(router.route([station], ["depato-newoman-shinjuku-1F-door0"])).toMatchObject({ ok: false, reason: "no_path" });
 
-  for (const id of stores) {
+  for (const [id, origin] of stores) {
     const { entrance } = rollout.stores.find(row => row.id === id)!;
     const prefix = `depato-${id}-`;
     const doorId = `${prefix}1F-door0`;
-    expect(router.route([station], [doorId]), id).toMatchObject({ ok: true });
+    expect(router.route([...origin], [doorId]), id).toMatchObject({ ok: true, crossesFareBoundary: false });
     const door = bundle.edges.find(edge => edge.from === entrance.outsideNode && edge.to === doorId)!;
     expect(door.verification, id).toBe(entrance.source ? "verified" : "geometry_only");
     expect(door.accessEvidence?.method, id).toBe(entrance.source || undefined);
@@ -75,7 +79,7 @@ it("guides from the station to public depato doors while keeping interior circul
 it("ends off-network depato guides on modeled streets with a straight-line door direction", async () => {
   const bundle = await previewBundle(loadShinjukuBundle().bundle);
   const router = createRouter(bundle);
-  for (const id of ["isetan-shinjuku-main", "isetan-shinjuku-mens", "lumine-est-shinjuku"]) {
+  for (const id of ["isetan-shinjuku-main", "isetan-shinjuku-mens"]) {
     const row = rollout.stores.find(store => store.id === id)!;
     const poi = bundle.pois.find(candidate => candidate.id === row.poiId)!;
     const route = router.route(row.streetApproach.exitNode, poi.connectorNodeIds);
@@ -83,15 +87,13 @@ it("ends off-network depato guides on modeled streets with a straight-line door 
     if (!route.ok) throw new Error(route.message);
 
     const points = routePolyline(bundle, route);
-    const maxNorth = id === "lumine-est-shinjuku" ? 410 : 290;
-    expect(Math.max(...points.map(point => point.y)), id).toBeLessThanOrEqual(maxNorth);
+    expect(Math.max(...points.map(point => point.y)), id).toBeLessThanOrEqual(290);
     expect(route.nodeIds, id).not.toContain(`depato-${id}-1F-door0`);
     const end = points.at(-1)!;
-    expect(end, id).toMatchObject(id === "lumine-est-shinjuku" ? { x: 182.5, y: 408 } : { x: 213.2, y: 278.4 });
+    expect(end, id).toMatchObject({ x: 213.2, y: 278.4 });
     const [doorX, doorZ] = row.entrance.point as [number, number];
     const distance = Math.round(Math.hypot(doorX - end.x, -doorZ - end.y));
-    const direction = id === "lumine-est-shinjuku" ? "北" : "北東";
     expect(describeRoute(bundle, route, "ja", poi).at(-1)?.text, id)
-      .toBe(`入口は${direction} 約${distance}m（未整備区間）`);
+      .toBe(`入口は北東 約${distance}m（未整備区間）`);
   }
 });

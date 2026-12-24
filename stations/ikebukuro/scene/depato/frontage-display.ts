@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import type * as T from "three";
+import { caseFood, caseFoodBoxes, foodSeed } from "./case-food.ts";
+import { galleryFixture, galleryStock, type GalleryBox } from "./gallery-stock.ts";
 import { retailShell, type depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
 
-type Style = readonly [accent: string, counter: string, trim: string, signature?: "cosmetics" | "arcade" | "concourse" | "attractions" | "observatory", landmarks?: readonly string[]];
+type Style = readonly [accent: string, counter: string, trim: string, signature?: "cosmetics" | "arcade" | "concourse" | "attractions" | "observatory" | "accessories", landmarks?: readonly string[]];
 const styles: Record<string, Style> = {
   "isetan-shinjuku-main": ["#1F5D4A", "#fff4db", "#463026", "cosmetics", ["ジバンシイ", "ボナベンチュラ", "アルビオン"]],
   "isetan-shinjuku-mens": ["#B08D57", "#464344", "#292628"],
@@ -15,7 +17,7 @@ const styles: Record<string, Style> = {
   "lumine-est-shinjuku": ["#F0705A", "#fffaf3", "#563935", "arcade", ["LILY BROWN"]],
   "newoman-shinjuku": ["#C9A227", "#fff5de", "#826044"],
   "seibu-ikebukuro": ["#1E4FA3", "#e6ddcd", "#443c36"],
-  "tobu-ikebukuro": ["#7A2E3A", "#e6ddcd", "#513039"],
+  "tobu-ikebukuro": ["#7A2E3A", "#e6ddcd", "#513039", "accessories"],
   "sunshine-city-alpa": ["#F2B400", "#fff0cd", "#694b36", "concourse"],
   "sunshine-city-world-import-mart": ["#1AA5C8", "#e0e7e9", "#435261", "attractions"],
   "sunshine-city-60": ["#2D3A8C", "#5b5551", "#362e30", "observatory"],
@@ -26,6 +28,10 @@ const styles: Record<string, Style> = {
   "ikebukuro-parco": ["#387675", "#e5e3da", "#3d514f"],
   "ikebukuro-pparco": ["#675898", "#e6e1ea", "#49405d"],
 };
+
+/** The stores whose 2F and up exist only as detached rooms (upper-gallery.ts). */
+const galleryStyles: ReadonlySet<Style | undefined> = new Set(
+  ["seibu-ikebukuro", "ikebukuro-parco", "ikebukuro-pparco", "esola-ikebukuro", "lumine-ikebukuro"].map(id => styles[id]));
 
 const goodsFamilies = [
   ["#633b2b", "#875238", "#a36c4d"],
@@ -48,11 +54,12 @@ export function buildFrontageDisplay(
   THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
   bays: ReturnType<typeof depatoFrontages>["counters"], phone = false, palette?: DepatoLayout["input"]["palette"],
   parcoMain = false, tables: PlanPoint[] = [], racks: PlanPoint[] = [], figures: PlanPoint[] = [], lumine = false, seating: PlanPoint[] = [],
-  menuPanels = false,
+  menuPanels = false, aisleEnd?: PlanPoint, separateStock?: ReadonlySet<number>,
 ) {
   const [legacyAccent, legacyCounter, legacyTrim, signature] = style;
   const trim = palette?.accent ?? legacyTrim;
-  const wall = palette && retailShell.wall;
+  const parcoB1 = parcoMain && floor.level === "B1";
+  const wall = palette && (parcoB1 ? "#bca990" : retailShell.wall);
   const accent = palette?.accent ?? legacyAccent, counter = wall ?? legacyCounter;
   const illustrated = floor.level === "1F" ? signature : undefined;
   const boxes: { x: number; y: number; z: number; w: number; h: number; d: number; color: string; brightness: number; tilt: number; yaw?: number }[] = [];
@@ -61,6 +68,10 @@ export function buildFrontageDisplay(
   const placeBox = (x: number, z: number, facing = 1) =>
     (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string, brightness = 1, tilt = 0, yaw?: number) =>
       boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color, brightness, tilt, yaw });
+  const gallery = palette !== undefined && galleryStyles.has(style) && /^(?:[2-9]|10)F$/u.test(floor.level);
+  const lay = (box: ReturnType<typeof placeBox>, pieces: readonly GalleryBox[]) => {
+    for (const p of pieces) box(p.dx, p.dy, p.dz, p.w, p.h, p.d, p.color, p.brightness, p.tilt, p.yaw);
+  };
   const apparelVariant = (tenant: string) => {
     let hash = 0;
     // Stable by sourced name, independent of roster position.
@@ -118,7 +129,7 @@ export function buildFrontageDisplay(
       }
     }
   };
-  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind, display, goods: caseTones }, i) => {
+  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind, display, islandDisplay, goods: caseTones }, i) => {
     const span = (showcaseWidth ?? width) - 0.16;
     const fasciaSpan = Math.min(palette ? 3.35 : 1.8, span);
     const fasciaDepth = palette ? 0.52 : 0.31;
@@ -130,9 +141,76 @@ export function buildFrontageDisplay(
     };
     const tenant = listing === undefined ? undefined : floor.tenants[listing];
     const tenantCategory = tenant?.category ?? "";
+    // LUMINE 10F's service counters get their own fittings in the viewer (gallery-reception.ts).
+    const stock = gallery && tenant && display && !separateStock?.has(listing!) && !(lumine && floor.level === "10F") ? galleryStock({
+      category: tenantCategory, display, listing: listing!, seed: foodSeed(tenant.ja), phone, metal: trim,
+      riser: lumine ? 0.74 : 0.71, canopy: fasciaHeight(clear, true) - (lumine ? 0.28 : fasciaDepth) / 2,
+    }) : null;
+    if (kind === "island") {
+      const signY = fasciaHeight(clear, true, true);
+      const band = palette!.band;
+      box(0, 0.385, 0, 1.04, 0.77, span, accent);
+      box(0, 0.045, 0, 1.06, 0.09, span, "#41363d");
+      box(0, 0.825, 0, 1.08, 0.11, span, band);
+      for (const side of [-1, 1]) {
+        box(0.34, (0.88 + signY - 0.16) / 2, side * (span / 2 - 0.095), 0.055, signY - 0.16 - 0.88, 0.055, trim);
+      }
+      box(0.34, signY, 0, 0.16, 0.32, span - 0.06, band);
+
+      if (islandDisplay === "watch" || islandDisplay === "jewellery") {
+        box(0, 0.92, 0, 0.94, 0.08, span - 0.08, "#382f38");
+        for (const side of [-1, 1]) {
+          box(0, 1.17, side * (span / 2 - 0.052), 0.92, 0.024, 0.024, trim);
+        }
+      } else {
+        box(-0.20, 0.955, 0, 0.54, 0.15, span - 0.10, band, 0.86);
+      }
+
+      const tones = goodsFamilies[listing! % goodsFamilies.length]!;
+      for (const [j, tone] of tones.entries()) {
+        const dz = (j - 1) * span * 0.30;
+        switch (islandDisplay) {
+          case "beauty": {
+            const h = 0.16 + j * 0.035;
+            box(-0.18, 1.03 + h / 2, dz, 0.16, h, 0.17, tone);
+            box(-0.18, 1.05 + h, dz, 0.085, 0.04, 0.09, "#59444c");
+            box(0.23, 0.95, dz, 0.22, 0.14, 0.23, tone, 1.18);
+            break;
+          }
+          case "watch":
+            box(0.05, 1.015, dz, 0.33, 0.11, 0.15, "#60515b");
+            box(0.06, 1.08, dz, 0.25, 0.025, 0.061, "#b5997b");
+            box(0.08, 1.103, dz, 0.10, 0.04, 0.105, "#e7d7ae");
+            break;
+          case "jewellery":
+            box(-0.11, 1.035, dz, 0.22, 0.15, 0.22, "#704c65");
+            box(0.013, 1.065, dz, 0.03, 0.06, 0.14, "#e9c494", 1, 0.35);
+            box(0.225, 0.99, dz, 0.13, 0.06, 0.12, "#c3adbc");
+            break;
+          case "luggage": {
+            const rear = j === 1;
+            const dx = rear ? -0.19 : 0.22, base = rear ? 1.03 : 0.88;
+            const h = 0.24 + j * 0.055;
+            box(dx, base + h / 2, dz, 0.23, h, 0.26, tone);
+            box(dx + 0.12, base + h / 2, dz, 0.02, h * 0.79, 0.045, "#443941");
+            box(dx, base + h + 0.025, dz, 0.06, 0.05, 0.13, "#443941");
+            break;
+          }
+          case "shoes":
+            box(0.13, 0.935, dz, 0.42, 0.11, 0.21, tone);
+            box(0.01, 1.01, dz, 0.18, 0.13, 0.20, tone);
+            box(-0.23, 1.095, dz + 0.04, 0.27, 0.13, 0.16, tone, 0.78);
+            break;
+          default:
+            bag(0.23, 1.0, dz, tone, "#56434b");
+            break;
+        }
+      }
+      return;
+    }
     if (kind) {
       const ivory = wall ?? "#e5d7bd", brass = palette?.accent ?? "#a98c68";
-      const lit = wall ?? "#fffaf0", band = palette?.band ?? lit, panelBrightness = palette ? 1 : 1.1;
+      const lit = parcoB1 ? "#ffe5b8" : wall ?? "#fffaf0", band = palette?.band ?? lit, panelBrightness = palette ? 1 : 1.1;
       if (kind === "fragrance") {
         box(0, 0.045, 0, 0.84, 0.09, span - 0.14, palette?.accent ?? "#82715d");
         box(0, 0.395, 0, 1, 0.61, span, ivory);
@@ -157,7 +235,9 @@ export function buildFrontageDisplay(
           box(0.18, 0.73 + h / 2, dz, 0.15, h, w, tones[(i + j) % tones.length]!);
           box(0.18, 0.749 + h, dz, 0.083, 0.038, 0.081, "#49413b");
         }
+        if (stock) lay(box, stock);
       } else {
+        const aisleFacing = aisleEnd && facing === -1;
         const signY = fasciaHeight(clear, true);
         box(-1.49, 1.17, 0, 0.16, 2.34, span - 0.22, wall ?? "#eed7ad");
         for (const side of [-1, 1]) {
@@ -174,8 +254,11 @@ export function buildFrontageDisplay(
         } else if (!lumine) {
           box(-0.63, signY, -span / 2 + 0.06, 1.62, fasciaDepth, 0.12, band, panelBrightness);
         }
-        if (kind === "boutique" && palette) {
-          apparel(box, lumine ? -0.18 : -0.58, span, lumine ? 0 : apparelVariant(tenant!.ja), caseTones);
+        if (stock) lay(box, stock);
+        else if (kind === "boutique" && palette) {
+          const variant = apparelVariant(tenant!.ja);
+          apparel(box, aisleFacing ? 0.12 : lumine ? -0.18 : -0.58, span,
+            lumine || aisleFacing || illustrated === "accessories" ? 0 : aisleEnd ? variant % 2 : variant, caseTones);
         } else if (kind === "boutique") {
           box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
           for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
@@ -185,6 +268,10 @@ export function buildFrontageDisplay(
           }
           box(-1.04, 0.84, 1.28, 0.75, 0.065, 0.97, brass);
           for (const dz of [1.08, 1.52]) bag(-0.92, 0.99, dz, "#654738", brass);
+        } else if (aisleFacing) {
+          box(0.12, 0.41, 0, 0.78, 0.82, 2.65, ivory);
+          box(0.12, 0.84, 0, 0.83, 0.04, 2.72, brass);
+          for (const [j, tone] of caseTones!.entries()) bag(0.18, 0.98, (j - 1) * 0.76, tone, brass);
         } else if (caseTones && /^Shoes(?:／|$)/u.test(tenantCategory)) {
           const boots = tenant?.en === "RED WING SHOE STORE";
           const staggered = tenant?.en === "atmos pink";
@@ -200,7 +287,7 @@ export function buildFrontageDisplay(
               }
             }
           }
-        } else if (caseTones && /^(Jewelry|ジュエリー・アクセサリー|時計)$/u.test(tenantCategory)) {
+        } else if (illustrated === "accessories" || (caseTones && /^(Jewelry|ジュエリー・アクセサリー|時計)$/u.test(tenantCategory))) {
           const caseSpan = span - 0.5;
           box(-0.44, 0.27, 0, 1.18, 0.54, caseSpan, ivory);
           box(-0.44, 0.54, 0, 1.18, 0.025, caseSpan, "#b7b2ad");
@@ -210,7 +297,8 @@ export function buildFrontageDisplay(
             box(-0.44, 0.94, dz, 1.18, 0.026, 0.036, "#b7b2ad");
             box(0.15, 0.745, dz, 0.036, 0.39, 0.036, "#b7b2ad");
           }
-          for (const [j, tone] of caseTones.entries()) {
+          const tones = caseTones ?? goodsFamilies[i % goodsFamilies.length]!;
+          for (const [j, tone] of tones.entries()) {
             const dz = (j - 1) * 0.97;
             if (tenantCategory === "時計") {
               box(-0.44, 0.585, dz, 0.57, 0.07, 0.74, "#454049");
@@ -254,6 +342,7 @@ export function buildFrontageDisplay(
         } else {
           for (const shelf of [0.62, 1.26]) {
             box(-0.94, shelf, 0, 0.7, 0.065, span - 0.5, brass);
+            if (listing !== undefined && separateStock?.has(listing)) continue;
             for (const [dz, color] of [[-1.05, "#654738"], [0, "#68536c"], [1.05, "#aa7953"]] as const) {
               bag(-0.86, shelf + 0.1525, dz, color, brass);
             }
@@ -299,6 +388,10 @@ export function buildFrontageDisplay(
           for (const side of [-1, 1]) {
             box(-0.22, 0.654, side * (caseSpan / 2 - 0.09), 0.38, 0.12, 0.04, "#ded7cc");
           }
+          if (stock) {
+            lay(box, stock);
+            return;
+          }
           const items = phone ? 8 : 11;
           for (const [dx, shelfY, height, stagger] of [[0.29, 0.59, 0.21, 0.2], [-0.17, 0.74, 0.16, -0.2]] as const) {
             for (let j = 0; j < items; j++) {
@@ -321,6 +414,11 @@ export function buildFrontageDisplay(
           return;
         }
         box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, retailShell.floors[palette.floor]);
+        if (listing !== undefined && separateStock?.has(listing)) return;
+        if (stock) {
+          lay(box, stock);
+          return;
+        }
         const items = phone ? 5 : 9;
         for (const [dx, shelfY] of [[0.29, 0.59], [-0.16, 0.71]] as const) {
           for (let j = 0; j < items; j++) {
@@ -356,6 +454,13 @@ export function buildFrontageDisplay(
       box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, "#ffda9d");
       box(-0.48, 0.815, 0, 0.05, 0.21, caseSpan - 0.06, "#fff2c2");
       box(0.066, 0.699, 0, 0.014, 0.032, caseSpan - 0.06, "#fff5d4");
+      // A food listing (by its own directory category, case-food.ts) shows trays and small pieces in the legacy
+      // rows' instance budget; unknown, non-food and anonymous cases keep the blocks below.
+      const caseKind = tenant ? caseFood(tenant.category) : null;
+      if (caseKind && tenant) {
+        for (const p of caseFoodBoxes(caseKind, foodSeed(tenant.ja), caseSpan, phone)) box(p.dx, p.dy, p.dz, p.w, p.h, p.d, p.color);
+        return;
+      }
       const items = phone ? 4 : 14;
       for (const [dx, shelfY] of [[0.29, 0.57], [-0.16, 0.71]] as const) {
         for (let j = 0; j < items; j++) {
@@ -371,7 +476,7 @@ export function buildFrontageDisplay(
     const fashion = display === undefined ? !food && !dining && illustrated !== "cosmetics" &&
       (illustrated === "arcade" || /apparel|fashion|boutique|服|ファッション|アパレル|婦人雑貨/i.test(category)) : display === "fashion";
     if (palette && fashion) {
-      if (parcoMain && floor.level === "B1") box(-0.5, 0.99, 0, 0.09, 1.98, fasciaSpan, retailShell.wall);
+      if (parcoB1) box(-0.5, 0.99, 0, 0.09, 1.98, fasciaSpan, counter);
       apparel(box, 0, span, apparelVariant(tenant!.ja), caseTones);
       box(0, fasciaY, 0, 0.08, fasciaDepth, fasciaSpan, palette.band);
       box(0, fasciaY, fasciaSpan / 2 - 0.035, 0.94, fasciaDepth, 0.07, palette.band);
@@ -390,7 +495,8 @@ export function buildFrontageDisplay(
     for (const dz of [-column, column]) {
       box(0.43, (0.95 + fasciaY) / 2, dz, 0.06, fasciaY - 0.95, 0.045, trim);
     }
-    if (food) {
+    if (stock) lay(box, stock);
+    else if (food) {
       box(-0.43, 1.44, 0, 0.05, 0.72, fasciaSpan * 0.83, "#ffe2af");
       box(0.07, 1.018, -span * 0.23, 0.35, 0.14, fasciaSpan * 0.31, goods[(i + 1) % goods.length]!);
       box(-0.11, 1.07, span * 0.19, 0.4, 0.24, fasciaSpan * 0.36, goods[(i + 2) % goods.length]!);
@@ -444,13 +550,34 @@ export function buildFrontageDisplay(
       box(0.16, 1.02, span * 0.17, 0.27, 0.14, 0.27, "#d5a977");
     }
   });
+  if (aisleEnd) {
+    const box = placeBox(...aisleEnd);
+    box(0, clear / 2, 0, 4.5, clear, 0.16, wall!);
+    box(0, clear - 0.24, 0.12, 4.5, 0.30, 0.17, palette!.band);
+    for (const shelf of [0.77, 1.31, 1.85]) {
+      box(0, shelf, 0.34, 4.08, 0.045, 0.48, trim);
+      for (const [j, tone] of goodsFamilies[2]!.entries()) {
+        const x = (j - 1) * 1.16;
+        box(x, shelf + 0.075, 0.36, 0.65, 0.105, 0.34, tone);
+        box(x, shelf + 0.16, 0.34, 0.56, 0.075, 0.29, tone, 0.84);
+      }
+    }
+  }
   for (const [i, [x, z]] of racks.entries()) {
     const box = placeBox(x, z);
+    if (gallery) {
+      lay(box, galleryFixture("rack", i, phone, trim));
+      continue;
+    }
     apparel(box, 0, 3, 0, lumine ? ["#a5adb3", "#b9a796", "#c3b9b0"] : goodsFamilies[i % goodsFamilies.length]!);
     for (const side of [-1, 1]) box(0, 0.035, side * 1.22, 0.68, 0.07, 0.06, trim);
   }
   for (const [i, [x, z]] of figures.entries()) {
     const facing = i % 2 ? -1 : 1;
+    if (gallery) {
+      lay(placeBox(x, z, facing), galleryFixture("figure", i, phone, trim));
+      continue;
+    }
     apparel(placeBox(x, z - 0.48, facing), 0, 3, 2, goodsFamilies[(i + 2) % goodsFamilies.length]!);
   }
   for (const [i, [x, z]] of tables.entries()) {

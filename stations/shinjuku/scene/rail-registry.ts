@@ -1,7 +1,9 @@
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import { discoverRailLanes, mountRailChunks, type RailBuilder, type RailLane } from "@gteki/scene-api/rail-registry";
 import type { Edge, EvidenceRef, Node, Poi, StationBundle } from "@gteki/schema";
+import { type AccessFences, buildAccessFences } from "../../ikebukuro/scene/fences.ts";
 import { stableHypot } from "./stable-hypot.ts";
+import { buildPreviewPlatforms } from "./rail/preview-platforms.ts";
 
 type XYZ = [number, number, number];
 type Names = { ja: string; en: string };
@@ -12,6 +14,16 @@ const sceneFiles = import.meta.glob<RailBuilder>(["./rail/*.ts", "!./rail/*.test
 const lanes = discoverRailLanes(laneFiles, sceneFiles);
 
 const names = (text: Names) => [{ lang: "ja", text: text.ja }, { lang: "en", text: text.en }];
+/**
+ * #2255: the Ikebukuro preview's grey hoarding, in front of the E27 B1 north dead end (n:c01041e0, wall
+ * (-49.17, 225.17)–(-46.40, 225.60)) where the JR lane opening and both Odakyu West attach walks left the concourse.
+ * The wall and its "この先 データ未収録" veil stay closed behind it. Ends in ENU x, y (m), 0.45 m inside the wall.
+ */
+const CLOSED_ACCESS: AccessFences = {
+  label: { ja: "通行可否 未確認", en: "Access unverified" },
+  fences: [{ a: [-49.1, 224.73], b: [-46.33, 225.16], z0: -7.8, z1: -5.2 }],
+  marks: [{ a: [-49.1, 224.73], b: [-46.33, 225.16], z: -7.8 }],
+};
 const previewNote = names({ ja: "プレビュー用の参考経路です。実際の場所や通行を確認したものではありません。", en: "Representative preview. Placement and access have not been surveyed." });
 
 /** Compose navigation before search/router creation, independent of the E27 plan and mesh bake. */
@@ -24,6 +36,9 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
   for (const { prefix, lane, load } of lanes) {
     const id = (local: string) => `rail:${prefix}:${local}`;
     const deferred = load !== undefined;
+    // #2255: a representative lane has no public source for its access, so its edges are unverified (not routable,
+    // no greybox passage) and its gates and platforms stay search-only, as on the default page.
+    const surveyed = lane.status !== "representative";
     const levelId = (level: string) => level === B1 ? B1 : id(level);
     const evidence = (sourceId: string): EvidenceRef => ({
       sourceIds: bundle.sources.some(source => source.id === sourceId) ? [sourceId] : [],
@@ -45,12 +60,12 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
       const localized = existing?.names ?? [];
       const poi: Poi = { id: poiId, category: kind, aliases: [], ...existing,
         names: [...localized, ...names(label).filter(name => !localized.some(item => item.lang === name.lang))],
-        floorId, displayPosition: node.position, connectorNodeIds: [...(existing?.connectorNodeIds ?? []), node.id],
+        floorId, displayPosition: node.position, connectorNodeIds: [...(existing?.connectorNodeIds ?? []), ...(surveyed ? [node.id] : [])],
         paid: isPaid, evidence: evidence(source), ...(lane.status === "representative" ? { notes: previewNote } : {}) };
       delete poi.approximatePosition;
       pois.set(poiId, poi);
     };
-    const connect = (a: Node, b: Node, mode: Edge["mode"], source: string) => {
+    const connect = (a: Node, b: Node, mode: Edge["mode"], source: string, verified = surveyed) => {
       const p = a.position, q = b.position;
       const isPaid = (paid.get(a.id) ?? false) && (paid.get(b.id) ?? false);
       const step = mode === "stairs" || mode === "escalator";
@@ -60,7 +75,7 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
         lengthM: stableHypot(p.x - q.x, p.y - q.y, (a.renderZ ?? 0) - (b.renderZ ?? 0)),
         geometry: [p, q], geometryZ: "symbolic", paid: isPaid, crossesFareBoundary: mode === "gate",
         wheelchair: step ? false : null, steps: step, hours: null, closed: false,
-        verification: "verified", geometryEvidence: evidence(source), accessEvidence: evidence(source),
+        verification: verified ? "verified" : "unverified", geometryEvidence: evidence(source), accessEvidence: evidence(source),
         attributes: { deferredScene: deferred },
       });
     };
@@ -79,7 +94,8 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
       if (gate.side !== "public" || !node) continue;
       const distance = (candidate: Node) => stableHypot(candidate.position.x - node.position.x, candidate.position.y - node.position.y);
       const nearest = concourse.reduce((a, b) => distance(a) <= distance(b) ? a : b);
-      connect(nearest, node, "walk", gate.source);
+      // The walk to the nearest E27 node is invented, whatever the gate's own source (#2255 A6).
+      connect(nearest, node, "walk", gate.source, false);
     }
     for (const platform of lane.platforms) {
       const point = platform.centerline?.[0];
@@ -109,7 +125,8 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
 export function attachRailScene(ctx: SceneContext, scene: StationScene): StationScene {
   const V = ctx.THREE.Vector3;
   const point = ([x, y, z]: XYZ) => new V(...ctx.enuToRenderer({ x, y, z }));
-  const openings = lanes.flatMap(({ lane }) => (lane.openings ?? []).map(opening => {
+  // #2255: a representative lane's access is unverified, so its opening is not cut through the station wall.
+  const openings = lanes.flatMap(({ lane }) => lane.status === "representative" ? [] : (lane.openings ?? []).map(opening => {
     const [x, y] = opening.along;
     return { center: point(opening.position), along: new V(x, 0, -y), across: new V(y, 0, x),
       width: opening.width_m, depth: opening.depth_m, height: opening.height_m };
@@ -119,5 +136,36 @@ export function attachRailScene(ctx: SceneContext, scene: StationScene): Station
     const anchors = lane.gates.flatMap(gate => gate.position ? [point(gate.position)] : []);
     return [{ lane, load, anchors }];
   });
-  return { ...mountRailChunks(ctx, scene, queued, 24), openings };
+  const mounted = mountRailChunks(ctx, withPreviewPlatforms(ctx, scene), queued, 24);
+  const hoarding = buildAccessFences(ctx.THREE, CLOSED_ACCESS, (x, y, z) => point([x, y, z]), undefined, true);
+  mounted.root.add(hoarding.visual, hoarding.collider);
+  return {
+    ...mounted,
+    openings,
+    colliders: [...(mounted.colliders ?? []), hoarding.collider],
+    dispose() {
+      hoarding.dispose();
+      mounted.dispose();
+    },
+  };
+}
+
+/**
+ * Astra parity (#2204): lanes without a scene module get walkable rally platforms with the station, so the greybox
+ * keeps only the walks between them. `?skin=legacy` keeps the greybox-only preview.
+ */
+function withPreviewPlatforms(ctx: SceneContext, scene: StationScene): StationScene {
+  if (typeof location !== "undefined" && new URLSearchParams(location.search).get("skin") === "legacy") return scene;
+  const built = lanes.filter(({ lane, load }) => !load && lane.platforms.some(platform => platform.centerline && platform.width_m))
+    .map(({ lane }) => buildPreviewPlatforms(ctx, lane));
+  if (!built.length) return scene;
+  for (const chunk of built) scene.root.add(chunk.root);
+  return {
+    ...scene,
+    walkable: [...scene.walkable, ...built.flatMap(chunk => chunk.walkable)],
+    dispose() {
+      for (const chunk of built) chunk.dispose();
+      scene.dispose();
+    },
+  };
 }

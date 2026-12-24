@@ -28,7 +28,8 @@ it("keeps the platform door collision modules identical to origin/main", () => {
   const round = (p: { x: number; y: number }) => [Math.round(p.x * 1000) / 1000, Math.round(p.y * 1000) / 1000];
   const walls = built.propWalls;
   // The full prop list includes three additional B3 guard spans from #2030.
-  expect(walls.length).toBe(4706);
+  // B2 lift clearance (2026-12-16 JST): 20 spans replaced by 36 at the door, no platform changes.
+  expect(walls.length).toBe(4722);
   expect(round(walls[0]!.a)).toEqual([-2.87, 74.736]);
   expect(round(walls[0]!.b)).toEqual([-4.104, 80.197]);
   expect(round(walls.at(-1)!.a)).toEqual([-252.6, -68.9]);

@@ -35,8 +35,10 @@ it("preserves Shinjuku's fixture fill and wall contact fields", () => {
     for (const name of ["fieldBase", "fieldScale"]) {
       hash.update(JSON.stringify((shader.uniforms[name]!.value as THREE.Vector3).toArray()));
     }
-    // Shinjuku main before extraction, caacd48fe000b37aa400a319dfed3eebd93ed635.
-    expect(hash.digest("hex")).toBe("ce7d1ab25e8c91183e7036cb422a6e23c43abfed5fd8f2c41ca27a5fa824d6b3");
+    // #1876 (2026-12-10 JST): includes the relocated B3 sign.
+    // B2 lift doorway (2026-12-16 JST): 63 joint-field bytes changed locally, troffer field unchanged.
+    // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column; the wall contact field moves (previous hash a6dfe53a…).
+    expect(hash.digest("hex")).toBe("703da5516799c6901a5d3a93b93e50cc5b5d55d0f0d67db54535add98c163fb7");
   } finally {
     station.dispose();
   }

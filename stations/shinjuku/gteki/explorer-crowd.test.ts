@@ -5,6 +5,7 @@ import type { GraphFile } from "@gteki/schema";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import graph from "./graph.json";
 import { crowdEdges, EXIT_1_OPENING_WALK } from "./explorer-crowd.ts";
+import buildEpisode from "./shinjuku-episode.ts";
 
 const graphFile = graph as GraphFile;
 const nodeById = new Map(graphFile.nodes.map((n) => [n.id, n]));
@@ -49,6 +50,40 @@ describe("shinjuku explorer crowd edges", () => {
 
 describe("shinjuku explorer crowd", () => {
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);
+
+  it("keeps the B1 fruit seller's shoes clear of the tactile strip", () => {
+    const env = new THREE.Texture();
+    const crowd = buildCrowd(THREE, edges, toRenderer, 1, env, lanes);
+    const episode = buildEpisode(THREE, crowd.commuterParts, env, new THREE.Vector3(), 0, -7.8);
+    try {
+      const [from, to] = edgeById.get("e:153ed6a940b24635b4b8fd02f2ececfd")!.geometry!;
+      const start = toRenderer(from!.x, from!.y, -7.8);
+      const along = toRenderer(to!.x, to!.y, -7.8).sub(start).normalize();
+      const across = new THREE.Vector3(-along.z, 0, along.x);
+      const point = new THREE.Vector3();
+      const fruitOwner = episode.root.getObjectByName("episode-fruit-owner")!;
+      let innerEdge = Infinity;
+      fruitOwner.traverse(object => {
+        if (object.name !== "shoe") return;
+        const mesh = object.children[0] as THREE.Mesh;
+        const vertices = mesh.geometry.getAttribute("position");
+        for (let i = 0; i < vertices.count; i++) {
+          mesh.localToWorld(point.fromBufferAttribute(vertices, i));
+          innerEdge = Math.min(innerEdge, point.sub(start).dot(across));
+        }
+      });
+      expect(innerEdge).toBeGreaterThan(0.15);
+      expect(innerEdge).toBeLessThan(1.2);
+      const guideReachesBasket = Array.from({ length: 201 }, (_, i) =>
+        episode.swatTarget(start.clone().addScaledVector(along, i * 0.025)),
+      ).some(Boolean);
+      expect(guideReachesBasket).toBe(true);
+    } finally {
+      episode.dispose();
+      crowd.dispose();
+      env.dispose();
+    }
+  });
 
   it("keeps the Exit 1 corridor clear and returns the held walker as soon as it leaves", () => {
     // accepted at 6d01cc9e2 by AD: return at the corridor boundary, measured 6.40 s

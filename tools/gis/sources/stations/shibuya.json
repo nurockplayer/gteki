@@ -1,0 +1,10 @@
+{
+  "id": "shibuya",
+  "title": "渋谷駅周辺地下街",
+  "origin": { "lat": 35.6598, "lon": 139.7008 },
+  "sha256": "1162e1c96fc2389a771a5a5482895c1d1d2f4944e0a62eb81e23b041ecdf95b8",
+  "member": "udx/ubld/53393596_ubld_6697_op.gml",
+  "source": "https://www.geospatial.jp/ckan/dataset/plateau-13113-shibuya-ku-2025",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "credit": "国土交通省 Project PLATEAU · 渋谷区 3D都市モデル（2025年度）を加工 · CC BY 4.0"
+}

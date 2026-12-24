@@ -14,6 +14,62 @@ import { buildDepatoInterior } from "./interior.ts";
 import { depatoFrontages } from "./layout.ts";
 import { ikebukuroDepatoLayouts, previewBundle } from "./pilot.ts";
 
+it("reserves the public north-east stair in the illustrative B1 perimeter and keeps the adjacent walls", () => {
+  const parsed = parseStationFiles(manifest, graph, pois, tenants);
+  if (!parsed.ok) throw new Error("Invalid station");
+  const bundle = previewBundle(parsed.bundle);
+  const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "ikebukuro-parco")!;
+  const ctx = { THREE, bundle, enuToRenderer, quality: "low", previewNext: true } as SceneContext;
+  const { root, setAvatar, update, colliders, dispose } = buildDepatoInterior(ctx, plan);
+  try {
+    setAvatar({ x: 70.7, y: plan.height("B1"), z: -111.45 });
+    update(new THREE.PerspectiveCamera());
+    root.updateMatrixWorld(true);
+    const shell = root.getObjectByName("retail-shell-B1")!;
+    const axis = new THREE.Vector3(3,0,1).normalize();
+    const across = new THREE.Vector3(-1,0,3).normalize();
+    for (const dx of [-1.5,-.8,0,.8,1.5]) for (const y of [28.7,29.7,30.9,31.6]) {
+      const center = new THREE.Vector3(102.537,y,-111.654).addScaledVector(across,dx);
+      const ray = new THREE.Raycaster(center.addScaledVector(axis,-1.5),axis,0,3);
+      const wall = Math.abs(dx) > 1.1 || y > 31.25;
+      expect(ray.intersectObjects(colliders, false).length > 0, `body ${dx} / ${y}`).toBe(wall);
+      expect(ray.intersectObject(shell, false).length > 0, `wall ${dx} / ${y}`).toBe(wall);
+    }
+  } finally { dispose(); }
+});
+
+it("separates the PARCO B1 ceiling, walls and warm floor in the built interior", () => {
+  const station = parseStationFiles(manifest, graph, pois, tenants);
+  if (!station.ok) throw new Error("Ikebukuro station files failed validation");
+  const bundle = previewBundle(station.bundle);
+  const ctx = { THREE, bundle, enuToRenderer, quality: "low" } as SceneContext;
+  const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "ikebukuro-parco")!;
+  const { root, setAvatar, update, dispose } = buildDepatoInterior(ctx, plan);
+  const luma = (color: THREE.Color) => {
+    const { r, g, b } = color.getRGB(new THREE.Color(), THREE.SRGBColorSpace);
+    return 255 * (0.2126 * r + 0.7152 * g + 0.0722 * b);
+  };
+  try {
+    setAvatar({ x: 70.7, y: plan.height("B1"), z: -111.45 });
+    update(new THREE.PerspectiveCamera());
+    const shell = root.getObjectByName("retail-shell-B1") as THREE.Mesh;
+    const colors = shell.geometry.getAttribute("color");
+    const normals = shell.geometry.getAttribute("normal");
+    const positions = shell.geometry.getAttribute("position");
+    const sample = (index: number) => luma(new THREE.Color().fromBufferAttribute(colors, index));
+    const wall = Math.max(...Array.from({ length: colors.count }, (_, i) =>
+      Math.abs(normals.getY(i)) < 0.01 && positions.getY(i) < plan.height("B1") + 0.1 ? sample(i) : 0));
+    const floor = root.getObjectByName("retail-floor-B1") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    const floorLuma = luma(floor.material.color);
+    expect(sample(0) - wall, "ceiling above the wall finish").toBeGreaterThanOrEqual(12);
+    expect(wall - floorLuma, "wall above the brightest floor finish").toBeGreaterThanOrEqual(60);
+    expect(wall - floorLuma).toBeLessThanOrEqual(90);
+    expect(floor.material.color.r).toBeGreaterThan(floor.material.color.b);
+  } finally {
+    dispose();
+  }
+});
+
 it("places the sourced PARCO Main tenants within the standing and riding phone budgets and clears public nodes", () => {
   const station = parseStationFiles(manifest, graph, pois, tenants);
   if (!station.ok) throw new Error("Ikebukuro station files failed validation");

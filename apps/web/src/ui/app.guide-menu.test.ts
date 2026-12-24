@@ -1,15 +1,124 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { URL as NodeURL } from "node:url";
+import { gunzipSync } from "node:zlib";
+import { createRouter, DEFAULT_PROFILE, describeRoute, routeBetween, routePolyline, ROUTE_PACE, type Instruction, type PolylinePoint, type RouteResult } from "@gteki/navigation";
+import * as THREE from "three";
+import { Group, PerspectiveCamera, Quaternion, Vector3 } from "three";
+import type { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { expect, it, vi } from "vitest";
-import { createRouter, DEFAULT_PROFILE, describeRoute, routeBetween, routePolyline, type Instruction } from "@gteki/navigation";
 import { loadShinjukuBundle } from "../../../../stations/shinjuku/data/bundle.ts";
 import navmesh from "../../../../stations/shinjuku/navmesh-paths.json" with { type: "json" };
+import { depatoPreviewBundle } from "../../../../stations/shinjuku/scene/depato.ts";
+import { openingPose } from "../../../../stations/shinjuku/gteki/scene.ts";
+import plan from "../../../../stations/shinjuku/data/plan.json";
+import { slabGeometry } from "../../../../stations/shinjuku/scene/build.ts";
+import { layoutInputKey, readLayoutBake } from "../../../../stations/shinjuku/scene/layout-bake.ts";
+import { railingWalls, type Plan } from "../../../../stations/shinjuku/scene/layout.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { instructionStartsM } from "../explorer/guideSteps.ts";
-import { labelState } from "../explorer/labelVisibility.ts";
-import { cumulativeLengths, samplePolyline } from "../explorer/walker.ts";
+import { labelState, OcclusionSweep } from "../explorer/labelVisibility.ts";
+import { cumulativeLengths, samplePolyline, wallToRenderer } from "../explorer/walker.ts";
 import { App } from "./app.ts";
 
 vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false }));
+
+it("includes the B1 shop-row approach in the next-mode cold-open guide and keeps the route after changing language", () => {
+  const { bundle: baseBundle } = loadShinjukuBundle();
+  const bundle = depatoPreviewBundle(baseBundle);
+  const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
+  const destination = bundle.pois.find(p => p.id === "poi:platform:oedo")!;
+  // The guide needs real collision geometry, but it does not need to rebuild the station layout.
+  const bake = new NodeURL("../../../../stations/shinjuku/data/layout-baked.bin", import.meta.url);
+  const snapshot = readLayoutBake(gunzipSync(readFileSync(bake)).toString("utf8"), layoutInputKey(baseBundle, plan as Plan), true);
+  if (!snapshot) throw new Error("Shinjuku layout bake is stale; run bake:layout");
+  const { layout } = snapshot;
+  const level = layout.levels.find(l => l.floorId === "toei-nwd-m1")!;
+  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const ground = [...level.slabs, ...layout.pads, ...layout.linkStrips].filter(p => p.z === level.z)
+    .map(p => new THREE.Mesh(slabGeometry(p.rings, p.z, 1), material));
+  const explorer = Object.assign(Object.create(Explorer.prototype), {
+    previewNext: true, navmeshPaths: navmesh, walkable: ground, groundTargets: ground,
+    colliders: [], walls: [...level.walls, ...layout.runWalls, ...railingWalls(layout)].map(wallToRenderer),
+    ray: new THREE.Raycaster(),
+    mode: "walk", showRoute() {}, showPois() {}, setCreditLine() {},
+    renderer: { setOpaqueSort() {} }, routeGroup: new Group(), greyboxSegments: [],
+    camera: new PerspectiveCamera(), orbit: {}, avatar: new Group(), input: {}, events: {},
+    overviewLook: { set() {} }, identityPlaced: true, arrivalBeaconTime: null,
+    pos: new Vector3(), lastAvatarPos: new Vector3(), tier: "run",
+  });
+  const root = document.createElement("div");
+  const originalUrl = location.href;
+  const originalLang = document.documentElement.lang;
+  history.replaceState(null, "", "/?next=1&lang=ja");
+  const app = new App(root) as unknown as {
+    coldOpen: boolean;
+    explorer: Explorer;
+    s: { lang: string; polyline: PolylinePoint[]; instructions: Instruction[]; route: RouteResult };
+    layout(): void;
+    computeRoute(): void;
+  };
+  app.explorer = explorer;
+  Object.assign(app.s, {
+    loaded: { key: "shinjuku", bundle, scene: { openingPose } }, router: createRouter(bundle),
+    origin: { kind: "poi", poi: origin }, destination,
+  });
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  try {
+    app.layout();
+    app.coldOpen = true;
+    app.computeRoute();
+    const { position } = openingPose;
+    const first = app.s.polyline[0]!;
+    expect(first).toBeDefined();
+    expect(Math.hypot(first.x - position.x, first.y - position.y, first.z - position.z)).toBeLessThan(0.01);
+
+    const { polyline, instructions, route } = app.s;
+    const lengths = cumulativeLengths(polyline);
+    const walkedM = lengths.at(-1)!;
+    const junctionRoute = routePolyline(bundle, route, undefined, navmesh.edges, navmesh.joins);
+    const junctionIndex = polyline.length - junctionRoute.length;
+    const approachM = lengths[junctionIndex]!;
+    const firstDirection = ".instructions .ins:nth-child(2) .ins-text";
+    expect(root.querySelector(firstDirection)?.textContent).toBe(`階段を回り込んで約${Math.round(approachM)}m 進む`);
+    const seconds = route.steps.reduce((total, step, index) => {
+      if (step.mode === "elevator") return total + ROUTE_PACE.elevatorSeconds;
+      const pace = step.mode === "stairs" ? ROUTE_PACE.stairsMps
+        : step.mode === "escalator" ? ROUTE_PACE.escalatorMps : ROUTE_PACE.walkMps;
+      const distance = junctionRoute.reduce((sum, point, j) => point.stepIndex === index && j > 0
+        ? sum + lengths[junctionIndex + j]! - lengths[junctionIndex + j - 1]! : sum, 0);
+      return total + distance / pace;
+    }, route.waitSeconds + approachM / ROUTE_PACE.walkMps);
+    expect.soft(Math.abs(route.totalLengthM - walkedM)).toBeLessThanOrEqual(1);
+    expect.soft(route.estimatedSeconds).toBeCloseTo(seconds);
+    expect.soft(instructions[1]?.distanceM).toBeCloseTo(approachM);
+    expect(instructionStartsM(polyline, instructions).slice(1, 3)).toEqual([0, approachM]);
+
+    root.querySelector<HTMLButtonElement>(".cold-open .primary")!.click();
+    expect(explorer.currentMode).toBe("guide");
+    explorer.seekGuide(5);
+    const pose = explorer.avatarEnu;
+    const lang = app.s.lang;
+    const instructionText = app.s.instructions.map(ins => ins.text);
+    root.dispatchEvent(new Event("transitionend"));
+    root.querySelector<HTMLButtonElement>(".top-more .lang")!.click();
+
+    expect(app.s.lang).not.toBe(lang);
+    expect(app.s.polyline[0]).toEqual(first);
+    expect(explorer.currentMode).toBe("guide");
+    expect(explorer.avatarEnu).toEqual(pose);
+    expect(app.s.instructions.map(ins => ins.text)).not.toEqual(instructionText);
+    const translatedApproach = `Go around the stairwell for ~${Math.round(approachM)} m`;
+    expect.soft(root.querySelector(firstDirection)?.textContent).toBe(translatedApproach);
+    expect(root.querySelector(".hud-instruction .guide-card-line")?.textContent).toBe(translatedApproach);
+  } finally {
+    history.replaceState(null, "", originalUrl);
+    document.documentElement.lang = originalLang;
+    vi.unstubAllGlobals();
+    for (const mesh of ground) mesh.geometry.dispose();
+    material.dispose();
+  }
+}, 15_000);
 
 it("shows the turn drawn on the B1 floor six metres before sign 2d2bc35b", () => {
   const { bundle } = loadShinjukuBundle();
@@ -34,15 +143,15 @@ it("shows the turn drawn on the B1 floor six metres before sign 2d2bc35b", () =>
   expect(app.guideHudInstruction().kind).toBe(cross < 0 ? "turn_right" : "turn_left");
 });
 
-it("keeps the straight-through junction hint before the next right turn on the Exit 1 to Exit 3 guide", () => {
+it("keeps the straight-through junction hint before the next right turn on the Exit 1 to Exit 2 guide", () => {
   const { bundle } = loadShinjukuBundle();
   const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
-  const destination = bundle.pois.find(p => p.id === "poi:exit:3")!;
+  const destination = bundle.pois.find(p => p.id === "poi:exit:2")!;
   const route = routeBetween(createRouter(bundle), { kind: "poi", poi: origin }, destination, DEFAULT_PROFILE);
   if (!route.ok) throw new Error(route.message);
   const polyline = routePolyline(bundle, route, undefined, navmesh.edges, navmesh.joins);
   const instructions = describeRoute(bundle, route, "en", destination, origin);
-  const guideS = 178.7;
+  const guideS = 27.0;
   const stepIndex = polyline[samplePolyline(polyline, cumulativeLengths(polyline), guideS).segment + 1]!.stepIndex;
   const activeInstruction = instructions.findIndex(ins => ins.stepIndexes.includes(stepIndex));
   const current = instructions[activeInstruction]!;
@@ -60,6 +169,46 @@ it("hides the destination world label during a truncated guide", () => {
   const truncated = { ...label, modeledEnd: true };
   expect(labelState(truncated)).toBe("hidden");
   expect(labelState(label)).toBe("shown");
+});
+
+it("hides only the destination world label on a truncated Isetan preview guide", () => {
+  const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
+  const origin = bundle.pois.find(p => p.id === "shop-sjk-isetan-mens")!;
+  const destination = bundle.pois.find(p => p.id === "shop-sjk-isetan-honkan")!;
+  const route = createRouter(bundle).route(origin.connectorNodeIds, destination.connectorNodeIds);
+  if (!route.ok) throw new Error(route.message);
+  const instructions = describeRoute(bundle, route, "ja", destination, origin);
+  const polyline = routePolyline(bundle, route);
+
+  const visibility = (previewNext: boolean) => {
+    const camera = new PerspectiveCamera(50, 16 / 9, 0.05, 1000);
+    camera.position.set(464, 200, -539);
+    camera.lookAt(464, 0, -540);
+    const poiGroup = new Group();
+    // Headless Explorer setup: use the real guide and label updates without WebGL.
+    const explorer = Object.assign(Object.create(Explorer.prototype), {
+      previewNext, camera, poiGroup, station: { key: "shinjuku" },
+      mode: "walk", pos: new Vector3(), lastAvatarPos: new Vector3(), identityPlaced: true,
+      routeGroup: new Group(), orbit: {}, avatar: new Group(), input: {}, events: {}, overviewLook: { set() {} },
+      arrivalBeaconTime: null, poiLabels: [], occluders: [], identityBoards: [], quality: "low",
+      labelAt: new Vector3(), labelCamPos: new Vector3(), labelCamQuat: new Quaternion(),
+      labelSweep: new OcclusionSweep(), viewSize: { w: 1280, h: 720 },
+    }) as Explorer;
+    const app = new App(document.createElement("div")) as unknown as {
+      explorer: Explorer;
+      s: { instructions: typeof instructions; polyline: typeof polyline; route: typeof route; destination: typeof destination };
+      startGuide(): void;
+    };
+    app.explorer = explorer;
+    Object.assign(app.s, { instructions, polyline, route, destination });
+    explorer.showPois({ ...bundle, pois: [origin, destination] }, p => p.id, [origin.id, destination.id]);
+    app.startGuide();
+    (explorer as unknown as { updateLabels(dt: number): void }).updateLabels(1 / 60);
+    return Object.fromEntries((poiGroup.children as CSS2DObject[]).map(obj => [obj.element.dataset.poi, obj.visible]));
+  };
+
+  expect(visibility(false)).toEqual({ [origin.id]: true, [destination.id]: true });
+  expect(visibility(true)).toEqual({ [origin.id]: true, [destination.id]: false });
 });
 
 it("keeps the phone guide paused when changing speed inside the menu", () => {
@@ -123,4 +272,110 @@ it("shows the entrance notice over the final 10 m of a modeled-end guide", () =>
   expect(hud.arrived).toBe(false);
   advance(216);
   expect(cue()).not.toBe(notice);
+});
+
+it("counts the preview leg's distance down in place, back up on rewind, and not while paused", () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+  const flush = () => { for (const cb of frames.splice(0)) cb(0); };
+  let mounted: HTMLElement | undefined;
+  try {
+    const explorer = Object.assign(Object.create(Explorer.prototype), {
+      mode: "guide", guide: { paused: false }, tier: "run", previewNext: true, arrivalBeaconTime: null,
+    }) as Explorer;
+    const app = new App(document.createElement("div"));
+    const hud = app as unknown as {
+      explorer: Explorer;
+      ui: { hud: HTMLElement; live: { announce(text: string): void } };
+      s: { lang: string; instructions: Instruction[]; activeInstruction: number };
+      guidePace: { totalM: number; spans: [] };
+      guideStarts: number[];
+      guideS: number;
+      renderHud(): void;
+      updateGuideHud(): void;
+      onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
+    };
+    hud.explorer = explorer;
+    // The card swaps in its compact button only while connected.
+    mounted = hud.ui.hud;
+    document.body.append(mounted);
+    hud.s.lang = "en";
+    // Ikebukuro Exit 35 → Sunshine 60: "~306 m" stated, drawn from 85 m to 374 m of the guide, then a right turn.
+    hud.s.instructions = [
+      { kind: "start", stepIndexes: [], distanceM: 0, vertical: null, toFloorId: "B1", text: "Start" },
+      { kind: "turn_left", stepIndexes: [0], distanceM: 306, vertical: null, toFloorId: "B1", text: "Turn left, ~306 m. After ~120 m, continue straight through the junction." },
+      { kind: "turn_right", stepIndexes: [1], distanceM: 46, vertical: null, toFloorId: "B1", text: "Turn right, ~46 m" },
+      { kind: "arrive", stepIndexes: [], distanceM: 0, vertical: null, toFloorId: "B1", text: "Arrive at destination" },
+    ];
+    hud.s.activeInstruction = 1;
+    hud.guideStarts = [0, 85, 374, 420];
+    hud.guidePace = { totalM: 420, spans: [] };
+    hud.guideS = 85;
+    const announce = vi.spyOn(hud.ui.live, "announce");
+    hud.renderHud();
+    flush();
+
+    const root = hud.ui.hud;
+    const distance = () => [...root.querySelectorAll(".guide-card-distance")].map((n) => n.textContent);
+    const line = () => root.querySelector(".guide-card .guide-card-line")?.textContent;
+    const advance = (s: number, stepIndex = 0) => hud.onGuideProgress({ s, stepIndex, done: false });
+    const card = root.querySelector("button.guide-card");
+    const pause = root.querySelector("button.guide-pause");
+    expect(distance()).toEqual(["~306 m"]);
+
+    const writes = new MutationObserver(() => {});
+    writes.observe(root, { subtree: true, childList: true, characterData: true, attributes: true });
+    const shown: number[] = [];
+    let frameCount = 0;
+    for (let s = 85; s < 368; s += 0.25, frameCount++) {
+      advance(s);
+      const m = Number(distance()[0]!.match(/\d+/)![0]);
+      if (m !== shown.at(-1)) shown.push(m);
+    }
+    // One text write per changed metre: no rebuild of the card or the controls, no write on frames that change nothing.
+    expect(writes.takeRecords()).toHaveLength(shown.length - 1);
+    expect(shown.length).toBeLessThan(frameCount / 3);
+    expect(shown[0]).toBe(306);
+    expect(shown.every((m, i) => i === 0 || m < shown[i - 1]!)).toBe(true);
+    expect(shown.at(-1)).toBe(7);
+    expect(root.querySelector("button.guide-card")).toBe(card);
+    expect(root.querySelector("button.guide-pause")).toBe(pause);
+
+    advance(300);
+    expect(line()).toBe("Turn left, ~78 m");
+    advance(150);
+    expect(line()).toBe("Turn left, ~237 m");
+
+    // Paused: the figure holds and nothing is written; a rebuild (pause, language) shows the current figure, not the stated one.
+    (explorer as unknown as { guide: { paused: boolean } }).guide.paused = true;
+    hud.updateGuideHud();
+    flush();
+    expect(distance()).toEqual(["~237 m"]);
+    writes.takeRecords();
+    for (let i = 0; i < 120; i++) advance(150);
+    expect(writes.takeRecords()).toHaveLength(0);
+    hud.renderHud();
+    flush();
+    expect(distance()).toEqual(["~237 m"]);
+    (explorer as unknown as { guide: { paused: boolean } }).guide.paused = false;
+
+    // The short opposite turn is previewed six metres out with its own stated figure, which counts down from its start.
+    advance(368.5);
+    flush();
+    expect(line()).toBe("Turn right, ~46 m");
+    advance(374, 1);
+    flush();
+    expect(line()).toBe("Turn right, ~46 m");
+    advance(397, 1);
+    expect(line()).toBe("Turn right, ~23 m");
+    expect(distance()).toEqual(["~23 m"]);
+    expect(announce.mock.calls.map(([text]) => text)).toEqual([
+      "Turn left, ~306 m. After ~120 m, continue straight through the junction.",
+      "Turn right, ~46 m",
+    ]);
+    writes.disconnect();
+  } finally {
+    mounted?.remove();
+    vi.unstubAllGlobals();
+  }
 });

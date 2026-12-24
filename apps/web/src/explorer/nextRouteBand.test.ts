@@ -57,3 +57,29 @@ it("draws the next-mode bands between the floor and characters without writing d
     floor.material.dispose();
   }
 });
+
+it("restores the next-mode route band opacity after a quiet interval", () => {
+  const explorer = Object.create(Explorer.prototype) as Explorer;
+  Object.assign(explorer, {
+    previewNext: true, mode: "walk", routeQuiet: false, routeGroup: new THREE.Group(),
+    renderer: { setOpaqueSort() {} }, ray: new THREE.Raycaster(), groundTargets: [],
+    greyboxSegments: [], greyboxLegendVisible: false, routeStairCat: new THREE.Vector4(),
+  });
+  vi.stubGlobal("document", {
+    createElement: () => ({ getContext: () => ({
+      clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+    }) }),
+  });
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => callback(performance.now() + 300));
+  try {
+    explorer.showRoute([0, 2].map((x) => ({ x, y: 0, z: 0, zKnown: true, stepIndex: 0, floorId: "B1" })));
+    const restingOpacity = explorer.routeRibbonOpacity();
+    explorer.setRouteQuiet(true);
+    expect(explorer.routeRibbonOpacity()).toBe(0);
+    explorer.setRouteQuiet(false);
+    expect(explorer.routeRibbonOpacity()).toBe(restingOpacity);
+  } finally {
+    vi.unstubAllGlobals();
+    explorer.clearRoute();
+  }
+});

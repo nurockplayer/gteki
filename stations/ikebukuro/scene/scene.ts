@@ -10,20 +10,30 @@ import { type FinishManifest, loadFinishPacks } from "./finishes.ts";
 import { buildFloorIndex, noseDistances, wallFloorAttribute } from "./geomattrs.ts";
 import { buildSigns, LOW_TEXEL_SCALE, type SignSpec, type IdentityBoard } from "./signs.ts";
 import { type AccessFences, buildAccessFences } from "./fences.ts";
+import { buildExit18Mouth } from "./exit18_mouth.ts";
+import { buildExit32Finish } from "./exit32_finish.ts";
+import { buildExit25Finish } from "./exit25_finish.ts";
+import { finishExit39 } from "./exit39_finish.ts";
+import { surveyedStairChecks } from "./surveyedStairs.ts";
 import { type KitGraph, type KitManifest, loadKit } from "./kit.ts";
 import { type CatalogPlacement, lazyKitCatalog } from "./kit_catalog_loader.ts";
 import { type ColumnsFile, loadColumnKit } from "./kit_columns.ts";
-import { type Opening, type Shop, loadShopKit } from "./kit_shops.ts";
+import { buildShopStrip } from "./kit_shop_strip.ts";
+import { type Opening, type Shop, collectShopBays, loadShopKit } from "./kit_shops.ts";
+import { openingShops } from "./opening-shops.ts";
 import { loadSignKit } from "./kit_signs.ts";
-import { buildCrowd, type Lane } from "./crowd.ts";
-import { currentTimeBand } from "./time-band.ts";
+import { buildCrowd, buildShopkeepers, type Lane } from "./crowd.ts";
+import { currentTimeBand, type TimeBand } from "./time-band.ts";
 import { createAmbience } from "./ambience.ts";
 import { createStreetAmbience } from "./street-ambience.ts";
 import { createZoneAcoustics, ZONE_ACOUSTICS } from "./zone-acoustics.ts";
 import { createStationSound } from "./station-sound.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
+import { passage } from "./sunshine-passage-plan.ts";
 import { addLandmarks } from "./landmarks.ts";
+import { addStreetMatte } from "./street-matte.ts";
 import { loadN02Overlay } from "./n02_overlay.ts";
+import { cutDepatoCeilings } from "./depato-ceiling.ts";
 import crowdLanes from "./crowd_lanes.json";
 import finishManifest from "./finishes.json";
 import signage from "./signage.json";
@@ -44,6 +54,8 @@ import litMeta from "../gteki/assets/ikebukuro_b1_lit.meta.json";
 import type { AcousticZone, SceneContext, SpawnPoint, StationScene, WallSegment } from "@gteki/scene-api";
 import { WALKER_BODY, buildWallProps, wallPropDrawRanges } from "@gteki/scene-api";
 import { cutRegions, disposePortalCuts, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
+import { atStreetTop } from "../../../apps/web/src/explorer/streetBackdrop.ts";
+import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
 import wallPropPlacements from "./wall-props.ts";
 
 type ThreeNS = typeof THREE_NS;
@@ -61,6 +73,304 @@ const LIGHTMAP = { high: "assets/ikebukuro_b1_lightmap.webp", low: "assets/ikebu
 /** Art-direction trim on top of the physically decoded bake (fixture emission is bright; ~0.12 matches a ~600 lx concourse look). */
 const LIGHTMAP_GAIN = 0.09;
 
+const previewShopStrips = [
+  {
+    // North wall immediately east of Central 2, up to the recessed opening.
+    start: [-8.27, 75.106, 27.91],
+    yawDeg: -23.3,
+    counters: [
+      { width: 1.45, ja: "ニューデース・キオスク", en: "NEWDEYS KIOSK", accent: "#865127", display: "convenience", keeper: 1 },
+      { width: 1.55, ja: "オリンジン弁当", en: "ORINJIN BENTO", accent: "#265c65", display: "takeaway" },
+      { width: 1.45, ja: "モロゾヴ", en: "MOROZOVU", accent: "#8a3559", display: "sweets" },
+      { width: 1.36, ja: "ドドール珈琲", en: "DODOUR COFFEE", accent: "#455a3e", display: "coffee", keeper: 0 },
+    ],
+  },
+  {
+    // The short wall between the recessed opening and the next wall return.
+    start: [1.28, 70.82, 27.91],
+    yawDeg: -23.28,
+    counters: [
+      { width: 2.03, ja: "青山フラワーマーケッ堂", en: "AOYAMA FLOWER MARKET-DO", accent: "#3c6452", display: "flowers" },
+    ],
+  },
+  {
+    // Continue along the same side of Central Passage on the adjoining wall.
+    start: [3.48, 70.53, 27.91],
+    yawDeg: -23.28,
+    counters: [
+      { width: 2.38, ja: "コスメキッチン堂", en: "COSME KITCHEN-DO", accent: "#84506e", display: "cosmetics" },
+      { width: 2.31, ja: "くまさわ書店", en: "KUMASAWA BOOKS", accent: "#435e79", display: "books", keeper: 0 },
+    ],
+  },
+  {
+    // Wrap the west end of the original row, short of the North Passage fence.
+    start: [-7.61, 77.18, 27.91],
+    yawDeg: -113.28,
+    counters: [
+      { width: 2.02, ja: "ほっともっと亭", en: "HOTTO MOTTO-TEI", accent: "#4e6958", display: "takeaway", keeper: 1 },
+    ],
+  },
+  {
+    // Public wall on the Marunouchi/Tobu approach before the window and gate cluster.
+    start: [-64.16, 91.85, 27.91],
+    yawDeg: -113.28,
+    counters: [
+      { width: 1.87, ja: "リアット屋", en: "RIATTO-YA REPAIR", accent: "#35586a", display: "repair" },
+      { width: 1.95, ja: "ステラおばさんのクッキー屋", en: "AUNT STELLA COOKIE-YA", accent: "#80513e", display: "cookies", keeper: 0 },
+      { width: 2.04, ja: "リトルマーメイト", en: "LITTLE MERMATE", accent: "#8c672e", display: "bakery" },
+    ],
+  },
+  {
+    // First solid wall at the foot of the n_e descent, before the narrow recess.
+    start: [111.74, 109.77, 26.24],
+    yawDeg: -22.2,
+    counters: [
+      { width: 1.63, ja: "宝くじチャンスセンタ堂", en: "CHANCE CENTER-DO", accent: "#933f47", display: "lottery", keeper: 1 },
+    ],
+  },
+  {
+    // Continue past the recess on the same wall, up to the North Hall opening.
+    start: [114.47, 108.65, 26.24],
+    yawDeg: -22.2,
+    counters: [
+      { width: 2.15, ja: "ナチュラルキッチン堂", en: "NATURAL KITCHEN-DO", accent: "#597151", display: "homeware" },
+      { width: 2.21, ja: "靴下軒", en: "KUTSUSHITA-KEN", accent: "#73536f", display: "legwear", keeper: 0 },
+      { width: 2.46, ja: "パリスキズ", en: "PARIS KIZ ACCESSORIES", accent: "#555075", display: "hairwear" },
+    ],
+  },
+  {
+    // North Hall right wall. Array order runs away from the No. 1 crossing (R2, R1).
+    start: [124.26, 104.65, 26.24],
+    yawDeg: -22.2,
+    counters: [
+      { width: 2.36, ja: "スリーコイン堂", en: "3COIN-DO", accent: "#365c68", display: "homeware" },
+      { width: 2.54, ja: "チュチュアンネ", en: "TUTUANNE", accent: "#743d53", display: "legwear", keeper: 0 },
+    ],
+  },
+  {
+    // Station-side wall of East Hall, before the descent to the 34/35 turn.
+    start: [101.00, 36.43, 27.79],
+    yawDeg: -25.3,
+    counters: [
+      { width: 2.26, ja: "ミスターミニッド", en: "MISTER MINID", accent: "#335b5a", display: "shoeKeys", keeper: 0 },
+      { width: 2.27, ja: "キレイ写真屋", en: "KIREI PHOTO-YA", accent: "#654b69", display: "idPhoto" },
+    ],
+  },
+] as const;
+
+const westShopStrips = [
+  {
+    // Public-facing return of the surveyed window block, beyond the earlier west row.
+    start: [-77.18, 97.54, 27.91],
+    yawDeg: -113.28,
+    counters: [
+      { width: 2.42, ja: "ルピシ屋", en: "LUPICI-YA TEA", accent: "#51683e", display: "tea", keeper: 1 },
+    ],
+  },
+  {
+    // Public side of the wall at the west bend, after the fenced gate frontage.
+    start: [-95.696, 103.675, 27.91],
+    yawDeg: 66.72,
+    counters: [
+      { width: 1.55, ja: "ニューデース", en: "NEWDEYS", accent: "#943f36", display: "convenience" },
+      { width: 1.39, ja: "ダイソ堂", en: "DAISO-DO PHONE GEAR", accent: "#405879", display: "phone" },
+    ],
+  },
+  {
+    // Public face of the long wall at the West Hall turn toward Exit 13.
+    start: [-121.16, 122.38, 27.91],
+    yawDeg: 67.9,
+    fascia: [1.73, 2.40],
+    counters: [
+      { width: 1.51, ja: "アインズ＆トルポ", en: "AINZ & TULPO", accent: "#2c8572", display: "cosmetics" },
+      { width: 1.44, ja: "プロローク", en: "PROLOUGUE", accent: "#b2603a", display: "apparel" },
+      { width: 1.63, ja: "ジュエリー ツヅミ", en: "JEWELRY TSUZUMI", accent: "#89612e", display: "jewelry", keeper: 0 },
+    ],
+  },
+] as const;
+
+const southShopStrips = [
+  {
+    // Public wall return beside the Exit 38 stairs, before the turn down toward Exit 41.
+    start: [54.20, -62.95, 29.05],
+    yawDeg: -94.7,
+    counters: [
+      { width: 1.67, ja: "トモニ屋", en: "TOMONI-YA", accent: "#a34e32", display: "convenience", keeper: 0 },
+      { width: 1.62, ja: "ニューデース・キオスク", en: "NEWDEYS KIOSK", accent: "#33766d", display: "convenience" },
+    ],
+  },
+  {
+    // Public side of the fence west of JR South Gate, along the approach to Exit 4.
+    start: [-84.00, -45.43, 27.58],
+    yawDeg: 178.1,
+    fascia: [1.635, 2.175],
+    endMenu: true,
+    counters: [
+      { width: 1.72, ja: "ローゾン・メトロス", en: "LAWZON METRO'S", accent: "#a65032", display: "convenience", keeper: 1 },
+      { width: 1.66, ja: "フルーリスト・ボンマルシュ", en: "FLEURISTE BON MARCHE-YA", accent: "#525996", display: "flowers" },
+    ],
+  },
+] as const;
+
+/** Visual fixtures on the public passage walls and columns. */
+function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 2048;
+  canvas.height = 336;
+  const art = canvas.getContext("2d")!;
+  const rect = (colour: string, x: number, y: number, w: number, h: number) => {
+    art.fillStyle = colour;
+    art.fillRect(x, y, w, h);
+  };
+  const title = (label: string, x: number, y: number, size: number, colour: string) => {
+    art.textAlign = "center";
+    art.font = `bold ${size}px sans-serif`;
+    art.fillStyle = colour;
+    art.fillText(label, x, y, 218);
+  };
+  for (const [slot, [paper, ink, heading, english]] of ([
+    ["#284b55", "#eae3ba", "まちの灯り展", "CITY LIGHTS"],
+    ["#d8ac72", "#613d3d", "紙とことば", "PAPER & WORDS"],
+  ] as const).entries()) {
+    const x = slot * 256;
+    rect(paper, x, 0, 256, 320);
+    title(heading, x + 128, 56, 32, ink);
+    title(english, x + 128, 83, 17, ink);
+    art.fillStyle = ink;
+    art.beginPath();
+    art.arc(x + 151, 151, 42, 0, Math.PI * 2);
+    art.fill();
+    for (const [i, height] of [49, 86, 61, 36, 57].entries()) {
+      rect(ink, x + 36 + i * 38, 240 - height, 24, height);
+    }
+    rect(ink, x + 33, 246, 190, 3);
+    title(slot === 0 ? "光と影の風景" : "ことばの小さな展示", x + 128, 284, 17, ink);
+  }
+
+  art.save();
+  art.translate(512, 0);
+  rect("#74354d", 0, 0, 256, 320);
+  title("レコード市", 128, 51, 36, "#ffe8bb");
+  title("RECORD FAIR", 128, 80, 20, "#ffe8bb");
+  for (const [radius, colour] of [[77, "#322737"], [66, "#4b3d50"], [58, "#322737"], [23, "#f0b16e"], [4, "#322737"]] as const) {
+    art.fillStyle = colour;
+    art.beginPath();
+    art.arc(128, 178, radius, 0, Math.PI * 2);
+    art.fill();
+  }
+  title("SATURDAY  11:00–17:00", 128, 287, 17, "#ffe8bb");
+  art.translate(256, 0);
+  rect("#e5ebd4", 0, 0, 256, 320);
+  rect("#4d7251", 20, 20, 216, 190);
+  for (const [x, y, turn] of [[83, 125, -0.55], [135, 86, 0.32], [166, 145, 0.66]] as const) {
+    art.strokeStyle = "#e7d59c";
+    art.beginPath();
+    art.moveTo(125, 192);
+    art.lineTo(x, y);
+    art.stroke();
+    art.fillStyle = "#e7d59c";
+    art.beginPath();
+    art.ellipse(x, y - 8, 13, 31, turn, 0, Math.PI * 2);
+    art.fill();
+  }
+  title("草花の会", 128, 251, 34, "#355540");
+  title("BOTANICAL WORKSHOP", 128, 282, 16, "#355540");
+  art.translate(256, 0);
+  rect("#253b68", 0, 0, 256, 320);
+  rect("#f2b488", 24, 22, 208, 143);
+  for (const [y, colour] of [[70, "#b67087"], [101, "#745a83"], [132, "#374f78"]] as const) {
+    art.fillStyle = colour;
+    art.beginPath();
+    art.moveTo(24, y);
+    art.bezierCurveTo(100, y + 55, 145, y - 42, 232, y + 12);
+    art.lineTo(232, 165);
+    art.lineTo(24, 165);
+    art.fill();
+  }
+  title("川辺の映画", 128, 223, 36, "#fff3d4");
+  title("RIVERSIDE CINEMA", 128, 254, 19, "#fff3d4");
+  title("SUNDAY  18:00", 128, 289, 16, "#fff3d4");
+  art.translate(256, 0);
+  rect("#ecece4", 0, 0, 256, 320);
+  rect("#244b61", 0, 0, 256, 88);
+  title("B1 フロア案内", 128, 40, 28, "#ffffff");
+  title("FLOOR GUIDE", 128, 69, 17, "#ffffff");
+  rect("#a5b7b4", 40, 146, 176, 28);
+  rect("#a5b7b4", 112, 161, 32, 99);
+  rect("#e4bd57", 29, 111, 51, 33);
+  rect("#e4bd57", 176, 111, 51, 33);
+  title("34", 54, 136, 22, "#292e32");
+  title("35", 201, 136, 22, "#292e32");
+  rect("#aa4741", 118, 215, 20, 20);
+  title("現在地  •  You are here", 128, 290, 18, "#244b61");
+
+  art.translate(256, 0);
+  rect("#414e50", 0, 0, 512, 320);
+  rect("#d5e2de", 5, 5, 502, 47);
+  title("コインロッカー", 256, 26, 20, "#294449");
+  title("COIN LOCKERS", 256, 44, 14, "#294449");
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 8; col++) {
+      const x = 6 + col * 63, y = 58 + row * 85;
+      rect(row === 0 ? "#aec4bc" : "#90aaa5", x, y, 59, 80);
+      rect("#d9e2dc", x + 3, y + 3, 53, 2);
+      rect("#435353", x + 42, y + 33, 9, 26);
+      rect("#d4d9cb", x + 44, y + 37, 5, 3);
+      rect("#e3e5dd", x + 6, y + 7, 21, 13);
+      title(String(101 + row * 8 + col), x + 16, y + 17, 9, "#304548");
+    }
+  }
+  art.restore();
+  rect("#5c6667", 0, 320, 16, 16);
+  rect("#677f7b", 16, 320, 16, 16);
+
+  const parts: THREE_NS.BufferGeometry[] = [];
+  const mount = (slot: number, x: number, y: number, z: number, yaw: number, width: number, height: number, depth: number) => {
+    const angle = yaw * Math.PI / 180;
+    const origin = toRenderer(x, y, z);
+    const add = (geometry: THREE_NS.BufferGeometry, offset: number, left: number, top: number, w: number, h: number) => {
+      const uv = geometry.getAttribute("uv");
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, (left + w * uv.getX(i)) / canvas.width, 1 - (top + h * (1 - uv.getY(i))) / canvas.height);
+      }
+      geometry.translate(0, 0, offset).rotateY(angle).translate(origin.x, origin.y, origin.z);
+      const unindexed = geometry.index ? geometry.toNonIndexed() : geometry;
+      if (unindexed !== geometry) geometry.dispose();
+      parts.push(unindexed);
+    };
+    add(new THREE.BoxGeometry(width, height, depth), depth / 2, slot === 6 ? 24 : 8, 328, 0, 0);
+    add(new THREE.PlaneGeometry(width - 0.05, height - 0.05), depth + 0.002, slot * 256 + 1, 1, slot === 6 ? 510 : 254, 318);
+  };
+  mount(0, 127.425, 35.931, 27.80, -77.67, 0.50, 0.64, 0.027); // col_008, west
+  mount(1, 127.926, 35.500, 27.92, 12.33, 0.50, 0.64, 0.027); // col_008, passage
+  mount(5, 130.742, 36.552, 28.06, -77.67, 0.50, 0.64, 0.033); // col_009, west
+  mount(6, 136.38, 34.69, 27.74, -45.3, 2.74, 1.72, 0.36); // divider wall, passage face
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
+  const batch = (name: string) => {
+    const mesh = new THREE.Mesh(mergeGeometries(parts)!, material);
+    mesh.name = name;
+    for (const part of parts.splice(0)) part.dispose();
+    return mesh;
+  };
+  const exit35 = batch("ikebukuro_exit35_station_fixtures");
+  mount(2, -124.98, 121.77, 29.26, -22.1, 0.88, 1.10, 0.03);
+  mount(3, -126.07, 122.21, 29.26, -22.1, 0.70, 0.89, 0.03);
+  const westHall = batch("ikebukuro_west_hall_posters");
+  mount(4, 48.79, -62.83, 30.46, -4.7, 0.76, 0.95, 0.03); // Exit 38 stair return, passage face
+  mount(0, -82.22, -41.06, 29.02, 90, 0.50, 0.64, 0.03); // col_057, east face
+  const southPassage = batch("ikebukuro_south_passage_posters");
+  return { exit35, westHall, southPassage, dispose: () => {
+    exit35.geometry.dispose();
+    westHall.geometry.dispose();
+    southPassage.geometry.dispose();
+    material.dispose();
+    texture.dispose();
+  } };
+}
+
 /** Spawn suggestions: graph node + heading along the passage (compass degrees). */
 const SPAWNS: { nodeId: string; headingDeg: number; label: string }[] = [
   { nodeId: "c_mid", headingDeg: 100, label: "中央通路 Central Passage" },
@@ -70,6 +380,56 @@ const SPAWNS: { nodeId: string; headingDeg: number; label: string }[] = [
   { nodeId: "w_c", headingDeg: 340, label: "西口地下広場 West Exit hall" },
   { nodeId: "sw_h", headingDeg: 110, label: "西口（南）地下広場 West Exit (South) hall" },
 ];
+
+// Central B1. Approach the gate from both concourse arms, keeping the opening sightline clear.
+// The gate edge runs OUT from the gate. Incoming passengers funnel to its centre as they brake.
+type CentralArrival = NonNullable<Parameters<typeof buildCrowd>[14]>[number];
+const GATE_2_EDGE = "g_jr_c2__c_g2", WEST_EDGE = "c_mid__c_g2", EAST_EDGE = "c_g2__c_c";
+const gateIn1: CentralArrival = { id: GATE_2_EDGE, fraction: 0.175, forward: false, offset: 0.55 };
+const gateOut1: CentralArrival = { id: GATE_2_EDGE, fraction: 0.04, forward: true, offset: 0.76 };
+const gateIn2: CentralArrival = { id: GATE_2_EDGE, fraction: 0.345, forward: false, offset: 0.18 };
+const gateIn3: CentralArrival = { id: GATE_2_EDGE, fraction: 0.515, forward: false, offset: 0.74 };
+const gateIn4: CentralArrival = { id: GATE_2_EDGE, fraction: 0.685, forward: false, offset: -0.52 };
+const westNear: CentralArrival = { id: WEST_EDGE, fraction: 0.55, forward: true, offset: 0.6 };
+const westPair: CentralArrival = { id: WEST_EDGE, fraction: 0.45, forward: true, offset: -0.5 };
+const westFar: CentralArrival = { id: WEST_EDGE, fraction: 0.12, forward: true, offset: 0.3 };
+const eastNear: CentralArrival = { id: EAST_EDGE, fraction: 0.3, forward: false, offset: 0.5 };
+const eastPair: CentralArrival = { id: EAST_EDGE, fraction: 0.36, forward: false, offset: -0.5 };
+const eastFar: CentralArrival = { id: EAST_EDGE, fraction: 0.62, forward: false, offset: 0 };
+const CENTRAL_ARRIVALS: Record<TimeBand, { desktop: readonly CentralArrival[]; phone: readonly CentralArrival[] }> = {
+  morning: {
+    desktop: [gateIn1, gateOut1, gateIn2, gateIn3, gateIn4, westNear, westPair, westFar, eastNear, eastPair, eastFar],
+    phone: [gateIn1, gateOut1, gateIn2, gateIn3, westNear, eastNear, eastFar],
+  },
+  midday: {
+    desktop: [gateIn1, gateOut1, gateIn2, gateIn3, westNear, westPair, eastNear, eastFar],
+    phone: [gateIn1, gateOut1, gateIn2, westNear, eastNear],
+  },
+  evening: {
+    desktop: [gateIn1, gateOut1, gateIn2, westNear, eastNear, eastFar],
+    phone: [gateIn1, gateOut1, gateIn2, eastNear],
+  },
+};
+
+/** Also cover players entering from the map instead of a Central deep link. */
+function centralArrivals(search: string | undefined, preview: boolean | undefined, band: TimeBand, low: boolean) {
+  const params = new URLSearchParams(search ?? "");
+  if (preview || search === undefined || params.has("qaCrowdSeed")) return undefined;
+  return low ? CENTRAL_ARRIVALS[band].phone : CENTRAL_ARRIVALS[band].desktop;
+}
+
+/**
+ * The crowd's blob contact shadow (as at Shinjuku), only with a DOM canvas and a renderer. `SceneContext.renderer`
+ * is the real WebGLRenderer (makeEnvironment builds its PMREM from it); headless hosts have neither.
+ */
+function crowdContactShadow(renderer: THREE_NS.WebGLRenderer | undefined) {
+  if (typeof document === "undefined" || !renderer) return undefined;
+  try {
+    return contactShadow(0.44, 0.36);
+  } catch {
+    return undefined;
+  }
+}
 
 function splitPortals(THREE: ThreeNS, mesh: THREE_NS.Mesh, routes: [THREE_NS.Vector3, THREE_NS.Vector3][]) {
   // Horizontal openings above 31 m TP are the tops of exit stairs (street daylight);
@@ -122,6 +482,62 @@ function splitPortals(THREE: ThreeNS, mesh: THREE_NS.Mesh, routes: [THREE_NS.Vec
 /** Door triangles in world space, minus every door panel (connected by shared vertices) a route segment
  * crosses at walking height. */
 function solidDoors(THREE: ThreeNS, mesh: THREE_NS.Mesh, routes: [THREE_NS.Vector3, THREE_NS.Vector3][]): THREE_NS.BufferGeometry {
+  const { arr, isOpen } = openPanels(THREE, mesh, routes);
+  const out: number[] = [];
+  for (let t = 0; t < arr.length / 9; t++) if (!isOpen(t)) out.push(...arr.slice(t * 9, t * 9 + 9));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(out, 3));
+  return geo;
+}
+
+/** Verified graph edges as renderer-space segments; `ids` narrows them to those edges. */
+function verifiedSegments(toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3, ids?: readonly string[]) {
+  return (graph as { edges: { id: string; verification: string; geometry: { x: number; y: number; z: number }[] }[] }).edges
+    .filter((e) => e.verification === "verified" && (!ids || ids.includes(e.id)))
+    .flatMap((e) => e.geometry.slice(1).map((b, i): [THREE_NS.Vector3, THREE_NS.Vector3] => [toRenderer(e.geometry[i]!.x, e.geometry[i]!.y, e.geometry[i]!.z), toRenderer(b.x, b.y, b.z)]));
+}
+
+/**
+ * Verified edges whose doorway panels are drawn open, not only walked through (2026-12-16 JST). Exit 18's flight
+ * passes two surveyed PLATEAU doorways (ubld_6115731d rooms 1-2 and 2-3, one Door face per room side, see
+ * shop_openings.json). solidDoors already leaves all four faces out of the walker and camera colliders, but the lit
+ * shopfront material still drew them across the passage, and the follow camera sat inside the second one.
+ */
+export const OPEN_DOORWAY_EDGES: readonly string[] = ["w_n__x18"];
+
+/**
+ * Visual only: drop from the drawn `doors` meshes exactly the panels the colliders leave open for `edgeIds` (the same
+ * solidDoors test on the same verified segments, so never a panel the walker cannot pass). Colliders, bakes, other
+ * panels and the GLB stay as they are. disposePortalCuts restores the surveyed geometry; call it before the GLB's.
+ * `reveal` is the doorwayReveal geometry of the opened panels (also in `geometries`, so freed with the cut).
+ */
+export function openRouteDoorways(THREE: ThreeNS, doors: readonly THREE_NS.Mesh[],
+  toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3, edgeIds = OPEN_DOORWAY_EDGES): PortalCutResources & { reveal: THREE_NS.BufferGeometry | null } {
+  const res: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
+  const routes = verifiedSegments(toRenderer, edgeIds);
+  const panels = new Map<string, number[]>();
+  for (const [mi, m] of doors.entries()) {
+    const { arr, isOpen, panel } = openPanels(THREE, m, routes);
+    const src = m.geometry, idx = src.index, keep: number[] = [];
+    for (let t = 0; t < arr.length / 9; t++) {
+      if (!isOpen(t)) for (let k = 0; k < 3; k++) keep.push(idx ? idx.getX(t * 3 + k) : t * 3 + k);
+      else { const key = `${mi}:${panel(t)}`; panels.set(key, [...panels.get(key) ?? [], ...arr.slice(t * 9, t * 9 + 9)]); }
+    }
+    if (keep.length * 3 === arr.length) continue;
+    const g = src.clone();
+    g.setIndex(keep);
+    res.originals.set(m, { geometry: src, material: m.material });
+    res.geometries.push(g);
+    m.geometry = g;
+  }
+  const reveal = doorwayReveal(THREE, [...panels.values()]);
+  if (reveal) res.geometries.push(reveal);
+  return { ...res, reveal };
+}
+
+/** World-space triangles of a door or window mesh, and whether triangle t's panel (triangles joined by shared
+ * vertices) is crossed by a route segment at walking height. */
+function openPanels(THREE: ThreeNS, mesh: THREE_NS.Mesh, routes: [THREE_NS.Vector3, THREE_NS.Vector3][]) {
   mesh.updateWorldMatrix(true, false);
   const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
   const src = g.attributes.position!;
@@ -172,11 +588,116 @@ function solidDoors(THREE: ThreeNS, mesh: THREE_NS.Mesh, routes: [THREE_NS.Vecto
       }
     }
   }
-  const out: number[] = [];
-  for (let t = 0; t < tris; t++) if (!open.has(find(t))) out.push(...arr.slice(t * 9, t * 9 + 9));
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(out, 3));
-  return geo;
+  return { arr, isOpen: (t: number) => open.has(find(t)), panel: find };
+}
+
+type Chain = { p: number[]; s: number }[];
+
+/**
+ * Finish for the wall depth an open doorway exposes (2026-12-16 JST). PLATEAU models each room as its own shell,
+ * so a doorway between two rooms is two Door faces, one per room, a wall's depth apart, with no floor, jamb or
+ * head between them: open, that depth read as pure black. Each opened face is paired with the parallel opened face
+ * across the wall (5–50 cm, same base, overlapping span) and the two surveyed outlines are joined: a sill plate
+ * between their bottom edges, and jamb/soffit lining ruled between the rest of the outlines (side, head, side),
+ * matched by side height and by position along the head. Every vertex is an outline point of a surveyed face, so
+ * both clear openings stay exactly as surveyed: where the faces differ (a stepped head, a wider far face) the
+ * lining splays between them instead of narrowing either. Group 0 is the sill, group 1 the lining. Null if no pair.
+ */
+function doorwayReveal(THREE: ThreeNS, panels: number[][]): THREE_NS.BufferGeometry | null {
+  const faces = panels.map((p) => {
+    const v = new Map<string, number[]>(), seen = new Map<string, number>();
+    let nx = 0, nz = 0;
+    for (let o = 0; o < p.length; o += 9) {
+      const k = [0, 1, 2].map((i) => { const q = p.slice(o + i * 3, o + i * 3 + 3), key = q.map((x) => x.toFixed(3)).join(); v.set(key, q); return key; });
+      for (let e = 0; e < 3; e++) { const key = [k[e]!, k[(e + 1) % 3]!].sort().join("|"); seen.set(key, (seen.get(key) ?? 0) + 1); }
+      const ax = p[o + 3]! - p[o]!, ay = p[o + 4]! - p[o + 1]!, az = p[o + 5]! - p[o + 2]!;
+      const bx = p[o + 6]! - p[o]!, by = p[o + 7]! - p[o + 1]!, bz = p[o + 8]! - p[o + 2]!;
+      const cx = ay * bz - az * by, cz = ax * by - ay * bx, sign = nx * cx + nz * cz < 0 ? -1 : 1;
+      nx += sign * cx; nz += sign * cz;
+    }
+    const len = Math.hypot(nx, nz), adj = new Map<string, string[]>(), pts = [...v.values()];
+    for (const [e, n] of seen) if (n === 1) { const [a, b] = e.split("|") as [string, string]; adj.set(a, [...adj.get(a) ?? [], b]); adj.set(b, [...adj.get(b) ?? [], a]); }
+    return { v, adj, n: [nx / len, nz / len] as const, y0: Math.min(...pts.map((q) => q[1]!)), mx: pts.reduce((s, q) => s + q[0]!, 0) / pts.length, mz: pts.reduce((s, q) => s + q[2]!, 0) / pts.length };
+  }).filter((f) => Number.isFinite(f.n[0]));
+  type Face = (typeof faces)[number];
+  const span = (f: Face, t: readonly number[]) => { const u = [...f.v.values()].map((q) => q[0]! * t[0]! + q[2]! * t[1]!); return [Math.min(...u), Math.max(...u)] as const; };
+  // Bottom-left corner up the side, along the head and down to bottom-right, as s: side 0-1, head 1-2, side 2-3.
+  const chain = (f: Face, t: readonly number[]): Chain | null => {
+    const u = (k: string) => f.v.get(k)![0]! * t[0]! + f.v.get(k)![2]! * t[1]!, low = (k: string) => f.v.get(k)![1]! - f.y0 < 0.01;
+    const bottom = [...f.adj.keys()].filter(low);
+    if (!bottom.length) return null;
+    const start = bottom.reduce((a, b) => (u(b) < u(a) ? b : a)), end = bottom.reduce((a, b) => (u(b) > u(a) ? b : a));
+    const path = [start];
+    for (let prev = "", cur = start; path.length <= f.adj.size;) {
+      const next = f.adj.get(cur)!.find((k) => k !== prev && (cur !== start || !low(k)));
+      if (!next) return null;
+      prev = cur; cur = next; path.push(cur);
+      if (low(cur)) break;
+    }
+    if (path.at(-1) !== end) return null;
+    const q = path.map((k) => ({ p: f.v.get(k)!, u: u(k) })), u0 = q[0]!.u, u1 = q.at(-1)!.u;
+    let a = 0, b = q.length - 1;
+    while (a + 1 < q.length && Math.abs(q[a + 1]!.u - u0) < 0.01) a++;
+    while (b - 1 > 0 && Math.abs(q[b - 1]!.u - u1) < 0.01) b--;
+    const hl = q[a]!.p[1]! - f.y0, hr = q[b]!.p[1]! - f.y0;
+    if (a >= b || hl < 0.5 || hr < 0.5 || u1 - u0 < 0.5) return null;
+    return q.map((c, k) => ({ p: c.p, s: k <= a ? (c.p[1]! - f.y0) / hl : k >= b ? 3 - (c.p[1]! - f.y0) / hr : 1 + (c.u - u0) / (u1 - u0) }));
+  };
+  const out: number[][] = [[], []];
+  const tri = (g: number, a: number[], b: number[], c: number[]) => {
+    const e = [0, 1, 2].map((i) => b[i]! - a[i]!), f = [0, 1, 2].map((i) => c[i]! - a[i]!);
+    if (Math.hypot(e[1]! * f[2]! - e[2]! * f[1]!, e[2]! * f[0]! - e[0]! * f[2]!, e[0]! * f[1]! - e[1]! * f[0]!) > 2e-6) out[g]!.push(...a, ...b, ...c);
+  };
+  const at = (c: Chain, k: number, s: number) => {
+    const a = c[Math.max(k - 1, 0)]!, b = c[Math.min(k, c.length - 1)]!, f = b.s - a.s > 1e-9 ? (s - a.s) / (b.s - a.s) : 0;
+    return a.p.map((x, i) => x + (b.p[i]! - x) * f);
+  };
+  const cands: [number, number, number][] = [];
+  for (let i = 0; i < faces.length; i++) for (let j = i + 1; j < faces.length; j++) {
+    const fi = faces[i]!, fj = faces[j]!, [nx, nz] = fi.n, t = [-nz, nx];
+    if (Math.abs(nx * fj.n[0] + nz * fj.n[1]) < 0.99 || Math.abs(fi.y0 - fj.y0) > 0.05) continue;
+    const d = Math.abs((fj.mx - fi.mx) * nx + (fj.mz - fi.mz) * nz), [a0, a1] = span(fi, t), [b0, b1] = span(fj, t);
+    if (d >= 0.05 && d <= 0.5 && Math.min(a1, b1) - Math.max(a0, b0) >= 0.5 * Math.min(a1 - a0, b1 - b0)) cands.push([d, i, j]);
+  }
+  const used = new Set<number>();
+  let pairs = 0;
+  for (const [, i, j] of cands.sort((a, b) => a[0] - b[0])) {
+    if (used.has(i) || used.has(j)) continue;
+    const t = [-faces[i]!.n[1], faces[i]!.n[0]], A = chain(faces[i]!, t), B = chain(faces[j]!, t);
+    if (!A || !B) continue;
+    used.add(i).add(j); pairs++;
+    tri(0, A[0]!.p, A.at(-1)!.p, B.at(-1)!.p); tri(0, A[0]!.p, B.at(-1)!.p, B[0]!.p);
+    const S: number[][][] = [];
+    for (let x = 0, y = 0; x < A.length || y < B.length;) {
+      const sa = A[x]?.s ?? Infinity, sb = B[y]?.s ?? Infinity;
+      if (Math.abs(sa - sb) < 1e-6) S.push([A[x++]!.p, B[y++]!.p]);
+      else if (sa < sb) S.push([A[x++]!.p, at(B, y, sa)]);
+      else S.push([at(A, x, sb), B[y++]!.p]);
+    }
+    for (let k = 1; k < S.length; k++) { tri(1, S[k - 1]![0]!, S[k]![0]!, S[k]![1]!); tri(1, S[k - 1]![0]!, S[k]![1]!, S[k - 1]![1]!); }
+  }
+  if (!pairs) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute([...out[0]!, ...out[1]!], 3));
+  g.addGroup(0, out[0]!.length / 3, 0);
+  g.addGroup(out[0]!.length / 3, out[1]!.length / 3, 1);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  g.userData.pairs = pairs;
+  return g;
+}
+
+/**
+ * Sill plate and lining for doorwayReveal, in the station's own stainless: the column kick plates' brushed steel
+ * (materials.ts COLUMN_CLAD: linear 0.50/0.53/0.57, metalness 0.8, roughness ~0.35, env ~1.2), and its darker
+ * top-edge tone for the trodden sill. The reveal has no lightmap UVs, so it reads by the shared environment
+ * reflection like other stainless details, never by a new light or emission. Both faces drawn.
+ */
+export function doorwayRevealMaterials(THREE: ThreeNS, env: THREE_NS.Texture | null): THREE_NS.MeshStandardMaterial[] {
+  const steel = (r: number, g: number, b: number, roughness: number) => new THREE.MeshStandardMaterial({
+    color: new THREE.Color(r, g, b), metalness: 0.8, roughness, envMap: env, envMapIntensity: 1.2, side: THREE.DoubleSide,
+  });
+  return [steel(0.36, 0.38, 0.41, 0.42), steel(0.5, 0.53, 0.57, 0.35)];
 }
 
 /** Raycast-only world-space batches per face side, source and role. The explorer's triangle BVH
@@ -347,9 +868,7 @@ export function assembleCollision(
   const walkable: THREE_NS.Object3D[] = [];
   const colliders: THREE_NS.Object3D[] = [];
   const extra: THREE_NS.Mesh[] = [];
-  const routeSegments = (graph as { edges: { verification: string; geometry: { x: number; y: number; z: number }[] }[] }).edges
-    .filter((e) => e.verification === "verified")
-    .flatMap((e) => e.geometry.slice(1).map((b, i): [THREE_NS.Vector3, THREE_NS.Vector3] => [toRenderer(e.geometry[i]!.x, e.geometry[i]!.y, e.geometry[i]!.z), toRenderer(b.x, b.y, b.z)]));
+  const routeSegments = verifiedSegments(toRenderer);
   const meshesByRole = new Map<string, THREE_NS.Mesh[]>();
   gltfScene.traverse((obj) => {
     const m = obj as THREE_NS.Mesh;
@@ -483,8 +1002,10 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   skyGeometry.computeVertexNormals();
   const x35Daylight = new THREE.Mesh(skyGeometry, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.86, 0.92, 1.0) }));
   x35Daylight.name = "ikebukuro-x35-daylight";
+  x35Daylight.userData.gteki_role = "stairs_ramps";
 
   // x39: enclose the upper switchback up to the open street mouth at the east end.
+  const x39Shell = positions.length / 3;
   const x39 = (x: number, y: number, height = 35.05) => toRenderer(x, y, height);
   panel(x39(168.1, -177), x39(176.35, -177), x39(176.35, -182.55), x39(168.1, -182.55), roof);
   panel(x39(168.1, -177, 29.3), x39(168.1, -182.55, 29.3), x39(168.1, -182.55), x39(168.1, -177), wall);
@@ -494,14 +1015,16 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   panel(x39(168.1, -178.31, 31.84), x39(176.35, -178.31, 31.84), x39(176.35, -178.31), x39(168.1, -178.31), wall);
   // Continue that wall to the floor on either side of the lower passage.
   const returnBase = 29.29;
-  for (const [west, east] of [[168.1, 172.5], [174.7, 176.35]] as const) {
+  const eastJamb = 174.35;
+  for (const [west, east] of [[168.1, 172.5], [eastJamb, 176.35]] as const) {
     panel(x39(west, -178.31, returnBase), x39(east, -178.31, returnBase),
       x39(east, -178.31, 31.84), x39(west, -178.31, 31.84), wall);
   }
   panel(x39(176.35, -178.31, returnBase), x39(176.35, -182.55, returnBase), x39(176.35, -182.55, 32.79), x39(176.35, -178.31, 32.79), wall);
+  const x39ShellEnd = positions.length / 3;
   // Join the east return to the surveyed floor, overlapping just below its 29.30 m surface.
-  panel(x39(174.7, -178.31, returnBase), x39(176.35, -178.31, returnBase),
-    x39(176.35, -179.25, returnBase), x39(174.7, -179.25, returnBase), slab);
+  panel(x39(eastJamb, -178.31, returnBase), x39(176.35, -178.31, returnBase),
+    x39(176.35, -179.25, returnBase), x39(eastJamb, -179.25, returnBase), slab);
   for (const y of [-178.4, -181.25]) {
     panel(x39(169.2, y, 35.025), x39(173.6, y, 35.025), x39(173.6, y + 0.09, 35.025), x39(169.2, y + 0.09, 35.025), lamp);
   }
@@ -546,23 +1069,11 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     }
   }
 
-  // Join the surveyed x39 tread to the street approach, leaving the lower turn open to the south.
-  const a = topLeft.clone().setY(32.79), b = topRight.clone().setY(32.79);
-  panel(a, b, topRight, topLeft, slab);
-  // Taper the street landing so its north side leaves a view down into the lower turn.
-  const eastNorth = x39(176.35, -181.691, 32.79), eastSouth = x39(176.35, -182.55, 32.79);
-  // Tie both sides into the east return above the lower passage headroom.
-  const underside = (p: THREE_NS.Vector3) => p.clone().setY(31.84);
-  panel(a, eastNorth, underside(eastNorth), underside(a), wall);
-  panel(b, eastSouth, underside(eastSouth), underside(b), wall);
-  panel(underside(a), underside(b), underside(eastSouth), underside(eastNorth), slab);
-  panel(topLeft, topRight, underside(b), underside(a), wall);
-  // The level landing bears on the masonry return at the street end.
-  const bearingNorth = x39(176.05, -181.691, 31.84), bearingSouth = x39(176.05, -182.55, 31.84);
-  panel(bearingNorth, bearingSouth, bearingSouth.clone().setY(returnBase), bearingNorth.clone().setY(returnBase), wall);
-  panel(bearingNorth, underside(eastNorth), eastNorth.clone().setY(returnBase), bearingNorth.clone().setY(returnBase), wall);
-  panel(bearingNorth, bearingSouth, underside(eastSouth), underside(eastNorth), slab);
-  const x39LandingGuards = ([[b, eastSouth, a, eastNorth], [a, eastNorth, b, eastSouth]] as const)
+  // Continue the top tread straight into its level landing, keeping the lower turn open.
+  const landingLeft = topLeft.clone().add(new THREE.Vector3(1, 0, 0));
+  const landingRight = topRight.clone().add(new THREE.Vector3(1, 0, 0));
+  stairSlab(landingLeft, landingRight, topLeft, topRight);
+  const x39LandingGuards = ([[topRight, landingRight, topLeft, landingLeft], [topLeft, landingLeft, topRight, landingRight]] as const)
     .map(([start, end, acrossStart, acrossEnd]) => {
       const inside = (p: THREE_NS.Vector3, across: THREE_NS.Vector3) => p.clone().addScaledVector(across.clone().sub(p).normalize(), 0.10);
       const innerStart = inside(start, acrossStart), innerEnd = inside(end, acrossEnd);
@@ -570,7 +1081,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
         source: "procedural", role: "barriers" };
     });
   const thresholdStart = positions.length;
-  panel(a, eastNorth, eastSouth, b, new THREE.Color(0x858780));
+  panel(topLeft, landingLeft, landingRight, topRight, slab);
   // Close the survey seam between the two coplanar triangles at the lower flight's landing.
   triangle(x39(172.332, -177.769, 29.2), x39(172.334, -177.770, 29.2), x39(174.219, -177.463, 29.2), slab);
   // Continue the lower landing below the surveyed floor. Its notch follows
@@ -597,21 +1108,9 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   mesh.name = "ikebukuro-exit-stair-enclosures";
+  mesh.userData.gteki_role = "stairs_ramps";
   mesh.add(x35Daylight);
-  // Seat the glazed landing guards flush with the slab so the lower turn stays
-  // in view. The opaque handrails follow the surveyed treads on each flight.
-  const glassGeometry = new THREE.BufferGeometry().setFromPoints(x39LandingGuards.flatMap(({ a, b, zMin, zMax }) => {
-    const lowA = x39(a.x, a.y, zMin), lowB = x39(b.x, b.y, zMin);
-    const highA = x39(a.x, a.y, zMax), highB = x39(b.x, b.y, zMax);
-    return [lowA, lowB, highB, lowA, highB, highA];
-  }));
-  const glass = new THREE.Mesh(glassGeometry, new THREE.MeshBasicMaterial({
-    color: 0x91b4b8, side: THREE.DoubleSide, transparent: true, opacity: 0.20, depthWrite: false,
-  }));
-  glass.material.allowOverride = false;
-  mesh.add(glass);
-  // The visual shell joins the root after the stairwell cut. Its matching camera target
-  // stays outside that cut, so the follow boom cannot cross a panel.
+  // Keep a separate camera target so the follow boom cannot cross a panel.
   const blocker = mesh.clone(false);
   blocker.userData.gteki_role = "camera_blocker";
   blocker.userData.gteki_source = "procedural";
@@ -620,6 +1119,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   // graph's wider switchback, whose generic guards bridge adjacent flights.
   const railGeometry = new THREE.CylinderGeometry(0.026, 0.026, 1, 8);
   const railMaterial = new THREE.MeshBasicMaterial({ color: 0x929a9e });
+  finishExit39(THREE, mesh, railMaterial, x39Shell, x39ShellEnd, thresholdStart / 3);
   const rail = (from: THREE_NS.Vector3, to: THREE_NS.Vector3) => {
     const section = new THREE.Mesh(railGeometry, railMaterial);
     section.userData.gteki_role = "stairs_ramps";
@@ -629,13 +1129,22 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     section.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
     mesh.add(section);
   };
+  // Use open rails on the level landing so the guard does not veil the stairs below.
+  for (const { a, b, zMin, zMax } of x39LandingGuards) {
+    const start = x39(a.x, a.y, zMax), end = x39(b.x, b.y, zMax);
+    rail(start, end);
+    for (const t of [0, 0.25, 0.75, 1]) {
+      const top = start.clone().lerp(end, t);
+      rail(top.clone().setY(zMin - 0.04), top);
+    }
+  }
   const x39Walls: WallSegment[] = [...x39LandingGuards];
   for (const { foot, end, steps } of flights) {
     for (const inset of [0.04, 0.96]) {
       const bottom = foot[0].clone().lerp(foot[1], inset);
       const top = end[0].clone().lerp(end[1], inset);
-      const firstPost = bottom.clone().lerp(top, 0.02).setY(bottom.y);
-      const lastPost = top.clone().lerp(bottom, 0.02).setY(top.y);
+      const firstPost = bottom.clone().lerp(top, 0.02).setY(bottom.y - 0.04);
+      const lastPost = top.clone().lerp(bottom, 0.02).setY(top.y - 0.04);
       const risePerStep = (top.y - bottom.y) / (steps - 1);
       const railStart = bottom.clone().setY(bottom.y + 0.82);
       const railEnd = top.clone().setY(top.y + 0.82 + risePerStep);
@@ -661,26 +1170,93 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     side: THREE.DoubleSide, blending: THREE.NoBlending, transparent: true, opacity: 0,
   });
   normal.allowOverride = false;
-  return { mesh, blocker, normal, threshold, glass, railGeometry, railMaterial, x35Daylight, x39Walls };
+  return { mesh, blocker, normal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls };
+}
+
+// The walker has already moved on an exit spawn or jump. The host places its camera after update(),
+// and the floor probe can lag by a whole render (or be skipped by a cut). Seed only the actual exit
+// tread for that step, so the street and its camera blockers are present before the first boom cast.
+export function createStreetContextGate(
+  root: THREE_NS.Object3D,
+  exitTops: readonly THREE_NS.Vector3[],
+  probe: Pick<ReturnType<typeof trackCamera>, "read"> | null,
+) {
+  let exitEye: number | undefined;
+  return {
+    approach(position: THREE_NS.Vector3) {
+      exitEye = atStreetTop(position, exitTops) ? position.y + WALKER_BODY.eyeM : undefined;
+    },
+    visible(camera: THREE_NS.Camera | undefined, grade: number | null) {
+      const y = exitEye ?? camera?.position.y;
+      exitEye = undefined;
+      if (y === undefined) {
+        const seen = probe?.read();
+        return seen != null && contextVisibleAt(seen.y, grade, seen.fogged);
+      }
+      // Overview disables host fog. Auxiliary desktop passes may draw without fog during a walk.
+      let host = root;
+      while (host.parent) host = host.parent;
+      return contextVisibleAt(y, grade, (host as THREE_NS.Scene).fog != null);
+    },
+  };
 }
 
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
+  let phaseStart = performance.now();
+  const measure = (phase: string) => {
+    const end = performance.now();
+    performance.measure(`ikebukuro:scene:${phase}`, { start: phaseStart, end });
+    phaseStart = end;
+  };
   const THREE = ctx.THREE;
   const low = ctx.quality === "low";
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
   // Kit finish packs (scene/finishes.json, empty today): a role without one keeps its procedural texture.
+  const northCast = ctx.previewNext && !low ? import("./north-link-people.ts").catch(error => {
+    console.warn("[ikebukuro] North Link crowd unavailable", error);
+    return null;
+  }) : null;
   const finishes = await loadFinishPacks(THREE, ctx, finishManifest as FinishManifest, low);
   const mats = createMaterials(THREE, low, finishes.packs, ctx.previewNext);
-  if (ctx.previewNext && !low) markPostFxEmitter(mats.byRole.light_fixtures);
+  if (ctx.previewNext) {
+    // The retail overlay meets the surveyed concourse at the same B1 level.
+    // Give the surveyed floor depth priority where the two surfaces overlap.
+    const floor = mats.byRole.floor!;
+    floor.polygonOffset = true;
+    floor.polygonOffsetFactor = -1;
+    floor.polygonOffsetUnits = -1;
+    if (!low) markPostFxEmitter(mats.byRole.light_fixtures);
+  }
   const root = new THREE.Group();
   root.name = "ikebukuro";
-  // These flights have surveyed stair meshes. Keep the generated support, but omit the overlapping
-  // display stairs, suspended connector lights and short rail sections.
-  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39"];
-  root.userData.modelledStairCollisionEdges = ["s39_f__x39"];
-  root.userData.modelledStairwellSlabEdges = ["s39_f__x39"];
+  // These flights have surveyed stair meshes. Omit the overlapping display stairs, lights and short rails.
+  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25"];
+  // At 35 the straight support rose above stair017, its landing and stair051. Use the measured treads
+  // and side barriers at 35 and 39. Exit 18 keeps its generated support and walls, but its graph enters stair070 and stair071
+  // by a one-riser leg, so that support stood up to a riser above the surveyed landings: there, on straight-down rays, the
+  // surveyed treads and landings under it carry the walker (raycast.ts preferAuthoredGround).
+  root.userData.modelledStairCollisionEdges = ["s39_f__x39", "e_low__x35"];
+  root.userData.modelledStairTreadEdges = ["w_n__x18"];
+  root.userData.modelledStairwellSlabEdges = ["e_low__x35", "s39_f__x39"];
+  // The surveyed x18 stair walls and coping follow the real opening. Its offset graph well still stops
+  // the follow camera, but its two generic slab-edge bands would hang across stair071.
+  // At x32 the guard follows the closure, not the offset graph rectangles. Preserve the original
+  // probe, walk-support and barrier geometry (including the high-tier glass), suppress only their visuals.
+  // x25 likewise (exit25_finish.ts): its graph rectangles hung slab bands and 2.2 m rails across the 3.05 m opening.
+  // At x27 the two slab ends at the turn float across the descending treads. Keep the full camera probe and rails.
+  root.userData.stairwellProbeOnlyBandEdges = ["w_n__x18", "ne_k__x32", "ne_j__x25", "e_27j__x27"];
+  if (ctx.previewNext) {
+    // The transverse slab ends at these joints run across the walking line
+    // when the camera bands are merged into the solid shell.
+    root.userData.stairwellCameraSeams = ["e_27j__x27", "ne_j__x26", "n_e__ne_j"];
+    // The joined rail replaces the exposed trim at the short east hall bend in the preview.
+    const bend = "e_hall_stair_top__e_hall_stair_foot";
+    root.userData.stairwellProbeOnlyBandEdges.push(bend);
+    root.userData.joinedStairRailEdge = bend;
+  }
+  root.userData.stairwellProbeOnlyRailEdges = ["ne_k__x32", "ne_j__x25"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
-  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, glass, railGeometry, railMaterial, x35Daylight, x39Walls } =
+  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls } =
     exitStairEnclosures(THREE, toRenderer, low);
   root.userData.gteki_gtao_depth_twins = [{ mesh: stairEnclosures, twin: stairEnclosureNormal, original: stairEnclosures.material }];
 
@@ -692,8 +1268,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     gltf = await ctx.loadGlb(GLB_FALLBACK);
     baked = false;
   }
+  measure("baseAssets");
   gltf.scene.updateMatrixWorld(true);
   const x39Cut = cutX39Shell(THREE, gltf.scene, toRenderer);
+  measure("x39Cut");
   // Kit pieces (scene/kit/kit.json, tier by quality): visual-only instances on data the station already has.
   // They never enter `walkable` or `colliders`; a piece that fails to load leaves the procedural label board.
   // The three JR gate nodes get one REPRESENTATIVE array each (aisle count and orientation unverified; see kit.ts).
@@ -703,19 +1281,27 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const columnKit = await loadColumnKit(THREE, ctx, kitManifest as KitManifest,
     centralKit ? columns.filter(c => !centralKit.columns.has(c.id)) : columns, low);
   // Curated shopfronts (#209): visual only, in the surveyed PLATEAU openings; they never enter the walker's world.
+  const shops = (shopPlacements as unknown as { shops: Shop[] }).shops;
+  const openings = (shopOpenings as unknown as { openings: Opening[] }).openings;
+  const retail = ctx.previewNext ? openingShops(shops, openings) : { shops, openings };
   const shopKit = await loadShopKit(THREE, ctx, kitManifest as KitManifest,
-    [...(shopPlacements as unknown as { shops: Shop[] }).shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
-    [...(shopOpenings as unknown as { openings: Opening[] }).openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], low);
+    [...retail.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
+    [...retail.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], low);
   // Phones keep the sign frames but not their rods: with rods all 119 frames are ~40k triangles, without ~19k.
   const signKit = await loadSignKit(THREE, ctx, kitManifest as KitManifest, low, { omitPhoneRods: true });
-  const fences = buildAccessFences(THREE, accessFences as AccessFences, toRenderer, kit.railed);
+  measure("kitAssets");
+  const fences = buildAccessFences(THREE, accessFences as AccessFences, toRenderer, kit.railed, ctx.previewNext);
   const { walkable, colliders, extra, meshesByRole, bridges } = assembleCollision(THREE, gltf.scene, {
     materialFor: (role) => mats.byRole[role],
     toRenderer,
     enuToRenderer: ctx.enuToRenderer,
     fenceCollider: fences.collider,
   });
+  // Keep the surveyed panels for collision. Apply the central passage door cut after this one.
+  const doorways = openRouteDoorways(THREE, meshesByRole.get("doors") ?? [], toRenderer);
   const floors = attachSurfaceData(THREE, meshesByRole);
+  root.userData.surveyedStairChecks = surveyedStairChecks(THREE, root, meshesByRole.get("stairs_ramps") ?? []);
+  measure("collisionAndSurfaceData");
   root.add(gltf.scene, ...extra);
   const backingPositions = underfloorBacking.triangles.flatMap(({ enu }) => enu.flatMap(([x, y, z]) =>
     ctx.enuToRenderer({ x: x!, y: y!, z: z! })));
@@ -767,15 +1353,19 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // background (it is only ever seen at street level, so the station is walkable before it arrives) and fails soft:
   // no file, no layer.
   const streetY = streetRenderY(ctx.bundle.floors);
+  const sunshineStreet = ctx.bundle.nodes.find(n => n.id === "sunshine-green-street-turn")?.position;
+  const sunshineWestPlaza = ctx.bundle.nodes.find(n => n.id === "sunshine-city-west-plaza")?.position;
   const streetFloors = new Set(ctx.bundle.floors.filter((f) => f.ordinal === 0 && !f.intermediate).map((f) => f.id));
-  const contextBlockers = createContextBlockers(
-    THREE,
-    ctx.bundle.nodes.filter((n) => streetFloors.has(n.floorId)).map((n) => toRenderer(n.position.x, n.position.y, n.position.z ?? 0)),
-  );
+  const streetNodes = ctx.bundle.nodes.filter(n => streetFloors.has(n.floorId));
+  const streetPoints = streetNodes.map(n => toRenderer(n.position.x, n.position.y, n.position.z ?? 0));
+  // Shops also have ordinal-zero floors. Only a street exit tread resolves
+  // the overlap with the JR platforms, never a nearby shop entrance.
+  const streetExitTops = streetPoints.filter((_, i) => streetNodes[i]!.kind === "exit" && streetNodes[i]!.floorId === "street");
+  const contextBlockers = createContextBlockers(THREE, streetPoints);
   let context: THREE_NS.Object3D | null = null;
   let contextMaterial: THREE_NS.Material | null = null;
   let contextRoadMaterial: THREE_NS.Material | null = null;
-  let disposeLandmarks: (() => void) | null = null;
+  let disposeStreetDressing: (() => void) | null = null;
   let disposed = false;
   // The flat railway ribbons cut blue bands across the preview's continuous ground.
   const n02Overlay = ctx.previewNext ? null : loadN02Overlay(THREE, ctx, root);
@@ -785,15 +1375,17 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       const roadMaterial = createContextMaterial(THREE, { color: CONTEXT_ROAD_COLOR });
       if (ctx.previewNext) roadMaterial.fog = false;
       dressContext(loaded.scene, material, roadMaterial);
-      if (ctx.previewNext) disposeLandmarks = await addLandmarks(ctx, loaded.scene, roadMaterial);
+      const releaseDressing = ctx.previewNext ? await addLandmarks(ctx, loaded.scene, roadMaterial)
+        : addStreetMatte(THREE, loaded.scene, streetPoints.filter((_, i) => streetNodes[i]!.kind === "exit"));
       await cutContextStairOpenings(THREE, loaded.scene, ctx.bundle);
       if (disposed) {
-        disposeLandmarks?.();
+        releaseDressing?.();
         loaded.scene.traverse((o) => (o as THREE_NS.Mesh).geometry?.dispose());
         material.dispose();
         roadMaterial.dispose();
         return;
       }
+      disposeStreetDressing = releaseDressing;
       loaded.scene.name = "street-context";
       // This subtree draws Ikebukuro's own (PLATEAU) road surface, so the explorer's pavement plane yields (#181).
       loaded.scene.userData.gteki_street_surface = true;
@@ -805,13 +1397,16 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     },
     () => undefined,
   );
-  // The camera is read from a mesh drawn every frame anyway (the floor), so the gate costs no draw call.
+  // Camera-less hosts can still fall back to the last floor draw.
   const probe = meshesByRole.get("floor")?.[0] ?? [...meshesByRole.values()].flat()[0] ?? null;
   const cameraTrack = probe ? trackCamera(probe) : null;
+  const streetGate = createStreetContextGate(root, streetPoints.filter((_, i) => streetNodes[i]!.kind === "exit"), cameraTrack);
   let jrContextCut = false;
   const setContext = (show: boolean) => {
     n02Overlay?.setVisible(show && context !== null);
     if (!context) return;
+    // Keep the fallback sky until the preview actually has a street to look at.
+    if (ctx.previewNext) x35Daylight.visible = !show;
     if (ctx.previewNext && show && !jrContextCut) {
       const cut = root.getObjectByName("jr-platform-preview")?.userData.cutStreetContext;
       if (cut) {
@@ -849,9 +1444,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     }
   }
   root.add(new THREE.HemisphereLight(0xfff4e6, 0x5a544b, lightmap ? 0.06 : 1.35));
+  measure("lightmapAndShell");
 
   // Reflections for the glossy floor and stainless details.
   const envTarget = makeEnvironment(THREE, ctx.renderer);
+  measure("environment");
   const env = envTarget.texture;
   // Every baked material gets its own envMap so an explorer-level scene.environment never double-lights it.
   for (const role of ["floor", "barriers", "transport", "wall", "stairs_ramps", "ceiling", "floor_elements"]) {
@@ -860,16 +1457,63 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     // Brushed-steel escalators need visible reflections: the baked lightmap only lights the diffuse part.
     m.envMapIntensity = ENV_INTENSITY[role] ?? 0.2;
   }
+  // The open doorways' sill and lining (doorwayReveal), freed with their cut.
+  if (doorways.reveal) {
+    const reveal = new THREE.Mesh(doorways.reveal, doorwayRevealMaterials(THREE, env));
+    doorways.materials.push(...reveal.material);
+    reveal.name = "doorway_reveal";
+    reveal.userData.gteki_role = "doorway_reveal";
+    reveal.matrixAutoUpdate = false;
+    root.add(reveal);
+  }
 
   const builtKit = kit.build(THREE, env, toRenderer);
   root.add(builtKit.group);
   root.add(columnKit.build(THREE, env, toRenderer).group);
   root.add(shopKit.build(THREE, env, toRenderer).group);
+  const shopStrips = ctx.previewNext ? previewShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
+  for (const strip of shopStrips) root.add(strip.mesh);
+  const passageDressing = ctx.previewNext ? buildPassageDressing(THREE, toRenderer) : null;
+  if (passageDressing) root.add(passageDressing.exit35);
+  const shopkeepers = ctx.previewNext ? buildShopkeepers(THREE, shopStrips.map(strip => strip.keepers)) : null;
+  for (const mesh of shopkeepers?.meshes ?? []) root.add(mesh);
+  const westStrips = ctx.previewNext ? westShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
+  // The station-side west concourse counters (c_w → w_c → w_w): the explorer's shopfront spill dresses only these.
+  for (const strip of westStrips) strip.mesh.userData.gteki_west_arcade = true;
+  const westKeepers = ctx.previewNext ? buildShopkeepers(THREE, westStrips.map(strip => strip.keepers)) : null;
+  const westDressing = new THREE.Group();
+  // The opening camera's frustum reaches past the Central walls. Submit the west frontage only on approach.
+  const westApproachX = toRenderer(-48, 0, 0).x;
+  westDressing.visible = false;
+  if (passageDressing && westKeepers) {
+    westDressing.add(passageDressing.westHall, ...westStrips.map(strip => strip.mesh), ...westKeepers.meshes);
+    root.add(westDressing);
+  }
+  const southStrips = ctx.previewNext ? southShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
+  const southKeepers = ctx.previewNext ? buildShopkeepers(THREE, southStrips.map(strip => strip.keepers)) : null;
+  const southDressing = new THREE.Group();
+  const southApproach = toRenderer(-107, -22, 0);
+  southDressing.visible = false;
+  if (passageDressing && southKeepers) {
+    southDressing.add(passageDressing.southPassage, ...southStrips.map(strip => strip.mesh), ...southKeepers.meshes);
+    root.add(southDressing);
+  }
   // Surveyed stair/escalator dressing is visual only. Load after the attached scene's first frame, one GLB at a time.
   const catalogKit = lazyKitCatalog(THREE, ctx, (kitPlacements as unknown as { placements: CatalogPlacement[] }).placements, low, root, env, toRenderer);
 
   // Low quality paints signs at LOW_TEXEL_SCALE (~168 px/m) instead of 300: under a third of the texture memory, still legible at phone size.
-  const signSpecs = (signage as { signs: SignSpec[] }).signs;
+  const signSpecs = [...(signage as { signs: SignSpec[] }).signs];
+  if (ctx.previewNext) {
+    // From the ISP stalls, turn right onto the public passage towards Central 2.
+    const junction = signSpecs.find(sign => sign.id === "sign-n_c-n_c__n_e")!;
+    const gate = junction.back![0]!.gates.find(entry => entry.id === "jr-central-gate-2")!;
+    signSpecs.push({
+      id: "isp-central-2-repeater", kind: "repeat",
+      position: { x: 80.9, y: 107.3, z: 30.96 },
+      facing: { x: 0.923, y: 0.385 }, scale: 0.8, maxWidthM: 1.65,
+      exits: [], gates: [gate], arrow: "right",
+    });
+  }
   const signs = buildSigns(THREE, centralKit ? signSpecs.filter(s => !centralKit.signs.has(s.id)) : signSpecs, toRenderer, ctx.renderer.capabilities.getMaxAnisotropy(), low ? LOW_TEXEL_SCALE : 1, ctx.renderer.capabilities.maxTextureSize,
     signKit.facePlaneM === undefined ? undefined : { facePlaneM: signKit.facePlaneM }, (identity as { boards: IdentityBoard[] }).boards, meshesByRole.get("ceiling")!);
   root.add(signs.group);
@@ -882,10 +1526,21 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     mats.setCentralWallFinish();
     centralB1 = applyCentralLook(ctx, root, mats.byRole, centralLook);
   }
+  // The next preview's department-store basements bring their own ceilings. The cut rebuilds ceiling and
+  // light-fixture meshes without an index, so it runs after the Central look has read the shipped fixture boxes.
+  const depatoCeilingCut = ctx.previewNext ? cutDepatoCeilings(THREE, gltf.scene,
+    (await import("./depato/pilot.ts")).ikebukuroDepatoLayouts(), graph as Parameters<typeof cutDepatoCeilings>[3]) : null;
 
   // Ticket gates are the graph's `ticket_gate` nodes: commuters queue briefly at them (#627).
   const gateIds = (graph as { nodes: { id: string; kind?: string }[] }).nodes.filter((n) => n.kind === "ticket_gate").map((n) => n.id);
-  const crowd = buildCrowd(THREE, (graph as { edges: Parameters<typeof buildCrowd>[1] }).edges, toRenderer, low ? 56 : 150, env, (crowdLanes as { lanes: Record<string, Lane> }).lanes, currentTimeBand(globalThis.location?.search, new Date()), gateIds);
+  const crowdBand = currentTimeBand(globalThis.location?.search, new Date());
+  const crowdContact = crowdContactShadow(ctx.renderer);
+  // Apple Road, B1: decorative walkers with bodies of their own (high tier preview only).
+  const linkPeople = baked ? (await northCast)?.northLinkPeople(THREE, crowdBand) : null;
+  const crowd = buildCrowd(THREE, (graph as { edges: Parameters<typeof buildCrowd>[1] }).edges, toRenderer, low ? 56 : 150, env, (crowdLanes as { lanes: Record<string, Lane> }).lanes, crowdBand, gateIds,
+    crowdContact, linkPeople?.dressing,
+    undefined, undefined, undefined, undefined, centralArrivals(globalThis.location?.search, ctx.previewNext, crowdBand, low));
+  if (linkPeople) crowd.group.add(linkPeople.mesh);
   root.add(crowd.group);
 
   let zone: AcousticZone = "passage";
@@ -927,7 +1582,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
 
   // Batch collision by role/source/side; the explorer prepares each batch's triangle BVH at load.
   const { walkable: walkTiles, colliders: colliderTiles } = tileCollision(THREE, { walkable, colliders });
+  measure("dressingAndCollisionTiles");
   const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env);
+  measure("centralKit");
   const rayTiles = [...walkTiles, ...colliderTiles];
   // The stand point is 1.6 m toward the passage. Probe the authored floor and nearby
   // collision; if necessary, slide along the window in 0.1 m increments.
@@ -992,8 +1649,23 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       anchor: { x: vx, y: vy, z: vz }, radiusM: 0.9,
       steps: [{ id: "look", seconds: 1.2 }, { id: "sit", seconds: 1.5 }, { id: "react", seconds: 2.0 }], once: false },
   ];
+  // The explorer indexes label occluders before the first station update.
+  // Authored stair meshes are exempt from the host's stairwell cut.
+  root.add(stairEnclosures);
+  // Exit 18's street mouth: sill, coping and wall returns around the surveyed closure; visual only (exit18_mouth.ts).
+  const x18Mouth = buildExit18Mouth(THREE, toRenderer);
+  root.add(x18Mouth.mesh);
+  const x32Finish = buildExit32Finish(THREE, toRenderer);
+  root.add(x32Finish.mesh);
+  // Exit 25: lining, coping and handrails inside the surveyed opening under the street kiosk; visual only (exit25_finish.ts).
+  const x25Finish = buildExit25Finish(THREE, toRenderer);
+  root.add(x25Finish.mesh);
   const scene: StationScene = {
     root,
+    ...(ctx.previewNext && {
+      shopBays: collectShopBays(root),
+      labelFloorsAt: (position: THREE_NS.Vector3) => atStreetTop(position, streetExitTops) ? streetFloors : null,
+    }),
     interactables,
     walkable: [...walkTiles, threshold],
     colliders: colliderTiles,
@@ -1007,26 +1679,37 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     ...(lightmap ? { generatedMeshEnvMap: env } : {}),
     startAudio,
     setAcousticZone: (next: AcousticZone) => { zone = next; acoustics?.setZone(next); streetAmbience?.setZone(next); },
-    settled: async () => { root.add(stairEnclosures); await catalogKit.settled(); await contextReady; },
-    setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM),
+    settled: async () => { await catalogKit.settled(); await contextReady; },
+    ...(ctx.previewNext ? { surveyCity: async () => {
+      const [, { surveyCity }] = await Promise.all([contextReady, import("./surveyCity.ts")]);
+      return !disposed && context ? surveyCity(context) : null;
+    } } : {}),
+    approach: streetGate.approach,
+    setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM, ctx.previewNext),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     update: (dt, elapsed, camera) => {
-      // Attach the visual panels after the baked stairwell cuts have opened the surveyed shell.
-      if (!stairEnclosures.parent) root.add(stairEnclosures);
       catalogKit.start();
       if (camera) catalogKit.update(camera);
-      crowd.update(dt, elapsed);
+      if (camera) {
+        westDressing.visible = camera.position.x < westApproachX;
+        // Keep the South Passage fixtures out of the opening and the West Exit (South) golden view.
+        southDressing.visible = camera.position.z > southApproach.z && camera.position.x > southApproach.x;
+      }
+      crowd.update(dt, elapsed, ctx.previewNext ? camera?.position : undefined);
+      shopkeepers?.update(dt);
+      westKeepers?.update(dt);
+      southKeepers?.update(dt);
       ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness });
       streetAmbience?.update();
       stationSound?.update(dt, camera);
-      if (context && cameraTrack) {
-        const seen = cameraTrack.read();
-        // Preview cuts can leave the old floor probe undrawn. Use the supplied camera independently
-        // of that probe; desktop normal/depth passes also have no fog, so read the host scene here.
-        let host: THREE_NS.Object3D=root;while(host.parent)host=host.parent;
-        setContext(ctx.previewNext && camera ? contextVisibleAt(camera.position.y, streetY, (host as THREE_NS.Scene).fog != null)
-          : seen !== null && contextVisibleAt(seen.y, streetY, seen.fogged));
-      }
+      // The local 60-dori grade is below the highest 1F in the station bundle.
+      const grade = ctx.previewNext && camera && sunshineStreet && sunshineWestPlaza &&
+        camera.position.x >= sunshineStreet.x && camera.position.x <= sunshineWestPlaza.x
+        ? sunshineStreet.z! : streetY;
+      const eye = camera?.position;
+      const showStreet = streetGate.visible(camera, grade) ||
+        !!(ctx.previewNext && sunshineWestPlaza && eye && passage.byFlight(eye.x, eye.y, eye.z));
+      if (context) setContext(showStreet);
       const full = propMarkers.some((o) => o.visible);
       if (full !== propFull) {
         propFull = full;
@@ -1036,9 +1719,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     dispose() {
       stairEnclosures.geometry.dispose();
       stairEnclosures.material.dispose();
+      x18Mouth.dispose();
+      x32Finish.dispose();
+      x25Finish.dispose();
       stairEnclosureNormal.dispose();
-      glass.geometry.dispose();
-      glass.material.dispose();
       railGeometry.dispose();
       railMaterial.dispose();
       x35Daylight.geometry.dispose();
@@ -1059,7 +1743,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       disposed = true;
       n02Overlay?.dispose();
       contextBlockers.dispose();
-      disposeLandmarks?.();
+      disposeStreetDressing?.();
       if (context) {
         setContext(false);
         context.traverse((o) => (o as THREE_NS.Mesh).geometry?.dispose());
@@ -1067,6 +1751,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         contextRoadMaterial?.dispose();
       }
       crowd.dispose();
+      linkPeople?.dispose();
+      crowdContact?.geometry.dispose();
+      crowdContact?.material.map?.dispose();
+      crowdContact?.material.dispose();
       mats.dispose();
       centralLook?.lamps.dispose();
       centralLook?.joints.dispose();
@@ -1074,13 +1762,22 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       kit.dispose();
       columnKit.dispose();
       shopKit.dispose();
+      for (const strip of shopStrips) strip.dispose();
+      for (const strip of westStrips) strip.dispose();
+      westKeepers?.dispose();
+      for (const strip of southStrips) strip.dispose();
+      southKeepers?.dispose();
+      passageDressing?.dispose();
+      shopkeepers?.dispose();
       catalogKit.dispose();
       signKit.dispose();
       signs.dispose();
       envTarget.dispose();
       lightmap?.dispose();
       disposeCentralKit?.();
+      disposePortalCuts(doorways);
       disposePortalCuts(x39Cut);
+      if (depatoCeilingCut) disposePortalCuts(depatoCeilingCut);
       gltf.scene.traverse((o) => (o as THREE_NS.Mesh).geometry?.dispose());
       for (const e of extra) e.geometry.dispose();
       bridges?.geometry.dispose();

@@ -13,6 +13,19 @@ describe("label visibility", () => {
   const at = (occluded: LabelOcclusion, distance: number, rest: { onFocusFloor?: boolean; selected?: boolean; overview?: boolean } = {}) =>
     labelState({ occluded, distance, onFocusFloor: true, selected: false, overview: false, ...rest });
 
+  it("separates the JR deck from nearby street exits without losing a selected destination", () => {
+    const deck = new Set(["jr-1f"]), streetLevels = new Set(["street", "depato-tobu-ikebukuro-1F-floor"]);
+    const street = onFocusFloor(32.5, 32.21, "street", deck);
+    expect(street).toBe(false);
+    expect(at("none", 10, { onFocusFloor: street })).toBe("hidden");
+    expect(at("none", 10, { onFocusFloor: street, selected: true })).toBe("faded");
+    expect(onFocusFloor(32.21, 32.5, "jr-1f", streetLevels)).toBe(false);
+    expect(onFocusFloor(32.41, 33.168, "depato-tobu-ikebukuro-1F-floor", streetLevels)).toBe(true);
+    expect(onFocusFloor(32.21, 32.21, "jr-1f", deck)).toBe(true);
+    expect(onFocusFloor(32.5, 32.21, "street", null)).toBe(true);
+    expect(onFocusFloor(32.5, null, "street", deck)).toBe(true);
+  });
+
   it("shows unoccluded labels at any distance and fades geometry-occluded ones near the camera", () => {
     expect(at("none", 5)).toBe("shown");
     expect(at("none", OCCLUDED_FADE_MAX_M * 3)).toBe("shown");

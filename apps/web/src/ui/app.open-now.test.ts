@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
@@ -18,8 +18,11 @@ import { SceneQuery } from "../explorer/sceneQuery.ts";
 
 vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
 vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
-import { openNow } from "../openNow.ts";
+import { loadHolidays, openNow } from "../openNow.ts";
 import { App } from "./app.ts";
+
+// The holiday table loads on first use of the filter (openNow.ts); these cases assert the loaded states.
+beforeAll(() => loadHolidays());
 
 type Harness = {
   s: { lang: "ja" | "en"; loaded: unknown; entry: { key: string }; search: unknown; openNow: boolean; filter: string | null };

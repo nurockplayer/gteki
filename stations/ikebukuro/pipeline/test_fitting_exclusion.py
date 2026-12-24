@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fitting_exclusion import BOX_CORNERS, BOX_FACES, FittingExclusion, fitting_box
-from sign_sightlines import ROOT, Sightlines
+from sign_sightlines import EYE_M, ROOT, Sightlines
 
 
 class FittingExclusionTests(unittest.TestCase):
@@ -86,6 +86,25 @@ class CommittedProbeFittings(unittest.TestCase):
                 with self.subTest(sign=sid, distance=distance):
                     self.assertTrue(Sightlines(polys).blocked(geom, sign, (face,), (distance, distance),
                                                              viewers=('follow_nominal',)))
+
+    def test_north_exit_15_keeps_the_southbound_gate_board_visible(self):
+        # The Exit 15 front is short but its reverse carries three directions. Bound the
+        # entire housing, including both end trims, not just the yellow exit badge.
+        signs = {s['id']: s for s in self.signs if s.get('atNode') == 'w_n'}
+        south, branch = signs['sign-w_n-w_c__w_n-r'], signs['sign-w_n-w_n__x15']
+        p, n = branch['position'], branch['facing']
+        half = branch['maxWidthM']/2 + .03
+        box = [(p['x'] - u*half*n['y'] + v*.04*n['x'],
+                p['y'] + u*half*n['x'] + v*.04*n['y'], p['z'] + h*.24)
+               for u, v, h in BOX_CORNERS]
+        # The graph's approach ends at the junction, off-centre from this sign.
+        others = [s for s in signs.values() if s != branch]
+        self.assertEqual(FittingExclusion(others, self.edges, viewers=('eye',)).blockers(box), [])
+        # Also cover the centred 6–10 m approach, including the 6.75 m camera at TP 29.55 m.
+        p, n = south['position'], south['facing']
+        approach = [dict(x=p['x']+d*n['x'], y=p['y']+d*n['y'], z=29.55-EYE_M) for d in (0, 10)]
+        housing = Sightlines([('board', branch['id'], [box[i] for i in face]) for face in BOX_FACES])
+        self.assertEqual(housing.blocked(approach, south, ('front',), viewers=('eye',)), [])
 
     def test_adjacent_strip_blocks_only_the_place_board(self):
         # Shipped fitting 259: the broad audit envelope also reaches the repeater,

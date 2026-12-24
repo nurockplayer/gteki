@@ -26,7 +26,7 @@ for (const [width, height] of [[390, 844], [824, 1678]]) {
     const key = `${width}x${height}-${next ? "next" : "default"}`;
     for (const [revision, origin] of [["main", main], ["head", head]]) {
       const slug = `r4-${key}-${revision}`;
-      await page.goto(`${origin}/?lang=ja&qaTimeBand=morning&qaCrowdSeed=1774${next ? "&next=1" : ""}`, { timeout: 90_000, waitUntil: "domcontentloaded" });
+      await page.goto(`${origin}/?station=shinjuku&lang=ja&qaTimeBand=morning&qaCrowdSeed=1774${next ? "&next=1" : ""}`, { timeout: 90_000, waitUntil: "domcontentloaded" });
       await page.waitForFunction(() => window.__gteki?.phase() === "ready" && window.__gteki.route()?.ok, undefined, { timeout: 120_000 });
       await page.waitForSelector(".cold-open .primary", { state: "visible", timeout: 120_000 });
       await page.evaluate(() => window.__gteki.holdFrames(true));

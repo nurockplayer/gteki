@@ -159,18 +159,13 @@ function applyBayWear(material: THREE_NS.Material, low: boolean) {
         flat varying float bayColumn;
         varying vec3 bayPosition;`)
       .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
-        float grime = 0.0, grout = 0.0, steelWear = 0.0;
+        float grime = 0.0, steelWear = 0.0;
         float h = bayPosition.y;
         if (bayColumn > 0.0 && h < 0.50) {
           // The phone palette packs tile and steel into one material.
           if (${low ? "metalnessFactor < 0.45" : tile ? "true" : "false"}) {
             grime = 1.0 - smoothstep(0.18, 0.375, h);
-            ${tile ? `
-            // Follow the authored grout and dull its raised normal-map edges.
-            vec2 joint = abs(fract(vMapUv * 6.0 + 0.5) - 0.5);
-            float groove = 1.0 - smoothstep(0.045, 0.10, min(joint.x, joint.y));
-            grout = groove * (1.0 - smoothstep(0.43, 0.50, h));` : ""}
-            roughnessFactor = mix(roughnessFactor, 0.82, max(0.86 * grime, grout));
+            roughnessFactor = mix(roughnessFactor, 0.82, 0.86 * grime);
           } else {
             vec2 p = bayPosition.xz;
             float bottom = 1.0 - smoothstep(0.015, 0.075, h);
@@ -182,10 +177,8 @@ function applyBayWear(material: THREE_NS.Material, low: boolean) {
             roughnessFactor = mix(roughnessFactor, 0.70, steelWear);
           }
         }`)
-      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-        ${tile ? "if (grout > 0.0) normal = normalize(mix(normal, nonPerturbedNormal, grout));" : ""}`)
       .replace("#include <opaque_fragment>", `
-        outgoingLight *= mix(vec3(1.0), vec3(0.59, 0.53, 0.46), grime) * (1.0 - 0.65 * grout);
+        outgoingLight *= mix(vec3(1.0), vec3(0.59, 0.53, 0.46), grime);
         outgoingLight += steelWear * vec3(0.055, 0.053, 0.050);
         #include <opaque_fragment>`);
   };
