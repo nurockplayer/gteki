@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { NodeIO, type Mesh } from '@gltf-transform/core';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { scanContextFeatures } from '../src/context-scan.js';
 import { buildStation } from '../src/station-build.js';
 import { stationShells } from '../src/station-shells.js';
 
@@ -290,6 +291,8 @@ it.each(Object.entries<[geometry: string, reason: RegExp]>({
   'a face is in another file': [DETAIL.replace('"#gable_3"', '"elsewhere.gml#gable_3"'), /LOD2 solid is not closed: bldg_one/],
   // The seven faces are closed without it, so only the reference itself shows that something is missing.
   'one more face is in another file': [DETAIL.replace(refer('gable_3'), refer('gable_3') + '<g:surfaceMember x:href="elsewhere.gml#more"/>'), /other files.*bldg_one/],
+  // The solid refers to this wall only by its id. The reference to another file is inside the wall.
+  'a hole in a face is in another file': [DETAIL.replace(DECLARED, DECLARED.replace('</g:Polygon>', '<g:interior x:href="elsewhere.gml#hole"/></g:Polygon>')), /other files.*bldg_one/],
   'a target is missing': [DETAIL.replace(DECLARED, ''), /LOD2 solid of bldg_one .*gable_3/],
   'a target belongs to another building': [DETAIL.replace(refer('gable_3'), refer('other_3')), /LOD2 solid of bldg_one .*other_3/],
   'a target is a virtual closure': [DETAIL.replace(DECLARED, declare('ClosureSurface', 'gable_3', WALL)), /LOD2 solid of bldg_one .*gable_3/],
@@ -302,6 +305,20 @@ it.each(Object.entries<[geometry: string, reason: RegExp]>({
   const xml = city([building('bldg_one', PLAIN + geometry), building('bldg_other', PLAIN + lod2('other', GABLE))]);
   await expect(stationShells(station, await manifest(await source('one.gml', xml, ['bldg_one'], { lod: 2 })))).rejects.toThrow(reason);
   expect(await outputs()).toEqual(before);
+}, 60_000);
+
+/** The same solid with one more face, in another file that no test writes. */
+const extend = (solid: string) => solid.replace('</g:CompositeSurface>', '<g:surfaceMember x:href="elsewhere.gml#more"/></g:CompositeSurface>');
+it.each(Object.entries<string[]>({
+  'other buildings': [building('bldg_before', extend(lod2('before', GABLE))), building('bldg_one', PLAIN + DETAIL), building('bldg_after', extend(lod2('after', GABLE)))],
+  'other LODs of the building': [building('bldg_one', extend(PLAIN) + extend(PLAIN).replaceAll('lod1Solid', 'lod3Solid') + DETAIL)],
+}))('draws a closed LOD2 solid when only %s refer to other files', async (_, members) => {
+  const entry = await source('mixed.gml', city(members), ['bldg_one'], { lod: 2 });
+  // The summary covers the whole file, whatever is selected.
+  const { external_href_count } = await scanContextFeatures(join(temp, 'mixed.gml'), { kind: 'bldg', mode: 'collect', retain: id => id === 'bldg_one', onFeature: () => undefined });
+  expect(external_href_count).toBe(2);
+  const { buildings } = await stationShells(station, await manifest(entry));
+  expect(buildings).toEqual([{ id: 'bldg_one', sourceIndex: 0, triangles: 16, lod: 2, faces: 7 }]);
 }, 60_000);
 
 it('takes an explicit lod 1 as the default and refuses any lod but 1 and 2', async () => {

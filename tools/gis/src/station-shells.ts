@@ -119,12 +119,16 @@ function shellOf(record: ContextFeatureRecord, lod: Lod, project: Project): Shel
   if (!shell.indices.length) throw new Error(`No LOD${lod} solid to draw: ${record.gml_id}`);
   // In a closed solid every edge joins two faces. This also catches faces the scanner cannot hand over, such as those in another file.
   if ([...edges.values()].some(uses => uses % 2)) throw new Error(`The LOD${lod} solid is not closed: ${record.gml_id}`);
+  // The faces can be closed although one more face, or a hole in one of them, is in another file. Only the reference shows that,
+  // so one anywhere in the LOD2 geometry of this building is enough to refuse it.
+  const external = record.external_hrefs_by_lod[lod];
+  if (lod === 2 && external) throw new Error(`The LOD2 geometry has ${external} reference(s) to other files, so the solid may be incomplete: ${record.gml_id}`);
   return shell;
 }
 
 async function readShells(file: string, ids: string[], lod: Lod, project: Project): Promise<Map<string, Shell>> {
   const wanted = new Set(ids), shells = new Map<string, Shell>();
-  const { external_href_count } = await scanContextFeatures(file, {
+  await scanContextFeatures(file, {
     kind: 'bldg', mode: 'collect', retain: id => wanted.has(id),
     onFeature: record => {
       if (!record.polygons) return;
@@ -134,8 +138,6 @@ async function readShells(file: string, ids: string[], lod: Lod, project: Projec
   });
   const missing = ids.filter(id => !shells.has(id));
   if (missing.length) throw new Error('Source has no building ' + missing.join(', '));
-  // The scanner drops these and counts them for the whole file, so none of its solids is known to have every face it refers to.
-  if (lod === 2 && external_href_count) throw new Error(`Source refers to ${external_href_count} faces in other files, so these LOD2 solids may lack one: ${ids.join(', ')}`);
   return shells;
 }
 
