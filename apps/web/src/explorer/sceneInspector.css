@@ -1,0 +1,15 @@
+/* Developer overlay for `inspect=1` (2026-12-24 JST): right edge, between the minimap and the walk HUD. */
+.scene-inspector {
+  position: absolute; z-index: 6; right: 16px; top: 50%; transform: translateY(-50%);
+  width: 300px; max-height: calc(100vh - 140px); overflow: auto; padding: 12px;
+  border-radius: var(--radius); border: 1px solid var(--line); background: #0b151df5; color: var(--text);
+  font-size: 12px; line-height: 1.4;
+}
+.scene-inspector h2 { margin: 0 0 6px; font-size: 13px; }
+.scene-inspector dl { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 3px 8px; margin: 8px 0; }
+.scene-inspector dt { color: var(--muted); }
+.scene-inspector dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
+.scene-inspector dd.missing { color: var(--muted); font-style: italic; }
+.scene-inspector-actions { display: flex; gap: 6px; }
+.scene-inspector-actions button { padding: 5px 10px; font-size: 12px; }
+.scene-inspector textarea { width: 100%; height: 90px; margin-top: 8px; font: 11px/1.4 ui-monospace, monospace; }

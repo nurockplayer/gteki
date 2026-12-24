@@ -13,6 +13,8 @@ Read this first, then open the note for your area, then open exactly the files a
 
 ## Areas
 
+- Scene inspector overlay, `?inspect=1` (2026-12-24 JST) · `apps/web/src/explorer/sceneInspector.ts` · [[web-explorer]]
+
 - Offline stair and connectivity diagnostics, crossing sections and stair impact for generated underground models (2026-12-24 JST) · [[gis]]
 
 - Private store directory with optional offline station pages and a train reference (2026-12-24 JST) · `tools/depato/station-directory.mjs`, `apps/web/tools/yamanote-formation.mjs` · [[depato-interior]]

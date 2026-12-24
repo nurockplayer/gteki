@@ -30,15 +30,14 @@ export class SceneQuery {
     return meshes;
   }
 
-  private hit(meshes: readonly THREE.Mesh[]) {
-    return castAll(this.ray, meshes).find(({ object, face }) => {
-      const { material } = object as THREE.Mesh;
-      const m = Array.isArray(material) ? material[face?.materialIndex ?? 0] : material;
-      return m?.visible !== false && !m?.userData.routeFloorOverlay && !(m?.transparent && !m.depthWrite);
-    });
-  }
+  private readonly shown = ({ object, face }: THREE.Intersection) => {
+    const { material } = object as THREE.Mesh;
+    const m = Array.isArray(material) ? material[face?.materialIndex ?? 0] : material;
+    return m?.visible !== false && !m?.userData.routeFloorOverlay && !(m?.transparent && !m.depthWrite);
+  };
 
-  pick(point: PickPoint) {
+  /** Every visible surface on the point's ray, nearest first. */
+  surfaces(point: PickPoint): THREE.Intersection[] {
     const meshes = this.meshes();
     if ("origin" in point) {
       this.ray.set(new THREE.Vector3(...point.origin), new THREE.Vector3(...point.direction).normalize());
@@ -53,7 +52,14 @@ export class SceneQuery {
       this.ray.near = this.camera.near;
       this.ray.far = this.camera.far;
     }
-    const hit = this.hit(meshes);
+    // A ray through a shared edge meets both triangles of the one surface.
+    return castAll(this.ray, meshes).filter(this.shown).filter((hit, i, hits) => !hits.slice(0, i).some(other =>
+      other.object === hit.object && other.instanceId === hit.instanceId && hit.distance - other.distance < 1e-4));
+  }
+
+  /** The first surface at a point, or the one `step` surfaces behind it. */
+  pick(point: PickPoint, step = 0) {
+    const hit = this.surfaces(point)[step];
     return hit ? this.describe(hit) : null;
   }
 
@@ -81,7 +87,7 @@ export class SceneQuery {
     };
   }
 
-  private worldMatrix(mesh: THREE.Mesh, instanceId?: number) {
+  worldMatrix(mesh: THREE.Mesh, instanceId?: number) {
     if (instanceId === undefined) return mesh.matrixWorld;
     const matrix = new THREE.Matrix4();
     (mesh as THREE.InstancedMesh).getMatrixAt(instanceId, matrix);
@@ -140,7 +146,7 @@ export class SceneQuery {
     this.ray.far = 0.3;
     for (let y = 0; y < 10; y++) for (let x = 0; x < 16; x++) {
       this.ray.setFromCamera(this.ndc.set((x + 0.5) / 8 - 1, 1 - (y + 0.5) / 5), this.camera);
-      const hit = this.hit(meshes);
+      const hit = castAll(this.ray, meshes).find(this.shown);
       if (hit) hits.push(hit);
     }
     return { ratio: hits.length / 160, hits };
