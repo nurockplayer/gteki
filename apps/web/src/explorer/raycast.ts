@@ -86,9 +86,10 @@ export function explorerTargets(walkable: readonly THREE.Object3D[], colliders: 
 
 // Ikebukuro's preview has over 2,000 detached store proxies. A single step casts
 // dozens of short rays. Skip whole consecutive runs before testing individual
-// meshes or swapping camera materials. Each refreshed target list gets its own
-// index, preserving the original order even for coincident surfaces.
-type StoreRun = { start: number; end: number; offset: number; box: THREE.Box3 };
+// meshes or swapping camera materials, then the proxies of a reached run whose own
+// bounds the ray misses. Each refreshed target list gets its own index, preserving
+// the original order even for coincident surfaces.
+type StoreRun = { start: number; end: number; offset: number; box: THREE.Box3; boxes: THREE.Box3[] };
 const storeIndex = new WeakMap<readonly THREE.Object3D[], { runs: StoreRun[]; common: THREE.Object3D[] }>();
 
 function indexStores(targets: THREE.Object3D[]): void {
@@ -98,14 +99,21 @@ function indexStores(targets: THREE.Object3D[]): void {
   for (let i = 0; i < targets.length;) {
     const start = i, store = targets[i]!.userData.gtekiStaticStore;
     if (store === undefined) { common.push(targets[i++]!); continue; }
-    const box = new THREE.Box3();
+    const box = new THREE.Box3(), boxes: THREE.Box3[] = [];
     while (i < targets.length && targets[i]!.userData.gtekiStaticStore === store) {
-      box.expandByObject(targets[i++]!);
+      const own = new THREE.Box3().expandByObject(targets[i++]!).expandByScalar(0.001);
+      boxes.push(own);
+      box.union(own);
     }
-    runs.push({ start, end: i, offset: common.length, box: box.expandByScalar(0.001) });
+    runs.push({ start, end: i, offset: common.length, box, boxes });
   }
   storeIndex.set(targets, { runs, common });
 }
+
+function misses({ ray, far }: THREE.Raycaster, box: THREE.Box3): boolean { return box.distanceToPoint(ray.origin) > far || !ray.intersectsBox(box); }
+
+/** Three finds a plain mesh's hits inside its bounds; an overhead callback or another raycast (instances too) may answer from elsewhere. */
+function hitsInBounds(o: THREE.Object3D): boolean { return o.raycast === THREE.Mesh.prototype.raycast && o.userData.gtekiOverheadRaycast === undefined; }
 
 function rayCandidates(ray: THREE.Raycaster, targets: readonly THREE.Object3D[]): readonly THREE.Object3D[] {
   const index = storeIndex.get(targets);
@@ -114,11 +122,15 @@ function rayCandidates(ray: THREE.Raycaster, targets: readonly THREE.Object3D[])
   const { runs, common } = index;
   let kept: THREE.Object3D[] | undefined;
   let next = 0;
-  for (const { start, end, offset, box } of runs) {
-    if (box.distanceToPoint(ray.ray.origin) > ray.far || !ray.ray.intersectsBox(box)) continue;
-    kept ??= [];
-    for (; next < offset; next++) kept.push(common[next]!);
-    for (let i = start; i < end; i++) kept.push(targets[i]!);
+  for (const { start, end, offset, box, boxes } of runs) {
+    if (misses(ray, box)) continue;
+    for (let i = start; i < end; i++) {
+      const target = targets[i]!;
+      if (misses(ray, boxes[i - start]!) && hitsInBounds(target)) continue;
+      kept ??= [];
+      for (; next < offset; next++) kept.push(common[next]!);
+      kept.push(target);
+    }
   }
   if (!kept) return common;
   for (; next < common.length; next++) kept.push(common[next]!);
