@@ -59,9 +59,9 @@ interface Case {
   truth?: (truth: Json) => unknown; report?: (report: Json) => unknown;
 }
 
-/** Writes a manifest, the report that the real floor-ocr makes of these prints, and a truth for the same manifest. */
-async function save({ labels = [], prints = [], area = [0, 0, WIDTH, HEIGHT], listed = true, truth: editTruth = () => {}, report: editReport = () => {} }: Case) {
-  const paths = ['ocr.json', 'truth.json', 'report.json'].map(name => join(temp, name)) as [string, string, string];
+/** Writes a manifest, the report that the real floor-ocr makes of these prints, and a truth for the same manifest, beside the plan and the listing. */
+async function save({ labels = [], prints = [], area = [0, 0, WIDTH, HEIGHT], listed = true, truth: editTruth = () => {}, report: editReport = () => {} }: Case, folder = temp) {
+  const paths = ['ocr.json', 'truth.json', 'report.json'].map(name => join(folder, name)) as [string, string, string];
   const plan = { sha256: digest(PLAN), width: WIDTH, height: HEIGHT, source: 'Synthetic drawing', credit: 'Fixture Metro', license: 'Own work', usage: 'geometry' };
   const directory = { sha256: digest(LISTING), ...SCOPE };
   const manifest = JSON.stringify({ floorId: 'fixture-metro:B1', plan: { file: 'floor.png', ...plan }, ...(listed ? { directory: { file: 'directory.json', ...directory } } : {}) });
@@ -278,27 +278,6 @@ it('credits a shop only for a single suggestion of the single right record', asy
   });
 });
 
-it('gives the same score for the candidates of a line in any order, and changes neither report', async () => {
-  const paths = await save({ labels: [['Arcade', A, [1, 2, 3]], ['Arcade', B, [3]], ['Lily', C, [4]]], prints: [['Arcade', A], ['Arcade', B], ['Arcade', C], ['Arcade', D]] });
-  const report = JSON.parse(await readFile(paths[2], 'utf8'));
-  expect(report.lines[0]).toMatchObject({ status: 'ambiguous', matches: [{ recordIndex: 1 }, { recordIndex: 2 }, { recordIndex: 3 }] });
-  const results = [];
-  for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
-    const bytes = JSON.stringify({ ...report, lines: report.lines.map((l: Json) => ({ ...l, matches: order.map(i => l.matches[i]) })) });
-    await writeFile(paths[2], bytes);
-    const { output, ...counts } = await floorOcrScore(...paths);
-    expect(await readFile(paths[2], 'utf8')).toBe(bytes);
-    const { inputs: { reportSha256, ...inputs }, ...scored } = JSON.parse(await readFile(join(output, 'score.json'), 'utf8'));
-    expect(reportSha256).toBe(digest(bytes));
-    results.push({ reportSha256, same: { counts, inputs, scored, page: (await readFile(join(output, 'score.html'), 'utf8')).replaceAll(reportSha256, '') } });
-  }
-  expect(new Set(results.map(({ reportSha256 }) => reportSha256)).size).toBe(6);
-  for (const { same } of results) expect(same).toEqual(results[0].same);
-  const { shops, pairs, extra } = results[0].same.scored;
-  expect(shops.candidateSets).toEqual({ total: 4, same: 1, partial: 1, wrong: 2 });
-  expect([...pairs, ...extra].map(({ reading }: Json) => reading.records)).toEqual(Array(4).fill([1, 2, 3]));
-});
-
 const line = (edit: (line: Json) => unknown) => (file: Json) => edit(file.lines[0]);
 /** A line with three candidates, listed from the last to the first and then changed. */
 const turned = (edit: (line: Json) => unknown): Case => ({ labels: [['Arcade', A, [1, 2, 3]]], prints: [['Arcade', A]], report: line(l => { l.matches.reverse(); edit(l); }) });
@@ -417,3 +396,28 @@ it('refuses a draft and a damaged file through the real command', async () => {
   expect(JSON.parse(damaged.stderr).error).toBe('truth.json is not valid JSON');
   expect(await outputs()).toEqual(before);
 }, 60_000);
+
+// Has its own files and comes last, as it goes on writing files and scores if it runs out of time.
+it('gives the same score for the candidates of a line in any order, and changes neither report', async () => {
+  const folder = await mkdtemp(join(temp, 'orders-'));
+  await writeFile(join(folder, 'floor.png'), PLAN);
+  await writeFile(join(folder, 'directory.json'), LISTING);
+  const paths = await save({ labels: [['Arcade', A, [1, 2, 3]], ['Arcade', B, [3]], ['Lily', C, [4]]], prints: [['Arcade', A], ['Arcade', B], ['Arcade', C], ['Arcade', D]] }, folder);
+  const report = JSON.parse(await readFile(paths[2], 'utf8'));
+  expect(report.lines[0]).toMatchObject({ status: 'ambiguous', matches: [{ recordIndex: 1 }, { recordIndex: 2 }, { recordIndex: 3 }] });
+  const results = [];
+  for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+    const bytes = JSON.stringify({ ...report, lines: report.lines.map((l: Json) => ({ ...l, matches: order.map(i => l.matches[i]) })) });
+    await writeFile(paths[2], bytes);
+    const { output, ...counts } = await floorOcrScore(...paths);
+    expect(await readFile(paths[2], 'utf8')).toBe(bytes);
+    const { inputs: { reportSha256, ...inputs }, ...scored } = JSON.parse(await readFile(join(output, 'score.json'), 'utf8'));
+    expect(reportSha256).toBe(digest(bytes));
+    results.push({ reportSha256, same: { counts, inputs, scored, page: (await readFile(join(output, 'score.html'), 'utf8')).replaceAll(reportSha256, '') } });
+  }
+  expect(new Set(results.map(({ reportSha256 }) => reportSha256)).size).toBe(6);
+  for (const { same } of results) expect(same).toEqual(results[0].same);
+  const { shops, pairs, extra } = results[0].same.scored;
+  expect(shops.candidateSets).toEqual({ total: 4, same: 1, partial: 1, wrong: 2 });
+  expect([...pairs, ...extra].map(({ reading }: Json) => reading.records)).toEqual(Array(4).fill([1, 2, 3]));
+});
