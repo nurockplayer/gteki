@@ -51,7 +51,7 @@ import { IDENTITY_RANGE_M, LOOK_PITCH, identityFraming, type FramingRig } from "
 import { StationCaches, shouldRelease } from "./stationCaches.ts";
 import { releaseSceneTextures } from "./releaseTextures.ts";
 import { STREET, STREET_SURFACE_FLAG, StreetBackdrop, atStreetTop, footingLevel, isOutdoors, roleOf } from "./streetBackdrop.ts";
-import { CAT_AVATAR_HEIGHT_M, createAvatarRig, type AvatarKind, type AvatarSelection, type CatGaitChoice } from "./avatarSelection.ts";
+import { CAT_AVATAR_HEIGHT_M, GINGER_CAT_GLB_URL, createAvatarRig, type AvatarKind, type AvatarSelection, type CatGaitChoice } from "./avatarSelection.ts";
 import { avatarMotion, CAT_TURN_RATE, stepCatBodyPitch } from "./avatarMotion.ts";
 import { CAT_VERB_SECONDS, catTapHit, type CatPose } from "./catMeow.ts";
 import { advancePaws, pawSurface, playCatGesture, playCatMeow, playEscalatorAccent, playPawStep } from "./catSound.ts";
@@ -473,6 +473,7 @@ export class Explorer {
   }
   /** Cat protagonist: lower follow pivot, shorter boom and a smaller marker ring. */
   private catAvatar: boolean;
+  private readonly gingerCat: boolean;
   private avatarMarker: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] | null = null;
   private pawShadows: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
   /** Where the body faces (it turns toward travel; the camera keeps `yaw`). */
@@ -684,6 +685,7 @@ export class Explorer {
     this.previewNext = options.previewNext === true;
     this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
+    this.gingerCat = options.avatarGlbUrl === GINGER_CAT_GLB_URL;
     this.strayCameraRequested = options.strayCamera === true;
     if (this.catAvatar) { const framing = this.previewNext ? CAT_SCALE : FOLLOW_CAT; this.camDistance = framing.distance; this.pitch = framing.pitch; }
     // Mesh callbacks run after Three uploads instance matrices: the station packs its shared low-tier step
@@ -5402,7 +5404,11 @@ export class Explorer {
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
     const portraitWalk = portrait ? (1 - downhill) * (1 - arrival) : 0;
-    const followFov = THREE.MathUtils.lerp(lens, 78, walkStart) + 6 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
+    // The shorter silver tabby needs a tighter portrait guide shot on level ground.
+    // Blend back to the wide framing for the stair entrance and the B1 gate.
+    const portraitOffset = this.mode === "guide" && !this.gingerCat
+      ? THREE.MathUtils.lerp(-4, 6, Math.max(walkStart, gateWeight)) : 6;
+    const followFov = THREE.MathUtils.lerp(lens, 78, walkStart) + portraitOffset * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
     const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : THREE.MathUtils.lerp(106, 60, longRide), ride);
     // Catch up with the walking pose as the wide shaft lens releases.
