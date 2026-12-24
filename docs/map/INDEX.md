@@ -14,6 +14,7 @@ Read this first, then open the note for your area, then open exactly the files a
 ## Areas
 
 - Offline stair and connectivity diagnostics, crossing sections and stair impact for generated underground models (2026-12-24 JST) · [[gis]]
+- Private floor plans fitted to a generated station model from hand-matched landmarks (2026-12-24 JST) · `tools/gis/src/floor-register.ts` · [[gis]]
 
 - Private store directory with optional offline station pages and a train reference (2026-12-24 JST) · `tools/depato/station-directory.mjs`, `apps/web/tools/yamanote-formation.mjs` · [[depato-interior]]
 
