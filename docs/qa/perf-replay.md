@@ -13,7 +13,7 @@ job-run --id perf-main --artifact /private/tmp/gteki-2328/main -- \
 - It opens a visible browser window, like `pnpm measure:gpu-fps`. The display must be on and the window must stay visible: a hidden page draws no natural frames, and its run is reported missing.
 - Fetch the commits first. Each one is built in a temporary worktree. One commit is served to one browser at a time, and servers, browsers and worktrees are gone afterwards.
 - Results go to a new directory under `/private/tmp/gteki-<issue or PR number>/`, never into the repository.
-- `--trial` tries the tool out on a software renderer, with shorter walks and one pixel per point. Its output is marked as not for judging. Without it a software renderer is refused before anything is built.
+- `--trial` tries the tool out on a software renderer, with a few steps instead of the walks, few pixels and the low quality tier. Its output is marked as not for judging. Without it a software renderer is refused before anything is built.
 
 ## The list
 
@@ -43,7 +43,7 @@ Exit code 0 means every scenario ran on every commit, 1 that at least one is mis
 - **missing**: a commit could not run the scenario, or not the same way: another start, another route, another quality tier. One failed repeat makes the row missing and stops its further repeats.
 - **until the visitor can move**: from choosing the station to the first frame that shows the walker in another place. After `station-menu` the visitor is in the overview, so this includes the clicks for a start, a destination and "Walk freely". The tool makes them without a pause, so a person needs longer.
 - **longest freeze**: the longest time without a new frame in that wait. After a header link it includes the wait for the new page's first frame.
-- **draw calls and triangles**: the middle frame, all render passes together.
+- **draw calls and triangles**: the middle frame, all render passes together. For a station change, the frame in which the visitor moves.
 - **app phase**: the loading steps the app times itself (`sceneInfo().loadTimings`). `total` ends before the first frame of the new station is drawn, so it is shorter than the wait the visitor has.
 - **Cache**: every run gets a new browser, so Shinjuku always opens with empty browser caches. "first visit" and "repeat visit" are the first and second change to that station in the same tab. Shinjuku was already open before the first change, so only the first Ikebukuro is new.
 

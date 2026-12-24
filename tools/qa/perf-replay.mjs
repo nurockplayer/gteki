@@ -13,9 +13,10 @@ import { build, checkRenderer, exitCode, jst, log, openPage, parseCommits, parse
 export { checkRenderer, exitCode };
 
 const SCENARIOS = { movement, "station-menu": (run) => stations(run, "menu"), "station-link": (run) => stations(run, "link") };
-/** A trial only shows that every step works, and a software frame takes a second: shorter walks, fewer pixels. */
+/** A trial only shows that every step works, and a software frame takes seconds: a few steps, few pixels, the low tier. */
 const FULL = { standMs: 5000, walkM: 10, stopMs: 3000, guideM: 60, stepMs: 60_000, loadMs: 120_000 };
-const SHORT = { standMs: 3000, walkM: 2, stopMs: 2000, guideM: 4, stepMs: 150_000, loadMs: 240_000 };
+const SHORT = { standMs: 3000, walkM: 0.3, stopMs: 2000, guideM: 0.5, stepMs: 150_000, loadMs: 240_000 };
+const TRIAL_DEVICE = { deviceScaleFactor: 0.25, screen: { width: 690, height: 690 }, quality: "low" };
 /** As in tests/e2e/specs/32-gpu-fps.spec.ts: a phone's processor is about four times slower than the Mac's. */
 const CPU_THROTTLE = { "phone-low": 4 };
 const UNAVAILABLE = "unavailable";
@@ -203,11 +204,13 @@ function hands(page, cdp, touch) {
       const from = await bare(0.75);
       for (let sweep = 0; sweep < 4; sweep++) {
         if (touch) await finger("touchStart", from); else { await page.mouse.move(from.x, from.y); await page.mouse.down(); }
+        const moves = []; // sent on time, whether or not the page keeps up: a slow commit must not get a longer turn
         for (let i = 1; i <= 30; i++) {
           const x = from.x - i * 6.2;
-          if (touch) await finger("touchMove", { x, y: from.y }); else await page.mouse.move(x, from.y);
+          moves.push(touch ? finger("touchMove", { x, y: from.y }) : page.mouse.move(x, from.y));
           await sleep(33);
         }
+        await Promise.all(moves);
         if (touch) await finger("touchEnd"); else await page.mouse.up();
       }
     },
@@ -328,8 +331,9 @@ function wayDifference(first, path) {
 }
 
 /** A new browser for every run, so no run finds the caches of another one. */
-const replay = (base, scenario, device, trial) => withBrowser(trial, async (browser) => {
-  const { context, page, inflight } = await openPage(browser, { ...device, deviceScaleFactor: trial ? 0.25 : 2 }, trial);
+const replay = (base, scenario, listed, trial) => withBrowser(trial, async (browser) => {
+  const device = { ...listed, deviceScaleFactor: 2, ...(trial && TRIAL_DEVICE) };
+  const { context, page, inflight } = await openPage(browser, device, trial);
   await page.addInitScript(recorder);
   const cdp = await context.newCDPSession(page), cpuThrottle = CPU_THROTTLE[device.name] ?? 1, load = os.loadavg()[0];
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle });
