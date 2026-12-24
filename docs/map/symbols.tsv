@@ -731,6 +731,13 @@ darkSampleDistances	function	apps/web/src/explorer/routeGroundQa.ts
 routeGroundCounts	function	apps/web/src/explorer/routeGroundQa.ts
 sceneMeshNear	function	apps/web/src/explorer/routeGroundQa.ts
 sceneMeshProbe	function	apps/web/src/explorer/routeGroundQa.ts
+InspectorHost	interface	apps/web/src/explorer/sceneInspector.ts
+InspectorSelection	interface	apps/web/src/explorer/sceneInspector.ts
+InspectorView	type	apps/web/src/explorer/sceneInspector.ts
+mountSceneInspector	function	apps/web/src/explorer/sceneInspector.ts
+onStillPress	function	apps/web/src/explorer/sceneInspector.ts
+parseReproduction	function	apps/web/src/explorer/sceneInspector.ts
+reproductionUrl	function	apps/web/src/explorer/sceneInspector.ts
 SceneQuery	class	apps/web/src/explorer/sceneQuery.ts
 seibuBooks	function	apps/web/src/explorer/seibuBooks.ts
 seibuCollege	function	apps/web/src/explorer/seibuCollege.ts

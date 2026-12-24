@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { PNG } from 'pngjs';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { floorOcr, type ReadText, type Seen } from '../src/floor-ocr.js';
+import { joinRegions, regionsOf } from '../src/floor-ocr-regions.js';
 import { readTextOffline } from '../src/floor-ocr-vision.js';
 
 type Box = [left: number, top: number, width: number, height: number];
@@ -271,6 +272,83 @@ it('keeps separate labels around such a line', async () => {
 it('keeps the closer reading of a whole label that the whole plan sees a little nearer to the cut', async () => {
   const label: Print = { text: 'HOTEL', box: [1680, 220, 260, 50] };
   expect(printed(await strip([[label], [], [{ text: 'H0TEL', box: [1680, 220, 275, 50] }]]))).toContainEqual(label);
+});
+
+/** Both ways a line can run, each with the labels of the whole plan as they are and in reverse. */
+const WAYS = [
+  ['across, heading first', box => box, [3600, 900], false], ['across, shop first', box => box, [3600, 900], true],
+  ['down, heading first', ([x, y, w, h]) => [y, x, h, w], [900, 3600], false], ['down, shop first', ([x, y, w, h]) => [y, x, h, w], [900, 3600], true],
+] satisfies [string, (box: Box) => Box, [number, number], boolean][];
+/** What the first tile and the whole plan join to, without an image. */
+function joined(tile: Print[], whole: Print[], [, turn, size, reversed]: typeof WAYS[number]) {
+  const regions = regionsOf(...size), read = (labels: Print[], [left, top, width, height]: Box) => labels.map(({ text, box }): Seen => {
+    const [x, y, w, h] = turn(box);
+    return { text, confidence: 1, box: [(x - left) / width, 1 - (y + h - top) / height, w / width, h / height] };
+  });
+  return joinRegions(regions, [read(tile, regions[0]), [], read(reversed ? whole.toReversed() : whole, regions[2])]).map(({ text, box }) => ({ text, box: turn(box) }));
+}
+
+it.each(WAYS)('keeps a shop that the whole plan reads apart from the larger heading over it: %s', (...way) => {
+  // The upright box of a slanted heading covers the shorter word, which is no part of its text.
+  const heading: Print = { text: 'SHOPPING STREET', box: [650, 200, 1740, 168] }, near: Print = { text: 'HOTEL', box: [650, 200, 170, 126] };
+  expect(joined([near], [heading, { text: 'HOTEL', box: [646, 198, 178, 130] }], way)).toEqual([near, heading]);
+  // Without a reading of its own in the whole plan, the same word is a piece of the heading.
+  expect(joined([near], [heading], way)).toEqual([heading]);
+});
+
+it.each(WAYS)('takes no other label of the whole plan for a second reading of a piece: %s', (...way) => {
+  const piece: Print = { text: 'HOTEL', box: [1510, 220, 260, 50] }, below: Print = { text: 'HOTEL', box: [1510, 245, 260, 50] };
+  expect(joined([piece, below], [HEADING, below], way)).toEqual([HEADING, below]);
+  expect(joined([piece], [HEADING, { ...piece, text: 'HOSTEL' }], way)).not.toContainEqual(piece);
+});
+
+it.each(WAYS)('keeps the closer reading of a shop under a heading, though the whole plan sees a smaller word: %s', (...way) => {
+  const heading: Print = { text: 'SHOPPING STREET', box: [650, 200, 1740, 28] }, near: Print = { text: 'HOTEL', box: [650, 200, 70, 21] };
+  expect(joined([near], [heading, { text: 'HOTEL', box: [651, 203, 68, 15] }], way)).toEqual([near, heading]);
+});
+
+it.each(WAYS)('lets one word of the whole plan stand for one word of a tile, the one it agrees with most: %s', (...way) => {
+  const piece: Print = { text: 'HOTEL', box: [1510, 230, 260, 50] }, shop: Print = { text: 'HOTEL', box: [1450, 242, 260, 50] };
+  for (const tile of [[piece, shop], [shop, piece]]) {
+    expect(inOrder(joined(tile, [HEADING, shop], way))).toEqual([HEADING, shop]);
+    // Two words of the whole plan stand for both.
+    expect(inOrder(joined(tile, [HEADING, piece, shop], way))).toEqual([HEADING, piece, shop]);
+  }
+  // A shop that the tile missed is neither lost with the piece nor moved to its place.
+  expect(inOrder(joined([piece], [HEADING, shop], way))).toEqual([HEADING, shop]);
+  expect(inOrder(joined([piece], [HEADING, piece, shop], way))).toEqual([HEADING, piece, shop]);
+});
+
+it.each(WAYS)('pairs as many repeated words as it can, also where one agrees more with the word beside its own: %s', (...way) => {
+  const words = (count: number, y: number) => Array.from({ length: count }, (_, i): Print => ({ text: 'HOTEL', box: [650 + 15 * i, y + 12 * i, 70, 21] }));
+  for (const count of [2, 5]) {
+    // The whole plan sees each word a little higher, so all but the first agree most with the word before their own.
+    const near = words(count, 200), whole: Print[] = [{ text: 'HOTEL', box: [650, 195, 68, 15] }, ...words(count, 192).slice(1)];
+    for (const tile of [near, near.toReversed()]) expect(inOrder(joined(tile, whole, way))).toEqual(near);
+  }
+});
+
+it.each(WAYS)('gives no repeated word to a piece of a heading to make more pairs: %s', (...way) => {
+  const heading: Print = { text: 'SHOPPING STREET', box: [650, 200, 1740, 28] }, over: Print = { text: 'HOTEL', box: [650, 200, 70, 21] }, under: Print = { text: 'HOTEL', box: [665, 212, 70, 21] };
+  const piece: Print = { text: 'HOTEL', box: [1510, 230, 260, 50] }, shop: Print = { text: 'HOTEL', box: [1450, 242, 260, 50] }, missed: Print = { text: 'HOTEL', box: [1400, 262, 260, 50] };
+  for (const turned of [false, true]) {
+    const tile = (...labels: Print[]) => turned ? labels.toReversed() : labels;
+    expect(inOrder(joined(tile(over, under), [heading, { text: 'HOTEL', box: [665, 204, 70, 21] }], way))).toEqual([heading, under]);
+    expect(inOrder(joined(tile(piece, shop), [HEADING, shop, missed], way))).toEqual([HEADING, shop, missed]);
+  }
+});
+
+it.each(WAYS)('lets an earlier line stand for one word of the whole plan, not for another word that touches it: %s', (...way) => {
+  const heading: Print = { text: 'SHOPPING STREET', box: [1160, 196, 930, 38] }, exit: Print = { text: 'EXIT', box: [1293, 231, 40, 10] };
+  const near: Print = { text: 'HOTEL', box: [1250, 200, 70, 30] }, again: Print = { text: 'HOTEL', box: [1250, 203, 70, 34] };
+  for (const tile of [[near, exit], [exit, near]]) {
+    expect(inOrder(joined(tile, [heading, again, exit], way))).toEqual([heading, again, exit]);
+    // The exit does not stand for the shop either where the whole plan misses the exit.
+    expect(inOrder(joined(tile, [heading, again], way))).toEqual([heading, again, exit]);
+  }
+  expect(inOrder(joined([exit], [heading, again, exit], way))).toEqual([heading, again, exit]);
+  // A closer reading still wins over another spelling of the same word, and over that word only.
+  expect(inOrder(joined([again], [{ ...near, text: 'H0TEL' }, exit], way))).toEqual([again, exit]);
 });
 
 const DAMAGED = Buffer.from(BLANK), INTERLACED = Buffer.from(BLANK).fill(1, 28, 29);

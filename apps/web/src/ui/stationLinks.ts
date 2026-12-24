@@ -15,6 +15,8 @@ export function isLandingStation(key: string | null | undefined): key is Landing
  */
 export function landingFor(params: URLSearchParams): LandingStation | null {
   if (crossingRequest(params) || params.get("open") === "search" || params.has("from") || params.has("to")) return null;
+  // An inspector link restores its own camera view.
+  if (params.get("inspect") === "1" && params.has("view")) return null;
   // Stationless world and exterior-look links predate the Ikebukuro home.
   const station = params.get("station") ?? (params.get("open") === "world" || params.has("look") ? "shinjuku" : "ikebukuro");
   if (station === "shinjuku") return "shinjuku";
