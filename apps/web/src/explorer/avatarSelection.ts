@@ -13,11 +13,7 @@ export const SOFT_AVATAR_GLB_URL = import.meta.env.PROD ? "/avatars/gteki-commut
 export function avatarGlbUrl(params: URLSearchParams, pageUrl: string): string | undefined {
   const mode = params.get("avatar");
   if (mode === "soft") return SOFT_AVATAR_GLB_URL;
-  if (mode !== "glb") {
-    // Keep the full silver-grey animation set unless the visitor chooses ginger.
-    return avatarKind(params) === "cat" && params.get("catCoat") === "ginger" && !params.has("catGait")
-      ? GINGER_CAT_GLB_URL : undefined;
-  }
+  if (mode !== "glb") return undefined;
   const path = params.get("avatarUrl") ?? DEFAULT_AVATAR_GLB_URL;
   if (!path || path !== path.trim() || /^[a-z][a-z\d+.-]*:|^\/\/|^[?#]/i.test(path) || /[\\\u0000-\u0020\u007f]/.test(path)) return undefined;
   try {
@@ -45,7 +41,6 @@ export function catGait(params: URLSearchParams): CatGaitChoice | undefined {
 /** #854 scripted cat, picked by gteki-lead on 2026-11-06; a placeholder until the Owner sets breed and coat. */
 export const CAT_AVATAR_GLB_URL = import.meta.env.PROD ? "/avatars/cat.glb.gz" : "/avatars/cat.glb";
 export const CAT_AVATAR_HEIGHT_M = 0.345;
-export const GINGER_CAT_GLB_URL = import.meta.env.PROD ? "/avatars/cat-ginger.glb.gz" : "/avatars/cat-ginger.glb";
 
 /** Cat mode draws nothing until its GLB arrives: the human must never appear there. */
 function emptyRig(): AvatarRig {

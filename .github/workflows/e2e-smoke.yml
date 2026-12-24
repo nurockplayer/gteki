@@ -1,16 +1,19 @@
 name: E2E smoke
 
 on:
-  # Docs-only PRs skip browser jobs via changes; no paths: filter, so checks still report
+  # Which jobs a PR gets is decided in the changes job (tools/ci-scope.mjs); no paths: filter, so checks still report
   # on every PR and cannot leave a future required check pending outside its paths.
+  # "Ready for review" and the full-ci label re-run this workflow through e2e-full-start.yml.
   pull_request:
-  push:
-    branches: [main]
+  # Once a day on main instead of on every push: 04:30 JST, which is 19:30 UTC the day before.
+  schedule:
+    - cron: '30 19 * * *'
   workflow_dispatch:
 
 concurrency:
   group: e2e-smoke-${{ github.ref }}
-  cancel-in-progress: true
+  # A push replaces the run of the older commit. A re-run waits instead: it may belong to the older commit.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
 
 permissions:
   contents: read
@@ -20,36 +23,34 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write  # e2e-full
     outputs:
-      code: ${{ steps.filter.outputs.code }}
-      ikebukuro: ${{ steps.filter.outputs.ikebukuro }}
-      shinjuku: ${{ steps.filter.outputs.shinjuku }}
+      full: ${{ steps.scope.outputs.full }}
+      golden: ${{ steps.scope.outputs.golden }}
+      ikebukuro: ${{ steps.scope.outputs.ikebukuro }}
+      shinjuku: ${{ steps.scope.outputs.shinjuku }}
+      unreadable: ${{ steps.scope.outputs.unreadable }}
     steps:
-      - id: filter
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci-scope.mjs
+          sparse-checkout-cone-mode: false
+      - id: scope
+        run: node tools/ci-scope.mjs scope
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          code=true
-          ikebukuro=true
-          shinjuku=true
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            files=$(gh api --paginate "repos/${GH_REPO}/pulls/${{ github.event.pull_request.number }}/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')
-            if [[ -n "$files" ]] && ! grep -qv '^docs/' <<< "$files"; then
-              code=false
-            elif [[ -n "$files" ]] && ! grep -qv '^stations/ikebukuro/gteki/' <<< "$files"; then
-              shinjuku=false
-            elif [[ -n "$files" ]] && ! grep -qv '^stations/shinjuku/' <<< "$files"; then
-              ikebukuro=false
-            fi
-          fi
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "ikebukuro=$ikebukuro" >> "$GITHUB_OUTPUT"
-          echo "shinjuku=$shinjuku" >> "$GITHUB_OUTPUT"
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
   e2e-smoke:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.full == 'true'
     name: e2e-smoke (${{ matrix.group }})
     runs-on: ubuntu-latest
     # 2026-11-22 JST: formerly 45–76 min serially; cold open now runs per project (#1440).
@@ -66,7 +67,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '24.24.0'
           cache: pnpm
           cache-dependency-path: |
             pnpm-lock.yaml
@@ -210,7 +211,7 @@ jobs:
 
   golden-cameras:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.golden == 'true'
     name: golden-cameras (${{ matrix.station }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -228,7 +229,7 @@ jobs:
       - if: env.RUN_STATION == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '24.24.0'
           cache: pnpm
           cache-dependency-path: |
             pnpm-lock.yaml
@@ -319,7 +320,7 @@ jobs:
 
   journey:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.full == 'true'
     name: journey (shinjuku) (${{ matrix.project }}${{ matrix.mode == 'next' && ', next' || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 50  # 2026-11-17: was 38; see Run journey
@@ -338,7 +339,7 @@ jobs:
       - if: env.RUN_STATION == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '24.24.0'
           cache: pnpm
           cache-dependency-path: |
             pnpm-lock.yaml
@@ -397,7 +398,7 @@ jobs:
   # WebKit replay guard for the stale stairwell recipes in #1012 / #1028.
   e2e-smoke-webkit:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.full == 'true'
     name: e2e-smoke-webkit
     runs-on: ubuntu-latest
     timeout-minutes: 8  # measured 1m39s
@@ -410,7 +411,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '24.24.0'
           cache: pnpm
           cache-dependency-path: |
             pnpm-lock.yaml
@@ -437,3 +438,30 @@ jobs:
             tests/e2e/artifacts/test-results
           retention-days: 7
           if-no-files-found: ignore
+
+  # Says on every PR whether the full set this commit needs has passed: the commit status `e2e-full`. A status can be
+  # replaced, so a draft's "pending" turns green later. A fork's token cannot write one; there this job is `e2e-full`.
+  report:
+    needs: [changes, e2e-smoke, golden-cameras, journey, e2e-smoke-webkit]
+    # Not after the whole run is cancelled: the status then stays pending, and a re-run need not wait for this job to
+    # get a runner. A fork's job must still fail there, because a skipped one would count as passed.
+    if: github.event_name == 'pull_request' && (!cancelled() || github.event.pull_request.head.repo.full_name != github.repository)
+    name: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'report e2e-full' || 'e2e-full' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write  # e2e-full
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci-scope.mjs
+          sparse-checkout-cone-mode: false
+      - run: node tools/ci-scope.mjs report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NEEDS: ${{ toJSON(needs) }}

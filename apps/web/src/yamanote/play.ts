@@ -1,7 +1,7 @@
 import "./play.css";
 import { crossingHref } from "../ui/stationCrossing.ts";
 import stage from "./stage.html?raw";
-import { CAT_MODEL_CREDIT, GINGER_CAT_MODEL_CREDIT } from "../credits.ts";
+import { CAT_MODEL_CREDIT } from "../credits.ts";
 import { initialLang, strings } from "../i18n.ts";
 import { createFilm, platformSun } from "./grade.ts";
 import * as T from "three";
@@ -69,7 +69,7 @@ import {
 import { boardingZ } from "../../../../stations/shared/yamanote/train.ts";
 import { type Platform } from "../../../../stations/shared/yamanote/kit.ts";
 import { loadGlbAvatar } from "../explorer/avatarGlb.ts";
-import { CAT_AVATAR_GLB_URL, CAT_AVATAR_HEIGHT_M, GINGER_CAT_GLB_URL } from "../explorer/avatarSelection.ts";
+import { CAT_AVATAR_GLB_URL, CAT_AVATAR_HEIGHT_M } from "../explorer/avatarSelection.ts";
 import { contactShadow } from "../explorer/contactShadow.ts";
 import { fetchGlb } from "../explorer/fetchGlb.ts";
 import { variants } from "../../../../tools/blender/character/commuter-variants.provenance.json";
@@ -465,8 +465,7 @@ const from = day ? "jr-central-gate-1" : "poi:gate:1";
 const to = day ? face.id : "poi:platform:oedo";
 link("route").href = exploreUrl({ from, to, open: "search" });
 
-const ginger = params.get("catCoat") === "ginger" && !params.has("catGait");
-const credit = ginger ? GINGER_CAT_MODEL_CREDIT : CAT_MODEL_CREDIT;
+const credit = CAT_MODEL_CREDIT;
 el("credits").querySelector("summary")!.textContent = t(
   "模型與動作來源",
   "モデル・モーションの出典",
@@ -475,9 +474,7 @@ el("credits").querySelector("summary")!.textContent = t(
 el("attribution").textContent = credit.attribution;
 el("motion").textContent =
   language === "zh"
-    ? ginger
-      ? "將 Sphynx Cat 動作適配至橘貓骨架，調整朝向，並取理毛動作的起始姿勢作為坐姿。"
-      : "由 GTEki 貢獻者移除鬍鬚和貼圖、精簡網格、改用藍灰色頂點色，重建骨架並重新命名，新增耳骨、調整權重及製作動作。"
+    ? "由 GTEki 貢獻者移除鬍鬚和貼圖、精簡網格、改用藍灰色頂點色，重建骨架並重新命名，新增耳骨、調整權重及製作動作。"
     : credit.modification[language]!;
 for (const { label, href } of [credit.source, credit.author, credit.license]) {
   if (!href) continue;
@@ -670,7 +667,7 @@ async function play() {
     inside.hall.add(contact);
   }
   const quality = low ? "low" : "high";
-  const cat = await loadGlbAvatar(ginger ? GINGER_CAT_GLB_URL : CAT_AVATAR_GLB_URL, {
+  const cat = await loadGlbAvatar(CAT_AVATAR_GLB_URL, {
     quality,
     cat: true,
     previewNext: true,

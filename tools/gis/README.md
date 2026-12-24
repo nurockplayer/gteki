@@ -355,6 +355,225 @@ or LOD2, not a tenant, door, storey or connection to the station. The digest pro
 `credit`, `source`, `license` and `member` are copied as declared. The tool only checks that the
 two links use HTTPS, so check the rights yourself. Nothing here is added to a public station or route.
 
+### Floor plan symbols
+
+`floor-landmarks` finds the symbols of a floor plan that look like samples you boxed in its legend. It
+runs before the registration below, offline, on one private PNG. A candidate is a place on the image and
+the kind it resembles, never a position in the station. Symbols are often drawn beside what they stand
+for, or point at something else, so the tool names no equipment, entrance, store, fare boundary or route.
+
+To box the samples of your own plan and download its `samples.json`, open the offline input page [floor-landmarks-samples.html](floor-landmarks-samples.html) in a browser.
+
+This example draws its own plan, with two samples in a legend at the top and three symbols below:
+
+```sh
+mkdir -p /tmp/floor-example
+pnpm --dir tools/gis exec node --input-type=module - <<'EOF'
+import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { PNG } from 'pngjs';
+const plan = new PNG({ width: 400, height: 240 });
+const dot = (x, y, grey) => plan.data.set([grey, grey, grey, 255], 4 * (y * 400 + x));
+for (let y = 0; y < 240; y++) for (let x = 0; x < 400; x++) dot(x, y, 225);
+const ink = {
+  stairs: (u, v) => v > 1 - Math.floor(u * 5 + 1) / 5,
+  lift: (u, v) => Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) > 0.4 || Math.hypot(u - 0.5, v - 0.5) < 0.2,
+};
+const draw = (kind, left, top, size) => {
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const [u, v] = [x, y].map(at => ((at + 0.5) / size - 0.125) / 0.75);
+    dot(left + x, top + y, u > 0 && u < 1 && v > 0 && v < 1 && ink[kind](u, v) ? 40 : 250);
+  }
+};
+draw('stairs', 10, 10, 32); draw('lift', 52, 10, 32);
+draw('stairs', 71, 95, 32); draw('lift', 203, 120, 24); draw('stairs', 310, 173, 40);
+const image = PNG.sync.write(plan);
+writeFileSync('/tmp/floor-example/floor.png', image);
+writeFileSync('/tmp/floor-example/samples.json', JSON.stringify({
+  floorId: 'example-metro:B1',
+  plan: {
+    file: 'floor.png', sha256: createHash('sha256').update(image).digest('hex'), width: 400, height: 240,
+    source: 'Synthetic drawing', credit: 'Example Metro', license: 'Own work', usage: 'geometry',
+  },
+  samples: [{ kind: 'stairs', box: [10, 10, 32, 32] }, { kind: 'lift', box: [52, 10, 32, 32] }],
+  exclude: [[0, 0, 100, 52]],
+  scales: [0.75, 1, 1.25],
+}, null, 2));
+EOF
+pnpm --dir tools/gis gis floor-landmarks /tmp/floor-example/samples.json
+```
+
+The summary counts three `candidates`, none of them `ambiguous`. `output` is a new private directory under
+`$GTEKI_GIS_STORE/out/floor-landmarks/`. The first entry in its `candidates.json` is:
+
+```json
+{
+  "id": "at-71-95-32x32", "kind": "stairs", "box": [71, 95, 32, 32], "pixel": [87, 111],
+  "score": 0.9998, "status": "candidate", "alternative": null
+}
+```
+
+- `floorId` and `plan` follow the rules of the registration below: one operator and floor, matching
+  digest and size, and `usage` `"geometry"`. The PNG can have up to 40 megapixels and must not be
+  interlaced. Transparent parts count as white paper. Any field not shown here stops the run.
+- `box` is `[left, top, width, height]` in whole pixels of the original image, with y down.
+- `samples` holds 1 to 100 boxes. Draw each around one clean symbol with a margin of two or three plain
+  pixels, without lettering or a neighbour. Stay on the tile of the symbol if it has one, up to its edge:
+  what lies beyond differs across the plan, and a box that includes it misses many symbols. `kind` is your
+  own name. Repeat a kind if the plan draws it in several ways. A flat box, or one that a scale shrinks
+  below 8 pixels, is refused. So is one of more than 4 million pixels after scaling, and a run whose
+  samples have more than 24 million together at all scales.
+- `exclude` holds the rest of the legend. No candidate touches a sample or an excluded box, so keep these
+  boxes clear of real symbols.
+- `scales` holds 1 to 20 sizes relative to the samples, from 0.1 to 10. List every size that the plan
+  uses, or steps of a tenth if you are unsure. In synthetic tests most symbols were still found 6% away
+  from a scale, but many were missed at 9%. A hit has the size of its best scale.
+- `pixel` is the centre of the box. `score` compares brightness patterns, as a whole and in the worst
+  ninth of the box. It runs from 0 to 1 and is a similarity, **not a probability**. Hits below 0.8 are left out.
+- `ambiguous` means that other kinds scored within 0.05 at the same symbol. `alternatives` lists each of
+  them once with its best score, best first, and equal scores in the order of `samples`. `alternative`
+  repeats the first one. Treat none of the kinds as settled. Two samples that differ only in colour, not in
+  brightness, always end up here. So do stripes one pixel wide in different directions, which look like an
+  even grey. Only `ambiguous` candidates have `alternatives`. Older reports lack it and name no more than two
+  kinds. The review page opens them too, but run the search again to see every kind.
+
+  ```json
+  "status": "ambiguous", "alternative": { "kind": "ticket gate", "score": 0.9998 },
+  "alternatives": [{ "kind": "ticket gate", "score": 0.9998 }, { "kind": "fare gate", "score": 0.9741 }]
+  ```
+
+The search does not turn or mirror a sample. It can miss symbols that are turned, partly covered or very
+small, and it can find other drawings that look alike. An empty list means only that nothing passed the
+limits. A search that needs too much work stops with an error, without a partial result. Samples such as
+stripes need more comparisons in its first, coarse step, because they are also searched between the cells of
+the reduced plan. For a 48-pixel crossing with stripes of four pixels there are sixteen times as many.
+
+Inspect the candidates on the plan with the offline review page [floor-landmarks-review.html](floor-landmarks-review.html).
+To register the floor afterwards:
+
+1. Choose candidates whose symbol marks a place you can identify beyond doubt. Drop the others.
+2. Read the pixel of the real feature, such as the corner of the stairs, off the drawing. The centre of a
+   symbol is where it was printed, not where the feature is.
+3. Measure `[east, north]` of that feature separately, in the model or on site, and decide yourself which
+   landmarks are `fit` and which are an independent `check`. This tool never fills in either.
+4. Copy the array of confirmed landmarks from the page into `landmarks` of the `floor-register`
+   manifest for the same floor and the same PNG. Start a new array for every floor.
+
+Each landmark from the page says where it was confirmed (synthetic values):
+
+```json
+{
+  "id": "at-71-95-32x32", "pixel": [72, 126], "en": [-36.25, 18], "role": "fit",
+  "binding": { "floorId": "example-metro:B1", "planSha256": "<64 lowercase hex digits>" }
+}
+```
+
+`binding` holds the `floorId` of `candidates.json`, unchanged, and the SHA-256 of the PNG you opened.
+Copy whole landmarks and leave it as it is. Plans of two floors often have the same size, and
+landmarks pasted from the other floor still agree with each other, so their residuals would not
+show the mistake.
+
+### Floor plan text
+
+`floor-ocr` reads the Japanese and English text of one private floor plan: shop names, gates, exits and
+any other lettering. It works offline with Apple Vision, the text recognition of macOS, so the plan never
+leaves the Mac and no model is downloaded. A line is lettering on the image. It is not the position of a
+shop, gate or exit, and the tool never turns one into a station coordinate, door, route or store assignment.
+
+It needs macOS 13 or later with Japanese and English recognition, and the Xcode command line tools
+(`xcode-select --install`) for `/usr/bin/swift`. On any other host it stops with an error and writes nothing.
+
+This example draws its own plan, with letters built from bars, and a listing with one shop:
+
+```sh
+mkdir -p /tmp/floor-ocr-example
+pnpm --dir tools/gis exec node --input-type=module - <<'EOF'
+import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { PNG } from 'pngjs';
+const plan = new PNG({ width: 900, height: 600 });
+const bar = (left, top, width, height, grey) => {
+  for (let y = top; y < top + height; y++) for (let x = left; x < left + width; x++) plan.data.set([grey, grey, grey, 255], 4 * (y * 900 + x));
+};
+bar(0, 0, 900, 600, 245);
+const letters = {
+  出: [[27, 0, 6, 58], [8, 7, 6, 22], [46, 7, 6, 22], [8, 23, 44, 6], [4, 35, 6, 25], [50, 35, 6, 25], [4, 54, 52, 6]],
+  口: [[6, 6, 7, 54], [47, 6, 7, 54], [6, 6, 48, 6], [6, 50, 48, 6]],
+  H: [[3, 0, 7, 50], [28, 0, 7, 50], [3, 22, 32, 7]], O: [[3, 0, 7, 50], [28, 0, 7, 50], [3, 0, 32, 7], [3, 43, 32, 7]],
+  T: [[0, 0, 35, 7], [14, 0, 7, 50]], E: [[3, 0, 7, 50], [3, 0, 27, 7], [3, 22, 25, 7], [3, 43, 27, 7]], L: [[3, 0, 7, 50], [3, 43, 27, 7]],
+};
+const write = (text, left, top, step) => [...text].forEach((letter, i) => letters[letter].forEach(([x, y, w, h]) => bar(left + i * step + x, top + y, w, h, 40)));
+write('出口', 120, 90, 66); write('HOTEL', 500, 400, 43);
+const sha256 = data => createHash('sha256').update(data).digest('hex');
+const scope = { station: 'Example', store: 'Example Arcade', buildingId: null, floor_label: 'B1' };
+const image = PNG.sync.write(plan), listing = JSON.stringify({
+  navigation_use: 'NOT_FOR_ROUTING', notice: 'Synthetic listing', stores: [{ ...scope, records: 1 }],
+  records: [{ ...scope, name_ja: 'ホテル見本', latin_names: ['Hotel'], categories: [], sources: [] }],
+});
+writeFileSync('/tmp/floor-ocr-example/floor.png', image);
+writeFileSync('/tmp/floor-ocr-example/directory.json', listing);
+writeFileSync('/tmp/floor-ocr-example/ocr.json', JSON.stringify({
+  floorId: 'example-metro:B1',
+  plan: {
+    file: 'floor.png', sha256: sha256(image), width: 900, height: 600,
+    source: 'Synthetic drawing', credit: 'Example Metro', license: 'Own work', usage: 'geometry',
+  },
+  directory: { file: 'directory.json', sha256: sha256(listing), ...scope },
+}, null, 2));
+EOF
+pnpm --dir tools/gis gis floor-ocr /tmp/floor-ocr-example/ocr.json
+```
+
+The first run can take a minute while macOS prepares its model. The summary counts two `lines`, one of them
+`suggested`. `output` is a new private directory under `$GTEKI_GIS_STORE/out/floor-ocr/`. The second line in
+its `ocr-report.json` is:
+
+```json
+{
+  "id": "line-2", "text": "HOTEL", "box": [501, 399, 208, 52], "confidence": 1, "status": "suggested",
+  "matches": [{ "recordIndex": 0, "name_ja": "ホテル見本", "matchedName": "Hotel" }]
+}
+```
+
+Write one manifest per floor and keep it outside Git, next to its files. Pass its absolute path.
+
+- `floorId` and `plan` follow the rules of the [registration](#floor-plan-registration) below, with
+  `usage` `"geometry"`. Paths are relative to the manifest or absolute. The PNG can have up to 40
+  megapixels and must not be interlaced. Transparent parts count as white paper. An orientation note in
+  the file is ignored, so save the image upright.
+- `directory` is optional. Without it every line is plain `text`. `file` is a `directory.json` from
+  `tools/depato/station-directory.mjs`, and `station`, `store`, `buildingId` and `floor_label` must repeat
+  one scope of its records letter for letter. `null` for `buildingId` means the records without a building,
+  not all of them. You declare that this scope is the floor in `floorId`. The tool cannot check that.
+- Wrong digests, sizes, scopes or any field not shown here stop the run before the text is read.
+
+The report repeats the declarations without local paths, names the engine and lists the lines from the top:
+
+- `text` is what the engine read, unchanged, including its mistakes. `box` is `[left, top, width, height]`
+  in whole pixels of the original image, with y down. It can be some pixels wider than the letters.
+- `confidence` runs from 0 to 1. Vision uses a few coarse steps, and it can be sure of a wrong letter.
+- `status` is `suggested` if exactly one record of the scope has the name, `ambiguous` if several do, and
+  `text` otherwise. `matches` lists all of them, with `recordIndex` counting from 0 in `records`.
+- A name matches only as the whole line, in Japanese or as a Latin alias. Width, case and spaces do not
+  matter. One wrong letter or an added word such as 本店 leaves the line as `text`, on purpose.
+
+Check every line against the plan. These limits showed in tests with synthetic plans:
+
+- Letters should be at least 12 pixels high, better 20. Of 30 names each, 1 was misread at 12 to 14 pixels
+  and 4 at 9 to 11.
+- A plan of more than 2000 pixels on a side is read in overlapping regions and once as a whole. A line of
+  small text that is longer than about 350 pixels may only be read from the whole plan, which is less sharp.
+- Every printed row is its own line. A name that wraps onto two rows matches nothing.
+- Lines turned by 15, 45 or 90 degrees were read, with an upright box around them. Upside-down text was
+  missed. Vertical Japanese came out as single letters, some of them wrong.
+- A frame or symbol close to the text can be read as a bracket or letter, which prevents a match.
+- No scan was measured. Expect noise, blur, skew and compression to cost letters.
+- An empty list only means that nothing was read.
+
+Inspect and correct the lines on the original plan with the offline review page [floor-ocr-review.html](floor-ocr-review.html).
+A corrected line still names lettering, not a place. To place features on the station model, measure landmarks
+separately and use the registration below.
+
 ### Floor plan registration
 
 `floor-register` fits the plan image of one floor to the frame of one finished `station-build`
@@ -387,7 +606,13 @@ synthetic:
 
 - `stationId` and `stationSha256` are `id` and `model.sha256` in the `report.json` of the station.
 - `floorId` names one floor of one operator, because two operators can print the same label. Write
-  one manifest per floor. Any field not shown here stops the run, such as a floor on a landmark.
+  one manifest per floor. Any field not described here stops the run, such as a floor on a landmark.
+- `binding` on a landmark is optional. The [landmark review page](floor-landmarks-review.html) writes
+  it, and a landmark you match by hand needs none. If it is there, it must hold `floorId` and
+  `planSha256`, exactly as in `floorId` and `plan.sha256` of this manifest. One landmark of another
+  floor or plan stops the run, also if it is a `check`. To fix it, confirm the landmark again on the
+  right plan; do not edit or remove the binding. You can mix landmarks with and without one, but
+  nothing tells you when one without a binding belongs to another floor.
 - `plan.file` is a PNG, relative to the manifest or absolute. Its digest, width and height must
   match the file. The tool never rescales it.
 - `source`, `license` and `credit` are your own words and can name local evidence instead of a link.
@@ -430,8 +655,8 @@ from east to the right-hand side of the plan.
   is 1 m, or less for close landmarks: a tenth of the RMS distance of the fit landmarks from their centre.
 - `rejected` exits with 1. The file keeps the transform, residuals and `reasons` but has no
   `features`. A plan that fits its mirror image nearly as well is also rejected.
-- Wrong digests or sizes, positions outside the plan, reused places and landmarks on one line stop
-  the run before it writes anything.
+- Wrong digests or sizes, landmarks bound to another floor or plan, positions outside the plan, reused
+  places and landmarks on one line stop the run before it writes anything.
 - `extrapolated` marks a feature that reaches outside the convex hull of the fit landmarks, where
   nothing limits its error. Add landmarks around it before you use it.
 
@@ -458,7 +683,7 @@ pnpm --dir tools/gis exec tsx src/validate.ts
 
 It records frozen install, typecheck, synthetic tests, optional real tests and offline verification in `docs/gis/validation.json`, with full logs in the store. Offline verification preserves original HTTP acquisition timestamps and writes a separate latest offline-check receipt.
 
-The package has its own `pnpm-workspace.yaml`, `package.json` and lockfile. No root package files are needed. There are no project lifecycle install scripts; the sole permitted dependency build is esbuild, used by tsx/Vitest. Exact versions are pinned. Runtime libraries are saxes (streaming XML with DTD rejection), yauzl (bounded ZIP reads), proj4 (explicit horizontal projection), earcut (polygons and holes), gltf-transform/core (GLB writing/readback), csv-parse (CSV syntax) and yaml (auditable source manifest). Node built-ins handle HTTP, hashes, CLI arguments, encoding and files. No Python dependencies or external archive executables are used. Optional real codebook tests require Poppler's `pdftotext` on `PATH` (or its path in `GTEKI_GIS_PDFTOTEXT`), invoked locally with `-raw`; no PDF content is fetched by the tests.
+The package has its own `pnpm-workspace.yaml`, `package.json` and lockfile. No root package files are needed. There are no project lifecycle install scripts; the sole permitted dependency build is esbuild, used by tsx/Vitest. Exact versions are pinned. Runtime libraries are saxes (streaming XML with DTD rejection), yauzl (bounded ZIP reads), proj4 (explicit horizontal projection), earcut (polygons and holes), gltf-transform/core (GLB writing/readback), csv-parse (CSV syntax), pngjs (PNG decoding with checksums) and yaml (auditable source manifest). Node built-ins handle HTTP, hashes, CLI arguments, encoding and files. No Python dependencies or external archive executables are used. Optional real codebook tests require Poppler's `pdftotext` on `PATH` (or its path in `GTEKI_GIS_PDFTOTEXT`), invoked locally with `-raw`; no PDF content is fetched by the tests.
 
 Default geometry/network tests use hand-written, clearly marked SYNTHETIC fixtures. The separate GSI control fixture records the two official calculator responses supplied by the lead; tests never fetch them. The optional real suite verifies every stored acquisition against its recorded SHA-256, checks each transcribed label against normalized PDF text, checks deterministic inventory bytes twice, and writes a bounded conversion to the external store. Without the complete source store, that suite is explicitly skipped.
 
