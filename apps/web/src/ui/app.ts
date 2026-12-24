@@ -3375,7 +3375,8 @@ export class App {
     const walk = el("button", undefined, t.walk);
     walk.addEventListener("click", () => {
       const first = this.s.polyline[0];
-      if (first) this.explorer.walkFrom(first, spawnHeading(this.s.loaded?.bundle ?? null, this.s.origin, this.s.polyline));
+      if (first && this.explorer.walkFrom(first, spawnHeading(this.s.loaded?.bundle ?? null, this.s.origin, this.s.polyline)))
+        this.panelFold.fold(); // The route sheet leaves the walk view with the panel (styles.css).
     });
     const overview = el("button", "ghost", t.overview);
     overview.addEventListener("click", () => this.explorer.focusPoints(this.s.polyline));
