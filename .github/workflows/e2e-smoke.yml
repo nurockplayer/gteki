@@ -32,6 +32,7 @@ jobs:
       golden: ${{ steps.scope.outputs.golden }}
       ikebukuro: ${{ steps.scope.outputs.ikebukuro }}
       shinjuku: ${{ steps.scope.outputs.shinjuku }}
+      storeAtlas: ${{ steps.scope.outputs.storeAtlas }}
       unreadable: ${{ steps.scope.outputs.unreadable }}
     steps:
       - uses: actions/checkout@v4
@@ -127,6 +128,15 @@ jobs:
         env:
           GTEKI_ROOT: ${{ github.workspace }}
         run: pnpm exec playwright test specs/34-yamanote-14-guide.spec.ts --project=desktop-chromium --project=phone-chromium --trace=off
+
+      # Daily and manual runs, and PRs that change the store directory or this spec (#2383).
+      - name: Store floors (phone)
+        if: matrix.group == 'walk-hud' && needs.changes.outputs.storeAtlas == 'true'
+        timeout-minutes: 12  # 2.5 min for 4 cases in a local container
+        working-directory: tests/e2e
+        env:
+          GTEKI_ROOT: ${{ github.workspace }}
+        run: pnpm exec playwright test specs/35-store-atlas.spec.ts --project=phone-chromium --trace=off
 
       - name: Boot card (desktop + phone)
         if: matrix.group == 'boot-card'
