@@ -437,6 +437,9 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   // Only clear the B1 band below the street, beyond the clipped store plate.
   const annex = volume(13,30,179.9,228,27.6,31.15);
   const entrance = volume(13,17,60,72,27.6,30.8);
+  // The lower steps of the surveyed flight to s38_w (stair024) stand in this box. Open the wall, not the stair (#2364).
+  const entranceKeeps = entrance.rejectsMesh!;
+  entrance.rejectsMesh = mesh => mesh.userData.gteki_role === "stairs_ramps" || entranceKeeps(mesh);
   const streetDoors=layout.input.entrances.filter(e=>ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!.inOut==="outside").map(e=>{
     const outside=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!,p=ctx.enuToRenderer({...outside.position,z:outside.position.z!});
     const front=Math.abs(e.point[1]-layout.bounds.front)<0.1,y=layout.height(e.level);
