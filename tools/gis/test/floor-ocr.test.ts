@@ -241,6 +241,38 @@ it('prefers the closer reading and keeps what only the whole plan shows', async 
   ]);
 });
 
+/** A plan of two tiles and the whole. The engine reads exactly these labels, in pixels of the plan, in each region in turn. */
+const strip = (labels: Print[][], [wide, high] = [3600, 900]) => lines(async (_, regions) => ({
+  engine: ENGINE,
+  regions: regions.map(([left, top, width, height], i) => labels[i].map(({ text, box: [x, y, w, h] }): Seen =>
+    ({ text, confidence: 1, box: [(x - left) / width, 1 - (y + h - top) / height, w / width, h / height] }))),
+}), {
+  image: PNG.sync.write(sheet(wide, high)), edit: m => { Object.assign(m.plan, { width: wide, height: high }); },
+  list: l => { l.records[2].latin_names = ['Hotel']; },
+});
+const HEADING: Print = { text: 'H0TEL SHOPPING STREET', box: [1510, 220, 1110, 50] };
+
+it.each<[string, (box: Box) => Box, [number, number]]>([
+  ['across', box => box, [3600, 900]], ['down', ([x, y, w, h]) => [y, x, h, w], [900, 3600]],
+])('drops the piece of a line %s the plan that the whole plan spells otherwise, not the shop of that name beside it', async (_, turn, size) => {
+  const [heading, piece, shop] = [HEADING, { text: 'HOTEL', box: [1510, 220, 260, 50] as Box }, { text: 'HOTEL', box: [1510, 340, 260, 50] as Box }]
+    .map(({ text, box }) => ({ text, box: turn(box) }));
+  const found = await strip([[piece, shop], [], [heading, shop]], size);
+  expect(printed(found)).toEqual([heading, shop]);
+  expect(found.map(({ status }) => status)).toEqual(['text', 'suggested']);
+});
+
+it('keeps separate labels around such a line', async () => {
+  const before: Print = { text: 'HOTEL', box: [1230, 220, 260, 50] }, after: Print = { text: 'HOTEL', box: [2630, 220, 260, 50] };
+  const small: Print = { text: 'EXIT', box: [1800, 232, 100, 26] }, below: Print = { text: 'HOTEL', box: [1510, 245, 260, 50] };
+  expect(printed(await strip([[before, small, below], [after], [HEADING]]))).toEqual(inOrder([before, small, below, after, HEADING]));
+});
+
+it('keeps the closer reading of a whole label that the whole plan sees a little nearer to the cut', async () => {
+  const label: Print = { text: 'HOTEL', box: [1680, 220, 260, 50] };
+  expect(printed(await strip([[label], [], [{ text: 'H0TEL', box: [1680, 220, 275, 50] }]]))).toContainEqual(label);
+});
+
 const DAMAGED = Buffer.from(BLANK), INTERLACED = Buffer.from(BLANK).fill(1, 28, 29);
 DAMAGED[BLANK.indexOf('IDAT') + 40] ^= 1;
 it.each(Object.entries<[input: Parameters<typeof save>[0], reason: RegExp]>({
