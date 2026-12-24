@@ -655,17 +655,16 @@ for (const name in files) {
     input.value = "";
   });
   input.addEventListener("drop", hold);
-  input.addEventListener("cancel", () => {
-    if (last) input.files = last.files;
-    if (session) session.released = false;
-  });
+  input.addEventListener("cancel", () => { if (last) input.files = last.files; });
   input.addEventListener("change", () => name === "truth" ? reopen(input.files[0]) : load(name, input.files[0]));
 }
 
+// The permission lasts for this one click, which opens the file dialog. Whatever comes of that choice, the next one asks again.
 $("discard").addEventListener("click", () => {
-  session.released = true;
   $("held").hidden = true;
+  session.released = true;
   held.click();
+  session.released = false;
 });
 addEventListener("beforeunload", (event) => { if (session?.unsaved()) event.preventDefault(); });
 addEventListener("resize", () => session?.refit());
@@ -745,7 +744,6 @@ function begin({ manifest, plan, directory, shops }) {
 
   /** Any edit. A confirmation covers one state only, so it is withdrawn. */
   function touched() {
-    api.released = false;
     $("held").hidden = true;
     if (delivered) for (const id of ["draft-saved", "final-saved"]) $(id).textContent = "下載之後又有變更，先前下載的檔案已經過時。";
     withdraw();
@@ -1122,7 +1120,7 @@ function begin({ manifest, plan, directory, shops }) {
 
   const api = {
     manifest, plan, directory, shops,
-    released: false, // whether a person agreed to drop work that was not downloaded
+    released: false, // true only during the click that a person allowed to drop work that was not downloaded
     unsaved: () => changed || dirty() || areaPending(),
     withdraw,
     refit: () => { if (fitted) magnify(0); },
