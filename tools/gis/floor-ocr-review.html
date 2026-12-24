@@ -122,6 +122,7 @@ figcaption > * { display: inline-flex; align-items: center; gap: .5rem; min-heig
 .raw { white-space: pre-wrap; unicode-bidi: isolate }
 #entry { display: grid; gap: .75rem }
 .choice { display: flex; align-items: center; gap: .625rem; min-height: 2.75rem; padding: .375rem 0; font-weight: 400; cursor: pointer }
+.choice:has(:disabled) { color: var(--quiet); cursor: not-allowed }
 #note:empty { display: none }
 
 .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .75rem; font-size: .875rem }
@@ -640,8 +641,10 @@ $("release").addEventListener("click", () => {
 
 // ---- One line and what a person decided about it ----
 
-/** The chosen shop, or null for general text and while nothing is chosen. */
-const matchOf = ({ line, entry }) => line.matches.find(({ recordIndex }) => recordIndex === entry.choice) ?? null;
+/** Whether the whole current text is still this name. A match found for other text says nothing about it. */
+const isNamed = ({ entry }, name) => fold(name) === fold(entry.text);
+/** The chosen shop, or null for general text, while nothing is chosen and when the text is not its name. */
+const matchOf = (item) => item.line.matches.find(({ recordIndex, matchedName }) => recordIndex === item.entry.choice && isNamed(item, matchedName)) ?? null;
 const modeOf = ({ line, entry }) => entry.state === "open" ? line.status : entry.state;
 const isLow = ({ line }) => line.confidence <= LOW;
 function stateOf(item) {
@@ -746,7 +749,7 @@ function drawDetail() {
       html("p", { class: "quiet" }, line.matches.length > 1 ? "名錄裡有多筆同名紀錄。看不出是哪一筆，就只當一般文字。" : "名錄裡有同名紀錄，但同名不代表就是那家店。"),
       ...line.matches.map(({ recordIndex, name_ja, matchedName }) => choice(recordIndex, html("span", { lang: "ja" }, name_ja),
         html("small", {}, `相符的名稱：${matchedName}。名錄紀錄索引 ${recordIndex}`),
-        html("small", { class: "alert", "data-name": matchedName, hidden: "" }, "核對後的文字已經和這個名稱不同"))),
+        html("small", { class: "alert", "data-name": matchedName, hidden: "" }, "和核對後的文字不同，不能選。把文字改回和這個名稱相同，才能再選"))),
       choice("none", "只當一般文字", html("small", {}, "不對應任何店名"))));
   } else entryForm.append(html("p", { class: "quiet" }, "沒有店名建議，確認後以一般文字輸出。"));
 
@@ -769,9 +772,12 @@ function drawDetail() {
   compare();
 }
 
-/** Points out names that the corrected text no longer equals. */
+/** Offers only the names that the corrected text still equals, and says so at the others. */
 function compare() {
-  for (const warning of $("detail").querySelectorAll("[data-name]")) warning.hidden = fold(warning.dataset.name) === fold(session.item.entry.text);
+  for (const warning of $("detail").querySelectorAll("[data-name]")) {
+    warning.hidden = isNamed(session.item, warning.dataset.name);
+    warning.closest("label").querySelector("input").disabled = !warning.hidden;
+  }
 }
 
 /** Everything that depends on all lines. A consent to export covers one state only, so any change withdraws it. */
@@ -833,14 +839,14 @@ function settle(state) {
   $("detail").querySelector(":scope > .actions button").focus({ preventScroll: true });
 }
 
-/** Corrected text drops a shop chosen for the text before. The name can be chosen again, but only by a person. */
+/** Corrected text drops a shop chosen for the text before. While the text equals the name, a person can choose it again. */
 function edit(text) {
   const { item } = session, dropped = matchOf(item);
   if (text === item.entry.text) return;
   change(item, dropped ? { text, choice: null } : { text }, true);
   if (dropped) {
     for (const radio of $("entry").querySelectorAll("[name=choice]")) radio.checked = false;
-    $("note").textContent = `文字改了，已取消原本選的店名「${dropped.name_ja}」。請重新選擇。`;
+    $("note").textContent = `文字改了，已取消原本選的店名「${dropped.name_ja}」。文字和店名相同時才能重新選擇，否則請選「只當一般文字」。`;
   }
   compare();
 }
@@ -849,10 +855,10 @@ const actions = {
   confirm() {
     const { item } = session, { line, entry } = item;
     const [field, reason] = !entry.text.trim() ? ["text", "核對後的文字是空白。不要這一行就按「排除這一行」。"]
-      : line.matches.length && entry.choice === null ? ["choice", "請選一個店名，或選「只當一般文字」。"] : [];
+      : line.matches.length && entry.choice !== "none" && !matchOf(item) ? ["choice", "請選一個店名，或選「只當一般文字」。店名要和核對後的文字相同才能選。"] : [];
     if (!field) return settle("confirmed");
     $("note").textContent = reason;
-    $("entry").querySelector(`[name="${field}"]`).focus();
+    $("entry").querySelector(`[name="${field}"]:enabled`).focus();
   },
   exclude: () => settle("excluded"),
   reopen: () => settle("open"),
