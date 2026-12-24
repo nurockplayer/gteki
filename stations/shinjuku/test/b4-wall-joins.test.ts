@@ -37,7 +37,7 @@ beforeAll(async () => {
     if (/^(astra-.*-wall|mat\.wall)$/.test(([o.material].flat()[0] as THREE.Material).name)) meshes.push(o);
   });
   prepareRayTrees(meshes);
-}, 120_000);
+}, 180_000);
 afterAll(() => { undress?.(); scene?.dispose(); });
 
 type Hit = { at: THREE.Vector3; mesh: THREE.Mesh; level: string; h: number; distance: number; along: number; gradient: number };

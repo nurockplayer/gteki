@@ -38,7 +38,8 @@ describe("#49 render-only escalator enclosure", () => {
     const targets: THREE.Object3D[] = [probes.sides, probes.soffits];
     scene.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) targets.push(o); });
     prepareRayTrees(targets);
-  }, 60_000);
+  // Background-priority host runs build the scene about eight times slower (~50 s, 2026-12-24 JST).
+  }, 180_000);
   afterAll(() => {
     doubleSide.dispose();
     scene?.dispose();
