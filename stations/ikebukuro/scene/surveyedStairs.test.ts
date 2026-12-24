@@ -26,6 +26,7 @@ it("pins the actual middle tread of every surveyed flight to its two EF_35 nosin
     ne_k__x32: ["stair005", "stair014", "stair056"],
     e_low__x35: ["stair017", "stair051"],
     s39_f__x39: ["stair003", "stair023", "stair055", "stair060", "stair068"],
+    n_top__n_low: ["stair025"],
   });
   for (const sample of Object.values(surveyedTreads).flat()) {
     const { nosings } = anchors.stair_flights.find(f => f.id === sample[0])!;
@@ -49,7 +50,7 @@ it.each(["ikebukuro_b1_lit", "ikebukuro_b1"])("checks the drawn step against eve
     return routeGroundCounts(points, p => p.y, route.steps, bundle, () => false, undefined, checks).verticalWithoutConnector;
   };
   const surveyed = bundle.edges.filter(e => checks.has(e.id));
-  expect(surveyed).toHaveLength(5);
+  expect(surveyed).toHaveLength(6);
   for (const edge of surveyed) {
     expect(count(edge.from, edge.to), edge.id).toBe(0);
     expect(count(edge.to, edge.from), edge.id).toBe(0);
@@ -63,7 +64,8 @@ it.each(["ikebukuro_b1_lit", "ikebukuro_b1"])("checks the drawn step against eve
     const path = nav.edges[id]!.forward!.map(p => new THREE.Vector3(p[0]!, p[2]!, -p[1]!));
     const check = checks.get(id)!;
     expect(check(path, 1.5), id).toBe(true);
-    expect(check(path.slice().reverse(), 1.5), id).toBe(false);
+    // Only a stair of several flights has an order to break.
+    expect(check(path.slice().reverse(), 1.5), id).toBe(flights.length === 1);
     expect(check(path, 0.001), id).toBe(false);
     for (const [flight, tp, ae, an] of flights) {
       let cut = -1;

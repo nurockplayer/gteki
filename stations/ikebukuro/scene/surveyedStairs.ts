@@ -33,6 +33,9 @@ export const surveyedTreads: Readonly<Record<string, readonly Tread[]>> = {
     ["stair011", 27.82, 109.153, 114.193, 112.124, 113.488, 109.222, 114.486, 112.193, 113.782],
     ["stair052", 30.946, 110.675, 120.611, 113.646, 119.906, 110.745, 120.902, 113.715, 120.197],
   ],
+  n_top__n_low: [
+    ["stair025", 28.301, 55.944, 131.783, 53.321, 125.683, 56.23, 131.62, 53.622, 125.553],
+  ],
 };
 
 function attached(root: Three.Object3D, mesh: Three.Mesh): boolean {

@@ -1230,12 +1230,15 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const root = new THREE.Group();
   root.name = "ikebukuro";
   // These flights have surveyed stair meshes. Omit the overlapping display stairs, lights and short rails.
-  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25"];
+  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25", "n_top__n_low"];
   // At 35 the straight support rose above stair017, its landing and stair051. Use the measured treads
   // and side barriers at 35 and 39. Exit 18 keeps its generated support and walls, but its graph enters stair070 and stair071
   // by a one-riser leg, so that support stood up to a riser above the surveyed landings: there, on straight-down rays, the
   // surveyed treads and landings under it carry the walker (raycast.ts preferAuthoredGround).
-  root.userData.modelledStairCollisionEdges = ["s39_f__x39", "e_low__x35"];
+  root.userData.modelledStairCollisionEdges = ["s39_f__x39", "e_low__x35", "n_top__n_low"];
+  // The six-riser flight to the Central gates (stair025) is surveyed whole and open: no slab lies over it. A well along
+  // its diagonal graph line only cut the floor at its foot and head and railed the steps (#2351).
+  root.userData.modelledOpenStairEdges = ["n_top__n_low"];
   root.userData.modelledStairTreadEdges = ["w_n__x18"];
   root.userData.modelledStairwellSlabEdges = ["e_low__x35", "s39_f__x39"];
   // The surveyed x18 stair walls and coping follow the real opening. Its offset graph well still stops
