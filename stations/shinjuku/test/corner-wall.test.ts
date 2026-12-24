@@ -42,5 +42,9 @@ it("keeps the B3 wall at the shaft corner", () => {
   };
   expect(layout.cornerFills.some((w) => w.level === "B3" && atCorner(w))).toBe(true);
   expect(level.walls.some(atCorner)).toBe(false);
-  expect(createHash("sha256").update(JSON.stringify(layout.levels.map((lv) => lv.walls))).digest("hex")).toBe("0ff4617070fa07f44422add967df0e3056130507ba3d901451cc44a1efe01051");
+  // 2026-12-16 JST: the measured Shinjuku B2 B022 opening changes only B2 walls (previous hash 0ff46170…).
+  // The other levels are unchanged; the old value stays in this note as history.
+  // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column (level walls 39 -> 46; previous hash 1a892943…).
+  // 2026-12-24 JST: the flights above exit 2's lower shafts cut those shafts' end walls (#2258): 13 B1 walls become 10; no other level changed (previous hash e21aa61a…).
+  expect(createHash("sha256").update(JSON.stringify(layout.levels.map((lv) => lv.walls))).digest("hex")).toBe("662347b02e9770ab59841474ad751c296cd0b9dbc6d84e6e61b8cc038870d155");
 }, 30_000);

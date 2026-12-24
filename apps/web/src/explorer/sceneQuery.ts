@@ -6,6 +6,9 @@ type PickPoint = { x: number; y: number } | {
   direction: THREE.Vector3Tuple;
 };
 
+/** What the current draw leaves out although the scene still holds it. */
+interface DrawnPart { cutY: number | null; hidden: readonly THREE.Object3D[] }
+
 export class SceneQuery {
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
@@ -15,14 +18,15 @@ export class SceneQuery {
     private readonly camera: THREE.PerspectiveCamera,
     private readonly avatar: THREE.Object3D,
     private readonly viewport: () => Pick<DOMRect, "left" | "top" | "width" | "height">,
+    private readonly drawn: () => DrawnPart = () => ({ cutY: null, hidden: [] }),
   ) {}
 
-  private meshes(): THREE.Mesh[] {
+  private meshes(hidden: readonly THREE.Object3D[] = []): THREE.Mesh[] {
     this.scene.updateMatrixWorld(true);
     this.camera.updateMatrixWorld(true);
     const meshes: THREE.Mesh[] = [];
     const visit = (object: THREE.Object3D) => {
-      if (!object.visible || object === this.avatar) return;
+      if (!object.visible || object === this.avatar || hidden.includes(object)) return;
       if ((object as THREE.Mesh).isMesh) meshes.push(object as THREE.Mesh);
       for (const child of object.children) visit(child);
     };
@@ -30,16 +34,16 @@ export class SceneQuery {
     return meshes;
   }
 
-  private hit(meshes: readonly THREE.Mesh[]) {
-    return castAll(this.ray, meshes).find(({ object, face }) => {
-      const { material } = object as THREE.Mesh;
-      const m = Array.isArray(material) ? material[face?.materialIndex ?? 0] : material;
-      return m?.visible !== false && !(m?.transparent && !m.depthWrite);
-    });
-  }
+  private readonly shown = ({ object, face }: THREE.Intersection) => {
+    const { material } = object as THREE.Mesh;
+    const m = Array.isArray(material) ? material[face?.materialIndex ?? 0] : material;
+    return m?.visible !== false && !m?.userData.routeFloorOverlay && !(m?.transparent && !m.depthWrite);
+  };
 
-  pick(point: PickPoint) {
-    const meshes = this.meshes();
+  /** Every visible surface on the point's ray, nearest first. */
+  surfaces(point: PickPoint): THREE.Intersection[] {
+    const { cutY, hidden } = this.drawn();
+    const meshes = this.meshes(hidden);
     if ("origin" in point) {
       this.ray.set(new THREE.Vector3(...point.origin), new THREE.Vector3(...point.direction).normalize());
       this.ray.near = 0;
@@ -53,7 +57,15 @@ export class SceneQuery {
       this.ray.near = this.camera.near;
       this.ray.far = this.camera.far;
     }
-    const hit = this.hit(meshes);
+    // A ray through a shared edge meets both triangles of the one surface.
+    const shown = castAll(this.ray, meshes).filter((hit) => this.shown(hit) && (cutY === null || hit.point.y <= cutY));
+    return shown.filter((hit, i, hits) => !hits.slice(0, i).some(other =>
+      other.object === hit.object && other.instanceId === hit.instanceId && hit.distance - other.distance < 1e-4));
+  }
+
+  /** The first surface at a point, or the one `step` surfaces behind it. */
+  pick(point: PickPoint, step = 0) {
+    const hit = this.surfaces(point)[step];
     return hit ? this.describe(hit) : null;
   }
 
@@ -76,12 +88,12 @@ export class SceneQuery {
     const bounds = this.bounds(mesh, matrix);
     return {
       name: mesh.name || (Array.isArray(mesh.material) ? "" : mesh.material.name) || mesh.type,
-      path, dataId: dataId ?? zoneId ?? buildingId ?? floorId, zoneId, buildingId, floorId, instanceId: instanceId ?? null,
+      path, ownDataId: dataId, dataId: dataId ?? zoneId ?? buildingId ?? floorId, zoneId, buildingId, floorId, instanceId: instanceId ?? null,
       bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
     };
   }
 
-  private worldMatrix(mesh: THREE.Mesh, instanceId?: number) {
+  worldMatrix(mesh: THREE.Mesh, instanceId?: number) {
     if (instanceId === undefined) return mesh.matrixWorld;
     const matrix = new THREE.Matrix4();
     (mesh as THREE.InstancedMesh).getMatrixAt(instanceId, matrix);
@@ -103,7 +115,7 @@ export class SceneQuery {
     const sphere = new THREE.Sphere(this.camera.position, radiusM);
     return meshes.flatMap(mesh => {
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      if (materials.every(m => !m.visible || (m.transparent && !m.depthWrite))) return [];
+      if (materials.every(m => !m.visible || m.userData.routeFloorOverlay || (m.transparent && !m.depthWrite))) return [];
       const instanced = mesh as THREE.InstancedMesh;
       const hits = [];
       for (let i = 0; i < (instanced.isInstancedMesh ? instanced.count : 1); i++) {
@@ -140,7 +152,7 @@ export class SceneQuery {
     this.ray.far = 0.3;
     for (let y = 0; y < 10; y++) for (let x = 0; x < 16; x++) {
       this.ray.setFromCamera(this.ndc.set((x + 0.5) / 8 - 1, 1 - (y + 0.5) / 5), this.camera);
-      const hit = this.hit(meshes);
+      const hit = castAll(this.ray, meshes).find(this.shown);
       if (hit) hits.push(hit);
     }
     return { ratio: hits.length / 160, hits };

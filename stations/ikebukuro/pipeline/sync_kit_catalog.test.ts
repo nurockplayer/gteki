@@ -1,5 +1,5 @@
 // pipeline/sync_kit_catalog.py: the shipped batches (A: 5 escalators and C: the 61 nosing strips on both tiers, B:
-// the 21 handrails on the desktop tier alone, each with its AO atlas per tier it draws) copy exactly the catalog
+// the 22 handrails with individual AO on the desktop tier alone) copy exactly the catalog
 // GLBs some placement loads, on the tiers it loads them, and --check proves the committed copies still match the
 // source record's pins. #703's phone escalators are newer than the Lane E C3 tree, so the checks pass no --src-*
 // tree at all and verify pins the way CI does.
@@ -27,7 +27,7 @@ const catalog = JSON.parse(fs.readFileSync(path.join(STATION, "scene/kit_catalog
   assets: { id: string; generator: string }[];
 };
 const escalatorIds = catalog.assets.filter((a) => a.generator === "escalator_dressing").map((a) => a.id).sort();
-/** The rail ids some placement draws (the catalog has 57; only the 21 `main_route` flights list a tier). */
+/** The rail ids some placement draws (the catalog has 61; only the 22 `main_route` flights list a tier). */
 const railIds = [
   ...new Set(plan.placements.flatMap((p) => (p.tiers.rails ?? []).map(() => p.ids.rails!))),
 ].sort();
@@ -125,9 +125,9 @@ function currentMobileSource(): string {
 }
 
 describe("the shipped batches", () => {
-  it("plans the 5 escalators and the 61 nosing strips on both tiers, the 21 handrails on the desktop tier", () => {
+  it("plans the 5 escalators and the 61 nosing strips on both tiers, the 22 handrails on the desktop tier", () => {
     expect(escalatorIds.length).toBe(5);
-    expect(railIds.length).toBe(21);
+    expect(railIds.length).toBe(22);
     expect(nosingIds.length).toBe(61);
     expect(record.sha256).toBeDefined();
     expect(Object.keys(record.sha256!).sort()).toEqual(shipped);
@@ -137,7 +137,11 @@ describe("the shipped batches", () => {
     for (const p of escalators) expect(p.tiers.dressing).toEqual(["low", "high"]);
     const rails = plan.placements.filter((p) => "rails" in p.ids);
     expect(rails.length).toBe(69); // every stair flight has a rail id (65, +4 rescued by #315's 0.1 mm riser) ...
-    expect(rails.filter((p) => (p.tiers.rails ?? []).includes("high")).length).toBe(21); // ... 21 draw it (main_route)
+    expect(rails.filter((p) => (p.tiers.rails ?? []).includes("high")).length).toBe(22);
+    const added = "gteki_ik_stair_n6_r180_t327_w6658_rails_post";
+    expect(rails.filter(p => p.ids.rails === added)).toMatchObject([{ anchor: "stair025", tiers: { rails: ["high"] } }]);
+    expect(record.sha256![`${CATALOG_REL}/high/${added}.glb`]).toMatch(/^[0-9a-f]{64}$/);
+    expect(record.sha256![`${CATALOG_REL}/low/${added}.glb`]).toBeUndefined();
     for (const p of rails) expect(p.tiers.rails ?? []).not.toContain("low");
     // Batch C: every flight lists both tiers, so both tier folders hold the nosings and their atlas.
     const nosings = plan.placements.filter((p) => "nosing" in p.ids);

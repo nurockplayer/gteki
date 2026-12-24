@@ -1,7 +1,7 @@
 ---
 area: pkg-godot
 owner: gteki-fa
-updated: 2026-10-26 JST
+updated: 2026-12-25 JST
 ---
 # pkg-godot: Godot 4.7 HQ client and its TypeScript bridge
 
@@ -25,6 +25,12 @@ The Godot client (`packages/godot`, project `project.godot`) loads both stations
 - `packages/godot/hq/hq_capture.gd:57-136` — `run()`: screenshot and performance captures; `:325-347` — `build_poses()`.
 - Scripts: `run-scenes.sh` (export both stations, then scene and look tests), `run-proof.sh` (fixture route proof), `run-guide.sh`, `run-walk.sh`, `run-evidence.sh`, `run-capture.sh`.
 
+- `packages/godot/src/geometry-defects.ts` — `scanGeometry()`: coplanar overlaps and detached parts in any built scene, with the thresholds and what was excluded. `tools/qa/geometry-scan.ts` feeds it the station, the Astra dressers and `makeGreybox()`. Run `tachi-run --host --cpu -- pnpm scan:geometry shinjuku --out <dir>` (a container writes nothing back; 2 to 6 minutes on a busy Mac).
+- `packages/godot/src/stair-defects.ts` — `scanStairs()`: walks lines through any drawn scene and lists obstructions, floor gaps and voids, the nearest part to each line, and what was left out and why. `tools/qa/stair-scan.ts` feeds it the same scene (high tier) and the explorer's baked guide lines. How to use it when a stair changes:
+  1. On the commit before the change, run `tachi-run --host --cpu -- pnpm scan:stairs ikebukuro --out <dir>/before`, then the same with `<dir>/after` on the change (1 to 3 minutes each).
+  2. Compare the two `ikebukuro-stairs.md` files: a new row, or a smaller number in the clearance table, is the answer to "did another stair break?".
+  3. Look at each new row in a real frame. Rows are suspects, and the end of the report says what the scan cannot see. The JSON has the same rows in full.
+
 ## Data flow
 - Stations → `exportStationScene` → a gitignored per-station snapshot folder under the Godot package's cache directory (scene.glb plus scene.json) → `load_snapshot` → `hq.gd` → colliders and walker.
 - Search: `search-query.ts` through `gteki_bridge.gd` `search()`, or the cached search index file → `hq_guide.gd` `do_search()`.
@@ -37,6 +43,8 @@ The Godot client (`packages/godot`, project `project.godot`) loads both stations
 - `packages/godot/src/navmesh-bake.ts` and `packages/godot/src/navmesh-audit.ts` accept `--floors <id,id,...>`; apply the same selection to bake and audit. Boundary edges are reported as `outOfSplit` with their IDs and never enter incomplete-route counts. Omit the flag for the existing whole-station output.
 - Use `pnpm tsx packages/godot/src/navmesh-bake.ts --station shinjuku --split-plan` to print groups without loading a scene or baking. The plan greedily joins the strongest vertical neighbours within a three-way node budget; a single larger floor stays indivisible. Estimated MiB use floor node bounding boxes at 0.15 m and 64 bytes per raster cell, excluding scene, greybox and WASM overhead; they are a comparison estimate, not a RAM guarantee.
 - Physical meshes have no floor tags. The split retains triangles intersecting selected floors' displayed node-height ranges (including the floor slab), with 0.3 m below and 2.4 m headroom. Boundary triangles stay whole, and floors with overlapping height ranges can share geometry. Selection happens before greybox generation, including merged/instanced meshes and the root used for live stairwell cuts. Filtered geometry shares vertex attributes and filters indices, merges consecutive material ranges, retains complete instances, and preserves ancestor attribution. The real public CLI regression uses the existing slow-test filename convention in `packages/godot/src/navmesh-floors-cli.heavy.test.ts`; run its related test with `--mode heavy` inside a light tachi-run container.
+
+- Island filter (2026-12-16 JST): `bakeNavmesh()` in `packages/godot/src/navmesh-bake.ts` takes an optional `minRegionArea`; absent keeps Recast's default of 8, and `checkMinRegionArea()` accepts only integers 1 to 8. The CLI `--min-region-area` is refused for a private build. The public `NAVMESH_BAKE` recipe (`packages/godot/src/navmesh-fallback.ts` line 15) uses 3. The guard is `tools/coverage-matrix/journeys.test.ts`, covering Shinjuku internal IDs `poi:exit:2` and `poi:exit:3` (not official exit numbers) and Ikebukuro `exit-26` only, not all of Ikebukuro. The value is recorded in the bake metrics (`<station>-bake.json`).
 
 ## Tests CI runs
 - Root-test (CI): `pnpm typecheck` then `pnpm vitest run --maxWorkers=2`. That covers only the TypeScript tests in `packages/godot/src/` (`data-bridge.test.ts`, `export-scene-materials.test.ts`, `export-scene-settle.test.ts`, `headless-gltf-textures.test.ts`, `scene-roles.test.ts`), because `vitest.config.ts` includes every package's src folder.

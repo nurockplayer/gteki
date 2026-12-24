@@ -1,6 +1,22 @@
 import type { HoursText } from "@gteki/schema";
-import holidayJp from "@holiday-jp/holiday_jp";
 import { printedHours } from "./hours.ts";
+
+type HolidayJp = typeof import("@holiday-jp/holiday_jp");
+/** The national-holiday table (about 12 kB gzip) loads on first use of the open-now filter, not with the cold open. */
+let holidayJp: HolidayJp | null = null;
+let holidaysLoading: Promise<void> | null = null;
+
+/**
+ * Load the holiday table openNow needs; until it resolves, openNow reports a complete schedule as unknown. A failed
+ * load is logged and forgotten, so the next use tries again; the promise always resolves.
+ */
+export function loadHolidays(): Promise<void> {
+  holidaysLoading ??= import("@holiday-jp/holiday_jp").then(
+    (module) => { holidayJp = (module as { default?: HolidayJp }).default ?? module; },
+    (err) => { holidaysLoading = null; console.warn("[gteki] holiday table failed to load; open-now stays unknown until the next try", err); },
+  );
+  return holidaysLoading;
+}
 
 const tokyo = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit",
@@ -54,6 +70,10 @@ export function openNow(hours: HoursText | null | undefined, now: Date): "open" 
     rest = rest.slice(match[0].length).trim();
   }
   if (schedule.size !== 8) return "unknown";
+  if (!holidayJp) {
+    void loadHolidays();
+    return "unknown";
+  }
   const parts = Object.fromEntries(tokyo.formatToParts(now).map(({ type, value }) => [type, value]));
   const date = `${parts.year}-${parts.month}-${parts.day}`;
   const day = holidayJp.isHoliday(date) ? 7 : new Date(`${date}T00:00:00Z`).getUTCDay();

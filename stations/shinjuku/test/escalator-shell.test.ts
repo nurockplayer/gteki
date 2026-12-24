@@ -38,7 +38,8 @@ describe("#49 render-only escalator enclosure", () => {
     const targets: THREE.Object3D[] = [probes.sides, probes.soffits];
     scene.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) targets.push(o); });
     prepareRayTrees(targets);
-  }, 60_000);
+  // Background-priority host runs build the scene about eight times slower (~50 s, 2026-12-24 JST).
+  }, 180_000);
   afterAll(() => {
     doubleSide.dispose();
     scene?.dispose();
@@ -133,7 +134,8 @@ describe("#49 render-only escalator enclosure", () => {
     // Noncoincident shell backing remains to close the step between both planes.
     // #789: the restored c7fa5f74 run and corrected 4bee1c5e rise change the shell.
     // J7 pitched shaft ceilings default-on (2026-11-13 JST)
-    expect([sides, soffits].map((m) => m.geometry.index!.count / 3)).toEqual([4120, 132]);
+    // 2026-12-24 JST (#2329): the side panels gain edges where their stripe datum bends at the mouths (4120 before); same surface.
+    expect([sides, soffits].map((m) => m.geometry.index!.count / 3)).toEqual([4564, 132]);
     const sharedPairs = [["904c66c3", "88ef3d09"], ["abdb4369", "7628a98a"], ["6113a228", "abdb4369"],
       ["2692fe08", "e1fa6530"], ["fd3365c8", "2692fe08"], ["06a78a8f", "4fc06b0d"], ["d1463e42", "06a78a8f"],
       ["2768d162", "ac906cd9"], ["fc787100", "2768d162"], ["fe73ae6f", "4b7d9463"], ["296f6709", "42a9f882"]];
@@ -319,7 +321,10 @@ describe("#49 render-only escalator enclosure", () => {
     expect(scene.walkable).toHaveLength(442);
     expect(scene.colliders).toHaveLength(2);
     expect(scene.cameraBlockers).toHaveLength(13);
-    expect(scene.walls).toHaveLength(14860);
+    // 2026-12-16 JST: the measured Shinjuku B2 B022 opening adds 15 B2 walls (14,855 -> 14,870); no other level changed.
+    // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column: +7 walls (14,870 -> 14,877).
+    // 2026-12-24 JST: the flights above exit 2's lower shafts cut those shafts' end walls (#2258): -3 B1 walls (14,877 -> 14,874).
+    expect(scene.walls).toHaveLength(14874); // #2164 opens the Exit 1 landing collision joins.
     for (const name of ["walkable", "colliders", "cameraBlockers"] as const) {
       const meshes = scene[name] ?? [];
       expect(meshes.map(geometryBytesHash), name).toEqual(baseline.scene.low[name]);

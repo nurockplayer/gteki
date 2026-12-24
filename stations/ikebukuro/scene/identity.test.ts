@@ -268,7 +268,29 @@ it("reports the cat camera's identity baseline at rest, spawn x view x project (
   console.log("cat identity pitch search", JSON.stringify(pitchSearch));
   evidence.catRecognitionProxy = rows;
   evidence.catPitchSearch = pitchSearch;
-  // Today's baseline: recorded as observed, so any camera/board change shows up as a diff here.
+  // The first verified sw_h edge changed with the Orange Road split. Spec 13 turns
+  // explicitly to its rounded bearing. Keep the former camera fixed as a control too.
+  // These are raw graph views, not the public navigator's baked walking tangent.
+  const edge = edgeBearing("sw_h", nodes, graph.edges);
+  expect(edge).toEqual({ heading: 113, edge: "or_s__sw_h" });
+  const south = boards.find(b => b.id === "identity-sw_h")!;
+  const foot = nodes.get("sw_h")!.position;
+  expect(south).toMatchObject({
+    anchor: { nodeId: "sw_h" }, headingDeg: 115, mount: "ceiling",
+    widthM: 2, heightM: 0.495, position: { z: 29.875 }, ceilingZ: 30.17,
+  });
+  expect(Math.hypot(south.position.x-foot.x, south.position.y-foot.y)).toBeCloseTo(5.6, 3);
+  const toward = nodes.get("or_s")!.position;
+  const tangent = THREE.MathUtils.radToDeg(Math.atan2(toward.x-foot.x, toward.y-foot.y));
+  expect(Math.round(tangent)).toBe(edge.heading);
+  for (const heading of [115, edge.heading, tangent]) for (const [w, h] of [[390,844],[1280,720]] as const) {
+    const { camera } = spawnCamera(world, foot, w, h, heading, "cat");
+    const view = projectBoard(built, south, camera, h);
+    const where = `sw_h @${heading}° ${w}×${h} at rest`;
+    expect(view.result, where).toMatchObject({ pass: true, fullyInFrame: true, avatarOverlap: false, reasons: [] });
+    expect(view.edgeOut, where).toBe(0);
+  }
+  // Original #342 at-rest acceptance and pitch search stay intact.
   expect(rows).toHaveLength(station.spawnNodeIds.length*4);
   expect(rows.filter((r) => r.best?.pass).map((r) => `${r.spawn} ${r.view} ${r.project} ${r.best?.board}`)).toEqual([
     "w_c opening desktop identity-w_c",
@@ -469,7 +491,12 @@ it("isolates identity within 2 MiB low including mipmaps and preserves round-0 s
     const before = build([], scale), after = build(boards, scale);
     const mib = (pages: { w: number; h: number }[]) => pages.reduce((sum, p) => sum+p.w*p.h*4*4/3/1024**2, 0);
     expect(after.pages).toEqual(before.pages);
-    expect(after.pages).toEqual(tier === "low" ? [{ w: 4096, h: 2048 }, { w: 4096, h: 512 }] : [{ w: 4096, h: 4096 }, { w: 4096, h: 4096 }]);
+    // Shared direction atlas within its budget (run reuse, sign-atlas.ts): low 4096 x 2048 + at most 4096 x 512, high at most two 4096 x 4096.
+    expect(after.pages.length).toBeLessThanOrEqual(2);
+    after.pages.forEach((p, i) => {
+      expect(p.w).toBeLessThanOrEqual(4096);
+      expect(p.h).toBeLessThanOrEqual(tier === "high" ? 4096 : i ? 512 : 2048);
+    });
     expect(before.identityPages).toEqual([]);
     expect(after.identityPages).toHaveLength(1);
     expect(after.identityArt).toHaveLength(3);

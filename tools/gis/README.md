@@ -4,6 +4,733 @@ An isolated TypeScript/ESM package for acquiring, inspecting and converting the 
 
 Every normalized object is **UNVERIFIED**. Candidate graphs have `routable: false`; GLBs have `navigation_use: NOT_FOR_ROUTING` and `geometry_status: UNVERIFIED_RAW_CONVERSION`. File inspection, codelist labels and successful conversion do not establish public access, current conditions, floor alignment, accessibility or a passenger route. Source-native floor labels remain separate, and missing heights are never derived from a floor name.
 
+## Generate a private 3D station model
+
+From the repository root, install the GIS dependencies below. Install with
+`pnpm install --frozen-lockfile` at the root as well if you want the optional offline viewer.
+Give the factory a profile and a local source file. It never downloads data or registers a station.
+
+```sh
+pnpm --dir tools/gis gis station-build sources/stations/tokyo.json "$HOME/Downloads/13101_chiyoda-ku_ubld-mlit_2023_citygml_1_op.zip" --viewer
+```
+
+The profile's `member` selects the exact ZIP entry. The SHA-256 pins the **extracted GML**,
+so an already extracted file also works. Use the individual GML for large municipal
+archives. The ZIP reader checks all paths and enforces 512 MiB per entry and total.
+Keep inputs and outputs outside Git.
+
+| Profile in `tools/gis/sources/stations/` | Input | Scope |
+| --- | --- | --- |
+| `tokyo.json` | [UC23-05 sample ZIP](https://assets.cms.plateau.reearth.io/assets/f9/3d8356-9c45-4096-96b5-b52b02a166a4/13101_chiyoda-ku_ubld-mlit_2023_citygml_1_op.zip) | Tokyo Station area, including surrounding underground spaces and provisional features |
+| `tokyo-b1.json` | [2025 Chuo catalogue](https://www.geospatial.jp/ckan/dataset/plateau-13102-chuo-ku-2025) | Tokyo Station B1 passage, `udx/ubld/53394611_ubld_6697_op.gml`. Its frame is independent of the UC23-05 sample. |
+| `shinjuku.json` | [Shinjuku member](../../stations/shinjuku/sources/underground-section.md) | Underground structures from the 2025 release |
+| `ikebukuro.json` | [Toshima member](../../stations/ikebukuro/docs/underground-section.md) | Partial underground concourses from the 2025 release |
+| `shibuya.json` | [2025 Shibuya catalogue](https://www.geospatial.jp/ckan/dataset/plateau-13113-shibuya-ku-2025) | Underground Shibuya Station area, B1–B3, from the 2025 release |
+
+For `shibuya.json`, extract `udx/ubld/53393596_ubld_6697_op.gml` from the catalogue's CityGML
+archive to a folder outside Git and pass that file:
+
+```sh
+pnpm --dir tools/gis gis station-build sources/stations/shibuya.json /path/outside/repo/53393596_ubld_6697_op.gml --viewer --repair-batches 8
+```
+
+The source groups B1–B3 as one storey. It does not cover the entire railway or all shop
+interiors. The origin is a rounded reference inside the source envelope, not a station pin.
+
+For another PLATEAU underground tile, copy a profile, check its rights and attribution,
+pin the source member and digest, and choose a local origin (latitude, longitude).
+The origin is a coordinate reference only. For alignment with an existing world,
+use its horizontal origin and account for its height datum. EPSG:6697 input uses
+latitude, longitude and T.P. height. The GLB uses metres, +X east, +Y height and −Z north.
+
+The command prints a JSON receipt with `output` under `$GTEKI_GIS_STORE/out/stations/`.
+Each successful run creates a new directory with:
+
+- `station.glb` with separate meshes for available semantic categories and source metadata.
+- `report.json` with attribution, frame, source and model digests, Room and polygon inventory,
+  skipped references, unclassified features, rejected geometry and triangle counts.
+  The `walk` field records collision statistics and a tested preview entry in GLB metres.
+  Its `clearMetres` is a horizontal sweep length, capped at 24 m. It is not a destination distance.
+- `features.json` (`gteki.station-features/1`), an index from drawn triangles to source objects.
+  Each `spans` row gives a `category`, the `first` triangle and `count` in that category's GLB
+  primitive, and a `feature` row number. `features` rows hold the source class, `gml:id`,
+  `gml:name` and `parent` row. `unlocated` lists named objects that contain no geometry,
+  such as storeys. No triangle is assigned to them. Names are source text and UNVERIFIED. They do
+  not identify a shop or a floor. Only this file holds them, so keep it private.
+- With `--viewer`, open `index.html` directly in a WebGL2 browser. Rotate, zoom, switch to a
+  north-up plan, toggle the ceiling or cut a height range with the two sliders. Colour encodes
+  floor height. Materials are illustrative.
+
+### First-person preview
+
+Choose **一人称で歩く** in the offline viewer. Move with WASD and drag to look, or use
+the on-screen stick and drag with another finger. Esc or **歩行を終了** restores the
+inspector. The floor grid shows one-metre intervals. Both lighting and colours are
+illustrative. The camera is 1.58 m above the selected floor.
+
+The builder and browser index the same GLB triangle buffers. Only floor faces with a
+rise/run of at most 0.25 can support footsteps. The kernel checks a 0.22 m radius
+footprint and 1.75 m body along the entire move. An abrupt step, unjoined edge, steep
+surface or missing floor interrupts the sweep. Differently subdivided edges can
+touch along only part of their length. Only the covered part counts. Where flat
+meshes overlap, the full swept footprint must have support at one exact elevation.
+Other levels, walls (both exterior and
+interior), doors, windows, ceilings and fittings can block the body. Hiding a layer
+in the inspector never removes its collision geometry.
+
+The automatic search tries up to 48 standable points, preferring broad floor triangles.
+It requires at least two metres of reversible movement. If the search finds no such
+point, `walk.entry` is null and the viewer stays in inspection mode. A valid entry
+only demonstrates local support in this model. The viewer does not open doors or
+assume access to a paid or private area. Missing walls can leave
+openings and unmatched seams can stop movement on a visually continuous floor.
+
+### Stair and connectivity diagnostics
+
+Open **接続を調べる** to review a location in plan. Select a category and use the arrows
+to step through observations. A and B mark the actual ends of a flight or a failed
+crossing. **階段下から試す** starts a separate preview on the lower landing. Use
+**階段を上る** or **階段を下りる** beside a checked landing to cross along the checked line.
+This can show a flight even if it is disconnected from the default start.
+
+The report stores the following under `walk.analysis`, in the same GLB metre frame.
+
+- `flights` lists straight runs of four or more matching rectangular treads in floor
+  and fitment meshes. Irregular or curved stairs and ramps represented without steps
+  may be missed. Repeated steps alone cannot distinguish stairs from escalators.
+- `links` indexes flights with two standable floor landings and a supported, clear
+  corridor between them. The corridor follows the centreline. If that fails on a broad
+  flight, parallel lines 0.25 m apart within its width get the same check, nearest first.
+  One is used only if the next line out on that side is clear too. `low` and `high` lie on
+  the line used. Two flights in one line can meet at a platform that is not floor. If the
+  whole way over both and the measured platform passes the same check, they form one link
+  under the lower `flight`. `flights` then lists both, and `landing` gives the foot positions
+  between which the crossing is level. The platform itself never becomes floor.
+  `rejected` records the first failed centreline check per other flight.
+  Height is a measured elevation, never an inferred storey number.
+- `reach` samples one point per metre cell per level where possible, plus the
+  starting point and stair ends. Horizontal edges require reversible swept movement.
+  An edge that bends along a side lane must also pass a continuous walk of its whole path,
+  there and back: steps of at most 5 cm, each from where the last one ended, within 1 mm of
+  the height of every waypoint. Every repair passes the same walk. It starts on the stored
+  sample at either end and covers that one connection, never several edges in a row.
+  A straight edge is only swept whole.
+  `components` counts sampled groups, `reachable` counts samples connected to the start,
+  and `links` records which ends join other samples and which flights the start reaches.
+  A missing start has zero reachable samples.
+- `reach.repairs` records short, reversible paths found between separate sampled
+  groups on a finer local grid. Each `path` is a sequence of foot positions,
+  not a straight line between its ends. `sizes` lists the original group sizes
+  in path order. These counts can recur across paths and must not be summed.
+  The search prioritises large groups and possible connections through small
+  intermediate ones. `totals.untriedRepairs` counts candidate pairs skipped
+  when the search runs out of probes. See `--repair-batches` below.
+- `deadEnds` are narrow spur tips across all sampled groups. `breaks` are nearby positions
+  with a failed direct crossing and no short detour, excluding likely walls.
+  `fromStart` counts the findings on the start side, listed first.
+  The first `fromStart.targets` breaks show one approach per distinct unreached
+  group, largest first, subject to the detail limit. `fromStart.targetSamples`
+  counts their samples once each. A break's `target` is the one-based index of
+  the B-side group in the full isolated list. A null target means A and B already
+  connect by a longer detour. `targetSamples` is zero for a detour. A high count
+  is a reason to inspect the geometry, never permission to cross it.
+  `isolated` identifies other groups, largest first. Each list shows at most 200
+  examples. See `totals` for full counts. Narrow passages, diagonal openings, missing
+  geometry and intentional closures can all look disconnected. No finding repairs
+  a gap, grants access or certifies a real-world route.
+
+When `totals.untriedRepairs` is not zero, `station-build ... --repair-batches N` searches
+further in the same run. N is the total number of batches, from 1 to 16, counting the
+default first one. Each batch has the same probe budget and can take as long as the default
+search. It takes up the queue where the last batch stopped, keeps the connections already
+found and repeats no search. The run stops early when no pair is left.
+`reach.repairBatches` then lists the pairs `tried`, the `merges`, the `probes` and the
+pairs `remaining` for each batch. More batches only find further passages the body can
+already walk. They never cross a wall, step or gap.
+
+Only inline semantic polygons are built. References are counted without reconstructing
+missing geometry. Virtual closures and unclassified solids are omitted. Coincident triangles
+are drawn once, keeping the first category. A mismatched digest, unsupported CRS or lack of
+usable floors stops the build. Review the inventory and source coverage before reuse.
+Room counts are source object counts. No store identity, floor number, walkable connection,
+fare boundary or accessible route can be inferred from this model alone.
+
+### Check a finished build
+
+Three tools read one finished `station-build` output. They work offline, take absolute paths and
+leave that output unchanged.
+
+| Question | Tool | Result |
+| --- | --- | --- |
+| What stops the body at a failed crossing? | `station-sections` | A new private folder |
+| Which floor depends on each stair, and what changed since an earlier build? | `station-impact` | JSON on standard output |
+| Can the body walk the whole way to each stair and back? | `station-replay` | JSON on standard output |
+
+Every result is `NOT_FOR_ROUTING`. Read all three with these limits:
+
+- **Access:** the tools infer everything from the faces of the model, for a body of 0.22 m radius
+  and 1.75 m height. A door face always stops that body. Opening, locks, fare gates, hours and
+  permission to pass are unknown, and lifts are not followed.
+- **Position:** matching digests, CRS, origin and axes show that files belong together and share
+  one frame. They do not show that the source lies where the real station does.
+- **Coverage:** a source can leave out railway areas, passages, stairs or shops. A gap, a flight
+  without a link or unreached floor can be missing data and is no proof of a barrier. Compare the
+  scope of the profile and `inventory` in `report.json`.
+- **Names:** no result identifies a shop, a brand or a floor number.
+
+### Sections through failed crossings
+
+`station-sections` cuts the model upright along each crossing in `walk.analysis.reach.breaks` and
+measures what stops the body there:
+
+```sh
+pnpm --dir tools/gis --silent exec tsx src/station-sections.ts /path/to/station-output
+pnpm --dir tools/gis --silent exec tsx src/station-sections.ts /path/to/station-output 0 2
+```
+
+The optional numbers are positions in that list, from 0. Without them all of it is drawn. The
+report keeps at most 200 breaks, so `retained` in the receipt can be lower than `total`.
+`report.json`, `station.glb` and `features.json` must come from the same build. An output without
+`features.json`, or with a break that this code does not reproduce, has to be built again.
+
+The receipt's `output` is a new directory under `$GTEKI_GIS_STORE/out/station-sections/`. It holds
+`index.html`, a Japanese page of drawings that loads nothing, and `sections.json` with the
+measurements. Both are extracts of the source with coordinates, `gml:id` values and the credit, so
+keep them private. Source names stay in `features.json`.
+
+The body walks the straight line from A and from B in steps of at most 5 cm. Each walk ends with
+the `findings` at the first place where it cannot stand:
+
+| `kind` | Measured in the model |
+| --- | --- |
+| `obstacle` | A face is inside the space of the body. `category` tells a wall from a door or a fitting. |
+| `steep` | The floor is steeper than a rise/run of 0.25. |
+| `step` | The floor changes height by `rise`, at most 0.35 m. |
+| `gap` | No face is classified as floor under part of the body, over the length `along` and width `across`. `null` means that no floor ends it nearby. |
+| `seam` | The same, but narrower than 5 mm. Two surveyed pieces may just not quite meet. |
+| `unresolved` | The body stops and none of these can be shown. |
+
+`between` lists the faces that the body meets on this line at any height a walkable floor from A
+to B could have. `clearance` is the nearest face other than floor. It is a distance, not a reason.
+The receipt counts walks, two per break, and one walk can count under several kinds. `passes`
+counts those that reach the other end in small steps.
+
+A `door` obstacle is a door drawn in the model, open or shut in reality. A `gap` can have a real
+floor: references, unclassified faces and unsurveyed places are not converted. Only the straight
+line is examined, not a way round. Triangle numbers are positions in exactly this `station.glb`,
+and `feature` is a row of its `features.json`.
+
+### Stair impact
+
+`station-impact` closes each reachable stair link, each pair of them and one optional group, and
+counts the floor that the body then no longer reaches from the start:
+
+```sh
+pnpm --dir tools/gis --silent exec tsx src/station-impact.ts /path/to/station-output
+pnpm --dir tools/gis --silent exec tsx src/station-impact.ts /path/to/station-output --group 0,2
+pnpm --dir tools/gis --silent exec tsx src/station-impact.ts /path/to/station-output /path/to/earlier-output
+```
+
+`--group` takes the `flight` of each link, which is its first flight. It also works with an earlier
+output. The command writes no file. A loss is a result, and only an error exits with 1.
+
+- **Cells** are the grid samples of `reach`, at most one per square metre and level. `grid` counts
+  all of them and those reachable from the start. They compare the extent of floor. They do not
+  measure an area, passengers or shops.
+- **Landings** and the start are samples but not cells, so `grid` is lower than `samples` and
+  `reachable` in the report. One more stair to floor that was already reached adds no cells.
+- `stairs` has the `lostCells` of each link closed alone. `bypassed` means that both its landings
+  stay reachable. `alternatives` then names the links that every other way round needs. The list is
+  empty when no single link decides that.
+- `pairs` closes two links at once. `incrementalCells` are lost only because both are closed. Links
+  that replace each other come first. `group` gives the same for `--group`.
+- `unreached` lists floor that nothing leads to from the start. `theoreticalCells` is what a way in
+  would add if there were one, not a sign that one exists.
+- `rejected` counts flights without a link. Nothing is known about where they lead.
+
+An alternative is conditional. In this synthetic result, closing link 0 loses nothing, but only
+while link 2 stays open:
+
+```json
+{
+  "stairs": [{ "flight": 0, "flights": [0, 1], "lostCells": 0, "bypassed": true, "alternatives": [2] }],
+  "pairs": [{ "links": [0, 2], "lostCells": 64, "incrementalCells": 64 }]
+}
+```
+
+It does not say that link 2 is open to passengers. Only walkable floor and detected straight
+flights connect the model, so a lift or a curved stair can be another way that is missing here.
+
+With an earlier output of the same source, `comparison` shows what changed since, such as newly
+detected stairs. Both builds need the same source digest, frame and start, and this code must
+reproduce both. They also need the same `--repair-batches`, unless the shorter search had nothing
+left to try. Cells are matched by exact position. `gainedCells` are in both builds but reachable
+only in the new one, `lostCells` only in the earlier one. `onlyHere` and `onlyBaseline` count
+cells without a counterpart. Added `landings` are no gain by themselves.
+
+The comparison sets two analysis results side by side and walks nothing. A replay takes one build
+and walks one way to each reachable link and back. Run it on the new build as well, because gained
+cells do not show that a body gets through in small steps.
+
+### Stair replay
+
+`station-replay` checks that a body can walk in small steps to the stairs that a finished build
+calls reachable. Pass one `station-build` output as an absolute path:
+
+```sh
+pnpm --dir tools/gis --silent station-replay /path/to/station-output
+```
+
+It works offline, reads only `report.json` and `station.glb`, and writes no file. First it runs
+the reachability analysis again. The model must have the reported SHA-256 and the result must
+equal the report exactly, so an output from before a change to the analysis may have to be built again.
+
+Then it walks from the start over each reachable stair link and back. Steps are at most 5 cm,
+each from where the last one ended, and the body must come within 1 mm of every sample on the
+way, height included. This also covers what `reach` does not walk: straight edges, and all edges
+of the way in a row. Stairs are crossed with the same code as in the viewer.
+
+The JSON on standard output has one `routes` row per link, counted by `status` in `totals`:
+
+- `verified`: the body got there and back.
+- `failed`: `failure` gives the `reason`, the `trip` (`out` or `back`), the last position `at`
+  and the point it was walking `toward`.
+- `unreachable`: the report does not connect the link to the start.
+- `skipped`: the model has no start.
+
+`rejected` counts flights without a link, which are not walked. A failed route or an error exits
+with 1. Unreachable and skipped links do not.
+
+`verified` covers one way, the one with the fewest samples, through an UNVERIFIED model. It says
+nothing about other ways or the floor beside it. The result is `NOT_FOR_ROUTING` and grants no
+passage.
+
+### Surrounding building outlines
+
+`station-shells` takes chosen buildings from local PLATEAU `bldg` files and writes their LOD1
+solids, or LOD2 on request, in the frame of one finished `station-build` output. It downloads nothing.
+Write a manifest outside Git. It is an array with one entry per extracted `.gml` file (no ZIP):
+
+```json
+[
+  {
+    "file": "EXAMPLE_bldg_6697_op.gml",
+    "member": "udx/bldg/EXAMPLE_bldg_6697_op.gml",
+    "sha256": "<64 lowercase hex digits>",
+    "source": "https://example.org/dataset",
+    "license": "https://example.org/terms",
+    "credit": "Example City, 2025",
+    "ids": ["bldg_EXAMPLE-1"]
+  }
+]
+```
+
+`file` is relative to the manifest, or absolute. `sha256` pins the GML bytes (`shasum -a 256 <file>`).
+`ids` are the exact `gml:id` values of `bldg:Building` objects, each listed once in the whole
+manifest. The command does not search by name or distance.
+
+Add `"lod": 2` to an entry to draw the detailed LOD2 solids of all its buildings. To mix both,
+list the file in two entries. Each face of a LOD2 solid must be a reference to a roof, wall or
+ground polygon of the same building. Anything else stops the run, as does a building without a
+LOD2 solid: it never falls back to LOD1. Polygons outside the solid, such as installations, are
+not drawn. `shells.json` gives the `lod` of each building and the number of `faces` in a LOD2 solid.
+
+```sh
+pnpm --dir tools/gis gis station-shells /path/to/station-output /path/outside/repo/shells.json
+node apps/web/tools/station-view-build.mjs /path/to/station-output /path/to/shells-output
+```
+
+Use absolute paths. The first command prints a receipt whose `output` is a new directory under
+`$GTEKI_GIS_STORE/out/station-shells/`. It holds `shells.glb` and `shells.json` with the frame,
+sources, building ids and the digests of both models. A changed station model, wrong digest,
+missing or repeated building, or solid that is not closed stops the run.
+
+The second command is optional and needs the root dependencies. It writes `index.html` to the
+shells directory and leaves the station directory unchanged. **周辺の建物** shows the outlines
+over the overview. They are off at first, while **接続を調べる** is open and during a walk.
+They never enter collision, stair or connectivity checks.
+
+Outlines are `NOT_FOR_ROUTING` and `UNVERIFIED`. They show the outside of a whole building at LOD1
+or LOD2, not a tenant, door, storey or connection to the station. The digest proves which bytes were read.
+`credit`, `source`, `license` and `member` are copied as declared. The tool only checks that the
+two links use HTTPS, so check the rights yourself. Nothing here is added to a public station or route.
+
+### Floor plan symbols
+
+`floor-landmarks` finds the symbols of a floor plan that look like samples you boxed in its legend. It
+runs before the registration below, offline, on one private PNG. A candidate is a place on the image and
+the kind it resembles, never a position in the station. Symbols are often drawn beside what they stand
+for, or point at something else, so the tool names no equipment, entrance, store, fare boundary or route.
+
+To box the samples of your own plan and download its `samples.json`, open the offline input page [floor-landmarks-samples.html](floor-landmarks-samples.html) in a browser.
+
+This example draws its own plan, with two samples in a legend at the top and three symbols below:
+
+```sh
+mkdir -p /tmp/floor-example
+pnpm --dir tools/gis exec node --input-type=module - <<'EOF'
+import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { PNG } from 'pngjs';
+const plan = new PNG({ width: 400, height: 240 });
+const dot = (x, y, grey) => plan.data.set([grey, grey, grey, 255], 4 * (y * 400 + x));
+for (let y = 0; y < 240; y++) for (let x = 0; x < 400; x++) dot(x, y, 225);
+const ink = {
+  stairs: (u, v) => v > 1 - Math.floor(u * 5 + 1) / 5,
+  lift: (u, v) => Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) > 0.4 || Math.hypot(u - 0.5, v - 0.5) < 0.2,
+};
+const draw = (kind, left, top, size) => {
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const [u, v] = [x, y].map(at => ((at + 0.5) / size - 0.125) / 0.75);
+    dot(left + x, top + y, u > 0 && u < 1 && v > 0 && v < 1 && ink[kind](u, v) ? 40 : 250);
+  }
+};
+draw('stairs', 10, 10, 32); draw('lift', 52, 10, 32);
+draw('stairs', 71, 95, 32); draw('lift', 203, 120, 24); draw('stairs', 310, 173, 40);
+const image = PNG.sync.write(plan);
+writeFileSync('/tmp/floor-example/floor.png', image);
+writeFileSync('/tmp/floor-example/samples.json', JSON.stringify({
+  floorId: 'example-metro:B1',
+  plan: {
+    file: 'floor.png', sha256: createHash('sha256').update(image).digest('hex'), width: 400, height: 240,
+    source: 'Synthetic drawing', credit: 'Example Metro', license: 'Own work', usage: 'geometry',
+  },
+  samples: [{ kind: 'stairs', box: [10, 10, 32, 32] }, { kind: 'lift', box: [52, 10, 32, 32] }],
+  exclude: [[0, 0, 100, 52]],
+  scales: [0.75, 1, 1.25],
+}, null, 2));
+EOF
+pnpm --dir tools/gis gis floor-landmarks /tmp/floor-example/samples.json
+```
+
+The summary counts three `candidates`, none of them `ambiguous`. `output` is a new private directory under
+`$GTEKI_GIS_STORE/out/floor-landmarks/`. The first entry in its `candidates.json` is:
+
+```json
+{
+  "id": "at-71-95-32x32", "kind": "stairs", "box": [71, 95, 32, 32], "pixel": [87, 111],
+  "score": 0.9998, "status": "candidate", "alternative": null
+}
+```
+
+- `floorId` and `plan` follow the rules of the registration below: one operator and floor, matching
+  digest and size, and `usage` `"geometry"`. The PNG can have up to 40 megapixels and must not be
+  interlaced. Transparent parts count as white paper. Any field not shown here stops the run.
+- `box` is `[left, top, width, height]` in whole pixels of the original image, with y down.
+- `samples` holds 1 to 100 boxes. Draw each around one clean symbol with a margin of two or three plain
+  pixels, without lettering or a neighbour. Stay on the tile of the symbol if it has one, up to its edge:
+  what lies beyond differs across the plan, and a box that includes it misses many symbols. `kind` is your
+  own name. Repeat a kind if the plan draws it in several ways. A flat box, or one that a scale shrinks
+  below 8 pixels, is refused. So is one of more than 4 million pixels after scaling, and a run whose
+  samples have more than 24 million together at all scales.
+- `exclude` holds the rest of the legend. No candidate touches a sample or an excluded box, so keep these
+  boxes clear of real symbols.
+- `scales` holds 1 to 20 sizes relative to the samples, from 0.1 to 10. List every size that the plan
+  uses, or steps of a tenth if you are unsure. In synthetic tests most symbols were still found 6% away
+  from a scale, but many were missed at 9%. A hit has the size of its best scale.
+- `pixel` is the centre of the box. `score` compares brightness patterns, as a whole and in the worst
+  ninth of the box. It runs from 0 to 1 and is a similarity, **not a probability**. Hits below 0.8 are left out.
+- `ambiguous` means that other kinds scored within 0.05 at the same symbol. `alternatives` lists each of
+  them once with its best score, best first, and equal scores in the order of `samples`. `alternative`
+  repeats the first one. Treat none of the kinds as settled. Two samples that differ only in colour, not in
+  brightness, always end up here. So do stripes one pixel wide in different directions, which look like an
+  even grey. Only `ambiguous` candidates have `alternatives`. Older reports lack it and name no more than two
+  kinds. The review page opens them too, but run the search again to see every kind.
+
+  ```json
+  "status": "ambiguous", "alternative": { "kind": "ticket gate", "score": 0.9998 },
+  "alternatives": [{ "kind": "ticket gate", "score": 0.9998 }, { "kind": "fare gate", "score": 0.9741 }]
+  ```
+
+The search does not turn or mirror a sample. It can miss symbols that are turned, partly covered or very
+small, and it can find other drawings that look alike. An empty list means only that nothing passed the
+limits. A search that needs too much work stops with an error, without a partial result. Samples such as
+stripes need more comparisons in its first, coarse step, because they are also searched between the cells of
+the reduced plan. For a 48-pixel crossing with stripes of four pixels there are sixteen times as many.
+
+Inspect the candidates on the plan with the offline review page [floor-landmarks-review.html](floor-landmarks-review.html).
+To register the floor afterwards:
+
+1. Choose candidates whose symbol marks a place you can identify beyond doubt. Drop the others.
+2. Read the pixel of the real feature, such as the corner of the stairs, off the drawing. The centre of a
+   symbol is where it was printed, not where the feature is.
+3. Measure `[east, north]` of that feature separately, in the model or on site, and decide yourself which
+   landmarks are `fit` and which are an independent `check`. This tool never fills in either.
+4. Copy the array of confirmed landmarks from the page into `landmarks` of the `floor-register`
+   manifest for the same floor and the same PNG. Start a new array for every floor.
+
+Each landmark from the page says where it was confirmed (synthetic values):
+
+```json
+{
+  "id": "at-71-95-32x32", "pixel": [72, 126], "en": [-36.25, 18], "role": "fit",
+  "binding": { "floorId": "example-metro:B1", "planSha256": "<64 lowercase hex digits>" }
+}
+```
+
+`binding` holds the `floorId` of `candidates.json`, unchanged, and the SHA-256 of the PNG you opened.
+Copy whole landmarks and leave it as it is. Plans of two floors often have the same size, and
+landmarks pasted from the other floor still agree with each other, so their residuals would not
+show the mistake.
+
+### Floor plan text
+
+`floor-ocr` reads the Japanese and English text of one private floor plan: shop names, gates, exits and
+any other lettering. It works offline with Apple Vision, the text recognition of macOS, so the plan never
+leaves the Mac and no model is downloaded. A line is lettering on the image. It is not the position of a
+shop, gate or exit, and the tool never turns one into a station coordinate, door, route or store assignment.
+
+It needs macOS 13 or later with Japanese and English recognition, and the Xcode command line tools
+(`xcode-select --install`) for `/usr/bin/swift`. On any other host it stops with an error and writes nothing.
+
+This example draws its own plan, with letters built from bars, and a listing with one shop:
+
+```sh
+mkdir -p /tmp/floor-ocr-example
+pnpm --dir tools/gis exec node --input-type=module - <<'EOF'
+import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { PNG } from 'pngjs';
+const plan = new PNG({ width: 900, height: 600 });
+const bar = (left, top, width, height, grey) => {
+  for (let y = top; y < top + height; y++) for (let x = left; x < left + width; x++) plan.data.set([grey, grey, grey, 255], 4 * (y * 900 + x));
+};
+bar(0, 0, 900, 600, 245);
+const letters = {
+  出: [[27, 0, 6, 58], [8, 7, 6, 22], [46, 7, 6, 22], [8, 23, 44, 6], [4, 35, 6, 25], [50, 35, 6, 25], [4, 54, 52, 6]],
+  口: [[6, 6, 7, 54], [47, 6, 7, 54], [6, 6, 48, 6], [6, 50, 48, 6]],
+  H: [[3, 0, 7, 50], [28, 0, 7, 50], [3, 22, 32, 7]], O: [[3, 0, 7, 50], [28, 0, 7, 50], [3, 0, 32, 7], [3, 43, 32, 7]],
+  T: [[0, 0, 35, 7], [14, 0, 7, 50]], E: [[3, 0, 7, 50], [3, 0, 27, 7], [3, 22, 25, 7], [3, 43, 27, 7]], L: [[3, 0, 7, 50], [3, 43, 27, 7]],
+};
+const write = (text, left, top, step) => [...text].forEach((letter, i) => letters[letter].forEach(([x, y, w, h]) => bar(left + i * step + x, top + y, w, h, 40)));
+write('出口', 120, 90, 66); write('HOTEL', 500, 400, 43);
+const sha256 = data => createHash('sha256').update(data).digest('hex');
+const scope = { station: 'Example', store: 'Example Arcade', buildingId: null, floor_label: 'B1' };
+const image = PNG.sync.write(plan), listing = JSON.stringify({
+  navigation_use: 'NOT_FOR_ROUTING', notice: 'Synthetic listing', stores: [{ ...scope, records: 1 }],
+  records: [{ ...scope, name_ja: 'ホテル見本', latin_names: ['Hotel'], categories: [], sources: [] }],
+});
+writeFileSync('/tmp/floor-ocr-example/floor.png', image);
+writeFileSync('/tmp/floor-ocr-example/directory.json', listing);
+writeFileSync('/tmp/floor-ocr-example/ocr.json', JSON.stringify({
+  floorId: 'example-metro:B1',
+  plan: {
+    file: 'floor.png', sha256: sha256(image), width: 900, height: 600,
+    source: 'Synthetic drawing', credit: 'Example Metro', license: 'Own work', usage: 'geometry',
+  },
+  directory: { file: 'directory.json', sha256: sha256(listing), ...scope },
+}, null, 2));
+EOF
+pnpm --dir tools/gis gis floor-ocr /tmp/floor-ocr-example/ocr.json
+```
+
+The first run can take a minute while macOS prepares its model. The summary counts two `lines`, one of them
+`suggested`. `output` is a new private directory under `$GTEKI_GIS_STORE/out/floor-ocr/`. The second line in
+its `ocr-report.json` is:
+
+```json
+{
+  "id": "line-2", "text": "HOTEL", "box": [501, 399, 208, 52], "confidence": 1, "status": "suggested",
+  "matches": [{ "recordIndex": 0, "name_ja": "ホテル見本", "matchedName": "Hotel" }]
+}
+```
+
+Write one manifest per floor and keep it outside Git, next to its files. Pass its absolute path.
+
+- `floorId` and `plan` follow the rules of the [registration](#floor-plan-registration) below, with
+  `usage` `"geometry"`. Paths are relative to the manifest or absolute. The PNG can have up to 40
+  megapixels and must not be interlaced. Transparent parts count as white paper. An orientation note in
+  the file is ignored, so save the image upright.
+- `directory` is optional. Without it every line is plain `text`. `file` is a `directory.json` from
+  `tools/depato/station-directory.mjs`, and `station`, `store`, `buildingId` and `floor_label` must repeat
+  one scope of its records letter for letter. `null` for `buildingId` means the records without a building,
+  not all of them. You declare that this scope is the floor in `floorId`. The tool cannot check that.
+- Wrong digests, sizes, scopes or any field not shown here stop the run before the text is read.
+
+The report repeats the declarations without local paths, names the engine and lists the lines from the top:
+
+- `text` is what the engine read, unchanged, including its mistakes. `box` is `[left, top, width, height]`
+  in whole pixels of the original image, with y down. It can be some pixels wider than the letters.
+- `confidence` runs from 0 to 1. Vision uses a few coarse steps, and it can be sure of a wrong letter.
+- `status` is `suggested` if exactly one record of the scope has the name, `ambiguous` if several do, and
+  `text` otherwise. `matches` lists all of them, with `recordIndex` counting from 0 in `records`.
+- A name matches only as the whole line, in Japanese or as a Latin alias. Width, case and spaces do not
+  matter. One wrong letter or an added word such as 本店 leaves the line as `text`, on purpose.
+
+Check every line against the plan. These limits showed in tests with synthetic plans:
+
+- Letters should be at least 12 pixels high, better 20. Of 30 names each, 1 was misread at 12 to 14 pixels
+  and 4 at 9 to 11.
+- A plan of more than 2000 pixels on a side is read in overlapping regions and once as a whole. A line of
+  small text that is longer than about 350 pixels may only be read from the whole plan, which is less sharp.
+- Every printed row is its own line. A name that wraps onto two rows matches nothing.
+- Lines turned by 15, 45 or 90 degrees were read, with an upright box around them. Upside-down text was
+  missed. Vertical Japanese came out as single letters, some of them wrong.
+- A frame or symbol close to the text can be read as a bracket or letter, which prevents a match.
+- No scan was measured. Expect noise, blur, skew and compression to cost letters.
+- An empty list only means that nothing was read.
+
+Inspect and correct the lines on the original plan with the offline review page [floor-ocr-review.html](floor-ocr-review.html).
+A corrected line still names lettering, not a place. To place features on the station model, measure landmarks
+separately and use the registration below.
+
+### Measuring how well a plan was read
+
+`floor-ocr-score` compares one `ocr-report.json` with the lines a person transcribed from the same plan. It works
+offline on any host, starts no engine and changes none of its inputs. The score describes this plan and this
+report. It confirms no shop, position or route, and it promotes nothing.
+
+The order of the steps matters, because a person who has seen the readings tends to repeat their mistakes:
+
+1. Prepare `ocr.json`, by hand or in step 1 of the [review page](floor-ocr-review.html). Do not run `floor-ocr` yet.
+   Leave folders of your computer out of `source`, `credit` and `license`, as the score repeats these words. The
+   digest of this file binds everything below, so any later change to it makes the annotation and the report useless.
+2. Open the [annotation page](floor-ocr-truth.html) from your disk and choose `ocr.json`, the PNG and, if the manifest
+   names one, `directory.json`. Draw one box around each printed line and type what is printed there. Work from
+   the plan alone. Never copy from an `ocr-report.json` or a `reviewed-text.json`, which starts from the readings.
+3. Mark all legible lines of the plan, or choose one rectangle as the area and mark all of them there. An area
+   without any text is valid. A name that is printed in two places is two lines, and a name on two rows is two lines.
+4. For a shop, choose its record or, where the plan leaves it open, all records you would accept. A shop that is
+   not in the listing gets an empty list. Any other text gets none.
+5. Enter the edition of the printed map or the date you got it. State that you did not see any readings and that the
+   area is complete, then export the final `truth.json`. Both are your word. No tool can check them.
+6. Now read the plan, and score the report:
+
+```sh
+pnpm --dir tools/gis gis floor-ocr /path/outside/repo/ocr.json
+pnpm --dir tools/gis gis floor-ocr-score /path/outside/repo/ocr.json /path/outside/repo/truth.json /path/to/ocr-report.json
+```
+
+Keep all of these files outside Git, and do not upload the plan, the annotation or the score anywhere: they hold the
+words of a private plan. The command prints counts and `output`, a new private directory under
+`$GTEKI_GIS_STORE/out/floor-ocr-score/`. `score.json` there holds every number and every line, and `score.html` is
+a page in Traditional Chinese with the totals and the mistakes. The same inputs always give the same bytes. A low
+score is a result and exits with 0. A draft, a missing statement, a changed file, or a truth or report made for another
+manifest stops the command with 1 and gives no score.
+
+A marked line and a reading become a pair by their boxes alone, if they share at least 0.45 of the area they cover
+together (intersection over union). Each has one partner at most. The most pairs win, then the largest total
+overlap. Text, confidence and shops play no part, so a misread word is still found. Readings that lie outside
+the area or cross its edge are counted as `outside` and `crossing` and are not scored.
+
+| In `score.json` | Meaning |
+| --- | --- |
+| `lines.precision`, `recall`, `f1` | Pairs among all readings, pairs among all marked lines, and both in one number. Finding a line is not reading it |
+| `lines.exactOfAll` | Marked lines that were read right, among all of them. The number to look at first |
+| `lines.exactOfMatched` | The same among the pairs only. It hides every missed line |
+| `characters.errorRate` | Letters to change, drop or add, for each printed letter. Missed and extra lines count in full, so it can exceed 1 |
+| `shops.precision`, `recall` | Right single suggestions, among all single suggestions and among all marked lines with one record |
+| `shops.falseSuggestions` | Single suggestions of a wrong record, or where no shop of the listing is marked |
+| `shops.suggestedForAmbiguous` | Single suggestions of one of several accepted records. Neither right nor false |
+| `shops.candidateSets` | Readings with several candidates: `same` as marked, `partial` or `wrong`. They never count as right |
+| `shops.missed` | Marked lines with a record that no reading offered there. A false suggestion in that place counts here too |
+
+Every rate comes with its `count` and `of`. `rate` is `null` where `of` is 0. Only `exactRaw` compares the texts letter
+for letter. Everything else ignores width, case and spaces, as `floor-ocr` does for names. There is no total score.
+
+- Compare two engines or settings only with the same `ocr.json` and `truth.json`. Another report must have the
+  format of `ocr-report.json` and list every record that a line names.
+- One plan says little about others with another style, size or print. A few lines give unstable rates, so read the
+  counts too.
+- Every printed row is scored alone. A shop name on two rows is never joined, so it can get no right suggestion
+  unless one row is a whole name of its own.
+- Two readings with exactly the same box are told apart by their `id`. One is paired and the other is extra, even if
+  only the other is spelled right.
+- Mistakes of the person who marked the plan count as mistakes of the engine. Check surprising rows on the plan and note
+  them beside the score. Someone who has seen the readings can no longer state that a corrected truth was made without
+  them, so a person who has not must mark the plan again.
+
+### Floor plan registration
+
+`floor-register` fits the plan image of one floor to the frame of one finished `station-build`
+output, from places that you matched yourself. It downloads nothing, guesses no position and
+leaves its inputs unchanged. Keep the plan and this manifest outside Git. The positions here are
+synthetic:
+
+```json
+{
+  "stationId": "example",
+  "stationSha256": "<64 lowercase hex digits>",
+  "floorId": "example-metro:B1",
+  "plan": {
+    "file": "floor.png", "sha256": "<64 lowercase hex digits>", "width": 1000, "height": 800,
+    "source": "Synthetic drawing, sheet 3", "license": "Own work", "credit": "Example Metro", "usage": "geometry"
+  },
+  "references": { "source": "Synthetic survey", "license": "Own work", "credit": "Example Team", "usage": "geometry" },
+  "landmarks": [
+    { "id": "stair-corner", "pixel": [100, 100], "en": [-36, 18], "role": "fit" },
+    { "id": "wall-corner", "pixel": [900, 100], "en": [28, 66], "role": "fit" },
+    { "id": "column-9", "pixel": [900, 700], "en": [64, 18], "role": "fit" },
+    { "id": "lift-corner", "pixel": [500, 300], "en": [8, 26], "role": "check" }
+  ],
+  "features": [
+    { "id": "gate", "kind": "point", "pixels": [[700, 200]], "paid": true, "restriction": null },
+    { "id": "room", "kind": "polygon", "pixels": [[600, 200], [700, 200], [700, 260]], "paid": null, "restriction": "Staff only" }
+  ]
+}
+```
+
+- `stationId` and `stationSha256` are `id` and `model.sha256` in the `report.json` of the station.
+- `floorId` names one floor of one operator, because two operators can print the same label. Write
+  one manifest per floor. Any field not described here stops the run, such as a floor on a landmark.
+- `binding` on a landmark is optional. The [landmark review page](floor-landmarks-review.html) writes
+  it, and a landmark you match by hand needs none. If it is there, it must hold `floorId` and
+  `planSha256`, exactly as in `floorId` and `plan.sha256` of this manifest. One landmark of another
+  floor or plan stops the run, also if it is a `check`. To fix it, confirm the landmark again on the
+  right plan; do not edit or remove the binding. You can mix landmarks with and without one, but
+  nothing tells you when one without a binding belongs to another floor.
+- `plan.file` is a PNG, relative to the manifest or absolute. Its digest, width and height must
+  match the file. The tool never rescales it.
+- `source`, `license` and `credit` are your own words and can name local evidence instead of a link.
+  They are copied, not fetched or judged. `usage` must be `"geometry"`: you declare that positions
+  may be taken from this source. A facts-only source cannot be registered.
+- `pixel` and `pixels` count from the top left corner with y down. `en` is `[east, north]` in metres
+  from the station origin, which is `x` and `−z` in `station.glb`.
+- `paid` is `true`, `false`, or `null` if unknown. `restriction` is text or `null`. Both are copied.
+
+Prepare the landmarks in this order:
+
+1. Pick places that the plan and the model or survey both show beyond doubt, such as corners of
+   stairs, walls and columns. Leave out a door that looks like its neighbours.
+2. Give at least three `fit` landmarks. Spread them around the area you want to map, not along one line.
+3. Give at least one `check` at another place, far from them. Measure it separately. Do not read it
+   off the plan, compute it from the fit or choose it because it agrees.
+
+The tool cannot see how a check was made. A synthetic check tests the arithmetic. It is no
+evidence of independence or accuracy in the field.
+
+```sh
+shasum -a 256 /path/outside/repo/floor.png
+pnpm --dir tools/gis gis floor-register /path/to/station-output /path/outside/repo/floor.json
+```
+
+Use absolute paths. The command prints a summary whose `output` is a new directory under
+`$GTEKI_GIS_STORE/out/floor-register/`. Its `registration.json` holds the sources, the frame, the
+residual of every landmark, the `coordinates` of every feature and the `transform`:
+
+```text
+east  = a*x + b*y + tx
+north = b*x - a*y + ty
+```
+
+This is a least squares fit of one turn, one scale and one shift. It cannot stretch, shear or mirror
+the plan, drops no landmark and leaves the checks out. `rotationDeg` is the counter-clockwise angle
+from east to the right-hand side of the plan.
+
+- `accepted` needs the largest residual of the fit and of the checks to be at most `toleranceM`. That
+  is 1 m, or less for close landmarks: a tenth of the RMS distance of the fit landmarks from their centre.
+- `rejected` exits with 1. The file keeps the transform, residuals and `reasons` but has no
+  `features`. A plan that fits its mirror image nearly as well is also rejected.
+- Wrong digests or sizes, landmarks bound to another floor or plan, positions outside the plan, reused
+  places and landmarks on one line stop the run before it writes anything.
+- `extrapolated` marks a feature that reaches outside the convex hull of the fit landmarks, where
+  nothing limits its error. Add landmarks around it before you use it.
+
+`accepted` is about these numbers only. The result stays `UNVERIFIED`, `NOT_FOR_ROUTING` and
+`routable: false`. It has no height, assigns no store, and changes no station or route.
+
+Open [the offline review page](floor-register-review.html) in a browser and select the original PNG and `registration.json` to inspect the residuals, including a rejected fit.
+
 ## Install and checks
 
 ```sh
@@ -22,7 +749,7 @@ pnpm --dir tools/gis exec tsx src/validate.ts
 
 It records frozen install, typecheck, synthetic tests, optional real tests and offline verification in `docs/gis/validation.json`, with full logs in the store. Offline verification preserves original HTTP acquisition timestamps and writes a separate latest offline-check receipt.
 
-The package has its own `pnpm-workspace.yaml`, `package.json` and lockfile. No root package files are needed. There are no project lifecycle install scripts; the sole permitted dependency build is esbuild, used by tsx/Vitest. Exact versions are pinned. Runtime libraries are saxes (streaming XML with DTD rejection), yauzl (bounded ZIP reads), proj4 (explicit horizontal projection), earcut (polygons and holes), gltf-transform/core (GLB writing/readback), csv-parse (CSV syntax) and yaml (auditable source manifest). Node built-ins handle HTTP, hashes, CLI arguments, encoding and files. No Python dependencies or external archive executables are used. Optional real codebook tests require Poppler's `pdftotext` on `PATH` (or its path in `GTEKI_GIS_PDFTOTEXT`), invoked locally with `-raw`; no PDF content is fetched by the tests.
+The package has its own `pnpm-workspace.yaml`, `package.json` and lockfile. No root package files are needed. There are no project lifecycle install scripts; the sole permitted dependency build is esbuild, used by tsx/Vitest. Exact versions are pinned. Runtime libraries are saxes (streaming XML with DTD rejection), yauzl (bounded ZIP reads), proj4 (explicit horizontal projection), earcut (polygons and holes), gltf-transform/core (GLB writing/readback), csv-parse (CSV syntax), pngjs (PNG decoding with checksums) and yaml (auditable source manifest). Node built-ins handle HTTP, hashes, CLI arguments, encoding and files. No Python dependencies or external archive executables are used. Optional real codebook tests require Poppler's `pdftotext` on `PATH` (or its path in `GTEKI_GIS_PDFTOTEXT`), invoked locally with `-raw`; no PDF content is fetched by the tests.
 
 Default geometry/network tests use hand-written, clearly marked SYNTHETIC fixtures. The separate GSI control fixture records the two official calculator responses supplied by the lead; tests never fetch them. The optional real suite verifies every stored acquisition against its recorded SHA-256, checks each transcribed label against normalized PDF text, checks deterministic inventory bytes twice, and writes a bounded conversion to the external store. Without the complete source store, that suite is explicitly skipped.
 

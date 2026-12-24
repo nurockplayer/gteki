@@ -100,6 +100,23 @@ export function readOptionalTenants(gtekiDir: string): unknown {
   }
 }
 
+/**
+ * The only manifest fields the station list reads (`nameOf`, `identityNamesOf` in src/registry.ts), inlined so
+ * listing every station doesn't import every whole station.json on first load (#2256); the loader imports the
+ * manifest when a station opens. Null when the file can't be read as a station: the list then imports it as before.
+ */
+function stationListLabel(file: string): unknown {
+  try {
+    const station = (JSON.parse(fs.readFileSync(file, "utf8")) as { station?: unknown } | null)?.station;
+    if (!station || typeof station !== "object") return null;
+    const { names, synthetic, identity } = station as { names?: unknown; synthetic?: unknown; identity?: unknown };
+    const identityNames = identity && typeof identity === "object" ? (identity as { names?: unknown }).names : undefined;
+    return { station: { names, synthetic, ...(identityNames !== undefined ? { identity: { names: identityNames } } : {}) } };
+  } catch {
+    return null;
+  }
+}
+
 /** Lane-local declarations use the normal dataFiles publication rules without changing the shipped manifest. */
 function publicationManifest(station: DiscoveredStation): unknown {
   let manifest: unknown;
@@ -253,6 +270,8 @@ export function undeclaredInlinedData(moduleIds: Iterable<string>, stations: rea
 const modulePath = (id: string) => id.startsWith("\0") ? id : id.replace(VITE_QUERY, "");
 const hasNodeModulesSegment = (id: string) => id.split(/[\\/]/).includes("node_modules");
 const JS_CODE_EXT = /\.[cm]?[jt]sx?$/i;
+/** The `?raw` import of a baked stairwell cut recipe (packages/godot/src/stairwell-bake.ts writes the files). */
+const STAIRWELL_RECIPE_RAW = /[\\/]stations[\\/][^\\/]+[\\/]scene[\\/]stairwell-cut\.[^\\/]+\.b64\.txt\?raw$/;
 
 /**
  * Finds non-code modules reachable from each station scene that live outside every station folder.
@@ -418,6 +437,7 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
           : `() => import(${fsPath(s.scene)})` : "null";
         lines.push(`  {
     dir: ${JSON.stringify(s.dir)},
+    label: ${JSON.stringify(stationListLabel(path.join(s.dataDir, "station.json")))},
     manifest: () => import(${f("station.json")}).then((m) => m.default),
     graph: () => import(${f("graph.json")}).then((m) => m.default),
     pois: () => import(${f("pois.json")}).then((m) => m.default),
@@ -430,6 +450,18 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
       lines.push("];");
       lines.push(`export const privateBuild = ${privateBuild};`);
       return lines.join("\n");
+    },
+    /**
+     * Build: a baked stairwell cut recipe (`stairwell-cut.*.b64.txt?raw`, #650) is inlined as base64 of its gzip
+     * rather than of its raw bytes (#2256: the Shinjuku v2 recipe chunk drops from ~615 KB to ~530 KB gzipped on the
+     * wire). The explorer gunzips it before decoding (`loadStairwellRecipe`), so the recipe it replays is
+     * byte-identical. Dev and headless tools keep reading the raw file.
+     */
+    transform(_code, id) {
+      if (serve || !STAIRWELL_RECIPE_RAW.test(id)) return null;
+      const bytes = Buffer.from(fs.readFileSync(modulePath(id), "utf8"), "base64");
+      // node:zlib writes no filename and a zero mtime, so the chunk stays deterministic.
+      return { code: `export default ${JSON.stringify(gzipSync(bytes, { level: 9 }).toString("base64"))};`, map: null };
     },
     /**
      * Bytes a scene module inlines into code (a JSON import, `?raw`) are never emitted as files, so
@@ -483,8 +515,8 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
         for (const output of Object.values(ctx.bundle)) {
           if (output.type === "chunk") {
             if (Object.keys(output.modules).some((id) =>
-              /\/stations\/[^/]+\/gteki\/station\.json$/.test(id) ||
-              /\/stations\/shinjuku\/gteki\/(graph|pois|tenants)\.json$/.test(id) ||
+              // Only the cold open's station: the list reads other stations' names from the virtual module (#2256).
+              /\/stations\/shinjuku\/gteki\/(station|graph|pois|tenants)\.json$/.test(id) ||
               /\/shinjuku\/gteki\/(?!assets\/(?:look|hero-zones)\/).*\?url/.test(id) ||
               id.endsWith("/stations/shinjuku/navmesh-paths.json") ||
               id.endsWith("/stations/shinjuku/gteki/scene.ts") ||

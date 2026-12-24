@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: GTEki contributors */
+.cp-row .ct { margin: 0 0 12px; overflow-wrap: anywhere; }
+.cp-row .ct .ct-go { margin-bottom: 8px; font-weight: 700; color: #132716; background: #c2ea86; border-color: #c2ea86; border-radius: 11px; }
+.cp-row .ct .ct-go:hover:not(:disabled) { background: #d3f3a2; }
+.cp-row .ct .ct-go:disabled { color: #d3deeb; background: #293c4c; border-color: #ffffff18; cursor: default; }
+.cp-row .ct :is(.ct-go, .ct-map):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.cp-row .ct p { margin: 0; }
+.cp-row .ct .ct-ends { margin-bottom: 8px; color: #e4edf3; }
+.cp-row .ct .ct-sign { margin-bottom: 8px; padding-left: 12px; border-left: 2px solid #c2ea86; }
+.cp-row .ct .ct-label { font-size: 12px; }
+.cp-row .ct .ct-name { font-size: 18px; font-weight: 700; line-height: 1.4; color: #fff; }
+.cp-row .ct .ct-en { color: #c3d4e2; }
+.cp-row .ct .ct-near { margin-top: 3px; }
+.cp-row .ct .ct-staff { margin-bottom: 4px; padding: 10px 12px; color: #10212e; background: #f3f7f4; border-radius: 10px; user-select: text; -webkit-user-select: text; }
+.cp-row .ct .ct-staff p { color: #40535f; }
+.cp-row .ct .ct-staff .ct-ask { font-size: 17px; font-weight: 700; line-height: 1.5; color: #10212e; }
+.cp-row .ct .ct-map { display: flex; align-items: center; min-height: 44px; font-size: 14px; color: #c2ea86; }

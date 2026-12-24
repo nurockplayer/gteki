@@ -142,7 +142,7 @@ precedence = "override"
 SPDX-FileCopyrightText = "No licence granted: facts-only sources (operator and venue pages); compiled by GTEki contributors"
 SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
 
-# --- 4a. MLIT Project PLATEAU ubld 53394576 (Ikebukuro) and files derived from it -------------
+# --- 4a. MLIT Project PLATEAU geometry for Ikebukuro and Shinjuku ----------------------------
 # Credit (Ikebukuro): 「出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成」
 # Shinjuku context (only where building bases are flattened, Owner option A, #39 comment
 # 6324813261): the same string plus 「（建物の基部を地表面の高さにそろえて表示）」.
@@ -151,6 +151,11 @@ SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
 # Context GLBs from #110 land under stations/ikebukuro/gteki/assets/ and are covered by the first
 # glob. #115 committed no Shinjuku context GLB; those files stayed in the private store, so there
 # is no Shinjuku GLB path to add here. The #61 surface layer is PLATEAU-derived and flattened.
+# 2026-12-17 JST survey data: the plateau-section/-envelope files hold ubld 53394576 (Ikebukuro)
+# and 53394536 (Shinjuku) geometry (2023 survey, FY2025 releases) and keep the default Ikebukuro
+# credit. survey-city.json holds Shinjuku bldg bases at real heights (survey comparison only).
+# This layer also takes the default credit. surveyCityNames.ts and
+# import-survey-city.ts stay Apache-2.0 code (their SPDX headers; names are source labels only).
 [[annotations]]
 path = [
   "stations/ikebukuro/gteki/assets/**",
@@ -158,10 +163,22 @@ path = [
   "tools/gis/test/fixtures/plateau-catalog-meshes-13116-13104.json",
   "stations/shinjuku/data/surface.json",
   "stations/shinjuku/data/department-stores.json",
+  "stations/ikebukuro/data/plateau-section.json",
+  "stations/ikebukuro/data/plateau-envelope.json",
+  "stations/shinjuku/data/plateau-section.json",
+  "stations/shinjuku/data/plateau-envelope.json",
+  "stations/shinjuku/data/survey-city.json",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
 SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
+
+# Central B1 Cycles lightmap and projection for the PLATEAU-derived shell and GTEki kit.
+[[annotations]]
+path = "stations/ikebukuro/gteki/assets/hero-zones/central-b1/**"
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy AND CC-BY-4.0"
 
 # Inventories quote PLATEAU codelist labels (rights UNKNOWN, committed as labels inside the
 # inventories; #129 will trim or reclassify) and MLIT walk-network code labels.
@@ -525,6 +542,12 @@ SPDX-FileCopyrightText = "No licence granted: facts-only source (そごう・西
 SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
 
 [[annotations]]
+path = ["stations/ikebukuro/data/depato-slot-order/*-slot-order.tsv", "stations/shinjuku/data/depato-slot-order/*-slot-order.tsv", "stations/shinjuku/data/depato-floors.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "No licence granted: facts-only sources (operator floor guides); compiled by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
+
+[[annotations]]
 path = "stations/ikebukuro/data/depato-footprint.json"
 precedence = "override"
 SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
@@ -536,3 +559,10 @@ path = "apps/web/src/audio/youtube-cc/*.opus"
 precedence = "override"
 SPDX-FileCopyrightText = "YouTube channel authors credited in apps/web/src/audio/youtube-cc/SOURCES.md; modified by GTEki contributors (trimmed and re-encoded)"
 SPDX-License-Identifier = "LicenseRef-YouTube-CC-BY-4.0"
+
+# Vendored Blender reference skills; pin and local changes in .claude/skills/blender-SOURCE.md.
+[[annotations]]
+path = ".claude/skills/blender-*/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 EL4CTEO; modified by GTEki contributors"
+SPDX-License-Identifier = "MIT"

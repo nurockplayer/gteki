@@ -1424,19 +1424,46 @@
      "text": "25號出口"
     }
    ],
-   "floorId": null,
-   "displayPosition": null,
-   "connectorNodeIds": [],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 113.5,
+    "y": 122.5,
+    "z": 32.323
+   },
+   "connectorNodeIds": [
+    "x25"
+   ],
    "paid": false,
    "evidence": {
     "sourceIds": [
      "toshima-underground-guide-2022",
-     "tokyometro-ikebukuro-yardmap-2026-03",
      "plateau-ubld-13116"
     ],
-    "method": "exit number from official maps; not yet connected in GTEki graph",
-    "checkedDate": "2026-10-21"
-   }
+    "checkedDate": "2026-12-17",
+    "method": "Toshima 2022 underground guide p.2: Exit 25 is opposite 26. PLATEAU stair top at TP 32.323 m under closure poly-e679d174-fe34-41c6-a15c-f72f7397bc52 / poly-f9e326b5-1524-47c2-b8f9-ad68ffcbc531. No route beyond the last tread."
+   },
+   "notes": [
+    {
+     "lang": "en",
+     "text": "Exit number matched from the ward guide. Directions end at the top step. Current access and hours are unconfirmed.",
+     "at": "modeled_end"
+    },
+    {
+     "lang": "ja",
+     "text": "区の案内図と照合した出口です。案内は階段の最上段までです。現在の通行可否と利用時間は未確認です。",
+     "at": "modeled_end"
+    },
+    {
+     "lang": "en",
+     "text": "Start at the top step. Current access and hours are unconfirmed.",
+     "at": "origin"
+    },
+    {
+     "lang": "ja",
+     "text": "階段の最上段から出発します。現在の通行可否と利用時間は未確認です。",
+     "at": "origin"
+    }
+   ]
   },
   {
    "id": "exit-29",
@@ -1902,7 +1929,7 @@
      "tokyometro-ikebukuro-accessibility-2026-10",
      "tokyometro-ikebukuro-station-en-2026-10"
     ],
-    "method": "gate name per the Toshima guide; a lift and escalator connection to Exit 4 (エソラ) outside the fare gates (改札外) per Tokyo Metro's accessibility page (facts only). Search-only: the gate machines sit inside surveyed floor with no gate-line opening (gap-south-west), so no node or edge is authored",
+    "method": "gate name per the Toshima guide; a lift and escalator connection to the Esola exit outside the fare gates (改札外) per Tokyo Metro's accessibility page (facts only), which prints its old number 4; it is Exit 5 on the station map as of 2026.10 (read 2026-12-24 JST, #2361). Search-only: the gate machines sit inside surveyed floor with no gate-line opening (gap-south-west), so no node or edge is authored",
     "checkedDate": "2026-10-25"
    }
   },
@@ -2096,7 +2123,7 @@
    "names": [
     {
      "lang": "ja",
-     "text": "東武東上線 中央1改札"
+     "text": "東武東上線 中央改札1"
     }
    ],
    "aliases": [
@@ -2159,6 +2186,10 @@
     {
      "lang": "zh-Hant",
      "text": "東武東上線 中央1號剪票口"
+    },
+    {
+     "lang": "ja",
+     "text": "東武東上線 中央1改札"
     }
    ],
    "floorId": "b1",
@@ -2179,7 +2210,7 @@
    "names": [
     {
      "lang": "ja",
-     "text": "東武東上線 中央2改札"
+     "text": "東武東上線 中央改札2"
     }
    ],
    "aliases": [
@@ -2242,6 +2273,10 @@
     {
      "lang": "zh-Hant",
      "text": "東武東上線 中央2號剪票口"
+    },
+    {
+     "lang": "ja",
+     "text": "東武東上線 中央2改札"
     }
    ],
    "floorId": "b1",
@@ -2254,13 +2289,13 @@
     "sourceIds": [
      "toshima-underground-guide-2022"
     ],
-    "method": "Toshima underground guide (2022-01), PDF p.2, west Central Passage: Central Gate 2 is drawn on the north side of the passage, west of JR Central Gate 2 and beside the Marunouchi Central Passage West Gate. Printed passage-approach tie to c_w on the existing c_w__w_c / c_w__c_mid route; STATION_TIE, not an identified gate opening. No wheelchair or steps claim.",
+    "method": "Toshima underground guide (2022-01), PDF p.2, west Central Passage: Central Gate 2 is drawn on the north side of the passage, west of JR Central Gate 2 and beside the Marunouchi Central Passage West Gate. Printed passage-approach tie to c_w on the existing c_w__w_c / c_w__or_n route; STATION_TIE, not an identified gate opening. No wheelchair or steps claim.",
     "checkedDate": "2026-11-03"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "案内は中央通路西側の通路上で終わります。2022年1月版の豊島区案内図にある中央2改札への通路側の案内で、改札口の正確な位置は未確認です。"
+     "text": "案内は中央通路西側の通路上で終わります。2022年1月版の豊島区案内図にある中央改札2への通路側の案内で、改札口の正確な位置は未確認です。"
     },
     {
      "lang": "en",
@@ -2268,7 +2303,7 @@
     },
     {
      "lang": "ja",
-     "text": "案内は中央通路西側の通路上から始まります。2022年1月版の豊島区案内図にある中央2改札への通路側の案内で、改札口の正確な位置は未確認です。",
+     "text": "案内は中央通路西側の通路上から始まります。2022年1月版の豊島区案内図にある中央改札2への通路側の案内で、改札口の正確な位置は未確認です。",
      "at": "origin"
     },
     {
@@ -8152,7 +8187,7 @@
    "names": [
     {
      "lang": "ja",
-     "text": "有楽町線 エレベーター 南通路西改札～４番出入口（エソラ）"
+     "text": "有楽町線 エレベーター 南通路西改札～５番出入口（エソラ）"
     }
    ],
    "aliases": [
@@ -8172,19 +8207,20 @@
    "evidence": {
     "sourceIds": [
      "tokyometro-ikebukuro-accessibility-2026-10",
-     "tokyometro-ikebukuro-station-en-2026-10"
+     "tokyometro-ikebukuro-station-en-2026-10",
+     "tokyometro-ikebukuro-yardmap-print-2026-12"
     ],
-    "method": "facts-only バリアフリー設備 page (#26), UNVERIFIED, SEARCH_ONLY",
-    "checkedDate": "2026-10-25"
+    "method": "facts-only バリアフリー設備 page (#26), UNVERIFIED, SEARCH_ONLY; that page prints the old exit number, ４番出入口（エソラ）, and the name here uses the current number 5 from the station map as of 2026.10 (#2361)",
+    "checkedDate": "2026-12-24"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "改札外のエレベーター（出典の設備表で設置ありと表示）。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
+     "text": "改札外のエレベーター（出典の設備表で設置ありと表示）。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。出典の設備表は旧番号の「４番出入口（エソラ）」と表示しています。現在の番号は5番です（構内図・2026年10月現在、2026年12月24日確認）。"
     },
     {
      "lang": "en",
-     "text": "Outside the gates (as printed: 改札外 エレベーター, marked あり). Location and entrance not verified (search only, no route). Current status unknown."
+     "text": "Outside the gates (as printed: 改札外 エレベーター, marked あり). Location and entrance not verified (search only, no route). Current status unknown. The source page still prints the old number, Exit 4 (Esola); the current number is 5 (station map as of October 2026, checked 24 Dec 2026 JST)."
     }
    ]
   },
@@ -8488,7 +8524,7 @@
    "names": [
     {
      "lang": "ja",
-     "text": "有楽町線 エスカレーター（上り・下り） 南通路西改札～４番出入口（エソラ）"
+     "text": "有楽町線 エスカレーター（上り・下り） 南通路西改札～５番出入口（エソラ）"
     }
    ],
    "aliases": [
@@ -8508,19 +8544,20 @@
    "evidence": {
     "sourceIds": [
      "tokyometro-ikebukuro-accessibility-2026-10",
-     "tokyometro-ikebukuro-station-en-2026-10"
+     "tokyometro-ikebukuro-station-en-2026-10",
+     "tokyometro-ikebukuro-yardmap-print-2026-12"
     ],
-    "method": "facts-only バリアフリー設備 page (#26), UNVERIFIED, SEARCH_ONLY",
-    "checkedDate": "2026-10-25"
+    "method": "facts-only バリアフリー設備 page (#26), UNVERIFIED, SEARCH_ONLY; that page prints the old exit number, ４番出入口（エソラ）, and the name here uses the current number 5 from the station map as of 2026.10 (#2361)",
+    "checkedDate": "2026-12-24"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "改札内外の区分は出典に記載なし。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
+     "text": "改札内外の区分は出典に記載なし。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。出典の設備表は旧番号の「４番出入口（エソラ）」と表示しています。現在の番号は5番です（構内図・2026年10月現在、2026年12月24日確認）。"
     },
     {
      "lang": "en",
-     "text": "Inside/outside the gates is not stated on the page. Location and entrance not verified (search only, no route). Current status unknown."
+     "text": "Inside/outside the gates is not stated on the page. Location and entrance not verified (search only, no route). Current status unknown. The source page still prints the old number, Exit 4 (Esola); the current number is 5 (station map as of October 2026, checked 24 Dec 2026 JST)."
     }
    ]
   },
@@ -8939,19 +8976,20 @@
    "paid": null,
    "evidence": {
     "sourceIds": [
-     "tokyometro-ikebukuro-yardmap-print-2026-10"
+     "tokyometro-ikebukuro-yardmap-print-2026-10",
+     "tokyometro-ikebukuro-station-2026-12"
     ],
-    "method": "facts-only 構内図 print page (#26), UNVERIFIED, SEARCH_ONLY; name follows the existing exit-POI pattern (番出口 / Exit), code as printed in the alias",
-    "checkedDate": "2026-10-24"
+    "method": "facts-only 構内図 print page (#26), UNVERIFIED, SEARCH_ONLY; name follows the existing exit-POI pattern (番出口 / Exit), code as printed in the alias. Tokyo Metro station exit list for the 1a row and its nearby IT tower TOKYO label only.",
+    "checkedDate": "2026-12-17"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "出典（構内図印刷ページ、改定日：2026年3月）の出口案内に掲載。出典の凡例では、*印の出入口は利用時間に制限があるとされる（時刻は出典に記載なし）。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
+     "text": "東京メトロは1a＊の近隣施設に「IT tower TOKYO」を掲載（2026年12月17日確認）。＊印は利用時間に制限あり（時刻の記載なし）。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
     },
     {
      "lang": "en",
-     "text": "Listed in the exit list of the printed yardmap (revision 2026年3月). Legend on page: exits marked * have time restrictions (hours not stated). Location and entrance not verified (search only, no route). Current status unknown."
+     "text": "Tokyo Metro lists IT tower TOKYO near 1a* (checked 17 Dec 2026 JST). The asterisk indicates restricted hours but no times are given. Location and entrance not verified (search only, no route). Current status unknown."
     }
    ]
   },
@@ -9272,19 +9310,20 @@
    "paid": null,
    "evidence": {
     "sourceIds": [
-     "tokyometro-ikebukuro-yardmap-print-2026-10"
+     "tokyometro-ikebukuro-yardmap-print-2026-10",
+     "tokyometro-ikebukuro-station-2026-12"
     ],
-    "method": "facts-only 構内図 print page (#26), UNVERIFIED, SEARCH_ONLY; name follows the existing exit-POI pattern (番出口 / Exit), code as printed in the alias",
-    "checkedDate": "2026-10-24"
+    "method": "facts-only (#26), UNVERIFIED, SEARCH_ONLY. Printed yardmap for the code and hours marker. Tokyo Metro station exit list for the C4 row and its nearby IT tower TOKYO label only.",
+    "checkedDate": "2026-12-17"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "出典（構内図印刷ページ、改定日：2026年3月）の出口案内に掲載。出典の凡例では、*印の出入口は利用時間に制限があるとされる（時刻は出典に記載なし）。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
+     "text": "東京メトロはC4＊の近隣施設に「IT tower TOKYO」を掲載（2026年12月17日確認）。＊印は利用時間に制限あり（時刻の記載なし）。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
     },
     {
      "lang": "en",
-     "text": "Listed in the exit list of the printed yardmap (revision 2026年3月). Legend on page: exits marked * have time restrictions (hours not stated). Location and entrance not verified (search only, no route). Current status unknown."
+     "text": "Tokyo Metro lists IT tower TOKYO near C4* (checked 17 Dec 2026 JST). The asterisk indicates restricted hours but no times are given. Location and entrance not verified (search only, no route). Current status unknown."
     }
    ]
   },
@@ -9634,25 +9673,28 @@
      "text": "北改札"
     }
    ],
-   "floorId": null,
+   "floorId": "b1",
    "displayPosition": null,
-   "connectorNodeIds": [],
-   "paid": null,
+   "connectorNodeIds": [
+    "g_jr_n"
+   ],
+   "paid": false,
    "evidence": {
     "sourceIds": [
-     "toshima-underground-guide-2022"
+     "toshima-underground-guide-2022",
+     "plateau-ubld-13116"
     ],
-    "method": "facts-only ward guide (#26; JR names under R-1), UNVERIFIED, SEARCH_ONLY",
-    "checkedDate": "2026-10-24"
+    "method": "JR North Gate identity and public side from Toshima guide p.2. Public approach 1.7 m outside the 15.83 m PLATEAU opening on the south wall of the North Passage (poly-fdf16b9c-7d18-4139-bc39-ed67bd63b462).",
+    "checkedDate": "2026-12-17"
    },
    "notes": [
     {
-     "lang": "ja",
-     "text": "2022年1月の案内図に基づく情報で、変更されている可能性があります。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
+     "lang": "en",
+     "text": "Routes stop outside the North Gate. Ticket machines and the paid area are not surveyed here."
     },
     {
-     "lang": "en",
-     "text": "The guide is dated 2022-01 and may have changed. Location and entrance are unverified (search only, no route); current status unknown."
+     "lang": "ja",
+     "text": "案内は北改札の手前までです。改札機の位置や改札内の経路は未確認です。"
     }
    ]
   },
@@ -22021,7 +22063,7 @@
    "floorId": null,
    "displayPosition": null,
    "connectorNodeIds": [
-    "x37"
+    "g_jr_s"
    ],
    "paid": false,
    "evidence": {
@@ -22029,17 +22071,17 @@
      "lumine-ikebukuro-floorguide-2026-10",
      "lumine-ikebukuro-access-2026-10"
     ],
-    "method": "Provisional nearest modeled exit: x37, by geometric distance to the PLATEAU footprint; official entrance coordinates and a wall-safe station-side door connection are not established. STATION_TIE. Sources describe the store, not the modeled exit connection. Previous evidence (earlier routing superseded): printed store-entrance tie: the store's access page prints 「JR池袋駅南改札、正面右手よりすぐ」; connector = the public (outside the fare gates) side of the JR South Gate, the node the JR South Gate POI routes to (facts only). STATION_TIE: the store's own entrance is not verified (field item FC-MER-01). The floor range is the floor guide's, UNVERIFIED. The store's own entrance and the floors inside are not surveyed; alias source https://www.lumine.ne.jp/ikebukuro/, read 2026-11-10 19:13 JST",
+    "method": "Printed store-entrance tie: the store's access page prints 「JR池袋駅南改札、正面右手よりすぐ」; connector = the public (outside the fare gates) side of the JR South Gate, g_jr_s, the node the JR South Gate POI routes to (facts only). STATION_TIE: the store's own door is not verified and no door coordinate is claimed (field item FC-MER-01). The floor range is the floor guide's, UNVERIFIED. Alias source https://www.lumine.ne.jp/ikebukuro/, read 2026-11-10 19:13 JST. Restored 2026-12-16 JST: #1512 had moved the connector to x37, the street exit nearest the PLATEAU footprint by geometry only, which no source names.",
     "checkedDate": "2026-10-25"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "「JR池袋駅南改札、正面右手よりすぐ」（ルミネ池袋アクセスページの表記）。店舗の入口そのものと店内の階は未確認。掲載フロア: B1～10F（フロアガイドの表記）。現在の営業状況は未確認。 暫定案内はモデル内の最寄り出口 37 までです。PLATEAU建物形状との距離で選定した出口で、公式入口ではありません。入口と接続は未確認です。"
+     "text": "「JR池袋駅南改札、正面右手よりすぐ」（ルミネ池袋アクセスページの表記）。案内は JR 南改札（改札外側）までです。店舗の入口そのものと店内の階は未確認。掲載フロア: B1～10F（フロアガイドの表記）。現在の営業状況は未確認。"
     },
     {
      "lang": "en",
-     "text": "「JR池袋駅南改札、正面右手よりすぐ」 (the store's access page wording: straight ahead and immediately to the right of the JR South Gate).  Floors printed: B1–10F (floor guide). Current status unknown. Provisional route to nearest modeled exit 37, selected by distance to the PLATEAU footprint. This is not the official entrance; the entrance and station-side connection are not verified."
+     "text": "「JR池袋駅南改札、正面右手よりすぐ」 (the store's access page wording: straight ahead and immediately to the right of the JR South Gate). Directions end at the JR South Gate, outside the fare gates; the store's own entrance and the floors inside are not verified. Floors printed: B1–10F (floor guide). Current status unknown."
     }
    ]
   },
@@ -22101,24 +22143,26 @@
    "floorId": null,
    "displayPosition": null,
    "connectorNodeIds": [
-    "x15"
+    "g_jr_s"
    ],
-   "paid": null,
+   "paid": false,
    "evidence": {
     "sourceIds": [
-     "esola-ikebukuro-floorguide-2026-10"
+     "esola-ikebukuro-floorguide-2026-10",
+     "esola-ikebukuro-access-2026-12",
+     "tokyometro-ikebukuro-yardmap-print-2026-12"
     ],
-    "method": "Provisional nearest modeled exit: x15, by geometric distance to the PLATEAU footprint; official entrance coordinates and a wall-safe station-side door connection are not established. AREA_ONLY. Sources describe the store, not the modeled exit connection. Previous evidence (earlier routing superseded): facts-only directory listing (OD-23/OD-31/OD-33), UNVERIFIED, AREA_ONLY; alias source https://www.metropro-sc.jp/esola-ikebukuro/, read 2026-11-10 19:13 JST",
-    "checkedDate": "2026-10-24"
+    "method": "Printed gate tie: the store's access page prints 「JR線南改札から徒歩1分」; connector = the public (outside the fare gates) side of the JR South Gate, g_jr_s, the node the JR South Gate POI routes to (facts only). STATION_TIE: the store's own door is not verified and no door coordinate is claimed. Exit: Tokyo Metro's station map (as of 2026.10, read by eye 2026-12-24 JST) prints 5 beside the store; Tokyo Metro's accessibility page still prints the old number, 4番出入口（エソラ）. Exit 5 and the Yurakucho Line South Passage West Gate have no node, so neither is a connector. The earlier x15 tie was only the nearest modeled exit by distance to the PLATEAU footprint and is withdrawn (#2361). Store listing: facts-only directory (OD-23/OD-31/OD-33), UNVERIFIED; alias source https://www.metropro-sc.jp/esola-ikebukuro/, read 2026-11-10 19:13 JST",
+    "checkedDate": "2026-12-24"
    },
    "notes": [
     {
      "lang": "ja",
-     "text": "運営: 株式会社メトロプロパティーズ。掲載フロア: B1～8F（出典のフロアガイドに掲載のフロア）。位置・入口は未確認。現在の営業状況は未確認。 暫定案内はモデル内の最寄り出口 15 までです。PLATEAU建物形状との距離で選定した出口で、公式入口ではありません。入口と接続は未確認です。"
+     "text": "「JR線南改札から徒歩1分」（エソラ池袋アクセスページの表記）。案内は JR 南改札（改札外側）までです。店舗の入口そのものと店内の階は未確認。運営: 株式会社メトロプロパティーズ。掲載フロア: B1～8F（出典のフロアガイドに掲載のフロア）。現在の営業状況は未確認。出口は5番出口です（東京メトロ構内図・2026年10月現在、2026年12月24日確認）。5番出口と有楽町線 南通路西改札は経路データにつながっていないため、そこまでの経路はありません。"
     },
     {
      "lang": "en",
-     "text": "Operator: 株式会社メトロプロパティーズ. Floors: B1–8F as printed in the source floor guide. Location and entrance not verified . Current status unknown. Provisional route to nearest modeled exit 15, selected by distance to the PLATEAU footprint. This is not the official entrance; the entrance and station-side connection are not verified."
+     "text": "「JR線南改札から徒歩1分」 (the store's access page wording: 1 minute on foot from the JR South Gate). Directions end at the JR South Gate, outside the fare gates; the store's own entrance and the floors inside are not verified. Operator: 株式会社メトロプロパティーズ. Floors: B1–8F as printed in the source floor guide. Current status unknown. Its exit is Exit 5 (Tokyo Metro station map as of October 2026, checked 24 Dec 2026 JST). Exit 5 and the Yurakucho Line South Passage West Gate are not connected in the route data, so there is no route to them."
     }
    ],
    "hours": {
@@ -22332,33 +22376,89 @@
     {
      "lang": "ja",
      "text": "20a番出口"
+    },
+    {
+     "lang": "ja",
+     "text": "西口（北）"
     }
    ],
    "aliases": [
     {
      "lang": "ja",
      "text": "20a"
-    }
-   ],
-   "floorId": null,
-   "displayPosition": null,
-   "connectorNodeIds": [],
-   "paid": null,
-   "evidence": {
-    "sourceIds": [
-     "toshima-underground-guide-2022"
-    ],
-    "method": "facts-only ward guide (#26), UNVERIFIED, SEARCH_ONLY; name follows the existing exit-POI pattern (番出口 / Exit), number as printed in the alias",
-    "checkedDate": "2026-10-27"
-   },
-   "notes": [
+    },
     {
      "lang": "ja",
-     "text": "2022年1月の案内図に基づく情報で、変更されている可能性があります。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
+     "text": "出口20a"
+    },
+    {
+     "lang": "ja-Hrkt",
+     "text": "にじゅうえーばんでぐち"
+    },
+    {
+     "lang": "ja-Hrkt",
+     "text": "にしぐちきた"
+    },
+    {
+     "lang": "ja-Latn",
+     "text": "Nishiguchi (Kita)"
     },
     {
      "lang": "en",
-     "text": "The guide is dated 2022-01 and may have changed. Location and entrance are unverified (search only, no route); current status unknown."
+     "text": "Exit 20a"
+    },
+    {
+     "lang": "en",
+     "text": "West Exit (North)"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "20a號出口"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "西口（北）"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -29,
+    "y": 184,
+    "z": 32.794
+   },
+   "connectorNodeIds": [
+    "x20a"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "toshima-underground-guide-2022",
+     "plateau-ubld-13116",
+     "toshima-terminal-sign-guideline-draft-v1.3"
+    ],
+    "method": "Exit number and order from the ward guide, p.2. West Exit (North) is a name only. Position on a surveyed stair top under the eastern of the two adjoining PLATEAU closures at TP 32.794 m.",
+    "checkedDate": "2026-12-17"
+   },
+   "notes": [
+    {
+     "lang": "en",
+     "text": "Exit number matched from the ward guide. Directions end at the top step. Current access and hours are unconfirmed.",
+     "at": "modeled_end"
+    },
+    {
+     "lang": "ja",
+     "text": "区の案内図と照合した出口です。案内は階段の最上段までです。現在の通行可否と利用時間は未確認です。",
+     "at": "modeled_end"
+    },
+    {
+     "lang": "en",
+     "text": "Start at the top step. Current access and hours are unconfirmed.",
+     "at": "origin"
+    },
+    {
+     "lang": "ja",
+     "text": "階段の最上段から出発します。現在の通行可否と利用時間は未確認です。",
+     "at": "origin"
     }
    ]
   },
@@ -22412,27 +22512,42 @@
     {
      "lang": "ja",
      "text": "20c"
-    }
-   ],
-   "floorId": null,
-   "displayPosition": null,
-   "connectorNodeIds": [],
-   "paid": null,
-   "evidence": {
-    "sourceIds": [
-     "toshima-underground-guide-2022"
-    ],
-    "method": "facts-only ward guide (#26), UNVERIFIED, SEARCH_ONLY; name follows the existing exit-POI pattern (番出口 / Exit), number as printed in the alias",
-    "checkedDate": "2026-10-27"
-   },
-   "notes": [
+    },
     {
      "lang": "ja",
-     "text": "2022年1月の案内図に基づく情報で、変更されている可能性があります。位置・入口は未確認（検索のみ、経路なし）。現在の状況は不明です。"
+     "text": "出口20c"
     },
     {
      "lang": "en",
-     "text": "The guide is dated 2022-01 and may have changed. Location and entrance are unverified (search only, no route); current status unknown."
+     "text": "Exit 20c"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "20c號出口"
+    }
+   ],
+   "floorId": "b1",
+   "displayPosition": null,
+   "connectorNodeIds": [
+    "x20cf"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "toshima-underground-guide-2022",
+     "plateau-ubld-13116"
+    ],
+    "checkedDate": "2026-12-17",
+    "method": "Toshima 2022 guide p.2. B1 foot of the exit stairs on the south arm past 20a. PLATEAU first riser poly-cdbaecbc-2cf6-485e-9d8d-3dbc55374719 at TP 27.910 m. Only a short lower flight to a vertical closure at TP 28.712 m is surveyed."
+   },
+   "notes": [
+    {
+     "lang": "en",
+     "text": "Directions end at the foot of the stairs on B1. The stairs and street exit are not included. Current access and hours are unconfirmed."
+    },
+    {
+     "lang": "ja",
+     "text": "案内は地下1階の階段下までです。階段と地上出口は経路に含まれません。現在の通行可否と利用時間は未確認です。"
     }
    ]
   },

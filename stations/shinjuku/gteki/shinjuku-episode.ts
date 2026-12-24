@@ -23,6 +23,7 @@ function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THREE.Text
   const material = (color: number) => new T.MeshStandardMaterial({ color, envMap, envMapIntensity: 0.7, roughness: 0.88, vertexColors: true });
   const coat = material(jacket), legs = material(trousers), skin = material(0xc69374), hair = material(0x282425), shoes = material(0x393833);
   const root = new T.Group();
+  root.userData.gteki_role = "character";
   const pivot = (parent: THREE.Group, name: string, x: number, y: number, z = 0) => {
     const joint = new T.Group();
     joint.name = name;
@@ -131,6 +132,7 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
 
   return {
     root,
+    fruitSellerFeet: fruit.root.position,
     forEachCommuterUpperBody(visit: VisitUpperBody) {
       commuter.visitUpperBody(visit, -2);
       visit(matCorners, mat.matrixWorld, -2);
@@ -156,8 +158,8 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
 function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, floorY: number) {
   const owner = buildCommuter(T, parts, envMap, 0x38756c, 0x40394c, true);
   owner.root.name = "episode-fruit-owner";
-  // Along the shoulder of the eastbound hall, just past the B1 junction.
-  owner.root.position.set(-40.82, floorY, -195.42);
+  // Keep the shoes and bag clear of the B1 guide strip and the overhead sign sightline.
+  owner.root.position.set(-38.40, floorY, -196.27);
   owner.root.rotation.y = -1.66;
   owner.chest.rotation.y = 0.26;
   owner.head.rotation.set(0.10, 0.68, 0, "YXZ");

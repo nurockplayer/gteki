@@ -1,0 +1,62 @@
+/* Overview compass and scale (2026-12-16 JST), see overviewCompass.ts. A dark translucent plaque over the overview
+   canvas: an ivory N and a red/white needle on a 44 px dial, and a "~" metric bar for the orbit focus. It sits inside
+   the explorer's view, under every shell control, and only the dial takes pointer input. The box sizes here must match
+   COMPASS_LAYOUTS: row 142 x 44, stack 64 x 72, dial 44 x 44. The bar's room is set inline. */
+.overview-compass {
+  --compass-ink: #f3eedf;
+  --compass-north: #ff5247;
+  position: absolute; z-index: 2; top: 0; right: 0;
+  box-sizing: border-box; display: flex; align-items: center; gap: 4px;
+  height: 44px; padding-left: 10px; border-radius: 22px;
+  background: rgb(9 17 23 / .74);
+  box-shadow: inset 0 0 0 1px rgb(243 238 223 / .16), 0 6px 22px rgb(4 16 26 / .3);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  color: var(--compass-ink); font-family: inherit; font-size: 11px; line-height: 12px; font-weight: 650;
+  font-variant-numeric: tabular-nums; letter-spacing: .01em;
+  pointer-events: none; user-select: none; -webkit-user-select: none;
+}
+.overview-compass[hidden] { display: none; }
+
+.overview-compass-scale { flex: none; display: grid; justify-items: end; gap: 2px; }
+.overview-compass-label { white-space: nowrap; text-shadow: 0 1px 2px rgb(0 0 0 / .45); }
+.overview-compass-bar { display: block; overflow: visible; shape-rendering: crispEdges; }
+.overview-compass-bar rect { fill: var(--compass-ink); }
+
+.overview-compass-dial {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; margin: 0;
+  border: 0; border-radius: 50%; background: transparent; color: inherit;
+  pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.overview-compass-dial:hover { background: rgb(243 238 223 / .08); }
+.overview-compass-dial svg { display: block; overflow: visible; }
+.overview-compass-ring { fill: rgb(4 10 14 / .35); stroke: var(--compass-ink); stroke-opacity: .3; stroke-width: 1; }
+.overview-compass-dial:hover .overview-compass-ring { stroke-opacity: .55; }
+.overview-compass-ticks { fill: none; stroke: var(--compass-ink); stroke-opacity: .7; stroke-width: 1.2; stroke-linecap: round; }
+.overview-compass-n { fill: var(--compass-ink); font-size: 7.6px; font-weight: 800; letter-spacing: 0; }
+.overview-compass-needle-n { fill: var(--compass-north); }
+.overview-compass-needle-s { fill: var(--compass-ink); fill-opacity: .92; }
+.overview-compass-pivot { fill: #0b151d; stroke: var(--compass-ink); stroke-opacity: .8; stroke-width: .6; }
+
+/* Narrow: the dial on top, the bar centred under it. */
+.overview-compass[data-layout="stack"] {
+  flex-direction: column; justify-content: flex-start; gap: 0;
+  width: 64px; height: 72px; padding: 0 6px 6px;
+}
+.overview-compass[data-layout="stack"] .overview-compass-dial { order: -1; }
+.overview-compass[data-layout="stack"] .overview-compass-scale { justify-items: center; }
+
+/* No credible scale (or no room for one): the dial alone, a 44 px disc at the plaque's top right. */
+.overview-compass[data-scale="off"] { width: auto; height: 44px; padding: 0; }
+.overview-compass[data-scale="off"] .overview-compass-scale { display: none; }
+
+@media (prefers-contrast: more) {
+  .overview-compass { --compass-ink: #ffffff; background: rgb(4 8 11 / .94); box-shadow: inset 0 0 0 1px #ffffff99; }
+  .overview-compass-ticks, .overview-compass-ring { stroke-opacity: 1; }
+}
+@media (forced-colors: active) {
+  .overview-compass { forced-color-adjust: none; background: Canvas; box-shadow: inset 0 0 0 1px CanvasText; --compass-ink: CanvasText; --compass-north: Highlight; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .overview-compass-dial { transition: none; }
+  .overview-compass-dial:active { transform: none; }
+}

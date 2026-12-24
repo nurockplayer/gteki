@@ -84,7 +84,7 @@ function outcomeOf(cut: StairwellCut, shell: THREE.Mesh | undefined): Outcome {
 function compareOutcomes(live: Outcome, replay: Outcome): number {
   const same = (a: unknown, b: unknown, what: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`replay differs: ${what}`); };
   let maxErr = 0;
-  same({ ...live.stats, cutMs: 0, recipe: "" }, { ...replay.stats, cutMs: 0, recipe: "" }, "stats");
+  same({ ...live.stats, cutMs: 0, recipe: "", replayedMeshes: 0 }, { ...replay.stats, cutMs: 0, recipe: "", replayedMeshes: 0 }, "stats");
   same(live.walls, replay.walls, "walls");
   same(live.bandTriangles, replay.bandTriangles, "band triangles");
   same(live.shell === null, replay.shell === null, "greybox shell presence");

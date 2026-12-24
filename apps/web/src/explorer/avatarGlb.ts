@@ -32,6 +32,7 @@ export interface GlbAvatarOptions {
   heightM?: number;
   /** Four-legged protagonist: gait clip policy and floor-hugging draw order (see `catClips`). */
   cat?: boolean;
+  previewNext?: boolean;
   catGait?: CatGaitChoice;
   catLight?: { rim: { value: THREE.Color }; fur: { value: number } };
 }
@@ -108,16 +109,15 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
     gltf.scene.traverse((object) => {
       if (!isDrawable(object)) return;
       object.castShadow = true;
-      // The cat walks the station floor under the always-on-top route band (renderOrder 21):
-      // draw it later so that band never covers it.
-      if (opts.cat) object.renderOrder = 30;
+      // The legacy cat draws after the always-on-top route band (renderOrder 21).
+      if (opts.cat && !opts.previewNext) object.renderOrder = 30;
       if (object instanceof THREE.SkinnedMesh) object.frustumCulled = false;
       const clone = (source: THREE.Material): THREE.Material => {
         let material = clones.get(source);
         if (!material) {
           material = source.userData.gteki_toon ? toonClone(source) : source.clone();
           if (opts.cat) {
-            material.transparent = true;
+            material.transparent = !opts.previewNext;
             material.depthWrite = true;
           }
           clones.set(source, material);
@@ -173,18 +173,19 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         () => catPose === "sit" ? "sit" : catPose && catPose !== "idle" ? "idle" : hold,
         () => turnLead, opts.catGait !== undefined ? catVariants(gltf.scene) : undefined, opts.catGait)
       : clipCrossfade(mixer, gltf.animations);
+    const catBone = (name: string) => gltf.scene.getObjectByName(name);
     // One overlay bone list for both the camera-pitch lift and the meow; any bone may be missing.
     const bones = opts.cat ? ["spine_02", "spine_03", "neck", "head", "ear_L", "ear_R", "foreleg_upper_L", "foreleg_lower_L",
       "tail_01", "tail_02", "tail_03", "tail_04", "hindpaw_L", "hindpaw_R"].map((name) => ({
-      name, bone: gltf.scene.getObjectByName(name), saved: new THREE.Quaternion(),
+      name, bone: catBone(name), saved: new THREE.Quaternion(),
     })) : [];
     const head = opts.cat ? gltf.scene.getObjectByName("head") : undefined;
     const skin = opts.cat ? gltf.scene.getObjectByName("VIS_cat") as THREE.SkinnedMesh | undefined : undefined;
-    const upper = opts.cat ? gltf.scene.getObjectByName("foreleg_upper_L") : undefined;
-    const lower = opts.cat ? gltf.scene.getObjectByName("foreleg_lower_L") : undefined;
-    const paw = opts.cat ? gltf.scene.getObjectByName("forepaw_L") : undefined;
-    const hindLeft = opts.cat ? gltf.scene.getObjectByName("hindpaw_L") : undefined;
-    const hindRight = opts.cat ? gltf.scene.getObjectByName("hindpaw_R") : undefined;
+    const upper = opts.cat ? catBone("foreleg_upper_L") : undefined;
+    const lower = opts.cat ? catBone("foreleg_lower_L") : undefined;
+    const paw = opts.cat ? catBone("forepaw_L") : undefined;
+    const hindLeft = opts.cat ? catBone("hindpaw_L") : undefined;
+    const hindRight = opts.cat ? catBone("hindpaw_R") : undefined;
     const standingOffset = normalized.position.clone();
     const hindPivot = new THREE.Vector3();
     const otherHind = new THREE.Vector3();
@@ -333,19 +334,20 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
 
 /** The shipped skin has a closed muzzle and no jaw joint. Flex its lower lip around a dark mouth interior. */
 function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh) {
+  const [lipLow, lipHigh, closedY, openY, lipZ, width, height, depth] = [0.249, 0.259, 0.252, 0.226, -0.286, 0.029, 0.031, 0.014];
   const positions = skin.geometry.getAttribute("position");
   const jaw = new Float32Array(positions.count * 3);
   for (let i = 0; i < positions.count; i++) {
-    const belowLip = 1 - THREE.MathUtils.smoothstep(positions.getY(i), 0.249, 0.259);
-    const muzzle = 1 - THREE.MathUtils.smoothstep(positions.getZ(i), -0.286, -0.235);
+    const belowLip = 1 - THREE.MathUtils.smoothstep(positions.getY(i), lipLow, lipHigh);
+    const muzzle = 1 - THREE.MathUtils.smoothstep(positions.getZ(i), lipZ, -0.235);
     jaw[i * 3 + 1] = -0.057 * belowLip * muzzle;
   }
   skin.geometry.morphAttributes.position = [new THREE.BufferAttribute(jaw, 3)];
   skin.geometry.morphTargetsRelative = true;
   skin.updateMorphTargets();
   const aperture = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0x27151a }));
-  const closed = head.worldToLocal(skin.localToWorld(new THREE.Vector3(0, 0.252, -0.286)));
-  const open = head.worldToLocal(skin.localToWorld(new THREE.Vector3(0, 0.226, -0.286)));
+  const closed = head.worldToLocal(skin.localToWorld(new THREE.Vector3(0, closedY, lipZ)));
+  const open = head.worldToLocal(skin.localToWorld(new THREE.Vector3(0, openY, lipZ)));
   aperture.quaternion.copy(head.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(skin.getWorldQuaternion(new THREE.Quaternion())));
   aperture.position.copy(closed);
   aperture.visible = false;
@@ -355,7 +357,7 @@ function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh) {
     skin.morphTargetInfluences![0] = weight;
     aperture.visible = weight > 0;
     aperture.position.lerpVectors(closed, open, weight);
-    aperture.scale.set(0.029, 0.031 * weight, 0.014);
+    aperture.scale.set(width, height * weight, depth);
   } };
 }
 

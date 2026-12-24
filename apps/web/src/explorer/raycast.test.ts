@@ -130,6 +130,147 @@ const glb = (json: object, bin: Float32Array): ArrayBuffer => {
   return out;
 };
 
+it("skips unreachable stores without losing nearby floors, tied hits, or camera back faces", () => {
+  const storePlane = (id: number, x: number, y: number) => {
+    const mesh = plane(y);
+    mesh.userData.gtekiStaticStore = id;
+    mesh.position.x = x;
+    mesh.updateMatrixWorld(true);
+    return mesh;
+  };
+  const far = storePlane(1, 600, 0), below = storePlane(2, 0, -12);
+  const near = storePlane(3, 0, 1), floor = storePlane(3, 0, 0), moving = plane(1);
+  moving.position.x = 40;
+  moving.updateMatrixWorld(true);
+  const targets = explorerTargets([far, moving, below, near, floor], []);
+  let tested = 0;
+  for (const mesh of [far, below]) {
+    const cast = mesh.raycast.bind(mesh);
+    mesh.raycast = (ray, hits) => { tested++; cast(ray, hits); };
+  }
+  const ray = down();
+  ray.far = 5;
+  ray.ray.origin.x = 40.5;
+  expect(castAll(ray, targets.ground).map(hit => hit.object)).toEqual([moving]);
+  moving.position.x = 0;
+  moving.updateMatrixWorld(true);
+  ray.ray.origin.x = 0.5;
+  expect(castAll(ray, targets.ground).map(hit => hit.object)).toEqual([moving, near, floor]);
+  expect(tested).toBe(0);
+  ray.ray.origin.set(600.5, -1, 0);
+  ray.ray.direction.y = 1;
+  const material = far.material;
+  expect(castCamera(ray, targets.camera, new Set(targets.camera)).map(hit => hit.object)).toEqual([far]);
+  expect(far.material).toBe(material);
+  expect(tested).toBe(1);
+  ray.ray.origin.set(0.5, 5, 0);
+  ray.ray.direction.y = -1;
+  ray.far = Infinity;
+  expect(castAll(ray, targets.sky).map(hit => hit.object)).toEqual([moving, near, floor, below]);
+});
+
+/** Tagged the way the Ikebukuro scene tags a detached store proxy. */
+const inStore = <T extends THREE.Object3D>(id: number, mesh: T): T => {
+  mesh.userData.gtekiStaticStore = id;
+  mesh.updateMatrixWorld(true);
+  return mesh;
+};
+const told = (hits: THREE.Intersection[]) => hits.map(h => [h.object.id, h.distance, h.faceIndex, h.instanceId, ...h.point]);
+
+it("inside a store tests only the proxies a ray can reach", () => {
+  const slab = (x: number, y: number) => { const mesh = plane(y); mesh.position.x = x; return inStore(1, mesh); };
+  const floors = [0, 20, 40].map(x => slab(x, 0)), ceilings = [0, 20, 40].map(x => slab(x, 3)), street = plane(0);
+  street.updateMatrixWorld(true);
+  const targets = explorerTargets([floors[0]!, street, floors[1]!, floors[2]!], [], ceilings);
+  const tested: THREE.Object3D[] = [];
+  for (const mesh of targets.camera) {
+    const test = mesh.layers.test.bind(mesh.layers);
+    mesh.layers.test = (layers) => { tested.push(mesh); return test(layers); };
+  }
+  const ray = new THREE.Raycaster(new THREE.Vector3(20.5, 1, 0.3), new THREE.Vector3(0, -1, 0), 0, 1.5);
+  expect(castAll(ray, targets.ground).map(hit => hit.object)).toEqual([floors[1]]);
+  expect(tested).toEqual([street, floors[1]]);
+  tested.length = 0;
+  ray.ray.direction.y = 1;
+  ray.far = 4;
+  expect(castCamera(ray, targets.camera, new Set(targets.camera)).map(hit => hit.object)).toEqual([ceilings[1]]);
+  expect(tested).toEqual([street, ceilings[1]]);
+  // Between two rooms, inside the store's bounds: nothing of the store is left to test.
+  tested.length = 0;
+  ray.ray.origin.x = 10;
+  expect(castAll(ray, targets.camera)).toEqual([]);
+  expect(tested).toEqual([street]);
+});
+
+it("inside a store keeps the hits, order, ties, back faces and materials of an unindexed list", () => {
+  let seed = 5;
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const between = (a: number, b: number) => a + r() * (b - a);
+  const front = new THREE.MeshBasicMaterial(), sides = [front, new THREE.MeshBasicMaterial({ side: THREE.BackSide })];
+  const lists: THREE.Mesh[][] = [[], [], []];
+  for (let i = 0; i < 150; i++) {
+    const flat = i % 3 !== 0;
+    const mesh = new THREE.Mesh(flat ? new THREE.PlaneGeometry(6, 6, 5, 5) : new THREE.BoxGeometry(2, 3, 1), flat ? front : [0, 1, 0, 1, 0, 1].map(k => sides[k]!));
+    const at = new THREE.Vector3(between(-15, 15), between(-4, 4), between(-15, 15));
+    if (i % 5 === 0) {
+      // Set by hand, sheared and mirrored.
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.makeShear(0.4, 0, 0.2, 0, 0, 0.3).scale(new THREE.Vector3(-1, 1.5, 0.7)).setPosition(at);
+    } else {
+      mesh.position.copy(at);
+      if (i % 2) mesh.rotation.x = -Math.PI / 2;
+      else mesh.rotation.set(between(-3, 3), between(-3, 3), 0);
+    }
+    mesh.updateMatrixWorld(true);
+    // A coincident twin, in the same store, in the next one or outside both: equal distances keep list order.
+    const twin = mesh.clone();
+    for (const one of i % 4 === 0 ? [mesh, twin] : [mesh]) {
+      const id = Math.floor(r() * 5);
+      if (id < 4) inStore(id >> 1, one);
+      else one.updateMatrixWorld(true);
+      lists[i % 3]!.push(one);
+    }
+  }
+  const targets = explorerTargets(lists[0]!, lists[1]!, lists[2]!), sidesOff = new Set(targets.camera);
+  const before = targets.camera.map(o => (o as THREE.Mesh).material);
+  const ray = new THREE.Raycaster();
+  let hit = 0, tied = 0, backs = 0;
+  for (let i = 0; i < 1200; i++) {
+    ray.ray.origin.set(between(-15, 15), between(-4, 4), between(-15, 15));
+    ray.ray.direction.set(between(-1, 1), between(-1, 1), between(-1, 1)).normalize();
+    if (i % 4 === 0) ray.ray.direction.set(0, i % 8 ? 1 : -1, 0);
+    ray.near = i % 7 === 0 ? 0.5 : 0;
+    ray.far = i % 3 === 0 ? Infinity : between(0.3, 8);
+    for (const list of [targets.ground, targets.collider, targets.sky, targets.camera]) expect(told(castAll(ray, list))).toEqual(told(castAll(ray, [...list])));
+    const camera = castCamera(ray, targets.camera, sidesOff);
+    expect(told(camera)).toEqual(told(castCamera(ray, [...targets.camera], sidesOff)));
+    if (camera.length) hit++;
+    if (camera.length > castAll(ray, targets.camera).length) backs++;
+    if (camera.some((h, k) => k > 0 && h.distance === camera[k - 1]!.distance && h.object !== camera[k - 1]!.object)) tied++;
+  }
+  expect(Math.min(hit, backs, tied)).toBeGreaterThan(100);
+  expect(targets.camera.every((o, i) => (o as THREE.Mesh).material === before[i])).toBe(true);
+});
+
+it("inside a store still asks every proxy that may answer from outside its own bounds", () => {
+  const cap = inStore(1, plane(3)), custom = inStore(1, plane(3)), end = plane(0);
+  end.position.x = 60;
+  inStore(1, end);
+  const crowd = inStore(1, new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 2));
+  crowd.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 4, 0));
+  crowd.setMatrixAt(1, new THREE.Matrix4().makeTranslation(5, 4, 0));
+  const targets = explorerTargets([cap, custom, crowd, end], []);
+  const answer = (object: THREE.Object3D, distance: number) => (ray: THREE.Raycaster, hits: THREE.Intersection[]) => { hits.push({ object, distance, point: ray.ray.at(distance, new THREE.Vector3()) }); };
+  cap.userData.gtekiOverheadRaycast = answer(cap, 1);
+  custom.raycast = answer(custom, 2);
+  // An instance walks out of the bounds its mesh had, still inside the store.
+  crowd.setMatrixAt(1, new THREE.Matrix4().makeTranslation(30, 4, 0));
+  crowd.computeBoundingSphere();
+  const ray = new THREE.Raycaster(new THREE.Vector3(30.2, 0.5, 0.1), new THREE.Vector3(0, 1, 0), 0, 5);
+  expect(castAll(ray, targets.ground).map(h => [h.object, h.distance])).toEqual([[cap, 1], [custom, 2], [crowd, 3]]);
+  expect(told(castCamera(ray, targets.camera, new Set(targets.camera)))).toEqual(told(castCamera(ray, [...targets.camera], new Set(targets.camera))));
+});
+
 describe("camera-only blockers", () => {
   const ceiling = (y: number) => {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));

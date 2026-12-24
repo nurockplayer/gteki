@@ -40,7 +40,7 @@ export const CAT_MODEL_CREDIT: ModelCredit = {
   attribution: `This work is based on "3d modelling my cat: Fripouille" (${CAT_SOURCE_URL}) by guillaume bolis (https://sketchfab.com/guillaume.bolis.neko) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)`,
   source: { label: "3d modelling my cat: Fripouille", href: safeHref(CAT_SOURCE_URL) },
   author: { label: "guillaume bolis", href: safeHref("https://sketchfab.com/guillaume.bolis.neko") },
-  license: { label: "CC BY 4.0", href: safeHref("http://creativecommons.org/licenses/by/4.0/") },
+  license: { label: "CC BY 4.0", href: safeHref("https://creativecommons.org/licenses/by/4.0/") },
   modification: {
     ja: "GTEki の協力者による改変：ひげを削除、メッシュを軽量化、頂点カラーで青灰色の単色に変更（テクスチャは削除）、骨格を作り直してボーン名を変更、耳のボーンを追加してウェイトを付け直し、アニメーションを作成。",
     en: "Modified by GTEki contributors: whiskers removed, mesh decimated, recoloured solid blue-grey with vertex colours (textures removed), skeleton re-derived and bones renamed, ear bones added and reweighted, animation clips authored.",

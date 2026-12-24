@@ -78,6 +78,37 @@ describe("shared-explorer scene hook: camera caps", () => {
     }
   });
 
+  it("stages waiting passengers on the B7 platform in next mode", () => {
+    const station = assembleScene({
+      THREE: { ...THREE, PMREMGenerator: class {
+        fromScene() { return new THREE.WebGLRenderTarget(1, 1); }
+        dispose() {}
+      } } as unknown as typeof THREE,
+      renderer: {} as THREE.WebGLRenderer,
+      bundle,
+      quality: "low",
+      previewNext: true,
+      enuToRenderer: ({ x, y, z }) => [x, z, -y],
+    } as Parameters<typeof assembleScene>[0]);
+    try {
+      const people = station.root.getObjectByName("crowd_low") as THREE.InstancedMesh;
+      const pose = new THREE.Matrix4();
+      const positions = () => Array.from({ length: people.count }, (_, i) => {
+        people.getMatrixAt(i, pose);
+        const [x, y, z] = pose.elements.slice(12);
+        return pose.determinant() !== 0 && Math.abs(y! + 42.87) < 0.2 &&
+          x! > -23 && x! < -12 && z! > -114 && z! < -103 ? [x, z] : null;
+      });
+      const before = positions();
+      for (let frame = 1; frame <= 60; frame++) station.update!(1 / 60, frame / 60);
+      const after = positions();
+      expect(before.filter((p, i) => p && p[0] === after[i]?.[0] && p[1] === after[i]?.[1]))
+        .toHaveLength(5);
+    } finally {
+      station.dispose();
+    }
+  }, 60_000);
+
   it("makes the drawn street paving and kerbs camera-only blockers", () => {
     const names = (scene.cameraBlockers ?? []).filter((o) => !scene.colliders?.includes(o) && !o.userData.gtekiCameraTargetOnly).map((o) => o.name).sort();
     expect(names).toEqual(["surface-ground", "surface-stone"]);

@@ -86,13 +86,18 @@ interface SurfaceOptions {
 
 export function buildSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOptions) {
   const { root, resources, visibility } = assembleSurface(surface, layout, opts);
+  const prepareExitLightMap = opts.exitLook?.prepareLightMap;
   const dome = root.getObjectByName("surface-sky")!;
   dome.onBeforeRender = (_renderer, _scene, camera) => { dome.position.copy(camera.position); dome.updateMatrixWorld(); };
   let disposed = false, viewer: XYZ | null = null;
   // A host can veto the layer with root.userData.suppressed (the explorer's overview looks down on the
   // underground model, which the street would cover); every re-evaluation, including the per-render
   // setViewer from the viewer probe, honours it.
-  const update = (_dt: number, _t: number) => { root.visible = root.userData.suppressed !== true && viewer !== null && surfaceVisibleIn(visibility, viewer); };
+  const update = (_dt: number, _t: number) => {
+    if (root.userData.suppressed === true || viewer === null) { root.visible = false; return; }
+    root.visible = surfaceVisibleIn(visibility, viewer);
+    if (viewer.z > -5) prepareExitLightMap?.();
+  };
   return { root, update, setViewer(p: XYZ) { viewer = { ...p }; update(0, 0); }, dispose() { if (disposed) return; disposed = true; for (const r of resources) r.dispose(); resources.clear(); root.clear(); } };
 }
 function assembleSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOptions) {
@@ -133,16 +138,16 @@ function assembleSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOpti
     let batch = batches.get(key); if (!batch) { batch = { material, geometries: [] }; batches.set(key, batch); } batch.geometries.push(geometry);
   };
   const texturedFlat=(rings:number[][][],z:number,scale:number)=>{const g=flat(rings,z),uv=g.attributes.uv!;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/scale,uv.getY(i)/scale);return g;};
-  const streets=surfaceStreets(surface,layout,opts.bundle);
+  const streets=surfaceStreets(surface,layout,opts.bundle,opts.previewNext);
   // Adjacent road/paving polygons, not nearly coplanar overlays: avoids distant
   // depth fighting and gives the asphalt a small, deliberate kerb depression.
-  const paving=surfacePaving(surface,layout,opts.bundle);
+  const paving=surfacePaving(surface,layout,opts.bundle,opts.previewNext);
   for(const poly of paving)add("ground",texturedFlat(poly,-.012,3.2),mats.ground);
   for(const poly of streets.asphalt)add("asphalt",texturedFlat(poly,-.06,5),mats.asphalt);
   mats.paint.polygonOffset=true;mats.paint.polygonOffsetFactor=-1;mats.paint.polygonOffsetUnits=-1;
   for(const poly of streets.markings)add("paint",flat(poly,-.055),mats.paint);
   // Kerbs are context outside the evidence-limited pads, with breaks at openings.
-  for(const {a,b} of surfaceKerbs(surface,layout,opts.bundle)){
+  for(const {a,b} of surfaceKerbs(surface,layout,opts.bundle,opts.previewNext)){
     add("stone",quad(a,b,-.06,.11),mats.stone);
     add("stone",flat(strip(a,b,.13),.11),mats.stone);
   }
@@ -274,6 +279,23 @@ function assembleSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOpti
     }
   }
 
+  // Plain data for the explorer's Astra street dresser (apps/web/src/explorer/astraShinjukuStreet.ts): where the
+  // kerbs, streetlights and tall roofs are, in station ENU metres. Look only; nothing here is walkable.
+  root.userData.streetPlan={
+    kerbs:surfaceKerbs(surface,layout,opts.bundle,opts.previewNext).map(({a,b})=>[a.x,a.y,b.x,b.y]),
+    lamps:lights.map(({p,u})=>[p.x,p.y,u.x,u.y]),
+    roofs:buildings.filter(b=>b.height>35).map(b=>{const ring=b.rings[0]!;return [ring.reduce((s,p)=>s+p[0]!,0)/ring.length,ring.reduce((s,p)=>s+p[1]!,0)/ring.length,b.height];}),
+    exit1:exit1?{x:exit1.center.x,y:exit1.center.y,ux:exit1.u.x,uy:exit1.u.y,halfWidth:exit1.halfWidth,halfLength:exit1.halfLength}:null,
+    // Street-facing building walls of 6 m or more within 80 m of Exit 1: ends, outward normal, building height.
+    walls:exit1?buildings.filter(b=>!(opts.previewNext&&departmentStores.buildings.some(store=>b.id.startsWith(`${store.id}/`)))).flatMap(b=>b.rings.flatMap(ring=>ring.slice(1).flatMap((q,i)=>{
+      const p=ring[i]!,L=stableHypot(q[0]!-p[0]!,q[1]!-p[1]!),mx=(p[0]!+q[0]!)/2,my=(p[1]!+q[1]!)/2;
+      if(L<6||stableHypot(mx-exit1.center.x,my-exit1.center.y)>80)return [];
+      let nx=(q[1]!-p[1]!)/L,ny=-(q[0]!-p[0]!)/L;
+      if(inside({x:mx+nx*.3,y:my+ny*.3},[b.rings])){nx=-nx;ny=-ny;}
+      if(buildings.some(o=>inside({x:mx+nx*4,y:my+ny*4},[o.rings])))return []; // faces another building, not a street
+      return [[p[0]!,p[1]!,q[0]!,q[1]!,nx,ny,b.height]];
+    }))):[],
+  };
   for(const [name,batch] of batches){
     const gs=batch.geometries;if(!gs.length)continue;const color=name.startsWith("facade-");
     for(const g of gs){

@@ -154,7 +154,7 @@ describe("avatar flag", () => {
   it("uses the soft protagonist only with ?avatar=soft", () => {
     expect(avatarGlbUrl(new URLSearchParams("avatar=soft"), page)).toBe(SOFT_AVATAR_GLB_URL);
   });
-  it.each(["", "avatar=procedural", "avatarUrl=/avatar.glb", "avatar=GLB", "avatar=SOFT"])("keeps the procedural avatar by default: %s", (query) => {
+  it.each(["avatar=procedural", "avatarUrl=/avatar.glb", "avatar=GLB", "avatar=SOFT"])("ignores unsupported avatar overrides and leaves procedural mode alone: %s", (query) => {
     expect(avatarGlbUrl(new URLSearchParams(query), page)).toBeUndefined();
   });
   it("uses Lane E's future URL for ?avatar=glb", () => {

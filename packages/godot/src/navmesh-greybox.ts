@@ -15,7 +15,7 @@ import { sceneProbe, type SceneProbe } from "./route-clip-audit.ts";
 
 import type { PolygonRegion } from "../../../apps/web/src/explorer/privateLevels.ts";
 
-export function makeGreybox(bundle: StationBundle, scene: StationScene, privateBuild: boolean, privateRegions: readonly PolygonRegion[] = []) {
+export function makeGreybox(bundle: StationBundle, scene: StationScene, privateBuild: boolean, privateRegions: readonly PolygonRegion[] = [], tier: "high" | "low" = "low") {
   sceneProbe(scene);
   const walkable = scene.walkable, colliders = scene.colliders ?? [], cameraBlockers = scene.cameraBlockers ?? [];
   const targets = explorerTargets(walkable, colliders, cameraBlockers);
@@ -28,7 +28,7 @@ export function makeGreybox(bundle: StationBundle, scene: StationScene, privateB
   };
   const router = createRouter(bundle, { allowUnverified: privateBuild });
   const traversable = (edge: StationBundle["edges"][number]) => router.isTraversable(edge, DEFAULT_PROFILE);
-  const grey = buildGreybox(bundle, traversable, hasFloor, sceneTests, "low", true, privateBuild ? privateRegions : []);
+  const grey = buildGreybox(bundle, traversable, hasFloor, sceneTests, tier, true, privateBuild ? privateRegions : []);
   grey.root.updateMatrixWorld(true);
   // Explorer exempts every wall-like scene collider hit inside an opening.
   const portals = new Map<THREE.Object3D, Box[]>();
@@ -37,7 +37,7 @@ export function makeGreybox(bundle: StationBundle, scene: StationScene, privateB
   // (`recipe: null`); the portal cut stays approximated by `portals` and `ignoreColliderHit`, so no portal instances.
   const live = buildLiveScene({
     root: scene.root, bundle, traversable, hasFloor, greybox: grey, openings: grey.openings, originalTargets: targets,
-    walkable, colliders, cameraBlockers, walls, tier: "low", recipe: null, portalInstances: [],
+    walkable, colliders, cameraBlockers, walls, tier, recipe: null, portalInstances: [],
   });
   live.connectors.root.updateMatrixWorld(true);
   const sceneCollider = live.sceneColliderTargets;

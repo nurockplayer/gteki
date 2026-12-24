@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { measureLoadBudget } from "../lib/loadBudget.ts";
-import { hooks, imageStats, textIf, toasts, labelUiOverlaps, openStation, save, shotPath, STATIONS, watch } from "../lib/gteki.ts";
+import { chooseStation, hooks, imageStats, textIf, toasts, labelUiOverlaps, openStation, save, shotPath, STATIONS, watch } from "../lib/gteki.ts";
 
 /** CI's e2e-smoke sets this (.github/workflows/e2e-smoke.yml): under SwiftShader the spec checks flow only and skips screenshots that time out (#76, #118). */
 const FLOW_ONLY = !!process.env.GTEKI_GUIDE_FLOW_ONLY;
@@ -46,7 +46,7 @@ for (const key of STATIONS) {
 
     // Coverage dialog must list gaps and sources.
     // By label: the top bar also holds the rail-ride button (#240), hidden at most stations and placed first.
-    await page.locator(".top-actions button").filter({ hasText: /^(Coverage|カバー範囲)$/ }).click();
+    await page.locator(".top-actions button").filter({ hasText: /^(Mapped area|地図の表示範囲)$/ }).click();
     const dialog = page.locator("dialog.coverage");
     await expect(dialog).toBeVisible();
     const coverageText = (await dialog.textContent()) ?? "";
@@ -84,7 +84,7 @@ test("station switching drops the previous station's state", async ({ page }) =>
   await openStation(page, "ikebukuro", "&from=jr-central-gate-2&to=exit-35");
   expect((await hooks.route(page))?.ok).toBe(true);
   const switchT0 = Date.now();
-  await page.locator(".station-select").selectOption("shinjuku");
+  await chooseStation(page, "shinjuku");
   // Poll on a timer, not on animation frames (#647): this waits for the station to be ready, and the first frames
   // after it can each take seconds under SwiftShader while shaders compile. The 120 s limit matches the first open
   // (lib/gteki.ts) and the back-and-forth below: this test is about the state reset, not switch speed (#1026).
@@ -98,8 +98,8 @@ test("station switching drops the previous station's state", async ({ page }) =>
   await expect(page.locator("#gteki-to")).toHaveValue("");
   expect(page.url()).toContain("station=shinjuku");
   // Rapid back-and-forth must settle on the last selection.
-  await page.locator(".station-select").selectOption("ikebukuro");
-  await page.locator(".station-select").selectOption("shinjuku");
+  await chooseStation(page, "ikebukuro");
+  await chooseStation(page, "shinjuku");
   await page.waitForFunction(() => (window as any).__gteki.phase() === "ready", null, { timeout: 120_000 });
   await page.waitForTimeout(1000);
   await expect(page.locator(".station-select")).toHaveValue("shinjuku");

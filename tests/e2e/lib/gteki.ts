@@ -142,6 +142,13 @@ export async function settleFrames(page: Page, label: string, capMs = 60_000): P
 }
 
 /** Every toast text shown since page load (recorded by the probe's observer). */
+/** Legacy in-place station switch: the select lives in the "…" menu, so open it first when closed. */
+export async function chooseStation(page: Page, key: StationKey): Promise<void> {
+  const more = page.locator(".top-more");
+  if (!(await more.evaluate((d) => (d as HTMLDetailsElement).open))) await page.locator(".top-more > summary").click();
+  await page.locator(".station-select").selectOption(key);
+}
+
 export async function toasts(page: Page): Promise<string[]> {
   return page.evaluate(() => ((window as any).__qa?.toasts ?? []).map((x: { text: string }) => x.text));
 }

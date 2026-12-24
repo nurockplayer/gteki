@@ -1,7 +1,8 @@
 import type * as Three from "three";
-import type { SceneContext } from "@gteki/scene-api";
+import { markAstraShell, type SceneContext } from "@gteki/scene-api";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
+import { prepareRayTrees, raycastObject } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { lightboxFaces, pieceUrl, washMaterial } from "../../../apps/web/src/kit-sheet/pieces.ts";
 import { mergeByMaterial, visibleParts } from "./kit.ts";
 import columnsFile from "./columns.json";
@@ -21,11 +22,38 @@ const signFaces = signSpecs.flatMap(sign => {
 });
 const opening = openingsFile.openings.find(o => o.polygon_ids.includes(placements.portal))!;
 const sourceColumn = columnsFile.columns.find(c => c.id === "col_035")!;
-const names = ["column", "cove", "lightbox", "shopfront"] as const;
+const roundColumn = columnsFile.columns.find(c => c.id === "col_244")!;
+const names = ["column", "column-round", "cove", "lightbox", "shopfront"] as const;
 const deg = Math.PI / 180;
 
+/** A fitted lightbox can retain the centre and normal of its ceiling reservation when a
+ * graph split changes the approach tangent. The c_mid values are the pre-split K2 mount
+ * also reserved by central-look.ts. Keep the current sign's content and width limit. */
+export function centralBandMount(sign: (typeof signSpecs)[number], entry: readonly number[]) {
+  const [floor, ceiling, x = sign.position.x, y = sign.position.y, nx = sign.facing.x, ny = sign.facing.y] = entry;
+  // Angle the bands slightly so their lateral arrows have a clear projection along the concourse.
+  return { floor: floor!, ceiling: ceiling!, x, y, angle: Math.atan2(nx, -ny) + 12 * deg };
+}
+
+const LAMP_NAME = /(?<![a-z0-9])(led|strip|lamp|light|lit|diffuser|emit)/;
+const ALLOY_NAME = /steel|rail|trim|alloy|metal|chrome|stainless|handrail|housing/;
+
+/**
+ * Give a non-emissive opaque finish its own diffuse lift (default lighting is dim). The lift is a stand-in for
+ * light, so the Astra skin must not read it as a lamp: mark the finish as paint or alloy explicitly. Lamp-named
+ * materials keep the skin's own guess.
+ */
+export function liftDiffuse(m: Three.MeshStandardMaterial): void {
+  if (m.emissive.getHex() !== 0) return;
+  m.emissive.copy(m.color);
+  m.emissiveIntensity = .69;
+  const name = m.name.toLowerCase();
+  if (LAMP_NAME.test(name) && !/housing|fixture|frame|case/.test(name)) return;
+  markAstraShell(m, { finish: m.metalness > .5 || ALLOY_NAME.test(name) ? "alloy" : "paint" });
+}
+
 async function install(
-  ctx: SceneContext, root: Three.Group, roles: ReadonlyMap<string, Three.Mesh[]>, walkable: Three.Object3D[],
+  ctx: SceneContext, root: Three.Group, roles: ReadonlyMap<string, Three.Mesh[]>, walkable: Three.Object3D[], env: Three.Texture,
 ) {
   const { THREE, quality } = ctx;
   const loader = new GLTFLoader();
@@ -61,6 +89,13 @@ async function install(
     for (const map of [m.map, m.aoMap, m.emissiveMap, m.normalMap, m.roughnessMap, m.metalnessMap]) {
       if (map) owned.add(map);
     }
+    if (m.name === "gteki_central_plinth") {
+      // The station hemisphere is deliberately dim because the surveyed surfaces carry a lightmap.
+      // Light the new finish from the station's fixture environment and keep the GLB's baked AO.
+      m.envMap = env;
+      m.envMapIntensity = 4;
+      continue;
+    }
     m.roughness = Math.max(m.roughness, .56);
     m.envMapIntensity = 0;
     if (m.transparent) continue;
@@ -70,9 +105,8 @@ async function install(
         shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>",
           "#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.58;");
       };
-    } else if (m.emissive.getHex() === 0) {
-      m.emissive.copy(m.color);
-      m.emissiveIntensity = .69;
+    } else {
+      liftDiffuse(m);
     }
   }
 
@@ -94,10 +128,16 @@ async function install(
 
   root.updateMatrixWorld(true);
   const groundRay = new THREE.Raycaster();
+  // Thousands of tactile corners probe the walk tiles: test them through the explorer's triangle trees,
+  // which return three's own hits (#2165).
+  prepareRayTrees(walkable);
+  const groundHits: Three.Intersection[] = [];
   const ground = (x: number, y: number, z: number) => {
     groundRay.set(at(x, y, z + .52), new THREE.Vector3(0, -1, 0));
     groundRay.far = 1.03;
-    return groundRay.intersectObjects(walkable, false)[0]?.point.y ?? z;
+    groundHits.length = 0;
+    for (const mesh of walkable) if (mesh.layers.test(groundRay.layers)) raycastObject(mesh, groundRay, groundHits);
+    return groundHits.sort((a, b) => a.distance - b.distance)[0]?.point.y ?? z;
   };
   const kit = new THREE.Group();
   kit.name = "ikebukuro-central-kit";
@@ -120,9 +160,11 @@ async function install(
     };
     for (const id of zone.columns) {
       const c = columnsFile.columns.find(c => c.id === id)!;
-      place("column", pose(at(c.centre[0]!, c.centre[1]!, c.base_z), yaw(c.rotation_deg * deg),
-        (c.width + .04) / (sourceColumn.width + .04), c.height / sourceColumn.height,
-        (c.depth + .04) / (sourceColumn.depth + .04)));
+      const round = c.shape === "round";
+      const source = round ? roundColumn : sourceColumn;
+      place(round ? "column-round" : "column", pose(at(c.centre[0]!, c.centre[1]!, c.base_z), yaw(c.rotation_deg * deg),
+        (c.width + .04) / (source.width + .04), c.height / source.height,
+        (c.depth + .04) / (source.depth + .04)));
     }
     const beam = -20 * deg;
     for (const [i, j, top] of zone.fixtures as [number, number, number][]) {
@@ -135,14 +177,12 @@ async function install(
       add(new THREE.Mesh(wash, ceilingWash), mount);
     }
     for (const [id, entry] of Object.entries(zone.signs)) {
-      const [floor, ceiling, x, y] = entry as [number, number, number?, number?];
       const index = signSpecs.findIndex(s => s.id === id);
       const sign = signSpecs[index]!;
+      const { floor, ceiling, x, y, angle } = centralBandMount(sign, entry);
       const signHeight = (ceiling - floor - 1.90) / (sourceColumn.height - 1.91);
-      const base = at(x ?? sign.position.x, y ?? sign.position.y, floor + 1.90 - 1.91 * signHeight);
-      // Angle the bands slightly so their lateral arrows have a clear projection along the concourse.
-      const matrix = pose(base, yaw(Math.atan2(sign.facing.x, -sign.facing.y) + 12 * deg),
-        sign.maxWidthM / 1.92, signHeight);
+      const base = at(x, y, floor + 1.90 - 1.91 * signHeight);
+      const matrix = pose(base, yaw(angle), sign.maxWidthM / 1.92, signHeight);
       place("lightbox", matrix);
       for (const row of [2 * index, 2 * index + 1]) {
         const face = faces.face(row);
@@ -180,6 +220,11 @@ async function install(
           const infill = new THREE.PlaneGeometry(bay.width + .024, bay.height + .024)
             .translate(0, bay.height / 2, .028);
           add(new THREE.Mesh(infill, finish), bayMount);
+        } else {
+          // Meet the recessed display soffit at the top of each surveyed window.
+          const header = new THREE.PlaneGeometry(bay.width + .024, .14)
+            .translate(0, bay.height - .058, .028);
+          add(new THREE.Mesh(header, finish), bayMount);
         }
       }
       const spill = new THREE.PlaneGeometry(quality === "high" ? 9.2 : 7.2, 6.8, 12, 12)

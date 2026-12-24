@@ -152,7 +152,7 @@ Reproducibility is in place: `pnpm typecheck`, `pnpm test`, and `import:e27 --ch
 | Exits | Official exit numbers/names | — | Operator confirmation or field check |
 | All links | Opening hours | — | Operator hours per exit/passage |
 | Escalators | Time-of-day direction changes | 2025-09-19 | Field check at peak and off-peak |
-| Platform (B6) | Which side serves 都庁前 vs 両国・六本木 | — | Field check or licensed operator data |
+| Platform (B6) | Which side serves 都庁前・光が丘方面 vs 六本木・大門方面 (Toei E27 timetable labels, 2026-12-17 JST) | — | Field check or licensed operator data |
 | Around 西口・南口 | Current closures | — | Operator notices plus a field check |
 | All E27-derived data | Commercial reuse/distribution of derived data after the publication period (2027-03-12) | 2026-09-17 | Written answer from MLIT ほこナビDP窓口 |
 

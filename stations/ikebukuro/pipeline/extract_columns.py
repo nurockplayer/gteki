@@ -194,10 +194,11 @@ def fit_footprint(hull_mm):
     h = [(x / MM, y / MM) for x, y in hull_mm]
     n = len(h)
     area = poly_area(h)
-    # area centroid
-    a2 = sum(h[i][0] * h[(i + 1) % n][1] - h[(i + 1) % n][0] * h[i][1] for i in range(n))
-    cx = sum((h[i][0] + h[(i + 1) % n][0]) * (h[i][0] * h[(i + 1) % n][1] - h[(i + 1) % n][0] * h[i][1]) for i in range(n)) / (3 * a2)
-    cy = sum((h[i][1] + h[(i + 1) % n][1]) * (h[i][0] * h[(i + 1) % n][1] - h[(i + 1) % n][0] * h[i][1]) for i in range(n)) / (3 * a2)
+    # Use the same compensated sum across Python versions. For col_205 the
+    # centroid sits at a half-millimetre boundary when rounded for export.
+    a2 = math.fsum(h[i][0] * h[(i + 1) % n][1] - h[(i + 1) % n][0] * h[i][1] for i in range(n))
+    cx = math.fsum((h[i][0] + h[(i + 1) % n][0]) * (h[i][0] * h[(i + 1) % n][1] - h[(i + 1) % n][0] * h[i][1]) for i in range(n)) / (3 * a2)
+    cy = math.fsum((h[i][1] + h[(i + 1) % n][1]) * (h[i][0] * h[(i + 1) % n][1] - h[(i + 1) % n][0] * h[i][1]) for i in range(n)) / (3 * a2)
     if n == 4:
         e = [(h[(i + 1) % 4][0] - h[i][0], h[(i + 1) % 4][1] - h[i][1]) for i in range(4)]
         ln = [math.hypot(*v) for v in e]

@@ -14,7 +14,9 @@ import { castAll, castTargets } from "../../../apps/web/src/explorer/raycast.ts"
 import { endpointClosure, barrierEnds, replayEnds, closest, replayEnvironment, APPROACHES, laneReplayWorld, fencesOf, mutateFence, removeFences, distance } from "./fare-replay-audit.ts";
 const { bundle } = loadShinjukuBundle(), plan = planJson as Plan;
 /** Open lift ends the replay test proves cannot be walked around; any other open end stays red. */
-const LIFT_CLEARANCE_ENDS = ["return:B6:689:b", "join:1:707:b"];
+// Same door locations verified 2026-12-16 JST: x/y endpoint pairs are bit-identical
+// between 773467662 and b81038c17; only generated indexes shifted (new B2 doorway).
+const LIFT_CLEARANCE_ENDS = ["return:B6:707:b", "join:1:726:b"];
 describe("actual walker fence replay", () => {
   let built: BuiltStation, scene: StationScene, restore: () => void;
   let rayProof: { before: number[][]; after: number[][] };

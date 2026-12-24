@@ -1,17 +1,17 @@
 {
  "protect": {
-  "layoutAfterProtect": "395fe6562681282c5037afabcc47fad9eded89f3f7800882ce2777efa41d950e",
-  "protection": "9dd3bca51bd53026c0709a48671154e29036ba056a8dcaa3676f2c4281b1c5ca",
-  "fences": "fae705283b3e31d942c504629c4af07a8fa3ed24d6c0b3cbe56078a63f8c9c27",
+  "layoutAfterProtect": "e2c3fb68f81be6d9d2dfe505900bba31361a6479b4acfe960f858d2971d4f4cb",
+  "protection": "7027383cd21e1017acb069e2968b8aa9b77d33f9f796e5582eb1aacf2f0d4fd5",
+  "fences": "09f4c055f04769f1ad611274ab599658eb92cb85b996dc4d3f5b21c3f0be757a",
   "gates": "b12d68f308c2d3bf796c28f3a5d0ee120d78795bbbc799a1e077757d6f3e92c5",
   "removedAccess": "a8bea4ec00c75027b962716885b78396b0d008e6298561de838d4bb6b6e747ba",
-  "restrictedConflicts": "58e9b61e14dac3ac18d7df2430f0ef1f368ffce1f35e73009f92c2f781264c12",
+  "restrictedConflicts": "b455ae7b5bfbc8562fb4e2b2055eedbf63ee3ff177866fa364b14bc65131f5be",
   "cacheHit": true
  },
  "station": {
-  "layoutAfterBuild": "9eb6689a40f3bd1d2aa325233c76271c9579e86fc6aada6ec1a283508ff23218",
-  "propWalls": "dcad47f1ae6d000f6a0f4c7ccd4d791941cfad1f1fffc512e401e3c806cbe5fd",
-  "levelWalls": "117aead8fe776fa6c99058a7e3483bed93bba95740d36f69209ee25beeada6c3",
+  "layoutAfterBuild": "2ec63d986a3516eada2c46f5e8c9f9f923b912f7e31b6c97ccb1607562965590",
+  "propWalls": "85ab39d01b664fa56cee3f17288725163196ce84097eecadeaa063b6f6c388a8",
+  "levelWalls": "cc15a316f90bf05d526dc5c1b0afff7a7215586e6a364865d9264548b5a8ca00",
   "escalators": "15a5224f8c32deb2ca23240bac233cfea59c30dc8198a60f992b5040b5fee0c3"
  },
  "scene": {
@@ -461,11 +461,11 @@
     "1ed611bdb461169036ff8e8685c71f4a5b01087adccc1f4528e0ef6db86b8436"
    ],
    "colliders": [
-    "216a7bb4e132401cb949eb065d59559284fe8d4526c3ac60324c433fb5f712e0",
-    "4fcefeebcb7e3dae41ba41d5ddd849258b1c7051736af3b9dfa916709f60663f"
+    "a120dc0bc2b931856b980250ce36e36fbb0a634bfda21c204db75a6d5c678570",
+    "84f0492ec25098037f4dbb1f6e3f7f7bb18051a608fd3ed9e860e9e95313e278"
    ],
    "cameraBlockers": [
-    "4fcefeebcb7e3dae41ba41d5ddd849258b1c7051736af3b9dfa916709f60663f",
+    "84f0492ec25098037f4dbb1f6e3f7f7bb18051a608fd3ed9e860e9e95313e278",
     "e3055c3693daa1e4c1dc69ce0e02dce2d0469b93411cc1931320325cea76b768",
     "9a4ddecfaa8651cc2d8ac5dda607f58f0cdc107498c39e8a57c607f54e1c143a",
     "ee09a2324ce16f349ccef0dc60fab2ed5c1c748cf5991ea604781253be04f5f0",
@@ -477,7 +477,7 @@
     "77ac2bac28e5f348007b792c74dd11dfd380082ac9a9c23371e999b5f2a36405",
     "9ab2e5b31456f1730d3c76a7dd489faa2f00de6ac6c629b1689a13ad6881243c",
     "5c4bcba6a88b68ee38e32afe35f3b8d0e081bb3eaa5ea3c3ed4926496cba57b9",
-    "062934c0f89a24fa9e86d50e68cea2a98b79af6d62d15894d4386ccd16e7aaa1"
+    "0b9e2748b790f82f503b60ded4aae7d6ae7ff0d0e86dec2b8e638cd198a827ac"
    ],
    "cameraBlockerIsCollider": [
     true,
@@ -494,7 +494,7 @@
     false,
     false
    ],
-   "walls": "dc2858b55707a63c7582aefe154fe548252eeb79ba12b52f924418efae234523",
+   "walls": "1b2cdff0bc12c82c8f7aaad8e4ac17bd5f77d967bca53e1feb75cd9d3f1e4d61",
    "spawnPoints": "c757237e26c5c8f96b5fc5f610c52ac9902aeaa861bf7e1270cd2aef4a1e855a",
    "visual": {
     "[\"MeshBasicMaterial\",\"\",\"60754b\",null,null,1,false,2,true,null,null,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
@@ -559,7 +559,7 @@
     },
     "[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 356,
-     "hash": "7cfe9631f3ed739f5b36bec562127da99c1b6c4511cc144f6226b6816e631757"
+     "hash": "d70e95bd07d18cf9660063e1b3b48e721e9139f8123639abba8df65f84255f62"
     },
     "[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,2,true,null,null,true,true,true,true,false,false]#visible=true#order=1#instanced=false": {
      "triangles": 26,
@@ -573,45 +573,45 @@
      "triangles": 26,
      "hash": "3d2432a025772eb12970b3ba8ec6d37a695a52b2656f20e0ff25970a8902f131"
     },
+    "[\"MeshBasicMaterial\",\"mat.trainLitWindow\",\"ffffff\",null,null,1,false,0,true,null,null,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
+     "triangles": 11712,
+     "hash": "396319f7457a3dc97d2a4c72bc720d61c4d425a1abb6136956ca0ba544c59765"
+    },
+    "[\"MeshBasicMaterial\",\"mat.trainLitWindow\",\"ffffff\",null,null,1,false,0,true,null,null,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
+     "triangles": 11712,
+     "hash": "775cff7bca41ccdc081b8c81ade4c443c9722976ac5cad1ba9bd303e42c66671"
+    },
     "[\"MeshStandardMaterial\",\"\",\"2b2d30\",\"000000\",1,1,false,0,true,0.4,0.4,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 252,
-     "hash": "0a0c73d2f516f4cfaa6c2b660bcad40e9ee504bacbf98fbc15b75573698eba9b"
+     "hash": "ef128340fa8bb5237f47ccf5b311069fe4ffdd21e103340236ae6bffe0a6c93c"
     },
     "[\"MeshStandardMaterial\",\"\",\"888888\",\"000000\",1,1,false,0,true,0.4,0.8,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 1008,
-     "hash": "20c86b3d129e94ce66505873a922232e695469e6f7fd4df5c1ea06cbe28151d4"
+     "hash": "cd4797595de82ccd539db5fb19bcb68d8abd7eb306b1f967106ae86b1e8d5b49"
     },
     "[\"MeshStandardMaterial\",\"\",\"ffffff\",\"ffffff\",0.2,1,false,0,true,0.5,0,true,true,true,true,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 84,
-     "hash": "6c85aa12539637c51dd3e072d3b69521478ad171716606f9f0c86f307f1cdb64"
-    },
-    "[\"MeshStandardMaterial\",\"mat.accent\",\"b0186f\",\"b0186f\",0.15,1,false,0,true,0.4,0,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
-     "triangles": 96,
-     "hash": "76dec8f5f37ed819ce08e42c819c5746a465f5936919b2b6201efba1688dfb47"
+     "hash": "0011af99df20fb25de0a9acbf99cd1e369dc40222c624040f34b4f3fadef15b5"
     },
     "[\"MeshStandardMaterial\",\"mat.accent\",\"b0186f\",\"b0186f\",0.15,1,false,0,true,0.4,0,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 708,
      "hash": "15f7457925fd78c1130cf6a4e23e003590027bdeda1784b7b80183804242acc1"
-    },
-    "[\"MeshStandardMaterial\",\"mat.accent\",\"b0186f\",\"b0186f\",0.15,1,false,0,true,0.4,0,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
-     "triangles": 96,
-     "hash": "44a69094e8baa28c9a3ac05b621422ceb14cbbddcf7023402f62c8359c397006"
     },
     "[\"MeshStandardMaterial\",\"mat.ceiling\",\"c0c2bd\",\"000000\",1,1,false,2,true,0.96,0,true,true,true,true,true,false]#visible=false#order=0#instanced=false": {
      "triangles": 47,
      "hash": "6a1646c94edfd1a45fa45000694f0eca1e83f1a8cc4281d73d740e2050af09af"
     },
     "[\"MeshStandardMaterial\",\"mat.ceiling\",\"c0c2bd\",\"000000\",1,1,false,2,true,0.96,0,true,true,true,true,true,false]#visible=true#order=0#instanced=false": {
-     "triangles": 48277,
-     "hash": "f4e234342e7065ab885c3a2c1d8ce6b5f5fe46346f1dc890050405cfc7d4aef9"
+     "triangles": 48298,
+     "hash": "b6c956e1f69d2ac8e8e7b250109a53b242dfd982e639b1ca42f7163decc4ef02"
     },
     "[\"MeshStandardMaterial\",\"mat.darkSteel\",\"3b3f44\",\"000000\",1,1,false,0,true,0.45,0.6,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
      "triangles": 96,
      "hash": "e2f395f4460e3174e5c5b3a905ffa8c05e5e4ad44ae26de957176b290685557f"
     },
     "[\"MeshStandardMaterial\",\"mat.darkSteel\",\"3b3f44\",\"000000\",1,1,false,0,true,0.45,0.6,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
-     "triangles": 6608,
-     "hash": "d2424e4dc5d855986ac862d07321ef49e213e0397f7ce2c51ef048c7b2a8e596"
+     "triangles": 6760,
+     "hash": "0c5dc266f39864800a8dda43c589a4c51118946a25868e4027ed2f11ebf1904f"
     },
     "[\"MeshStandardMaterial\",\"mat.darkSteel\",\"3b3f44\",\"000000\",1,1,false,0,true,0.45,0.6,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
      "triangles": 96,
@@ -646,24 +646,24 @@
      "hash": "af831554531dfbb9a6dd134e9095d0ab65eaa101bf3438d772f50bf271a8c2ca"
     },
     "[\"MeshStandardMaterial\",\"mat.gateBody\",\"e9ebec\",\"000000\",1,1,false,0,true,0.35,0.15,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
-     "triangles": 96,
-     "hash": "d21d72336e4b7d5088e40e80d307290cc1ee0b71ced085e13a92360826ed71ab"
+     "triangles": 1360,
+     "hash": "8df0b6344de14b172091d152eebcdb3770a1633505e023210aa29f788527fb78"
     },
     "[\"MeshStandardMaterial\",\"mat.gateIc\",\"1a507e\",\"3983b0\",0.18,1,false,0,true,0.45,0,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 96,
-     "hash": "503b6e367798feb5ddc7f1ae7d81898bc742f12cbd0596c6a69ee45747ffc4da"
+     "hash": "db094feb53035a0cbe7b73c5a2548d6515c33c9cf6ab2f11d6c8abf7625edc9a"
     },
     "[\"MeshStandardMaterial\",\"mat.gateOk\",\"247c53\",\"4bcb86\",0.16,1,false,0,true,0.45,0,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 684,
-     "hash": "64a470b965553a7be33c4a2a61240c5478929a82b77d29c5af0994b9783ac532"
+     "hash": "96c74f2783912c3f87add77935157f9e4f361293deffb280423cb6b3dccaf451"
     },
     "[\"MeshStandardMaterial\",\"mat.gateTop\",\"303634\",\"000000\",1,1,false,0,true,0.58,0.15,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
-     "triangles": 96,
-     "hash": "c78243cf74512aab885bde303cf9266c42b87472b4b9de42e4c1e2e1575a60d0"
+     "triangles": 512,
+     "hash": "15f182b73f6fe594d5ddf57ed9826355f11324493bc61ec4ad3a99b27eaafe97"
     },
     "[\"MeshStandardMaterial\",\"mat.glass\",\"b4ccd1\",\"000000\",1,0.28,true,2,true,0.32,0.08,false,true,true,false,false,false]#visible=true#order=0#instanced=false": {
-     "triangles": 3950,
-     "hash": "b86772b0d365e839ede52edf158f7bd779e15038dbdcf1a1f8411baf50c8f27e"
+     "triangles": 3988,
+     "hash": "7069cad1e62778b37ca63e1151d9134073e0015323eded975d3faae54d2930d9"
     },
     "[\"MeshStandardMaterial\",\"mat.identityHardware\",\"ffffff\",\"000000\",1,1,false,0,true,0.4,1,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 300,
@@ -679,7 +679,7 @@
     },
     "[\"MeshStandardMaterial\",\"mat.nosing\",\"2a2b2c\",\"000000\",1,1,false,0,true,0.6,0,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 6324,
-     "hash": "eb480ccdaede5d00ed9f927bf89430e6111a364aa91d3617397026e6936ac612"
+     "hash": "e2876c7679c7c0ac93cd76b7dfbc6352d9f80124db1355943ec5173eb2ee37a9"
     },
     "[\"MeshStandardMaterial\",\"mat.psd\",\"d4d8dc\",\"000000\",1,1,false,0,true,0.3,0.5,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 600,
@@ -710,8 +710,8 @@
      "hash": "ffff33e62b796e812bc2c47023a93a60f6456bb4e2d948a6c25058d2ef3fa794"
     },
     "[\"MeshStandardMaterial\",\"mat.steel\",\"aab2b5\",\"000000\",1,1,false,2,true,0.58,0.6,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
-     "triangles": 57224,
-     "hash": "9f80da6b85d9a4ba6d3cd4a95bae6528489ee0beead3ad87e071177f8b46da4a"
+     "triangles": 57376,
+     "hash": "b8d8317a545bd44d02271461985420935fb071c10b421faa265e74cc6da24447"
     },
     "[\"MeshStandardMaterial\",\"mat.tactile\",\"ffffff\",\"000000\",1,1,false,0,true,0.6,0,true,true,true,true,false,true]#visible=true#order=0#instanced=false": {
      "triangles": 446,
@@ -721,37 +721,37 @@
      "triangles": 12504,
      "hash": "24d6097d480206fffa4c2538a0a60046966c609642ea5a6d0e827df341bc3ba5"
     },
-    "[\"MeshStandardMaterial\",\"mat.trainBody\",\"d9dcde\",\"000000\",1,1,false,0,true,0.3,0.75,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
-     "triangles": 480,
-     "hash": "f3198d4399453a8a39e5b26aab7eaffe2944748fce3152367a5998d957ca5234"
+    "[\"MeshStandardMaterial\",\"mat.trainBody\",\"c6ccd1\",\"000000\",1,1,false,0,true,0.34,0.82,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
+     "triangles": 1248,
+     "hash": "c109e1fe4dc405389a721d26005abc465bde9f56785578a473f42619d501dded"
     },
-    "[\"MeshStandardMaterial\",\"mat.trainBody\",\"d9dcde\",\"000000\",1,1,false,0,true,0.3,0.75,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
-     "triangles": 480,
-     "hash": "35246d7a79b09254c860e65d1b8fedb9c3ba432d66f5b9e92dcdc1d7800e9cba"
+    "[\"MeshStandardMaterial\",\"mat.trainBody\",\"c6ccd1\",\"000000\",1,1,false,0,true,0.34,0.82,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
+     "triangles": 1248,
+     "hash": "1a908fc862f31ea3b7d1e0286c2c5c16372c526178a9334f6ce1e2a6050fce9c"
     },
-    "[\"MeshStandardMaterial\",\"mat.trainDoor\",\"b8bdc1\",\"000000\",1,1,false,0,true,0.25,0.8,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
-     "triangles": 288,
-     "hash": "0d3e880ab59e7cb4c037f6001bb8690e39e47e00a978d96028c97f901d9bd357"
+    "[\"MeshStandardMaterial\",\"mat.trainDoor\",\"bcc3c8\",\"000000\",1,1,false,0,true,0.3,0.8,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
+     "triangles": 2496,
+     "hash": "b31fae4f80a38c8d0dbd6ca13a4acc7c7cd97cc4432702b2a042682bdb332d13"
     },
-    "[\"MeshStandardMaterial\",\"mat.trainDoor\",\"b8bdc1\",\"000000\",1,1,false,0,true,0.25,0.8,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
-     "triangles": 288,
-     "hash": "bb437bf3044abb63d22f8f4e7ed5019bec78f2e41088e4d1e44ef4b4afa0857f"
+    "[\"MeshStandardMaterial\",\"mat.trainDoor\",\"bcc3c8\",\"000000\",1,1,false,0,true,0.3,0.8,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
+     "triangles": 2496,
+     "hash": "5aa2de8efc0eefd1479e459341a1331412b7b66953733cd75f09077249616e0b"
     },
-    "[\"MeshStandardMaterial\",\"mat.trainWindow\",\"1c232a\",\"fff2d6\",0.35,1,false,0,true,0.08,0.2,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
-     "triangles": 96,
-     "hash": "2a821b4e9c90b6814f4570a5fa57db3fbe8a520261b0cdc1a2ab6207a15d9029"
+    "[\"MeshStandardMaterial\",\"mat.trainTrim\",\"ffffff\",\"000000\",1,1,false,0,true,0.55,0.12,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
+     "triangles": 2624,
+     "hash": "c224718479f207bf4b0764a6012703adc98835e908e33dd3d2e8e07e54c47b92"
     },
-    "[\"MeshStandardMaterial\",\"mat.trainWindow\",\"1c232a\",\"fff2d6\",0.35,1,false,0,true,0.08,0.2,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
-     "triangles": 96,
-     "hash": "a2bace27ac6722342b9c233e128fc7dbec91d776938091a94e97135762f7b4c2"
+    "[\"MeshStandardMaterial\",\"mat.trainTrim\",\"ffffff\",\"000000\",1,1,false,0,true,0.55,0.12,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
+     "triangles": 2624,
+     "hash": "6d508abb481bd4c1e03bc6b0c0dffb05f1b5dfd9ca38669ff2ad64fb1b647019"
     },
     "[\"MeshStandardMaterial\",\"mat.tunnel\",\"3a3b3d\",\"000000\",1,1,false,2,true,0.95,0,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 299,
      "hash": "db31f4327bada7362ebc906291f807dd71f761c4eef985cbbbed1886aee494dd"
     },
     "[\"MeshStandardMaterial\",\"mat.wall\",\"d3cec4\",\"000000\",1,1,false,0,true,0.76,0.03,true,true,true,true,true,false]#visible=true#order=0#instanced=false": {
-     "triangles": 19422,
-     "hash": "48eb73c317de85cc023cd898bb02e203f3d23de70f65b80b73ae63dca0ee1cae"
+     "triangles": 19698,
+     "hash": "6b333236b88b3f452769e1d438d60fc60de18a8204a8fffc108548c13fcd3d43"
     },
     "[\"ShaderMaterial\",\"\",null,null,null,1,false,1,true,null,null,false,false,true,false,false,false]#visible=true#order=-1000#instanced=false": {
      "triangles": 528,
@@ -759,8 +759,8 @@
     }
    },
    "semantic": [
-    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29536",
-    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|4633",
+    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29564",
+    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|4632",
     "sign|No entry||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|12",
     "sign|Restricted area||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|344",
     "sign|sign-cases||[\"MeshStandardMaterial\",\"\",\"2b2d30\",\"000000\",1,1,false,0,true,0.4,0.4,true,true,true,false,false,false]|252",
@@ -1213,9 +1213,9 @@
     "|surface-ground||[\"MeshBasicMaterial\",\"\",\"f2eee5\",null,null,1,false,2,true,null,null,true,true,true,true,false,false]|2800",
     "|surface-stone||[\"MeshBasicMaterial\",\"\",\"b7b8b2\",null,null,1,false,2,true,null,null,true,true,true,false,false,false]|11090",
     "||portals:f19c6da1d03a95e1420a90aa8812736dbf54dd429775a164e5366c092ee1d24a|[\"MeshStandardMaterial\",\"mat.accent\",\"b0186f\",\"b0186f\",0.15,1,false,0,true,0.4,0,true,true,true,false,false,false]|108",
-    "||portals:f19c6da1d03a95e1420a90aa8812736dbf54dd429775a164e5366c092ee1d24a|[\"MeshStandardMaterial\",\"mat.darkSteel\",\"3b3f44\",\"000000\",1,1,false,0,true,0.45,0.6,true,true,true,false,false,false]|6608",
+    "||portals:f19c6da1d03a95e1420a90aa8812736dbf54dd429775a164e5366c092ee1d24a|[\"MeshStandardMaterial\",\"mat.darkSteel\",\"3b3f44\",\"000000\",1,1,false,0,true,0.45,0.6,true,true,true,false,false,false]|6760",
     "||portals:f19c6da1d03a95e1420a90aa8812736dbf54dd429775a164e5366c092ee1d24a|[\"MeshStandardMaterial\",\"mat.gateOk\",\"247c53\",\"4bcb86\",0.16,1,false,0,true,0.45,0,true,true,true,false,false,false]|684",
-    "||portals:f19c6da1d03a95e1420a90aa8812736dbf54dd429775a164e5366c092ee1d24a|[\"MeshStandardMaterial\",\"mat.steel\",\"aab2b5\",\"000000\",1,1,false,2,true,0.58,0.6,true,true,true,false,false,false]|57224"
+    "||portals:f19c6da1d03a95e1420a90aa8812736dbf54dd429775a164e5366c092ee1d24a|[\"MeshStandardMaterial\",\"mat.steel\",\"aab2b5\",\"000000\",1,1,false,2,true,0.58,0.6,true,true,true,false,false,false]|57376"
    ]
   },
   "high": {
@@ -1664,11 +1664,11 @@
     "1ed611bdb461169036ff8e8685c71f4a5b01087adccc1f4528e0ef6db86b8436"
    ],
    "colliders": [
-    "216a7bb4e132401cb949eb065d59559284fe8d4526c3ac60324c433fb5f712e0",
-    "4fcefeebcb7e3dae41ba41d5ddd849258b1c7051736af3b9dfa916709f60663f"
+    "a120dc0bc2b931856b980250ce36e36fbb0a634bfda21c204db75a6d5c678570",
+    "84f0492ec25098037f4dbb1f6e3f7f7bb18051a608fd3ed9e860e9e95313e278"
    ],
    "cameraBlockers": [
-    "4fcefeebcb7e3dae41ba41d5ddd849258b1c7051736af3b9dfa916709f60663f",
+    "84f0492ec25098037f4dbb1f6e3f7f7bb18051a608fd3ed9e860e9e95313e278",
     "e3055c3693daa1e4c1dc69ce0e02dce2d0469b93411cc1931320325cea76b768",
     "9a4ddecfaa8651cc2d8ac5dda607f58f0cdc107498c39e8a57c607f54e1c143a",
     "ee09a2324ce16f349ccef0dc60fab2ed5c1c748cf5991ea604781253be04f5f0",
@@ -1680,7 +1680,7 @@
     "77ac2bac28e5f348007b792c74dd11dfd380082ac9a9c23371e999b5f2a36405",
     "9ab2e5b31456f1730d3c76a7dd489faa2f00de6ac6c629b1689a13ad6881243c",
     "5c4bcba6a88b68ee38e32afe35f3b8d0e081bb3eaa5ea3c3ed4926496cba57b9",
-    "062934c0f89a24fa9e86d50e68cea2a98b79af6d62d15894d4386ccd16e7aaa1"
+    "0b9e2748b790f82f503b60ded4aae7d6ae7ff0d0e86dec2b8e638cd198a827ac"
    ],
    "cameraBlockerIsCollider": [
     true,
@@ -1697,7 +1697,7 @@
     false,
     false
    ],
-   "walls": "dc2858b55707a63c7582aefe154fe548252eeb79ba12b52f924418efae234523",
+   "walls": "1b2cdff0bc12c82c8f7aaad8e4ac17bd5f77d967bca53e1feb75cd9d3f1e4d61",
    "spawnPoints": "c757237e26c5c8f96b5fc5f610c52ac9902aeaa861bf7e1270cd2aef4a1e855a",
    "visual": {
     "[\"MeshBasicMaterial\",\"\",\"60754b\",null,null,1,false,2,true,null,null,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
@@ -1762,7 +1762,7 @@
     },
     "[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 356,
-     "hash": "7cfe9631f3ed739f5b36bec562127da99c1b6c4511cc144f6226b6816e631757"
+     "hash": "d70e95bd07d18cf9660063e1b3b48e721e9139f8123639abba8df65f84255f62"
     },
     "[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,2,true,null,null,true,true,true,true,false,false]#visible=true#order=1#instanced=false": {
      "triangles": 26,
@@ -1776,45 +1776,45 @@
      "triangles": 26,
      "hash": "3d2432a025772eb12970b3ba8ec6d37a695a52b2656f20e0ff25970a8902f131"
     },
+    "[\"MeshBasicMaterial\",\"mat.trainLitWindow\",\"ffffff\",null,null,1,false,0,true,null,null,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
+     "triangles": 11712,
+     "hash": "396319f7457a3dc97d2a4c72bc720d61c4d425a1abb6136956ca0ba544c59765"
+    },
+    "[\"MeshBasicMaterial\",\"mat.trainLitWindow\",\"ffffff\",null,null,1,false,0,true,null,null,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
+     "triangles": 11712,
+     "hash": "775cff7bca41ccdc081b8c81ade4c443c9722976ac5cad1ba9bd303e42c66671"
+    },
     "[\"MeshStandardMaterial\",\"\",\"2b2d30\",\"000000\",1,1,false,0,true,0.4,0.4,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 252,
-     "hash": "0a0c73d2f516f4cfaa6c2b660bcad40e9ee504bacbf98fbc15b75573698eba9b"
+     "hash": "ef128340fa8bb5237f47ccf5b311069fe4ffdd21e103340236ae6bffe0a6c93c"
     },
     "[\"MeshStandardMaterial\",\"\",\"888888\",\"000000\",1,1,false,0,true,0.4,0.8,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 1008,
-     "hash": "20c86b3d129e94ce66505873a922232e695469e6f7fd4df5c1ea06cbe28151d4"
+     "hash": "cd4797595de82ccd539db5fb19bcb68d8abd7eb306b1f967106ae86b1e8d5b49"
     },
     "[\"MeshStandardMaterial\",\"\",\"ffffff\",\"ffffff\",0.2,1,false,0,true,0.5,0,true,true,true,true,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 84,
-     "hash": "6c85aa12539637c51dd3e072d3b69521478ad171716606f9f0c86f307f1cdb64"
-    },
-    "[\"MeshStandardMaterial\",\"mat.accent\",\"b0186f\",\"b0186f\",0.15,1,false,0,true,0.4,0,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
-     "triangles": 96,
-     "hash": "76dec8f5f37ed819ce08e42c819c5746a465f5936919b2b6201efba1688dfb47"
+     "hash": "0011af99df20fb25de0a9acbf99cd1e369dc40222c624040f34b4f3fadef15b5"
     },
     "[\"MeshStandardMaterial\",\"mat.accent\",\"b0186f\",\"b0186f\",0.15,1,false,0,true,0.4,0,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 708,
      "hash": "15f7457925fd78c1130cf6a4e23e003590027bdeda1784b7b80183804242acc1"
-    },
-    "[\"MeshStandardMaterial\",\"mat.accent\",\"b0186f\",\"b0186f\",0.15,1,false,0,true,0.4,0,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
-     "triangles": 96,
-     "hash": "44a69094e8baa28c9a3ac05b621422ceb14cbbddcf7023402f62c8359c397006"
     },
     "[\"MeshStandardMaterial\",\"mat.ceiling\",\"c0c2bd\",\"000000\",1,1,false,2,true,0.96,0,true,true,true,true,true,false]#visible=false#order=0#instanced=false": {
      "triangles": 47,
      "hash": "6a1646c94edfd1a45fa45000694f0eca1e83f1a8cc4281d73d740e2050af09af"
     },
     "[\"MeshStandardMaterial\",\"mat.ceiling\",\"c0c2bd\",\"000000\",1,1,false,2,true,0.96,0,true,true,true,true,true,false]#visible=true#order=0#instanced=false": {
-     "triangles": 48277,
-     "hash": "f4e234342e7065ab885c3a2c1d8ce6b5f5fe46346f1dc890050405cfc7d4aef9"
+     "triangles": 48298,
+     "hash": "b6c956e1f69d2ac8e8e7b250109a53b242dfd982e639b1ca42f7163decc4ef02"
     },
     "[\"MeshStandardMaterial\",\"mat.darkSteel\",\"3b3f44\",\"000000\",1,1,false,0,true,0.45,0.6,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
      "triangles": 96,
      "hash": "e2f395f4460e3174e5c5b3a905ffa8c05e5e4ad44ae26de957176b290685557f"
     },
     "[\"MeshStandardMaterial\",\"mat.darkSteel\",\"3b3f44\",\"000000\",1,1,false,0,true,0.45,0.6,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
-     "triangles": 6608,
-     "hash": "d2424e4dc5d855986ac862d07321ef49e213e0397f7ce2c51ef048c7b2a8e596"
+     "triangles": 6760,
+     "hash": "0c5dc266f39864800a8dda43c589a4c51118946a25868e4027ed2f11ebf1904f"
     },
     "[\"MeshStandardMaterial\",\"mat.darkSteel\",\"3b3f44\",\"000000\",1,1,false,0,true,0.45,0.6,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
      "triangles": 96,
@@ -1849,24 +1849,24 @@
      "hash": "af831554531dfbb9a6dd134e9095d0ab65eaa101bf3438d772f50bf271a8c2ca"
     },
     "[\"MeshStandardMaterial\",\"mat.gateBody\",\"e9ebec\",\"000000\",1,1,false,0,true,0.35,0.15,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
-     "triangles": 96,
-     "hash": "d21d72336e4b7d5088e40e80d307290cc1ee0b71ced085e13a92360826ed71ab"
+     "triangles": 1360,
+     "hash": "8df0b6344de14b172091d152eebcdb3770a1633505e023210aa29f788527fb78"
     },
     "[\"MeshStandardMaterial\",\"mat.gateIc\",\"1a507e\",\"3983b0\",0.18,1,false,0,true,0.45,0,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 96,
-     "hash": "503b6e367798feb5ddc7f1ae7d81898bc742f12cbd0596c6a69ee45747ffc4da"
+     "hash": "db094feb53035a0cbe7b73c5a2548d6515c33c9cf6ab2f11d6c8abf7625edc9a"
     },
     "[\"MeshStandardMaterial\",\"mat.gateOk\",\"247c53\",\"4bcb86\",0.16,1,false,0,true,0.45,0,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 684,
-     "hash": "64a470b965553a7be33c4a2a61240c5478929a82b77d29c5af0994b9783ac532"
+     "hash": "96c74f2783912c3f87add77935157f9e4f361293deffb280423cb6b3dccaf451"
     },
     "[\"MeshStandardMaterial\",\"mat.gateTop\",\"303634\",\"000000\",1,1,false,0,true,0.58,0.15,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
-     "triangles": 96,
-     "hash": "c78243cf74512aab885bde303cf9266c42b87472b4b9de42e4c1e2e1575a60d0"
+     "triangles": 512,
+     "hash": "15f182b73f6fe594d5ddf57ed9826355f11324493bc61ec4ad3a99b27eaafe97"
     },
     "[\"MeshStandardMaterial\",\"mat.glass\",\"b4ccd1\",\"000000\",1,0.28,true,2,true,0.32,0.08,false,true,true,false,false,false]#visible=true#order=0#instanced=false": {
-     "triangles": 3950,
-     "hash": "b86772b0d365e839ede52edf158f7bd779e15038dbdcf1a1f8411baf50c8f27e"
+     "triangles": 3988,
+     "hash": "7069cad1e62778b37ca63e1151d9134073e0015323eded975d3faae54d2930d9"
     },
     "[\"MeshStandardMaterial\",\"mat.identityHardware\",\"ffffff\",\"000000\",1,1,false,0,true,0.4,1,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 300,
@@ -1882,7 +1882,7 @@
     },
     "[\"MeshStandardMaterial\",\"mat.nosing\",\"2a2b2c\",\"000000\",1,1,false,0,true,0.6,0,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 6324,
-     "hash": "eb480ccdaede5d00ed9f927bf89430e6111a364aa91d3617397026e6936ac612"
+     "hash": "e2876c7679c7c0ac93cd76b7dfbc6352d9f80124db1355943ec5173eb2ee37a9"
     },
     "[\"MeshStandardMaterial\",\"mat.psd\",\"d4d8dc\",\"000000\",1,1,false,0,true,0.3,0.5,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 600,
@@ -1913,8 +1913,8 @@
      "hash": "ffff33e62b796e812bc2c47023a93a60f6456bb4e2d948a6c25058d2ef3fa794"
     },
     "[\"MeshStandardMaterial\",\"mat.steel\",\"aab2b5\",\"000000\",1,1,false,2,true,0.58,0.6,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
-     "triangles": 57224,
-     "hash": "9f80da6b85d9a4ba6d3cd4a95bae6528489ee0beead3ad87e071177f8b46da4a"
+     "triangles": 57376,
+     "hash": "b8d8317a545bd44d02271461985420935fb071c10b421faa265e74cc6da24447"
     },
     "[\"MeshStandardMaterial\",\"mat.tactile\",\"ffffff\",\"000000\",1,1,false,0,true,0.6,0,true,true,true,true,false,true]#visible=true#order=0#instanced=false": {
      "triangles": 446,
@@ -1924,37 +1924,37 @@
      "triangles": 12504,
      "hash": "24d6097d480206fffa4c2538a0a60046966c609642ea5a6d0e827df341bc3ba5"
     },
-    "[\"MeshStandardMaterial\",\"mat.trainBody\",\"d9dcde\",\"000000\",1,1,false,0,true,0.3,0.75,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
-     "triangles": 480,
-     "hash": "f3198d4399453a8a39e5b26aab7eaffe2944748fce3152367a5998d957ca5234"
+    "[\"MeshStandardMaterial\",\"mat.trainBody\",\"c6ccd1\",\"000000\",1,1,false,0,true,0.34,0.82,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
+     "triangles": 1248,
+     "hash": "c109e1fe4dc405389a721d26005abc465bde9f56785578a473f42619d501dded"
     },
-    "[\"MeshStandardMaterial\",\"mat.trainBody\",\"d9dcde\",\"000000\",1,1,false,0,true,0.3,0.75,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
-     "triangles": 480,
-     "hash": "35246d7a79b09254c860e65d1b8fedb9c3ba432d66f5b9e92dcdc1d7800e9cba"
+    "[\"MeshStandardMaterial\",\"mat.trainBody\",\"c6ccd1\",\"000000\",1,1,false,0,true,0.34,0.82,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
+     "triangles": 1248,
+     "hash": "1a908fc862f31ea3b7d1e0286c2c5c16372c526178a9334f6ce1e2a6050fce9c"
     },
-    "[\"MeshStandardMaterial\",\"mat.trainDoor\",\"b8bdc1\",\"000000\",1,1,false,0,true,0.25,0.8,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
-     "triangles": 288,
-     "hash": "0d3e880ab59e7cb4c037f6001bb8690e39e47e00a978d96028c97f901d9bd357"
+    "[\"MeshStandardMaterial\",\"mat.trainDoor\",\"bcc3c8\",\"000000\",1,1,false,0,true,0.3,0.8,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
+     "triangles": 2496,
+     "hash": "b31fae4f80a38c8d0dbd6ca13a4acc7c7cd97cc4432702b2a042682bdb332d13"
     },
-    "[\"MeshStandardMaterial\",\"mat.trainDoor\",\"b8bdc1\",\"000000\",1,1,false,0,true,0.25,0.8,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
-     "triangles": 288,
-     "hash": "bb437bf3044abb63d22f8f4e7ed5019bec78f2e41088e4d1e44ef4b4afa0857f"
+    "[\"MeshStandardMaterial\",\"mat.trainDoor\",\"bcc3c8\",\"000000\",1,1,false,0,true,0.3,0.8,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
+     "triangles": 2496,
+     "hash": "5aa2de8efc0eefd1479e459341a1331412b7b66953733cd75f09077249616e0b"
     },
-    "[\"MeshStandardMaterial\",\"mat.trainWindow\",\"1c232a\",\"fff2d6\",0.35,1,false,0,true,0.08,0.2,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
-     "triangles": 96,
-     "hash": "2a821b4e9c90b6814f4570a5fa57db3fbe8a520261b0cdc1a2ab6207a15d9029"
+    "[\"MeshStandardMaterial\",\"mat.trainTrim\",\"ffffff\",\"000000\",1,1,false,0,true,0.55,0.12,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
+     "triangles": 2624,
+     "hash": "c224718479f207bf4b0764a6012703adc98835e908e33dd3d2e8e07e54c47b92"
     },
-    "[\"MeshStandardMaterial\",\"mat.trainWindow\",\"1c232a\",\"fff2d6\",0.35,1,false,0,true,0.08,0.2,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
-     "triangles": 96,
-     "hash": "a2bace27ac6722342b9c233e128fc7dbec91d776938091a94e97135762f7b4c2"
+    "[\"MeshStandardMaterial\",\"mat.trainTrim\",\"ffffff\",\"000000\",1,1,false,0,true,0.55,0.12,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
+     "triangles": 2624,
+     "hash": "6d508abb481bd4c1e03bc6b0c0dffb05f1b5dfd9ca38669ff2ad64fb1b647019"
     },
     "[\"MeshStandardMaterial\",\"mat.tunnel\",\"3a3b3d\",\"000000\",1,1,false,2,true,0.95,0,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 299,
      "hash": "db31f4327bada7362ebc906291f807dd71f761c4eef985cbbbed1886aee494dd"
     },
     "[\"MeshStandardMaterial\",\"mat.wall\",\"d3cec4\",\"000000\",1,1,false,0,true,0.76,0.03,true,true,true,true,true,false]#visible=true#order=0#instanced=false": {
-     "triangles": 19422,
-     "hash": "48eb73c317de85cc023cd898bb02e203f3d23de70f65b80b73ae63dca0ee1cae"
+     "triangles": 19698,
+     "hash": "6b333236b88b3f452769e1d438d60fc60de18a8204a8fffc108548c13fcd3d43"
     },
     "[\"ShaderMaterial\",\"\",null,null,null,1,false,1,true,null,null,false,false,true,false,false,false]#visible=true#order=-1000#instanced=false": {
      "triangles": 528,
@@ -1962,8 +1962,8 @@
     }
    },
    "semantic": [
-    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29536",
-    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|4633",
+    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29564",
+    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|4632",
     "sign|No entry||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|12",
     "sign|Restricted area||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|344",
     "sign|sign-cases||[\"MeshStandardMaterial\",\"\",\"2b2d30\",\"000000\",1,1,false,0,true,0.4,0.4,true,true,true,false,false,false]|252",
@@ -2416,9 +2416,9 @@
     "|surface-ground||[\"MeshBasicMaterial\",\"\",\"f2eee5\",null,null,1,false,2,true,null,null,true,true,true,true,false,false]|2800",
     "|surface-stone||[\"MeshBasicMaterial\",\"\",\"b7b8b2\",null,null,1,false,2,true,null,null,true,true,true,false,false,false]|11090",
     "||portals:f19c6da1d03a95e1420a90aa8812736dbf54dd429775a164e5366c092ee1d24a|[\"MeshStandardMaterial\",\"mat.accent\",\"b0186f\",\"b0186f\",0.15,1,false,0,true,0.4,0,true,true,true,false,false,false]|108",
-    "||portals:f19c6da1d03a95e1420a90aa8812736dbf54dd429775a164e5366c092ee1d24a|[\"MeshStandardMaterial\",\"mat.darkSteel\",\"3b3f44\",\"000000\",1,1,false,0,true,0.45,0.6,true,true,true,false,false,false]|6608",
+    "||portals:f19c6da1d03a95e1420a90aa8812736dbf54dd429775a164e5366c092ee1d24a|[\"MeshStandardMaterial\",\"mat.darkSteel\",\"3b3f44\",\"000000\",1,1,false,0,true,0.45,0.6,true,true,true,false,false,false]|6760",
     "||portals:f19c6da1d03a95e1420a90aa8812736dbf54dd429775a164e5366c092ee1d24a|[\"MeshStandardMaterial\",\"mat.gateOk\",\"247c53\",\"4bcb86\",0.16,1,false,0,true,0.45,0,true,true,true,false,false,false]|684",
-    "||portals:f19c6da1d03a95e1420a90aa8812736dbf54dd429775a164e5366c092ee1d24a|[\"MeshStandardMaterial\",\"mat.steel\",\"aab2b5\",\"000000\",1,1,false,2,true,0.58,0.6,true,true,true,false,false,false]|57224"
+    "||portals:f19c6da1d03a95e1420a90aa8812736dbf54dd429775a164e5366c092ee1d24a|[\"MeshStandardMaterial\",\"mat.steel\",\"aab2b5\",\"000000\",1,1,false,2,true,0.58,0.6,true,true,true,false,false,false]|57376"
    ]
   }
  }

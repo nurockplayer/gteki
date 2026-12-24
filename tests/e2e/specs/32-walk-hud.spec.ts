@@ -4,12 +4,87 @@ import { installBootFrameProbe, PROBE_SCRIPT, hooks, overlayGrid, settleFrames, 
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
 
+test("greybox legend clears the arrival verb buttons @phone", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Phone arrival layout");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setContent(`
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <main class="app next has-credit arrival" data-mode="guide">
+      <div class="greybox-legend">Approximate, not surveyed</div>
+      <div class="cat-verbs">
+        <button><span class="cat-verb-short">Meow</span></button>
+        <button><span class="cat-verb-short">Groom</span></button>
+        <button><span class="cat-verb-short">Rub</span></button>
+      </div>
+    </main>`);
+  await page.addStyleTag({ content: fs.readFileSync(new URL("../../../apps/web/src/styles.css", import.meta.url), "utf8") });
+  await expect(page.locator(".greybox-legend")).toBeVisible();
+  const buttons = await page.locator(".cat-verbs button").evaluateAll((verbs) => {
+    const chip = document.querySelector(".greybox-legend")!.getBoundingClientRect();
+    return verbs.map((button) => {
+      const rect = button.getBoundingClientRect();
+      return {
+        verb: button.textContent,
+        overlaps: rect.left < chip.right && chip.left < rect.right &&
+          rect.top < chip.bottom && chip.top < rect.bottom,
+        tappable: document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === button,
+      };
+    });
+  });
+  expect(buttons).toEqual([
+    { verb: "Meow", overlaps: false, tappable: true },
+    { verb: "Groom", overlaps: false, tappable: true },
+    { verb: "Rub", overlaps: false, tappable: true },
+  ]);
+});
+
+test("greybox legend clears the guide HUD @phone", async ({ page }, info) => {
+  test.skip(info.project.name === "desktop-chromium", "Exercises touch layouts, including landscape");
+  await page.setContent(`
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <main class="app" data-mode="guide" style="--topbar-bottom: 28px">
+      <div class="hud">
+        <div class="hud-line">
+          <button class="hud-instruction guide-card" aria-expanded="false">
+            <span class="guide-card-line">Walk toward the ticket gates</span>
+          </button>
+        </div>
+        <div class="hud-row guide-actions"><button class="guide-more">Ⅱ</button></div>
+      </div>
+      <div class="cat-verbs"><button>Meow</button></div>
+      <div class="minimap"><div class="minimap-body">
+        <svg class="minimap-map" viewBox="0 0 190 190"></svg>
+      </div></div>
+      <div class="greybox-legend">Approximate, not surveyed</div>
+    </main>`);
+  await page.addStyleTag({ content: fs.readFileSync(new URL("../../../apps/web/src/styles.css", import.meta.url), "utf8") });
+  for (const [width, height] of [[390, 844], [412, 839], [600, 900], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+    const rects = await page.evaluate(() => {
+      const rect = (selector: string) => {
+        const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
+        return { x, y, width, height };
+      };
+      return { hud: rect(".hud-instruction"), legend: rect(".greybox-legend"), badge: rect(".guide-more"), minimap: rect(".minimap") };
+    });
+    const { hud, legend, minimap } = rects;
+    const overlapsLegend = (rect: typeof legend) => rect.x < legend.x + legend.width && legend.x < rect.x + rect.width
+      && rect.y < legend.y + legend.height && legend.y < rect.y + rect.height;
+    const sample = `${width}×${height} ${JSON.stringify(rects)}`;
+    console.log(`[greybox-hud] ${sample}`);
+    expect.soft(overlapsLegend(hud), `step card at ${sample}`).toBe(false);
+    expect.soft(overlapsLegend(minimap), `minimap at ${sample}`).toBe(false);
+  }
+});
+
+
 test("changing guide speed keeps the walk paused until the menu closes @phone", async ({ page, isMobile }, info) => {
   test.skip(!isMobile, "Phone guide menu");
   await page.setViewportSize({ width: 390, height: 844 });
   await installBootFrameProbe(page);
   await page.addInitScript(PROBE_SCRIPT);
-  await page.goto("/");
+  await page.goto("/?station=shinjuku");
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
   await waitBootLift(page, info);
   await settleFrames(page, "cold open");
@@ -50,7 +125,7 @@ test("compact guide and arrival @phone", async ({ page }, info) => {
   await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
   await installBootFrameProbe(page);
   await page.addInitScript(PROBE_SCRIPT);
-  await page.goto("/?next=1");
+  await page.goto("/?station=shinjuku&next=1&lang=en");
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000 });
   await waitBootLift(page, info);
   await settleFrames(page, "cold open");
@@ -103,7 +178,7 @@ test("compact guide and arrival @phone", async ({ page }, info) => {
   await page.evaluate((s) => (window as any).__gteki.seekGuide(s), spans[0].toS + 0.01);
   await hooks.simulate(page, 0.1);
   await expect(page.locator(".app.next")).not.toHaveClass(/\bescalator\b/);
-  await expect.poll(() => page.evaluate(() => (window as any).__gteki.quietHud().opacity)).toBe(0.45);
+  await expect.poll(() => page.evaluate(() => (window as any).__gteki.quietHud().opacity)).toBe(0.65);
   let escalator = true;
   for (let i = 0; i < 100; i++) {
     const line = await page.locator(".guide-card-line").first().allTextContents();

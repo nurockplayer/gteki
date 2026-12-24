@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { avatarGlbUrl, CAT_AVATAR_GLB_URL } from "./avatarSelection.ts";
 
 /**
  * The shipped cat GLB, parsed straight from its JSON chunk (no Three): the contract the build
@@ -10,7 +11,7 @@ interface GlbJson {
   accessors?: { count: number; bufferView: number; byteOffset?: number; componentType: number; type: string; normalized?: boolean }[];
   bufferViews?: { byteOffset?: number; byteLength: number; byteStride?: number }[];
   images?: { bufferView: number }[];
-  nodes?: { name?: string; extras?: { gteki_cat?: { calib?: Record<string, number>; variants?: Record<string, { calib_mps: number; cycle_s: number }> } } }[];
+  nodes?: { name?: string; mesh?: number; skin?: number; extras?: { gteki_cat?: { calib?: Record<string, number>; variants?: Record<string, { calib_mps: number; cycle_s: number }> } } }[];
   skins?: { joints: number[] }[];
   animations?: { name?: string }[];
 }
@@ -127,6 +128,19 @@ describe("cat.glb (#854)", () => {
         expect(Number.isFinite(variants![name]![field]), `${name}.${field}`).toBe(true);
         expect(variants![name]![field], `${name}.${field}`).toBeGreaterThan(0);
       }
+    }
+  });
+});
+
+describe("cat selection", () => {
+  it("resolves old catCoat=ginger links to the default cat in both stations", () => {
+    const resolve = (query: string) => avatarGlbUrl(new URLSearchParams(query), "https://gteki.example/") ?? CAT_AVATAR_GLB_URL;
+    for (const query of ["", "station=shinjuku", "station=ikebukuro", "next=0", "next=1"]) {
+      expect(resolve(query), query).toBe("/avatars/cat.glb");
+      expect(resolve(query + "&catCoat=ginger"), query).toBe(resolve(query));
+    }
+    for (const query of ["skin=legacy", "station=other", "catCoat=ginger&catGait=b", "catGait=legacy", "next=1&catGait=a", "next=1&catGait=b", "next=1&catGait=legacy"]) {
+      expect(resolve(query), query).toBe("/avatars/cat.glb");
     }
   });
 });

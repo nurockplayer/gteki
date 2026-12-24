@@ -61,7 +61,7 @@ export interface AvatarSelection extends AvatarRig {
 }
 
 /** The human rig is shown while loading and on GLB failure; cat mode (the default) starts empty instead. */
-export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string; loader?: AvatarGlbLoader; kind?: AvatarKind; catGait?: CatGaitChoice; catLight?: GlbAvatarOptions["catLight"]; onCatFallback?: () => void }): AvatarSelection {
+export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string; loader?: AvatarGlbLoader; kind?: AvatarKind; previewNext?: boolean; catGait?: CatGaitChoice; catLight?: GlbAvatarOptions["catLight"]; onCatFallback?: () => void }): AvatarSelection {
   const cat = opts.kind === "cat";
   let current = cat ? emptyRig() : createAvatar({ quality: opts.quality });
   let generation = 0;
@@ -89,7 +89,7 @@ export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string
     setEnvMap(value, strength = 0.6) { env = value; intensity = strength; if (!disposed) current.setEnvMap(env, intensity); },
     cancelPendingLoad() { generation++; pending = null; },
     loadGlb() {
-      const url = cat ? CAT_AVATAR_GLB_URL : opts.glbUrl;
+      const url = opts.glbUrl ?? (cat ? CAT_AVATAR_GLB_URL : undefined);
       if (disposed || loaded || !url) return Promise.resolve();
       if (pending) return pending;
       const token = ++generation;

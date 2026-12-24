@@ -244,6 +244,20 @@ describe("frameBounds inside the free area", () => {
 });
 
 describe("frameBounds on the points the hook measures", () => {
+  it("fits the same Shinjuku station slice with the next-look routes loaded", async () => {
+    const { loadShinjukuBundle } = await import("../../../../stations/shinjuku/data/bundle.ts");
+    const { previewBundle } = await import("../../../../stations/shinjuku/gteki/scene.ts");
+    const { bundle: base } = loadShinjukuBundle();
+    const next = await previewBundle(base);
+    const oldRouter = createRouter(base);
+    const nextRouter = createRouter(next);
+    const oldPoints = routablePoints(base, (edge) => oldRouter.isTraversable(edge, DEFAULT_PROFILE));
+    const nextPoints = routablePoints(next, (edge) => nextRouter.isTraversable(edge, DEFAULT_PROFILE), base);
+    const view = { fovDeg: 48, aspect: 960 / 600 };
+    expect(frameBounds(pointsBounds(nextPoints)!, { ...view, points: nextPoints }))
+      .toEqual(frameBounds(pointsBounds(oldPoints)!, { ...view, points: oldPoints }));
+  });
+
   /**
    * Ikebukuro's real routable network: the points `Explorer` frames and `overviewFrame().bbox` measures.
    * Its AABB's 8 corners project well outside the network (a diagonal band), so sizing on the corners (the
@@ -372,6 +386,24 @@ describe("routableBounds", () => {
 
   it("is null when nothing is routable", () => {
     expect(routableBounds(bundle, () => false)).toBeNull();
+  });
+
+  it("fits Ikebukuro's base station network, not an expanded bundle's remote outliers", () => {
+    const st = (id: string) => ({ station: { id } });
+    const base = { ...bundle, ...st("ikebukuro") } as unknown as StationBundle;
+    const expanded = {
+      ...bundle, ...st("ikebukuro"),
+      nodes: [...bundle.nodes, node("sunshine", 3000, 2500, 0)],
+      edges: [...bundle.edges, edge("remote", "a", "sunshine")],
+    } as unknown as StationBundle;
+    const all = () => true;
+    const fit = routablePoints(expanded, all, base);
+    expect(fit).toEqual(routablePoints(base, all));
+    expect(fit.some((p) => p.x === 3000)).toBe(false);
+    // The expanded geometry itself is untouched, and another station or a mismatched base keeps its own points.
+    expect(routablePoints(expanded, all).some((p) => p.x === 3000)).toBe(true);
+    expect(routablePoints({ ...expanded, ...st("other") } as unknown as StationBundle, all, base).some((p) => p.x === 3000)).toBe(true);
+    expect(routablePoints(expanded, all, { ...base, ...st("shinjuku") } as unknown as StationBundle).some((p) => p.x === 3000)).toBe(true);
   });
 
   it("routablePoints are the points the bounds come from", () => {

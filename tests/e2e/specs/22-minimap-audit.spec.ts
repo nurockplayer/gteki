@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { hooks, openStation, save } from "../lib/gteki.ts";
+import { chooseStation, hooks, openStation, save } from "../lib/gteki.ts";
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
 
@@ -98,7 +98,7 @@ test("minimap station switch, orientation, zoom and HUD geometry @phone", async 
   await hooks.walkFromNode(page, "g_jr_c2");
   await expect(page.locator(".minimap-orientation")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".minimap .minimap-graph")).toHaveAttribute("transform", /rotate\(0\)/);
-  await page.locator(".station-select").selectOption("shinjuku");
+  await chooseStation(page, "shinjuku");
   await page.waitForFunction(() => (window as any).__gteki.phase() === "ready", null, { polling: 250 });
   await hooks.walkFromNode(page, "n:a06f3d191885497bac197b666c4daef9");
   await check("shinjuku-walk-after-switch");

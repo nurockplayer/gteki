@@ -5,6 +5,7 @@ import { buildLiveScene } from "./liveScene.ts";
 const clock = vi.hoisted(() => ({ now: 0 }));
 vi.mock("./stairwellCut.ts", () => ({
   stairwellWells: () => [],
+  walkLinkRects: () => [],
   cutStairwells: () => {
     clock.now += 11;
     return { resources: { instances: [] }, colliders: [], cameraBlockers: [], walls: [] };

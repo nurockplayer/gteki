@@ -30,7 +30,7 @@ Standalone Lane F Playwright harness (@gteki/e2e, @playwright/test 1.64.1). It i
 - Output: artifacts/results.json (JSON reporter), artifacts/html (HTML report, local only), artifacts/evidence and artifacts/test-results (per-test JSON, screenshots). CI uploads only results.json, evidence JSON and test-results on failure.
 
 ## Tests CI runs
-.github/workflows/e2e-smoke.yml, job e2e-smoke (ubuntu, Node 24, 20 min timeout). Triggers: pull_request with no path filter, and workflow_dispatch. Not a required check. Steps in order:
+.github/workflows/e2e-smoke.yml, job e2e-smoke (ubuntu, Node 24, 20 min timeout). Triggers: pull_request with no path filter, daily on main at about 04:30 JST, and workflow_dispatch. `tools/ci-scope.mjs` picks the jobs: a plain draft gets only the golden cameras (`docs/ci-limits.md`). Not a required check. Steps in order:
 - At the repo root: `pnpm install --frozen-lockfile`, then `pnpm build`.
 - In tests/e2e: `pnpm install --ignore-workspace --frozen-lockfile`, then `pnpm exec playwright install --with-deps chromium`.
 - In tests/e2e with GTEKI_ROOT set to the workspace and GTEKI_GUIDE_FLOW_ONLY=1: `pnpm exec playwright test specs/01-smoke.spec.ts specs/03-guided-walkthrough.spec.ts --project=desktop-chromium --trace=off` (10 min cap).
@@ -64,12 +64,13 @@ Local runs of the full suite need a real GPU for 05 and the visual specs. Run th
 - 21-vertical-shots — vertical transport before/after: Shinjuku escalator bank and Exit 1 stairs at fixed cameras, both tiers, plus a walk down and up the bank (`docs/visual/vertical-gap.md`).
 - 30-journey — Shinjuku cold open and guided-walk reel, with per-sample metrics and contact sheets.
 - 32-gpu-fps — `pnpm measure:gpu-fps` builds production and runs the default morning journey in headed GPU Chromium via `tests/e2e/playwright.gpu-fps.config.ts`: desktop 960×600 and phone 412×839, both scale 2, phone touch/mobile with CDP 4× CPU throttling. Raw rAF deltas, route distances/steps, median/p5 fps, worst sliding 1 s window and below-target stretches go to `tests/e2e/artifacts/gpu-fps/{desktop,phone}.{json,md}`. Run through `job-run --id gpu-fps-j12 --artifact tests/e2e/artifacts/gpu-fps -- tachi-run --heavy --host -- pnpm measure:gpu-fps` after installing root and standalone e2e dependencies. Phone is a Mac GPU stand-in, not phone hardware; J12 scoring stays with the lead.
-- journey (shinjuku) CI job — runs the reel on desktop and phone Chromium and uploads it on every PR.
+- 42-ikebukuro-central — Central 2 return journeys, including the B1 plaza and 1F–RF Aquarium lift, bilingual train search and directed checks between every enabled stop in the loaded station. CI splits each viewport by test. Desktop runs on `ikebukuro-overview` and `ikebukuro-central-desktop-2`, phone on `ikebukuro-central-phone` and `ikebukuro-central-phone-2`. The sweep checks high and low respectively. See `docs/qa/ikebukuro-delivery.md`.
+- journey (shinjuku) CI job — runs the reel on desktop and phone Chromium and uploads it whenever the full set runs.
 - walkscan — opt-in GPU route-wide player-view floor scan, with ray measurements and contact sheets (#1032).
 
 ## Pitfalls
 - SwiftShader numbers are invalid for performance or visuals; CI checks flow only.
-- The e2e-smoke check runs on every PR and is non-required for now (#91). Making it required needs the path-filter reasoning in the workflow comment.
+- The browser jobs are non-required for now (#91). `e2e-full` reports on every PR, so it is the one to make required.
 - Specs 01 and 03 skip screenshots in CI (#76, #118, #246).
 - Goldens (02) must be regenerated whenever route wording changes (#262, #258).
 - webServer serves the root build: run `pnpm build` first, or the preview is stale. reuseExistingServer is false.

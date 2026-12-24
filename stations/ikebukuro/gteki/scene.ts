@@ -3,6 +3,23 @@ import { buildScene as baseScene } from "../scene/scene.ts";
 import type { BuildScene } from "@gteki/scene-api";
 import type { buildDepatoInterior } from "../scene/depato/interior.ts";
 export { generatedSignageFromGraph } from "../scene/scene.ts";
+
+/** Separate PLATEAU survey. Download geometry only after an explicit preview request. */
+export async function surveySection() {
+  const [{ buildUndergroundSection, surveyEnvelope }, { default: data }] = await Promise.all([
+    import("../../shared/undergroundSection.ts"),
+    import("../data/plateau-section.json", { with: { type: "json" } }),
+  ]);
+  const source = data as unknown as import("../../shared/undergroundSection.ts").SectionData;
+  return {
+    ...buildUndergroundSection(source, "ikebukuro"),
+    async loadEnvelope() {
+      const { default: sidecar } = await import("../data/plateau-envelope.json", { with: { type: "json" } });
+      return surveyEnvelope(sidecar as unknown as Parameters<typeof surveyEnvelope>[0], source, "ikebukuro");
+    },
+  };
+}
+
 export const previewBundle = async (bundle: import("@gteki/schema").StationBundle) => {
   const pilot = await import("../scene/depato/pilot.ts");
   const sunshine = await import("../scene/sunshine.ts");
@@ -18,11 +35,21 @@ export const buildScene: BuildScene = async ctx => {
   const stores: Store[] = [];
   const scene = await rail.buildRailScene(ctx, context => sunshine.buildSunshineScene(context,
     context => pilot.buildPilotScene(context, baseScene, stores), stores));
+  // The interiors stream their visuals, but these detached, station-space proxies
+  // never move. Keep each store's floors, counters and blockers together for rays.
+  for (const store of stores) {
+    for (const mesh of [...store.walkable, ...store.colliders, ...store.cameraBlockers]) {
+      if (!mesh.parent) mesh.userData.gtekiStaticStore = store.root.id;
+    }
+  }
   let avatar: { x: number; y: number; z: number } | null = null;
   let active: Store | undefined;
   const cameraPoint = new ctx.THREE.Vector3();
   return {
     ...scene,
+    insideIllustrativeInterior(position) {
+      return stores.some(store => store.occupies(position));
+    },
     setCameraFocus(...args) {
       scene.setCameraFocus?.(...args);
       avatar = args[3] ?? null;
@@ -58,5 +85,9 @@ export const stairwellRecipeUrl = async (tier: "high" | "low"): Promise<string |
   (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
 
 /** Baked navmesh walk paths for the guide (packages/godot/src/navmesh-fallback.ts --write-paths), loaded on demand. */
-export const navmeshPaths = async (): Promise<NavmeshPaths | null> =>
-  (await import("../navmesh-paths.json", { with: { type: "json" } })).default as unknown as NavmeshPaths;
+export const navmeshPaths = async (): Promise<NavmeshPaths | null> => {
+  const { default: data } = await import("../navmesh-paths.json", { with: { type: "json" } });
+  const paths = data as unknown as NavmeshPaths;
+  const { observatoryArcadeGuidePaths } = await import("../scene/sunshine-observatory-arcade.ts");
+  return { ...paths, edges: { ...paths.edges, ...observatoryArcadeGuidePaths() } };
+};

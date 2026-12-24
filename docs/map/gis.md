@@ -1,15 +1,43 @@
 ---
 area: gis
 owner: gteki-fa
-updated: 2026-10-26 JST
+updated: 2026-12-25 JST
 ---
 # GIS data factory (tools/gis)
 
 ## What it does
 Isolated TypeScript/ESM package with its own pnpm workspace (Node 26). It acquires bounded public sources, inspects them, and converts them into private outputs: station-frame GLBs, candidate graphs, and public receipts under docs/gis. Every normalized object is UNVERIFIED; candidate graphs are `routable: false`. Nothing it produces reaches stations/** today: the app reads only the station JSON (station.json, graph.json, pois.json under stations/<id>/gteki), which GIS reads read-only and hashes. Entry point is `pnpm gis` (tools/gis/src/cli.ts). The private store is outside the repo (env GTEKI_GIS_STORE, default under the home directory).
 
+## Private underground models
+
+`station-build` uses pinned profiles in `tools/gis/sources/stations/`. The CLI passes a local GML or ZIP to `tools/gis/src/station-build.ts`. The streaming reader (`station-reader.ts`) sends closed ENU rings to the GLB writer (`station-mesh.ts`). The optional viewer is bundled by `apps/web/tools/station-view-build.mjs` from `station-view.js`. Artifacts stay outside the repository. See `tools/gis/README.md` for inputs and limits.
+
+Each build also writes a private `features.json` that maps triangle spans in the GLB to source objects. `station-reader.ts` supplies the objects and `station-mesh.ts` the spans. Source names stay out of the report and viewer.
+
+`station-shells` (`tools/gis/src/station-shells.ts`) writes the LOD1 solids of explicitly listed buildings as a separate model, bound by SHA-256 to one `station-build` output and to pinned local GML files. Pass its output as the second argument of `station-view-build.mjs` to add optional outlines (`apps/web/tools/station-shells.js`), which are hidden during a walk. They are `NOT_FOR_ROUTING`, locate no tenant and reach no public station. Credits are declared in the manifest, not verified. Tests: `tools/gis/test/station-shells.test.ts`, `tools/station-shell-view.test.mjs`.
+
+`floor-landmarks` (`tools/gis/src/floor-landmarks.ts`) comes before `floor-register`. From one private PNG and boxes around legend symbols it writes `candidates.json` to the store: pixel boxes, kinds and similarity scores, `ambiguous` where kinds tie, with all of them in `alternatives`, best first (`alternative` is the first one). The search (`tools/gis/src/floor-landmarks-match.ts`) is normalized correlation on halved copies, refined to whole pixels, with the worst ninth of the box limiting the score. Samples that do not resemble themselves half a cell off the grid, such as stripes, are also searched between the cells. It gives no station position, role or feature; a person measures those. Tests: `tools/gis/test/floor-landmarks.test.ts`.
+
+`floor-register` (`tools/gis/src/floor-register.ts`) fits the PNG plan of one operator's floor to the frame of one `station-build` output. A private manifest pins both by SHA-256, declares the rights (`geometry` use only) and lists the landmarks matched by hand. A landmark from `tools/gis/floor-landmarks-review.html` carries a `binding` (floor ID and plan SHA-256) that must match the manifest. The fit is a least squares similarity with one y flip. Checks stay out of it. `registration.json` in the store gives residuals, reasons and, only when accepted, `[east, north]` for each feature, marked `extrapolated` outside the hull of the fit landmarks. `accepted` is numeric only: no height, route or store assignment. It shares `readStationReport` with `station-shells`. Tests: `tools/gis/test/floor-register.test.ts`.
+
+`floor-ocr` (`tools/gis/src/floor-ocr.ts`) reads the Japanese and English text of one private PNG plan and writes `ocr-report.json` to the store: raw text, pixel boxes and confidence. With an optional `directory.json` ([[depato-interior]]) pinned by SHA-256, a line equal to a whole name of one exact station, store, building and floor lists every such record as `suggested` or `ambiguous`. `tools/gis/src/floor-ocr-vision.ts` pipes the pixels to `tools/gis/src/floor-ocr-vision.swift`, which runs Apple Vision offline and only on macOS. Large plans are read in overlapping regions, joined in `tools/gis/src/floor-ocr-regions.ts`. It gives no position, store assignment or route. The local page `tools/gis/floor-ocr-review.html` prepares the input and exports only the lines a person confirms in `reviewed-text.json`. Tests: `tools/gis/test/floor-ocr.test.ts`, with the real engine on macOS only.
+
+`floor-ocr-score` (`tools/gis/src/floor-ocr-score.ts`) measures one `ocr-report.json` against a `truth.json` that a person transcribed from the same plan without seeing any reading, on any host and without an engine. It shares `readInputs` and `suggest` with `floor-ocr` and refuses drafts, missing statements, changed files and anything bound to another manifest. `tools/gis/src/floor-ocr-score-pairs.ts` pairs lines by box only: IoU of at least 0.45, the most pairs, then the largest total. `score.json` in the store has counts, rates and every line, `score.html` (`tools/gis/src/floor-ocr-score-html.ts`) the mistakes in Traditional Chinese. There is no total score, and nothing is promoted. The annotation page `floor-ocr-truth.html` lies beside the review page. Tests: `tools/gis/test/floor-ocr-score.test.ts`.
+
+The GLB buffers also feed `tools/gis/src/station-ground.ts` for continuous floor and clearance checks. `tools/gis/src/station-walk.ts` selects a reversible preview start. The offline viewer shares the kernel and connects controls in `apps/web/tools/station-walk.js`. The preview supplies no navigation edges.
+
+The same build detects straight flights in `tools/gis/src/station-stairs.ts`, checks the landings and body corridor in `tools/gis/src/station-links.ts` and samples bidirectional floor connectivity in `tools/gis/src/station-reach.ts`. The report's `walk.analysis` feeds the offline inspector in `apps/web/tools/station-diagnostics.js`. Only checked flights offer a first-person crossing. Findings are model diagnostics, never station routing or accessibility data.
+
+Continuous evidence in `station-reach.ts` covers bent connections only. A side lane or a repair joins two samples after a walk of its whole path, there and back, in steps of at most 5 cm that each start where the last one ended. Straight connections are swept whole, and no chain of connections is walked. The report lists repairs but not side lanes. The waypoints of both go to the optional `observe` callback of `stationReach`.
+
+`pnpm --dir tools/gis --silent station-replay <output directory>` (`tools/gis/src/station-replay.ts`, a package script outside `pnpm gis`) walks whole ways. It repeats the analysis of a finished build, requires the reported result exactly, then walks from the start over each reachable stair link and back in the same small steps. It writes no file and exits with 1 on a failed route. The viewer and the replay share `tools/gis/src/station-crossing.ts` for stairs. `verified` covers one way through the unverified model, never a public route. Tests: `tools/gis/test/station-reach.test.ts`, `tools/gis/test/station-replay.test.ts`.
+
+Two more tools read a finished build. Run them with `tsx` as shown in `tools/gis/README.md`: they have neither a `pnpm gis` command nor a package script. `tools/gis/src/station-sections.ts` measures what stops the body at each failed crossing in `reach.breaks` and writes a private page (`tools/gis/src/station-sections-html.ts`) and `sections.json` to the store. It checks the package with `readStationReport` from `tools/gis/src/station-shells.ts`. `tools/gis/src/station-impact.ts` closes reachable stair links alone, in pairs or as a group and counts the grid cells lost. With an earlier build of the same source it also compares the two. It prints JSON only and shares `loadStation` with the replay. A replay walks one build in small steps, a comparison walks nothing. Findings, cells and alternatives are inferred from the model's faces. They say nothing about access, real position or parts the source leaves out. Tests: `tools/gis/test/station-sections.test.ts`, `tools/gis/test/station-impact.test.ts`.
+
+The finished station pages can be collected with private store listings, see [[depato-interior]].
+
 ## Main files and functions
-- `tools/gis/src/cli.ts:44-139` — command switch; S03 cases at 102-115 (s03-nav-graph, route at 106-110, publish at 111-115).
+- `tools/gis/src/cli.ts:56-196` — command switch; S03 cases at 132-171 (s03-nav-graph at 146-149, route at 150-154, publish at 167-171).
 - `tools/gis/src/common.ts:78-80` — getStoreRoot(): private store location.
 - `tools/gis/src/common.ts:146-168` — getStoredSource(): returns a stored file only after its sha256 matches the acquisition record.
 - `tools/gis/src/acquire.ts:38-56` — loadSources(): reads the manifest (tools/gis/sources/sources.yaml).

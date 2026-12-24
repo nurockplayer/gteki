@@ -66,7 +66,7 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   }
   frame = undefined;
   const start = Date.now();
-  await page.goto(reelMode === "next" ? "/?next=1&qaTimeBand=morning" : "/?qaTimeBand=morning", { waitUntil: "commit" });
+  await page.goto(reelMode === "next" ? "/?station=shinjuku&next=1&qaTimeBand=morning" : "/?station=shinjuku&qaTimeBand=morning", { waitUntil: "commit" });
   const committed = Date.now();
   frameDeadline = committed + 1000;
   await page.waitForTimeout(Math.max(0, frameDeadline - Date.now()));
@@ -131,23 +131,20 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   expect(coldState.badgeCardGap).toBeGreaterThanOrEqual(8);
   expect(state.bytes).toBeLessThanOrEqual(6_000_000);
   expect(state.mode).toBe("walk");
-  expect(coldState.endpoints).toMatchObject({ from: "poi:exit:1", to: "poi:platform:oedo" });
+  expect(coldState.endpoints).toMatchObject({ from: "poi:gate:1", to: "poi:platform:oedo" });
   const { opening, labelsShown } = coldState;
   const phone = info.project.name.startsWith("phone");
-  const authored = phone ? { heading: 174, pitch: -15, height: 1.55, distance: 2.46, fov: 76 } : { heading: 174, pitch: -14, height: 1.61, distance: 2.27, fov: 64 };
+  // The public and preview walks now share the B1 gate. Pin the independent MLIT point
+  // as well as the camera, so a street or shop-row start cannot satisfy this journey.
+  expect(coldState.endpoints.first).toMatchObject({ x: -45.93, y: 178.07, z: -7.8, floorId: "toei-nwd-m1" });
+  const authored = phone ? { heading: 106, pitch: -12, height: .71, distance: 1.79, fov: 64 }
+    : { heading: 106, pitch: -10, height: 1.12, distance: 2.7, fov: 62 };
   expect(opening.shot).toBe(true);
   expect(Math.abs(opening.camera.heading - authored.heading)).toBeLessThanOrEqual(1);
-  if (reelMode === "next") {
-    expect(opening.camera.height).toBeGreaterThanOrEqual(0.3);
-    expect(opening.camera.height).toBeLessThanOrEqual(0.6);
-    expect(opening.camera.pitch).toBeLessThan(0);
-    if (phone) expect(opening.cat.y1 - opening.cat.y0).toBeGreaterThanOrEqual(0.2);
-  } else {
-    expect(Math.abs(opening.camera.pitch - authored.pitch)).toBeLessThanOrEqual(1);
-    expect(Math.abs(opening.camera.height - authored.height)).toBeLessThanOrEqual(0.05);
-    expect(Math.abs(opening.camera.distance - authored.distance)).toBeLessThanOrEqual(0.1);
-    expect(opening.camera.fov).toBe(authored.fov);
-  }
+  expect(Math.abs(opening.camera.pitch - authored.pitch)).toBeLessThanOrEqual(1);
+  expect(Math.abs(opening.camera.height - authored.height)).toBeLessThanOrEqual(0.05);
+  expect(Math.abs(opening.camera.distance - authored.distance)).toBeLessThanOrEqual(0.1);
+  expect(opening.camera.fov).toBe(authored.fov);
   expect(labelsShown).toBe(0);
   expect(opening.markers).toBe(0);
   expect(opening.cat.x0).toBeGreaterThanOrEqual(0);
@@ -156,11 +153,10 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   expect(opening.cat.y1).toBeLessThanOrEqual(phone ? 0.76 : 0.93);
   if (phone) {
     expect(openingMetrics!.catVisible).toBeGreaterThanOrEqual(0.8);
-    if (reelMode === "default") {
-      expect(opening.horizonY).toBeGreaterThanOrEqual(0.31);
-      expect(opening.horizonY).toBeLessThanOrEqual(0.35);
-    }
-  } else if (reelMode === "default") {
+    expect(opening.cat.y1 - opening.cat.y0).toBeGreaterThanOrEqual(0.2);
+    expect(opening.horizonY).toBeGreaterThanOrEqual(0.31);
+    expect(opening.horizonY).toBeLessThanOrEqual(0.35);
+  } else {
     expect(opening.cat.x).toBeGreaterThanOrEqual(0.45);
     expect(opening.cat.x).toBeLessThanOrEqual(0.50);
     expect(opening.cat.y1 - opening.cat.y0).toBeGreaterThanOrEqual(0.14);
@@ -260,12 +256,12 @@ test("guided walk @phone", async ({ page }, info) => {
   page.on("response", response => { if (response.status() >= 400 && failedRequests.size < 20) failedRequests.add(`${response.status()} ${response.url()}`); });
   const out = outDir(info.project.name); fs.mkdirSync(out, { recursive: true });
   await page.addInitScript(PROBE_SCRIPT);
-  await page.goto(reelMode === "next" ? "/?next=1&qaTimeBand=morning&qaSceneQuery=1" : "/?qaTimeBand=morning&qaSceneQuery=1");
+  await page.goto(reelMode === "next" ? "/?station=shinjuku&next=1&qaTimeBand=morning&qaSceneQuery=1" : "/?station=shinjuku&qaTimeBand=morning&qaSceneQuery=1");
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready" && (window as any).__gteki.route()?.ok, null, { timeout: 120_000, polling: 250 });
   const timeBand = new URL(page.url()).searchParams.get("qaTimeBand");
   expect(timeBand).toBe("morning");
   await expect(page.locator(".cold-open .primary")).toBeVisible({ timeout: 120_000 });
-  expect(await page.evaluate(() => (window as any).__gteki.routeEndpoints())).toMatchObject({ from: "poi:exit:1", to: "poi:platform:oedo" });
+  expect(await page.evaluate(() => (window as any).__gteki.routeEndpoints())).toMatchObject({ from: "poi:gate:1", to: "poi:platform:oedo" });
   const route = await hooks.route(page);
   const steps = route.steps as { fromNodeId: string; toNodeId: string; edgeId: string; reversed: boolean; mode: string }[];
   const wps = routeWaypoints("shinjuku", steps), { graph } = stationData("shinjuku");
@@ -280,28 +276,58 @@ test("guided walk @phone", async ({ page }, info) => {
   expect.soft(j4.audioRunning).toBe(true);
   await expect.poll(() => hooks.mode(page)).toBe("guide");
   await expect(page.locator(".cold-open")).toBeHidden();
+  const median = (values: number[]) => {
+    const sorted = [...values].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2);
+    return sorted.length ? (sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2) : null;
+  };
+  const rendererCounters: { view: string; s: number; frames: number; drawCalls: number | null; triangles: number | null; elapsedMs: number }[] = [];
+  const addRendererCounters = (view: string, s: number, frames: { calls: number; triangles: number }[], elapsedMs: number) => {
+    rendererCounters.push({ view, s, frames: frames.length, drawCalls: median(frames.map(f => f.calls)), triangles: median(frames.map(f => f.triangles)), elapsedMs });
+  };
   const frameTimes = async (at: "start" | "end") => page.evaluate(async (at) => {
     const e = (window as any).__gteki.scanProbe().explorer;
-    const deltas: number[] = []; let first = 0, previous = 0;
-    await new Promise<void>(resolve => {
-      const frame = (t: number) => {
-        if (!first) first = t;
-        if (previous) deltas.push(t - previous);
-        previous = t;
-        e.render(0);
-        if (t - first >= 3000) resolve(); else requestAnimationFrame(frame);
-      };
-      requestAnimationFrame(frame);
-    });
+    const info = e.renderer.info, autoReset = info.autoReset;
+    const counters: { calls: number; triangles: number }[] = [];
+    const requiredFrames = at === "start" ? 5 : 0;
+    const deltas: number[] = []; let first = 0, previous = 0, timingEnded = 0;
+    if (at === "start") e.step(0, e.timer.getElapsed());
+    try {
+      await new Promise<void>(resolve => {
+        const frame = (t: number) => {
+          if (!first) first = t;
+          if (previous && !timingEnded) deltas.push(t - previous);
+          previous = t;
+          const collect = counters.length < requiredFrames;
+          if (collect) {
+            info.autoReset = false;
+            info.reset();
+          }
+          e.render(0);
+          if (collect) {
+            counters.push({ calls: info.render.calls, triangles: info.render.triangles });
+            info.autoReset = autoReset;
+          }
+          // Preserve the J12 timing window even if a slow runner needs more frames for counters.
+          if (t - first >= 3000) timingEnded ||= performance.now();
+          if (timingEnded && counters.length === requiredFrames) resolve(); else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      });
+    } finally {
+      info.autoReset = autoReset;
+    }
+    const elapsedMs = Math.round(performance.now() - timingEnded);
     // The last render is only submitted when the measurement resolves. Wait for GPU
     // completion and DOM frames before Playwright checks button stability (#1452).
     e.renderer.getContext().finish();
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     deltas.sort((a, b) => a - b);
     const mid = Math.floor(deltas.length / 2);
-    return { at, frames: deltas.length, medianMs: deltas.length ? (deltas.length % 2 ? deltas[mid]! : (deltas[mid - 1]! + deltas[mid]!) / 2) : null, p95Ms: deltas.length ? deltas[Math.ceil(deltas.length * 0.95) - 1]! : null };
+    return { timing: { at, frames: deltas.length, medianMs: deltas.length ? (deltas.length % 2 ? deltas[mid]! : (deltas[mid - 1]! + deltas[mid]!) / 2) : null, p95Ms: deltas.length ? deltas[Math.ceil(deltas.length * 0.95) - 1]! : null }, counters, s: e.guide.s as number, elapsedMs };
   }, at);
-  const j12 = [await frameTimes("start")];
+  const startFrames = await frameTimes("start");
+  addRendererCounters("Guide start (gate 1, B1)", startFrames.s, startFrames.counters, startFrames.elapsedMs);
+  const j12 = [startFrames.timing];
   const tier = await hooks.quality(page), renderer = await page.evaluate(() => (window as any).__qa?.gl ?? null);
   const cdp = await page.context().newCDPSession(page);
   const samples: any[] = [], stepS = Number(process.env.JOURNEY_STEP_S ?? 4);
@@ -321,6 +347,35 @@ test("guided walk @phone", async ({ page }, info) => {
     return { ...sample, ...(failsJ5(sample) && { sceneQuery: await sceneDiagnostic(page, m, sample) }) };
   };
   const extraJ5: Awaited<ReturnType<typeof probeJ5>>[] = [];
+  const recordRenderer = async (view: string) => {
+    const started = Date.now();
+    const { s, frames } = await page.evaluate(async () => {
+      const e = (window as any).__gteki.scanProbe().explorer;
+      const info = e.renderer.info, autoReset = info.autoReset;
+      const frames: { calls: number; triangles: number }[] = [];
+      // Accumulate all passes when the displayed frame uses postprocessing.
+      info.autoReset = false;
+      try {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        for (let i = 0; i < 5; i++) {
+          info.reset();
+          e.render(1 / 60);
+          frames.push({ calls: info.render.calls, triangles: info.render.triangles });
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        }
+      } finally {
+        info.autoReset = autoReset;
+      }
+      return { s: e.guide.s as number, frames };
+    });
+    addRendererCounters(view, s, frames, Date.now() - started);
+  };
+  const firstEscalatorStep = steps.findIndex(step => step.mode === "escalator");
+  const escalatorMidS = await page.evaluate(step => {
+    const { cum, steps } = (window as any).__gteki.scanProbe().explorer.guide;
+    return (cum[steps.indexOf(step, 1) - 1] + cum[steps.lastIndexOf(step)]) / 2;
+  }, firstEscalatorStep);
+  let sampledEscalator = false;
   const sample = async (arrival: boolean, simMs: number) => {
     let phaseStart = Date.now();
     await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.render(1 / 60));
@@ -342,6 +397,8 @@ test("guided walk @phone", async ({ page }, info) => {
     const image = await imageStats(page, png), flat = await screenshotFlatRatio(page, png);
     const imageMs = Date.now() - phaseStart;
     const dir = m.cameraDirection, dx = to.position.x - from.position.x, dy = to.position.y - from.position.y;
+    // Signed renderer yaw of the camera relative to the route edge (yaw = atan2(-x, -z); the edge is (dx, -dy) in x/z).
+    const aimDeg = step.mode === "escalator" ? ((Math.atan2(-dir[0], -dir[2]) - Math.atan2(-dx, dy)) * 180 / Math.PI + 540) % 360 - 180 : null;
     const axisDeg = step.mode === "escalator" ? Math.acos(Math.max(-1, Math.min(1, (dir[0] * dx - dir[2] * dy) / (Math.hypot(dir[0], dir[2]) * Math.hypot(dx, dy))))) * 180 / Math.PI : null;
     const arrivalHud = await page.evaluate(() => document.querySelector(".app")!.classList.contains("arrival"));
     const boxes = arrivalHud ? await page.evaluate(() => {
@@ -365,19 +422,15 @@ test("guided walk @phone", async ({ page }, info) => {
     }
     const identity = arrival ? await page.evaluate(() => (window as any).__gteki.identity().find((item: any) => item.id === "identity:platform:poi:platform:oedo") ?? null) : undefined;
     const arrivalFrame = arrival && reelMode === "next" ? await page.evaluate(() => (window as any).__gteki.arrivalFrame()) : undefined;
-    const ride = reelMode === "next" ? await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.rideFrame()) : undefined;
+    const ride = await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.rideFrame());
     const quality = { voidRatio: probe.voidRatio, nearBlack: image.nearBlack, nearClip: m.nearClip };
     const failed = failsJ5(quality) || m.catVisible < config.thresholds.catVisibleMin;
     const diagnostic = failed || index === 0 ? await sceneDiagnostic(page, m, quality) : undefined;
     if (index === 0) sceneQueryExample = diagnostic;
-    samples.push({ ...(reelMode === "next" ? { ride } : {}), ...(arrival ? { identity, arrivalFrame } : {}), ...(boxes ? { boxes } : {}), ...(failed && { sceneQuery: diagnostic }), index, simT, simMs, shotMs, sceneMs, probeMs, imageMs, s: guide.s, floorId: from.floorId, mode: step.mode, avatar: await hooks.avatar(page), camera: await page.evaluate(() => (window as any).__gteki.camera()), audio: await page.evaluate(() => (window as any).__gteki.audio()), arrival, ...quality, flatRatio: flat.value, ...cov, catVisible: m.catVisible, catOccluder: m.catOccluder, catOccluderMeshes: m.catOccluderMeshes, nearClipMeshes: m.nearClipMeshes, axisDeg });
+    samples.push({ ride, ...(arrival ? { identity, arrivalFrame } : {}), ...(boxes ? { boxes } : {}), ...(failed && { sceneQuery: diagnostic }), index, simT, simMs, shotMs, sceneMs, probeMs, imageMs, s: guide.s, floorId: from.floorId, mode: step.mode, avatar: await hooks.avatar(page), camera: await page.evaluate(() => (window as any).__gteki.camera()), audio: await page.evaluate(() => (window as any).__gteki.audio()), arrival, ...quality, flatRatio: flat.value, ...cov, catVisible: m.catVisible, catOccluder: m.catOccluder, catOccluderMeshes: m.catOccluderMeshes, nearClipMeshes: m.nearClipMeshes, axisDeg, aimDeg });
     console.log(`[journey] ${info.project.name} sample=${index} simT=${simT} simMs=${simMs} shotMs=${shotMs} sceneMs=${sceneMs} probeMs=${probeMs} imageMs=${imageMs}`);
   };
   try {
-    await page.evaluate(() => {
-      const e = (window as any).__gteki.scanProbe().explorer;
-      e.step(0, e.timer.getElapsed());
-    });
     extraJ5.push(await probeJ5(0));
     while (simT < 260 && !arrived) {
       const step = reelMode === "next" && simT < 20 ? 2 : stepS;
@@ -387,17 +440,24 @@ test("guided walk @phone", async ({ page }, info) => {
       // Use the same fixed ticks as simulate(), rendering a small probe between reel captures.
       while (tick < ticks) {
         const start = Date.now();
-        tick = await page.evaluate(({ tick, ticks, origin, lastJ5S, j5SampleAfterM }) => {
+        const advance = await page.evaluate(({ tick, ticks, origin, lastJ5S, j5SampleAfterM, rendererSampleS }) => {
           const e = (window as any).__gteki.scanProbe().explorer;
           while (tick < ticks) {
             e.step(1 / 60, origin + tick / 60);
             tick++;
-            if (e.guide.s - lastJ5S >= j5SampleAfterM) break;
+            const j5Due = e.guide.s - lastJ5S >= j5SampleAfterM;
+            const escalatorDue = rendererSampleS !== null && e.guide.s >= rendererSampleS;
+            if (j5Due || escalatorDue) return { tick, j5Due, escalatorDue };
           }
-          return tick;
-        }, { tick, ticks, origin, lastJ5S, j5SampleAfterM });
+          return { tick, j5Due: false, escalatorDue: false };
+        }, { tick, ticks, origin, lastJ5S, j5SampleAfterM, rendererSampleS: sampledEscalator ? null : escalatorMidS });
+        tick = advance.tick;
         simMs += Date.now() - start;
-        if (tick < ticks) extraJ5.push(await probeJ5(simT + tick / 60));
+        if (advance.escalatorDue) {
+          await recordRenderer("First escalator midpoint");
+          sampledEscalator = true;
+        }
+        if (advance.j5Due && tick < ticks) extraJ5.push(await probeJ5(simT + tick / 60));
       }
       simT += step;
       await sample(false, simMs);
@@ -405,7 +465,9 @@ test("guided walk @phone", async ({ page }, info) => {
       arrived = (await hooks.guideControls(page) as any).arrived;
     }
     if (arrived) {
-      const start = Date.now(); await hooks.simulate(page, 2); const simMs = Date.now() - start; simT += 2; await sample(true, simMs);
+      const start = Date.now(); await hooks.simulate(page, 2); const simMs = Date.now() - start; simT += 2;
+      await recordRenderer("B7 platform");
+      await sample(true, simMs);
       const more = page.locator(".arrival-controls .guide-more"), menu = page.locator(".arrival-menu");
       const card = page.locator(".hud .hud-line");
       const closedCard = (await card.boundingBox())!, closedMore = (await more.boundingBox())!;
@@ -539,7 +601,7 @@ test("guided walk @phone", async ({ page }, info) => {
         expect(await page.evaluate(() => (window as any).__gteki.arrivalFrame().shot)).toBe(true);
       }
     }
-    j12.push(await frameTimes("end"));
+    j12.push((await frameTimes("end")).timing);
     // Finish the arrival controls before resuming continuous SwiftShader rendering.
     if (arrived) {
       await page.locator(".arrival-controls .guide-more").click();
@@ -589,14 +651,15 @@ test("guided walk @phone", async ({ page }, info) => {
     if (!samples.some(s => s.index >= k.from && s.index <= k.to && (k.row === "J9" ? s.arrival : !s.arrival) && (k.metric === "catVisible" ? s[k.metric] < r.limit : s[k.metric] > r.limit))) console.log(`${k.row} ${k.metric} ${k.from}-${k.to}: now passes, remove the entry`);
   }
   const escalators = samples.filter(s => !s.arrival && s.mode === "escalator");
-  const median = (values: number[]) => {
-    const sorted = [...values].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2);
-    return sorted.length ? (sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2) : null;
-  };
   const locks = escalators.map(s => s.camera.lock as number), axes = escalators.map(s => s.axisDeg as number);
   const rides = samples.filter(s => s.camera.lock >= 0.99 && s.ride && s.ride.leftM >= 6);
   const cats = rides.filter(s => s.ride.cat);
-  const j7 = { rideCount: rides.length, farEndY: median(rides.map(s => s.ride.farEndY)), catHeight: median(cats.map(s => s.ride.cat.y1 - s.ride.cat.y0)), feetY: median(cats.map(s => s.ride.cat.y1)), catX: median(cats.map(s => s.ride.cat.x)), count: escalators.length, lockMin: locks.length ? Math.min(...locks) : null, lockMedian: median(locks), axisDegMax: axes.length ? Math.max(...axes) : null, axisDegMedian: median(axes), lockBelow099: escalators.filter(s => s.camera.lock < 0.99).map(s => s.index) };
+  const rideIdx = new Set(rides.map(s => s.index));
+  const j7 = { rideCount: rides.filter(s => !rideIdx.has(s.index - 1)).length, rideFrames: rides.length, farEndY: median(rides.map(s => s.ride.farEndY)), catHeight: median(cats.map(s => s.ride.cat.y1 - s.ride.cat.y0)), feetY: median(cats.map(s => s.ride.cat.y1)), catX: median(cats.map(s => s.ride.cat.x)), count: escalators.length, lockMin: locks.length ? Math.min(...locks) : null, lockMedian: median(locks), axisDegMax: axes.length ? Math.max(...axes) : null, axisDegMedian: median(axes), lockBelow099: escalators.filter(s => s.camera.lock < 0.99).map(s => s.index) };
+  // J7 check (#1888): a locked escalator ride keeps the camera on its intended aim. Default aims along the escalator axis (main 4fa33d2 <= 0.95 deg);
+  // ?next=1 aims +7.5 deg (signed renderer yaw) off the axis by design (shaftHeading in explorer.ts, AD-accepted framing in #1727).
+  const j7MaxAxisDeg = 5, j7AimDeg = reelMode === "next" ? 7.5 : 0;
+  const j7OffAxis = escalators.filter(s => s.camera.lock >= 0.99 && Math.abs(s.aimDeg - j7AimDeg) > j7MaxAxisDeg).map(s => `#${s.index} ${s.aimDeg.toFixed(1)} deg`);
   const audioRecords = samples.map(s => s.audio?.station as ReturnType<NonNullable<StationScene["audioInfo"]>> | null | undefined);
   const ambienceByZone: Record<string, NonNullable<NonNullable<(typeof audioRecords)[number]>["ambience"]>[]> = {};
   for (const record of audioRecords) {
@@ -635,11 +698,12 @@ test("guided walk @phone", async ({ page }, info) => {
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: process.env.GTEKI_ROOT, encoding: "utf8" }).trim();
   const coldOpen = JSON.parse(fs.readFileSync(path.join(out, "cold-open.json"), "utf8"));
   const hasSceneFailure = samples.some(s => s.sceneQuery) || extraJ5.some(s => s.sceneQuery);
-  const journey = { sha, project: info.project.name, reelMode, timeBand, tier, renderer, coldOpen, samples, summary, j4, j5Coverage, j7, j11, j12, j14: j14(), unknown, ...(!hasSceneFailure && { sceneQueryExample: { index: 0, forced: true, sceneQuery: sceneQueryExample } }) };
+  const journey = { sha, project: info.project.name, reelMode, timeBand, tier, renderer, rendererCounters, coldOpen, samples, summary, j4, j5Coverage, j7, j11, j12, j14: j14(), unknown, ...(!hasSceneFailure && { sceneQueryExample: { index: 0, forced: true, sceneQuery: sceneQueryExample } }) };
   fs.writeFileSync(path.join(out, "journey.json"), JSON.stringify(journey, null, 2));
   const lines = [`## Journey ${info.project.name}${reelMode === "next" ? " (?next=1)" : ""}`, ...Object.entries(summary).map(([row, s]: [string, any]) => `- ${row}: ${s.status}; worst ${s.worst.map((v: any) => `${v.index === undefined ? `${v.s.toFixed(2)} m` : `#${v.index}`} ${v.metric}=${v.value.toFixed(3)}`).join(", ")}; failing reel frames: ${s.failingSampleIndexes.join(", ") || "none"}`)];
   lines.push(`- J5 coverage: ${j5Coverage.sampleCount} samples, max path gap ${j5Coverage.maxGapM.toFixed(3)} m`);
-  lines.push(`- J7 (report): escalator samples ${j7.count}; lock min ${j7.lockMin ?? "none"} median ${j7.lockMedian ?? "none"}; axisDeg max ${j7.axisDegMax ?? "none"} median ${j7.axisDegMedian ?? "none"}; lock < 0.99 at: ${j7.lockBelow099.join(", ") || "none"}; rides ${j7.rideCount}; farEndY ${j7.farEndY ?? "none"}; catHeight ${j7.catHeight ?? "none"}; feetY ${j7.feetY ?? "none"}; catX ${j7.catX ?? "none"}`);
+  lines.push(`- J7: ${j7.rideCount >= 2 && !j7OffAxis.length ? "pass" : "fail"}; rides ${j7.rideCount}; locked frames > ${j7MaxAxisDeg} deg from the ${j7AimDeg} deg aim: ${j7OffAxis.join(", ") || "none"}`);
+  lines.push(`- J7 (report): escalator samples ${j7.count}; lock min ${j7.lockMin ?? "none"} median ${j7.lockMedian ?? "none"}; axisDeg max ${j7.axisDegMax ?? "none"} median ${j7.axisDegMedian ?? "none"}; lock < 0.99 at: ${j7.lockBelow099.join(", ") || "none"}; rides ${j7.rideCount} (${j7.rideFrames} frames); farEndY ${j7.farEndY ?? "none"}; catHeight ${j7.catHeight ?? "none"}; feetY ${j7.feetY ?? "none"}; catX ${j7.catX ?? "none"}`);
   lines.push(`- J4 (report): ${JSON.stringify(j4)}`, `- J11: ${j11.check.status}; depth ${depth.status}; escalator ${escalator.status}; train ${train.status}; ${JSON.stringify(j11)}`, `- J12 (report): ${JSON.stringify(j12)}`, `- J14 (report): ${JSON.stringify(j14())}`);
   const noLegend = samples.filter(s => !s.legend).map(s => s.index);
   lines.push(`- J13 (report): badge on screen in ${samples.length - noLegend.length} / ${samples.length} samples; missing at: ${noLegend.join(", ") || "none"}`);
@@ -650,7 +714,9 @@ test("guided walk @phone", async ({ page }, info) => {
     const values = samples.map(s => s[key] as number).sort((a, b) => a - b), mid = Math.floor(values.length / 2);
     return `${key}=${values.length % 2 ? values[mid] : (values[mid - 1]! + values[mid]!) / 2}`;
   });
-  lines.push(`- Phase medians (ms): ${medians.join(", ")}`);
+  lines.push("", "### Renderer counters (median of 5 displayed frames)", "", "| View | Guide distance (m) | Draw calls | Triangles |", "| --- | ---: | ---: | ---: |");
+  for (const { view, s, drawCalls, triangles } of rendererCounters) lines.push(`| ${view} | ${s.toFixed(2)} | ${drawCalls} | ${triangles} |`);
+  lines.push("", `- Renderer sampling elapsed: ${rendererCounters.reduce((ms, view) => ms + view.elapsedMs, 0)} ms`, `- Phase medians (ms): ${medians.join(", ")}`);
   fs.writeFileSync(path.join(out, "summary.md"), lines.join("\n"));
   const sheetsStart = Date.now();
   for (let start = 0; start < samples.length; start += 12) {
@@ -698,6 +764,8 @@ test("guided walk @phone", async ({ page }, info) => {
     expect.soft(summary.J5.status, unknown.filter(item => item.startsWith("J5")).join(", ")).toBe("pass");
     expect.soft(visibleShare, "J6 share of guided samples with the cat in view").toBeGreaterThanOrEqual(0.95);
   }
+  expect.soft(j7.rideCount, "J7 both locked escalator rides (B1→B4) on the default route").toBeGreaterThanOrEqual(2);
+  expect.soft(j7OffAxis, `J7 locked ride frames within ${j7MaxAxisDeg} deg of the ${j7AimDeg} deg aim off the escalator axis`).toEqual([]);
   expect(arrived, "guide arrived within 260 simulated seconds").toBe(true);
   expect(j5Coverage.maxGapM, "maximum J5 gap along the guide path").toBeLessThanOrEqual(maxJ5GapM);
   expect(samples.length, "at least 30 samples").toBeGreaterThanOrEqual(30);

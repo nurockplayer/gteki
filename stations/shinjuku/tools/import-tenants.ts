@@ -1,7 +1,7 @@
 /**
  * Build stations/shinjuku/gteki/tenants.json — the brand directories of 小田急百貨店 新宿店, the three
- * 新宿マルイ buildings, the 売場 sections and brands of 伊勢丹新宿店 本館/メンズ館 and the brands of 新宿高島屋 and
- * 京王百貨店 新宿店 and サブナード — from the facts-only research files under docs/research/merchants/
+ * 新宿マルイ buildings, the 売場 sections, brands and 7F restaurants of 伊勢丹新宿店 本館/メンズ館 and the brands of
+ * 新宿高島屋 and 京王百貨店 新宿店 and サブナード — from the facts-only research files under docs/research/merchants/
  * (#419; 伊勢丹, 高島屋 and 京王百貨店 under OD-35).
  *
  *   pnpm --filter @gteki/station-shinjuku import:tenants            # writes the file
@@ -15,6 +15,9 @@
  *
  * One research file may cover several buildings (マルイ 本館 / アネックス / メン); each row then names its
  * store POI, which must be one of the buildings that file covers.
+ *
+ * Two sources may print the same shop under different names (伊勢丹's brand search and restaurant list). The later
+ * file's row then says aliasOf: its name becomes an alias of the earlier listing, never a second listing.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -46,6 +49,12 @@ const SOURCES = [
     storePoiIds: ["shop-sjk-isetan-honkan", "shop-sjk-isetan-mens"],
   },
   {
+    // After the brands file, whose listings its aliasOf rows name.
+    file: join(HERE, "../../../docs/research/merchants/shinjuku-isetan-restaurants.json"),
+    sourceId: "isetan-shinjuku-restaurants-2026-12",
+    storePoiIds: ["shop-sjk-isetan-honkan"],
+  },
+  {
     file: join(HERE, "../../../docs/research/merchants/shinjuku-takashimaya-tenants.json"),
     sourceId: "takashimaya-shinjuku-floorguide-2026-10",
     storePoiIds: ["shop-sjk-takashimaya"],
@@ -71,6 +80,8 @@ interface ResearchTenant {
   category: string | null;
   /** Per-row store POI when one file covers several buildings (Marui). */
   storePoiId?: string;
+  /** The id of an earlier file's listing of the same shop, which this row only adds a printed name and source to. */
+  aliasOf?: string;
 }
 interface ResearchFile {
   storePoiId?: string;
@@ -83,7 +94,7 @@ interface ResearchFile {
 
 const tenants: Tenant[] = [];
 const skipped: { id: string; reason: string }[] = [];
-const bySource: { sourceId: string; read: number; written: number; skipped: number; withoutCategory: number }[] = [];
+const bySource: { sourceId: string; read: number; written: number; aliased: number; skipped: number; withoutCategory: number }[] = [];
 let withoutCategory = 0;
 
 for (const source of SOURCES) {
@@ -102,6 +113,7 @@ for (const source of SOURCES) {
   });
 
   let written = 0;
+  let aliased = 0;
   let sourceSkipped = 0;
   let sourceWithoutCategory = 0;
   for (const row of research.tenants) {
@@ -115,6 +127,16 @@ for (const source of SOURCES) {
       sourceSkipped++;
       continue;
     }
+    if (row.aliasOf !== undefined) {
+      const listing = tenants.find((t) => t.id === row.aliasOf && t.poiId === poiId);
+      if (!listing) throw new Error(`${row.id} is an alias of ${row.aliasOf}, which ${poiId} does not list`);
+      listing.aliases.push({ lang: "ja", text: name });
+      // The listing keeps its own checkedDate; the note dates the name this source adds.
+      listing.evidence.sourceIds.push(source.sourceId);
+      listing.evidence.note = `alias as printed by ${source.sourceId}, checked ${CHECKED}`;
+      aliased++;
+      continue;
+    }
     const category = row.category?.trim();
     if (category) tenants.push(tenant(row.id, poiId, name, row.aliases, floor, category, evidence));
     else {
@@ -124,7 +146,7 @@ for (const source of SOURCES) {
     }
     written++;
   }
-  bySource.push({ sourceId: source.sourceId, read: research.tenants.length, written, skipped: sourceSkipped, withoutCategory: sourceWithoutCategory });
+  bySource.push({ sourceId: source.sourceId, read: research.tenants.length, written, aliased, skipped: sourceSkipped, withoutCategory: sourceWithoutCategory });
 }
 
 function tenant(

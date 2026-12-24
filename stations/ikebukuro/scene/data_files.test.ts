@@ -7,8 +7,9 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createRouter, DEFAULT_PROFILE } from "../../../packages/navigation/src/index.ts";
+import type { StationBundle } from "../../../packages/schema/src/index.ts";
 import { listStations } from "../../../apps/web/src/registry.ts";
 
 vi.mock("virtual:gteki-stations", () => ({
@@ -72,10 +73,12 @@ const stairwellSources = (): string[] => [
   ...graph.nodes.flatMap((n: { sourceRefs: { sourceId: string }[] }) => n.sourceRefs.map((r) => r.sourceId)),
   ...graph.edges.flatMap((e: Edge) => [...(e.geometryEvidence?.sourceIds ?? []), ...(e.accessEvidence?.sourceIds ?? [])]),
   ...station.assets.filter((a: { id: string }) => a.id !== "ksj-n02-context").flatMap((a: Evidence) => a.sourceIds),
-  ...station.dataFiles.filter((d: DataFile) => !d.path.startsWith("scene/stairwell-cut.")).flatMap((d: DataFile) => d.sourceIds),
+  ...station.dataFiles.filter((d: DataFile) => !d.path.startsWith("scene/stairwell-cut.") && d.id !== "plateau-section" && d.id !== "plateau-envelope").flatMap((d: DataFile) => d.sourceIds),
 ];
 
 const EXPECTED: Record<string, { script: string; sources: () => string[]; authored?: boolean }> = {
+  "data/plateau-section.json": { script: "stations/shared/build-plateau-section.mjs", sources: () => [PLATEAU] },
+  "data/plateau-envelope.json": { script: "stations/shared/build-plateau-section.mjs", sources: () => [PLATEAU] },
   "data/depato-rollout.json": { script: "2026-11-23 JST: PLATEAU", sources: () => ["parco-ikebukuro-floorguide-2026-11", "plateau-13116-bldg-53394576", "plateau-13116-bldg-53394577", "tobu-dept-ikebukuro-2026-10-B2F"] },
   "scene/landmark-ranges.json": { script: "pipeline/build_landmarks.mjs", sources: () => ["plateau-13116-bldg-53394576"] },
   "data/depato-floors.json": { script: "Names, floor labels", sources: () => ["sogo-seibu-ikebukuro-floorguide-2026-10"] },
@@ -124,35 +127,61 @@ describe("ikebukuro dataFiles", () => {
   });
 });
 
-it("routes between all five fare gates and all eight next-preview JR faces", async () => {
-  const [station] = await listStations();
-  const baseline = (await station!.load()).bundle;
-  const preview = (await station!.load(true)).bundle;
-  const router = createRouter(preview);
-  const baselineRouter = createRouter(baseline);
-  const gates = ["g_jr_c1", "g_jr_c2", "g_jr_s", "jr-north-public", "jr-metropolitan-public"];
-  for (const number of [1, 2, 3, 4, 5, 6, 7, 8]) {
-    const platform = `jr-platform-${number}`;
-    expect(baseline.pois.some(poi => poi.id === platform)).toBe(false);
-    expect(baselineRouter.route(["c_mid"], [platform]).ok).toBe(false);
-    for (const gate of gates) {
-      for (const [from, to] of [[gate, platform], [platform, gate]] as const) {
-        const route = router.route([from], [to]);
-        expect(route.ok, `${from} to ${to}`).toBe(true);
-        if (route.ok) {
-          const crossings = route.steps.filter(step => step.mode === "gate");
-          expect(crossings).toHaveLength(1);
-          expect(crossings[0]!.edgeId).toContain(`rail:jr:${gate}__`);
+describe("Ikebukuro JR preview routing", () => {
+  let baseline: StationBundle;
+  let preview: StationBundle;
+
+  beforeAll(async () => {
+    const [station] = await listStations();
+    baseline = (await station!.load()).bundle;
+    preview = (await station!.load(true)).bundle;
+  });
+
+  it("routes between all five fare gates and all eight next-preview JR faces", () => {
+    const router = createRouter(preview);
+    const baselineRouter = createRouter(baseline);
+    const gates = ["g_jr_c1", "g_jr_c2", "g_jr_s", "g_jr_n", "jr-metropolitan-public"];
+    for (const number of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const platform = `jr-platform-${number}`;
+      expect(baseline.pois.some(poi => poi.id === platform)).toBe(false);
+      expect(baselineRouter.route(["c_mid"], [platform]).ok).toBe(false);
+      for (const gate of gates) {
+        for (const [from, to] of [[gate, platform], [platform, gate]] as const) {
+          const route = router.route([from], [to]);
+          expect(route.ok, `${from} to ${to}`).toBe(true);
+          if (route.ok) {
+            const crossings = route.steps.filter(step => step.mode === "gate");
+            expect(crossings).toHaveLength(1);
+            expect(crossings[0]!.edgeId).toContain(`rail:jr:${gate}__`);
+          }
+        }
+      }
+      for (const gate of ["g_jr_c1", "g_jr_s"]) {
+        // Visitors can explore the indicative lift layout. Strict step-free guidance needs separate evidence.
+        for (const [from, to] of [[gate, platform], [platform, gate]] as const) {
+          const route = router.route(from, to, { ...DEFAULT_PROFILE, avoidModes: ["stairs", "escalator"] });
+          expect(route.ok, `${from} to ${to} avoiding stairs and escalators`).toBe(true);
+          if (route.ok) {
+            const crossings = route.steps.filter(step => step.mode === "gate");
+            expect(crossings).toHaveLength(1);
+            expect(crossings[0]!.edgeId).toContain(`rail:jr:${gate}__`);
+            expect(route.unknowns.some(item => item.kind === "wheelchair")).toBe(true);
+            expect(route.steps.some(step => step.mode === "elevator")).toBe(true);
+            expect(route.steps.filter(step => ["stairs", "escalator"].includes(step.mode))).toEqual([]);
+          }
+        }
+      }
+      for (const gate of gates) {
+        for (const [from, to] of [[gate, platform], [platform, gate]] as const) {
+          expect(router.route(from, to, { ...DEFAULT_PROFILE, stepFree: true }), `${from} to ${to} step-free`).toMatchObject({ ok: false, reason: "no_path" });
         }
       }
     }
-    for (const gate of ["g_jr_c1", "g_jr_s"]) {
-      const route = router.route(gate, platform, { ...DEFAULT_PROFILE, stepFree: true });
-      expect(route).toMatchObject({
-        ok: true,
-        steps: expect.arrayContaining([expect.objectContaining({ mode: "elevator" })]),
-      });
-      if (route.ok) expect(route.steps.filter(step => ["stairs", "escalator"].includes(step.mode))).toEqual([]);
-    }
-  }
+  });
+
+  it("keeps unsupported JR non-stair promises unknown, never true", () => {
+    const jrEdges = preview.edges.filter(edge => edge.id.startsWith("rail:jr:"));
+    expect(jrEdges.length).toBeGreaterThan(0);
+    for (const edge of jrEdges) expect(edge.wheelchair, edge.id).toBe(edge.mode === "stairs" || edge.mode === "escalator" ? false : null);
+  });
 });

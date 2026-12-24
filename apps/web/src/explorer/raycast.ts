@@ -79,8 +79,62 @@ export function explorerTargets(walkable: readonly THREE.Object3D[], colliders: 
   const blockers = castTargets(cameraBlockers, [...walkable, ...colliders]).filter((o) => !o.userData.gtekiStairWalkSupport);
   // A mesh listed both as a wall and as a camera blocker is tested once.
   const camera = [...new Set([...sky, ...blockers])].filter((o) => !o.userData.gtekiStairWalkSupport);
+  for (const targets of [ground, collider, sky, camera]) indexStores(targets);
   // Ordinary camera-only surfaces reuse this list but retain the normal boom minimum.
   return { ground, collider, sky, camera, blockers: new Set(blockers.filter((o) => !o.userData.gtekiCameraTargetOnly)) };
+}
+
+// Ikebukuro's preview has over 2,000 detached store proxies. A single step casts
+// dozens of short rays. Skip whole consecutive runs before testing individual
+// meshes or swapping camera materials, then the proxies of a reached run whose own
+// bounds the ray misses. Each refreshed target list gets its own index, preserving
+// the original order even for coincident surfaces.
+type StoreRun = { start: number; end: number; offset: number; box: THREE.Box3; boxes: THREE.Box3[] };
+const storeIndex = new WeakMap<readonly THREE.Object3D[], { runs: StoreRun[]; common: THREE.Object3D[] }>();
+
+function indexStores(targets: THREE.Object3D[]): void {
+  if (!targets.some(o => o.userData.gtekiStaticStore !== undefined)) return;
+  const runs: StoreRun[] = [];
+  const common: THREE.Object3D[] = [];
+  for (let i = 0; i < targets.length;) {
+    const start = i, store = targets[i]!.userData.gtekiStaticStore;
+    if (store === undefined) { common.push(targets[i++]!); continue; }
+    const box = new THREE.Box3(), boxes: THREE.Box3[] = [];
+    while (i < targets.length && targets[i]!.userData.gtekiStaticStore === store) {
+      const own = new THREE.Box3().expandByObject(targets[i++]!).expandByScalar(0.001);
+      boxes.push(own);
+      box.union(own);
+    }
+    runs.push({ start, end: i, offset: common.length, box, boxes });
+  }
+  storeIndex.set(targets, { runs, common });
+}
+
+function misses({ ray, far }: THREE.Raycaster, box: THREE.Box3): boolean { return box.distanceToPoint(ray.origin) > far || !ray.intersectsBox(box); }
+
+/** Three finds a plain mesh's hits inside its bounds; an overhead callback or another raycast (instances too) may answer from elsewhere. */
+function hitsInBounds(o: THREE.Object3D): boolean { return o.raycast === THREE.Mesh.prototype.raycast && o.userData.gtekiOverheadRaycast === undefined; }
+
+function rayCandidates(ray: THREE.Raycaster, targets: readonly THREE.Object3D[]): readonly THREE.Object3D[] {
+  const index = storeIndex.get(targets);
+  if (!index) return targets;
+  // Most rays around JR miss every store. Reuse that list without copying it.
+  const { runs, common } = index;
+  let kept: THREE.Object3D[] | undefined;
+  let next = 0;
+  for (const { start, end, offset, box, boxes } of runs) {
+    if (misses(ray, box)) continue;
+    for (let i = start; i < end; i++) {
+      const target = targets[i]!;
+      if (misses(ray, boxes[i - start]!) && hitsInBounds(target)) continue;
+      kept ??= [];
+      for (; next < offset; next++) kept.push(common[next]!);
+      kept.push(target);
+    }
+  }
+  if (!kept) return common;
+  for (; next < common.length; next++) kept.push(common[next]!);
+  return kept;
 }
 
 /**
@@ -89,8 +143,58 @@ export function explorerTargets(walkable: readonly THREE.Object3D[], colliders: 
  */
 export function castAll(ray: THREE.Raycaster, targets: readonly THREE.Object3D[]): THREE.Intersection[] {
   const hits: THREE.Intersection[] = [];
-  for (const object of targets) if (object.layers.test(ray.layers)) raycastObject(object, ray, hits);
+  for (const object of rayCandidates(ray, targets)) if (object.layers.test(ray.layers)) raycastObject(object, ray, hits);
   return hits.filter(hit => !portalPassable(hit)).sort((a, b) => a.distance - b.distance);
+}
+
+/** World bounds without computing or caching anything on the object; null for anything but a plain mesh. */
+function plainBounds(o: THREE.Object3D): THREE.Box3 | null {
+  const mesh = o as THREE.Mesh, position = mesh.isMesh && !(o as THREE.InstancedMesh).isInstancedMesh ? mesh.geometry?.getAttribute("position") : undefined;
+  return position ? (mesh.geometry.boundingBox?.clone() ?? new THREE.Box3().setFromBufferAttribute(position as THREE.BufferAttribute)).applyMatrix4(o.matrixWorld) : null;
+}
+
+/**
+ * 2 cm (over survey and Float32 rounding, under the 4–5 cm walk QA) to one riser (stairWalk's 0.21 m); straight down; level faces,
+ * |world normal y| >= 0.5, either way up: the support is drawn DoubleSide, so a straight-down ray meets its top and its underside.
+ */
+const TREAD_PICK = { liftM: 0.02, riserM: 0.21, downY: -0.999, levelY: 0.5 } as const;
+
+/**
+ * Opt-in (`modelledStairTreadEdges`, applied in liveScene) for one visually modelled stair's own invisible walk support. On a
+ * straight-down ray, a level support hit (its top or its underside, each on its own) is dropped when the first station ground hit
+ * at or below it on the same ray (same near, far and layers; castAll, so portals count as everywhere) lies TREAD_PICK.liftM to
+ * riserM under it: the surveyed tread or landing carries the walker there. Every other hit is three's own, in three's order: any
+ * other ray, side faces (|normal y| < 0.5), support over a gap or past the ray's reach, more than a riser above the ground, flush
+ * with it or under it. The ground (`ground`, read live so later chunks count, minus every connector mesh, kept to targets whose
+ * bounds reach the support's) is queried only after a level support hit. No geometry changes. Returns false, changing nothing,
+ * for a support that already has its own raycast.
+ */
+export function preferAuthoredGround(support: THREE.Mesh, ground: readonly THREE.Object3D[]): boolean {
+  const own = THREE.Mesh.prototype.raycast, normal = new THREE.Vector3(), normalMatrix = new THREE.Matrix3();
+  if (support.raycast !== own) return false;
+  let near: THREE.Object3D[] = [], seen = -1, reach: THREE.Box3 | null = null, busy = false;
+  const station = () => {
+    if (seen !== ground.length) {
+      seen = ground.length;
+      const r = (reach ??= plainBounds(support)?.expandByVector(new THREE.Vector3(0.05, TREAD_PICK.riserM + 0.05, 0.05)) ?? null);
+      near = ground.filter((o) => o !== support && o.userData.connector !== true && o.userData.gtekiStairWalkSupport !== true && (!r || (plainBounds(o)?.intersectsBox(r) ?? true)));
+    }
+    return near;
+  };
+  const level = (h: THREE.Intersection) => !!h.face && Math.abs(normal.copy(h.face.normal).applyNormalMatrix(normalMatrix.getNormalMatrix(support.matrixWorld)).y) >= TREAD_PICK.levelY;
+  support.raycast = (raycaster, intersects) => {
+    const hits: THREE.Intersection[] = [];
+    own.call(support, raycaster, hits);
+    if (busy || raycaster.ray.direction.y > TREAD_PICK.downY || !hits.some(level)) { intersects.push(...hits); return; }
+    let under: THREE.Intersection[];
+    busy = true;
+    try { under = castAll(raycaster, station()); } finally { busy = false; }
+    for (const h of hits) {
+      const g = level(h) ? under.find((s) => s.distance >= h.distance - 1e-6) : undefined, lift = g ? h.point.y - g.point.y : NaN;
+      if (!(lift >= TREAD_PICK.liftM && lift <= TREAD_PICK.riserM)) intersects.push(h);
+    }
+  };
+  return true;
 }
 
 const TWO_SIDED = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -103,6 +207,7 @@ const TWO_SIDED = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
  */
 export function castCamera(ray: THREE.Raycaster, targets: readonly THREE.Object3D[], twoSided: ReadonlySet<THREE.Object3D>): THREE.Intersection[] {
   if (twoSided.size === 0) return castAll(ray, targets);
+  targets = rayCandidates(ray, targets);
   const saved = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   for (const object of targets) {
     if (!twoSided.has(object)) continue;
