@@ -941,7 +941,7 @@ export function tileCollision(THREE: ThreeNS, world: { walkable: THREE_NS.Object
 
 /** Clear the surveyed side faces, ceiling fragments and daylight cap inside the x39 enclosure. */
 function cutX39Shell(THREE: ThreeNS, root: THREE_NS.Object3D, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3) {
-  const bounds = new THREE.Box3().setFromPoints([toRenderer(168.1, -178.31, 29.85), toRenderer(176.35, -182.55, 35.05)]);
+  const bounds = new THREE.Box3().setFromPoints([toRenderer(168.1, -178.31, 29.84), toRenderer(176.35, -182.55, 35.05)]);
   const { min, max } = bounds;
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
   cutRegions(root, [{
@@ -961,6 +961,8 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   const roof = new THREE.Color(0xc1beb7), wall = new THREE.Color(0xaaa79f);
   const lamp = new THREE.Color(1.5, 1.4, 1.25);
   const slab = new THREE.Color(0xb3b3ae);
+  // Cut edge of the x39 landings: the paving stone in shade, so an edge does not merge with the floor below it.
+  const stoneEdge = new THREE.Color(0.2, 0.18, 0.155), steel = new THREE.Color(0x5a6266);
   if (!low) {
     roof.multiplyScalar(1.55);
     lamp.multiplyScalar(2);
@@ -1031,13 +1033,13 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
 
   // The surveyed treads and risers are open underneath and at their sides. Close the exposed
   // upper flights with a smooth soffit, stringer faces and a landing fascia below the walking surface.
-  const stairSlab = (topLeft: THREE_NS.Vector3, topRight: THREE_NS.Vector3, footLeft: THREE_NS.Vector3, footRight: THREE_NS.Vector3) => {
+  const stairSlab = (topLeft: THREE_NS.Vector3, topRight: THREE_NS.Vector3, footLeft: THREE_NS.Vector3, footRight: THREE_NS.Vector3, edge = slab) => {
     const below = (p: THREE_NS.Vector3) => p.clone().setY(p.y - 0.32);
     const a = below(topLeft), b = below(topRight), c = below(footLeft), d = below(footRight);
     panel(a, b, d, c, slab);
-    panel(topLeft, a, c, footLeft, slab);
-    panel(topRight, footRight, d, b, slab);
-    panel(topLeft, topRight, b, a, slab);
+    panel(topLeft, a, c, footLeft, edge);
+    panel(topRight, footRight, d, b, edge);
+    panel(topLeft, topRight, b, a, edge);
   };
   stairSlab(x35(-0.035, -0.94, 31.265), x35(-0.035, 0.96, 31.265),
     x35(4.28, -0.94, 29.25), x35(4.28, 0.96, 29.25));
@@ -1050,14 +1052,18 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     { foot: [x39(173.047, -180.264, 29.487), x39(174.253, -181.183, 29.487)],
       end: [x39(172.576, -180.882, 29.86), x39(173.782, -181.801, 29.86)], steps: 3 },
   ] as const;
-  for (const { foot, end } of flights) {
+  for (const { foot, end, steps } of flights) {
     const below = (p: THREE_NS.Vector3) => p.clone().setY(p.y - 0.32);
     const [footLeft, footRight] = foot, [endLeft, endRight] = end;
     panel(below(footLeft), below(footRight), below(endRight), below(endLeft), slab);
-    // A narrow curb closes the side of the surveyed stair all the way up.
+    // A narrow curb closes the side of the surveyed stair all the way up: along the nosings,
+    // then level beside the top tread (`end` is that tread's back edge, one going past its nosing).
     // Its cap and outer face sit outside the tread footprint.
+    const lastNose = (from: THREE_NS.Vector3, to: THREE_NS.Vector3) => from.clone().lerp(to, (steps - 1) / steps).setY(to.y);
+    const noseLeft = lastNose(footLeft, endLeft), noseRight = lastNose(footRight, endRight);
     for (const [start, finish, acrossStart, acrossEnd] of [
-      [footLeft, endLeft, footRight, endRight], [footRight, endRight, footLeft, endLeft],
+      [footLeft, noseLeft, footRight, noseRight], [noseLeft, endLeft, noseRight, endRight],
+      [footRight, noseRight, footLeft, noseLeft], [noseRight, endRight, noseLeft, endLeft],
     ] as const) {
       const innerStart = start.clone().setY(start.y + 0.06);
       const innerEnd = finish.clone().setY(finish.y + 0.06);
@@ -1072,14 +1078,47 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   // Continue the top tread straight into its level landing, keeping the lower turn open.
   const landingLeft = topLeft.clone().add(new THREE.Vector3(1, 0, 0));
   const landingRight = topRight.clone().add(new THREE.Vector3(1, 0, 0));
-  stairSlab(landingLeft, landingRight, topLeft, topRight);
-  const x39LandingGuards = ([[topRight, landingRight, topLeft, landingLeft], [topLeft, landingLeft, topRight, landingRight]] as const)
-    .map(([start, end, acrossStart, acrossEnd]) => {
-      const inside = (p: THREE_NS.Vector3, across: THREE_NS.Vector3) => p.clone().addScaledVector(across.clone().sub(p).normalize(), 0.10);
-      const innerStart = inside(start, acrossStart), innerEnd = inside(end, acrossEnd);
-      return { a: { x: innerStart.x, y: -innerStart.z }, b: { x: innerEnd.x, y: -innerEnd.z }, zMin: start.y, zMax: start.y + 0.9,
-        source: "procedural", role: "barriers" };
-    });
+  stairSlab(landingLeft, landingRight, topLeft, topRight, stoneEdge);
+  // The north guard stands on the landing against the wall. The south one is carried on brackets outside
+  // the landing edge, so its posts leave the whole landing free for a visitor.
+  const southGuard = (p: THREE_NS.Vector3) => p.clone().setZ(p.z + 0.20);
+  const northGuard = (p: THREE_NS.Vector3, across: THREE_NS.Vector3) => p.clone().addScaledVector(across.clone().sub(p).normalize(), 0.10);
+  const x39LandingGuards = ([
+    [southGuard(topRight), southGuard(landingRight)],
+    [northGuard(topLeft, topRight), northGuard(landingLeft, landingRight)],
+  ] as const).map(([start, end]) => ({ a: { x: start.x, y: -start.z }, b: { x: end.x, y: -end.z }, zMin: start.y, zMax: start.y + 0.9,
+    source: "procedural", role: "barriers" }));
+  const southPosts = [0.25, 0.75, 0.97];
+  for (const t of southPosts) {
+    const edge = topRight.clone().lerp(landingRight, t), post = southGuard(edge);
+    const [x0, x1, z0, z1] = [edge.x - 0.03, edge.x + 0.03, edge.z, post.z + 0.03];
+    const at = (x: number, z: number, drop: number) => new THREE.Vector3(x, edge.y - drop, z);
+    for (const drop of [0.1, 0.16]) panel(at(x0, z0, drop), at(x1, z0, drop), at(x1, z1, drop), at(x0, z1, drop), steel);
+    for (const x of [x0, x1]) panel(at(x, z0, 0.1), at(x, z1, 0.1), at(x, z1, 0.16), at(x, z0, 0.16), steel);
+    panel(at(x0, z1, 0.1), at(x1, z1, 0.1), at(x1, z1, 0.16), at(x0, z1, 0.16), steel);
+  }
+  // The surveyed middle landing is a bare sheet at two levels. Give its free sides an edge and a soffit.
+  for (const [height, rim] of [
+    [31.22, [[170.414, -181.159], [169.055, -180.131], [171.302, -179.986]]],
+    [31.41, [[169.055, -180.131], [168.532, -179.735], [169.33, -178.679], [170.802, -178.512], [171.317, -179.794]]],
+  ] as const) {
+    const under = height - 0.32;
+    for (let i = 1; i < rim.length - 1; i++) {
+      const [x0, y0] = rim[i - 1]!, [x1, y1] = rim[i]!, [x2, y2] = rim[i + 1]!, [xo, yo] = rim[0]!;
+      panel(x39(x0, y0, height), x39(x1, y1, height), x39(x1, y1, under), x39(x0, y0, under), stoneEdge);
+      triangle(x39(xo, yo, under), x39(x1, y1, under), x39(x2, y2, under), slab);
+    }
+  }
+  // Close the lower landing slab down to the surveyed floor where its straight edge stands in front of the
+  // surveyed wall, and cap the ground behind the surveyed walls east of the lower flight.
+  panel(x39(172.9, -178.31, returnBase), x39(172.9, -179.78, returnBase), x39(172.9, -179.78, 29.84), x39(172.9, -178.31, 29.84), stoneEdge);
+  panel(x39(172.396, -178.31, 29.2), x39(172.9, -178.31, 29.2), x39(172.9, -178.31, 29.84), x39(172.396, -178.31, 29.84), stoneEdge);
+  const cap = ([[173.9, -182.55], [176.35, -182.55], [176.35, -179.25], [175.536, -179.25], [175.348, -179.496], [175.42, -179.551],
+    [174.204, -181.147], [174.253, -181.183], [173.9, -181.646]] as const).map(([x, y]) => new THREE.Vector2(x, y));
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(cap, []) as [number, number, number][]) {
+    triangle(x39(cap[a]!.x, cap[a]!.y, 29.84), x39(cap[b]!.x, cap[b]!.y, 29.84), x39(cap[c]!.x, cap[c]!.y, 29.84), slab);
+  }
+  panel(x39(175.536, -179.25, returnBase), x39(176.35, -179.25, returnBase), x39(176.35, -179.25, 29.84), x39(175.536, -179.25, 29.84), stoneEdge);
   const thresholdStart = positions.length;
   panel(topLeft, landingLeft, landingRight, topRight, slab);
   // Close the survey seam between the two coplanar triangles at the lower flight's landing.
@@ -1091,6 +1130,8 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     const [x0, y0] = apron[i - 1]!, [x1, y1] = apron[i]!;
     panel(x39(168.1, y0, 29.84), x39(x0, y0, 29.84), x39(x1, y1, 29.84), x39(168.1, y1, 29.84), slab);
   }
+  // Between that straight edge and the flight, carry the slab on to the surveyed wall.
+  panel(x39(172.9, -179.78, 29.84), x39(173.252, -179.737, 29.84), x39(173.375, -179.83, 29.84), x39(172.9, -180.457, 29.84), slab);
   const notchEnd = x39(173.782, -181.801, 29.84), corner = x39(173.9, -181.801, 29.84);
   panel(x39(168.1, -181.801, 29.84), corner, x39(173.9, -182.55, 29.84), x39(168.1, -182.55, 29.84), slab);
   triangle(notchEnd, x39(173.9, -181.646, 29.84), corner, slab);
@@ -1130,12 +1171,13 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     mesh.add(section);
   };
   // Use open rails on the level landing so the guard does not veil the stairs below.
-  for (const { a, b, zMin, zMax } of x39LandingGuards) {
+  for (const [i, { a, b, zMin, zMax }] of x39LandingGuards.entries()) {
+    const south = i === 0;
     const start = x39(a.x, a.y, zMax), end = x39(b.x, b.y, zMax);
     rail(start, end);
-    for (const t of [0, 0.25, 0.75, 1]) {
+    for (const t of south ? southPosts : [0, 0.25, 0.75, 1]) {
       const top = start.clone().lerp(end, t);
-      rail(top.clone().setY(zMin - 0.04), top);
+      rail(top.clone().setY(zMin - (south ? 0.16 : 0.04)), top);
     }
   }
   const x39Walls: WallSegment[] = [...x39LandingGuards];
@@ -1149,6 +1191,8 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
       const railStart = bottom.clone().setY(bottom.y + 0.82);
       const railEnd = top.clone().setY(top.y + 0.82 + risePerStep);
       rail(railStart, railEnd);
+      // The upper flight's south rail turns out to the bracketed landing guard.
+      if (end[0] === topLeft && inset === 0.96) rail(railEnd, x39(x39LandingGuards[0]!.a.x, x39LandingGuards[0]!.a.y, x39LandingGuards[0]!.zMax));
       rail(firstPost, railStart.clone().lerp(railEnd, 0.02));
       rail(lastPost, railEnd.clone().lerp(railStart, 0.02));
       // Use the rail's footprint and each tread's own height for walker collision.
