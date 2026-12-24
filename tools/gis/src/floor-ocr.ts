@@ -30,12 +30,12 @@ interface Manifest {
 interface Shop extends Scope { name_ja: string; latin_names: string[] }
 
 /** What a field must be, in words and as a test. */
-type Rule = [expected: string, holds: (value: unknown) => boolean];
+export type Rule = [expected: string, holds: (value: unknown) => boolean];
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 const isObject = (value: unknown) => typeof value === 'object' && value !== null;
-const TEXT: Rule = ['text that is not blank', isText];
-const OBJECT: Rule = ['an object', isObject];
-const LIST: Rule = ['a list', Array.isArray];
+export const TEXT: Rule = ['text that is not blank', isText];
+export const OBJECT: Rule = ['an object', isObject];
+export const LIST: Rule = ['a list', Array.isArray];
 const SHA256: Rule = ['a SHA-256 of 64 lowercase hex digits', value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)];
 const SIZE: Rule = ['a whole number of pixels', value => Number.isInteger(value) && (value as number) > 0];
 const SCOPE = { station: TEXT, store: TEXT, buildingId: ['text that is not blank, or null', value => value === null || isText(value)] as Rule, floor_label: TEXT };
@@ -50,13 +50,13 @@ const PLAN = {
 const LISTING = { navigation_use: ['"NOT_FOR_ROUTING"', value => value === 'NOT_FOR_ROUTING'] as Rule, notice: TEXT, stores: LIST, records: LIST };
 const SHOP = { ...SCOPE, name_ja: TEXT, latin_names: ['a list of names', value => Array.isArray(value) && value.every(isText)] as Rule, categories: LIST, sources: LIST };
 
-function requireFields(value: unknown, rules: Record<string, Rule>, name: string, at = name + '.'): void {
+export function requireFields(value: unknown, rules: Record<string, Rule>, name: string, at = name + '.'): void {
   if (!isObject(value)) throw new Error(`${name} must be an object`);
   for (const [key, [expected, holds]] of Object.entries(rules)) if (!holds((value as Record<string, unknown>)[key])) throw new Error(`${at}${key} must be ${expected}`);
 }
 /** Exactly these fields. */
-function requireOnly(value: object, rules: Record<string, Rule>, at = ''): void {
-  for (const key of Object.keys(value)) if (!Object.hasOwn(rules, key)) throw new Error(`${at}${key} is not a field of an OCR manifest`);
+export function requireOnly(value: object, rules: Record<string, Rule>, at = '', of = 'an OCR manifest'): void {
+  for (const key of Object.keys(value)) if (!Object.hasOwn(rules, key)) throw new Error(`${at}${key} is not a field of ${of}`);
 }
 
 function readManifest(text: string): Manifest {
@@ -75,7 +75,7 @@ function readManifest(text: string): Manifest {
   return manifest;
 }
 
-const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+export const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 
 /** The plan on white paper, as Vision takes transparent parts for black. The header must agree with the manifest before anything is unpacked. */
 function readPlan(image: Buffer, { width, height }: Manifest['plan']): Pixels {
@@ -110,8 +110,17 @@ function readShops(text: string, scope: Scope) {
   return shops;
 }
 
-/** Write ocr-report.json to a new private directory. The plan and the directory are only read. */
-export async function floorOcr(manifestPath: string, readText: ReadText = readTextOffline) {
+/** Every shop whose whole name the text repeats, and what that makes of the line. */
+export function suggest(text: string, shops: ReturnType<typeof readShops>) {
+  const whole = fold(text), matches = shops.flatMap(({ shop: { name_ja, latin_names }, recordIndex }) => {
+    const matchedName = [name_ja, ...latin_names].find(name => fold(name) === whole);
+    return matchedName === undefined ? [] : [{ recordIndex, name_ja, matchedName }];
+  });
+  return { status: (['text', 'suggested'] as const)[matches.length] ?? 'ambiguous', matches };
+}
+
+/** The manifest without its local paths, and the files that it names, which must match it. */
+export async function readInputs(manifestPath: string) {
   const text = await readFile(manifestPath), manifest = readManifest(text.toString()), { floorId } = manifest;
   const open = async (name: 'plan' | 'directory', { file, sha256 }: { file: string; sha256: string }) => {
     const data = await readFile(resolve(dirname(manifestPath), file));
@@ -126,22 +135,21 @@ export async function floorOcr(manifestPath: string, readText: ReadText = readTe
     directory = rest;
     shops = readShops((await open('directory', manifest.directory)).toString(), rest);
   }
+  return { manifestSha256: digest(text), floorId, plan, directory, pixels, shops };
+}
 
+/** Write ocr-report.json to a new private directory. The plan and the directory are only read. */
+export async function floorOcr(manifestPath: string, readText: ReadText = readTextOffline) {
+  const { manifestSha256, floorId, plan, directory, pixels, shops } = await readInputs(manifestPath);
   const regions = regionsOf(plan.width, plan.height), { engine, regions: seen } = await readText(pixels, regions);
-  const lines = joinRegions(regions, seen).map(({ text, box, confidence }, i) => {
-    const whole = fold(text), matches = shops.flatMap(({ shop: { name_ja, latin_names }, recordIndex }) => {
-      const matchedName = [name_ja, ...latin_names].find(name => fold(name) === whole);
-      return matchedName === undefined ? [] : [{ recordIndex, name_ja, matchedName }];
-    });
-    return { id: `line-${i + 1}`, text, box, confidence, status: (['text', 'suggested'] as const)[matches.length] ?? 'ambiguous', matches };
-  });
+  const lines = joinRegions(regions, seen).map(({ text, box, confidence }, i) => ({ id: `line-${i + 1}`, text, box, confidence, ...suggest(text, shops) }));
 
   const store = ensurePrivateStore(), parent = join(store, 'out', 'floor-ocr');
   await mkdir(parent, { recursive: true });
   await assertPathWithinStore(store, parent);
   const output = await mkdtemp(join(parent, 'plan-'));
   await writeJson(join(output, 'ocr-report.json'), {
-    floorId, plan, manifestSha256: digest(text), directory,
+    floorId, plan, manifestSha256, directory,
     // Swift names the fields in another order each time. Reviews bind to the digest of this file, so the order is fixed here.
     engine: Object.fromEntries(Object.entries(engine).sort(([a], [b]) => a < b ? -1 : 1)),
     geometry_status: 'UNVERIFIED', navigation_use: 'NOT_FOR_ROUTING', routable: false, lines,

@@ -1,7 +1,7 @@
 ---
 area: gis
 owner: gteki-fa
-updated: 2026-12-24 JST
+updated: 2026-12-25 JST
 ---
 # GIS data factory (tools/gis)
 
@@ -22,6 +22,8 @@ Each build also writes a private `features.json` that maps triangle spans in the
 
 `floor-ocr` (`tools/gis/src/floor-ocr.ts`) reads the Japanese and English text of one private PNG plan and writes `ocr-report.json` to the store: raw text, pixel boxes and confidence. With an optional `directory.json` ([[depato-interior]]) pinned by SHA-256, a line equal to a whole name of one exact station, store, building and floor lists every such record as `suggested` or `ambiguous`. `tools/gis/src/floor-ocr-vision.ts` pipes the pixels to `tools/gis/src/floor-ocr-vision.swift`, which runs Apple Vision offline and only on macOS. Large plans are read in overlapping regions, joined in `tools/gis/src/floor-ocr-regions.ts`. It gives no position, store assignment or route. The local page `tools/gis/floor-ocr-review.html` prepares the input and exports only the lines a person confirms in `reviewed-text.json`. Tests: `tools/gis/test/floor-ocr.test.ts`, with the real engine on macOS only.
 
+`floor-ocr-score` (`tools/gis/src/floor-ocr-score.ts`) measures one `ocr-report.json` against a `truth.json` that a person transcribed from the same plan without seeing any reading, on any host and without an engine. It shares `readInputs` and `suggest` with `floor-ocr` and refuses drafts, missing statements, changed files and anything bound to another manifest. `tools/gis/src/floor-ocr-score-pairs.ts` pairs lines by box only: IoU of at least 0.45, the most pairs, then the largest total. `score.json` in the store has counts, rates and every line, `score.html` (`tools/gis/src/floor-ocr-score-html.ts`) the mistakes in Traditional Chinese. There is no total score, and nothing is promoted. The annotation page `floor-ocr-truth.html` lies beside the review page. Tests: `tools/gis/test/floor-ocr-score.test.ts`.
+
 The GLB buffers also feed `tools/gis/src/station-ground.ts` for continuous floor and clearance checks. `tools/gis/src/station-walk.ts` selects a reversible preview start. The offline viewer shares the kernel and connects controls in `apps/web/tools/station-walk.js`. The preview supplies no navigation edges.
 
 The same build detects straight flights in `tools/gis/src/station-stairs.ts`, checks the landings and body corridor in `tools/gis/src/station-links.ts` and samples bidirectional floor connectivity in `tools/gis/src/station-reach.ts`. The report's `walk.analysis` feeds the offline inspector in `apps/web/tools/station-diagnostics.js`. Only checked flights offer a first-person crossing. Findings are model diagnostics, never station routing or accessibility data.
@@ -35,7 +37,7 @@ Two more tools read a finished build. Run them with `tsx` as shown in `tools/gis
 The finished station pages can be collected with private store listings, see [[depato-interior]].
 
 ## Main files and functions
-- `tools/gis/src/cli.ts:55-190` — command switch; S03 cases at 126-165 (s03-nav-graph at 140-143, route at 144-148, publish at 161-165).
+- `tools/gis/src/cli.ts:56-196` — command switch; S03 cases at 132-171 (s03-nav-graph at 146-149, route at 150-154, publish at 167-171).
 - `tools/gis/src/common.ts:78-80` — getStoreRoot(): private store location.
 - `tools/gis/src/common.ts:146-168` — getStoredSource(): returns a stored file only after its sha256 matches the acquisition record.
 - `tools/gis/src/acquire.ts:38-56` — loadSources(): reads the manifest (tools/gis/sources/sources.yaml).
