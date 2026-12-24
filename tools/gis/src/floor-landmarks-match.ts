@@ -3,17 +3,20 @@
 
 // Finds copies of small pictures in a large grey one by normalized correlation. That compares shapes: a paler ink or another
 // tile colour changes nothing, plain areas match nothing, and an inverted picture does not match. The search starts on halved
-// copies of the image and follows every local peak back to whole pixels.
+// copies of the image and follows every local peak back to whole pixels. A sample such as stripes can vanish on a halved copy
+// when it lies between the cells. It is searched on copies halved from other pixels too.
 
 export type Box = [left: number, top: number, width: number, height: number];
 export interface Grey { width: number; height: number; data: ArrayLike<number> }
 export interface Sample { kind: string; box: Box }
-export interface Hit { kind: string; box: Box; score: number; alternative: { kind: string; score: number } | null }
+/** `alternatives` are the other kinds that this symbol may be: each kind once with its best score, best first. */
+export interface Hit { kind: string; box: Box; score: number; alternatives: { kind: string; score: number }[] }
 
 const ACCEPT = 0.8; // least score of a hit
 const TIE = 0.05; // two kinds whose scores are closer than this at one symbol cannot be told apart
 const PARTS = 3; // each way; a frame without its picture correlates well as a whole, but not in the part where the picture is
 const PEAK = 0.5; // least correlation on the halved copies, where an icon can lie half a cell off the grid
+const STEADY = 0.7; // least correlation of a sample with itself half a cell off the grid. Other samples are searched between the cells
 const FAINT = 0.3; // least contrast of a place, as a share of the contrast of the sample
 const FLAT = 5; // of 255 grey levels, the standard deviation below which a sample shows nothing
 const SHARED = 0.4; // of the smaller box; two hits that share more are one symbol
@@ -52,11 +55,13 @@ function softened({ width, height, data }: Grey, into: Float64Array | Uint16Arra
   return { width, height, data: into };
 }
 
-/** The image at half its size. An odd last row or column is left out. */
-function halved({ width, height, data }: Grey, create: (length: number) => Float64Array | Uint16Array): Grey {
-  const columns = width >> 1, rows = height >> 1, result = create(columns * rows);
+const floats = (length: number) => new Float64Array(length), shorts = (length: number) => new Uint16Array(length);
+
+/** The image from this pixel on at half its size. An odd last row or column is left out. */
+function halved({ width, height, data }: Grey, create: (length: number) => Float64Array | Uint16Array, left = 0, top = 0): Grey {
+  const columns = (width - left) >> 1, rows = (height - top) >> 1, result = create(columns * rows);
   for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) {
-    const at = 2 * (y * width + x);
+    const at = (top + 2 * y) * width + left + 2 * x;
     result[y * columns + x] = (data[at] + data[at + 1] + data[at + width] + data[at + width + 1]) / 4;
   }
   return { width: columns, height: rows, data: result };
@@ -84,20 +89,38 @@ function requireBounded(samples: Sample[], scales: number[]): void {
   if (together > TOGETHER) throw new Error(`The samples have ${Math.ceil(together / 1e6)} million pixels together at all scales, more than ${TOGETHER / 1e6} million. Use fewer samples or scales, or smaller boxes`);
 }
 
-/** The same sample on the image itself, then on each halved copy that still shows it. */
-function patterns(image: Grey, { box }: Sample, scale: number, name: string): Pattern[] {
+/** The least correlation of a sample, halved this many times, with the same sample moved by one pixel in any direction before that. */
+function steadiness({ width, height, data }: Grey, shape: Pattern, times: number): number {
+  let least = 1;
+  for (const down of [-1, 0, 1]) for (const right of [-1, 0, 1]) {
+    const cells = floats(width * height);
+    for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i++) {
+      cells[i] = data[Math.min(height - 1, Math.max(0, y + down)) * width + Math.min(width - 1, Math.max(0, x + right))];
+    }
+    let moved: Grey = { width, height, data: cells };
+    for (let i = 0; i < times; i++) moved = halved(moved, floats);
+    least = Math.min(least, compare(moved, shape, 0, 0));
+  }
+  return least;
+}
+
+/** The same sample on the image itself, then on each halved copy that still shows it. The search starts on the last one, with `step` pixels from place to place. */
+interface Shape { levels: Pattern[]; step: number }
+function shaped(image: Grey, { box }: Sample, scale: number, name: string): Shape {
   const [width, height] = sized(box, scale);
   if (Math.min(width, height) < FEWEST) throw new Error(`${name} is only ${width} x ${height} pixels at scale ${scale}. It needs at least ${FEWEST} each way`);
-  let grey = softened(resized(image, box, width, height), new Float64Array(width * height));
-  const result = [pattern(grey)];
-  if (result[0].deviation < FLAT * 16) throw new Error(`${name} is flat at scale ${scale}. Choose a box around a symbol that stands out in brightness`);
+  const whole = softened(resized(image, box, width, height), floats(width * height)), levels = [pattern(whole)];
+  if (levels[0].deviation < FLAT * 16) throw new Error(`${name} is flat at scale ${scale}. Choose a box around a symbol that stands out in brightness`);
+  let grey = whole, steady = true;
   while (Math.min(grey.width, grey.height) >= 2 * COARSE) {
-    grey = halved(grey, length => new Float64Array(length));
-    const next = pattern(grey);
-    if (next.deviation < result[0].deviation / 2) break;
-    result.push(next);
+    const half = halved(grey, floats), next = pattern(half);
+    if (next.deviation < levels[0].deviation / 2) break;
+    steady &&= steadiness(grey, next, 1) >= STEADY; // one cell here is half a cell of `next`
+    levels.push(next);
+    grey = half;
   }
-  return result;
+  const start = levels.length - 1;
+  return { levels, step: steady ? 2 ** start : steadiness(whole, levels[start], start) >= STEADY ? 2 : 1 };
 }
 
 /** Correlation of the pattern with the image at one place, from -1 to 1, and 0 where the image is too faint. */
@@ -113,12 +136,22 @@ function compare({ width, data }: Grey, { width: w, height: h, cells, least }: P
   return spread < least ? 0 : product / Math.sqrt(spread);
 }
 
-/** Every place whose correlation reaches PEAK and is the highest around it. */
-function peaks(image: Grey, { width: w, height: h, cells, least }: Pattern, spend: (work: number) => void): [number, number][] {
-  const { width, data } = image, columns = width - w + 1, rows = image.height - h + 1, found: [number, number][] = [];
-  if (columns < 1 || rows < 1) return found;
+/** A halved copy of the image whose first cell starts at this pixel. */
+interface Copy { image: Grey; left: number; top: number }
+
+/** The copies halved this many times that start `step` pixels apart, one at a time. Together they have a cell at every such place. */
+function* copies(image: Grey, times: number, step: number, cell = 1, left = 0, top = 0): Generator<Copy> {
+  if (times === 0) return yield { image, left, top };
+  const starts = cell < step ? [0] : [0, 1];
+  for (const y of starts) for (const x of starts) yield* copies(halved(image, shorts, x, y), times - 1, step, 2 * cell, left + x * cell, top + y * cell);
+}
+
+/** Calls `found` with the correlation at every place that is not too faint. */
+function correlate(image: Grey, { width: w, height: h, cells, least }: Pattern, spend: (work: number) => void, found: (left: number, top: number, score: number) => void): void {
+  const { width, data } = image, columns = width - w + 1, rows = image.height - h + 1;
+  if (columns < 1 || rows < 1) return;
   // Sums over h rows of each column. All values are whole numbers, so nothing drifts.
-  const sums = new Float64Array(width), squares = new Float64Array(width), scores = new Float32Array(columns * rows);
+  const sums = new Float64Array(width), squares = new Float64Array(width);
   const add = (row: number, sign: number) => {
     for (let x = 0, at = row * width; x < width; x++, at++) {
       sums[x] += sign * data[at];
@@ -137,7 +170,7 @@ function peaks(image: Grey, { width: w, height: h, cells, least }: Pattern, spen
       if (spread >= least) {
         let product = 0;
         for (let y = 0, i = 0; y < h; y++) for (let x = 0, at = (top + y) * width + left; x < w; x++, i++, at++) product += cells[i] * data[at];
-        scores[top * columns + left] = product / Math.sqrt(spread);
+        found(left, top, product / Math.sqrt(spread));
         compared++;
       }
       sum -= sums[left];
@@ -145,6 +178,16 @@ function peaks(image: Grey, { width: w, height: h, cells, least }: Pattern, spen
     }
     add(top, -1);
     spend(width + compared * w * h);
+  }
+}
+
+/** Every place on a grid of `step` pixels whose correlation on the halved copies reaches PEAK and is the highest around it, in whole pixels. */
+function peaks({ width, height }: Grey, halves: Iterable<Copy>, shape: Pattern, cell: number, step: number, spend: (work: number) => void): [number, number][] {
+  const columns = Math.floor((width - shape.width * cell) / step) + 1, rows = Math.floor((height - shape.height * cell) / step) + 1, found: [number, number][] = [];
+  if (columns < 1 || rows < 1) return found;
+  const scores = new Float32Array(columns * rows);
+  for (const { image, left, top } of halves) {
+    correlate(image, shape, spend, (x, y, score) => { scores[(top + y * cell) / step * columns + (left + x * cell) / step] = score; });
   }
   for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) {
     const score = scores[y * columns + x];
@@ -154,7 +197,7 @@ function peaks(image: Grey, { width: w, height: h, cells, least }: Pattern, spen
       const other = scores[j * columns + i];
       if (other > score || (other === score && (j < y || (j === y && i < x)))) highest = false;
     }
-    if (highest) found.push([x, y]);
+    if (highest) found.push([x * step, y * step]);
   }
   return found;
 }
@@ -192,18 +235,21 @@ export function findSymbols(grey: Grey, samples: Sample[], scales: number[], exc
     if ((work += more) > WORK) throw new Error('This search takes too long. Use fewer samples or scales, a smaller plan, or samples with more detail');
   };
   requireBounded(samples, scales);
-  const shapes = samples.flatMap((sample, i) => scales.map(scale => ({ kind: sample.kind, levels: patterns(grey, sample, scale, `samples[${i}]`) })));
+  const shapes = samples.flatMap((sample, i) => scales.map(scale => ({ kind: sample.kind, ...shaped(grey, sample, scale, `samples[${i}]`) })));
   const images = [softened(grey, new Uint16Array(grey.width * grey.height))];
-  while (images.length < Math.max(...shapes.map(({ levels }) => levels.length))) images.push(halved(images.at(-1)!, length => new Uint16Array(length)));
+  while (images.length < Math.max(...shapes.map(({ levels }) => levels.length))) images.push(halved(images.at(-1)!, shorts));
 
-  const hits: Omit<Hit, 'alternative'>[] = [];
-  for (const { kind, levels } of shapes) {
-    const start = levels.length - 1, [{ width, height }] = levels;
-    for (let peak of peaks(images[start], levels[start], spend)) {
+  const hits: Omit<Hit, 'alternatives'>[] = [];
+  for (const { kind, levels, step } of shapes) {
+    const start = levels.length - 1, cell = 2 ** start, between = step < cell, [{ width, height }] = levels;
+    const halves = between ? copies(images[0], start, step) : [{ image: images[start], left: 0, top: 0 }];
+    for (let peak of peaks(images[0], halves, levels[start], cell, step, spend)) {
       let score = 0;
-      for (let level = Math.max(0, start - 1); level >= 0; level--) {
-        const from = level === start ? peak : peak.map(value => 2 * value) as [number, number];
-        ({ score, place: peak } = nearby(images[level], levels[level], from));
+      // A place between the cells is within a pixel already, and the copies on the way could miss it.
+      for (let level = between ? 0 : Math.max(0, start - 1); level >= 0; level--) {
+        const near = nearby(images[level], levels[level], [peak[0] / 2 ** level, peak[1] / 2 ** level]);
+        score = near.score;
+        peak = [near.place[0] * 2 ** level, near.place[1] * 2 ** level];
         spend(25 * levels[level].cells.length);
         if (score < PEAK) break;
       }
@@ -218,9 +264,9 @@ export function findSymbols(grey: Grey, samples: Sample[], scales: number[], exc
   for (const hit of hits.sort((a, b) => b.score - a.score)) {
     const holder = kept.find(({ box }) => shared(box, hit.box) > SHARED * Math.min(area(box), area(hit.box)));
     if (!holder) {
-      if (hit.score >= ACCEPT) kept.push({ ...hit, alternative: null });
-    } else if (!holder.alternative && hit.kind !== holder.kind && hit.score >= holder.score - TIE) {
-      holder.alternative = { kind: hit.kind, score: hit.score };
+      if (hit.score >= ACCEPT) kept.push({ ...hit, alternatives: [] });
+    } else if (hit.score >= holder.score - TIE && [holder, ...holder.alternatives].every(({ kind }) => kind !== hit.kind)) {
+      holder.alternatives.push({ kind: hit.kind, score: hit.score });
     }
   }
   return kept.sort(({ box: a }, { box: b }) => a[1] - b[1] || a[0] - b[0]);
