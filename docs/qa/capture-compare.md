@@ -10,7 +10,7 @@ job-run --id x39-frames --artifact /private/tmp/gteki-2337/frames -- \
   node tools/qa/capture-compare.mjs docs/qa/capture-compare.x39.json /private/tmp/gteki-2337/frames
 ```
 
-- Allow about 5 minutes for each commit, plus 1 minute for each view. These are estimates: correct them after the first GPU runs.
+- The software trial of this list (2 commits, 1 view, 2 devices) took 3 minutes on 2026-12-24 JST. A GPU run has not been timed yet, so 15 minutes is a generous guess.
 - Frames go to a new directory under `/private/tmp/gteki-<issue or PR number>/`, never into the repository. The command refuses a directory that is not empty.
 - Fetch the commits first. The command builds each one in a temporary worktree of its own, one after the other, and removes it. It never checks anything out in the clone it is started from; it only installs `tests/e2e` there if that is missing.
 - `--trial` tries the tool out on a software renderer. Every frame, sheet and manifest row is then marked as not for judging. Without it a software renderer is refused before anything is built.
