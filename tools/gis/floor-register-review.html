@@ -1,0 +1,511 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: GTEki contributors -->
+<!-- Private check of one floor-register result. Open this file in a browser, then choose registration.json and the PNG it
+     was made from. The page makes no request and stores nothing. -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<link rel="icon" href="data:,">
+<title>樓層對位檢視（本機私人）</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #15212b; --quiet: #4a5a66; --line: #b9c4cc; --desk: #e8ecef; --paper: #fff; --caution: #ffd33d;
+  --fit: #0b4a8c; --check: #7b1f6d; --shift: #b8270d; --candidate: #0c6a4c;
+  --figures: "DIN Alternate", Bahnschrift, system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0 }
+body { background: var(--desk); color: var(--ink); font: 1rem/1.5 system-ui, "PingFang TC", "Noto Sans TC", sans-serif; overflow-wrap: anywhere }
+main, #result, .work, .side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem }
+main { max-width: 100rem; margin: auto; padding: 1rem }
+.caution { padding: .625rem 1rem; background: var(--caution) }
+h1 { font-size: 1.25rem; line-height: 1.4 }
+dt { color: var(--quiet); font-size: .8125rem }
+
+header { display: grid; gap: 1rem 2rem }
+header p { color: var(--quiet); font-size: .875rem }
+header label { font-weight: 600 }
+input { font: inherit; accent-color: var(--ink) }
+input[type="file"] { display: block; width: 100%; padding: .25rem 0 }
+input::file-selector-button { min-height: 2.75rem; margin-right: .75rem; padding: 0 1rem; border: 1px solid var(--ink); background: var(--paper); color: inherit; font: inherit; cursor: pointer }
+:focus-visible, tr label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px }
+[role="status"] { min-height: 1.5em }
+[data-state="ok"]::before { content: "✓ " }
+[data-state="error"] { color: var(--shift); font-weight: 600 }
+[data-state="error"]::before { content: "✕ " }
+
+/* The title block of the drawing: six cells, so 2, 3 and 6 columns all fill their rows. */
+#summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border: 2px solid var(--ink); background: var(--line) }
+#summary div { padding: .5rem .75rem; background: var(--paper) }
+#summary dd { font-size: .8125rem }
+#summary b { display: block; font: 700 1.375rem/1.35 var(--figures) }
+#summary .outcome { background: var(--ink); color: #fff }
+[data-status="rejected"] #summary .outcome { background: var(--shift) }
+.outcome dt { color: inherit }
+.alert { padding: .75rem 1rem; border: 2px solid var(--shift); background: var(--paper) }
+.alert ul { padding-left: 1.25rem }
+
+/* Shape carries the role everywhere: fit is round, check is square, the expected position is a cross. */
+.balloon { display: inline-grid; flex: none; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 .25rem; border-radius: 1rem; background: var(--fit); color: #fff; font: 700 .9375rem/1 var(--figures) }
+[data-role="check"] .balloon { border-radius: 0; background: var(--check) }
+.expected { position: relative; display: inline-block; flex: none; width: 14px; height: 14px; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) }
+.expected::before, .expected::after { content: ""; position: absolute; left: 0; top: 6px; width: 14px; height: 2px; background: var(--shift); transform: rotate(45deg) }
+.expected::after { transform: rotate(-45deg) }
+.spot { display: inline-block; flex: none; width: 18px; height: 18px; border: 3px solid var(--fit); border-radius: 50%; box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1.5px #fff }
+[data-role="check"] .spot { border-color: var(--check); border-radius: 0 }
+
+figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; padding-bottom: .25rem; font-size: .875rem }
+figcaption > * { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem }
+figcaption input[type="checkbox"] { width: 1.125rem; height: 1.125rem }
+.zoom { flex: 1 1 16rem }
+.zoom input { flex: 1; min-width: 0; max-width: 18rem; height: 2.75rem }
+.swatch { width: 1.25rem; height: .875rem; border: 2px dashed var(--candidate) }
+
+/* --w is the drawn width of the plan: the whole plan at zoom 1, whichever side is the tight one. */
+#viewport { --tall: max(20rem, 80vh); position: relative; container-type: inline-size; max-height: var(--tall); overflow: auto; border: 1px solid var(--line); background: #d9e0e5 }
+.sheet { --w: calc(min(100cqi - 2rem, (var(--tall) - 6rem) * var(--ratio)) * var(--zoom)); width: calc(var(--w) + 2rem); margin: auto; padding: 2.75rem 1rem 0; overflow: clip }
+.view { position: relative; background: var(--paper) }
+.sheet .view { width: var(--w); outline: 1px solid var(--line) }
+.view > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible }
+.view image { image-orientation: none }
+.view .magnified { image-rendering: pixelated }
+.shift line { stroke: var(--shift); stroke-width: 1.5px; stroke-linecap: round; vector-effect: non-scaling-stroke }
+.shift .halo { stroke: #fff; stroke-width: 4px }
+.shift.on line { stroke-width: 4px }
+.shift.on .halo { stroke-width: 8px }
+.candidate { fill: rgb(12 106 76 / .12); stroke: var(--candidate); stroke-width: 2px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke }
+.candidate[data-kind="point"] { stroke-width: 9px; stroke-linecap: round; stroke-dasharray: none }
+#plan:has(#candidates:not(:checked)) .candidate { display: none }
+.view .expected { position: absolute; margin: -7px }
+.view .spot { position: absolute; margin: -9px }
+
+/* A pin: the numbered balloon stands clear of the plan and the dot under its stem is the exact pixel. */
+.mark { position: absolute; margin: 0; padding: .5rem .5rem 0; border: 0; background: none; transform: translate(-50%, calc(-100% - .75rem)); cursor: pointer }
+.mark .balloon { display: grid; box-shadow: 0 0 0 2px #fff }
+.mark::before { content: ""; position: absolute; left: calc(50% - 1px); top: 100%; width: 2px; height: .75rem; background: var(--fit); box-shadow: 0 0 0 1px #fff }
+.mark::after { content: ""; position: absolute; left: calc(50% - 3px); top: calc(100% + .75rem - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--fit); box-shadow: 0 0 0 1px #fff }
+.mark[data-role="check"]::before, .mark[data-role="check"]::after { border-radius: 0; background: var(--check) }
+.mark:hover, .mark:focus-visible { z-index: 1 }
+.mark.on { z-index: 2 }
+.mark.on .balloon { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--shift) }
+.mark:focus-visible { outline: none }
+.mark:focus-visible .balloon { outline: 3px solid var(--ink); outline-offset: 6px }
+
+.datum { display: flex; align-items: center; gap: .375rem; width: max-content; padding: .125rem .5rem; background: rgb(255 255 255 / .92); font: 700 .875rem/1.5 var(--figures) }
+.datum svg { width: 1rem; height: 1rem; fill: var(--ink) }
+.bar { width: calc(var(--w) * var(--share)); height: .4rem; margin-left: .5rem; border: solid var(--ink); border-width: 0 2px 2px }
+.sheet .datum { position: sticky; z-index: 3; left: .5rem; bottom: .5rem; margin: .5rem 0 }
+
+#detail { --w: 100cqi; border: 1px solid var(--line); background: var(--paper) }
+#detail h2 { display: flex; align-items: center; gap: .5rem; padding: .625rem .75rem; font-size: 1rem }
+#detail .view { container-type: inline-size; overflow: clip; background: #d9e0e5 }
+#detail .datum { position: absolute; left: .5rem; bottom: .5rem }
+#detail dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem .75rem; padding: .625rem .75rem; font-size: .875rem; font-variant-numeric: tabular-nums }
+#detail dt { display: flex; align-items: center; gap: .375rem; font-size: inherit }
+
+table { width: 100%; border: 1px solid var(--line); border-collapse: collapse; background: var(--paper); font-variant-numeric: tabular-nums }
+caption { padding-bottom: .375rem; text-align: left; font-size: .875rem }
+th, td { padding: .5rem .625rem; border-top: 1px solid var(--line); text-align: right; vertical-align: baseline }
+th { font-size: .8125rem }
+th:first-child { text-align: left }
+tbody th[colspan] { background: var(--desk) }
+td { white-space: nowrap }
+td small { display: block; color: var(--shift); font-weight: 600 }
+tr[data-point] { cursor: pointer }
+tr[data-point] th { font-size: 1rem; font-weight: 400 }
+tr.on > * { background: #fdece7 }
+tr.on > th { box-shadow: inset 4px 0 var(--shift) }
+tr label { position: relative; display: flex; align-items: center; gap: .5rem; cursor: pointer }
+tr input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
+
+#credits { display: grid; gap: .75rem 2rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .875rem }
+
+@media (min-width: 40rem) {
+  #summary { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  #credits { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@media (min-width: 64rem) {
+  header { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  #summary { grid-template-columns: repeat(6, minmax(0, 1fr)) }
+  .work { grid-template-columns: minmax(0, 40rem); align-items: start }
+  .work:has(#plan) { grid-template-columns: minmax(0, 1fr) 25rem }
+  #plan { position: sticky; top: 1rem }
+}
+@media (max-width: 63.99rem) {
+  #plan { margin: 0 -1rem }
+  figcaption { padding-inline: 1rem }
+}
+</style>
+</head>
+<body>
+<p class="caution"><strong>不可用於導航。</strong>這是私人的數值比對，位置未經現場查證。「數值通過」只表示誤差在門檻內，不代表圖面或店鋪位置正確。</p>
+<main>
+<header>
+  <div>
+    <h1>樓層對位檢視</h1>
+    <p>選擇 floor-register 產生的 registration.json 和對位時用的 PNG 原檔。順序不拘，也可以一起拖進這一頁。檔案只在這個分頁裡讀取。</p>
+  </div>
+  <div>
+    <label for="registration-file">對位結果（registration.json）</label>
+    <input id="registration-file" type="file" accept=".json,application/json" autocomplete="off" aria-describedby="registration-message">
+    <p id="registration-message" role="status"></p>
+  </div>
+  <div>
+    <label for="plan-file">平面圖原檔（PNG）</label>
+    <input id="plan-file" type="file" accept=".png,image/png" autocomplete="off" aria-describedby="plan-message">
+    <p id="plan-message" role="status"></p>
+  </div>
+</header>
+<section id="result" aria-label="對位結果"></section>
+</main>
+
+<!-- Every change of files starts again from this template, so nothing of an earlier choice can stay on the page. -->
+<template id="blank">
+  <dl id="summary"></dl>
+  <div id="contradictions" class="alert"></div>
+  <div id="reasons" class="alert"></div>
+  <div class="work">
+    <figure id="plan">
+      <figcaption>
+        <span data-role="fit"><i class="balloon"></i>擬合點</span>
+        <span data-role="check"><i class="balloon"></i>檢查點</span>
+        <span><i class="expected"></i>預期位置</span>
+        <label id="candidate-toggle"><input id="candidates" type="checkbox" checked autocomplete="off"><i class="swatch"></i><span></span></label>
+        <label class="zoom">縮放<input id="zoom" type="range" min="1" max="8" step="0.25" value="1" autocomplete="off"></label>
+      </figcaption>
+      <div id="viewport"></div>
+    </figure>
+    <div class="side">
+      <section id="detail" aria-live="polite" aria-label="選取的點"></section>
+      <table id="residuals">
+        <caption>殘差（推算座標減參考座標）</caption>
+        <thead><tr><th scope="col">點</th><th scope="col">東差 m</th><th scope="col">北差 m</th><th scope="col">誤差 m</th></tr></thead>
+      </table>
+    </div>
+  </div>
+  <dl id="credits"></dl>
+</template>
+
+<script>
+"use strict";
+// Shows floor-register's own answer over the exact PNG it was made from. Its transform is inverted, never fitted again.
+
+const LIMIT = 1; // metres; floor-register accepts no larger fit or check residual
+const ROUNDING = 0.01; // metres a stored number may differ from what the stored transform gives
+const ROLES = { fit: "擬合點", check: "檢查點" };
+const $ = (id) => document.getElementById(id);
+const distance = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+
+/** A number for the page. A rejected result can lack some, and those show as a dash. */
+const fixed = (value, digits = 2) => value === null ? "—" : (Number(value.toFixed(digits)) || 0).toFixed(digits).replace("-", "−");
+const signed = (value) => (value > 0 ? "+" : "") + fixed(value);
+
+// Elements are built from attributes and text nodes only, so nothing in a file can become markup.
+const builder = (namespace) => (tag, attributes, ...children) => {
+  const node = document.createElementNS(namespace, tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+};
+const html = builder("http://www.w3.org/1999/xhtml");
+const svg = builder("http://www.w3.org/2000/svg");
+
+// ---- Reading the two files ----
+
+/** A message that may be shown: it names a field and never quotes the file. */
+class Problem extends Error {}
+
+/** Evidence is free text, so it can hold a local folder or a signed link. Neither is repeated on screen. */
+const discreet = (text) => text
+  .replace(/(https?:\/\/)(?:[^\s/@]*@)?([^\s?#]*)(?:[?#]\S*)?/gi, "$1$2")
+  .replace(/(^|[\s"'(（「:：=,，、])(?:file:\/\/[^\s/]*|~|[a-z]:|\\)?[\\/](?:[^\\/\n]+[\\/])+\S*/gi, "$1〔本機路徑〕");
+
+async function readRegistration(file) {
+  const content = await file.text();
+  let data;
+  try { data = JSON.parse(content); } catch { throw new Problem("這不是有效的 JSON 檔。"); }
+
+  // Fields are read by path, such as residuals.2.pixel.0, which is also the name a problem reports.
+  const at = (path) => path.split(".").reduce((value, key) => value?.[key], data);
+  const need = (ok, path, kind) => { if (!ok) throw new Problem(`這不是可用的 registration.json：${path} 應為${kind}。`); };
+  const oneOf = (path, ...allowed) => { need(allowed.includes(at(path)), path, " " + allowed.join(" 或 ")); return at(path); };
+  const words = (path) => { need(typeof at(path) === "string" && at(path).trim(), path, "文字"); return discreet(at(path)); };
+  const hash = (path) => { need(/^[0-9a-f]{64}$/i.test(at(path)), path, " SHA-256"); return at(path).toLowerCase(); };
+  const number = (path) => { need(Number.isFinite(at(path)), path, "有限數字"); return at(path); };
+  const pair = (path, read = number) => [read(`${path}.0`), read(`${path}.1`)];
+  const each = (path, read) => { need(Array.isArray(at(path)), path, "陣列"); return at(path).map((_, i) => read(`${path}.${i}`)); };
+
+  oneOf("geometry_status", "UNVERIFIED");
+  oneOf("navigation_use", "NOT_FOR_ROUTING");
+  oneOf("routable", false);
+  const accepted = oneOf("status", "accepted", "rejected") === "accepted";
+  // JSON has no NaN: a rejected result holds null for a number that could not be computed.
+  const measured = (path) => !accepted && at(path) == null ? null : number(path);
+
+  const [a, b, tx, ty] = ["a", "b", "tx", "ty"].map((key) => measured(`transform.${key}`));
+  const scale = Math.hypot(a, b); // metres per pixel
+  const solved = [a, b, tx, ty].every(Number.isFinite) && scale > 0;
+  need(solved || !accepted, "transform", "可反推的轉換");
+  const toStation = ([x, y]) => [a * x + b * y + tx, b * x - a * y + ty];
+  const toPixel = ([east, north]) => [a * (east - tx) + b * (north - ty), b * (east - tx) - a * (north - ty)].map((value) => value / scale ** 2);
+
+  const points = each("residuals", (path) => ({
+    id: words(`${path}.id`), role: oneOf(`${path}.role`, "fit", "check"), pixel: pair(`${path}.pixel`),
+    en: pair(`${path}.en`), predicted: pair(`${path}.predicted`, measured), error: measured(`${path}.errorM`),
+  })).sort((p, q) => (p.role === "check") - (q.role === "check"));
+  points.forEach((point, i) => Object.assign(point, { number: i + 1, expected: solved ? toPixel(point.en) : null }));
+  const errors = { fit: { rms: measured("fit.rmsM"), max: measured("fit.maxM") }, check: { rms: measured("check.rmsM"), max: measured("check.maxM") } };
+
+  // The drawing follows the transform and the table follows the stored numbers. Name every place where the two disagree.
+  const contradictions = [];
+  const compare = (name, stated, actual, room = ROUNDING) => { if (stated !== null && Math.abs(stated - actual) > room) contradictions.push(name); };
+  if (solved) {
+    compare("scaleMPerPx", measured("scaleMPerPx"), scale, scale / 100);
+    for (const { number: n, pixel, en, predicted, error } of points) {
+      if (!predicted.includes(null)) compare(`第 ${n} 點的 predicted`, 0, distance(toStation(pixel), predicted));
+      compare(`第 ${n} 點的 errorM`, error, distance(toStation(pixel), en));
+    }
+    for (const role in ROLES) compare(`${role}.maxM`, errors[role].max, Math.max(...points.filter((point) => point.role === role).map(({ error }) => error)));
+  }
+
+  return {
+    accepted, points, errors, contradictions, solved, scale, north: Math.atan2(b, a) * 180 / Math.PI,
+    stated: { scale: measured("scaleMPerPx"), rotation: measured("rotationDeg") },
+    station: words("stationId"), floor: words("floorId"), model: hash("stationSha256"),
+    plan: { sha256: hash("plan.sha256"), width: number("plan.width"), height: number("plan.height") },
+    reasons: each("reasons", words),
+    credits: ["plan", "references"].map((key) => ["credit", "license", "source"].map((name) => words(`${key}.${name}`))),
+    // Features of a rejected result are not even read. A point becomes a zero-length line, drawn as a dot of constant size.
+    candidates: !accepted ? [] : each("features", (path) => {
+      const kind = oneOf(`${path}.kind`, "point", "polygon");
+      const outline = kind === "point" ? pair(`${path}.pixels.0`).join(" ") + "h0" : each(`${path}.pixels`, pair).map((p) => p.join(" ")).join("L") + "Z";
+      return { id: words(`${path}.id`), kind, d: "M" + outline };
+    }),
+  };
+}
+
+async function readPlan(file) {
+  const bytes = await file.arrayBuffer(), header = new DataView(bytes);
+  // A PNG opens with its signature, then IHDR with the stored width and height.
+  if (bytes.byteLength < 24 || header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a) throw new Problem("這不是 PNG 檔，因此不顯示。");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  // The picture is made from the bytes just hashed, not read from disk a second time.
+  const image = new Image();
+  image.src = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+  try { await image.decode(); } catch { throw new Problem("這個 PNG 無法解碼，因此不顯示。"); }
+  return { sha256: Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(""), width: header.getUint32(16), height: header.getUint32(20), src: image.src };
+}
+
+/** Why this PNG is not the registered one, or an empty string. */
+function mismatch(declared, plan) {
+  const short = (sha256) => sha256.slice(0, 12) + "…", size = ({ width, height }) => `${width} × ${height} px`;
+  if (plan.sha256 !== declared.sha256) return `這不是對位時用的 PNG，因此不顯示。SHA-256 應為 ${short(declared.sha256)}，選到的是 ${short(plan.sha256)}。`;
+  if (plan.width !== declared.width || plan.height !== declared.height) return `尺寸與記載不符，因此不顯示。應為 ${size(declared)}，實際是 ${size(plan)}。`;
+  return "";
+}
+
+// ---- Drawing ----
+
+/**
+ * The part of the plan inside `box`, in original pixels. Marks are HTML placed in percent and lines keep their stroke, so
+ * neither changes size with the zoom.
+ */
+function view(box, plan, label, points, mark, candidates = []) {
+  const [x, y, width, height] = box;
+  const at = ([px, py]) => `left:${100 * (px - x) / width}%;top:${100 * (py - y) / height}%`;
+  const placed = points.filter(({ expected }) => expected);
+  return html("div", { class: "view", style: `aspect-ratio:${width}/${height}` },
+    svg("svg", { viewBox: box.join(" "), preserveAspectRatio: "none", role: "img", "aria-label": label },
+      svg("image", { href: plan.src, width: plan.width, height: plan.height, preserveAspectRatio: "none", class: width < 200 ? "magnified" : "" }),
+      ...candidates.map(({ id, kind, d }) => svg("path", { class: "candidate", "data-kind": kind, d }, svg("title", {}, id))),
+      ...placed.map(({ number, pixel, expected }) => {
+        const ends = { x1: pixel[0], y1: pixel[1], x2: expected[0], y2: expected[1] };
+        return svg("g", { class: "shift", "data-point": number }, svg("line", { ...ends, class: "halo" }), svg("line", ends));
+      })),
+    ...placed.map(({ number, expected }) => html("i", { class: "expected", "data-point": number, style: at(expected) })),
+    ...points.map((point) => mark(point, at(point.pixel))));
+}
+
+/** North on the plan and a round length, both taken from the transform. */
+function datum(width, { solved, scale, north }) {
+  if (!solved) return [];
+  const metres = [500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5].find((length) => length / scale <= width / 4);
+  return [html("p", { class: "datum" },
+    svg("svg", { viewBox: "-8 -8 16 16", style: `transform:rotate(${north}deg)`, "aria-hidden": "true" }, svg("path", { d: "M0-7 5 6 0 3-5 6z" })), "北",
+    ...(metres ? [html("i", { class: "bar", style: `--share:${metres / scale / width}` }), `${metres} m`] : []))];
+}
+
+const pin = ({ number, id, role, error }, style) => html("button", {
+  type: "button", class: "mark", "data-point": number, "data-role": role, "aria-pressed": "false", "aria-label": `第 ${number} 點 ${id}，${ROLES[role]}，誤差 ${fixed(error)} m`, style,
+}, html("b", { class: "balloon" }, String(number)));
+
+const row = ({ number, id, role, en, predicted, error }) => html("tr", { "data-point": number, "data-role": role },
+  html("th", { scope: "row" }, html("label", {}, html("input", { type: "radio", name: "point", autocomplete: "off", "aria-label": `第 ${number} 點 ${id}` }), html("b", { class: "balloon" }, String(number)), html("span", {}, id))),
+  ...[0, 1].map((axis) => html("td", {}, predicted[axis] === null ? "—" : signed(predicted[axis] - en[axis]))),
+  html("td", {}, fixed(error), ...(error > LIMIT ? [html("small", {}, `超過 ${LIMIT} m`)] : [])));
+
+/** The selected point: a close-up that makes a shift of a few pixels visible, and all of its numbers. */
+function describe(point, registration, plan) {
+  const { number, id, role, pixel, expected, en, predicted, error } = point;
+  const shift = expected ? distance(pixel, expected) : 0;
+  const heading = html("h2", {}, html("b", { class: "balloon" }, String(number)), html("span", {}, `${id}（${ROLES[role]}）`));
+  const facts = html("dl", {});
+  const fact = (term, text) => facts.append(html("dt", {}, ...term), html("dd", {}, text));
+  const inPlan = ([x, y]) => `x ${fixed(x, 1)}，y ${fixed(y, 1)} px`, inStation = ([east, north]) => `東 ${fixed(east)}，北 ${fixed(north)} m`;
+  fact(["標記位置", html("i", { class: "spot" })], inPlan(pixel));
+  fact(["預期位置", html("i", { class: "expected" })], expected ? inPlan(expected) : "沒有可用的轉換，無法反推");
+  fact(["參考座標"], inStation(en));
+  fact(["推算座標"], inStation(predicted));
+  fact(["誤差"], `${fixed(error)} m` + (expected ? `，圖上相差 ${fixed(shift, 1)} px` : ""));
+  if (!plan) return [heading, facts];
+
+  const width = Math.max(Math.min(8 / registration.scale, plan.width), 24, 2.5 * shift), height = 0.6 * width; // 8 m wide, or what the shift needs
+  const [x, y] = expected ? [(pixel[0] + expected[0]) / 2, (pixel[1] + expected[1]) / 2] : pixel;
+  const closeUp = view([x - width / 2, y - height / 2, width, height], plan, `第 ${number} 點附近的平面圖`, [point], (_, style) => html("i", { class: "spot", style }));
+  closeUp.append(...datum(width, registration));
+  return [heading, closeUp, facts];
+}
+
+function draw() {
+  const { registration, plan } = files, r = registration.value;
+  const refusal = r && plan.value ? mismatch(r.plan, plan.value) : "";
+  const verified = r && !refusal ? plan.value : null;
+  say("registration", registration, r ? "ok" : "", r ? `已讀取 ${r.points.length} 個點。` : "尚未選擇。");
+  say("plan", plan, refusal ? "error" : verified ? "ok" : "", refusal || (verified ? `SHA-256 與尺寸（${verified.width} × ${verified.height} px）都相符。`
+    : plan.value ? "已讀取。要有可用的 registration.json 才能核對，核對前不顯示。" : "尚未選擇。"));
+
+  result.replaceChildren();
+  result.dataset.status = !r ? "" : r.accepted ? "accepted" : "rejected";
+  shown = null;
+  if (!r) return;
+  result.append($("blank").content.cloneNode(true));
+  shown = { registration: r, plan: verified, point: null };
+
+  const count = (role) => r.points.filter((point) => point.role === role).length;
+  const cell = (term, main, note, name = "") => html("div", { class: name }, html("dt", {}, term), html("dd", {}, html("b", {}, main), note));
+  $("summary").append(
+    cell("車站", r.station, `station.glb ${r.model.slice(0, 12)}…`),
+    cell("樓層", r.floor, `平面圖 ${r.plan.width} × ${r.plan.height} px`),
+    cell("結果", r.accepted ? "數值通過" : "未通過", result.dataset.status, "outcome"),
+    ...Object.entries(ROLES).map(([role, name]) => cell(`${name}最大誤差`, `${fixed(r.errors[role].max)} m`, `RMS ${fixed(r.errors[role].rms)} m，${count(role)} 點`)),
+    cell("比例與方向", `${r.stated.scale === null ? "—" : r.stated.scale.toPrecision(4)} m/px`, `旋轉 ${fixed(r.stated.rotation)}°`));
+
+  const notice = (id, title, lines) => lines.length ? $(id).append(html("strong", {}, title), html("ul", {}, ...lines.map((line) => html("li", {}, line)))) : $(id).remove();
+  notice("contradictions", "檔案裡的數字互相矛盾，先不要採信這份結果", r.contradictions);
+  notice("reasons", r.accepted ? "說明" : "未通過的原因", r.accepted ? r.reasons : [...r.reasons, "未通過，因此不顯示候選圖徵。"]);
+
+  for (const [role, title] of [["fit", "擬合點：用來計算轉換"], ["check", "檢查點：不參與計算，也不等於現場獨立驗證"]]) {
+    $("residuals").append(html("tbody", { "data-role": role }, html("tr", {}, html("th", { colspan: 4, scope: "rowgroup" }, title)), ...r.points.filter((point) => point.role === role).map(row)));
+  }
+  $("credits").append(...r.credits.map(([credit, license, source], i) => html("div", {}, html("dt", {}, ["平面圖來源", "參考座標來源"][i]),
+    html("dd", {}, credit), html("dd", {}, `授權：${license}`), html("dd", {}, `來源：${source}`))));
+
+  if (verified) {
+    const { width, height } = verified;
+    $("viewport").append(html("div", { class: "sheet", style: `--ratio:${width / height};--zoom:1` },
+      view([0, 0, width, height], verified, `${r.station} ${r.floor} 平面圖`, r.points, pin, r.candidates), ...datum(width, r)));
+    if (r.candidates.length) $("candidate-toggle").lastElementChild.append(`候選圖徵 ${r.candidates.length} 個，未查證`);
+    else $("candidate-toggle").remove();
+  } else $("plan").remove();
+
+  // Start at the point that fits worst.
+  if (r.points.length) select(r.points.reduce((worst, point) => point.error > worst.error ? point : worst).number);
+  else $("detail").remove();
+}
+
+function say(name, { busy, problem }, state, text) {
+  const message = $(`${name}-message`);
+  message.dataset.state = problem ? "error" : busy ? "" : state;
+  message.textContent = problem || (busy ? "讀取中…" : text);
+}
+
+// ---- Choosing files, points and zoom ----
+
+const files = { registration: { read: readRegistration, turn: 0 }, plan: { read: readPlan, turn: 0 } };
+const result = $("result");
+let shown = null; // what is on the page now: the registration, its verified plan or null, and the selected point
+
+async function load(name, file) {
+  const slot = files[name], turn = ++slot.turn;
+  if (slot.value?.src) URL.revokeObjectURL(slot.value.src);
+  Object.assign(slot, { value: null, problem: "", busy: Boolean(file) });
+  draw();
+  if (!file) return;
+  let value = null, problem = "";
+  try { value = await slot.read(file); } catch (error) { problem = error instanceof Problem ? error.message : "無法讀取這個檔案。"; }
+  if (turn !== slot.turn) return; // a later choice has replaced this one
+  Object.assign(slot, { value, problem, busy: false });
+  draw();
+}
+
+function select(number) {
+  const { registration, plan } = shown, point = registration.points[number - 1];
+  if (point === shown.point) return;
+  shown.point = point;
+  $("detail").dataset.role = point.role;
+  $("detail").replaceChildren(...describe(point, registration, plan));
+  for (const node of result.querySelectorAll("[data-point]")) {
+    const on = Number(node.dataset.point) === number;
+    node.classList.toggle("on", on);
+    if (node.matches("button")) node.setAttribute("aria-pressed", on);
+    if (node.matches("tr")) node.querySelector("input").checked = on;
+  }
+  if (plan && !inWindow(point.pixel)) centre(point.pixel);
+}
+
+// Scroll positions of the zoomed plan. `stage` is the plan itself inside the scrolling viewport.
+const stage = () => $("viewport").querySelector(".view");
+const place = ([x, y]) => [stage().offsetLeft + x / shown.plan.width * stage().offsetWidth, stage().offsetTop + y / shown.plan.height * stage().offsetHeight];
+function inWindow(pixel) {
+  const { scrollLeft, scrollTop, clientWidth, clientHeight } = $("viewport"), [x, y] = place(pixel);
+  return x >= scrollLeft && x <= scrollLeft + clientWidth && y >= scrollTop && y <= scrollTop + clientHeight;
+}
+function centre(pixel) {
+  const viewport = $("viewport"), [x, y] = place(pixel);
+  viewport.scrollLeft = x - viewport.clientWidth / 2;
+  viewport.scrollTop = y - viewport.clientHeight / 2;
+}
+function magnify(zoom) {
+  const viewport = $("viewport"), { point, plan } = shown;
+  // Zoom on the selected point while it is in the window, otherwise on the middle of the window.
+  const keep = point && inWindow(point.pixel) ? point.pixel : [
+    (viewport.scrollLeft + viewport.clientWidth / 2 - stage().offsetLeft) / stage().offsetWidth * plan.width,
+    (viewport.scrollTop + viewport.clientHeight / 2 - stage().offsetTop) / stage().offsetHeight * plan.height];
+  viewport.firstElementChild.style.setProperty("--zoom", zoom);
+  centre(keep);
+}
+
+for (const name in files) {
+  const input = $(`${name}-file`);
+  // Without this reset the browser reports no change when floor-register has rewritten the file at the same path.
+  input.addEventListener("click", () => { input.value = ""; load(name); });
+  input.addEventListener("change", () => load(name, input.files[0]));
+}
+addEventListener("dragover", (event) => event.preventDefault());
+addEventListener("drop", (event) => {
+  event.preventDefault();
+  for (const file of event.dataTransfer.files) {
+    const input = $(/\.json$/i.test(file.name) ? "registration-file" : "plan-file"), chosen = new DataTransfer();
+    chosen.items.add(file);
+    input.files = chosen.files;
+    input.dispatchEvent(new Event("change"));
+  }
+});
+
+function pick({ target }) {
+  const node = target.closest("[data-point]");
+  if (!node) return;
+  if (node.matches("tr")) node.querySelector("input").focus({ preventScroll: true }); // arrow keys go on from here
+  select(Number(node.dataset.point));
+}
+result.addEventListener("click", pick);
+result.addEventListener("change", pick);
+result.addEventListener("input", ({ target }) => { if (target.id === "zoom") magnify(target.value); });
+draw();
+</script>
+</body>
+</html>
