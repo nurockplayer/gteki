@@ -47,14 +47,16 @@ describe("station geometry lifetime", () => {
     // #789 (2026-11-04 JST): geometry remeasured after repairing the node display heights.
     // J7 pitched shaft ceilings default-on (2026-11-13 JST): +12 pitched roof meshes.
     // 2026-12-17 JST: both trains share the shell, cabin, trim and skirt. Door leaves stay independent.
-    expect(result.live).toBe(124); // #221: +3 render-only room floors (B1, B3, B6); vertical pass: +2 (risers, truss); #744: -24 coverage-portal quads, -6 level-B6 batches
+    // #2329: +1 platform-shaft-walls, the shaft walls split off the B6 platform wall mesh.
+    expect(result.live).toBe(125); // #221: +3 render-only room floors (B1, B3, B6); vertical pass: +2 (risers, truss); #744: -24 coverage-portal quads, -6 level-B6 batches
     // #645 step 2c: lift-door clearances split two restricted boundaries (+5,184 B); the shaft-geometry
     // cut of the join:/return: pieces inside a stop square then removes 44,592 B.
     // B2 lift clearance (2026-12-16 JST): +28,840 B across the same 128 live geometries.
     // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column: +4,226 B (17,458,086 -> 17,462,312).
     // Real door/window apertures, cabin and leaf attributes add 334,944 B across the two trains.
     // The two B6 sightlines retire 51 pieces of doubled cladding (-204 triangles).
-    expect(result.bytes).toBe(17782976);
+    // #2329: the shell side panels gain edges where their stripe bends, and the shaft walls their own mesh (+31,080 B).
+    expect(result.bytes).toBe(17814056);
     // #49 retains two clipped render-only shell batches: +217,498 B and +5,055 triangles
     // after #316 stopped letting surfaces below the runs suppress the shell.
     // #789 updates the expected buffers for the repaired display heights; the
@@ -71,7 +73,7 @@ describe("station geometry lifetime", () => {
     // 2026-12-16 JST: gate-cabinet.ts replaces four rows of simple boxes: +117,600 B (17,311,646 -> 17,429,246),
     // independently measured +1,680 triangles across both tiers. tachi-run: retired 66679, retained 0, live 128.
     // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column. tachi-run: retired 66744, retained 0, live 128 (previous hash e8fb584a…).
-    expect(result.geometryHash).toBe("2f5d4a56ad1f34b73facfdc0021a27e78857e6b7779069755a05f4cfb0f0bb75");
+    expect(result.geometryHash).toBe("cbcbc058473327023911651e85118bc903a16832a5d80f03c44343bf3ce94a7f");
   }, 60_000);
 
   // #968: no closure defined inside assembleScene is reachable from the returned scene, so its scope (the
