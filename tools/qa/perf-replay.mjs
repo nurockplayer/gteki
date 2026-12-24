@@ -223,7 +223,9 @@ async function segment(run, name, from, to, heapBytes, chosen = false) {
   const cut = await run.page.evaluate(([a, b]) => window.__replay.cut(a, b), [from, to]);
   const times = cut.frames.map((f) => f[0]);
   if (times.length < 2) throw new Error(`${name}: the browser drew no frames`);
-  const metrics = metricsOf({ times: chosen ? [from, ...times] : times, calls: cut.frames.map((f) => f[1]), triangles: cut.frames.map((f) => f[2]), longTasks: cut.longTasks, heapBytes });
+  // Most frames of a station change show a loading page, so its draw counters are those of the frame the visitor moves in.
+  const drawn = chosen ? cut.frames.slice(-1) : cut.frames;
+  const metrics = metricsOf({ times: chosen ? [from, ...times] : times, calls: drawn.map((f) => f[1]), triangles: drawn.map((f) => f[2]), longTasks: cut.longTasks, heapBytes });
   return { name, ms: round(to - from), metrics, raw: rounded(cut, from) };
 }
 
@@ -231,7 +233,10 @@ const now = (run) => run.page.evaluate(() => window.__replay.now());
 const walker = (run) => run.page.evaluate(() => window.__replay.walker());
 const heap = (run) => run.cdp.send("Runtime.getHeapUsage").then((h) => h.usedSize, () => null);
 const until = (run, what, check, arg, timeout = run.size.stepMs) => run.page.waitForFunction(check, arg, { timeout, polling: 50 }).catch((e) => { throw new Error(e.name === "TimeoutError" ? `${what}: not within ${timeout / 1000} s` : e.message); });
-const walked = (run, from, metres) => until(run, `the walker gets ${metres} m away`, ([p, m]) => window.__replay.walked(p, m), [from, metres]);
+const walked = (run, from, metres) => until(run, `the walker gets ${metres} m away`, ([p, m]) => window.__replay.walked(p, m), [from, metres]).catch(async (e) => {
+  const at = await walker(run);
+  throw new Error(`${e.message}; it got ${Math.hypot(at[0] - from[0], at[1] - from[1]).toFixed(2)} m`);
+});
 const landing = (run, key) => until(run, `the ${key} landing opens`, (k) => {
   const card = document.querySelector(`.cold-open[data-station="${k}"]`);
   return card && !card.hidden && window.__gteki?.phase?.() === "ready";
@@ -324,7 +329,7 @@ function wayDifference(first, path) {
 
 /** A new browser for every run, so no run finds the caches of another one. */
 const replay = (base, scenario, device, trial) => withBrowser(trial, async (browser) => {
-  const { context, page, inflight } = await openPage(browser, { ...device, deviceScaleFactor: trial ? 1 : 2 }, trial);
+  const { context, page, inflight } = await openPage(browser, { ...device, deviceScaleFactor: trial ? 0.25 : 2 }, trial);
   await page.addInitScript(recorder);
   const cdp = await context.newCDPSession(page), cpuThrottle = CPU_THROTTLE[device.name] ?? 1, load = os.loadavg()[0];
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle });

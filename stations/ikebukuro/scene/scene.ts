@@ -1274,12 +1274,17 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const root = new THREE.Group();
   root.name = "ikebukuro";
   // These flights have surveyed stair meshes. Omit the overlapping display stairs, lights and short rails.
-  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25"];
+  // The short flights inside the station (stair025 to the Central gates, stair016 on the way to Exit 35, stair001, stair002
+  // and stair024) are surveyed whole and open: walls or treads hold both sides and no slab lies over them. A well along the
+  // graph line only cut the floor at their foot and head and railed the steps (#2351, #2364).
+  const openStairs = ["n_top__n_low", "e_hall_stair_top__e_hall_stair_foot", "s41_stair_foot__s41_stair_top", "s38_j__s41_j", "sp_e__s38_w"];
+  root.userData.modelledOpenStairEdges = openStairs;
+  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25", ...openStairs];
   // At 35 the straight support rose above stair017, its landing and stair051. Use the measured treads
   // and side barriers at 35 and 39. Exit 18 keeps its generated support and walls, but its graph enters stair070 and stair071
   // by a one-riser leg, so that support stood up to a riser above the surveyed landings: there, on straight-down rays, the
   // surveyed treads and landings under it carry the walker (raycast.ts preferAuthoredGround).
-  root.userData.modelledStairCollisionEdges = ["s39_f__x39", "e_low__x35"];
+  root.userData.modelledStairCollisionEdges = ["s39_f__x39", "e_low__x35", ...openStairs];
   root.userData.modelledStairTreadEdges = ["w_n__x18"];
   root.userData.modelledStairwellSlabEdges = ["e_low__x35", "s39_f__x39"];
   // The surveyed x18 stair walls and coping follow the real opening. Its offset graph well still stops
@@ -1293,10 +1298,6 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     // The transverse slab ends at these joints run across the walking line
     // when the camera bands are merged into the solid shell.
     root.userData.stairwellCameraSeams = ["e_27j__x27", "ne_j__x26", "n_e__ne_j"];
-    // The joined rail replaces the exposed trim at the short east hall bend in the preview.
-    const bend = "e_hall_stair_top__e_hall_stair_foot";
-    root.userData.stairwellProbeOnlyBandEdges.push(bend);
-    root.userData.joinedStairRailEdge = bend;
   }
   root.userData.stairwellProbeOnlyRailEdges = ["ne_k__x32", "ne_j__x25"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];

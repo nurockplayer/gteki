@@ -5,7 +5,7 @@ import { walkProximity, walkSegments, type ApproachSegment } from "./rail/approa
 
 type Position = [number, number, number];
 type IkebukuroRailLane = RailLane & {
-  serviceNames?: Record<string, RailLane["line"]>;
+  serviceNames?: Record<string, RailLane["line"] & { stationCode?: string }>;
   platforms: (RailLane["platforms"][number] & { arrival?: [number, number] })[];
   connectors: (RailLane["connectors"][number] & { paid?: boolean; deferredScene?: boolean })[];
 };
@@ -78,14 +78,15 @@ export function railBundle(bundle: StationBundle): StationBundle {
       const floor = floors.get(platform.level)!;
       const [x, y] = platform.arrival ?? [(ax + bx) / 2, (ay + by) / 2];
       const node = place(platform.id, floor.id, [x, y, floor.renderElevationM], "platform", platform.source);
-      const line = serviceNames?.[platform.services[0]!] ?? lane.line;
+      const service = serviceNames?.[platform.services[0]!];
+      const line = service ?? lane.line;
       const names: Poi["names"] = platform.number === null
         ? [{ lang: "ja", text: `${line.ja} ホーム` }, { lang: "en", text: `${line.en} platform` }]
         : [{ lang: "ja", text: `${line.ja} ${platform.number}番線` }, { lang: "en", text: `${line.en} platform ${platform.number}` }];
       const previous = pois.get(platform.id);
       pois.set(platform.id, {
         id: platform.id, category: "platform", names,
-        aliases: [...new Set([lane.lineCode, ...platform.services])].map(text => ({ lang: "en", text })),
+        aliases: [...new Set([lane.lineCode, ...platform.services, ...(service?.stationCode ? [service.stationCode] : [])])].map(text => ({ lang: "en", text })),
         ...previous, floorId: floor.id, displayPosition: node.position, connectorNodeIds: [node.id], paid: true,
         evidence: evidence(platform.source),
         ...(lane.status === "representative" ? { notes: [

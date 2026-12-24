@@ -209,12 +209,17 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .hud-instruction { flex: 1 1 auto; min-width: 0; padding: 10px 18px; border-radius: 12px; background: var(--glass-strong); border: 1px solid rgba(186, 244, 104, 0.4); font-size: 18px; font-weight: 700; box-shadow: 0 0 30px rgba(186, 244, 104, 0.2); }
 .guide-provisional-note { order: 3; flex: 1 0 100%; margin: 0; padding: 5px 8px; border-radius: 10px; background: var(--glass-strong); font-size: 12px; }
 .hud-row { display: flex; gap: 6px; padding: 6px; border-radius: 12px; background: var(--glass); backdrop-filter: blur(12px); }
+/* Sized here like the rest of the HUD: without it the buttons grow with the browser's default font size (#2365). */
+.hud-row > button { font-size: 16px; }
 /* Guide playback controls: ‹ pause › speed end. Previous/next are compact icon buttons; the group never wraps. */
 .hud-guide { display: flex; flex-wrap: nowrap; gap: 6px; flex: none; }
 .hud-guide .guide-step { min-width: 36px; padding: 8px 0; font-size: 20px; line-height: 1; font-weight: 700; }
 .hud-guide .guide-step:disabled { opacity: 0.35; cursor: default; }
 .hud-guide .guide-step:disabled:active { transform: none; }
-.app[data-mode="walk"] .sheet, .app[data-mode="guide"] .sheet { opacity: 0.0; pointer-events: none; }
+/* The route sheet stays off a walk that has started. In the walk view it comes and goes with the search panel, so a
+   route chosen there can be started (#2365); starting the guide, "Walk freely" or moving the cat folds both away. */
+.app[data-mode="walk"]:not([data-panel="open"]) .sheet, .app[data-mode="guide"] .sheet { opacity: 0.0; pointer-events: none; }
+.app[data-mode="walk"][data-panel="open"]:has(.sheet.open) .cat-verbs { display: none; }
 .app[data-mode="walk"] .hud, .app[data-mode="guide"] .hud { left: auto; right: 16px; transform: none; justify-items: end; }
 
 .hint { position: absolute; z-index: 2; right: 16px; top: calc(60px + env(safe-area-inset-top)); font-size: 11px; color: var(--muted); padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); display: none; }
@@ -336,6 +341,10 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .toast { position: absolute; z-index: 9; left: 50%; top: calc(70px + env(safe-area-inset-top)); transform: translateX(-50%) translateY(-8px); padding: 8px 14px; border-radius: 10px; background: var(--glass-strong); opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; font-size: 13px; }
 .app:has(.hud-line) .toast { top: auto; bottom: var(--hud-clear, 0px); }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+/* A popover, so it also shows above an open dialog; same band as the toast it replaces. */
+.stale-build { position: fixed; inset: calc(70px + env(safe-area-inset-top)) 0 auto; margin: 0 auto; width: max-content; max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--glass-strong); color: var(--text); box-shadow: var(--shadow); font-size: 14px; text-wrap: balance; }
+.stale-build button { min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; cursor: pointer; }
+.stale-build .stale-build-reload { flex: none; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .coverage { max-width: min(560px, calc(100vw - 32px)); max-height: 80vh; border-radius: var(--radius); border: 1px solid var(--line); background: var(--glass-strong); color: var(--text); padding: 18px 20px; }
 .coverage::backdrop { background: rgba(0, 0, 0, 0.5); }
 .coverage .close { position: absolute; right: 10px; top: 10px; }
@@ -376,28 +385,28 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .results { position: static; grid-column: 1 / -1; margin-left: 60px; }
   .sheet { left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + var(--credit-extra)); width: auto; border-radius: var(--radius) var(--radius) 0 0; max-height: 38vh; }
   .app:not(.has-credit) .sheet { bottom: 0; padding-bottom: env(safe-area-inset-bottom); }
-  /* Planner open over a route sheet (overview): the planner, the Levels entry row hung under it (40px target + 8px
-     gaps) and the sheet share the height. The sheet starts below the measured planner bottom and the entry row, and
+  /* Planner open over a route sheet (overview, and the walk view before the walk starts): the planner, the Levels
+     entry row hung under it (40px target + 8px gaps) and the sheet share the height. The sheet starts below the measured planner bottom and the entry row, and
      keeps a minimum scrollable slice; the planner yields (it scrolls) when the sheet's slice would be smaller. */
-  .app[data-mode="overview"][data-panel="open"]:has(.sheet.open) {
+  .app:is([data-mode="overview"], [data-mode="walk"])[data-panel="open"]:has(.sheet.open) {
     --sheet-min: 112px;
     --entry-row: 56px;
     --sheet-foot: calc(env(safe-area-inset-bottom) + var(--credit-extra));
   }
-  .app[data-mode="overview"][data-panel="open"] .sheet.open {
+  .app:is([data-mode="overview"], [data-mode="walk"])[data-panel="open"] .sheet.open {
     max-height: max(var(--sheet-min), min(38vh, calc(100% - var(--panel-bottom, 40vh) - var(--entry-row) - var(--sheet-foot))));
   }
-  .app[data-mode="overview"][data-panel="open"]:has(.sheet.open) .panel:not(:has(.results[role="listbox"])) {
+  .app:is([data-mode="overview"], [data-mode="walk"])[data-panel="open"]:has(.sheet.open) .panel:not(:has(.results[role="listbox"])) {
     max-height: max(120px, min(40vh, calc(100% - var(--topbar-bottom, 58px) - 8px - var(--entry-row) - var(--sheet-min) - var(--sheet-foot))));
   }
   /* Same budget while the search results listbox is open: the 50dvh cap yields so the Levels entry row keeps its full
      40px target above the sheet (the planner and its listbox scroll inside the smaller panel). */
-  .app[data-mode="overview"][data-panel="open"]:has(.sheet.open) .panel:has(.results[role="listbox"]) {
+  .app:is([data-mode="overview"], [data-mode="walk"])[data-panel="open"]:has(.sheet.open) .panel:has(.results[role="listbox"]) {
     max-height: max(120px, min(50dvh, calc(100% - var(--topbar-bottom, 58px) - 8px - var(--entry-row) - var(--sheet-min) - var(--sheet-foot))));
   }
   /* The greybox badge would sit over the route sheet's warnings: it moves into the entry strip under the planner, at
      the left beside the Levels entry (right), still visible and not hidden. */
-  .app[data-mode="overview"][data-panel="open"]:has(.sheet.open) .greybox-legend:not([hidden]) {
+  .app:is([data-mode="overview"], [data-mode="walk"])[data-panel="open"]:has(.sheet.open) .greybox-legend:not([hidden]) {
     top: calc(var(--panel-bottom, 300px) + 8px); bottom: auto; left: max(16px, env(safe-area-inset-left)); right: auto;
     max-width: calc(100% - 16px - 12px - 40px - 8px - 16px); white-space: normal; line-height: 1.25;
   }
@@ -413,6 +422,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
   }
   .app[data-mode="walk"] .hud, .app[data-mode="guide"] .hud { right: 16px; left: 16px; bottom: calc(10px + env(safe-area-inset-bottom) + var(--credit-extra)); justify-items: stretch; gap: 3px; }
   .app[data-mode="walk"] .greybox-legend, .app[data-mode="guide"] .greybox-legend { bottom: max(var(--hud-clear, 0px), calc(10px + env(safe-area-inset-bottom) + var(--credit-extra) + var(--hud-height, 0px) + 4px)); }
+  /* The walk buttons share the sheet's band and would cover its actions: they return when the panel folds. */
+  .app[data-mode="walk"][data-panel="open"]:has(.sheet.open) .hud { display: none; }
   .hud-row { flex-wrap: wrap; justify-content: center; }
   /* 375 px: the group gets the row's full width (343 - 12 padding) and its five buttons fit on one line; smaller screens squeeze the text buttons rather than wrap. */
   .hud-guide { flex: 1 1 100%; min-width: 0; gap: 4px; justify-content: center; }
@@ -1112,7 +1123,7 @@ button.ghost:hover { background: #ffffff1c; }
    planner's column: the planner yields height and scrolls (not while its suggestion list is open) so the sheet below it
    gets a 150 px slice that starts under the planner, not behind it. */
 @media (min-width: 721px) and (max-height: 480px) {
-  .app[data-mode="overview"][data-panel="open"]:has(.sheet.open > .card.route) .panel:not(:has(.results[role="listbox"])) {
+  .app:is([data-mode="overview"], [data-mode="walk"])[data-panel="open"]:has(.sheet.open > .card.route) .panel:not(:has(.results[role="listbox"])) {
     max-height: max(120px, calc(100% - var(--topbar-bottom, 58px) - 10px - 150px - 16px - env(safe-area-inset-bottom) - var(--credit-extra)));
     overflow-y: auto;
   }
