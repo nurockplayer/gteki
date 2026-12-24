@@ -66,7 +66,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '24.24.0'
           cache: pnpm
           cache-dependency-path: |
             pnpm-lock.yaml
@@ -228,7 +228,7 @@ jobs:
       - if: env.RUN_STATION == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '24.24.0'
           cache: pnpm
           cache-dependency-path: |
             pnpm-lock.yaml
@@ -338,7 +338,7 @@ jobs:
       - if: env.RUN_STATION == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '24.24.0'
           cache: pnpm
           cache-dependency-path: |
             pnpm-lock.yaml
@@ -410,7 +410,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '24.24.0'
           cache: pnpm
           cache-dependency-path: |
             pnpm-lock.yaml
