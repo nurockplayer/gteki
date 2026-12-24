@@ -154,7 +154,7 @@ function recorder() {
     chosen: () => Number(sessionStorage.getItem("perf-replay.chosen")),
     walker: () => { const { x, y } = window.__gteki.avatar(); return [x, y]; },
     walked: ([x, y], metres) => { const at = window.__gteki.avatar(); return Math.hypot(at.x - x, at.y - y) >= metres; },
-    /** The first frame after `from` that shows the walker away from where it stood. */
+    /** The first frame that begins after one with the walker away from where it stood was drawn; null before that. */
     movedAt([x, y], from) {
       for (let i = 0; i < used; i++) if (rows[i * WIDTH] > from && Math.hypot(rows[i * WIDTH + 3] - x, rows[i * WIDTH + 4] - y) > 0.05) return rows[i * WIDTH];
       return null;
@@ -290,7 +290,7 @@ async function changeStation(run, control, key, visit) {
   }
   const stood = await walker(run), pressed = await now(run);
   await hand.walk(true);
-  try { await walked(run, stood, 0.06); } finally { await hand.walk(false); }
+  try { await until(run, "the walker moves", ([p, t]) => window.__replay.movedAt(p, t) !== null, [stood, pressed]); } finally { await hand.walk(false); }
   const { chosen, moved, app } = await page.evaluate(([p, t]) => ({
     chosen: window.__replay.chosen(), moved: window.__replay.movedAt(p, t), app: window.__gteki.sceneInfo().loadTimings ?? {},
   }), [stood, pressed]);
