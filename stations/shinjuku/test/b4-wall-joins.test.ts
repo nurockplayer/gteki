@@ -40,7 +40,9 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => { undress?.(); scene?.dispose(); });
 
-type Hit = { at: THREE.Vector3; mesh: THREE.Mesh; level: string; h: number; distance: number };
+type Hit = { at: THREE.Vector3; mesh: THREE.Mesh; level: string; h: number; distance: number; along: number; gradient: number };
+/** Station along the B4–B7 bank (e:ac906cd95e89401b9b11858e02f20895), metres. */
+const alongBank = (x: number, y: number) => 0.277 * x - 0.961 * y;
 /** First wall surface along an ENU ray; h is the height above the walking datum, as the wall shader reads it. */
 function cast(eye: number[], to: number[]): Hit | undefined {
   const origin = new THREE.Vector3(eye[0], eye[2], -eye[1]!);
@@ -49,8 +51,12 @@ function cast(eye: number[], to: number[]): Hit | undefined {
   for (const mesh of meshes) raycastObject(mesh, ray, list);
   const hit = list.sort((a, b) => a.distance - b.distance)[0];
   if (!hit) return;
-  const mesh = hit.object as THREE.Mesh;
-  return { at: new THREE.Vector3(hit.point.x, -hit.point.z, hit.point.y), mesh, level: mesh.parent!.name, h: hit.uv!.y * 3.2, distance: hit.distance };
+  const mesh = hit.object as THREE.Mesh, { position, uv } = mesh.geometry.attributes;
+  // The datum's rise per metre along the bank, from the face that was hit.
+  const [low, , high] = [hit.face!.a, hit.face!.b, hit.face!.c]
+    .map((i) => ({ s: alongBank(position!.getX(i), -position!.getZ(i)), datum: position!.getY(i) - uv!.getY(i) * 3.2 })).sort((m, n) => m.s - n.s);
+  const gradient = high!.s - low!.s > 0.01 ? (high!.datum - low!.datum) / (high!.s - low!.s) : 0;
+  return { along: alongBank(hit.point.x, -hit.point.z), gradient, at: new THREE.Vector3(hit.point.x, -hit.point.z, hit.point.y), mesh, level: mesh.parent!.name, h: hit.uv!.y * 3.2, distance: hit.distance };
 }
 function shaderOf(mesh: THREE.Mesh) {
   const material = [mesh.material].flat()[0] as THREE.Material;
@@ -69,7 +75,8 @@ function bandsOf(mesh: THREE.Mesh): number[][] {
     .map((s) => /smoothstep\(([\d.]+), [\d.]+, astraY\)\*\(1\.-smoothstep\(([\d.]+),/.exec(s)!.slice(1, 3).map(Number));
   return own.length ? own : [PAINTED];
 }
-const bandTops = (hit: Hit) => bandsOf(hit.mesh).map(([, top]) => hit.at.z - hit.h + top!);
+/** World heights of the band tops at a station along the bank. */
+const bandTops = (hit: Hit, station: number) => bandsOf(hit.mesh).map(([, top]) => hit.at.z - hit.h + (station - hit.along) * hit.gradient + top!);
 
 it("closes the B4 corner from ceiling to floor", () => {
   // Default walk, n:453ea111, 6 m: the concourse edge turns at this plan corner.
@@ -84,27 +91,35 @@ it("closes the B4 corner from ceiling to floor", () => {
   expect(open).toEqual([]);
 });
 
-it("carries the bands across every join of the B4 escalator enclosure", () => {
-  // Default walk, n:c2d39002, 15 m: a level fan over the whole enclosure and the wall beside it.
+/** Default walk, n:c2d39002, 15 m: a level fan over the whole enclosure and the wall beside it. */
+function enclosureFan(): Hit[] {
   const eye = [-51, 156.9, -21.9];
   const fan: Hit[] = [];
   for (let y = 147.5; y <= 155; y += 0.005) {
     const hit = cast(eye, [-30, y, eye[2]!]);
     if (hit) fan.push(hit);
   }
+  return fan;
+}
+
+it("carries the bands across every join of the B4 escalator enclosure", () => {
+  const fan = enclosureFan();
   const joins = fan.slice(1).flatMap((b, i) => {
     const a = fan[i]!;
     return a.mesh !== b.mesh && a.at.distanceTo(b.at) < 0.7 ? [{ a, b }] : [];
   });
-  console.info("joins", joins.map(({ a, b }) => [a, b].map((x) => `${x.level}/${x.mesh.name} ${x.at.toArray().map((v) => v.toFixed(2))} tops ${bandTops(x).map((t) => t.toFixed(3))}`).join(" | ")));
   expect(joins.length).toBeGreaterThan(1);
   for (const { a, b } of joins) {
-    const tops = [bandTops(a), bandTops(b)];
+    // The shell stands 0.3 m proud of the shaft wall, so one level ray meets them at two stations of a pitched line.
+    const station = (a.along + b.along) / 2, tops = [bandTops(a, station), bandTops(b, station)];
     expect(tops[0]!.length, JSON.stringify(tops)).toBe(tops[1]!.length);
     tops[0]!.forEach((top, i) => expect(Math.abs(top - tops[1]![i]!), JSON.stringify(tops)).toBeLessThanOrEqual(0.01));
   }
-  // The blank strip beside it: the bank's own lighting volume must not repaint a concourse wall.
-  const repainted = fan.filter((hit) => {
+});
+
+it("keeps the bank's own finish off the concourse wall beside the enclosure", () => {
+  // The blank strip is the wall shader's: the bank's lighting volume repainted a slice of the level-B3 wall.
+  const repainted = enclosureFan().filter((hit) => {
     if (hit.level !== "level-B3") return false;
     const { uniforms: u, fragmentShader } = shaderOf(hit.mesh);
     const margin = Number(/metres\.y > s2Bounds\.y - ([\d.]+)/.exec(fragmentShader)![1]);
@@ -137,11 +152,16 @@ it("keeps one stripe line through the B4–B7 shaft where the platform finish st
       const { uniforms, fragmentShader } = shaderOf(hit.mesh);
       const blocks = fragmentShader.split("vec2 walls = texture2D(s2Lightmap");
       const source = deck ? blocks[0]! : blocks[1]!;
-      const stripe = /float stripe = ([^;]+);/.exec(fragmentShader)![1]!, coverage = [...source.matchAll(/stripeCoverage = ([^;]+);/g)].at(deck ? -1 : 0)![1]!;
+      const lines = [...blocks[0]!.matchAll(/float stripe = ([^;]+);/g)];
+      const stripe = lines.at(deck ? -1 : 0)![1]!, coverage = [...source.matchAll(/stripeCoverage = ([^;]+);/g)].at(deck ? -1 : 0)![1]!;
       const magenta = bandsOf(hit.mesh).some(([lo, hi]) => hit.h > lo! && hit.h < hi!);
-      const scope = { smoothstep: step, aa: 0.005, h: hit.h, deckHeight: z - uniforms.platformHeight!.value.x, light: { b: 0 }, fade: 1,
+      const scope = { smoothstep: step, aa: 0.005, lineEdge: 0.005, h: hit.h, deckHeight: z - uniforms.platformHeight!.value.x, light: { b: 0 }, fade: 1,
         finish: magenta ? { r: 0.7, g: 0.1 } : { r: 0.8, g: 0.75 } } as Record<string, unknown>;
       const run = (expression: string) => new Function(...Object.keys(scope), `return ${expression}`)(...Object.values(scope)) as number;
+      const box = uniforms.s2Bounds!.value, axis = uniforms.s2Axis!.value, o = uniforms.s2Origin!.value;
+      const dx = hit.at.x - o.x, dy = hit.at.y - o.y, along = dx * axis.x + dy * axis.y - box.x, side = dy * axis.x - dx * axis.y - box.y;
+      scope.onBank = along > 0 && along < box.z && side > -0.12 && side < box.w + 0.12;
+      scope.lineHeight = run(/float lineHeight = ([^;]+);/.exec(fragmentShader)?.[1] ?? "deckHeight");
       scope.stripe = run(stripe);
       if (run(coverage) > 0.5) drawn.push(hit.h);
     }

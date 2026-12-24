@@ -376,7 +376,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
           float seam = 0., reveal = 1., sheen = 0.;
           ${surface === "wall" ? `
             float h = vInteriorJoint.y * 3.2;
-            // The magenta line sits over the wall's own walking datum, on the level and down a flight alike.
+            // The bank's magenta line sits over the wall's own walking datum, down the flight and at its mouths alike.
             float lineEdge = max(fwidth(h), .005);
             float stripe = smoothstep(2.26-lineEdge, 2.26+lineEdge, h) - smoothstep(2.35-lineEdge, 2.35+lineEdge, h);
             float panel = jointLine(vInteriorJoint.x * 2., .003);
@@ -412,6 +412,15 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               vec3 finish = diffuseColor.rgb;
               ${surface === "wall" ? `
                 float aa = max(fwidth(deckHeight), .005);
+                ${pilot ? `
+                  // The bank's walls come down into the platform: their line and foot keep following the flight.
+                  // Other walls keep the deck's level line (stair shafts carry a lower datum).
+                  vec2 bankOffset = vec2(vInteriorPoint.x, -vInteriorPoint.z) - s2Origin.xy;
+                  vec2 bank = vec2(dot(bankOffset, s2Axis), dot(bankOffset, vec2(-s2Axis.y, s2Axis.x))) - s2Bounds.xy;
+                  bool onBank = bank.x > 0. && bank.x < s2Bounds.z && bank.y > -${bankMargin} && bank.y < s2Bounds.w + ${bankMargin};
+                ` : "bool onBank = false;"}
+                float lineHeight = onBank ? h : deckHeight;
+                float stripe = smoothstep(2.26-aa, 2.26+aa, lineHeight) - smoothstep(2.35-aa, 2.35+aa, lineHeight);
                 stripeCoverage = stripe * (1. - light.b);
                 float wash = .375 + .435 * smoothstep(.015, .66, deckHeight / platformHeight.y);
                 vec2 point = vInteriorPoint.xz;
@@ -430,8 +439,8 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
                 float panel = vInteriorJoint.x * (column ? 4. : 2.);
                 vec3 enamel = vec3(.86, .77, .65);
                 finish = ${platformPiers ? `(platformPier
-                  ? enamelPanels(panel, h, enamel, vec2(.15, .156), vec3(.24, .25, .25))
-                  : enamelPanels(panel, h, enamel))` : "enamelPanels(panel, h, enamel)"} * wash * (1. + .25 * light.r);
+                  ? enamelPanels(panel, lineHeight, enamel, vec2(.15, .156), vec3(.24, .25, .25))
+                  : enamelPanels(panel, lineHeight, enamel))` : "enamelPanels(panel, lineHeight, enamel)"} * wash * (1. + .25 * light.r);
                 if (column) {
                   float contact = 1. - smoothstep(0., .09, deckHeight);
                   ${preview ? `

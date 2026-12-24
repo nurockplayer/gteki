@@ -500,10 +500,17 @@ export function escalatorShellGeometry(layout: Layout, bundle: StationBundle, sh
     const wall = escalatorWallSurface(group), { a, b } = group[0]!;
     const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
     const surface = wall?.surface ?? ((p: XY) => a.z + (b.z - a.z) * ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2);
-    // The datum bends at the two collars: give the panel an edge there.
-    const [s0, s1] = (wall?.collars ?? []).map((p) => (p.x - origin.x) * direction.x + (p.y - origin.y) * direction.y).sort((m, n) => m - n);
+    const at = (s: number): XY => ({ x: origin.x + direction.x * s, y: origin.y + direction.y * s });
+    const bends = (wall?.bends ?? []).map((bend) => bend.map((p) => (p.x - origin.x) * direction.x + (p.y - origin.y) * direction.y).sort((m, n) => m - n));
+    const datum = (s: number) => {
+      const bend = bends.find(([from, to]) => s > from! && s < to!);
+      if (!bend) return surface(at(s));
+      const [from, to] = bend as [number, number], z = surface(at(from));
+      return z + (surface(at(to)) - z) * (s - from) / (to - from);
+    };
+    // Give the panel an edge wherever its datum changes gradient.
     const xs = rings.flat().map((p) => p.x), zs = rings.flat().map((p) => p.y);
-    const cuts = [Math.min(...xs) - 1, ...[s0, s1].filter((s) => s !== undefined), Math.max(...xs) + 1];
+    const cuts = [Math.min(...xs) - 1, ...bends.flat().sort((m, n) => m - n), Math.max(...xs) + 1];
     const lo = Math.min(...zs) - 1, hi = Math.max(...zs) + 1;
     const polygon: polygonClipping.Polygon = rings.map((ring) => ring.map((p) => [p.x, p.y]));
     const parts = cuts.slice(1).flatMap((to, i) => to <= cuts[i]! ? [] : polygonClipping.intersection([polygon],
@@ -513,9 +520,9 @@ export function escalatorShellGeometry(layout: Layout, bundle: StationBundle, sh
       const pos = geo.attributes.position!, uv = geo.attributes.uv!;
       for (let i = 0; i < pos.count; i++) {
         const s = pos.getX(i), z = pos.getY(i);
-        const p = { x: origin.x + direction.x * s, y: origin.y + direction.y * s };
+        const p = at(s);
         pos.setXYZ(i, p.x, z, -p.y);
-        uv.setXY(i, s / 2.4, (z - surface(p)) / 3.2);
+        uv.setXY(i, s / 2.4, (z - datum(s)) / 3.2);
       }
       geo.computeVertexNormals();
       return geo;

@@ -419,8 +419,9 @@ const PROBE = 0.18;
 /** Groups underground runs using the shaft enclosure rules. */
 /** Walking datum of a parallel escalator bank's side walls, which their stripe and skirt follow; null for any
  * other shaft. The mouth collars are flat landing finishes: the datum stays level there and is interpolated
- * along the flight between the two inner collar edges (`collars`, on the shaft axis). */
-export function escalatorWallSurface(group: Run[]): { surface: (p: XY) => number; collars: [XY, XY] } | null {
+ * along the flight between the two inner collar edges. The walls are cut in WALL_PIECE pieces, so their drawn
+ * datum rounds each collar edge off across one piece; `bends` holds the ends of those two pieces, on the shaft axis. */
+export function escalatorWallSurface(group: Run[]): { surface: (p: XY) => number; bends: [XY, XY][] } | null {
   const ends = (r: Run) => r.a.z < r.b.z ? [r.a, r.b] as const : [r.b, r.a] as const;
   // Pairwise, undirected axes: a shared plane must accommodate every lane.
   const parallel = group.every((a) => a.mode === "escalator" && group.every((b) => {
@@ -437,12 +438,22 @@ export function escalatorWallSurface(group: Run[]): { surface: (p: XY) => number
   const stripeStart = Math.max(...group.map((r) => along(ends(r)[0]))) + COLLAR_HALF_LENGTH;
   const stripeEnd = Math.min(...group.map((r) => along(ends(r)[1]))) - COLLAR_HALF_LENGTH;
   const at = (s: number): XY => ({ x: lo.x + u.x * s, y: lo.y + u.y * s });
+  const stations = group.flatMap((r) => [r.a, r.b].map(along));
+  const minS = Math.min(...stations) - HULL_OVERHANG, length = Math.max(...stations) + HULL_OVERHANG - minS;
+  const piece = length / Math.ceil(length / WALL_PIECE);
   return { surface: (p) => lo.z + (hi.z - lo.z) * Math.max(0, Math.min(1, (along(p) - stripeStart) / (stripeEnd - stripeStart))),
-    collars: [at(stripeStart), at(stripeEnd)] };
+    bends: [stripeStart, stripeEnd].map((s) => {
+      const i = Math.floor((s - minS) / piece);
+      return [at(minS + i * piece), at(minS + (i + 1) * piece)];
+    }) };
 }
 
 /** Half the length of the flat collar around each shaft mouth. */
 const COLLAR_HALF_LENGTH = 0.85;
+/** How far a shaft hull runs past its outermost mouths. */
+const HULL_OVERHANG = 0.25;
+/** Longest piece a finished wall is cut into. */
+const WALL_PIECE = 0.4;
 
 export function stairShaftGroups(runs: Run[]): Run[][] {
   const shafts: Run[][] = [];
@@ -957,7 +968,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
   // A passage inside the same shaft, parallel to a face, is part of the enclosed
   // volume and must not open a doorway through its own wall.
   const addWall = (lv: LevelLayout, a: XY, b: XY, bottom: (p: XY) => number, top: (p: XY) => number, finish: "shaft" | "fascia", skipExisting = false, cap: (p: XY) => number = () => streetUnderside, inside?: (p: XY) => boolean, surface = bottom) => {
-    const count = Math.max(1, Math.ceil(len(sub(b, a)) / 0.4));
+    const count = Math.max(1, Math.ceil(len(sub(b, a)) / WALL_PIECE));
     const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x), minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
     const wallMinZ = Math.min(bottom(a), bottom(b)), wallMaxZ = Math.min(Math.max(cap(a), cap(b)), Math.max(top(a), top(b)));
     const nearbyPassages = boundedPassages.filter((s) => s.maxX >= minX && s.minX <= maxX && s.maxY >= minY && s.minY <= maxY && s.maxZ > wallMinZ && s.minZ < wallMaxZ);
@@ -1122,7 +1133,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
     const across = (p: XY) => (p.x - lo.x) * n.x + (p.y - lo.y) * n.y;
     const corners = group.flatMap((r) => [r.a, r.b].flatMap((p) => [across(p) - r.width / 2 - wallMargin, across(p) + r.width / 2 + wallMargin]));
     const stations = group.flatMap((r) => [r.a, r.b].map(along));
-    const minS = Math.min(...stations) - 0.25, maxS = Math.max(...stations) + 0.25;
+    const minS = Math.min(...stations) - HULL_OVERHANG, maxS = Math.max(...stations) + HULL_OVERHANG;
     const collarHalfLength = COLLAR_HALF_LENGTH;
     const minN = Math.min(...corners), maxN = Math.max(...corners);
     const at = (s: number, c: number): XY => ({ x: lo.x + u.x * s + n.x * c, y: lo.y + u.y * s + n.y * c });
