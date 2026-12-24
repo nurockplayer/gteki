@@ -1105,6 +1105,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
   // below reads this; no shaft geometry depends on it.
   const voidShaft = new Map<(typeof shaftVoids)[number], { si: number; high: number }>();
   const faceShaft = new Map<Layout["shaftFascias"][number], number>();
+  const wallShaft = new Map<WallSeg, number>();
   const shafts = stairShaftGroups(layout.runs);
   for (const [si, group] of shafts.entries()) {
     const firstVoid = shaftVoids.length, firstFace = shaftEndFaces.length;
@@ -1127,7 +1128,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
     // closure at -0.18 is cut away as a walk void. Such a shaft (and only such a
     // shaft) carries its shell up to its roof, capped at the street floor top.
     const capToRoof = group.some((r) => [r.a, r.b].some((p) => Math.abs(p.z) > 0.1 && streetUnderside - p.z < 2.1));
-    const lv = levelAt(lo.z);
+    const lv = levelAt(lo.z), firstWall = lv.walls.length;
     const u = { x: d.x / Math.sqrt(l2), y: d.y / Math.sqrt(l2) }, n = { x: -u.y, y: u.x };
     const along = (p: XY) => (p.x - lo.x) * u.x + (p.y - lo.y) * u.y;
     const across = (p: XY) => (p.x - lo.x) * n.x + (p.y - lo.y) * n.y;
@@ -1328,6 +1329,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
     const high = Math.max(...group.flatMap((r) => [r.a.z, r.b.z]));
     for (const v of shaftVoids.slice(firstVoid)) voidShaft.set(v, { si, high });
     for (const f of shaftEndFaces.slice(firstFace)) faceShaft.set(f, si);
+    for (const w of lv.walls.slice(firstWall)) wallShaft.set(w, si);
   }
 
   // Preserve the legacy collar cuts in physical caps. The rendered per-flight
@@ -1430,6 +1432,21 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
     }
     return cutShaftWalls([w]);
   };
+  // A flight that leaves a stacked landing runs on over the lower shafts. Their end walls stop at its underside
+  // across the stair and its side walls. Their side walls run along the flight and still divide the two shafts.
+  const stackedFlights = layout.runs.flatMap((r) => {
+    const under = stackedColumns.filter((c) => [r.a, r.b].some((p) => Math.abs(p.z - 0.18 - c.cap) < 0.1 && c.column.some((rings) => pointInRings(p, rings))));
+    if (!under.length) return [];
+    const d = sub(r.b, r.a), l2 = d.x * d.x + d.y * d.y;
+    const tread = (p: XY) => r.a.z + (r.b.z - r.a.z) * ((p.x - r.a.x) * d.x + (p.y - r.a.y) * d.y) / l2;
+    return [{ d, shafts: new Set(under.flatMap((c) => [...c.shafts])),
+      cut: wallVoidCutter([{ rings: [passageRing(r.a, r.b, r.width / 2 + RUN_WALL_OFFSET, 0)], bottom: (p) => tread(p) - 0.18, top: () => streetSurface }]) }];
+  });
+  const cutFlights = (walls: WallSeg[], si: number | undefined): WallSeg[] => si === undefined ? walls
+    : stackedFlights.filter((f) => f.shafts.has(si)).reduce((parts, f) => parts.flatMap((w) => {
+      const e = sub(w.b, w.a);
+      return Math.abs(cross(f.d, e)) > Math.abs(f.d.x * e.x + f.d.y * e.y) ? f.cut([w]) : [w];
+    }), walls);
   // Render-only closures and sheets of a lower shaft get the same treatment inside the landing.
   const shaftOf = (id: string) => {
     const m = /^(?:shaft-(?:roof|invert|collar)|street-transition):(\d+):/.exec(id);
@@ -1477,7 +1494,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
         .map((poly, i) => ({ ...s, spaceId: `${s.spaceId}:shaft${vi}-${i}`, rings: xyRings(poly) })));
     }
     lv.ceilings = ceilings;
-    lv.walls = stackedColumns.length ? lv.walls.flatMap((w) => cutStacked(w)) : cutWallsByVoids(lv.walls, shaftVoids);
+    lv.walls = stackedColumns.length ? lv.walls.flatMap((w) => cutFlights(cutStacked(w), wallShaft.get(w))) : cutWallsByVoids(lv.walls, shaftVoids);
   }
   trimInteriorRoofs(layout);
 
