@@ -338,6 +338,19 @@ it.each(WAYS)('gives no repeated word to a piece of a heading to make more pairs
   }
 });
 
+it.each(WAYS)('lets an earlier line stand for one word of the whole plan, not for another word that touches it: %s', (...way) => {
+  const heading: Print = { text: 'SHOPPING STREET', box: [1160, 196, 930, 38] }, exit: Print = { text: 'EXIT', box: [1293, 231, 40, 10] };
+  const near: Print = { text: 'HOTEL', box: [1250, 200, 70, 30] }, again: Print = { text: 'HOTEL', box: [1250, 203, 70, 34] };
+  for (const tile of [[near, exit], [exit, near]]) {
+    expect(inOrder(joined(tile, [heading, again, exit], way))).toEqual([heading, again, exit]);
+    // The exit does not stand for the shop either where the whole plan misses the exit.
+    expect(inOrder(joined(tile, [heading, again], way))).toEqual([heading, again, exit]);
+  }
+  expect(inOrder(joined([exit], [heading, again, exit], way))).toEqual([heading, again, exit]);
+  // A closer reading still wins over another spelling of the same word, and over that word only.
+  expect(inOrder(joined([again], [{ ...near, text: 'H0TEL' }, exit], way))).toEqual([again, exit]);
+});
+
 const DAMAGED = Buffer.from(BLANK), INTERLACED = Buffer.from(BLANK).fill(1, 28, 29);
 DAMAGED[BLANK.indexOf('IDAT') + 40] ^= 1;
 it.each(Object.entries<[input: Parameters<typeof save>[0], reason: RegExp]>({

@@ -88,16 +88,23 @@ export function joinRegions(regions: Box[], seen: Seen[][]): Line[] {
     // The regions before saw a new line only in part, so what they read there can be a piece of it. Two readings can spell the
     // same letters differently, so the place counts as well as the text.
     const pieceIn = (part: Line, line: Line) => pieceOf(part.box, line.box) || centreIn(part.box, line.box) && fold(line.text).includes(fold(part.text));
-    const longer = read.filter(({ box }) => !at(box).some(line => holds(line.region, box, plan)));
+    /** What the regions before that show this whole place read there. */
+    const heldAt = (box: Box) => at(box).filter(line => holds(line.region, box, plan));
+    const longer = read.filter(({ box }) => !heldAt(box).length);
+    /** Pairs earlier lines with lines of this region at the same place, those that agree most first. */
+    const pairWhere = (fits: (line: Reading, again: Reading) => boolean) => pairUp(read
+      .flatMap(again => heldAt(again.box).filter(line => fits(line, again)).map((line): [Reading, Reading] => [line, again]))
+      .sort(([a, b], [c, d]) => agreement(c.box, d.box) - agreement(a.box, b.box)));
     // A word read again belongs to one earlier reading of it at most, and the closer reading stays. A piece that lies nearer to
     // the row of a new line than to the word is no reading of that word.
-    const twins = pairUp(read.flatMap(again => at(again.box)
-      .filter(line => sameText(line, again) && holds(line.region, again.box, plan) && longer.every(other => !pieceIn(line, other) || nearerTo(again.box, line.box, other.box)))
-      .map((line): [Reading, Reading] => [line, again])).sort(([a, b], [c, d]) => agreement(c.box, d.box) - agreement(a.box, b.box)));
+    const twins = pairWhere((line, again) => sameText(line, again) && longer.every(other => !pieceIn(line, other) || nearerTo(again.box, line.box, other.box)));
+    // Any other earlier line can be another spelling of one word at most, and of none that agrees more with an earlier reading
+    // of its own text.
+    const respelled = pairWhere((line, again) => !sameText(line, again) && !twins.has(line) && !twins.has(again)
+      && !heldAt(again.box).some(other => sameText(other, again) && agreement(other.box, again.box) > agreement(line.box, again.box)));
     for (const line of read) {
-      const there = at(line.box);
-      if (twins.has(line) || there.some(other => !sameText(other, line) && holds(other.region, line.box, plan))) continue;
-      const pieces = there.filter(part => !twins.has(part) && pieceIn(part, line));
+      if (twins.has(line) || respelled.has(line)) continue;
+      const pieces = at(line.box).filter(part => !twins.has(part) && pieceIn(part, line));
       kept = [...kept.filter(other => !pieces.includes(other)), line];
     }
   });
