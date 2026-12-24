@@ -1,0 +1,42 @@
+name: E2E full set start
+
+# A draft PR runs only the golden cameras (tools/ci-scope.mjs). When it becomes ready for review, or a draft gets
+# the full-ci label, this re-runs the head commit's `E2E smoke` run, which then sees the new state and runs the full
+# set. It lives in its own workflow so that no other label can start or cancel an `E2E smoke` run.
+on:
+  pull_request:
+    types: [ready_for_review, labeled]
+
+concurrency:
+  # Other labels get a group of their own, so they never wait for or replace a real start.
+  group: e2e-full-start-${{ (github.event.action == 'ready_for_review' || github.event.label.name == 'full-ci') && github.ref || github.run_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    # A fork's PR already ran the full set as a draft, and its token could not re-run anything.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action == 'ready_for_review' || (github.event.label.name == 'full-ci' && github.event.pull_request.draft))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write  # cancel and re-run
+      statuses: write  # e2e-full
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci-scope.mjs
+          sparse-checkout-cone-mode: false
+      - run: node tools/ci-scope.mjs start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
