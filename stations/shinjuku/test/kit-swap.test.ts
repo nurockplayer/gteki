@@ -100,19 +100,21 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // triangles behind the PSDs recovers 14,280 B. All explorer lists are identical.
 // 2026-12-24 JST: the flights above exit 2's lower shafts cut those shafts' end walls (#2258): geometryDigest (fa70c87e…), bytes (17,815,184),
 // listsDigest (cee81201…) and walls (14,877) below are updated; appearance, nodes, textures, meshes and the other counts are unchanged.
+// 2026-12-25 JST: stair stringers have an outer face too (#1235): geometryDigest, bytes (+44,520: 318 quads) and listsDigest (the nosing
+// camera target is a copy of that mesh); nodesDigest gains the two lists of undrawn well guards. Counts, appearance and textures are unchanged.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "4a5b146b3bc48309a43199f300a2eea5a899eed36a35520c30e8fe48b54865fa",
+    "geometryDigest": "2f7e01b4e051dee5a4b46c35bcf871a3a9d498bfe0442a30f89e781470a9d41a",
     "appearanceDigest": "24d157c3f251fbaceaeb7b02ed4431bd47776c2719770890bb69cfd2c696e4c7",
     // The root records the unpaid lift riding line separately from its stationary cabin centre.
-    "nodesDigest": "92540365a0013fe5dbec1313bb1631967b0e18287262aed9cc490d160a2240d8",
+    "nodesDigest": "42d329980b1221e5b38c7c00b8a633981bfb43dcf04516224dbc775cf8bae278",
     "texturesDigest": "ea5d6078d79a4d1ba1665e5b02f28ab5006394350394b1192899a3903bda2b9d",
     // #2329: +1 platform-shaft-walls; the shell side panels carry the shaft's stripe.
     "meshes": 109,
-    "bytes": 17815324
+    "bytes": 17859844
   },
   "lists": {
-    "listsDigest": "efb075a3d152c3b3c168fe48b87efcf12a344566c3088daac6c2df589e179d5e",
+    "listsDigest": "a4e4dde1dc6969ebf166926c0a28c55cbb89e3b5944be2ec1d9a7bee50bf9924",
     "counts": {
       "walkable": 442,
       "colliders": 2,
