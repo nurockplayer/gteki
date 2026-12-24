@@ -84,12 +84,25 @@ export function dressShinjukuLower(root: THREE.Object3D): () => void {
   const hidden: Array<[number, THREE.Matrix4]> = [];
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const stats: Record<string, unknown> = {};
+  // Shafts: the escalator shell and the shaft walls keep the ivory cladding on the concourse skirt.
+  const shaftWalls = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  const shaftWall = (material: THREE.MeshStandardMaterial) => {
+    let twin = shaftWalls.get(material);
+    if (!twin) {
+      twin = claddingTwin(material, { floorY: "uv", tint: 0xd9d4c6, skirt: 0.3, detail: true, cacheKey: "astra-shaft-wall" }, "astra-shaft-wall");
+      shaftWalls.set(material, twin);
+      owned.push(twin);
+    }
+    return twin;
+  };
 
   for (const level of root.children) {
     const label = /^level-(B[2-9])$/.exec(level.name)?.[1];
     if (!label) continue;
     const platform = label === "B6";
-    const { floors, ceilings, walls } = levelMeshes(level);
+    const { floors, ceilings, walls: levelWalls } = levelMeshes(level);
+    // The platform group's shafts run up to the concourses; the platform's bands stop at its own walls.
+    const walls = levelWalls.filter((mesh) => mesh.name !== "platform-shaft-walls");
     if (!floors.length) continue;
     const box = drawnBox(floors);
     const floorY = box.min.y;
@@ -138,6 +151,7 @@ export function dressShinjukuLower(root: THREE.Object3D): () => void {
       }
       swap(mesh, twin);
     }
+    for (const mesh of levelWalls) if (!walls.includes(mesh)) swap(mesh, shaftWall(mesh.material as THREE.MeshStandardMaterial));
     const blue = platform ? dressE27Piers(walls, floorY) : null;
     if (blue) owned.push(blue);
     if (platform) {
@@ -150,24 +164,14 @@ export function dressShinjukuLower(root: THREE.Object3D): () => void {
   }
   if (strips && hidden.length) strips.instanceMatrix.needsUpdate = true;
 
-  // Shafts: the escalator shell keeps the slate soffit and ivory walls without a level skirt.
-  const shaftWalls = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  // Shafts: the escalator shell keeps the slate soffit.
   const shaftSoffit = soffitMaterial(new THREE.Vector2(1, 0), 0, "astra-shaft-soffit");
   owned.push(shaftSoffit);
   for (const object of root.children) {
     if (!(object instanceof THREE.Mesh) || object.userData.astraSkin === false) continue;
     const name = [object.material].flat()[0]?.name ?? "";
     if (name === "mat.ceiling") swap(object, shaftSoffit);
-    else if (name === "mat.wall") {
-      const material = object.material as THREE.MeshStandardMaterial;
-      let twin = shaftWalls.get(material);
-      if (!twin) {
-        twin = claddingTwin(material, { floorY: "uv", tint: 0xd9d4c6, skirt: 0.3, detail: true, cacheKey: "astra-shaft-wall" }, "astra-shaft-wall");
-        shaftWalls.set(material, twin);
-        owned.push(twin);
-      }
-      swap(object, twin);
-    }
+    else if (name === "mat.wall") swap(object, shaftWall(object.material as THREE.MeshStandardMaterial));
   }
 
   stats.hiddenStrips = hidden.length;

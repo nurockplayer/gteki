@@ -731,6 +731,13 @@ darkSampleDistances	function	apps/web/src/explorer/routeGroundQa.ts
 routeGroundCounts	function	apps/web/src/explorer/routeGroundQa.ts
 sceneMeshNear	function	apps/web/src/explorer/routeGroundQa.ts
 sceneMeshProbe	function	apps/web/src/explorer/routeGroundQa.ts
+InspectorHost	interface	apps/web/src/explorer/sceneInspector.ts
+InspectorSelection	interface	apps/web/src/explorer/sceneInspector.ts
+InspectorView	type	apps/web/src/explorer/sceneInspector.ts
+mountSceneInspector	function	apps/web/src/explorer/sceneInspector.ts
+onStillPress	function	apps/web/src/explorer/sceneInspector.ts
+parseReproduction	function	apps/web/src/explorer/sceneInspector.ts
+reproductionUrl	function	apps/web/src/explorer/sceneInspector.ts
 SceneQuery	class	apps/web/src/explorer/sceneQuery.ts
 seibuBooks	function	apps/web/src/explorer/seibuBooks.ts
 seibuCollege	function	apps/web/src/explorer/seibuCollege.ts
@@ -1240,6 +1247,7 @@ wingCaption	function	apps/web/src/ui/seibuAnnex.ts
 shortStationLabel	function	apps/web/src/ui/shortStationLabel.ts
 SpawnOrigin	type	apps/web/src/ui/spawnHeading.ts
 spawnHeading	function	apps/web/src/ui/spawnHeading.ts
+watchStaleBuild	function	apps/web/src/ui/staleBuild.ts
 Hub	type	apps/web/src/ui/stationCrossing.ts
 crossingHref	function	apps/web/src/ui/stationCrossing.ts
 crossingRequest	function	apps/web/src/ui/stationCrossing.ts
@@ -1511,6 +1519,7 @@ gteki:map:gen	script	package.json
 gteki:measure:gpu-fps	script	package.json
 gteki:plan:build	script	package.json
 gteki:plan:check	script	package.json
+gteki:scan:geometry	script	package.json
 gteki:test	script	package.json
 gteki:test:heavy	script	package.json
 gteki:test:heavy:box	script	package.json
@@ -1562,6 +1571,19 @@ skippedConnectorPath	function	packages/godot/src/fixtures/connector-reference.ts
 unmodelledLiftEdges	function	packages/godot/src/fixtures/connector-reference.ts
 unmodelledVerticalEdges	function	packages/godot/src/fixtures/connector-reference.ts
 withinGreyboxBudget	function	packages/godot/src/fixtures/connector-reference.ts
+COPLANAR_GAP_M	const	packages/godot/src/geometry-defects.ts
+CoplanarRow	interface	packages/godot/src/geometry-defects.ts
+DetachedRow	interface	packages/godot/src/geometry-defects.ts
+Exclusion	interface	packages/godot/src/geometry-defects.ts
+LAYER_GAP_M	const	packages/godot/src/geometry-defects.ts
+MIN_OVERLAP_M2	const	packages/godot/src/geometry-defects.ts
+MeshRef	interface	packages/godot/src/geometry-defects.ts
+SOLID_THICKNESS_M	const	packages/godot/src/geometry-defects.ts
+STRUCTURE_SPAN_M	const	packages/godot/src/geometry-defects.ts
+ScanResult	interface	packages/godot/src/geometry-defects.ts
+TOUCH_GAP_M	const	packages/godot/src/geometry-defects.ts
+Vec3	type	packages/godot/src/geometry-defects.ts
+scanGeometry	function	packages/godot/src/geometry-defects.ts
 greyboxStats	function	packages/godot/src/greybox-stats.ts
 ShimUsage	interface	packages/godot/src/headless-dom.ts
 approximateTextWidth	function	packages/godot/src/headless-dom.ts
@@ -1666,6 +1688,7 @@ SampleDetail	interface	packages/godot/src/route-clip-audit.ts
 SceneProbe	interface	packages/godot/src/route-clip-audit.ts
 auditPolyline	function	packages/godot/src/route-clip-audit.ts
 cutSceneProbe	function	packages/godot/src/route-clip-audit.ts
+edgePolyline	function	packages/godot/src/route-clip-audit.ts
 loadScene	function	packages/godot/src/route-clip-audit.ts
 privateSceneProbe	function	packages/godot/src/route-clip-audit.ts
 resampleAudit	function	packages/godot/src/route-clip-audit.ts
@@ -2657,6 +2680,7 @@ TRAIN_CARS	const	stations/shinjuku/scene/build.ts
 buildStation	function	stations/shinjuku/scene/build.ts
 carDoorCenters	function	stations/shinjuku/scene/build.ts
 cladWallGeometry	function	stations/shinjuku/scene/build.ts
+closeSampledCorners	function	stations/shinjuku/scene/build.ts
 coalesceWallPanels	function	stations/shinjuku/scene/build.ts
 deriveEscalatorShell	function	stations/shinjuku/scene/build.ts
 disposeRetiredGeometries	function	stations/shinjuku/scene/build.ts
@@ -2890,6 +2914,7 @@ checkLiftDoorApproaches	function	stations/shinjuku/scene/layout.ts
 clearSoffit	function	stations/shinjuku/scene/layout.ts
 cutStairwells	function	stations/shinjuku/scene/layout.ts
 cutWallsByVoids	function	stations/shinjuku/scene/layout.ts
+escalatorWallSurface	function	stations/shinjuku/scene/layout.ts
 liftDoorApproaches	function	stations/shinjuku/scene/layout.ts
 pointInRing	function	stations/shinjuku/scene/layout.ts
 pointInRings	function	stations/shinjuku/scene/layout.ts
@@ -4005,4 +4030,5 @@ AvatarUnderTest	interface	tools/qa/avatar-baseline/procedural.ts
 Motion	interface	tools/qa/avatar-baseline/procedural.ts
 Obj	interface	tools/qa/avatar-baseline/procedural.ts
 procedural	const	tools/qa/avatar-baseline/procedural.ts
+buildScannedScene	function	tools/qa/geometry-scan.ts
 serializeMeasurements	function	tools/qa/seibu-slice-measurements.mjs
