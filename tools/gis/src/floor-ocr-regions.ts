@@ -41,7 +41,14 @@ const centreIn = ([x, y, w, h]: Box, [left, top, width, height]: Box) => x + w /
 
 /** How many pixels two boxes share along one axis. */
 const shared = (a: Box, b: Box, axis: number) => Math.min(a[axis] + a[axis + 2], b[axis] + b[axis + 2]) - Math.max(a[axis], b[axis]);
-const samePlace = (a: Box, b: Box) => [0, 1].every(axis => shared(a, b, axis) >= 0.75 * Math.max(a[axis + 2], b[axis + 2]));
+/** The shared part of the area that two boxes cover together. */
+function agreement(a: Box, b: Box): number {
+  const both = shared(a, b, 0) * shared(a, b, 1);
+  return both / (a[2] * a[3] + b[2] * b[3] - both);
+}
+const apart = (a: Box, b: Box, axis: number) => Math.abs(a[axis] + a[axis + 2] / 2 - b[axis] - b[axis + 2] / 2);
+/** Whether the middle of `box` is at least as near to the middle of `twin` as to the middle of the row of `line`. */
+const nearerTo = (twin: Box, box: Box, line: Box) => Math.hypot(apart(box, twin, 0), apart(box, twin, 1)) <= apart(box, line, line[2] >= line[3] ? 1 : 0);
 
 /** Whether `part` is printed in the row of `line`, about as high, and `line` goes on beyond it. A row runs along the longer side. */
 function pieceOf(part: Box, line: Box): boolean {
@@ -53,21 +60,31 @@ function pieceOf(part: Box, line: Box): boolean {
 /** Every line of the plan once, from the top. The whole plan must be the last region: a closer reading of the same place wins. */
 export function joinRegions(regions: Box[], seen: Seen[][]): Line[] {
   const [, , ...plan] = regions.at(-1)!;
-  let kept: (Line & { region: Box })[] = [];
+  type Reading = Line & { region: Box };
+  let kept: Reading[] = [];
   regions.forEach((region, i) => {
     const [regionLeft, regionTop, regionWidth, regionHeight] = region, earlier = kept;
-    const read = seen[i].map(({ text, confidence, box: [x, y, w, h] }) => {
-      const [left, width] = span(x, x + w, regionLeft, regionWidth), [top, height] = span(1 - y - h, 1 - y, regionTop, regionHeight), box: Box = [left, top, width, height];
-      return { text, confidence, box, region, there: earlier.filter(line => centreIn(line.box, box) || centreIn(box, line.box)) };
+    const read = seen[i].map(({ text, confidence, box: [x, y, w, h] }): Reading => {
+      const [left, width] = span(x, x + w, regionLeft, regionWidth), [top, height] = span(1 - y - h, 1 - y, regionTop, regionHeight);
+      return { text, confidence, box: [left, top, width, height], region };
     }).filter(({ text, box }) => text.trim() && holds(region, box, plan));
-    const again = read.filter(({ box, there }) => there.some(line => holds(line.region, box, plan)));
-    for (const { there, ...line } of read.filter(line => !again.includes(line))) {
+    const at = (box: Box) => earlier.filter(line => centreIn(line.box, box) || centreIn(box, line.box));
+    const sameText = (a: Line, b: Line) => fold(a.text) === fold(b.text);
+    // A word read again belongs to one earlier reading of it at most, the one it agrees with most. One of the two stays.
+    const twins = new Map<Reading, Reading>();
+    const pairs = read.flatMap(again => at(again.box).filter(line => sameText(line, again) && holds(line.region, again.box, plan)).map(line => [line, again] as const));
+    for (const [line, again] of pairs.sort(([a, b], [c, d]) => agreement(c.box, d.box) - agreement(a.box, b.box))) {
+      if (!twins.has(line) && !twins.has(again)) twins.set(line, again).set(again, line);
+    }
+    for (const line of read) {
+      const there = at(line.box);
+      if (twins.has(line) || there.some(other => !sameText(other, line) && holds(other.region, line.box, plan))) continue;
       // The regions before saw this line only in part, so what they read there can be a piece of it. Two readings can spell the
-      // same letters differently, so the place counts as well as the text. What this region reads there again, apart from this
-      // line, is a label of its own.
-      const pieces = there.filter(part => (pieceOf(part.box, line.box) || centreIn(part.box, line.box) && fold(line.text).includes(fold(part.text)))
-        && !again.some(({ text, box }) => fold(text) === fold(part.text) && samePlace(box, part.box)));
-      kept = [...kept.filter(line => !pieces.includes(line)), line];
+      // same letters differently, so the place counts as well as the text. A word with a twin is a label of its own, unless it
+      // lies nearer to the row of this line. Then the twin is that label.
+      const pieces = kept.filter(part => there.includes(part) && (pieceOf(part.box, line.box) || centreIn(part.box, line.box) && fold(line.text).includes(fold(part.text)))
+        && !(twins.has(part) && nearerTo(twins.get(part)!.box, part.box, line.box)));
+      kept = [...kept.filter(other => !pieces.includes(other)), line, ...pieces.flatMap(part => twins.get(part) ?? [])];
     }
   });
   return kept.sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]);

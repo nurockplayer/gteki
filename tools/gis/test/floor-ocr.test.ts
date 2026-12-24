@@ -302,6 +302,23 @@ it.each(WAYS)('takes no other label of the whole plan for a second reading of a 
   expect(joined([piece], [HEADING, { ...piece, text: 'HOSTEL' }], way)).not.toContainEqual(piece);
 });
 
+it.each(WAYS)('keeps the closer reading of a shop under a heading, though the whole plan sees a smaller word: %s', (...way) => {
+  const heading: Print = { text: 'SHOPPING STREET', box: [650, 200, 1740, 28] }, near: Print = { text: 'HOTEL', box: [650, 200, 70, 21] };
+  expect(joined([near], [heading, { text: 'HOTEL', box: [651, 203, 68, 15] }], way)).toEqual([near, heading]);
+});
+
+it.each(WAYS)('lets one word of the whole plan stand for one word of a tile, the one it agrees with most: %s', (...way) => {
+  const piece: Print = { text: 'HOTEL', box: [1510, 230, 260, 50] }, shop: Print = { text: 'HOTEL', box: [1450, 242, 260, 50] };
+  for (const tile of [[piece, shop], [shop, piece]]) {
+    expect(inOrder(joined(tile, [HEADING, shop], way))).toEqual([HEADING, shop]);
+    // Two words of the whole plan stand for both.
+    expect(inOrder(joined(tile, [HEADING, piece, shop], way))).toEqual([HEADING, piece, shop]);
+  }
+  // A shop that the tile missed is neither lost with the piece nor moved to its place.
+  expect(inOrder(joined([piece], [HEADING, shop], way))).toEqual([HEADING, shop]);
+  expect(inOrder(joined([piece], [HEADING, piece, shop], way))).toEqual([HEADING, piece, shop]);
+});
+
 const DAMAGED = Buffer.from(BLANK), INTERLACED = Buffer.from(BLANK).fill(1, 28, 29);
 DAMAGED[BLANK.indexOf('IDAT') + 40] ^= 1;
 it.each(Object.entries<[input: Parameters<typeof save>[0], reason: RegExp]>({
