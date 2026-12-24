@@ -88,7 +88,8 @@ test(`store atlas: ${c.name}, back to 1F, route goes to an exit @phone`, async (
   expect(await page.evaluate(() => (window as any).__gteki.mode())).toBe("overview");
   expect(await noHorizontalOverflow(page)).toBe(true);
 
-  // Normal close and the route action are independent: close first, check the folded map, reopen, reselect.
+  // Normal close and the route action are independent: close first, check the walk and its first panel are back (#2366),
+  // reopen, reselect.
   const closeControl = page.locator(".atlas-close");
   await closeControl.click({ timeout: 60_000 });
   await expect(closeControl).not.toBeVisible();
@@ -97,9 +98,9 @@ test(`store atlas: ${c.name}, back to 1F, route goes to an exit @phone`, async (
   expect(await noHorizontalOverflow(page)).toBe(true);
   await expect(page.locator(".panel")).toBeVisible({ visible: !panelWasHidden });
   expect(await page.evaluate(() => (window as any).__gteki.phase())).toBe("ready");
-  const reopen = page.locator("button.store-atlas-entry");
-  await expect(reopen).toBeVisible({ timeout: 60_000 });
-  await reopen.click({ timeout: 60_000 });
+  expect(await page.evaluate(() => (window as any).__gteki.mode())).toBe("walk");
+  await expect(opener).toBeVisible({ timeout: 60_000 });
+  await opener.click({ timeout: 60_000 });
   await expect(closeControl).toBeVisible({ timeout: 60_000 });
   await pickStore(select, c.store);
   await chip(c.level).click({ timeout: 60_000 });

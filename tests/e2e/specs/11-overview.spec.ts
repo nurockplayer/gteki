@@ -77,7 +77,7 @@ test("ikebukuro: overview pressed at street level frames the station, not its st
   expect.soft(Math.abs(street.viewportShare - opening.viewportShare), "same framing as the opening overview").toBeLessThan(0.02);
 });
 
-/** One frame, for a page whose automatic frames are held. Chromium only. */
+/** One frame, for a page whose automatic frames are held. */
 async function heldShot(page: Page, info: TestInfo, name: string) {
   await hooks.simulate(page, 0.1); // Draws one frame.
   // Reading a pixel waits for the drawing still queued; page.screenshot times out behind it.
@@ -85,6 +85,10 @@ async function heldShot(page: Page, info: TestInfo, name: string) {
     const gl = [...document.querySelectorAll("canvas")].map((c) => c.getContext("webgl2")).find(Boolean);
     gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   });
+  if (info.project.name === "phone-webkit") { // No DevTools session there.
+    await page.screenshot({ path: shotPath(info, name), timeout: 60_000 });
+    return;
+  }
   const cdp = await page.context().newCDPSession(page);
   const png = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
   await cdp.detach();
@@ -118,6 +122,15 @@ test("ikebukuro: closing Store floors from the first panel returns to the walk @
 
   const walked = await hooks.simulate(page, 1, ["KeyW"]);
   expect(Math.hypot(walked.x - back.x, walked.y - back.y)).toBeGreaterThan(0.5);
+
+  // The first panel that came back still leads to a search that takes text.
+  await page.locator(".cold-open-search").click({ timeout: 60_000 });
+  await expect(page.locator(".panel")).toBeVisible();
+  const search = page.locator("#gteki-to");
+  await expect(search).toBeEnabled();
+  await search.fill("35");
+  await expect(search).toHaveValue("35");
+  await expect(page.locator(".field-to .results button.result").first()).toBeVisible();
 });
 
 test("ikebukuro: overview refits above the open route sheet @phone", async ({ page }, testInfo) => {
