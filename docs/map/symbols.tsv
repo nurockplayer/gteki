@@ -1247,6 +1247,7 @@ wingCaption	function	apps/web/src/ui/seibuAnnex.ts
 shortStationLabel	function	apps/web/src/ui/shortStationLabel.ts
 SpawnOrigin	type	apps/web/src/ui/spawnHeading.ts
 spawnHeading	function	apps/web/src/ui/spawnHeading.ts
+watchStaleBuild	function	apps/web/src/ui/staleBuild.ts
 Hub	type	apps/web/src/ui/stationCrossing.ts
 crossingHref	function	apps/web/src/ui/stationCrossing.ts
 crossingRequest	function	apps/web/src/ui/stationCrossing.ts
@@ -2450,6 +2451,9 @@ currentTimeBand	function	stations/ikebukuro/scene/time-band.ts
 tokyoHour	function	stations/ikebukuro/scene/time-band.ts
 ZONE_ACOUSTICS	const	stations/ikebukuro/scene/zone-acoustics.ts
 createZoneAcoustics	function	stations/ikebukuro/scene/zone-acoustics.ts
+Flight	type	stations/ikebukuro/test/drawn-stairs.ts
+FlightCheck	interface	stations/ikebukuro/test/drawn-stairs.ts
+checkFlights	function	stations/ikebukuro/test/drawn-stairs.ts
 ACOUSTIC_PROFILES	const	stations/shared/acoustic-zones.ts
 AcousticMix	interface	stations/shared/acoustic-zones.ts
 AcousticZone	interface	stations/shared/acoustic-zones.ts
