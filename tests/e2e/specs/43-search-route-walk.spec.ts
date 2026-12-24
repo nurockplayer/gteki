@@ -18,6 +18,13 @@ async function openWalkSearch(page: Page, info: TestInfo, query: string) {
   await page.locator(".cold-open-search").click({ timeout: 60_000 });
   await expect(page.locator(".panel")).toBeVisible();
   expect(await hooks.mode(page)).toBe("walk");
+  // On CI's software WebGL the desktop scene draws so slowly that clicks and screenshots time out. Draw on demand.
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+}
+
+async function shot(page: Page, info: TestInfo, name: string) {
+  await hooks.simulate(page, 0.1); // Draws one frame.
+  await page.screenshot({ path: shotPath(info, name), timeout: 60_000 });
 }
 
 /** The visitor can read the route and press all of it: visible, inside the screen and nothing on top. */
@@ -56,14 +63,14 @@ test("search route: guide to Yamanote platform 6 from the walk view @phone", asy
     expect(before.length).toBeGreaterThan(0);
     expect(await hudSizes(page)).toEqual(before);
   }
-  await page.screenshot({ path: shotPath(info, "search-route-en-sheet.png"), timeout: 60_000 });
+  await shot(page, info, "search-route-en-sheet.png");
   await page.locator(".sheet").getByRole("button", { name: "Start guide", exact: true }).click({ timeout: 60_000 });
   await expect.poll(() => hooks.mode(page)).toBe("guide");
   await expectSheetGone(page);
   const start = await hooks.avatar(page);
   const now = await hooks.simulate(page, 4);
   expect(Math.hypot(now.x - start.x, now.y - start.y)).toBeGreaterThan(1);
-  await page.screenshot({ path: shotPath(info, "search-route-en-guide.png"), timeout: 60_000 });
+  await shot(page, info, "search-route-en-guide.png");
 });
 
 test("search route: JY13 and a free walk in Japanese @phone", async ({ page }, info) => {
@@ -71,25 +78,25 @@ test("search route: JY13 and a free walk in Japanese @phone", async ({ page }, i
   await chooseBySearch(page, "to", "JY13", /山手線.*6番線/);
   await page.locator(".chips .chip", { hasText: "現在のアバター位置（仮想）" }).click({ timeout: 60_000 });
   await expectRouteSheet(page, "ガイド開始", "自由に歩く");
-  await page.screenshot({ path: shotPath(info, "search-route-ja-sheet.png"), timeout: 60_000 });
+  await shot(page, info, "search-route-ja-sheet.png");
   await page.locator(".sheet").getByRole("button", { name: "自由に歩く", exact: true }).click({ timeout: 60_000 });
   await expectSheetGone(page);
   expect(await hooks.mode(page)).toBe("walk");
   expect(await hooks.route(page)).not.toBeNull(); // The line stays drawn for the free walk.
-  await page.screenshot({ path: shotPath(info, "search-route-ja-walk.png"), timeout: 60_000 });
+  await shot(page, info, "search-route-ja-walk.png");
 });
 
 for (const [name, url, to] of [
-  ["default Ikebukuro view", "/?station=ikebukuro&lang=en", true],
+  ["the default Ikebukuro view", "/?station=ikebukuro&lang=en", true],
   ["Shinjuku", "/?station=shinjuku&lang=en", false], // Opens with its first route already chosen.
-] as const) test(`search route: guide in the ${name}`, async ({ page }, info) => {
+] as const) test(`search route: guide in ${name}`, async ({ page }, info) => {
   await openWalkSearch(page, info, url);
   if (to) {
     await chooseBySearch(page, "to", "35", /^Exit 35$/);
     await page.locator(".chips .chip", { hasText: "Current avatar position (virtual)" }).click({ timeout: 60_000 });
   }
   await expectRouteSheet(page, "Start guide", "Walk freely");
-  await page.screenshot({ path: shotPath(info, `search-route-${to ? "default" : "shinjuku"}.png`), timeout: 60_000 });
+  await shot(page, info, `search-route-${to ? "default" : "shinjuku"}.png`);
   await page.locator(".sheet").getByRole("button", { name: "Start guide", exact: true }).click({ timeout: 60_000 });
   await expect.poll(() => hooks.mode(page)).toBe("guide");
   await expectSheetGone(page);
