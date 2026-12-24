@@ -13,7 +13,7 @@ const docker = promisify(execFile).bind(null, "docker");
 const mount = (...fields) => fields.map((field) => /[,\"]/.test(field)
   ? `"${field.replaceAll('"', '""')}"` : field).join(",");
 const cpus = process.env.GTEKI_BOX_CPUS ?? "2";
-const image = process.env.GTEKI_BOX_IMAGE ?? "node:24-bookworm-slim";
+const image = process.env.GTEKI_BOX_IMAGE ?? "node:24.24.0-bookworm-slim";
 
 function memoryMb() {
   // Accept Docker-style sizes (2g, 2gb, 2GiB, 1.5g, 512mb, "2 g", t); default unit is bytes.

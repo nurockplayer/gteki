@@ -3465,6 +3465,7 @@ xlsxRecords	function	tools/gis/src/csv-profile.ts
 BboxLocal	type	tools/gis/src/filters.ts
 assertBboxLocal	function	tools/gis/src/filters.ts
 parseBboxLocal	function	tools/gis/src/filters.ts
+floorRegister	function	tools/gis/src/floor-register.ts
 GAP_STATION_IDS	const	tools/gis/src/gaps.ts
 gapPacket	function	tools/gis/src/gaps.ts
 missingEvidenceHolds	function	tools/gis/src/gaps.ts
