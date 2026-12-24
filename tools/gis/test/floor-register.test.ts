@@ -16,8 +16,8 @@ import { buildStation } from '../src/station-build.js';
 type Point = [number, number];
 const digest = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 
-/** A blank greyscale image. */
-function png(width: number, height: number) {
+/** A plain greyscale image. */
+function png(width: number, height: number, fill = 0) {
   const chunk = (type: string, data: Buffer) => {
     const body = Buffer.concat([Buffer.from(type, 'latin1'), data]), size = Buffer.alloc(4), crc = Buffer.alloc(4);
     size.writeUInt32BE(data.length);
@@ -30,7 +30,7 @@ function png(width: number, height: number) {
   header[8] = 8;
   return Buffer.concat([
     Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', header),
-    chunk('IDAT', deflateSync(Buffer.alloc((width + 1) * height))), chunk('IEND', Buffer.alloc(0)),
+    chunk('IDAT', deflateSync(Buffer.alloc((width + 1) * height, fill))), chunk('IEND', Buffer.alloc(0)),
   ]);
 }
 
@@ -40,7 +40,7 @@ const drawn = (scale: number, degrees: number, corner: Point) => ([x, y]: Point)
   return [corner[0] + right * Math.cos(turn) - up * Math.sin(turn), corner[1] + right * Math.sin(turn) + up * Math.cos(turn)];
 };
 const PLACE = drawn(0.1, 126, [40, -25]);
-const PLAN = png(1000, 800);
+const PLAN = png(1000, 800), OTHER_PLAN = png(1000, 800, 1);
 // Local evidence in words, not links: the tool must neither fetch nor judge it.
 const DRAWING = { source: 'Synthetic drawing, sheet 3', license: 'Letter of 2026-12-01, file 12', credit: 'Fixture Metro', usage: 'geometry' };
 const SURVEY = { source: 'Synthetic survey', license: 'Own work', credit: 'Fixture Team', usage: 'geometry' };
@@ -223,6 +223,23 @@ it('judges landmarks within a metre of each other by their own size', async () =
   expect(status).toBe('rejected');
 });
 
+/** Marks landmarks as the review page exports them: with the floor and the plan that a person confirmed them on. */
+const bind = (landmarks: Manifest['landmarks'], change: object = {}) => {
+  for (const landmark of landmarks) Object.assign(landmark, { binding: { floorId: 'fixture-metro:B1', planSha256: digest(PLAN), ...change } });
+};
+
+it('fits landmarks bound to this floor and plan like those written by hand', async () => {
+  const { manifestSha256, ...byHand } = await register(draft());
+  const all = draft(), mixed = draft();
+  bind(all.landmarks);
+  bind([mixed.landmarks[0], mixed.landmarks[2], mixed.landmarks[5]]);
+  for (const manifest of [all, mixed]) {
+    const { manifestSha256: own, ...bound } = await register(manifest);
+    expect(own).not.toBe(manifestSha256);
+    expect(bound).toEqual(byHand);
+  }
+});
+
 const JPEG = Buffer.from('ffd8ffe000104a46494600010100000100010000ffd9', 'hex');
 /** The plan with another width in its header, and after a transfer that cleared the top bit of its first byte. */
 const DAMAGED = png(1000, 800).fill(1, 19, 20), STRIPPED = png(1000, 800).fill(9, 0, 1);
@@ -255,12 +272,20 @@ it.each(Object.entries<[edit: (manifest: Manifest) => unknown, reason: RegExp]>(
   'a position with a height': [m => { m.landmarks[1].en = [1, 2, 3] as never; }, /landmarks\[1\]\.en/],
   'a position in a projected frame': [m => { m.landmarks[1].en = [-12_000, -34_000]; }, /landmarks\[1\]\.en.*origin/],
   'positions too large to add up': [m => m.landmarks.forEach(({ en }) => { en[0] *= 1e305; }), /landmarks\[0\]\.en/],
+  'landmarks of another floor on the same image': [m => { bind(m.landmarks); m.floorId = 'fixture-metro:B2'; }, /landmarks\[0\]\.binding\.floorId.*B1.*B2/],
+  'landmarks of another image of the same floor': [m => { bind(m.landmarks); Object.assign(m.plan, { file: 'other.png', sha256: digest(OTHER_PLAN) }); }, /landmarks\[0\]\.binding\.planSha256.*another plan/],
+  'one check of another floor among bound and manual landmarks': [m => { bind(m.landmarks.slice(0, 2)); bind([m.landmarks[5]], { floorId: 'fixture-metro:B2' }); }, /landmarks\[5\]\.binding\.floorId.*B2.*B1/],
+  'one check of another image among manual landmarks': [m => bind([m.landmarks[4]], { planSha256: digest(OTHER_PLAN) }), /landmarks\[4\]\.binding\.planSha256.*another plan/],
+  'a binding without its plan': [m => bind([m.landmarks[1]], { planSha256: undefined }), /landmarks\[1\]\.binding\.planSha256 must/],
+  'a binding without its floor': [m => bind([m.landmarks[5]], { floorId: undefined }), /landmarks\[5\]\.binding\.floorId must/],
+  'a binding of null': [m => Object.assign(m.landmarks[0], { binding: null }), /landmarks\[0\]\.binding must/],
+  'a binding with another field': [m => bind([m.landmarks[0]], { file: 'plan.png' }), /landmarks\[0\]\.binding\.file is not/],
   'no word on payment': [m => Reflect.deleteProperty(m.features[2], 'paid'), /features\[2\]\.paid.*null/],
   'a point with two pixels': [m => m.features[0].pixels.push([5, 5]), /features\[0\]/],
   'a polygon with two corners': [m => { m.features[1].pixels[2] = m.features[1].pixels[3] = [300, 200]; }, /features\[1\]/],
   'a repeated feature': [m => { m.features[2].id = 'gate'; }, /repeated.*gate/],
 }))('refuses %s and writes nothing', async (_, [edit, reason]) => {
-  for (const [name, data] of Object.entries({ 'plan.jpg': JPEG, 'damaged.png': DAMAGED, 'stripped.png': STRIPPED })) await writeFile(join(temp, name), data);
+  for (const [name, data] of Object.entries({ 'other.png': OTHER_PLAN, 'plan.jpg': JPEG, 'damaged.png': DAMAGED, 'stripped.png': STRIPPED })) await writeFile(join(temp, name), data);
   const before = await outputs(), manifest = draft();
   edit(manifest);
   await expect(floorRegister(station, await save(manifest))).rejects.toThrow(reason);
