@@ -238,7 +238,7 @@ export function auditPolyline(probe: SceneProbe, points: readonly PolylinePoint[
 }
 
 /** The polyline the explorer would draw for this one edge, traversed forward. */
-function edgePolyline(bundle: StationBundle, edge: Edge): PolylinePoint[] {
+export function edgePolyline(bundle: StationBundle, edge: Edge): PolylinePoint[] {
   const nodes = new Map(bundle.nodes.map((n) => [n.id, n]));
   const route = { ok: true, nodeIds: [edge.from, edge.to], steps: [{ edgeId: edge.id, fromNodeId: edge.from, toNodeId: edge.to, reversed: false,
     mode: edge.mode, lengthM: edge.lengthM ?? 0, fromFloorId: nodes.get(edge.from)!.floorId, toFloorId: nodes.get(edge.to)!.floorId }] };
