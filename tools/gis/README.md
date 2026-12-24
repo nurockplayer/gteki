@@ -355,6 +355,91 @@ or LOD2, not a tenant, door, storey or connection to the station. The digest pro
 `credit`, `source`, `license` and `member` are copied as declared. The tool only checks that the
 two links use HTTPS, so check the rights yourself. Nothing here is added to a public station or route.
 
+### Floor plan registration
+
+`floor-register` fits the plan image of one floor to the frame of one finished `station-build`
+output, from places that you matched yourself. It downloads nothing, guesses no position and
+leaves its inputs unchanged. Keep the plan and this manifest outside Git. The positions here are
+synthetic:
+
+```json
+{
+  "stationId": "example",
+  "stationSha256": "<64 lowercase hex digits>",
+  "floorId": "example-metro:B1",
+  "plan": {
+    "file": "floor.png", "sha256": "<64 lowercase hex digits>", "width": 1000, "height": 800,
+    "source": "Synthetic drawing, sheet 3", "license": "Own work", "credit": "Example Metro", "usage": "geometry"
+  },
+  "references": { "source": "Synthetic survey", "license": "Own work", "credit": "Example Team", "usage": "geometry" },
+  "landmarks": [
+    { "id": "stair-corner", "pixel": [100, 100], "en": [-36, 18], "role": "fit" },
+    { "id": "wall-corner", "pixel": [900, 100], "en": [28, 66], "role": "fit" },
+    { "id": "column-9", "pixel": [900, 700], "en": [64, 18], "role": "fit" },
+    { "id": "lift-corner", "pixel": [500, 300], "en": [8, 26], "role": "check" }
+  ],
+  "features": [
+    { "id": "gate", "kind": "point", "pixels": [[700, 200]], "paid": true, "restriction": null },
+    { "id": "room", "kind": "polygon", "pixels": [[600, 200], [700, 200], [700, 260]], "paid": null, "restriction": "Staff only" }
+  ]
+}
+```
+
+- `stationId` and `stationSha256` are `id` and `model.sha256` in the `report.json` of the station.
+- `floorId` names one floor of one operator, because two operators can print the same label. Write
+  one manifest per floor. Any field not shown here stops the run, such as a floor on a landmark.
+- `plan.file` is a PNG, relative to the manifest or absolute. Its digest, width and height must
+  match the file. The tool never rescales it.
+- `source`, `license` and `credit` are your own words and can name local evidence instead of a link.
+  They are copied, not fetched or judged. `usage` must be `"geometry"`: you declare that positions
+  may be taken from this source. A facts-only source cannot be registered.
+- `pixel` and `pixels` count from the top left corner with y down. `en` is `[east, north]` in metres
+  from the station origin, which is `x` and `−z` in `station.glb`.
+- `paid` is `true`, `false`, or `null` if unknown. `restriction` is text or `null`. Both are copied.
+
+Prepare the landmarks in this order:
+
+1. Pick places that the plan and the model or survey both show beyond doubt, such as corners of
+   stairs, walls and columns. Leave out a door that looks like its neighbours.
+2. Give at least three `fit` landmarks. Spread them around the area you want to map, not along one line.
+3. Give at least one `check` at another place, far from them. Measure it separately. Do not read it
+   off the plan, compute it from the fit or choose it because it agrees.
+
+The tool cannot see how a check was made. A synthetic check tests the arithmetic. It is no
+evidence of independence or accuracy in the field.
+
+```sh
+shasum -a 256 /path/outside/repo/floor.png
+pnpm --dir tools/gis gis floor-register /path/to/station-output /path/outside/repo/floor.json
+```
+
+Use absolute paths. The command prints a summary whose `output` is a new directory under
+`$GTEKI_GIS_STORE/out/floor-register/`. Its `registration.json` holds the sources, the frame, the
+residual of every landmark, the `coordinates` of every feature and the `transform`:
+
+```text
+east  = a*x + b*y + tx
+north = b*x - a*y + ty
+```
+
+This is a least squares fit of one turn, one scale and one shift. It cannot stretch, shear or mirror
+the plan, drops no landmark and leaves the checks out. `rotationDeg` is the counter-clockwise angle
+from east to the right-hand side of the plan.
+
+- `accepted` needs the largest residual of the fit and of the checks to be at most `toleranceM`. That
+  is 1 m, or less for close landmarks: a tenth of the RMS distance of the fit landmarks from their centre.
+- `rejected` exits with 1. The file keeps the transform, residuals and `reasons` but has no
+  `features`. A plan that fits its mirror image nearly as well is also rejected.
+- Wrong digests or sizes, positions outside the plan, reused places and landmarks on one line stop
+  the run before it writes anything.
+- `extrapolated` marks a feature that reaches outside the convex hull of the fit landmarks, where
+  nothing limits its error. Add landmarks around it before you use it.
+
+`accepted` is about these numbers only. The result stays `UNVERIFIED`, `NOT_FOR_ROUTING` and
+`routable: false`. It has no height, assigns no store, and changes no station or route.
+
+Open [the offline review page](floor-register-review.html) in a browser and select the original PNG and `registration.json` to inspect the residuals, including a rejected fit.
+
 ## Install and checks
 
 ```sh
