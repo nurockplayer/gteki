@@ -93,13 +93,13 @@ function removeTrees() {
   }
   trees.clear();
 }
-for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(name, async () => {
+for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(name, () => {
   if (stopping) return;
   stopping = true;
   log("stopped by", name);
-  await stopGroups();
-  removeTrees();
-  if (work) fs.rmSync(work, { recursive: true, force: true });
+  for (const pid of groups) signal(pid, "SIGKILL");
+  // tachi-run kills a stopped GPU job after two seconds, and a worktree can take longer: a process of its own removes them.
+  if (work) spawn("sh", ["-c", 'root=$1 work=$2; shift 2; sleep 1; for t; do git -C "$root" worktree remove --force "$t"; done; rm -rf "$work"', "sh", ROOT, work, ...trees], { detached: true, stdio: "ignore" }).unref();
   process.exit(143); // Playwright kills its browser on exit
 });
 
@@ -212,7 +212,7 @@ export async function withWork(use) {
   }
 }
 
-/** After a signal nothing new may start: the signal handler cleans up and exits. */
+/** After a signal nothing new may start: the signal handler has cleaned up and the process is about to exit. */
 const halted = async () => { if (stopping) await new Promise(() => {}); };
 
 /** Stops the server and removes the worktrees built so far. */

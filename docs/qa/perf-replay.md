@@ -12,6 +12,7 @@ job-run --id perf-main --artifact /private/tmp/gteki-2328/main -- \
 
 - It opens a visible browser window, like `pnpm measure:gpu-fps`. The display must be on and the window must stay visible: a hidden page draws no natural frames, and its run is reported missing.
 - Fetch the commits first. Each one is built in a temporary worktree. One commit is served to one browser at a time, and servers, browsers and worktrees are gone afterwards.
+- When the Owner comes back, `tachi-run` stops the run and later starts it again. The second start is refused, because the directory already holds results of the first: start it by hand with a new directory. The worktrees of a stopped run are gone a few seconds after it.
 - Results go to a new directory under `/private/tmp/gteki-<issue or PR number>/`, never into the repository.
 - `--trial` tries the tool out on a software renderer, with a few steps instead of the walks, few pixels and the low quality tier. Its output is marked as not for judging. Without it a software renderer is refused before anything is built.
 
