@@ -23,7 +23,9 @@ const REACH = 10_000; // metres from the station origin; a landmark farther away
 
 type Point = [number, number];
 interface Rights { source: string; license: string; credit: string; usage: 'geometry' }
-interface Landmark { id: string; pixel: Point; en: Point; role: 'fit' | 'check' }
+/** The floor and the plan image that a landmark was confirmed on. The review page writes it; a landmark written by hand has none. */
+interface Binding { floorId: string; planSha256: string }
+interface Landmark { id: string; pixel: Point; en: Point; role: 'fit' | 'check'; binding?: Binding }
 interface Feature { id: string; kind: 'point' | 'polygon'; pixels: Point[]; paid: boolean | null; restriction: string | null }
 interface Manifest {
   stationId: string; stationSha256: string; floorId: string;
@@ -51,7 +53,9 @@ const LANDMARK = {
   id: TEXT, pixel: ['[x, y] in pixels', isPoint] as Rule, role: oneOf('fit', 'check'),
   // Within this reach every sum below stays finite too.
   en: [`[east, north] in metres, within ${REACH} m of the station origin`, value => isPoint(value) && Math.hypot(...value) <= REACH] as Rule,
+  binding: ['an object with floorId and planSha256, or left out', value => value === undefined || OBJECT[1](value)] as Rule,
 };
+const BINDING = { floorId: TEXT, planSha256: SHA256 };
 const FEATURE = {
   id: TEXT, kind: oneOf('point', 'polygon'), pixels: ['a list of [x, y] in pixels', value => Array.isArray(value) && value.every(isPoint)] as Rule,
   paid: oneOf(true, false, null), restriction: ['text or null', value => value === null || typeof value === 'string'] as Rule,
@@ -74,7 +78,15 @@ function readManifest(text: string): Manifest {
   const { plan, references, landmarks, features } = manifest;
   requireFields(plan, PLAN, 'plan');
   requireFields(references, RIGHTS, 'references');
-  landmarks.forEach((landmark, i) => requireFields(landmark, LANDMARK, `landmarks[${i}]`));
+  landmarks.forEach((landmark, i) => {
+    requireFields(landmark, LANDMARK, `landmarks[${i}]`);
+    const { binding } = landmark, at = `landmarks[${i}].binding`;
+    if (!binding) return;
+    requireFields(binding, BINDING, at);
+    // Plans of two floors can have one size, and landmarks pasted from the other floor still agree with each other.
+    if (binding.floorId !== manifest.floorId) throw new Error(`${at}.floorId is ${binding.floorId}, but this manifest is for ${manifest.floorId}. Confirm the landmark on this floor`);
+    if (binding.planSha256 !== plan.sha256) throw new Error(`${at}.planSha256 is that of another plan image. Confirm the landmark on the plan of this manifest`);
+  });
   features.forEach((feature, i) => requireFields(feature, FEATURE, `features[${i}]`));
 
   const inside = ([x, y]: Point, where: string) => {
