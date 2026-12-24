@@ -20,7 +20,7 @@ const ids = (q: string) => find(q).map(h => h.shop.id).sort();
 describe("station shop data", () => {
   it("lists every unplaced shop once, except the two centres with floor guides", () => {
     const expected = base.pois.filter(p => p.category === "shop" && !p.connectorNodeIds.length &&
-      !/^shop-ikb-(?:esola|lumine)-/.test(p.id)).map(p => p.id);
+      !/^shop-ikb-(?:esola(?:-|$)|lumine-)/.test(p.id)).map(p => p.id);
     expect(arcades.flatMap(a => a.shops.map(s => s.id)).sort()).toEqual(expected.sort());
     expect(arcades.map(a => [a.id, a.shops.length])).toEqual([
       ["isp", 55], ["hope", 43], ["echika", 24], ["emio", 11], ["seibu", 2], ["metro", 3], ["jr", 1],

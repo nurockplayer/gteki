@@ -10,7 +10,7 @@ import { ikebukuroTrips } from "./ikebukuroTrips.ts";
 import { platformRide } from "./railTravel.ts";
 import { findTrains, type TrainMatch } from "./centralTrainFind.ts";
 import { centralTransfer, transferCard } from "./centralTransfer.ts";
-import { atlasText, atlasZone, canGuideListing, findTenants, foldQuery, rowTitle, type TenantHit } from "./storeAtlasPanel.ts";
+import { atlasText, atlasZone, canGuideListing, findTenants, foldQuery, namedExitNote, rowTitle, type TenantHit } from "./storeAtlasPanel.ts";
 import { arcadeBrowser, arcadeResults, centralArcades, findArcadeShops } from "./centralArcades.ts";
 import { centralServices } from "./centralServices.ts";
 import "./centralPicker.css";
@@ -248,7 +248,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
         walk({ ...westHall, hope: true }));
     }
     if (retail && query) {
-      const matches = stores.flatMap(({ atlas, approaches }) => findTenants(atlas, search.value).map(hit => ({ atlas, approaches, hit })));
+      const matches = stores.flatMap(({ atlas, approaches, namedExit }) => findTenants(atlas, search.value).map(hit => ({ atlas, approaches, namedExit, hit })));
       const n = matches.length, unplaced = findArcadeShops(arcades, search.value), u = unplaced.length;
       count.textContent = [
         n ? t(`${n}件 · 掲載階を表示`, `${n} ${n === 1 ? "listing" : "listings"} · Select to see the floor guide`)
@@ -273,7 +273,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
         const first = shown, end = Math.min(n, first + 20);
         let firstHit: HTMLButtonElement | undefined;
         for (; shown < end; shown++) {
-          const { atlas, approaches, hit } = matches[shown]!;
+          const { atlas, approaches, namedExit, hit } = matches[shown]!;
           const button = el("button", "cp-hit");
           firstHit ??= button;
           const floor = rowTitle(atlas, hit.row, lang);
@@ -297,6 +297,7 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
             summary.setAttribute("aria-label", summary.textContent + " · " + atlasText(hit.tenant, lang) + " · " + floor);
             directions.append(summary, el("p", "", t("出口・改札まで案内します。店舗へは現地の案内をご確認ください。",
               "Guidance ends at the exit or gate. Follow local signs to the shop.")));
+            if (namedExit) directions.append(el("p", "", namedExitNote(namedExit.label[lang], lang)));
             for (const a of approaches) directions.append(walk({ ...a, store: { id: atlas.id, name: atlas.name, hit } }));
             item.append(directions);
           }
@@ -310,12 +311,14 @@ export async function centralPicker(root: HTMLElement, base: StationBundle, live
       return;
     }
     if (retail) {
-      for (const { name, id, approaches, levels } of stores) {
+      for (const { name, id, approaches, namedExit, levels } of stores) {
         const d = row(name[lang], levels.length + t("フロア", " floors"));
         d.dataset.store = id;
         const open = el("button", "cp-atlas", t("フロアガイド・館内を見る", "Floor guide & interiors"));
         open.onclick = () => { modal.close(); if (current()) directory(id); };
-        d.append(open, el("p", "", approaches.length
+        d.append(open);
+        if (namedExit) d.append(el("p", "", namedExitNote(namedExit.label[lang], lang)));
+        d.append(el("p", "", approaches.length
           ? t("案内は出口・改札まで。店舗入口ではありません。", "Guidance ends at the exit or gate. Follow signs to the store.")
           : t("店舗までの経路は未確認です。", "Store access has not been verified.")));
         if (seibuPreview && id === "seibu-ikebukuro") {

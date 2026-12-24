@@ -110,16 +110,16 @@ describe("Ikebukuro store atlas", () => {
     expect(levels(byId(stores, "esola-ikebukuro"))).toEqual(["B1", "1F"]);
     expect(levels(byId(stores, "lumine-ikebukuro"))).toEqual(["B1", "1F"]);
     expect(exitsOf(stores)).toEqual({
-      "tobu-ikebukuro": "exit-18", "esola-ikebukuro": "exit-15", "ikebukuro-pparco": "exit-22",
-      "seibu-ikebukuro": null, "ikebukuro-parco": null, "lumine-ikebukuro": null,
+      "tobu-ikebukuro": "exit-18", "ikebukuro-pparco": "exit-22",
+      "esola-ikebukuro": null, "seibu-ikebukuro": null, "ikebukuro-parco": null, "lumine-ikebukuro": null,
     });
     // The committed sources behind the mapping.
     const esola = ikbRollout.stores.find(s => s.id === "esola-ikebukuro")!, pparco = ikbRollout.stores.find(s => s.id === "ikebukuro-pparco")!;
-    expect(esola.streetApproach!.exitNode).toBe("x15");
+    expect(esola.streetApproach).not.toHaveProperty("exitNode"); // #2361: Exit 5 is beside it, and has no node
     expect(pparco.streetApproach!.exit).toBe("x22");
     const connector = (id: string) => bundle.pois.find(p => p.id === id)!.connectorNodeIds;
     expect(connector("shop-ikb-tobudept")).toEqual(["x18"]);
-    expect(connector("shop-ikb-esola")).toEqual(["x15"]);
+    expect(connector("shop-ikb-esola")).toEqual([]);
     expect(connector("shop-ikb-pparco")).toEqual(["x22"]);
     expect(connector("shop-ikb-lumine")).toEqual(["g_jr_s"]); // a gate tie, not a street exit → null
   });
@@ -180,7 +180,8 @@ describe("Ikebukuro floor directory", () => {
         expect(dir[at], `${id} ${f.level}`).toEqual(strip(f));
         expect(dir.filter(d => JSON.stringify(d) === JSON.stringify(strip(f))), `${id} ${f.level}`).toHaveLength(1);
       }
-      expect(Object.keys(store).sort(), id).toEqual(["directoryFloors", "exitPoiId", "floors", "id", "name", "poiId"]);
+      expect(Object.keys(store).sort(), id).toEqual(["directoryFloors", "exitPoiId", "floors", "id", "name",
+        ...(id === "esola-ikebukuro" ? ["namedExitPoiId"] : []), "poiId"]);
     }
   });
 

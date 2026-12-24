@@ -151,7 +151,7 @@ describe("no path / refusals", () => {
 
   it("a search-only POI (no verified connector) refuses to route rather than guessing an entrance", () => {
     const searchOnly = bundle.pois.filter((p) => p.connectorNodeIds.length === 0);
-    expect(searchOnly.length).toBe(501); // 20c reaches only its B1 stair foot. 20b, 24 and NewDays stay search-only.
+    expect(searchOnly.length).toBe(502); // Esola is at Exit 5, which has no node (#2361). 20c reaches only its B1 stair foot. 20b, 24 and NewDays stay search-only.
     expect(searchOnly.filter((p) => p.category === "exit")).toHaveLength(31);
     // Central Gate 2 now has a printed passage approach; Central Gate 1 remains search-only.
     const exit35 = bundle.pois.find((p) => p.id === "exit-35")!;
@@ -321,10 +321,10 @@ describe("freshness (stale data)", () => {
     return r;
   };
 
-  it("reports its evidence dates: oldest source 2022-01 (Toshima guide), checked 2026-12-17, no undated or expired source", () => {
-    const r = at("2026-12-17");
+  it("reports its evidence dates: oldest source 2022-01 (Toshima guide), checked 2026-12-24, no undated or expired source", () => {
+    const r = at("2026-12-24");
     expect(r.oldestSourceDate).toBe("2022-01");
-    expect(r.evidenceCheckedDate).toBe("2026-12-17");
+    expect(r.evidenceCheckedDate).toBe("2026-12-24");
     expect(r.undatedSourceIds).toEqual([]);
     expect(r.expiredSourceIds).toEqual([]);
   });

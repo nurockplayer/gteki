@@ -49,7 +49,7 @@
   ],
   "gaps": [
     "No sourced station-frame gate positions or platform/track centerlines, measured island dimensions, paid path geometry or paid elevations. Geometry fields are unset or representative; B1 uses the existing render datum.",
-    "The operator names a public lift and escalator between the west gate and Exit 4 (Esola). Exact threshold, opening, lift stops and tie to the surveyed public B1 graph remain open.",
+    "The operator names a public lift and escalator between the west gate and the Esola exit, printed with its old number 4; the station map as of 2026.10 (read 2026-12-24 JST) prints 5. Exact threshold, opening, lift stops and tie to the surveyed public B1 graph remain open.",
     "Transfers to M25 and F09 are listed as out-of-gate; the two Y09 entrances share the Y09 island within their own fare area."
   ]
 }

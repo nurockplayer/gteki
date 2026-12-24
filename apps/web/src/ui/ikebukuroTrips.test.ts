@@ -15,6 +15,7 @@ import { passageMap } from "../../../../stations/ikebukuro/scene/sunshine-passag
 import { currentFloorId } from "./minimapGeometry.ts";
 import { canGuideListing, findTenants, rowTitle } from "./storeAtlasPanel.ts";
 import { loadStoreAtlas } from "../explorer/storeAtlas.ts";
+import { storeGateOptions } from "../explorer/storeGates.ts";
 
 const parsed = parseStationFiles(manifest, graph, pois, tenants);
 if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
@@ -288,9 +289,31 @@ it("matches the public handoffs and never treats the preview sidewalks as public
   expect(stores).toHaveLength(6);
   expect(ids("ikebukuro-parco")).toEqual(["exit-22"]);
   expect(ids("ikebukuro-pparco")).toEqual(["exit-22"]);
-  expect(ids("esola-ikebukuro")).toEqual(["exit-4", "jr-south-gate"]);
+  expect(ids("esola-ikebukuro")).toEqual(["jr-south-gate"]);
   expect(ids("tobu-ikebukuro")).toEqual(["jr-central-gate-1", "jr-central-gate-2", "jr-north-gate", "jr-south-gate"]);
   for (const id of ["seibu-ikebukuro", "lumine-ikebukuro"]) expect(ids(id)).toEqual(["jr-south-gate"]);
+});
+
+it("names Exit 5 for Esola in the shopping list and the store atlas, and ends any offered walk at the same unpaid place (#2361)", async () => {
+  const listed = stores.find(s => s.id === "esola-ikebukuro")!;
+  expect(listed.namedExit).toEqual({ poiId: "exit-5", label: { ja: "5番出口", en: "Exit 5" } });
+  for (const [live, next] of [[base, false], [bundle, true]] as const) {
+    const atlas = (await loadStoreAtlas("ikebukuro", live, next)).find(s => s.id === "esola-ikebukuro")!;
+    expect(atlas.namedExitPoiId).toBe(listed.namedExit!.poiId);
+    // No exit walk on either screen; the store itself is not a destination either.
+    expect(atlas.exitPoiId).toBeNull();
+    expect(live.pois.find(p => p.id === atlas.poiId)!.connectorNodeIds).toEqual([]);
+    // The floor guide's gates are the shopping list's whole offer. The app reads them from the public bundle in both modes.
+    const gates = storeGateOptions("ikebukuro", base, "esola-ikebukuro").map(g => g.poiId);
+    expect(gates).toEqual(["jr-south-gate"]);
+    expect(listed.approaches.map(a => a.poiId)).toEqual(gates);
+    for (const id of gates) {
+      const { route } = plan(id)!;
+      expect(route.nodeIds.at(-1)).toBe(live.pois.find(p => p.id === id)!.connectorNodeIds[0]);
+      expect(route.profile.fare).toBe("unpaid_only");
+      expect(route.crossesFareBoundary).toBe(false);
+    }
+  }
 });
 
 it("can reopen the same directory rows in the preview, including the unmodeled Seibu annex", async () => {

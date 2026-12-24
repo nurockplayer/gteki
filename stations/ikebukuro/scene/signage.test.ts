@@ -352,10 +352,15 @@ describe("ikebukuro place boards between the repeaters (#108)", () => {
     expect(PASSAGES.reduce((n, [eid]) => n + onEdge("place", eid).length, 0)).toBe(boards.length);
   });
 
-  it("negative control: the boards are the only place kind, and one exit sign names a place", () => {
+  it("negative control: the boards are the only place kind, and no exit sign names a place", () => {
     expect(new Set(boards.map((b) => b.kind))).toEqual(new Set(["place"]));
-    // The one exit sign that names a place: Metro prints 4番出入口（エソラ）.
-    expect(signs.filter((s) => s.kind !== "place" && (s.places ?? []).length > 0).map((s) => s.id)).toEqual(["sign-sw_h-sw_h__x4f"]);
+    expect(signs.filter((s) => s.kind !== "place" && (s.places ?? []).length > 0).map((s) => s.id)).toEqual([]);
+  });
+
+  it("keeps Esola, which is at Exit 5, off the sign at the foot of Exit 4 (#2361)", () => {
+    const sign = signs.find((s) => s.id === "sign-sw_h-sw_h__x4f")!;
+    expect(sign.exits.map((e) => e.en)).toEqual(["Exit 4"]);
+    expect(JSON.stringify(sign)).not.toMatch(/エソラ|Esola/i);
   });
 
   // Each long passage on its own: its boards, the leg that walks it and its span on that leg.
