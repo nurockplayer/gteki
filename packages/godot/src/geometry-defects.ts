@@ -37,7 +37,7 @@ export const STRUCTURE_SPAN_M = 20;
 const SIGHT_M = 30, NEAREST_EYE_M = 1;
 /** Nearest viewpoints tried per sample, and samples per suspect: enough to find one clear view without casting for minutes. */
 const EYES_PER_SAMPLE = 4, SAMPLES = 3;
-/** Vertex colours or texture coordinates that differ by less than this (0–1) at the same point show no visible change. */
+/** Vertex and instance colours or texture coordinates that differ by less than this (0–1) at the same point show no visible change. */
 const SAME_LOOK = 0.02;
 
 export type Vec3 = [number, number, number];
@@ -175,21 +175,24 @@ class Soup {
         ? g.groups.map((group) => ({ material: (mesh.material as THREE.Material[])[group.materialIndex ?? 0], start: Math.max(from, group.start), end: Math.min(to, group.start + group.count) }))
         : [{ material: mesh.material, start: from, end: to }];
       const instances = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1;
+      const tinted = !!(mesh as THREE.InstancedMesh).instanceColor, tint = new THREE.Color(1, 1, 1);
       const mirrored = mesh.matrixWorld.determinant() < 0;
       let solid = false;
       for (const { material, start, end } of parts) {
         if (!material?.visible || material.opacity === 0 && material.transparent || !material.colorWrite) continue;
         if (!material.transparent) solid = true;
-        const id = this.surfaces.push({ ref: refOf(mesh, material), mesh, material, colored: !!vertexColor && material.vertexColors, mapped: !!uv && !!(material as THREE.MeshStandardMaterial).map }) - 1;
+        const shade = material.vertexColors ? vertexColor : undefined;
+        const id = this.surfaces.push({ ref: refOf(mesh, material), mesh, material, colored: !!shade || tinted, mapped: !!uv && !!(material as THREE.MeshStandardMaterial).map }) - 1;
         for (let i = 0; i < instances; i++) {
           world.copy(mesh.matrixWorld);
           if ((mesh as THREE.InstancedMesh).isInstancedMesh) { (mesh as THREE.InstancedMesh).getMatrixAt(i, instance); world.multiply(instance); }
+          if (tinted) (mesh as THREE.InstancedMesh).getColorAt(i, tint);
           for (let t = start; t + 2 < end; t += 3) {
             for (let k = 0; k < 3; k++) {
               const at = t + (mirrored ? 2 - k : k), vertex = index ? index.getX(at) : at;
               v.fromBufferAttribute(position!, vertex).applyMatrix4(world);
               p.push(v.x, v.y, v.z);
-              look.push(vertexColor?.getX(vertex) ?? 1, vertexColor?.getY(vertex) ?? 1, vertexColor?.getZ(vertex) ?? 1, uv?.getX(vertex) ?? 0, uv?.getY(vertex) ?? 0);
+              look.push(tint.r * (shade?.getX(vertex) ?? 1), tint.g * (shade?.getY(vertex) ?? 1), tint.b * (shade?.getZ(vertex) ?? 1), uv?.getX(vertex) ?? 0, uv?.getY(vertex) ?? 0);
             }
             surface.push(id);
           }
@@ -233,7 +236,7 @@ class Soup {
 }
 
 const corner = new THREE.Triangle(), weights = new THREE.Vector3();
-/** Whether triangles i and j draw the same thing at `p`: one material, vertex colour and place in the texture. */
+/** Whether triangles i and j draw the same thing at `p`: one material, vertex and instance colour and place in the texture. */
 function sameLook(s: Soup, i: number, j: number, p: THREE.Vector3): boolean {
   const surface = s.of(i);
   if (surface.material !== s.of(j).material) return false;

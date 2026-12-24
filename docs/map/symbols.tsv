@@ -1247,6 +1247,7 @@ wingCaption	function	apps/web/src/ui/seibuAnnex.ts
 shortStationLabel	function	apps/web/src/ui/shortStationLabel.ts
 SpawnOrigin	type	apps/web/src/ui/spawnHeading.ts
 spawnHeading	function	apps/web/src/ui/spawnHeading.ts
+watchStaleBuild	function	apps/web/src/ui/staleBuild.ts
 Hub	type	apps/web/src/ui/stationCrossing.ts
 crossingHref	function	apps/web/src/ui/stationCrossing.ts
 crossingRequest	function	apps/web/src/ui/stationCrossing.ts
@@ -4032,4 +4033,5 @@ AvatarUnderTest	interface	tools/qa/avatar-baseline/procedural.ts
 Motion	interface	tools/qa/avatar-baseline/procedural.ts
 Obj	interface	tools/qa/avatar-baseline/procedural.ts
 procedural	const	tools/qa/avatar-baseline/procedural.ts
+buildScannedScene	function	tools/qa/geometry-scan.ts
 serializeMeasurements	function	tools/qa/seibu-slice-measurements.mjs
