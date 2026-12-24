@@ -1,7 +1,7 @@
 ---
 area: pkg-godot
 owner: gteki-fa
-updated: 2026-12-24 JST
+updated: 2026-12-25 JST
 ---
 # pkg-godot: Godot 4.7 HQ client and its TypeScript bridge
 
@@ -26,6 +26,10 @@ The Godot client (`packages/godot`, project `project.godot`) loads both stations
 - Scripts: `run-scenes.sh` (export both stations, then scene and look tests), `run-proof.sh` (fixture route proof), `run-guide.sh`, `run-walk.sh`, `run-evidence.sh`, `run-capture.sh`.
 
 - `packages/godot/src/geometry-defects.ts` — `scanGeometry()`: coplanar overlaps and detached parts in any built scene, with the thresholds and what was excluded. `tools/qa/geometry-scan.ts` feeds it the station, the Astra dressers and `makeGreybox()`. Run `tachi-run --host --cpu -- pnpm scan:geometry shinjuku --out <dir>` (a container writes nothing back; 2 to 6 minutes on a busy Mac).
+- `packages/godot/src/stair-defects.ts` — `scanStairs()`: walks lines through any drawn scene and lists obstructions, floor gaps and voids, the nearest part to each line, and what was left out and why. `tools/qa/stair-scan.ts` feeds it the same scene (high tier) and the explorer's baked guide lines. How to use it when a stair changes:
+  1. On the commit before the change, run `tachi-run --host --cpu -- pnpm scan:stairs ikebukuro --out <dir>/before`, then the same with `<dir>/after` on the change (1 to 3 minutes each).
+  2. Compare the two `ikebukuro-stairs.md` files: a new row, or a smaller number in the clearance table, is the answer to "did another stair break?".
+  3. Look at each new row in a real frame. Rows are suspects, and the end of the report says what the scan cannot see. The JSON has the same rows in full.
 
 ## Data flow
 - Stations → `exportStationScene` → a gitignored per-station snapshot folder under the Godot package's cache directory (scene.glb plus scene.json) → `load_snapshot` → `hq.gd` → colliders and walker.
