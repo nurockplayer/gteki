@@ -39,6 +39,14 @@ function holds([left, top, width, height]: Box, [x, y, w, h]: Box, [planWidth, p
 }
 const centreIn = ([x, y, w, h]: Box, [left, top, width, height]: Box) => x + w / 2 >= left && x + w / 2 <= left + width && y + h / 2 >= top && y + h / 2 <= top + height;
 
+/** Whether `part` is printed in the row of `line`, about as high, and `line` goes on beyond it. A row runs along the longer side. */
+function pieceOf(part: Box, line: Box): boolean {
+  const along = line[2] >= line[3] ? 0 : 1, across = 1 - along;
+  const shared = (axis: number) => Math.min(part[axis] + part[axis + 2], line[axis] + line[axis + 2]) - Math.max(part[axis], line[axis]);
+  return shared(along) >= 0.75 * part[along + 2] && shared(across) >= 0.75 * Math.max(part[across + 2], line[across + 2])
+    && line[along + 2] - part[along + 2] >= line[across + 2];
+}
+
 /** Every line of the plan once, from the top. The whole plan must be the last region: a closer reading of the same place wins. */
 export function joinRegions(regions: Box[], seen: Seen[][]): Line[] {
   const [, , ...plan] = regions.at(-1)!;
@@ -50,8 +58,9 @@ export function joinRegions(regions: Box[], seen: Seen[][]): Line[] {
       if (!text.trim() || !holds(region, box, plan)) continue;
       const there = earlier.filter(line => centreIn(line.box, box) || centreIn(box, line.box));
       if (there.some(line => holds(line.region, box, plan))) continue;
-      // The regions before saw this line only in part, so what they read there can be a piece of it.
-      const pieces = there.filter(line => centreIn(line.box, box) && fold(text).includes(fold(line.text)));
+      // The regions before saw this line only in part, so what they read there can be a piece of it. Two readings can spell the
+      // same letters differently, so the place counts as well as the text.
+      const pieces = there.filter(line => pieceOf(line.box, box) || centreIn(line.box, box) && fold(text).includes(fold(line.text)));
       kept = [...kept.filter(line => !pieces.includes(line)), { text, confidence, box, region }];
     }
   });

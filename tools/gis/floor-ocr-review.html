@@ -550,7 +550,7 @@ function drawPrepare() {
   preview.hidden = !plan;
   if (plan) preview.src = plan.src; else preview.removeAttribute("src");
   $("scope").hidden = !directory;
-  $("no-directory").hidden = !directory && !files.directory.problem;
+  $("no-directory").hidden = !directory && !files.directory.problem && !files.directory.busy;
   const problems = plan ? missing() : ["先在上面選平面圖原檔"];
   $("missing").replaceChildren(...problems.map((problem) => html("li", {}, problem)));
   $("download").disabled = problems.length > 0;
@@ -620,8 +620,11 @@ function conflicts({ floorId, directory: used, lines }) {
 function drawReview() {
   const report = files.report.value, plan = files.plan.value;
   const refusal = report && plan ? mismatch(report.plan, plan) : "", disputes = report ? conflicts(report) : [];
+  // Until a chosen directory is read, nothing tells whether it contradicts the report.
+  const { busy, problem } = files.directory, unread = report && plan && !refusal && (busy || problem);
   if (refusal) say("report", "error", refusal);
   else if (disputes.length) say("report", "error", ["報告和步驟 1 的填寫矛盾，因此不顯示。請確認選對報告，或修改步驟 1。", ...disputes].join("\n"));
+  else if (unread) say("report", problem ? "error" : "", problem ? "步驟 1 的名錄檔不能用，因此不顯示。請換檔，或在步驟 1 按「不使用名錄」。" : "步驟 1 的名錄還在讀取，讀完才會顯示。");
   else if (!report) say("report", "", "尚未選擇。");
   else say("report", plan ? "ok" : "", `已讀取 ${report.lines.length} 行文字。` + (plan ? "PNG 的 SHA-256 和尺寸都相符。" : "在最上面選同一張 PNG 才會顯示。"));
 
@@ -629,9 +632,10 @@ function drawReview() {
     session = null;
     $("result").replaceChildren();
   } else if (session?.report !== report || session.src !== plan.src) begin(report, plan.src);
-  if (session && disputes.length) refresh(); // withdraws a pending consent to export
-  $("result").hidden = disputes.length > 0;
-  $("release").hidden = !disputes.length;
+  const blocked = disputes.length > 0 || Boolean(unread);
+  if (session && blocked) refresh(); // withdraws a pending consent to export
+  $("result").hidden = blocked;
+  $("release").hidden = !blocked;
 }
 
 $("release").addEventListener("click", () => {
