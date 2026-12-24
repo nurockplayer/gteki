@@ -501,7 +501,9 @@ export function escalatorShellGeometry(layout: Layout, bundle: StationBundle, sh
     const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
     const surface = wall?.surface ?? ((p: XY) => a.z + (b.z - a.z) * ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2);
     const at = (s: number): XY => ({ x: origin.x + direction.x * s, y: origin.y + direction.y * s });
-    const bends = (wall?.bends ?? []).map((bend) => bend.map((p) => (p.x - origin.x) * direction.x + (p.y - origin.y) * direction.y).sort((m, n) => m - n));
+    // Lanes of one bank differ by up to a degree, so meet each bend square to the shaft axis, as the shaft wall does.
+    const bends = wall ? wall.bends.map((bend) => bend.map((p) => ((p.x - origin.x) * wall.axis.x + (p.y - origin.y) * wall.axis.y) /
+      (direction.x * wall.axis.x + direction.y * wall.axis.y)).sort((m, n) => m - n)) : [];
     const datum = (s: number) => {
       const bend = bends.find(([from, to]) => s > from! && s < to!);
       if (!bend) return surface(at(s));

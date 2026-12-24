@@ -421,7 +421,7 @@ const PROBE = 0.18;
  * other shaft. The mouth collars are flat landing finishes: the datum stays level there and is interpolated
  * along the flight between the two inner collar edges. The walls are cut in WALL_PIECE pieces, so their drawn
  * datum rounds each collar edge off across one piece; `bends` holds the ends of those two pieces, on the shaft axis. */
-export function escalatorWallSurface(group: Run[]): { surface: (p: XY) => number; bends: [XY, XY][] } | null {
+export function escalatorWallSurface(group: Run[]): { surface: (p: XY) => number; axis: XY; bends: [XY, XY][] } | null {
   const ends = (r: Run) => r.a.z < r.b.z ? [r.a, r.b] as const : [r.b, r.a] as const;
   // Pairwise, undirected axes: a shared plane must accommodate every lane.
   const parallel = group.every((a) => a.mode === "escalator" && group.every((b) => {
@@ -442,7 +442,7 @@ export function escalatorWallSurface(group: Run[]): { surface: (p: XY) => number
   const minS = Math.min(...stations) - HULL_OVERHANG, length = Math.max(...stations) + HULL_OVERHANG - minS;
   const piece = length / Math.ceil(length / WALL_PIECE);
   return { surface: (p) => lo.z + (hi.z - lo.z) * Math.max(0, Math.min(1, (along(p) - stripeStart) / (stripeEnd - stripeStart))),
-    bends: [stripeStart, stripeEnd].map((s) => {
+    axis: u, bends: [stripeStart, stripeEnd].map((s) => {
       const i = Math.floor((s - minS) / piece);
       return [at(minS + i * piece), at(minS + (i + 1) * piece)];
     }) };
