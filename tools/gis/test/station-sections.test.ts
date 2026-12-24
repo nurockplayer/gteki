@@ -172,6 +172,10 @@ describe.each(FRAMES)('crossSections $frame', ({ place, back }) => {
       sheet('floor', [-2, 0.625], rise, [-2.5, 2.5]), sheet('floor', [1.25, 4], rise, [-2.5, 2.5]),
       sheet('floor', [0.625, 1.25], rise, [-2.5, 0]), sheet('floor', [0.625, 1.25], rise, [0, 2.5]),
     ] },
+    // station-ground walks up the ramp, which shares the whole edge of the level floor, and not on below it.
+    { floor: 'a ramp with another floor on from part of its lower edge', height: rise, floors: [
+      sheet('floor', [-2, 0.625], rise), sheet('floor', [0.625, 1.25], rise), sheet('floor', [1.25, 4], rise), sheet('floor', [0.625, 1.25], () => 0, [-1, 1]),
+    ] },
   ])('proves a low ceiling over $floor inside the body as far up as the head reaches, from either end', ({ height, floors }) => {
     const under = (clear: number) => inspect([...floors, sheet('ceiling', [0.625, 1.25], (x) => height(x) + clear)], [1.78, height(1.78), 0]);
     for (const clear of [BODY + 0.002, HEAD - 0.002]) {
@@ -204,6 +208,18 @@ describe.each(FRAMES)('crossSections $frame', ({ place, back }) => {
     for (const { stopped } of walks) expect(stopped!.findings.map((finding) => finding.kind)).toEqual([kind]);
     expect(left(walks[0], 0.7)[1]).toBeLessThan(RADIUS);
   });
+
+  it.each<{ share: string; sides: Pair }>([{ share: 'the whole edge', sides: [-2, 2] }, { share: 'part of the edge', sides: [-1, 1] }])(
+    'blames only the wall where a ramp goes down from $share between two level floors', ({ sides }) => {
+      const quads = [sheet('floor', [-2, 1]), sheet('floor', [1, 4]), sheet('floor', [1, 4], (x) => SLOPE * (1 - x), sides), sheet('ceiling', [-2, 4], () => BODY + 0.02)];
+      // The body stays on the level floors and crosses under this ceiling.
+      expect(() => inspect(quads)).toThrow(/does not reproduce/);
+      const { walks } = inspect([...quads, across('wall', 1)]);
+      for (const walk of walks) {
+        expect(facts(walk)).toEqual([['obstacle', 'wall', [0, 1]]]);
+        expect(walk.stopped!.clearance!.category).toBe('wall');
+      }
+    });
 
   it('calls a slit of 1 mm a seam of the model, not a gap', () => {
     const { walks } = inspect([sheet('floor', [-2, 1]), sheet('floor', [1.001, 4])]);
