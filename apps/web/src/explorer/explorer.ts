@@ -4708,6 +4708,11 @@ export class Explorer {
       this.pitch = 0;
       this.camDistance = Math.min(this.camDistance, this.previewNext && this.catAvatar ? CAT_SCALE.distance : FOLLOW_CAT_NEXT.distance);
       this.teleported = true;
+      // The station picks its visible storey from the body and the camera before step() next poses either, so move
+      // both now: otherwise the first frames up here still show the floor the ride left.
+      this.avatar.position.copy(this.pos);
+      this.avatar.rotation.set(0, 0, 0);
+      this.placeCamera(0, true);
       this.publishInteraction(this.interactionController.update(0, { position: this.pos, moving: false, mode: this.mode }));
       return;
     }
@@ -5300,7 +5305,13 @@ export class Explorer {
     return anchor;
   }
 
+  /** What the last sweep stopped at, or null when the boom was clear. */
+  private catBoomStop: THREE.Object3D | null = null;
+  /** 0..1: how far the lens keeps its open-hall tilt in front of a `gtekiCameraLevel` wall. */
+  private catLevelHold = 0;
+
   private sweepCatCamera(position: THREE.Vector3): number {
+    this.catBoomStop = null;
     const pivot = this.followHead();
     const offset = position.clone().sub(pivot);
     const length = offset.length();
@@ -5313,7 +5324,10 @@ export class Explorer {
     for (const below of [0, 0.12]) {
       this.ray.set(pivot.clone().setY(pivot.y - below), offset);
       const hit = castCamera(this.ray, this.cameraTargets, this.cameraSides)[0];
-      if (hit) clear = Math.max(0, Math.min(clear, hit.distance - 0.12));
+      if (hit && hit.distance - 0.12 < clear) {
+        clear = Math.max(0, hit.distance - 0.12);
+        this.catBoomStop = hit.object;
+      }
     }
     position.copy(pivot).addScaledVector(offset, clear);
     return clear;
@@ -5489,7 +5503,9 @@ export class Explorer {
     const back = position.clone().sub(this.pos).setY(0).clampLength(0, Math.max(Math.hypot(boom, shoulder), Math.hypot(desired.x - this.pos.x, desired.z - this.pos.z)));
     position.x = this.pos.x + back.x;
     position.z = this.pos.z + back.z;
+    const uncut = this.pos.clone().sub(position);
     this.boomActual = this.sweepCatCamera(position);
+    this.catLevelHold = easeRaise(this.catLevelHold ?? 0, this.catBoomStop?.userData.gtekiCameraLevel ? 1 : 0, dt, snap || this.reducedMotion);
     this.boomRaise = 0;
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
@@ -5516,8 +5532,11 @@ export class Explorer {
     const heading = followHeading + angleDelta(followHeading, shaftHeading) * ride + angleDelta(followHeading, yaw) * arrival;
     // The hind paws can be closer to the lens than the cat's floor position, especially on treads.
     const heelOffset = THREE.MathUtils.lerp(0.30, 0.24, ride);
-    const feet = Math.atan2(toCat.y, Math.max(0, Math.hypot(toCat.x, toCat.z) - heelOffset));
-    const trailElevation = Math.max(-Math.PI / 4, Math.min(pitch, feet + Math.atan(tanHalfFov * (portrait ? 0.62 : 0.65))));
+    const feetFrom = (from: THREE.Vector3) => Math.atan2(from.y, Math.max(0, Math.hypot(from.x, from.z) - heelOffset));
+    const feet = feetFrom(toCat);
+    // A short boom would tip down to keep the paws in frame. At a level-view wall, aim as the full boom would.
+    const trailFeet = THREE.MathUtils.lerp(feet, feetFrom(uncut), this.catLevelHold);
+    const trailElevation = Math.max(-Math.PI / 4, Math.min(pitch, trailFeet + Math.atan(tanHalfFov * (portrait ? 0.62 : 0.65))));
     const stairRange = Math.hypot(toCat.x, toCat.z) + 0.35 * walkDescent;
     const followElevation = THREE.MathUtils.lerp(trailElevation, Math.atan2(toCat.y + 0.17, stairRange), stairWeight);
     const shaftElevation = THREE.MathUtils.lerp(followElevation, THREE.MathUtils.degToRad(THREE.MathUtils.lerp(-19, -12, longRide)), ride);
