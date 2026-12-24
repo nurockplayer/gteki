@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { describe, expect, it } from "vitest";
-import { DRAFT, WAITING, decideScope, needsFullRun, verdict } from "./ci-scope.mjs";
+import { DRAFT, WAITING, decideScope, needsFullRun, pickRun, verdict } from "./ci-scope.mjs";
 
 const EVERYTHING = { full: true, golden: true, ikebukuro: true, shinjuku: true };
 const NOTHING = { full: false, golden: false, ikebukuro: false, shinjuku: false };
 const GOLDEN_ONLY = { full: false, golden: true, ikebukuro: true, shinjuku: true };
 
-/** A ready PR from this repository; `files` are names or [new name, old name] for a rename. */
+/** A ready PR to main from this repository; `files` are names or [new name, old name] for a rename. */
 function pr(files, more = {}) {
   const list = files.map((file) => ({ filename: [file].flat()[0], previous_filename: [file].flat()[1] }));
-  return decideScope({ event: "pull_request", draft: false, fork: false, labels: [], files: list, changedFiles: list.length, ...more });
+  return decideScope({ event: "pull_request", base: "main", draft: false, fork: false, labels: [], files: list, changedFiles: list.length, ...more });
 }
 const APP = "apps/web/src/main.ts";
 
@@ -37,7 +37,7 @@ describe("which browser jobs run", () => {
 
   it.each([
     ["docs", ["docs/ci-limits.md", "docs/map/INDEX.md"]],
-    ["the shape of #1670", [".claude/skills/blender-core/SKILL.md", "LICENSES/MIT.txt", "REUSE.toml"]],
+    ["agent files and licence texts", [".claude/skills/blender-core/SKILL.md", "LICENSES/MIT.txt"]],
     ["unit tests (#2014, #2054)", ["stations/shinjuku/test/tenant-dedupe.test.ts", "stations/shinjuku/test/escalator-foot.test.ts"]],
     ["GIS tools", ["tools/gis/src/station-build.ts"]],
   ])("runs nothing on a ready PR with only %s", (_, files) => {
@@ -47,6 +47,19 @@ describe("which browser jobs run", () => {
   it("keeps the one-station rules", () => {
     expect(pr(["stations/ikebukuro/gteki/graph.json"])).toEqual({ ...EVERYTHING, shinjuku: false });
     expect(pr(["stations/shinjuku/scene/layout.ts"])).toEqual({ ...EVERYTHING, ikebukuro: false });
+  });
+
+  it("skips nothing for its files on a PR to another branch, whose green would outlive a retarget to main", () => {
+    const stacked = { base: "claude/feature" };
+    expect(pr(["docs/ci-limits.md"], stacked)).toEqual(EVERYTHING);
+    expect(pr(["docs/ci-limits.md"], { ...stacked, draft: true, labels: ["full-ci"] })).toEqual(EVERYTHING);
+    expect(pr(["docs/ci-limits.md"], { ...stacked, draft: true })).toEqual(GOLDEN_ONLY);
+    expect(pr(["stations/ikebukuro/gteki/graph.json"], stacked)).toEqual(EVERYTHING);
+    expect(pr(["stations/shinjuku/scene/layout.ts"], stacked)).toEqual(EVERYTHING);
+  });
+
+  it("runs everything for the shape of #1670, because the site build reads REUSE.toml", () => {
+    expect(pr([".claude/skills/blender-core/SKILL.md", "LICENSES/MIT.txt", "REUSE.toml"])).toEqual(EVERYTHING);
   });
 
   it("runs everything when one file is off the list", () => {
@@ -109,5 +122,17 @@ describe("whether ready for review or full-ci re-runs the head's run", () => {
     expect(needsFullRun({ state: "success", description: "" }, false)).toBe(false);
     expect(needsFullRun({ state: "pending", description: WAITING }, true)).toBe(false);
     expect(needsFullRun(undefined, true)).toBe(false);
+  });
+});
+
+describe("which run of the commit is re-run", () => {
+  const run = (id, ...prs) => ({ id, pull_requests: prs.map((number) => ({ number })) });
+
+  it("is the newest one that belongs to the PR, not another PR's on the same commit", () => {
+    expect(pickRun([run(3, 20), run(2, 10), run(1, 10)], 10).id).toBe(2);
+  });
+
+  it("is none when only another PR has a run", () => {
+    expect(pickRun([run(3, 20), run(2)], 10)).toBeUndefined();
   });
 });

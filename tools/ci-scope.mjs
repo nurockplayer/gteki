@@ -14,22 +14,24 @@ export const WAITING = "Waiting for the browser jobs this commit needs";
 export const DRAFT = `Draft: only the golden cameras ran. Mark it ready or add ${FULL_LABEL}`;
 
 // Nothing here may be imported by the site, served by it, or read by the browser suite.
-const NO_BROWSER = ["docs/", ".claude/", "LICENSES/", "REUSE.toml", "tools/gis/", "stations/shinjuku/test/", "stations/ikebukuro/test/"];
+const NO_BROWSER = ["docs/", ".claude/", "LICENSES/", "tools/gis/", "stations/shinjuku/test/", "stations/ikebukuro/test/"];
 const UNIT_TEST = /^(apps\/[^/]+\/src|packages\/[^/]+\/src|stations|tools|tests\/e2e\/lib)\/(.+\/)?[^/]+\.test\.(ts|mjs)$/;
 // Under docs/, but bundled into field.html (first two) or read by tests/e2e/specs/10-look-compare.spec.ts.
 const BROWSER_DOCS = ["docs/research/field/ikebukuro-route.md", "docs/research/field/shinjuku-route.md", "docs/assets/img/"];
 
-const under = (prefixes) => (file) => prefixes.some((prefix) => (prefix.endsWith("/") ? file.startsWith(prefix) : file === prefix));
+const under = (prefixes) => (file) => prefixes.some((prefix) => file.startsWith(prefix));
 const needsNoBrowser = (file) => (under(NO_BROWSER)(file) || UNIT_TEST.test(file)) && !under(BROWSER_DOCS)(file);
 
 /** `files` as the pull request files API lists them, or null when it could not be read. */
-export function decideScope({ event, draft, fork, labels, files, changedFiles }) {
+export function decideScope({ event, base, draft, fork, labels, files, changedFiles }) {
   const everything = { full: true, golden: true, ikebukuro: true, shinjuku: true };
   if (event !== "pull_request") return everything;
   if (files === null) return { ...everything, unreadable: true };
 
   const names = files.flatMap((file) => [file.filename, file.previous_filename]).filter(Boolean);
-  const all = (test) => files.length > 0 && files.length === changedFiles && names.every(test);
+  // e2e-full belongs to the commit, not the PR: after a retarget to main, a skip that was right for another base
+  // would still count. So only a PR to main may skip jobs because of its files.
+  const all = (test) => base === "main" && files.length > 0 && files.length === changedFiles && names.every(test);
   if (all(needsNoBrowser)) return { full: false, golden: false, ikebukuro: false, shinjuku: false };
   return {
     // A fork's token may not re-run a workflow, so a fork cannot catch up later.
@@ -57,6 +59,9 @@ export function needsFullRun(status, runActive) {
   return !(runActive && status.description === WAITING);
 }
 
+/** The newest run that belongs to this PR; another PR can share the commit. `runs` as the API lists them, newest first. */
+export const pickRun = (runs, pr) => runs.find((run) => run.pull_requests.some(({ number }) => number === pr));
+
 const { GH_REPO, PR, HEAD_SHA, RUN_URL } = process.env;
 const fork = process.env.FORK === "true";
 const gh = (path, ...args) => execFileSync("gh", ["api", `repos/${GH_REPO}/${path}`, ...args], { encoding: "utf8", maxBuffer: 2 ** 26 });
@@ -72,9 +77,9 @@ function scope() {
   let input = { event, files: null };
   if (event === "pull_request") {
     try {
-      const files = gh(`pulls/${PR}/files?per_page=100`, "--paginate", "--jq", ".[] | {filename, previous_filename} | @json");
       const pr = readPr();
-      input = { event, draft: pr.draft, fork, labels: pr.labels.map((label) => label.name), files: files.split("\n").filter(Boolean).map((line) => JSON.parse(line)), changedFiles: pr.changed_files };
+      const files = gh(`pulls/${PR}/files?per_page=100`, "--paginate", "--jq", ".[] | {filename, previous_filename} | @json");
+      input = { event, base: pr.base.ref, draft: pr.draft, fork, labels: pr.labels.map((label) => label.name), files: files.split("\n").filter(Boolean).map((line) => JSON.parse(line)), changedFiles: pr.changed_files };
     } catch (error) {
       console.log(`::warning::could not read the pull request, running everything (gh exit ${error.status})`);
     }
@@ -101,16 +106,16 @@ function report() {
  */
 async function start() {
   const status = JSON.parse(gh(`commits/${HEAD_SHA}/status?per_page=100`)).statuses.find((entry) => entry.context === CHECK);
-  const findRun = () => JSON.parse(gh(`actions/workflows/e2e-smoke.yml/runs?event=pull_request&head_sha=${HEAD_SHA}&per_page=1`)).workflow_runs[0];
-  let run = findRun();
+  let run = pickRun(JSON.parse(gh(`actions/workflows/e2e-smoke.yml/runs?event=pull_request&head_sha=${HEAD_SHA}&per_page=100`)).workflow_runs, Number(PR));
   const active = run !== undefined && run.status !== "completed";
   if (!needsFullRun(status, active)) return console.log("nothing to start", { status: status?.state, active });
+  if (!run) throw new Error(`no "E2E smoke" run of ${HEAD_SHA} belongs to PR #${PR}. Push a commit to get one`);
   if (active) {
     try { gh(`actions/runs/${run.id}/cancel`, "-X", "POST"); } catch { /* it finished just now; the loop below sees that */ }
     for (let tries = 0; run.status !== "completed"; tries++) {
       if (tries === 120) throw new Error(`run ${run.id} did not stop within 10 minutes`);
       await sleep(5000);
-      run = findRun();
+      run = JSON.parse(gh(`actions/runs/${run.id}`));
     }
   }
   if (readPr().head.sha !== HEAD_SHA) return console.log("the PR has a newer commit, which has its own run");

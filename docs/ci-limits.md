@@ -39,12 +39,13 @@ The account has 20 concurrent GitHub jobs, and the full browser set takes 19 job
 | Draft PR | the golden cameras |
 | Draft PR with the label `full-ci` | everything |
 | Ready PR: when it is marked ready, and on every push | everything |
-| PR whose files are all on the list below, draft or ready | nothing |
-| PR that only touches `stations/ikebukuro/gteki/` or only `stations/shinjuku/` | as above, without the other station's golden cameras and journey |
+| PR to `main` whose files are all on the list below, draft or ready | nothing |
+| PR to `main` that only touches `stations/ikebukuro/gteki/` or only `stations/shinjuku/` | as above, without the other station's golden cameras and journey |
 | Draft PR from a fork | everything, because a fork's token cannot start the full set later |
 
-- **Files that need no browser job:** `docs/`, `.claude/`, `LICENSES/`, `REUSE.toml`, `tools/gis/`, `stations/shinjuku/test/`, `stations/ikebukuro/test/`, and `*.test.ts` or `*.test.mjs` files that Vitest runs.
-- **Not on the list, although under `docs/`:** `docs/research/field/ikebukuro-route.md` and `docs/research/field/shinjuku-route.md` (built into the field recorder page) and `docs/assets/img/` (read by the look-compare spec). If the site starts to import something else from the list, take it off the list in the same PR.
+- **Files that need no browser job:** `docs/`, `.claude/`, `LICENSES/`, `tools/gis/`, `stations/shinjuku/test/`, `stations/ikebukuro/test/`, and `*.test.ts` or `*.test.mjs` files that Vitest runs.
+- **Only a PR to `main` skips jobs because of its files.** `e2e-full` belongs to the commit, so a skip that was right for another base would stay green after a retarget to `main`. With any other base, a ready PR or a `full-ci` draft runs everything.
+- **Not on the list:** `REUSE.toml` (read by the site build) and, although under `docs/`, `docs/research/field/ikebukuro-route.md` and `docs/research/field/shinjuku-route.md` (built into the field recorder page) and `docs/assets/img/` (read by the look-compare spec). If the site starts to import something else from the list, take it off the list in the same PR.
 - An unknown path, an empty or incomplete file list, or an API error runs everything. A rename counts under both names.
 - **To test a draft in full,** add the label `full-ci`. Other labels do nothing. Removing `full-ci` takes effect at the next push.
 
