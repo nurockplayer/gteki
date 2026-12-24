@@ -1224,6 +1224,7 @@ RailDemoLink	interface	apps/web/src/ui/railTravel.ts
 RailStationKey	type	apps/web/src/ui/railTravel.ts
 platformRide	function	apps/web/src/ui/railTravel.ts
 railDemoLink	function	apps/web/src/ui/railTravel.ts
+railRides	function	apps/web/src/ui/railTravel.ts
 railStationName	function	apps/web/src/ui/railTravel.ts
 Landmark	type	apps/web/src/ui/roofLabels.ts
 mountRoofLabels	function	apps/web/src/ui/roofLabels.ts
@@ -1261,11 +1262,14 @@ StationLevelPanel	class	apps/web/src/ui/stationLevelPanel.ts
 StationLevelPanelOptions	type	apps/web/src/ui/stationLevelPanel.ts
 LANDING_STATIONS	const	apps/web/src/ui/stationLinks.ts
 LandingStation	type	apps/web/src/ui/stationLinks.ts
+SWITCH_STATIONS	const	apps/web/src/ui/stationLinks.ts
+SwitchStation	type	apps/web/src/ui/stationLinks.ts
 hasGameContext	function	apps/web/src/ui/stationLinks.ts
 homeHref	function	apps/web/src/ui/stationLinks.ts
 isLandingStation	function	apps/web/src/ui/stationLinks.ts
 landingFor	function	apps/web/src/ui/stationLinks.ts
 landingHref	function	apps/web/src/ui/stationLinks.ts
+stationHref	function	apps/web/src/ui/stationLinks.ts
 STATION_WALKS	const	apps/web/src/ui/stationWalks.ts
 StationWalk	interface	apps/web/src/ui/stationWalks.ts
 WalkBook	class	apps/web/src/ui/stationWalks.ts
@@ -2547,9 +2551,11 @@ nameplate	function	stations/shared/yamanote/graphics.ts
 overhead	function	stations/shared/yamanote/graphics.ts
 poster	function	stations/shared/yamanote/graphics.ts
 Finish	type	stations/shared/yamanote/kit.ts
+HubPlace	type	stations/shared/yamanote/kit.ts
 Kit	class	stations/shared/yamanote/kit.ts
 Place	type	stations/shared/yamanote/kit.ts
 Platform	interface	stations/shared/yamanote/kit.ts
+daytime	const	stations/shared/yamanote/kit.ts
 pavement	function	stations/shared/yamanote/kit.ts
 release	function	stations/shared/yamanote/kit.ts
 Block	type	stations/shared/yamanote/platform.ts

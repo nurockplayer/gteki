@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { platformRide, railDemoLink, railStationName } from "./railTravel.ts";
+import { platformRide, railDemoLink, railRides, railStationName } from "./railTravel.ts";
 
 describe("JR Saikyo ride demo", () => {
-  it("has explicit two-way direct station edges and no other destinations", () => {
+  it("keeps the two-way Saikyo ride as the first ride of Ikebukuro and Shinjuku", () => {
     const fromIkebukuro = railDemoLink("ikebukuro");
     const fromShinjuku = railDemoLink("shinjuku");
     expect(fromIkebukuro).toMatchObject({ from: "ikebukuro", to: "shinjuku", lineId: "jr-saikyo" });
@@ -43,4 +43,31 @@ it("keeps each Ikebukuro boarding face on its own service and the local stops in
   }
   for (const id of ["", "jr-platform-11", "jr-platform-3", "jr-platform-4", "jr-platform-7", "jr-platform-8", "exit-35"])
     expect(platformRide(id)).toBeNull();
+});
+
+describe("four-station rides", () => {
+  const KEYS = ["tokyo", "ikebukuro", "shinjuku", "shibuya"] as const;
+  it("links every pair of stations both ways, on the same line each way", () => {
+    for (const from of KEYS) for (const to of KEYS) {
+      if (from === to) continue;
+      const out = railRides(from).filter(r => r.to === to), back = railRides(to).filter(r => r.to === from);
+      expect(out, `${from} → ${to}`).toHaveLength(1);
+      expect(out[0]!.lineId, `${from} ⇄ ${to}`).toBe(back[0]!.lineId);
+    }
+  });
+  it("arrives at a node that exists in the committed station graph", async () => {
+    const graphs: Record<string, { nodes: { id: string }[] }> = {
+      tokyo: (await import("../../../../stations/tokyo/gteki/graph.json")).default,
+      shibuya: (await import("../../../../stations/shibuya/gteki/graph.json")).default,
+    };
+    const arrivals = KEYS.flatMap(k => railRides(k)).filter(r => r.to === "tokyo" || r.to === "shibuya");
+    expect(arrivals).toHaveLength(6);
+    for (const r of arrivals) expect(graphs[r.to]!.nodes.some(n => n.id === r.arrivalNode), `${r.from} → ${r.to}: ${r.arrivalNode}`).toBe(true);
+  });
+  it("prints no Shibuya track number and no journey time", () => {
+    for (const r of KEYS.flatMap(k => railRides(k))) {
+      if (r.from === "shibuya") expect(r.platformJa + r.platformEn).not.toMatch(/\d+\s*番線|platform \d/iu);
+      expect(JSON.stringify(r)).not.toMatch(/\d+\s*(?:分|min)/u);
+    }
+  });
 });

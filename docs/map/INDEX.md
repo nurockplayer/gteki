@@ -13,6 +13,8 @@ Read this first, then open the note for your area, then open exactly the files a
 
 ## Areas
 
+- Tokyo and Shibuya stations, and rides among the four stations (2026-12-25 JST) · `stations/tokyo/`, `stations/shibuya/`, `stations/shared/plateau-city/`, `apps/web/src/ui/ridePicker.ts` · [[station-tokyo-shibuya]]
+
 - Scene inspector overlay, `?inspect=1` (2026-12-24 JST) · `apps/web/src/explorer/sceneInspector.ts` · [[web-explorer]]
 
 - Offline stair and connectivity diagnostics, crossing sections and stair impact for generated underground models (2026-12-24 JST) · [[gis]]

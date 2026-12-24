@@ -107,7 +107,7 @@ function roof(b: Kit, blocks: Block[], inMap: boolean, supports?: { x: number; z
             ink(g, "JY", 500, 361, 303, "#112c17", "center");
             ink(g, num, 500, 746, 421, "#112c17", "center");
             [...ja.replace(" ", "")].forEach((c, i) => ink(g, c, 503, 1762 + 1000 * i, 756, "#14212b", "center"));
-            ink(g, day ? "池 袋 駅" : "新 宿 駅", 500, 3821, 243, "#22503c", "center");
+            ink(g, `${[...ja.replace(" ", "")].join(" ")} 駅`, 500, 3821, 243, "#22503c", "center");
           },
           192,
         );
@@ -330,7 +330,7 @@ function edges(b: Kit) {
     }
     for (let z = -end + 0.6; z < end; z += 1.2) {
       b.box(x + s * 0.542, 0.02, z, 0.098, 0.015, 0.7, 0x252c32);
-      if (s === 1) continue;
+      if (s === 1 || b.spec.twin) continue;
       const edge = -b.half + 0.104;
       b.box(edge, 0.574, z, 0.103, 1.164, 0.103, 0x69757c, "alloy");
       b.box(edge, 0.58, z, 0.069, 1.022, 1.17, 0x798694, "glass");
@@ -365,8 +365,8 @@ function stampDesk(b: Kit, blocks: Block[]) {
       g.beginPath();
       g.arc(500, 618, 329, 0, 2 * PI);
       g.stroke();
-      ink(g, b.day ? "池袋" : "新宿", 500, 565, 229, "#a43328", "center");
-      ink(g, b.day ? "JY 13" : "JY 17", 500, 778, 109, "#a43328", "center");
+      ink(g, nameOf(b)[0].replace(" ", ""), 500, 565, 229, "#a43328", "center");
+      ink(g, "JY " + nameOf(b)[3], 500, 778, 109, "#a43328", "center");
       ink(g, "STATION   STAMP", 500, 1080, 81, "#761f17", "center");
     },
     512,
@@ -382,7 +382,7 @@ function stampDesk(b: Kit, blocks: Block[]) {
  * and platform number, nothing it cannot know (no times, cars, arrivals or direction).
  */
 export function kitGuide(spec: Platform): LineGuide {
-  const [ja, , en, code] = nameOf({ day: spec.station === "ikebukuro", spec });
+  const [ja, , en, code] = nameOf({ day: true, spec });
   return {
     station: { ja: ja.replace(/\s+/g, ""), en },
     rows: [{ number: String(spec.number), line: { ja: "山手線", en: "Yamanote Line" }, code: `JY${code}`, color: "#82c737" }],

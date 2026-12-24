@@ -368,12 +368,14 @@ describe("first-screen HUD", () => {
   it.each([
     ["ja", "/?station=shinjuku&lang=ja", "新宿", "池袋", "JR・百貨店 3D (プレビュー)", "百貨店フロア", "百貨店"],
     ["en", "/?station=shinjuku&lang=en", "Shinjuku", "Ikebukuro", "JR & stores · Preview", "Store floors", "Stores"],
-  ] as const)("offers both station landings and the preview layer in %s", (lang, url, shinjuku, ikebukuro, layer, storeLabel, storeShort) => {
+  ] as const)("offers all four stations and the preview layer in %s", (lang, url, shinjuku, ikebukuro, layer, storeLabel, storeShort) => {
     const { root } = mount(url, "shinjuku", lang);
     const links = [...root.querySelectorAll<HTMLAnchorElement>(".topbar .station-switch a.station-switch-link")];
     expect(links.map((a) => [a.dataset.station, a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([
-      ["shinjuku", shinjuku, `?station=shinjuku&lang=${lang}`, "page"],
+      ["tokyo", lang === "ja" ? "東京" : "Tokyo", `?station=tokyo&lang=${lang}`, null],
       ["ikebukuro", ikebukuro, `?station=ikebukuro&jump=central&lang=${lang}`, null],
+      ["shinjuku", shinjuku, `?station=shinjuku&lang=${lang}`, "page"],
+      ["shibuya", lang === "ja" ? "渋谷" : "Shibuya", `?station=shibuya&lang=${lang}`, null],
     ]);
     const preview = $<HTMLAnchorElement>(root, ".topbar a.layer-preview");
     expect(preview.hidden).toBe(false);

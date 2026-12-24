@@ -23,6 +23,7 @@ async function fps(page: Page, ms = 2000): Promise<number> {
 
 async function leg(page: Page, testInfo: TestInfo, tag: string, from: string, to: string) {
   await page.locator(".rail-launch").click();
+  await page.locator(`.ride-card[data-to="${to}"]`).click();
   await expect(ride(page)).toBeVisible();
   await expect(ride(page)).toHaveAttribute("data-stage", "boarding");
   const note = (await page.locator(".rail-ride-demo-note").textContent()) ?? "";
@@ -132,4 +133,14 @@ for (const face of [1, 6]) test(`Central 2 walk to platform ${face}, cancel in p
   await expect(page.locator(".exit35")).toHaveCount(0);
   await expect(page.locator(".rail-launch")).toBeVisible();
   expect(diag.pageErrors).toEqual([]);
+});
+
+test("rail ride demo around the four stations @phone", async ({ page }, testInfo) => {
+  test.setTimeout(420_000);
+  const diag = watch(page), stops = ["tokyo", "ikebukuro", "shibuya", "shinjuku", "tokyo"];
+  await openStation(page, "tokyo");
+  const legs = [];
+  for (const [i, from] of stops.slice(0, -1).entries()) legs.push(await leg(page, testInfo, `four-${i}-${from}`, from, stops[i + 1]!));
+  save(testInfo, "rail-ride-four.json", { project: testInfo.project.name, legs, diag });
+  expect.soft(diag.pageErrors, "uncaught page errors").toEqual([]);
 });

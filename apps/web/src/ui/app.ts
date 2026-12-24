@@ -40,7 +40,7 @@ import { tenantAsOfNote, tenantCheckedDate, tenantDestinationTitle, tenantLabel,
 import { LiveRegion, freshnessReason, routeLiveMessage, searchLiveMessage, unknownLabel } from "./live.ts";
 import { MascotSlot, type MascotEvent } from "./mascot.ts";
 import { watchReducedMotion } from "./motion.ts";
-import { platformRide, railDemoLink } from "./railTravel.ts";
+import { platformRide, railRides, type RailDemoLink } from "./railTravel.ts";
 import { matchingWalk, type StationWalk, WalkBook } from "./stationWalks.ts";
 import { journalLabel, openWalkJournal, walkMilestone } from "./walkJournal.ts";
 import { spawnHeading } from "./spawnHeading.ts";
@@ -67,7 +67,7 @@ import { escalatorEtaSuffix } from "./escalatorEta.ts";
 import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
 import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
-import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, LANDING_STATIONS, type LandingStation } from "./stationLinks.ts";
+import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
@@ -541,7 +541,7 @@ export class App {
     });
     // Each landing is a full page load: the same clean start as a fresh visit, and Back returns to the last one.
     const switcher = el("nav", "station-switch");
-    for (const key of LANDING_STATIONS) {
+    for (const key of SWITCH_STATIONS) {
       const link = el("a", "station-switch-link");
       link.dataset.station = key;
       const line = el("span", "station-switch-line");
@@ -579,7 +579,7 @@ export class App {
     });
     this.ui.coverageBtn.addEventListener("click", () => this.openCoverage());
     this.ui.railBtn.hidden = true;
-    this.ui.railBtn.addEventListener("click", () => void this.startRailRide());
+    this.ui.railBtn.addEventListener("click", () => void this.chooseRailRide());
     const actions = el("div", "top-actions");
     const topMore = el("details", "top-more");
     topMore.append(el("summary", "top-more-button", "…"));
@@ -913,7 +913,7 @@ export class App {
     // The narrowest phones show the glyph only; the name stays the accessible label.
     this.ui.levelsEntry.setAttribute("aria-label", levelsEntry.label);
     this.ui.railBtn.textContent = this.s.lang === "ja" ? "電車に乗る（デモ・未調査）" : "Ride train (demo, not surveyed)";
-    this.ui.railBtn.title = this.s.lang === "ja" ? "埼京線 乗車デモ（仮設ホーム）" : "JR Saikyo ride demo (temporary platform)";
+    this.ui.railBtn.title = this.s.lang === "ja" ? "JR 乗車デモ（行き先を選ぶ）" : "JR ride demo (choose a destination)";
     this.ui.more.setAttribute("aria-label", t.options);
     const steps = this.ui.firstRun.querySelector<HTMLOListElement>(".first-run-steps")!;
     steps.replaceChildren(...([t.firstRun.step1, t.firstRun.step2, t.firstRun.step3].map((text) => el("li", undefined, text))));
@@ -991,8 +991,8 @@ export class App {
     const hash = rallyFragment();
     nav.setAttribute("aria-label", t.stationSwitch.label);
     for (const link of nav.querySelectorAll<HTMLAnchorElement>(".station-switch-link")) {
-      const key = link.dataset.station as LandingStation;
-      link.href = landingHref(key, this.s.lang, preview, hash);
+      const key = link.dataset.station as SwitchStation;
+      link.href = stationHref(key, this.s.lang, preview, hash);
       link.querySelector<HTMLElement>(".station-switch-name")!.textContent = t.stationSwitch[key];
       if (key === current) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
@@ -1131,7 +1131,7 @@ export class App {
       this.crossing = stationCrossing(entry.key, this.s.loaded.baseBundle ?? this.s.loaded.bundle);
       this.updateCrossingLink();
     }
-    this.ui.railBtn.hidden = railDemoLink(entry.key) === null;
+    this.ui.railBtn.hidden = this.railRides(entry.key).length === 0;
     const pois = this.s.loaded.bundle.pois;
     const from = pois.find((p) => p.id === fromId);
     const to = pois.find((p) => p.id === toId);
@@ -1147,8 +1147,8 @@ export class App {
     }
     // A landing's sample route owns the first frame: it starts exactly on the route's first point (Shinjuku: ticket
     // gate 1 on B1) with that POI's own opening shot, in the preview too. The scene's preview pose is only for a fresh
-    // non-landing opening and never overrides the landing.
-    const opening = !pair && freshOpening && this.explorer.previewNext ? this.s.loaded.scene?.openingPose : undefined;
+    // non-landing opening (or a station without a landing) and never overrides the landing.
+    const opening = !pair && freshOpening && (this.explorer.previewNext || !isLandingStation(entry.key)) ? this.s.loaded.scene?.openingPose : undefined;
     if (pair || opening) {
       const first = this.s.polyline[0];
       if (pair ? first : opening) {
@@ -2315,12 +2315,25 @@ export class App {
     this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, book); });
   }
 
+  /** Rides whose destination this build carries. */
+  private railRides(key: string): RailDemoLink[] { return railRides(key).filter(r => this.s.entries.some(e => e.key === r.to)); }
+
+  /** "Ride train": straight aboard with one destination, otherwise ask where to. */
+  private async chooseRailRide(): Promise<void> {
+    if (!this.stationReady || this.railRide || this.railRideLoading) return;
+    const from = this.s.entry?.key ?? "", rides = this.railRides(from);
+    if (rides.length < 2) return void this.startRailRide(undefined, rides[0]);
+    const { openRidePicker } = await import("./ridePicker.ts");
+    if (this.s.entry?.key !== from || !this.stationReady || this.root.querySelector(".ride-picker")) return;
+    openRidePicker(this.root, rides, this.s.lang, ride => void this.startRailRide(undefined, ride));
+  }
+
   /** Short playable JR ride: a ride scene, not a surveyed station-to-platform path. */
-  private async startRailRide(walk?: typeof this.exitWalk): Promise<void> {
+  private async startRailRide(walk?: typeof this.exitWalk, chosen?: RailDemoLink): Promise<void> {
     const generation = this.openGeneration;
     if (!this.stationReady || this.railRide || this.railRideLoading) return;
     const face = walk?.location?.poiId;
-    const link = walk ? platformRide(face ?? "") : railDemoLink(this.s.entry?.key ?? "");
+    const link = walk ? platformRide(face ?? "") : chosen;
     const destination = this.s.entries.find((e) => e.key === link?.to);
     if (!link || !destination) return;
     try {
@@ -2335,8 +2348,8 @@ export class App {
         async () => {
           await this.openStation(destination, undefined, undefined, true);
           if (!this.stationReady || this.s.entry?.key !== destination.key || !this.s.loaded) return false;
-          // Arrive at a known playable station spawn, NOT at an invented JR platform coordinate.
-          const node = this.s.loaded.bundle.spawnNodeIds?.[0];
+          // Arrive at the ride's own node where the station's data has it, otherwise at its first spawn. Never at an invented coordinate.
+          const { bundle } = this.s.loaded, node = bundle.nodes.some(n => n.id === link.arrivalNode) ? link.arrivalNode : bundle.spawnNodeIds?.[0];
           if (!node || !this.explorer.walkFromNode(this.s.loaded.bundle, node,
             spawnHeading(this.s.loaded.bundle, { kind: "node", nodeId: node }, []))) return false;
           this.panelFold.fold();
