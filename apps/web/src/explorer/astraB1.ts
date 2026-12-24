@@ -6,7 +6,8 @@
 // phones (quality low) never get it, like the rally. The shared pieces live in astraKit.ts.
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { ceilingIndex, claddingTwin, drawnBox, eyeLevelMirror, levelMeshes, luminaireGrid, luminaires, markPiers, mirrorFloor, soffitMaterial } from "./astraKit.ts";
+import { ceilingIndex, claddingTwin, drawnBox, eyeLevelMirror, levelMeshes, luminaireGrid, luminaires, markPiers, mirrorFloor, soffitMaterial, FIXTURE_PITCH, ROW_PITCH } from "./astraKit.ts";
+import { bindHallLights } from "./astraSkin.ts";
 
 /** Ceilings this far above the B1 floor belong to the hall (metres). */
 const CEILING_BAND: [number, number] = [2.4, 4.6];
@@ -49,6 +50,7 @@ export function dressAstraB1(root: THREE.Object3D, camera: THREE.Camera, search:
   // Luminaire grid: rows every 3.6 m across, 4 m pitch along; keep fixtures fully under one level ceiling.
   const rowOffset = 0;
   const spots = luminaireGrid(box, axis, ceilingAt);
+  const unbind = bindHallLights(floors, spots, axis, floorY, [FIXTURE_PITCH, ROW_PITCH]);
 
   const added: THREE.Object3D[] = [];
   const fixtures = luminaires(spots);
@@ -73,20 +75,22 @@ export function dressAstraB1(root: THREE.Object3D, camera: THREE.Camera, search:
   for (const [mesh, material] of repainted) {
     let twin = ivoryWalls.get(material);
     if (!twin) {
-      twin = claddingTwin(material, { floorY, tint: 0xd9d4c6, skirt: 0.3, pierAccent: 0xb0186f, cacheKey: "astra-b1-wall" }, "astra-b1-wall");
+      twin = claddingTwin(material, { floorY, tint: 0xd9d4c6, skirt: 0.3, pierAccent: 0xb0186f, detail: true, cacheKey: "astra-b1-wall" }, "astra-b1-wall");
       ivoryWalls.set(material, twin);
     }
     mesh.material = twin;
   }
 
   if (mirror && new URLSearchParams(search).get("floor") !== "sheen") {
-    const mirror = eyeLevelMirror(mirrorFloor(floors, floorY), camera, floorY - 0.5, floorY + CEILING_BAND[1]);
+    const surface = mirrorFloor(floors, floorY, "astra-b1-mirror", { silhouettes: true, blur: .66 });
+    const mirror = eyeLevelMirror(surface, camera, floorY - 0.5, floorY + CEILING_BAND[1]);
     level.attach(mirror);
     added.push(mirror);
   }
   root.userData.astraB1 = { floors: floors.length, mirrorVerts: (level.getObjectByName("astra-b1-mirror") as THREE.Mesh | undefined)?.geometry.attributes.position!.count ?? 0, fixtures: spots.length, piers: piers.piers, hiddenStrips: hidden.length, axisDeg: +(theta * 180 / Math.PI).toFixed(1), floorY };
 
   return () => {
+    unbind();
     for (const o of added) {
       o.removeFromParent();
       if (o instanceof Reflector) o.dispose();

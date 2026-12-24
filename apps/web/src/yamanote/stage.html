@@ -46,6 +46,7 @@
   </div>
   <div id="travel"><span id="from-station"></span><div><i></i></div><strong id="next-station"></strong></div>
   <div id="wayfinding" popover></div>
+  <button id="cross-gate" hidden></button>
   <div id="target"><span></span><b></b></div>
   <div id="joy"><div></div></div>
   <div class="mission">
@@ -67,11 +68,13 @@
     <small>GTEKI　/　YAMANOTE LINE</small>
     <h2 id="title"></h2>
     <p id="mission-text"></p>
+    <ol class="jy-stops"></ol>
     <div class="links">
       <a id="shinjuku">JY 17　新宿 <i id="night"></i></a>
       <a id="ikebukuro">JY 13　池袋 <i id="dusk"></i></a>
     </div>
     <p id="controls"></p>
+    <button id="continue-walk" hidden></button>
     <button id="stroll">第一人稱漫遊　▷　20 秒</button>
     <button id="again" hidden>再玩一次集章</button>
     <a class="route" id="route">開啟本站 3D 路線規劃 ↗</a>

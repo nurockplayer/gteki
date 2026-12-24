@@ -206,10 +206,13 @@ describe("cat-ginger.glb (#1830)", () => {
     }
   });
 
-  it("selects ginger only for a preview without an explicit gait comparison", () => {
+  it("defaults to silver-grey in both stations and keeps ginger opt-in separate from gait comparisons", () => {
     const resolve = (query: string) => avatarGlbUrl(new URLSearchParams(query), "https://gteki.example/") ?? CAT_AVATAR_GLB_URL;
-    expect(resolve("next=1")).toBe("/avatars/cat-ginger.glb");
-    for (const query of ["", "next=0", "next=1&catGait=a", "next=1&catGait=b", "next=1&catGait=legacy"]) {
+    for (const query of ["", "station=shinjuku", "station=ikebukuro", "next=0", "next=1"]) {
+      expect(resolve(query), query).toBe("/avatars/cat.glb");
+      expect(resolve(query + "&catCoat=ginger"), query).toBe("/avatars/cat-ginger.glb");
+    }
+    for (const query of ["skin=legacy", "station=other", "catCoat=ginger&catGait=b", "catGait=legacy", "next=1&catGait=a", "next=1&catGait=b", "next=1&catGait=legacy"]) {
       expect(resolve(query), query).toBe("/avatars/cat.glb");
     }
   });

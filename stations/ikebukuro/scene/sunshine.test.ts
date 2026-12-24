@@ -4,6 +4,7 @@ import { parseStationFiles } from "@gteki/schema";
 import { createRouter, routePolyline } from "../../../packages/navigation/src/index.ts";
 import { createSearchIndex } from "../../../packages/search/src/index.ts";
 import { previewBundle } from "../gteki/scene.ts";
+import { STREET_FRONTAGE } from "./sunshine.ts";
 
 it("routes both Fountain Plaza names from East Exit 35 to the Alpa B1 audience floor in next preview only", async () => {
   const read = (file: string): unknown => JSON.parse(readFileSync(new URL(`../gteki/${file}.json`, import.meta.url), "utf8"));
@@ -44,4 +45,13 @@ it("guides the Plaza visitor to the observatory lift on B1 while default Sunshin
   expect(route.nodeIds.at(-1)).toBe("depato-sunshine-city-60-B1-lift-7");
   expect(route.nodeIds.every(id => /-B1-/.test(id))).toBe(true);
   expect(routePolyline(preview, route).at(-1)).toMatchObject({ x: 602, y: -19.4, z: 27.1 });
+});
+
+it("shutters the 60-dori shop bays and names none of them", () => {
+  // 2026-12-16 JST (lead-decision #2255): no verified tenant at these bays, so no name, menu board or goods comes back.
+  const finishes = STREET_FRONTAGE.flatMap(([, , bays]) => bays);
+  expect(new Set(finishes)).toEqual(new Set(["lobby", "shutter", "service"]));
+  expect(finishes.filter(finish => finish === "shutter")).toHaveLength(7);
+  const removed = ["ゼッテリヤ", "ZETTERIYA", "エービーシー", "ABC MART", "サンリヨ", "SANRIYO", "マーメイト", "MERMAITE", "バーガーセット", "ぬいぐるみ"];
+  expect(readFileSync(new URL("./sunshine.ts", import.meta.url), "utf8")).not.toMatch(new RegExp(removed.join("|")));
 });

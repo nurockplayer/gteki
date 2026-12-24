@@ -4,65 +4,134 @@
 const { mkdir, writeFile } = await import("node:fs/promises");
 const { out, profiles, mode, cdpPort } = settings;
 const task = await taskSpace(`GTEki cold-open ${mode}`);
-const page = task.page("p1");
 const receipts = [];
+const selected = mode === "art" ? profiles : profiles.filter(({ night }) => night);
 
-try {
-  await page.cdp("Network.enable");
-  await page.cdp("Network.setCacheDisabled", { cacheDisabled: true });
-  if (mode === "art") {
-    await page.cdp("Page.addScriptToEvaluateOnNewDocument", { source: `(${() => {
-      new MutationObserver((_, observer) => {
-        if (!document.querySelector("#cold-open-poster.lifting")) return;
-        observer.disconnect();
-        window.__gteki.holdFrames(true);
-        const style = document.createElement("style");
-        style.textContent = ".app > :not(.viewport), .viewport > :not(canvas) { visibility: hidden !important }";
-        document.head.append(style);
-        window.__posterFrame = true;
-      }).observe(document, { subtree: true, attributes: true, attributeFilter: ["class"] });
-    }})()` });
-  }
-
-  for (const profile of mode === "art" ? profiles : profiles.filter(({ night }) => night)) {
-    const { name, device, width, height, url } = profile;
+// Every art profile, transition recording and transition still gets its own page, so a heavy
+// WebGL scene is never retained across loads. Callers close the page in a finally block.
+async function openPage({ device, width, height }) {
+  const page = await task.newPage();
+  try {
     const mobile = device === "phone";
+    await page.cdp("Network.enable");
+    await page.cdp("Network.setCacheDisabled", { cacheDisabled: true });
     await page.cdp("Emulation.setDeviceMetricsOverride", {
       width, height, screenWidth: width, screenHeight: height, deviceScaleFactor: 2, mobile,
     });
     await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: mobile });
-    console.log(name, mode, url);
-
     if (mode === "art") {
+      await page.cdp("Page.addScriptToEvaluateOnNewDocument", { source: `(${() => {
+        new MutationObserver((_, observer) => {
+          if (!document.querySelector("#cold-open-poster.lifting")) return;
+          observer.disconnect();
+          window.__gteki.holdFrames(true);
+          const style = document.createElement("style");
+          style.textContent = "body > :not(#app), .app > :not(.viewport), .viewport > :not(canvas) { visibility: hidden !important }";
+          document.head.append(style);
+          window.__posterFrame = true;
+        }).observe(document, { subtree: true, attributes: true, attributeFilter: ["class"] });
+      }})()` });
+    }
+    return page;
+  } catch (error) {
+    await page.close().catch(() => {});
+    throw error;
+  }
+}
+
+async function withPage(profile, run) {
+  const page = await openPage(profile);
+  try {
+    return await run(page);
+  } finally {
+    await page.close().catch((error) => console.error(`${profile.name}: page close failed: ${error}`));
+  }
+}
+
+// Incremental progress for long runs; the canonical ${mode}.json is only written on full success.
+async function saveProgress() {
+  const time = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Tokyo" }) + " JST";
+  await writeFile(`${out}/${mode}.progress.json`, JSON.stringify({
+    time, mode, completed: receipts.length, expected: selected.length, receipts,
+  }, null, 2) + "\n");
+}
+
+async function shootArt(profile) {
+  const { name, device, width, height, url } = profile;
+  return withPage(profile, async (page) => {
       await page.goto(url, { timeout: 30_000 });
       await page.waitForFunction(() => window.__posterFrame, undefined, { timeout: 120_000 });
-      const state = await page.evaluate(() => {
+      const state = await page.evaluate(({ device, gate }) => {
         const g = window.__gteki;
         const e = g.scanProbe().explorer;
         const gl = e.renderer.getContext();
         const info = gl.getExtension("WEBGL_debug_renderer_info");
+        const bundle = e.station?.bundle;
+        const cat = g.avatar();
+        // Nearest connector of an expected gate, on the gate's floor. Heights follow nodeDisplayZ
+        // (packages/navigation/src/present.ts), the same rule walkFromNode places the cat with.
+        const nearest = (bundle?.pois ?? [])
+          .filter((poi) => gate.poiIds.includes(poi.id) && poi.category === "ticket_gate" && poi.floorId === gate.floorId)
+          .flatMap((poi) => poi.connectorNodeIds.map((id) => ({ poi: poi.id, node: bundle.nodes.find((n) => n.id === id) })))
+          .filter(({ node }) => node)
+          .map(({ poi, node }) => {
+            const z = node.position.z ?? node.renderZ ?? bundle.floors.find((f) => f.id === node.floorId)?.renderElevationM ?? 0;
+            return { poi, x: node.position.x, y: node.position.y, z,
+              horizontalM: Math.hypot(node.position.x - cat.x, node.position.y - cat.y), verticalM: Math.abs(z - cat.z) };
+          })
+          .sort((a, b) => a.horizontalM - b.horizontalM)[0] ?? null;
+        // Gate body about 1 m above its floor node, projected in canvas CSS pixels.
+        const onScreen = nearest && g.projectEnu([{ x: nearest.x, y: nearest.y, z: nearest.z + 1 }])[0];
+        const canvas = e.renderer.domElement;
+        const visible = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
         return {
           renderer: info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL),
-          root: e.stationScene?.root?.name, phase: g.phase(), mode: g.mode(), quality: g.quality(),
-          frame: g.openingFrame(), look: e.look, viewport: [innerWidth, innerHeight, devicePixelRatio],
+          station: e.station?.key, root: e.stationScene?.root?.name, previewNext: e.previewNext,
+          coldStation: document.documentElement.dataset.coldStation ?? null,
+          poster: document.documentElement.style.getPropertyValue(`--boot-${device}`),
+          phase: g.phase(), mode: g.mode(), quality: g.quality(),
+          frame: g.openingFrame(), look: e.look ?? null, viewport: [innerWidth, innerHeight, devicePixelRatio],
+          cat: { enu: cat, isCat: e.catAvatar === true, visible: visible(e.avatarRig?.root ?? e.avatar) },
+          gate: nearest && { poi: nearest.poi, horizontalM: nearest.horizontalM, verticalM: nearest.verticalM,
+            screen: onScreen, canvas: [canvas.clientWidth, canvas.clientHeight] },
         };
-      });
-      if (state.root !== "shinjuku-e27" || state.phase !== "ready" || !state.frame.shot ||
-          !/ANGLE.*Metal/i.test(state.renderer) || String(state.viewport) !== String([width, height, 2])) {
-        throw new Error(`${name}: ${JSON.stringify(state)}`);
-      }
+      }, { device, gate: profile.gate });
+      const { frame, gate } = state;
+      const inside = (v) => v >= 0 && v <= 1;
+      const failures = [
+        state.station !== profile.station && "station",
+        state.root !== profile.root && "scene root",
+        state.coldStation !== profile.station && "html landing",
+        !state.poster.includes(`/cold-open/${name}.webp`) && "html poster choice",
+        state.previewNext !== profile.next && "preview layer",
+        state.station === "shinjuku" && !profile.next && state.look !== (profile.night ? "night" : "day") && "look",
+        state.phase !== "ready" && "phase",
+        !frame.shot && "opening shot",
+        !/ANGLE.*Metal/i.test(state.renderer) && "GPU renderer",
+        String(state.viewport) !== String([width, height, 2]) && "viewport",
+        !(state.cat.isCat && state.cat.visible) && "cat avatar",
+        !(inside(frame.cat.x0) && inside(frame.cat.x1) && inside(frame.cat.y0) && inside(frame.cat.y1) && frame.cat.x1 > frame.cat.x0) && "cat in frame",
+        !gate && "expected gate data",
+        gate && !(gate.horizontalM <= 15 && gate.verticalM <= 3) && "pose at gate",
+        gate && !(!gate.screen.behind && gate.screen.x >= 0 && gate.screen.x <= gate.canvas[0] &&
+          gate.screen.y >= 0 && gate.screen.y <= gate.canvas[1]) && "gate in frame",
+      ].filter(Boolean);
+      if (failures.length) throw new Error(`${name}: ${failures.join(", ")}: ${JSON.stringify(state)}`);
       const { data } = await page.cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
       const image = Buffer.from(data, "base64");
       if (image.readUInt32BE(16) !== width * 2 || image.readUInt32BE(20) !== height * 2) {
         throw new Error(`${name}: incorrect screenshot dimensions`);
       }
       await writeFile(`${out}/${name}.png`, image);
-      receipts.push({ name, ...state });
-      continue;
-    }
+      return { name, ...state };
+  });
+}
 
-    const dir = `${out}/${name}-transition`;
-    await mkdir(dir, { recursive: true });
+async function recordTransition(profile) {
+  const { name, width, height, url } = profile;
+  const dir = `${out}/${name}-transition`;
+  await mkdir(dir, { recursive: true });
+  const { samples, bytes } = await withPage(profile, async (page) => {
     // The Ego wrapper reserves sessionId for routing; screencast ACK uses it as a frame number.
     const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json();
     const socket = new WebSocket(targets.find(({ id }) => id === page.targetId).webSocketDebuggerUrl);
@@ -111,9 +180,13 @@ try {
         bytes[0].encodedBodySize <= 0 || bytes[0].encodedBodySize > profile.cap) {
       throw new Error(`${name}: unexpected poster transfer ${JSON.stringify(bytes)}`);
     }
-    // Full-resolution capture can block past the next sample deadline. Use one fresh load per still.
-    const stills = [];
-    for (const ms of [0, 250, 500, 1000]) {
+    return { samples, bytes };
+  });
+
+  // Full-resolution capture can block past the next sample deadline. Use one fresh page per still.
+  const stills = [];
+  for (const ms of [0, 250, 500, 1000]) {
+    stills.push(await withPage(profile, async (page) => {
       await page.goto(url, { timeout: 30_000 });
       await page.waitForFunction(() => performance.getEntriesByName("boot-walk").length > 0,
         undefined, { timeout: 120_000 });
@@ -137,9 +210,20 @@ try {
         format: "jpeg", quality: 95, captureBeyondViewport: false,
       });
       await writeFile(`${dir}/${ms}ms.jpg`, Buffer.from(data, "base64"));
-      stills.push({ targetMs: ms, requestedAtMs });
-    }
-    receipts.push({ name, stills, screencastSamples: samples, bytes });
+      return { targetMs: ms, requestedAtMs };
+    }));
+  }
+  return { name, stills, screencastSamples: samples, bytes };
+}
+
+try {
+  for (const profile of selected) {
+    console.log(profile.name, mode, profile.url);
+    receipts.push(mode === "art" ? await shootArt(profile) : await recordTransition(profile));
+    await saveProgress();
+  }
+  if (receipts.length !== selected.length) {
+    throw new Error(`${mode}: ${receipts.length}/${selected.length} profiles completed`);
   }
   const time = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Tokyo" }) + " JST";
   await writeFile(`${out}/${mode}.json`, JSON.stringify({ time, receipts }, null, 2) + "\n");

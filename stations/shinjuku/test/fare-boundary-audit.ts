@@ -4,6 +4,7 @@ import clipping, { type Polygon, type MultiPolygon } from "polygon-clipping";
 import { WALKER_BODY, type WallSegment } from "@gteki/scene-api";
 import type { StationBundle } from "@gteki/schema";
 import { stairProfile } from "../scene/stairProfile.ts";
+import { withLiftDoorApproaches } from "../scene/fare-fence.ts";
 import {
   pointInRings,
   type Layout,
@@ -458,6 +459,8 @@ export function gateCrossing(
     );
   });
 }
+/** The complete low-level sweep of every edge of the given bundle's polylines (its own `geometry`, else the two nodes).
+ * It opens no wall and exempts no edge: callers choose which polyline bundle is swept (see `audit`). */
 export function graphObstructions(
   walker: WalkerAudit,
   layout: Layout,
@@ -696,6 +699,13 @@ export function audit(
     leaks,
     unmapped,
     reachableUnmapped,
-    blockedEdges: graphObstructions(walker, layout, bundle),
+    // The polylines the scene actually ships: the source bundle with each surveyed lift door approach as its stub's line
+    // (fare-fence.ts withLiftDoorApproaches, fail-closed; the bundle itself without a holding receipt). Every edge is
+    // swept in full; no wall is opened and no edge skipped. The raw stub is swept in the fail-closed control of the test.
+    blockedEdges: graphObstructions(
+      walker,
+      layout,
+      withLiftDoorApproaches(bundle, plan),
+    ),
   };
 }

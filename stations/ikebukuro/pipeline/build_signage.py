@@ -30,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from floorquery import CELL, Surfaces, _inside  # noqa: E402
-from build_station import json_text, wall_segments, write_json  # noqa: E402
+from build_station import _in_poly, json_text, wall_segments, write_json  # noqa: E402
 from sign_sightlines import Sightlines, placement_sign  # noqa: E402
 
 CLEAR_BELOW_SIGN = 2.25  # m above walking surface
@@ -172,7 +172,7 @@ def lowest_ceiling(ceil, ax, ay, bx, by, above):
     return None if best is None else round(best, 3)
 
 
-def place(geom, ceil, segs, sgrid, target_d, right_offset=0.0):
+def place(geom, ceil, segs, sgrid, target_d, right_offset=0.0, *, lane=None):
     """Sign at target_d m along the edge, under the ceiling."""
     acc = 0.0
     for a, b in zip(geom, geom[1:]):
@@ -221,9 +221,22 @@ def place(geom, ceil, segs, sgrid, target_d, right_offset=0.0):
             else:
                 shift = -min(1.5, max(0.0, want - dr))
         shift += right_offset
-        half = min(dl + shift, dr - shift)
         px, py = x0 + rx * shift, y0 + ry * shift
+        # The two aisles share a ceiling. Centring between their outer walls can put
+        # an arrow across the access fence. Keep a beam-constrained mount if already
+        # in the verified lane, otherwise refit over the walk at this same chainage.
+        if lane and _in_poly(x0, y0, lane) and not _in_poly(px, py, lane):
+            shift, px, py = 0.0, x0, y0
+            if min(dl, dr) < SIDE_MARGIN + 0.3:
+                return None  # even the minimum 0.6 m case would foul a wall
+        half = min(dl + shift, dr - shift)
         room_w = round(max(0.6, min(MAX_SIGN_W, 2 * half - 2 * SIDE_MARGIN)), 2)
+        if lane:
+            # Keep the case clear of the wall returns at both mouths, even where
+            # the transverse ray at the mounting point runs into an open hall.
+            # The Orange Road axis is about 1.85 m off the east wall; leave
+            # SIDE_MARGIN each side. A beam can still force a narrower case.
+            room_w = min(room_w, 2 * (1.85 - SIDE_MARGIN))
         # The ceiling across the whole panel at its final position bounds it (beams beside the
         # centre); where a beam leaves no room, a narrower panel (content trimmed) beats no sign.
         for max_w in [room_w] + [w for w in (4.5, 3.0, 2.0, 1.2) if w < room_w]:
@@ -242,12 +255,12 @@ def place(geom, ceil, segs, sgrid, target_d, right_offset=0.0):
     return px, py, bottom, dirx, diry, ceiling_z, max_w, round(sign_h / SIGN_H, 3)
 
 
-def choose_place(geom, ceil, segs, sgrid, cands, sight=None, sides=("front", "back")):
+def choose_place(geom, ceil, segs, sgrid, cands, sight=None, sides=("front", "back"), **place_options):
     """First acceptable of the candidate offsets along geom, preferring full-size, wide panels.
     Returns (placement, offset) or (None, None)."""
     best, best_d = None, None
     for d in cands:
-        r = place(geom, ceil, segs, sgrid, d)
+        r = place(geom, ceil, segs, sgrid, d, **place_options)
         if r is None:
             continue
         if best is None or r[7] > best[7] + 0.05 or (r[7] >= best[7] - 0.05 and r[6] > best[6] + 0.5):
@@ -265,7 +278,7 @@ def choose_place(geom, ceil, segs, sgrid, cands, sight=None, sides=("front", "ba
         # nearest clear existing candidate. If all are blocked, retain it: the
         # final audit reports the sign and each obstructed painted face.
         for d in sorted(cands, key=lambda d: abs(d - best_d)):
-            r = best if d == best_d else place(geom, ceil, segs, sgrid, d)
+            r = best if d == best_d else place(geom, ceil, segs, sgrid, d, **place_options)
             if r is not None and not sight.blocked(geom, placement_sign(r), sides):
                 return r, d
     return best, best_d
@@ -325,6 +338,10 @@ def repeaters(graph, edges, ahead, offset, ceil, segs, sgrid, adj, dest, sight):
         if fwd not in ahead or bwd not in ahead:
             continue
         geom = e["geometry"]
+        lane = None
+        if eid == "or_s__or_n":
+            lane = next(a["polygon"] for a in src["coverage"]["areas"]
+                        if a["id"] == "slice7-orange" and a["status"] == "routable")
         total = sum(math.dist((a["x"], a["y"]), (b["x"], b["y"])) for a, b in zip(geom, geom[1:]))
         a_end = offset.get(fwd, 0.0)  # end signs; an end without one counts from the node itself
         b_end = total - offset.get(bwd, 0.0)
@@ -347,7 +364,7 @@ def repeaters(graph, edges, ahead, offset, ceil, segs, sgrid, adj, dest, sight):
             want = a_end + gap * k / (n + 1)
             cands = [want] + [want + s * j for j in (1, 2, 3) for s in (1, -1)]
             cands = [c for c in cands if a_end + 2.0 <= c <= b_end - 2.0]
-            best, pos = choose_place(geom, ceil, segs, sgrid, cands, sight)
+            best, pos = choose_place(geom, ceil, segs, sgrid, cands, sight, lane=lane)
             if best is None:
                 print(f"warning: no repeater {eid} #{k}", file=sys.stderr)
                 continue
@@ -390,7 +407,7 @@ def repeaters(graph, edges, ahead, offset, ceil, segs, sgrid, adj, dest, sight):
             want = a_end + gap * (j + 0.5) / (n + 1)
             cands = [want] + [want + sg * q for q in (1, 2, 3) for sg in (1, -1)]
             cands = [c for c in cands if lo + PLACE_MIN_GAP_M <= c <= hi - PLACE_MIN_GAP_M]
-            best, pos = choose_place(geom, ceil, segs, sgrid, cands, sight)
+            best, pos = choose_place(geom, ceil, segs, sgrid, cands, sight, lane=lane)
             if best is None:
                 print(f"warning: no place board {eid} #{j + 1}", file=sys.stderr)
                 continue
@@ -527,7 +544,7 @@ def main():
             base = min(4.0, total * 0.45)
             cands = [base] + [base + k for k in (1, -1, 2, -1.5, 3, 4, 5) if 1.5 <= base + k <= total * 0.6]
             sides = ("front", "back") if blocks else ("front",)
-            if nid == "sw_h" and e["id"] == "sp_m__sw_h":
+            if nid == "sw_h" and e["id"] == "or_s__sw_h":
                 # Separate the boards in depth and keep both to the right of the search panel.
                 best_d = 13.5
                 best = place(geom, ceil, segs, sgrid, best_d, right_offset=1.1)
@@ -539,8 +556,19 @@ def main():
             ahead[key] = (exits, gates, dist_map)
             if best is None:
                 continue
-            offset[key] = best_d
             px, py, bottom, dirx, diry, ceiling_z, max_w, scale = best
+            if nid == "w_n" and e["id"] == "w_n__x15":
+                # Keep the whole two-sided case clear of the southbound gate board at the fork.
+                # Lay it out on the approach's bearing, before the turn onto the Exit 15 stairs.
+                best_d = 6.5
+                px = geom[0]["x"] + dirx * best_d + diry * 2.75
+                py = geom[0]["y"] + diry * best_d - dirx * 2.75
+                half = max_w / 2
+                ceiling_z = lowest_ceiling(ceil, px - diry * half, py + dirx * half,
+                                           px + diry * half, py - dirx * half, geom[0]["z"] + 0.3)
+                if ceiling_z is None or ceiling_z - bottom < SIGN_H * scale + FLUSH_GAP:
+                    raise ValueError("Exit 15 board lacks a clear mounting span")
+            offset[key] = best_d
             signs.append({
                 "id": f"sign-{nid}-{e['id']}{'-r' if rev else ''}",
                 "atNode": nid,

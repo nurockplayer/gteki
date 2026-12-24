@@ -13,13 +13,23 @@ import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources 
 import floorData from "../data/depato-floors.json";
 import { contextVisibleAt, createContextMaterial } from "./context.ts";
 import { buildCrowd, buildShopkeepers } from "./crowd.ts";
+import { buildExit35Street } from "./exit35-street.ts";
+import { fivewayWalkers, greenWalkers, sun60Walkers } from "./exit35-walkers.ts";
+import { buildFivewayCorners } from "./fiveway-corners.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
 import { wireIkebukuroFilmGrade } from "./film-grade-wiring.ts";
+import { BAY_PLATE_M, bayPlateLabels, paintBayPlate, paintShutter, SHUTTER_HOOD, SHUTTER_SLAT_M } from "../../shared/shuttered-bay.ts";
 import { buildShopStrip } from "./kit_shop_strip.ts";
 import { LANDMARK_FACADE, LANDMARK_SIGN } from "./landmark-style.ts";
 import { buildObservatoryArcade, observatoryArcadeBundle, observatoryArcadePlan, observatoryLanding, sunshineGrade as grade, sunshinePoint as point } from "./sunshine-observatory-arcade.ts";
 import { buildFountainPlaza, fountainPlazaBundle, fountainPlazaShell } from "./sunshine-fountain-plaza.ts";
+import { buildSunshinePassage, passageCut } from "./sunshine-passage.ts";
+import { buildAlpaWay } from "./sunshine-alpa.ts";
+import { buildAquariumWay } from "./sunshine-aquarium-way.ts";
+import { buildAquariumLobby } from "./sunshine-aquarium-lobby.ts";
+import { buildAquariumEntrance } from "./sunshine-aquarium-entrance.ts";
+import { aquariumWay, passage as passageLayout, westDoor } from "./sunshine-passage-plan.ts";
 
 type Point = readonly [number, number];
 const stores = [
@@ -248,9 +258,10 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   root.name = "sunshine-60-dori-street-dressing";
   root.visible = false;
   // The straight ground-floor faces on either side of the block share this axis.
-  const yaw = Math.atan(0.36), cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const yaw = Math.atan(0.36);
   const near = -44, far = 27, drain = 4.8;
   const block = new THREE.Group();
+  block.name = "sunshine-60-entrance-paving";
   block.position.set(260, grade, 16.6);
   block.rotation.y = yaw;
   root.add(block);
@@ -320,18 +331,44 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
       }
       pave(slab, 0xffffff, 1.6, 1.6);
     }
-    add(flat(far - near, 0.19), 0x827b70, middle, 0.005, z);
-    for (let x = near + 0.2; x < far; x += 0.40) add(flat(0.038, 0.14), 0x514d47, x, 0.009, z);
-    const lamp = side < 0 ? 5 : -22;
+    // The cross-street occupies the first part of the slab. Start the
+    // longitudinal drains past the far gutter, clear of the zebra.
+    const start = -17.2;
+    add(flat(far - start, 0.19), 0x827b70, (far + start) / 2, 0.005, z);
+    for (let x = start + 0.2; x < far; x += 0.40) add(flat(0.038, 0.14), 0x514d47, x, 0.009, z);
+    const lamp = side < 0 ? 5 : -10;
     post(lamp, 1.93, z + side * 0.47, 0.068, 3.86, 0x535d5b);
     box(lamp, 3.81, z + side * 0.07, 0.09, 0.08, 0.89, 0x535d5b);
     box(lamp, 3.76, z - side * 0.41, 0.32, 0.12, 0.28, 0xcac7ba);
   }
-  for (const x of [near + 1.3, far - 1.3]) {
-    for (const z of [-4.3, -2.9, -1.45, 0.65, 2.45, 4.25]) {
-      post(x, 0.39, z, 0.095, 0.78, 0x4d5957);
-      post(x, 0.69, z, 0.098, 0.07, 0xd6c7a2);
+  for (const z of [-4.3, -2.9, -1.45, 0.65, 2.45, 4.25]) {
+    post(far - 1.3, 0.39, z, 0.095, 0.78, 0x4d5957);
+    post(far - 1.3, 0.69, z, 0.098, 0.07, 0xd6c7a2);
+  }
+  // Signal housings and short guard rails at the two waiting areas.
+  // Unlit lenses: this illustration cannot tell a visitor when to cross.
+  for (const [x, z, sign] of [[-43.2, 3.8, 1], [-16.5, -8, -1], [-16.5, 3.8, -1]] as const) {
+    const steel = 0x394048;
+    post(x, 2.97, z, .086, 5.94, steel);
+    post(x, .43, z, .139, .86, 0x555754);
+    for (const h of [.24, .77, 2.78, 3.41, 5.17, 5.75]) post(x, h, z, .109, .066, 0xb8b8ad);
+    box(x, 3.07, z, .15, .74, .95, steel);
+    const side = z < 0 ? 1 : -1;
+    for (const y of [2.89, 3.25]) {
+      box(x + sign * .095, y, z + side * .38, .23, .35, .36, 0x222831);
+      box(x + sign * .25, y + .14, z + side * .38, .24, .045, .36, steel);
+      add(new THREE.CylinderGeometry(.123, .123, .025, 12).rotateZ(Math.PI / 2),
+        0x38424a, x + sign * .22, y, z + side * .38);
     }
+    if (z < 0) continue;
+    box(x + sign * 2, 5.23, z, 4.08, .11, .107, steel);
+    add(new THREE.BoxGeometry(3.33, .06, .06).rotateZ(-sign * .16), steel, x + sign * 1.64, 5.5, z);
+    box(x + sign * 3.29, 5.05, z, 1.39, .45, .27, steel);
+    for (const d of [2.85, 3.29, 3.73]) {
+      add(new THREE.CylinderGeometry(.143, .143, .14, 12).rotateX(Math.PI / 2), 0x272f37, x + sign * d, 5.05, z - .18);
+    }
+    for (const a of [0, 1.45, 2.90, 4.35]) post(x, .46, z + a, .048, .92, steel);
+    for (const y of [.34, .88]) box(x, y, z + 2.175, .055, .06, 4.35, steel);
   }
   const tube = (from: [number, number, number], to: [number, number, number], radius: number, colour: number) => {
     const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
@@ -389,34 +426,21 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   block.add(new THREE.Mesh(furniture, furnitureMaterial), new THREE.Mesh(slabs, pavingMaterial));
   for (const part of [...furnitureParts, ...pavingParts]) part.dispose();
 
-  const coats = [0xb46149, 0x508887, 0xd1a54f, 0x557da7, 0xad7892, 0x668456,
-    0x6d839e, 0xca8c57, 0x8f719a, 0x599994, 0xcdab83, 0xa4565b];
-  const lanes = [-5.65, -3.45, -1.3, 1.4, 3.5, 5.65];
-  const pedestrians = coats.map((coat, i) => {
-    const lane = i % lanes.length;
-    const offset = lanes[lane]!;
-    const nearHalf = i < lanes.length;
-    const start = nearHalf ? -28 - lane * 0.58 : -3 + lane * 0.64;
-    const length = nearHalf ? 22 : 24 - lane * 0.64;
-    const speed = 1.05 + (i % 4) * 0.11;
-    const phase = lane * 2.9 + (i % 2 === 0 ? 3 : length);
-    return { coat, speed, sample(elapsed: number, position: Vector3, direction: Vector3) {
-      const t = (elapsed * speed + phase) % (2 * length);
-      const forward = t < length ? 1 : -1;
-      const x = start + (forward === 1 ? t : 2 * length - t);
-      position.set(260 + x * cos + offset * sin, grade, 16.6 - x * sin + offset * cos);
-      direction.set(forward * cos, 0, -forward * sin);
-      return true;
-    } };
-  });
+  const { pedestrians, crossing } = fivewayWalkers(grade, yaw);
+  const eye = new THREE.Vector3();
   const crowd = buildCrowd(THREE, [], (x, y, z) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z })),
-    0, env ?? null, {}, "midday", [], contactShadow(0.38, 0.36), pedestrians);
+    0, env ?? null, {}, "midday", [], contactShadow(0.38, 0.36), [...pedestrians, ...greenWalkers(), ...crossing, ...sun60Walkers(grade, eye)]);
   root.add(crowd.group);
   return {
     root,
     update(dt: number, elapsed: number, camera: Camera) {
-      const { x, y } = camera.position;
-      root.visible = x > 185 && x < 325 && contextVisibleAt(y, grade);
+      const { x, y, z } = camera.position;
+      // On the return the entrance slabs are in front of the camera
+      // all the way from the overpass. Culling them exposes the ground below.
+      block.visible = x > 185 && (x < 325 || (x < 510 && Math.abs(z + 11 + (x - 351) * 42/119) < 32));
+      root.visible = (block.visible || (x > 130 && x <= 185 && z > -44 && z < 38)) &&
+        (contextVisibleAt(y, grade) || passageLayout.byFlight(x,y,z));
+      eye.copy(camera.position);
       if (root.visible) crowd.update(dt, elapsed, camera.position);
     },
     dispose() {
@@ -430,34 +454,41 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   };
 }
 
+/**
+ * 60-dori ground-floor frontage, renderer x/z edges identical in the two PLATEAU tiers, each split into bays. No
+ * tenant at any of these bays is verified in gteki/pois.json, so the shop bays are shuttered (digital-twin standard
+ * §3, lead-decision #2255, 2026-12-16 JST): the shared shutter in the facade's wall colour with a bay number plate,
+ * no name, poster or lit window. Lobby and service doors keep their own finish.
+ */
+export const STREET_FRONTAGE: readonly (readonly [Point, Point, readonly ("lobby" | "shutter" | "service")[]])[] = [
+  [[250.712, -4.820], [250.443, 4.761], ["service", "shutter"]],
+  [[250.443, 4.761], [254.567, 7.626], ["lobby"]],
+  [[254.567, 7.626], [259.648, 7.920], ["shutter", "shutter"]],
+  [[259.648, 7.920], [274.003, 2.781], ["lobby", "shutter", "service"]],
+  [[267.617, 22.611], [254.642, 27.378], ["shutter", "shutter"]],
+  [[254.642, 27.378], [251.209, 33.552], ["lobby", "shutter"]],
+  [[251.209, 33.552], [250.901, 35.273], ["service"]],
+];
+
 function buildStreetFrontage(ctx: SceneContext) {
   const { THREE } = ctx;
-  const finishes = {
-    burger: { accent: "#514074", ja: "ゼッテリヤ", en: "ZETTERIYA" },
-    shoes: { accent: "#28576c", ja: "エービーシー・マート堂", en: "ABC MART-DO" },
-    characters: { accent: "#994526", ja: "サンリヨ", en: "SANRIYO" },
-    bakery: { accent: "#265f47", ja: "マーメイトカフェ", en: "MERMAITE CAFE" },
-    lobby: { accent: "#404650" },
-    shutter: { accent: "#535650" },
-    service: { accent: "#424e48" },
-  } as const;
-  type Finish = keyof typeof finishes;
-  // Ground-floor edges in renderer x/z, identical in the two PLATEAU tiers.
-  const faces: readonly [Point, Point, readonly Finish[]][] = [
-    [[250.712, -4.820], [250.443, 4.761], ["service", "shutter"]],
-    [[250.443, 4.761], [254.567, 7.626], ["lobby"]],
-    [[254.567, 7.626], [259.648, 7.920], ["burger", "shoes"]],
-    [[259.648, 7.920], [274.003, 2.781], ["lobby", "shutter", "service"]],
-    [[267.617, 22.611], [254.642, 27.378], ["characters", "bakery"]],
-    [[254.642, 27.378], [251.209, 33.552], ["lobby", "shutter"]],
-    [[251.209, 33.552], [250.901, 35.273], ["service"]],
-  ];
-  const cell = ctx.quality === "low" ? 256 : 512;
+  /** The facade's own wall colour, which the shutters take. */
+  const wall = "#70695f";
+  const accents = { lobby: "#404650", shutter: wall, service: "#424e48" } as const;
+  // One cell per shuttered bay with its number plate painted on the shutter box, so a plate costs no geometry; the
+  // lobby and service cells follow. Same canvas size as before, the cells share it.
+  // Each shuttered bay's width (m), in face order, so its plate is painted at its true size.
+  const widths = STREET_FRONTAGE.flatMap(([a, b, bays]) => bays.filter((finish) => finish === "shutter")
+    .map(() => Math.hypot(b[0] - a[0], b[1] - a[1]) / bays.length));
+  const labels = bayPlateLabels(widths.length);
+  const cells = [...labels.map((label, i) => ["shutter", label, widths[i]!] as const), ["lobby", "", 0] as const,
+    ["service", "", 0] as const];
+  const cols = Math.ceil(Math.sqrt(cells.length));
+  const size = ctx.quality === "low" ? 512 : 1024;
+  const cell = Math.floor(size / cols);
   const canvas = document.createElement("canvas");
-  canvas.width = cell * 4;
-  canvas.height = cell * 2;
+  canvas.width = canvas.height = size;
   const ink = canvas.getContext("2d")!;
-  const slots = Object.entries(finishes);
   const rect = (x: number, y: number, w: number, h: number, fill: string | CanvasGradient) => {
     ink.fillStyle = fill;
     ink.fillRect(x, y, w, h);
@@ -471,143 +502,69 @@ function buildStreetFrontage(ctx: SceneContext) {
     rect(x, y, w, h, tint);
     rect(x, y, w, 5, "#343337");
   };
-  const litEntry = (x: number, y: number, w: number, h: number, cool: boolean) => {
+  const litEntry = (x: number, y: number, w: number, h: number) => {
     const backdrop = ink.createLinearGradient(x, y, x, y + h);
-    backdrop.addColorStop(0, cool ? "#aec9cc" : "#d6bb97");
-    backdrop.addColorStop(0.45, cool ? "#c9e0de" : "#ffe2ae");
-    backdrop.addColorStop(1, cool ? "#617d83" : "#8c6755");
+    backdrop.addColorStop(0, "#aec9cc");
+    backdrop.addColorStop(0.45, "#c9e0de");
+    backdrop.addColorStop(1, "#617d83");
     rect(x - 4, y - 5, w + 8, h + 10, "#343638");
     rect(x, y, w, h, backdrop);
-    rect(x + w * 0.14, y + h * 0.12, w * 0.72, 5, cool ? "#edfbf3" : "#fff3c5");
-    rect(x + w * 0.13, y + h * 0.25, w * 0.74, h * 0.54, cool ? "#9ab5b6" : "#c19470");
-    rect(x + w * 0.18, y + h * 0.27, w * 0.64, h * 0.45, cool ? "#bdcfcb" : "#efd0a1");
-    rect(x, y + h * 0.84, w, 3, cool ? "#829ca1" : "#b79474");
+    rect(x + w * 0.14, y + h * 0.12, w * 0.72, 5, "#edfbf3");
+    rect(x + w * 0.13, y + h * 0.25, w * 0.74, h * 0.54, "#9ab5b6");
+    rect(x + w * 0.18, y + h * 0.27, w * 0.64, h * 0.45, "#bdcfcb");
+    rect(x, y + h * 0.84, w, 3, "#829ca1");
   };
-  slots.forEach(([finish, sign], i) => {
-    ink.setTransform(cell / 320, 0, 0, cell / 320, (i % 4) * cell, Math.floor(i / 4) * cell);
+  // The shutter's rect in the 320-unit cell: below the fascia band, between the facade's side margins.
+  const shutterBox = { x: 11, y: 66, w: 298, h: 243 };
+  cells.forEach(([finish, label, width], i) => {
+    ink.setTransform(cell / 320, 0, 0, cell / 320, (i % cols) * cell, Math.floor(i / cols) * cell);
     // Fascia and mullions share the existing facade's horizontal band.
-    const featured = finish === "burger" || finish === "shoes";
-    const band = featured ? 65 : 51;
-    rect(0, 0, 320, 320, "#70695f");
-    rect(0, 0, 320, band, sign.accent);
+    const band = 51;
+    rect(0, 0, 320, 320, wall);
+    rect(0, 0, 320, band, accents[finish]);
     rect(0, band, 320, 4, "#c3b6a2");
     rect(0, band + 4, 320, 7, "#363637");
     rect(0, 309, 320, 11, "#57534d");
-    if ("ja" in sign) {
-      ink.textAlign = "center";
-      ink.textBaseline = "middle";
-      ink.fillStyle = "#fff4dc";
-      ink.font = `700 ${featured ? 40 : 27}px "GTEki Sign JP", sans-serif`;
-      ink.fillText(sign.ja, 160, featured ? 21 : 17, featured ? 300 : 274);
-      ink.font = `800 ${featured ? 27 : 17}px "GTEki Sign JP", sans-serif`;
-      ink.fillText(sign.en, 160, featured ? 51 : 39, featured ? 300 : 272);
-    }
-    if (finish === "burger" || finish === "lobby") {
-      glaze(17, featured ? 81 : 71, 286, featured ? 35 : 45, true);
-      litEntry(17, 126, 139, 183, finish === "lobby");
-      litEntry(164, 126, 139, 183, finish === "lobby");
+    if (finish === "lobby") {
+      glaze(17, 71, 286, 45, true);
+      litEntry(17, 126, 139, 183);
+      litEntry(164, 126, 139, 183);
       for (const x of [140, 172]) rect(x, 216, 8, 27, "#dac4a1");
-      if (finish === "burger") {
-        rect(100, 90, 120, 24, sign.accent);
-        ink.fillStyle = "#fff4dc";
-        ink.font = '700 14px "GTEki Sign JP", sans-serif';
-        ink.fillText("バーガーセット", 160, 102);
-        for (const x of [68, 236]) {
-          rect(x - 24, 145, 48, 62, "#f2e0b5");
-          ink.fillStyle = "#bd7b38";
-          ink.beginPath();
-          ink.ellipse(x, 171, 17, 9, 0, Math.PI, 2 * Math.PI);
-          ink.fill();
-          rect(x - 17, 173, 34, 4, "#6b9258");
-          rect(x - 16, 178, 32, 6, "#734336");
-          rect(x - 17, 185, 34, 5, "#d48c41");
-        }
-      }
-    } else if (finish === "shutter" || finish === "service") {
+    } else if (finish === "shutter") {
+      const { x, y, w, h } = shutterBox;
+      paintShutter(ink, x, y, w, h, wall, Math.round(h / 320 * 3.4 / SHUTTER_SLAT_M));
+      // The plate on the shutter box, 5 cm in from the right-hand rail; the cell spans the bay's width by 3.4 m.
+      const pw = BAY_PLATE_M.width / width * 320, ph = BAY_PLATE_M.height / 3.4 * 320;
+      paintBayPlate(ink, x + w - w * 0.025 - 0.05 / width * 320 - pw, y + h * SHUTTER_HOOD / 2 - ph / 2, pw, ph, label);
+    } else {
       glaze(11, 72, 298, 37, false);
       rect(11, 115, 298, 195, "#44494a");
-      if (finish === "shutter") {
-        for (let y = 124; y < 309; y += 8) rect(17, y, 286, 2, "#6d726f");
-        rect(143, 284, 34, 3, "#b4aa92");
-      } else {
-        rect(29, 124, 262, 190, "#555b5a");
-        rect(212, 214, 26, 4, "#bfad8e");
-      }
-    } else if (finish === "shoes") {
-      litEntry(15, 82, 290, 211, false);
-      for (const y of [149, 209, 269]) {
-        rect(29, y, 262, 5, "#a88967");
-        for (const [i, colour] of ["#a74e57", "#3f778a", "#a76d41"].entries()) {
-          const x = 68 + i * 91;
-          ink.fillStyle = colour;
-          ink.beginPath();
-          ink.moveTo(x - 28, y - 6);
-          ink.lineTo(x - 25, y - 29);
-          ink.lineTo(x - 8, y - 27);
-          ink.quadraticCurveTo(x + 3, y - 14, x + 22, y - 15);
-          ink.quadraticCurveTo(x + 31, y - 15, x + 30, y - 6);
-          ink.fill();
-          rect(x - 30, y - 6, 61, 5, "#f1e8ce");
-        }
-      }
-    } else if (finish === "characters") {
-      glaze(13, 72, 222, 163, true);
-      litEntry(249, 72, 58, 237, false);
-      for (let i = 0; i < 9; i++) rect(13 + i * 24.67, 84, 24.67, 14, i % 2 ? "#f4dba9" : sign.accent);
-      rect(34, 111, 113, 27, "#e8d9b4");
-      ink.fillStyle = "#493733";
-      ink.font = '700 20px "GTEki Sign JP", sans-serif';
-      ink.fillText("ぬいぐるみ", 90, 125);
-      for (const [i, colour] of ["#b87f91", "#6b8a9c", "#ac8d65", "#7f8f66"].entries()) {
-        const x = 42 + i * 52;
-        ink.fillStyle = colour;
-        ink.beginPath();
-        ink.ellipse(x, 211, 16, 15, 0, 0, Math.PI * 2);
-        ink.ellipse(x - 8, 196, 5, 11, -0.25, 0, Math.PI * 2);
-        ink.ellipse(x + 8, 196, 5, 11, 0.25, 0, Math.PI * 2);
-        ink.fill();
-        rect(x - 6, 209, 3, 3, "#312731");
-        rect(x + 4, 209, 3, 3, "#312731");
-      }
-      rect(8, 233, 232, 8, "#bc9a72");
-      rect(13, 241, 222, 67, "#735142");
-    } else {
-      litEntry(12, 72, 72, 237, true);
-      rect(59, 214, 10, 4, "#dfcaa6");
-      glaze(94, 72, 214, 222, true);
-      for (const y of [148, 198, 250]) {
-        for (const [i, colour] of ["#bf7841", "#cca454", "#be8147", "#b47342", "#ba8462", "#d3a45a"].entries()) {
-          const x = 116 + i * 32;
-          ink.fillStyle = colour;
-          ink.beginPath();
-          ink.ellipse(x, y - 7, 12, 8, -0.12, 0, Math.PI * 2);
-          ink.fill();
-          rect(x - 4, y - 12, 8, 2, "#f7e7c5");
-        }
-        rect(94, y, 214, 5, "#ded1ab");
-      }
-      rect(194, 70, 5, 226, "#3d5249");
+      rect(29, 124, 262, 190, "#555b5a");
+      rect(212, 214, 26, 4, "#bfad8e");
     }
   });
+  const toAtlas = (geometry: BufferGeometry, index: number) => {
+    const uv = geometry.getAttribute("uv");
+    for (let v = 0; v < uv.count; v++) {
+      uv.setXY(v, ((index % cols) * cell + 0.5 + uv.getX(v) * (cell - 1)) / canvas.width,
+        1 - (Math.floor(index / cols) * cell + 0.5 + (1 - uv.getY(v)) * (cell - 1)) / canvas.height);
+    }
+  };
 
   // The context band runs from 32.5 + 2.8 m to 32.5 + 3.4 m.
   const top = 35.9;
-  const panels = faces.flatMap(([a, b, bays]) => {
+  let plate = 0;
+  const panels = STREET_FRONTAGE.flatMap(([a, b, bays]) => {
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const yaw = Math.atan2(-dz, dx);
-    return bays.map((finish, index) => {
-      const i = slots.findIndex(([key]) => key === finish);
+    const length = Math.hypot(dx, dz) / bays.length;
+    return bays.flatMap((finish, index) => {
       const t = (index + 0.5) / bays.length;
+      const centre = (offset: number) => [a[0] + dx * t + Math.sin(yaw) * offset, (grade + top) / 2, a[1] + dz * t + Math.cos(yaw) * offset] as const;
       // Offset the face by 8 mm to resolve depth against the backing wall.
-      const panel = new THREE.PlaneGeometry(Math.hypot(dx, dz) / bays.length, top - grade)
-        .rotateY(yaw).translate(a[0] + dx * t + Math.sin(yaw) * 0.008, (grade + top) / 2,
-          a[1] + dz * t + Math.cos(yaw) * 0.008);
-      const uv = panel.getAttribute("uv");
-      for (let v = 0; v < uv.count; v++) {
-        uv.setXY(v, ((i % 4) * cell + 0.5 + uv.getX(v) * (cell - 1)) / canvas.width,
-          1 - (Math.floor(i / 4) * cell + 0.5 + (1 - uv.getY(v)) * (cell - 1)) / canvas.height);
-      }
-      return panel;
+      const panel = new THREE.PlaneGeometry(length, top - grade).rotateY(yaw).translate(...centre(0.008));
+      toAtlas(panel, finish === "shutter" ? plate++ : cells.findIndex(([f]) => f === finish));
+      return [panel];
     });
   });
   const geometry = mergeGeometries(panels)!;
@@ -743,6 +700,22 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const low = ctx.quality === "low";
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
   const streetShops = buildStreetFrontage(ctx);
+  const green = buildExit35Street(THREE, low);
+  const corners = buildFivewayCorners(THREE, low);
+  const streetFloors = new Set(["street"]);
+  // Walking back, labels across the tracks used to sit directly over the "35" sign.
+  // Keep distant labels off the corner buildings and the shopping street.
+  const near35 = (p: Vector3) => {
+    if (p.y <= 31.15 || p.y >= 31.8) return null;
+    const dx = p.x - 154, dz = p.z + 18.5;
+    const along = .792 * dx + .611 * dz;
+    if (along >= -.5 && along <= 53 && Math.abs(.611 * dx - .792 * dz) <= 3.2) return along + 15;
+    if (p.x >= 192 && p.x <= 221 && Math.abs(p.z - 12 - (p.x - 195) * 15/23) < 4 ||
+        p.x >= 215 && p.x <= 351 && Math.abs(p.z - 24 + (p.x - 231) * 7/24) < 4.5 ||
+        p.x > 351 && p.x <= 470 && Math.abs(p.z + 11 + (p.x - 351) * 42/119) < 4.5 ||
+        p.x > 470 && p.x <= 481 && Math.abs(p.z + 53 + (p.x - 470) / 3) < 4.5) return 68;
+    return null;
+  };
   const streetDressing = buildStreetDressing(ctx, scene.generatedMeshEnvMap);
   const [alpaX, alpaZ] = point(-5, 85.5);
   const alpaY = alpa.height("B1");
@@ -755,16 +728,23 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       { width: 3.3, ja: "ピーツー屋", en: "P2-YA PET SUPPLIES", accent: "#674f65", display: "pets" },
     ],
   }, toRenderer, low);
-  const streetKeeper = { position: toRenderer(264.75, -23.98, grade), yaw: 200.2 * Math.PI / 180, accent: "#994526" };
-  const keepers = buildShopkeepers(THREE, [[streetKeeper], alpaShops.keepers]);
-  group.add(streetShops.mesh, keepers.meshes[0]!, streetDressing.root);
+  // The 60-dori bays are shuttered, so no shopkeeper stands at them; the Alpa counters keep theirs.
+  const keepers = buildShopkeepers(THREE, [alpaShops.keepers]);
+  group.add(streetShops.mesh, streetDressing.root, green.group, corners.group);
   const alpaFrontage = new THREE.Group();
   alpaFrontage.name = "alpa-b1-approach-frontage";
   alpaFrontage.visible = false;
-  alpaFrontage.add(alpaShops.mesh, keepers.meshes[1]!);
+  alpaFrontage.add(alpaShops.mesh, keepers.meshes[0]!);
   scene.root.add(alpaFrontage);
   const arcadePlan = observatoryArcadePlan();
-  const plazaShell = alpa.plaza!;
+  const eastDoor: PlanPoint = [...aquariumWay.portal];
+  const plazaShell = {
+    ...alpa.plaza!, westDoor, eastDoor,
+    // Leave a clear diagonal through the generated counter rows to the
+    // B1 bypass. Do not move the stair, directory or any route anchor.
+    clearsCounter: (p: PlanPoint) => alpa.plaza!.clearsCounter(p) ||
+      (p[0] >= 620 && p[0] < 630 && Math.abs(p[1]+6-(p[0]-629)*1.168) < 3.8),
+  };
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
   const cutout = plazaShell.cutout;
   const atriumCut = (y: number): CutRegion => ({
@@ -782,6 +762,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   });
   // The street backing is visible from the upper atrium and would cover the B1 stage.
   cutRegions(landmarks.getObjectByName("ctx_road_landmark_ring")!, [atriumCut(31)], resources);
+  cutRegions(landmarks.parent ?? landmarks, [passageCut(THREE)], resources);
   layouts.forEach((plan, i) => {
     const site = stores[i]!;
     const [x, z] = doorPoint(site, 0), [nx, nz] = site.outward;
@@ -803,46 +784,88 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     if (plan === alpa) cuts.push(atriumCut(grade - 0.35));
     cutRegions([facades[i]!, overlays[i]!], cuts, resources);
   });
-  await document.fonts.load('600 32px "GTEki Sign JP"', "噴水広場展望台" + layouts.flatMap(plan => plan.floors.flatMap(floor => [plan.input.store.name.ja, floor.label.ja, ...floor.tenants.map(tenant => tenant.ja)])).join(""));
+  await document.fonts.load('600 32px "GTEki Sign JP"', "噴水広場展望台サンシャイン水族館行きエレベーター入場口チケット" + layouts.flatMap(plan => plan.floors.flatMap(floor => [plan.input.store.name.ja, floor.label.ja, ...floor.tenants.map(tenant => tenant.ja)])).join(""));
+  const gallery = buildAquariumWay(THREE,low);
   const interiors = layouts.map(plan => buildDepatoInterior(ctx, plan, scene.generatedMeshEnvMap,
-    plan === alpa ? plazaShell : undefined, undefined, plan === alpa ? arcadePlan.alpaOpening : plan === tower ? arcadePlan.towerOpening : undefined));
+    plan === alpa ? plazaShell : undefined, undefined, plan === alpa ? arcadePlan.alpaOpening : plan === tower ? arcadePlan.towerOpening : eastDoor,
+    plan === tower ? undefined : gallery.portalView));
   const arcade = buildObservatoryArcade(ctx, arcadePlan, tower.height("B1"));
   const lobby = buildSunshineLobby(ctx, tower.height("B1"));
   const fountain = buildFountainPlaza(ctx, point, alpa);
+  const passage = buildSunshinePassage(ctx);
+  const mall = buildAlpaWay(THREE,low);
+  const carHall = buildAquariumLobby(THREE,low);
+  const entrance = buildAquariumEntrance(THREE,low);
+  const aquariumSolids = [gallery.blocker,...carHall.colliders,...entrance.colliders];
+  carHall.root.visible = entrance.root.visible = false;
+  scene.root.add(passage.root,mall.root,gallery.root,carHall.root,entrance.root);
+  passage.root.visible = false;
+  // The enclosed plaza is over 650 m from JR. Allow the whole approach
+  // (including the arcade and surrounding streets) before showing its interior.
+  let showPlaza = true;
   detailStores.push(...interiors);
   const lifts: InteractableSpec[] = layouts.flatMap(plan =>
     plan.input.lifts!.flatMap((lift, i) => ([[lift.from, lift.to], [lift.to, lift.from]] as const).map(([from, to]) => {
       const roof = plan.input.roof;
       const level = roof && to === roof.level && lift.x > roof.edgeX ? "RF" : to;
       const walkZ = plan === tower && from === "B1" && to === "60F" ? observatoryLanding.walkZ : lift.z;
+      const express = lift.source === aquarium ? plan.floors.filter(f=>plan.height(f.level)>=grade)
+        .map(f=>({level:f.level==="10F" ? "RF · 10F" : f.level, y:plan.height(f.level)})) : undefined;
       return {
         id: `depato-${plan.input.store.id}-${from}-lift-${i}`, kind: "elevator",
         layer: "fictional", simulated: true, anchor: { x: lift.x, y: plan.height(from), z: walkZ },
-        radiusM: 1.25, steps: [], lift: { level, arrival: { x: lift.x, y: plan.height(to), z: lift.z - 2.6 } },
+        radiusM: 1.25, steps: [], lift: { level, express, arrival: { x: lift.x, y: plan.height(to), z: express ? lift.z : lift.z - 2.6 } },
       };
     })));
   scene.root.add(fountain.root, arcade.root, lobby.root, ...interiors.flatMap(interior => [interior.root, interior.connectorRoot]));
   return wireIkebukuroFilmGrade({
     ...scene,
+    labelRangeAt: near35,
+    labelFloorsAt: p => near35(p) != null ? streetFloors : scene.labelFloorsAt?.(p) ?? null,
     interactables: [...(scene.interactables ?? []), ...lifts],
-    walkable: [...scene.walkable, street, ...fountain.walkable, ...arcade.walkable, ...interiors.flatMap(interior => interior.walkable)],
-    colliders: [...(scene.colliders ?? []), ...facades, ...fountain.colliders, ...arcade.colliders, lobby.collider, ...interiors.flatMap(interior => interior.colliders)],
-    cameraBlockers: [...(scene.cameraBlockers ?? []), ...fountain.cameraBlockers, ...arcade.cameraBlockers, lobby.collider, ...interiors.flatMap(interior => interior.cameraBlockers)],
+    walkable: [...scene.walkable, street, ...passage.walkable, ...fountain.walkable, ...arcade.walkable, ...interiors.flatMap(interior => interior.walkable)],
+    colliders: [...(scene.colliders ?? []), ...facades, ...passage.colliders, mall.collider, ...fountain.colliders, ...aquariumSolids, ...arcade.colliders, lobby.collider, ...interiors.flatMap(interior => interior.colliders)],
+    cameraBlockers: [...(scene.cameraBlockers ?? []), ...passage.cameraBlockers, mall.collider, ...fountain.cameraBlockers, ...aquariumSolids, ...arcade.cameraBlockers, lobby.collider, ...interiors.flatMap(interior => interior.cameraBlockers)],
+    approach(position) {
+      scene.approach?.(position);
+      // The gallery's return before Alpa fully occludes the plaza.
+      const { x, y, z } = position;
+      const inPassage = y < grade - .15 && x >= 474 && x <= passageLayout.galleryX + passageLayout.length + 1 &&
+        z > -48 && z < passageLayout.galleryZ + 5.2;
+      showPlaza = !inPassage && position.distanceToSquared(fountain.root.position) <= 240 ** 2;
+    },
     update(dt, elapsed, camera) {
       scene.update?.(dt, elapsed, camera);
-      fountain.update(dt, elapsed);
+      // Only walking and guiding send an approach each frame. Keep the full
+      // overview, and resume the jets at the current absolute time on return.
+      fountain.root.visible = showPlaza;
+      showPlaza = true;
+      if (fountain.root.visible) fountain.update(dt, elapsed);
       if (camera) {
+        const { x, y } = camera.position;
+        passage.approach(camera.position);
+        mall.approach(camera.position);
+        gallery.approach(camera.position);
+        carHall.root.visible = x>710 && y>30 && y<112;
+        entrance.root.visible = carHall.root.visible && y>74;
+        if(entrance.root.visible) entrance.update(elapsed);
         streetDressing.update(dt, elapsed, camera);
         lobby.update(camera);
-        const { x, y } = camera.position;
         alpaFrontage.visible = x > alpa.stair.x && y >= alpaY && y < grade - 1;
       }
     },
     dispose() {
       disposePortalCuts(resources);
+      passage.dispose();
+      mall.dispose();
+      gallery.dispose();
+      carHall.dispose();
+      entrance.dispose();
       fountain.dispose();
       arcade.dispose();
       lobby.dispose();
+      green.dispose();
+      corners.dispose();
       streetShops.dispose();
       streetDressing.dispose();
       alpaShops.dispose();

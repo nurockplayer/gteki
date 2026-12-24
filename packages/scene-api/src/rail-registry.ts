@@ -20,7 +20,7 @@ export interface RailLane {
   gaps: string[];
 }
 
-type RailChunk = Pick<StationScene, "root" | "walkable" | "colliders" | "cameraBlockers" | "carryWalker" | "update" | "dispose">;
+type RailChunk = Pick<StationScene, "root" | "walkable" | "colliders" | "cameraBlockers" | "carryWalker" | "labelFloorsAt" | "update" | "dispose">;
 export type RailBuilder = (ctx: SceneContext, lane: RailLane, scene: StationScene) => RailChunk | Promise<RailChunk>;
 
 /** A station's glob paths are relative to its scene module. Match lane JSON to builders by stem. */
@@ -34,13 +34,22 @@ export function discoverRailLanes(lanes: Record<string, RailLane>, builders: Rec
 export function mountRailChunks(
   ctx: SceneContext,
   scene: StationScene,
-  queued: { anchors: Vector3[]; lane: RailLane; load: () => Promise<RailBuilder> }[],
+  queued: { anchors: Vector3[]; onWalk?: (position: Vector3) => boolean; lane: RailLane; load: () => Promise<RailBuilder> }[],
   distanceM: number,
 ): StationScene {
   const chunks: RailChunk[] = [];
   let disposed = false;
   return {
     ...scene,
+    labelFloorsAt(position) {
+      const base = scene.labelFloorsAt?.(position);
+      if (base != null) return base;
+      for (const chunk of chunks) {
+        const floor = chunk.labelFloorsAt?.(position);
+        if (floor != null) return floor;
+      }
+      return null;
+    },
     update(dt, elapsed, camera) {
       scene.update?.(dt, elapsed, camera);
       for (const chunk of chunks) chunk.update?.(dt, elapsed, camera);
@@ -51,7 +60,8 @@ export function mountRailChunks(
     },
     approach(position) {
       scene.approach?.(position);
-      const index = queued.findIndex(entry => entry.anchors.some(anchor => anchor.distanceToSquared(position) <= distanceM ** 2));
+      const index = queued.findIndex(entry =>
+        entry.anchors.some(anchor => anchor.distanceToSquared(position) <= distanceM ** 2) || entry.onWalk?.(position) === true);
       if (index < 0) return;
       const { lane, load } = queued.splice(index, 1)[0]!;
       void load().then(async build => {

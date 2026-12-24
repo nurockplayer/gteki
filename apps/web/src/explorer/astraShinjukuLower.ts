@@ -8,6 +8,10 @@
 // Oedo magenta. Station fittings shared by every level (treads, rails, gates, tactile) take the rally's
 // indoor finish. Look only: walk, collision, routes, signs and the B6/B7 identity boards are untouched.
 import * as THREE from "three";
+import { makeE27DoorFinish } from "./e27DoorFinish.ts";
+import { dressE27Piers } from "./e27Piers.ts";
+import { dressE27Lining } from "./e27TrackLining.ts";
+import { dressE27Terrazzo } from "./e27Terrazzo.ts";
 import {
   axisField, ceilingIndex, claddingTwin, drawnBox, levelMeshes, luminaireGrid, luminaires,
   markPiers, rallyFinish, soffitMaterial, stripsUnder, HOUSING_LENGTH, type RallyFinish,
@@ -61,9 +65,9 @@ function fittingFor(material: THREE.Material): [RallyFinish, number] | null {
   if (FITTINGS[name]) return FITTINGS[name]!;
   const door = /^gteki_platform_(fixed|leaf)_(\w+)$/.exec(name)?.[2];
   if (door === "glass") return ["glass", 0x8bacb8];
-  if (door === "accent") return ["paint", OEDO];
-  if (door === "frame") return ["alloy", 0x343c3b];
-  if (door === "enamel") return ["alloy", 0xced8d7];
+  if (door === "accent") return ["paint", 0xb21b50];
+  if (door === "frame") return ["alloy", 0xaeb5b0];
+  if (door === "enamel") return ["paint", 0xf4f1e8];
   return null;
 }
 
@@ -127,14 +131,22 @@ export function dressShinjukuLower(root: THREE.Object3D): () => void {
       let twin = twins.get(material);
       if (!twin) {
         twin = platform
-          ? claddingTwin(material, { floorY: "uv", tint: 0xcad3d1, skirt: null, bands: [[0.115, 0.325, OEDO], [2.255, 2.465, OEDO]], cacheKey: "astra-platform-wall" }, `astra-${label}-wall`)
-          : claddingTwin(material, { floorY: "uv", tint: 0xd9d4c6, skirt: 0.3, pierAccent: OEDO, cacheKey: "astra-concourse-wall" }, `astra-${label}-wall`);
+          ? claddingTwin(material, { floorY: "uv", tint: 0xcad3d1, skirt: null, bands: [[0.115, 0.325, OEDO], [2.255, 2.465, OEDO]], detail: true, cacheKey: "astra-platform-wall" }, `astra-${label}-wall`)
+          : claddingTwin(material, { floorY: "uv", tint: 0xd9d4c6, skirt: 0.3, pierAccent: OEDO, detail: true, cacheKey: "astra-concourse-wall" }, `astra-${label}-wall`);
         twins.set(material, twin);
         owned.push(twin);
       }
       swap(mesh, twin);
     }
-    stats[label] = { floorY: +floorY.toFixed(2), strips: under.length, families: field?.families.length ?? 0, fixtures, piers: piers?.piers ?? 0 };
+    const blue = platform ? dressE27Piers(walls, floorY) : null;
+    if (blue) owned.push(blue);
+    if (platform) {
+      const floor = dressE27Terrazzo(floors, floorY);
+      if (floor) owned.push({ dispose: floor });
+      const lining = dressE27Lining(level, floorY);
+      if (lining) owned.push({ dispose: lining });
+    }
+    stats[label] = { floorY: +floorY.toFixed(2), strips: under.length, families: field?.families.length ?? 0, fixtures, piers: blue?.piers ?? piers?.piers ?? 0, ...(blue ? { enamelEnds: blue.ends } : {}) };
   }
   if (strips && hidden.length) strips.instanceMatrix.needsUpdate = true;
 
@@ -150,7 +162,7 @@ export function dressShinjukuLower(root: THREE.Object3D): () => void {
       const material = object.material as THREE.MeshStandardMaterial;
       let twin = shaftWalls.get(material);
       if (!twin) {
-        twin = claddingTwin(material, { floorY: "uv", tint: 0xd9d4c6, skirt: 0.3, cacheKey: "astra-shaft-wall" }, "astra-shaft-wall");
+        twin = claddingTwin(material, { floorY: "uv", tint: 0xd9d4c6, skirt: 0.3, detail: true, cacheKey: "astra-shaft-wall" }, "astra-shaft-wall");
         shaftWalls.set(material, twin);
         owned.push(twin);
       }
@@ -184,6 +196,7 @@ export function dressShinjukuLower(root: THREE.Object3D): () => void {
 export function dressShinjukuFittings(root: THREE.Object3D): (() => void) | null {
   const swapped: Array<[THREE.Mesh, THREE.Material | THREE.Material[]]> = [];
   const owned: THREE.ShaderMaterial[] = [];
+  const doorFinish = makeE27DoorFinish(owned);
   const finishes = new Map<THREE.Material, THREE.ShaderMaterial>();
   let fittings = 0;
   root.traverse((object) => {
@@ -192,6 +205,8 @@ export function dressShinjukuFittings(root: THREE.Object3D): (() => void) | null
     let changed = false;
     const next = ([original].flat() as THREE.Material[]).map((m) => {
       if (m instanceof THREE.ShaderMaterial) return m;
+      const door = doorFinish(object, m);
+      if (door) { changed = true; return door; }
       if (!finishes.has(m)) {
         // Decorative vending machines and kiosks (scene-api wallProps): unlit vertex colours take the rally paint.
         const source = m as THREE.MeshStandardMaterial;
@@ -206,7 +221,9 @@ export function dressShinjukuFittings(root: THREE.Object3D): (() => void) | null
         const twin = rallyFinish(fit[0], fit[1], { map: palette || m.name === "mat.tactile" || m.name === "mat.escStep" ? source.map : null,
           emissive: palette && source.emissiveMap ? { map: source.emissiveMap, color: source.emissive.clone().multiplyScalar(source.emissiveIntensity) } : null,
           vertexColors: source.vertexColors, name: `astra-${fit[0]}:${m.name}`, side: source.side, clear,
-          ...(led ? { gain: 3.6 } : palette && source.emissiveMap ? { gain: 3.2 } : {}) });
+          stainless: /^mat\.(steel|darkSteel|gateBody|gateTop)$/.test(m.name),
+          ...(led ? { gain: 3.6 } : palette && source.emissiveMap ? { gain: 3.2 } : {}),
+          ...(m.name === "mat.riser" ? { tread: "riser" as const } : m.name === "mat.nosing" ? { tread: "nosing" as const } : {}) });
         finishes.set(m, twin);
         owned.push(twin);
       }

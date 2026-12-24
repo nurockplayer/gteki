@@ -88,6 +88,41 @@ function meshKey(mesh: THREE.Mesh, geometry: THREE.BufferGeometry, position: THR
   return { count: position.count, hash, matrix: fnv1a(bytesOf(new Float64Array(mesh.matrixWorld.elements))) };
 }
 
+const keyText = (key: Pick<MeshRecord, "count" | "hash" | "matrix">): string => `${key.count}:${key.hash}:${key.matrix}`;
+
+/**
+ * The records a compatible replay may use: their places in the recipe by full mesh key, in recipe order. A record does
+ * not say which role it was cut for. Where the recipe holds different cuts for a key, or live meshes of different roles
+ * share one, the key is left out and its meshes are cut live.
+ */
+function compatibleRecords(records: readonly MeshRecord[], live: Iterable<THREE.Object3D>): Map<string, number[]> {
+  const found = new Map<string, number[]>(), sized = new Map<number, THREE.Mesh[]>();
+  records.forEach((record, at) => {
+    const key = keyText(record), places = found.get(key);
+    if (places) places.push(at); else found.set(key, [at]);
+    sized.set(record.count, []);
+  });
+  const parts = ["groups", "codes", "weights", "events"] as const;
+  const sameCut = (a: MeshRecord, b: MeshRecord) => parts.every((part) => a[part].length === b[part].length && a[part].every((v, i) => v === b[part][i]));
+  for (const [key, places] of found) if (places.slice(1).some((at) => !sameCut(records[at]!, records[places[0]!]!))) found.delete(key);
+  for (const o of live) { const mesh = o as THREE.Mesh; if (mesh.isMesh) sized.get(mesh.geometry.getAttribute("position")?.count)?.push(mesh); }
+  const roles = new Map<string, string>(), roleOf = ({ userData }: THREE.Mesh) => `${userData.gteki_role}/${userData.goldenRole}`;
+  for (const meshes of sized.values()) {
+    // Equal geometry has an equal vertex count, so most meshes need no hash here.
+    if (new Set(meshes.map(roleOf)).size < 2) continue;
+    for (const mesh of meshes) {
+      const key = meshKey(mesh, mesh.geometry, mesh.geometry.getAttribute("position")), role = roleOf(mesh), geometry = `${key.count}:${key.hash}:`;
+      // A batch's own matrix does not place its instances: it may share any key of its geometry.
+      const keys = (mesh as THREE.InstancedMesh).isInstancedMesh ? [...found.keys()].filter((text) => text.startsWith(geometry)) : [keyText(key)];
+      for (const text of keys) {
+        if ((roles.get(text) ?? role) !== role) found.delete(text);
+        roles.set(text, role);
+      }
+    }
+  }
+  return found;
+}
+
 /** (u, v) of a polygon corner: its weights over the triangle's corners are (1 - u - v, u, v). Follows the same tree as `componentOf`. */
 function baryUV(v: Vertex): [number, number] {
   if (v.corner !== undefined) return v.corner === 0 ? [0, 0] : v.corner === 1 ? [1, 0] : [0, 1];
@@ -155,6 +190,8 @@ export interface CutResult {
   inclinedEdges: Map<object, CutEdge[]>;
   /** Hash of the stable meshes in the recipe stage (FNV-1a; the offset basis when no mesh was reached). */
   meshKeysHash: number;
+  /** Meshes that took their cut from a recipe record instead of being cut live. */
+  replayedMeshes: number;
 }
 
 /** Side of a grid cell in x/z, for finding the regions near a triangle. */
@@ -186,7 +223,7 @@ function regionGrid(regions: readonly CutRegion[]): Map<number, CutRegion[]> {
 export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], regions: readonly CutRegion[], opts: PortalCutResources, walkable: ReadonlySet<THREE.Object3D> = new Set(), clip = true, vertexLimit = Infinity, recipe?: RecipeHooks): CutResult {
   const started = performance.now();
   if (recipe && clip) throw new Error("a recipe cut never clips");
-  const result: CutResult = { cutTriangles: 0, cutMs: 0, cutMeshes: 0, clipped: 0, skipped: [], clonedWalkable: 0, clonedWalkableVertices: [], largeSharedVertices: [], perRegion: new Map(), heights: new Map(), maxHeights: new Map(), inclinedEdges: new Map(), meshKeysHash: 0 };
+  const result: CutResult = { cutTriangles: 0, cutMs: 0, cutMeshes: 0, clipped: 0, skipped: [], clonedWalkable: 0, clonedWalkableVertices: [], largeSharedVertices: [], perRegion: new Map(), heights: new Map(), maxHeights: new Map(), inclinedEdges: new Map(), meshKeysHash: 0, replayedMeshes: 0 };
   const roots: readonly THREE.Object3D[] = root instanceof THREE.Object3D ? [root] : root;
   for (const r of roots) r.updateWorldMatrix(true, true);
   const uses = new Map<THREE.BufferGeometry, number>();
@@ -213,6 +250,21 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
   // Recipe: region index of each key, the running hash of the mesh stage, and the stage counter.
   const keyIndex = new Map((recipe?.keys ?? []).map((key, n) => [key, n] as const));
   let stage = 0, keysHash = 0x811c9dc5;
+  // A compatible replay finds a record by its key, not its place: each is used once, and never one before the last used.
+  const usable = recipe?.replay && recipe.replayCompatibleMeshes ? compatibleRecords(recipe.replay, listed) : null;
+  let nextRecord = 0;
+  const compatibleRecord = (key: string, groups: number, active: readonly CutRegion[]): MeshRecord | null => {
+    const at = usable!.get(key)?.find((place) => place >= nextRecord);
+    if (at === undefined) return null;
+    const record = recipe!.replay![at]!;
+    if (record.events.length) {
+      // Neither the group layout nor the regions this mesh's role lets in are part of the key.
+      const open = new Set(active.map((region) => region.key));
+      if (record.groups.length !== groups || record.events.some((v, e) => e % 3 === 0 && !open.has(recipe!.keys[v]!))) return null;
+    }
+    nextRecord = at + 1;
+    return record;
+  };
   // Visited once even when two roots share it; copies made during the walk are visited as before.
   const done = new Set<THREE.Object3D>();
   const visit = (o: THREE.Object3D) => {
@@ -302,11 +354,11 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
     }
     const key = meshRecipe ? meshKey(mesh, geometry, position) : null;
     if (key) keysHash = fnv1a(bytesOf(Uint32Array.of(key.count, key.hash, key.matrix)), keysHash);
-    let replaying: MeshRecord | null = meshRecipe?.replay ? meshRecipe.replay[stage] ?? null : null;
-    if (meshRecipe?.replay && (!replaying || replaying.count !== key!.count || replaying.hash !== key!.hash || replaying.matrix !== key!.matrix)) {
-      if (!meshRecipe.replayCompatibleMeshes) throw new StaleRecipe(`${mesh.name || mesh.uuid}: changed since the recipe was baked`);
-      replaying = null;
+    const replaying: MeshRecord | null = !meshRecipe?.replay ? null : usable ? compatibleRecord(keyText(key!), groups.length, active) : meshRecipe.replay[stage] ?? null;
+    if (meshRecipe?.replay && !usable && (!replaying || replaying.count !== key!.count || replaying.hash !== key!.hash || replaying.matrix !== key!.matrix)) {
+      throw new StaleRecipe(`${mesh.name || mesh.uuid}: changed since the recipe was baked`);
     }
+    if (replaying) result.replayedMeshes++;
     const draft: MeshRecord | null = meshRecipe?.record ? { count: key!.count, hash: key!.hash, matrix: key!.matrix, hasCut: false, groups: [], codes: [], weights: [], events: [] } : null;
     if (draft) meshRecipe!.record!.push(draft);
     if (meshRecipe) stage++;

@@ -78,3 +78,58 @@ for (const reduced of [false, true]) {
     expect.soft(diag.pageErrors, "uncaught page errors").toEqual([]);
   });
 }
+
+for (const face of [1, 6]) test(`Central 2 walk to platform ${face}, cancel in place, board and explore Shinjuku @phone`, async ({ page }) => {
+  test.setTimeout(350_000);
+  const diag = watch(page);
+  await page.goto("/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1");
+  await expect(page.locator(".central-open")).toBeVisible({ timeout: 150_000 });
+  await expect(page.locator(".boot-card")).toBeHidden({ timeout: 90_000 });
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  await page.locator(".central-open").click();
+  await page.locator(".cp-shinjuku").click();
+  if (face === 6) await page.locator('[data-line="JY13"] summary').click();
+  await page.locator(`[data-stop="jr-platform-${face}"]`).click();
+  const board = page.locator(".exit35-onward");
+  await expect(board).toBeHidden();
+  for (let i = 0; i < 15 && !await board.isVisible(); i++) await hooks.simulate(page, 6);
+  await expect(board).toContainText("Ride to Shinjuku");
+  const platform = await hooks.avatar(page);
+  expect(platform.z).toBeCloseTo(32.21, 1);
+  await board.click();
+  await expect(ride(page)).toHaveAttribute("data-stage", "boarding");
+  await expect(ride(page)).toContainText(face === 6 ? "JR Yamanote Line" : "JR Saikyo Line");
+  await page.keyboard.press("/");
+  // On SwiftShader the first cabin draw and disposal can block a click
+  // longer than the default action timeout. Still require a real click.
+  await page.locator(".rail-ride-cancel").click({ timeout: 60_000 });
+  await expect(board).toBeVisible();
+  expect(await hooks.avatar(page)).toEqual(platform);
+  await board.click();
+  await action(page).click();
+  await expect(ride(page)).toHaveAttribute("data-stage", "moving");
+  if (face === 6) {
+    const stage = page.locator(".rail-ride-stage");
+    for (const stop of ["Mejiro", "Takadanobaba", "Shin-Okubo"]) {
+      await expect(stage).toHaveText("Next stop: " + stop, { timeout: 30_000 });
+      await expect(stage).toHaveText("At " + stop, { timeout: 90_000 });
+      await expect(page).toHaveURL(/station=ikebukuro/);
+    }
+    await expect(stage).toHaveText("Next stop: Shinjuku", { timeout: 30_000 });
+  }
+  await expect(ride(page)).toHaveAttribute("data-stage", "arrived", { timeout: 150_000 });
+  await expect(ride(page)).toContainText("Toei Oedo B1");
+  // Automatic station frames are held. Draw Shinjuku behind the car now so
+  // even the first exposed frame belongs to the destination. Like cancelling,
+  // exiting releases the entire ride context on the software renderer.
+  await hooks.simulate(page, 1 / 60);
+  await action(page).click({ timeout: 60_000 });
+  await expect(ride(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/station=shinjuku/);
+  expect(await hooks.mode(page)).toBe("walk");
+  const start = await hooks.avatar(page), moved = await hooks.simulate(page, 1.1, ["KeyW"]);
+  expect(Math.hypot(moved.x - start.x, moved.y - start.y)).toBeGreaterThan(.5);
+  await expect(page.locator(".exit35")).toHaveCount(0);
+  await expect(page.locator(".rail-launch")).toBeVisible();
+  expect(diag.pageErrors).toEqual([]);
+});

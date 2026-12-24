@@ -3,7 +3,7 @@
 // the rally's indoor finish (stations/shared/yamanote/kit.ts finishMaterial). Look only.
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { astraNoiseGLSL } from "./astraSkin.ts";
+import { astraNoiseGLSL, astraSteelGLSL } from "./astraSkin.ts";
 
 export const ROW_PITCH = 3.6, FIXTURE_PITCH = 4, HOUSING_LENGTH = 3.8, LAMP_LENGTH = 3.7;
 
@@ -289,7 +289,13 @@ export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "a
           vec3 c = ${opts.color !== undefined ? glslColor(opts.color) : "vec3(.6,.588,.556)"}*(.97+.05*hash(floor(g))+.03*noise(p*.8)+.03*(stipple-.5))*(1.-.22*seam)*(1.+.06*ease);
           float row = abs(mod(across-ro+${(ROW_PITCH / 2).toFixed(2)}, ${ROW_PITCH.toFixed(2)})-${(ROW_PITCH / 2).toFixed(2)});
           // A broad lift under each row plus a tight, soft halo where the panels meet the cased fixture.
-          float lit = .78+.26*exp(-row*row*.9)+.1*exp(-row*row*16.);` : ""}
+          float lit = .50+.44*exp(-row*row*.95)+.20*exp(-row*row*16.);
+          // Recessed carriers between luminaire rows. The thin metal return catches the warm diffuser.
+          float recess = 1.-smoothstep(.026-w*.5,.026+w*.5+.0001,1.8-row);
+          float rim = 1.-smoothstep(.009,.01+w,abs(1.8-row-.033));
+          c *= mix(vec3(.74,.82,.9),vec3(1.,.96,.89),exp(-row*row));
+          c = mix(c,vec3(.067,.072,.072),recess*min(1.,.055/max(w,.001)));
+          c += vec3(.18,.155,.115)*rim*min(1.,.018/max(w,.001));` : ""}
         #else
           // Rally canopy: warm timber boards with thin dark battens every .402 m along the hall.
           float d = abs(fract(across/.402)-.5)*.402;
@@ -402,7 +408,7 @@ export function luminaireGrid(box: THREE.Box3, axis: THREE.Vector2, ceilingAt: (
  * `strength` scales the reflection and the darkening it brings; `fade` fades both out at a hall edge.
  */
 export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-b1-mirror",
-  opts: { strength?: number; fade?: PlanFade; neutral?: number; blur?: number } = {}) {
+  opts: { strength?: number; fade?: PlanFade; neutral?: number; blur?: number; silhouettes?: boolean } = {}) {
   const { fade, neutral, blur } = opts;
   // `blur` widens the smear (1 = default footprint); `neutral` (0–1) takes the reflection toward grey, so warm lamps leave no tint.
   const tap = (step: string) => blur === undefined ? step : (Number(step) * blur).toFixed(4).replace(/^0/, "");
@@ -461,7 +467,9 @@ export function mirrorFloor(floors: THREE.Mesh[], floorY: number, name = "astra-
         // reflection back and printed a dark stain (the platform blotch under the departures board), so both
         // the reflection and the lowering follow how bright the reflected view is.
         float lit = smoothstep(.04, .5, dot(r, vec3(.299,.587,.114)));
-        f *= lit;
+        ${opts.silhouettes ? `// At the B1 gates pick up dark coats against the bright wall too.
+        // Only a short grazing reflection. Don't lower the stone under dark objects.
+        f *= mix(.42+.35*fres,1.,lit);` : "f *= lit;"}
         // Blend: floor*alpha + rgb. The old stone sits a stop lower, like the rally's indoor tile,
         // then takes the blurred mirror plus the rally's highlight lift on bright lamps.
         float keep = mix(1., .7*(.92+.16*mottling), ${S}*lit);
@@ -498,7 +506,10 @@ export function eyeLevelMirror(mirror: Reflector, camera: THREE.Camera, low: num
 /**
  * Find the free-standing columns among a level's merged wall panels (closed loops of vertical faces that
  * fit in a 2.2 m square) and flag their vertices with an `astraPier` attribute, so the cladding twin can
- * give them the rally pier finish. Returns the number of columns and a function that removes the flags.
+ * give them the rally pier finish. `astraPierEdge` carries each pier vertex's plan distance from its face's
+ * first end and that face's width (metres), so the twin can find the arrises for corner guards; a vertex two
+ * faces share gets width 0 (no guard). Every wall geometry gets both attributes (zero off the piers), so a
+ * pier twin never reads a stale default. Returns the number of columns and a function that removes them.
  */
 export function markPiers(walls: THREE.Mesh[]): { piers: number; unmark(): void } {
   const marked: THREE.BufferGeometry[] = [];
@@ -514,7 +525,7 @@ export function markPiers(walls: THREE.Mesh[]): { piers: number; unmark(): void 
     const parent = new Map<string, string>();
     const find = (k: string): string => { let r = k; while (parent.get(r) !== r) r = parent.get(r)!; parent.set(k, r); return r; };
     const add = (k: string) => { if (!parent.has(k)) parent.set(k, k); };
-    const faces: Array<{ tri: number; p: string; q: string; x0: number; x1: number; z0: number; z1: number }> = [];
+    const faces: Array<{ tri: number; p: string; q: string; x0: number; x1: number; z0: number; z1: number; ax: number; az: number; plane: string; t0: number; t1: number }> = [];
     for (let i = 0; i < count; i += 3) {
       const [i0, i1, i2] = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
       a.fromBufferAttribute(pos, i0).applyMatrix4(world);
@@ -529,19 +540,26 @@ export function markPiers(walls: THREE.Mesh[]): { piers: number; unmark(): void 
       const kp = key(p.x, p.z), kq = key(q.x, q.z);
       add(kp); add(kq);
       parent.set(find(kp), find(kq));
-      faces.push({ tri: i, p: kp, q: kq, x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), z0: Math.min(p.z, q.z), z1: Math.max(p.z, q.z) });
+      // The face's plane, whichever way it is wound: a unit direction along it and its plan offset.
+      const len = Math.hypot(n.x, n.z), flip = n.x < -1e-9 || (Math.abs(n.x) <= 1e-9 && n.z < 0) ? -1 : 1;
+      const nx = n.x / len * flip, nz = n.z / len * flip, ax = -nz, az = nx;
+      const plane = `${Math.round(Math.atan2(nz, nx) * 180 / Math.PI)}|${Math.round((p.x * nx + p.z * nz) * 50)}`;
+      const tp = p.x * ax + p.z * az, tq = q.x * ax + q.z * az;
+      faces.push({ tri: i, p: kp, q: kq, x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), z0: Math.min(p.z, q.z), z1: Math.max(p.z, q.z),
+        ax, az, plane, t0: Math.min(tp, tq), t1: Math.max(tp, tq) });
     }
-    const loops = new Map<string, { x0: number; x1: number; z0: number; z1: number; ends: Map<string, Set<string>>; tris: number[] }>();
+    const loops = new Map<string, { x0: number; x1: number; z0: number; z1: number; ends: Map<string, Set<string>>; faces: typeof faces }>();
     for (const f of faces) {
       const r = find(f.p);
-      const loop = loops.get(r) ?? loops.set(r, { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, ends: new Map(), tris: [] }).get(r)!;
+      const loop = loops.get(r) ?? loops.set(r, { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, ends: new Map(), faces: [] }).get(r)!;
       loop.x0 = Math.min(loop.x0, f.x0); loop.x1 = Math.max(loop.x1, f.x1); loop.z0 = Math.min(loop.z0, f.z0); loop.z1 = Math.max(loop.z1, f.z1);
-      loop.tris.push(f.tri);
+      loop.faces.push(f);
       // Panels split into height bands repeat their segment; count distinct neighbours per corner.
       (loop.ends.get(f.p) ?? loop.ends.set(f.p, new Set()).get(f.p)!).add(f.q);
       (loop.ends.get(f.q) ?? loop.ends.set(f.q, new Set()).get(f.q)!).add(f.p);
     }
-    const flag = new Float32Array(pos.count);
+    const flag = new Float32Array(pos.count), edge = new Float32Array(pos.count * 2), shared = new Uint8Array(pos.count);
+    const owner = new Int32Array(pos.count).fill(-1);
     let any = false;
     for (const loop of loops.values()) {
       const size = Math.max(loop.x1 - loop.x0, loop.z1 - loop.z0);
@@ -550,13 +568,33 @@ export function markPiers(walls: THREE.Mesh[]): { piers: number; unmark(): void 
       if (open || size > 2.2 || size < 0.25 || loop.ends.size < 3) continue;
       piers++;
       any = true;
-      for (const t of loop.tris) for (let k = 0; k < 3; k++) flag[index ? index.getX(t + k) : t + k] = 1;
+      // Each face's full width: its triangles (height bands, earcut slivers) pooled per plane.
+      const span = new Map<string, [number, number]>();
+      for (const f of loop.faces) {
+        const s = span.get(f.plane);
+        span.set(f.plane, s ? [Math.min(s[0], f.t0), Math.max(s[1], f.t1)] : [f.t0, f.t1]);
+      }
+      const planes = [...span.keys()];
+      for (const f of loop.faces) {
+        const [t0, t1] = span.get(f.plane)!, id = planes.indexOf(f.plane) + piers * 4096;
+        for (let k = 0; k < 3; k++) {
+          const v = index ? index.getX(f.tri + k) : f.tri + k;
+          flag[v] = 1;
+          if (owner[v] !== -1 && owner[v] !== id) { shared[v] = 1; continue; }
+          owner[v] = id;
+          a.fromBufferAttribute(pos, v).applyMatrix4(world);
+          edge[v * 2] = THREE.MathUtils.clamp(a.x * f.ax + a.z * f.az - t0, 0, t1 - t0);
+          edge[v * 2 + 1] = t1 - t0;
+        }
+      }
     }
-    if (!any) continue;
+    for (let v = 0; v < pos.count; v++) if (shared[v]) edge[v * 2] = edge[v * 2 + 1] = 0;
+    if (!any && !faces.length) continue;
     geometry.setAttribute("astraPier", new THREE.BufferAttribute(flag, 1));
+    geometry.setAttribute("astraPierEdge", new THREE.BufferAttribute(edge, 2));
     marked.push(geometry);
   }
-  return { piers, unmark: () => { for (const g of marked) g.deleteAttribute("astraPier"); } };
+  return { piers, unmark: () => { for (const g of marked) { g.deleteAttribute("astraPier"); g.deleteAttribute("astraPierEdge"); } } };
 }
 
 export interface CladdingBands {
@@ -577,6 +615,13 @@ export interface CladdingBands {
    * 0.41 m alloy skirt, gold line at 2.03 m and a slim accent band from 2.09 to 2.24 m.
    */
   pierAccent?: number;
+  /**
+   * Built panel detail, for Shinjuku cladding whose uv carries metres along the wall plane (build.ts: u = s / 2.4):
+   * 5 mm shadow-gap joints with edge returns on the station's own enamel module (underground-look.ts seams, every
+   * 1.2 m along the plane and in rows at h·0.77 − 0.14), one tone per panel, a shadow gap over a satin skirt trim,
+   * and on piers (markPiers) 40 mm stainless corner guards and a recessed toe.
+   */
+  detail?: boolean;
   cacheKey: string;
 }
 
@@ -588,7 +633,7 @@ export interface CladdingBands {
 export function claddingTwin(material: THREE.MeshStandardMaterial, opts: CladdingBands, name: string) {
   const twin = material.clone();
   const compile = material.onBeforeCompile.bind(material), key = material.customProgramCacheKey.bind(material);
-  const floorY = opts.floorY, skirt = opts.skirt;
+  const floorY = opts.floorY, skirt = opts.skirt, detail = !!opts.detail;
   const y = (v: number) => (floorY === "uv" ? v : floorY + v).toFixed(3);
   const bands = (opts.bands ?? []).map(([lo, hi, color]) => {
     const c = new THREE.Color(color);
@@ -609,6 +654,64 @@ export function claddingTwin(material: THREE.MeshStandardMaterial, opts: Claddin
       float s = .6*astraHash(vec2(floor(u*.8), floor(v)))+.4*astraHash(vec2(floor(u*.8+.5), floor(v*.37)));
       return mix(s, .5, smoothstep(.5, 1.5, fwidth(v)));
     }`;
+  const onPier = pier ? "astraOnPier" : "0.";
+  // Rows start over the skirt trim's shadow gap (or clear of the platform's low band); faces below the walking datum
+  // (escalator shells measured from the station datum, other levels' shaft walls) are all panel field.
+  const below = "(1.-step(-.05, astraH0))";
+  const field = skirt === null ? "1." : `max(smoothstep(${(skirt + 0.046).toFixed(3)}, ${(skirt + 0.05).toFixed(3)}, astraH0), ${below})`;
+  const rowFrom = skirt === null ? 0.5 : skirt + 0.1;
+  const detailGLSL = !detail ? "" : /* glsl */ `
+      // Enamel panel joints on the station's own module (underground-look.ts wall seams: every 1.2 m along the plane,
+      // rows at h·.77−.14), so they fall on its seams where it draws them. A 5 mm shadow gap with a 4 mm return each
+      // side: a row's up-facing lip takes the ceiling light, the down-facing one sits in shade. Line weight follows
+      // pixel coverage and the joints leave once a pixel spans several centimetres.
+      float astraH0 = astraY-(${y(0)});
+      float astraAaU = max(fwidth(astraU), 1e-4), astraAaH = max(fwidth(astraY), 1e-4);
+      float astraDu = (fract(astraU/1.2+.5)-.5)*1.2, astraRow = astraH0*.77-.14;
+      float astraDh = (fract(astraRow+.5)-.5)/.77;
+      float astraField = ${field};
+      float astraVJ = astraField*(1.-${onPier})*(1.-smoothstep(.02, .05, astraAaU));
+      float astraHJ = max(step(${rowFrom.toFixed(3)}, astraH0), ${below})*(1.-smoothstep(.02, .05, astraAaH));
+      float astraGapU = (1.-smoothstep(.0025-astraAaU*.5, .0025+astraAaU*.5, abs(astraDu)))*min(1., .005/astraAaU);
+      float astraRetU = (1.-smoothstep(.0065-astraAaU*.5, .0065+astraAaU*.5, abs(astraDu)))*(1.-astraGapU)*min(1., .004/astraAaU);
+      float astraGapH = (1.-smoothstep(.0025-astraAaH*.5, .0025+astraAaH*.5, abs(astraDh)))*min(1., .005/astraAaH);
+      float astraRetH = (1.-smoothstep(.0065-astraAaH*.5, .0065+astraAaH*.5, abs(astraDh)))*(1.-astraGapH)*min(1., .004/astraAaH);
+      diffuseColor.rgb *= (1.-.6*max(astraGapU*astraVJ, astraGapH*astraHJ))
+        *(1.+astraVJ*astraRetU*(astraDu > 0. ? .05 : -.07)+astraHJ*astraRetH*(astraDh < 0. ? .09 : -.1));
+      // Enamel batches differ by a shade: one tone per panel (±1.2 %), never a grain.
+      diffuseColor.rgb *= 1.+astraField*(1.-${onPier})*(astraHash(vec2(floor(astraU/1.2), floor(astraRow)))-.5)*.024;${skirt === null ? "" : `
+      // The skirt trim: a 10 mm shadow gap over it, its top edge catching the light, satin grain along it, and the
+      // skirt a shade darker under its lip.
+      diffuseColor.rgb *= 1.-.6*${band(skirt + 0.036, skirt + 0.046)};
+      diffuseColor.rgb *= 1.+astraLip*(.16*smoothstep(${y(skirt + 0.016)}, ${y(skirt + 0.03)}, astraY)+astraBr*.6);
+      diffuseColor.rgb *= 1.-.25*astraSkirt*smoothstep(${y(skirt - 0.016)}, ${y(skirt)}, astraY);`}${!pier ? "" : `
+      // Stainless corner guards on the pier arrises (40 mm legs, from the base trim to the gold line) with their edge
+      // shadow on the cladding and a lit arris; faces under 12 cm or with a shared corner have no edge data (markPiers).
+      float astraEd = min(astraEdgeV.x, astraEdgeV.y-astraEdgeV.x), astraEa = max(fwidth(astraEd), 1e-4);
+      float astraGuardOn = astraOnPier*step(.12, astraEdgeV.y)*${band(0.428, 2.012)};
+      float astraGuard = astraGuardOn*(1.-smoothstep(.04-astraEa*.5, .04+astraEa*.5, astraEd));
+      diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(new THREE.Color(0xc0c8c8).multiplyScalar(0.62))}*(1.+astraBr*.8+.16*(1.-smoothstep(.003, .003+astraEa, astraEd))), astraGuard);
+      diffuseColor.rgb *= 1.-.3*astraGuardOn*(1.-astraGuard)*(1.-smoothstep(.046-astraEa*.5, .046+astraEa*.5, astraEd))*min(1., .006/astraEa);
+      ${floorY === "uv" ? "" : `// B1: shade the returns beneath the timber soffit and roll light across the steel guards.
+      float facing = abs(dot(normalize(cameraPosition-astraW),astraWN));
+      float gleam = exp(-10.*abs(facing-.78));
+      float lift = smoothstep(.35,1.95,astraH0);
+      vec3 key = mix(vec3(.41,.52,.63),vec3(1.,.96,.86),.5+.5*dot(astraWN.xz,vec2(.86,.51)));
+      diffuseColor.rgb *= key*(.57+.51*lift)*(1.-.32*smoothstep(2.22,3.08,astraH0));
+      // The long B1 walls return a soft pool of light over each four-panel bay.
+      // Leave the Oedo band legible through the wash and key the recessed toe rail.
+      float bayU = mod(astraU,4.8)-2.4;
+      float distDown = max(0.,2.72-astraH0);
+      float rake = bayU/(.42+.44*distDown);
+      float wash = exp(-rake*rake-1.05*distDown);
+      float panelLight = (1.-astraOnPier)*step(.35,astraH0)*(1.-smoothstep(2.68,3.1,astraH0));
+      diffuseColor.rgb *= mix(vec3(1.),vec3(.83,.85,.9)+vec3(1.04,.72,.38)*wash,panelLight);
+      diffuseColor.rgb += vec3(.26,.18,.09)*astraLip*(.45+.55*gleam);
+      diffuseColor.rgb *= 1.-.24*astraGuardOn*exp(-9.*max(0.,astraEd-.04));
+      diffuseColor.rgb += vec3(.38,.41,.42)*gleam*(astraGuard+.12*astraOnPier);
+      diffuseColor.rgb *= 1.-.25*astraOnPier*${band(0.428, 2.012)}*(1.-smoothstep(.43,.72,astraH0));`}
+      // A grounded base: the alloy toe sits back in a deeper contact shade over its last 30 mm.
+      diffuseColor.rgb *= 1.-.35*astraOnPier*(1.-smoothstep(.006, .03+astraAaH, astraH0))*step(-.05, astraH0);`}`;
   twin.onBeforeCompile = (shader, renderer) => {
     compile(shader, renderer);
     shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
@@ -621,8 +724,10 @@ export function claddingTwin(material: THREE.MeshStandardMaterial, opts: Claddin
       astraW = (modelMatrix*astraLocal).xyz;
       astraWN = normalize(mat3(modelMatrix)*astraNo);
       astraY = ${floorY === "uv" ? "uv.y*3.2" : "astraW.y"};
-      ${pier ? "astraPierV = astraPier;" : ""}`).replace("void main() {",
-      `varying float astraY;\nvarying vec3 astraW, astraWN;\n${pier ? "attribute float astraPier;\nvarying float astraPierV;\n" : ""}void main() {`);
+      ${pier ? "astraPierV = astraPier;" : ""}
+      ${detail ? "astraU = uv.x*2.4;" : ""}
+      ${pier && detail ? "astraEdgeV = astraPierEdge;" : ""}`).replace("void main() {",
+      `varying float astraY;\nvarying vec3 astraW, astraWN;\n${pier ? "attribute float astraPier;\nvarying float astraPierV;\n" : ""}${detail ? "varying float astraU;\n" : ""}${pier && detail ? "attribute vec2 astraPierEdge;\nvarying vec2 astraEdgeV;\n" : ""}void main() {`);
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
       ${bands}
       ${skirt === null ? "" : `
@@ -639,7 +744,7 @@ export function claddingTwin(material: THREE.MeshStandardMaterial, opts: Claddin
       // Satin brushed alloy on the kick (and the pier base), the grain running along the wall.
       float astraBr = astraBrush(astraW, astraWN)*.3-.15;
       ${skirt === null ? "" : "diffuseColor.rgb *= 1.+astraSkirt*astraBr;"}
-      ${pier ? `diffuseColor.rgb *= 1.+astraOnPier*${band(-0.05, 0.409)}*astraBr;` : ""}
+      ${pier ? `diffuseColor.rgb *= 1.+astraOnPier*${band(-0.05, 0.409)}*astraBr;` : ""}${detailGLSL}
       // Level-aware contact: a thin shadow line where the cladding meets its own walking surface, then a soft
       // falloff up the first ~.6 m; vertical faces only, and nothing below the datum (other levels' walls).
       float astraH = astraY-(${y(0)});
@@ -647,12 +752,13 @@ export function claddingTwin(material: THREE.MeshStandardMaterial, opts: Claddin
       float astraAa = max(fwidth(astraY), .002);
       float astraC = (.8+.2*smoothstep(0., .6, astraH))*(1.-.38*(1.-smoothstep(.005, .02+astraAa, astraH)));
       diffuseColor.rgb *= mix(1., astraC, astraVert);`)
-      .replace("void main() {", `varying float astraY;\nvarying vec3 astraW, astraWN;\n${pier ? "varying float astraPierV;\n" : ""}${brushGLSL}\nvoid main() {`);
-    // A slightly tighter sheen on the kick (never metallic: without an env map that would go black).
+      .replace("void main() {", `varying float astraY;\nvarying vec3 astraW, astraWN;\n${pier ? "varying float astraPierV;\n" : ""}${detail ? "varying float astraU;\n" : ""}${pier && detail ? "varying vec2 astraEdgeV;\n" : ""}${brushGLSL}\nvoid main() {`);
+    // A slightly tighter sheen on the kick (never metallic: without an env map that would go black); with detail
+    // the trim takes it too.
     if (shader.fragmentShader.includes("float astraSkirt")) shader.fragmentShader = shader.fragmentShader.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-      roughnessFactor = mix(roughnessFactor, min(roughnessFactor, .5), astraSkirt*.8);`);
+      roughnessFactor = mix(roughnessFactor, min(roughnessFactor, .5), ${detail ? "max(astraSkirt, astraLip)" : "astraSkirt"}*.8);`);
   };
-  twin.customProgramCacheKey = () => key() + "|" + opts.cacheKey + (pier ? "|pier" : "");
+  twin.customProgramCacheKey = () => key() + "|" + opts.cacheKey + (pier ? "|pier" : "") + (detail ? "|detail" : "");
   twin.color.multiply(new THREE.Color(opts.tint));
   twin.name = name;
   return twin;
@@ -672,9 +778,18 @@ export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentatio
   bands?: Array<[number, number, number]>;
   /** Glass: a thinner veil (escalator balustrades), so the panels read clear rather than milky. */
   clear?: boolean;
+  /** Stainless rails and gate bodies, separate from the painted alloy stair parts. */
+  stainless?: boolean;
   /** Lit: brightness over the albedo (rally lit 2.02); with an emissive map, the glow over it (1.6). */
-  gain?: number } = {}) {
+  gain?: number;
+  /**
+   * Keyed stair edges on Shinjuku's own step parts (build.ts stairs), read from their uv: "riser" (PlaneGeometry, v
+   * from foot to top) shades its top under the steel lip and nosing; "nosing" (55 mm BoxGeometry, top face u from
+   * the front arris back) gets four anti-slip grooves with lit ridges and a lit front arris. Untextured finishes only.
+   */
+  tread?: "riser" | "nosing" } = {}) {
   const glass = finish === "glass", textured = !!opts.map, glow = textured && !!opts.emissive;
+  const tread = textured ? undefined : opts.tread;
   const bands = (opts.bands ?? []).map(([lo, hi, hex]) => {
     const c = new THREE.Color(hex);
     return `albedo = mix(albedo, vec3(${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)}), step(${lo.toFixed(3)}, world.y)*step(world.y, ${hi.toFixed(3)}));`;
@@ -718,11 +833,22 @@ export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentatio
       ${textured ? "uniform sampler2D map;" : ""}
       ${glow ? "uniform sampler2D emissiveMap; uniform vec3 emissive;" : ""}
       ${astraNoiseGLSL}
+      ${opts.stainless ? astraSteelGLSL : ""}
       void main(){
         vec3 albedo = base*col${textured ? "*texture2D(map, vUv).rgb" : ""};
         ${bands}
         vec3 N = normalize(n);
-        if (!gl_FrontFacing) N = -N;
+        if (!gl_FrontFacing) N = -N;${tread === "riser" ? /* glsl */ `
+        // The steel lip covers the riser's top 8 mm and stands 5 mm proud: a shadow line under it, soft occlusion below.
+        albedo *= 1.-.38*smoothstep(.885, .915, vUv.y)-.1*smoothstep(.72, .9, vUv.y);` : ""}${tread === "nosing" ? /* glsl */ `
+        // Nosing top: four anti-slip grooves along the step (11 mm pitch over its 55 mm), each groove's back ridge lit,
+        // and the front arris catching the light; the grooves leave once they are under a pixel.
+        float treadTop = smoothstep(.9, .97, N.y);
+        float gx = vUv.x*5., ga = max(fwidth(gx), 1e-4), gd = fract(gx+.5)-.5;
+        float inner = step(.5, gx)*step(gx, 4.5);
+        float groove = (1.-smoothstep(.16-ga*.5, .16+ga*.5, abs(gd)))*inner;
+        float ridge = smoothstep(.16-ga*.5, .16+ga*.5, gd)*(1.-smoothstep(.3-ga*.5, .3+ga*.5, gd))*inner;
+        albedo *= 1.+treadTop*(1.-smoothstep(.3, .7, ga))*(.3*ridge-.55*groove)+treadTop*.3*(1.-smoothstep(0., .07+ga*.1, vUv.x));` : ""}
         vec3 V = normalize(cameraPosition-world), R = reflect(-V,N), p = world;
         float dist = distance(world,cameraPosition);
         float f = pow(max(0.,1.-abs(dot(V,N))),3.);
@@ -740,7 +866,18 @@ export function rallyFinish(finish: RallyFinish, color: THREE.ColorRepresentatio
         float timber = noise(vec2((p.x+p.z)*52.,p.y*2.4)+1.75*noise(st*1.45));
         c *= 1.+wood*(timber-.52)*.44;
         float bar = pow(abs(cos(R.x*9.+R.z*5.+p.z*.11)),24.);
-        ${finish === "alloy" ? "c = c*(.6+.34*bar+.16*hash(vec2(floor(p.y*720.),floor(p.z))))+white*(.06+.24*strip+.21*f+.11*bar);" : ""}
+        ${opts.stainless ? /* glsl */ `
+        c = satinSteel(albedo,p,N,R,f);
+        // Cabinet panels and the square-section rails have one UV square per face. Let the
+        // rolled edges catch the case light, with a narrow dark return inside the bright lip.
+        vec2 edgePx = min(vUv,1.-vUv)/max(fwidth(vUv),vec2(.0001));
+        float edge = min(edgePx.x,edgePx.y);
+        float sharp = 1.-smoothstep(.2,1.15,edge);
+        float rollOff = 1.-smoothstep(.8,2.15,edge);
+        c *= 1.-.26*(rollOff-sharp);
+        float lip = sharp*(.085+dot(albedo,vec3(.3,.6,.1)))*(.43+.57*abs(N.z));
+        c += vec3(.34,.33,.30)*lip*(1.-smoothstep(3.,9.,dist));` :
+          finish === "alloy" ? "c = c*(.6+.34*bar+.16*hash(vec2(floor(p.y*720.),floor(p.z))))+white*(.06+.24*strip+.21*f+.11*bar);" : ""}
         ${finish === "lit" ? `c = albedo*${(opts.gain ?? 2.02).toFixed(2)};` : ""}
         ${glass ? (opts.clear ? "c = white*(.08+.3*bar+.2*f)+.1*albedo;" : "c = white*(.27+.48*bar+.36*f)+.16*albedo;") : ""}
         ${glow ? `c += emissive*texture2D(emissiveMap, vUv).rgb*${(opts.gain ?? 1.6).toFixed(2)};` : ""}

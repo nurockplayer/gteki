@@ -1,0 +1,10 @@
+{
+  "id": "tokyo-b1",
+  "title": "東京駅 B1 地下通路（中央区）",
+  "origin": { "lat": 35.6806, "lon": 139.7697 },
+  "sha256": "8593fe799f8a37254981bbb4ab7cddea2743e9a01d32d8b077e1e2976b07b5af",
+  "member": "udx/ubld/53394611_ubld_6697_op.gml",
+  "source": "https://www.geospatial.jp/ckan/dataset/plateau-13102-chuo-ku-2025",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "credit": "国土交通省 Project PLATEAU · 中央区 3D都市モデル（2025年度）を加工 · CC BY 4.0"
+}

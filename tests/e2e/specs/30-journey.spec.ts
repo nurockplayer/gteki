@@ -66,7 +66,7 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   }
   frame = undefined;
   const start = Date.now();
-  await page.goto(reelMode === "next" ? "/?next=1&qaTimeBand=morning" : "/?qaTimeBand=morning", { waitUntil: "commit" });
+  await page.goto(reelMode === "next" ? "/?station=shinjuku&next=1&qaTimeBand=morning" : "/?station=shinjuku&qaTimeBand=morning", { waitUntil: "commit" });
   const committed = Date.now();
   frameDeadline = committed + 1000;
   await page.waitForTimeout(Math.max(0, frameDeadline - Date.now()));
@@ -131,25 +131,20 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   expect(coldState.badgeCardGap).toBeGreaterThanOrEqual(8);
   expect(state.bytes).toBeLessThanOrEqual(6_000_000);
   expect(state.mode).toBe("walk");
-  expect(coldState.endpoints).toMatchObject({ from: "poi:exit:1", to: "poi:platform:oedo" });
+  expect(coldState.endpoints).toMatchObject({ from: "poi:gate:1", to: "poi:platform:oedo" });
   const { opening, labelsShown } = coldState;
   const phone = info.project.name.startsWith("phone");
-  const authored = phone ? { heading: 174, pitch: -15, height: 1.55, distance: 2.46, fov: 76 } : { heading: 174, pitch: -14, height: 1.61, distance: 2.27, fov: 64 };
+  // The public and preview walks now share the B1 gate. Pin the independent MLIT point
+  // as well as the camera, so a street or shop-row start cannot satisfy this journey.
+  expect(coldState.endpoints.first).toMatchObject({ x: -45.93, y: 178.07, z: -7.8, floorId: "toei-nwd-m1" });
+  const authored = phone ? { heading: 106, pitch: -12, height: .71, distance: 1.79, fov: 64 }
+    : { heading: 106, pitch: -10, height: 1.12, distance: 2.7, fov: 62 };
   expect(opening.shot).toBe(true);
-  // ?next=1 opens on the B1 shop row (#2081, AD-accepted c7615935951): its own heading and cat-eye height.
-  const heading = reelMode === "next" ? (phone ? 307 : 298) : authored.heading;
-  expect(Math.abs(opening.camera.heading - heading)).toBeLessThanOrEqual(1);
-  if (reelMode === "next") {
-    expect(opening.camera.height).toBeGreaterThanOrEqual(0.3);
-    expect(opening.camera.height).toBeLessThanOrEqual(0.8);
-    expect(opening.camera.pitch).toBeLessThan(0);
-    if (phone) expect(opening.cat.y1 - opening.cat.y0).toBeGreaterThanOrEqual(0.2);
-  } else {
-    expect(Math.abs(opening.camera.pitch - authored.pitch)).toBeLessThanOrEqual(1);
-    expect(Math.abs(opening.camera.height - authored.height)).toBeLessThanOrEqual(0.05);
-    expect(Math.abs(opening.camera.distance - authored.distance)).toBeLessThanOrEqual(0.1);
-    expect(opening.camera.fov).toBe(authored.fov);
-  }
+  expect(Math.abs(opening.camera.heading - authored.heading)).toBeLessThanOrEqual(1);
+  expect(Math.abs(opening.camera.pitch - authored.pitch)).toBeLessThanOrEqual(1);
+  expect(Math.abs(opening.camera.height - authored.height)).toBeLessThanOrEqual(0.05);
+  expect(Math.abs(opening.camera.distance - authored.distance)).toBeLessThanOrEqual(0.1);
+  expect(opening.camera.fov).toBe(authored.fov);
   expect(labelsShown).toBe(0);
   expect(opening.markers).toBe(0);
   expect(opening.cat.x0).toBeGreaterThanOrEqual(0);
@@ -158,11 +153,10 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   expect(opening.cat.y1).toBeLessThanOrEqual(phone ? 0.76 : 0.93);
   if (phone) {
     expect(openingMetrics!.catVisible).toBeGreaterThanOrEqual(0.8);
-    if (reelMode === "default") {
-      expect(opening.horizonY).toBeGreaterThanOrEqual(0.31);
-      expect(opening.horizonY).toBeLessThanOrEqual(0.35);
-    }
-  } else if (reelMode === "default") {
+    expect(opening.cat.y1 - opening.cat.y0).toBeGreaterThanOrEqual(0.2);
+    expect(opening.horizonY).toBeGreaterThanOrEqual(0.31);
+    expect(opening.horizonY).toBeLessThanOrEqual(0.35);
+  } else {
     expect(opening.cat.x).toBeGreaterThanOrEqual(0.45);
     expect(opening.cat.x).toBeLessThanOrEqual(0.50);
     expect(opening.cat.y1 - opening.cat.y0).toBeGreaterThanOrEqual(0.14);
@@ -262,12 +256,12 @@ test("guided walk @phone", async ({ page }, info) => {
   page.on("response", response => { if (response.status() >= 400 && failedRequests.size < 20) failedRequests.add(`${response.status()} ${response.url()}`); });
   const out = outDir(info.project.name); fs.mkdirSync(out, { recursive: true });
   await page.addInitScript(PROBE_SCRIPT);
-  await page.goto(reelMode === "next" ? "/?next=1&qaTimeBand=morning&qaSceneQuery=1" : "/?qaTimeBand=morning&qaSceneQuery=1");
+  await page.goto(reelMode === "next" ? "/?station=shinjuku&next=1&qaTimeBand=morning&qaSceneQuery=1" : "/?station=shinjuku&qaTimeBand=morning&qaSceneQuery=1");
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready" && (window as any).__gteki.route()?.ok, null, { timeout: 120_000, polling: 250 });
   const timeBand = new URL(page.url()).searchParams.get("qaTimeBand");
   expect(timeBand).toBe("morning");
   await expect(page.locator(".cold-open .primary")).toBeVisible({ timeout: 120_000 });
-  expect(await page.evaluate(() => (window as any).__gteki.routeEndpoints())).toMatchObject({ from: "poi:exit:1", to: "poi:platform:oedo" });
+  expect(await page.evaluate(() => (window as any).__gteki.routeEndpoints())).toMatchObject({ from: "poi:gate:1", to: "poi:platform:oedo" });
   const route = await hooks.route(page);
   const steps = route.steps as { fromNodeId: string; toNodeId: string; edgeId: string; reversed: boolean; mode: string }[];
   const wps = routeWaypoints("shinjuku", steps), { graph } = stationData("shinjuku");

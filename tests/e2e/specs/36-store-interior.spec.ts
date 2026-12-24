@@ -74,7 +74,7 @@ async function assertStationExitRoute(page: Page, key: StationKey, exit: string)
 
 const cases: { name: string; url: string; key: StationKey; store: RegExp; level: string; exit: string }[] = [
   { name: "Ikebukuro Tobu B1", url: "/?station=ikebukuro&jump=central&lang=ja", key: "ikebukuro", store: /tobu/i, level: "B1", exit: "exit-18" },
-  { name: "Shinjuku Takashimaya 14F", url: "/?lang=ja", key: "shinjuku", store: /takashimaya/i, level: "14F", exit: "poi:exit:4" },
+  { name: "Shinjuku Takashimaya 14F", url: "/?station=shinjuku&lang=ja", key: "shinjuku", store: /takashimaya/i, level: "14F", exit: "poi:exit:4" },
 ];
 
 for (const c of cases)
@@ -230,4 +230,126 @@ test("store interior: Seibu access via JR South Gate, no mapped-exit route, atla
 
 test("store interior: LUMINE Ikebukuro access via JR South Gate, no mapped-exit route @phone", async ({ page }, info) => {
   await gateAccessFlow(page, info, /lumine/i, "button", false);
+});
+
+test("Ikebukuro case selector follows the mounted floor and leaves the station in place @phone", async ({ page }, info) => {
+  await open(page, "/?station=ikebukuro&jump=central&lang=en", info);
+  const before = await snapshot(page);
+  const store = await openAtlas(page, /tobu/i);
+  for (const [level, count] of [["1F", 22], ["B1", 98]] as const) {
+    if (level === "B1") await pickStore(store, /seibu/i);
+    await selectLevel(page, level);
+    await page.locator(".atlas-inside").click();
+    const stage = page.locator('.atlas-interior[data-state="ready"] .atlas-interior-stage');
+    await expect(stage.locator("canvas")).toHaveAttribute("data-level", level, { timeout: 120_000 });
+    await page.locator('.atlas-viewpoint[data-viewpoint="display"]').click();
+    const cases = stage.locator("select");
+    await expect(cases).toBeVisible();
+    await expect(cases.locator("option")).toHaveCount(count);
+    const first = await cases.inputValue();
+    await cases.selectOption({ index: count - 1 });
+    await expect(cases).not.toHaveValue(first);
+    await expect(stage.locator("canvas")).toHaveAttribute("data-viewpoint", "display");
+    await expect.poll(() => noHorizontalOverflow(page)).toBe(true);
+    await page.locator('.atlas-viewpoint[data-viewpoint="aisle"]').click();
+    await expect(cases).toBeHidden();
+    await page.locator(".atlas-inside-close").click();
+    await expect(stage).not.toBeVisible();
+  }
+  const after = await snapshot(page);
+  expect(after.route).toEqual(before.route);
+  expect(after.avatar).toEqual(before.avatar);
+});
+
+test("Ikebukuro upper galleries redraw each restaurant and keep service listings on the right floor @phone", async ({ page }, info) => {
+  await open(page, "/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1", info);
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  const before = await snapshot(page);
+  await page.locator(".central-open").click({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Shopping", exact: true }).click();
+  const tobu = page.locator('.central-picker [data-store="tobu-ikebukuro"]');
+  await tobu.locator("summary").click();
+  await tobu.locator(".cp-atlas").click();
+  const store = page.locator("select.atlas-store");
+  await expect(store).toBeVisible({ timeout: 60_000 });
+  for (const [id, level, detail, count, last] of [
+    ["ikebukuro-parco", "8F", "gallery-screen", 10, "和食・酒 えん"],
+    ["lumine-ikebukuro", "10F", "gallery-reception", 11, "エステティックサロン ソシエ"],
+  ] as const) {
+    await store.selectOption(id);
+    await page.locator(`.atlas-chip[data-level="${level}"]`).first().click();
+    await page.locator(".atlas-inside").click();
+    const stage = page.locator('.atlas-interior[data-state="ready"] .atlas-interior-stage');
+    const canvas = stage.locator("canvas"), selector = stage.locator("select");
+    await expect(canvas).toHaveAttribute("data-level", level, { timeout: 120_000 });
+    await expect(canvas).toHaveAttribute("data-store", id);
+    await expect(canvas).toHaveAttribute("data-detail", detail);
+    await expect(canvas).toHaveAttribute("data-detail-bays", String(count));
+    const frames = async () => Number(await canvas.getAttribute("data-frames"));
+    const aisleFrame = await frames();
+    await page.locator('.atlas-viewpoint[data-viewpoint="display"]').click();
+    await expect.poll(frames).toBeGreaterThan(aisleFrame);
+    await expect(selector.locator("option")).toHaveCount(count);
+    for (let index = 1; index < count; index++) {
+      const frame = await frames();
+      await selector.selectOption({ index });
+      await expect.poll(frames).toBeGreaterThan(frame);
+    }
+    await expect(selector).toHaveValue(last);
+    await expect.poll(() => noHorizontalOverflow(page)).toBe(true);
+    await page.locator('.atlas-viewpoint[data-viewpoint="aisle"]').click();
+    await expect(selector).toBeHidden();
+    await page.locator(".atlas-inside-close").click();
+    await expect(stage).not.toBeVisible();
+  }
+  expect(await snapshot(page)).toEqual(before);
+  expect(diag.get(page)!.pageErrors).toEqual([]);
+});
+
+test("Seibu Annex and the closed Book Wing stay separate from the station and each other @phone", async ({ page }, info) => {
+  await open(page, "/?station=ikebukuro&next=1&lang=en&qaSceneQuery=1", info);
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  const before = await snapshot(page);
+  await page.locator(".central-open").click({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Shopping", exact: true }).click();
+  const seibu = page.locator('.central-picker [data-store="seibu-ikebukuro"]');
+  await seibu.locator("summary").click();
+  await seibu.locator(".cp-atlas").click();
+  await page.locator('.atlas-chip[data-level="1F"].is-directory').click({ timeout: 60_000 });
+  await expect(page.locator(".atlas-access")).toBeHidden();
+  await expect(page.locator(".atlas-inside")).toBeHidden();
+  const ready = page.locator('.atlas-interior[data-state="ready"] canvas');
+  const assertView = async (wing: string, level: string) => {
+    await expect(ready).toHaveAttribute("data-level", level, { timeout: 60_000 });
+    await expect(ready).toHaveAttribute("data-wing", wing);
+    await expect(ready).toHaveAttribute("data-triangles", /^[1-9]\d+$/);
+    await expect.poll(() => noHorizontalOverflow(page)).toBe(true);
+  };
+  await page.locator(".atlas-books").click();
+  await assertView("books", "1F");
+  await expect(page.locator(".atlas-ride")).toHaveCount(0);
+  await expect(page.locator(".atlas-interior-note")).toContainText("closed 4 Oct 2026");
+  await expect(page.locator(".atlas-interior-next")).toBeDisabled();
+  await page.locator(".atlas-interior-prev").click();
+  await assertView("books", "B1");
+  await page.locator('.atlas-viewpoint[data-viewpoint="display"]').click();
+  await expect(ready).toHaveAttribute("data-viewpoint", "display");
+  await page.locator(".atlas-inside-close").click();
+  await expect(page.locator(".atlas-books")).toBeFocused();
+  await page.locator(".atlas-annex").click();
+  await assertView("annex", "1F");
+  await page.locator('.atlas-viewpoint[data-viewpoint="display"]').click();
+  const ride = page.locator(".atlas-ride");
+  await expect(ride).not.toHaveAttribute("aria-pressed", /.+/);
+  await ride.click();
+  await expect(page.locator('.annex-visit[data-level="1F"]')).toHaveAttribute("data-state", "ready", { timeout: 60_000 });
+  await page.keyboard.press("Escape");
+  await expect(ride).toBeFocused();
+  await expect(ready).toHaveAttribute("data-viewpoint", "display");
+  await page.locator(".atlas-interior-prev").click();
+  await assertView("annex", "B1");
+  await expect(page.locator(".atlas-interior-note")).toContainText("final day 31 Dec 2026");
+  await page.locator(".atlas-inside-close").click();
+  await expect(page.locator(".atlas-annex")).toBeFocused();
+  expect(await snapshot(page)).toEqual(before);
 });

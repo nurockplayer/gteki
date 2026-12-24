@@ -1,6 +1,7 @@
 import "./play.css";
+import { crossingHref } from "../ui/stationCrossing.ts";
 import stage from "./stage.html?raw";
-import { GINGER_CAT_MODEL_CREDIT } from "../credits.ts";
+import { CAT_MODEL_CREDIT, GINGER_CAT_MODEL_CREDIT } from "../credits.ts";
 import { initialLang, strings } from "../i18n.ts";
 import { createFilm, platformSun } from "./grade.ts";
 import * as T from "three";
@@ -31,7 +32,8 @@ import {
   courtPiers,
   districtAt,
 } from "./passage.ts";
-import { buildPlatform, stampX, stampZ } from "../../../../stations/shared/yamanote/platform.ts";
+import { jyDirection } from "../../../../stations/shared/yamanote/service.ts";
+import { buildPlatform, kitGuide, stampX, stampZ } from "../../../../stations/shared/yamanote/platform.ts";
 import { cabinDepth, platformX, queueDepth, metroLines, type MetroStop } from "./service.ts";
 import { destination as awayStation, stopSpec, type AwayStation } from "./destination.ts";
 import {
@@ -67,7 +69,7 @@ import {
 import { boardingZ } from "../../../../stations/shared/yamanote/train.ts";
 import { type Platform } from "../../../../stations/shared/yamanote/kit.ts";
 import { loadGlbAvatar } from "../explorer/avatarGlb.ts";
-import { CAT_AVATAR_HEIGHT_M, GINGER_CAT_GLB_URL } from "../explorer/avatarSelection.ts";
+import { CAT_AVATAR_GLB_URL, CAT_AVATAR_HEIGHT_M, GINGER_CAT_GLB_URL } from "../explorer/avatarSelection.ts";
 import { contactShadow } from "../explorer/contactShadow.ts";
 import { fetchGlb } from "../explorer/fetchGlb.ts";
 import { variants } from "../../../../tools/blender/character/commuter-variants.provenance.json";
@@ -75,7 +77,7 @@ import { variants } from "../../../../tools/blender/character/commuter-variants.
 const el = (id: string) => document.getElementById(id)!;
 document.body.innerHTML = stage;
 const params = new URLSearchParams(location.search);
-const locale = (params.get("lang") ?? navigator.language).toLowerCase();
+const locale = (params.get("lang") ?? "ja").toLowerCase();
 const language = locale.startsWith("zh") ? "zh" : initialLang();
 const t = (zh: string, ja: string, en: string) => (language === "zh" ? zh : language === "ja" ? ja : en);
 document.documentElement.lang = language === "zh" ? "zh-Hant" : language;
@@ -90,7 +92,9 @@ const spec: Platform = {
   station,
   width: face.width_m * (day ? 2 : 1),
   length: face.length_m,
-  number: face.number,
+  // The representative 14 deck supplies dimensions only. The playable ride
+  // from Shinjuku toward Ikebukuro departs on the outer loop, track 15.
+  number: day ? face.number : 15,
 };
 // Match the explorer's small-screen budget, including short landscape displays.
 const low = matchMedia("(max-width:720px), (pointer:coarse)").matches || Math.min(screen.width, screen.height) < 700;
@@ -102,13 +106,16 @@ const number = day ? "13" : "17";
 // The game's own Metro line from its JR hub; the line in service changes
 // as the cat rides on across the network.
 const line = metroLines[station];
+// The rally compresses the descent into two flights. Print the operator's
+// floor label (Toei E27 B7F), independently of the simulation's lower deck.
+const metroFloor = day ? "B2" : "B7";
 const hubCode = line.stops[0]!.code;
 const stopName = (stop: MetroStop) => t(stop.zh, stop.ja, stop.en);
 const lineName = (l: MetroLine) => t(l.zh, l.ja, l.en);
 // The north run of the Oedo Line shares the name; say which run it is.
 const runName = (l: MetroLine) =>
   l.id === "N" ? lineName(l) + t(" · 都廳前–飯田橋", " · 都庁前–飯田橋", " · Tochomae–Iidabashi") : lineName(l);
-// Arriving from the other game's hub: start on the home Metro platform (B2),
+// Arriving from the other hub: start on the home Metro platform,
 // optionally walking on to JR. The URL keeps only the game and language.
 const entry = params.get("entry");
 const entryJR = params.get("jr") === "1";
@@ -117,6 +124,20 @@ if (entry || params.has("jr")) {
   clean.delete("entry");
   clean.delete("jr");
   history.replaceState(history.state, "", "?" + clean + location.hash);
+}
+// JR East, Yamanote inner / outer stop order, checked 2026-12-19 JST.
+// https://www.jreast.co.jp/equipment/equipment_1/wheelchair/pdf/yamanote.pdf
+const stopsJR = [
+  [13, "池袋", "Ikebukuro"], [14, "目白", "Mejiro"], [15, "高田馬場", "Takadanobaba"],
+  [16, "新大久保", "Shin-Okubo"], [17, "新宿", "Shinjuku"],
+] as const;
+const strip = document.querySelector<HTMLOListElement>(".jy-stops")!;
+strip.ariaLabel = t("山手線 · 乘車順序", "山手線・停車駅", "Yamanote stops in travel order");
+for (const [id, ja, en] of day ? stopsJR : [...stopsJR].reverse()) {
+  const stop = document.createElement("li"), code = document.createElement("b");
+  code.textContent = "JY" + id;
+  stop.append(code, language === "en" ? en : ja);
+  strip.append(stop);
 }
 el("code").textContent = number;
 el("ja").textContent = day ? "池袋" : "新宿";
@@ -183,7 +204,7 @@ el("map-name").textContent = t("探索車站", "駅構内へ", "Explore");
 label("explore", t("完整站內導覽 ↗", "構内マップ ↗", "Full station map ↗"));
 const platformLabel = el("track").textContent;
 const arcadeLabel = t("地下街", "地下街", "Arcade");
-const gateLabel = day ? t("中央1改札", "中央1改札", "Central Gate 1") : t("西口改札", "西口改札", "West Gate");
+const gateLabel = day ? t("中央1改札", "中央1改札", "Central Gate 1") : t("西改札", "西改札", "West Gate");
 const backLabel = t("回月台", "ホーム", "Platform");
 const stairsLabel = t("連絡樓梯", "連絡階段", "Stairs");
 const passageBtn = el("passage");
@@ -307,9 +328,9 @@ exitBtn.hidden = true;
 exitBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 20V5m-6 6 6-6 6 6" /></svg><span></span>';
 el("directions").append(exitBtn);
 el("controls").textContent += t(
-  " 1F 可穿越馬路逛街。在 B2 按 E 搭一站地下鐵，或打開路線圖（R）選擇有樂町線、大江戶線上的任何一站：貓會自己搭車、在飯田橋步行轉乘、在都廳前換月台，一路帶到目的地；移動或取消即可中斷，途中停站時按 E 可下車。到站後點「出口」或按 L 走上地面逛一圈，按 G 隨時搭車返回 JR。",
-  " 1F では横断歩道から商店街へ。B2 で E を押すと地下鉄で一駅、路線図（R）なら有楽町線・大江戸線のどの駅も選べます。飯田橋の徒歩乗換や都庁前のホーム移動も含めて案内し、移動か取消で中断できます。途中駅では E で降車。到着後は「出口」か L で地上を一周、G でいつでも電車で JR に戻ります。",
-  " Cross the street on 1F. At B2, E rides the Metro one stop, and the network map (R) picks any station on the Yurakucho and Oedo lines: the cat rides, walks the Iidabashi transfer and changes platform at Tochomae all the way there; move or cancel to stop, and E gets off at a stop on the way. After arriving, tap Exit or press L to walk the streets above; G rides back to JR from anywhere.",
+  " 1F 可穿越馬路逛街。在地下鐵月台按 E 搭一站地下鐵，或打開路線圖（R）選擇有樂町線、大江戶線上的任何一站：貓會自己搭車、在飯田橋步行轉乘、在都廳前換月台，一路帶到目的地；移動或取消即可中斷，途中停站時按 E 可下車。到站後點「出口」或按 L 走上地面逛一圈，按 G 隨時搭車返回 JR。",
+  " 1F では横断歩道から商店街へ。地下鉄ホームで E を押すと地下鉄で一駅、路線図（R）なら有楽町線・大江戸線のどの駅も選べます。飯田橋の徒歩乗換や都庁前のホーム移動も含めて案内し、移動か取消で中断できます。途中駅では E で降車。到着後は「出口」か L で地上を一周、G でいつでも電車で JR に戻ります。",
+  " Cross the street on 1F. On the platform, E rides the Metro one stop, and the network map (R) picks any station on the Yurakucho and Oedo lines: the cat rides, walks the Iidabashi transfer and changes platform at Tochomae all the way there; move or cancel to stop, and E gets off at a stop on the way. After arriving, tap Exit or press L to walk the streets above; G rides back to JR from anywhere.",
 );
 // The network map: every station on the Yurakucho line and both Oedo runs,
 // each run in its colour, with the two junctions between them. It opens on
@@ -425,7 +446,10 @@ for (const section of sections(homeLine[station])) {
   network.append(block);
 }
 el("world").append(sheet);
-link("explore").href = exploreUrl(day ? { jump: "central" } : { open: "world" });
+const gateName = day ? gateLabel : t("大江戶線 E27 改札", "大江戸線 E27 改札", "Oedo E27 gates");
+const explore = link("explore");
+explore.href = crossingHref(station, language);
+label("explore", t("步行接續站內導覽", "駅構内へ歩く", "Walk into the station") + " · " + gateName);
 link("cross").textContent = day
   ? t("新宿地下街 · 大江戶線", "新宿地下街 · 大江戸線", "Shinjuku · Oedo Line")
   : t("池袋 · 中央改札", "池袋 · 中央改札", "Ikebukuro · Central Gate");
@@ -434,12 +458,15 @@ link("cross").href = exploreUrl(
 );
 link("connect").textContent = t("搜尋車站、商店及出口", "駅・お店・出口を検索", "Find stations, shops and exits");
 link("connect").href = exploreUrl({ open: "search" });
-link("route").textContent = t("本站改札至月台　↗", "改札からホームへ　↗", "Gate to platform　↗");
-const from = day ? "jr-central-gate-1" : shinjuku.gates[0]!.poiId!;
-const to = day ? face.id : shinjuku.platforms[0]!.poiId;
+link("route").textContent = day
+  ? t("中央 1 改札往 6 番線 ↗", "中央1改札から6番線へ ↗", "Central Gate 1 to track 6 ↗")
+  : t("都營改札往大江戶線月台 ↗", "都営改札から大江戸線ホームへ ↗", "Toei gate to Oedo platform ↗");
+const from = day ? "jr-central-gate-1" : "poi:gate:1";
+const to = day ? face.id : "poi:platform:oedo";
 link("route").href = exploreUrl({ from, to, open: "search" });
 
-const credit = GINGER_CAT_MODEL_CREDIT;
+const ginger = params.get("catCoat") === "ginger" && !params.has("catGait");
+const credit = ginger ? GINGER_CAT_MODEL_CREDIT : CAT_MODEL_CREDIT;
 el("credits").querySelector("summary")!.textContent = t(
   "模型與動作來源",
   "モデル・モーションの出典",
@@ -448,7 +475,9 @@ el("credits").querySelector("summary")!.textContent = t(
 el("attribution").textContent = credit.attribution;
 el("motion").textContent =
   language === "zh"
-    ? "將 Sphynx Cat 動作適配至橘貓骨架，調整朝向，並取理毛動作的起始姿勢作為坐姿。"
+    ? ginger
+      ? "將 Sphynx Cat 動作適配至橘貓骨架，調整朝向，並取理毛動作的起始姿勢作為坐姿。"
+      : "由 GTEki 貢獻者移除鬍鬚和貼圖、精簡網格、改用藍灰色頂點色，重建骨架並重新命名，新增耳骨、調整權重及製作動作。"
     : credit.modification[language]!;
 for (const { label, href } of [credit.source, credit.author, credit.license]) {
   if (!href) continue;
@@ -613,7 +642,10 @@ async function play() {
   scene.add(ambient, sun, rim);
   const hdr = !low && renderer.extensions.has("EXT_color_buffer_float");
   const film = hdr ? createFilm(renderer, camera, day) : null;
-  const platform = buildPlatform(spec, false, hdr);
+  const timetable = kitGuide(spec);
+  const bound = jyDirection(spec);
+  timetable.rows[0]!.direction = { ja: bound.loop + "・" + bound.ja + "方面", en: "for " + bound.en };
+  const platform = buildPlatform(spec, false, hdr, undefined, timetable);
   const outside = new T.Group();
   outside.add(city(spec), platform.root);
   const inside = concourse(spec, layout, hdr, camera);
@@ -638,7 +670,7 @@ async function play() {
     inside.hall.add(contact);
   }
   const quality = low ? "low" : "high";
-  const cat = await loadGlbAvatar(GINGER_CAT_GLB_URL, {
+  const cat = await loadGlbAvatar(ginger ? GINGER_CAT_GLB_URL : CAT_AVATAR_GLB_URL, {
     quality,
     cat: true,
     previewNext: true,
@@ -804,6 +836,9 @@ async function play() {
     toast(first ? t("第一人稱", "一人称", "First person") : t("貓咪視角", "猫の視点", "Cat view"));
   }
   const blocks = [...platform.blocks, ...layout.blocks];
+  // Both meeting points are outside the readers. The JR West Gate does
+  // not have a verified station anchor. Use the Toei gate in Shinjuku.
+  const { meeting } = layout;
   const arcadeGoal = new T.Vector3(0, -drop, layout.bottom - 24.7);
   const upstairs = new T.Vector3(0.5, 0, layout.lip + 5.35);
   const signal = inside.signal;
@@ -818,7 +853,7 @@ async function play() {
   const choices = [8, 9, 7, 6, 3, 12, 13, 14].map((index) => {
     const button = document.createElement("button");
     const badge = document.createElement("b");
-    badge.textContent = index === 8 || index >= 12 ? "1F" : index === 9 ? "B2" : "B1";
+    badge.textContent = index === 8 || index >= 12 ? "1F" : index === 9 ? metroFloor : "B1";
     if (index === 8 || index >= 12) badge.style.background = "#ffce44";
     if (index === 9) badge.style.background = day ? "#e4c285" : "#ff9fbf";
     button.append(badge, squares[index]!);
@@ -1040,8 +1075,7 @@ async function play() {
     if (hub && hub !== station) return leaveFor(hub, jr);
     if (jr && !service.away) guide(upstairs);
   }
-  // The other game's JR hub is that game's own B2: one transition there, by
-  // the play link with a B2 entry, keeping the language and stamps.
+  // The legacy b2 entry names the game deck, independent of the operator floor label.
   function leaveFor(place: string, jr: boolean) {
     if (transfer) return;
     transfer = true;
@@ -1050,7 +1084,7 @@ async function play() {
     audio.melody([880, 659, 784]);
     const hub = stopByCode(place === "ikebukuro" ? "Y09" : "E27");
     el("curtain").querySelector("div")!.textContent = hub.ja;
-    el("curtain").querySelector("span")!.textContent = t("地下鐵月台 B2", "地下鉄ホーム B2", "Metro platform B2");
+    el("curtain").querySelector("span")!.textContent = t("地下鐵月台", "地下鉄ホーム", "Metro platform") + (place === "ikebukuro" ? " B2" : " B7");
     el("curtain").classList.remove("ready");
     el("world").inert = true;
     const query = new URLSearchParams({ play: place, lang: language, entry: "b2", ...(jr ? { jr: "1" } : {}) });
@@ -1271,6 +1305,33 @@ async function play() {
     guide(body.position.z < layout.gates ? upstairs : arcadeGoal);
   }
   passageBtn.onclick = visit;
+  function enterStation() {
+    if (transfer || service.away || service.riding) return;
+    transfer = true;
+    el("world").inert = true;
+    el("curtain").querySelector("div")!.textContent = gateName;
+    el("curtain").querySelector("span")!.textContent = t("接續站內導覽", "駅構内へ", "Continue inside");
+    el("curtain").classList.remove("ready");
+    window.setTimeout(() => location.assign(explore.href), 450);
+  }
+  explore.onclick = (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    if (service.away || service.riding) return;
+    e.preventDefault();
+    if (transfer) return;
+    if (body.position.distanceTo(meeting) < 0.75) return enterStation();
+    guide(meeting);
+  };
+  const continueWalk = el("continue-walk");
+  continueWalk.textContent = t("走到", "徒歩で", "Walk via ") + gateName + t(" · 接續站內導覽 →", "から駅構内へ →", " →");
+  continueWalk.onclick = () => {
+    map.close();
+    explore.click();
+  };
+  const crossGate = el("cross-gate");
+  const gateEntry = gateName + t(" · 進入站內 →", " · 駅構内へ →", " · Enter station →");
+  const skipWalk = t("略過步行，直接進站 →", "歩行をスキップして駅構内へ →", "Skip walk and enter station →");
+  crossGate.onclick = enterStation;
   circuitBtn.onclick = () => {
     if (!auto && !transfer && !circuitBtn.hidden) visitStop(nextStop);
   };
@@ -1302,10 +1363,13 @@ async function play() {
       transfer = true;
       audio.melody([880, 659, 784]);
       el("curtain").querySelector("div")!.textContent = day ? "新宿" : "池袋";
-      el("curtain").querySelector("span")!.textContent = t("前往下一站", "次の駅へ", "Next station");
+      el("curtain").querySelector("span")!.textContent = day
+        ? t("抵達後換至 15 番線", "到着後は15番線へ", "Change to track 15 on arrival")
+        : t("抵達後換至 6 番線", "到着後は6番線へ", "Change to track 6 on arrival");
       el("curtain").classList.remove("ready");
       el("world").inert = true;
-      window.setTimeout(() => location.assign(link(day ? "shinjuku" : "ikebukuro").href), 1000);
+      el("curtain").append(strip.cloneNode(true));
+      window.setTimeout(() => location.assign(link(day ? "shinjuku" : "ikebukuro").href), 3000);
     } else toast(t("車門開啟後即可換站", "ドアが開くまでお待ちください", "Wait for the doors to open"));
   }
   // Both walks stay in the playable corridor. The camera and player share
@@ -1678,6 +1742,7 @@ async function play() {
     near = range < 1.11;
     if (auto && destination.distanceTo(pos) < (destination === goal ? 1.11 : 0.21)) {
       auto = false;
+      if (destination === meeting) enterStation();
       if (destination === queue && pending >= 0) service.request(pending);
       pending = -1;
       // A change on foot: turn at the roundel, then end on the new platform.
@@ -2024,8 +2089,14 @@ async function play() {
               : zone === "stairs"
                 ? stairsLabel
                 : gateLabel;
+    const showGate = !transfer && !service.away && !service.riding
+      && (auto ? destination === meeting : body.position.distanceToSquared(meeting) < 2.25);
+    const gateText = auto ? skipWalk : gateEntry;
+    if (showGate && crossGate.textContent !== gateText) crossGate.textContent = gateText;
+    if (crossGate.hidden === showGate) crossGate.hidden = !showGate;
     const autoPassage = auto && destination !== goal;
-    const track = offPlatform ? level + "　" + place : platformLabel;
+    const displayLevel = !awayPlace && level === "B2" ? metroFloor : level;
+    const track = offPlatform ? displayLevel + "　" + place : platformLabel;
     if (el("track").textContent !== track) el("track").textContent = track;
     // The line map is offered on the home Metro platform and anywhere away.
     const offerMap = !service.riding && !transfer && (away || metro);
@@ -2057,6 +2128,7 @@ async function play() {
       world.dataset.awayStop = String(awayReached);
       exitBtn.dataset.stop = String(awayNext);
       // Away, one button leads up to the exit plaza and then around the square.
+      continueWalk.hidden = away || boarding;
       exitBtn.hidden = !away || auto || boarding;
       const exitText = level === "1F" ? (loopNames[awayNext] ?? exitLabel) : exitLabel;
       exitBtn.querySelector("span")!.textContent = exitText;
@@ -2100,7 +2172,7 @@ async function play() {
     }
     const ride = stamps.has(number);
     const toShop = autoPassage ? shopAt(day, destination.x, destination.z - layout.bottom) : -1;
-    const nextPlace =
+    const nextPlace = destination === meeting ? gateName :
       loopNames[awayStops.indexOf(destination)] ??
       squares[stops.indexOf(destination)] ??
       (toShop >= 0 ? shopName(toShop, language === "en") : destination === arcadeGoal ? arcadeLabel : backLabel);
@@ -2141,7 +2213,7 @@ async function play() {
                 : arcade && shop < 0 && district === -1 && !auto
                   ? t("B1　點店面進店", "B1　店をタップ", "B1　Tap a storefront")
                   : offPlatform && !auto
-                    ? level + "　" + place
+                    ? displayLevel + "　" + place
                     : ride
                       ? near
                         ? opened
@@ -2194,9 +2266,12 @@ async function play() {
     if (film) film(scene);
     else renderer.render(scene, camera);
   }
-  // Arrived by Metro from the other game: on this hub's B2 platform, facing
-  // the stairs, and on to JR when the trip asked for it.
-  if (entry === "b2") {
+  // Returning on foot starts at the same public threshold, facing back to JR.
+  if (entry === "gate") {
+    body.position.copy(meeting);
+    body.rotation.y = yaw = day ? 0 : Math.PI;
+    guide(upstairs);
+  } else if (entry === "b2") {
     body.position.copy(queue);
     body.rotation.y = yaw = Math.PI;
     toast(

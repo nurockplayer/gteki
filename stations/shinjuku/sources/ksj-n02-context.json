@@ -1,0 +1,47 @@
+{
+  "source": {
+    "id": "ksj-n02-2025",
+    "title": "KSJ N02-2025 railway data (stations and railway sections)",
+    "publisher": "MLIT National Land Information (KSJ)",
+    "url": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html",
+    "downloadUrls": [
+      "https://nlftp.mlit.go.jp/ksj/gml/data/N02/N02-25/N02-25_GML.zip"
+    ],
+    "license": {
+      "name": "CC BY 4.0",
+      "url": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "rights": "REUSABLE_WITH_CONDITIONS",
+    "usage": "data",
+    "attribution": "出典：国土交通省国土数値情報ダウンロードサイト（https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html）を加工して作成",
+    "modified": true,
+    "retrievedAt": "2026-10-22T12:04:24.314Z",
+    "datasetDate": "2025",
+    "sha256": {
+      "N02-25_GML.zip": "aaf76af133b2e771e538fabc4646d2e443dc1d5a67b221382a28d744e706cc9f",
+      "context/ksj_n02_2025_r700.glb": "948ccf74fac3db372209d8694b6493d91f6513772dc22dc8b9c8337a4d45c69b"
+    },
+    "notes": "UNVERIFIED, NOT_FOR_ROUTING. Optional 2D context only. N02 does not distinguish underground from at-grade tracks. Acquisition receipt docs/gis/acquisitions/ksj-n02-2025.json."
+  },
+  "asset": {
+    "id": "ksj-n02-context",
+    "uri": "context/ksj_n02_2025_r700.glb",
+    "format": "glb",
+    "floorIds": [],
+    "role": "visual",
+    "sourceIds": [
+      "ksj-n02-2025"
+    ],
+    "derivation": "tools/gis context-overlay (docs/gis/context/overlay-shinjuku-r700-origin-only-station-railway-3634f797c63e8c721bcf.json): station and railway ribbons clipped to a 700 m disc in horizontal ENU around the station origin. Geometry, kind and feature hashes only. Symbolic z=0 is discarded for the area map. No vertical datum, track levels, connections or routing.",
+    "derivationSummary": [
+      {
+        "lang": "ja",
+        "text": "国土数値情報（鉄道データ）から新宿駅周辺の半径700 m以内の駅と線路の形を切り出した参考図です。高さや接続を示さず、経路案内には使いません。"
+      },
+      {
+        "lang": "en",
+        "text": "Station and railway shapes clipped to a 700 m radius around Shinjuku from Japan’s National Land Numerical Information. Map context only. No levels, connections or route guidance."
+      }
+    ]
+  }
+}

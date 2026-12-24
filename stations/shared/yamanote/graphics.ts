@@ -1,3 +1,4 @@
+import { jyDirection } from "./service.ts";
 import type { Kit } from "./kit.ts";
 
 type Ink = CanvasRenderingContext2D;
@@ -25,10 +26,10 @@ const rect = (g: Ink, x: number, y: number, w: number, h: number, c: string) => 
 const white = "#f6fcff",
   green = "#82c737",
   dark = "#101723";
-export const nameOf = (k: Kit) =>
+export const nameOf = (k: Pick<Kit, "day" | "spec">) =>
   k.day
     ? (["池 袋", "いけぶくろ", "Ikebukuro", "13", "大塚", "目白"] as const)
-    : (["新 宿", "しんじゅく", "Shinjuku", "17", "新大久保", "代々木"] as const);
+    : (["新 宿", "しんじゅく", "Shinjuku", "17", jyDirection(k.spec).previous, jyDirection(k.spec).next] as const);
 
 export function nameplate(k: Kit, x: number, y: number, z: number, rot = 0, w = 2.42) {
   const [ja, kana, en, num, last, next] = nameOf(k);
@@ -91,11 +92,11 @@ export function overhead(k: Kit, x: number, z: number, roof: number, exit: boole
         rect(g, 0, 0, 208, 254, green);
         ink(g, String(k.spec.number), 104, 133, 162, "#101921", "center", 195, 800);
         ink(g, "山手線", 239, 64, 77, white);
-        ink(g, "内回り", 560, 61, 43, green);
-        ink(g, k.day ? "新宿・渋谷方面" : "渋谷・品川方面", 238, 150, 55, white);
+        ink(g, jyDirection(k.spec).loop, 560, 61, 43, green);
+        ink(g, jyDirection(k.spec).ja + "方面", 238, 150, 55, white);
         ink(
           g,
-          k.day ? "Yamanote Line   for Shinjuku & Shibuya" : "Yamanote Line   for Shibuya & Shinagawa",
+          "Yamanote Line   for " + jyDirection(k.spec).en,
           241,
           218,
           28,
@@ -202,7 +203,7 @@ export function departures(k: Kit, x: number, z: number, roof: number, guide?: L
           const y = 107 + i * 85;
           ink(g, i ? "次発" : "先発", 18, y, 52, "#ff8e40");
           ink(g, (k.day ? "17" : "21") + (i ? ":29" : ":25"), 169, y, 62, "#ffce62");
-          ink(g, k.day ? "新宿・渋谷" : "渋谷・品川", 394, y, 55, "#70ff95");
+          ink(g, jyDirection(k.spec).ja, 394, y, 55, "#70ff95");
           ink(g, "11 両", 971, y, 43, "#ff9f48", "right");
         }
         ink(g, "LOCAL     •     YAMANOTE LINE                              列車がまいります", 21, 258, 24, "#f7a953");

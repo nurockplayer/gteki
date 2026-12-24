@@ -3,11 +3,10 @@ import { markPostFxEmitter, type NavmeshPaths, type SceneContext } from "@gteki/
 import type * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { PlanPoint } from "./depato/layout.ts";
+import { sunshinePoint } from "./sunshine-passage-plan.ts";
+export { sunshinePoint };
 
 export const sunshineGrade = 31.6;
-// Local plan axes: u along the west frontage, v into the site, in metres.
-export const sunshinePoint = (u: number, v: number): readonly [number, number] =>
-  [592 - 0.55 * u + 0.835 * v, -19 + 0.835 * u + 0.55 * v];
 // Use the hall side of the lift, at the same setback as its return arrival.
 export const observatoryLanding = { x: 602, z: 22, walkZ: 19.4 };
 
@@ -153,18 +152,24 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
   for (const [jamb, outer] of [[jambA, outerA], [jambB, outerB]] as const) {
     bar(jamb, jamb.clone().lerp(outer, 0.10), ceiling / 2, ceiling, 0.14, 0xad8a67);
   }
+  const threshold = path[0]!.clone().sub(path[1]!).setLength(.05);
   for (let i = 0; i < normals.length; i++) {
     const a = sides[0]![i]!, b = sides[1]![i]!, c = sides[1]![i + 1]!, d = sides[0]![i + 1]!;
-    floorParts.push(slab(a, b, c, d, 0.018));
+    // The plaza floor and the arcade use separate float buffers. Overlap
+    // the raised threshold by 5 cm so the v=96 seam always supports a foot.
+    floorParts.push(i === 0 ? slab(a.clone().add(threshold), b.clone().add(threshold), c, d, .018) : slab(a, b, c, d, .018));
     const roof = slab(a, b, c, d, ceiling);
     roofs.push(roof);
     paint.push(colors(roof.clone(), 0xf2e9d6));
-    for (const [start, end] of [[a, d], [b, c]] as const) {
+    // Leave the west side open across Ōdōri, v=92..96. This is where
+    // the B1 path turns into the plaza, opposite the observatory arcade.
+    const west = i === 0 ? b.clone().lerp(c, .5) : b;
+    for (const [start, end] of [[a, d], [west, c]] as const) {
       const wall = quad(vertex(start, 0), vertex(end, 0), vertex(end, ceiling), vertex(start, ceiling));
       walls.push(wall);
       bar(start, end, 0.10, 0.20, 0.10, 0x766458);
       bar(start, end, ceiling - 0.10, 0.20, 0.36, 0xd1bbaa);
-      const sideOffset = path[i]!.clone().sub(start).normalize().multiplyScalar(0.18);
+      const sideOffset = normals[i]!.clone().multiplyScalar(start === a ? .18 : -.18);
       bar(start.clone().add(sideOffset), end.clone().add(sideOffset), ceiling - 0.125, 0.035, 0.11, 0xffedba, emitters);
       const span = start.distanceTo(end);
       const bayCount = i < 3 ? 0 : Math.ceil(span / 4);

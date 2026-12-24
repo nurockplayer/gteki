@@ -45,7 +45,7 @@ describe("department store search", () => {
 type Row = { q: string; top1: string } | { q: string; top: string[] };
 
 const EAST = ["exit-22", "exit-37", "exit-38", "east-exit-b1"];
-const WEST = ["exit-4", "exit-19", "west-exit-b1", "west-exit-south-b1"];
+const WEST = ["exit-4", "exit-19", "exit-20a", "west-exit-b1", "west-exit-south-b1"];
 const METRO = ["metro-m-central-west-gate", "metro-m-central-gate", "metro-m-central-east-gate"];
 const TOBU = ["tobu-central-gate-1", "tobu-central-gate-2"];
 const JR = ["jr-central-gate-1", "jr-central-gate-2", "jr-south-gate"];
@@ -69,6 +69,9 @@ const GOLDEN: Record<string, Row[]> = {
   "east and west exit names": [
     { q: "東口", top: EAST },
     { q: "西口", top: WEST },
+    { q: "西口（北）", top1: "exit-20a" },
+    { q: "20a", top1: "exit-20a" },
+    { q: "20a號出口", top1: "exit-20a" },
     { q: "西口（南）", top1: "exit-4" },
     { q: "38番出口", top1: "exit-38" },
     { q: "38番出口", top1: "exit-38" },
@@ -131,7 +134,7 @@ const GOLDEN: Record<string, Row[]> = {
     { q: "リンツ ショコラ ブティック", top1: "shop-ikb-echika-1104" },
     { q: "ニューデイズ", top1: "shop-ikb-newdays-ikebukuro" }, // #862 NewDays 池袋, facts-only machine listing
   ],
-  "search-only line POIs (#414, #420)": [
+  "line and gate POIs (#414, #420)": [
     { q: "C1番出口", top1: "exit-c1" },
     { q: "副都心線 西通路東改札", top1: "metro-f-west-east-gate" },
     { q: "西武池袋線 1F改札口", top1: "seibu-1f-gate" },
@@ -174,7 +177,7 @@ const GOLDEN: Record<string, Row[]> = {
 
 describe("Ikebukuro golden search", () => {
   it("finds Central Gate 2 as routable and routes to its printed west Central Passage approach", () => {
-    const hit = index.search("東武東上線 中央2改札")[0]!;
+    const hit = index.search("東武東上線 中央改札2")[0]!;
     expect(hit.poi.id).toBe("tobu-central-gate-2");
     expect(hit.routable).toBe(true);
     expect(hit.poi.connectorNodeIds).toEqual(["c_w"]);
@@ -185,9 +188,72 @@ describe("Ikebukuro golden search", () => {
     if (!result.ok) throw new Error("expected the printed passage approach to route");
     expect(result.nodeIds.at(-1)).toBe("c_w");
     expect(result.crossesFareBoundary).toBe(false);
-    const searchOnly = index.search("東武東上線 中央1改札")[0]!;
+    const searchOnly = index.search("東武東上線 中央改札1")[0]!;
     expect(searchOnly.poi.id).toBe("tobu-central-gate-1");
     expect(searchOnly.routable).toBe(false);
+  });
+
+  it("names the Tobu Tojo gates 中央改札1 / 中央改札2 (Toshima sign glossary p.40), keeps the former names as aliases and leaves JR alone", () => {
+    const poi = (id: string) => bundle.pois.find((p) => p.id === id)!;
+    for (const [n, id] of [["1", "tobu-central-gate-1"], ["2", "tobu-central-gate-2"]] as const) {
+      expect(poi(id).names).toEqual([{ lang: "ja", text: `東武東上線 中央改札${n}` }]);
+      expect(poi(id).aliases).toContainEqual({ lang: "ja", text: `東武東上線 中央${n}改札` });
+      for (const q of [`東武東上線 中央改札${n}`, `中央改札${n}`, `東武東上線 中央${n}改札`]) expect(ids(q)[0], q).toBe(id);
+      expect(ids(`中央${n}改札`)[0]).toBe(`jr-central-gate-${n}`);
+      expect(poi(`jr-central-gate-${n}`).names).toContainEqual({ lang: "ja", text: `JR 中央${n}改札` });
+    }
+    expect(poi("tobu-central-gate-1").connectorNodeIds).toEqual([]);
+    expect(poi("tobu-central-gate-2").evidence.method).toContain("not an identified gate opening");
+    const ja = poi("tobu-central-gate-2").notes!.filter((n) => n.lang === "ja").map((n) => n.text);
+    expect(ja).toHaveLength(2);
+    for (const text of ja) expect(text).toContain("中央改札2への通路側の案内");
+  });
+
+  it("shows the dated Metro exit-list rows for 1a and C4 while keeping both search-only in both directions", () => {
+    const sourceId = "tokyometro-ikebukuro-station-2026-12";
+    const printed = "tokyometro-ikebukuro-yardmap-print-2026-10";
+    const source = bundle.sources.find(s => s.id === sourceId);
+    expect(source).toMatchObject({
+      url: "https://www.tokyometro.jp/station/ikebukuro/index.html",
+      retrievedAt: "2026-12-17T05:17:00+09:00", datasetDate: null, modified: false,
+      usage: "facts-only", rights: "REFERENCE_ONLY", license: null,
+      decision: { url: "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", date: "2026-10-21" },
+    });
+    expect(bundle.pois.filter(p => p.evidence.sourceIds.includes(sourceId)).map(p => p.id)).toEqual(["exit-1a", "exit-c4"]);
+    const router = createRouter(bundle), profile = { fare: "ticketed", stepFree: false } as const;
+    const other = bundle.pois.find(p => p.id === "exit-25")!;
+    for (const [code, id, jaName] of [["1a", "exit-1a", "1a番出口"], ["C4", "exit-c4", "C4番出口"]] as const) {
+      const hit = index.search(code)[0]!;
+      expect(hit, code).toMatchObject({
+        routable: false,
+        poi: {
+          id, category: "exit", floorId: null, displayPosition: null, paid: null, connectorNodeIds: [],
+          evidence: { sourceIds: [printed, sourceId], checkedDate: "2026-12-17", method: expect.stringContaining("UNVERIFIED, SEARCH_ONLY") },
+        },
+      });
+      expect(index.search(jaName)[0]?.poi.id).toBe(id);
+      const note = (lang: string) => hit.poi.notes?.find(n => n.lang === lang && !n.at)?.text;
+      const ja = note("ja"), en = note("en");
+      expect(ja).toContain(`${code}＊の近隣施設に「IT tower TOKYO」を掲載（2026年12月17日確認）`);
+      expect(en).toContain(`lists IT tower TOKYO near ${code}* (checked 17 Dec 2026 JST)`);
+      expect(ja).toContain("位置・入口は未確認（検索のみ、経路なし）");
+      expect(en).toContain("Location and entrance not verified (search only, no route)");
+      expect(ja).toContain("利用時間に制限あり（時刻の記載なし）");
+      expect(en).toContain("restricted hours but no times are given");
+      expect(`${ja}${en}`).not.toMatch(/閉鎖|閉店|再開|開通|closed|closure|reopen|open|elevator|エレベーター/i);
+      expect(routeBetween(router, { kind: "poi", poi: hit.poi }, other, profile)).toMatchObject({ ok: false, reason: "unknown_start" });
+      expect(routeBetween(router, { kind: "poi", poi: other }, hit.poi, profile)).toMatchObject({ ok: false, reason: "unknown_goal" });
+    }
+  });
+
+  it("distinguishes the two routable facing exits from 24 on the separate passage", () => {
+    for (const query of ["25番出口", "２５", "25號出口"]) {
+      expect(index.search(query)[0], query).toMatchObject({ routable: true, poi: { id: "exit-25", connectorNodeIds: ["x25"] } });
+    }
+    expect(index.search("26番出口")[0]).toMatchObject({ routable: true, poi: { id: "exit-26", connectorNodeIds: ["x26"] } });
+    expect(index.search("24番出口")[0]).toMatchObject({
+      routable: false, poi: { id: "exit-24", connectorNodeIds: [], floorId: null, displayPosition: null },
+    });
   });
 
   it("finds NewDays 池袋 as search-only with no position (#862)", () => {
@@ -216,7 +282,7 @@ describe("Ikebukuro golden search", () => {
 
   it("stays specific: 東口 never offers a west exit among its top hits, and 西口 never an east one", () => {
     for (const id of WEST) expect(ids("東口").slice(0, 4)).not.toContain(id);
-    for (const id of EAST) expect(ids("西口").slice(0, 4)).not.toContain(id);
+    for (const id of EAST) expect(ids("西口").slice(0, WEST.length)).not.toContain(id);
   });
 
   // Department-store names: no source ties them to an exit here, so searching them must not invent a gate.

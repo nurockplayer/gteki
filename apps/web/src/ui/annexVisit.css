@@ -1,0 +1,42 @@
+.annex-visit {
+  position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none;
+  border: none; padding: 0; margin: 0; background: #181817; color: #fff; overflow: hidden;
+  font: 500 14px/1.4 system-ui, sans-serif; user-select: none;
+}
+.annex-visit::backdrop { background: #161616; }
+.annex-visit canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.annex-visit :is(header,footer,section) {
+  position: absolute; left: 50%; transform: translateX(-50%); width: max-content;
+  max-width: calc(100% - 24px); box-sizing: border-box; border: 1px solid #ffffff38;
+  background: #181918ed; box-shadow: 0 4px 22px #1b130e40; border-radius: 18px;
+  padding: 8px; display: flex; align-items: center; gap: 10px;
+}
+.annex-visit [hidden] { display: none; }
+.annex-visit header { top: max(12px, env(safe-area-inset-top)); }
+.annex-visit strong { padding: 10px; background: #f1d6a8; font-size: 17px; color: #302316; border-radius: 11px; }
+.annex-visit small, .annex-visit footer span { display: block; color: #f3e6d4; font-size: 12px; }
+.annex-visit :is(footer,section) {
+  bottom: max(12px, env(safe-area-inset-bottom)); text-align: center; flex-direction: column; gap: 6px;
+}
+.annex-visit :is(footer,section) div { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
+.annex-visit section div { display: grid; grid-template-columns: repeat(5,1fr); }
+.annex-visit button {
+  border: 0; border-radius: 11px; padding: 0 12px; min-width: 44px; min-height: 44px;
+  background: #ffffff1a; color: inherit; font: inherit; font-weight: 650; cursor: pointer;
+}
+.annex-visit header button { font-size: 22px; }
+.annex-visit .annex-hold { touch-action: none; -webkit-touch-callout: none; }
+.annex-visit button[data-flight] { background: #f1d6a8; color: #302316; }
+.annex-visit button:disabled { opacity: .45; }
+.annex-visit button:enabled:is(:active,:hover) { background: #fff2d9; color: #402911; }
+.annex-visit button:focus-visible { outline: 2px solid white; outline-offset: 1px; }
+@media (max-width: 460px) {
+  .annex-visit button { font-size: 13px; padding: 0 8px; }
+  .annex-visit small, .annex-visit footer span { font-size: 11px; }
+}
+@media (max-height: 420px) {
+  .annex-visit header { top: 4px; padding: 4px; }
+  .annex-visit :is(footer,section) { bottom: 4px; padding: 4px; }
+  .annex-visit footer { flex-direction: row; }
+  .annex-visit section { max-height: 72dvh; overflow: auto; }
+}

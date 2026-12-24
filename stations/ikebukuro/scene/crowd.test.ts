@@ -1,6 +1,6 @@
 // The ambient crowd keeps its route logic and draw budget while being drawn as articulated commuters.
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { GraphFile } from "@gteki/schema";
 import { crowdEdges, EXIT_1_OPENING_WALK } from "../../shinjuku/gteki/explorer-crowd.ts";
 import shinjukuGraph from "../../shinjuku/gteki/graph.json";
@@ -22,6 +22,11 @@ const make = (count: number, es = edges, band?: "morning" | "midday" | "evening"
 const meshes = (c: ReturnType<typeof make>) => c.group.children as THREE.InstancedMesh[];
 const named = (c: ReturnType<typeof make>, n: string) => meshes(c).find((m) => m.name === `crowd_${n}` || (n === "torso" && m.name === "crowd_low"))!;
 const tris = (m: THREE.InstancedMesh) => m.geometry.index!.count / 3;
+// The low tier packs its static stride into gesture.w; read it back exactly.
+const packedStride = (g: THREE.BufferGeometry) => {
+  const gesture = g.getAttribute("gesture");
+  return { getX: (i: number) => gesture.getW(i) };
+};
 
 function trackSeparation(count: number) {
   const positions = Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0));
@@ -236,6 +241,52 @@ describe("visible crowds recover in narrow station passages", () => {
     expect(maxJump).toBeLessThanOrEqual(1.65 * dt + 1e-4);
     expect(outside).toBeLessThanOrEqual(1e-4);
   }, 60_000);
+
+  it("releases two uphill walkers abreast at the Exit 43 stair pinch within 4 s", () => {
+    // Reproduce the midday conflict with only its two uphill walkers.
+    // Their shoulders fit side by side at horizontal metre 13, then the
+    // real lane narrows on both sides at metre 14. Lateral motion alone
+    // must never reset the progress clock.
+    const edge = ikebukuro.find(e => e.id === "se_j__x43")!;
+    const pts = edge.geometry.map(({ x, y, z }) => toRenderer(x, y, z!));
+    const length = pts.slice(1).reduce((sum, p, i) => sum + p.distanceTo(pts[i]!), 0);
+    const top = pts.at(-1)!, uphill = top.clone().sub(pts.at(-2)!).normalize();
+    // The midday density turns a capacity of three into two walkers.
+    const dt = 1 / 60, crowd = buildCrowd(THREE, [edge], toRenderer, 3, new THREE.Texture(), crowdLanes.lanes,
+      "midday", [], undefined, [], false, 7, undefined, undefined, [
+        { id: edge.id, fraction: 9.91 / length, forward: true, offset: 0.27 },
+        { id: edge.id, fraction: 11 / length, forward: true, offset: -0.30 },
+      ]);
+    const mesh = named(crowd, "torso"), camera = new THREE.OrthographicCamera(-20, 20, 20, -20, 0.1, 50);
+    camera.position.copy(top).add(new THREE.Vector3(0, 20, 0.1));
+    camera.lookAt(top);
+    camera.updateMatrixWorld(true);
+    mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
+    const m = new THREE.Matrix4(), feet = new THREE.Vector3(), separation = trackSeparation(2);
+    const reached = [false, false], anchor = [0, 0], since = [0, 0];
+    let longest = 0, hidden = 0;
+    try {
+      expect(mesh.count).toBe(2);
+      for (let f = 0; f <= 8 / dt; f++) {
+        if (f) crowd.update(dt, f * dt);
+        for (let i = 0; i < 2; i++) {
+          mesh.getMatrixAt(i, m);
+          if (!m.elements[5]) { hidden++; continue; }
+          separation.sample(i, feet.setFromMatrixPosition(m), f * dt);
+          const remaining = -feet.sub(top).dot(uphill);
+          if (remaining < 1.25) reached[i] = true;
+          if (!f || Math.abs(remaining - anchor[i]!) >= 0.25) {
+            anchor[i] = remaining;
+            since[i] = f;
+          } else longest = Math.max(longest, (f - since[i]!) * dt);
+        }
+      }
+      expect(hidden).toBe(0);
+      expect(reached).toEqual([true, true]);
+      expect(separation.gap).toBeGreaterThanOrEqual(0.4);
+      expect(longest).toBeLessThanOrEqual(4);
+    } finally { crowd.dispose(); }
+  });
 
   it("keeps visible Exit 39 stair walkers moving while the desktop morning camera turns", () => {
     // Desktop morning preset (150 walkers, seed 7, 60 Hz). Repeated head-on group turns reversed walker 127 back
@@ -559,7 +610,7 @@ describe("ikebukuro crowd gait", () => {
       if (side === 0 && pos.getY(v) - 0.072 <= -0.045) support.push(pos.getZ(v), pos.getY(v) - 0.072);
     }
     const sole = new Float64Array(support), m = new THREE.Matrix4(), p = new THREE.Vector3();
-    const phase = mesh.geometry.getAttribute("phase"), stride = mesh.geometry.getAttribute("stride");
+    const phase = mesh.geometry.getAttribute("phase"), stride = packedStride(mesh.geometry);
     mesh.getMatrixAt(0, m);
     expect(shoes[0]!.length).toBeGreaterThan(10);
     let stance = 0, swing = 0;
@@ -597,7 +648,7 @@ describe("ikebukuro crowd gait", () => {
       if (side === 0 && pos.getY(v) - 0.072 <= -0.045) support.push(pos.getZ(v), pos.getY(v) - 0.072);
     }
     const sole = new Float64Array(support), m = new THREE.Matrix4(), world = new THREE.Vector3();
-    const phase = mesh.geometry.getAttribute("phase"), stride = mesh.geometry.getAttribute("stride");
+    const phase = mesh.geometry.getAttribute("phase"), stride = packedStride(mesh.geometry);
     const anchors = Array.from({ length: 56 }, () => [null, null] as (THREE.Vector3 | null)[]);
     const samples = Array.from({ length: 56 }, () => [0, 0]);
     let maxDrift = 0, maxFloorError = 0, completeStances = 0;
@@ -672,6 +723,114 @@ describe("ikebukuro crowd gait", () => {
   }
 });
 
+describe("ikebukuro crowd gestures", () => {
+  const LONG = [{ id: "L", from: "a", to: "b", verification: "verified", geometry: [{ x: 0, y: 0, z: 0 }, { x: 4000, y: 0, z: 0 }] }];
+  /** A staged commuter standing still, well away from the walkers' edge. */
+  const stander = { speed: 0, sample(_t: number, position: THREE.Vector3, direction: THREE.Vector3) {
+    position.set(-50, 0, 50);
+    direction.set(0, 0, 1);
+    return true;
+  } };
+  const relative = (parent: THREE.Matrix4, child: THREE.Matrix4) => parent.clone().invert().multiply(child);
+
+  it("gives each high-tier walker their own arm swing instead of one shared upper-body gait", () => {
+    const count = LOW_QUALITY_MAX_COUNT + 1;
+    const c = buildCrowd(THREE, LONG, toRenderer, count, new THREE.Texture(), {});
+    const torso = named(c, "torso"), arm = named(c, "upper_arm");
+    const chest = new THREE.Matrix4(), upper = new THREE.Matrix4(), hand = new THREE.Vector3(), start = new THREE.Vector3(), at = new THREE.Vector3();
+    // Fore-aft reach of each upper arm in the chest frame, per arm (instance i * 2 + side).
+    const lo = new Float64Array(count * 2).fill(Infinity), hi = new Float64Array(count * 2).fill(-Infinity), starts = [] as THREE.Vector3[];
+    for (let k = 0; k <= 180; k++) {
+      if (k) c.update(1 / 60, k / 60);
+      for (let i = 0; i < count; i++) {
+        torso.getMatrixAt(i, chest);
+        if (!k) starts.push(new THREE.Vector3().setFromMatrixPosition(chest));
+        for (let j = i * 2; j <= i * 2 + 1; j++) {
+          arm.getMatrixAt(j, upper);
+          hand.set(0, -1, 0).transformDirection(relative(chest, upper));
+          expect(Number.isFinite(hand.z)).toBe(true);
+          lo[j] = Math.min(lo[j]!, hand.z);
+          hi[j] = Math.max(hi[j]!, hand.z);
+        }
+      }
+    }
+    // Only people who walked freely all along (no queue or passing stops); the free arm (a shoulder bag's
+    // strap hand barely swings, as before).
+    const swings: number[] = [];
+    for (let i = 0; i < count; i++) {
+      torso.getMatrixAt(i, chest);
+      start.copy(starts[i]!);
+      if (at.setFromMatrixPosition(chest).distanceTo(start) > 3) swings.push(Math.max(hi[i * 2]! - lo[i * 2]!, hi[i * 2 + 1]! - lo[i * 2 + 1]!));
+    }
+    c.dispose();
+    expect(swings.length).toBeGreaterThan(20);
+    expect(Math.min(...swings)).toBeGreaterThan(0.2);
+    expect(Math.max(...swings) / Math.min(...swings)).toBeGreaterThan(1.25);
+  });
+
+  it("keeps a standing high-tier commuter alive (head checks, weight shift) with the feet planted", () => {
+    const count = LOW_QUALITY_MAX_COUNT + 1;
+    const c = buildCrowd(THREE, LONG, toRenderer, count, new THREE.Texture(), {}, undefined, [], undefined, [stander]);
+    const i = count; // the staged person follows the ambient walkers
+    const torso = named(c, "torso"), head = named(c, "head"), shoe = named(c, "shoe");
+    const chest = new THREE.Matrix4(), skull = new THREE.Matrix4(), foot = new THREE.Matrix4(), look = new THREE.Vector3(), p = new THREE.Vector3();
+    const chestAt: THREE.Vector3[] = [], feet: THREE.Vector3[][] = [[], []], yaws: number[] = [];
+    for (let k = 0; k <= 30 * 30; k++) {
+      if (k) c.update(1 / 30, k / 30);
+      torso.getMatrixAt(i, chest);
+      head.getMatrixAt(i, skull);
+      chestAt.push(new THREE.Vector3().setFromMatrixPosition(chest));
+      look.set(0, 0, 1).transformDirection(relative(chest, skull));
+      yaws.push(Math.atan2(look.x, look.z));
+      for (const side of [0, 1]) {
+        shoe.getMatrixAt(i * 2 + side, foot);
+        feet[side]!.push(p.setFromMatrixPosition(foot).clone());
+      }
+    }
+    c.dispose();
+    expect(yaws.every(Number.isFinite)).toBe(true);
+    expect(Math.max(...yaws) - Math.min(...yaws)).toBeGreaterThan(0.25);
+    const sway = Math.max(...chestAt.map((v) => v.distanceTo(chestAt[0]!)));
+    expect(sway).toBeGreaterThan(0.005);
+    expect(sway).toBeLessThan(0.05);
+    for (const track of feet) {
+      expect(Math.max(...track.map((v) => v.distanceTo(track[0]!)))).toBeLessThan(1e-3);
+      expect(Math.min(...track.map((v) => v.y))).toBeGreaterThan(-1e-3);
+    }
+  });
+
+  it("turns a standing phone-tier head in the CPU upper-body mirror while its base stays put", () => {
+    type Visit = (vertices: readonly THREE.Vector3[], matrix: THREE.Matrix4, index: number) => void;
+    let source: ((visit: Visit) => void) | undefined;
+    const count = 56;
+    const c = buildCrowd(THREE, LONG, toRenderer, count, new THREE.Texture(), {}, undefined, [], undefined, [stander], false, 7,
+      (s) => { source = s as unknown as (visit: Visit) => void; });
+    const mesh = named(c, "low"), gesture = mesh.geometry.getAttribute("gesture");
+    const base = new THREE.Matrix4(), first = new THREE.Matrix4();
+    mesh.getMatrixAt(count, first);
+    let nose = -1;
+    const yaws: number[] = [];
+    for (let k = 0; k <= 30 * 30; k++) {
+      if (k) c.update(1 / 30, k / 30);
+      let seen = 0;
+      source!((vertices, _matrix, index) => {
+        if (index !== count || seen++ !== 1) return; // the second visit is the head
+        if (nose < 0) nose = vertices.reduce((best, v, j) => (v.z > vertices[best]!.z ? j : best), 0);
+        const v = vertices[nose]!;
+        yaws.push(Math.atan2(v.x, v.z));
+      });
+    }
+    mesh.getMatrixAt(count, base);
+    expect(base.equals(first)).toBe(true);
+    expect(gesture.getX(count)).toBeLessThan(0.05); // standing
+    expect(Array.from({ length: count }, (_, i) => gesture.getX(i)).filter((x) => x > 0.9).length).toBeGreaterThan(count / 2);
+    expect(yaws.length).toBe(30 * 30 + 1);
+    expect(yaws.every(Number.isFinite)).toBe(true);
+    expect(Math.max(...yaws) - Math.min(...yaws)).toBeGreaterThan(0.2);
+    c.dispose();
+  });
+});
+
 describe("ikebukuro crowd near-camera hiding", () => {
   const TAU = Math.PI * 2;
   const LONG = [{ id: "L", from: "a", to: "b", verification: "verified", geometry: [{ x: 0, y: 0, z: 0 }, { x: 4000, y: 0, z: 0 }] }];
@@ -701,6 +860,29 @@ describe("ikebukuro crowd near-camera hiding", () => {
     named(c, "torso").getMatrixAt(0, m);
     return m.determinant() === 0;
   };
+
+  it.each(["rendered", "stepped", "unchanged"])("uses the current camera for the cat sightline (%s)", mode => {
+    const { s } = firstWalker();
+    const c = buildCrowd(THREE, LONG, toRenderer, 1, new THREE.Texture(), {});
+    try {
+      const cat = { x: s, y: .2, z: -2 };
+      const eye = new THREE.Vector3(s, EYE, 3);
+      c.setCameraNearFade(1.4, 2.6, true);
+      c.setCameraFocus(s, cat.y, cat.z, null, null, cat);
+      renderFrom(c, s + 10, 3);
+      c.update(0, 0);
+      expect(hidden(c)).toBe(false);
+      // The new sightline crosses the walker outside the near-cull radius.
+      // simulate() advances the camera many times before drawing again.
+      for (let i = 1; i <= 13; i++) {
+        if (mode === "rendered") renderFrom(c, s, 3);
+        c.update(1 / 60, i / 60, mode === "stepped" ? eye : undefined);
+      }
+      expect(hidden(c)).toBe(mode !== "unchanged");
+    } finally {
+      c.dispose();
+    }
+  });
 
   it("dithers bodies on the focus segment only when nearer than the cat and restores them with null focus", () => {
     const w = firstWalker();
@@ -969,7 +1151,7 @@ describe("ikebukuro crowd gate queues", () => {
     if (e.from === id) pts.reverse();
     let total = 0;
     for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
-    return { id, pts, total, floorY: pts[pts.length - 1]!.y };
+    return { id, edge: e.id, pts, total, floorY: pts[pts.length - 1]!.y };
   });
   /** Perpendicular offset from the gate's edge and remaining distance along it to the gate. */
   function project(g: (typeof gateEdges)[number], x: number, z: number) {
@@ -984,7 +1166,181 @@ describe("ikebukuro crowd gate queues", () => {
     }
     return { off, rem };
   }
-  const build = (count: number) => buildCrowd(THREE, edges, toRenderer, count, new THREE.Texture(), lanes, "morning", gateIds);
+  const build = (count: number, network = edges, arrivals?: Parameters<typeof buildCrowd>[14]) => {
+    // Identify the rendered instance's actual path. Clamping a cross-passage
+    // to a gate spur gives every walker at the junction the same line position.
+    vi.stubGlobal("location", { search: "?qaSceneQuery=1" });
+    try {
+      return buildCrowd(THREE, network, toRenderer, count, new THREE.Texture(), lanes, "morning", gateIds,
+        undefined, [], false, 7, undefined, undefined, arrivals);
+    } finally { vi.unstubAllGlobals(); }
+  };
+
+  it.each(["g_jr_c1", "g_jr_c2"])("seeds %s in single file on the public side of the stop mark", (id) => {
+    // The two real approaches have opposite edge directions. With seed 7
+    // the third preferred start on Central 1 falls beyond the stop mark.
+    const gate = gateEdges.find(g => g.id === id)!;
+    const c = build(4, edges.filter(e => e.id === gate.edge));
+    const mesh = named(c, "torso"), m = new THREE.Matrix4();
+    try {
+      const line = [0, 1, 2, 3].map(i => {
+        mesh.getMatrixAt(i, m);
+        expect(m.elements[5]).toBeGreaterThan(0);
+        return project(gate, m.elements[12]!, m.elements[14]!).rem;
+      }).sort((a, b) => a - b);
+      expect(line[0]).toBeGreaterThanOrEqual(QUEUE_STOP_M - 1e-5);
+      for (let j = 1; j < line.length; j++) {
+        expect(line[j]! - line[j - 1]!).toBeGreaterThanOrEqual(QUEUE_GAP_M - 1e-5);
+      }
+    } finally { c.dispose(); }
+  });
+
+  it("lets Central 2 returns clear both pinches through the public morning queue", () => {
+    // scene.ts CENTRAL_ARRIVALS.morning.phone. With all exits in view a
+    // second wave turns back at the reader after about a minute. The
+    // default seeded start alone does not reproduce this conflict.
+    const gate = gateEdges.find(g => g.id === "g_jr_c2")!;
+    const count = 56, dt = 1 / 60;
+    const c = build(count, edges, [
+      { id: gate.edge, fraction: 0.175, forward: false, offset: 0.55 },
+      { id: gate.edge, fraction: 0.04, forward: true, offset: 0.76 },
+      { id: gate.edge, fraction: 0.345, forward: false, offset: 0.18 },
+      { id: gate.edge, fraction: 0.515, forward: false, offset: 0.74 },
+      { id: "c_mid__c_g2", fraction: 0.55, forward: true, offset: 0.6 },
+      { id: "c_g2__c_c", fraction: 0.3, forward: false, offset: 0.5 },
+      { id: "c_g2__c_c", fraction: 0.62, forward: false, offset: 0 },
+    ]);
+    const mesh = named(c, "torso"), m = new THREE.Matrix4();
+    const edgeAt = mesh.userData.instanceDataId as (i: number) => string;
+    const camera = new THREE.OrthographicCamera(-260, 260, 260, -260, 0.1, 360);
+    camera.position.set(0, 300, -70);
+    camera.lookAt(0, 0, -69.9);
+    camera.updateMatrixWorld(true);
+    mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
+    const lane = lanes[gate.edge]!, reader = gate.pts.at(-1)!;
+    const axis = gate.pts[0]!.clone().sub(reader).normalize();
+    const side = new THREE.Vector3(-axis.z, 0, axis.x);
+    const prev = Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0));
+    const anchor = new Float64Array(count), frames = new Int32Array(count);
+    const feet = new THREE.Vector3(), rel = new THREE.Vector3();
+    let longest = 0, jump = 0, overflow = 0, closest = Infinity, returns = 0, hidden = 0;
+    try {
+      for (let f = 0; f <= 75 / dt; f++) {
+        if (f) c.update(dt, f * dt);
+        for (let i = 0; i < count; i++) {
+          const last = prev[i]!;
+          if (edgeAt(i) !== gate.edge) { last.x = Infinity; continue; }
+          mesh.getMatrixAt(i, m);
+          if (!m.elements[5]) { hidden++; continue; }
+          feet.setFromMatrixPosition(m);
+          rel.copy(feet).sub(reader);
+          const s = rel.dot(axis), off = rel.dot(side);
+          const bin = Math.max(0, Math.min(lane.left.length - 1, Math.floor(s / lane.stepM)));
+          overflow = Math.max(overflow, -s, s - gate.total, -lane.left[bin]! - off, off - lane.right[bin]!);
+          for (let j = 0; j < i; j++) closest = Math.min(closest, feet.distanceTo(prev[j]!));
+          const outward = axis.x * m.elements[8]! + axis.z * m.elements[10]! > 0;
+          if (last.x !== Infinity) {
+            jump = Math.max(jump, feet.distanceTo(last));
+            if (outward && s >= gate.total - 0.1 && rel.copy(last).sub(reader).dot(axis) < gate.total - 0.1) returns++;
+          }
+          if (last.x === Infinity || !outward || Math.abs(s - anchor[i]!) >= 0.25) {
+            anchor[i] = s;
+            frames[i] = f;
+          } else longest = Math.max(longest, (f - frames[i]!) * dt);
+          last.copy(feet);
+        }
+      }
+      expect(returns).toBeGreaterThan(1);
+      expect(hidden).toBe(0);
+      expect(overflow).toBeLessThanOrEqual(0.001);
+      expect(closest).toBeGreaterThanOrEqual(QUEUE_GAP_M - 1e-5);
+      expect(longest).toBeLessThanOrEqual(4);
+      expect(jump).toBeLessThan(0.1);
+    } finally { c.dispose(); }
+  });
+
+  it("lets a returning Central 2 walker pass the inbound line without losing the gate gap", () => {
+    // At full visibility a walker turns back at the dead end. Recreate the
+    // head-on meeting on this 7 m spur before either can take a diagonal step.
+    const gate = gateEdges.find(g => g.id === "g_jr_c2")!;
+    const c = build(2, edges.filter(e => e.id === gate.edge), [
+      { id: gate.edge, fraction: 3.68 / gate.total, forward: false, offset: -0.9 },
+      { id: gate.edge, fraction: 2.60 / gate.total, forward: true, offset: 0.82 },
+    ]);
+    const mesh = named(c, "torso"), m = new THREE.Matrix4();
+    const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 40);
+    const end = gate.pts.at(-1)!;
+    camera.position.set(end.x, end.y + 12, end.z + 0.1);
+    camera.lookAt(end);
+    camera.updateMatrixWorld(true);
+    mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
+    const separation = trackSeparation(2), feet = new THREE.Vector3();
+    const remaining = [0, 0];
+    try {
+      for (let k = 0; k <= 180; k++) {
+        if (k) c.update(1 / 60, k / 60);
+        for (let i = 0; i < 2; i++) {
+          mesh.getMatrixAt(i, m);
+          expect(m.elements[5]).toBeGreaterThan(0);
+          separation.sample(i, feet.setFromMatrixPosition(m), k / 60);
+          remaining[i] = project(gate, feet.x, feet.z).rem;
+        }
+        if (!k) {
+          expect(remaining[0]).toBeCloseTo(3.68, 4);
+          expect(remaining[1]).toBeCloseTo(2.60, 4);
+        }
+      }
+      expect(separation.gap).toBeGreaterThanOrEqual(QUEUE_GAP_M - 1e-5);
+      expect(remaining[0]).toBeCloseTo(QUEUE_STOP_M, 4);
+      expect(remaining[1]).toBeGreaterThan(3.68);
+    } finally { c.dispose(); }
+  });
+
+  it("reserves separate JR Central 1 slots before the first update, even on opposite sides", () => {
+    const gate = gateEdges.find(g => g.id === "g_jr_c1")!;
+    const c = build(2, edges.filter(e => e.id === gate.edge), [
+      { id: gate.edge, fraction: 0.35, forward: true, offset: 0.8 },
+      { id: gate.edge, fraction: 0.35, forward: true, offset: -0.8 },
+    ]);
+    const mesh = named(c, "torso"), m = new THREE.Matrix4();
+    try {
+      const positions = [0, 1].map(i => {
+        mesh.getMatrixAt(i, m);
+        expect(m.elements[5]).toBeGreaterThan(0);
+        return project(gate, m.elements[12]!, m.elements[14]!).rem;
+      });
+      expect(Math.abs(positions[0]! - positions[1]!)).toBeGreaterThanOrEqual(QUEUE_GAP_M - 1e-5);
+    } finally { c.dispose(); }
+  });
+
+  it("waits for a longitudinal slot when turning into JR Central 1 beside another walker", () => {
+    const gate = gateEdges.find(g => g.id === "g_jr_c1")!;
+    const feeder = "c_mid__c_g2";
+    // Both real edges meet at c_mid. The first walker has just entered the
+    // spur on one side. The second approaches from the opposite side, with
+    // ample body clearance but too little room behind the first walker.
+    const c = build(2, edges.filter(e => e.id === gate.edge || e.id === feeder), [
+      { id: gate.edge, fraction: 0.01, forward: true, offset: 0.8 },
+      { id: feeder, fraction: 0.028, forward: false, offset: -0.8 },
+    ]);
+    const mesh = named(c, "torso"); // low tier: instance translation is the feet
+    const edgeAt = mesh.userData.instanceDataId as (i: number) => string;
+    const m = new THREE.Matrix4();
+    const remaining = (i: number) => {
+      mesh.getMatrixAt(i, m);
+      return project(gate, m.elements[12]!, m.elements[14]!).rem;
+    };
+    try {
+      expect([edgeAt(0), edgeAt(1)]).toEqual([gate.edge, feeder]);
+      for (let k = 1; k <= 60; k++) {
+        c.update(1 / 60, k / 60);
+        if (edgeAt(1) === gate.edge) {
+          expect(remaining(1) - remaining(0)).toBeGreaterThanOrEqual(QUEUE_GAP_M - 1e-5);
+        }
+      }
+      expect([edgeAt(0), edgeAt(1)]).toEqual([gate.edge, gate.edge]);
+    } finally { c.dispose(); }
+  });
 
   it("forms lines at gates, keeps the gap and holds each front for GATE_HOLD_S", () => {
     const count = 150;
@@ -993,13 +1349,14 @@ describe("ikebukuro crowd gate queues", () => {
     const m = new THREE.Matrix4(), p = new THREE.Vector3();
     const last = Array.from({ length: count }, () => new THREE.Vector2(NaN, NaN));
     const front = new Float64Array(count), frontAgent = gateEdges.map(() => -1);
-    let maxQueued = 0, maxFront = 0;
+    let maxQueued = 0, maxFront = 0, linePairs = 0, junctionGap = Infinity;
+    const edgeAt = torso.userData.instanceDataId as (i: number) => string;
     const gaps: string[] = [];
     const dt = 1 / 30;
     for (let k = 0; k < 120 / dt; k++) {
       c.update(dt, k * dt);
       maxQueued = Math.max(maxQueued, c.queued());
-      const perGate: { rem: number; i: number }[][] = gateEdges.map(() => []);
+      const perGate: { rem: number; i: number; edge: string; x: number; z: number }[][] = gateEdges.map(() => []);
       for (let i = 0; i < count; i++) {
         torso.getMatrixAt(i, m);
         if (m.elements[0] === 0) { last[i]!.set(NaN, NaN); continue; } // hidden
@@ -1015,10 +1372,18 @@ describe("ikebukuro crowd gate queues", () => {
           const pr = project(g, p.x, p.z);
           if (pr.off < bestOff) { best = gi; bestOff = pr.off; bestRem = pr.rem; }
         }
-        if (best >= 0) perGate[best]!.push({ rem: bestRem, i });
+        if (best >= 0) perGate[best]!.push({ rem: bestRem, i, edge: edgeAt(i), x: p.x, z: p.z });
       }
       for (let gi = 0; gi < gateEdges.length; gi++) {
-        const line = perGate[gi]!.sort((a, b) => a.rem - b.rem);
+        const people = perGate[gi]!, spur = gateEdges[gi]!.edge;
+        // The joining streams still need physical passing space. Only a pair
+        // on the same gate approach has longitudinal queue spacing.
+        for (const a of people) for (const b of people) {
+          if (a.i >= b.i || (a.edge === spur && b.edge === spur)) continue;
+          junctionGap = Math.min(junctionGap, Math.hypot(a.x - b.x, a.z - b.z));
+        }
+        const line = people.filter(p => p.edge === spur).sort((a, b) => a.rem - b.rem);
+        if (line.length > 1) linePairs += line.length - 1;
         for (let k2 = 1; k2 < line.length; k2++) {
           const gap = line[k2]!.rem - line[k2 - 1]!.rem;
           if (gap < QUEUE_GAP_M - 0.1) gaps.push(`${gateEdges[gi]!.id}: ${gap.toFixed(3)} m`);
@@ -1036,6 +1401,8 @@ describe("ikebukuro crowd gate queues", () => {
       }
     }
     expect(maxQueued).toBeGreaterThanOrEqual(2);
+    expect(linePairs).toBeGreaterThan(0);
+    expect(junctionGap).toBeGreaterThanOrEqual(0.4 - 1e-4); // physical passing clearance
     expect(gaps).toEqual([]);
     expect(maxFront).toBeLessThanOrEqual(GATE_HOLD_S + 0.1);
     c.dispose();
@@ -1053,8 +1420,8 @@ describe("ikebukuro crowd gate queues", () => {
     const other = nodes.find((n) => n.id === (edge.from === gateId ? edge.to : edge.from))!;
     // Stand at the gate and look down its approach, the way the evidence spec shoots it.
     const camera = new THREE.PerspectiveCamera(70, 1.5, 0.05, 200);
-    camera.position.set(node.position.x, 1.6, -node.position.y);
-    camera.lookAt(other.position.x, 1.2, -other.position.y);
+    camera.position.set(node.position.x, node.position.z! + 1.6, -node.position.y);
+    camera.lookAt(other.position.x, other.position.z! + 1.2, -other.position.y);
     camera.updateMatrixWorld(true);
     const fire = () => torso.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
     fire(); // the crowd reads the camera before its first update, as the rendered scene does
@@ -1126,7 +1493,7 @@ describe("ikebukuro crowd gate queues", () => {
   it("stands a queued walker with both soles planted (low quality)", () => {
     const count = 56;
     const c = buildCrowd(THREE, edges, toRenderer, count, new THREE.Texture(), lanes, "morning", gateIds);
-    const mesh = named(c, "low"), phase = mesh.geometry.getAttribute("phase"), stride = mesh.geometry.getAttribute("stride");
+    const mesh = named(c, "low"), phase = mesh.geometry.getAttribute("phase"), stride = packedStride(mesh.geometry);
     const pos = mesh.geometry.getAttribute("position"), parts = mesh.geometry.getAttribute("part");
     const m = new THREE.Matrix4(), last = Array.from({ length: count }, () => new THREE.Vector2(NaN, NaN)), still = new Int32Array(count);
     let found = -1;
@@ -1242,6 +1609,30 @@ describe("ikebukuro crowd relocation", () => {
       expect(crossMoves.some((m) => next[m.index]!.x > m.x)).toBe(true);
       expect(crossMoves.some((m) => next[m.index]!.x < m.x)).toBe(true);
     }
+    c.dispose();
+  });
+});
+
+describe("low crowd packed stride (shader attribute budget)", () => {
+  it("keeps stride in gesture.w, constant through updates, with no separate stride attribute (catReactions)", () => {
+    const count = 56;
+    const c = buildCrowd(THREE, edges, toRenderer, count, new THREE.Texture(), lanes, "morning", [], undefined, [], true);
+    const mesh = named(c, "low"), g = mesh.geometry, gesture = g.getAttribute("gesture");
+    expect(gesture.itemSize).toBe(4);
+    expect(g.getAttribute("stride")).toBeUndefined();
+    expect(g.getAttribute("catReaction")).toBeDefined();
+    const before = Array.from({ length: count }, (_, i) => gesture.getW(i));
+    for (const s of before) { expect(s).toBeGreaterThanOrEqual(0.3); expect(s).toBeLessThanOrEqual(1.3); }
+    for (let k = 0; k < 120; k++) c.update(1 / 30, k / 30);
+    for (let i = 0; i < count; i++) expect(gesture.getW(i)).toBe(before[i]);
+
+    const material = Array.isArray(mesh.material) ? mesh.material[0]! : mesh.material;
+    const shader = { uniforms: {} as Record<string, unknown>, vertexShader: "#include <common>\nvoid main() {", fragmentShader: "void main() {" };
+    (material.onBeforeCompile as (s: typeof shader, r: unknown) => void)(shader, {});
+    expect(shader.vertexShader).toContain("attribute vec4 gesture;");
+    expect(shader.vertexShader).not.toMatch(/attribute\s+(float|vec\d)\s+[^;]*\bstride\b/);
+    expect(shader.vertexShader).toContain("float stride = gesture.w;");
+    expect(material.customProgramCacheKey()).toContain("-g4");
     c.dispose();
   });
 });

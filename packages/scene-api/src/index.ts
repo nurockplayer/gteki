@@ -136,7 +136,9 @@ export interface InteractableSpec {
   steps: { id: string; seconds: number }[];
   reward?: string;
   once?: boolean;
-  lift?: { level: string; arrival: { x: number; y: number; z: number } };
+  lift?: { level: string; arrival: { x: number; y: number; z: number };
+    /** Authored express ride. Intermediate floors are readouts, never stops. */
+    express?: { level: string; y: number }[] };
 }
 
 /** Gate-local camera metadata; never walker ground or collision targets. Bounds are asset-local. */
@@ -151,11 +153,17 @@ export interface StationScene {
   /** Construct station sound when the host first enables audio; idempotent. */
   startAudio?(audio: NonNullable<SceneContext["audio"]>): void;
   root: THREE.Object3D;
+  /** Optional unpickable PLATEAU buildings in survey coordinates. Caller owns and disposes the copy. */
+  surveyCity?(): Promise<THREE.BufferGeometry | null>;
   /** Shop bays from floor to fascia in renderer space. Local +Z faces the passage. */
   shopBays?: readonly { box: THREE.Box3; matrixWorld: THREE.Matrix4 }[];
   interactables?: InteractableSpec[];
   /** Whether a renderer-space position is inside a mounted illustrative interior. */
   insideIllustrativeInterior?(position: THREE.Vector3): boolean;
+  /** Disambiguate overlapping floors for POI labels at the walker's feet in renderer space. Null keeps the height test. */
+  labelFloorsAt?(position: THREE.Vector3): ReadonlySet<string> | null;
+  /** Local clutter limit in metres for incidental labels. Selected endpoints and overview always remain available. */
+  labelRangeAt?(position: THREE.Vector3): number | null;
   /** Surfaces the walker can stand on (raycast from above). Empty = no free walking. */
   walkable: THREE.Object3D[];
   /** Meshes blocking horizontal movement. */
@@ -307,6 +315,20 @@ export interface OpeningPose {
 }
 
 export interface StationSceneModule {
+  /** Optional isolated, non-routable model. Its elevations are metres above Tokyo Peil, independent of graph levels. */
+  surveySection?: () => Promise<{
+    root: THREE.Group;
+    bounds: THREE.Box3;
+    slice(lowTP: number, highTP: number): void;
+    bandBounds(lowTP: number, highTP: number): THREE.Box3 | null;
+    /** Measured overhead and survey limits for inspection. No route or adjacency data. */
+    loadEnvelope?(): Promise<THREE.BufferGeometry>;
+    /** Conservative world-space outline for fitting a diagonal height slice on screen. */
+    bandOutline?(lowTP: number, highTP: number): THREE.Vector3[];
+    /** JGD2011 latitude, longitude and orthometric reference height (m). */
+    origin?: readonly [number, number, number];
+    dispose(): void;
+  }>;
   buildScene: BuildScene;
   /** Optional framing for a fresh opening with `?next=1`. */
   openingPose?: OpeningPose;

@@ -80,15 +80,27 @@ export const CAT_SCALE = {
   },
 } as const;
 
-/** Authored Oedo arrival framing, in metres and clockwise degrees from north. */
+/** Authored arrival framing, in metres and clockwise degrees from north. */
 export const ARRIVAL_SHOTS: Record<string, { desktop: { heading: number; distance: number; height: number; pitch: number; fov: number }; phone: { heading: number; distance: number; height: number; pitch: number; fov: number } }> = {
   "poi:platform:oedo": { desktop: { heading: 186, distance: 3.8, height: 1.1, pitch: -6, fov: 55 }, phone: { heading: 160, distance: 3.6, height: 1.4, pitch: -10, fov: 72 } },
+  // The stage is along the mall's +v axis. The return path approaches
+  // across it, so the last walking tangent would face a side shop.
+  "sunshine-fountain-view": {
+    desktop: { heading: 123.37, distance: 2.42, height: 0.59, pitch: 6, fov: 57 },
+    phone: { heading: 123.37, distance: 2.55, height: 0.59, pitch: 6, fov: 87 },
+  },
+  "sunshine-aquarium-view": {
+    desktop: { heading: 0, distance: 3.7, height: 0.59, pitch: 6, fov: 61 },
+    phone: { heading: 0, distance: 3.3, height: 0.59, pitch: 5, fov: 84 },
+  },
 };
 
 /** Authored landmark opening framing; shoulder places the cat just left of centre. */
 export const OPENING_SHOTS: Record<string, Pick<OpeningPose, "desktop" | "phone">> = {
   "poi:exit:1": { desktop: { heading: 174, distance: 2.27, height: 1.61, pitch: -14, fov: 64, shoulder: 0.16 }, phone: { heading: 174, distance: 2.46, height: 1.55, pitch: -15, fov: 76, shoulder: 0.28 } },
   c_g2: { desktop: { heading: 0, distance: 1.54, height: 0.72, pitch: -6, fov: 60, shoulder: 0.08 }, phone: { heading: 0, distance: 1.54, height: 0.72, pitch: -6, fov: 64, shoulder: 0 } },
+  // From the public side of B1 gate 1, frame the cat below the readers and keep the Oedo direction in view.
+  "poi:gate:1": { desktop: { heading: 106, distance: 2.7, height: 1.12, pitch: -10, fov: 62, shoulder: 0.08 }, phone: { heading: 106, distance: 1.79, height: 0.71, pitch: -12, fov: 64, shoulder: 0.02 } },
 };
 
 const defaultOpeningShots = { ...OPENING_SHOTS };

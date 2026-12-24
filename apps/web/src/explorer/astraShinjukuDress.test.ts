@@ -17,7 +17,7 @@ const FAKE = /\d{1,2}:\d{2}|\d\s*分|\d\s*両|まいります|先発|次発|DEPA
 /** Draw a departures() board on a stand-in Kit and return what both faces print. */
 function board(guide?: LineGuide) {
   const { g, printed } = recorder();
-  const kit = { day: false, box() {}, rod() {}, face: (...a: unknown[]) => { (a[7] as (g: CanvasRenderingContext2D) => void)(g); return { userData: {} }; } };
+  const kit = { day: false, spec: { station: "shinjuku", number: 15 }, box() {}, rod() {}, face: (...a: unknown[]) => { (a[7] as (g: CanvasRenderingContext2D) => void)(g); return { userData: {} }; } };
   departures(kit as unknown as Kit, 0, 0, 3.82, guide);
   return printed;
 }
@@ -27,7 +27,7 @@ describe("Shinjuku boards say only what the data says (#2204)", () => {
     const station = data("gteki/station.json").station;
     const oedo = data("gteki/pois.json").pois.find((p: { id: string }) => p.id === "poi:platform:oedo");
     const known = new Set<string>([...oedo.names, ...oedo.aliases, ...station.identity.names, ...station.names].map((n: { text: string }) => n.text));
-    for (const text of [OEDO_GUIDE.station.ja, OEDO_GUIDE.station.en, OEDO_GUIDE.line.ja, OEDO_GUIDE.line.en, OEDO_GUIDE.caption, ...OEDO_GUIDE.directions]) {
+    for (const text of [OEDO_GUIDE.station.ja, OEDO_GUIDE.station.en, OEDO_GUIDE.line.ja, OEDO_GUIDE.line.en, OEDO_GUIDE.caption, ...OEDO_GUIDE.directions.flatMap((d) => [d.ja, d.en])]) {
       expect(known.has(text), text).toBe(true);
     }
     expect(station.codes.map((c: { code: string }) => c.code)).toContain(OEDO_GUIDE.code);
@@ -35,7 +35,8 @@ describe("Shinjuku boards say only what the data says (#2204)", () => {
     expect(oedo.evidence.note).toMatch(/not in source/);
     const { g, printed } = recorder();
     drawOedoGuide(g);
-    expect(printed).toEqual(expect.arrayContaining([...OEDO_GUIDE.directions, "都営大江戸線", "Toei Oedo Line"]));
+    expect(printed).toEqual(expect.arrayContaining(["都庁前・光が丘方面", "Tochomae / Hikarigaoka", "六本木・大門方面", "Roppongi / Daimon", "都営大江戸線", "Toei Oedo Line"]));
+    expect(printed.filter((t) => /両国/.test(t))).toEqual([]);
     expect(printed.filter((t) => FAKE.test(t) || /[◀▶←→]|番線|\d+番/.test(t))).toEqual([]);
   });
 
@@ -55,7 +56,7 @@ describe("Shinjuku boards say only what the data says (#2204)", () => {
     expect(honest.filter((t) => FAKE.test(t))).toEqual([]);
     expect(honest).toEqual(expect.arrayContaining(["14", "山手線内回り", "Yamanote Line  JY", "渋谷・品川方面"]));
     // The rally game's own platform (no guide) is unchanged.
-    expect(board()).toEqual(expect.arrayContaining(["21:25", "21:29", "11 両"]));
+    expect(board()).toEqual(expect.arrayContaining(["21:25", "21:29", "11 両", "池袋・上野"]));
   });
 });
 

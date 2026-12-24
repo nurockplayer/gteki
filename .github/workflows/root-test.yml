@@ -21,7 +21,8 @@ permissions:
 jobs:
   root-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The complete suite and station checks reached 20 min on the hosted runner (PR #2295).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,6 +53,18 @@ jobs:
 
       - name: Plan schema and generated journey
         run: pnpm plan:check
+
+      # Report a broken station connection before the full two-station suite.
+      - name: Ikebukuro routes, platform restrictions and retail envelopes
+        run: |
+          pnpm exec vitest run --maxWorkers=2 \
+            apps/web/src/ui/ikebukuroTrips.test.ts \
+            apps/web/src/explorer/ikebukuroMetro.test.ts \
+            apps/web/src/explorer/ikebukuroTerminals.test.ts \
+            apps/web/src/explorer/ikebukuroStock.test.ts \
+            apps/web/src/explorer/storeAtlas.parco.test.ts \
+            apps/web/src/explorer/storeAtlas.seibu.test.ts \
+            stations/ikebukuro/scene/depato/upper-gallery-envelope.test.ts
 
       - run: pnpm typecheck
 

@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { Kit } from "../../../../stations/shared/yamanote/kit.ts";
 import { astraNoiseGLSL } from "./astraSkin.ts";
-import { eyeLevelMirror } from "./astraKit.ts";
+import { eyeLevelMirror, soffitMaterial } from "./astraKit.ts";
 
 /** Lamp slots the street shaders read (nearest lamps to Exit 1 first). */
 const LAMPS = 24;
@@ -576,6 +576,9 @@ function streetMirror(meshes: Array<[THREE.Mesh, number]>, planeY: number) {
       varying float vRoad;
       ${astraNoiseGLSL}
       void main(){
+        // From below grade the Reflector skips its update but would still draw a stale reflection over the slab's
+        // underside; with this blend (One, SrcAlpha) black at alpha 1 leaves the pixel unchanged.
+        if (!gl_FrontFacing) { gl_FragColor = vec4(0.,0.,0.,1.); return; }
         vec2 p = vec2(world.x, -world.z);
         vec3 V = normalize(cameraPosition-world);
         float fres = pow(1.-abs(V.y),3.);
@@ -851,12 +854,27 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
   };
 
   const paving = own(groundMaterial(false, shared, reflect)), road = own(groundMaterial(true, shared, reflect));
+  // The street slab seen from below grade (#2258, Exit 2: over a shaft wall's -0.18 m cap, or where a landing's
+  // headroom cut leaves no soffit under solid paving) showed the paving's reversed wet granite. Its own back faces
+  // take the adjacent B1 timber soffit, on the B1 axis and rows when that dresser ran: same triangles and transform,
+  // back faces only, never ray-cast. Paving, opening, collision and camera are unchanged.
+  let b1 = undefined as THREE.ShaderMaterial | undefined; // a callback assigns it: keep TS from narrowing to undefined
+  root.traverse((o) => { const m = (o as THREE.Mesh).material; if (!b1 && m instanceof THREE.ShaderMaterial && m.name === "astra-b1-soffit") b1 = m; });
+  const underside = own(soffitMaterial(b1 ? (b1.uniforms.axis!.value as THREE.Vector2).clone() : new THREE.Vector2(1, 0),
+    b1 ? b1.uniforms.rowOffset!.value as number : 0, "astra-street-underside"));
+  Object.assign(underside, { side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const linings: THREE.Mesh[] = [];
+  const line = (slab: THREE.Mesh) => {
+    const lining = new THREE.Mesh(slab.geometry, underside);
+    Object.assign(lining, { name: "astra-street-underside", raycast: () => {} });
+    slab.add(lining); linings.push(lining);
+  };
   const ground: Array<[THREE.Mesh, number]> = [];
   for (const child of surface.children) {
     if (!(child instanceof THREE.Mesh)) continue;
     const name = child.name;
     const facade = /^surface-facade-(\d)$/.exec(name)?.[1];
-    if (name === "surface-ground") { swap(child, paving); ground.push([child, 0]); }
+    if (name === "surface-ground") { swap(child, paving); ground.push([child, 0]); line(child); }
     else if (name === "surface-asphalt") { swap(child, road); ground.push([child, 1]); }
     else if (name === "surface-paint") swap(child, finish("paint", 0xb9b7b2, { tint: false }));
     else if (name === "surface-stone") swap(child, finish("paint", CURB, { tint: false }));
@@ -1123,6 +1141,7 @@ export function dressShinjukuStreet(root: THREE.Object3D, camera: THREE.Camera, 
 
   root.userData.astraStreet = { swapped: swapped.length, lamps: lampHeads.length, kerbs: plan?.kerbs.length ?? 0, mirror: reflect };
   return () => {
+    for (const lining of linings) lining.removeFromParent(); // shares the paving geometry: never dispose it here
     for (const o of added) {
       o.removeFromParent();
       if (o instanceof Reflector) o.dispose();

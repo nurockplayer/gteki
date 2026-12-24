@@ -165,7 +165,7 @@ describe("search-only POI notes outside a route", () => {
   });
 });
 
-describe("Central Gate 2 notes in the route panel (#787, #799)", () => {
+describe("Ikebukuro endpoint notes in search and the route panel (#787, #799)", () => {
   /** The real Ikebukuro bundle, routed through the app's own computeRoute. */
   function ikebukuro(lang: Lang) {
     const read = (file: string) => JSON.parse(readFileSync(new NodeURL(`../../../../stations/ikebukuro/gteki/${file}.json`, import.meta.url), "utf8"));
@@ -183,6 +183,215 @@ describe("Central Gate 2 notes in the route panel (#787, #799)", () => {
     return a;
   }
   const instructions = (a: Harness) => [...a.ui.sheet.querySelectorAll(".ins-text")].map((n) => n.textContent ?? "");
+
+  function planner(lang: Lang) {
+    const a = ikebukuro(lang);
+    const { bundle } = a.s.loaded as { bundle: ReturnType<typeof createSyntheticBundle> };
+    a.s.entry = { key: "ikebukuro" };
+    a.s.search = createSearchIndex(bundle);
+    a.stationReady = true;
+    a.explorer = { showPois: vi.fn() };
+    for (const name of ["updatePanelCollapse", "renderIdentity", "renderCredit", "renderBanner", "renderSpawnChips",
+      "renderProfile", "computeRoute", "syncPanelMascot", "updateUrl"] as const)
+      vi.spyOn(a as unknown as Record<string, () => void>, name).mockImplementation(() => {});
+    return { a, bundle };
+  }
+
+  it.each(["ja", "en"] as const)("gives both directions of each limited exit in %s before and after picking, including the accessible name", lang => {
+    const { a, bundle } = planner(lang);
+    const ja = lang === "ja";
+    for (const which of ["to", "from"] as const) for (const id of ["exit-4", "exit-13", "exit-36", "exit-20c", "exit-25", "exit-20a", "exit-26"]) {
+      const exit = bundle.pois.find(p => p.id === id)!;
+      const { fromInput, toInput, fromResults, toResults, fromNote, toNote } = a.ui;
+      const [input, results, field] = which === "from" ? [fromInput, fromResults, fromNote] as const : [toInput, toResults, toNote] as const;
+      a.s.origin = a.s.destination = null;
+      input.value = exit.names[0]!.text;
+      a.renderResults(which);
+      const option = results.querySelector<HTMLButtonElement>('[data-poi="' + id + '"]')!;
+      const note = option.querySelector(".result-note")?.textContent;
+      const top = id === "exit-20a" || id === "exit-25";
+      if (id === "exit-26") {
+        expect(note, id).toBeUndefined();
+      } else {
+        expect(option.getAttribute("aria-label"), id).toContain(note);
+        if (which === "to" && exit.notes?.length) {
+          expect(note, id).toBe(exit.notes.find(n => n.lang === lang && n.at === (top ? "modeled_end" : undefined))!.text);
+          if (top) expect(note, id).toContain(ja ? "階段の最上段まで" : "Directions end at the top step");
+        } else if (which === "from") {
+          expect(note, id).toContain(top
+            ? ja ? "最上段から出発" : "Start at the top step"
+            : ja ? "階段下から出発" : "Start at the foot of the stairs on B1");
+          expect(note, id).not.toContain(ja ? "までです" : "Directions end");
+        } else {
+          expect(note, id).toContain(ja ? "ここから先は階段" : "The stairs start here on B1");
+        }
+        if (!top) expect(note, id).toContain(ja ? "階段と地上出口は経路に含まれません" : "The stairs and street exit are not included");
+        if (id === "exit-20c" || top) expect(note, id).toContain(ja ? "利用時間は未確認" : "access and hours are unconfirmed");
+      }
+      option.click();
+      expect(field.hidden, id).toBe(!note);
+      expect(field.textContent, id).toBe(note ?? "");
+      if (!ja && id === "exit-20c") expect(input.value).toBe("Exit 20c (stair foot)");
+      a.renderResults(which);
+      expect(results.querySelector(".result-note")?.textContent, id).toBe(note);
+    }
+  });
+
+  it.each(["ja", "en"] as const)("keeps the two top-step limits on the correct side of the route in %s", lang => {
+    const a = ikebukuro(lang);
+    const { bundle } = a.s.loaded as { bundle: ReturnType<typeof createSyntheticBundle> };
+    const gate = bundle.pois.find(p => p.id === "jr-north-gate")!;
+    for (const id of ["exit-20a", "exit-25"]) {
+      const exit = bundle.pois.find(p => p.id === id)!;
+      const end = exit.notes!.find(n => n.lang === lang && n.at === "modeled_end")!.text;
+      const start = exit.notes!.find(n => n.lang === lang && n.at === "origin")!.text;
+      a.s.origin = { kind: "poi", poi: gate };
+      a.s.destination = exit;
+      a.computeRoute();
+      expect(a.s.instructions?.at(-1)).toMatchObject({ kind: "arrive", modeledEnd: true, text: end });
+      expect(instructions(a).at(-1)).toBe(end);
+      expect(instructions(a).join("\n")).not.toContain(start);
+
+      a.s.origin = { kind: "poi", poi: exit };
+      a.s.destination = gate;
+      a.computeRoute();
+      expect(instructions(a)[0]).toBe(start);
+      expect(instructions(a).join("\n")).not.toContain(end);
+    }
+  });
+
+  it.each(["ja", "en"] as const)("opens only a completed, public top-step card and keeps the guide and return controls in %s", lang => {
+    const a = ikebukuro(lang);
+    const { bundle } = a.s.loaded as { bundle: ReturnType<typeof createSyntheticBundle> };
+    const gate = bundle.pois.find(p => p.id === "jr-north-gate")!;
+    const pose = { east: 0, north: 0, up: 0, headingDeg: 28, mode: "guide" };
+    const getPose = vi.fn(() => pose), stopGuide = vi.fn(), seekGuide = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    try {
+      a.stationReady = true;
+      document.body.append(a.ui.hud);
+      const state = a as Harness & { arrived: boolean };
+      for (const [id, neighbours] of [["exit-20a", ["18", "17", "15"]], ["exit-25", ["28", "26", "22"]]] as const) {
+        const destination = bundle.pois.find(p => p.id === id)!;
+        const node = bundle.nodes.find(n => n.id === destination.connectorNodeIds[0])!;
+        const note = destination.notes!.find(n => n.lang === lang && n.at === "modeled_end")!.text;
+        a.s.origin = { kind: "poi", poi: gate };
+        a.s.destination = destination;
+        Object.assign(a.explorer as object, { currentMode: "overview" });
+        a.computeRoute();
+        const route = a.s.route;
+        Object.assign(a.explorer as object, { currentMode: "guide", guideTier: "run", getPose, stopGuide, seekGuide });
+        Object.assign(pose, { east: node.position.x, north: node.position.y, up: node.position.z });
+        state.arrived = false;
+        a.renderHud();
+        expect(a.ui.hud.querySelector(".top-step-info")).toBeNull();
+        state.arrived = true;
+        a.renderHud();
+        const card = a.ui.hud.querySelector<HTMLElement>(".top-step-info")!;
+        const button = card.querySelector("button")!, body = card.querySelector<HTMLElement>('[role="region"]')!;
+        expect(button.textContent).toContain(lang === "ja" ? "最上段" : "top step");
+        expect(button.textContent).toContain(lang === "ja" ? "周辺" : "Nearby");
+        expect(button.getAttribute("aria-controls")).toBe(body.id);
+        expect(body.hidden).toBe(true);
+        button.click();
+        expect(button.getAttribute("aria-expanded")).toBe("true");
+        expect(body.hidden).toBe(false);
+        expect(body.textContent).toContain(note);
+        expect(body.textContent).toContain(lang === "ja" ? "地上の経路案内はありません" : "No street route");
+        expect(body.querySelector(".top-step-player path")?.getAttribute("transform")).toBe("rotate(28)");
+        expect(body.querySelectorAll(".top-step-map polyline, a, button")).toHaveLength(0);
+        const pins = [...body.querySelectorAll("g[data-exit]")];
+        expect(pins.map(p => p.textContent)).toEqual(neighbours);
+        // The two west-side exits only 11.7 m apart must remain distinct, including their 21-unit badges.
+        const coords = pins.map(p => p.getAttribute("transform")!.slice(10, -1).split(" ").map(Number));
+        for (const [i, p] of coords.entries()) for (const q of coords.slice(i + 1)) {
+          expect(Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!)).toBeGreaterThan(21);
+        }
+        expect(body.querySelector("li")?.textContent).toContain(id === "exit-20a" ? "75 m" : "31 m");
+        body.focus();
+        body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        expect(body.hidden).toBe(true);
+        expect(document.activeElement).toBe(button);
+        expect(a.ui.hud.querySelector<HTMLButtonElement>(".reverse-route")!.disabled).toBe(false);
+        expect(a.s.route).toBe(route);
+        expect(state.arrived).toBe(true);
+        expect(stopGuide).not.toHaveBeenCalled();
+        expect(seekGuide).not.toHaveBeenCalled();
+        pose.up -= 5;
+        button.click();
+        expect(body.querySelector("svg")).toBeNull();
+        expect(body.textContent).toBe(note);
+        // A preview replacement at a different connector position cannot inherit a public top-step map.
+        const nodes = bundle.nodes.map(n => n === node ? { ...n, position: { ...n.position, x: n.position.x + 1 } } : n);
+        a.s.loaded = { bundle: { ...bundle, nodes }, baseBundle: bundle };
+        a.renderHud();
+        expect(a.ui.hud.querySelector(".top-step-info")).toBeNull();
+        a.s.loaded = { bundle };
+      }
+      for (const id of ["exit-20c", "exit-18"]) {
+        a.s.destination = bundle.pois.find(p => p.id === id)!;
+        Object.assign(a.explorer as object, { currentMode: "overview" });
+        a.computeRoute();
+        Object.assign(a.explorer as object, { currentMode: "guide" });
+        a.s.activeInstruction = a.s.instructions!.length - 1;
+        a.renderHud();
+        expect(a.ui.hud.querySelector(".top-step-info")).toBeNull();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("relabels a stair endpoint after a swap and when the avatar starts at its node", () => {
+    const { a, bundle } = planner("en");
+    const actions = a as unknown as { swap(): void; refreshAll(): void };
+    const exit = bundle.pois.find(p => p.id === "exit-20c")!;
+    a.s.destination = exit;
+    actions.swap();
+    expect(a.ui.fromNote.textContent).toContain("Start at the foot of the stairs on B1");
+    expect(a.ui.toNote.hidden).toBe(true);
+    a.s.origin = { kind: "node", nodeId: exit.connectorNodeIds[0], label: "Here" };
+    a.s.lang = "ja";
+    actions.refreshAll();
+    expect(a.ui.fromNote.textContent).toContain("地下1階の階段下から出発");
+  });
+
+  it("uses only the matching public connector in a preview and clears a previous exit's limit on a new selection", () => {
+    const { a, bundle } = planner("en");
+    const exit = bundle.pois.find(p => p.id === "exit-25")!;
+    const changed = { ...exit, notes: [{ lang: "en", at: "modeled_end" as const, text: "Preview only" }] };
+    const preview = { ...bundle, pois: bundle.pois.map(p => p === exit ? changed : p) };
+    a.s.loaded = { bundle: preview, baseBundle: bundle };
+    a.renderEndpointNote(a.ui.toNote, changed);
+    expect(a.ui.toNote.textContent).toContain("Directions end at the top step");
+    expect(a.ui.toNote.textContent).not.toContain("Preview only");
+    const routed = ikebukuro("en");
+    routed.s.loaded = a.s.loaded;
+    routed.s.origin = { kind: "poi", poi: preview.pois.find(p => p.id === "exit-26")! };
+    routed.s.destination = changed;
+    routed.computeRoute();
+    expect(instructions(routed).at(-1)).toBe(a.ui.toNote.textContent);
+    a.renderEndpointNote(a.ui.toNote, exit);
+    expect(a.ui.toNote.hidden).toBe(true);
+
+    const foot = preview.pois.find(p => p.id === "exit-36")!;
+    a.renderEndpointNote(a.ui.toNote, foot);
+    expect(a.ui.toNote.textContent).toContain("The stairs start here");
+    const shared = preview.pois.find(p => p.id === "shop-ikb-isp")!;
+    expect(shared.connectorNodeIds).toEqual(foot.connectorNodeIds);
+    a.renderEndpointNote(a.ui.toNote, shared);
+    expect(a.ui.toNote.hidden).toBe(true);
+    const nodes = preview.nodes.map(n => n.id === foot.connectorNodeIds[0] ? { ...n, kind: "junction" as const } : n);
+    a.s.loaded = { bundle: { ...preview, nodes }, baseBundle: bundle };
+    a.renderEndpointNote(a.ui.toNote, foot);
+    expect(a.ui.toNote.hidden).toBe(true);
+
+    a.s.loaded = { bundle };
+    a.renderEndpointNote(a.ui.toNote, changed);
+    expect(a.ui.toNote.hidden).toBe(true);
+    a.renderEndpointNote(a.ui.toNote, exit);
+    expect(a.ui.toNote.textContent).toContain("Directions end at the top step");
+  });
 
   it("shows the destination note when routing to 中央2改札 and the origin note when routing from it", () => {
     for (const lang of ["ja", "en"] as const) {

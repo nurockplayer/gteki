@@ -6,31 +6,40 @@
     <meta name="theme-color" content="#0b1018" />
     <script>
       const params = new URLSearchParams(location.search);
-      const lang = params.get("lang");
-      document.documentElement.lang = lang === "ja" || lang === "en"
-        ? lang : navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en";
+      document.documentElement.lang = params.get("lang") === "en" ? "en" : "ja";
       // Home, language and tracking-only links open the real station Explorer; only an explicit
       // play= or tour= link opens the rally. Station, route and explorer links keep their own starting pose.
       const platform = !["from", "to", "open", "jump"].some(key => params.has(key)) &&
         (params.has("play") || params.has("tour"));
       if (platform) document.documentElement.dataset.platform = "1";
-      if (!platform && params.get("open") !== "search" && !params.has("from") && !params.has("to") && (params.get("station") ?? "shinjuku") === "shinjuku") {
+      // Match landingFor before the app loads so the poster shows the arrival station.
+      const station = params.get("station") ?? (params.get("open") === "world" || params.has("look") ? "shinjuku" : "ikebukuro");
+      const coldStation = platform || params.get("jump") === "e27" || params.get("open") === "search" || params.has("from") || params.has("to") ? null
+        : station === "shinjuku" ? "shinjuku"
+        : station === "ikebukuro" && (params.get("jump") === "central" || (!params.has("jump") && !params.has("open"))) ? "ikebukuro"
+        : null;
+      if (coldStation) {
         document.documentElement.dataset.coldOpen = "1";
+        document.documentElement.dataset.coldStation = coldStation;
         const next = params.get("next") === "1";
         const look = params.get("look");
         const band = params.get("qaTimeBand");
         const hour = Number(new Intl.DateTimeFormat("en-GB", {
           timeZone: "Asia/Tokyo", hour: "2-digit", hourCycle: "h23",
         }).format(new Date()));
-        // Match the default station look and the preview's Exit 1 light band.
-        const night = next ? band === "evening" || (!["morning", "midday"].includes(band) && (hour < 7 || hour >= 21))
+        // The scene time band (Ikebukuro, and Shinjuku's preview light) turns evening at 21:00-07:00 JST;
+        // the default Shinjuku look keeps its own day/night hours and ?look= override.
+        const evening = band === "evening" || (!["morning", "midday"].includes(band) && (hour < 7 || hour >= 21));
+        const night = next || coldStation === "ikebukuro" ? evening
           : ["night", "dusk"].includes(look) || (!["day", "anime"].includes(look) &&
             (["night", "dusk", "evening"].includes(band) || (!["morning", "midday", "day", "afternoon"].includes(band) && (hour < 6 || hour >= 18))));
-        if (next || look !== "legacy") {
+        // ?look=legacy only changes Shinjuku's default look, which no poster matches.
+        if (next || look !== "legacy" || coldStation === "ikebukuro") {
+          const prefix = coldStation === "ikebukuro" ? "poster-ikebukuro-" : "poster-";
           for (const device of ["desktop", "phone"]) {
             const variant = next ? "-next" : "";
             const light = night ? "-night" : "";
-            document.documentElement.style.setProperty(`--boot-${device}`, `url("./cold-open/poster-${device}${variant}${light}.webp")`);
+            document.documentElement.style.setProperty(`--boot-${device}`, `url("./cold-open/${prefix}${device}${variant}${light}.webp")`);
           }
         }
       }
@@ -63,18 +72,24 @@
   <body>
     <div id="cold-open-poster">
       <div class="boot-brand logo">GTEki</div>
-      <div class="boot-title">新宿</div>
-      <div class="boot-sub">都営大江戸線</div>
+      <div class="boot-title">池袋</div>
+      <div class="boot-sub">中央2改札</div>
       <div class="boot-track" role="progressbar" aria-label="読み込み中…" aria-valuemin="0" aria-valuemax="100" aria-valuenow="4"><div class="boot-fill"></div></div>
       <div class="boot-status">読み込み中…</div>
     </div>
     <script>
-      if (document.documentElement.lang === "en") {
+      {
         const poster = document.getElementById("cold-open-poster");
-        poster.querySelector(".boot-title").textContent = "Shinjuku";
-        poster.querySelector(".boot-sub").textContent = "Toei Oedo Line";
-        poster.querySelector(".boot-track").setAttribute("aria-label", "Loading…");
-        poster.querySelector(".boot-status").textContent = "Loading…";
+        const en = document.documentElement.lang === "en";
+        const [title, sub] = document.documentElement.dataset.coldStation === "ikebukuro"
+          ? en ? ["Ikebukuro", "Central 2 Gate"] : ["池袋", "中央2改札"]
+          : en ? ["Shinjuku", "Toei Oedo Line"] : ["新宿", "都営大江戸線"];
+        poster.querySelector(".boot-title").textContent = title;
+        poster.querySelector(".boot-sub").textContent = sub;
+        if (en) {
+          poster.querySelector(".boot-track").setAttribute("aria-label", "Loading…");
+          poster.querySelector(".boot-status").textContent = "Loading…";
+        }
       }
     </script>
     <div id="app"></div>

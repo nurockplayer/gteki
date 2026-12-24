@@ -20,10 +20,10 @@ export const STATION_WALKS: StationWalk[] = [
     compactArrivalName: { en: "Oedo Line platform" },
   },
   {
-    id: "S2", station: "shinjuku", from: "poi:exit:5", to: "poi:exit:6",
-    title: { ja: "南へ、ひげをたよりに", en: "Whiskers point south" },
-    route: { ja: "地下1階 北側出口 → 南側出口", en: "B1 north exit → south exit" },
-    memory: { ja: "長い通路は、ねこの運動場。", en: "One long corridor. A perfect cat run." },
+    id: "S2", station: "shinjuku", from: "poi:exit:5", to: "poi:exit:2",
+    title: { ja: "北西の地上へ、ひげをたよりに", en: "Whiskers point northwest" },
+    route: { ja: "地下1階 北側出口 → 北西側の地上出口", en: "B1 north exit → northwest street exit" },
+    memory: { ja: "階段をのぼったら、街の風がひげに来た。", en: "Up the stairs, and the street wind found my whiskers." },
   },
   {
     id: "I1", station: "ikebukuro", from: "west-exit-b1", to: "east-exit-b1",

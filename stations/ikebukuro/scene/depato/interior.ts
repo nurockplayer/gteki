@@ -3,10 +3,15 @@ import type { SceneContext } from "@gteki/scene-api";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
-import { buildCrowd, type Lane } from "../crowd.ts";
+import type { buildCrowd } from "../crowd.ts";
+import { buildRetailShoppers, colliderBoxes, boxOf, inBox, retailReservations, retailStretches, storeContact } from "./retail-shoppers.ts";
 import { depatoDirectories, depatoFrontages, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
+import { galleryDining } from "./gallery-dining.ts";
+import { galleryEyewear } from "./gallery-eyewear.ts";
+import { buildSeibuPatisserie, clearCaseBlocks } from "./seibu-patisserie.ts";
+import { buildLowerWares } from "./lower-wares.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
 
@@ -60,13 +65,17 @@ function mannequinGeometry(THREE: typeof T) {
 /** AD 2026-11-22 JST: one neutral retail kit, baked pools, no scene lights. */
 export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMap?: T.Texture, plaza?: {
   cutout: PlanPoint[];
+  westDoor?: PlanPoint;
+  eastDoor?: PlanPoint;
   clearsCounter: (point: PlanPoint) => boolean;
 }, signs?: {
   accent: string;
   doorZ: number;
   zone: { text: string; z: number };
   landmark: string;
-}, b1Opening?: PlanPoint) {
+}, opening?: PlanPoint | ReturnType<typeof import("./seibuLink.ts").seibuLink>, portalView?: T.Group) {
+  const link = Array.isArray(opening) ? undefined : opening;
+  const b1Opening = Array.isArray(opening) ? opening : link?.door;
   const THREE = ctx.THREE, root = new THREE.Group(), connectorRoot = new THREE.Group(); root.name = `depato-interior:${plan.input.store.id}`;
   const sunshine = plan.input.flights !== undefined;
   const fullIsetan = plan.input.store.id.startsWith("isetan-shinjuku-");
@@ -103,6 +112,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     if (support) mesh.userData.gtekiStairWalkSupport = true;
     physicalGeometry.push(g); target.push(mesh);
   };
+  if (link) {
+    physical(link.floor, walkable);
+    for (const wall of link.walls) physical(wall, colliders);
+  }
   const shape = (y: number, hole: boolean, ceiling = false, footprint = plan.input.footprint, plazaHole = false) => {
     const s = new THREE.Shape(footprint.map(([x,z]) => new THREE.Vector2(x,-z)));
     if (hole) {
@@ -148,6 +161,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const here=edge(i),pullStart=pull(here.n,here.u,edge(i-1).n,-1),pullEnd=pull(here.n,here.u,edge(i+1).n,1);
       const doors=plan.input.entrances.filter(e=>e.level===level).map(e=>e.point);
       if(level==="B1" && b1Opening) doors.push(b1Opening);
+      if(level==="B1" && plaza?.westDoor) doors.push(plaza.westDoor);
+      if(level==="B1" && plaza?.eastDoor) doors.push(plaza.eastDoor);
       const cuts=doors.flatMap(([x,z])=>{
         const t=((x-a[0])*(b[0]-a[0])+(z-a[1])*(b[1]-a[1]))/length**2;
         return t>=0 && t<=1 && Math.hypot(x-a[0]-t*(b[0]-a[0]),z-a[1]-t*(b[1]-a[1]))<0.1 ? [t*length] : [];
@@ -181,6 +196,30 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           }
         }
         continue;
+      }
+      // PARCO's exterior building outline is illustrative at B1. Its east
+      // partition crosses the existing public stair at (102.537,111.654)
+      // ENU. Reserve just the stair width, in both the drawn and solid walls.
+      // No store entrance, graph link or change to the street facade.
+      if (parcoMain && level === "B1" && ctx.previewNext) {
+        const stair = ctx.bundle.edges.find(e => e.id === "n_e__ne_j" && e.mode === "stairs" &&
+          e.verification === "verified" && !e.paid && !e.closed)?.geometry;
+        const p = stair?.[1], q = stair?.[2];
+        if (p && q) {
+          const dx = q.x-p.x, dz = p.y-q.y;
+          const along = (p.x-a[0])*here.u[0] + (-p.y-a[1])*here.u[1];
+          const across = (p.x-a[0])*here.n[0] + (-p.y-a[1])*here.n[1];
+          const normal = dx*here.n[0] + dz*here.n[1];
+          const t = Math.abs(normal) > 1e-6 ? -across/normal : -1;
+          const center = along + t*(dx*here.u[0] + dz*here.u[1]);
+          const half = 1.1 * Math.hypot(dx,dz) / Math.max(1e-6, Math.abs(normal));
+          if (t > 0 && t < 1 && center > half && center + half < length && !cuts.length) {
+            part(0, center-half);
+            part(center-half, center+half, y+2.8, clear-2.8);
+            part(center+half, length);
+            continue;
+          }
+        }
       }
       let start=0;
       for(const door of cuts){part(start,door-2);part(door-2,door+2,y+2.8,clear-2.8);start=door+2;}
@@ -316,8 +355,25 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   }
   let geometries:T.BufferGeometry[]=[], materials:T.Material[]=[], textures:T.Texture[]=[];
   let groups:T.Group[]=[], shellGroups:T.Group[]=[], landingGroups:T.Group[]=[], flightGroups:T.Group[]=[], loaded=false;
+  // The two B1 halls can see each other through a shared opening. Only
+  // one shop streams at a time. Keep the far shell (no fixtures or new
+  // walkable surfaces) behind the doorway until that interior takes over.
+  const backdrop = new THREE.Group();
+  const finishes: T.Material[] = [];
+  if (portalView) {
+    const b1 = levels.find(l => l.floor.level === "B1")!;
+    for (const [g, color] of [[b1.floorG,0xada496],[b1.wallG,0xe2d7c5],[b1.ceilingG,0xe8decc]] as const) {
+      if (!g) continue;
+      const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, fog: false });
+      finishes.push(mat);
+      backdrop.add(new THREE.Mesh(g, mat));
+    }
+    backdrop.name = "b1-through-" + plan.input.store.id;
+    portalView.add(backdrop);
+  }
   let avatar:{x:number;y:number;z:number}|null=null;
   let crowds:(ReturnType<typeof buildCrowd>|null)[]=[];
+  const retailContact=storeContact();
   const retain=<G extends T.BufferGeometry>(g:G)=>{geometries.push(g);return g;};
   const basic=(color:string)=>{const m=new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,fog:false});materials.push(m);return m;};
   const standard=(color:string,roughness:number,emissive=0)=>{
@@ -495,8 +551,41 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       if(l.counters.length){
         const menuPanels = newoman || (plan.input.store.id === "esola-ikebukuro" && l.floor.level === "1F");
-        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.aisleEnd?[]:l.figures,lumine,l.seating,menuPanels,l.aisleEnd);
+        // Keep shelves and glass in the original kit. Only these category-matched
+        // upper-gallery listings get a separate batch in place of the generic stock.
+        const dining = parcoMain && l.floor.level === "8F";
+        const optics = (lumine && l.floor.level === "6F") || (plan.input.store.id === "esola-ikebukuro" && l.floor.level === "4F");
+        const separate = new Set<number>();
+        if ((dining || optics) && treatment?.replaceStock && !plan.input.entrances.length) {
+          const bays = l.counters.flatMap(b => {
+            if (b.listing === undefined || b.showcaseWidth !== 4) return [];
+            const category = l.floor.tenants[b.listing]?.category;
+            if (!category || (dining ? !palette || !b.dressed || b.display !== "dining"
+              : b.kind !== "accessories" || !/^メガネ(?:・サングラス)?$/u.test(category))) return [];
+            separate.add(b.listing);
+            return [{ x: b.x, z: b.z, facing: b.facing, category }];
+          });
+          if (bays.length) {
+            const stock = dining ? galleryDining(THREE, l.y, bays) : galleryEyewear(THREE, l.y, bays);
+            retain(stock.geometry); materials.push(stock.material); group.add(stock);
+          }
+        }
+        // Sculpted stock for the Ikebukuro lower floors, in place of or beside the plain goods (lower-wares.ts).
+        const wares=phone?null:buildLowerWares(THREE,plan.input.store.id,l.floor,l.y,l.counterWidth,l.counters,palette!==undefined,envMap);
+        wares?.restocked.forEach(listing=>separate.add(listing));
+        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.aisleEnd?[]:l.figures,lumine,l.seating,menuPanels,l.aisleEnd,separate);
         retain(display.geometry);materials.push(display.material);display.name=`retail-display-${l.floor.level}`;group.add(display);
+        if(wares){wares.settle(display);retain(wares.mesh.geometry);materials.push(wares.mesh.material);group.add(wares.mesh);}
+        if(phone&&plan.input.store.id==="seibu-ikebukuro"&&l.floor.level==="B1"){
+          display.userData.phoneCases={counters:l.counters,seibu:{rows:plan.input.slotOrders?.B1?.rows??[],width:l.counterWidth}};
+        }
+        // Seibu B1's cases carry sculpted sweets by the guide's category and row (seibu-patisserie.ts), off the phone tier.
+        const sweets=!phone&&plan.input.store.id==="seibu-ikebukuro"&&l.floor.level==="B1"
+          ?buildSeibuPatisserie(THREE,l.floor.level,l.floor.tenants,plan.input.slotOrders?.B1?.rows??[],l.y,l.counterWidth,l.counters,envMap):null;
+        if(sweets){
+          clearCaseBlocks(THREE,display,l.y,sweets.bays);
+          for(const mesh of sweets.meshes){retain(mesh.geometry);materials.push(mesh.material);group.add(mesh);}
+        }
       }
       if(l.aisleEnd)for(const [x,z] of l.figures){
         const figure=new THREE.Group();figure.name=`retail-mannequin-${l.floor.level}`;
@@ -546,7 +635,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }
       }
       }
-      if(squareDoors)for(const side of [-1,1])for(const [from,to] of [[plan.bounds.front+0.5,plan.stair.from],[plan.stair.to,plan.bounds.back-0.5]]){
+      // The south wing extends past the B1 doorway. Stop both cove runs
+      // before the lintel so the Main and Annex signs stay readable.
+      const coveEnd=link && l.floor.level==="B1"?link.door[1]-0.5:plan.bounds.back-0.5;
+      if(squareDoors)for(const side of [-1,1])for(const [from,to] of [[plan.bounds.front+0.5,plan.stair.from],[plan.stair.to,coveEnd]]){
         bays.push(cube(plan.aisleX+side*1.6,l.y+l.clear-0.18,(from!+to!)/2,0.18,0.36,to!-from!));
         lit.push(cube(plan.aisleX+side*1.48,l.y+l.clear-0.13,(from!+to!)/2,0.08,0.05,to!-from!));
       }
@@ -626,7 +718,13 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const signFace=(s:ReturnType<typeof slot>,x:number,y:number,z:number,yaw:number)=>{
         quad(s,x,y,z,yaw,s.width/signScale,s.height/signScale);
       };
-      if(wallMarker){
+      if (link && l.floor.level === "B1") {
+        const [x,z] = link.door;
+        for (const [label,d] of [["B1  別館  ANNEX",-.17],["B1  本館  MAIN",.13]] as const) {
+          const marker=panel(-1,[{text:label,px:32}],accent,accentInk);
+          signFace(marker,x+d*Math.sin(link.yaw),l.y+2.95,z+d*Math.cos(link.yaw),link.yaw+(d<0?Math.PI:0));
+        }
+      } else if(wallMarker){
         const [x,z]=wallMarker;
         const marker=panel(-1,[{text:l.floor.level,px:48}],accent,accentInk);
         signFace(marker,x,l.y+2.2,z,Math.PI);
@@ -636,7 +734,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           cube(x+facing*0.52,l.y+0.745,z,0.014,0.35,showcaseWidth-0.16),
           ...[-1,1].map(side=>cube(x,l.y+0.745,z+side*(showcaseWidth-0.18)/2,1.04,0.35,0.014)),
         ]);
-        const glazing=basic("#e9f6f3");glazing.transparent=true;glazing.opacity=0.12;glazing.depthWrite=false;glazing.forceSinglePass=true;
+        const glazing=basic("#e9f6f3");glazing.transparent=true;glazing.opacity=link && l.floor.level==="B1"?0.055:0.12;glazing.depthWrite=false;glazing.forceSinglePass=true;
         group.add(new THREE.Mesh(retain(mergeGeometries(panels)),glazing));
         panels.forEach(g=>g.dispose());
       }
@@ -723,6 +821,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       for(const lift of plan.input.lifts??[]){
         if(l.floor.level!==lift.from && l.floor.level!==lift.to)continue;
+        // The aquarium has its own two lift fronts. The generic marker
+        // would stand across the path out of the rooftop lobby.
+        if(roof && lift.x>roof.edgeX && plan.input.store.id==="sunshine-city-world-import-mart")continue;
         const destination=l.floor.level===lift.from?lift.to:lift.from;
         const level=roof && destination===roof.level && lift.x>roof.edgeX?"RF":destination;
         for(const side of [-1,1])frames.push(cube(lift.x+side*0.46,l.y+1.1,lift.z+0.85,0.88,2.2,0.1));
@@ -743,13 +844,18 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       const directory=(x:number,z:number,yaw:number)=>{
         const width=1.56,height=Math.max(0.78,Math.min(1.73,width*directoryHeight/directoryWidth));
-        quad(directorySlot,x,l.y+1.35,z,yaw,framedDirectory?width-0.11:width,height);
+        // The linked hall is walked in both directions. Its solid stand is
+        // centred on (x,z), so put both lists outside the 42.5 mm half-depth.
+        const twoSided=framedDirectory && link && l.floor.level==="B1";
+        if(!twoSided)quad(directorySlot,x,l.y+1.35,z,yaw,framedDirectory?width-0.11:width,height);
         if(framedDirectory){
           const backing={...directorySlot,x:bodyX,width:bodyWidth,height:bodyHeight};
           for(const side of [1,-1]){
-            const offset=0.055-side*0.043;
+            const offset=twoSided?-side*0.05:0.055-side*0.043;
+            const face=side===1?yaw:yaw+Math.PI;
             quad(backing,x-Math.sin(yaw)*offset,l.y+0.98,z-Math.cos(yaw)*offset,
-              side===1?yaw:yaw+Math.PI,width,1.96);
+              face,width,1.96);
+            if(twoSided)quad(directorySlot,x+Math.sin(face)*0.055,l.y+1.35,z+Math.cos(face)*0.055,face,width-0.11,height);
           }
           if(pparco)quad(directorySlot,x-Math.sin(yaw)*0.1,l.y+1.35,z-Math.cos(yaw)*0.1,yaw+Math.PI,width-0.11,height);
         }
@@ -783,17 +889,12 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());const m=new THREE.Mesh(g,glow);m.name=`retail-lit-${l.floor.level}`;group.add(m);}
       let crowd:ReturnType<typeof buildCrowd>|null=null;
       if(!phone){
-        // Station whole-body people use short, narrow counter-side paths, away from circulation.
-        const lanes:Record<string,Lane>={};
-        const paths=l.counters.filter(({x})=>Math.abs(x-plan.aisleX)>6).map(({x,z,facing},i)=>{
-          const id=`retail-${i}`,px=x+facing*1.3;
-          lanes[id]={stepM:3,left:[0.2],right:[0.2]};
-          return {id,from:`${id}-a`,to:`${id}-b`,verification:"verified",geometry:[{x:px,y:-z+1.3,z:l.y},{x:px,y:-z-1.3,z:l.y}]};
-        }).filter(p=>p.geometry.every(p=>plan.contains([p.x,-p.y])));
-        if(paths.length){
-          crowd=buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),8,envMap!,lanes);
-          group.add(crowd.group);
-        }
+        // Browsing shoppers on the counter-side lanes, one per safe stretch, spaced and clear of circulation (retail-shoppers.ts).
+        const supportPlate=plan.plate(l.floor.level),hole=plaza&&l.index<=3?boxOf(plaza.cutout,2):undefined;
+        crowd=buildRetailShoppers(THREE,retailStretches({counters:l.counters,aisleX:plan.aisleX,y:l.y,cap:8,contains:plan.contains,
+          supports:(x,z)=>supportPlate.contains([x,z])&&(!l.deck||x<l.deck.edgeX)&&!inBox(hole,x,z),
+          obstacles:colliderBoxes(colliders,l.y),...retailReservations(plan,l.floor.level,ctx.bundle)}),envMap??null,retailContact.get);
+        if(crowd)group.add(crowd.group);
       }
       crowds.push(crowd);
       if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());const m=new THREE.Mesh(g,treatment?.palette?standard(treatment.palette.accent,0.5,0.12):bronze);m.name=`retail-frames-${l.floor.level}`;group.add(m);}
@@ -842,10 +943,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+flightGroups.slice(Math.max(i-1,0),i+1).reduce((n,flight)=>n+flight.children.length,0)),font:'GTEki Sign JP',jaCapHeightM:0.15,
       capacity:levels.map(l=>l.capacity)};
   };
-  const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
+  const unload=()=>{link?.unload();backdrop.visible=true;depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];retailContact.dispose();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
   const loadVisuals=guardDepatoLoad(root.name,load,unload);
   const occupies = ({ x, y, z }: NonNullable<typeof avatar>) =>
-    plan.contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;
+    link?.contains({x,y,z}) || plan.contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;
   const entranceDistance = ({ x, y, z }: NonNullable<typeof avatar>) =>
     Math.min(...plan.input.entrances.map(e => Math.hypot(x - e.point[0], y - plan.height(e.level), z - e.point[1])));
   return {root,connectorRoot,walkable,colliders,cameraBlockers,occupies,entranceDistance,setAvatar(p:typeof avatar){avatar=p;},
@@ -854,8 +955,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const cameraP=camera.getWorldPosition(new THREE.Vector3()),p=avatar??{x:cameraP.x,y:cameraP.y-2,z:cameraP.z};
       const near=occupies(p) || entranceDistance(p)<40;
       if(!near){if(loaded)unload();return;}
-      if(!loaded){loaded=loadVisuals();if(!loaded)return;}
+      if(!loaded){loaded=loadVisuals();if(!loaded)return;backdrop.visible=false;}
       let floor=0;for(const l of levels)if(l.y<=p.y+0.2)floor=l.index;
+      if (link && levels[floor]!.floor.level === "B1") link.update(groups[floor]!, p.z);
       groups.forEach((g,i)=>{g.visible=i===floor;if(g.visible)crowds[i]?.update(dt,elapsed);});landingGroups.forEach(g=>g.visible=false);
       if(sunshine){
         const current=levels[floor]!;
@@ -865,6 +967,6 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       if(riding)landingGroups[floor+1]!.visible=true;
       flightGroups.forEach((g,i)=>g.visible=i===floor || i+1===floor);
     },
-    dispose(){unload();for(const g of physicalGeometry)g.dispose();for(const l of levels){l.floorG.dispose();l.ceilingG?.dispose();l.wallG.dispose();l.rails.forEach(g=>g.dispose());}bridges.forEach(g=>g.dispose());collisionMaterial.dispose();},
+    dispose(){unload();backdrop.removeFromParent();finishes.forEach(m=>m.dispose());for(const g of physicalGeometry)g.dispose();for(const l of levels){l.floorG.dispose();l.ceilingG?.dispose();l.wallG.dispose();l.rails.forEach(g=>g.dispose());}bridges.forEach(g=>g.dispose());collisionMaterial.dispose();},
   };
 }

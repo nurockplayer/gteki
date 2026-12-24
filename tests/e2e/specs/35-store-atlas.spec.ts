@@ -42,8 +42,8 @@ async function pickStore(select: Locator, idPattern: RegExp): Promise<string> {
 
 const cases: { name: string; url: string; key: StationKey; store: RegExp; level: string; exit: string }[] = [
   { name: "Ikebukuro Tobu 15F", url: "/?station=ikebukuro&jump=central&lang=en", key: "ikebukuro", store: /tobu/i, level: "15F", exit: "exit-18" },
-  { name: "Shinjuku Takashimaya 14F", url: "/?lang=ja", key: "shinjuku", store: /takashimaya/i, level: "14F", exit: "poi:exit:4" },
-  { name: "Shinjuku Keio 8F", url: "/?lang=ja", key: "shinjuku", store: /keio/i, level: "8F", exit: "poi:exit:1" },
+  { name: "Shinjuku Takashimaya 14F", url: "/?station=shinjuku&lang=ja", key: "shinjuku", store: /takashimaya/i, level: "14F", exit: "poi:exit:4" },
+  { name: "Shinjuku Keio 8F", url: "/?station=shinjuku&lang=ja", key: "shinjuku", store: /keio/i, level: "8F", exit: "poi:exit:1" },
 ];
 
 for (const c of cases)

@@ -605,7 +605,5 @@ export function coverageText(value: string | LocalizedText[] | undefined, lang: 
 }
 
 export function initialLang(): Lang {
-  const q = new URLSearchParams(location.search).get("lang");
-  if (q === "ja" || q === "en") return q;
-  return navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en";
+  return new URLSearchParams(location.search).get("lang") === "en" ? "en" : "ja";
 }

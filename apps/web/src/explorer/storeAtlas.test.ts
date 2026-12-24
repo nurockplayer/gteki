@@ -121,7 +121,7 @@ describe("Ikebukuro store atlas", () => {
     expect(connector("shop-ikb-tobudept")).toEqual(["x18"]);
     expect(connector("shop-ikb-esola")).toEqual(["x15"]);
     expect(connector("shop-ikb-pparco")).toEqual(["x22"]);
-    expect(connector("shop-ikb-lumine")).toEqual(["x37"]); // the preview approach starts at x15: disagreement → null
+    expect(connector("shop-ikb-lumine")).toEqual(["g_jr_s"]); // a gate tie, not a street exit → null
   });
 
   it("maps the same exits against the preview bundle", async () => {
@@ -153,6 +153,119 @@ describe("Ikebukuro store atlas", () => {
   });
 });
 
+describe("Ikebukuro floor directory", () => {
+  type GuideRow = { level: string; order: number; label: AtlasText; tenants: AtlasText[]; tenant_coverage: string; source: string; read: string };
+  const guide = (id: string) => sourceFloors(ikbFloors, id) as unknown as GuideRow[];
+  const dirStores = ["seibu-ikebukuro", "ikebukuro-parco", "esola-ikebukuro", "ikebukuro-pparco", "lumine-ikebukuro"];
+  const strip = ({ elevation: _e, footprint: _f, ...row }: AtlasStore["floors"][number]) => row;
+  const listings = (rows: readonly { tenants: readonly unknown[] }[]) => rows.reduce((n, f) => n + f.tenants.length, 0);
+
+  it("lists every committed guide row low to high, each modeled floor once and verbatim, Tobu needing none", async () => {
+    const stores = await loadStoreAtlas("ikebukuro", ikebukuro());
+    expect(byId(stores, "tobu-ikebukuro").directoryFloors).toBeUndefined();
+    expect(stores.filter(s => s.directoryFloors).map(s => s.id)).toEqual(dirStores);
+    for (const id of dirStores) {
+      const store = byId(stores, id), dir = store.directoryFloors!, rows = guide(id);
+      // Source order sorted by the guide's own order (stable), so annex sections follow the main one.
+      const sorted = rows.map((r, i) => ({ r, i })).sort((a, b) => a.r.order - b.r.order || a.i - b.i).map(({ r }) => r);
+      expect(dir.map(f => f.level), id).toEqual(sorted.map(r => r.level));
+      sorted.forEach((r, i) => {
+        expect(dir[i]!.label, `${id} ${r.level}`).toEqual(r.label);
+        expect(names(dir[i]!.tenants), `${id} ${r.level}`).toEqual(unique(r.tenants));
+        expect(dir[i], `${id} ${r.level}`).toMatchObject({ coverage: r.tenant_coverage, source: r.source, read: r.read });
+        expect(dir[i]!.tenants.every(t => t.ja && t.en && !t.paid), `${id} ${r.level}`).toBe(true);
+      });
+      for (const f of store.floors) {
+        const at = dir.findIndex(d => d.level === f.level);
+        expect(dir[at], `${id} ${f.level}`).toEqual(strip(f));
+        expect(dir.filter(d => JSON.stringify(d) === JSON.stringify(strip(f))), `${id} ${f.level}`).toHaveLength(1);
+      }
+      expect(Object.keys(store).sort(), id).toEqual(["directoryFloors", "exitPoiId", "floors", "id", "name", "poiId"]);
+    }
+  });
+
+  it("adds 49 unmodeled rows and 424 searchable listings across the five stores", async () => {
+    const stores = await loadStoreAtlas("ikebukuro", ikebukuro());
+    const extra = Object.fromEntries(dirStores.map(id => {
+      const s = byId(stores, id);
+      return [id, [s.directoryFloors!.length - s.floors.length, listings(s.directoryFloors!) - listings(s.floors)] as [number, number]] as const;
+    }));
+    expect(extra).toEqual({
+      "seibu-ikebukuro": [17, 136], "esola-ikebukuro": [8, 24], "lumine-ikebukuro": [9, 150],
+      "ikebukuro-parco": [8, 95], "ikebukuro-pparco": [7, 19],
+    });
+    expect(Object.values(extra).reduce(([a, b], [c, d]) => [a + c, b + d], [0, 0])).toEqual([49, 424]);
+  });
+
+  it("finds Esola 7F 利久, Lumine 7F 無印良品, PARCO M2F, P'PARCO 8F and Seibu's annex B, 1F, 2F, 8F, 9F and RF rows as sourced", async () => {
+    const stores = await loadStoreAtlas("ikebukuro", ikebukuro());
+    const dir = (id: string, level: string) => byId(stores, id).directoryFloors!.filter(f => f.level === level);
+    const [esola7] = dir("esola-ikebukuro", "7F");
+    expect(esola7!.tenants).toContainEqual({ ja: "牛たん炭焼 利久", en: "牛たん炭焼 利久", zone: "1" });
+    expect(esola7).toMatchObject({ coverage: "complete", read: "2026-11-22", source: "https://www.metropro-sc.jp/esola-ikebukuro/shop/index.jsp?bf=8" });
+    expect(dir("esola-ikebukuro", "9F")[0]).toMatchObject({ coverage: "partial", source: "https://www.metropro-sc.jp/esola-ikebukuro/shop/gourmet/" });
+    const [lumine7] = dir("lumine-ikebukuro", "7F");
+    expect(lumine7!.tenants).toContainEqual({ ja: "無印良品", en: "無印良品", zone: "1" });
+    expect(lumine7!.source).toBe("https://www.lumine.ne.jp/ikebukuro/floorguide/?area=area01store01&floor=7f");
+    expect(byId(stores, "lumine-ikebukuro").directoryFloors!.map(f => f.level).at(-1)).toBe("10F");
+    // M2F sits between 1F and 2F by the guide's order, not by parsing its name.
+    const parco = byId(stores, "ikebukuro-parco").directoryFloors!.map(f => f.level);
+    expect(parco.slice(2, 5)).toEqual(["1F", "M2F", "2F"]);
+    expect(dir("ikebukuro-parco", "M2F")[0]!.tenants).toContainEqual({ ja: "プラザ", en: "PLAZA", zone: "3" });
+    expect(dir("ikebukuro-pparco", "8F")[0]!.tenants).toEqual([{ ja: "ムラサキスポーツ", en: "MURASAKI SPORTS", zone: "1" }]);
+    // Seibu: main building B2–7F, then the annex guide repeats B2–6F and adds 8F, 9F and RF.
+    const seibu = byId(stores, "seibu-ikebukuro");
+    const annex = "https://www.sogo-seibu.jp/ikebukuro/floor-guide/annex-bookstore";
+    for (const level of ["B2", "B1", "1F"]) {
+      const [main, side] = dir("seibu-ikebukuro", level);
+      expect(main).toEqual(strip(floor(seibu, level)));
+      expect(side!.source, level).toBe(annex);
+    }
+    expect(dir("seibu-ikebukuro", "B2")[1]).toEqual({ level: "B2", label: { ja: "別館・書籍館 駐車場", en: "Annex and bookstore parking" }, tenants: [], coverage: "unknown", source: annex, read: "2026-11-22" });
+    expect(dir("seibu-ikebukuro", "1F")[1]).toEqual({
+      level: "1F", label: { ja: "別館 無印良品・駐車場／旧書籍館", en: "Annex MUJI and parking · Former Book Wing" },
+      tenants: [{ ja: "無印良品", en: "MUJI" }, { ja: "三省堂書店（2026年10月4日閉鎖）", en: "BOOKS SANSEIDO · closed 4 Oct 2026", zone: "書籍館" }], coverage: "partial", source: annex, read: "2026-12-23",
+    });
+    expect(dir("seibu-ikebukuro", "2F")[1]).toEqual({
+      level: "2F", label: { ja: "別館 無印良品・薬局・駐車場", en: "Annex MUJI, pharmacy and parking" },
+      tenants: [{ ja: "無印良品", en: "MUJI" }, { ja: "同仁堂薬局", en: "DOJINDO-PHARMACY" }, { ja: "免税手続きのご案内", en: "TAX REFUND COUNTER" }],
+      coverage: "partial", source: annex, read: "2026-12-23",
+    });
+    expect(dir("seibu-ikebukuro", "7F")).toHaveLength(1);
+    expect(dir("seibu-ikebukuro", "8F")).toEqual([{
+      level: "8F", label: { ja: "別館 池袋コミュニティ・カレッジ", en: "Annex Ikebukuro Community College" },
+      tenants: [{ ja: "池袋コミュニティ・カレッジ", en: "IKEBUKURO COMMUNITY COLLEGE" }], coverage: "partial", source: annex, read: "2026-12-23",
+    }]);
+    expect(dir("seibu-ikebukuro", "9F")).toEqual([{
+      level: "9F", label: { ja: "別館 池袋コミュニティ・カレッジ", en: "Annex Ikebukuro Community College" },
+      tenants: [], coverage: "unknown", source: annex, read: "2026-11-22",
+    }]);
+    expect(seibu.directoryFloors!.at(-1)).toMatchObject({ level: "RF", label: { en: "Annex rooftop tennis courts" }, tenants: [], coverage: "unknown" });
+    // The 3D side is untouched.
+    expect(levels(seibu)).toEqual(["B2", "B1", "1F"]);
+  });
+
+  it("leaves the directory out rather than guess", () => {
+    const base = ikebukuro();
+    const square = [[0, 0], [10, 0], [10, 10], [0, 10]] as const;
+    const row = (level: string, order?: number) => ({ level, ...(order === undefined ? {} : { order }), label: { ja: level, en: level }, tenants: [{ ja: "店", en: "" }] });
+    const layout = {
+      input: { store: { id: "fake", name: { ja: "テスト", en: "Test" } }, poiId: "shop-ikb-tobudept", paidListings: { "2F": 1 } },
+      floors: [row("1F")], height: () => 0, plate: () => ({ footprint: square }),
+    };
+    const dir = (rows: ReturnType<typeof row>[]) => atlasStores([layout], new Map(), [], base, new Map(), new Map([["fake", rows]]))[0]!.directoryFloors;
+    expect(dir([row("1F", 1)])).toBeUndefined(); // all modeled
+    expect(dir([row("1F", 1), row("2F")])).toBeUndefined(); // no order
+    expect(dir([row("2F", 2), row("3F", 3)])).toBeUndefined(); // modeled level missing from the guide
+    // Paid counts follow the level's first section only, as the modeled floors do.
+    expect(dir([row("2F", 2), row("1F", 1), row("2F", 2)])).toEqual([
+      { level: "1F", label: { ja: "1F", en: "1F" }, tenants: [{ ja: "店", en: "店" }] },
+      { level: "2F", label: { ja: "2F", en: "2F" }, tenants: [{ ja: "店", en: "店", paid: true }] },
+      { level: "2F", label: { ja: "2F", en: "2F" }, tenants: [{ ja: "店", en: "店" }] },
+    ]);
+  });
+});
+
 describe("Shinjuku store atlas", () => {
   it("leads with Takashimaya B1–14F and Keio, with Exit 4, Exit 3 and Exit 1 approaches", async () => {
     const bundle = shinjuku();
@@ -170,7 +283,20 @@ describe("Shinjuku store atlas", () => {
     for (const store of [takashimaya, keio]) {
       const row = sjkRollout.stores.find(s => s.id === store.id)!;
       for (const f of store.floors) expect(f.footprint, `${store.id} ${f.level}`).toEqual(row.footprint);
-      for (const source of sourceFloors(sjkFloors, store.id)) expect(names(floor(store, source.level).tenants)).toEqual(unique(source.tenants));
+      for (const source of sourceFloors(sjkFloors, store.id)) {
+        const shown = floor(store, source.level).tenants;
+        if (store === keio && source.level === "1F") {
+          // Reconstruct the directory independently of the scene's alias list.
+          const expected = new Map(sjkFloors.slotOrders["keio-shinjuku-1階"].map(r => [r.name.normalize("NFKC"), r.name]));
+          for (const extra of ["レインシューズ", "ベティクラブ", "モード・エ・ジャコモ", "ストロバー"]) expected.set(extra, extra);
+          expect(source.tenants).toHaveLength(113);
+          expect(shown).toHaveLength(104);
+          expect(keys(shown)).toEqual(keys(source.tenants.flatMap(t => {
+            const ja = expected.get(t.ja.normalize("NFKC"));
+            return ja ? [{ ja, en: ja === "サボン" ? "SABON" : t.en }] : [];
+          })));
+        } else expect(names(shown)).toEqual(unique(source.tenants));
+      }
     }
     // Same exits as the app's provisional nearest-exit table; each from the rollout approach exitNode.
     expect(exitsOf(stores)).toEqual({
@@ -269,5 +395,6 @@ describe("store atlas guards", () => {
     expect(source.match(/^import\s+(?!type\b).*$/gm) ?? []).toEqual([]);
     expect(source).toContain('import("../../../../stations/shinjuku/scene/depato.ts")');
     expect(source).toContain('import("../../../../stations/ikebukuro/scene/depato/pilot.ts")');
+    expect(source).toContain('import("../../../../stations/ikebukuro/data/depato-floors.json")');
   });
 });

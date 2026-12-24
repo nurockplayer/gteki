@@ -1,3 +1,4 @@
+import { jyDirection } from "./service.ts";
 import * as T from "three";
 import { Kit, type Platform } from "./kit.ts";
 import { ink } from "./graphics.ts";
@@ -91,8 +92,8 @@ function cab(b: Kit) {
     ink(g, "1421G", 18, 78, 58, "#ffd795");
     ink(g, "山手線", 475, 56, 81, "#d6ff92", "center");
     ink(g, "Yamanote Line", 475, 121, 31, "#edf6df", "center");
-    ink(g, b.day ? "新宿・渋谷方面" : "渋谷・品川方面", 814, 56, 45, "#fff7db", "center", 339);
-    ink(g, b.day ? "for Shinjuku & Shibuya" : "for Shibuya & Shinagawa", 816, 112, 23, "#fff", "center", 332);
+    ink(g, jyDirection(b.spec).ja + "方面", 814, 56, 45, "#fff7db", "center", 339);
+    ink(g, "for " + jyDirection(b.spec).en, 816, 112, 23, "#fff", "center", 332);
     g.fillStyle = "#0004";
     for (let y = 0; y < 156; y += 4) g.fillRect(0, y, 1000, 1);
   });

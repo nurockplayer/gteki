@@ -65,8 +65,25 @@ const adapters = new Map<string, (bundle: StationBundle) => Promise<StationAcces
   }],
 ]);
 
-/** Official access pages, verified 2026-12-15 JST. Advice paraphrases them; it names no number or direction they do not. */
-const OFFICIAL = new Map<string, { source: string; advice: AtlasText }>([
+/**
+ * Official access pages, verified 2026-12-15 JST unless a row says otherwise. Advice paraphrases them; it names no
+ * number or direction they do not. `toeiLine` rows get TOEI_LINE only while an approach is drawn: the Shinjuku
+ * approaches start at an unnumbered Toei exit of the station data, never at a gate or exit the page names.
+ */
+type Official = { source: string; advice: AtlasText; toeiLine?: true };
+const TOEI_LINE: AtlasText = {
+  ja: "点線は都営線の出口からの参考経路です。起点は公式案内の指定ではありません。",
+  en: "The dashed line is illustrative. Its starting point at a Toei exit was chosen for this preview.",
+};
+const LUMINE_SHINJUKU: Official = { source: "https://www.lumine.ne.jp/shinjuku/access/index.html", toeiLine: true, advice: {
+  ja: "公式案内（ルミネ新宿1・2共通）：JR・小田急線・京王線の南口、京王線ルミネ口（直結）、京王新線・都営新宿線・大江戸線の京王新線口から。",
+  en: "Official access (shared LUMINE Shinjuku 1/2 guide): the JR, Odakyu or Keio South Exit; the Keio Line LUMINE Exit (direct); or the Keio New Line Exit from the Keio New Line and Toei Shinjuku and Oedo lines.",
+} };
+const ISETAN_SHINJUKU: Official = { source: "https://www.mistore.jp/store/shinjuku/access.html", advice: {
+  ja: "公式案内（伊勢丹新宿店への案内で、特定の入口ではありません）：新宿三丁目駅の丸ノ内線伊勢丹方面改札、または副都心線新宿三丁目交差点改札から。",
+  en: "Official access (to the Isetan Shinjuku store, not a specific door): at Shinjuku-sanchome, the Marunouchi Line Isetan-side gate or the Fukutoshin Line Shinjuku-sanchome Crossing gate.",
+} };
+const OFFICIAL = new Map<string, Official>([
   ["tobu-ikebukuro", { source: "https://www.tobu-dept.jp/sp/ikebukuro/access/", advice: {
     ja: "公式案内：池袋駅西口に直結。JR中央1・2改札、東武東上線中央1・2改札から。18番出口からの点線はプレビュー用の作図で、公式の経路ではありません。",
     en: "Official access: directly linked to Ikebukuro Station's West Exit, from the JR Central 1/2 gates or the Tobu Tojo Line Central 1/2 gates. The dashed line from Exit 18 is a preview drawing, not an official route.",
@@ -75,9 +92,31 @@ const OFFICIAL = new Map<string, { source: string; advice: AtlasText }>([
     ja: "公式案内：JR新宿駅の新南改札・ミライナタワー改札から。副都心線新宿三丁目駅からは地下1階の地下鉄入口へ（この地図には入口がありません）。",
     en: "Official access: from the JR Shinjuku New South or Miraina Tower gates. From Shinjuku-sanchome (Fukutoshin Line), use the B1 subway entrance (not on this map).",
   } }],
-  ["keio-shinjuku", { source: "https://www.keionet.com/info/shinjuku/access/", advice: {
-    ja: "公式案内：京王線は「京王百貨店口」、都営線は「JR新宿駅寄り出口」から。",
-    en: "Official access: from the Keio Department Store gate on the Keio Line, or the exit toward JR Shinjuku Station on the Toei lines.",
+  // Re-checked 2026-12-17 JST: the page also lists JR 中央西口（京王口） and Odakyu 地下西口改札.
+  ["keio-shinjuku", { source: "https://www.keionet.com/info/shinjuku/access/", toeiLine: true, advice: {
+    ja: "公式案内：京王線は「京王百貨店口」、都営線は「JR新宿駅寄り出口」から。JR中央西口（京王口）、小田急線地下西口改札からも。",
+    en: "Official access: from the Keio Department Store gate on the Keio Line, or the exit toward JR Shinjuku Station on the Toei lines. Also from JR's Central West Exit (Keio Exit) or the Odakyu Underground West Gate.",
+  } }],
+  // Checked 2026-12-17 JST. One joint page for both buildings, so both carry it word for word.
+  ["lumine-1-shinjuku", LUMINE_SHINJUKU],
+  ["lumine-2-shinjuku", LUMINE_SHINJUKU],
+  // Checked 2026-12-17 JST.
+  ["newoman-shinjuku", { source: "https://www.newoman.jp/shinjuku/access/", toeiLine: true, advice: {
+    ja: "公式案内：JRミライナタワー改札・甲州街道改札・新南改札から。",
+    en: "Official access: from the JR Miraina Tower, Koshu-kaido or New South gates.",
+  } }],
+  // Checked 2026-12-17 JST. Store-wide directions for both buildings; the time-limited front gate is left out.
+  ["isetan-shinjuku-main", ISETAN_SHINJUKU],
+  ["isetan-shinjuku-mens", ISETAN_SHINJUKU],
+  // Checked 2026-12-17 JST: the accessibility guide names the B1 entrance on the Metro Promenade. Arrival only.
+  ["shinjuku-marui-main", { source: "https://www.0101.co.jp/003/access/", toeiLine: true, advice: {
+    ja: "公式案内：新宿三丁目駅からはメトロプロムナードの地下1階入口へ（この地図には入口がありません）。",
+    en: "Official access: from Shinjuku-sanchome, the B1 entrance on the Metro Promenade (not on this map).",
+  } }],
+  // Checked 2026-12-17 JST: the lift access guide's own route. Not a nearest-exit claim.
+  ["shinjuku-marui-annex", { source: "https://www.0101.co.jp/005/access/", toeiLine: true, advice: {
+    ja: "公式案内（エレベーター利用の経路）：新宿三丁目駅（丸ノ内線・副都心線）B4出口から地上へ出て、新宿三丁目交差点を渡り新宿通りのアネックスへ。",
+    en: "Official access (its lift-user route): from Shinjuku-sanchome (Marunouchi/Fukutoshin lines), Exit B4 to the street, then cross at the Shinjuku-sanchome intersection to the annex on Shinjuku-dori.",
   } }],
   ["seibu-ikebukuro", { source: "https://www.sogo-seibu.jp/ikebukuro/access/", advice: {
     ja: "公式案内：本館は駅の東側。JR南改札、または西武線の地下1階改札から。",
@@ -151,7 +190,8 @@ export function storeAccess(layout: AccessLayout, preview: StationBundle, bundle
   const found = approach(layout, preview, bundle, store);
   // The approach ends at doors[0]; a store has at most one approach door.
   if (found && found.door > 0) doors.unshift(...doors.splice(found.door, 1));
-  return { doors, ...(official ?? {}), ...(found ? { approach: found.points } : {}) };
+  const advice = official && (official.toeiLine && found ? { ja: official.advice.ja + TOEI_LINE.ja, en: `${official.advice.en} ${TOEI_LINE.en}` } : official.advice);
+  return { doors, ...(official ? { source: official.source, advice: advice! } : {}), ...(found ? { approach: found.points } : {}) };
 }
 
 function door(layout: AccessLayout, storeId: string, e: PlanEntrance): StoreDoor {

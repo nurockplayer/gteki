@@ -312,7 +312,7 @@ function vault(b: Kit) {
           g.fillStyle = "#91c855";
           g.fillRect(0, 0, 217, 147);
           ink(g, "↑  JR", 104, 68, 74, "#0b1f18", "center");
-          ink(g, b.day ? "中央1改札" : "西口改札", 284, 70, 71, "white");
+          ink(g, b.day ? "中央1改札" : "西改札", 284, 70, 71, "white");
           ink(g, b.day ? "Central Gate 1" : "West Gate", 970, 70, 41, "#ffde94", "right", 319);
         }
       },

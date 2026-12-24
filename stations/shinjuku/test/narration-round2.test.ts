@@ -17,7 +17,7 @@ describe("round-two route narration", () => {
     // Counts rose when bends > 60° at degree-2 nodes became spoken turns (narration-bends.test.ts).
     ["platform to exit 1", "poi:platform:oedo", "poi:exit:1", 17],
     ["platform to exit 2", "poi:platform:oedo", "poi:exit:2", 22],
-    ["exit 1 to exit 3", "poi:exit:1", "poi:exit:3", 33],
+    ["exit 1 to exit 2", "poi:exit:1", "poi:exit:2", 15],
   ] as const)("keeps the consolidated instruction count stable for %s", (_label, from, to, count) => {
     const maneuvers = narrate(bundle, route(from, to));
     expect(maneuvers).toHaveLength(count);
@@ -25,7 +25,7 @@ describe("round-two route narration", () => {
   });
 
   it("represents every graph floor change in the grouped narration", () => {
-    for (const [from, to] of [["poi:platform:oedo", "poi:exit:1"], ["poi:platform:oedo", "poi:exit:2"], ["poi:exit:1", "poi:exit:3"]] as const) {
+    for (const [from, to] of [["poi:platform:oedo", "poi:exit:1"], ["poi:platform:oedo", "poi:exit:2"], ["poi:exit:1", "poi:exit:2"]] as const) {
       const result = route(from, to);
       const narrated = narrate(bundle, result).flatMap((m) => m.floorChanges ?? []);
       const expected = result.steps.filter((s) => s.fromFloorId !== s.toFloorId).map((s) => ({ from: s.fromFloorId, to: s.toFloorId }));

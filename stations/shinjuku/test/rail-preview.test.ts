@@ -1,17 +1,34 @@
-import { createRouter, DEFAULT_PROFILE } from "@gteki/navigation";
+import { createRouter, DEFAULT_PROFILE, routeBetween } from "@gteki/navigation";
 import { expect, it } from "vitest";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import { previewBundle } from "../gteki/scene.ts";
 
-it("connects the next-only Yamanote platform to the north B1 concourse through a fare gate", async () => {
+const rail = (id: string) => id.startsWith("rail:");
+
+it("closes the sourceless JR and Odakyu preview attachments as unverified (#2255 A5–A7, A9)", async () => {
   const { bundle } = loadShinjukuBundle();
-  const north = "n:9ff85d09ae4e40469ec227099d95c775";
-  const platform = "rail:jr-yamanote:14";
-  expect(createRouter(bundle).route([north], [platform], DEFAULT_PROFILE)).toMatchObject({ ok: false, reason: "unknown_goal" });
-  const router = createRouter(await previewBundle(bundle));
-  expect(router.route([north], [platform], DEFAULT_PROFILE)).toMatchObject({
-    ok: true,
-    steps: expect.arrayContaining([expect.objectContaining({ mode: "gate" })]),
-  });
-  expect(router.route([north], [platform], { ...DEFAULT_PROFILE, fare: "unpaid_only" })).toMatchObject({ ok: false, reason: "no_path" });
+  const preview = await previewBundle(bundle);
+  const exits = [1, 2, 3, 4, 5, 6].map(n => preview.pois.find(p => p.id === `poi:exit:${n}`)!);
+  const oedo = preview.pois.find(p => p.id === "poi:platform:oedo")!;
+  const platforms = preview.nodes.filter(n => rail(n.id) && n.kind === "platform").map(n => n.id);
+  expect(platforms).toEqual(["rail:jr-yamanote:14", ...[2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `rail:odakyu:p${n}`)]);
+
+  // Attach walks to the nearest E27 node, long gate edges, transfer gates and preview connectors have no public source.
+  const laneEdges = preview.edges.filter(e => rail(e.from) || rail(e.to));
+  expect(laneEdges.length).toBeGreaterThan(0);
+  expect(laneEdges.filter(e => e.verification === "verified").map(e => e.id)).toEqual([]);
+
+  // Their gates and platforms stay search-only, as on the default page.
+  const lanePois = preview.pois.filter(p => p.id.startsWith("rail:") || ["poi:jreast-platform:14", "poi:jreast-gate:10",
+    "poi:odakyu-gate:1", "poi:odakyu-gate:2", "poi:odakyu-gate:3", "poi:jreast-odakyu-transfer:1", "poi:jreast-odakyu-transfer:2"].includes(p.id));
+  expect(lanePois.length).toBe(16);
+  expect(lanePois.filter(p => p.connectorNodeIds.some(rail)).map(p => p.id)).toEqual([]);
+
+  const router = createRouter(preview);
+  for (const exit of exits) {
+    expect(router.route(exit.connectorNodeIds, platforms, DEFAULT_PROFILE), exit.id).toMatchObject({ ok: false, reason: "no_path" });
+    for (const poi of lanePois) expect(routeBetween(router, { kind: "poi", poi: exit }, poi, DEFAULT_PROFILE).ok, `${exit.id} → ${poi.id}`).toBe(false);
+    // Verifiable walking is kept: every E27 exit still reaches the Oedo platform.
+    expect(routeBetween(router, { kind: "poi", poi: exit }, oedo, DEFAULT_PROFILE).ok, `${exit.id} → Oedo`).toBe(true);
+  }
 });

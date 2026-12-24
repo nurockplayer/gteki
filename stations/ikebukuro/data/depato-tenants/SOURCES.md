@@ -4,14 +4,16 @@
 
 Each `*-slot-order.tsv` in [depato-slot-order](../depato-slot-order/) covers one floor, with one row per directory listing in its original directory order. The columns are `name_ja` (unchanged directory name), `run` (a local label for a row along an aisle), `ordinal` (one-based order along that run away from the station-side entrance), `side` (`left` or `right` from that direction of travel), `gap_reason` (blank for ordered rows), `source_url` (official floor guide), and `retrieved_jst` (date of the guide check). `GAP` in `run` leaves `ordinal` and `side` empty and retains illustrative placement. Opposite-side runs have independent ordinals.
 
-| Store floor | Ordered | GAPs | Guide checked 2026-12-11 JST |
+| Store floor | Ordered | GAPs | Official guide (2026-12-11 JST unless noted) |
 | --- | ---: | --- | --- |
 | Seibu Ikebukuro B1F | 102 of 107 | 5. Four frontages are ambiguous and 崎陽軒 shares the BENTO station block. | [Official floor guide](https://www.sogo-seibu.jp/ikebukuro/floor-guide?floor=B1) |
-| Tobu Ikebukuro 1F | 0 of 37 | 37. The map image request timed out. The directory identifies zones without individual aisle positions. | [Official floor map](https://www.tobu-dept.jp/ikebukuro/floormap/detail/1F) |
+| Tobu Ikebukuro 1F | 0 of 37 | 37. Districts verified on 2026-12-17 JST. Door-relative side and order are unresolved. | [Official floor map](https://www.tobu-dept.jp/ikebukuro/floormap/detail/1F) |
 | Esola Ikebukuro B1 | 7 of 7 | 0 | [Official floor guide](https://www.metropro-sc.jp/esola-ikebukuro/shop/floor.jsp?fid=b1), [station access](https://www.metropro-sc.jp/esola-ikebukuro/shop/page.jsp?id=2) |
 | Ikebukuro PARCO main B1F | 0 of 16 | 16. The main-building B1F guide returned HTTP 503. The shared directory's P’PARCO B1F listing is outside this floor. | [Official main-building floor guide](https://ikebukuro.parco.jp/floor/detail/?f=b1f&ft=type1) |
 
 Seibu uses the Club On Gate (South Exit) as the station-side entrance. The sweets runs start from the gate approach into the sweets area. East and west in their names refer to the right and left branches on the guide. Esola starts at the B1 entrance from the Yurakucho Line south passage.
+
+Tobu 1F was rechecked on 2026-12-17 JST against the [official floor guide](https://www.tobu-dept.jp/ikebukuro/floormap/detail/1F) and its [2026-05-13 JST diagram](https://www.tobu-dept.jp/files/floormap/3/260513_1F.jpg). The numbered districts place the accessories and general goods in a different block from the 9–11 boutiques. Some jewellery labels share a numbered position. The guide shows several entrances, with no verified tie between one of them and the preview doorway. The directory zones can group listings, but the guide cannot establish a common walking direction and side from that doorway. All 37 therefore remain GAP for aisle order. The diagram is a historical reference and is not distributed.
 
 ## Tobu Ikebukuro (`tobu-ikebukuro`)
 

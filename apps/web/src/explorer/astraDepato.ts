@@ -18,6 +18,8 @@ import * as THREE from "three";
 import { astraNoiseGLSL } from "./astraSkin.ts";
 import { ink, poster } from "../../../../stations/shared/yamanote/graphics.ts";
 import { FIXTURE_PITCH, LAMP_LENGTH, ROW_PITCH, ceilingIndex, luminaireGrid, luminaires, rallyFinish } from "./astraKit.ts";
+import { jewelShowcases, showcaseGLSL } from "./astraShowcase.ts";
+import { footwearIslands, footwearMesh } from "./astraFootwear.ts";
 
 /** What interior.ts publishes on `root.userData.astraDepato`. */
 interface DepatoPlan {
@@ -153,19 +155,23 @@ function swap(mesh: THREE.Mesh, material: THREE.Material, extra?: () => void): D
 function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: DepatoPlan, look: StoreLook,
   highQuality: boolean): Dressed | null {
   const kind = mesh.name.slice("retail-".length, mesh.name.lastIndexOf("-"));
+  const market = store.name === "depato-interior:seibu-ikebukuro" && level.level === "B1";
   switch (kind) {
     case "shell": {
       const geometry = mesh.geometry;
       const count = geometry.attributes.position!.count;
       geometry.setAttribute("astraFloor", new THREE.BufferAttribute(new Float32Array(count).fill(level.y), 1));
-      return swap(mesh, look.shell, () => geometry.deleteAttribute("astraFloor"));
+      const material = market ? shellMaterial(look.lampGLSL, true) : look.shell;
+      const d = swap(mesh, material, () => geometry.deleteAttribute("astraFloor"));
+      if (market) d.release = () => material.dispose();
+      return d;
     }
     case "floor": {
       // Honed stone on every tier: the rally kit's blurred mirror printed blotchy streaks on this tile. The floor's
       // own contact occlusion (walls and counters standing on it) grounds the fixtures at no draw cost.
       const shade = floorShade(mesh, store, level, highQuality);
       if (!shade) return swap(mesh, look.floor);
-      const material = floorMaterial(look.lampGLSL, shade);
+      const material = floorMaterial(look.lampGLSL, shade, market ? plan.aisleX : undefined);
       const d = swap(mesh, material);
       return { mesh, undo: d.undo, release: () => { material.dispose(); shade.texture.dispose(); } };
     }
@@ -199,7 +205,7 @@ function dressMesh(mesh: THREE.Mesh, store: THREE.Object3D, level: Level, plan: 
     }
     case "display": {
       if (!(mesh instanceof THREE.InstancedMesh)) return null;
-      const d = dressDisplay(mesh, store, level, look, highQuality);
+      const d = dressDisplay(mesh, store, level, look, highQuality, market);
       const posters = wallPosters(mesh, store, level, look);
       if (!posters) return d;
       mesh.parent!.add(posters);
@@ -608,7 +614,7 @@ function buriedSeats(mesh: THREE.InstancedMesh, level: Level) {
  * Counters and fascias: the old instances recoloured to lacquer, champagne metal, cream and the finish codes the
  * counter shader draws as joinery, plus a slim soft lit line under each fascia, in one replacement draw.
  */
-function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: Level, look: StoreLook, highQuality: boolean): Dressed {
+function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: Level, look: StoreLook, highQuality: boolean, market: boolean): Dressed {
   // Fascia boards take their sign's paint: the sign faces (six vertices each, in listing order) sit just off the board.
   const plates: Array<[THREE.Vector3, number]> = [];
   const signs = store.getObjectByName(`retail-tenant-signs-${level.level}`) as THREE.Mesh | undefined;
@@ -656,8 +662,12 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
     menuFrames.push(new THREE.Vector3().setFromMatrixPosition(m));
   }
   const buried = buriedSeats(mesh, level);
+  // Jewel and watch cases (astraShowcase.ts): their stock frame and boxes give way to velvet, gold and stones.
+  const showcases = jewelShowcases(mesh, store, level, highQuality);
+  // Women's shoe islands (astraFootwear.ts): their nine stock boxes give way to sculpted shoes in one extra draw.
+  const footwear = footwearIslands(mesh, store, level, highQuality);
   for (let i = 0; i < mesh.count; i++) {
-    if (buried.has(i)) continue;
+    if (buried.has(i) || showcases.skip.has(i) || footwear.skip.has(i)) continue;
     mesh.getMatrixAt(i, m);
     mesh.getColorAt(i, c);
     m.decompose(p, q, s);
@@ -710,6 +720,15 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
         }
         menuBoard(p, s, out, alongX, fasciaColor(level, listing), highQuality, add);
       }
+    }
+    // The B1 cases have a broad canopy, not the narrow signs on the cosmetics floors.
+    // Keep the original strip under the canopy and let the lettering sit on a darker valance.
+    if (market) {
+      if (level0 > 1.6 && Math.abs(s.y - .29) < .001 && Math.abs(s.x - .98) < .001)
+        color = counterBody(fasciaColor(level, listingNear(p, 1)));
+      else if (near(c, "#ffda9d")) color = walnut;
+      else if (near(c, "#fff2c2")) color = new THREE.Color(0xc4a273);
+      else if (near(c, "#ffdf9a") || near(c, "#fff5d4") || near(c, "#ead8ba") || near(c, "#d6bd9b")) color = champagne;
     }
     matrices.push(m.clone());
     colors.push(color);
@@ -783,21 +802,28 @@ function dressDisplay(mesh: THREE.InstancedMesh, store: THREE.Object3D, level: L
       }
     }
   }
+  for (const [matrix, color] of showcases.pieces) { matrices.push(matrix); colors.push(color); }
   if (WALL_BAY_FLOORS.has(`${store.name.slice("depato-interior:".length)}:${level.level}`)) {
     wallBays(mesh, store, level, highQuality, add);
   }
-  const twin = new THREE.InstancedMesh(mesh.geometry, look.display, matrices.length);
+  const twin = new THREE.InstancedMesh(mesh.geometry, market ? counterMaterial(false, true) : look.display, matrices.length);
   matrices.forEach((matrix, i) => { twin.setMatrixAt(i, matrix); twin.setColorAt(i, colors[i]!); });
   twin.name = `astra-depato-display-${level.level}`;
   twin.computeBoundingSphere();
   twin.userData.astraDepato = true;
   mesh.parent!.add(twin);
+  const shoes = footwear.shoes.length ? footwearMesh(footwear.shoes, `astra-depato-footwear-${level.level}`) : null;
+  if (shoes) mesh.parent!.add(shoes);
   mesh.visible = false;
   return {
     mesh,
-    undo: () => { twin.removeFromParent(); mesh.visible = true; },
-    // The geometry is the builder's; only the twin's own instance buffers are released.
-    release: () => { twin.removeFromParent(); twin.dispose(); },
+    undo: () => { twin.removeFromParent(); shoes?.removeFromParent(); mesh.visible = true; },
+    // The geometry is the builder's; only the twin's own instance buffers are released. The shoes are all ours.
+    release: () => {
+      twin.removeFromParent(); twin.dispose();
+      if (market) twin.material.dispose();
+      if (shoes) { shoes.removeFromParent(); shoes.geometry.dispose(); (shoes.material as THREE.Material).dispose(); shoes.dispose(); }
+    },
   };
 }
 
@@ -1327,7 +1353,7 @@ function directoryBacks(plan: DepatoPlan, level: Level, look: StoreLook): THREE.
 }
 
 /** Soffit and walls of one floor shell, told apart by the face normal; `astraFloor` is the floor's height. */
-function shellMaterial(lampGLSL: string) {
+function shellMaterial(lampGLSL: string, market = false) {
   return new THREE.ShaderMaterial({
     name: "astra-depato-shell",
     side: THREE.DoubleSide,
@@ -1364,6 +1390,17 @@ function shellMaterial(lampGLSL: string) {
         reveal *= 1.-smoothstep(.01, .04, wl);
         vec3 plaster = vec3(.47,.45,.41)*(.96+.05*noise(p*.9)+.02*noise(p*7.));
         vec3 soffit = plaster*(.5+.55*exp(-r*r*.35))*(1.-.6*reveal);
+        ${market ? /* glsl */ `
+        // Oak acoustic battens across the recessed side bays, with a narrow cove at each edge.
+        float channel = smoothstep(.55-wr,.59+wr,r)*(1.-smoothstep(1.57-wr,1.61+wr,r));
+        float flute = .5+.5*cos(along*39.26991);
+        float slat = mix(.67,smoothstep(.07,.35,flute),1.-smoothstep(.035,.10,wl));
+        float cut = 1.-smoothstep(.012,.02+wl,dl);
+        vec3 timber = mix(vec3(.068,.043,.026), vec3(.39,.255,.146), slat*(1.-.58*cut));
+        float rim = min(abs(r-.55),abs(r-1.61));
+        soffit = mix(soffit,timber*(.87+.16*noise(p*3.)),channel);
+        soffit += vec3(1.,.75,.43)*(.34*exp(-rim*11.)+.78*(1.-smoothstep(.01,.018+wr,rim))*(1.-smoothstep(.02,.12,wr)));
+        ` : ""}
         // Walls: satin ivory plaster on a slim dark bronze skirting with a champagne lip, and a shadow-gap reveal at 2.4 m.
         float h = rise, aa = max(fwidth(h), .003);
         vec3 wall = vec3(.66,.63,.57)*(.95+.06*noise(vec2(p.x+p.y, h)*6.));
@@ -1502,7 +1539,7 @@ function floorShade(floor: THREE.Mesh, store: THREE.Object3D, level: Level, high
  * read as giant tiles), faint veining, soft pools under the luminaires with a satin sheen, and, with a shade,
  * contact occlusion along walls and at the foot of every counter.
  */
-function floorMaterial(lampGLSL: string, shade?: FloorShade) {
+function floorMaterial(lampGLSL: string, shade?: FloorShade, aisle?: number) {
   return new THREE.ShaderMaterial({
     name: "astra-depato-floor",
     side: THREE.DoubleSide,
@@ -1552,6 +1589,20 @@ function floorMaterial(lampGLSL: string, shade?: FloorShade) {
         // Satin: a soft lamp sheen at grazing angles, held back where the floor is occluded.
         float fres = pow(1.-abs(V.y), 4.);
         stone += vec3(1.,.9,.74)*pool*(.015+.12*fres)*(1.-occ);
+        ${aisle !== undefined ? /* glsl */ `
+        // The bronze border belongs to the shop floor, stopping short of the gallery threshold.
+        float axis = abs(p.x-${aisle.toFixed(4)}), aa = max(fwidth(p.x),.0015);
+        float border = abs(axis-1.47);
+        float run = smoothstep(111.,111.+aa,p.y)*(1.-smoothstep(161.,161.+aa,p.y));
+        float band = 1.-smoothstep(.067-aa,.067+aa,border);
+        float brass = (1.-smoothstep(.006,.006+aa,abs(border-.054)))*(1.-smoothstep(.02,.12,aa));
+        stone *= 1.+.21*run*(1.-smoothstep(1.45-aa,1.45+aa,axis));
+        stone = mix(stone, mix(vec3(.105,.072,.052),vec3(.78,.52,.25),brass)*(.69+pool*.56)*(1.-occ),band*run);
+        // Project the long ceiling lamps onto the polished tiles using the reflected view ray.
+        vec2 hit = p - V.xz*3.1/max(.15,abs(V.y));
+        float refl = rowDist(hit);
+        stone += vec3(.19,.152,.106)*exp(-refl*refl*11.)*(.35+.65*fres)*(1.-occ)*(1.-smoothstep(.03,.2,px));
+        ` : ""}
         stone = mix(stone, vec3(1.,.985,.95)*.26, smoothstep(5.,48.,dist)*.33);
         gl_FragColor = vec4(stone, 1.);
         #include <colorspace_fragment>
@@ -1563,7 +1614,7 @@ function floorMaterial(lampGLSL: string, shade?: FloorShade) {
  * The rally's indoor finish (kit.ts finishMaterial, as astraKit rallyFinish) for instanced counters and goods,
  * keeping the instance colours; an instance colour above 1 is a lamp and draws at that colour.
  */
-function counterMaterial(vertexColors: boolean) {
+function counterMaterial(vertexColors: boolean, market = false) {
   const finish = rallyFinish("paint", 0xffffff, { vertexColors, name: vertexColors ? "astra-depato-flights" : "astra-depato-display" });
   const ivory = new THREE.Color(IVORY), mirror = new THREE.Color(MIRROR);
   const code = (hex: number) => `distance(col, ${lin(hex)}) < .004`;
@@ -1667,6 +1718,17 @@ function counterMaterial(vertexColors: boolean) {
           c = mix(c, metalC, smoothstep(.075-ab, .075+ab, rise)*(1.-smoothstep(.084-ab, .084+ab, rise)));
           c = mix(c, vec3(.028,.022,.018), reveal);
           c = mix(c, vec3(1.,.87,.68)*.92, line*.8);
+          ${market ? /* glsl */ `
+          // Reeded lacquer panels bounded by satin brass on the ends and the long face.
+          float u = mix(crossv*deep, across*wide, face);
+          float au = max(fwidth(u),.001);
+          float lip = min(mix(deep,wide,face)*.5-abs(u),min(rise-.09,below-.06));
+          float fade = 1.-smoothstep(.009,.035,au);
+          float flute = cos(104.72*u);
+          c *= 1.-.27*smoothstep(.018,.04,lip)*fade*smoothstep(.15,.94,flute);
+          c += vec3(.06,.035,.016)*fade*smoothstep(.65,1.,sin(104.72*u))*step(.03,lip);
+          c = mix(c,metalC,(1.-smoothstep(.004,.004+max(au,ab),abs(lip-.018)))*fade);
+          ` : ""}
         }
         // Stock goods blocks (the phone's gift-paper blocks and powder beauty packs, by exact instance colour and a
         // 9-24 cm height): a lid seam, crossed narrow ribbon, folded paper or an inset patch (no text), a top glint
@@ -1718,6 +1780,7 @@ function counterMaterial(vertexColors: boolean) {
             c = gc;
           }
         }
+        ${showcaseGLSL(code)}
         if (lamp) c = albedo;
         if (mirror) {
           // Pale glass: the lit store above it reflected lighter at the top, two diagonal sheens that slide as the

@@ -125,7 +125,7 @@ test("compact guide and arrival @phone", async ({ page }, info) => {
   await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
   await installBootFrameProbe(page);
   await page.addInitScript(PROBE_SCRIPT);
-  await page.goto("/?next=1");
+  await page.goto("/?station=shinjuku&next=1&lang=en");
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000 });
   await waitBootLift(page, info);
   await settleFrames(page, "cold open");

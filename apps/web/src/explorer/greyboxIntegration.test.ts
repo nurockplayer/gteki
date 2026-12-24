@@ -374,6 +374,13 @@ describe("greybox station integration", () => {
     state.pos.set(5, 0, 17);
     state.updateGreyboxLegend();
     expect(notify).toHaveBeenLastCalledWith(false);
+    state.mode = "guide";
+    state.routeGroup.userData.symbolicHeights = true;
+    state.updateGreyboxLegend();
+    expect(notify).toHaveBeenLastCalledWith(true);
+    state.routeGroup.userData = {};
+    state.updateGreyboxLegend();
+    expect(notify).toHaveBeenLastCalledWith(false);
     state.mode = "overview";
     state.updateGreyboxLegend();
     expect(notify).toHaveBeenLastCalledWith(true);

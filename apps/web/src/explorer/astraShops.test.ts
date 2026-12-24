@@ -75,6 +75,28 @@ function scene() {
 const added = (o: THREE.Object3D) => o.children.filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh);
 
 describe("dressShops", () => {
+  it("keeps separate shopfronts when a PLATEAU room reuses its opening id", () => {
+    const { root, group } = scene();
+    const shared = data.openings.map(o => ({ ...o, opening_id: "room1_Door" }));
+    const shops = data.shops.map(s => s.id === "d" ? { ...s, shutter: { plate: "04", wall: "#d9d4c6" } } : s);
+    dressShops(root, { ...data, openings: shared, shops });
+    expect(root.userData.astraShops).toMatchObject({ rows: 3, signs: 3, counters: 3, reveals: 2 });
+    const m = new THREE.Matrix4();
+    for (const mesh of added(group)) for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m);
+      // No dressing over the shutter at x=20, nor floating between the three shops.
+      const x = m.elements[12];
+      expect(Math.abs(x) <= 1.1 || Math.abs(x - 6) <= 2.5 || Math.abs(x - 12) <= 1.1).toBe(true);
+    }
+  });
+
+  it("does not span a shop cut away for a department store with a floating case or sign", () => {
+    const { root, group } = scene();
+    group.userData.cutShopBays = new Set([group.userData.shopBays[2]]);
+    dressShops(root, data);
+    expect(root.userData.astraShops).toMatchObject({ rows: 3, signs: 3, counters: 1, reveals: 0 });
+  });
+
   it("dresses every matched shop row and strip fascia, and leaves other meshes alone", () => {
     const { root, group, interiors, gated, wall } = scene();
     const wallMaterial = wall.material;

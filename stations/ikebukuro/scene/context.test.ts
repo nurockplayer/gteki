@@ -414,14 +414,15 @@ describe("context camera blockers (buildings only, camera only)", () => {
   const compass = (deg: number, y = 0) => new THREE.Vector3(Math.cos((deg * Math.PI) / 180), y, Math.sin((deg * Math.PI) / 180));
 
   it("one placeholder per street node exists at resolve: the explorer reads cameraBlockers once, then builds its targets and ray trees from it", () => {
-    expect(streetNodes.length).toBe(20);
+    expect(streetNodes).toHaveLength(22);
+    expect(streetNodes.map(n => n.id)).toEqual(expect.arrayContaining(["x20a", "x25", "x26"]));
     expect(streetY).toBe(32.5);
     const blockers = createContextBlockers(THREE, centers);
-    expect(blockers.meshes).toHaveLength(20);
+    expect(blockers.meshes).toHaveLength(streetNodes.length);
     expect(blockers.triangles()).toBe(0);
     const targets = explorerTargets([], [], blockers.meshes);
     expect(targets.camera).toEqual(blockers.meshes);
-    expect(targets.blockers.size).toBe(20);
+    expect(targets.blockers.size).toBe(streetNodes.length);
     // What the explorer does at resolve must not choke on the empty placeholders, and a ray finds nothing in them.
     expect(() => prepareRayTrees(targets.camera)).not.toThrow();
     blockers.setActive(true);
@@ -481,7 +482,7 @@ describe("context camera blockers (buildings only, camera only)", () => {
         const filled = blockers.fill(gltf.scene);
         const perMesh = blockers.meshes.map(triCount);
         const max = Math.max(...perMesh);
-        console.info(`${quality}: building tris ${bldgTris}, blocker tris ${filled} (${((filled / bldgTris) * 100).toFixed(1)}%), meshes ${perMesh.filter((n) => n > 1).length}/20, per mesh max ${max} mean ${(filled / 20).toFixed(0)}`);
+        console.info(`${quality}: building tris ${bldgTris}, blocker tris ${filled} (${((filled / bldgTris) * 100).toFixed(1)}%), meshes ${perMesh.filter((n) => n > 1).length}/${streetNodes.length}, per mesh max ${max} mean ${(filled / streetNodes.length).toFixed(0)}`);
         expect(filled).toBeGreaterThan(0);
         expect(blockers.triangles()).toBe(filled);
         expect(max).toBeLessThanOrEqual(BUDGET_BLOCKERS[quality].perMesh);

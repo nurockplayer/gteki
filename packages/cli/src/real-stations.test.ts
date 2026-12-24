@@ -38,6 +38,29 @@ describe("@gteki/cli route on the real stations", { timeout: 30_000 }, () => {
     expect(out.instructions.en.some((i) => /stairs/i.test(i.text))).toBe(true);
   });
 
+  it("Ikebukuro: walks both ways between the public sides of JR Central 2 and North", () => {
+    for (const reverse of [false, true]) {
+      const pois = ["jr-central-gate-2", "jr-north-gate"];
+      const ends = ["g_jr_c2", "g_jr_n"];
+      const { status, stderr, out } = route("ikebukuro", [...(reverse ? pois.reverse() : pois), "--from-poi", "--goal-poi", "--unpaid-only"]);
+      expect(status, stderr).toBe(0);
+      const path = out.result.nodeIds!;
+      expect([path[0], path.at(-1)]).toEqual(reverse ? ends.reverse() : ends);
+      expect(path).toContain("n_jr");
+    }
+  });
+
+  it("Ikebukuro: Exit 26 to 25 ends on the measured top tread with the access warning", () => {
+    const { status, stderr, out } = route("ikebukuro", ["exit-26", "exit-25", "--from-poi", "--goal-poi", "--unpaid-only"]);
+    expect(status, stderr).toBe(0);
+    expect(out.result.nodeIds).toEqual(["x26", "ne_j", "x25"]);
+    expect(out.path.at(-1)).toMatchObject({ nodeId: "x25", renderer: [113.5, 32.323, -122.5], heightSymbolic: false });
+    expect(out.polyline.at(-1)).toMatchObject({ renderer: [113.5, 32.323, -122.5], zKnown: true });
+    for (const lang of ["ja", "en"] as const) expect(out.instructions[lang].at(-1)).toMatchObject({ kind: "arrive", modeledEnd: true });
+    expect(out.instructions.ja.at(-1)?.text).toContain("現在の通行可否と利用時間は未確認");
+    expect(out.instructions.en.at(-1)?.text).toContain("Directions end at the top step.");
+  });
+
   it("Ikebukuro: the same route by POI ids resolves connectors like the web explorer", () => {
     const byPoi = route("ikebukuro", ["jr-central-gate-2", "exit-35", "--from-poi", "--goal-poi"]);
     expect(byPoi.status, byPoi.stderr).toBe(0);
@@ -108,13 +131,12 @@ describe("@gteki/cli route on the real stations", { timeout: 30_000 }, () => {
     ["ikebukuro", ["jr-central-gate-2", "shop-ikb-echika-1129", "--from-poi", "--goal-poi"], "unknown_goal"], // search-only shop (#407)
     ["ikebukuro", ["jr-central-gate-2", "shop-ikb-metro-001", "--from-poi", "--goal-poi"], "unknown_goal"], // search-only shop (#407)
     ["ikebukuro", ["jr-central-gate-2", "tobu-central-gate-1", "--from-poi", "--goal-poi"], "unknown_goal"], // search-only POI: no verified entrance
+    ["ikebukuro", ["exit-25", "exit-24", "--from-poi", "--goal-poi"], "unknown_goal"],
     ["ikebukuro", ["jr-central-gate-2", "exit-c1", "--from-poi", "--goal-poi"], "unknown_goal"], // search-only line POI (#414)
     ["ikebukuro", ["jr-central-gate-2", "metro-f-west-east-gate", "--from-poi", "--goal-poi"], "unknown_goal"], // search-only line POI (#414)
     ["ikebukuro", ["jr-central-gate-2", "seibu-1f-gate", "--from-poi", "--goal-poi"], "unknown_goal"], // search-only line POI (#414)
-    ["ikebukuro", ["jr-central-gate-2", "jr-north-gate", "--from-poi", "--goal-poi"], "unknown_goal"], // search-only North gate (#420)
     ["ikebukuro", ["jr-central-gate-2", "tobu-north-gate", "--from-poi", "--goal-poi"], "unknown_goal"], // search-only North gate (#420)
     ["ikebukuro", ["jr-central-gate-2", "tobu-south-gate", "--from-poi", "--goal-poi"], "unknown_goal"], // search-only (OD-35)
-    ["ikebukuro", ["jr-north-gate", "jr-central-gate-2", "--from-poi", "--goal-poi"], "unknown_start"], // search-only North gate as origin (#420)
     ["ikebukuro", ["tobu-north-gate", "jr-central-gate-2", "--from-poi", "--goal-poi"], "unknown_start"], // search-only North gate as origin (#420)
     ["ikebukuro", ["jr-central-gate-2", "shop-ikb-lumine-000415", "--from-poi", "--goal-poi"], "unknown_goal"], // search-only shop (#432)
     ["ikebukuro", ["jr-central-gate-2", "shop-ikb-esola-1147", "--from-poi", "--goal-poi"], "unknown_goal"], // search-only shop (#432)

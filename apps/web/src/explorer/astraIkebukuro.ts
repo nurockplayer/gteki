@@ -9,12 +9,16 @@
 // collision, routes and POIs are untouched.
 import * as THREE from "three";
 import { astraShellMark, markAstraShell, type AstraShellBand } from "@gteki/scene-api";
-import { astraFinishFor, astraNoiseGLSL } from "./astraSkin.ts";
+import { astraFinishFor, astraNoiseGLSL, bindHallLights } from "./astraSkin.ts";
 import { Parts } from "./astraShops.ts";
 import {
   ceilingIndex, luminaireGrid, luminaires, planFadeGLSL, planFadeUniforms, rallyFinish, soffitMaterial, FIXTURE_PITCH, HOUSING_LENGTH, ROW_PITCH,
   type PlanFade,
 } from "./astraKit.ts";
+import { ORANGE_ROAD, orangeCoords, orangeCut, orangeFade, orangeRect, orangeStone, orangeWash, type StoneField } from "./astraIkebukuroOrange.ts";
+import { dressWestSpill } from "./astraIkebukuroWest.ts";
+import type { vaultCut } from "./astraIkebukuroVault.ts";
+import { capSkirt, kitColumnFeet, pierEnamel, PIER, type PierEnamel } from "./astraIkebukuroPier.ts";
 
 /** The hall runs 20° off east (central-look.ts alongX/alongY), i.e. (cos 20°, sin 20°) in renderer x/z. */
 const AXIS = new THREE.Vector2(Math.cos(Math.PI / 9), Math.sin(Math.PI / 9));
@@ -71,10 +75,12 @@ const ZONES: Array<{ rect: HallRect; floor: [number, number]; rows: THREE.Vector
 const SOUTH = new THREE.Vector2(0, 1);
 /** The deep passage from Exit 41's stair foot to Exit 39 runs 35.5° off east. */
 const DEEP = new THREE.Vector2(Math.cos((35.5 * Math.PI) / 180), Math.sin((35.5 * Math.PI) / 180));
-/** A hall dressed by slice 7: its rect, the floor heights it tints, the ceiling heights it panels, the luminaire rows. */
-export type B1Hall = { name: string; rect: HallRect; floor: [number, number]; ceiling: [number, number]; rows: THREE.Vector2 };
+/** A hall dressed by slice 7: its rect, the floor heights it tints, the ceiling heights it panels, the luminaire rows; with
+ * `stationLamps` no cased luminaire fits under its ceiling, so the station's own fixtures stay. */
+export type B1Hall = { name: string; rect: HallRect; floor: [number, number]; ceiling: [number, number]; rows: THREE.Vector2; stationLamps?: boolean };
 const hall = (name: string, axis: THREE.Vector2, along: [number, number], across: [number, number], floor: [number, number],
-  ceiling: [number, number], rows: THREE.Vector2): B1Hall => ({ name, rect: { axis, along, across }, floor, ceiling, rows });
+  ceiling: [number, number], rows: THREE.Vector2, stationLamps = false): B1Hall =>
+  ({ name, rect: { axis, along, across }, floor, ceiling, rows, stationLamps });
 /**
  * Slice 7 (2026-12-14 JST): the rest of the B1 halls and passages round the graph nodes the gap audit found outside
  * every hall above. Unlike the halls above these draw as one stone overlay and one soffit per luminaire row
@@ -109,12 +115,37 @@ export const B1_HALLS: B1Hall[] = [
   hall("deep-north", AXIS, [83, 101], [44.5, 66], [25.8, 25.92], [28, 29.4], CROSS),
   hall("deep", DEEP, [100, 205], [29, 44], [25.8, 26.12], [28, 29.4], DEEP),
   hall("deep-south", AXIS, [180, 194.5], [78, 104], [25.8, 26.12], [28, 29.4], AXIS),
+  // The North Passage's lower corridor (2026-12-22 JST): from the foot of the short stair (n_low) past the JR North gate
+  // (n_jr, g_jr_n), up its ramp from 27.58 to 27.91 m, then past n_20 to the feet of Exits 20a and 20c. Bounds are the
+  // PLATEAU walls plus FADE_M; where the floor runs on behind an access fence they stop there. It crosses over to the
+  // ISP South Hall at along 6 … 7.5.
+  hall("north-corridor", AXIS, [-66, 7.5], [-151.5, -134.5], [27.52, 27.97], [29.94, 31.25], AXIS),
+  hall("north-corridor-west", AXIS, [-112, -71.5], [-153, -141], [27.85, 27.97], [30.11, 31.25], AXIS),
+  // The stair's top landing (n_top): its slabs rise past 28.59 m, the highest floor the ISP South Hall takes.
+  hall("north-landing", AXIS, [6.5, 14], [-147, -133.5], [28.59, 28.72], [30.05, 32.91], AXIS),
+  // From the corridor (n_west) south to Central B1 (c_w). The passage leans 3.4° off CROSS, so two rects follow it. The
+  // second is barrel vaulted (across −111.8 … −83.3): the curve is no level soffit and no housing fits it, so the
+  // vaults keep the station's finish and lamps (crowns are above 31.25 m) and only their flat margins and ribs are panelled.
+  hall("north-link", AXIS, [-74.5, -63], [-152, -111.8], [27.85, 27.97], [30.11, 31.25], CROSS),
+  hall("north-link-vaults", AXIS, [-76.8, -64.3], [-114.8, -76.5], [27.85, 27.97], [30.11, 31.25], CROSS, true),
 ];
+/**
+ * The west concourse from c_w past w_c (the Tobu concourse) to w_w (the West Hall): counter strips standing in it
+ * spill warm light onto its floor and walls (astraIkebukuroWest.ts).
+ */
+export const WEST_ARCADE: HallRect[] = [TOBU_B1, B1_HALLS.find((h) => h.name === "west-hall")!.rect];
+/** The west concourse's floor: every column in WEST_ARCADE stands at 27.91 m (scene/columns.json base_z); the B1 floor band round it. */
+const WEST_FLOOR = { y: 27.91, band: [27.79, 28.03] as [number, number] };
 /**
  * The portals' painted continuation is recoloured from Central B1's west end to past Exit 36's stair foot at the
  * East concourse's far end (along ≈ 85).
  */
 const BEYOND_B1: HallRect = { axis: AXIS, along: [-100, 92], across: [-78, -40] };
+/**
+ * Where the portals take the hall palette: Central B1 to the East concourse, the Tobu concourse west of c_w toward
+ * w_c (a dressed zone, not one of B1_HALLS, whose portals otherwise sank to the station's dark), and slice 7's halls.
+ */
+export const BEYOND_RECTS: HallRect[] = [BEYOND_B1, TOBU_B1, ...B1_HALLS.map((h) => h.rect)];
 /**
  * Skirt colours for the added strips and sleeves (sRGB): unlit, so each tier takes the colour that lands on the
  * skin's band as drawn on Central B1's piers (sampled in frames: desktop under the film grade, phone tone-mapped).
@@ -297,6 +328,17 @@ export function b1HallTriangles(mesh: THREE.Mesh, surface: "floor" | "ceiling"):
  * it takes its own gain; both are measured to land on (139, 134, 128) sRGB on the same patch at c_mid.
  */
 const STONE_GAIN = { desktop: new THREE.Vector3(0.74, 0.8, 0.88), phone: new THREE.Vector3(0.92, 0.92, 0.94) };
+/**
+ * Honed slab finish (2026-12-17 JST), all ratios on the drawn floor: the skin's world-axis 0.6 m tile is undone
+ * (`undo`, 0–1) and the slabs are laid on the station's 20° grid instead (`slab` metres, joints `joint` m half-width,
+ * darkened by `jointDepth`, eased arrises `arris` m wide catching ±`lip`), with slab tone ±`tone`/2, broad
+ * slab-by-slab warmth ±`warmth`/2, soft aggregate ±`grain`/2 and a damped glancing sheen up to `sheen`, weaker by
+ * `across` when looking across the luminaire rows and gone between `fadeM` metres. `maxGain` is the 8-bit limit.
+ */
+export const STONE_FINISH = {
+  undo: 1, slab: 0.6, joint: 0.001, jointDepth: 0.3, arris: 0.003, lip: 0.05, tone: 0.04, warmth: 0.035, grain: 0.05,
+  sheen: 0.26, across: 0.4, fadeM: [28, 60] as [number, number], maxGain: 1.5,
+} as const;
 
 /** Contact occlusion at the feet of Central B1's piers: mask texel, reach from the face, seam strength (crease + broad). */
 const CONTACT = { texel: 0.125, crease: 0.3, reach: 0.75, creaseGain: 0.28, broadGain: 0.17, minTop: 1.8 } as const;
@@ -359,7 +401,14 @@ function contactMask(mesh: THREE.Mesh, hall: HallRect & { floorY: number }): Con
   return { map, axis: hall.axis, box: [hall.along[0], hall.across[0], hall.along[0] + w * texel, hall.across[0] + h * texel], floorY, feet };
 }
 
-function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform> }, gain: THREE.Vector3, contact?: ContactMask | null) {
+/**
+ * The stone overlay: a ratio on the drawn floor (multiplicative blend). `rows` is the luminaire row direction the
+ * sheen favours (null: no preferred direction, for overlays spanning halls with both). `field` replaces the slab
+ * finish (its `fn` at file scope, its `body` in main defining `joint`, `warm` and a `stoneColor` ratio).
+ */
+export function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform> }, gain: THREE.Vector3, contact?: ContactMask | null,
+  rows: THREE.Vector2 | null = AXIS, field?: StoneField | null, pierSheen = false) {
+  const F = STONE_FINISH, f = (v: number) => v.toFixed(6);
   const contactUniforms: Record<string, THREE.IUniform> = contact ? {
     contactMap: { value: contact.map }, contactAxis: { value: contact.axis.clone() },
     contactBox: { value: new THREE.Vector4(...contact.box) }, contactFloor: { value: contact.floorY },
@@ -378,7 +427,7 @@ function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform
       }` : "";
   return new THREE.ShaderMaterial({
     name: "astra-ikb-stone",
-    uniforms: { ...fade.uniforms, gain: { value: gain }, ...contactUniforms },
+    uniforms: { ...fade.uniforms, gain: { value: gain }, rowsAx: { value: rows ? rows.clone().normalize() : new THREE.Vector2() }, ...contactUniforms },
     vertexShader: /* glsl */ `
       varying vec3 world;
       void main(){
@@ -388,15 +437,84 @@ function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform
     fragmentShader: /* glsl */ `
       varying vec3 world;
       uniform vec3 gain;
+      uniform vec2 rowsAx;
       ${fade.glsl}
       ${astraNoiseGLSL}
       ${contactGLSL}
+      const float S = ${f(F.slab)}, J = ${f(F.joint)};
+      // The station grid: the hall axis, 20° off east (AXIS), anchored at the station origin.
+      const vec2 AX = vec2(${f(AXIS.x)}, ${f(AXIS.y)});
+      // Box-filtered share of a pixel (footprint fw metres) inside the band |x| < w: sub-pixel joints keep only their share.
+      float band(float x, float w, float fw){ return clamp((min(x+.5*fw, w)-max(x-.5*fw, -w))/fw, 0., 1.); }
+      // What the skin's pavement() draws on top of a neutral tile (its world-axis 0.6 m tile: grout, arris, per-tile
+      // tone, bay stripes), mirrored term for term from astraSkin.ts so the overlay can divide it out (no double grid).
+      float skinGrid(vec2 p){
+        vec2 gv = p/.6, tileId = floor(gv);
+        vec2 dj = (.5-abs(fract(gv)-.5))*.6;
+        vec2 aj = max(fwidth(gv)*.6, vec2(1e-4));
+        float jd = min(dj.x, dj.y), ja = dj.x < dj.y ? aj.x : aj.y;
+        float grout = (1.-smoothstep(.002-ja*.7, .002+ja*.7, jd))*clamp(.006/ja, .25, 1.);
+        float arris = smoothstep(.002, .003+ja, jd)*(1.-smoothstep(.0055, .008+ja, jd))*min(1., .004/ja);
+        float grain = mix(hash(floor(p*390.)), .5, smoothstep(.002, .014, length(fwidth(p))));
+        float tile = .29*(.905+.07*hash(tileId))*(.83+.095*cos(p.y*1.570796)+.1*cos(p.x*1.81))
+          *(1.+arris*(.08*(hash(tileId+.37)*2.-1.)-.025));
+        // Grout over tile at mid day (the overlay has no day): (.165, .165, .163)*(.9+.2*grain).
+        return tile/(.29*.94*.83)*(1.-grout+grout*.165*(.9+.2*grain)/tile);
+      }
+      ${field ? field.fn : ""}
       void main(){
         vec2 p = world.xz;
-        // Slabs vary a little in tone, like honed granite; the cloud is broad, never a pattern.
-        float cloud = noise(p*.35)*.6+noise(p*1.7)*.4;
         float fade = astraFade(p);
-        vec3 g = mix(vec3(1.), gain*(.95+.09*cloud), fade);
+        // Broad flat mottle, never a pattern.
+        float cloud = noise(p*.35)*.6+noise(p*1.7)*.4;
+        float m = mix(1., 1./max(skinGrid(p), .4), ${f(F.undo)})*(.95+.09*cloud);
+        ${field ? field.body : /* glsl */ `
+        // Slabs on the station grid; their detail goes into the mean before it can alias (a slab under ~5 px).
+        vec2 h = vec2(dot(p, AX), dot(p, vec2(-AX.y, AX.x)));
+        vec2 fw = max(fwidth(h), vec2(1e-4));
+        float far = smoothstep(S*.06, S*.22, max(fw.x, fw.y));
+        vec2 id = floor(h/S), e = .5*S-abs((fract(h/S)-.5)*S);
+        float joint = mix(max(band(e.x, J, fw.x), band(e.y, J, fw.y)), 4.*J/S, far);
+        float arris = max(band(e.x, J+${f(F.arris)}, fw.x)-band(e.x, J, fw.x), band(e.y, J+${f(F.arris)}, fw.y)-band(e.y, J, fw.y))*(1.-far);
+        m *= (1.-${f(F.jointDepth)}*joint)*(1.+arris*(${f(F.lip)}*(hash(id+.37)*2.-1.)-.01));
+        ${contact ? `// Central hall: cooler stone between warm pools, with a soft polish across each slab.
+        float polish = (1.-far)*(1.-joint);
+        m *= .94+polish*(.12*(hash(id+3.2)-.5)+.09*smoothstep(.1,.3,min(e.x,e.y)));
+        m *= 1.-.19*joint;` : ""}
+        // Slab by slab: a little tone, and warmth that drifts broadly so neighbours stay close.
+        float warm = ${f(F.warmth)}*(noise(id*.21)-.5+.4*(hash(id+7.1)-.5)*(1.-far));
+        m *= 1.+${f(F.tone)}*(hash(id)-.5)*(1.-far);
+        // Soft fine aggregate (2 cm and 9 cm), filtered out as each falls below a pixel.
+        float fa = length(fwidth(p));
+        m *= 1.+${f(F.grain)}*((noise(h*48.)-.5)*(1.-smoothstep(.004, .012, fa))+.6*(noise(h*11.)-.5)*(1.-smoothstep(.015, .045, fa)));`}
+        // Damped honed sheen: the drawn light (the station's own lamps and soffit) lifts at glancing angles, more
+        // looking along the luminaire rows, mottled, matt in the joints, gone with distance. No image, no lamp.
+        vec3 V = normalize(cameraPosition-world);
+        float d = abs(dot(V.xz/max(length(V.xz), 1e-4), rowsAx));
+        float along = 1.-${f(F.across)}*(1.-d*d)*step(.5, dot(rowsAx, rowsAx));
+        m *= 1.+${f(F.sheen)}*pow(1.-clamp(V.y, 0., 1.), 5.)*along*(.8+.4*cloud)*(1.-.7*joint)
+          *(1.-smoothstep(${f(F.fadeM[0])}, ${f(F.fadeM[1])}, distance(world, cameraPosition)));
+        vec3 g = mix(vec3(1.), min(gain*m*vec3(1.+warm, 1., 1.-warm)${field ? "*stoneColor" : ""}, vec3(${f(F.maxGain)})), fade);
+        ${contact && pierSheen ? /* glsl */ `
+        // Trace the short, blurred return of the measured pier feet in the stone. A sample
+        // below the skirt hides the enamel above it. No mirrored station draw or extra texture.
+        vec2 away = -V.xz/max(length(V.xz),.001);
+        float slope = max(V.y,0.)/max(length(V.xz),.001);
+        float rough = noise(p*82.)-.5;
+        vec2 start = world.xz+vec2(-away.y,away.x)*rough*.10;
+        vec3 tint = vec3(0.);
+        float openRay = 1.;
+        for (int i=0; i<10; i++) {
+          float stepM = (.5+float(i))*.26;
+          float h = stepM*slope+.07*rough;
+          float hit = smoothstep(.045,.22,contactAt(vec3(start.x+away.x*stepM,world.y,start.y+away.y*stepM)));
+          vec3 coat = mix(vec3(-.48,-.45,-.40),vec3(.24,.11,-.01),smoothstep(.32,.54,h));
+          coat = mix(coat,vec3(.46,.41,.33),smoothstep(.79,1.,h));
+          tint += openRay*hit*coat*(1.-smoothstep(1.2,2.6,stepM))*(1.-smoothstep(1.5,2.1,h));
+          openRay *= 1.-hit;
+        }
+        g = min(vec3(1.5),g*(1.+tint*fade*(1.-joint)*(.83+.28*rough)));
+        ` : ""}
         ${contact ? "g *= 1.-contactAt(world)*fade;" : ""}
         // Blend: floor*(rgb + alpha) = floor*g, which may lift a channel above 1 on an 8-bit target too. Alpha is
         // .5 unless a contact shadow takes g below it (an 8-bit target clamps a negative rgb).
@@ -406,7 +524,9 @@ function stoneTint(fade: { glsl: string; uniforms: Record<string, THREE.IUniform
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    // Grazing angles on Metal need more depth bias for the re-cut floor triangles. At Central 2, -4/-4 was
+    // the smallest tested bias that stopped the rectangular patches while keeping depth testing.
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     // No colour-space step: a ratio, not a colour.
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcAlphaFactor,
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
@@ -458,20 +578,42 @@ function hideOldFixtures(mesh: THREE.Mesh, hide: (centre: THREE.Vector3) => bool
 /**
  * The fake continuation the station paints behind its portals (materials.ts beyondMaterial: dark ceiling,
  * bare tubes, near-black depth) in the hall's palette instead, inside the rect: off-white panels with soft
- * cased luminaires, the grey stone, and a lit haze in the distance. Same draw, same mesh; only the colour
+ * cased luminaires, grey stone, and a softly lit opaque backdrop. Same draw, same mesh; only the colour
  * the station's shader settles on is replaced, so the collider is untouched.
  */
 const BEYOND_ASTRA = /* glsl */ `
         {
-          float lit = .55+.45*exp(-t/12.);
+          // A shallow stage behind the access fence. Intersect a parallel backing
+          // plane, so the end wall stays put as the eye moves. No doors or signs.
+          vec3 face = cross(dFdx(vWorldP),dFdy(vWorldP));
+          vec2 axis = vec2(face.z,-face.x)/max(length(face.xz),1e-10);
+          float reach = 9.6/max(abs(dot(rd.xz,vec2(-axis.y,axis.x))),.22);
+          float u = dot(vWorldP.xz+reach*rd.xz,axis);
+          float backY = (vWorldP.y-vBand.x+rd.y*reach)/H;
+          float blur = max(.015,fwidth(u));
+          float bay = abs(mod(u+2.4,4.8)-2.4);
+          float joint = gtPulse(u/.8,.012,blur/.8);
+          float pilaster = 1.-smoothstep(.33,.39+blur,bay);
+          float crown = smoothstep(.78,.81,backY);
+          float sconce = exp(-3.24*(bay-1.85)*(bay-1.85));
+          vec3 glow = vec3(1.,.76,.46);
+          vec3 back = mix(vec3(.19,.165,.144),vec3(.33,.31,.274),pilaster);
+          back *= (1.-.34*joint)*(.51+.42*clamp(backY,0.,1.)+.14*cos(u*1.309));
+          back *= .37+.63*smoothstep(.09,.11,backY);
+          back *= 1.-.44*crown;
+          back += glow*(.35*sconce+.08)*exp(-abs(backY-.76)*3.6);
+          back += glow*(.45+1.12*sconce)*(1.-pilaster)*exp(-abs(backY-.803)*95.);
+          back += vec3(.06,.11,.115)*(1.-smoothstep(.015,.021,abs(backY-.425)));
+          float lit = .56+.44*exp(-t/12.);
           vec3 aCeil = mix(vec3(.60,.588,.556), vec3(.52,.51,.48), seam*exp(-tC/5.))*lit;
           float housing = gtPulse(qL.x, lampX+.035, wL.x)*gtPulse(qL.y, lampY+.025, wL.y);
           aCeil = mix(aCeil, vec3(.46,.455,.44)*lit, housing);
-          aCeil = mix(aCeil, vec3(.86,.85,.82), lamp*(.6+.4*res));
+          aCeil = mix(aCeil, vec3(1.5,1.34,1.08), lamp*(.52+.48*res));
           vec3 aFloor = mix(vec3(.25,.24,.226), vec3(.215,.207,.195), grout*exp(-tF/5.))*lit;
-          aFloor += vec3(.75)*refl*fres*.35*(1.-smoothstep(2.,14.,tF+.5*tc));
-          vec3 aFar = vec3(.2,.197,.19)*(.8+.2*exp(-ady*22.));
-          vec3 aCol = mix(aFar*vig, down ? aFloor : aCeil, vis);
+          aFloor += glow*(.41*refl*fres+.09*sconce*exp(-abs(backY+.45)*2.6));
+          float wall = smoothstep(-.014,.014,backY)*(1.-smoothstep(.98,1.02,backY));
+          vec3 aCol = mix(down ? aFloor : aCeil, back*vig, wall);
+          aCol = mix(aCol,vec3(.205,.189,.165),.38*smoothstep(6.,24.,min(reach,t)));
           col = mix(col, aCol, astraFade(vWorldP.xz));
         }
         vec4 diffuseColor = vec4(col * diffuse, opacity);`;
@@ -587,7 +729,7 @@ function overlay(positions: number[], material: THREE.Material, name: string, re
 }
 
 /** Dress Ikebukuro Central B1 and the East concourse. Returns a disposer that restores every material and fixture and removes what it added. */
-export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera, search: string, highQuality: boolean): (() => void) | null {
+export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera, search: string, highQuality: boolean, cutVault?: typeof vaultCut): (() => void) | null {
   const byRole = new Map<string, THREE.Mesh>();
   for (const child of root.children) child.traverse((o) => {
     const role = o.userData.gteki_role as string | undefined;
@@ -600,6 +742,11 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   const owned: Array<{ dispose(): void }> = [];
   const undo: Array<() => void> = [];
   const gain = highQuality ? STONE_GAIN.desktop : STONE_GAIN.phone;
+  // Orange Road's east lane (or_s__or_n) takes its own terrazzo field: the walking surface of its measured corridor
+  // (ORANGE_ROAD, slope included), a hair past its edges so the hall stone's complementary mask meets it softly.
+  const orangeFloor = hallTriangles(floor, orangeRect(ORANGE_ROAD.pad),
+    (n, y) => n.y > 0.95 && y > ORANGE_ROAD.floor[0] && y < ORANGE_ROAD.floor[1]);
+  const cut = (fade: { glsl: string; uniforms: Record<string, THREE.IUniform> }) => (orangeFloor.length ? orangeCut(fade) : fade);
 
   // Floor: Central B1's walking surface at its datum (gate thresholds and stair landings sit within 6 cm), and
   // the East concourse's ramp, terraces and raised floor.
@@ -607,12 +754,13 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     ...hallTriangles(floor, CENTRAL_B1, (n, y) => n.y > 0.95 && Math.abs(y - floorY) < 0.06),
     ...hallTriangles(floor, EAST_B1, (n, y) => n.y > 0.95 && y > floorY - 0.15 && y < EAST_B1.floorY + 0.06),
   ];
+  let contact: ContactMask | null = null;
   if (stoneTris.length) {
     // Ground the PLATEAU piers: contact occlusion along their measured feet on Central B1's datum floor.
     const barriers = byRole.get("barriers");
-    const contact = barriers ? contactMask(barriers, CENTRAL_B1) : null;
+    contact = barriers ? contactMask(barriers, CENTRAL_B1) : null;
     if (contact) owned.push(contact.map);
-    const material = stoneTint(rectFade(rect), gain, contact);
+    const material = stoneTint(cut(rectFade(rect)), gain, contact, AXIS, null, highQuality);
     owned.push(material);
     const stone = overlay(stoneTris, material, "astra-ikb-stone", 0.9);
     if (contact) stone.userData.astraIkbContactFeet = contact.feet;
@@ -621,10 +769,10 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   }
 
   // The other halls: stone, soffit, luminaires and skirts.
-  for (const { rect: region, floor: [lowest, highest] } of ZONES) {
+  for (const { rect: region, floor: [lowest, highest], rows } of ZONES) {
     const tris = hallTriangles(floor, region, (n, y) => n.y > 0.95 && y > lowest && y < highest);
     if (!tris.length) continue;
-    const material = stoneTint(rectFade(region), gain);
+    const material = stoneTint(cut(rectFade(region)), gain, null, rows);
     owned.push(material);
     const stone = overlay(tris, material, "astra-ikb-stone", 0.9);
     root.attach(stone);
@@ -635,12 +783,27 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   const hallsFade = { glsl: unionFadeGLSL(halls), uniforms: {} };
   const hallStone = b1HallTriangles(floor, "floor").flat();
   if (hallStone.length) {
-    const material = stoneTint(hallsFade, gain);
+    // Desktop: the vaulted North Link lays its own terrazzo (astraIkebukuroVault.ts), so the stone hands over to it.
+    const material = stoneTint(cutVault ? cutVault(cut(hallsFade)) : cut(hallsFade), gain, null, null);
     owned.push(material);
     const stone = overlay(hallStone, material, "astra-ikb-stone", 0.9);
     root.attach(stone);
     added.push(stone);
   }
+  // Orange Road: the same overlay (skin undo, gain, sheen, the piers' contact) with the terrazzo field for slabs.
+  if (orangeFloor.length) {
+    const material = stoneTint(orangeFade(), gain, contact, orangeRect().axis, orangeStone(highQuality));
+    material.name = "astra-ikb-orange-stone";
+    owned.push(material);
+    const stone = overlay(orangeFloor, material, "astra-ikb-orange-stone", 0.9);
+    root.attach(stone);
+    added.push(stone);
+  }
+  // West concourse: the counter strips' warm spill and kick seam on the stone, and a graze on the wall over their
+  // fascias, each on the strip's own (approach-gated) group.
+  const west = dressWestSpill(root, floor, byRole.get("wall"), WEST_ARCADE, hallTriangles, highQuality);
+  added.push(...west.meshes);
+  owned.push(...west.materials);
 
   // Soffit: the level ceilings over the concourses, 3 mm below the old surface, in the kit's off-white panel
   // finish (a hair warm), fading into the old ceiling at the hall edge. Cased luminaires on the rally grid along
@@ -694,18 +857,35 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   ] as const) {
     const box = new THREE.Box3();
     for (const a of region.along) for (const c of region.across) box.expandByPoint(new THREE.Vector3(a * AXIS.x - c * AXIS.y, floorY, a * AXIS.y + c * AXIS.x));
-    spots.push(...luminaireGrid(box, rows, at, (x, z) =>
-      part(x, z) && [-1, 1].every((s) => inHall(region, x + rows.x * reach * s, z + rows.y * reach * s, FADE_M)), 0));
+    const run = luminaireGrid(box, rows, at, (x, z) =>
+      part(x, z) && [-1, 1].every((s) => inHall(region, x + rows.x * reach * s, z + rows.y * reach * s, FADE_M)), 0);
+    spots.push(...run);
+    // Only Central's level run shares this floor. The east ramp and cross passages do not.
+    if (at === ceilingAt) undo.push(bindHallLights([floor], run, AXIS, floorY, [FIXTURE_PITCH, ROW_PITCH]));
   }
   // Slice 7's halls, each on its own axis; where halls overlap the first one (or a hall above) hangs them.
   const dressed = [rect, ...ZONES.map((z) => z.rect)];
-  B1_HALLS.forEach(({ rect: region, rows, ceiling: [bottom, top] }, i) => {
+  B1_HALLS.forEach(({ rect: region, rows, ceiling: [bottom, top], stationLamps }, i) => {
+    if (stationLamps) return;
     const box = new THREE.Box3(), { x: ax, y: az } = region.axis;
     for (const a of region.along) for (const c of region.across) box.expandByPoint(new THREE.Vector3(a * ax - c * az, floorY, a * az + c * ax));
     spots.push(...luminaireGrid(box, rows, bridged(ceilingIndex([ceiling], bottom, top), rows), (x, z) =>
       [-1, 1].every((s) => inHall(region, x + rows.x * reach * s, z + rows.y * reach * s, FADE_M)) &&
       !dressed.some((r) => inHall(r, x, z)) && !halls.slice(0, i).some((r) => inHall(r, x, z)), 0));
   });
+  // Orange Road's ceiling: a gentle warm wash, pooled round the luminaires that hang over the corridor (none added).
+  const orangeCeiling = orangeFloor.length ? hallTriangles(ceiling, orangeRect(), (n, y) => Math.abs(n.y) > 0.992 &&
+    y > ORANGE_ROAD.floor[0] + ORANGE_ROAD.ceiling[0] && y < ORANGE_ROAD.floor[1] + ORANGE_ROAD.ceiling[1]) : [];
+  const pools = spots.map((m) => new THREE.Vector3().setFromMatrixPosition(m))
+    .filter((v) => inHall(orangeRect(ORANGE_ROAD.poolReach), v.x, v.z)).map((v) => new THREE.Vector2(...orangeCoords(v.x, v.z)));
+  if (orangeCeiling.length) {
+    for (let i = 1; i < orangeCeiling.length; i += 3) orangeCeiling[i]! -= 0.005;
+    const material = orangeWash(pools);
+    owned.push(material);
+    const wash = overlay(orangeCeiling, material, "astra-ikb-orange-wash", 0.5);
+    root.attach(wash);
+    added.push(wash);
+  }
   if (spots.length) {
     const fixtures = luminaires(spots, "astra-ikb");
     root.attach(fixtures);
@@ -714,11 +894,11 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   const fixturesMesh = byRole.get("light_fixtures");
   const restoreFixtures = fixturesMesh ? hideOldFixtures(fixturesMesh, (c) =>
     (dressed.some((r) => inHall(r, c.x, c.z)) && c.y > lowest - 0.6 && c.y < high) ||
-    B1_HALLS.some((h) => inHall(h.rect, c.x, c.z) && c.y > h.ceiling[0] - 0.6 && c.y < h.ceiling[1])) : null;
+    B1_HALLS.some((h) => !h.stationLamps && inHall(h.rect, c.x, c.z) && c.y > h.ceiling[0] - 0.6 && c.y < h.ceiling[1])) : null;
   if (restoreFixtures) undo.push(restoreFixtures);
 
   const beyond = byRole.get("portal_beyond");
-  const restoreBeyond = beyond ? astraBeyond(beyond, [BEYOND_B1, ...halls]) : null;
+  const restoreBeyond = beyond ? astraBeyond(beyond, BEYOND_RECTS) : null;
   if (restoreBeyond) undo.push(restoreBeyond);
 
   // Piers and walls: ivory on a dark skirt (rally pier skirt 0.41 m, wall skirt 0.3 m) inside the hall.
@@ -728,6 +908,7 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     if (!mesh || Array.isArray(mesh.material)) continue;
     const twin = skirted(mesh.material, skirt(height, color));
     if (!twin) continue;
+    if (role === "barriers") twin.userData.astraCentralPier = true;
     owned.push(twin);
     swapped.push([mesh, mesh.material]);
     mesh.material = twin;
@@ -756,6 +937,8 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     if (!positions.length) continue;
     // Unlit, like the skin's band: the station's light rig leaves a lit strip near black.
     const material = new THREE.MeshBasicMaterial({ color: stripColor[role], side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    // Phone: no pier enamel draw (dressWestPiers); the west piers' dado takes a nickel cap in this same draw instead.
+    if (!highQuality && role === "barriers") capSkirt(material, unionFadeGLSL(WEST_ARCADE), WEST_FLOOR.y);
     owned.push(material);
     const strip = overlay(positions, material, `astra-ikb-skirt-${role}`, 0);
     stripTris += positions.length / 9;
@@ -764,8 +947,11 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   }
 
   root.userData.astraIkebukuro = {
+    polishY: highQuality && stoneTris.length && new URLSearchParams(search).get("floor") !== "sheen" ? floorY : undefined,
     floorTris: stoneTris.length / 9, hallFloorTris: hallStone.length / 9, ceilingTris, fixtures: spots.length,
     hiddenFixtures: fixturesMesh?.userData.astraIkbHiddenFixtures ?? 0, skirts: swapped.length, stripTris,
+    orangeFloorTris: orangeFloor.length / 9, orangeCeilingTris: orangeCeiling.length / 9, orangePools: orangeCeiling.length ? pools.length : 0,
+    westSpill: west.stats,
   };
 
   return () => {
@@ -785,12 +971,52 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
  * Kit columns in the dressed halls (ikebukuro_kit_columns, built after the scene) take the same dark skirt as a
  * sleeve: one unlit open cylinder (round) or box (square) per column, 0.41 m from the floor it stands on, just
  * proud of the steel plinth, so the plinth's ribs and the body above it read as one skirt. Runs on every dresser
- * pass; meshes already dressed are skipped. Returns null when nothing changed.
+ * pass; meshes already dressed are skipped. On desktop the west concourse's bare piers also take their enamel
+ * (dressWestPiers). Returns null when nothing changed.
  */
 export function dressIkebukuroPiers(root: THREE.Object3D, highQuality: boolean): (() => void) | null {
   // The Central JR gate landmark rides on this every-pass hook: the kit's gate arrays join with the kit columns.
-  const restores = [dressPierSleeves(root, highQuality), dressIkebukuroGates(root, highQuality)].filter((f): f is () => void => !!f);
+  const restores = [dressPierSleeves(root, highQuality), dressIkebukuroGates(root, highQuality), dressWestPiers(root, highQuality)]
+    .filter((f): f is () => void => !!f);
   return restores.length ? () => { for (const f of restores.reverse()) f(); } : null;
+}
+
+/** Each root's west pier enamel once built (null: its barriers hold no pier there), so later passes only update the kit sleeves. */
+const westEnamel = new WeakMap<THREE.Object3D, PierEnamel | null>();
+/**
+ * Desktop: the bare PLATEAU piers of the west concourse (WEST_ARCADE, out of Central B1 so the JR Central gates' pier
+ * graze is untouched) in vitreous enamel, one draw (astraIkebukuroPier.ts). Built on the first pass with the barriers;
+ * every pass leaves out the piers a kit column sleeve now covers (the kit joins after load). Phone: nothing here.
+ */
+function dressWestPiers(root: THREE.Object3D, highQuality: boolean): (() => void) | null {
+  if (!highQuality) return null;
+  if (westEnamel.has(root)) {
+    const enamel = westEnamel.get(root);
+    if (enamel) root.userData.astraIkbPierEnamel.hidden = enamel.hide(kitColumnFeet(root));
+    return null;
+  }
+  const byRole = new Map<string, THREE.Mesh>();
+  root.traverse((o) => {
+    const role = o.userData.gteki_role as string | undefined;
+    if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && o.visible && role && !byRole.has(role)) byRole.set(role, o);
+  });
+  const barriers = byRole.get("barriers"), floor = byRole.get("floor"), ceiling = byRole.get("ceiling");
+  if (!barriers) return null;
+  const [low, high] = WEST_FLOOR.band;
+  const enamel = pierEnamel(barriers, (x, z) => WEST_ARCADE.some((r) => inHall(r, x, z)) && !inHall(CENTRAL_B1, x, z), WEST_FLOOR.band, {
+    floorAt: floor ? ceilingIndex([floor], low, high) : undefined,
+    ceilingAt: ceiling ? ceilingIndex([ceiling], low + PIER.minTop, high + CEILING_BAND[1]) : undefined,
+  });
+  westEnamel.set(root, enamel);
+  if (!enamel) return () => { westEnamel.delete(root); };
+  root.attach(enamel.mesh);
+  root.userData.astraIkbPierEnamel = { piers: enamel.piers.length, faceTris: enamel.faceTris, floorQuads: enamel.floorQuads, hidden: enamel.hide(kitColumnFeet(root)), draws: 1 };
+  return () => {
+    enamel.mesh.removeFromParent();
+    enamel.dispose();
+    westEnamel.delete(root);
+    delete root.userData.astraIkbPierEnamel;
+  };
 }
 
 function dressPierSleeves(root: THREE.Object3D, highQuality: boolean): (() => void) | null {

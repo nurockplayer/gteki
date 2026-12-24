@@ -17,6 +17,8 @@ export type AstraStation = "shinjuku" | "ikebukuro";
 
 /** Ikebukuro's dressers, loaded with that station (loadAstraDressers) so Shinjuku's cold open never downloads them. */
 let ikebukuro: typeof AstraIkebukuro | null = null;
+let linkLow: typeof import("./astraIkebukuroLinkLow.ts") | null = null;
+let vault: typeof import("./astraIkebukuroVault.ts") | null = null;
 let ikebukuroRail: typeof AstraIkebukuroRail | null = null;
 /** The shop row and strip dresser with its station's shop records, loaded where `?next=1` shops are built (same test as depato). */
 let shops: typeof AstraShops | null = null;
@@ -28,8 +30,10 @@ let depato: typeof AstraDepato | null = null;
  * dressers must run before the stairwell cut, which opens their floor and soffit overlays with the slabs, and
  * before the global skin reaches a store floor. `depatoStores`: this load builds department-store interiors.
  */
-export async function loadAstraDressers(station: AstraStation, depatoStores: boolean): Promise<void> {
+export async function loadAstraDressers(station: AstraStation, depatoStores: boolean, northLink?: "high" | "low"): Promise<void> {
   await Promise.all([
+    station === "ikebukuro" && northLink === "low" && !linkLow ? import("./astraIkebukuroLinkLow.ts").then(m => { linkLow = m; }) : null,
+    station === "ikebukuro" && northLink === "high" && !vault ? import("./astraIkebukuroVault.ts").then(m => { vault = m; }) : null,
     station === "ikebukuro" && !ikebukuro ? import("./astraIkebukuro.ts").then((m) => { ikebukuro = m; }) : null,
     station === "ikebukuro" && !ikebukuroRail ? import("./astraIkebukuroRail.ts").then((m) => { ikebukuroRail = m; }) : null,
     (depatoStores || station === "ikebukuro") && !depato ? import("./astraDepato.ts").then((m) => { depato = m; }) : null,
@@ -46,6 +50,7 @@ export interface AstraDressContext {
   search: string;
   /** False on the low quality tier (phones): skip reflectors and other costly passes. */
   highQuality: boolean;
+  previewNext?: boolean;
 }
 
 /**
@@ -96,10 +101,17 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     // Central B1 (concourse and JR Central gates); kit columns join after load, so their skirts run every pass.
     id: "ikebukuro-central-b1",
     stations: ["ikebukuro"],
-    dress: ({ root, camera, search, highQuality }) => {
+    dress: ({ root, camera, search, highQuality, previewNext }) => {
       if (!ikebukuro) return null;
       const { dressIkebukuroCentral, dressIkebukuroPiers } = ikebukuro;
-      const restores = [root.userData.astraIkebukuro ? null : dressIkebukuroCentral(root, camera, search, highQuality), dressIkebukuroPiers(root, highQuality)]
+      // Keep the stone intact if the optional finish did not load. A prior
+      // high-quality visit may have cached it for a different scene.
+      const lining = highQuality && previewNext ? vault : null;
+      const restores = [
+        root.userData.astraIkebukuro ? null : dressIkebukuroCentral(root, camera, search, highQuality, lining?.vaultCut),
+        lining?.dressIkebukuroVault(root),
+        previewNext && !highQuality ? linkLow?.dressLinkLow(root) : null,
+        dressIkebukuroPiers(root, highQuality)]
         .filter((f): f is () => void => !!f);
       return restores.length ? () => { for (const f of restores.reverse()) f(); } : null;
     },

@@ -11,7 +11,9 @@ import sjkPois from "../../../../stations/shinjuku/gteki/pois.json" with { type:
 
 vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
 vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
+import { OPENING_SHOTS } from "../explorer/followCamera.ts";
 import { App } from "./app.ts";
+import { landingFor } from "./stationLinks.ts";
 
 function bundleOf(manifest: unknown, graph: unknown, pois: unknown): StationBundle {
   const parsed = parseStationFiles(manifest, graph, pois);
@@ -27,13 +29,14 @@ type Harness = {
   explorer: Record<string, unknown>;
   ui: { minimap: { setStation(): void } };
   layout(previewNext?: boolean): void;
-  openStation(entry: StationEntry, from: null, to: null, fromRide: boolean, jump?: "central"): Promise<void>;
+  openStation(entry: StationEntry, from: null, to: null, fromRide: boolean, jump?: "central", freshOpening?: boolean): Promise<void>;
 };
 
 const originalUrl = location.href;
 afterEach(() => {
   history.replaceState(null, "", originalUrl);
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -41,7 +44,8 @@ afterEach(() => {
 function mount(url: string, landing: "shinjuku" | "ikebukuro" | null, lang: "ja" | "en" = "ja") {
   history.replaceState(null, "", url);
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
-  vi.stubGlobal("requestAnimationFrame", vi.fn());
+  const raf = vi.fn((_cb: FrameRequestCallback) => 0);
+  vi.stubGlobal("requestAnimationFrame", raf);
   const entries: StationEntry[] = (["shinjuku", "ikebukuro"] as const).map((key) => ({
     key, label: key === "ikebukuro" ? "池袋 · Ikebukuro" : "新宿 · Shinjuku", synthetic: false,
     loadDirectory: vi.fn(async () => bundles[key]),
@@ -57,36 +61,211 @@ function mount(url: string, landing: "shinjuku" | "ikebukuro" | null, lang: "ja"
   const explorer = {
     previewNext: false, requestedLook: undefined, sceneError: null, currentMode: "walk",
     coldOpenStreet: landing === "shinjuku", coldOpenStreetEnding: false,
-    cancelPendingLoad: vi.fn(), loadStation: vi.fn(async () => true), walkFrom: vi.fn(() => true),
-    setOpeningShot: vi.fn(), frameAll: vi.fn(), setArrivalBeacon: vi.fn(), setRouteQuiet: vi.fn(),
+    cancelPendingLoad: vi.fn(), loadStation: vi.fn(async () => true),
+    walkFrom: vi.fn((_at: { x: number; y: number; z: number }, _heading?: number) => true),
+    setOpeningShot: vi.fn(), frameAll: vi.fn(), setArrivalBeacon: vi.fn(), setRouteQuiet: vi.fn(), startPlayablePresentation: vi.fn(),
   };
   app.explorer = explorer;
-  app.layout();
+  app.layout(new URL(location.href).searchParams.get("next") === "1");
   for (const name of ["refreshAll", "renderIdentity", "renderCredit", "renderSpawnChips", "positionSearchFilters"])
     vi.spyOn(app as unknown as Record<string, () => void>, name).mockImplementation(() => {});
   vi.spyOn(app.ui.minimap, "setStation").mockImplementation(() => {});
-  return { app, root, entries, explorer };
+  return { app, root, entries, explorer, raf };
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(root: HTMLElement, selector: string) => root.querySelector<T>(selector)!;
 
+/** Frames already run per stubbed requestAnimationFrame, so a callback never runs twice. */
+const framesRun = new WeakMap<object, number>();
+
+/** Runs the animation frames the app queued, 16 ms apart as a browser would: each round runs what the last queued. */
+function runFrames(raf: { mock: { calls: [FrameRequestCallback][] } }, rounds: number): void {
+  let now = performance.now();
+  let next = framesRun.get(raf) ?? 0;
+  for (let i = 0; i < rounds; i++) {
+    const queued = raf.mock.calls.slice(next).map(([callback]) => callback);
+    next = raf.mock.calls.length;
+    now += 16;
+    for (const callback of queued) callback(now);
+  }
+  framesRun.set(raf, next);
+}
+
+/** Lets the boot card lift as it does in a browser: enough settled frames, then its fade-out timer. */
+function liftBootCard(raf: { mock: { calls: [FrameRequestCallback][] } }): void {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  runFrames(raf, 8);
+  vi.runOnlyPendingTimers();
+  runFrames(raf, 1);
+}
+
 describe("first-screen HUD", () => {
-  it("lands on Ikebukuro's Central gate pose with the planner folded and no route", async () => {
-    const { app, root, entries, explorer } = mount("/?station=ikebukuro&jump=central&lang=en", "ikebukuro", "en");
+  it("distinguishes a manual reversal from guided retracing and explains a blocked return from 35", async () => {
+    const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&next=1&lang=en", "ikebukuro", "en");
+    const { sunshineBundle } = await import("../../../../stations/ikebukuro/scene/sunshine.ts");
+    const entry = entries[1]!;
+    const load = vi.mocked(entry.load);
+    load.mockResolvedValueOnce({ ...await load(), bundle: sunshineBundle(bundles.ikebukuro) });
+    explorer.previewNext = true;
+    await app.openStation(entry, null, null, false, "central");
+    liftBootCard(raf);
+    const actor = Object.assign(explorer, {
+      avatarEnu: explorer.walkFrom.mock.calls[0]![0], startGuide: vi.fn(), showRoute: vi.fn(), clearRoute: vi.fn(),
+      connectorRoutePaths: () => undefined, navmeshRoutePaths: () => undefined,
+      previewWalkLeg: (_: unknown, path: unknown[]) => path,
+    });
+    const update = () => (app as unknown as { exitWalk: { update(done?: boolean): void } }).exitWalk.update();
+    const click = (name: string) => $<HTMLButtonElement>(root, ".exit35-" + name).click();
+    const cue = () => $(root, ".exit35-cue").textContent;
+    click("free");
+    const exit = bundles.ikebukuro.nodes.find(n => n.id === "x35")!.position;
+    actor.avatarEnu = { x: exit.x, y: exit.y, z: exit.z! };
+    update();
+    click("onward");
+    // Walk alongside the line, turn around, then have the guide retrace that detour.
+    const stand = (x: number) => {
+      actor.avatarEnu = { x, y: 13 - (x - 161) * 25 / 34 + 1, z: 31.6 };
+      update();
+    };
+    stand(166);
+    stand(176);
+    stand(173);
+    expect(cue()).toContain("Moving away");
+    click("action");
+    actor.currentMode = "guide";
+    stand(171);
+    expect(cue()).toBe("Returning to the route");
+    actor.currentMode = "walk";
+    actor.avatarEnu = { x: 255, y: -17, z: 31.6 };
+    update();
+    click("action");
+    actor.avatarEnu = { x: exit.x, y: exit.y, z: exit.z! };
+    update();
+    expect($(root, ".exit35-onward").textContent).toBe("Return to Central 2");
+    vi.spyOn((app.s as unknown as { router: { route(): unknown } }).router, "route").mockReturnValueOnce({ ok: false });
+    click("onward");
+    expect($(root, ".toast.show").textContent).toContain("No verified route");
+    expect($(root, ".exit35-action").textContent).toBe("Go again");
+  });
+
+  it("guides from the actual Central 2 public-side pose to Exit 35 and replans back without a respawn", async () => {
+    const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&next=1&lang=en", "ikebukuro", "en");
+    explorer.previewNext = true;
+    await app.openStation(entries[1]!, null, null, false, "central");
+    liftBootCard(raf);
+    const start = explorer.walkFrom.mock.calls[0]![0];
+    const exit = bundles.ikebukuro.nodes.find(n => n.id === "x35")!.position;
+    const startGuide = vi.fn();
+    const actor = Object.assign(explorer, {
+      avatarEnu: start, startGuide, showRoute: vi.fn(), clearRoute: vi.fn(),
+      connectorRoutePaths: () => undefined, navmeshRoutePaths: () => undefined, previewWalkLeg: vi.fn((): unknown[] | null => []),
+    });
+    $<HTMLButtonElement>(root, ".exit35-free").click();
+    expect(startGuide).not.toHaveBeenCalled();
+    const walk = (app as unknown as { exitWalk: { update(done?: boolean): void } }).exitWalk;
+    const action = $<HTMLButtonElement>(root, ".exit35-action");
+    for (let i = 1; i <= 12; i++) {
+      actor.avatarEnu = { ...start, x: start.x - i * .2 };
+      walk.update();
+    }
+    expect(action.textContent).toBe("Guide me back");
+    actor.previewWalkLeg.mockReturnValueOnce(null);
+    action.click();
+    expect(startGuide).not.toHaveBeenCalled();
+    expect($(root, ".exit35-cue").textContent).toContain("Path unclear");
+    action.click();
+    const [out, , , , nodes] = startGuide.mock.calls[0]!;
+    expect(out[0]).toMatchObject(actor.avatarEnu);
+    expect(out.at(-1)).toMatchObject({ x: exit.x, y: exit.y, z: exit.z });
+    expect(nodes[0]).toBe("c_g2");
+    expect(nodes.at(-1)).toBe("x35");
+    expect(nodes).not.toContain("g_jr_c2");
+    actor.currentMode = "guide";
+    walk.update(true);
+    expect(action.textContent).not.toBe("Return to Central 2");
+    actor.avatarEnu = out.at(-1);
+    walk.update(true);
+    expect(action.textContent).toBe("Return to Central 2");
+    const route = vi.spyOn((app.s as unknown as { router: { route(): unknown } }).router, "route");
+    route.mockReturnValueOnce({ ok: false });
+    action.click();
+    walk.update();
+    expect($(root, ".exit35-cue").textContent).toContain("No route");
+    actor.avatarEnu = { ...out.at(-1)!, x: exit.x + .25 };
+    walk.update();
+    expect($(root, ".exit35-cue").textContent).not.toContain("No route");
+    actor.avatarEnu = out.at(-1);
+    expect(startGuide).toHaveBeenCalledOnce();
+    actor.previewWalkLeg.mockReturnValueOnce(null);
+    action.click();
+    walk.update();
+    expect($(root, ".exit35-cue").textContent).toContain("Path unclear");
+    expect(action.textContent).toBe("Return to Central 2");
+    expect(startGuide).toHaveBeenCalledOnce();
+    action.click();
+    const [back, , , , reverse] = startGuide.mock.calls[1]!;
+    expect(back[0]).toMatchObject({ x: exit.x, y: exit.y, z: exit.z });
+    expect(back.at(-1)).toMatchObject(start);
+    expect(reverse[0]).toBe("x35");
+    expect(reverse.at(-1)).toBe("c_g2");
+    expect(explorer.walkFrom).toHaveBeenCalledOnce();
+    $<HTMLButtonElement>(root, ".exit35-close").click();
+    expect(root.querySelector(".exit35")).toBeNull();
+    expect(actor.clearRoute).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["verified", "/?station=ikebukuro&jump=central&lang=en", false],
+    ["preview", "/?station=ikebukuro&next=1&jump=central&lang=en", true],
+  ] as const)("lands on Ikebukuro's Central gate pose with the planner folded and no route (%s)", async (_name, url, previewNext) => {
+    const { app, root, entries, explorer, raf } = mount(url, "ikebukuro", "en");
+    explorer.previewNext = previewNext;
     await app.openStation(entries[1]!, null, null, false, "central");
 
+    // The walk starts at JR Central 2 (c_g2), facing the way that gate's own opening shot looks, with no sample route.
+    // The preview layer lands on the same physical spot: nothing overrides the gate's own position.
     expect(explorer.walkFrom).toHaveBeenCalledOnce();
+    const gate = bundles.ikebukuro.nodes.find((n) => n.id === "c_g2")!;
+    const expectedAt = { x: gate.position.x, y: gate.position.y - 1.3, z: gate.position.z };
+    const [at, heading] = explorer.walkFrom.mock.calls[0]!;
+    expect(at).toEqual(expectedAt);
+    expect(at.x).toBe(gate.position.x);
+    expect(at.z).toBe(gate.position.z);
+    expect(Math.hypot(at.x - gate.position.x, at.y - gate.position.y)).toBeLessThan(2);
+    expect(heading).toBe(OPENING_SHOTS.c_g2!.desktop.heading);
     expect(explorer.setOpeningShot).toHaveBeenCalledWith("c_g2");
     expect(app.s.route).toBeNull();
     expect(app.s.origin).toBeNull();
     expect(app.s.destination).toBeNull();
     expect(root.dataset.panel).toBe("folded");
     expect(explorer.coldOpenStreet).toBe(false);
+
+    // The boot card stays up until the walk settles; the landing card waits for its lift and never shows beside it.
+    const boot = $(root, ".boot-card");
     const dock = $(root, ".cold-open");
+    expect(boot.hidden).toBe(false);
+    expect(dock.hidden).toBe(true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    runFrames(raf, 8);
+    expect(boot.classList.contains("lifting")).toBe(true);
+    expect(dock.hidden).toBe(true);
+    expect(explorer.startPlayablePresentation).not.toHaveBeenCalled();
+    vi.runOnlyPendingTimers();
+    expect(boot.hidden).toBe(true);
     expect(dock.hidden).toBe(false);
+    runFrames(raf, 1);
+    expect(explorer.startPlayablePresentation).toHaveBeenCalledOnce();
+    // Lifting changes nothing else: still folded at Central 2 with no sample route.
+    expect(root.dataset.panel).toBe("folded");
+    expect(app.s.route).toBeNull();
+    expect(explorer.walkFrom).toHaveBeenCalledOnce();
+    expect(explorer.walkFrom.mock.calls[0]![0]).toEqual(expectedAt);
+    expect(explorer.setOpeningShot).toHaveBeenCalledWith("c_g2");
+
     expect(dock.dataset.station).toBe("ikebukuro");
     expect(dock.getAttribute("role")).toBe("group");
-    expect(document.getElementById(dock.getAttribute("aria-labelledby")!)?.textContent).toBe("Ikebukuro Station · Central Passage");
+    expect(document.getElementById(dock.getAttribute("aria-labelledby")!)?.textContent).toBe(previewNext ? "B1 · Outside JR Central 2" : "Ikebukuro Station · Central Passage");
+    expect(!!dock.querySelector(".exit35-entry")).toBe(previewNext);
     expect($(dock, ".primary").hidden).toBe(true);
     expect($(dock, ".cold-open-overview").textContent).toBe("Full station 3D map");
     expect($(dock, ".cold-open-search").textContent).toBe("Search & route");
@@ -100,9 +279,64 @@ describe("first-screen HUD", () => {
     expect(explorer.coldOpenStreetEnding).toBe(false);
   });
 
-  it("frames the whole Ikebukuro station from its landing", async () => {
-    const { app, root, entries, explorer } = mount("/?station=ikebukuro&jump=central&lang=ja", "ikebukuro");
+  it.each([0, 1])("offers the directory after a gate search only at the original feet (moved %i m)", async moved => {
+    const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&next=1&lang=en", "ikebukuro", "en");
     await app.openStation(entries[1]!, null, null, false, "central");
+    liftBootCard(raf);
+    const feet = { ...explorer.walkFrom.mock.calls[0]![0] };
+    Object.assign(explorer, { avatarEnu: feet });
+    const picker = vi.spyOn(app as unknown as { openCentralPicker: () => Promise<void> }, "openCentralPicker").mockResolvedValue();
+    $<HTMLButtonElement>(root, ".cold-open-search").click();
+    const back = $<HTMLButtonElement>(root, ".central-back");
+    expect(back.hidden).toBe(false);
+    feet.x += moved;
+    back.click();
+    expect(picker).toHaveBeenCalledTimes(moved ? 0 : 1);
+    expect($(root, ".cold-open").hidden).toBe(!!moved);
+    expect(root.dataset.panel).toBe(moved ? "open" : "folded");
+    expect(explorer.walkFrom).toHaveBeenCalledTimes(1);
+    expect(app.s.route).toBeNull();
+  });
+
+  it("opens the west sign card from a destination search without routing to the gate", async () => {
+    const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&next=1&lang=en", "ikebukuro", "en");
+    await app.openStation(entries[1]!, null, null, false, "central");
+    liftBootCard(raf);
+    Object.assign(explorer, { avatarEnu: explorer.walkFrom.mock.calls[0]![0] });
+    const picker = vi.spyOn(app as unknown as { openCentralPicker: () => Promise<void> }, "openCentralPicker").mockResolvedValue();
+    $<HTMLButtonElement>(root, ".cold-open-search").click();
+    const input = $<HTMLInputElement>(root, "#gteki-to");
+    input.value = "Marunouchi";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    $<HTMLButtonElement>(root, '[data-poi="metro-m-central-west-gate"]').click();
+    expect(picker).toHaveBeenCalledWith($(root, ".central-open"), "M25");
+    expect(app.s.route).toBeNull();
+    expect(explorer.walkFrom).toHaveBeenCalledTimes(1);
+  });
+
+  it("distinguishes the three M25 signs in English search without enabling gate routes", async () => {
+    const { app, root, entries, raf } = mount("/?station=ikebukuro&next=1&lang=en", "ikebukuro", "en");
+    await app.openStation(entries[1]!, null, null, false, "central");
+    liftBootCard(raf);
+    $<HTMLButtonElement>(root, ".cold-open-search").click();
+    const input = $<HTMLInputElement>(root, "#gteki-to");
+    input.value = "Marunouchi";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    for (const [id, en, ja] of [["east-", "East", "東"], ["", "Central", "中央"], ["west-", "West", "西"]]) {
+      const row = $(root, `[data-poi="metro-m-central-${id}gate"]`);
+      expect(row.classList.contains("disabled")).toBe(true);
+      expect($(row, ".result-name").textContent).toBe(`M25 · Marunouchi Line Central Passage ${en} Gate`);
+      expect($(row, ".result-meta").textContent).toContain(`丸ノ内線 中央通路${ja}改札`);
+      expect(row.getAttribute("aria-label")).toContain("Search only");
+    }
+    expect(app.s.route).toBeNull();
+  });
+
+  it("frames the whole Ikebukuro station from its landing", async () => {
+    const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&jump=central&lang=ja", "ikebukuro");
+    await app.openStation(entries[1]!, null, null, false, "central");
+    liftBootCard(raf);
+    expect($(root, ".cold-open").hidden).toBe(false);
     $<HTMLButtonElement>(root, ".cold-open-overview").click();
     expect(explorer.frameAll).toHaveBeenCalledOnce();
     expect($(root, ".cold-open").hidden).toBe(true);
@@ -116,17 +350,24 @@ describe("first-screen HUD", () => {
     expect(document.activeElement?.id).toBe("gteki-to");
   });
 
-  it("keeps a bare Ikebukuro link on the legacy overview", async () => {
-    const { app, root, entries, explorer } = mount("/?station=ikebukuro", null);
-    await app.openStation(entries[1]!, null, null, false);
+  it.each(["open=world", "open=search"])("keeps an Ikebukuro link with %s on its own view instead of the Central 2 landing", async (open) => {
+    const url = `/?station=ikebukuro&${open}`;
+    // A bare `?station=ikebukuro` lands at Central 2; an explicit `open=` asks for its own view.
+    expect(landingFor(new URLSearchParams("station=ikebukuro"))).toBe("ikebukuro");
+    const landing = landingFor(new URL(url, location.href).searchParams);
+    expect(landing).toBeNull();
+    const { app, root, entries, explorer } = mount(url, landing);
+    // As App.start opens it: no arrival, a fresh opening unless the link asks for search.
+    await app.openStation(entries[1]!, null, null, false, undefined, open !== "open=search");
     expect(explorer.walkFrom).not.toHaveBeenCalled();
+    expect(root.querySelector(".boot-card")).toBeNull();
     expect($(root, ".cold-open").hidden).toBe(true);
     expect(root.dataset.panel).toBe("open");
   });
 
   it.each([
-    ["ja", "/?lang=ja", "新宿", "池袋", "JR・百貨店 3D (プレビュー)", "百貨店フロア", "百貨店"],
-    ["en", "/?lang=en", "Shinjuku", "Ikebukuro", "JR & stores · Preview", "Store floors", "Stores"],
+    ["ja", "/?station=shinjuku&lang=ja", "新宿", "池袋", "JR・百貨店 3D (プレビュー)", "百貨店フロア", "百貨店"],
+    ["en", "/?station=shinjuku&lang=en", "Shinjuku", "Ikebukuro", "JR & stores · Preview", "Store floors", "Stores"],
   ] as const)("offers both station landings and the preview layer in %s", (lang, url, shinjuku, ikebukuro, layer, storeLabel, storeShort) => {
     const { root } = mount(url, "shinjuku", lang);
     const links = [...root.querySelectorAll<HTMLAnchorElement>(".topbar .station-switch a.station-switch-link")];
