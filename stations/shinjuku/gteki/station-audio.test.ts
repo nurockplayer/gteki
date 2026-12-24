@@ -75,7 +75,7 @@ it("plays the station layers after a failed recording fetch and the next zone", 
     logged.mockRestore();
     vi.unstubAllGlobals();
   }
-}, 15_000);
+}, 60_000); // Builds the whole station: 7 s on hosted CI, 24 s on a busy Mac (#1897).
 
 it("initializes station audio after a zone change during the failed recording load", async () => {
   const { context, destination } = audioPort();
@@ -111,7 +111,7 @@ it("initializes station audio after a zone change during the failed recording lo
     logged.mockRestore();
     vi.unstubAllGlobals();
   }
-}, 15_000);
+}, 60_000); // Builds the whole station: 7 s on hosted CI, 24 s on a busy Mac (#1897).
 
 it("starts a missed arrival at the current offset when the listener reaches the platform", () => {
   const { context, destination, starts } = audioPort();
