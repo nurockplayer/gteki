@@ -5,6 +5,8 @@
   border-radius: var(--radius); border: 1px solid var(--line); background: #0b151df5; color: var(--text);
   font-size: 12px; line-height: 1.4;
 }
+/* Clear of the level rail, which picks the section. */
+.app:has(> .station-levels)[data-mode="overview"] .scene-inspector { right: 256px; }
 .scene-inspector h2 { margin: 0 0 6px; font-size: 13px; }
 .scene-inspector dl { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 3px 8px; margin: 8px 0; }
 .scene-inspector dt { color: var(--muted); }

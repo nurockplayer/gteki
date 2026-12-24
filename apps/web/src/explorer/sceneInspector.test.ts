@@ -1,8 +1,13 @@
+// @vitest-environment jsdom
 import * as THREE from "three";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { Explorer } from "./explorer.ts";
 import { NO_SLOPE } from "./followCamera.ts";
-import { onStillPress, parseReproduction, reproductionUrl, type InspectorSelection, type InspectorView } from "./sceneInspector.ts";
+import { LevelSection } from "./stationSection.ts";
+import { SceneQuery } from "./sceneQuery.ts";
+import { loadShinjukuBundle } from "../../../../stations/shinjuku/data/bundle.ts";
+import { buildScene } from "../../../../stations/shinjuku/gteki/scene.ts";
+import { mountSceneInspector, onStillPress, parseReproduction, reproductionUrl, type InspectorSelection, type InspectorView } from "./sceneInspector.ts";
 
 const selection: InspectorSelection = {
   name: "west passage, slab & rail/2",
@@ -15,7 +20,8 @@ it.each<InspectorView>([
     mode: "walk", position: [12.345678901234567, 1.6180339887498949, -8.1], quaternion: [0.01, -0.7071067811865476, 0.02, 0.7071067811865475],
     fov: 55.5, walker: [13.1, -5.2, -9.4], bodyYaw: 1.1, yaw: -2.0943951023931953, pitch: -0.12, distance: 2.4,
   },
-  { mode: "overview", position: [120.5, 300.25, 80.125], target: [3.3, -6, 9.9], fov: 45, near: 0.1, far: 1830.7 },
+  { mode: "overview", position: [120.5, 300.25, 80.125], target: [3.3, -6, 9.9], fov: 45, near: 0.1, far: 1830.7, section: null },
+  { mode: "overview", position: [120.5, 300.25, 80.125], target: [3.3, -6, 9.9], fov: 45, near: 0.1, far: 1830.7, section: -12.34 },
 ])("round-trips the $mode camera pose and the selection through the reproduction URL", (view) => {
   const url = new URL(reproductionUrl(
     "https://example.test/app/?next=1&look=night&from=exit-1&utm_source=chat&qaSceneQuery=1#stamps=1", "ikebukuro", view, selection,
@@ -72,3 +78,104 @@ it("has the camera in the restored walk view before the next frame, so the panel
   expect(camera.position.toArray()).toEqual(view.position);
   expect(camera.fov).toBe(55);
 });
+
+it("picks only what a level section leaves visible", () => {
+  const scene = new THREE.Scene();
+  const flat = (name: string, y: number) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
+    mesh.name = name;
+    mesh.position.y = y;
+    scene.add(mesh);
+  };
+  flat("slab", 0);
+  flat("astra-b1-luminaires", -7);
+  flat("floor", -10);
+  flat("floor below", -20);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1200);
+  camera.position.set(0, 100, 0.01);
+  camera.lookAt(0, 0, 0);
+  const explorer = Object.create(Explorer.prototype) as Explorer;
+  Object.assign(explorer, {
+    camera, scene, avatar: new THREE.Group(), mode: "overview", loadGeneration: 1, section: new LevelSection(), routeGroup: new THREE.Group(),
+    renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 200 }) } },
+  });
+  const { query } = explorer.inspectorHost();
+  const names = () => query.surfaces({ x: 90, y: 90 }).map((hit) => hit.object.name);
+  const projection = camera.projectionMatrix.toArray();
+
+  explorer.setLevelSection(-5);
+  expect(names()).toEqual(["floor", "floor below"]);
+  expect(camera.projectionMatrix.toArray()).toEqual(projection);
+
+  explorer.setLevelSection(null);
+  expect(names()).toEqual(["slab", "astra-b1-luminaires", "floor", "floor below"]);
+});
+
+it("shows a data ID that equals the building ID, and missing when the shape has none", () => {
+  const scene = new THREE.Scene();
+  const facade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial());
+  facade.userData.dataId = facade.userData.buildingId = "13104-bldg-2";
+  facade.position.z = -2;
+  const plain = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial());
+  plain.userData.buildingId = "13104-bldg-3";
+  plain.position.z = -3;
+  scene.add(facade, plain);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 50);
+  const canvas = document.createElement("canvas"), root = document.createElement("div");
+  mountSceneInspector({
+    scene, camera, canvas, view: () => { throw new Error("not copied"); }, restoreView: () => {},
+    query: new SceneQuery(scene, camera, new THREE.Group(), () => ({ left: 0, top: 0, width: 200, height: 200 })),
+  }, root, () => "shinjuku");
+  const shown = (label: string) => [...root.querySelectorAll("dt")].find((dt) => dt.textContent === label)!.nextElementSibling!.textContent;
+
+  for (const type of ["pointerdown", "pointerup"]) {
+    canvas.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, button: 0, isPrimary: true, clientX: 90, clientY: 90 }));
+  }
+  expect([shown("Data ID"), shown("Building")]).toEqual(["13104-bldg-2", "13104-bldg-2"]);
+
+  [...root.querySelectorAll("button")].find((b) => b.textContent === "Next behind")!.click();
+  expect([shown("Data ID"), shown("Building")]).toEqual(["missing", "13104-bldg-3"]);
+});
+
+it("gives Shinjuku's tactile paving its source link and its level a floor only for a query", async () => {
+  const context = new Proxy({}, {
+    get: (_target, key) => key === "createLinearGradient" || key === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => undefined,
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as CanvasRenderingContext2D);
+  const { bundle } = loadShinjukuBundle();
+  const build = async (search: string) => {
+    vi.stubGlobal("location", { search });
+    const station = await buildScene({ THREE, bundle, quality: "low" } as never);
+    const tagged: { paving: THREE.Mesh | null; floors: Set<string> } = { paving: null, floors: new Set() };
+    station.root.traverse((o) => {
+      if (o.userData.sourceAt) tagged.paving = o as THREE.Mesh;
+      if (o.userData.floorId) tagged.floors.add(o.userData.floorId as string);
+    });
+    return { station, ...tagged };
+  };
+  try {
+    const inspected = await build("?station=shinjuku&inspect=1");
+    const floorIds = bundle.floors.map((floor) => floor.id);
+    expect(inspected.floors.size).toBeGreaterThan(0);
+    expect(floorIds).toEqual(expect.arrayContaining([...inspected.floors]));
+    // The last strip lies in a passage; platform trim comes first.
+    const { position } = inspected.paving!.geometry.attributes, last = position!.count;
+    const corner = (i: number) => new THREE.Vector3().fromBufferAttribute(position!, i);
+    inspected.station.root.updateMatrixWorld(true);
+    const point = corner(last - 4).lerp(corner(last - 2), 0.4).applyMatrix4(inspected.paving!.matrixWorld);
+    const shape = new SceneQuery(new THREE.Scene(), new THREE.PerspectiveCamera(), new THREE.Group(), () => ({ left: 0, top: 0, width: 1, height: 1 }))
+      .describe({ object: inspected.paving!, point });
+    const link = bundle.edges.find((edge) => edge.id === shape.dataId)!;
+    expect(link.attributes?.brail_tile).toBe(2);
+    expect(shape.floorId).toBe(bundle.nodes.find((node) => node.id === link.from)!.floorId);
+    inspected.station.dispose();
+
+    const plain = await build("?station=shinjuku");
+    expect(plain.paving).toBeNull();
+    expect(plain.floors.size).toBe(0);
+    plain.station.dispose();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+}, 120_000);

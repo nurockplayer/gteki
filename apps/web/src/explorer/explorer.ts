@@ -1353,10 +1353,18 @@ export class Explorer {
     const canvas = this.renderer.domElement;
     return {
       scene, camera, canvas,
-      query: new SceneQuery(scene, camera, this.avatar, () => canvas.getBoundingClientRect()),
+      query: new SceneQuery(scene, camera, this.avatar, () => canvas.getBoundingClientRect(), () => {
+        const cut = this.sectionCut();
+        // The draw falls back to the plain view when the camera refuses the cut.
+        const cutY = cut !== null && this.section.begin(camera, cut) ? cut : null;
+        this.section.end();
+        const hidden = cutY === null ? [] : sectionFixtures(scene);
+        if (this.hidesRoute(cutY)) hidden.push(this.routeGroup);
+        return { cutY, hidden };
+      }),
       view: () => this.mode === "overview" ? {
         mode: "overview", position: camera.position.toArray(), target: this.orbit.target.toArray(),
-        fov: camera.fov, near: camera.near, far: camera.far,
+        fov: camera.fov, near: camera.near, far: camera.far, section: this.sectionCut(),
       } : {
         mode: this.firstPerson ? "first" : "walk", position: camera.position.toArray(), quaternion: camera.quaternion.toArray(),
         fov: camera.fov, walker: this.pos.toArray(), bodyYaw: this.bodyYaw, yaw: this.yaw, pitch: this.pitch, distance: this.camDistance,
@@ -1369,6 +1377,7 @@ export class Explorer {
     const { camera } = this;
     if (view.mode === "overview") {
       this.setMode("overview");
+      this.setLevelSection(view.section);
       this.setDoorCloseUp(null);
       this.framed = null;
       this.framedPts = null;
@@ -4380,6 +4389,16 @@ export class Explorer {
     this.labels.domElement.hidden = scene !== null;
   }
 
+  /** The level section height this draw asks for, or null. */
+  private sectionCut(): number | null {
+    return this.sectionY !== null && this.mode === "overview" && this.sectionGeneration === this.loadGeneration ? this.sectionY : null;
+  }
+
+  /** Whether a draw cut at `cutY` (null: not cut) leaves the route out. */
+  private hidesRoute(cutY: number | null): boolean {
+    return (this.levelRouteHidden === this.loadGeneration && this.mode === "overview") || (cutY !== null && this.routeCrossesSection(cutY));
+  }
+
   private render(dt: number): void {
     if (this.surveyScene && this.mode === "overview") {
       this.renderer.render(this.surveyScene, this.inspectCamera?.(dt) ?? this.camera);
@@ -4395,11 +4414,10 @@ export class Explorer {
     }
     if (this.astraSkin && this.astraPending.length) this.skinStation();
     // A level section clips this scene draw only; a route that would cross the cut is hidden for it, never cut short.
-    const cut = this.sectionY !== null && this.mode === "overview" && this.sectionGeneration === this.loadGeneration ? this.sectionY : null;
+    const cut = this.sectionCut();
     const sectioned = cut !== null && this.section.begin(this.camera, cut);
     // A shown level hides the all-level route for this draw (the level's own ink is a separate overlay), street included.
-    const levelOnly = this.levelRouteHidden === this.loadGeneration && this.mode === "overview";
-    const hideRoute = this.routeGroup.visible && (levelOnly || (sectioned && cut !== null && this.routeCrossesSection(cut)));
+    const hideRoute = this.routeGroup.visible && this.hidesRoute(sectioned ? cut : null);
     if (hideRoute) this.routeGroup.visible = false;
     // Inside a sealed lift car only the car's own parts are drawn (liftCabSealed); every other frame is unchanged.
     const sealed = this.liftCabSealed();

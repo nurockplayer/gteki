@@ -6,6 +6,9 @@ type PickPoint = { x: number; y: number } | {
   direction: THREE.Vector3Tuple;
 };
 
+/** What the current draw leaves out although the scene still holds it. */
+interface DrawnPart { cutY: number | null; hidden: readonly THREE.Object3D[] }
+
 export class SceneQuery {
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
@@ -15,14 +18,15 @@ export class SceneQuery {
     private readonly camera: THREE.PerspectiveCamera,
     private readonly avatar: THREE.Object3D,
     private readonly viewport: () => Pick<DOMRect, "left" | "top" | "width" | "height">,
+    private readonly drawn: () => DrawnPart = () => ({ cutY: null, hidden: [] }),
   ) {}
 
-  private meshes(): THREE.Mesh[] {
+  private meshes(hidden: readonly THREE.Object3D[] = []): THREE.Mesh[] {
     this.scene.updateMatrixWorld(true);
     this.camera.updateMatrixWorld(true);
     const meshes: THREE.Mesh[] = [];
     const visit = (object: THREE.Object3D) => {
-      if (!object.visible || object === this.avatar) return;
+      if (!object.visible || object === this.avatar || hidden.includes(object)) return;
       if ((object as THREE.Mesh).isMesh) meshes.push(object as THREE.Mesh);
       for (const child of object.children) visit(child);
     };
@@ -38,7 +42,8 @@ export class SceneQuery {
 
   /** Every visible surface on the point's ray, nearest first. */
   surfaces(point: PickPoint): THREE.Intersection[] {
-    const meshes = this.meshes();
+    const { cutY, hidden } = this.drawn();
+    const meshes = this.meshes(hidden);
     if ("origin" in point) {
       this.ray.set(new THREE.Vector3(...point.origin), new THREE.Vector3(...point.direction).normalize());
       this.ray.near = 0;
@@ -53,7 +58,8 @@ export class SceneQuery {
       this.ray.far = this.camera.far;
     }
     // A ray through a shared edge meets both triangles of the one surface.
-    return castAll(this.ray, meshes).filter(this.shown).filter((hit, i, hits) => !hits.slice(0, i).some(other =>
+    const shown = castAll(this.ray, meshes).filter((hit) => this.shown(hit) && (cutY === null || hit.point.y <= cutY));
+    return shown.filter((hit, i, hits) => !hits.slice(0, i).some(other =>
       other.object === hit.object && other.instanceId === hit.instanceId && hit.distance - other.distance < 1e-4));
   }
 
@@ -82,7 +88,7 @@ export class SceneQuery {
     const bounds = this.bounds(mesh, matrix);
     return {
       name: mesh.name || (Array.isArray(mesh.material) ? "" : mesh.material.name) || mesh.type,
-      path, dataId: dataId ?? zoneId ?? buildingId ?? floorId, zoneId, buildingId, floorId, instanceId: instanceId ?? null,
+      path, ownDataId: dataId, dataId: dataId ?? zoneId ?? buildingId ?? floorId, zoneId, buildingId, floorId, instanceId: instanceId ?? null,
       bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
     };
   }

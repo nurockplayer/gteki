@@ -6,7 +6,7 @@ type Vec3 = THREE.Vector3Tuple;
 
 /** Renderer metres and radians. `walk` is the follow camera, `first` first person. */
 export type InspectorView =
-  | { mode: "overview"; position: Vec3; target: Vec3; fov: number; near: number; far: number }
+  | { mode: "overview"; position: Vec3; target: Vec3; fov: number; near: number; far: number; /** Level section height. */ section: number | null }
   | {
     mode: "walk" | "first"; position: Vec3; quaternion: THREE.QuaternionTuple; fov: number;
     walker: Vec3; bodyYaw: number; yaw: number; pitch: number; distance: number;
@@ -40,7 +40,7 @@ export function reproductionUrl(href: string, station: string, view: InspectorVi
   }
   url.searchParams.set("inspect", "1");
   url.searchParams.set("view", [view.mode, ...(view.mode === "overview"
-    ? [...view.position, ...view.target, view.fov, view.near, view.far]
+    ? [...view.position, ...view.target, view.fov, view.near, view.far, ...(view.section === null ? [] : [view.section])]
     : [...view.position, ...view.quaternion, view.fov, ...view.walker, view.bodyYaw, view.yaw, view.pitch, view.distance])].join(","));
   url.searchParams.set("pick", [...selection.origin, ...selection.point, selection.name].join(","));
   return url.href;
@@ -51,8 +51,8 @@ export function parseReproduction(params: URLSearchParams): { view: InspectorVie
   const v = viewParts.map(Number);
   const vec = (from: number[], at: number) => from.slice(at, at + 3) as Vec3;
   let view: InspectorView | null = null;
-  if (mode === "overview" && v.length === 9 && v.every(Number.isFinite)) {
-    view = { mode, position: vec(v, 0), target: vec(v, 3), fov: v[6]!, near: v[7]!, far: v[8]! };
+  if (mode === "overview" && (v.length === 9 || v.length === 10) && v.every(Number.isFinite)) {
+    view = { mode, position: vec(v, 0), target: vec(v, 3), fov: v[6]!, near: v[7]!, far: v[8]!, section: v[9] ?? null };
   } else if ((mode === "walk" || mode === "first") && v.length === 15 && v.every(Number.isFinite)) {
     view = {
       mode, position: vec(v, 0), quaternion: v.slice(3, 7) as THREE.QuaternionTuple, fov: v[7]!,
@@ -135,7 +135,7 @@ const metres = (v: readonly number[]) => v.map((n) => n.toFixed(3)).join(", ");
 function poseText(view: InspectorView): string {
   const camera = `position ${metres(view.position)}; fov ${view.fov.toFixed(1)}`;
   return view.mode === "overview"
-    ? `overview; ${camera}; target ${metres(view.target)}`
+    ? `overview; ${camera}; target ${metres(view.target)}${view.section === null ? "" : `; level section at ${view.section.toFixed(2)} m`}`
     : `${view.mode === "first" ? "first person" : "walk"}; ${camera}; quaternion ${view.quaternion.map((n) => n.toFixed(4)).join(", ")}; walker ${metres(view.walker)}`;
 }
 
@@ -173,12 +173,10 @@ export function mountSceneInspector(host: InspectorHost, root: HTMLElement, stat
   const fields = (): [label: string, value: string | null][] => {
     const hit = hits[index]!;
     const shape = host.query.describe(hit);
-    // describe() falls back to an area's id for the data ID; here that would hide that the shape has none.
-    const area = [shape.zoneId, shape.buildingId, shape.floorId].includes(shape.dataId);
     return [
       ["Name", shape.name],
       ["Path", [...shape.path].reverse().join(" › ") || null],
-      ["Data ID", area ? null : shape.dataId],
+      ["Data ID", shape.ownDataId],
       ["Zone", shape.zoneId],
       ["Building", shape.buildingId],
       ["Floor", shape.floorId],

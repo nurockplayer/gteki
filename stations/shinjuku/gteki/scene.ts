@@ -591,7 +591,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   // builds (no `location`) get build.ts's "midday" default, so their output stays deterministic.
   const timeBand = typeof location === "undefined" ? undefined : currentTimeBand(location.search, new Date());
   const crowdSeed = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("qaCrowdSeed");
-  const sceneQuery = typeof location !== "undefined" && new URLSearchParams(location.search).get("qaSceneQuery") === "1";
+  const sceneQuery = typeof location !== "undefined" && ["qaSceneQuery", "inspect"].some((key) => new URLSearchParams(location.search).get(key) === "1");
   // The kit may remove nosing triangles. Retain that procedural placeholder for camera queries.
   let nosingProxy: THREE.Mesh | undefined;
   const cameraKit: KitSwap | undefined = kit && { apply: (c) => {
