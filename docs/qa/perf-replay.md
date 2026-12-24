@@ -6,10 +6,11 @@
 
 ```bash
 job-run --id perf-main --artifact /private/tmp/gteki-2328/main -- \
-  tachi-run --heavy --host --est 25m -- \
+  tachi-run --heavy --host --est 30m -- \
   caffeinate -d node tools/qa/perf-replay.mjs docs/qa/perf-replay.main.json /private/tmp/gteki-2328/main
 ```
 
+- 30 minutes is an estimate for this list (2 commits, 3 scenarios, 3 repeats), not a measurement: about 70 s a run and 18 runs, plus two builds. The software trial (one repeat) took 30 minutes on 2026-12-25 JST and says nothing about the GPU.
 - It opens a visible browser window, like `pnpm measure:gpu-fps`. The display must be on and the window must stay visible: a hidden page draws no natural frames, and its run is reported missing.
 - Fetch the commits first. Each one is built in a temporary worktree. One commit is served to one browser at a time, and servers, browsers and worktrees are gone afterwards.
 - When the Owner comes back, `tachi-run` stops the run and later starts it again. The second start is refused, because the directory already holds results of the first: start it by hand with a new directory. The worktrees of a stopped run are gone a few seconds after it.
