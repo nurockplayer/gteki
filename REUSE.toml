@@ -565,3 +565,10 @@ path = "apps/web/src/audio/youtube-cc/*.opus"
 precedence = "override"
 SPDX-FileCopyrightText = "YouTube channel authors credited in apps/web/src/audio/youtube-cc/SOURCES.md; modified by GTEki contributors (trimmed and re-encoded)"
 SPDX-License-Identifier = "LicenseRef-YouTube-CC-BY-4.0"
+
+# Vendored Blender reference skills; pin and local changes in .claude/skills/blender-SOURCE.md.
+[[annotations]]
+path = ".claude/skills/blender-*/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 EL4CTEO; modified by GTEki contributors"
+SPDX-License-Identifier = "MIT"

@@ -16,6 +16,10 @@ Each build also writes a private `features.json` that maps triangle spans in the
 
 `station-shells` (`tools/gis/src/station-shells.ts`) writes the LOD1 solids of explicitly listed buildings as a separate model, bound by SHA-256 to one `station-build` output and to pinned local GML files. Pass its output as the second argument of `station-view-build.mjs` to add optional outlines (`apps/web/tools/station-shells.js`), which are hidden during a walk. They are `NOT_FOR_ROUTING`, locate no tenant and reach no public station. Credits are declared in the manifest, not verified. Tests: `tools/gis/test/station-shells.test.ts`, `tools/station-shell-view.test.mjs`.
 
+`floor-landmarks` (`tools/gis/src/floor-landmarks.ts`) comes before `floor-register`. From one private PNG and boxes around legend symbols it writes `candidates.json` to the store: pixel boxes, kinds and similarity scores, `ambiguous` where two kinds tie. The search (`tools/gis/src/floor-landmarks-match.ts`) is normalized correlation on halved copies, refined to whole pixels, with the worst ninth of the box limiting the score. It gives no station position, role or feature; a person measures those. Tests: `tools/gis/test/floor-landmarks.test.ts`.
+
+`floor-register` (`tools/gis/src/floor-register.ts`) fits the PNG plan of one operator's floor to the frame of one `station-build` output. A private manifest pins both by SHA-256, declares the rights (`geometry` use only) and lists the landmarks matched by hand. A landmark from `tools/gis/floor-landmarks-review.html` carries a `binding` (floor ID and plan SHA-256) that must match the manifest. The fit is a least squares similarity with one y flip. Checks stay out of it. `registration.json` in the store gives residuals, reasons and, only when accepted, `[east, north]` for each feature, marked `extrapolated` outside the hull of the fit landmarks. `accepted` is numeric only: no height, route or store assignment. It shares `readStationReport` with `station-shells`. Tests: `tools/gis/test/floor-register.test.ts`.
+
 The GLB buffers also feed `tools/gis/src/station-ground.ts` for continuous floor and clearance checks. `tools/gis/src/station-walk.ts` selects a reversible preview start. The offline viewer shares the kernel and connects controls in `apps/web/tools/station-walk.js`. The preview supplies no navigation edges.
 
 The same build detects straight flights in `tools/gis/src/station-stairs.ts`, checks the landings and body corridor in `tools/gis/src/station-links.ts` and samples bidirectional floor connectivity in `tools/gis/src/station-reach.ts`. The report's `walk.analysis` feeds the offline inspector in `apps/web/tools/station-diagnostics.js`. Only checked flights offer a first-person crossing. Findings are model diagnostics, never station routing or accessibility data.
@@ -29,7 +33,7 @@ Two more tools read a finished build. Run them with `tsx` as shown in `tools/gis
 The finished station pages can be collected with private store listings, see [[depato-interior]].
 
 ## Main files and functions
-- `tools/gis/src/cli.ts:44-139` — command switch; S03 cases at 102-115 (s03-nav-graph, route at 106-110, publish at 111-115).
+- `tools/gis/src/cli.ts:53-178` — command switch; S03 cases at 114-153 (s03-nav-graph at 128-131, route at 132-136, publish at 149-153).
 - `tools/gis/src/common.ts:78-80` — getStoreRoot(): private store location.
 - `tools/gis/src/common.ts:146-168` — getStoredSource(): returns a stored file only after its sha256 matches the acquisition record.
 - `tools/gis/src/acquire.ts:38-56` — loadSources(): reads the manifest (tools/gis/sources/sources.yaml).
