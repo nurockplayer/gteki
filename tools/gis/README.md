@@ -445,6 +445,22 @@ To register the floor afterwards:
    symbol is where it was printed, not where the feature is.
 3. Measure `[east, north]` of that feature separately, in the model or on site, and decide yourself which
    landmarks are `fit` and which are an independent `check`. This tool never fills in either.
+4. Copy the array of confirmed landmarks from the page into `landmarks` of the `floor-register`
+   manifest for the same floor and the same PNG. Start a new array for every floor.
+
+Each landmark from the page says where it was confirmed (synthetic values):
+
+```json
+{
+  "id": "at-71-95-32x32", "pixel": [72, 126], "en": [-36.25, 18], "role": "fit",
+  "binding": { "floorId": "example-metro:B1", "planSha256": "<64 lowercase hex digits>" }
+}
+```
+
+`binding` holds the `floorId` of `candidates.json`, unchanged, and the SHA-256 of the PNG you opened.
+Copy whole landmarks and leave it as it is. Plans of two floors often have the same size, and
+landmarks pasted from the other floor still agree with each other, so their residuals would not
+show the mistake.
 
 ### Floor plan registration
 
@@ -478,7 +494,13 @@ synthetic:
 
 - `stationId` and `stationSha256` are `id` and `model.sha256` in the `report.json` of the station.
 - `floorId` names one floor of one operator, because two operators can print the same label. Write
-  one manifest per floor. Any field not shown here stops the run, such as a floor on a landmark.
+  one manifest per floor. Any field not described here stops the run, such as a floor on a landmark.
+- `binding` on a landmark is optional. The [landmark review page](floor-landmarks-review.html) writes
+  it, and a landmark you match by hand needs none. If it is there, it must hold `floorId` and
+  `planSha256`, exactly as in `floorId` and `plan.sha256` of this manifest. One landmark of another
+  floor or plan stops the run, also if it is a `check`. To fix it, confirm the landmark again on the
+  right plan; do not edit or remove the binding. You can mix landmarks with and without one, but
+  nothing tells you when one without a binding belongs to another floor.
 - `plan.file` is a PNG, relative to the manifest or absolute. Its digest, width and height must
   match the file. The tool never rescales it.
 - `source`, `license` and `credit` are your own words and can name local evidence instead of a link.
@@ -521,8 +543,8 @@ from east to the right-hand side of the plan.
   is 1 m, or less for close landmarks: a tenth of the RMS distance of the fit landmarks from their centre.
 - `rejected` exits with 1. The file keeps the transform, residuals and `reasons` but has no
   `features`. A plan that fits its mirror image nearly as well is also rejected.
-- Wrong digests or sizes, positions outside the plan, reused places and landmarks on one line stop
-  the run before it writes anything.
+- Wrong digests or sizes, landmarks bound to another floor or plan, positions outside the plan, reused
+  places and landmarks on one line stop the run before it writes anything.
 - `extrapolated` marks a feature that reaches outside the convex hull of the fit landmarks, where
   nothing limits its error. Add landmarks around it before you use it.
 

@@ -216,6 +216,7 @@ legend + * { clear: both }
       <li>擬合點要散開在整個要用的範圍，不能排成一直線，也不要擠在一角。</li>
       <li>檢查點要在離擬合點遠的另一處，而且另外量測。從圖上讀出、由擬合推算，或因為吻合才挑的點，都不是獨立檢查。</li>
       <li>這一頁不計算誤差。把這個陣列放進 floor-register 清單的 landmarks 欄位，由 floor-register 檢驗共線、重複位置與殘差。數值通過也只表示這些點互相吻合，不代表現場準確。</li>
+      <li>每個點都附有 binding，記下這個樓層與這張 PNG 的 SHA-256。請整列複製，不要刪改。放進別的樓層或別張圖的清單時，floor-register 會拒絕。</li>
       <li>重新整理、關閉或換檔都會清空這一頁，請先複製。</li>
     </ul>
   </section>
@@ -276,8 +277,8 @@ async function readReport(file) {
   oneOf("navigation_use", "NOT_FOR_ROUTING");
   oneOf("routable", false);
   oneOf("plan.usage", "geometry");
-  const floor = words("floorId");
-  need(floor.split(":").filter((part) => part.trim()).length > 1, "floorId", "「業者:樓層」");
+  const floor = words("floorId"), floorId = at("floorId");
+  need(floorId.split(":").filter((part) => part.trim()).length > 1, "floorId", "「業者:樓層」");
   const plan = { sha256: hash("plan.sha256"), width: size("plan.width"), height: size("plan.height") };
 
   const box = (path) => {
@@ -303,7 +304,7 @@ async function readReport(file) {
   need(new Set(items.map(({ id }) => id)).size === items.length, "candidates", "不重複的 id");
 
   return {
-    floor, plan, samples, items, manifest: hash("manifestSha256"),
+    floor, floorId, plan, samples, items, manifest: hash("manifestSha256"),
     unused: [...samples.map((sample) => sample.box), ...each("exclude", box)], scales: each("scales", number),
     credits: ["credit", "license", "source"].map((name) => words(`plan.${name}`)),
   };
@@ -500,7 +501,10 @@ function draw() {
   if (!verified) return;
   result.append($("blank").content.cloneNode(true));
   const { width, height } = r.plan, whole = [0, 0, width, height];
-  shown = { ...r, src: verified.src, item: null, items: r.items.map((item) => ({ ...item, entry: blank(), focus: item.pixel, landmark: null, excluded: false })) };
+  // Every confirmed landmark says which floor and image it belongs to. floor-register compares both, so the id is the one in
+  // the file and not its form on screen, and the digest is that of the chosen PNG.
+  const binding = { floorId: r.floorId, planSha256: verified.sha256 };
+  shown = { ...r, binding, src: verified.src, item: null, items: r.items.map((item) => ({ ...item, entry: blank(), focus: item.pixel, landmark: null, excluded: false })) };
 
   const map = view(whole, `${r.floor} 平面圖`, ...r.unused.map((box) => outline(box, "unused")));
   map.append(...shown.items.map(({ number, box: [left, top, w, h] }) => html("button", {
@@ -595,7 +599,7 @@ const actions = {
     const { item } = shown, { id, entry } = item, found = gaps(item);
     $("note").replaceChildren(...found.map(([, reason]) => html("span", { style: "display:block" }, reason)));
     if (found.length) return $("entry").querySelector(`[name="${found[0][0]}"]`).focus();
-    settle({ landmark: { id, pixel: pointOf(item), en: [numeric(entry.east), numeric(entry.north)], role: entry.role } });
+    settle({ landmark: { id, pixel: pointOf(item), en: [numeric(entry.east), numeric(entry.north)], role: entry.role, binding: shown.binding } });
   },
   edit: () => settle({ landmark: null }),
   clear: () => settle({ landmark: null, excluded: false, entry: blank(), focus: shown.item.pixel }),
