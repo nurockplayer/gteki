@@ -81,6 +81,9 @@ it.each(["high", "low"] as const)("keeps the flight to the Central gates clear o
       segment.set(line[i]!, to).closestPointToPoint(flat.set(p.x, 0, p.z), true, near).distanceTo(flat) < 0.4);
     const corridor = new THREE.Box3().setFromPoints(line).expandByVector(new THREE.Vector3(0.4, 0, 0.4)), box = new THREE.Box3();
     corridor.min.y = 27.58 + 0.2; corridor.max.y = 28.66 + 1.8;
+    // The survey's steps and floors under the corridor: all a height above the step needs.
+    const steps = surveyed.filter((t) => box.setFromPoints(t).max.y < 28.75 && box.max.y - box.min.y < 0.05
+      && box.max.x > corridor.min.x && box.min.x < corridor.max.x && box.max.z > corridor.min.z && box.min.z < corridor.max.z);
     // Halve each triangle's longest side down to 5 cm, dropping the halves that miss the corridor.
     const blocks = ([a, b, c]: Triangle): boolean => {
       if (!box.setFromPoints([a, b, c]).intersectsBox(corridor)) return false;
@@ -90,7 +93,7 @@ it.each(["high", "low"] as const)("keeps the flight to the Central gates clear o
         return blocks([p, middle, r]) || blocks([middle, q, r]);
       }
       if (!inCorridor(a)) return false;
-      const above = a.y - heightBelow(surveyed, a.x, 28.75, a.z);
+      const above = a.y - heightBelow(steps, a.x, 28.75, a.z);
       return above > 0.2 && above < 1.8;
     };
     const blocked = drawn.filter(blocks).map((t) => t.map((p) => [p.x, -p.z, p.y].map((v) => v.toFixed(2)).join(", ")).join(" | "));
@@ -110,4 +113,5 @@ it.each(["high", "low"] as const)("keeps the flight to the Central gates clear o
     }
     expect(holes).toEqual([]);
   } finally { scene.dispose?.(); }
-}, 120_000);
+  // About 10 s of CPU per tier, but a shared host under load gave one tier 246 s of wall time.
+}, 600_000);
