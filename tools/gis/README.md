@@ -438,6 +438,8 @@ from east to the right-hand side of the plan.
 `accepted` is about these numbers only. The result stays `UNVERIFIED`, `NOT_FOR_ROUTING` and
 `routable: false`. It has no height, assigns no store, and changes no station or route.
 
+Open [the offline review page](floor-register-review.html) in a browser and select the original PNG and `registration.json` to inspect the residuals, including a rejected fit.
+
 ## Install and checks
 
 ```sh
