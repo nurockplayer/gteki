@@ -180,10 +180,15 @@ export function raycastObject(object: THREE.Object3D, raycaster: THREE.Raycaster
   }
   const { geometry, material, matrixWorld } = mesh;
   if (material === undefined) return;
-  const tree = treeable(mesh) ? currentBvh(geometry) : null;
-  if (geometry.boundingSphere !== null || !tree || tree.triangleCount <= SMALL_MESH_TRIANGLES) {
-    if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
-    sphere.copy(geometry.boundingSphere!).applyMatrix4(matrixWorld);
+  // Most targets of a short ray are missed by the bounds they already have. Look up a tree only
+  // for the rest, and before the bounds only where it decides whether three's lazy sphere is computed.
+  let tree: TriangleBvh | null | undefined;
+  if (geometry.boundingSphere === null) {
+    tree = treeable(mesh) ? currentBvh(geometry) : null;
+    if (!tree || tree.triangleCount <= SMALL_MESH_TRIANGLES) geometry.computeBoundingSphere();
+  }
+  if (geometry.boundingSphere !== null) {
+    sphere.copy(geometry.boundingSphere).applyMatrix4(matrixWorld);
     localRay.copy(raycaster.ray).recast(raycaster.near);
     if (sphere.containsPoint(localRay.origin) === false) {
       if (localRay.intersectSphere(sphere, sphereHitAt) === null) return;
@@ -193,6 +198,7 @@ export function raycastObject(object: THREE.Object3D, raycaster: THREE.Raycaster
   inverse.copy(matrixWorld).invert();
   localRay.copy(raycaster.ray).applyMatrix4(inverse);
   if (geometry.boundingBox !== null && localRay.intersectsBox(geometry.boundingBox) === false) return;
+  if (tree === undefined) tree = treeable(mesh) ? currentBvh(geometry) : null;
   if (!tree || tree.triangleCount <= SMALL_MESH_TRIANGLES) {
     computeIntersections.call(mesh, raycaster, intersects, localRay);
     return;
