@@ -13,6 +13,9 @@ import {
 import { dressIkebukuroStreet, pavedAt } from "./astraIkebukuroStreet.ts";
 import { mirrorFloor, soffitMaterial } from "./astraKit.ts";
 
+// Several tests build the real station; at background priority on the host one takes up to 18 s.
+vi.setConfig({ testTimeout: 60_000 });
+
 // A hall along +x: along = x, across = z.
 const box: HallRect = { axis: new THREE.Vector2(1, 0), along: [0, 10], across: [0, 10] };
 
