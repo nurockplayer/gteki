@@ -21,33 +21,25 @@ const turns: Record<string, { from: XYZ; to: XYZ; via: XYZ[] }[]> = {
   // Follow the rendered incline at 22. The baked stair profile starts rising
   // before the foot and would carry the walker up to 41 cm above the floor.
   n_c__x22: [{ from: [72.5,118,28.45], to: [75.52,116.59,30.07], via: [[73.18,117.68,28.45]] }],
-  // The return flight at 18 and the southern stair approaches at 38–41.
+  // The return flight at 18 and the level approach to the stair between 38 and 41.
   w_n__x18: [{ from: [-95.33,156.42,29.22], to: [-93.5,155.5,30.38], via: [
     [-94.843,156.563,29.55],[-94.673,156.473,29.55],[-94.453,156.363,29.72],[-94.233,156.253,29.88],
     [-94.003,156.143,30.3],[-93.783,156.033,30.22],[-93.563,155.923,30.38],
   ] }],
-  sp_e__s38_w: [{ from: [14.52,-63.45,27.58], to: [16.79,-63.71,28.32], via: [
-    [14.743,-63.629,27.58],[14.983,-63.649,27.73],[15.483,-63.649,27.73],
-    [15.693,-63.689,27.82],[15.913,-63.719,27.92],[16.343,-63.789,28.11],
-  ] }],
   s38_j__s41_j: [{ from: [52,-65,29.05], to: [55,-70,29.05], via: [[53.13,-69.5,29.05]] }],
-  s41_stair_foot__s41_stair_top: [{ from: [73,-70,26.03], to: [73.13,-69,26.19], via: [
-    [73.446,-69.558,26.03],[73.526,-69.228,26.19],
-  ] }],
 };
 
 export function fitCentralExit(edges: NavmeshPaths["edges"], id: string): boolean {
   const edge = edges[id];
   if (!edge?.forward || !edge.reverse || edge.suspectPolyline) return false;
-  // Exit 26's bake climbs the final joint and doubles back two samples
-  // below the top. Preserve the climb and finish on the measured top tread.
+  // Exit 26's bake climbs the final joint and stops beside the top tread.
+  // Preserve the climb and finish on the measured top tread.
   if (id === "ne_j__x26") {
-    const end: XYZ[] = [[101.5,92.5,31.73],[101.33,92.33,31.9],[101.17,92.17,32.07],
-      [101.47,92.52,31.73],[101.63,92.7,31.73]];
+    const end: XYZ[] = [[101.5,92.5,31.73],[101.33,92.33,31.9],[101.17,92.17,32.07],[101.19,92.05,32.12]];
     if (!end.every((p, i) => p.every((v, k) =>
       edge.forward!.at(i - end.length)?.[k] === v && edge.reverse![end.length - 1 - i]?.[k] === v))) return false;
     const top: XYZ = [101,92,32.246];
-    edges[id] = { forward: [...edge.forward.slice(0, -2), top], reverse: [top, ...edge.reverse.slice(2)] };
+    edges[id] = { forward: [...edge.forward.slice(0, -1), top], reverse: [top, ...edge.reverse.slice(1)] };
   }
   for (const turn of turns[id] ?? []) {
     const same = (p: XYZ) => (q: XYZ) => p.every((v, i) => q[i] === v);

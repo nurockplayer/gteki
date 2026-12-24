@@ -731,6 +731,13 @@ darkSampleDistances	function	apps/web/src/explorer/routeGroundQa.ts
 routeGroundCounts	function	apps/web/src/explorer/routeGroundQa.ts
 sceneMeshNear	function	apps/web/src/explorer/routeGroundQa.ts
 sceneMeshProbe	function	apps/web/src/explorer/routeGroundQa.ts
+InspectorHost	interface	apps/web/src/explorer/sceneInspector.ts
+InspectorSelection	interface	apps/web/src/explorer/sceneInspector.ts
+InspectorView	type	apps/web/src/explorer/sceneInspector.ts
+mountSceneInspector	function	apps/web/src/explorer/sceneInspector.ts
+onStillPress	function	apps/web/src/explorer/sceneInspector.ts
+parseReproduction	function	apps/web/src/explorer/sceneInspector.ts
+reproductionUrl	function	apps/web/src/explorer/sceneInspector.ts
 SceneQuery	class	apps/web/src/explorer/sceneQuery.ts
 seibuBooks	function	apps/web/src/explorer/seibuBooks.ts
 seibuCollege	function	apps/web/src/explorer/seibuCollege.ts
@@ -1240,6 +1247,7 @@ wingCaption	function	apps/web/src/ui/seibuAnnex.ts
 shortStationLabel	function	apps/web/src/ui/shortStationLabel.ts
 SpawnOrigin	type	apps/web/src/ui/spawnHeading.ts
 spawnHeading	function	apps/web/src/ui/spawnHeading.ts
+watchStaleBuild	function	apps/web/src/ui/staleBuild.ts
 Hub	type	apps/web/src/ui/stationCrossing.ts
 crossingHref	function	apps/web/src/ui/stationCrossing.ts
 crossingRequest	function	apps/web/src/ui/stationCrossing.ts
@@ -2443,6 +2451,9 @@ currentTimeBand	function	stations/ikebukuro/scene/time-band.ts
 tokyoHour	function	stations/ikebukuro/scene/time-band.ts
 ZONE_ACOUSTICS	const	stations/ikebukuro/scene/zone-acoustics.ts
 createZoneAcoustics	function	stations/ikebukuro/scene/zone-acoustics.ts
+Flight	type	stations/ikebukuro/test/drawn-stairs.ts
+FlightCheck	interface	stations/ikebukuro/test/drawn-stairs.ts
+checkFlights	function	stations/ikebukuro/test/drawn-stairs.ts
 ACOUSTIC_PROFILES	const	stations/shared/acoustic-zones.ts
 AcousticMix	interface	stations/shared/acoustic-zones.ts
 AcousticZone	interface	stations/shared/acoustic-zones.ts
@@ -4022,4 +4033,5 @@ AvatarUnderTest	interface	tools/qa/avatar-baseline/procedural.ts
 Motion	interface	tools/qa/avatar-baseline/procedural.ts
 Obj	interface	tools/qa/avatar-baseline/procedural.ts
 procedural	const	tools/qa/avatar-baseline/procedural.ts
+buildScannedScene	function	tools/qa/geometry-scan.ts
 serializeMeasurements	function	tools/qa/seibu-slice-measurements.mjs

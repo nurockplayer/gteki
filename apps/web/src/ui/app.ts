@@ -81,6 +81,10 @@ type AtlasSession = {
   opener: HTMLElement | null;
   initialStore?: string;
   initialListing?: TenantHit;
+  /** Opened from the walk (#2366): closing returns there. Unset when the visitor was already on the overview. */
+  fromWalk?: boolean;
+  /** The first panel was up on opening, with the landing's opening shot if the visitor had not looked around yet. */
+  landing?: { shot: Explorer["openingShot"] };
   /** A Central 2 trip paused at its destination while the visitor browses. */
   parkedWalk?: Exit35Walk;
   panel: StoreAtlasPanel | null;
@@ -380,7 +384,9 @@ export class App {
   async start(): Promise<void> {
     const params = new URLSearchParams(location.search);
     const previewNext = params.get("next") === "1";
-    const freshOpening = params.get("open") !== "search" && !params.has("from") && !params.has("to");
+    const inspecting = params.get("inspect") === "1";
+    const inspectedView = inspecting && params.has("view");
+    const freshOpening = params.get("open") !== "search" && !params.has("from") && !params.has("to") && !inspectedView;
     this.coldStation = landingFor(params);
     this.coldOpen = this.coldStation !== null;
     if (this.coldOpen) this.panelFold.fold();
@@ -504,6 +510,11 @@ export class App {
     const survey = previewNext && (entry.key === "shinjuku" || entry.key === "ikebukuro") && params.get("open") === "search" && jump === "section" && !from && !to;
     await this.openStation(entry, from, to, false, arrival, freshOpening && !arrival);
     if (survey && this.s.loaded?.key === entry.key && this.explorer.currentMode === "overview") this.toggleLevels(true);
+    if (inspecting) {
+      if (inspectedView) this.panelFold.fold();
+      const { mountSceneInspector } = await import("../explorer/sceneInspector.ts");
+      mountSceneInspector(this.explorer.inspectorHost(), this.root, () => this.s.entry?.key ?? "");
+    }
   }
 
   // ---- Layout ----------------------------------------------------------------------
@@ -1262,11 +1273,16 @@ export class App {
   }
 
   private resumeCentralLanding(): void {
+    this.resumeLanding("c_g2");
+    this.root.querySelector<HTMLElement>(".central-open")?.focus({ preventScroll: true });
+  }
+
+  /** Either station's first panel again, over the walk; no shot keeps the visitor's own camera. */
+  private resumeLanding(shot: Explorer["openingShot"]): void {
     this.coldOpen = true;
     this.root.classList.add("cold-opening");
     this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
-    this.explorer.setOpeningShot("c_g2");
-    this.root.querySelector<HTMLElement>(".central-open")?.focus({ preventScroll: true });
+    if (shot) this.explorer.setOpeningShot(shot);
     this.updateUrl();
   }
 
@@ -1382,6 +1398,9 @@ export class App {
     if (!this.stationReady || !station || this.railRide) return;
     // One overview layer at a time: the directory frames the whole station itself.
     this.closeLevels({ focus: false, reframe: false });
+    // Read before framing the map, which ends the walk and its opening shot.
+    const fromWalk = this.explorer.currentMode !== "overview";
+    const landing = this.coldOpen ? { shot: this.explorer.openingShot } : undefined;
     const parkedWalk = initialStore && this.exitWalk || undefined;
     if (parkedWalk) {
       // stopGuide emits walk mode synchronously, which would close a just-created atlas.
@@ -1389,7 +1408,7 @@ export class App {
       this.endExitWalk();
       this.explorer.stopGuide();
     }
-    this.atlas = { generation: ++this.atlasGeneration, station, opener, initialStore, initialListing, parkedWalk,
+    this.atlas = { generation: ++this.atlasGeneration, station, opener, initialStore, initialListing, fromWalk, landing, parkedWalk,
       panel: null, view: null, stores: [], exitPoiId: null, access: null, interior: null };
     this.root.classList.add("atlas-open");
     this.panelFold.fold();
@@ -1740,7 +1759,8 @@ export class App {
 
   /**
    * Close the directory: overlay and panel go, the search panel is the overview's occluder again and (unless the
-   * caller moves on elsewhere) the standard full-station frame returns with the planner still folded.
+   * caller moves on elsewhere) the view it was opened from returns: the walk with its first panel or trip card, or
+   * the standard full-station frame with the planner still folded.
    */
   private closeAtlas({ focus = true, reframe = true }: { focus?: boolean; reframe?: boolean } = {}): void {
     const a = this.atlas;
@@ -1754,7 +1774,7 @@ export class App {
     this.explorer.setPanel(this.ui.panel);
     this.root.classList.remove("atlas-open");
     // Still set while framing: the overview mode callback must not unfold the planner.
-    const resume = focus && reframe && a.initialStore && this.stationReady && this.s.loaded === a.station;
+    const resume = focus && reframe && a.fromWalk && this.stationReady && this.s.loaded === a.station;
     if (reframe && !resume) this.explorer.frameAll();
     this.atlas = null;
     if (resume) {
@@ -1764,8 +1784,10 @@ export class App {
         this.exitWalk = a.parkedWalk;
         this.exitWalk.open(false);
         this.root.querySelector<HTMLElement>(".exit35-more")?.focus({ preventScroll: true });
-      } else {
-        this.resumeCentralLanding();
+      } else if (a.landing) {
+        // No focus on the panel's own button: a keyboard-focused button would keep W from walking.
+        this.resumeLanding(a.landing.shot);
+        if (a.initialStore) this.root.querySelector<HTMLElement>(".central-open")?.focus({ preventScroll: true });
       }
       return;
     }
@@ -3095,6 +3117,7 @@ export class App {
   private updateUrl(): void {
     const p = new URLSearchParams(location.search);
     if (p.get("station") !== this.s.entry?.key || this.s.origin || this.s.destination) p.delete("jump");
+    if (p.get("station") !== this.s.entry?.key) { p.delete("view"); p.delete("pick"); }
     if (this.s.entry) p.set("station", this.s.entry.key);
     if (!this.coldOpen && this.s.origin?.kind === "poi") p.set("from", this.s.origin.poi.id); else p.delete("from");
     if (!this.coldOpen && this.s.destination) p.set("to", this.s.destination.id); else p.delete("to");
@@ -3367,7 +3390,8 @@ export class App {
     const walk = el("button", undefined, t.walk);
     walk.addEventListener("click", () => {
       const first = this.s.polyline[0];
-      if (first) this.explorer.walkFrom(first, spawnHeading(this.s.loaded?.bundle ?? null, this.s.origin, this.s.polyline));
+      if (first && this.explorer.walkFrom(first, spawnHeading(this.s.loaded?.bundle ?? null, this.s.origin, this.s.polyline)))
+        this.panelFold.fold(); // The route sheet leaves the walk view with the panel (styles.css).
     });
     const overview = el("button", "ghost", t.overview);
     overview.addEventListener("click", () => this.explorer.focusPoints(this.s.polyline));
