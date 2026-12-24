@@ -13,13 +13,14 @@ export interface RailLane {
   gates: { id: string; poiId?: string | null; side: "public" | "paid"; level?: string; position: XYZ | null; source: string }[];
   platforms: { id: string; poiId?: string; number: number | string | null; track: number | string | null; services: string[]; level: string; centerline: [XY, XY] | null; width_m: number | null; length_m: number | null; source: string }[];
   waypoints?: { id: string; level: string; position: XYZ; source: string }[];
+  paidConcourseNodes?: { id: string; level: string; position: XY }[];
   connectors: { from: string; to: string; kind: "walk" | "stairs" | "escalator" | "lift" | "gate"; via?: XYZ[]; source: string }[];
   openings?: { position: XYZ; along: XY; width_m: number; depth_m: number; height_m: number }[];
   sources: { id: string; url?: string; path?: string; read_date: string; terms_ref: string }[];
   gaps: string[];
 }
 
-type RailChunk = Pick<StationScene, "root" | "walkable" | "colliders" | "cameraBlockers" | "dispose">;
+type RailChunk = Pick<StationScene, "root" | "walkable" | "colliders" | "cameraBlockers" | "carryWalker" | "labelFloorsAt" | "update" | "dispose">;
 export type RailBuilder = (ctx: SceneContext, lane: RailLane, scene: StationScene) => RailChunk | Promise<RailChunk>;
 
 /** A station's glob paths are relative to its scene module. Match lane JSON to builders by stem. */
@@ -33,16 +34,34 @@ export function discoverRailLanes(lanes: Record<string, RailLane>, builders: Rec
 export function mountRailChunks(
   ctx: SceneContext,
   scene: StationScene,
-  queued: { anchors: Vector3[]; lane: RailLane; load: () => Promise<RailBuilder> }[],
+  queued: { anchors: Vector3[]; onWalk?: (position: Vector3) => boolean; lane: RailLane; load: () => Promise<RailBuilder> }[],
   distanceM: number,
 ): StationScene {
   const chunks: RailChunk[] = [];
   let disposed = false;
   return {
     ...scene,
+    labelFloorsAt(position) {
+      const base = scene.labelFloorsAt?.(position);
+      if (base != null) return base;
+      for (const chunk of chunks) {
+        const floor = chunk.labelFloorsAt?.(position);
+        if (floor != null) return floor;
+      }
+      return null;
+    },
+    update(dt, elapsed, camera) {
+      scene.update?.(dt, elapsed, camera);
+      for (const chunk of chunks) chunk.update?.(dt, elapsed, camera);
+    },
+    carryWalker(position, dt, guided) {
+      return (scene.carryWalker?.(position, dt, guided) ?? false) ||
+        chunks.some(chunk => chunk.carryWalker?.(position, dt, guided));
+    },
     approach(position) {
       scene.approach?.(position);
-      const index = queued.findIndex(entry => entry.anchors.some(anchor => anchor.distanceToSquared(position) <= distanceM ** 2));
+      const index = queued.findIndex(entry =>
+        entry.anchors.some(anchor => anchor.distanceToSquared(position) <= distanceM ** 2) || entry.onWalk?.(position) === true);
       if (index < 0) return;
       const { lane, load } = queued.splice(index, 1)[0]!;
       void load().then(async build => {

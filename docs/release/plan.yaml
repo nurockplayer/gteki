@@ -14,6 +14,8 @@ workstreams:
         title: Owner watches the candidate on a phone and approves v1.0
     current_phase: journey
     next_step: Work the earliest failing row (J5); independent art and Owner judgement remains required.
+    context:
+      - 'Pass count 2026-12-01 15:28 JST: 10 / 14 default (J1–J6, J8, J12–J14); Stray rows in ?next=1: J15 PASS, J16 PASS, J17/J18 FAIL.'
     references:
       - label: Visual direction and hero targets
         url: https://github.com/nurockplayer/gteki/blob/78fa4aec2e0f06317a8596a777fa98310f45dd1d/docs/visual/direction.md
@@ -83,29 +85,39 @@ workstreams:
       - id: J5
         requirement: No void, no black holes, the camera never inside geometry
         judge: "script: guide camera samples ≤ 2.5 m apart along the path, with count and max gap in journey.json"
-        status: FAIL
+        status: PASS
         context: whole walk
-        status_detail: "FAIL (re-scored 2026-11-27 22:3x JST, main 79b47a6b, E2E smoke run 45996801987 + 9 main runs 11-26→11-27): void 0 on every run (B3 slit fixed by #1527), 109 samples, max gap 2.44 m, desktop near clip 0. Phone near clip is intermittent at s ≈ 74.5 m (3 / 9 runs: 77adb66f 0.78, 4709b7d6 0.55, 3f9d2344 1.0) → #1653"
+        status_detail: "PASS (re-scored 2026-11-28 12:50 JST, three main runs 46086152142 (498e3f0d), 46090968291 (82b58f7c), 46100381344 (fde93d17)): desktop-chromium and phone-chromium all pass; maxClip 0, maxVoid 0 on every run. Previously intermittent phone near clip tracked in #1653."
+        verified_at: 2026-11-28 12:50 JST
+        verified_sha: fde93d17
         evidence:
           - label: "Issue #1653"
             url: https://github.com/nurockplayer/gteki/issues/1653
-          - label: Reel run 45996801987
-            url: https://github.com/nurockplayer/gteki/actions/runs/45996801987
+          - label: Reel run 46086152142
+            url: https://github.com/nurockplayer/gteki/actions/runs/46086152142
+          - label: Reel run 46090968291
+            url: https://github.com/nurockplayer/gteki/actions/runs/46090968291
+          - label: Reel run 46100381344
+            url: https://github.com/nurockplayer/gteki/actions/runs/46100381344
           - label: Original journey judgement
             url: https://github.com/nurockplayer/gteki/blob/78fa4aec2e0f06317a8596a777fa98310f45dd1d/docs/release/journey.md#the-table
       - id: J6
         requirement: The cat is always in view
         judge: "script: avatar visible in ≥ 95% of samples"
-        status: FAIL
+        status: PASS
         context: whole walk
-        status_detail: "FAIL (re-scored 2026-11-27 22:3x JST): phone default fails on every main run checked from cb0ef7c1 (2026-11-25) to 77adb66f: sample 9, s = 85.7 m, catVisible 0.22; desktop passes. Last known pass 2ffb4a65 (2026-11-15) → #1652 (breakage). Was PASS since #1332"
-        verified_at: 2026-11-27 JST
-        verified_sha: 79b47a6b
+        status_detail: "PASS (re-scored 2026-11-28 12:50 JST, three main runs 46086152142 (498e3f0d), 46090968291 (82b58f7c), 46100381344 (fde93d17)): desktop-chromium and phone-chromium pass; worst phone sample is 7 m @ 0.56. Phone regression #1652 is fixed."
+        verified_at: 2026-11-28 12:50 JST
+        verified_sha: fde93d17
         evidence:
           - label: "Issue #1652"
             url: https://github.com/nurockplayer/gteki/issues/1652
-          - label: Reel run 45996801987
-            url: https://github.com/nurockplayer/gteki/actions/runs/45996801987
+          - label: Reel run 46086152142
+            url: https://github.com/nurockplayer/gteki/actions/runs/46086152142
+          - label: Reel run 46090968291
+            url: https://github.com/nurockplayer/gteki/actions/runs/46090968291
+          - label: Reel run 46100381344
+            url: https://github.com/nurockplayer/gteki/actions/runs/46100381344
           - label: "PR #1332"
             url: https://github.com/nurockplayer/gteki/pull/1332
           - label: "PR #1268"
@@ -119,12 +131,24 @@ workstreams:
       - id: J7
         requirement: "The ride reads as a ride: camera on the escalator axis (D2), ceiling intact"
         judge: "person on the reel; script: axis angle"
-        status: FAIL
+        status: PASS
         context: escalators
-        status_detail: "FAIL (the person judgement on the reel is outstanding). The pitched shaft ceilings are the default since #1263, accepted by the art director on GPU frames (2026-11-14). Script: axis median 0° over 20 ride samples, 31° entering the first ride; no axis lock in the default mode"
+        status_detail: "PASS (AD person verdict 2026-12-04 05:34 JST on the main journey reel at efc0d1c8d, E2E smoke run 47178415081, desktop + phone): B1→B4 balustrade glass is a smooth pane (dither fixed by #1834, pinned by #1847); both rides on-axis with the cat centred, treads visible, cat aboard in every ride frame, ceiling intact. SwiftShader low tier, default mode only; the script part is tracked in #1888."
+        verified_at: 2026-12-04 05:34 JST
+        verified_sha: efc0d1c8d
         evidence:
-          - label: "PR #1263"
-            url: https://github.com/nurockplayer/gteki/pull/1263
+          - label: "PR #1834"
+            url: https://github.com/nurockplayer/gteki/pull/1834
+          - label: "PR #1847"
+            url: https://github.com/nurockplayer/gteki/pull/1847
+          - label: Reel run 47178415081
+            url: https://github.com/nurockplayer/gteki/actions/runs/47178415081
+          - label: "PR #1488"
+            url: https://github.com/nurockplayer/gteki/pull/1488
+          - label: "Issue #1832"
+            url: https://github.com/nurockplayer/gteki/issues/1832
+          - label: Reel run 46952429107
+            url: https://github.com/nurockplayer/gteki/actions/runs/46952429107
           - label: Original journey judgement
             url: https://github.com/nurockplayer/gteki/blob/78fa4aec2e0f06317a8596a777fa98310f45dd1d/docs/release/journey.md#the-table
       - id: J8
@@ -146,23 +170,32 @@ workstreams:
             url: https://github.com/nurockplayer/gteki/blob/78fa4aec2e0f06317a8596a777fa98310f45dd1d/docs/release/journey.md#the-table
       - id: J9
         requirement: "Arrival is a moment: platform and name sign in view, data notes one tap away"
-        judge: "script: overlay at arrival; person"
-        status: FAIL
+        judge: "AD person on main journey reel; script: overlay at arrival"
+        status: PASS
         context: arrival
-        status_detail: "FAIL: the script part passes since #1269 (overlay 6.0% / 1.0% at arrival). The person part is open: the authored platform arrival shot (#1253) is behind `?next=1` and its flip has not been accepted"
+        status_detail: "PASS (AD person verdict 2026-12-03 05:10 JST on the main journey reel at d96f19dbe, desktop + phone): platform, 新宿/Shinjuku name sign, departure board, train doors, commuters and the cat in the arrival frame on both; Arrived pill + … chip one tap away, menu opens cleanly. Script part passes since #1269."
+        verified_at: 2026-12-03 JST
+        verified_sha: d96f19dbe
         evidence:
-          - label: "PR #1269"
-            url: https://github.com/nurockplayer/gteki/pull/1269
-          - label: "PR #1253"
-            url: https://github.com/nurockplayer/gteki/pull/1253
+          - label: "PR #1518"
+            url: https://github.com/nurockplayer/gteki/pull/1518
+          - label: Reel run 46952429107
+            url: https://github.com/nurockplayer/gteki/actions/runs/46952429107
           - label: Original journey judgement
             url: https://github.com/nurockplayer/gteki/blob/78fa4aec2e0f06317a8596a777fa98310f45dd1d/docs/release/journey.md#the-table
       - id: J10
         requirement: "It looks like a Tokyo subway: hero frames H1–H4 accepted against the targets"
         judge: art director, then Owner
-        status: NOT JUDGED
+        status: FAIL
         context: whole walk
-        status_detail: not judged
+        status_detail: "FAIL (AD verdicts 2026-12-04 08:52 and 09:02 JST on main 1fae0658d): default hero capture was 24/24 frames; S1 m1 vs H1 passes, but H2 m3 has a beige ceiling, flat floor and no wall dado, H3 m5 has flat cream walls, beige troffers and no riders, H4 m6 lacks the dim-shaft/bright-landing contrast, and S3 m7 lacks the dark lower wall, sheen, grey ceiling and train; the shared default defect is even underground lighting without gradients, pools, contact shadow or sheen (#1827/#1841 look flip). On `?next=1`, reviewed 24/24 frames, the grey ceiling and light are closer, but m2 is filled by the translucent cat (#1915, cat at the walk start), m3 has flat pale floor, out-of-frame overhead Ōedo sign and a commuter on the tactile strip (#1907), m5 has treads filling the lower half, one-value walls, no riders and a small grey cat (#1911), m6 is filled by black newel casings (#1904), and m7 has blotchy white floor patches, a flat pink pillar and no waiting people (#1905, #1913); low-camera hero targets: S1=m1 vs H1, S2=m5 vs H3 with treads ≤ lower third, S3=m7 with waiting people, H2=m3 with Ōedo sign and nobody on strip within 3 m, H4≈3 m before m6 (d≈198 m), and m2 is a breakage check. An earlier lazy-chunk capture had only 12/24 next frames because `exit1_preview` failed."
+        verified_at: 2026-12-04 09:02 JST
+        verified_sha: 1fae0658d
+        evidence:
+          - label: "AD default verdict, 2026-12-04 08:52 JST"
+            url: https://github.com/nurockplayer/gteki/issues/1244#issuecomment-7396096343
+          - label: "AD ?next=1 verdict, 2026-12-04 09:02 JST"
+            url: https://github.com/nurockplayer/gteki/issues/1244#issuecomment-7396298585
       - id: J11
         requirement: "It sounds like one: ambience that changes with depth, escalator, distant train"
         judge: "script: audio state; person"
@@ -220,6 +253,50 @@ workstreams:
             url: https://github.com/nurockplayer/gteki/actions/runs/43837590010
           - label: Original journey judgement
             url: https://github.com/nurockplayer/gteki/blob/78fa4aec2e0f06317a8596a777fa98310f45dd1d/docs/release/journey.md#the-table
+      - id: J15
+        requirement: 'On phone, camera ~0.3–0.6 m, cat ≥ 1/5 frame height, overhead structure in the top third (AD #1).'
+        judge: art director
+        status: PASS
+        context: phone, close to the cat
+        status_detail: 'AD ACCEPT on PR #1754 at 3c7eb5b (2026-12-01 13:25 JST, board hero-shots-1128): "J15 = PASS"; camera at cat scale from #1727, escalator-end ease from #1754.'
+        verified_at: 2026-12-01 13:25 JST
+        verified_sha: 1a5e35d49af0009308f8c83e531b52c22e1218bc
+        evidence:
+          - label: 'PR #1727'
+            url: https://github.com/nurockplayer/gteki/pull/1727
+          - label: 'PR #1754'
+            url: https://github.com/nurockplayer/gteki/pull/1754
+          - label: 'Issue #1729'
+            url: https://github.com/nurockplayer/gteki/issues/1729
+      - id: J16
+        requirement: '≥ 3 thumb verbs on phone (meow, sit/groom, rub/sniff) + an unprompted idle after 5 s; each answered visibly and audibly (AD #4, research #4/#8/#11).'
+        judge: art director
+        status: PASS
+        context: phone interaction
+        status_detail: 'AD ACCEPT on PR #1742 at fc47415 (2026-12-01 10:16 JST): "J16 = PASS" (meow, sit/groom, rub with commuter replies; verbs in guide mode restored by #1752).'
+        verified_at: 2026-12-01 10:16 JST
+        verified_sha: 18edb01150e951262edaeb4a4310f7eb5125121c
+        evidence:
+          - label: 'PR #1723'
+            url: https://github.com/nurockplayer/gteki/pull/1723
+          - label: 'PR #1736'
+            url: https://github.com/nurockplayer/gteki/pull/1736
+          - label: 'PR #1742'
+            url: https://github.com/nurockplayer/gteki/pull/1742
+          - label: 'PR #1752'
+            url: https://github.com/nurockplayer/gteki/pull/1752
+      - id: J17
+        requirement: 'Along the default walk, something a cat would stop for at least every ~15 s, with ≥ 1 optional detour and 1 comic chain (swat → reaction) (AD #2, research #5/#6).'
+        judge: art director
+        status: FAIL
+        context: along the default walk
+        status_detail: 'Not built yet; plan in [episode Shinjuku](../design/episode-shinjuku.md).'
+      - id: J18
+        requirement: 'A new player can say why they are going down; the platform resolves it (research #1).'
+        judge: art director
+        status: FAIL
+        context: journey purpose and arrival
+        status_detail: 'Not built yet; plan in [episode Shinjuku](../design/episode-shinjuku.md).'
   - id: STATIONS
     title: Reusable station acceptance
     outcome: The long-term goal is to reconstruct **Ikebukuro and Shinjuku** as genuinely searchable, reliably navigable, compelling 3D environments, expanding toward validated publicly traversable passages, POIs, exits, levels and access conditions. Both stations have **independent acceptance records**.

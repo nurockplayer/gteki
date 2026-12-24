@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { hasGameContext, homeHref, landingFor, landingHref } from "./stationLinks.ts";
+
+const q = (search: string) => new URLSearchParams(search);
+
+describe("first-screen landings", () => {
+  it.each([
+    ["", "ikebukuro"],
+    ["?lang=en", "ikebukuro"],
+    ["?utm_source=x&gclid=1", "ikebukuro"],
+    ["?station=shinjuku", "shinjuku"],
+    ["?open=world", "shinjuku"],
+    ["?look=night", "shinjuku"],
+    ["?next=1", "ikebukuro"],
+    ["?station=ikebukuro&jump=central", "ikebukuro"],
+    ["?station=ikebukuro&next=1&jump=central&lang=en", "ikebukuro"],
+    // A fresh bare Ikebukuro visit lands at Central 2 like jump=central, in the preview too.
+    ["?station=ikebukuro", "ikebukuro"],
+    ["?station=ikebukuro&next=1", "ikebukuro"],
+    ["?station=ikebukuro&lang=en&next=1", "ikebukuro"],
+  ] as const)("%s lands on %s", (search, station) => {
+    expect(landingFor(q(search))).toBe(station);
+  });
+
+  it.each([
+    "?open=search",
+    "?station=shinjuku&from=poi:gate:1&to=poi:platform:oedo",
+    "?station=shinjuku&to=poi:platform:oedo",
+    "?open=world&station=ikebukuro",
+    "?station=ikebukuro&open=search",
+    "?station=ikebukuro&next=1&jump=sunshine",
+    "?station=ikebukuro&jump=sunshine",
+    "?station=ikebukuro&jump=central&from=jr-central-gate-2",
+    "?station=ikebukuro&to=jr-central-gate-2",
+    "?station=_synthetic-demo",
+  ])("%s keeps its own deep-link or legacy view", (search) => {
+    expect(landingFor(q(search))).toBeNull();
+  });
+
+  it("links each station to its landing, keeping language, preview and stamps", () => {
+    expect(landingHref("shinjuku", "ja", false)).toBe("?station=shinjuku&lang=ja");
+    expect(landingHref("shinjuku", "en", true)).toBe("?station=shinjuku&next=1&lang=en");
+    expect(landingHref("ikebukuro", "en", false)).toBe("?station=ikebukuro&jump=central&lang=en");
+    expect(landingHref("ikebukuro", "ja", true, "#stamps=13")).toBe("?station=ikebukuro&next=1&jump=central&lang=ja#stamps=13");
+    for (const href of [landingHref("shinjuku", "ja", true), landingHref("ikebukuro", "en", false)]) {
+      expect(landingFor(q(href.slice(1)))).not.toBeNull();
+    }
+  });
+
+  it("sends home to the Explorer, never the rally", () => {
+    expect(homeHref("en")).toBe("./?lang=en");
+    expect(homeHref("ja")).not.toMatch(/play=|tour=/);
+  });
+
+  it("offers the rally only to a visit that came from it", () => {
+    expect(hasGameContext(q(""), "")).toBe(false);
+    expect(hasGameContext(q("station=ikebukuro&jump=central"), "")).toBe(false);
+    expect(hasGameContext(q("station=ikebukuro&next=1"), "")).toBe(false);
+    expect(hasGameContext(q("station=shinjuku&next=1&lang=en"), "")).toBe(false);
+    expect(hasGameContext(q("station=ikebukuro&next=1&returnLang=ja"), "")).toBe(true);
+    expect(hasGameContext(q("returnLang=zh"), "")).toBe(true);
+    expect(hasGameContext(q("station=shinjuku"), "#stamps=13")).toBe(true);
+  });
+});

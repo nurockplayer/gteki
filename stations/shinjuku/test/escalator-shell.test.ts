@@ -319,9 +319,9 @@ describe("#49 render-only escalator enclosure", () => {
     expect(scene.walkable).toHaveLength(442);
     expect(scene.colliders).toHaveLength(2);
     expect(scene.cameraBlockers).toHaveLength(13);
-    // #645 step 2c: lift-door clearances split two restricted boundaries (+2 walls), then the
-    // shaft-geometry cut removes 24 join:/return: pieces that lay inside a stop square.
-    expect(scene.walls).toHaveLength(14886);
+    // 2026-12-16 JST: the measured Shinjuku B2 B022 opening adds 15 B2 walls (14,855 -> 14,870); no other level changed.
+    // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column: +7 walls (14,870 -> 14,877).
+    expect(scene.walls).toHaveLength(14877); // #2164 opens the Exit 1 landing collision joins.
     for (const name of ["walkable", "colliders", "cameraBlockers"] as const) {
       const meshes = scene[name] ?? [];
       expect(meshes.map(geometryBytesHash), name).toEqual(baseline.scene.low[name]);

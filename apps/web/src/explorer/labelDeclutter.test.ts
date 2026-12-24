@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as THREE from "three";
+import type { StationScene } from "@gteki/scene-api";
+import { buildShopStrip } from "../../../../stations/ikebukuro/scene/kit_shop_strip.ts";
+import { identityRegionRect, intersectsRect } from "./identityBoards.ts";
 import { DECLUTTER_HOLD_PX, DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, containmentShift, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem } from "./labelDeclutter.ts";
 
 const item = (id: string, x: number, y: number, over: Partial<DeclutterItem> = {}): DeclutterItem => ({
@@ -61,13 +65,13 @@ describe("declutter", () => {
     expect([...declutter([item("b", 0, 0, base), item("a", 4, 0, base)])]).toEqual(["a"]);
   });
 
-  it("always keeps the start and the destination, even when they sit on each other", () => {
+  it("keeps the higher-ranked endpoint if the start and destination boxes still overlap", () => {
     const items = [
       item("exit", 0, 0, { klass: LABEL_CLASS.exit }),
       item("start", 6, 0, { klass: LABEL_CLASS.endpoint }),
       item("dest", 9, 2, { klass: LABEL_CLASS.endpoint }),
     ];
-    expect([...declutter(items)].sort()).toEqual(["dest", "start"]);
+    expect([...declutter(items)]).toEqual(["dest"]);
   });
 
   it("never lets a lower-priority label displace a higher one, even if that frees more labels", () => {
@@ -131,7 +135,7 @@ describe("declutter", () => {
   });
 });
 
-describe("selected labels bypass the declutter", () => {
+describe("selected labels have first priority", () => {
   it("an exit hidden under others reappears once it is picked as from/to (class endpoint)", () => {
     const crowd = [
       item("exit-a", 0, 0, { klass: LABEL_CLASS.exit }),
@@ -147,10 +151,10 @@ describe("selected labels bypass the declutter", () => {
     expect(keep.has("exit-a")).toBe(false);
   });
 
-  it("selected labels are kept even when faded, search-only, unmeasured or covering each other", () => {
+  it("selected labels win even when faded, search-only and unmeasured", () => {
     const sel = { klass: labelClass(true, "shop"), faded: true, routable: false, measured: false } as const;
-    const items = [item("from", 0, 0, sel), item("to", 3, 0, sel), item("exit", 0, 0, { klass: LABEL_CLASS.exit })];
-    expect([...declutter(items)].sort()).toEqual(["from", "to"]);
+    const items = [item("from", 0, 0, sel), item("to", 90, 0, sel), item("exit", 0, 0, { klass: LABEL_CLASS.exit })];
+    expect([...declutter(items)]).toEqual(["from", "to"]);
   });
 });
 
@@ -207,9 +211,44 @@ describe("containmentShift", () => {
 
 
 describe("placeOverviewChip", () => {
+  it("moves chips anchored in front of the fascia and the lower shop bay clear of the whole bay", () => {
+    const vw = 390, vh = 844;
+    const camera = new THREE.PerspectiveCamera(55, vw / vh, 0.1, 100);
+    camera.position.y = 1;
+    camera.updateMatrixWorld();
+    const draw = () => {};
+    const gradient = () => ({ addColorStop: draw });
+    const raster = {
+      createRadialGradient: gradient, createLinearGradient: gradient,
+      save: draw, restore: draw, translate: draw, scale: draw, beginPath: draw, rect: draw, clip: draw,
+      fillRect: draw, fillText: draw, measureText: () => ({ width: 64 }),
+    };
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => raster }) });
+    try {
+      const strip = buildShopStrip(THREE, {
+        start: [-1, 0, -8], yawDeg: 0,
+        counters: [{ width: 2, ja: "パン", en: "Bakery", accent: "#654321", display: "bakery" }],
+      }, (x, y, z) => new THREE.Vector3(x, y, z), false);
+      const bay = identityRegionRect(new THREE.Box3().setFromObject(strip.mesh), strip.mesh, camera, vw, vh)!;
+      const bounds = strip.mesh.userData.shopBays as NonNullable<StationScene["shopBays"]>;
+      const shopBayRegions = bounds.map(face => identityRegionRect(face.box, face, camera, vw, vh)!);
+      for (const height of [0.9, 1.96]) {
+        const anchor = new THREE.Vector3(0, height, -7).project(camera);
+        const chip = { x: (anchor.x + 1) * vw / 2, y: (1 - anchor.y) * vh / 2, w: 80, h: 24 };
+        const placed = placeOverviewChip(chip, { allowPartial: true, selected: false, vw, vh, identityRegions: [], shopBayRegions });
+        if (placed.hidden) throw new Error("The chip has room to move above or below the bay");
+        const x = chip.x + placed.dx, y = chip.y + placed.dy;
+        expect(intersectsRect({ x0: x - chip.w / 2, x1: x + chip.w / 2, y0: y - chip.h / 2, y1: y + chip.h / 2 }, bay), `chip at ${height} m`).toBe(false);
+      }
+      strip.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("rechecks identity regions after containment moves a chip", () => {
     const chip = { x: 195, y: 100, w: 40, h: 20 };
-    const opts = { endpoint: false, selected: false, vw: 200, vh: 200 };
+    const opts = { allowPartial: false, selected: false, vw: 200, vh: 200 };
     const region = { x0: 153, x1: 160, y0: 95, y1: 105 };
     const plain = placeOverviewChip(chip, { ...opts, identityRegions: [] });
     expect(plain).toEqual({ hidden: false, dx: -23, dy: 0 });
@@ -224,10 +263,10 @@ describe("placeOverviewChip", () => {
   it("keeps partly visible endpoints but hides offscreen ordinary labels and endpoints", () => {
     const opts = { selected: true, vw: 200, vh: 200, identityRegions: [] };
     const chip = { x: -10, y: 100, w: 40, h: 20 };
-    const endpoint = placeOverviewChip(chip, { ...opts, endpoint: true });
+    const endpoint = placeOverviewChip(chip, { ...opts, allowPartial: true });
     expect(endpoint.hidden).toBe(false);
     if (!endpoint.hidden) expect(chip.x - chip.w / 2 + endpoint.dx).toBe(8);
-    expect(placeOverviewChip(chip, { ...opts, endpoint: false })).toEqual({ hidden: true });
-    expect(placeOverviewChip({ ...chip, x: -30 }, { ...opts, endpoint: true })).toEqual({ hidden: true });
+    expect(placeOverviewChip(chip, { ...opts, allowPartial: false })).toEqual({ hidden: true });
+    expect(placeOverviewChip({ ...chip, x: -30 }, { ...opts, allowPartial: true })).toEqual({ hidden: true });
   });
 });

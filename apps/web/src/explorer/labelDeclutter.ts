@@ -1,14 +1,14 @@
-import { protectIdentityChip, type ScreenRect } from "./identityBoards.ts";
+import { intersectsRect, protectIdentityChip, type ScreenRect } from "./identityBoards.ts";
 
 /**
- * Screen-space declutter for POI labels in the overview, kept free of three.js and the DOM so it can be
+ * Screen-space declutter for POI labels, kept free of three.js and the DOM so it can be
  * unit-tested. Labels are placed greedily by priority; one whose rectangle meets an already placed
  * label is dropped. The caller hides the dropped ones (so they leave the layout, as the e2e overlap
  * probes measure the label DOM rects), on top of the occlusion and floor states, never instead of them.
  */
 
 /** Priority classes, best first. */
-export const LABEL_CLASS = { endpoint: 0, exit: 1, gate: 2, other: 3 } as const;
+export const LABEL_CLASS = { endpoint: 0, nextStep: 1, exit: 2, gate: 3, other: 4 } as const;
 export type LabelClass = (typeof LABEL_CLASS)[keyof typeof LABEL_CLASS];
 
 /** Origin and destination first, then exits, ticket gates, everything else. */
@@ -33,6 +33,8 @@ export interface DeclutterItem {
   faded?: boolean;
   /** Shown by the previous pass: it keeps its place when merely touching (hysteresis against flicker). */
   wasVisible?: boolean;
+  /** A recently re-shown pill gets first pick after the route endpoints. */
+  holdVisible?: boolean;
   /** `false` when w/h are an estimate (not yet measured from the DOM). */
   measured?: boolean;
 }
@@ -42,22 +44,41 @@ export function containmentShift(start: number, size: number, viewport: number, 
   return Math.max(margin, Math.min(start, viewport - margin - size)) - start;
 }
 
-/** Place an overview chip inside the viewport and protect identity boards after moving it. */
+/** Place a chip inside the viewport and protect identity boards after moving it. */
 export function placeOverviewChip(
   chip: { x: number; y: number; w: number; h: number },
-  opts: { endpoint: boolean; selected: boolean; vw: number; vh: number; identityRegions: readonly ScreenRect[]; anchorY?: number },
+  opts: { allowPartial: boolean; selected: boolean; vw: number; vh: number; identityRegions: readonly ScreenRect[]; anchorY?: number; shopBayRegions?: readonly ScreenRect[]; blocked?: readonly ScreenRect[] },
 ): { hidden: true } | { hidden: false; dx: number; dy: number } {
   const { x, y, w, h } = chip;
+  if (w > opts.vw || h > opts.vh) return { hidden: true };
   const rect = { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
-  if (opts.endpoint
+  if (opts.allowPartial
     ? rect.x1 <= 0 || rect.x0 >= opts.vw || rect.y1 <= 0 || rect.y0 >= opts.vh
     : x < 0 || x > opts.vw || (opts.anchorY ?? y) < 0 || (opts.anchorY ?? y) > opts.vh) return { hidden: true };
-  const dx = containmentShift(rect.x0, w, opts.vw);
-  let dy = containmentShift(rect.y0, h, opts.vh);
+  const dx = containmentShift(rect.x0, w, opts.vw, Math.min(8, (opts.vw - w) / 2));
+  let dy = containmentShift(rect.y0, h, opts.vh, Math.min(8, (opts.vh - h) / 2));
   if ((dx || dy) && opts.identityRegions.length) {
     const result = protectIdentityChip({ x0: rect.x0 + dx, x1: rect.x1 + dx, y0: rect.y0 + dy, y1: rect.y1 + dy }, opts.selected, opts.identityRegions, opts.vh);
     if (result.hidden) return { hidden: true };
     dy += result.offsetY;
+  }
+  const bays = opts.shopBayRegions;
+  if (bays?.length) {
+    const placed = { x0: rect.x0 + dx, x1: rect.x1 + dx, y0: rect.y0 + dy, y1: rect.y1 + dy };
+    if (bays.some((region) => intersectsRect(placed, region))) {
+      const obstacles = [...bays, ...opts.identityRegions, ...(opts.blocked ?? [])]
+        .filter((region) => placed.x0 < region.x1 && placed.x1 > region.x0);
+      let best = Infinity;
+      for (const region of obstacles) {
+        for (const top of [region.y0 - h - 2, region.y1 + 2]) {
+          const offset = top - placed.y0;
+          if (Math.abs(offset) >= Math.abs(best) || top < 0 || top + h > opts.vh) continue;
+          if (obstacles.every((other) => top + h <= other.y0 || top >= other.y1)) best = offset;
+        }
+      }
+      if (!Number.isFinite(best)) return { hidden: true };
+      dy += best;
+    }
   }
   return { hidden: false, dx, dy };
 }
@@ -76,8 +97,7 @@ export const DECLUTTER_HOLD_PX = 4;
 
 /**
  * Ids of the labels to keep. Properties:
- * - no two kept labels' padded rectangles intersect, except endpoint labels (class `endpoint`), which are
- *   always kept (a start and a destination that sit close together both stay findable);
+ * - no two kept labels intersect. Endpoints can sit flush;
  * - labels are considered in order of class, then clear before faded, then routable before search-only,
  *   then id, so a lower-priority label never takes the place of a higher one;
  * - the result depends only on the input (order of `items` does not matter).
@@ -98,10 +118,8 @@ export function declutter(items: readonly DeclutterItem[], options: DeclutterOpt
     // `gap` is the clearance kept to every placed label; one that was hidden needs the extra `hold` to come back.
     const gap = it.klass === LABEL_CLASS.endpoint ? 0 : it.wasVisible ? pad : pad + hold;
     let clear = true;
-    if (it.klass !== LABEL_CLASS.endpoint) {
-      for (let i = 0; i < placed; i++) {
-        if (l < Rr[i]! + gap && r > L[i]! - gap && t < B[i]! + gap && b > T[i]! - gap) { clear = false; break; }
-      }
+    for (let i = 0; i < placed; i++) {
+      if (l < Rr[i]! + gap && r > L[i]! - gap && t < B[i]! + gap && b > T[i]! - gap) { clear = false; break; }
     }
     if (!clear) continue;
     keep.add(it.id);
@@ -112,7 +130,9 @@ export function declutter(items: readonly DeclutterItem[], options: DeclutterOpt
 }
 
 function compare(a: DeclutterItem, b: DeclutterItem): number {
-  return a.klass - b.klass
+  return Number(a.klass !== LABEL_CLASS.endpoint) - Number(b.klass !== LABEL_CLASS.endpoint)
+    || Number(Boolean(b.holdVisible)) - Number(Boolean(a.holdVisible))
+    || a.klass - b.klass
     || Number(Boolean(a.faded)) - Number(Boolean(b.faded))
     || Number(!a.routable) - Number(!b.routable)
     || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

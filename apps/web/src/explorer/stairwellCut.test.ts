@@ -510,6 +510,65 @@ describe("stairwell cuts", () => {
     result.dispose();
   });
 
+  it.each([true, false])("retains probe geometry but draws only the unfinished well (merged shell: %s)", (merged) => {
+    const run = (partial: boolean) => {
+      const s = scene(), box = new THREE.Group();
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+      geometry.setAttribute("normal", new THREE.Int8BufferAttribute(new Int8Array(9), 3, true));
+      geometry.setAttribute("color", new THREE.Uint8BufferAttribute(new Uint8Array(9), 3, true));
+      const shell = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }));
+      shell.name = "greybox-shell";
+      if (merged) box.add(shell);
+      const pair = [-1.4, 1.4].map((z, i) => {
+        const well = stairwellWells(bundle(), traversable)[0]!;
+        well.edgeId = String(i);
+        well.arrival.z = z;
+        for (const rect of well.rects) rect.center.z = z;
+        return well;
+      });
+      if (partial) {
+        s.root.userData.stairwellProbeOnlyBandEdges = ["0"];
+        s.root.userData.stairwellProbeOnlyRailEdges = ["0"];
+      }
+      const cut = cutStairwells(s.root, pair, { tier: "high", greyboxRoot: box });
+      const probe = merged ? shell : cut.cameraBlockers[0] as THREE.Mesh;
+      return { cut, probe };
+    };
+    const before = run(false), after = run(true);
+    expect(before.probe.visible).toBe(true);
+    expect(after.probe.visible).toBe(false);
+    expect(after.probe.geometry.index).toBeNull();
+    expect(after.probe.geometry.getAttribute("position").array).toEqual(before.probe.geometry.getAttribute("position").array);
+    expect(after.probe.userData.stairwellBandFaceStart).toBe(before.probe.userData.stairwellBandFaceStart);
+    expect(after.cut.walls).toEqual(before.cut.walls);
+    for (const kind of ["rail", "glass"]) {
+      const name = "greybox-stairwell-" + kind;
+      const original = before.cut.colliders.find(o => o.name === name) as THREE.Mesh;
+      const guard = after.cut.colliders.find(o => o.name === name) as THREE.Mesh;
+      const shown = after.cut.finish!.getObjectByName(name + "-finish") as THREE.Mesh;
+      const p = guard.geometry.getAttribute("position");
+      expect(guard.visible).toBe(false);
+      expect(p.array).toEqual(original.geometry.getAttribute("position").array);
+      expect(guard.geometry.index).toBeNull();
+      expect(shown.geometry.getAttribute("position")).toBe(p);
+      const keep = Array.from({ length: p.count }, (_, i) => i).filter(i => p.getZ(i) > 0);
+      expect(keep.length).toBeGreaterThan(0);
+      expect(keep.length).toBeLessThan(p.count);
+      expect(Array.from(shown.geometry.getIndex()!.array)).toEqual(keep);
+    }
+    const view = after.probe.parent!.getObjectByName(after.probe.name + "-finish") as THREE.Mesh;
+    const pos = after.probe.geometry.getAttribute("position"), index = view.geometry.getIndex()!;
+    expect(view.geometry.getAttribute("position")).toBe(pos);
+    const base = merged ? 3 : 0;
+    const expected = Array.from({ length: pos.count }, (_, i) => i).filter(i => i < base || pos.getZ(i) > 0);
+    expect(expected.length).toBeGreaterThan(base);
+    expect(expected.length).toBeLessThan(pos.count);
+    expect(Array.from(index.array)).toEqual(expected);
+    before.cut.dispose();
+    after.cut.dispose();
+  });
+
   it("cuts the slab over an intermediate landing in an L stair", () => {
     const landing = flight([{ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 2 }, { x: 4, y: 3, z: 2 }, { x: 10, y: 3, z: 4 }]);
     const wells = stairwellWells(landing, traversable);
@@ -1070,6 +1129,22 @@ describe("stairwell cut recipes", () => {
     for (const name of ["ceiling", "upper"] as const) positions(replay[name]).forEach((v, k) => expect(v).toBeCloseTo(positions(live[name])[k]!, 4));
   });
 
+  it("cuts a changed mesh live and keeps matching recipe meshes in the preview", () => {
+    const wells = stairwellWells(bundle(), traversable);
+    const recipe = recipeFor(wells);
+    const live = scene(), preview = scene();
+    for (const s of [live, preview]) {
+      s.ceiling.position.y += 0.001;
+      s.root.add(s.upper.clone());
+    }
+    const a = cutStairwells(live.root, wells, { tier: "high" });
+    const b = cutStairwells(preview.root, wells, { tier: "high", recipe, replayCompatibleMeshes: true });
+    expect(b.stats.recipe).toBe("replayed");
+    expect(b.stats.cutTriangles).toBe(a.stats.cutTriangles);
+    expect(positions(preview.ceiling)).toEqual(positions(live.ceiling));
+    positions(preview.upper).forEach((v, k) => expect(v).toBeCloseTo(positions(live.upper)[k]!, 4));
+  });
+
   it("falls back to a clean live cut when a later mesh no longer matches, undoing the meshes it already replayed", () => {
     const wells = stairwellWells(bundle(), traversable);
     const recipe = recipeFor(wells);
@@ -1089,6 +1164,136 @@ describe("stairwell cut recipes", () => {
     // The ceiling was replayed before the mismatch: it must be cut once, exactly as the live run cuts it.
     for (const name of ["ceiling", "upper"] as const) expect(positions(replay[name])).toEqual(positions(live[name]));
     b.dispose();
+  });
+});
+
+describe("compatible stairwell replay in a scene that gained, lost or changed meshes", () => {
+  type Stack = ReturnType<typeof stack>;
+  const wells = stairwellWells(bundle(), traversable);
+  /** Four slabs over the flight, all cut, in the order the cut reaches them. */
+  function stack() {
+    const root = new THREE.Group();
+    const slabs = [1.6, 2.2, 2.9, 3.8].map((y, i) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(16 + i, 0.2, 6), new THREE.MeshBasicMaterial());
+      mesh.position.set(5, y, 0); mesh.name = `slab-${i}`;
+      return mesh;
+    });
+    root.add(...slabs);
+    return { root, slabs };
+  }
+  const insert = (s: Stack, at: number, mesh: THREE.Mesh) => { s.root.add(mesh); s.root.children.splice(at, 0, s.root.children.pop()!); return s; };
+  const extra = () => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(15, 0.2, 6), new THREE.MeshBasicMaterial()); mesh.position.set(5, 2.5, 0); mesh.name = "extra"; return mesh; };
+  /** A second mesh with the same recipe key: equal geometry at the same place. */
+  const twin = (mesh: THREE.Mesh, role?: string, geometry = mesh.geometry.clone()) => {
+    const copy = mesh.clone(); copy.name = "twin"; copy.geometry = geometry;
+    if (role) copy.userData = { gteki_role: role };
+    return copy;
+  };
+  const bake = (s = stack()): CutRecipe => {
+    const meshes: MeshRecord[] = [];
+    const cut = cutStairwells(s.root, wells, { tier: "high", record: meshes });
+    const recipe = decodeRecipe(encodeRecipe({ version: RECIPE_VERSION, tier: "high", wellsSha256: wellsSha256(wells),
+      keyCount: wells.flatMap((w) => w.skipped ? [] : w.rects).length, meshKeysHash: cut.meshKeysHash, meshes }));
+    cut.dispose();
+    return recipe;
+  };
+  const drawn = (s: Stack, cut: ReturnType<typeof cutStairwells>) => {
+    const meshes: THREE.Mesh[] = [];
+    for (const root of [s.root, cut.finish!]) root.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+    return meshes;
+  };
+  /** Replays one changed scene and cuts an equal one live. The two must come out alike; returns the records that were used. */
+  const replay = (change: (s: Stack) => unknown, recipe = bake(), replayCompatibleMeshes = true) => {
+    const live = stack(), preview = stack(), used: number[] = [];
+    change(live); change(preview);
+    // `hasCut` is read when, and only when, a record stands in for a mesh's live cut.
+    const meshes = recipe.meshes.map((record, i) => Object.defineProperty({ ...record }, "hasCut", { get: () => { used.push(i); return record.hasCut; } }));
+    const a = cutStairwells(live.root, wells, { tier: "high" });
+    const b = cutStairwells(preview.root, wells, { tier: "high", recipe: { ...recipe, meshes }, replayCompatibleMeshes });
+    const expected = drawn(live, a), actual = drawn(preview, b);
+    expect(actual.map((mesh) => mesh.name)).toEqual(expected.map((mesh) => mesh.name));
+    actual.forEach((mesh, n) => {
+      expect(mesh.geometry.groups, mesh.name).toEqual(expected[n]!.geometry.groups);
+      for (const [name, attr] of Object.entries(expected[n]!.geometry.attributes)) {
+        const got = Array.from(mesh.geometry.getAttribute(name).array as ArrayLike<number>), want = Array.from(attr.array as ArrayLike<number>);
+        expect(got.length, `${mesh.name} ${name} size`).toBe(want.length);
+        expect(want.reduce((max, v, k) => Math.max(max, Math.abs(v - got[k]!)), 0), `${mesh.name} ${name}`).toBeLessThan(5e-5);
+      }
+    });
+    expect(b.walls).toEqual(a.walls);
+    const plain = (stats: typeof a.stats) => ({ ...stats, cutMs: 0, recipe: "", replayedMeshes: 0 });
+    expect(plain(b.stats)).toEqual(plain(a.stats));
+    return { used, stats: b.stats };
+  };
+
+  it("reuses every record around a mesh inserted in the middle", () => {
+    expect(bake().meshes.map((record) => record.events.length > 0)).toEqual([true, true, true, true]);
+    expect(replay((s) => insert(s, 2, extra())).used).toEqual([0, 1, 2, 3]);
+  });
+
+  it("reuses the records after a mesh removed from the middle", () => {
+    expect(replay((s) => s.root.remove(s.slabs[1]!)).used).toEqual([0, 2, 3]);
+  });
+
+  it.each<[string, (mesh: THREE.Mesh) => unknown]>([
+    ["moved", (mesh) => mesh.position.x += 0.001],
+    ["turned", (mesh) => mesh.rotation.y += 0.001],
+    ["reshaped", (mesh) => mesh.geometry.getAttribute("position").setX(0, 8.6)],
+    ["regrouped", (mesh) => mesh.geometry.clearGroups()],
+  ])("cuts a %s mesh live, before and after an insertion, and reuses the rest", (_name, change) => {
+    const alone = replay((s) => change(s.slabs[1]!));
+    expect(alone.used).toEqual([0, 2, 3]);
+    expect(alone.stats.recipe).toBe("replayed");
+    expect(replay((s) => { change(s.slabs[1]!); insert(s, 1, extra()); }).used).toEqual([0, 2, 3]);
+    expect(replay((s) => { change(s.slabs[1]!); insert(s, 2, extra()); }).used).toEqual([0, 2, 3]);
+  });
+
+  it.each([["shares its geometry", true], ["has an equal geometry", false]])("uses a record once when an inserted mesh %s and place", (_name, shared) => {
+    expect(replay((s) => insert(s, 2, twin(s.slabs[1]!, undefined, shared ? s.slabs[1]!.geometry : undefined))).used).toEqual([0, 1, 2, 3]);
+  });
+
+  it("reuses equal records in recipe order when the station itself holds the mesh twice", () => {
+    const doubled = () => { const s = stack(); return insert(s, 2, twin(s.slabs[1]!)); };
+    expect(replay((s) => { insert(s, 2, twin(s.slabs[1]!)); insert(s, 1, extra()); }, bake(doubled())).used).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it.each([["before", 3], ["after", 4]])("cuts both live when a mesh of another role is inserted at the same place %s the recorded one", (_name, at) => {
+    // An untagged slab opens in the upper slab's band as well; a wall opens in the headroom alone.
+    expect(replay((s) => insert(s, at, twin(s.slabs[3]!, "wall"))).used).toEqual([0, 1, 2]);
+  });
+
+  it("cuts an instance of another role at the same place live with the recorded mesh", () => {
+    // Both stand at the origin, with their place in the geometry.
+    const placed = (s: Stack) => { s.slabs[3]!.geometry.translate(5, 3.8, 0); s.slabs[3]!.position.set(0, 0, 0); return s; };
+    expect(replay((s) => {
+      const batch = new THREE.InstancedMesh(placed(s).slabs[3]!.geometry.clone(), new THREE.MeshBasicMaterial(), 1);
+      batch.name = "batch"; batch.userData = { gteki_role: "wall" };
+      batch.setMatrixAt(0, new THREE.Matrix4());
+      insert(s, 3, batch);
+    }, bake(placed(stack()))).used).toEqual([0, 1, 2]);
+  });
+
+  it("does not guess between two records that share a key and cut differently", () => {
+    const doubled = () => { const s = stack(); return insert(s, 3, twin(s.slabs[3]!, "wall")); };
+    expect(replay(() => {}, bake(doubled())).used).toEqual([0, 1, 2]);
+  });
+
+  it.each<[string, (s: Stack) => unknown]>([
+    ["an inserted mesh", (s) => insert(s, 2, extra())],
+    ["an inserted twin", (s) => insert(s, 2, twin(s.slabs[1]!))],
+    ["a removed mesh", (s) => s.root.remove(s.slabs[1]!)],
+    ["a moved mesh", (s) => s.slabs[1]!.position.x += 0.001],
+  ])("still refuses the whole recipe for %s without the compatible option", (_name, change) => {
+    expect(replay(change, bake(), false).stats.recipe).toBe("stale");
+  });
+
+  it("counts the records it reused", () => {
+    expect(replay((s) => insert(s, 2, extra())).stats.replayedMeshes).toBe(4);
+    expect(replay((s) => s.root.remove(s.slabs[1]!)).stats.replayedMeshes).toBe(3);
+    expect(replay(() => {}, bake(), false).stats).toMatchObject({ recipe: "replayed", replayedMeshes: 4 });
+    // A refused recipe is thrown away whole, whatever it replayed first.
+    expect(replay((s) => s.root.remove(s.slabs[1]!), bake(), false).stats).toMatchObject({ recipe: "stale", replayedMeshes: 0 });
+    expect(cutStairwells(stack().root, wells, { tier: "high" }).stats.replayedMeshes).toBe(0);
   });
 });
 

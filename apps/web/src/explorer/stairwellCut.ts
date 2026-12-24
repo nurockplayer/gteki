@@ -78,7 +78,7 @@ function pieceQuad(rect: StairwellRect, from: number, to: number): PlanPoint[] {
  * more than a step and less than HOLE_DEPTH_M under the upper floor, unioned. Rails are the union's boundary, except
  * where the flight meets the floor within a step (the line across the flight the walker steps over).
  */
-export function wellRails(well: StairwellWell, opened: readonly StairwellRect[], union = unionRings, others: readonly StairwellWell[] = []): [THREE.Vector3, THREE.Vector3][] {
+export function wellRails(well: StairwellWell, opened: readonly StairwellRect[], union = unionRings, others: readonly StairwellWell[] = [], walkLinks: readonly StairwellRect[] = []): [THREE.Vector3, THREE.Vector3][] {
   const rings: PlanPoint[][] = [], open: [PlanPoint, PlanPoint][] = [], pieces: { rect: StairwellRect; from: number; to: number }[] = [];
   const holes = new Map(opened.map((rect) => [rect, depthInterval(rect, well.upperY, WALKER_BODY.stepUpM, HOLE_DEPTH_M)] as const));
   for (const rect of opened) {
@@ -123,6 +123,12 @@ export function wellRails(well: StairwellWell, opened: readonly StairwellRect[],
     const reach = depthInterval(rect, well.upperY, -WALKER_BODY.bodyTopM, WALKER_BODY.bodyTopM);
     return reach ? [{ rect, from: reach.from, to: reach.to }] : [];
   });
+  // Nor over a level walk link that passes under it closer than a body height (a switchback landing that the source
+  // network models as its own walk edge): the rail's foot would stand in the walker's head band (#2255).
+  for (const rect of walkLinks) {
+    const reach = depthInterval(rect, well.upperY, WALKER_BODY.stepUpM, WALKER_BODY.bodyTopM);
+    if (reach) walked.push({ rect, from: reach.from, to: reach.to });
+  }
   return boundaryEdges(polygons, open).flatMap(([a, b]) => outside(new THREE.Vector3(a.x, 0, a.z), new THREE.Vector3(b.x, 0, b.z), [...walked, ...inside]));
 }
 
@@ -183,6 +189,8 @@ export interface StairwellStats {
   skippedWells: number;
   /** How the cut was made: replayed from a recipe, cut live, or live after a recipe was refused (stale). */
   recipe: "replayed" | "live" | "stale";
+  /** Meshes that took their cut from the recipe. A compatible replay says "replayed" even when it cut the others live. */
+  replayedMeshes: number;
 }
 
 export interface StairwellCut {
@@ -217,6 +225,8 @@ export interface StairwellOptions {
   collision?: readonly THREE.Object3D[];
   /** A baked recipe for this tier: replayed when it matches the live wells and scene, otherwise the live cut runs. */
   recipe?: CutRecipe | null;
+  /** Replay matching base meshes and cut preview changes live. */
+  replayCompatibleMeshes?: boolean;
   /** Bake only: the live cut records every mesh it reaches here. */
   record?: MeshRecord[];
   /**
@@ -224,6 +234,26 @@ export interface StairwellOptions {
    * material that takes it, since Lambert takes no diffuse IBL (#1008). Absent: Lambert as before.
    */
   envMap?: THREE.Texture | null;
+  /** Level walk-link pieces (see `walkLinkRects`): no rail or edge band hangs into the head band of one passing beneath. */
+  walkLinks?: readonly StairwellRect[];
+}
+
+/** Plan rectangles of the level pieces of traversable walk links, as wide as a well piece of the same edge would be. */
+export function walkLinkRects(bundle: StationBundle, traversable: (edge: Edge) => boolean): StairwellRect[] {
+  const nodes = new Map(bundle.nodes.map((node) => [node.id, node]));
+  const floors = new Map(bundle.floors.map((floor) => [floor.id, floor]));
+  const rects: StairwellRect[] = [];
+  for (const edge of bundle.edges) {
+    if (VERTICAL_MODES.has(edge.mode) || edge.mode === "elevator" || !traversable(edge)) continue;
+    const points = edgePoints(bundle, edge, nodes, floors);
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]!, b = points[i]!, dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+      if (length < MIN_PIECE_M || Math.abs(b.y - a.y) >= MIN_PIECE_RISE_M) continue;
+      const along = new THREE.Vector3(dx / length, 0, dz / length);
+      rects.push({ center: new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), along, across: new THREE.Vector3(-along.z, 0, along.x), halfLength: length / 2, halfWidth: (widthOf(edge) + 0.2) / 2, rise: b.y - a.y });
+    }
+  }
+  return rects;
 }
 
 /** One well per traversable stairs / escalator edge that has a vertical run worth cutting. */
@@ -232,7 +262,8 @@ export function stairwellWells(bundle: StationBundle, traversable: (edge: Edge) 
   const floors = new Map(bundle.floors.map((floor) => [floor.id, floor]));
   const wells: StairwellWell[] = [];
   for (const edge of bundle.edges) {
-    if (!VERTICAL_MODES.has(edge.mode) || !traversable(edge)) continue;
+    // Stacked retail flights already have an open well and their own side rails.
+    if (!VERTICAL_MODES.has(edge.mode) || edge.attributes?.authoredStairwell === true || !traversable(edge)) continue;
     const points = edgePoints(bundle, edge, nodes, floors);
     if (points.length < 2) continue;
     const lowerY = Math.min(points[0]!.y, points.at(-1)!.y), upperY = Math.max(points[0]!.y, points.at(-1)!.y);
@@ -379,8 +410,8 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
   if (options.record) cut = cutLive({ keys, record: options.record });
   else if (baked && recipeMatches(baked, wells, options.tier, keys.length)) {
     try {
-      cut = cutLive({ keys, replay: baked.meshes });
-      if (cut.meshKeysHash !== baked.meshKeysHash) throw new StaleRecipe("the cut meshes differ from the recipe");
+      cut = cutLive({ keys, replay: baked.meshes, replayCompatibleMeshes: options.replayCompatibleMeshes });
+      if (!options.replayCompatibleMeshes && cut.meshKeysHash !== baked.meshKeysHash) throw new StaleRecipe("the cut meshes differ from the recipe");
       recipe = "replayed";
     } catch (error) {
       if (!(error instanceof StaleRecipe)) throw error;
@@ -398,10 +429,33 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
   for (const well of live) for (const rect of well.rects) heights.set(rect, cut.heights.get(rect) ?? []);
 
   const bands: number[] = [];
+  // No band hangs into the head band of a level walk link passing beneath (a switchback landing, #2255).
+  // At the east hall's last tread the two flights turn 45 degrees. Their square
+  // ends meet only at the centreline, leaving a slab fascia across the walker.
+  // Trim just that internal seam, not the floor cut, outside rails or walls.
+  const bandClearances = [...(options.walkLinks ?? [])];
+  const bend = cutWells.find(w => w.edgeId === "e_hall_stair_top__e_hall_stair_foot")?.rects;
+  if (bend?.length === 2) {
+    const lower = bend[0]!;
+    const half = WALKER_BODY.radiusM + 0.15;
+    const center = lower.center.clone().addScaledVector(lower.along, lower.halfLength);
+    center.y += lower.rise / 2;
+    bandClearances.push({ ...lower, center, halfLength: half, halfWidth: half, rise: 0 });
+  }
+  const underWalk = (level: number) => bandClearances.flatMap((rect) => {
+    const reach = depthInterval(rect, level, WALKER_BODY.stepUpM, WALKER_BODY.bodyTopM + BAND_DEPTH_M);
+    return reach ? [{ rect, from: reach.from, to: reach.to }] : [];
+  });
   const modelledSlabEdges: string[] | undefined = root.userData.modelledStairwellSlabEdges;
+  const probeOnlyEdges: string[] | undefined = root.userData.stairwellProbeOnlyBandEdges;
+  const cameraSeams: string[] | undefined = root.userData.stairwellCameraSeams;
+  const cameraBands: number[] = [];
+  const bandTarget = options.greyboxRoot?.getObjectByName("greybox-shell") as THREE.Mesh | undefined;
+  const probeOnly: [number, number][] = [];
   for (const well of cutWells) {
     // The authored slab finishes this well. A generic band can cross its surveyed switchback landing.
     if (modelledSlabEdges?.includes(well.edgeId)) continue;
+    const first = bands.length / 3;
     for (const [index, rect] of well.rects.entries()) {
       // Only flat removed polygons supply a horizontal slab level.
       const maxima = cut.maxHeights.get(rect) ?? [];
@@ -414,7 +468,7 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
         const opening = inSlab ? reach : depthInterval(rect, level, WALK_CLEAR_M, HEADROOM_M);
         if (!opening) continue;
         // #1285: rounding the level can move it across the slab cutoff.
-        addBand(bands, rect, level, well.rects, index, !inSlab && level < well.upperY - SLAB_BAND_M - 0.025 - 1e-6, opening);
+        addBand(bands, rect, level, well.rects, index, !inSlab && level < well.upperY - SLAB_BAND_M - 0.025 - 1e-6, opening, underWalk(level));
       }
       for (const [from, to] of cut.inclinedEdges.get(rect) ?? []) {
         const along = alongOf(rect, from, to);
@@ -424,28 +478,51 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
         const riseY = rect.center.y + along * rect.rise / (2 * rect.halfLength);
         // A band running across the flight under the upper slab must stay beyond its headroom.
         if (y < well.upperY - SLAB_BAND_M && Math.abs(acrossSpan) > 1e-6 && y - riseY < HEADROOM_M - 1e-3) continue;
-        for (const [a, b] of sideRemainder(from, to, rect, well.rects)) {
+        const walkedBelow = underWalk(y);
+        for (const [c, d] of sideRemainder(from, to, rect, well.rects)) for (const [a, b] of walkedBelow.length ? outside(c, d, walkedBelow) : [[c, d] as const]) {
           quad(bands, a, b, b.clone().setY(b.y - BAND_DEPTH_M), a.clone().setY(a.y - BAND_DEPTH_M));
         }
       }
     }
+    // At nominated joints, keep only the transverse caps in the camera
+    // probe. The standalone probe already serves this role.
+    // Each quad starts with its two upper corners. Side strips, the surrounding
+    // slab, the rail and every station collider keep their original roles.
+    if (bandTarget && cameraSeams?.includes(well.edgeId) && well.rects.length > 1) {
+      const last = well.rects.at(-1)!;
+      const joint = last.center.clone().addScaledVector(last.along, -last.halfLength);
+      const atJoint = (i: number) => Math.hypot(bands[i]! - joint.x, bands[i+2]! - joint.z) < .001;
+      for (let i = bands.length - 18; i >= first * 3; i -= 18) {
+        if (atJoint(i) || atJoint(i+3)) cameraBands.push(...bands.splice(i, 18));
+      }
+    }
+    if (probeOnlyEdges?.includes(well.edgeId) && bands.length / 3 > first) probeOnly.push([first, bands.length / 3]);
   }
 
   const railPositions: number[] = [], railColors: number[] = [], glassPositions: number[] = [], walls: Segment2[] = [];
   const steel = new THREE.Color(0xaab2b5).toArray();
+  const modelledRailEdges: string[] | undefined = root.userData.modelledStairwellRailEdges;
+  // A surveyed surround can replace the drawing without removing a walk or camera guard.
+  const hiddenRails: string[] | undefined = root.userData.stairwellProbeOnlyRailEdges;
+  const skipMetal: [number, number][] = [], skipGlass: [number, number][] = [];
   for (const well of cutWells) {
+    if (modelledRailEdges?.includes(well.edgeId)) continue;
+    const metal = railPositions.length / 3, glass = glassPositions.length / 3;
     const opened = well.rects.filter((rect) => (cut.maxHeights.get(rect) ?? []).some((y) => y >= well.upperY - 0.3 - 1e-6));
-    for (const [from, to] of wellRails(well, opened, unionRings, live)) {
+    for (const [from, to] of wellRails(well, opened, unionRings, live, options.walkLinks)) {
       addRail(railPositions, railColors, from, to, well.upperY, steel);
       walls.push({ ax: from.x, az: from.z, bx: to.x, bz: to.z, yMin: well.upperY, yMax: well.upperY + RAIL_HEIGHT_M });
       if (options.tier === "high") addGlass(glassPositions, from, to, well.upperY);
+    }
+    if (hiddenRails?.includes(well.edgeId)) {
+      if (railPositions.length / 3 > metal) skipMetal.push([metal, railPositions.length / 3]);
+      if (glassPositions.length / 3 > glass) skipGlass.push([glass, glassPositions.length / 3]);
     }
   }
 
   const finish = new THREE.Group();
   finish.name = "greybox-stairwell";
   const colliders: THREE.Object3D[] = [], cameraBlockers: THREE.Object3D[] = [];
-  const bandTarget = options.greyboxRoot ? (options.greyboxRoot.getObjectByName("greybox-shell") as THREE.Mesh | undefined) : undefined;
   let bandTriangles = 0;
   if (bands.length) {
     if (bandTarget) bandTriangles = appendShellQuads(bandTarget, bands, shellShade(new THREE.Color(0x8a8c88)));
@@ -460,10 +537,23 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
       finish.add(mesh); cameraBlockers.push(mesh);
       bandTriangles = bands.length / 9;
     }
+    if (probeOnly.length && bandTriangles) finishView(bandTarget ?? (cameraBlockers[0] as THREE.Mesh), probeOnly);
+  }
+  if (cameraBands.length) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(cameraBands, 3));
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    mesh.name = "greybox-stairwell-seam";
+    mesh.visible = false;
+    mesh.userData = { greybox: true, approximate: true, stairwellBandFaceStart: 0, gtekiCameraTargetOnly: true };
+    finish.add(mesh);
+    cameraBlockers.push(mesh);
+    bandTriangles += cameraBands.length / 9;
   }
   if (railPositions.length) {
     const rail = colorMesh("greybox-stairwell-rail", railPositions, railColors, options.envMap ?? null);
     finish.add(rail); colliders.push(rail);
+    if (skipMetal.length) finishView(rail, skipMetal);
   }
   if (glassPositions.length) {
     const material = new THREE.MeshBasicMaterial({ color: 0xbfd4d8, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
@@ -474,23 +564,29 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
     mesh.name = "greybox-stairwell-glass";
     mesh.userData = { greybox: true, approximate: true };
     finish.add(mesh); colliders.push(mesh);
+    if (skipGlass.length) finishView(mesh, skipGlass);
   }
   const railM = walls.reduce((sum, w) => sum + Math.hypot(w.bx - w.ax, w.bz - w.az), 0);
   let finishTriangles = 0;
-  finish.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) finishTriangles += mesh.geometry.getAttribute("position").count / 3; });
+  finish.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && mesh.visible) finishTriangles += (mesh.geometry.index?.count ?? mesh.geometry.getAttribute("position").count) / 3;
+  });
   finishTriangles = Math.round(finishTriangles);
   return {
-    stats: { wells: cutWells.length, cutTriangles: cut.cutTriangles, skippedMeshes: cut.skipped.length, railM, cutMeshes: cut.cutMeshes, cutMs: cut.cutMs, skippedWells: wells.length - live.length, recipe },
+    stats: { wells: cutWells.length, cutTriangles: cut.cutTriangles, skippedMeshes: cut.skipped.length, railM, cutMeshes: cut.cutMeshes, cutMs: cut.cutMs, skippedWells: wells.length - live.length, recipe, replayedMeshes: cut.replayedMeshes },
     meshKeysHash: cut.meshKeysHash,
     walls, colliders, cameraBlockers, finish: finish.children.length ? finish : null, bandTriangles, finishTriangles, skipped: cut.skipped,
     resources, dispose: () => {
       // The finish meshes are ours; the cut meshes' originals are restored by disposePortalCuts.
+      const materials = new Set<THREE.Material>();
       finish.traverse((object) => {
         const mesh = object as THREE.Mesh;
         if (!mesh.isMesh) return;
         mesh.geometry.dispose();
-        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.dispose();
+        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
       });
+      for (const material of materials) material.dispose();
       disposePortalCuts(resources);
     },
   };
@@ -640,7 +736,7 @@ const isStairMouth = (rect: StairwellRect, pieces: readonly StairwellRect[], ind
   (index === 0 && along < -rect.halfLength + 1e-3) || (index === pieces.length - 1 && along > rect.halfLength - 1e-3);
 
 /** Band around one rectangle's cut boundary, on the sides no other piece of the same well covers. */
-function addBand(out: number[], rect: StairwellRect, level: number, pieces: readonly StairwellRect[], index: number, lowerLevel: boolean, reach?: { from: number; to: number }): void {
+function addBand(out: number[], rect: StairwellRect, level: number, pieces: readonly StairwellRect[], index: number, lowerLevel: boolean, reach?: { from: number; to: number }, walkedBelow: readonly { rect: StairwellRect; from: number; to: number }[] = []): void {
   const corners = rectCorners(rect, 0, reach?.from, reach?.to);
   for (let i = 0; i < 4; i++) {
     const from = corners[i]!, to = corners[(i + 1) % 4]!;
@@ -649,7 +745,7 @@ function addBand(out: number[], rect: StairwellRect, level: number, pieces: read
     const alongSpan = (to.x - from.x) * rect.along.x + (to.z - from.z) * rect.along.z;
     // #1285: suppress spurious lower-level bands in headroom; slab edges stay because the slab fixes the overhang.
     if (lowerLevel && Math.abs(alongSpan) < 1e-6 && level - (rect.center.y + along * rect.rise / (2 * rect.halfLength)) < HEADROOM_M - 1e-3) continue;
-    for (const [a, b] of sideRemainder(from, to, rect, pieces)) {
+    for (const [c, d] of sideRemainder(from, to, rect, pieces)) for (const [a, b] of walkedBelow.length ? outside(c, d, walkedBelow) : [[c, d] as const]) {
       quad(out, a.clone().setY(level), b.clone().setY(level), b.clone().setY(level - BAND_DEPTH_M), a.clone().setY(level - BAND_DEPTH_M));
     }
   }
@@ -705,6 +801,34 @@ function colorMesh(name: string, positions: number[], colors: number[], envMap: 
   mesh.name = name;
   mesh.userData = { greybox: true, approximate: true };
   return mesh;
+}
+
+/**
+ * Preserve the non-indexed shell and rails for walking and boom probes (including stairwellBandFaceStart).
+ * Only the display sibling skips parts already finished by a surveyed stair. It shares the original's
+ * attributes and material, and has the same parent and identity transform. Neither mesh is re-cut.
+ */
+function finishView(mesh: THREE.Mesh, omitted: [number, number][]) {
+  const source = mesh.geometry, first = (mesh.userData.stairwellBandFaceStart ?? 0) * 3;
+  const count = source.getAttribute("position").count;
+  mesh.visible = false;
+  const kept = count - omitted.reduce((sum, [start, end]) => sum + end - start, 0);
+  if (!kept) return;
+  const index = count > 65535 ? new Uint32Array(kept) : new Uint16Array(kept);
+  let at = 0, dst = 0;
+  for (const [start, end] of omitted) {
+    while (at < first + start) index[dst++] = at++;
+    at = first + end;
+  }
+  while (at < count) index[dst++] = at++;
+  const geometry = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  const view = new THREE.Mesh(geometry, mesh.material);
+  view.userData = { ...mesh.userData };
+  view.name = mesh.name + "-finish";
+  view.matrixAutoUpdate = false;
+  mesh.parent!.add(view);
 }
 
 /** Per-channel factor that turns the greybox shell material's tone into `target`. */

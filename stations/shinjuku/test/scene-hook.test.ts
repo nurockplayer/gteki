@@ -3,8 +3,9 @@ import { castAll, explorerTargets } from "../../../apps/web/src/explorer/raycast
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { seeThroughMeshes, type StationScene } from "@gteki/scene-api";
+import { CAT_NPC_FADE } from "../../../apps/web/src/explorer/followCamera.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
-import { buildScene } from "../gteki/scene.ts";
+import { assembleScene, buildScene } from "../gteki/scene.ts";
 
 const { bundle } = loadShinjukuBundle();
 
@@ -45,6 +46,68 @@ describe("shared-explorer scene hook: camera caps", () => {
       expect(scene.walkable).not.toContain(o);
     }
   });
+
+  it("drops a real B1 commuter inside the cat camera's near-fade band (#1792)", () => {
+    const station = assembleScene({
+      THREE: { ...THREE, PMREMGenerator: class {
+        fromScene() { return new THREE.WebGLRenderTarget(1, 1); }
+        dispose() {}
+      } } as unknown as typeof THREE,
+      renderer: {} as THREE.WebGLRenderer,
+      bundle,
+      quality: "low",
+      enuToRenderer: ({ x, y, z }) => [x, z, -y],
+    } as Parameters<typeof assembleScene>[0]);
+    try {
+      const people = station.root.getObjectByName("crowd_low") as THREE.InstancedMesh;
+      const pose = new THREE.Matrix4();
+      const index = Array.from({ length: people.count }, (_, i) => i).find(i => {
+        people.getMatrixAt(i, pose);
+        return Math.abs(pose.elements[13]! + 7.8) < 0.1;
+      })!;
+      people.getMatrixAt(index, pose);
+      expect(pose.determinant()).not.toBe(0);
+      const camera = new THREE.PerspectiveCamera();
+      camera.position.setFromMatrixPosition(pose).add(new THREE.Vector3(2, 1.1, 0));
+      station.setCameraNearFade!(CAT_NPC_FADE.startM, CAT_NPC_FADE.endM);
+      station.update!(0, 0, camera);
+      people.getMatrixAt(index, pose);
+      expect(pose.determinant()).toBe(0);
+    } finally {
+      station.dispose();
+    }
+  });
+
+  it("stages waiting passengers on the B7 platform in next mode", () => {
+    const station = assembleScene({
+      THREE: { ...THREE, PMREMGenerator: class {
+        fromScene() { return new THREE.WebGLRenderTarget(1, 1); }
+        dispose() {}
+      } } as unknown as typeof THREE,
+      renderer: {} as THREE.WebGLRenderer,
+      bundle,
+      quality: "low",
+      previewNext: true,
+      enuToRenderer: ({ x, y, z }) => [x, z, -y],
+    } as Parameters<typeof assembleScene>[0]);
+    try {
+      const people = station.root.getObjectByName("crowd_low") as THREE.InstancedMesh;
+      const pose = new THREE.Matrix4();
+      const positions = () => Array.from({ length: people.count }, (_, i) => {
+        people.getMatrixAt(i, pose);
+        const [x, y, z] = pose.elements.slice(12);
+        return pose.determinant() !== 0 && Math.abs(y! + 42.87) < 0.2 &&
+          x! > -23 && x! < -12 && z! > -114 && z! < -103 ? [x, z] : null;
+      });
+      const before = positions();
+      for (let frame = 1; frame <= 60; frame++) station.update!(1 / 60, frame / 60);
+      const after = positions();
+      expect(before.filter((p, i) => p && p[0] === after[i]?.[0] && p[1] === after[i]?.[1]))
+        .toHaveLength(5);
+    } finally {
+      station.dispose();
+    }
+  }, 60_000);
 
   it("makes the drawn street paving and kerbs camera-only blockers", () => {
     const names = (scene.cameraBlockers ?? []).filter((o) => !scene.colliders?.includes(o) && !o.userData.gtekiCameraTargetOnly).map((o) => o.name).sort();

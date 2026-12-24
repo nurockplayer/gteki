@@ -292,6 +292,99 @@ describe("BVH ray tests match three's brute-force Mesh.raycast", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it("a ray that misses the bounds a mesh already has never looks up its tree", () => {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2, 6, 6, 6), new THREE.MeshBasicMaterial());
+    box.position.x = 5;
+    box.scale.set(1, 2, 0.5);
+    const targets = prepared(box);
+    box.geometry.computeBoundingSphere();
+    box.geometry.computeBoundingBox();
+    const lookup = vi.spyOn(box.geometry, "getAttribute"), traversal = vi.spyOn(TriangleBvh.prototype, "rayCandidates");
+    const ray = new THREE.Raycaster();
+    const cast = (from: [number, number, number], to: [number, number, number], near = 0, far = Infinity) => {
+      ray.set(new THREE.Vector3(...from), new THREE.Vector3(...to).normalize());
+      ray.near = near;
+      ray.far = far;
+      const want = brute(ray, targets);
+      expectSame(castAll(ray, targets), want);
+      return want.length;
+    };
+    expect(cast([5, 0, 20], [1, 0, 0]), "beside the sphere").toBe(0);
+    expect(cast([5, 0, 20], [0, 0, 1]), "sphere behind the ray").toBe(0);
+    expect(cast([5, 0, 20], [0, 0, -1], 0, 5), "sphere past far").toBe(0);
+    expect(cast([5, 0, 20], [0, 0, -1], 40), "sphere before near").toBe(0);
+    expect(cast([-20, 0, 1], [1, 0, 0]), "inside the sphere, beside the box").toBe(0);
+    expect(lookup).not.toHaveBeenCalled();
+    expect(traversal).not.toHaveBeenCalled();
+    // A ray inside both bounds still asks the tree.
+    expect(cast([5.1, 0.3, 20], [0, 0, -1])).toBe(1);
+    expect(lookup).toHaveBeenCalled();
+    expect(traversal).toHaveBeenCalledTimes(1);
+  });
+
+  it("bounds stay as lazy as before: only a mesh without a large current tree computes its sphere", () => {
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const large = new THREE.Mesh(new THREE.TorusKnotGeometry(2, 0.6, 64, 8), material);
+    const small = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
+    const stale = new THREE.Mesh(new THREE.TorusKnotGeometry(1.5, 0.4, 64, 8), material);
+    small.position.set(1, 2.5, 0);
+    stale.position.set(-3, 0, 2);
+    const targets = prepared(large, small, stale);
+    stale.geometry.getAttribute("position").needsUpdate = true;
+    // Three computes the sphere of whatever it tests, so the reference works on copies.
+    const twins = new Map(targets.map((o) => {
+      const mesh = o as THREE.Mesh, twin = new THREE.Mesh(mesh.geometry.clone(), material);
+      twin.applyMatrix4(mesh.matrixWorld);
+      twin.updateMatrixWorld(true);
+      return [twin as THREE.Object3D, o] as const;
+    }));
+    const r = rng(11), ray = new THREE.Raycaster();
+    let hit = 0;
+    for (let i = 0; i < 1500; i++) {
+      const at = () => new THREE.Vector3((r() - 0.5) * 12, (r() - 0.5) * 9, (r() - 0.5) * 9);
+      const origin = at();
+      ray.set(origin, at().sub(origin).normalize());
+      ray.near = r() < 0.2 ? r() : 0;
+      ray.far = r() < 0.5 ? r() * 10 : Infinity;
+      const want = brute(ray, [...twins.keys()]).map((h) => ({ ...h, object: twins.get(h.object)! }));
+      expectSame(castAll(ray, targets), want);
+      if (want.length) hit++;
+    }
+    expect(hit).toBeGreaterThan(300);
+    expect(targets.map((o) => (o as THREE.Mesh).geometry.boundingSphere !== null)).toEqual([false, true, true]);
+  });
+
+  it("moved triangles stay hidden behind existing bounds until those are recomputed, as in three", () => {
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(8, 8, 8, 8), new THREE.MeshBasicMaterial());
+    const targets = prepared(wall);
+    wall.geometry.computeBoundingSphere();
+    wall.geometry.computeBoundingBox();
+    const position = wall.geometry.getAttribute("position") as THREE.BufferAttribute;
+    for (let i = 0; i < position.count; i++) position.setX(i, position.getX(i) + 100);
+    position.needsUpdate = true;
+    const at = (x: number) => new THREE.Raycaster(new THREE.Vector3(x, 0.3, 5), new THREE.Vector3(0, 0, -1));
+    for (const x of [0.2, 100.2]) {
+      expect(brute(at(x), targets)).toEqual([]);
+      expect(castAll(at(x), targets)).toEqual([]);
+    }
+    wall.geometry.computeBoundingSphere();
+    wall.geometry.computeBoundingBox();
+    expect(brute(at(100.2), targets)).toHaveLength(1);
+    expectSame(castAll(at(100.2), targets), brute(at(100.2), targets));
+  });
+
+  it("an overhead roof is reached even when the ray misses the proxy's own bounds", () => {
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const cap = new THREE.Mesh(new THREE.PlaneGeometry(8, 8, 10, 10).rotateX(-Math.PI / 2).translate(0, 5, 0), material);
+    const roof = new THREE.Mesh(new THREE.PlaneGeometry(8, 8, 10, 10).rotateX(-Math.PI / 2).translate(30, 3, 0), material);
+    prepared(cap, roof);
+    for (const { geometry } of [cap, roof]) geometry.computeBoundingSphere();
+    cap.userData.gtekiOverheadRaycast = (ray: THREE.Raycaster, hits: THREE.Intersection[]) => raycastObject(roof, ray, hits);
+    const ray = new THREE.Raycaster(new THREE.Vector3(30.13, 0, 0.27), new THREE.Vector3(0, 1, 0), 0, 25);
+    expect(brute(ray, [cap])).toEqual([]);
+    expect(castAll(ray, [cap]).map((h) => [h.object, h.distance])).toEqual([[roof, 3]]);
+  });
+
   it("only targets on the ray's layers are tested, as in intersectObjects", () => {
     const a = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
     const b = new THREE.Mesh(a.geometry, a.material);

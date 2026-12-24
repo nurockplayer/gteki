@@ -2,6 +2,8 @@ import type { Edge, EvidenceRef, LocalTime, StationBundle, Vec3N, Weekday } from
 import { isOpenAt, parseHm } from "@gteki/schema";
 import { DEFAULT_PROFILE, DEFAULT_STALE_AFTER_DAYS } from "./index.ts";
 import type { Router, RouteFailure, RouteProfile, RouteResult, RouteStep, RouteUnknown } from "./index.ts";
+import { crossesBoundary, fareCoverKeys, fareCovers, farePassThroughFailure, fareStep, NO_FARE_STATE, nodeSides } from "./fareState.ts";
+import type { FareState } from "./fareState.ts";
 
 /**
  * The pace `estimatedSeconds` assumes: walking and stairs in m/s, and lifts as a fixed ride. Exported so a
@@ -174,6 +176,8 @@ interface Label {
   cost: number;
   clock: number;
   exact: boolean;
+  /** Ticketed fare state (fareState.ts); NO_FARE_STATE when the query does not track it. */
+  fare: FareState;
   parent: Label | null;
   via: Previous | null;
 }
@@ -282,13 +286,18 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
   const accessOf = (edge: Edge): Pick<Edge, "paid" | "crossesFareBoundary" | "wheelchair" | "steps"> =>
     edge.accessEvidence ? edge : { paid: null, crossesFareBoundary: null, wheelchair: null, steps: null };
 
+  /** Verification alone: whether this router may ever use the edge. */
+  const usable = (edge: Edge): boolean =>
+    edge.verification === "verified" ||
+    (edge.verification === "synthetic" && bundle.station.synthetic === true) ||
+    (allowUnverified && (edge.verification === "unverified" || edge.verification === "geometry_only"));
+  /** Fare side of each node (fareState.ts); tracked by ticketed queries only when some edge evidences a boundary. */
+  const sides = nodeSides(bundle.edges, usable);
+  const hasBoundary = bundle.edges.some((edge) => usable(edge) && crossesBoundary(edge));
+
   /** Everything about an edge but the clock: verification, closures, profile filters, unknown hours. */
   function allowed(edge: Edge, profile: RouteProfile, avoided: Set<string>, closed: Set<string>): boolean {
-    if (
-      edge.verification !== "verified" &&
-      !(edge.verification === "synthetic" && bundle.station.synthetic === true) &&
-      !(allowUnverified && (edge.verification === "unverified" || edge.verification === "geometry_only"))
-    ) return false;
+    if (!usable(edge)) return false;
     if (edge.closed || closed.has(edge.id) || avoided.has(edge.mode)) return false;
     const access = accessOf(edge);
     if (profile.stepFree && (NOT_STEP_FREE_MODES.has(edge.mode) || access.wheelchair !== true || access.steps === true)) return false;
@@ -409,7 +418,7 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
     let seq = 0;
     const push = (nodeId: string, cost: number) => {
       bound.set(nodeId, cost);
-      queue.push({ nodeId, cost, seq: seq++, label: { nodeId, cost, clock: 0, exact: true, parent: null, via: null } });
+      queue.push({ nodeId, cost, seq: seq++, label: { nodeId, cost, clock: 0, exact: true, fare: NO_FARE_STATE, parent: null, via: null } });
     };
     for (const id of goals) push(id, 0);
     for (let entry = queue.pop(); entry; entry = queue.pop()) {
@@ -616,8 +625,18 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
       const lowerOf = (nodeId: string) => lower?.get(nodeId) ?? Infinity;
       const prune = timed && !unpruned;
       openingCache = new Map();
+      // Ticketed routes never enter the paid area and leave it again (fareState.ts): each label carries its fare state,
+      // and labels in different states are kept apart (one per state untimed; Pareto sets compare like states only,
+      // where a not-yet-entered label stands in for an entered one). The lower bound ignores fares, so it stays admissible.
+      // Without an evidenced boundary every label has NO_FARE_STATE and the search is exactly the fare-blind one.
+      const fareAware = profile.fare === "ticketed" && hasBoundary;
+      let fareRefused = false;
+      // #2259 REENTRY: a paid start that leaves may not walk back into the same operator's paid area. The strict run goes
+      // first; when it finds nothing (no inside route under this profile), the run is repeated with the rules above alone.
+      let strict = false;
+      const operatorOf = (nodeId: string) => floors.get(nodes.get(nodeId)!.floorId)?.operatorId ?? null;
 
-      const search = (guided: boolean, budget: number, upper: number): SearchEnd => {
+      const search = (guided: boolean, budget: number, upper: number, fareOn = fareAware): SearchEnd => {
         const settled = new Map<string, Label[]>();
         work = 0;
         // Cost of the best goal label known (pushed): an upper bound on the answer's cost.
@@ -632,13 +651,19 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
         const dominated = (label: Label) => {
           const done = settled.get(label.nodeId) ?? [];
           work += done.length;
-          return done.some((l) => dominates(l, label));
+          return done.some((l) => fareCovers(l.fare, label.fare) && dominates(l, label));
         };
+        const covered = (nodeId: string, fare: FareState) => settled.get(nodeId)?.some((l) => fareCovers(l.fare, fare)) === true;
+        // Untimed best cost per node and fare state (just the node when fares are not tracked).
         const best = new Map<string, number>();
+        const keysOf = (nodeId: string, fare: FareState) => (fareOn ? fareCoverKeys(nodeId, fare) : [nodeId]);
         const queue = new MinHeap();
         let seq = 0;
         const push = (label: Label) => queue.push({ nodeId: label.nodeId, cost: guided ? label.cost + lowerOf(label.nodeId) : label.cost, seq: seq++, label });
-        for (const id of starts) if (!hopeless(0, id)) push({ nodeId: id, cost: 0, clock: departure, exact: true, parent: null, via: null });
+        for (const id of starts) {
+          const fare = fareOn ? { side: sides.get(id) ?? null, entered: false, left: null } : NO_FARE_STATE;
+          if (!hopeless(0, id)) push({ nodeId: id, cost: 0, clock: departure, exact: true, fare, parent: null, via: null });
+        }
         for (let entry = queue.pop(); entry; entry = queue.pop()) {
           const current = entry.label;
           if (timed && work > budget) return { goal: null, limited: true, horizon, bound };
@@ -646,7 +671,7 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
           if (hopeless(current.cost, current.nodeId)) continue;
           const done = settled.get(current.nodeId) ?? [];
           // Popped in cost order, so a settled label is never dearer.
-          if (timed ? dominated(current) : done.length > 0) continue;
+          if (timed ? dominated(current) : covered(current.nodeId, current.fare)) continue;
           done.push(current);
           settled.set(current.nodeId, done);
           if (goals.has(current.nodeId)) return { goal: current, limited: false, horizon, bound };
@@ -654,8 +679,15 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
             // The budget is checked per edge tried, so one wide node can't overrun it.
             if (timed && ++work > budget) return { goal: null, limited: true, horizon, bound };
             const to = traversal.toNodeId;
-            if (!timed && settled.has(to)) continue;
+            const fare = fareOn
+              ? fareStep(current.fare, traversal.edge, sides.get(to), strict ? { from: operatorOf(current.nodeId), to: operatorOf(to) } : undefined)
+              : current.fare;
+            if (!timed && fare && covered(to, fare)) continue;
             if (!allowed(traversal.edge, profile, avoided, closed)) continue;
+            if (!fare) {
+              fareRefused = true;
+              continue;
+            }
             // Before the (costly) hours check: the edge's own cost alone already rules the label out.
             if (hopeless(current.cost + traversal.measurement.cost, to)) continue;
             const seconds = edgeSeconds(traversal.edge.mode, traversal.measurement.lengthM);
@@ -673,14 +705,16 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
             if (!Number.isFinite(cost)) continue;
             // Untimed, only a strictly cheaper path to a node is worth queueing (as before).
             if (!timed) {
-              if (cost >= (best.get(to) ?? Infinity)) continue;
-              best.set(to, cost);
+              const keys = keysOf(to, fare);
+              if (cost >= Math.min(...keys.map((key) => best.get(key) ?? Infinity))) continue;
+              best.set(keys[0]!, cost);
             }
             if (hopeless(cost, to)) continue;
             const label: Label = {
               nodeId: to, cost, clock: start + seconds / 60,
               // A wait ends on an exact whole minute; a zero-length step keeps it exact.
               exact: (waitSeconds > 0 || current.exact) && seconds === 0,
+              fare,
               parent: current,
               via: { fromNodeId: current.nodeId, traversal, ...(profile.at ? { startClock: start } : {}), ...(waitSeconds > 0 ? { waitSeconds } : {}) },
             };
@@ -694,25 +728,41 @@ function buildRouter(bundle: StationBundle, unpruned: boolean, allowUnverified: 
 
       const workLimit = (): RouteFailure => ({ ok: false, reason: "search_limit", message: "The route search hit its work limit; whether a route exists is UNKNOWN." });
       // A queue that ran dry proves "no path" only if no traversal was dropped at the clock horizon.
+      // A fare-blind rerun (only after a refusal) tells a pass-through-only disconnection from a plain one.
       const exhausted = (horizon: boolean): RouteFailure => horizon
         ? { ok: false, reason: "search_limit", message: `The route search stopped at its ${MAX_CLOCK_MINUTES / 1440}-day clock horizon with routes still possible beyond it; whether a route exists is UNKNOWN.` }
-        : { ok: false, reason: "no_path", message: "No traversable path connects the start to a goal." };
+        : fareRefused && search(false, WORK_BUDGET, Infinity, false).goal
+          ? farePassThroughFailure()
+          : { ok: false, reason: "no_path", message: "No traversable path connects the start to a goal." };
 
-      let upper = Infinity;
-      if (prune) {
-        const guide = search(true, GUIDE_BUDGET, Infinity);
-        // The guided pass is itself complete (only goal-less nodes are pruned until it has an incumbent).
-        if (!guide.goal && !guide.limited) return exhausted(guide.horizon);
-        upper = guide.bound;
+      const run = (): RouteResult | RouteFailure => {
+        fareRefused = false;
+        let upper = Infinity;
+        if (prune) {
+          const guide = search(true, GUIDE_BUDGET, Infinity);
+          // The guided pass is itself complete (only goal-less nodes are pruned until it has an incumbent).
+          if (!guide.goal && !guide.limited) return exhausted(guide.horizon);
+          upper = guide.bound;
+        }
+        const end = search(false, WORK_BUDGET, upper);
+        if (end.goal) {
+          // A traversal dropped at the horizon would end after MAX_CLOCK_MINUTES, so cost at least this
+          // (every mode costs ≥ WAIT_COST_PER_SECOND per second): a dearer answer can't be called optimal.
+          const horizonFloor = WAIT_COST_PER_SECOND * 60 * (MAX_CLOCK_MINUTES - departure) * (1 - PRUNE_SLACK);
+          return end.horizon && end.goal.cost >= horizonFloor ? exhausted(true) : result(end.goal, profile, endpointEvidence);
+        }
+        return end.limited ? workLimit() : exhausted(end.horizon);
+      };
+      // Any start may reach the paid area without a counted entry (an unevidenced gate or link) and then leave, so every
+      // fare-tracking query runs strict first. Only a proven no_path falls back; an inconclusive strict search
+      // (search_limit) stays UNKNOWN rather than re-entering.
+      if (fareAware) {
+        strict = true;
+        const first = run();
+        strict = false;
+        if (first.ok || first.reason !== "no_path") return first;
       }
-      const end = search(false, WORK_BUDGET, upper);
-      if (end.goal) {
-        // A traversal dropped at the horizon would end after MAX_CLOCK_MINUTES, so cost at least this
-        // (every mode costs ≥ WAIT_COST_PER_SECOND per second): a dearer answer can't be called optimal.
-        const horizonFloor = WAIT_COST_PER_SECOND * 60 * (MAX_CLOCK_MINUTES - departure) * (1 - PRUNE_SLACK);
-        return end.horizon && end.goal.cost >= horizonFloor ? exhausted(true) : result(end.goal, profile, endpointEvidence);
-      }
-      return end.limited ? workLimit() : exhausted(end.horizon);
+      return run();
     },
   };
 }

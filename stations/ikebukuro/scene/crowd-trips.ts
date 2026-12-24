@@ -102,22 +102,35 @@ export function pickDestination(
     const b = row.dist.get(behind);
     return a !== undefined && b !== undefined && a < b;
   };
-  let gateCount = 0;
-  let otherCount = 0;
+  // A simulated commuter can use a more distant gate, but adding distant gates should not
+  // split a local rush evenly across the entire station. Every extra 25 m of actual walking
+  // (~20 s) reduces the weight by a factor of e. This is a game preference, not ridership data.
+  const detourM = 25;
+  const distance = (id: string) => table.row(id)!.dist.get(ahead)!;
+  let nearest = Infinity, otherCount = 0;
   for (const d of table.deadEnds) {
     if (!eligible(d)) continue;
-    if (gateSet.has(d)) gateCount++;
+    if (gateSet.has(d)) nearest = Math.min(nearest, distance(d));
     else otherCount++;
   }
-  const wantGate = gateCount > 0 && rand() < toGate;
-  const count = wantGate ? gateCount : otherCount || gateCount;
-  if (count === 0) return null;
-  let k = Math.floor(rand() * count);
-  for (const d of table.deadEnds) {
-    if (!eligible(d) || (wantGate ? !gateSet.has(d) : otherCount > 0 && gateSet.has(d))) continue;
-    if (k-- === 0) return d;
+  const wantGate = nearest < Infinity && rand() < toGate;
+  if (!wantGate && otherCount) {
+    let k = Math.floor(rand() * otherCount);
+    for (const d of table.deadEnds) if (!gateSet.has(d) && eligible(d) && k-- === 0) return d;
+    return null;
   }
-  return null;
+  if (nearest === Infinity) return null;
+  // Subtract the shortest trip first. Even on a long common approach at least one weight is 1.
+  const weight = (id: string) => Math.exp((nearest - distance(id)) / detourM);
+  let sum = 0, last: string | null = null;
+  for (const d of table.deadEnds) if (gateSet.has(d) && eligible(d)) sum += weight(d);
+  let target = rand() * sum;
+  for (const d of table.deadEnds) {
+    if (!gateSet.has(d) || !eligible(d)) continue;
+    last = d;
+    if ((target -= weight(d)) < 0) return d;
+  }
+  return last;
 }
 
 /** Minimum remaining distance (m) for the person behind: one queue gap clear of the person ahead. */

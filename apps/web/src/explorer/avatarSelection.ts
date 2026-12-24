@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createAvatar, type AvatarRig } from "./avatar.ts";
-import { loadGlbAvatar, type AvatarGlbLoader } from "./avatarGlb.ts";
+import { loadGlbAvatar, type AvatarGlbLoader, type GlbAvatarOptions } from "./avatarGlb.ts";
 import { sanitizeAvatarFade } from "./avatarDither.ts";
 
 /** #339 X1: Lane E's E1 asset will occupy this path; a missing asset safely keeps the procedural rig. */
@@ -13,7 +13,11 @@ export const SOFT_AVATAR_GLB_URL = import.meta.env.PROD ? "/avatars/gteki-commut
 export function avatarGlbUrl(params: URLSearchParams, pageUrl: string): string | undefined {
   const mode = params.get("avatar");
   if (mode === "soft") return SOFT_AVATAR_GLB_URL;
-  if (mode !== "glb") return undefined;
+  if (mode !== "glb") {
+    // Keep the full silver-grey animation set unless the visitor chooses ginger.
+    return avatarKind(params) === "cat" && params.get("catCoat") === "ginger" && !params.has("catGait")
+      ? GINGER_CAT_GLB_URL : undefined;
+  }
   const path = params.get("avatarUrl") ?? DEFAULT_AVATAR_GLB_URL;
   if (!path || path !== path.trim() || /^[a-z][a-z\d+.-]*:|^\/\/|^[?#]/i.test(path) || /[\\\u0000-\u0020\u007f]/.test(path)) return undefined;
   try {
@@ -41,6 +45,7 @@ export function catGait(params: URLSearchParams): CatGaitChoice | undefined {
 /** #854 scripted cat, picked by gteki-lead on 2026-11-06; a placeholder until the Owner sets breed and coat. */
 export const CAT_AVATAR_GLB_URL = import.meta.env.PROD ? "/avatars/cat.glb.gz" : "/avatars/cat.glb";
 export const CAT_AVATAR_HEIGHT_M = 0.345;
+export const GINGER_CAT_GLB_URL = import.meta.env.PROD ? "/avatars/cat-ginger.glb.gz" : "/avatars/cat-ginger.glb";
 
 /** Cat mode draws nothing until its GLB arrives: the human must never appear there. */
 function emptyRig(): AvatarRig {
@@ -61,7 +66,7 @@ export interface AvatarSelection extends AvatarRig {
 }
 
 /** The human rig is shown while loading and on GLB failure; cat mode (the default) starts empty instead. */
-export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string; loader?: AvatarGlbLoader; kind?: AvatarKind; catGait?: CatGaitChoice; onCatFallback?: () => void }): AvatarSelection {
+export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string; loader?: AvatarGlbLoader; kind?: AvatarKind; previewNext?: boolean; catGait?: CatGaitChoice; catLight?: GlbAvatarOptions["catLight"]; onCatFallback?: () => void }): AvatarSelection {
   const cat = opts.kind === "cat";
   let current = cat ? emptyRig() : createAvatar({ quality: opts.quality });
   let generation = 0;
@@ -81,16 +86,19 @@ export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string
     setHold(pose) { hold = pose; current.setHold?.(pose); },
     setLookPitch(pitch) { lookPitch = pitch; current.setLookPitch?.(pitch); },
     meow() { return current.meow?.() ?? false; },
+    setCatPose(pose, seconds, rubSide, pawTarget, pawWeight) {
+      current.setCatPose?.(pose, seconds, rubSide, pawTarget, pawWeight);
+    },
     setTurnLead(radians) { turnLead = radians; current.setTurnLead?.(radians); },
     setFade(value) { fade = sanitizeAvatarFade(value); if (!disposed) current.setFade(fade); },
     setEnvMap(value, strength = 0.6) { env = value; intensity = strength; if (!disposed) current.setEnvMap(env, intensity); },
     cancelPendingLoad() { generation++; pending = null; },
     loadGlb() {
-      const url = cat ? CAT_AVATAR_GLB_URL : opts.glbUrl;
+      const url = opts.glbUrl ?? (cat ? CAT_AVATAR_GLB_URL : undefined);
       if (disposed || loaded || !url) return Promise.resolve();
       if (pending) return pending;
       const token = ++generation;
-      const load = cat ? { quality: opts.quality, loader: opts.loader, heightM: CAT_AVATAR_HEIGHT_M, cat: true, catGait: opts.catGait } : opts;
+      const load = cat ? { ...opts, heightM: CAT_AVATAR_HEIGHT_M, cat: true } : opts;
       pending = loadGlbAvatar(url, load).then((next) => {
         if (disposed || token !== generation) { next.dispose(); return; }
         next.setHold?.(hold);

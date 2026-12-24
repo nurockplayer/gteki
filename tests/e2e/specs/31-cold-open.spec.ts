@@ -82,8 +82,80 @@ function recordJ14(info: TestInfo, record: Record<string, unknown>) {
   console.log(`J14 (report): ${info.project.name} ${JSON.stringify(j14)}`);
 }
 
+test("home starts the Yamanote rally and offers both stations @phone", async ({ page }) => {
+  // The rally lives on explicit ?play=ikebukuro; bare / is the real Explorer.
+  await page.goto("/?play=ikebukuro");
+  await expect(page.locator("#curtain")).toHaveClass(/ready/, { timeout: 120_000 });
+  await expect(page.locator("#world canvas")).toBeVisible();
+  await expect(page.locator("#ja")).toHaveText("池袋");
+  await expect(page.locator("#explore")).toHaveAttribute("href", /station=ikebukuro.*jump=central/);
+  await page.locator("#menu").click({ timeout: 60_000 });
+  await expect(page.locator("#shinjuku")).toHaveAttribute("href", /play=shinjuku/);
+  await expect(page.locator("#connect")).toHaveAttribute("href", /open=search/);
+  await page.locator("#stroll").click({ timeout: 60_000 });
+  await expect(page.locator("#takeover")).toBeVisible();
+  await page.keyboard.press("w");
+  await expect(page.locator("#takeover")).toBeHidden();
+  await page.locator("#menu").click({ timeout: 60_000 });
+  await page.locator("#credits summary").click({ timeout: 60_000 });
+  await expect(page.locator("#attribution")).toContainText("Fripouille");
+  for (const label of ["3d modelling my cat: Fripouille", "guillaume bolis", "CC BY 4.0"]) {
+    await expect(page.getByRole("link", { name: label })).toHaveAttribute("href", /^https:\/\//);
+  }
+  const current = await page.locator("html").getAttribute("lang");
+  const next = current === "ja" ? "en" : "ja";
+  await page.locator(`.languages a[lang="${next}"]`).click({ timeout: 60_000 });
+  await expect(page.locator("html")).toHaveAttribute("lang", next);
+  await expect(page.locator("#explore")).toHaveText(next === "ja" ? "駅構内へ" : "Explore");
+  await expect(page.locator("#curtain")).toHaveClass(/ready/, { timeout: 120_000 });
+  await page.locator("#menu").click({ timeout: 60_000 });
+  await page.locator("#route").click({ timeout: 60_000 });
+  await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
+  const route = await page.evaluate(() => {
+    const g = (window as any).__gteki;
+    return { ok: g.route()?.ok, ...g.routeEndpoints() };
+  });
+  expect(route).toMatchObject({ ok: true, from: "jr-central-gate-1", to: "jr-platform-6" });
+  await page.locator(".sheet .card.route button.primary").click({ timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => (window as any).__gteki.mode())).toBe("guide");
+});
+
+test("guide, stamp, board, stamp again and restart the rally @phone", async ({ page, isMobile }) => {
+  // Exercise both durable progress and browsers where storage writes are refused.
+  if (isMobile) await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "gteki.jy.stamps") throw new DOMException("Storage blocked", "QuotaExceededError");
+      write.call(this, key, value);
+    };
+  });
+  await page.setViewportSize({ width: 360, height: 540 });
+  await page.goto("/?play=ikebukuro&lang=en");
+  const action = page.locator("#action");
+  const use = async (label: string) => {
+    await expect(action).toHaveText(label, { timeout: 120_000 });
+    await action.click({ timeout: 60_000 });
+  };
+  await use("Guide");
+  await use("Stamp");
+  await expect(page.locator("#count")).toHaveText("1 / 2");
+  if (isMobile) await expect(page.locator("#temporary")).toBeVisible();
+  else expect(await page.evaluate(() => localStorage.getItem("gteki.jy.stamps"))).toBe("13");
+  await use("Guide");
+  await use("Shinjuku");
+  await expect(page.locator("#ja")).toHaveText("新宿", { timeout: 120_000 });
+  await expect(page.locator("#count")).toHaveText("1 / 2", { timeout: 120_000 });
+  await use("Guide");
+  await use("Stamp");
+  await expect(page.locator("#count")).toHaveText("2 / 2");
+  await page.locator("#menu").click({ timeout: 60_000 });
+  await page.locator("#again").click({ timeout: 60_000 });
+  await expect(page.locator("#count")).toHaveText("0 / 2");
+  await expect(page.locator(".collected")).toHaveCount(0);
+});
+
 test("release hygiene (J14) @phone", async ({ page }, info) => {
-  await ready(page, "/", info);
+  await ready(page, "/?station=shinjuku", info);
   const primary = page.locator(".cold-open .primary");
   await expect(primary).toBeVisible();
   await page.locator(".credit-btn").click({ timeout: 60_000 });
@@ -107,6 +179,19 @@ test("release hygiene (J14) @phone", async ({ page }, info) => {
   await expect(primary).toHaveText(before.primary);
 });
 
+test("localizes the 3D POI labels and greybox badge (J13/J14)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page, "/?station=shinjuku&lang=en&from=poi%3Aexit%3A5&to=poi%3Aplatform%3Aoedo", info);
+  const labels = page.locator(".gteki-labels .poi-label:visible");
+  await expect(labels.first()).toBeVisible();
+  expect.soft((await labels.allTextContents()).join("\n")).not.toMatch(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u);
+
+  await page.locator("button.lang").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+  const badge = page.locator(".greybox-legend");
+  await expect(badge).toHaveText(/非実測/u);
+});
+
 test("no WebGL (J14) @phone", async ({ page }, info) => {
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;
@@ -115,14 +200,216 @@ test("no WebGL (J14) @phone", async ({ page }, info) => {
       return Reflect.apply(getContext, this, [kind, ...args]);
     };
   });
-  await page.goto("/");
-  const message = page.locator("#app");
-  await expect(message).toBeVisible({ timeout: 30_000 });
-  await expect(message).toHaveText(/^GTEki failed to start:\s*\S[\s\S]*$/, { timeout: 30_000 });
-  recordJ14(info, { noWebGL: { message: (await message.innerText()).trim() } });
+  const messages = [];
+  for (const [lang, title, hint] of [
+    ["en", "GTEki failed to start", "Enable hardware acceleration"],
+    ["ja", "GTEki を起動できませんでした", "ハードウェアアクセラレーション"],
+  ]) {
+    await page.goto(`/?lang=${lang}`);
+    const message = page.getByRole("alert");
+    await expect(message.getByRole("heading")).toHaveText(title!, { timeout: 30_000 });
+    await expect(message.locator("p")).toContainText(hint!);
+    await expect(message.locator(".startup-error-detail")).toContainText("WebGL");
+    messages.push((await message.innerText()).trim());
+  }
+  recordJ14(info, { noWebGL: { message: messages.join("\n") } });
 });
 
-for (const url of ["/", "/?next=1", "/?open=world"])
+test("Shinjuku episode starts loading after first control @phone", async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const card = document.querySelector<HTMLElement>(".cold-open");
+      if (!card || card.hidden) return;
+      performance.mark("first-control");
+      observer.disconnect();
+    });
+    observer.observe(document, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  });
+  await ready(page, "/?station=shinjuku&next=1", info);
+  const bytes = await page.evaluate(() => {
+    const control = performance.getEntriesByName("first-control")[0]!.startTime;
+    return (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+      .filter(entry => entry.responseEnd <= control).reduce((sum, entry) => sum + entry.transferSize, 0);
+  });
+  console.log(`[episode-cold-open] ${info.project.name}: ${bytes} bytes through first control`);
+  const episodeStart = await page.waitForFunction(() => {
+    const request = performance.getEntriesByType("resource")
+      .find(entry => /\/shinjuku-episode(?:-[^/]+)?\.(?:js|ts)$/.test(new URL(entry.name).pathname));
+    const control = performance.getEntriesByName("first-control")[0];
+    return request && control ? { request: request.startTime, control: control.startTime } : null;
+  }, null, { timeout: 10_000 });
+  const { request, control } = await episodeStart.jsonValue();
+  expect(request, "The episode module must be requested after the opening controls appear").toBeGreaterThan(control);
+  await expect.poll(() => page.evaluate(() => {
+    const { world } = (window as any).__gteki.scanProbe().explorer;
+    return ["episode-commuter", "episode-fruit-owner"].filter(name => world.getObjectByName(name));
+  }), { message: "Both episode actors must attach to the loaded world", timeout: 10_000 })
+    .toEqual(["episode-commuter", "episode-fruit-owner"]);
+});
+
+test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page }, info) => {
+  const phone = info.project.name.startsWith("phone");
+  if (phone) await page.setViewportSize({ width: 320, height: 760 });
+  // The fruit owner is on the Exit 1 approach. Gate 1 joins the hall on a different aisle.
+  await ready(page, "/?station=shinjuku&next=1&from=poi:exit:1&to=poi:platform:oedo", info);
+  expect(await page.evaluate(() => (window as any).__gteki.routeEndpoints())).toMatchObject({
+    from: "poi:exit:1", to: "poi:platform:oedo",
+  });
+  // The first guide frame requests the episode. Render that real frame once,
+  // then let the import settle without a queue of full SwiftShader draws.
+  // The preceding test covers automatic startup through first control.
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  await page.locator(".sheet .card.route button.primary").click({ timeout: 60_000 });
+  expect(await page.evaluate(() => {
+    const g = (window as any).__gteki;
+    g.goldenFrame();
+    return g.mode();
+  })).toBe("guide");
+  await page.waitForFunction(() => !!(window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner"),
+    null, { polling: 100 });
+
+  const readFruit = () => {
+    const e = (window as any).__gteki.scanProbe().explorer;
+    const owner = e.world.getObjectByName("episode-fruit-owner");
+    const fruit = owner.getObjectByName("episode-tangerine");
+    const p = fruit.getWorldPosition(e.pos.clone());
+    const toward = owner.worldToLocal(e.pos.clone());
+    const chest = owner.getObjectByName("chest").rotation.y;
+    const head = owner.getObjectByName("head").rotation.y;
+    const error = chest + head - Math.atan2(toward.x, toward.z);
+    const paw = (e.avatar.getObjectByName("forepaw_L") ?? e.avatar.getObjectByName("handL")).getWorldPosition(e.pos.clone());
+    const bag = owner.getObjectByName("episode-bag");
+    const front = bag.children.reduce((near: any, piece: any) => piece.position.z > near.position.z ? piece : near);
+    front.geometry.computeBoundingBox();
+    const face = front.geometry.boundingBox;
+    const rim = front.localToWorld(face.max.clone().setX(0));
+    const localPaw = front.worldToLocal(paw.clone());
+    const knee = owner.getObjectByName("knee").getWorldPosition(e.pos.clone());
+    const shoe = owner.getObjectByName("shoe").getWorldPosition(e.pos.clone());
+    const inFrame = (point: typeof p) => point.clone().project(e.camera).toArray().every((value: number) => Math.abs(value) < 1);
+    let clearance = Infinity;
+    const { pts } = e.guide;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (Math.abs(p.y - a.y) > 0.4 || Math.abs(p.y - b.y) > 0.4) continue;
+      const segment = b.clone().sub(a).setY(0);
+      if (segment.lengthSq() === 0) continue;
+      const offset = p.clone().sub(a).setY(0);
+      const t = Math.max(0, Math.min(1, offset.dot(segment) / segment.lengthSq()));
+      clearance = Math.min(clearance, offset.addScaledVector(segment, -t).length());
+    }
+    return {
+      inBag: fruit.parent.name === "episode-bag",
+      x: p.x, z: p.z, height: p.y - e.pos.y, clearance,
+      wallSide: p.z > e.pos.z && Math.hypot(p.x - owner.position.x, p.z - owner.position.z) < 0.3,
+      inFrame: inFrame(p),
+      contactInFrame: inFrame(rim) && inFrame(paw) && inFrame(shoe),
+      rimHeight: rim.y - knee.y,
+      pawGap: face.distanceToPoint(localPaw),
+      shoulderTurn: chest,
+      headError: Math.abs(Math.atan2(Math.sin(error), Math.cos(error))),
+    };
+  };
+  const offerSeconds = await page.evaluate(() => {
+    const g = (window as any).__gteki;
+    const e = g.scanProbe().explorer;
+    const offer = document.querySelector<HTMLButtonElement>('[data-verb="swat"]')!;
+    // Start on the B1 approach, then walk the last metres through the normal guide.
+    g.seekGuide(39);
+    for (let i = 0; offer.hidden && i < 300; i++) e.step(1 / 60, e.timer.getElapsed());
+    const offeredAt = e.guide.s;
+    let frames = 0;
+    while (!offer.hidden && frames < 90) {
+      e.step(1 / 60, e.timer.getElapsed());
+      frames++;
+    }
+    g.seekGuide(offeredAt);
+    e.step(0, e.timer.getElapsed());
+    g.simulate(0);
+    return frames / 60;
+  });
+  const swat = page.locator('[data-verb="swat"]');
+  await expect(swat, "Swat must appear as the cat reaches the fruit owner").toBeVisible();
+  await expect(swat).toBeInViewport({ ratio: 1 });
+  const stillMoving = await page.evaluate(() => {
+    const g = (window as any).__gteki;
+    const e = g.scanProbe().explorer;
+    const offeredAt = e.guide.s;
+    g.simulate(0.6);
+    return !e.guide.paused && e.guide.s > offeredAt;
+  });
+  expect(stillMoving, "The guide is still moving after the player has had time to react").toBe(true);
+  expect(await swat.isVisible(), "Swat still accepts a click 600 ms after it appears").toBe(true);
+  expect(offerSeconds, "Swat stays offered for at least 1.5 seconds along the guide").toBeGreaterThanOrEqual(1.5);
+  const before = await page.evaluate(readFruit);
+  expect(before.inBag).toBe(true);
+  expect(before.inFrame).toBe(true);
+  expect(Math.abs(before.rimHeight), "The front rim is level with the owner's knee").toBeLessThan(0.05);
+  await swat.click();
+  await page.evaluate(() => (window as any).__gteki.simulate(0.45));
+  const atStrike = await page.evaluate(readFruit);
+  await page.evaluate(() => (window as any).__gteki.simulate(0.05));
+  const held = await page.evaluate(readFruit);
+  expect(atStrike.inBag && held.inBag, "The tangerine stays in the bag through the paw strike").toBe(true);
+  expect(atStrike.contactInFrame, "Basket rim, paw and shoe share the follow frame").toBe(true);
+  expect(atStrike.pawGap, "The paw reaches the outside of the basket").toBeLessThan(0.045);
+  await page.evaluate(() => (window as any).__gteki.simulate(0.50));
+  const rolling = await page.evaluate(readFruit);
+  expect(rolling.inBag, "Swat must knock the tangerine out of the bag").toBe(false);
+  const reactionOutsideFrame = (frames: number) => {
+    const g = (window as any).__gteki;
+    const e = g.scanProbe().explorer;
+    const owner = e.world.getObjectByName("episode-fruit-owner");
+    const head = owner.getObjectByName("head");
+    const shoulders = owner.getObjectByName("chest").children.filter((child: any) => child.name === "shoulder");
+    const outside = (point: typeof e.pos) => point.project(e.camera).toArray().some((value: number) => Math.abs(value) >= 1);
+    const missed = [];
+    for (let frame = 1; frame <= frames; frame++) {
+      e.step(1 / 60, e.timer.getElapsed());
+      const headClipped = head.children.some((mesh: any) => {
+        mesh.geometry.computeBoundingBox();
+        const { min, max } = mesh.geometry.boundingBox;
+        for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+          if (outside(mesh.localToWorld(e.pos.clone().set(x, y, z)))) return true;
+        }
+        return false;
+      });
+      if (headClipped || shoulders.some((shoulder: any) => outside(shoulder.getWorldPosition(e.pos.clone())))) missed.push(frame);
+    }
+    g.simulate(0);
+    return missed;
+  };
+  await page.evaluate(() => (window as any).__gteki.simulate(0.75));
+  expect(await page.evaluate(reactionOutsideFrame, 9), "Head and shoulders stay in frame from the start of the turn at 1.76 s").toEqual([]);
+  const stopped = await page.evaluate(readFruit);
+  if (phone) await expect(page.locator(".minimap"), "The phone minimap yields during the reaction").toBeHidden();
+  expect(await page.evaluate(reactionOutsideFrame, 60), "Head and shoulders stay in frame through the turn at 2.90 s").toEqual([]);
+  // Read the completed turn before the three-second Swat pose hands motion back to the guide.
+  await page.evaluate(() => (window as any).__gteki.simulate(5 / 60));
+  const reaction = await page.evaluate(readFruit);
+  await page.evaluate(() => (window as any).__gteki.simulate(31 / 60));
+  const after = await page.evaluate(readFruit);
+  await expect(page.locator(".minimap"), "The minimap is available after the reaction").toBeVisible();
+  expect(Math.hypot(stopped.x - rolling.x, stopped.z - rolling.z)).toBeGreaterThan(0.04);
+  expect(Math.hypot(after.x - stopped.x, after.z - stopped.z)).toBeLessThan(0.01);
+  expect(after.height).toBeCloseTo(0.047, 2);
+  expect(after.clearance).toBeGreaterThan(0.18);
+  expect(after.wallSide).toBe(true);
+  expect(stopped.inFrame).toBe(true);
+  expect(before.headError - reaction.headError).toBeGreaterThan(0.6);
+  expect(reaction.headError).toBeLessThan(0.1);
+  expect(Math.abs(reaction.shoulderTurn - before.shoulderTurn)).toBeGreaterThan(0.15);
+});
+
+// Real MLIT ticket gate 1 on B1 (station coordinates, metres).
+function expectGateOne(first: { x: number; y: number; z: number }) {
+  expect(first.x).toBeCloseTo(-45.93, 1);
+  expect(first.y).toBeCloseTo(178.07, 1);
+  expect(first.z).toBeCloseTo(-7.8, 1);
+}
+
+for (const url of ["/?station=shinjuku", "/?station=shinjuku&next=1", "/?open=world"])
 test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info) => {
   await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
   await page.addInitScript(() => {
@@ -133,8 +420,8 @@ test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info)
     }).observe(document, { subtree: true, childList: true, attributes: true });
   });
   await ready(page, url, info);
-  expect(await page.locator("html").getAttribute("data-cold-open")).toBe("1");
   await settleFrames(page, "cold open");
+  expect(await page.locator("html").getAttribute("data-cold-open")).toBe("1");
   await expect(page.locator(".cold-open")).toBeVisible();
   expect(await page.evaluate(() => (window as any).__panelSeen)).toBe(false);
   expect(await page.locator(".station-select").inputValue()).toBe("shinjuku");
@@ -144,7 +431,10 @@ test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info)
   });
   expect(state.mode).toBe("walk");
   expect(state.route.ok).toBe(true);
-  expect(state.endpoints).toMatchObject({ from: "poi:exit:1", to: "poi:platform:oedo" });
+  // The landing is inside B1 at the real ticket gate 1, not on the Exit 1 street.
+  expect(state.endpoints).toMatchObject({ from: "poi:gate:1", to: "poi:platform:oedo" });
+  expect(state.endpoints.from).not.toBe("poi:exit:1");
+  expectGateOne(state.endpoints.first);
   expect(Math.hypot(state.avatar.x - state.endpoints.first.x, state.avatar.y - state.endpoints.first.y, state.avatar.z - state.endpoints.first.z)).toBeLessThan(3);
   await expect(page.locator(".panel")).toBeHidden();
   await expect(page.locator(".minimap")).toBeHidden();
@@ -158,10 +448,14 @@ test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info)
   await expect.poll(() => page.evaluate(() => (window as any).__gteki.mode())).toBe("guide");
   await expect.poll(() => page.evaluate(() => (window as any).__gteki.audio().state)).toBe("running");
   await expect(page.locator(".cold-open")).toBeHidden();
+  if (url === "/?station=shinjuku") {
+    expect(await page.evaluate(() => Boolean((window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner")))).toBe(false);
+    await expect(page.locator('[data-verb="swat"]')).toBeHidden();
+  }
 });
 
 
-for (const url of ["/", "/?next=1"])
+for (const url of ["/?station=shinjuku", "/?station=shinjuku&next=1"])
 test(`${url}: search opens the destination field @phone`, async ({ page }, info) => {
   await page.addInitScript(() => {
     const attach = setInterval(() => {
@@ -193,7 +487,7 @@ test(`${url}: search opens the destination field @phone`, async ({ page }, info)
 
 
 test("other stations and deep links retain their state @phone", async ({ page }, info) => {
-  for (const url of ["/?open=search", "/?station=ikebukuro", "/?open=world&station=ikebukuro"]) {
+  for (const url of ["/?open=search", "/?open=world&station=ikebukuro"]) {
     await ready(page, url, info);
     expect(await page.evaluate(() => (window as any).__gteki.mode())).toBe("overview");
     await expect(page.locator(".panel")).toBeVisible();
@@ -201,12 +495,146 @@ test("other stations and deep links retain their state @phone", async ({ page },
     await expect(page.locator("#cold-open-poster")).toBeHidden();
     expect(await page.evaluate(() => performance.getEntriesByType("resource").some(r => r.name.includes("cold-open/poster-")))).toBe(false);
   }
-  for (const flag of ["", "&open=world"]) {
-    await ready(page, `/?station=shinjuku&from=poi:gate:1&to=poi:platform:oedo${flag}`, info);
+  // Ikebukuro's Central jump other than central keeps its own view, with no landing card or poster.
+  await ready(page, "/?station=ikebukuro&jump=sunshine", info);
+  await expect(page.locator(".cold-open")).toBeHidden();
+  await expect(page.locator("#cold-open-poster")).toBeHidden();
+  expect(await page.evaluate(() => performance.getEntriesByType("resource").some(r => r.name.includes("cold-open/poster-")))).toBe(false);
+  for (const [from, flag] of [["gate:1", ""], ["gate:1", "&open=world"], ["exit:1", ""]]) {
+    await ready(page, `/?station=shinjuku&from=poi:${from}&to=poi:platform:oedo${flag}`, info);
     expect(await page.evaluate(() => (window as any).__gteki.route()?.ok)).toBe(true);
+    expect(await page.evaluate(() => (window as any).__gteki.routeEndpoints().from)).toBe(`poi:${from}`);
     expect(await page.evaluate(() => (window as any).__gteki.mode())).toBe("overview");
     await expect(page.locator(".cold-open")).toBeHidden();
     await expect(page.locator("#cold-open-poster")).toBeHidden();
     expect(await page.evaluate(() => performance.getEntriesByType("resource").some(r => r.name.includes("cold-open/poster-")))).toBe(false);
   }
+});
+
+// Both station landings use the real Explorer. Explicit ?play= stays the rally.
+async function expectRealExplorerHome(page: Page) {
+  await expect(page.locator("#world")).toHaveCount(0);
+  await expect(page.locator("#curtain")).toHaveCount(0);
+  await expect(page.locator("#explore")).toHaveCount(0);
+  expect(await page.locator("html").getAttribute("data-platform")).toBeNull();
+  await expect(page.locator(".cold-open")).toBeVisible();
+  await expect(page.locator(".panel")).toBeHidden();
+}
+
+test("Shinjuku opens the real Explorer with the B1 gate 1 → Oedo guide @phone", async ({ page }, info) => {
+  const url = "/?station=shinjuku&lang=en";
+  await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+  await ready(page, url, info);
+  await expectRealExplorerHome(page);
+  expect(await page.locator(".station-select").inputValue()).toBe("shinjuku");
+  const state = await page.evaluate(() => {
+    const g = (window as any).__gteki;
+    return { phase: g.phase(), mode: g.mode(), route: g.route(), endpoints: g.routeEndpoints() };
+  });
+  expect(state.phase).toBe("ready");
+  expect(state.mode).toBe("walk");
+  expect(state.route.ok).toBe(true);
+  expect(state.endpoints).toMatchObject({ from: "poi:gate:1", to: "poi:platform:oedo" });
+  expectGateOne(state.endpoints.first);
+  await expect(page.locator('.station-switch-link[data-station="shinjuku"]')).toHaveAttribute("aria-current", "page");
+  await expect(page.locator('.station-switch-link[data-station="ikebukuro"]')).toHaveAttribute("href", /station=ikebukuro&jump=central&lang=/);
+  await expect(page.locator("a.layer-preview")).toHaveAttribute("href", /station=shinjuku&next=1&lang=/);
+  await expect(page.locator("a.layer-preview")).toHaveAttribute("data-on", "0");
+  expect(new URL(page.url()).searchParams.has("play")).toBe(false);
+  await page.locator(".cold-open .primary").click({ timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => (window as any).__gteki.mode())).toBe("guide");
+  await expect(page.locator(".cold-open")).toBeHidden();
+  await expect(page.locator("#world")).toHaveCount(0);
+});
+
+test("real Explorer home: overview button opens the 3D overview @phone", async ({ page }, info) => {
+  await ready(page, "/", info);
+  await page.locator(".cold-open-overview").click({ timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => (window as any).__gteki.mode())).toBe("overview");
+  await expect(page.locator(".cold-open")).toBeHidden();
+  await expect(page.locator("#world")).toHaveCount(0);
+  // The full map owns the screen on every width: planner folded, one visible click reopens it.
+  await expect(page.locator(".panel")).toBeHidden();
+  await expect(page.locator(".panel-entry")).toBeVisible();
+  await page.locator(".panel-entry").click();
+  await expect(page.locator(".panel")).toBeVisible();
+});
+
+test("real Explorer home: search button opens the real planner @phone", async ({ page }, info) => {
+  await ready(page, "/?lang=en", info);
+  await page.locator(".cold-open-search").click({ timeout: 60_000 });
+  await expect(page.locator(".panel")).toBeVisible();
+  await expect(page.locator("#gteki-to")).toBeFocused();
+  await expect(page.locator(".cold-open")).toBeHidden();
+  await expect(page.locator("#world")).toHaveCount(0);
+});
+
+// Bare Ikebukuro (no jump, no open) opens c_g2 exactly like jump=central, each with the Ikebukuro poster.
+for (const url of ["/", "/?lang=en&utm_source=qa", "/?station=ikebukuro&lang=en", "/?station=ikebukuro&jump=central&lang=en"])
+test(`${url}: Ikebukuro Central landing without a sample route @phone`, async ({ page }, info) => {
+  await ready(page, url, info);
+  await expectRealExplorerHome(page);
+  await expect(page.locator("html")).toHaveAttribute("lang", url === "/" ? "ja" : "en");
+  expect(await page.locator(".station-select").inputValue()).toBe("ikebukuro");
+  expect(await page.locator("html").getAttribute("data-cold-station")).toBe("ikebukuro");
+  expect(await page.locator("html").evaluate(el => el.style.getPropertyValue("--boot-desktop"))).toContain("cold-open/poster-ikebukuro-");
+  const state = await page.evaluate(() => {
+    const g = (window as any).__gteki;
+    return { phase: g.phase(), mode: g.mode(), route: g.route(), avatar: g.avatar() };
+  });
+  expect(state.phase).toBe("ready");
+  expect(state.mode).toBe("walk");
+  expect(state.route).toBeNull();
+  expect(Math.hypot(state.avatar.x - (-14), state.avatar.y - 71.5)).toBeLessThan(2);
+  const card = page.locator(".cold-open");
+  await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute("data-station", "ikebukuro");
+  await expect(card.locator(".primary")).toBeHidden();
+  await expect(page.locator(".panel")).toBeHidden();
+});
+
+test("real Explorer: Ikebukuro Central landing, station switch and preview control @phone", async ({ page }, info) => {
+  await ready(page, "/?station=ikebukuro&jump=central&lang=en", info);
+  expect(await page.locator(".station-select").inputValue()).toBe("ikebukuro");
+  const state = await page.evaluate(() => {
+    const g = (window as any).__gteki;
+    return { phase: g.phase(), mode: g.mode(), route: g.route(), avatar: g.avatar() };
+  });
+  expect(state.phase).toBe("ready");
+  expect(state.mode).toBe("walk");
+  expect(state.route).toBeNull();
+  expect(Math.hypot(state.avatar.x - (-14), state.avatar.y - 71.5)).toBeLessThan(2);
+  const card = page.locator(".cold-open");
+  await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute("data-station", "ikebukuro");
+  await expect(card.locator(".primary")).toBeHidden();
+  await expect(card.locator(".cold-open-overview")).toBeVisible();
+  await expect(card.locator(".cold-open-search")).toBeVisible();
+  await expect(page.locator("#world")).toHaveCount(0);
+  await expect(page.locator('.station-switch-link[data-station="ikebukuro"]')).toHaveAttribute("aria-current", "page");
+  await expect(page.locator('.station-switch-link[data-station="shinjuku"]')).toHaveAttribute("href", /station=shinjuku&lang=en/);
+  const preview = page.locator("a.layer-preview");
+  await expect(preview).toHaveAttribute("data-on", "0");
+  await expect(preview).toContainText("Preview");
+  await expect(preview).toHaveAttribute("href", /station=ikebukuro&next=1&jump=central&lang=en/);
+  await preview.click({ noWaitAfter: true });
+  await page.waitForURL(url => url.searchParams.get("next") === "1", { waitUntil: "commit", timeout: 120_000 });
+  await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
+  await expect(preview).toHaveAttribute("data-on", "1");
+  await expect(preview).toHaveAttribute("aria-label", /back to verified map/);
+  const back = new URL((await preview.getAttribute("href"))!, page.url());
+  expect(back.searchParams.get("station")).toBe("ikebukuro");
+  expect(back.searchParams.get("lang")).toBe("en");
+  expect(back.searchParams.has("next")).toBe(false);
+  await preview.click({ noWaitAfter: true });
+  await page.waitForURL(url => !url.searchParams.has("next"), { waitUntil: "commit", timeout: 120_000 });
+  await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
+  expect(new URL(page.url()).searchParams.has("next")).toBe(false);
+  await expect(page.locator("a.layer-preview")).toHaveAttribute("data-on", "0");
+  // Back on the standard map: the overview button still opens the 3D overview.
+  await expect(page.locator(".cold-open-overview")).toBeVisible({ timeout: 60_000 });
+  await page.locator(".cold-open-overview").click({ timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => (window as any).__gteki.mode()), { timeout: 60_000 }).toBe("overview");
+  await expect(page.locator(".cold-open")).toBeHidden();
+  await expect.poll(() => page.evaluate(() => (window as any).__gteki.phase())).toBe("ready");
 });

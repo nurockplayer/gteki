@@ -39,7 +39,8 @@
       "kind": "node",
       "node": "c_g2",
       "headingDeg": 0,
-      "expect": "Ikebukuro passage and station features at c_g2 are visible."
+      "pitch": 0.16,
+      "expect": "Ikebukuro passage and station features at c_g2 are visible; the JR Central 2 Gate sign panel clears the top bar."
     },
     {
       "id": "ike-w_c",
@@ -55,16 +56,27 @@
       "kind": "node",
       "node": "x35",
       "headingDeg": 306,
-      "expect": "Ikebukuro passage and station features at x35 are visible."
+      "expect": "The upper landing and closed stairwell at x35 are visible.",
+      "stairFeatures": [
+        { "name": "x35 landing", "surface": "ikebukuro-exit-stair-enclosures", "points": [[154.44, 18.16, 31.265], [154.67, 17.98, 31.265], [154.95, 17.97, 31.265]] }
+      ]
     },
     {
       "id": "ike-x39",
       "station": "ikebukuro",
       "kind": "node",
       "node": "x39",
-      "headingDeg": 264,
-      "pitch": -0.62,
-      "expect": "The upper stair, handrails and lower switchback landing at x39 are visible."
+      "position": { "x": 173.86, "y": -179.65, "z": 32.646 },
+      "headingDeg": 279,
+      "pitch": -0.82,
+      "expect": "The upper stair, handrails and lower switchback landing at x39 are visible.",
+      "stairFeatures": [
+        { "name": "x39 lower landing", "surface": "floor", "points": [[171.25, -180.1, 29.86], [171.5, -180.35, 29.86], [171.75, -180.35, 29.86]] },
+        { "name": "x39 upper threshold", "surface": "ikebukuro-exit-stair-enclosures", "points": [[172.94, -178.7, 32.646], [173.14, -179.05, 32.646], [173.35, -179.4, 32.646]] },
+        { "name": "x39 upper flight", "surface": "stairs_ramps", "points": [[171.228, -179.008, 31.719], [171.344, -178.73, 31.874], [171.473, -178.602, 32.028]] },
+        { "name": "x39 north handrail", "surface": "handrail", "points": [[171.241, -178.445, 32.739], [171.659, -178.488, 33.008], [172.076, -178.53, 33.276]] },
+        { "name": "x39 south handrail", "surface": "handrail", "points": [[171.736, -179.73, 32.739], [172.154, -179.772, 33.008], [172.571, -179.814, 33.276]] }
+      ]
     },
     {
       "id": "ike-c_mid",
@@ -135,9 +147,11 @@
       "id": "sj-sign-453ea111",
       "station": "shinjuku",
       "kind": "node",
-      "node": "n:180ce956ffb7470b9cc42ec7e75255d4",
-      "headingDeg": 334,
-      "expect": "The passage and overhead sign 453ea111 are visible.",
+      "node": "n:ea71c5f746934d0a934c43782d861da5",
+      "headingDeg": 249,
+      "pitch": 0.44,
+      "position": { "x": -47.45, "y": 165.5, "z": -23.31 },
+      "expect": "The relocated overhead sign 453ea111 is visible on the approach to the B3 shaft header.",
       "features": [
         {
           "name": "sign 453ea111",

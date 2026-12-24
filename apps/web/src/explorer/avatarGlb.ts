@@ -4,8 +4,8 @@ import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { CatGaitChoice } from "./avatarSelection.ts";
 import type { AvatarRig } from "./avatar.ts";
-import { ditherFade, sanitizeAvatarFade } from "./avatarDither.ts";
-import { MEOW_SECONDS, meowPose } from "./catMeow.ts";
+import { ditherFade, patchAvatarDither, sanitizeAvatarFade } from "./avatarDither.ts";
+import { MEOW_SECONDS, meowPose, type CatPose } from "./catMeow.ts";
 import { fetchGlb } from "./fetchGlb.ts";
 
 type AvatarAsset = Pick<GLTF, "scene" | "animations"> & Partial<Pick<GLTF, "scenes">>;
@@ -25,6 +25,12 @@ export interface CatCalibration { walk: number; trot: number; run: number }
 /** #854: each tail bone's share of the meow's lift; the tail points +Z, so a negative rotation lifts it. */
 const TAIL_WEIGHTS: Record<string, number> = { tail_01: 0.35, tail_02: 0.25, tail_03: 0.15, tail_04: 0.15 };
 
+// GLTFLoader strips the dots from the fitted rig's left/right suffixes.
+const GINGER_JOINTS: Record<string, string> = {
+  neck: "neck_02", foreleg_upper_L: "upperarmL", foreleg_lower_L: "forearmL", forepaw_L: "handL",
+  hindpaw_L: "hind_pawL", hindpaw_R: "hind_pawR",
+};
+
 export interface GlbAvatarOptions {
   quality: "low" | "high";
   loader?: AvatarGlbLoader;
@@ -32,7 +38,9 @@ export interface GlbAvatarOptions {
   heightM?: number;
   /** Four-legged protagonist: gait clip policy and floor-hugging draw order (see `catClips`). */
   cat?: boolean;
+  previewNext?: boolean;
   catGait?: CatGaitChoice;
+  catLight?: { rim: { value: THREE.Color }; fur: { value: number } };
 }
 
 export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promise<AvatarRig> {
@@ -107,21 +115,52 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
     gltf.scene.traverse((object) => {
       if (!isDrawable(object)) return;
       object.castShadow = true;
-      // The cat walks the station floor under the always-on-top route band (renderOrder 21):
-      // draw it later so that band never covers it.
-      if (opts.cat) object.renderOrder = 30;
+      // The legacy cat draws after the always-on-top route band (renderOrder 21).
+      if (opts.cat && !opts.previewNext) object.renderOrder = 30;
       if (object instanceof THREE.SkinnedMesh) object.frustumCulled = false;
       const clone = (source: THREE.Material): THREE.Material => {
         let material = clones.get(source);
         if (!material) {
           material = source.userData.gteki_toon ? toonClone(source) : source.clone();
           if (opts.cat) {
-            material.transparent = true;
+            material.transparent = !opts.previewNext;
             material.depthWrite = true;
           }
           clones.set(source, material);
           materials.add(material);
-          ditherFade(material, fade);
+          const light = opts.catLight;
+          if (light) {
+            const texturedFur = material instanceof THREE.MeshStandardMaterial && Boolean(material.normalMap);
+            material.customProgramCacheKey = () => texturedFur ? "avatar-dither-fur-rim" : "avatar-dither-rim";
+            material.onBeforeCompile = (shader) => {
+              patchAvatarDither(shader, fade);
+              shader.uniforms.catRim = light.rim;
+              shader.uniforms.catFurValue = light.fur;
+              // Bind-pose normals keep the lighter belly and face attached during animation.
+              shader.vertexShader = `varying float catPaleFur;\n${shader.vertexShader}`.replace("#include <beginnormal_vertex>", `
+                #include <beginnormal_vertex>
+                catPaleFur = max(smoothstep(0.35, 0.85, -normal.y), smoothstep(0.45, 0.95, -normal.z));
+              `);
+              shader.fragmentShader = `uniform vec3 catRim;\nuniform float catFurValue;\nvarying float catPaleFur;\n${shader.fragmentShader}`.replace("#include <opaque_fragment>", `
+                vec3 rimNormal = ${texturedFur ? "normalize(mix(nonPerturbedNormal, normal, 0.22))" : "normal"};
+                float grazing = pow(1.0 - clamp(dot(rimNormal, normalize(vViewPosition)), 0.0, 1.0), 3.4);
+                float backlight = smoothstep(-0.55, 0.8, dot(rimNormal, vec3(-0.58, 0.77, -0.27)));
+                float furValue = mix(catFurValue, sqrt(catFurValue), catPaleFur);
+                vec3 slate = mix(vec3(0.85, 0.93, 1.0), vec3(1.0), catFurValue);
+                ${texturedFur ? `
+                  // Preserve the baked coat contrast on dark treads and soften the grazing edge.
+                  furValue = mix(furValue, 1.0, 0.34);
+                  vec3 velvet = diffuseColor.rgb * grazing * (0.05 + 0.1 * backlight)
+                    * roughnessFactor * (1.0 - metalnessFactor);
+                  outgoingLight = outgoingLight * furValue * slate
+                    + (catRim * 0.62) * grazing * backlight + velvet;
+                ` : `
+                outgoingLight = outgoingLight * furValue * slate + catRim * grazing * backlight;
+                `}
+                #include <opaque_fragment>
+              `);
+            };
+          } else ditherFade(material, fade);
         }
         return material;
       };
@@ -129,16 +168,42 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
     });
     mixer = new THREE.AnimationMixer(gltf.scene);
     let hold: "sit" | null = null;
+    let catPose: CatPose | null = null;
+    let poseSeconds = 0;
+    let rubSide = 1;
+    let pawTarget: THREE.Vector3 | undefined;
+    let pawWeight = 0;
     let turnLead = 0;
     const animate = opts.cat
-      ? catClips(mixer, gltf.animations, catCalibration(gltf.scene), () => hold, () => turnLead, opts.catGait !== undefined ? catVariants(gltf.scene) : undefined, opts.catGait)
+      ? catClips(mixer, gltf.animations, catCalibration(gltf.scene),
+        () => catPose === "sit" ? "sit" : catPose && catPose !== "idle" ? "idle" : hold,
+        () => turnLead, opts.catGait !== undefined ? catVariants(gltf.scene) : undefined, opts.catGait)
       : clipCrossfade(mixer, gltf.animations);
+    const gingerSkin = opts.cat ? gltf.scene.getObjectByName("Cat_A_Ginger001") as THREE.SkinnedMesh | undefined : undefined;
+    const catBone = (name: string) => gltf.scene.getObjectByName((gingerSkin && GINGER_JOINTS[name]) || name);
     // One overlay bone list for both the camera-pitch lift and the meow; any bone may be missing.
-    const bones = opts.cat ? ["neck", "head", "ear_L", "ear_R", "tail_01", "tail_02", "tail_03", "tail_04"].map((name) => ({
-      name, bone: gltf.scene.getObjectByName(name), saved: new THREE.Quaternion(),
+    const bones = opts.cat ? ["spine_02", "spine_03", "neck", "head", "ear_L", "ear_R", "foreleg_upper_L", "foreleg_lower_L",
+      "tail_01", "tail_02", "tail_03", "tail_04", "hindpaw_L", "hindpaw_R"].map((name) => ({
+      name, bone: catBone(name), saved: new THREE.Quaternion(),
     })) : [];
+    const head = opts.cat ? gltf.scene.getObjectByName("head") : undefined;
+    const skin = gingerSkin ?? (opts.cat ? gltf.scene.getObjectByName("VIS_cat") as THREE.SkinnedMesh | undefined : undefined);
+    const upper = opts.cat ? catBone("foreleg_upper_L") : undefined;
+    const lower = opts.cat ? catBone("foreleg_lower_L") : undefined;
+    const paw = opts.cat ? catBone("forepaw_L") : undefined;
+    const hindLeft = opts.cat ? catBone("hindpaw_L") : undefined;
+    const hindRight = opts.cat ? catBone("hindpaw_R") : undefined;
+    const standingOffset = normalized.position.clone();
+    const hindPivot = new THREE.Vector3();
+    const otherHind = new THREE.Vector3();
+    const muzzle = head && skin ? catMuzzle(head, skin, Boolean(gingerSkin)) : undefined;
+    if (muzzle) {
+      geometries.add(muzzle.aperture.geometry);
+      materials.add(muzzle.aperture.material);
+    }
     const lateral = new THREE.Vector3(1, 0, 0);
     const up = new THREE.Vector3(0, 1, 0);
+    const forward = new THREE.Vector3(0, 0, -1);
     const axis = new THREE.Vector3();
     const world = new THREE.Quaternion();
     let targetLift = 0;
@@ -167,6 +232,9 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
           meowClock = 0;
           return true;
         },
+        setCatPose(pose: CatPose | null, seconds: number, side = 1, target?: THREE.Vector3, weight = 0) {
+          catPose = pose; poseSeconds = seconds; rubSide = side; pawTarget = target; pawWeight = weight;
+        },
         setTurnLead(radians: number) {
           turnLead = Number.isFinite(radians) ? radians : 0;
           targetTurn = Math.max(-0.7, Math.min(0.7, turnLead));
@@ -178,6 +246,8 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         // The mixer writes over last frame's overlay, so restore the clip's own pose first.
         if (overlaid) {
           for (const { bone, saved } of bones) bone?.quaternion.copy(saved);
+          normalized.rotation.x = 0;
+          normalized.position.copy(standingOffset);
           overlaid = false;
         }
         animate(speedMps, step);
@@ -191,24 +261,62 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
           if (meowClock >= MEOW_SECONDS) meowClock = -1;
         }
         const pose = meowClock >= 0 ? meowPose(meowClock) : null;
+        const t = poseSeconds;
+        const idle = catPose === "idle";
+        const smooth = THREE.MathUtils.smoothstep;
+        const meow = catPose === "meow" ? smooth(t, 0.14, 0.44) * (1 - smooth(t, 2.12, 2.45)) : 0;
+        const groom = catPose === "sit" ? smooth(t, 1.80, 2.08) * (1 - smooth(t, 2.66, 2.95)) : 0;
+        const sniff = catPose === "sniff" ? smooth(t, 0, 0.28) * (1 - smooth(t, 1.6, 2.25)) : 0;
+        const dip = (-0.72 + 0.08 * Math.sin(t * 28)) * sniff - 0.5 * groom;
+        const glance = idle ? 0.65 * Math.sin(t * 2.6) * Math.min(1, t / 0.25) : 0.27 * groom;
+        const rub = catPose === "rub" ? smooth(t, 0.12, 0.42) * (1 - smooth(t, 2.24, 2.65)) : 0;
+        const cheek = rub * (1 - smooth(t, 0.82, 1.53));
+        const flank = rub - cheek;
+        muzzle?.open(meow);
         // Nothing to overlay: leave the bones untouched, so an idle cat costs nothing per frame.
-        if (lift < 0.001 && !pose && turn === 0) return;
+        if (lift < 0.001 && !pose && turn === 0 && !catPose) return;
         for (const { bone, saved } of bones) if (bone) saved.copy(bone.quaternion);
         overlaid = true;
+        const rear = catPose === "swat" ? 0.87 * pawWeight : 0;
+        if (rear && hindLeft && hindRight) {
+          // Pitch about the line between the hind paws, leaving their soles level.
+          hindLeft.getWorldPosition(hindPivot).lerp(hindRight.getWorldPosition(otherHind), 0.5);
+          root.worldToLocal(hindPivot).sub(standingOffset);
+          normalized.rotation.x = rear;
+          normalized.position.add(hindPivot).sub(hindPivot.applyAxisAngle(lateral, rear));
+          rotateAbout(hindLeft, lateral, -rear);
+          rotateAbout(hindRight, lateral, -rear);
+        }
         for (const { name, bone } of bones) {
           if (!bone) continue;
           if (name === "head") {
-            rotateAbout(bone, lateral, lift * 0.7 + (pose?.head ?? 0));
-            rotateAbout(bone, up, turn * 0.65);
+            rotateAbout(bone, lateral, lift * 0.7 + (pose?.head ?? 0) + 0.64 * meow + dip * 0.6 - 0.24 * cheek);
+            rotateAbout(bone, up, turn * 0.65 + glance - 0.46 * cheek * rubSide);
+            rotateAbout(bone, forward, 0.56 * cheek * rubSide);
           } else if (name === "neck") {
-            rotateAbout(bone, lateral, lift * 0.3);
-            rotateAbout(bone, up, turn * 0.35);
-          } else if (name === "ear_L" || name === "ear_R") rotateAbout(bone, lateral, pose?.ears ?? 0);
-          else {
-            rotateAbout(bone, lateral, -(pose?.tailLift ?? 0) * TAIL_WEIGHTS[name]!);
-            if (name === "tail_01") rotateAbout(bone, up, (pose?.tailSway ?? 0) - turn * 0.25);
+            rotateAbout(bone, lateral, lift * 0.3 + dip * 0.4 + 0.22 * meow);
+            rotateAbout(bone, up, turn * 0.35 + glance * 0.35 - 0.3 * cheek * rubSide);
+          } else if (name === "spine_02") {
+            rotateAbout(bone, lateral, 0.26 * meow);
+            rotateAbout(bone, forward, (0.20 * cheek + 0.30 * flank) * rubSide);
+            rotateAbout(bone, up, -0.32 * flank * rubSide);
+          } else if (name === "spine_03") {
+            rotateAbout(bone, up, -0.34 * flank * rubSide);
+          } else if (name === "ear_L" || name === "ear_R") rotateAbout(bone, lateral, (pose?.ears ?? 0) + 0.74 * meow);
+          else if (name.startsWith("tail_")) {
+            rotateAbout(bone, lateral, -((pose?.tailLift ?? 0) + 2.25 * meow + 1.8 * rub) * TAIL_WEIGHTS[name]! - (name === "tail_01" ? rear : 0));
+            if (name === "tail_01") rotateAbout(bone, up, (pose?.tailSway ?? 0) - turn * 0.25 + (idle ? 0.35 * Math.min(1, t / 0.25) * Math.sin(t * 7) : 0));
             else if (name === "tail_02") rotateAbout(bone, up, (pose?.tailSway ?? 0) - turn * 0.15);
+            rotateAbout(bone, up, (name === "tail_01" ? 0.32 : 0.58) * flank * rubSide);
+            if (name === "tail_03" || name === "tail_04") rotateAbout(bone, forward, -0.48 * flank * rubSide);
           }
+        }
+        if (pawTarget && upper && lower && paw) {
+          groomPaw(upper, lower, paw, pawTarget, pawWeight);
+        } else if (groom > 0 && muzzle && upper && lower && paw) {
+          const chin = muzzle.aperture.getWorldPosition(new THREE.Vector3());
+          chin.y -= 0.025;
+          groomPaw(upper, lower, paw, chin, groom);
         }
       },
       setHold(pose) { hold = pose; },
@@ -229,6 +337,63 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
     dispose();
     throw error;
   }
+}
+
+/** The shipped skin has a closed muzzle and no jaw joint. Flex its lower lip around a dark mouth interior. */
+function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh, ginger: boolean) {
+  // The ginger body still uses its original +Z mesh coordinates under the baked half-turn.
+  const [lipLow, lipHigh, closedY, openY, lipZ, width, height, depth] = ginger
+    ? [0.502, 0.518, 0.508, 0.483, 0.450, 0.046, 0.036, 0.019]
+    : [0.249, 0.259, 0.252, 0.226, -0.286, 0.029, 0.031, 0.014];
+  const positions = skin.geometry.getAttribute("position");
+  const jaw = new Float32Array(positions.count * 3);
+  for (let i = 0; i < positions.count; i++) {
+    const belowLip = 1 - THREE.MathUtils.smoothstep(positions.getY(i), lipLow, lipHigh);
+    const muzzle = ginger ? THREE.MathUtils.smoothstep(positions.getZ(i), 0.398, lipZ)
+      : 1 - THREE.MathUtils.smoothstep(positions.getZ(i), lipZ, -0.235);
+    jaw[i * 3 + 1] = -0.057 * belowLip * muzzle;
+  }
+  skin.geometry.morphAttributes.position = [new THREE.BufferAttribute(jaw, 3)];
+  skin.geometry.morphTargetsRelative = true;
+  skin.updateMorphTargets();
+  const aperture = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0x27151a }));
+  const closed = head.worldToLocal(skin.localToWorld(new THREE.Vector3(0, closedY, lipZ)));
+  const open = head.worldToLocal(skin.localToWorld(new THREE.Vector3(0, openY, lipZ)));
+  aperture.quaternion.copy(head.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(skin.getWorldQuaternion(new THREE.Quaternion())));
+  aperture.position.copy(closed);
+  aperture.visible = false;
+  aperture.renderOrder = 31;
+  head.add(aperture);
+  return { aperture, open(weight: number) {
+    skin.morphTargetInfluences![0] = weight;
+    aperture.visible = weight > 0;
+    aperture.position.lerpVectors(closed, open, weight);
+    aperture.scale.set(width, height * weight, depth);
+  } };
+}
+
+/** Keep the shoulder planted and bend the two-joint foreleg toward the chin. */
+function groomPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Object3D, chin: THREE.Vector3, weight: number): void {
+  const shoulder = upper.getWorldPosition(new THREE.Vector3());
+  const elbow = lower.getWorldPosition(new THREE.Vector3());
+  const wrist = paw.getWorldPosition(new THREE.Vector3());
+  const upperLength = shoulder.distanceTo(elbow), lowerLength = elbow.distanceTo(wrist);
+  const reach = wrist.clone().lerp(chin, weight).sub(shoulder);
+  const length = Math.min(reach.length(), upperLength + lowerLength - 0.001);
+  const direction = reach.normalize();
+  const along = (upperLength ** 2 + length ** 2 - lowerLength ** 2) / (2 * length);
+  const bend = elbow.sub(shoulder);
+  bend.addScaledVector(direction, -bend.dot(direction)).normalize();
+  const elbowGoal = shoulder.clone().addScaledVector(direction, along)
+    .addScaledVector(bend, Math.sqrt(Math.max(0, upperLength ** 2 - along ** 2)));
+  const aim = (bone: THREE.Object3D, child: THREE.Object3D, goal: THREE.Vector3) => {
+    const parent = bone.parent!;
+    const from = parent.worldToLocal(child.getWorldPosition(new THREE.Vector3())).sub(bone.position).normalize();
+    const to = parent.worldToLocal(goal).sub(bone.position).normalize();
+    bone.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(from, to));
+  };
+  aim(upper, lower, elbowGoal);
+  aim(lower, paw, shoulder.addScaledVector(direction, length));
 }
 
 const TOON_FILL = 0.55;
@@ -289,7 +454,7 @@ export function catClips(
   mixer: THREE.AnimationMixer,
   clips: THREE.AnimationClip[],
   calib: CatCalibration | undefined,
-  hold: () => "sit" | null = () => null,
+  hold: () => "sit" | "idle" | null = () => null,
   turnLead: () => number = () => 0,
   variants?: Record<string, { calib_mps: number }>,
   variant?: CatGaitChoice,
@@ -322,9 +487,10 @@ export function catClips(
     moving = speed > 0.05;
     const lead = turnLead();
     turning = speed < 0.7 && (Math.abs(lead) > 0.5 || (turning && Math.abs(lead) >= 0.2));
+    const forced = hold();
     let next: THREE.AnimationAction | undefined;
-    if (hold() === "sit") {
-      next = sit ?? idle;
+    if (forced) {
+      next = forced === "sit" ? sit ?? idle : idle;
     } else if (!(speed > 0.05)) {
       restSeconds += Number.isFinite(dt) ? Math.max(0, dt) : 0;
       next = restSeconds >= 4 ? sit ?? idle : idle;
@@ -334,7 +500,7 @@ export function catClips(
         : speed < 1.9 ? trot ?? walk ?? run ?? idle
         : run ?? trot ?? walk ?? idle;
     }
-    if (hold() !== "sit") {
+    if (!forced) {
       if (!wasMoving && moving && speed < 0.7 && start) next = start;
       else if (wasMoving && !moving && stop) next = stop;
       else if (start && active === start && moving && speed < 0.7 && !start.paused) next = start;

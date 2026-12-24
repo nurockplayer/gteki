@@ -11,7 +11,7 @@ test("whole default guide walk on the host GPU", async ({ page, browser }, info)
   const threshold = phone ? 30 : 50;
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: phone ? 4 : 1 });
-  await page.goto("/?qaTimeBand=morning");
+  await page.goto("/?station=shinjuku&qaTimeBand=morning");
   await page.waitForFunction(() => {
     const g = (window as any).__gteki;
     return g?.phase() === "ready" && g.route()?.ok;
@@ -19,7 +19,7 @@ test("whole default guide walk on the host GPU", async ({ page, browser }, info)
   const button = page.locator(".cold-open .primary");
   await expect(button).toBeVisible({ timeout: 120_000 });
   expect(await page.evaluate(() => (window as any).__gteki.routeEndpoints())).toMatchObject({
-    from: "poi:exit:1", to: "poi:platform:oedo",
+    from: "poi:gate:1", to: "poi:platform:oedo",
   });
   const environment = await page.evaluate(() => {
     const g = (window as any).__gteki;

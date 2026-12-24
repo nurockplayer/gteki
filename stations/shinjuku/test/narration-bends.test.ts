@@ -26,10 +26,10 @@ function spans(r: RouteResult) {
 }
 
 describe("walk narration names real bends", () => {
-  it("does not call the 91° B2 bend on exit 1 → exit 3 straight", () => {
-    const r = route("poi:exit:1", "poi:exit:3");
+  it("does not call the 91° B1 bend on exit 1 → exit 2 straight", () => {
+    const r = route("poi:exit:1", "poi:exit:2");
     if (!r.ok) throw new Error(r.message);
-    const bend = "n:cc72a4c123d240ab8abe66d677e29f39";
+    const bend = "n:2e036b5969f34dd5b002cfb0f3597afb";
     const k = r.steps.findIndex((s) => s.fromNodeId === bend);
     expect(k).toBeGreaterThan(0);
     const before = heading(r.steps[k - 1]!.fromNodeId, bend), after = heading(bend, r.steps[k]!.toNodeId);

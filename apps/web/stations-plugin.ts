@@ -100,6 +100,23 @@ export function readOptionalTenants(gtekiDir: string): unknown {
   }
 }
 
+/**
+ * The only manifest fields the station list reads (`nameOf`, `identityNamesOf` in src/registry.ts), inlined so
+ * listing every station doesn't import every whole station.json on first load (#2256); the loader imports the
+ * manifest when a station opens. Null when the file can't be read as a station: the list then imports it as before.
+ */
+function stationListLabel(file: string): unknown {
+  try {
+    const station = (JSON.parse(fs.readFileSync(file, "utf8")) as { station?: unknown } | null)?.station;
+    if (!station || typeof station !== "object") return null;
+    const { names, synthetic, identity } = station as { names?: unknown; synthetic?: unknown; identity?: unknown };
+    const identityNames = identity && typeof identity === "object" ? (identity as { names?: unknown }).names : undefined;
+    return { station: { names, synthetic, ...(identityNames !== undefined ? { identity: { names: identityNames } } : {}) } };
+  } catch {
+    return null;
+  }
+}
+
 /** Lane-local declarations use the normal dataFiles publication rules without changing the shipped manifest. */
 function publicationManifest(station: DiscoveredStation): unknown {
   let manifest: unknown;
@@ -253,6 +270,8 @@ export function undeclaredInlinedData(moduleIds: Iterable<string>, stations: rea
 const modulePath = (id: string) => id.startsWith("\0") ? id : id.replace(VITE_QUERY, "");
 const hasNodeModulesSegment = (id: string) => id.split(/[\\/]/).includes("node_modules");
 const JS_CODE_EXT = /\.[cm]?[jt]sx?$/i;
+/** The `?raw` import of a baked stairwell cut recipe (packages/godot/src/stairwell-bake.ts writes the files). */
+const STAIRWELL_RECIPE_RAW = /[\\/]stations[\\/][^\\/]+[\\/]scene[\\/]stairwell-cut\.[^\\/]+\.b64\.txt\?raw$/;
 
 /**
  * Finds non-code modules reachable from each station scene that live outside every station folder.
@@ -418,6 +437,7 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
           : `() => import(${fsPath(s.scene)})` : "null";
         lines.push(`  {
     dir: ${JSON.stringify(s.dir)},
+    label: ${JSON.stringify(stationListLabel(path.join(s.dataDir, "station.json")))},
     manifest: () => import(${f("station.json")}).then((m) => m.default),
     graph: () => import(${f("graph.json")}).then((m) => m.default),
     pois: () => import(${f("pois.json")}).then((m) => m.default),
@@ -430,6 +450,18 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
       lines.push("];");
       lines.push(`export const privateBuild = ${privateBuild};`);
       return lines.join("\n");
+    },
+    /**
+     * Build: a baked stairwell cut recipe (`stairwell-cut.*.b64.txt?raw`, #650) is inlined as base64 of its gzip
+     * rather than of its raw bytes (#2256: the Shinjuku v2 recipe chunk drops from ~615 KB to ~530 KB gzipped on the
+     * wire). The explorer gunzips it before decoding (`loadStairwellRecipe`), so the recipe it replays is
+     * byte-identical. Dev and headless tools keep reading the raw file.
+     */
+    transform(_code, id) {
+      if (serve || !STAIRWELL_RECIPE_RAW.test(id)) return null;
+      const bytes = Buffer.from(fs.readFileSync(modulePath(id), "utf8"), "base64");
+      // node:zlib writes no filename and a zero mtime, so the chunk stays deterministic.
+      return { code: `export default ${JSON.stringify(gzipSync(bytes, { level: 9 }).toString("base64"))};`, map: null };
     },
     /**
      * Bytes a scene module inlines into code (a JSON import, `?raw`) are never emitted as files, so
@@ -473,7 +505,7 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
         if (!ctx.bundle || path.basename(ctx.filename) !== "index.html") return;
         // Resolve fingerprints from the actual build, including the GLB gzip siblings written below.
         const modules = new Set<string>();
-        const assets: { href: string; as: string; tier?: "high" | "low" }[] = [];
+        const assets: { href: string; as: string; tier?: "high" | "low"; preview?: boolean }[] = [];
         const addModule = (fileName: string) => {
           if (modules.has(fileName)) return;
           modules.add(fileName);
@@ -483,18 +515,19 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
         for (const output of Object.values(ctx.bundle)) {
           if (output.type === "chunk") {
             if (Object.keys(output.modules).some((id) =>
-              /\/stations\/[^/]+\/gteki\/station\.json$/.test(id) ||
-              /\/stations\/shinjuku\/gteki\/(graph|pois|tenants)\.json$/.test(id) ||
-              /\/shinjuku\/gteki\/.*\?url/.test(id) ||
+              // Only the cold open's station: the list reads other stations' names from the virtual module (#2256).
+              /\/stations\/shinjuku\/gteki\/(station|graph|pois|tenants)\.json$/.test(id) ||
+              /\/shinjuku\/gteki\/(?!assets\/(?:look|hero-zones)\/).*\?url/.test(id) ||
               id.endsWith("/stations/shinjuku/navmesh-paths.json") ||
               id.endsWith("/stations/shinjuku/gteki/scene.ts") ||
-              /\/stations\/shinjuku\/scene\/stairwell-recipe-(high|low)\.ts$/.test(id) ||
+              /\/stations\/shinjuku\/scene\/stairwell-recipe-(v2-)?(high|low)\.ts$/.test(id) ||
               id.endsWith("/assets/library/mobile/manifest.json") ||
               id.endsWith("/stations/shinjuku/gteki/assets/kit/mobile.manifest.json"))) addModule(output.fileName);
           } else {
             const originals = output.originalFileNames ?? [];
             if (originals.some((id) => id.endsWith("/shinjuku/data/layout-baked.bin"))) assets.push({ href: output.fileName, as: "fetch" });
-            if (originals.some((id) => id.endsWith("/fonts/GTEkiSignJP-subset.woff2"))) assets.push({ href: output.fileName, as: "font" });
+            if (originals.some((id) => id.endsWith("/fonts/GTEkiSignJP-subset.woff2"))) assets.push({ href: output.fileName, as: "font", preview: false });
+            if (originals.some((id) => id.endsWith("/fonts/GTEkiSignJP-preview.woff2"))) assets.push({ href: output.fileName, as: "font", preview: true });
             if (originals.some((id) => id.endsWith("/shinjuku/gteki/assets/kit/mobile.glb"))) assets.push({ href: output.fileName + ".gz", as: "fetch" });
             const door = originals.find((id) => /\/shinjuku\/gteki\/kit\/(high|low)\/gteki_shopfront_door_w2000\.glb$/.test(id));
             if (door) assets.push({ href: output.fileName + ".gz", as: "fetch", tier: door.includes("/kit/low/") ? "low" : "high" });
@@ -504,14 +537,19 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
         return _html.replace('document.documentElement.dataset.coldOpen = "1";', `
 document.documentElement.dataset.coldOpen = "1";
   const low = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
+  const preview = params.get("next") === "1";
+  const v2 = !preview && params.get("look") !== "legacy";
+  const recipeTier = low ? "low" : "high";
+  const recipePrefix = "stairwell-recipe-" + (v2 ? "v2-" : "") + recipeTier + "-";
   for (const href of ${JSON.stringify([...modules])}) {
-    if (href.includes("stairwell-recipe-" + (low ? "high" : "low"))) continue;
+    if (href.startsWith("assets/stairwell-recipe-") && !href.startsWith("assets/" + recipePrefix)) continue;
     const link = document.createElement("link");
     link.rel = "modulepreload"; link.href = "./" + href; link.crossOrigin = "anonymous";
     document.head.append(link);
   }
   for (const asset of ${JSON.stringify(assets)}) {
     if (asset.tier && asset.tier !== (low ? "low" : "high")) continue;
+    if (asset.preview !== undefined && asset.preview !== preview) continue;
     const link = document.createElement("link");
     link.rel = "preload"; link.as = asset.as; link.href = "./" + asset.href; link.crossOrigin = "anonymous";
     document.head.append(link);

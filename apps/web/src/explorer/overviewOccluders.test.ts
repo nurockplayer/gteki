@@ -49,6 +49,8 @@ describe("the route sheet as an overview occluder (#385)", () => {
   it("fits the network above the open sheet without the phone's minimum map size", () => {
     const e = runtime();
     e.panelEl = {
+      // A realistic non-station panel: ordinary classes only, never the station one Explorer.belowTopbar looks for.
+      classList: { contains: (name: string) => ["panel"].includes(name) },
       getClientRects: () => [{}],
       getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 350 }),
     };

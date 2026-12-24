@@ -6,14 +6,51 @@
     <meta name="theme-color" content="#0b1018" />
     <script>
       const params = new URLSearchParams(location.search);
-      if (params.get("open") !== "search" && !params.has("from") && !params.has("to") && (params.get("station") ?? "shinjuku") === "shinjuku") {
+      document.documentElement.lang = params.get("lang") === "en" ? "en" : "ja";
+      // Home, language and tracking-only links open the real station Explorer; only an explicit
+      // play= or tour= link opens the rally. Station, route and explorer links keep their own starting pose.
+      const platform = !["from", "to", "open", "jump"].some(key => params.has(key)) &&
+        (params.has("play") || params.has("tour"));
+      if (platform) document.documentElement.dataset.platform = "1";
+      // Match landingFor before the app loads so the poster shows the arrival station.
+      const station = params.get("station") ?? (params.get("open") === "world" || params.has("look") ? "shinjuku" : "ikebukuro");
+      const coldStation = platform || params.get("jump") === "e27" || params.get("open") === "search" || params.has("from") || params.has("to") ? null
+        : station === "shinjuku" ? "shinjuku"
+        : station === "ikebukuro" && (params.get("jump") === "central" || (!params.has("jump") && !params.has("open"))) ? "ikebukuro"
+        : null;
+      if (coldStation) {
         document.documentElement.dataset.coldOpen = "1";
+        document.documentElement.dataset.coldStation = coldStation;
+        const next = params.get("next") === "1";
+        const look = params.get("look");
+        const band = params.get("qaTimeBand");
+        const hour = Number(new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Tokyo", hour: "2-digit", hourCycle: "h23",
+        }).format(new Date()));
+        // The scene time band (Ikebukuro, and Shinjuku's preview light) turns evening at 21:00-07:00 JST;
+        // the default Shinjuku look keeps its own day/night hours and ?look= override.
+        const evening = band === "evening" || (!["morning", "midday"].includes(band) && (hour < 7 || hour >= 21));
+        const night = next || coldStation === "ikebukuro" ? evening
+          : ["night", "dusk"].includes(look) || (!["day", "anime"].includes(look) &&
+            (["night", "dusk", "evening"].includes(band) || (!["morning", "midday", "day", "afternoon"].includes(band) && (hour < 6 || hour >= 18))));
+        // ?look=legacy only changes Shinjuku's default look, which no poster matches.
+        if (next || look !== "legacy" || coldStation === "ikebukuro") {
+          const prefix = coldStation === "ikebukuro" ? "poster-ikebukuro-" : "poster-";
+          for (const device of ["desktop", "phone"]) {
+            const variant = next ? "-next" : "";
+            const light = night ? "-night" : "";
+            document.documentElement.style.setProperty(`--boot-${device}`, `url("./cold-open/${prefix}${device}${variant}${light}.webp")`);
+          }
+        }
       }
     </script>
     <style>
+      html[data-platform] { background: #08141c; color: #baf468; }
+      html[data-platform] #app:empty::before { content: "GTEki"; display:grid; place-items:center; height:100dvh; font: 800 44px system-ui; }
       #cold-open-poster { display: none; position: fixed; inset: 0; z-index: 100; color: #e8eef6; font-family: system-ui, sans-serif; flex-direction: column; align-items: center; justify-content: center; gap: 12px; opacity: 1; transition: opacity 400ms; }
-      html[data-cold-open="1"] #cold-open-poster:not([hidden]) { display: flex; background: linear-gradient(#0b101855, #0b1018bb), url("./cold-open/poster-desktop.webp") center / cover; }
-      #cold-open-poster.lifting { opacity: 0; pointer-events: none; }
+      html[data-cold-open="1"] #cold-open-poster:not([hidden]) { display: flex; background: linear-gradient(#0b101855, #0b1018bb), var(--boot-image, none) center / cover; }
+      #cold-open-poster { --boot-image: var(--boot-desktop, none); }
+      #cold-open-poster.lifting { --boot-image: none; opacity: 0; pointer-events: none; }
       #cold-open-poster .boot-brand { font-weight: 800; letter-spacing: .04em; color: #5ef0ff; }
       #cold-open-poster .boot-title { font-size: 40px; font-weight: 700; }
       #cold-open-poster .boot-sub { font-size: 15px; }
@@ -21,7 +58,7 @@
       #cold-open-poster .boot-fill { height: 100%; width: 4%; background: #5ef0ff; transition: width 300ms; }
       #cold-open-poster .boot-status { font-size: 13px; color: #bcc8d8; }
       @media (orientation: portrait) {
-        html[data-cold-open="1"] #cold-open-poster:not([hidden]) { background-image: linear-gradient(#0b101855, #0b1018bb), url("./cold-open/poster-phone.webp"); }
+        #cold-open-poster { --boot-image: var(--boot-phone, none); }
       }
       @media (max-width: 480px) {
         #cold-open-poster { padding-bottom: 96px; box-sizing: border-box; }
@@ -35,12 +72,30 @@
   <body>
     <div id="cold-open-poster">
       <div class="boot-brand logo">GTEki</div>
-      <div class="boot-title">Shinjuku</div>
-      <div class="boot-sub">Toei Oedo Line</div>
-      <div class="boot-track" role="progressbar" aria-label="Loading…" aria-valuemin="0" aria-valuemax="100" aria-valuenow="4"><div class="boot-fill"></div></div>
-      <div class="boot-status">Loading…</div>
+      <div class="boot-title">池袋</div>
+      <div class="boot-sub">中央2改札</div>
+      <div class="boot-track" role="progressbar" aria-label="読み込み中…" aria-valuemin="0" aria-valuemax="100" aria-valuenow="4"><div class="boot-fill"></div></div>
+      <div class="boot-status">読み込み中…</div>
     </div>
+    <script>
+      {
+        const poster = document.getElementById("cold-open-poster");
+        const en = document.documentElement.lang === "en";
+        const [title, sub] = document.documentElement.dataset.coldStation === "ikebukuro"
+          ? en ? ["Ikebukuro", "Central 2 Gate"] : ["池袋", "中央2改札"]
+          : en ? ["Shinjuku", "Toei Oedo Line"] : ["新宿", "都営大江戸線"];
+        poster.querySelector(".boot-title").textContent = title;
+        poster.querySelector(".boot-sub").textContent = sub;
+        if (en) {
+          poster.querySelector(".boot-track").setAttribute("aria-label", "Loading…");
+          poster.querySelector(".boot-status").textContent = "Loading…";
+        }
+      }
+    </script>
     <div id="app"></div>
-    <script type="module" src="./src/main.ts"></script>
+    <script type="module">
+      if (document.documentElement.dataset.platform) import("./src/yamanote/play.ts");
+      else import("./src/main.ts");
+    </script>
   </body>
 </html>

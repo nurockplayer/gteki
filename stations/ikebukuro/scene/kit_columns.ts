@@ -140,7 +140,49 @@ export interface LoadedColumnKit {
   dispose(): void;
 }
 
-type Host = Pick<SceneContext, "assetUrl" | "loadGlb">;
+type Host = Pick<SceneContext, "assetUrl" | "loadGlb" | "previewNext">;
+
+function applyBayWear(material: THREE_NS.Material, low: boolean) {
+  const tile = material.name === "gteki_wall_tile_white";
+  material.customProgramCacheKey = () => `ikb-east-bay-wear-${material.name}`;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>
+        attribute float eastBayWear;
+        flat varying float bayColumn;
+        varying vec3 bayPosition;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        bayColumn = eastBayWear;
+        bayPosition = position;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+        flat varying float bayColumn;
+        varying vec3 bayPosition;`)
+      .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
+        float grime = 0.0, steelWear = 0.0;
+        float h = bayPosition.y;
+        if (bayColumn > 0.0 && h < 0.50) {
+          // The phone palette packs tile and steel into one material.
+          if (${low ? "metalnessFactor < 0.45" : tile ? "true" : "false"}) {
+            grime = 1.0 - smoothstep(0.18, 0.375, h);
+            roughnessFactor = mix(roughnessFactor, 0.82, 0.86 * grime);
+          } else {
+            vec2 p = bayPosition.xz;
+            float bottom = 1.0 - smoothstep(0.015, 0.075, h);
+            float corner = smoothstep(0.21, 0.285, min(abs(p.x), abs(p.y))) * (1.0 - smoothstep(0.20, 0.48, h));
+            float rub = 0.42
+              + 0.33 * (1.0 - smoothstep(0.02, 0.24, abs(dot(p, vec2(0.87, 0.58)) - 0.08)))
+              + 0.25 * (1.0 - smoothstep(0.01, 0.14, abs(dot(p, vec2(0.42, -0.92)) + 0.13)));
+            steelWear = rub * max(bottom, 0.75 * corner);
+            roughnessFactor = mix(roughnessFactor, 0.70, steelWear);
+          }
+        }`)
+      .replace("#include <opaque_fragment>", `
+        outgoingLight *= mix(vec3(1.0), vec3(0.59, 0.53, 0.46), grime);
+        outgoingLight += steelWear * vec3(0.055, 0.053, 0.050);
+        #include <opaque_fragment>`);
+  };
+}
 
 /** Loads the column pieces for this tier. Never throws: a piece that cannot be used drops its own columns only. */
 export async function loadColumnKit(THREE: ThreeNS, host: Host, kit: KitManifest, columns: readonly Column[], low: boolean): Promise<LoadedColumnKit> {
@@ -171,8 +213,10 @@ export async function loadColumnKit(THREE: ThreeNS, host: Host, kit: KitManifest
       if (!placements.length) return { group, stats };
       const world = placements.map((p) => ({ centre: toRenderer(p.x, p.y, p.z), yaw: (p.yawDeg * Math.PI) / 180, p }));
       const lit = new Map<THREE_NS.Material, THREE_NS.Material>();
-      const litOf = (src: THREE_NS.Material) => {
-        let m = lit.get(src);
+      const wornLit = new Map<THREE_NS.Material, THREE_NS.Material>();
+      const litOf = (src: THREE_NS.Material, worn: boolean) => {
+        const materials = worn ? wornLit : lit;
+        let m = materials.get(src);
         if (!m) {
           m = src.clone();
           const std = m as THREE_NS.MeshStandardMaterial;
@@ -180,7 +224,8 @@ export async function loadColumnKit(THREE: ThreeNS, host: Host, kit: KitManifest
             std.envMap = env;
             std.envMapIntensity = KIT_ENV_INTENSITY;
           }
-          lit.set(src, m);
+          if (worn) applyBayWear(m, low);
+          materials.set(src, m);
           owned.push(m);
         }
         return m;
@@ -195,8 +240,18 @@ export async function loadColumnKit(THREE: ThreeNS, host: Host, kit: KitManifest
         for (const id of [...assets.keys()].sort()) {
           const mine = idx.filter((wi) => world[wi]!.p.piece === id);
           if (!mine.length) continue;
+          const wear = host.previewNext ? mine.map((wi) => {
+            const column = world[wi]!.p.column;
+            return column === "col_272" || column === "col_275" ? 1 : 0;
+          }) : [];
+          const worn = wear.includes(1);
           for (const part of assets.get(id)!.parts) {
-            const im = new THREE.InstancedMesh(part.geometry, litOf(part.material), mine.length);
+            const geometry = worn ? part.geometry.clone() : part.geometry;
+            if (worn) {
+              geometry.setAttribute("eastBayWear", new THREE.InstancedBufferAttribute(new Float32Array(wear), 1));
+              owned.push(geometry);
+            }
+            const im = new THREE.InstancedMesh(geometry, litOf(part.material, worn), mine.length);
             owned.push(im); // its instance-matrix buffer is freed only by its own dispose()
             im.name = `kit_column:${id}:${key}`;
             im.userData = { gteki_role: "kit_column" };

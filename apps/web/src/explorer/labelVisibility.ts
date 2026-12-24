@@ -13,8 +13,10 @@ export type LabelState = "shown" | "faded" | "hidden";
 export const FLOOR_BAND_M = 2.5;
 
 /** `focusY` null (overview) puts every floor in focus. */
-export function onFocusFloor(groundY: number, focusY: number | null): boolean {
-  return focusY === null || Math.abs(groundY - focusY) <= FLOOR_BAND_M;
+export function onFocusFloor(groundY: number, focusY: number | null, labelFloor?: string | null, focusFloors?: ReadonlySet<string> | null): boolean {
+  if (focusY === null) return true;
+  if (focusFloors && labelFloor && !focusFloors.has(labelFloor)) return false;
+  return Math.abs(groundY - focusY) <= FLOOR_BAND_M;
 }
 
 /** What stands between the camera and a label: nothing, scene geometry (walls, floors) or a sign. */
@@ -32,7 +34,8 @@ export const OCCLUDED_FADE_MAX_M = 40;
  * carries wayfinding text, so a faded label on its face is clutter); one behind geometry fades while within
  * OCCLUDED_FADE_MAX_M of the camera and hides beyond it, except in overview where it always fades.
  */
-export function labelState(l: { occluded: LabelOcclusion; distance: number; onFocusFloor: boolean; selected: boolean; overview: boolean }): LabelState {
+export function labelState(l: { occluded: LabelOcclusion; distance: number; onFocusFloor: boolean; selected: boolean; overview: boolean; modeledEnd?: boolean }): LabelState {
+  if (l.modeledEnd) return "hidden";
   if (l.selected) return l.onFocusFloor ? "shown" : "faded";
   if (!l.onFocusFloor) return "hidden";
   if (l.occluded === "none") return "shown";

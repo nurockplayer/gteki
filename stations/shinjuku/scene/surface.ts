@@ -15,6 +15,7 @@ import { inside, strip, surfaceKerbs, surfaceLampRails, surfacePaving, surfaceSt
 import { OEDO_MAGENTA } from "./palette.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { buildDepartmentStores } from "./department-stores.ts";
+import type { loadExitOpening } from "./exit-look.ts";
 import departmentStores from "../data/department-stores.json";
 export { surfaceWalls } from "./surface-layout.ts";
 export type { SurfaceData } from "./surface-data.ts";
@@ -76,29 +77,52 @@ function beam(a: THREE.Vector3, b: THREE.Vector3, width: number, depth: number) 
  * keeps the whole scope it was defined in reachable, and this scope holds the street polygons, building
  * footprints and every source geometry (#72). The survivors are created in buildSurface, whose scope
  * holds nothing else. */
-export function buildSurface(surface: SurfaceData, layout: Layout, opts: { bundle: StationBundle; quality: "low" | "high"; previewNext?: boolean }) {
+interface SurfaceOptions {
+  bundle: StationBundle;
+  quality: "low" | "high";
+  previewNext?: boolean;
+  exitLook?: Awaited<ReturnType<typeof loadExitOpening>>;
+}
+
+export function buildSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOptions) {
   const { root, resources, visibility } = assembleSurface(surface, layout, opts);
+  const prepareExitLightMap = opts.exitLook?.prepareLightMap;
   const dome = root.getObjectByName("surface-sky")!;
   dome.onBeforeRender = (_renderer, _scene, camera) => { dome.position.copy(camera.position); dome.updateMatrixWorld(); };
   let disposed = false, viewer: XYZ | null = null;
   // A host can veto the layer with root.userData.suppressed (the explorer's overview looks down on the
   // underground model, which the street would cover); every re-evaluation, including the per-render
   // setViewer from the viewer probe, honours it.
-  const update = (_dt: number, _t: number) => { root.visible = root.userData.suppressed !== true && viewer !== null && surfaceVisibleIn(visibility, viewer); };
+  const update = (_dt: number, _t: number) => {
+    if (root.userData.suppressed === true || viewer === null) { root.visible = false; return; }
+    root.visible = surfaceVisibleIn(visibility, viewer);
+    if (viewer.z > -5) prepareExitLightMap?.();
+  };
   return { root, update, setViewer(p: XYZ) { viewer = { ...p }; update(0, 0); }, dispose() { if (disposed) return; disposed = true; for (const r of resources) r.dispose(); resources.clear(); root.clear(); } };
 }
-function assembleSurface(surface: SurfaceData, layout: Layout, opts: { bundle: StationBundle; quality: "low" | "high"; previewNext?: boolean }) {
+function assembleSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOptions) {
   const root = new THREE.Group(); root.name = "surface-render-only"; root.visible = false;
   root.userData.attribution = surface.attribution;
   const resources = new Set<{ dispose(): void }>();
   const track = <T extends { dispose(): void }>(r: T) => (resources.add(r), r);
+  const look = opts.exitLook?.look;
+  const entrances = surfaceEntrances(layout, opts.bundle);
+  const exit1 = opts.exitLook ? entrances.find((e) => e.id === "poi:exit:1")! : undefined;
+  const covered = ({ a, b }: { a: XY; b: XY }, street = false) => exit1 && [a, b].every((p) => {
+    const x = p.x - exit1.center.x, y = p.y - exit1.center.y;
+    const along = x * exit1.u.x + y * exit1.u.y;
+    return Math.abs(x * exit1.u.y - y * exit1.u.x) <= exit1.halfWidth + .09
+      && (street ? along >= exit1.halfLength - .16 && along <= exit1.halfLength + 1.26 : Math.abs(along) <= exit1.halfLength + .09);
+  });
+  const finish = (color: string, map?: THREE.Texture | null, reflection?: number, glow?: boolean) =>
+    daylight(color, map, reflection, glow, look);
   const mats = {
-    ground: track(daylight("#f2eee5", track(pavingTexture()))), asphalt: track(daylight("#ffffff",track(pavingTexture(true)))),
-    stone: track(daylight("#b7b8b2")), steel: track(daylight("#aebcc2",null,.25)),
-    glass: track(daylight("#8aafb9",null,.8)), roof: track(daylight("#899493")),
-    paint: track(daylight("#dfdfd2")), tactile: track(daylight("#c7a64c")),
-    leaf: track(daylight("#60754b")),
-    facades: Array.from({length:5},(_,i)=>{const m=track(daylight("#ffffff",track(facadeTexture(i)),i===0?.65:.24));m.vertexColors=true;return m;}),
+    ground: track(finish("#f2eee5", track(pavingTexture()))), asphalt: track(finish("#ffffff",track(pavingTexture(true)))),
+    stone: track(finish("#b7b8b2")), steel: track(finish("#aebcc2",null,.25)),
+    glass: track(finish("#8aafb9",null,.8)), roof: track(finish("#899493")),
+    paint: track(finish("#dfdfd2")), tactile: track(finish("#c7a64c")),
+    leaf: track(finish("#60754b")),
+    facades: Array.from({length:5},(_,i)=>{const m=track(daylight("#ffffff",track(facadeTexture(i,look)),i===0?.65:.24,false,look,true));m.vertexColors=true;return m;}),
   };
   if (opts.quality === "low") for (const material of mats.facades) {
     const source = material.map!.image as HTMLCanvasElement;
@@ -114,20 +138,21 @@ function assembleSurface(surface: SurfaceData, layout: Layout, opts: { bundle: S
     let batch = batches.get(key); if (!batch) { batch = { material, geometries: [] }; batches.set(key, batch); } batch.geometries.push(geometry);
   };
   const texturedFlat=(rings:number[][][],z:number,scale:number)=>{const g=flat(rings,z),uv=g.attributes.uv!;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/scale,uv.getY(i)/scale);return g;};
-  const streets=surfaceStreets(surface,layout,opts.bundle);
+  const streets=surfaceStreets(surface,layout,opts.bundle,opts.previewNext);
   // Adjacent road/paving polygons, not nearly coplanar overlays: avoids distant
   // depth fighting and gives the asphalt a small, deliberate kerb depression.
-  const paving=surfacePaving(surface,layout,opts.bundle);
+  const paving=surfacePaving(surface,layout,opts.bundle,opts.previewNext);
   for(const poly of paving)add("ground",texturedFlat(poly,-.012,3.2),mats.ground);
   for(const poly of streets.asphalt)add("asphalt",texturedFlat(poly,-.06,5),mats.asphalt);
   mats.paint.polygonOffset=true;mats.paint.polygonOffsetFactor=-1;mats.paint.polygonOffsetUnits=-1;
   for(const poly of streets.markings)add("paint",flat(poly,-.055),mats.paint);
   // Kerbs are context outside the evidence-limited pads, with breaks at openings.
-  for(const {a,b} of surfaceKerbs(surface,layout,opts.bundle)){
+  for(const {a,b} of surfaceKerbs(surface,layout,opts.bundle,opts.previewNext)){
     add("stone",quad(a,b,-.06,.11),mats.stone);
     add("stone",flat(strip(a,b,.13),.11),mats.stone);
   }
   for(const w of surfacePadWalls(layout,opts.bundle,opts.previewNext)){
+    if (covered(w, true)) continue;
     add("steel",beam(pos(w.a,1.04),pos(w.b,1.04),.042,.042),mats.steel);
     add("steel",beam(pos(w.a,.48),pos(w.b,.48),.028,.028),mats.steel);
     const count=Math.max(1,Math.ceil(stableHypot(w.b.x-w.a.x,w.b.y-w.a.y)/1.5));
@@ -138,19 +163,21 @@ function assembleSurface(surface: SurfaceData, layout: Layout, opts: { bundle: S
     add("stone",beam(pos(w.a,.05),pos(w.b,.05),.09,.1),mats.stone);
   }
   for(const w of surfaceColumns(layout,opts.bundle)){
+    if (covered(w)) continue;
     const p={x:(w.a.x+w.b.x)/2,y:(w.a.y+w.b.y)/2};
     add("steel",beam(pos(p,0),pos(p,w.zMax),.08,.08),mats.steel);
   }
   for(const w of surfaceCanopyWalls(layout,opts.bundle)){
+    if (covered(w)) continue;
     add("stone",quad(w.a,w.b,0,.28),mats.stone);
     add(w.canopyPart==="back"?"stone":"glass",quad(w.a,w.b,.28,2.94),w.canopyPart==="back"?mats.stone:mats.glass);
     add("steel",beam(pos(w.a,.95),pos(w.b,.95),.038,.038),mats.steel);
     add("steel",beam(pos(w.a,.28),pos(w.b,.28),.04,.04),mats.steel);
   }
-  const entrances=surfaceEntrances(layout,opts.bundle);
   const atlas=document.createElement("canvas");atlas.width=2048;atlas.height=entrances.length*384;
   const ctx=atlas.getContext("2d", { willReadFrequently: true })!;
   entrances.forEach((e,index)=>{
+    if (e === exit1) return;
     const y=index*384;
     ctx.fillStyle="#edf0ee";ctx.fillRect(0,y,2048,384);
     ctx.fillStyle=OEDO_MAGENTA;ctx.fillRect(0,y+356,2048,28);
@@ -201,7 +228,7 @@ function assembleSurface(surface: SurfaceData, layout: Layout, opts: { bundle: S
     }
   }
   const signTexture=track(new THREE.CanvasTexture(atlas));signTexture.colorSpace=THREE.SRGBColorSpace;
-  const signMaterial=track(daylight("#ffffff",signTexture,0,true));signMaterial.side=THREE.FrontSide;
+  const signMaterial=track(finish("#ffffff",signTexture,0,true));signMaterial.side=THREE.FrontSide;
   if(batches.has("signs"))batches.get("signs")!.material=signMaterial;
 
   const buildings=surfaceBuildingFootprints(surface,layout,opts.bundle);
@@ -252,6 +279,23 @@ function assembleSurface(surface: SurfaceData, layout: Layout, opts: { bundle: S
     }
   }
 
+  // Plain data for the explorer's Astra street dresser (apps/web/src/explorer/astraShinjukuStreet.ts): where the
+  // kerbs, streetlights and tall roofs are, in station ENU metres. Look only; nothing here is walkable.
+  root.userData.streetPlan={
+    kerbs:surfaceKerbs(surface,layout,opts.bundle,opts.previewNext).map(({a,b})=>[a.x,a.y,b.x,b.y]),
+    lamps:lights.map(({p,u})=>[p.x,p.y,u.x,u.y]),
+    roofs:buildings.filter(b=>b.height>35).map(b=>{const ring=b.rings[0]!;return [ring.reduce((s,p)=>s+p[0]!,0)/ring.length,ring.reduce((s,p)=>s+p[1]!,0)/ring.length,b.height];}),
+    exit1:exit1?{x:exit1.center.x,y:exit1.center.y,ux:exit1.u.x,uy:exit1.u.y,halfWidth:exit1.halfWidth,halfLength:exit1.halfLength}:null,
+    // Street-facing building walls of 6 m or more within 80 m of Exit 1: ends, outward normal, building height.
+    walls:exit1?buildings.filter(b=>!(opts.previewNext&&departmentStores.buildings.some(store=>b.id.startsWith(`${store.id}/`)))).flatMap(b=>b.rings.flatMap(ring=>ring.slice(1).flatMap((q,i)=>{
+      const p=ring[i]!,L=stableHypot(q[0]!-p[0]!,q[1]!-p[1]!),mx=(p[0]!+q[0]!)/2,my=(p[1]!+q[1]!)/2;
+      if(L<6||stableHypot(mx-exit1.center.x,my-exit1.center.y)>80)return [];
+      let nx=(q[1]!-p[1]!)/L,ny=-(q[0]!-p[0]!)/L;
+      if(inside({x:mx+nx*.3,y:my+ny*.3},[b.rings])){nx=-nx;ny=-ny;}
+      if(buildings.some(o=>inside({x:mx+nx*4,y:my+ny*4},[o.rings])))return []; // faces another building, not a street
+      return [[p[0]!,p[1]!,q[0]!,q[1]!,nx,ny,b.height]];
+    }))):[],
+  };
   for(const [name,batch] of batches){
     const gs=batch.geometries;if(!gs.length)continue;const color=name.startsWith("facade-");
     for(const g of gs){
@@ -263,7 +307,13 @@ function assembleSurface(surface: SurfaceData, layout: Layout, opts: { bundle: S
     const merged=mergeGeometries(gs,false)!;gs.forEach(g=>g.dispose());
     const mesh=new THREE.Mesh(track(merged),batch.material);mesh.name=`surface-${name}`;root.add(mesh);
   }
-  const dome=new THREE.Mesh(track(new THREE.SphereGeometry(300,24,12)),track(skyMaterial()));dome.name="surface-sky";dome.frustumCulled=false;dome.renderOrder=-1000;root.add(dome);
+  if (opts.exitLook && exit1) {
+    const kit = track(opts.exitLook).root;
+    kit.position.copy(pos(exit1.center, 0));
+    kit.rotation.y = Math.atan2(-exit1.u.x, exit1.u.y);
+    root.add(kit);
+  }
+  const dome=new THREE.Mesh(track(new THREE.SphereGeometry(300,24,12)),track(skyMaterial(look)));dome.name="surface-sky";dome.frustumCulled=false;dome.renderOrder=-1000;root.add(dome);
   root.userData.drawCallBudget=batches.size+4;root.userData.buildingParts=buildings.length;
   batches.clear();
   return {root,resources,visibility:{entrances,openings:streets.holes,shafts:surfaceStairShafts(layout)}};

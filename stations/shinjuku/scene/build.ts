@@ -6,11 +6,14 @@ import * as THREE from "three";
 import polygonClipping from "polygon-clipping";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { StationBundle } from "@gteki/schema";
+import { ESCALATOR_MPS, markAstraShell, markPostFxEmitter } from "@gteki/scene-api";
 import { createRouter } from "@gteki/navigation";
-import { centroid, cutWallsByVoids, pointInRings, roomFloorFill, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
+import { centroid, cutWallsByVoids, liftDoorApproaches, pointInRings, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
+import { liftRideAxes } from "./lift-ride-axis.ts";
 import { ceilingTexture, escalatorStepTexture, signTexture, tactileTexture, tileTextures, wallTexture, SIGN_ROW_HEIGHT, type SignIcon } from "./textures.ts";
 import { prepareLayout } from "./build-cache.ts";
 import { gateMachines, accessSigns, ACCESS_WORDING } from "./fare-fence.ts";
+import { gateAisleSide, gateCabinetTemplate, placeGateCabinet, GATE_CABINET_PARTS, type GateCabinetPart } from "./gate-cabinet.ts";
 import surfaceJson from "../data/surface.json";
 import bakedSurface from "../data/surface-baked.json" with { type: "json" };
 import { buildSurface, surfaceWalls, trimSurfaceCeilingFixtures, type SurfaceData } from "./surface.ts";
@@ -20,11 +23,38 @@ import { withSurfaceMemo } from "./surface-layout.ts";
 import { surfaceSeed } from "./surface-bake.ts";
 
 import { OEDO_MAGENTA } from "./palette.ts";
+import { CAR, doorOpenFraction, setLeafOpen, trainInterior, trainLeaves, trainShell, trainTrim, type LeafSet } from "./train-geometry.ts";
 import { buildIdentityBoards } from "./identity.ts";
 import type { TimeBand } from "../../ikebukuro/scene/time-band.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { stairProfile } from "./stairProfile.ts";
+import { undergroundLook, type UndergroundEmitter } from "./underground-look.ts";
+import type { buildB1Wayfinding, loadArrivalDoors, loadExitLook, loadShaftLook } from "./exit-look.ts";
 export { OEDO_MAGENTA };
+
+// The closed B6 slab envelope has an extra upright skin between each PSD and
+// the track centre. Keep that envelope for collision, but let the actual tunnel
+// close the sightline beyond the train. A panel crossing an end cap stays intact.
+const TRACK_OFFSET = 1.6;
+function platformCladding(panels: WallSeg[], edge: WallSeg[], z: number): WallSeg[] {
+  function trackward(p: XY): boolean {
+    let best = TRACK_OFFSET ** 2, outward = false;
+    for (const w of edge) {
+      const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
+      const length2 = dx * dx + dy * dy;
+      if (length2 < 0.3 ** 2) continue; // same minimum span as buildPlatformEdge
+      const x = p.x - w.a.x, y = p.y - w.a.y;
+      const t = Math.max(0, Math.min(1, (x * dx + y * dy) / length2));
+      const d2 = (x - t * dx) ** 2 + (y - t * dy) ** 2;
+      if (d2 >= best) continue;
+      best = d2;
+      outward = (x * dy - y * dx) * w.side > 0;
+    }
+    return outward;
+  }
+  return panels.filter(w => !(w.kind === "wall" && w.finish === "shaft" && w.zMin < z && w.zMax > z + 1 &&
+    trackward(w.a) && trackward(w.b) && trackward({ x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 })));
+}
 
 const v3 = (p: XYZ) => new THREE.Vector3(p.x, p.z, -p.y);
 const markScene = (name: string) => { if (typeof performance !== "undefined") performance.mark(`gteki:scene:${name}`); };
@@ -62,10 +92,20 @@ export interface BuiltStation {
   trainAudio(): { tt: number; headway: number; stop: { x: number; y: number; z: number }; stopEnds: [{ x: number; y: number; z: number }, { x: number; y: number; z: number }]; pos: { x: number; y: number; z: number } | null }[];
   /** Present only when the optional Lane E kit swap ran (Issue #94). */
   kitSwap?: KitSwapReport;
+  interior?: ReturnType<NonNullable<BuildOptions["exitLook"]>["underground"]>;
+  approach?(position: THREE.Vector3): void;
+  mountWayfindingSigns(): void;
   dispose(): void;
 }
 
 export interface BuildOptions {
+  exitLook?: Awaited<ReturnType<typeof loadExitLook>>;
+  previewLook?: {
+    opening: NonNullable<Parameters<typeof buildSurface>[2]["exitLook"]>;
+    doors: Awaited<ReturnType<typeof loadArrivalDoors>>;
+    shaft: () => ReturnType<typeof loadShaftLook>;
+    b1Wayfinding: typeof buildB1Wayfinding;
+  };
   quality: "low" | "high";
   previewNext?: boolean;
   pitchedCeilings?: boolean;
@@ -89,6 +129,7 @@ export interface BuildOptions {
   useBakedSurface?: boolean;
   /** Decorative train rhythm (#870). Read once at build time; absent = "midday", so tests stay deterministic. */
   timeBand?: TimeBand;
+  sceneQuery?: boolean;
 }
 
 /** Car pitch along the platform (m). */
@@ -239,8 +280,7 @@ type Finish = Parameters<typeof soffitHeight>[0];
 /** #49: generic finish for an unmodelled void, not a surveyed station reproduction.
  * These panels belong only to the visible root; never append them to the layout/wall lists.
  */
-/** `finishes` are the drawn soffit panels as roofs, so fixtures can hang from them. */
-export function escalatorShellGeometry(layout: Layout, bundle: StationBundle): { sides: THREE.BufferGeometry | null; soffits: THREE.BufferGeometry | null; finishes: Soffit[] } {
+export function deriveEscalatorShell(layout: Layout, bundle: StationBundle) {
   const polygon = (rings: XY[][]): polygonClipping.Polygon => rings.map((ring) => ring.map((p) => [p.x, p.y]));
   const ringsOf = (poly: polygonClipping.Polygon): XY[][] => poly.map((ring) => ring.map(([x, y]) => ({ x: x!, y: y! })));
   const strip = (r: Run, margin: number, extend: number): XY[][] => {
@@ -312,7 +352,7 @@ export function escalatorShellGeometry(layout: Layout, bundle: StationBundle): {
     ...layout.soffits.filter((s) => !/^shaft-(roof|invert|collar):/.test(s.spaceId)), ...layout.shaftFinishes];
   const snap = (polys: polygonClipping.MultiPolygon): polygonClipping.MultiPolygon => polys.map((poly) => poly.map((ring) =>
     ring.map(([x, y]) => [Math.round(x! * 1e4) / 1e4, Math.round(y! * 1e4) / 1e4])));
-  const walls: { wall: WallSeg; covered: { rings: XY[][]; roof: Finish }[] }[] = [], roofs: THREE.BufferGeometry[] = [], finishes: Soffit[] = [];
+  const walls: { wall: WallSeg; covered: { rings: XY[][]; roof: Finish }[] }[] = [], finishes: Soffit[] = [];
   const runs = layout.runs.filter((r) => r.mode === "escalator");
   const neighbours = runs.map(() => new Set<number>());
   for (let i = 0; i < runs.length; i++) for (let j = 0; j < i; j++) {
@@ -414,12 +454,11 @@ export function escalatorShellGeometry(layout: Layout, bundle: StationBundle): {
     const floorId = layout.levels.reduce<Layout["levels"][number] | undefined>((best, lv) => !best || Math.abs(lv.z - lowZ) < Math.abs(best.z - lowZ) ? lv : best, undefined)?.floorId ?? "";
     for (const panel of panels) {
       const finish = { ...roof, floorId, rings: ringsOf(panel) };
-      roofs.push(soffitGeometry(finish));
       finishes.push(finish);
       drawn[runIndex]!.push(finish);
     }
   }
-  const sides: THREE.BufferGeometry[] = [];
+  const sides: { origin: XY; direction: XY; rings: XY[][] }[] = [];
   for (const { wall, covered } of walls) {
     const dx = wall.b.x - wall.a.x, dy = wall.b.y - wall.a.y, length = stableHypot(dx, dy);
     const u = { x: dx / length, y: dy / length };
@@ -446,18 +485,26 @@ export function escalatorShellGeometry(layout: Layout, bundle: StationBundle): {
           return Math.abs((p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x)) > 1e-7;
         });
       });
-      const geo = new THREE.ShapeGeometry(shapeFromRings(rings));
-      const pos = geo.attributes.position!, uv = geo.attributes.uv!;
-      for (let i = 0; i < pos.count; i++) {
-        const s = pos.getX(i), z = pos.getY(i);
-        pos.setXYZ(i, wall.a.x + u.x * s, z, -(wall.a.y + u.y * s));
-        uv.setXY(i, s / 2.4, z / 3.2);
-      }
-      geo.computeVertexNormals();
-      sides.push(geo);
+      sides.push({ origin: wall.a, direction: u, rings });
     }
   }
-  return { sides: merged(sides), soffits: merged(roofs), finishes };
+  return { sides, finishes };
+}
+
+/** The drawn soffit panels also locate the fixtures. */
+export function escalatorShellGeometry(layout: Layout, bundle: StationBundle, shell = deriveEscalatorShell(layout, bundle)): { sides: THREE.BufferGeometry | null; soffits: THREE.BufferGeometry | null; finishes: Soffit[] } {
+  const sides = shell.sides.map(({ origin, direction, rings }) => {
+    const geo = new THREE.ShapeGeometry(shapeFromRings(rings));
+    const pos = geo.attributes.position!, uv = geo.attributes.uv!;
+    for (let i = 0; i < pos.count; i++) {
+      const s = pos.getX(i), z = pos.getY(i);
+      pos.setXYZ(i, origin.x + direction.x * s, z, -(origin.y + direction.y * s));
+      uv.setXY(i, s / 2.4, z / 3.2);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  });
+  return { sides: merged(sides), soffits: merged(shell.finishes.map(soffitGeometry)), finishes: shell.finishes };
 }
 
 /** Collision keeps short conservative height bands; rendering can join collinear panels. */
@@ -487,7 +534,7 @@ export function coalesceWallPanels(walls: WallSeg[]): WallSeg[] {
 /** Union coplanar cladding in render space; the same conservative collision bands remain.
  * Prefer source partitions, then pitched shaft finishes, then flat landing sleeves.
  */
-export function cladWallGeometry(walls: WallSeg[]): THREE.BufferGeometry | null {
+export function cladWallGeometry(walls: WallSeg[], level?: Pick<Layout["levels"][number], "floorId" | "z">): THREE.BufferGeometry | null {
   type Plane = { u: XY; offset: number; polygons: polygonClipping.Polygon[] };
   const planes = new Map<string, Plane>(), geometries: THREE.BufferGeometry[] = [];
   const priority = (w: WallSeg) => !w.finish ? 0 : w.surfaceBase && Math.abs(w.surfaceBase.a - w.surfaceBase.b) > 1e-5 ? 1 : 2;
@@ -502,6 +549,16 @@ export function cladWallGeometry(walls: WallSeg[]): THREE.BufferGeometry | null 
     planes.set(key, plane);
     const s0 = w.a.x * plane.u.x + w.a.y * plane.u.y, s1 = w.b.x * plane.u.x + w.b.y * plane.u.y;
     const p = w.profile ?? { bottomA: w.zMin, bottomB: w.zMin, topA: w.zMax, topB: w.zMax };
+    // The pillar bevels and the cladding along both sides of the opening share the B1 stripe datum.
+    const atPillar = ({ x, y }: XY) => x > -17 && x < -11 &&
+      ((y > 178.35 && y < 179.45) || (y > 185.1 && y < 186.19));
+    // Front panels are the visible pieces of the line between the two outer bevel corners.
+    const onPillarFront = ({ x, y }: XY) => y >= 179.411 && y <= 186.181 &&
+      Math.abs((x + 16.821) * 6.77 - (y - 179.411) * 1.778) < 1e-6;
+    // This landing return peeks out from behind the pillar in the paid concourse.
+    const isLandingReturn = w.a.x === -10.964 && w.a.y === 183.248;
+    const pillarDatum = level?.floorId === "toei-nwd-m1" && w.finish === "shaft" &&
+      ((atPillar(w.a) && atPillar(w.b)) || (onPillarFront(w.a) && onPillarFront(w.b)) || isLandingReturn) ? level.z : undefined;
     const polygon: polygonClipping.Polygon = [[[s0, p.bottomA], [s1, p.bottomB], [s1, p.topB], [s0, p.topA], [s0, p.bottomA]]];
     const visible = plane.polygons.length ? polygonClipping.difference(polygon, ...plane.polygons) : [polygon];
     plane.polygons.push(polygon);
@@ -511,7 +568,7 @@ export function cladWallGeometry(walls: WallSeg[]): THREE.BufferGeometry | null 
       for (let i = 0; i < position.count; i++) {
         const s = position.getX(i), z = position.getY(i), t = (s - s0) / (s1 - s0);
         // Finish datums follow the walking surface, independently of structural bottoms and cuts.
-        const datum = w.surfaceBase ? w.surfaceBase.a + (w.surfaceBase.b - w.surfaceBase.a) * t : w.zMin;
+        const datum = pillarDatum ?? (w.surfaceBase ? w.surfaceBase.a + (w.surfaceBase.b - w.surfaceBase.a) * t : w.zMin);
         position.setXYZ(i, plane.u.x * s - plane.u.y * plane.offset, z, -(plane.u.y * s + plane.u.x * plane.offset));
         uv.setXY(i, s / 2.4, (z - datum) / 3.2);
       }
@@ -636,6 +693,7 @@ export function guardBumpNormals(material: THREE.MeshStandardMaterial) {
     shader.fragmentShader = shader.fragmentShader.replace("#include <bumpmap_pars_fragment>", chunk);
   };
   material.customProgramCacheKey = () => "shinjuku-finite-bump-v1";
+  markAstraShell(material);
 }
 
 function boxAlong(a: THREE.Vector3, b: THREE.Vector3, w: number, h: number): THREE.BufferGeometry {
@@ -691,29 +749,43 @@ function cylAlong(a: THREE.Vector3, b: THREE.Vector3, r: number, seg = 8): THREE
 // ---------------------------------------------------------------- main
 export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptions): BuiltStation {
   // `let`, not `const`: both are cleared before returning (see the end of this function).
-  let { layout, protection } = prepareLayout(bundle, plan, { reuse: opts.reuseLayout, layoutBakeText: opts.layoutBakeText, verifyGeneratedInput: opts.verifyRestrictedInput, pitchedCeilings: opts.pitchedCeilings });
+  let { layout, protection, roomFill, cached, escalatorShell } = prepareLayout(bundle, plan, { reuse: opts.reuseLayout, layoutBakeText: opts.layoutBakeText, verifyGeneratedInput: opts.verifyRestrictedInput, pitchedCeilings: opts.pitchedCeilings });
   // Build callbacks share this scope; release the large fetch text before retaining any of them.
   opts = { ...opts, layoutBakeText: undefined };
   markScene("build-layout");
+  markScene(cached ? "layout-reused" : "layout-rebuilt");
   const preview = layout.shaftCeilingPreview;
   const visibleSoffits = [...layout.soffits.filter((s) => !/^shaft-(roof|invert|collar):/.test(s.spaceId)), ...layout.shaftFinishes];
   const root = new THREE.Group();
   root.name = "shinjuku-e27";
+  // The generic well finish lands inside the wider B1 flight beside sign 2d2bc35b.
+  const b1SignFlight = "e:c2c4ebb36e374e1da3dde94d3a5257d6";
+  root.userData.modelledStairwellSlabEdges = [b1SignFlight];
+  root.userData.modelledStairwellRailEdges = [b1SignFlight];
   root.userData.modelledStairEdges = layout.runs.filter((r) => r.mode === "stairs").map((r) => r.edgeId);
+  // Surveyed lift door approaches (layout.ts liftDoorApproaches) in station ENU, car end first: the runtime lift shaft
+  // opens its door on them and gives the same-level stub its centre line (greyboxConnectors `liftDoorApproaches`).
+  root.userData.liftDoorApproaches = liftDoorApproaches(bundle, plan).map(({ edgeId, from, to, points }) => ({ edgeId, from, to, points: points.map((p) => ({ x: p.x, y: p.y })) }));
+  // Surveyed riding lines (lift-ride-axis.ts) in station ENU: a generated car whose node centroid stands too close to its
+  // own wall rides on the receipt point instead. Shaft, doors, walls and car stay on the centroid (greyboxConnectors `liftRideAxes`).
+  root.userData.liftRideAxes = liftRideAxes(bundle, plan).map(({ edgeIds, nodeIds, centre, ride }) => ({ edgeIds, nodeIds, centre: { x: centre.x, y: centre.y }, ride: { x: ride.x, y: ride.y } }));
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
+  const platformDoors = opts.exitLook?.platform ?? (opts.previewLook && track(opts.previewLook.doors));
   // Bookkeeping for the optional kit swap: records which placeholder triangles belong to which anchor.
   // Recording only reads geometry, so a build without a kit swap is byte-identical.
   const ledger = opts.kit ? new PlaceholderLedger(track) : null;
   const aniso = opts.quality === "high" ? 8 : 4;
   /** Decorative train headway for this build's band (#870); see HEADWAY. */
   const headway = HEADWAY[opts.timeBand ?? "midday"];
+  const postFxPreview = Boolean(opts.previewNext && opts.quality === "high");
 
   // ---- materials
-  const concourseTiles = tileTextures({ base: "#817c71", grout: "#56534d", n: 4, seed: 11, speckle: 0.13 });
-  const paidTiles = tileTextures({ base: "#76776f", grout: "#4c4f49", n: 4, seed: 23, speckle: 0.12 });
-  const platformTiles = tileTextures({ base: "#777b7a", grout: "#484d4c", n: 4, seed: 37, speckle: 0.13 });
-  const wallMaps = wallTexture(OEDO_MAGENTA), ceilingMaps = ceilingTexture();
+  const concourseTiles = tileTextures({ base: "#817c71", grout: "#56534d", n: 4, seed: 11, speckle: 0.13, polished: postFxPreview });
+  const paidTiles = tileTextures({ base: "#76776f", grout: "#4c4f49", n: 4, seed: 23, speckle: 0.12, polished: postFxPreview });
+  const platformTiles = tileTextures({ base: "#777b7a", grout: "#484d4c", n: 4, seed: 37, speckle: 0.13, polished: postFxPreview });
+  const v2 = Boolean(opts.exitLook);
+  const wallMaps = wallTexture(OEDO_MAGENTA, v2), ceilingMaps = ceilingTexture();
   markScene("build-textures-generated");
   if (opts.quality === "low") {
     for (const maps of [concourseTiles, paidTiles, platformTiles, wallMaps, ceilingMaps]) for (const texture of Object.values(maps)) {
@@ -729,13 +801,13 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   for (const texture of Object.values(wallMaps)) texture.wrapT = THREE.ClampToEdgeWrapping;
   for (const t of [concourseTiles, paidTiles, platformTiles, wallMaps, ceilingMaps]) for (const tex of Object.values(t)) (tex.anisotropy = aniso), track(tex);
   const mat = {
-    floor: track(new THREE.MeshStandardMaterial({ ...concourseTiles, bumpScale: 0.012, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.9 })),
-    floorPaid: track(new THREE.MeshStandardMaterial({ ...paidTiles, bumpScale: 0.012, roughness: 0.68, metalness: 0.0, envMapIntensity: 0.9 })),
-    floorPlatform: track(new THREE.MeshStandardMaterial({ ...platformTiles, bumpScale: 0.016, roughness: 0.82, metalness: 0.0 })),
-    wall: track(new THREE.MeshStandardMaterial({ ...wallMaps, color: "#d3cec4", bumpScale: 0.003, roughness: 0.76, metalness: 0.03 })),
+    floor: track(new THREE.MeshStandardMaterial({ ...concourseTiles, bumpScale: 0.012, roughness: postFxPreview ? 1 : 0.72, metalness: 0.0, envMapIntensity: 0.9 })),
+    floorPaid: track(new THREE.MeshStandardMaterial({ ...paidTiles, bumpScale: 0.012, roughness: postFxPreview ? 1 : 0.68, metalness: 0.0, envMapIntensity: 0.9 })),
+    floorPlatform: track(new THREE.MeshStandardMaterial({ ...platformTiles, bumpScale: 0.016, roughness: postFxPreview ? 1 : 0.82, metalness: 0.0 })),
+    wall: track(new THREE.MeshStandardMaterial({ ...wallMaps, color: v2 ? "#fffdfb" : "#d3cec4", bumpScale: 0.003, roughness: 0.76, metalness: 0.03 })),
     wallRoom: track(new THREE.MeshStandardMaterial({ color: "#d8d5ce", roughness: 0.7, side: THREE.DoubleSide })),
-    ceiling: track(new THREE.MeshStandardMaterial({ ...ceilingMaps, color: "#c0c2bd", bumpScale: 0.008, roughness: 0.96, side: THREE.DoubleSide })),
-    light: track(new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#fff6e8", emissiveIntensity: 3.2, roughness: 0.4 })),
+    ceiling: track(new THREE.MeshStandardMaterial({ ...ceilingMaps, color: v2 ? "#eeefec" : "#c0c2bd", bumpScale: 0.008, roughness: 0.96, side: THREE.DoubleSide })),
+    light: track(new THREE.MeshStandardMaterial({ color: v2 ? "#a99e8d" : "#ffffff", emissive: "#fff6e8", emissiveIntensity: v2 ? .45 : 3.2, roughness: v2 ? .85 : .4 })),
     lightHousing: track(new THREE.MeshStandardMaterial({ color: "#9a9ea2", roughness: 0.35, metalness: 0.6 })),
     tactile: track(new THREE.MeshStandardMaterial({ map: track(tactileTexture()), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 })),
     steel: track(new THREE.MeshStandardMaterial({ color: "#aab2b5", roughness: 0.58, metalness: 0.6, envMapIntensity: 0.22, side: THREE.DoubleSide })),
@@ -763,9 +835,11 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     sidewalk: track(new THREE.MeshStandardMaterial({ color: "#a39e96", roughness: 0.9 })),
     tunnel: track(new THREE.MeshStandardMaterial({ color: "#3a3b3d", roughness: 0.95, side: THREE.DoubleSide })),
     psdLeaf: track(new THREE.MeshStandardMaterial({ color: "#c9d6dd", roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.85 })),
-    trainBody: track(new THREE.MeshStandardMaterial({ color: "#d9dcde", roughness: 0.3, metalness: 0.75 })),
-    trainWindow: track(new THREE.MeshStandardMaterial({ color: "#1c232a", roughness: 0.08, metalness: 0.2, emissive: "#fff2d6", emissiveIntensity: 0.35 })),
-    trainDoor: track(new THREE.MeshStandardMaterial({ color: "#b8bdc1", roughness: 0.25, metalness: 0.8 })),
+    // Train cars (train-geometry.ts): cool brushed stainless shell and leaves, unlit vertex-lit interior, lit trim.
+    trainBody: track(new THREE.MeshStandardMaterial({ color: "#c6ccd1", roughness: 0.34, metalness: 0.82, vertexColors: true })),
+    trainLitWindow: track(new THREE.MeshBasicMaterial({ vertexColors: true })),
+    trainTrim: track(new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.12, vertexColors: true })),
+    trainDoor: track(new THREE.MeshStandardMaterial({ color: "#bcc3c8", roughness: 0.3, metalness: 0.8, vertexColors: true })),
   };
   for (const [key, m] of Object.entries(mat)) m.name = `mat.${key}`;
   for (const m of [mat.floor, mat.floorPaid, mat.floorPlatform, mat.wall, mat.ceiling]) guardBumpNormals(m);
@@ -776,24 +850,28 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   const levelGroups = new Map<string, THREE.Group>();
   const propWalls: WallSeg[] = [];
   const trainBatches: { cars: THREE.Group[]; meshes: THREE.InstancedMesh[] }[] = [];
+  /** Train shell, interior, trim and skirt: the same for every track; only the leaves move per track. */
+  let carParts: [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry] | null = null;
   const platformTracks: {
     at: (s: number, off: number) => XY;
     tangentAt: (s: number) => XY;
     z: number;
     trackOff: number;
+    /** Sign of the toward-track offset in `at` (sgn × the tangent's right normal). */
+    sgn: number;
     stopS: number;
     dirSign: number;
     cars: THREE.Group[];
-    leafMesh: THREE.InstancedMesh;
+    leafMeshes: THREE.InstancedMesh[];
+    carDoors: LeafSet;
     leaves: { s: number; dir: number }[];
     phase: number;
     far: number;
   }[] = [];
 
   if (opts.previewNext) root.userData.platformEdges = layout.levels.flatMap((lv) => lv.walls.filter((w) => w.kind === "trackside").map((w) => ({ a: [w.a.x, lv.z, -w.a.y], b: [w.b.x, lv.z, -w.b.y] })));
-  const platformTactile: THREE.BufferGeometry[] = [];
+  const platformTactile: { geometry: THREE.BufferGeometry; source?: { dataId: string; floorId: string } }[] = [];
   const fasciaGeos: THREE.BufferGeometry[] = [];
-  const roomFill = roomFloorFill(layout, plan);
   // ---- per level: slabs, ceilings, walls, railings, lights
   for (const lv of layout.levels) {
     const g = new THREE.Group();
@@ -853,7 +931,22 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // walls (u continuous along each segment)
     for (const w of lv.walls.filter((w) => w.finish === "fascia")) fasciaGeos.push(enclosureWallGeometry(w));
     // public-facing "room" walls use the station cladding as well; plain material only for very short jogs
-    const wg = cladWallGeometry([...lv.walls.filter((w) => w.kind !== "trackside" && w.finish !== "fascia"), ...layout.cornerFills.filter((w) => w.level === lv.label)]);
+    const cladding = lv.walls.filter((w) => w.kind !== "trackside" && w.finish !== "fascia");
+    if (lv.label === "B3") {
+      // Match the cut panels on both sides of the 50 mm sleeve strip.
+      // Its upper band closes the seam; the lower part would hang in the opening.
+      const sliver = cladding.findIndex((w) => w.finish === "shaft" &&
+        w.a.x === -48.679 && w.a.y === 164.024 && w.b.x === -48.632 && w.b.y === 164.041);
+      if (sliver >= 0) {
+        const strip = cladding[sliver]!;
+        const bottomA = cladding[sliver - 1]!.profile!.bottomB;
+        const bottomB = cladding[sliver + 1]!.profile!.bottomA;
+        cladding[sliver] = { ...strip, zMin: Math.min(bottomA, bottomB), profile: { ...strip.profile!, bottomA, bottomB } };
+      }
+    }
+    const panels = [...cladding, ...layout.cornerFills.filter((w) => w.level === lv.label)];
+    const trackside = isPlatform ? lv.walls.filter(w => w.kind === "trackside") : [];
+    const wg = cladWallGeometry(isPlatform ? platformCladding(panels, trackside, lv.z) : panels, v2 || opts.previewNext ? lv : undefined);
     if (wg) {
       const m = new THREE.Mesh(track(wg), mat.wall);
       m.receiveShadow = true;
@@ -873,15 +966,30 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     if (rg) g.add(new THREE.Mesh(track(rg), mat.steel));
 
     // platform: platform doors along trackside walls + track bed beyond
-    if (isPlatform) buildPlatformEdge(lv.walls.filter((w) => w.kind === "trackside"), lv.z, g);
+    if (isPlatform) {
+      if (platformDoors && platformDoors.departures) g.add(platformDoors.departures);
+      const plinth = platformDoors && platformDoors.plinth;
+      if (plinth) {
+        const bases = coalesceWallPanels(lv.walls).filter((w) => {
+          const { x, y } = w.a;
+          // The B7 shaft-side column uses the continuous enamel base at deck height.
+          const column = x > -24.2 && x < -22.35 && y > 115.45 && y < 118.1;
+          return !column && (w.kind === "room" || (w.kind === "wall" && !w.finish)) &&
+            Math.abs(w.zMin - lv.z) < .17 && w.zMax >= lv.z + .2;
+        });
+        placePlatformPanels(plinth, bases.map(({ a, b }) => [a, b]), lv.z, g);
+      }
+      buildPlatformEdge(trackside, lv.z, g, lv.floorId);
+    }
   }
   // Fascia joins the existing stair-concrete batch below; shaft cladding is merged with the
   // source walls per level. No extra wall material draw is needed for the new enclosure.
 
   // ---- underground fixtures, kept in a separate helper for the surface lane's hook
   // The escalator shell soffits are roofs too: without them the inclines get no fixtures (vertical gap #5).
-  const shell = escalatorShellGeometry(layout, bundle);
-  buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes);
+  const shell = escalatorShellGeometry(layout, bundle, escalatorShell);
+  const emitters = opts.exitLook || opts.previewNext ? [] as UndergroundEmitter[] : undefined;
+  const fixtures = buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes, emitters, postFxPreview);
   if (preview) for (const roof of preview.roofs) {
     const m = new THREE.Mesh(track(soffitGeometry(roof)), mat.ceiling);
     m.name = roof.spaceId;
@@ -919,9 +1027,18 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
 
   // ---- landing pads
   {
-    const pg = merged([...layout.pads.map((p) => slabGeometry(p.rings, p.z + 0.002, 2.4)), ...layout.linkStrips.filter((s) => s.z < -0.5).map((s) => slabGeometry(s.rings, s.z - 0.006, 2.4))]);
-    if (pg) {
-      const m = new THREE.Mesh(track(pg), mat.floor);
+    const platform = v2 ? layout.levels.find(({ label }) => label === "B6") : undefined;
+    const other: THREE.BufferGeometry[] = [], deck: THREE.BufferGeometry[] = [];
+    // The pads sit just above the slab. Match its tile finish as well as its world-planar UVs.
+    for (const [pieces, offset] of [[layout.pads, .002], [layout.linkStrips.filter((s) => s.z < -.5), -.006]] as const) {
+      for (const { rings, z } of pieces) {
+        (platform && Math.abs(z - platform.z) < .01 ? deck : other).push(slabGeometry(rings, z + offset, 2.4));
+      }
+    }
+    for (const [pieces, material] of [[other, mat.floor], [deck, mat.floorPlatform]] as const) {
+      const geo = merged(pieces);
+      if (!geo) continue;
+      const m = new THREE.Mesh(track(geo), material);
       m.name = "walkable";
       root.add(m);
     }
@@ -929,8 +1046,13 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
 
   // ---- tactile paving
   {
-    const tg: THREE.BufferGeometry[] = platformTactile.splice(0);
-    for (const t of layout.tactile) {
+    const strips = platformTactile.splice(0);
+    // Match layout.tactile's edge order without adding query metadata to the baked layout.
+    const edges = opts.sceneQuery ? bundle.edges.filter(e => e.attributes?.brail_tile === 2 && (e.geometry?.length ?? 0) >= 2
+      && e.mode !== "stairs" && e.mode !== "escalator" && e.mode !== "elevator") : undefined;
+    const floors = new Map(opts.sceneQuery ? bundle.nodes.map(n => [n.id, n.floorId]) : []);
+    for (const [lineIndex, t] of layout.tactile.entries()) {
+      const source = edges && { dataId: edges[lineIndex]!.id, floorId: floors.get(edges[lineIndex]!.from)! };
       for (let i = 1; i < t.pts.length; i++) {
         const a = t.pts[i - 1]!;
         const b = t.pts[i]!;
@@ -946,13 +1068,29 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, L / 0.3, 0, L / 0.3, 1, 0, 1], 2));
         geo.setAttribute("normal", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
         geo.setIndex([0, 2, 1, 0, 3, 2]);
-        tg.push(geo);
+        strips.push({ geometry: geo, source });
       }
     }
-    const geo = merged(tg);
+    const geo = merged(strips.map(strip => strip.geometry));
     if (geo) {
       (mat.tactile.map as THREE.Texture).rotation = Math.PI / 2;
-      root.add(new THREE.Mesh(track(geo), mat.tactile));
+      const mesh = new THREE.Mesh(track(geo), mat.tactile);
+      if (opts.sceneQuery) {
+        const owners = strips.map(strip => strip.source);
+        const position = geo.attributes.position!, index = geo.index!;
+        // Portal and stairwell cuts can renumber triangles. Look up the contact
+        // point against the original quads to keep the source tied to the hit.
+        mesh.userData.sourceAt = (point: THREE.Vector3) => {
+          const triangle = new THREE.Triangle(), closest = new THREE.Vector3();
+          for (let i = 0; i < index.count; i += 3) {
+            triangle.a.fromBufferAttribute(position, index.getX(i));
+            triangle.b.fromBufferAttribute(position, index.getX(i + 1));
+            triangle.c.fromBufferAttribute(position, index.getX(i + 2));
+            if (triangle.closestPointToPoint(point, closest).distanceToSquared(point) <= 1e-8) return owners[Math.floor(i / 6)];
+          }
+        };
+      }
+      root.add(mesh);
     }
   }
 
@@ -965,6 +1103,15 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     root.add(mesh);
   }
   const escalators: BuiltStation["escalators"] = [];
+  const shaftLook = opts.exitLook?.escalator;
+  const loadShaft = opts.previewLook?.shaft;
+  const dressedEscalators = shaftLook || loadShaft ? new Set([
+    "e:ac906cd95e89401b9b11858e02f20895",
+    "e:2768d162a2d648cf9df2fc76ca89257f",
+    "e:fc787100b15241da8b07d38622acbfd7",
+  ]) : null;
+  const escalatorLooks: { model: THREE.Object3D; bounds: THREE.Box3 }[] = [];
+  const viewerPoint = new THREE.Vector3();
   const stepCount = (r: Run) => Math.ceil(stableHypot(stableHypot(r.b.x - r.a.x, r.b.y - r.a.y) || 1, r.b.z - r.a.z) / 0.4);
   const lowStepSizes = opts.quality === "low" ? layout.runs.filter(r => r.mode === "escalator").map(r => {
     const L = stableHypot(r.b.x - r.a.x, r.b.y - r.a.y) || 1;
@@ -1003,7 +1150,10 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     const steelGeos: THREE.BufferGeometry[] = [];
     const greenGeos: THREE.BufferGeometry[] = [];
     const redGeos: THREE.BufferGeometry[] = [];
+    // Exit 1's Blender flight shares the original stair profile and collision.
+    const dressedFlight = opts.exitLook ? "e:b503c7d9461a4f239a60bbd4011022e9" : undefined;
     for (const r of layout.runs) {
+      if (r.edgeId === dressedFlight) continue;
       const lo = r.a.z <= r.b.z ? r.a : r.b;
       const hi = r.a.z <= r.b.z ? r.b : r.a;
       const dz = hi.z - lo.z;
@@ -1047,6 +1197,15 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           }
         }
       } else {
+        if (dressedEscalators?.has(r.edgeId)) {
+          const model = shaftLook ? shaftLook.clone() : new THREE.Group();
+          model.position.copy(v3(lo));
+          model.rotation.y = Math.atan2(-dx, dy);
+          model.scale.set(1, dz / 19.13, L / 35.55);
+          model.visible = false;
+          root.add(model);
+          escalatorLooks.push({ model, bounds: new THREE.Box3().setFromPoints([v3(lo), v3(hi)]) });
+        }
         // escalator truss + balustrades
         // Truss top sits 0.25 m under the incline, below the step profile's lowest point (about 0.17 m).
         // Darker under the skirt and steps, open towards the bottom.
@@ -1070,7 +1229,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           steps.userData = { lo, hi, yaw, count, L3, stepLen };
           root.add(steps);
         }
-        escalators.push({ run: r, steps, speed: 0.5 * (r.travel === 0 ? 0 : (r.a.z <= r.b.z ? 1 : -1) * r.travel) });
+        escalators.push({ run: r, steps, speed: ESCALATOR_MPS * (r.travel === 0 ? 0 : (r.a.z <= r.b.z ? 1 : -1) * r.travel) });
+        if (dressedEscalators?.has(r.edgeId)) continue;
         // entry/exit indicators: green arrow where you board, red bar where you must not.
         // Low on the skirt end at the comb, facing the approach (not floating out over the landing).
         const board = r.travel >= 0 ? r.a : r.b;
@@ -1091,15 +1251,22 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // balustrade and its collider, including the handrail and escalator skirt.
     const runsById = new Map(layout.runs.map((r) => [r.edgeId, r]));
     for (const w of layout.runWalls) {
+      if (w.runEdgeId && (w.runEdgeId === dressedFlight || dressedEscalators?.has(w.runEdgeId))) continue;
       const r = runsById.get(w.runEdgeId!)!;
       const d = { x: r.b.x - r.a.x, y: r.b.y - r.a.y };
       const l2 = d.x * d.x + d.y * d.y;
       const zAt = (p: XY) => r.a.z + (r.b.z - r.a.z) * ((p.x - r.a.x) * d.x + (p.y - r.a.y) * d.y) / l2;
       const za = zAt(w.a), zb = zAt(w.b);
       const panel = runPanel(w, r);
-      if (r.mode === "stairs") {
+      const skirtTop = 0.22;
+      const exit1InnerSkirt = r.edgeId === "e:e1fa653048b94a5695777d1063b34417" &&
+        d.x * (w.a.y - r.a.y) - d.y * (w.a.x - r.a.x) < 0;
+      if (r.mode === "stairs" && r.edgeId !== b1SignFlight) {
         panel.profile!.bottomA = za + 0.15;
         panel.profile!.bottomB = zb + 0.15;
+      } else if (exit1InnerSkirt) {
+        panel.profile!.bottomA = za + skirtTop;
+        panel.profile!.bottomB = zb + skirtTop;
       }
       // The escalator's procedural balustrade panel, handrail and top rail are one placeholder group, hidden per run
       // when the kit piece that replaces them is placed; stairs keep their side walls and pipes.
@@ -1109,18 +1276,28 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const a = v3({ ...w.a, z: za + 0.96 }), b = v3({ ...w.b, z: zb + 0.96 });
       if (r.mode === "stairs") {
         handGeos.push(cylAlong(a, b, 0.026));
-        // Keep the dark stringer 5 mm inside the side-wall plane to avoid depth fighting.
+        // At B1 the extended wall closes the gap. The stringer fits between the wall
+        // and the tread sides (5 mm inboard), with its top below the stair pitch line.
+        const b1Panel = r.edgeId === b1SignFlight;
+        const inset = b1Panel ? 0.004 : 0.005;
+        const top = b1Panel ? -0.01 : 0.15;
         const length = Math.sqrt(l2), nx = -d.y / length, ny = d.x / length;
         const side = Math.sign((w.a.x - r.a.x) * nx + (w.a.y - r.a.y) * ny);
-        const inward = (p: XY) => ({ x: p.x - nx * side * 0.005, y: p.y - ny * side * 0.005 });
-        nosingGeos.push(enclosureWallGeometry({ ...w, a: inward(w.a), b: inward(w.b), profile: { bottomA: za - 0.12, bottomB: zb - 0.12, topA: za + 0.15, topB: zb + 0.15 } }));
+        const inward = (p: XY) => ({ x: p.x - nx * side * inset, y: p.y - ny * side * inset });
+        nosingGeos.push(enclosureWallGeometry({ ...w, a: inward(w.a), b: inward(w.b), profile: { bottomA: za - 0.12, bottomB: zb - 0.12, topA: za + top, topB: zb + top } }));
         const mid = a.clone().add(b).multiplyScalar(0.5);
         handGeos.push(cylAlong(mid.clone().add(new THREE.Vector3(0, -0.16, 0)), mid, 0.015, 6));
       } else {
         const rubber = boxAlong(a, b, 0.09, 0.07);
         rubberGeos.push(ledger ? ledger.tag("escalator-balustrade", r.edgeId, rubber) : rubber);
         // The steel skirt stays on dressed runs: the kit piece is built with skirts: false.
-        steelGeos.push(enclosureWallGeometry({ ...w, profile: { bottomA: za - 0.12, bottomB: zb - 0.12, topA: za + 0.22, topB: zb + 0.22 } }));
+        const skirt = enclosureWallGeometry({ ...w, profile: { bottomA: za - 0.12, bottomB: zb - 0.12, topA: za + skirtTop, topB: zb + skirtTop } });
+        if (exit1InnerSkirt) {
+          // Keep the skirt's steel clear of the fitted kit shoe as well.
+          const inset = 0.005 / Math.sqrt(l2);
+          skirt.translate(-d.y * inset, 0, -d.x * inset);
+        }
+        steelGeos.push(skirt);
         const rail = boxAlong(v3({ ...w.a, z: za + 0.88 }), v3({ ...w.b, z: zb + 0.88 }), 0.025, 0.025);
         steelGeos.push(ledger ? ledger.tag("escalator-balustrade", r.edgeId, rail) : rail);
       }
@@ -1154,40 +1331,28 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   }
 
   // ---- ticket gates (machines across the corridor; count/width is a visual simplification)
+  // Each machine is the close-range cabinet of gate-cabinet.ts, inside the old 1.52 x 0.22 m deck footprint and
+  // turned to the source gate's own dir/centre; walls, ledger keys, materials and the four draws are unchanged.
   {
-    const bodyGeos: THREE.BufferGeometry[] = [];
-    const topGeos: THREE.BufferGeometry[] = [];
-    const icGeos: THREE.BufferGeometry[] = [];
-    const okGeos: THREE.BufferGeometry[] = [];
+    const parts: Record<GateCabinetPart, THREE.BufferGeometry[]> = { body: [], top: [], ic: [], ok: [] };
+    const templates = [gateCabinetTemplate(-1), gateCabinetTemplate(1)] as const;
     for (const gl of protection.gates) {
-      const yaw = Math.atan2(gl.dir.y, gl.dir.x);
       const tag = <G extends THREE.BufferGeometry>(g: G): G => (ledger ? ledger.tag("gate-machines", gl.edgeId, g) : g);
       for (const c of gateMachines(gl)) {
-        const body = new THREE.BoxGeometry(1.5, 0.95, 0.2);
-        body.rotateY(yaw);
-        body.translate(c.x, gl.center.z + 0.475, -c.y);
-        bodyGeos.push(tag(body));
-        const top = new THREE.BoxGeometry(1.52, 0.04, 0.22);
-        top.rotateY(yaw);
-        top.translate(c.x, gl.center.z + 0.97, -c.y);
-        topGeos.push(tag(top));
-        for (const end of [-1, 1]) {
-          const ic = new THREE.BoxGeometry(0.16, 0.012, 0.16);
-          ic.rotateY(yaw);
-          ic.translate(c.x + gl.dir.x * 0.55 * end, gl.center.z + 0.995, -(c.y + gl.dir.y * 0.55 * end));
-          (end > 0 ? icGeos : okGeos).push(tag(ic));
-        }
+        const placed = placeGateCabinet(templates[gateAisleSide(gl, c) > 0 ? 1 : 0], gl, c);
+        for (const part of GATE_CABINET_PARTS) parts[part].push(tag(placed[part]));
         const wall: WallSeg = { a: { x: c.x - gl.dir.x * 0.75, y: c.y - gl.dir.y * 0.75 }, b: { x: c.x + gl.dir.x * 0.75, y: c.y + gl.dir.y * 0.75 }, zMin: gl.center.z - 0.1, zMax: gl.center.z + 1.0, side: 1, kind: "wall", bodyMin: gl.center.z - 0.5 };
         // Query-only attribution must not change the serialized layout/cache inputs.
         Object.defineProperty(wall, "gtekiGate", { value: true, writable: true, configurable: true });
         propWalls.push(wall);
       }
     }
+    for (const template of templates) for (const part of GATE_CABINET_PARTS) template[part].dispose();
     for (const [geos, m] of [
-      [bodyGeos, mat.gateBody],
-      [topGeos, mat.gateTop],
-      [icGeos, mat.gateIc],
-      [okGeos, mat.gateOk],
+      [parts.body, mat.gateBody],
+      [parts.top, mat.gateTop],
+      [parts.ic, mat.gateIc],
+      [parts.ok, mat.gateOk],
     ] as const) {
       const geo = merged(geos);
       if (!geo) continue;
@@ -1209,24 +1374,89 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       return geometry;
     };
     const postCells = new Map<string, THREE.Vector3[]>(), spacing = .45;
-    const addPost = (p: THREE.Vector3) => {
+    const addPost = (p: THREE.Vector3, position: THREE.Vector3, height: number) => {
       const x = Math.floor(p.x / spacing), y = Math.floor(p.z / spacing), z = Math.round(p.y * 100);
       for (let i = x - 1; i <= x + 1; i++) for (let j = y - 1; j <= y + 1; j++)
         if ((postCells.get(`${z},${i},${j}`) ?? []).some(q => q.distanceToSquared(p) < spacing * spacing)) return;
       const key = `${z},${x},${y}`, cell = postCells.get(key) ?? [];
       cell.push(p); postCells.set(key, cell);
-      const post = new THREE.BoxGeometry(.044, 1.15, .044);
-      post.translate(p.x, p.y + .575, p.z);
+      const post = new THREE.BoxGeometry(.044, height, .044);
+      post.translate(position.x, position.y + height / 2, position.z);
       steel.push(post);
     };
+    // Fit the source access outlines around the B3 newels. Farther uphill the
+    // escalators rise above the B3 guards, so retain the source boundaries.
+    const b3EscalatorFeet = layout.runs.filter(r => [
+      "e:e1fa653048b94a5695777d1063b34417",
+      "e:2692fe08625f4a3f92d69a1380a58ccd",
+      "e:fd3365c80feb4bcab0437f74db5ad68d",
+    ].includes(r.edgeId)).map(r => {
+      const [foot, top] = r.a.z < r.b.z ? [r.a, r.b] : [r.b, r.a];
+      const dx = top.x - foot.x, dy = top.y - foot.y, length = stableHypot(dx, dy);
+      return { foot, ux: dx / length, uy: dy / length, clearance: r.width / 2 + .175 };
+    });
+    const fitLength = 2.5;
+    const fitFenceEnd = (p: XY) => {
+      for (const run of b3EscalatorFeet) {
+        const { foot, ux, uy, clearance } = run;
+        const dx = p.x - foot.x, dy = p.y - foot.y;
+        const uphill = dx * ux + dy * uy, side = dy * ux - dx * uy;
+        if (uphill < 0 || uphill > fitLength || Math.abs(side) < .35) continue;
+        const offset = Math.sign(side) * Math.max(0, clearance - Math.abs(side));
+        // Turn the inner part of each return uphill along the divider instead
+        // of collapsing its transverse span onto a single point.
+        const setback = uphill < .22 && Math.abs(side) < .86 ? .25 + (side > 0 ? Math.max(0, .84 - side) : 0) : 0;
+        if (offset || setback) return { run, uphill, side, point: { x: p.x - uy * offset + ux * setback, y: p.y + ux * offset + uy * setback } };
+      }
+    };
+    const fittedFences = new Map<string, { a: XY; b: XY }>();
     for (const f of protection.fences) {
-      const z = f.zMin + 0.05, a = v3({ ...f.a, z }), b = v3({ ...f.b, z });
-      base.push(rail(a.clone().add(new THREE.Vector3(0, .08, 0)), b.clone().add(new THREE.Vector3(0, .08, 0)), .12, .16));
-      panels.push(wallQuad(f.a, f.b, z + .15, z + 1.11));
-      steel.push(rail(a.clone().add(new THREE.Vector3(0, 1.13, 0)), b.clone().add(new THREE.Vector3(0, 1.13, 0)), .045, .045));
-      const count = Math.max(1, Math.ceil(a.distanceTo(b) / 1.4));
-      for (let i = 0; i <= count; i++) addPost(a.clone().lerp(b, i / count));
-      propWalls.push(f);
+      const z = f.zMin + 0.05;
+      const aFit = f.level === "B3" ? fitFenceEnd(f.a) : undefined;
+      const bFit = f.level === "B3" ? fitFenceEnd(f.b) : undefined;
+      const fit = aFit ?? bFit;
+      const a2 = aFit?.point ?? f.a;
+      const b2 = bFit?.point ?? f.b;
+      let spans = [{ a: a2, b: b2, from: 0, to: 1 }];
+      if (fit) {
+        const { foot, ux, uy, clearance } = fit.run;
+        const far = aFit ? f.b : f.a;
+        const farUphill = (far.x - foot.x) * ux + (far.y - foot.y) * uy;
+        if (farUphill > fitLength) {
+          // Carry the fitted line past the skirt's height overlap before
+          // turning back to the source boundary uphill.
+          const fraction = (fitLength - fit.uphill) / (farUphill - fit.uphill);
+          const t = aFit ? fraction : 1 - fraction;
+          const side = (far.y - foot.y) * ux - (far.x - foot.x) * uy;
+          const limit = Math.sign(fit.side) * clearance;
+          if (side * Math.sign(fit.side) < clearance) {
+            const bend = { x: foot.x + ux * fitLength - uy * limit, y: foot.y + uy * fitLength + ux * limit };
+            spans = [{ a: a2, b: bend, from: 0, to: t }, { a: bend, b: b2, from: t, to: 1 }];
+          }
+        }
+        fittedFences.set(f.id, spans.find(span => span.to >= .5)!);
+      }
+      const baseWidth = fit ? .045 : .12;
+      // The short B3 divider return sits below the left newel in the preview.
+      const trim = opts.previewNext && f.restrictedSpaceId === "2cd0b1da9d6e4012b6fac47bc1120eff" ? .35 : 0;
+      for (const span of spans) {
+        const a = v3({ ...span.a, z }), b = v3({ ...span.b, z });
+        base.push(rail(a.clone().add(new THREE.Vector3(0, .08, 0)), b.clone().add(new THREE.Vector3(0, .08, 0)), baseWidth, .16));
+        panels.push(wallQuad(span.a, span.b, z + .15, z + 1.11 - trim));
+        const top = new THREE.Vector3(0, 1.13 - trim, 0);
+        steel.push(rail(a.clone().add(top), b.clone().add(top), .045, .045));
+        propWalls.push(fit ? { ...f, a: span.a, b: span.b } : f);
+      }
+      // Preserve the source post spacing and shared corner posts as the panels move.
+      const sourceA = v3({ ...f.a, z });
+      const sourceB = v3({ ...f.b, z });
+      const count = Math.max(1, Math.ceil(sourceA.distanceTo(sourceB) / 1.4));
+      for (let i = 0; i <= count; i++) {
+        const t = i / count;
+        const span = spans.find(span => span.to >= t)!;
+        const position = v3({ ...span.a, z }).lerp(v3({ ...span.b, z }), (t - span.from) / (span.to - span.from));
+        addPost(sourceA.clone().lerp(sourceB, t), position, 1.15 - trim);
+      }
     }
     postCells.clear();
     for (const [geos, material] of [[steel, mat.steel], [base, mat.darkSteel], [panels, mat.glass]] as const) {
@@ -1244,16 +1474,23 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const material = track(new THREE.MeshBasicMaterial({ map: tex.texture, side: THREE.FrontSide, transparent: true }));
       const signGeos: THREE.BufferGeometry[] = [];
       for (const { fence, z } of selected) {
-        const width = Math.min(1.25, stableHypot(fence.b.x - fence.a.x, fence.b.y - fence.a.y) - .05);
+        // Mount the B3 restriction notice on the adjacent shaft wall at the foot.
+        const wallMount = opts.previewNext && fence.restrictedSpaceId === "871fbc4611664f84a5cc97239c7374ba";
+        const { a, b } = wallMount
+          ? { a: { x: -49.2078, y: 165.492 }, b: { x: -49.34, y: 165.859 } }
+          : fittedFences.get(fence.id) ?? fence;
+        const width = wallMount ? .34 : Math.min(1.25, stableHypot(b.x - a.x, b.y - a.y) - .05);
         const geo = new THREE.PlaneGeometry(width, width / tex.aspect);
-        geo.translate(0, 0, .035);
+        geo.translate(0, 0, wallMount ? .008 : .035);
         const mesh = new THREE.Mesh(geo, material);
-        const mid = { x: (fence.a.x + fence.b.x) / 2, y: (fence.a.y + fence.b.y) / 2 };
-        mesh.position.copy(v3({ ...mid, z: z + .82 }));
-        mesh.lookAt(v3({ x: mid.x + fence.b.y - fence.a.y, y: mid.y - fence.b.x + fence.a.x, z: z + .82 }));
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const height = z + (wallMount ? 1.42 : .82);
+        mesh.position.copy(v3({ ...mid, z: height }));
+        mesh.lookAt(v3({ x: mid.x + b.y - a.y, y: mid.y - b.x + a.x, z: height }));
         mesh.updateMatrix();
         geo.applyMatrix4(mesh.matrix);
         signGeos.push(geo);
+        if (wallMount) continue;
         const back = new THREE.PlaneGeometry(width, width / tex.aspect);
         back.rotateY(Math.PI);
         back.translate(0, 0, -.035);
@@ -1338,10 +1575,53 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   world.addWalls(propWalls);
 
   // ---- wayfinding signs from the verified graph and original station identity
-  const { signs, identityBoards } = buildSigns(bundle, layout, world, root, track, opts.quality);
+  const { signs, identityBoards, mountWayfindingSigns } = buildSigns(bundle, layout, world, root, track, opts.quality, postFxPreview);
+  let interior: BuiltStation["interior"];
+  if (emitters) {
+    for (const sign of signs) {
+      const { x, y: z, z: south } = sign.position;
+      if (z >= -.5) continue;
+      const dx = sign.userData.signHalfWidthX as number, dy = -(sign.userData.signHalfWidthZ as number);
+      emitters.push({ a: { x: x - dx, y: -south - dy, z }, b: { x: x + dx, y: -south + dy, z },
+        ground: { x, y: -south, z: z - 3.3 }, strength: .23 });
+    }
+    const finish = interior = track(opts.exitLook
+      ? opts.exitLook.underground(layout, emitters, opts.quality === "high")
+      : undergroundLook(layout, emitters, opts.quality === "high", true));
+    for (const m of [mat.floor, mat.floorPaid, mat.floorPlatform]) finish.shade(m, "floor");
+    for (const m of [mat.wall, mat.wallRoom]) finish.shade(m, "wall");
+    finish.shade(mat.ceiling, "ceiling");
+    for (const m of [mat.stair, mat.riser, mat.nosing, mat.escTruss, mat.tactile]) finish.shade(m, "tread");
+    if (opts.exitLook) finish.shade(mat.escStep, "tread");
+    else {
+      finish.shadeShaft(mat.escStep, "step");
+      if (finish.arrivalLight) root.add(finish.arrivalLight, finish.arrivalLight.target);
+    }
+    finish.shade(mat.steel, "fitting", "guard");
+    finish.shade(mat.glass, "fitting", "guard");
+    for (const m of [mat.darkSteel, mat.rubber, mat.gateBody, mat.gateTop, mat.gateIc,
+      mat.lightHousing, mat.tunnel, mat.trackBed]) finish.shade(m, "fitting");
+  }
+  if (opts.exitLook) {
+    root.traverse((object) => {
+      if (!(object instanceof THREE.Mesh) || !object.name.startsWith("sign-faces:") ||
+          !(object.material instanceof THREE.MeshStandardMaterial)) return;
+      const m = object.material;
+      m.emissiveIntensity = .24;
+      m.customProgramCacheKey = () => "shinjuku-soft-sign";
+      m.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
+          "outgoingLight = diffuseColor.rgb * vec3(.69,.67,.62);\n#include <opaque_fragment>");
+      };
+    });
+    // Stainless in the v2 look too (2026-12-17 JST), a little rougher and darker for its softer key light.
+    mat.trainBody.color.set("#aab1b7"); mat.trainBody.roughness = .42; mat.trainBody.metalness = .7;
+    mat.trainDoor.color.set("#a4abb1"); mat.trainDoor.roughness = .4; mat.trainDoor.metalness = .7;
+  }
   // ---- optional Lane E kit swap (Issue #94): off unless a KitSwap was passed in
+  const kitLayout = dressedEscalators ? { ...layout, runs: layout.runs.filter((run) => !dressedEscalators.has(run.edgeId)) } : layout;
   const kitSwap = opts.kit && ledger
-    ? opts.kit.apply({ THREE, bundle, plan, layout, protection, liftAnchors, root, ledger, levelGroups, track }) ?? undefined
+    ? opts.kit.apply({ THREE, bundle, plan, layout: kitLayout, protection, liftAnchors, root, ledger, levelGroups, track }) ?? undefined
     : undefined;
   // Runs whose balustrade the kit replaced; only these get the kit comb plates.
   const combed = new Set(kitSwap?.placed.filter((p) => p.replaces === "escalator-balustrade").map((p) => p.anchorKey));
@@ -1349,7 +1629,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // #744: level-B6 draws its repeat batches once per material. Merge before the floor light pools
   // bake `uv1` into every floor mesh, so the merged floor keeps its AO coordinates.
   mergeStaticLevelMeshes(root, "level-B6", track);
-  bakeFloorLightPools(layout, root, [mat.floor, mat.floorPaid, mat.floorPlatform], track);
+  if (!opts.exitLook) bakeFloorLightPools(layout, root, [mat.floor, mat.floorPaid, mat.floorPlatform], track);
   // Batch names say what is inside. The steel batch is the stair handrails and brackets, escalator trusses and
   // skirts, fare/access fence rails and posts, lift-portal door finishes and level trim: ~50k triangles in all,
   // of which the portals are only ~650 (#72). The batch used to inherit the name "elevator-portal:finish".
@@ -1358,7 +1638,22 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   installTightCulling(root, opts.quality);
 
   // ---- platform edge helper
-  function buildPlatformEdge(walls: WallSeg[], z: number, g: THREE.Group) {
+  function placePlatformPanels(parts: THREE.Mesh[], spans: [XY, XY][], z: number, group: THREE.Group) {
+    const position = new THREE.Vector3(), scale = new THREE.Vector3(), yaw = new THREE.Euler();
+    const rotation = new THREE.Quaternion(), matrix = new THREE.Matrix4();
+    for (const part of parts) {
+      const batch = new THREE.InstancedMesh(part.geometry, part.material, spans.length);
+      spans.forEach(([a, b], i) => {
+        position.set((a.x + b.x) / 2, z, -(a.y + b.y) / 2);
+        rotation.setFromEuler(yaw.set(0, Math.atan2(b.y - a.y, b.x - a.x), 0));
+        scale.set(stableHypot(b.x - a.x, b.y - a.y), 1, 1);
+        batch.setMatrixAt(i, matrix.compose(position, rotation, scale));
+      });
+      group.add(batch);
+    }
+  }
+
+  function buildPlatformEdge(walls: WallSeg[], z: number, g: THREE.Group, floorId: string) {
     // Group trackside walls into platform edges by outward (track-facing) normal.
     type Grp = { out: XY; walls: WallSeg[]; len: number };
     const groups: Grp[] = [];
@@ -1430,7 +1725,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           if (!geo) return;
           g.add(new THREE.Mesh(track(geo), m));
         };
-        const trackOff = 1.6;
+        const trackOff = TRACK_OFFSET;
         const bed: THREE.BufferGeometry[] = [];
         const rails: THREE.BufferGeometry[] = [];
         const tunnel: THREE.BufferGeometry[] = [];
@@ -1481,7 +1776,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           const [a, b, c] = points;
           const cross = (b!.x - a!.x) * (c!.y - a!.y) - (b!.y - a!.y) * (c!.x - a!.x);
           geo.setIndex(cross > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
-          platformTactile.push(geo);
+          platformTactile.push({ geometry: geo, source: opts.sceneQuery ? { dataId: floorId, floorId } : undefined });
         };
         const breaks = [visStart, ...cum.filter(s => s > visStart && s < visEnd), visEnd];
         for (let i = 1; i < breaks.length; i++) {
@@ -1504,49 +1799,48 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         if (visEnd > fillFrom + 0.01) spans.push([fillFrom, visEnd]);
         // No closure may capture panels/caps: it would share this block's scope with the train closures,
         // keeping the merged source arrays alive (geometry-lifetime.test.ts).
-        const panels = spans.map(([a, b]) => boxAlong(P(at(a, 0.06), z + 0.65), P(at(b, 0.06), z + 0.65), 0.16, 1.3));
-        const caps = spans.map(([a, b]) => boxAlong(P(at(a, 0.06), z + 1.31), P(at(b, 0.06), z + 1.31), 0.2, 0.04));
+        const platform = platformDoors;
+        if (platform) {
+          placePlatformPanels(platform.fixed, spans.map(([a, b]) => [at(a, 0.06), at(b, 0.06)]), z, g);
+        } else {
+          const panels = spans.map(([a, b]) => boxAlong(P(at(a, 0.06), z + 0.65), P(at(b, 0.06), z + 0.65), 0.16, 1.3));
+          const caps = spans.map(([a, b]) => boxAlong(P(at(a, 0.06), z + 1.31), P(at(b, 0.06), z + 1.31), 0.2, 0.04));
+          add(merged(panels), mat.psd);
+          add(merged(caps), mat.accent);
+        }
         // Collision keeps the original 5.6 m modules (#870: unchanged on purpose; see enclosure.test.ts).
         for (let s = platA + 0.3; s + module <= platB + 0.01; s += module) {
           propWalls.push({ a: at(s, 0.02), b: at(s + module, 0.02), zMin: z - 0.1, zMax: z + 1.35, side: 1, kind: "wall", bodyMin: z - 0.5 });
         }
-        add(merged(panels), mat.psd);
-        add(merged(caps), mat.accent);
-        const leafMesh = new THREE.InstancedMesh(track(new THREE.BoxGeometry(doorW / 2 - 0.04, 1.2, 0.06)), mat.psdLeaf, Math.max(1, leaves.length));
-        leafMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        leafMesh.count = leaves.length;
-        g.add(leafMesh);
+        const leafParts = platform?.leaves ?? [new THREE.Mesh(track(new THREE.BoxGeometry(doorW / 2 - 0.04, 1.2, 0.06)), mat.psdLeaf)];
+        const leafMeshes = leafParts.map((part) => {
+          const leaf = new THREE.InstancedMesh(part.geometry, part.material, Math.max(1, leaves.length));
+          leaf.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          leaf.count = leaves.length;
+          g.add(leaf);
+          return leaf;
+        });
 
-        // Train: 8 small-profile cars (generic original design; line-colour accent only).
-        const cars = buildTrain(TRAIN_CARS);
+        // Offsets grow toward the track along sgn × the tangent's right normal, and a car's local +x is the
+        // tangent's left normal, so the platform-facing doors are on local x sign `sgn`.
+        const { cars, carDoors } = buildTrain(TRAIN_CARS, sgn);
         for (const c of cars) g.add(c);
-        platformTracks.push({ at, tangentAt, z, trackOff, stopS, dirSign: gi % 2 === 0 ? 1 : -1, cars, leafMesh, leaves, phase: gi * headway / 2, far: EXT + 60 });
+        platformTracks.push({ at, tangentAt, z, trackOff, sgn, stopS, dirSign: gi % 2 === 0 ? 1 : -1, cars, leafMeshes, carDoors, leaves, phase: gi * headway / 2, far: EXT + 60 });
       });
   }
 
-  function buildTrain(n: number) {
+  function buildTrain(n: number, platformSide: number) {
     const train: THREE.Group[] = [];
-    const carLen = 16.3;
-    const shape = new THREE.Shape();
-    const w = 2.48;
-    const h = 2.39;
-    const r = 0.3;
-    shape.moveTo(-w / 2, -0.25);
-    shape.lineTo(w / 2, -0.25);
-    shape.lineTo(w / 2, h - r);
-    shape.quadraticCurveTo(w / 2, h, w / 2 - r, h);
-    shape.lineTo(-w / 2 + r, h);
-    shape.quadraticCurveTo(-w / 2, h, -w / 2, h - r);
-    shape.closePath();
-    const body = track(new THREE.ExtrudeGeometry(shape, { depth: carLen, bevelEnabled: false, curveSegments: 6 }));
-    body.translate(0, 0, -carLen / 2);
-    const windowBand = track(new THREE.BoxGeometry(w + 0.02, 0.65, carLen - 1.2));
-    windowBand.translate(0, 1.745, 0);
-    const stripe = track(new THREE.BoxGeometry(w + 0.03, 0.12, carLen - 0.4));
-    stripe.translate(0, 1.18, 0);
-    const doorGeo = track(merged([-DOOR_PITCH, 0, DOOR_PITCH].map((z) => new THREE.BoxGeometry(w + 0.025, 1.8, 1.3).translate(0, 1.155, z)))!);
-    const skirt = track(new THREE.BoxGeometry(w - 0.1, 0.205, carLen - 0.6));
-    skirt.translate(0, -0.3525, 0);
+    const doorZ = [-DOOR_PITCH, 0, DOOR_PITCH];
+    const magenta = new THREE.Color(OEDO_MAGENTA).multiplyScalar(0.82).toArray() as [number, number, number];
+    const parts: NonNullable<typeof carParts> = carParts ?? [track(trainShell(doorZ)), track(trainInterior(doorZ)), track(trainTrim(doorZ, magenta)),
+      track(new THREE.BoxGeometry(CAR.w - 0.1, 0.205, CAR.len - 0.6).translate(0, -0.3525, 0))];
+    carParts = parts;
+    const [shell, interior, trim, skirt] = parts;
+    const carDoors = trainLeaves(doorZ, platformSide);
+    track(carDoors.geometry);
+    // Order is part of the contract (enclosure.test.ts): body first, skirt fourth, the platform-level leaves fifth.
+    const finishes: [THREE.BufferGeometry, THREE.Material][] = [[shell, mat.trainBody], [interior, mat.trainLitWindow], [trim, mat.trainTrim], [skirt, mat.darkSteel], [carDoors.geometry, mat.trainDoor]];
     for (let i = 0; i < n; i++) {
       const car = new THREE.Group();
       car.visible = false;
@@ -1556,8 +1850,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // Cars retain their independent curved-track transforms; repeated finishes share draws.
     const trainFrustum = new THREE.Frustum(), viewProjection = new THREE.Matrix4();
     const carBounds = new THREE.Sphere(new THREE.Vector3(), 8.6);
-    const meshes = [[body, mat.trainBody], [windowBand, mat.trainWindow], [stripe, mat.accent], [skirt, mat.darkSteel], [doorGeo, mat.trainDoor]].map(([geo, material]) => {
-      const mesh = new THREE.InstancedMesh(geo as THREE.BufferGeometry, material as THREE.Material, n);
+    const meshes = finishes.map(([geo, material]) => {
+      const mesh = new THREE.InstancedMesh(geo, material, n);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.name = "train-cars:instanced-finish";
       mesh.visible = false;
@@ -1577,7 +1871,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       return mesh;
     });
     trainBatches.push({ cars: train, meshes });
-    return train;
+    return { cars: train, carDoors };
   }
   // ---- animation
   const tmpM = new THREE.Matrix4();
@@ -1611,13 +1905,18 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       tr.cars.forEach((car, i) => {
         car.visible = s !== null;
         if (s === null) return;
+        // Rigid car on the platform edge's own curve (the line the screen doors stand on; continuous in s, unlike its
+        // offsets, which jump at kinks). Heading = chord through the end door centres; the centre is their 1:2:1 mean
+        // pushed trackOff along the chord normal, so on a curve the middle and end doors sit ±¼ sagitta from their
+        // openings instead of 0 and a full sagitta (with along-track drift) off one segment's tangent.
         const sc = s + (i - (n - 1) / 2) * CAR_PITCH;
-        const p = tr.at(sc, tr.trackOff);
-        const tg = tr.tangentAt(sc);
-        car.position.set(p.x, tr.z - 0.255, -p.y);
-        car.rotation.y = Math.atan2(tg.x, -tg.y);
+        const a = tr.at(sc - DOOR_PITCH, 0), m = tr.at(sc, 0), b = tr.at(sc + DOOR_PITCH, 0);
+        const l = stableHypot(b.x - a.x, b.y - a.y) || 1, tx = (b.x - a.x) / l, ty = (b.y - a.y) / l, off = tr.sgn * tr.trackOff;
+        car.position.set((a.x + 2 * m.x + b.x) / 4 + ty * off, tr.z - 0.255, -((a.y + 2 * m.y + b.y) / 4 - tx * off));
+        car.rotation.y = Math.atan2(tx, -ty);
       });
-      const open = tt > 16 && tt < 37 ? Math.min(1, (tt - 16) / 2, (37 - tt) / 2) : 0;
+      const open = doorOpenFraction(tt);
+      setLeafOpen(tr.carDoors, open); // car leaves on the same frame and profile as the platform doors
       tr.leaves.forEach((lf, i) => {
         const ls = lf.s + lf.dir * open * 1.1;
         const p = tr.at(ls, 0.17);
@@ -1625,9 +1924,9 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         tmpP.set(p.x, tr.z + 0.62, -p.y);
         tmpQ.setFromEuler(tmpE.set(0, Math.atan2(tg.y, tg.x), 0));
         tmpM.compose(tmpP, tmpQ, tmpS);
-        tr.leafMesh.setMatrixAt(i, tmpM);
+        for (const leaf of tr.leafMeshes) leaf.setMatrixAt(i, tmpM);
       });
-      tr.leafMesh.instanceMatrix.needsUpdate = true;
+      for (const leaf of tr.leafMeshes) leaf.instanceMatrix.needsUpdate = true;
     }
     for (const { cars, meshes } of trainBatches) {
       for (const mesh of meshes) {
@@ -1743,7 +2042,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // The street layer and its walls ask for the same polygon derivations; compute each once (see surface-layout.ts).
   const seed = opts.useBakedSurface === false ? null : surfaceSeed(bakedSurface, surfaceJson as SurfaceData, layout, bundle, plan);
   const { surface, surfaceBarriers } = withSurfaceMemo(() => ({
-    surface: buildSurface(surfaceJson as SurfaceData, layout, { ...opts, bundle }),
+    surface: buildSurface(surfaceJson as SurfaceData, layout, { ...opts, bundle, exitLook: opts.exitLook ?? opts.previewLook?.opening }),
     surfaceBarriers: surfaceWalls(layout, bundle, surfaceJson as SurfaceData, opts.previewNext),
   }), seed);
   surface.root.userData.bakedSurface = seed !== null; // observable by tests: was the baked table used?
@@ -1755,7 +2054,10 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   for (const lv of layout.levels.filter((l) => Math.abs(l.z) < 0.1)) for (const child of levelGroups.get(lv.floorId)?.children ?? []) if (child instanceof THREE.Mesh && (child.name === "walkable" || child.material === mat.ceiling)) child.visible = false; // cut street ground and original canopies replace generic top-level caps
   track(surface);
   disposeRetiredGeometries(root, disposables);
+  if (opts.previewLook) levelGroups.get("toei-nwd-m1")!.add(track(opts.previewLook.b1Wayfinding()).root);
 
+  let shaftRequested = false;
+  let disposed = false;
   const built: BuiltStation = {
     root,
     layout,
@@ -1764,14 +2066,49 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     escalators,
     signs,
     identityBoards,
+    mountWayfindingSigns,
     levelGroups,
     update(dt, t) { update(dt, t); surface.update(dt, t); },
     ...(prepareSteps ? { beforeRender: prepareSteps, afterRender: restoreLevels } : {}),
-    setViewer(position) { surface.setViewer(position); kitSwap?.lod?.update(position); },
+    ...(loadShaft ? {
+      approach(position: THREE.Vector3) {
+        // Give the download a head start before the existing 24 m visibility range.
+        if (shaftRequested || !escalatorLooks.some(({ bounds }) => bounds.distanceToPoint(position) < 36)) return;
+        shaftRequested = true;
+        void loadShaft().then((shaft) => {
+          if (disposed) { shaft.dispose(); return; }
+          track(shaft);
+          const skirts = new Set<THREE.MeshStandardMaterial>();
+          shaft.root.traverse((object) => {
+            if (!(object instanceof THREE.Mesh)) return;
+            for (const material of [object.material].flat()) {
+              if (material.name === "gteki_escalator_skirt") skirts.add(material);
+            }
+          });
+          for (const skirt of skirts) interior!.shadeShaft(skirt, "skirt");
+          for (const { model } of escalatorLooks) {
+            const clone = shaft.root.clone();
+            model.name = clone.name;
+            model.userData = clone.userData;
+            model.add(...clone.children.slice());
+          }
+        });
+      },
+    } : {}),
+    setViewer(position) {
+      surface.setViewer(position);
+      kitSwap?.lod?.update(position);
+      if (escalatorLooks.length) {
+        viewerPoint.set(position.x, position.z, -position.y);
+        for (const { model, bounds } of escalatorLooks) model.visible = bounds.distanceToPoint(viewerPoint) < 24;
+      }
+    },
     trainStatus,
     trainAudio,
+    ...(interior ? { interior } : {}),
     ...(kitSwap ? { kitSwap } : {}),
     dispose() {
+      disposed = true;
       for (const d of disposables) d.dispose();
       root.traverse((o) => {
         if (o instanceof THREE.InstancedMesh) o.dispose(); // frees instance buffers
@@ -1785,6 +2122,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // for callers that want it (the lane app, tests); the shared explorer's scene drops `built`.
   layout = undefined as never;
   protection = undefined as never;
+  roomFill = undefined as never;
   markScene("build-geometry");
   return built;
 }
@@ -2058,26 +2396,41 @@ function buildUndergroundLighting(
   root: THREE.Group,
   track: <T extends { dispose(): void }>(x: T) => T,
   extraRoofs: Soffit[] = [],
+  emitters?: UndergroundEmitter[],
+  postFxPreview = false,
 ) {
   type Fixture = { a: XYZ; b: XYZ; ground: XYZ; upright: boolean; edgeId: string; sample: number; roof: Omit<Soffit, "kind"> };
   const batches = new Map<string, Fixture[]>();
   const nodes = new Map(bundle.nodes.map((n) => [n.id, n]));
+  const bounded = <T extends Omit<Soffit, "kind">>(roof: T) => {
+    const min = { x: Infinity, y: Infinity }, max = { x: -Infinity, y: -Infinity };
+    for (const { x, y } of roof.rings[0] ?? []) {
+      min.x = Math.min(min.x, x); min.y = Math.min(min.y, y);
+      max.x = Math.max(max.x, x); max.y = Math.max(max.y, y);
+    }
+    return { roof, min, max };
+  };
   const roofs = [...layout.levels.flatMap((lv) => lv.ceilings.map((s) => ({ ...s, floorId: lv.floorId }))),
-    ...layout.soffits.filter((s) => !/^shaft-(roof|invert|collar):/.test(s.spaceId)), ...layout.shaftFinishes, ...extraRoofs];
+    ...layout.soffits.filter((s) => !/^shaft-(roof|invert|collar):/.test(s.spaceId)), ...layout.shaftFinishes, ...extraRoofs].map(bounded);
   const shafts = stairShaftGroups(layout.runs);
+  const sharedRoofs = (layout.shaftCeilingPreview?.roofs ?? []).map((roof) => ({
+    ...bounded(roof),
+    edges: new Set(shafts[Number(roof.spaceId.split(":")[1])]?.map((run) => run.edgeId)),
+  }));
   const runEdges = new Set(layout.runs.map((r) => r.edgeId));
   const ceilingAt = (p: XYZ, edgeId?: string, floorId?: string): { z: number; floorId: string; roof: Omit<Soffit, "kind">; shared?: Soffit } | null => {
     let best: { z: number; floorId: string; roof: Omit<Soffit, "kind">; shared?: Soffit } | null = null;
-    for (const s of layout.shaftCeilingPreview?.roofs ?? []) {
-      const ownsShaft = shafts[Number(s.spaceId.split(":")[1])]?.some((r) => r.edgeId === edgeId);
-      if (!ownsShaft && (runEdges.has(edgeId!) || s.floorId !== floorId)) continue;
+    for (const { roof: s, min, max, edges } of sharedRoofs) {
+      if (p.x < min.x || p.x > max.x || p.y < min.y || p.y > max.y) continue;
+      if (!edges.has(edgeId!) && (runEdges.has(edgeId!) || s.floorId !== floorId)) continue;
       const z = soffitHeight(s, p);
       if (z < p.z + 2.5 || z > p.z + 5.2 || (best && best.z <= z) || !pointInRings(p, s.rings)) continue;
       best = { z, floorId: s.floorId, roof: s, shared: s };
     }
     if (best) return best;
     // Shared landing soffits can span floor labels; geometry and physical clearance own them.
-    for (const s of roofs) {
+    for (const { roof: s, min, max } of roofs) {
+      if (p.x < min.x || p.x > max.x || p.y < min.y || p.y > max.y) continue;
       const z = soffitHeight(s, p);
       if (z < p.z + 2.5 || z > p.z + 5.2 || (best && best.z <= z) || !pointInRings(p, s.rings)) continue;
       best = { z, floorId: s.floorId, roof: s };
@@ -2085,7 +2438,7 @@ function buildUndergroundLighting(
     return best;
   };
   const seen = new Set<string>();
-  const placed: { a: XYZ; b: XYZ }[] = [];
+  const placed: { a: XYZ; b: XYZ; corners: XY[]; minX: number; maxX: number; minY: number; maxY: number }[] = [];
   for (const e of bundle.edges) {
     if (e.mode === "elevator") continue;
     const a = nodes.get(e.from)!, b = nodes.get(e.to)!;
@@ -2140,19 +2493,22 @@ function buildUndergroundLighting(
           y: cy + along * dy * 0.52 + side * ux * 0.15,
         })));
       };
-      const overlaps = (other: { a: XYZ; b: XYZ }) => {
-        if (Math.abs((candidate.a.z + candidate.b.z - other.a.z - other.b.z) / 2) >= 0.5) return false;
-        const ca = corners(candidate), cb = corners(other);
+      const ca = corners(candidate);
+      const minX = Math.min(...ca.map(p => p.x)), maxX = Math.max(...ca.map(p => p.x));
+      const minY = Math.min(...ca.map(p => p.y)), maxY = Math.max(...ca.map(p => p.y));
+      const overlaps = (other: (typeof placed)[number]) => {
+        if (maxX < other.minX || minX > other.maxX || maxY < other.minY || minY > other.maxY
+          || Math.abs((candidate.a.z + candidate.b.z - other.a.z - other.b.z) / 2) >= 0.5) return false;
         return [candidate, other].every((f) => {
           const dx = f.b.x - f.a.x, dy = f.b.y - f.a.y;
           return [[dx, dy], [-dy, dx]].every(([x, y]) => {
-            const pa = ca.map((p) => p.x * x! + p.y * y!), pb = cb.map((p) => p.x * x! + p.y * y!);
+            const pa = ca.map((p) => p.x * x! + p.y * y!), pb = other.corners.map((p) => p.x * x! + p.y * y!);
             return Math.max(...pa) > Math.min(...pb) && Math.max(...pb) > Math.min(...pa);
           });
         });
       };
       if (placed.some(overlaps)) continue;
-      placed.push(candidate);
+      placed.push({ ...candidate, corners: ca, minX, maxX, minY, maxY });
       const fixtures = batches.get(rm.floorId) ?? [];
       fixtures.push({ ...candidate, ground: m, upright, edgeId: e.id, sample: i, roof: rm.roof });
       batches.set(rm.floorId, fixtures);
@@ -2160,13 +2516,16 @@ function buildUndergroundLighting(
   }
   const fixtures = [...batches].flatMap(([floorId, entries]) => {
     const lv = layout.levels.find((l) => l.floorId === floorId)!;
-    const color = new THREE.Color(lv.label === "B1" || lv.label === "B5" ? "#fff0d3" : "#e7f4ff").multiplyScalar(1.05);
+    const color = new THREE.Color(emitters
+      ? (lv.label === "B6" ? "#f6f4ee" : "#f8f0e2")
+      : lv.label === "B1" || lv.label === "B5" ? "#fff0d3" : "#e7f4ff").multiplyScalar(emitters ? .99 : 1.05);
     return entries.map((entry) => ({ ...entry, color }));
   });
+  if (emitters) for (const { a, b, ground } of fixtures) emitters.push({ a, b, ground, strength: 1 });
   if (fixtures.length) {
     const strip = new THREE.BoxGeometry(0.16, 0.035, 1);
     const casing = new THREE.BoxGeometry(0.25, 0.045, 1.04).translate(0, 0.035, 0);
-    for (const [geo, color] of [[strip, new THREE.Color("#ffffff")], [casing, new THREE.Color("#454b48")]] as const) {
+    for (const [geo, color] of [[strip, new THREE.Color("#ffffff")], [casing, new THREE.Color(emitters ? "#81837e" : "#454b48")]] as const) {
       const colors = new Float32Array(geo.attributes.position!.count * 3);
       for (let i = 0; i < colors.length; i += 3) { colors[i] = color.r; colors[i + 1] = color.g; colors[i + 2] = color.b; }
       geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -2177,6 +2536,8 @@ function buildUndergroundLighting(
     strip.dispose();
     casing.dispose();
     const material = track(new THREE.MeshBasicMaterial({ color: "#ffffff", vertexColors: true }));
+    // The painted casing shares the diffuser's draw. Its vertex colour stays below the emitter cutoff.
+    if (postFxPreview) markPostFxEmitter(material, "step(0.35, luminance(diffuseColor.rgb))");
     const strips = new THREE.InstancedMesh(box, material, fixtures.length);
     strips.name = "linear-light:underground";
     strips.userData.floorPools = fixtures.map((f) => f.ground);
@@ -2245,12 +2606,13 @@ function buildUndergroundLighting(
   // An anchor with no ceiling over it gets no light, so it does not take one of the 8.
   for (const [p, roof] of anchors.flatMap((p) => { const roof = ceilingAt(p, undefined, layout.levels.reduce((a, b) => Math.abs(a.z - p.z) < Math.abs(b.z - p.z) ? a : b).floorId); return roof ? [[p, roof] as const] : []; }).slice(0, 8)) {
     const lv = layout.levels.find((l) => l.floorId === roof.floorId)!;
-    const light = new THREE.PointLight(lv.label === "B1" || lv.label === "B5" ? "#fff0dc" : "#e0efff", 3.5, 12, 2);
+    const light = new THREE.PointLight(emitters ? "#fff5e6" : lv.label === "B1" || lv.label === "B5" ? "#fff0dc" : "#e0efff", emitters ? 3.0 : 3.5, 12, 2);
     light.position.copy(v3({ ...p, z: roof.z - 0.22 }));
     light.castShadow = false;
     groups.get(lv.floorId)!.add(light);
     track(light);
   }
+  return fixtures;
 }
 
 /** Escalators on the guided walk (the Golden Slice m1–m3 bank): their bank gets its level's head fill light. */
@@ -2268,7 +2630,7 @@ function raySeg(o: XY, d: XY, a: XY, b: XY): number | null {
 }
 
 // ---------------------------------------------------------------- signs
-function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, root: THREE.Group, track: <T extends { dispose(): void }>(x: T) => T, quality: BuildOptions["quality"]): Pick<BuiltStation, "signs" | "identityBoards"> {
+function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, root: THREE.Group, track: <T extends { dispose(): void }>(x: T) => T, quality: BuildOptions["quality"], postFxPreview: boolean): Pick<BuiltStation, "signs" | "identityBoards" | "mountWayfindingSigns"> {
   const router = createRouter(bundle);
   const nodeById = new Map(bundle.nodes.map((n) => [n.id, n]));
   const adj = new Map<string, string[]>();
@@ -2283,8 +2645,9 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
 
   const out: THREE.Object3D[] = [];
   const caseGeos: THREE.BufferGeometry[] = [], rodGeos: THREE.BufferGeometry[] = [];
+  const mounts: { center: XYZ; axis: XY; rodOffset: number; caseTop: number; ceilingZ: number; upperFloorZ: number }[] = [];
   const placed: XYZ[] = [];
-  type FaceDraft = { floorId: string; center: XYZ; facing: XY; lines: Parameters<typeof signTexture>[0]; group: THREE.Group };
+  type FaceDraft = { floorId: string; center: XYZ; facing: XY; width: number; lines: Parameters<typeof signTexture>[0]; group: THREE.Group };
   const faceDrafts: FaceDraft[] = [];
   const candidates = bundle.nodes.filter((n) => (adj.get(n.id)?.length ?? 0) >= 3 && n.inOut === "inside" && n.kind !== "elevator");
   // prefer nodes with more connections
@@ -2342,21 +2705,34 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
       });
     const group = new THREE.Group();
     group.name = `sign:${n.id}`;
-    const center = { x: n.position.x, y: n.position.y, z: lv.ceilingZ - 0.55 };
+    // #1876: hang this board in front of the B3 shaft header. Turn and size it to
+    // fit the opening while keeping the board clear of the escalator flight.
+    const shaftApproach = n.id === "n:453ea111f1524cef8f3ac139bbf2e26b";
+    const center = shaftApproach ? { x: -48.13, y: 165.26, z: -21.15 } : { x: n.position.x, y: n.position.y, z: lv.ceilingZ - 0.55 };
+    const mountAngle = Math.atan2(axis.y, axis.x) - (shaftApproach ? Math.PI / 12 : 0);
+    const mountAxis = shaftApproach ? { x: Math.cos(mountAngle), y: Math.sin(mountAngle) } : axis;
+    const scale = shaftApproach ? 0.95 : 1;
+    const width = 1.9 * scale;
     group.position.set(center.x, center.z, -center.y);
-    for (const facing of [axis, { x: -axis.x, y: -axis.y }]) {
-      faceDrafts.push({ floorId: lv.floorId, center: { x: center.x + facing.x * 0.04, y: center.y + facing.y * 0.04, z: center.z }, facing, lines: makeFace({ x: -facing.x, y: -facing.y }), group });
+    for (const side of [1, -1]) {
+      const facing = { x: side * mountAxis.x, y: side * mountAxis.y };
+      faceDrafts.push({ floorId: lv.floorId, center: { x: center.x + facing.x * 0.04, y: center.y + facing.y * 0.04, z: center.z }, facing, width, lines: makeFace({ x: -side * axis.x, y: -side * axis.y }), group });
     }
-    const box = new THREE.BoxGeometry(1.96, (1.9 / 8) * valid.length + 0.06, 0.07);
-    box.rotateY(Math.atan2(axis.y, axis.x) + Math.PI / 2).translate(center.x, center.z, -center.y);
+    const halfHeight = (width / 8) * valid.length / 2;
+    const caseHeight = halfHeight * 2 + 0.06 * scale;
+    const box = new THREE.BoxGeometry(1.96 * scale, caseHeight, 0.07);
+    box.rotateY(mountAngle + Math.PI / 2).translate(center.x, center.z, -center.y);
     caseGeos.push(box);
-    for (const s of [-0.7, 0.7]) {
+    const upperFloorZ = layout.levels[layout.levels.indexOf(lv) - 1]?.z ?? Infinity;
+    const rodOffset = 0.7 * scale;
+    mounts.push({ center, axis: mountAxis, rodOffset, caseTop: center.z + caseHeight / 2, ceilingZ: lv.ceilingZ, upperFloorZ });
+    for (const s of [-rodOffset, rodOffset]) {
       const rod = new THREE.CylinderGeometry(0.012, 0.012, 0.55, 6);
-      const off = { x: -axis.y * s, y: axis.x * s };
+      const off = { x: -mountAxis.y * s, y: mountAxis.x * s };
       rod.translate(center.x + off.x, center.z + 0.45, -(center.y + off.y));
       rodGeos.push(rod);
     }
-    group.userData = { gteki_role: "sign", faces: [], signHalfWidthX: -axis.y * 0.95, signHalfWidthZ: -axis.x * 0.95, signHalfHeight: (1.9 / 8) * valid.length / 2, nodeId: n.id, generated: "GTEki wayfinding from verified graph (not operator signage)" };
+    group.userData = { gteki_role: "sign", faces: [], signHalfWidthX: -mountAxis.y * width / 2, signHalfWidthZ: -mountAxis.x * width / 2, signHalfHeight: halfHeight, nodeId: n.id, generated: "GTEki wayfinding from verified graph (not operator signage)" };
     root.add(group);
     out.push(group);
     placed.push({ x: n.position.x, y: n.position.y, z });
@@ -2413,7 +2789,7 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
 
         const rect = { u0: x / pageW, u1: (x + sw) / pageW, v0: 1 - (y + sh) / pageH, v1: 1 - y / pageH };
         rects.push(rect);
-        const geometry = new THREE.PlaneGeometry(1.9, 1.9 / source.aspect);
+        const geometry = new THREE.PlaneGeometry(face.width, face.width / source.aspect);
         const uv = geometry.getAttribute("uv");
         for (let i = 0; i < uv.count; i++) {
           const u = uv.getX(i), v = uv.getY(i);
@@ -2436,6 +2812,9 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 8;
       const material = track(new THREE.MeshStandardMaterial({ map: texture, emissiveMap: texture, emissive: "#ffffff", emissiveIntensity: 0.2, roughness: 0.5 }));
+      if (postFxPreview) {
+        markPostFxEmitter(material, "clamp(2.5 * luminance(totalEmissiveRadiance), 0.0, 0.5)");
+      }
       pages.push({ texture, material, rects });
     }
     atlasPages.set(floorId, pages);
@@ -2451,11 +2830,50 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
     root.add(mesh);
   }
   const identityBoards = buildIdentityBoards(bundle, layout, world, root, track, quality);
-  for (const [geos, color, metalness] of [[caseGeos, "#2b2d30", 0.4], [rodGeos, "#888888", 0.8]] as const) {
-    const geo = merged(geos);
-    if (geo) { const m = new THREE.Mesh(track(geo), track(new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness }))); if (geos === caseGeos) m.name = "sign-cases"; root.add(m); }
+  const cases = merged(caseGeos);
+  if (cases) {
+    const mesh = new THREE.Mesh(track(cases), track(new THREE.MeshStandardMaterial({ color: "#2b2d30", roughness: 0.4, metalness: 0.4 })));
+    mesh.name = "sign-cases";
+    root.add(mesh);
   }
+  const rodMaterial = track(new THREE.MeshStandardMaterial({ color: "#888888", roughness: 0.4, metalness: 0.8 }));
+  const rods = merged(rodGeos);
+  if (rods) root.add(new THREE.Mesh(track(rods), rodMaterial));
+
+  const mountWayfindingSigns = () => {
+    const batch = root.children.find((o) => o instanceof THREE.Mesh && o.material === rodMaterial);
+    if (!batch) return;
+    const supports: THREE.Mesh[] = [];
+    root.updateMatrixWorld(true);
+    root.traverseVisible((o) => {
+      if (o instanceof THREE.Mesh && !Array.isArray(o.material) && o.material.visible &&
+          ["mat.ceiling", "mat.escTruss", "mat.stair"].includes(o.material.name)) supports.push(o);
+    });
+    const ray = new THREE.Raycaster();
+    ray.ray.direction.set(0, 1, 0);
+    const ceilingAt = (bottom: THREE.Vector3, upperFloorZ: number) => {
+      ray.ray.origin.copy(bottom);
+      ray.far = upperFloorZ - bottom.y;
+      return ray.intersectObjects(supports, false).find((hit) => hit.face!.normal.y < 0)?.point.y;
+    };
+    const geometry: THREE.BufferGeometry[] = [];
+    for (const { center, axis, rodOffset, caseTop, ceilingZ, upperFloorZ } of mounts) {
+      for (const side of [-rodOffset, rodOffset]) {
+        const bottom = v3({ x: center.x - axis.y * side, y: center.y + axis.x * side, z: caseTop });
+        let top = ceilingAt(bottom, upperFloorZ);
+        if (top === undefined) {
+          // Move inward at an opening before falling back to the level's authored ceiling datum.
+          bottom.x += axis.y * side / 2;
+          bottom.z += axis.x * side / 2;
+          top = ceilingAt(bottom, upperFloorZ) ?? ceilingZ;
+        }
+        geometry.push(cylAlong(bottom, bottom.clone().setY(top), 0.012, 6));
+      }
+    }
+    batch.removeFromParent();
+    root.add(new THREE.Mesh(track(merged(geometry)!), rodMaterial));
+  };
   // keep centroid helper referenced for tree-shaking clarity
   void centroid;
-  return { signs: out, identityBoards };
+  return { signs: out, identityBoards, mountWayfindingSigns };
 }
