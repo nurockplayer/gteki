@@ -137,6 +137,19 @@ it('reads a plan without a directory and then suggests nothing', async () => {
   expect(report.lines.map(({ text, status, matches }: Line) => [text, status, matches])).toEqual([['喫茶コトリ', 'text', []], ['EXIT', 'text', []]]);
 });
 
+it('writes the same bytes for the same reading, in whatever order the engine names its fields', async () => {
+  // Swift encodes an object in another order in every process.
+  const first = { name: 'Fixture engine', revision: 7, os: 'Version 1', languages: ['ja-JP', 'en-US'] };
+  const second = { languages: ['ja-JP', 'en-US'], name: 'Fixture engine', os: 'Version 1', revision: 7 };
+  const path = await save(), bytes: string[] = [];
+  for (const engine of [first, second]) {
+    const { output } = await floorOcr(path, async () => ({ engine, regions: (await says('喫茶コトリ', '出口')({ width: 1, height: 1, data: BLANK }, [])).regions }));
+    expect((await read(output)).engine).toEqual(first);
+    bytes.push(await readFile(join(output, 'ocr-report.json'), 'utf8'));
+  }
+  expect(bytes[1]).toBe(bytes[0]);
+});
+
 it('keeps every repeated label apart, from the top, and leaves out blank lines', async () => {
   const at = (x: number, y: number): Seen => ({ text: '出口', confidence: 1, box: [x, y, 0.1, 0.05] });
   const found = await lines(async () => ({ engine: ENGINE, regions: [[at(0.5, 0.2), at(0.7, 0.8), at(0.1, 0.8), at(0.5, 0.2)]] }));
