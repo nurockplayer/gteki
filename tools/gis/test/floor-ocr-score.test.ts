@@ -28,10 +28,10 @@ const PLAN = sheet(250), OTHER_PLAN = sheet(240);
 
 const SCOPE = { station: '架空駅', store: '架空百貨店', buildingId: null as string | null, floor_label: 'B1' };
 const shop = (name_ja: string, latin_names: string[] = [], scope = {}) => ({ ...SCOPE, ...scope, name_ja, latin_names, categories: [], sources: [] });
-// Records 0 and 5 belong to another floor and another building. 2 and 3 share a Latin name.
+// Records 0 and 5 belong to another floor and another building. 2 and 3 share a Latin name, and all but 4 share Arcade.
 const RECORDS = [
-  shop('喫茶コトリ', [], { floor_label: 'B2' }), shop('喫茶コトリ', ['Kotori']), shop('パン工房', ['Bakery']),
-  shop('麦の音', ['BAKERY']), shop('花屋リリー', ['Lily']), shop('薬のハル', ['Haru'], { buildingId: 'bldg-2' }),
+  shop('喫茶コトリ', ['Arcade'], { floor_label: 'B2' }), shop('喫茶コトリ', ['Kotori', 'Arcade']), shop('パン工房', ['Bakery', 'ARCADE']),
+  shop('麦の音', ['BAKERY', 'Ａｒｃａｄｅ']), shop('花屋リリー', ['Lily']), shop('薬のハル', ['Haru', 'Arcade'], { buildingId: 'bldg-2' }),
 ];
 const LISTING = JSON.stringify({ navigation_use: 'NOT_FOR_ROUTING', notice: 'Synthetic listing', stores: [], records: RECORDS });
 const ENGINE = { revision: 7, name: 'Fixture engine', languages: ['ja-JP', 'en-US'], os: 'Fixture OS 1' };
@@ -59,9 +59,9 @@ interface Case {
   truth?: (truth: Json) => unknown; report?: (report: Json) => unknown;
 }
 
-/** Writes a manifest, the report that the real floor-ocr makes of these prints, and a truth for the same manifest. */
-async function save({ labels = [], prints = [], area = [0, 0, WIDTH, HEIGHT], listed = true, truth: editTruth = () => {}, report: editReport = () => {} }: Case) {
-  const paths = ['ocr.json', 'truth.json', 'report.json'].map(name => join(temp, name)) as [string, string, string];
+/** Writes a manifest, the report that the real floor-ocr makes of these prints, and a truth for the same manifest, beside the plan and the listing. */
+async function save({ labels = [], prints = [], area = [0, 0, WIDTH, HEIGHT], listed = true, truth: editTruth = () => {}, report: editReport = () => {} }: Case, folder = temp) {
+  const paths = ['ocr.json', 'truth.json', 'report.json'].map(name => join(folder, name)) as [string, string, string];
   const plan = { sha256: digest(PLAN), width: WIDTH, height: HEIGHT, source: 'Synthetic drawing', credit: 'Fixture Metro', license: 'Own work', usage: 'geometry' };
   const directory = { sha256: digest(LISTING), ...SCOPE };
   const manifest = JSON.stringify({ floorId: 'fixture-metro:B1', plan: { file: 'floor.png', ...plan }, ...(listed ? { directory: { file: 'directory.json', ...directory } } : {}) });
@@ -279,6 +279,8 @@ it('credits a shop only for a single suggestion of the single right record', asy
 });
 
 const line = (edit: (line: Json) => unknown) => (file: Json) => edit(file.lines[0]);
+/** A line with three candidates, listed from the last to the first and then changed. */
+const turned = (edit: (line: Json) => unknown): Case => ({ labels: [['Arcade', A, [1, 2, 3]]], prints: [['Arcade', A]], report: line(l => { l.matches.reverse(); edit(l); }) });
 it.each(Object.entries<[input: Case, reason: RegExp]>({
   'a draft': [{ truth: t => { t.status = 'draft'; } }, /truth\.json\.status.*final/],
   'a truth made with the readings in sight': [{ truth: t => { t.attested.blind = false; } }, /attested\.blind/],
@@ -319,6 +321,23 @@ it.each(Object.entries<[input: Case, reason: RegExp]>({
   'a match with another name': [{ report: line(l => { l.matches[0].name_ja = '花屋リリー'; }) }, /lines\[0\]\.matches/],
   'a match for another text': [{ report: line(l => { l.text = '出口'; }) }, /lines\[0\]\.matches/],
   'a match that was left out': [{ report: line(l => { l.matches = []; l.status = 'text'; }) }, /lines\[0\]\.matches/],
+  'candidates with one left out': [turned(l => l.matches.pop()), /lines\[0\]\.matches/],
+  'candidates with one more': [turned(l => l.matches.push({ recordIndex: 4, name_ja: '花屋リリー', matchedName: 'Lily' })), /lines\[0\]\.matches/],
+  'candidates with one listed again': [turned(l => l.matches.push(l.matches[0])), /lines\[0\]\.matches/],
+  'candidates with one in the place of another': [turned(l => { l.matches[1] = l.matches[0]; }), /lines\[0\]\.matches/],
+  'candidates with a null': [turned(l => { l.matches[1] = null; }), /lines\[0\]\.matches/],
+  'candidates with a bare record number': [turned(l => { l.matches[1] = 2; }), /lines\[0\]\.matches/],
+  'no list of candidates': [turned(l => { l.matches = null; }), /lines\[0\]\.matches/],
+  'candidates in an object': [turned(l => { l.matches = { ...l.matches, length: 3 }; }), /lines\[0\]\.matches/],
+  'a candidate with an unknown field': [turned(l => { l.matches[1].score = 1; }), /lines\[0\]\.matches/],
+  'a candidate without its matched name': [turned(l => { delete l.matches[1].matchedName; }), /lines\[0\]\.matches/],
+  'a candidate with another name': [turned(l => { l.matches[1].name_ja = '花屋リリー'; }), /lines\[0\]\.matches/],
+  'a candidate with the matched name in other letters': [turned(l => { l.matches[1].matchedName = 'Arcade'; }), /lines\[0\]\.matches/],
+  'a candidate with another record number': [turned(l => { l.matches[1].recordIndex = 4; }), /lines\[0\]\.matches/],
+  'a candidate of another floor': [turned(l => { l.matches[2].recordIndex = 0; }), /lines\[0\]\.matches/],
+  'a candidate of another building': [turned(l => { l.matches[1] = { recordIndex: 5, name_ja: '薬のハル', matchedName: 'Arcade' }; }), /lines\[0\]\.matches/],
+  'candidates with the status of a single suggestion': [turned(l => { l.status = 'suggested'; }), /lines\[0\]\.status/],
+  'candidates in a report of another manifest': [{ ...turned(() => {}), report: r => { r.lines[0].matches.reverse(); r.manifestSha256 = digest('other'); } }, /ocr-report\.json\.manifestSha256/],
 }))('refuses %s and writes no score', async (_, [input, reason]) => {
   const paths = await save({ ...BASIC, ...input }), before = await outputs();
   await expect(floorOcrScore(...paths)).rejects.toThrow(reason);
@@ -377,3 +396,28 @@ it('refuses a draft and a damaged file through the real command', async () => {
   expect(JSON.parse(damaged.stderr).error).toBe('truth.json is not valid JSON');
   expect(await outputs()).toEqual(before);
 }, 60_000);
+
+// Has its own files and comes last, as it goes on writing files and scores if it runs out of time.
+it('gives the same score for the candidates of a line in any order, and changes neither report', async () => {
+  const folder = await mkdtemp(join(temp, 'orders-'));
+  await writeFile(join(folder, 'floor.png'), PLAN);
+  await writeFile(join(folder, 'directory.json'), LISTING);
+  const paths = await save({ labels: [['Arcade', A, [1, 2, 3]], ['Arcade', B, [3]], ['Lily', C, [4]]], prints: [['Arcade', A], ['Arcade', B], ['Arcade', C], ['Arcade', D]] }, folder);
+  const report = JSON.parse(await readFile(paths[2], 'utf8'));
+  expect(report.lines[0]).toMatchObject({ status: 'ambiguous', matches: [{ recordIndex: 1 }, { recordIndex: 2 }, { recordIndex: 3 }] });
+  const results = [];
+  for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+    const bytes = JSON.stringify({ ...report, lines: report.lines.map((l: Json) => ({ ...l, matches: order.map(i => l.matches[i]) })) });
+    await writeFile(paths[2], bytes);
+    const { output, ...counts } = await floorOcrScore(...paths);
+    expect(await readFile(paths[2], 'utf8')).toBe(bytes);
+    const { inputs: { reportSha256, ...inputs }, ...scored } = JSON.parse(await readFile(join(output, 'score.json'), 'utf8'));
+    expect(reportSha256).toBe(digest(bytes));
+    results.push({ reportSha256, same: { counts, inputs, scored, page: (await readFile(join(output, 'score.html'), 'utf8')).replaceAll(reportSha256, '') } });
+  }
+  expect(new Set(results.map(({ reportSha256 }) => reportSha256)).size).toBe(6);
+  for (const { same } of results) expect(same).toEqual(results[0].same);
+  const { shops, pairs, extra } = results[0].same.scored;
+  expect(shops.candidateSets).toEqual({ total: 4, same: 1, partial: 1, wrong: 2 });
+  expect([...pairs, ...extra].map(({ reading }: Json) => reading.records)).toEqual(Array(4).fill([1, 2, 3]));
+});

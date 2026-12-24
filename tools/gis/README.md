@@ -629,7 +629,7 @@ Every rate comes with its `count` and `of`. `rate` is `null` where `of` is 0. On
 for letter. Everything else ignores width, case and spaces, as `floor-ocr` does for names. There is no total score.
 
 - Compare two engines or settings only with the same `ocr.json` and `truth.json`. Another report must have the
-  format of `ocr-report.json` and list every record that a line names.
+  format of `ocr-report.json` and list every record that a line names, in any order.
 - One plan says little about others with another style, size or print. A few lines give unstable rates, so read the
   counts too.
 - Every printed row is scored alone. A shop name on two rows is never joined, so it can get no right suggestion
