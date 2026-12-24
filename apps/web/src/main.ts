@@ -1,6 +1,9 @@
 import "./styles.css";
 import { initialLang, strings } from "./i18n.ts";
 import { App } from "./ui/app.ts";
+import { watchStaleBuild } from "./ui/staleBuild.ts";
+
+watchStaleBuild();
 
 const root = document.getElementById("app")!;
 new App(root).start().catch((err) => {

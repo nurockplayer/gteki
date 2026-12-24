@@ -336,6 +336,10 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .toast { position: absolute; z-index: 9; left: 50%; top: calc(70px + env(safe-area-inset-top)); transform: translateX(-50%) translateY(-8px); padding: 8px 14px; border-radius: 10px; background: var(--glass-strong); opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; font-size: 13px; }
 .app:has(.hud-line) .toast { top: auto; bottom: var(--hud-clear, 0px); }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+/* A popover, so it also shows above an open dialog; same band as the toast it replaces. */
+.stale-build { position: fixed; inset: calc(70px + env(safe-area-inset-top)) 0 auto; margin: 0 auto; width: max-content; max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--glass-strong); color: var(--text); box-shadow: var(--shadow); font-size: 14px; text-wrap: balance; }
+.stale-build button { min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; cursor: pointer; }
+.stale-build .stale-build-reload { flex: none; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .coverage { max-width: min(560px, calc(100vw - 32px)); max-height: 80vh; border-radius: var(--radius); border: 1px solid var(--line); background: var(--glass-strong); color: var(--text); padding: 18px 20px; }
 .coverage::backdrop { background: rgba(0, 0, 0, 0.5); }
 .coverage .close { position: absolute; right: 10px; top: 10px; }
