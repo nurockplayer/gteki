@@ -42,7 +42,7 @@ metadata:
 | End-to-end playbooks (prop, character, Roblox, product shot) | `blender-workflow-recipes` |
 
 ## Execute
-**This repository contains reference Markdown only. None of the upstream helper scripts or companion skills named below are installed. Do not run or import them; use the repository's Blender project wrapper and its available checks.**
+**This repository contains reference Markdown only. None of the upstream helper scripts, companion skills or `references/` files named below are installed, except the files listed in `.claude/skills/blender-SOURCE.md`. Do not run or import them; use the repository's Blender project wrapper and its available checks.**
 
 **Live (upstream example only; unavailable in this repository)**: work in small steps and print only what you need. The upstream skill script import example is:
 ```python

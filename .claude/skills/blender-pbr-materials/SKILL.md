@@ -39,7 +39,7 @@ The upstream `scripts/build_pbr_material.py` command below is a reference exampl
 - Power-of-two textures (512/1024/2048/4096). Use PNG/TGA for data maps, never JPEG for normals.
 
 ## Alpha
-`mat.surface_render_method = "DITHERED"` (cutout/alpha-clip, sorts correctly, good for foliage/hair cards) or `"BLENDED"` (true transparency, glass/UI). Connect `Alpha`. glTF exports CLIP/BLEND from the alpha setup. Prefer dithered/clip for games.
+`mat.surface_render_method = "DITHERED"` (cutout/alpha-clip, sorts correctly, good for foliage/hair cards) or `"BLENDED"` (true transparency, glass/UI). Connect `Alpha`. The render method does not decide the glTF alpha mode; the nodes into `Alpha` do. For a cutout (`MASK`), put a Math node set to Round between the texture and `Alpha` (cutoff 0.5), or build `1 - (alpha < cutoff)` with Math nodes. A texture wired straight into `Alpha` exports as `BLEND`. Prefer dithered/clip for games.
 
 ## Displacement
 Height map → `Displacement` node → Material Output `Displacement`. `mat.displacement_method`: `BUMP` (shading only, everywhere), `BOTH`/`DISPLACEMENT` (Cycles, needs dense or adaptively subdivided geometry: Subdivision modifier `use_adaptive_subdivision`). Scale is in meters; midlevel 0.5 for 8-bit, 0 for 32-bit EXR.

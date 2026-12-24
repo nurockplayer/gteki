@@ -66,7 +66,7 @@ Door 2.0–2.1 × 0.9 · ceiling 2.4–2.7 · table 0.75 · chair seat 0.45 · c
 - Import method per library: `LINK`, `APPEND`, `APPEND_REUSE` (default; reuses already-appended data).
 
 ## Hygiene rules
-- Purge orphans before shipping (`bpy.data.orphans_purge(do_recursive=True)`). Use fake users only on purpose.
+- Never purge the working file: `bpy.data.orphans_purge(do_recursive=True)` deletes every zero-user datablock, including a material that is only unassigned for the moment. If a delivery `.blend` must be small, save a copy, open the copy, list its zero-user datablocks, then purge there. GLB export needs no purge.
 - Image paths: relative (`file.make_paths_relative`), or pack for single-file delivery (`file.pack_all`).
 - Never ship multi-user mesh data that has an unapplied per-object scale. Instances are fine, but bake scale before export.
 - Hide helpers with `hide_render=True` **and** exclude them from export collections; viewport hiding alone isn't enough.

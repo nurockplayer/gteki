@@ -21,6 +21,10 @@ Commit `eb0afaf3` edited six skill files to mark omitted upstream helper
 scripts and companion skills as unavailable. This prevents agents from fetching,
 running, or importing those helpers. The Godot/web reference is unchanged.
 
+On 2026-12-24 JST the notices were extended to omitted `references/` files, the orphan
+purge was limited to a delivery copy, and the glTF cutout recipe was corrected from the
+Blender 5.2 manual.
+
 | Path relative to the skills directory | Local status | Upstream SHA-256 at the pin |
 | --- | --- | --- |
 | `blender-core/SKILL.md` | Edited | `85c6161bf7a8e648735bd04957caba76f5e9c7b8506b38afd8496cc795563789` |
