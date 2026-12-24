@@ -29,9 +29,13 @@ const TRIAL = "trial: not for judging";
 
 const slug = (text) => text.replace(/[^\w.-]+/g, "-");
 
-function unique(names, what) {
-  const twice = names.find((n, i) => names.indexOf(n) !== i);
-  if (twice) throw new Error(`two ${what} are called "${twice}"`);
+/** Names become files and folders, and macOS ignores case in those. */
+function checkNames(names, what) {
+  const files = names.map((n) => slug(n).toLowerCase());
+  names.forEach((name, i) => {
+    if (["", ".", ".."].includes(files[i])) throw new Error(`${what} "${name}": the name cannot be used for a file`);
+    if (files.indexOf(files[i]) !== i) throw new Error(`two ${what}s have the same file name: "${names[files.indexOf(files[i])]}" and "${name}"`);
+  });
 }
 
 /** Camera forward of a three.js quaternion. */
@@ -54,19 +58,20 @@ function linkPose(params) {
 export function parseList(list, golden) {
   const commits = (list.commits ?? []).map((c) => typeof c === "string" ? { ref: c, label: slug(c) } : { ref: c.ref, label: slug(c.label ?? c.ref) });
   if (commits.length < 2) throw new Error("the list needs two or more commits");
-  unique(commits.map((c) => c.label), "commits");
+  checkNames(commits.map((c) => c.label), "commit");
   const devices = (list.devices ?? ["desktop", "phone"]).map((name) => {
     if (!Object.hasOwn(DEVICES, name)) throw new Error(`unknown device "${name}"; known: ${Object.keys(DEVICES).join(", ")}`);
     return { name, ...DEVICES[name] };
   });
+  if (!devices.length) throw new Error("the list has no devices");
   if (!list.views?.length) throw new Error("the list has no views");
-  const views = list.views.map(({ name = "", golden: id, link }) => {
+  const views = list.views.map(({ name, golden: id, link }) => {
     const query = new URLSearchParams(STILL);
     if (link === undefined) {
       const camera = golden.cameras.find((c) => c.id === id);
-      if (!camera) throw new Error(`view "${name || id}": there is no golden camera "${id}" in tests/e2e/golden-cameras.json`);
+      if (!camera) throw new Error(`view "${name ?? id}": there is no golden camera "${id}" in tests/e2e/golden-cameras.json`);
       for (const [k, v] of Object.entries({ open: "search", station: camera.station, lang: "en" })) query.set(k, v);
-      return { name: name || id, query, camera };
+      return { name: name ?? id, query, camera };
     }
     if (!name) throw new Error(`a view with a link needs a name: ${link}`);
     const params = new URL(link).searchParams, pose = linkPose(params);
@@ -76,7 +81,7 @@ export function parseList(list, golden) {
     query.delete("pick"); // the selected shape would be outlined
     return { name, query, pose };
   });
-  unique(views.map((v) => slug(v.name)), "views");
+  checkNames(views.map((v) => v.name), "view");
   return { commits, devices, views };
 }
 
@@ -263,7 +268,7 @@ const freePort = () => new Promise((resolve, reject) => {
 
 async function captureCommit(plan, commit, out, trial, frames) {
   log("commit", commit.label, commit.sha);
-  tree = path.join(work, slug(commit.label));
+  tree = path.join(work, "tree"); // never from the list: removeTree deletes it
   git("worktree", "add", "--detach", tree, commit.sha);
   await run("pnpm", ["install", "--frozen-lockfile"], tree);
   await run("pnpm", ["build"], tree);

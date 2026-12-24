@@ -30,7 +30,7 @@ job-run --id x39-frames --artifact /private/tmp/gteki-2337/frames -- \
 }
 ```
 
-- **commits**: two or more. The label names the files and the columns of the sheet.
+- **commits**: two or more. The label names the files and the columns of the sheet. Labels, like view names, must differ in more than upper and lower case.
 - **views**: a golden camera from `tests/e2e/golden-cameras.json` of the checkout you start from, or a link with a name.
 - **devices** (optional): `desktop` is 1280x800 and `phone` 390x844, both on the high quality tier, and they are the default. `phone-low` is the same phone screen on the low tier, which is what a real phone gets.
 

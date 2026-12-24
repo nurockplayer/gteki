@@ -20,6 +20,22 @@ describe("capture-compare", () => {
     expect(parseList(list({ name: "ramp foot", link: posed }), golden).views[0].pose.position).toEqual([0, 90, 10]);
   });
 
+  it.each(["..", ".", ""])("refuses %j as a commit label or view name", (bad) => {
+    const view = { name: "x39", golden: "ike-x39" };
+    expect(() => parseList({ commits: ["main", { ref: "HEAD", label: bad }], views: [view] }, golden)).toThrow(`commit "${bad}"`);
+    expect(() => parseList(list({ ...view, name: bad }), golden)).toThrow(`view "${bad}"`);
+  });
+
+  it("refuses commits or views whose names differ only in case", () => {
+    const view = { name: "x39", golden: "ike-x39" };
+    expect(() => parseList({ commits: ["main", { ref: "HEAD", label: "Main" }], views: [view] }, golden)).toThrow(/two commits.*Main/);
+    expect(() => parseList({ commits: ["main", "HEAD"], views: [view, { ...view, name: "X39" }] }, golden)).toThrow(/two views.*X39/);
+  });
+
+  it.each(["commits", "devices", "views"])("refuses a list with no %s", (key) => {
+    expect(() => parseList({ ...list({ name: "x39", golden: "ike-x39" }), [key]: [] }, golden)).toThrow(key);
+  });
+
   it("refuses a software renderer without --trial", () => {
     const software = "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)";
     expect(() => checkRenderer(software, false)).toThrow(/software renderer/);
