@@ -1,18 +1,13 @@
 {
   "version": 1,
   "station": "ikebukuro",
-  "date": "2026-11-04",
-  "ruling": "Lead brief 2026-11-04 JST: allow 62 to 64 only after per-pair evidence shows both additional incomplete pairs involve tobu-central-gate-2 and all pre-existing pairs are unchanged or better; qualified against main 6aa12cced10a9055ed362d492686fb4041df8aca",
+  "date": "2026-12-25",
+  "ruling": "gteki-lead 2026-12-25 JST: routablePairs 1962 to 1960 because Esola moved from Exit 15's node to the JR South Gate's, which it shares with two places instead of one; no route lost (#2361)",
   "followUps": [
-    "#683",
-    "#684",
-    "#687",
-    "#688"
+    "#2386"
   ],
   "before": {
-    "fallback": [
-      "ne_j__x26"
-    ],
+    "fallback": [],
     "suspect": [],
     "detours": [],
     "clipBaseline": {
@@ -21,17 +16,17 @@
         "fallbackWallHits": 0,
         "navmeshWallHits": 0,
         "offFloor": 0,
-        "unvalidatedJoins": 62,
+        "unvalidatedJoins": 0,
+        "suspectPolyline": 0,
+        "suspectPolylineEdges": 0,
         "invalidJoins": 0,
-        "routablePairs": 1182,
+        "routablePairs": 1962,
         "failedRoutePairs": 0
       }
     }
   },
   "after": {
-    "fallback": [
-      "ne_j__x26"
-    ],
+    "fallback": [],
     "suspect": [],
     "detours": [],
     "clipBaseline": {
@@ -40,9 +35,11 @@
         "fallbackWallHits": 0,
         "navmeshWallHits": 0,
         "offFloor": 0,
-        "unvalidatedJoins": 64,
+        "unvalidatedJoins": 0,
+        "suspectPolyline": 0,
+        "suspectPolylineEdges": 0,
         "invalidJoins": 0,
-        "routablePairs": 1252,
+        "routablePairs": 1960,
         "failedRoutePairs": 0
       }
     }
