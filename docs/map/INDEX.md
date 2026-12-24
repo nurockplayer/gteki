@@ -97,6 +97,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Private overlay builder: `tools/private-overlay/build-overlay.ts` · builds station contract overlays from private additions for local builds/dev only
 - S03 private seam drape: `packages/godot/src/drape-edges.ts` · optional second generator stage snaps nodes and routes walk edges over the scene floor.
 - Route clip audit: `packages/godot/src/route-clip-audit.ts` · headless check of a private build's added edges against the real station scene (floor within ±0.3 m, no wall crossing); `--route <from> <to>` audits one route
+- Geometry scan (2026-12-24 JST): `tools/qa/geometry-scan.ts` (`pnpm scan:geometry <shinjuku|ikebukuro>`) · lists suspected coplanar overlaps and detached parts in the headless live scene, ranked by apparent size from the routes; diagnostic only, without the `?next=1` layer. Detector: `packages/godot/src/geometry-defects.ts` · [[pkg-godot]]
 - Navmesh floor splits: `packages/godot/src/navmesh-floors.ts` partitions bundle and physical scene inputs for `navmesh-bake.ts` / `navmesh-audit.ts`; `--split-plan` prints floor groups without baking · [[pkg-godot]]
 - Greybox stats: `packages/godot/src/greybox-stats.ts` · headless runtime passage statistics for public stations or local private overlays; JSON is printed to stdout.
 - QA: L2 acceptance pack, avatar baseline, recognition and Shinjuku B checks · `tools/qa/` · no note yet (visual lead); the protocol is in `docs/qa/protocol.md`
