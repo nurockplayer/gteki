@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { scanGeometry, THREE, type CoplanarRow, type DetachedRow } from "../../packages/godot/src/geometry-defects.ts";
+import { buildScannedScene } from "./geometry-scan.ts";
 
 const mesh = (name: string, geometry: THREE.BufferGeometry, x: number, y: number, z: number) => {
   const m = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ name: `mat.${name}` }));
@@ -28,6 +29,19 @@ describe("coplanar overlaps", () => {
     expect(scan(quad("a", 0, 0), quad("b", 1.5, 0.05))).toEqual([]);
     expect(scan(quad("a", 0, 0), quad("b", 2, 0))).toEqual([]);
   });
+  it("lists coplanar instances of one mesh when their colours differ, not when they match", () => {
+    const pair = (...colours: number[]) => {
+      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 1), new THREE.MeshBasicMaterial(), 2);
+      m.name = "tinted";
+      colours.forEach((hex, i) => { m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i * 1.5, 0, 0)); m.setColorAt(i, new THREE.Color(hex)); });
+      return m;
+    };
+    const rows = scan(pair(0xff0000, 0x0000ff)) as CoplanarRow[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "coplanar", a: { name: "tinted" }, b: { name: "tinted" } });
+    expect(rows[0]!.areaM2).toBeCloseTo(0.5, 6);
+    expect(scan(pair(0xff0000, 0xff0000))).toEqual([]);
+  });
 });
 
 describe("detached parts", () => {
@@ -42,4 +56,18 @@ describe("detached parts", () => {
   it("ignores the same box resting on the floor", () => {
     expect(scan(floor(), box(0.5))).toEqual([]);
   });
+});
+
+describe("scanned scene", () => {
+  it("draws one set of Shinjuku sign rods, the dresser's", async () => {
+    const { roots } = await buildScannedScene("shinjuku");
+    const drawn: string[] = [];
+    for (const root of roots) root.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      if (o.name === "astra-sign-hardware") drawn.push(o.name);
+      // build.ts buildSigns: the station's own rod batch has no name, only its material.
+      else if (o.material instanceof THREE.MeshStandardMaterial && o.material.color.getHex() === 0x888888 && o.material.metalness === 0.8) drawn.push("legacy rods");
+    });
+    expect(drawn).toEqual(["astra-sign-hardware"]);
+  }, 180_000);
 });

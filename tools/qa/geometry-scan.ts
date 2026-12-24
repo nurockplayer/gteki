@@ -32,7 +32,7 @@ const LIMITS = [
 ];
 
 /** The scene the explorer draws by default: station, Astra dressers, stairwell cut and rails, greybox and connectors. */
-async function buildScene(station: "shinjuku" | "ikebukuro") {
+export async function buildScannedScene(station: "shinjuku" | "ikebukuro") {
   const bundle = await loadBundle(`stations/${station}`);
   const scene = await loadScene(station, bundle, "high", true, station === "shinjuku" ? "day" : undefined);
   await loadAstraDressers(station, false);
@@ -92,7 +92,7 @@ async function main() {
   const [station] = positionals;
   if (station !== "shinjuku" && station !== "ikebukuro") throw new Error("Usage: geometry-scan.ts <shinjuku|ikebukuro> [--out <dir>]");
   const started = performance.now();
-  const { roots, viewpoints } = await buildScene(station);
+  const { roots, viewpoints } = await buildScannedScene(station);
   const built = performance.now();
   const found = scanGeometry(roots, viewpoints), scan = { ...found, rows: found.rows.map(toEnu) };
   const seconds = (performance.now() - started) / 1000;
