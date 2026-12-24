@@ -326,7 +326,7 @@ test("guided walk @phone", async ({ page }, info) => {
     return { timing: { at, frames: deltas.length, medianMs: deltas.length ? (deltas.length % 2 ? deltas[mid]! : (deltas[mid - 1]! + deltas[mid]!) / 2) : null, p95Ms: deltas.length ? deltas[Math.ceil(deltas.length * 0.95) - 1]! : null }, counters, s: e.guide.s as number, elapsedMs };
   }, at);
   const startFrames = await frameTimes("start");
-  addRendererCounters("Oedo exit 1 top", startFrames.s, startFrames.counters, startFrames.elapsedMs);
+  addRendererCounters("Guide start (gate 1, B1)", startFrames.s, startFrames.counters, startFrames.elapsedMs);
   const j12 = [startFrames.timing];
   const tier = await hooks.quality(page), renderer = await page.evaluate(() => (window as any).__qa?.gl ?? null);
   const cdp = await page.context().newCDPSession(page);
