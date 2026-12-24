@@ -5,7 +5,7 @@ updated: 2026-11-08 JST
 ---
 # Web explorer (3D station view)
 
-Avatar (2026-12-23 JST). The station explorer and the Yamanote rally default to the animated blue-grey `cat.glb`. Explicit `catCoat=ginger` selects the ginger asset when no gait comparison is requested. Keep the visible credits aligned with the model. The separate silver tabby sculpt is not a replacement animation rig.
+Avatar (2026-12-24 JST). The station explorer and the Yamanote rally default to the animated blue-grey `cat.glb`. Keep the visible credits aligned with the model. The separate silver tabby sculpt is not a replacement animation rig.
 
 
 Apple Road (2026-12-23 JST). `astraDressers.ts` loads the preview finish by tier. `astraIkebukuroVault.ts` fits the desktop arches, shopfronts and `astraIkebukuroGallery.ts` windows. `stations/ikebukuro/scene/north-link-people.ts` shares the crowd clock. `astraIkebukuroLinkLow.ts` keeps the phone lining in one batch below the station ceiling.

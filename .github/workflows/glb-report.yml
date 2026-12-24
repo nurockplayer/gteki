@@ -33,7 +33,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.changed.outputs.any == 'true'
         with:
-          node-version: 24
+          node-version: '24.24.0'
 
       - name: Install pinned glTF tools
         if: steps.changed.outputs.any == 'true'
