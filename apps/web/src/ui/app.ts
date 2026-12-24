@@ -67,6 +67,7 @@ import { escalatorEtaSuffix } from "./escalatorEta.ts";
 import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
 import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
+import { createGateNotice, jrGateText } from "../explorer/gateNotice.ts";
 import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, LANDING_STATIONS, type LandingStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
@@ -394,6 +395,7 @@ export class App {
         this.exitWalk?.update();
         const show = this.crossing?.near({ x, y, z }) ?? false;
         if (this.toRally.hidden === show) this.toRally.hidden = !show;
+        if (this.gateNotice?.({ x, y, z }, this.exitWalk?.coversGate ?? false)) this.toast(jrGateText[this.s.lang], 4500);
       },
       onWalkStart: () => {
         this.ui.centralBack.hidden = true;
@@ -403,7 +405,11 @@ export class App {
       },
       onInteraction: (state) => this.interactionPrompt.render(state),
       onGreyboxLegend: (visible) => { this.ui.greyboxLegend.hidden = !visible; },
-      onGuideProgress: (p) => this.exitWalk ? this.exitWalk.update(p.done) : this.onGuideProgress(p),
+      onGuideProgress: (p) => {
+        this.gateNotice?.(this.explorer.avatarEnu, true);
+        if (this.exitWalk) this.exitWalk.update(p.done);
+        else this.onGuideProgress(p);
+      },
       onGuideStop: (index) => this.onGuideStop(index),
       onPoiClick: (id) => {
         // The store directory owns the overview while open: a label click never changes the planner behind it.
@@ -1025,6 +1031,7 @@ export class App {
   /** True only once the selected station's data and scene are both current; endpoint controls wait for it. */
   private stationReady = false;
   private crossing: ReturnType<typeof stationCrossing> = null;
+  private gateNotice: ReturnType<typeof createGateNotice> | null = null;
   private readonly toRally = el("a", "jy-crossing");
 
   private updateCrossingLink(): void {
@@ -1123,6 +1130,7 @@ export class App {
       return;
     }
     this.stationReady = true;
+    this.gateNotice = entry.key === "ikebukuro" ? createGateNotice(this.s.loaded.bundle) : null;
     if (!this.explorer.sceneError) {
       this.crossing = stationCrossing(entry.key, this.s.loaded.baseBundle ?? this.s.loaded.bundle);
       this.updateCrossingLink();
@@ -4273,6 +4281,8 @@ export class App {
     this.levelHint = null;
     clearTimeout(this.toastTimer);
     this.ui.toast.textContent = text;
+    const card = this.root.querySelector<HTMLElement>(".exit35");
+    if (card) this.root.style.setProperty("--exit35-bottom", `${card.offsetTop + card.offsetHeight}px`);
     this.ui.live.announce(text);
     this.ui.toast.classList.toggle("show", Boolean(text));
     if (ms) this.toastTimer = window.setTimeout(() => this.ui.toast.classList.remove("show"), ms);
