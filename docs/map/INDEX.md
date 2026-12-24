@@ -105,6 +105,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Geometry scan (2026-12-24 JST): `tools/qa/geometry-scan.ts` (`pnpm scan:geometry <shinjuku|ikebukuro>`) · lists suspected coplanar overlaps and detached parts in the headless live scene, ranked by apparent size from the routes; diagnostic only, without the `?next=1` layer. Detector: `packages/godot/src/geometry-defects.ts` · [[pkg-godot]]
 - Navmesh floor splits: `packages/godot/src/navmesh-floors.ts` partitions bundle and physical scene inputs for `navmesh-bake.ts` / `navmesh-audit.ts`; `--split-plan` prints floor groups without baking · [[pkg-godot]]
 - Greybox stats: `packages/godot/src/greybox-stats.ts` · headless runtime passage statistics for public stations or local private overlays; JSON is printed to stdout.
+- Before/after frames (2026-12-24 JST): `tools/qa/capture-compare.mjs` · the same golden cameras or inspector links on two or more commits, with a manifest and one contact sheet per view; how-to and list format in `docs/qa/capture-compare.md`, test `tools/qa/capture-compare.test.mjs`
 - QA: L2 acceptance pack, avatar baseline, recognition and Shinjuku B checks · `tools/qa/` · no note yet (visual lead); the protocol is in `docs/qa/protocol.md`
 - Blender: asset build, GLB validation, texture budget, Godot import · `tools/blender/` · no note yet (visual lead); start at `tools/blender/README.md`
 - Fonts: the sign-font subset (`pnpm fonts:subset`) · `tools/fonts/` · no note yet
