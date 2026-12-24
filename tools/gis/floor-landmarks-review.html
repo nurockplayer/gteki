@@ -1,0 +1,660 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: GTEki contributors -->
+<!-- Private step between floor-landmarks and floor-register. Open this file in a browser, then choose candidates.json and the
+     PNG it was made from. The page makes no request and stores nothing. -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>圖示候選確認（本機私人）</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #15212b; --quiet: #4a5a66; --line: #b9c4cc; --desk: #e8ecef; --paper: #fff; --caution: #ffd33d;
+  --fit: #0b4a8c; --check: #7b1f6d; --shift: #b8270d; --candidate: #0c6a4c; --unsure: #9a4300;
+  --figures: "DIN Alternate", Bahnschrift, system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0 }
+body { background: var(--desk); color: var(--ink); font: 1rem/1.5 system-ui, "PingFang TC", "Noto Sans TC", sans-serif; overflow-wrap: anywhere }
+main, #result, .work, .side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem }
+main { max-width: 100rem; margin: auto; padding: 1rem }
+.caution { padding: .625rem 1rem; background: var(--caution) }
+h1 { font-size: 1.25rem; line-height: 1.4 }
+h2 { font-size: 1rem }
+dt { color: var(--quiet); font-size: .8125rem }
+
+header { display: grid; gap: 1rem 2rem }
+header p, .note { color: var(--quiet); font-size: .875rem }
+header label { font-weight: 600 }
+input, button, textarea { font: inherit; color: inherit; accent-color: var(--ink) }
+input[type="file"] { display: block; width: 100%; padding: .25rem 0 }
+input::file-selector-button, .button { min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--ink); background: var(--paper); color: inherit; font: inherit; cursor: pointer }
+input::file-selector-button { margin-right: .75rem }
+.button.main { background: var(--ink); color: #fff }
+.button:disabled { opacity: .5 }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+header [role="status"] { min-height: 1.5em }
+[data-state="ok"]::before { content: "✓ " }
+[data-state="error"] { color: var(--shift); font-weight: 600 }
+[data-state="error"]::before { content: "✕ " }
+
+/* The title block of the drawing: six cells, so 2, 3 and 6 columns all fill their rows. */
+#summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border: 2px solid var(--ink); background: var(--line) }
+#summary div { padding: .5rem .75rem; background: var(--paper) }
+#summary dd { font-size: .8125rem }
+#summary b { display: block; font: 700 1.375rem/1.35 var(--figures) }
+#summary .short b { color: var(--shift) }
+
+/* One tone per state. Line and shape repeat it: unsure is dashed with a question mark, fit is round and check is square. */
+[data-mode="open"] { --tone: var(--candidate) }
+[data-mode="ambiguous"] { --tone: var(--unsure) }
+[data-mode="excluded"] { --tone: #66737d }
+[data-mode="fit"] { --tone: var(--fit) }
+[data-mode="check"] { --tone: var(--check) }
+.balloon { display: inline-grid; flex: none; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 .25rem; border-radius: 1rem; background: var(--tone); color: #fff; font: 700 .9375rem/1 var(--figures) }
+[data-mode="check"] .balloon { border-radius: 0 }
+.key { width: 1.25rem; height: 1rem; border: 2px solid var(--tone) }
+[data-mode="ambiguous"] .key { border-style: dashed }
+.key.legend { border: 1px dashed var(--quiet); background: rgb(74 90 102 / .2) }
+/* The hole in the ring is the chosen pixel. Until it is confirmed it has a tone of its own. */
+.spot:not([data-mode]), .shift:not([data-mode]) { --tone: var(--shift) }
+.spot { display: inline-block; flex: none; width: 18px; height: 18px; border: 3px solid var(--tone); border-radius: 50%; box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1.5px #fff }
+.spot[data-mode="check"] { border-radius: 0 }
+
+figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; padding-bottom: .25rem; font-size: .875rem }
+figcaption > * { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.25rem }
+.zoom { flex: 1 1 16rem }
+.zoom input { flex: 1; min-width: 0; max-width: 18rem; height: 2.75rem }
+#hint { padding: .5rem 0; font-size: .875rem }
+
+/* --w is the drawn width of the plan: the whole plan at zoom 1, whichever side is the tight one. */
+#viewport { --tall: max(20rem, 75vh); position: relative; container-type: inline-size; max-height: var(--tall); overflow: auto; border: 1px solid var(--line); background: #d9e0e5 }
+.sheet { --w: calc(min(100cqi - 2rem, (var(--tall) - 6rem) * var(--ratio)) * var(--zoom)); width: calc(var(--w) + 2rem); margin: auto; padding: 2.75rem 1rem 1rem; overflow: clip }
+.view { position: relative; background: var(--paper) }
+.sheet .view { width: var(--w); outline: 1px solid var(--line) }
+.view > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible }
+.view image { image-orientation: none }
+.view .magnified { image-rendering: pixelated }
+.picking .view { cursor: crosshair }
+.shift line { stroke: var(--tone); stroke-width: 1.5px; vector-effect: non-scaling-stroke }
+.shift .halo { stroke: #fff; stroke-width: 4px }
+.unused { fill: rgb(74 90 102 / .2); stroke: var(--quiet); stroke-width: 1px; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke }
+.icon { fill: none; stroke: var(--tone); stroke-width: 2px; vector-effect: non-scaling-stroke }
+[data-mode="ambiguous"] .icon { stroke-dasharray: 6 4 }
+.view .spot { position: absolute; z-index: 3; margin: -9px; pointer-events: none }
+
+.mark { position: absolute; min-width: 8px; min-height: 8px; padding: 0; border: 0; background: none; transform: translate(-50%, -50%); cursor: pointer }
+.mark::before { content: ""; position: absolute; inset: -3px; border: 2px solid var(--tone); box-shadow: 0 0 0 1px #fff }
+.mark[data-mode="ambiguous"]::before { border-style: dashed }
+.mark .balloon { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); box-shadow: 0 0 0 2px #fff }
+.mark[data-mode="excluded"] { opacity: .6 }
+.mark:hover, .mark:focus-visible { z-index: 1 }
+.mark.on { z-index: 2; opacity: 1 }
+.mark.on::before { inset: -5px; border-width: 4px }
+.mark.on .balloon { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--shift) }
+.mark:focus-visible { outline: none }
+.mark:focus-visible .balloon { outline: 3px solid var(--ink); outline-offset: 6px }
+
+#detail, #handoff { border: 1px solid var(--line); background: var(--paper) }
+#detail > *, #handoff > * { margin: .625rem .75rem }
+#detail h2 { display: flex; align-items: center; gap: .5rem }
+#lens { margin: 0; overflow: clip; background: #d9e0e5 }
+#lens .view { background: none }
+#facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem .75rem; font-size: .875rem; font-variant-numeric: tabular-nums }
+#facts dt { font-size: inherit }
+.thumbs { display: flex; flex-wrap: wrap; gap: .375rem }
+.thumbs .view { flex: none; height: 2.25rem; max-width: 8rem; overflow: clip; outline: 1px solid var(--line) }
+fieldset { min-width: 0; padding: 0; border: 0 }
+fieldset fieldset { padding: .625rem 0; border-top: 1px solid var(--line) }
+legend { float: left; width: 100%; font-weight: 600 }
+legend + * { clear: both }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .75rem; padding: .375rem 0 }
+.pair label { font-size: .875rem }
+.pair input { display: block; width: 100%; height: 2.75rem; padding: 0 .625rem; border: 1px solid var(--quiet); background: var(--paper); font-size: 1rem; font-variant-numeric: tabular-nums }
+.choice { display: flex; align-items: center; gap: .625rem; min-height: 2.75rem; padding: .25rem 0; cursor: pointer }
+.choice input { flex: none; width: 1.125rem; height: 1.125rem }
+.choice small { display: block; color: var(--quiet); font-size: .8125rem }
+:disabled, :disabled .choice { cursor: default }
+.pair input:disabled { border-color: var(--line); background: var(--desk) }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem }
+#note { color: var(--shift); font-weight: 600 }
+#note:empty { display: none }
+
+#list { max-height: 28rem; margin-top: .375rem; padding: 0; overflow: auto; border: 1px solid var(--line); background: var(--paper); list-style: none }
+#list li + li { border-top: 1px solid var(--line) }
+#list button { display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 3.25rem; padding: .375rem .75rem; border: 0; background: none; text-align: left; cursor: pointer }
+#list button:focus-visible { outline-offset: -3px }
+#list span { flex: 1; min-width: 0 }
+#list small { display: block; color: var(--quiet); font-size: .8125rem }
+#list i { flex: none; font: 700 .9375rem/1.3 var(--figures); text-align: right }
+#list [data-mode="ambiguous"] small { color: var(--unsure); font-weight: 600 }
+#list [data-mode="excluded"] strong { color: var(--quiet); text-decoration: line-through }
+#list .on { background: #fdece7; box-shadow: inset 4px 0 var(--shift) }
+
+#handoff { border: 2px solid var(--ink) }
+#handoff[data-ready="false"] { border-color: var(--shift) }
+[data-ready="false"] #tally strong { color: var(--shift) }
+#handoff textarea { display: block; width: calc(100% - 1.5rem); height: 11rem; padding: .5rem .625rem; border: 1px solid var(--quiet); background: var(--desk); font: .875rem/1.5 ui-monospace, Menlo, Consolas, monospace; resize: vertical }
+#handoff ul { padding-left: 1.25rem; font-size: .875rem }
+
+#credits { display: grid; gap: .75rem 2rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .875rem }
+
+@media (min-width: 40rem) {
+  #summary { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  #credits { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@media (min-width: 64rem) {
+  header { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  #summary { grid-template-columns: repeat(6, minmax(0, 1fr)) }
+  .work { grid-template-columns: minmax(0, 1fr) 25rem; align-items: start }
+  #plan { position: sticky; top: 1rem }
+}
+@media (max-width: 63.99rem) {
+  #plan { margin: 0 -1rem }
+  figcaption, #hint { padding-inline: 1rem }
+}
+</style>
+</head>
+<body>
+<p class="caution"><strong>不可用於導航。</strong>這些只是和圖例長得像的圖示，位置與種類都未經查證。圖示可能畫在實物旁邊，也可能指向別的設備。</p>
+<main>
+<header>
+  <div>
+    <h1>圖示候選確認</h1>
+    <p>選擇 floor-landmarks 產生的 candidates.json 和偵測時用的 PNG 原檔，順序不拘。檔案只在這個分頁裡讀取，不會儲存。換檔會清空已確認的點。</p>
+  </div>
+  <div>
+    <label for="report-file">偵測結果（candidates.json）</label>
+    <input id="report-file" type="file" accept=".json,application/json" autocomplete="off" aria-describedby="report-message">
+    <p id="report-message" role="status"></p>
+  </div>
+  <div>
+    <label for="plan-file">平面圖原檔（PNG）</label>
+    <input id="plan-file" type="file" accept=".png,image/png" autocomplete="off" aria-describedby="plan-message">
+    <p id="plan-message" role="status"></p>
+  </div>
+</header>
+<section id="result" aria-label="偵測結果"></section>
+</main>
+
+<!-- Every change of files starts again from this template, so nothing of an earlier choice can stay on the page. -->
+<template id="blank">
+  <dl id="summary"></dl>
+  <div class="work">
+    <figure id="plan">
+      <figcaption>
+        <span data-mode="open"><i class="key"></i>候選圖示</span>
+        <span data-mode="ambiguous"><i class="key"></i>種類有歧義</span>
+        <span><i class="spot"></i>指定位置，未確認</span>
+        <span><i class="spot" data-mode="fit"></i>擬合點</span>
+        <span><i class="spot" data-mode="check"></i>檢查點</span>
+        <span><i class="key legend"></i>圖例與排除區</span>
+        <label class="zoom">縮放<input id="zoom" type="range" min="1" max="8" step="0.25" value="1" autocomplete="off"></label>
+      </figcaption>
+      <div id="viewport"></div>
+      <p id="hint" role="status"></p>
+    </figure>
+    <div class="side">
+      <section id="detail" aria-label="選取的偵測"></section>
+      <section aria-labelledby="list-title">
+        <h2 id="list-title">偵測清單</h2>
+        <p class="note">相似度是圖形相像的程度（0 到 1），不是正確的機率。沒有選用的偵測不會輸出。</p>
+        <ol id="list"></ol>
+      </section>
+    </div>
+  </div>
+  <section id="handoff" aria-labelledby="handoff-title">
+    <h2 id="handoff-title">已確認的 landmarks</h2>
+    <p id="tally" role="status"></p>
+    <textarea id="landmarks" readonly spellcheck="false" autocomplete="off" aria-labelledby="handoff-title" aria-describedby="tally"></textarea>
+    <div class="actions"><button type="button" class="button" data-act="copy">複製 JSON</button><span id="copied" role="status"></span></div>
+    <ul>
+      <li>擬合點要散開在整個要用的範圍，不能排成一直線，也不要擠在一角。</li>
+      <li>檢查點要在離擬合點遠的另一處，而且另外量測。從圖上讀出、由擬合推算，或因為吻合才挑的點，都不是獨立檢查。</li>
+      <li>這一頁不計算誤差。把這個陣列放進 floor-register 清單的 landmarks 欄位，由 floor-register 檢驗共線、重複位置與殘差。數值通過也只表示這些點互相吻合，不代表現場準確。</li>
+      <li>重新整理、關閉或換檔都會清空這一頁，請先複製。</li>
+    </ul>
+  </section>
+  <dl id="credits"></dl>
+</template>
+
+<script>
+"use strict";
+// Turns detected icons into landmarks that a person placed and measured. The page proposes no position, coordinate or role:
+// every landmark starts empty, and only a confirmed one reaches the JSON.
+
+const NEEDED = { fit: 3, check: 1 }; // floor-register runs with no fewer
+const ROLES = { fit: "擬合點", check: "檢查點" };
+const REACH = 10_000; // metres from the station origin; floor-register takes no landmark farther away
+const $ = (id) => document.getElementById(id);
+
+const similarity = (score) => score.toFixed(3);
+const pixels = ([x, y]) => `x ${Number(x.toFixed(2))}，y ${Number(y.toFixed(2))} px`;
+
+// Elements are built from attributes and text nodes only, so nothing in a file can become markup.
+const builder = (namespace) => (tag, attributes, ...children) => {
+  const node = document.createElementNS(namespace, tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+};
+const html = builder("http://www.w3.org/1999/xhtml");
+const svg = builder("http://www.w3.org/2000/svg");
+
+// ---- Reading the two files ----
+
+/** A message that may be shown: it names a field and never quotes the file. */
+class Problem extends Error {}
+
+/** Evidence is free text, so it can hold a local folder or a signed link. Neither is repeated on screen. */
+const discreet = (text) => text
+  .replace(/(https?:\/\/)(?:[^\s/@]*@)?([^\s?#]*)(?:[?#]\S*)?/gi, "$1$2")
+  .replace(/(^|[\s"'(（「:：=,，、])(?:file:\/\/[^\s/]*|~|[a-z]:|\\)?[\\/](?:[^\\/\n]+[\\/])+\S*/gi, "$1〔本機路徑〕");
+
+const inside = ([x, y], { width, height }) => x >= 0 && y >= 0 && x < width && y < height;
+
+async function readReport(file) {
+  const content = await file.text();
+  let data;
+  try { data = JSON.parse(content); } catch { throw new Problem("這不是有效的 JSON 檔。"); }
+
+  // Fields are read by path, such as candidates.2.pixel.0, which is also the name a problem reports.
+  const at = (path) => path.split(".").reduce((value, key) => value?.[key], data);
+  const need = (ok, path, kind) => { if (!ok) throw new Problem(`這不是可用的 candidates.json：${path} 應為${kind}。`); };
+  const oneOf = (path, ...allowed) => { need(allowed.includes(at(path)), path, " " + allowed.join(" 或 ")); return at(path); };
+  const words = (path) => { need(typeof at(path) === "string" && at(path).trim(), path, "文字"); return discreet(at(path)); };
+  const hash = (path) => { need(/^[0-9a-f]{64}$/i.test(at(path)), path, " SHA-256"); return at(path).toLowerCase(); };
+  const number = (path) => { need(Number.isFinite(at(path)), path, "有限數字"); return at(path); };
+  const size = (path) => { need(Number.isInteger(at(path)) && at(path) > 0, path, "正整數"); return at(path); };
+  const each = (path, read) => { need(Array.isArray(at(path)), path, "陣列"); return at(path).map((_, i) => read(`${path}.${i}`)); };
+
+  oneOf("geometry_status", "UNVERIFIED");
+  oneOf("navigation_use", "NOT_FOR_ROUTING");
+  oneOf("routable", false);
+  oneOf("plan.usage", "geometry");
+  const floor = words("floorId");
+  need(floor.split(":").filter((part) => part.trim()).length > 1, "floorId", "「業者:樓層」");
+  const plan = { sha256: hash("plan.sha256"), width: size("plan.width"), height: size("plan.height") };
+
+  const box = (path) => {
+    const [left, top, width, height] = [0, 1, 2, 3].map((i) => number(`${path}.${i}`));
+    need(left >= 0 && top >= 0 && width > 0 && height > 0 && left + width <= plan.width && top + height <= plan.height, path, "圖面內的框");
+    return [left, top, width, height];
+  };
+  const samples = each("samples", (path) => ({ kind: words(`${path}.kind`), box: box(`${path}.box`) }));
+  const label = (path) => {
+    const kind = words(`${path}.kind`), score = number(`${path}.score`);
+    need(samples.some((sample) => sample.kind === kind), `${path}.kind`, " samples 裡的種類");
+    need(score >= 0 && score <= 1, `${path}.score`, " 0 到 1 的數字");
+    return { kind, score };
+  };
+  const items = each("candidates", (path) => {
+    const item = { number: Number(path.split(".")[1]) + 1, id: words(`${path}.id`), box: box(`${path}.box`), pixel: [number(`${path}.pixel.0`), number(`${path}.pixel.1`)] };
+    const [left, top, width, height] = item.box, [x, y] = item.pixel;
+    need(x >= left && y >= top && x <= left + width && y <= top + height, `${path}.pixel`, "框內的位置");
+    const unsure = oneOf(`${path}.status`, "candidate", "ambiguous") === "ambiguous";
+    need(unsure === (at(`${path}.alternative`) !== null), `${path}.alternative`, unsure ? "另一個相近的種類" : " null");
+    return { ...item, labels: [label(path), ...(unsure ? [label(`${path}.alternative`)] : [])] };
+  });
+  need(new Set(items.map(({ id }) => id)).size === items.length, "candidates", "不重複的 id");
+
+  return {
+    floor, plan, samples, items, manifest: hash("manifestSha256"),
+    unused: [...samples.map((sample) => sample.box), ...each("exclude", box)], scales: each("scales", number),
+    credits: ["credit", "license", "source"].map((name) => words(`plan.${name}`)),
+  };
+}
+
+async function readPlan(file) {
+  const bytes = await file.arrayBuffer(), header = new DataView(bytes);
+  // A PNG opens with its signature, then IHDR with the stored width and height.
+  if (bytes.byteLength < 24 || header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a) throw new Problem("這不是 PNG 檔，因此不顯示。");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  // The picture is made from the bytes just hashed, not read from disk a second time.
+  const image = new Image();
+  image.src = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+  try { await image.decode(); } catch { throw new Problem("這個 PNG 無法解碼，因此不顯示。"); }
+  return { sha256: Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(""), width: header.getUint32(16), height: header.getUint32(20), src: image.src };
+}
+
+/** Why this PNG is not the one the icons were found in, or an empty string. */
+function mismatch(declared, plan) {
+  const short = (sha256) => sha256.slice(0, 12) + "…", size = ({ width, height }) => `${width} × ${height} px`;
+  if (plan.sha256 !== declared.sha256) return `這不是偵測時用的 PNG，因此不顯示。SHA-256 應為 ${short(declared.sha256)}，選到的是 ${short(plan.sha256)}。`;
+  if (plan.width !== declared.width || plan.height !== declared.height) return `尺寸與記載不符，因此不顯示。應為 ${size(declared)}，實際是 ${size(plan)}。`;
+  return "";
+}
+
+// ---- One detection and what a person entered for it ----
+
+const blank = () => ({ kind: "", x: "", y: "", east: "", north: "", role: "" });
+const numeric = (text) => {
+  const plain = text.trim().replace("−", "-");
+  return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(plain) ? Number(plain) : NaN;
+};
+/** The chosen pixel, or null while there is none inside the plan. */
+const pointOf = ({ entry }) => {
+  const point = [numeric(entry.x), numeric(entry.y)];
+  return inside(point, shown.plan) ? point : null;
+};
+const isOpen = (item) => Boolean(item) && !item.landmark && !item.excluded;
+const isBegun = (item) => isOpen(item) && Object.values(item.entry).some(Boolean);
+const modeOf = (item) => item.excluded ? "excluded" : item.landmark ? item.landmark.role : item.labels.length > 1 ? "ambiguous" : "open";
+/** An unresolved detection is always named by both of its kinds. */
+const nameOf = ({ labels, landmark, entry }) => labels.length === 1 ? labels[0].kind
+  : landmark ? `${entry.kind}（人工判定）` : labels.map(({ kind }) => kind).join(" 或 ");
+const stateOf = (item) => item.excluded ? "已排除" : item.landmark ? `已確認為${ROLES[item.landmark.role]}`
+  : isBegun(item) ? "填寫中，尚未確認" : item.labels.length > 1 ? "種類有歧義，待判定或排除" : "未選用";
+
+/** What still stops this entry from being a landmark: the field to go to and the reason. */
+function gaps(item) {
+  const { entry, labels } = item, found = [];
+  if (labels.length > 1 && !entry.kind) found.push(["kind", "先判定圖示是哪一種。無法判定就排除。"]);
+  if (!pointOf(item)) found.push(["x", entry.x || entry.y ? `實際位置要在 ${shown.plan.width} × ${shown.plan.height} px 的圖面內。` : "還沒有在圖上指出實際位置。"]);
+  const east = numeric(entry.east), north = numeric(entry.north);
+  if (!(Math.hypot(east, north) <= REACH)) found.push([Number.isNaN(east) ? "east" : "north", "實測座標要有東、北兩個數字，以公尺計，距車站原點 10 公里內。"]);
+  if (!entry.role) found.push(["role", "選擇這個點的用途。"]);
+  return found;
+}
+
+// ---- Drawing ----
+
+const within = ([left, top, width, height], [x, y]) => `left:${100 * (x - left) / width}%;top:${100 * (y - top) / height}%`;
+
+/** The part of the plan inside `box`, in original pixels. Marks keep their size at every zoom. */
+function view(box, label, ...shapes) {
+  const { src, plan: { width, height } } = shown;
+  return html("div", { class: "view", style: `aspect-ratio:${box[2]}/${box[3]}` },
+    svg("svg", { viewBox: box.join(" "), preserveAspectRatio: "none", role: "img", "aria-label": label },
+      svg("image", { href: src, width, height, preserveAspectRatio: "none", class: box[2] < 300 ? "magnified" : "" }), ...shapes));
+}
+const outline = ([x, y, width, height], name) => svg("rect", { x, y, width, height, class: name });
+
+/** The chosen pixel of a detection, tied to the icon it belongs to. */
+function tie(target, box, item) {
+  const point = pointOf(item);
+  if (!point) return;
+  const ends = { x1: item.pixel[0], y1: item.pixel[1], x2: point[0], y2: point[1] };
+  const mode = item.landmark ? { "data-mode": item.landmark.role } : {};
+  target.firstElementChild.append(svg("g", { ...mode, class: "shift" }, svg("line", { ...ends, class: "halo" }), svg("line", ends)));
+  target.append(html("i", { ...mode, class: "spot", style: within(box, point) }));
+}
+
+/** The surroundings of the selected icon. It moves only when the chosen pixel would fall outside. */
+function drawLens() {
+  const { item } = shown, point = pointOf(item);
+  const width = Math.max(6 * Math.max(item.box[2], item.box[3]), 48), height = 0.75 * width;
+  if (point && (Math.abs(point[0] - item.focus[0]) > width / 2 || Math.abs(point[1] - item.focus[1]) > height / 2)) item.focus = point;
+  shown.lens = [item.focus[0] - width / 2, item.focus[1] - height / 2, width, height];
+  const closeUp = view(shown.lens, `${item.number} 號圖示附近的平面圖`, outline(item.box, "icon"));
+  tie(closeUp, shown.lens, item);
+  $("lens").replaceChildren(closeUp);
+  $("lens").classList.toggle("picking", isOpen(item));
+  $("offset").textContent = point ? `指定 ${pixels(point)}，距圖示中心 ${Math.hypot(point[0] - item.pixel[0], point[1] - item.pixel[1]).toFixed(1)} px` : "尚未指定位置";
+}
+
+const button = (act, text, name = "") => html("button", { type: "button", class: `button ${name}`, "data-act": act }, text);
+const thumbs = (kind) => html("span", { class: "thumbs" }, ...shown.samples.filter((sample) => sample.kind === kind).map(({ box }) => view(box, `圖例：${kind}`)));
+
+/** The selected detection: its close-up, what the file says about it and the fields a person fills in. */
+function drawDetail() {
+  const { item } = shown, { number, id, labels, entry } = item, open = isOpen(item);
+  const group = (title, note, ...fields) => html("fieldset", {}, html("legend", {}, title), html("p", { class: "note" }, note), ...fields);
+  const text = (name, label) => html("label", {}, label, html("input", { type: "text", name, value: entry[name], autocomplete: "off", spellcheck: "false" }));
+  const choice = (name, value, ...label) => html("label", { class: "choice" },
+    html("input", { type: "radio", name, value, autocomplete: "off", ...(entry[name] === value && { checked: "" }) }), ...label);
+  const fact = (term, ...about) => [html("dt", {}, term), html("dd", {}, ...about)];
+
+  const form = html("fieldset", { id: "entry", ...(!open && { disabled: "" }) });
+  if (labels.length > 1) {
+    form.append(group("圖示種類", "兩種圖例都很像。請對照圖例判定，不能判定就排除。",
+      ...labels.map(({ kind, score }) => choice("kind", kind, thumbs(kind), html("span", {}, kind, html("small", {}, `相似度 ${similarity(score)}`))))));
+  }
+  form.append(
+    group("實物在圖上的位置", "點放大圖或平面圖上實物的轉角。圖示常畫在旁邊，不一定就是實物的位置。",
+      html("div", { class: "pair" }, text("x", "x（向右，px）"), text("y", "y（向下，px）")), button("centre", "用圖示中心")),
+    group("實測座標", "車站座標，單位公尺：東是 station.glb 的 x，北是 −z。請填量測值，這一頁不會推算。",
+      html("div", { class: "pair" }, text("east", "東 east（m）"), text("north", "北 north（m）"))),
+    group("用途", "由你決定，沒有預設。",
+      choice("role", "fit", html("span", {}, "擬合點 fit", html("small", {}, "用來計算轉換"))),
+      choice("role", "check", html("span", {}, "獨立檢查點 check", html("small", {}, "另外量測，不參與計算")))));
+
+  $("detail").dataset.mode = modeOf(item);
+  $("detail").replaceChildren(
+    html("h2", {}, html("b", { class: "balloon" }, String(number)), html("span", {}, `${nameOf(item)}：${stateOf(item)}`)),
+    html("div", { id: "lens" }), html("p", { id: "offset", class: "note" }),
+    html("dl", { id: "facts" }, ...fact("id", id),
+      ...(labels.length === 1 ? [...fact("圖例", thumbs(labels[0].kind)), ...fact("相似度", `${similarity(labels[0].score)}（不是機率）`)] : []),
+      ...fact("圖示中心", pixels(item.pixel))),
+    ...(item.excluded ? [] : [form]),
+    html("p", { id: "note", role: "alert" }),
+    html("div", { class: "actions" }, ...(item.excluded ? [button("clear", "恢復這個偵測")]
+      : item.landmark ? [button("edit", "修改"), button("clear", "移除這個點")]
+        : [button("confirm", "確認這個點", "main"), button("exclude", "排除這個偵測")])));
+  drawLens();
+}
+
+/** Everything that follows from the entries: marks, list, counts and JSON. */
+function refresh() {
+  const { items, item, plan, floor, scales } = shown;
+  const count = (test) => items.filter(test).length;
+  const has = { fit: count(({ landmark }) => landmark?.role === "fit"), check: count(({ landmark }) => landmark?.role === "check") };
+  const unsure = count((one) => modeOf(one) === "ambiguous"), begun = count(isBegun);
+
+  const cell = (term, main, note, name = "") => html("div", { class: name }, html("dt", {}, term), html("dd", {}, html("b", {}, main), note));
+  $("summary").replaceChildren(
+    cell("樓層", floor, "業者與樓層"),
+    cell("平面圖", `${plan.width} × ${plan.height}`, `px，SHA-256 ${plan.sha256.slice(0, 12)}…`),
+    cell("偵測", `${items.length} 個`, `比對尺度 ${scales.join("、")}`),
+    cell("待處理的歧義", `${unsure} 個`, "要判定或排除"),
+    ...Object.entries(ROLES).map(([role, name]) => cell(`已確認的${name}`, `${has[role]} 個`, `至少要 ${NEEDED[role]} 個`, has[role] < NEEDED[role] ? "short" : "")));
+
+  for (const node of result.querySelectorAll("[data-item]")) {
+    const one = items[node.dataset.item - 1], mode = modeOf(one), on = one === item;
+    const balloon = html("b", { class: "balloon" }, one.number + (mode === "ambiguous" ? "?" : ""));
+    node.dataset.mode = mode;
+    node.classList.toggle("on", on);
+    node.setAttribute("aria-pressed", on);
+    if (node.matches(".mark")) {
+      node.setAttribute("aria-label", `${one.number} 號 ${nameOf(one)}，${stateOf(one)}`);
+      node.replaceChildren(balloon);
+    } else {
+      const scores = one.labels.flatMap(({ score }, i) => i ? [html("br", {}), similarity(score)] : [similarity(score)]);
+      node.replaceChildren(balloon, html("span", {}, html("strong", {}, nameOf(one)), html("small", {}, stateOf(one))), html("i", { title: "相似度" }, ...scores));
+    }
+  }
+
+  const map = stage();
+  for (const old of map.querySelectorAll(".spot, .shift")) old.remove();
+  for (const one of items) tie(map, [0, 0, plan.width, plan.height], one);
+  $("viewport").classList.toggle("picking", isOpen(item));
+  $("hint").textContent = !items.length ? "沒有可選的偵測。" : !item ? "先在圖上或清單選一個偵測。沒有任何點會自動採用。"
+    : item.excluded ? `${item.number} 號已排除。` : item.landmark ? `${item.number} 號已確認。要改位置，先按「修改」。`
+      : `已選 ${item.number} 號。在圖上點實物的位置，再到放大圖精確點選。`;
+
+  const missing = Object.keys(ROLES).filter((role) => has[role] < NEEDED[role]).map((role) => `${NEEDED[role] - has[role]} 個${ROLES[role]}`);
+  $("handoff").dataset.ready = !missing.length;
+  $("tally").replaceChildren(
+    html("strong", {}, missing.length ? `未完成：還差 ${missing.join("、")}。` : "點數已足夠，數值尚未檢驗。"),
+    ` 已確認擬合點 ${has.fit} 個、檢查點 ${has.check} 個。`
+      + (begun ? `有 ${begun} 個填寫中的點沒有列入。` : "") + (unsure ? `有 ${unsure} 個歧義偵測尚未判定或排除，沒有列入。` : ""));
+  const rows = items.filter(({ landmark }) => landmark).map(({ landmark }) => "  " + JSON.stringify(landmark));
+  $("landmarks").value = rows.length ? `[\n${rows.join(",\n")}\n]` : "[]";
+  $("copied").textContent = "";
+}
+
+function draw() {
+  const { report, plan } = files, r = report.value;
+  const refusal = r && plan.value ? mismatch(r.plan, plan.value) : "";
+  const verified = r && !refusal ? plan.value : null;
+  say("report", report, r ? "ok" : "", !r ? "尚未選擇。" : `已讀取 ${r.items.length} 個偵測。` + (plan.value ? "" : "要有同一張 PNG 才會顯示。"));
+  say("plan", plan, refusal ? "error" : verified ? "ok" : "", refusal || (verified ? `SHA-256 與尺寸（${verified.width} × ${verified.height} px）都相符。`
+    : plan.value ? "已讀取。要有可用的 candidates.json 才能核對，核對前不顯示。" : "尚未選擇。"));
+
+  result.replaceChildren();
+  shown = null;
+  if (!verified) return;
+  result.append($("blank").content.cloneNode(true));
+  const { width, height } = r.plan, whole = [0, 0, width, height];
+  shown = { ...r, src: verified.src, item: null, items: r.items.map((item) => ({ ...item, entry: blank(), focus: item.pixel, landmark: null, excluded: false })) };
+
+  const map = view(whole, `${r.floor} 平面圖`, ...r.unused.map((box) => outline(box, "unused")));
+  map.append(...shown.items.map(({ number, box: [left, top, w, h] }) => html("button", {
+    type: "button", class: "mark", "data-item": number, style: `${within(whole, [left + w / 2, top + h / 2])};width:${100 * w / width}%;height:${100 * h / height}%`,
+  })));
+  $("viewport").append(html("div", { class: "sheet", style: `--ratio:${width / height};--zoom:1` }, map));
+  if (shown.items.length) {
+    $("list").append(...shown.items.map(({ number }) => html("li", {}, html("button", { type: "button", "data-item": number }))));
+    $("detail").append(html("p", {}, "尚未選取偵測。選一個圖示後，在圖上指出實物的位置，填入實測座標與用途，再確認。"));
+  } else {
+    $("detail").remove();
+    $("list").replaceWith(html("p", { id: "empty" }, html("strong", {}, "沒有偵測到候選圖示。"), "這不代表圖上沒有這些設施，也可能是圖例樣本、尺度或圖面清晰度不合。"));
+  }
+  const [credit, license, source] = r.credits;
+  $("credits").append(
+    html("div", {}, html("dt", {}, "平面圖來源"), ...[credit, `授權：${license}`, `來源：${source}`].map((line) => html("dd", {}, line))),
+    html("div", {}, html("dt", {}, "狀態"), html("dd", {}, "UNVERIFIED，NOT_FOR_ROUTING"), html("dd", {}, `輸入清單 SHA-256 ${r.manifest.slice(0, 12)}…`)));
+  refresh();
+}
+
+function say(name, { busy, problem }, state, text) {
+  const message = $(`${name}-message`);
+  message.dataset.state = problem ? "error" : busy ? "" : state;
+  message.textContent = problem || (busy ? "讀取中…" : text);
+}
+
+// ---- Choosing files ----
+
+const files = { report: { read: readReport, turn: 0 }, plan: { read: readPlan, turn: 0 } };
+const result = $("result");
+let shown = null; // the report on the page with its verified plan, the entries and the selected detection
+
+async function load(name, file) {
+  const slot = files[name], turn = ++slot.turn;
+  if (slot.value?.src) URL.revokeObjectURL(slot.value.src);
+  Object.assign(slot, { value: null, problem: "", busy: Boolean(file) });
+  draw();
+  if (!file) return;
+  let value = null, problem = "";
+  try { value = await slot.read(file); } catch (error) { problem = error instanceof Problem ? error.message : "無法讀取這個檔案。"; }
+  if (turn !== slot.turn) return; // a later choice has replaced this one
+  Object.assign(slot, { value, problem, busy: false });
+  draw();
+}
+
+for (const name in files) {
+  const input = $(`${name}-file`);
+  let last;
+  // Without this reset the browser reports no change when the file at the same path was rewritten. A cancelled dialog puts
+  // the name back, and the entries stay.
+  input.addEventListener("click", () => {
+    last = new DataTransfer();
+    for (const file of input.files) last.items.add(file);
+    input.value = "";
+  });
+  input.addEventListener("cancel", () => { input.files = last.files; });
+  input.addEventListener("change", () => load(name, input.files[0]));
+}
+
+// ---- Selecting, placing and confirming ----
+
+function select(number) {
+  shown.item = shown.items[number - 1];
+  drawDetail();
+  refresh();
+  if (!inWindow(shown.item.pixel)) centre(shown.item.pixel);
+}
+
+function enter(values) {
+  Object.assign(shown.item.entry, values);
+  $("note").replaceChildren();
+  drawLens();
+  refresh();
+}
+
+/** Puts a chosen pixel in the two fields. */
+function choose([x, y]) {
+  for (const [name, value] of [["x", x], ["y", y]]) $("entry").querySelector(`[name="${name}"]`).value = value;
+  enter({ x: String(x), y: String(y) });
+}
+
+/** A click on the plan or the close-up means the nearest whole pixel. */
+function aim(target, [left, top, width, height], { clientX, clientY }) {
+  const frame = target.getBoundingClientRect(), { plan } = shown;
+  const point = [left + (clientX - frame.left) / frame.width * width, top + (clientY - frame.top) / frame.height * height];
+  if (inside(point, plan)) choose([Math.min(Math.round(point[0]), plan.width - 1), Math.min(Math.round(point[1]), plan.height - 1)]);
+}
+
+const actions = {
+  centre: () => choose(shown.item.pixel),
+  confirm() {
+    const { item } = shown, { id, entry } = item, found = gaps(item);
+    $("note").replaceChildren(...found.map(([, reason]) => html("span", { style: "display:block" }, reason)));
+    if (found.length) return $("entry").querySelector(`[name="${found[0][0]}"]`).focus();
+    settle({ landmark: { id, pixel: pointOf(item), en: [numeric(entry.east), numeric(entry.north)], role: entry.role } });
+  },
+  edit: () => settle({ landmark: null }),
+  clear: () => settle({ landmark: null, excluded: false, entry: blank(), focus: shown.item.pixel }),
+  exclude: () => settle({ excluded: true, entry: blank(), focus: shown.item.pixel }),
+  async copy() {
+    const text = $("landmarks"), message = $("copied"), partial = $("handoff").dataset.ready === "false";
+    text.select();
+    try {
+      await navigator.clipboard.writeText(text.value);
+      message.textContent = partial ? "已複製，但點數還不夠。" : "已複製。";
+    } catch { message.textContent = "無法自動複製。文字已選取，請按 ⌘C 或 Ctrl+C。"; }
+  },
+};
+
+/** Changes the state of the selected detection. Its buttons are replaced, so the focus goes to the new ones. */
+function settle(change) {
+  Object.assign(shown.item, change);
+  drawDetail();
+  refresh();
+  $("detail").querySelector(".actions button").focus({ preventScroll: true });
+}
+
+result.addEventListener("click", (event) => {
+  const { target } = event, chosen = target.closest("[data-item]"), act = target.closest("[data-act]"), drawn = target.closest("#viewport .view, #lens .view");
+  if (chosen) {
+    select(chosen.dataset.item);
+    const { top } = $("detail").getBoundingClientRect();
+    if (chosen.closest("#list") && (top < 0 || top > innerHeight)) $("detail").scrollIntoView();
+  } else if (act) actions[act.dataset.act]();
+  else if (drawn && isOpen(shown.item)) aim(drawn, drawn.closest("#lens") ? shown.lens : [0, 0, shown.plan.width, shown.plan.height], event);
+});
+result.addEventListener("input", ({ target }) => {
+  if (target.id === "zoom") magnify(target.value);
+  else if (target.closest("#entry")) enter({ [target.name]: target.value });
+});
+
+// Scroll positions of the zoomed plan. `stage` is the plan itself inside the scrolling viewport.
+const stage = () => $("viewport").querySelector(".view");
+const place = ([x, y]) => [stage().offsetLeft + x / shown.plan.width * stage().offsetWidth, stage().offsetTop + y / shown.plan.height * stage().offsetHeight];
+function inWindow(pixel) {
+  const { scrollLeft, scrollTop, clientWidth, clientHeight } = $("viewport"), [x, y] = place(pixel);
+  return x >= scrollLeft && x <= scrollLeft + clientWidth && y >= scrollTop && y <= scrollTop + clientHeight;
+}
+function centre(pixel) {
+  const viewport = $("viewport"), [x, y] = place(pixel);
+  viewport.scrollLeft = x - viewport.clientWidth / 2;
+  viewport.scrollTop = y - viewport.clientHeight / 2;
+}
+function magnify(zoom) {
+  const viewport = $("viewport"), { item, plan } = shown;
+  // Zoom on the selected icon while it is in the window, otherwise on the middle of the window.
+  const keep = item && inWindow(item.pixel) ? item.pixel : [
+    (viewport.scrollLeft + viewport.clientWidth / 2 - stage().offsetLeft) / stage().offsetWidth * plan.width,
+    (viewport.scrollTop + viewport.clientHeight / 2 - stage().offsetTop) / stage().offsetHeight * plan.height];
+  viewport.firstElementChild.style.setProperty("--zoom", zoom);
+  centre(keep);
+}
+
+draw();
+</script>
+</body>
+</html>
