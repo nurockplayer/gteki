@@ -9,6 +9,33 @@ import { prepareLayout } from "../scene/build-cache.ts";
 import type { Plan } from "../scene/layout.ts";
 import { withCanvasStub } from "./helpers/scene-digest.ts";
 
+function middleGuardSpans(geometry: THREE.BufferGeometry): number[] {
+  const index = geometry.index!;
+  const positions = geometry.getAttribute("position");
+  const corner = new THREE.Vector3(-47.623, -23.59, -164.591);
+  const returnNormal = new THREE.Vector3(0.04515, 0, 0.12795).normalize();
+  // The adjoining pane shares the corner and turns only slightly from the return.
+  const minNormalAlignment = Math.cos(0.002);
+  const normal = new THREE.Vector3();
+  const spans: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const vertices = [0, 1, 2].map(offset =>
+      new THREE.Vector3().fromBufferAttribute(positions, index.getX(i + offset)));
+    THREE.Triangle.getNormal(vertices[0]!, vertices[1]!, vertices[2]!, normal);
+    if (Math.abs(normal.dot(returnNormal)) < minNormalAlignment) continue;
+    for (let a = 0; a < vertices.length; a++) {
+      const start = vertices[a]!;
+      if (start.distanceTo(corner) > 0.001) continue;
+      for (let b = 0; b < vertices.length; b++) {
+        if (a === b) continue;
+        const end = vertices[b]!;
+        if (start.y === end.y) spans.push(start.distanceTo(end));
+      }
+    }
+  }
+  return spans;
+}
+
 it("keeps the 453ea111 approach clear of the detached sleeve and overlapping skirt faces", async () => {
   const { bundle } = loadShinjukuBundle();
   const scene = await withCanvasStub(() => assembleScene({ THREE, bundle, quality: "low" } as never));
@@ -95,21 +122,50 @@ it("keeps the middle B3 guard return at its modeled width", async () => {
   const scene = await withCanvasStub(() => assembleScene({ THREE, bundle, quality: "high" } as never));
   try {
     const panels = scene.root.getObjectByName("static-glass-finishes") as THREE.Mesh;
-    const index = panels.geometry.index!;
-    const positions = panels.geometry.getAttribute("position");
-    const corner = new THREE.Vector3(-47.623, -23.59, -164.591);
-    const spans: number[] = [];
-    for (let i = 0; i < index.count; i += 3) {
-      const a = new THREE.Vector3().fromBufferAttribute(positions, index.getX(i));
-      if (a.distanceTo(corner) > 0.001) continue;
-      const b = new THREE.Vector3().fromBufferAttribute(positions, index.getX(i + 1));
-      if (a.y === b.y) spans.push(a.distanceTo(b));
-    }
+    const spans = middleGuardSpans(panels.geometry);
     expect(spans.some(span => span > 0.10 && span < 0.15), "middle guard return retains its 13 cm span").toBe(true);
   } finally {
     scene.dispose();
   }
 }, 60_000);
+
+it("measures the middle B3 guard return width independently of triangle index order", async () => {
+  const { bundle } = loadShinjukuBundle();
+  const scene = await withCanvasStub(() => assembleScene({ THREE, bundle, quality: "high" } as never));
+  try {
+    const panels = scene.root.getObjectByName("static-glass-finishes") as THREE.Mesh;
+    const geometry = panels.geometry.clone();
+    const index = geometry.index!;
+    const rotated = index.array.slice();
+    for (let i = 0; i < index.count; i += 3) {
+      const first = rotated[i]!;
+      rotated[i] = rotated[i + 1]!;
+      rotated[i + 1] = rotated[i + 2]!;
+      rotated[i + 2] = first;
+    }
+    geometry.setIndex(new THREE.BufferAttribute(rotated, 1));
+    const spans = middleGuardSpans(geometry);
+    expect(spans.some(span => span > 0.10 && span < 0.15), "cyclically rotated triangles retain the 13 cm span").toBe(true);
+    geometry.dispose();
+  } finally {
+    scene.dispose();
+  }
+}, 60_000);
+
+it("excludes the adjoining panel when its last section is wider than the middle B3 guard return", () => {
+  const corner = new THREE.Vector3(-47.623, -23.59, -164.591);
+  // The two faces meet at a shallow angle, as in the B3 glass mesh.
+  const returnEnd = corner.clone().add(new THREE.Vector3(0.12795, 0, -0.04515).setLength(0.08));
+  const adjoiningEnd = corner.clone().add(new THREE.Vector3(0.35250, 0, -0.12711).setLength(0.13));
+  const top = new THREE.Vector3(0, 0.96, 0);
+  const geometry = new THREE.BufferGeometry().setFromPoints([
+    corner, returnEnd, returnEnd.clone().add(top), corner.clone().add(top),
+    adjoiningEnd, adjoiningEnd.clone().add(top),
+  ]);
+  geometry.setIndex([0, 1, 2, 0, 2, 3, 4, 0, 3, 4, 3, 5]);
+  expect(middleGuardSpans(geometry)).toEqual([expect.closeTo(0.08, 4)]);
+  geometry.dispose();
+});
 
 it("keeps the B3 guard frames outside the three escalator balustrades", async () => {
   const { bundle } = loadShinjukuBundle();

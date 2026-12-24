@@ -14,6 +14,9 @@ Read this first, then open the note for your area, then open exactly the files a
 ## Areas
 
 - Offline stair and connectivity diagnostics, crossing sections and stair impact for generated underground models (2026-12-24 JST) · [[gis]]
+- Symbols of a private floor plan found from legend samples, as unverified pixel candidates (2026-12-24 JST) · `tools/gis/src/floor-landmarks.ts` · [[gis]]
+- Text and shop names of a private floor plan read offline on a Mac, as unverified pixel lines (2026-12-24 JST) · `tools/gis/src/floor-ocr.ts` · [[gis]]
+- Private floor plans fitted to a generated station model from hand-matched landmarks (2026-12-24 JST) · `tools/gis/src/floor-register.ts` · [[gis]]
 
 - Private store directory with optional offline station pages and a train reference (2026-12-24 JST) · `tools/depato/station-directory.mjs`, `apps/web/tools/yamanote-formation.mjs` · [[depato-interior]]
 
@@ -118,7 +121,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Research and source register: `docs/research/`; start at `docs/research/source-register.md` · lines, gap table, field run and receipts (#533): [[data-research-lines]]
 - Data rights: OD-34 precedents and per-source rights classes · `docs/research/owner-decisions-pending.md` · [[data-rights]]
 - Assets and visual: `docs/assets/`, `docs/visual/`, `assets/`
-- CI: `.github/workflows/root-test.yml` (typecheck + root vitest, the merge gate together with `test`), `.github/workflows/gis-test.yml`, `.github/workflows/e2e-smoke.yml`, `.github/workflows/reuse.yml`, `.github/workflows/deploy-pages.yml`
+- CI: `.github/workflows/root-test.yml` (typecheck + root vitest, the merge gate together with `test`), `.github/workflows/gis-test.yml`, `.github/workflows/e2e-smoke.yml` (browser jobs: all of them on ready PRs, drafts labelled `full-ci` and daily on `main` at about 04:30 JST; only the golden cameras on other drafts; none when no changed file can affect the site; chosen by `tools/ci-scope.mjs`, reported as `e2e-full`, see `docs/ci-limits.md`), `.github/workflows/e2e-full-start.yml` (starts the full set when a draft becomes ready or gets `full-ci`), `.github/workflows/reuse.yml`, `.github/workflows/deploy-pages.yml`
 - Deploy: `deploy/cloudflare-pages/`
 - Player feedback (J14): menu form, automatic game snapshot, Pages Function/KV and local triage command · `apps/web/src/ui/feedback.ts`, `functions/api/feedback.ts`, `tools/feedback/list.mjs` · setup: `deploy/cloudflare-pages/feedback.md`
 - Licensing: `REUSE.toml`, `LICENSES/`, `NOTICE`

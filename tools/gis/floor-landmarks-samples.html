@@ -1,0 +1,428 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: GTEki contributors -->
+<!-- Private preparation of samples.json for `gis floor-landmarks`. Open this file in a browser and choose the plan as a PNG.
+     The page finds no symbol by itself, makes no request and stores nothing. -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>圖例樣本標記（本機私人）</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #15212b; --quiet: #4a5a66; --line: #b9c4cc; --desk: #e8ecef; --paper: #fff; --caution: #ffd33d;
+  --sample: #0b4a8c; --exclude: #7b1f6d; --alert: #b8270d;
+  --figures: "DIN Alternate", Bahnschrift, system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0 }
+[hidden] { display: none !important }
+body { background: var(--desk); color: var(--ink); font: 1rem/1.5 system-ui, "PingFang TC", "Noto Sans TC", sans-serif; overflow-wrap: anywhere }
+main, #job, .side, section, form { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1.25rem }
+section, form { gap: .75rem }
+main { max-width: 100rem; margin: auto; padding: 1rem }
+.caution { padding: .625rem 1rem; background: var(--caution) }
+h1 { font-size: 1.25rem; line-height: 1.4 }
+h2 { font-size: 1rem }
+.quiet { color: var(--quiet); font-size: .875rem }
+header { display: grid; gap: .75rem }
+label { font-weight: 600 }
+
+input, select, button { font: inherit; color: inherit; accent-color: var(--ink) }
+input[type="file"] { display: block; width: 100%; padding: .25rem 0 }
+button, select, input::file-selector-button { min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--ink); background: var(--paper); color: inherit; font: inherit; cursor: pointer }
+input::file-selector-button { margin-right: .75rem }
+input[type="text"] { display: block; width: 100%; min-height: 2.75rem; padding: 0 .75rem; border: 1px solid var(--quiet); background: var(--paper); font-weight: 400 }
+input[type="radio"], input[type="checkbox"] { flex: none; width: 1.25rem; height: 1.25rem }
+button:disabled { border-color: var(--line); color: var(--quiet); cursor: not-allowed }
+#download:enabled { background: var(--ink); color: #fff; font-weight: 600 }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+[data-state="ok"]::before { content: "✓ " }
+[data-state="error"], .warning { color: var(--alert); font-weight: 600 }
+[data-state="error"]::before { content: "✕ " }
+
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem }
+.tools fieldset { display: flex; flex-wrap: wrap; gap: 0 1.25rem; padding: 0; border: 0 }
+.tools legend { float: left; padding: 0; margin-right: 1.25rem; line-height: 2.75rem }
+.tools label { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem }
+
+/* The stage is exactly the picture, without border or padding, so its rectangle on screen maps straight to original pixels. */
+#viewport { --tall: max(18rem, 65vh); container-type: inline-size; max-height: var(--tall); overflow: auto; border: 1px solid var(--quiet); background: #d9e0e5 }
+#sheet { display: grid; justify-content: center; align-items: start; width: max-content; min-width: 100%; padding: 1.75rem 1rem 1rem; cursor: crosshair; user-select: none; -webkit-user-select: none; touch-action: manipulation }
+#stage { position: relative; width: calc(var(--w) * var(--zoom) * 1px); aspect-ratio: var(--w) / var(--h); background: var(--paper); outline: 1px solid var(--line) }
+#stage[data-zoom="fit"] { width: min(var(--w) * 1px, 100cqi - 2rem, (var(--tall) - 4rem) * var(--w) / var(--h)) }
+#stage img { position: absolute; inset: 0; width: 100%; height: 100%; image-orientation: none; pointer-events: none }
+#stage:not([data-zoom="fit"], [data-zoom="1"]) img, canvas { image-rendering: pixelated }
+
+/* A frame is drawn outside its box, so it never covers the pixels that are taken. */
+.frame, #draft { position: absolute; pointer-events: none; outline: 2px solid var(--sample); box-shadow: 0 0 0 3.5px rgb(255 255 255 / .85) }
+.frame b { position: absolute; left: -2px; bottom: calc(100% + 2px) }
+.frame[data-type="exclude"] { outline: 2px dashed var(--exclude); background: repeating-linear-gradient(45deg, rgb(123 31 109 / .16) 0 4px, transparent 4px 12px) }
+#draft { z-index: 1; outline-color: var(--alert) }
+.tag { padding: 0 .375rem; background: var(--sample); color: #fff; font-size: .8125rem; line-height: 1.375rem; white-space: nowrap }
+[data-type="exclude"] .tag { background: var(--exclude) }
+#readout { min-height: 1.5em; font: 700 .9375rem/1.5 var(--figures) }
+#draw-message, #saved { min-height: 1.5em }
+
+.boxes { display: grid; gap: .5rem; padding: 0; list-style: none }
+.boxes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .75rem; padding: .625rem .75rem; border: 1px solid var(--line); background: var(--paper) }
+.boxes li[data-type="sample"] { grid-template-columns: 5rem minmax(0, 1fr) auto }
+.boxes canvas { width: 5rem; height: 5rem; border: 1px solid var(--line); background: var(--desk); object-fit: contain }
+.boxes small { display: block; font: 400 .8125rem/1.5 system-ui, "PingFang TC", sans-serif; font-variant-numeric: tabular-nums }
+.boxes .warning { grid-column: 1 / -1; font-weight: 600 }
+form, .next { padding: 1rem; border: 1px solid var(--line); background: var(--paper) }
+form small { display: block; color: var(--quiet); font-weight: 400 }
+.consent { display: flex; gap: .625rem; padding: .75rem; border: 2px solid var(--ink) }
+#missing { padding-left: 1.25rem; color: var(--alert) }
+.next ol { padding-left: 1.25rem }
+code { font-size: .875rem }
+
+@media (min-width: 64rem) {
+  #job { grid-template-columns: minmax(0, 1fr) 25rem }
+  #plan { position: sticky; top: 1rem }
+  #viewport { --tall: max(18rem, 100vh - 19rem) }
+}
+</style>
+</head>
+<body>
+<p class="caution"><strong>不可用於導航（NOT_FOR_ROUTING）。</strong>這一頁只記下你框的樣本和你的聲明。它不辨識符號，也不查證位置或授權。</p>
+<main>
+<header>
+  <h1>圖例樣本標記</h1>
+  <p class="quiet">替 floor-landmarks 準備 samples.json：選一張平面圖、框出圖例裡的符號、填寫來源聲明，再下載。檔案只在這個分頁裡讀取，不上傳也不儲存；重新整理就會清空。</p>
+  <div>
+    <label for="plan-file">1. 選擇平面圖原檔（PNG，圖例和平面圖在同一張）</label>
+    <input id="plan-file" type="file" accept=".png,image/png" autocomplete="off" aria-describedby="plan-message">
+    <p id="plan-message" role="status">尚未選擇。</p>
+  </div>
+</header>
+<div id="work"></div>
+</main>
+
+<!-- Every choice of a file starts again from this template, so no box, text or consent of an earlier plan can stay. -->
+<template id="blank">
+  <div id="job">
+    <section id="plan" aria-labelledby="plan-title">
+      <h2 id="plan-title">2. 框出圖例</h2>
+      <p class="quiet">拖曳畫框，或依序點兩個對角（Esc 取消第一角）。觸控請點兩個對角，滑動是捲動。先點一下圖例再放大，畫面會停在那裡。</p>
+      <div class="tools">
+        <fieldset>
+          <legend>下一個框</legend>
+          <label><input type="radio" name="mode" value="sample" autocomplete="off" checked>符號樣本</label>
+          <label><input type="radio" name="mode" value="exclude" autocomplete="off">排除區域</label>
+        </fieldset>
+        <label>縮放
+          <select id="zoom" autocomplete="off">
+            <option value="fit" selected>整張</option>
+            <option value="1">100%（原圖像素）</option>
+            <option value="2">200%</option>
+            <option value="4">400%</option>
+            <option value="8">800%</option>
+          </select>
+        </label>
+        <button id="undo" type="button" disabled>復原上一步</button>
+      </div>
+      <div id="viewport" tabindex="0" role="region" aria-label="平面圖，可捲動"><div id="sheet"><div id="stage" data-zoom="fit"><div id="draft" hidden></div></div></div></div>
+      <p id="readout"></p>
+      <p id="draw-message" role="status"></p>
+    </section>
+
+    <div class="side">
+      <section aria-labelledby="samples-title">
+        <h2 id="samples-title">符號樣本</h2>
+        <p class="quiet">一個框只放一個符號，四邊各留幾個像素的淺色空白。切到符號，或把文字、格線框進來，比對會失準。同一種符號可以框多個樣本，種類填一樣的名稱。</p>
+        <ol id="samples" class="boxes"></ol>
+      </section>
+      <section aria-labelledby="exclusions-title">
+        <h2 id="exclusions-title">排除區域</h2>
+        <p class="quiet">框住整個圖例，裡面的符號就不會列為候選。樣本框本身一定會排除。</p>
+        <ol id="exclusions" class="boxes"></ol>
+      </section>
+      <datalist id="kinds"></datalist>
+
+      <form id="declaration" autocomplete="off" aria-labelledby="declaration-title">
+        <h2 id="declaration-title">3. 樓層與來源聲明</h2>
+        <label>樓層編號（業者:樓層）<input type="text" name="floorId" autocomplete="off"><small>例：example-metro:B1，用半形冒號</small></label>
+        <label>來源<input type="text" name="source" autocomplete="off"><small>這張圖的出處，例如網址或文件名稱與頁碼。不要填本機路徑。</small></label>
+        <label>授權條款<input type="text" name="license" autocomplete="off"><small>照來源的寫法填。這一頁不預設任何授權。</small></label>
+        <label>標示（credit）<input type="text" name="credit" autocomplete="off"><small>來源要求標示的名稱</small></label>
+        <label class="consent"><input type="checkbox" name="permission" autocomplete="off"><span>我聲明：上面的授權允許從這張圖擷取幾何位置（usage: geometry）。</span></label>
+        <p class="quiet">這是你自己的聲明，不是查證結果。這一頁不會判斷授權是否成立；不確定就不要勾選。</p>
+        <ul id="missing" aria-label="下載前還缺"></ul>
+        <button id="download" type="submit" aria-describedby="missing" disabled>下載 samples.json</button>
+        <p id="saved" role="status"></p>
+      </form>
+
+      <section class="next" aria-labelledby="next-title">
+        <h2 id="next-title">4. 下一步</h2>
+        <ol>
+          <li>把 samples.json 和 PNG 原檔放在 repo 以外的同一個資料夾。PNG 不要改名或重新存檔，否則找不到檔案或 SHA-256 不符。</li>
+          <li>在 repo 根目錄執行 <code>pnpm --dir tools/gis gis floor-landmarks /絕對路徑/samples.json</code></li>
+          <li>candidates.json 只列出看起來像的符號，全部是 UNVERIFIED。圖示可能畫偏，也可能指向別的設備，每一個都要人工核對，不能直接當成實際位置。</li>
+        </ol>
+      </section>
+    </div>
+  </div>
+</template>
+
+<script>
+"use strict";
+// Turns rectangles drawn over the shown PNG into integer boxes [left, top, width, height] in its original pixels.
+
+const SCALES = [0.75, 1, 1.25];
+const SLIP = 3; // CSS pixels a pointer can move and still be a click
+const LIGHT = 160; // of 255; a darker pixel along the edge of a sample is probably part of a symbol
+const TYPES = { sample: { name: "樣本", list: "samples" }, exclude: { name: "排除", list: "exclusions" } };
+const $ = (id) => document.getElementById(id);
+
+// Elements are built from attributes and text nodes only, so nothing typed or read can become markup.
+const html = (tag, attributes, ...children) => {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+};
+
+/** A message that may be shown. */
+class Problem extends Error {}
+
+/** Whether text holds a folder of this computer, which must not travel on in samples.json. Web addresses are fine. */
+const hasLocalPath = (text) => /(?:^|[\s"'(（「:：=,，、])(?:file:\/\/|~[\\/]|[a-z]:[\\/]|\\\\|[\\/][^\\/\s]+[\\/])/i.test(text.replace(/https?:\/\/\S*/gi, ""));
+
+async function readPlan(file) {
+  const bytes = await file.arrayBuffer(), header = new DataView(bytes);
+  // A PNG opens with its signature, then IHDR with the stored width and height.
+  if (bytes.byteLength < 24 || header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a) throw new Problem("這不是 PNG 檔，請改選 PNG 原檔。");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  // The picture is made from the bytes just hashed, not read from disk a second time.
+  const image = new Image();
+  image.src = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+  try { await image.decode(); } catch {
+    URL.revokeObjectURL(image.src);
+    throw new Problem("這個 PNG 無法解碼，請換一個檔案。");
+  }
+  return { image, file: file.name, sha256: Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(""), width: header.getUint32(16), height: header.getUint32(20) };
+}
+
+/** The work on one plan. All of its state lives in this call and in the cloned template, and both go with the next choice. */
+function start({ image, file, sha256, width, height }) {
+  $("work").append($("blank").content.cloneNode(true));
+  const job = $("job"), viewport = $("viewport"), sheet = $("sheet"), stage = $("stage"), draft = $("draft"), form = $("declaration");
+  stage.style.setProperty("--w", width);
+  stage.style.setProperty("--h", height);
+  image.alt = "選擇的平面圖";
+  image.draggable = false;
+  stage.prepend(image);
+
+  let boxes = [], past = []; // every item: { type, box, row, frame, tags, kind() }
+  let press = null; // the pointer that is down: its id, where it went down on screen and in the picture
+  let corner = null; // the first of two clicked corners
+  let spot = null; // the place last clicked or framed, where a change of zoom stays
+
+  const tell = (text) => { $("draw-message").textContent = text; };
+  const typed = (name) => form.elements[name].value.trim();
+  const ofType = (type) => boxes.filter((item) => item.type === type);
+
+  // ---- From the screen to original pixels ----
+
+  /** The nearest pixel edge, whatever the zoom or scroll position. Outside the picture that is its border. */
+  const at = ({ clientX, clientY }) => {
+    const shown = stage.getBoundingClientRect();
+    const snap = (share, size) => Math.min(Math.max(Math.round(share * size), 0), size);
+    return [snap((clientX - shown.left) / shown.width, width), snap((clientY - shown.top) / shown.height, height)];
+  };
+  const span = ([x0, y0], [x1, y1]) => [Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)];
+  const placed = ([x, y, w, h]) => `left:${100 * x / width}%;top:${100 * y / height}%;width:${100 * w / width}%;height:${100 * h / height}%`;
+  const slipped = (event) => Math.max(Math.abs(event.clientX - press.x), Math.abs(event.clientY - press.y)) <= SLIP;
+
+  function sketch(from, to) {
+    draft.hidden = !from;
+    if (!from) { $("readout").textContent = ""; return; }
+    const box = span(from, to);
+    draft.style.cssText = placed(box);
+    $("readout").textContent = `x ${box[0]}，y ${box[1]}，寬 ${box[2]}，高 ${box[3]} px`;
+  }
+
+  sheet.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, from: at(event) };
+    sheet.setPointerCapture(event.pointerId);
+  });
+  sheet.addEventListener("pointermove", (event) => {
+    if (press?.id === event.pointerId && !slipped(event)) sketch(press.from, at(event));
+    else if (corner) sketch(corner, at(event));
+  });
+  sheet.addEventListener("pointerup", (event) => {
+    if (press?.id !== event.pointerId) return;
+    const to = at(event), from = slipped(event) ? corner : press.from;
+    press = null;
+    if (from) { corner = null; sketch(); add(span(from, to)); return; }
+    corner = spot = to;
+    sketch(to, to);
+    tell(`第一角在 x ${to[0]}，y ${to[1]}。再點對角完成，或直接拖曳重畫。`);
+  });
+  // The browser takes a touch over to scroll. That ends the press but keeps a corner that was already set.
+  sheet.addEventListener("pointercancel", () => { press = null; sketch(corner, corner); });
+  job.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !(press || corner)) return;
+    press = corner = null;
+    sketch();
+    tell("已取消。");
+  });
+
+  $("zoom").addEventListener("change", ({ target }) => {
+    const middle = () => { const { left, top } = viewport.getBoundingClientRect(); return { clientX: left + viewport.clientWidth / 2, clientY: top + viewport.clientHeight / 2 }; };
+    const onScreen = ([x, y]) => { const { left, top, width: w, height: h } = stage.getBoundingClientRect(); return { clientX: left + x / width * w, clientY: top + y / height * h }; };
+    // Stay at the last spot while it is in the window, otherwise at the middle of the window.
+    let keep = at(middle());
+    if (spot) {
+      const now = onScreen(spot), centre = middle();
+      if (Math.abs(now.clientX - centre.clientX) <= viewport.clientWidth / 2 && Math.abs(now.clientY - centre.clientY) <= viewport.clientHeight / 2) keep = spot;
+    }
+    stage.dataset.zoom = target.value;
+    stage.style.setProperty("--zoom", target.value);
+    const now = onScreen(keep), centre = middle();
+    viewport.scrollLeft += now.clientX - centre.clientX;
+    viewport.scrollTop += now.clientY - centre.clientY;
+  });
+
+  // ---- The boxes ----
+
+  /** The sample in its original pixels, and whether a light margin runs all the way round it. */
+  function crop([x, y, w, h]) {
+    const canvas = html("canvas", { width: w, height: h, role: "img", "aria-label": "這個樣本的放大圖" });
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, w, h);
+    context.drawImage(image, x, y, w, h, 0, 0, w, h);
+    const light = [[0, 0, w, 1], [0, h - 1, w, 1], [0, 0, 1, h], [w - 1, 0, 1, h]].every((side) => {
+      const { data } = context.getImageData(...side);
+      for (let i = 0; i < data.length; i += 4) if (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2] < LIGHT) return false;
+      return true;
+    });
+    return { canvas, light };
+  }
+
+  function add(box) {
+    if (!box[2] || !box[3]) { tell("這個框沒有面積，請重畫。"); return; }
+    const type = job.querySelector("[name=mode]:checked").value;
+    const tags = [html("b", { class: "tag" }), html("b", { class: "tag" })];
+    const remove = html("button", { type: "button", class: "remove" }, "移除");
+    const numbers = html("small", { class: "numbers" }, `[${box.join(", ")}]`);
+    const row = html("li", { "data-type": type }), item = { type, box, row, tags, remove, frame: html("div", { class: "frame", "data-type": type, style: placed(box) }, tags[0]) };
+    if (type === "sample") {
+      const { canvas, light } = crop(box), input = html("input", { type: "text", class: "kind", maxlength: 32, list: "kinds", autocomplete: "off" });
+      item.kind = () => input.value.trim();
+      item.input = input;
+      row.append(canvas, html("label", {}, tags[1], " 種類", input, numbers), remove);
+      if (!light) row.append(html("p", { class: "warning" }, "框邊碰到較深的顏色，可能切到符號或框進別的線條。建議移除，四邊多留幾個像素的淺色空白再畫。"));
+    } else row.append(html("span", {}, tags[1], numbers), remove);
+    remove.addEventListener("click", () => {
+      change(boxes.filter((other) => other !== item));
+      tell("已移除，可以按「復原上一步」救回。");
+      $("undo").focus({ preventScroll: true });
+    });
+
+    $("kinds").replaceChildren(...[...new Set(ofType("sample").map((sample) => sample.kind()))].filter(Boolean).map((value) => html("option", { value })));
+    change([...boxes, item]);
+    spot = [box[0] + box[2] / 2, box[1] + box[3] / 2];
+    tell(`已加入${tags[0].textContent}：[${box.join(", ")}]` + (type === "sample" ? "。請在清單填它的種類。" : "。"));
+    // Beside the plan the name comes next. Below it, on a narrow screen, jumping away from the plan would only be in the way.
+    if (item.input && matchMedia("(min-width: 64rem)").matches) item.input.focus();
+  }
+
+  const change = (next) => { past.push(boxes); boxes = next; render(); };
+  $("undo").addEventListener("click", () => { boxes = past.pop(); render(); tell("已復原上一步。"); });
+
+  function render() {
+    for (const [type, { name, list }] of Object.entries(TYPES)) {
+      ofType(type).forEach((item, i) => {
+        for (const tag of item.tags) tag.textContent = `${name} ${i + 1}`;
+        item.remove.setAttribute("aria-label", `移除${name} ${i + 1}`);
+      });
+      $(list).replaceChildren(...ofType(type).map(({ row }) => row));
+    }
+    stage.replaceChildren(image, ...boxes.map(({ frame }) => frame), draft);
+    $("undo").disabled = !past.length;
+    refresh();
+  }
+
+  // ---- The declaration and the download ----
+
+  function missing() {
+    const samples = ofType("sample"), problems = [];
+    if (!samples.length) problems.push("至少框一個符號樣本");
+    samples.forEach((item, i) => {
+      if (Math.round(Math.min(item.box[2], item.box[3]) * Math.min(...SCALES)) < 8) problems.push(`樣本 ${i + 1} 縮小後不足 8 像素，請重新框選，原圖寬和高都要至少 10 像素`);
+      if (!item.kind()) problems.push(`樣本 ${i + 1} 還沒填種類`);
+      else if (hasLocalPath(item.kind())) problems.push(`樣本 ${i + 1} 的種類像本機路徑，請改掉`);
+    });
+    const parts = typed("floorId").split(":");
+    if (parts.length < 2 || !parts.every((part) => part.trim())) problems.push("樓層編號要寫成「業者:樓層」，冒號用半形，兩邊都要有字");
+    for (const [name, label] of [["source", "來源"], ["license", "授權條款"], ["credit", "標示"]]) if (!typed(name)) problems.push(`還沒填${label}`);
+    for (const [name, label] of [["floorId", "樓層編號"], ["source", "來源"], ["license", "授權條款"], ["credit", "標示"]]) if (hasLocalPath(typed(name))) problems.push(`${label}含有本機路徑，請改成不含路徑的說明`);
+    if (!form.elements.permission.checked) problems.push("還沒聲明可以擷取幾何位置");
+    return problems;
+  }
+
+  function refresh() {
+    const problems = missing();
+    $("missing").replaceChildren(...problems.map((problem) => html("li", {}, problem)));
+    $("download").disabled = problems.length > 0;
+    $("saved").textContent = "";
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (missing().length) return;
+    const samples = ofType("sample").map(({ kind, box }) => ({ kind: kind(), box })), exclude = ofType("exclude").map(({ box }) => box);
+    const manifest = {
+      floorId: typed("floorId"),
+      plan: { file, sha256, width, height, source: typed("source"), credit: typed("credit"), license: typed("license"), usage: "geometry" },
+      samples, exclude, scales: SCALES,
+    };
+    const href = URL.createObjectURL(new Blob([JSON.stringify(manifest, null, 2) + "\n"], { type: "application/json" }));
+    html("a", { href, download: "samples.json" }).click();
+    setTimeout(() => URL.revokeObjectURL(href), 10_000);
+    $("saved").textContent = `已產生 samples.json：${samples.length} 個樣本，${exclude.length} 個排除區域。` + (exclude.length ? "" : "沒有排除區域，圖例裡沒框成樣本的同類符號會列為候選。");
+  });
+  job.addEventListener("input", ({ target }) => { if (target.matches("[type=text], [type=checkbox]")) refresh(); });
+  refresh();
+}
+
+// ---- Choosing the plan ----
+
+const input = $("plan-file");
+let turn = 0, picture = ""; // the latest choice, and the address of the picture on the page
+
+function report(state, text) {
+  $("plan-message").dataset.state = state;
+  $("plan-message").textContent = text;
+}
+
+// Without this reset the browser reports no change when the file at the same path has been replaced.
+input.addEventListener("click", () => { input.value = ""; });
+input.addEventListener("change", async () => {
+  const file = input.files[0], mine = ++turn;
+  $("work").replaceChildren();
+  URL.revokeObjectURL(picture);
+  picture = "";
+  if (!file) { report("", "尚未選擇。"); return; }
+  report("", "讀取中…");
+  let plan = null, problem = "";
+  try { plan = await readPlan(file); } catch (error) { problem = error instanceof Problem ? error.message : "無法讀取這個檔案。"; }
+  if (mine !== turn) { // a later choice has replaced this one
+    if (plan) URL.revokeObjectURL(plan.image.src);
+    return;
+  }
+  if (!plan) { report("error", problem); return; }
+  picture = plan.image.src;
+  report("ok", `${plan.file}，${plan.width} × ${plan.height} px，SHA-256 ${plan.sha256}`);
+  start(plan);
+});
+</script>
+</body>
+</html>
