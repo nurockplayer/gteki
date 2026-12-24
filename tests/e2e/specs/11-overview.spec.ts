@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import fs from "node:fs";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { pick } from "../../../apps/web/src/i18n.ts";
 import { chooseBySearch, hooks, imageStats, installBootFrameProbe, labelUiOverlaps, openStation, PROBE_SCRIPT, save, settleFrames, shotPath, stationData, STATIONS, waitBootLift } from "../lib/gteki.ts";
 import { anchorSpread, labelBoxes, overlapPairs, settleLabels } from "../lib/overview.ts";
@@ -76,6 +77,20 @@ test("ikebukuro: overview pressed at street level frames the station, not its st
   expect.soft(Math.abs(street.viewportShare - opening.viewportShare), "same framing as the opening overview").toBeLessThan(0.02);
 });
 
+/** One frame, for a page whose automatic frames are held. Chromium only. */
+async function heldShot(page: Page, info: TestInfo, name: string) {
+  await hooks.simulate(page, 0.1); // Draws one frame.
+  // Reading a pixel waits for the drawing still queued; page.screenshot times out behind it.
+  await page.evaluate(() => {
+    const gl = [...document.querySelectorAll("canvas")].map((c) => c.getContext("webgl2")).find(Boolean);
+    gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const png = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+  await cdp.detach();
+  fs.writeFileSync(shotPath(info, name), Buffer.from(png.data, "base64"));
+}
+
 // #2366: closing used to leave the visitor on the whole-station map, with no way shown to walk again.
 test("ikebukuro: closing Store floors from the first panel returns to the walk @phone", async ({ page }, info) => {
   test.setTimeout(300_000);
@@ -88,9 +103,8 @@ test("ikebukuro: closing Store floors from the first panel returns to the walk @
   await settleFrames(page, "store floors");
   // On CI's software WebGL the desktop scene draws so slowly that clicks and screenshots time out. Draw on demand.
   await page.evaluate(() => (window as any).__gteki.holdFrames(true));
-  await hooks.simulate(page, 0.1); // Draws one frame.
   const start = await hooks.avatar(page);
-  await page.screenshot({ path: shotPath(info, "atlas-close-1-before.png"), timeout: 60_000 });
+  await heldShot(page, info, "atlas-close-1-before.png");
 
   await page.locator(".cold-open .store-atlas-open").click({ timeout: 60_000 });
   await expect(page.locator(".atlas-close")).toBeVisible({ timeout: 60_000 });
@@ -100,8 +114,7 @@ test("ikebukuro: closing Store floors from the first panel returns to the walk @
   await expect(page.locator(".cold-open")).toBeVisible();
   const back = await hooks.avatar(page);
   expect(Math.hypot(back.x - start.x, back.y - start.y, back.z - start.z)).toBeLessThan(0.05);
-  await hooks.simulate(page, 0.1);
-  await page.screenshot({ path: shotPath(info, "atlas-close-2-after.png"), timeout: 60_000 });
+  await heldShot(page, info, "atlas-close-2-after.png");
 
   const walked = await hooks.simulate(page, 1, ["KeyW"]);
   expect(Math.hypot(walked.x - back.x, walked.y - back.y)).toBeGreaterThan(0.5);
