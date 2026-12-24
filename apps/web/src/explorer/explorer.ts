@@ -1416,6 +1416,8 @@ export class Explorer {
       this.boomActual = camera.position.distanceTo(this.followHead());
       this.applyAvatarFade(dt, true);
     };
+    // The overlay picks and measures from this view before the next frame.
+    this.placeCamera(0, true);
   }
 
   /** Render and copy in the same task: WebGL's drawing buffer is not preserved between frames. */
