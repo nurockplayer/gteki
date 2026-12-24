@@ -398,7 +398,9 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
   const freshResources = (): PortalCutResources => ({ geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] });
   let resources = freshResources();
   const live = wells.filter((well) => !well.skipped);
-  const regions = stairwellRegions(live);
+  // A surveyed stair with no slab over it needs no well: uncut, it gets no band or rail either. It keeps its place in `keys`.
+  const openStairs: string[] | undefined = root.userData.modelledOpenStairEdges;
+  const regions = stairwellRegions(live.filter((well) => !openStairs?.includes(well.edgeId)));
   // Events name their region by its rectangle's index in this order.
   const keys = live.flatMap((well) => well.rects);
   // A camera blocker is filled in the background, so cutting one made the recipe depend on load order (#1031).

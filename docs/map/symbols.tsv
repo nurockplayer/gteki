@@ -2451,6 +2451,9 @@ currentTimeBand	function	stations/ikebukuro/scene/time-band.ts
 tokyoHour	function	stations/ikebukuro/scene/time-band.ts
 ZONE_ACOUSTICS	const	stations/ikebukuro/scene/zone-acoustics.ts
 createZoneAcoustics	function	stations/ikebukuro/scene/zone-acoustics.ts
+Flight	type	stations/ikebukuro/test/drawn-stairs.ts
+FlightCheck	interface	stations/ikebukuro/test/drawn-stairs.ts
+checkFlights	function	stations/ikebukuro/test/drawn-stairs.ts
 ACOUSTIC_PROFILES	const	stations/shared/acoustic-zones.ts
 AcousticMix	interface	stations/shared/acoustic-zones.ts
 AcousticZone	interface	stations/shared/acoustic-zones.ts
