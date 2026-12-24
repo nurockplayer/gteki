@@ -195,6 +195,12 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
           }
         }
         glazing.push(quad(vertex(p, 0.38), vertex(q, 0.38), vertex(q, 2.16), vertex(p, 2.16)));
+        if (end !== corner && bay === bayCount - 1) {
+          // The shortened wall ends in plain view. One full-height return covers the base, shelves, glass, back and trim.
+          const face = recess(end, -0.25), back = recess(end, 0.70);
+          bar(face, back, ceiling / 2, ceiling, 0.16, 0x856752);
+          walls.push(quad(vertex(end, 0), vertex(back, 0), vertex(back, ceiling), vertex(end, ceiling)));
+        }
       }
     }
     const ribs = Math.ceil(path[i]!.distanceTo(path[i + 1]!) / 1.8);
@@ -234,6 +240,14 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
   fascia(0, 1.105, 0.39, 1.84, 2.15, 0.10, 0x25292a);
   fascia(0, 2.59, 0.44, 0.58, 0.205, 0.12, 0x282724);
   fascia(-1.09, 1.22, 0.24, 0.14, 0.27, 0.07, 0x5c5650);
+  // The front stands ahead of the tower's own lift wall, so it stops the walker and the camera like the passage walls.
+  const frontWall = [[-1.26, 0.80], [-1.26, 0.26], [1.26, 0.26], [1.26, 0.80]].map(([x, z]) => new THREE.Vector2(liftX + x!, liftZ + z!));
+  for (const [i, b] of frontWall.slice(1).entries()) {
+    const a = frontWall[i]!;
+    walls.push(quad(vertex(a, 0), vertex(b, 0), vertex(b, ceiling), vertex(a, ceiling)));
+  }
+  // The plate's housing brings it ahead of the light strip, which would cut its lettering from below.
+  fascia(-1.09, 2.55, 0.35, 1.15, 1.15 / 4, 0.19, 0x3e4541);
   const canopy = [new THREE.Vector2(liftX - 1.2, liftZ + 0.39), new THREE.Vector2(liftX + 1.2, liftZ + 0.39)] as const;
   bar(...canopy, 2.37, 0.055, 0.15, 0xffe8ae, emitters);
 
@@ -347,7 +361,7 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
   const signs = [
     { at: plan.plazaExit, turn: Math.atan2(0.835, 0.55), width: 2.4, y: 2.82 },
     { at: plan.towerOpening, turn: Math.atan2(0.835, 0.55), width: 2.25, y: 2.43 },
-    { at: [liftX - 1.09, liftZ + 0.438], turn: Math.PI, width: 1.15, y: 2.55 },
+    { at: [liftX - 1.09, liftZ + 0.253], turn: Math.PI, width: 1.15, y: 2.55 },
   ].map(({ at, turn, width, y }) => {
     const plane = new THREE.PlaneGeometry(width, width / 4);
     const g = plane.toNonIndexed();
