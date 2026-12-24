@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { PNG } from 'pngjs';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { floorOcr, type ReadText, type Seen } from '../src/floor-ocr.js';
+import { joinRegions, regionsOf } from '../src/floor-ocr-regions.js';
 import { readTextOffline } from '../src/floor-ocr-vision.js';
 
 type Box = [left: number, top: number, width: number, height: number];
@@ -271,6 +272,34 @@ it('keeps separate labels around such a line', async () => {
 it('keeps the closer reading of a whole label that the whole plan sees a little nearer to the cut', async () => {
   const label: Print = { text: 'HOTEL', box: [1680, 220, 260, 50] };
   expect(printed(await strip([[label], [], [{ text: 'H0TEL', box: [1680, 220, 275, 50] }]]))).toContainEqual(label);
+});
+
+/** Both ways a line can run, each with the labels of the whole plan as they are and in reverse. */
+const WAYS = [
+  ['across, heading first', box => box, [3600, 900], false], ['across, shop first', box => box, [3600, 900], true],
+  ['down, heading first', ([x, y, w, h]) => [y, x, h, w], [900, 3600], false], ['down, shop first', ([x, y, w, h]) => [y, x, h, w], [900, 3600], true],
+] satisfies [string, (box: Box) => Box, [number, number], boolean][];
+/** What the first tile and the whole plan join to, without an image. */
+function joined(tile: Print[], whole: Print[], [, turn, size, reversed]: typeof WAYS[number]) {
+  const regions = regionsOf(...size), read = (labels: Print[], [left, top, width, height]: Box) => labels.map(({ text, box }): Seen => {
+    const [x, y, w, h] = turn(box);
+    return { text, confidence: 1, box: [(x - left) / width, 1 - (y + h - top) / height, w / width, h / height] };
+  });
+  return joinRegions(regions, [read(tile, regions[0]), [], read(reversed ? whole.toReversed() : whole, regions[2])]).map(({ text, box }) => ({ text, box: turn(box) }));
+}
+
+it.each(WAYS)('keeps a shop that the whole plan reads apart from the larger heading over it: %s', (...way) => {
+  // The upright box of a slanted heading covers the shorter word, which is no part of its text.
+  const heading: Print = { text: 'SHOPPING STREET', box: [650, 200, 1740, 168] }, near: Print = { text: 'HOTEL', box: [650, 200, 170, 126] };
+  expect(joined([near], [heading, { text: 'HOTEL', box: [646, 198, 178, 130] }], way)).toEqual([near, heading]);
+  // Without a reading of its own in the whole plan, the same word is a piece of the heading.
+  expect(joined([near], [heading], way)).toEqual([heading]);
+});
+
+it.each(WAYS)('takes no other label of the whole plan for a second reading of a piece: %s', (...way) => {
+  const piece: Print = { text: 'HOTEL', box: [1510, 220, 260, 50] }, below: Print = { text: 'HOTEL', box: [1510, 245, 260, 50] };
+  expect(joined([piece, below], [HEADING, below], way)).toEqual([HEADING, below]);
+  expect(joined([piece], [HEADING, { ...piece, text: 'HOSTEL' }], way)).not.toContainEqual(piece);
 });
 
 const DAMAGED = Buffer.from(BLANK), INTERLACED = Buffer.from(BLANK).fill(1, 28, 29);

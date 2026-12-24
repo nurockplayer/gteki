@@ -39,11 +39,14 @@ function holds([left, top, width, height]: Box, [x, y, w, h]: Box, [planWidth, p
 }
 const centreIn = ([x, y, w, h]: Box, [left, top, width, height]: Box) => x + w / 2 >= left && x + w / 2 <= left + width && y + h / 2 >= top && y + h / 2 <= top + height;
 
+/** How many pixels two boxes share along one axis. */
+const shared = (a: Box, b: Box, axis: number) => Math.min(a[axis] + a[axis + 2], b[axis] + b[axis + 2]) - Math.max(a[axis], b[axis]);
+const samePlace = (a: Box, b: Box) => [0, 1].every(axis => shared(a, b, axis) >= 0.75 * Math.max(a[axis + 2], b[axis + 2]));
+
 /** Whether `part` is printed in the row of `line`, about as high, and `line` goes on beyond it. A row runs along the longer side. */
 function pieceOf(part: Box, line: Box): boolean {
   const along = line[2] >= line[3] ? 0 : 1, across = 1 - along;
-  const shared = (axis: number) => Math.min(part[axis] + part[axis + 2], line[axis] + line[axis + 2]) - Math.max(part[axis], line[axis]);
-  return shared(along) >= 0.75 * part[along + 2] && shared(across) >= 0.75 * Math.max(part[across + 2], line[across + 2])
+  return shared(part, line, along) >= 0.75 * part[along + 2] && shared(part, line, across) >= 0.75 * Math.max(part[across + 2], line[across + 2])
     && line[along + 2] - part[along + 2] >= line[across + 2];
 }
 
@@ -53,15 +56,18 @@ export function joinRegions(regions: Box[], seen: Seen[][]): Line[] {
   let kept: (Line & { region: Box })[] = [];
   regions.forEach((region, i) => {
     const [regionLeft, regionTop, regionWidth, regionHeight] = region, earlier = kept;
-    for (const { text, confidence, box: [x, y, w, h] } of seen[i]) {
+    const read = seen[i].map(({ text, confidence, box: [x, y, w, h] }) => {
       const [left, width] = span(x, x + w, regionLeft, regionWidth), [top, height] = span(1 - y - h, 1 - y, regionTop, regionHeight), box: Box = [left, top, width, height];
-      if (!text.trim() || !holds(region, box, plan)) continue;
-      const there = earlier.filter(line => centreIn(line.box, box) || centreIn(box, line.box));
-      if (there.some(line => holds(line.region, box, plan))) continue;
+      return { text, confidence, box, region, there: earlier.filter(line => centreIn(line.box, box) || centreIn(box, line.box)) };
+    }).filter(({ text, box }) => text.trim() && holds(region, box, plan));
+    const again = read.filter(({ box, there }) => there.some(line => holds(line.region, box, plan)));
+    for (const { there, ...line } of read.filter(line => !again.includes(line))) {
       // The regions before saw this line only in part, so what they read there can be a piece of it. Two readings can spell the
-      // same letters differently, so the place counts as well as the text.
-      const pieces = there.filter(line => pieceOf(line.box, box) || centreIn(line.box, box) && fold(text).includes(fold(line.text)));
-      kept = [...kept.filter(line => !pieces.includes(line)), { text, confidence, box, region }];
+      // same letters differently, so the place counts as well as the text. What this region reads there again, apart from this
+      // line, is a label of its own.
+      const pieces = there.filter(part => (pieceOf(part.box, line.box) || centreIn(part.box, line.box) && fold(line.text).includes(fold(part.text)))
+        && !again.some(({ text, box }) => fold(text) === fold(part.text) && samePlace(box, part.box)));
+      kept = [...kept.filter(line => !pieces.includes(line)), line];
     }
   });
   return kept.sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]);
