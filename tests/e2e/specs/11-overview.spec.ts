@@ -86,6 +86,9 @@ test("ikebukuro: closing Store floors from the first panel returns to the walk @
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
   await waitBootLift(page, info);
   await settleFrames(page, "store floors");
+  // On CI's software WebGL the desktop scene draws so slowly that clicks and screenshots time out. Draw on demand.
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  await hooks.simulate(page, 0.1); // Draws one frame.
   const start = await hooks.avatar(page);
   await page.screenshot({ path: shotPath(info, "atlas-close-1-before.png"), timeout: 60_000 });
 
@@ -97,7 +100,7 @@ test("ikebukuro: closing Store floors from the first panel returns to the walk @
   await expect(page.locator(".cold-open")).toBeVisible();
   const back = await hooks.avatar(page);
   expect(Math.hypot(back.x - start.x, back.y - start.y, back.z - start.z)).toBeLessThan(0.05);
-  await settleFrames(page, "back in the walk");
+  await hooks.simulate(page, 0.1);
   await page.screenshot({ path: shotPath(info, "atlas-close-2-after.png"), timeout: 60_000 });
 
   const walked = await hooks.simulate(page, 1, ["KeyW"]);
