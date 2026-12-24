@@ -319,6 +319,25 @@ it.each(WAYS)('lets one word of the whole plan stand for one word of a tile, the
   expect(inOrder(joined([piece], [HEADING, piece, shop], way))).toEqual([HEADING, piece, shop]);
 });
 
+it.each(WAYS)('pairs as many repeated words as it can, also where one agrees more with the word beside its own: %s', (...way) => {
+  const words = (count: number, y: number) => Array.from({ length: count }, (_, i): Print => ({ text: 'HOTEL', box: [650 + 15 * i, y + 12 * i, 70, 21] }));
+  for (const count of [2, 5]) {
+    // The whole plan sees each word a little higher, so all but the first agree most with the word before their own.
+    const near = words(count, 200), whole: Print[] = [{ text: 'HOTEL', box: [650, 195, 68, 15] }, ...words(count, 192).slice(1)];
+    for (const tile of [near, near.toReversed()]) expect(inOrder(joined(tile, whole, way))).toEqual(near);
+  }
+});
+
+it.each(WAYS)('gives no repeated word to a piece of a heading to make more pairs: %s', (...way) => {
+  const heading: Print = { text: 'SHOPPING STREET', box: [650, 200, 1740, 28] }, over: Print = { text: 'HOTEL', box: [650, 200, 70, 21] }, under: Print = { text: 'HOTEL', box: [665, 212, 70, 21] };
+  const piece: Print = { text: 'HOTEL', box: [1510, 230, 260, 50] }, shop: Print = { text: 'HOTEL', box: [1450, 242, 260, 50] }, missed: Print = { text: 'HOTEL', box: [1400, 262, 260, 50] };
+  for (const turned of [false, true]) {
+    const tile = (...labels: Print[]) => turned ? labels.toReversed() : labels;
+    expect(inOrder(joined(tile(over, under), [heading, { text: 'HOTEL', box: [665, 204, 70, 21] }], way))).toEqual([heading, under]);
+    expect(inOrder(joined(tile(piece, shop), [HEADING, shop, missed], way))).toEqual([HEADING, shop, missed]);
+  }
+});
+
 const DAMAGED = Buffer.from(BLANK), INTERLACED = Buffer.from(BLANK).fill(1, 28, 29);
 DAMAGED[BLANK.indexOf('IDAT') + 40] ^= 1;
 it.each(Object.entries<[input: Parameters<typeof save>[0], reason: RegExp]>({

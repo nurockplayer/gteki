@@ -57,10 +57,25 @@ function pieceOf(part: Box, line: Box): boolean {
     && line[along + 2] - part[along + 2] >= line[across + 2];
 }
 
+type Reading = Line & { region: Box };
+/** Pairs as many words as it can, each with one partner, and the first of `pairs` where it can. The map holds both directions. */
+function pairUp(pairs: [line: Reading, again: Reading][]): Map<Reading, Reading> {
+  const twins = new Map<Reading, Reading>(), join = (line: Reading, again: Reading) => twins.set(line, again).set(again, line);
+  for (const [line, again] of pairs) if (!twins.has(line) && !twins.has(again)) join(line, again);
+  /** Finds a line for this word: a free one, or else one whose own word can move to another line. */
+  const place = (again: Reading, tried: Set<Reading>): boolean => {
+    const lines = pairs.filter(pair => pair[1] === again).map(([line]) => line);
+    const found = lines.find(line => !twins.has(line)) ?? lines.find(line => !tried.has(line) && place(twins.get(line)!, tried.add(line)));
+    if (found) join(found, again);
+    return found !== undefined;
+  };
+  for (const again of new Set(pairs.map(pair => pair[1]))) if (!twins.has(again)) place(again, new Set());
+  return twins;
+}
+
 /** Every line of the plan once, from the top. The whole plan must be the last region: a closer reading of the same place wins. */
 export function joinRegions(regions: Box[], seen: Seen[][]): Line[] {
   const [, , ...plan] = regions.at(-1)!;
-  type Reading = Line & { region: Box };
   let kept: Reading[] = [];
   regions.forEach((region, i) => {
     const [regionLeft, regionTop, regionWidth, regionHeight] = region, earlier = kept;
@@ -70,21 +85,20 @@ export function joinRegions(regions: Box[], seen: Seen[][]): Line[] {
     }).filter(({ text, box }) => text.trim() && holds(region, box, plan));
     const at = (box: Box) => earlier.filter(line => centreIn(line.box, box) || centreIn(box, line.box));
     const sameText = (a: Line, b: Line) => fold(a.text) === fold(b.text);
-    // A word read again belongs to one earlier reading of it at most, the one it agrees with most. One of the two stays.
-    const twins = new Map<Reading, Reading>();
-    const pairs = read.flatMap(again => at(again.box).filter(line => sameText(line, again) && holds(line.region, again.box, plan)).map(line => [line, again] as const));
-    for (const [line, again] of pairs.sort(([a, b], [c, d]) => agreement(c.box, d.box) - agreement(a.box, b.box))) {
-      if (!twins.has(line) && !twins.has(again)) twins.set(line, again).set(again, line);
-    }
+    // The regions before saw a new line only in part, so what they read there can be a piece of it. Two readings can spell the
+    // same letters differently, so the place counts as well as the text.
+    const pieceIn = (part: Line, line: Line) => pieceOf(part.box, line.box) || centreIn(part.box, line.box) && fold(line.text).includes(fold(part.text));
+    const longer = read.filter(({ box }) => !at(box).some(line => holds(line.region, box, plan)));
+    // A word read again belongs to one earlier reading of it at most, and the closer reading stays. A piece that lies nearer to
+    // the row of a new line than to the word is no reading of that word.
+    const twins = pairUp(read.flatMap(again => at(again.box)
+      .filter(line => sameText(line, again) && holds(line.region, again.box, plan) && longer.every(other => !pieceIn(line, other) || nearerTo(again.box, line.box, other.box)))
+      .map((line): [Reading, Reading] => [line, again])).sort(([a, b], [c, d]) => agreement(c.box, d.box) - agreement(a.box, b.box)));
     for (const line of read) {
       const there = at(line.box);
       if (twins.has(line) || there.some(other => !sameText(other, line) && holds(other.region, line.box, plan))) continue;
-      // The regions before saw this line only in part, so what they read there can be a piece of it. Two readings can spell the
-      // same letters differently, so the place counts as well as the text. A word with a twin is a label of its own, unless it
-      // lies nearer to the row of this line. Then the twin is that label.
-      const pieces = kept.filter(part => there.includes(part) && (pieceOf(part.box, line.box) || centreIn(part.box, line.box) && fold(line.text).includes(fold(part.text)))
-        && !(twins.has(part) && nearerTo(twins.get(part)!.box, part.box, line.box)));
-      kept = [...kept.filter(other => !pieces.includes(other)), line, ...pieces.flatMap(part => twins.get(part) ?? [])];
+      const pieces = there.filter(part => !twins.has(part) && pieceIn(part, line));
+      kept = [...kept.filter(other => !pieces.includes(other)), line];
     }
   });
   return kept.sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]);
