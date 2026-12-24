@@ -417,6 +417,33 @@ export const STREET_PAD = 8;
 const PROBE = 0.18;
 
 /** Groups underground runs using the shaft enclosure rules. */
+/** Walking datum of a parallel escalator bank's side walls, which their stripe and skirt follow; null for any
+ * other shaft. The mouth collars are flat landing finishes: the datum stays level there and is interpolated
+ * along the flight between the two inner collar edges (`collars`, on the shaft axis). */
+export function escalatorWallSurface(group: Run[]): { surface: (p: XY) => number; collars: [XY, XY] } | null {
+  const ends = (r: Run) => r.a.z < r.b.z ? [r.a, r.b] as const : [r.b, r.a] as const;
+  // Pairwise, undirected axes: a shared plane must accommodate every lane.
+  const parallel = group.every((a) => a.mode === "escalator" && group.every((b) => {
+    const da = sub(a.b, a.a), db = sub(b.b, b.a), la = len(da), lb = len(db);
+    const angle = Math.acos(Math.min(1, Math.abs(da.x * db.x + da.y * db.y) / (la * lb)));
+    const pitch = (r: Run, l: number) => Math.atan2(Math.abs(r.b.z - r.a.z), l);
+    return angle <= Math.PI / 180 && Math.abs(pitch(a, la) - pitch(b, lb)) <= Math.PI / 180;
+  }));
+  if (!parallel) return null;
+  const [lo, hi] = ends(group[0]!);
+  const d = sub(hi, lo), l2 = d.x * d.x + d.y * d.y;
+  const u = { x: d.x / Math.sqrt(l2), y: d.y / Math.sqrt(l2) };
+  const along = (p: XY) => (p.x - lo.x) * u.x + (p.y - lo.y) * u.y;
+  const stripeStart = Math.max(...group.map((r) => along(ends(r)[0]))) + COLLAR_HALF_LENGTH;
+  const stripeEnd = Math.min(...group.map((r) => along(ends(r)[1]))) - COLLAR_HALF_LENGTH;
+  const at = (s: number): XY => ({ x: lo.x + u.x * s, y: lo.y + u.y * s });
+  return { surface: (p) => lo.z + (hi.z - lo.z) * Math.max(0, Math.min(1, (along(p) - stripeStart) / (stripeEnd - stripeStart))),
+    collars: [at(stripeStart), at(stripeEnd)] };
+}
+
+/** Half the length of the flat collar around each shaft mouth. */
+const COLLAR_HALF_LENGTH = 0.85;
+
 export function stairShaftGroups(runs: Run[]): Run[][] {
   const shafts: Run[][] = [];
   const ends = (r: Run) => r.a.z < r.b.z ? [r.a, r.b] as const : [r.b, r.a] as const;
@@ -1096,7 +1123,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
     const corners = group.flatMap((r) => [r.a, r.b].flatMap((p) => [across(p) - r.width / 2 - wallMargin, across(p) + r.width / 2 + wallMargin]));
     const stations = group.flatMap((r) => [r.a, r.b].map(along));
     const minS = Math.min(...stations) - 0.25, maxS = Math.max(...stations) + 0.25;
-    const collarHalfLength = 0.85;
+    const collarHalfLength = COLLAR_HALF_LENGTH;
     const minN = Math.min(...corners), maxN = Math.max(...corners);
     const at = (s: number, c: number): XY => ({ x: lo.x + u.x * s + n.x * c, y: lo.y + u.y * s + n.y * c });
     // Exit 1's generic stair shoulder projects into the B1 concourse. Its CAD
@@ -1120,20 +1147,8 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
     };
     // One hull spans intermediate landings and parallel lanes without interior walls.
     const envelope = fitShell([[at(minS, minN), at(maxS, minN), at(maxS, maxN), at(minS, maxN), at(minS, minN)]]);
-    // Pairwise, undirected axes: a shared plane must accommodate every lane.
-    const parallel = group.every((a) => a.mode === "escalator" && group.every((b) => {
-      const da = sub(a.b, a.a), db = sub(b.b, b.a), la = len(da), lb = len(db);
-      const angle = Math.acos(Math.min(1, Math.abs(da.x * db.x + da.y * db.y) / (la * lb)));
-      const pitch = (r: Run, l: number) => Math.atan2(Math.abs(r.b.z - r.a.z), l);
-      return angle <= Math.PI / 180 && Math.abs(pitch(a, la) - pitch(b, lb)) <= Math.PI / 180;
-    }));
-    // The mouth collars are flat landing finishes. Keep their stripe level, then
-    // interpolate continuously along the flight between the two inner collar edges.
-    const stripeStart = Math.max(...group.map((r) => along(ends(r)[0]))) + collarHalfLength;
-    const stripeEnd = Math.min(...group.map((r) => along(ends(r)[1]))) - collarHalfLength;
-    const wallSurface = parallel ? (p: XY) => lo.z + (hi.z - lo.z) *
-      Math.max(0, Math.min(1, (along(p) - stripeStart) / (stripeEnd - stripeStart))) :
-      group[0]!.mode === "stairs" ? bottom : base;
+    const parallel = escalatorWallSurface(group);
+    const wallSurface = parallel?.surface ?? (group[0]!.mode === "stairs" ? bottom : base);
     if (pitchedCeilings && parallel) {
       // The maximum endpoint offset bounds every affine flight roof, including
       // transverse pitch differences. Never lower any existing flight ceiling.

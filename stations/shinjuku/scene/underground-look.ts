@@ -247,6 +247,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
     const pilot = previewShell || (surface !== "pedestrian" && surface !== "fitting") ? s2 : undefined;
     const platform = previewShell || surface === "wall" || surface === "floor" || surface === "ceiling" ? s3 : undefined;
     const platformPiers = preview && surface === "wall" && platform;
+    const bankMargin = surface === "wall" ? ".12" : ".32";
     const reflectFloor = (reflections || preview) && surface === "floor";
     const reflectConcourse = !preview && reflectFloor && concourseHeight;
     material.customProgramCacheKey = () => `shinjuku-interior-${surface}-${landingTrim ?? ""}-${!!pilot}-${!!platform}-${reflectFloor}-${!!reflectConcourse}-${key}${preview ? `-preview-${reflections}` : ""}`;
@@ -375,6 +376,9 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
           float seam = 0., reveal = 1., sheen = 0.;
           ${surface === "wall" ? `
             float h = vInteriorJoint.y * 3.2;
+            // The magenta line sits over the wall's own walking datum, on the level and down a flight alike.
+            float lineEdge = max(fwidth(h), .005);
+            float stripe = smoothstep(2.26-lineEdge, 2.26+lineEdge, h) - smoothstep(2.35-lineEdge, 2.35+lineEdge, h);
             float panel = jointLine(vInteriorJoint.x * 2., .003);
             seam = max(panel * .18, jointLine(h * .77 - .14, .002) * .12);
             float ff = max(.006, fwidth(h));
@@ -408,7 +412,6 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               vec3 finish = diffuseColor.rgb;
               ${surface === "wall" ? `
                 float aa = max(fwidth(deckHeight), .005);
-                float stripe = smoothstep(2.26-aa, 2.26+aa, deckHeight) - smoothstep(2.35-aa, 2.35+aa, deckHeight);
                 stripeCoverage = stripe * (1. - light.b);
                 float wash = .375 + .435 * smoothstep(.015, .66, deckHeight / platformHeight.y);
                 vec2 point = vInteriorPoint.xz;
@@ -427,8 +430,8 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
                 float panel = vInteriorJoint.x * (column ? 4. : 2.);
                 vec3 enamel = vec3(.86, .77, .65);
                 finish = ${platformPiers ? `(platformPier
-                  ? enamelPanels(panel, deckHeight, enamel, vec2(.15, .156), vec3(.24, .25, .25))
-                  : enamelPanels(panel, deckHeight, enamel))` : "enamelPanels(panel, deckHeight, enamel)"} * wash * (1. + .25 * light.r);
+                  ? enamelPanels(panel, h, enamel, vec2(.15, .156), vec3(.24, .25, .25))
+                  : enamelPanels(panel, h, enamel))` : "enamelPanels(panel, h, enamel)"} * wash * (1. + .25 * light.r);
                 if (column) {
                   float contact = 1. - smoothstep(0., .09, deckHeight);
                   ${preview ? `
@@ -476,14 +479,15 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
             vec2 metres = vec2(dot(offset, s2Axis), dot(offset, vec2(-s2Axis.y, s2Axis.x)));
             vec2 atlas = (metres - s2Bounds.xy) / s2Bounds.zw;
             float height = vInteriorPoint.y - s2Origin.z - metres.x * s2Pitch.x;
-            if (metres.y > s2Bounds.y - .32 && metres.y < s2Bounds.y + s2Bounds.w + .32 &&
+            // Walls: the hull and the shell panels 0.1 m outside it, never the concourse walls behind them.
+            if (metres.y > s2Bounds.y - ${bankMargin} && metres.y < s2Bounds.y + s2Bounds.w + ${bankMargin} &&
                 height > -.55 && height < s2Pitch.y + .55 && atlas.x > 0. && atlas.x < 1.) {
               float fade = smoothstep(0., .65, min(atlas.x, 1.-atlas.x) * s2Bounds.z);
               vec3 finish = diffuseColor.rgb;
               ${surface === "wall" ? `
                 vec2 walls = texture2D(s2Lightmap, vec2(atlas.x, height / s2Pitch.y)).rg;
                 float light = mix(walls.x, walls.y, step(.5, atlas.y));
-                stripeCoverage = fade * smoothstep(.11, .28, finish.r - finish.g);
+                stripeCoverage = stripe;
                 // The escalator rails hide the floor-side contact from the guide camera.
                 float skirtingContact = 1. - .08 * (1. - smoothstep(.225, .545, height));
                 finish = enamelPanels(metres.x / 1.2, height, vec3(.86, .77, .65)) * light * skirtingContact;

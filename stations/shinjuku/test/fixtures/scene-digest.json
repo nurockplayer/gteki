@@ -750,8 +750,8 @@
      "hash": "db31f4327bada7362ebc906291f807dd71f761c4eef985cbbbed1886aee494dd"
     },
     "[\"MeshStandardMaterial\",\"mat.wall\",\"d3cec4\",\"000000\",1,1,false,0,true,0.76,0.03,true,true,true,true,true,false]#visible=true#order=0#instanced=false": {
-     "triangles": 19258,
-     "hash": "3ffd3656d71cb036ded6ce6dec42153881b6103ba621352dd55a4f17ed9c6598"
+     "triangles": 19474,
+     "hash": "9ce1baa21e91015fc51aae3771e0606973c15dd90ca277758e58677ada233bf6"
     },
     "[\"ShaderMaterial\",\"\",null,null,null,1,false,1,true,null,null,false,false,true,false,false,false]#visible=true#order=-1000#instanced=false": {
      "triangles": 528,
@@ -1953,8 +1953,8 @@
      "hash": "db31f4327bada7362ebc906291f807dd71f761c4eef985cbbbed1886aee494dd"
     },
     "[\"MeshStandardMaterial\",\"mat.wall\",\"d3cec4\",\"000000\",1,1,false,0,true,0.76,0.03,true,true,true,true,true,false]#visible=true#order=0#instanced=false": {
-     "triangles": 19258,
-     "hash": "3ffd3656d71cb036ded6ce6dec42153881b6103ba621352dd55a4f17ed9c6598"
+     "triangles": 19474,
+     "hash": "9ce1baa21e91015fc51aae3771e0606973c15dd90ca277758e58677ada233bf6"
     },
     "[\"ShaderMaterial\",\"\",null,null,null,1,false,1,true,null,null,false,false,true,false,false,false]#visible=true#order=-1000#instanced=false": {
      "triangles": 528,

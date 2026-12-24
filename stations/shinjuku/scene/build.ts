@@ -8,7 +8,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { StationBundle } from "@gteki/schema";
 import { ESCALATOR_MPS, markAstraShell, markPostFxEmitter } from "@gteki/scene-api";
 import { createRouter } from "@gteki/navigation";
-import { centroid, cutWallsByVoids, liftDoorApproaches, pointInRings, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
+import { centroid, cutWallsByVoids, escalatorWallSurface, liftDoorApproaches, pointInRings, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
 import { liftRideAxes } from "./lift-ride-axis.ts";
 import { ceilingTexture, escalatorStepTexture, signTexture, tactileTexture, tileTextures, wallTexture, SIGN_ROW_HEIGHT, type SignIcon } from "./textures.ts";
 import { prepareLayout } from "./build-cache.ts";
@@ -352,7 +352,7 @@ export function deriveEscalatorShell(layout: Layout, bundle: StationBundle) {
     ...layout.soffits.filter((s) => !/^shaft-(roof|invert|collar):/.test(s.spaceId)), ...layout.shaftFinishes];
   const snap = (polys: polygonClipping.MultiPolygon): polygonClipping.MultiPolygon => polys.map((poly) => poly.map((ring) =>
     ring.map(([x, y]) => [Math.round(x! * 1e4) / 1e4, Math.round(y! * 1e4) / 1e4])));
-  const walls: { wall: WallSeg; covered: { rings: XY[][]; roof: Finish }[] }[] = [], finishes: Soffit[] = [];
+  const walls: { wall: WallSeg; covered: { rings: XY[][]; roof: Finish }[]; run: Run }[] = [], finishes: Soffit[] = [];
   const runs = layout.runs.filter((r) => r.mode === "escalator");
   const neighbours = runs.map(() => new Set<number>());
   for (let i = 0; i < runs.length; i++) for (let j = 0; j < i; j++) {
@@ -430,7 +430,7 @@ export function deriveEscalatorShell(layout: Layout, bundle: StationBundle) {
       if (facing) continue;
       const topA = soffitHeight(roof, a!), topB = soffitHeight(roof, b!);
       walls.push({ wall: { a: a!, b: b!, side: 1, kind: "wall", zMin: Math.min(topA, topB) - 4.5, zMax: Math.max(topA, topB),
-        profile: { bottomA: topA - 4.5, bottomB: topB - 4.5, topA, topB } }, covered });
+        profile: { bottomA: topA - 4.5, bottomB: topB - 4.5, topA, topB } }, covered, run: r });
     }
     const points = roof.rings.flat();
     const minX = Math.min(...points.map((p) => p.x)), maxX = Math.max(...points.map((p) => p.x));
@@ -458,8 +458,8 @@ export function deriveEscalatorShell(layout: Layout, bundle: StationBundle) {
       drawn[runIndex]!.push(finish);
     }
   }
-  const sides: { origin: XY; direction: XY; rings: XY[][] }[] = [];
-  for (const { wall, covered } of walls) {
+  const sides: { origin: XY; direction: XY; rings: XY[][]; edgeId: string }[] = [];
+  for (const { wall, covered, run } of walls) {
     const dx = wall.b.x - wall.a.x, dy = wall.b.y - wall.a.y, length = stableHypot(dx, dy);
     const u = { x: dx / length, y: dy / length };
     const along = (p: XY) => (p.x - wall.a.x) * u.x + (p.y - wall.a.y) * u.y;
@@ -485,7 +485,7 @@ export function deriveEscalatorShell(layout: Layout, bundle: StationBundle) {
           return Math.abs((p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x)) > 1e-7;
         });
       });
-      sides.push({ origin: wall.a, direction: u, rings });
+      sides.push({ origin: wall.a, direction: u, rings, edgeId: run.edgeId });
     }
   }
   return { sides, finishes };
@@ -493,18 +493,50 @@ export function deriveEscalatorShell(layout: Layout, bundle: StationBundle) {
 
 /** The drawn soffit panels also locate the fixtures. */
 export function escalatorShellGeometry(layout: Layout, bundle: StationBundle, shell = deriveEscalatorShell(layout, bundle)): { sides: THREE.BufferGeometry | null; soffits: THREE.BufferGeometry | null; finishes: Soffit[] } {
-  const sides = shell.sides.map(({ origin, direction, rings }) => {
-    const geo = new THREE.ShapeGeometry(shapeFromRings(rings));
-    const pos = geo.attributes.position!, uv = geo.attributes.uv!;
-    for (let i = 0; i < pos.count; i++) {
-      const s = pos.getX(i), z = pos.getY(i);
-      pos.setXYZ(i, origin.x + direction.x * s, z, -(origin.y + direction.y * s));
-      uv.setXY(i, s / 2.4, z / 3.2);
-    }
-    geo.computeVertexNormals();
-    return geo;
+  const groups = stairShaftGroups(layout.runs);
+  const sides = shell.sides.flatMap(({ origin, direction, rings, edgeId }) => {
+    // The panels continue the shaft walls, so their stripe and skirt follow the same walking datum.
+    const group = groups.find((g) => g.some((r) => r.edgeId === edgeId)) ?? layout.runs.filter((r) => r.edgeId === edgeId);
+    const wall = escalatorWallSurface(group), { a, b } = group[0]!;
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    const surface = wall?.surface ?? ((p: XY) => a.z + (b.z - a.z) * ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2);
+    // The datum bends at the two collars: give the panel an edge there.
+    const [s0, s1] = (wall?.collars ?? []).map((p) => (p.x - origin.x) * direction.x + (p.y - origin.y) * direction.y).sort((m, n) => m - n);
+    const xs = rings.flat().map((p) => p.x), zs = rings.flat().map((p) => p.y);
+    const cuts = [Math.min(...xs) - 1, ...[s0, s1].filter((s) => s !== undefined), Math.max(...xs) + 1];
+    const lo = Math.min(...zs) - 1, hi = Math.max(...zs) + 1;
+    const polygon: polygonClipping.Polygon = rings.map((ring) => ring.map((p) => [p.x, p.y]));
+    const parts = cuts.slice(1).flatMap((to, i) => to <= cuts[i]! ? [] : polygonClipping.intersection([polygon],
+      [[[[cuts[i]!, lo], [to, lo], [to, hi], [cuts[i]!, hi]]]]));
+    return parts.map((part) => {
+      const geo = new THREE.ShapeGeometry(shapeFromRings(part.map((ring) => ring.map(([x, y]) => ({ x: x!, y: y! })))));
+      const pos = geo.attributes.position!, uv = geo.attributes.uv!;
+      for (let i = 0; i < pos.count; i++) {
+        const s = pos.getX(i), z = pos.getY(i);
+        const p = { x: origin.x + direction.x * s, y: origin.y + direction.y * s };
+        pos.setXYZ(i, p.x, z, -p.y);
+        uv.setXY(i, s / 2.4, (z - surface(p)) / 3.2);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    });
   });
   return { sides: merged(sides), soffits: merged(shell.finishes.map(soffitGeometry)), finishes: shell.finishes };
+}
+
+/** The passage cut samples source walls every 0.1 m, so it can take the last sample off a wall that ends at a
+ * plan corner whose other wall stays closed. Draw that wall to the corner again; the walk keeps the cut walls. */
+export function closeSampledCorners(walls: WallSeg[]): WallSeg[] {
+  const points = walls.filter((w) => w.kind === "wall" && !w.finish).flatMap((w) => [w.a, w.b]);
+  const corner = (from: XY, end: XY) => {
+    const dx = end.x - from.x, dy = end.y - from.y, length = stableHypot(dx, dy);
+    if (points.filter((p) => stableHypot(p.x - end.x, p.y - end.y) < 1e-3).length > 1) return end;
+    return points.find((p) => {
+      const ex = p.x - end.x, ey = p.y - end.y, gap = stableHypot(ex, ey);
+      return gap > 1e-3 && gap <= 0.1 && ex * dx + ey * dy > 0 && Math.abs(ex * dy - ey * dx) < 1e-3 * length;
+    }) ?? end;
+  };
+  return walls.map((w) => w.kind === "wall" && !w.finish ? { ...w, a: corner(w.b, w.a), b: corner(w.a, w.b) } : w);
 }
 
 /** Collision keeps short conservative height bands; rendering can join collinear panels. */
@@ -533,8 +565,9 @@ export function coalesceWallPanels(walls: WallSeg[]): WallSeg[] {
 
 /** Union coplanar cladding in render space; the same conservative collision bands remain.
  * Prefer source partitions, then pitched shaft finishes, then flat landing sleeves.
+ * `draw` picks the panels to return; the others still hide what they cover.
  */
-export function cladWallGeometry(walls: WallSeg[], level?: Pick<Layout["levels"][number], "floorId" | "z">): THREE.BufferGeometry | null {
+export function cladWallGeometry(walls: WallSeg[], level?: Pick<Layout["levels"][number], "floorId" | "z">, draw: (w: WallSeg) => boolean = () => true): THREE.BufferGeometry | null {
   type Plane = { u: XY; offset: number; polygons: polygonClipping.Polygon[] };
   const planes = new Map<string, Plane>(), geometries: THREE.BufferGeometry[] = [];
   const priority = (w: WallSeg) => !w.finish ? 0 : w.surfaceBase && Math.abs(w.surfaceBase.a - w.surfaceBase.b) > 1e-5 ? 1 : 2;
@@ -562,6 +595,7 @@ export function cladWallGeometry(walls: WallSeg[], level?: Pick<Layout["levels"]
     const polygon: polygonClipping.Polygon = [[[s0, p.bottomA], [s1, p.bottomB], [s1, p.topB], [s0, p.topA], [s0, p.bottomA]]];
     const visible = plane.polygons.length ? polygonClipping.difference(polygon, ...plane.polygons) : [polygon];
     plane.polygons.push(polygon);
+    if (!draw(w)) continue;
     for (const rings of visible) {
       const geo = new THREE.ShapeGeometry(shapeFromRings(rings.map((r) => r.map(([x, y]) => ({ x: x!, y: y! })))));
       const position = geo.attributes.position!, uv = geo.attributes.uv!;
@@ -944,11 +978,20 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         cladding[sliver] = { ...strip, zMin: Math.min(bottomA, bottomB), profile: { ...strip.profile!, bottomA, bottomB } };
       }
     }
-    const panels = [...cladding, ...layout.cornerFills.filter((w) => w.level === lv.label)];
+    const panels = [...closeSampledCorners(cladding), ...layout.cornerFills.filter((w) => w.level === lv.label)];
     const trackside = isPlatform ? lv.walls.filter(w => w.kind === "trackside") : [];
-    const wg = cladWallGeometry(isPlatform ? platformCladding(panels, trackside, lv.z) : panels, v2 || opts.previewNext ? lv : undefined);
-    if (wg) {
-      const m = new THREE.Mesh(track(wg), mat.wall);
+    const wallLevel = v2 || opts.previewNext ? lv : undefined;
+    // The B6 (platform) group also holds the escalator and stair shafts that climb out of it. Their walls stand on
+    // their own flights and landings, so they are a separate mesh that a skin can finish as shafts, not as platform.
+    const onDeck = (w: WallSeg) => !w.surfaceBase || (Math.abs(w.surfaceBase.a - lv.z) < 0.01 && Math.abs(w.surfaceBase.b - lv.z) < 0.01);
+    const wallMeshes: [string, THREE.BufferGeometry | null][] = isPlatform
+      ? [["", cladWallGeometry(platformCladding(panels, trackside, lv.z), wallLevel, onDeck)],
+        ["platform-shaft-walls", cladWallGeometry(platformCladding(panels, trackside, lv.z), wallLevel, (w) => !onDeck(w))]]
+      : [["", cladWallGeometry(panels, wallLevel)]];
+    for (const [name, geo] of wallMeshes) {
+      if (!geo) continue;
+      const m = new THREE.Mesh(track(geo), mat.wall);
+      m.name = name;
       m.receiveShadow = true;
       g.add(m);
     }
