@@ -27,6 +27,10 @@ it("pins the actual middle tread of every surveyed flight to its two EF_35 nosin
     e_low__x35: ["stair017", "stair051"],
     s39_f__x39: ["stair003", "stair023", "stair055", "stair060", "stair068"],
     n_top__n_low: ["stair025"],
+    e_hall_stair_top__e_hall_stair_foot: ["stair016"],
+    s41_stair_foot__s41_stair_top: ["stair001"],
+    s38_j__s41_j: ["stair002"],
+    sp_e__s38_w: ["stair024"],
   });
   for (const sample of Object.values(surveyedTreads).flat()) {
     const { nosings } = anchors.stair_flights.find(f => f.id === sample[0])!;
@@ -50,7 +54,7 @@ it.each(["ikebukuro_b1_lit", "ikebukuro_b1"])("checks the drawn step against eve
     return routeGroundCounts(points, p => p.y, route.steps, bundle, () => false, undefined, checks).verticalWithoutConnector;
   };
   const surveyed = bundle.edges.filter(e => checks.has(e.id));
-  expect(surveyed).toHaveLength(6);
+  expect(surveyed).toHaveLength(10);
   for (const edge of surveyed) {
     expect(count(edge.from, edge.to), edge.id).toBe(0);
     expect(count(edge.to, edge.from), edge.id).toBe(0);
