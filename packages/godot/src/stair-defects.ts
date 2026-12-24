@@ -64,10 +64,16 @@ export interface StairScan { rows: StairRow[]; clearance: Clearance[]; excluded:
 
 interface Hit { t: number; triangle: number }
 
+/**
+ * Glass: what lies behind it stays visible. The Astra skin's glass keeps opacity 1 and mixes its 21 to 64 % in the shader
+ * (astraSkin.ts), so its name tells. A cut-out texture is not known here: its shape counts as solid.
+ */
+const seeThrough = (m: THREE.Material) => (m.transparent && m.opacity < 1) || (m as THREE.MeshPhysicalMaterial).transmission > 0 || m.name.startsWith("astra-glass");
+
 /** Every drawn triangle in one ray tree. */
 class Drawn {
   private readonly tree: TriangleBvh;
-  /** The same triangles by the side they are drawn from, for `blocked`. */
+  /** The triangles that stop a view, by the side they are drawn from, for `blocked`. */
   private readonly sided: readonly (readonly [Cull, TriangleBvh])[];
   private readonly found: number[] = [];
   constructor(readonly soup: Soup) {
@@ -75,11 +81,11 @@ class Drawn {
     this.tree = TriangleBvh.build(position, null);
     this.sided = ([[THREE.FrontSide, "front-only"], [THREE.BackSide, "back-only"], [THREE.DoubleSide, "both"]] as const).map(([side, cull]) => {
       const corners: number[] = [];
-      for (let t = 0; t < count; t++) if (soup.of(t).material.side === side) corners.push(t * 3, t * 3 + 1, t * 3 + 2);
+      for (let t = 0; t < count; t++) if (soup.of(t).material.side === side && !seeThrough(soup.of(t).material)) corners.push(t * 3, t * 3 + 1, t * 3 + 2);
       return [cull, TriangleBvh.build(position, { count: corners.length, getX: (i) => corners[i]! })] as const;
     });
   }
-  /** Whether anything drawn stands in the way, without looking for the nearest. */
+  /** Whether anything drawn stops the view, without looking for the nearest. */
   blocked(o: THREE.Vector3, d: THREE.Vector3): boolean {
     return this.sided.some(([cull, tree]) => tree.anyHit(o.x, o.y, o.z, d.x * SIGHT_M, d.y * SIGHT_M, d.z * SIGHT_M, cull));
   }
@@ -105,9 +111,9 @@ class Drawn {
     return out.sort((a, b) => a.t - b.t);
   }
   /** The first hit, looked for in growing distances so a clear view does not collect the whole station. */
-  first(o: THREE.Vector3, d: THREE.Vector3, far: number): Hit | null {
+  first(o: THREE.Vector3, d: THREE.Vector3, far: number, throughGlass = false): Hit | null {
     for (let reach = Math.min(2, far); ; reach = Math.min(far, reach * 4)) {
-      const hit = this.hits(o, d, reach)[0];
+      const hit = this.hits(o, d, reach).find((h) => !throughGlass || !seeThrough(this.soup.of(h.triangle).material));
       if (hit) return hit;
       if (reach >= far) return null;
     }
@@ -206,7 +212,8 @@ function bodyClearance(drawn: Drawn, line: StairLine, walk: readonly Section[], 
   let near: Near | undefined, rail: Near | undefined;
   walk.forEach((w, i) => {
     const around = walk.slice(Math.max(0, i - window), i + window + 1).map((x) => x.floor);
-    const low = Math.max(...around) + WALKER_BODY.bodyBottomM, high = Math.min(...around) + WALKER_BODY.bodyTopM;
+    // The next step's edge may already be under the body, but its top is over the step the visitor stands on.
+    const low = Math.max(...around) + WALKER_BODY.bodyBottomM, high = w.floor + WALKER_BODY.bodyTopM;
     if (high <= low) return;
     min.set(w.at.x - CLEARANCE_REACH_M, low, w.at.z - CLEARANCE_REACH_M); max.set(w.at.x + CLEARANCE_REACH_M, high, w.at.z + CLEARANCE_REACH_M);
     const { along } = w, here = along.x * w.at.x + along.z * w.at.z;
@@ -270,9 +277,11 @@ function floorGaps(drawn: Drawn, line: StairLine, walk: readonly Section[], rang
         const p = base.clone().addScaledVector(out, d), h = floorAt(drawn, p.x, height, p.z);
         if (h !== null) { height = h; close(); continue; }
         p.y = height;
-        run.push({ at: p, drop: drop(p), onLine: d <= WALKER_BODY.radiusM, s: w.s, w: d * side });
+        run.push({ at: p, drop: drop(p), onLine: d < WALKER_BODY.radiusM, s: w.s, w: d * side });
       }
-      // Missing floor that neither more floor nor a wall ends is an open side of the flight, not a hole in it.
+      // Missing floor that neither more floor nor a wall ends is an open side of the flight, not a hole in it, except under the body.
+      missing.push(...run.filter((m) => m.onLine));
+      run = run.filter((m) => !m.onLine);
       if (run.length) excluded.add("floor-gap", "open side: no floor and no wall further out", run.length * FLOOR_STEP_M ** 2, line.id);
     }
   }
@@ -333,7 +342,7 @@ function openings(drawn: Drawn, line: StairLine, walk: readonly Section[], range
       const cluster = [first], rim: Hit[] = [];
       for (const k of cluster) for (const m of neighbours(k)) {
         if (open.delete(m)) cluster.push(m);
-        else if (!leaves.has(m)) { const hit = drawn.first(eye, DIRECTIONS[m]!.d, SIGHT_M); if (hit) rim.push(hit); }
+        else if (!leaves.has(m)) { const hit = drawn.first(eye, DIRECTIONS[m]!.d, SIGHT_M, true); if (hit) rim.push(hit); }
       }
       if (!rim.length) continue;
       // The opening is as far away as the drawn parts around it.
