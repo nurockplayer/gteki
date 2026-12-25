@@ -7,7 +7,7 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 - **At most 100 changed files per PR** (Owner rule, #6). CodeRabbit skips anything larger, so split big work into stacked PRs. Check before opening or pushing: `git diff --name-only origin/main...HEAD | wc -l`. #61 is grandfathered.
 - **Push once, when the PR is ready.** Each push to an open PR costs a CodeRabbit review event (see below). Squash local fix-ups into one push.
 - **Run `pnpm prepush` before pushing.** In a few seconds it finds a stale project map, a map note naming a missing file, a sign character missing from the font, and type errors. Each of these otherwise costs a full `root-test` run.
-- **Required checks on `main`:** `test`, `root-test`, `e2e-full` and `review-gate`. Branch protection is strict: a PR must be up to date with `main` to merge.
+- **Required checks on `main`:** `test`, `root-test`, `e2e-full` and `review-gate`. Since 2026-12-25 16:40 JST a PR no longer has to be up to date with `main` to merge, only free of conflicts (Owner decision).
 - **Merge with `gh pr merge N --merge --match-head-commit <sha>`**, so an unreviewed push cannot slip in.
 
 ## GitHub checks
@@ -15,7 +15,7 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 | Check | Workflow | Runs on | Timeout | Required | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `test` | `gis-test.yml` | every PR; push to `main` (paths) | 10 min | yes | GIS tools tests, Node 26 |
-| `root-test` | `root-test.yml` | every PR; push to `main` | 30 min | yes | frozen install, workspace typecheck, default vitest (`*.heavy.test.ts` excluded) |
+| `root-test` | `root-test.yml` | every PR; push to `main` | 30 min | yes | frozen install, workspace typecheck, default vitest with four workers on an Arm runner (`*.heavy.test.ts` excluded) |
 | browser jobs and `e2e-full` | `e2e-smoke.yml` | every PR; daily on `main` at about 04:30 JST; by hand | 8–50 min per job | yes (`e2e-full`) | see "Which browser jobs run" |
 | `start` | `e2e-full-start.yml` | PR marked ready; label `full-ci` on a draft | 15 min | no | re-runs the browser jobs in full |
 | `reuse` | `reuse.yml` | PRs; push | 10 min | no | REUSE licence lint |
@@ -48,6 +48,7 @@ The account has 20 concurrent GitHub jobs, and the full browser set takes 19 job
 - **Only a PR to `main` skips jobs because of its files.** `e2e-full` belongs to the commit, so a skip that was right for another base would stay green after a retarget to `main`. With any other base, a ready PR or a `full-ci` draft runs everything.
 - **Not on the list:** `REUSE.toml` (read by the site build) and, although under `docs/`, `docs/research/field/ikebukuro-route.md` and `docs/research/field/shinjuku-route.md` (built into the field recorder page) and `docs/assets/img/` (read by the look-compare spec). If the site starts to import something else from the list, take it off the list in the same PR.
 - An unknown path, an empty or incomplete file list, or an API error runs everything. A rename counts under both names.
+- **Store floors (`35-store-atlas.spec.ts`, phone)** is a step of `e2e-smoke (walk-hud)`. It runs daily and by hand. In the full set of a PR to `main` it runs only when the PR changes that spec or the store directory code (`apps/web/src/explorer/storeAtlas*`, `apps/web/src/ui/storeAtlasPanel*`, without unit tests), or when the file list is incomplete. With any other base it always runs in the full set.
 - **To test a draft in full,** add the label `full-ci`. Other labels do nothing. Removing `full-ci` takes effect at the next push.
 
 **`e2e-full` says whether the full set this commit needs has passed.** It is a commit status on every PR head:
