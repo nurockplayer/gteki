@@ -340,6 +340,8 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
  */
 function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh) {
   if (!skin.morphTargetInfluences?.length) return undefined;
+  // GLTFLoader grows the box by the open jaw; the camera and HUD measure the cat at rest.
+  skin.geometry.boundingBox = new THREE.Box3().setFromBufferAttribute(skin.geometry.getAttribute("position") as THREE.BufferAttribute);
   const [closedY, openY, z, width, height, depth] = [0.249, 0.2435, -0.148, 0.0125, 0.0085, 0.0035];
   const geometry = new THREE.SphereGeometry(1, 20, 14);
   const position = geometry.getAttribute("position");
