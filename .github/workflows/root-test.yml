@@ -19,10 +19,9 @@ permissions:
   contents: read
 
 jobs:
-  root-test:
+  checks:
     runs-on: ubuntu-latest
-    # The complete suite and station checks reached 20 min on the hosted runner (PR #2295).
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,5 +83,56 @@ jobs:
       - name: Ikebukuro signage drift (#1009)
         run: bash stations/ikebukuro/pipeline/fetch_sources.sh && python3 -I stations/ikebukuro/pipeline/extract_plateau_ubld.py data-cache/ikebukuro/53394576_ubld_6697_op.gml stations/ikebukuro/build/ubld_enu.json && python3 -I stations/ikebukuro/pipeline/build_signage.py --check
 
+  # One suite took 13-20 min on the hosted runner. The account runs 20 jobs at once, so two halves, not more.
+  unit:
+    name: unit (${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The navmesh ratchet compares a PR merge commit with its base parent.
+          fetch-depth: 2
+
+      # pnpm version comes from package.json packageManager.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      # tools/private-overlay tests import the S03 seam builder from tools/gis, a separate pnpm project.
+      - run: pnpm --dir tools/gis install --frozen-lockfile
+
+      # Public PLATEAU data is hash-checked and cached.
+      - uses: actions/cache@v4
+        with:
+          path: data-cache/ikebukuro
+          key: plateau-ikebukuro-${{ hashFiles('stations/ikebukuro/pipeline/fetch_sources.sh') }}
+
+      # Three tests compare committed files with this extract, and skip without a word when it is missing.
+      - name: Ikebukuro PLATEAU extract
+        run: bash stations/ikebukuro/pipeline/fetch_sources.sh && python3 -I stations/ikebukuro/pipeline/extract_plateau_ubld.py data-cache/ikebukuro/53394576_ubld_6697_op.gml stations/ikebukuro/build/ubld_enu.json
+
       # Default suites only; two workers fit the runner.
-      - run: pnpm vitest run --maxWorkers=2
+      - run: pnpm vitest run --maxWorkers=2 --shard=${{ matrix.shard }}/2
+
+  # The required check. `always()`, because GitHub counts a skipped required check as passed.
+  root-test:
+    needs: [checks, unit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$CHECKS" = success && test "$UNIT" = success
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          UNIT: ${{ needs.unit.result }}
