@@ -806,13 +806,13 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   root.name = "shinjuku-e27";
   // The generic well finish lands inside the wider B1 flight beside sign 2d2bc35b.
   const b1SignFlight = "e:c2c4ebb36e374e1da3dde94d3a5257d6";
-  root.userData.modelledStairwellSlabEdges = [b1SignFlight];
-  root.userData.modelledStairwellRailEdges = [b1SignFlight];
-  // The generic well is 2.2 m wide (stairwellCut.ts: 2 m plus 0.1 m a side). On a wider surveyed flight its guard and
-  // bands stand on the treads, inside the flight's own side walls: they stay as walk and camera guards, undrawn.
+  // The generic guards assume a narrow stair: the runtime connector's stand 0.78 m from the centre line, the well's guard
+  // and bands 1.1 m (stairwellCut.ts: 2 m plus 0.1 m a side). On a wider surveyed flight all three stand on the treads, so
+  // none is built there: the station's own treads carry the walker and its side walls stop them at the surveyed edge (#2410).
   const wideFlights = layout.runs.filter((r) => r.mode === "stairs" && r.width > 2.2).map((r) => r.edgeId);
-  root.userData.stairwellProbeOnlyBandEdges = wideFlights;
-  root.userData.stairwellProbeOnlyRailEdges = wideFlights;
+  root.userData.modelledStairwellSlabEdges = wideFlights;
+  root.userData.modelledStairwellRailEdges = wideFlights;
+  root.userData.modelledStairCollisionEdges = wideFlights;
   root.userData.modelledStairEdges = layout.runs.filter((r) => r.mode === "stairs").map((r) => r.edgeId);
   // Surveyed lift door approaches (layout.ts liftDoorApproaches) in station ENU, car end first: the runtime lift shaft
   // opens its door on them and gives the same-level stub its centre line (greyboxConnectors `liftDoorApproaches`).
@@ -1311,12 +1311,18 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // balustrade and its collider, including the handrail and escalator skirt.
     const runsById = new Map(layout.runs.map((r) => [r.edgeId, r]));
     const stringerInner: THREE.BufferGeometry[] = [];
-    // A wide flight's well guard is undrawn (above), so its side wall is drawn at a cross-link too, or nothing would stand
-    // at the drop. The first and last metre stay open: there the link's floor meets the flight. Drawing only.
+    // A wide flight has no well guard (above), so its side wall is drawn at a cross-link too, or nothing would stand
+    // at the drop. The first and last metre stay open: there the link's floor meets the flight.
     const openSides = layout.runs.filter((r) => wideFlights.includes(r.edgeId)).flatMap((r) => {
       const all = runWallPieces(r), n = all.length / 2, kept = layout.runWalls.filter((w) => w.runEdgeId === r.edgeId);
       return all.filter((w, i) => i % n > 0 && i % n < n - 1 && !kept.some((k) => stableHypot(k.a.x - w.a.x, k.a.y - w.a.y) < 1e-3));
     });
+    // It stops a walker on the flight like the rest of the side wall. `bodyMin` leaves out bodies standing below the treads:
+    // the link's own passage runs beside it, up to 1 m lower.
+    for (const w of openSides) {
+      const bodyMin = w.zMin + 0.3; // the piece's lower tread line (runWallPieces)
+      propWalls.push({ ...w, bodyMin, zMax: bodyMin + 1.8 });
+    }
     for (const w of [...layout.runWalls, ...openSides]) {
       const crossed = openSides.includes(w);
       if (w.runEdgeId && (w.runEdgeId === dressedFlight || dressedEscalators?.has(w.runEdgeId))) continue;
