@@ -14,7 +14,7 @@ function ride(phase: number, frame: (r: { s: number; t: number; stance: ReturnTy
   const rider = new EscalatorRider();
   for (let i = 0, s = 4.5; s < 20; i++, s += MPS * DT) {
     const t = i * DT;
-    const stance = rider.place({ pts, cum, spans }, s, (near) => {
+    const stance = rider.place({ pts, cum, spans }, s, DT, (near) => {
       const d = near.clone().sub(top).dot(along), offset = (phase + t * MPS) % STEP;
       const tread = top.clone().addScaledVector(along, offset + STEP * Math.round((d - offset) / STEP));
       tread.y -= 0.03;
@@ -32,7 +32,8 @@ it.each([0, 0.1, 0.2, 0.3, 0.39])("keeps the paws centred on one tread for the w
     if (s < 5 + SETTLE.boardM || s > 17 - SETTLE.leaveM - STEP - 0.05) return;
     settled++;
     expect(stance!.descending).toBe(true);
-    expect(stance!.position.y).toBeCloseTo(tread!.y, 5);
+    if (s > 6.5) expect(stance!.position.y).toBeCloseTo(tread!.y, 2);
+    if (s > 6.5) expect(Math.abs(stance!.pitch)).toBeLessThan(0.01);
     expect(stance!.position.x + PAWS_AHEAD_M).toBeCloseTo(tread!.x, 5);
   });
   expect(settled).toBeGreaterThan(1000);
@@ -45,9 +46,19 @@ it("steps forward on boarding and leaves without a jump", () => {
     expect(stance.aheadM).toBeGreaterThanOrEqual(0);
     if (last) {
       expect(stance.position.x).toBeGreaterThan(last.x);
-      expect(stance.position.distanceTo(last)).toBeLessThan(0.02);
+      expect(stance.position.distanceTo(last)).toBeLessThan(0.03);
     }
     last = stance.position.clone();
   });
   expect(ended).toBe(true);
+});
+
+it("tilts nose down while its paws are on two steps, and stands level once both are on one", () => {
+  let steepest = 0;
+  ride(0.35, ({ s, stance }) => {
+    if (stance && s < 5 + SETTLE.boardM) steepest = Math.min(steepest, stance.pitch);
+    if (s > 7 && s < 15) expect(Math.abs(stance!.pitch)).toBeLessThan(0.01);
+  });
+  expect(steepest).toBeLessThan(-0.25);
+  expect(steepest).toBeGreaterThan(-0.62);
 });

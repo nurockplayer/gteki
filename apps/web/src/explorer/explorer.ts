@@ -4640,8 +4640,8 @@ export class Explorer {
       }
     } else this.catVerbCoverageAt = -Infinity;
     if (this.catAvatar && this.avatarRig) {
-      // Escalator steps are level, so a rider stays level however fast it climbs.
-      this.catBodyPitch = stepCatBodyPitch(this.catBodyPitch, this.slope.velocity, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed, dt);
+      // A rider is level on one step, and tilted while its paws are on two; how fast it climbs does not matter.
+      this.catBodyPitch = this.riderStance ? this.riderStance.pitch : stepCatBodyPitch(this.catBodyPitch, this.slope.velocity, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed, dt);
       this.avatarRig.root.rotation.x = this.catBodyPitch;
     }
     const state = this.interactionController.state;
@@ -4732,7 +4732,7 @@ export class Explorer {
   private placeEscalatorRider(dt: number, guideSpeed: number): void {
     const g = this.catAvatar && this.mode === "guide" ? this.guide : null;
     const scene = this.stationScene, before = this.riderStance;
-    this.riderStance = g && scene?.escalatorTread ? this.escalatorRider.place(g, g.s, (near) => scene.escalatorTread!(near)) : null;
+    this.riderStance = g && scene?.escalatorTread ? this.escalatorRider.place(g, g.s, dt, (near) => scene.escalatorTread!(near)) : null;
     const riding = this.catRidingEscalator();
     scene?.holdEscalators?.(riding && !!g?.paused);
     // On the treads only its own steps count, so its paws stay planted; on the landing it covers ground again.
