@@ -2905,6 +2905,7 @@ LayoutSnapshot	type	stations/shinjuku/scene/layout-bake.ts
 fetchLayoutBake	function	stations/shinjuku/scene/layout-bake.ts
 layoutInputKey	function	stations/shinjuku/scene/layout-bake.ts
 readLayoutBake	function	stations/shinjuku/scene/layout-bake.ts
+trimFascias	function	stations/shinjuku/scene/layout-bake.ts
 decodeLayoutSnapshot	function	stations/shinjuku/scene/layout-codec.ts
 encodeLayoutSnapshot	function	stations/shinjuku/scene/layout-codec.ts
 GateLine	interface	stations/shinjuku/scene/layout.ts
@@ -2937,6 +2938,7 @@ clearSoffit	function	stations/shinjuku/scene/layout.ts
 cutStairwells	function	stations/shinjuku/scene/layout.ts
 cutWallsByVoids	function	stations/shinjuku/scene/layout.ts
 escalatorWallSurface	function	stations/shinjuku/scene/layout.ts
+fasciaWall	function	stations/shinjuku/scene/layout.ts
 liftDoorApproaches	function	stations/shinjuku/scene/layout.ts
 pointInRing	function	stations/shinjuku/scene/layout.ts
 pointInRings	function	stations/shinjuku/scene/layout.ts
